@@ -1,11 +1,15 @@
 import type { SharedListing } from "@linky-fit/linkstr";
-import type { Translate } from "@linky-fit/linky-core/i18n/index";
-import type { MessageContactsGroupAssignment } from "@linky-fit/linky-core/react/contacts/useNpubMessageContacts";
+import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 import type {
   ChatMessageViewModel,
   InlineEntity,
 } from "@linky-fit/linky-core/lib/chatMessageViewModels";
 import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
+import {
+  getCachedPreview,
+  loadLinkPreview,
+  type LinkPreview as LinkPreviewData,
+} from "@linky-fit/linky-core/lib/linkPreview";
 import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import {
   isPrivatePdfPayload,
@@ -15,17 +19,19 @@ import {
   cashuTokenStateKey,
   type CashuTokenMessageInfo,
 } from "@linky-fit/linky-core/lib/tokenMessageInfo";
+import type { MessageContactsGroupAssignment } from "@linky-fit/linky-core/react/contacts/useNpubMessageContacts";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import type { BankPaymentOfferInfo } from "@linky-fit/proxy-payment";
 import {
   Amount,
-  Divider,
   border,
   Button,
   Chip,
   DaySeparator,
+  Divider,
   Icon,
   IconButton,
+  LinkPreview,
   MessageBubble,
   MessageLink,
   MessageTimeReserve,
@@ -34,16 +40,15 @@ import {
   space,
   Stack,
   Text,
+  TextField,
 } from "@linky-fit/ui";
-import { memo, useMemo, useState, type ReactNode } from "react";
-import { useMessageIdIn, type MessageIdSet } from "./conversationStores";
+import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
-import { PrivateFileBubble } from "../files/PrivateFileBubble";
-import { replyArmHaptic } from "../platform/haptics";
-import { PrivateImageBubble } from "../files/PrivateImageBubble";
 import { SharedListingCard } from "../collaboration/SharedListingCard";
-import { LinkPreviewCard } from "./LinkPreviewCard";
-import { MessageContactsGroupPicker } from "./MessageContactsGroupPicker";
+import { PrivateFileBubble } from "../files/PrivateFileBubble";
+import { PrivateImageBubble } from "../files/PrivateImageBubble";
+import { appApiOrigin } from "../platform/config";
+import { replyArmHaptic } from "../platform/haptics";
 import { BankOfferCard } from "../proxy/BankOfferCard";
 import {
   CashuTokenAmount,
@@ -53,9 +58,9 @@ import {
   type GetMintIcon,
   type GetTokenInfo,
 } from "./MessagePills";
+import { useMessageIdIn, type MessageIdSet } from "./useChatActions";
 
 export interface ChatRowActions {
-  /** `lifted` after a native long press, whose finger goes on to steer the lifted menu; the web's menus open a sheet. */
   onOpenActions: (message: LocalNostrMessage, lifted: boolean) => void;
   onReact: (message: LocalNostrMessage, emoji: string) => void;
   onReply: (message: LocalNostrMessage) => void;
@@ -81,29 +86,30 @@ export interface ChatRowActions {
 
 export interface ChatMessageRowProps {
   readonly viewModel: ChatMessageViewModel;
-  /** The first message the user had not read when the conversation opened. */
   readonly firstUnread: boolean;
   readonly t: Translate;
   readonly formatDisplayedAmountText: (amount: number) => string;
   readonly getCashuTokenMessageInfo: GetTokenInfo;
   readonly getMintIconUrl: GetMintIcon;
   readonly getNpubMessageContactInfo: GetContactInfo;
-  /** Offers open their screen from a saved contact's conversation only. */
   readonly canOpenBankPaymentOfferDetails: boolean;
-  /** The wallet is busy, so an offer cannot be settled now. */
   readonly settleBankPaymentOfferDisabled: boolean;
-  /** The wallet is paying or otherwise busy, which a payment request's Pay button shows as loading. */
   readonly payPaymentRequestBusy: boolean;
   readonly actions: ChatRowActions;
-  /** The group offer for the contacts this message just saved, null for every other message. */
   readonly contactsGroupAssignment: MessageContactsGroupAssignment | null;
-  /** The messages that have been on screen, after which their attachment and link preview load. */
   readonly shownIds: MessageIdSet;
-  /** Drawn alone as the lifted copy of a long-pressed message: no day or unread line, no gestures. */
   readonly preview?: boolean | undefined;
 }
 
-/** One message of a conversation, with the day it starts and its reactions. */
+const REQUEST_STATUS: Record<
+  string,
+  { label: I18nKey; tone: "accent" | "neutral" | "info" }
+> = {
+  paid: { label: "paymentRequestStatusPaid", tone: "accent" },
+  declined: { label: "paymentRequestStatusDeclined", tone: "neutral" },
+  requested: { label: "paymentRequestStatusRequested", tone: "info" },
+};
+
 export const ChatMessageRow = memo(function ChatMessageRow({
   viewModel,
   firstUnread,
@@ -134,7 +140,6 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   const isOut = message.direction === "out";
   const isPending = isOut && (message.status ?? "sent") === "pending";
   const isDeleted = isDeletedMessage(message);
-  const createdAtSec = message.createdAtSec || 0;
 
   const unsavedNpubs = useMemo(() => {
     if (
@@ -147,9 +152,9 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     )
       return [];
     const npubs = new Set<string>();
-    for (const entity of viewModel.inlineEntities) {
-      if (entity.kind !== "npub") continue;
-      const contact = getNpubMessageContactInfo(entity.npub);
+    for (const e of viewModel.inlineEntities) {
+      if (e.kind !== "npub") continue;
+      const contact = getNpubMessageContactInfo(e.npub);
       if (contact && !contact.isSaved) npubs.add(contact.npub);
     }
     return [...npubs];
@@ -162,9 +167,6 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   ) => {
     const amountText = formatDisplayedAmountText(info.amount ?? 0);
     const stateKey = cashuTokenStateKey(info, isOut);
-    const hint = info.isHiddenTestMint
-      ? t("cashuTestMintHiddenHint")
-      : (info.memo ?? (stateKey ? t(stateKey) : undefined));
     return (
       <Component
         key={key}
@@ -177,7 +179,11 @@ export const ChatMessageRow = memo(function ChatMessageRow({
         ]
           .filter(Boolean)
           .join(" · ")}
-        hint={hint}
+        hint={
+          info.isHiddenTestMint
+            ? t("cashuTestMintHiddenHint")
+            : (info.memo ?? (stateKey ? t(stateKey) : undefined))
+        }
         tone={!info.isValid || info.isHiddenTestMint ? "neutral" : "accent"}
         onPress={actions.onCycleDisplayUnit}
         onMintIconError={actions.onMintIconError}
@@ -185,59 +191,54 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     );
   };
 
-  const inlineSegments = (
-    entities: readonly InlineEntity[],
-  ): { readonly segments: ReactNode[]; readonly hasInlinePill: boolean } => {
+  const inlineSegments = (entities: readonly InlineEntity[]) => {
     const segments: ReactNode[] = [];
     let hasInlinePill = false;
-    for (const entity of entities) {
-      if (entity.kind === "text") {
-        segments.push(entity.text);
-      } else if (entity.kind === "link") {
-        // A share link such as https://linky.fit/cashu/#<token> carries the token itself.
-        const linkToken = getCashuTokenMessageInfo(entity.displayText);
+    for (const e of entities) {
+      if (e.kind === "text") {
+        segments.push(e.text);
+      } else if (e.kind === "link") {
+        const linkToken = getCashuTokenMessageInfo(e.displayText);
         if (linkToken) {
           hasInlinePill = true;
           segments.push(
-            tokenPill(linkToken, `cashu-${entity.start}`, CashuTokenPill),
+            tokenPill(linkToken, `cashu-${e.start}`, CashuTokenPill),
           );
         } else {
           segments.push(
-            <MessageLink key={`link-${entity.start}`} href={entity.url}>
-              {entity.displayText}
+            <MessageLink key={`link-${e.start}`} href={e.url}>
+              {e.displayText}
             </MessageLink>,
           );
         }
-        if (entity.trailingText) segments.push(entity.trailingText);
-      } else if (entity.kind === "npub") {
-        const contact = getNpubMessageContactInfo(entity.npub);
+        if (e.trailingText) segments.push(e.trailingText);
+      } else if (e.kind === "npub") {
+        const contact = getNpubMessageContactInfo(e.npub);
         if (contact) hasInlinePill = true;
         segments.push(
           contact ? (
             <ContactPill
-              key={`npub-${entity.start}`}
+              key={`npub-${e.start}`}
               info={contact}
               onOpen={actions.onOpenNpubContact}
               showAdd={!contact.isSaved}
             />
           ) : (
-            entity.text
+            e.text
           ),
         );
       } else {
-        const token = getCashuTokenMessageInfo(entity.text);
+        const token = getCashuTokenMessageInfo(e.text);
         if (token) hasInlinePill = true;
         segments.push(
-          token
-            ? tokenPill(token, `cashu-${entity.start}`, CashuTokenPill)
-            : entity.text,
+          token ? tokenPill(token, `cashu-${e.start}`, CashuTokenPill) : e.text,
         );
       }
     }
     return { segments, hasInlinePill };
   };
 
-  const isTextLikeBody =
+  const isTextLike =
     !isDeleted &&
     !viewModel.bankPaymentOfferInfo &&
     !viewModel.paymentRequestInfo &&
@@ -245,23 +246,20 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     !viewModel.privateImageInfo &&
     !sharedListing;
   const standalone =
-    isTextLikeBody && viewModel.isStandaloneCashuToken
+    isTextLike && viewModel.isStandaloneCashuToken
       ? getCashuTokenMessageInfo(message.content)
       : null;
-  const isPlainTextBody = isTextLikeBody && !standalone;
   const hasTrailingBlock = Boolean(
     previewUrl ||
     unsavedNpubs.length > 1 ||
     contactsGroupAssignment?.messageId === message.id,
   );
-  const plainTextParsed = isPlainTextBody
-    ? inlineSegments(viewModel.inlineEntities)
-    : null;
+  const plainTextParsed =
+    isTextLike && !standalone ? inlineSegments(viewModel.inlineEntities) : null;
   const plainText =
     plainTextParsed && !plainTextParsed.hasInlinePill && !hasTrailingBlock
       ? plainTextParsed
       : null;
-  // A reply quote keeps the time overlaid on a reserve inside its text; other plain text takes the bubble's lean path.
   const plainSegments =
     plainText && !viewModel.replyQuoteText ? plainText.segments : null;
   const useTimeOverlay =
@@ -287,13 +285,13 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           </Text>
         </Row>
       );
-    const offer = viewModel.bankPaymentOfferInfo;
-    if (offer)
+    if (viewModel.bankPaymentOfferInfo) {
+      const offer = viewModel.bankPaymentOfferInfo;
       return (
         <BankOfferCard
           info={offer}
           isOut={isOut}
-          createdAtSec={createdAtSec}
+          createdAtSec={message.createdAtSec || 0}
           peerNotice={viewModel.bankPaymentOfferPeerNotice}
           canOpenDetails={canOpenBankPaymentOfferDetails}
           canSettle={viewModel.canSettleBankPaymentOffer}
@@ -304,9 +302,11 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           onSettle={() => actions.onSettleBankPaymentOffer(message)}
         />
       );
-    const request = viewModel.paymentRequestInfo;
-    if (request) {
+    }
+    if (viewModel.paymentRequestInfo) {
+      const req = viewModel.paymentRequestInfo;
       const status = viewModel.paymentRequestStatus ?? "requested";
+      const badge = REQUEST_STATUS[status] ?? REQUEST_STATUS.requested;
       return (
         <Stack
           testID="chat-payment-request-card"
@@ -317,38 +317,19 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           <Row justifyContent="space-between" gap="$sm">
             <Text eyebrow>{t("requestPaymentLabel")}</Text>
             {status === "requested" && !isOut ? null : (
-              <Pill
-                size="sm"
-                label={
-                  status === "paid"
-                    ? t("paymentRequestStatusPaid")
-                    : status === "declined"
-                      ? t("paymentRequestStatusDeclined")
-                      : t("paymentRequestStatusRequested")
-                }
-                tone={
-                  status === "paid"
-                    ? "accent"
-                    : status === "declined"
-                      ? "neutral"
-                      : "info"
-                }
-              />
+              <Pill size="sm" label={t(badge.label)} tone={badge.tone} />
             )}
           </Row>
-          {request.amount === null ? (
+          {req.amount === null ? (
             <Text variant="caption" color="$colorMuted">
               {t("paymentRequestAnyAmount")}
             </Text>
           ) : (
-            <Amount
-              size="md"
-              value={formatDisplayedAmountText(request.amount)}
-            />
+            <Amount size="md" value={formatDisplayedAmountText(req.amount)} />
           )}
-          {request.description ? (
+          {req.description ? (
             <Text variant="caption" color="$colorMuted">
-              {request.description}
+              {req.description}
             </Text>
           ) : null}
           {message.isEdited && !isOut ? (
@@ -369,7 +350,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                     : undefined
                 }
                 testID="chat-payment-request-pay"
-                onPress={() => actions.onPayPaymentRequest(message, request)}
+                onPress={() => actions.onPayPaymentRequest(message, req)}
               >
                 {t("pay")}
               </Button>
@@ -388,11 +369,10 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     }
     if (viewModel.declineInfo)
       return <Pill label={t("paymentRequestDeclinedMessage")} tone="neutral" />;
-    const file = viewModel.privateImageInfo;
-    if (file)
+    if (viewModel.privateImageInfo)
       return (
         <PrivateAttachment
-          payload={file}
+          payload={viewModel.privateImageInfo}
           message={message}
           shownIds={shownIds}
         />
@@ -434,15 +414,14 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     );
   };
 
-  // An offer row is the offer's state, not a message to reply to or delete.
   const hasActions = !isDeleted && !viewModel.bankPaymentOfferInfo && !preview;
   const hoverProps =
     hasActions && Platform.OS === "web"
       ? {
           onMouseEnter: () => setHovered(true),
           onMouseLeave: () => setHovered(false),
-          onContextMenu: (event: { preventDefault: () => void }) => {
-            event.preventDefault();
+          onContextMenu: (e: { preventDefault: () => void }) => {
+            e.preventDefault();
             actions.onOpenActions(message, false);
           },
         }
@@ -514,16 +493,12 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           footer={
             viewModel.reactions.length > 0 && !isDeleted ? (
               <Row testID="message-reactions" gap="$xs" flexWrap="wrap">
-                {viewModel.reactions.map((reaction) => (
+                {viewModel.reactions.map((r) => (
                   <Chip
-                    key={reaction.emoji}
-                    label={
-                      reaction.count > 1
-                        ? `${reaction.emoji} ${reaction.count}`
-                        : reaction.emoji
-                    }
-                    selected={reaction.reactedByMe}
-                    onPress={() => actions.onReact(message, reaction.emoji)}
+                    key={r.emoji}
+                    label={r.count > 1 ? `${r.emoji} ${r.count}` : r.emoji}
+                    selected={r.reactedByMe}
+                    onPress={() => actions.onReact(message, r.emoji)}
                   />
                 ))}
               </Row>
@@ -584,7 +559,6 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   );
 });
 
-/** A message's private image or file, which loads once the message was on screen. */
 function PrivateAttachment({
   payload,
   message,
@@ -600,6 +574,118 @@ function PrivateAttachment({
     <PrivateFileBubble payload={payload} rumorId={rumorId} shown={shown} />
   ) : (
     <PrivateImageBubble payload={payload} rumorId={rumorId} shown={shown} />
+  );
+}
+
+function LinkPreviewCard({
+  url,
+  messageId,
+  shownIds,
+}: {
+  readonly url: string;
+  readonly messageId: string;
+  readonly shownIds: MessageIdSet;
+}) {
+  const shown = useMessageIdIn(shownIds, messageId);
+  const [preview, setPreview] = useState<LinkPreviewData | null>(
+    () => getCachedPreview(url) ?? null,
+  );
+  const load = shown || getCachedPreview(url) !== undefined;
+  useEffect(() => {
+    if (!load) return;
+    let active = true;
+    void loadLinkPreview(url, appApiOrigin).then((next) => {
+      if (active) setPreview(next);
+    });
+    return () => {
+      active = false;
+    };
+  }, [load, url]);
+  if (!preview) return null;
+  return (
+    <LinkPreview
+      href={preview.url}
+      site={preview.siteName}
+      title={preview.title}
+      description={preview.description ?? undefined}
+      imageUri={preview.imageUrl ?? undefined}
+      faviconUri={preview.faviconUrl ?? undefined}
+    />
+  );
+}
+
+function MessageContactsGroupPicker({
+  assignment,
+  t,
+}: {
+  readonly assignment: MessageContactsGroupAssignment;
+  readonly t: Translate;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [input, setInput] = useState("");
+  const group = input.trim();
+  const title = t(
+    assignment.contactCount >= 2 && assignment.contactCount <= 4
+      ? "addToGroupTitleFew"
+      : "addToGroupTitle",
+  ).replace("{count}", String(assignment.contactCount));
+  return (
+    <Stack gap="$sm" testID="chat-contacts-group-picker">
+      <Row gap="$xs">
+        <Button
+          flex={1}
+          size="sm"
+          variant="ghost"
+          icon="FolderPlus"
+          aria-expanded={expanded}
+          onPress={() => setExpanded(true)}
+        >
+          {expanded ? title : t("addToGroupAction")}
+        </Button>
+        <IconButton
+          icon="X"
+          size="sm"
+          accessibilityLabel={t("close")}
+          onPress={assignment.onDismiss}
+        />
+      </Row>
+      {expanded ? (
+        <>
+          {assignment.groupNames.length > 0 ? (
+            <Row gap="$xs" flexWrap="wrap">
+              {assignment.groupNames.map((g) => (
+                <Chip
+                  key={g}
+                  label={g}
+                  onPress={() => assignment.onAssign(g)}
+                />
+              ))}
+            </Row>
+          ) : null}
+          <Row gap="$xs" alignItems="flex-end">
+            <Stack flex={1}>
+              <TextField
+                label={t("groupPlaceholder")}
+                hideLabel
+                autoFocus
+                value={input}
+                onChangeText={setInput}
+                placeholder={t("groupPlaceholder")}
+                onSubmitEditing={() => {
+                  if (group) assignment.onAssign(group);
+                }}
+              />
+            </Stack>
+            <Button
+              disabled={!group}
+              onPress={() => assignment.onAssign(group)}
+            >
+              {t("add")}
+            </Button>
+          </Row>
+        </>
+      ) : null}
+    </Stack>
   );
 }
 

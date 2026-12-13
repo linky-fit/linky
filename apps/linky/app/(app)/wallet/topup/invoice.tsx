@@ -1,5 +1,1 @@
-import { TopupInvoiceScreen } from "../../../../src/wallet/TopupInvoiceScreen";
-
-export default function TopupInvoiceRoute() {
-  return <TopupInvoiceScreen />;
-}
+export { TopupInvoiceScreen as default } from "../../../../src/wallet/TopupInvoiceScreen";

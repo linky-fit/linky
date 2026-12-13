@@ -7,16 +7,13 @@ import { renderIntoDocument } from "../../test/renderIntoDocument";
 import type { NfcWriteResult } from "./nfc";
 import { useWriteTokenToNfc } from "./useNfcWrite";
 
-interface NfcModule {
-  armed: (() => void) | null;
-  settle: ((result: NfcWriteResult) => void) | null;
-  readonly cancelNfcWrite: () => void;
-  readonly pushToast: () => void;
-}
-
-/** The NFC module: one write at a time, settled by the test. */
 const nfc = vi.hoisted(
-  (): NfcModule => ({
+  (): {
+    armed: (() => void) | null;
+    settle: ((result: NfcWriteResult) => void) | null;
+    readonly cancelNfcWrite: () => void;
+    readonly pushToast: () => void;
+  } => ({
     armed: null,
     settle: null,
     cancelNfcWrite: vi.fn(),
@@ -25,11 +22,11 @@ const nfc = vi.hoisted(
 );
 vi.mock("./nfc", () => ({
   writeNfcUri: () =>
-    new Promise<NfcWriteResult>((resolve) => {
-      nfc.settle = resolve;
+    new Promise<NfcWriteResult>((r) => {
+      nfc.settle = r;
     }),
-  onNfcWriteArmed: (listener: () => void) => {
-    nfc.armed = listener;
+  onNfcWriteArmed: (l: () => void) => {
+    nfc.armed = l;
     return () => {
       nfc.armed = null;
     };
@@ -46,34 +43,33 @@ const ID: CashuOperationId = createIdFromString<"CashuOperation">("token");
 
 const renderTokenWrite = async () => {
   const markExternalized = vi.fn(async () => true);
-  const probe: {
-    current: ((id: CashuOperationId, text: string) => Promise<void>) | null;
-  } = { current: null };
+  let writeFn: ((id: CashuOperationId, text: string) => Promise<void>) | null =
+    null;
   function Probe() {
     const { writeToken, dialog } = useWriteTokenToNfc(markExternalized);
     useEffect(() => {
-      probe.current = writeToken;
+      writeFn = writeToken;
     }, [writeToken]);
     return dialog;
   }
   const rendered = await renderIntoDocument(<Probe />);
-  const writeToken = probe.current;
-  if (writeToken === null) throw new Error("hook did not render");
+  if (!writeFn) throw new Error("hook did not render");
   let written = Promise.resolve();
   await act(async () => {
-    written = writeToken(ID, testTokenText);
+    written = writeFn!(ID, testTokenText);
   });
-  const settle = (result: NfcWriteResult) =>
-    act(async () => {
-      nfc.settle?.(result);
-      await written;
-    });
-  return { ...rendered, markExternalized, settle };
+  return {
+    ...rendered,
+    markExternalized,
+    settle: (result: NfcWriteResult) =>
+      act(async () => {
+        nfc.settle?.(result);
+        await written;
+      }),
+  };
 };
 
-afterEach(() => {
-  vi.clearAllMocks();
-});
+afterEach(() => vi.clearAllMocks());
 
 describe("useWriteTokenToNfc", () => {
   it.each<[NfcWriteResult, string]>([
@@ -84,30 +80,24 @@ describe("useWriteTokenToNfc", () => {
     [{ status: "unsupported" }, "nfcWriteUnsupported"],
     [{ status: "error" }, "nfcWriteFailed"],
     [{ status: "error", message: " tag lost " }, "nfcWriteFailed: tag lost"],
-  ])(
-    "%o toasts %s and marks the token only on success",
-    async (result, toast) => {
-      const write = await renderTokenWrite();
-      await write.settle(result);
-      expect(nfc.pushToast).toHaveBeenCalledExactlyOnceWith(toast);
-      expect(write.markExternalized).toHaveBeenCalledTimes(
-        result.status === "success" ? 1 : 0,
-      );
-    },
-  );
+  ])("%o toasts %s and marks only on success", async (result, toast) => {
+    const write = await renderTokenWrite();
+    await write.settle(result);
+    expect(nfc.pushToast).toHaveBeenCalledExactlyOnceWith(toast);
+    expect(write.markExternalized).toHaveBeenCalledTimes(
+      result.status === "success" ? 1 : 0,
+    );
+  });
 
   it.each<
-    [
-      string,
-      (write: Awaited<ReturnType<typeof renderTokenWrite>>) => Promise<void>,
-    ]
+    [string, (w: Awaited<ReturnType<typeof renderTokenWrite>>) => Promise<void>]
   >([
     [
       "Cancel in the waiting dialog",
       () => press(buttonNamed(document.body, "payCancel")),
     ],
-    ["leaving the screen", (write) => write.unmount()],
-  ])("%s cancels the write without a toast", async (_, cancel) => {
+    ["leaving the screen", (w) => w.unmount()],
+  ])("%s cancels without a toast", async (_, cancel) => {
     const write = await renderTokenWrite();
     await act(async () => nfc.armed?.());
     expect(document.body.textContent).toContain("nfcWriteReadyTitle");

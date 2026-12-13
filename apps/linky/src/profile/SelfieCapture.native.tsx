@@ -1,19 +1,21 @@
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { Button, Dialog, MediaFrame, Row } from "@linky-fit/ui";
+import {
+  Button,
+  Dialog,
+  Icon,
+  MediaFrame,
+  Row,
+  Stack,
+  Text,
+} from "@linky-fit/ui";
 import { Camera, CameraView } from "expo-camera";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Platform, StyleSheet } from "react-native";
 import { releaseStagedFile } from "../platform/pickedFiles";
 import { nextStagedFileId } from "../platform/stagedFile";
 import { squareAvatarDataUrl } from "../platform/stagedImage";
-import { ScanCameraNotice } from "../scan/ScanCameraNotice";
 import type { SelfieCaptureProps } from "./SelfieCapture";
 
-/**
- * The front camera in a dialog, asked for only when the user opened it; a
- * capture is mirrored as its preview and cropped to the square avatar. A
- * denied camera says where to allow it.
- */
 export function SelfieCapture({
   onCancel,
   onCaptured,
@@ -28,14 +30,14 @@ export function SelfieCapture({
   useEffect(() => {
     let active = true;
     void (async () => {
-      const current = await Camera.getCameraPermissionsAsync();
-      const answer =
-        current.granted || !current.canAskAgain
-          ? current
+      const cur = await Camera.getCameraPermissionsAsync();
+      const ans =
+        cur.granted || !cur.canAskAgain
+          ? cur
           : await Camera.requestCameraPermissionsAsync();
-      if (active) setState(answer.granted ? "granted" : "denied");
-    })().catch((error: unknown) => {
-      if (active) onError(error);
+      if (active) setState(ans.granted ? "granted" : "denied");
+    })().catch((e: unknown) => {
+      if (active) onError(e);
     });
     return () => {
       active = false;
@@ -71,8 +73,8 @@ export function SelfieCapture({
       } finally {
         releaseStagedFile(file);
       }
-    } catch (error) {
-      onError(error);
+    } catch (e) {
+      onError(e);
     } finally {
       setCapturing(false);
     }
@@ -81,8 +83,8 @@ export function SelfieCapture({
   return (
     <Dialog
       open
-      onOpenChange={(open) => {
-        if (!open) onCancel();
+      onOpenChange={(o) => {
+        if (!o) onCancel();
       }}
       title={t("onboardingTakePhoto")}
       actions={
@@ -112,13 +114,24 @@ export function SelfieCapture({
             onMountError={() => setState("denied")}
           />
         ) : state === "denied" ? (
-          <ScanCameraNotice
-            message={t(
-              Platform.OS === "ios"
-                ? "scanPermissionDeniedIos"
-                : "scanPermissionDeniedAndroid",
-            )}
-          />
+          <Stack
+            flex={1}
+            justifyContent="center"
+            alignItems="center"
+            gap="$sm"
+            padding="$xl"
+            role="alert"
+            testID="scan-camera-notice"
+          >
+            <Icon name="Camera" size="lg" color="$colorMuted" />
+            <Text textAlign="center" color="$colorMuted">
+              {t(
+                Platform.OS === "ios"
+                  ? "scanPermissionDeniedIos"
+                  : "scanPermissionDeniedAndroid",
+              )}
+            </Text>
+          </Stack>
         ) : null}
       </MediaFrame>
     </Dialog>

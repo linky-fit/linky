@@ -8,7 +8,6 @@ import { systemPathRedirect } from "./systemPath";
 const NPUB = "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8";
 const DEV_CLIENT_LAUNCH =
   "exp+linky://expo-development-client/?url=http%3A%2F%2F10.0.0.5%3A8081";
-
 const release = systemPathRedirect(false);
 const development = systemPathRedirect(true);
 
@@ -57,25 +56,29 @@ const NativeProjects = Schema.Struct({
   }),
 });
 
-/** The Info.plist and AndroidManifest.xml prebuild would write, as `expo config --type introspect` computes them. */
-const readNativeProjects = () => {
-  const projectRoot = join(__dirname, "../..");
-  const cli = createRequire(join(projectRoot, "package.json")).resolve(
-    "expo/bin/cli",
-  );
-  const output = execFileSync(
-    "node",
-    [cli, "config", "--type", "introspect", "--json"],
-    { cwd: projectRoot, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-  );
-  return Schema.decodeUnknownSync(Schema.fromJsonString(NativeProjects))(output)
-    ._internal.modResults;
-};
+const root = join(__dirname, "../..");
+const cli = createRequire(join(root, "package.json")).resolve("expo/bin/cli");
+const nativeProjects = Schema.decodeUnknownSync(
+  Schema.fromJsonString(NativeProjects),
+)(
+  execFileSync("node", [cli, "config", "--type", "introspect", "--json"], {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  }),
+)._internal.modResults;
 
-const malformed = (scheme: string): readonly string[] => [
-  `${scheme}:`,
-  `${scheme}:%ZZ%00%E0%A4%A`,
-  `${scheme}://chat/raw-contact-id?secret=s&relay=wss%3A%2F%2Fr`,
+const schemes = [
+  ...new Set([
+    ...nativeProjects.ios.infoPlist.CFBundleURLTypes.flatMap(
+      (t) => t.CFBundleURLSchemes,
+    ),
+    ...nativeProjects.android.manifest.manifest.application
+      .flatMap((a) => a.activity)
+      .flatMap((a) => a["intent-filter"] ?? [])
+      .flatMap((f) => f.data ?? [])
+      .flatMap((d) => d.$["android:scheme"] ?? []),
+  ]),
 ];
 
 const expectConsumed = (path: string): void => {
@@ -85,39 +88,23 @@ const expectConsumed = (path: string): void => {
   expect(development({ path, initial: false })).toBeNull();
 };
 
-const nativeProjects = readNativeProjects();
-const iosSchemes = nativeProjects.ios.infoPlist.CFBundleURLTypes.flatMap(
-  (type) => type.CFBundleURLSchemes,
-);
-const androidSchemes = nativeProjects.android.manifest.manifest.application
-  .flatMap((application) => application.activity)
-  .flatMap((activity) => activity["intent-filter"] ?? [])
-  .flatMap((filter) => filter.data ?? [])
-  .flatMap((data) => data.$["android:scheme"] ?? []);
-
-describe("a URL the system opens the app with", () => {
-  it.each([...new Set([...iosSchemes, ...androidSchemes])].flatMap(malformed))(
-    "never reaches the router through a scheme the native projects register: %#",
-    expectConsumed,
-  );
-
-  it.each(["https://linky.fit/chat/raw", "unregistered://x/y?z=1"])(
-    "never reaches the router with a scheme nobody registered: %s",
-    expectConsumed,
-  );
-
+describe("systemPathRedirect", () => {
   it.each([
+    ...schemes.flatMap((s) => [
+      `${s}:`,
+      `${s}:%ZZ%00%E0%A4%A`,
+      `${s}://chat/raw-contact-id?secret=s&relay=wss%3A%2F%2Fr`,
+    ]),
+    "https://linky.fit/chat/raw",
+    "unregistered://x/y?z=1",
     "cashu:cashuBo2FteCJodHRwOi8vbG9jYWxob3N0OjMzMzhh",
     "nostr:npub1invalid",
     "nostrconnect://not-a-pubkey?secret=s",
-  ])("drops the truncated or invalid %s", expectConsumed);
+    `nostr:${NPUB}`,
+    `linky://add/${NPUB}`,
+  ])("consumes %s without reaching the router", expectConsumed);
 
-  it("consumes a valid link the shell then takes from the system", () => {
-    expectConsumed(`nostr:${NPUB}`);
-    expectConsumed(`linky://add/${NPUB}`);
-  });
-
-  it("lets the development client's launch handoff through only in a development build", () => {
+  it("allows dev client launch only in dev builds", () => {
     expect(development({ path: DEV_CLIENT_LAUNCH, initial: true })).toBe(
       DEV_CLIENT_LAUNCH,
     );

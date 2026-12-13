@@ -1,5 +1,1 @@
-import { AppearanceScreen } from "../../../src/settings/PreferenceScreens";
-
-export default function SettingsAppearanceRoute() {
-  return <AppearanceScreen />;
-}
+export { AppearanceScreen as default } from "../../../src/settings/PreferenceScreens";

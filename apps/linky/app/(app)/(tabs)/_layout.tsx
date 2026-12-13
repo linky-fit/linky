@@ -1,7 +1,7 @@
 import { themes, useMedia } from "@linky-fit/ui";
 import { Tabs } from "expo-router";
 import { useCallback, useMemo } from "react";
-import { useResolvedColorMode } from "../../../src/useResolvedColorMode";
+import { useResolvedColorMode } from "../../../src/colorMode";
 import { isTab } from "../../../src/navigation/routes";
 import { AppTabBar } from "../../../src/shell/Navigation";
 

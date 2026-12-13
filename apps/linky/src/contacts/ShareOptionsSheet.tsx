@@ -1,10 +1,8 @@
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import type { IconName } from "@linky-fit/ui";
-import { ListRow, Sheet, Text, TextField } from "@linky-fit/ui";
+import { ListRow, Sheet, Text, TextField, type IconName } from "@linky-fit/ui";
 import { Linking } from "react-native";
 import { useCopyText } from "./clipboard";
 
-/** Where a browser offers no share sheet, as the Vite app does: open the text in WhatsApp, a text message or an email, or copy it. */
 export function ShareOptionsSheet({
   text,
   onClose,
@@ -51,8 +49,8 @@ export function ShareOptionsSheet({
   return (
     <Sheet
       open
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      onOpenChange={(o) => {
+        if (!o) onClose();
       }}
       title={t("shareOptionsTitle")}
     >
@@ -64,14 +62,14 @@ export function ShareOptionsSheet({
         readOnly
         value={text}
       />
-      {actions.map((action) => (
+      {actions.map((a) => (
         <ListRow
-          key={action.label}
+          key={a.label}
           testID="share-option"
-          icon={action.icon}
-          title={action.label}
+          icon={a.icon}
+          title={a.label}
           chevron={false}
-          onPress={action.onPress}
+          onPress={a.onPress}
         />
       ))}
     </Sheet>

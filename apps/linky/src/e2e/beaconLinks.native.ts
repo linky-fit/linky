@@ -1,7 +1,7 @@
 import { isPubkey } from "@linky-fit/linkstr";
 import { BeaconPermissionState } from "@linky-fit/linky-core/lib/beaconPort";
-import { requireNativeModule, type NativeModule } from "expo";
 import { Schema } from "effect";
+import { requireNativeModule, type NativeModule } from "expo";
 import { e2eBeaconFeed } from "./beaconFeed";
 
 declare class ExpoLinkingModule extends NativeModule<{
@@ -10,10 +10,6 @@ declare class ExpoLinkingModule extends NativeModule<{
 
 const SightingState = Schema.Literals(["nearby", "buy", "sell"]);
 
-/**
- * Feeds the beacon from `linky://e2e-beacon?permission=granted&nearby=<pubkey>:<state>,...`,
- * which a phone test opens through the system; installed only in E2E builds.
- */
 export const listenForE2eBeaconLinks = (): void => {
   requireNativeModule<ExpoLinkingModule>("ExpoLinking").addListener(
     "onURLReceived",

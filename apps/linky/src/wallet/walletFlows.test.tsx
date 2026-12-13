@@ -42,7 +42,7 @@ import { renderIntoDocument } from "../../test/renderIntoDocument";
 import { localStorageKv } from "../platform/browserStorage.web";
 import { appConfig } from "../platform/config";
 import { useNetworkReady } from "../shell/useNetworkReady";
-import { useLegacyAcceptedTokenDrain } from "./useLegacyAcceptedTokenDrain";
+import { useLegacyAcceptedTokenDrain } from "./hooks";
 
 const NO_RECONNECT = () => () => {};
 const makeOnlineRegistry = () => {

@@ -1,56 +1,43 @@
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { CameraPreview } from "@linky-fit/ui";
+import { CameraPreview, Icon, Stack, Text } from "@linky-fit/ui";
 import { useEffect, useRef, useState } from "react";
 import {
   buildQrCameraConstraintCandidates,
   configureQrCameraTrack,
 } from "../platform/qrCamera.web";
-import { createQrDecoder } from "./qrDecode.web";
-import type { ScanCameraProps } from "./scanCameraProps";
-import { ScanCameraNotice } from "./ScanCameraNotice";
+import { createQrDecoder } from "./pickScanImage.web";
+import type { ScanCameraProps } from "./useScanner";
 
-/** Camera frames are decoded at most this often, as in the Vite app. */
-const DECODE_INTERVAL_MS = 200;
-/** Frames are read at this longer side, as in the Vite app. */
-const MAX_QR_DECODE_SIDE = 640;
-
-const stopStream = (stream: MediaStream | null) => {
-  for (const track of stream?.getTracks() ?? []) track.stop();
+const stopStream = (s: MediaStream | null) => {
+  for (const t of s?.getTracks() ?? []) t.stop();
 };
-
-const errorName = (error: unknown): string =>
-  typeof error === "object" && error !== null
-    ? String(Reflect.get(error, "name") ?? "")
+const errName = (e: unknown): string =>
+  typeof e === "object" && e !== null
+    ? String(Reflect.get(e, "name") ?? "")
     : "";
-
-const failureOf = (error: unknown): I18nKey => {
-  const message = error instanceof Error ? error.message : String(error ?? "");
-  return errorName(error) === "NotAllowedError" ||
-    /permission|denied/i.test(message)
+const failureOf = (e: unknown): I18nKey =>
+  errName(e) === "NotAllowedError" ||
+  /permission|denied/i.test(e instanceof Error ? e.message : String(e ?? ""))
     ? "scanPermissionDenied"
     : "scanCameraError";
-};
 
-/** Tries the Vite app's camera choices in order; a refused permission ends the search. */
 const openCamera = async (
   media: MediaDevices,
   deviceId: string | null,
-): Promise<{ stream: MediaStream; strategy: string }> => {
+): Promise<MediaStream> => {
   let lastError: unknown = null;
-  for (const candidate of buildQrCameraConstraintCandidates(deviceId)) {
+  for (const c of buildQrCameraConstraintCandidates(deviceId)) {
     try {
-      const stream = await media.getUserMedia(candidate.constraints);
-      return { stream, strategy: candidate.strategy };
-    } catch (error) {
-      lastError = error;
-      if (errorName(error) === "NotAllowedError") throw error;
+      return await media.getUserMedia(c.constraints);
+    } catch (e) {
+      lastError = e;
+      if (errName(e) === "NotAllowedError") throw e;
     }
   }
   throw lastError ?? new Error("No camera matched the constraints");
 };
 
-/** The browser camera, decoded with the Vite app's decoder every 200 ms until the scan has its result. */
 export function ScanCamera({
   active,
   deviceId,
@@ -76,18 +63,10 @@ export function ScanCamera({
 
     const start = async () => {
       setFailure(null);
-      if (!media?.getUserMedia) {
-        setFailure("scanCameraError");
-        return;
-      }
-      if (!globalThis.isSecureContext) {
-        setFailure("scanRequiresHttps");
-        return;
-      }
+      if (!media?.getUserMedia) return setFailure("scanCameraError");
+      if (!globalThis.isSecureContext) return setFailure("scanRequiresHttps");
       try {
-        const opened = await openCamera(media, deviceId);
-        stream = opened.stream;
-        // A stream that arrives after the scanner closed is stopped here, the cleanup having run without it.
+        stream = await openCamera(media, deviceId);
         if (cancelled) return stopStream(stream);
         const track = stream.getVideoTracks()[0];
         const details = track ? await configureQrCameraTrack(track) : {};
@@ -96,15 +75,15 @@ export function ScanCamera({
         const current = Reflect.get(details, "deviceId");
         onCamerasRef.current({
           ids: devices
-            .filter((device) => device.kind === "videoinput")
-            .map((device) => device.deviceId),
+            .filter((d) => d.kind === "videoinput")
+            .map((d) => d.deviceId),
           current: typeof current === "string" ? current : null,
         });
         const video = videoRef.current;
         if (video === null) return stopStream(stream);
         video.srcObject = stream;
         await video.play().catch(() => undefined);
-        const decode = await createQrDecoder(MAX_QR_DECODE_SIDE);
+        const decode = await createQrDecoder(640);
         const tick = async () => {
           if (cancelled) return;
           if (video.readyState >= 2) {
@@ -121,15 +100,13 @@ export function ScanCamera({
             )
               return;
           }
-          if (!cancelled)
-            timer = setTimeout(() => void tick(), DECODE_INTERVAL_MS);
+          if (!cancelled) timer = setTimeout(() => void tick(), 200);
         };
         void tick();
-      } catch (error) {
-        if (!cancelled) setFailure(failureOf(error));
+      } catch (e) {
+        if (!cancelled) setFailure(failureOf(e));
       }
     };
-
     void start();
     return () => {
       cancelled = true;
@@ -141,6 +118,19 @@ export function ScanCamera({
   return failure === null ? (
     <CameraPreview videoRef={videoRef} />
   ) : (
-    <ScanCameraNotice message={t(failure)} />
+    <Stack
+      flex={1}
+      justifyContent="center"
+      alignItems="center"
+      gap="$sm"
+      padding="$xl"
+      role="alert"
+      testID="scan-camera-notice"
+    >
+      <Icon name="Camera" size="lg" color="$colorMuted" />
+      <Text textAlign="center" color="$colorMuted">
+        {t(failure)}
+      </Text>
+    </Stack>
   );
 }

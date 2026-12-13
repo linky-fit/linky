@@ -1,5 +1,1 @@
-import { OtaUpdatesScreen } from "../../../src/settings/OtaUpdatesScreen";
-
-export default function AdvancedOtaUpdatesScreen() {
-  return <OtaUpdatesScreen />;
-}
+export { OtaUpdatesScreen as default } from "../../../src/settings/OtaUpdatesScreen";

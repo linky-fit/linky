@@ -1,5 +1,1 @@
-import { CashuProofsScreen } from "../../../../src/wallet/tokens/CashuProofsScreen";
-
-export default function CashuProofsRoute() {
-  return <CashuProofsScreen />;
-}
+export { CashuProofsScreen as default } from "../../../../src/wallet/tokens/CashuProofsScreen";

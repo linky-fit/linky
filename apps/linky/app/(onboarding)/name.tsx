@@ -16,10 +16,7 @@ export default function ProfileName() {
   if (draft === null) return <Redirect href="/" />;
 
   const next = () => {
-    if (!draft.name.trim()) {
-      setError(t("onboardingNameRequired"));
-      return;
-    }
+    if (!draft.name.trim()) return setError(t("onboardingNameRequired"));
     router.push("/picture");
   };
 

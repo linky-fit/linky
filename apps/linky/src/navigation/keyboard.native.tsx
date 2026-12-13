@@ -27,12 +27,10 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ComposerDockContext } from "./composerDock";
 
-/** Tracks the on-screen keyboard frame by frame for everything below it. */
 export function KeyboardRoot({ children }: { readonly children: ReactNode }) {
   return <KeyboardProvider>{children}</KeyboardProvider>;
 }
 
-/** Pads its bottom by the part of the keyboard that covers it, moving with the keyboard. */
 export function KeyboardAvoiding({
   children,
 }: {
@@ -45,11 +43,6 @@ export function KeyboardAvoiding({
   );
 }
 
-/**
- * A conversation's list with its composer docked over the list's bottom edge and riding on the keyboard, which takes
- * over the bottom safe area it sits above. The list's frame never changes with the composer's height: its
- * `ChatScrollView` pads its content by that height instead, so a growing composer moves no layout.
- */
 export function ChatColumn({
   list,
   composer,
@@ -71,9 +64,8 @@ export function ChatColumn({
         <KeyboardStickyView
           offset={{ opened: bottom }}
           style={styles.dock}
-          // A sunk composer leaves the top of the dock empty, where touches belong to the list.
           pointerEvents="box-none"
-          onLayout={(event) => height.set(event.nativeEvent.layout.height)}
+          onLayout={(e) => height.set(e.nativeEvent.layout.height)}
         >
           <Animated.View style={sink}>{composer}</Animated.View>
         </KeyboardStickyView>
@@ -83,22 +75,12 @@ export function ChatColumn({
 }
 
 export type ChatScrollViewProps = ComponentProps<typeof ScrollView> & {
-  /** Reports KeyboardChatScrollView's synthetic top content inset (dp), which Android applies via native translationY outside Fabric's measureInWindow. */
   readonly onContentInsetTopChange?: ((top: number) => void) | undefined;
-  /** True while a message's lifted menu is up: if the keyboard was open as it lifted, the list ignores the keyboard leaving until the menu is gone. */
   readonly freeze?: SharedValue<boolean> | undefined;
 };
 
-const TAP_SLOP = 10;
-const TAP_MAX_MS = 300;
 const SETTLE = { duration: duration.base, easing: Easing.out(Easing.cubic) };
 
-/**
- * Freezes the list while `lifted` if the keyboard was up as it turned true, so dismissing the keyboard under a lifted
- * menu moves nothing. Once `lifted` is false and the keyboard rests, the list unfreezes: a keyboard that came back
- * (Reply, Edit) finds the padding it left; a keyboard that stayed away leaves its padding to `settle`, which glides it
- * out, because `KeyboardChatScrollView` would otherwise drop the padding at once (a jump on Android, a gap on iOS).
- */
 const useLiftFreeze = (
   lifted: SharedValue<boolean> | undefined,
   offset: number,
@@ -107,7 +89,6 @@ const useLiftFreeze = (
   const settle = useSharedValue(0);
   const heldPadding = useSharedValue(0);
   const keyboardMoving = useSharedValue(false);
-  // Negative while the keyboard is up.
   const { height: keyboardOffset } = useReanimatedKeyboardAnimation();
 
   const release = () => {
@@ -117,7 +98,6 @@ const useLiftFreeze = (
       frozen.set(false);
       return;
     }
-    // In one frame, so the list trades the keyboard's padding for `settle` without moving.
     frozen.set(false);
     settle.set(heldPadding.get());
     requestAnimationFrame(() => settle.set(withTiming(0, SETTLE)));
@@ -142,19 +122,17 @@ const useLiftFreeze = (
     () => lifted?.get() ?? false,
     (now, before) => {
       if (now && !before) {
-        const height = -keyboardOffset.get();
-        if (height <= 0) return;
-        heldPadding.set(Math.max(height - offset, 0));
+        const h = -keyboardOffset.get();
+        if (h <= 0) return;
+        heldPadding.set(Math.max(h - offset, 0));
         frozen.set(true);
       } else if (!now && before && frozen.get()) release();
     },
     [offset],
   );
-
   return { frozen, settle };
 };
 
-/** An inverted conversation's scroll view inside a `ChatColumn`: its newest messages rest on the composer and lift with it, and a drag down pulls the keyboard away. */
 export function ChatScrollView({
   onContentInsetTopChange,
   freeze,
@@ -168,7 +146,6 @@ export function ChatScrollView({
   const tap = useRef<{ x: number; y: number; at: number } | null>(null);
   const dock = use(ComposerDockContext);
   const { frozen, settle } = useLiftFreeze(freeze, bottom);
-  // The scroll view moves its newest message clear only of padding that changes after its reaction first ran. This reaction first runs in that same pass, so the dock's height arrives a frame later.
   const mounted = useSharedValue(false);
   useAnimatedReaction(
     () => mounted.get(),
@@ -190,38 +167,32 @@ export function ChatScrollView({
       freeze={frozen}
       extraContentPadding={extraContentPadding}
       keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-      // Keep touch moves in empty row space reaching MessageGestures while the keyboard is open; dismiss on a plain tap instead.
       keyboardShouldPersistTaps="always"
-      onScrollBeginDrag={(event) => {
+      onScrollBeginDrag={(e) => {
         tap.current = null;
-        onScrollBeginDrag?.(event);
+        onScrollBeginDrag?.(e);
       }}
-      onTouchStart={(event) => {
+      onTouchStart={(e) => {
         tap.current = Keyboard.isVisible()
-          ? {
-              x: event.nativeEvent.pageX,
-              y: event.nativeEvent.pageY,
-              at: Date.now(),
-            }
+          ? { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, at: Date.now() }
           : null;
-        onTouchStart?.(event);
+        onTouchStart?.(e);
       }}
-      onTouchEnd={(event) => {
-        const start = tap.current;
+      onTouchEnd={(e) => {
+        const s = tap.current;
         tap.current = null;
         if (
-          start &&
-          Date.now() - start.at < TAP_MAX_MS &&
-          Math.abs(event.nativeEvent.pageX - start.x) < TAP_SLOP &&
-          Math.abs(event.nativeEvent.pageY - start.y) < TAP_SLOP
-        ) {
+          s &&
+          Date.now() - s.at < 300 &&
+          Math.abs(e.nativeEvent.pageX - s.x) < 10 &&
+          Math.abs(e.nativeEvent.pageY - s.y) < 10
+        )
           Keyboard.dismiss();
-        }
-        onTouchEnd?.(event);
+        onTouchEnd?.(e);
       }}
-      onTouchCancel={(event) => {
+      onTouchCancel={(e) => {
         tap.current = null;
-        onTouchCancel?.(event);
+        onTouchCancel?.(e);
       }}
       {...(onContentInsetTopChange
         ? {

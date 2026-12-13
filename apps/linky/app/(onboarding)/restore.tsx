@@ -10,12 +10,12 @@ import { Button, Chip, Row, Stack, Text, TextField } from "@linky-fit/ui";
 import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
 import { useRef, useState, type ComponentRef } from "react";
-import { formatTemplate } from "../../src/onboarding/formatTemplate";
 import {
   OnboardingStep,
   StepHeading,
 } from "../../src/onboarding/OnboardingChrome";
 import {
+  formatTemplate,
   useOnboarding,
   type RestoreResult,
 } from "../../src/onboarding/onboarding";
@@ -32,7 +32,7 @@ export default function Restore() {
   const inputs = useRef<Array<ComponentRef<typeof TextField> | null>>([]);
   const analysis = analyzeSlip39Words(words, activeIndex);
 
-  const failureMessages: Record<Exclude<RestoreResult, "restored">, string> = {
+  const failures: Record<Exclude<RestoreResult, "restored">, string> = {
     empty: t("pasteEmpty"),
     invalid: t("onboardingInvalidSeed"),
     failed: t("restoreFailed"),
@@ -42,17 +42,15 @@ export default function Restore() {
   const submit = async (backup: string) => {
     setError(null);
     const result = await restore(backup);
-    if (result !== "restored") setError(failureMessages[result]);
+    if (result !== "restored") setError(failures[result]);
   };
 
-  // Typed, pasted or autofilled text fans out from the slot; a complete backup submits itself.
   const write = (index: number, value: string) => {
     const fill = fillSlip39Words(words, index, value);
     setWords(fill.words);
     setError(fill.overflow > 0 ? t("onboardingReturnTooManyWords") : null);
-    const typedSeveral = value.trim().includes(" ");
     if (
-      typedSeveral &&
+      value.trim().includes(" ") &&
       fill.overflow === 0 &&
       analyzeSlip39Words(fill.words, null).isComplete
     ) {
@@ -63,16 +61,14 @@ export default function Restore() {
     if (fill.nextIndex !== index && next && "focus" in next) next.focus();
   };
 
-  const pasteFromClipboard = async () => {
+  const paste = async () => {
     const text = (await Clipboard.getStringAsync().catch(() => null))?.trim();
     if (text === undefined) setError(t("pasteNotAvailable"));
     else if (!text) setError(t("pasteEmpty"));
     else write(0, text);
   };
 
-  const invalidWords = analysis.invalidIndexes.map(
-    (index) => words[index] ?? "",
-  );
+  const invalidWords = analysis.invalidIndexes.map((i) => words[i] ?? "");
   const helper =
     error ??
     (invalidWords.length > 0
@@ -106,7 +102,7 @@ export default function Restore() {
         <Button
           variant="secondary"
           icon="ClipboardPaste"
-          onPress={() => void pasteFromClipboard()}
+          onPress={() => void paste()}
           disabled={busy}
         >
           {t("onboardingReturnPasteButton")}
@@ -120,8 +116,8 @@ export default function Restore() {
           {WORD_INDEXES.map((index) => (
             <Stack key={index} flexBasis="40%" flexGrow={1}>
               <TextField
-                ref={(element) => {
-                  inputs.current[index] = element;
+                ref={(el) => {
+                  inputs.current[index] = el;
                 }}
                 label={formatTemplate(t("onboardingReturnWord"), {
                   index: String(index + 1),
@@ -129,14 +125,12 @@ export default function Restore() {
                 hideLabel
                 value={words[index] ?? ""}
                 onChangeText={(value) => write(index, value)}
-                // Kept after blur, so a tapped suggestion still knows its slot.
                 onFocus={() => setActiveIndex(index)}
                 invalid={analysis.invalidIndexes.includes(index)}
                 trailing={String(index + 1)}
                 autoCapitalize="none"
                 autoCorrect={false}
                 spellCheck={false}
-                // The first slot takes the whole phrase a password manager saved and fans it out.
                 {...(index === 0
                   ? { autoComplete: "current-password", name: "password" }
                   : { autoComplete: "off" })}

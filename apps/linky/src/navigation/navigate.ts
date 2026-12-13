@@ -14,9 +14,12 @@ import {
   destinationKinds,
   paramId,
   pathOf,
+  resolveSaltedId,
   routeFromParams,
   routeOfPath,
   routePath,
+  routes,
+  saltedIndex,
   upOf,
   type Destination,
   type DestinationKind,
@@ -25,121 +28,35 @@ import {
   type Route,
   type RouteOf,
   type RouteParams,
-  type TabKind,
-  routes,
-} from "./routes";
-import {
-  resolveSaltedId,
-  saltedIndex,
   type SaltedIdResolution,
-} from "./saltedId";
+  type TabKind,
+} from "./routes";
 
 interface StackRoute {
   readonly name: string;
   readonly params?: object | undefined;
   readonly state?:
-    | {
-        readonly index?: number;
-        readonly routes?: ReadonlyArray<StackRoute>;
-      }
+    | { readonly index?: number; readonly routes?: ReadonlyArray<StackRoute> }
     | undefined;
 }
 
 const appStackOf = (
   root: { readonly routes?: ReadonlyArray<StackRoute> } | undefined,
 ): ReadonlyArray<StackRoute> =>
-  root?.routes?.[0]?.state?.routes?.find((route) => route.name === "(app)")
-    ?.state?.routes ?? [];
+  root?.routes?.[0]?.state?.routes?.find((r) => r.name === "(app)")?.state
+    ?.routes ?? [];
 
-/** The signed-in stack's screens, bottom first. */
-const useAppStack = (): ReadonlyArray<StackRoute> =>
-  appStackOf(useRootNavigationState());
-
-/** The path a stacked screen shows; null for the tabs. */
 const stackRoutePath = ({ name, params = {} }: StackRoute): string | null => {
   const kind = destinationKinds.find((k) => routes[k].pattern === `/${name}`);
   const raw = Object.fromEntries(
     Object.entries(params).filter(
-      (entry): entry is [string, string] => typeof entry[1] === "string",
+      (e): e is [string, string] => typeof e[1] === "string",
     ),
   );
-  const route = kind === undefined ? null : routeFromParams(kind, raw);
-  return route && routePath(route);
+  const rt = kind === undefined ? null : routeFromParams(kind, raw);
+  return rt && routePath(rt);
 };
 
-/** A push expo-router queued and applies on a later render, over the screen that was on top; dropped once applied. */
-interface QueuedPush {
-  readonly path: string;
-  readonly over: string | null | undefined;
-  readonly atMs: number;
-}
-const QUEUED_PUSH_MS = 1000;
-
-/**
- * `push` opens a destination above the current screen, `pushRoute` a route
- * already salted, `reach` goes back to it when it is the screen below; `replace` swaps the current screen for one, e.g. a form for
- * what it saved. None leaves the same screen twice in a row: a push of the
- * screen on top, or of the one a push just queued, does nothing, and a
- * replace with the screen below goes back to it.
- */
-export const useNavigate = () => {
-  const salt = useAtomValue(deviceSaltAtom);
-  const navRef = useNavigationContainerRef();
-  const queuedPush = useRef<QueuedPush | null>(null);
-  const unsubState = useRef<(() => void) | null>(null);
-  useEffect(() => () => unsubState.current?.(), []);
-  return useMemo(() => {
-    const readStackPaths = () =>
-      appStackOf(navRef.getRootState()).map(stackRoutePath);
-    const pushPath = (path: string) => {
-      const top = readStackPaths().at(-1);
-      const queued = queuedPush.current;
-      const pending =
-        queued !== null &&
-        queued.over === top &&
-        Date.now() - queued.atMs < QUEUED_PUSH_MS
-          ? queued.path
-          : null;
-      if (path === top || path === pending) return;
-      queuedPush.current = { path, over: top, atMs: Date.now() };
-      // Clear the queued-push guard once expo-router applies it without subscribing callers to every navigation render.
-      if (unsubState.current === null) {
-        unsubState.current = navRef.addListener("state", () => {
-          const currentTop = readStackPaths().at(-1);
-          if (queuedPush.current?.path === currentTop) {
-            queuedPush.current = null;
-            unsubState.current?.();
-            unsubState.current = null;
-          }
-        });
-      }
-      router.push(path);
-    };
-    return {
-      push: (destination: Destination) => pushPath(pathOf(destination, salt)),
-      pushRoute: (route: Route) => pushPath(routePath(route)),
-      /** Opens a destination, going back to it when it is the screen below. */
-      reach: (destination: Destination) => {
-        const path = pathOf(destination, salt);
-        if (path === readStackPaths().at(-2)) router.back();
-        else pushPath(path);
-      },
-      replace: (destination: Destination) => {
-        const path = pathOf(destination, salt);
-        if (path === readStackPaths().at(-2)) router.back();
-        else router.replace(path);
-      },
-      openTab: (kind: TabKind) =>
-        openTab(kind, appStackOf(navRef.getRootState())[0]?.name === "(tabs)"),
-    };
-  }, [navRef, salt]);
-};
-
-/**
- * Shows a main section's root, unwinding any screens above the tabs; without
- * tabs at the bottom, as after a cold start on a deep link, the screen left
- * there gives way to it.
- */
 export const openTab = (kind: TabKind, tabsAtBottom: boolean): void => {
   const startedAt = getInspectorEmissionEnabled() ? performance.now() : null;
   const path = routePath({ kind });
@@ -161,63 +78,85 @@ export const openTab = (kind: TabKind, tabsAtBottom: boolean): void => {
   }
 };
 
-/** Whether the tabs are the signed-in stack's bottom screen, which a cold start on a deep link leaves out. */
-export const useTabsAtBottom = (): boolean =>
-  useAppStack()[0]?.name === "(tabs)";
+export const useNavigate = () => {
+  const salt = useAtomValue(deviceSaltAtom);
+  const navRef = useNavigationContainerRef();
+  const queued = useRef<{
+    readonly path: string;
+    readonly over: string | null | undefined;
+    readonly atMs: number;
+  } | null>(null);
+  const unsub = useRef<(() => void) | null>(null);
+  useEffect(() => () => unsub.current?.(), []);
+  return useMemo(() => {
+    const stackPaths = () =>
+      appStackOf(navRef.getRootState()).map(stackRoutePath);
+    const pushPath = (path: string) => {
+      const top = stackPaths().at(-1);
+      const q = queued.current;
+      const pending =
+        q !== null && q.over === top && Date.now() - q.atMs < 1000
+          ? q.path
+          : null;
+      if (path === top || path === pending) return;
+      queued.current = { path, over: top, atMs: Date.now() };
+      unsub.current ??= navRef.addListener("state", () => {
+        if (queued.current?.path === stackPaths().at(-1)) {
+          queued.current = null;
+          unsub.current?.();
+          unsub.current = null;
+        }
+      });
+      router.push(path);
+    };
+    return {
+      push: (d: Destination) => pushPath(pathOf(d, salt)),
+      pushRoute: (rt: Route) => pushPath(routePath(rt)),
+      reach: (d: Destination) => {
+        const path = pathOf(d, salt);
+        if (path === stackPaths().at(-2)) router.back();
+        else pushPath(path);
+      },
+      replace: (d: Destination) => {
+        const path = pathOf(d, salt);
+        if (path === stackPaths().at(-2)) router.back();
+        else router.replace(path);
+      },
+      openTab: (kind: TabKind) =>
+        openTab(kind, appStackOf(navRef.getRootState())[0]?.name === "(tabs)"),
+    };
+  }, [navRef, salt]);
+};
 
-/** Returns to the previous screen, or one level up when nothing is behind it, as after a cold start on a deep link. */
+export const useTabsAtBottom = (): boolean =>
+  appStackOf(useRootNavigationState())[0]?.name === "(tabs)";
+
 export const goBack = (from: Route): void => {
-  if (router.canGoBack()) {
-    router.back();
-    return;
-  }
+  if (router.canGoBack()) return router.back();
   const up = upOf(from);
   if (up !== null) router.replace(routePath(up));
 };
 
-/** The route a screen of `kind` shows, from its route params; null when they name none. */
 export const useRoute = <K extends DestinationKind>(
   kind: K,
 ): RouteOf<K> | null => routeFromParams(kind, useLocalSearchParams());
 
-/** The route on screen, from the current path. */
 export const useCurrentRoute = (): Route | null => routeOfPath(usePathname());
 
-const activeRouteFromState = (
-  state:
-    | {
-        readonly index?: number;
-        readonly routes?: ReadonlyArray<StackRoute>;
-      }
-    | undefined,
-): Route | null => {
-  const stack = appStackOf(state);
-  const top = stack.at(-1);
-  if (!top) return null;
-  if (top.name === "(tabs)") {
-    const tabRoutes = top.state?.routes;
-    const tabIndex = top.state?.index ?? 0;
-    const tab = tabRoutes?.[tabIndex];
-    return tab ? routeOfPath(`/${tab.name}`) : null;
-  }
-  const path = stackRoutePath(top);
-  return path ? routeOfPath(path) : null;
-};
-
-/** Reads the current route on demand without subscribing the caller to navigation renders. */
 export const useReadCurrentRoute = (): (() => Route | null) => {
   const navRef = useNavigationContainerRef();
-  return useCallback(
-    () => activeRouteFromState(navRef.getRootState()),
-    [navRef],
-  );
+  return useCallback(() => {
+    const top = appStackOf(navRef.getRootState()).at(-1);
+    if (!top) return null;
+    if (top.name === "(tabs)") {
+      const tab = top.state?.routes?.[top.state?.index ?? 0];
+      return tab ? routeOfPath(`/${tab.name}`) : null;
+    }
+    const path = stackRoutePath(top);
+    return path ? routeOfPath(path) : null;
+  }, [navRef]);
 };
 
-/**
- * The item of the device's `items` that the screen's `name` param names;
- * `items` is null while still loading. A `valueOf` defined outside the
- * component keeps the salted index to one build per list.
- */
 export const useRouteItem = <
   K extends DestinationKind,
   N extends ParamName<K>,

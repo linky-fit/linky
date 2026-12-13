@@ -1,14 +1,21 @@
+import { translations } from "@linky-fit/linky-core/i18n/index";
+import { readStoredLang } from "@linky-fit/linky-core/utils/lang";
 import {
   Button,
   CodeBlock,
   Disclosure,
   Image,
+  Row,
   Screen,
+  ScrollView,
   Stack,
   Text,
+  UIProvider,
 } from "@linky-fit/ui";
 import { useState } from "react";
+import { useColorScheme } from "react-native";
 import type { BootStatus } from "./bootStatus";
+import { readColorModePreference } from "./colorMode";
 import { getErrorName } from "./platform/benignErrors.web";
 import {
   clearCacheAndReload,
@@ -22,68 +29,40 @@ import {
   evoluBootText,
   temporarySessionText,
 } from "./platform/bootText.web";
+import { getPrimaryBrowserLanguage } from "./platform/browserLanguage.web";
+import { localStorageKv } from "./platform/browserStorage.web";
 
-// Boot speaks the browser's language: the app's own preference is not read yet.
-const language = () => navigator.language;
+export function RenderFailure({ error }: { readonly error: unknown }) {
+  const systemMode = useColorScheme() === "dark" ? "dark" : "light";
+  const pref = readColorModePreference(localStorageKv);
+  const text =
+    translations[readStoredLang(localStorageKv, getPrimaryBrowserLanguage())];
+  return (
+    <UIProvider mode={pref === "auto" ? systemMode : pref}>
+      <ScrollView height="100%" backgroundColor="$background">
+        <Stack padding="$xxxl">
+          <Text variant="heading" role="heading">
+            {text.appCrashed}
+          </Text>
+          <CodeBlock>{formatBootError(error)}</CodeBlock>
+          <Row flexWrap="wrap" gap="$sm">
+            <Button onPress={() => void downloadBootDiagnostics()}>
+              {text.downloadBootDiagnostics}
+            </Button>
+            <Button variant="secondary" onPress={clearCacheAndReload}>
+              {text.reloadApp}
+            </Button>
+          </Row>
+        </Stack>
+      </ScrollView>
+    </UIProvider>
+  );
+}
 
 const ACCOUNT_KEY_ERRORS = new Set([
   "AppMnemonicUnreadable",
   "InvalidAppMnemonic",
 ]);
-
-/** A boot that waits on the user or on its data, or failed; the Vite app's boot screens. */
-export function BootNotice({
-  status,
-}: {
-  readonly status: Exclude<BootStatus, { readonly _tag: "Booted" }>;
-}) {
-  switch (status._tag) {
-    case "Booting":
-      return <BootLoading />;
-    case "StorageIssue":
-      return <StorageIssueScreen status={status} />;
-    case "MovingData": {
-      const text = evoluBootText(language());
-      return (
-        <Message title={text.movingTitle} body={text.movingDescription} busy />
-      );
-    }
-    case "OtherTab": {
-      const text = evoluBootText(language());
-      return (
-        <Message
-          title={text.tabsTitle}
-          body={text.tabsDescription}
-          action={{
-            label: text.reload,
-            onPress: () => window.location.reload(),
-          }}
-        />
-      );
-    }
-    case "Failed":
-      return <BootFailure error={status.error} />;
-  }
-}
-
-/** The page's own loading screen from index.html, kept until the app mounts. */
-function BootLoading() {
-  return (
-    <Screen
-      flex={1}
-      justifyContent="center"
-      alignItems="center"
-      gap="$lg"
-      role="status"
-      testID="boot-loading"
-    >
-      <Image src="/icon-animated.svg" alt="Linky" width={220} height={220} />
-      <Text variant="caption" opacity={0.85}>
-        Loading…
-      </Text>
-    </Screen>
-  );
-}
 
 function Message({
   title,
@@ -120,7 +99,7 @@ function StorageIssueScreen({
 }: {
   readonly status: Extract<BootStatus, { readonly _tag: "StorageIssue" }>;
 }) {
-  const text = temporarySessionText(status.issue, language());
+  const text = temporarySessionText(status.issue, navigator.language);
   const [chosen, setChosen] = useState(false);
   return (
     <Message
@@ -129,9 +108,10 @@ function StorageIssueScreen({
       action={{
         label: text.action,
         onPress: () => {
-          if (chosen) return;
-          setChosen(true);
-          status.continueTemporarily();
+          if (!chosen) {
+            setChosen(true);
+            status.continueTemporarily();
+          }
         },
       }}
     />
@@ -139,17 +119,18 @@ function StorageIssueScreen({
 }
 
 function BootFailure({ error }: { readonly error: unknown }) {
-  const text = bootErrorText(language());
+  const text = bootErrorText(navigator.language);
   const snapshot = getBootDiagnosticSnapshot();
   const [leaving, setLeaving] = useState(false);
   const errorName = getErrorName(error);
-  const offersTemporarySession =
+  const offersTemp =
     snapshot.currentStage === "open-evolu" &&
     (errorName === null || !ACCOUNT_KEY_ERRORS.has(errorName));
   const leave = (go: () => void) => () => {
-    if (leaving) return;
-    setLeaving(true);
-    go();
+    if (!leaving) {
+      setLeaving(true);
+      go();
+    }
   };
   return (
     <Screen flex={1} gap="$md">
@@ -161,11 +142,11 @@ function BootFailure({ error }: { readonly error: unknown }) {
       <Disclosure title={text.details}>
         <CodeBlock>{JSON.stringify(snapshot, null, 2)}</CodeBlock>
       </Disclosure>
-      {offersTemporarySession ? (
+      {offersTemp ? (
         <Text color="$colorSubtle">{text.temporaryDescription}</Text>
       ) : null}
       <Stack flexDirection="row" flexWrap="wrap" gap="$sm">
-        {offersTemporarySession ? (
+        {offersTemp ? (
           <Button onPress={leave(continueInTemporarySession)}>
             {text.temporary}
           </Button>
@@ -178,5 +159,41 @@ function BootFailure({ error }: { readonly error: unknown }) {
         </Button>
       </Stack>
     </Screen>
+  );
+}
+
+export function BootNotice({
+  status,
+}: {
+  readonly status: Exclude<BootStatus, { readonly _tag: "Booted" }>;
+}) {
+  if (status._tag === "Booting")
+    return (
+      <Screen
+        flex={1}
+        justifyContent="center"
+        alignItems="center"
+        gap="$lg"
+        role="status"
+        testID="boot-loading"
+      >
+        <Image src="/icon-animated.svg" alt="Linky" width={220} height={220} />
+        <Text variant="caption" opacity={0.85}>
+          Loading…
+        </Text>
+      </Screen>
+    );
+  if (status._tag === "StorageIssue")
+    return <StorageIssueScreen status={status} />;
+  if (status._tag === "Failed") return <BootFailure error={status.error} />;
+  const text = evoluBootText(navigator.language);
+  return status._tag === "MovingData" ? (
+    <Message title={text.movingTitle} body={text.movingDescription} busy />
+  ) : (
+    <Message
+      title={text.tabsTitle}
+      body={text.tabsDescription}
+      action={{ label: text.reload, onPress: () => window.location.reload() }}
+    />
   );
 }

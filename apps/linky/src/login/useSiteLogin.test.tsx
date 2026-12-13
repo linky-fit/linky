@@ -7,25 +7,18 @@ import {
   parseNostrConnectUri,
   type NostrConnectRequest,
 } from "@linky-fit/linkstr";
+import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
+import {
+  describeSiteLogin,
+  type SiteLoginRequest,
+} from "@linky-fit/linky-core/lib/siteLogin";
+import { makeNostrRelays } from "@linky-fit/linky-core/utils/nostrRelays";
 import { Exit } from "effect";
 import { finalizeEvent } from "nostr-tools";
 import { act, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SiteLoginRequest } from "@linky-fit/linky-core/lib/siteLogin";
-import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
-import type { ReactElement } from "react";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
-
-const renderInRegistry = (
-  element: ReactElement,
-  registry = AtomRegistry.make(),
-) =>
-  renderIntoDocument(
-    <RegistryContext.Provider value={registry}>
-      {element}
-    </RegistryContext.Provider>,
-  );
 import {
   CALLBACK_URL,
   NONCE,
@@ -33,262 +26,216 @@ import {
   callbackLogin,
   linkauthFragment,
 } from "../../test/siteLoginFixtures";
+import { appConfig } from "../platform/config";
 
-const { deliverMock, logInMock, reportAppLogMock, signMock } = vi.hoisted(
-  () => ({
-    deliverMock: vi.fn(),
-    logInMock:
-      vi.fn<
-        (
-          request: NostrConnectRequest,
-        ) => Promise<Exit.Exit<NostrConnectLoginReceipt, { _tag: string }>>
-      >(),
-    reportAppLogMock:
-      vi.fn<
-        (row: {
-          tag: string;
-          payload: unknown;
-          links?: Record<string, unknown>;
-        }) => void
-      >(),
-    signMock: vi.fn(),
-  }),
-);
-
+const mocks = vi.hoisted(() => ({
+  deliver: vi.fn(),
+  logIn:
+    vi.fn<
+      (
+        r: NostrConnectRequest,
+      ) => Promise<Exit.Exit<NostrConnectLoginReceipt, { _tag: string }>>
+    >(),
+  report:
+    vi.fn<
+      (row: {
+        tag: string;
+        payload: unknown;
+        links?: Record<string, unknown>;
+      }) => void
+    >(),
+  sign: vi.fn(),
+}));
 type SignerJob = { readonly sign: unknown } | { readonly deliver: unknown };
-
-vi.mock("@linky-fit/linkstr-react", async (importOriginal) => {
-  const commands = {
-    nostrConnectLogin: logInMock,
-    run: (job: SignerJob) =>
-      "sign" in job ? signMock(job.sign) : deliverMock(job.deliver),
+vi.mock("@linky-fit/linkstr-react", async (orig) => {
+  const cmds = {
+    nostrConnectLogin: mocks.logIn,
+    run: (j: SignerJob) =>
+      "sign" in j ? mocks.sign(j.sign) : mocks.deliver(j.deliver),
   };
   return {
-    ...(await importOriginal<typeof import("@linky-fit/linkstr-react")>()),
-    useLinkstrCommands: () => commands,
+    ...(await orig<typeof import("@linky-fit/linkstr-react")>()),
+    useLinkstrCommands: () => cmds,
   };
 });
 vi.mock("@linky-fit/linky-core/lib/siteLoginSigner", () => ({
-  deliverSiteLogin: (delivery: unknown): SignerJob => ({ deliver: delivery }),
-  signSiteLoginAsIdentity: (template: unknown): SignerJob => ({
-    sign: template,
-  }),
+  deliverSiteLogin: (d: unknown): SignerJob => ({ deliver: d }),
+  signSiteLoginAsIdentity: (t: unknown): SignerJob => ({ sign: t }),
 }));
 vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
-  reportAppLog: reportAppLogMock,
+  reportAppLog: mocks.report,
 }));
 
 import {
   useSiteLogin,
   type SiteLoginResult,
 } from "@linky-fit/linky-core/react/login/useSiteLogin";
-import { makeNostrRelays } from "@linky-fit/linky-core/utils/nostrRelays";
-import { appConfig } from "../platform/config";
 
 const { isRelayUrl } = makeNostrRelays(appConfig.nostrRelays);
-
-const parsed = parseNostrConnectUri(
-  `nostrconnect://${makeIdentity().pubkey}?relay=wss%3A%2F%2Frelay.example.com&secret=s3cr3t&name=Example&url=https%3A%2F%2Fexample.com&perms=sign_event%3A24139`,
-);
-if (!parsed) throw new Error("fixture URI did not parse");
-const RELAY: SiteLoginRequest = { channel: "relay", request: parsed };
-const UNSUPPORTED_RELAY: SiteLoginRequest = {
-  channel: "relay",
-  request: { ...parsed, perms: [] },
+const CLIENT = makeIdentity().pubkey;
+const relayLogin = (q: string): SiteLoginRequest => {
+  const request = parseNostrConnectUri(
+    `nostrconnect://${CLIENT}?relay=wss%3A%2F%2Frelay.example.com&secret=s3cr3t${q}`,
+  );
+  if (!request) throw new Error("bad fixture URI");
+  return { channel: "relay", request };
 };
-
+const RELAY = relayLogin(
+  "&name=Example&url=https%3A%2F%2Fexample.com&perms=sign_event%3A24139",
+);
+const UNSUPPORTED = relayLogin("&name=Example&url=https%3A%2F%2Fexample.com");
 const CALLBACK_LINK = `https://app.linky.fit/#${linkauthFragment({ cb: CALLBACK_URL })}`;
 const CALLBACK = { channel: "linkauth", login: callbackLogin() } as const;
 const ASSERTION = finalizeEvent(
   { ...callbackLogin().template, created_at: 1_700_000_000 },
   makeIdentity().secretKey,
 );
-
 const SHOP_DOMAIN = { ...callbackLogin().domain, callbacks: [] };
 
-const t = (key: string) => key;
+describe("describeSiteLogin", () => {
+  it.each([
+    "&perms=sign_event%3A24139&url=not%20a%20url",
+    "&url=https%3A%2F%2Fexample.com",
+    "&perms=sign_event&url=https%3A%2F%2Fexample.com",
+    "&perms=sign_event%3A22242&url=https%3A%2F%2Fexample.com",
+  ])("has no audience for %s", (q) =>
+    expect(describeSiteLogin(relayLogin(q)).audience).toBeNull(),
+  );
+
+  it("announces a device link only for explicit permission", () => {
+    expect(
+      describeSiteLogin(
+        relayLogin(
+          "&perms=sign_event%3A24139%2Csign_event%3A24138&url=https%3A%2F%2Fexample.com&name=App",
+        ),
+      ).linksDevice,
+    ).toBe(true);
+  });
+});
 
 describe("useSiteLogin", () => {
   const latest: { current: SiteLoginResult | null } = { current: null };
-  const setStatus = vi.fn();
   const navigate = vi.fn<(url: string) => void>();
-  const handOff = vi.fn<(url: string) => Promise<void>>();
   const resolve = vi.fn<(text: string) => Promise<ResolveLinkauthResult>>();
   const fetchDomain = vi.fn<(origin: string) => Promise<FetchDomainResult>>();
-
-  function Harness({
-    awaitsHandOff = false,
-  }: {
-    awaitsHandOff?: boolean;
-  }): null {
-    const result = useSiteLogin({
-      fetchDomain,
-      ...(awaitsHandOff ? { handOff } : {}),
-      isRelayUrl,
-      navigate,
-      resolve,
-      setStatus,
-      t,
-    });
-    useEffect(() => {
-      latest.current = result;
-    });
-    return null;
-  }
-
-  const request = async (login: SiteLoginRequest) => {
-    await act(async () => {
-      await latest.current?.requestSiteLoginConfirmation(login);
-    });
-  };
-  const confirm = async (login: SiteLoginRequest) => {
-    await request(login);
-    await act(async () => {
-      await latest.current?.confirmSiteLogin();
-    });
-  };
-  const requestLink = async (text: string) => {
-    await act(async () => {
-      await latest.current?.requestLinkauthLogin(text);
-    });
-  };
-  /** Starts a relay request without waiting for the origin's document. */
-  const startRequest = async (login: SiteLoginRequest) => {
-    await act(async () => {
-      void latest.current?.requestSiteLoginConfirmation(login);
-    });
-  };
-  const deferredDomain = () => {
-    let settle: (result: FetchDomainResult) => void = () => undefined;
-    fetchDomain.mockReturnValue(
-      new Promise((resolvePromise) => {
-        settle = resolvePromise;
-      }),
+  const mount = () => {
+    const H = () => {
+      const r = useSiteLogin({
+        fetchDomain,
+        isRelayUrl,
+        navigate,
+        resolve,
+        setStatus: vi.fn(),
+        t: (k) => k,
+      });
+      useEffect(() => {
+        latest.current = r;
+      });
+      return null;
+    };
+    return renderIntoDocument(
+      <RegistryContext.Provider value={AtomRegistry.make()}>
+        <H />
+      </RegistryContext.Provider>,
     );
-    return (result: FetchDomainResult) => act(async () => settle(result));
   };
-  const confirmCurrent = async () => {
-    await act(async () => {
-      await latest.current?.confirmSiteLogin();
+  const step = (fn: (s: SiteLoginResult) => unknown) =>
+    act(async () => {
+      await fn(latest.current!);
     });
-  };
-  const pending = () => latest.current?.pendingSiteLoginConfirmation;
-  const close = async () => {
-    await act(async () => {
-      latest.current?.closeSiteLoginConfirmation();
-    });
-  };
-  const tags = () => reportAppLogMock.mock.calls.map(([row]) => row.tag);
 
   beforeEach(() => {
     vi.useFakeTimers();
     fetchDomain.mockResolvedValue({ ok: false, reason: "unreachable" });
-    handOff.mockResolvedValue();
   });
-
   afterEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
     latest.current = null;
   });
 
-  describe("over relays", () => {
-    it("refuses a login to an origin that publishes a domain document", async () => {
-      const answer = deferredDomain();
-      const rendered = await renderInRegistry(<Harness />);
-
-      await startRequest(RELAY);
-      expect(pending()).toEqual({
-        channel: "checking",
-        origin: "https://example.com",
-      });
-
-      await answer({ ok: true, domain: SHOP_DOMAIN });
-
-      expect(pending()).toEqual({
-        channel: "refused",
-        origin: "https://example.com",
-        reason: "linkauth-available",
-      });
-      await confirmCurrent();
-      expect(logInMock).not.toHaveBeenCalled();
-      expect(tags()).toEqual(["nostrConnectLogin.refused"]);
-      expect(reportAppLogMock.mock.calls[0]?.[0].links).toEqual({
-        pubkey: RELAY.request.clientPubkey,
-      });
-      expect(JSON.stringify(reportAppLogMock.mock.calls)).not.toContain(
-        RELAY.request.secret,
-      );
-
-      await rendered.unmount();
+  it("refuses relay login when origin publishes domain doc and keeps secret out of logs", async () => {
+    let answer: (r: FetchDomainResult) => void = () => {};
+    fetchDomain.mockReturnValue(
+      new Promise((r) => {
+        answer = r;
+      }),
+    );
+    const v = await mount();
+    await step((s) => void s.requestSiteLoginConfirmation(RELAY));
+    expect(latest.current?.pendingSiteLoginConfirmation).toEqual({
+      channel: "checking",
+      origin: "https://example.com",
     });
-
-    it("does not approve a request that is not a supported login", async () => {
-      const rendered = await renderInRegistry(<Harness />);
-
-      await confirm(UNSUPPORTED_RELAY);
-
-      expect(fetchDomain).not.toHaveBeenCalled();
-      expect(logInMock).not.toHaveBeenCalled();
-      expect(latest.current?.siteLoginIsDone).toBe(false);
-
-      await rendered.unmount();
+    await act(async () => answer({ ok: true, domain: SHOP_DOMAIN }));
+    expect(latest.current?.pendingSiteLoginConfirmation).toEqual({
+      channel: "refused",
+      origin: "https://example.com",
+      reason: "linkauth-available",
     });
+    await step((s) => s.confirmSiteLogin());
+    expect(mocks.logIn).not.toHaveBeenCalled();
+    expect(mocks.report.mock.calls.map(([r]) => r.tag)).toEqual([
+      "nostrConnectLogin.refused",
+    ]);
+    expect(mocks.report.mock.calls[0]?.[0].links).toEqual({
+      pubkey: RELAY.channel === "relay" ? RELAY.request.clientPubkey : "",
+    });
+    expect(JSON.stringify(mocks.report.mock.calls)).not.toContain("s3cr3t");
+    await v.unmount();
   });
 
-  describe("resolving a #linkauth link", () => {
-    it.each([
-      [
-        "unverified-domain",
-        {
-          ok: false,
-          reason: "unverified-domain",
-          detail: "unreachable",
-        } as const,
-      ],
-      [
-        "callback-not-listed",
-        { ok: false, reason: "callback-not-listed" } as const,
-      ],
-      ["malformed-link", { ok: false, reason: "malformed-link" } as const],
-    ])("refuses %s without any way to approve", async (reason, result) => {
-      resolve.mockResolvedValue(result);
-      const rendered = await renderInRegistry(<Harness />);
+  it("does not approve unsupported relay and keeps signed callback out of logs", async () => {
+    const v = await mount();
+    await step((s) => s.requestSiteLoginConfirmation(UNSUPPORTED));
+    await step((s) => s.confirmSiteLogin());
+    expect(fetchDomain).not.toHaveBeenCalled();
+    expect(mocks.logIn).not.toHaveBeenCalled();
+    expect(latest.current?.siteLoginIsDone).toBe(false);
 
-      await requestLink(CALLBACK_LINK);
-
-      expect(pending()).toEqual({ channel: "refused", origin: SHOP, reason });
-      await confirmCurrent();
-      expect(signMock).not.toHaveBeenCalled();
-      expect(deliverMock).not.toHaveBeenCalled();
-      expect(navigate).not.toHaveBeenCalled();
-      expect(latest.current?.siteLoginIsDone).toBe(false);
-      expect(tags()).toEqual(["linkauthLogin.resolved"]);
-      expect(reportAppLogMock.mock.calls[0]?.[0].payload).toMatchObject({
-        origin: SHOP,
-        outcome: reason,
-      });
-
-      await close();
-      expect(pending()).toBeNull();
-      expect(navigate).not.toHaveBeenCalled();
-
-      await rendered.unmount();
-    });
+    mocks.sign.mockResolvedValue(Exit.succeed(ASSERTION));
+    await step((s) => s.requestSiteLoginConfirmation(CALLBACK));
+    await step((s) => s.confirmSiteLogin());
+    const rows = JSON.stringify(mocks.report.mock.calls);
+    expect(rows).not.toContain(ASSERTION.sig);
+    expect(rows).toContain(NONCE);
+    await v.unmount();
   });
 
-  describe("through a callback", () => {
-    it("keeps the signed event out of the inspector", async () => {
-      signMock.mockResolvedValue(Exit.succeed(ASSERTION));
-      const rendered = await renderInRegistry(<Harness />);
-
-      await confirm(CALLBACK);
-
-      const rows = JSON.stringify(reportAppLogMock.mock.calls);
-      expect(rows).not.toContain(ASSERTION.sig);
-      expect(rows).toContain(NONCE);
-
-      await rendered.unmount();
+  it.each([
+    [
+      "unverified-domain",
+      {
+        ok: false,
+        reason: "unverified-domain",
+        detail: "unreachable",
+      } as const,
+    ],
+    [
+      "callback-not-listed",
+      { ok: false, reason: "callback-not-listed" } as const,
+    ],
+    ["malformed-link", { ok: false, reason: "malformed-link" } as const],
+  ])("refuses #linkauth %s without approving", async (reason, result) => {
+    resolve.mockResolvedValue(result);
+    const v = await mount();
+    await step((s) => s.requestLinkauthLogin(CALLBACK_LINK));
+    expect(latest.current?.pendingSiteLoginConfirmation).toEqual({
+      channel: "refused",
+      origin: SHOP,
+      reason,
     });
+    await step((s) => s.confirmSiteLogin());
+    expect(mocks.sign).not.toHaveBeenCalled();
+    expect(mocks.deliver).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(latest.current?.siteLoginIsDone).toBe(false);
+    expect(mocks.report.mock.calls[0]?.[0]).toMatchObject({
+      tag: "linkauthLogin.resolved",
+      payload: { origin: SHOP, outcome: reason },
+    });
+    await step((s) => s.closeSiteLoginConfirmation());
+    expect(latest.current?.pendingSiteLoginConfirmation).toBeNull();
+    await v.unmount();
   });
 });

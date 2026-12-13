@@ -1,5 +1,1 @@
-import { OnchainTransferScreen } from "../../../../src/wallet/onchain/OnchainTransferScreen";
-
-export default function OnchainTransferRoute() {
-  return <OnchainTransferScreen />;
-}
+export { OnchainTransferScreen as default } from "../../../../src/wallet/onchain/OnchainTransferScreen";

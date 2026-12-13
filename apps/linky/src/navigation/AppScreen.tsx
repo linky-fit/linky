@@ -1,8 +1,8 @@
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import {
   IconButton,
-  ScrollView,
   Screen,
+  ScrollView,
   Stack,
   TopBar,
   TourTargetScope,
@@ -12,32 +12,24 @@ import { useIsFocused } from "expo-router";
 import type { ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EvoluWaitBanner } from "../shell/EvoluWaitBanner";
-import { useBackFallback } from "./backFallback";
 import { KeyboardAvoiding } from "./keyboard";
+import { useBackFallback } from "./keyboardMotion";
 import { goBack } from "./navigate";
 import { isTab, titleOf, type Route } from "./routes";
 
 export interface AppScreenProps {
   readonly route: Route;
-  /** Replaces the route's own title, e.g. with a contact's name. */
   readonly title?: string | undefined;
-  /** Replaces the title with richer content, e.g. a contact button. */
   readonly content?: ReactNode;
-  /** A tab root's action where a pushed screen has its back button, e.g. the contacts search. */
   readonly leading?: ReactNode;
   readonly trailing?: ReactNode;
-  /** Takes back over from the stack, e.g. a form's second step returning to its first. */
   readonly onBack?: (() => void) | undefined;
-  /** The screen lays out and scrolls its own content, like a conversation. */
   readonly fill?: boolean;
-  /** The screen keeps itself clear of the on-screen keyboard, like a conversation whose composer rides on it. */
   readonly ownsKeyboard?: boolean;
-  /** Actions pinned below the body, e.g. a form's save, kept above the on-screen keyboard. */
   readonly footer?: ReactNode;
   readonly children: ReactNode;
 }
 
-/** A screen's frame: its top bar with back, the safe-area edges, a scrolling body and its footer, all clear of the on-screen keyboard. */
 export function AppScreen({
   route,
   title,
@@ -117,7 +109,6 @@ export function AppScreen({
         backgroundColor="$background"
         testID="app-screen"
         paddingTop={insets.top}
-        // The tab bar keeps the bottom edge of a tab root on phones.
         paddingBottom={tab && !wide ? 0 : insets.bottom}
       >
         {ownsKeyboard ? frame : <KeyboardAvoiding>{frame}</KeyboardAvoiding>}

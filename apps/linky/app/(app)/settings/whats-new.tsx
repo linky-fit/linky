@@ -1,5 +1,1 @@
-import { WhatsNewScreen } from "../../../src/settings/WhatsNewScreen";
-
-export default function SettingsWhatsNewRoute() {
-  return <WhatsNewScreen />;
-}
+export { WhatsNewScreen as default } from "../../../src/settings/WhatsNewScreen";

@@ -10,6 +10,7 @@ import {
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { buildCashuDeepLink } from "@linky-fit/linky-core/utils/deepLinks";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
+import { Button, Dialog, Icon, Stack, Text } from "@linky-fit/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   cancelNfcWrite,
@@ -17,8 +18,9 @@ import {
   writeNfcUri,
   type NfcWriteStatus,
 } from "./nfc";
-import { NfcWriteDialog, type NfcWriteKind } from "./NfcWriteDialog";
 import { ignoreSelfRead } from "./selfRead";
+
+type NfcWriteKind = "profile" | "token";
 
 const SUCCESS_TOASTS: Record<NfcWriteKind, I18nKey> = {
   profile: "nfcWriteProfileSuccess",
@@ -33,11 +35,6 @@ const FAILURE_TOASTS: Record<Exclude<NfcWriteStatus, "success">, I18nKey> = {
   error: "nfcWriteFailed",
 };
 
-/**
- * Writes a link to an NFC tag and reports the outcome as a toast; `write`
- * resolves true once the tag holds the link. `dialog` is Android's waiting
- * dialog, whose Cancel, like leaving the screen, cancels the write silently.
- */
 export const useNfcWrite = (kind: NfcWriteKind) => {
   const pushToast = usePushToast();
   const { t } = useTranslation();
@@ -63,9 +60,9 @@ export const useNfcWrite = (kind: NfcWriteKind) => {
       if (pending.current) return false;
       pending.current = true;
       cancelledByUs.current = false;
-      const stopListening = onNfcWriteArmed(() => setWaiting(true));
+      const stop = onNfcWriteArmed(() => setWaiting(true));
       const { status, message } = await writeNfcUri(url);
-      stopListening();
+      stop();
       pending.current = false;
       setWaiting(false);
       reportAppLog({
@@ -89,12 +86,63 @@ export const useNfcWrite = (kind: NfcWriteKind) => {
   );
 
   const dialog = (
-    <NfcWriteDialog kind={kind} open={waiting} onCancel={cancel} />
+    <Dialog
+      open={waiting}
+      onOpenChange={(next) => {
+        if (!next) cancel();
+      }}
+      title={t("nfcWriteReadyTitle")}
+      description={t("nfcWriteReadySubtitle")}
+      actions={
+        <Button variant="secondary" onPress={cancel}>
+          {t("payCancel")}
+        </Button>
+      }
+    >
+      <Stack paddingVertical="$xxl">
+        <Stack
+          aria-hidden
+          width="$qr"
+          height="$qr"
+          alignSelf="center"
+          alignItems="center"
+          justifyContent="center"
+          borderRadius="$pill"
+          backgroundColor="$infoSoft"
+        >
+          <Stack
+            width="$controlLg"
+            height="$hero"
+            padding="$sm"
+            borderRadius="$card"
+            backgroundColor="$background"
+          >
+            <Stack flex={1} borderRadius="$sm" backgroundColor="$infoSoft" />
+          </Stack>
+          <Stack position="absolute">
+            <Icon name="Radio" size="xl" color="$info" />
+          </Stack>
+        </Stack>
+      </Stack>
+      <Stack alignItems="center" gap="$sm" paddingBottom="$lg">
+        <Text eyebrow color="$infoText" textAlign="center">
+          {t(
+            kind === "profile" ? "nfcWriteProfileLabel" : "nfcWriteTokenLabel",
+          )}
+        </Text>
+        <Text color="$colorMuted" textAlign="center">
+          {t(
+            kind === "profile"
+              ? "nfcWriteReadyProfileBody"
+              : "nfcWriteReadyTokenBody",
+          )}
+        </Text>
+      </Stack>
+    </Dialog>
   );
   return { write, dialog };
 };
 
-/** Writes the user's npub as `nostr://<npub>`. */
 export const useWriteProfileToNfc = () => {
   const { write, dialog } = useNfcWrite("profile");
   const currentNpub = useAtomValue(currentNpubAtom);
@@ -108,7 +156,6 @@ export const useWriteProfileToNfc = () => {
   return { writeProfile, dialog };
 };
 
-/** Writes an open send's token as a `cashu://` link; the token counts as on NFC only once a tag holds it. */
 export const useWriteTokenToNfc = (
   markExternalized: (id: CashuOperationId) => Promise<boolean>,
 ) => {

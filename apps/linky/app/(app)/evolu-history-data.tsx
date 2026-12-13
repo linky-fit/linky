@@ -1,5 +1,1 @@
-import { EvoluHistoryDataScreen } from "../../src/settings/EvoluDataScreens";
-
-export default function EvoluHistoryDataRoute() {
-  return <EvoluHistoryDataScreen />;
-}
+export { EvoluHistoryDataScreen as default } from "../../src/settings/EvoluDataScreens";

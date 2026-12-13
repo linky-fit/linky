@@ -2,7 +2,6 @@ import { requireOptionalNativeModule, type NativeModule } from "expo";
 import { Platform } from "react-native";
 import type { NfcWriteResult } from "./nfc";
 
-/** modules/nfc; its events and pending link exist only on Android. */
 declare class LinkyNfcModule extends NativeModule<{
   onWriteArmed: () => void;
   onLink: (event: { readonly url: string }) => void;
@@ -18,7 +17,6 @@ const nfc = requireOptionalNativeModule<LinkyNfcModule>("LinkyNfc");
 const androidNfc = Platform.OS === "android" ? nfc : null;
 
 export const canWriteNfc = (): boolean => nfc?.isSupported() ?? false;
-
 export const writeNfcUri = (url: string): Promise<NfcWriteResult> =>
   nfc === null
     ? Promise.resolve({ status: "unsupported" })
@@ -28,23 +26,15 @@ export const writeNfcUri = (url: string): Promise<NfcWriteResult> =>
           message: String(error),
         }),
       );
-
 export const cancelNfcWrite = (): void => void nfc?.cancelWrite();
-
 export const onNfcWriteArmed = (listener: () => void): (() => void) => {
-  const subscription = androidNfc?.addListener("onWriteArmed", listener);
-  return () => subscription?.remove();
+  const sub = androidNfc?.addListener("onWriteArmed", listener);
+  return () => sub?.remove();
 };
-
-/** The `nostr:`, `cashu:` or `nostrconnect:` link of a tag's text record, kept natively until cleared, as expo-linking keeps its URL. */
 export const pendingNfcLink = (): string | null =>
   androidNfc?.getPendingLink() ?? null;
-
 export const clearPendingNfcLink = (): void => androidNfc?.clearPendingLink();
-
 export const onNfcLink = (listener: (url: string) => void): (() => void) => {
-  const subscription = androidNfc?.addListener("onLink", ({ url }) =>
-    listener(url),
-  );
-  return () => subscription?.remove();
+  const sub = androidNfc?.addListener("onLink", ({ url }) => listener(url));
+  return () => sub?.remove();
 };

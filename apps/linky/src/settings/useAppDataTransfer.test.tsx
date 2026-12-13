@@ -30,9 +30,11 @@ const mount = async (
   wallet: Wallet = noWallet,
   stored: Partial<Pick<Params, "contacts" | "contactsRepository">> = {},
 ) => {
-  const insert = vi.fn();
-  const update = vi.fn();
-  const pushToast = vi.fn();
+  const [insert, update, pushToast] = [vi.fn(), vi.fn(), vi.fn()];
+  const fail = (fn: () => void, m: string) => () => {
+    fn();
+    throw new Error(m);
+  };
   let transfer: ReturnType<typeof useAppDataTransfer> | undefined;
   const Harness = () => {
     const api = useAppDataTransfer({
@@ -40,14 +42,8 @@ const mount = async (
       loadCashuProofs: () => Promise.resolve([]),
       contacts: [],
       contactsRepository: {
-        insert: () => {
-          insert();
-          throw new Error("Unexpected contact insert");
-        },
-        update: () => {
-          update();
-          throw new Error("Unexpected contact update");
-        },
+        insert: fail(insert, "Unexpected contact insert"),
+        update: fail(update, "Unexpected contact update"),
       },
       currentNpub: null,
       ...stored,
@@ -77,11 +73,14 @@ describe("useAppDataTransfer", () => {
 
   it("rejects a backup containing wallet rows before writing contacts when the wallet is unavailable", async () => {
     const { transfer, insert, update, pushToast } = await mount();
-    const body = {
-      contacts: [{ name: "Alice" }],
-      cashuTokens: [{ token: "cashuAbackup" }],
-    };
-    await act(() => transfer.handleImportAppDataFilePicked(jsonFile(body)));
+    await act(() =>
+      transfer.handleImportAppDataFilePicked(
+        jsonFile({
+          contacts: [{ name: "Alice" }],
+          cashuTokens: [{ token: "cashuAbackup" }],
+        }),
+      ),
+    );
     expect(insert).not.toHaveBeenCalled();
     expect(update).not.toHaveBeenCalled();
     expect(pushToast).toHaveBeenCalledWith(en.importWalletNotReady);
@@ -91,29 +90,26 @@ describe("useAppDataTransfer", () => {
     const importCashuOperation = vi.fn(async () =>
       LS.OperationId.make("AQEBAQEBAQEBAQEBAQEBAQ"),
     );
-    const fail = (msg: string) => async () => {
-      throw new Error(msg);
+    const boom = (m: string) => async () => {
+      throw new Error(m);
     };
     const { transfer, pushToast } = await mount({
-      importCashuLegacyRows: fail("Unexpected legacy rows"),
+      importCashuLegacyRows: boom("Unexpected legacy rows"),
       importCashuOperation,
-      importCashuProofs: fail("Unexpected proofs"),
+      importCashuProofs: boom("Unexpected proofs"),
     });
-    const nulls = {
-      keysetId: null,
-      feeReserve: null,
-      inputsTotal: null,
-      quoteId: null,
-      invoice: null,
-      sourceMint: null,
-      counter: null,
-      locked: null,
-      expiresAt: null,
-      error: null,
-    };
     const deferral = Schema.encodeSync(LS.NewOperation)(
       new LS.NewOperation({
-        ...nulls,
+        keysetId: null,
+        feeReserve: null,
+        inputsTotal: null,
+        quoteId: null,
+        invoice: null,
+        sourceMint: null,
+        counter: null,
+        locked: null,
+        expiresAt: null,
+        error: null,
         kind: "deferredReceive",
         status: "pending",
         mint: LS.MintUrl.make("https://mint.example"),
@@ -153,18 +149,14 @@ describe("useAppDataTransfer", () => {
       ],
       contactsRepository: { insert, update },
     });
-    const body = {
-      contacts: [
-        {
-          name: "Mallory",
-          npub: "npub1mallory",
-          lnAddress: "shared@linky.fit",
-        },
-        { name: "Bob", lnAddress: "BOB@linky.fit" },
-        { name: "Bobby", lnAddress: "bob@linky.fit" },
-      ],
-    };
-    await act(() => transfer.handleImportAppDataFilePicked(jsonFile(body)));
+    const contacts = [
+      { name: "Mallory", npub: "npub1mallory", lnAddress: "shared@linky.fit" },
+      { name: "Bob", lnAddress: "BOB@linky.fit" },
+      { name: "Bobby", lnAddress: "bob@linky.fit" },
+    ];
+    await act(() =>
+      transfer.handleImportAppDataFilePicked(jsonFile({ contacts })),
+    );
     expect(update).not.toHaveBeenCalled();
     expect(insert.mock.calls.map(([r]) => r.name)).toEqual([
       "Mallory",

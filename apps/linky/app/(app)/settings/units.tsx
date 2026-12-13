@@ -1,5 +1,1 @@
-import { UnitsScreen } from "../../../src/settings/PreferenceScreens";
-
-export default function SettingsUnitsRoute() {
-  return <UnitsScreen />;
-}
+export { UnitsScreen as default } from "../../../src/settings/PreferenceScreens";

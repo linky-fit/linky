@@ -12,22 +12,15 @@ import {
   type ConfigPlugin,
 } from "expo/config-plugins";
 
-const isProductionVariant = process.env.APP_VARIANT === "production";
-const appId = isProductionVariant ? "fit.linky.app" : "fit.linky.expo.dev";
-// The Capacitor shell's native background, behind the web view while it loaded.
-const launchBackground = "#0b1222";
+const isProd = process.env.APP_VARIANT === "production";
+const appId = isProd ? "fit.linky.app" : "fit.linky.expo.dev";
+const appGroup = `group.${appId}`;
+const NOTIF_SVC = "LinkyNotificationService";
+const notifSvcId = `${appId}.NotificationService`;
+const DATA_RULES = "linky_data_extraction_rules";
+const NDEF = "android.nfc.action.NDEF_DISCOVERED";
 
-/** Android release builds refuse cleartext, which the local stack's ws://localhost relay needs. */
-const withCleartextTraffic: ConfigPlugin = (config) =>
-  withAndroidManifest(config, (modConfig) => {
-    for (const application of modConfig.modResults.manifest.application ?? [])
-      application.$["android:usesCleartextTraffic"] = "true";
-    return modConfig;
-  });
-
-const DATA_EXTRACTION_RULES = "linky_data_extraction_rules";
-
-const excludeEveryDomain = [
+const excludeDomains = [
   "root",
   "file",
   "database",
@@ -38,51 +31,62 @@ const excludeEveryDomain = [
   "device_database",
   "device_sharedpref",
 ]
-  .map((domain) => `    <exclude domain="${domain}" path="."/>`)
+  .map((d) => `    <exclude domain="${d}" path="."/>`)
   .join("\n");
 
-/** Rules that leave every file out, for Android 12 and later, where `allowBackup="false"` still lets a device-to-device transfer copy the app. */
 const dataExtractionRules = `<?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
-  <cloud-backup>
-${excludeEveryDomain}
-  </cloud-backup>
-  <device-transfer>
-${excludeEveryDomain}
-  </device-transfer>
-</data-extraction-rules>
-`;
+  <cloud-backup>\n${excludeDomains}\n  </cloud-backup>
+  <device-transfer>\n${excludeDomains}\n  </device-transfer>
+</data-extraction-rules>\n`;
 
-/** A restored or transferred phone starts empty, so the user signs in with the recovery seed. */
-const withoutBackups: ConfigPlugin = (config) =>
-  withAndroidManifest(
-    withDangerousMod(config, [
-      "android",
-      (modConfig) => {
-        const directory = join(
-          modConfig.modRequest.platformProjectRoot,
-          "app/src/main/res/xml",
-        );
-        mkdirSync(directory, { recursive: true });
-        writeFileSync(
-          join(directory, `${DATA_EXTRACTION_RULES}.xml`),
-          dataExtractionRules,
-        );
-        return modConfig;
-      },
-    ]),
-    (modConfig) => {
-      for (const application of modConfig.modResults.manifest.application ??
-        []) {
-        application.$["android:fullBackupContent"] = "false";
-        application.$["android:dataExtractionRules"] =
-          `@xml/${DATA_EXTRACTION_RULES}`;
-      }
-      return modConfig;
-    },
-  );
+const plistWrap = (body: string) =>
+  `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">\n<dict>\n${body}\n</dict>\n</plist>\n`;
 
-// Attributes the plugin types do not list, so they are not object literals at the use site.
+const notifInfoPlist = (version: string, build: string) =>
+  plistWrap(`  <key>CFBundleDevelopmentRegion</key><string>$(DEVELOPMENT_LANGUAGE)</string>
+  <key>CFBundleDisplayName</key><string>${NOTIF_SVC}</string>
+  <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
+  <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
+  <key>CFBundlePackageType</key><string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
+  <key>CFBundleShortVersionString</key><string>${version}</string>
+  <key>CFBundleVersion</key><string>${build}</string>
+  <key>LinkyAppGroup</key><string>${appGroup}</string>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+  <key>NSExtension</key><dict>
+    <key>NSExtensionPointIdentifier</key><string>com.apple.usernotifications.service</string>
+    <key>NSExtensionPrincipalClass</key><string>$(PRODUCT_MODULE_NAME).NotificationService</string>
+  </dict>`);
+
+const notifEntitlements = plistWrap(
+  `  <key>com.apple.security.application-groups</key><array><string>${appGroup}</string></array>`,
+);
+
+const upsertByAndroidName = <
+  T extends { readonly $: { readonly "android:name": string } },
+>(
+  list: ReadonlyArray<T> | undefined,
+  items: ReadonlyArray<T>,
+): T[] => {
+  const names = new Set(items.map((i) => i.$["android:name"]));
+  return [
+    ...(list ?? []).filter((i) => !names.has(i.$["android:name"])),
+    ...items,
+  ];
+};
+
+const addUnique = (list: unknown, values: ReadonlyArray<string>): string[] => {
+  const cur = Array.isArray(list)
+    ? list.filter((v): v is string => typeof v === "string")
+    : [];
+  return [...cur, ...values.filter((v) => !cur.includes(v))];
+};
+
+// Attributes the plugin types omit, kept out of inline object literals.
 const BLUETOOTH_SCAN = {
   "android:name": "android.permission.BLUETOOTH_SCAN",
   "android:usesPermissionFlags": "neverForLocation",
@@ -95,351 +99,215 @@ const BEACON_SERVICE = {
   "tools:targetApi": "s",
 } as const;
 
-/** What the Capacitor shell declares for the beacon (modules/beacon), and nothing more: Bluetooth without location, its foreground service and the trade notifications. */
-const withBeacon: ConfigPlugin = (config) =>
-  withInfoPlist(
-    withAndroidManifest(config, (modConfig) => {
-      const manifest = modConfig.modResults.manifest;
-      const permissions = [
+const withAndroidMods: ConfigPlugin = (config) =>
+  withAndroidManifest(
+    withDangerousMod(config, [
+      "android",
+      (mod) => {
+        const dir = join(
+          mod.modRequest.platformProjectRoot,
+          "app/src/main/res/xml",
+        );
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, `${DATA_RULES}.xml`), dataExtractionRules);
+        return mod;
+      },
+    ]),
+    (mod) => {
+      const manifest = mod.modResults.manifest;
+      for (const app of manifest.application ?? []) {
+        app.$["android:fullBackupContent"] = "false";
+        app.$["android:dataExtractionRules"] = `@xml/${DATA_RULES}`;
+        if (process.env.LINKY_NATIVE_SERVICES === "local")
+          app.$["android:usesCleartextTraffic"] = "true";
+      }
+      const perms = [
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.BLUETOOTH_ADVERTISE",
         "android.permission.BLUETOOTH_CONNECT",
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
         "android.permission.WAKE_LOCK",
+        "android.permission.NFC",
       ];
-      manifest["uses-permission"] = [
-        ...(manifest["uses-permission"] ?? []).filter(
-          ({ $ }) =>
-            !permissions.includes($["android:name"]) &&
-            $["android:name"] !== BLUETOOTH_SCAN["android:name"],
-        ),
-        { $: BLUETOOTH_SCAN },
-        ...permissions.map((name) => ({ $: { "android:name": name } })),
-      ];
-      manifest["uses-feature"] = [
-        ...(manifest["uses-feature"] ?? []).filter(
-          ({ $ }) => $["android:name"] !== "android.hardware.bluetooth_le",
-        ),
+      manifest["uses-permission"] = upsertByAndroidName(
+        manifest["uses-permission"],
+        [
+          { $: BLUETOOTH_SCAN },
+          ...perms.map((name) => ({ $: { "android:name": name } })),
+        ],
+      );
+      manifest["uses-feature"] = upsertByAndroidName(manifest["uses-feature"], [
         {
           $: {
             "android:name": "android.hardware.bluetooth_le",
             "android:required": "false",
           },
         },
-      ];
-      const application = AndroidConfig.Manifest.getMainApplicationOrThrow(
-        modConfig.modResults,
-      );
-      application.service = [
-        ...(application.service ?? []).filter(
-          ({ $ }) => $["android:name"] !== BEACON_SERVICE["android:name"],
-        ),
-        { $: BEACON_SERVICE },
-      ];
-      return modConfig;
-    }),
-    (modConfig) => {
-      modConfig.modResults.NSBluetoothAlwaysUsageDescription =
-        "Linky uses Bluetooth to let mutual contacts nearby see each other, and to show nearby Linky users you can add.";
-      const modes = modConfig.modResults.UIBackgroundModes ?? [];
-      modConfig.modResults.UIBackgroundModes = [
-        ...modes,
-        ...["bluetooth-central", "bluetooth-peripheral"].filter(
-          (mode) => !modes.includes(mode),
-        ),
-      ];
-      return modConfig;
-    },
-  );
-
-const NDEF_DISCOVERED = "android.nfc.action.NDEF_DISCOVERED";
-
-/** NFC for modules/nfc: writing tags on both platforms, and on Android opening the app from a tag carrying a link. */
-const withNfc: ConfigPlugin = (config) =>
-  withEntitlementsPlist(
-    withInfoPlist(
-      withAndroidManifest(config, (modConfig) => {
-        const manifest = modConfig.modResults.manifest;
-        manifest["uses-permission"] = [
-          ...(manifest["uses-permission"] ?? []).filter(
-            ({ $ }) => $["android:name"] !== "android.permission.NFC",
-          ),
-          { $: { "android:name": "android.permission.NFC" } },
-        ];
-        manifest["uses-feature"] = [
-          ...(manifest["uses-feature"] ?? []).filter(
-            ({ $ }) => $["android:name"] !== "android.hardware.nfc",
-          ),
-          {
-            $: {
-              "android:name": "android.hardware.nfc",
-              "android:required": "false",
-            },
+        {
+          $: {
+            "android:name": "android.hardware.nfc",
+            "android:required": "false",
           },
-        ];
-        // Expo's `android.intentFilters` prefixes every action with `android.intent.action.`.
-        const activity = AndroidConfig.Manifest.getMainActivityOrThrow(
-          modConfig.modResults,
-        );
-        activity["intent-filter"] = [
-          ...(activity["intent-filter"] ?? []).filter(
-            (filter) =>
-              !filter.action?.some(
-                ({ $ }) => $["android:name"] === NDEF_DISCOVERED,
-              ),
-          ),
-          ...[
-            { "android:scheme": "nostr" },
-            { "android:scheme": "cashu" },
-            { "android:mimeType": "text/plain" },
-          ].map((data) => ({
-            action: [{ $: { "android:name": NDEF_DISCOVERED } }],
-            category: [
-              { $: { "android:name": "android.intent.category.DEFAULT" } },
-            ],
-            data: [{ $: data }],
-          })),
-        ];
-        return modConfig;
-      }),
-      (modConfig) => {
-        modConfig.modResults.NFCReaderUsageDescription =
-          "Linky uses NFC to write contact and Cashu token links to NDEF tags.";
-        return modConfig;
-      },
-    ),
-    (modConfig) => {
-      modConfig.modResults["com.apple.developer.nfc.readersession.formats"] = [
-        "TAG",
+        },
+      ]);
+      const app = AndroidConfig.Manifest.getMainApplicationOrThrow(
+        mod.modResults,
+      );
+      app.service = upsertByAndroidName(app.service, [{ $: BEACON_SERVICE }]);
+      const activity = AndroidConfig.Manifest.getMainActivityOrThrow(
+        mod.modResults,
+      );
+      activity["intent-filter"] = [
+        ...(activity["intent-filter"] ?? []).filter(
+          (f) => !f.action?.some(({ $ }) => $["android:name"] === NDEF),
+        ),
+        ...[
+          { "android:scheme": "nostr" },
+          { "android:scheme": "cashu" },
+          { "android:mimeType": "text/plain" },
+        ].map((data) => ({
+          action: [{ $: { "android:name": NDEF } }],
+          category: [
+            { $: { "android:name": "android.intent.category.DEFAULT" } },
+          ],
+          data: [{ $: data }],
+        })),
       ];
-      return modConfig;
+      return mod;
     },
   );
 
-const NOTIFICATION_SERVICE = "LinkyNotificationService";
-// src/push/notificationContextFile.native.ts names the group the same way.
-const appGroup = `group.${appId}`;
-const notificationServiceId = `${appId}.NotificationService`;
-
-const notificationServiceInfoPlist = (version: string, build: string) =>
-  `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleDevelopmentRegion</key><string>$(DEVELOPMENT_LANGUAGE)</string>
-  <key>CFBundleDisplayName</key><string>${NOTIFICATION_SERVICE}</string>
-  <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
-  <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-  <key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
-  <key>CFBundlePackageType</key><string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
-  <key>CFBundleShortVersionString</key><string>${version}</string>
-  <key>CFBundleVersion</key><string>${build}</string>
-  <key>LinkyAppGroup</key><string>${appGroup}</string>
-  <key>NSAppTransportSecurity</key>
-  <dict><key>NSAllowsLocalNetworking</key><true/></dict>
-  <key>NSExtension</key>
-  <dict>
-    <key>NSExtensionPointIdentifier</key><string>com.apple.usernotifications.service</string>
-    <key>NSExtensionPrincipalClass</key><string>$(PRODUCT_MODULE_NAME).NotificationService</string>
-  </dict>
-</dict>
-</plist>
-`;
-
-const notificationServiceEntitlements = `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>com.apple.security.application-groups</key>
-  <array><string>${appGroup}</string></array>
-</dict>
-</plist>
-`;
-
-const NOTIFICATION_SERVICE_FILES = [
-  "NotificationService.swift",
-  "Info.plist",
-  `${NOTIFICATION_SERVICE}.entitlements`,
-  "pushedNotification.js",
-];
-
-/** Writes the extension's sources into ios/, its script bundled from src/push/notificationService/entry.ts. */
-const withNotificationServiceFiles: ConfigPlugin = (config) =>
-  withDangerousMod(config, [
-    "ios",
-    (modConfig) => {
-      const { projectRoot, platformProjectRoot } = modConfig.modRequest;
-      const directory = join(platformProjectRoot, NOTIFICATION_SERVICE);
-      mkdirSync(directory, { recursive: true });
-      copyFileSync(
-        join(projectRoot, "notificationService/NotificationService.swift"),
-        join(directory, "NotificationService.swift"),
-      );
-      writeFileSync(
-        join(directory, "Info.plist"),
-        notificationServiceInfoPlist(
-          modConfig.version ?? "1.0.0",
-          modConfig.ios?.buildNumber ?? "1",
-        ),
-      );
-      writeFileSync(
-        join(directory, `${NOTIFICATION_SERVICE}.entitlements`),
-        notificationServiceEntitlements,
-      );
-      execFileSync(
-        "bun",
-        [
-          join(projectRoot, "scripts/buildNotificationService.ts"),
-          join(directory, "pushedNotification.js"),
-        ],
-        { stdio: "inherit" },
-      );
-      return modConfig;
-    },
-  ]);
-
-/** Adds the extension's target, embedded in the app and built with its deployment target and team. */
-const withNotificationServiceTarget: ConfigPlugin = (config) =>
-  withXcodeProject(config, (modConfig) => {
-    const project = modConfig.modResults;
-    if (project.pbxTargetByName(NOTIFICATION_SERVICE)) return modConfig;
-    // The xcode package adds the embedding dependency only into sections that exist.
-    const objects = project.hash.project.objects;
-    objects.PBXTargetDependency ??= {};
-    objects.PBXContainerItemProxy ??= {};
-
-    const group = project.addPbxGroup(
-      NOTIFICATION_SERVICE_FILES,
-      NOTIFICATION_SERVICE,
-      NOTIFICATION_SERVICE,
-    );
-    project.addToPbxGroup(
-      group.uuid,
-      project.getFirstProject().firstProject.mainGroup,
-    );
-    const target = project.addTarget(
-      NOTIFICATION_SERVICE,
-      "app_extension",
-      NOTIFICATION_SERVICE,
-      notificationServiceId,
-    );
-    project.addBuildPhase(
-      ["NotificationService.swift"],
-      "PBXSourcesBuildPhase",
-      "Sources",
-      target.uuid,
-    );
-    project.addBuildPhase(
-      ["pushedNotification.js"],
-      "PBXResourcesBuildPhase",
-      "Resources",
-      target.uuid,
-    );
-    project.addBuildPhase(
-      [],
-      "PBXFrameworksBuildPhase",
-      "Frameworks",
-      target.uuid,
-    );
-
-    const appSettings = project.getBuildProperty.bind(project);
-    const extensionSettings = {
-      CLANG_ENABLE_MODULES: "YES",
-      CODE_SIGN_ENTITLEMENTS: `${NOTIFICATION_SERVICE}/${NOTIFICATION_SERVICE}.entitlements`,
-      CODE_SIGN_STYLE: "Automatic",
-      INFOPLIST_FILE: `${NOTIFICATION_SERVICE}/Info.plist`,
-      IPHONEOS_DEPLOYMENT_TARGET:
-        appSettings("IPHONEOS_DEPLOYMENT_TARGET") ?? "15.1",
-      SWIFT_VERSION: "5.0",
-      TARGETED_DEVICE_FAMILY: appSettings("TARGETED_DEVICE_FAMILY") ?? '"1,2"',
-      ...(appSettings("DEVELOPMENT_TEAM")
-        ? { DEVELOPMENT_TEAM: appSettings("DEVELOPMENT_TEAM") }
-        : {}),
-    };
-    const configurations = project.pbxXCBuildConfigurationSection();
-    for (const key of Object.keys(configurations)) {
-      const buildSettings = configurations[key]?.buildSettings;
-      if (buildSettings?.PRODUCT_NAME === `"${NOTIFICATION_SERVICE}"`)
-        Object.assign(buildSettings, extensionSettings);
-    }
-    return modConfig;
-  });
-
-/**
- * The notification service extension (notificationService/), which shows a
- * push as the sender's name over the decrypted message, as an iOS
- * communication notification grouped by conversation. The app shares its
- * App Group with it for the nsec and the notification context.
- */
-const withNotificationService: ConfigPlugin = (config) =>
-  withNotificationServiceTarget(
-    withNotificationServiceFiles(
+const withIosMods: ConfigPlugin = (config) =>
+  withXcodeProject(
+    withDangerousMod(
       withInfoPlist(
-        withEntitlementsPlist(
-          {
-            ...config,
-            extra: {
-              ...config.extra,
-              eas: {
-                ...config.extra?.eas,
-                build: {
-                  experimental: {
-                    ios: {
-                      appExtensions: [
-                        {
-                          targetName: NOTIFICATION_SERVICE,
-                          bundleIdentifier: notificationServiceId,
-                          entitlements: {
-                            "com.apple.security.application-groups": [appGroup],
-                          },
-                        },
-                      ],
-                    },
-                  },
-                },
-              },
-            },
-          },
-          (modConfig) => {
-            modConfig.modResults["com.apple.security.application-groups"] = [
-              appGroup,
-            ];
-            modConfig.modResults[
-              "com.apple.developer.usernotifications.communication"
-            ] = true;
-            return modConfig;
-          },
-        ),
-        (modConfig) => {
-          const declared = modConfig.modResults.NSUserActivityTypes;
-          const types = Array.isArray(declared) ? declared : [];
-          modConfig.modResults.NSUserActivityTypes = types.includes(
-            "INSendMessageIntent",
-          )
-            ? types
-            : [...types, "INSendMessageIntent"];
-          return modConfig;
+        withEntitlementsPlist(config, (mod) => {
+          mod.modResults["com.apple.developer.nfc.readersession.formats"] = [
+            "TAG",
+          ];
+          mod.modResults["com.apple.security.application-groups"] = [appGroup];
+          mod.modResults[
+            "com.apple.developer.usernotifications.communication"
+          ] = true;
+          return mod;
+        }),
+        (mod) => {
+          mod.modResults.NSBluetoothAlwaysUsageDescription =
+            "Linky uses Bluetooth to let mutual contacts nearby see each other, and to show nearby Linky users you can add.";
+          mod.modResults.NFCReaderUsageDescription =
+            "Linky uses NFC to write contact and Cashu token links to NDEF tags.";
+          mod.modResults.UIBackgroundModes = addUnique(
+            mod.modResults.UIBackgroundModes,
+            ["bluetooth-central", "bluetooth-peripheral"],
+          );
+          mod.modResults.NSUserActivityTypes = addUnique(
+            mod.modResults.NSUserActivityTypes,
+            ["INSendMessageIntent"],
+          );
+          return mod;
         },
       ),
+      [
+        "ios",
+        (mod) => {
+          const { projectRoot, platformProjectRoot } = mod.modRequest;
+          const dir = join(platformProjectRoot, NOTIF_SVC);
+          mkdirSync(dir, { recursive: true });
+          copyFileSync(
+            join(projectRoot, "notificationService/NotificationService.swift"),
+            join(dir, "NotificationService.swift"),
+          );
+          writeFileSync(
+            join(dir, "Info.plist"),
+            notifInfoPlist(mod.version ?? "1.0.0", mod.ios?.buildNumber ?? "1"),
+          );
+          writeFileSync(
+            join(dir, `${NOTIF_SVC}.entitlements`),
+            notifEntitlements,
+          );
+          execFileSync(
+            "bun",
+            [
+              join(projectRoot, "scripts/buildNotificationService.ts"),
+              join(dir, "pushedNotification.js"),
+            ],
+            { stdio: "inherit" },
+          );
+          return mod;
+        },
+      ],
     ),
+    (mod) => {
+      const p = mod.modResults;
+      if (p.pbxTargetByName(NOTIF_SVC)) return mod;
+      const objects = p.hash.project.objects;
+      objects.PBXTargetDependency ??= {};
+      objects.PBXContainerItemProxy ??= {};
+      const group = p.addPbxGroup(
+        [
+          "NotificationService.swift",
+          "Info.plist",
+          `${NOTIF_SVC}.entitlements`,
+          "pushedNotification.js",
+        ],
+        NOTIF_SVC,
+        NOTIF_SVC,
+      );
+      p.addToPbxGroup(group.uuid, p.getFirstProject().firstProject.mainGroup);
+      const target = p.addTarget(
+        NOTIF_SVC,
+        "app_extension",
+        NOTIF_SVC,
+        notifSvcId,
+      );
+      p.addBuildPhase(
+        ["NotificationService.swift"],
+        "PBXSourcesBuildPhase",
+        "Sources",
+        target.uuid,
+      );
+      p.addBuildPhase(
+        ["pushedNotification.js"],
+        "PBXResourcesBuildPhase",
+        "Resources",
+        target.uuid,
+      );
+      p.addBuildPhase([], "PBXFrameworksBuildPhase", "Frameworks", target.uuid);
+      const prop = p.getBuildProperty.bind(p);
+      const settings = {
+        CLANG_ENABLE_MODULES: "YES",
+        CODE_SIGN_ENTITLEMENTS: `${NOTIF_SVC}/${NOTIF_SVC}.entitlements`,
+        CODE_SIGN_STYLE: "Automatic",
+        INFOPLIST_FILE: `${NOTIF_SVC}/Info.plist`,
+        IPHONEOS_DEPLOYMENT_TARGET:
+          prop("IPHONEOS_DEPLOYMENT_TARGET") ?? "15.1",
+        SWIFT_VERSION: "5.0",
+        TARGETED_DEVICE_FAMILY: prop("TARGETED_DEVICE_FAMILY") ?? '"1,2"',
+        ...(prop("DEVELOPMENT_TEAM")
+          ? { DEVELOPMENT_TEAM: prop("DEVELOPMENT_TEAM") }
+          : {}),
+      };
+      const configurations = p.pbxXCBuildConfigurationSection();
+      for (const key of Object.keys(configurations)) {
+        const buildSettings = configurations[key]?.buildSettings;
+        if (buildSettings?.PRODUCT_NAME === `"${NOTIF_SVC}"`)
+          Object.assign(buildSettings, settings);
+      }
+      return mod;
+    },
   );
 
-const config: ExpoConfig = {
-  name: isProductionVariant ? "Linky" : "Linky Expo Dev",
+const baseConfig: ExpoConfig = {
+  name: isProd ? "Linky" : "Linky Expo Dev",
   slug: "linky",
-  // The Capacitor shell's schemes, which the shipping app opens, and the app's own.
   scheme: ["linky", "nostr", "cashu", "nostrconnect"],
   orientation: "portrait",
   userInterfaceStyle: "automatic",
-  // The Capacitor shell's icons: the iOS one, and Android's adaptive foreground on its white background.
   icon: "./assets/icon.png",
   ios: {
     bundleIdentifier: appId,
-    // Standard algorithms need Apple's export documentation only in France, where Linky is not on sale; selling there makes this true with an ITSEncryptionExportComplianceCode.
     config: { usesNonExemptEncryption: false },
-    // As the Capacitor shell: `orientation: "portrait"` alone also allows upside down on iOS.
     infoPlist: {
       UISupportedInterfaceOrientations: ["UIInterfaceOrientationPortrait"],
     },
@@ -451,10 +319,8 @@ const config: ExpoConfig = {
       backgroundColor: "#FFFFFF",
     },
     allowBackup: false,
-    // EAS can hand in another project's config as a file secret.
     googleServicesFile:
       process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json",
-    // expo-sensors declares it for the pedometer; the app reads only the accelerometer.
     blockedPermissions: ["android.permission.ACTIVITY_RECOGNITION"],
   },
   web: { bundler: "metro", output: "single", name: "Linky" },
@@ -475,31 +341,22 @@ const config: ExpoConfig = {
       {
         image: "./assets/adaptive-icon.png",
         imageWidth: 200,
-        backgroundColor: launchBackground,
+        backgroundColor: "#0b1222",
       },
     ],
     "expo-localization",
     ["expo-secure-store", { configureAndroidBackup: false }],
     "expo-sqlite",
-    // The accelerometer needs no permission; the plugin's default would declare motion access.
     ["expo-sensors", { motionPermission: false }],
     "react-native-quick-crypto",
-    // The push service names this channel in every push; nativePush.native.ts creates it.
     ["expo-notifications", { defaultChannel: "linky_messages" }],
     "expo-updates",
   ],
-  runtimeVersion: {
-    policy: "fingerprint",
-  },
-  // Our xprem server; it stores the signatures `bun run ota` makes with keys/private-key.pem and holds no key itself.
+  runtimeVersion: { policy: "fingerprint" },
   updates: {
     url: "https://ota.linky.fit/manifest",
     codeSigningCertificate: "./certs/certificate.pem",
-    codeSigningMetadata: {
-      keyid: "main",
-      alg: "rsa-v1_5-sha256",
-    },
-    // expo-updates sends only the headers a build declares; EAS sets the channel itself only for u.expo.dev.
+    codeSigningMetadata: { keyid: "main", alg: "rsa-v1_5-sha256" },
     requestHeaders: {
       "expo-app-id": "fc86886c-fd6f-440a-bbd2-8ffb104d938b",
       "expo-channel-name": process.env.RELEASE_CHANNEL || "development",
@@ -507,25 +364,43 @@ const config: ExpoConfig = {
     },
   },
   owner: "qplatby",
-  extra: { eas: { projectId: "4343b9b1-231e-47d8-93d2-61fc8b74c0c7" } },
+  extra: {
+    eas: {
+      projectId: "4343b9b1-231e-47d8-93d2-61fc8b74c0c7",
+      build: {
+        experimental: {
+          ios: {
+            appExtensions: [
+              {
+                targetName: NOTIF_SVC,
+                bundleIdentifier: notifSvcId,
+                entitlements: {
+                  "com.apple.security.application-groups": [appGroup],
+                },
+              },
+            ],
+          },
+        },
+      },
+    },
+  },
 };
 
-const shortCommit = (value: string | undefined): string | null => {
-  const trimmed = value?.trim() ?? "";
-  return /^[0-9a-f]{7,40}$/i.test(trimmed) ? trimmed.slice(0, 7) : null;
+const shortCommit = (v: string | undefined): string | null => {
+  const t = v?.trim() ?? "";
+  return /^[0-9a-f]{7,40}$/i.test(t) ? t.slice(0, 7) : null;
 };
 
-/** The commit the build is made from: Vercel's, CI's, or this checkout's. */
-const buildCommit = (projectRoot: string): string => {
-  const fromEnv = shortCommit(
+const buildCommit = (cwd: string): string => {
+  const env = shortCommit(
     process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GIT_COMMIT_SHA,
   );
-  if (fromEnv !== null) return fromEnv;
+  if (env !== null) return env;
   try {
     return (
       shortCommit(
         execFileSync("git", ["rev-parse", "HEAD"], {
-          cwd: projectRoot,
+          cwd,
           stdio: ["ignore", "pipe", "ignore"],
         }).toString(),
       ) ?? ""
@@ -535,41 +410,26 @@ const buildCommit = (projectRoot: string): string => {
   }
 };
 
-/** Linky's version, changelog and commit, which the settings and the boot diagnostics show. */
-const linkyRelease = (projectRoot: string) => {
-  const manifest: unknown = JSON.parse(
+export default ({ projectRoot }: ConfigContext): ExpoConfig => {
+  const pkg: unknown = JSON.parse(
     readFileSync(join(projectRoot, "package.json"), "utf8"),
   );
   if (
-    typeof manifest !== "object" ||
-    manifest === null ||
-    !("version" in manifest) ||
-    typeof manifest.version !== "string"
+    typeof pkg !== "object" ||
+    pkg === null ||
+    !("version" in pkg) ||
+    typeof pkg.version !== "string"
   )
     throw new Error("apps/linky/package.json names no version");
-  return {
-    version: manifest.version,
-    extra: {
-      changelog: readFileSync(join(projectRoot, "CHANGELOG.md"), "utf8"),
-      commit: buildCommit(projectRoot),
-    },
-  };
-};
-
-export default ({ projectRoot }: ConfigContext): ExpoConfig => {
-  const { version, extra } = linkyRelease(projectRoot);
-  const released = withNotificationService(
-    withNfc(
-      withBeacon(
-        withoutBackups({
-          ...config,
-          version,
-          extra: { ...config.extra, ...extra },
-        }),
-      ),
-    ),
+  return withIosMods(
+    withAndroidMods({
+      ...baseConfig,
+      version: pkg.version,
+      extra: {
+        ...baseConfig.extra,
+        changelog: readFileSync(join(projectRoot, "CHANGELOG.md"), "utf8"),
+        commit: buildCommit(projectRoot),
+      },
+    }),
   );
-  return process.env.LINKY_NATIVE_SERVICES === "local"
-    ? withCleartextTraffic(released)
-    : released;
 };

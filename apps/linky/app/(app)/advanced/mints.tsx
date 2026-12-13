@@ -1,5 +1,1 @@
-import { MintsScreen } from "../../../src/wallet/mints/MintsScreen";
-
-export default function MintsRoute() {
-  return <MintsScreen />;
-}
+export { MintsScreen as default } from "../../../src/wallet/mints/MintsScreen";

@@ -1,5 +1,1 @@
-import { AutoPayLimitScreen } from "../../../src/wallet/AutoPayLimitScreen";
-
-export default function AdvancedAutoPayLimitRoute() {
-  return <AutoPayLimitScreen />;
-}
+export { AutoPayLimitScreen as default } from "../../../src/wallet/AutoPayLimitScreen";

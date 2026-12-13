@@ -1,5 +1,1 @@
-import { PushDebugScreen } from "../../../src/push/PushDebugScreen";
-
-export default function AdvancedPushDebugScreen() {
-  return <PushDebugScreen />;
-}
+export { PushDebugScreen as default } from "../../../src/push/PushDebugScreen";

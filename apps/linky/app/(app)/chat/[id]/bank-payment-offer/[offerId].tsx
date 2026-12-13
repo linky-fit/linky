@@ -1,5 +1,1 @@
-import { BankPaymentOfferScreen } from "../../../../../src/proxy/BankPaymentOfferScreen";
-
-export default function BankPaymentOfferRoute() {
-  return <BankPaymentOfferScreen />;
-}
+export { BankPaymentOfferScreen as default } from "../../../../../src/proxy/BankPaymentOfferScreen";

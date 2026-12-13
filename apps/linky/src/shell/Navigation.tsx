@@ -1,27 +1,38 @@
-import { useAtomValue } from "@linky-fit/linkstr-react";
+import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { contactsFilterOpenAtom } from "@linky-fit/linky-core/state/contacts/contactsList";
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import {
   Avatar,
+  border,
+  EmptyState,
+  IconButton,
   NavigationRail,
   Pressable,
   Row,
+  Screen,
+  ScrollView,
   Stack,
   TabBar,
   Text,
   TourTargetScope,
-  border,
+  useMedia,
   useTourTarget,
   type NavItem,
 } from "@linky-fit/ui";
 import { useIsFocused } from "expo-router";
-import { memo } from "react";
+import { memo, useMemo, type ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { CollaborationHome } from "../collaboration/CollaborationHome";
+import { ContactsList } from "../contacts/ContactScreens";
+import { AppScreen } from "../navigation/AppScreen";
 import {
   openTab,
   useCurrentRoute,
+  useNavigate,
   useTabsAtBottom,
 } from "../navigation/navigate";
 import {
@@ -30,7 +41,10 @@ import {
   type Section,
   type TabKind,
 } from "../navigation/routes";
-import { SectionHome } from "./TabRoot";
+import { ProfileView } from "../profile/ProfileScreens";
+import { ScanButton } from "../scan/ScanButton";
+import { SettingsHome } from "../settings/SettingsHome";
+import { WalletHome } from "../wallet/WalletHome";
 
 const SECTION_ITEMS = {
   contacts: { icon: "Users", label: "contactsTitle", testID: undefined },
@@ -42,6 +56,15 @@ const SECTION_ITEMS = {
   },
   settings: { icon: "Settings", label: "settings", testID: "open-menu" },
 } as const;
+
+const SELECT_HINT = {
+  contacts: { icon: "MessageCircle", title: "contactsSelectHint" },
+  collaboration: { icon: "Handshake", title: "collaborationSelectHint" },
+  settings: { icon: "Settings", title: "settingsSelectHint" },
+} as const satisfies Partial<Record<Section, { icon: string; title: I18nKey }>>;
+
+const hasListPane = (kind: TabKind): kind is keyof typeof SELECT_HINT =>
+  kind in SELECT_HINT;
 
 const useSectionItem = () => {
   const { t } = useTranslation();
@@ -67,7 +90,103 @@ function ProfileAvatar({ size }: { readonly size?: "xs" | undefined }) {
   );
 }
 
-/** The docked tab bar of phone screens, shown on the tab roots. */
+function Scrolling({ children }: { readonly children: ReactNode }) {
+  return (
+    <ScrollView
+      flex={1}
+      contentContainerStyle={{ flexGrow: 1 }}
+      keyboardShouldPersistTaps="handled"
+    >
+      <Screen>{children}</Screen>
+    </ScrollView>
+  );
+}
+
+export const SectionHome = memo(function SectionHome({
+  kind,
+  inPane = false,
+}: {
+  readonly kind: TabKind;
+  readonly inPane?: boolean;
+}) {
+  if (kind === "contacts") return <ContactsList inPane={inPane} />;
+  return (
+    <Scrolling>
+      {kind === "profile" ? (
+        <ProfileView />
+      ) : kind === "settings" ? (
+        <SettingsHome inPane={inPane} />
+      ) : kind === "wallet" ? (
+        <WalletHome />
+      ) : (
+        <CollaborationHome inPane={inPane} />
+      )}
+    </Scrolling>
+  );
+});
+
+function TabLeading({ kind }: { readonly kind: TabKind }) {
+  const { t } = useTranslation();
+  const { push } = useNavigate();
+  const [filterOpen, setFilterOpen] = useAtom(contactsFilterOpenAtom);
+  const profileEditTarget = useTourTarget("profile-edit");
+  if (kind === "contacts")
+    return (
+      <IconButton
+        icon="Search"
+        size="sm"
+        variant={filterOpen ? "secondary" : "ghost"}
+        accessibilityLabel={t("contactsFilterToggle")}
+        testID="contacts-search-toggle"
+        onPress={() => setFilterOpen(!filterOpen)}
+      />
+    );
+  if (kind === "profile")
+    return (
+      <IconButton
+        icon="Pencil"
+        size="sm"
+        accessibilityLabel={t("edit")}
+        testID="profile-edit-button"
+        ref={profileEditTarget}
+        onPress={() => push({ kind: "profileEdit" })}
+      />
+    );
+  return null;
+}
+
+export function TabRoot({ kind }: { readonly kind: TabKind }) {
+  const { t } = useTranslation();
+  const { wide } = useMedia();
+  const picks = wide && hasListPane(kind);
+  const route = useMemo(() => ({ kind }), [kind]);
+  return (
+    <AppScreen
+      route={route}
+      fill
+      leading={picks ? null : <TabLeading kind={kind} />}
+      trailing={
+        <ScanButton
+          entryPoint={
+            kind === "contacts" || kind === "profile" ? "contacts" : "send"
+          }
+        />
+      }
+    >
+      {picks ? (
+        <Stack flex={1} justifyContent="center">
+          <EmptyState
+            icon={SELECT_HINT[kind].icon}
+            title={t(SELECT_HINT[kind].title)}
+          />
+        </Stack>
+      ) : (
+        <SectionHome kind={kind} />
+      )}
+    </AppScreen>
+  );
+}
+
 export const AppTabBar = memo(function AppTabBar({
   active,
 }: {
@@ -105,7 +224,6 @@ export const AppTabBar = memo(function AppTabBar({
   );
 });
 
-/** The section column of wide screens, with the profile above the sections. */
 export function AppRail() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -149,7 +267,6 @@ export function AppRail() {
   );
 }
 
-/** The current section's list beside the detail on wide screens; the wallet root fills the space alone. */
 export function SectionListPane() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();

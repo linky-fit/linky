@@ -1,17 +1,4 @@
 import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
-import type { IconName } from "@linky-fit/ui";
-import {
-  Button,
-  Dialog,
-  ListRow,
-  MediaFrame,
-  OptionTile,
-  Progress,
-  Row,
-  Stack,
-  Text,
-  useMedia,
-} from "@linky-fit/ui";
 import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
 import {
   createScanSession,
@@ -26,6 +13,19 @@ import {
   scanIsOpenAtom,
 } from "@linky-fit/linky-core/state/shell/scan";
 import { onchainSendPrefillAtom } from "@linky-fit/linky-core/state/wallet/onchainTransfers";
+import {
+  Button,
+  Dialog,
+  ListRow,
+  MediaFrame,
+  OptionTile,
+  Progress,
+  Row,
+  Stack,
+  Text,
+  useMedia,
+  type IconName,
+} from "@linky-fit/ui";
 import { usePathname } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -35,22 +35,14 @@ import {
   useTabsAtBottom,
 } from "../navigation/navigate";
 import { useAppActive } from "../shell/useAppActive";
-import { ScanCamera } from "./ScanCamera";
-import type { ScanCameras } from "./scanCameraProps";
-import { scanOpeningAtom } from "./scanOpening";
-import { scanCameraAtom } from "./scanState";
 import { useSingleFlight } from "../wallet/useSingleFlight";
+import { ScanCamera } from "./ScanCamera";
+import {
+  scanCameraAtom,
+  scanOpeningAtom,
+  type ScanCameras,
+} from "./useScanner";
 
-/** Enough of a value to recognise the format, short enough for one line, as in the Vite app. */
-const SCAN_VALUE_PREVIEW_CHARS = 28;
-
-interface ScanAction {
-  readonly icon: IconName;
-  readonly label: string;
-  readonly onPress: () => void;
-}
-
-/** The scanner, over the screen it was opened on while it is open; the camera runs only while the app is in front. */
 export function ScanSheet() {
   return useAtomValue(scanIsOpenAtom) ? <OpenScanSheet /> : null;
 }
@@ -70,9 +62,9 @@ function OpenScanSheet() {
   const setOnchainSendPrefill = useAtomSet(onchainSendPrefillAtom);
   const sessionRef = useRef<ScanSession | null>(null);
   useEffect(() => {
-    const session = createScanSession();
-    sessionRef.current = session;
-    return session.close;
+    const s = createScanSession();
+    sessionRef.current = s;
+    return s.close;
   }, []);
   const scan = commands?.read() ?? null;
   const appActive = useAppActive();
@@ -88,18 +80,18 @@ function OpenScanSheet() {
       if (session === null) return false;
       const outcome = await session.receive(value);
       if (outcome._tag === "Ignored") return true;
-      setDiagnostics((current) => ({
-        ...current,
-        reads: current.reads + 1,
-        lastValue: value.trim().slice(0, SCAN_VALUE_PREVIEW_CHARS),
+      setDiagnostics((cur) => ({
+        ...cur,
+        reads: cur.reads + 1,
+        lastValue: value.trim().slice(0, 28),
         animation:
           outcome._tag === "Collecting"
             ? { received: outcome.received, expected: outcome.expected }
             : outcome._tag === "Payload"
               ? null
-              : (current.animation ?? { received: 0, expected: null }),
+              : (cur.animation ?? { received: 0, expected: null }),
         lastRejection:
-          outcome._tag === "Rejected" ? outcome.reason : current.lastRejection,
+          outcome._tag === "Rejected" ? outcome.reason : cur.lastRejection,
       }));
       if (outcome._tag !== "Payload") return false;
       await opening?.deliver(outcome.payload, "camera");
@@ -108,18 +100,16 @@ function OpenScanSheet() {
     [opening, setDiagnostics],
   );
   const onCameras = useCallback(
-    (cameras: ScanCameras) =>
-      setCamera((choice) => ({ ...choice, ...cameras })),
+    (c: ScanCameras) => setCamera((cur) => ({ ...cur, ...c })),
     [setCamera],
   );
-
   const close = () => {
     scan?.closeScan();
     if (entryPoint === "receive") openTab("wallet", tabsAtBottom);
   };
-  const leaveTo = (destination: Parameters<typeof push>[0]) => () => {
+  const leaveTo = (dest: Parameters<typeof push>[0]) => () => {
     scan?.closeScan();
-    if (routeKind !== destination.kind) push(destination);
+    if (routeKind !== dest.kind) push(dest);
   };
   const paste = useSingleFlight(async () => {
     await scan?.pasteScanValue();
@@ -133,68 +123,72 @@ function OpenScanSheet() {
         : entryPoint === "send"
           ? t("walletSend")
           : t("scan");
-  const animation = diagnostics.animation;
-  const animationFraction =
-    animation === null || animation.expected === null
-      ? 0
-      : animation.received / animation.expected;
-  const animationHeadline =
-    animation === null
+  const anim = diagnostics.animation;
+  const frac =
+    anim === null || anim.expected === null ? 0 : anim.received / anim.expected;
+  const animHeadline =
+    anim === null
       ? null
-      : animation.expected === null
+      : anim.expected === null
         ? t("scanAnimatedQrDetected")
         : t("scanAnimatedQrProgress")
-            .replace("{received}", String(animation.received))
-            .replace("{expected}", String(animation.expected))
-            .replace("{percent}", String(Math.round(animationFraction * 100)));
-  // What the camera decodes is developer information; an animation's progress is not.
-  const showDiagnostics = getInspectorEmissionEnabled();
+            .replace("{received}", String(anim.received))
+            .replace("{expected}", String(anim.expected))
+            .replace("{percent}", String(Math.round(frac * 100)));
+  const showDiag = getInspectorEmissionEnabled();
 
-  const typeManually: ScanAction = {
-    icon: "Keyboard",
-    label: t("scanTypeManually"),
-    onPress: leaveTo({ kind: "contactNew" }),
+  type ScanAction = {
+    readonly icon: IconName;
+    readonly label: string;
+    readonly onPress: () => void;
   };
-  const pasteAction: ScanAction = {
+  const pasteAct: ScanAction = {
     icon: "ClipboardPaste",
     label: t("paste"),
     onPress: () => void paste.run(),
   };
-  const gallery: ScanAction = {
+  const galleryAct: ScanAction = {
     icon: "Images",
     label: t("scanGallery"),
     onPress: () => scan?.onPickScanImage(),
   };
   const actions: readonly ScanAction[] =
     entryPoint === "contacts"
-      ? [typeManually, pasteAction]
+      ? [
+          {
+            icon: "Keyboard",
+            label: t("scanTypeManually"),
+            onPress: leaveTo({ kind: "contactNew" }),
+          },
+          pasteAct,
+        ]
       : entryPoint === "receive"
         ? [
-            pasteAction,
+            pasteAct,
             {
               icon: "ArrowDownToLine",
               label: t("topupSetAmount"),
               onPress: leaveTo({ kind: "topup" }),
             },
-            gallery,
+            galleryAct,
           ]
         : entryPoint === "send"
           ? [
-              pasteAction,
+              pasteAct,
               {
                 icon: "BadgePlus",
                 label: t("cashuEmit"),
                 onPress: leaveTo({ kind: "cashuTokenEmit" }),
               },
-              gallery,
+              galleryAct,
             ]
-          : [pasteAction, gallery];
+          : [pasteAct, galleryAct];
 
   return (
     <Dialog
       open
-      onOpenChange={(open) => {
-        if (!open) close();
+      onOpenChange={(o) => {
+        if (!o) close();
       }}
       title={title}
       closeLabel={t("close")}
@@ -223,20 +217,17 @@ function OpenScanSheet() {
           ) : null}
         </MediaFrame>
         <Stack gap="$sm" width="100%" maxWidth="$sheetWidth" alignSelf="center">
-          {animationHeadline === null && !showDiagnostics ? null : (
+          {animHeadline !== null || showDiag ? (
             <Stack role="status" gap="$xs">
-              {animationHeadline === null ? null : (
+              {animHeadline !== null ? (
                 <>
-                  <Progress
-                    value={animationFraction}
-                    accessibilityLabel={animationHeadline}
-                  />
+                  <Progress value={frac} accessibilityLabel={animHeadline} />
                   <Text variant="label" textAlign="center">
-                    {animationHeadline}
+                    {animHeadline}
                   </Text>
                 </>
-              )}
-              {showDiagnostics ? (
+              ) : null}
+              {showDiag ? (
                 <Text
                   variant="caption"
                   mono
@@ -254,7 +245,7 @@ function OpenScanSheet() {
                 </Text>
               ) : null}
             </Stack>
-          )}
+          ) : null}
           {entryPoint === "send" ? (
             <ListRow
               icon="Keyboard"
@@ -275,13 +266,13 @@ function OpenScanSheet() {
             />
           ) : null}
           <Row gap="$sm" alignItems="stretch">
-            {actions.map((action) => (
+            {actions.map((a) => (
               <OptionTile
-                key={action.label}
-                label={action.label}
-                icon={action.icon}
+                key={a.label}
+                label={a.label}
+                icon={a.icon}
                 flex={1}
-                onPress={action.onPress}
+                onPress={a.onPress}
               />
             ))}
           </Row>

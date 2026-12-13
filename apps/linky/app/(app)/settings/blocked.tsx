@@ -1,5 +1,1 @@
-import { BlockedScreen } from "../../../src/contacts/BlockedScreen";
-
-export default function SettingsBlockedRoute() {
-  return <BlockedScreen />;
-}
+export { BlockedScreen as default } from "../../../src/contacts/ContactScreens";

@@ -20,14 +20,6 @@ import {
   keepCachedLinkAtNextStart,
 } from "../links/forgetInboundLinks";
 
-/**
- * Makes the identity another device switched to this device's active one and
- * restarts into it once boot would read it back as adopted: the nsec, the
- * identity source and the switch time. A link waiting for the old identity is
- * forgotten, and the next start discards one the system cached until then. A
- * store that did not keep one of them leaves the adoption, and the record of
- * the cached link, to the next launch. True when it restarts.
- */
 export const adoptSyncedIdentity = async (
   ports: {
     readonly secrets: Pick<SecretsPort, "persistActiveNsec" | "read">;
@@ -74,7 +66,6 @@ export const adoptSyncedIdentity = async (
     ports.lifecycle.reload();
     return true;
   }
-  // A new nsec stored without its markers is what the next start runs on; that start settles the record.
   if (storedNsec !== identity.nsec) keepCachedLinkAtNextStart(ports.kv);
   reportAppLog({
     tag: "identity.syncedAdoptionFailed",

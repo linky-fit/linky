@@ -1,5 +1,1 @@
-import { ManualPayScreen } from "../../../src/wallet/ManualPayScreen";
-
-export default function ManualPayRoute() {
-  return <ManualPayScreen />;
-}
+export { ManualPayScreen as default } from "../../../src/wallet/ManualPayScreen";

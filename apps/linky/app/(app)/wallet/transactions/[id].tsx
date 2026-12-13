@@ -1,5 +1,1 @@
-import { TransactionScreen } from "../../../../src/wallet/TransactionScreen";
-
-export default function TransactionRoute() {
-  return <TransactionScreen />;
-}
+export { TransactionScreen as default } from "../../../../src/wallet/TransactionScreen";

@@ -45,7 +45,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ComponentProps,
   type ReactNode,
 } from "react";
 import {
@@ -61,25 +60,22 @@ import { routePath, upOf } from "../../navigation/routes";
 import { canWriteNfc } from "../../nfc/nfc";
 import { useWriteTokenToNfc } from "../../nfc/useNfcWrite";
 import { useNetworkReady } from "../../shell/useNetworkReady";
-import { AmountKeypad } from "../AmountKeypad";
-import { DisplayAmount } from "../DisplayAmount";
-import { PaymentNoteInput } from "../PaymentNoteInput";
-import { useLoadedBalance } from "../useBalance";
-import { useMintMoveOffer } from "../useMintMoveOffer";
-import { useSingleFlight } from "../useSingleFlight";
-import { useWalletCommands } from "../useWalletCommands";
+import {
+  useCanRestoreTokens,
+  useLoadedBalance,
+  useMintMoveOffer,
+  useSingleFlight,
+  useWalletCommands,
+  useWalletTokens,
+} from "../hooks";
+import { AmountKeypad, DisplayAmount, PaymentNoteInput } from "../screens";
+import { btn, cap, muted, RAW, sbtn } from "../ui";
 import { tokenSendsInFlightAtom } from "./tokenSendsInFlight";
-import { useCanRestoreTokens, useWalletTokens } from "./useWalletTokens";
 
 const R_TOKENS = { kind: "cashuTokens" } as const;
 const R_NEW = { kind: "cashuTokenNew" } as const;
 const R_EMIT = { kind: "cashuTokenEmit" } as const;
 const R_PROOFS = { kind: "cashuProofs" } as const;
-const RAW = {
-  autoCapitalize: "none",
-  autoCorrect: false,
-  spellCheck: false,
-} as const;
 
 const SEND_STATUS: Partial<Record<TokenTransfer["status"], I18nKey>> = {
   issued: "cashuTransferIssued",
@@ -113,28 +109,6 @@ const transferKey = (tr: TokenTransfer) => tr.id;
 const proofKey = (it: ProofItem) =>
   it.kind === "proof" ? it.proof.id : `${it.kind}-${it.section}`;
 const routeIdOf = (it: { readonly id: CashuOperationId }) => it.id;
-const cap = (
-  s: string,
-  p?: { readonly center?: boolean; readonly testID?: string },
-) => (
-  <UI.Text
-    variant="caption"
-    color="$colorMuted"
-    textAlign={p?.center ? "center" : undefined}
-    testID={p?.testID}
-  >
-    {s}
-  </UI.Text>
-);
-type BtnP = Omit<ComponentProps<typeof UI.Button>, "children" | "onPress">;
-const muted = (s: string) => <UI.Text color="$colorMuted">{s}</UI.Text>;
-const btn = (label: string, onPress: () => void, p?: BtnP) => (
-  <UI.Button onPress={onPress} {...p}>
-    {label}
-  </UI.Button>
-);
-const sbtn = (label: string, onPress: () => void, p?: BtnP) =>
-  btn(label, onPress, { variant: "secondary", ...p });
 
 const useAutoCheckIssued = (hasOut: boolean, run: () => void) => {
   const ran = useRef(false);

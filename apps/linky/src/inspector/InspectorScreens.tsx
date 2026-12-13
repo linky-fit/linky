@@ -1,8 +1,19 @@
+import {
+  inspectorEventsAtom,
+  inspectorHandlerAtom,
+  useAtomMount,
+  useAtomSet,
+} from "@linky-fit/linkstr-react";
+import { diagnosticsEnabled } from "@linky-fit/linky-core/diagnostics/diagnosticsLog";
+import { diagLinkstrEvent } from "@linky-fit/linky-core/diagnostics/evoluDiagnostics";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { reportInspectorRows } from "@linky-fit/linky-core/inspector/inspector";
 import { describeInspectorRow } from "@linky-fit/linky-core/inspector/inspectorGlossary";
 import {
   inspectorLinkIds,
   type CollectedInspectorRow,
 } from "@linky-fit/linky-core/inspector/inspectorRows";
+import { linkstrEventToRow } from "@linky-fit/linky-core/inspector/linkstrRows";
 import {
   serializeInspectorLogsNdjson,
   type PersistentInspectorLogStats,
@@ -29,68 +40,78 @@ import {
   type Tone,
 } from "@linky-fit/ui";
 import * as Clipboard from "expo-clipboard";
-import { useEffect, useMemo, useState } from "react";
-import { Platform } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AppState, Platform } from "react-native";
 import { EvoluDiagnosticsSection } from "../diagnostics/EvoluDiagnosticsSection";
 import { AppScreen } from "../navigation/AppScreen";
-import { useNavigate } from "../navigation/navigate";
-import { appInspector } from "./appInspector";
+import { useNavigate, useReadCurrentRoute } from "../navigation/navigate";
+import { useNetworkReady } from "../shell/useNetworkReady";
+import { appInspector, useInspectorPrefs } from "./appInspector";
 import { saveLogFile } from "./saveLogFile";
-import { useInspectorPrefs } from "./useInspector";
 
 const formatAge = (oldestAt: number | null, now: number): string => {
   if (oldestAt === null) return "—";
-  const seconds = Math.max(0, Math.floor((now - oldestAt) / 1_000));
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m`;
-  return `${Math.floor(minutes / 60)}h`;
+  const s = Math.max(0, Math.floor((now - oldestAt) / 1_000));
+  return s < 60
+    ? `${s}s`
+    : s < 3600
+      ? `${Math.floor(s / 60)}m`
+      : `${Math.floor(s / 3600)}h`;
 };
 
-/** The 24-hour log's size while it records. */
-const useLogStats = (logs: boolean): PersistentInspectorLogStats | null => {
-  const [stats, setStats] = useState<PersistentInspectorLogStats | null>(null);
-  useEffect(() => {
-    if (!logs) return;
-    let active = true;
-    const unsubscribe = appInspector.log.subscribe((next) => {
-      if (active) setStats(next);
-    });
-    void appInspector.log.initialize().then(
-      (next) => {
-        if (active) setStats(next);
-      },
-      () => undefined,
-    );
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, [logs]);
-  return logs ? stats : null;
+const channelTone = (c: string): Tone =>
+  c.startsWith("nostr")
+    ? "accent"
+    : c.startsWith("cashu")
+      ? "warning"
+      : c.startsWith("evolu")
+        ? "info"
+        : "neutral";
+
+const formatTime = (at: number): string => {
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return String(at);
+  const p = (v: number, n = 2) => String(v).padStart(n, "0");
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`;
 };
 
-/** Turns the live inspector, the 24-hour log and the Evolu diagnostics log on or off, downloads them, and clears the 24-hour log. */
+const newestFirst = (rows: ReadonlyArray<CollectedInspectorRow>) =>
+  [...rows].sort((a, b) => b.at - a.at || b.id - a.id);
+
 export function InspectorSettingsScreen() {
   const { t } = useTranslation();
   const pushToast = usePushToast();
   const { push } = useNavigate();
   const { live, logs } = useInspectorPrefs();
-  const stats = useLogStats(logs);
+  const [stats, setStats] = useState<PersistentInspectorLogStats | null>(null);
   const [busy, setBusy] = useState<"download" | "clear" | null>(null);
   const clearAction = useArmedAction(() => pushToast(t("deleteArmedHint")));
-  const statsLabel = stats
+
+  useEffect(() => {
+    if (!logs) return;
+    let active = true;
+    const set = (n: PersistentInspectorLogStats) => active && setStats(n);
+    const unsub = appInspector.log.subscribe(set);
+    void appInspector.log.initialize().then(set, () => undefined);
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [logs]);
+
+  const activeStats = logs ? stats : null;
+  const statsLabel = activeStats
     ? t("nostrInspectorLogsStats")
-        .replace("{count}", String(stats.rowCount))
-        .replace("{size}", formatBytes(stats.totalSize))
-        .replace("{age}", formatAge(stats.oldestAt, Date.now()))
+        .replace("{count}", String(activeStats.rowCount))
+        .replace("{size}", formatBytes(activeStats.totalSize))
+        .replace("{age}", formatAge(activeStats.oldestAt, Date.now()))
     : t("nostrInspectorLogsLoading");
   const run = async (
-    action: "download" | "clear",
+    a: "download" | "clear",
     work: () => Promise<void>,
     done: "nostrInspectorLogsDownloaded" | "nostrInspectorLogsCleared",
   ) => {
-    setBusy(action);
+    setBusy(a);
     try {
       await work();
       pushToast(t(done));
@@ -100,7 +121,7 @@ export function InspectorSettingsScreen() {
       setBusy(null);
     }
   };
-  const logActionsDisabled = !logs || busy !== null || !stats?.rowCount;
+  const disabled = !logs || busy !== null || !activeStats?.rowCount;
   return (
     <AppScreen route={{ kind: "advancedInspector" }}>
       <Stack gap="$lg">
@@ -143,7 +164,7 @@ export function InspectorSettingsScreen() {
             title={t("downloadNostrInspectorLogs")}
             testID="inspector-download"
             trailing={busy === "download" ? <Spinner /> : null}
-            disabled={logActionsDisabled}
+            disabled={disabled}
             onPress={() =>
               void run(
                 "download",
@@ -168,7 +189,7 @@ export function InspectorSettingsScreen() {
             testID="inspector-clear"
             destructive={clearAction.armed}
             trailing={busy === "clear" ? <Spinner /> : null}
-            disabled={logActionsDisabled}
+            disabled={disabled}
             onPress={() =>
               clearAction.confirm(
                 () =>
@@ -197,30 +218,10 @@ export function InspectorSettingsScreen() {
   );
 }
 
-const channelTone = (channel: string): Tone =>
-  channel.startsWith("nostr")
-    ? "accent"
-    : channel.startsWith("cashu")
-      ? "warning"
-      : channel.startsWith("evolu")
-        ? "info"
-        : "neutral";
-
-const formatTime = (at: number): string => {
-  const date = new Date(at);
-  if (Number.isNaN(date.getTime())) return String(at);
-  const two = (value: number) => String(value).padStart(2, "0");
-  return `${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}.${String(date.getMilliseconds()).padStart(3, "0")}`;
-};
-
-const searchTextOf = (row: CollectedInspectorRow): string =>
-  `${row.tag}\n${row.summary}\n${JSON.stringify(row.links)}\n${JSON.stringify(row.context ?? {})}\n${JSON.stringify(row.payload ?? null)}`.toLocaleLowerCase();
-
-const newestFirst = (rows: ReadonlyArray<CollectedInspectorRow>) =>
-  [...rows].sort((left, right) => right.at - left.at || right.id - left.id);
-
-/** The rows the live inspector holds, kept current. */
-const useInspectorRows = (): ReadonlyArray<CollectedInspectorRow> => {
+export function InspectorTimelineScreen() {
+  const { t } = useTranslation();
+  const pushToast = usePushToast();
+  const { live } = useInspectorPrefs();
   const [rows, setRows] = useState(() =>
     newestFirst(appInspector.store.query().rows),
   );
@@ -231,39 +232,32 @@ const useInspectorRows = (): ReadonlyArray<CollectedInspectorRow> => {
       ),
     [],
   );
-  return rows;
-};
-
-/** What the app did, newest first: filter by channel or text, open a row for its detail and the rows it shares an id with. */
-export function InspectorTimelineScreen() {
-  const { t } = useTranslation();
-  const pushToast = usePushToast();
-  const { live } = useInspectorPrefs();
-  const rows = useInspectorRows();
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<CollectedInspectorRow | null>(null);
   const [relatedTo, setRelatedTo] = useState<ReadonlySet<string> | null>(null);
   const clearAction = useArmedAction(() => pushToast(t("deleteArmedHint")));
   const channels = useMemo(
-    () => [...new Set(rows.map((row) => row.channel))].sort(),
+    () => [...new Set(rows.map((r) => r.channel))].sort(),
     [rows],
   );
   const shown = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase();
+    const q = query.trim().toLocaleLowerCase();
     return rows.filter(
-      (row) =>
-        !hidden.has(row.channel) &&
-        (needle === "" || searchTextOf(row).includes(needle)) &&
+      (r) =>
+        !hidden.has(r.channel) &&
+        (q === "" ||
+          `${r.tag}\n${r.summary}\n${JSON.stringify(r.links)}\n${JSON.stringify(r.context ?? {})}\n${JSON.stringify(r.payload ?? null)}`
+            .toLocaleLowerCase()
+            .includes(q)) &&
         (relatedTo === null ||
-          inspectorLinkIds(row.links).some((id) => relatedTo.has(id))),
+          inspectorLinkIds(r.links).some((id) => relatedTo.has(id))),
     );
   }, [hidden, query, relatedTo, rows]);
-  const toggleChannel = (channel: string) =>
-    setHidden((current) => {
-      const next = new Set(current);
-      if (next.has(channel)) next.delete(channel);
-      else next.add(channel);
+  const toggleChannel = (c: string) =>
+    setHidden((cur) => {
+      const next = new Set(cur);
+      if (!next.delete(c)) next.add(c);
       return next;
     });
   return (
@@ -298,37 +292,37 @@ export function InspectorTimelineScreen() {
           autoCorrect={false}
         />
         <Row flexWrap="wrap" gap="$sm">
-          {channels.map((channel) => (
+          {channels.map((c) => (
             <Chip
-              key={channel}
-              label={channel}
-              selected={!hidden.has(channel)}
-              onPress={() => toggleChannel(channel)}
+              key={c}
+              label={c}
+              selected={!hidden.has(c)}
+              onPress={() => toggleChannel(c)}
             />
           ))}
-          {relatedTo === null ? null : (
+          {relatedTo ? (
             <Chip
               label="Related only ×"
               selected
               onPress={() => setRelatedTo(null)}
             />
-          )}
+          ) : null}
         </Row>
         {shown.length === 0 ? (
           <EmptyState title="No inspector rows" />
         ) : (
           <Stack gap="$none" testID="timeline">
-            {shown.map((row) => (
+            {shown.map((r) => (
               <TimelineRow
-                key={row.id}
-                time={formatTime(row.at)}
-                channel={row.channel}
-                tag={row.tag}
-                summary={row.summary}
-                tone={channelTone(row.channel)}
-                selected={selected?.id === row.id}
+                key={r.id}
+                time={formatTime(r.at)}
+                channel={r.channel}
+                tag={r.tag}
+                summary={r.summary}
+                tone={channelTone(r.channel)}
+                selected={selected?.id === r.id}
                 testID="timeline-row"
-                onPress={() => setSelected(row)}
+                onPress={() => setSelected(r)}
               />
             ))}
           </Stack>
@@ -336,27 +330,31 @@ export function InspectorTimelineScreen() {
       </Stack>
       <Sheet
         open={selected !== null}
-        onOpenChange={(open) => {
-          if (!open) setSelected(null);
-        }}
+        onOpenChange={(o) => !o && setSelected(null)}
         title={selected?.tag ?? ""}
       >
         {selected ? (
           <Stack gap="$md" testID="timeline-detail">
             <Text>{selected.summary}</Text>
-            <Text variant="caption" color="$colorMuted">
-              {`${selected.channel} · ${new Date(selected.at).toISOString()}`}
-            </Text>
+            <Text
+              variant="caption"
+              color="$colorMuted"
+            >{`${selected.channel} · ${new Date(selected.at).toISOString()}`}</Text>
             <Text variant="caption">{describeInspectorRow(selected)}</Text>
-            {Object.entries(selected.links).map(([label, value]) => (
-              <Text key={label} mono variant="caption">
-                {`${label}: ${Array.isArray(value) ? value.join(", ") : value}`}
-              </Text>
+            {Object.entries(selected.links).map(([k, v]) => (
+              <Text
+                key={k}
+                mono
+                variant="caption"
+              >{`${k}: ${Array.isArray(v) ? v.join(", ") : v}`}</Text>
             ))}
-            {Object.entries(selected.context ?? {}).map(([label, value]) => (
-              <Text key={label} mono variant="caption" color="$colorMuted">
-                {`${label}: ${value}`}
-              </Text>
+            {Object.entries(selected.context ?? {}).map(([k, v]) => (
+              <Text
+                key={k}
+                mono
+                variant="caption"
+                color="$colorMuted"
+              >{`${k}: ${v}`}</Text>
             ))}
             <CodeBlock testID="inspector-payload">
               {JSON.stringify(selected.payload ?? null, null, 2)}
@@ -380,8 +378,8 @@ export function InspectorTimelineScreen() {
                 onPress={() =>
                   void Clipboard.setStringAsync(
                     JSON.stringify(selected, null, 2),
-                  ).then((copied) =>
-                    pushToast(t(copied ? "copiedToClipboard" : "copyFailed")),
+                  ).then((ok) =>
+                    pushToast(t(ok ? "copiedToClipboard" : "copyFailed")),
                   )
                 }
               >
@@ -393,4 +391,112 @@ export function InspectorTimelineScreen() {
       </Sheet>
     </AppScreen>
   );
+}
+
+export function LinkstrInspectorBridge() {
+  const { emitting } = useInspectorPrefs();
+  const setHandler = useAtomSet(inspectorHandlerAtom);
+  useAtomMount(inspectorEventsAtom);
+  useEffect(() => {
+    if (!emitting && !diagnosticsEnabled()) return;
+    setHandler({
+      onEvent: (event) => {
+        diagLinkstrEvent(event);
+        if (!emitting) return;
+        try {
+          reportInspectorRows([linkstrEventToRow(event, Date.now())]);
+        } catch {
+          /* dropped */
+        }
+      },
+    });
+    return () => setHandler(null);
+  }, [emitting, setHandler]);
+  return null;
+}
+
+function ActivePerfMonitor() {
+  const readRoute = useReadCurrentRoute();
+  const net = useNetworkReady();
+  const netRef = useRef(net);
+  const prevNet = useRef<{
+    readonly ready: boolean;
+    readonly readyCount: number;
+  } | null>(null);
+  useEffect(() => {
+    netRef.current = net;
+    const prev = prevNet.current;
+    prevNet.current = net;
+    if (prev && prev.ready === net.ready && prev.readyCount === net.readyCount)
+      return;
+    const route = readRoute()?.kind ?? "unknown";
+    reportAppLog({
+      tag: "perf.networkReady",
+      summary: `Network ready -> ${net.ready} (#${net.readyCount}) on ${route}`,
+      payload: { ...net, route },
+    });
+  }, [net, readRoute]);
+
+  useEffect(() => {
+    let lastState: string = AppState.currentState ?? "unknown";
+    let lastChangeAt = performance.now();
+    let rafId: number | null = null;
+    let lastFrameAt = performance.now();
+    const stop = () => {
+      if (rafId !== null && typeof cancelAnimationFrame === "function")
+        cancelAnimationFrame(rafId);
+      rafId = null;
+    };
+    const start = () => {
+      if (typeof requestAnimationFrame !== "function" || rafId !== null) return;
+      lastFrameAt = performance.now();
+      const tick = (now: number) => {
+        const durationMs = Math.round(now - lastFrameAt);
+        lastFrameAt = now;
+        if (durationMs >= 100) {
+          const route = readRoute()?.kind ?? "unknown";
+          reportAppLog({
+            tag: "perf.jsStall",
+            summary: `JS thread stalled for ${durationMs} ms on ${route}`,
+            payload: {
+              durationMs,
+              route,
+              networkReady: netRef.current.ready,
+              readyCount: netRef.current.readyCount,
+            },
+          });
+        }
+        rafId = requestAnimationFrame(tick);
+      };
+      rafId = requestAnimationFrame(tick);
+    };
+    if (lastState === "active") start();
+    const sub = AppState.addEventListener("change", (next) => {
+      const now = performance.now();
+      const route = readRoute()?.kind ?? "unknown";
+      reportAppLog({
+        tag: "perf.appState",
+        summary: `App state ${lastState} -> ${next} on ${route}`,
+        payload: {
+          from: lastState,
+          to: next,
+          route,
+          sinceLastMs: Math.round(now - lastChangeAt),
+        },
+      });
+      lastState = next;
+      lastChangeAt = now;
+      if (next === "active") start();
+      else stop();
+    });
+    return () => {
+      stop();
+      sub.remove();
+    };
+  }, [readRoute]);
+  return null;
+}
+
+export function AppPerfMonitor() {
+  return useInspectorPrefs().emitting ? <ActivePerfMonitor /> : null;
 }

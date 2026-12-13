@@ -1,5 +1,1 @@
-import { NostrRelayScreen } from "../../../src/settings/NostrRelayScreens";
-
-export default function NostrRelayRoute() {
-  return <NostrRelayScreen />;
-}
+export { NostrRelayScreen as default } from "../../../src/settings/NostrRelayScreens";

@@ -4,16 +4,9 @@ import {
 } from "@linky-fit/linky-core/testing/appRegistry";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const marker = vi.hoisted(() => ({
-  refused: false,
-  beaconStops: true,
-  steps: new Array<string>(),
-}));
+const marker = vi.hoisted(() => ({ steps: new Array<string>() }));
 vi.mock("./platform/deviceData", () => ({
-  wipeDeviceData: async () => {
-    marker.steps.push("wipe");
-    if (marker.refused) throw new Error("storage refused the logout marker");
-  },
+  wipeDeviceData: async () => void marker.steps.push("wipe"),
 }));
 vi.mock("./beacon/beaconStore", () => ({
   clearBeaconDeviceState: () => marker.steps.push("clearBeacon"),
@@ -21,7 +14,7 @@ vi.mock("./beacon/beaconStore", () => ({
 vi.mock("./beacon/identityChange", () => ({
   stopBeaconBeforeIdentityChange: async () => {
     marker.steps.push("stopBeacon");
-    return marker.beaconStops;
+    return true;
   },
   identityChangeAbandoned: () => marker.steps.push("beaconBack"),
 }));
@@ -35,10 +28,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** Signs out over the app's wallet work while a move between mints waits for its melt's answer. */
 const signOutDuringMove = (wallet: ReturnType<typeof walletWithMove>) => {
-  marker.refused = false;
-  marker.beaconStops = true;
   marker.steps.length = 0;
   const base = testPlatformPorts();
   const registry = makeTestAppRegistry({
@@ -46,33 +36,31 @@ const signOutDuringMove = (wallet: ReturnType<typeof walletWithMove>) => {
   });
   return signOut(registry).then(
     () => "restarting",
-    (error: unknown) => (error instanceof Error ? error.message : "rejected"),
+    (e: unknown) => (e instanceof Error ? e.message : "rejected"),
   );
 };
 
-describe("a sign-out while a move between mints runs", () => {
-  it("lets the move make its claim, under its lease, before the logout begins", async () => {
+describe("signOut during mint move", () => {
+  it("waits for the move to claim before wiping and restarting", async () => {
     const wallet = walletWithMove();
     const moving = wallet.startMove();
     await vi.waitFor(() => expect(wallet.steps).toEqual(["melt sent"]));
-
     const signingOut = signOutDuringMove(wallet);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await new Promise((r) => setTimeout(r, 10));
     expect(marker.steps).toEqual([]);
     wallet.answerMelt();
     await moving;
-
     expect(await signingOut).toBe("restarting");
     expect(wallet.steps).toEqual(["melt sent", "claim minted"]);
     expect(marker.steps).toEqual(["stopBeacon", "clearBeacon", "wipe"]);
     await vi.waitFor(() => expect(wallet.restart).toHaveBeenCalledOnce());
   });
-  it("does not begin, and changes nothing, while the move runs past 30 s", async () => {
+
+  it("aborts after 30 s without wiping when move is still running", async () => {
     vi.useFakeTimers();
     const wallet = walletWithMove();
     void wallet.startMove();
     await vi.waitFor(() => expect(wallet.steps).toEqual(["melt sent"]));
-
     const signingOut = signOutDuringMove(wallet);
     await vi.advanceTimersByTimeAsync(30_000);
     expect(await signingOut).toBe(

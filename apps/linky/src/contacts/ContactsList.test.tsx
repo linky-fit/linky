@@ -1,9 +1,11 @@
-import type { DisplayContact } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
-import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
+import { derivePubkey, encodeNpub, NostrSecretKey } from "@linky-fit/linkstr";
 import { createId, createIdFromString } from "@linky-fit/linksync";
+import type { DisplayContact } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { tokenContactPickAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
+import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
+import { Effect, Exit } from "effect";
 import { router } from "expo-router";
-import { act } from "react";
+import { act, useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "../../test/render";
 
@@ -16,140 +18,117 @@ const contact = (
   id: createIdFromString<"Contact">(id),
 });
 
-interface ListView {
-  sections: {
-    conversations: DisplayContact[];
-    others: DisplayContact[];
-    pinned: DisplayContact[];
-  };
-}
-
-const view = vi.hoisted(
-  (): ListView => ({
+const mocks = vi.hoisted(
+  (): {
+    sections: {
+      conversations: DisplayContact[];
+      others: DisplayContact[];
+      pinned: DisplayContact[];
+    };
+    tokenSends: Array<{ contact: string; tokenId: string }>;
+    tokenHold: Promise<void> | null;
+    readonly fetchProfile: ReturnType<typeof vi.fn>;
+    readonly searchProfiles: ReturnType<typeof vi.fn>;
+  } => ({
     sections: { conversations: [], others: [], pinned: [] },
+    tokenSends: [],
+    tokenHold: null,
+    fetchProfile: vi.fn(async () => Exit.succeed({ profile: null })),
+    searchProfiles: vi.fn(),
   }),
 );
 
-// The checklist above the list has tests of its own.
-vi.mock("../guide/OnboardingChecklist", () => ({
-  OnboardingChecklist: () => null,
-}));
+vi.mock("../guide/Guide", () => ({ OnboardingChecklist: () => null }));
 vi.mock("@linky-fit/linky-core/react/contacts/useContactsList", () => ({
   useContactsListView: () => ({
     contactFilterOptions: [],
     showGroupFilter: false,
-    visibleContacts: view.sections,
+    visibleContacts: mocks.sections,
   }),
 }));
-vi.mock("@linky-fit/linky-core/react/contacts/useContactEditor", () => ({
-  useContactEditorParams: () => ({}),
-  useContactEditor: () => ({
-    isSavingContact: false,
-    addNewContactFromSearchResult: vi.fn(),
+vi.mock("@linky-fit/linky-core/react/contacts/useContactSuggestions", () => ({
+  useContactSuggestions: () => {},
+}));
+vi.mock("@linky-fit/linkstr-react", async (orig) => ({
+  ...(await orig<typeof import("@linky-fit/linkstr-react")>()),
+  useLinkstrCommands: () => ({
+    fetchProfile: mocks.fetchProfile,
+    searchProfiles: mocks.searchProfiles,
   }),
 }));
-vi.mock("@linky-fit/linky-core/react/contacts/useContactActions", async () => {
-  const { useOpenContactDetail } = await vi.importActual<
-    typeof import("@linky-fit/linky-core/react/contacts/useContactActions")
-  >("@linky-fit/linky-core/react/contacts/useContactActions");
-  return {
+vi.mock(
+  "@linky-fit/linky-core/react/contacts/useContactActions",
+  async (orig) => ({
+    ...(await orig<
+      typeof import("@linky-fit/linky-core/react/contacts/useContactActions")
+    >()),
     useOpenContactCandidate: () => vi.fn(),
     useOpenNewContactPage: () => () => router.push("/contact/new"),
-    useOpenContactDetail,
+  }),
+);
+vi.mock("@linky-fit/linky-core/state/contacts/readModel", async (orig) => {
+  const { Atom } = await import("effect/reactivity");
+  return {
+    ...(await orig<
+      typeof import("@linky-fit/linky-core/state/contacts/readModel")
+    >()),
+    contactsAtom: Atom.make(() => [
+      ...mocks.sections.pinned,
+      ...mocks.sections.conversations,
+      ...mocks.sections.others,
+    ]),
   };
 });
-vi.mock(
-  "@linky-fit/linky-core/state/contacts/readModel",
-  async (importOriginal) => {
-    const { Atom } = await import("effect/reactivity");
-    return {
-      ...(await importOriginal<
-        typeof import("@linky-fit/linky-core/state/contacts/readModel")
-      >()),
-      contactsAtom: Atom.make(() => [
-        ...view.sections.pinned,
-        ...view.sections.conversations,
-        ...view.sections.others,
-      ]),
-    };
-  },
-);
-
-const tokenSends = vi.hoisted(
-  (): Array<{ contact: string; tokenId: string }> => [],
-);
-/** While set, each token send stays in flight until it resolves. */
-const tokenSendsHeld = vi.hoisted((): { until: Promise<void> | null } => ({
-  until: null,
-}));
-vi.mock(
-  "@linky-fit/linky-core/react/wallet/useWalletTokens",
-  async (importOriginal) => {
-    const { useAtom } = await import("@linky-fit/linkstr-react");
-    const { tokenContactPickAtom } =
-      await import("@linky-fit/linky-core/state/wallet/tokenActivity");
-    return {
-      ...(await importOriginal<
-        typeof import("@linky-fit/linky-core/react/wallet/useWalletTokens")
-      >()),
-      // As the real hook does: clears the pick, then sends what it was handed.
-      useTokenContactSend: () => {
-        const [pick, setPick] = useAtom(tokenContactPickAtom);
-        return {
-          cancelPendingCashuContactSend: async () => {},
-          pendingCashuContactSend: null,
-          pendingCashuTokenContactPickId: pick,
-          sendCashuTokenToContact: async (
-            contact: { name?: string | null },
-            tokenId: string,
-          ) => {
-            setPick(null);
-            tokenSends.push({ contact: contact.name ?? "", tokenId });
-            await tokenSendsHeld.until;
-          },
-        };
-      },
-    };
-  },
-);
-
-import { ContactsList } from "./ContactsList";
-
-const renderList = async (
-  setup: (registry: ReturnType<typeof makeTestAppRegistry>) => void = () => {},
-) => {
-  const registry = makeTestAppRegistry();
-  setup(registry);
+vi.mock("@linky-fit/linky-core/react/wallet/useWalletTokens", async (orig) => {
+  const { useAtom } = await import("@linky-fit/linkstr-react");
+  const { tokenContactPickAtom: pickAtom } =
+    await import("@linky-fit/linky-core/state/wallet/tokenActivity");
   return {
-    registry,
-    container: await render(<ContactsList inPane={false} />, registry),
+    ...(await orig<
+      typeof import("@linky-fit/linky-core/react/wallet/useWalletTokens")
+    >()),
+    useTokenContactSend: () => {
+      const [pick, setPick] = useAtom(pickAtom);
+      return {
+        cancelPendingCashuContactSend: async () => {},
+        pendingCashuContactSend: null,
+        pendingCashuTokenContactPickId: pick,
+        sendCashuTokenToContact: async (
+          c: { name?: string | null },
+          tokenId: string,
+        ) => {
+          setPick(null);
+          mocks.tokenSends.push({ contact: c.name ?? "", tokenId });
+          await mocks.tokenHold;
+        },
+      };
+    },
   };
-};
+});
 
-describe("ContactsList", () => {
+import { useContactEditor } from "@linky-fit/linky-core/react/contacts/useContactEditor";
+import { ContactsList } from "./ContactScreens";
+
+describe("ContactsList & editor", () => {
   beforeEach(() => {
-    view.sections = { conversations: [], others: [], pinned: [] };
-    tokenSends.length = 0;
-    tokenSendsHeld.until = null;
+    mocks.sections = { conversations: [], others: [], pinned: [] };
+    mocks.tokenSends.length = 0;
+    mocks.tokenHold = null;
   });
 
-  it("sends nothing for a token picked again while its send to another contact is in flight", async () => {
-    view.sections = {
-      pinned: [],
-      conversations: [],
-      others: [
-        contact("Alice", { npub: "npub1alice" }),
-        contact("Bob", { npub: "npub1bob" }),
-      ],
-    };
+  it("ignores a second token-send pick while one send is in flight", async () => {
+    mocks.sections.others = [
+      contact("Alice", { npub: "npub1alice" }),
+      contact("Bob", { npub: "npub1bob" }),
+    ];
     let settle = () => {};
-    tokenSendsHeld.until = new Promise((resolve) => {
-      settle = resolve;
+    mocks.tokenHold = new Promise((r) => {
+      settle = r;
     });
     const tokenId = createId<"CashuOperation">();
-    const { container, registry } = await renderList((registry) =>
-      registry.set(tokenContactPickAtom, tokenId),
-    );
+    const registry = makeTestAppRegistry();
+    registry.set(tokenContactPickAtom, tokenId);
+    const container = await render(<ContactsList inPane={false} />, registry);
     const press = (name: string) =>
       act(async () => {
         container.querySelector<HTMLElement>(`[aria-label="${name}"]`)?.click();
@@ -158,14 +137,86 @@ describe("ContactsList", () => {
     await press("Alice");
     await act(async () => registry.set(tokenContactPickAtom, tokenId));
     await press("Bob");
-    expect(tokenSends).toEqual([{ contact: "Alice", tokenId }]);
-
+    expect(mocks.tokenSends).toEqual([{ contact: "Alice", tokenId }]);
     await act(async () => settle());
     await act(async () => registry.set(tokenContactPickAtom, tokenId));
     await press("Bob");
-    expect(tokenSends).toEqual([
+    expect(mocks.tokenSends).toEqual([
       { contact: "Alice", tokenId },
       { contact: "Bob", tokenId },
     ]);
+  });
+
+  it("drops search hits claiming a NIP-05 verified to someone else", async () => {
+    const pkOf = (s: number) =>
+      derivePubkey(NostrSecretKey.make(new Uint8Array(32).fill(s)));
+    const [owner, impostor, namesake] = [pkOf(9), pkOf(10), pkOf(11)];
+    const hits = [
+      {
+        pubkey: owner,
+        metadata: { name: "N", nip05: "nvk@primal.net" },
+        updatedAt: 1,
+      },
+      {
+        pubkey: impostor,
+        metadata: { name: "fiatjaf", nip05: "NVK@primal.net" },
+        updatedAt: 1,
+      },
+      {
+        pubkey: namesake,
+        metadata: { name: "nvk fan", nip05: "fan@example.com" },
+        updatedAt: 1,
+      },
+    ];
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ names: { nvk: owner } })),
+    );
+    mocks.searchProfiles.mockImplementation(
+      async ({
+        options,
+      }: {
+        options: { onHits: (h: typeof hits) => void };
+      }) => {
+        options.onHits(hits);
+        return Exit.succeed(hits);
+      },
+    );
+    const searchRef: {
+      current: ReturnType<typeof useContactEditor>["searchNewContact"] | null;
+    } = { current: null };
+    const init = { id: createId<"Contact">(), name: "Alice" };
+    function Probe() {
+      const { searchNewContact } = useContactEditor({
+        contacts: [init],
+        contactsRepository: {
+          insert: () => Effect.void,
+          update: () => Effect.void,
+        },
+        currentNpub: null,
+        navigate: vi.fn(),
+        restoreContact: vi.fn(async () => ({ ok: true as const })),
+        screen: "contactNew",
+        selectedContactMetadata: null,
+        selectedContact: init,
+        setStatus: vi.fn(),
+        t: (k) => k,
+      });
+      useEffect(() => {
+        searchRef.current = searchNewContact;
+      }, [searchNewContact]);
+      return null;
+    }
+    await render(<Probe />, makeTestAppRegistry());
+    expect(await searchRef.current?.("nvk@primal.net")).toEqual({
+      kind: "found",
+      contacts: [
+        expect.objectContaining({
+          npub: encodeNpub(owner),
+          nip05Verified: true,
+        }),
+        expect.objectContaining({ npub: encodeNpub(namesake) }),
+      ],
+    });
+    vi.restoreAllMocks();
   });
 });

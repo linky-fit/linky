@@ -10,7 +10,7 @@ import {
   readBrowserSecretOrFailure,
   strictBrowserSecretStore,
 } from "../platform/secrets.web";
-import { adoptAccountAlone } from "./adoptAccountAlone";
+import { adoptAccountAlone } from "./onboarding";
 
 const identity = {
   appMnemonic: "app",
@@ -21,7 +21,6 @@ const identity = {
   switchedAtSec: null,
 } as const;
 
-// Each tab has its own ports over the origin's one localStorage.
 const tabPorts = (store: SecretStore = strictBrowserSecretStore) => ({
   kv: localStorageKv,
   secrets: {
@@ -34,7 +33,6 @@ const tabPorts = (store: SecretStore = strictBrowserSecretStore) => ({
   },
 });
 
-// A tab whose nsec write fails, as when the service worker's copy cannot be removed first.
 const failingNsecWrites: SecretStore = {
   ...strictBrowserSecretStore,
   writeSet: (entries) =>
@@ -48,17 +46,13 @@ describe("adoptAccountAlone", () => {
     localStorage.clear();
     vi.stubGlobal("navigator", { locks: makeWebLocks() });
   });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
+  afterEach(() => vi.unstubAllGlobals());
 
   it("ends two tabs restoring the same seed at once on one whole identity", async () => {
     const outcomes = await Promise.allSettled([
       adoptAccountAlone(tabPorts(), identity, false),
       adoptAccountAlone(tabPorts(failingNsecWrites), identity, false),
     ]);
-
     expect(outcomes).toEqual([
       { status: "fulfilled", value: { _tag: "Adopted" } },
       { status: "fulfilled", value: { _tag: "AlreadySignedIn" } },

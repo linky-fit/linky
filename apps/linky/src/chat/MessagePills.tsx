@@ -19,7 +19,6 @@ import {
 } from "@linky-fit/ui";
 import type { ReactNode } from "react";
 
-/** How a message names a contact: the shown name, whether it is saved, and its picture. */
 export interface NpubMessageContactInfo {
   displayName: string;
   isSaved: boolean;
@@ -39,7 +38,25 @@ interface CashuTokenPillProps extends Pick<
   onMintIconError?: ((url: string) => void) | undefined;
 }
 
-/** A token inside a message: its amount, with the mint's icon or host. */
+const MintAvatar = ({
+  mintIcon,
+  name,
+  onError,
+}: {
+  mintIcon: MintIcon;
+  name: string;
+  onError?: ((url: string) => void) | undefined;
+}) =>
+  mintIcon.url ? (
+    <Avatar
+      name={mintIcon.host ?? name}
+      uri={mintIcon.url}
+      size="xs"
+      fallback={mintIcon.host ? fallbackLetterOf(mintIcon.host) : undefined}
+      onError={onError}
+    />
+  ) : null;
+
 export function CashuTokenPill({
   mintIcon,
   onMintIconError,
@@ -52,15 +69,11 @@ export function CashuTokenPill({
       {...pill}
       leading={
         <>
-          {mintIcon.url ? (
-            <Avatar
-              name={host ?? pill.label}
-              uri={mintIcon.url}
-              size="xs"
-              fallback={host ? fallbackLetterOf(host) : undefined}
-              onError={onMintIconError}
-            />
-          ) : null}
+          <MintAvatar
+            mintIcon={mintIcon}
+            name={pill.label}
+            onError={onMintIconError}
+          />
           {(mintIcon.failed || !mintIcon.url) && host ? (
             <Text variant="caption" color="$colorMuted">
               {host}
@@ -72,7 +85,6 @@ export function CashuTokenPill({
   );
 }
 
-/** A message that is only a token: its amount fills the bubble and the mint is a caption under it. */
 export function CashuTokenAmount({
   mintIcon,
   onMintIconError,
@@ -103,12 +115,10 @@ export function CashuTokenAmount({
       </Text>
       {host || hint ? (
         <Row gap="$xs">
-          {mintIcon.url && !mintIcon.failed ? (
-            <Avatar
-              name={host ?? label}
-              uri={mintIcon.url}
-              size="xs"
-              fallback={host ? fallbackLetterOf(host) : undefined}
+          {!mintIcon.failed ? (
+            <MintAvatar
+              mintIcon={mintIcon}
+              name={label}
               onError={onMintIconError}
             />
           ) : null}
@@ -121,7 +131,6 @@ export function CashuTokenAmount({
   );
 }
 
-/** A contact mentioned in a message: avatar and name, optionally opening the contact. */
 export function ContactPill({
   info,
   onOpen,
@@ -130,7 +139,6 @@ export function ContactPill({
 }: {
   readonly info: NpubMessageContactInfo;
   readonly onOpen?: ((npub: string) => void) | undefined;
-  /** Marks a contact that is not saved yet. */
   readonly showAdd?: boolean;
   readonly size?: "sm" | "md";
 }) {
@@ -157,7 +165,6 @@ export function ContactPill({
 const ENTITY_PATTERN =
   /(?:nostr:)?npub1[023456789acdefghjklmnpqrstuvwxyz]+(?:@npub\.cash)?|cashu[0-9A-Za-z_-]+={0,2}/gi;
 
-/** One line of a message with its contacts and tokens shown as pills inline, cut off at its end. */
 export function MessageEntityPreview({
   content,
   direction,

@@ -1,13 +1,11 @@
 import { Camera } from "expo-camera";
 import { launchImageLibraryAsync } from "expo-image-picker";
 
-/** What a picture picked for the scanner holds. */
 export type PickedScanImage =
   | { readonly _tag: "Code"; readonly text: string }
   | { readonly _tag: "Cancelled" }
   | { readonly _tag: "Unreadable" };
 
-/** Lets the user pick a picture and reads the QR code in it with the platform's scanner. */
 export const pickScanImage = async (): Promise<PickedScanImage> => {
   const picked = await launchImageLibraryAsync({
     mediaTypes: ["images"],

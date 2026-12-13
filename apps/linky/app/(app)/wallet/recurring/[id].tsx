@@ -1,5 +1,1 @@
-import { RecurringPaymentScreen } from "../../../../src/wallet/recurring/RecurringPaymentScreens";
-
-export default function RecurringPaymentRoute() {
-  return <RecurringPaymentScreen />;
-}
+export { RecurringPaymentScreen as default } from "../../../../src/wallet/recurring/RecurringPaymentScreens";

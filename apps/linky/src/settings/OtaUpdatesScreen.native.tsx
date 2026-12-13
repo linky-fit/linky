@@ -7,9 +7,11 @@ import { appCommit } from "../platform/buildInfo.native";
 import * as OtaCh from "../platform/otaChannel.native";
 import * as OtaUp from "../platform/otaUpdate.native";
 import { useTakeOtaUpdate } from "../push/useTakeOtaUpdate.native";
-import * as S from "./shared";
+import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import * as UI from "@linky-fit/ui";
+import { AppScreen } from "../navigation/AppScreen";
 
-const { CodeBlock, ListRow, Notice, Section, Spinner, Stack, Text } = S.UI;
+const { CodeBlock, ListRow, Notice, Section, Spinner, Stack, Text } = UI;
 const fmtLog = (e: U.UpdatesLogEntry) =>
   [
     new Date(e.timestamp).toISOString(),
@@ -26,9 +28,9 @@ const readLog = async () =>
   ).sort((a, b) => b.timestamp - a.timestamp);
 
 export function OtaUpdatesScreen() {
-  const { t } = S.useTranslation();
+  const { t } = useTranslation();
   return (
-    <S.AppScreen route={{ kind: "advancedOtaUpdates" }}>
+    <AppScreen route={{ kind: "advancedOtaUpdates" }}>
       {OtaUp.otaUpdatesEnabled() ? (
         <OtaStatus />
       ) : (
@@ -37,12 +39,12 @@ export function OtaUpdatesScreen() {
           description={t("otaUpdatesOffHint")}
         />
       )}
-    </S.AppScreen>
+    </AppScreen>
   );
 }
 
 function OtaStatus() {
-  const { t, lang } = S.useTranslation();
+  const { t, lang } = useTranslation();
   const copy = useCopyText();
   const u = U.useUpdates();
   const [entries, setEntries] = useState<readonly U.UpdatesLogEntry[]>([]);

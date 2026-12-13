@@ -1,5 +1,1 @@
-import { ContactScreen } from "../../../src/contacts/ContactScreen";
-
-export default function ContactRoute() {
-  return <ContactScreen />;
-}
+export { ContactScreen as default } from "../../../src/contacts/ContactScreens";

@@ -1,1 +1,0 @@
-export { useLegacyAcceptedTokenDrain } from "./hooks";

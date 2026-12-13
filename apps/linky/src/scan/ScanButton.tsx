@@ -6,7 +6,6 @@ import {
 } from "@linky-fit/linky-core/state/shell/scan";
 import { IconButton } from "@linky-fit/ui";
 
-/** The top bar's scan button; where it is decides what the scanner accepts, as in the Vite app. */
 export function ScanButton({
   entryPoint,
 }: {

@@ -1,6 +1,5 @@
 import { saveFile } from "../platform/fileExport";
 
-/** Saves a log as `linky-<name>-<date>.<extension>`: the browser's download on the web, the share sheet on phones. */
 export const saveLogFile = ({
   name,
   extension,

@@ -1,43 +1,53 @@
-import { decodeNpub } from "@linky-fit/linkstr";
+import { decodeNpub, parsePubkey } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
+import { MessageId } from "@linky-fit/linksync";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
+import {
+  bankPaymentOfferToOpen,
+  mergeBankPaymentOffersIntoChatMessages,
+} from "@linky-fit/linky-core/lib/bankPaymentOfferRows";
 import {
   createChatMessageViewModelsBuilder,
   type ChatMessageViewModel,
 } from "@linky-fit/linky-core/lib/chatMessageViewModels";
 import { buildUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
-import {
-  bankPaymentOfferToOpen,
-  mergeBankPaymentOffersIntoChatMessages,
-} from "@linky-fit/linky-core/lib/bankPaymentOfferRows";
+import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
 import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
+import { searchEmojis } from "@linky-fit/linky-core/lib/emojiSearch";
+import type { PrivateImageMessagePayload } from "@linky-fit/linky-core/lib/privateImageMessage";
+import {
+  QUICK_REACTION_EMOJIS,
+  REACTION_EMOJI_GROUPS,
+} from "@linky-fit/linky-core/lib/reactionEmojis";
 import type { CashuTokenMessageInfo } from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import type { ContactsNavigate } from "@linky-fit/linky-core/react/contacts/contactsDestination";
+import { useChatContactById } from "@linky-fit/linky-core/react/contacts/useChatContact";
 import {
   useOpenContactPay,
   useOpenNpubMessageContact,
   useUnknownSenderActions,
 } from "@linky-fit/linky-core/react/contacts/useContactActions";
-import { useChatContactById } from "@linky-fit/linky-core/react/contacts/useChatContact";
 import {
   useDisplayContacts,
   useNpubMessageContactInfo,
   type ChatSelectedContact,
 } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
-import { MessageId, type ContactId } from "@linky-fit/linksync";
+import { useNpubMessageContacts } from "@linky-fit/linky-core/react/contacts/useNpubMessageContacts";
 import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import {
   useDisplayAmounts,
   useDisplayCurrencyCycle,
 } from "@linky-fit/linky-core/react/displayAmounts";
+import { useEmojiSearchIndex } from "@linky-fit/linky-core/react/messages/useEmojiSearchIndex";
 import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { useMintIcons } from "@linky-fit/linky-core/react/wallet/useMintInfo";
+import { useReceivedSatByRequestId } from "@linky-fit/linky-core/react/wallet/useReceivedSatByRequestId";
 import {
   useCashuTokenMessageInfoOf,
   useWalletBalanceOf,
   useWalletInventory,
 } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
-import { useMintIcons } from "@linky-fit/linky-core/react/wallet/useMintInfo";
-import { useReceivedSatByRequestId } from "@linky-fit/linky-core/react/wallet/useReceivedSatByRequestId";
 import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";
 import {
   contactsAtom,
@@ -52,36 +62,59 @@ import {
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import { payWithCashuEnabledAtom } from "@linky-fit/linky-core/state/wallet/prefs";
-import type { MintIcon } from "@linky-fit/linky-core/utils/mint";
 import { FEEDBACK_CONTACT_NPUB } from "@linky-fit/linky-core/utils/constants";
+import type { MintIcon } from "@linky-fit/linky-core/utils/mint";
 import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
   Avatar,
   Button,
   Dialog,
+  Divider,
+  EmojiCatalog,
+  EmojiPicker,
   EmptyState,
   IconButton,
+  ListRow,
   LoadingState,
+  MessageContextMenu,
+  NearbyBanner,
   Notice,
   Pressable,
   Row,
   shadow,
+  Sheet,
   size,
   space,
   Stack,
   Text,
-  type VirtualListHandle,
   useMessageLift,
   useTourTarget,
+  VirtualList,
+  type MessageLift,
+  type VirtualListHandle,
 } from "@linky-fit/ui";
-import { Redirect } from "expo-router";
-import { Platform } from "react-native";
+import { Redirect, useFocusEffect } from "expo-router";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from "react";
+import { Keyboard, Platform, type ScrollViewProps } from "react-native";
 import { useDerivedValue } from "react-native-reanimated";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChatNearbyBanner } from "./ChatNearbyBanner";
+import { useNearbyContact } from "../beacon/useBeacon";
+import { useDiagnosticsState } from "../diagnostics/useDiagnosticsState";
+import { useAttachmentActions } from "../files/useAttachmentActions";
 import { AppScreen } from "../navigation/AppScreen";
-import { ChatColumn } from "../navigation/keyboard";
+import { ChatColumn, ChatScrollView } from "../navigation/keyboard";
 import { useKeyboardMoving } from "../navigation/keyboardMotion";
 import {
   openTab,
@@ -93,71 +126,76 @@ import {
 } from "../navigation/navigate";
 import { routePath, type RouteOf } from "../navigation/routes";
 import { bankPaymentOfferStorage } from "../platform/bankPaymentOfferStorage";
+import { liftHaptic, selectionHaptic } from "../platform/haptics";
 import { useWalletCommands } from "../wallet/useWalletCommands";
-import {
-  ChatComposerContainer,
-  type ChatCommands,
-} from "./ChatComposerContainer";
-import { ChatMessageList } from "./ChatMessageList";
-import {
-  ChatMessageMenuHost,
-  type ChatMessageMenuHandle,
-} from "./ChatMessageMenuHost";
+import { ChatComposer, type ChatCommands } from "./ChatComposer";
 import { ChatMessageRow, type ChatRowActions } from "./ChatMessageRow";
+import type { NpubMessageContactInfo } from "./MessagePills";
+import { useObserveOpenChat } from "./openChat";
 import {
   createMessageIdSet,
   createValueStore,
+  liftedMessageMenu,
+  messageActions,
   useStoreValue,
+  type AttachmentActions,
+  type MessageActionsProps,
   type ValueStore,
-} from "./conversationStores";
-import type { NpubMessageContactInfo } from "./MessagePills";
-import { useNpubMessageContacts } from "@linky-fit/linky-core/react/contacts/useNpubMessageContacts";
-import { useDiagnosticsState } from "../diagnostics/useDiagnosticsState";
-import { useObserveOpenChat } from "./openChat";
+} from "./useChatActions";
 
-/** Messages added to the list each time it scrolls near its oldest one. */
 const PAGE_SIZE = 60;
-
-const chatIdOf = (id: string) => id;
-
-// Rows that show no token or npub get lookups that never change, so wallet and contact updates skip them.
-const noTokenInfo = (): CashuTokenMessageInfo | null => null;
-const noContactInfo = (): NpubMessageContactInfo | null => null;
-const NO_MINT_ICON: MintIcon = {
+const idOf = (id: string) => id;
+const keyOfRow = (vm: ChatMessageViewModel) => vm.message.id;
+const noToken = (): CashuTokenMessageInfo | null => null;
+const noContact = (): NpubMessageContactInfo | null => null;
+const NO_MINT: MintIcon = {
   failed: false,
   host: null,
   origin: null,
   url: null,
 };
-const noMintIcon = (): MintIcon => NO_MINT_ICON;
-const plainAmount = (amount: number): string => String(amount);
+const noMint = (): MintIcon => NO_MINT;
+const plainAmt = (n: number): string => String(n);
+const NEARBY = {
+  nearby: "nearby",
+  buy: "nearbyBuys",
+  sell: "nearbySells",
+} as const;
+const EMOJI_GROUP_KEYS: Record<
+  (typeof REACTION_EMOJI_GROUPS)[number]["id"],
+  I18nKey
+> = {
+  smileysAndPeople: "chatEmojiGroupSmileysAndPeople",
+  animalsAndNature: "chatEmojiGroupAnimalsAndNature",
+  foodAndDrink: "chatEmojiGroupFoodAndDrink",
+  activities: "chatEmojiGroupActivities",
+  travelAndPlaces: "chatEmojiGroupTravelAndPlaces",
+  objects: "chatEmojiGroupObjects",
+  symbols: "chatEmojiGroupSymbols",
+  flags: "chatEmojiGroupFlags",
+};
 
-/** The conversation ids the device knows: saved contacts, unknown senders and peers opened from a search. */
-const useKnownChatIds = (): ReadonlyArray<string> | null => {
+export function ChatScreen() {
+  const { t } = useTranslation();
+  const route = useRoute("chat");
   const contacts = useAtomValue(contactsAtom);
   const contactsLoaded = useAtomValue(contactsLoadedAtom);
   const messagesLoaded = useAtomValue(messagesLoadedAtom);
   const unknownNames = useAtomValue(unknownNamesAtom);
   const { unknownContacts } = useDisplayContacts();
-  return useMemo(() => {
+  const knownIds = useMemo(() => {
     if (!contactsLoaded || !messagesLoaded) return null;
-    const opened = Object.keys(unknownNames).flatMap((npub) => {
-      const id = buildUnknownContactId(decodeNpub(npub));
+    const opened = Object.keys(unknownNames).flatMap((n) => {
+      const id = buildUnknownContactId(decodeNpub(n));
       return id ? [id] : [];
     });
     return [
-      ...contacts.map((contact) => String(contact.id)),
-      ...unknownContacts.map((contact) => String(contact.id)),
+      ...contacts.map((c) => String(c.id)),
+      ...unknownContacts.map((c) => String(c.id)),
       ...opened,
     ];
   }, [contacts, contactsLoaded, messagesLoaded, unknownContacts, unknownNames]);
-};
-
-/** A conversation with a contact or an unknown sender. */
-export function ChatScreen() {
-  const { t } = useTranslation();
-  const route = useRoute("chat");
-  const chat = useRouteItem("chat", "id", useKnownChatIds(), chatIdOf);
+  const chat = useRouteItem("chat", "id", knownIds, idOf);
   useDiagnosticsState("ui.chat", { state: chat._tag });
   if (route === null || chat._tag === "NotFound")
     return <Redirect href={routePath({ kind: "contacts" })} />;
@@ -179,7 +217,7 @@ function Conversation({
 }) {
   const { t } = useTranslation();
   const contact = useChatContactById(chatId);
-  const onViewableKeysChange = useObserveOpenChat(chatId);
+  const onViewable = useObserveOpenChat(chatId);
   if (contact === null)
     return (
       <AppScreen route={route} fill>
@@ -191,7 +229,7 @@ function Conversation({
       route={route}
       chatId={chatId}
       contact={contact}
-      onViewableKeysChange={onViewableKeysChange}
+      onViewable={onViewable}
     />
   );
 }
@@ -200,139 +238,129 @@ function ConversationBody({
   route,
   chatId,
   contact,
-  onViewableKeysChange,
+  onViewable,
 }: {
   readonly route: RouteOf<"chat">;
   readonly chatId: string;
   readonly contact: ChatSelectedContact;
-  readonly onViewableKeysChange: (keys: ReadonlyArray<string>) => void;
+  readonly onViewable: (keys: ReadonlyArray<string>) => void;
 }) {
   const { lang, t } = useTranslation();
   const { push, replace } = useNavigate();
   const tabsAtBottom = useTabsAtBottom();
-  const { formatDisplayedAmountText } = useDisplayAmounts();
+  const { formatDisplayedAmountText: fmtAmt } = useDisplayAmounts();
   const { allowedDisplayCurrencies, cycleDisplayCurrency } =
     useDisplayCurrencyCycle();
   const { getMintIconUrl, markMintIconFailed } = useMintIcons();
-  const inventory = useWalletInventory();
+  const inv = useWalletInventory();
   const { config } = useAtomValue(platformAtom);
-  const walletBalance = useWalletBalanceOf(inventory, config.mainMintUrl);
-  const balance = inventory.loaded ? walletBalance : null;
-  const getCashuTokenMessageInfo = useCashuTokenMessageInfoOf(inventory);
-  const getNpubMessageContactInfo = useNpubMessageContactInfo();
-  const receivedSatByRequestId = useReceivedSatByRequestId();
-  const reactionsByMessageId = useAtomValue(reactionsByMessageIdAtom);
+  const wBal = useWalletBalanceOf(inv, config.mainMintUrl);
+  const balance = inv.loaded ? wBal : null;
+  const tokenInfo = useCashuTokenMessageInfoOf(inv);
+  const contactInfo = useNpubMessageContactInfo();
+  const receivedByReq = useReceivedSatByRequestId();
+  const reactions = useAtomValue(reactionsByMessageIdAtom);
   const chatMessages = useAtomValue(chatMessagesAtom(chatId));
   useDiagnosticsState("ui.conversation", { messages: chatMessages.length });
-  const bankPaymentOfferMessages = useAtomValue(bankPaymentOfferMessagesAtom);
+  const offerMsgs = useAtomValue(bankPaymentOfferMessagesAtom);
   const conversation = useMemo(() => {
-    const offers = bankPaymentOfferMessages.filter(
-      (message) => message.contactId === chatId,
-    );
+    const offers = offerMsgs.filter((m) => m.contactId === chatId);
     return offers.length === 0
       ? chatMessages
       : mergeBankPaymentOffersIntoChatMessages(chatMessages, offers);
-  }, [bankPaymentOfferMessages, chatId, chatMessages]);
+  }, [offerMsgs, chatId, chatMessages]);
   const ownPubkey = useAtomValue(currentPubkeyAtom);
-  const payWithCashuEnabled = useAtomValue(payWithCashuEnabledAtom);
-  const walletCommands = useWalletCommands();
+  const payWithCashu = useAtomValue(payWithCashuEnabledAtom);
+  const walletCmds = useWalletCommands();
   const contacts = useAtomValue(contactsAtom);
+  const pictures = useNostrPictureByNpub();
+  const editTarget = useTourTarget("contact-edit");
+
   const list = useRef<VirtualListHandle>(null);
   const commands = useRef<ChatCommands>(null);
-  const menu = useRef<ChatMessageMenuHandle>(null);
+  const menu = useRef<{ readonly open: (id: string, lifted: boolean) => void }>(
+    null,
+  );
   const lift = useMessageLift();
-  // Only a menu on screen holds the list: a hold whose message went away before its menu opened leaves `active` set.
   const menuShown = useDerivedValue(
     () => lift.active.get() && lift.progress.get() > 0,
   );
   const [shownIds] = useState(createMessageIdSet);
   const [away] = useState(() => createValueStore(false));
-  const [buildViewModels] = useState(createChatMessageViewModelsBuilder);
+  const [buildVMs] = useState(createChatMessageViewModelsBuilder);
   const setFrameOffset = useCallback(
-    (insetTop: number) => lift.frameOffsetY.set(-insetTop),
+    (top: number) => lift.frameOffsetY.set(-top),
     [lift],
   );
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [confirmBlock, setConfirmBlock] = useState(false);
 
   const navigate = useCallback<ContactsNavigate>(
-    (destination) => {
-      switch (destination.kind) {
-        case "contacts":
-        case "profile":
-          openTab(destination.kind, tabsAtBottom);
-          return;
-        case "chat":
-          replace(destination);
-          return;
-        default:
-          push(destination);
-      }
+    (d) => {
+      if (d.kind === "contacts" || d.kind === "profile")
+        openTab(d.kind, tabsAtBottom);
+      else if (d.kind === "chat") replace(d);
+      else push(d);
     },
     [push, replace, tabsAtBottom],
   );
-  const openContactPay = useOpenContactPay(navigate);
-  const openNpubContact = useOpenNpubMessageContact(navigate);
-  const { addNpubMessageContacts, contactsGroupAssignment } =
+  const openPay = useOpenContactPay(navigate);
+  const openNpub = useOpenNpubMessageContact(navigate);
+  const { addNpubMessageContacts, contactsGroupAssignment: groupAssign } =
     useNpubMessageContacts();
   const { addUnknownContactFromChat, blockUnknownContactFromChat } =
     useUnknownSenderActions(contact, navigate);
 
-  const scrollToLatest = useCallback(
+  const scrollLatest = useCallback(
     () => list.current?.scrollToStart({ animated: false }),
     [],
   );
-  const observeViewableKeys = useCallback(
+  const scrollStart = useCallback(() => list.current?.scrollToStart(), []);
+  const observeKeys = useCallback(
     (keys: ReadonlyArray<string>) => {
-      onViewableKeysChange(keys);
+      onViewable(keys);
       shownIds.add(keys);
     },
-    [onViewableKeysChange, shownIds],
+    [onViewable, shownIds],
   );
-
-  // The cursor as the conversation opened, so the divider stays where the unread messages began.
   const [unreadAfterSec] = useState(
-    () =>
-      contacts.find((candidate) => candidate.id === chatId)
-        ?.chatLastSeenAtSec ?? 0,
+    () => contacts.find((c) => c.id === chatId)?.chatLastSeenAtSec ?? 0,
   );
 
   const npub = normalizeNpubIdentifier(contact.npub ?? "");
-  const hasUnknownPubkey = Boolean((contact.unknownPubkeyHex ?? "").trim());
   const isUnknown = contact.isUnknownContact === true;
   const ln = (contact.lnAddress ?? "").trim();
-  const cashuBalance = balance?.cashuBalance ?? 0;
-  const cashuIsBusy = balance?.cashuIsBusy ?? false;
+  const busy = balance?.cashuIsBusy ?? false;
   const viewModels = useMemo(
     () =>
-      buildViewModels({
-        bankPaymentOfferMessages,
+      buildVMs({
+        bankPaymentOfferMessages: offerMsgs,
         cashuBalanceAfterMelt: balance?.cashuBalanceAfterMelt ?? 0,
-        cashuIsBusy,
+        cashuIsBusy: busy,
         chatMessages: conversation,
         chatOwnPubkeyHex: ownPubkey,
-        formatDisplayedAmountText,
+        formatDisplayedAmountText: fmtAmt,
         lang,
         peerSeenSinceSec: contact.chatPeerSeenSinceSec ?? 0,
         peerSeenUpToSec: contact.chatPeerSeenAtSec ?? 0,
-        reactionsByMessageId,
-        receivedSatByRequestId,
+        reactionsByMessageId: reactions,
+        receivedSatByRequestId: receivedByReq,
         t,
         tailCount: visibleCount,
       }),
     [
       balance?.cashuBalanceAfterMelt,
-      bankPaymentOfferMessages,
-      buildViewModels,
-      cashuIsBusy,
+      offerMsgs,
+      buildVMs,
+      busy,
       contact.chatPeerSeenAtSec,
       contact.chatPeerSeenSinceSec,
       conversation,
-      formatDisplayedAmountText,
+      fmtAmt,
       lang,
       ownPubkey,
-      reactionsByMessageId,
-      receivedSatByRequestId,
+      reactions,
+      receivedByReq,
       t,
       visibleCount,
     ],
@@ -341,160 +369,126 @@ function ConversationBody({
     () =>
       unreadAfterSec > 0
         ? (chatMessages.find(
-            (message) =>
-              message.direction === "in" &&
-              (message.createdAtSec || 0) > unreadAfterSec,
+            (m) =>
+              m.direction === "in" && (m.createdAtSec || 0) > unreadAfterSec,
           )?.id ?? null)
         : null,
     [chatMessages, unreadAfterSec],
   );
   const rows = useMemo(() => [...viewModels].reverse(), [viewModels]);
 
-  const canCycleUnit = allowedDisplayCurrencies.length > 1;
-  // Rows keep one set of actions, so a row re-renders only when what it shows changes.
+  const canCycle = allowedDisplayCurrencies.length > 1;
   const latest = useLatest({
-    openNpubContact,
+    openNpub,
     addNpubMessageContacts,
     cycleDisplayCurrency,
     markMintIconFailed,
-    walletCommands,
+    walletCmds,
     push,
   });
   const rowActions = useMemo<ChatRowActions>(
     () => ({
-      onOpenActions: (message, lifted) =>
-        menu.current?.open(message.id, lifted),
-      onReact: (message, emoji) => commands.current?.react(message, emoji),
-      onReply: (message) => commands.current?.reply(message),
-      onOpenNpubContact: (npub) => latest.current.openNpubContact(npub),
-      onAddNpubContacts: (npubs, messageId) =>
-        latest.current.addNpubMessageContacts(npubs, messageId),
-      onCycleDisplayUnit: canCycleUnit
+      onOpenActions: (m, lifted) => menu.current?.open(m.id, lifted),
+      onReact: (m, emoji) => commands.current?.react(m, emoji),
+      onReply: (m) => commands.current?.reply(m),
+      onOpenNpubContact: (n) => latest.current.openNpub(n),
+      onAddNpubContacts: (ns, mid) =>
+        latest.current.addNpubMessageContacts(ns, mid),
+      onCycleDisplayUnit: canCycle
         ? () => latest.current.cycleDisplayCurrency()
         : undefined,
       onMintIconError: (url) => latest.current.markMintIconFailed(url),
-      onPayPaymentRequest: (message, request) =>
-        void latest.current
-          .walletCommands?.()
-          .payChatPaymentRequest(message, request),
-      onDeclinePaymentRequest: (message) =>
-        void commands.current?.declinePaymentRequest(message),
-      onOpenBankPaymentOffer: (message, offer) => {
+      onPayPaymentRequest: (m, req) =>
+        void latest.current.walletCmds?.().payChatPaymentRequest(m, req),
+      onDeclinePaymentRequest: (m) =>
+        void commands.current?.declinePaymentRequest(m),
+      onOpenBankPaymentOffer: (m, offer) => {
         bankPaymentOfferStorage.setBankPaymentOfferMinimized(
-          message.contactId,
+          m.contactId,
           offer.offerId,
           false,
         );
         latest.current.push({
           kind: "bankPaymentOffer",
-          id: message.contactId,
+          id: m.contactId,
           offerId: offer.offerId,
         });
       },
-      onSettleBankPaymentOffer: async (message) => {
-        await latest.current.walletCommands?.().settleBankPaymentOffer(message);
+      onSettleBankPaymentOffer: async (m) => {
+        await latest.current.walletCmds?.().settleBankPaymentOffer(m);
       },
-      onOpenSharedListing: (message, { author, listing }) => {
-        const messageId = MessageId.fromUnknown(message.id);
+      onOpenSharedListing: (m, { author, listing }) => {
+        const mid = MessageId.fromUnknown(m.id);
         latest.current.push(
-          messageId.ok
+          mid.ok
             ? {
                 kind: "sharedListing",
                 id: { author, listingId: listing.id },
-                messageId: messageId.value,
+                messageId: mid.value,
               }
             : { kind: "listing", id: { author, listingId: listing.id } },
         );
       },
     }),
-    [canCycleUnit, latest],
+    [canCycle, latest],
   );
 
-  // A payer's chat opens the newest live offer still waiting for an answer, unless they closed it this run.
   const onTop = useCurrentRoute()?.kind === "chat";
   useEffect(() => {
     if (isUnknown || !onTop) return;
-    const offerId = bankPaymentOfferToOpen(
-      bankPaymentOfferMessages,
-      chatId,
-      nowSeconds(),
-      (id) => bankPaymentOfferStorage.isBankPaymentOfferMinimized(chatId, id),
+    const oid = bankPaymentOfferToOpen(offerMsgs, chatId, nowSeconds(), (id) =>
+      bankPaymentOfferStorage.isBankPaymentOfferMinimized(chatId, id),
     );
-    if (offerId) push({ kind: "bankPaymentOffer", id: chatId, offerId });
-  }, [bankPaymentOfferMessages, chatId, isUnknown, onTop, push]);
+    if (oid) push({ kind: "bankPaymentOffer", id: chatId, offerId: oid });
+  }, [offerMsgs, chatId, isUnknown, onTop, push]);
 
-  const name = (contact.name ?? "").trim();
   const savedId = isUnknown ? null : contacts.find((c) => c.id === chatId)?.id;
-  const canPay =
-    !isUnknown && (Boolean(ln) || (payWithCashuEnabled && Boolean(npub)));
-  const canStartPay = Boolean(ln || npub) && cashuBalance > 0;
-  const hasRecipient = Boolean(npub || hasUnknownPubkey);
+  const hasRecipient = Boolean(npub || (contact.unknownPubkeyHex ?? "").trim());
+  const canPay = !isUnknown && (Boolean(ln) || (payWithCashu && Boolean(npub)));
+  const canStartPay = Boolean(ln || npub) && (balance?.cashuBalance ?? 0) > 0;
   const payment = useMemo(
     () => ({
       canPay,
       canRequest: !isUnknown && hasRecipient,
       canStartPay,
-      busy: cashuIsBusy,
+      busy,
       isFeedbackContact: npub === FEEDBACK_CONTACT_NPUB,
-      pay: () => openContactPay(chatId, true),
-      request: () => openContactPay(chatId, true, "request"),
+      pay: () => openPay(chatId, true),
+      request: () => openPay(chatId, true, "request"),
     }),
-    [
-      canPay,
-      canStartPay,
-      cashuIsBusy,
-      chatId,
-      hasRecipient,
-      isUnknown,
-      npub,
-      openContactPay,
-    ],
+    [canPay, canStartPay, busy, chatId, hasRecipient, isUnknown, npub, openPay],
   );
 
-  const conversationLength = conversation.length;
-  const handleEndReached = useCallback(
-    () =>
-      setVisibleCount((count) =>
-        count < conversationLength ? count + PAGE_SIZE : count,
-      ),
-    [conversationLength],
+  const convLen = conversation.length;
+  const onEnd = useCallback(
+    () => setVisibleCount((c) => (c < convLen ? c + PAGE_SIZE : c)),
+    [convLen],
   );
   const emptyList = useMemo(() => <EmptyState title={t("chatEmpty")} />, [t]);
-  const settleBankPaymentOfferDisabled = balance?.cashuIsBusy ?? true;
-  const renderMessageRow = useCallback(
-    (viewModel: ChatMessageViewModel, preview = false) => {
-      const showsAmounts =
-        viewModel.hasCashuText ||
-        viewModel.paymentRequestInfo !== null ||
-        viewModel.bankPaymentOfferInfo !== null;
+  const settleDisabled = balance?.cashuIsBusy ?? true;
+  const renderRow = useCallback(
+    (vm: ChatMessageViewModel, preview = false) => {
+      const amounts =
+        vm.hasCashuText ||
+        vm.paymentRequestInfo !== null ||
+        vm.bankPaymentOfferInfo !== null;
       return (
         <ChatMessageRow
-          viewModel={viewModel}
-          firstUnread={viewModel.message.id === firstUnreadId}
+          viewModel={vm}
+          firstUnread={vm.message.id === firstUnreadId}
           t={t}
-          formatDisplayedAmountText={
-            showsAmounts ? formatDisplayedAmountText : plainAmount
-          }
-          getCashuTokenMessageInfo={
-            viewModel.hasCashuText ? getCashuTokenMessageInfo : noTokenInfo
-          }
-          getMintIconUrl={viewModel.hasCashuText ? getMintIconUrl : noMintIcon}
-          getNpubMessageContactInfo={
-            viewModel.hasNpubText ? getNpubMessageContactInfo : noContactInfo
-          }
+          formatDisplayedAmountText={amounts ? fmtAmt : plainAmt}
+          getCashuTokenMessageInfo={vm.hasCashuText ? tokenInfo : noToken}
+          getMintIconUrl={vm.hasCashuText ? getMintIconUrl : noMint}
+          getNpubMessageContactInfo={vm.hasNpubText ? contactInfo : noContact}
           canOpenBankPaymentOfferDetails={!isUnknown}
           settleBankPaymentOfferDisabled={
-            viewModel.bankPaymentOfferInfo !== null &&
-            settleBankPaymentOfferDisabled
+            vm.bankPaymentOfferInfo !== null && settleDisabled
           }
-          payPaymentRequestBusy={
-            viewModel.paymentRequestInfo !== null && cashuIsBusy
-          }
+          payPaymentRequestBusy={vm.paymentRequestInfo !== null && busy}
           actions={rowActions}
           contactsGroupAssignment={
-            contactsGroupAssignment?.messageId === viewModel.message.id
-              ? contactsGroupAssignment
-              : null
+            groupAssign?.messageId === vm.message.id ? groupAssign : null
           }
           shownIds={shownIds}
           preview={preview}
@@ -502,25 +496,37 @@ function ConversationBody({
       );
     },
     [
-      cashuIsBusy,
-      contactsGroupAssignment,
+      busy,
+      groupAssign,
       firstUnreadId,
-      formatDisplayedAmountText,
-      getCashuTokenMessageInfo,
+      fmtAmt,
+      tokenInfo,
       getMintIconUrl,
-      getNpubMessageContactInfo,
+      contactInfo,
       isUnknown,
       rowActions,
-      settleBankPaymentOfferDisabled,
+      settleDisabled,
       shownIds,
       t,
     ],
   );
   const renderPreview = useCallback(
-    (viewModel: ChatMessageViewModel) => renderMessageRow(viewModel, true),
-    [renderMessageRow],
+    (vm: ChatMessageViewModel) => renderRow(vm, true),
+    [renderRow],
   );
-  const scrollToStart = useCallback(() => list.current?.scrollToStart(), []);
+  const renderScroll = useCallback(
+    (props: ScrollViewProps) => (
+      <ChatScrollView
+        {...props}
+        onContentInsetTopChange={
+          Platform.OS === "android" ? setFrameOffset : undefined
+        }
+        freeze={menuShown}
+      />
+    ),
+    [menuShown, setFrameOffset],
+  );
+  const name = (contact.name ?? "").trim();
 
   return (
     <ChatMessageMenuHost
@@ -535,8 +541,37 @@ function ConversationBody({
         fill
         ownsKeyboard
         onBack={undefined}
-        content={<ChatTitle name={name} npub={npub} savedId={savedId} />}
-        trailing={savedId ? <ChatEditContactButton savedId={savedId} /> : null}
+        content={
+          <Pressable
+            gap="$sm"
+            flexShrink={1}
+            testID="open-contact"
+            aria-label={savedId ? t("contact") : t("messagesTitle")}
+            disabled={!savedId}
+            onPress={() => savedId && push({ kind: "contact", id: savedId })}
+          >
+            <Avatar
+              name={name}
+              uri={contactPictureUrl(npub ?? "", pictures) ?? undefined}
+              size="sm"
+            />
+            <Text variant="title" color="$colorStrong" numberOfLines={1}>
+              {name || t("messagesTitle")}
+            </Text>
+          </Pressable>
+        }
+        trailing={
+          savedId ? (
+            <IconButton
+              icon="Pencil"
+              size="sm"
+              accessibilityLabel={t("edit")}
+              testID="chat-edit-contact"
+              ref={editTarget}
+              onPress={() => push({ kind: "contactEdit", id: savedId })}
+            />
+          ) : null
+        }
       >
         <Stack testID="chat-panel" flex={1} minHeight={0} gap="$none">
           <ChatNearbyBanner npub={npub || null} />
@@ -576,36 +611,38 @@ function ConversationBody({
           <ChatColumn
             list={
               <Stack flex={1} minHeight={0} position="relative">
-                <ChatMessageList
-                  listRef={list}
-                  rows={rows}
-                  renderRow={renderMessageRow}
-                  empty={emptyList}
-                  onEndReached={handleEndReached}
+                <VirtualList
+                  ref={list}
+                  testID="chat-messages"
+                  inverted
+                  gap="xxs"
+                  gutter="lg"
+                  data={rows}
+                  keyOf={keyOfRow}
+                  renderScrollComponent={renderScroll}
+                  onEndReached={onEnd}
                   onAwayFromStartChange={away.set}
-                  onViewableKeysChange={observeViewableKeys}
-                  onContentInsetTopChange={
-                    Platform.OS === "android" ? setFrameOffset : undefined
-                  }
-                  freeze={menuShown}
+                  onViewableKeysChange={observeKeys}
+                  empty={emptyList}
+                  renderItem={renderRow}
                 />
               </Stack>
             }
             composer={
               <>
-                <ScrollToLatestButton away={away} onPress={scrollToStart} />
-                <ChatComposerContainer
+                <ScrollToLatestButton away={away} onPress={scrollStart} />
+                <ChatComposer
                   chatId={chatId}
                   contact={contact}
                   chatMessages={chatMessages}
                   hasRecipient={hasRecipient}
-                  formatDisplayedAmountText={formatDisplayedAmountText}
-                  onSent={scrollToLatest}
+                  formatDisplayedAmountText={fmtAmt}
+                  onSent={scrollLatest}
                   commandsRef={commands}
                   payment={payment}
-                  getCashuTokenMessageInfo={getCashuTokenMessageInfo}
+                  getCashuTokenMessageInfo={tokenInfo}
                   getMintIconUrl={getMintIconUrl}
-                  getNpubMessageContactInfo={getNpubMessageContactInfo}
+                  getNpubMessageContactInfo={contactInfo}
                 />
               </>
             }
@@ -642,59 +679,213 @@ function ConversationBody({
   );
 }
 
-/** The peer's avatar and name in the top bar, opening a saved contact. */
-function ChatTitle({
-  name,
+const ChatNearbyBanner = memo(function ChatNearbyBanner({
   npub,
-  savedId,
 }: {
-  readonly name: string;
   readonly npub: string | null;
-  readonly savedId: ContactId | null | undefined;
 }) {
   const { t } = useTranslation();
-  const pictures = useNostrPictureByNpub();
-  const { push } = useNavigate();
-  return (
-    <Pressable
-      gap="$sm"
-      flexShrink={1}
-      testID="open-contact"
-      aria-label={savedId ? t("contact") : t("messagesTitle")}
-      disabled={!savedId}
-      onPress={() => {
-        if (savedId) push({ kind: "contact", id: savedId });
-      }}
-    >
-      <Avatar
-        name={name}
-        uri={contactPictureUrl(npub ?? "", pictures) ?? undefined}
-        size="sm"
-      />
-      <Text variant="title" color="$colorStrong" numberOfLines={1}>
-        {name || t("messagesTitle")}
-      </Text>
-    </Pressable>
-  );
-}
+  const state = useNearbyContact(npub ? parsePubkey(npub) : null);
+  return state ? <NearbyBanner label={t(NEARBY[state])} /> : null;
+});
 
-function ChatEditContactButton({ savedId }: { readonly savedId: ContactId }) {
+function ChatMessageMenuHost({
+  ref,
+  lift,
+  viewModels,
+  commands,
+  renderPreview,
+  children,
+}: {
+  readonly ref: Ref<{ readonly open: (id: string, lifted: boolean) => void }>;
+  readonly lift: MessageLift;
+  readonly viewModels: ReadonlyArray<ChatMessageViewModel>;
+  readonly commands: RefObject<ChatCommands | null>;
+  readonly renderPreview: (vm: ChatMessageViewModel) => ReactElement;
+  readonly children: ReactNode;
+}) {
   const { t } = useTranslation();
-  const { push } = useNavigate();
-  const editTarget = useTourTarget("contact-edit");
+  const [open, setOpen] = useState<{
+    readonly id: string;
+    readonly lifted: boolean;
+    readonly catalog: boolean;
+  } | null>(null);
+  const [fileActions, setFileActions] = useState<AttachmentActions | null>(
+    null,
+  );
+  useImperativeHandle(
+    ref,
+    () => ({
+      open: (id, lifted) => {
+        if (!lifted) Keyboard.dismiss();
+        setFileActions(null);
+        setOpen({ id, lifted, catalog: false });
+      },
+    }),
+    [],
+  );
+  const close = useCallback(() => setOpen(null), []);
+  const openCatalog = useCallback(
+    () => setOpen((m) => m && { ...m, lifted: false, catalog: true }),
+    [],
+  );
+  const onLift = useCallback(() => {
+    liftHaptic();
+    Keyboard.dismiss();
+  }, []);
+  useFocusEffect(useCallback(() => close, [close]));
+
+  const found = open
+    ? viewModels.find(({ message }) => message.id === open.id)
+    : undefined;
+  const vm = found && !isDeletedMessage(found.message) ? found : undefined;
+  const actions: MessageActionsProps | undefined = vm && {
+    canCopy: !vm.privateImageInfo,
+    canDelete: vm.canDelete,
+    canEdit: vm.canEdit,
+    canReplyOrReact: vm.canReplyOrReact,
+    reactedWith: vm.reactions.filter((r) => r.reactedByMe).map((r) => r.emoji),
+    onCopy: () => commands.current?.copy(vm.message),
+    onDelete: () => void commands.current?.deleteMessage(vm.message),
+    onEdit: () => commands.current?.edit(vm.message),
+    onReact: (emoji) => commands.current?.react(vm.message, emoji),
+    onReply: () => commands.current?.reply(vm.message),
+    fileActions,
+  };
   return (
-    <IconButton
-      icon="Pencil"
-      size="sm"
-      accessibilityLabel={t("edit")}
-      testID="chat-edit-contact"
-      ref={editTarget}
-      onPress={() => push({ kind: "contactEdit", id: savedId })}
-    />
+    <>
+      <MessageContextMenu
+        lift={lift}
+        menu={
+          open?.lifted && vm && actions
+            ? liftedMessageMenu(t, actions, {
+                liftKey: vm.message.id,
+                outgoing: vm.message.direction === "out",
+                preview: renderPreview(vm),
+                onOpenCatalog: openCatalog,
+              })
+            : null
+        }
+        closeLabel={t("close")}
+        onLift={onLift}
+        onHover={selectionHaptic}
+        onClose={close}
+      >
+        {children}
+      </MessageContextMenu>
+      {vm?.privateImageInfo ? (
+        <AttachmentActionsSource
+          key={vm.message.id}
+          payload={vm.privateImageInfo}
+          rumorId={(vm.message.rumorId ?? "").trim() || null}
+          onReady={setFileActions}
+        />
+      ) : null}
+      {open && !open.lifted && actions ? (
+        <MessageActionsSheet
+          {...actions}
+          catalogOpen={open.catalog}
+          onOpenCatalog={openCatalog}
+          onClose={close}
+        />
+      ) : null}
+    </>
   );
 }
 
-/** Scrolls back to the newest message once the list is scrolled away from it. */
+function MessageActionsSheet({
+  catalogOpen,
+  onOpenCatalog,
+  onClose,
+  ...props
+}: MessageActionsProps & {
+  readonly catalogOpen: boolean;
+  readonly onOpenCatalog: () => void;
+  readonly onClose: () => void;
+}) {
+  const { lang, t } = useTranslation();
+  const actions = messageActions(t, props);
+  const idx = useEmojiSearchIndex(catalogOpen, lang);
+  const groups = useMemo(
+    () =>
+      REACTION_EMOJI_GROUPS.map((g) => ({
+        key: g.id,
+        label: t(EMOJI_GROUP_KEYS[g.id]),
+        icon: g.icon,
+        emojis: g.emojis,
+      })),
+    [t],
+  );
+  const react = (emoji: string) => {
+    props.onReact(emoji);
+    onClose();
+  };
+  return (
+    <Sheet
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={t("chatMessageActions")}
+      hideTitle
+    >
+      {props.canReplyOrReact ? (
+        catalogOpen ? (
+          <EmojiCatalog
+            accessibilityLabel={t("chatReactAction")}
+            groups={groups}
+            search={{
+              label: t("chatEmojiSearch"),
+              clearLabel: t("chatEmojiSearchClear"),
+              emptyLabel: t("chatEmojiSearchEmpty"),
+              results: (q) => (idx ? searchEmojis(idx, q) : []),
+            }}
+            onSelect={react}
+          />
+        ) : (
+          <EmojiPicker
+            accessibilityLabel={t("chatReactAction")}
+            emojis={QUICK_REACTION_EMOJIS}
+            onSelect={react}
+            more={{ label: t("chatMoreEmojis"), onPress: onOpenCatalog }}
+          />
+        )
+      ) : null}
+      {props.canReplyOrReact && actions.length > 0 ? <Divider /> : null}
+      {actions.map((a) => (
+        <ListRow
+          key={a.label}
+          testID="message-action"
+          destructive={a.destructive}
+          icon={a.icon}
+          title={a.label}
+          chevron={false}
+          onPress={() => {
+            a.onPress();
+            onClose();
+          }}
+        />
+      ))}
+    </Sheet>
+  );
+}
+
+function AttachmentActionsSource({
+  payload,
+  rumorId,
+  onReady,
+}: {
+  readonly payload: PrivateImageMessagePayload;
+  readonly rumorId: string | null;
+  readonly onReady: (actions: AttachmentActions | null) => void;
+}) {
+  const actions = useAttachmentActions(payload, rumorId);
+  const latest = useLatest(actions);
+  const ready = actions !== null;
+  useEffect(() => {
+    onReady(ready ? latest.current : null);
+  }, [latest, onReady, ready]);
+  return null;
+}
+
 function ScrollToLatestButton({
   away,
   onPress,
@@ -704,7 +895,6 @@ function ScrollToLatestButton({
 }) {
   const { t } = useTranslation();
   const isAway = useStoreValue(away);
-  // Android reports the keyboard's padding as scroll while it animates, which reads as scrolled away.
   const keyboardMoving = useKeyboardMoving();
   if (!isAway || keyboardMoving) return null;
   return (

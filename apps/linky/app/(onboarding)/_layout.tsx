@@ -1,5 +1,5 @@
 import { Stack } from "expo-router";
-import { OnboardingProvider } from "../../src/onboarding/OnboardingProvider";
+import { OnboardingProvider } from "../../src/onboarding/OnboardingChrome";
 import { UpdateBanner } from "../../src/push/UpdateBanner";
 import { InstallBanner } from "../../src/shell/InstallBanner";
 

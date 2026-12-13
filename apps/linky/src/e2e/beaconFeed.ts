@@ -5,45 +5,37 @@ import type {
   NativeBeaconSighting,
 } from "@linky-fit/linky-core/lib/beaconPort";
 
-type Listener<A> = (value: A) => void;
-
-const listeners = <A>() => {
-  const set = new Set<Listener<A>>();
+const channel = <A>() => {
+  const set = new Set<(v: A) => void>();
   return {
-    emit: (value: A) => {
-      for (const listener of set) listener(value);
+    emit: (v: A) => {
+      for (const fn of set) fn(v);
     },
-    on: (listener: Listener<A>) => {
-      set.add(listener);
-      return () => void set.delete(listener);
+    on: (fn: (v: A) => void) => {
+      set.add(fn);
+      return () => void set.delete(fn);
     },
   };
 };
 
-const permissions = listeners<BeaconPermissionState>();
-const nearby = listeners<ReadonlyArray<NativeBeaconSighting>>();
+const permissions = channel<BeaconPermissionState>();
+const nearby = channel<ReadonlyArray<NativeBeaconSighting>>();
 let permission: BeaconPermissionState | null = null;
 
-/** What an E2E run plays into the beacon port in place of a radio: a permission and sightings. */
 export const e2eBeaconFeed = {
-  /** The permission the device reports from now on, as if native had answered. */
   permission: (state: BeaconPermissionState): void => {
     permission = state;
     permissions.emit(state);
   },
-  /** Contacts whose beacon is received now; seen now, so they stay until the next call. */
   nearby: (
     sightings: ReadonlyArray<{
       readonly pubkey: Pubkey;
       readonly state: NativeBeaconSighting["state"];
     }>,
   ): void =>
-    nearby.emit(
-      sightings.map((sighting) => ({ ...sighting, lastSeenMs: Date.now() })),
-    ),
+    nearby.emit(sightings.map((s) => ({ ...s, lastSeenMs: Date.now() }))),
 };
 
-/** `port` with the E2E feed played over it; built only when the app runs for E2E tests. */
 export const withE2eBeaconFeed = (port: BeaconPort): BeaconPort => ({
   ...port,
   permissionState: () => permission ?? port.permissionState(),
@@ -52,20 +44,20 @@ export const withE2eBeaconFeed = (port: BeaconPort): BeaconPort => ({
     permissions.emit(permission);
     return true;
   },
-  onPermission: (listener) => {
-    const offPort = port.onPermission(listener);
-    const offFeed = permissions.on(listener);
+  onPermission: (l) => {
+    const a = port.onPermission(l);
+    const b = permissions.on(l);
     return () => {
-      offPort();
-      offFeed();
+      a();
+      b();
     };
   },
-  onNearby: (listener) => {
-    const offPort = port.onNearby(listener);
-    const offFeed = nearby.on(listener);
+  onNearby: (l) => {
+    const a = port.onNearby(l);
+    const b = nearby.on(l);
     return () => {
-      offPort();
-      offFeed();
+      a();
+      b();
     };
   },
 });

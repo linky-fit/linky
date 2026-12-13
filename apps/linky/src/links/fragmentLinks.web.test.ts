@@ -4,19 +4,13 @@ import { acceptStartFragment } from "./fragmentLinks.web";
 import { inboundLinks } from "./pendingLinks";
 
 const NPUB = "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8";
-const SALT = "test-salt";
-const any = () => true;
-
-const load = (url: string) => window.history.replaceState(null, "", url);
-
 afterEach(() => {
   inboundLinks.reset();
-  load("/");
+  window.history.replaceState(null, "", "/");
 });
 
-describe("a web link's fragment", () => {
-  it("takes every fragment out of the address bar and hands it to the inbound links", () => {
-    const start = "/wallet";
+describe("acceptStartFragment", () => {
+  it("strips every fragment from the address bar and queues it", () => {
     const fragments = [
       "#chat/raw-contact-id",
       "#wallet/history?ref=raw",
@@ -31,12 +25,10 @@ describe("a web link's fragment", () => {
       "#nowhere/raw",
     ];
     for (const fragment of fragments) {
-      load(`${start}?q=1${fragment}`);
-      acceptStartFragment(SALT);
-      expect(window.location.href).toBe(
-        `${window.location.origin}${start}?q=1`,
-      );
-      expect(inboundLinks.take(any)?.link).not.toBeUndefined();
+      window.history.replaceState(null, "", `/wallet?q=1${fragment}`);
+      acceptStartFragment("test-salt");
+      expect(window.location.href).toBe(`${window.location.origin}/wallet?q=1`);
+      expect(inboundLinks.take(() => true)?.link).not.toBeUndefined();
     }
   });
 });

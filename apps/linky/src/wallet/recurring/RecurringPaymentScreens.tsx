@@ -31,10 +31,9 @@ import { readClipboardText } from "../../contacts/clipboard";
 import { AppScreen } from "../../navigation/AppScreen";
 import { useNavigate, useRoute, useRouteItem } from "../../navigation/navigate";
 import { routePath, upOf } from "../../navigation/routes";
-import { AmountKeypad } from "../AmountKeypad";
-import { UnitCyclePressable } from "../DisplayAmount";
-import { PaymentNoteInput } from "../PaymentNoteInput";
-import { useSingleFlight } from "../useSingleFlight";
+import { useSingleFlight } from "../hooks";
+import { AmountKeypad, PaymentNoteInput, UnitCyclePressable } from "../screens";
+import { cap, RAW } from "../ui";
 
 type Freq = Extract<rp.RecurringIntervalUnit, "day" | "week" | "month">;
 
@@ -43,20 +42,10 @@ const FREQS: ReadonlyArray<readonly [Freq, I18nKey]> = [
   ["week", "recurringPresetWeekly"],
   ["month", "recurringPresetMonthly"],
 ];
-const RAW = {
-  autoCapitalize: "none",
-  autoCorrect: false,
-  spellCheck: false,
-} as const;
 const isFreq = (u: rp.RecurringIntervalUnit): u is Freq =>
   u === "day" || u === "week" || u === "month";
 const idOf = (o: rp.RecurringPaymentOrder) => o.id;
 const useMainMint = () => useAtomValue(platformAtom).config.mainMintUrl;
-const cap = (s: string) => (
-  <UI.Text variant="caption" color="$colorMuted">
-    {s}
-  </UI.Text>
-);
 
 const useDateFmt = () => {
   const { lang } = useTranslation();

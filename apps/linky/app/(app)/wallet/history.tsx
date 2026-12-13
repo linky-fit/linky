@@ -1,5 +1,1 @@
-import { WalletHistoryScreen } from "../../../src/wallet/WalletHistoryScreen";
-
-export default function WalletHistoryRoute() {
-  return <WalletHistoryScreen />;
-}
+export { WalletHistoryScreen as default } from "../../../src/wallet/WalletHistoryScreen";

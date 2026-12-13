@@ -1,13 +1,38 @@
+import type { ProfileFetchResult } from "@linky-fit/linkstr";
+import {
+  linkstrConfigAtom,
+  LinkstrNotConfigured,
+  useAtomSet,
+  useAtomValue,
+  useLinkstrCommands,
+} from "@linky-fit/linkstr-react";
+import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
+import {
+  getProfilePictureUrl,
+  loadCachedProfile,
+  loadCachedStatus,
+  saveCachedProfile,
+  saveCachedStatus,
+} from "@linky-fit/linky-core/lib/profileCache";
+import { useUpdateMyProfile } from "@linky-fit/linky-core/react/profile/useProfileEditor";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import type { ImageCropCenter } from "@linky-fit/ui";
+import { myProfileMetadataAtom } from "@linky-fit/linky-core/state/contacts/profiles";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import {
+  currentNpubAtom,
+  currentPubkeyAtom,
+} from "@linky-fit/linky-core/state/session/session";
+import { getBestNostrName } from "@linky-fit/linky-core/utils/formatting";
 import {
   Button,
   Dialog,
   ImageCropPreview,
   Row,
   SliderField,
+  type ImageCropCenter,
 } from "@linky-fit/ui";
-import { useCallback, useState, type ReactNode } from "react";
+import { Cause, Exit, Option } from "effect";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { usePickFiles } from "../files/usePickFiles";
 import { releaseStagedFile } from "../platform/pickedFiles";
 import type { StagedFile } from "../platform/stagedFile";
@@ -16,17 +41,6 @@ import {
   squareAvatarDataUrl,
 } from "../platform/stagedImage";
 
-interface PendingPhoto {
-  readonly file: StagedFile;
-  readonly width: number;
-  readonly height: number;
-}
-
-/**
- * Picking a profile photo and cropping it to the 512 px square avatar, as
- * the Vite app does: a square photo is taken whole, any other is cropped by
- * dragging and zooming first.
- */
 export const useAvatarPhoto = ({
   onSelected,
   onError,
@@ -35,14 +49,18 @@ export const useAvatarPhoto = ({
   readonly onError: (error: unknown) => void;
 }): { readonly pick: () => void; readonly ui: ReactNode } => {
   const { t } = useTranslation();
-  const [pending, setPending] = useState<PendingPhoto | null>(null);
+  const [pending, setPending] = useState<{
+    readonly file: StagedFile;
+    readonly width: number;
+    readonly height: number;
+  } | null>(null);
   const [center, setCenter] = useState<ImageCropCenter>({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [saving, setSaving] = useState(false);
 
   const close = useCallback(() => {
-    setPending((current) => {
-      if (current) releaseStagedFile(current.file);
+    setPending((cur) => {
+      if (cur) releaseStagedFile(cur.file);
       return null;
     });
     setSaving(false);
@@ -73,21 +91,12 @@ export const useAvatarPhoto = ({
     { title: t("profileUploadPhoto"), multiple: false, accept: "images" },
     useCallback(
       (files: ReadonlyArray<StagedFile>) => {
-        const [file] = files;
-        if (file) void take(file);
+        if (files[0]) void take(files[0]);
       },
       [take],
     ),
   );
 
-  const constrain = (next: ImageCropCenter, nextZoom: number) => {
-    if (!pending) return next;
-    const half = Math.min(pending.width, pending.height) / nextZoom / 2;
-    return {
-      x: Math.min(pending.width - half, Math.max(half, next.x)),
-      y: Math.min(pending.height - half, Math.max(half, next.y)),
-    };
-  };
   const saveCrop = async () => {
     if (!pending || saving) return;
     setSaving(true);
@@ -113,8 +122,8 @@ export const useAvatarPhoto = ({
         {picker.sheet}
         <Dialog
           open={pending !== null}
-          onOpenChange={(open) => {
-            if (!open) close();
+          onOpenChange={(o) => {
+            if (!o) close();
           }}
           title={t("avatarCropTitle")}
           description={t("avatarCropHelp")}
@@ -153,9 +162,16 @@ export const useAvatarPhoto = ({
                 max={3}
                 step={0.01}
                 disabled={saving}
-                onValueChange={(nextZoom) => {
-                  setZoom(nextZoom);
-                  setCenter((current) => constrain(current, nextZoom));
+                onValueChange={(z) => {
+                  setZoom(z);
+                  setCenter((cur) => {
+                    const half =
+                      Math.min(pending.width, pending.height) / z / 2;
+                    return {
+                      x: Math.min(pending.width - half, Math.max(half, cur.x)),
+                      y: Math.min(pending.height - half, Math.max(half, cur.y)),
+                    };
+                  });
                 }}
               />
             </>
@@ -164,4 +180,103 @@ export const useAvatarPhoto = ({
       </>
     ),
   };
+};
+
+const cacheNewer = (
+  kv: KeyValueStorage,
+  npub: string,
+  fetched: ProfileFetchResult,
+) => {
+  const status = fetched.status ?? { content: "", updatedAt: 0 };
+  if (
+    fetched.profile &&
+    fetched.profile.updatedAt > (loadCachedProfile(kv, npub)?.updatedAt ?? -1)
+  )
+    saveCachedProfile(
+      kv,
+      npub,
+      fetched.profile.metadata,
+      fetched.profile.updatedAt,
+    );
+  if (status.updatedAt > (loadCachedStatus(kv, npub)?.updatedAt ?? -1))
+    saveCachedStatus(kv, npub, status.content, status.updatedAt);
+};
+
+export type OwnProfileRead = "reading" | "read" | "failed";
+
+export const useOwnProfileRead = (): {
+  read: OwnProfileRead;
+  retry: () => void;
+} => {
+  const { kv } = useAtomValue(platformAtom);
+  const npub = useAtomValue(currentNpubAtom);
+  const pubkey = useAtomValue(currentPubkeyAtom);
+  const { fetchProfile } = useLinkstrCommands();
+  const linkstrConfig = useAtomValue(linkstrConfigAtom);
+  const setMyProfileMetadata = useAtomSet(myProfileMetadataAtom);
+  const updateMyProfile = useUpdateMyProfile();
+  const [attempt, setAttempt] = useState(0);
+  const [outcome, setOutcome] = useState<{
+    npub: string;
+    read: OwnProfileRead;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!npub || !pubkey) return;
+    let cancelled = false;
+    void fetchProfile(pubkey, { requireStatusAnswer: true }).then((exit) => {
+      if (cancelled) return;
+      if (
+        Exit.isFailure(exit) &&
+        Option.exists(
+          Cause.findErrorOption(exit.cause),
+          (e) => e instanceof LinkstrNotConfigured,
+        )
+      )
+        return;
+      if (Exit.isSuccess(exit)) cacheNewer(kv, npub, exit.value);
+      const profile = loadCachedProfile(kv, npub);
+      const status = loadCachedStatus(kv, npub);
+      if (Exit.isFailure(exit) && !(profile && status)) {
+        setOutcome((prev) =>
+          prev?.npub === npub && prev.read === "read"
+            ? prev
+            : { npub, read: "failed" },
+        );
+        return;
+      }
+      if (profile) {
+        const name = getBestNostrName(profile.metadata);
+        const lnAddress =
+          (profile.metadata.lud16 ?? "").trim() ||
+          (profile.metadata.lud06 ?? "").trim();
+        setMyProfileMetadata(profile.metadata);
+        updateMyProfile({
+          ...(name ? { name } : {}),
+          lnAddress: lnAddress || null,
+          picture: getProfilePictureUrl(profile.metadata),
+        });
+      }
+      if (status) updateMyProfile({ status: status.content || null });
+      setOutcome({ npub, read: "read" });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    attempt,
+    fetchProfile,
+    kv,
+    linkstrConfig,
+    npub,
+    pubkey,
+    setMyProfileMetadata,
+    updateMyProfile,
+  ]);
+
+  const retry = useCallback(() => {
+    setOutcome(null);
+    setAttempt((c) => c + 1);
+  }, []);
+  return { read: outcome?.npub === npub ? outcome.read : "reading", retry };
 };

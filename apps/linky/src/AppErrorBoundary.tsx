@@ -1,25 +1,22 @@
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { RenderFailure } from "./BootScreens";
 import { redactDiagnosticText } from "./platform/bootDiagnosticRedaction";
 import { reportRenderError } from "./platform/bootGuard";
-import { RenderFailure } from "./RenderFailure";
 
-interface AppErrorBoundaryState {
+interface State {
   readonly failed: boolean;
   readonly error: unknown;
 }
 
-/** The Vite app's ErrorBoundary: a render that fails, before or after boot, ends on its error with the diagnostics download. */
 export class AppErrorBoundary extends Component<
   { readonly children: ReactNode },
-  AppErrorBoundaryState
+  State
 > {
-  override state: AppErrorBoundaryState = { failed: false, error: null };
-
-  static getDerivedStateFromError(error: unknown): AppErrorBoundaryState {
+  override state: State = { failed: false, error: null };
+  static getDerivedStateFromError(error: unknown): State {
     return { failed: true, error };
   }
-
   override componentDidCatch(error: unknown, info: ErrorInfo) {
     reportRenderError(error, info.componentStack ?? null);
     reportAppLog({
@@ -33,7 +30,6 @@ export class AppErrorBoundary extends Component<
       },
     });
   }
-
   override render() {
     return this.state.failed ? (
       <RenderFailure error={this.state.error} />

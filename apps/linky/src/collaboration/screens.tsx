@@ -48,8 +48,8 @@ import * as Nav from "../navigation/navigate";
 import * as R from "../navigation/routes";
 import { subscribeAppHidden } from "../platform/appHidden";
 import { releaseStagedFile } from "../platform/pickedFiles";
-import { UnitCyclePressable } from "../wallet/DisplayAmount";
-import { useSingleFlight } from "../wallet/useSingleFlight";
+import { useSingleFlight } from "../wallet/hooks";
+import { UnitCyclePressable } from "../wallet/screens";
 
 const { Button, Icon, ListRow, Row, Stack, Text } = UI;
 const { useAtomValue: useV } = Atom;

@@ -1,5 +1,1 @@
-import { SharedListingScreen } from "../../../../../../src/collaboration/ListingScreen";
-
-export default function SharedListingRoute() {
-  return <SharedListingScreen />;
-}
+export { SharedListingScreen as default } from "../../../../../../src/collaboration/ListingScreen";

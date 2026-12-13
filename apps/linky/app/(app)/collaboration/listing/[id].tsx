@@ -1,5 +1,1 @@
-import { ListingScreen } from "../../../../src/collaboration/ListingScreen";
-
-export default function ListingRoute() {
-  return <ListingScreen />;
-}
+export { ListingScreen as default } from "../../../../src/collaboration/ListingScreen";

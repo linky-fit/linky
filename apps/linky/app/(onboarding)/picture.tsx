@@ -26,10 +26,6 @@ export default function ProfilePicture() {
   const [selfieOpen, setSelfieOpen] = useState(false);
   const photo = useAvatarPhoto({ onSelected: setPhoto, onError: photoFailed });
   if (draft === null) return <Redirect href="/" />;
-  const applySelfie = (dataUrl: string) => {
-    setSelfieOpen(false);
-    setPhoto(dataUrl);
-  };
 
   return (
     <OnboardingStep
@@ -56,7 +52,10 @@ export default function ProfilePicture() {
       {selfieOpen ? (
         <SelfieCapture
           onCancel={() => setSelfieOpen(false)}
-          onCaptured={applySelfie}
+          onCaptured={(dataUrl) => {
+            setSelfieOpen(false);
+            setPhoto(dataUrl);
+          }}
           onError={photoFailed}
         />
       ) : null}

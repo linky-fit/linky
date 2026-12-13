@@ -1,5 +1,1 @@
-import { AdvancedScreen } from "../../src/settings/AdvancedScreen";
-
-export default function AdvancedRoute() {
-  return <AdvancedScreen />;
-}
+export { AdvancedScreen as default } from "../../src/settings/AdvancedScreen";

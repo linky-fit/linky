@@ -11,13 +11,8 @@ import { makeNostrRelays } from "@linky-fit/linky-core/utils/nostrRelays";
 import { useCallback, useMemo } from "react";
 import { leaveApp } from "../platform/leaveApp";
 
-// A denied site that the browser cannot open gives up on its own.
 const leaveAppForDenial = (url: string) => void leaveApp(url).catch(() => {});
 
-/**
- * The LNURL-auth and site login signers: hands their answers to the login
- * dialogs through `loginCommandsAtom` and returns what opens a request.
- */
 export const useLoginSigners = () => {
   const { config } = useAtomValue(platformAtom);
   const { t } = useTranslation();

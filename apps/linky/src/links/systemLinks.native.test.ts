@@ -1,19 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { testTokenText } from "../../test/cashuToken";
 import { ignoreSelfRead, SELF_READ_MS } from "../nfc/selfRead";
-import { listenForSystemLinks } from "./systemLinks.native";
 import { inboundLinks } from "./pendingLinks";
+import { listenForSystemLinks } from "./systemLinks.native";
 
-interface Phone {
-  onUrl: ((event: { url: string }) => void) | null;
-  onTag: ((url: string) => void) | null;
-  readonly clearInitialURL: () => void;
-  readonly clearPendingNfcLink: () => void;
-}
-
-/** What the phone delivers: expo-linking's URLs and the NFC module's text links. */
 const phone = vi.hoisted(
-  (): Phone => ({
+  (): {
+    onUrl: ((e: { url: string }) => void) | null;
+    onTag: ((url: string) => void) | null;
+    readonly clearInitialURL: () => void;
+    readonly clearPendingNfcLink: () => void;
+  } => ({
     onUrl: null,
     onTag: null,
     clearInitialURL: vi.fn(),
@@ -24,8 +21,8 @@ vi.mock("expo", () => ({
   requireNativeModule: () => ({
     getLinkingURL: () => null,
     clearInitialURL: phone.clearInitialURL,
-    addListener: (_: string, listener: (event: { url: string }) => void) => {
-      phone.onUrl = listener;
+    addListener: (_: string, l: (e: { url: string }) => void) => {
+      phone.onUrl = l;
       return { remove: () => {} };
     },
   }),
@@ -38,52 +35,47 @@ vi.mock("expo-notifications", () => ({
 vi.mock("../nfc/nfc.native", () => ({
   pendingNfcLink: () => null,
   clearPendingNfcLink: phone.clearPendingNfcLink,
-  onNfcLink: (listener: (url: string) => void) => {
-    phone.onTag = listener;
+  onNfcLink: (l: (url: string) => void) => {
+    phone.onTag = l;
     return () => {};
   },
 }));
 
 const WRITTEN = `cashu://${testTokenText}`;
-
-let stopListening = () => {};
+let stop = () => {};
 beforeEach(() => {
   vi.useFakeTimers();
   inboundLinks.reset();
-  stopListening = listenForSystemLinks();
+  stop = listenForSystemLinks();
 });
 afterEach(() => {
-  stopListening();
+  stop();
   vi.useRealTimers();
   vi.clearAllMocks();
 });
 
-describe("a link read right after writing it to a tag", () => {
+describe("NFC self-read suppression", () => {
   it.each([
     [
-      "a URI record",
+      "URI record",
       (url: string) => phone.onUrl?.({ url }),
       phone.clearInitialURL,
     ],
     [
-      "a text record",
+      "text record",
       (url: string) => phone.onTag?.(url),
       phone.clearPendingNfcLink,
     ],
-  ])(
-    "from %s is dropped and released for 4 seconds",
-    async (_, read, release) => {
-      ignoreSelfRead(WRITTEN);
-      await vi.advanceTimersByTimeAsync(SELF_READ_MS - 1);
-      read(WRITTEN);
-      expect(inboundLinks.waiting()).toBe(false);
-      expect(release).toHaveBeenCalledOnce();
-
-      await vi.advanceTimersByTimeAsync(1);
-      read(WRITTEN);
-      expect(inboundLinks.waiting()).toBe(true);
-    },
-  );
+  ])("drops %s for 4 seconds then accepts it", async (_, read, release) => {
+    ignoreSelfRead(WRITTEN);
+    await vi.advanceTimersByTimeAsync(SELF_READ_MS - 1);
+    read(WRITTEN);
+    expect(inboundLinks.waiting()).toBe(false);
+    expect(release).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1);
+    read(WRITTEN);
+    expect(inboundLinks.waiting()).toBe(true);
+  });
 
   it("does not hold back another link", () => {
     ignoreSelfRead(WRITTEN);

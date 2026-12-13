@@ -1,5 +1,13 @@
-import type { NewAccountDraft } from "@linky-fit/linky-core/lib/accountSetup";
+import {
+  adoptAccount,
+  type NewAccountDraft,
+} from "@linky-fit/linky-core/lib/accountSetup";
+import type {
+  IdentitySecretsWrite,
+  PlatformPorts,
+} from "@linky-fit/linky-core/platform/ports";
 import { createContext, useContext } from "react";
+import { withTabLock } from "../platform/tabLock";
 
 export interface ProfileDraft extends NewAccountDraft {
   readonly error: string | null;
@@ -15,16 +23,12 @@ export type RestoreResult =
 export interface Onboarding {
   readonly busy: boolean;
   readonly draft: ProfileDraft | null;
-  /** Drafts a new account; false when no seed could be made. */
   readonly createAccount: () => Promise<boolean>;
   readonly setName: (name: string) => void;
   readonly shuffleAvatar: () => void;
-  /** Takes a picked or captured photo, a JPEG `data:` URL uploaded when the profile is confirmed. */
   readonly setPhoto: (dataUrl: string) => void;
   readonly photoFailed: (error: unknown) => void;
-  /** Offers the seed to the password manager, publishes the profile and signs in; the app restarts on success. */
   readonly confirmProfile: () => Promise<void>;
-  /** Signs in with a backup; the app restarts on success. */
   readonly restore: (backup: string) => Promise<RestoreResult>;
 }
 
@@ -35,3 +39,17 @@ export const useOnboarding = (): Onboarding => {
   if (onboarding === null) throw new Error("No OnboardingProvider");
   return onboarding;
 };
+
+export const adoptAccountAlone = (
+  ports: Pick<PlatformPorts, "secrets" | "kv">,
+  secrets: IdentitySecretsWrite,
+  restored: boolean,
+) =>
+  withTabLock("linky.adoptAccount", () =>
+    adoptAccount(ports, secrets, { restored }),
+  );
+
+export const formatTemplate = (
+  template: string,
+  vars: Record<string, string>,
+): string => template.replace(/\{(\w+)\}/g, (_, k: string) => vars[k] ?? "");

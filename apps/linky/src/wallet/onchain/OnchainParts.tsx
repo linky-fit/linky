@@ -37,13 +37,7 @@ import {
 import * as oc from "@linky-fit/onchain-transfer";
 import * as UI from "@linky-fit/ui";
 import { Redirect } from "expo-router";
-import {
-  useCallback,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Keyboard, Linking, Platform } from "react-native";
 import {
   canShareText,
@@ -59,39 +53,13 @@ import {
   useTabsAtBottom,
 } from "../../navigation/navigate";
 import { routePath, upOf } from "../../navigation/routes";
-import { DisplayAmount } from "../DisplayAmount";
-import { useHeldWhile } from "../useHeldWhile";
-import { useSingleFlight } from "../useSingleFlight";
+import { useHeldWhile, useSingleFlight } from "../hooks";
+import { DisplayAmount } from "../screens";
+import { btn, cap, RAW, sbtn } from "../ui";
 import { useObserveOpenTransfer, useOnchainCommands } from "./openTransfer";
 
-type BtnP = Omit<ComponentProps<typeof UI.Button>, "children" | "onPress">;
 const idOf = (r: OnchainTransferRecord) => r.id;
 const openUrl = (url: string) => void Linking.openURL(url).catch(() => {});
-const RAW = {
-  autoCapitalize: "none",
-  autoCorrect: false,
-  spellCheck: false,
-} as const;
-const cap = (
-  s: string,
-  p?: { readonly center?: boolean; readonly testID?: string },
-) => (
-  <UI.Text
-    variant="caption"
-    color="$colorMuted"
-    textAlign={p?.center ? "center" : undefined}
-    testID={p?.testID}
-  >
-    {s}
-  </UI.Text>
-);
-const btn = (label: string, onPress: () => void, p?: BtnP) => (
-  <UI.Button onPress={onPress} {...p}>
-    {label}
-  </UI.Button>
-);
-const sbtn = (label: string, onPress: () => void, p?: BtnP) =>
-  btn(label, onPress, { variant: "secondary", ...p });
 
 export function OnchainTransfersSync() {
   useOnchainTransfersSync(useAtomValue(platformAtom).config.onchainOperator);

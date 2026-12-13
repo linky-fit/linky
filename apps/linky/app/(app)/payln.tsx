@@ -1,5 +1,1 @@
-import { LnAddressPayScreen } from "../../src/wallet/LnAddressPayScreen";
-
-export default function LnAddressPayRoute() {
-  return <LnAddressPayScreen />;
-}
+export { LnAddressPayScreen as default } from "../../src/wallet/LnAddressPayScreen";

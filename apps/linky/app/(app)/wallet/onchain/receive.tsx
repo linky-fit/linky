@@ -1,5 +1,1 @@
-import { OnchainReceiveScreen } from "../../../../src/wallet/onchain/OnchainReceiveScreen";
-
-export default function OnchainReceiveRoute() {
-  return <OnchainReceiveScreen />;
-}
+export { OnchainReceiveScreen as default } from "../../../../src/wallet/onchain/OnchainReceiveScreen";

@@ -9,6 +9,7 @@ import {
   resolveInspectorEmissionEnabled,
   resolveInspectorEnabled,
 } from "@linky-fit/linky-core/inspector/inspectorPrefs";
+import { INSPECTOR_REPORT_PATH } from "@linky-fit/linky-core/inspector/inspectorRows";
 import { createInspectorStore } from "@linky-fit/linky-core/inspector/inspectorStore";
 import {
   makePersistentInspectorLog,
@@ -17,41 +18,54 @@ import {
 import { prepareInspectorRows } from "@linky-fit/linky-core/inspector/prepareRows";
 import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
 import { isRecord } from "@linky-fit/linky-core/utils/unknown";
-import type { DevCollector } from "./devCollector";
 
-/** A value with every `fileName` the sender gave an attachment removed, at any depth. */
-const dropFileNames = (value: unknown): unknown =>
-  Array.isArray(value)
-    ? value.map(dropFileNames)
-    : isRecord(value)
+const dropFileNames = (v: unknown): unknown =>
+  Array.isArray(v)
+    ? v.map(dropFileNames)
+    : isRecord(v)
       ? Object.fromEntries(
-          Object.entries(value)
-            .filter(([key]) => key !== "fileName")
-            .map(([key, field]) => [key, dropFileNames(field)]),
+          Object.entries(v)
+            .filter(([k]) => k !== "fileName")
+            .map(([k, f]) => [k, dropFileNames(f)]),
         )
-      : value;
+      : v;
 
-/** A row as the Expo app keeps it: a chat file's name stays out, as its key and content do. */
-const withoutFileNames = (row: InspectorRow): InspectorRow => ({
-  ...row,
-  payload: dropFileNames(row.payload),
-});
-
-/** This start of the app, so a timeline tells apart rows an earlier start kept. */
 const CLIENT_ID = `app-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
-interface Setup {
-  readonly kv: KeyValuePort;
-  readonly isDev: boolean;
-}
+export const makeDevCollector = (send: typeof fetch = fetch) => {
+  const pending: InspectorRow[] = [];
+  let client = "";
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let backoffUntil = 0;
 
-/**
- * The app's inspector: the live timeline in memory (5 000 rows) and, while
- * the user keeps it, the 24-hour log on the device (25 MB). Rows hold
- * decrypted plaintext, so they leave the device only to a development
- * build's dev server (`devCollector`), and never reach the console; the log
- * lives in storage that logging out erases.
- */
+  const schedule = () => {
+    timer ??= setTimeout(flush, 250);
+  };
+  const flush = () => {
+    timer = null;
+    if (pending.length === 0) return;
+    if (Date.now() < backoffUntil) return schedule();
+    const rows = pending.splice(0);
+    void send(INSPECTOR_REPORT_PATH, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ client, rows }),
+      keepalive: true,
+    }).catch(() => {
+      backoffUntil = Date.now() + 5_000;
+    });
+  };
+
+  return (clientId: string, rows: ReadonlyArray<InspectorRow>): void => {
+    client = clientId;
+    pending.push(...rows);
+    if (pending.length > 1_000) pending.splice(0, pending.length - 1_000);
+    schedule();
+  };
+};
+
+export type DevCollector = ReturnType<typeof makeDevCollector>;
+
 export const makeAppInspector = (
   storage: InspectorLogStorage,
   devCollector: DevCollector | null = null,
@@ -59,15 +73,15 @@ export const makeAppInspector = (
   const store = createInspectorStore();
   const log = makePersistentInspectorLog(storage);
   const listeners = new Set<() => void>();
-  let setup: Setup | null = null;
+  let setup: { readonly kv: KeyValuePort; readonly isDev: boolean } | null =
+    null;
   let live = false;
   let logs = false;
 
-  const notify = () => listeners.forEach((listener) => listener());
+  const notify = () => listeners.forEach((l) => l());
   const emitting = () =>
     setup !== null && resolveInspectorEmissionEnabled(setup.isDev, live, logs);
 
-  /** The rows the log kept from earlier starts, put back on the timeline in client batches. */
   const restoreKeptRows = async () => {
     const kept = await log.rows();
     let batchClient: string | null = null;
@@ -80,16 +94,17 @@ export const makeAppInspector = (
       batchClient = row.client;
       batch.push(row);
     }
-    if (batchClient !== null && batch.length > 0) {
+    if (batchClient !== null && batch.length > 0)
       store.append(batchClient, batch);
-    }
   };
 
   return {
     store,
     log,
-    /** Reads the user's choices; until then nothing is recorded. */
-    configure: (next: Setup) => {
+    configure: (next: {
+      readonly kv: KeyValuePort;
+      readonly isDev: boolean;
+    }) => {
       setup = next;
       live = resolveInspectorEnabled(
         readInspectorPreference(next.kv.getItem(INSPECTOR_ENABLED_STORAGE_KEY)),
@@ -126,7 +141,10 @@ export const makeAppInspector = (
       enabled: emitting,
       report: (rows) => {
         if (rows.length === 0 || !emitting()) return;
-        const prepared = prepareInspectorRows(rows).map(withoutFileNames);
+        const prepared = prepareInspectorRows(rows).map((r) => ({
+          ...r,
+          payload: dropFileNames(r.payload),
+        }));
         if (live) store.append(CLIENT_ID, prepared);
         if (logs) log.append(CLIENT_ID, prepared);
         devCollector?.(CLIENT_ID, prepared);

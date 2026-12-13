@@ -1,5 +1,1 @@
-import { ReceiveMethodScreen } from "../../../src/wallet/ReceiveMethodScreen";
-
-export default function SettingsReceiveMethodRoute() {
-  return <ReceiveMethodScreen />;
-}
+export { ReceiveMethodScreen as default } from "../../../src/wallet/ReceiveMethodScreen";

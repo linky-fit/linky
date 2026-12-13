@@ -20,15 +20,15 @@ import * as UI from "@linky-fit/ui";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { LoginOverlay } from "../login/LoginOverlays";
 import { useNavigate } from "../navigation/navigate";
-import { DisplayAmount } from "./DisplayAmount";
-import { useLoadedBalance } from "./useBalance";
 import {
   mintMoveOfferAtom,
+  useLoadedBalance,
   useReplanMintMoveOffer,
+  useSingleFlight,
+  useWalletCommands,
   type MintMoveOffer,
-} from "./useMintMoveOffer";
-import { useSingleFlight } from "./useSingleFlight";
-import { useWalletCommands } from "./useWalletCommands";
+} from "./hooks";
+import { DisplayAmount } from "./screens";
 
 const remainingLifetime = (sec: number | null) => {
   if (sec === null || !Number.isFinite(sec) || sec < 0 || sec >= 300)

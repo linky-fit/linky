@@ -5,7 +5,6 @@ import { redactDiagnosticText } from "./platform/bootDiagnosticRedaction";
 import { deviceLanguage } from "./platform/deviceLanguage";
 import { restartApp } from "./platform/restart";
 
-/** A phone's boot shows only its loading screen or its failure. */
 export function BootNotice({
   status,
 }: {
@@ -20,7 +19,6 @@ export function BootNotice({
   );
 }
 
-// Shown before the registry holds the language preference, so it speaks the device's language.
 export function BootFailure({ error }: { readonly error: string }) {
   const prefix = deviceLanguage().slice(0, 2).toLowerCase();
   const copy = translations[isLang(prefix) ? prefix : "en"];

@@ -1,5 +1,1 @@
-import { BankPaymentNewScreen } from "../../../../src/proxy/BankPaymentScreens";
-
-export default function BankPaymentNewRoute() {
-  return <BankPaymentNewScreen />;
-}
+export { BankPaymentNewScreen as default } from "../../../../src/proxy/BankPaymentScreens";

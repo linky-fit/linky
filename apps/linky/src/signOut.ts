@@ -9,19 +9,12 @@ import {
 } from "./beacon/identityChange";
 import { forgetInboundLinks } from "./links/forgetInboundLinks";
 import { wipeDeviceData } from "./platform/deviceData";
-import { forgetPushRegistration } from "./push/forgetPushRegistration";
 import {
   SIGN_OUT_WALLET_WORK_WAIT_MS,
   walletWorkSettlesWithin,
 } from "./platform/walletWork";
+import { forgetPushRegistration } from "./push/forgetPushRegistration";
 
-/**
- * Logs out and restarts into the erasing of this device's data, which
- * finishes before the next start reads the session; rejects when the logout
- * could not begin. Running wallet work finishes first: a restarting app
- * refuses new leases, and a move between mints takes one between its melt and
- * its claim.
- */
 export const signOut = async (
   registry: AtomRegistry.AtomRegistry,
 ): Promise<void> => {

@@ -1,5 +1,1 @@
-import { ChatStorageScreen } from "../../../src/settings/ChatStorageScreen";
-
-export default function ChatStorageRoute() {
-  return <ChatStorageScreen />;
-}
+export { ChatStorageScreen as default } from "../../../src/settings/ChatStorageScreen";

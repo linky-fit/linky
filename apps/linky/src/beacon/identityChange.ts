@@ -7,31 +7,21 @@ import { beaconStore, stopNativeBeaconConfirmed } from "./beaconStore";
 
 let changing = false;
 const listeners = new Set<() => void>();
-
-/** Set while this launch is changing the identity; the key table stops deriving keys for it. */
-export const isIdentityChanging = (): boolean => changing;
-
 const setChanging = (next: boolean): void => {
   changing = next;
-  for (const listener of listeners) listener();
+  for (const l of listeners) l();
 };
 
-/** The identity change did not happen and this launch stays on its identity: the key table runs again and the beacon waits for its switch. */
+export const isIdentityChanging = (): boolean => changing;
 export const identityChangeAbandoned = (): void => {
   beaconStore.abandonIdentityChange();
   setChanging(false);
 };
-
 export const subscribeIdentityChanging = (listener: () => void) => {
   listeners.add(listener);
   return () => void listeners.delete(listener);
 };
 
-/**
- * Stops the beacon before the device changes identity and waits for native to
- * settle the stop, then forgets the identity's cached beacon keys. False when
- * native failed or never answered: the identity change must not go ahead.
- */
 export const stopBeaconBeforeIdentityChange = async (
   kv: KeyValueStorage,
 ): Promise<boolean> => {
@@ -51,8 +41,6 @@ export const stopBeaconBeforeIdentityChange = async (
 };
 
 const CachedOwner = Schema.NullOr(Schema.Struct({ owner: Schema.String }));
-
-/** At start, before the beacon reads it: drops a key cache another identity left, which a key-table update could write back before the restart. */
 export const forgetOtherIdentitysBeaconKeys = (
   kv: KeyValueStorage,
   pubkey: string | null,

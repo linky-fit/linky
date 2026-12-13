@@ -1,11 +1,7 @@
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { Button, CameraPreview, Dialog, MediaFrame, Row } from "@linky-fit/ui";
-import React from "react";
+import { useEffect, useRef, useState } from "react";
 import { AVATAR_SIZE_PX } from "../platform/avatarCrop";
-
-const stopStream = (stream: MediaStream) => {
-  stream.getTracks().forEach((track) => track.stop());
-};
 
 export interface SelfieCaptureProps {
   readonly onCancel: () => void;
@@ -13,21 +9,23 @@ export interface SelfieCaptureProps {
   readonly onError: (error: unknown) => void;
 }
 
-/** The Vite app's selfie: the front camera through getUserMedia, mirrored and cropped to the square avatar on a canvas. */
+const stopStream = (s: MediaStream | null) => {
+  s?.getTracks().forEach((t) => t.stop());
+};
+
 export function SelfieCapture({
   onCancel,
   onCaptured,
   onError,
-}: SelfieCaptureProps): React.ReactElement {
+}: SelfieCaptureProps) {
   const { t } = useTranslation();
-  const videoRef = React.useRef<HTMLVideoElement | null>(null);
-  const streamRef = React.useRef<MediaStream | null>(null);
-  const [isReady, setIsReady] = React.useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const [isReady, setIsReady] = useState(false);
 
-  React.useEffect(() => {
+  useEffect(() => {
     let cancelled = false;
-
-    const start = async () => {
+    void (async () => {
       const media = navigator.mediaDevices;
       if (!media?.getUserMedia) {
         onError(new Error(t("scanCameraError")));
@@ -39,29 +37,23 @@ export function SelfieCapture({
           audio: false,
           video: { facingMode: { ideal: "user" } },
         });
-        if (cancelled) {
-          stopStream(stream);
-          return;
-        }
+        if (cancelled) return stopStream(stream);
         streamRef.current = stream;
-        const video = videoRef.current;
-        if (video) {
-          video.srcObject = stream;
-          await video.play();
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play();
         }
         setIsReady(true);
-      } catch (error) {
-        if (cancelled) return;
-        onError(error);
-        onCancel();
+      } catch (e) {
+        if (!cancelled) {
+          onError(e);
+          onCancel();
+        }
       }
-    };
-
-    void start();
-
+    })();
     return () => {
       cancelled = true;
-      if (streamRef.current) stopStream(streamRef.current);
+      stopStream(streamRef.current);
       streamRef.current = null;
     };
   }, [onCancel, onError, t]);
@@ -71,16 +63,11 @@ export function SelfieCapture({
     if (!video || !isReady) return;
     const side = Math.min(video.videoWidth, video.videoHeight);
     if (!side) return;
-
     const canvas = document.createElement("canvas");
     canvas.width = AVATAR_SIZE_PX;
     canvas.height = AVATAR_SIZE_PX;
     const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      onError(new Error("Canvas not available"));
-      return;
-    }
-    // Mirror horizontally so the saved selfie matches the mirrored preview.
+    if (!ctx) return onError(new Error("Canvas not available"));
     ctx.translate(AVATAR_SIZE_PX, 0);
     ctx.scale(-1, 1);
     ctx.drawImage(
@@ -100,8 +87,8 @@ export function SelfieCapture({
   return (
     <Dialog
       open
-      onOpenChange={(open) => {
-        if (!open) onCancel();
+      onOpenChange={(o) => {
+        if (!o) onCancel();
       }}
       title={t("onboardingTakePhoto")}
       actions={

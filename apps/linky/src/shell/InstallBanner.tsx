@@ -17,12 +17,10 @@ import { useInstallPwaBanner } from "../platform/useInstallPwaBanner.web";
 
 const device = { native: false, devicePlatform: browserDevicePlatform };
 
-/** The Vite app's install banner: how to add Linky to the home screen, with the browser's own prompt where it has one. */
 export function InstallBanner() {
   const { t } = useTranslation();
   const banner = useInstallPwaBanner(device);
   if (!banner.visible) return null;
-
   const dismiss = () => {
     reportAppLog({
       tag: "installBanner.dismissed",
@@ -39,12 +37,11 @@ export function InstallBanner() {
     });
     void banner.install();
   };
-
   return (
     <Sheet
       open
-      onOpenChange={(open) => {
-        if (!open) dismiss();
+      onOpenChange={(o) => {
+        if (!o) dismiss();
       }}
       title={t("installPwaTitle")}
     >
@@ -71,9 +68,7 @@ export function InstallBanner() {
             ) : null}
           </Row>
         </Card>
-
         <Text color="$colorMuted">{t(banner.intro)}</Text>
-
         {banner.canPromptNative ? null : (
           <>
             <Divider />
@@ -99,7 +94,6 @@ export function InstallBanner() {
             </Stack>
           </>
         )}
-
         <Button variant="secondary" onPress={dismiss}>
           {t("installPwaDismiss")}
         </Button>

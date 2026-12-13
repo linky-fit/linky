@@ -38,18 +38,17 @@ import * as U from "@linky-fit/ui";
 import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Redirect } from "expo-router";
-import { useEffect, useMemo, useState, type ComponentProps } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { readClipboardText, useCopyText } from "../../contacts/clipboard";
 import { AppScreen } from "../../navigation/AppScreen";
 import { useNavigate, useRoute, useRouteItem } from "../../navigation/navigate";
 import { routePath, upOf } from "../../navigation/routes";
 import { presetMints } from "../../platform/config";
-import { AmountKeypad } from "../AmountKeypad";
-import { useWalletTokens } from "../tokens/useWalletTokens";
+import { useSingleFlight, useWalletTokens } from "../hooks";
+import { AmountKeypad } from "../screens";
+import { btn as b, cap, kv, RAW, sbtn as sb } from "../ui";
 import { useLinkshuCommands } from "../useLinkshuCommands";
-import { useSingleFlight } from "../useSingleFlight";
 
-type BtnP = Omit<ComponentProps<typeof U.Button>, "children" | "onPress">;
 type Est = {
   move: MintMove;
   sourceBalance: number;
@@ -63,44 +62,9 @@ const BADGE: Record<mu.MintBadgeKind, I18nKey> = {
 };
 const R_MINTS = { kind: "mints" } as const;
 const R_NEW = { kind: "mintNew" } as const;
-const RAW = {
-  autoCapitalize: "none",
-  autoCorrect: false,
-  spellCheck: false,
-} as const;
 const id = (m: string) => m;
 const sat = (n: number, lang: string) =>
   formatDisplayAmountText(n, { displayCurrency: "sat", fiatRates: null, lang });
-const cap = (s: string, center?: boolean) => (
-  <U.Text
-    variant="caption"
-    color="$colorMuted"
-    textAlign={center ? "center" : undefined}
-  >
-    {s}
-  </U.Text>
-);
-const kv = (
-  title: string,
-  value: string,
-  testID?: string,
-  icon?: U.IconName,
-) => (
-  <U.ListRow
-    key={title}
-    title={title}
-    value={value}
-    testID={testID}
-    icon={icon}
-  />
-);
-const b = (l: string, on: () => unknown, p?: BtnP) => (
-  <U.Button onPress={() => void on()} {...p}>
-    {l}
-  </U.Button>
-);
-const sb = (l: string, on: () => unknown, p?: BtnP) =>
-  b(l, on, { variant: "secondary", ...p });
 
 const useListedMints = () => {
   const { mainMintUrl } = useAtomValue(platformAtom).config;

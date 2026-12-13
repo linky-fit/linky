@@ -1,63 +1,70 @@
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { Icon, Stack, Text } from "@linky-fit/ui";
 import { Camera, CameraView } from "expo-camera";
 import { useEffect, useState } from "react";
 import { Platform, StyleSheet } from "react-native";
-import type { ScanCameraProps } from "./scanCameraProps";
-import { ScanCameraNotice } from "./ScanCameraNotice";
+import type { ScanCameraProps } from "./useScanner";
 
-type CameraState = "asking" | "granted" | "denied" | "failed";
-
-/** The back camera through expo-camera's barcode scanner, after the system's permission prompt. */
 export function ScanCamera({ active, onCode }: ScanCameraProps) {
   const { t } = useTranslation();
-  const [state, setState] = useState<CameraState>("asking");
+  const [state, setState] = useState<
+    "asking" | "granted" | "denied" | "failed"
+  >("asking");
   const [done, setDone] = useState(false);
 
   useEffect(() => {
-    let active = true;
+    let alive = true;
     void (async () => {
-      const current = await Camera.getCameraPermissionsAsync();
-      // Asked once per opening: Android keeps `canAskAgain` after one denial.
-      const answer =
-        current.granted || !current.canAskAgain
-          ? current
+      const cur = await Camera.getCameraPermissionsAsync();
+      const ans =
+        cur.granted || !cur.canAskAgain
+          ? cur
           : await Camera.requestCameraPermissionsAsync();
-      if (active) setState(answer.granted ? "granted" : "denied");
+      if (alive) setState(ans.granted ? "granted" : "denied");
     })().catch(() => {
-      if (active) setState("failed");
+      if (alive) setState("failed");
     });
     return () => {
-      active = false;
+      alive = false;
     };
   }, []);
 
   if (state === "asking" || !active) return null;
-  if (state === "denied")
+  if (state !== "granted")
     return (
-      <ScanCameraNotice
-        message={t(
-          Platform.OS === "ios"
-            ? "scanPermissionDeniedIos"
-            : "scanPermissionDeniedAndroid",
-        )}
-      />
+      <Stack
+        flex={1}
+        justifyContent="center"
+        alignItems="center"
+        gap="$sm"
+        padding="$xl"
+        role="alert"
+        testID="scan-camera-notice"
+      >
+        <Icon name="Camera" size="lg" color="$colorMuted" />
+        <Text textAlign="center" color="$colorMuted">
+          {t(
+            state === "failed"
+              ? "scanCameraError"
+              : Platform.OS === "ios"
+                ? "scanPermissionDeniedIos"
+                : "scanPermissionDeniedAndroid",
+          )}
+        </Text>
+      </Stack>
     );
-  if (state === "failed")
-    return <ScanCameraNotice message={t("scanCameraError")} />;
   return (
     <CameraView
       style={StyleSheet.absoluteFill}
       facing="back"
       barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-      // Unset once the scan has its result, so the native scanner stops reporting.
       onBarcodeScanned={
         done
           ? undefined
-          : ({ data }) => {
-              void onCode(data).then((finished) => {
-                if (finished) setDone(true);
-              });
-            }
+          : ({ data }) =>
+              void onCode(data).then((ok) => {
+                if (ok) setDone(true);
+              })
       }
       onMountError={() => setState("failed")}
     />

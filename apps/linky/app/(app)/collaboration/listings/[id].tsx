@@ -1,5 +1,1 @@
-import { ListingEditScreen } from "../../../../src/collaboration/ListingFormScreen";
-
-export default function ListingEditRoute() {
-  return <ListingEditScreen />;
-}
+export { ListingEditScreen as default } from "../../../../src/collaboration/ListingFormScreen";

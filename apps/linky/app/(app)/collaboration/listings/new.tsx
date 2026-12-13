@@ -1,5 +1,1 @@
-import { ListingNewScreen } from "../../../../src/collaboration/ListingFormScreen";
-
-export default function ListingNewRoute() {
-  return <ListingNewScreen />;
-}
+export { ListingNewScreen as default } from "../../../../src/collaboration/ListingFormScreen";

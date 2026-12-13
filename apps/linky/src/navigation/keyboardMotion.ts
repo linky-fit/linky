@@ -1,11 +1,16 @@
 import type { RevealProgress } from "@linky-fit/ui";
-
-// The browser resizes the page for its keyboard instead of animating the app's layout.
-export const useKeyboardMoving = (): boolean => false;
+import type { Route } from "./routes";
 
 const noop = () => {};
-
+export const useKeyboardMoving = (): boolean => false;
 export const useKeyboardRevealSync = (): {
   readonly progress: RevealProgress | undefined;
   readonly arm: () => void;
-} => ({ progress: undefined, arm: noop });
+} => ({
+  progress: undefined,
+  arm: noop,
+});
+export const useBackFallback = (_from: Route, _onBack?: () => void): void => {
+  void _from;
+  void _onBack;
+};

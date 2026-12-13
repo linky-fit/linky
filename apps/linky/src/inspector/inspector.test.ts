@@ -19,8 +19,8 @@ const memoryStorage = (): InspectorLogStorage => {
   return {
     load: async () => [...rows.values()],
     apply: async ({ appendedRows, deletedRows }) => {
-      for (const deleted of deletedRows) rows.delete(deleted.id);
-      for (const appended of appendedRows) rows.set(appended.id, appended);
+      for (const d of deletedRows) rows.delete(d.id);
+      for (const a of appendedRows) rows.set(a.id, a);
     },
     clear: async () => rows.clear(),
   };
@@ -30,25 +30,15 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("makeAppInspector", () => {
-  it("is off in a release build until the user turns it on, and keeps the choice", () => {
+  it("is off in release until enabled, truncates large payloads, and strips fileName at any depth", () => {
     const { kv, items } = memoryKv();
     const inspector = makeAppInspector(memoryStorage());
     inspector.configure({ kv, isDev: false });
     expect(inspector.sink.enabled()).toBe(false);
     inspector.setLiveEnabled(true);
     expect(items.get("linky.inspector_enabled")).toBe("true");
-    inspector.sink.report([row("send", { text: "x".repeat(20_000) })]);
-    const [kept] = inspector.store.query().rows;
-    expect(kept?.tag).toBe("send");
-    expect(JSON.stringify(kept?.payload).length).toBeLessThan(11_000);
-  });
-
-  it("keeps a chat file's name out of every row, at any depth", () => {
-    const { kv } = memoryKv();
-    const inspector = makeAppInspector(memoryStorage());
-    inspector.configure({ kv, isDev: false });
-    inspector.setLiveEnabled(true);
     inspector.sink.report([
+      row("send", { text: "x".repeat(20_000) }),
       row("chat.sendImage", {
         params: {
           image: { fileName: "invoice.pdf", fileType: "application/pdf" },
@@ -56,8 +46,10 @@ describe("makeAppInspector", () => {
         list: [{ fileName: "a.png", size: 1 }],
       }),
     ]);
-    const [kept] = inspector.store.query().rows;
-    expect(kept?.payload).toEqual({
+    const [first, second] = inspector.store.query().rows;
+    expect(first?.tag).toBe("send");
+    expect(JSON.stringify(first?.payload).length).toBeLessThan(11_000);
+    expect(second?.payload).toEqual({
       params: { image: { fileType: "application/pdf" } },
       list: [{ size: 1 }],
     });

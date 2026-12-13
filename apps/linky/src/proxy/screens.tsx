@@ -46,10 +46,12 @@ import * as Spd from "../platform/spdPayment";
 import type { StagedFile } from "../platform/stagedFile";
 import { useNotificationsSwitch } from "../push/useNotificationsSwitch";
 import { ScanButton } from "../scan/ScanButton";
-import { DisplayAmount } from "../wallet/DisplayAmount";
-import { useLoadedBalance } from "../wallet/useBalance";
-import { useSingleFlight } from "../wallet/useSingleFlight";
-import { useWalletCommands } from "../wallet/useWalletCommands";
+import {
+  useLoadedBalance,
+  useSingleFlight,
+  useWalletCommands,
+} from "../wallet/hooks";
+import { DisplayAmount } from "../wallet/screens";
 import { useNowSec, useObserveOpenOffer } from "./openOffer";
 
 const { Button: B, ListRow: LRw, Notice, Pill, Row, Stack, Text: Tx } = UI;

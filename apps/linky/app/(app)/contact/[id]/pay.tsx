@@ -1,5 +1,1 @@
-import { ContactPayScreen } from "../../../../src/wallet/ContactPayScreen";
-
-export default function ContactPayRoute() {
-  return <ContactPayScreen />;
-}
+export { ContactPayScreen as default } from "../../../../src/wallet/ContactPayScreen";

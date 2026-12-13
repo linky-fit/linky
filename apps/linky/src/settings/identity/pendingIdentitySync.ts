@@ -9,7 +9,6 @@ import {
 } from "./storedIdentitySwitch";
 
 export const finishedIdentitySwitchAtom = Atom.keepAlive(Atom.make(false));
-
 export const syncFinishedIdentitySwitch = (
   registry: AtomRegistry.AtomRegistry,
   identity: SyncedIdentityWrite,
@@ -17,7 +16,7 @@ export const syncFinishedIdentitySwitch = (
   registry.set(finishedIdentitySwitchAtom, true);
   void syncPendingIdentitySwitch(deviceSecretStore, identity, (id) =>
     Effect.runPromise(AtomRegistry.getResult(registry, identityRepositoryAtom))
-      .then((repo) => runWrite(repo.set(id)))
+      .then((r) => runWrite(r.set(id)))
       .then(
         (r) => r.ok,
         () => false,

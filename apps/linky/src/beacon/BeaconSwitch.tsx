@@ -1,6 +1,14 @@
-import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
+import type { ContactId } from "@linky-fit/linksync";
+import { useAtomValue } from "@linky-fit/linkstr-react";
+import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 import type { UseBeacon } from "@linky-fit/linky-core/react/beacon/useBeacon";
+import {
+  useBeaconController,
+  useBeaconKeyTable,
+  type BeaconKeyTableSource,
+} from "@linky-fit/linky-core/react/beacon/useBeaconController";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
 import {
   Button,
   Dialog,
@@ -12,13 +20,32 @@ import {
   Text,
   type IconName,
 } from "@linky-fit/ui";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { Platform } from "react-native";
-import { beaconStatusText } from "./beaconStatusText";
+import { useNavigate } from "../navigation/navigate";
+import { beaconStore } from "./beaconStore";
+import {
+  isIdentityChanging,
+  subscribeIdentityChanging,
+} from "./identityChange";
 import { useBeacon } from "./useBeacon";
 
-/** Where the beacon is offered; the intro leads with what it does there. */
 export type BeaconContext = "cash" | "contacts";
+
+const beaconStatusText = (
+  { enabled, permission, status, keyCount }: UseBeacon,
+  t: Translate,
+): string => {
+  if (!enabled) return t("beaconStatusOff");
+  if (permission !== "granted") return t("beaconStatusPermissionNeeded");
+  if (!status.bluetoothOn || status.error === "bluetooth_unavailable")
+    return t("beaconStatusBluetoothOff");
+  if (!status.running || status.error?.startsWith("advertise_failed_"))
+    return t("beaconStatusNotBroadcasting");
+  return keyCount === 1
+    ? t("beaconStatusBroadcastingOne")
+    : t("beaconStatusBroadcastingOther").replace("{count}", String(keyCount));
+};
 
 const beaconIntroPoints = (
   context: BeaconContext,
@@ -92,42 +119,35 @@ function BeaconIntro({
   );
 }
 
-// Each place offers to turn the beacon on once per app session, not on every visit.
 const beaconOffered = new Set<BeaconContext>();
 
-/** The intro's state: open when the screen offers the beacon, or before the first switch-on. */
 const useBeaconIntro = (
   beacon: UseBeacon,
   context: BeaconContext,
   offerOnMount: boolean,
 ) => {
   const [introOpen, setIntroOpen] = useState(false);
-
   useEffect(() => {
     if (!offerOnMount || beacon.enabled || beaconOffered.has(context)) return;
     beaconOffered.add(context);
     setIntroOpen(true);
-    // Only the first render decides; the switch itself reacts to later changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const setEnabled = (enabled: boolean) => {
-    if (enabled && !beacon.introSeen) {
-      setIntroOpen(true);
-      return;
-    }
-    void beacon.setEnabled(enabled);
+  return {
+    introOpen,
+    setEnabled: (enabled: boolean) => {
+      if (enabled && !beacon.introSeen) setIntroOpen(true);
+      else void beacon.setEnabled(enabled);
+    },
+    turnOn: () => {
+      setIntroOpen(false);
+      beacon.markIntroSeen();
+      void beacon.setEnabled(true);
+    },
+    close: () => setIntroOpen(false),
   };
-  const turnOn = () => {
-    setIntroOpen(false);
-    beacon.markIntroSeen();
-    void beacon.setEnabled(true);
-  };
-  const close = () => setIntroOpen(false);
-  return { introOpen, setEnabled, turnOn, close };
 };
 
-/** Offers the beacon once per session when the screen opens with it off; renders nothing besides the intro. */
 export function BeaconOffer({ context }: { readonly context: BeaconContext }) {
   const intro = useBeaconIntro(useBeacon(), context, true);
   return (
@@ -140,11 +160,6 @@ export function BeaconOffer({ context }: { readonly context: BeaconContext }) {
   );
 }
 
-/**
- * The beacon switch; the intro shows before the first switch-on, and with
- * `offerOnMount` also once per session when the screen opens with it off.
- * Permissions are asked only when the user turns it on.
- */
 export function BeaconSwitchSection({
   offerOnMount = false,
 }: {
@@ -187,4 +202,33 @@ export function BeaconSwitchSection({
       />
     </Stack>
   );
+}
+
+const LIFETIME = { keepRunningOnUnmount: true } as const;
+
+function BeaconKeyTable({ source }: { readonly source: BeaconKeyTableSource }) {
+  useBeaconKeyTable(beaconStore, source, LIFETIME);
+  return null;
+}
+
+export function BeaconController() {
+  const currentNsec = useAtomValue(currentNsecAtom) ?? "";
+  const { push } = useNavigate();
+  const openChat = useCallback(
+    (id: ContactId) => push({ kind: "chat", id }),
+    [push],
+  );
+  const keyTable = useBeaconController(
+    beaconStore,
+    currentNsec,
+    openChat,
+    LIFETIME,
+  );
+  const identityChanging = useSyncExternalStore(
+    subscribeIdentityChanging,
+    isIdentityChanging,
+  );
+  return keyTable && !identityChanging ? (
+    <BeaconKeyTable source={keyTable} />
+  ) : null;
 }

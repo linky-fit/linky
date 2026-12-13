@@ -1,5 +1,14 @@
-import { RegistryContext, useAtomValue } from "@linky-fit/linkstr-react";
-import { UIProvider, themes } from "@linky-fit/ui";
+import { RegistryContext } from "@linky-fit/linkstr-react";
+import { diag } from "@linky-fit/linky-core/diagnostics/diagnosticsLog";
+import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import {
+  Button,
+  Screen,
+  Stack as UiStack,
+  Text,
+  UIProvider,
+  themes,
+} from "@linky-fit/ui";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useLayoutEffect } from "react";
@@ -10,20 +19,18 @@ import { boot, type Booted } from "../src/boot";
 import { bootColorModePreference } from "../src/bootColorMode";
 import { BootNotice } from "../src/BootScreens";
 import { setBootStatus, useBootStatus } from "../src/bootStatus";
+import { useResolvedColorMode } from "../src/colorMode";
 import { useE2eRegistry } from "../src/e2e/hooks";
-import { colorModePreferenceAtom } from "../src/colorMode";
-import { AppLanguage } from "../src/settings/AppLanguage";
 import { useManrope } from "../src/fonts";
 import { HydrationGate } from "../src/HydrationGate";
-import { diag } from "@linky-fit/linky-core/diagnostics/diagnosticsLog";
-import { failBootstrap, signalAppMounted } from "../src/platform/bootGuard";
 import { KeyboardRoot } from "../src/navigation/keyboard";
+import { failBootstrap, signalAppMounted } from "../src/platform/bootGuard";
 import { DesktopSafeArea } from "../src/platform/DesktopSafeArea";
 import { GestureRoot } from "../src/platform/GestureRoot";
-import { SecretsUnavailableScreen } from "../src/SecretsUnavailableScreen";
+import { restartApp } from "../src/platform/restart";
+import { AppLanguage } from "../src/settings/AppLanguage";
 import { TopEdgeColor } from "../src/shell/TopEdgeColor";
 
-// Started once per JS context, before the first render asks for it.
 boot().then((booted) => {
   if (booted) setBootStatus({ _tag: "Booted", booted });
 }, failBootstrap);
@@ -40,7 +47,6 @@ export default function RootLayout() {
   );
   return (
     <AppErrorBoundary>
-      {/* Expo Router gives the web zero insets; this provider measures env(safe-area-inset-*). */}
       {Platform.OS === "web" ? (
         <SafeAreaProvider>{root}</SafeAreaProvider>
       ) : (
@@ -52,11 +58,10 @@ export default function RootLayout() {
 
 function Root() {
   const systemMode = useColorScheme() === "dark" ? "dark" : "light";
-  const bootPreference = bootColorModePreference();
-  const bootMode = bootPreference === "auto" ? systemMode : bootPreference;
+  const pref = bootColorModePreference();
+  const bootMode = pref === "auto" ? systemMode : pref;
   const [fontsLoaded, fontError] = useManrope();
   const status = useBootStatus();
-
   if (fontError)
     return (
       <UIProvider mode={bootMode}>
@@ -78,44 +83,53 @@ function Root() {
   );
 }
 
+function SecretsUnavailable() {
+  const { t } = useTranslation();
+  return (
+    <Screen flex={1} justifyContent="center" gap="$lg">
+      <UiStack gap="$xs">
+        <Text variant="heading">{t("secretsUnavailableTitle")}</Text>
+        <Text color="$colorMuted">{t("secretsUnavailableBody")}</Text>
+      </UiStack>
+      <Button onPress={restartApp}>{t("secretsUnavailableRetry")}</Button>
+    </Screen>
+  );
+}
+
 function App({ booted }: { readonly booted: Booted }) {
   useE2eRegistry();
   useLayoutEffect(() => {
     diag("boot.appMounted");
     signalAppMounted();
   }, []);
-  const systemMode = useColorScheme() === "dark" ? "dark" : "light";
-  const preference = useAtomValue(colorModePreferenceAtom);
-  const mode = preference === "auto" ? systemMode : preference;
+  const mode = useResolvedColorMode();
   const signedIn = booted.session._tag === "SignedIn";
-  if (booted.session._tag === "SecretsUnavailable")
-    return (
-      <UIProvider mode={mode}>
-        <StatusBar style={mode === "dark" ? "light" : "dark"} />
-        <TopEdgeColor color={themes[mode].background} />
-        <SecretsUnavailableScreen />
-      </UIProvider>
-    );
   return (
     <UIProvider mode={mode}>
       <StatusBar style={mode === "dark" ? "light" : "dark"} />
       <TopEdgeColor color={themes[mode].background} />
-      <AppLanguage />
-      <HydrationGate active={booted.awaitingHydration}>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: themes[mode].background },
-          }}
-        >
-          <Stack.Protected guard={signedIn}>
-            <Stack.Screen name="(app)" />
-          </Stack.Protected>
-          <Stack.Protected guard={!signedIn}>
-            <Stack.Screen name="(onboarding)" />
-          </Stack.Protected>
-        </Stack>
-      </HydrationGate>
+      {booted.session._tag === "SecretsUnavailable" ? (
+        <SecretsUnavailable />
+      ) : (
+        <>
+          <AppLanguage />
+          <HydrationGate active={booted.awaitingHydration}>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                contentStyle: { backgroundColor: themes[mode].background },
+              }}
+            >
+              <Stack.Protected guard={signedIn}>
+                <Stack.Screen name="(app)" />
+              </Stack.Protected>
+              <Stack.Protected guard={!signedIn}>
+                <Stack.Screen name="(onboarding)" />
+              </Stack.Protected>
+            </Stack>
+          </HydrationGate>
+        </>
+      )}
     </UIProvider>
   );
 }
