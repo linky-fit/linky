@@ -644,6 +644,7 @@ export const de = {
     "Das Token wird zum leichteren Scannen in {frames} Teilen gesendet. Halte die Kamera darauf, bis es vollständig ist.",
   chatIdentityChangedNotice: "Meine Identität hat sich geändert.",
   chatPlaceholder: "Nachricht",
+  chatDoesNotAcceptMessages: "Dieses Profil nimmt keine Nachrichten an.",
   chatMissingContactNpub: "npub des Kontakts fehlt.",
   chatUnknownContactWarning:
     "Dieser Kontakt ist noch nicht gespeichert. Du kannst ihn hinzufügen, blockieren oder den Chat löschen.",

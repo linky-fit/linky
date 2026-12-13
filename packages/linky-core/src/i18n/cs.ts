@@ -633,6 +633,7 @@ export const cs = {
     "Token se pro snazší skenování posílá po částech ({frames}). Podrž na něm kameru, dokud se nenačte celý.",
   chatIdentityChangedNotice: "Došlo ke změně mojí identity.",
   chatPlaceholder: "Zpráva",
+  chatDoesNotAcceptMessages: "Tento profil nepřijímá zprávy.",
   chatMissingContactNpub: "Chybí npub u kontaktu.",
   chatUnknownContactWarning:
     "Tento kontakt zatím nemáte uložený. Můžete ho přidat, zablokovat nebo smazat tento chat.",

@@ -626,6 +626,7 @@ export const en = {
     "The token is sent in {frames} parts to make it easier to scan. Hold the camera on it until it completes.",
   chatIdentityChangedNotice: "My identity changed.",
   chatPlaceholder: "Message",
+  chatDoesNotAcceptMessages: "This profile does not accept messages.",
   chatMissingContactNpub: "Missing contact npub.",
   chatUnknownContactWarning:
     "This contact is not saved yet. You can add it, block it, or clear this chat.",

@@ -6,6 +6,7 @@ import { addContactByNpub } from "./helpers/contacts";
 import { watchAppErrors } from "./helpers/diagnostics";
 import { createSeedIdentity } from "./helpers/identity";
 import { stubFiatRates } from "./helpers/network";
+import { publishDmInboxToRelay } from "./helpers/relay";
 import { expectRoute, openRoute } from "./helpers/routes";
 import { shown } from "./helpers/targets";
 import { visible } from "./helpers/expoAccounts";
@@ -122,6 +123,7 @@ test.describe("password save with service workers allow", () => {
     ).toBe(true);
 
     const contact = await createSeedIdentity();
+    await publishDmInboxToRelay(contact.nsec);
     const contactId = await addContactByNpub(page, contact.npub);
     const message = "First message after signing up";
     await visible(page, "chat-input").fill(message);
