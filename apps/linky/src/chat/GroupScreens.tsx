@@ -225,7 +225,7 @@ const idOf = (group: GroupConversation) => group.id;
 export function GroupConversationScreen() {
   const { t } = useTranslation();
   const route = useRoute("groupConversation");
-  const { groups, me, nameOf, contacts, blocked } = useGroupConversations();
+  const { groups, me, nameOf, savedNpubOf, blocked } = useGroupConversations();
   const pictures = useNostrPictureByNpub();
   const result = useRouteItem("groupConversation", "id", groups ?? null, idOf);
   if (!route || !me || result._tag === "NotFound")
@@ -238,13 +238,13 @@ export function GroupConversationScreen() {
     );
   const group = result.value;
   const participants = group.recipients.map((pubkey) => {
-    const saved = contacts.find((contact) => contact.pubkey === pubkey);
+    const savedNpub = savedNpubOf(pubkey);
     return {
       pubkey,
       name: nameOf(pubkey),
-      npub: encodeNpub(pubkey),
-      uri: contactPictureUrl(saved?.npub, pictures) ?? undefined,
-      saved: !!saved,
+      npub: savedNpub ?? encodeNpub(pubkey),
+      uri: contactPictureUrl(savedNpub, pictures) ?? undefined,
+      saved: !!savedNpub,
       blocked: blocked.has(pubkey),
     };
   });

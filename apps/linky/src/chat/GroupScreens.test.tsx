@@ -1,6 +1,8 @@
 import { encodeNpub, RumorId } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
+import { buildLoreleiAvatarUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 import { groupConversations } from "@linky-fit/linky-core/lib/groupConversations";
+import { profileCacheAtom } from "@linky-fit/linky-core/state/contacts/profiles";
 import { showNewGroupConversationAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import { act } from "react";
@@ -53,6 +55,8 @@ vi.mock("@linky-fit/linky-core/react/messages/useGroupConversations", () => ({
     me,
     blocked: new Set([blocked]),
     start,
+    savedNpubOf: (pubkey: string) =>
+      contacts.find((c) => c.pubkey === pubkey)?.npub,
     nameOf: (pubkey: string) =>
       contacts.find((c) => c.pubkey === pubkey)?.name ?? "Unknown",
   }),
@@ -105,6 +109,43 @@ it("keeps a group read-only when one of the recipients is blocked", async () => 
   );
   expect(button?.disabled).toBe(true);
   testRoute.params = {};
+});
+
+it("shows the same participant pictures in the group list and header", async () => {
+  const registry = makeTestAppRegistry();
+  const picture = "https://example.com/ben.jpg";
+  registry.set(profileCacheAtom, {
+    ...registry.get(profileCacheAtom),
+    pictureByNpub: { [ben.npub]: picture },
+  });
+  testRoute.params = {
+    id: paramId(
+      "groupConversation",
+      "id",
+      conversation.id,
+      registry.get(deviceSaltAtom),
+    ),
+  };
+  const container = await render(
+    <>
+      <GroupConversations />
+      <GroupConversationScreen />
+    </>,
+    registry,
+  );
+  testRoute.params = {};
+  const expected = conversation.recipients.map((key) =>
+    key === ben.pubkey ? picture : buildLoreleiAvatarUrl(carla.npub),
+  );
+  for (const id of ["group-participants", "group-row"]) {
+    const images = container.querySelectorAll<HTMLImageElement>(
+      `[data-testid="${id}"] img`,
+    );
+    expect(
+      Array.from(images, (image) => image.src),
+      id,
+    ).toEqual(expected);
+  }
 });
 
 it("shows one avatar and name per sender run and keeps every bubble", async () => {
