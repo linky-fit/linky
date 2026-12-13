@@ -66,6 +66,7 @@ public final class BeaconService extends Service {
 	static final String PREF_STOPPED_BY_USER = "beacon_stopped_by_user";
 	private static final String TAG = "LinkyBeacon";
 	private static final String ACTION_STOP = "fit.linky.beacon.STOP";
+	private static final String ACTION_DISMISSED = "fit.linky.beacon.DISMISSED";
 	private static final String RUNNING_CHANNEL_ID = "linky_beacon";
 	static final String TRADE_CHANNEL_ID = "linky_beacon_trades";
 	private static final int RUNNING_NOTIFICATION_ID = 0x6c6b62;
@@ -135,6 +136,16 @@ public final class BeaconService extends Service {
 				dispatchNearby();
 			}
 			main.postDelayed(this, TICK_MS);
+		}
+	};
+
+	// Android 14+ lets users swipe away even an ongoing foreground notification.
+	private final BroadcastReceiver notificationDismissed = new BroadcastReceiver() {
+		@Override
+		public void onReceive(Context context, Intent intent) {
+			if (wanted) {
+				getSystemService(NotificationManager.class).notify(RUNNING_NOTIFICATION_ID, runningNotification());
+			}
 		}
 	};
 
@@ -330,6 +341,12 @@ public final class BeaconService extends Service {
 		rebuildListener();
 		ContextCompat.registerReceiver(
 			this,
+			notificationDismissed,
+			new IntentFilter(ACTION_DISMISSED),
+			ContextCompat.RECEIVER_NOT_EXPORTED
+		);
+		ContextCompat.registerReceiver(
+			this,
 			bluetoothStateReceiver,
 			new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
 			ContextCompat.RECEIVER_NOT_EXPORTED
@@ -373,6 +390,7 @@ public final class BeaconService extends Service {
 		Log.d(TAG, "service destroyed");
 		main.removeCallbacks(tick);
 		main.removeCallbacks(rescanWhileScreenOff);
+		unregisterReceiver(notificationDismissed);
 		unregisterReceiver(bluetoothStateReceiver);
 		unregisterReceiver(screenOffReceiver);
 		stopRadio();
@@ -708,6 +726,12 @@ public final class BeaconService extends Service {
 			.setContentText(getString(R.string.beacon_running_text))
 			.setOngoing(true)
 			.setContentIntent(openApp)
+			.setDeleteIntent(PendingIntent.getBroadcast(
+				this,
+				0,
+				new Intent(ACTION_DISMISSED).setPackage(getPackageName()),
+				PendingIntent.FLAG_IMMUTABLE
+			))
 			.addAction(0, getString(R.string.beacon_stop), stop)
 			.build();
 	}
