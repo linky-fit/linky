@@ -158,6 +158,7 @@ const useLiftFreeze = (
 export function ChatScrollView({
   onContentInsetTopChange,
   freeze,
+  onLayout,
   onScrollBeginDrag,
   onTouchStart,
   onTouchEnd,
@@ -168,17 +169,18 @@ export function ChatScrollView({
   const tap = useRef<{ x: number; y: number; at: number } | null>(null);
   const dock = use(ComposerDockContext);
   const { frozen, settle } = useLiftFreeze(freeze, bottom);
-  // The scroll view moves its newest message clear only of padding that changes after its reaction first ran. This reaction first runs in that same pass, so the dock's height arrives a frame later.
-  const mounted = useSharedValue(false);
+  // The controller caps padding at the viewport height and ignores its initial value.
+  const laidOut = useSharedValue(false);
+  const ready = useSharedValue(false);
   useAnimatedReaction(
-    () => mounted.get(),
-    (now) => {
-      if (!now) requestAnimationFrame(() => mounted.set(true));
+    () => laidOut.get(),
+    (measured) => {
+      if (measured) requestAnimationFrame(() => ready.set(true));
     },
   );
   const extraContentPadding = useDerivedValue(
     () =>
-      (dock && mounted.get() ? dock.height.get() - dock.sunk.get() : 0) +
+      (dock && ready.get() ? dock.height.get() - dock.sunk.get() : 0) +
       settle.get(),
   );
 
@@ -189,6 +191,10 @@ export function ChatScrollView({
       offset={bottom}
       freeze={frozen}
       extraContentPadding={extraContentPadding}
+      onLayout={(event) => {
+        onLayout?.(event);
+        if (event.nativeEvent.layout.height > 0) laidOut.set(true);
+      }}
       keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
       // Keep touch moves in empty row space reaching MessageGestures while the keyboard is open; dismiss on a plain tap instead.
       keyboardShouldPersistTaps="always"

@@ -5,13 +5,16 @@ import { groupConversations } from "@linky-fit/linky-core/lib/groupConversations
 import { profileCacheAtom } from "@linky-fit/linky-core/state/contacts/profiles";
 import { showNewGroupConversationAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
-import { act } from "react";
+import { act, useEffect } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
+import { byTestId, press } from "../../test/dom";
 import { render } from "../../test/render";
 import { testRoute } from "../../test/route";
+import { ContactsList } from "../contacts/ContactsList";
 import { GroupConversations } from "../contacts/GroupConversations";
 import { deviceSaltAtom } from "../navigation/deviceSalt";
-import { paramId } from "../navigation/routes";
+import { paramId, pathOf } from "../navigation/routes";
+import { useLocalReadCursor } from "./localReadCursor";
 import { GroupConversationScreen, NewGroupScreen } from "./GroupScreens";
 
 beforeEach(() => {
@@ -24,6 +27,8 @@ beforeEach(() => {
     },
   );
   return () => {
+    testRoute.params = {};
+    testRoute.pathname = "/contacts";
     vi.unstubAllGlobals();
   };
 });
@@ -90,17 +95,14 @@ it("shows the empty group section only when the create button is visible", async
 it("requires two contacts and caps the picker at nine", async () => {
   const registry = makeTestAppRegistry();
   const container = await render(<NewGroupScreen />, registry);
-  const press = async (id: string) =>
-    act(async () => {
-      container.querySelector<HTMLElement>(`[data-testid="${id}"]`)?.click();
-    });
+  const pressButton = (id: string) => press(byTestId(container, id));
   const pick = (index: number) =>
-    press(`group-contact-${contacts[index]?.npub}`);
+    pressButton(`group-contact-${contacts[index]?.npub}`);
   await pick(0);
-  await press("group-start");
+  await pressButton("group-start");
   expect(start).not.toHaveBeenCalled();
   for (let i = 1; i < 10; i++) await pick(i);
-  await press("group-start");
+  await pressButton("group-start");
   expect(start).toHaveBeenCalledWith(
     contacts.slice(0, 9).map((c) => c.pubkey),
     "",
@@ -122,7 +124,54 @@ it("keeps a group read-only when one of the recipients is blocked", async () => 
     '[data-testid="group-send"]',
   );
   expect(button?.disabled).toBe(true);
-  testRoute.params = {};
+  expect(container.textContent).toContain("a participant is blocked");
+  expect(container.textContent).not.toContain("Older versions of Linky");
+  await press(byTestId(container, "group-participants"));
+  expect(document.body.textContent).toContain("Older versions of Linky");
+});
+
+const openGroup = (registry: ReturnType<typeof makeTestAppRegistry>) => {
+  testRoute.params = {
+    id: paramId(
+      "groupConversation",
+      "id",
+      conversation.id,
+      registry.get(deviceSaltAtom),
+    ),
+  };
+};
+
+it("highlights only the group open beside the list", async () => {
+  const registry = makeTestAppRegistry();
+  openGroup(registry);
+  const salt = registry.get(deviceSaltAtom);
+  testRoute.pathname = pathOf(
+    { kind: "groupConversation", id: conversation.id },
+    salt,
+  );
+  const pane = await render(<ContactsList inPane />, registry);
+  expect(byTestId(pane, "group-row")?.getAttribute("aria-current")).toBe(
+    "true",
+  );
+  testRoute.pathname = pathOf({ kind: "chat", id: conversation.id }, salt);
+  const direct = await render(<ContactsList inPane />, registry);
+  expect(byTestId(direct, "group-row")?.hasAttribute("aria-current")).toBe(
+    false,
+  );
+});
+
+it("marks the first new group message after the last visit", async () => {
+  const registry = makeTestAppRegistry();
+  function LastVisit() {
+    const { observe } = useLocalReadCursor(conversation.id, "previous", 102);
+    useEffect(() => observe(["previous"]), [observe]);
+    return null;
+  }
+  await render(<LastVisit />, registry);
+  openGroup(registry);
+  const container = await render(<GroupConversationScreen />, registry);
+  const divider = byTestId(container, "chat-unread-divider");
+  expect(divider?.parentElement?.textContent).toContain("Message 3");
 });
 
 it("shows the same participant pictures in the group list and header", async () => {
@@ -132,14 +181,7 @@ it("shows the same participant pictures in the group list and header", async () 
     ...registry.get(profileCacheAtom),
     pictureByNpub: { [ben.npub]: picture },
   });
-  testRoute.params = {
-    id: paramId(
-      "groupConversation",
-      "id",
-      conversation.id,
-      registry.get(deviceSaltAtom),
-    ),
-  };
+  openGroup(registry);
   const container = await render(
     <>
       <GroupConversations />
@@ -147,7 +189,6 @@ it("shows the same participant pictures in the group list and header", async () 
     </>,
     registry,
   );
-  testRoute.params = {};
   const expected = conversation.recipients.map((key) =>
     key === ben.pubkey ? picture : buildLoreleiAvatarUrl(carla.npub),
   );
@@ -162,18 +203,28 @@ it("shows the same participant pictures in the group list and header", async () 
   }
 });
 
+it("returns to the latest group message without animation after sending", async () => {
+  const registry = makeTestAppRegistry();
+  openGroup(registry);
+  const container = await render(<GroupConversationScreen />, registry);
+  const list = byTestId(container, "group-messages")!;
+  const scroll = vi.fn();
+  list.scroll = scroll;
+  await act(async () => {
+    list.scrollTop = 300;
+    list.dispatchEvent(new Event("scroll"));
+  });
+  send.mockResolvedValueOnce(true);
+  await press(byTestId(container, "group-send"));
+  expect(scroll).toHaveBeenLastCalledWith(
+    expect.objectContaining({ top: 0, behavior: "auto" }),
+  );
+});
+
 it("shows one avatar and name per sender run and keeps every bubble", async () => {
   const registry = makeTestAppRegistry();
-  testRoute.params = {
-    id: paramId(
-      "groupConversation",
-      "id",
-      conversation.id,
-      registry.get(deviceSaltAtom),
-    ),
-  };
+  openGroup(registry);
   const container = await render(<GroupConversationScreen />, registry);
-  testRoute.params = {};
   const list = container.querySelector('[data-testid="group-messages"]');
   expect(list?.querySelectorAll('[data-testid="chat-bubble"]')).toHaveLength(5);
   expect(

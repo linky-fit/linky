@@ -46,30 +46,3 @@ export const useMessageIdIn = (set: MessageIdSet, id: string): boolean => {
   const read = useCallback(() => set.has(id), [id, set]);
   return useSyncExternalStore(subscribe, read, read);
 };
-
-/** One value outside React state, so only the components reading it re-render when it changes. */
-export interface ValueStore<T> {
-  readonly get: () => T;
-  readonly set: (value: T) => void;
-  readonly subscribe: (listener: () => void) => () => void;
-}
-
-export const createValueStore = <T>(initial: T): ValueStore<T> => {
-  let value = initial;
-  const listeners = new Set<() => void>();
-  return {
-    get: () => value,
-    set: (next) => {
-      if (Object.is(next, value)) return;
-      value = next;
-      listeners.forEach((listener) => listener());
-    },
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-  };
-};
-
-export const useStoreValue = <T>(store: ValueStore<T>): T =>
-  useSyncExternalStore(store.subscribe, store.get, store.get);

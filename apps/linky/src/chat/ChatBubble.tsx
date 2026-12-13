@@ -1,3 +1,4 @@
+import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import type { ChatReactionChip } from "@linky-fit/linky-core/types/appTypes";
 import {
   border,
@@ -104,5 +105,18 @@ export function ChatBubble({
         children
       )}
     </MessageBubble>
+  );
+}
+
+export function UnreadDivider() {
+  const { t } = useTranslation();
+  return (
+    <Row testID="chat-unread-divider" gap="$sm" alignItems="center">
+      <Stack flex={1} height={border.hairline} backgroundColor="$accent" />
+      <Text variant="caption" bold color="$accentText">
+        {t("chatUnreadDivider")}
+      </Text>
+      <Stack flex={1} height={border.hairline} backgroundColor="$accent" />
+    </Row>
   );
 }

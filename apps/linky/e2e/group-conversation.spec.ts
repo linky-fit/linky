@@ -27,7 +27,12 @@ test("one private group conversation reaches both peers and survives a reply and
     for (const { npub } of [ben, carla])
       await visible(anna.page, `group-contact-${npub}`).click();
     await visible(anna.page, "group-start").click();
-    await visible(anna.page, "group-input").fill("Meet by the river?");
+    const route = Array.from({ length: 48 }, (_, i) => `Stop ${i + 1}`).join(
+      "\n",
+    );
+    await visible(anna.page, "group-input").fill(
+      `Meet by the river?\n${route}`,
+    );
     await visible(anna.page, "group-send").click();
     for (const { page } of [ben, carla]) {
       await page.getByRole("tab", { name: "Contacts" }).click();
@@ -82,6 +87,22 @@ test("one private group conversation reaches both peers and survives a reply and
       "At nine thirty",
     );
     await expect(visible(ben.page, "message-reactions")).toContainText("👍");
+    await test.step("a reloaded group opens at the latest reply and can jump back to it", async () => {
+      const list = visible(ben.page, "group-messages");
+      const latest = visible(ben.page, "chat-bubble").filter({
+        hasText: "At nine thirty",
+      });
+      const jump = visible(ben.page, "chat-scroll-latest");
+      await expect(latest).toBeInViewport({ ratio: 1 });
+      await expect(jump).toHaveCount(0);
+      await list.evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+      });
+      await expect(latest).not.toBeInViewport();
+      await jump.click();
+      await expect(latest).toBeInViewport({ ratio: 1 });
+      await expect(jump).toHaveCount(0);
+    });
     await visible(carla.page, "message-reactions")
       .getByRole("button", { name: "👍" })
       .click();
