@@ -5,10 +5,7 @@ import {
   type ChatMessageViewModel,
 } from "@linky-fit/linky-core/lib/chatMessageViewModels";
 import { buildUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
-import {
-  bankPaymentOfferToOpen,
-  mergeBankPaymentOffersIntoChatMessages,
-} from "@linky-fit/linky-core/lib/bankPaymentOfferRows";
+import { bankPaymentOfferToOpen } from "@linky-fit/linky-core/lib/bankPaymentOfferRows";
 import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 import type { CashuTokenMessageInfo } from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import type { ContactsNavigate } from "@linky-fit/linky-core/react/contacts/contactsDestination";
@@ -114,7 +111,7 @@ import type { NpubMessageContactInfo } from "./MessagePills";
 import { useNpubMessageContacts } from "@linky-fit/linky-core/react/contacts/useNpubMessageContacts";
 import { useDiagnosticsState } from "../diagnostics/useDiagnosticsState";
 import { useLocalReadCursor } from "./localReadCursor";
-import { useObserveOpenChat } from "./openChat";
+import { displayedChatMessagesAtom, useObserveOpenChat } from "./openChat";
 
 /** Messages added to the list each time it scrolls near its oldest one. */
 const PAGE_SIZE = 60;
@@ -226,14 +223,7 @@ function ConversationBody({
   const chatMessages = useAtomValue(chatMessagesAtom(chatId));
   useDiagnosticsState("ui.conversation", { messages: chatMessages.length });
   const bankPaymentOfferMessages = useAtomValue(bankPaymentOfferMessagesAtom);
-  const conversation = useMemo(() => {
-    const offers = bankPaymentOfferMessages.filter(
-      (message) => message.contactId === chatId,
-    );
-    return offers.length === 0
-      ? chatMessages
-      : mergeBankPaymentOffersIntoChatMessages(chatMessages, offers);
-  }, [bankPaymentOfferMessages, chatId, chatMessages]);
+  const conversation = useAtomValue(displayedChatMessagesAtom(chatId));
   const ownPubkey = useAtomValue(currentPubkeyAtom);
   const payWithCashuEnabled = useAtomValue(payWithCashuEnabledAtom);
   const walletCommands = useWalletCommands();
@@ -348,13 +338,13 @@ function ConversationBody({
   const firstUnreadId = useMemo(
     () =>
       unreadAfterSec > 0
-        ? (chatMessages.find(
+        ? (conversation.find(
             (message) =>
               message.direction === "in" &&
               (message.createdAtSec || 0) > unreadAfterSec,
           )?.id ?? null)
         : null,
-    [chatMessages, unreadAfterSec],
+    [conversation, unreadAfterSec],
   );
   const rows = useMemo(() => [...viewModels].reverse(), [viewModels]);
 
