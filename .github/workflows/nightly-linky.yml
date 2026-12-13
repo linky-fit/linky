@@ -20,3 +20,5 @@ jobs:
     uses: ./.github/workflows/linky-ota.yml
     secrets:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EOO_TOKEN: ${{ secrets.EOO_TOKEN }}
+      OTA_SIGNING_KEY: ${{ secrets.OTA_SIGNING_KEY }}
