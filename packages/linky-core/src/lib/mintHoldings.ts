@@ -1,3 +1,5 @@
+import { Schema } from "effect";
+import { JsonValue } from "../types/json";
 import type { StoredOperation, StoredProof } from "@linky-fit/linkshu";
 import { normalizeMintUrl } from "../utils/mint";
 
@@ -40,3 +42,19 @@ export const holdingOf = (
   holdings: ReadonlyMap<string, MintHolding>,
   mint: string,
 ): MintHolding => holdings.get(normalizeMintUrl(mint)) ?? emptyHolding;
+
+const decodeDleq = Schema.decodeUnknownSync(Schema.fromJsonString(JsonValue));
+
+/** The plain JSON proof bundle accepted by the Cashu token reader. */
+export const mintProofBundle = (mint: string, proofs: readonly StoredProof[]) =>
+  JSON.stringify({
+    mint,
+    unit: "sat",
+    proofs: proofs.map(({ keysetId, amount, secret, C, dleq }) => ({
+      id: keysetId,
+      amount,
+      secret,
+      C,
+      ...(dleq === null ? {} : { dleq: decodeDleq(dleq) }),
+    })),
+  });

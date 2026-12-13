@@ -234,6 +234,36 @@ describe("Tokens.balances", () => {
   });
 });
 
+describe("Tokens.discardBalance", () => {
+  it("only retires the confirmed available proofs at one mint", async () => {
+    const { run, events } = makeHarness();
+    const exit = await run(
+      Effect.gen(function* () {
+        const tokens = yield* Tokens;
+        const available = yield* seedProofs(mint, proofsA);
+        yield* seedProofs(mint, [proof(8, "reserved")], "held");
+        yield* seedProofs(mint, [proof(2, "issued")], "handedOut");
+        yield* seedProofs("https://other.example", [proof(16, "other")]);
+        const ids = available.map(({ id }) => id);
+        const isMint = (url: MintUrl) => url === mint;
+        expect(yield* tokens.discardBalance(isMint, ids.slice(1))).toBe(false);
+        expect((yield* tokens.balances).total).toBe(22);
+        expect(yield* tokens.discardBalance(isMint, ids)).toBe(true);
+        expect((yield* tokens.balances).total).toBe(16);
+        return yield* allProofs;
+      }),
+    );
+    assert(Exit.isSuccess(exit));
+    expect(secretsOf(proofsIn(exit.value, "spent"))).toEqual([
+      "sec-a1",
+      "sec-a2",
+    ]);
+    expect(stateOf(exit.value, "reserved")).toBe("held");
+    expect(stateOf(exit.value, "issued")).toBe("handedOut");
+    expect(JSON.stringify(events)).not.toContain("sec-a");
+  });
+});
+
 const SEND_STATUSES: ReadonlyArray<OperationStatus> = [
   "issued",
   "pending",

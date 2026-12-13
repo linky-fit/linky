@@ -84,7 +84,7 @@ export const mintInfoRowsAtom = Atom.writable(
 );
 
 export const mintInfoByUrlAtom = Atom.readable((get) =>
-  getMintInfoByUrlMap(get(mintInfoRowsAtom)),
+  getMintInfoByUrlMap(getActiveMintInfoRows(get(mintInfoRowsAtom))),
 );
 
 /** One row per mint, the default mint first, then the most recently seen. */
@@ -205,7 +205,7 @@ export const refreshedMintInfoRows = (
 export const deletedMintInfoRows = (
   rows: readonly LocalMintInfoRow[],
   mintUrl: string,
-): LocalMintInfoRow[] =>
-  rows.map((row) =>
-    normalizeMintUrl(row.url) === mintUrl ? { ...row, isDeleted: 1 } : row,
-  );
+): LocalMintInfoRow[] => [
+  ...rows.filter((row) => normalizeMintUrl(row.url) !== mintUrl),
+  { id: makeLocalId(), url: mintUrl, isDeleted: 1 },
+];

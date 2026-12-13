@@ -532,7 +532,21 @@ export const en = {
   mintNotFound: "Mint not found.",
   mintFees: "Fees",
   mintRefresh: "Refresh info",
-  mintDelete: "Delete mint",
+  mintDelete: "Remove mint",
+  mintDeleteFunded: "Remove mint and balance",
+  mintClearBalance: "Remove balance",
+  mintExportProofs: "Export proofs",
+  mintExportWarning:
+    "Anyone with this file can spend the {amount} at {mint} if the mint comes back online. Keep it private. Exporting leaves your balance unchanged.",
+  mintRemoveWarning:
+    "This removes {amount} at {mint} from your wallet on all synced devices. You can’t undo this. Export the proofs first if you might need them later.",
+  mintDeleteWarning: "Remove {mint} from the list on this device?",
+  mintRemoveDefaultHint:
+    "To remove this mint, choose another default mint first.",
+  mintRemovePendingHint:
+    "To remove this mint, first copy and discard its pending tokens.",
+  mintRemoveFailed:
+    "Couldn’t remove the mint or balance. Check your balance and try again.",
   mintLastChecked: "Last checked",
   mintBalance: "Balance",
   mintSetAsDefault: "Set as default",

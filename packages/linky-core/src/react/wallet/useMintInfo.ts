@@ -12,6 +12,7 @@ import {
   normalizeMintUrl,
   type MintIcon,
 } from "../../utils/mint";
+import { reportAppLog } from "../../inspector/appLog";
 import { nowSeconds } from "../../utils/time";
 import { linkshuCommandsAtom } from "../../state/linkshu/commands";
 import { platformAtom } from "../../state/platform";
@@ -95,6 +96,7 @@ export const useRefreshMintInfo = () => {
       recordRuntime(null);
       try {
         const outcome = await fetchMintInfo(cleaned);
+        if (isMintDeleted(registry.get(mintInfoRowsAtom), cleaned)) return;
         if (Result.isFailure(outcome)) {
           recordRuntime(null);
           return;
@@ -170,14 +172,17 @@ export const useMintIcons = () => {
 export const useDeleteMint = () => {
   const registry = React.useContext(RegistryContext);
   return React.useCallback(
-    (mintUrl: string) =>
-      registry.set(
-        mintInfoRowsAtom,
-        deletedMintInfoRows(
-          registry.get(mintInfoRowsAtom),
-          normalizeMintUrl(mintUrl),
-        ),
-      ),
+    (mintUrl: string) => {
+      const mint = normalizeMintUrl(mintUrl);
+      registry.update(mintInfoRowsAtom, (rows) =>
+        deletedMintInfoRows(rows, mint),
+      );
+      reportAppLog({
+        tag: "MintRemoved",
+        summary: "Removed mint from this device",
+        payload: { mint },
+      });
+    },
     [registry],
   );
 };

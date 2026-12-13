@@ -538,6 +538,20 @@ export const cs = {
   mintFees: "Poplatky",
   mintRefresh: "Obnovit info",
   mintDelete: "Odstranit mint",
+  mintDeleteFunded: "Odstranit mint i zůstatek",
+  mintClearBalance: "Odstranit zůstatek",
+  mintExportProofs: "Exportovat důkazy",
+  mintExportWarning:
+    "Pokud bude mint {mint} znovu dostupný, může kdokoli s tímto souborem utratit {amount}. Soubor uchovejte v soukromí. Export zůstatek nezmění.",
+  mintRemoveWarning:
+    "Z peněženky na všech synchronizovaných zařízeních odstraníte {amount} na mintu {mint}. Tuto akci nelze vrátit. Pokud byste důkazy mohli ještě potřebovat, nejdřív je exportujte.",
+  mintDeleteWarning: "Odstranit mint {mint} ze seznamu na tomto zařízení?",
+  mintRemoveDefaultHint:
+    "Před odstraněním tohoto mintu zvolte jiný výchozí mint.",
+  mintRemovePendingHint:
+    "Před odstraněním mintu zkopírujte a zahoďte čekající tokeny.",
+  mintRemoveFailed:
+    "Mint nebo zůstatek se nepodařilo odstranit. Zkontrolujte zůstatek a zkuste to znovu.",
   mintLastChecked: "Naposledy ověřeno",
   mintBalance: "Zůstatek",
   mintSetAsDefault: "Nastavit jako výchozí",

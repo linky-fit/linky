@@ -5,6 +5,7 @@ import {
 } from "@linky-fit/linkstr-react";
 import React from "react";
 import { normalizeMintUrl } from "../../utils/mint";
+import { isMintDeleted, mintInfoRowsAtom } from "../../state/wallet/mintInfo";
 import { defaultMintCommandsAtom } from "../../state/wallet/defaultMint";
 import {
   npubCashSyncedMintAtom,
@@ -56,6 +57,11 @@ export const useApplyDefaultMint = (serverUrl: string) => {
         return false;
       }
       registry.set(npubCashSyncedMintAtom, cleaned);
+      if (isMintDeleted(registry.get(mintInfoRowsAtom), cleaned)) {
+        registry.update(mintInfoRowsAtom, (rows) =>
+          rows.filter((row) => normalizeMintUrl(row.url) !== cleaned),
+        );
+      }
       await setDefaultMint(cleaned);
       setStatus(t("mintSaved"));
       return true;

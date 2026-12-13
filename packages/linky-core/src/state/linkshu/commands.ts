@@ -60,6 +60,7 @@ import type {
   NewOperation,
   P2pkPubkey,
   OperationNotFound,
+  ProofId,
   ProofStateSnapshot,
   QuoteId,
   ReceiveError,
@@ -83,7 +84,7 @@ import type {
 } from "@linky-fit/linkshu";
 import { Effect, Result, Schema, Scope } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { storedMintSpelling } from "../../lib/mintSpelling";
+import { isSpellingOf, storedMintSpelling } from "../../lib/mintSpelling";
 import { normalizeMintUrl } from "../../utils/mint";
 import {
   linkshuRuntimeAtom,
@@ -836,6 +837,12 @@ const makeLinkshuCommands = (run: LinkshuRun) => {
     cashuEnvelopes,
     cashuTransferLifecycle,
     checkAllCashuTokens,
+    discardMintBalance: (mint: string, ids: ReadonlyArray<ProofId>) =>
+      run(
+        Effect.flatMap(Tokens, (tokens) =>
+          tokens.discardBalance(isSpellingOf(mint), ids),
+        ),
+      ),
     inspectCashuProofStates,
     checkCashuTransfer,
     estimateAutoswapCashu,
