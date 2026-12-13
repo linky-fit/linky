@@ -49,7 +49,10 @@ import { useRouteAmountResetEffects } from "@linky-fit/linky-core/react/wallet/u
 import { useSaveCashuFromText } from "@linky-fit/linky-core/react/wallet/useSaveCashuFromText";
 import { useScannedTextHandler } from "@linky-fit/linky-core/react/wallet/useScannedTextHandler";
 import { useTopupFlow } from "@linky-fit/linky-core/react/wallet/useTopupFlow";
-import { useTransferCleanup } from "@linky-fit/linky-core/react/wallet/useTransferCleanup";
+import {
+  useConfirmChatPayments,
+  useTransferCleanup,
+} from "@linky-fit/linky-core/react/wallet/useTransferCleanup";
 import { useWalletInventory } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
 import { useWalletOps } from "@linky-fit/linky-core/react/wallet/useWalletOps";
 import { useWalletResumes } from "@linky-fit/linky-core/react/wallet/useWalletResumes";
@@ -109,7 +112,7 @@ import { useNetworkReady } from "../shell/useNetworkReady";
 import { useForgetTopupInvoiceRequestOffRoute } from "./topupInvoiceRequest";
 import { useLegacyAcceptedTokenDrain } from "./useLegacyAcceptedTokenDrain";
 import { useLinkshuCommands } from "./useLinkshuCommands";
-import { useMintMoveOffer } from "./useMintMoveOffer";
+import { mintMoveOfferAtom, useMintMoveOffer } from "./useMintMoveOffer";
 import { useWalletNavigation } from "./walletNavigation";
 import { useLocalNotification } from "../push/useLocalNotification";
 
@@ -196,6 +199,7 @@ export function WalletSync() {
     warmCashuMint: readyCommands?.warmCashuMint ?? null,
   });
 
+  useConfirmChatPayments(localMessages, inventory.transfers);
   useTransferCleanup({
     chatMessages: NO_MESSAGES,
     contacts,
@@ -454,7 +458,9 @@ export function WalletSync() {
   const settlement = useBankPaymentOfferSettlement();
   const publishSettled = settlement.respondToBankPaymentOfferWithGroupState;
   // Only settling an offer pays from here; the contact pay screen runs its own payments.
+  const setPeerMove = useAtomSet(mintMoveOfferAtom);
   const { settleBankPaymentOffer: payAndPublishSettled } = useContactPayments({
+    offerPeerMove: (move) => setPeerMove({ move }),
     ...settlement,
     respondToBankPaymentOfferWithGroupState: useMemo(
       () => offerSettlement.recordingDebit(publishSettled),

@@ -1,5 +1,6 @@
 import {
   ContactId,
+  createId,
   transactionIdForOperation,
   transactionIdForQuote,
 } from "@linky-fit/linksync";
@@ -25,10 +26,11 @@ import {
 } from "@linky-fit/linkshu";
 import {
   decodeNpub,
+  ClientId,
   type PaymentNoticeContext,
   type RelayUrl,
 } from "@linky-fit/linkstr";
-import { Array as Arr, Option, Predicate, Result } from "effect";
+import { Array as Arr, Exit, Option, Predicate, Result } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { reportAppLog } from "../../inspector/appLog";
 import { getMintFeePpk } from "../../lib/mintInfoHelpers";
@@ -41,9 +43,14 @@ import {
   inferLightningAddressFromLnurlTarget,
   makeLnurlInvoiceFetcher,
 } from "../../lib/lnurlPay";
-import { normalizeMintUrl } from "../../utils/mint";
+import {
+  normalizeMintUrl,
+  toMintUrl,
+  isHiddenTestMint,
+} from "../../utils/mint";
 import { getUnknownErrorMessage } from "../../utils/unknown";
 import type { ReplyContext } from "../messages/chat";
+import { hasPendingPaymentFor } from "../../lib/paymentRequestStatus";
 import { publishCashuMessagePayment } from "../../lib/publishCashuMessagePayment";
 import { reportCashuSendForgotten } from "../../lib/cashuSendInspector";
 import { describeTaggedCashuError } from "../../lib/cashuStoredError";
@@ -80,7 +87,7 @@ import {
   mintReachabilityAtom,
   type MintReachability,
 } from "./mintReachability";
-import { planDefaultMintMove } from "./moveFunds";
+import { planDefaultMintMove, type ConfirmedMintMove } from "./moveFunds";
 import {
   planPaymentRequestMint,
   sendFeeAllowance,
@@ -177,11 +184,14 @@ export interface ContactPayment {
 }
 
 export type PayContactOutcome =
+  | { readonly _tag: "PeerMintMove"; readonly move: ConfirmedMintMove }
+  | { readonly _tag: "NoSharedMint" }
+  | { readonly _tag: "MissingInbox" }
   | {
       readonly _tag: "Sent";
       readonly receipt: SendReceipt;
       readonly contactId: ContactId;
-      /** The token's message is stored, but the outbox did not take it. */
+      /** The token is stored and still awaits relay acceptance. */
       readonly queued: boolean;
       readonly publishErrors: ReadonlyArray<string>;
     }
@@ -239,6 +249,8 @@ export interface PaymentRequestPayment {
 }
 
 export type PayPaymentRequestOutcome =
+  | { readonly _tag: "AlreadyQueued" }
+  | { readonly _tag: "MissingInbox" }
   | {
       readonly _tag: "Paid";
       readonly receipt: SendReceipt;
@@ -361,7 +373,7 @@ export interface PaymentsDeps {
   >;
   readonly linkstr: Pick<
     LinkstrCommands,
-    "enqueueOutbox" | "sendPaymentNotice"
+    "enqueueOutbox" | "sendPaymentNotice" | "fetchPeerPreferences"
   >;
   readonly logPaymentEvent: PaymentLog["logPaymentEvent"];
   /** See `AppConfig.lnurlProxyOrigin`. */
@@ -766,11 +778,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       .catch(() => undefined);
   };
 
-  /**
-   * Publishes a send's message to its contact and, without making the
-   * caller wait, closes the pending send once a relay took it; an unpublished
-   * one stays pending, guarded by the pending-row cleanup and return-to-wallet.
-   */
+  /** Only the confirmed outgoing message lets useTransferCleanup close this send. */
   const publishSend = async (args: {
     readonly receipt: SendReceipt;
     readonly content: string;
@@ -784,12 +792,14 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
   }) => {
     const { chat } = deps;
     const { receipt } = args;
+    const deliveryClientId = ClientId.make(createId());
     const publishing = await publishCashuMessagePayment({
       appendLocalNostrMessage: chat.appendLocalNostrMessage,
       batches: [
         {
           amount: receipt.amount,
           mint: receipt.mint,
+          clientId: deliveryClientId,
           token: args.content,
           unit: receipt.unit,
         },
@@ -814,23 +824,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       sendPaymentNotice: deps.linkstr.sendPaymentNotice,
       updateLocalNostrMessage: chat.updateLocalNostrMessage,
     });
-    if (!publishing.hasPendingMessages)
-      void linkshu.cashuTransferLifecycle.forget(receipt.operationId).then(
-        () =>
-          reportCashuSendForgotten({
-            mint: receipt.mint,
-            reason: "message-published",
-            operationId: receipt.operationId,
-          }),
-        (error: unknown) =>
-          reportAppLog({
-            tag: "cashu.sendForgetFailed",
-            summary: "Could not close a published send; it stays pending",
-            links: { operation: receipt.operationId },
-            payload: { error: getUnknownErrorMessage(error, "unknown") },
-          }),
-      );
-    return publishing;
+    return { ...publishing, deliveryClientId };
   };
 
   const payContactNow = async (
@@ -854,7 +848,8 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
     if (!currentNsec || !currentNpub) return { _tag: "MissingIdentity" };
 
     const contactNpub = (contact.npub ?? "").trim();
-    if (!decodeNpub(contactNpub)) return { _tag: "MissingContactNpub" };
+    const peer = decodeNpub(contactNpub);
+    if (!peer) return { _tag: "MissingContactNpub" };
     const parsedContactId = ContactId.fromUnknown(contact.id);
     if (!parsedContactId.ok) return { _tag: "InvalidContact" };
     const contactId = parsedContactId.value;
@@ -867,8 +862,57 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       contactId,
     });
 
-    const mints = sendMints(current, amountSat);
-    if (!Arr.isReadonlyArrayNonEmpty(mints)) return { _tag: "Insufficient" };
+    const preferences = await deps.linkstr.fetchPeerPreferences(peer);
+    if (Exit.isFailure(preferences)) return NETWORK_FAILURE;
+    const { dmRelays, satMints } = preferences.value;
+    if (!dmRelays.length) return { _tag: "MissingInbox" };
+    const allowed = satMints?.flatMap((url) => {
+      const mint = toMintUrl(url);
+      return mint &&
+        !isHiddenTestMint(mint, deps.allowTestMints) &&
+        (mint.startsWith("https://") || deps.allowHttpPost)
+        ? [mint]
+        : [];
+    });
+    const mints = sendMints(current, amountSat).filter(
+      (mint) =>
+        !allowed || allowed.some((url) => url === normalizeMintUrl(mint)),
+    );
+    if (!Arr.isReadonlyArrayNonEmpty(mints)) {
+      if (!allowed) return { _tag: "Insufficient" };
+      if (!allowed.length) return { _tag: "NoSharedMint" };
+      const plan = planPaymentRequestMint({
+        amount: amountSat,
+        acceptedMints: allowed,
+        allowTestMints: deps.allowTestMints,
+        balances: current,
+        defaultMint: deps.defaultMint,
+        mainMintUrl: deps.mainMintUrl,
+        userMints: deps.userMints(),
+      });
+      if (plan._tag !== "Lightning") return { _tag: "Insufficient" };
+      const quote = await quoteLightning(plan, null, amountSat);
+      if (quote._tag !== "Lightning")
+        return quote._tag === "NetworkError"
+          ? NETWORK_FAILURE
+          : { _tag: "NoSharedMint" };
+      const source = plan.sources.find(
+        (entry) => entry.mint === quote.sourceMint,
+      );
+      if (!source) return { _tag: "Insufficient" };
+      return {
+        _tag: "PeerMintMove",
+        move: {
+          sourceMint: quote.sourceMint,
+          targetMint: quote.targetMint,
+          sourceBalance: source.amount,
+          amountSat: quote.moveAmount,
+          maxFromSource: quote.amount + quote.fee,
+        },
+      };
+    }
+    if (isPaymentAuthorized && !isPaymentAuthorized())
+      return { _tag: "AuthorizationChanged" };
     options?.onSending?.();
 
     const { outcome: sent } = await atMints(
@@ -941,14 +985,17 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       logPaymentEvent({
         amount: receipt.amount,
         contactId,
-        details: { issuedToken: receipt.tokenText },
+        details: {
+          issuedToken: receipt.tokenText,
+          deliveryClientId: publishing.deliveryClientId,
+        },
         direction: "out",
         error: null,
         fee: null,
         method: "cashu_chat",
         mint: receipt.mint,
         note,
-        phase: publishing.hasPendingMessages ? "publish" : "complete",
+        phase: "publish",
         status: "ok",
         transactionId: transactionIdForOperation(receipt.operationId),
         unit: "sat",
@@ -958,7 +1005,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       _tag: "Sent",
       receipt,
       contactId,
-      queued: publishing.hasPendingMessages,
+      queued: true,
       publishErrors: publishing.publishErrors.map((entry) => entry.error),
     };
   };
@@ -975,7 +1022,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
 
   const quoteLightning = async (
     plan: Extract<PaymentRequestMintPlan, { _tag: "Lightning" }>,
-    request: CashuPaymentRequestMessageInfo,
+    request: CashuPaymentRequestMessageInfo | null,
     amountSat: number,
   ): Promise<QuotePaymentRequestOutcome> => {
     const quoteFailed = (error: unknown): QuotePaymentRequestOutcome =>
@@ -990,7 +1037,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
     } catch (error) {
       return quoteFailed(error);
     }
-    if (request.lockTo !== null && !info.supportsP2pk)
+    if (request?.lockTo && !info.supportsP2pk)
       return { _tag: "LockingUnsupported" };
     const moveAmount =
       amountSat + sendFeeAllowance(info.inputFeePpk, amountSat);
@@ -1001,6 +1048,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
           sourceMint: source.mint,
           targetMint: plan.targetMint,
           amountSat: moveAmount,
+          ...(request === null ? { exact: true } : {}),
         });
         if (Result.isFailure(estimated)) {
           if (estimated.failure._tag !== "InsufficientFunds")
@@ -1220,9 +1268,26 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
     if (!deps.isOnline()) return NETWORK_FAILURE;
     const contactId = transport._tag === "Nostr" ? transport.contactId : null;
     const amountSat = quote.amount;
+    if (transport._tag === "Nostr") {
+      const peer = decodeNpub(transport.contactNpub);
+      if (!peer || peer !== request.transportPubkeyHex)
+        return { _tag: "InvalidContact" };
+      const prefs = await deps.linkstr.fetchPeerPreferences(
+        peer,
+        request.transportRelays,
+      );
+      if (Exit.isFailure(prefs)) return NETWORK_FAILURE;
+      if (!prefs.value.dmRelays.length) return { _tag: "MissingInbox" };
+      if (!isAuthorized()) return { _tag: "AuthorizationChanged" };
+    }
 
     const paid = await ops.runExclusiveTask(
       async (): Promise<PayPaymentRequestOutcome> => {
+        if (
+          request.requestId &&
+          hasPendingPaymentFor(request.requestId, deps.chat.latestMessages())
+        )
+          return { _tag: "AlreadyQueued" };
         options?.onSending?.();
         let movedTo: string | null = null;
         const failed = (
@@ -1313,7 +1378,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
           proofs: receipt.proofs,
         });
 
-        let queued = false;
+        let deliveryClientId: ClientId | null = null;
         if (transport._tag === "Nostr") {
           try {
             const publishing = await publishSend({
@@ -1325,7 +1390,14 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
               recipientRelays: request.transportRelays,
               replyContext,
             });
-            queued = publishing.hasPendingMessages;
+            if (publishing.hasPendingMessages) {
+              const detail =
+                publishing.publishErrors[0]?.error ?? "outbox unavailable";
+              reportDelivery("failed", detail);
+              await returnSend(receipt.operationId);
+              return failed(detail);
+            }
+            deliveryClientId = publishing.deliveryClientId;
           } catch (error) {
             // The send stays pending; return-to-wallet takes it back.
             const detail = getUnknownErrorMessage(error, "unknown");
@@ -1361,6 +1433,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
             operationId: receipt.operationId,
           });
         }
+        const queued = deliveryClientId !== null;
         reportDelivery(queued ? "queued" : "delivered", null);
 
         logPaymentEvent({
@@ -1368,6 +1441,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
           contactId,
           details: {
             issuedToken: receipt.tokenText,
+            ...(deliveryClientId ? { deliveryClientId } : {}),
             ...(request.requestId ? { requestId: request.requestId } : {}),
             ...(transport._tag === "Post" ? { postUrl: transport.url } : {}),
           },

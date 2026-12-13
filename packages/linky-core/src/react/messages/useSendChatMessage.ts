@@ -1,5 +1,6 @@
 import {
   ClientId,
+  decodeNpub,
   ImageMessageDraft,
   MessageText,
   OutboxRef,
@@ -118,7 +119,12 @@ export const useSendChatMessage = <
   privateImages,
   reportEnqueued,
 }: UseSendChatMessageParams<TRoute, TContact, F>) => {
-  const { enqueueOutbox } = useLinkstrCommands();
+  const { enqueueOutbox, fetchPeerPreferences } = useLinkstrCommands();
+  const npub = selectedContact?.npub;
+  React.useEffect(() => {
+    const peer = route.kind === "chat" && npub ? decodeNpub(npub) : null;
+    if (peer) void fetchPeerPreferences(peer);
+  }, [route.kind, npub, fetchPeerPreferences]);
 
   return React.useCallback(
     async (options?: SendChatMessageOptions<F>): Promise<ChatSendOutcome> => {
@@ -304,6 +310,11 @@ export const useSendChatMessage = <
           return "stored";
         }
 
+        if (!browserReportsOffline())
+          void fetchPeerPreferences(contactPubHex).then((result) => {
+            if (Exit.isSuccess(result) && !result.value.dmRelays.length)
+              setStatus(t("noDmInbox"));
+          });
         if (exit.value.rumorId !== rumorId)
           updateLocalNostrMessage(pendingId, { rumorId: exit.value.rumorId });
         if (sharedListing) {
@@ -355,6 +366,7 @@ export const useSendChatMessage = <
       route.kind,
       selectedContact,
       enqueueOutbox,
+      fetchPeerPreferences,
       setReplyContext,
       setChatDraft,
       setChatSendIsBusy,

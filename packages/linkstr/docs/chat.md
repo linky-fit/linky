@@ -43,7 +43,7 @@ For a message that must survive going offline, enqueue `{ _tag: "chat.text", dra
 
 Use `Chat.sendGroupMessage` with a `GroupMessageDraft` for two to `MAX_GROUP_RECIPIENTS` (nine) distinct peers. Leave yourself out. Supply a fresh `clientId` and the current `sentAt` once per message. Include `subject` to set the group title. Set `replyTo` to the original message id and pass its `root` for nested replies. This is a direct operation with no outbox or push marker.
 
-The NIP-17 kind 14 rumor carries the text, one `p` tag per peer in public key order, a `client` tag and the optional `subject`. Every member including you gets a separate NIP-59 gift wrap of that same rumor. Each copy goes only to that member's first three distinct usable DM relays from their newest verified kind 10050 list. Discovery uses a separate query per member on the configured read relays. A loopback `ws://` address must also be a configured read relay.
+The NIP-17 kind 14 rumor carries the text, one `p` tag per peer in public key order, a `client` tag and the optional `subject`. Every member including you gets a separate NIP-59 gift wrap of that same rumor. Each copy goes only to that member's first three distinct usable DM relays from their newest verified kind 10050 list. Discovery uses a separate query per peer, including their NIP-65 write relays. A loopback `ws://` address requires local development mode.
 
 Check `GroupMessageReceipt.failed` even when the call completes. It names every requested copy without relay acceptance, possibly yours. A nonempty `missingRelays` identifies members without a usable list and means nothing was published. Ask those members to publish a list visible to your read relays. To retry, pass the same draft with `retryOnly` set to the failed keys. Other keys outside the group are ignored. The rumor id stays the same across retries. Discovery failures (`NoReadRelaysConfigured`, `AllRelaysUnreachable`) also precede publication. A draft including yourself as a peer or selecting no members to retry fails with `InvalidGroupRecipients`.
 
@@ -83,11 +83,11 @@ Linkstr neither encrypts nor uploads. Before building an `ImageMessageDraft`, en
 
 A token message is a plain kind 14 whose content is the token; the receiver classifies it as `TokenBody`. `parseCashuToken` and `extractWholeCashuToken` (which strips a `cashu:` / `web+cashu://` prefix) validate user input before you build the draft.
 
-`token` also takes a `PaymentRequestPayloadText`, the NUT-18 payment payload JSON a payer sends to a payment request's `nostr` transport; the receiver gets it as a `TextBody`. Set `recipientRelays` to the relays of the request's nprofile: the recipient copy then goes to them as well as to your write relays, as one gift wrap, so the payee sees one message wherever it reads. The self copy stays on your write relays.
+`token` also takes a `PaymentRequestPayloadText`, the NUT-18 payment payload JSON a payer sends to a payment request's `nostr` transport; the receiver gets it as a `TextBody`. Pass the request’s nprofile relays in `recipientRelays`. With `dmRelays` configured these are discovery hints. Only acceptance on the payee’s signed inbox counts. Fixed routing adds them to the write relays for the recipient copy.
 
 ## Wire format
 
-Every one-to-one send is a NIP-17 rumor delivered as two gift wraps, self and peer, published in parallel, except a token: its recipient copy goes first ([wire conventions](./concepts.md#wire-conventions)).
+With `dmRelays`, the peer’s inbox must accept the message before the self copy is sent. Fixed routing publishes in parallel except for tokens, which always go to the peer first ([wire conventions](./concepts.md#wire-conventions)).
 
 | Send   | Kind | Tags, in order                                                                                                                                                                                                                                                                               | Content                               |
 | ------ | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |

@@ -1,5 +1,8 @@
+import { decodeNpub } from "@linky-fit/linkstr";
+import { Exit } from "effect";
 import type { ContactId } from "@linky-fit/linksync";
 import {
+  useLinkstrCommands,
   useAtom,
   useAtomSet,
   useAtomSuspense,
@@ -64,7 +67,7 @@ import { LightningFeeHint } from "./LightningFeeHint";
 import { LnurlPayPreviewNotices } from "./LnurlPayPreviewNotices";
 import { PaymentAmountPanel } from "./PaymentAmountPanel";
 import { useLoadedBalance } from "./useBalance";
-import { useMintMoveOffer } from "./useMintMoveOffer";
+import { mintMoveOfferAtom, useMintMoveOffer } from "./useMintMoveOffer";
 
 const useContactsList = () => useAtomValue(contactsAtom);
 type Contact = ReturnType<typeof useContactsList>[number];
@@ -152,7 +155,9 @@ function PayContact({
     selectedContactNpub: npub ?? "",
     setContactPayMethod: setMethod,
   });
+  const setPeerMove = useAtomSet(mintMoveOfferAtom);
   const { paySelectedContact } = useContactPayments({
+    offerPeerMove: (move) => setPeerMove({ move }),
     cashuBalance,
     contactPayMethod: method,
     contacts,
@@ -192,6 +197,28 @@ function PayContact({
       : canUseCashu
         ? "cashu"
         : "lightning";
+  const { fetchPeerPreferences } = useLinkstrCommands();
+  const [notice, setNotice] = useState<"peerMintsUnknown" | "noDmInbox" | null>(
+    null,
+  );
+  useEffect(() => {
+    const peer = payMethod === "cashu" && npub ? decodeNpub(npub) : null;
+    if (!peer) return;
+    let active = true;
+    void fetchPeerPreferences(peer).then((exit) => {
+      if (!active || Exit.isFailure(exit)) return;
+      setNotice(
+        !exit.value.dmRelays.length
+          ? "noDmInbox"
+          : exit.value.satMints === null
+            ? "peerMintsUnknown"
+            : null,
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, [npub, payMethod, fetchPeerPreferences]);
   const lightningActive = payMethod === "lightning" && ln !== "";
   const lnurlPreview = useLnurlPayPreview(
     lightningActive ? ln : "",
@@ -290,6 +317,9 @@ function PayContact({
         <>
           {payMethod === "cashu" && !payWithCashuEnabled ? (
             <Notice tone="danger" title={t("payWithCashuDisabled")} />
+          ) : null}
+          {payMethod === "cashu" && notice ? (
+            <Text variant="caption">{t(notice)}</Text>
           ) : null}
           {payMethod === "cashu" && !npub ? (
             <Notice tone="danger" title={t("chatMissingContactNpub")} />

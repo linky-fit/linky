@@ -124,6 +124,19 @@ test("test mints can be hidden and funds move between mints", async ({
     targetBefore = await readMintBalanceSat(page, targetMintUrl);
   });
 
+  await test.step("receiving does not opt a mint into payment requests", async () => {
+    await openRoute(page, `advanced/mint/${encodeURIComponent(targetMintUrl)}`);
+    const toggle = shown(page.getByTestId("mint-accept-requests")).getByRole(
+      "switch",
+    );
+    await expect(toggle).not.toBeChecked();
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+    await openRoute(page, "wallet");
+    await openRoute(page, `advanced/mint/${encodeURIComponent(targetMintUrl)}`);
+    await expect(toggle).toBeChecked();
+  });
+
   await test.step("estimate and move an explicit amount to the target mint", async () => {
     await openRoute(
       page,

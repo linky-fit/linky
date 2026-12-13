@@ -18,6 +18,7 @@ import { RelayPolicy } from "../services/RelayPolicy";
 import type { Rumor } from "./nostrEvent";
 import { freshClientId, inspectOperation } from "./operations";
 import type { OperationReceiptSummary } from "./operations";
+import { fetchPeerPreferences } from "../relayLists/peer";
 import { nowSeconds } from "./time";
 import { deliverRumorToPeer, deliverRumorToRecipient } from "./wrapDelivery";
 import type {
@@ -47,7 +48,7 @@ export interface PeerDraft {
   readonly clientId?: ClientId | undefined;
   /** Now when omitted. */
   readonly sentAt?: UnixSeconds | undefined;
-  /** Get the recipient copy too, on top of the write relays. */
+  /** Discovery hints when NIP-17 routing is enabled. */
   readonly recipientRelays?: ReadonlyArray<RelayUrl> | undefined;
 }
 
@@ -79,6 +80,18 @@ export interface PeerSendSpec<Draft, Receipt> {
   readonly order?: WrapDeliveryOrder;
 }
 
+const recipientInbox = (
+  context: WrapSendContext,
+  peer: Pubkey,
+  hints?: readonly RelayUrl[],
+) =>
+  peer === context.identity.pubkey && context.relayPolicy.dmRelays
+    ? Effect.succeed(context.relayPolicy.dmRelays)
+    : fetchPeerPreferences(context, peer, hints).pipe(
+        Effect.map((p) => p.dmRelays),
+        Effect.catch(() => Effect.succeed([])),
+      );
+
 /**
  * NIP-17 send to a peer, the skeleton every wrap vertical shares: fill in the
  * client id and timestamp, encode, deliver self and recipient copies, report
@@ -101,7 +114,9 @@ export const sendToPeer = <Draft extends PeerDraft, Receipt>(
       sentAt,
       pushMarkRecipientCopy: spec.pushMarkRecipientCopy ?? false,
       order: spec.order ?? "parallel",
-      recipientRelays: draft.recipientRelays,
+      recipientRelays: context.relayPolicy.dmRelays
+        ? yield* recipientInbox(context, draft.to, draft.recipientRelays)
+        : draft.recipientRelays,
     });
     const sent: PeerSent = {
       outcome: { rumorId: RumorId.make(rumor.id), clientId, sentAt, ...copies },
@@ -155,6 +170,9 @@ export const sendToRecipient = <Receipt>(
     const recipientCopy = yield* deliverRumorToRecipient(context, {
       rumor: spec.rumor,
       recipient: spec.recipient,
+      relays: context.relayPolicy.dmRelays
+        ? yield* recipientInbox(context, spec.recipient)
+        : context.relayPolicy.writeRelays,
       pushMark: spec.pushMark ?? false,
       senderSecretKey: spec.senderSecretKey ?? context.identity.secretKey,
     });

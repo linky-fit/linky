@@ -9,6 +9,7 @@ import {
   PaymentRequestPayloadText,
   ProfileMetadata,
   Profiles,
+  RelayLists,
   TextMessageDraft,
   TokenMessageDraft,
   UnixSeconds,
@@ -290,6 +291,11 @@ export const createNostr = ({
     start: () => {
       if (started) return;
       started = true;
+      runtime.runFork(
+        Effect.flatMap(RelayLists, (lists) => lists.ensureDmInbox(relays)).pipe(
+          logDeath("DM inbox announcement"),
+        ),
+      );
       runtime.runFork(readInbox.pipe(logDeath("Nostr inbox")));
       runtime.runFork(consumeOutbox.pipe(logDeath("Nostr outbox")));
     },

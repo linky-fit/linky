@@ -1,3 +1,14 @@
+import {
+  useTransactionRecords,
+  useTransactionsRepository,
+} from "../useLinksync";
+import { transactionIdForOperation } from "@linky-fit/linksync";
+import { useAtomSuspense } from "@linky-fit/linkstr-react";
+import { chatWritesAtom } from "../../state/messages/chatWrites";
+import { parseJsonValue } from "../../lib/transactionHistory";
+import { runWrite } from "../../lib/storeWrite";
+import { isRecord } from "../../utils/unknown";
+import { reportAppLog } from "../../inspector/appLog";
 import type { TokenTransfer } from "@linky-fit/linkshu";
 import React from "react";
 import { isOpenTransfer } from "../../lib/cashuTransfers";
@@ -36,7 +47,7 @@ export const useTransferCleanup = ({
     if (pendingSends.length === 0) return;
     const sentProofs = new Set(
       nostrMessagesLocal.flatMap((message) =>
-        message.direction === "out" && (message.status ?? "sent") !== "pending"
+        message.direction === "out" && message.status === "sent"
           ? (tokenProofsKey(message.content) ?? [])
           : [],
       ),
@@ -103,4 +114,66 @@ export const useTransferCleanup = ({
     selfContactIds,
     walletTransfers,
   ]);
+};
+
+/** The receipt and history write can arrive in either order, even across a restart. */
+export const useConfirmChatPayments = (
+  messages: readonly LocalNostrMessage[],
+  transfers: readonly TokenTransfer[],
+) => {
+  const { updateLocalNostrMessage } = useAtomSuspense(chatWritesAtom).value;
+  const transactions = useTransactionsRepository();
+  const records = useTransactionRecords();
+  const pending = React.useMemo(
+    () =>
+      records.flatMap((row) => {
+        if (
+          row.status !== "pending" ||
+          row.direction !== "out" ||
+          row.method !== "cashu_chat"
+        )
+          return [];
+        const details = parseJsonValue(row.detailsJson);
+        return isRecord(details) && typeof details.deliveryClientId === "string"
+          ? [{ id: row.id, clientId: details.deliveryClientId }]
+          : [];
+      }),
+    [records],
+  );
+  React.useEffect(() => {
+    if (!pending.length) return;
+    const outgoing = new Map(
+      messages.flatMap((message) =>
+        message.direction === "out" && message.clientId
+          ? [[message.clientId, message] as const]
+          : [],
+      ),
+    );
+    const returned = new Set(
+      transfers.flatMap((transfer) =>
+        transfer.kind === "send" && transfer.status === "returned"
+          ? [transactionIdForOperation(transfer.id)]
+          : [],
+      ),
+    );
+    for (const { id, clientId } of pending) {
+      const message = outgoing.get(clientId);
+      if (!message) continue;
+      if (returned.has(id)) {
+        if (!message.localOnly)
+          void updateLocalNostrMessage(message.id, { localOnly: true });
+        void runWrite(transactions.update(id, { status: "declined" }));
+        continue;
+      }
+      if (message.status !== "sent" || message.localOnly) continue;
+      void runWrite(transactions.update(id, { status: "ok" })).then((result) =>
+        reportAppLog({
+          tag: "pay.step",
+          summary: "Record recipient relay acceptance",
+          links: { client: clientId },
+          payload: { ok: result.ok },
+        }),
+      );
+    }
+  }, [messages, pending, transactions, transfers, updateLocalNostrMessage]);
 };

@@ -1387,6 +1387,14 @@ export const en = {
   payLightningFeeHint: "Lightning fee about {fee}",
   lightningInvoiceConfirmUnknownAmount: "Unknown amount",
   payNetworkError: "Unable to send due to a network error.",
+  mintAcceptRequests: "Accept on payment requests",
+  noDmInbox: "This contact has no published DM inbox. Ask them to set one up.",
+  peerMintsUnknown:
+    "This contact hasn’t listed preferred mints. Ask for a payment request to be sure they can use the token.",
+  noSharedMint:
+    "No compatible mint is available. Ask for a payment request or use Lightning.",
+  peerMoveBody:
+    "Move funds from {fromMint} to {toMint} for up to {fee} sat in fees. Tap Pay again after the move.",
   payApprovalChanged:
     "Payment approval is no longer valid. Review the recipient and pay again.",
   payFailed: "Payment failed",

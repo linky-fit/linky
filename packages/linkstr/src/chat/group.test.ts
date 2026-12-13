@@ -53,7 +53,7 @@ const send = async (
     },
     {
       fetch: (_, filter) => {
-        expect(filter.kinds).toEqual([10050]);
+        expect(filter.kinds).toContain(10050);
         lookups.push(filter.authors ?? []);
         return Effect.succeed(stored);
       },

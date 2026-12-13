@@ -57,3 +57,42 @@ describe("loopback relay opt-in", () => {
     expect(connected).toBe(false);
   });
 });
+
+it("answers AUTH only on configured relays and retries once", async () => {
+  const own = RelayUrl.make("wss://own.test"),
+    other = RelayUrl.make("wss://other.test");
+  const signed: string[] = [];
+  const pool: RelayPool = {
+    ensureRelay: async (url) => ({
+      auth: async (sign) => {
+        const proof = await sign({
+          kind: 22242,
+          content: "",
+          created_at: 123,
+          tags: [
+            ["relay", url],
+            ["challenge", "abc"],
+          ],
+        });
+        signed.push(proof.pubkey);
+        return "";
+      },
+      publish: async () => {
+        if (url !== own || signed.length === 0)
+          throw new Error("auth-required: challenge");
+        return "";
+      },
+      subscribe: () => {
+        throw new Error("unexpected");
+      },
+    }),
+  };
+  const transport = makeRelayPoolTransport(pool, {
+    auth: { secretKey, relays: [own] },
+  });
+  const results = await Effect.runPromise(
+    transport.publish([own, other], event),
+  );
+  expect(results.map((r) => r.accepted)).toEqual([true, false]);
+  expect(signed).toEqual([pubkey]);
+});

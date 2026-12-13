@@ -203,6 +203,8 @@ export const useCashuPaymentRequests = ({
       const plan = planPaymentRequestMint({
         amount: request.amount ?? 1,
         acceptedMints: request.mintUrls,
+        mintsAdvisory: request.mintsAdvisory,
+        outsideMintFee: request.outsideMintFee,
         allowTestMints,
         balances,
         defaultMint,
@@ -327,8 +329,9 @@ export const useCashuPaymentRequests = ({
             },
           );
           rememberFirstPayment();
-          if (onPaid) onPaid();
-          else if (outcome.contactId) openChat(outcome.contactId);
+          if (onPaid) {
+            onPaid(outcome.queued);
+          } else if (outcome.contactId) openChat(outcome.contactId);
           return;
         }
         case "Failed":
@@ -353,6 +356,12 @@ export const useCashuPaymentRequests = ({
           return;
         case "AuthorizationChanged":
           setStatus(t("payApprovalChanged"));
+          return;
+        case "AlreadyQueued":
+          setStatus(t("transactionPending"));
+          return;
+        case "MissingInbox":
+          setStatus(t("noDmInbox"));
           return;
         case "MissingIdentity":
           setStatus(t("profileMissingNpub"));

@@ -10,6 +10,7 @@ export interface ActiveTopup {
   readonly quote: TopupQuote;
   /** The cashu request id the QR carries; never the quote id, which must stay in the wallet. */
   readonly requestId: PaymentRequestId;
+  readonly mintUrls: readonly string[];
 }
 
 export const topupAmountAtom = Atom.keepAlive(Atom.make(""));

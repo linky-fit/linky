@@ -71,7 +71,8 @@ export const useContactCandidates = (
   currentNpub: string | null,
 ) => {
   const { kv, config } = useAtomValue(platformAtom);
-  const { fetchProfile: fetchProfileOneShot } = useLinkstrCommands();
+  const { fetchPeerPreferences, fetchProfile: fetchProfileOneShot } =
+    useLinkstrCommands();
 
   const toSearchCandidate = React.useCallback(
     (
@@ -165,6 +166,9 @@ export const useContactCandidates = (
       }
 
       const { identifier } = nip05Result;
+      const peer = decodeNpub(nip05Result.npub);
+      if (peer && nip05Result.relays.length)
+        void fetchPeerPreferences(peer, nip05Result.relays);
       return resolveExact(nip05Result.npub, {
         lnAddress:
           queryPrefill.lnAddress ||
@@ -175,7 +179,13 @@ export const useContactCandidates = (
         verifiedNip05: identifier.identifier,
       });
     },
-    [config.lnurlProxyOrigin, fetchProfileOneShot, kv, toSearchCandidate],
+    [
+      config.lnurlProxyOrigin,
+      fetchPeerPreferences,
+      fetchProfileOneShot,
+      kv,
+      toSearchCandidate,
+    ],
   );
 
   return { resolveExactContact, toSearchCandidate };

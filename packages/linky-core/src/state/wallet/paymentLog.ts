@@ -128,6 +128,9 @@ const compactTransactionDetails = (
   };
 
   copyString("requestId");
+  copyString("deliveryClientId");
+  const mintUrls = readDetailStrings(value, "mintUrls");
+  if (mintUrls.length) compact.mintUrls = mintUrls;
   copyString("lightningAddress");
   copyString("lightningInvoice");
   copyString("lightningPreimage");
@@ -256,7 +259,7 @@ const decodeDetails = Schema.decodeUnknownOption(
 const readDetails = (json: string | null | undefined) =>
   json ? Option.getOrElse(decodeDetails(json), () => ({})) : {};
 
-/** A later write of one event adds what it knows; it never moves the event time or takes back a confirmed status. */
+/** A confirmed issuance can start a pending chat delivery. A confirmed delivery stays confirmed. */
 export const mergeTransactionWrite = (
   existing: TransactionStoredRow,
   payload: TransactionInsertPayload,
@@ -269,7 +272,10 @@ export const mergeTransactionWrite = (
   return {
     ...columns,
     createdAtSec: existing.createdAtSec ?? columns.createdAtSec,
-    ...(existing.status === "ok" ? {} : { status }),
+    ...(existing.status === "ok" &&
+    !(existing.method === "cashu_emit" && columns.method === "cashu_chat")
+      ? {}
+      : { status }),
     ...(detailsJson === undefined
       ? {}
       : { detailsJson: JSON.stringify(details) }),

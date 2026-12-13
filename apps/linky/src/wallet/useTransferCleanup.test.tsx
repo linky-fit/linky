@@ -63,6 +63,7 @@ const lifecycleFake = () => {
     importOperation: vi.fn(),
     importProofs: vi.fn(),
     markExternalized: vi.fn(),
+    markPending: vi.fn(async () => Result.succeed(undefined)),
     markIssued: vi.fn(),
     returnToWallet: vi.fn(),
   };

@@ -24,6 +24,7 @@ const Input = Schema.Struct({
   owner: Pubkey,
   to: Pubkey,
   relays: Schema.Array(Schema.String),
+  dmRelays: Schema.optional(Schema.Array(Schema.String)),
   allowInsecureLocalhost: Schema.Boolean,
   blossom: Schema.String,
   proxy: Schema.NullOr(Schema.String),
@@ -53,12 +54,14 @@ export async function prepareShare(
     throw new Error("Identity changed");
   const { secretKey } = identity;
   const relays = input.relays.filter(Schema.is(RelayUrl));
+  const inbox = input.dmRelays?.filter(Schema.is(RelayUrl));
   const publish =
     deliver ??
     (async (draft: Draft) => {
       return runLinkstr(
         {
           secretKey,
+          dmRelays: inbox?.length ? inbox : relays,
           readRelays: relays,
           writeRelays: relays,
           allowInsecureLocalhost: input.allowInsecureLocalhost,

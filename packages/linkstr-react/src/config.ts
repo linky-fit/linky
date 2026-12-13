@@ -12,6 +12,8 @@ import type { Layer } from "effect";
 export interface LinkstrConfig {
   readonly allowInsecureLocalhost?: boolean;
   readonly secretKey: NostrSecretKey;
+  /** Enables NIP-17 peer discovery and sets the inbox for self copies. */
+  readonly dmRelays?: ReadonlyArray<RelayUrl> | undefined;
   readonly readRelays: ReadonlyArray<RelayUrl>;
   readonly writeRelays: ReadonlyArray<RelayUrl>;
   /** Test/e2e seam: replaces the real websocket transport when provided. */

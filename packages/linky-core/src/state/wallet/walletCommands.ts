@@ -6,7 +6,7 @@ import { ownerCommandsAtom } from "../shell/ownerCommands";
 /** What paying a transfer's request shows for review, checks while it runs and does once it is paid. */
 export interface OnchainTransferPaymentOptions {
   readonly isPaymentAuthorized: () => boolean;
-  readonly onPaid: () => void;
+  readonly onPaid: (queued?: boolean) => void;
   /** Shown as the payee, ahead of a saved contact's name. */
   readonly recipientName: string;
   readonly summary: string;
@@ -44,7 +44,7 @@ export interface WalletCommands {
     message: LocalNostrMessage,
     request: CashuPaymentRequestMessageInfo,
   ) => Promise<void>;
-  /** Pays the operator for an on-chain send while `isPaymentAuthorized` holds; `onPaid` runs once it is paid. */
+  /** Pays the operator for an on-chain send while `isPaymentAuthorized` holds; `onPaid` reports whether delivery is queued. */
   readonly payOnchainTransferPaymentRequest: (
     request: CashuPaymentRequestMessageInfo,
     options: OnchainTransferPaymentOptions,

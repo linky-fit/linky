@@ -258,6 +258,10 @@ export class Tokens extends Context.Service<Tokens>()("linkshu/Tokens", {
         inspectOperation(inspector, `tokens.${operation}`, { operationId }),
       );
 
+    /** Reserve an issued token for delivery by messenger. */
+    const markPending = (operationId: OperationId) =>
+      transitionSend(operationId, ["issued"], "pending", "markPending");
+
     /** `pending` → `issued`: a messenger token was shown as a QR after all. */
     const markIssued = (operationId: OperationId) =>
       transitionSend(operationId, ["pending"], "issued", "markIssued");
@@ -577,6 +581,7 @@ export class Tokens extends Context.Service<Tokens>()("linkshu/Tokens", {
       balances,
       snapshot,
       discardBalance,
+      markPending,
       markIssued,
       markExternalized,
       forget,

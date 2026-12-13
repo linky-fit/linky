@@ -8,7 +8,10 @@ import {
   messagesByContactAtom,
   messagesLoadedAtom,
 } from "@linky-fit/linky-core/state/messages/readModel";
-import { nostrRelayUrlsAtom } from "@linky-fit/linky-core/state/messages/relays";
+import {
+  relayPreferencesAtom,
+  nostrRelayUrlsAtom,
+} from "@linky-fit/linky-core/state/messages/relays";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
@@ -33,6 +36,7 @@ export function ShareSync() {
     (value) => value.lastMessageByContactId,
   );
   const relays = useAtomValue(nostrRelayUrlsAtom);
+  const { dmRelays } = useAtomValue(relayPreferencesAtom);
   const salt = useAtomValue(deviceSaltAtom);
   const blocked = useAtomValue(blockListAtom);
   const enabled = useAtomValue(shareSuggestionsAtom);
@@ -61,6 +65,7 @@ export function ShareSync() {
       ? JSON.stringify({
           owner,
           relays,
+          dmRelays,
           enabled,
           allowInsecureLocalhost:
             appConfig.nostrRelays.allowInsecureLocalhostRelays,
