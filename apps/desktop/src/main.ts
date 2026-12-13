@@ -11,6 +11,7 @@ import {
 } from "electron";
 import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { createDockVisibility } from "./dock";
 import {
   type AvailableUpdate,
   fetchAvailableUpdate,
@@ -36,17 +37,18 @@ let isQuitting = false;
 let availableUpdate: AvailableUpdate | null = null;
 // Electron drops click handlers of garbage-collected notifications.
 const shownNotifications = new Set<Notification>();
+const dock = createDockVisibility(app, app.getPath("userData"));
 
 const showWindow = () => {
   mainWindow ??= createWindow();
-  void app.dock?.show();
+  dock.setWindowOpen(true);
   mainWindow.show();
   mainWindow.focus();
 };
 
 const hideWindow = () => {
   mainWindow?.hide();
-  app.dock?.hide();
+  dock.setWindowOpen(false);
 };
 
 const parseUrl = (url: string): URL | null => {
@@ -89,7 +91,7 @@ const createWindow = () => {
   // A renderer-initiated window.close() destroys the window without "close".
   window.on("closed", () => {
     mainWindow = null;
-    app.dock?.hide();
+    dock.setWindowOpen(false);
   });
   window.webContents.setWindowOpenHandler(({ url }) => {
     openExternally(url);
@@ -166,6 +168,12 @@ const refreshTrayMenu = () => {
         click: ({ checked }) =>
           app.setLoginItemSettings({ openAtLogin: checked }),
       },
+      {
+        label: "Show in Dock",
+        type: "checkbox",
+        checked: dock.showInDock,
+        click: ({ checked }) => dock.setShowInDock(checked),
+      },
       { type: "separator" },
       { label: "Quit Linky", click: () => app.quit() },
     ]),
@@ -205,7 +213,8 @@ const start = () => {
   });
 
   mainWindow = createWindow();
-  if (!app.getLoginItemSettings().wasOpenedAtLogin) showWindow();
+  if (app.getLoginItemSettings().wasOpenedAtLogin) hideWindow();
+  else showWindow();
   tray = new Tray(path.join(app.getAppPath(), "assets", "trayTemplate.png"));
   tray.setToolTip("Linky (beta)");
   refreshTrayMenu();
