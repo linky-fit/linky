@@ -172,7 +172,8 @@ function TabBarItem<T extends string>({
         justifyContent="center"
         width="$controlLg"
         height="$controlSm"
-        borderRadius="$pill"
+        // Change the radius with the background so Android reapplies it on selection.
+        borderRadius={active ? "$pill" : "$none"}
         backgroundColor={active ? "$accentSoft" : "$transparent"}
       >
         {item.leading ??
