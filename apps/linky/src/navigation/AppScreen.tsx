@@ -10,6 +10,7 @@ import {
 } from "@linky-fit/ui";
 import { useIsFocused } from "expo-router";
 import type { ReactNode } from "react";
+import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EvoluWaitBanner } from "../shell/EvoluWaitBanner";
 import { useBackFallback } from "./backFallback";
@@ -61,7 +62,7 @@ export function AppScreen({
       flex={1}
       gap="$none"
       width="100%"
-      maxWidth="$readable"
+      maxWidth={Platform.OS === "web" && wide ? "100%" : "$readable"}
       alignSelf="center"
     >
       <TopBar
