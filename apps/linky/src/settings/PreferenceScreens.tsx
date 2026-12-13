@@ -181,7 +181,6 @@ export function ExperimentalScreen() {
         <ToggleRow
           icon="Users"
           title={t("createGroupConversations")}
-          description={t("groupConversationsHint")}
           value={showCreate}
           onValueChange={(enabled) => {
             setShowCreate(enabled);

@@ -579,8 +579,6 @@ export const en = {
   experimental: "Experimental",
   groupConversations: "Group conversations",
   createGroupConversations: "Create group conversations",
-  groupConversationsHint:
-    "Show “New group conversation” in Contacts. You can always read and reply to group messages.",
   newGroupConversation: "New group conversation",
   groupSubject: "Conversation name (optional)",
   groupPick: "Choose 2–{max} contacts",

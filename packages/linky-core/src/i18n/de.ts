@@ -594,8 +594,6 @@ export const de = {
   experimental: "Experimentell",
   groupConversations: "Gruppenunterhaltungen",
   createGroupConversations: "Gruppenunterhaltungen erstellen",
-  groupConversationsHint:
-    "Zeigt „Neue Gruppenunterhaltung“ in den Kontakten an. Du kannst Gruppennachrichten jederzeit lesen und beantworten.",
   newGroupConversation: "Neue Gruppenunterhaltung",
   groupSubject: "Name der Unterhaltung (optional)",
   groupPick: "Wähle 2 bis {max} Kontakte",
