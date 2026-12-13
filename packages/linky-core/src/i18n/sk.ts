@@ -1405,15 +1405,6 @@ export const sk = {
   payLightningFeeHint: "Poplatok za Lightning asi {fee}",
   lightningInvoiceConfirmUnknownAmount: "Neznáma suma",
   payNetworkError: "Platbu nie je možné odoslať pre chybu siete.",
-  mintAcceptRequests: "Prijímať v žiadostiach o platbu",
-  noDmInbox:
-    "Kontakt nemá zverejnenú schránku na správy. Požiadajte ho o jej nastavenie.",
-  peerMintsUnknown:
-    "Kontakt neuviedol preferované mincovne. Vyžiadajte si žiadosť o platbu, aby ste mali istotu, že token využije.",
-  noSharedMint:
-    "Nie je dostupná kompatibilná mincovňa. Vyžiadajte si žiadosť o platbu alebo použite Lightning.",
-  peerMoveBody:
-    "Presunúť prostriedky z {fromMint} do {toMint} s poplatkom až {fee} sat. Po presune znova klepnite na Zaplatiť.",
   payApprovalChanged:
     "Schválenie platby už nie je platné. Skontrolujte príjemcu a zaplaťte znova.",
   payFailed: "Platba sa nepodarila",

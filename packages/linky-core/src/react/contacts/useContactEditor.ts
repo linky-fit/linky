@@ -1,4 +1,3 @@
-import { decodeNpub } from "@linky-fit/linkstr";
 import { toContactText, toContactTextFields } from "../../lib/contactFields";
 import {
   encodeNpub,
@@ -342,8 +341,7 @@ export const useContactEditor = ({
   const contactSuggestions = useAtomValue(contactSuggestionsAtom);
   const [contactNewStep, setContactNewStep] = useAtom(contactNewStepAtom);
 
-  const { fetchPeerPreferences, searchProfiles: searchProfilesOneShot } =
-    useLinkstrCommands();
+  const { searchProfiles: searchProfilesOneShot } = useLinkstrCommands();
 
   const clearContactForm = React.useCallback(() => {
     setForm(makeEmptyContactForm());
@@ -431,9 +429,6 @@ export const useContactEditor = ({
       });
       if (nip05Result.kind === "resolved") {
         npub = nip05Result.npub;
-        const peer = decodeNpub(npub);
-        if (peer && nip05Result.relays.length)
-          void fetchPeerPreferences(peer, nip05Result.relays);
         if (
           !lnAddress &&
           nip05Result.identifier.domain === DEFAULT_NIP05_DOMAIN
@@ -636,7 +631,6 @@ export const useContactEditor = ({
     navigate({ kind: "contacts" });
     setIsSavingContact(false);
   }, [
-    fetchPeerPreferences,
     setIsSavingContact,
     clearContactForm,
     contactEditInitial,

@@ -80,7 +80,6 @@ export interface RecurringPaymentsScheduler {
 interface UseRecurringPaymentsSchedulerParams {
   /** Holds back an app reload while a run is paid; rejects while one is pending. */
   acquireWalletWorkGuard: () => Promise<() => void>;
-  cashuRouteAvailable: (npub: string, mint: string) => Promise<boolean>;
   contacts: readonly ContactRowLike[];
   /** Closes the sending banner of a run that ended without a confirmation. */
   dismissPaymentSending: () => void;
@@ -234,7 +233,6 @@ const onDemand = (
  */
 export const useRecurringPaymentsScheduler = ({
   acquireWalletWorkGuard,
-  cashuRouteAvailable,
   contacts,
   dependencies,
   dismissPaymentSending,
@@ -258,7 +256,6 @@ export const useRecurringPaymentsScheduler = ({
 }: UseRecurringPaymentsSchedulerParams): RecurringPaymentsScheduler => {
   const latest = useLatest({
     acquireWalletWorkGuard,
-    cashuRouteAvailable,
     contacts,
     dismissPaymentSending,
     envelopes,
@@ -623,27 +620,11 @@ export const useRecurringPaymentsScheduler = ({
       }
       try {
         const { order } = action;
-        const recipient = recurringRecipient(
-          findContact(order.contactId),
-          order.rail,
-        );
-        const blocked =
-          order.rail === "cashu" &&
-          recipient !== null &&
-          !(await latest.current.cashuRouteAvailable(recipient, order.mintUrl));
         const result = await payRecurringRun(
           { envelopes, fetchLnurlInvoice, logPaymentEvent, sendTokenMessage },
           action,
-          blocked ? null : recipient,
+          recurringRecipient(findContact(order.contactId), order.rail),
         );
-        if (blocked && result.kind === "noRecipient") {
-          await settleRun(action, {
-            kind: "failed",
-            error: "No compatible Cashu inbox or mint",
-            operationId: null,
-          });
-          return "failed";
-        }
         if (foundEnvelope(result) && !isFunded(action)) {
           markFunded(action, action.amountSat);
         }

@@ -1,10 +1,10 @@
 import { Effect } from "effect";
-
+import { NoReadRelaysConfigured } from "../domain/errors";
 import { RumorId, type Pubkey } from "../domain/primitives";
 import { rumorWithHash } from "../internal/nostrEvent";
-import { fetchPeerPreferences } from "../relayLists/peer";
+import { fetchPlainEvents } from "../internal/plainFetch";
 import { sendToRecipient, type WrapSendContext } from "../internal/wrapSend";
-
+import { decodeDmRelays, DM_RELAY_LIST_KIND } from "../relayLists/dmRelays";
 import { REACTION_KIND, RETRACTION_KIND } from "../reactions/codec";
 import { CHAT_TEXT_KIND, CHAT_DELETION_KIND, replyTags } from "./codec";
 import {
@@ -15,12 +15,29 @@ import {
 } from "./domain";
 
 const inboxFor = (context: WrapSendContext, recipient: Pubkey) =>
-  recipient === context.identity.pubkey && context.relayPolicy.dmRelays
-    ? Effect.succeed({ recipient, writeRelays: context.relayPolicy.dmRelays })
-    : Effect.map(fetchPeerPreferences(context, recipient), ({ dmRelays }) => ({
-        recipient,
-        writeRelays: dmRelays,
-      }));
+  Effect.gen(function* () {
+    const { readRelays } = context.relayPolicy;
+    if (readRelays.length === 0) return yield* new NoReadRelaysConfigured();
+    const events = yield* fetchPlainEvents(
+      context.transport,
+      readRelays,
+      { kinds: [DM_RELAY_LIST_KIND], authors: [recipient], limit: 1 },
+      { perRelayTimeout: "8 seconds" },
+    );
+    const [list] = events
+      .filter(
+        (event) =>
+          event.pubkey === recipient && event.kind === DM_RELAY_LIST_KIND,
+      )
+      .sort((a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id));
+    const relays = list
+      ? decodeDmRelays(list).filter(
+          (relay) =>
+            new URL(relay).protocol === "wss:" || readRelays.includes(relay),
+        )
+      : [];
+    return { recipient, writeRelays: [...new Set(relays)].slice(0, 3) };
+  });
 
 const groupBody = (draft: GroupMessageDraft | GroupActionDraft) => {
   if ("content" in draft)
@@ -88,7 +105,7 @@ export const sendGroupMessage = (
     const inboxes = yield* Effect.forEach(
       targets,
       (member) => inboxFor(context, member),
-      { concurrency: 4 },
+      { concurrency: "unbounded" },
     );
     const missingRelays = inboxes
       .filter(({ writeRelays }) => writeRelays.length === 0)
@@ -104,19 +121,12 @@ export const sendGroupMessage = (
       inboxes,
       ({ recipient, writeRelays }) =>
         sendToRecipient(
-          {
-            ...context,
-            relayPolicy: {
-              ...context.relayPolicy,
-              dmRelays: undefined,
-              writeRelays,
-            },
-          },
+          { ...context, relayPolicy: { ...context.relayPolicy, writeRelays } },
           "chat.sendGroupMessage",
           { recipient, clientId },
           { recipient, rumor, clientId, sentAt, receipt: () => undefined },
         ).pipe(Effect.isFailure),
-      { concurrency: 4 },
+      { concurrency: "unbounded" },
     );
     return new GroupMessageReceipt({
       rumorId,

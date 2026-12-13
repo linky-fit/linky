@@ -158,7 +158,7 @@ export class TokenMessageDraft extends Schema.Class<TokenMessageDraft>(
 )({
   to: Pubkey,
   token: Schema.Union([CashuTokenText, PaymentRequestPayloadText]),
-  /** Discovery hints in NIP-17 mode, additional recipient relays in fixed mode. */
+  /** Also gets the recipient copy, e.g. a NUT-18 request's nprofile relays. */
   recipientRelays: Schema.optional(Schema.Array(RelayUrl)),
   replyTo: Schema.optional(RumorId),
   root: Schema.optional(RumorId),

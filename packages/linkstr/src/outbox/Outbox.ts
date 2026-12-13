@@ -7,7 +7,6 @@ import {
   Layer,
   Option,
   Queue,
-  Semaphore,
   Stream,
 } from "effect";
 import { AppMessages } from "../appMessages/AppMessages";
@@ -176,7 +175,7 @@ const isOnlineEventTarget = (value: unknown): value is OnlineEventTarget =>
  * `enqueue` persists
  * a normalized job and precomputes its rumor, so the returned `rumorId` is
  * what every delivery retry publishes; a background worker delivers jobs
- * FIFO per peer with invisible backoff retries on delivery errors. Terminal
+ * strictly FIFO with invisible backoff retries on delivery errors. Terminal
  * outcomes surface on `results` — a single-consumer stream — and a terminal
  * job is only deleted by `ack`, so unacked terminals re-emit when the service
  * is rebuilt (at-least-once handshake). Jobs stored under a different identity
@@ -200,12 +199,10 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
       Queue.shutdown,
     );
 
-    const retries = new Set<Queue.Queue<void>>();
-    const slots = Semaphore.makeUnsafe(4);
     const target: unknown = globalThis;
     if (isOnlineEventTarget(target)) {
       const flush = (): void => {
-        for (const retry of retries) Queue.offerUnsafe(retry, undefined);
+        Queue.offerUnsafe(wake, undefined);
       };
       yield* Effect.acquireRelease(
         Effect.sync(() => target.addEventListener("online", flush)),
@@ -275,9 +272,7 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
       Effect.gen(function* () {
         let backoff = INITIAL_BACKOFF;
         while (true) {
-          const attempt = yield* Effect.exit(
-            slots.withPermits(1)(dispatch(job.operation)),
-          );
+          const attempt = yield* Effect.exit(dispatch(job.operation));
           if (Exit.isSuccess(attempt)) {
             return yield* settle(
               job,
@@ -302,11 +297,7 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
               }),
             );
           }
-          const retry = yield* Queue.sliding<void>(1);
-          retries.add(retry);
-          yield* Effect.race(Effect.sleep(backoff), Queue.take(retry)).pipe(
-            Effect.ensuring(Effect.sync(() => retries.delete(retry))),
-          );
+          yield* Effect.race(Effect.sleep(backoff), Queue.take(wake));
           backoff = Duration.min(Duration.times(backoff, 2), MAX_BACKOFF);
         }
       });
@@ -329,27 +320,17 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
       }
     });
 
-    const active = new Set<Pubkey>();
+    const nextQueued = Effect.map(store.loadAll, (jobs) =>
+      fifo(jobs).find((job) => job.state._tag === "queued"),
+    );
+
     yield* Effect.forkScoped(
       Effect.gen(function* () {
         yield* emitStartup;
         while (true) {
-          for (const job of fifo(yield* store.loadAll)) {
-            const peer = job.operation.draft.to;
-            if (job.state._tag !== "queued" || active.has(peer)) continue;
-            active.add(peer);
-            yield* Effect.forkChild(
-              runToTerminal(job).pipe(
-                Effect.ensuring(
-                  Effect.sync(() => {
-                    active.delete(peer);
-                    Queue.offerUnsafe(wake, undefined);
-                  }),
-                ),
-              ),
-            );
-          }
-          yield* Queue.take(wake);
+          const job = yield* nextQueued;
+          if (job === undefined) yield* Queue.take(wake);
+          else yield* runToTerminal(job);
         }
       }),
     );

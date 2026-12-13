@@ -1,18 +1,9 @@
-import { ToggleRow } from "../../settings/ToggleRow";
-import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import {
-  useLoadedSetting,
-  useSettingsRepository,
-} from "@linky-fit/linky-core/react/useLinksync";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
-import { useSetStatus } from "@linky-fit/linky-core/react/shell";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useAllowTestMints } from "@linky-fit/linky-core/react/wallet/useAllowTestMints";
 import { useApplyDefaultMint } from "@linky-fit/linky-core/react/wallet/useApplyDefaultMint";
 import {
-  useIsMintDeleted,
   useMintInfoByUrl,
   useMintRuntime,
   useRefreshMintInfo,
@@ -107,24 +98,6 @@ function MintDetail({ mint }: { readonly mint: string }) {
 
   const { balance, pending } = holdingOf(holdings, mint);
   const isDefault = mint === selectedMint;
-  const setStatus = useSetStatus();
-  const removed = useIsMintDeleted()(mint);
-  const settings = useSettingsRepository();
-  const accepted = useLoadedSetting("acceptedMints");
-  const acceptsMint = accepted?.includes(mint) ?? false;
-  const setAccepted = async (enabled: boolean) => {
-    if (isDefault || removed || accepted === undefined) return;
-    const others = (accepted ?? []).filter((url) => url !== mint);
-    const result = await runWrite(
-      settings.set("acceptedMints", enabled ? [...others, mint] : others),
-    );
-    reportAppLog({
-      tag: "settings.acceptedMints",
-      summary: "Change accepted payment request mints",
-      payload: { mint, enabled, ok: result.ok },
-    });
-    if (!result.ok) setStatus(t("errorPrefix") + " " + result.error);
-  };
   const kindBadge = mintKindBadge(mint);
   const fundedMints = [...holdings]
     .filter(([, holding]) => holding.balance > 0)
@@ -171,18 +144,6 @@ function MintDetail({ mint }: { readonly mint: string }) {
           title={t("mintBalance")}
           value={formatDisplayedAmountText(balance)}
           testID="mint-balance"
-        />
-        <ToggleRow
-          icon="Bean"
-          title={t("mintAcceptRequests")}
-          value={
-            accepted === undefined
-              ? undefined
-              : isDefault || (!removed && acceptsMint)
-          }
-          disabled={isDefault || removed}
-          onValueChange={(enabled) => void setAccepted(enabled)}
-          testID="mint-accept-requests"
         />
         {balance > 0 ? (
           <Button

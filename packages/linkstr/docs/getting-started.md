@@ -180,7 +180,3 @@ backfill OwnChatMessageConfirmed 9049fbe8…
 `Chat.sendText` wrapped the message twice, to the peer and to you, and the receipt reports both copies; `catchTags` turns the two delivery failures into strings, anything else rejects the promise. `WrapInbox.open` subscribed to kind 1059 for your pubkey inside a `Scope`; leaving `Effect.scoped` closes it. The first event is your own copy coming back, the own echo `OwnChatMessageConfirmed`, with the rumor id the receipt gave you. `backfill` means the relay served it from storage ([inbox.md](./inbox.md)).
 
 Point `RELAY` at a closed port and the lines become `no relay accepted anything; is RELAY up?` and `nothing arrived in 20 s`. A bad `NSEC` stops before any network call. `allowInsecureLocalhost` is only needed for a `ws://localhost` relay; leave it unset in production.
-
-## Route by recipient
-
-Set `dmRelays` alongside `readRelays` and `writeRelays` to subscribe to your own NIP-17 inboxes and send to each recipient’s verified inbox. Publish your choices with [RelayLists](./plain-events.md). A relay demanding NIP-42 authentication gets one signed retry only when it belongs to your configured lists. A discovered peer relay cannot trigger an identity signature. Omit `dmRelays` for fixed relay routing.

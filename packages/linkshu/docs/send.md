@@ -79,5 +79,5 @@ On every failure the unspent sources stay `available`; proofs the pre-check foun
 
 ## Related
 
-- [tokens.md](./tokens.md): `markIssued`, `markPending`, `markExternalized`, `forget`, `returnToWallet`
+- [tokens.md](./tokens.md): `markIssued`, `markExternalized`, `forget`, `returnToWallet`
 - [validation.md](./validation.md): `checkIssued` closes claimed sends

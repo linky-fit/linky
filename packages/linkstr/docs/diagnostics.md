@@ -67,7 +67,7 @@ The resubscribe loops of the inbox and profile watch flip an unreachable relay b
 | Inbox and watch | `InboxWalkGivenUp`                                             | a relay stopped holding the inbox cursor after failing three attempts                                              |
 | Inbox and watch | `InboxEventUnconfirmed`                                        | linkstr-react's inbox handler rejected, so the event stays unconfirmed                                             |
 | Inbox and watch | `ProfileWatchRouted`                                           | `ProfileWatch` or `Listings.watch` routed or dropped (`ProfileEventDropped`, `ListingsEventDropped`) a plain event |
-| Wire            | `WirePublished`                                                | one signed wrap pushed to its target relays                                                                        |
+| Wire            | `WirePublished`                                                | one signed wrap pushed to the write relays                                                                         |
 | Wire            | `WirePlainPublished`                                           | one signed plain event pushed                                                                                      |
 | Wire            | `WireSubscribed`, `WireSubscriptionEnded`, `WireEventReceived` | subscription lifecycle and raw arrivals, per relay                                                                 |
 | Wire            | `WireFetched`                                                  | one one-shot fetch answered or failed                                                                              |

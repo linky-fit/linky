@@ -187,20 +187,14 @@ for (const scenario of scenarios) {
       const wrapId = external.inbox.find(
         (message) => message.content === text,
       )!.wrapId;
+      // The relay hands the wrap to the inbox before Playwright reports the
+      // frame that carried it, so both relays are polled.
       await expect
         .poll(() => publishedRelays.get(wrapId)?.has(external.relayUrl))
         .toBe(true);
       await expect
-        .poll(async () =>
-          (await shardRows(page, "transactions", "transaction")).some(
-            (row) =>
-              row.direction === "out" &&
-              row.method === "cashu_chat" &&
-              row.status === "ok",
-          ),
-        )
+        .poll(() => publishedRelays.get(wrapId)?.has(NOSTR_RELAY_URL))
         .toBe(true);
-      expect(publishedRelays.get(wrapId)).toEqual(new Set([external.relayUrl]));
       // The payee nets the requested amount after its input fee.
       expect(
         result.redeemed,
@@ -274,7 +268,7 @@ test("external wallet: 7 Linky QR and conversation requests, 8 bare token, 9 wro
     const request = external.decodeLinkyRequest(encoded, {
       amount: 8,
       pubkey: pubkey.data,
-      mints: [mintUrl],
+      mints: [mintUrl, targetMintUrl],
       relay: NOSTR_RELAY_URL,
     });
     await testInfo.attach("linky-request.json", {
@@ -322,14 +316,6 @@ test("external wallet: 7 Linky QR and conversation requests, 8 bare token, 9 wro
       await expect.poll(() => readBalanceSat(page)).toBe(24);
     });
     await test.step("7 a conversation request is decoded and paid independently", async () => {
-      await openRoute(
-        page,
-        `advanced/mint/${encodeURIComponent(targetMintUrl)}`,
-      );
-      const accept = shown(page.getByTestId("mint-accept-requests")).getByRole(
-        "switch",
-      );
-      await accept.click();
       await openRoute(page, `chat/${contactId}`);
       await visible(page, "chat-request").click();
       await enterAmount(page, 8);

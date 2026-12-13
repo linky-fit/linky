@@ -25,8 +25,6 @@ import { RelayPolicy } from "./services/RelayPolicy";
 
 export interface LinkstrServicesConfig {
   readonly secretKey: NostrSecretKey;
-  /** Enables NIP-17 peer discovery and sets the inbox for self copies. */
-  readonly dmRelays?: ReadonlyArray<RelayUrl> | undefined;
   readonly readRelays: ReadonlyArray<RelayUrl>;
   readonly writeRelays: ReadonlyArray<RelayUrl>;
   /**
@@ -81,7 +79,6 @@ export const linkstrServices = (config: LinkstrServicesConfig) =>
       Layer.mergeAll(
         LinkstrIdentity.fromSecretKey(config.secretKey),
         RelayPolicy.fixed({
-          dmRelays: config.dmRelays,
           readRelays: config.readRelays,
           writeRelays: config.writeRelays,
         }),

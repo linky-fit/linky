@@ -159,15 +159,7 @@ const setup = async ({
           (received) =>
             new Map([
               ...received,
-              [
-                requestId,
-                new Map([
-                  [
-                    MINT_URL,
-                    (received.get(requestId)?.get(MINT_URL) ?? 0) + sat,
-                  ],
-                ]),
-              ],
+              [requestId, (received.get(requestId) ?? 0) + sat],
             ]),
         );
     }, [flow, invoice]);

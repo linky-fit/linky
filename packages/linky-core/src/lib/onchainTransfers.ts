@@ -105,7 +105,6 @@ const isUserRequestPaid = (
       received,
       request.requestId,
       request.amount ?? termsAmount,
-      request.mintsAdvisory ? [] : request.mintUrls,
     )
   );
 };

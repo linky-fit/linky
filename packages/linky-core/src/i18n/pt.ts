@@ -1411,15 +1411,6 @@ export const pt = {
   payLightningFeeHint: "Taxa Lightning de cerca de {fee}",
   lightningInvoiceConfirmUnknownAmount: "Valor desconhecido",
   payNetworkError: "Não foi possível enviar devido a um erro de rede.",
-  mintAcceptRequests: "Aceitar em pedidos de pagamento",
-  noDmInbox:
-    "Este contato não publicou uma caixa de mensagens. Peça para configurar uma.",
-  peerMintsUnknown:
-    "Este contato não indicou mints preferidas. Peça uma solicitação de pagamento para garantir que ele possa usar o token.",
-  noSharedMint:
-    "Nenhuma mint compatível disponível. Peça uma solicitação de pagamento ou use Lightning.",
-  peerMoveBody:
-    "Mover fundos de {fromMint} para {toMint} com taxas de até {fee} sat. Toque em Pagar novamente após a transferência.",
   payApprovalChanged:
     "A aprovação do pagamento não é mais válida. Revise o destinatário e pague de novo.",
   payFailed: "O pagamento falhou",

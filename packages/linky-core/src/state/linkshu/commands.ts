@@ -366,9 +366,6 @@ export interface CashuTransferLifecycle {
   readonly markExternalized: (
     operationId: string,
   ) => Promise<Result.Result<void, TransferTransitionError>>;
-  readonly markPending: (
-    operationId: string,
-  ) => Promise<Result.Result<void, TransferTransitionError>>;
   readonly markIssued: (
     operationId: string,
   ) => Promise<Result.Result<void, TransferTransitionError>>;
@@ -819,10 +816,6 @@ const makeLinkshuCommands = (run: LinkshuRun) => {
         Effect.flatMap(Tokens, (tokens) =>
           tokens.markExternalized(operationId(id)),
         ),
-      ),
-    markPending: (id) =>
-      runResult(
-        Effect.flatMap(Tokens, (tokens) => tokens.markPending(operationId(id))),
       ),
     markIssued: (id) =>
       runResult(

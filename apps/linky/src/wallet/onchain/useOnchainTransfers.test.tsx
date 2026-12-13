@@ -246,10 +246,7 @@ describe("useOnchainTransferCommands", () => {
         ),
       );
       const [, first] = payOnchainTransferPaymentRequest.mock.calls[0] ?? [];
-      const write = vi.spyOn(state.repository, "update");
-      act(() => first?.onPaid(true));
-      expect(write).not.toHaveBeenCalled();
-      write.mockRestore();
+      act(() => first?.onPaid());
       // The rows still show the send unpaid, as before the history catches up.
       expect(first?.isPaymentAuthorized()).toBe(!rememberPaidSends);
       await rendered.unmount();

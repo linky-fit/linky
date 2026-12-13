@@ -8,7 +8,6 @@ import {
   paidOverlayContact,
   type PaidOverlayDetails,
 } from "../../lib/paidOverlay";
-import type { ConfirmedMintMove } from "./useMoveMintFunds";
 import type { ContactPayment } from "../../state/wallet/payments";
 import type { ContactRowLike, LocalNostrMessage } from "../../types/appTypes";
 import type { useContacts } from "../contacts/useDisplayContacts";
@@ -35,7 +34,6 @@ export interface UseContactPaymentsParams {
     message: LocalNostrMessage,
   ) => BankPaymentOffer | null;
   isBankPaymentOfferCanceled: (offerId: BankOfferId) => boolean;
-  offerPeerMove: (move: ConfirmedMintMove) => void;
   payAmount: string;
   pushToast: (message: string) => void;
   rememberFirstPayment: () => void;
@@ -77,7 +75,6 @@ export const useContactPayments = ({
   getBankPaymentOfferForSettlement,
   isBankPaymentOfferCanceled,
   payAmount,
-  offerPeerMove,
   pushToast,
   rememberFirstPayment,
   reportShortfall,
@@ -121,10 +118,6 @@ export const useContactPayments = ({
         case "Sent":
           for (const error of outcome.publishErrors)
             pushToast(`${t("payFailed")}: ${error}`);
-          if (outcome.publishErrors.length) {
-            openChat(outcome.contactId);
-            return "stored";
-          }
           showPaidOverlay(
             paymentCopy(
               outcome.queued ? t("paidQueuedTo") : t("paidSentTo"),
@@ -140,16 +133,7 @@ export const useContactPayments = ({
           rememberFirstPayment();
           rememberLinkySupport(contact);
           openChat(outcome.contactId);
-          return "enqueued";
-        case "PeerMintMove":
-          offerPeerMove(outcome.move);
-          return null;
-        case "MissingInbox":
-          setStatus(t("noDmInbox"));
-          return null;
-        case "NoSharedMint":
-          setStatus(t("noSharedMint"));
-          return null;
+          return outcome.queued ? "stored" : "enqueued";
         case "AuthorizationChanged":
           setStatus(t("payApprovalChanged"));
           return null;
@@ -184,7 +168,6 @@ export const useContactPayments = ({
       dismissPaymentSending,
       formatDisplayedAmountParts,
       openChat,
-      offerPeerMove,
       pushToast,
       rememberFirstPayment,
       rememberLinkySupport,

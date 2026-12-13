@@ -32,11 +32,7 @@ const { enqueueOutboxMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("@linky-fit/linkstr-react", () => ({
-  useLinkstrCommands: () => ({
-    enqueueOutbox: enqueueOutboxMock,
-    fetchPeerPreferences: async () =>
-      Exit.succeed({ dmRelays: ["wss://dm.example"], satMints: null }),
-  }),
+  useLinkstrCommands: () => ({ enqueueOutbox: enqueueOutboxMock }),
 }));
 
 import { useSendChatMessage } from "@linky-fit/linky-core/react/messages/useSendChatMessage";

@@ -1,4 +1,3 @@
-import { useSetting } from "@linky-fit/linky-core/react/useLinksync";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import {
   holdingOf,
@@ -22,14 +21,13 @@ import { presetMints } from "../../platform/config";
 
 /**
  * The mints the screens list and open, as the Vite mints page lists them:
- * the remaining presets, accepted mints, the default and mints with funds or tokens
+ * the remaining presets, the default mint and every mint holding funds or tokens
  * waiting for it, test mints only while allowed; null until the inventory
  * and the mint info are read.
  */
 export const useListedMints = () => {
   const { config } = useAtomValue(platformAtom);
   const { allowTestMints } = useAllowTestMints();
-  const accepted = useSetting("acceptedMints");
   const defaultMintUrl = useDefaultMintUrl();
   const isDeleted = useIsMintDeleted();
   const { deferredReceives, loaded, proofs } = useWalletInventory();
@@ -47,11 +45,10 @@ export const useListedMints = () => {
   const mints = useMemo(() => {
     const set = new Set(presets);
     if (selectedMint) set.add(selectedMint);
-    for (const mint of accepted ?? []) if (!isDeleted(mint)) set.add(mint);
     for (const [mint, holding] of holdings)
       if (holding.balance > 0 || holding.pending > 0) set.add(mint);
     return [...set].filter((mint) => !isHiddenTestMint(mint, allowTestMints));
-  }, [accepted, allowTestMints, holdings, isDeleted, presets, selectedMint]);
+  }, [allowTestMints, holdings, presets, selectedMint]);
   return {
     holdings,
     presets,

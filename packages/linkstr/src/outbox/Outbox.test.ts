@@ -78,39 +78,6 @@ const rumorsForBob = (published: ReadonlyArray<SignedWrapEvent>) =>
     .map((wrap) => Result.getOrThrow(unwrapToRumor(wrap, bob.secretKey)));
 
 describe("Outbox", () => {
-  it("keeps FIFO per peer while an unreachable inbox retries", async () => {
-    const published: SignedWrapEvent[] = [];
-    const carol = makeIdentity();
-    const result = await runOutbox(
-      outboxLayer(
-        alice,
-        makeStore(),
-        stubWrapTransport(
-          published,
-          (wrap) => recipientOf(wrap) !== bob.pubkey,
-        ),
-      ),
-      Effect.gen(function* () {
-        const outbox = yield* Outbox;
-        yield* outbox.enqueue(textOp("first"), OutboxRef.make("one"));
-        yield* outbox.enqueue(textOp("second"), OutboxRef.make("two"));
-        yield* outbox.enqueue(
-          {
-            _tag: "chat.text",
-            draft: new TextMessageDraft({
-              to: carol.pubkey,
-              content: MessageText.make("third"),
-            }),
-          },
-          OutboxRef.make("three"),
-        );
-        return yield* Stream.runHead(outbox.results);
-      }),
-    );
-    expect(Option.getOrThrow(result).ref).toBe("three");
-    expect(rumorsForBob(published).map((r) => r.content)).toEqual(["first"]);
-  });
-
   it("returns a deterministic rumorId equal to the delivered rumor id", async () => {
     const published: Array<SignedWrapEvent> = [];
     const store = makeStore();

@@ -106,7 +106,6 @@ const lifecycleFake = (
   importOperation: vi.fn(),
   importProofs: vi.fn(),
   markExternalized: vi.fn(async () => Result.succeed(undefined)),
-  markPending: vi.fn(async () => Result.succeed(undefined)),
   markIssued: vi.fn(async () => Result.succeed(undefined)),
   returnToWallet: vi.fn(),
   ...overrides,
@@ -153,13 +152,6 @@ const setup = ({
     ...linkshu,
   };
   const linkstr = {
-    fetchPeerPreferences: vi.fn<TokensDeps["linkstr"]["fetchPeerPreferences"]>(
-      async () =>
-        Exit.succeed({
-          dmRelays: [RelayUrl.make("wss://inbox.example")],
-          satMints: null,
-        }),
-    ),
     enqueueOutbox: vi.fn<TokensDeps["linkstr"]["enqueueOutbox"]>(
       async (input) =>
         Exit.succeed(
@@ -250,11 +242,11 @@ describe("sendIssuedToken", () => {
   const transfer = issuedTransfer;
   const contact = { id: CONTACT_ID, npub: contactNpub };
 
-  it("reserves an issued token and keeps it pending until recipient acknowledgment", async () => {
+  it("closes the transfer, sends the token message and its notice, then records it", async () => {
     const order: string[] = [];
     const lifecycle = lifecycleFake({
-      markPending: vi.fn(async () => {
-        order.push("pending");
+      forget: vi.fn(async () => {
+        order.push("forget");
         return Result.succeed(undefined);
       }),
     });
@@ -278,46 +270,25 @@ describe("sendIssuedToken", () => {
     const outcome = await commands.sendIssuedToken({
       transfer,
       contact,
+      onClosed: () => order.push("closed"),
     });
 
-    expect(outcome).toEqual({ _tag: "Queued" });
-    expect(order).toEqual(["pending", "enqueue"]);
-    expect(lifecycle.forget).not.toHaveBeenCalled();
+    expect(outcome).toEqual({ _tag: "Sent" });
+    expect(order).toEqual(["forget", "closed", "enqueue"]);
     expect(writes.updateLocalNostrMessage).toHaveBeenCalledWith(
       "row-1",
       expect.objectContaining({ createdAtSec: sentAt }),
     );
     expect(linkstr.sendPaymentNotice).toHaveBeenCalledOnce();
     expect(logPaymentEvent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        phase: "publish",
-        details: {
-          issuedToken: transfer.tokenText,
-          deliveryClientId: expect.any(String),
-        },
-      }),
+      expect.objectContaining({ phase: "complete" }),
     );
   });
 
-  it("restores the issued token when the pending message cannot be saved", async () => {
-    const lifecycle = lifecycleFake();
-    const chat = chatWrites();
-    vi.mocked(chat.appendLocalNostrMessage).mockReturnValue({
-      id: "row-1",
-      written: Promise.resolve({ ok: false, error: "write failed" }),
-    });
-    const { commands, linkstr } = setup({ chat, lifecycle });
-    expect(await commands.sendIssuedToken({ transfer, contact })).toMatchObject(
-      { _tag: "Failed" },
-    );
-    expect(linkstr.enqueueOutbox).not.toHaveBeenCalled();
-    expect(lifecycle.markIssued).toHaveBeenCalledWith(transfer.id);
-  });
-
-  it("sends nothing if the token could not be reserved", async () => {
+  it("sends nothing while the transfer stays open", async () => {
     const { commands, linkstr } = setup({
       lifecycle: lifecycleFake({
-        markPending: vi.fn(async () =>
+        forget: vi.fn(async () =>
           Result.fail(
             new OperationNotFound({ operationId: OperationId.make("x") }),
           ),
@@ -326,7 +297,7 @@ describe("sendIssuedToken", () => {
     });
 
     expect(await commands.sendIssuedToken({ transfer, contact })).toMatchObject(
-      { _tag: "Failed" },
+      { _tag: "NotClosed" },
     );
     expect(linkstr.enqueueOutbox).not.toHaveBeenCalled();
   });

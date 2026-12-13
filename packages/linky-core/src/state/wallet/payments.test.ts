@@ -197,7 +197,6 @@ const transferLifecycle = (
   importOperation: vi.fn(),
   importProofs: vi.fn(),
   markExternalized: vi.fn(),
-  markPending: vi.fn(async () => Result.succeed(undefined)),
   markIssued: vi.fn(),
   returnToWallet: vi.fn(async () =>
     Result.succeed(
@@ -288,14 +287,6 @@ const setup = ({
     ),
   };
   const linkstr = {
-    fetchPeerPreferences: vi.fn<
-      PaymentsDeps["linkstr"]["fetchPeerPreferences"]
-    >(async () =>
-      Exit.succeed({
-        dmRelays: [RelayUrl.make("wss://inbox.example")],
-        satMints: null,
-      }),
-    ),
     enqueueOutbox: vi.fn<PaymentsDeps["linkstr"]["enqueueOutbox"]>(
       async (input) =>
         Exit.succeed(
@@ -538,58 +529,7 @@ describe("payLightningAddress", () => {
 });
 
 describe("payContact", () => {
-  it("uses a funded shared mint even when the foreign balance is larger", async () => {
-    const { commands, linkshu, linkstr } = setup({
-      balances: { [MINT_URL]: 1000, [FOREIGN]: 2000 },
-    });
-    linkstr.fetchPeerPreferences.mockResolvedValue(
-      Exit.succeed({
-        dmRelays: [RelayUrl.make("wss://inbox.example")],
-        satMints: [MINT_URL + "/"],
-      }),
-    );
-    await commands.payContact(alicePayment());
-    expect(linkshu.sendCashuToken).toHaveBeenCalledWith(
-      expect.objectContaining({ mint: MINT_URL }),
-    );
-  });
-
-  it("offers a priced move without moving or issuing when no shared mint is funded", async () => {
-    const { commands, linkshu, linkstr } = setup();
-    linkstr.fetchPeerPreferences.mockResolvedValue(
-      Exit.succeed({
-        dmRelays: [RelayUrl.make("wss://inbox.example")],
-        satMints: [TARGET],
-      }),
-    );
-    expect(await commands.payContact(alicePayment())).toMatchObject({
-      _tag: "PeerMintMove",
-      move: {
-        sourceMint: MINT_URL,
-        targetMint: TARGET,
-        amountSat: 604,
-        maxFromSource: 614,
-      },
-    });
-    expect(linkshu.estimateAutoswapCashu).toHaveBeenCalledWith(
-      expect.objectContaining({ exact: true }),
-    );
-    expect(linkshu.autoswapCashu).not.toHaveBeenCalled();
-    expect(linkshu.sendCashuToken).not.toHaveBeenCalled();
-  });
-
-  it("creates no token without a DM inbox", async () => {
-    const { commands, linkshu, linkstr } = setup();
-    linkstr.fetchPeerPreferences.mockResolvedValue(
-      Exit.succeed({ dmRelays: [], satMints: null }),
-    );
-    expect(await commands.payContact(alicePayment())).toEqual({
-      _tag: "MissingInbox",
-    });
-    expect(linkshu.sendCashuToken).not.toHaveBeenCalled();
-  });
-
-  it("keeps a send pending when the outbox takes its message", async () => {
+  it("sends via linkshu, publishes, forgets the delivered row, then records the payment", async () => {
     const operations: string[] = [];
     const lifecycle = transferLifecycle({
       forget: vi.fn(async (operationId: string) => {
@@ -632,13 +572,13 @@ describe("payContact", () => {
       _tag: "Sent",
       receipt: sendReceipt,
       contactId: CONTACT_ID,
-      queued: true,
+      queued: false,
       publishErrors: [],
     });
     expect(operations).toEqual([
       `send:${MINT_URL}:600:pending`,
       "enqueue",
-
+      "forget:send-op",
       "transaction",
     ]);
     expect(harness.linkshu.sendCashuToken).toHaveBeenCalledWith(
@@ -647,7 +587,7 @@ describe("payContact", () => {
     expect(harness.logPaymentEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         note: "lunch",
-        phase: "publish",
+        phase: "complete",
       }),
     );
     expect(harness.linkstr.sendPaymentNotice).toHaveBeenCalledOnce();
@@ -839,28 +779,6 @@ describe("payment requests", () => {
   });
 
   describe("payPaymentRequest", () => {
-    it("releases the request and returns proofs if the outbox refused the payment", async () => {
-      const chat = chatWrites();
-      const { commands, linkshu, linkstr } = setup({ chat });
-      linkstr.enqueueOutbox.mockResolvedValue(
-        Exit.fail(new LinkstrNotConfigured()),
-      );
-      expect(
-        await commands.payPaymentRequest({
-          request: request(),
-          quote: direct,
-          recipient: alice,
-          replyContext: null,
-        }),
-      ).toMatchObject({ _tag: "Failed" });
-      expect(chat.updateLocalNostrMessage).toHaveBeenCalledWith(
-        "local-message",
-        { localOnly: true },
-      );
-      expect(
-        linkshu.cashuTransferLifecycle.returnToWallet,
-      ).toHaveBeenCalledWith(sendReceipt.operationId);
-    });
     it("sends the NUT-18 payload to the request's key and relays as a reply", async () => {
       const { commands, linkshu, linkstr, logPaymentEvent } = setup();
       const replyToId = "ab".repeat(32);
@@ -880,7 +798,7 @@ describe("payment requests", () => {
         _tag: "Paid",
         receipt: sendReceipt,
         contactId: CONTACT_ID,
-        queued: true,
+        queued: false,
       });
       expect(linkshu.sendCashuToken).toHaveBeenCalledWith({
         amountSat: 600,
@@ -910,17 +828,15 @@ describe("payment requests", () => {
           },
         ],
       });
-      expect(linkshu.cashuTransferLifecycle.forget).not.toHaveBeenCalled();
+      expect(linkshu.cashuTransferLifecycle.forget).toHaveBeenCalledWith(
+        sendReceipt.operationId,
+      );
       expect(linkstr.sendPaymentNotice).toHaveBeenCalledOnce();
       expect(logPaymentEvent).toHaveBeenCalledWith(
         expect.objectContaining({
           contactId: CONTACT_ID,
-          details: {
-            issuedToken: sendReceipt.tokenText,
-            requestId,
-            deliveryClientId: draft.clientId,
-          },
-          phase: "publish",
+          details: { issuedToken: sendReceipt.tokenText, requestId },
+          phase: "complete",
           status: "ok",
         }),
       );

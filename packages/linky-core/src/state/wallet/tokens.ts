@@ -1,5 +1,4 @@
 import {
-  ContactId,
   transactionIdForOperation,
   transactionIdForRestore,
 } from "@linky-fit/linksync";
@@ -19,14 +18,24 @@ import {
   ClientId,
   decodeNpub,
   identityFromNsec,
-  encodeNpub,
+  OutboxRef,
+  PaymentNoticeDraft,
   Pubkey,
+  TokenMessageDraft,
 } from "@linky-fit/linkstr";
-import { Array as Arr, Exit, Option, Predicate, Result, Schema } from "effect";
+import {
+  Array as Arr,
+  Cause,
+  Exit,
+  Option,
+  Predicate,
+  Result,
+  Schema,
+} from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { publishCashuMessagePayment } from "../../lib/publishCashuMessagePayment";
-import { normalizeMintUrl, isHiddenTestMint } from "../../utils/mint";
+import { isHiddenTestMint } from "../../utils/mint";
 import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
+import { nowSeconds } from "../../utils/time";
 import { getUnknownErrorMessage } from "../../utils/unknown";
 import { makeLocalId } from "../../utils/validation";
 import { normalizePubkeyHex } from "../../lib/contactIdentity";
@@ -72,12 +81,15 @@ export type IssueTokenOutcome =
   | Busy;
 
 export type SendIssuedTokenOutcome =
-  | { readonly _tag: "MissingInbox" | "NoSharedMint" | "NetworkError" }
+  | { readonly _tag: "Sent" }
+  /** Offline: the message waits in the outbox. */
   | { readonly _tag: "Queued" }
   | { readonly _tag: "InvalidToken" }
   | { readonly _tag: "ContactNotFound" }
   | { readonly _tag: "MissingIdentity" }
   | { readonly _tag: "MissingContactNpub" }
+  /** The transfer stayed open; nothing was sent. */
+  | { readonly _tag: "NotClosed"; readonly detail: string }
   | Failed;
 
 export type CheckTokenOutcome =
@@ -121,10 +133,14 @@ export interface TokensCommands {
     args: { readonly amountSat: number; readonly memo: string | null },
     options?: StartedOptions,
   ) => Promise<IssueTokenOutcome>;
-  /** Reserves an issued token until its message reaches the recipient's inbox. */
+  /**
+   * Sends an issued token to a contact as a chat message. The transfer is
+   * closed first (the message carries the funds now); `onClosed` runs then.
+   */
   readonly sendIssuedToken: (args: {
     readonly transfer: TokenTransfer | null;
     readonly contact: ContactIdentityRowLike;
+    readonly onClosed?: () => void;
   }) => Promise<SendIssuedTokenOutcome>;
   /** NUT-07 check of one transfer; dropped while another wallet operation runs. */
   readonly checkToken: (
@@ -191,7 +207,7 @@ export interface TokensDeps {
   >;
   readonly linkstr: Pick<
     LinkstrCommands,
-    "enqueueOutbox" | "sendPaymentNotice" | "fetchPeerPreferences"
+    "enqueueOutbox" | "sendPaymentNotice"
   >;
   readonly logPaymentEvent: PaymentLog["logPaymentEvent"];
   readonly mintReachability: MintReachability;
@@ -334,12 +350,13 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
   const sendIssuedToken: TokensCommands["sendIssuedToken"] = async ({
     transfer,
     contact,
+    onClosed,
   }) => {
     const { chat } = deps;
     const tokenText = transfer?.tokenText ?? "";
     if (!transfer || !tokenText) return { _tag: "InvalidToken" };
-    const id = ContactId.fromUnknown(contact.id);
-    if (!id.ok) return { _tag: "ContactNotFound" };
+    const contactId = (contact.id ?? "").trim();
+    if (!contactId) return { _tag: "ContactNotFound" };
     if (!deps.currentNsec) return { _tag: "MissingIdentity" };
     const contactNpub = normalizeNpubIdentifier(contact.npub ?? "");
     const contactPubHex =
@@ -348,19 +365,18 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
     if (!contactPubHex || !isPubkey(contactPubHex))
       return { _tag: "MissingContactNpub" };
 
-    const contactId = id.value;
-    const logSent = (deliveryClientId: ClientId) =>
+    const logSent = (phase: "complete" | "publish") =>
       logPaymentEvent({
         amount: transfer.amount,
         contactId,
-        details: { issuedToken: tokenText, deliveryClientId },
+        details: { usedInputTokens: [tokenText] },
         direction: "out",
         error: null,
         fee: null,
         method: "cashu_chat",
         mint: transfer.mint,
         note: readCashuTokenMemo(tokenText),
-        phase: "publish",
+        phase,
         status: "ok",
         transactionId: transactionIdForOperation(transfer.id),
         unit: transfer.unit,
@@ -371,54 +387,77 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
       if (!identity) throw new Error("invalid nsec");
       const token = decodeCashuTokenText(tokenText);
       if (Result.isFailure(token)) throw new Error("invalid cashu token");
-      const prefs = await deps.linkstr.fetchPeerPreferences(contactPubHex);
-      if (Exit.isFailure(prefs)) return { _tag: "NetworkError" };
-      const { dmRelays, satMints } = prefs.value;
-      if (!dmRelays.length) return { _tag: "MissingInbox" };
-      if (
-        satMints !== null &&
-        !satMints.some(
-          (url) => normalizeMintUrl(url) === normalizeMintUrl(transfer.mint),
-        )
-      )
-        return { _tag: "NoSharedMint" };
-      const reserved = await update(lifecycle.markPending)(transfer.id);
-      if (reserved._tag !== "Done")
-        return { _tag: "Failed", detail: reserved.detail };
       const clientId = ClientId.make(makeLocalId());
-      const queued = await publishCashuMessagePayment({
-        appendLocalNostrMessage: chat.appendLocalNostrMessage,
-        updateLocalNostrMessage: chat.updateLocalNostrMessage,
-        currentNpub: encodeNpub(identity.pubkey),
-        contactNpub: encodeNpub(contactPubHex),
+      const pendingId = chat.appendLocalNostrMessage({
         contactId,
-        enqueueOutbox: deps.linkstr.enqueueOutbox,
-        sendPaymentNotice: deps.linkstr.sendPaymentNotice,
-        logPayStep,
-        batches: [
-          {
-            token: tokenText,
+        direction: "out",
+        content: tokenText,
+        wrapId: `pending:${clientId}`,
+        rumorId: null,
+        pubkey: identity.pubkey,
+        createdAtSec: nowSeconds(),
+        status: "pending",
+        clientId,
+      }).id;
+      if (!pendingId) throw new Error("failed to persist message");
+
+      const closed = await forget(transfer.id);
+      if (closed._tag !== "Done")
+        return { _tag: "NotClosed", detail: closed.detail };
+      onClosed?.();
+
+      const exit = await deps.linkstr.enqueueOutbox({
+        op: {
+          _tag: "chat.token",
+          draft: new TokenMessageDraft({
+            to: contactPubHex,
+            token: token.success,
             clientId,
-            amount: transfer.amount,
-            unit: transfer.unit,
-            mint: transfer.mint,
-          },
-        ],
-        nostrMessagesLocal: [],
-        pendingMessageId: null,
-      }).catch(async (error: unknown) => {
-        await lifecycle.markIssued(transfer.id);
-        throw error;
+          }),
+        },
+        ref: OutboxRef.make(`message:${pendingId}`),
       });
-      if (queued.hasPendingMessages) {
-        await lifecycle.markIssued(transfer.id);
-        return {
-          _tag: "Failed",
-          detail: queued.publishErrors[0]?.error ?? "outbox unavailable",
-        };
+      if (Exit.isFailure(exit))
+        return { _tag: "Failed", detail: Cause.pretty(exit.cause) };
+      chat.updateLocalNostrMessage(pendingId, {
+        createdAtSec: exit.value.sentAt,
+        rumorId: exit.value.rumorId,
+      });
+
+      if (!deps.isOnline()) {
+        logSent("publish");
+        return { _tag: "Queued" };
       }
-      logSent(clientId);
-      return { _tag: "Queued" };
+
+      const noticeClientId = ClientId.make(makeLocalId());
+      try {
+        const noticeExit = await deps.linkstr.sendPaymentNotice(
+          new PaymentNoticeDraft({
+            to: contactPubHex,
+            clientId: noticeClientId,
+          }),
+        );
+        const failure = Exit.isFailure(noticeExit)
+          ? Cause.findErrorOption(noticeExit.cause)
+          : Option.none();
+        logPayStep("payment-notice-publish", {
+          anySuccess: Exit.isSuccess(noticeExit),
+          clientId: noticeClientId,
+          error: Option.isSome(failure) ? failure.value._tag : null,
+          wrapId: Exit.isSuccess(noticeExit)
+            ? noticeExit.value.recipientCopy.wrapId
+            : null,
+        });
+      } catch (error) {
+        logPayStep("payment-notice-publish", {
+          anySuccess: false,
+          clientId: noticeClientId,
+          error: getUnknownErrorMessage(error, "publish failed"),
+          wrapId: null,
+        });
+      }
+      logSent("complete");
+      return { _tag: "Sent" };
     } catch (error) {
       return { _tag: "Failed", detail: String(error ?? "unknown") };
     }

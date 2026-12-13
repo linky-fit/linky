@@ -655,19 +655,12 @@ export const useTokenContactSend = (openChat: (contactId: string) => void) => {
       const outcome = await commands.sendIssuedToken({
         transfer,
         contact,
+        onClosed: () => openChat(contactId),
       });
       switch (outcome._tag) {
-        case "MissingInbox":
-          setStatus(t("noDmInbox"));
-          return;
-        case "NoSharedMint":
-          setStatus(t("noSharedMint"));
-          return;
-        case "NetworkError":
-          setStatus(t("payNetworkError"));
+        case "Sent":
           return;
         case "Queued":
-          openChat(contactId);
           setStatus(t("chatQueued"));
           return;
         case "InvalidToken":
@@ -682,6 +675,7 @@ export const useTokenContactSend = (openChat: (contactId: string) => void) => {
         case "MissingContactNpub":
           setStatus(t("chatMissingContactNpub"));
           return;
+        case "NotClosed":
         case "Failed":
           setStatus(`${t("errorPrefix")}: ${outcome.detail}`);
           return;

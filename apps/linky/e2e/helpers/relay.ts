@@ -182,19 +182,6 @@ const publishToRelay = (event: NostrEvent): Promise<void> =>
     };
   });
 
-export const publishDmInboxToRelay = (nsec: string) =>
-  publishToRelay(
-    finalizeEvent(
-      {
-        kind: 10050,
-        content: "",
-        created_at: Math.floor(Date.now() / 1000),
-        tags: [["relay", NOSTR_RELAY_URL]],
-      },
-      nsecToSecretKey(nsec),
-    ),
-  );
-
 /**
  * Publish the NIP-38 general status the app would publish from Settings >
  * Payments > Proxy payments. The switch there first enables push

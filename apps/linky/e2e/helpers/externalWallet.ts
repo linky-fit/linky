@@ -19,7 +19,6 @@ import {
 } from "@cashu/cashu-ts";
 import {
   generateSecretKey,
-  finalizeEvent,
   getEventHash,
   getPublicKey,
   nip19,
@@ -156,20 +155,6 @@ export class ExternalWallet {
     const address = this.server.address();
     assert(address && typeof address !== "string");
     this.relayUrl = `ws://127.0.0.1:${address.port}`;
-    await Promise.all(
-      this.pool.publish(
-        [this.relayUrl],
-        finalizeEvent(
-          {
-            kind: 10050,
-            content: "",
-            created_at: Math.floor(Date.now() / 1000),
-            tags: [["relay", this.relayUrl]],
-          },
-          this.secretKey,
-        ),
-      ),
-    );
     this.postServer.listen(0, "127.0.0.1");
     await once(this.postServer, "listening");
     const postAddress = this.postServer.address();

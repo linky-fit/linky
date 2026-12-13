@@ -74,7 +74,7 @@ Linkstr persists nothing. The watch is newest-wins per session, not per device, 
 
 ## Relay lists
 
-`RelayLists` publishes where you can be reached: the NIP-65 relay list (kind 10002) and the NIP-17 DM inbox relay list (kind 10050), through `publishRelayLists` as one operation with one receipt per event, and fetches your own current lists so a new device can adopt them.
+`RelayLists` publishes where you can be reached: the NIP-65 relay list (kind 10002) and the NIP-17 DM inbox relay list (kind 10050), always together as one operation with one receipt per event, and fetches your own current lists so a new device can adopt them.
 
 ```ts
 import { Effect, Schema } from "effect";
@@ -104,9 +104,7 @@ const publishThenFetch = Effect.gen(function* () {
 
 Both publishes always run to completion; if either was accepted by no relay the operation fails with that event's `NoRelayAcceptedEvent`, and the other may still have landed.
 
-`fetchOwnRelayLists()` queries configured read and write relays and checks up to four additional advertised write relays for the inbox and returns `FetchedRelayLists`; a `null` list means no event of that kind was found anywhere. There is no watch: relay lists are read on demand. Apply kind 10002 read and write markers separately from the kind 10050 DM inbox and compare each timestamp with its own cached value. A dedicated service account can call `ensureDmInbox(relays)` to announce a missing inbox without replacing an existing list or publishing a general relay list.
-
-`fetchPeerPreferences(pubkey, hints?)` looks up signed kinds 10002, 10050 and 10019 on read relays and up to four discovery hints, then follows up to four new write relays. Each round waits up to two seconds. A runtime shares concurrent lookups, caches a resolved inbox for five minutes and retries missing inboxes after ten seconds. An empty inbox blocks delivery. Ask the peer to publish an inbox. A null sat mint list means unknown preferences. An empty list offers no sat mint. Only use these as preferences for unsolicited payments. An explicit Cashu request supplies its own terms.
+`fetchOwnRelayLists()` queries every read relay and returns `FetchedRelayLists`; a `null` list means no event of that kind was found anywhere. There is no watch: relay lists are read on demand. When adopting fetched lists, prefer kind 10002 and fall back to 10050, and keep the `relaysUpdatedAt` you applied so a relay serving a stale event cannot roll your configuration back.
 
 ### Wire format
 

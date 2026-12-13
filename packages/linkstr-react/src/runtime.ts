@@ -29,7 +29,6 @@ export const linkstrRuntimeAtom = Atom.runtime((get) => {
           Layer.fresh(
             linkstrServices({
               secretKey: config.secretKey,
-              dmRelays: config.dmRelays,
               readRelays: config.readRelays,
               writeRelays: config.writeRelays,
               // Both decorators are transparent taps over the same raw transport:
@@ -39,16 +38,6 @@ export const linkstrRuntimeAtom = Atom.runtime((get) => {
                   config.transport ??
                     makeNostrTransportSimplePool({
                       allowInsecureLocalhost: config.allowInsecureLocalhost,
-                      auth: config.dmRelays
-                        ? {
-                            secretKey: config.secretKey,
-                            relays: [
-                              ...config.readRelays,
-                              ...(config.writeRelays ?? []),
-                              ...config.dmRelays,
-                            ],
-                          }
-                        : undefined,
                     }),
                 ),
               ),

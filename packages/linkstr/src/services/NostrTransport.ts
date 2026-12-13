@@ -1,10 +1,4 @@
 import { Context, Duration, Effect, Layer, Schema } from "effect";
-import {
-  finalizeEvent,
-  type EventTemplate,
-  type VerifiedEvent,
-} from "nostr-tools";
-import type { NostrSecretKey } from "../domain/primitives";
 import { SimplePool } from "nostr-tools";
 import type { Event as NostrToolsEvent, Filter } from "nostr-tools";
 import { RelayUrl } from "../domain/primitives";
@@ -111,15 +105,7 @@ export interface RelaySubscriptionHandle {
   readonly close: (reason?: string) => void;
 }
 
-interface RelayAuth {
-  readonly secretKey: NostrSecretKey;
-  readonly relays: readonly RelayUrl[];
-}
-
 export interface RelayConnection {
-  readonly auth?: (
-    sign: (template: EventTemplate) => Promise<VerifiedEvent>,
-  ) => Promise<string>;
   readonly publish: (event: NostrToolsEvent) => Promise<string>;
   readonly subscribe: (
     filters: Array<Filter>,
@@ -234,7 +220,6 @@ export const makeRelayPoolTransport = (
   pool: RelayPool,
   options?: {
     allowInsecureLocalhost?: boolean | undefined;
-    auth?: RelayAuth | undefined;
     publishTimeout?: Duration.Duration;
     eoseTimeout?: Duration.Duration;
   },
@@ -259,21 +244,6 @@ export const makeRelayPoolTransport = (
     });
   };
 
-  const authenticate = async (relay: RelayUrl, reason: unknown) => {
-    const auth = options?.auth;
-    if (
-      !auth?.relays.includes(relay) ||
-      !/^(Error: )?auth-required:/.test(String(reason))
-    )
-      return false;
-    const connection = await ensureRelay(relay);
-    if (!connection.auth) return false;
-    await connection.auth(async (template) =>
-      finalizeEvent(template, auth.secretKey),
-    );
-    return true;
-  };
-
   /**
    * A nostr-tools relay keys a pending publish by event id, so publishing an
    * event again before its OK arrives orphans the first promise, which then
@@ -289,13 +259,7 @@ export const makeRelayPoolTransport = (
     const pending = inFlight.get(key);
     if (pending !== undefined) return pending;
     const sent = ensureRelay(relay)
-      .then((connection) =>
-        connection.publish(event).catch(async (error: unknown) => {
-          if (await authenticate(relay, error))
-            return connection.publish(event);
-          throw error;
-        }),
-      )
+      .then((connection) => connection.publish(event))
       .finally(() => inFlight.delete(key));
     inFlight.set(key, sent);
     return sent;
@@ -416,35 +380,8 @@ export const makeRelayPoolTransport = (
       Effect.forEach(relays, (relay) => publishToRelay(relay, event), {
         concurrency: "unbounded",
       }),
-    subscribe: (relay, ...args) => {
-      const open = subscribeToRelay(relay, ...args);
-      return open.pipe(
-        Effect.flatMap((reason) =>
-          Effect.flatMap(
-            Effect.promise(() =>
-              authenticate(relay, reason).catch(() => false),
-            ),
-            (ok) => (ok ? open : Effect.succeed(reason)),
-          ),
-        ),
-      );
-    },
-    fetch: (relay, ...args) => {
-      const read = fetchFromRelay(relay, ...args);
-      return read.pipe(
-        Effect.catch((error) =>
-          Effect.flatMap(
-            Effect.promise(() =>
-              authenticate(
-                relay,
-                error.detail?.replace(/^closed before EOSE: /, ""),
-              ).catch(() => false),
-            ),
-            (ok) => (ok ? read : Effect.fail(error)),
-          ),
-        ),
-      );
-    },
+    subscribe: subscribeToRelay,
+    fetch: fetchFromRelay,
     connect: (relays) =>
       Effect.promise(() =>
         Promise.any(relays.map(ensureRelay)).then(
@@ -457,7 +394,6 @@ export const makeRelayPoolTransport = (
 
 export const makeNostrTransportSimplePool = (options?: {
   allowInsecureLocalhost?: boolean | undefined;
-  auth?: RelayAuth | undefined;
 }): Layer.Layer<NostrTransport> =>
   Layer.effect(
     NostrTransport,

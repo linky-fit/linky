@@ -3,7 +3,6 @@ import {
   PaymentRequestId,
 } from "@linky-fit/linkshu/payment-request";
 import type { LocalNostrMessage } from "../types/appTypes";
-import { normalizeMintUrl } from "../utils/mint";
 import { boundedMemo } from "../utils/boundedMemo";
 import { trimString } from "../utils/validation";
 import {
@@ -15,33 +14,22 @@ import {
   isPaymentRequestTransaction,
   parseJsonValue,
   readRequestIdFromDetails,
-  requestMintsFromDetails,
   type TransactionItem,
 } from "./transactionHistory";
 
-type PaymentRequestAnswer = "declined" | "paid" | "pending";
+type PaymentRequestAnswer = "declined" | "paid";
 export type PaymentRequestStatus = PaymentRequestAnswer | "requested";
 
 type ConversationMessage = Pick<
   LocalNostrMessage,
-  | "content"
-  | "createdAtSec"
-  | "direction"
-  | "replyToId"
-  | "rumorId"
-  | "status"
-  | "localOnly"
+  "content" | "createdAtSec" | "direction" | "replyToId" | "rumorId"
 >;
 
 /** The sats that reached the wallet from payloads naming each request id. */
-export type ReceivedSatByRequestId = ReadonlyMap<
-  PaymentRequestId,
-  ReadonlyMap<string, number>
->;
+export type ReceivedSatByRequestId = ReadonlyMap<PaymentRequestId, number>;
 
 /** The columns of a payment history row that tell what a receive brought in. */
 interface ReceiveRecord {
-  readonly mint: string | null;
   readonly amount: number | null;
   readonly detailsJson: string | null;
   readonly direction: string;
@@ -54,7 +42,7 @@ interface ReceiveRecord {
 export const receivedSatByRequestId = (
   records: readonly ReceiveRecord[],
 ): ReceivedSatByRequestId => {
-  const received = new Map<PaymentRequestId, Map<string, number>>();
+  const received = new Map<PaymentRequestId, number>();
   for (const record of records) {
     if (
       record.direction !== "in" ||
@@ -70,10 +58,7 @@ export const receivedSatByRequestId = (
     );
     if (requestId === null) continue;
     const id = PaymentRequestId.make(requestId);
-    const amounts = received.get(id) ?? new Map<string, number>();
-    const mint = normalizeMintUrl(record.mint);
-    amounts.set(mint, (amounts.get(mint) ?? 0) + record.amount);
-    received.set(id, amounts);
+    received.set(id, (received.get(id) ?? 0) + record.amount);
   }
   return received;
 };
@@ -92,11 +77,10 @@ interface PaymentRecord {
 /** Reads each request id's first successful outgoing payment from the payment history. */
 export const paidAtSecByRequestId = (
   records: readonly PaymentRecord[],
-  status: "ok" | "pending" | "declined" = "ok",
 ): PaidAtSecByRequestId => {
   const paid = new Map<PaymentRequestId, number>();
   for (const record of records) {
-    if (record.direction !== "out" || record.status !== status) continue;
+    if (record.direction !== "out" || record.status !== "ok") continue;
     const requestId = readRequestIdFromDetails(
       parseJsonValue(record.detailsJson),
     );
@@ -115,14 +99,8 @@ export const isRequestPaidInFull = (
   received: ReceivedSatByRequestId,
   requestId: PaymentRequestId,
   amount: number | null,
-  mints: readonly string[],
 ): boolean => {
-  const amounts = received.get(requestId);
-  if (!amounts) return false;
-  const accepted = mints.map(normalizeMintUrl);
-  let sat = 0;
-  for (const [mint, receivedSat] of amounts)
-    if (!accepted.length || accepted.includes(mint)) sat += receivedSat;
+  const sat = received.get(requestId) ?? 0;
   return sat > 0 && sat >= (amount ?? 0);
 };
 
@@ -139,26 +117,14 @@ export const transactionRequestStatus = (
   const requestId = readRequestIdFromDetails(item.details);
   if (requestId === null) return null;
   const id = PaymentRequestId.make(requestId);
-  if (
-    isRequestPaidInFull(
-      received,
-      id,
-      item.amount,
-      requestMintsFromDetails(item.details),
-    )
-  )
-    return "paid";
+  if (isRequestPaidInFull(received, id, item.amount)) return "paid";
   if (declinedRequestIds.has(requestId)) return "declined";
   return "pending";
 };
 
 interface RequestParts {
   /** The id and amount of a payment request message; `requestId` is null for one without `i`. */
-  request: {
-    amount: number | null;
-    requestId: PaymentRequestId | null;
-    mints: readonly string[];
-  } | null;
+  request: { amount: number | null; requestId: PaymentRequestId | null } | null;
   /** A token or payload; `requestId` is what a NUT-18 payload names, null for a bare token. */
   payment: { requestId: PaymentRequestId | null } | null;
   isDecline: boolean;
@@ -171,7 +137,6 @@ const requestPartsOf = boundedMemo((content: string): RequestParts => {
     request: request && {
       amount: request.amount,
       requestId: request.requestId,
-      mints: request.mintsAdvisory ? [] : request.mintUrls,
     },
     payment: payment
       ? { requestId: payment.requestId }
@@ -182,20 +147,7 @@ const requestPartsOf = boundedMemo((content: string): RequestParts => {
   };
 }, 5_000);
 
-export const hasPendingPaymentFor = (
-  id: PaymentRequestId,
-  messages: readonly ConversationMessage[],
-) =>
-  messages.some(
-    (message) =>
-      !message.localOnly &&
-      message.status === "pending" &&
-      message.direction === "out" &&
-      requestPartsOf(message.content).payment?.requestId === id,
-  );
-
 interface Request {
-  mints: readonly string[];
   amount: number | null;
   direction: ConversationMessage["direction"];
   requestId: PaymentRequestId | null;
@@ -213,10 +165,7 @@ const pays = (
     return true;
   }
   // Only the payer can tell which request its reply paid, a bare token from an older Linky included.
-  return (
-    paymentRequestId === null &&
-    trimString(payment.replyToId) === request.rumorId
-  );
+  return trimString(payment.replyToId) === request.rumorId;
 };
 
 /**
@@ -254,7 +203,6 @@ export const paymentRequestAnswersByRumorId = (
   };
 
   for (const message of messages) {
-    if (message.localOnly) continue;
     const { isDecline, payment } = requestPartsOf(message.content);
     const atSec = message.createdAtSec || 0;
     const replyToId = trimString(message.replyToId);
@@ -262,11 +210,7 @@ export const paymentRequestAnswersByRumorId = (
     if (!payment) continue;
     for (const request of requests) {
       if (pays(message, payment.requestId, request)) {
-        answer(
-          request.rumorId,
-          atSec,
-          message.status === "pending" ? "pending" : "paid",
-        );
+        answer(request.rumorId, atSec, "paid");
       }
     }
   }
@@ -274,11 +218,11 @@ export const paymentRequestAnswersByRumorId = (
   const answers = new Map(
     [...latest].map(([rumorId, { status }]) => [rumorId, status] as const),
   );
-  for (const { amount, direction, requestId, rumorId, mints } of requests) {
+  for (const { amount, direction, requestId, rumorId } of requests) {
     if (
       direction === "out" &&
       requestId !== null &&
-      isRequestPaidInFull(received, requestId, amount, mints)
+      isRequestPaidInFull(received, requestId, amount)
     ) {
       answers.set(rumorId, "paid");
     }

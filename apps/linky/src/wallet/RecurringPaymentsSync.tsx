@@ -1,11 +1,4 @@
-import { decodeNpub } from "@linky-fit/linkstr";
-import { Exit } from "effect";
-import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
-import {
-  useLinkstrCommands,
-  useAtomSuspense,
-  useAtomValue,
-} from "@linky-fit/linkstr-react";
+import { useAtomSuspense, useAtomValue } from "@linky-fit/linkstr-react";
 import { makeLnurlInvoiceFetcher } from "@linky-fit/linky-core/lib/lnurlPay";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useSendTokenMessage } from "@linky-fit/linky-core/react/messages/useSendTokenMessage";
@@ -65,22 +58,7 @@ export function RecurringPaymentsSync() {
     nostrMessagesLocal: useAtomValue(localMessagesAtom),
     updateLocalNostrMessage: chatWrites.updateLocalNostrMessage,
   });
-  const { fetchPeerPreferences } = useLinkstrCommands();
   const scheduler = useRecurringPaymentsScheduler({
-    cashuRouteAvailable: async (npub, mint) => {
-      const peer = decodeNpub(npub);
-      if (!peer) return false;
-      const prefs = await fetchPeerPreferences(peer);
-      if (Exit.isFailure(prefs)) return false;
-      const { dmRelays, satMints } = prefs.value;
-      return (
-        dmRelays.length > 0 &&
-        (satMints === null ||
-          satMints.some(
-            (url) => normalizeMintUrl(url) === normalizeMintUrl(mint),
-          ))
-      );
-    },
     acquireWalletWorkGuard: lifecycle.acquireWalletWorkGuard ?? NO_GUARD,
     contacts: useAtomValue(contactsAtom),
     dismissPaymentSending,

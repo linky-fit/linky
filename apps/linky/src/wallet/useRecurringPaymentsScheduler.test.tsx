@@ -253,7 +253,6 @@ const makeParams = (
   mintBalances: [{ mint: MINT, amount: 1_000 }],
   pushToast: vi.fn(),
   repository,
-  cashuRouteAvailable: async () => true,
   sendTokenMessage: vi.fn(async () => ({ status: "sent" as const })),
   showPaidOverlay: vi.fn(),
   showPaymentSending: vi.fn(),
@@ -342,14 +341,6 @@ const opened = (view: { envelopes: () => CashuEnvelopes }) =>
   vi.mocked(view.envelopes().open).mock.calls.map(([args]) => args.key);
 
 describe("useRecurringPaymentsScheduler", () => {
-  it("does not fund a run when the recipient no longer accepts its mint", async () => {
-    const view = await mount({}, { cashuRouteAvailable: async () => false });
-    expect(view.envelopes().open).not.toHaveBeenCalled();
-    expect(view.params.sendTokenMessage).not.toHaveBeenCalled();
-    expect(view.row().runCount).toBe(0);
-    await view.unmount();
-  });
-
   it("keeps a run whose message no relay took yet unpaid, so a replacement device completes it", async () => {
     const mint = fakeMint();
     const first = await mount(

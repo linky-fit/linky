@@ -205,7 +205,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
         const fetched = Effect.gen(function* () {
           const relays = Array.from(
             new Set([
-              ...(relayPolicy.dmRelays ?? relayPolicy.readRelays),
+              ...relayPolicy.readRelays,
               ...(options?.extraRelays ?? []),
             ]),
           );
@@ -252,7 +252,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
         options?: WrapInboxOptions,
       ): Effect.Effect<WrapInboxFeed, NoReadRelaysConfigured, Scope.Scope> =>
         Effect.gen(function* () {
-          const relays = relayPolicy.dmRelays ?? relayPolicy.readRelays;
+          const relays = relayPolicy.readRelays;
           if (relays.length === 0) return yield* new NoReadRelaysConfigured();
           const resubscribeDelay =
             options?.resubscribeDelay ?? DEFAULT_RESUBSCRIBE_DELAY;

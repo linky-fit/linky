@@ -47,7 +47,7 @@ export interface PendingCashuPaymentRequest {
   /** Shown instead of the request's description, e.g. what an on-chain send pays out and where. */
   readonly summary?: string | undefined;
   /** Runs once the request is paid instead of opening the payee's chat, e.g. to record an on-chain transfer as sent and stay on it. */
-  readonly onPaid?: ((queued?: boolean) => void) | undefined;
+  readonly onPaid?: (() => void) | undefined;
   /** Whether the request may still be paid; checked before anything moves and again before the payload is sent. */
   readonly isPaymentAuthorized?: (() => boolean) | undefined;
 }

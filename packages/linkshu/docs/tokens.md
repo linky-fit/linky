@@ -41,7 +41,6 @@ Each is `(operationId) => Effect<void, OperationNotFound | InvalidTransferTransi
 
 | Call               | From                                | To             | Proofs                                |
 | ------------------ | ----------------------------------- | -------------- | ------------------------------------- |
-| `markPending`      | `issued`                            | `pending`      | untouched                             |
 | `markIssued`       | `pending`                           | `issued`       | untouched                             |
 | `markExternalized` | `issued`, `pending`                 | `externalized` | its non-spent proofs → `externalized` |
 | `forget`           | `issued`, `pending`, `externalized` | `done`         | untouched                             |

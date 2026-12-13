@@ -321,23 +321,6 @@ const outcomesFromEverySendStatus = (
   );
 
 describe("Tokens send transitions", () => {
-  it("reserves only issued sends for delivery", async () => {
-    const { run } = makeHarness();
-
-    const exit = await run(
-      outcomesFromEverySendStatus((tokens, id) => tokens.markPending(id)),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value).toEqual([
-      ["issued", "pending", "handedOut"],
-      ["pending", "InvalidTransferTransition", "handedOut"],
-      ["externalized", "InvalidTransferTransition", "externalized"],
-      ["done", "InvalidTransferTransition", "spent"],
-      ["returned", "InvalidTransferTransition", "spent"],
-    ]);
-  });
-
   it("issues only pending sends", async () => {
     const { run } = makeHarness();
 

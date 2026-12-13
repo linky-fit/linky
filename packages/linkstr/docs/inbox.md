@@ -31,8 +31,8 @@ const consume = Effect.scoped(
 - Run `ack` once the event is handled and stored for good, drops included. It may run later and out of order; the cursor waits for it ([below](#the-cursor-and-inboxcursorstore)).
 - Run `ackForNow` instead when the event's effect is not stored yet, such as a reaction waiting for its message, or state you keep only in memory. The cursor moves as on `ack`, but a `HandledWrapStore` does not record the wrap, so later opens deliver it again ([below](#skipping-handled-wraps-handledwrapstore)). Only the first of `ack` and `ackForNow` counts.
 - `delivery` is `"backfill"` for stored wraps and `"live"` for wraps a relay pushes after its EOSE. Interrupt the user (toast, notification) for live events only. After a reconnect the relay's window is fetched again, so those arrivals are backfill again.
-- Each inbox relay (`dmRelays`, falling back to `readRelays` when omitted) runs its own subscription and reconnect loop (exponential backoff with jitter from `resubscribeDelay`, capped at 12×), so one dead relay never stalls the others.
-- `feed.caughtUp` is an `Effect<void>` that completes once this open has caught up: every inbox relay has finished its [backfill](#backfill) walk or was given up, and every event delivered so far was confirmed with `ack` or `ackForNow`. It stays complete while the feed is open, and every open has its own. Wait for it before acting on state the backfill may still change, such as a deadline that passed while the app was closed. It never affects what `feed.events` delivers or when.
+- Each read relay runs its own subscription and reconnect loop (exponential backoff with jitter from `resubscribeDelay`, capped at 12×), so one dead relay never stalls the others.
+- `feed.caughtUp` is an `Effect<void>` that completes once this open has caught up: every read relay has finished its [backfill](#backfill) walk or was given up, and every event delivered so far was confirmed with `ack` or `ackForNow`. It stays complete while the feed is open, and every open has its own. Wait for it before acting on state the backfill may still change, such as a deadline that passed while the app was closed. It never affects what `feed.events` delivers or when.
 
 ## Backfill
 
@@ -87,7 +87,7 @@ Drops are facts too: log them, count them, but never treat one as an error.
 
 The cursor is the newest wrap `created_at` the consumer has confirmed, clamped to now so a sender-controlled future timestamp cannot push it past real time. The backfill starts at `cursor − NIP59_BACKDATE_MARGIN_SECONDS` (two days), because gift-wrap timestamps are randomized into the past.
 
-The cursor moves to the newest confirmed wrap only when every delivered wrap is acked and every inbox relay has finished a walk since the feed opened. An unresolved timestamp boundary limits that move as described above. A relay whose last three attempts failed before finishing stops holding it (`InboxWalkGivenUp`, [diagnostics.md](./diagnostics.md#event-families)). An event never acked holds it for the session, and the next session fetches it again. The inbox checkpoints each move to `InboxCursorStore`. So:
+The cursor moves to the newest confirmed wrap only when every delivered wrap is acked and every read relay has finished a walk since the feed opened. An unresolved timestamp boundary limits that move as described above. A relay whose last three attempts failed before finishing stops holding it (`InboxWalkGivenUp`, [diagnostics.md](./diagnostics.md#event-families)). An event never acked holds it for the session, and the next session fetches it again. The inbox checkpoints each move to `InboxCursorStore`. So:
 
 - Restarts replay at least the two-day window. Handlers must be idempotent by rumor id. A `HandledWrapStore` skips the wraps of that window you acked, but not the others.
 - `open({ since })` only seeds a session whose store is empty. Once a cursor is saved, `since` is ignored.

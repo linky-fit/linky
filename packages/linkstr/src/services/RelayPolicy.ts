@@ -6,8 +6,6 @@ import type { RelayUrl } from "../domain/primitives";
  * cannot silently diverge per call site.
  */
 export interface RelayPolicyService {
-  /** Enables NIP-17 peer discovery and sets the inbox for self copies. */
-  readonly dmRelays?: ReadonlyArray<RelayUrl> | undefined;
   readonly readRelays: ReadonlyArray<RelayUrl>;
   readonly writeRelays: ReadonlyArray<RelayUrl>;
 }

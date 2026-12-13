@@ -1,10 +1,7 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
-import {
-  relayPreferencesAtom,
-  nostrRelayUrlsAtom,
-} from "@linky-fit/linky-core/state/messages/relays";
+import { nostrRelayUrlsAtom } from "@linky-fit/linky-core/state/messages/relays";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import { displayPrefsAtom } from "@linky-fit/linky-core/state/shell/displayPrefs";
@@ -17,9 +14,7 @@ export const useNotificationContextSync = (): void => {
   const recipientPubkey = useAtomValue(currentPubkeyAtom);
   const contacts = useAtomValue(contactsAtom);
   const blockedPubkeys = useAtomValue(blockListAtom);
-  const relays = useAtomValue(nostrRelayUrlsAtom);
-  const { dmRelays } = useAtomValue(relayPreferencesAtom);
-  const readRelays = dmRelays?.length ? dmRelays : relays;
+  const readRelays = useAtomValue(nostrRelayUrlsAtom);
   const { lang } = useAtomValue(displayPrefsAtom);
   const operatorPubkey =
     useAtomValue(platformAtom).config.onchainOperator?.pubkey ?? null;

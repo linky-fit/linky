@@ -17,7 +17,6 @@ import {
   nostrRelayUrlsAtom,
   pendingRelayDeleteUrlAtom,
   relayCommandsAtom,
-  relayPreferencesAtom,
 } from "../../state/messages/relays";
 import { useProvideOwnerCommands } from "../../react/useProvideOwnerCommands";
 import { useRecommendedRelays } from "./useRecommendedRelays";
@@ -64,6 +63,13 @@ function haveSameRelayUrls(
   );
 }
 
+function newestUpdatedAt(lists: {
+  relaysUpdatedAt: number | null;
+  dmRelaysUpdatedAt: number | null;
+}): number {
+  return Math.max(lists.relaysUpdatedAt ?? 0, lists.dmRelaysUpdatedAt ?? 0);
+}
+
 function relayProfileSyncKey(npub: string, urls: readonly string[]): string {
   return `${npub}|${Array.from(
     new Set(urls.map((relay) => relay.trim()).filter(Boolean)),
@@ -105,7 +111,6 @@ export const useRelayDomain = ({
 
   // Keeps the array identity while the relays stay the same, because a new
   // array rebuilds the Nostr runtime and replays the inbox.
-  const [preferences, setPreferences] = useAtom(relayPreferencesAtom);
   const [relayUrls, setRelayUrls] = useAtom(nostrRelayUrlsAtom);
   const updateRelayUrls = React.useCallback(
     (urls: readonly string[]) => {
@@ -136,13 +141,12 @@ export const useRelayDomain = ({
       if (cachePubkey === null) return;
       const nowSec = nowSeconds();
       relays.saveCachedRelayLists(kv, cachePubkey, {
-        ...preferences,
         relayUrls: urls,
         relaysUpdatedAt: nowSec,
         dmRelaysUpdatedAt: nowSec,
       });
     },
-    [cachePubkey, kv, relays, preferences],
+    [cachePubkey, kv, relays],
   );
   const [pendingRelayDeleteUrl, setPendingRelayDeleteUrl] = useAtom(
     pendingRelayDeleteUrlAtom,
@@ -158,7 +162,7 @@ export const useRelayDomain = ({
   const { publishRelayLists, fetchOwnRelayLists } = useLinkstrCommands();
 
   const publishNostrRelayLists = React.useCallback(
-    async (urls: string[], prefs = preferences) => {
+    async (urls: string[]) => {
       if (!currentNsec) throw new Error("Missing nsec");
 
       const unique = Array.from(new Set(urls.map((url) => url.trim()))).filter(
@@ -168,13 +172,9 @@ export const useRelayDomain = ({
       const exit = await publishRelayLists(
         new RelayListsDraft({
           relays: unique.map(
-            (relay) =>
-              new RelayListEntry({
-                relay,
-                marker: prefs.markers?.[relayIdentity(relay)] ?? null,
-              }),
+            (relay) => new RelayListEntry({ relay, marker: null }),
           ),
-          dmRelays: prefs.dmRelays?.length ? prefs.dmRelays : unique,
+          dmRelays: unique,
         }),
       );
       if (Exit.isFailure(exit)) {
@@ -182,7 +182,7 @@ export const useRelayDomain = ({
       }
       return exit.value;
     },
-    [currentNsec, isRelayUrl, publishRelayLists, preferences],
+    [currentNsec, isRelayUrl, publishRelayLists],
   );
 
   const relayProfileSyncForNpubRef = React.useRef<string | null>(null);
@@ -210,10 +210,9 @@ export const useRelayDomain = ({
         const relayListUrls = Array.from(
           new Set((lists.relays ?? []).map((entry) => entry.relay)),
         );
-        const inboxRelayUrls = Array.from(new Set(lists.dmRelays ?? [])).filter(
-          isRelayUrl,
-        );
-        const publishedUrls = relayListUrls;
+        const inboxRelayUrls = Array.from(new Set(lists.dmRelays ?? []));
+        const publishedUrls =
+          relayListUrls.length > 0 ? relayListUrls : inboxRelayUrls;
 
         if (cancelled) return;
 
@@ -224,8 +223,7 @@ export const useRelayDomain = ({
         // A relay can serve lists older than the ones this device last saved.
         const source =
           publishedUrls.length === 0 ||
-          (cached !== null &&
-            (lists.relaysUpdatedAt ?? 0) < (cached.relaysUpdatedAt ?? 0))
+          (cached !== null && newestUpdatedAt(lists) < newestUpdatedAt(cached))
             ? (cached?.relayUrls ?? [])
             : publishedUrls;
         const urls = relays.withRecommendedNostrRelays(
@@ -233,58 +231,25 @@ export const useRelayDomain = ({
           recommendedRelays,
         );
 
-        const markers = Object.fromEntries(
-          (lists.relays ?? []).flatMap(({ relay, marker }) =>
-            marker === null ? [] : [[relayIdentity(relay), marker] as const],
-          ),
-        );
-        const separate =
-          inboxRelayUrls.length > 0 &&
-          !haveSameRelayUrls(isRelayUrl, inboxRelayUrls, relayListUrls);
-        const nextPreferences = {
-          markers:
-            (lists.relaysUpdatedAt ?? 0) < (cached?.relaysUpdatedAt ?? 0)
-              ? cached?.markers
-              : markers,
-          dmRelays:
-            (lists.dmRelaysUpdatedAt ?? 0) < (cached?.dmRelaysUpdatedAt ?? 0)
-              ? cached?.dmRelays
-              : separate
-                ? inboxRelayUrls
-                : undefined,
-        };
         if (
           haveSameRelayUrls(isRelayUrl, relayListUrls, urls) &&
-          lists.dmRelays !== null &&
-          haveSameRelayUrls(
-            isRelayUrl,
-            inboxRelayUrls,
-            nextPreferences.dmRelays ?? urls,
-          )
+          haveSameRelayUrls(isRelayUrl, inboxRelayUrls, urls)
         ) {
           if (cachePubkey !== null) {
             relays.saveCachedRelayLists(kv, cachePubkey, {
-              ...nextPreferences,
               relayUrls: urls,
-              relaysUpdatedAt: Math.max(
-                lists.relaysUpdatedAt ?? 0,
-                cached?.relaysUpdatedAt ?? 0,
-              ),
-              dmRelaysUpdatedAt: Math.max(
-                lists.dmRelaysUpdatedAt ?? 0,
-                cached?.dmRelaysUpdatedAt ?? 0,
-              ),
+              relaysUpdatedAt: lists.relaysUpdatedAt,
+              dmRelaysUpdatedAt: lists.dmRelaysUpdatedAt,
             });
           }
         } else {
           publishing = true;
           // Publish before changing state: changing relays rebuilds the runtime
           // and interrupts any in-flight publish on the previous runtime.
-          const receipt = await publishNostrRelayLists(urls, nextPreferences);
+          const receipt = await publishNostrRelayLists(urls);
           if (cancelled) return;
           if (cachePubkey !== null) {
             relays.saveCachedRelayLists(kv, cachePubkey, {
-              ...nextPreferences,
               relayUrls: urls,
               relaysUpdatedAt: receipt.relayList.sentAt,
               dmRelaysUpdatedAt: receipt.dmRelayList.sentAt,
@@ -306,14 +271,6 @@ export const useRelayDomain = ({
         relayProfileSyncForNpubRef.current = relayProfileSyncKey(
           currentNpub,
           urls,
-        );
-        setPreferences((previous) =>
-          JSON.stringify(previous.dmRelays) ===
-            JSON.stringify(nextPreferences.dmRelays) &&
-          JSON.stringify(previous.markers ?? {}) ===
-            JSON.stringify(nextPreferences.markers ?? {})
-            ? previous
-            : nextPreferences,
         );
         updateRelayUrls(urls);
       } catch (e) {
@@ -348,7 +305,6 @@ export const useRelayDomain = ({
     relayUrls,
     relays,
     syncAttempt,
-    setPreferences,
     updateRelayUrls,
   ]);
 

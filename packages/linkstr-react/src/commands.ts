@@ -129,12 +129,6 @@ const makeLinkstrCommands = (run: LinkstrRun) => ({
         relayLists.publishRelayLists(draft),
       ),
     ),
-  fetchPeerPreferences: (peer: Pubkey, hints?: readonly RelayUrl[]) =>
-    run(
-      Effect.flatMap(RelayLists, (lists) =>
-        lists.fetchPeerPreferences(peer, hints),
-      ),
-    ),
   fetchOwnRelayLists: () =>
     run(
       Effect.flatMap(RelayLists, (relayLists) =>

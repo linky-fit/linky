@@ -134,8 +134,6 @@ Adding a listing is `insert` with every column; editing is `update`; withdrawing
 
 `makeSettingsRepository(store)`: small synced values in the app owner, one row per key (`settingIdFor(key)`). `get`, `set` and `remove` operate on keys registered in `LinkySettings`; each key's schema maps its typed value to the stored text. `get` returns the decoded value, or `null` when the row is absent or holds text the schema rejects; `set` encodes the value, writes nothing when the row already holds that text, and fails with `ShardDbError` when the text is empty or over 1000 characters; `remove` is a no-op when absent. Other apps sharing the account (such as Fazole and the on-chain operator) use `getRaw`, `setRaw` and `removeRaw` with their own namespaced keys under the same `setting/<key>` id scheme. Shard pointers share the scope but have their own table; never write them through settings.
 
-`acceptedMints` holds the extra mint URLs the user chose for payment requests. Include the current default separately. An absent value offers only the default.
-
 A new setting is a new `LinkySettings` entry. Keys and encodings are synced data that older app versions on other devices read, so never rename a key or change its encoding; add a new key instead.
 
 ## Inbox cursors

@@ -61,7 +61,7 @@ interface PublishCashuMessagePaymentArgs {
   paymentNoticeContext?: PaymentNoticeContext;
   paymentNoticeOfferId?: string;
   pendingMessageId: string | null;
-  /** Discovery hints from a NUT-18 payment request. */
+  /** Also get the recipient copy, e.g. a payment request's nprofile relays. */
   recipientRelays?: readonly RelayUrl[];
   replyContext?: ReplyContext | null;
   sendPaymentNotice: SendPaymentNotice;
@@ -260,9 +260,6 @@ export const publishCashuMessagePayment = async ({
     }
 
     if (messageId === null) {
-      if (localMessageId && Schema.is(PaymentRequestPayloadText)(messageText)) {
-        await updateLocalNostrMessage(localMessageId, { localOnly: true });
-      }
       const error = sendError ?? "publish failed";
       logPayStep("publish-failed", { clientId, error });
       unpublishedTokenTexts.add(messageText);
@@ -270,7 +267,7 @@ export const publishCashuMessagePayment = async ({
       continue;
     }
 
-    logPayStep("enqueued", { clientId, messageId });
+    logPayStep("publish-ok", { clientId, messageId });
     publishedAnyTokenMessage = true;
     publishedTokenTexts.add(messageText);
   }

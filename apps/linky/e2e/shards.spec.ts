@@ -10,7 +10,6 @@ import {
   setBaseStorage,
   MOBILE_VIEWPORT,
 } from "./helpers/appState";
-import { publishDmInboxToRelay } from "./helpers/relay";
 import { addContactByNpub } from "./helpers/contacts";
 import { watchAppErrors } from "./helpers/diagnostics";
 import {
@@ -120,7 +119,6 @@ test("shard rotations keep old rows, copy edited rows forward, sync new writes, 
 }, testInfo) => {
   const identity = await createSeedIdentity();
   const peer = await createSeedIdentity();
-  await publishDmInboxToRelay(peer.nsec);
   const baseURL = testInfo.project.use.baseURL;
   const source = await openDevice(browser, baseURL, identity, "source");
   const follower = await openDevice(browser, baseURL, identity, "follower");
