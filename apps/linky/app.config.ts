@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { ConfigContext, ExpoConfig } from "expo/config";
 import {
   AndroidConfig,
@@ -222,18 +222,57 @@ const withNfc: ConfigPlugin = (config) =>
     },
   );
 
+const shareTypes = ["image/*", "application/pdf"];
+const withAndroidSharing: ConfigPlugin = (config) =>
+  withAndroidManifest(
+    withDangerousMod(config, [
+      "android",
+      (mod) => {
+        const directory = join(
+          mod.modRequest.platformProjectRoot,
+          "app/src/main/res/xml",
+        );
+        mkdirSync(directory, { recursive: true });
+        writeFileSync(
+          join(directory, "linky_shortcuts.xml"),
+          `<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+  <share-target android:targetClass="${appId}.MainActivity">
+    ${["text/plain", ...shareTypes].map((type) => `<data android:mimeType="${type}"/>`).join("\n    ")}
+    <category android:name="fit.linky.SHARE"/>
+  </share-target>
+</shortcuts>`,
+        );
+        return mod;
+      },
+    ]),
+    (mod) => {
+      const activity = AndroidConfig.Manifest.getMainActivityOrThrow(
+        mod.modResults,
+      );
+      AndroidConfig.Manifest.addMetaDataItemToMainApplication(
+        activity,
+        "android.app.shortcuts",
+        "@xml/linky_shortcuts",
+        "resource",
+      );
+      return mod;
+    },
+  );
+
+const SHARE_EXTENSION = "LinkyShare";
+const shareExtensionId = `${appId}.Share`;
 const NOTIFICATION_SERVICE = "LinkyNotificationService";
 // src/push/notificationContextFile.native.ts names the group the same way.
 const appGroup = `group.${appId}`;
 const notificationServiceId = `${appId}.NotificationService`;
 
-const notificationServiceInfoPlist = (version: string, build: string) =>
+const extensionInfoPlist = (version: string, build: string, share: boolean) =>
   `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>CFBundleDevelopmentRegion</key><string>$(DEVELOPMENT_LANGUAGE)</string>
-  <key>CFBundleDisplayName</key><string>${NOTIFICATION_SERVICE}</string>
+  <key>CFBundleDisplayName</key><string>${share ? "Linky" : NOTIFICATION_SERVICE}</string>
   <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
   <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
@@ -246,14 +285,26 @@ const notificationServiceInfoPlist = (version: string, build: string) =>
   <dict><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>NSExtension</key>
   <dict>
-    <key>NSExtensionPointIdentifier</key><string>com.apple.usernotifications.service</string>
-    <key>NSExtensionPrincipalClass</key><string>$(PRODUCT_MODULE_NAME).NotificationService</string>
+    ${
+      share
+        ? `<key>NSExtensionPointIdentifier</key><string>com.apple.share-services</string>
+    <key>NSExtensionPrincipalClass</key><string>$(PRODUCT_MODULE_NAME).ShareViewController</string>
+    <key>NSExtensionAttributes</key>
+    <dict>
+      <key>IntentsSupported</key>
+      <array><string>INSendMessageIntent</string></array>
+      <key>NSExtensionActivationRule</key>
+      <string>SUBQUERY(extensionItems, $item, SUBQUERY($item.attachments, $file, ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.image" OR ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "com.adobe.pdf" OR ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.plain-text" OR ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url").@count == $item.attachments.@count).@count == extensionItems.@count</string>
+    </dict>`
+        : `<key>NSExtensionPointIdentifier</key><string>com.apple.usernotifications.service</string>
+    <key>NSExtensionPrincipalClass</key><string>$(PRODUCT_MODULE_NAME).NotificationService</string>`
+    }
   </dict>
 </dict>
 </plist>
 `;
 
-const notificationServiceEntitlements = `<?xml version="1.0" encoding="UTF-8"?>
+const extensionEntitlements = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -263,124 +314,131 @@ const notificationServiceEntitlements = `<?xml version="1.0" encoding="UTF-8"?>
 </plist>
 `;
 
-const NOTIFICATION_SERVICE_FILES = [
-  "NotificationService.swift",
-  "Info.plist",
-  `${NOTIFICATION_SERVICE}.entitlements`,
-  "pushedNotification.js",
+const extensions = [
+  {
+    name: NOTIFICATION_SERVICE,
+    id: notificationServiceId,
+    source: "notificationService/NotificationService.swift",
+    script: "pushedNotification.js",
+    entry: "src/push/notificationService/entry.ts",
+  },
+  {
+    name: SHARE_EXTENSION,
+    id: shareExtensionId,
+    source: "shareExtension/ShareViewController.swift",
+    script: "share.js",
+    entry: "src/sharing/entry.ts",
+  },
 ];
 
-/** Writes the extension's sources into ios/, its script bundled from src/push/notificationService/entry.ts. */
-const withNotificationServiceFiles: ConfigPlugin = (config) =>
+const withExtensionFiles: ConfigPlugin = (config) =>
   withDangerousMod(config, [
     "ios",
     (modConfig) => {
       const { projectRoot, platformProjectRoot } = modConfig.modRequest;
-      const directory = join(platformProjectRoot, NOTIFICATION_SERVICE);
-      mkdirSync(directory, { recursive: true });
-      copyFileSync(
-        join(projectRoot, "notificationService/NotificationService.swift"),
-        join(directory, "NotificationService.swift"),
-      );
-      writeFileSync(
-        join(directory, "Info.plist"),
-        notificationServiceInfoPlist(
-          modConfig.version ?? "1.0.0",
-          modConfig.ios?.buildNumber ?? "1",
-        ),
-      );
-      writeFileSync(
-        join(directory, `${NOTIFICATION_SERVICE}.entitlements`),
-        notificationServiceEntitlements,
-      );
-      execFileSync(
-        "bun",
-        [
-          join(projectRoot, "scripts/buildNotificationService.ts"),
-          join(directory, "pushedNotification.js"),
-        ],
-        { stdio: "inherit" },
-      );
+      for (const { name, source, script, entry } of extensions) {
+        const directory = join(platformProjectRoot, name);
+        mkdirSync(directory, { recursive: true });
+        copyFileSync(
+          join(projectRoot, "modules/sharing/ios/ShareContext.swift"),
+          join(directory, `${name}Context.swift`),
+        );
+        copyFileSync(
+          join(projectRoot, source),
+          join(directory, basename(source)),
+        );
+        writeFileSync(
+          join(directory, "Info.plist"),
+          extensionInfoPlist(
+            modConfig.version ?? "1.0.0",
+            modConfig.ios?.buildNumber ?? "1",
+            name === SHARE_EXTENSION,
+          ),
+        );
+        writeFileSync(
+          join(directory, `${name}.entitlements`),
+          extensionEntitlements,
+        );
+        execFileSync(
+          "bun",
+          [
+            join(projectRoot, "scripts/buildExtension.ts"),
+            join(projectRoot, entry),
+            join(directory, script),
+          ],
+          { stdio: "inherit" },
+        );
+      }
       return modConfig;
     },
   ]);
 
 /** Adds the extension's target, embedded in the app and built with its deployment target and team. */
-const withNotificationServiceTarget: ConfigPlugin = (config) =>
+const withExtensionTargets: ConfigPlugin = (config) =>
   withXcodeProject(config, (modConfig) => {
     const project = modConfig.modResults;
-    if (project.pbxTargetByName(NOTIFICATION_SERVICE)) return modConfig;
-    // The xcode package adds the embedding dependency only into sections that exist.
-    const objects = project.hash.project.objects;
-    objects.PBXTargetDependency ??= {};
-    objects.PBXContainerItemProxy ??= {};
+    for (const { name, id, source, script } of extensions) {
+      if (project.pbxTargetByName(name)) continue;
+      // The xcode package adds the embedding dependency only into sections that exist.
+      const objects = project.hash.project.objects;
+      objects.PBXTargetDependency ??= {};
+      objects.PBXContainerItemProxy ??= {};
 
-    const group = project.addPbxGroup(
-      NOTIFICATION_SERVICE_FILES,
-      NOTIFICATION_SERVICE,
-      NOTIFICATION_SERVICE,
-    );
-    project.addToPbxGroup(
-      group.uuid,
-      project.getFirstProject().firstProject.mainGroup,
-    );
-    const target = project.addTarget(
-      NOTIFICATION_SERVICE,
-      "app_extension",
-      NOTIFICATION_SERVICE,
-      notificationServiceId,
-    );
-    project.addBuildPhase(
-      ["NotificationService.swift"],
-      "PBXSourcesBuildPhase",
-      "Sources",
-      target.uuid,
-    );
-    project.addBuildPhase(
-      ["pushedNotification.js"],
-      "PBXResourcesBuildPhase",
-      "Resources",
-      target.uuid,
-    );
-    project.addBuildPhase(
-      [],
-      "PBXFrameworksBuildPhase",
-      "Frameworks",
-      target.uuid,
-    );
+      const sources = [basename(source), `${name}Context.swift`];
+      const group = project.addPbxGroup([...sources, script], name, name);
+      project.addToPbxGroup(
+        group.uuid,
+        project.getFirstProject().firstProject.mainGroup,
+      );
+      const target = project.addTarget(name, "app_extension", name, id);
+      project.addBuildPhase(
+        sources,
+        "PBXSourcesBuildPhase",
+        "Sources",
+        target.uuid,
+      );
+      project.addBuildPhase(
+        [script],
+        "PBXResourcesBuildPhase",
+        "Resources",
+        target.uuid,
+      );
+      project.addBuildPhase(
+        [],
+        "PBXFrameworksBuildPhase",
+        "Frameworks",
+        target.uuid,
+      );
 
-    const appSettings = project.getBuildProperty.bind(project);
-    const extensionSettings = {
-      CLANG_ENABLE_MODULES: "YES",
-      CODE_SIGN_ENTITLEMENTS: `${NOTIFICATION_SERVICE}/${NOTIFICATION_SERVICE}.entitlements`,
-      CODE_SIGN_STYLE: "Automatic",
-      INFOPLIST_FILE: `${NOTIFICATION_SERVICE}/Info.plist`,
-      IPHONEOS_DEPLOYMENT_TARGET:
-        appSettings("IPHONEOS_DEPLOYMENT_TARGET") ?? "15.1",
-      SWIFT_VERSION: "5.0",
-      TARGETED_DEVICE_FAMILY: appSettings("TARGETED_DEVICE_FAMILY") ?? '"1,2"',
-      ...(appSettings("DEVELOPMENT_TEAM")
-        ? { DEVELOPMENT_TEAM: appSettings("DEVELOPMENT_TEAM") }
-        : {}),
-    };
-    const configurations = project.pbxXCBuildConfigurationSection();
-    for (const key of Object.keys(configurations)) {
-      const buildSettings = configurations[key]?.buildSettings;
-      if (buildSettings?.PRODUCT_NAME === `"${NOTIFICATION_SERVICE}"`)
-        Object.assign(buildSettings, extensionSettings);
+      const appSettings = project.getBuildProperty.bind(project);
+      const extensionSettings = {
+        CLANG_ENABLE_MODULES: "YES",
+        CODE_SIGN_ENTITLEMENTS: `${name}/${name}.entitlements`,
+        CODE_SIGN_STYLE: "Automatic",
+        INFOPLIST_FILE: `${name}/Info.plist`,
+        IPHONEOS_DEPLOYMENT_TARGET:
+          appSettings("IPHONEOS_DEPLOYMENT_TARGET") ?? "15.1",
+        SWIFT_VERSION: "5.0",
+        TARGETED_DEVICE_FAMILY:
+          appSettings("TARGETED_DEVICE_FAMILY") ?? '"1,2"',
+        ...(appSettings("DEVELOPMENT_TEAM")
+          ? { DEVELOPMENT_TEAM: appSettings("DEVELOPMENT_TEAM") }
+          : {}),
+      };
+      const configurations = project.pbxXCBuildConfigurationSection();
+      for (const key of Object.keys(configurations)) {
+        const buildSettings = configurations[key]?.buildSettings;
+        if (buildSettings?.PRODUCT_NAME === `"${name}"`)
+          Object.assign(buildSettings, extensionSettings);
+      }
     }
     return modConfig;
   });
 
-/**
- * The notification service extension (notificationService/), which shows a
- * push as the sender's name over the decrypted message, as an iOS
- * communication notification grouped by conversation. The app shares its
- * App Group with it for the nsec and the notification context.
- */
-const withNotificationService: ConfigPlugin = (config) =>
-  withNotificationServiceTarget(
-    withNotificationServiceFiles(
+/** Both extensions use the active identity's Keychain item and the App Group. */
+const withExtensions: ConfigPlugin = (config) =>
+  withExtensionTargets(
+    withExtensionFiles(
       withInfoPlist(
         withEntitlementsPlist(
           {
@@ -392,15 +450,13 @@ const withNotificationService: ConfigPlugin = (config) =>
                 build: {
                   experimental: {
                     ios: {
-                      appExtensions: [
-                        {
-                          targetName: NOTIFICATION_SERVICE,
-                          bundleIdentifier: notificationServiceId,
-                          entitlements: {
-                            "com.apple.security.application-groups": [appGroup],
-                          },
+                      appExtensions: extensions.map(({ name, id }) => ({
+                        targetName: name,
+                        bundleIdentifier: id,
+                        entitlements: {
+                          "com.apple.security.application-groups": [appGroup],
                         },
-                      ],
+                      })),
                     },
                   },
                 },
@@ -457,6 +513,18 @@ const config: ExpoConfig = {
       backgroundColor: "#FFFFFF",
     },
     allowBackup: false,
+    intentFilters: [
+      {
+        action: "SEND",
+        category: ["DEFAULT"],
+        data: ["text/plain", ...shareTypes].map((mimeType) => ({ mimeType })),
+      },
+      {
+        action: "SEND_MULTIPLE",
+        category: ["DEFAULT"],
+        data: shareTypes.map((mimeType) => ({ mimeType })),
+      },
+    ],
     // EAS can hand in another project's config as a file secret.
     googleServicesFile:
       process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json",
@@ -564,14 +632,16 @@ const linkyRelease = (projectRoot: string) => {
 
 export default ({ projectRoot }: ConfigContext): ExpoConfig => {
   const { version, extra } = linkyRelease(projectRoot);
-  const released = withNotificationService(
-    withNfc(
-      withBeacon(
-        withoutBackups({
-          ...config,
-          version,
-          extra: { ...config.extra, ...extra },
-        }),
+  const released = withExtensions(
+    withAndroidSharing(
+      withNfc(
+        withBeacon(
+          withoutBackups({
+            ...config,
+            version,
+            extra: { ...config.extra, ...extra },
+          }),
+        ),
       ),
     ),
   );

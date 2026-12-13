@@ -1,0 +1,95 @@
+import { useAtomValue } from "@linky-fit/linkstr-react";
+import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
+import {
+  contactsAtom,
+  contactsLoadedAtom,
+} from "@linky-fit/linky-core/state/contacts/readModel";
+import {
+  messagesByContactAtom,
+  messagesLoadedAtom,
+} from "@linky-fit/linky-core/state/messages/readModel";
+import { nostrRelayUrlsAtom } from "@linky-fit/linky-core/state/messages/relays";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
+import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
+import { useEffect, useMemo, useRef } from "react";
+import { Platform } from "react-native";
+import { deviceSaltAtom } from "../navigation/deviceSalt";
+import { appConfig, blossomServer } from "../platform/config";
+import { useAppActive } from "../shell/useAppActive";
+import { reportSuggestionFailure, sharing } from "./native.native";
+import { shareSuggestionsAtom } from "./preferences";
+import { shareRecipients, suggestionsFor } from "./recipients";
+import { IncomingShare } from "./IncomingShare";
+
+export function ShareSync() {
+  const owner = useAtomValue(currentPubkeyAtom);
+  const contacts = useAtomValue(contactsAtom);
+  const loaded = useAtomValue(contactsLoadedAtom);
+  const messagesLoaded = useAtomValue(messagesLoadedAtom);
+  const latest = useAtomValue(
+    messagesByContactAtom,
+    (value) => value.lastMessageByContactId,
+  );
+  const relays = useAtomValue(nostrRelayUrlsAtom);
+  const salt = useAtomValue(deviceSaltAtom);
+  const blocked = useAtomValue(blockListAtom);
+  const enabled = useAtomValue(shareSuggestionsAtom);
+  const active = useAppActive();
+  const { t } = useTranslation();
+  const recipients = useMemo(
+    () =>
+      owner ? shareRecipients(contacts, blocked, latest, owner, salt) : [],
+    [contacts, blocked, latest, owner, salt],
+  );
+  const last = useRef<string | null>(null);
+  useEffect(() => {
+    if (Platform.OS !== "android" || !loaded || !messagesLoaded || !owner)
+      return;
+    const targets = suggestionsFor(recipients, enabled, nowSeconds());
+    const serialized = JSON.stringify(targets);
+    if (last.current === serialized) return;
+    last.current = serialized;
+    void sharing.syncSuggestions(targets).catch(() => {
+      last.current = null;
+      reportSuggestionFailure();
+    });
+  }, [recipients, enabled, active, loaded, messagesLoaded, owner]);
+  const context =
+    Platform.OS === "ios" && loaded && owner
+      ? JSON.stringify({
+          owner,
+          relays,
+          enabled,
+          allowInsecureLocalhost:
+            appConfig.nostrRelays.allowInsecureLocalhostRelays,
+          blossom: blossomServer.url,
+          proxy: blossomServer.proxyUrl(),
+          contacts: recipients.map(({ id, name, npub, pubkey }) => ({
+            id,
+            name,
+            detail: formatShortNpub(npub),
+            pubkey,
+          })),
+          labels: {
+            send: t("send"),
+            cancel: t("cancel"),
+            failed: t("shareFailed"),
+            search: t("search"),
+            empty: t("noContactsYet"),
+            message: t("chatPlaceholder"),
+            change: t("recurringChangeRecipient"),
+            unsupported: t("chatAttachmentUnsupported"),
+          },
+        })
+      : null;
+  useEffect(() => {
+    if (context !== null) sharing.setContext(context);
+  }, [context]);
+  return loaded &&
+    owner &&
+    (Platform.OS === "android" || (active && messagesLoaded)) ? (
+    <IncomingShare key={owner} recipients={recipients} suggestions={enabled} />
+  ) : null;
+}

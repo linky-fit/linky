@@ -1,3 +1,6 @@
+import { Platform } from "react-native";
+import { shareSuggestionsAtom } from "../sharing/preferences";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { useTiltSetting } from "@linky-fit/linky-core/react/settings/useTiltSetting";
 import {
   requestDeviceMotionPermission,
@@ -104,6 +107,7 @@ function SettingsHomeBody({
   const { push } = useNavigate();
   const { config } = useAtomValue(platformAtom);
   const nsec = useAtomValue(currentNsecAtom);
+  const [suggestions, setSuggestions] = useAtom(shareSuggestionsAtom);
   const notifications = useNotificationsSwitch();
   const seed = sessionSecrets(useAtomValue(sessionAtom))?.slip39Seed ?? null;
   const colorMode = useAtomValue(colorModePreferenceAtom);
@@ -198,6 +202,22 @@ function SettingsHomeBody({
             onValueChange={(checked) => void notifications.setEnabled(checked)}
             disabled={!nsec || notifications.isBusy}
             testID="settings-notifications"
+          />
+        )}
+        {Platform.OS !== "web" && (
+          <ToggleRow
+            icon="Share2"
+            title={t("shareSuggestions")}
+            value={suggestions}
+            onValueChange={(enabled) => {
+              setSuggestions(enabled);
+              reportAppLog({
+                tag: "sharing.suggestions",
+                summary: "Changed contact suggestions when sharing",
+                payload: { enabled },
+              });
+            }}
+            testID="settings-share-suggestions"
           />
         )}
         <ToggleRow

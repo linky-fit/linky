@@ -22,7 +22,7 @@ export const pickSources: ReadonlyArray<PickSource> = [
 const extensionOf = (type: string): string =>
   type === "application/pdf" ? "pdf" : (type.split("/")[1] ?? "jpg");
 
-const staged = ({
+export const staged = ({
   uri,
   name,
   type,

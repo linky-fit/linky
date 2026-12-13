@@ -1,3 +1,5 @@
+import { decodeNpub } from "@linky-fit/linkstr";
+import { reportSent } from "../sharing/native";
 import {
   useAtom,
   useAtomSuspense,
@@ -101,6 +103,10 @@ export const useChatActions = (
     triggerChatScrollToBottom: onSent,
     updateLocalNostrMessage: chatWrites.updateLocalNostrMessage,
     privateImages,
+    reportEnqueued: () => {
+      const peer = decodeNpub(contact?.npub ?? "");
+      if (peer) reportSent(peer);
+    },
   });
   /** Sends a file as a reply to `message`, once however often asked, as a proxy payment's confirmation goes. */
   const sendFileReply = useCallback(

@@ -1,3 +1,4 @@
+import { ShareSync } from "../../src/sharing/ShareSync";
 import { Row, Stack, themes, TourTargets, useMedia } from "@linky-fit/ui";
 import { Stack as RouterStack } from "expo-router";
 import { Suspense, useMemo } from "react";
@@ -81,6 +82,7 @@ export default function AppShell() {
             <ScanSheet />
             <InboundLinks />
             <PushSync />
+            <ShareSync />
             <BeaconController />
             <TiltShareWatcher />
             <ProfileShareOverlay />

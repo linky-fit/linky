@@ -941,6 +941,7 @@ export const pt = {
   copiedToClipboard: "Copiado para a área de transferência.",
   copyFailed: "Falha ao copiar para a área de transferência.",
   copy: "Copiar",
+  shareSuggestions: "Sugerir contatos recentes ao compartilhar",
   shareFailed: "O compartilhamento falhou.",
   shareUnavailable: "Compartilhar não está disponível neste aparelho.",
   shareOptionsTitle: "Como você quer compartilhar?",
