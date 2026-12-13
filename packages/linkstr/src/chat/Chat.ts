@@ -15,10 +15,12 @@ import {
   MessageEditReceipt,
   type DeleteMessageDraft,
   type EditMessageDraft,
+  type GroupMessageDraft,
   type ImageMessageDraft,
   type TextMessageDraft,
   type TokenMessageDraft,
 } from "./domain";
+import { sendGroupMessage } from "./group";
 
 const chatReceipt = (outcome: PeerSendOutcome): ChatMessageReceipt =>
   new ChatMessageReceipt(outcome);
@@ -87,7 +89,15 @@ export class Chat extends Context.Service<Chat>()("linkstr/Chat", {
           new MessageDeletionReceipt({ ...outcome, deleteOf: draft.deleteOf }),
       });
 
-    return { sendText, sendImage, sendToken, edit, deleteMessage } as const;
+    return {
+      sendText,
+      sendImage,
+      sendToken,
+      edit,
+      deleteMessage,
+      sendGroupMessage: (draft: GroupMessageDraft) =>
+        sendGroupMessage(context, draft),
+    } as const;
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make);

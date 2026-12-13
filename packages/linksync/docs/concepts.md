@@ -12,7 +12,7 @@ A scope is one kind of data with one storage policy. `meta` lives in the Evolu `
 | `identity`       | `ShardOwner` `["identity", 0]`       | `nostrIdentity`                                                            | no                        | never         |
 | `contacts`       | `ShardOwner` `["contacts", n]`       | `contact`, `recurringPayment`, `listing`, `hiddenListing`, `pinnedListing` | 256 KiB or 220 mutations  | never         |
 | `peerListings`   | `ShardOwner` `["peerListings", n]`   | `peerListings`                                                             | 256 KiB or 160 mutations  | keep newest 2 |
-| `messages`       | `ShardOwner` `["messages", n]`       | `conversation`, `message`, `reaction`                                      | 256 KiB or 160 mutations  | keep newest 4 |
+| `messages`       | `ShardOwner` `["messages", n]`       | `conversation`, `message`, `groupMessage`, `reaction`                      | 256 KiB or 160 mutations  | keep newest 4 |
 | `unknownSenders` | `ShardOwner` `["unknownSenders", n]` | `unknownSenderMessage`                                                     | 256 KiB or 160 mutations  | keep newest 2 |
 | `cashu`          | `ShardOwner` `["cashu", n]`          | `cashuProof`, `cashuOperation`                                             | 256 KiB or 1000 mutations | never         |
 | `transactions`   | `ShardOwner` `["transactions", n]`   | `transaction`                                                              | 256 KiB or 220 mutations  | keep newest 4 |
@@ -59,7 +59,7 @@ Copy-on-write identity is the row `id`. These ids are deterministic, so every de
 | `cashuProofIdFor`             | the proof secret                                | a synced or restored proof never duplicates                                                          |
 | `cashuOperationIdFor`         | linkshu's `operationKeyOf`                      | re-inserting an operation upserts its row                                                            |
 | `directConversationIdFor`     | the contact id                                  | every device derives one conversation per contact                                                    |
-| `nostrMessageIdFor`           | the message's rumor id                          | a message fetched again stays one row, in either message table                                       |
+| `nostrMessageIdFor`           | the message's rumor id                          | a message fetched again stays one row in its message table                                           |
 | `nostrReactionIdFor`          | the reaction's rumor id and reactor             | a reaction fetched again stays one row; a removal stored first applies only to its author's reaction |
 | `hiddenListingIdFor`          | the author pubkey and listing id                | hiding a listing on two devices lands on one row                                                     |
 | `pinnedListingIdFor`          | the author pubkey and listing id                | pinning a listing on two devices lands on one row                                                    |

@@ -8,8 +8,8 @@ The words every linkstr API uses, what goes in and comes out, how delivery is ju
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Rumor                     | The inner, unsigned Nostr event that carries the content (a message, a reaction). Its id, `RumorId`, is the stable identity of the thing sent.                                                              |
 | Gift wrap                 | The encrypted, signed envelope (kind 1059) a rumor travels in, so relays see only ciphertext and a recipient tag. A fresh wrap is generated on every publish, so `WrapId` is transport-level identity only. |
-| Self copy, recipient copy | A private send wraps the same rumor twice: once addressed to you, once to the peer.                                                                                                                         |
-| Own echo                  | Your self copy coming back from a relay, or a send from another of your devices, surfaced as an `Own…Confirmed` fact. It is your reconciliation signal, never an incoming message.                          |
+| Self copy, recipient copy | A private message has a copy for you and one for each peer.                                                                                                                                                 |
+| Own echo                  | Your self copy or a send from another of your devices, surfaced as an `Own…Confirmed` fact or your own `GroupMessageReceived`. Use it for reconciliation.                                                   |
 | EOSE                      | "End of stored events": the marker a relay sends once it has replayed everything it stored for your subscription. Events before it are `backfill`, events after it `live`.                                  |
 | Plain event               | A signed Nostr event published as-is (profile, relay lists, mute list). Anyone can read it.                                                                                                                 |
 
@@ -25,7 +25,7 @@ Not every vertical has all three shapes: payment notices are single-copy (a peer
 
 ## Honest delivery
 
-A private send wraps the same rumor twice, once to yourself (cross-device echo) and once to the peer, and publishes both to every write relay. The receipt carries both as `selfCopy` and `recipientCopy` (`WrapDelivery`: `wrapId`, `acceptedBy`, `rejectedBy`, `accepted`).
+[Private group text](./chat.md#private-group-text) reports failed copies per member. A two-copy send wraps the same rumor twice, once to yourself (cross-device echo) and once to the peer, and publishes both to every write relay. The receipt carries both as `selfCopy` and `recipientCopy` (`WrapDelivery`: `wrapId`, `acceptedBy`, `rejectedBy`, `accepted`).
 
 | Outcome                                     | Result                 |
 | ------------------------------------------- | ---------------------- |
@@ -42,9 +42,9 @@ A private send wraps the same rumor twice, once to yourself (cross-device echo) 
 Each vertical guide has a **Wire format** section: kind, tags in order, content, delivery. These rules are shared by all of them.
 
 - **Layering.** A private send is a rumor (unsigned, kind-specific) inside a seal (kind 13, signed by the sender) inside a gift wrap (kind 1059, signed by a throwaway key, with `["p", recipient]` as its routing tag). Seal and wrap use NIP-44 v2. The wrap's `created_at` is randomized up to two days into the past; the rumor's is the real send time.
-- **Rumor id.** The NIP-01 hash of the unsigned rumor. Both copies of a send carry the same rumor, so they share one id, and the outbox retries the stored rumor, so the id survives retries.
-- **`p` tag order.** A directed rumor tags the recipient first and the author second. Decoders find the peer by position relative to the reader, so the order is part of the format.
-- **`["client", <ClientId>]`.** An idempotency key that exists before the rumor does and comes back on own echoes, so an optimistic row can be matched. It shares the tag name with NIP-89's `client` tag.
+- **Rumor id.** The NIP-01 hash of the unsigned rumor. All copies of a send carry the same rumor, so they share one id, and the outbox retries the stored rumor, so the id survives retries.
+- **`p` tag order.** A one-to-one rumor tags the recipient first and the author second. Decoders find the peer by position relative to the reader, so the order is part of the format.
+- **`["client", <ClientId>]`.** An idempotency key that exists before the rumor does and comes back on direct message echoes, so an optimistic row can be matched. It shares the tag name with NIP-89's `client` tag.
 - **`["linky", <value>]`.** Inside a rumor it names a Linky-specific kind (`payment_notice`, `bank_payment_offer`, `seen_receipt`) and the decoder requires it. On a wrap, `["linky", "push"]` is the plaintext push marker ([push-inbox.md](./push-inbox.md)), set only on a recipient copy; it is a deliberate, minimal metadata leak.
 - **Delivery order.** A two-copy send publishes both wraps to every write relay in parallel; token messages, bank offers and seen receipts sent with `recipientFirst` publish the recipient copy first and attempt the self copy only after a relay accepted it, except `bank_details_sent`, which publishes the self copy first and the recipient copy only after a relay accepted it.
 - **Kind numbers.** Linky-invented rumor kinds are 24133–24139 (24134 is retired and never reused) and Linky-invented addressable kinds start at 34133; each carries its own `["linky", <value>]` marker and a row in the [kind index](./README.md#kind-index).
@@ -96,6 +96,7 @@ Every failure is a `Schema.TaggedError`: match on `_tag`, persist it as-is when 
 | Tag                               | Produced by                                                       | Meaning                                                                                         | What to do                                                           |
 | --------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
 | `RecipientNotReached`             | two-copy sends                                                    | your self copy landed, no relay accepted the peer's copy                                        | the peer will not see it; retry (the outbox does this for you)       |
+| `InvalidGroupRecipients`          | `Chat.sendGroupMessage`                                           | recipients include yourself or a retry targets no member                                        | pass distinct peers, retry only failed copies                        |
 | `NoRelayReachable`                | two-copy sends                                                    | no relay accepted either wrap (or, for sequential sends, the copy published first)              | offline or all write relays down; retry later                        |
 | `WrapNotDelivered`                | single-copy sends (`PaymentNotices`, `AppMessages`)               | no relay accepted the only wrap                                                                 | retry later                                                          |
 | `NoRelayAcceptedEvent`            | plain publishes (`Profiles`, `RelayLists`, `MuteList`)            | no write relay accepted the event; `results` lists each relay                                   | retry; the previous event stays on relays                            |

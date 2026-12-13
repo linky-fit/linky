@@ -87,6 +87,42 @@ export class TextMessageDraft extends Schema.Class<TextMessageDraft>(
   sentAt: Schema.optional(UnixSeconds),
 }) {}
 
+export const MAX_GROUP_RECIPIENTS = 9;
+
+export class GroupMessageDraft extends Schema.Class<GroupMessageDraft>(
+  "GroupMessageDraft",
+)({
+  recipients: Schema.Array(Pubkey).check(
+    Schema.isMinLength(2),
+    Schema.isMaxLength(MAX_GROUP_RECIPIENTS),
+    Schema.makeFilter((keys) => new Set(keys).size === keys.length, {
+      expected: "distinct recipients",
+    }),
+  ),
+  content: MessageText,
+  subject: Schema.optional(Schema.String),
+  clientId: ClientId,
+  sentAt: UnixSeconds,
+  /** On retry, publish just these members' copies of the unchanged rumor. */
+  retryOnly: Schema.optional(Schema.Array(Pubkey)),
+}) {}
+
+export class InvalidGroupRecipients extends Schema.TaggedError<InvalidGroupRecipients>()(
+  "InvalidGroupRecipients",
+  {},
+) {}
+
+export class GroupMessageReceipt extends Schema.TaggedClass<GroupMessageReceipt>()(
+  "GroupMessageReceipt",
+  {
+    rumorId: RumorId,
+    /** No copies were published when a member's DM relay list was unavailable. */
+    missingRelays: Schema.Array(Pubkey),
+    /** All requested copies without relay acceptance, including unattempted copies. */
+    failed: Schema.Array(Pubkey),
+  },
+) {}
+
 export class TokenMessageDraft extends Schema.Class<TokenMessageDraft>(
   "TokenMessageDraft",
 )({

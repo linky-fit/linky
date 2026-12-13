@@ -580,6 +580,30 @@ export const cs = {
   unknownContactNamePrefix: "[Neznámý]",
   chatIncomingMessageToast: "{name}: {message}",
   chatEmpty: "Zatím žádné zprávy.",
+  experimental: "Experimentální funkce",
+  groupConversations: "Skupinové konverzace",
+  groupConversationsHint:
+    "Po vypnutí se zde uložené zprávy skryjí a nové přeskočí.",
+  newGroupConversation: "Nová skupinová konverzace",
+  groupSubject: "Název konverzace (nepovinný)",
+  groupPick: "Vyberte 2 až {max} kontaktů",
+  groupNoContacts: "Přidejte alespoň dva kontakty s veřejným klíčem Nostr.",
+  groupExisting: "S těmito lidmi už konverzaci máte.",
+  groupOpen: "Otevřít konverzaci",
+  groupAudience:
+    "Všichni vidí, kdo je v konverzaci. Starší verze Linky zobrazují skupinové zprávy jako zprávy mezi dvěma lidmi.",
+  groupParticipants: "Účastníci",
+  groupTo: "Komu {names}",
+  groupBlocked: "Dokud je některý účastník zablokovaný, nelze odesílat zprávy.",
+  groupUnknown: "Některé příjemce nemáte v kontaktech.",
+  groupToken:
+    "Tokeny a žádosti o platbu posílejte pouze v konverzaci s jedním člověkem.",
+  groupFailed: "Doručení se nepodařilo potvrdit. Zkuste to znovu.",
+  groupMissingRelays:
+    "Pro {names} se nenašly relaye pro soukromé zprávy. Zkuste to znovu.",
+  groupPartial:
+    "Doručení se nepodařilo potvrdit pro {names}. Zkuste zprávu odeslat znovu.",
+  groupStorage: "Zprávu se nepodařilo uložit na tomto zařízení.",
   scanAnimatedQrNeedsCamera:
     "Tohle je jen část animovaného QR kódu. Naskenuj ho kamerou a chvíli na něm podrž.",
   scanDiagnosticsReads: "přečteno kódů: {reads}",

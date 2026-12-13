@@ -4,6 +4,7 @@ import {
   AppData,
   AppMessages,
   BankOffers,
+  Chat,
   Listings,
   MuteList,
   NostrConnect,
@@ -22,6 +23,7 @@ import type {
   BankOfferDraft,
   DiscoverActiveProfilesOptions,
   FetchProfileOptions,
+  GroupMessageDraft,
   ListingsDraft,
   NostrConnectRequest,
   OutboxRef,
@@ -68,6 +70,8 @@ const makeLinkstrCommands = (run: LinkstrRun) => ({
   run,
   enqueueOutbox: ({ op, ref }: EnqueueOutboxInput) =>
     run(Effect.flatMap(Outbox, (outbox) => outbox.enqueue(op, ref))),
+  sendGroupMessage: (draft: GroupMessageDraft) =>
+    run(Effect.flatMap(Chat, (chat) => chat.sendGroupMessage(draft))),
   sendPaymentNotice: (draft: PaymentNoticeDraft) =>
     run(Effect.flatMap(PaymentNotices, (notices) => notices.send(draft))),
   sendSeenReceipt: (draft: SeenReceiptDraft) =>

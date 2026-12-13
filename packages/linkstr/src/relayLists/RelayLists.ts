@@ -13,11 +13,11 @@ import { fetchPlainEvents } from "../internal/plainFetch";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
 import { NostrTransport } from "../services/NostrTransport";
 import { RelayPolicy } from "../services/RelayPolicy";
+import { decodeDmRelays, DM_RELAY_LIST_KIND } from "./dmRelays";
 import { FetchedRelayLists, RelayListEntry, RelayListsReceipt } from "./domain";
 import type { RelayListsDraft } from "./domain";
 
 const RELAY_LIST_KIND = 10002;
-const DM_RELAY_LIST_KIND = 10050;
 
 /**
  * The fetched lists gate the app's relay configuration, so one slow relay
@@ -57,13 +57,6 @@ const decodeRelayListEntries = (
       }),
     ];
   });
-
-const decodeDmRelays = (event: SignedPlainEvent): Array<RelayUrl> =>
-  event.tags.flatMap((tag) =>
-    tag[0] === "relay" && tag[1] !== undefined && isRelayUrl(tag[1])
-      ? [tag[1]]
-      : [],
-  );
 
 export class RelayLists extends Context.Service<RelayLists>()(
   "linkstr/RelayLists",

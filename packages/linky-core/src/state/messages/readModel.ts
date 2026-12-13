@@ -39,6 +39,7 @@ import {
 import { liveAtom } from "../session/live";
 import {
   conversationsRepositoryAtom,
+  groupMessagesRepositoryAtom,
   linkyStoreAtom,
   unknownSendersRepositoryAtom,
 } from "../session/store";
@@ -93,6 +94,21 @@ const operatorChatIdsAtom = Atom.keepAlive(
 
 export const isShownInChatAtom = Atom.keepAlive(
   Atom.readable((get) => isShownInChat(get(operatorChatIdsAtom))),
+);
+
+const groupMessageRowsResultAtom = liveAtom(
+  groupMessagesRepositoryAtom,
+  (repository) => repository,
+  "groupMessages",
+);
+
+export const groupMessageRowsAtom = Atom.make((get) =>
+  Option.getOrUndefined(AsyncResult.value(get(groupMessageRowsResultAtom))),
+);
+
+// Older devices can sync a second copy of a group rumor into a direct conversation.
+const groupRumorsAtom = Atom.make(
+  (get) => new Set(get(groupMessageRowsAtom)?.map((row) => row.rumorId)),
 );
 
 const messageRowsResultAtom = liveAtom(
@@ -212,9 +228,11 @@ export const contactMessagesAtom = Atom.keepAlive(
   Atom.readable((get) => {
     const contactByConversation = get(contactIdByConversationIdAtom);
     const rows = get(messageRowsAtom) ?? NO_ROWS;
+    const groupRumors = get(groupRumorsAtom);
     const parsed: LocalNostrMessage[] = [];
     for (let i = 0; i < rows.length; i += 1) {
       const row = rows[i]!;
+      if (row.rumorId && groupRumors.has(row.rumorId)) continue;
       const normalized = cachedLocalMessage(
         row,
         row.conversationId === null
@@ -232,12 +250,14 @@ export const localMessagesAtom = Atom.keepAlive(
   Atom.readable((get) => {
     const contactMessages = get(contactMessagesAtom);
     const unknownRows = get(unknownSenderRowsAtom);
+    const groupRumors = get(groupRumorsAtom);
     const merged =
       unknownRows.length === 0
         ? contactMessages
         : dedupeNostrMessagesByPriority([
             ...contactMessages,
             ...unknownRows.flatMap((row) => {
+              if (row.rumorId && groupRumors.has(row.rumorId)) return [];
               const message = cachedLocalMessage(
                 row,
                 buildUnknownContactId(row.peerPubkey) ?? undefined,

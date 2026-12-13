@@ -45,6 +45,12 @@ The repository returns one row per id; deduplicating unsaved peers by npub is th
 - `removedReactions` returns one row per reaction id whose newest visible copy is a tombstone, so a removed reaction's wrap id and reactor stay known without duplicates across shards and without resurfacing a tombstone superseded by a live copy in a newer shard; a tombstone stored before its reaction has no conversation, message or emoji.
 - `archivedAtSec` on a conversation is written only by older app versions; the archive state lives on the [contact](#contacts).
 
+## Group messages
+
+`makeGroupMessagesRepository(store)` keeps NIP-17 group messages in the `messages` scope. They rotate and are forgotten with direct messages, but never enter a contact's history. Use `insertIfAbsent` with `nostrMessageIdFor(rumorId)` for both sends and incoming copies, so a replay or self copy adds no duplicate.
+
+Store the sorted set of participant pubkeys, including the author, as a JSON array in `members`. Validate it on read and group by that exact set. Omit `subject` when the rumor carries none. The newest explicit subject names the group.
+
 ## Unknown senders
 
 `makeUnknownSendersRepository(store)` is a `DomainTableRepository` over `unknownSenderMessage` in the `unknownSenders` scope, which keeps the newest 2 shards: conversations with peers who are not contacts, one row per message, keyed by the sender's `peerPubkey`. A message from Nostr takes `nostrMessageIdFor(rumorId)` and goes in with `insertIfAbsent`, as in [conversations](#conversations). Reactions and seen receipts from unknown senders have no table.

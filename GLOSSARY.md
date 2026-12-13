@@ -59,8 +59,15 @@ _Avoid_: stranger, anonymous contact
 ## Messaging
 
 **Conversation**:
-The ongoing exchange between the user and one peer.
+The ongoing exchange between the user and one peer or a fixed set of peers.
 _Avoid_: chat, thread, room
+
+**Group conversation**:
+A private conversation with two or more peers. Its participants identify it. Choosing a different set starts a separate history, even if the name stays the same. A contact group is a label on contacts and has no shared messages.
+_Avoid_: group chat, room, channel
+
+**Participant**:
+One identity in a group conversation, including the user.
 
 **Message**:
 One piece of content sent in a conversation: text, a cashu token, a payment request or attachments.
@@ -107,7 +114,7 @@ The gift wrap of a send addressed to the user, which is how their other devices 
 _Avoid_: backup copy, sent copy
 
 **Recipient copy**:
-The gift wrap of a send addressed to the peer; a send counts as delivered only once a relay accepted it.
+The gift wrap of a send addressed to a peer. A group message has one recipient copy per peer and counts as delivered only once a relay has accepted each one.
 _Avoid_: peer copy
 
 **Own echo**:

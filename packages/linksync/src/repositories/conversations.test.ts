@@ -1,8 +1,35 @@
 import { createId } from "@linky-fit/domain";
+import { RumorId } from "@linky-fit/linkstr";
+import { nostrMessageIdFor } from "../model/ids";
 import { linkyStore, runNow } from "../testing/linky";
 import { makeConversationsRepository } from "./conversations";
+import { makeGroupMessagesRepository } from "./groupMessages";
 
 describe("conversations repository", () => {
+  it("counts a group-only shard toward visible history without adding a direct message", () => {
+    const { store } = linkyStore();
+    const groups = makeGroupMessagesRepository(store);
+    const conversations = makeConversationsRepository(store);
+    const rumorId = RumorId.make("ab".repeat(32));
+    const message = {
+      id: nostrMessageIdFor(rumorId),
+      rumorId,
+      author: "alice",
+      members: JSON.stringify(["alice", "bob", "carol"]),
+      text: "Hello",
+      sentAtSec: 1,
+    };
+    runNow(store.rotate("messages"));
+    runNow(groups.insertIfAbsent(message));
+    for (let i = 0; i < 3; i++) runNow(store.rotate("messages"));
+    runNow(store.forget("messages"));
+
+    expect(runNow(groups.insertIfAbsent(message))).toBe(false);
+    expect(runNow(groups.all)).toMatchObject([{ ...message, subject: null }]);
+    expect(runNow(conversations.messages.all)).toEqual([]);
+    expect(runNow(conversations.visibleSinceSec)).not.toBeNull();
+  });
+
   it("drops an older shard tombstone once a newer shard holds a live copy", () => {
     const { store } = linkyStore();
     const conversations = makeConversationsRepository(store);

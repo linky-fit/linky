@@ -1,3 +1,5 @@
+import { groupConversationsEnabledAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { useTiltSetting } from "@linky-fit/linky-core/react/settings/useTiltSetting";
 import {
   requestDeviceMotionPermission,
@@ -82,6 +84,7 @@ const OPENS = {
 function ToggleRow({
   icon,
   title,
+  description,
   value,
   onValueChange,
   disabled,
@@ -89,6 +92,7 @@ function ToggleRow({
 }: {
   readonly icon: IconName;
   readonly title: string;
+  readonly description?: string;
   /** `undefined` while the stored value is still loading. */
   readonly value: boolean | undefined;
   readonly onValueChange: (value: boolean) => void;
@@ -99,6 +103,13 @@ function ToggleRow({
     <ListRow
       icon={icon}
       title={title}
+      description={
+        description ? (
+          <Text variant="caption" color="$colorMuted">
+            {description}
+          </Text>
+        ) : undefined
+      }
       testID={testID}
       trailing={
         value === undefined ? (
@@ -147,6 +158,9 @@ function SettingsHomeBody({
   const colorMode = useAtomValue(colorModePreferenceAtom);
   const receiveMethod = useAtomValue(receiveMethodAtom);
   const autoPayLimit = useAtomValue(lightningInvoiceAutoPayLimitAtom);
+  const [groupsEnabled, setGroupsEnabled] = useAtom(
+    groupConversationsEnabledAtom,
+  );
   const [payWithCashu, setPayWithCashu] = useAtom(payWithCashuEnabledAtom);
   const { displayCurrency, formatDisplayedAmountParts } = useDisplayAmounts();
   const defaultMint = useDefaultMintDisplay();
@@ -333,6 +347,24 @@ function SettingsHomeBody({
           value={allowTestMints}
           onValueChange={changeAllowTestMints}
           testID="settings-allow-test-mints"
+        />
+      </Section>
+
+      <Section grouped title={t("experimental")}>
+        <ToggleRow
+          icon="Users"
+          title={t("groupConversations")}
+          description={t("groupConversationsHint")}
+          value={groupsEnabled}
+          onValueChange={(enabled) => {
+            setGroupsEnabled(enabled);
+            reportAppLog({
+              tag: "groupConversations.toggled",
+              summary: "Changed experimental group conversations",
+              payload: { enabled },
+            });
+          }}
+          testID="settings-group-conversations"
         />
       </Section>
 

@@ -3,6 +3,7 @@ import { identityFromNsec, UnixSeconds } from "@linky-fit/linkstr";
 import type {
   AppMessageReceived,
   BankOfferInboxEvent,
+  GroupMessageReceived,
   InboxDelivery,
   Pubkey,
   WrapInboxEvent,
@@ -91,6 +92,9 @@ interface UseLinkstrInboxSyncParams {
     event: AppMessageReceived,
     delivery: InboxDelivery,
   ) => Promise<WriteOutcome>;
+  applyGroupMessage:
+    | ((event: GroupMessageReceived) => Promise<WriteOutcome>)
+    | null;
   applyBankPaymentOfferSnapshot: (
     event: BankOfferInboxEvent,
   ) => readonly AppliedBankPaymentOfferSnapshot[];
@@ -263,6 +267,19 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
         case "ReactionRetracted":
         case "OwnRetractionConfirmed":
           return processReactionInboxEvent(event, reactionCtx);
+        case "GroupMessageReceived": {
+          const { applyGroupMessage, messagesVisibleSinceSec } =
+            paramsRef.current;
+          if (!applyGroupMessage || (cutoff !== null && event.sentAt < cutoff))
+            return NO_WRITE;
+          if (
+            isBlockedPubkey(event.from) ||
+            (messagesVisibleSinceSec !== null &&
+              event.sentAt < messagesVisibleSinceSec)
+          )
+            return FOR_NOW;
+          return applyGroupMessage(event);
+        }
         case "ChatMessageReceived": {
           const handled = applyChatMessageReceived(event, chatCtx);
           if (!handled.inserted) return handled.written;

@@ -22,6 +22,14 @@ const NOSTR_KIND_EXPLANATIONS: Record<number, string> = {
 };
 
 const TAG_DESCRIPTIONS: Record<string, string> = {
+  "groupConversations.toggled":
+    "Experimental group conversations were enabled or disabled on this device. Existing messages are kept.",
+  "groupConversations.started":
+    "The user chose recipients for a group conversation. No message is sent until they press Send.",
+  "groupConversations.delivery":
+    "The result of a group send or retry. A missing DM relay list stops publication. Failed copies can be retried with the same rumor id.",
+  "chat.sendGroupMessage":
+    "Publishing one independently encrypted copy of a group message to the participant’s DM relays.",
   "secrets.nativeBackfill":
     "On native app start, every identity secret found in WebView localStorage was checked against the native secret store (iOS Keychain, Android encrypted preferences). backfilled: it was missing natively, got written and read back equal. alreadyPresent: the native copy matches. mismatch: the native copy differs and was left alone. failed: there is no native store, or the read, write or read-back failed. localStorage is never changed. Outcomes are listed by storage key; values are never logged.",
   "liveUpdate.downloaded":

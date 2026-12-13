@@ -1,3 +1,4 @@
+import { GroupConversations } from "./GroupConversations";
 import {
   RegistryContext,
   useAtom,
@@ -405,6 +406,7 @@ const CONTACTS_LIST_HEADER = (
   <>
     <OnboardingChecklist />
     <NearbyContactsSection />
+    <GroupConversations />
   </>
 );
 

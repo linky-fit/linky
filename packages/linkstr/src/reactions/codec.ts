@@ -151,6 +151,9 @@ export const decodeReactionRumor = (
   rumor: Rumor,
   me: Pubkey,
 ): Result.Result<ReactionInboxEvent, DropReason> => {
+  if (new Set([me, rumor.pubkey, ...tagValues(rumor.tags, "p")]).size > 2) {
+    return Result.fail("unsupported-kind");
+  }
   switch (rumor.kind) {
     case REACTION_KIND:
       return decodeAddedOrConfirmed(rumor, me);

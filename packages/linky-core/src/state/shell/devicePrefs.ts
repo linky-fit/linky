@@ -37,3 +37,9 @@ export const showProfileQrOnTiltAtom = kvSeededAtom(
 
 /** The motion permission prompt is open; a second tap meanwhile is ignored. */
 export const motionPermissionPendingAtom = Atom.keepAlive(Atom.make(false));
+
+export const groupConversationsEnabledAtom = kvSeededAtom(
+  (kv) => kv.getItem("linky.group_conversations.v1") === "1",
+  (kv, enabled) =>
+    kv.setItem("linky.group_conversations.v1", enabled ? "1" : "0"),
+);

@@ -17,6 +17,12 @@ export type {
   ReactionPatch,
   ReactionRecord,
 } from "./conversations";
+export { makeGroupMessagesRepository } from "./groupMessages";
+export type {
+  GroupMessageInsert,
+  GroupMessageRow,
+  GroupMessagesRepository,
+} from "./groupMessages";
 export { domainTableRepository } from "./domainRepository";
 export type {
   DomainPatch,
