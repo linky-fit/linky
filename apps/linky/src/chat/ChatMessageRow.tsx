@@ -316,11 +316,13 @@ export const ChatMessageRow = memo(function ChatMessageRow({
               <Pill
                 size="sm"
                 label={
-                  status === "paid"
-                    ? t("paymentRequestStatusPaid")
-                    : status === "declined"
-                      ? t("paymentRequestStatusDeclined")
-                      : t("paymentRequestStatusRequested")
+                  status === "pending"
+                    ? t("transactionPending")
+                    : status === "paid"
+                      ? t("paymentRequestStatusPaid")
+                      : status === "declined"
+                        ? t("paymentRequestStatusDeclined")
+                        : t("paymentRequestStatusRequested")
                 }
                 tone={
                   status === "paid"

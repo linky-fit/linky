@@ -487,19 +487,26 @@ function MintMoveConfirm({ offer }: { readonly offer: MintMoveOffer }) {
   return (
     <PaymentConfirmDialog
       testID="mint-move-offer"
-      amountSat={move.sourceBalance}
+      amountSat={move.amountSat ?? move.sourceBalance}
       busy={busy}
       label={t("cashuPaymentMeltTitle")}
       unknownAmountLabel={t("cashuPaymentMeltTitle")}
       confirmLabel={t("cashuPaymentMeltConfirm")}
       cancelLabel={t("payCancel")}
-      description={t("cashuPaymentMeltBody")
-        .replace("{fromMint}", formatMintHost(move.sourceMint))
-        .replace("{toMint}", formatMintHost(move.targetMint))}
+      description={
+        move.amountSat !== undefined
+          ? t("peerMoveBody")
+              .replace("{fromMint}", move.sourceMint)
+              .replace("{toMint}", move.targetMint)
+              .replace("{fee}", String(move.maxFromSource - move.amountSat))
+          : t("cashuPaymentMeltBody")
+              .replace("{fromMint}", formatMintHost(move.sourceMint))
+              .replace("{toMint}", formatMintHost(move.targetMint))
+      }
       onClose={() => setOffer(null)}
       onConfirm={async () => {
         const result = await moveConfirmedMintFunds(move);
-        if (result._tag === "Changed")
+        if (result._tag === "Changed" && move.amountSat === undefined)
           await replanRef.current(result.balances, paymentSat);
         else setOffer(null);
       }}

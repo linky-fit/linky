@@ -118,7 +118,16 @@ const storedOnchainTransfer = (
     new Map(value === undefined ? [] : [[PaymentRequestId.make(id), value]]);
   return onchainTransferView(record, operator, {
     paidAtSec: byRequestId(options.paidAtSec),
-    received: byRequestId(options.received),
+    received: new Map(
+      options.received === undefined
+        ? []
+        : [
+            [
+              PaymentRequestId.make(id),
+              new Map([[config.mintUrl, options.received]]),
+            ],
+          ],
+    ),
   });
 };
 

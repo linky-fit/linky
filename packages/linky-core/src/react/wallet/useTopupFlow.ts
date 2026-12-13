@@ -335,6 +335,7 @@ export const useTopupFlow = ({
             note,
             quote: outcome.success.quote,
             requestId: PaymentRequestId.make(makeLocalId()),
+            mintUrls: [...new Set([mint, ...requestMintUrls])],
           });
         } else {
           setTopupInvoiceError(
@@ -358,6 +359,7 @@ export const useTopupFlow = ({
     setActiveTopup,
     setTopupInvoiceError,
     setTopupInvoiceIsBusy,
+    requestMintUrls,
     startCashuTopup,
     tRef,
     topupAmount,
@@ -377,7 +379,7 @@ export const useTopupFlow = ({
       ? buildCashuPaymentRequestMessage({
           amount: activeTopup.amountSat,
           description: activeTopup.note,
-          mintUrls: [activeTopup.mint, ...requestMintUrls],
+          mintUrls: [...activeTopup.mintUrls],
           recipientNprofile: topupRecipientNprofile,
           requestId: activeTopup.requestId,
         })
@@ -390,7 +392,6 @@ export const useTopupFlow = ({
     setTopupInvoiceQrPayload(payload);
   }, [
     activeTopup,
-    requestMintUrls,
     routeKind,
     setTopupInvoiceCashuRequest,
     setTopupInvoiceQrPayload,
@@ -425,6 +426,7 @@ export const useTopupFlow = ({
         receivedSatByRequestId,
         activeTopup.requestId,
         activeTopup.amountSat,
+        activeTopup.mintUrls,
       )
     ) {
       return;

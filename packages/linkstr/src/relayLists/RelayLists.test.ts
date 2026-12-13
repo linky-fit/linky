@@ -88,6 +88,31 @@ describe("RelayLists.publishRelayLists", () => {
 });
 
 describe("RelayLists.fetchOwnRelayLists", () => {
+  it("keeps a separate inbox found only on our advertised write relay", async () => {
+    const published: SignedPlainEvent[] = [];
+    const transport = stubPlainTransport(published, () => true, {
+      fetch: (relay) =>
+        Effect.succeed([
+          finalizeEvent(
+            {
+              created_at: base,
+              content: "",
+              ...(relay === relayA
+                ? { kind: 10002, tags: [["r", relayTwo, "write"]] }
+                : { kind: 10050, tags: [["relay", relayDm]] }),
+            },
+            alice.secretKey,
+          ),
+        ]),
+    });
+    const result = await runWith(
+      transport,
+      Effect.flatMap(RelayLists, (lists) => lists.ensureDmInbox([relayA])),
+    );
+    assert(Exit.isSuccess(result));
+    expect(result.value).toBe(false);
+    expect(published).toHaveLength(0);
+  });
   it("returns the newest list per kind with tolerant entry decoding", async () => {
     const stored = [
       finalizeEvent(

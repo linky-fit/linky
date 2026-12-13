@@ -14,6 +14,7 @@ const NOSTR_KIND_EXPLANATIONS: Record<number, string> = {
     "NIP-51 mute list: the pubkeys this user blocked, as public p tags. Each device merges the newest one into its block list before its inbox opens.",
   10002:
     "NIP-65 relay list: announces which relays this user writes to and reads from.",
+  10019: "NIP-61 mint, relay and key preferences for receiving Nutzaps.",
   10050:
     "NIP-17 DM inbox relay list: tells other clients where to deliver gift-wrapped DMs for this user.",
   30315: "NIP-38 user status.",
@@ -427,6 +428,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "A topup's NUT-17 subscription failed or its socket closed. It will retry with backoff while HTTP polling continues. The quote link connects the retry to settlement; normal cancellation emits no failure.",
   "autoswap.estimate":
     "linkshu priced moving an amount between mints: a mint quote at the target and a melt quote for its invoice at the source, plus the source's input fee allowance. Nothing is paid; both quotes expire unused. A following autoswap.claim with the same mints performs the move.",
+  "settings.acceptedMints":
+    "Choose additional mints to offer on new payment requests.",
   "settings.allowTestMints":
     'The user switched the synced "Allow test mints" setting. Off hides test-mint balances, mint lists and chat tokens and refuses new test-mint tokens; stored test-mint proofs stay untouched.',
   "settings.defaultMint":

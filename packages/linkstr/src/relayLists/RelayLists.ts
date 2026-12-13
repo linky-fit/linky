@@ -17,7 +17,13 @@ import { decodeDmRelays, DM_RELAY_LIST_KIND } from "./dmRelays";
 import { FetchedRelayLists, RelayListEntry, RelayListsReceipt } from "./domain";
 import type { RelayListsDraft } from "./domain";
 
-const RELAY_LIST_KIND = 10002;
+import type { Pubkey } from "../domain/primitives";
+import {
+  additionalWriteRelays,
+  newest,
+  fetchPeerPreferences,
+  RELAY_LIST_KIND,
+} from "./peer";
 
 /**
  * The fetched lists gate the app's relay configuration, so one slow relay
@@ -111,7 +117,12 @@ export class RelayLists extends Context.Service<RelayLists>()(
         AllRelaysUnreachable | NoReadRelaysConfigured
       > =>
         Effect.gen(function* () {
-          const relays = context.relayPolicy.readRelays;
+          const relays = [
+            ...new Set([
+              ...context.relayPolicy.readRelays,
+              ...context.relayPolicy.writeRelays,
+            ]),
+          ];
           if (relays.length === 0) return yield* new NoReadRelaysConfigured();
           const events = yield* fetchPlainEvents(
             context.transport,
@@ -125,10 +136,32 @@ export class RelayLists extends Context.Service<RelayLists>()(
           const own = events.filter(
             (event) => event.pubkey === context.identity.pubkey,
           );
-          const relayList =
-            own.find((event) => event.kind === RELAY_LIST_KIND) ?? null;
-          const dmRelayList =
-            own.find((event) => event.kind === DM_RELAY_LIST_KIND) ?? null;
+          const relayList = newest(own, RELAY_LIST_KIND) ?? null;
+          const writes = additionalWriteRelays(relayList ?? undefined, relays);
+          if (writes.length) {
+            const more = yield* fetchPlainEvents(
+              context.transport,
+              writes,
+              {
+                authors: [context.identity.pubkey],
+                kinds: [DM_RELAY_LIST_KIND],
+                limit: 1,
+              },
+              { perRelayTimeout: "2 seconds" },
+            ).pipe(
+              Effect.catch((error) =>
+                newest(own, DM_RELAY_LIST_KIND)
+                  ? Effect.succeed([])
+                  : Effect.fail(error),
+              ),
+            );
+            own.push(
+              ...more.filter(
+                (event) => event.pubkey === context.identity.pubkey,
+              ),
+            );
+          }
+          const dmRelayList = newest(own, DM_RELAY_LIST_KIND) ?? null;
           return {
             result: new FetchedRelayLists({
               relays:
@@ -144,7 +177,28 @@ export class RelayLists extends Context.Service<RelayLists>()(
           };
         }).pipe(inspectPlainOperation(inspector, "relayLists.fetchOwn", null));
 
-      return { publishRelayLists, fetchOwnRelayLists } as const;
+      const ensureDmInbox = (relays: readonly RelayUrl[]) =>
+        Effect.gen(function* () {
+          const own = yield* fetchOwnRelayLists();
+          if (own.dmRelays !== null) return { result: false, eventIds: [] };
+          const receipt = yield* deliverPlainEvent(context, {
+            kind: DM_RELAY_LIST_KIND,
+            tags: encodeDmRelayTags(relays),
+            content: "",
+          });
+          return { result: true, eventIds: [receipt.eventId] };
+        }).pipe(
+          inspectPlainOperation(inspector, "relayLists.ensureDmInbox", {
+            relays,
+          }),
+        );
+      return {
+        ensureDmInbox,
+        publishRelayLists,
+        fetchOwnRelayLists,
+        fetchPeerPreferences: (peer: Pubkey, hints?: readonly RelayUrl[]) =>
+          fetchPeerPreferences({ ...context, inspector }, peer, hints),
+      } as const;
     }),
   },
 ) {

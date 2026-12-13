@@ -14,6 +14,7 @@ import { Option, Schema } from "effect";
 import type { I18nKey } from "../i18n/index";
 import { JsonValue } from "../types/json";
 import { boundedMemo } from "../utils/boundedMemo";
+import { normalizeMintUrl } from "../utils/mint";
 import { isRecord } from "../utils/unknown";
 import { asNonEmptyString } from "../utils/validation";
 import {
@@ -154,6 +155,9 @@ export const transactionTitleKey = ({
   if (method === "cashu_restore") return "transactionCashuRestored";
   return "transactionCashuIssued";
 };
+
+export const requestMintsFromDetails = (details: JsonValue | null) =>
+  readStringArrayFromJson(readJsonRecord(details)?.mintUrls);
 
 export const isPaymentRequestTransaction = (item: TransactionItem): boolean => {
   return (
@@ -356,8 +360,24 @@ export const buildTransactionHistory = (
       }
       continue;
     }
-
-    if (item.status !== "ok") continue;
+  }
+  const matchingRequestId = (item: TransactionItem) => {
+    const id = readRequestIdFromDetails(item.details);
+    if (!id || item.method !== "cashu_receive") return id;
+    const mints = requestMintsFromDetails(
+      requestByRequestId.get(id)?.details ?? null,
+    );
+    return !mints.length ||
+      mints.some(
+        (mint) => normalizeMintUrl(mint) === normalizeMintUrl(item.mint),
+      )
+      ? id
+      : null;
+  };
+  for (const item of items) {
+    if (item.status !== "ok" || isPaymentRequestTransaction(item)) continue;
+    const requestId = matchingRequestId(item);
+    if (!requestId) continue;
     if (!fulfillmentByRequestId.has(requestId)) {
       fulfillmentByRequestId.set(requestId, item);
     }
@@ -383,7 +403,7 @@ export const buildTransactionHistory = (
   }
 
   const folded = items.filter((item) => {
-    const requestId = readRequestIdFromDetails(item.details);
+    const requestId = matchingRequestId(item);
     if (requestId) {
       if (isPaymentRequestTransaction(item)) {
         return requestByRequestId.get(requestId)?.id === item.id;

@@ -1,3 +1,6 @@
+import { finalizeEvent } from "nostr-tools";
+import { RelayLists } from "../relayLists/RelayLists";
+import { runLinkstr } from "../headless";
 import { Effect, Exit, Layer, Result } from "effect";
 import { ClientId, RelayUrl } from "../domain/primitives";
 import { unwrapToRumor } from "../internal/giftWrap";
@@ -45,6 +48,117 @@ const runWith = <A, E>(
 };
 
 describe("Chat token sends", () => {
+  it("discovers signed inbox and sat mint preferences once and refuses sender-only success", async () => {
+    const inbox = RelayUrl.make("wss://inbox.test");
+    const write = RelayUrl.make("wss://write.test");
+    const sign = (kind: number, tags: string[][]) =>
+      finalizeEvent(
+        { kind, tags, content: "", created_at: 123 },
+        bob.secretKey,
+      );
+    const reads: RelayUrl[] = [];
+    const published: SignedWrapEvent[] = [];
+    const targets: RelayUrl[] = [];
+    const transport = stubWrapTransport(
+      published,
+      (_, relay) => {
+        targets.push(relay);
+        return relay === relayA;
+      },
+      {
+        fetch: (relay) => {
+          reads.push(relay);
+          return Effect.succeed(
+            relay === write
+              ? [
+                  sign(10050, [["relay", inbox]]),
+                  sign(10019, [
+                    ["mint", "https://sat.test", "sat"],
+                    ["mint", "https://usd.test", "usd"],
+                    ["relay", relayB],
+                  ]),
+                ]
+              : [
+                  sign(10002, [
+                    ["r", write, "write"],
+                    ["r", relayB, "read"],
+                  ]),
+                ],
+          );
+        },
+      },
+    );
+    const result = await runLinkstr(
+      {
+        secretKey: alice.secretKey,
+        readRelays: [relayA],
+        writeRelays: [relayA],
+        dmRelays: [relayA],
+        transport,
+      },
+      Effect.gen(function* () {
+        const lists = yield* RelayLists;
+        const [a, b] = yield* Effect.all(
+          [
+            lists.fetchPeerPreferences(bob.pubkey, [relayB]),
+            lists.fetchPeerPreferences(bob.pubkey, [relayB]),
+          ],
+          { concurrency: "unbounded" },
+        );
+        expect(a).toEqual(b);
+        expect(a).toMatchObject({
+          dmRelays: [inbox],
+          satMints: ["https://sat.test"],
+        });
+        return yield* Effect.result(
+          (yield* Chat).sendToken(
+            new TokenMessageDraft({
+              to: bob.pubkey,
+              token: cashuToken,
+              recipientRelays: [relayB],
+            }),
+          ),
+        );
+      }),
+    );
+    expect(Result.isFailure(result)).toBe(true);
+    expect(targets).toEqual([inbox]);
+    expect(reads).toEqual([relayA, relayB, write]);
+  });
+
+  it("does not deliver to a hint or a forged inbox when the peer has no signed list", async () => {
+    const forged = finalizeEvent(
+      { kind: 10050, created_at: 123, tags: [["relay", relayB]], content: "" },
+      bob.secretKey,
+    );
+    const published: SignedWrapEvent[] = [];
+    const transport = stubWrapTransport(published, () => true, {
+      fetch: () => Effect.succeed([{ ...forged, sig: "00".repeat(64) }]),
+    });
+    const result = await runLinkstr(
+      {
+        secretKey: alice.secretKey,
+        readRelays: [relayA],
+        writeRelays: [relayA],
+        dmRelays: [relayA],
+        transport,
+      },
+      Effect.gen(function* () {
+        return yield* Effect.result(
+          (yield* Chat).sendToken(
+            new TokenMessageDraft({
+              to: bob.pubkey,
+              token: cashuToken,
+              recipientRelays: [relayB],
+            }),
+          ),
+        );
+      }),
+    );
+    expect(Result.isFailure(result)).toBe(true);
+    expect(published).toHaveLength(0);
+  });
+
   it("sends a NUT-18 payload as one recipient wrap on the write relays and the request's relays", async () => {
     const published: Array<SignedWrapEvent> = [];
     const nprofileRelay = RelayUrl.make("wss://payee-inbox.test");

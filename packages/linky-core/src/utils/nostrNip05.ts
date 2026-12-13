@@ -22,7 +22,7 @@ type Nip05ResolutionResult =
       identifier: Nip05Identifier;
       kind: "resolved";
       npub: string;
-      relays: string[];
+      relays: RelayUrl[];
     }
   | { identifier: Nip05Identifier; kind: "not_found" }
   | { identifier: Nip05Identifier; kind: "error"; message: string }
@@ -125,13 +125,13 @@ export const getProfileNip05 = (
     ? previousNip05
     : undefined);
 
-const readRelays = (value: unknown, pubkeyHex: string): string[] => {
+const readRelays = (value: unknown, pubkeyHex: string): RelayUrl[] => {
   if (!isRecord(value)) return [];
 
   const rawList = value[pubkeyHex];
   if (!Array.isArray(rawList)) return [];
 
-  const out: string[] = [];
+  const out: RelayUrl[] = [];
   const seen = new Set<string>();
 
   for (const item of rawList) {

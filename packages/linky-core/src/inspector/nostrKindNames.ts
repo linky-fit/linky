@@ -10,6 +10,7 @@ const NOSTR_KIND_NAMES: Record<number, string> = {
   1059: "gift wrap",
   10000: "mute list",
   10002: "relay list",
+  10019: "Nutzap preferences",
   10050: "DM inbox relays",
   30315: "status",
   34133: "listings",

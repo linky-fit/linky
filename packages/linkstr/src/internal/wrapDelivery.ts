@@ -48,6 +48,7 @@ export const deliverRumorToRecipient = (
   params: {
     readonly rumor: Rumor;
     readonly recipient: Pubkey;
+    readonly relays?: readonly RelayUrl[];
     readonly pushMark?: boolean;
     readonly senderSecretKey?: NostrSecretKey;
   },
@@ -61,7 +62,10 @@ export const deliverRumorToRecipient = (
         params.pushMark === true ? { pushMarker: true } : undefined,
       ),
     );
-    const results = yield* transport.publish(relayPolicy.writeRelays, wrap);
+    const results = yield* transport.publish(
+      params.relays ?? relayPolicy.writeRelays,
+      wrap,
+    );
     return toWrapDelivery(wrap.id, results);
   });
 
@@ -88,16 +92,16 @@ export const deliverRumorToPeer = (
     readonly sentAt: UnixSeconds;
     readonly pushMarkRecipientCopy?: boolean;
     readonly order?: WrapDeliveryOrder;
-    /** Get the recipient copy too, on top of the write relays. */
+    /** Resolved inbox, or additional relays for fixed routing. */
     readonly recipientRelays?: ReadonlyArray<RelayUrl> | undefined;
   },
 ): Effect.Effect<DeliveredCopies, RecipientNotReached | NoRelayReachable> =>
   Effect.gen(function* () {
     const { clientId, peer, pushMarkRecipientCopy, rumor, sentAt } = params;
-    const relays = relayPolicy.writeRelays;
-    const recipientRelays = [
-      ...new Set([...relays, ...(params.recipientRelays ?? [])]),
-    ];
+    const relays = relayPolicy.dmRelays ?? relayPolicy.writeRelays;
+    const recipientRelays = relayPolicy.dmRelays
+      ? (params.recipientRelays ?? [])
+      : [...new Set([...relays, ...(params.recipientRelays ?? [])])];
     const [selfWrap, recipientWrap] = yield* Effect.all([
       Effect.sync(() =>
         wrapRumorFor(rumor, identity.secretKey, identity.pubkey),
@@ -135,7 +139,15 @@ export const deliverRumorToPeer = (
     const unattempted = (wrap: SignedWrapEvent) =>
       new WrapDelivery({ wrapId: wrap.id, acceptedBy: [], rejectedBy: [] });
 
-    if (params.order === "recipientFirst") {
+    if (!recipientRelays.length)
+      return yield* fail({
+        selfCopy: unattempted(selfWrap),
+        recipientCopy: unattempted(recipientWrap),
+      });
+    if (
+      params.order === "recipientFirst" ||
+      (relayPolicy.dmRelays && params.order !== "selfFirst")
+    ) {
       const recipientCopy = yield* publishCopy(recipientWrap);
       if (!recipientCopy.accepted) {
         return yield* fail({ selfCopy: unattempted(selfWrap), recipientCopy });

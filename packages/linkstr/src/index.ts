@@ -96,6 +96,7 @@ export * from "./seenReceipts/events";
 export * from "./seenReceipts/SeenReceipts";
 export * from "./relayHealth/observeTransport";
 export * from "./relayHealth/RelayHealth";
+export type { PeerPreferences } from "./relayLists/peer";
 export * from "./relayLists/domain";
 export * from "./relayLists/RelayLists";
 export * from "./services/LinkstrIdentity";

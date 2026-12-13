@@ -71,19 +71,59 @@ export const useOnchainTransfersSync = (
   const records = useOnchainTransferRecords();
   const transactions = useTransactionRecords();
   const setTransfers = useAtomSet(onchainTransfersAtom);
+  const transfers = useOnchainTransfersRepository();
+  const registry = React.useContext(RegistryContext);
   React.useEffect(() => {
     if (onchainOperator === null) return;
+    if (!records.length) {
+      setTransfers([]);
+      return;
+    }
     const operator = onchainOperator.pubkey;
     const history = {
       paidAtSec: paidAtSecByRequestId(transactions),
       received: receivedSatByRequestId(transactions),
     };
-    setTransfers(
-      records.flatMap(
-        (record) => onchainTransferView(record, operator, history) ?? [],
-      ),
-    );
-  }, [onchainOperator, records, setTransfers, transactions]);
+    const pending = paidAtSecByRequestId(transactions, "pending");
+    const declined = paidAtSecByRequestId(transactions, "declined");
+    const remembered = new Set(registry.get(paidOnchainSendIdsAtom));
+    const views = records.flatMap((record) => {
+      const view = onchainTransferView(record, operator, history);
+      if (!view) return [];
+      if (view.direction === "send" && record.sentAtSec === null) {
+        const id = PaymentRequestId.make(view.id);
+        const paid = history.paidAtSec.get(id);
+        if (paid !== undefined) {
+          void runWrite(transfers.update(view.id, { sentAtSec: paid })).then(
+            (result) => {
+              if (!result.ok)
+                reportAppLog({
+                  tag: "pay.step",
+                  summary: "Failed to record on-chain payment",
+                  links: { onchainTransfer: view.id },
+                  payload: { error: result.error },
+                });
+            },
+          );
+        } else if (pending.has(id)) remembered.add(view.id);
+        else if (declined.has(id)) remembered.delete(view.id);
+      }
+      return [view];
+    });
+    if (
+      remembered.size !== registry.get(paidOnchainSendIdsAtom).length ||
+      registry.get(paidOnchainSendIdsAtom).some((id) => !remembered.has(id))
+    )
+      registry.set(paidOnchainSendIdsAtom, [...remembered]);
+    setTransfers(views);
+  }, [
+    onchainOperator,
+    records,
+    setTransfers,
+    transactions,
+    transfers,
+    registry,
+  ]);
   React.useEffect(() => () => setTransfers(null), [setTransfers]);
 };
 
@@ -219,12 +259,13 @@ export const useOnchainTransferCommands = (
           "{amount}",
           formatDisplayedAmountText(transfer.amount),
         ),
-        onPaid: () => {
+        onPaid: (queued = false) => {
           if (rememberPaidSends)
             registry.set(paidOnchainSendIdsAtom, [
               ...registry.get(paidOnchainSendIdsAtom),
               transfer.id,
             ]);
+          if (queued) return;
           void runWrite(
             transfers.update(transfer.id, {
               sentAtSec: nowSeconds(),
@@ -344,6 +385,7 @@ export const useOnchainTransferCommands = (
   const cancelOnchainTransfer = React.useCallback(
     async (transfer: OnchainTransferView): Promise<void> => {
       if (onchainOperator === null || !canUserCancel(transfer.phase)) return;
+      if (registry.get(paidOnchainSendIdsAtom).includes(transfer.id)) return;
       const rumorId = await send(onchainOperator.pubkey, {
         v: 1,
         type: "cancel",
@@ -367,7 +409,7 @@ export const useOnchainTransferCommands = (
         payload: { phase: transfer.phase, direction: transfer.direction },
       });
     },
-    [fail, onchainOperator, send, transfers],
+    [fail, onchainOperator, registry, send, transfers],
   );
 
   /** Pays an on-chain send the user still owes, e.g. one whose payment did not go through right after requesting. */

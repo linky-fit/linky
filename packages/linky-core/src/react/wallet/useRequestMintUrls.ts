@@ -1,7 +1,7 @@
-import { useAtomValue } from "@linky-fit/linkstr-react";
+import { useSetting } from "../useLinksync";
 import React from "react";
 import { requestMintUrls } from "../../lib/requestMintUrls";
-import { mintInfoDedupedAtom } from "../../state/wallet/mintInfo";
+import { useIsMintDeleted } from "./useMintInfo";
 import { useAllowTestMints } from "./useAllowTestMints";
 import { useDefaultMintUrl } from "./useDefaultMint";
 
@@ -9,15 +9,16 @@ import { useDefaultMintUrl } from "./useDefaultMint";
 export const useRequestMintUrls = (mainMintUrl: string): string[] => {
   const { allowTestMints } = useAllowTestMints();
   const defaultMintUrl = useDefaultMintUrl();
-  const rows = useAtomValue(mintInfoDedupedAtom);
+  const accepted = useSetting("acceptedMints");
+  const isDeleted = useIsMintDeleted();
   return React.useMemo(
     () =>
       requestMintUrls({
         allowTestMints,
         defaultMintUrl,
         mainMintUrl,
-        mintUrls: rows.map((entry) => entry.canonicalUrl),
+        mintUrls: accepted?.filter((url) => !isDeleted(url)) ?? [],
       }),
-    [allowTestMints, defaultMintUrl, mainMintUrl, rows],
+    [allowTestMints, defaultMintUrl, mainMintUrl, accepted, isDeleted],
   );
 };

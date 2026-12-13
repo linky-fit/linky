@@ -7,7 +7,11 @@ import {
 import type { LinkstrConfig } from "@linky-fit/linkstr-react";
 import type { InboxCursorsRepository } from "@linky-fit/linksync";
 import type { KeyValuePort } from "../platform/ports";
-import { makeNostrRelays, type NostrRelayConfig } from "../utils/nostrRelays";
+import {
+  relayIdentity,
+  makeNostrRelays,
+  type NostrRelayConfig,
+} from "../utils/nostrRelays";
 import { kvHandledWrapStore } from "./handledWrapStore";
 import {
   localInboxCursorKey,
@@ -25,6 +29,7 @@ export const OUTBOX_STORAGE_KEY = "linky.outbox";
 export const buildLinkstrConfig = ({
   nsec,
   fetchRelays,
+  preferences,
   inboxCursors,
   storage,
   nostrRelays,
@@ -32,6 +37,10 @@ export const buildLinkstrConfig = ({
   handledWraps,
 }: {
   readonly nsec: string | null;
+  readonly preferences?: {
+    readonly dmRelays: readonly string[] | undefined;
+    readonly markers: Readonly<Record<string, "read" | "write">> | undefined;
+  };
   readonly fetchRelays: ReadonlyArray<string>;
   readonly inboxCursors: InboxCursorsRepository | null;
   readonly storage: StringStorage;
@@ -43,11 +52,21 @@ export const buildLinkstrConfig = ({
   const identity = identityFromNsec(nsec.trim());
   if (!identity) return null;
   const relays = fetchRelays.filter(makeNostrRelays(nostrRelays).isRelayUrl);
+  const directed = (exclude: "read" | "write") => {
+    const filtered = relays.filter(
+      (url) => preferences?.markers?.[relayIdentity(url)] !== exclude,
+    );
+    return filtered.length ? filtered : relays;
+  };
+  const inbox = preferences?.dmRelays?.filter(
+    makeNostrRelays(nostrRelays).isRelayUrl,
+  );
   return {
     secretKey: identity.secretKey,
     allowInsecureLocalhost: nostrRelays.allowInsecureLocalhostRelays,
-    readRelays: relays,
-    writeRelays: relays,
+    readRelays: directed("write"),
+    writeRelays: directed("read"),
+    dmRelays: inbox?.length ? inbox : relays,
     outboxStore: OutboxStore.fromStringStorage(storage, OUTBOX_STORAGE_KEY),
     inboxCursorStore:
       inboxCursors === null

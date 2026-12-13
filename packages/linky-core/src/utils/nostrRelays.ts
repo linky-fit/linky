@@ -32,6 +32,10 @@ const RELAY_CACHE_KEY_PREFIX = "linky.nostr_relays.v1";
 
 const CachedRelayListsSchema = Schema.Struct({
   relayUrls: Schema.Array(Schema.String),
+  dmRelays: Schema.optional(Schema.Array(RelayUrl)),
+  markers: Schema.optional(
+    Schema.Record(Schema.String, Schema.Literals(["read", "write"])),
+  ),
   relaysUpdatedAt: Schema.NullOr(Schema.Number),
   dmRelaysUpdatedAt: Schema.NullOr(Schema.Number),
 });

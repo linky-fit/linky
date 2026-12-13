@@ -17,7 +17,10 @@ import {
 } from "@linky-fit/linky-core/react/useLinksync";
 import { useMuteListSync } from "@linky-fit/linky-core/react/useMuteListSync";
 import { useSyncedNostrIdentityToAdopt } from "@linky-fit/linky-core/react/useSyncedNostrIdentity";
-import { nostrRelayUrlsAtom } from "@linky-fit/linky-core/state/messages/relays";
+import {
+  nostrRelayUrlsAtom,
+  relayPreferencesAtom,
+} from "@linky-fit/linky-core/state/messages/relays";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { evoluAtom } from "@linky-fit/linky-core/state/session/evolu";
 import {
@@ -76,6 +79,7 @@ export function PeopleSync() {
   const nsec = useAtomValue(currentNsecAtom);
   const pubkey = useAtomValue(currentPubkeyAtom);
   const relayUrls = useAtomValue(nostrRelayUrlsAtom);
+  const preferences = useAtomValue(relayPreferencesAtom);
   const inboxCursors = useInboxCursorsRepository();
   const setLinkstrConfig = useAtomSet(linkstrConfigAtom);
   const inspecting = useInspectorPrefs().emitting || diagnosticsEnabled();
@@ -96,6 +100,7 @@ export function PeopleSync() {
       buildLinkstrConfig({
         nsec,
         fetchRelays: relayUrls,
+        preferences,
         inboxCursors,
         storage: linkstrStorage,
         nostrRelays: config.nostrRelays,
@@ -110,6 +115,7 @@ export function PeopleSync() {
     inspecting,
     nsec,
     relayUrls,
+    preferences,
     setLinkstrConfig,
   ]);
 

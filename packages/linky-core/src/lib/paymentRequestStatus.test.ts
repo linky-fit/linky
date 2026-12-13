@@ -9,6 +9,7 @@ import type { LocalNostrMessage } from "../types/appTypes";
 import { encodeBase64Url } from "../utils/base64";
 import { buildCashuPaymentRequestMessage } from "./paymentRequestMessage";
 import {
+  hasPendingPaymentFor,
   paymentRequestAnswersByRumorId,
   receivedSatByRequestId,
   requestIdFulfilledBy,
@@ -70,7 +71,7 @@ const bareToken = `cashuA${encodeBase64Url(
 
 type Row = Pick<
   LocalNostrMessage,
-  "content" | "createdAtSec" | "direction" | "replyToId" | "rumorId"
+  "content" | "createdAtSec" | "direction" | "replyToId" | "rumorId" | "status"
 >;
 
 const row = (
@@ -81,12 +82,33 @@ const row = (
   replyToId: string | null = null,
 ): Row => ({ content, createdAtSec, direction, replyToId, rumorId });
 
-const receivedInFull: ReceivedSatByRequestId = new Map([[REQUEST_ID, 21]]);
+const receivedInFull: ReceivedSatByRequestId = new Map([
+  [REQUEST_ID, new Map([["https://mint.example", 21]])],
+]);
 
 const statusOf = (rows: Row[], received = receivedInFull) =>
   paymentRequestAnswersByRumorId(rows, received).get("req") ?? "requested";
 
 describe("paymentRequestAnswersByRumorId", () => {
+  it("allows retry when the payment never entered the outbox", () => {
+    const failed = {
+      ...row("pay", "out", payload(REQUEST_ID), 2),
+      status: "pending" as const,
+      localOnly: true,
+    };
+    expect(hasPendingPaymentFor(REQUEST_ID, [failed])).toBe(false);
+    expect(statusOf([row("req", "in", request(REQUEST_ID), 1), failed])).toBe(
+      "requested",
+    );
+  });
+  it("disables a second payment while awaiting relay acceptance", () => {
+    expect(
+      statusOf([
+        row("req", "in", request(REQUEST_ID), 1),
+        { ...row("pay", "out", payload(REQUEST_ID), 2), status: "pending" },
+      ]),
+    ).toBe("pending");
+  });
   it.each([
     ["a request I received, paid by me", "in", "out", "paid"],
     ["a request I received, paid by the requester", "in", "in", "requested"],
@@ -118,17 +140,22 @@ describe("paymentRequestAnswersByRumorId", () => {
     it.each([
       [
         "less than asked reached the wallet",
-        new Map([[REQUEST_ID, 20]]),
+        new Map([[REQUEST_ID, new Map([["https://mint.example", 20]])]]),
         "requested",
       ],
       [
         "the asked amount reached the wallet",
-        new Map([[REQUEST_ID, 21]]),
+        new Map([[REQUEST_ID, new Map([["https://mint.example", 21]])]]),
         "paid",
       ],
       [
         "only another request's payment reached the wallet",
-        new Map([[PaymentRequestId.make("other"), 21]]),
+        new Map([
+          [
+            PaymentRequestId.make("other"),
+            new Map([["https://mint.example", 21]]),
+          ],
+        ]),
         "requested",
       ],
     ] as const)("when %s it is %s", (_, received, status) => {
@@ -137,7 +164,12 @@ describe("paymentRequestAnswersByRumorId", () => {
 
     it("without an amount is paid by any amount that reached the wallet", () => {
       expect(answeredWith(new Map(), null)).toBe("requested");
-      expect(answeredWith(new Map([[REQUEST_ID, 1]]), null)).toBe("paid");
+      expect(
+        answeredWith(
+          new Map([[REQUEST_ID, new Map([["https://mint.example", 1]])]]),
+          null,
+        ),
+      ).toBe("paid");
     });
   });
 
@@ -216,10 +248,32 @@ describe("receivedSatByRequestId", () => {
     amount,
     detailsJson: detailsJson(requestId),
     direction: "in",
+    mint: "https://mint.example",
     method: "cashu_receive",
     status: "ok",
     unit: "sat",
     ...overrides,
+  });
+
+  it("counts only receipts from the original strict list, including partial payments", () => {
+    const restricted = buildCashuPaymentRequestMessage({
+      requestId: REQUEST_ID,
+      amount: 21,
+      recipientNprofile: NPROFILE,
+      mintUrls: ["https://mint.example/"],
+    });
+    const rows = [row("req", "out", restricted, 1)];
+    const records = [
+      receive(REQUEST_ID, 20),
+      receive(REQUEST_ID, 10, { mint: "https://other.example" }),
+    ];
+    expect(statusOf(rows, receivedSatByRequestId(records))).toBe("requested");
+    expect(
+      statusOf(
+        rows,
+        receivedSatByRequestId([...records, receive(REQUEST_ID, 1)]),
+      ),
+    ).toBe("paid");
   });
 
   it("sums the sats received for each request id", () => {
@@ -232,8 +286,11 @@ describe("receivedSatByRequestId", () => {
       ]),
     ).toEqual(
       new Map([
-        [REQUEST_ID, 21],
-        [PaymentRequestId.make("request-2"), 5],
+        [REQUEST_ID, new Map([["https://mint.example", 21]])],
+        [
+          PaymentRequestId.make("request-2"),
+          new Map([["https://mint.example", 5]]),
+        ],
       ]),
     );
   });
@@ -271,7 +328,7 @@ describe("transactionRequestStatus", () => {
     unit: "sat",
   };
   const receivedSat = (sat: number): ReceivedSatByRequestId =>
-    new Map([[REQUEST_ID, sat]]);
+    new Map([[REQUEST_ID, new Map([["https://mint.example", sat]])]]);
 
   it("keeps a request pending while its receives fall short of its amount", () => {
     expect(

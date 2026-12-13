@@ -15,6 +15,8 @@ const settingSchemas = {
   onboardingTutorial: Schema.Literal("dismissed"),
   /** The mint new payments use by default. */
   defaultMint: Schema.NonEmptyString,
+  /** Additional mints explicitly accepted on new payment requests. */
+  acceptedMints: Schema.fromJsonString(Schema.Array(Schema.String)),
   /** Whether test mints are visible; absent means the app's build default. */
   allowTestMints: Flag,
   /** The display currencies the user enabled; the app drops ones it does not know. */

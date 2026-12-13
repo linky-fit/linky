@@ -15,6 +15,8 @@ export interface LinkstrHeadlessConfig {
   readonly handledWrapStore?: Layer.Layer<HandledWrapStore> | undefined;
   readonly secretKey: NostrSecretKey;
   readonly allowInsecureLocalhost?: boolean | undefined;
+  /** Enables NIP-17 peer discovery and sets the inbox for self copies. */
+  readonly dmRelays?: ReadonlyArray<RelayUrl> | undefined;
   readonly readRelays: ReadonlyArray<RelayUrl>;
   /** Read-only consumers (the service worker) omit this. */
   readonly writeRelays?: ReadonlyArray<RelayUrl> | undefined;
@@ -39,12 +41,23 @@ export const runLinkstr = <A, E>(
         outboxStore: config.outboxStore,
         inboxCursorStore: config.inboxCursorStore,
         handledWrapStore: config.handledWrapStore,
+        dmRelays: config.dmRelays,
         readRelays: config.readRelays,
         writeRelays: config.writeRelays ?? [],
         transport:
           config.transport ??
           makeNostrTransportSimplePool({
             allowInsecureLocalhost: config.allowInsecureLocalhost,
+            auth: config.dmRelays
+              ? {
+                  secretKey: config.secretKey,
+                  relays: [
+                    ...config.readRelays,
+                    ...(config.writeRelays ?? []),
+                    ...config.dmRelays,
+                  ],
+                }
+              : undefined,
           }),
       }),
     ),

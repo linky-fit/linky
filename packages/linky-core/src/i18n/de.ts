@@ -1412,6 +1412,15 @@ export const de = {
   payLightningFeeHint: "Lightning-Gebühr etwa {fee}",
   lightningInvoiceConfirmUnknownAmount: "Unbekannter Betrag",
   payNetworkError: "Senden wegen eines Netzwerkfehlers nicht möglich.",
+  mintAcceptRequests: "Für Zahlungsanfragen akzeptieren",
+  noDmInbox:
+    "Dieser Kontakt hat kein Postfach veröffentlicht. Bitte ihn, eines einzurichten.",
+  peerMintsUnknown:
+    "Dieser Kontakt hat keine bevorzugten Mints angegeben. Bitte um eine Zahlungsanfrage, damit der Kontakt den Token nutzen kann.",
+  noSharedMint:
+    "Keine kompatible Mint verfügbar. Bitte um eine Zahlungsanfrage oder nutze Lightning.",
+  peerMoveBody:
+    "Guthaben von {fromMint} zu {toMint} übertragen mit bis zu {fee} sat Gebühren. Tippe danach erneut auf Bezahlen.",
   payApprovalChanged:
     "Die Zahlungsfreigabe ist nicht mehr gültig. Prüfe den Empfänger und bezahle erneut.",
   payFailed: "Zahlung fehlgeschlagen",

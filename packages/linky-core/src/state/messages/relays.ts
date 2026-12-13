@@ -23,6 +23,17 @@ export const nostrRelayUrlsAtom = lazyStateAtom((get): string[] => {
   );
 });
 
+/** A separately advertised DM inbox and NIP-65 directions survive general relay edits. */
+export const relayPreferencesAtom = lazyStateAtom((get) => {
+  const pubkey = get(currentPubkeyAtom);
+  const { kv, config } = get(platformAtom);
+  const cached =
+    pubkey === null
+      ? null
+      : makeNostrRelays(config.nostrRelays).loadCachedRelayLists(kv, pubkey);
+  return { dmRelays: cached?.dmRelays, markers: cached?.markers };
+});
+
 /** The relay URL typed on the add-relay page. */
 export const newRelayUrlAtom = Atom.keepAlive(Atom.make(""));
 
