@@ -585,8 +585,6 @@ export const sk = {
   experimental: "Experimentálne funkcie",
   groupConversations: "Skupinové konverzácie",
   createGroupConversations: "Vytvárať skupinové konverzácie",
-  groupConversationsHint:
-    "Zobrazí v Kontaktoch tlačidlo „Nová skupinová konverzácia“. Správy v skupine môžete vždy čítať a odpovedať na ne.",
   newGroupConversation: "Nová skupinová konverzácia",
   groupSubject: "Názov konverzácie (nepovinný)",
   groupPick: "Vyberte 2 až {max} kontaktov",
