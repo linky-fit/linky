@@ -2,6 +2,8 @@ import {
   ClientId,
   decodeNpub,
   encodeNpub,
+  Emoji,
+  GroupActionDraft,
   GroupMessageDraft,
   GroupMessageReceived,
   MessageText,
@@ -24,6 +26,7 @@ import {
   isGroupPayment,
   storeGroupMessage,
   type GroupConversation,
+  type GroupText,
 } from "../../lib/groupConversations";
 import { blockListAtom } from "../../state/contacts/blockList";
 import { contactsAtom } from "../../state/contacts/readModel";
@@ -117,11 +120,12 @@ export function useGroupConversations() {
   return { ...people, groups, start };
 }
 
+type GroupSend = GroupMessageDraft | GroupActionDraft;
 type Problem = "token" | "failed" | "missingRelays" | "partial" | "storage";
 interface SendError {
   problem: Problem;
   failed: readonly Pubkey[];
-  retry?: GroupMessageDraft;
+  retry?: GroupSend;
 }
 
 export function useGroupComposer(group: GroupConversation) {
@@ -129,7 +133,18 @@ export function useGroupComposer(group: GroupConversation) {
   const me = useAtomValue(currentPubkeyAtom);
   const blocked = useAtomValue(blockListAtom);
   const repository = useAtomSuspense(groupMessagesRepositoryAtom).value;
-  const [draft, setText] = useState("");
+  const [text, setText] = useState("");
+  const [context, setContext] = useState<
+    | { kind: "reply"; message: GroupText }
+    | { kind: "edit"; message: GroupText; draft: string }
+    | null
+  >(null);
+  const target =
+    context &&
+    group.messages.find(
+      (m) => m.messageId === context.message.messageId && !m.deleted,
+    );
+  const draft = context?.kind === "edit" ? context.draft : text;
   const [error, setError] = useState<SendError | null>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
@@ -137,32 +152,43 @@ export function useGroupComposer(group: GroupConversation) {
   const setDraft = (value: string) => {
     if (sending.current) return;
     setError(null);
-    setText(value);
+    if (context?.kind === "edit") setContext({ ...context, draft: value });
+    else setText(value);
   };
 
-  const send = async () => {
-    const text = draft.trim();
+  const select = (kind: "reply" | "edit", message: GroupText) => {
+    if (
+      sending.current ||
+      message.deleted ||
+      (kind === "edit" && message.from !== me)
+    )
+      return;
+    setError(null);
+    setContext(
+      kind === "edit"
+        ? { kind, message, draft: message.text }
+        : { kind, message },
+    );
+  };
+  const cancel = () => {
+    if (sending.current) return;
+    setContext(null);
+    setError(null);
+  };
+
+  const delivery = (after = 0) => ({
+    recipients: group.recipients,
+    clientId: ClientId.make(makeLocalId()),
+    sentAt: UnixSeconds.make(Math.max(nowSeconds(), after + 1)),
+  });
+
+  const publish = async (message: GroupSend) => {
     if (
       sending.current ||
       !me ||
-      !text ||
       group.recipients.some((key) => blocked.includes(key))
     )
-      return;
-    const subject = group.messages.length === 0 ? group.subject : null;
-    if (isGroupPayment(text) || (subject && isGroupPayment(subject))) {
-      setError({ problem: "token", failed: [] });
-      return;
-    }
-    const message =
-      error?.retry ??
-      new GroupMessageDraft({
-        recipients: group.recipients,
-        content: MessageText.make(text),
-        clientId: ClientId.make(makeLocalId()),
-        sentAt: UnixSeconds.make(nowSeconds()),
-        ...(subject ? { subject } : {}),
-      });
+      return false;
     sending.current = true;
     setBusy(true);
     try {
@@ -176,7 +202,7 @@ export function useGroupComposer(group: GroupConversation) {
           payload: { reason: failure?._tag, retry: !!message.retryOnly },
         });
         setError({ problem: "failed", failed: [], retry: message });
-        return;
+        return false;
       }
       const { rumorId, missingRelays, failed } = result.value;
       reportAppLog({
@@ -191,7 +217,7 @@ export function useGroupComposer(group: GroupConversation) {
           failed: missingRelays,
           retry: message,
         });
-        return;
+        return false;
       }
       if (failed.length) {
         setError({
@@ -200,29 +226,115 @@ export function useGroupComposer(group: GroupConversation) {
               ? "failed"
               : "partial",
           failed,
-          retry: new GroupMessageDraft({ ...message, retryOnly: failed }),
+          retry:
+            "action" in message
+              ? new GroupActionDraft({ ...message, retryOnly: failed })
+              : new GroupMessageDraft({ ...message, retryOnly: failed }),
         });
-        return;
+        return false;
       }
       const written = await storeGroupMessage(
         repository,
         new GroupMessageReceived({
           messageId: rumorId,
           from: me,
-          text: message.content,
+          ...("action" in message
+            ? { action: message.action, text: "", subject: null }
+            : {
+                text: message.content,
+                subject: message.subject ?? null,
+                replyTo: message.replyTo,
+                root: message.root,
+              }),
           members: [...message.recipients, me].sort(),
-          subject: message.subject ?? null,
           sentAt: message.sentAt,
         }),
       );
       setError(written.ok ? null : { problem: "storage", failed: [] });
-      setText("");
+      return true;
     } finally {
       sending.current = false;
       setBusy(false);
     }
   };
+  const retry = error?.retry;
+  const retryAction =
+    retry && "action" in retry && retry.action.kind !== "edit" ? retry : null;
+  const send = async () => {
+    const content = draft.trim();
+    if (!content || (context && !target)) return false;
+    const subject = group.messages.length === 0 ? group.subject : null;
+    if (isGroupPayment(content) || (subject && isGroupPayment(subject))) {
+      setError({ problem: "token", failed: [] });
+      return false;
+    }
+    const editing = context?.kind === "edit";
+    const message =
+      (retryAction ? undefined : retry) ??
+      (editing && target
+        ? new GroupActionDraft({
+            ...delivery(target.lastActionAt),
+            action: {
+              kind: "edit",
+              target: target.messageId,
+              text: MessageText.make(content),
+            },
+          })
+        : new GroupMessageDraft({
+            ...delivery(),
+            content: MessageText.make(content),
+            ...(subject ? { subject } : {}),
+            ...(target
+              ? {
+                  replyTo: target.messageId,
+                  root: target.root ?? target.messageId,
+                }
+              : {}),
+          }));
+    if (!(await publish(message))) return false;
+    if (!editing) setText("");
+    setContext(null);
+    return !editing;
+  };
+
+  const react = (message: GroupText, emoji: string) => {
+    if (message.deleted) return;
+    const toggle = message.reactions.some(
+      (chip) => chip.reactedByMe && chip.emoji === emoji,
+    );
+    void publish(
+      new GroupActionDraft({
+        ...delivery(message.lastActionAt),
+        action:
+          toggle && message.myReactionId
+            ? { kind: "retract", target: message.myReactionId }
+            : {
+                kind: "reaction",
+                target: message.messageId,
+                emoji: Emoji.make(emoji),
+              },
+      }),
+    );
+  };
+
+  const deleteMessage = (message: GroupText) => {
+    if (message.from !== me || message.deleted) return;
+    void publish(
+      new GroupActionDraft({
+        ...delivery(),
+        action: { kind: "delete", target: message.messageId },
+      }),
+    );
+  };
+
   return {
+    select,
+    cancel,
+    context,
+    target,
+    react,
+    deleteMessage,
+    retryAction: retryAction ? () => void publish(retryAction) : null,
     draft,
     setDraft,
     send,

@@ -1,8 +1,4 @@
-import {
-  applyEmojiShortcode,
-  getEmojiShortcodeQuery,
-  searchEmojis,
-} from "@linky-fit/linky-core/lib/emojiSearch";
+import { useComposerText } from "./useComposerText";
 import type { SharedListing } from "@linky-fit/linkstr";
 import {
   applyMessageMentionSuggestion,
@@ -23,14 +19,12 @@ import type {
   EditChatContext,
   ReplyContext,
 } from "@linky-fit/linky-core/state/messages/chat";
-import { useEmojiSearchIndex } from "@linky-fit/linky-core/react/messages/useEmojiSearchIndex";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import {
   AttachmentTray,
   Avatar,
   Button,
   ComposerMenuItem,
-  EmojiPicker,
   IconButton,
   ListRow,
   MessageComposerFrame,
@@ -54,7 +48,6 @@ import {
 import { useComposerSunk } from "../navigation/composerDock";
 import type { StagedFile } from "../platform/stagedFile";
 
-const EMOJI_SUGGESTION_LIMIT = 8;
 const ENTITY_IN_DRAFT = /npub1|cashu/i;
 
 export interface ChatComposerProps {
@@ -131,8 +124,12 @@ export function ChatComposer({
   const requestTarget = useTourTarget("chat-request");
   const payTarget = useTourTarget("chat-pay");
   const inputTarget = useTourTarget("chat-input");
-  const { lang, t } = useTranslation();
-  const [caret, setCaret] = useState(draft.length);
+  const { t } = useTranslation();
+  const { caret, setCaret, replace, emojiPicker } = useComposerText(
+    draft,
+    setDraft,
+    inputRef,
+  );
   const [menuOpen, setMenuOpen] = useState(false);
 
   const mentionQuery = useMemo(
@@ -163,28 +160,10 @@ export function ChatComposer({
   );
   const listingPriceText = useListingPriceText();
   const attachedListing = editContext ? null : listing.attached;
-  const emojiShortcode = useMemo(
-    () => getEmojiShortcodeQuery(draft, caret),
-    [caret, draft],
-  );
-  const emojiIndex = useEmojiSearchIndex(emojiShortcode !== null, lang);
-  const emojiSuggestions = useMemo(
-    () =>
-      emojiShortcode && emojiIndex
-        ? searchEmojis(emojiIndex, emojiShortcode.query, EMOJI_SUGGESTION_LIMIT)
-        : [],
-    [emojiIndex, emojiShortcode],
-  );
-
   useEffect(() => {
     if (attachedListing) inputRef.current?.focus();
   }, [attachedListing, inputRef]);
 
-  const replace = (next: { caret: number; value: string }) => {
-    setDraft(next.value);
-    setCaret(next.caret);
-    inputRef.current?.focus();
-  };
   const selectMention = (suggestion: MessageMentionSuggestion) => {
     if (mentionQuery)
       replace(applyMessageMentionSuggestion(draft, mentionQuery, suggestion));
@@ -194,11 +173,6 @@ export function ChatComposer({
     replace(removeMessageMentionQuery(draft, mentionQuery));
     listing.attach(shared);
   };
-  const selectEmoji = (emoji: string) => {
-    if (emojiShortcode)
-      replace(applyEmojiShortcode(draft, emojiShortcode, emoji));
-  };
-
   const hasDraft = Boolean(draft.trim());
   const stagedFiles = editContext ? [] : attachments.files;
   const actionsSunk = useComposerSunk();
@@ -222,7 +196,7 @@ export function ChatComposer({
     editContext ||
     attachedListing ||
     stagedFiles.length > 0 ||
-    emojiSuggestions.length > 0 ||
+    emojiPicker ||
     mentionSuggestions.length > 0 ||
     listingSuggestions.length > 0 ||
     ENTITY_IN_DRAFT.test(draft) ? (
@@ -276,20 +250,7 @@ export function ChatComposer({
             />
           </Stack>
         ) : null}
-        {emojiSuggestions.length > 0 ? (
-          <Stack
-            paddingVertical="$xs"
-            paddingHorizontal="$md"
-            borderRadius="$control"
-            backgroundColor="$surfaceRaised"
-          >
-            <EmojiPicker
-              accessibilityLabel={t("chatEmojiSuggestions")}
-              emojis={emojiSuggestions}
-              onSelect={selectEmoji}
-            />
-          </Stack>
-        ) : null}
+        {emojiPicker}
         {mentionSuggestions.length > 0 || listingSuggestions.length > 0 ? (
           <Stack
             role="list"

@@ -22,11 +22,8 @@ import {
   Divider,
   border,
   Button,
-  Chip,
   DaySeparator,
   Icon,
-  IconButton,
-  MessageBubble,
   MessageLink,
   MessageTimeReserve,
   Pill,
@@ -35,11 +32,11 @@ import {
   Stack,
   Text,
 } from "@linky-fit/ui";
-import { memo, useMemo, useState, type ReactNode } from "react";
+import { memo, useMemo, type ReactNode } from "react";
 import { useMessageIdIn, type MessageIdSet } from "./conversationStores";
 import { Platform, StyleSheet, View } from "react-native";
 import { PrivateFileBubble } from "../files/PrivateFileBubble";
-import { replyArmHaptic } from "../platform/haptics";
+import { ChatBubble } from "./ChatBubble";
 import { PrivateImageBubble } from "../files/PrivateImageBubble";
 import { SharedListingCard } from "../collaboration/SharedListingCard";
 import { LinkPreviewCard } from "./LinkPreviewCard";
@@ -120,7 +117,6 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   shownIds,
   preview = false,
 }: ChatMessageRowProps) {
-  const [hovered, setHovered] = useState(false);
   const {
     message,
     sharedListing,
@@ -436,18 +432,6 @@ export const ChatMessageRow = memo(function ChatMessageRow({
 
   // An offer row is the offer's state, not a message to reply to or delete.
   const hasActions = !isDeleted && !viewModel.bankPaymentOfferInfo && !preview;
-  const hoverProps =
-    hasActions && Platform.OS === "web"
-      ? {
-          onMouseEnter: () => setHovered(true),
-          onMouseLeave: () => setHovered(false),
-          onContextMenu: (event: { preventDefault: () => void }) => {
-            event.preventDefault();
-            actions.onOpenActions(message, false);
-          },
-        }
-      : {};
-
   return (
     <View style={styles.row}>
       {daySeparatorLabel !== null && !preview ? (
@@ -465,7 +449,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
       {isIdentityChange ? (
         <DaySeparator label={t("chatIdentityChangedNotice")} />
       ) : (
-        <MessageBubble
+        <ChatBubble
           testID="chat-bubble"
           data-testid="chat-message"
           data-direction={isOut ? "out" : "in"}
@@ -484,70 +468,24 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           seenLabel={viewModel.isSeen ? t("chatSeenShort") : undefined}
           timeBelow={useTimeBelow}
           timeOverlay={useTimeOverlay}
-          liftKey={hasActions ? message.id : undefined}
-          onLongPress={
+          messageId={message.id}
+          actionsLabel={t("chatMessageActions")}
+          onOpen={
             hasActions
-              ? () => actions.onOpenActions(message, Platform.OS !== "web")
+              ? (lifted) => actions.onOpenActions(message, lifted)
               : undefined
           }
-          onSwipeReply={
+          onReply={
             hasActions && viewModel.canReplyOrReact
               ? () => actions.onReply(message)
               : undefined
           }
-          onSwipeArm={
-            hasActions && viewModel.canReplyOrReact ? replyArmHaptic : undefined
-          }
-          {...hoverProps}
-          accessory={
-            !hasActions || Platform.OS !== "web" ? null : (
-              <Stack opacity={hovered ? 1 : 0}>
-                <IconButton
-                  icon="Ellipsis"
-                  size="sm"
-                  accessibilityLabel={t("chatMessageActions")}
-                  onPress={() => actions.onOpenActions(message, false)}
-                />
-              </Stack>
-            )
-          }
-          footer={
-            viewModel.reactions.length > 0 && !isDeleted ? (
-              <Row testID="message-reactions" gap="$xs" flexWrap="wrap">
-                {viewModel.reactions.map((reaction) => (
-                  <Chip
-                    key={reaction.emoji}
-                    label={
-                      reaction.count > 1
-                        ? `${reaction.emoji} ${reaction.count}`
-                        : reaction.emoji
-                    }
-                    selected={reaction.reactedByMe}
-                    onPress={() => actions.onReact(message, reaction.emoji)}
-                  />
-                ))}
-              </Row>
-            ) : null
-          }
+          reactions={isDeleted ? [] : viewModel.reactions}
+          onReact={(emoji) => actions.onReact(message, emoji)}
+          quote={isDeleted ? null : viewModel.replyQuoteText}
         >
           {plainSegments ?? (
             <>
-              {viewModel.replyQuoteText && !isDeleted ? (
-                <Stack
-                  testID="chat-reply-quote"
-                  borderLeftWidth={border.emphasis}
-                  borderColor="$info"
-                  paddingLeft="$sm"
-                >
-                  <Text
-                    variant="caption"
-                    color="$colorSubtle"
-                    numberOfLines={2}
-                  >
-                    {viewModel.replyQuoteText}
-                  </Text>
-                </Stack>
-              ) : null}
               {body()}
               {unsavedNpubs.length > 1 ? (
                 <Button
@@ -578,7 +516,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
               ) : null}
             </>
           )}
-        </MessageBubble>
+        </ChatBubble>
       )}
     </View>
   );

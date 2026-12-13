@@ -36,7 +36,7 @@ Each call runs exactly once, on the runtime that is current when the call is mad
 | `retractReaction`                          | `Reactions.retract`                                                                  |
 | `sendSeenReceipt`                          | `SeenReceipts.send`                                                                  |
 | `sendLatestSeenReceipt`                    | `SeenReceipts.sendLatest`                                                            |
-| `sendGroupMessage`                         | `Chat.sendGroupMessage` ([private group text](./chat.md#private-group-text))         |
+| `sendGroupMessage`                         | `Chat.sendGroupMessage` ([group messages and actions](./chat.md#private-group-text)) |
 | `sendPaymentNotice`                        | `PaymentNotices.send`                                                                |
 | `sendBankOffer`                            | `BankOffers.send`                                                                    |
 | `publishProfile`, `publishStatus`          | `Profiles.publishProfile`, `Profiles.publishStatus`                                  |

@@ -15,6 +15,7 @@ import {
   MessageEditReceipt,
   type DeleteMessageDraft,
   type EditMessageDraft,
+  type GroupActionDraft,
   type GroupMessageDraft,
   type ImageMessageDraft,
   type TextMessageDraft,
@@ -95,7 +96,7 @@ export class Chat extends Context.Service<Chat>()("linkstr/Chat", {
       sendToken,
       edit,
       deleteMessage,
-      sendGroupMessage: (draft: GroupMessageDraft) =>
+      sendGroupMessage: (draft: GroupMessageDraft | GroupActionDraft) =>
         sendGroupMessage(context, draft),
     } as const;
   }),

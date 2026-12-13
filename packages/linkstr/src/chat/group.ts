@@ -5,11 +5,13 @@ import { rumorWithHash } from "../internal/nostrEvent";
 import { fetchPlainEvents } from "../internal/plainFetch";
 import { sendToRecipient, type WrapSendContext } from "../internal/wrapSend";
 import { decodeDmRelays, DM_RELAY_LIST_KIND } from "../relayLists/dmRelays";
-import { CHAT_TEXT_KIND } from "./codec";
+import { REACTION_KIND, RETRACTION_KIND } from "../reactions/codec";
+import { CHAT_TEXT_KIND, CHAT_DELETION_KIND, replyTags } from "./codec";
 import {
   GroupMessageReceipt,
   InvalidGroupRecipients,
   type GroupMessageDraft,
+  type GroupActionDraft,
 } from "./domain";
 
 const inboxFor = (context: WrapSendContext, recipient: Pubkey) =>
@@ -37,27 +39,65 @@ const inboxFor = (context: WrapSendContext, recipient: Pubkey) =>
     return { recipient, writeRelays: [...new Set(relays)].slice(0, 3) };
   });
 
+const groupBody = (draft: GroupMessageDraft | GroupActionDraft) => {
+  if ("content" in draft)
+    return {
+      kind: CHAT_TEXT_KIND,
+      content: draft.content,
+      tags: [
+        ...(draft.subject === undefined ? [] : [["subject", draft.subject]]),
+        ...replyTags(draft.replyTo, draft.root),
+      ],
+    };
+  const { action } = draft;
+  const target = ["e", action.target];
+  const textKind = ["k", String(CHAT_TEXT_KIND)];
+  switch (action.kind) {
+    case "edit":
+      return {
+        kind: CHAT_TEXT_KIND,
+        content: action.text,
+        tags: [["edited_from", action.target]],
+      };
+    case "reaction":
+      return {
+        kind: REACTION_KIND,
+        content: action.emoji,
+        tags: [target, textKind],
+      };
+    case "retract":
+      return { kind: RETRACTION_KIND, content: "", tags: [target] };
+    case "delete":
+      return {
+        kind: CHAT_DELETION_KIND,
+        content: "",
+        tags: [target, textKind],
+      };
+  }
+};
+
 export const sendGroupMessage = (
   context: WrapSendContext,
-  draft: GroupMessageDraft,
+  draft: GroupMessageDraft | GroupActionDraft,
 ) =>
   Effect.gen(function* () {
     const author = context.identity.pubkey;
-    const { recipients, subject, clientId, sentAt, retryOnly } = draft;
+    const { recipients, clientId, sentAt, retryOnly } = draft;
     const targets = [...recipients, author].filter(
       (member) => retryOnly === undefined || retryOnly.includes(member),
     );
     if (recipients.includes(author) || targets.length === 0)
       return yield* new InvalidGroupRecipients();
+    const body = groupBody(draft);
     const rumor = rumorWithHash({
       pubkey: author,
-      kind: CHAT_TEXT_KIND,
+      kind: body.kind,
       created_at: sentAt,
-      content: draft.content,
+      content: body.content,
       tags: [
         ...[...recipients].sort().map((recipient) => ["p", recipient]),
         ["client", clientId],
-        ...(subject === undefined ? [] : [["subject", subject]]),
+        ...body.tags,
       ],
     });
     const rumorId = RumorId.make(rumor.id);

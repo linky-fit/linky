@@ -73,7 +73,7 @@ const MESSAGE_NPUB_PATTERN =
 const INLINE_ENTITY_PATTERN =
   /(?:nostr:)?npub1[023456789acdefghjklmnpqrstuvwxyz]+(?:@npub\.cash)?|cashu[0-9A-Za-z_-]+={0,2}|(?:https?:\/\/|www\.)[^\s<>"']+/gi;
 
-const parseInlineEntities = (text: string): readonly InlineEntity[] => {
+export const parseInlineEntities = (text: string): readonly InlineEntity[] => {
   const entities: InlineEntity[] = [];
   let cursor = 0;
   for (const match of text.matchAll(INLINE_ENTITY_PATTERN)) {
@@ -312,7 +312,7 @@ export interface ChatMessageViewModelInputs {
 }
 
 const timeFormatters = new Map<string, Intl.DateTimeFormat>();
-const formatTime = (locale: string, sec: number): string => {
+export const formatChatTime = (locale: string, sec: number): string => {
   let formatter = timeFormatters.get(locale);
   if (!formatter) {
     formatter = new Intl.DateTimeFormat(locale, {
@@ -474,15 +474,8 @@ const buildFreshChatMessageViewModels = ({
     const previousMessage = index > 0 ? chatMessages[index - 1]! : null;
     const nextMessage =
       index + 1 < chatMessages.length ? chatMessages[index + 1]! : null;
-    const startsDay =
-      !previousMessage ||
-      dayKeyOf(previousMessage.createdAtSec || 0) !== dayKeyOf(createdAtSec);
-    const joinsNext = continuesRun(message, nextMessage);
-    const showTime =
-      !parsed.isIdentityChange &&
-      (!joinsNext ||
-        Math.floor((nextMessage?.createdAtSec || 0) / 60) !==
-          Math.floor(createdAtSec / 60));
+    const layout = messageLayout(previousMessage, message, nextMessage);
+    const showTime = !parsed.isIdentityChange && layout.showTime;
     const isPending =
       message.direction === "out" && (message.status ?? "sent") === "pending";
 
@@ -504,13 +497,10 @@ const buildFreshChatMessageViewModels = ({
         !parsed.declineInfo,
       canReplyOrReact: Boolean(rumorId) && !isDeleted,
       canSettleBankPaymentOffer,
-      daySeparatorLabel: startsDay
+      daySeparatorLabel: layout.startsDay
         ? formatChatDayLabel(createdAtSec * 1000, lang, t)
         : null,
-      groupPosition: groupPositionOf(
-        !startsDay && continuesRun(previousMessage, message),
-        joinsNext,
-      ),
+      groupPosition: layout.groupPosition,
       isSeen,
       linkPreviewUrl: isDeleted ? null : parsed.linkPreviewUrl,
       message,
@@ -528,7 +518,7 @@ const buildFreshChatMessageViewModels = ({
       replyQuoteText,
       showTime,
       timeText: showTime
-        ? `${formatTime(locale, createdAtSec)}${message.isEdited ? ` · ${t("chatEdited")}` : ""}${isPending ? ` · ${t("chatPendingShort")}` : ""}`
+        ? `${formatChatTime(locale, createdAtSec)}${message.isEdited ? ` · ${t("chatEdited")}` : ""}${isPending ? ` · ${t("chatPendingShort")}` : ""}`
         : "",
     };
   });
@@ -536,20 +526,37 @@ const buildFreshChatMessageViewModels = ({
 
 const RUN_GAP_SEC = 5 * 60;
 
-/** Whether `next` continues `message`'s run: same sender, same day, a few minutes apart. */
-export function continuesRun(
-  message: LocalNostrMessage | null,
-  next: LocalNostrMessage | null,
-): boolean {
-  if (!message || !next || message.direction !== next.direction) return false;
-  const at = message.createdAtSec || 0;
-  const nextAt = next.createdAtSec || 0;
-  if (nextAt - at >= RUN_GAP_SEC) return false;
-  const aDate = new Date(at * 1000);
-  const bDate = new Date(nextAt * 1000);
-  return (
-    aDate.getDate() === bDate.getDate() &&
-    aDate.getMonth() === bDate.getMonth() &&
-    aDate.getFullYear() === bDate.getFullYear()
-  );
+type TimedMessage =
+  | Pick<LocalNostrMessage, "direction" | "createdAtSec">
+  | { from: string; sentAt: number };
+
+const sender = (message: TimedMessage) =>
+  "from" in message ? message.from : message.direction;
+const timestamp = (message: TimedMessage) =>
+  "sentAt" in message ? message.sentAt : message.createdAtSec || 0;
+
+/** Neighbours are in reading order, even when the list is inverted. */
+export function messageLayout(
+  previous: TimedMessage | null,
+  message: TimedMessage,
+  next: TimedMessage | null,
+) {
+  const at = timestamp(message);
+  const day = dayKeyOf(at);
+  const startsDay = !previous || dayKeyOf(timestamp(previous)) !== day;
+  const joinsPrevious =
+    !startsDay &&
+    sender(previous) === sender(message) &&
+    at - timestamp(previous) < RUN_GAP_SEC;
+  const joinsNext =
+    !!next &&
+    sender(next) === sender(message) &&
+    timestamp(next) - at < RUN_GAP_SEC &&
+    dayKeyOf(timestamp(next)) === day;
+  return {
+    startsDay,
+    groupPosition: groupPositionOf(joinsPrevious, joinsNext),
+    showTime:
+      !joinsNext || Math.floor(timestamp(next) / 60) !== Math.floor(at / 60),
+  };
 }

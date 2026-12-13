@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { ClientId, Pubkey, RumorId, UnixSeconds } from "../domain/primitives";
-import { CashuTokenText, PrivateImage } from "./domain";
+import { CashuTokenText, GroupAction, PrivateImage } from "./domain";
 
 export class TextBody extends Schema.TaggedClass<TextBody>()("TextBody", {
   text: Schema.String,
@@ -81,6 +81,9 @@ export class GroupMessageReceived extends Schema.TaggedClass<GroupMessageReceive
     members: Schema.Array(Pubkey),
     text: Schema.String,
     subject: Schema.NullOr(Schema.String),
+    replyTo: Schema.optional(RumorId),
+    root: Schema.optional(RumorId),
+    action: Schema.optional(GroupAction),
     sentAt: UnixSeconds,
   },
 ) {}

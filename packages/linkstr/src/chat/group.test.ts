@@ -1,13 +1,14 @@
 import { Effect, Result } from "effect";
 import { finalizeEvent } from "nostr-tools";
-import { ClientId, RelayUrl, UnixSeconds } from "../domain/primitives";
+import { ClientId, RelayUrl, RumorId, UnixSeconds } from "../domain/primitives";
 import { runLinkstr } from "../headless";
 import { decodeWrapForIdentity } from "../inbox/decodeWrapEvent";
 import { unwrapToRumor } from "../internal/giftWrap";
 import { makeIdentity, recipientOf, stubWrapTransport } from "../testing";
 import type { SignedWrapEvent } from "../testing";
+import { Emoji } from "../reactions/domain";
 import { Chat } from "./Chat";
-import { GroupMessageDraft, MessageText } from "./domain";
+import { GroupActionDraft, GroupMessageDraft, MessageText } from "./domain";
 
 const alice = makeIdentity();
 const bob = makeIdentity();
@@ -38,7 +39,10 @@ const dmRelay = (
   );
 const lists = members.map((member) => dmRelay(member));
 
-const send = async (message = draft, stored = lists) => {
+const send = async (
+  message: GroupActionDraft | GroupMessageDraft = draft,
+  stored = lists,
+) => {
   const wraps: SignedWrapEvent[] = [];
   const lookups: string[][] = [];
   const transport = stubWrapTransport(
@@ -104,6 +108,45 @@ describe("NIP-17 groups", () => {
     expect(retry.result.rumorId).toBe(result.rumorId);
     expect(retry.lookups).toEqual([[carol.pubkey]]);
     expect(retry.wraps.map(recipientOf)).toEqual([carol.pubkey]);
+  });
+
+  it("delivers reply references and actions to every member, including the author", async () => {
+    const target = RumorId.make("ab".repeat(32));
+    const root = RumorId.make("cd".repeat(32));
+    const reply = new GroupMessageDraft({ ...draft, replyTo: target, root });
+    const actions = [
+      { kind: "edit", target, text: MessageText.make("Sunday?") },
+      { kind: "reaction", target, emoji: Emoji.make("🔥") },
+      { kind: "retract", target },
+      { kind: "delete", target },
+    ] as const;
+    for (const message of [
+      reply,
+      ...actions.map(
+        (action) =>
+          new GroupActionDraft({
+            recipients: draft.recipients,
+            sentAt: draft.sentAt,
+            clientId: draft.clientId,
+            action,
+          }),
+      ),
+    ]) {
+      const { wraps, result } = await send(message);
+      for (const member of members) {
+        const wrap = wraps.find((copy) => recipientOf(copy) === member.pubkey);
+        assert(wrap);
+        expect(decodeWrapForIdentity(wrap, member.secretKey)).toMatchObject({
+          _tag: "GroupMessageReceived",
+          from: alice.pubkey,
+          messageId: result.rumorId,
+          members: members.map((m) => m.pubkey).sort(),
+          ...("action" in message
+            ? { action: message.action }
+            : { replyTo: target, root, text: draft.content }),
+        });
+      }
+    }
   });
 
   it("publishes nothing when the newest signed relay list has no usable DM relay", async () => {

@@ -180,6 +180,9 @@ describe("WrapInbox", () => {
       ]),
       wrap(14, [...recipients, ["edited_from", "ab".repeat(32)]]),
       wrap(15, recipients),
+      wrap(7, recipients, "👍"),
+      wrap(7, [...recipients, target], ""),
+      wrap(5, [...recipients, ["e", "bad"]], ""),
       wrap(7, [...recipients, target], "👍"),
       wrap(5, [...recipients, target, ["k", "14"]], ""),
       wrap(5, [...recipients, target], ""),
@@ -190,16 +193,27 @@ describe("WrapInbox", () => {
         for (const event of wraps) fake.emit(event);
         yield* eventually(() => collected.length === wraps.length);
         const events = eventsOf(collected);
-        expect(events.filter((event) => event._tag !== "WrapDropped")).toEqual([
-          expect.objectContaining({
+        const delivered = events.filter(
+          (event) => event._tag !== "WrapDropped",
+        );
+        expect(delivered).toHaveLength(5);
+        for (const event of delivered)
+          expect(event).toMatchObject({
             _tag: "GroupMessageReceived",
             members,
             from: bob.pubkey,
-            text: "hello",
-            subject: null,
             sentAt,
-          }),
-        ]);
+          });
+        expect(delivered).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ text: "hello", subject: null }),
+            ...["edit", "reaction", "delete", "retract"].map((kind) =>
+              expect.objectContaining({
+                action: expect.objectContaining({ kind, target: target[1] }),
+              }),
+            ),
+          ]),
+        );
       }),
     );
   });
