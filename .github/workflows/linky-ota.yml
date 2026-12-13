@@ -7,11 +7,11 @@ on:
         type: string
         required: false
     secrets:
-      # Supplied by the signing job's GitHub environment.
+      # Callers must pass these names for the publish environment to supply their values.
       EOO_TOKEN:
-        required: false
+        required: true
       OTA_SIGNING_KEY:
-        required: false
+        required: true
       EXPO_TOKEN:
         required: true
 
