@@ -63,23 +63,14 @@ import {
   Notice,
   Pressable,
   Row,
-  shadow,
-  size,
-  space,
   Stack,
   Text,
-  type VirtualListHandle,
-  useMessageLift,
   useTourTarget,
 } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
-import { Platform } from "react-native";
-import { useDerivedValue } from "react-native-reanimated";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChatNearbyBanner } from "./ChatNearbyBanner";
 import { AppScreen } from "../navigation/AppScreen";
-import { ChatColumn } from "../navigation/keyboard";
-import { useKeyboardMoving } from "../navigation/keyboardMotion";
 import {
   openTab,
   useCurrentRoute,
@@ -95,18 +86,11 @@ import {
   ChatComposerContainer,
   type ChatCommands,
 } from "./ChatComposerContainer";
-import { ChatMessageList } from "./ChatMessageList";
-import {
-  ChatMessageMenuHost,
-  type ChatMessageMenuHandle,
-} from "./ChatMessageMenuHost";
+import { ConversationPanel } from "./ConversationPanel";
+import { useConversationPanel } from "./useConversationPanel";
+import { ChatMessageMenuHost } from "./ChatMessageMenuHost";
 import { ChatMessageRow, type ChatRowActions } from "./ChatMessageRow";
-import {
-  createMessageIdSet,
-  createValueStore,
-  useStoreValue,
-  type ValueStore,
-} from "./conversationStores";
+import { createMessageIdSet } from "./conversationStores";
 import type { NpubMessageContactInfo } from "./MessagePills";
 import { useNpubMessageContacts } from "@linky-fit/linky-core/react/contacts/useNpubMessageContacts";
 import { useDiagnosticsState } from "../diagnostics/useDiagnosticsState";
@@ -116,6 +100,7 @@ import { displayedChatMessagesAtom, useObserveOpenChat } from "./openChat";
 /** Messages added to the list each time it scrolls near its oldest one. */
 const PAGE_SIZE = 60;
 
+const keyOfRow = (row: ChatMessageViewModel) => row.message.id;
 const chatIdOf = (id: string) => id;
 
 // Rows that show no token or npub get lookups that never change, so wallet and contact updates skip them.
@@ -228,21 +213,10 @@ function ConversationBody({
   const payWithCashuEnabled = useAtomValue(payWithCashuEnabledAtom);
   const walletCommands = useWalletCommands();
   const contacts = useAtomValue(contactsAtom);
-  const list = useRef<VirtualListHandle>(null);
   const commands = useRef<ChatCommands>(null);
-  const menu = useRef<ChatMessageMenuHandle>(null);
-  const lift = useMessageLift();
-  // Only a menu on screen holds the list: a hold whose message went away before its menu opened leaves `active` set.
-  const menuShown = useDerivedValue(
-    () => lift.active.get() && lift.progress.get() > 0,
-  );
+  const { list, menu, lift, onSent } = useConversationPanel();
   const [shownIds] = useState(createMessageIdSet);
-  const [away] = useState(() => createValueStore(false));
   const [buildViewModels] = useState(createChatMessageViewModelsBuilder);
-  const setFrameOffset = useCallback(
-    (insetTop: number) => lift.frameOffsetY.set(-insetTop),
-    [lift],
-  );
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [confirmBlock, setConfirmBlock] = useState(false);
 
@@ -269,10 +243,6 @@ function ConversationBody({
   const { addUnknownContactFromChat, blockUnknownContactFromChat } =
     useUnknownSenderActions(contact, navigate);
 
-  const scrollToLatest = useCallback(
-    () => list.current?.scrollToStart({ animated: false }),
-    [],
-  );
   const latestMessage = conversation.at(-1);
   const { observe, seen } = useLocalReadCursor(
     contact.isUnknownContact ? chatId : null,
@@ -405,7 +375,7 @@ function ConversationBody({
         );
       },
     }),
-    [canCycleUnit, latest],
+    [canCycleUnit, latest, menu],
   );
 
   // A payer's chat opens the newest live offer still waiting for an answer, unless they closed it this run.
@@ -457,7 +427,6 @@ function ConversationBody({
       ),
     [conversationLength],
   );
-  const emptyList = useMemo(() => <EmptyState title={t("chatEmpty")} />, [t]);
   const settleBankPaymentOfferDisabled = balance?.cashuIsBusy ?? true;
   const renderMessageRow = useCallback(
     (viewModel: ChatMessageViewModel, preview = false) => {
@@ -518,7 +487,6 @@ function ConversationBody({
     (viewModel: ChatMessageViewModel) => renderMessageRow(viewModel, true),
     [renderMessageRow],
   );
-  const scrollToStart = useCallback(() => list.current?.scrollToStart(), []);
 
   return (
     <ChatMessageMenuHost
@@ -532,11 +500,34 @@ function ConversationBody({
         route={route}
         fill
         ownsKeyboard
-        onBack={undefined}
         content={<ChatTitle name={name} npub={npub} savedId={savedId} />}
         trailing={savedId ? <ChatEditContactButton savedId={savedId} /> : null}
       >
-        <Stack testID="chat-panel" flex={1} minHeight={0} gap="$none">
+        <ConversationPanel
+          testID="chat-messages"
+          data={rows}
+          keyOf={keyOfRow}
+          renderItem={renderMessageRow}
+          onEndReached={handleEndReached}
+          onViewableKeysChange={observeViewableKeys}
+          lift={lift}
+          list={list}
+          composer={
+            <ChatComposerContainer
+              chatId={chatId}
+              contact={contact}
+              chatMessages={chatMessages}
+              hasRecipient={hasRecipient}
+              formatDisplayedAmountText={formatDisplayedAmountText}
+              onSent={onSent}
+              commandsRef={commands}
+              payment={payment}
+              getCashuTokenMessageInfo={getCashuTokenMessageInfo}
+              getMintIconUrl={getMintIconUrl}
+              getNpubMessageContactInfo={getNpubMessageContactInfo}
+            />
+          }
+        >
           <ChatNearbyBanner npub={npub || null} />
           {isUnknown ? (
             <Stack paddingHorizontal="$xl" paddingTop="$sm">
@@ -571,44 +562,7 @@ function ConversationBody({
               <Notice tone="accent" title={t("chatMissingContactNpub")} />
             </Stack>
           ) : null}
-          <ChatColumn
-            list={
-              <Stack flex={1} minHeight={0} position="relative">
-                <ChatMessageList
-                  listRef={list}
-                  rows={rows}
-                  renderRow={renderMessageRow}
-                  empty={emptyList}
-                  onEndReached={handleEndReached}
-                  onAwayFromStartChange={away.set}
-                  onViewableKeysChange={observeViewableKeys}
-                  onContentInsetTopChange={
-                    Platform.OS === "android" ? setFrameOffset : undefined
-                  }
-                  freeze={menuShown}
-                />
-              </Stack>
-            }
-            composer={
-              <>
-                <ScrollToLatestButton away={away} onPress={scrollToStart} />
-                <ChatComposerContainer
-                  chatId={chatId}
-                  contact={contact}
-                  chatMessages={chatMessages}
-                  hasRecipient={hasRecipient}
-                  formatDisplayedAmountText={formatDisplayedAmountText}
-                  onSent={scrollToLatest}
-                  commandsRef={commands}
-                  payment={payment}
-                  getCashuTokenMessageInfo={getCashuTokenMessageInfo}
-                  getMintIconUrl={getMintIconUrl}
-                  getNpubMessageContactInfo={getNpubMessageContactInfo}
-                />
-              </>
-            }
-          />
-        </Stack>
+        </ConversationPanel>
         <Dialog
           open={confirmBlock}
           onOpenChange={setConfirmBlock}
@@ -689,38 +643,5 @@ function ChatEditContactButton({ savedId }: { readonly savedId: ContactId }) {
       ref={editTarget}
       onPress={() => push({ kind: "contactEdit", id: savedId })}
     />
-  );
-}
-
-/** Scrolls back to the newest message once the list is scrolled away from it. */
-function ScrollToLatestButton({
-  away,
-  onPress,
-}: {
-  readonly away: ValueStore<boolean>;
-  readonly onPress: () => void;
-}) {
-  const { t } = useTranslation();
-  const isAway = useStoreValue(away);
-  // Android reports the keyboard's padding as scroll while it animates, which reads as scrolled away.
-  const keyboardMoving = useKeyboardMoving();
-  if (!isAway || keyboardMoving) return null;
-  return (
-    <Stack
-      position="absolute"
-      right="$lg"
-      top="$none"
-      y={-(size.control + space.md)}
-      zIndex="$sticky"
-    >
-      <IconButton
-        icon="ChevronDown"
-        variant="secondary"
-        accessibilityLabel={t("chatScrollToLatest")}
-        testID="chat-scroll-latest"
-        boxShadow={shadow.raised}
-        onPress={onPress}
-      />
-    </Stack>
   );
 }

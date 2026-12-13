@@ -35,7 +35,6 @@ import {
   MessageTimeReserve,
   type MessageInputHandle,
   ReplyPreview,
-  useMessageLift,
   MessageComposerFrame,
   MessageInput,
   Pressable,
@@ -46,11 +45,9 @@ import {
   Text,
   TextField,
   VirtualList,
-  type VirtualListHandle,
 } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
 import {
-  useCallback,
   useImperativeHandle,
   useMemo,
   useRef,
@@ -58,7 +55,6 @@ import {
   type Ref,
 } from "react";
 import { Platform } from "react-native";
-import { useDerivedValue } from "react-native-reanimated";
 import {
   formatChatTime,
   messageLayout,
@@ -67,14 +63,12 @@ import {
 import { useCopyText } from "../contacts/clipboard";
 import { useComposerText } from "./useComposerText";
 import { useLocalReadCursor } from "./localReadCursor";
-import { ChatBubble } from "./ChatBubble";
-import {
-  MessageMenuHost,
-  type ChatMessageMenuHandle,
-} from "./ChatMessageMenuHost";
+import { ChatBubble, UnreadDivider } from "./ChatBubble";
+import { MessageMenuHost } from "./ChatMessageMenuHost";
 import { useKeyboardRevealSync } from "../navigation/keyboardMotion";
 import { AppScreen } from "../navigation/AppScreen";
-import { ChatColumn, ChatScrollView } from "../navigation/keyboard";
+import { ConversationPanel } from "./ConversationPanel";
+import { useConversationPanel } from "./useConversationPanel";
 import { useNavigate, useRoute, useRouteItem } from "../navigation/navigate";
 import { routePath, type RouteOf } from "../navigation/routes";
 
@@ -294,27 +288,28 @@ function Conversation({
   participants: readonly Participant[];
 }) {
   const latest = group.messages[0];
-  const { observe } = useLocalReadCursor(
+  const { observe, seen } = useLocalReadCursor(
     group.id,
     latest?.messageId,
     latest?.sentAt,
   );
+  const [unreadAfterSec] = useState(seen);
+  const firstUnread = useMemo(
+    () =>
+      unreadAfterSec > 0
+        ? group.messages.findLast(
+            (message) => message.from !== me && message.sentAt > unreadAfterSec,
+          )
+        : undefined,
+    [group.messages, me, unreadAfterSec],
+  );
   const { t, lang } = useTranslation();
   const [open, setOpen] = useState(false);
-  const list = useRef<VirtualListHandle>(null);
   const names = people.map((person) => person.name).join(", ");
   const blocked = people.some((person) => person.blocked);
   const commands = useRef<GroupCommands>(null);
-  const menu = useRef<ChatMessageMenuHandle>(null);
   const copy = useCopyText();
-  const lift = useMessageLift();
-  const menuShown = useDerivedValue(
-    () => lift.active.get() && lift.progress.get() > 0,
-  );
-  const setFrameOffset = useCallback(
-    (top: number) => lift.frameOffsetY.set(-top),
-    [lift],
-  );
+  const { list, menu, lift, onSent } = useConversationPanel();
   const rows = useMemo(
     () =>
       group.messages.map((message, index, all) => ({
@@ -425,6 +420,7 @@ function Conversation({
             label={formatChatDayLabel(message.sentAt * 1000, lang, t)}
           />
         ) : null}
+        {message === firstUnread ? <UnreadDivider /> : null}
         {sender ? (
           <Row gap="$xs" alignItems="flex-end">
             <Stack width="$controlSm" gap="$none">
@@ -503,30 +499,14 @@ function Conversation({
           </Pressable>
         }
       >
-        <ChatColumn
-          list={
-            <VirtualList
-              ref={list}
-              testID="group-messages"
-              data={rows}
-              onViewableKeysChange={observe}
-              inverted
-              gutter="lg"
-              gap="xxs"
-              renderScrollComponent={(props) => (
-                <ChatScrollView
-                  {...props}
-                  freeze={menuShown}
-                  onContentInsetTopChange={
-                    Platform.OS === "android" ? setFrameOffset : undefined
-                  }
-                />
-              )}
-              keyOf={({ message }) => message.messageId}
-              empty={<EmptyState title={t("chatEmpty")} />}
-              renderItem={renderRow}
-            />
-          }
+        <ConversationPanel
+          testID="group-messages"
+          data={rows}
+          keyOf={({ message }) => message.messageId}
+          renderItem={renderRow}
+          onViewableKeysChange={observe}
+          lift={lift}
+          list={list}
           composer={
             <GroupComposer
               ref={commands}
@@ -535,7 +515,7 @@ function Conversation({
               people={people}
               names={names}
               onParticipants={() => setOpen(true)}
-              onSent={() => list.current?.scrollToStart({ animated: false })}
+              onSent={onSent}
             />
           }
         />
@@ -544,6 +524,9 @@ function Conversation({
           onOpenChange={setOpen}
           title={t("groupParticipants")}
         >
+          <Text variant="caption" color="$colorMuted">
+            {t("groupAudience")}
+          </Text>
           <ListRow
             title={t("nearbyYou")}
             description={
@@ -643,86 +626,91 @@ function GroupComposer({
     });
   };
   return (
-    <MessageComposerFrame
-      headerOpenProgress={progress}
-      header={
-        <>
-          <Pressable onPress={onParticipants} gap="$xs">
-            <Icon name="Users" size="sm" color="$colorMuted" />
-            <Text flexShrink={1} variant="caption" bold numberOfLines={1}>
-              {t("groupTo").replace("{names}", () => names)}
-            </Text>
-            <Text variant="caption" color="$colorMuted">
-              ({people.length})
-            </Text>
-          </Pressable>
-          {blocked || unknown ? (
-            <Text variant="caption" color="$warningText">
-              {t(blocked ? "groupBlocked" : "groupUnknown")}
-            </Text>
-          ) : null}
-          {!group.messages.some((message) => message.from === me) ? (
-            <Text variant="caption" color="$colorMuted">
-              {t("groupAudience")}
-            </Text>
-          ) : null}
-          {problem ? (
-            <Text
-              role="alert"
-              testID="group-error"
-              variant="caption"
-              color="$dangerText"
-            >
-              {t(problemCopy[problem]).replace("{names}", () =>
-                failed.map(nameOf).join(", "),
-              )}
-            </Text>
-          ) : null}
-          {retryAction ? (
-            <Button size="sm" disabled={busy || blocked} onPress={retryAction}>
-              {t("onboardingRetry")}
-            </Button>
-          ) : null}
-          {context ? (
-            <ReplyPreview
-              author={
-                context.kind === "edit"
-                  ? t("chatEditing")
-                  : `${t("chatReplyingTo")} ${nameOf(context.message.from)}`
-              }
-              body={target?.text ?? t("chatReplyUnavailable")}
-              dismiss={{ label: t("close"), onPress: cancel }}
-            />
-          ) : null}
-          {emojiPicker}
-        </>
-      }
-    >
-      <MessageInput
-        ref={input}
-        testID="group-input"
-        value={draft}
-        onCaretChange={setCaret}
-        onChangeText={setDraft}
-        placeholder={t("chatPlaceholder")}
-        disabled={blocked || busy}
-        onSubmit={submit}
-        trailing={
-          <IconButton
-            icon="Send"
-            size="sm"
-            fullTouchTarget
-            variant="primary"
-            testID="group-send"
-            accessibilityLabel={
-              context?.kind === "edit" ? t("chatSaveAction") : t("send")
-            }
-            loading={busy}
-            disabled={!canSend}
-            onPress={submit}
-          />
+    <Stack gap="$none" backgroundColor="$background">
+      <Stack gap="$sm" paddingHorizontal="$lg" paddingBottom="$sm">
+        <Pressable onPress={onParticipants} gap="$xs">
+          <Icon name="Users" size="sm" color="$colorMuted" />
+          <Text flexShrink={1} variant="caption" bold numberOfLines={1}>
+            {t("groupTo").replace("{names}", () => names)}
+          </Text>
+          <Text variant="caption" color="$colorMuted">
+            ({people.length})
+          </Text>
+        </Pressable>
+        {blocked || unknown ? (
+          <Text variant="caption" color="$warningText">
+            {t(blocked ? "groupBlocked" : "groupUnknown")}
+          </Text>
+        ) : null}
+      </Stack>
+      <MessageComposerFrame
+        headerOpenProgress={progress}
+        header={
+          problem || retryAction || context || emojiPicker ? (
+            <>
+              {problem ? (
+                <Text
+                  role="alert"
+                  testID="group-error"
+                  variant="caption"
+                  color="$dangerText"
+                >
+                  {t(problemCopy[problem]).replace("{names}", () =>
+                    failed.map(nameOf).join(", "),
+                  )}
+                </Text>
+              ) : null}
+              {retryAction ? (
+                <Button
+                  size="sm"
+                  disabled={busy || blocked}
+                  onPress={retryAction}
+                >
+                  {t("onboardingRetry")}
+                </Button>
+              ) : null}
+              {context ? (
+                <ReplyPreview
+                  author={
+                    context.kind === "edit"
+                      ? t("chatEditing")
+                      : `${t("chatReplyingTo")} ${nameOf(context.message.from)}`
+                  }
+                  body={target?.text ?? t("chatReplyUnavailable")}
+                  dismiss={{ label: t("close"), onPress: cancel }}
+                />
+              ) : null}
+              {emojiPicker}
+            </>
+          ) : null
         }
-      />
-    </MessageComposerFrame>
+      >
+        <MessageInput
+          ref={input}
+          testID="group-input"
+          value={draft}
+          onCaretChange={setCaret}
+          onChangeText={setDraft}
+          placeholder={t("chatPlaceholder")}
+          disabled={blocked || busy}
+          onSubmit={submit}
+          trailing={
+            <IconButton
+              icon="Send"
+              size="sm"
+              fullTouchTarget
+              variant="primary"
+              testID="group-send"
+              accessibilityLabel={
+                context?.kind === "edit" ? t("chatSaveAction") : t("send")
+              }
+              loading={busy}
+              disabled={!canSend}
+              onPress={submit}
+            />
+          }
+        />
+      </MessageComposerFrame>
+    </Stack>
   );
 }

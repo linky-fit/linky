@@ -90,6 +90,7 @@ import { deviceSaltAtom } from "../navigation/deviceSalt";
 import { sendIssuedTokenOnce } from "../wallet/tokens/tokenSendsInFlight";
 import { useCurrentRoute, useNavigate } from "../navigation/navigate";
 import { paramId } from "../navigation/routes";
+import type { SaltedId } from "../navigation/saltedId";
 import { OnboardingChecklist } from "../guide/OnboardingChecklist";
 import { ContactListRow, type ContactListRowProps } from "./ContactListRow";
 import { ContactSearchCandidateRow } from "./ContactSearchCandidateRow";
@@ -108,20 +109,8 @@ type ListItem =
 
 const keyOf = (item: ListItem) => item.key;
 
-/** The id the open contact's or conversation's path names, to mark its row on wide screens. */
-const useOpenContactSaltedId = () => {
-  const route = useCurrentRoute();
-  return route &&
-    (route.kind === "contact" ||
-      route.kind === "contactEdit" ||
-      route.kind === "contactPay" ||
-      route.kind === "chat")
-    ? route.id
-    : null;
-};
-
 /** Each contact's row: its name, avatar, status and last message. */
-const useContactRowProps = (openId: string | null) => {
+const useContactRowProps = (openId: SaltedId | null) => {
   const { t } = useTranslation();
   const { displayContactById } = useDisplayContacts();
   const pictures = useNostrPictureByNpub();
@@ -402,14 +391,6 @@ function ContactsFilter({
   );
 }
 
-const CONTACTS_LIST_HEADER = (
-  <>
-    <OnboardingChecklist />
-    <NearbyContactsSection />
-    <GroupConversations />
-  </>
-);
-
 /**
  * The contacts tab: the search and group filter, the contacts in their
  * sections, and the add action. `inPane` is the list beside the detail on
@@ -420,23 +401,36 @@ export function ContactsList({
 }: {
   readonly inPane?: boolean;
 }) {
-  return inPane ? (
-    <PaneContactsList />
-  ) : (
-    <ContactsListBody inPane={false} openId={null} />
-  );
+  return inPane ? <PaneContactsList /> : <ContactsListBody inPane={false} />;
 }
 
 function PaneContactsList() {
-  return <ContactsListBody inPane openId={useOpenContactSaltedId()} />;
+  const route = useCurrentRoute();
+  const openId =
+    route &&
+    (route.kind === "contact" ||
+      route.kind === "contactEdit" ||
+      route.kind === "contactPay" ||
+      route.kind === "chat")
+      ? route.id
+      : null;
+  return (
+    <ContactsListBody
+      inPane
+      openId={openId}
+      openGroupId={route?.kind === "groupConversation" ? route.id : null}
+    />
+  );
 }
 
 function ContactsListBody({
   inPane,
-  openId,
+  openId = null,
+  openGroupId = null,
 }: {
   readonly inPane: boolean;
-  readonly openId: string | null;
+  readonly openId?: SaltedId | null;
+  readonly openGroupId?: SaltedId | null;
 }) {
   const { t } = useTranslation();
   const search = useAtomValue(contactsSearchAtom);
@@ -447,6 +441,16 @@ function ContactsListBody({
     visibleContacts,
   );
   const rowProps = useContactRowProps(openId);
+  const header = useMemo(
+    () => (
+      <>
+        <OnboardingChecklist />
+        <NearbyContactsSection />
+        <GroupConversations openId={openGroupId} />
+      </>
+    ),
+    [openGroupId],
+  );
   const openNewContactPage = useOpenNewContactPage(
     useContactsNavigate(CONTACTS_ROUTE),
   );
@@ -510,7 +514,7 @@ function ContactsListBody({
         keyOf={keyOf}
         renderItem={renderItem}
         empty={emptyElement}
-        header={CONTACTS_LIST_HEADER}
+        header={header}
         bottomInset={floatingActionButtonClearance}
       />
       <FloatingActionButton

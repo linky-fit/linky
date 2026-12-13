@@ -20,7 +20,6 @@ import type { BankPaymentOfferInfo } from "@linky-fit/proxy-payment";
 import {
   Amount,
   Divider,
-  border,
   Button,
   DaySeparator,
   Icon,
@@ -36,7 +35,7 @@ import { memo, useMemo, type ReactNode } from "react";
 import { useMessageIdIn, type MessageIdSet } from "./conversationStores";
 import { Platform, StyleSheet, View } from "react-native";
 import { PrivateFileBubble } from "../files/PrivateFileBubble";
-import { ChatBubble } from "./ChatBubble";
+import { ChatBubble, UnreadDivider } from "./ChatBubble";
 import { PrivateImageBubble } from "../files/PrivateImageBubble";
 import { SharedListingCard } from "../collaboration/SharedListingCard";
 import { LinkPreviewCard } from "./LinkPreviewCard";
@@ -439,15 +438,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
       {daySeparatorLabel !== null && !preview ? (
         <DaySeparator label={daySeparatorLabel} />
       ) : null}
-      {firstUnread && !preview ? (
-        <Row testID="chat-unread-divider" gap="$sm" alignItems="center">
-          <Stack flex={1} height={border.hairline} backgroundColor="$accent" />
-          <Text variant="caption" bold color="$accentText">
-            {t("chatUnreadDivider")}
-          </Text>
-          <Stack flex={1} height={border.hairline} backgroundColor="$accent" />
-        </Row>
-      ) : null}
+      {firstUnread && !preview ? <UnreadDivider /> : null}
       {isIdentityChange ? (
         <DaySeparator label={t("chatIdentityChangedNotice")} />
       ) : (

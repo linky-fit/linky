@@ -19,15 +19,23 @@ import {
   StatusDot,
   Row,
 } from "@linky-fit/ui";
+import { deviceSaltAtom } from "../navigation/deviceSalt";
 import { useNavigate } from "../navigation/navigate";
+import { paramId } from "../navigation/routes";
+import type { SaltedId } from "../navigation/saltedId";
 
-export function GroupConversations() {
+export function GroupConversations({
+  openId = null,
+}: {
+  readonly openId?: SaltedId | null;
+}) {
   const paying = useAtomValue(tokenContactPickAtom);
   const filter = useAtomValue(activeContactGroupAtom);
-  return !paying && !filter ? <GroupList /> : null;
+  return !paying && !filter ? <GroupList openId={openId} /> : null;
 }
 
-function GroupList() {
+function GroupList({ openId }: { readonly openId: SaltedId | null }) {
+  const salt = useAtomValue(deviceSaltAtom);
   const { groups, me, nameOf, savedNpubOf } = useGroupConversations();
   const seen = useAtomValue(localSeenAtom);
   const pictures = useNostrPictureByNpub();
@@ -49,13 +57,21 @@ function GroupList() {
       ![title, ...names].some((name) => name.toLowerCase().includes(search))
     )
       return null;
+    const active =
+      openId !== null &&
+      paramId("groupConversation", "id", group.id, salt) === openId;
     const author = latest.from === me ? t("nearbyYou") : nameOf(latest.from);
     return (
       <ListRow
         key={group.id}
         testID="group-row"
+        active={active}
         title={
-          <Text bold numberOfLines={1}>
+          <Text
+            fontWeight="$semibold"
+            color={active ? "$accentText" : "$colorStrong"}
+            numberOfLines={1}
+          >
             {title}
           </Text>
         }
