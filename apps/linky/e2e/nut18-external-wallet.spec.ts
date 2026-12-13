@@ -5,7 +5,7 @@ import { addContactByNpub } from "./helpers/contacts";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 import { NOSTR_RELAY_URL } from "./helpers/stack";
-import { watchNostrInbox } from "./helpers/relay";
+import { publishDmInboxToRelay, watchNostrInbox } from "./helpers/relay";
 import { shardRows } from "./helpers/linkyHooks";
 import { expectRoute, openRoute } from "./helpers/routes";
 import { shown } from "./helpers/targets";
@@ -218,6 +218,7 @@ test("external wallet: 7 Linky QR and conversation requests, 8 bare token, 9 wro
   const external = new ExternalWallet();
   await external.start(NOSTR_RELAY_URL);
   try {
+    await publishDmInboxToRelay(nip19.nsecEncode(external.secretKey));
     const identity = await createSeedIdentity();
     const pubkey = nip19.decode(identity.npub);
     if (pubkey.type !== "npub") throw new Error("expected npub");

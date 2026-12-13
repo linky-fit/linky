@@ -7,6 +7,7 @@ import {
 import { OutboxRef, type Pubkey } from "@linky-fit/linkstr";
 import {
   AsyncResult,
+  linkstrConfigAtom,
   RegistryContext,
   useAtomSet,
   useAtomValue,
@@ -229,6 +230,7 @@ export const useOnchainTransferCommands = (
           transfer,
           config.mintUrl,
           onchainOperator.pubkey,
+          registry.get(linkstrConfigAtom)?.writeRelays ?? [],
         ),
       );
       if (request === null) {

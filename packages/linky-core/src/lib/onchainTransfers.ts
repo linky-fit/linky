@@ -11,6 +11,7 @@ import {
   encodeNprofile,
   type AppDataEvent,
   type Pubkey,
+  type RelayUrl,
 } from "@linky-fit/linkstr";
 import {
   canonicalBitcoinAddress,
@@ -386,11 +387,12 @@ export const onchainSendPaymentRequest = (
   transfer: Pick<OnchainTransferView, "id" | "sendAmount">,
   mintUrl: string,
   operator: Pubkey,
+  relays: readonly RelayUrl[],
 ): string =>
   buildCashuPaymentRequestMessage({
     amount: transfer.sendAmount,
     mintUrls: [mintUrl],
-    recipientNprofile: encodeNprofile(operator, []),
+    recipientNprofile: encodeNprofile(operator, relays),
     requestId: PaymentRequestId.make(transfer.id),
   });
 

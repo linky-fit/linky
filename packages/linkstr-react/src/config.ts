@@ -5,17 +5,13 @@ import type {
   NostrSecretKey,
   NostrTransport,
   OutboxStore,
-  RelayUrl,
+  RelayPolicyService,
 } from "@linky-fit/linkstr";
 import type { Layer } from "effect";
 
-export interface LinkstrConfig {
+export interface LinkstrConfig extends RelayPolicyService {
   readonly allowInsecureLocalhost?: boolean;
   readonly secretKey: NostrSecretKey;
-  /** Enables NIP-17 peer discovery and sets the inbox for self copies. */
-  readonly dmRelays?: ReadonlyArray<RelayUrl> | undefined;
-  readonly readRelays: ReadonlyArray<RelayUrl>;
-  readonly writeRelays: ReadonlyArray<RelayUrl>;
   /** Test/e2e seam: replaces the real websocket transport when provided. */
   readonly transport?: Layer.Layer<NostrTransport>;
   /**

@@ -19,6 +19,7 @@ export class AppMessages extends Context.Service<AppMessages>()(
   {
     make: Effect.gen(function* () {
       const context = yield* makeWrapSendContext;
+      const { appMessageFallback, writeRelays } = context.relayPolicy;
 
       const send = (
         draft: AppMessageDraft,
@@ -39,6 +40,11 @@ export class AppMessages extends Context.Service<AppMessages>()(
                 clientId,
               ),
               recipient: draft.to,
+              fallbackRelays:
+                appMessageFallback?.app === draft.app &&
+                appMessageFallback.peer === draft.to
+                  ? writeRelays
+                  : undefined,
               clientId,
               sentAt,
               receipt: (outcome) => new AppMessageReceipt(outcome),

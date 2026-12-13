@@ -6,6 +6,8 @@ An on-chain transfer is a conversation between one Linky user and the on-chain o
 
 Every message is a linkstr [app message](../../linkstr/docs/app-messages.md) on `onchainTransferChannel`, namespace `ONCHAIN_TRANSFER_APP_NAMESPACE` (`linky.onchain-transfer`). Build one with `onchainTransferChannel.draft(to, message)` and enqueue it on the outbox as `{ _tag: "appMessage", draft }`, so it survives going offline; read an `AppMessageReceived` with `onchainTransferChannel.decode(event)`, which is `Option.none()` for another app's message or one the schema rejects. Every message carries `v: 1` and the transfer's `transferId`, an `OnchainTransferId` the user creates with `createId<"OnchainTransfer">()`.
 
+For an operator without a published DM inbox, configure linkstr’s `appMessageFallback` with `onchainTransferChannel.app` and the operator’s fixed public key. Requests and cancellations then use the configured write relays when inbox discovery comes up empty. Include those relays in the operator nprofile when building the on-chain send’s payment request. A verified inbox takes precedence for both commands and payments.
+
 | Message                  | Sent by  | Carries                                                                                                                                              |
 | ------------------------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `OnchainTransferRequest` | user     | `direction`, `amount` (sats the user gets; absent on a receive of any amount), the `feeBasisPoints` the user saw, and per direction the fields below |

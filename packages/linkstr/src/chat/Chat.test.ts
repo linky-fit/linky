@@ -1,3 +1,4 @@
+import { encodeNprofile } from "../identity/codec";
 import { finalizeEvent } from "nostr-tools";
 import { RelayLists } from "../relayLists/RelayLists";
 import { runLinkstr } from "../headless";
@@ -48,6 +49,80 @@ const runWith = <A, E>(
 };
 
 describe("Chat token sends", () => {
+  const payload = PaymentRequestPayloadText.make(
+    JSON.stringify({
+      id: "pay-1",
+      mint: "https://mint.test",
+      unit: "sat",
+      proofs: [{ id: "00ad268c4d1f5826", amount: 8, secret: "s", C: "02ab" }],
+    }),
+  );
+  const paymentRequestNprofile = encodeNprofile(bob.pubkey, [relayB]);
+
+  it("uses only the request's relays without an inbox, even after discovering other hints", async () => {
+    const published: SignedWrapEvent[] = [];
+    const reads: RelayUrl[] = [];
+    const extra = RelayUrl.make("wss://hint.test");
+    const result = await runLinkstr(
+      {
+        secretKey: alice.secretKey,
+        readRelays: [relayA],
+        writeRelays: [relayA],
+        dmRelays: [relayA],
+        transport: stubWrapTransport(published, () => true, {
+          fetch: (relay) => {
+            reads.push(relay);
+            return Effect.succeed([]);
+          },
+        }),
+      },
+      Effect.gen(function* () {
+        const chat = yield* Chat;
+        yield* (yield* RelayLists).fetchPeerPreferences(bob.pubkey, [extra]);
+        const target = encodeNprofile(bob.pubkey, [
+          "ws://localhost:9000",
+          "ws://unsafe.test",
+          relayB,
+          relayB,
+        ]);
+        expect(
+          yield* chat.resolvePaymentRequestRelays(bob.pubkey, target),
+        ).toEqual([relayB]);
+        const receipt = yield* chat.sendToken(
+          new TokenMessageDraft({
+            to: bob.pubkey,
+            token: payload,
+            paymentRequestNprofile: target,
+          }),
+        );
+        for (const draft of [
+          { token: payload, recipientRelays: [relayB] },
+          { token: cashuToken, paymentRequestNprofile },
+          {
+            token: payload,
+            paymentRequestNprofile: encodeNprofile(alice.pubkey, [relayB]),
+          },
+          {
+            token: payload,
+            paymentRequestNprofile: encodeNprofile(bob.pubkey, [
+              "ws://localhost:9000",
+            ]),
+          },
+        ]) {
+          const attempt = yield* Effect.result(
+            chat.sendToken(new TokenMessageDraft({ to: bob.pubkey, ...draft })),
+          );
+          expect(Result.isFailure(attempt)).toBe(true);
+        }
+        return receipt;
+      }),
+    );
+    expect(reads).toEqual([relayA, extra, relayA, relayB, extra]);
+    expect(result.recipientCopy.acceptedBy).toEqual([relayB]);
+    expect(result.selfCopy.acceptedBy).toEqual([relayA]);
+    expect(published.map(recipientOf)).toEqual([bob.pubkey, alice.pubkey]);
+  });
+
   it("discovers signed inbox and sat mint preferences once and refuses sender-only success", async () => {
     const inbox = RelayUrl.make("wss://inbox.test");
     const write = RelayUrl.make("wss://write.test");
@@ -110,8 +185,25 @@ describe("Chat token sends", () => {
           dmRelays: [inbox],
           satMints: ["https://sat.test"],
         });
+        const chat = yield* Chat;
+        expect(
+          yield* chat.resolvePaymentRequestRelays(
+            bob.pubkey,
+            paymentRequestNprofile,
+          ),
+        ).toEqual([inbox]);
+        const payment = yield* Effect.result(
+          chat.sendToken(
+            new TokenMessageDraft({
+              to: bob.pubkey,
+              token: payload,
+              paymentRequestNprofile,
+            }),
+          ),
+        );
+        expect(Result.isFailure(payment)).toBe(true);
         return yield* Effect.result(
-          (yield* Chat).sendToken(
+          chat.sendToken(
             new TokenMessageDraft({
               to: bob.pubkey,
               token: cashuToken,
@@ -122,7 +214,7 @@ describe("Chat token sends", () => {
       }),
     );
     expect(Result.isFailure(result)).toBe(true);
-    expect(targets).toEqual([inbox]);
+    expect(targets).toEqual([inbox, inbox]);
     expect(reads).toEqual([relayA, relayB, write]);
   });
 
@@ -162,14 +254,6 @@ describe("Chat token sends", () => {
   it("sends a NUT-18 payload as one recipient wrap on the write relays and the request's relays", async () => {
     const published: Array<SignedWrapEvent> = [];
     const nprofileRelay = RelayUrl.make("wss://payee-inbox.test");
-    const payload = PaymentRequestPayloadText.make(
-      JSON.stringify({
-        id: "pay-1",
-        mint: "https://mint.test",
-        unit: "sat",
-        proofs: [{ id: "00ad268c4d1f5826", amount: 8, secret: "s", C: "02ab" }],
-      }),
-    );
     const exit = await runWith(
       stubWrapTransport(published),
       Effect.gen(function* () {

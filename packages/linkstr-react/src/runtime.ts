@@ -30,6 +30,7 @@ export const linkstrRuntimeAtom = Atom.runtime((get) => {
             linkstrServices({
               secretKey: config.secretKey,
               dmRelays: config.dmRelays,
+              appMessageFallback: config.appMessageFallback,
               readRelays: config.readRelays,
               writeRelays: config.writeRelays,
               // Both decorators are transparent taps over the same raw transport:

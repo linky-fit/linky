@@ -104,12 +104,14 @@ export function PeopleSync() {
         inboxCursors,
         storage: linkstrStorage,
         nostrRelays: config.nostrRelays,
+        onchainOperator: config.onchainOperator,
         inspector: inspecting,
         handledWraps,
       }),
     );
   }, [
     config.nostrRelays,
+    config.onchainOperator,
     handledWraps,
     inboxCursors,
     inspecting,

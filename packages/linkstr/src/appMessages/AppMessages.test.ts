@@ -1,5 +1,8 @@
 import { Effect, Exit, Layer, Option, Result, Schema } from "effect";
 import { ClientId, RelayUrl, RumorId, UnixSeconds } from "../domain/primitives";
+import { runLinkstr } from "../headless";
+import { Chat } from "../chat/Chat";
+import { MessageText, TextMessageDraft } from "../chat/domain";
 import { decodeWrapEvent } from "../inbox/decodeWrapEvent";
 import {
   hasPushMarker,
@@ -58,6 +61,54 @@ const record = {
 } as const;
 
 describe("AppMessages.send", () => {
+  it("allows only the configured app and peer to use write relays without an inbox", async () => {
+    const write = RelayUrl.make("wss://write.test");
+    const targets: RelayUrl[] = [];
+    await runLinkstr(
+      {
+        secretKey: alice.secretKey,
+        readRelays: [relay],
+        writeRelays: [write],
+        dmRelays: [relay],
+        appMessageFallback: { app, peer: bob.pubkey },
+        transport: stubWrapTransport(
+          [],
+          (_, target) => {
+            targets.push(target);
+            return true;
+          },
+          { fetch: () => Effect.succeed([]) },
+        ),
+      },
+      Effect.gen(function* () {
+        const messages = yield* AppMessages;
+        const other = appMessageChannel(
+          AppNamespace.make("other"),
+          PaymentRecord,
+        );
+        yield* messages.send(channel.draft(bob.pubkey, record));
+        for (const draft of [
+          other.draft(bob.pubkey, record),
+          channel.draft(makeIdentity().pubkey, record),
+        ]) {
+          expect(
+            Result.isFailure(yield* Effect.result(messages.send(draft))),
+          ).toBe(true);
+        }
+        const dm = yield* Effect.result(
+          (yield* Chat).sendText(
+            new TextMessageDraft({
+              to: bob.pubkey,
+              content: MessageText.make("support"),
+            }),
+          ),
+        );
+        expect(Result.isFailure(dm)).toBe(true);
+      }),
+    );
+    expect(targets).toEqual([write]);
+  });
+
   it("wraps the channel's JSON once, to the recipient only, and the recipient decodes it typed", async () => {
     const published: Array<SignedWrapEvent> = [];
     const exit = await runWith(

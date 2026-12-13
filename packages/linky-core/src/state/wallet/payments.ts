@@ -28,7 +28,6 @@ import {
   decodeNpub,
   ClientId,
   type PaymentNoticeContext,
-  type RelayUrl,
 } from "@linky-fit/linkstr";
 import { Array as Arr, Exit, Option, Predicate, Result } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -373,7 +372,10 @@ export interface PaymentsDeps {
   >;
   readonly linkstr: Pick<
     LinkstrCommands,
-    "enqueueOutbox" | "sendPaymentNotice" | "fetchPeerPreferences"
+    | "enqueueOutbox"
+    | "sendPaymentNotice"
+    | "fetchPeerPreferences"
+    | "resolvePaymentRequestRelays"
   >;
   readonly logPaymentEvent: PaymentLog["logPaymentEvent"];
   /** See `AppConfig.lnurlProxyOrigin`. */
@@ -787,7 +789,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
     readonly currentNpub: string;
     readonly paymentNoticeContext?: PaymentNoticeContext | undefined;
     readonly paymentNoticeOfferId?: string | undefined;
-    readonly recipientRelays?: ReadonlyArray<RelayUrl>;
+    readonly paymentRequestNprofile?: string;
     readonly replyContext?: ReplyContext | null | undefined;
   }) => {
     const { chat } = deps;
@@ -817,8 +819,8 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         ? { paymentNoticeOfferId: args.paymentNoticeOfferId }
         : {}),
       pendingMessageId: null,
-      ...(args.recipientRelays
-        ? { recipientRelays: args.recipientRelays }
+      ...(args.paymentRequestNprofile
+        ? { paymentRequestNprofile: args.paymentRequestNprofile }
         : {}),
       ...(args.replyContext ? { replyContext: args.replyContext } : {}),
       sendPaymentNotice: deps.linkstr.sendPaymentNotice,
@@ -1172,6 +1174,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
   ):
     | {
         readonly _tag: "Nostr";
+        readonly nprofile: string;
         readonly contactId: ContactId;
         readonly contactNpub: string;
         readonly currentNpub: string;
@@ -1192,10 +1195,11 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       if (!currentNsec || !currentNpub) return { _tag: "MissingIdentity" };
       const contactNpub = (recipient.npub ?? "").trim();
       const parsedContactId = ContactId.fromUnknown(recipient.id);
-      if (!decodeNpub(contactNpub) || !parsedContactId.ok)
+      if (!request.transportNprofile || !parsedContactId.ok)
         return { _tag: "InvalidContact" };
       return {
         _tag: "Nostr",
+        nprofile: request.transportNprofile,
         contactId: parsedContactId.value,
         contactNpub,
         currentNpub,
@@ -1272,12 +1276,12 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       const peer = decodeNpub(transport.contactNpub);
       if (!peer || peer !== request.transportPubkeyHex)
         return { _tag: "InvalidContact" };
-      const prefs = await deps.linkstr.fetchPeerPreferences(
+      const relays = await deps.linkstr.resolvePaymentRequestRelays(
         peer,
-        request.transportRelays,
+        transport.nprofile,
       );
-      if (Exit.isFailure(prefs)) return NETWORK_FAILURE;
-      if (!prefs.value.dmRelays.length) return { _tag: "MissingInbox" };
+      if (Exit.isFailure(relays)) return NETWORK_FAILURE;
+      if (!relays.value.length) return { _tag: "MissingInbox" };
       if (!isAuthorized()) return { _tag: "AuthorizationChanged" };
     }
 
@@ -1387,7 +1391,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
               contactId: transport.contactId,
               contactNpub: transport.contactNpub,
               currentNpub: transport.currentNpub,
-              recipientRelays: request.transportRelays,
+              paymentRequestNprofile: transport.nprofile,
               replyContext,
             });
             if (publishing.hasPendingMessages) {

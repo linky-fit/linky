@@ -3,7 +3,7 @@ import { AppData } from "./appData/AppData";
 import { AppMessages } from "./appMessages/AppMessages";
 import { BankOffers } from "./bankOffers/BankOffers";
 import { Chat } from "./chat/Chat";
-import type { NostrSecretKey, RelayUrl } from "./domain/primitives";
+import type { NostrSecretKey } from "./domain/primitives";
 import { HandledWrapStore } from "./inbox/HandledWrapStore";
 import { InboxCursorStore } from "./inbox/InboxCursorStore";
 import { WrapInbox } from "./inbox/WrapInbox";
@@ -21,14 +21,10 @@ import { RelayLists } from "./relayLists/RelayLists";
 import { SeenReceipts } from "./seenReceipts/SeenReceipts";
 import { LinkstrIdentity } from "./services/LinkstrIdentity";
 import type { NostrTransport } from "./services/NostrTransport";
-import { RelayPolicy } from "./services/RelayPolicy";
+import { RelayPolicy, type RelayPolicyService } from "./services/RelayPolicy";
 
-export interface LinkstrServicesConfig {
+export interface LinkstrServicesConfig extends RelayPolicyService {
   readonly secretKey: NostrSecretKey;
-  /** Enables NIP-17 peer discovery and sets the inbox for self copies. */
-  readonly dmRelays?: ReadonlyArray<RelayUrl> | undefined;
-  readonly readRelays: ReadonlyArray<RelayUrl>;
-  readonly writeRelays: ReadonlyArray<RelayUrl>;
   /**
    * Taken as-is: the composition root decorates it first (inspector/health
    * taps, test fakes) when it wants observability.
@@ -82,6 +78,7 @@ export const linkstrServices = (config: LinkstrServicesConfig) =>
         LinkstrIdentity.fromSecretKey(config.secretKey),
         RelayPolicy.fixed({
           dmRelays: config.dmRelays,
+          appMessageFallback: config.appMessageFallback,
           readRelays: config.readRelays,
           writeRelays: config.writeRelays,
         }),

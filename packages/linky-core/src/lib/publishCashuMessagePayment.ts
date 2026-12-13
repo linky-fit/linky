@@ -13,7 +13,6 @@ import type {
   EnqueueReceipt,
   PaymentNoticeContext,
   PaymentNoticeReceipt,
-  RelayUrl,
 } from "@linky-fit/linkstr";
 import type { EnqueueOutboxInput } from "@linky-fit/linkstr-react";
 import { Cause, Result, Exit, Option, Schema } from "effect";
@@ -61,8 +60,7 @@ interface PublishCashuMessagePaymentArgs {
   paymentNoticeContext?: PaymentNoticeContext;
   paymentNoticeOfferId?: string;
   pendingMessageId: string | null;
-  /** Discovery hints from a NUT-18 payment request. */
-  recipientRelays?: readonly RelayUrl[];
+  paymentRequestNprofile?: string;
   replyContext?: ReplyContext | null;
   sendPaymentNotice: SendPaymentNotice;
   updateLocalNostrMessage: UpdateLocalNostrMessage;
@@ -141,7 +139,7 @@ export const publishCashuMessagePayment = async ({
   paymentNoticeContext,
   paymentNoticeOfferId,
   pendingMessageId,
-  recipientRelays = [],
+  paymentRequestNprofile,
   replyContext,
   sendPaymentNotice,
   updateLocalNostrMessage,
@@ -235,9 +233,7 @@ export const publishCashuMessagePayment = async ({
           to: contactPublicKey,
           token: token.success,
           clientId,
-          ...(recipientRelays.length > 0
-            ? { recipientRelays: [...recipientRelays] }
-            : {}),
+          paymentRequestNprofile,
           ...(replyTo === undefined ? {} : { replyTo }),
           ...(root === undefined ? {} : { root }),
         });
