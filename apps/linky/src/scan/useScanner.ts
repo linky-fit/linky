@@ -1,45 +1,43 @@
 import { RegistryContext, useAtomSet } from "@linky-fit/linkstr-react";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
-import { isAnimatedQrFrame } from "@linky-fit/linky-core/lib/animatedQr";
-import { scannedTextKind } from "@linky-fit/linky-core/lib/scannedTextKind";
 import {
-  SCAN_DIAGNOSTICS_START,
-  scanDiagnosticsAtom,
-  scanEntryPointAtom,
-  scanIsOpenAtom,
-  type ScanEntryPoint,
-} from "@linky-fit/linky-core/state/shell/scan";
+  getInspectorEmissionEnabled,
+  reportAppLog,
+} from "@linky-fit/linky-core/inspector";
+import {
+  isAnimatedQrFrame,
+  scannedTextKind,
+} from "@linky-fit/linky-core/lib/misc";
+import * as SSh from "@linky-fit/linky-core/state/shell";
 import { Atom } from "effect/reactivity";
 import { useContext, useMemo, useRef } from "react";
-import { readClipboardText } from "../contacts/clipboard";
+import { readClipboardText } from "../contacts/helpers";
 import { pickScanImage } from "./pickScanImage";
-
+export interface ContactScanTarget {
+  readonly add: (identifier: string) => Promise<void>;
+}
+export const contactScanTargetAtom = Atom.keepAlive(
+  Atom.make<ContactScanTarget | null>(null),
+);
 export interface ScanCameras {
   readonly ids: readonly string[];
   readonly current: string | null;
 }
-
 export interface ScanCameraProps {
   readonly active: boolean;
   readonly onCode: (value: string) => Promise<boolean>;
   readonly deviceId: string | null;
   readonly onCameras: (cameras: ScanCameras) => void;
 }
-
 export interface ScanCameraChoice extends ScanCameras {
   readonly preferred: string | null;
 }
-
 export type ScanSource = "camera" | "image" | "paste";
-
 export interface ScanOpening {
-  readonly entryPoint: ScanEntryPoint;
+  readonly entryPoint: SSh.ScanEntryPoint;
   readonly deliver: (text: string, source: ScanSource) => Promise<boolean>;
   readonly close: () => void;
 }
-
 const NO_CAMERA: ScanCameraChoice = { ids: [], current: null, preferred: null };
 export const scanCameraAtom = Atom.keepAlive(
   Atom.make<ScanCameraChoice>(NO_CAMERA),
@@ -47,18 +45,16 @@ export const scanCameraAtom = Atom.keepAlive(
 export const scanOpeningAtom = Atom.keepAlive(
   Atom.make<ScanOpening | null>(null),
 );
-
 const nextCamera = (c: ScanCameraChoice): ScanCameraChoice => {
   if (c.ids.length < 2) return c;
   const i = c.ids.findIndex((id) => id === c.current);
   const next = c.ids[i < 0 ? 0 : (i + 1) % c.ids.length];
   return next === undefined ? c : { ...c, preferred: next };
 };
-
 const reportScanned = (
   text: string,
   source: ScanSource,
-  entryPoint: ScanEntryPoint | null,
+  entryPoint: SSh.ScanEntryPoint | null,
 ): void => {
   if (!getInspectorEmissionEnabled()) return;
   const kind = scannedTextKind(text);
@@ -68,10 +64,9 @@ const reportScanned = (
     payload: { kind, source, entryPoint },
   });
 };
-
 const createOpening = (
-  entryPoint: ScanEntryPoint,
-  handle: (text: string, entryPoint: ScanEntryPoint) => Promise<void>,
+  entryPoint: SSh.ScanEntryPoint,
+  handle: (text: string, entryPoint: SSh.ScanEntryPoint) => Promise<void>,
 ): ScanOpening => {
   let accepting = true;
   return {
@@ -88,7 +83,6 @@ const createOpening = (
     },
   };
 };
-
 export const useScanner = ({
   handleScannedText,
   pushToast,
@@ -96,28 +90,27 @@ export const useScanner = ({
 }: {
   readonly handleScannedText: (
     text: string,
-    entryPoint?: ScanEntryPoint,
+    entryPoint?: SSh.ScanEntryPoint,
   ) => Promise<void>;
   readonly pushToast: (message: string) => void;
   readonly t: Translate;
 }) => {
   const registry = useContext(RegistryContext);
-  const setOpen = useAtomSet(scanIsOpenAtom);
-  const setEntryPoint = useAtomSet(scanEntryPointAtom);
-  const setDiagnostics = useAtomSet(scanDiagnosticsAtom);
+  const setOpen = useAtomSet(SSh.scanIsOpenAtom);
+  const setEntryPoint = useAtomSet(SSh.scanEntryPointAtom);
+  const setDiagnostics = useAtomSet(SSh.scanDiagnosticsAtom);
   const setCamera = useAtomSet(scanCameraAtom);
   const picking = useRef(false);
-
   return useMemo(() => {
     const reset = () => {
-      setDiagnostics(SCAN_DIAGNOSTICS_START);
+      setDiagnostics(SSh.SCAN_DIAGNOSTICS_START);
       setCamera(NO_CAMERA);
     };
     const endOpening = () => {
       registry.get(scanOpeningAtom)?.close();
       registry.set(scanOpeningAtom, null);
     };
-    const open = (next: ScanEntryPoint) => {
+    const open = (next: SSh.ScanEntryPoint) => {
       endOpening();
       reset();
       registry.set(scanOpeningAtom, createOpening(next, handleScannedText));
@@ -154,7 +147,7 @@ export const useScanner = ({
       openReceiveScan: () => open("receive"),
       openScan: () => open("contacts"),
       openWalletScan: () => open("send"),
-      pasteScanValue: async (entryPoint?: ScanEntryPoint) => {
+      pasteScanValue: async (entryPoint?: SSh.ScanEntryPoint) => {
         const opening =
           entryPoint === undefined ? registry.get(scanOpeningAtom) : null;
         const text = (await readClipboardText()).trim();

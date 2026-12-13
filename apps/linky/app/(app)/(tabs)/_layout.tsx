@@ -4,9 +4,7 @@ import { useCallback, useMemo } from "react";
 import { useResolvedColorMode } from "../../../src/colorMode";
 import { isTab } from "../../../src/navigation/routes";
 import { AppTabBar } from "../../../src/shell/Navigation";
-
 export const unstable_settings = { initialRouteName: "wallet" };
-
 /** The main sections; back on one of them leaves the app instead of visiting another. */
 export default function TabsLayout() {
   const { wide } = useMedia();

@@ -1,69 +1,47 @@
 import { translations } from "@linky-fit/linky-core/i18n/index";
-import { readStoredLang } from "@linky-fit/linky-core/utils/lang";
-import {
-  Button,
-  CodeBlock,
-  Disclosure,
-  Image,
-  Row,
-  Screen,
-  ScrollView,
-  Stack,
-  Text,
-  UIProvider,
-} from "@linky-fit/ui";
+import { readStoredLang } from "@linky-fit/linky-core/utils";
+import * as UI from "@linky-fit/ui";
 import { useState } from "react";
 import { useColorScheme } from "react-native";
 import type { BootStatus } from "./bootStatus";
 import { readColorModePreference } from "./colorMode";
-import { getErrorName } from "./platform/benignErrors.web";
+import { getErrorName } from "./platform/browserBoot.web";
+import * as BootG from "./platform/bootGuard";
+import * as BootH from "./platform/bootHelpers.web";
 import {
-  clearCacheAndReload,
-  continueInTemporarySession,
-  downloadBootDiagnostics,
-  formatBootError,
-  getBootDiagnosticSnapshot,
-} from "./platform/bootGuard";
-import {
-  bootErrorText,
-  evoluBootText,
-  temporarySessionText,
-} from "./platform/bootText.web";
-import { getPrimaryBrowserLanguage } from "./platform/browserLanguage.web";
-import { localStorageKv } from "./platform/browserStorage.web";
-
+  getPrimaryBrowserLanguage,
+  localStorageKv,
+} from "./platform/browserStorage.web";
 export function RenderFailure({ error }: { readonly error: unknown }) {
   const systemMode = useColorScheme() === "dark" ? "dark" : "light";
   const pref = readColorModePreference(localStorageKv);
   const text =
     translations[readStoredLang(localStorageKv, getPrimaryBrowserLanguage())];
   return (
-    <UIProvider mode={pref === "auto" ? systemMode : pref}>
-      <ScrollView height="100%" backgroundColor="$background">
-        <Stack padding="$xxxl">
-          <Text variant="heading" role="heading">
+    <UI.UIProvider mode={pref === "auto" ? systemMode : pref}>
+      <UI.ScrollView height="100%" backgroundColor="$background">
+        <UI.Stack padding="$xxxl">
+          <UI.Text variant="heading" role="heading">
             {text.appCrashed}
-          </Text>
-          <CodeBlock>{formatBootError(error)}</CodeBlock>
-          <Row flexWrap="wrap" gap="$sm">
-            <Button onPress={() => void downloadBootDiagnostics()}>
+          </UI.Text>
+          <UI.CodeBlock>{BootG.formatBootError(error)}</UI.CodeBlock>
+          <UI.Row flexWrap="wrap" gap="$sm">
+            <UI.Button onPress={() => void BootG.downloadBootDiagnostics()}>
               {text.downloadBootDiagnostics}
-            </Button>
-            <Button variant="secondary" onPress={clearCacheAndReload}>
+            </UI.Button>
+            <UI.Button variant="secondary" onPress={BootG.clearCacheAndReload}>
               {text.reloadApp}
-            </Button>
-          </Row>
-        </Stack>
-      </ScrollView>
-    </UIProvider>
+            </UI.Button>
+          </UI.Row>
+        </UI.Stack>
+      </UI.ScrollView>
+    </UI.UIProvider>
   );
 }
-
 const ACCOUNT_KEY_ERRORS = new Set([
   "AppMnemonicUnreadable",
   "InvalidAppMnemonic",
 ]);
-
 function Message({
   title,
   body,
@@ -76,30 +54,31 @@ function Message({
   readonly busy?: boolean;
 }) {
   return (
-    <Screen
+    <UI.Screen
       flex={1}
       justifyContent="center"
       alignItems="center"
       gap="$md"
       {...(busy ? { role: "status" } : {})}
     >
-      <Text variant="title" role="heading" textAlign="center">
+      <UI.Text variant="title" role="heading" textAlign="center">
         {title}
-      </Text>
-      <Text color="$colorSubtle" textAlign="center" maxWidth={480}>
+      </UI.Text>
+      <UI.Text color="$colorSubtle" textAlign="center" maxWidth={480}>
         {body}
-      </Text>
-      {action ? <Button onPress={action.onPress}>{action.label}</Button> : null}
-    </Screen>
+      </UI.Text>
+      {action ? (
+        <UI.Button onPress={action.onPress}>{action.label}</UI.Button>
+      ) : null}
+    </UI.Screen>
   );
 }
-
 function StorageIssueScreen({
   status,
 }: {
   readonly status: Extract<BootStatus, { readonly _tag: "StorageIssue" }>;
 }) {
-  const text = temporarySessionText(status.issue, navigator.language);
+  const text = BootH.temporarySessionText(status.issue, navigator.language);
   const [chosen, setChosen] = useState(false);
   return (
     <Message
@@ -117,10 +96,9 @@ function StorageIssueScreen({
     />
   );
 }
-
 function BootFailure({ error }: { readonly error: unknown }) {
-  const text = bootErrorText(navigator.language);
-  const snapshot = getBootDiagnosticSnapshot();
+  const text = BootH.bootErrorText(navigator.language);
+  const snapshot = BootG.getBootDiagnosticSnapshot();
   const [leaving, setLeaving] = useState(false);
   const errorName = getErrorName(error);
   const offersTemp =
@@ -133,35 +111,37 @@ function BootFailure({ error }: { readonly error: unknown }) {
     }
   };
   return (
-    <Screen flex={1} gap="$md">
-      <Text variant="heading" role="heading">
+    <UI.Screen flex={1} gap="$md">
+      <UI.Text variant="heading" role="heading">
         {text.title}
-      </Text>
-      <Text variant="label">{`${text.stage}: ${snapshot.currentStage}`}</Text>
-      <CodeBlock>{formatBootError(error)}</CodeBlock>
-      <Disclosure title={text.details}>
-        <CodeBlock>{JSON.stringify(snapshot, null, 2)}</CodeBlock>
-      </Disclosure>
+      </UI.Text>
+      <UI.Text variant="label">{`${text.stage}: ${snapshot.currentStage}`}</UI.Text>
+      <UI.CodeBlock>{BootG.formatBootError(error)}</UI.CodeBlock>
+      <UI.Disclosure title={text.details}>
+        <UI.CodeBlock>{JSON.stringify(snapshot, null, 2)}</UI.CodeBlock>
+      </UI.Disclosure>
       {offersTemp ? (
-        <Text color="$colorSubtle">{text.temporaryDescription}</Text>
+        <UI.Text color="$colorSubtle">{text.temporaryDescription}</UI.Text>
       ) : null}
-      <Stack flexDirection="row" flexWrap="wrap" gap="$sm">
+      <UI.Stack flexDirection="row" flexWrap="wrap" gap="$sm">
         {offersTemp ? (
-          <Button onPress={leave(continueInTemporarySession)}>
+          <UI.Button onPress={leave(BootG.continueInTemporarySession)}>
             {text.temporary}
-          </Button>
+          </UI.Button>
         ) : null}
-        <Button onPress={() => void downloadBootDiagnostics()}>
+        <UI.Button onPress={() => void BootG.downloadBootDiagnostics()}>
           {text.download}
-        </Button>
-        <Button variant="secondary" onPress={leave(clearCacheAndReload)}>
+        </UI.Button>
+        <UI.Button
+          variant="secondary"
+          onPress={leave(BootG.clearCacheAndReload)}
+        >
           {text.reload}
-        </Button>
-      </Stack>
-    </Screen>
+        </UI.Button>
+      </UI.Stack>
+    </UI.Screen>
   );
 }
-
 export function BootNotice({
   status,
 }: {
@@ -169,7 +149,7 @@ export function BootNotice({
 }) {
   if (status._tag === "Booting")
     return (
-      <Screen
+      <UI.Screen
         flex={1}
         justifyContent="center"
         alignItems="center"
@@ -177,16 +157,21 @@ export function BootNotice({
         role="status"
         testID="boot-loading"
       >
-        <Image src="/icon-animated.svg" alt="Linky" width={220} height={220} />
-        <Text variant="caption" opacity={0.85}>
+        <UI.Image
+          src="/icon-animated.svg"
+          alt="Linky"
+          width={220}
+          height={220}
+        />
+        <UI.Text variant="caption" opacity={0.85}>
           Loading…
-        </Text>
-      </Screen>
+        </UI.Text>
+      </UI.Screen>
     );
   if (status._tag === "StorageIssue")
     return <StorageIssueScreen status={status} />;
   if (status._tag === "Failed") return <BootFailure error={status.error} />;
-  const text = evoluBootText(navigator.language);
+  const text = BootH.evoluBootText(navigator.language);
   return status._tag === "MovingData" ? (
     <Message title={text.movingTitle} body={text.movingDescription} busy />
   ) : (

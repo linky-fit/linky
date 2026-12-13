@@ -15,7 +15,6 @@ import "@formatjs/intl-relativetimeformat/locale-data/de.js";
 import "@formatjs/intl-relativetimeformat/locale-data/en.js";
 import "@formatjs/intl-relativetimeformat/locale-data/pt.js";
 import "@formatjs/intl-relativetimeformat/locale-data/sk.js";
-
 // Hermes has no Web Crypto; identity's PBKDF2 and slip39-ts (through uncrypto, at load) need crypto.subtle.
 install();
 installPolyfills();

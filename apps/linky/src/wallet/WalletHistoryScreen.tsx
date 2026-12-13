@@ -1,1 +1,0 @@
-export { WalletHistoryScreen } from "./screens";

@@ -1,13 +1,12 @@
 import * as LS from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { AtomRegistry } from "@linky-fit/linkstr-react";
-import { useBankPaymentOffers } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
-import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
-import { bankPaymentOfferMessagesAtom } from "@linky-fit/linky-core/state/messages/bankOffers";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
-import { createLinkyBankPaymentOfferEvent as mkEvent } from "@linky-fit/linky-core/testing/bankPaymentOfferEvent";
-import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import { useBankPaymentOffers } from "@linky-fit/linky-core/react/messages";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts";
+import { bankPaymentOfferMessagesAtom } from "@linky-fit/linky-core/state/messages";
+import { platformAtom, sessionAtom } from "@linky-fit/linky-core/state/session";
+import { createLinkyBankPaymentOfferEvent as mkEvent } from "@linky-fit/linky-core/testing/index";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/utils";
 import { decodeBankPaymentOffer } from "@linky-fit/proxy-payment";
 import { Exit } from "effect";
 import { IDBFactory } from "fake-indexeddb";
@@ -17,8 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, unmountAll } from "../../test/render";
 import { signedInSession, testPlatformPorts } from "../../test/webAppRegistry";
 import { makeWebLocks } from "../../test/webLocks";
-import * as Storage from "../platform/browserBankPaymentOfferStorage.web";
-
+import * as Storage from "../platform/browserStorage.web";
 const { sendMock } = vi.hoisted(() => ({
   sendMock:
     vi.fn<
@@ -29,7 +27,7 @@ vi.mock("@linky-fit/linkstr-react", async (orig) => ({
   ...(await orig<typeof import("@linky-fit/linkstr-react")>()),
   useLinkstrCommands: () => ({ sendBankOffer: sendMock }),
 }));
-
+const eq = (a: unknown, b: unknown) => expect(a).toEqual(b);
 const owner = makeIdentity();
 const [O, R, S] = [owner.pubkey, makeIdentity().pubkey, makeIdentity().pubkey];
 const OID = LS.BankOfferId.make("offer-1");
@@ -47,7 +45,6 @@ let seq = 0;
 const rid = () => LS.RumorId.make((++seq).toString(16).padStart(64, "0"));
 type Spec = readonly [LS.BankOfferStatus, LS.Pubkey?, number?];
 const BOTH: readonly Spec[] = [["offered"], ["offered", S]];
-
 const snap = ([status, peer = R, sentAt = NOW]: Spec) => {
   const ts = LS.UnixSeconds.make(sentAt);
   const f = {
@@ -72,14 +69,12 @@ const snap = ([status, peer = R, sentAt = NOW]: Spec) => {
     ? new LS.OwnBankOfferSnapshotConfirmed({ ...f, to: peer })
     : new LS.BankOfferSnapshotReceived({ ...f, from: peer });
 };
-
 const del = (h: string) =>
   new LS.WrapDelivery({
     acceptedBy: [],
     rejectedBy: [],
     wrapId: LS.WrapId.make(h.repeat(32)),
   });
-
 const receipt = (d: LS.BankOfferDraft) => {
   const sentAt = d.sentAt ?? LS.UnixSeconds.make(Math.floor(Date.now() / 1000));
   const clientId = d.clientId ?? LS.ClientId.make("sent-client");
@@ -104,8 +99,13 @@ const receipt = (d: LS.BankOfferDraft) => {
     }).content,
   });
 };
-
-const setup = async () => {
+const setup = async (rem = false) => {
+  if (rem)
+    await Storage.rememberBankPaymentOfferSpdPayload({
+      offerId: OID,
+      ownerPubkey: O,
+      spdPayload: SPD,
+    });
   let val: ReturnType<typeof useBankPaymentOffers> | undefined;
   const nsec = nip19.nsecEncode(owner.secretKey);
   const reg = AtomRegistry.make({
@@ -140,7 +140,6 @@ const setup = async () => {
     return { ...val, msgs: reg.get(bankPaymentOfferMessagesAtom) };
   };
 };
-
 // fake-indexeddb runs on real macrotasks, which fake timers leave alone.
 const settle = () =>
   act(async () => {
@@ -157,20 +156,13 @@ const push = async (
   );
   if (wait) await settle();
 };
-const tick30s = async () => {
-  await act(async () => vi.advanceTimersByTimeAsync(30_000));
-  await settle();
-};
-const remember = () =>
-  Storage.rememberBankPaymentOfferSpdPayload({
-    offerId: OID,
-    ownerPubkey: O,
-    spdPayload: SPD,
-  });
+const tick30s = async () => (
+  await act(async () => vi.advanceTimersByTimeAsync(30_000)),
+  await settle()
+);
 const pairs = () => sendMock.mock.calls.map(([d]) => [d.status, d.to]);
 const statuses = (c: Awaited<ReturnType<typeof setup>>) =>
   c().msgs.map((m) => decodeBankPaymentOffer(m.content)?.status);
-
 describe("useBankPaymentOffers", () => {
   beforeEach(() => {
     vi.useFakeTimers({
@@ -191,13 +183,14 @@ describe("useBankPaymentOffers", () => {
     });
     sendMock.mockImplementation(async (d) => Exit.succeed(receipt(d)));
   });
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-    sendMock.mockReset();
-    localStorage.clear();
-  });
-
+  afterEach(
+    () => (
+      vi.useRealTimers(),
+      vi.unstubAllGlobals(),
+      sendMock.mockReset(),
+      localStorage.clear()
+    ),
+  );
   it("ignores persisted chat snapshots after reload", async () => {
     const forged: LocalNostrMessage = {
       contactId: "contact-1",
@@ -218,17 +211,19 @@ describe("useBankPaymentOffers", () => {
       wrapId: "wrap-1",
     };
     const cur = await setup();
-    expect(cur().msgs).toEqual([]);
-    expect(cur().getBankPaymentOfferForSettlement(forged)).toBeNull();
+    eq(
+      [cur().msgs, cur().getBankPaymentOfferForSettlement(forged)],
+      [[], null],
+    );
     await act(async () => {
       for (const s of ["settled", "bank_details_sent"] as const)
-        expect(
+        eq(
           await cur().respondToBankPaymentOfferWithGroupState(forged, s),
-        ).toBe(false);
+          false,
+        );
     });
     expect(sendMock).not.toHaveBeenCalled();
   });
-
   it("settles only the current authenticated thread of the signed-in offerer", async () => {
     const cur = await setup();
     const get = (m: LocalNostrMessage) =>
@@ -241,43 +236,43 @@ describe("useBankPaymentOffers", () => {
     const [paid] = cur().msgs;
     if (!paid) throw new Error("missing paid offer");
     expect(get(paid)).toMatchObject({ peer: R, status: "bank_paid" });
-    expect(
+    eq(
       get({ ...paid, content: paid.content.replace("250", "25000") })
         ?.amountText,
-    ).toBe("250 Kč");
-    expect(get({ ...paid, contactId: "contact-2" })).toBeNull();
+      "250 Kč",
+    );
+    eq(get({ ...paid, contactId: "contact-2" }), null);
     await push(cur, [["canceled", R, NOW + 1]], false);
-    expect(get(paid)).toBeNull();
-    expect(cur().isBankPaymentOfferCanceled(OID)).toBe(true);
+    eq([get(paid), cur().isBankPaymentOfferCanceled(OID)], [null, true]);
   });
-
   it("sends bank details once and tells the other recipient", async () => {
-    await remember();
-    const cur = await setup();
+    const cur = await setup(true);
     await push(cur, [...BOTH, ["accepted"]]);
-    expect(pairs()).toEqual([
+    eq(pairs(), [
       ["bank_details_sent", R],
       ["accepted_by_other", S],
     ]);
-    expect(sendMock.mock.calls[0]?.[0].spdPayload).toBe(SPD);
-    const rec = await Storage.readBankPaymentOfferSpdRecord({
-      offerId: OID,
-      ownerPubkey: O,
-    });
-    expect(rec?.pin).toEqual({ delivered: true, peer: R });
-    expect(statuses(cur)).toEqual(DONE);
+    eq(sendMock.mock.calls[0]?.[0].spdPayload, SPD);
+    eq(
+      (
+        await Storage.readBankPaymentOfferSpdRecord({
+          offerId: OID,
+          ownerPubkey: O,
+        })
+      )?.pin,
+      { delivered: true, peer: R },
+    );
+    eq(statuses(cur), DONE);
     await tick30s();
     expect(sendMock).toHaveBeenCalledTimes(2);
   });
-
   it("pins the first attempted recipient across failure, reorder, and reload", async () => {
-    await remember();
     sendMock.mockImplementation(async (d) =>
       d.status === "bank_details_sent"
         ? Exit.fail(new Error("acknowledgment lost"))
         : Exit.succeed(receipt(d)),
     );
-    const cur = await setup();
+    const cur = await setup(true);
     await push(cur, [...BOTH, ["accepted", R, NOW + 2]]);
     await push(cur, [["accepted", S, NOW + 1]]);
     const attempts = () =>
@@ -285,8 +280,7 @@ describe("useBankPaymentOffers", () => {
         .filter(([d]) => d.status === "bank_details_sent")
         .map(([d]) => d.to);
     expect(attempts().length).toBeGreaterThan(0);
-    expect(new Set(attempts())).toEqual(new Set([R]));
-
+    eq(new Set(attempts()), new Set([R]));
     await unmountAll();
     const reloaded = await setup();
     await push(
@@ -297,11 +291,9 @@ describe("useBankPaymentOffers", () => {
     sendMock.mockImplementation(async (d) => Exit.succeed(receipt(d)));
     await settle();
     await tick30s();
-    expect(new Set(attempts())).toEqual(new Set([R]));
-    expect(statuses(reloaded)).toEqual(DONE);
+    eq([new Set(attempts()), statuses(reloaded)], [new Set([R]), DONE]);
   });
-
-  const noSend: readonly (readonly [string, boolean, readonly Spec[]])[] = [
+  it.each([
     [
       "ignores legacy sent markers without detailsSent",
       true,
@@ -312,8 +304,7 @@ describe("useBankPaymentOffers", () => {
       false,
       [...BOTH, ["accepted"]],
     ],
-  ];
-  it.each(noSend)("%s", async (_name, legacy, specs) => {
+  ] as const)("%s", async (_name, legacy, specs) => {
     if (legacy)
       localStorage.setItem(
         "linky.bank_payment_offer_spd.v1.offer-1",
@@ -329,9 +320,12 @@ describe("useBankPaymentOffers", () => {
     await tick30s();
     expect(sendMock).not.toHaveBeenCalled();
   });
-
   it("after a crash, resends only to the pinned payer whose self copy landed", async () => {
-    await remember();
+    await Storage.rememberBankPaymentOfferSpdPayload({
+      offerId: OID,
+      ownerPubkey: O,
+      spdPayload: SPD,
+    });
     await Storage.reserveBankPaymentOfferBankDetails({
       offerId: OID,
       ownerPubkey: O,
@@ -344,7 +338,7 @@ describe("useBankPaymentOffers", () => {
       ["accepted", S],
       ["bank_details_sent", S, NOW + 1],
     ]);
-    expect(pairs()).toEqual([
+    eq(pairs(), [
       ["bank_details_sent", S],
       ["accepted_by_other", R],
     ]);

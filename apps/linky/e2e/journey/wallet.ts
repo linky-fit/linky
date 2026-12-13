@@ -7,7 +7,6 @@ import { join } from "node:path";
 import * as nt from "nostr-tools";
 import { unwrapEvent, wrapEvent } from "nostr-tools/nip17";
 import { Relay } from "nostr-tools/relay";
-
 const USAGE =
   "usage: bun run journey wallet <name> balance|topup|send|receive|melt|pay-request|request|whoami ...";
 const env = (k: string) => {

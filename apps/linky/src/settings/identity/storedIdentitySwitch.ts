@@ -1,17 +1,14 @@
 import * as Linkstr from "@linky-fit/linkstr";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector";
 import {
+  type KeyValuePort,
+  type SecretRead,
   SecretsNotSaved,
   type SecretStore,
-} from "@linky-fit/linky-core/platform/identitySecrets";
-import type {
-  KeyValuePort,
-  SecretRead,
-} from "@linky-fit/linky-core/platform/ports";
-import type { NostrIdentitySource } from "@linky-fit/linky-core/state/session/identity";
-import * as K from "@linky-fit/linky-core/utils/constants";
+} from "@linky-fit/linky-core/platform";
+import type { NostrIdentitySource } from "@linky-fit/linky-core/state/session";
+import * as K from "@linky-fit/linky-core/utils";
 import { Schema } from "effect";
-
 export const IDENTITY_SWITCH_PENDING_STORAGE_KEY =
   "linky.nostr_identity_switch_pending";
 const PEND = IDENTITY_SWITCH_PENDING_STORAGE_KEY;
@@ -19,7 +16,6 @@ const NSEC = K.NOSTR_NSEC_STORAGE_KEY;
 const ATT = K.NOSTR_ATTACHED_NSEC_STORAGE_KEY;
 const SRC = K.NOSTR_IDENTITY_SOURCE_STORAGE_KEY;
 const TS = K.NOSTR_IDENTITY_SWITCHED_AT_SEC_STORAGE_KEY;
-
 export interface StoredIdentitySwitch {
   readonly nsec: string;
   readonly source: NostrIdentitySource;
@@ -36,7 +32,6 @@ export type PendingIdentitySwitch =
   | { readonly _tag: "Settled" }
   | { readonly _tag: "Finished"; readonly identity: SyncedIdentityWrite }
   | { readonly _tag: "Unavailable"; readonly cause: string };
-
 const DeviceId = Schema.Struct({
   nsec: Schema.String,
   attached: Schema.NullOr(Schema.String),
@@ -51,7 +46,6 @@ const decodePending = Schema.decodeUnknownOption(
 const SETTLED: PendingIdentitySwitch = { _tag: "Settled" };
 const log = (tag: string, summary: string) =>
   reportAppLog({ tag, summary, payload: {} });
-
 const writeSecret = async (store: SecretStore, key: string, v: string) => {
   await store.writeSet({ [key]: v });
   if ((await store.read(key)) !== v) throw new SecretsNotSaved([key]);
@@ -77,7 +71,6 @@ const writeDevice = async (
   writeKv(kv, SRC, id.source);
   writeKv(kv, TS, id.switchedAt);
 };
-
 const syncedOf = (id: DeviceId): SyncedIdentityWrite | null => {
   const sk = Linkstr.decodeNsec(id.nsec);
   if (sk === null) return null;
@@ -89,7 +82,6 @@ const syncedOf = (id: DeviceId): SyncedIdentityWrite | null => {
     switchedAtSec: Number.isFinite(ts) && ts > 0 ? ts : null,
   };
 };
-
 export const switchStoredIdentity = async (
   store: SecretStore,
   kv: KeyValuePort,
@@ -136,7 +128,6 @@ export const switchStoredIdentity = async (
   await pause();
   if (await sync(synced)) await store.remove(PEND);
 };
-
 export const resolvePendingIdentitySwitch = async (
   read: (key: string) => Promise<SecretRead>,
   store: SecretStore,
@@ -182,7 +173,6 @@ export const resolvePendingIdentitySwitch = async (
   );
   return SETTLED;
 };
-
 export const syncPendingIdentitySwitch = async (
   store: SecretStore,
   identity: SyncedIdentityWrite,

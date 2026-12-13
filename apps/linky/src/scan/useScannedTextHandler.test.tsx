@@ -1,14 +1,16 @@
 import type { LnurlAuthPreview } from "@linky-fit/linkshu";
 import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
-import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
-import type { SiteLoginRequest } from "@linky-fit/linky-core/lib/siteLogin";
+import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/wallet";
+import type { SiteLoginRequest } from "@linky-fit/linky-core/lib/misc";
 import {
   useScannedTextHandler as useCoreScannedTextHandler,
   type UseScannedTextHandlerParams,
-} from "@linky-fit/linky-core/react/wallet/useScannedTextHandler";
-import type { LightningInvoicePayment } from "@linky-fit/linky-core/state/wallet/walletCommands";
-import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
-import { encodeBase64Url } from "@linky-fit/linky-core/utils/base64";
+} from "@linky-fit/linky-core/react/wallet";
+import type { LightningInvoicePayment } from "@linky-fit/linky-core/state/wallet";
+import {
+  type ContactRowLike,
+  encodeBase64Url,
+} from "@linky-fit/linky-core/utils";
 import { bech32 } from "@scure/base";
 import { encode } from "cbor-x";
 import { Effect } from "effect";
@@ -16,7 +18,6 @@ import { act, useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 import { appConfig } from "../platform/config";
-
 const useScannedTextHandler = <T extends ContactRowLike>(
   params: Omit<UseScannedTextHandlerParams<T>, "lnurlProxyOrigin">,
 ) =>
@@ -24,7 +25,6 @@ const useScannedTextHandler = <T extends ContactRowLike>(
     ...params,
     lnurlProxyOrigin: appConfig.lnurlProxyOrigin,
   });
-
 const K1 = "b".repeat(64);
 const LOGIN_URL = `https://example.com/lnurl-auth?tag=login&k1=${K1}&action=login`;
 const encodeLnurl = (url: string) =>
@@ -39,13 +39,11 @@ const lightningInvoice = (amount: number | null) =>
   );
 const cashuRequest = (amount: number) =>
   `creqA${encodeBase64Url(encode({ a: amount, u: "sat", t: [{ t: "post", a: "https://pay.example/request" }] }))}`;
-
 const unmounts: Array<() => Promise<void>> = [];
 afterEach(async () => {
   for (const u of unmounts.splice(0)) await u();
   vi.restoreAllMocks();
 });
-
 const setup = async (autoPayLimit = 0) => {
   const fns = {
     requestLnurlAuthConfirmation: vi.fn<(p: LnurlAuthPreview) => void>(),
@@ -113,7 +111,6 @@ const setup = async (autoPayLimit = 0) => {
     },
   };
 };
-
 describe("useScannedTextHandler", () => {
   it("confirms LNURL-auth without probing withdraw", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
@@ -128,7 +125,6 @@ describe("useScannedTextHandler", () => {
     expect(scan.requestLnurlWithdrawConfirmation).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
-
   it.each([
     ["Cashu payment request", cashuRequest(50)],
     ["Lightning invoice", lightningInvoice(50)],
@@ -141,7 +137,6 @@ describe("useScannedTextHandler", () => {
     expect(scan.payCashuPaymentRequest).not.toHaveBeenCalled();
     expect(scan.payLightningInvoiceWithCashu).not.toHaveBeenCalled();
   });
-
   it.each([1000, 1001, null])(
     "applies auto-pay policy for %s sats",
     async (amount) => {

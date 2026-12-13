@@ -1,10 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 import * as h from "./helpers";
-import { EVOLU_QUOTA_RELAY_URL, EVOLU_RELAY_URL } from "./helpers/stack";
-
 h.test.use({ actionTimeout: 20_000 });
 const addRecoveryRelay = async (p: Page) => {
-  await h.open(p, `evolu-server/${encodeURIComponent(EVOLU_RELAY_URL)}`);
+  await h.open(p, `evolu-server/${encodeURIComponent(h.EVOLU_RELAY_URL)}`);
   await h.cnt(h.btn(p, "Clear Evolu storage"), 0);
   await h.sw(p, "Offline").click();
   const reloadNow = h.btn(p, "Reload now");
@@ -13,7 +11,6 @@ const addRecoveryRelay = async (p: Page) => {
   await h.open(p, "wallet");
   await h.waitForNetworkReady(p);
 };
-
 h.test(
   "adding a relay with capacity syncs quota-rejected token history and spent marks",
   async ({ bootAccount: boot }) => {
@@ -22,7 +19,7 @@ h.test(
       identity: id,
       assets: false,
       serviceWorkers: "allow" as const,
-      setup: (p: Page) => h.setRelays(p, EVOLU_QUOTA_RELAY_URL),
+      setup: (p: Page) => h.setRelays(p, h.EVOLU_QUOTA_RELAY_URL),
     };
     const [src, second] = await Promise.all([
       boot("over quota", opts),
@@ -34,12 +31,7 @@ h.test(
     await h.open(second.page, "wallet/tokens/proofs");
     await h.has(h.availableProofs(second.page), "Available · 512 sat");
     await second.page.close();
-    for (let i = 0; i < 12; i += 1) {
-      await h.open(src.page, "wallet/token/emit");
-      await h.tap(src.page, "2");
-      await h.tap(src.page, "Issue");
-      await h.routeMatch(src.page, /^wallet\/token\/[0-9a-f]{16}$/);
-    }
+    for (let i = 0; i < 12; i += 1) await h.emitToken(src.page, 2);
     await h.open(src.page, "evolu-servers");
     await h.has(
       h.shown(src.page.getByRole("alert")),

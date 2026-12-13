@@ -5,7 +5,6 @@ import { parseArgs } from "node:util";
 import { apiFunctions } from "../server/functions";
 import { serveVercelFunction } from "../server/vercelFunction";
 import { routeRequest, vercelConfig } from "../server/vercelRoutes";
-
 const { values } = parseArgs({
   options: {
     port: { type: "string", default: "4173" },
@@ -15,7 +14,6 @@ const { values } = parseArgs({
 });
 const output = join(import.meta.dir, "..", values.dir);
 const functions = new Set(Object.keys(apiFunctions));
-
 const isFile = (p: string): boolean => {
   const file = normalize(join(output, p));
   if (!file.startsWith(`${output}/`)) return false;
@@ -25,7 +23,6 @@ const isFile = (p: string): boolean => {
     return false;
   }
 };
-
 createServer((req, res) => {
   const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
   let decoded: string;

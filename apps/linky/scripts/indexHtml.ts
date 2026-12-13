@@ -1,18 +1,14 @@
 import { createHash } from "node:crypto";
 import { contentSecurityPolicy } from "../src/platform/contentSecurityPolicy.web";
-
 const BUNDLE_TAG = /<script src="([^"]+)" defer><\/script>/g;
 const INLINE_SCRIPT = /<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi;
-
 export const exportedBundles = (html: string): ReadonlyArray<string> => {
   const bundles = Array.from(html.matchAll(BUNDLE_TAG), ([, src = ""]) => src);
   if (bundles.length === 0) throw new Error("index.html loads no bundle");
   return bundles;
 };
-
 const inline = (attr: string, script: string) =>
   `<script ${attr}="">${script.replaceAll("</script", "<\\/script")}</script>`;
-
 export const finishIndexHtml = (
   html: string,
   scripts: { readonly browserCheck: string; readonly bootShell: string },

@@ -1,10 +1,10 @@
-import { parseOnchainOperator } from "@linky-fit/linky-core/lib/onchainOperator";
-import { nostrRelayConfigFromEnv } from "@linky-fit/linky-core/platform/appConfig";
-import { makeNostrRelays } from "@linky-fit/linky-core/utils/nostrRelays";
 import {
   loadRecommendedRelays,
+  makeNostrRelays,
+  parseOnchainOperator,
   RecommendedRelayLists,
-} from "@linky-fit/linky-core/utils/recommendedRelays";
+} from "@linky-fit/linky-core/utils";
+import { nostrRelayConfigFromEnv } from "@linky-fit/linky-core/platform";
 import bundledRecommendedRelays from "@linky-fit/linky-site/recommended-relays.json";
 import { Schema } from "effect";
 import { localStorageKv } from "./src/platform/browserStorage.web";

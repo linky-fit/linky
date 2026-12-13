@@ -1,1 +1,1 @@
-export { NostrRelayScreen as default } from "../../../src/settings/NostrRelayScreens";
+export { NostrRelayScreen as default } from "../../../src/settings/screens";

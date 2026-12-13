@@ -1,10 +1,4 @@
-import {
-  collectBootEnvironment,
-  downloadDiagnosticJson,
-  readDiagnosticAttempt,
-  stringifyDiagnosticValue,
-} from "./bootDiagnosticRedaction";
-
+import * as Platf from "./platformShared";
 const PANEL_ID = "linky-boot-failure";
 const REC_KEY = "linky.boot.shell_recovery_at.v1";
 const CUR_KEY = "linky.boot.diagnostics.current.v1";
@@ -14,7 +8,6 @@ const cfgMs = Number(Reflect.get(window, "__linkyBootWatchdogMs"));
 const watchdogMs = Number.isFinite(cfgMs) && cfgMs > 0 ? cfgMs : 18_000;
 let appMounted = false;
 let watchdog = 0;
-
 const clearAppCaches = async () => {
   if ("serviceWorker" in navigator)
     await Promise.all(
@@ -29,7 +22,6 @@ const clearAppCaches = async () => {
         .map((k) => caches.delete(k)),
     );
 };
-
 const recoverAndReload = async (requireMarker = false) => {
   let marked = false;
   try {
@@ -46,7 +38,6 @@ const recoverAndReload = async (requireMarker = false) => {
   ]);
   location.reload();
 };
-
 const el = <K extends keyof HTMLElementTagNameMap>(
   tag: K,
   css: string,
@@ -57,7 +48,6 @@ const el = <K extends keyof HTMLElementTagNameMap>(
   if (text !== undefined) n.textContent = text;
   return n;
 };
-
 const renderFailure = () => {
   if (document.getElementById(PANEL_ID)) return;
   const cs = navigator.language.toLowerCase().startsWith("cs");
@@ -79,11 +69,11 @@ const renderFailure = () => {
   );
   dl.type = "button";
   dl.onclick = () =>
-    downloadDiagnosticJson({
+    Platf.downloadDiagnosticJson({
       collectedAt: new Date().toISOString(),
-      currentAttempt: readDiagnosticAttempt(CUR_KEY),
-      environment: collectBootEnvironment(),
-      previousAttempt: readDiagnosticAttempt(PREV_KEY),
+      currentAttempt: Platf.readDiagnosticAttempt(CUR_KEY),
+      environment: Platf.collectBootEnvironment(),
+      previousAttempt: Platf.readDiagnosticAttempt(PREV_KEY),
       shell: { startedAt, watchdogMs },
     });
   const retry = el(
@@ -112,7 +102,6 @@ const renderFailure = () => {
   panel.append(box);
   document.body.append(panel);
 };
-
 const armWatchdog = () => {
   window.clearTimeout(watchdog);
   watchdog = window.setTimeout(() => {
@@ -129,13 +118,12 @@ const armWatchdog = () => {
     else renderFailure();
   }, watchdogMs);
 };
-
 if (!document.documentElement.hasAttribute("data-linky-unsupported")) {
   try {
-    readDiagnosticAttempt(PREV_KEY);
-    const cur = readDiagnosticAttempt(CUR_KEY);
+    Platf.readDiagnosticAttempt(PREV_KEY);
+    const cur = Platf.readDiagnosticAttempt(CUR_KEY);
     if (cur !== null) {
-      sessionStorage.setItem(PREV_KEY, stringifyDiagnosticValue(cur));
+      sessionStorage.setItem(PREV_KEY, Platf.stringifyDiagnosticValue(cur));
       sessionStorage.removeItem(CUR_KEY);
     }
   } catch {

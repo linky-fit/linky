@@ -1,1 +1,1 @@
-export { AutoPayLimitScreen as default } from "../../../src/wallet/AutoPayLimitScreen";
+export { AutoPayLimitScreen as default } from "../../../src/wallet/screens";

@@ -2,9 +2,7 @@ import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { BOOT_DIAGNOSTIC_TEST_PHRASES } from "../src/platform/bootDiagnosticSecrets.fixture";
 import * as h from "./helpers";
-
 test.use({ serviceWorkers: "block" });
-
 test("Evolu's SQLite rides out a pool lock failure before or after other acquisitions and keeps local contacts", async ({
   page: p,
 }) => {
@@ -42,7 +40,6 @@ FileSystemFileHandle.prototype.createSyncAccessHandle = async function (...a) {
   await p.reload();
   await h.cnt(h.cards(p), 1);
 });
-
 test("redacts stored diagnostics before shell recovery and export", async ({
   page: p,
 }) => {

@@ -1,18 +1,14 @@
 import { encodeNsec, NostrSecretKey } from "@linky-fit/linkstr";
 import {
+  type KeyValuePort,
+  type SecretRead,
   SecretsNotSaved,
   type SecretStore,
-} from "@linky-fit/linky-core/platform/identitySecrets";
-import type {
-  KeyValuePort,
-  SecretRead,
-} from "@linky-fit/linky-core/platform/ports";
-import { memoryKv } from "@linky-fit/linky-core/testing/appRegistry";
-import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
-import * as K from "@linky-fit/linky-core/utils/constants";
+} from "@linky-fit/linky-core/platform";
+import { createSecretKey, memoryKv } from "@linky-fit/linky-core/testing/index";
+import * as K from "@linky-fit/linky-core/utils";
 import { describe, expect, it } from "vitest";
 import * as SW from "./storedIdentitySwitch";
-
 const nsecOf = (b: number) =>
   encodeNsec(NostrSecretKey.make(createSecretKey(b)));
 const DERIVED = nsecOf(1);
@@ -21,7 +17,6 @@ const OLD_CUSTOM = nsecOf(3);
 const BEFORE_NSEC = 4;
 const PEND = SW.IDENTITY_SWITCH_PENDING_STORAGE_KEY;
 type Failure = "refuse" | "drop" | "throw";
-
 const derivedDevice = () => {
   const items = new Map([
     [K.NOSTR_NSEC_STORAGE_KEY, DERIVED],
@@ -79,7 +74,6 @@ const derivedDevice = () => {
   };
 };
 type Device = ReturnType<typeof derivedDevice>;
-
 const toCustom: SW.StoredIdentitySwitch = {
   nsec: CUSTOM,
   source: "custom",
@@ -112,7 +106,6 @@ const NEW = {
   synced: { nsec: CUSTOM, source: "custom", switchedAtSec: 1_700_000_000 },
   pending: false,
 };
-
 class Killed extends Error {}
 const runUntilKilled = (d: Device, killAfter: number) => {
   let writes = 0;
@@ -153,7 +146,6 @@ const runUntilKilled = (d: Device, killAfter: number) => {
   };
   return { store, kv, sync, writes: () => writes };
 };
-
 const nextStart = async (d: Device, beaconStops = true) => {
   const res = await SW.resolvePendingIdentitySwitch(d.read, d.store, d.kv, () =>
     Promise.resolve(beaconStops),
@@ -170,14 +162,12 @@ const killed = async (n: number) => {
   ).rejects.toBeInstanceOf(Error);
   return d;
 };
-
 describe("switchStoredIdentity", () => {
   it("switches to a custom identity, keeps it attached and mirrors it", async () => {
     const d = derivedDevice();
     await sw(d);
     expect(idOf(d)).toEqual(NEW);
   });
-
   it.each<Failure>(["refuse", "drop", "throw"])(
     "keeps the old identity whole when the nsec write fails (%s)",
     async (f) => {
@@ -187,7 +177,6 @@ describe("switchStoredIdentity", () => {
       expect(idOf(d)).toEqual(OLD);
     },
   );
-
   it("keeps the old identity whole when storage refuses the source record", async () => {
     const d = derivedDevice();
     const kv = {
@@ -198,14 +187,12 @@ describe("switchStoredIdentity", () => {
     await expect(sw(d, kv)).rejects.toBeInstanceOf(SecretsNotSaved);
     expect(idOf(d)).toEqual(OLD);
   });
-
   it("refuses on a device that holds no identity", async () => {
     const d = derivedDevice();
     d.items.clear();
     await expect(sw(d)).rejects.toBeInstanceOf(SecretsNotSaved);
     expect(d.items.size).toBe(0);
   });
-
   it("keeps the switch for the next start to mirror when the synced row is not written", async () => {
     const d = derivedDevice();
     await sw(d, d.kv, async () => false);
@@ -213,7 +200,6 @@ describe("switchStoredIdentity", () => {
     await nextStart(d);
     expect(idOf(d)).toEqual(NEW);
   });
-
   it("ends the next start on one identity, whole, wherever the app was killed during the switch", async () => {
     const c = runUntilKilled(derivedDevice(), Number.POSITIVE_INFINITY);
     await SW.switchStoredIdentity(c.store, c.kv, toCustom, c.sync);
@@ -229,7 +215,6 @@ describe("switchStoredIdentity", () => {
     expect(endedOn.indexOf("new")).toBeGreaterThan(0);
     expect(endedOn.slice(endedOn.indexOf("new"))).not.toContain("old");
   });
-
   it("settles nothing while the beacon does not confirm it stopped", async () => {
     const d = await killed(BEFORE_NSEC);
     const before = idOf(d);
@@ -239,14 +224,12 @@ describe("switchStoredIdentity", () => {
     });
     expect(idOf(d)).toEqual(before);
   });
-
   it("drops a switch record it cannot read, and leaves the identity alone", async () => {
     const d = derivedDevice();
     d.items.set(PEND, "{not json");
     await nextStart(d);
     expect(idOf(d)).toEqual(OLD);
   });
-
   it.each([
     ["the switch record", PEND],
     ["the active nsec", K.NOSTR_NSEC_STORAGE_KEY],
@@ -269,7 +252,6 @@ describe("switchStoredIdentity", () => {
       }
     },
   );
-
   it.each([
     ["another identity", OLD_CUSTOM],
     ["no identity", null],

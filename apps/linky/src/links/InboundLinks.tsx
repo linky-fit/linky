@@ -1,95 +1,106 @@
-import { decodeNpub, encodeNpub } from "@linky-fit/linkstr";
-import { useAtomValue } from "@linky-fit/linkstr-react";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
-import type { InboundLink } from "@linky-fit/linky-core/lib/inboundLink";
-import { readNotificationOpenRoute } from "@linky-fit/linky-core/lib/notificationOpenTarget";
-import {
-  inboundLinkKind,
-  scannedTextKind,
-} from "@linky-fit/linky-core/lib/scannedTextKind";
-import { useSaveNpubContact } from "@linky-fit/linky-core/react/contacts/useSaveNpubContact";
-import {
-  useSharedProfileLink,
-  type SharedProfileLinkSource,
-} from "@linky-fit/linky-core/react/contacts/useSharedProfileLink";
-import { useSetChatDraftOf } from "@linky-fit/linky-core/react/messages/useChatComposer";
-import { useSetStatus } from "@linky-fit/linky-core/react/shell";
-import {
-  useAccountHydrated,
-  useAwaitingFirstHydration,
-  useContactsRepository,
-} from "@linky-fit/linky-core/react/useLinksync";
-import { useSyncedNostrIdentityToAdopt } from "@linky-fit/linky-core/react/useSyncedNostrIdentity";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import {
-  contactsAtom,
-  contactsLoadedAtom,
-} from "@linky-fit/linky-core/state/contacts/readModel";
-import {
-  currentNpubAtom,
-  sessionAtom,
-  sessionSecrets,
-} from "@linky-fit/linky-core/state/session/session";
-import { scanCommandsAtom } from "@linky-fit/linky-core/state/shell/scan";
-import { parseNativeDeepLinkUrl } from "@linky-fit/linky-core/utils/deepLinks";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
+import * as Lstr from "@linky-fit/linkstr";
+import { useAtomValue, useLinkstrCommands } from "@linky-fit/linkstr-react";
+import * as Ins from "@linky-fit/linky-core/inspector";
+import * as LChat from "@linky-fit/linky-core/lib/chat";
+import { buildUnknownContactId } from "@linky-fit/linky-core/lib/contacts";
+import * as LMisc from "@linky-fit/linky-core/lib/misc";
+import * as RCon from "@linky-fit/linky-core/react/contacts";
+import { useSetChatDraftOf } from "@linky-fit/linky-core/react/messages";
+import * as R from "@linky-fit/linky-core/react/misc";
+import * as SCon from "@linky-fit/linky-core/state/contacts";
+import * as SS from "@linky-fit/linky-core/state/session";
+import { scanCommandsAtom } from "@linky-fit/linky-core/state/shell";
+import * as U from "@linky-fit/linky-core/utils";
 import type { ContactId } from "@linky-fit/linksync";
-import { Effect } from "effect";
+import { Effect, Exit, Schema } from "effect";
 import { router } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef } from "react";
-import { deviceSaltAtom } from "../navigation/deviceSalt";
-import { legacyHashRedirect } from "../navigation/legacyHash";
-import { openTab, useNavigate, useTabsAtBottom } from "../navigation/navigate";
-import { isTab } from "../navigation/routes";
-import { useOpenNotification } from "../push/useOpenNotification";
-import { useLinkshuCommands } from "../wallet/useLinkshuCommands";
-import { useWalletNavigation } from "../wallet/walletNavigation";
+import * as React from "react";
+import * as Nav from "../navigation/navigate";
+import { useLinkshuCommands, useWalletNavigation } from "../wallet/hooks";
 import { inboundLinks, type PendingInboundLink } from "./pendingLinks";
 import { listenForSystemLinks } from "./systemLinks";
-
-const isSharedProfile = (l: InboundLink) => l._tag === "SharedProfile";
-const isSiteLogin = (l: InboundLink) =>
+const isWrapId = Schema.is(Lstr.WrapId);
+const useOpenNotification = () => {
+  const nsec = useAtomValue(SS.currentNsecAtom);
+  const contacts = useAtomValue(SCon.contactsAtom);
+  const operator = useAtomValue(SS.platformAtom).config.onchainOperator;
+  const { fetchWrapEvent } = useLinkstrCommands();
+  const { push } = Nav.useNavigate();
+  return React.useCallback(
+    async (detail: unknown): Promise<"chat" | "onchainTransfer" | null> => {
+      const target = LChat.readNotificationOpenTarget(detail);
+      const myPub = nsec ? Lstr.identityFromNsec(nsec)?.pubkey : null;
+      if (!target || target.recipientPubkey !== myPub) return null;
+      const knownId = (pub: string) =>
+        contacts.find(
+          (c) =>
+            Lstr.decodeNpub(U.normalizeNpubIdentifier(c.npub ?? "") ?? "") ===
+            pub,
+        )?.id ?? null;
+      const sender = target.senderPubkey ? knownId(target.senderPubkey) : null;
+      if (sender) return (push({ kind: "chat", id: sender }), "chat");
+      if (!isWrapId(target.outerEventId)) return null;
+      const res = await fetchWrapEvent({ wrapId: target.outerEventId });
+      if (Exit.isFailure(res) || !res.value || res.value._tag === "WrapDropped")
+        return null;
+      const ev = res.value;
+      const tx =
+        ev._tag === "AppMessageReceived"
+          ? U.operatorTransferUpdate(ev, operator?.pubkey ?? null)
+          : null;
+      if (tx)
+        return (
+          push({ kind: "onchainTransfer", id: tx.transferId }),
+          "onchainTransfer"
+        );
+      const peer = LChat.inboxPeerPubkey(ev);
+      const id = peer ? (knownId(peer) ?? buildUnknownContactId(peer)) : null;
+      return id ? (push({ kind: "chat", id }), "chat") : null;
+    },
+    [contacts, nsec, fetchWrapEvent, operator, push],
+  );
+};
+const isSharedProfile = (l: LMisc.InboundLink) => l._tag === "SharedProfile";
+const isSiteLogin = (l: LMisc.InboundLink) =>
   l._tag === "Text" &&
-  ["linkauthLogin", "nostrConnectLogin"].includes(scannedTextKind(l.text));
-
+  ["linkauthLogin", "nostrConnectLogin"].includes(
+    LMisc.scannedTextKind(l.text),
+  );
 const canonicalNpub = (text: string): string | null => {
-  const pk = decodeNpub(
+  const pk = Lstr.decodeNpub(
     text
       .trim()
       .replace(/^nostr:/i, "")
       .trim(),
   );
-  return pk === null ? null : encodeNpub(pk);
+  return pk && Lstr.encodeNpub(pk);
 };
 const linkedNpub = (text: string): string | null =>
-  canonicalNpub(parseNativeDeepLinkUrl(text)?.text ?? text);
-
+  canonicalNpub(U.parseNativeDeepLinkUrl(text)?.text ?? text);
 const reportOpened = ({ link, source }: PendingInboundLink): void => {
-  if (!getInspectorEmissionEnabled()) return;
-  const kind = inboundLinkKind(link);
-  reportAppLog({
+  if (!Ins.getInspectorEmissionEnabled()) return;
+  const kind = LMisc.inboundLinkKind(link);
+  Ins.reportAppLog({
     tag: "links.inboundOpened",
     summary: `Opened a ${kind} link from a ${source}`,
     payload: { kind, source },
   });
 };
-
-const sharedProfileTurns = new Map<string, () => void>();
-const endSharedProfileTurn = (npub: string | null): void => {
-  if (npub === null) return;
-  sharedProfileTurns.get(npub)?.();
-  sharedProfileTurns.delete(npub);
+const turns = new Map<string, () => void>();
+const endTurn = (npub: string | null): void => {
+  if (!npub) return;
+  turns.get(npub)?.();
+  turns.delete(npub);
 };
-
+const noop = () => {};
 const sharedProfileSource = (
-  accountHydrated: boolean,
-): SharedProfileLinkSource => ({
+  hydrated: boolean,
+): RCon.SharedProfileLinkSource => ({
   readPending: () => null,
-  savePending: () => {},
-  clearPending: () => {},
+  savePending: noop,
+  clearPending: noop,
   subscribe: (accept) => {
-    if (!accountHydrated) return () => {};
+    if (!hydrated) return noop;
     const take = () => {
       const entry = inboundLinks.take(isSharedProfile);
       if (entry?.link._tag !== "SharedProfile") return;
@@ -99,7 +110,7 @@ const sharedProfileSource = (
         () =>
           new Promise<void>((resolve) => {
             if (key === null) resolve();
-            else sharedProfileTurns.set(key, resolve);
+            else turns.set(key, resolve);
             reportOpened(entry);
             accept(npub);
           }),
@@ -110,40 +121,36 @@ const sharedProfileSource = (
     return inboundLinks.subscribe(take);
   },
 });
-
 export function InboundLinks() {
-  const { t } = useTranslation();
-  const tabsAtBottom = useTabsAtBottom();
-  const { push } = useNavigate();
+  const { t } = R.useTranslation();
+  const tabsAtBottom = Nav.useTabsAtBottom();
+  const { push } = Nav.useNavigate();
   const scan = useAtomValue(scanCommandsAtom);
-  const salt = useAtomValue(deviceSaltAtom);
+  const salt = useAtomValue(Nav.deviceSaltAtom);
   const navigation = useWalletNavigation();
   const walletReady = useLinkshuCommands() !== null;
-  const accountHydrated = useAccountHydrated();
-  const awaitingFirstHydration = useAwaitingFirstHydration();
-  const identityToAdopt = useSyncedNostrIdentityToAdopt(
-    sessionSecrets(useAtomValue(sessionAtom))?.nsec ?? "",
+  const hydrated = R.useAccountHydrated();
+  const awaiting = R.useAwaitingFirstHydration();
+  const toAdopt = R.useSyncedNostrIdentityToAdopt(
+    SS.sessionSecrets(useAtomValue(SS.sessionAtom))?.nsec ?? "",
   );
-  const siteLoginReady =
-    (accountHydrated || !awaitingFirstHydration) && identityToAdopt === null;
-  const contactsLoaded = useAtomValue(contactsLoadedAtom);
-  const contactsRepository = useContactsRepository();
-  const currentNpub = useAtomValue(currentNpubAtom);
-  const setStatus = useSetStatus();
-  const saveNpubContact = useSaveNpubContact();
-  const openNotification = useOpenNotification();
-
-  useEffect(() => listenForSystemLinks(), []);
-
-  useEffect(() => {
-    if (scan === null || !walletReady || !contactsLoaded) return;
+  const siteLoginReady = (hydrated || !awaiting) && toAdopt === null;
+  const contactsLoaded = useAtomValue(SCon.contactsLoadedAtom);
+  const contactsRepo = R.useContactsRepository();
+  const currentNpub = useAtomValue(SS.currentNpubAtom);
+  const setStatus = R.useSetStatus();
+  const saveNpub = RCon.useSaveNpubContact();
+  const openNotif = useOpenNotification();
+  React.useEffect(() => listenForSystemLinks(), []);
+  React.useEffect(() => {
+    if (!scan || !walletReady || !contactsLoaded) return;
     const openRoute = (route: string) => {
-      const path = legacyHashRedirect(
+      const path = Nav.legacyHashRedirect(
         `https://linky.invalid/#${route}`,
         salt,
       )?.slice(1);
       if (path === undefined) return;
-      if (isTab(path)) openTab(path, tabsAtBottom);
+      if (Nav.isTab(path)) Nav.openTab(path, tabsAtBottom);
       else router.navigate(`/${path}`);
     };
     const handle = async (entry: PendingInboundLink) => {
@@ -151,20 +158,19 @@ export function InboundLinks() {
       const { link } = entry;
       if (link._tag === "Text") {
         const npub = linkedNpub(link.text);
-        if (
-          npub !== null &&
-          npub !== normalizeNpubIdentifier(currentNpub ?? "")
-        ) {
-          const stored = await Effect.runPromise(contactsRepository.all);
+        if (npub && npub !== U.normalizeNpubIdentifier(currentNpub ?? "")) {
+          const stored = await Effect.runPromise(contactsRepo.all);
           if (inboundLinks.isClosed()) return;
           const existing = stored.find(
-            (c) => normalizeNpubIdentifier(c.npub ?? "") === npub,
+            (c) => U.normalizeNpubIdentifier(c.npub ?? "") === npub,
           );
-          if (existing !== undefined) {
+          if (existing) {
             setStatus(t("contactExists"));
             scan.read().closeScan();
-            navigation.openScanned({ route: "contact", id: existing.id });
-            return;
+            return navigation.openScanned({
+              route: "contact",
+              id: existing.id,
+            });
           }
         }
         await scan.read().handleScannedText(link.text);
@@ -173,14 +179,14 @@ export function InboundLinks() {
       } else if (link._tag === "Route") {
         openRoute(link.route);
       } else if (link._tag === "NotificationOpen") {
-        const opened = await openNotification(link.detail);
+        const opened = await openNotif(link.detail);
         const tab =
-          readNotificationOpenRoute(link.detail) === "#wallet"
+          LChat.readNotificationOpenRoute(link.detail) === "#wallet"
             ? "wallet"
             : "contacts";
-        if (getInspectorEmissionEnabled()) {
+        if (Ins.getInspectorEmissionEnabled()) {
           const target = opened ?? tab;
-          reportAppLog({
+          Ins.reportAppLog({
             tag: "push.notificationOpened",
             summary: `A tapped notification opened ${target}`,
             payload: { target },
@@ -192,10 +198,9 @@ export function InboundLinks() {
     const open = () => {
       const entry = inboundLinks.take(
         (l) =>
-          !isSharedProfile(l) &&
-          (isSiteLogin(l) ? siteLoginReady : accountHydrated),
+          !isSharedProfile(l) && (isSiteLogin(l) ? siteLoginReady : hydrated),
       );
-      if (entry === null) return;
+      if (!entry) return;
       inboundLinks.handleInTurn(
         () => handle(entry),
         entry.link._tag === "Text"
@@ -206,12 +211,12 @@ export function InboundLinks() {
     open();
     return inboundLinks.subscribe(open);
   }, [
-    accountHydrated,
+    hydrated,
     contactsLoaded,
-    contactsRepository,
+    contactsRepo,
     currentNpub,
     navigation,
-    openNotification,
+    openNotif,
     salt,
     scan,
     setStatus,
@@ -220,55 +225,47 @@ export function InboundLinks() {
     tabsAtBottom,
     walletReady,
   ]);
-
-  const contacts = useAtomValue(contactsAtom);
-  const savingNpubs = useRef(new Set<string>());
-  useEffect(() => {
+  const contacts = useAtomValue(SCon.contactsAtom);
+  const saving = React.useRef(new Set<string>());
+  React.useEffect(() => {
     for (const c of contacts) {
       const npub = canonicalNpub(c.npub ?? "");
-      if (npub !== null && savingNpubs.current.delete(npub))
-        endSharedProfileTurn(npub);
+      if (npub && saving.current.delete(npub)) endTurn(npub);
     }
   }, [contacts]);
-
-  useSharedProfileLink({
-    accountHydrated,
+  RCon.useSharedProfileLink({
+    accountHydrated: hydrated,
     contacts,
-    contactsRepository,
+    contactsRepository: contactsRepo,
     currentNpub,
-    openChat: useCallback(
+    openChat: React.useCallback(
       (id: ContactId) => {
         if (!inboundLinks.isClosed()) push({ kind: "chat", id });
-        endSharedProfileTurn(
-          canonicalNpub(contacts.find((c) => c.id === id)?.npub ?? ""),
-        );
+        endTurn(canonicalNpub(contacts.find((c) => c.id === id)?.npub ?? ""));
       },
       [contacts, push],
     ),
-    openProfile: useCallback(() => {
-      if (!inboundLinks.isClosed()) openTab("profile", tabsAtBottom);
-      endSharedProfileTurn(canonicalNpub(currentNpub ?? ""));
+    openProfile: React.useCallback(() => {
+      if (!inboundLinks.isClosed()) Nav.openTab("profile", tabsAtBottom);
+      endTurn(canonicalNpub(currentNpub ?? ""));
     }, [currentNpub, tabsAtBottom]),
-    saveNpubContact: useCallback(
+    saveNpubContact: React.useCallback(
       (npub: string) => {
         const key = canonicalNpub(npub);
         const saved = inboundLinks.isClosed()
           ? null
-          : saveNpubContact(npub, () => {
-              if (key !== null) savingNpubs.current.delete(key);
-              endSharedProfileTurn(key);
+          : saveNpub(npub, () => {
+              if (key) saving.current.delete(key);
+              endTurn(key);
             });
-        if (saved === null) endSharedProfileTurn(key);
-        else if (saved.created && key !== null) savingNpubs.current.add(key);
+        if (!saved) endTurn(key);
+        else if (saved.created && key) saving.current.add(key);
         return saved;
       },
-      [saveNpubContact],
+      [saveNpub],
     ),
     setChatDraftOf: useSetChatDraftOf(),
-    source: useMemo(
-      () => sharedProfileSource(accountHydrated),
-      [accountHydrated],
-    ),
+    source: React.useMemo(() => sharedProfileSource(hydrated), [hydrated]),
     t,
   });
   return null;

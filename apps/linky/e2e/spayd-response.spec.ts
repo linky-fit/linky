@@ -1,12 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import * as h from "./helpers";
-
 const probeKey = "linky.test.spayd";
 const probeVal = "dummy-value";
 const data = `<script>new Image().src='/__spayd-leak?value='+localStorage.getItem('${probeKey}');localStorage.setItem('${probeKey}','executed')</script>`;
 test.use({ serviceWorkers: "allow" });
-
 test("SPAYD serves HTML only as an inert payment file", async ({ page: p }) => {
   const leaks: string[] = [];
   p.on("request", (r) => {

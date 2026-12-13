@@ -5,12 +5,10 @@ export type NfcWriteStatus =
   | "busy"
   | "unsupported"
   | "error";
-
 export interface NfcWriteResult {
   readonly status: NfcWriteStatus;
   readonly message?: string;
 }
-
 export const canWriteNfc = (): boolean => false;
 export const writeNfcUri: (url: string) => Promise<NfcWriteResult> = () =>
   Promise.resolve({ status: "unsupported" });

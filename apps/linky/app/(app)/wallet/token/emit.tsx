@@ -1,1 +1,1 @@
-export { CashuTokenEmitScreen as default } from "../../../../src/wallet/tokens/CashuTokenEmitScreen";
+export { CashuTokenEmitScreen as default } from "../../../../src/wallet/tokens/CashuTokenScreen";

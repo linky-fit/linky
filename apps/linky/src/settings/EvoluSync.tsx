@@ -1,1 +1,0 @@
-export { EvoluSync } from "./screens";

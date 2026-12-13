@@ -1,5 +1,4 @@
 import type { I18nKey, Lang } from "./index";
-
 export const LANGUAGE_LABEL_KEYS = {
   cs: "czech",
   de: "german",
@@ -7,7 +6,6 @@ export const LANGUAGE_LABEL_KEYS = {
   pt: "portuguese",
   sk: "slovak",
 } as const satisfies Record<Lang, I18nKey>;
-
 export const LANGUAGES: ReadonlyArray<{
   key: (typeof LANGUAGE_LABEL_KEYS)[Lang];
   value: Lang;

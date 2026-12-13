@@ -2,22 +2,15 @@ import * as ls from "@linky-fit/linksync";
 import * as nostr from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { RegistryContext } from "@linky-fit/linkstr-react";
-import type { OnchainOperator } from "@linky-fit/linky-core/lib/onchainOperator";
-import {
-  planOnchainTransfer,
-  type NewOnchainTransferDraft,
-  type OnchainTransferView,
-} from "@linky-fit/linky-core/lib/onchainTransfers";
-import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
-import type { OnchainTransferPaymentOptions } from "@linky-fit/linky-core/state/wallet/walletCommands";
-import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
-import * as fx from "@linky-fit/linky-core/testing/onchainTransfers";
+import type { OnchainOperator } from "@linky-fit/linky-core/utils";
+import * as LW from "@linky-fit/linky-core/lib/wallet";
+import type { OnchainTransferPaymentOptions } from "@linky-fit/linky-core/state/wallet";
+import * as fx from "@linky-fit/linky-core/testing/index";
 import * as oc from "@linky-fit/onchain-transfer";
 import { Effect, Exit } from "effect";
 import React, { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../../test/renderIntoDocument";
-
 const { nav, payReq, saveNpub, state } = vi.hoisted(() => {
   const state: {
     operator: OnchainOperator | null;
@@ -32,7 +25,7 @@ const { nav, payReq, saveNpub, state } = vi.hoisted(() => {
     payReq:
       vi.fn<
         (
-          r: CashuPaymentRequestMessageInfo,
+          r: LW.CashuPaymentRequestMessageInfo,
           o: OnchainTransferPaymentOptions,
         ) => void
       >(),
@@ -40,42 +33,40 @@ const { nav, payReq, saveNpub, state } = vi.hoisted(() => {
     state,
   };
 });
-
 const { sh } = vi.hoisted(() => ({
   sh: async () => (await import("../../../test/shellHooks")).shellHooksMock(),
 }));
-vi.mock("@linky-fit/linky-core/react/useTranslation", () => ({
-  useTranslation: () => ({
-    lang: "en",
-    t: (k: string) => (k === "onchainSendConfirmSummary" ? "Send {amount}" : k),
-  }),
-}));
-vi.mock("@linky-fit/linky-core/react/displayAmounts", async () => ({
-  useDisplayAmounts: (await sh()).useDisplayAmounts,
-}));
-vi.mock("@linky-fit/linky-core/react/shell", async () => ({
-  useSetStatus: (await sh()).useSetStatus,
-}));
-vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
-  useOnchainTransferRecords: () => state.rows,
-  useOnchainTransfersRepository: () => state.repo ?? {},
-  useTransactionRecords: () => [],
-}));
-vi.mock("@linky-fit/linky-core/state/wallet/walletCommands", async (orig) => {
+vi.mock("@linky-fit/linky-core/react/misc", async (orig) => {
+  const s = await sh();
+  return {
+    ...(await orig<typeof import("@linky-fit/linky-core/react/misc")>()),
+    useTranslation: () => ({
+      lang: "en",
+      t: (k: string) =>
+        k === "onchainSendConfirmSummary" ? "Send {amount}" : k,
+    }),
+    useDisplayAmounts: s.useDisplayAmounts,
+    useSetStatus: s.useSetStatus,
+    useOnchainTransferRecords: () => state.rows,
+    useOnchainTransfersRepository: () => state.repo ?? {},
+    useTransactionRecords: () => [],
+  };
+});
+vi.mock("@linky-fit/linky-core/state/wallet", async (orig) => {
   const { Atom } = await import("effect/reactivity");
   return {
-    ...(await orig<
-      typeof import("@linky-fit/linky-core/state/wallet/walletCommands")
-    >()),
+    ...(await orig<typeof import("@linky-fit/linky-core/state/wallet")>()),
     walletCommandsAtom: Atom.make({
       read: () => ({ payOnchainTransferPaymentRequest: payReq }),
     }),
   };
 });
-vi.mock("@linky-fit/linky-core/react/contacts/useSaveNpubContact", () => ({
+vi.mock("@linky-fit/linky-core/react/contacts", async (orig) => ({
+  ...(await orig<typeof import("@linky-fit/linky-core/react/contacts")>()),
   useSaveNpubContact: () => saveNpub,
 }));
-vi.mock("@linky-fit/linky-core/react/wallet/useOwnNprofile", () => ({
+vi.mock("@linky-fit/linky-core/react/wallet", async (orig) => ({
+  ...(await orig<typeof import("@linky-fit/linky-core/react/wallet")>()),
   useOwnNprofile: () => null,
 }));
 vi.mock("../../navigation/navigate", () => ({ useNavigate: () => nav }));
@@ -85,30 +76,28 @@ vi.mock("@linky-fit/linkstr-react", async (orig) => ({
     enqueueOutbox: async () => Exit.succeed({ rumorId: "ab".repeat(32) }),
   }),
 }));
-
-import { useOnchainTransferCommands } from "@linky-fit/linky-core/react/wallet/useOnchainTransferCommands";
-import { useOnchainTransfers } from "@linky-fit/linky-core/react/wallet/useOnchainTransfers";
+import {
+  useOnchainTransferCommands,
+  useOnchainTransfers,
+} from "@linky-fit/linky-core/react/wallet";
 import {
   makeTestAppRegistry,
   testPlatformPorts,
 } from "../../../test/webAppRegistry";
-import { applyOnchainOperatorUpdate } from "./applyOperatorUpdate";
+import { applyOnchainOperatorUpdate, useOnchainCommands } from "../hooks";
 import { OnchainTransfersSync } from "./OnchainParts";
-import { useOnchainCommands } from "./openTransfer";
-
 const me = makeIdentity().pubkey;
 const op = makeIdentity();
 const operator = nostr.Pubkey.make(op.pubkey);
 state.operator = { npub: nostr.encodeNpub(op.pubkey), pubkey: op.pubkey };
-
 const seed = (
   id: ls.OnchainTransferId,
-  draft: NewOnchainTransferDraft,
+  draft: LW.NewOnchainTransferDraft,
   req: string | null,
   status?: "accepted" | "cancelled" | "denied",
 ) => {
-  const repo = ls.makeOnchainTransfersRepository(makeTestLinkyStore().store);
-  const planned = planOnchainTransfer({
+  const repo = ls.makeOnchainTransfersRepository(fx.makeTestLinkyStore().store);
+  const planned = LW.planOnchainTransfer({
     draft,
     config: fx.onchainConfigFixture(),
     id,
@@ -131,7 +120,6 @@ const seed = (
     );
   return repo;
 };
-
 const sendRows = (
   id: ls.OnchainTransferId,
   status: "accepted" | "cancelled" | "denied",
@@ -144,14 +132,15 @@ const sendRows = (
       status,
     ).all,
   );
-
-interface Hook {
-  transfers: readonly OnchainTransferView[];
-  commands: ReturnType<typeof useOnchainCommands>;
-}
-
-const renderHook = async (rememberPaidSends = true) => {
-  const hook: { current: Hook | null } = { current: null };
+const renderHook = async (remember = true) => {
+  const hook: {
+    current: {
+      transfers: readonly LW.OnchainTransferView[];
+      commands: ReturnType<typeof useOnchainCommands>;
+    } | null;
+  } = {
+    current: null,
+  };
   const Page = (): null => {
     const transfers = useOnchainTransfers();
     const app = useOnchainCommands();
@@ -159,28 +148,27 @@ const renderHook = async (rememberPaidSends = true) => {
       openChat: nav.push,
       openTransfer: nav.replace,
     });
-    const commands = rememberPaidSends ? app : raw;
+    const commands = remember ? app : raw;
     React.useEffect(() => {
       hook.current = { transfers, commands };
     });
     return null;
   };
   const ports = testPlatformPorts();
-  const registry = makeTestAppRegistry({
+  const reg = makeTestAppRegistry({
     ports: {
       ...ports,
       config: { ...ports.config, onchainOperator: state.operator },
     },
   });
   const tree = (page: boolean) => (
-    <RegistryContext.Provider value={registry}>
+    <RegistryContext.Provider value={reg}>
       <OnchainTransfersSync />
       {page ? <Page /> : null}
     </RegistryContext.Provider>
   );
   return { hook, rendered: await renderIntoDocument(tree(true)), tree };
 };
-
 describe("applyOnchainOperatorUpdate", () => {
   it("stores the higher revision when two deliveries for one transfer overlap", async () => {
     const id = ls.createId<"OnchainTransfer">();
@@ -229,29 +217,32 @@ describe("applyOnchainOperatorUpdate", () => {
     });
   });
 });
-
 describe("useOnchainTransferCommands", () => {
-  afterEach(() => {
-    payReq.mockReset();
-    nav.push.mockReset();
-    nav.replace.mockReset();
-    state.rows = [];
-    state.repo = null;
-  });
-
-  it("stops the payment once the operator denied or the user cancelled the transfer, even once its page closed", async () => {
-    const id = ls.createId<"OnchainTransfer">();
-    state.rows = sendRows(id, "accepted");
-    const { hook, rendered, tree } = await renderHook();
+  afterEach(
+    () => (
+      payReq.mockReset(),
+      nav.push.mockReset(),
+      nav.replace.mockReset(),
+      (state.rows = []),
+      (state.repo = null)
+    ),
+  );
+  const startPay = (hook: Awaited<ReturnType<typeof renderHook>>["hook"]) => {
     const [tr] = hook.current?.transfers ?? [];
-    expect(tr?.phase).toBe("readyToSend");
     act(() =>
       hook.current?.commands.sendOnchainTransferPayment(
         tr,
         fx.onchainConfigFixture(),
       ),
     );
-    const [, cb] = payReq.mock.calls[0] ?? [];
+    return { tr, cb: payReq.mock.calls[0]?.[1] };
+  };
+  it("stops the payment once the operator denied or the user cancelled the transfer, even once its page closed", async () => {
+    const id = ls.createId<"OnchainTransfer">();
+    state.rows = sendRows(id, "accepted");
+    const { hook, rendered, tree } = await renderHook();
+    const { tr, cb } = startPay(hook);
+    expect(tr?.phase).toBe("readyToSend");
     expect(cb?.isPaymentAuthorized()).toBe(true);
     await rendered.rerender(tree(false));
     for (const status of ["cancelled", "denied"] as const) {
@@ -261,24 +252,18 @@ describe("useOnchainTransferCommands", () => {
     }
     await rendered.unmount();
   });
-
   it("refuses a second payment of a send paid in this run before the history shows it, where the caller opts in", async () => {
     const id = ls.createId<"OnchainTransfer">();
     state.rows = sendRows(id, "accepted");
-    state.repo = ls.makeOnchainTransfersRepository(makeTestLinkyStore().store);
+    state.repo = ls.makeOnchainTransfersRepository(
+      fx.makeTestLinkyStore().store,
+    );
     for (const remember of [false, true]) {
       payReq.mockReset();
       const { hook, rendered } = await renderHook(remember);
-      const [tr] = hook.current?.transfers ?? [];
-      act(() =>
-        hook.current?.commands.sendOnchainTransferPayment(
-          tr,
-          fx.onchainConfigFixture(),
-        ),
-      );
-      const [, first] = payReq.mock.calls[0] ?? [];
-      act(() => first?.onPaid());
-      expect(first?.isPaymentAuthorized()).toBe(!remember);
+      const { cb } = startPay(hook);
+      act(() => cb?.onPaid());
+      expect(cb?.isPaymentAuthorized()).toBe(!remember);
       await rendered.unmount();
     }
   });

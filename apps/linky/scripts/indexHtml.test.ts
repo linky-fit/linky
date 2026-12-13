@@ -5,7 +5,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { finishIndexHtml } from "./indexHtml";
-
 const EXPORTED = `<!doctype html><html lang="en"><head><meta charset="utf-8" /><title>Linky</title></head><body><div id="root"></div><script src="/_expo/static/js/web/__expo-metro-runtime-a.js" defer></script><script src="/_expo/static/js/web/__common-b.js" defer></script><script src="/_expo/static/js/web/index-c.js" defer></script></body></html>`;
 const SCRIPTS = {
   browserCheck: "(function(){var a='</script>';})();",
@@ -15,7 +14,6 @@ const parse = (html: string) =>
   new DOMParser().parseFromString(html, "text/html");
 const sha = (s: string) =>
   `'sha256-${createHash("sha256").update(s).digest("base64")}'`;
-
 it.each([false, true])(
   "leads with CSP admitting exact inline scripts (allowLocalhost=%s)",
   (allowLocalhost) => {
@@ -48,7 +46,6 @@ it.each([false, true])(
     );
   },
 );
-
 it("shipped page admits color-mode and boot inline scripts by hash only", () => {
   const exported = readFileSync(
     join(import.meta.dirname, "../public/index.html"),

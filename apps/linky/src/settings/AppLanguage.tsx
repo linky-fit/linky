@@ -1,1 +1,0 @@
-export { AppLanguage } from "./screens";

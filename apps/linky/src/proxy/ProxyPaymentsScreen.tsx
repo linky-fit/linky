@@ -1,1 +1,0 @@
-export { ProxyPaymentsScreen } from "./screens";

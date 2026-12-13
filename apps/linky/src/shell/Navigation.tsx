@@ -1,138 +1,89 @@
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
-import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { contactsFilterOpenAtom } from "@linky-fit/linky-core/state/contacts/contactsList";
-import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
-import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
-import {
-  Avatar,
-  border,
-  EmptyState,
-  IconButton,
-  NavigationRail,
-  Pressable,
-  Row,
-  Screen,
-  ScrollView,
-  Stack,
-  TabBar,
-  Text,
-  TourTargetScope,
-  useMedia,
-  useTourTarget,
-  type NavItem,
-} from "@linky-fit/ui";
+import { useTranslation } from "@linky-fit/linky-core/react/misc";
+import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile";
+import { contactsFilterOpenAtom } from "@linky-fit/linky-core/state/contacts";
+import { currentNpubAtom } from "@linky-fit/linky-core/state/session";
+import { formatShortNpub } from "@linky-fit/linky-core/utils";
+import * as UI from "@linky-fit/ui";
 import { useIsFocused } from "expo-router";
-import { memo, useMemo, type ReactNode } from "react";
+import { memo, useMemo } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CollaborationHome } from "../collaboration/CollaborationHome";
+import { CollaborationHome } from "../collaboration/screens";
 import { ContactsList } from "../contacts/ContactScreens";
 import { AppScreen } from "../navigation/AppScreen";
-import {
-  openTab,
-  useCurrentRoute,
-  useNavigate,
-  useTabsAtBottom,
-} from "../navigation/navigate";
-import {
-  sectionOf,
-  titleOf,
-  type Section,
-  type TabKind,
-} from "../navigation/routes";
+import * as Nav from "../navigation/navigate";
 import { ProfileView } from "../profile/ProfileScreens";
-import { ScanButton } from "../scan/ScanButton";
-import { SettingsHome } from "../settings/SettingsHome";
-import { WalletHome } from "../wallet/WalletHome";
-
-const SECTION_ITEMS = {
-  contacts: { icon: "Users", label: "contactsTitle", testID: undefined },
-  wallet: { icon: "Wallet", label: "wallet", testID: "open-wallet" },
-  collaboration: {
-    icon: "Handshake",
-    label: "collaboration",
-    testID: "open-collaboration",
-  },
-  settings: { icon: "Settings", label: "settings", testID: "open-menu" },
+import { ScanButton } from "../scan/ScanSheet";
+import { SettingsHome } from "../settings/screens";
+import { WalletHome } from "../wallet/screens";
+const SECTIONS = {
+  contacts: ["Users", "contactsTitle", undefined],
+  wallet: ["Wallet", "wallet", "open-wallet"],
+  collaboration: ["Handshake", "collaboration", "open-collaboration"],
+  settings: ["Settings", "settings", "open-menu"],
 } as const;
-
-const SELECT_HINT = {
-  contacts: { icon: "MessageCircle", title: "contactsSelectHint" },
-  collaboration: { icon: "Handshake", title: "collaborationSelectHint" },
-  settings: { icon: "Settings", title: "settingsSelectHint" },
-} as const satisfies Partial<Record<Section, { icon: string; title: I18nKey }>>;
-
-const hasListPane = (kind: TabKind): kind is keyof typeof SELECT_HINT =>
-  kind in SELECT_HINT;
-
+const HINTS = {
+  contacts: ["MessageCircle", "contactsSelectHint"],
+  collaboration: ["Handshake", "collaborationSelectHint"],
+  settings: ["Settings", "settingsSelectHint"],
+} as const satisfies Partial<Record<Nav.Section, readonly [string, I18nKey]>>;
+const hasPane = (k: Nav.TabKind): k is keyof typeof HINTS => k in HINTS;
 const useSectionItem = () => {
   const { t } = useTranslation();
-  return (section: Section): NavItem<Section> => ({
-    value: section,
-    label: t(SECTION_ITEMS[section].label),
-    icon: SECTION_ITEMS[section].icon,
-    testID: SECTION_ITEMS[section].testID,
-    tourTarget: SECTION_ITEMS[section].testID,
-  });
+  return (value: Nav.Section): UI.NavItem<Nav.Section> => {
+    const [icon, label, testID] = SECTIONS[value];
+    return { value, label: t(label), icon, testID, tourTarget: testID };
+  };
 };
-
-function ProfileAvatar({ size }: { readonly size?: "xs" | undefined }) {
+function ProfileAvatar({ size }: { size?: "xs" | undefined }) {
   const npub = useAtomValue(currentNpubAtom);
   const { effectiveProfileName, effectiveProfilePicture } =
     useEffectiveProfile();
   return (
-    <Avatar
+    <UI.Avatar
       name={effectiveProfileName ?? (npub ? formatShortNpub(npub) : "?")}
       uri={effectiveProfilePicture ?? undefined}
       size={size}
     />
   );
 }
-
-function Scrolling({ children }: { readonly children: ReactNode }) {
+const SectionHome = memo(function SectionHome({
+  kind,
+  inPane = false,
+}: {
+  kind: Nav.TabKind;
+  inPane?: boolean;
+}) {
+  if (kind === "contacts") return <ContactsList inPane={inPane} />;
+  const body =
+    kind === "profile" ? (
+      <ProfileView />
+    ) : kind === "settings" ? (
+      <SettingsHome inPane={inPane} />
+    ) : kind === "wallet" ? (
+      <WalletHome />
+    ) : (
+      <CollaborationHome inPane={inPane} />
+    );
   return (
-    <ScrollView
+    <UI.ScrollView
       flex={1}
       contentContainerStyle={{ flexGrow: 1 }}
       keyboardShouldPersistTaps="handled"
     >
-      <Screen>{children}</Screen>
-    </ScrollView>
-  );
-}
-
-export const SectionHome = memo(function SectionHome({
-  kind,
-  inPane = false,
-}: {
-  readonly kind: TabKind;
-  readonly inPane?: boolean;
-}) {
-  if (kind === "contacts") return <ContactsList inPane={inPane} />;
-  return (
-    <Scrolling>
-      {kind === "profile" ? (
-        <ProfileView />
-      ) : kind === "settings" ? (
-        <SettingsHome inPane={inPane} />
-      ) : kind === "wallet" ? (
-        <WalletHome />
-      ) : (
-        <CollaborationHome inPane={inPane} />
-      )}
-    </Scrolling>
+      <UI.Screen>{body}</UI.Screen>
+    </UI.ScrollView>
   );
 });
-
-function TabLeading({ kind }: { readonly kind: TabKind }) {
+function TabLeading({ kind }: { kind: Nav.TabKind }) {
   const { t } = useTranslation();
-  const { push } = useNavigate();
+  const { push } = Nav.useNavigate();
   const [filterOpen, setFilterOpen] = useAtom(contactsFilterOpenAtom);
-  const profileEditTarget = useTourTarget("profile-edit");
+  const editRef = UI.useTourTarget("profile-edit");
   if (kind === "contacts")
     return (
-      <IconButton
+      <UI.IconButton
         icon="Search"
         size="sm"
         variant={filterOpen ? "secondary" : "ghost"}
@@ -141,61 +92,49 @@ function TabLeading({ kind }: { readonly kind: TabKind }) {
         onPress={() => setFilterOpen(!filterOpen)}
       />
     );
-  if (kind === "profile")
-    return (
-      <IconButton
-        icon="Pencil"
-        size="sm"
-        accessibilityLabel={t("edit")}
-        testID="profile-edit-button"
-        ref={profileEditTarget}
-        onPress={() => push({ kind: "profileEdit" })}
-      />
-    );
-  return null;
+  if (kind !== "profile") return null;
+  return (
+    <UI.IconButton
+      icon="Pencil"
+      size="sm"
+      accessibilityLabel={t("edit")}
+      testID="profile-edit-button"
+      ref={editRef}
+      onPress={() => push({ kind: "profileEdit" })}
+    />
+  );
 }
-
-export function TabRoot({ kind }: { readonly kind: TabKind }) {
+export function TabRoot({ kind }: { readonly kind: Nav.TabKind }) {
   const { t } = useTranslation();
-  const { wide } = useMedia();
-  const picks = wide && hasListPane(kind);
+  const picks = UI.useMedia().wide && hasPane(kind);
   const route = useMemo(() => ({ kind }), [kind]);
+  const entry = kind === "contacts" || kind === "profile" ? "contacts" : "send";
   return (
     <AppScreen
       route={route}
       fill
       leading={picks ? null : <TabLeading kind={kind} />}
-      trailing={
-        <ScanButton
-          entryPoint={
-            kind === "contacts" || kind === "profile" ? "contacts" : "send"
-          }
-        />
-      }
+      trailing={<ScanButton entryPoint={entry} />}
     >
       {picks ? (
-        <Stack flex={1} justifyContent="center">
-          <EmptyState
-            icon={SELECT_HINT[kind].icon}
-            title={t(SELECT_HINT[kind].title)}
-          />
-        </Stack>
+        <UI.Stack flex={1} justifyContent="center">
+          <UI.EmptyState icon={HINTS[kind][0]} title={t(HINTS[kind][1])} />
+        </UI.Stack>
       ) : (
         <SectionHome kind={kind} />
       )}
     </AppScreen>
   );
 }
-
 export const AppTabBar = memo(function AppTabBar({
   active,
 }: {
-  readonly active: TabKind;
+  readonly active: Nav.TabKind;
 }) {
   const { t } = useTranslation();
-  const insets = useSafeAreaInsets();
+  const { bottom } = useSafeAreaInsets();
   const item = useSectionItem();
-  const items: NavItem<TabKind>[] = [
+  const items: UI.NavItem<Nav.TabKind>[] = [
     {
       value: "profile",
       label: t("profile"),
@@ -209,86 +148,79 @@ export const AppTabBar = memo(function AppTabBar({
     item("settings"),
   ];
   return (
-    <TourTargetScope active={useIsFocused()}>
-      <Stack backgroundColor="$surface" paddingBottom={insets.bottom}>
-        <TabBar
+    <UI.TourTargetScope active={useIsFocused()}>
+      <UI.Stack backgroundColor="$surface" paddingBottom={bottom}>
+        <UI.TabBar
           accessibilityLabel={t("list")}
           items={items}
           value={active}
-          onValueChange={(tab) => {
-            if (tab !== active) openTab(tab, true);
-          }}
+          onValueChange={(tab) => tab !== active && Nav.openTab(tab, true)}
         />
-      </Stack>
-    </TourTargetScope>
+      </UI.Stack>
+    </UI.TourTargetScope>
   );
 });
-
 export function AppRail() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const item = useSectionItem();
-  const current = useCurrentRoute();
-  const tabsAtBottom = useTabsAtBottom();
-  const profileIsOpen =
-    current?.kind === "profile" || current?.kind === "profileEdit";
-  const profileTarget = useTourTarget("profile-qr-button");
+  const cur = Nav.useCurrentRoute();
+  const bottom = Nav.useTabsAtBottom();
+  const onProfile = cur?.kind === "profile" || cur?.kind === "profileEdit";
+  const profileRef = UI.useTourTarget("profile-qr-button");
   return (
-    <Row
+    <UI.Row
       alignItems="stretch"
       backgroundColor="$surface"
       paddingTop={insets.top}
       paddingBottom={insets.bottom}
     >
-      <NavigationRail
+      <UI.NavigationRail
         accessibilityLabel={t("menu")}
         header={
-          <Pressable
-            ref={profileTarget}
+          <UI.Pressable
+            ref={profileRef}
             padding="$xs"
             borderRadius="$pill"
-            backgroundColor={profileIsOpen ? "$accentSoft" : "$transparent"}
-            aria-current={profileIsOpen ? "page" : undefined}
+            backgroundColor={onProfile ? "$accentSoft" : "$transparent"}
+            aria-current={onProfile ? "page" : undefined}
             aria-label={t("profile")}
             testID="profile-qr-button"
-            onPress={() => openTab("profile", tabsAtBottom)}
+            onPress={() => Nav.openTab("profile", bottom)}
           >
             <ProfileAvatar />
-          </Pressable>
+          </UI.Pressable>
         }
         items={[item("contacts"), item("wallet"), item("collaboration")]}
         footerItems={[item("settings")]}
-        value={
-          profileIsOpen || current === null ? undefined : sectionOf(current)
-        }
-        onValueChange={(section) => openTab(section, tabsAtBottom)}
+        value={onProfile || !cur ? undefined : Nav.sectionOf(cur)}
+        onValueChange={(s) => Nav.openTab(s, bottom)}
       />
-    </Row>
+    </UI.Row>
   );
 }
-
 export function SectionListPane() {
   const { t } = useTranslation();
-  const insets = useSafeAreaInsets();
-  const current = useCurrentRoute();
-  if (current === null || current.kind === "wallet") return null;
-  const section = sectionOf(current);
+  const { top } = useSafeAreaInsets();
+  const cur = Nav.useCurrentRoute();
+  if (!cur || cur.kind === "wallet") return null;
+  const section = Nav.sectionOf(cur);
   return (
-    <Stack
+    <UI.Stack
       width="$sidebar"
       flexShrink={0}
       gap="$none"
-      paddingTop={insets.top}
-      borderRightWidth={border.hairline}
+      paddingTop={top}
+      borderRightWidth={UI.border.hairline}
       borderColor="$borderColor"
       testID="section-list-pane"
     >
-      <Stack paddingHorizontal="$xl" paddingTop="$xl">
-        <Text variant="heading" color="$colorStrong" role="heading">
-          {t(titleOf(section))}
-        </Text>
-      </Stack>
+      <UI.Stack paddingHorizontal="$xl" paddingTop="$xl">
+        <UI.Text variant="heading" color="$colorStrong" role="heading">
+          {t(Nav.titleOf(section))}
+        </UI.Text>
+      </UI.Stack>
       <SectionHome kind={section} inPane />
-    </Stack>
+    </UI.Stack>
   );
 }

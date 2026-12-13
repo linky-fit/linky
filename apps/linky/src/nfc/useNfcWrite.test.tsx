@@ -6,7 +6,6 @@ import { buttonNamed, press } from "../../test/dom";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 import type { NfcWriteResult } from "./nfc";
 import { useWriteTokenToNfc } from "./useNfcWrite";
-
 const nfc = vi.hoisted(
   (): {
     armed: (() => void) | null;
@@ -33,14 +32,12 @@ vi.mock("./nfc", () => ({
   },
   cancelNfcWrite: nfc.cancelNfcWrite,
 }));
-vi.mock("@linky-fit/linky-core/react/shell", async () =>
+vi.mock("@linky-fit/linky-core/react/misc", async () =>
   (await import("../../test/shellHooks")).shellHooksMock({
     pushToast: nfc.pushToast,
   }),
 );
-
 const ID: CashuOperationId = createIdFromString<"CashuOperation">("token");
-
 const renderTokenWrite = async () => {
   const markExternalized = vi.fn(async () => true);
   let writeFn: ((id: CashuOperationId, text: string) => Promise<void>) | null =
@@ -68,9 +65,7 @@ const renderTokenWrite = async () => {
       }),
   };
 };
-
 afterEach(() => vi.clearAllMocks());
-
 describe("useWriteTokenToNfc", () => {
   it.each<[NfcWriteResult, string]>([
     [{ status: "success" }, "nfcWriteTokenSuccess"],
@@ -88,7 +83,6 @@ describe("useWriteTokenToNfc", () => {
       result.status === "success" ? 1 : 0,
     );
   });
-
   it.each<
     [string, (w: Awaited<ReturnType<typeof renderTokenWrite>>) => Promise<void>]
   >([

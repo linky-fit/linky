@@ -1,11 +1,9 @@
 import { Camera } from "expo-camera";
 import { launchImageLibraryAsync } from "expo-image-picker";
-
 export type PickedScanImage =
   | { readonly _tag: "Code"; readonly text: string }
   | { readonly _tag: "Cancelled" }
   | { readonly _tag: "Unreadable" };
-
 export const pickScanImage = async (): Promise<PickedScanImage> => {
   const picked = await launchImageLibraryAsync({
     mediaTypes: ["images"],

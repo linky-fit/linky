@@ -1,1 +1,0 @@
-export { CashuProofsScreen } from "./CashuTokenScreen";

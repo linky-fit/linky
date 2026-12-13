@@ -1,8 +1,7 @@
-import { nostrRelayConfigFromEnv } from "@linky-fit/linky-core/platform/appConfig";
-import { memoryKv } from "@linky-fit/linky-core/testing/appRegistry";
-import { makeNostrRelays } from "@linky-fit/linky-core/utils/nostrRelays";
+import { nostrRelayConfigFromEnv } from "@linky-fit/linky-core/platform";
+import { memoryKv } from "@linky-fit/linky-core/testing/index";
+import { makeNostrRelays } from "@linky-fit/linky-core/utils";
 import { expect, it } from "vitest";
-
 it("filters insecure and malformed URLs before cache persistence and connection", () => {
   const relays = makeNostrRelays(nostrRelayConfigFromEnv("", false));
   const { kv } = memoryKv();

@@ -1,44 +1,17 @@
 import { CashuOperationId, type ContactId } from "@linky-fit/linksync";
-import {
-  OperationId,
-  type ProofState,
-  type ProofStateSnapshot,
-  type StoredProof,
-  type TokenTransfer,
-} from "@linky-fit/linkshu";
-import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
+import * as Lsh from "@linky-fit/linkshu";
+import { useAtom, useAtomValue as useV } from "@linky-fit/linkstr-react";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
-import { formatStoredCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
-import { canReturnTransfer } from "@linky-fit/linky-core/lib/cashuTransfers";
-import {
-  pendingTokenTransfers,
-  tokenChatMessages,
-} from "@linky-fit/linky-core/lib/pendingTokenTransfers";
-import { getMintDisplay } from "@linky-fit/linky-core/lib/tokenMessageInfo";
-import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
-import { useContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
-import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
-import {
-  usePaidOverlayCommands,
-  useSetStatus,
-} from "@linky-fit/linky-core/react/shell";
-import { useArmedAction } from "@linky-fit/linky-core/react/useArmedAction";
-import { useLatest } from "@linky-fit/linky-core/react/useLatest";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { useAmountInputKeypad } from "@linky-fit/linky-core/react/wallet/useAmountInputKeypad";
-import { useTokenProofStates } from "@linky-fit/linky-core/react/wallet/useTokenProofStates";
-import * as inv from "@linky-fit/linky-core/react/wallet/useWalletInventory";
-import { useInspectCashuProofStates } from "@linky-fit/linky-core/react/wallet/useWalletTokens";
-import type { InspectCashuProofStates } from "@linky-fit/linky-core/state/linkshu/commands";
-import { localMessagesAtom } from "@linky-fit/linky-core/state/messages/readModel";
-import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
-import { receiveTokenDraftAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
-import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
-import { buildCashuShareUrl } from "@linky-fit/linky-core/utils/deepLinks";
-import { formatTimeAgo } from "@linky-fit/linky-core/utils/formatting";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
+import * as U from "@linky-fit/linky-core/utils";
+import * as LW from "@linky-fit/linky-core/lib/wallet";
+import { useContacts } from "@linky-fit/linky-core/react/contacts";
+import * as RM from "@linky-fit/linky-core/react/misc";
+import * as RW from "@linky-fit/linky-core/react/wallet";
+import type { InspectCashuProofStates } from "@linky-fit/linky-core/state/linkshu";
+import { localMessagesAtom } from "@linky-fit/linky-core/state/messages";
+import * as SW from "@linky-fit/linky-core/state/wallet";
 import * as UI from "@linky-fit/ui";
-import { Redirect, useIsFocused } from "expo-router";
+import { useIsFocused } from "expo-router";
 import {
   Component,
   useEffect,
@@ -47,48 +20,31 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  canShareText,
-  readClipboardText,
-  useCopyText,
-  useShareText,
-} from "../../contacts/clipboard";
+import * as Helpe from "../../contacts/helpers";
 import { ShareOptionsSheet } from "../../contacts/ShareOptionsSheet";
 import { AppScreen } from "../../navigation/AppScreen";
-import { useNavigate, useRoute, useRouteItem } from "../../navigation/navigate";
-import { routePath, upOf } from "../../navigation/routes";
+import * as Nav from "../../navigation/navigate";
 import { canWriteNfc } from "../../nfc/nfc";
 import { useWriteTokenToNfc } from "../../nfc/useNfcWrite";
-import { useNetworkReady } from "../../shell/useNetworkReady";
-import {
-  useCanRestoreTokens,
-  useLoadedBalance,
-  useMintMoveOffer,
-  useSingleFlight,
-  useWalletCommands,
-  useWalletTokens,
-} from "../hooks";
+import { useNetworkReady } from "../../shell/shellHooks";
+import * as H from "../hooks";
 import { AmountKeypad, DisplayAmount, PaymentNoteInput } from "../screens";
-import { btn, cap, muted, RAW, sbtn } from "../ui";
-import { tokenSendsInFlightAtom } from "./tokenSendsInFlight";
-
 const R_TOKENS = { kind: "cashuTokens" } as const;
 const R_NEW = { kind: "cashuTokenNew" } as const;
 const R_EMIT = { kind: "cashuTokenEmit" } as const;
 const R_PROOFS = { kind: "cashuProofs" } as const;
-
-const SEND_STATUS: Partial<Record<TokenTransfer["status"], I18nKey>> = {
+const SEND_ST: Partial<Record<Lsh.TokenTransfer["status"], I18nKey>> = {
   issued: "cashuTransferIssued",
   pending: "cashuPendingHint",
   externalized: "cashuOnNfc",
   returned: "cashuTransferReturned",
   done: "cashuTransferClaimed",
 };
-const RECV_STATUS: Partial<Record<TokenTransfer["status"], I18nKey>> = {
+const RECV_ST: Partial<Record<Lsh.TokenTransfer["status"], I18nKey>> = {
   pending: "cashuReceivePending",
   done: "cashuTransferReceived",
 };
-const MINT_STATE: Record<ProofStateSnapshot["state"], I18nKey> = {
+const MINT_ST: Record<Lsh.ProofStateSnapshot["state"], I18nKey> = {
   unspent: "cashuMintStateUnspent",
   pending: "cashuMintStatePending",
   spent: "cashuMintStateSpent",
@@ -99,18 +55,16 @@ const SEC_KEY = {
   held: "cashuProofStateHeld",
   handedOut: "cashuProofStateHandedOut",
 } as const;
-
 type Sec = keyof typeof SEC_KEY;
 type ProofItem =
-  | { readonly kind: "section" | "empty"; readonly section: Sec }
-  | { readonly kind: "proof"; readonly proof: StoredProof };
-
-const transferKey = (tr: TokenTransfer) => tr.id;
-const proofKey = (it: ProofItem) =>
+  | { kind: "section" | "empty"; section: Sec }
+  | { kind: "proof"; proof: Lsh.StoredProof };
+const trKey = (tr: Lsh.TokenTransfer) => tr.id;
+const pfKey = (it: ProofItem) =>
   it.kind === "proof" ? it.proof.id : `${it.kind}-${it.section}`;
-const routeIdOf = (it: { readonly id: CashuOperationId }) => it.id;
-
-const useAutoCheckIssued = (hasOut: boolean, run: () => void) => {
+const idOf = (it: { id: CashuOperationId }) => it.id;
+const isOut = (s: Lsh.ProofState) => s === "handedOut" || s === "externalized";
+const useAutoCheck = (hasOut: boolean, run: () => void) => {
   const ran = useRef(false);
   useEffect(() => {
     if (!hasOut || ran.current) return;
@@ -118,10 +72,9 @@ const useAutoCheckIssued = (hasOut: boolean, run: () => void) => {
     run();
   }, [hasOut, run]);
 };
-
 class QrFits extends Component<
-  { readonly children: ReactNode; readonly fallback: ReactNode },
-  { readonly failed: boolean }
+  { children: ReactNode; fallback: ReactNode },
+  { failed: boolean }
 > {
   override state = { failed: false };
   static getDerivedStateFromError() {
@@ -131,131 +84,125 @@ class QrFits extends Component<
     return this.state.failed ? this.props.fallback : this.props.children;
   }
 }
-
 function TokenHandoff(p: {
-  readonly transfer: TokenTransfer;
-  readonly chats: ReadonlyArray<LocalNostrMessage>;
-  readonly contacts: ReadonlyArray<{
-    readonly id: ContactId;
-    readonly name?: string | null;
-  }>;
+  transfer: Lsh.TokenTransfer;
+  chats: ReadonlyArray<U.LocalNostrMessage>;
+  contacts: ReadonlyArray<{ id: ContactId; name?: string | null }>;
 }) {
-  const { t } = useTranslation();
-  const { push } = useNavigate();
-  const tr = p.transfer;
+  const { t } = RM.useTranslation();
+  const { push } = Nav.useNavigate();
+  const { kind, status } = p.transfer;
   const loc: I18nKey =
-    tr.status === "externalized"
+    status === "externalized"
       ? "cashuHandoffNfc"
-      : tr.kind === "receive"
+      : kind === "receive"
         ? "cashuHandoffReceived"
-        : tr.status === "issued"
+        : status === "issued"
           ? "cashuHandoffIssued"
-          : tr.status === "returned"
+          : status === "returned"
             ? "cashuHandoffReclaimed"
             : "cashuHandoffUnknown";
-  return (
-    <UI.Stack alignItems="flex-start" gap="$xs">
-      {p.chats.length === 0 ? (
-        <UI.Text>{t(loc)}</UI.Text>
-      ) : (
-        p.chats.map((m) => (
-          <UI.Button
-            key={m.id}
-            variant="ghost"
-            size="sm"
-            icon="MessageCircle"
-            onPress={() => push({ kind: "chat", id: m.contactId })}
-          >
-            {`${t(m.direction === "in" ? "cashuReceivedInChat" : m.status === "pending" ? "cashuQueuedInChat" : "cashuSentInChat")} · ${p.contacts.find((c) => c.id === m.contactId)?.name || t("cashuChatContact")}`}
-          </UI.Button>
-        ))
-      )}
-      {p.chats.length > 0 && tr.status === "externalized" && (
-        <UI.Text>{t("cashuHandoffNfc")}</UI.Text>
-      )}
-    </UI.Stack>
+  return H.col(
+    { alignItems: "flex-start", gap: "$xs" },
+    !p.chats.length
+      ? H.txt(t(loc))
+      : p.chats.map((m) => {
+          const k: I18nKey =
+            m.direction === "in"
+              ? "cashuReceivedInChat"
+              : m.status === "pending"
+                ? "cashuQueuedInChat"
+                : "cashuSentInChat";
+          const who =
+            p.contacts.find((c) => c.id === m.contactId)?.name ||
+            t("cashuChatContact");
+          return H.gbtn(
+            `${t(k)} · ${who}`,
+            () => push({ kind: "chat", id: m.contactId }),
+            { key: m.id, icon: "MessageCircle" },
+          );
+        }),
+    p.chats.length > 0 &&
+      status === "externalized" &&
+      H.txt(t("cashuHandoffNfc")),
   );
 }
-
 function TokenQr(p: {
-  readonly tokenText: string;
-  readonly copyText: (s: string) => Promise<void>;
+  tokenText: string;
+  copyText: (s: string) => Promise<void>;
 }) {
-  const { t } = useTranslation();
-  const [visible, setVisible] = useState(false);
-  const payload = p.tokenText.trim();
-  if (!visible)
-    return sbtn(t("cashuShowTokenQr"), () => setVisible(true), {
+  const { t } = RM.useTranslation();
+  const [vis, setVis] = useState(false);
+  const val = p.tokenText.trim();
+  if (!vis)
+    return H.sbtn(t("cashuShowTokenQr"), () => setVis(true), {
       testID: "token-qr-show",
-      disabled: !payload,
+      disabled: !val,
     });
   return (
-    <QrFits fallback={muted(t("cashuTokenStaticQrUnavailable"))}>
+    <QrFits fallback={H.muted(t("cashuTokenStaticQrUnavailable"))}>
       <UI.QRCode
-        value={payload}
+        value={val}
         testID="token-qr"
         accessibilityLabel={t("copy")}
         tooltip={t("copy")}
-        onPress={() => void p.copyText(payload)}
+        onPress={() => void p.copyText(val)}
       />
     </QrFits>
   );
 }
-
 function TokenProofStatus(p: {
-  readonly proofs: ReadonlyArray<StoredProof>;
-  readonly inspect: InspectCashuProofStates | null;
-  readonly busy: boolean;
+  proofs: ReadonlyArray<Lsh.StoredProof>;
+  inspect: InspectCashuProofStates | null;
+  busy: boolean;
 }) {
-  const { t, lang } = useTranslation();
-  const { formatDisplayedAmountText: fmt } = useDisplayAmounts();
-  const { reports, loading, refresh, checkedAt } = useTokenProofStates(
+  const { t, lang } = RM.useTranslation();
+  const fmt = RM.useDisplayAmounts().formatDisplayedAmountText;
+  const { reports, loading, refresh, checkedAt } = RW.useTokenProofStates(
     p.proofs,
     p.inspect,
   );
   const byId = new Map(reports.map((r) => [r.proofId, r.state]));
-  const sums = { unspent: 0, pending: 0, spent: 0, unknown: 0 };
+  const s = { unspent: 0, pending: 0, spent: 0, unknown: 0 };
   for (const pr of p.proofs)
-    sums[pr.state === "spent" ? "spent" : (byId.get(pr.id) ?? "unknown")] +=
+    s[pr.state === "spent" ? "spent" : (byId.get(pr.id) ?? "unknown")] +=
       pr.amount;
   const rows: ReadonlyArray<readonly [boolean, I18nKey, number]> = [
-    [true, "cashuUnspentProofs", sums.unspent],
-    [true, "cashuPendingAtMint", sums.pending],
-    [sums.spent > 0, "cashuSpentProofs", sums.spent],
-    [sums.unknown > 0, "cashuUnknownProofs", sums.unknown],
+    [true, "cashuUnspentProofs", s.unspent],
+    [true, "cashuPendingAtMint", s.pending],
+    [s.spent > 0, "cashuSpentProofs", s.spent],
+    [s.unknown > 0, "cashuUnknownProofs", s.unknown],
   ];
   return (
     <UI.Card aria-label={t("cashuProofStatus")} testID="token-proof-status">
-      <UI.Section title={t("cashuProofStatus")}>
-        {loading ? (
-          <UI.LoadingState label={t("cashuCheckingProofs")} />
+      {H.sec(
+        t("cashuProofStatus"),
+        loading ? (
+          H.loading(t("cashuCheckingProofs"))
         ) : (
           <>
-            {rows.map(([show, k, v]) =>
-              show ? <UI.ListRow key={k} title={t(k)} value={fmt(v)} /> : null,
-            )}
-            {sums.pending > 0 && cap(t("cashuPendingQuoteExpiryHint"))}
-            {sums.unknown > 0 && cap(t("cashuUnknownProofsHint"))}
+            {rows.map(([ok, k, v]) => (ok ? H.kv(t(k), fmt(v)) : null))}
+            {s.pending > 0 && H.cap(t("cashuPendingQuoteExpiryHint"))}
+            {s.unknown > 0 && H.cap(t("cashuUnknownProofsHint"))}
             {checkedAt !== null &&
-              cap(
-                `${t("cashuProofLastChecked")}: ${formatTimeAgo(checkedAt, lang)}`,
+              H.cap(
+                `${t("cashuProofLastChecked")}: ${U.formatTimeAgo(checkedAt, lang)}`,
               )}
           </>
-        )}
-      </UI.Section>
-      {sbtn(t("cashuRefreshProofs"), refresh, {
+        ),
+      )}
+      {H.sbtn(t("cashuRefreshProofs"), refresh, {
         size: "sm",
         alignSelf: "flex-start",
-        disabled: loading || p.busy || p.inspect === null,
+        disabled: loading || p.busy || !p.inspect,
       })}
     </UI.Card>
   );
 }
-
 export function CashuTokenScreen() {
-  const { t } = useTranslation();
-  const route = useRoute("cashuToken");
-  const { loaded, transfers } = inv.useWalletInventory();
+  const { t } = RM.useTranslation();
+  const route = Nav.useRoute("cashuToken");
+  const { loaded, transfers } = RW.useWalletInventory();
   const items = useMemo(
     () =>
       transfers.flatMap((transfer) => {
@@ -264,143 +211,122 @@ export function CashuTokenScreen() {
       }),
     [transfers],
   );
-  const item = useRouteItem(
+  const item = Nav.useRouteItem(
     "cashuToken",
     "id",
     loaded ? items : null,
-    routeIdOf,
+    idOf,
   );
-  if (route === null || item._tag === "NotFound")
-    return <Redirect href={routePath((route && upOf(route)) ?? R_TOKENS)} />;
-  return (
-    <AppScreen route={route}>
-      {item._tag === "Loading" ? (
-        <UI.LoadingState label={t("loading")} />
-      ) : (
-        <TokenDetail
-          key={item.value.id}
-          id={item.value.id}
-          transfer={item.value.transfer}
-        />
-      )}
-    </AppScreen>
+  return H.itemScreen(
+    route,
+    R_TOKENS,
+    item._tag === "NotFound",
+    item._tag === "Found" ? (
+      <TokenDetail key={item.value.id} {...item.value} />
+    ) : null,
+    t("loading"),
   );
 }
-
 function TokenDetail({
   id,
-  transfer,
+  transfer: tr,
 }: {
-  readonly id: CashuOperationId;
-  readonly transfer: TokenTransfer;
+  id: CashuOperationId;
+  transfer: Lsh.TokenTransfer;
 }) {
-  const { lang, t } = useTranslation();
-  const { formatDisplayedAmountText: fmt } = useDisplayAmounts();
-  const setStatus = useSetStatus();
-  const { showPaidOverlay } = usePaidOverlayCommands();
-  const copyText = useCopyText();
-  const shareText = useShareText();
-  const { replace } = useNavigate();
+  const { lang, t } = RM.useTranslation();
+  const fmt = RM.useDisplayAmounts().formatDisplayedAmountText;
+  const setStatus = RM.useSetStatus();
+  const { showPaidOverlay } = RM.usePaidOverlayCommands();
+  const copyText = Helpe.useCopyText();
+  const shareText = Helpe.useShareText();
+  const { replace } = Nav.useNavigate();
   const contacts = useContacts();
-  const messages = useAtomValue(localMessagesAtom);
-  const proofs = inv.useOperationProofs(OperationId.make(id));
-  const inspect = useInspectCashuProofStates();
-  const tokens = useWalletTokens();
+  const messages = useV(localMessagesAtom);
+  const proofs = RW.useOperationProofs(Lsh.OperationId.make(id));
+  const inspect = RW.useInspectCashuProofStates();
+  const tokens = H.useWalletTokens();
   const nfc = useWriteTokenToNfc(tokens.markCashuTokenExternalized);
-  const delAction = useArmedAction(() => setStatus(t("deleteArmedHint")));
+  const del = RM.useArmedAction(() => setStatus(t("deleteArmedHint")));
   const busy = tokens.tokenWorkIsBusy;
-
-  const { tokenText, amount } = transfer;
-  const isSend = transfer.kind === "send";
+  const { tokenText: tok, amount } = tr;
+  const isSend = tr.kind === "send";
   const chats = useMemo(
     () =>
-      tokenChatMessages(messages)(tokenText).filter(
+      LW.tokenChatMessages(messages)(tok).filter(
         (m) => m.direction === (isSend ? "out" : "in"),
       ),
-    [isSend, messages, tokenText],
+    [isSend, messages, tok],
   );
-  const mintDisplay = getMintDisplay(transfer.mint);
-  const isIssued = isSend && transfer.status === "issued";
-  const sending = useAtomValue(tokenSendsInFlightAtom).includes(id);
-  const isOpenSend = isSend && canReturnTransfer(transfer);
-  const isFailedRecv =
-    transfer.kind === "receive" && transfer.status === "failed";
+  const mintDisp = LW.getMintDisplay(tr.mint);
+  const isIssued = isSend && tr.status === "issued";
+  const sending = useV(H.tokenSendsInFlightAtom).includes(id);
+  const isOpen = isSend && LW.canReturnTransfer(tr);
+  const isFailRx = tr.kind === "receive" && tr.status === "failed";
   const allSpent =
     proofs.length > 0 &&
     proofs.reduce((s, p) => s + p.amount, 0) === amount &&
     proofs.every((p) => p.state === "spent");
-  const hasOut = proofs.some(
-    (p) => p.state === "handedOut" || p.state === "externalized",
-  );
+  const hasOut = proofs.some((p) => isOut(p.state));
   const reclaim =
     isSend &&
-    transfer.status !== "returned" &&
+    tr.status !== "returned" &&
     hasOut &&
-    (chats.length > 0 || transfer.status === "done");
-  const canReturn = !allSpent && (canReturnTransfer(transfer) || reclaim);
-  const statusKey =
-    isSend && transfer.status === "done" && hasOut
+    (chats.length > 0 || tr.status === "done");
+  const canRet = !allSpent && (LW.canReturnTransfer(tr) || reclaim);
+  const stKey =
+    isSend && tr.status === "done" && hasOut
       ? "cashuAwaitingClaim"
-      : ((isSend ? SEND_STATUS : RECV_STATUS)[transfer.status] ?? null);
-  const shareUrl = buildCashuShareUrl(tokenText);
-  const shareMsg =
-    shareUrl === null
-      ? ""
-      : amount > 0
-        ? t("cashuShareMessageWithAmount")
-            .replace("{amount}", fmt(amount))
-            .replace("{url}", shareUrl)
-        : t("cashuShareMessage").replace("{url}", shareUrl);
-
-  const checkClaimedRef = useLatest(
-    tokens.checkSingleIssuedCashuTokenIsClaimed,
-  );
+      : ((isSend ? SEND_ST : RECV_ST)[tr.status] ?? null);
+  const url = U.buildCashuShareUrl(tok);
+  const shareMsg = !url
+    ? ""
+    : amount > 0
+      ? H.sub(t("cashuShareMessageWithAmount"), fmt(amount), url)
+      : H.sub(t("cashuShareMessage"), url);
+  const checkRef = RM.useLatest(tokens.checkSingleIssuedCashuTokenIsClaimed);
   const focused = useIsFocused();
-  const network = useNetworkReady();
-  const polling = isIssued && focused && network.ready;
+  const netReady = useNetworkReady().ready;
+  const polling = isIssued && focused && netReady;
   useEffect(() => {
     if (!polling) return;
-    let cancelled = false;
-    let inFlight = false;
+    let dead = false;
+    let run = false;
     const tick = async () => {
-      if (cancelled || inFlight) return;
-      inFlight = true;
+      if (dead || run) return;
+      run = true;
       try {
-        if ((await checkClaimedRef.current(id)) && !cancelled) {
+        if ((await checkRef.current(id)) && !dead) {
           showPaidOverlay(t("cashuTokenClaimed"));
           replace(R_TOKENS);
         }
       } finally {
-        inFlight = false;
+        run = false;
       }
     };
     void tick();
     const timer = setInterval(() => void tick(), 10_000);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [checkClaimedRef, id, polling, replace, showPaidOverlay, t]);
-
-  const [shareSheet, setShareSheet] = useState<string | null>(null);
-  const share = useSingleFlight(async () => {
-    if (canShareText()) await shareText(shareMsg);
-    else setShareSheet(shareMsg);
-    if (transfer.status === "pending") await tokens.markCashuTokenIssued(id);
+    return () => ((dead = true), clearInterval(timer));
+  }, [checkRef, id, polling, replace, showPaidOverlay, t]);
+  const [sheet, setSheet] = useState<string | null>(null);
+  const share = H.useSingleFlight(async () => {
+    if (Helpe.canShareText()) await shareText(shareMsg);
+    else setSheet(shareMsg);
+    if (tr.status === "pending") await tokens.markCashuTokenIssued(id);
   });
-  const check = useSingleFlight(async () => {
-    await tokens.checkAndRefreshCashuToken(id);
-  });
-  const takeBack = useSingleFlight(() =>
+  const check = H.useSingleFlight(
+    async () => void (await tokens.checkAndRefreshCashuToken(id)),
+  );
+  const takeBack = H.useSingleFlight(() =>
     reclaim
       ? tokens.reclaimCashuTransfer(id)
       : tokens.returnCashuTokenToWallet(id),
   );
-  const isClosed = transfer.status === "done" || transfer.status === "returned";
-  const err = isFailedRecv
-    ? (formatStoredCashuError(transfer.error) ?? t("cashuReceiveFailed"))
-    : formatStoredCashuError(transfer.error);
-  const sectionRows: ReadonlyArray<
+  const closed = tr.status === "done" || tr.status === "returned";
+  const err = isFailRx
+    ? (U.formatStoredCashuError(tr.error) ?? t("cashuReceiveFailed"))
+    : U.formatStoredCashuError(tr.error);
+  const rows: ReadonlyArray<
     readonly [
       boolean,
       UI.IconName,
@@ -412,703 +338,637 @@ function TokenDetail({
     ]
   > = [
     [
-      isOpenSend || isFailedRecv,
+      isOpen || isFailRx,
       "RefreshCcw",
       "cashuCheckToken",
       "token-check",
-      () => void check.run(),
+      check.run,
       busy || check.busy,
     ],
     [
-      canReturn,
+      canRet,
       "Wallet",
       "cashuReturnToWallet",
       "token-return",
-      () => void takeBack.run(),
+      takeBack.run,
       busy || takeBack.busy,
     ],
     [
-      !isClosed && allSpent,
+      !closed && allSpent,
       "Trash2",
       "delete",
       "token-delete",
-      () => delAction.confirm(() => void tokens.deleteCashuToken(id)),
+      () => del.confirm(() => void tokens.deleteCashuToken(id)),
       false,
-      delAction.armed,
+      del.armed,
     ],
   ];
-  const visibleRows = sectionRows.filter(([show]) => show);
-
-  return (
-    <UI.Stack gap="$lg">
-      <DisplayAmount
-        amount={amount}
-        accessibilityLabel={t("cashuToken")}
-        testID="token-amount"
-        {...(mintDisplay
-          ? { caption: `${t("transactionDetailMint")}: ${mintDisplay}` }
-          : {})}
-      />
-      <UI.Stack gap="$sm">
-        <TokenHandoff transfer={transfer} chats={chats} contacts={contacts} />
-        {muted(
-          `${t("cashuCreated")} ${formatTimeAgo(transfer.createdAt, lang)}`,
-        )}
-        {!isFailedRecv &&
-          statusKey !== null &&
-          cap(t(statusKey), { center: true, testID: "token-status" })}
-        {err ? <UI.Notice tone="danger" title={err} /> : null}
-      </UI.Stack>
-      {isSend && proofs.length > 0 && (
-        <TokenProofStatus proofs={proofs} inspect={inspect} busy={busy} />
-      )}
-      <TokenQr tokenText={tokenText} copyText={copyText} />
-      <UI.Stack gap="$sm">
-        {isIssued &&
-          contacts.length > 0 &&
-          btn(
-            t("cashuSendToContact"),
-            () => void tokens.startSendCashuTokenToContact(id),
-            {
-              testID: "token-send-to-contact",
-              loading: sending,
-              disabled: sending || !tokenText.trim(),
-            },
-          )}
-        {isOpenSend && shareMsg
-          ? btn(t("share"), () => void share.run(), {
-              variant:
-                isIssued && contacts.length > 0 ? "secondary" : "primary",
-              icon: "Share2",
-              testID: "token-share",
-              loading: share.busy,
-            })
-          : sbtn(t("copy"), () => void copyText(tokenText), {
-              icon: "Copy",
-              testID: "token-copy",
-              disabled: !tokenText.trim(),
-            })}
-        {isOpenSend &&
-          canWriteNfc() &&
-          sbtn(t("uploadToNfc"), () => void nfc.writeToken(id, tokenText), {
-            icon: "Radio",
-            testID: "token-nfc",
-            disabled: !tokenText.trim(),
-          })}
-      </UI.Stack>
-      {nfc.dialog}
-      {visibleRows.length > 0 && (
-        <UI.Section grouped>
-          {visibleRows.map(
-            ([, icon, key, testID, onPress, disabled, destructive]) => (
-              <UI.ListRow
-                key={testID}
-                icon={icon}
-                title={t(key)}
-                chevron={false}
-                testID={testID}
-                onPress={onPress}
-                disabled={disabled}
-                destructive={destructive}
-              />
-            ),
-          )}
-        </UI.Section>
-      )}
-      {shareSheet !== null && (
-        <ShareOptionsSheet
-          text={shareSheet}
-          onClose={() => setShareSheet(null)}
-        />
-      )}
-    </UI.Stack>
+  const visRows = rows.filter(([show]) => show);
+  const emptyTok = !tok.trim();
+  const hasContactSend = isIssued && contacts.length > 0;
+  return H.col(
+    "$lg",
+    <DisplayAmount
+      amount={amount}
+      accessibilityLabel={t("cashuToken")}
+      testID="token-amount"
+      caption={
+        mintDisp ? `${t("transactionDetailMint")}: ${mintDisp}` : undefined
+      }
+    />,
+    H.col(
+      "$sm",
+      <TokenHandoff transfer={tr} chats={chats} contacts={contacts} />,
+      H.muted(`${t("cashuCreated")} ${U.formatTimeAgo(tr.createdAt, lang)}`),
+      !isFailRx &&
+        stKey &&
+        H.cap(t(stKey), { center: true, testID: "token-status" }),
+      err && H.notice(err),
+    ),
+    isSend && proofs.length > 0 && (
+      <TokenProofStatus proofs={proofs} inspect={inspect} busy={busy} />
+    ),
+    <TokenQr tokenText={tok} copyText={copyText} />,
+    H.col(
+      "$sm",
+      hasContactSend &&
+        H.btn(
+          t("cashuSendToContact"),
+          () => tokens.startSendCashuTokenToContact(id),
+          {
+            testID: "token-send-to-contact",
+            loading: sending,
+            disabled: sending || emptyTok,
+          },
+        ),
+      isOpen && shareMsg
+        ? H.btn(t("share"), share.run, {
+            variant: hasContactSend ? "secondary" : "primary",
+            icon: "Share2",
+            testID: "token-share",
+            loading: share.busy,
+          })
+        : H.sbtn(t("copy"), () => copyText(tok), {
+            icon: "Copy",
+            testID: "token-copy",
+            disabled: emptyTok,
+          }),
+      isOpen &&
+        canWriteNfc() &&
+        H.sbtn(t("uploadToNfc"), () => nfc.writeToken(id, tok), {
+          icon: "Radio",
+          testID: "token-nfc",
+          disabled: emptyTok,
+        }),
+    ),
+    nfc.dialog,
+    visRows.length > 0 &&
+      H.sec(
+        { grouped: true },
+        ...visRows.map(
+          ([, icon, key, testID, onPress, disabled, destructive]) =>
+            H.lr(t(key), {
+              key: testID,
+              icon,
+              chevron: false,
+              testID,
+              onPress,
+              disabled,
+              destructive,
+            }),
+        ),
+      ),
+    sheet !== null && (
+      <ShareOptionsSheet text={sheet} onClose={() => setSheet(null)} />
+    ),
   );
 }
-
 export function CashuTokenNewScreen() {
-  const { t } = useTranslation();
-  const commands = useWalletCommands();
-  const busy = useAtomValue(walletOpRunningAtom);
-  const [draft, setDraft] = useAtom(receiveTokenDraftAtom);
-  const saveToken = (token: string) =>
-    commands?.().saveCashuFromText(token, {
+  const { t } = RM.useTranslation();
+  const cmds = H.useWalletCommands();
+  const busy = useV(SW.walletOpRunningAtom);
+  const [draft, setDraft] = useAtom(SW.receiveTokenDraftAtom);
+  const saveTok = (tok: string) =>
+    cmds?.().saveCashuFromText(tok, {
       navigateToTokens: true,
-      onResolved: (res) => {
-        if (res === "terminal")
-          setDraft((cur) => (cur.includes(token.trim()) ? "" : cur));
-      },
+      onResolved: (r) =>
+        r === "terminal" && setDraft((c) => (c.includes(tok.trim()) ? "" : c)),
     });
-  const save = useSingleFlight(async () => {
-    const token = extractCashuTokenFromText(draft) ?? draft;
-    if (token.trim()) await saveToken(token);
+  const save = H.useSingleFlight(async () => {
+    const tok = LW.extractCashuTokenFromText(draft) ?? draft;
+    if (tok.trim()) await saveTok(tok);
   });
-  const onChange = (value: string) => {
-    const token = busy ? null : extractCashuTokenFromText(value);
-    if (!token) return setDraft(value);
-    setDraft(token);
-    if (!save.busy) void saveToken(token);
+  const onChange = (val: string) => {
+    const tok = busy ? null : LW.extractCashuTokenFromText(val);
+    if (!tok) return setDraft(val);
+    setDraft(tok);
+    if (!save.busy) void saveTok(tok);
   };
   return (
     <AppScreen route={R_NEW}>
-      <UI.Stack gap="$lg">
-        <UI.TextField
-          multiline
-          testID="token-paste-input"
-          label={t("cashuToken")}
-          value={draft}
-          onChangeText={onChange}
-          placeholder={t("cashuPasteManualHint")}
-          {...RAW}
-        />
-        {btn(t("cashuSave"), () => void save.run(), {
+      {H.col(
+        "$lg",
+        H.field(t("cashuToken"), draft, onChange, {
+          multiline: true,
+          testID: "token-paste-input",
+          placeholder: t("cashuPasteManualHint"),
+          ...H.RAW,
+        }),
+        H.btn(t("cashuSave"), save.run, {
           testID: "token-paste-save",
           loading: save.busy,
-          disabled: !draft.trim() || busy || commands === null,
-        })}
-      </UI.Stack>
+          disabled: !draft.trim() || busy || !cmds,
+        }),
+      )}
     </AppScreen>
   );
 }
-
 export function CashuTokenEmitScreen() {
-  const { t } = useTranslation();
-  const balance = useLoadedBalance();
+  const { t } = RM.useTranslation();
+  const bal = H.useLoadedBalance();
   return (
     <AppScreen route={R_EMIT}>
-      {balance === null ? (
-        <UI.LoadingState label={t("loading")} />
-      ) : (
-        <EmitForm balance={balance} />
-      )}
+      {bal ? <EmitForm balance={bal} /> : H.loading(t("loading"))}
     </AppScreen>
   );
 }
-
 function EmitForm({
-  balance,
+  balance: b,
 }: {
-  readonly balance: NonNullable<ReturnType<typeof useLoadedBalance>>;
+  balance: NonNullable<ReturnType<typeof H.useLoadedBalance>>;
 }) {
-  const { t } = useTranslation();
-  const displayAmounts = useDisplayAmounts();
-  const { cashuEmitAmount, emitCashuToken, setCashuEmitAmount } =
-    useWalletTokens();
-  const offerMove = useMintMoveOffer();
+  const { t } = RM.useTranslation();
+  const da = RM.useDisplayAmounts();
+  const {
+    cashuEmitAmount: amt,
+    emitCashuToken,
+    setCashuEmitAmount: setAmt,
+  } = H.useWalletTokens();
+  const offerMove = H.useMintMoveOffer();
   const [dismissed, setDismissed] = useState(false);
   const [note, setNote] = useState("");
-  const input = useAmountInputKeypad({
-    amount: cashuEmitAmount,
-    onAmountChange: setCashuEmitAmount,
-    displayAmounts,
-    readClipboardText,
+  const input = RW.useAmountInputKeypad({
+    amount: amt,
+    onAmountChange: setAmt,
+    displayAmounts: da,
+    readClipboardText: Helpe.readClipboardText,
   });
-  const emit = useSingleFlight(() =>
+  const emit = H.useSingleFlight(() =>
     emitCashuToken({ note: note.trim() || null }),
   );
-  const { cashuBalance: avail, cashuIsBusy: busy } = balance;
-  const amountSat = Number.parseInt(cashuEmitAmount.trim(), 10);
-  const insufficient = amountSat > avail;
-  const invalid =
-    !Number.isFinite(amountSat) || amountSat <= 0 || insufficient || busy;
-  const moveLabel =
-    balance.cashuHasMultipleAcceptedMints &&
-    insufficient &&
-    amountSat <= balance.cashuBalanceAfterMelt &&
+  const { cashuBalance: avail, cashuIsBusy: busy } = b;
+  const sat = Number.parseInt(amt.trim(), 10);
+  const low = sat > avail;
+  const invalid = !Number.isFinite(sat) || sat <= 0 || low || busy;
+  const moveLbl =
+    b.cashuHasMultipleAcceptedMints &&
+    low &&
+    sat <= b.cashuBalanceAfterMelt &&
     !dismissed
-      ? balance.cashuMeltToMainMintButtonLabel
+      ? b.cashuMeltToMainMintButtonLabel
       : null;
-
-  return (
-    <UI.Stack gap="$lg" flexGrow={1}>
-      {moveLabel && (
-        <UI.Notice
-          tone="accent"
-          icon="CircleAlert"
-          title={t("cashuMultipleMintsWarningTitle")}
-          description={t("cashuMultipleMintsWarningBody")}
-          action={{ label: moveLabel, onPress: () => offerMove() }}
-          dismiss={{ label: t("close"), onPress: () => setDismissed(true) }}
+  return H.col(
+    { gap: "$lg", flexGrow: 1 },
+    moveLbl &&
+      H.notice(t("cashuMultipleMintsWarningTitle"), "accent", {
+        icon: "CircleAlert",
+        description: t("cashuMultipleMintsWarningBody"),
+        action: { label: moveLbl, onPress: () => offerMove() },
+        dismiss: { label: t("close"), onPress: () => setDismissed(true) },
+      }),
+    H.gbtn(
+      `${t("availablePrefix")} ${da.formatDisplayedAmountText(avail)}`,
+      () => setAmt(String(avail)),
+      {
+        alignSelf: "flex-start",
+        disabled: avail <= 0 || busy,
+      },
+    ),
+    <AmountKeypad
+      amount={amt}
+      input={input}
+      disabled={busy || emit.busy}
+      below={
+        <PaymentNoteInput
+          disabled={busy || emit.busy}
+          onChange={setNote}
+          value={note}
         />
-      )}
-      <UI.Button
-        variant="ghost"
-        size="sm"
-        alignSelf="flex-start"
-        disabled={avail <= 0 || busy}
-        onPress={() => setCashuEmitAmount(String(avail))}
-      >
-        {`${t("availablePrefix")} ${displayAmounts.formatDisplayedAmountText(avail)}`}
-      </UI.Button>
-      <AmountKeypad
-        amount={cashuEmitAmount}
-        input={input}
-        disabled={busy || emit.busy}
-        below={
-          <PaymentNoteInput
-            disabled={busy || emit.busy}
-            onChange={setNote}
-            value={note}
-          />
-        }
-      />
-      {insufficient && !moveLabel && (
-        <UI.Notice
-          tone="accent"
-          icon="CircleAlert"
-          title={t("payInsufficient")}
-        />
-      )}
-      {btn(t("cashuEmit"), () => void emit.run(), {
-        testID: "token-emit-submit",
-        loading: emit.busy,
-        disabled: invalid || emit.busy,
-        tooltip: insufficient ? t("payInsufficient") : undefined,
-      })}
-    </UI.Stack>
+      }
+    />,
+    low &&
+      !moveLbl &&
+      H.notice(t("payInsufficient"), "accent", { icon: "CircleAlert" }),
+    H.btn(t("cashuEmit"), emit.run, {
+      testID: "token-emit-submit",
+      loading: emit.busy,
+      disabled: invalid || emit.busy,
+      tooltip: low ? t("payInsufficient") : undefined,
+    }),
   );
 }
-
 export function CashuTokensScreen() {
-  const { t } = useTranslation();
-  const { formatDisplayedAmountText: fmt } = useDisplayAmounts();
-  const { push } = useNavigate();
+  const { t } = RM.useTranslation();
+  const fmt = RM.useDisplayAmounts().formatDisplayedAmountText;
+  const { push } = Nav.useNavigate();
   const contacts = useContacts();
-  const messages = useAtomValue(localMessagesAtom);
-  const { loaded, proofs, transfers: allTransfers } = inv.useWalletInventory();
-  const spentSends = inv.usePendingSendsSpentProofs();
-  const busy = useAtomValue(walletOpRunningAtom);
-  const commands = useWalletCommands();
-  const tokens = useWalletTokens();
-  const canRestore = useCanRestoreTokens();
-  const { tokensRestoreIsBusy: restoring, tokensRestoreProgress: progress } =
-    tokens;
-  const cashuProofs = useMemo(
-    () => [...proofs, ...spentSends],
-    [proofs, spentSends],
-  );
-
-  const [now, setNow] = useState(nowSeconds);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(nowSeconds()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
+  const messages = useV(localMessagesAtom);
+  const { loaded, proofs, transfers: allTr } = RW.useWalletInventory();
+  const spent = RW.usePendingSendsSpentProofs();
+  const busy = useV(SW.walletOpRunningAtom);
+  const cmds = H.useWalletCommands();
+  const tokens = H.useWalletTokens();
+  const canRestore = H.useCanRestoreTokens();
+  const {
+    tokensRestoreIsBusy: restoring,
+    tokensRestoreProgress: prog,
+    checkIssuedCashuTokensAndDeleteClaimed: checkIssued,
+  } = tokens;
+  const allP = useMemo(() => [...proofs, ...spent], [proofs, spent]);
+  const now = Math.floor(H.useTick(true, 60_000) / 1_000);
   const transfers = useMemo(
-    () => pendingTokenTransfers(allTransfers, cashuProofs),
-    [allTransfers, cashuProofs],
+    () => LW.pendingTokenTransfers(allTr, allP),
+    [allTr, allP],
   );
-  const chatsForToken = useMemo(() => tokenChatMessages(messages), [messages]);
-  const hasOut = cashuProofs.some(
-    (p) => p.state === "handedOut" || p.state === "externalized",
-  );
+  const chatsFor = useMemo(() => LW.tokenChatMessages(messages), [messages]);
+  const hasOut = allP.some((p) => isOut(p.state));
   const { byMint, avail, pend } = useMemo(() => {
-    const map = new Map<
-      StoredProof["mint"],
-      { available: number; pending: number }
-    >();
+    const map = new Map<Lsh.StoredProof["mint"], { a: number; p: number }>();
     let avail = 0;
     let pend = 0;
-    for (const p of cashuProofs) {
-      if (
-        p.state !== "available" &&
-        p.state !== "handedOut" &&
-        p.state !== "externalized"
-      )
-        continue;
-      const b = map.get(p.mint) ?? { available: 0, pending: 0 };
-      if (p.state === "available") {
-        b.available += p.amount;
-        avail += p.amount;
+    for (const pr of allP) {
+      if (pr.state !== "available" && !isOut(pr.state)) continue;
+      const b = map.get(pr.mint) ?? { a: 0, p: 0 };
+      if (pr.state === "available") {
+        b.a += pr.amount;
+        avail += pr.amount;
       } else {
-        b.pending += p.amount;
-        pend += p.amount;
+        b.p += pr.amount;
+        pend += pr.amount;
       }
-      map.set(p.mint, b);
+      map.set(pr.mint, b);
     }
     return {
       byMint: [...map].sort(([a], [b]) => a.localeCompare(b)),
       avail,
       pend,
     };
-  }, [cashuProofs]);
-
-  const { checkIssuedCashuTokensAndDeleteClaimed } = tokens;
-  const autoCheck = useMemo(
-    () => () => void checkIssuedCashuTokensAndDeleteClaimed(),
-    [checkIssuedCashuTokensAndDeleteClaimed],
+  }, [allP]);
+  useAutoCheck(
+    hasOut,
+    useMemo(() => () => void checkIssued(), [checkIssued]),
   );
-  useAutoCheckIssued(hasOut, autoCheck);
-
-  const age = (createdAt: number) => {
-    const m = Math.max(0, Math.floor((now - createdAt) / 60));
+  const age = (ts: number) => {
+    const m = Math.max(0, Math.floor((now - ts) / 60));
     const h = Math.floor(m / 60);
-    const d = Math.max(0, Math.floor((now - createdAt) / 86_400));
+    const d = Math.max(0, Math.floor((now - ts) / 86_400));
     return m < 1
       ? t("cashuJustCreated")
       : h < 1
-        ? t("cashuPendingMinutes").replace("{minutes}", String(m))
+        ? H.sub(t("cashuPendingMinutes"), String(m))
         : d < 1
-          ? t("cashuPendingHours").replace("{hours}", String(h))
+          ? H.sub(t("cashuPendingHours"), String(h))
           : d === 1
             ? t("cashuPendingOneDay")
-            : t("cashuPendingDays").replace("{days}", String(d));
+            : H.sub(t("cashuPendingDays"), String(d));
   };
-  const restoreStatus =
-    progress?.phase === "refreshing"
+  const rStat =
+    prog?.phase === "refreshing"
       ? t("cashuRestoreRefreshing")
-      : progress?.phase === "scanning"
-        ? t("cashuRestoreScanProgress")
-            .replace("{completed}", String(progress.completedKeysets))
-            .replace("{total}", String(progress.totalKeysets))
-            .replace("{mints}", String(progress.totalMints))
+      : prog?.phase === "scanning"
+        ? H.sub(
+            t("cashuRestoreScanProgress"),
+            String(prog.completedKeysets),
+            String(prog.totalKeysets),
+            String(prog.totalMints),
+          )
         : t("cashuRestorePreparing");
   const scan =
-    progress?.phase === "scanning" && progress.totalKeysets > 0
-      ? progress
-      : null;
-  const strong = (s: string) => (
-    <UI.Text variant="caption" bold>
-      {s}
-    </UI.Text>
-  );
-
-  const header = (
-    <UI.Stack gap="$lg" paddingBottom="$md">
-      {byMint.length <= 1 ? (
-        <UI.Row gap="$lg" alignItems="flex-start">
-          {(
-            [
-              ["cashuBalance", avail],
-              ["cashuPendingBalance", pend],
-            ] as const
-          ).map(([k, amt]) => (
-            <UI.Stack key={k} flex={1} gap="$xs" alignItems="center">
-              <UI.Text variant="label" color="$colorMuted" textAlign="center">
-                {t(k)}
-              </UI.Text>
-              <DisplayAmount amount={amt} testID="cashu-token-balance" />
-            </UI.Stack>
-          ))}
-        </UI.Row>
-      ) : (
-        <UI.DataTable
-          fill
-          accessibilityLabel={t("mintBalance")}
-          columns={[
-            { key: "mint", label: t("cashuProofsColumnMint") },
-            { key: "available", label: t("cashuBalance") },
-            { key: "pending", label: t("cashuPendingBalance") },
-          ]}
-          rows={[
-            ...byMint.map(([m, b]) => ({
-              key: m,
-              cells: [getMintDisplay(m), fmt(b.available), fmt(b.pending)],
-            })),
-            {
-              key: "total",
-              cells: [
-                strong(t("cashuTotalBalance")),
-                strong(fmt(avail)),
-                strong(fmt(pend)),
-              ],
-            },
-          ]}
-        />
-      )}
-      <UI.Row gap="$sm">
-        {sbtn(t("cashuInspectProofs"), () => push(R_PROOFS), {
-          flex: 1,
-          testID: "tokens-proofs",
-        })}
-        {btn(t("cashuEmit"), () => push(R_EMIT), {
-          flex: 1,
-          testID: "tokens-emit",
-          disabled: busy,
-        })}
-      </UI.Row>
-      <UI.Row justifyContent="space-between">
-        <UI.Text flexShrink={1}>
-          {t("cashuPendingTransfers")} · {transfers.length}
-        </UI.Text>
-        {sbtn(
-          t("cashuCheckIssuedTokens"),
-          () => void tokens.checkIssuedCashuTokensAndDeleteClaimed(),
+    prog?.phase === "scanning" && prog.totalKeysets > 0 ? prog : null;
+  const bold = (s: string) => H.txt(s, { variant: "caption", bold: true });
+  const header = H.col(
+    { gap: "$lg", paddingBottom: "$md" },
+    byMint.length <= 1 ? (
+      H.row(
+        { gap: "$lg", alignItems: "flex-start" },
+        ...(
+          [
+            ["cashuBalance", avail],
+            ["cashuPendingBalance", pend],
+          ] as const
+        ).map(([k, amt]) =>
+          H.col(
+            { key: k, flex: 1, gap: "$xs", alignItems: "center" },
+            H.muted(t(k), { variant: "label", textAlign: "center" }),
+            <DisplayAmount amount={amt} testID="cashu-token-balance" />,
+          ),
+        ),
+      )
+    ) : (
+      <UI.DataTable
+        fill
+        accessibilityLabel={t("mintBalance")}
+        columns={[
+          { key: "mint", label: t("cashuProofsColumnMint") },
+          { key: "available", label: t("cashuBalance") },
+          { key: "pending", label: t("cashuPendingBalance") },
+        ]}
+        rows={[
+          ...byMint.map(([m, b]) => ({
+            key: m,
+            cells: [LW.getMintDisplay(m), fmt(b.a), fmt(b.p)],
+          })),
           {
-            size: "sm",
-            testID: "tokens-check-issued",
-            disabled: !hasOut || busy || tokens.cashuBulkCheckIsBusy,
+            key: "total",
+            cells: [
+              bold(t("cashuTotalBalance")),
+              bold(fmt(avail)),
+              bold(fmt(pend)),
+            ],
           },
-        )}
-      </UI.Row>
-    </UI.Stack>
+        ]}
+      />
+    ),
+    H.row(
+      "$sm",
+      H.sbtn(t("cashuInspectProofs"), () => push(R_PROOFS), {
+        flex: 1,
+        testID: "tokens-proofs",
+      }),
+      H.btn(t("cashuEmit"), () => push(R_EMIT), {
+        flex: 1,
+        testID: "tokens-emit",
+        disabled: busy,
+      }),
+    ),
+    H.row(
+      { justifyContent: "space-between" },
+      H.txt(`${t("cashuPendingTransfers")} · ${transfers.length}`, {
+        flexShrink: 1,
+      }),
+      H.sbtn(t("cashuCheckIssuedTokens"), checkIssued, {
+        size: "sm",
+        testID: "tokens-check-issued",
+        disabled: !hasOut || busy || tokens.cashuBulkCheckIsBusy,
+      }),
+    ),
   );
-
-  const footer = (
-    <UI.Stack gap="$lg" paddingTop="$lg">
-      {sbtn(
-        t("restoreTokens"),
-        () => void commands?.().restoreMissingTokens(),
-        {
-          testID: "tokens-restore",
-          loading: restoring,
-          disabled:
-            commands === null ||
-            !canRestore ||
-            busy ||
-            tokens.cashuBulkCheckIsBusy,
-        },
-      )}
-      {restoring &&
-        (scan ? (
-          <UI.Stack gap="$sm">
+  const footer = H.col(
+    { gap: "$lg", paddingTop: "$lg" },
+    H.sbtn(t("restoreTokens"), () => cmds?.().restoreMissingTokens(), {
+      testID: "tokens-restore",
+      loading: restoring,
+      disabled: !cmds || !canRestore || busy || tokens.cashuBulkCheckIsBusy,
+    }),
+    restoring &&
+      (scan
+        ? H.col(
+            "$sm",
             <UI.Progress
               value={scan.completedKeysets}
               max={scan.totalKeysets}
               accessibilityLabel={t("restoring")}
-            />
-            <UI.Text color="$colorMuted" role="status">
-              {restoreStatus}
-            </UI.Text>
-          </UI.Stack>
-        ) : (
-          <UI.LoadingState label={restoreStatus} />
-        ))}
-      {muted(t("cashuMissingRestoreHint"))}
-    </UI.Stack>
+            />,
+            H.muted(rStat, { role: "status" }),
+          )
+        : H.loading(rStat)),
+    H.muted(t("cashuMissingRestoreHint")),
   );
-
-  const renderTransfer = (tr: TokenTransfer) => {
-    const chats = chatsForToken(tr.tokenText).filter(
-      (m) => m.direction === "out",
-    );
-    const partial = cashuProofs.some(
+  const renderTr = (tr: Lsh.TokenTransfer) => {
+    const chats = chatsFor(tr.tokenText).filter((m) => m.direction === "out");
+    const partial = allP.some(
       (p) => p.operationId === tr.id && p.state === "spent",
     );
-    const state = t(
+    const st = t(
       partial
         ? "cashuPartiallyClaimed"
         : tr.status === "pending"
           ? "cashuAwaitingDelivery"
           : "cashuAwaitingClaim",
     );
-    return (
-      <UI.Stack testID="cashu-transfer-row" gap="$xs" paddingBottom="$md">
-        <UI.ListRow
-          title={
-            <UI.Text variant="label" bold>
-              {fmt(tr.amount)}
-            </UI.Text>
-          }
-          description={[getMintDisplay(tr.mint), age(tr.createdAt)]
-            .filter(Boolean)
-            .join(" · ")}
-          trailing={<UI.Pill size="sm" label={state} tone="warning" />}
-          accessibilityLabel={`${t("cashuToken")}: ${fmt(tr.amount)}`}
-          onPress={() => {
-            const id = CashuOperationId.fromUnknown(tr.id);
-            if (id.ok) push({ kind: "cashuToken", id: id.value });
-          }}
-        />
-        <TokenHandoff transfer={tr} chats={chats} contacts={contacts} />
-      </UI.Stack>
+    return H.col(
+      { testID: "cashu-transfer-row", gap: "$xs", paddingBottom: "$md" },
+      H.lr(H.txt(fmt(tr.amount), { variant: "label", bold: true }), {
+        description: [LW.getMintDisplay(tr.mint), age(tr.createdAt)]
+          .filter(Boolean)
+          .join(" · "),
+        trailing: H.pill(st, "warning"),
+        accessibilityLabel: `${t("cashuToken")}: ${fmt(tr.amount)}`,
+        onPress: () => {
+          const id = CashuOperationId.fromUnknown(tr.id);
+          if (id.ok) push({ kind: "cashuToken", id: id.value });
+        },
+      }),
+      <TokenHandoff transfer={tr} chats={chats} contacts={contacts} />,
     );
   };
-
   return (
     <AppScreen route={R_TOKENS} fill>
-      <UI.Stack flex={1}>
-        {loaded ? (
+      {H.col(
+        { flex: 1 },
+        loaded ? (
           <UI.VirtualList
             testID="cashu-transfers"
             data={transfers}
-            keyOf={transferKey}
-            renderItem={renderTransfer}
+            keyOf={trKey}
+            renderItem={renderTr}
             header={header}
-            empty={<UI.EmptyState title={t("cashuTransfersEmpty")} />}
+            empty={H.empty(t("cashuTransfersEmpty"))}
             footer={footer}
             bottomInset={UI.floatingActionButtonClearance}
           />
         ) : (
-          <UI.LoadingState label={t("loading")} />
-        )}
+          H.loading(t("loading"))
+        ),
         <UI.FloatingActionButton
           icon="Plus"
           label={t("cashuAddToken")}
           testID="tokens-add"
           onPress={() => push(R_NEW)}
-        />
-      </UI.Stack>
+        />,
+      )}
     </AppScreen>
   );
 }
-
 export function CashuProofsScreen() {
-  const { t } = useTranslation();
-  const { formatDisplayedAmountText: fmt } = useDisplayAmounts();
-  const { loaded, proofs } = inv.useWalletInventory();
-  const balance = useLoadedBalance();
-  const busy = balance?.cashuIsBusy ?? true;
-  const inspect = useInspectCashuProofStates();
-  const tokens = useWalletTokens();
-  const commands = useWalletCommands();
-  const offerMove = useMintMoveOffer();
-  const canRestore = useCanRestoreTokens();
-  const restoring = tokens.tokensRestoreIsBusy;
+  const { t } = RM.useTranslation();
+  const fmt = RM.useDisplayAmounts().formatDisplayedAmountText;
+  const { loaded, proofs } = RW.useWalletInventory();
+  const bal = H.useLoadedBalance();
+  const busy = bal?.cashuIsBusy ?? true;
+  const inspect = RW.useInspectCashuProofStates();
+  const tokens = H.useWalletTokens();
+  const cmds = H.useWalletCommands();
+  const offerMove = H.useMintMoveOffer();
+  const canRestore = H.useCanRestoreTokens();
+  const {
+    tokensRestoreIsBusy: restoring,
+    checkIssuedCashuTokensAndDeleteClaimed: checkIssued,
+  } = tokens;
   const {
     reports,
     loading: checking,
     refresh,
-  } = useTokenProofStates(proofs, inspect);
+  } = RW.useTokenProofStates(proofs, inspect);
   const mintState = useMemo(
     () => new Map(reports.map((r) => [r.proofId, r.state])),
     [reports],
   );
-
   const { bySec, items } = useMemo(() => {
-    const byState = (s: ProofState) =>
+    const byS = (s: Lsh.ProofState) =>
       proofs.filter((p) => p.state === s).sort((a, b) => b.amount - a.amount);
     const bySec = {
-      available: byState("available"),
-      held: byState("held"),
-      handedOut: [...byState("handedOut"), ...byState("externalized")],
-    } satisfies Record<Sec, ReadonlyArray<StoredProof>>;
+      available: byS("available"),
+      held: byS("held"),
+      handedOut: [...byS("handedOut"), ...byS("externalized")],
+    } satisfies Record<Sec, ReadonlyArray<Lsh.StoredProof>>;
     const items: ProofItem[] = [];
     for (const section of ["available", "held", "handedOut"] as const) {
       const ps = bySec[section];
-      if (section !== "available" && ps.length === 0) continue;
+      if (section !== "available" && !ps.length) continue;
       items.push({ kind: "section", section });
-      if (ps.length === 0) items.push({ kind: "empty", section });
+      if (!ps.length) items.push({ kind: "empty", section });
       for (const proof of ps) items.push({ kind: "proof", proof });
     }
     return { bySec, items };
   }, [proofs]);
-
   const hasOut = bySec.handedOut.length > 0;
-  const { checkIssuedCashuTokensAndDeleteClaimed } = tokens;
-  const autoCheck = useMemo(
-    () => () => void checkIssuedCashuTokensAndDeleteClaimed().then(refresh),
-    [checkIssuedCashuTokensAndDeleteClaimed, refresh],
+  useAutoCheck(
+    hasOut,
+    useMemo(
+      () => () => void checkIssued().then(refresh),
+      [checkIssued, refresh],
+    ),
   );
-  useAutoCheckIssued(hasOut, autoCheck);
-
   const bulkBusy = busy || tokens.cashuBulkCheckIsBusy;
   const renderItem = (it: ProofItem) => {
-    if (it.kind === "empty")
-      return <UI.EmptyState title={t("cashuNoProofs")} />;
+    if (it.kind === "empty") return H.empty(t("cashuNoProofs"));
     if (it.kind === "proof") {
       const st = checking ? null : (mintState.get(it.proof.id) ?? "unknown");
-      return (
-        <UI.ListRow
-          testID="proof-row"
-          title={fmt(it.proof.amount)}
-          description={getMintDisplay(it.proof.mint)}
-          value={st === null ? "…" : t(MINT_STATE[st])}
-        />
-      );
+      return H.lr(fmt(it.proof.amount), {
+        testID: "proof-row",
+        description: LW.getMintDisplay(it.proof.mint),
+        value: st === null ? "…" : t(MINT_ST[st]),
+      });
     }
-    const sec = it.section;
-    const total = bySec[sec].reduce((s, p) => s + p.amount, 0);
-    return (
-      <UI.Stack gap="$md" paddingTop={sec === "available" ? "$none" : "$xxl"}>
-        <UI.Row justifyContent="space-between" flexWrap="wrap">
-          <UI.Text testID="proof-section-title">
-            {t(SEC_KEY[sec])} · {fmt(total)}
-          </UI.Text>
-          {sec === "available" && (
-            <UI.Row gap="$sm">
-              {sbtn(t("cashuRefreshProofs"), refresh, {
+    const s = it.section;
+    const total = bySec[s].reduce((acc, p) => acc + p.amount, 0);
+    return H.col(
+      { gap: "$md", paddingTop: s === "available" ? "$none" : "$xxl" },
+      H.row(
+        { justifyContent: "space-between", flexWrap: "wrap" },
+        H.txt(`${t(SEC_KEY[s])} · ${fmt(total)}`, {
+          testID: "proof-section-title",
+        }),
+        s === "available" &&
+          H.row(
+            "$sm",
+            H.sbtn(t("cashuRefreshProofs"), refresh, {
+              size: "sm",
+              disabled: checking || busy || !inspect,
+            }),
+            H.sbtn(
+              t("cashuCheckAllTokens"),
+              () => tokens.checkAllCashuTokensAndDeleteInvalid().then(refresh),
+              {
                 size: "sm",
-                disabled: checking || busy || inspect === null,
-              })}
-              {sbtn(
-                t("cashuCheckAllTokens"),
-                () =>
-                  void tokens
-                    .checkAllCashuTokensAndDeleteInvalid()
-                    .then(refresh),
-                {
-                  size: "sm",
-                  testID: "proofs-check-all",
-                  disabled: bulkBusy || checking || proofs.length === 0,
-                },
-              )}
-            </UI.Row>
-          )}
-        </UI.Row>
-        {sec === "held" &&
-          muted(
-            t(
-              bySec.held.some((p) => p.operationId === null)
-                ? "cashuHeldUnknownHint"
-                : "cashuHeldProofsHint",
+                testID: "proofs-check-all",
+                disabled: bulkBusy || checking || !proofs.length,
+              },
             ),
-          )}
-      </UI.Stack>
+          ),
+      ),
+      s === "held" &&
+        H.muted(
+          t(
+            bySec.held.some((p) => p.operationId === null)
+              ? "cashuHeldUnknownHint"
+              : "cashuHeldProofsHint",
+          ),
+        ),
     );
   };
-
+  const footBtns: ReadonlyArray<
+    readonly [
+      boolean,
+      I18nKey | null,
+      string,
+      () => unknown,
+      string,
+      boolean,
+      boolean?,
+    ]
+  > = [
+    [
+      Boolean(bal?.cashuMeltToMainMintButtonLabel),
+      null,
+      bal?.cashuMeltToMainMintButtonLabel ?? "",
+      offerMove,
+      "proofs-move-to-default",
+      bulkBusy,
+    ],
+    [
+      true,
+      null,
+      t("restoreTokens"),
+      () => cmds?.().restoreMissingTokens(),
+      "proofs-restore",
+      !cmds || !canRestore || busy,
+      restoring,
+    ],
+    [
+      hasOut,
+      "cashuReclaimHint",
+      t("cashuReclaimHandedOut"),
+      () => cmds?.().reclaimHandedOutTokens().then(refresh),
+      "proofs-reclaim",
+      !cmds || bulkBusy || restoring,
+    ],
+    [
+      true,
+      "cashuRestoreAndReclaimHint",
+      t("cashuRestoreAndReclaimAll"),
+      () => cmds?.().restoreAndReclaimAllTokens().then(refresh),
+      "proofs-restore-all",
+      !cmds || !canRestore || bulkBusy || restoring,
+    ],
+  ];
   return (
     <AppScreen route={R_PROOFS} fill>
       {loaded ? (
         <UI.VirtualList
           testID="cashu-proofs"
           data={items}
-          keyOf={proofKey}
+          keyOf={pfKey}
           renderItem={renderItem}
           header={
-            checking ? (
-              <UI.LoadingState label={t("cashuCheckingProofs")} />
-            ) : (
-              <UI.Stack paddingBottom="$lg">
-                {muted(t("cashuInventoryHint"))}
-              </UI.Stack>
-            )
+            checking
+              ? H.loading(t("cashuCheckingProofs"))
+              : H.col(
+                  { paddingBottom: "$lg" },
+                  H.muted(t("cashuInventoryHint")),
+                )
           }
-          footer={
-            <UI.Stack gap="$md" paddingTop="$xxl">
-              {balance?.cashuMeltToMainMintButtonLabel &&
-                sbtn(balance.cashuMeltToMainMintButtonLabel, offerMove, {
-                  testID: "proofs-move-to-default",
-                  disabled: bulkBusy,
-                })}
-              {sbtn(
-                t("restoreTokens"),
-                () => void commands?.().restoreMissingTokens(),
-                {
-                  testID: "proofs-restore",
-                  loading: restoring,
-                  disabled: commands === null || !canRestore || busy,
-                },
-              )}
-              {hasOut && (
-                <>
-                  {muted(t("cashuReclaimHint"))}
-                  {sbtn(
-                    t("cashuReclaimHandedOut"),
-                    () =>
-                      void commands?.().reclaimHandedOutTokens().then(refresh),
-                    {
-                      testID: "proofs-reclaim",
-                      disabled: commands === null || bulkBusy || restoring,
-                    },
-                  )}
-                </>
-              )}
-              {muted(t("cashuRestoreAndReclaimHint"))}
-              {sbtn(
-                t("cashuRestoreAndReclaimAll"),
-                () =>
-                  void commands?.().restoreAndReclaimAllTokens().then(refresh),
-                {
-                  testID: "proofs-restore-all",
-                  disabled:
-                    commands === null || !canRestore || bulkBusy || restoring,
-                },
-              )}
-            </UI.Stack>
-          }
+          footer={H.col(
+            { gap: "$md", paddingTop: "$xxl" },
+            ...footBtns.flatMap(
+              ([show, hint, lbl, fn, testID, disabled, loading]) =>
+                show
+                  ? [
+                      ...(hint ? [H.muted(t(hint), { key: hint })] : []),
+                      H.sbtn(lbl, fn, {
+                        key: testID,
+                        testID,
+                        disabled,
+                        loading,
+                      }),
+                    ]
+                  : [],
+            ),
+          )}
         />
       ) : (
-        <UI.LoadingState label={t("loading")} />
+        H.loading(t("loading"))
       )}
     </AppScreen>
   );

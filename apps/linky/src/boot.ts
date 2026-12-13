@@ -1,17 +1,16 @@
 import { encodeNpub, identityFromNsec } from "@linky-fit/linkstr";
 import { appOwnerFromMnemonic } from "@linky-fit/linksync";
 import { isAwaitingFirstHydration } from "@linky-fit/linksync/evolu";
-import { diag } from "@linky-fit/linky-core/diagnostics/diagnosticsLog";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
-import { readPendingEvoluWipe } from "@linky-fit/linky-core/lib/evoluWipe";
+import { diag } from "@linky-fit/linky-core/diagnostics";
 import {
-  loadSession,
-  type SessionState,
-} from "@linky-fit/linky-core/platform/session";
+  getInspectorEmissionEnabled,
+  reportAppLog,
+} from "@linky-fit/linky-core/inspector";
+import { readPendingEvoluWipe } from "@linky-fit/linky-core/lib/migrations";
+import { loadSession, type SessionState } from "@linky-fit/linky-core/platform";
 import { makeAppRegistry } from "@linky-fit/linky-core/registry";
-import { evoluRelaySettingsAtom } from "@linky-fit/linky-core/state/session/evolu";
-import { displayPrefsAtom } from "@linky-fit/linky-core/state/shell/displayPrefs";
+import { evoluRelaySettingsAtom } from "@linky-fit/linky-core/state/session";
+import { displayPrefsAtom } from "@linky-fit/linky-core/state/shell";
 import type { AtomRegistry } from "effect/reactivity";
 import {
   stopNativeBeacon,
@@ -19,37 +18,30 @@ import {
 } from "./beacon/beaconStore";
 import { forgetOtherIdentitysBeaconKeys } from "./beacon/identityChange";
 import { finishPendingEvoluWipe } from "./evoluWipe";
-import { appInspector } from "./inspector/appInspector";
+import { appInspector } from "./inspector/inspector";
 import {
   discardLinkCachedBeforeSignOut,
   discardLinkCachedBeforeSwitch,
-} from "./links/forgetInboundLinks";
-import { showAppLanguage } from "./platform/appLanguage";
+} from "./links/pendingLinks";
+import { showAppLanguage } from "./platform/device";
+import * as BootG from "./platform/bootGuard";
 import {
-  beginBoot,
-  holdWalletWorkForWipe,
-  openBootEvolu,
-  prepareBootStorage,
-  recordBootStage,
-  reloadWhenAnotherTabWipes,
-} from "./platform/bootGuard";
-import { finishPendingSignOut, isSignOutPending } from "./platform/deviceData";
-import { clearLocalFileCopies } from "./platform/localFiles";
-import { makePlatformPorts } from "./platform/ports";
-import { mirrorPushNsec } from "./platform/pushNsecMirror";
-import { deviceSecretStore } from "./platform/secretStore";
+  finishPendingSignOut,
+  isSignOutPending,
+  makePlatformPorts,
+} from "./platform/ports";
+import { deviceSecretStore, mirrorPushNsec } from "./platform/storage";
+import { clearLocalFileCopies } from "./platform/files";
 import { syncFinishedIdentitySwitch } from "./settings/identity/pendingIdentitySync";
 import {
   resolvePendingIdentitySwitch,
   type PendingIdentitySwitch,
 } from "./settings/identity/storedIdentitySwitch";
-
 export interface Booted {
   readonly registry: AtomRegistry.AtomRegistry;
   readonly session: SessionState;
   readonly awaitingHydration: boolean;
 }
-
 export const boot = async (): Promise<Booted | null> => {
   const startedAt = performance.now();
   let lapAt = startedAt;
@@ -70,12 +62,11 @@ export const boot = async (): Promise<Booted | null> => {
         payload: { totalMs, ...stagesMs, memoryOnly, sessionTag: session._tag },
       });
   };
-
-  beginBoot();
+  BootG.beginBoot();
   const ports = makePlatformPorts();
   discardLinkCachedBeforeSignOut(isSignOutPending());
   appInspector.configure({ kv: ports.kv, isDev: ports.config.isDev });
-  recordBootStage("logout-wipe");
+  BootG.recordBootStage("logout-wipe");
   const pendingSignOut = await finishPendingSignOut(ports);
   lap("logoutWipeMs");
   await clearLocalFileCopies();
@@ -84,11 +75,11 @@ export const boot = async (): Promise<Booted | null> => {
     ports.lifecycle.reload();
     return null;
   }
-  reloadWhenAnotherTabWipes(ports.lifecycle.reload);
-  recordBootStage("storage-compat");
-  const memoryOnly = await prepareBootStorage();
+  BootG.reloadWhenAnotherTabWipes(ports.lifecycle.reload);
+  BootG.recordBootStage("storage-compat");
+  const memoryOnly = await BootG.prepareBootStorage();
   lap("storageCompatMs");
-  recordBootStage("load-session");
+  BootG.recordBootStage("load-session");
   const pendingSwitch =
     pendingSignOut === "none"
       ? await resolvePendingIdentitySwitch(
@@ -131,8 +122,8 @@ export const boot = async (): Promise<Booted | null> => {
   lap("registryMs");
   const wipe =
     !memoryOnly && readPendingEvoluWipe(ports.kv) !== null
-      ? await holdWalletWorkForWipe((startRun) => {
-          recordBootStage("evolu-wipe");
+      ? await BootG.holdWalletWorkForWipe((startRun) => {
+          BootG.recordBootStage("evolu-wipe");
           return finishPendingEvoluWipe(
             ports.kv,
             session,
@@ -156,8 +147,8 @@ export const boot = async (): Promise<Booted | null> => {
     : null;
   const awaitingHydration =
     owner !== null && isAwaitingFirstHydration(ports.kv, owner.id);
-  recordBootStage("open-evolu");
-  await openBootEvolu(registry, memoryOnly);
+  BootG.recordBootStage("open-evolu");
+  await BootG.openBootEvolu(registry, memoryOnly);
   lap("openEvoluMs");
   if (pendingSwitch?._tag === "Finished")
     syncFinishedIdentitySwitch(registry, pendingSwitch.identity);

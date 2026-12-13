@@ -1,9 +1,10 @@
-import { noBeaconPort } from "@linky-fit/linky-core/lib/beaconPort";
-import { makeBeaconStore } from "@linky-fit/linky-core/lib/beaconStore";
+import {
+  makeBeaconStore,
+  noBeaconPort,
+} from "@linky-fit/linky-core/lib/contacts";
 import { withE2eBeaconFeed } from "../e2e/beaconFeed";
 import { localStorageKv } from "../platform/browserStorage.web";
 import { appConfig } from "../platform/config";
-
 const beaconPort = appConfig.isE2e
   ? withE2eBeaconFeed(noBeaconPort)
   : noBeaconPort;

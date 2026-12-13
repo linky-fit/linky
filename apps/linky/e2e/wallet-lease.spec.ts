@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 import * as h from "./helpers";
-
 test("two tabs racing for one wallet lease never both hold it", async ({
   browser,
 }) => {

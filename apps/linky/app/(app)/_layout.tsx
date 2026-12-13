@@ -16,9 +16,9 @@ import { ProfileShareOverlay } from "../../src/profile/ProfileScreens";
 import { PushSync } from "../../src/push/PushSync";
 import { UpdateBanner } from "../../src/push/UpdateBanner";
 import { ScanSheet } from "../../src/scan/ScanSheet";
-import { EvoluSync } from "../../src/settings/EvoluSync";
-import { SettingsSync } from "../../src/settings/SettingsSync";
-import { InstallBanner } from "../../src/shell/InstallBanner";
+import { EvoluSync } from "../../src/settings/screens";
+import { SettingsSync } from "../../src/settings/screens";
+import { InstallBanner } from "../../src/shell/ShellChrome";
 import { AppRail, SectionListPane } from "../../src/shell/Navigation";
 import {
   LaneMigrationGate,
@@ -29,11 +29,10 @@ import {
   TiltShareWatcher,
   ToastHost,
 } from "../../src/shell/ShellSync";
-import { OnchainTransfersSync } from "../../src/wallet/onchain/OnchainTransfersSync";
-import { RecurringPaymentsSync } from "../../src/wallet/RecurringPaymentsSync";
+import { OnchainTransfersSync } from "../../src/wallet/onchain/OnchainParts";
+import { RecurringPaymentsSync } from "../../src/wallet/WalletSync";
 import { WalletOverlays } from "../../src/wallet/WalletOverlays";
 import { WalletSync } from "../../src/wallet/WalletSync";
-
 export default function AppShell() {
   const { wide } = useMedia();
   const insets = useSafeAreaInsets();

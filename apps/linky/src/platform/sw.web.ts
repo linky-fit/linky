@@ -1,53 +1,42 @@
 /// <reference lib="es2020" />
 /// <reference lib="dom" />
 /// <reference lib="webworker" />
-
-import { buildPushNotificationTitle } from "@linky-fit/linky-core/lib/pushNotificationTitle";
-import { getRecurringReminderCopyForLanguage } from "@linky-fit/linky-core/lib/cashuNotificationCopy";
-import { normalizePubkeyHex } from "@linky-fit/linky-core/lib/contactIdentity";
-import type { OnchainOperator } from "@linky-fit/linky-core/lib/onchainOperator";
 import {
+  buildPushNotificationTitle,
   pushedWrapCopy,
-  truncateNotificationBody,
   type PushedWrapCopy,
-} from "@linky-fit/linky-core/lib/pushedWrapCopy";
-import { NonBlankString } from "@linky-fit/linky-core/utils/schema";
-import { isRecord } from "@linky-fit/linky-core/utils/unknown";
+  truncateNotificationBody,
+} from "@linky-fit/linky-core/lib/chat";
+import { getRecurringReminderCopyForLanguage } from "@linky-fit/linky-core/lib/wallet";
+import { normalizePubkeyHex } from "@linky-fit/linky-core/lib/contacts";
 import {
-  identityFromNsec,
-  runLinkstr,
-  WrapId,
-  WrapInbox,
-  type RelayUrl,
-} from "@linky-fit/linkstr";
+  isRecord,
+  NonBlankString,
+  type OnchainOperator,
+} from "@linky-fit/linky-core/utils";
+import * as Lstr from "@linky-fit/linkstr";
 import { Effect, Option, Schema } from "effect";
 import { ExpirationPlugin } from "workbox-expiration";
-import {
-  createHandlerBoundToURL,
-  precacheAndRoute,
-  type PrecacheEntry,
-} from "workbox-precaching";
+import * as Workb from "workbox-precaching";
 import { NavigationRoute, registerRoute } from "workbox-routing";
 import { CacheFirst } from "workbox-strategies";
-import { getStoredPushContactName } from "./pushContactNamesStorage.web";
-import { getStoredPushNsec } from "./pushNsecStorage.web";
-import { readRecurringReminderNotes } from "./recurringReminderNotes.web";
-
+import {
+  getStoredPushContactName,
+  getStoredPushNsec,
+  readRecurringReminderNotes,
+} from "./browserStorage.web";
 declare const self: ServiceWorkerGlobalScope;
-
 const RECURRING = "recurring_reminder";
-const isWrapId = Schema.is(WrapId);
-
+const isWrapId = Schema.is(Lstr.WrapId);
 export interface ServiceWorkerConfig {
-  readonly precacheManifest: Array<PrecacheEntry | string>;
-  readonly readRelays: () => RelayUrl[];
+  readonly precacheManifest: Array<Workb.PrecacheEntry | string>;
+  readonly readRelays: () => Lstr.RelayUrl[];
   readonly allowInsecureLocalhostRelays: boolean;
   readonly onchainOperator: OnchainOperator | null;
   readonly openInRunningAppByMessage?: boolean;
   readonly onlyOwnIdentity?: boolean;
   readonly reportPushOutcomes?: boolean;
 }
-
 const PushDataSchema = Schema.Struct({
   createdAt: Schema.optional(Schema.Finite),
   notifyAtSec: Schema.optional(Schema.Finite),
@@ -65,7 +54,6 @@ const EnvelopeSchema = Schema.Struct({
 });
 const decodeData = (v: unknown): PushData =>
   Option.getOrElse(Schema.decodeUnknownOption(PushDataSchema)(v), () => ({}));
-
 let config: ServiceWorkerConfig | null = null;
 const cfg = () => {
   if (!config) throw new Error("Service worker not configured");
@@ -82,11 +70,10 @@ const badge = (clear = false) => {
 };
 const ownId = async (data: PushData) => {
   const nsec = await getStoredPushNsec().catch(() => null);
-  const id = nsec ? identityFromNsec(nsec) : null;
+  const id = nsec ? Lstr.identityFromNsec(nsec) : null;
   const pub = normalizePubkeyHex(data.recipientPubkey);
   return id && pub && id.pubkey === pub ? id : null;
 };
-
 const outcomeMsg = (
   data: PushData,
   outcome: "shown" | "suppressed" | "dropped",
@@ -111,10 +98,9 @@ const outcomeMsg = (
                   : "message",
     ...(data.outerEventId ? { wrap: data.outerEventId } : {}),
   });
-
 export const configureServiceWorker = (c: ServiceWorkerConfig): void => {
   config = c;
-  precacheAndRoute(c.precacheManifest);
+  Workb.precacheAndRoute(c.precacheManifest);
   registerRoute(
     ({ request }: { request: Request }) => request.destination === "image",
     new CacheFirst({
@@ -146,12 +132,11 @@ export const configureServiceWorker = (c: ServiceWorkerConfig): void => {
       }),
   );
   registerRoute(
-    new NavigationRoute(createHandlerBoundToURL("index.html"), {
+    new NavigationRoute(Workb.createHandlerBoundToURL("index.html"), {
       denylist: [/^\/inspector\.html/, /^\/__inspector\//],
     }),
   );
 };
-
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("message", (e: ExtendableMessageEvent) => {
   const data: unknown = e.data;
@@ -162,7 +147,6 @@ self.addEventListener("message", (e: ExtendableMessageEvent) => {
     e.waitUntil(clients().then((l) => port.postMessage({ count: l.length })));
   }
 });
-
 self.addEventListener("push", (e) => {
   let raw: unknown = null;
   try {
@@ -188,7 +172,6 @@ self.addEventListener("push", (e) => {
         ]));
       }
       if (!id) return outcomeMsg(data, "dropped");
-
       const rem = isRem
         ? getRecurringReminderCopyForLanguage(
             self.navigator.language,
@@ -203,13 +186,13 @@ self.addEventListener("push", (e) => {
       const relays = cfg().readRelays();
       const dec =
         !isRem && isWrapId(wrapId) && relays.length > 0
-          ? await runLinkstr(
+          ? await Lstr.runLinkstr(
               {
                 secretKey: id.secretKey,
                 readRelays: relays,
                 allowInsecureLocalhost: cfg().allowInsecureLocalhostRelays,
               },
-              Effect.flatMap(WrapInbox, (i) =>
+              Effect.flatMap(Lstr.WrapInbox, (i) =>
                 i.fetchWrapEvent(wrapId, { timeout: 5000 }),
               ),
             )
@@ -263,7 +246,6 @@ self.addEventListener("push", (e) => {
     })(),
   );
 });
-
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   badge(true);
@@ -283,7 +265,6 @@ self.addEventListener("notificationclick", (e) => {
     }),
   );
 });
-
 self.addEventListener("pushsubscriptionchange", (e) =>
   e.waitUntil(
     postAll({

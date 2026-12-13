@@ -1,7 +1,6 @@
 import { requireOptionalNativeModule, type NativeModule } from "expo";
 import { Platform } from "react-native";
 import type { NfcWriteResult } from "./nfc";
-
 declare class LinkyNfcModule extends NativeModule<{
   onWriteArmed: () => void;
   onLink: (event: { readonly url: string }) => void;
@@ -12,10 +11,8 @@ declare class LinkyNfcModule extends NativeModule<{
   getPendingLink(): string | null;
   clearPendingLink(): void;
 }
-
 const nfc = requireOptionalNativeModule<LinkyNfcModule>("LinkyNfc");
 const androidNfc = Platform.OS === "android" ? nfc : null;
-
 export const canWriteNfc = (): boolean => nfc?.isSupported() ?? false;
 export const writeNfcUri = (url: string): Promise<NfcWriteResult> =>
   nfc === null

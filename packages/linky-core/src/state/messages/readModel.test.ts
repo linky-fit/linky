@@ -2,37 +2,35 @@ import * as S from "@linky-fit/linksync";
 import { Effect } from "effect";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, vi } from "vitest";
-import { signedInSession, testPlatformPorts } from "../../testing/appRegistry";
-import { makeTestLinkyStore } from "../../testing/linkyStore";
-import { platformAtom } from "../platform";
-import { sessionAtom } from "../session/session";
-import { linkyStoreAtom } from "../session/store";
-import { walletOperationsAtom } from "../wallet/history";
-import { contactMessagesAtom, isShownInChatAtom } from "./readModel";
+import * as Tst from "../../testing/index";
+import { contactMessagesAtom, isShownInChatAtom } from "../messages";
+import { linkyStoreAtom, platformAtom, sessionAtom } from "../session";
+import { walletOperationsAtom } from "../wallet";
 const flush = () => new Promise<void>((r) => setTimeout(r, 10));
 const run = Effect.runPromise;
 const s100 = S.NonEmptyString100.orThrow;
 const s1000 = S.NonEmptyString1000.orThrow;
 const pos = S.PositiveInt.orThrow;
+const MN =
+  "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 const makeReg = (store: S.LinkyStore) =>
   AtomRegistry.make({
     initialValues: [
-      Atom.initialValue(platformAtom, testPlatformPorts()),
+      Atom.initialValue(platformAtom, Tst.testPlatformPorts()),
       Atom.initialValue(
         sessionAtom,
-        signedInSession({
-          cashuMnemonic:
-            "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
-        }),
+        Tst.signedInSession({ cashuMnemonic: MN }),
       ),
       Atom.initialValue(linkyStoreAtom, AsyncResult.success(store)),
     ],
   });
 describe("read-model referential stability", () => {
   it("keeps contactMessagesAtom and isShownInChatAtom stable across markSeen and renames", async () => {
-    const { store } = makeTestLinkyStore();
-    const cs = S.makeContactsRepository(store);
-    const cv = S.makeConversationsRepository(store);
+    const { store } = Tst.makeTestLinkyStore();
+    const [cs, cv] = [
+      S.makeContactsRepository(store),
+      S.makeConversationsRepository(store),
+    ];
     const cid = S.createId<"Contact">();
     await run(cs.insert({ id: cid, name: "Alice" }));
     const conv = await run(cv.ensureDirect(cid));
@@ -49,8 +47,10 @@ describe("read-model referential stability", () => {
     const reg = makeReg(store);
     const stop = [reg.mount(contactMessagesAtom), reg.mount(isShownInChatAtom)];
     await flush();
-    const msgs = reg.get(contactMessagesAtom);
-    const shown = reg.get(isShownInChatAtom);
+    const [msgs, shown] = [
+      reg.get(contactMessagesAtom),
+      reg.get(isShownInChatAtom),
+    ];
     expect(msgs).toHaveLength(1);
     await run(cv.markSeen(conv.id, 1_700_000_200));
     await flush();
@@ -62,7 +62,7 @@ describe("read-model referential stability", () => {
     stop.forEach((s) => s());
   });
   it("keeps walletOperationsAtom reference stable when only proofs change", async () => {
-    const { store } = makeTestLinkyStore();
+    const { store } = Tst.makeTestLinkyStore();
     await run(
       store.insert("cashu", "cashuOperation", {
         id: S.createId<"CashuOperation">(),
@@ -89,7 +89,7 @@ describe("read-model referential stability", () => {
         keysetId: s100("00ad268c4d1f5826"),
         amount: pos(8),
         secret: s1000("s1"),
-        c: s1000("02" + "1".repeat(64)),
+        c: s1000(`02${"1".repeat(64)}`),
         state: s100("ready"),
       }),
     );

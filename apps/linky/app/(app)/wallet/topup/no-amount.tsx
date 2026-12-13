@@ -1,1 +1,1 @@
-export { TopupNoAmountScreen as default } from "../../../../src/wallet/TopupNoAmountScreen";
+export { TopupNoAmountScreen as default } from "../../../../src/wallet/screens";

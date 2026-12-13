@@ -16,7 +16,6 @@ import { routes } from "../src/navigation/routes";
 import { apiFunctions } from "./functions";
 import { createInspectorCollector } from "./inspectorCollector";
 import { routeRequest } from "./vercelRoutes";
-
 const report = JSON.stringify({
   client: "t",
   rows: [
@@ -30,7 +29,6 @@ const report = JSON.stringify({
     },
   ],
 });
-
 let server: Server;
 let root: string;
 let origin: string;
@@ -41,7 +39,6 @@ const portOf = () => {
   if (!a || typeof a === "string") throw new Error("no port");
   return a.port;
 };
-
 beforeAll(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), "linky-inspector-"));
   const dir = path.join(root, ".inspector");
@@ -61,13 +58,11 @@ beforeAll(async () => {
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   origin = `http://127.0.0.1:${portOf()}`;
 });
-
 afterAll(async () => {
   server?.closeAllConnections();
   await new Promise((r) => server?.close(r));
   if (root) await fs.rm(root, { recursive: true, force: true });
 });
-
 describe("inspector collector & vercel routes", () => {
   it("enforces same-origin, loopback host/peer, sec-fetch-site, and owner-only permissions", async () => {
     await fetch(`${origin}/__inspector/report`, {
@@ -99,7 +94,6 @@ describe("inspector collector & vercel routes", () => {
         expect(await res.text()).not.toContain("private diagnostic");
       }
     expect(await fs.readFile(rowsFile, "utf8")).toBe(before);
-
     for (const s of ["cross-site", "same-site"])
       expect(
         (
@@ -112,7 +106,6 @@ describe("inspector collector & vercel routes", () => {
     const ok = await fetch(`${origin}/__inspector/events`);
     expect(ok.status).toBe(200);
     expect(await ok.text()).toContain("private diagnostic");
-
     for (const host of [
       "attacker.example",
       "192.168.1.205:5290",
@@ -133,7 +126,6 @@ describe("inspector collector & vercel routes", () => {
             .end(),
         ),
       ).toBe(403);
-
     for (const [peer, headers, code] of [
       ["192.168.1.205", { host: "localhost:5173" }, 403],
       ["::ffff:192.168.1.205", { host: "localhost:5173" }, 403],
@@ -160,7 +152,6 @@ describe("inspector collector & vercel routes", () => {
       (await fs.stat(rowsFile)).mode & 0o777,
     ]).toEqual([0o700, 0o600]);
   });
-
   it("routes api functions, SPA pages, static files, 404s, wasm mime, and security headers", () => {
     const files = new Set([
       "/index.html",

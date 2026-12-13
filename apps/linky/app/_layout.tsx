@@ -1,6 +1,6 @@
 import { RegistryContext } from "@linky-fit/linkstr-react";
-import { diag } from "@linky-fit/linky-core/diagnostics/diagnosticsLog";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { diag } from "@linky-fit/linky-core/diagnostics";
+import { useTranslation } from "@linky-fit/linky-core/react/misc";
 import {
   Button,
   Screen,
@@ -27,14 +27,12 @@ import { KeyboardRoot } from "../src/navigation/keyboard";
 import { failBootstrap, signalAppMounted } from "../src/platform/bootGuard";
 import { DesktopSafeArea } from "../src/platform/DesktopSafeArea";
 import { GestureRoot } from "../src/platform/GestureRoot";
-import { restartApp } from "../src/platform/restart";
-import { AppLanguage } from "../src/settings/AppLanguage";
-import { TopEdgeColor } from "../src/shell/TopEdgeColor";
-
+import { restartApp } from "../src/platform/device";
+import { AppLanguage } from "../src/settings/screens";
+import { TopEdgeColor } from "../src/shell/ShellChrome";
 boot().then((booted) => {
   if (booted) setBootStatus({ _tag: "Booted", booted });
 }, failBootstrap);
-
 export default function RootLayout() {
   const root = (
     <GestureRoot>
@@ -55,7 +53,6 @@ export default function RootLayout() {
     </AppErrorBoundary>
   );
 }
-
 function Root() {
   const systemMode = useColorScheme() === "dark" ? "dark" : "light";
   const pref = bootColorModePreference();
@@ -82,7 +79,6 @@ function Root() {
     </RegistryContext.Provider>
   );
 }
-
 function SecretsUnavailable() {
   const { t } = useTranslation();
   return (
@@ -95,7 +91,6 @@ function SecretsUnavailable() {
     </Screen>
   );
 }
-
 function App({ booted }: { readonly booted: Booted }) {
   useE2eRegistry();
   useLayoutEffect(() => {

@@ -1,81 +1,61 @@
-import type { Pubkey } from "@linky-fit/linkstr";
-import {
-  listingKey,
-  type CashuOperationId,
-  type ContactId,
-  type ListingId,
-  type MessageId,
-  type OnchainTransferId,
-  type RecurringPaymentId,
-  type TransactionId,
-} from "@linky-fit/linksync";
+import { parsePubkey, type Pubkey } from "@linky-fit/linkstr";
+import * as Lsync from "@linky-fit/linksync";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
-import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
-import { saltedDigest } from "@linky-fit/linky-core/utils/saltedDigest";
+import * as LCon from "@linky-fit/linky-core/lib/contacts";
+import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/wallet";
+import type { KeyValuePort } from "@linky-fit/linky-core/platform";
+import { kvSeededAtom } from "@linky-fit/linky-core/state/session";
+import * as U from "@linky-fit/linky-core/utils";
 import { Schema } from "effect";
-
-export const SaltedId = Schema.String.check(
-  Schema.isPattern(/^[0-9a-f]{16}$/),
-).pipe(Schema.brand("SaltedId"));
+const DEVICE_SALT_KEY = "linky.deviceSalt";
+export const readDeviceSalt = (kv: KeyValuePort): string => {
+  const stored = kv.getItem(DEVICE_SALT_KEY);
+  if (stored) return stored;
+  const salt = U.makeDigestSalt();
+  kv.setItem(DEVICE_SALT_KEY, salt);
+  return salt;
+};
+export const deviceSaltAtom = kvSeededAtom(readDeviceSalt);
+const SaltedId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{16}$/)).pipe(
+  Schema.brand("SaltedId"),
+);
 export type SaltedId = typeof SaltedId.Type;
 export const isSaltedId = Schema.is(SaltedId);
-export const saltedId = (value: string, salt: string): SaltedId =>
-  SaltedId.make(saltedDigest(value, salt));
-
+const saltedId = (value: string, salt: string): SaltedId =>
+  SaltedId.make(U.saltedDigest(value, salt));
 export type SaltedIdResolution<A> =
   | { readonly _tag: "Loading" }
   | { readonly _tag: "NotFound" }
   | { readonly _tag: "Found"; readonly value: A };
-
-export const saltedIndex = <A>(
-  items: ReadonlyArray<A>,
-  idOf: (item: A) => SaltedId,
-): ReadonlyMap<SaltedId, A> => new Map(items.map((item) => [idOf(item), item]));
-
-export const resolveSaltedId = <A>(
-  id: SaltedId,
-  index: ReadonlyMap<SaltedId, A> | null,
-): SaltedIdResolution<A> => {
-  if (index === null) return { _tag: "Loading" };
-  const match = index.get(id);
-  return match === undefined
-    ? { _tag: "NotFound" }
-    : { _tag: "Found", value: match };
-};
-
 interface Param<A> {
   key(value: A): string;
 }
 const id = <A extends string>(): Param<A> => ({ key: (v) => v });
-
 export interface ListingRef {
   readonly author: Pubkey;
   readonly listingId: string;
 }
-
 const p = {
-  chatId: id<string>(),
-  contactId: id<ContactId>(),
-  offerId: id<string>(),
-  transactionId: id<TransactionId>(),
-  listingId: id<ListingId>(),
-  messageId: id<MessageId>(),
-  recurringPaymentId: id<RecurringPaymentId>(),
-  onchainTransferId: id<OnchainTransferId>(),
-  cashuOperationId: id<CashuOperationId>(),
-  listing: {
-    key: ({ author, listingId }: ListingRef) => listingKey(author, listingId),
+  chat: id<string>(),
+  con: id<Lsync.ContactId>(),
+  off: id<string>(),
+  tx: id<Lsync.TransactionId>(),
+  li: id<Lsync.ListingId>(),
+  msg: id<Lsync.MessageId>(),
+  rp: id<Lsync.RecurringPaymentId>(),
+  oc: id<Lsync.OnchainTransferId>(),
+  co: id<Lsync.CashuOperationId>(),
+  lst: {
+    key: ({ author, listingId }: ListingRef) =>
+      Lsync.listingKey(author, listingId),
   },
-  mintUrl: { key: normalizeMintUrl },
-  serviceUrl: { key: (url: string) => url.trim() },
+  mint: { key: U.normalizeMintUrl },
+  url: { key: (url: string) => url.trim() },
 };
-
-export type ServiceKind = "mint" | "nostrRelay" | "evoluServer";
+type ServiceKind = "mint" | "nostrRelay" | "evoluServer";
 export type Section = "contacts" | "wallet" | "collaboration" | "settings";
-
 type PatternParams<P extends string> =
   P extends `${string}[${infer N}]${infer R}` ? N | PatternParams<R> : never;
-
 interface RouteSpec {
   readonly pattern: string;
   readonly params: Readonly<Record<string, Param<unknown>>>;
@@ -84,31 +64,40 @@ interface RouteSpec {
   readonly up: string | null;
   readonly tab?: true;
 }
-
-const sec = (section: Section) => {
-  const plain = <const P extends string>(
-    pattern: P,
+const sec = <const X extends string>(section: Section, pfx: X) => ({
+  p: <const P extends string>(
+    sub: P,
     title: I18nKey,
     up: string = section,
   ) => ({
-    pattern,
+    pattern: `${pfx}${sub}` as const,
     params: {},
     title,
     section,
     up,
-  });
-  const withParams = <
+  }),
+  w: <
     const P extends string,
     const Params extends { readonly [K in PatternParams<P>]: Param<never> },
   >(
-    pattern: P,
+    sub: P,
     params: Params,
     title: I18nKey,
     up: string = section,
-  ) => ({ pattern, params, title, section, up });
-  return { plain, withParams };
-};
-
+  ) => ({ pattern: `${pfx}${sub}` as const, params, title, section, up }),
+  id: <const P extends string, const A>(
+    sub: PatternParams<P> extends "id" ? P : never,
+    param: Param<A>,
+    title: I18nKey,
+    up: string = section,
+  ) => ({
+    pattern: `${pfx}${sub}` as const,
+    params: { id: param },
+    title,
+    section,
+    up,
+  }),
+});
 const tab = <const P extends string>(
   pattern: P,
   title: I18nKey,
@@ -121,212 +110,113 @@ const tab = <const P extends string>(
   up: null,
   tab: true as const,
 });
-
-const C = sec("contacts");
-const W = sec("wallet");
-const K = sec("collaboration");
-const S = sec("settings");
-
+const [C, Ct, W, W0, K, K0, S, Ss, Sa, Sw] = [
+  sec("contacts", ""),
+  sec("contacts", "/contact"),
+  sec("wallet", "/wallet"),
+  sec("wallet", ""),
+  sec("collaboration", "/collaboration"),
+  sec("collaboration", ""),
+  sec("settings", ""),
+  sec("settings", "/settings"),
+  sec("settings", "/advanced"),
+  sec("settings", "/wallet"),
+];
+const [WH, L, E, CT, AI, NR, PP] = [
+  "walletHistory",
+  "listings",
+  "evoluServers",
+  "cashuTokens",
+  "advancedInspector",
+  "nostrRelays",
+  "proxyPayments",
+];
 export const routes = {
   contacts: tab("/contacts", "contactsTitle", "contacts"),
   wallet: tab("/wallet", "wallet", "wallet"),
   collaboration: tab("/collaboration", "collaboration", "collaboration"),
   settings: tab("/settings", "settings", "settings"),
   profile: tab("/profile", "profile", "contacts"),
-
-  contactNew: C.plain("/contact/new", "newContact"),
-  contact: C.withParams("/contact/[id]", { id: p.contactId }, "contact"),
-  contactEdit: C.withParams(
-    "/contact/[id]/edit",
-    { id: p.contactId },
-    "contactEditTitle",
-    "contact",
-  ),
-  contactPay: C.withParams(
-    "/contact/[id]/pay",
-    { id: p.contactId },
-    "contactPayTitle",
-    "contact",
-  ),
-  chat: C.withParams("/chat/[id]", { id: p.chatId }, "messagesTitle"),
-  bankPaymentOffer: C.withParams(
+  contactNew: Ct.p("/new", "newContact"),
+  contact: Ct.id("/[id]", p.con, "contact"),
+  contactEdit: Ct.id("/[id]/edit", p.con, "contactEditTitle", "contact"),
+  contactPay: Ct.id("/[id]/pay", p.con, "contactPayTitle", "contact"),
+  chat: C.id("/chat/[id]", p.chat, "messagesTitle"),
+  bankPaymentOffer: C.w(
     "/chat/[id]/bank-payment-offer/[offerId]",
-    { id: p.chatId, offerId: p.offerId },
+    { id: p.chat, offerId: p.off },
     "bankPaymentOfferIncomingTitle",
     "chat",
   ),
-  profileEdit: C.plain("/profile/edit", "profileEditTitle", "profile"),
-  sharedListing: C.withParams(
+  profileEdit: C.p("/profile/edit", "profileEditTitle", "profile"),
+  sharedListing: C.w(
     "/collaboration/listing/[id]/m/[messageId]",
-    { id: p.listing, messageId: p.messageId },
+    { id: p.lst, messageId: p.msg },
     "listingDetailTitle",
-    "listings",
+    L,
   ),
-
-  walletHistory: W.plain("/wallet/history", "walletHistory"),
-  transaction: W.withParams(
-    "/wallet/transactions/[id]",
-    { id: p.transactionId },
-    "transactionTitle",
-    "walletHistory",
-  ),
-  recurringPaymentNew: W.plain(
-    "/wallet/recurring/new",
-    "recurringPaymentNewTitle",
-    "walletHistory",
-  ),
-  recurringPayment: W.withParams(
-    "/wallet/recurring/[id]",
-    { id: p.recurringPaymentId },
-    "recurringPaymentTitle",
-    "walletHistory",
-  ),
-  recurringPaymentEdit: W.withParams(
-    "/wallet/recurring/[id]/edit",
-    { id: p.recurringPaymentId },
+  walletHistory: W.p("/history", "walletHistory"),
+  transaction: W.id("/transactions/[id]", p.tx, "transactionTitle", WH),
+  recurringPaymentNew: W.p("/recurring/new", "recurringPaymentNewTitle", WH),
+  recurringPayment: W.id("/recurring/[id]", p.rp, "recurringPaymentTitle", WH),
+  recurringPaymentEdit: W.id(
+    "/recurring/[id]/edit",
+    p.rp,
     "recurringPaymentEditTitle",
     "recurringPayment",
   ),
-  topup: W.plain("/wallet/topup", "topupTitle"),
-  topupNoAmount: W.plain(
-    "/wallet/topup/no-amount",
-    "topupNoAmountTitle",
-    "topup",
-  ),
-  topupInvoice: W.plain("/wallet/topup/invoice", "topupInvoiceTitle", "topup"),
-  onchainSend: W.plain("/wallet/onchain/send", "onchainSendTitle"),
-  onchainReceive: W.plain(
-    "/wallet/onchain/receive",
-    "onchainReceiveTitle",
-    "topup",
-  ),
-  onchainTransfer: W.withParams(
-    "/wallet/onchain/[id]",
-    { id: p.onchainTransferId },
-    "onchainTransferTitle",
-  ),
-  manualPay: W.plain("/wallet/pay", "manualPayTitle"),
-  bankPayment: W.plain("/wallet/bank-payment", "spdPaymentTitle"),
-  bankPaymentEdit: W.plain(
-    "/wallet/bank-payment/edit",
-    "spdPaymentTitle",
-    "bankPayment",
-  ),
-  lnAddressPay: W.plain("/payln", "pay", "contacts"),
-  lnInvoicePay: W.plain("/payinvoice", "pay"),
-
-  proxyPayments: K.plain("/proxy", "proxyPayments"),
-  cash: K.plain("/collaboration/cash", "cash"),
-  listings: K.plain("/collaboration/listings", "listings"),
-  listingNew: K.plain(
-    "/collaboration/listings/new",
-    "listingNewTitle",
-    "listings",
-  ),
-  listingEdit: K.withParams(
-    "/collaboration/listings/[id]",
-    { id: p.listingId },
-    "listingEditTitle",
-    "listings",
-  ),
-  listing: K.withParams(
-    "/collaboration/listing/[id]",
-    { id: p.listing },
-    "listingDetailTitle",
-    "listings",
-  ),
-  bankPaymentNew: K.plain(
-    "/wallet/bank-payment/new",
-    "spdPaymentTitle",
-    "proxyPayments",
-  ),
-
-  settingsLanguage: S.plain("/settings/language", "language"),
-  settingsAppearance: S.plain("/settings/appearance", "appearance"),
-  settingsUnits: S.plain("/settings/units", "unit"),
-  settingsTutorial: S.plain("/settings/tutorial", "tutorial"),
-  settingsSupport: S.plain("/settings/support", "supportLinkyTitle"),
-  settingsWhatsNew: S.plain("/settings/whats-new", "whatsNew"),
-  settingsBlocked: S.plain("/settings/blocked", "blocked"),
-  settingsReceiveMethod: S.plain("/settings/receive-method", "receiveMethod"),
-  settingsMasterKeys: S.plain("/settings/master-keys", "masterKeys"),
-  settingsNostrIdentity: S.plain("/settings/nostr-identity", "nostrIdentity"),
-  advanced: S.plain("/advanced", "settingsAdvanced"),
-  advancedAutoPayLimit: S.plain(
-    "/advanced/auto-pay-limit",
-    "lightningInvoiceAutoPayLimit",
-  ),
-  advancedInspector: S.plain(
-    "/advanced/inspector",
-    "nostrInspector",
-    "advanced",
-  ),
-  advancedInspectorTimeline: S.plain(
-    "/advanced/inspector/timeline",
-    "nostrInspector",
-    "advancedInspector",
-  ),
-  advancedPushDebug: S.plain(
-    "/advanced/push-debug",
-    "pushDebug",
-    "advancedInspector",
-  ),
-  advancedOtaUpdates: S.plain(
-    "/advanced/ota-updates",
-    "otaUpdates",
-    "advanced",
-  ),
-  mints: S.plain("/advanced/mints", "mints"),
-  mintNew: S.plain("/advanced/mints/new", "mintAdd", "mints"),
-  mint: S.withParams(
-    "/advanced/mint/[id]",
-    { id: p.mintUrl },
-    "mints",
-    "mints",
-  ),
-  chatStorage: S.plain("/advanced/chat-storage", "chatStorage", "evoluServers"),
-  nostrRelays: S.plain("/nostr-relays", "nostrRelays"),
-  nostrRelayNew: S.plain("/nostr-relay/new", "addRelay", "nostrRelays"),
-  nostrRelay: S.withParams(
-    "/nostr-relay/[id]",
-    { id: p.serviceUrl },
-    "nostrRelay",
-    "nostrRelays",
-  ),
-  evoluServers: S.plain("/evolu-servers", "evoluServers"),
-  evoluServerNew: S.plain(
-    "/evolu-server/new",
-    "evoluAddServerLabel",
-    "evoluServers",
-  ),
-  evoluServer: S.withParams(
-    "/evolu-server/[id]",
-    { id: p.serviceUrl },
-    "evoluServer",
-    "evoluServers",
-  ),
-  evoluCurrentData: S.plain("/evolu-current-data", "evoluData", "evoluServers"),
-  evoluHistoryData: S.plain(
-    "/evolu-history-data",
-    "evoluHistory",
-    "evoluServers",
-  ),
-  cashuTokens: S.plain("/wallet/tokens", "tokens", "wallet"),
-  cashuProofs: S.plain(
-    "/wallet/tokens/proofs",
-    "cashuInspectProofs",
-    "cashuTokens",
-  ),
-  cashuTokenNew: S.plain("/wallet/token/new", "cashuAddToken", "cashuTokens"),
-  cashuTokenEmit: S.plain("/wallet/token/emit", "cashuEmit", "wallet"),
-  cashuToken: S.withParams(
-    "/wallet/token/[id]",
-    { id: p.cashuOperationId },
-    "cashuToken",
-    "cashuTokens",
-  ),
+  topup: W.p("/topup", "topupTitle"),
+  topupNoAmount: W.p("/topup/no-amount", "topupNoAmountTitle", "topup"),
+  topupInvoice: W.p("/topup/invoice", "topupInvoiceTitle", "topup"),
+  onchainSend: W.p("/onchain/send", "onchainSendTitle"),
+  onchainReceive: W.p("/onchain/receive", "onchainReceiveTitle", "topup"),
+  onchainTransfer: W.id("/onchain/[id]", p.oc, "onchainTransferTitle"),
+  manualPay: W.p("/pay", "manualPayTitle"),
+  bankPayment: W.p("/bank-payment", "spdPaymentTitle"),
+  bankPaymentEdit: W.p("/bank-payment/edit", "spdPaymentTitle", "bankPayment"),
+  lnAddressPay: W0.p("/payln", "pay", "contacts"),
+  lnInvoicePay: W0.p("/payinvoice", "pay"),
+  proxyPayments: K0.p("/proxy", "proxyPayments"),
+  cash: K.p("/cash", "cash"),
+  listings: K.p("/listings", "listings"),
+  listingNew: K.p("/listings/new", "listingNewTitle", L),
+  listingEdit: K.id("/listings/[id]", p.li, "listingEditTitle", L),
+  listing: K.id("/listing/[id]", p.lst, "listingDetailTitle", L),
+  bankPaymentNew: K0.p("/wallet/bank-payment/new", "spdPaymentTitle", PP),
+  settingsLanguage: Ss.p("/language", "language"),
+  settingsAppearance: Ss.p("/appearance", "appearance"),
+  settingsUnits: Ss.p("/units", "unit"),
+  settingsTutorial: Ss.p("/tutorial", "tutorial"),
+  settingsSupport: Ss.p("/support", "supportLinkyTitle"),
+  settingsWhatsNew: Ss.p("/whats-new", "whatsNew"),
+  settingsBlocked: Ss.p("/blocked", "blocked"),
+  settingsReceiveMethod: Ss.p("/receive-method", "receiveMethod"),
+  settingsMasterKeys: Ss.p("/master-keys", "masterKeys"),
+  settingsNostrIdentity: Ss.p("/nostr-identity", "nostrIdentity"),
+  advanced: S.p("/advanced", "settingsAdvanced"),
+  advancedAutoPayLimit: Sa.p("/auto-pay-limit", "lightningInvoiceAutoPayLimit"),
+  advancedInspector: Sa.p("/inspector", "nostrInspector", "advanced"),
+  advancedInspectorTimeline: Sa.p("/inspector/timeline", "nostrInspector", AI),
+  advancedPushDebug: Sa.p("/push-debug", "pushDebug", AI),
+  advancedOtaUpdates: Sa.p("/ota-updates", "otaUpdates", "advanced"),
+  mints: Sa.p("/mints", "mints"),
+  mintNew: Sa.p("/mints/new", "mintAdd", "mints"),
+  mint: Sa.id("/mint/[id]", p.mint, "mints", "mints"),
+  chatStorage: Sa.p("/chat-storage", "chatStorage", E),
+  nostrRelays: S.p("/nostr-relays", "nostrRelays"),
+  nostrRelayNew: S.p("/nostr-relay/new", "addRelay", NR),
+  nostrRelay: S.id("/nostr-relay/[id]", p.url, "nostrRelay", NR),
+  evoluServers: S.p("/evolu-servers", "evoluServers"),
+  evoluServerNew: S.p("/evolu-server/new", "evoluAddServerLabel", E),
+  evoluServer: S.id("/evolu-server/[id]", p.url, "evoluServer", E),
+  evoluCurrentData: S.p("/evolu-current-data", "evoluData", E),
+  evoluHistoryData: S.p("/evolu-history-data", "evoluHistory", E),
+  cashuTokens: Sw.p("/tokens", "tokens", "wallet"),
+  cashuProofs: Sw.p("/tokens/proofs", "cashuInspectProofs", CT),
+  cashuTokenNew: Sw.p("/token/new", "cashuAddToken", CT),
+  cashuTokenEmit: Sw.p("/token/emit", "cashuEmit", "wallet"),
+  cashuToken: Sw.id("/token/[id]", p.co, "cashuToken", CT),
 };
-
 type Routes = typeof routes;
 export type DestinationKind = keyof Routes;
 type ParamValue<C> = C extends Param<infer A> ? A : never;
@@ -335,7 +225,7 @@ export type ParamName<K extends DestinationKind> = keyof Routes[K]["params"] &
 export type ParamsOf<K extends DestinationKind> = {
   readonly [P in ParamName<K>]: ParamValue<Routes[K]["params"][P]>;
 };
-export type DestinationOf<K extends DestinationKind> = K extends DestinationKind
+type DestinationOf<K extends DestinationKind> = K extends DestinationKind
   ? { readonly kind: K } & ParamsOf<K>
   : never;
 export type Destination = DestinationOf<DestinationKind>;
@@ -349,18 +239,15 @@ export type Route = RouteOf<DestinationKind>;
 export type TabKind = {
   [K in DestinationKind]: Routes[K] extends { readonly tab: true } ? K : never;
 }[DestinationKind];
-
 const isKind = (name: string): name is DestinationKind =>
   Object.hasOwn(routes, name);
 export const destinationKinds: ReadonlyArray<DestinationKind> =
   Object.keys(routes).filter(isKind);
 export const isTab = (name: string): name is TabKind =>
   isKind(name) && "tab" in routes[name];
-
 const specOf = (kind: DestinationKind): RouteSpec => routes[kind];
 const fieldsOf = (v: Destination | Route): Readonly<Record<string, unknown>> =>
   v;
-
 const saltParam = (
   kind: DestinationKind,
   name: string,
@@ -371,29 +258,24 @@ const saltParam = (
   if (spec === undefined) throw new Error(`A ${kind} takes no ${name}`);
   return saltedId(spec.key(value), salt);
 };
-
 export const paramId: <K extends DestinationKind, N extends ParamName<K>>(
   kind: K,
   name: N,
   value: ParamsOf<K>[N],
   salt: string,
 ) => SaltedId = saltParam;
-
 const fill = (kind: DestinationKind, seg: (name: string) => unknown): string =>
   specOf(kind).pattern.replace(/\[(\w+)\]/g, (_, n: string) => String(seg(n)));
-
 export const pathOf = (d: Destination, salt: string): string =>
   fill(d.kind, (n) => saltParam(d.kind, n, fieldsOf(d)[n], salt));
 export const routePath = (rt: Route): string =>
   fill(rt.kind, (n) => fieldsOf(rt)[n]);
-
 const isRouteOf = <K extends DestinationKind>(
   kind: K,
   v: Readonly<Record<string, unknown>>,
 ): v is RouteOf<K> =>
   v.kind === kind &&
   Object.keys(specOf(kind).params).every((n) => isSaltedId(v[n]));
-
 export const routeFromParams = <K extends DestinationKind>(
   kind: K,
   raw: Readonly<Record<string, string | ReadonlyArray<string> | undefined>>,
@@ -402,14 +284,9 @@ export const routeFromParams = <K extends DestinationKind>(
   for (const name of Object.keys(specOf(kind).params)) fields[name] = raw[name];
   return isRouteOf(kind, fields) ? fields : null;
 };
-
-export const pathMatches = (
-  path: string,
-): ReadonlyArray<{
-  readonly kind: DestinationKind;
-  readonly raw: Readonly<Record<string, string>>;
-}> => {
+const pathMatches = (path: string) => {
   const segs = path.split(/[?#]/)[0]?.split("/").filter(Boolean) ?? [];
+  const isDyn = (x: string) => x.startsWith("[");
   return destinationKinds
     .map((kind) => ({
       kind,
@@ -418,22 +295,18 @@ export const pathMatches = (
     .filter(
       ({ pt }) =>
         pt.length === segs.length &&
-        pt.every((x, i) => x.startsWith("[") || x === segs[i]),
+        pt.every((x, i) => isDyn(x) || x === segs[i]),
     )
-    .sort(
-      (a, b) =>
-        a.pt.filter((x) => x.startsWith("[")).length -
-        b.pt.filter((x) => x.startsWith("[")).length,
-    )
-    .map(({ kind, pt }) => {
-      const raw: Record<string, string> = {};
-      pt.forEach((x, i) => {
-        if (x.startsWith("[")) raw[x.slice(1, -1)] = segs[i] ?? "";
-      });
-      return { kind, raw };
-    });
+    .sort((a, b) => a.pt.filter(isDyn).length - b.pt.filter(isDyn).length)
+    .map(({ kind, pt }) => ({
+      kind,
+      raw: Object.fromEntries(
+        pt.flatMap((x, i) =>
+          isDyn(x) ? [[x.slice(1, -1), segs[i] ?? ""]] : [],
+        ),
+      ),
+    }));
 };
-
 export const routeOfPath = (path: string): Route | null => {
   for (const { kind, raw } of pathMatches(path)) {
     const rt = routeFromParams(kind, raw);
@@ -441,10 +314,8 @@ export const routeOfPath = (path: string): Route | null => {
   }
   return null;
 };
-
 export const sectionOf = (rt: Route): Section => specOf(rt.kind).section;
 export const titleOf = (kind: DestinationKind): I18nKey => specOf(kind).title;
-
 const upOfFields = (
   kind: DestinationKind,
   fields: Readonly<Record<string, unknown>>,
@@ -452,10 +323,95 @@ const upOfFields = (
   const upName = specOf(kind).up;
   if (upName === null || !isKind(upName)) return null;
   const up: Record<string, unknown> = { kind: upName };
-  for (const name of Object.keys(specOf(upName).params))
-    up[name] = fields[name];
+  for (const n of Object.keys(specOf(upName).params)) up[n] = fields[n];
   return isRouteOf(upName, up) ? up : upOfFields(upName, fields);
 };
-
 export const upOf = (rt: Route): Route | null =>
   upOfFields(rt.kind, fieldsOf(rt));
+const ALIASES = new Map([
+  ["", "contacts"],
+  ["settings/proxy-payments", "proxy"],
+  ["evolu-data", "evolu-current-data"],
+  ["profile/claim-lightning", "profile/edit"],
+]);
+const SERVICES: ReadonlyArray<readonly [string, ServiceKind]> = [
+  ["advanced/mint/", "mint"],
+  ["nostr-relay/", "nostrRelay"],
+  ["evolu-server/", "evoluServer"],
+];
+const CHAT = /^chat\/([^/]+)(?:\/bank-payment-offer\/([^/]+))?$/;
+const LISTING = /^collaboration\/listings\/([^/]+)\/([^/]+)(?:\/m\/([^/]+))?$/;
+const decodeSeg = (text: string): string | null => {
+  try {
+    return decodeURIComponent(text).trim() || null;
+  } catch {
+    return null;
+  }
+};
+const sectionRoot = (kind: DestinationKind): string =>
+  routePath({ kind: routes[kind].section });
+export const legacyHashRedirect = (
+  href: string,
+  salt: string,
+): string | null => {
+  const hashIdx = href.indexOf("#");
+  if (hashIdx < 0) return null;
+  const url = new URL(href);
+  if (url.pathname !== "/" || url.search !== "") return null;
+  const fragment = href.slice(hashIdx + 1);
+  if (fragment.includes("?") || extractCashuTokenFromText(fragment) !== null)
+    return null;
+  const svc = SERVICES.find(
+    ([pfx]) => fragment.startsWith(pfx) && fragment !== `${pfx}new`,
+  );
+  if (svc) {
+    const svcUrl = decodeSeg(fragment.slice(svc[0].length));
+    return svcUrl === null
+      ? sectionRoot(svc[1])
+      : pathOf({ kind: svc[1], id: svcUrl }, salt);
+  }
+  const chat = CHAT.exec(fragment);
+  if (chat?.[1] !== undefined) {
+    const id = decodeSeg(chat[1]);
+    const offer = chat[2] === undefined ? null : decodeSeg(chat[2]);
+    if (id === null) return sectionRoot("chat");
+    if (LCon.isUnknownContactId(id)) {
+      const unk = LCon.buildUnknownContactId(
+        LCon.readUnknownContactIdPubkey(id),
+      );
+      return unk === null
+        ? sectionRoot("chat")
+        : pathOf({ kind: "chat", id: unk }, salt);
+    }
+    return pathOf(
+      offer === null
+        ? { kind: "chat", id }
+        : { kind: "bankPaymentOffer", id, offerId: offer },
+      salt,
+    );
+  }
+  const listing = LISTING.exec(fragment);
+  if (listing?.[1] !== undefined && listing[2] !== undefined) {
+    const author = parsePubkey(decodeSeg(listing[1]) ?? "");
+    const listingId = decodeSeg(listing[2]);
+    const msgId = listing[3] === undefined ? undefined : decodeSeg(listing[3]);
+    if (author === null || listingId === null || msgId === null)
+      return sectionRoot("listing");
+    const id = paramId("listing", "id", { author, listingId }, salt);
+    return routePath(
+      msgId === undefined
+        ? { kind: "listing", id }
+        : { kind: "sharedListing", id, messageId: saltedId(msgId, salt) },
+    );
+  }
+  const match = pathMatches(`/${ALIASES.get(fragment) ?? fragment}`)[0];
+  if (match === undefined) return null;
+  const ids: Record<string, string> = {};
+  for (const [name, raw] of Object.entries(match.raw)) {
+    const text = decodeSeg(raw);
+    if (text === null) return sectionRoot(match.kind);
+    ids[name] = saltedId(text, salt);
+  }
+  const rt = routeFromParams(match.kind, ids);
+  return rt && routePath(rt);
+};

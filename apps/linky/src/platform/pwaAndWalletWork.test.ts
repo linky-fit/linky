@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeWebLocks } from "../../test/webLocks";
-import { makeTabLock, makeWalletWork } from "./walletWork";
-
+import { makeTabLock, makeWalletWork } from "./platformShared";
 const flush = () => new Promise((r) => setTimeout(r, 0));
-const loadPwa = async () => (vi.resetModules(), import("./pwaUpdate.web"));
-
+const loadPwa = async () => (vi.resetModules(), import("./browserBoot.web"));
 describe("pwaUpdate, walletWork, and tabLock", () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -17,7 +15,6 @@ describe("pwaUpdate, walletWork, and tabLock", () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
-
   it("holds updates for local & cross-tab wallet work, handles re-entrant locks, bfcache, and pending wipes", async () => {
     const pwa = await loadPwa();
     const updateSW = vi.fn(async () => {});
@@ -35,7 +32,6 @@ describe("pwaUpdate, walletWork, and tabLock", () => {
     d2();
     await applied;
     expect(updateSW).toHaveBeenCalledWith(true);
-
     localStorage.clear();
     let held = false;
     let lockP: Promise<void> | null = null;
@@ -63,7 +59,6 @@ describe("pwaUpdate, walletWork, and tabLock", () => {
     r2();
     await lockP;
     expect(held).toBe(false);
-
     const stale = await pwa2.acquireWalletWorkGuard();
     window.dispatchEvent(
       new PageTransitionEvent("pagehide", { persisted: true }),
@@ -76,7 +71,6 @@ describe("pwaUpdate, walletWork, and tabLock", () => {
     fresh();
     await lockP;
     expect(held).toBe(false);
-
     let sig: AbortSignal | undefined;
     let lateGrant: () => Promise<void> | void = () => {};
     vi.stubGlobal("navigator", {
@@ -101,13 +95,11 @@ describe("pwaUpdate, walletWork, and tabLock", () => {
     expect(sig?.aborted).toBe(true);
     lateGrant();
     await expect(pending).rejects.toThrow("back-forward cache");
-
     localStorage.setItem("linky.evolu.wipePending.v1", "{}");
     await expect(pwa2.acquireWalletWorkGuard()).rejects.toThrow(
       "Local database wipe is pending",
     );
     localStorage.clear();
-
     const locks = makeWebLocks();
     vi.stubGlobal("navigator", { locks });
     const relOther = await locks.holdInAnotherTab("linky.walletWork", "shared");
@@ -126,7 +118,6 @@ describe("pwaUpdate, walletWork, and tabLock", () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(late).not.toHaveBeenCalled();
   });
-
   it("defers restart in makeWalletWork, skips overlapping tabLock keys, and coordinates exclusive wipes", async () => {
     const restart = vi.fn();
     const work = makeWalletWork(restart);
@@ -141,7 +132,6 @@ describe("pwaUpdate, walletWork, and tabLock", () => {
     done();
     await flush();
     expect(restart).toHaveBeenCalledOnce();
-
     const lock = makeTabLock();
     let doneLock = () => {};
     const first = lock({
@@ -157,7 +147,6 @@ describe("pwaUpdate, walletWork, and tabLock", () => {
     ).toBe("other");
     doneLock();
     expect(await first).toBe("first");
-
     const locks = makeWebLocks();
     const restart2 = vi.fn();
     const w2 = makeWalletWork(

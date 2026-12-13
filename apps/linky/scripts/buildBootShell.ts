@@ -2,11 +2,9 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "acorn";
 import { exportedBundles, finishIndexHtml } from "./indexHtml";
-
 const root = join(import.meta.dir, "..");
 const dist = join(root, "dist");
 const page = join(dist, "index.html");
-
 const bundle = async (entry: string, define: Record<string, string> = {}) => {
   const built = await Bun.build({
     entrypoints: [join(root, "src", "platform", entry)],
@@ -20,7 +18,6 @@ const bundle = async (entry: string, define: Record<string, string> = {}) => {
     throw new AggregateError(built.logs, `${entry} did not build`);
   return `(function(){${await out.text()}})();`;
 };
-
 for await (const b of new Bun.Glob("_expo/static/js/web/*.js").scan(dist)) {
   try {
     parse(await readFile(join(dist, b), "utf8"), { ecmaVersion: 2024 });
@@ -28,7 +25,6 @@ for await (const b of new Bun.Glob("_expo/static/js/web/*.js").scan(dist)) {
     throw new Error(`${b} needs syntax newer than ES2024`, { cause });
   }
 }
-
 const html = await readFile(page, "utf8");
 const browserCheck = await bundle("browserSupport.web.ts", {
   LINKY_BUNDLES: JSON.stringify(exportedBundles(html)),

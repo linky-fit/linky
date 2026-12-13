@@ -1,12 +1,10 @@
 import type { Page } from "@playwright/test";
 import * as h from "./helpers";
-
 h.test.use({ actionTimeout: 20_000 });
 const openBlocked = async (p: Page) => {
   await h.open(p, "settings");
   await p.getByText("Blocked", { exact: true }).click();
 };
-
 h.test(
   "blocks a deleted contact from the toast and unblocks it in Settings, on both devices of the seed",
   async ({ bootAccount: boot }) => {
@@ -29,11 +27,7 @@ h.test(
     await h.see(card(d2.page), 30_000);
     await openBlocked(d2.page);
     await h.see(d2.page.getByText("You haven't blocked anyone."));
-    await h.open(d1.page, `contact/${cid}/edit`);
-    await d1.page
-      .getByRole("banner")
-      .getByRole("button", { name: "Delete contact", exact: true })
-      .click();
+    await h.delContact(d1.page, cid);
     await h.at(d1.page, "contacts");
     await h.tap(d1.page, "Block");
     await h.see(d1.page.getByText("Contact blocked."));

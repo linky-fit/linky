@@ -14,8 +14,6 @@ import {
   targetMintUrl,
 } from "../../../packages/linkshu/tests/integration/helpers";
 import * as h from "./helpers";
-import { EVOLU_RELAY_URL } from "./helpers/stack";
-
 const releaseDist = process.env.LINKY_E2E_RELEASE_DIST;
 test.skip(!releaseDist && !process.env["CI"], "LINKY_E2E_RELEASE_DIST unset");
 test.use({
@@ -52,7 +50,6 @@ const isRelAsset = (e: string) => {
     existsSync(path.join(releaseDist ?? "", p))
   );
 };
-
 test("a device of the released build switches to this one and back without losing its data or a payment in flight", async ({
   browser,
 }, info) => {
@@ -60,7 +57,7 @@ test("a device of the released build switches to this one and back without losin
   expect(releaseDist, "LINKY_E2E_RELEASE_DIST").toBeTruthy();
   const headUrl = info.project.use.baseURL ?? "";
   const origin = await h.startHandoverOrigin(releaseDist ?? "", headUrl);
-  const relay = await h.startSwitchableRelay(EVOLU_RELAY_URL);
+  const relay = await h.startSwitchableRelay(h.EVOLU_RELAY_URL);
   const [ctx, ctx2] = await Promise.all([
     browser.newContext({
       baseURL: origin.url,

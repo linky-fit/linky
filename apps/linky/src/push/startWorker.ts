@@ -1,11 +1,14 @@
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
+import {
+  getInspectorEmissionEnabled,
+  reportAppLog,
+} from "@linky-fit/linky-core/inspector";
 import { Option, Schema } from "effect";
 import { inboundLinks } from "../links/pendingLinks";
-import { isLogoutPending } from "../platform/logoutWipe.web";
-import { holdUpdatesForWalletWorkInEveryTab } from "../platform/pwaUpdate.web";
-import { startServiceWorker } from "../platform/startServiceWorker.web";
-
+import {
+  holdUpdatesForWalletWorkInEveryTab,
+  isLogoutPending,
+  startServiceWorker,
+} from "../platform/browserBoot.web";
 const decodeWorkerMsg = Schema.decodeUnknownOption(
   Schema.Union([
     Schema.Struct({
@@ -25,7 +28,6 @@ const decodeWorkerMsg = Schema.decodeUnknownOption(
     }),
   ]),
 );
-
 if (!isLogoutPending()) {
   if ("serviceWorker" in navigator)
     navigator.serviceWorker.addEventListener(

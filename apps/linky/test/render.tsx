@@ -1,11 +1,10 @@
 import { RegistryContext } from "@linky-fit/linkstr-react";
-import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
+import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/index";
 import { UIProvider } from "@linky-fit/ui";
 import type { AtomRegistry } from "effect/reactivity";
 import { act, StrictMode, Suspense, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach } from "vitest";
-
 const roots: Root[] = [];
 export const unmountAll = () =>
   act(async () => roots.splice(0).forEach((r) => r.unmount()));

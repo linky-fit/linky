@@ -1,17 +1,15 @@
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { BEACON_KEYS_STORAGE_KEY } from "@linky-fit/linky-core/lib/beaconKeys";
-import { readKvJson } from "@linky-fit/linky-core/utils/storage";
+import { reportAppLog } from "@linky-fit/linky-core/inspector";
+import { BEACON_KEYS_STORAGE_KEY } from "@linky-fit/linky-core/lib/contacts";
+import { readKvJson } from "@linky-fit/linky-core/utils";
 import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
 import { Schema } from "effect";
 import { beaconStore, stopNativeBeaconConfirmed } from "./beaconStore";
-
 let changing = false;
 const listeners = new Set<() => void>();
 const setChanging = (next: boolean): void => {
   changing = next;
   for (const l of listeners) l();
 };
-
 export const isIdentityChanging = (): boolean => changing;
 export const identityChangeAbandoned = (): void => {
   beaconStore.abandonIdentityChange();
@@ -21,7 +19,6 @@ export const subscribeIdentityChanging = (listener: () => void) => {
   listeners.add(listener);
   return () => void listeners.delete(listener);
 };
-
 export const stopBeaconBeforeIdentityChange = async (
   kv: KeyValueStorage,
 ): Promise<boolean> => {
@@ -39,7 +36,6 @@ export const stopBeaconBeforeIdentityChange = async (
   kv.removeItem(BEACON_KEYS_STORAGE_KEY);
   return true;
 };
-
 const CachedOwner = Schema.NullOr(Schema.Struct({ owner: Schema.String }));
 export const forgetOtherIdentitysBeaconKeys = (
   kv: KeyValueStorage,

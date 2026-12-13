@@ -1,6 +1,5 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
-
 export interface LinkPreviewResult {
   description: string | null;
   faviconUrl: string | null;
@@ -9,9 +8,7 @@ export interface LinkPreviewResult {
   title: string;
   url: string;
 }
-
 const MAX_BYTES = 512_000;
-
 const isPrivateV4 = (addr: string) => {
   const o = addr.split(".").map(Number);
   if (o.length !== 4 || o.some((n) => !Number.isInteger(n))) return true;
@@ -28,7 +25,6 @@ const isPrivateV4 = (addr: string) => {
     a >= 224
   );
 };
-
 const isPrivateIp = (addr: string) => {
   if (isIP(addr) === 4) return isPrivateV4(addr);
   if (isIP(addr) !== 6) return true;
@@ -38,7 +34,6 @@ const isPrivateIp = (addr: string) => {
     ? isPrivateV4(mapped)
     : low === "::" || low === "::1" || /^(fc|fd|fe[89ab])/.test(low);
 };
-
 const assertSafe = async (url: URL) => {
   if (url.protocol !== "http:" && url.protocol !== "https:")
     throw new Error("Unsupported protocol");
@@ -57,7 +52,6 @@ const assertSafe = async (url: URL) => {
   if (addrs.length === 0 || addrs.some((a) => isPrivateIp(a.address)))
     throw new Error("Private host is not allowed");
 };
-
 const fetchHtml = async (initial: URL) => {
   let target = initial;
   for (let i = 0; i <= 3; i += 1) {
@@ -105,7 +99,6 @@ const fetchHtml = async (initial: URL) => {
   }
   throw new Error("Could not load page");
 };
-
 const decodeHtml = (v: string) =>
   v
     .replace(/&amp;/gi, "&")
@@ -119,7 +112,6 @@ const decodeHtml = (v: string) =>
     )
     .replace(/\s+/g, " ")
     .trim();
-
 const attrsOf = (tag: string) => {
   const m = new Map<string, string>();
   for (const r of tag.matchAll(
@@ -131,7 +123,6 @@ const attrsOf = (tag: string) => {
     );
   return m;
 };
-
 const getMeta = (html: string, names: readonly string[]) => {
   for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
     const a = attrsOf(tag);
@@ -141,7 +132,6 @@ const getMeta = (html: string, names: readonly string[]) => {
   }
   return null;
 };
-
 const getFavicon = (html: string) => {
   for (const tag of html.match(/<link\b[^>]*>/gi) ?? []) {
     const a = attrsOf(tag);
@@ -154,7 +144,6 @@ const getFavicon = (html: string) => {
   }
   return null;
 };
-
 const pubUrl = (v: string | null, base: URL) => {
   if (!v) return null;
   try {
@@ -166,10 +155,8 @@ const pubUrl = (v: string | null, base: URL) => {
     return null;
   }
 };
-
 const limit = (v: string | null, max: number) =>
   v?.replace(/\s+/g, " ").trim().slice(0, max) || null;
-
 export const fetchLinkPreview = async (
   rawUrl: string,
 ): Promise<LinkPreviewResult> => {

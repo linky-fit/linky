@@ -1,1 +1,0 @@
-export { ContactPayScreen } from "./screens";

@@ -1,21 +1,15 @@
+import * as Lstr from "@linky-fit/linkstr";
+import { BEACON_KEYS_STORAGE_KEY } from "@linky-fit/linky-core/lib/contacts";
+import type { SecretRead } from "@linky-fit/linky-core/platform";
 import {
-  derivePubkey,
-  encodeNpub,
-  encodeNsec,
-  NostrSecretKey,
-} from "@linky-fit/linkstr";
-import { BEACON_KEYS_STORAGE_KEY } from "@linky-fit/linky-core/lib/beaconKeys";
-import type { SecretRead } from "@linky-fit/linky-core/platform/ports";
-import {
+  createSecretKey,
   memoryKv,
   testPlatformPorts,
-} from "@linky-fit/linky-core/testing/appRegistry";
-import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
-import { NOSTR_NSEC_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
+} from "@linky-fit/linky-core/testing/index";
+import { NOSTR_NSEC_STORAGE_KEY } from "@linky-fit/linky-core/utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { boot } from "./boot";
 import { IDENTITY_SWITCH_PENDING_STORAGE_KEY } from "./settings/identity/storedIdentitySwitch";
-
 const phone = vi.hoisted(() => ({
   secrets: new Map<string, string>(),
   storeWorks: false,
@@ -34,15 +28,16 @@ const read = async (key: string): Promise<SecretRead> => {
   const value = phone.secrets.get(key);
   return value === undefined ? { _tag: "Missing" } : { _tag: "Found", value };
 };
-
 vi.mock("./platform/ports", () => ({
   makePlatformPorts: () =>
     testPlatformPorts({
       kv: device.kv,
       secrets: { ...testPlatformPorts().secrets, read },
     }),
+  finishPendingSignOut: async () => "none",
+  isSignOutPending: () => phone.signOutPending,
 }));
-vi.mock("./platform/secretStore", () => ({
+vi.mock("./platform/storage", () => ({
   deviceSecretStore: {
     read: async (k: string) =>
       phone.storeWorks ? (phone.secrets.get(k) ?? null) : null,
@@ -55,10 +50,8 @@ vi.mock("./platform/secretStore", () => ({
       if (phone.storeWorks) phone.secrets.delete(k);
     },
   },
-}));
-vi.mock("./platform/deviceData", () => ({
-  finishPendingSignOut: async () => "none",
-  isSignOutPending: () => phone.signOutPending,
+  createEvoluRun: () => ({}),
+  mirrorPushNsec: () => {},
 }));
 vi.mock("./links/systemLinks", () => ({
   forgetSystemLinks: phone.forgetSystemLinks,
@@ -68,24 +61,22 @@ vi.mock("./beacon/beaconStore", () => ({
   stopNativeBeaconConfirmed: async () => phone.beaconStops,
   beaconStore: {},
 }));
-vi.mock("./platform/appLanguage", () => ({ showAppLanguage: () => {} }));
-vi.mock("./platform/evoluRun", () => ({ createEvoluRun: () => ({}) }));
+vi.mock("./platform/device", () => ({ showAppLanguage: () => {} }));
 vi.mock("./platform/bootGuard", () => import("./platform/bootGuard.native"));
 vi.mock("./settings/identity/pendingIdentitySync", () => ({
   syncFinishedIdentitySwitch: () => {},
 }));
-vi.mock("./inspector/appInspector", () => ({
+vi.mock("./inspector/inspector", () => ({
   appInspector: { configure: () => {} },
 }));
-vi.mock("@linky-fit/linky-core/state/session/evolu", async (orig) => ({
-  ...(await orig<typeof import("@linky-fit/linky-core/state/session/evolu")>()),
+vi.mock("@linky-fit/linky-core/state/session", async (orig) => ({
+  ...(await orig<typeof import("@linky-fit/linky-core/state/session")>()),
   openSessionEvolu: async () => void (phone.opened += 1),
 }));
-
 const idOf = (b: number) => {
-  const sk = NostrSecretKey.make(createSecretKey(b));
-  const pk = derivePubkey(sk);
-  return { nsec: encodeNsec(sk), npub: encodeNpub(pk), pk };
+  const sk = Lstr.NostrSecretKey.make(createSecretKey(b));
+  const pk = Lstr.derivePubkey(sk);
+  return { nsec: Lstr.encodeNsec(sk), npub: Lstr.encodeNpub(pk), pk };
 };
 const OLD = idOf(1);
 const NEW = idOf(2);
@@ -99,7 +90,6 @@ const pendingSwitch = (from: string, to: string) =>
       switchedAt: "1700000000",
     },
   });
-
 beforeEach(() => {
   phone.storeWorks = false;
   phone.removed = [];
@@ -110,7 +100,6 @@ beforeEach(() => {
   phone.stopNativeBeacon.mockClear();
   device.items.clear();
 });
-
 describe("boot", () => {
   it.each([
     [
@@ -178,7 +167,6 @@ describe("boot", () => {
       );
     },
   );
-
   it("forgets another identity's cached beacon keys and keeps its own", async () => {
     phone.unreadable = new Set();
     phone.secrets = new Map([[NOSTR_NSEC_STORAGE_KEY, NEW.nsec]]);

@@ -2,16 +2,15 @@
 import {
   makeIdentitySecrets,
   type SecretStore,
-} from "@linky-fit/linky-core/platform/identitySecrets";
+} from "@linky-fit/linky-core/platform";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeWebLocks } from "../../test/webLocks";
-import { localStorageKv } from "../platform/browserStorage.web";
 import {
+  localStorageKv,
   readBrowserSecretOrFailure,
   strictBrowserSecretStore,
-} from "../platform/secrets.web";
+} from "../platform/browserStorage.web";
 import { adoptAccountAlone } from "./onboarding";
-
 const identity = {
   appMnemonic: "app",
   cashuMnemonic: "cashu",
@@ -20,7 +19,6 @@ const identity = {
   slip39Seed: "slip39",
   switchedAtSec: null,
 } as const;
-
 const tabPorts = (store: SecretStore = strictBrowserSecretStore) => ({
   kv: localStorageKv,
   secrets: {
@@ -32,7 +30,6 @@ const tabPorts = (store: SecretStore = strictBrowserSecretStore) => ({
     }),
   },
 });
-
 const failingNsecWrites: SecretStore = {
   ...strictBrowserSecretStore,
   writeSet: (entries) =>
@@ -40,14 +37,12 @@ const failingNsecWrites: SecretStore = {
       ? Promise.reject(new Error("push copy not removed"))
       : strictBrowserSecretStore.writeSet(entries),
 };
-
 describe("adoptAccountAlone", () => {
   beforeEach(() => {
     localStorage.clear();
     vi.stubGlobal("navigator", { locks: makeWebLocks() });
   });
   afterEach(() => vi.unstubAllGlobals());
-
   it("ends two tabs restoring the same seed at once on one whole identity", async () => {
     const outcomes = await Promise.allSettled([
       adoptAccountAlone(tabPorts(), identity, false),

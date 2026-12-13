@@ -1,24 +1,18 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import { useLnurlAuth } from "@linky-fit/linky-core/react/login/useLnurlAuth";
-import { useSiteLogin } from "@linky-fit/linky-core/react/login/useSiteLogin";
-import { useSetStatus } from "@linky-fit/linky-core/react/shell";
-import { useProvideOwnerCommands } from "@linky-fit/linky-core/react/useProvideOwnerCommands";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
-import { loginCommandsAtom } from "@linky-fit/linky-core/state/shell/confirmations";
-import { makeNostrRelays } from "@linky-fit/linky-core/utils/nostrRelays";
+import * as RM from "@linky-fit/linky-core/react/misc";
+import * as RS from "@linky-fit/linky-core/react/settings";
+import * as SS from "@linky-fit/linky-core/state/session";
+import { loginCommandsAtom } from "@linky-fit/linky-core/state/shell";
+import { makeNostrRelays } from "@linky-fit/linky-core/utils";
 import { useCallback, useMemo } from "react";
-import { leaveApp } from "../platform/leaveApp";
-
+import { leaveApp } from "../platform/device";
 const leaveAppForDenial = (url: string) => void leaveApp(url).catch(() => {});
-
 export const useLoginSigners = () => {
-  const { config } = useAtomValue(platformAtom);
-  const { t } = useTranslation();
-  const setStatus = useSetStatus();
-  const lnurlAuth = useLnurlAuth({
-    currentNsec: useAtomValue(currentNsecAtom),
+  const { config } = useAtomValue(SS.platformAtom);
+  const { t } = RM.useTranslation();
+  const setStatus = RM.useSetStatus();
+  const lnurl = RS.useLnurlAuth({
+    currentNsec: useAtomValue(SS.currentNsecAtom),
     lnurlProxyOrigin: useCallback(
       () => config.lnurlProxyOrigin,
       [config.lnurlProxyOrigin],
@@ -26,7 +20,7 @@ export const useLoginSigners = () => {
     setStatus,
     t,
   });
-  const siteLogin = useSiteLogin({
+  const site = RS.useSiteLogin({
     isRelayUrl: useMemo(
       () => makeNostrRelays(config.nostrRelays).isRelayUrl,
       [config.nostrRelays],
@@ -36,15 +30,15 @@ export const useLoginSigners = () => {
     setStatus,
     t,
   });
-  useProvideOwnerCommands(loginCommandsAtom, {
-    closeLnurlAuthConfirmation: lnurlAuth.closeLnurlAuthConfirmation,
-    closeSiteLoginConfirmation: siteLogin.closeSiteLoginConfirmation,
-    confirmLnurlAuth: lnurlAuth.confirmLnurlAuth,
-    confirmSiteLogin: siteLogin.confirmSiteLogin,
+  RM.useProvideOwnerCommands(loginCommandsAtom, {
+    closeLnurlAuthConfirmation: lnurl.closeLnurlAuthConfirmation,
+    closeSiteLoginConfirmation: site.closeSiteLoginConfirmation,
+    confirmLnurlAuth: lnurl.confirmLnurlAuth,
+    confirmSiteLogin: site.confirmSiteLogin,
   });
   return {
-    requestLinkauthLogin: siteLogin.requestLinkauthLogin,
-    requestLnurlAuthConfirmation: lnurlAuth.requestLnurlAuthConfirmation,
-    requestSiteLoginConfirmation: siteLogin.requestSiteLoginConfirmation,
+    requestLinkauthLogin: site.requestLinkauthLogin,
+    requestLnurlAuthConfirmation: lnurl.requestLnurlAuthConfirmation,
+    requestSiteLoginConfirmation: site.requestSiteLoginConfirmation,
   };
 };

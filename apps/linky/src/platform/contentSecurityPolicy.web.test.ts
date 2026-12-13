@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
 import { contentSecurityPolicy } from "./contentSecurityPolicy.web";
-
 it.each([false, true])(
   "admits the page's own scripts, styles and fonts, and local services only when asked (%s)",
   (allowLocalhost) => {

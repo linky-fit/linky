@@ -1,1 +1,1 @@
-export { EvoluHistoryDataScreen as default } from "../../src/settings/EvoluDataScreens";
+export { EvoluHistoryDataScreen as default } from "../../src/settings/screens";

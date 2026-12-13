@@ -1,42 +1,28 @@
-import type {
-  LightningInvoicePreview,
-  LnurlWithdrawPreview,
-} from "@linky-fit/linkshu";
-import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
-import { parseDefaultLightningAddressNpub } from "@linky-fit/linky-core/lib/derivedProfile";
-import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
-import { useLatest } from "@linky-fit/linky-core/react/useLatest";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { useMoveMintFunds } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
-import { contactNewPrefillAtom } from "@linky-fit/linky-core/state/contacts/contactForm";
-import * as Conf from "@linky-fit/linky-core/state/shell/confirmations";
-import { paidOverlayAtom } from "@linky-fit/linky-core/state/shell/paidOverlay";
-import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
-import { makeExactAmountText } from "@linky-fit/linky-core/utils/exactAmountText";
-import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
-import { formatMintHost } from "@linky-fit/linky-core/utils/mint";
+import type * as Lsh from "@linky-fit/linkshu";
+import {
+  useAtom,
+  useAtomSet,
+  useAtomValue as useV,
+} from "@linky-fit/linkstr-react";
+import { parseDefaultLightningAddressNpub } from "@linky-fit/linky-core/lib/contacts";
+import * as RM from "@linky-fit/linky-core/react/misc";
+import { useMoveMintFunds } from "@linky-fit/linky-core/react/wallet";
+import { contactNewPrefillAtom } from "@linky-fit/linky-core/state/contacts";
+import * as Sh from "@linky-fit/linky-core/state/shell";
+import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet";
+import * as U from "@linky-fit/linky-core/utils";
 import { encodeNpub } from "@linky-fit/linkstr";
-import * as UI from "@linky-fit/ui";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { LoginOverlay } from "../login/LoginOverlays";
 import { useNavigate } from "../navigation/navigate";
-import {
-  mintMoveOfferAtom,
-  useLoadedBalance,
-  useReplanMintMoveOffer,
-  useSingleFlight,
-  useWalletCommands,
-  type MintMoveOffer,
-} from "./hooks";
+import * as H from "./hooks";
 import { DisplayAmount } from "./screens";
-
-const remainingLifetime = (sec: number | null) => {
+const remLife = (sec: number | null) => {
   if (sec === null || !Number.isFinite(sec) || sec < 0 || sec >= 300)
     return null;
   const s = Math.floor(sec);
   return s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`;
 };
-
 const hostOf = (raw: string) => {
   try {
     return new URL(raw).host || null;
@@ -44,381 +30,292 @@ const hostOf = (raw: string) => {
     return null;
   }
 };
-
-const Caption = ({ children }: { readonly children: ReactNode }) => (
-  <UI.Text variant="caption" bold color="$colorMuted" textAlign="center">
-    {children}
-  </UI.Text>
-);
-
-const useExactAmount = () => {
-  const { lang } = useTranslation();
-  const { displayCurrency, fiatRates, formatDisplayedAmountText } =
-    useDisplayAmounts();
+const cap = (s: string, key?: number) =>
+  H.cap(s, { key, bold: true, center: true });
+const useExact = () => {
+  const { lang } = RM.useTranslation();
+  const da = RM.useDisplayAmounts();
   return useMemo(
-    () =>
-      makeExactAmountText({
-        displayCurrency,
-        fiatRates,
-        formatDisplayedAmountText,
-        lang,
-      }).exact,
-    [displayCurrency, fiatRates, formatDisplayedAmountText, lang],
+    () => U.makeExactAmountText({ ...da, lang }).exact,
+    [da, lang],
   );
 };
-
-function ConfirmDialog(p: {
-  readonly amountSat: number | null;
-  readonly busy: boolean;
-  readonly confirmLabel: string;
-  readonly description: string | null;
-  readonly disabledReason?: string | undefined;
-  readonly disabled?: boolean;
-  readonly label: string;
-  readonly meta?: ReactNode;
-  readonly onClose: () => void;
-  readonly onConfirm: () => Promise<void>;
-  readonly testID: string;
-  readonly unknownAmountLabel?: string;
-}) {
-  const { t } = useTranslation();
-  const confirm = useSingleFlight(p.onConfirm);
-  const working = p.busy || confirm.busy;
-  return (
-    <UI.Dialog
-      open
-      testID={p.testID}
-      onOpenChange={(open) => !open && !working && p.onClose()}
-      title={p.label}
-      hideTitle
-      actions={
-        <>
-          <UI.Button
-            loading={working}
-            disabled={p.disabled || working}
-            tooltip={p.disabledReason}
-            testID="payment-confirm"
-            onPress={() => void confirm.run()}
-          >
-            {p.confirmLabel}
-          </UI.Button>
-          <UI.Button variant="secondary" disabled={working} onPress={p.onClose}>
-            {t("payCancel")}
-          </UI.Button>
-        </>
-      }
-    >
-      <UI.Stack alignItems="center" gap="$sm" paddingBottom="$lg">
-        {p.amountSat === null ? (
-          <UI.Text variant="heading" color="$color" textAlign="center">
-            {p.unknownAmountLabel ?? p.label}
-          </UI.Text>
-        ) : (
-          <DisplayAmount amount={p.amountSat} accessibilityLabel={p.label} />
-        )}
-        {p.description ? <Caption>{p.description}</Caption> : null}
-        {p.meta}
-        {p.disabled && p.disabledReason ? (
-          <UI.Notice
-            tone="accent"
-            icon="CircleAlert"
-            title={p.disabledReason}
-          />
-        ) : null}
-      </UI.Stack>
-    </UI.Dialog>
-  );
+type ConfirmP = {
+  amountSat: number | null;
+  busy: boolean;
+  confirmLabel: string;
+  description: string | null;
+  disabledReason?: string | undefined;
+  disabled?: boolean;
+  label: string;
+  meta?: ReactNode;
+  onClose: () => void;
+  onConfirm: () => Promise<void>;
+  testID: string;
+  unknownAmountLabel?: string;
+};
+function Confirm(p: ConfirmP) {
+  const { t } = RM.useTranslation();
+  const c = H.useSingleFlight(p.onConfirm);
+  const busy = p.busy || c.busy;
+  return H.dlg({
+    testID: p.testID,
+    off: () => !busy && p.onClose(),
+    title: p.label,
+    hideTitle: true,
+    actions: (
+      <>
+        {H.btn(p.confirmLabel, c.run, {
+          loading: busy,
+          disabled: p.disabled || busy,
+          tooltip: p.disabledReason,
+          testID: "payment-confirm",
+        })}
+        {H.sbtn(t("payCancel"), p.onClose, { disabled: busy })}
+      </>
+    ),
+    children: H.col(
+      { alignItems: "center", gap: "$sm", paddingBottom: "$lg" },
+      p.amountSat === null ? (
+        H.txt(p.unknownAmountLabel ?? p.label, {
+          variant: "heading",
+          color: "$color",
+          textAlign: "center",
+        })
+      ) : (
+        <DisplayAmount amount={p.amountSat} accessibilityLabel={p.label} />
+      ),
+      p.description && cap(p.description),
+      p.meta,
+      p.disabled &&
+        p.disabledReason &&
+        H.notice(p.disabledReason, "accent", { icon: "CircleAlert" }),
+    ),
+  });
 }
-
-function LightningInvoiceConfirm({
-  balanceAfterMelt,
-  c,
-  quote,
-}: {
-  readonly balanceAfterMelt: number;
-  readonly c: LightningInvoicePreview;
-  readonly quote: Conf.LightningInvoiceQuoteState["outcome"] | null;
+function LightningConfirm(p: {
+  max: number;
+  c: Lsh.LightningInvoicePreview;
+  q: Sh.LightningInvoiceQuoteState["outcome"] | null;
 }) {
-  const { t } = useTranslation();
-  const exact = useExactAmount();
-  const commands = useWalletCommands();
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  useEffect(() => {
-    if (c.expiresAtSec === null) return;
-    const id = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [c.expiresAtSec]);
-  const expires = remainingLifetime(
-    c.expiresAtSec === null ? null : c.expiresAtSec - nowMs / 1000,
+  const { t } = RM.useTranslation();
+  const exact = useExact();
+  const cmds = H.useWalletCommands();
+  const nowMs = H.useTick(p.c.expiresAtSec !== null);
+  const exp = remLife(
+    p.c.expiresAtSec === null ? null : p.c.expiresAtSec - nowMs / 1000,
   );
-  const insufficient =
-    (c.amountSat !== null && c.amountSat > balanceAfterMelt) ||
-    (quote !== null && quote !== "pending" && quote._tag === "Insufficient");
+  const low =
+    (p.c.amountSat !== null && p.c.amountSat > p.max) ||
+    (p.q !== null && p.q !== "pending" && p.q._tag === "Insufficient");
   const fee =
-    quote === "pending"
+    p.q === "pending"
       ? t("payFeeEstimating")
-      : quote && quote._tag === "Quoted"
-        ? t("paymentRequestFees").replace("{fee}", exact(quote.fee))
-        : quote && (quote._tag === "Failed" || quote._tag === "NetworkError")
+      : p.q && p.q._tag === "Quoted"
+        ? H.sub(t("paymentRequestFees"), exact(p.q.fee))
+        : p.q && (p.q._tag === "Failed" || p.q._tag === "NetworkError")
           ? t("mintMoveEstimateFailed")
           : null;
   return (
-    <ConfirmDialog
+    <Confirm
       testID="lightning-invoice-confirm"
-      amountSat={c.amountSat}
+      amountSat={p.c.amountSat}
       label={t("pay")}
       confirmLabel={t("paySend")}
-      description={c.description}
+      description={p.c.description}
       unknownAmountLabel={t("lightningInvoiceConfirmUnknownAmount")}
-      busy={useAtomValue(walletOpRunningAtom)}
-      disabled={insufficient || commands === null}
-      disabledReason={insufficient ? t("payInsufficient") : undefined}
-      onClose={() => commands?.().closeLightningInvoiceConfirmation()}
-      onConfirm={async () => {
-        await commands?.().confirmLightningInvoicePayment();
-      }}
-      meta={
-        <UI.Stack alignItems="center" gap="$xxs">
-          {expires ? <Caption>{expires}</Caption> : null}
-          {fee ? <Caption>{fee}</Caption> : null}
-        </UI.Stack>
+      busy={useV(walletOpRunningAtom)}
+      disabled={low || !cmds}
+      disabledReason={low ? t("payInsufficient") : undefined}
+      onClose={() => cmds?.().closeLightningInvoiceConfirmation()}
+      onConfirm={async () =>
+        void (await cmds?.().confirmLightningInvoicePayment())
       }
+      meta={H.ctr("$xxs", exp && cap(exp), fee && cap(fee))}
     />
   );
 }
-
-function CashuPaymentRequestConfirm({
-  c,
-}: {
-  readonly c: Conf.PendingCashuPaymentRequest;
-}) {
-  const { t } = useTranslation();
-  const exact = useExactAmount();
-  const commands = useWalletCommands();
-  const [amountText, setAmountText] = useState("");
-  const { quote, request } = c;
-  const postUrl =
-    request.preferredTransport === "post" ? request.transportPostUrl : null;
-  const recipient =
-    postUrl !== null
-      ? (hostOf(postUrl) ?? postUrl)
+function RequestConfirm({ c }: { c: Sh.PendingCashuPaymentRequest }) {
+  const { t } = RM.useTranslation();
+  const exact = useExact();
+  const cmds = H.useWalletCommands();
+  const [amt, setAmt] = useState("");
+  const { quote: q, request: r } = c;
+  const post = r.preferredTransport === "post" ? r.transportPostUrl : null;
+  const rec =
+    post !== null
+      ? (hostOf(post) ?? post)
       : c.recipientName ||
-        (request.transportPubkeyHex !== null
-          ? formatShortNpub(encodeNpub(request.transportPubkeyHex))
+        (r.transportPubkeyHex !== null
+          ? U.formatShortNpub(encodeNpub(r.transportPubkeyHex))
           : null);
   const mint =
-    quote === null
-      ? null
-      : formatMintHost(quote._tag === "Direct" ? quote.mint : quote.targetMint);
-  const entered = Number.parseInt(amountText, 10);
-  const valid = Number.isFinite(entered) && entered > 0;
-  const insufficient =
-    quote === null && valid && entered === c.insufficientAmount;
-  const captions = [
-    recipient &&
-      t("paymentRequestConfirmRecipient").replace("{recipient}", recipient),
-    mint && t("paymentRequestConfirmMint").replace("{mint}", mint),
-    quote &&
-      quote.fee > 0 &&
-      t("paymentRequestFees").replace("{fee}", exact(quote.fee)),
-    quote &&
-      quote.fee > 0 &&
-      t("paymentRequestMaxTotal").replace(
-        "{total}",
-        exact(quote.amount + quote.fee),
-      ),
+    q && U.formatMintHost(q._tag === "Direct" ? q.mint : q.targetMint);
+  const n = Number.parseInt(amt, 10);
+  const valid = Number.isFinite(n) && n > 0;
+  const low = !q && valid && n === c.insufficientAmount;
+  const caps = [
+    rec && H.sub(t("paymentRequestConfirmRecipient"), rec),
+    mint && H.sub(t("paymentRequestConfirmMint"), mint),
+    q && q.fee > 0 && H.sub(t("paymentRequestFees"), exact(q.fee)),
+    q &&
+      q.fee > 0 &&
+      H.sub(t("paymentRequestMaxTotal"), exact(q.amount + q.fee)),
   ].filter((x): x is string => Boolean(x));
-  const warnings: Array<[tone: "accent" | "danger", title: string]> = [];
-  if (quote?._tag === "Lightning" && quote.addsMint && mint)
-    warnings.push([
-      "accent",
-      t("paymentRequestAddMint").replace("{mint}", mint),
-    ]);
-  if ((postUrl !== null ? c.chat !== null : c.recipientDiffers) && recipient)
-    warnings.push([
-      "danger",
-      t("paymentRequestOtherRecipient").replace("{recipient}", recipient),
-    ]);
-  if ((postUrl ?? "").toLowerCase().startsWith("http://"))
-    warnings.push(["danger", t("paymentRequestInsecureTransportWarning")]);
+  const warns: Array<["accent" | "danger", string]> = [];
+  if (q?._tag === "Lightning" && q.addsMint && mint)
+    warns.push(["accent", H.sub(t("paymentRequestAddMint"), mint)]);
+  if ((post !== null ? c.chat !== null : c.recipientDiffers) && rec)
+    warns.push(["danger", H.sub(t("paymentRequestOtherRecipient"), rec)]);
+  if ((post ?? "").toLowerCase().startsWith("http://"))
+    warns.push(["danger", t("paymentRequestInsecureTransportWarning")]);
   return (
-    <ConfirmDialog
+    <Confirm
       testID="payment-request-confirm"
-      amountSat={quote ? quote.amount : null}
+      amountSat={q ? q.amount : null}
       unknownAmountLabel={t("paymentRequestEnterAmount")}
       label={t("paymentRequestConfirmTitle")}
-      confirmLabel={quote ? t("paySend") : t("continue")}
-      description={c.summary ?? request.description}
-      busy={useAtomValue(walletOpRunningAtom)}
-      disabled={
-        commands === null || (quote === null && (!valid || insufficient))
-      }
-      disabledReason={insufficient ? t("payInsufficient") : undefined}
-      onClose={() => commands?.().closeCashuPaymentRequestConfirmation()}
+      confirmLabel={t(q ? "paySend" : "continue")}
+      description={c.summary ?? r.description}
+      busy={useV(walletOpRunningAtom)}
+      disabled={!cmds || (!q && (!valid || low))}
+      disabledReason={low ? t("payInsufficient") : undefined}
+      onClose={() => cmds?.().closeCashuPaymentRequestConfirmation()}
       onConfirm={async () => {
-        if (quote === null)
-          await commands?.().enterCashuPaymentRequestAmount(entered);
-        else await commands?.().confirmCashuPaymentRequest();
+        if (!q) await cmds?.().enterCashuPaymentRequestAmount(n);
+        else await cmds?.().confirmCashuPaymentRequest();
       }}
-      meta={
-        <UI.Stack alignItems="center" gap="$xxs">
-          {quote === null ? (
-            <UI.TextField
-              label={t("payAmount")}
-              inputMode="numeric"
-              trailing="sat"
-              testID="payment-request-amount"
-              value={amountText}
-              onChangeText={(v) => setAmountText(v.replace(/\D/g, ""))}
-            />
-          ) : null}
-          {captions.map((line, i) => (
-            <Caption key={i}>{line}</Caption>
-          ))}
-          {warnings.map(([tone, title], i) => (
-            <UI.Notice key={i} tone={tone} title={title} />
-          ))}
-        </UI.Stack>
-      }
+      meta={H.ctr(
+        "$xxs",
+        !q &&
+          H.field(t("payAmount"), amt, (v) => setAmt(v.replace(/\D/g, "")), {
+            inputMode: "numeric",
+            trailing: "sat",
+            testID: "payment-request-amount",
+          }),
+        ...caps.map(cap),
+        ...warns.map(([tone, title], key) => H.notice(title, tone, { key })),
+      )}
     />
   );
 }
-
-function LnurlWithdrawConfirm({ c }: { readonly c: LnurlWithdrawPreview }) {
-  const { t } = useTranslation();
-  const commands = useWalletCommands();
-  return (
-    <ConfirmDialog
-      testID="lnurl-withdraw-confirm"
-      amountSat={c.amountSat}
-      label={t("walletReceive")}
-      confirmLabel={t("walletReceive")}
-      description={c.description ?? c.target}
-      meta={
-        c.minAmountSat !== c.maxAmountSat ? (
-          <Caption>{t("lnurlWithdrawVariableAmount")}</Caption>
-        ) : null
-      }
-      busy={useAtomValue(Conf.lnurlWithdrawBusyAtom)}
-      disabled={commands === null}
-      onClose={() => commands?.().closeLnurlWithdrawConfirmation()}
-      onConfirm={async () => {
-        await commands?.().confirmLnurlWithdraw();
-      }}
-    />
-  );
-}
-
-function MintMoveConfirm({ offer }: { readonly offer: MintMoveOffer }) {
-  const { t } = useTranslation();
-  const setOffer = useAtomSet(mintMoveOfferAtom);
+function SimpleOverlay({
+  wd,
+  move,
+}: {
+  wd: Lsh.LnurlWithdrawPreview | null;
+  move: H.MintMoveOffer | null;
+}) {
+  const { t } = RM.useTranslation();
+  const cmds = H.useWalletCommands();
+  const setOffer = useAtomSet(H.mintMoveOfferAtom);
   const { moveConfirmedMintFunds } = useMoveMintFunds();
-  const replanRef = useLatest(useReplanMintMoveOffer());
-  const { move, paymentSat } = offer;
+  const replan = RM.useLatest(H.useReplanMintMoveOffer());
+  const wdBusy = useV(Sh.lnurlWithdrawBusyAtom);
+  const opBusy = useV(walletOpRunningAtom);
+  if (wd)
+    return (
+      <Confirm
+        testID="lnurl-withdraw-confirm"
+        amountSat={wd.amountSat}
+        label={t("walletReceive")}
+        confirmLabel={t("walletReceive")}
+        description={wd.description ?? wd.target}
+        meta={
+          wd.minAmountSat !== wd.maxAmountSat
+            ? cap(t("lnurlWithdrawVariableAmount"))
+            : null
+        }
+        busy={wdBusy}
+        disabled={!cmds}
+        onClose={() => cmds?.().closeLnurlWithdrawConfirmation()}
+        onConfirm={async () => void (await cmds?.().confirmLnurlWithdraw())}
+      />
+    );
+  if (!move) return null;
+  const { move: m, paymentSat } = move;
   return (
-    <ConfirmDialog
+    <Confirm
       testID="mint-move-offer"
-      amountSat={move.sourceBalance}
-      busy={useAtomValue(walletOpRunningAtom)}
+      amountSat={m.sourceBalance}
+      busy={opBusy}
       label={t("cashuPaymentMeltTitle")}
       confirmLabel={t("cashuPaymentMeltConfirm")}
-      description={t("cashuPaymentMeltBody")
-        .replace("{fromMint}", formatMintHost(move.sourceMint))
-        .replace("{toMint}", formatMintHost(move.targetMint))}
+      description={H.sub(
+        t("cashuPaymentMeltBody"),
+        U.formatMintHost(m.sourceMint),
+        U.formatMintHost(m.targetMint),
+      )}
       onClose={() => setOffer(null)}
       onConfirm={async () => {
-        const res = await moveConfirmedMintFunds(move);
+        const res = await moveConfirmedMintFunds(m);
         if (res._tag === "Changed")
-          await replanRef.current(res.balances, paymentSat);
+          await replan.current(res.balances, paymentSat);
         else setOffer(null);
       }}
     />
   );
 }
-
-function SaveContactPrompt({
-  amountSat,
-  lnAddress,
-  onClose,
-}: {
-  readonly amountSat: number;
-  readonly lnAddress: string;
-  readonly onClose: () => void;
+function SaveContactPrompt(p: {
+  amountSat: number;
+  lnAddress: string;
+  onClose: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t } = RM.useTranslation();
   const { push } = useNavigate();
   const setPrefill = useAtomSet(contactNewPrefillAtom);
-  const a = useDisplayAmounts().formatDisplayedAmountParts(amountSat);
-  return (
-    <UI.Dialog
-      open
-      testID="save-contact-prompt"
-      onOpenChange={(open) => !open && onClose()}
-      title={t("saveContactPromptTitle")}
-      description={t("saveContactPromptBody")
-        .replace("{amount}", `${a.approxPrefix}${a.amountText}`)
-        .replace("{unit}", a.unitLabel)
-        .replace("{lnAddress}", lnAddress)}
-      actions={
-        <>
-          <UI.Button
-            onPress={() => {
-              const address = lnAddress.trim();
-              setPrefill({
-                lnAddress: address,
-                npub: parseDefaultLightningAddressNpub(address),
-                suggestedName: null,
-              });
-              push({ kind: "contactNew" });
-              onClose();
-            }}
-          >
-            {t("saveContactPromptSave")}
-          </UI.Button>
-          <UI.Button variant="secondary" onPress={onClose}>
-            {t("saveContactPromptSkip")}
-          </UI.Button>
-        </>
-      }
-    />
-  );
+  const a = RM.useDisplayAmounts().formatDisplayedAmountParts(p.amountSat);
+  return H.dlg({
+    testID: "save-contact-prompt",
+    off: p.onClose,
+    title: t("saveContactPromptTitle"),
+    description: H.sub(
+      t("saveContactPromptBody"),
+      `${a.approxPrefix}${a.amountText}`,
+      a.unitLabel,
+      p.lnAddress,
+    ),
+    actions: (
+      <>
+        {H.btn(t("saveContactPromptSave"), () => {
+          const lnAddress = p.lnAddress.trim();
+          setPrefill({
+            lnAddress,
+            npub: parseDefaultLightningAddressNpub(lnAddress),
+            suggestedName: null,
+          });
+          push({ kind: "contactNew" });
+          p.onClose();
+        })}
+        {H.sbtn(t("saveContactPromptSkip"), p.onClose)}
+      </>
+    ),
+  });
 }
-
 export function WalletOverlays() {
-  const paidShowing = useAtomValue(paidOverlayAtom) !== null;
-  const mintMoveOffer = useAtomValue(mintMoveOfferAtom);
-  const pendingInvoice = useAtomValue(Conf.pendingLightningInvoiceAtom);
-  const pendingRequest = useAtomValue(Conf.pendingCashuPaymentRequestAtom);
-  const invoiceQuote = useAtomValue(Conf.lightningInvoiceQuoteAtom);
-  const pendingWithdraw = useAtomValue(Conf.pendingLnurlWithdrawAtom);
-  const pendingSiteLogin = useAtomValue(Conf.pendingSiteLoginAtom);
-  const pendingLnurlAuth = useAtomValue(Conf.pendingLnurlAuthAtom);
-  const [saveContact, setSaveContact] = useAtom(Conf.postPaySaveContactAtom);
-  const balance = useLoadedBalance();
-  if (paidShowing) return null;
-  if (pendingInvoice && balance !== null)
+  const paid = useV(Sh.paidOverlayAtom) !== null;
+  const move = useV(H.mintMoveOfferAtom);
+  const inv = useV(Sh.pendingLightningInvoiceAtom);
+  const req = useV(Sh.pendingCashuPaymentRequestAtom);
+  const quote = useV(Sh.lightningInvoiceQuoteAtom);
+  const wd = useV(Sh.pendingLnurlWithdrawAtom);
+  const site = useV(Sh.pendingSiteLoginAtom);
+  const auth = useV(Sh.pendingLnurlAuthAtom);
+  const [save, setSave] = useAtom(Sh.postPaySaveContactAtom);
+  const bal = H.useLoadedBalance();
+  if (paid) return null;
+  if (inv && bal)
     return (
-      <LightningInvoiceConfirm
-        balanceAfterMelt={balance.cashuBalanceAfterMelt}
-        c={pendingInvoice}
-        quote={
-          invoiceQuote?.invoice === pendingInvoice.invoice
-            ? invoiceQuote.outcome
-            : null
-        }
+      <LightningConfirm
+        max={bal.cashuBalanceAfterMelt}
+        c={inv}
+        q={quote?.invoice === inv.invoice ? quote.outcome : null}
       />
     );
-  if (pendingRequest) return <CashuPaymentRequestConfirm c={pendingRequest} />;
-  if (pendingWithdraw) return <LnurlWithdrawConfirm c={pendingWithdraw} />;
-  if (mintMoveOffer) return <MintMoveConfirm offer={mintMoveOffer} />;
-  if (pendingSiteLogin || pendingLnurlAuth) return <LoginOverlay />;
-  if (saveContact)
-    return (
-      <SaveContactPrompt
-        amountSat={saveContact.amountSat}
-        lnAddress={saveContact.lnAddress}
-        onClose={() => setSaveContact(null)}
-      />
-    );
-  return null;
+  if (req) return <RequestConfirm c={req} />;
+  if (wd || move) return <SimpleOverlay wd={wd} move={move} />;
+  if (site || auth) return <LoginOverlay />;
+  return save ? (
+    <SaveContactPrompt {...save} onClose={() => setSave(null)} />
+  ) : null;
 }

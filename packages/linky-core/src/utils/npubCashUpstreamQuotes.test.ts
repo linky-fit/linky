@@ -1,29 +1,31 @@
 import { describe, expect, it } from "vitest";
-import {
-  EMPTY_UPSTREAM_QUOTE_LEDGER,
-  isUpstreamQuoteSettled,
-  parseUpstreamQuotesPage,
-  settleUpstreamQuotes,
-  UPSTREAM_QUOTE_LOOKBACK_SEC,
-  upstreamQuotesRequest,
-} from "./npubCashUpstreamQuotes";
-
-const quote = (overrides: Record<string, unknown> = {}) => ({
-  createdAt: 1_700_000_000,
-  paidAt: 1_700_000_100,
-  expiresAt: 1_700_003_600,
+import * as U from "../utils";
+const eq = (a: unknown, b: unknown) => expect(a).toEqual(b);
+const mo = (a: unknown, b: Record<string, unknown>) =>
+  expect(a).toMatchObject(b);
+const T = 1_700_000_000;
+const LB = U.UPSTREAM_QUOTE_LOOKBACK_SEC;
+const quote = (ov: Record<string, unknown> = {}) => ({
+  createdAt: T,
+  paidAt: T + 100,
+  expiresAt: T + 3600,
   mintUrl: "https://mint.minibits.cash/Bitcoin/",
   quoteId: "q-1",
   request: "lnbc210n1example",
   amount: 21,
   state: "PAID",
   locked: false,
-  ...overrides,
+  ...ov,
 });
-
 describe("parseUpstreamQuotesPage & upstreamQuotesRequest", () => {
   it("keeps paid quotes, normalizes mint url, and builds NIP-98 request", () => {
-    const page = parseUpstreamQuotesPage({
+    const base = {
+      mint: "https://mint.minibits.cash/Bitcoin",
+      amountSat: 21,
+      invoice: "lnbc210n1example",
+      paidAt: T + 100,
+    };
+    const page = U.parseUpstreamQuotesPage({
       error: false,
       data: {
         quotes: [
@@ -35,89 +37,69 @@ describe("parseUpstreamQuotesPage & upstreamQuotesRequest", () => {
       },
       metadata: { total: 7, limit: 50 },
     });
-    expect(page).toEqual({
+    eq(page, {
       paid: [
-        {
-          quoteId: "q-1",
-          mint: "https://mint.minibits.cash/Bitcoin",
-          amountSat: 21,
-          invoice: "lnbc210n1example",
-          paidAt: 1_700_000_100,
-          expiresAt: 1_700_003_600,
-          locked: false,
-        },
-        {
-          quoteId: "q-4",
-          mint: "https://mint.minibits.cash/Bitcoin",
-          amountSat: 21,
-          invoice: "lnbc210n1example",
-          paidAt: 1_700_000_100,
-          expiresAt: null,
-          locked: true,
-        },
+        { ...base, quoteId: "q-1", expiresAt: T + 3600, locked: false },
+        { ...base, quoteId: "q-4", expiresAt: null, locked: true },
       ],
       count: 4,
       total: 7,
     });
-    expect(
-      upstreamQuotesRequest("https://npub.cash", 1_700_000_000, 100),
-    ).toEqual({
-      signUrl: "https://npub.cash/api/v2/wallet/quotes",
-      url: "https://npub.cash/api/v2/wallet/quotes?limit=50&offset=100&since=1700000000",
+    const url = "https://npub.cash/api/v2/wallet/quotes";
+    eq(U.upstreamQuotesRequest("https://npub.cash", T, 100), {
+      signUrl: url,
+      url: `${url}?limit=50&offset=100&since=${T}`,
     });
-    expect(upstreamQuotesRequest("https://npub.cash", null, 0).url).toBe(
-      "https://npub.cash/api/v2/wallet/quotes?limit=50&offset=0",
+    expect(U.upstreamQuotesRequest("https://npub.cash", null, 0).url).toBe(
+      `${url}?limit=50&offset=0`,
     );
   });
 });
-
 describe("upstream quote ledger", () => {
-  const paidAt = 1_700_000_000;
-
   it("trails newest payment by lookback and prunes older ids", () => {
-    const ledger = settleUpstreamQuotes(
-      EMPTY_UPSTREAM_QUOTE_LEDGER,
-      [
-        { quoteId: "old", paidAt: paidAt - 2 * UPSTREAM_QUOTE_LOOKBACK_SEC },
-        { quoteId: "recent", paidAt: paidAt - 60 },
-        { quoteId: "newest", paidAt },
-      ],
+    const settled = [
+      { quoteId: "old", paidAt: T - 2 * LB },
+      { quoteId: "recent", paidAt: T - 60 },
+      { quoteId: "newest", paidAt: T },
+    ];
+    const l = U.settleUpstreamQuotes(
+      U.EMPTY_UPSTREAM_QUOTE_LEDGER,
+      settled,
       null,
       false,
     );
-    expect(ledger.since).toBe(paidAt - UPSTREAM_QUOTE_LOOKBACK_SEC);
-    expect(ledger.settled.map((e) => e.quoteId)).toEqual(["recent", "newest"]);
-    expect(isUpstreamQuoteSettled(ledger, "newest")).toBe(true);
-    expect(isUpstreamQuoteSettled(ledger, "old")).toBe(false);
+    expect(l.since).toBe(T - LB);
+    eq(
+      l.settled.map((e) => e.quoteId),
+      ["recent", "newest"],
+    );
+    expect(U.isUpstreamQuoteSettled(l, "newest")).toBe(true);
+    expect(U.isUpstreamQuoteSettled(l, "old")).toBe(false);
   });
-
   it("holds cursor on capped or unresolved sweeps and advances once complete", () => {
-    const ledger = settleUpstreamQuotes(
-      { since: paidAt - 3600, offset: 0, settled: [] },
-      [{ quoteId: "q", paidAt }],
+    const start = { since: T - 3600, offset: 0, settled: [] };
+    const l = U.settleUpstreamQuotes(
+      start,
+      [{ quoteId: "q", paidAt: T }],
       1000,
       false,
     );
-    expect(ledger).toMatchObject({ since: paidAt - 3600, offset: 1000 });
-    expect(isUpstreamQuoteSettled(ledger, "q")).toBe(true);
-
-    const finished = settleUpstreamQuotes(
-      ledger,
-      [{ quoteId: "older", paidAt: paidAt - 1800 }],
+    mo(l, { since: T - 3600, offset: 1000 });
+    expect(U.isUpstreamQuoteSettled(l, "q")).toBe(true);
+    const done = U.settleUpstreamQuotes(
+      l,
+      [{ quoteId: "older", paidAt: T - 1800 }],
       null,
       false,
     );
-    expect(finished).toMatchObject({
-      since: paidAt - UPSTREAM_QUOTE_LOOKBACK_SEC,
-      offset: 0,
+    mo(done, { since: T - LB, offset: 0 });
+    const res = { since: T - 3600, offset: 1000, settled: [] };
+    mo(U.settleUpstreamQuotes(res, [{ quoteId: "q", paidAt: T }], 2000, true), {
+      since: T - 3600,
+      offset: 1000,
     });
-
-    const resuming = { since: paidAt - 3600, offset: 1000, settled: [] };
-    expect(
-      settleUpstreamQuotes(resuming, [{ quoteId: "q", paidAt }], 2000, true),
-    ).toMatchObject({ since: paidAt - 3600, offset: 1000 });
-    expect(settleUpstreamQuotes(resuming, [], null, true)).toMatchObject({
-      since: paidAt - 3600,
+    mo(U.settleUpstreamQuotes(res, [], null, true), {
+      since: T - 3600,
       offset: 1000,
     });
   });

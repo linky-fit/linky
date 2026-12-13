@@ -2,7 +2,7 @@ import { assert, describe, expect, it } from "vitest";
 import { p2pkPubkeyOf, parseP2pkPubkey } from "@linky-fit/linkshu";
 import { encodeNpub, encodeNsec } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
-import { nostrKeyOptionsOf } from "./runtime";
+import { nostrKeyOptionsOf } from "../linkshu";
 const xOnly = (pubkey: string) => pubkey.slice(2);
 describe("nostrKeyOptionsOf", () => {
   it("unlocks tokens locked to the user's npub with the nostr key", () => {

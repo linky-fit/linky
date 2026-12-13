@@ -1,24 +1,19 @@
 import * as LSH from "@linky-fit/linkshu";
 import * as LS from "@linky-fit/linksync";
-import { useRecurringPaymentsScheduler as useCoreScheduler } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentsScheduler";
-import type { CashuEnvelopes } from "@linky-fit/linky-core/state/linkshu/commands";
-import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
-import * as RO from "@linky-fit/linky-core/testing/recurringOrders";
-import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
+import { useRecurringPaymentsScheduler as useCoreScheduler } from "@linky-fit/linky-core/react/wallet";
+import type { CashuEnvelopes } from "@linky-fit/linky-core/state/linkshu";
+import * as RO from "@linky-fit/linky-core/testing/index";
+import type { ContactRowLike } from "@linky-fit/linky-core/utils";
 import * as RP from "@linky-fit/recurring-payment";
 import { Effect, Result } from "effect";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 import { makePlatformPorts } from "../platform/ports";
-import { subscribeWakeups } from "../platform/wakeups";
-
-const reportAppLogMock = vi.hoisted(() => vi.fn());
-vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
-  reportAppLog: reportAppLogMock,
-}));
-
-const fetchLnurlInvoice = vi.hoisted(() =>
+import { subscribeWakeups } from "../platform/device";
+const logMock = vi.hoisted(() => vi.fn());
+vi.mock("@linky-fit/linky-core/inspector", () => ({ reportAppLog: logMock }));
+const fetchLnurl = vi.hoisted(() =>
   vi.fn(async (_t: string, amt: number) => ({
     lightningAddress: "bob@example.com",
     pr: `lnbc-mock-${amt}`,
@@ -26,9 +21,8 @@ const fetchLnurlInvoice = vi.hoisted(() =>
   })),
 );
 const { lifecycle } = makePlatformPorts();
-type CoreP = Parameters<typeof useCoreScheduler>[0];
 type Params = Omit<
-  CoreP,
+  Parameters<typeof useCoreScheduler>[0],
   | "acquireWalletWorkGuard"
   | "fetchLnurlInvoice"
   | "isOnline"
@@ -36,7 +30,6 @@ type Params = Omit<
   | "withTabLockIfFree"
 >;
 type Sched = ReturnType<typeof useCoreScheduler>;
-
 const NOW = RO.DUE + 90;
 const MINT = LSH.MintUrl.make("https://mint.example");
 const ORDER_ID = RO.recurringPaymentIdFor("rp-1");
@@ -59,9 +52,10 @@ const keyOf = (i: number) => RP.recurringEnvelopeKey(ORDER_ID, i);
 const refOf = (i: number) => ({ mint: MINT, key: keyOf(i) });
 const fakeMint = (st: Record<number, LSH.EnvelopeStatus> = {}) =>
   new Map(Object.entries(st).map(([i, s]) => [keyOf(Number(i)), s]));
-
+const no = (fn: unknown) => expect(fn).not.toHaveBeenCalled();
+const got = <A,>(fn: unknown, a: A) => expect(fn).toHaveBeenCalledWith(a);
 const mkEnv = (
-  mint: Map<string, LSH.EnvelopeStatus> = fakeMint(),
+  mint = fakeMint(),
   o: Partial<CashuEnvelopes> = {},
 ): CashuEnvelopes => ({
   open: vi.fn<CashuEnvelopes["open"]>(async ({ key, amountSat }) => {
@@ -113,13 +107,10 @@ const mkEnv = (
   ),
   ...o,
 });
-
-const settle = async () => {
-  await act(async () => {
-    for (let i = 0; i < 8; i += 1) await new Promise((r) => setTimeout(r, 0));
+const settle = () =>
+  act(async () => {
+    for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0));
   });
-};
-
 const mount = async (
   row: {
     amount?: number;
@@ -129,11 +120,9 @@ const mount = async (
     runCount?: number;
   } | null = {},
   o: Partial<Params> = {},
-  repo: LS.RecurringPaymentsRepository = LS.makeRecurringPaymentsRepository(
-    makeTestLinkyStore().store,
-  ),
+  repo = LS.makeRecurringPaymentsRepository(RO.makeTestLinkyStore().store),
 ) => {
-  if (row !== null) {
+  if (row)
     Effect.runSync(
       repo.insert({
         id: ORDER_ID,
@@ -153,7 +142,6 @@ const mount = async (
         }),
       }),
     );
-  }
   let params: Params = {
     contacts: [nostrC, lnC],
     dismissPaymentSending: vi.fn(),
@@ -178,28 +166,21 @@ const mount = async (
     ...o,
   };
   let sched: Sched | null = null;
-  const Probe = ({ p, onR }: { p: Params; onR: (s: Sched) => void }) => {
+  const Probe = ({ p, onR }: { p: Params; onR: (s: Sched) => void }) => (
     onR(
       useCoreScheduler({
         ...p,
         acquireWalletWorkGuard:
           lifecycle.acquireWalletWorkGuard ?? (async () => () => {}),
-        fetchLnurlInvoice,
+        fetchLnurlInvoice: fetchLnurl,
         isOnline: lifecycle.isOnline,
         subscribeWakeups,
         withTabLockIfFree: lifecycle.withTabLockIfFree,
       }),
-    );
-    return null;
-  };
-  const renderP = () => (
-    <Probe
-      p={params}
-      onR={(s) => {
-        sched = s;
-      }}
-    />
+    ),
+    null
   );
+  const renderP = () => <Probe p={params} onR={(s) => (sched = s)} />;
   const view = await renderIntoDocument(renderP());
   await settle();
   const env = () => {
@@ -208,30 +189,30 @@ const mount = async (
   };
   const readRow = () => {
     const r = Effect.runSync(repo.byId(ORDER_ID));
-    const rec = r === null ? null : LS.normalizeRecurringPayment(r);
-    const ord = rec === null ? null : RP.readRecurringPaymentOrder(rec);
+    const rec = r ? LS.normalizeRecurringPayment(r) : null;
+    const ord = rec ? RP.readRecurringPaymentOrder(rec) : null;
     if (!r || !ord) throw new Error("bad row");
     return { ...r, ...ord.schedule };
   };
+  const runNow = async () => (
+    await act(async () => void (await sched?.runNow())),
+    await settle()
+  );
   return {
     ...view,
     env,
     params,
     repo,
     row: readRow,
-    setParams: async (next: Partial<Params>) => {
-      params = { ...params, ...next };
-      await view.rerender(renderP());
-    },
-    runNow: async () => {
-      await act(async () => void (await sched?.runNow()));
-      await settle();
-    },
+    setParams: (next: Partial<Params>) => (
+      (params = { ...params, ...next }),
+      view.rerender(renderP())
+    ),
+    runNow,
+    removeAndRun: () => (Effect.runSync(repo.remove(ORDER_ID)), runNow()),
   };
 };
-
 afterEach(() => vi.clearAllMocks());
-
 describe("useRecurringPaymentsScheduler", () => {
   it("completes queued runs on replacement device, handles spent/mixed/busy, and respects balance vs pre-funded envelopes", async () => {
     const mint = fakeMint();
@@ -243,16 +224,16 @@ describe("useRecurringPaymentsScheduler", () => {
       },
     );
     expect(first.row()).toMatchObject({ lastRunStatus: null, runCount: 0 });
-    expect(first.params.logPaymentEvent).not.toHaveBeenCalled();
-    expect(first.params.showPaidOverlay).not.toHaveBeenCalled();
+    no(first.params.logPaymentEvent);
+    no(first.params.showPaidOverlay);
     await first.unmount();
-
     const next = await mount(null, { envelopes: mkEnv(mint) }, first.repo);
     expect(vi.mocked(next.env().open).mock.calls.map(([a]) => a.key)).toEqual([
       keyOf(0),
     ]);
-    expect(next.env().send).toHaveBeenCalledWith({ ...refOf(0), memo: null });
-    expect(next.params.sendTokenMessage).toHaveBeenCalledWith(
+    got(next.env().send, { ...refOf(0), memo: null });
+    got(
+      next.params.sendTokenMessage,
       expect.objectContaining({
         clientId: vi.mocked(first.params.sendTokenMessage).mock.calls[0][0]
           .clientId,
@@ -261,8 +242,7 @@ describe("useRecurringPaymentsScheduler", () => {
     );
     expect(next.row()).toMatchObject({ lastRunStatus: "paid", runCount: 1 });
     await next.unmount();
-
-    for (const [st, expectedRow, toast] of [
+    for (const [st, exp, toast] of [
       ["spent", { lastRunStatus: "paid", runCount: 1 }, null],
       [
         "mixed",
@@ -271,13 +251,12 @@ describe("useRecurringPaymentsScheduler", () => {
       ],
     ] as const) {
       const v = await mount({}, { envelopes: mkEnv(fakeMint({ 0: st })) });
-      expect(v.env().send).not.toHaveBeenCalled();
-      expect(v.row()).toMatchObject(expectedRow);
-      if (toast) expect(v.params.pushToast).toHaveBeenCalledWith(toast);
-      else expect(v.params.showPaidOverlay).not.toHaveBeenCalled();
+      no(v.env().send);
+      expect(v.row()).toMatchObject(exp);
+      if (toast) got(v.params.pushToast, toast);
+      else no(v.params.showPaidOverlay);
       await v.unmount();
     }
-
     const busy = await mount(
       {},
       {
@@ -296,7 +275,6 @@ describe("useRecurringPaymentsScheduler", () => {
     expect(busy.env().open).toHaveBeenCalledTimes(1);
     expect(busy.row()).toMatchObject({ lastRunStatus: null, runCount: 0 });
     await busy.unmount();
-
     const wait = await mount(
       { amount: 500 },
       {
@@ -307,7 +285,7 @@ describe("useRecurringPaymentsScheduler", () => {
       },
     );
     await wait.runNow();
-    expect(wait.env().open).not.toHaveBeenCalled();
+    no(wait.env().open);
     expect(wait.params.pushToast).toHaveBeenCalledExactlyOnceWith(
       "recurringWaitingForFunds",
     );
@@ -319,53 +297,44 @@ describe("useRecurringPaymentsScheduler", () => {
       `recurring-waiting:${ORDER_ID}:${RO.DUE}`,
     );
     await wait.unmount();
-
     const funded = await mount(
       { amount: 500 },
       { envelopes: mkEnv(fakeMint({ 0: "unspent" })), mintBalances: [] },
     );
-    expect(funded.env().open).toHaveBeenCalledWith({
-      ...refOf(0),
-      amountSat: 100,
-    });
+    got(funded.env().open, { ...refOf(0), amountSat: 100 });
     expect(funded.row()).toMatchObject({ lastRunStatus: "paid", runCount: 1 });
     expect(funded.params.pushToast).not.toHaveBeenCalledWith(
       "recurringWaitingForFunds",
     );
     await funded.unmount();
   });
-
   it("recovers deleted Lightning envelopes (including above stale count) and delivers or holds deleted Cashu envelopes", async () => {
     const later = { nextDueAtSec: RO.DUE + 5 * RO.HOUR };
     const ln = await mount(
       { ...later, contactId: LN_ID, rail: "lightning" },
       { envelopes: mkEnv(fakeMint({ 0: "unspent" })) },
     );
-    expect(ln.env().release).not.toHaveBeenCalled();
-    Effect.runSync(ln.repo.remove(ORDER_ID));
-    await ln.runNow();
-    expect(ln.env().release).toHaveBeenCalledWith(refOf(0));
-    expect(ln.params.sendTokenMessage).not.toHaveBeenCalled();
+    no(ln.env().release);
+    await ln.removeAndRun();
+    got(ln.env().release, refOf(0));
+    no(ln.params.sendTokenMessage);
     await ln.unmount();
-
     const stale = await mount(
       { ...later, contactId: LN_ID, rail: "lightning" },
       { envelopes: mkEnv(fakeMint({ 0: "spent", 1: "unspent" })) },
     );
-    Effect.runSync(stale.repo.remove(ORDER_ID));
-    await stale.runNow();
+    await stale.removeAndRun();
     expect(stale.env().release).toHaveBeenCalledExactlyOnceWith(refOf(1));
     expect(stale.env().state).toHaveBeenLastCalledWith(refOf(2));
     await stale.unmount();
-
     const cashu = await mount(later, {
       envelopes: mkEnv(fakeMint({ 0: "unspent" })),
     });
-    Effect.runSync(cashu.repo.remove(ORDER_ID));
-    await cashu.runNow();
-    expect(cashu.env().release).not.toHaveBeenCalled();
-    expect(cashu.env().send).toHaveBeenCalledWith({ ...refOf(0), memo: null });
-    expect(cashu.params.sendTokenMessage).toHaveBeenCalledWith(
+    await cashu.removeAndRun();
+    no(cashu.env().release);
+    got(cashu.env().send, { ...refOf(0), memo: null });
+    got(
+      cashu.params.sendTokenMessage,
       expect.objectContaining({ contactNpub: "npub1alice", tokenText: TOKEN }),
     );
     expect(cashu.params.maybeShowPwaNotification).toHaveBeenCalledWith(
@@ -373,37 +342,37 @@ describe("useRecurringPaymentsScheduler", () => {
       "recurringDeletedTokenSentBody",
       `recurring-deleted-delivered:${keyOf(0)}`,
     );
-    expect(reportAppLogMock).toHaveBeenCalledWith(
+    got(
+      logMock,
       expect.objectContaining({ tag: "recurring.deletedTokenDelivered" }),
     );
     await cashu.unmount();
-
     let now = NOW;
     const held = await mount(later, {
       contacts: [lnC],
       dependencies: { nowSec: () => now },
       envelopes: mkEnv(fakeMint({ 0: "unspent" })),
     });
-    Effect.runSync(held.repo.remove(ORDER_ID));
-    await held.runNow();
+    await held.removeAndRun();
     now += RP.RECURRING_RUN_RETRY_DELAY_SEC;
     await held.runNow();
-    expect(held.env().send).not.toHaveBeenCalled();
-    expect(held.env().release).not.toHaveBeenCalled();
+    no(held.env().send);
+    no(held.env().release);
     expect(
       vi
         .mocked(held.params.maybeShowPwaNotification)
         .mock.calls.filter(([, b]) => b === "recurringDeletedTokenKeptBody"),
     ).toHaveLength(1);
-    expect(reportAppLogMock).toHaveBeenCalledWith(
+    got(
+      logMock,
       expect.objectContaining({ tag: "recurring.deletedTokenKept" }),
     );
-
     await held.setParams({ contacts: [nostrC, lnC] });
     now += RP.RECURRING_RUN_RETRY_DELAY_SEC;
     await held.runNow();
-    expect(held.env().send).toHaveBeenCalledWith({ ...refOf(0), memo: null });
-    expect(held.params.sendTokenMessage).toHaveBeenCalledWith(
+    got(held.env().send, { ...refOf(0), memo: null });
+    got(
+      held.params.sendTokenMessage,
       expect.objectContaining({ contactNpub: "npub1alice" }),
     );
     await held.unmount();

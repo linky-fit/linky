@@ -1,15 +1,11 @@
 import { vi } from "vitest";
-import type * as Shell from "@linky-fit/linky-core/react/shell";
-import type { PushToast } from "@linky-fit/linky-core/state/shell/toasts";
+import type { PushToast } from "@linky-fit/linky-core/state/shell";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import {
   applyAmountInputKey,
   applyAmountInputKeyWithDraft,
-} from "@linky-fit/linky-core/utils/displayAmounts";
-
-export const shellHooksMock = (
-  o: { pushToast?: PushToast } = {},
-): typeof Shell => {
+} from "@linky-fit/linky-core/utils";
+export const shellHooksMock = (o: { pushToast?: PushToast } = {}) => {
   const amt = {
     displayCurrency: "sat" as const,
     fiatRates: null,

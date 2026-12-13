@@ -1,1 +1,1 @@
-export { LnInvoicePayScreen as default } from "../../src/wallet/LnInvoicePayScreen";
+export { LnInvoicePayScreen as default } from "../../src/wallet/screens";

@@ -1,15 +1,9 @@
 import { expect } from "@playwright/test";
 import { mnemonicToSeedSync } from "@scure/bip39";
-import {
-  Bip39Seed,
-  Receive,
-  ReceiveDraft,
-  runLinkshu,
-} from "@linky-fit/linkshu";
+import * as Lsh from "@linky-fit/linkshu";
 import { Effect } from "effect";
 import { fundToken } from "../../../packages/linkshu/tests/integration/helpers";
 import * as h from "./helpers";
-
 h.test(
   "restored Cashu funds sync to an open second device and survive an owner rotation",
   async ({ bootAccount: boot }) => {
@@ -31,11 +25,11 @@ h.test(
         restores.push(req.url());
     });
     const token = await fundToken(32);
-    const receipt = await runLinkshu(
-      { bip39Seed: Bip39Seed.make(mnemonicToSeedSync(id.cashuMnemonic)) },
+    const receipt = await Lsh.runLinkshu(
+      { bip39Seed: Lsh.Bip39Seed.make(mnemonicToSeedSync(id.cashuMnemonic)) },
       Effect.gen(function* () {
-        return yield* (yield* Receive).receive(
-          new ReceiveDraft({ text: token }),
+        return yield* (yield* Lsh.Receive).receive(
+          new Lsh.ReceiveDraft({ text: token }),
         );
       }),
     );
@@ -52,8 +46,7 @@ h.test(
       [1, 64],
       [2, 32],
     ] as const) {
-      await h.open(src.page, "evolu-current-data");
-      await h.tap(src.page, "Rotate cashu shard");
+      await h.rotate(src.page, "cashu");
       for (const d of devs)
         await h.be(() => h.shardIndex(d.page, "cashu"), index);
       await h.topUp(src.page, amount);

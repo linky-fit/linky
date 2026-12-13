@@ -1,1 +1,1 @@
-export { CashScreen as default } from "../../../src/collaboration/CashScreen";
+export { CashScreen as default } from "../../../src/collaboration/screens";

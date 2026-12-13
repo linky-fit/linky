@@ -1,12 +1,8 @@
 import { MintUrl } from "@linky-fit/linkshu";
 import * as nt from "nostr-tools";
 import { Relay } from "nostr-tools/relay";
-import {
-  parseSeedArgs,
-  SEED_USAGE,
-} from "@linky-fit/linky-core/e2e/seedAccountHistory";
-import { fetchActiveSatKeysetId, mintProofs } from "../helpers/heavyAccount";
-
+import { parseSeedArgs, SEED_USAGE } from "@linky-fit/linky-core/e2e";
+import { fetchActiveSatKeysetId, mintProofs } from "../helpers";
 const parsed = parseSeedArgs(process.argv.slice(2));
 if (parsed.help) {
   console.error(SEED_USAGE);

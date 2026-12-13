@@ -1,11 +1,10 @@
 import {
   makeStorageKeyValueStore,
   type SyncStorage,
-} from "@linky-fit/linky-core/platform/storageKeyValueStore";
+} from "@linky-fit/linky-core/platform";
 import { Effect } from "effect";
 import { vi } from "vitest";
-import { makeWalletWork } from "../src/platform/walletWork";
-
+import { makeWalletWork } from "../src/platform/platformShared";
 const memStore = (): SyncStorage => {
   const m = new Map<string, string>();
   return {

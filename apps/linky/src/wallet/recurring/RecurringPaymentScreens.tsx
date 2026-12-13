@@ -1,57 +1,43 @@
-import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
+import { useAtom, useAtomValue as useV } from "@linky-fit/linkstr-react";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
-import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
-import * as ra from "@linky-fit/linky-core/lib/recurringAmount";
-import * as rd from "@linky-fit/linky-core/lib/recurringPaymentDisplay";
-import * as cs from "@linky-fit/linky-core/react/contacts/useContactSummaries";
-import { useLinkyContact } from "@linky-fit/linky-core/react/contacts/useLinkyContact";
-import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
-import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { useAmountInputKeypad } from "@linky-fit/linky-core/react/wallet/useAmountInputKeypad";
-import { recurringRecipientLabel } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentOrders";
-import * as rpa from "@linky-fit/linky-core/react/wallet/useRecurringPaymentsActions";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
-import {
-  recurringPaymentOrdersAtom,
-  recurringPaymentPrefillAtom,
-} from "@linky-fit/linky-core/state/wallet/recurring";
-import {
-  formatTimeAgo,
-  normalizeLocale,
-} from "@linky-fit/linky-core/utils/formatting";
-import { formatMintHost } from "@linky-fit/linky-core/utils/mint";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
+import { contactPictureUrl } from "@linky-fit/linky-core/lib/contacts";
+import * as LW from "@linky-fit/linky-core/lib/wallet";
+import * as RC from "@linky-fit/linky-core/react/contacts";
+import * as RM from "@linky-fit/linky-core/react/misc";
+import * as RW from "@linky-fit/linky-core/react/wallet";
+import { platformAtom } from "@linky-fit/linky-core/state/session";
+import * as SW from "@linky-fit/linky-core/state/wallet";
+import * as U from "@linky-fit/linky-core/utils";
 import * as rp from "@linky-fit/recurring-payment";
 import * as UI from "@linky-fit/ui";
-import { Redirect } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { readClipboardText } from "../../contacts/clipboard";
+import { readClipboardText } from "../../contacts/helpers";
 import { AppScreen } from "../../navigation/AppScreen";
-import { useNavigate, useRoute, useRouteItem } from "../../navigation/navigate";
-import { routePath, upOf } from "../../navigation/routes";
-import { useSingleFlight } from "../hooks";
+import * as Nav from "../../navigation/navigate";
+import * as H from "../hooks";
 import { AmountKeypad, PaymentNoteInput, UnitCyclePressable } from "../screens";
-import { cap, RAW } from "../ui";
-
 type Freq = Extract<rp.RecurringIntervalUnit, "day" | "week" | "month">;
-
 const FREQS: ReadonlyArray<readonly [Freq, I18nKey]> = [
   ["day", "recurringPresetDaily"],
   ["week", "recurringPresetWeekly"],
   ["month", "recurringPresetMonthly"],
 ];
+const R_HIST = { kind: "walletHistory" } as const;
+const FORM_P = {
+  gap: "$lg",
+  width: "100%",
+  maxWidth: "$form",
+  alignSelf: "center",
+} as const;
 const isFreq = (u: rp.RecurringIntervalUnit): u is Freq =>
   u === "day" || u === "week" || u === "month";
 const idOf = (o: rp.RecurringPaymentOrder) => o.id;
-const useMainMint = () => useAtomValue(platformAtom).config.mainMintUrl;
-
+const useMainMint = () => useV(platformAtom).config.mainMintUrl;
 const useDateFmt = () => {
-  const { lang } = useTranslation();
+  const { lang } = RM.useTranslation();
   const fmt = useMemo(
     () =>
-      new Intl.DateTimeFormat(normalizeLocale(lang), {
+      new Intl.DateTimeFormat(U.normalizeLocale(lang), {
         year: "numeric",
         month: "2-digit",
         day: "2-digit",
@@ -62,29 +48,26 @@ const useDateFmt = () => {
   );
   return (sec: number) => fmt.format(new Date(sec * 1000));
 };
-
 export function ContactSummaryAvatar(p: {
-  readonly contact: cs.ContactSummary | undefined;
+  readonly contact: RC.ContactSummary | undefined;
   readonly size?: UI.AvatarSize;
 }) {
-  const pics = useNostrPictureByNpub();
   const npub = p.contact?.npub ?? null;
   return (
     <UI.Avatar
       name={p.contact?.name ?? ""}
-      uri={contactPictureUrl(npub, pics) ?? undefined}
+      uri={contactPictureUrl(npub, RC.useNostrPictureByNpub()) ?? undefined}
       icon={npub ? undefined : "Zap"}
       size={p.size}
     />
   );
 }
-
 function ContactPicker(p: {
-  readonly contacts: ReadonlyArray<cs.ContactSummary>;
-  readonly linky: cs.ContactSummary;
-  readonly onPick: (c: cs.ContactSummary) => void;
+  contacts: ReadonlyArray<RC.ContactSummary>;
+  linky: RC.ContactSummary;
+  onPick: (c: RC.ContactSummary) => void;
 }) {
-  const { t } = useTranslation();
+  const { t } = RM.useTranslation();
   const [search, setSearch] = useState("");
   const q = search.trim().toLowerCase();
   const shown = p.contacts
@@ -97,122 +80,101 @@ function ContactPicker(p: {
           )),
     )
     .sort((a, b) =>
-      cs.contactSummaryLabel(a).localeCompare(cs.contactSummaryLabel(b)),
+      RC.contactSummaryLabel(a).localeCompare(RC.contactSummaryLabel(b)),
     );
-  return (
-    <UI.Stack gap="$md">
-      <UI.TextField
-        label={t("recurringChooseContact")}
-        value={search}
-        onChangeText={setSearch}
-        placeholder={t("contactsSearchPlaceholder")}
-        {...RAW}
-      />
-      {!q && (
-        <UI.ListRow
-          testID="recurring-picker-linky"
-          leading={<ContactSummaryAvatar contact={p.linky} />}
-          title={cs.contactSummaryLabel(p.linky)}
-          description={t("supportLinkyPickerHint")}
-          onPress={() => p.onPick(p.linky)}
-        />
-      )}
-      {shown.length === 0 ? (
-        q ? (
-          <UI.EmptyState title={t("recurringNoPayableContacts")} />
-        ) : null
-      ) : (
-        <UI.Stack gap="$xs">
-          {shown.map((c) => (
-            <UI.ListRow
-              key={c.id}
-              testID="recurring-picker-contact"
-              leading={<ContactSummaryAvatar contact={c} />}
-              title={cs.contactSummaryLabel(c)}
-              description={c.name && c.lnAddress ? c.lnAddress : undefined}
-              onPress={() => p.onPick(c)}
-            />
-          ))}
-        </UI.Stack>
-      )}
-    </UI.Stack>
+  const rowOf = (c: RC.ContactSummary, testID: string, description?: string) =>
+    H.lr(RC.contactSummaryLabel(c), {
+      key: c.id,
+      testID,
+      leading: <ContactSummaryAvatar contact={c} />,
+      description,
+      onPress: () => p.onPick(c),
+    });
+  return H.col(
+    "$md",
+    H.field(t("recurringChooseContact"), search, setSearch, {
+      placeholder: t("contactsSearchPlaceholder"),
+      ...H.RAW,
+    }),
+    !q && rowOf(p.linky, "recurring-picker-linky", t("supportLinkyPickerHint")),
+    shown.length === 0
+      ? q
+        ? H.empty(t("recurringNoPayableContacts"))
+        : null
+      : H.col(
+          "$xs",
+          ...shown.map((c) =>
+            rowOf(
+              c,
+              "recurring-picker-contact",
+              c.name && c.lnAddress ? c.lnAddress : undefined,
+            ),
+          ),
+        ),
   );
 }
-
 export function RecurringPaymentNewScreen() {
-  const route = useRoute("recurringPaymentNew");
-  const [prefill, setPrefill] = useAtom(recurringPaymentPrefillAtom);
-  const [initialPrefill] = useState(prefill);
+  const route = Nav.useRoute("recurringPaymentNew");
+  const [prefill, setPrefill] = useAtom(SW.recurringPaymentPrefillAtom);
+  const [init] = useState(prefill);
   useEffect(() => setPrefill(null), [setPrefill]);
   return route ? (
     <AppScreen route={route}>
-      <RecurringPaymentForm prefill={initialPrefill} order={null} />
+      <RecurringPaymentForm prefill={init} order={null} />
     </AppScreen>
   ) : null;
 }
-
 export function RecurringPaymentEditScreen() {
-  const { t } = useTranslation();
-  const route = useRoute("recurringPaymentEdit");
-  const order = useRouteItem(
+  const { t } = RM.useTranslation();
+  const route = Nav.useRoute("recurringPaymentEdit");
+  const ord = Nav.useRouteItem(
     "recurringPaymentEdit",
     "id",
-    useAtomValue(recurringPaymentOrdersAtom),
+    useV(SW.recurringPaymentOrdersAtom),
     idOf,
   );
-  if (route === null || order._tag === "NotFound")
-    return (
-      <Redirect
-        href={routePath((route && upOf(route)) ?? { kind: "walletHistory" })}
+  return H.itemScreen(
+    route,
+    R_HIST,
+    ord._tag === "NotFound",
+    ord._tag === "Found" ? (
+      <RecurringPaymentForm
+        key={ord.value.id}
+        order={ord.value}
+        prefill={null}
       />
-    );
-  return (
-    <AppScreen route={route}>
-      {order._tag === "Loading" ? (
-        <UI.LoadingState label={t("loading")} />
-      ) : (
-        <RecurringPaymentForm
-          key={order.value.id}
-          order={order.value}
-          prefill={null}
-        />
-      )}
-    </AppScreen>
+    ) : null,
+    t("loading"),
   );
 }
-
 function RecurringPaymentForm({
   order,
   prefill,
 }: {
-  readonly order: rp.RecurringPaymentOrder | null;
-  readonly prefill: {
-    readonly amountSat: number | null;
-    readonly contactId: string;
-  } | null;
+  order: rp.RecurringPaymentOrder | null;
+  prefill: { amountSat: number | null; contactId: string } | null;
 }) {
-  const { t } = useTranslation();
-  const displayAmounts = useDisplayAmounts();
-  const { displayCurrency, fiatRates } = displayAmounts;
-  const { replace } = useNavigate();
-  const walletBusy = useAtomValue(walletOpRunningAtom);
+  const { t } = RM.useTranslation();
+  const da = RM.useDisplayAmounts();
+  const { displayCurrency, fiatRates } = da;
+  const { replace } = Nav.useNavigate();
+  const walletBusy = useV(SW.walletOpRunningAtom);
   const mainMint = useMainMint();
   const { createRecurringPayment, updateRecurringPayment } =
-    rpa.useRecurringPaymentsActions(mainMint);
-  const defaultMint = rpa.useRecurringMintUrl(mainMint);
-  const contacts = cs.useContactSummaries();
-  const linky = useLinkyContact();
+    RW.useRecurringPaymentsActions(mainMint);
+  const defaultMint = RW.useRecurringMintUrl(mainMint);
+  const contacts = RC.useContactSummaries();
+  const linky = RC.useLinkyContact();
   const fmtDate = useDateFmt();
-
   // Capture initial values once so rate/order updates do not overwrite what the user is typing.
   const [init] = useState<{
-    readonly amountSat: string;
-    readonly displayVal: string | null;
-    readonly contactId: string;
-    readonly firstRun: string | null;
-    readonly freq: Freq;
-    readonly note: string;
-    readonly repeats: boolean;
+    amountSat: string;
+    displayVal: string | null;
+    contactId: string;
+    firstRun: string | null;
+    freq: Freq;
+    note: string;
+    repeats: boolean;
   }>(() => {
     if (!order)
       return {
@@ -233,7 +195,7 @@ function RecurringPaymentForm({
           ? String(rp.recurringFiatValue(order.amount))
           : null,
       contactId: order.contactId,
-      firstRun: rd.epochToDateTimeLocal(order.schedule.nextDueAtSec),
+      firstRun: LW.epochToDateTimeLocal(order.schedule.nextDueAtSec),
       freq: isFreq(order.schedule.interval.unit)
         ? order.schedule.interval.unit
         : "month",
@@ -241,7 +203,6 @@ function RecurringPaymentForm({
       repeats: false,
     };
   });
-
   const [contactId, setContactId] = useState(init.contactId);
   const [savingLinky, setSavingLinky] = useState<string | null>(null);
   const [amount, setAmount] = useState(init.amountSat);
@@ -251,38 +212,36 @@ function RecurringPaymentForm({
     init.firstRun,
   );
   const [error, setError] = useState<string | null>(null);
-  const amountInput = useAmountInputKeypad({
+  const amountInput = RW.useAmountInputKeypad({
     amount,
-    displayAmounts,
+    displayAmounts: da,
     initialDisplayValue: init.displayVal,
     onAmountChange: setAmount,
     readClipboardText,
   });
-
   const contact = contactId ? contacts.get(contactId) : undefined;
   const interval: rp.RecurringInterval = { unit: frequency, count: 1 };
   const tz = rp.currentTimeZone();
-  const [openedAt] = useState(nowSeconds);
+  const [openedAt] = useState(U.nowSeconds);
   const defFirst = init.repeats
     ? rp.recurringDueAt(openedAt, interval, 1, tz)
-    : rd.nextFullHourSec(openedAt);
+    : LW.nextFullHourSec(openedAt);
   const firstRunSec =
-    firstRunText === null ? defFirst : rd.dateTimeLocalToEpoch(firstRunText);
-  const earliest = Math.floor(nowSeconds() / 60) * 60;
+    firstRunText === null ? defFirst : LW.dateTimeLocalToEpoch(firstRunText);
+  const earliest = Math.floor(U.nowSeconds() / 60) * 60;
   const inPast = firstRunSec !== null && firstRunSec < earliest;
   const secondRun =
     firstRunSec === null
       ? null
       : rp.recurringDueAt(firstRunSec, interval, 1, tz);
-
-  const recurringAmount = ra.recurringAmountFromInput({
+  const recurringAmount = LW.recurringAmountFromInput({
     amountSat: amount,
     displayCurrency,
     displayValue: amountInput.inputDisplayValue,
     fiatRates,
   });
   const saved = useRef(false);
-  const save = useSingleFlight(async () => {
+  const save = H.useSingleFlight(async () => {
     if (!contact || saved.current) return;
     if (recurringAmount === null || firstRunSec === null)
       return setError(t("recurringInvalidForm"));
@@ -294,24 +253,19 @@ function RecurringPaymentForm({
       interval,
       note: note.trim() || null,
     };
-    const wrote = order
+    const ok = order
       ? await updateRecurringPayment(order, input)
       : await createRecurringPayment(input);
-    if (!wrote) return setError(t("recurringInvalidForm"));
+    if (!ok) return setError(t("recurringInvalidForm"));
     saved.current = true;
-    replace(
-      order
-        ? { kind: "recurringPayment", id: order.id }
-        : { kind: "walletHistory" },
-    );
+    replace(order ? { kind: "recurringPayment", id: order.id } : R_HIST);
   });
-
-  if (!contact) {
-    if (savingLinky !== null && savingLinky === contactId)
-      return <UI.LoadingState label={t("loading")} />;
-    return (
+  if (!contact)
+    return savingLinky !== null && savingLinky === contactId ? (
+      H.loading(t("loading"))
+    ) : (
       <ContactPicker
-        contacts={[...contacts.values()].filter(cs.isPayableContact)}
+        contacts={[...contacts.values()].filter(RC.isPayableContact)}
         linky={linky.contact}
         onPick={(picked) => {
           if (picked.id !== linky.contact.id) return setContactId(picked.id);
@@ -322,143 +276,122 @@ function RecurringPaymentForm({
         }}
       />
     );
-  }
-
   const canSave =
     recurringAmount !== null && firstRunSec !== null && !inPast && !walletBusy;
-  return (
-    <UI.Stack gap="$lg" width="100%" maxWidth="$form" alignSelf="center">
-      <UI.Row gap="$md" alignItems="center">
-        <ContactSummaryAvatar contact={contact} size="md" />
-        <UI.Stack flex={1} gap="$xxs" alignItems="flex-start">
-          <UI.Text
-            variant="title"
-            numberOfLines={1}
-            testID="recurring-recipient-name"
-          >
-            {cs.contactSummaryLabel(contact)}
-          </UI.Text>
-          <UI.Button variant="ghost" size="sm" onPress={() => setContactId("")}>
-            {t("recurringChangeRecipient")}
-          </UI.Button>
-        </UI.Stack>
-      </UI.Row>
-      <AmountKeypad
-        amount={amount}
-        input={amountInput}
-        below={<PaymentNoteInput onChange={setNote} value={note} />}
-      />
-      <UI.Stack gap="$xs">
-        <UI.Text variant="label">{t("recurringFrequencyLabel")}</UI.Text>
-        <UI.SegmentedControl
-          accessibilityLabel={t("recurringFrequencyLabel")}
-          value={frequency}
-          options={FREQS.map(([value, label]) => ({ value, label: t(label) }))}
-          onValueChange={setFrequency}
-        />
-      </UI.Stack>
-      <UI.DateTimeField
-        label={order ? t("recurringNextRun") : t("recurringFirstRunLabel")}
-        testID="recurring-first-run"
-        confirmLabel={t("done")}
-        min={rd.epochToDateTimeLocal(earliest)}
-        value={firstRunText ?? rd.epochToDateTimeLocal(defFirst)}
-        onChangeText={setFirstRunText}
-        error={inPast ? t("recurringFirstRunInPast") : undefined}
-        hint={
-          secondRun === null
-            ? t("recurringInvalidForm")
-            : t("recurringSummaryNext").replace("{date}", fmtDate(secondRun))
-        }
-      />
-      <UI.ListRow
-        title={t("recurringMintLabel")}
-        value={formatMintHost(order ? order.mintUrl : defaultMint)}
-      />
-      {error && <UI.Notice tone="danger" title={error} />}
-      {cap(t("recurringOnlyWhileOpen"))}
-      <UI.Button
-        icon="Repeat"
-        testID="recurring-save"
-        loading={save.busy}
-        disabled={!canSave || save.busy}
-        onPress={() => void save.run()}
-      >
-        {order ? t("recurringSaveChanges") : t("recurringSave")}
-      </UI.Button>
-    </UI.Stack>
+  return H.col(
+    FORM_P,
+    H.row(
+      { gap: "$md", alignItems: "center" },
+      <ContactSummaryAvatar contact={contact} size="md" />,
+      H.col(
+        { flex: 1, gap: "$xxs", alignItems: "flex-start" },
+        H.txt(RC.contactSummaryLabel(contact), {
+          variant: "title",
+          numberOfLines: 1,
+          testID: "recurring-recipient-name",
+        }),
+        H.gbtn(t("recurringChangeRecipient"), () => setContactId("")),
+      ),
+    ),
+    <AmountKeypad
+      amount={amount}
+      input={amountInput}
+      below={<PaymentNoteInput onChange={setNote} value={note} />}
+    />,
+    H.col(
+      "$xs",
+      H.txt(t("recurringFrequencyLabel"), { variant: "label" }),
+      <UI.SegmentedControl
+        accessibilityLabel={t("recurringFrequencyLabel")}
+        value={frequency}
+        options={FREQS.map(([value, label]) => ({ value, label: t(label) }))}
+        onValueChange={setFrequency}
+      />,
+    ),
+    <UI.DateTimeField
+      label={t(order ? "recurringNextRun" : "recurringFirstRunLabel")}
+      testID="recurring-first-run"
+      confirmLabel={t("done")}
+      min={LW.epochToDateTimeLocal(earliest)}
+      value={firstRunText ?? LW.epochToDateTimeLocal(defFirst)}
+      onChangeText={setFirstRunText}
+      error={inPast ? t("recurringFirstRunInPast") : undefined}
+      hint={
+        secondRun === null
+          ? t("recurringInvalidForm")
+          : H.sub(t("recurringSummaryNext"), fmtDate(secondRun))
+      }
+    />,
+    H.kv(
+      t("recurringMintLabel"),
+      U.formatMintHost(order ? order.mintUrl : defaultMint),
+    ),
+    error && H.notice(error),
+    H.cap(t("recurringOnlyWhileOpen")),
+    H.btn(t(order ? "recurringSaveChanges" : "recurringSave"), save.run, {
+      icon: "Repeat",
+      testID: "recurring-save",
+      loading: save.busy,
+      disabled: !canSave || save.busy,
+    }),
   );
 }
-
 export function RecurringPaymentScreen() {
-  const { t } = useTranslation();
-  const route = useRoute("recurringPayment");
-  const order = useRouteItem(
+  const { t } = RM.useTranslation();
+  const route = Nav.useRoute("recurringPayment");
+  const ord = Nav.useRouteItem(
     "recurringPayment",
     "id",
-    useAtomValue(recurringPaymentOrdersAtom),
+    useV(SW.recurringPaymentOrdersAtom),
     idOf,
   );
-  const { push } = useNavigate();
-  if (route === null || order._tag === "NotFound")
-    return (
-      <Redirect
-        href={routePath((route && upOf(route)) ?? { kind: "walletHistory" })}
-      />
-    );
-  return (
-    <AppScreen
-      route={route}
-      trailing={
-        order._tag === "Found" ? (
-          <UI.IconButton
-            icon="Pencil"
-            size="sm"
-            accessibilityLabel={t("edit")}
-            testID="recurring-edit"
-            onPress={() =>
-              push({ kind: "recurringPaymentEdit", id: order.value.id })
-            }
-          />
-        ) : null
-      }
-    >
-      {order._tag === "Loading" ? (
-        <UI.LoadingState label={t("loading")} />
-      ) : (
-        <RecurringPaymentDetail order={order.value} />
-      )}
-    </AppScreen>
+  const { push } = Nav.useNavigate();
+  return H.itemScreen(
+    route,
+    R_HIST,
+    ord._tag === "NotFound",
+    ord._tag === "Found" ? <RecurringPaymentDetail order={ord.value} /> : null,
+    t("loading"),
+    {
+      trailing:
+        ord._tag === "Found"
+          ? H.ibtn(
+              "Pencil",
+              t("edit"),
+              () => push({ kind: "recurringPaymentEdit", id: ord.value.id }),
+              { size: "sm", testID: "recurring-edit" },
+            )
+          : null,
+    },
   );
 }
-
 function RecurringPaymentDetail({
   order,
 }: {
-  readonly order: rp.RecurringPaymentOrder;
+  order: rp.RecurringPaymentOrder;
 }) {
-  const { lang, t } = useTranslation();
+  const { lang, t } = RM.useTranslation();
   const { displayCurrency, fiatRates, formatDisplayedAmountParts } =
-    useDisplayAmounts();
-  const { replace } = useNavigate();
+    RM.useDisplayAmounts();
+  const { replace } = Nav.useNavigate();
   const {
     pendingRecurringPaymentDeleteId,
     requestDeleteRecurringPayment,
     setRecurringPaymentPaused,
-  } = rpa.useRecurringPaymentsActions(useMainMint());
-  const contacts = cs.useContactSummaries();
+  } = RW.useRecurringPaymentsActions(useMainMint());
+  const contacts = RC.useContactSummaries();
   const fmtDate = useDateFmt();
   const state = rp.recurringOrderState(order);
-  const pause = useSingleFlight(() =>
-    setRecurringPaymentPaused(order, state !== "paused"),
+  const paused = state === "paused";
+  const pause = H.useSingleFlight(() =>
+    setRecurringPaymentPaused(order, !paused),
   );
-  const remove = useSingleFlight(async () => {
-    if (await requestDeleteRecurringPayment(order))
-      replace({ kind: "walletHistory" });
+  const remove = H.useSingleFlight(async () => {
+    if (await requestDeleteRecurringPayment(order)) replace(R_HIST);
   });
-  const lastRun = rd.recurringLastRunLabel(order, t);
+  const lastRun = LW.recurringLastRunLabel(order, t);
   const armed = pendingRecurringPaymentDeleteId === order.id;
-  const amountText = ra.formatRecurringAmountText(order.amount, {
+  const amountText = LW.formatRecurringAmountText(order.amount, {
     displayCurrency,
     fiatRates,
     formatSat: formatDisplayedAmountParts,
@@ -474,7 +407,7 @@ function RecurringPaymentDetail({
     [
       order.lastRunAtSec !== null,
       "recurringLastRun",
-      `${formatTimeAgo(order.lastRunAtSec ?? 0, lang)}${lastRun ? ` · ${lastRun}` : ""}`,
+      `${U.formatTimeAgo(order.lastRunAtSec ?? 0, lang)}${lastRun ? ` · ${lastRun}` : ""}`,
     ],
     [
       true,
@@ -482,67 +415,56 @@ function RecurringPaymentDetail({
       String(order.schedule.runCount),
       "recurring-runs-count",
     ],
-    [true, "recurringMintLabel", formatMintHost(order.mintUrl)],
+    [true, "recurringMintLabel", U.formatMintHost(order.mintUrl)],
   ];
-  return (
-    <UI.Stack gap="$lg" width="100%" maxWidth="$form" alignSelf="center">
-      <UI.Stack alignItems="center" gap="$sm">
-        <ContactSummaryAvatar
-          contact={contacts.get(order.contactId)}
-          size="lg"
-        />
-        <UI.Text variant="title" textAlign="center" numberOfLines={1}>
-          {recurringRecipientLabel(order, contacts)}
-        </UI.Text>
-        <UI.Row gap="$sm" alignItems="center">
-          <UI.Text variant="label" color="$colorMuted">
-            {rd.describeRecurringInterval(order.schedule.interval, t)}
-          </UI.Text>
-          <UI.Pill
-            size="sm"
-            tone={state === "active" ? "accent" : "neutral"}
-            label={t(
-              state === "paused"
-                ? "recurringStatusPaused"
-                : "recurringStatusActive",
-            )}
-          />
-        </UI.Row>
-      </UI.Stack>
-      <UnitCyclePressable testID="recurring-detail-amount">
-        <UI.Amount value={amountText} size="md" />
-      </UnitCyclePressable>
-      <UI.Stack gap="$none">
-        {rows.map(([show, k, v, id]) =>
-          show ? (
-            <UI.ListRow key={k} title={t(k)} value={v} testID={id} />
-          ) : null,
-        )}
-      </UI.Stack>
-      <UI.Stack gap="$sm">
-        <UI.Button
-          variant="secondary"
-          icon={state === "paused" ? "Play" : "Pause"}
-          testID="recurring-pause"
-          disabled={pause.busy}
-          onPress={() => void pause.run()}
-        >
-          {t(state === "paused" ? "recurringResume" : "recurringPause")}
-        </UI.Button>
-        <UI.Button
-          variant={armed ? "danger" : "secondary"}
-          icon="Trash2"
-          testID="recurring-delete"
-          disabled={remove.busy}
-          onPress={() => void remove.run()}
-        >
-          {t(armed ? "deleteArmedHint" : "delete")}
-        </UI.Button>
-      </UI.Stack>
-      {armed &&
-        order.rail === "cashu" &&
-        cap(t("recurringDeletePreparedStillSent"))}
-      {cap(t("recurringOnlyWhileOpen"))}
-    </UI.Stack>
+  return H.col(
+    FORM_P,
+    H.col(
+      { alignItems: "center", gap: "$sm" },
+      <ContactSummaryAvatar
+        contact={contacts.get(order.contactId)}
+        size="lg"
+      />,
+      H.txt(RW.recurringRecipientLabel(order, contacts), {
+        variant: "title",
+        textAlign: "center",
+        numberOfLines: 1,
+      }),
+      H.row(
+        { gap: "$sm", alignItems: "center" },
+        H.muted(LW.describeRecurringInterval(order.schedule.interval, t), {
+          variant: "label",
+        }),
+        H.pill(
+          t(paused ? "recurringStatusPaused" : "recurringStatusActive"),
+          state === "active" ? "accent" : "neutral",
+        ),
+      ),
+    ),
+    <UnitCyclePressable testID="recurring-detail-amount">
+      <UI.Amount value={amountText} size="md" />
+    </UnitCyclePressable>,
+    H.col(
+      "$none",
+      ...rows.map(([show, k, v, id]) => (show ? H.kv(t(k), v, id) : null)),
+    ),
+    H.col(
+      "$sm",
+      H.sbtn(t(paused ? "recurringResume" : "recurringPause"), pause.run, {
+        icon: paused ? "Play" : "Pause",
+        testID: "recurring-pause",
+        disabled: pause.busy,
+      }),
+      H.btn(t(armed ? "deleteArmedHint" : "delete"), remove.run, {
+        variant: armed ? "danger" : "secondary",
+        icon: "Trash2",
+        testID: "recurring-delete",
+        disabled: remove.busy,
+      }),
+    ),
+    armed &&
+      order.rail === "cashu" &&
+      H.cap(t("recurringDeletePreparedStillSent")),
+    H.cap(t("recurringOnlyWhileOpen")),
   );
 }

@@ -1,55 +1,42 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { memoryKv, testPlatformPorts } from "../testing/appRegistry";
-import type { SecretRead } from "./ports";
-import { loadSession } from "./session";
-
-const mocks = vi.hoisted(() => ({
-  reportAppLog: vi.fn(),
+import { loadSession, type SecretRead } from "../platform";
+import { memoryKv, testPlatformPorts } from "../testing/index";
+const log = vi.hoisted(() => vi.fn());
+vi.mock("../inspector", async (orig) => ({
+  ...(await orig<typeof import("../inspector")>()),
+  reportAppLog: log,
 }));
-vi.mock("../inspector/appLog", () => ({
-  reportAppLog: mocks.reportAppLog,
-}));
-
 const NSEC = "linky.nostr_nsec";
-const APP_MNEMONIC = "linky.initialMnemonic";
-const CASHU_MNEMONIC = "linky.cashu_bip85_mnemonic";
-const SLIP39 = "linky.nostr_slip39_seed";
-
-/** Ports whose secure store answers from `secure` and whose localStorage holds `local`. */
+const APP = "linky.initialMnemonic";
+const CASHU = "linky.cashu_bip85_mnemonic";
+const SLIP = "linky.nostr_slip39_seed";
 const ports = (
-  secure: Readonly<Record<string, SecretRead | Promise<SecretRead>>>,
-  local: Readonly<Record<string, string>> = {},
-) => {
-  return testPlatformPorts({
-    kv: memoryKv(local).kv,
+  sec: Readonly<Record<string, SecretRead>>,
+  loc: Readonly<Record<string, string>> = {},
+) =>
+  testPlatformPorts({
+    kv: memoryKv(loc).kv,
     secrets: {
       ...testPlatformPorts().secrets,
-      read: (key) =>
-        Promise.resolve(secure[key] ?? { _tag: "Missing" as const }),
+      read: (k) => Promise.resolve(sec[k] ?? { _tag: "Missing" }),
     },
   });
-};
-
-const found = (value: string): SecretRead => ({ _tag: "Found", value });
-const unavailable: SecretRead = { _tag: "Unavailable", cause: "bridge down" };
-
-afterEach(() => {
-  vi.clearAllMocks();
-});
-
+const ok = (value: string): SecretRead => ({ _tag: "Found", value });
+const bad: SecretRead = { _tag: "Unavailable", cause: "bridge down" };
+afterEach(() => vi.clearAllMocks());
 describe("loadSession", () => {
   it("prefers the secure store over a diverging localStorage copy", async () => {
-    const session = await loadSession(
+    const s = await loadSession(
       ports(
         {
-          [NSEC]: found("nsec1secure"),
-          [APP_MNEMONIC]: found("app words"),
-          [SLIP39]: found("slip39 words"),
+          [NSEC]: ok("nsec1secure"),
+          [APP]: ok("app words"),
+          [SLIP]: ok("slip39 words"),
         },
-        { [NSEC]: "nsec1stale", [CASHU_MNEMONIC]: "cashu words" },
+        { [NSEC]: "nsec1stale", [CASHU]: "cashu words" },
       ),
     );
-    expect(session).toEqual({
+    expect(s).toEqual({
       _tag: "SignedIn",
       degraded: false,
       secrets: {
@@ -59,50 +46,46 @@ describe("loadSession", () => {
         slip39Seed: "slip39 words",
       },
     });
-    expect(mocks.reportAppLog).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
   });
-
   it("runs degraded on the localStorage copy when the secure store fails", async () => {
-    const session = await loadSession(
+    const s = await loadSession(
       ports(
-        { [NSEC]: unavailable, [APP_MNEMONIC]: unavailable },
-        { [NSEC]: "nsec1local", [APP_MNEMONIC]: "app words" },
+        { [NSEC]: bad, [APP]: bad },
+        { [NSEC]: "nsec1local", [APP]: "app words" },
       ),
     );
-    expect(session).toMatchObject({
+    expect(s).toMatchObject({
       _tag: "SignedIn",
       degraded: true,
       secrets: { nsec: "nsec1local", appMnemonic: "app words" },
       unreadable: new Set(),
     });
-    expect(mocks.reportAppLog).toHaveBeenCalledWith(
+    expect(log).toHaveBeenCalledWith(
       expect.objectContaining({
         tag: "session.secretsDegraded",
-        payload: { keys: [NSEC, APP_MNEMONIC], unreadable: [] },
+        payload: { keys: [NSEC, APP], unreadable: [] },
       }),
     );
-    expect(JSON.stringify(mocks.reportAppLog.mock.calls)).not.toContain(
-      "nsec1local",
-    );
+    expect(JSON.stringify(log.mock.calls)).not.toContain("nsec1local");
   });
-
   it("marks a failed secret without a localStorage copy unreadable, not missing", async () => {
-    const session = await loadSession(
+    const s = await loadSession(
       ports(
-        { [NSEC]: found("nsec1secure"), [CASHU_MNEMONIC]: unavailable },
-        { [APP_MNEMONIC]: "app words" },
+        { [NSEC]: ok("nsec1secure"), [CASHU]: bad },
+        { [APP]: "app words" },
       ),
     );
-    expect(session).toMatchObject({
+    expect(s).toMatchObject({
       _tag: "SignedIn",
       degraded: true,
       secrets: { cashuMnemonic: null },
       unreadable: new Set(["cashuMnemonic"]),
     });
-    expect(mocks.reportAppLog).toHaveBeenCalledWith(
+    expect(log).toHaveBeenCalledWith(
       expect.objectContaining({
         tag: "session.secretsDegraded",
-        payload: { keys: [CASHU_MNEMONIC], unreadable: [CASHU_MNEMONIC] },
+        payload: { keys: [CASHU], unreadable: [CASHU] },
       }),
     );
   });

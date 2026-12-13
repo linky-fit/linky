@@ -1,1 +1,1 @@
-export { WhatsNewScreen as default } from "../../../src/settings/WhatsNewScreen";
+export { WhatsNewScreen as default } from "../../../src/settings/screens";

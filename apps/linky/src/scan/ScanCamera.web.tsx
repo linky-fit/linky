@@ -1,14 +1,13 @@
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { useTranslation } from "@linky-fit/linky-core/react/misc";
 import { CameraPreview, Icon, Stack, Text } from "@linky-fit/ui";
 import { useEffect, useRef, useState } from "react";
 import {
   buildQrCameraConstraintCandidates,
   configureQrCameraTrack,
-} from "../platform/qrCamera.web";
+} from "../platform/browserMedia.web";
 import { createQrDecoder } from "./pickScanImage.web";
 import type { ScanCameraProps } from "./useScanner";
-
 const stopStream = (s: MediaStream | null) => {
   for (const t of s?.getTracks() ?? []) t.stop();
 };
@@ -21,7 +20,6 @@ const failureOf = (e: unknown): I18nKey =>
   /permission|denied/i.test(e instanceof Error ? e.message : String(e ?? ""))
     ? "scanPermissionDenied"
     : "scanCameraError";
-
 const openCamera = async (
   media: MediaDevices,
   deviceId: string | null,
@@ -37,7 +35,6 @@ const openCamera = async (
   }
   throw lastError ?? new Error("No camera matched the constraints");
 };
-
 export function ScanCamera({
   active,
   deviceId,
@@ -53,14 +50,12 @@ export function ScanCamera({
     onCodeRef.current = onCode;
     onCamerasRef.current = onCameras;
   });
-
   useEffect(() => {
     if (!active) return;
     let cancelled = false;
     let stream: MediaStream | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const media: MediaDevices | undefined = navigator.mediaDevices;
-
     const start = async () => {
       setFailure(null);
       if (!media?.getUserMedia) return setFailure("scanCameraError");
@@ -114,7 +109,6 @@ export function ScanCamera({
       stopStream(stream);
     };
   }, [active, deviceId]);
-
   return failure === null ? (
     <CameraPreview videoRef={videoRef} />
   ) : (

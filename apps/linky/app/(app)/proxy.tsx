@@ -1,1 +1,1 @@
-export { ProxyPaymentsScreen as default } from "../../src/proxy/ProxyPaymentsScreen";
+export { ProxyPaymentsScreen as default } from "../../src/proxy/screens";

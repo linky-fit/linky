@@ -1,9 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import * as h from "./helpers";
-
 const msgs = (p: Page) => h.tid(p, "chat-message");
 const rxns = (p: Page) => h.tid(p, "message-reactions").getByRole("button");
-
 h.test(
   "chat reaches a peer, edit and reaction survive reload with the service worker active",
   async ({ bootAccount: boot }, info) => {

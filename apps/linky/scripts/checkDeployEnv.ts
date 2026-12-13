@@ -4,9 +4,8 @@ import {
   mainMintUrlFromEnv,
   npubCashServersFromEnv,
   pushServerUrlFromEnv,
-} from "@linky-fit/linky-core/platform/appConfig";
-import { parseOnchainOperator } from "@linky-fit/linky-core/lib/onchainOperator";
-
+} from "@linky-fit/linky-core/platform";
+import { parseOnchainOperator } from "@linky-fit/linky-core/utils";
 const TARGETS = ["production", "nightly", "preview"] as const;
 type Env = Readonly<Record<string, string | undefined>>;
 const urlsOf = (v: string | undefined) =>
@@ -14,7 +13,6 @@ const urlsOf = (v: string | undefined) =>
     .split(",")
     .map((u) => u.trim())
     .filter(Boolean);
-
 const TWINS: ReadonlyArray<
   readonly [string, ReadonlyArray<string>, (v: string | undefined) => unknown]
 > = [
@@ -52,7 +50,6 @@ const TWINS: ReadonlyArray<
     (v) => parseOnchainOperator(v)?.npub ?? null,
   ],
 ];
-
 export const deployEnvProblems = (env: Env): ReadonlyArray<string> => {
   const target = env["VERCEL_TARGET_ENV"];
   const e2e = env["EXPO_PUBLIC_E2E"]
@@ -93,7 +90,6 @@ export const deployEnvProblems = (env: Env): ReadonlyArray<string> => {
     }),
   ];
 };
-
 const originOf = (url: string) => {
   try {
     const { origin } = new URL(url);
@@ -106,7 +102,6 @@ const originsOf = (urls: ReadonlyArray<string>) =>
   urls.length > 0
     ? urls.map(originOf).join(", ")
     : "none set, the app's recommended list";
-
 export const deployedEndpoints = (env: Env): ReadonlyArray<string> => {
   const nc = npubCashServersFromEnv(
     env["EXPO_PUBLIC_NPUB_CASH_SERVER_URL"],
@@ -124,7 +119,6 @@ export const deployedEndpoints = (env: Env): ReadonlyArray<string> => {
     `On-chain operator: ${parseOnchainOperator(env["EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB"])?.npub ?? "none, on-chain transfers hidden"}`,
   ];
 };
-
 if (
   import.meta.main &&
   (!process.argv.includes("--if-hosted") || process.env["VERCEL"])

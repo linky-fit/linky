@@ -1,12 +1,10 @@
 import { appOwnerFromMnemonic } from "@linky-fit/linksync";
 import { expect, type Page } from "@playwright/test";
-import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
+import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils";
 import * as h from "./helpers";
-
 h.test.use({ actionTimeout: 20_000 });
 const BACKDATE = 2 * 24 * 60 * 60;
 const Y = ["Y one", "Y two", "Y three"] as const;
-
 h.test(
   "a seed restore keeps the account's deleted contact, blocks and history intact",
   async ({ bootAccount: boot }) => {
@@ -70,17 +68,12 @@ h.test(
       await h.see(
         ap.getByTestId("chat-bubble").filter({ hasText: "Hi from X" }),
       );
-      await h.open(ap, `contact/${xId}/edit`);
-      await ap
-        .getByRole("banner")
-        .getByRole("button", { name: "Delete contact", exact: true })
-        .click();
+      await h.delContact(ap, xId);
       await expect.poll(() => delAt(ap, xId)).not.toBeNull();
       const deletedAt = await delAt(ap, xId);
       const fillerId = await add(ap, filler);
       for (const i of [1, 2, 3, 4]) {
-        await h.open(ap, "evolu-current-data");
-        await h.tap(ap, "Rotate messages shard");
+        await h.rotate(ap, "messages");
         await h.be(() => h.shardIndex(ap, "messages"), i);
         await h.open(ap, `chat/${fillerId}`);
         await sendWait(ap, `Filler ${i}`);

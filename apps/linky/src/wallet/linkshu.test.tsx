@@ -1,187 +1,145 @@
-import { NewProof, parseP2pkPubkey } from "@linky-fit/linkshu";
-import { encodeNpub, encodeNsec, type Pubkey } from "@linky-fit/linkstr";
+import * as LSH from "@linky-fit/linkshu";
+import * as LS from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
-import { INSPECTOR_REPORT_PATH } from "@linky-fit/linky-core/inspector/inspectorRows";
-import { linkshuCommandsAtom } from "@linky-fit/linky-core/state/linkshu/commands";
-import {
-  LinkshuNotConfigured,
-  linkshuRuntimeAtom,
-  linkshuSeedAtom,
-} from "@linky-fit/linky-core/state/linkshu/runtime";
-import {
-  sessionAtom,
-  type SessionState,
-} from "@linky-fit/linky-core/state/session/session";
-import { walletRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
-import { WalletOpQueue } from "@linky-fit/linky-core/state/wallet/opQueue";
-import { paymentsCommandsAtom } from "@linky-fit/linky-core/state/wallet/payments";
-import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
-import { makeLightningInvoice } from "@linky-fit/linky-core/testing/lightningInvoice";
-import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
+import { INSPECTOR_REPORT_PATH } from "@linky-fit/linky-core/inspector";
+import * as LK from "@linky-fit/linky-core/state/linkshu";
+import * as Sess from "@linky-fit/linky-core/state/session";
+import * as SW from "@linky-fit/linky-core/state/wallet";
+import * as T from "@linky-fit/linky-core/testing/index";
 import { Effect, Exit, Option, Result, Schema } from "effect";
 import { AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  makeTestAppRegistry,
-  openTestEvolu,
-  signedInSession,
-  testPlatformPorts,
-} from "../../test/webAppRegistry";
-
+import * as WebAp from "../../test/webAppRegistry";
 const openLinkyStore = vi.hoisted(() => vi.fn());
-vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@linky-fit/linksync/evolu")>()),
+vi.mock("@linky-fit/linksync/evolu", async (orig) => ({
+  ...(await orig<typeof import("@linky-fit/linksync/evolu")>()),
   openLinkyEvolu: () => Promise.resolve({}),
   openLinkyStore,
 }));
-
-const calls = vi.hoisted(
-  (): { order: string[]; storedCashuMnemonic: string | null } => ({
-    order: [],
-    storedCashuMnemonic: null,
-  }),
-);
-vi.mock("../platform/linkshuStorageMigration.web", () => ({
+const calls = vi.hoisted((): { order: string[]; stored: string | null } => ({
+  order: [],
+  stored: null,
+}));
+vi.mock("../platform/browserStorage.web", async (orig) => ({
+  ...(await orig<typeof import("../platform/browserStorage.web")>()),
   migrateLegacyCashuLocalState: () => calls.order.push("migrate"),
 }));
-
 const APP_MNEMONIC =
   "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 const MINT = "https://mint-a.test";
-
-const recordingPorts = () => {
-  const ports = testPlatformPorts();
-  return testPlatformPorts({
-    secrets: {
-      ...ports.secrets,
-      readCashuMnemonic: () => {
-        calls.order.push("readCashuMnemonic");
-        return Promise.resolve(calls.storedCashuMnemonic);
-      },
-      writeCashuMnemonic: (mnemonic: string) => {
-        calls.order.push("writeCashuMnemonic");
-        calls.storedCashuMnemonic = mnemonic;
-        return Promise.resolve();
-      },
-    },
-  });
-};
-
 const boot = async (
-  session: SessionState = signedInSession({ appMnemonic: APP_MNEMONIC }),
+  session: Sess.SessionState = WebAp.signedInSession({
+    appMnemonic: APP_MNEMONIC,
+  }),
 ) => {
-  openLinkyStore.mockResolvedValue(makeTestLinkyStore().store);
-  const registry = makeTestAppRegistry({ ports: recordingPorts(), session });
-  if (session._tag === "SignedIn") await openTestEvolu(registry);
-  return registry;
-};
-
-const get = <A, E>(
-  registry: AtomRegistry.AtomRegistry,
-  atom: Parameters<typeof AtomRegistry.getResult<A, E>>[1],
-) => Effect.runPromise(AtomRegistry.getResult(registry, atom));
-
-const gateMints = () => {
-  let release = () => {};
-  const opened = new Promise<void>((r) => {
-    release = r;
+  openLinkyStore.mockResolvedValue(T.makeTestLinkyStore().store);
+  const p = WebAp.testPlatformPorts();
+  const reg = WebAp.makeTestAppRegistry({
+    ports: WebAp.testPlatformPorts({
+      secrets: {
+        ...p.secrets,
+        readCashuMnemonic: () => (
+          calls.order.push("readCashuMnemonic"),
+          Promise.resolve(calls.stored)
+        ),
+        writeCashuMnemonic: (m: string) => (
+          calls.order.push("writeCashuMnemonic"),
+          (calls.stored = m),
+          Promise.resolve()
+        ),
+      },
+    }),
+    session,
   });
-  const mintFetch = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(() =>
-    opened.then(() => Promise.reject(new TypeError("Failed to fetch"))),
-  );
-  vi.stubGlobal("fetch", (input: RequestInfo | URL) =>
-    String(input) === INSPECTOR_REPORT_PATH
-      ? Promise.resolve(new Response(null, { status: 204 }))
-      : mintFetch(input),
-  );
-  return { fetch: mintFetch, release };
+  if (session._tag === "SignedIn") await WebAp.openTestEvolu(reg);
+  return reg;
 };
-
-beforeEach(() => {
-  calls.order = [];
-  calls.storedCashuMnemonic = null;
-  localStorage.clear();
-  vi.stubGlobal("__APP_VERSION__", "test");
-});
+const get = <A, E>(
+  reg: AtomRegistry.AtomRegistry,
+  atom: Parameters<typeof AtomRegistry.getResult<A, E>>[1],
+) => Effect.runPromise(AtomRegistry.getResult(reg, atom));
+beforeEach(
+  () => (
+    (calls.order = []),
+    (calls.stored = null),
+    localStorage.clear(),
+    vi.stubGlobal("__APP_VERSION__", "test")
+  ),
+);
 afterEach(() => vi.unstubAllGlobals());
-
 describe("linkshu runtime & commands", () => {
   it("migrates before resolving seed, generates mnemonic once, and fails on unreadable mnemonic", async () => {
-    const registry = await boot(signedInSession());
-    const seed = await get(registry, linkshuSeedAtom);
+    const reg = await boot(WebAp.signedInSession());
+    const seed = await get(reg, LK.linkshuSeedAtom);
     expect(calls.order).toEqual([
       "migrate",
       "readCashuMnemonic",
       "writeCashuMnemonic",
       "readCashuMnemonic",
     ]);
-
-    registry.set(sessionAtom, signedInSession({ nsec: "nsec1other" }));
-    registry.refresh(linkshuRuntimeAtom);
-    await get(registry, linkshuRuntimeAtom);
-    expect(await get(registry, linkshuSeedAtom)).toBe(seed);
+    reg.set(Sess.sessionAtom, WebAp.signedInSession({ nsec: "nsec1other" }));
+    reg.refresh(LK.linkshuRuntimeAtom);
+    await get(reg, LK.linkshuRuntimeAtom);
+    expect(await get(reg, LK.linkshuSeedAtom)).toBe(seed);
     expect(calls.order.filter((c) => c === "writeCashuMnemonic")).toEqual([
       "writeCashuMnemonic",
     ]);
-
     calls.order = [];
     const degraded = await boot({
-      ...signedInSession({ appMnemonic: APP_MNEMONIC }),
+      ...WebAp.signedInSession({ appMnemonic: APP_MNEMONIC }),
       degraded: true,
       cause: "bridge down",
       unreadable: new Set(["cashuMnemonic"]),
     });
     expect(
       await Effect.runPromiseExit(
-        AtomRegistry.getResult(degraded, linkshuSeedAtom),
+        AtomRegistry.getResult(degraded, LK.linkshuSeedAtom),
       ),
-    ).toEqual(Exit.fail(new LinkshuNotConfigured()));
+    ).toEqual(Exit.fail(new LK.LinkshuNotConfigured()));
     expect(calls.order).not.toContain("writeCashuMnemonic");
   });
-
   it("drops a concurrent wallet operation via WalletOpQueue", async () => {
     const run = Effect.runPromiseWith(
-      await get(await boot(), linkshuRuntimeAtom),
+      await get(await boot(), LK.linkshuRuntimeAtom),
     );
     let finish = () => {};
     const first = run(
-      Effect.flatMap(WalletOpQueue, (q) =>
+      Effect.flatMap(SW.WalletOpQueue, (q) =>
         q.runExclusive(
           Effect.promise(
-            () =>
-              new Promise<string>((r) => {
-                finish = () => r("first");
-              }),
+            () => new Promise<string>((r) => (finish = () => r("first"))),
           ),
         ),
       ),
     );
     const second = await run(
-      Effect.flatMap(WalletOpQueue, (q) =>
+      Effect.flatMap(SW.WalletOpQueue, (q) =>
         q.runExclusive(Effect.succeed("second")),
       ),
     );
     finish();
-    expect(second).toEqual(Option.none());
-    expect(await first).toEqual(Option.some("first"));
+    expect([second, await first]).toEqual([
+      Option.none(),
+      Option.some("first"),
+    ]);
   });
-
   it("signs P2PK receives for session npub only and does not re-run finished commands on runtime rebuild", async () => {
     const id = makeIdentity();
-    const lockTo = (pk: Pubkey) => parseP2pkPubkey(encodeNpub(pk)) ?? "";
-    const registry = await boot(
-      signedInSession({
+    const lockTo = (pk: LS.Pubkey) =>
+      LSH.parseP2pkPubkey(LS.encodeNpub(pk)) ?? "";
+    const reg = await boot(
+      WebAp.signedInSession({
         appMnemonic: APP_MNEMONIC,
-        nsec: encodeNsec(id.secretKey),
+        nsec: LS.encodeNsec(id.secretKey),
       }),
     );
-    const unmountLinkshu = registry.mount(linkshuCommandsAtom);
-    const unmountPay = registry.mount(paymentsCommandsAtom);
-    const wallet = await get(registry, walletRepositoryAtom);
+    const u1 = reg.mount(LK.linkshuCommandsAtom);
+    const u2 = reg.mount(SW.paymentsCommandsAtom);
+    const wallet = await get(reg, Sess.walletRepositoryAtom);
     await Effect.runPromise(
       wallet.proofs.write({
         insert: [
-          Schema.decodeUnknownSync(NewProof)({
+          Schema.decodeUnknownSync(LSH.NewProof)({
             mint: MINT,
             unit: "sat",
             keysetId: "00ab",
@@ -195,38 +153,41 @@ describe("linkshu runtime & commands", () => {
         ],
       }),
     );
-    const cmds = await get(registry, linkshuCommandsAtom);
-    const payCmds = await get(registry, paymentsCommandsAtom);
-    const mints = gateMints();
-    mints.release();
-
-    const own = await cmds.receiveCashuToken(
-      buildCashuToken({ mint: MINT, lockedTo: lockTo(id.pubkey) }),
+    const cmds = await get(reg, LK.linkshuCommandsAtom);
+    const payCmds = await get(reg, SW.paymentsCommandsAtom);
+    const mintFetch = vi.fn<(i: RequestInfo | URL) => Promise<Response>>(() =>
+      Promise.reject(new TypeError("Failed to fetch")),
     );
-    const other = await cmds.receiveCashuToken(
-      buildCashuToken({
-        mint: "https://mint-b.test",
-        lockedTo: lockTo(makeIdentity().pubkey),
-      }),
+    vi.stubGlobal("fetch", (i: RequestInfo | URL) =>
+      String(i) === INSPECTOR_REPORT_PATH
+        ? Promise.resolve(new Response(null, { status: 204 }))
+        : mintFetch(i),
     );
-    expect(own).toEqual(
+    expect(
+      await cmds.receiveCashuToken(
+        T.buildCashuToken({ mint: MINT, lockedTo: lockTo(id.pubkey) }),
+      ),
+    ).toEqual(
       Result.fail(expect.objectContaining({ _tag: "ReceiveDeferred" })),
     );
-    expect(other).toEqual(
-      Result.fail(expect.objectContaining({ _tag: "TokenLocked" })),
-    );
-
-    await payCmds.payLightningInvoice(makeLightningInvoice("1u"));
+    expect(
+      await cmds.receiveCashuToken(
+        T.buildCashuToken({
+          mint: "https://mint-b.test",
+          lockedTo: lockTo(makeIdentity().pubkey),
+        }),
+      ),
+    ).toEqual(Result.fail(expect.objectContaining({ _tag: "TokenLocked" })));
+    await payCmds.payLightningInvoice(T.makeLightningInvoice("1u"));
     const settle = () => new Promise((r) => setTimeout(r, 20));
     await settle();
-    const mintCalls = mints.fetch.mock.calls.length;
-
-    registry.refresh(linkshuRuntimeAtom);
-    expect(await get(registry, linkshuCommandsAtom)).not.toBe(cmds);
-    expect(await get(registry, paymentsCommandsAtom)).not.toBe(payCmds);
+    const mintCalls = mintFetch.mock.calls.length;
+    reg.refresh(LK.linkshuRuntimeAtom);
+    expect(await get(reg, LK.linkshuCommandsAtom)).not.toBe(cmds);
+    expect(await get(reg, SW.paymentsCommandsAtom)).not.toBe(payCmds);
     await settle();
-    expect(mints.fetch).toHaveBeenCalledTimes(mintCalls);
-    unmountLinkshu();
-    unmountPay();
+    expect(mintFetch).toHaveBeenCalledTimes(mintCalls);
+    u1();
+    u2();
   });
 });

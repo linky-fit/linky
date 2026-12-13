@@ -1,112 +1,36 @@
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import * as LSH from "@linky-fit/linkshu";
-import {
-  TransactionId,
-  type ContactId,
-  type TransactionRecord,
-} from "@linky-fit/linksync";
+import * as Lsync from "@linky-fit/linksync";
 import { useLiveValue } from "@linky-fit/linksync/react";
-import {
-  useAtom,
-  useAtomSet,
-  useAtomSuspense,
-  useAtomValue,
-} from "@linky-fit/linkstr-react";
-import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
-import * as ManualPay from "@linky-fit/linky-core/lib/manualPayTarget";
-import { isSpellingOf } from "@linky-fit/linky-core/lib/mintSpelling";
-import {
-  historyEntryTime,
-  type HistoryEntry,
-} from "@linky-fit/linky-core/lib/onchainTransferHistory";
-import * as OnchainLib from "@linky-fit/linky-core/lib/onchainTransfers";
-import { formatRecurringAmountText } from "@linky-fit/linky-core/lib/recurringAmount";
-import { describeRecurringInterval } from "@linky-fit/linky-core/lib/recurringPaymentDisplay";
-import {
-  readRepeatablePayment,
-  type TransactionItem,
-} from "@linky-fit/linky-core/lib/transactionHistory";
-import { useContactSummaries } from "@linky-fit/linky-core/react/contacts/useContactSummaries";
-import { useContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
-import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
-import * as Disp from "@linky-fit/linky-core/react/displayAmounts";
-import { useSendChatMessage } from "@linky-fit/linky-core/react/messages/useSendChatMessage";
-import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
-import * as Shell from "@linky-fit/linky-core/react/shell";
-import { useTransactionsRepository } from "@linky-fit/linky-core/react/useLinksync";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { useRememberFirstPayment } from "@linky-fit/linky-core/react/wallet/paymentUi";
-import * as KeypadHook from "@linky-fit/linky-core/react/wallet/useAmountInputKeypad";
-import { useContactPaymentRequest } from "@linky-fit/linky-core/react/wallet/useContactPaymentRequest";
-import { useContactPayMethod } from "@linky-fit/linky-core/react/wallet/useContactPayMethod";
-import { useContactPayments } from "@linky-fit/linky-core/react/wallet/useContactPayments";
-import { useLightningFeeProbe } from "@linky-fit/linky-core/react/wallet/useLightningFeeProbe";
-import * as OnchainHooks from "@linky-fit/linky-core/react/wallet/useOnchainTransfers";
-import * as PayDrafts from "@linky-fit/linky-core/react/wallet/usePaymentDrafts";
-import * as RecOrders from "@linky-fit/linky-core/react/wallet/useRecurringPaymentOrders";
-import { useTopupInvoice } from "@linky-fit/linky-core/react/wallet/useTopupFlow";
-import * as TxHist from "@linky-fit/linky-core/react/wallet/useTransactionHistory";
-import * as Inv from "@linky-fit/linky-core/react/wallet/useWalletInventory";
-import { usePaymentLog } from "@linky-fit/linky-core/react/wallet/useWalletStorage";
-import * as ContactsState from "@linky-fit/linky-core/state/contacts/readModel";
-import { chatSendBusyAtom } from "@linky-fit/linky-core/state/messages/chat";
-import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import * as Sess from "@linky-fit/linky-core/state/session/session";
-import * as Scan from "@linky-fit/linky-core/state/shell/scan";
-import * as CPay from "@linky-fit/linky-core/state/wallet/contactPay";
-import { defaultMintAtom } from "@linky-fit/linky-core/state/wallet/defaultMint";
-import { onchainSendPrefillAtom } from "@linky-fit/linky-core/state/wallet/onchainTransfers";
-import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
-import * as Prefs from "@linky-fit/linky-core/state/wallet/prefs";
-import { recurringPaymentPrefillAtom } from "@linky-fit/linky-core/state/wallet/recurring";
-import { formatDisplayAmountText } from "@linky-fit/linky-core/utils/displayAmounts";
-import * as Fmt from "@linky-fit/linky-core/utils/formatting";
-import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
-import { optimizeCaseInsensitiveQrPayload } from "@linky-fit/linky-core/utils/qrPayload";
-import * as RecvMethod from "@linky-fit/linky-core/utils/receiveMethod";
+import * as Links from "@linky-fit/linkstr-react";
+import { contactPictureUrl } from "@linky-fit/linky-core/lib/contacts";
+import * as LW from "@linky-fit/linky-core/lib/wallet";
+import * as RC from "@linky-fit/linky-core/react/contacts";
+import * as RM from "@linky-fit/linky-core/react/misc";
+import { useSendChatMessage } from "@linky-fit/linky-core/react/messages";
+import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile";
+import * as RW from "@linky-fit/linky-core/react/wallet";
+import * as CS from "@linky-fit/linky-core/state/contacts";
+import * as Msg from "@linky-fit/linky-core/state/messages";
+import * as Sess from "@linky-fit/linky-core/state/session";
+import * as Sh from "@linky-fit/linky-core/state/shell";
+import * as SW from "@linky-fit/linky-core/state/wallet";
+import * as U from "@linky-fit/linky-core/utils";
 import * as RP from "@linky-fit/recurring-payment";
 import * as UI from "@linky-fit/ui";
-import { Redirect } from "expo-router";
-import { memo, useCallback, useMemo, useRef, useState } from "react";
+import { memo, useCallback as cb, useMemo, useRef, useState } from "react";
 import type { Dispatch, ReactElement, ReactNode, SetStateAction } from "react";
 import { Keyboard } from "react-native";
-import { readClipboardText, useCopyText } from "../contacts/clipboard";
+import { readClipboardText, useCopyText } from "../contacts/helpers";
 import { AppScreen } from "../navigation/AppScreen";
 import * as Nav from "../navigation/navigate";
-import { routePath, upOf } from "../navigation/routes";
-import { ScanButton } from "../scan/ScanButton";
+import { ScanButton } from "../scan/ScanSheet";
 import * as H from "./hooks";
 import { OnchainTransferRow } from "./onchain/OnchainParts";
 import { ContactSummaryAvatar } from "./recurring/RecurringPaymentScreens";
-import { useLinkshuCommands } from "./useLinkshuCommands";
-
-const {
-  Amount,
-  Avatar,
-  Button,
-  ContactRow,
-  EmptyState,
-  GroupedSectionRow,
-  Icon,
-  IconButton,
-  Keypad,
-  ListRow,
-  LoadingState,
-  Notice,
-  Pill,
-  Pressable,
-  QRCode,
-  Row,
-  Section,
-  Stack,
-  Text,
-  TextField,
-  VirtualList,
-} = UI;
+const useV = Links.useAtomValue;
 const noop = () => {};
 const nil = () => null;
-const NOTE_MAX = 140;
 const NO_CHAT_UI = {
   attachedListing: null,
   chatDraft: "",
@@ -118,66 +42,31 @@ const NO_CHAT_UI = {
   triggerChatScrollToBottom: noop,
   privateImages: null,
 };
-
-const Ghost = (p: {
-  icon?: UI.IconName;
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-  testID?: string;
-  tooltip?: string;
-  alignSelf?: "flex-start" | undefined;
-}) => (
-  <Button
-    variant="ghost"
-    size="sm"
-    icon={p.icon}
-    disabled={p.disabled}
-    testID={p.testID}
-    tooltip={p.tooltip}
-    alignSelf={p.alignSelf}
-    onPress={p.onPress}
-  >
-    {p.label}
-  </Button>
-);
-const FormBox = ({ children }: { children: ReactNode }) => (
-  <Stack
-    gap="$md"
-    flexGrow={1}
-    width="100%"
-    maxWidth="$form"
-    alignSelf="center"
-    $wide={{ justifyContent: "center" }}
-  >
-    {children}
-  </Stack>
-);
-const Muted = (p: { children: ReactNode; lines?: number; testID?: string }) => (
-  <Text
-    color="$colorMuted"
-    textAlign="center"
-    {...(p.lines !== undefined ? { numberOfLines: p.lines } : {})}
-    testID={p.testID}
-  >
-    {p.children}
-  </Text>
-);
-const Err = ({ title, desc }: { title: string; desc?: string }) => (
-  <Notice tone="danger" title={title} description={desc} />
-);
+const FORM_P = {
+  gap: "$md",
+  flexGrow: 1,
+  width: "100%",
+  maxWidth: "$form",
+  alignSelf: "center",
+  $wide: { justifyContent: "center" },
+} as const;
+const R_WALLET = { kind: "wallet" } as const;
 const TargetHead = (p: {
   name: string;
   uri: string | null;
   title?: ReactNode;
+  titleText?: string | null | undefined;
   children?: ReactNode;
-}) => (
-  <Stack alignItems="center" gap="$xs">
-    <Avatar name={p.name} uri={p.uri ?? undefined} size="md" />
-    {p.title}
-    {p.children}
-  </Stack>
-);
+}) =>
+  H.ctr(
+    "$xs",
+    <UI.Avatar name={p.name} uri={p.uri ?? undefined} size="md" />,
+    p.title ??
+      (p.titleText
+        ? H.txt(p.titleText, { variant: "title", numberOfLines: 1 })
+        : null),
+    p.children,
+  );
 const QrCopy = (p: {
   value: string;
   onCopy: () => void;
@@ -186,64 +75,59 @@ const QrCopy = (p: {
   qrTestID?: string;
   tourTarget?: string;
 }) => {
-  const { t } = useTranslation();
-  const target = UI.useTourTarget(p.tourTarget);
+  const { t } = RM.useTranslation();
+  const ref = UI.useTourTarget(p.tourTarget);
   const qr = (
-    <QRCode
+    <UI.QRCode
       testID={p.qrTestID}
       value={p.value}
       accessibilityLabel={t("copy")}
       onPress={p.onCopy}
     />
   );
-  return (
-    <Stack gap="$lg">
-      {p.tourTarget ? <Stack ref={target}>{qr}</Stack> : qr}
-      {p.label ? (
-        <Text variant="label" color="$colorSubtle" textAlign="center">
-          {p.label}
-        </Text>
-      ) : null}
-      <Button
-        variant={p.secondary ? "secondary" : undefined}
-        icon="Copy"
-        testID="topup-invoice-copy"
-        onPress={p.onCopy}
-      >
-        {t("copy")}
-      </Button>
-    </Stack>
+  return H.col(
+    "$lg",
+    p.tourTarget ? <UI.Stack ref={ref}>{qr}</UI.Stack> : qr,
+    p.label &&
+      H.txt(p.label, {
+        variant: "label",
+        color: "$colorSubtle",
+        textAlign: "center",
+      }),
+    H.btn(t("copy"), p.onCopy, {
+      variant: p.secondary ? "secondary" : undefined,
+      icon: "Copy",
+      testID: "topup-invoice-copy",
+    }),
   );
 };
-
 export function UnitCyclePressable(p: {
   children: ReactNode;
   cycles?: boolean | undefined;
   accessibilityLabel?: string | undefined;
   testID?: string | undefined;
 }) {
-  const { t } = useTranslation();
+  const { t } = RM.useTranslation();
   const { allowedDisplayCurrencies, cycleDisplayCurrency } =
-    Disp.useDisplayCurrencyCycle();
+    RM.useDisplayCurrencyCycle();
   const frame = {
     alignSelf: "center",
     maxWidth: "100%",
     "aria-label": p.accessibilityLabel,
     testID: p.testID,
   } as const;
-  if (!(p.cycles ?? true) || allowedDisplayCurrencies.length <= 1)
-    return <Stack {...frame}>{p.children}</Stack>;
-  return (
-    <Pressable
+  return !(p.cycles ?? true) || allowedDisplayCurrencies.length <= 1 ? (
+    <UI.Stack {...frame}>{p.children}</UI.Stack>
+  ) : (
+    <UI.Pressable
       {...frame}
       tooltip={t("unitCycleAction")}
       onPress={cycleDisplayCurrency}
     >
       {p.children}
-    </Pressable>
+    </UI.Pressable>
   );
 }
-
 export function DisplayAmount(p: {
   amount: number | string;
   cycles?: boolean | undefined;
@@ -253,19 +137,20 @@ export function DisplayAmount(p: {
   accessibilityLabel?: string | undefined;
   testID?: string | undefined;
 }) {
-  const { lang } = useTranslation();
-  const { formatDisplayedAmountParts } = Disp.useDisplayAmounts();
+  const { lang } = RM.useTranslation();
+  const { formatDisplayedAmountParts } = RM.useDisplayAmounts();
   const typed = p.typedValue ?? null;
   let amt: { value: string; unit?: string };
-  if (typeof p.amount === "string") {
-    amt = { value: p.amount };
-  } else {
+  if (typeof p.amount === "string") amt = { value: p.amount };
+  else {
     const parts = formatDisplayedAmountParts(p.amount);
-    const num =
-      typed === null
-        ? `${parts.approxPrefix}${parts.amountText}`
-        : `${Number(typed) > 0 ? parts.approxPrefix : ""}${lang === "en" ? typed : typed.replace(".", ",")}`;
-    amt = { value: num, unit: parts.unitLabel };
+    amt = {
+      value:
+        typed === null
+          ? `${parts.approxPrefix}${parts.amountText}`
+          : `${Number(typed) > 0 ? parts.approxPrefix : ""}${lang === "en" ? typed : typed.replace(".", ",")}`,
+      unit: parts.unitLabel,
+    };
   }
   return (
     <UnitCyclePressable
@@ -273,63 +158,58 @@ export function DisplayAmount(p: {
       accessibilityLabel={p.accessibilityLabel}
       testID={p.testID}
     >
-      <Amount {...amt} caption={p.caption} size={p.size ?? "md"} />
+      <UI.Amount {...amt} caption={p.caption} size={p.size ?? "md"} />
     </UnitCyclePressable>
   );
 }
-
 export function PaymentNoteInput(p: {
   disabled?: boolean;
   maxLength?: number;
   onChange: (v: string) => void;
   value: string;
 }) {
-  const { t } = useTranslation();
-  return (
-    <TextField
-      testID="payment-note"
-      label={t("paymentNoteLabel")}
-      hideLabel
-      placeholder={t("paymentNotePlaceholder")}
-      value={p.value}
-      onChangeText={p.onChange}
-      maxLength={Math.min(p.maxLength ?? NOTE_MAX, NOTE_MAX)}
-      textAlign="center"
-      borderRadius="$pill"
-      autoComplete="off"
-      autoCapitalize="sentences"
-      enterKeyHint="done"
-      disabled={p.disabled}
-    />
-  );
+  const { t } = RM.useTranslation();
+  return H.field(t("paymentNoteLabel"), p.value, p.onChange, {
+    testID: "payment-note",
+    hideLabel: true,
+    placeholder: t("paymentNotePlaceholder"),
+    maxLength: Math.min(p.maxLength ?? 140, 140),
+    textAlign: "center",
+    borderRadius: "$pill",
+    autoComplete: "off",
+    autoCapitalize: "sentences",
+    enterKeyHint: "done",
+    disabled: p.disabled,
+  });
 }
-
 export function AmountKeypad(p: {
   amount: string;
-  input: KeypadHook.AmountInput;
+  input: RW.AmountInput;
   disabled?: boolean;
   below?: ReactNode;
 }) {
-  const { t } = useTranslation();
-  const { displayUnit } = Disp.useDisplayAmounts();
+  const { t } = RM.useTranslation();
+  const { displayUnit } = RM.useDisplayAmounts();
   return (
     <>
-      <Stack
-        flexGrow={1}
-        justifyContent="center"
-        gap="$md"
-        $wide={{ flexGrow: 0 }}
-      >
-        <Stack testID="amount-display" paddingVertical="$xl">
+      {H.col(
+        {
+          flexGrow: 1,
+          justifyContent: "center",
+          gap: "$md",
+          $wide: { flexGrow: 0 },
+        },
+        H.col(
+          { testID: "amount-display", paddingVertical: "$xl" },
           <DisplayAmount
             amount={H.parsePositiveSat(p.amount)}
             typedValue={p.input.inputDisplayValue}
             size="lg"
-          />
-        </Stack>
-        {p.below}
-      </Stack>
-      <Keypad
+          />,
+        ),
+        p.below,
+      )}
+      <UI.Keypad
         accessibilityLabel={`${t("payAmount")} (${displayUnit})`}
         decimal={p.input.decimalKeyEnabled}
         disabled={p.disabled}
@@ -343,68 +223,62 @@ export function AmountKeypad(p: {
     </>
   );
 }
-
-function AvailableBtn(p: {
-  balance: number;
-  onFill: () => void;
-  alignSelf?: "flex-start";
-}) {
-  const { t } = useTranslation();
-  const label = `${t("availablePrefix")} ${Disp.useDisplayAmounts().formatDisplayedAmountText(p.balance)}`;
-  return (
-    <Ghost
-      label={label}
-      disabled={p.balance <= 0}
-      alignSelf={p.alignSelf}
-      onPress={p.onFill}
-    />
+const AvailBtn = (p: { bal: number; onFill: () => void; left?: boolean }) => {
+  const { t } = RM.useTranslation();
+  return H.gbtn(
+    `${t("availablePrefix")} ${RM.useDisplayAmounts().formatDisplayedAmountText(p.bal)}`,
+    p.onFill,
+    {
+      disabled: p.bal <= 0,
+      alignSelf: p.left ? "flex-start" : undefined,
+    },
   );
-}
-
-function FeeHint({ amountSat }: { amountSat: number }) {
-  const { lang, t } = useTranslation();
+};
+function FeeHint({ sat }: { sat: number }) {
+  const { lang, t } = RM.useTranslation();
   const mint = LSH.planSendMint({
-    balances: Inv.useWalletInventory().balances.perMint,
-    amount: amountSat,
-    isPreferredMint: isSpellingOf(useAtomValue(defaultMintAtom)),
+    balances: RW.useWalletInventory().balances.perMint,
+    amount: sat,
+    isPreferredMint: LW.isSpellingOf(useV(SW.defaultMintAtom)),
   });
-  const fee = useLightningFeeProbe(
-    useLinkshuCommands()?.probeLightningFee ?? null,
+  const fee = RW.useLightningFeeProbe(
+    H.useLinkshuCommands()?.probeLightningFee ?? null,
     mint,
   );
   if (typeof fee === "string") return null;
-  const txt = formatDisplayAmountText(
-    Math.ceil((amountSat * fee.percent) / 100),
-    { displayCurrency: "sat", fiatRates: null, lang },
-  );
-  return (
-    <Text
-      variant="caption"
-      color="$colorMuted"
-      textAlign="center"
-      testID="lightning-fee-hint"
-    >
-      {t("payLightningFeeHint").replace("{fee}", txt)}
-    </Text>
-  );
+  const s = U.formatDisplayAmountText(Math.ceil((sat * fee.percent) / 100), {
+    displayCurrency: "sat",
+    fiatRates: null,
+    lang,
+  });
+  return H.cap(H.sub(t("payLightningFeeHint"), s), {
+    center: true,
+    testID: "lightning-fee-hint",
+  });
 }
-
-function LnurlNotices(p: {
-  error: string | null;
-  loading: boolean;
-  preview: LSH.LnurlPayPreview | null;
-}) {
-  const { t } = useTranslation();
-  if (p.loading) return <LoadingState label={t("lnurlPayLoading")} />;
-  if (p.error) return <Err title={t("lnurlPayLoadFailed")} desc={p.error} />;
-  if (
-    !p.preview?.description ||
-    p.preview.minSendableSat !== p.preview.maxSendableSat
-  )
-    return null;
-  return <Muted lines={2}>{p.preview.description}</Muted>;
-}
-
+const lnurlNotice = (
+  ln:
+    | {
+        error: string | null;
+        loading: boolean;
+        preview: LSH.LnurlPayPreview | null;
+      }
+    | undefined,
+  t: Translate,
+) =>
+  !ln
+    ? null
+    : ln.loading
+      ? H.loading(t("lnurlPayLoading"))
+      : ln.error
+        ? H.notice(t("lnurlPayLoadFailed"), "danger", { description: ln.error })
+        : ln.preview?.description &&
+            ln.preview.minSendableSat === ln.preview.maxSendableSat
+          ? H.muted(ln.preview.description, {
+              textAlign: "center",
+              numberOfLines: 2,
+            })
+          : null;
 function PayPanel(p: {
   amount: string;
   feeHint?: boolean;
@@ -415,270 +289,247 @@ function PayPanel(p: {
     | { maxLength: number; onChange: (v: string) => void; value: string }
     | undefined;
   notices?: ReactNode;
+  lnurl?: ReturnType<typeof H.useLnurlTargetPreview> | undefined;
   onAmountChange: Dispatch<SetStateAction<string>>;
   onSubmit: () => Promise<void>;
   submitDisabled: boolean;
-  blockedReason?: string | null;
   submitIcon?: UI.IconName;
   submitLabel?: string;
   tourTarget?: string;
 }) {
-  const { t } = useTranslation();
-  const input = KeypadHook.useAmountInputKeypad({
+  const { t } = RM.useTranslation();
+  const input = RW.useAmountInputKeypad({
     amount: p.amount,
     onAmountChange: p.onAmountChange,
-    displayAmounts: Disp.useDisplayAmounts(),
+    displayAmounts: RM.useDisplayAmounts(),
     readClipboardText,
   });
   const send = H.useSingleFlight(p.onSubmit);
-  const target = UI.useTourTarget(p.tourTarget);
+  const ref = UI.useTourTarget(p.tourTarget);
   const sat = H.parsePositiveSat(p.amount);
   const blocked =
-    p.blockedReason ??
+    p.lnurl?.rangeError ??
     (p.maxSat !== undefined && sat > p.maxSat
       ? t("payInsufficient")
       : undefined);
-  return (
-    <FormBox>
-      {p.header}
-      {p.notices}
-      <Stack ref={target} gap="$md" flexGrow={1} $wide={{ flexGrow: 0 }}>
-        <AmountKeypad
-          amount={p.amount}
-          input={input}
-          disabled={p.busy || send.busy}
-          below={
-            <>
-              <Stack minHeight={32} justifyContent="center" alignItems="center">
-                {blocked ? (
-                  <Text
-                    variant="caption"
-                    bold
-                    color="$danger"
-                    textAlign="center"
-                    numberOfLines={2}
-                    testID="payment-blocked-reason"
-                  >
-                    {blocked}
-                  </Text>
-                ) : p.feeHint && sat > 0 ? (
-                  <FeeHint amountSat={sat} />
-                ) : null}
-              </Stack>
-              {p.note ? <PaymentNoteInput {...p.note} /> : null}
-            </>
-          }
-        />
-        <Button
-          icon={p.submitIcon ?? "HandCoins"}
-          loading={p.busy || send.busy}
-          disabled={p.busy || send.busy || p.submitDisabled}
-          tooltip={blocked}
-          testID="pay-send"
-          onPress={() => void send.run()}
-        >
-          {p.submitLabel ?? t("paySend")}
-        </Button>
-      </Stack>
-    </FormBox>
+  const busy = p.busy || send.busy;
+  return H.col(
+    FORM_P,
+    p.header,
+    p.notices,
+    lnurlNotice(p.lnurl, t),
+    <UI.Stack ref={ref} gap="$md" flexGrow={1} $wide={{ flexGrow: 0 }}>
+      <AmountKeypad
+        amount={p.amount}
+        input={input}
+        disabled={busy}
+        below={
+          <>
+            {H.col(
+              { minHeight: 32, justifyContent: "center", alignItems: "center" },
+              blocked ? (
+                H.txt(blocked, {
+                  variant: "caption",
+                  bold: true,
+                  color: "$danger",
+                  textAlign: "center",
+                  numberOfLines: 2,
+                  testID: "payment-blocked-reason",
+                })
+              ) : p.feeHint && sat > 0 ? (
+                <FeeHint sat={sat} />
+              ) : null,
+            )}
+            {p.note && <PaymentNoteInput {...p.note} />}
+          </>
+        }
+      />
+      {H.btn(p.submitLabel ?? t("paySend"), send.run, {
+        icon: p.submitIcon ?? "HandCoins",
+        loading: busy,
+        disabled: busy || p.submitDisabled,
+        tooltip: blocked,
+        testID: "pay-send",
+      })}
+    </UI.Stack>,
   );
 }
-
 export function WalletHome() {
   const topupRef = UI.useTourTarget("wallet-topup");
   const sendRef = UI.useTourTarget("wallet-send");
-  const { t } = useTranslation();
-  const { formatDisplayedAmountText } = Disp.useDisplayAmounts();
+  const { t } = RM.useTranslation();
+  const fmt = RM.useDisplayAmounts().formatDisplayedAmountText;
   const { push } = Nav.useNavigate();
-  const scan = useAtomValue(Scan.scanCommandsAtom);
-  const scanIsOpen = useAtomValue(Scan.scanIsOpenAtom);
-  const { deferredReceives, loaded } = Inv.useWalletInventory();
-  const { cashuTotalBalance } = Inv.useWalletBalance(
-    useAtomValue(platformAtom).config.mainMintUrl,
+  const scan = useV(Sh.scanCommandsAtom);
+  const scanOpen = useV(Sh.scanIsOpenAtom);
+  const { deferredReceives, loaded } = RW.useWalletInventory();
+  const { cashuTotalBalance } = RW.useWalletBalance(
+    useV(Sess.platformAtom).config.mainMintUrl,
   );
-  const pendingOnchain = OnchainLib.unfinishedOnchainTransfers(
-    OnchainHooks.useOnchainTransfers(),
+  const pendingOnchain = LW.unfinishedOnchainTransfers(
+    RW.useOnchainTransfers(),
   );
-  const pendingTotal = deferredReceives.reduce(
-    (s, { amount }) => s + amount,
-    0,
-  );
+  const pendTotal = deferredReceives.reduce((s, { amount }) => s + amount, 0);
   const mints = [
-    ...new Set(deferredReceives.map(({ mint }) => normalizeMintUrl(mint))),
+    ...new Set(deferredReceives.map(({ mint }) => U.normalizeMintUrl(mint))),
   ];
-  return (
-    <Stack flexGrow={1} gap="$xxl" justifyContent="space-between">
-      <Stack gap="$xxl">
-        <Stack alignItems="center" gap="$xs" paddingTop="$xxl">
-          {loaded ? (
-            <DisplayAmount
-              amount={cashuTotalBalance}
-              accessibilityLabel={t("cashuBalance")}
-              size="xl"
-              testID="wallet-balance"
-            />
-          ) : (
-            <LoadingState label={t("cashuBalance")} />
-          )}
-          {deferredReceives.length > 0 ? (
-            <Pill
-              testID="wallet-pending"
-              tone="warning"
-              leading={<Icon name="Clock" size="sm" color="$warningText" />}
-              label={t("mintPendingAmount").replace(
-                "{amount}",
-                formatDisplayedAmountText(pendingTotal),
-              )}
-              onPress={() =>
-                push(
-                  mints.length === 1 && mints[0] !== undefined
-                    ? { kind: "mint", id: mints[0] }
-                    : { kind: "mints" },
-                )
-              }
-            />
-          ) : null}
-          <Ghost
-            icon="History"
-            testID="wallet-history-button"
-            label={t("walletHistory")}
-            onPress={() => push({ kind: "walletHistory" })}
+  const btns: ReadonlyArray<
+    readonly [UI.IconName, string, typeof topupRef, string, () => void, boolean]
+  > = [
+    [
+      "ArrowDownRight",
+      "wallet-receive",
+      topupRef,
+      t("walletReceive"),
+      () => push({ kind: "topup" }),
+      false,
+    ],
+    [
+      "ArrowUpRight",
+      "wallet-send",
+      sendRef,
+      t("walletSend"),
+      () => void scan?.read().openWalletScan(),
+      !scan || scanOpen,
+    ],
+  ];
+  return H.col(
+    { flexGrow: 1, gap: "$xxl", justifyContent: "space-between" },
+    H.col(
+      "$xxl",
+      H.col(
+        { alignItems: "center", gap: "$xs", paddingTop: "$xxl" },
+        loaded ? (
+          <DisplayAmount
+            amount={cashuTotalBalance}
+            accessibilityLabel={t("cashuBalance")}
+            size="xl"
+            testID="wallet-balance"
           />
-        </Stack>
-        {pendingOnchain.length > 0 ? (
-          <Section grouped title={t("onchainTransfersInProgress")}>
-            {pendingOnchain.map((tr) => (
-              <OnchainTransferRow key={tr.id} transfer={tr} />
-            ))}
-          </Section>
-        ) : null}
-      </Stack>
-      <Row gap="$sm">
-        {[
-          {
-            icon: "ArrowDownRight" as const,
-            id: "wallet-receive",
-            ref: topupRef,
-            label: t("walletReceive"),
-            onPress: () => push({ kind: "topup" }),
-            disabled: false,
-          },
-          {
-            icon: "ArrowUpRight" as const,
-            id: "wallet-send",
-            ref: sendRef,
-            label: t("walletSend"),
-            onPress: () => scan?.read().openWalletScan(),
-            disabled: scan === null || scanIsOpen,
-          },
-        ].map((b) => (
-          <Button
-            key={b.id}
-            flex={1}
-            icon={b.icon}
-            minHeight="$controlLg"
-            borderRadius="$pill"
-            testID={b.id}
-            ref={b.ref}
-            onPress={b.onPress}
-            disabled={b.disabled}
-          >
-            {b.label}
-          </Button>
-        ))}
-      </Row>
-    </Stack>
+        ) : (
+          H.loading(t("cashuBalance"))
+        ),
+        deferredReceives.length > 0 &&
+          H.pill(H.sub(t("mintPendingAmount"), fmt(pendTotal)), "warning", {
+            size: undefined,
+            testID: "wallet-pending",
+            leading: <UI.Icon name="Clock" size="sm" color="$warningText" />,
+            onPress: () =>
+              push(
+                mints.length === 1 && mints[0] !== undefined
+                  ? { kind: "mint", id: mints[0] }
+                  : { kind: "mints" },
+              ),
+          }),
+        H.gbtn(t("walletHistory"), () => push({ kind: "walletHistory" }), {
+          icon: "History",
+          testID: "wallet-history-button",
+        }),
+      ),
+      pendingOnchain.length > 0 &&
+        H.sec(
+          { grouped: true, title: t("onchainTransfersInProgress") },
+          ...pendingOnchain.map((tr) => (
+            <OnchainTransferRow key={tr.id} transfer={tr} />
+          )),
+        ),
+    ),
+    H.row(
+      "$sm",
+      ...btns.map(([icon, id, ref, label, onPress, disabled]) => (
+        <UI.Button
+          key={id}
+          flex={1}
+          icon={icon}
+          minHeight="$controlLg"
+          borderRadius="$pill"
+          testID={id}
+          ref={ref}
+          onPress={onPress}
+          disabled={disabled}
+        >
+          {label}
+        </UI.Button>
+      )),
+    ),
   );
 }
-
-const useContactsList = () => useAtomValue(ContactsState.contactsAtom);
+const useContactsList = () => useV(CS.contactsAtom);
 type Contact = ReturnType<typeof useContactsList>[number];
 const contactIdOf = (c: Contact) => c.id;
 const CONTACT_PAY_ROUTE = { kind: "contactPay" } as const;
-
 export function ContactPayScreen() {
-  const { t } = useTranslation();
+  const { t } = RM.useTranslation();
   const route = Nav.useRoute("contactPay");
   const contacts = useContactsList();
-  const loaded = useAtomValue(ContactsState.contactsLoadedAtom);
+  const loaded = useV(CS.contactsLoadedAtom);
   const contact = Nav.useRouteItem(
     "contactPay",
     "id",
     loaded ? contacts : null,
     contactIdOf,
   );
-  const balance = H.useLoadedBalance();
-  if (route === null || contact._tag === "NotFound")
-    return (
-      <Redirect
-        href={routePath((route && upOf(route)) ?? { kind: "contacts" })}
+  const bal = H.useLoadedBalance();
+  return H.itemScreen(
+    route,
+    { kind: "contacts" },
+    contact._tag === "NotFound",
+    contact._tag === "Found" && bal ? (
+      <PayContact
+        key={contact.value.id}
+        contact={contact.value}
+        bal={bal.cashuBalance}
+        max={bal.cashuBalanceAfterMelt}
       />
-    );
-  return (
-    <AppScreen route={route}>
-      {contact._tag === "Loading" || balance === null ? (
-        <LoadingState label={t("loading")} />
-      ) : (
-        <PayContact
-          key={contact.value.id}
-          contact={contact.value}
-          cashuBalance={balance.cashuBalance}
-          cashuBalanceAfterMelt={balance.cashuBalanceAfterMelt}
-        />
-      )}
-    </AppScreen>
+    ) : null,
+    t("loading"),
   );
 }
-
 function PayContact({
   contact,
-  cashuBalance,
-  cashuBalanceAfterMelt,
+  bal,
+  max,
 }: {
   contact: Contact;
-  cashuBalance: number;
-  cashuBalanceAfterMelt: number;
+  bal: number;
+  max: number;
 }) {
-  const { t } = useTranslation();
+  const { t } = RM.useTranslation();
   const { push } = Nav.useNavigate();
-  const setStatus = Shell.useSetStatus();
+  const setStatus = RM.useSetStatus();
   const offerMove = H.useMintMoveOffer();
-  const walletOpRunning = useAtomValue(walletOpRunningAtom);
-  const payWithCashuEnabled = useAtomValue(Prefs.payWithCashuEnabledAtom);
-  const intent = useAtomValue(CPay.contactPaymentIntentAtom);
-  const [method, setMethod] = useAtom(CPay.contactPayMethodAtom);
-  const [payAmount, setPayAmount] = useAtom(CPay.payAmountAtom);
-  const setLnTarget = useAtomSet(CPay.lnAddressPayTargetAtom);
-  const { setLnAddressPay } = PayDrafts.useLnAddressPayDraft();
+  const busy = useV(SW.walletOpRunningAtom);
+  const cashuOn = useV(SW.payWithCashuEnabledAtom);
+  const intent = useV(SW.contactPaymentIntentAtom);
+  const [method, setMethod] = Links.useAtom(SW.contactPayMethodAtom);
+  const [amt, setAmt] = Links.useAtom(SW.payAmountAtom);
+  const setLnTarget = Links.useAtomSet(SW.lnAddressPayTargetAtom);
+  const { setLnAddressPay } = RW.useLnAddressPayDraft();
   const [note, setNote] = useState("");
   const ln = (contact.lnAddress ?? "").trim();
-  const npub = normalizeNpubIdentifier(contact.npub ?? "");
-  const pic = contactPictureUrl(npub, useNostrPictureByNpub());
-
-  useContactPayMethod({
-    payWithCashuEnabled,
+  const npub = U.normalizeNpubIdentifier(contact.npub ?? "");
+  const pic = contactPictureUrl(npub, RC.useNostrPictureByNpub());
+  RW.useContactPayMethod({
+    payWithCashuEnabled: cashuOn,
     routeKind: "contactPay",
     selectedContactLnAddress: ln,
     selectedContactNpub: npub ?? "",
     setContactPayMethod: setMethod,
   });
-  const { paySelectedContact } = useContactPayments({
-    ...Shell.usePaidOverlayCommands(),
-    cashuBalance,
+  const { paySelectedContact } = RW.useContactPayments({
+    ...RM.usePaidOverlayCommands(),
+    cashuBalance: bal,
     contactPayMethod: method,
     contacts: useContactsList(),
     formatDisplayedAmountParts:
-      Disp.useDisplayAmounts().formatDisplayedAmountParts,
+      RM.useDisplayAmounts().formatDisplayedAmountParts,
     getBankPaymentOfferForSettlement: nil,
     isBankPaymentOfferCanceled: () => false,
-    openChat: (id: ContactId) => push({ kind: "chat", id }),
-    openLnAddressPay: (lnAddress) => {
-      setLnTarget(lnAddress);
-      push({ kind: "lnAddressPay" });
-    },
-    payAmount,
-    pushToast: Shell.usePushToast(),
-    rememberFirstPayment: useRememberFirstPayment(),
+    openChat: (id: Lsync.ContactId) => push({ kind: "chat", id }),
+    openLnAddressPay: (a) => (setLnTarget(a), push({ kind: "lnAddressPay" })),
+    payAmount: amt,
+    pushToast: RM.usePushToast(),
+    rememberFirstPayment: RW.useRememberFirstPayment(),
     reportShortfall: (s) =>
       s._tag === "NeedsMintMove"
         ? offerMove(s)
@@ -689,173 +540,139 @@ function PayContact({
     setLnAddressPay,
     setStatus,
     t,
-    walletOpRunning,
+    walletOpRunning: busy,
   });
-
-  const canCashu = payWithCashuEnabled && Boolean(npub);
-  const showToggle = canCashu && Boolean(ln);
-  const payMethod =
+  const canCashu = cashuOn && Boolean(npub);
+  const showTog = canCashu && Boolean(ln);
+  const pm =
     method === "lightning" || method === "cashu"
       ? method
       : canCashu
         ? "cashu"
         : "lightning";
-  const lnActive = payMethod === "lightning" && ln !== "";
-  const validAmount = H.parsePositiveSat(payAmount);
-  const lnurl = H.useLnurlTargetPreview(
-    lnActive ? ln : "",
-    validAmount,
-    setPayAmount,
-  );
+  const lnOn = pm === "lightning" && ln !== "";
+  const sat = H.parsePositiveSat(amt);
+  const lnurl = H.useLnurlTargetPreview(lnOn ? ln : "", sat, setAmt);
   if (intent === "request")
-    return <RequestContact contact={contact} pictureUrl={pic} />;
-
-  const noteInput =
-    !lnActive || lnurl.commentAllowed > 0
+    return <RequestContact contact={contact} pic={pic} />;
+  const noteIn =
+    !lnOn || lnurl.commentAllowed > 0
       ? {
-          maxLength: lnActive ? lnurl.commentAllowed : Number.MAX_SAFE_INTEGER,
+          maxLength: lnOn ? lnurl.commentAllowed : Number.MAX_SAFE_INTEGER,
           onChange: setNote,
           value: note,
         }
       : undefined;
-  const invalid =
-    (payMethod === "lightning" ? !ln : !canCashu) ||
-    validAmount <= 0 ||
-    validAmount > cashuBalanceAfterMelt ||
+  const bad =
+    (pm === "lightning" ? !ln : !canCashu) ||
+    sat <= 0 ||
+    sat > max ||
     lnurl.blocked;
-  const methodLabel = payMethod === "lightning" ? "Lightning" : "Cashu";
+  const mLbl = pm === "lightning" ? "Lightning" : "Cashu";
+  const title =
+    contact.name || showTog
+      ? H.row(
+          "$xs",
+          contact.name &&
+            H.txt(contact.name, {
+              variant: "title",
+              numberOfLines: 1,
+              flexShrink: 1,
+            }),
+          H.ibtn(
+            pm === "lightning" ? "Zap" : "Bean",
+            mLbl,
+            () => setMethod(pm === "lightning" ? "cashu" : "lightning"),
+            {
+              testID: "contact-pay-method",
+              size: "sm",
+              variant: showTog ? "secondary" : "ghost",
+              disabled: !showTog,
+              tooltip: showTog ? mLbl : undefined,
+            },
+          ),
+        )
+      : null;
+  const notices = (
+    <>
+      {pm === "cashu" && !cashuOn && H.notice(t("payWithCashuDisabled"))}
+      {pm === "cashu" && !npub && H.notice(t("chatMissingContactNpub"))}
+      {pm === "lightning" && !ln && H.notice(t("payMissingLn"))}
+    </>
+  );
   return (
     <PayPanel
       tourTarget="pay-step3"
-      amount={payAmount}
-      feeHint={lnActive}
-      maxSat={cashuBalanceAfterMelt}
-      busy={walletOpRunning}
+      amount={amt}
+      feeHint={lnOn}
+      maxSat={max}
+      busy={busy}
       header={
-        <TargetHead
-          name={contact.name ?? ""}
-          uri={pic}
-          title={
-            contact.name || showToggle ? (
-              <Row gap="$xs">
-                {contact.name ? (
-                  <Text variant="title" numberOfLines={1} flexShrink={1}>
-                    {contact.name}
-                  </Text>
-                ) : null}
-                <IconButton
-                  icon={payMethod === "lightning" ? "Zap" : "Bean"}
-                  accessibilityLabel={methodLabel}
-                  testID="contact-pay-method"
-                  size="sm"
-                  variant={showToggle ? "secondary" : "ghost"}
-                  disabled={!showToggle}
-                  tooltip={showToggle ? methodLabel : undefined}
-                  onPress={() =>
-                    setMethod(payMethod === "lightning" ? "cashu" : "lightning")
-                  }
-                />
-              </Row>
-            ) : null
-          }
-        >
-          <AvailableBtn
-            balance={cashuBalance}
-            onFill={() => setPayAmount(String(cashuBalance))}
-          />
+        <TargetHead name={contact.name ?? ""} uri={pic} title={title}>
+          <AvailBtn bal={bal} onFill={() => setAmt(String(bal))} />
         </TargetHead>
       }
-      note={noteInput}
-      notices={
-        <>
-          {payMethod === "cashu" && !payWithCashuEnabled ? (
-            <Err title={t("payWithCashuDisabled")} />
-          ) : null}
-          {payMethod === "cashu" && !npub ? (
-            <Err title={t("chatMissingContactNpub")} />
-          ) : null}
-          {payMethod === "lightning" && !ln ? (
-            <Err title={t("payMissingLn")} />
-          ) : null}
-          {lnActive ? (
-            <LnurlNotices
-              error={lnurl.error}
-              loading={lnurl.loading}
-              preview={lnurl.preview}
-            />
-          ) : null}
-        </>
-      }
-      onAmountChange={setPayAmount}
+      note={noteIn}
+      notices={notices}
+      lnurl={lnOn ? lnurl : undefined}
+      onAmountChange={setAmt}
       onSubmit={() =>
-        paySelectedContact({ note: noteInput ? note.trim() || null : null })
+        paySelectedContact({ note: noteIn ? note.trim() || null : null })
       }
-      submitDisabled={invalid}
-      blockedReason={lnurl.rangeError}
+      submitDisabled={bad}
     />
   );
 }
-
 function RequestContact({
   contact,
-  pictureUrl,
+  pic,
 }: {
   contact: Contact;
-  pictureUrl: string | null;
+  pic: string | null;
 }) {
-  const { t } = useTranslation();
+  const { t } = RM.useTranslation();
   const { replace } = Nav.useNavigate();
-  const setStatus = Shell.useSetStatus();
-  const [payAmount, setPayAmount] = useAtom(CPay.payAmountAtom);
+  const setStatus = RM.useSetStatus();
+  const [amt, setAmt] = Links.useAtom(SW.payAmountAtom);
   const [note, setNote] = useState("");
-  const chatWrites = useAtomSuspense(chatWritesAtom).value;
-  const [chatSendIsBusy, setChatSendIsBusy] = useAtom(chatSendBusyAtom);
+  const [busy, setBusy] = Links.useAtom(Msg.chatSendBusyAtom);
   const sendChatMessage = useSendChatMessage({
     ...NO_CHAT_UI,
-    ...chatWrites,
-    chatSendIsBusy,
-    currentNsec: useAtomValue(Sess.currentNsecAtom),
+    ...Links.useAtomSuspense(Msg.chatWritesAtom).value,
+    chatSendIsBusy: busy,
+    currentNsec: useV(Sess.currentNsecAtom),
     route: CONTACT_PAY_ROUTE,
     selectedContact: contact,
-    setChatSendIsBusy,
+    setChatSendIsBusy: setBusy,
     setStatus,
     t,
   });
-  const requested = useRef(false);
-  const requestContact = useContactPaymentRequest({
-    currentNpub: useAtomValue(Sess.currentNpubAtom),
-    leaveTo: (kind, id) => {
-      requested.current = true;
-      replace({ kind, id });
-    },
-    logPaymentEvent: usePaymentLog().logPaymentEvent,
-    mainMintUrl: useAtomValue(platformAtom).config.mainMintUrl,
-    payAmount,
+  const req = useRef(false);
+  const requestContact = RW.useContactPaymentRequest({
+    currentNpub: useV(Sess.currentNpubAtom),
+    leaveTo: (kind, id) => ((req.current = true), replace({ kind, id })),
+    logPaymentEvent: RW.usePaymentLog().logPaymentEvent,
+    mainMintUrl: useV(Sess.platformAtom).config.mainMintUrl,
+    payAmount: amt,
     contactId: contact.id,
     selectedContact: contact,
     sendChatMessage,
     setStatus,
     t,
   });
-  const npub = normalizeNpubIdentifier(contact.npub ?? "");
+  const npub = U.normalizeNpubIdentifier(contact.npub ?? "");
   return (
     <PayPanel
       tourTarget="pay-step3"
-      amount={payAmount}
-      busy={chatSendIsBusy}
+      amount={amt}
+      busy={busy}
       header={
         <TargetHead
           name={contact.name ?? ""}
-          uri={pictureUrl}
-          title={
-            contact.name ? (
-              <Text variant="title" numberOfLines={1}>
-                {contact.name}
-              </Text>
-            ) : null
-          }
+          uri={pic}
+          titleText={contact.name}
         >
-          <Muted>{t("requestPaymentHint")}</Muted>
+          {H.muted(t("requestPaymentHint"), { textAlign: "center" })}
         </TargetHead>
       }
       note={{
@@ -863,87 +680,74 @@ function RequestContact({
         onChange: setNote,
         value: note,
       }}
-      notices={npub ? null : <Err title={t("chatMissingContactNpub")} />}
-      onAmountChange={setPayAmount}
-      onSubmit={async () => {
-        if (!requested.current)
-          await requestContact({ note: note.trim() || null });
-      }}
-      submitDisabled={!npub || H.parsePositiveSat(payAmount) <= 0}
+      notices={npub ? null : H.notice(t("chatMissingContactNpub"))}
+      onAmountChange={setAmt}
+      onSubmit={async () =>
+        void (
+          !req.current && (await requestContact({ note: note.trim() || null }))
+        )
+      }
+      submitDisabled={!npub || H.parsePositiveSat(amt) <= 0}
       submitIcon="Request"
       submitLabel={t("requestPaymentSend")}
     />
   );
 }
-
 const LN_ADDR_ROUTE = { kind: "lnAddressPay" } as const;
 export function LnAddressPayScreen() {
-  const target = useAtomValue(CPay.lnAddressPayTargetAtom);
-  if (target === null)
-    return (
-      <Redirect href={routePath(upOf(LN_ADDR_ROUTE) ?? { kind: "wallet" })} />
-    );
-  return (
+  const target = useV(SW.lnAddressPayTargetAtom);
+  return target === null ? (
+    H.redirectUp(LN_ADDR_ROUTE, R_WALLET)
+  ) : (
     <AppScreen route={LN_ADDR_ROUTE}>
       <AddressAmount lnAddress={target} />
     </AppScreen>
   );
 }
-
 function AddressAmount({ lnAddress }: { lnAddress: string }) {
-  const { t } = useTranslation();
-  const commands = H.useWalletCommands();
-  const balance = H.useLoadedBalance();
+  const { t } = RM.useTranslation();
+  const cmds = H.useWalletCommands();
+  const bal = H.useLoadedBalance();
   const {
-    knownLnAddressPayContact: contact,
+    knownLnAddressPayContact: c,
     knownLnAddressPayContactPictureUrl: pic,
-  } = PayDrafts.useKnownLnAddressPayContact("lnAddressPay");
-  const draft = PayDrafts.useLnAddressPayDraft();
-  const amountSat = H.parsePositiveSat(draft.lnAddressPayAmount);
+  } = RW.useKnownLnAddressPayContact("lnAddressPay");
+  const d = RW.useLnAddressPayDraft();
+  const sat = H.parsePositiveSat(d.lnAddressPayAmount);
   const lnurl = H.useLnurlTargetPreview(
     lnAddress,
-    amountSat,
-    draft.setLnAddressPayAmount,
+    sat,
+    d.setLnAddressPayAmount,
   );
-  if (balance === null) return <LoadingState label={t("loading")} />;
-  const display = Fmt.formatMiddleDots(
-    contact?.lnAddress ??
+  if (!bal) return H.loading(t("loading"));
+  const disp = U.formatMiddleDots(
+    c?.lnAddress ??
       lnurl.preview?.lightningAddress ??
       LSH.inferLightningAddressFromLnurlTarget(lnAddress) ??
-      Fmt.formatMiddleDots(LSH.getLnurlPayDisplayText(lnAddress), 36),
+      U.formatMiddleDots(LSH.getLnurlPayDisplayText(lnAddress), 36),
     36,
   );
-  const invalid =
-    !balance.canPayWithCashu ||
-    amountSat <= 0 ||
-    amountSat > balance.cashuBalanceAfterMelt ||
+  const bad =
+    !bal.canPayWithCashu ||
+    sat <= 0 ||
+    sat > bal.cashuBalanceAfterMelt ||
     lnurl.blocked;
   return (
     <PayPanel
-      amount={draft.lnAddressPayAmount}
+      amount={d.lnAddressPayAmount}
       feeHint
-      maxSat={balance.cashuBalanceAfterMelt}
-      busy={balance.cashuIsBusy || lnurl.loading}
+      maxSat={bal.cashuBalanceAfterMelt}
+      busy={bal.cashuIsBusy || lnurl.loading}
       header={
-        <TargetHead
-          name={contact?.name || display}
-          uri={pic}
-          title={
-            contact?.name ? (
-              <Text variant="title" numberOfLines={1}>
-                {contact.name}
-              </Text>
-            ) : null
-          }
-        >
-          <Muted lines={1} testID="ln-address-pay-target">
-            {display}
-          </Muted>
-          <AvailableBtn
-            balance={balance.cashuBalance}
-            onFill={() =>
-              draft.setLnAddressPayAmount(String(balance.cashuBalance))
-            }
+        <TargetHead name={c?.name || disp} uri={pic} titleText={c?.name}>
+          {H.muted(disp, {
+            textAlign: "center",
+            numberOfLines: 1,
+            testID: "ln-address-pay-target",
+          })}
+          <AvailBtn
+            bal={bal.cashuBalance}
+            onFill={() => d.setLnAddressPayAmount(String(bal.cashuBalance))}
           />
         </TargetHead>
       }
@@ -951,137 +755,115 @@ function AddressAmount({ lnAddress }: { lnAddress: string }) {
         lnurl.commentAllowed > 0
           ? {
               maxLength: lnurl.commentAllowed,
-              onChange: draft.setLnAddressPayNote,
-              value: draft.lnAddressPayNote,
+              onChange: d.setLnAddressPayNote,
+              value: d.lnAddressPayNote,
             }
           : undefined
       }
-      notices={
-        <LnurlNotices
-          error={lnurl.error}
-          loading={lnurl.loading}
-          preview={lnurl.preview}
-        />
+      lnurl={lnurl}
+      onAmountChange={d.setLnAddressPayAmount}
+      onSubmit={async () =>
+        void (
+          !bad &&
+          cmds &&
+          (await cmds().payLightningAddressWithCashu(
+            lnAddress,
+            sat,
+            lnurl.commentAllowed > 0 ? d.lnAddressPayNote.trim() || null : null,
+            lnurl.preview,
+          ))
+        )
       }
-      onAmountChange={draft.setLnAddressPayAmount}
-      onSubmit={async () => {
-        if (invalid || commands === null) return;
-        await commands().payLightningAddressWithCashu(
-          lnAddress,
-          amountSat,
-          lnurl.commentAllowed > 0
-            ? draft.lnAddressPayNote.trim() || null
-            : null,
-          lnurl.preview,
-        );
-      }}
-      submitDisabled={invalid || commands === null}
-      blockedReason={lnurl.rangeError}
+      submitDisabled={bad || !cmds}
     />
   );
 }
-
 const LN_INV_ROUTE = { kind: "lnInvoicePay" } as const;
 export function LnInvoicePayScreen() {
-  const commands = H.useWalletCommands();
-  const payment = H.useSingleFlight(
+  const cmds = H.useWalletCommands();
+  const pay = H.useSingleFlight(
     async (p: { invoice: string; amountSat: number }) => {
-      await commands?.().payLightningInvoiceWithCashu(p.invoice, p.amountSat);
+      await cmds?.().payLightningInvoiceWithCashu(p.invoice, p.amountSat);
     },
   );
-  const invoice = H.useHeldWhile(
-    useAtomValue(CPay.lnInvoicePayTargetAtom),
-    payment.busy,
-  );
-  if (invoice === null)
-    return (
-      <Redirect href={routePath(upOf(LN_INV_ROUTE) ?? { kind: "wallet" })} />
-    );
-  return (
+  const invoice = H.useHeldWhile(useV(SW.lnInvoicePayTargetAtom), pay.busy);
+  return invoice === null ? (
+    H.redirectUp(LN_INV_ROUTE, R_WALLET)
+  ) : (
     <AppScreen route={LN_INV_ROUTE}>
       <InvoiceAmount
         key={invoice}
         invoice={invoice}
-        canPay={commands !== null}
-        paying={payment.busy}
-        pay={payment.run}
+        canPay={cmds !== null}
+        paying={pay.busy}
+        pay={pay.run}
       />
     </AppScreen>
   );
 }
-
 function InvoiceAmount(p: {
   invoice: string;
   canPay: boolean;
   paying: boolean;
   pay: (x: { invoice: string; amountSat: number }) => Promise<void>;
 }) {
-  const { t } = useTranslation();
-  const balance = H.useLoadedBalance();
-  const [amount, setAmount] = useState("");
+  const { t } = RM.useTranslation();
+  const bal = H.useLoadedBalance();
+  const [amt, setAmt] = useState("");
   const desc = useMemo(
     () => LSH.getLightningInvoicePreview(p.invoice)?.description ?? null,
     [p.invoice],
   );
-  if (balance === null) return <LoadingState label={t("loading")} />;
-  const amountSat = H.parsePositiveSat(amount);
-  const invalid =
-    !balance.canPayWithCashu ||
-    amountSat <= 0 ||
-    amountSat > balance.cashuBalanceAfterMelt;
+  if (!bal) return H.loading(t("loading"));
+  const sat = H.parsePositiveSat(amt);
+  const bad =
+    !bal.canPayWithCashu || sat <= 0 || sat > bal.cashuBalanceAfterMelt;
   return (
     <PayPanel
-      amount={amount}
+      amount={amt}
       feeHint
-      maxSat={balance.cashuBalanceAfterMelt}
-      busy={balance.cashuIsBusy || p.paying}
-      header={
-        <Stack gap="$xxs">
-          {desc ? (
-            <Text variant="title" numberOfLines={2}>
-              {desc}
-            </Text>
-          ) : null}
-          <Text color="$colorMuted">{Fmt.formatMiddleDots(p.invoice, 36)}</Text>
-          <AvailableBtn
-            alignSelf="flex-start"
-            balance={balance.cashuBalance}
-            onFill={() => setAmount(String(balance.cashuBalance))}
-          />
-        </Stack>
+      maxSat={bal.cashuBalanceAfterMelt}
+      busy={bal.cashuIsBusy || p.paying}
+      header={H.col(
+        "$xxs",
+        desc && H.txt(desc, { variant: "title", numberOfLines: 2 }),
+        H.muted(U.formatMiddleDots(p.invoice, 36)),
+        <AvailBtn
+          left
+          bal={bal.cashuBalance}
+          onFill={() => setAmt(String(bal.cashuBalance))}
+        />,
+      )}
+      onAmountChange={setAmt}
+      onSubmit={async () =>
+        void (!bad && (await p.pay({ invoice: p.invoice, amountSat: sat })))
       }
-      onAmountChange={setAmount}
-      onSubmit={async () => {
-        if (!invalid) await p.pay({ invoice: p.invoice, amountSat });
-      }}
-      submitDisabled={invalid || !p.canPay}
+      submitDisabled={bad || !p.canPay}
     />
   );
 }
-
 export function ManualPayScreen() {
-  const { t } = useTranslation();
+  const { t } = RM.useTranslation();
   const { push } = Nav.useNavigate();
-  const contacts = useContacts();
-  const pictureByNpub = useNostrPictureByNpub();
-  const scan = useAtomValue(Scan.scanCommandsAtom);
-  const onchainShown = OnchainHooks.useOnchainTransfersShown();
-  const setOnchainPrefill = useAtomSet(onchainSendPrefillAtom);
-  const [value, setValue] = useState("");
-  const query = value.trim();
-  const norm = ManualPay.normalizeSearch(query);
+  const contacts = RC.useContacts();
+  const pics = RC.useNostrPictureByNpub();
+  const scan = useV(Sh.scanCommandsAtom);
+  const onchain = RW.useOnchainTransfersShown();
+  const setOnchain = Links.useAtomSet(SW.onchainSendPrefillAtom);
+  const [val, setVal] = useState("");
+  const q = val.trim();
+  const norm = LW.normalizeSearch(q);
   const alias =
-    ManualPay.shouldTryLinkyAlias(query) &&
-    OnchainLib.onchainPayoutTarget(query) === null
-      ? `${query}@linky.fit`
+    LW.shouldTryLinkyAlias(q) && LW.onchainPayoutTarget(q) === null
+      ? `${q}@linky.fit`
       : null;
-  const suggestions = useMemo(
+  const sugs = useMemo(
     () =>
       norm
         ? contacts
             .filter((c) =>
-              ManualPay.contactSearchFields(c).some((f) =>
-                ManualPay.normalizeSearch(f).includes(norm),
+              LW.contactSearchFields(c).some((f) =>
+                LW.normalizeSearch(f).includes(norm),
               ),
             )
             .slice(0, 5)
@@ -1089,95 +871,83 @@ export function ManualPayScreen() {
     [contacts, norm],
   );
   const submit = H.useSingleFlight(async () => {
-    if (!query || scan === null) return;
+    if (!q || !scan) return;
     Keyboard.dismiss();
-    const exact = ManualPay.findExactContact(contacts, query);
+    const exact = LW.findExactContact(contacts, q);
     if (exact) push({ kind: "contactPay", id: exact.id });
-    else await scan.read().handleScannedText(alias ?? query);
+    else await scan.read().handleScannedText(alias ?? q);
   });
   return (
     <AppScreen route={{ kind: "manualPay" }}>
-      <Stack gap="$xl">
-        <Stack gap="$md">
-          <TextField
-            testID="manual-pay-input"
-            label={t("manualPayLabel")}
-            autoFocus
-            inputMode="text"
-            autoCapitalize="none"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder={t("manualPayPlaceholder")}
-            value={value}
-            onChangeText={setValue}
-            onSubmitEditing={() => void submit.run()}
-            hint={
-              alias
-                ? t("manualPayLinkyAliasHint").replace("{address}", alias)
-                : t("manualPayFormatsHint")
-            }
-          />
-          <Button
-            disabled={!query || submit.busy || scan === null}
-            loading={submit.busy || scan === null}
-            testID="manual-pay-continue"
-            onPress={() => void submit.run()}
-          >
-            {t("manualPayContinue")}
-          </Button>
-        </Stack>
-        {onchainShown ? (
-          <ListRow
-            icon="Bitcoin"
-            title={t("onchainSendTitle")}
-            testID="manual-pay-onchain-send"
-            onPress={() => {
-              setOnchainPrefill(null);
-              push({ kind: "onchainSend" });
-            }}
-          />
-        ) : null}
-        {suggestions.length > 0 ? (
-          <Section title={t("manualPaySuggestions")}>
-            {suggestions.map((c) => {
-              const sub = (c.lnAddress ?? "").trim() || (c.npub ?? "").trim();
+      {H.col(
+        "$xl",
+        H.col(
+          "$md",
+          H.field(t("manualPayLabel"), val, setVal, {
+            testID: "manual-pay-input",
+            autoFocus: true,
+            inputMode: "text",
+            autoCapitalize: "none",
+            autoComplete: "off",
+            spellCheck: false,
+            placeholder: t("manualPayPlaceholder"),
+            onSubmitEditing: () => void submit.run(),
+            hint: alias
+              ? H.sub(t("manualPayLinkyAliasHint"), alias)
+              : t("manualPayFormatsHint"),
+          }),
+          H.btn(t("manualPayContinue"), submit.run, {
+            disabled: !q || submit.busy || !scan,
+            loading: submit.busy || !scan,
+            testID: "manual-pay-continue",
+          }),
+        ),
+        onchain &&
+          H.lr(t("onchainSendTitle"), {
+            icon: "Bitcoin",
+            testID: "manual-pay-onchain-send",
+            onPress: () => (setOnchain(null), push({ kind: "onchainSend" })),
+          }),
+        sugs.length > 0 &&
+          H.sec(
+            t("manualPaySuggestions"),
+            ...sugs.map((c) => {
+              const s = (c.lnAddress ?? "").trim() || (c.npub ?? "").trim();
               return (
-                <ContactRow
+                <UI.ContactRow
                   key={c.id}
                   name={(c.name ?? "").trim() || t("contact")}
                   avatarUri={
                     contactPictureUrl(
-                      normalizeNpubIdentifier(c.npub ?? ""),
-                      pictureByNpub,
+                      U.normalizeNpubIdentifier(c.npub ?? ""),
+                      pics,
                     ) ?? undefined
                   }
-                  preview={sub ? Fmt.formatMiddleDots(sub, 34) : undefined}
+                  preview={s ? U.formatMiddleDots(s, 34) : undefined}
                   onPress={() => push({ kind: "contactPay", id: c.id })}
                 />
               );
-            })}
-          </Section>
-        ) : null}
-      </Stack>
+            }),
+          ),
+      )}
     </AppScreen>
   );
 }
-
 export function TopupScreen() {
   const showRef = UI.useTourTarget("topup-show-invoice");
-  const { t } = useTranslation();
+  const { t } = RM.useTranslation();
   const { push } = Nav.useNavigate();
-  const currentNpub = useAtomValue(Sess.currentNpubAtom);
-  const scan = useAtomValue(Scan.scanCommandsAtom);
-  const onchainShown = OnchainHooks.useOnchainTransfersShown();
-  const setInvoiceRequest = useAtomSet(H.topupInvoiceRequestAtom);
-  const topup = useTopupInvoice();
-  const amountSat = H.parsePositiveSat(topup.topupAmount);
-  const invalid = !currentNpub || amountSat <= 0 || topup.topupInvoiceIsBusy;
-  const input = KeypadHook.useAmountInputKeypad({
-    amount: topup.topupAmount,
-    onAmountChange: topup.setTopupAmount,
-    displayAmounts: Disp.useDisplayAmounts(),
+  const npub = useV(Sess.currentNpubAtom);
+  const scan = useV(Sh.scanCommandsAtom);
+  const onchain = RW.useOnchainTransfersShown();
+  const setReq = Links.useAtomSet(H.topupInvoiceRequestAtom);
+  const top = RW.useTopupInvoice();
+  const sat = H.parsePositiveSat(top.topupAmount);
+  const bad = !npub || sat <= 0 || top.topupInvoiceIsBusy;
+  const input = RW.useAmountInputKeypad({
+    amount: top.topupAmount,
+    onAmountChange: top.setTopupAmount,
+    displayAmounts: RM.useDisplayAmounts(),
     readClipboardText,
   });
   return (
@@ -1185,126 +955,113 @@ export function TopupScreen() {
       route={{ kind: "topup" }}
       trailing={<ScanButton entryPoint="receive" />}
     >
-      <FormBox>
+      {H.col(
+        FORM_P,
         <AmountKeypad
-          amount={topup.topupAmount}
+          amount={top.topupAmount}
           input={input}
-          disabled={topup.topupInvoiceIsBusy}
+          disabled={top.topupInvoiceIsBusy}
           below={
             <PaymentNoteInput
-              disabled={topup.topupInvoiceIsBusy}
-              onChange={topup.setTopupNote}
-              value={topup.topupNote}
+              disabled={top.topupInvoiceIsBusy}
+              onChange={top.setTopupNote}
+              value={top.topupNote}
             />
           }
-        />
-        <Button
-          disabled={invalid}
+        />,
+        <UI.Button
+          disabled={bad}
           ref={showRef}
           data-guide="topup-show-invoice"
           testID="topup-show-invoice"
-          onPress={() => {
-            if (!invalid) {
-              setInvoiceRequest(amountSat);
-              push({ kind: "topupInvoice" });
-            }
-          }}
+          onPress={() => !bad && (setReq(sat), push({ kind: "topupInvoice" }))}
         >
           {t("topupShowInvoice")}
-        </Button>
-        <Row flexWrap="wrap" justifyContent="center" gap="$xs">
-          <Ghost
-            icon="CircleEllipsis"
-            testID="topup-no-amount"
-            label={t("topupNoAmount")}
-            onPress={() => push({ kind: "topupNoAmount" })}
-          />
-          <Ghost
-            icon="ClipboardPaste"
-            disabled={scan === null}
-            label={t("paste")}
-            onPress={async () => {
-              if (!(await input.pasteFromClipboard()))
-                await scan?.read().pasteScanValue("receive");
-            }}
-          />
-          {onchainShown ? (
-            <Ghost
-              icon="Bitcoin"
-              testID="topup-onchain-receive"
-              label={t("onchainReceiveTitle")}
-              onPress={() => push({ kind: "onchainReceive" })}
-            />
-          ) : null}
-        </Row>
-      </FormBox>
+        </UI.Button>,
+        H.row(
+          { flexWrap: "wrap", justifyContent: "center", gap: "$xs" },
+          H.gbtn(t("topupNoAmount"), () => push({ kind: "topupNoAmount" }), {
+            icon: "CircleEllipsis",
+            testID: "topup-no-amount",
+          }),
+          H.gbtn(
+            t("paste"),
+            async () =>
+              !(await input.pasteFromClipboard())
+                ? scan?.read().pasteScanValue("receive")
+                : undefined,
+            {
+              icon: "ClipboardPaste",
+              disabled: !scan,
+            },
+          ),
+          onchain &&
+            H.gbtn(
+              t("onchainReceiveTitle"),
+              () => push({ kind: "onchainReceive" }),
+              { icon: "Bitcoin", testID: "topup-onchain-receive" },
+            ),
+        ),
+      )}
     </AppScreen>
   );
 }
-
 export function TopupInvoiceScreen() {
-  const { t } = useTranslation();
+  const { t } = RM.useTranslation();
   const copyText = useCopyText();
-  const { config } = useAtomValue(platformAtom);
-  const receiveMethod = useAtomValue(Prefs.receiveMethodAtom);
-  const defaultMintUrl = useAtomValue(defaultMintAtom);
-  const topup = useTopupInvoice();
-  const requestedSat = useAtomValue(H.topupInvoiceRequestAtom);
-  if (requestedSat === null)
-    return <Redirect href={routePath({ kind: "topup" })} />;
+  const { config } = useV(Sess.platformAtom);
+  const method = useV(SW.receiveMethodAtom);
+  const defMint = useV(SW.defaultMintAtom);
+  const top = RW.useTopupInvoice();
+  const reqSat = useV(H.topupInvoiceRequestAtom);
+  if (reqSat === null) return H.redirectUp(null, { kind: "topup" });
   const mint = (
-    topup.topupMintUrl ??
-    normalizeMintUrl(defaultMintUrl ?? config.mainMintUrl) ??
+    top.topupMintUrl ??
+    U.normalizeMintUrl(defMint ?? config.mainMintUrl) ??
     config.mainMintUrl
   )
     .trim()
     .replace(/^https?:\/\//, "")
     .replace(/\/+$/, "");
-  const universal =
-    (topup.topupInvoiceQrPayload ?? topup.topupInvoice ?? "").trim() || null;
-  const lightning = (topup.topupInvoice ?? "").trim() || null;
-  const selected =
-    (receiveMethod === "cashu"
-      ? (topup.topupInvoiceCashuRequest ?? "").trim() || null
-      : receiveMethod === "lightning"
-        ? lightning
-        : universal) ?? universal;
-  const qrValue =
-    selected !== null && selected === lightning
-      ? optimizeCaseInsensitiveQrPayload(selected)
-      : selected;
-  const copyValue =
-    selected === universal ? (lightning ?? universal) : selected;
+  const univ =
+    (top.topupInvoiceQrPayload ?? top.topupInvoice ?? "").trim() || null;
+  const ln = (top.topupInvoice ?? "").trim() || null;
+  const sel =
+    (method === "cashu"
+      ? (top.topupInvoiceCashuRequest ?? "").trim() || null
+      : method === "lightning"
+        ? ln
+        : univ) ?? univ;
+  const qr = sel && sel === ln ? U.optimizeCaseInsensitiveQrPayload(sel) : sel;
+  const copyVal = sel === univ ? (ln ?? univ) : sel;
   return (
     <AppScreen route={{ kind: "topupInvoice" }}>
-      <Stack gap="$lg">
+      {H.col(
+        "$lg",
         <DisplayAmount
-          amount={requestedSat}
+          amount={reqSat}
           accessibilityLabel={t("topupInvoiceTitle")}
           caption={mint ? `${t("transactionDetailMint")}: ${mint}` : undefined}
-        />
-        {!topup.topupInvoiceIsBusy && qrValue ? (
+        />,
+        !top.topupInvoiceIsBusy && qr ? (
           <QrCopy
-            value={qrValue}
+            value={qr}
             tourTarget="topup-invoice-qr"
             qrTestID="topup-invoice-qr"
             secondary
-            onCopy={() => {
-              if (copyValue) void copyText(copyValue);
-            }}
+            onCopy={() => copyVal && void copyText(copyVal)}
           />
-        ) : !topup.topupInvoiceIsBusy && topup.topupInvoiceError ? (
-          <Err title={topup.topupInvoiceError} />
+        ) : !top.topupInvoiceIsBusy && top.topupInvoiceError ? (
+          H.notice(top.topupInvoiceError)
         ) : (
-          <LoadingState label={t("topupFetchingInvoice")} />
-        )}
-      </Stack>
+          H.loading(t("topupFetchingInvoice"))
+        ),
+      )}
     </AppScreen>
   );
 }
-
 export function TopupNoAmountScreen() {
-  const { t } = useTranslation();
+  const { t } = RM.useTranslation();
   const copyText = useCopyText();
   const target = (
     useEffectiveProfile().effectiveMyLightningAddress ?? ""
@@ -1314,94 +1071,81 @@ export function TopupNoAmountScreen() {
       {target ? (
         <QrCopy
           value={target}
-          label={Fmt.formatShortLightningAddress(target)}
+          label={U.formatShortLightningAddress(target)}
           onCopy={() => void copyText(target)}
         />
       ) : (
-        <EmptyState title={t("topupNoAmountMissingAddress")} />
+        H.empty(t("topupNoAmountMissingAddress"))
       )}
     </AppScreen>
   );
 }
-
 export function AutoPayLimitScreen() {
-  const { t } = useTranslation();
-  const tabsAtBottom = Nav.useTabsAtBottom();
-  const [limit, setLimit] = useAtom(Prefs.lightningInvoiceAutoPayLimitAtom);
-  const [amount, setAmount] = useState(() => (limit > 0 ? String(limit) : ""));
-  const input = KeypadHook.useAmountInputKeypad({
-    amount,
-    onAmountChange: setAmount,
-    displayAmounts: Disp.useDisplayAmounts(),
+  const { t } = RM.useTranslation();
+  const bot = Nav.useTabsAtBottom();
+  const [limit, setLimit] = Links.useAtom(SW.lightningInvoiceAutoPayLimitAtom);
+  const [amt, setAmt] = useState(() => (limit > 0 ? String(limit) : ""));
+  const input = RW.useAmountInputKeypad({
+    amount: amt,
+    onAmountChange: setAmt,
+    displayAmounts: RM.useDisplayAmounts(),
     readClipboardText,
   });
-  const sat = H.parsePositiveSat(amount);
+  const sat = H.parsePositiveSat(amt);
   return (
     <AppScreen route={{ kind: "advancedAutoPayLimit" }}>
-      <Stack flexGrow={1} gap="$md">
-        <AmountKeypad amount={amount} input={input} />
-        <Button
-          testID="auto-pay-limit-save"
-          disabled={sat <= 0}
-          onPress={() => {
-            if (sat > 0) {
-              setLimit(sat);
-              Nav.openTab("settings", tabsAtBottom);
-            }
-          }}
-        >
-          {t("saveChanges")}
-        </Button>
-      </Stack>
+      {H.col(
+        { flexGrow: 1, gap: "$md" },
+        <AmountKeypad amount={amt} input={input} />,
+        H.btn(
+          t("saveChanges"),
+          () => sat > 0 && (setLimit(sat), Nav.openTab("settings", bot)),
+          { testID: "auto-pay-limit-save", disabled: sat <= 0 },
+        ),
+      )}
     </AppScreen>
   );
 }
-
 export function ReceiveMethodScreen() {
-  const { t } = useTranslation();
-  const [receiveMethod, setReceiveMethod] = useAtom(Prefs.receiveMethodAtom);
+  const { t } = RM.useTranslation();
+  const [method, setMethod] = Links.useAtom(SW.receiveMethodAtom);
   return (
     <AppScreen route={{ kind: "settingsReceiveMethod" }}>
-      <Section grouped>
-        {RecvMethod.RECEIVE_METHODS.map((m) => (
-          <ListRow
-            key={m}
-            testID={`receive-method-${m}`}
-            title={t(RecvMethod.RECEIVE_METHOD_LABEL_KEYS[m])}
-            description={t(RecvMethod.RECEIVE_METHOD_HINT_KEYS[m])}
-            selected={receiveMethod === m}
-            onPress={() => setReceiveMethod(m)}
-            chevron={false}
-          />
-        ))}
-      </Section>
+      {H.sec(
+        { grouped: true },
+        ...U.RECEIVE_METHODS.map((m) =>
+          H.lr(t(U.RECEIVE_METHOD_LABEL_KEYS[m]), {
+            key: m,
+            testID: `receive-method-${m}`,
+            description: t(U.RECEIVE_METHOD_HINT_KEYS[m]),
+            selected: method === m,
+            onPress: () => setMethod(m),
+            chevron: false,
+          }),
+        ),
+      )}
     </AppScreen>
   );
 }
-
-function TransactionAvatar(p: {
-  history: TxHist.TransactionHistory;
-  item: TransactionItem;
+const TxAvatar = (p: {
+  h: RW.TransactionHistory;
+  it: LW.TransactionItem;
   size?: "md" | "lg";
-}) {
-  const c = p.item.contactId
-    ? p.history.contactsById.get(p.item.contactId)
-    : null;
+}) => {
+  const c = p.it.contactId ? p.h.contactsById.get(p.it.contactId) : null;
   return (
-    <Avatar
-      name={c?.name || p.history.buildTitle(p.item)}
+    <UI.Avatar
+      name={c?.name || p.h.buildTitle(p.it)}
       uri={
         c
-          ? (contactPictureUrl(c.npub, p.history.nostrPictureByNpub) ??
-            undefined)
+          ? (contactPictureUrl(c.npub, p.h.nostrPictureByNpub) ?? undefined)
           : undefined
       }
-      icon={c ? undefined : p.item.category === "lightning" ? "Zap" : "Bean"}
+      icon={c ? undefined : p.it.category === "lightning" ? "Zap" : "Bean"}
       size={p.size}
     />
   );
-}
-
+};
 function HistoryRow(p: {
   amount: string;
   amountColor?: "$accentText" | "$colorStrong";
@@ -1414,223 +1158,196 @@ function HistoryRow(p: {
   timeText: string;
   title: string;
 }) {
-  return (
-    <Stack testID={p.testID} opacity={p.faded ? UI.opacity.disabled : 1}>
-      <ListRow
-        leading={p.leading}
-        title={p.title}
-        chevron={false}
-        onPress={p.onPress}
-        description={
-          <Stack gap="$xxs">
-            {p.notes.map((n, i) => (
-              <Text
-                key={i}
-                variant="caption"
-                color="$colorSubtle"
-                numberOfLines={n.lines}
-                testID={n.testID}
-              >
-                {n.text}
-              </Text>
-            ))}
-            <Row gap="$sm" flexWrap="wrap" alignItems="center">
-              <Text variant="caption" color="$colorMuted">
-                {p.timeText}
-              </Text>
-              {p.meta}
-            </Row>
-          </Stack>
-        }
-        trailing={
-          <Text
-            variant="label"
-            bold
-            color={p.amountColor ?? "$colorStrong"}
-            fontVariant={["tabular-nums"]}
-          >
-            {p.amount}
-          </Text>
-        }
-      />
-    </Stack>
+  return H.col(
+    { testID: p.testID, opacity: p.faded ? UI.opacity.disabled : 1 },
+    H.lr(p.title, {
+      leading: p.leading,
+      chevron: false,
+      onPress: p.onPress,
+      description: H.col(
+        "$xxs",
+        ...p.notes.map((n, key) =>
+          H.txt(n.text, {
+            key,
+            variant: "caption",
+            color: "$colorSubtle",
+            numberOfLines: n.lines,
+            testID: n.testID,
+          }),
+        ),
+        H.row(
+          { gap: "$sm", flexWrap: "wrap", alignItems: "center" },
+          H.cap(p.timeText),
+          p.meta,
+        ),
+      ),
+      trailing: H.txt(p.amount, {
+        variant: "label",
+        bold: true,
+        color: p.amountColor ?? "$colorStrong",
+        fontVariant: ["tabular-nums"],
+      }),
+    }),
   );
 }
-
 const TransactionRow = memo(function TransactionRow({
-  history,
-  item,
+  history: h,
+  item: it,
   onSelect,
 }: {
-  history: TxHist.TransactionHistory;
-  item: TransactionItem;
+  history: RW.TransactionHistory;
+  item: LW.TransactionItem;
   onSelect: (id: string) => void;
 }) {
-  const onPress = useCallback(() => onSelect(item.id), [item.id, onSelect]);
-  const title = history.buildTitle(item);
-  const reqStatus = history.getRequestStatus(item);
-  const problem = history.buildProblemStatusPill(item, reqStatus);
-  const lnurlMsg = TxHist.readLnurlSuccessMessage(item);
-  const recurringId =
-    RP.readRecurringRunRef(item.details)?.recurringPaymentId ?? null;
+  const onPress = cb(() => onSelect(it.id), [it.id, onSelect]);
+  const title = h.buildTitle(it);
+  const reqSt = h.getRequestStatus(it);
+  const prob = h.buildProblemStatusPill(it, reqSt);
+  const lnMsg = RW.readLnurlSuccessMessage(it);
+  const recId = RP.readRecurringRunRef(it.details)?.recurringPaymentId ?? null;
   return (
     <HistoryRow
       testID="transaction-card"
       faded={
-        reqStatus === "declined" ||
-        item.status === "declined" ||
-        item.status === "error" ||
-        item.hiddenReason !== null ||
-        item.isReturned
+        reqSt === "declined" ||
+        it.status === "declined" ||
+        it.status === "error" ||
+        it.hiddenReason !== null ||
+        it.isReturned
       }
-      leading={<TransactionAvatar history={history} item={item} />}
+      leading={<TxAvatar h={h} it={it} />}
       title={title}
       notes={[
-        ...(item.note && item.note !== title
-          ? [{ text: item.note, lines: 2 }]
-          : []),
-        ...(lnurlMsg ? [{ text: lnurlMsg, lines: 2 }] : []),
+        ...(it.note && it.note !== title ? [{ text: it.note, lines: 2 }] : []),
+        ...(lnMsg ? [{ text: lnMsg, lines: 2 }] : []),
       ]}
-      timeText={history.formatTimeText(item.createdAtSec)}
+      timeText={h.formatTimeText(it.createdAtSec)}
       meta={
         <>
-          {recurringId ? (
-            <Pill
-              size="sm"
-              tone="neutral"
-              label={
-                history.recurringIntervalById.get(recurringId) ??
-                history.t("recurringPaymentTitle")
-              }
-              testID="transaction-recurring-pill"
-            />
-          ) : null}
-          {problem ? (
-            <Pill size="sm" label={problem.label} tone={problem.tone} />
-          ) : null}
+          {recId &&
+            H.pill(
+              h.recurringIntervalById.get(recId) ??
+                h.t("recurringPaymentTitle"),
+              "neutral",
+              { testID: "transaction-recurring-pill" },
+            )}
+          {prob && H.pill(prob.label, prob.tone)}
         </>
       }
-      amount={TxHist.historyAmountText(history, item)}
-      amountColor={item.direction === "in" ? "$accentText" : "$colorStrong"}
+      amount={RW.historyAmountText(h, it)}
+      amountColor={it.direction === "in" ? "$accentText" : "$colorStrong"}
       onPress={onPress}
     />
   );
 });
-
-const Heading = ({ title }: { title: string }) => (
-  <Row alignItems="center" minHeight="$controlSm">
-    <Text variant="title" bold color="$colorStrong" role="heading" flex={1}>
-      {title}
-    </Text>
-  </Row>
-);
-
+const heading = (title: string) =>
+  H.row(
+    { alignItems: "center", minHeight: "$controlSm" },
+    H.txt(title, {
+      variant: "title",
+      bold: true,
+      color: "$colorStrong",
+      role: "heading",
+      flex: 1,
+    }),
+  );
 function RecurringPayments() {
-  const { lang, t } = useTranslation();
+  const { lang, t } = RM.useTranslation();
   const { push } = Nav.useNavigate();
-  const orders = RecOrders.useRecurringPaymentOrders();
-  const contacts = useContactSummaries();
-  const mintBalances = Inv.useWalletInventory().balances.perMint;
-  const { displayCurrency, fiatRates, formatDisplayedAmountParts } =
-    Disp.useDisplayAmounts();
-  const addLabel = t("recurringPaymentNewTitle");
-  return (
-    <Stack gap="$sm">
-      <Heading title={t("recurringPaymentsTitle")} />
-      <Section grouped>
-        {orders.map((o) => {
-          const state = RP.recurringOrderState(o);
-          const sat = RP.recurringAmountSat(o.amount, fiatRates);
-          const bal =
-            mintBalances.find((e) => e.mint === o.mintUrl)?.amount ?? 0;
-          const due = `${Fmt.formatChatDayLabel(o.schedule.nextDueAtSec * 1000, lang, t)} ${Fmt.formatClockTime(o.schedule.nextDueAtSec, lang)}`;
-          return (
-            <HistoryRow
-              key={o.id}
-              testID="recurring-order-card"
-              faded={state !== "active"}
-              leading={
-                <ContactSummaryAvatar contact={contacts.get(o.contactId)} />
-              }
-              title={RecOrders.recurringRecipientLabel(o, contacts)}
-              notes={
-                o.note
-                  ? [{ text: o.note, lines: 1, testID: "recurring-order-note" }]
-                  : []
-              }
-              timeText={
-                state === "paused"
-                  ? t("recurringStatusPaused")
-                  : t("recurringNextAt").replace("{date}", due)
-              }
-              meta={
-                <>
-                  <Pill
-                    size="sm"
-                    tone="neutral"
-                    label={describeRecurringInterval(o.schedule.interval, t)}
-                  />
-                  {state === "active" && sat !== null && bal < sat ? (
-                    <Text
-                      variant="caption"
-                      color="$warningText"
-                      testID="recurring-underfunded-hint"
-                    >
-                      {t("recurringInsufficientFundsHint")}
-                    </Text>
-                  ) : null}
-                </>
-              }
-              amount={formatRecurringAmountText(o.amount, {
-                displayCurrency,
-                fiatRates,
-                formatSat: formatDisplayedAmountParts,
-                lang,
-              })}
-              onPress={() => push({ kind: "recurringPayment", id: o.id })}
-            />
-          );
-        })}
-        <ListRow
-          leading={<Avatar name={addLabel} icon="Plus" tone="accent" />}
-          title={
-            <Text bold color="$accentText">
-              {addLabel}
-            </Text>
-          }
-          description={
-            orders.length === 0 ? t("recurringEmptyHint") : undefined
-          }
-          accessibilityLabel={addLabel}
-          chevron={false}
-          testID="recurring-add-button"
-          onPress={() => push({ kind: "recurringPaymentNew" })}
-        />
-      </Section>
-    </Stack>
+  const orders = RW.useRecurringPaymentOrders();
+  const contacts = RC.useContactSummaries();
+  const mintBals = RW.useWalletInventory().balances.perMint;
+  const {
+    displayCurrency,
+    fiatRates,
+    formatDisplayedAmountParts: formatSat,
+  } = RM.useDisplayAmounts();
+  const addLbl = t("recurringPaymentNewTitle");
+  return H.col(
+    "$sm",
+    heading(t("recurringPaymentsTitle")),
+    H.sec(
+      { grouped: true },
+      ...orders.map((o) => {
+        const st = RP.recurringOrderState(o);
+        const sat = RP.recurringAmountSat(o.amount, fiatRates);
+        const bal = mintBals.find((e) => e.mint === o.mintUrl)?.amount ?? 0;
+        const due = `${U.formatChatDayLabel(o.schedule.nextDueAtSec * 1000, lang, t)} ${U.formatClockTime(o.schedule.nextDueAtSec, lang)}`;
+        return (
+          <HistoryRow
+            key={o.id}
+            testID="recurring-order-card"
+            faded={st !== "active"}
+            leading={
+              <ContactSummaryAvatar contact={contacts.get(o.contactId)} />
+            }
+            title={RW.recurringRecipientLabel(o, contacts)}
+            notes={
+              o.note
+                ? [{ text: o.note, lines: 1, testID: "recurring-order-note" }]
+                : []
+            }
+            timeText={
+              st === "paused"
+                ? t("recurringStatusPaused")
+                : H.sub(t("recurringNextAt"), due)
+            }
+            meta={
+              <>
+                {H.pill(
+                  LW.describeRecurringInterval(o.schedule.interval, t),
+                  "neutral",
+                )}
+                {st === "active" &&
+                  sat !== null &&
+                  bal < sat &&
+                  H.txt(t("recurringInsufficientFundsHint"), {
+                    variant: "caption",
+                    color: "$warningText",
+                    testID: "recurring-underfunded-hint",
+                  })}
+              </>
+            }
+            amount={LW.formatRecurringAmountText(o.amount, {
+              displayCurrency,
+              fiatRates,
+              formatSat,
+              lang,
+            })}
+            onPress={() => push({ kind: "recurringPayment", id: o.id })}
+          />
+        );
+      }),
+      H.lr(H.txt(addLbl, { bold: true, color: "$accentText" }), {
+        leading: <UI.Avatar name={addLbl} icon="Plus" tone="accent" />,
+        description: !orders.length ? t("recurringEmptyHint") : undefined,
+        accessibilityLabel: addLbl,
+        chevron: false,
+        testID: "recurring-add-button",
+        onPress: () => push({ kind: "recurringPaymentNew" }),
+      }),
+    ),
   );
 }
-
-interface HistoryListItem {
+type HistItem = {
   key: string;
-  entry: HistoryEntry;
+  entry: LW.HistoryEntry;
   dayAtMs: number | undefined;
   lastInDay: boolean;
-}
-const keyOfHistory = (i: HistoryListItem) => i.key;
-
+};
+const histKey = (i: HistItem) => i.key;
 export function WalletHistoryScreen() {
-  const history = TxHist.useTransactionHistory();
-  const { lang, t } = useTranslation();
+  const history = RW.useTransactionHistory();
+  const { lang, t } = RM.useTranslation();
   const { push } = Nav.useNavigate();
-  const openTx = useCallback(
+  const openTx = cb(
     (id: string) =>
-      push({ kind: "transaction", id: TransactionId.orThrow(id) }),
+      push({ kind: "transaction", id: Lsync.TransactionId.orThrow(id) }),
     [push],
   );
-  const listItems = useMemo<HistoryListItem[]>(() => {
+  const listItems = useMemo<HistItem[]>(() => {
     const days = history.entries.map((e) =>
-      new Date(historyEntryTime(e) * 1000).toDateString(),
+      new Date(LW.historyEntryTime(e) * 1000).toDateString(),
     );
     return history.entries.map((entry, i) => ({
       key:
@@ -1639,60 +1356,61 @@ export function WalletHistoryScreen() {
           : `tx:${entry.item.id}`,
       entry,
       dayAtMs:
-        days[i - 1] === days[i] ? undefined : historyEntryTime(entry) * 1000,
+        days[i - 1] === days[i] ? undefined : LW.historyEntryTime(entry) * 1000,
       lastInDay: days[i + 1] !== days[i],
     }));
   }, [history.entries]);
-  const renderItem = useCallback(
-    (item: HistoryListItem): ReactElement => (
-      <Stack paddingBottom={item.lastInDay ? "$sm" : "$none"}>
-        <GroupedSectionRow
+  const renderItem = cb(
+    (it: HistItem): ReactElement =>
+      H.col(
+        { paddingBottom: it.lastInDay ? "$sm" : "$none" },
+        <UI.GroupedSectionRow
           title={
-            item.dayAtMs === undefined
+            it.dayAtMs === undefined
               ? undefined
-              : Fmt.formatChatDayLabel(item.dayAtMs, lang, t)
+              : U.formatChatDayLabel(it.dayAtMs, lang, t)
           }
-          first={item.dayAtMs !== undefined}
-          last={item.lastInDay}
+          first={it.dayAtMs !== undefined}
+          last={it.lastInDay}
         >
-          {item.entry.kind === "onchainTransfer" ? (
-            <OnchainTransferRow transfer={item.entry.transfer} />
+          {it.entry.kind === "onchainTransfer" ? (
+            <OnchainTransferRow transfer={it.entry.transfer} />
           ) : (
             <TransactionRow
               history={history}
-              item={item.entry.item}
+              item={it.entry.item}
               onSelect={openTx}
             />
           )}
-        </GroupedSectionRow>
-      </Stack>
-    ),
+        </UI.GroupedSectionRow>,
+      ),
     [history, lang, openTx, t],
   );
   const header = useMemo(
-    () => (
-      <Stack gap="$xxl" paddingBottom="$sm">
-        <RecurringPayments />
-        <Heading title={t("transactionsTitle")} />
-      </Stack>
-    ),
+    () =>
+      H.col(
+        { gap: "$xxl", paddingBottom: "$sm" },
+        <RecurringPayments />,
+        heading(t("transactionsTitle")),
+      ),
     [t],
   );
   const empty = useMemo(
-    () => (
-      <Section grouped>
-        <Text color="$colorSubtle" paddingVertical="$md">
-          {t("paymentsHistoryEmpty")}
-        </Text>
-      </Section>
-    ),
+    () =>
+      H.sec(
+        { grouped: true },
+        H.txt(t("paymentsHistoryEmpty"), {
+          color: "$colorSubtle",
+          paddingVertical: "$md",
+        }),
+      ),
     [t],
   );
   return (
     <AppScreen route={{ kind: "walletHistory" }} fill>
-      <VirtualList
+      <UI.VirtualList
         data={listItems}
-        keyOf={keyOfHistory}
+        keyOf={histKey}
         renderItem={renderItem}
         header={header}
         empty={empty}
@@ -1701,142 +1419,99 @@ export function WalletHistoryScreen() {
     </AppScreen>
   );
 }
-
-const txRecordId = (r: TransactionRecord) => r.id;
+const txIdOf = (r: Lsync.TransactionRecord) => r.id;
 export function TransactionScreen() {
-  const { t } = useTranslation();
+  const { t } = RM.useTranslation();
   const route = Nav.useRoute("transaction");
-  const records = useLiveValue<ReadonlyArray<TransactionRecord> | null>(
-    useTransactionsRepository(),
+  const recs = useLiveValue<ReadonlyArray<Lsync.TransactionRecord> | null>(
+    RM.useTransactionsRepository(),
     null,
   );
-  const resolved = Nav.useRouteItem("transaction", "id", records, txRecordId);
-  const history = TxHist.useTransactionHistory();
-  if (route === null || resolved._tag === "NotFound")
-    return (
-      <Redirect
-        href={routePath(
-          upOf(route ?? { kind: "walletHistory" }) ?? { kind: "wallet" },
-        )}
-      />
-    );
+  const res = Nav.useRouteItem("transaction", "id", recs, txIdOf);
+  const history = RW.useTransactionHistory();
   const item =
-    resolved._tag === "Found"
-      ? (history.transactionsById.get(resolved.value.id) ?? null)
+    res._tag === "Found"
+      ? (history.transactionsById.get(res.value.id) ?? null)
       : null;
-  return (
-    <AppScreen route={route}>
-      {item === null ? (
-        <LoadingState label={t("loading")} />
-      ) : (
-        <TransactionDetail history={history} item={item} />
-      )}
-    </AppScreen>
+  return H.itemScreen(
+    route,
+    R_WALLET,
+    res._tag === "NotFound",
+    item ? <TransactionDetail history={history} item={item} /> : null,
+    t("loading"),
   );
 }
-
 function TransactionDetail({
-  history,
-  item,
+  history: h,
+  item: it,
 }: {
-  history: TxHist.TransactionHistory;
-  item: TransactionItem;
+  history: RW.TransactionHistory;
+  item: LW.TransactionItem;
 }) {
-  const { lang, t } = useTranslation();
+  const { lang, t } = RM.useTranslation();
   const copyText = useCopyText();
   const { push } = Nav.useNavigate();
-  const setPrefill = useAtomSet(recurringPaymentPrefillAtom);
-  const details = useMemo(
-    () => history.buildDetailEntries(item),
-    [history, item],
-  );
-  const problem = history.buildProblemStatusPill(
-    item,
-    history.getRequestStatus(item),
-  );
-  const recurringId =
-    RP.readRecurringRunRef(item.details)?.recurringPaymentId ?? null;
-  const repeatable = recurringId
-    ? null
-    : readRepeatablePayment(item, history.contactsById);
-  return (
-    <Stack gap="$xl" paddingTop="$sm">
-      <Stack alignItems="center" gap="$sm">
-        <TransactionAvatar history={history} item={item} size="lg" />
-        <Text variant="title" textAlign="center">
-          {history.buildTitle(item)}
-        </Text>
-        <UnitCyclePressable cycles={!item.unit || item.unit === "sat"}>
-          <Text
-            variant="amount"
-            color={item.direction === "in" ? "$accentText" : "$colorStrong"}
-            textAlign="center"
-            fontVariant={["tabular-nums"]}
-            testID="transaction-amount"
-          >
-            {TxHist.signedAmountText(history, item)}
-          </Text>
-        </UnitCyclePressable>
-        {problem ? <Pill label={problem.label} tone={problem.tone} /> : null}
-        {item.note ? (
-          <Text color="$colorSubtle" textAlign="center">
-            {item.note}
-          </Text>
-        ) : null}
-      </Stack>
-      <Section grouped>
-        <ListRow
-          title={t("transactionWhen")}
-          value={Fmt.formatDateTime(item.createdAtSec * 1000, lang)}
-        />
-        {details.map((field, i) => (
-          <ListRow
-            key={`${field.label}:${i}`}
-            title={field.label}
-            trailing={
-              <Stack gap="$xxs" alignItems="flex-end">
-                {field.values.map((v, vi) =>
-                  v.copyValue ? (
-                    <Ghost
-                      key={vi}
-                      icon="Copy"
-                      tooltip={t("copy")}
-                      label={v.value}
-                      onPress={() => void copyText(v.copyValue ?? "")}
-                    />
-                  ) : (
-                    <Text key={vi} variant="label" color="$colorMuted">
-                      {v.value.replace(/^https?:\/\//u, "")}
-                    </Text>
-                  ),
-                )}
-              </Stack>
-            }
-          />
-        ))}
-      </Section>
-      {recurringId ? (
-        <Button
-          variant="secondary"
-          icon="Repeat"
-          onPress={() => push({ kind: "recurringPayment", id: recurringId })}
-        >
-          {t("recurringPaymentTitle")}
-        </Button>
-      ) : null}
-      {repeatable ? (
-        <Button
-          variant="secondary"
-          icon="Repeat"
-          testID="transaction-repeat"
-          onPress={() => {
-            setPrefill(repeatable);
-            push({ kind: "recurringPaymentNew" });
-          }}
-        >
-          {t("recurringRepeatAction")}
-        </Button>
-      ) : null}
-    </Stack>
+  const setPrefill = Links.useAtomSet(SW.recurringPaymentPrefillAtom);
+  const details = useMemo(() => h.buildDetailEntries(it), [h, it]);
+  const prob = h.buildProblemStatusPill(it, h.getRequestStatus(it));
+  const recId = RP.readRecurringRunRef(it.details)?.recurringPaymentId ?? null;
+  const rep = recId ? null : LW.readRepeatablePayment(it, h.contactsById);
+  return H.col(
+    { gap: "$xl", paddingTop: "$sm" },
+    H.ctr(
+      "$sm",
+      <TxAvatar h={h} it={it} size="lg" />,
+      H.txt(h.buildTitle(it), { variant: "title", textAlign: "center" }),
+      <UnitCyclePressable cycles={!it.unit || it.unit === "sat"}>
+        {H.txt(RW.signedAmountText(h, it), {
+          variant: "amount",
+          color: it.direction === "in" ? "$accentText" : "$colorStrong",
+          textAlign: "center",
+          fontVariant: ["tabular-nums"],
+          testID: "transaction-amount",
+        })}
+      </UnitCyclePressable>,
+      prob && H.pill(prob.label, prob.tone, { size: undefined }),
+      it.note && H.txt(it.note, { color: "$colorSubtle", textAlign: "center" }),
+    ),
+    H.sec(
+      { grouped: true },
+      H.kv(
+        t("transactionWhen"),
+        U.formatDateTime(it.createdAtSec * 1000, lang),
+      ),
+      ...details.map((f, i) =>
+        H.lr(f.label, {
+          key: `${f.label}:${i}`,
+          trailing: H.col(
+            { gap: "$xxs", alignItems: "flex-end" },
+            ...f.values.map((v, key) =>
+              v.copyValue
+                ? H.gbtn(v.value, () => copyText(v.copyValue ?? ""), {
+                    key,
+                    icon: "Copy",
+                    tooltip: t("copy"),
+                  })
+                : H.muted(v.value.replace(/^https?:\/\//u, ""), {
+                    key,
+                    variant: "label",
+                  }),
+            ),
+          ),
+        }),
+      ),
+    ),
+    recId &&
+      H.sbtn(
+        t("recurringPaymentTitle"),
+        () => push({ kind: "recurringPayment", id: recId }),
+        { icon: "Repeat" },
+      ),
+    rep &&
+      H.sbtn(
+        t("recurringRepeatAction"),
+        () => (setPrefill(rep), push({ kind: "recurringPaymentNew" })),
+        { icon: "Repeat", testID: "transaction-repeat" },
+      ),
   );
 }

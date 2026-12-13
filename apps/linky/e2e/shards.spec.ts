@@ -1,21 +1,15 @@
 import { expect, type Page } from "@playwright/test";
 import * as h from "./helpers";
-
 h.test.use({ actionTimeout: 20_000 });
 const readRows = async (p: Page) => {
   const row = h.tid(p, "evoluData");
   await h.has(row, /\d+ rows/);
   return Number((await row.innerText()).match(/(\d+) rows/)?.[1]);
 };
-const rotate = async (p: Page, s: string) => (
-  await h.open(p, "evolu-current-data"),
-  h.tap(p, `Rotate ${s} shard`)
-);
 const checkTx = async (p: Page, n: number) => (
   await h.open(p, "wallet/history"),
   h.cnt(h.tid(p, "transaction-card"), n)
 );
-
 h.test(
   "shard rotations keep old rows, copy edited rows forward, sync new writes, and forget old message shards on a fresh device",
   async ({ bootAccount: boot }, info) => {
@@ -51,7 +45,7 @@ h.test(
     await h.fund(sp, 32);
     for (const d of devs) await checkTx(d.page, 1);
     for (const s of ["contacts", "messages", "transactions", "cashu"]) {
-      await rotate(sp, s);
+      await h.rotate(sp, s);
       for (const d of devs) await h.be(() => h.shardIndex(d.page, s), 1);
     }
     await h.open(sp, `contact/${cid}/edit`);
@@ -115,7 +109,7 @@ h.test(
       "edited",
     );
     for (const idx of [2, 3, 4]) {
-      await rotate(sp, "messages");
+      await h.rotate(sp, "messages");
       for (const d of devs)
         await h.be(() => h.shardIndex(d.page, "messages"), idx);
     }

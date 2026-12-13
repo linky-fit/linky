@@ -1,65 +1,67 @@
 import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
-import { useChatReadCursorSync } from "@linky-fit/linky-core/react/messages/useChatReadCursorSync";
-import { useObservedSeenReceiptSync } from "@linky-fit/linky-core/react/messages/useObservedSeenReceiptSync";
+import * as RM from "@linky-fit/linky-core/react/messages";
 import { Atom } from "effect/reactivity";
 import { useIsFocused } from "expo-router";
-import { useCallback, useEffect, useRef } from "react";
-import { useAppActive } from "../shell/useAppActive";
-
-interface OpenChat {
-  readonly id: string;
-  readonly observedIds: ReadonlySet<string>;
-}
-
+import * as React from "react";
+import { AppState } from "react-native";
+export const useAppActive = (): boolean => {
+  const [active, setActive] = React.useState(
+    AppState.currentState === "active",
+  );
+  React.useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) =>
+      setActive(s === "active"),
+    );
+    return () => sub.remove();
+  }, []);
+  return active;
+};
+type OpenChat = { readonly id: string; readonly ids: ReadonlySet<string> };
 const openChatAtom = Atom.keepAlive(Atom.make<OpenChat | null>(null));
 // Derived atom announces only id changes so scrolling does not re-render id readers.
-const openChatIdAtom = Atom.readable(
-  (get): string | null => get(openChatAtom)?.id ?? null,
-);
+const openChatIdAtom = Atom.readable((get) => get(openChatAtom)?.id ?? null);
 const EMPTY: ReadonlySet<string> = new Set();
-
 export const useOpenChatId = (): string | null => useAtomValue(openChatIdAtom);
-
 export const useObserveOpenChat = (
   chatId: string,
 ): ((keys: ReadonlyArray<string>) => void) => {
   const focused = useIsFocused();
   const active = useAppActive();
-  const setOpenChat = useAtomSet(openChatAtom);
-  const onScreen = useRef<ReadonlyArray<string>>([]);
-  useEffect(() => {
+  const setOpen = useAtomSet(openChatAtom);
+  const onScreenRef = React.useRef<ReadonlyArray<string>>([]);
+  React.useEffect(() => {
     if (focused)
-      setOpenChat({
+      setOpen({
         id: chatId,
-        observedIds: active ? new Set(onScreen.current) : EMPTY,
+        ids: active ? new Set(onScreenRef.current) : EMPTY,
       });
-  }, [active, chatId, focused, setOpenChat]);
-  useEffect(() => {
-    if (!focused) return;
-    return () => setOpenChat((cur) => (cur?.id === chatId ? null : cur));
-  }, [chatId, focused, setOpenChat]);
-  return useCallback(
+  }, [active, chatId, focused, setOpen]);
+  React.useEffect(
+    () =>
+      focused ? () => setOpen((c) => (c?.id === chatId ? null : c)) : undefined,
+    [chatId, focused, setOpen],
+  );
+  return React.useCallback(
     (keys) => {
-      onScreen.current = keys;
+      onScreenRef.current = keys;
       if (!focused || !active) return;
-      setOpenChat((cur) =>
-        cur?.id !== chatId || keys.every((k) => cur.observedIds.has(k))
-          ? cur
-          : { id: chatId, observedIds: new Set([...cur.observedIds, ...keys]) },
+      setOpen((c) =>
+        c?.id !== chatId || keys.every((k) => c.ids.has(k))
+          ? c
+          : { id: chatId, ids: new Set([...c.ids, ...keys]) },
       );
     },
-    [active, chatId, focused, setOpenChat],
+    [active, chatId, focused, setOpen],
   );
 };
-
 export const useOpenChatReadSync = (
   params: Omit<
-    Parameters<typeof useChatReadCursorSync>[0] &
-      Parameters<typeof useObservedSeenReceiptSync>[0],
+    Parameters<typeof RM.useChatReadCursorSync>[0] &
+      Parameters<typeof RM.useObservedSeenReceiptSync>[0],
     "observedIds"
   >,
 ): void => {
-  const observedIds = useAtomValue(openChatAtom)?.observedIds ?? EMPTY;
-  useChatReadCursorSync({ ...params, observedIds });
-  useObservedSeenReceiptSync({ ...params, observedIds });
+  const observedIds = useAtomValue(openChatAtom)?.ids ?? EMPTY;
+  RM.useChatReadCursorSync({ ...params, observedIds });
+  RM.useObservedSeenReceiptSync({ ...params, observedIds });
 };

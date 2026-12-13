@@ -1,10 +1,5 @@
 import type { Pubkey } from "@linky-fit/linkstr";
-import type {
-  BeaconPermissionState,
-  BeaconPort,
-  NativeBeaconSighting,
-} from "@linky-fit/linky-core/lib/beaconPort";
-
+import type * as LCon from "@linky-fit/linky-core/lib/contacts";
 const channel = <A>() => {
   const set = new Set<(v: A) => void>();
   return {
@@ -17,26 +12,23 @@ const channel = <A>() => {
     },
   };
 };
-
-const permissions = channel<BeaconPermissionState>();
-const nearby = channel<ReadonlyArray<NativeBeaconSighting>>();
-let permission: BeaconPermissionState | null = null;
-
+const permissions = channel<LCon.BeaconPermissionState>();
+const nearby = channel<ReadonlyArray<LCon.NativeBeaconSighting>>();
+let permission: LCon.BeaconPermissionState | null = null;
 export const e2eBeaconFeed = {
-  permission: (state: BeaconPermissionState): void => {
+  permission: (state: LCon.BeaconPermissionState): void => {
     permission = state;
     permissions.emit(state);
   },
   nearby: (
     sightings: ReadonlyArray<{
       readonly pubkey: Pubkey;
-      readonly state: NativeBeaconSighting["state"];
+      readonly state: LCon.NativeBeaconSighting["state"];
     }>,
   ): void =>
     nearby.emit(sightings.map((s) => ({ ...s, lastSeenMs: Date.now() }))),
 };
-
-export const withE2eBeaconFeed = (port: BeaconPort): BeaconPort => ({
+export const withE2eBeaconFeed = (port: LCon.BeaconPort): LCon.BeaconPort => ({
   ...port,
   permissionState: () => permission ?? port.permissionState(),
   requestPermissions: () => {

@@ -1,43 +1,24 @@
-import {
-  RegistryContext,
-  useAtom,
-  useAtomSet,
-  useAtomValue,
-} from "@linky-fit/linkstr-react";
+import * as Links from "@linky-fit/linkstr-react";
 import type { ContactId } from "@linky-fit/linksync";
-import {
-  followContactsGuide,
-  type ContactsGuideVisit,
-} from "@linky-fit/linky-core/lib/contactsGuideFollow";
 import {
   activeContactsGuideStep,
   type ContactsGuideScreen,
-} from "@linky-fit/linky-core/lib/contactsGuideSteps";
-import { useOpenNewContactPage } from "@linky-fit/linky-core/react/contacts/useContactActions";
-import { useStopContactsGuide } from "@linky-fit/linky-core/react/guide/useContactsGuideControls";
+  type ContactsGuideVisit,
+  followContactsGuide,
+} from "@linky-fit/linky-core/lib/contacts";
+import * as RCon from "@linky-fit/linky-core/react/contacts";
+import { useSetting, useTranslation } from "@linky-fit/linky-core/react/misc";
+import { useWalletBalance } from "@linky-fit/linky-core/react/wallet";
 import {
-  contactsOnboardingTasksOf,
-  useContactsOnboardingExtras,
-  useContactsOnboardingProgress,
-  usePersistContactsOnboardingDismissed,
-} from "@linky-fit/linky-core/react/guide/useContactsOnboardingProgress";
-import { useSetting } from "@linky-fit/linky-core/react/useLinksync";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { useWalletBalance } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
-import {
+  contactsAtom,
   contactsOnboardingHasBackedUpKeysAtom,
   contactsOnboardingHasPaidAtom,
   contactsOnboardingHasSentMessageAtom,
-} from "@linky-fit/linky-core/state/contacts/onboarding";
-import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import {
-  contactsGuideAtom,
-  contactsGuideTargetContactIdAtom,
-  contactsOnboardingDismissedAtom,
-} from "@linky-fit/linky-core/state/shell/guide";
-import { topupAmountAtom } from "@linky-fit/linky-core/state/wallet/topup";
-import type { ContactsGuideKey } from "@linky-fit/linky-core/types/appTypes";
+} from "@linky-fit/linky-core/state/contacts";
+import { platformAtom } from "@linky-fit/linky-core/state/session";
+import * as SSh from "@linky-fit/linky-core/state/shell";
+import { topupAmountAtom } from "@linky-fit/linky-core/state/wallet";
+import type { ContactsGuideKey } from "@linky-fit/linky-core/utils";
 import {
   useCallback,
   useContext,
@@ -47,38 +28,31 @@ import {
   useRef,
 } from "react";
 import { useBeacon, useOnboardingBeacon } from "../beacon/useBeacon";
-import { useContactsNavigate } from "../contacts/useContactsNavigate";
-import { deviceSaltAtom } from "../navigation/deviceSalt";
-import {
-  openTab,
-  useCurrentRoute,
-  useNavigate,
-  useTabsAtBottom,
-} from "../navigation/navigate";
-import { isTab, paramId } from "../navigation/routes";
-import { topupInvoiceRequestAtom } from "../wallet/topupInvoiceRequest";
-
+import { useContactsNavigate } from "../contacts/helpers";
+import * as Nav from "../navigation/navigate";
+import { topupInvoiceRequestAtom } from "../wallet/hooks";
 export const useOnboardingFlags = () => {
-  const { config } = useAtomValue(platformAtom);
+  const { config } = Links.useAtomValue(platformAtom);
   return {
     cashuBalance: useWalletBalance(config.mainMintUrl).cashuBalance,
-    contactsCount: useAtomValue(contactsAtom).length,
-    contactsOnboardingHasBackedUpKeys: useAtomValue(
+    contactsCount: Links.useAtomValue(contactsAtom).length,
+    contactsOnboardingHasBackedUpKeys: Links.useAtomValue(
       contactsOnboardingHasBackedUpKeysAtom,
     ),
-    contactsOnboardingHasPaid: useAtomValue(contactsOnboardingHasPaidAtom),
-    contactsOnboardingHasSentMessage: useAtomValue(
+    contactsOnboardingHasPaid: Links.useAtomValue(
+      contactsOnboardingHasPaidAtom,
+    ),
+    contactsOnboardingHasSentMessage: Links.useAtomValue(
       contactsOnboardingHasSentMessageAtom,
     ),
   };
 };
-
 export const useOnboardingTasks = () => {
   const { t } = useTranslation();
   const f = useOnboardingFlags();
-  const extras = useContactsOnboardingExtras(useOnboardingBeacon());
+  const extras = RCon.useContactsOnboardingExtras(useOnboardingBeacon());
   return useMemo(
-    () => contactsOnboardingTasksOf({ ...extras, ...f, t }),
+    () => RCon.contactsOnboardingTasksOf({ ...extras, ...f, t }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       f.cashuBalance,
@@ -91,59 +65,57 @@ export const useOnboardingTasks = () => {
     ],
   );
 };
-
 export const useDismissChecklist = () => {
-  const setDismissed = useAtomSet(contactsOnboardingDismissedAtom);
-  const persist = usePersistContactsOnboardingDismissed();
-  const stop = useStopContactsGuide();
+  const setDismissed = Links.useAtomSet(SSh.contactsOnboardingDismissedAtom);
+  const persist = RCon.usePersistContactsOnboardingDismissed();
+  const stop = RCon.useStopContactsGuide();
   return useCallback(() => {
     setDismissed(true);
     persist();
     stop();
   }, [persist, setDismissed, stop]);
 };
-
 export const useOnboardingProgress = (): void => {
   const { t } = useTranslation();
-  useContactsOnboardingProgress({
+  RCon.useContactsOnboardingProgress({
     ...useOnboardingFlags(),
     beacon: useOnboardingBeacon(),
     contactsOnboardingDismissedSynced:
       useSetting("onboardingTutorial") === "dismissed",
-    persistContactsOnboardingDismissed: usePersistContactsOnboardingDismissed(),
-    routeKind: useCurrentRoute()?.kind ?? "",
-    stopContactsGuide: useStopContactsGuide(),
+    persistContactsOnboardingDismissed:
+      RCon.usePersistContactsOnboardingDismissed(),
+    routeKind: Nav.useCurrentRoute()?.kind ?? "",
+    stopContactsGuide: RCon.useStopContactsGuide(),
     t,
   });
 };
-
 type ContactScreen = "chat" | "contact" | "contactEdit" | "contactPay";
 const isContactScreen = (k: string): k is ContactScreen =>
   k === "chat" || k === "contact" || k === "contactEdit" || k === "contactPay";
-
 export const useContactsTour = (
   contacts: ReadonlyArray<{ readonly id: ContactId }>,
   doneByTask: Partial<Record<ContactsGuideKey, boolean>>,
 ): void => {
-  const registry = useContext(RegistryContext);
-  const route = useCurrentRoute();
-  const salt = useAtomValue(deviceSaltAtom);
-  const [guide, setGuide] = useAtom(contactsGuideAtom);
-  const [targetId, setTargetId] = useAtom(contactsGuideTargetContactIdAtom);
-  const stopGuide = useStopContactsGuide();
-  const { push, reach } = useNavigate();
-  const tabsAtBottom = useTabsAtBottom();
-  const openNewContact = useOpenNewContactPage(
+  const registry = useContext(Links.RegistryContext);
+  const route = Nav.useCurrentRoute();
+  const salt = Links.useAtomValue(Nav.deviceSaltAtom);
+  const [guide, setGuide] = Links.useAtom(SSh.contactsGuideAtom);
+  const [targetId, setTargetId] = Links.useAtom(
+    SSh.contactsGuideTargetContactIdAtom,
+  );
+  const stopGuide = RCon.useStopContactsGuide();
+  const { push, reach } = Nav.useNavigate();
+  const tabsAtBottom = Nav.useTabsAtBottom();
+  const openNewContact = RCon.useOpenNewContactPage(
     useContactsNavigate({ kind: "contacts" }),
   );
   const routeContactId =
     route && isContactScreen(route.kind) && "id" in route
       ? (contacts.find(
-          ({ id }) => paramId(route.kind, "id", id, salt) === route.id,
+          ({ id }) => Nav.paramId(route.kind, "id", id, salt) === route.id,
         )?.id ?? null)
       : null;
   const step = activeContactsGuideStep(guide)?.step ?? null;
-
   const show = useEffectEvent((screen: ContactsGuideScreen) => {
     if (route?.kind === screen) {
       const shown = targetId ?? routeContactId;
@@ -151,7 +123,7 @@ export const useContactsTour = (
         push({ kind: screen, id: shown });
       return;
     }
-    if (isTab(screen)) return openTab(screen, tabsAtBottom);
+    if (Nav.isTab(screen)) return Nav.openTab(screen, tabsAtBottom);
     if (screen === "contactNew") return openNewContact();
     if (isContactScreen(screen)) {
       const id = targetId ?? routeContactId ?? contacts[0]?.id ?? null;
@@ -167,7 +139,6 @@ export const useContactsTour = (
     }
     reach({ kind: screen });
   });
-
   const shownStepId = useRef<string | null>(null);
   useEffect(() => {
     if (step === null) {
@@ -178,7 +149,6 @@ export const useContactsTour = (
     shownStepId.current = step.id;
     show(step.route);
   }, [step]);
-
   const prevVisit = useRef<ContactsGuideVisit | null>(null);
   const routeKind = route?.kind ?? null;
   const beaconEnabled = useBeacon().enabled;
@@ -216,7 +186,6 @@ export const useContactsTour = (
     step,
     stopGuide,
   ]);
-
   const targetGone =
     targetId !== null && !contacts.some(({ id }) => id === targetId);
   useEffect(() => {

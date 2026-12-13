@@ -1,31 +1,14 @@
 import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
-import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
+import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector";
 import {
   createScanSession,
   type ScanSession,
-} from "@linky-fit/linky-core/lib/scanSession";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { useOnchainTransfersShown } from "@linky-fit/linky-core/react/wallet/useOnchainTransfers";
-import {
-  scanCommandsAtom,
-  scanDiagnosticsAtom,
-  scanEntryPointAtom,
-  scanIsOpenAtom,
-} from "@linky-fit/linky-core/state/shell/scan";
-import { onchainSendPrefillAtom } from "@linky-fit/linky-core/state/wallet/onchainTransfers";
-import {
-  Button,
-  Dialog,
-  ListRow,
-  MediaFrame,
-  OptionTile,
-  Progress,
-  Row,
-  Stack,
-  Text,
-  useMedia,
-  type IconName,
-} from "@linky-fit/ui";
+} from "@linky-fit/linky-core/lib/misc";
+import { useTranslation } from "@linky-fit/linky-core/react/misc";
+import { useOnchainTransfersShown } from "@linky-fit/linky-core/react/wallet";
+import * as SSh from "@linky-fit/linky-core/state/shell";
+import { onchainSendPrefillAtom } from "@linky-fit/linky-core/state/wallet";
+import * as UI from "@linky-fit/ui";
 import { usePathname } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -34,30 +17,52 @@ import {
   useNavigate,
   useTabsAtBottom,
 } from "../navigation/navigate";
-import { useAppActive } from "../shell/useAppActive";
-import { useSingleFlight } from "../wallet/useSingleFlight";
+import { useAppActive } from "../chat/openChat";
+import { useSingleFlight } from "../wallet/hooks";
 import { ScanCamera } from "./ScanCamera";
 import {
   scanCameraAtom,
-  scanOpeningAtom,
   type ScanCameras,
+  scanOpeningAtom,
 } from "./useScanner";
-
-export function ScanSheet() {
-  return useAtomValue(scanIsOpenAtom) ? <OpenScanSheet /> : null;
+export function ScanButton({
+  entryPoint,
+}: {
+  readonly entryPoint: SSh.ScanEntryPoint;
+}) {
+  const { t } = useTranslation();
+  const commands = useAtomValue(SSh.scanCommandsAtom);
+  return (
+    <UI.IconButton
+      icon="ScanLine"
+      size="sm"
+      variant="ghost"
+      accessibilityLabel={t("scan")}
+      testID="topbar-scan"
+      disabled={commands === null}
+      onPress={() => {
+        const scan = commands?.read();
+        if (entryPoint === "contacts") scan?.openScan();
+        else if (entryPoint === "receive") scan?.openReceiveScan();
+        else scan?.openWalletScan();
+      }}
+    />
+  );
 }
-
+export function ScanSheet() {
+  return useAtomValue(SSh.scanIsOpenAtom) ? <OpenScanSheet /> : null;
+}
 function OpenScanSheet() {
   const { t } = useTranslation();
-  const { wide } = useMedia();
+  const { wide } = UI.useMedia();
   const tabsAtBottom = useTabsAtBottom();
   const { push } = useNavigate();
   const routeKind = useCurrentRoute()?.kind ?? null;
-  const entryPoint = useAtomValue(scanEntryPointAtom);
+  const entryPoint = useAtomValue(SSh.scanEntryPointAtom);
   const opening = useAtomValue(scanOpeningAtom);
-  const commands = useAtomValue(scanCommandsAtom);
+  const commands = useAtomValue(SSh.scanCommandsAtom);
   const [camera, setCamera] = useAtom(scanCameraAtom);
-  const [diagnostics, setDiagnostics] = useAtom(scanDiagnosticsAtom);
+  const [diagnostics, setDiagnostics] = useAtom(SSh.scanDiagnosticsAtom);
   const onchainSendShown = useOnchainTransfersShown();
   const setOnchainSendPrefill = useAtomSet(onchainSendPrefillAtom);
   const sessionRef = useRef<ScanSession | null>(null);
@@ -73,7 +78,6 @@ function OpenScanSheet() {
   useEffect(() => {
     if (pathname !== openedOn) scan?.closeScan();
   }, [openedOn, pathname, scan]);
-
   const onCode = useCallback(
     async (value: string): Promise<boolean> => {
       const session = sessionRef.current;
@@ -114,7 +118,6 @@ function OpenScanSheet() {
   const paste = useSingleFlight(async () => {
     await scan?.pasteScanValue();
   });
-
   const title =
     entryPoint === "contacts"
       ? t("contactsScanContactQr")
@@ -136,9 +139,8 @@ function OpenScanSheet() {
             .replace("{expected}", String(anim.expected))
             .replace("{percent}", String(Math.round(frac * 100)));
   const showDiag = getInspectorEmissionEnabled();
-
   type ScanAction = {
-    readonly icon: IconName;
+    readonly icon: UI.IconName;
     readonly label: string;
     readonly onPress: () => void;
   };
@@ -183,9 +185,8 @@ function OpenScanSheet() {
               galleryAct,
             ]
           : [pasteAct, galleryAct];
-
   return (
-    <Dialog
+    <UI.Dialog
       open
       onOpenChange={(o) => {
         if (!o) close();
@@ -195,8 +196,8 @@ function OpenScanSheet() {
       fullScreen={!wide}
       testID="scan-sheet"
     >
-      <Stack flex={1} minHeight={wide ? 360 : 0} gap="$md">
-        <MediaFrame accessibilityLabel={t("scanCameraPreview")} fill>
+      <UI.Stack flex={1} minHeight={wide ? 360 : 0} gap="$md">
+        <UI.MediaFrame accessibilityLabel={t("scanCameraPreview")} fill>
           <ScanCamera
             active={appActive}
             deviceId={camera.preferred}
@@ -204,31 +205,36 @@ function OpenScanSheet() {
             onCode={onCode}
           />
           {camera.ids.length > 1 ? (
-            <Stack position="absolute" right="$md" bottom="$md">
-              <Button
+            <UI.Stack position="absolute" right="$md" bottom="$md">
+              <UI.Button
                 variant="secondary"
                 size="sm"
                 icon="SwitchCamera"
                 onPress={() => scan?.cycleScanCamera()}
               >
                 {t("scanSwitchCamera")}
-              </Button>
-            </Stack>
+              </UI.Button>
+            </UI.Stack>
           ) : null}
-        </MediaFrame>
-        <Stack gap="$sm" width="100%" maxWidth="$sheetWidth" alignSelf="center">
+        </UI.MediaFrame>
+        <UI.Stack
+          gap="$sm"
+          width="100%"
+          maxWidth="$sheetWidth"
+          alignSelf="center"
+        >
           {animHeadline !== null || showDiag ? (
-            <Stack role="status" gap="$xs">
+            <UI.Stack role="status" gap="$xs">
               {animHeadline !== null ? (
                 <>
-                  <Progress value={frac} accessibilityLabel={animHeadline} />
-                  <Text variant="label" textAlign="center">
+                  <UI.Progress value={frac} accessibilityLabel={animHeadline} />
+                  <UI.Text variant="label" textAlign="center">
                     {animHeadline}
-                  </Text>
+                  </UI.Text>
                 </>
               ) : null}
               {showDiag ? (
-                <Text
+                <UI.Text
                   variant="caption"
                   mono
                   color="$colorMuted"
@@ -242,12 +248,12 @@ function OpenScanSheet() {
                   {diagnostics.lastRejection
                     ? ` · ${diagnostics.lastRejection}`
                     : ""}
-                </Text>
+                </UI.Text>
               ) : null}
-            </Stack>
+            </UI.Stack>
           ) : null}
           {entryPoint === "send" ? (
-            <ListRow
+            <UI.ListRow
               icon="Keyboard"
               title={t("manualPayOpen")}
               onPress={leaveTo({ kind: "manualPay" })}
@@ -255,7 +261,7 @@ function OpenScanSheet() {
             />
           ) : null}
           {entryPoint === "send" && onchainSendShown ? (
-            <ListRow
+            <UI.ListRow
               icon="Bitcoin"
               title={t("onchainSendTitle")}
               onPress={() => {
@@ -265,9 +271,9 @@ function OpenScanSheet() {
               testID="scan-onchain-send"
             />
           ) : null}
-          <Row gap="$sm" alignItems="stretch">
+          <UI.Row gap="$sm" alignItems="stretch">
             {actions.map((a) => (
-              <OptionTile
+              <UI.OptionTile
                 key={a.label}
                 label={a.label}
                 icon={a.icon}
@@ -275,9 +281,9 @@ function OpenScanSheet() {
                 onPress={a.onPress}
               />
             ))}
-          </Row>
-        </Stack>
-      </Stack>
-    </Dialog>
+          </UI.Row>
+        </UI.Stack>
+      </UI.Stack>
+    </UI.Dialog>
   );
 }

@@ -1,16 +1,19 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import { EVOLU_DIAGNOSTICS_STORAGE_KEY } from "@linky-fit/linky-core/diagnostics/diagnosticsLog";
-import { useOpenedEvolu } from "@linky-fit/linky-core/react/settings/evolu";
-import { usePushToast } from "@linky-fit/linky-core/react/shell";
-import { useLinkyStore } from "@linky-fit/linky-core/react/useLinksync";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { evoluRelaySettingsAtom } from "@linky-fit/linky-core/state/session/evolu";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
+import { EVOLU_DIAGNOSTICS_STORAGE_KEY } from "@linky-fit/linky-core/diagnostics";
+import { useOpenedEvolu } from "@linky-fit/linky-core/react/settings";
+import {
+  useLinkyStore,
+  usePushToast,
+  useTranslation,
+} from "@linky-fit/linky-core/react/misc";
+import {
+  evoluRelaySettingsAtom,
+  platformAtom,
+} from "@linky-fit/linky-core/state/session";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils";
 import { ListRow, Section, Spinner, Switch } from "@linky-fit/ui";
 import { useState } from "react";
-import { exportEvoluDiagnostics } from "./exportDiagnostics";
-
+import { exportEvoluDiagnostics } from "./diagnostics";
 /** The switch that records the Evolu diagnostics log from the next start, and its download with a redacted database dump. */
 export function EvoluDiagnosticsSection() {
   const { t } = useTranslation();

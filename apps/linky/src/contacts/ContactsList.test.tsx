@@ -1,14 +1,16 @@
 import { derivePubkey, encodeNpub, NostrSecretKey } from "@linky-fit/linkstr";
 import { createId, createIdFromString } from "@linky-fit/linksync";
-import type { DisplayContact } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
-import { tokenContactPickAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
-import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
+import {
+  type DisplayContact,
+  useContactEditor,
+} from "@linky-fit/linky-core/react/contacts";
+import { tokenContactPickAtom } from "@linky-fit/linky-core/state/wallet";
+import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/index";
 import { Effect, Exit } from "effect";
 import { router } from "expo-router";
 import { act, useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "../../test/render";
-
 const contact = (
   id: string,
   fields: Partial<DisplayContact> = {},
@@ -17,7 +19,6 @@ const contact = (
   ...fields,
   id: createIdFromString<"Contact">(id),
 });
-
 const mocks = vi.hoisted(
   (): {
     sections: {
@@ -37,17 +38,17 @@ const mocks = vi.hoisted(
     searchProfiles: vi.fn(),
   }),
 );
-
 vi.mock("../guide/Guide", () => ({ OnboardingChecklist: () => null }));
-vi.mock("@linky-fit/linky-core/react/contacts/useContactsList", () => ({
+vi.mock("@linky-fit/linky-core/react/contacts", async (orig) => ({
+  ...(await orig<typeof import("@linky-fit/linky-core/react/contacts")>()),
   useContactsListView: () => ({
     contactFilterOptions: [],
     showGroupFilter: false,
     visibleContacts: mocks.sections,
   }),
-}));
-vi.mock("@linky-fit/linky-core/react/contacts/useContactSuggestions", () => ({
   useContactSuggestions: () => {},
+  useOpenContactCandidate: () => vi.fn(),
+  useOpenNewContactPage: () => () => router.push("/contact/new"),
 }));
 vi.mock("@linky-fit/linkstr-react", async (orig) => ({
   ...(await orig<typeof import("@linky-fit/linkstr-react")>()),
@@ -56,22 +57,10 @@ vi.mock("@linky-fit/linkstr-react", async (orig) => ({
     searchProfiles: mocks.searchProfiles,
   }),
 }));
-vi.mock(
-  "@linky-fit/linky-core/react/contacts/useContactActions",
-  async (orig) => ({
-    ...(await orig<
-      typeof import("@linky-fit/linky-core/react/contacts/useContactActions")
-    >()),
-    useOpenContactCandidate: () => vi.fn(),
-    useOpenNewContactPage: () => () => router.push("/contact/new"),
-  }),
-);
-vi.mock("@linky-fit/linky-core/state/contacts/readModel", async (orig) => {
+vi.mock("@linky-fit/linky-core/state/contacts", async (orig) => {
   const { Atom } = await import("effect/reactivity");
   return {
-    ...(await orig<
-      typeof import("@linky-fit/linky-core/state/contacts/readModel")
-    >()),
+    ...(await orig<typeof import("@linky-fit/linky-core/state/contacts")>()),
     contactsAtom: Atom.make(() => [
       ...mocks.sections.pinned,
       ...mocks.sections.conversations,
@@ -79,14 +68,12 @@ vi.mock("@linky-fit/linky-core/state/contacts/readModel", async (orig) => {
     ]),
   };
 });
-vi.mock("@linky-fit/linky-core/react/wallet/useWalletTokens", async (orig) => {
+vi.mock("@linky-fit/linky-core/react/wallet", async (orig) => {
   const { useAtom } = await import("@linky-fit/linkstr-react");
   const { tokenContactPickAtom: pickAtom } =
-    await import("@linky-fit/linky-core/state/wallet/tokenActivity");
+    await import("@linky-fit/linky-core/state/wallet");
   return {
-    ...(await orig<
-      typeof import("@linky-fit/linky-core/react/wallet/useWalletTokens")
-    >()),
+    ...(await orig<typeof import("@linky-fit/linky-core/react/wallet")>()),
     useTokenContactSend: () => {
       const [pick, setPick] = useAtom(pickAtom);
       return {
@@ -105,17 +92,13 @@ vi.mock("@linky-fit/linky-core/react/wallet/useWalletTokens", async (orig) => {
     },
   };
 });
-
-import { useContactEditor } from "@linky-fit/linky-core/react/contacts/useContactEditor";
 import { ContactsList } from "./ContactScreens";
-
 describe("ContactsList & editor", () => {
   beforeEach(() => {
     mocks.sections = { conversations: [], others: [], pinned: [] };
     mocks.tokenSends.length = 0;
     mocks.tokenHold = null;
   });
-
   it("ignores a second token-send pick while one send is in flight", async () => {
     mocks.sections.others = [
       contact("Alice", { npub: "npub1alice" }),
@@ -133,7 +116,6 @@ describe("ContactsList & editor", () => {
       act(async () => {
         container.querySelector<HTMLElement>(`[aria-label="${name}"]`)?.click();
       });
-
     await press("Alice");
     await act(async () => registry.set(tokenContactPickAtom, tokenId));
     await press("Bob");
@@ -146,7 +128,6 @@ describe("ContactsList & editor", () => {
       { contact: "Bob", tokenId },
     ]);
   });
-
   it("drops search hits claiming a NIP-05 verified to someone else", async () => {
     const pkOf = (s: number) =>
       derivePubkey(NostrSecretKey.make(new Uint8Array(32).fill(s)));

@@ -1,4 +1,4 @@
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { useTranslation } from "@linky-fit/linky-core/react/misc";
 import {
   Avatar,
   Button,
@@ -17,7 +17,6 @@ import {
 import { useOnboarding } from "../../src/onboarding/onboarding";
 import { SelfieCapture } from "../../src/profile/SelfieCapture";
 import { useAvatarPhoto } from "../../src/profile/useAvatarPhoto";
-
 export default function ProfilePicture() {
   const { t } = useTranslation();
   const router = useRouter();
@@ -26,7 +25,6 @@ export default function ProfilePicture() {
   const [selfieOpen, setSelfieOpen] = useState(false);
   const photo = useAvatarPhoto({ onSelected: setPhoto, onError: photoFailed });
   if (draft === null) return <Redirect href="/" />;
-
   return (
     <OnboardingStep
       onBack={() => router.back()}

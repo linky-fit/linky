@@ -1,13 +1,12 @@
 import * as LS from "@linky-fit/linkshu";
 import { createId } from "@linky-fit/linksync";
 import { en } from "@linky-fit/linky-core/i18n/en";
-import { useAppDataTransfer } from "@linky-fit/linky-core/react/settings/useAppDataTransfer";
+import { useAppDataTransfer } from "@linky-fit/linky-core/react/settings";
 import { Effect, Schema } from "effect";
 import { act, useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
-import { isCancelledShareError } from "../platform/fileExport";
-
+import { isCancelledShareError } from "../platform/files";
 const saveFile = vi.hoisted(() =>
   vi.fn<(f: { fileName: string }) => Promise<void>>(async () => undefined),
 );
@@ -25,7 +24,6 @@ const jsonFile = (body: object) =>
   Object.assign(new File([], "backup.txt"), {
     text: async () => JSON.stringify(body),
   });
-
 const mount = async (
   wallet: Wallet = noWallet,
   stored: Partial<Pick<Params, "contacts" | "contactsRepository">> = {},
@@ -62,7 +60,6 @@ const mount = async (
   if (!transfer) throw new Error("Transfer hook did not mount");
   return { transfer, insert, update, pushToast };
 };
-
 describe("useAppDataTransfer", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -70,7 +67,6 @@ describe("useAppDataTransfer", () => {
     saveFile.mockReset();
     saveFile.mockResolvedValue(undefined);
   });
-
   it("rejects a backup containing wallet rows before writing contacts when the wallet is unavailable", async () => {
     const { transfer, insert, update, pushToast } = await mount();
     await act(() =>
@@ -85,7 +81,6 @@ describe("useAppDataTransfer", () => {
     expect(update).not.toHaveBeenCalled();
     expect(pushToast).toHaveBeenCalledWith(en.importWalletNotReady);
   });
-
   it("counts the operations of a backup that holds only a deferred receive", async () => {
     const importCashuOperation = vi.fn(async () =>
       LS.OperationId.make("AQEBAQEBAQEBAQEBAQEBAQ"),
@@ -129,7 +124,6 @@ describe("useAppDataTransfer", () => {
       "Import complete. Contacts added: 0, updated: 0, proofs: 0, wallet operations: 1.",
     );
   });
-
   it("matches imported contacts by npub and never by lightning address", async () => {
     const insert = vi.fn<Params["contactsRepository"]["insert"]>(
       () => Effect.void,

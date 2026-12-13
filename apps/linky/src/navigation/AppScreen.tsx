@@ -1,23 +1,13 @@
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import {
-  IconButton,
-  Screen,
-  ScrollView,
-  Stack,
-  TopBar,
-  TourTargetScope,
-  useMedia,
-} from "@linky-fit/ui";
+import { useTranslation } from "@linky-fit/linky-core/react/misc";
+import * as UI from "@linky-fit/ui";
 import { useIsFocused } from "expo-router";
 import type { ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { EvoluWaitBanner } from "../shell/EvoluWaitBanner";
+import { EvoluWaitBanner } from "../shell/ShellChrome";
 import { KeyboardAvoiding } from "./keyboard";
 import { useBackFallback } from "./keyboardMotion";
-import { goBack } from "./navigate";
-import { isTab, titleOf, type Route } from "./routes";
-
-export interface AppScreenProps {
+import { goBack, isTab, type Route, titleOf } from "./navigate";
+export function AppScreen(p: {
   readonly route: Route;
   readonly title?: string | undefined;
   readonly content?: ReactNode;
@@ -27,67 +17,53 @@ export interface AppScreenProps {
   readonly fill?: boolean;
   readonly ownsKeyboard?: boolean;
   readonly footer?: ReactNode;
-  readonly children: ReactNode;
-}
-
-export function AppScreen({
-  route,
-  title,
-  content,
-  leading,
-  trailing,
-  fill = false,
-  ownsKeyboard = false,
-  footer,
-  onBack,
-  children,
-}: AppScreenProps) {
+  readonly children?: ReactNode;
+}) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const { wide } = useMedia();
-  const tab = isTab(route.kind);
-  useBackFallback(route, onBack);
+  const { wide } = UI.useMedia();
+  const tab = isTab(p.route.kind);
+  useBackFallback(p.route, p.onBack);
   const focused = useIsFocused();
+  const leading = tab ? (
+    p.leading
+  ) : (
+    <UI.IconButton
+      icon="ChevronLeft"
+      size="sm"
+      variant="ghost"
+      accessibilityLabel={t("back")}
+      testID="topbar-back"
+      onPress={p.onBack ?? (() => goBack(p.route))}
+    />
+  );
   const frame = (
-    <Stack
+    <UI.Stack
       flex={1}
       gap="$none"
       width="100%"
       maxWidth="$readable"
       alignSelf="center"
     >
-      <TopBar
-        title={title ?? t(titleOf(route.kind))}
-        content={content}
+      <UI.TopBar
+        title={p.title ?? t(titleOf(p.route.kind))}
+        content={p.content}
         large={tab}
-        leading={
-          tab ? (
-            leading
-          ) : (
-            <IconButton
-              icon="ChevronLeft"
-              size="sm"
-              variant="ghost"
-              accessibilityLabel={t("back")}
-              testID="topbar-back"
-              onPress={onBack ?? (() => goBack(route))}
-            />
-          )
-        }
-        trailing={trailing}
+        leading={leading}
+        trailing={p.trailing}
       />
       <EvoluWaitBanner inset={wide} />
-      <Stack flex={1} gap="$none" testID="page-frame">
-        {fill ? (
-          children
+      <UI.Stack flex={1} gap="$none" testID="page-frame">
+        {p.fill ? (
+          p.children
         ) : (
-          <ScrollView flex={1} keyboardShouldPersistTaps="handled">
-            <Screen>{children}</Screen>
-          </ScrollView>
+          <UI.ScrollView flex={1} keyboardShouldPersistTaps="handled">
+            <UI.Screen>{p.children}</UI.Screen>
+          </UI.ScrollView>
         )}
-      </Stack>
-      {footer ? (
-        <Stack
+      </UI.Stack>
+      {p.footer && (
+        <UI.Stack
           gap="$sm"
           paddingHorizontal="$xl"
           paddingTop="$xs"
@@ -96,14 +72,14 @@ export function AppScreen({
           maxWidth="$sheetWidth"
           alignSelf="center"
         >
-          {footer}
-        </Stack>
-      ) : null}
-    </Stack>
+          {p.footer}
+        </UI.Stack>
+      )}
+    </UI.Stack>
   );
   return (
-    <TourTargetScope active={focused}>
-      <Stack
+    <UI.TourTargetScope active={focused}>
+      <UI.Stack
         flex={1}
         gap="$none"
         backgroundColor="$background"
@@ -111,8 +87,8 @@ export function AppScreen({
         paddingTop={insets.top}
         paddingBottom={tab && !wide ? 0 : insets.bottom}
       >
-        {ownsKeyboard ? frame : <KeyboardAvoiding>{frame}</KeyboardAvoiding>}
-      </Stack>
-    </TourTargetScope>
+        {p.ownsKeyboard ? frame : <KeyboardAvoiding>{frame}</KeyboardAvoiding>}
+      </UI.Stack>
+    </UI.TourTargetScope>
   );
 }

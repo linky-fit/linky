@@ -1,4 +1,4 @@
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { useTranslation } from "@linky-fit/linky-core/react/misc";
 import {
   BrandHero,
   Button,
@@ -11,19 +11,16 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { OnboardingStep } from "../../src/onboarding/OnboardingChrome";
 import { useOnboarding } from "../../src/onboarding/onboarding";
-
 export default function Welcome() {
   const { t } = useTranslation();
   const router = useRouter();
   const { busy, createAccount } = useOnboarding();
   const [failed, setFailed] = useState(false);
-
   const create = async () => {
     setFailed(false);
     if (await createAccount()) router.push("/name");
     else setFailed(true);
   };
-
   return (
     <OnboardingStep
       showAppearance

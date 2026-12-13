@@ -1,12 +1,10 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-
 export interface VercelRequest {
   method: string;
   headers: IncomingMessage["headers"];
   query: Record<string, string>;
   body: Buffer;
 }
-
 export interface VercelResponse {
   setHeader: (name: string, value: string) => void;
   status: (code: number) => {
@@ -14,12 +12,10 @@ export interface VercelResponse {
     send: (body: string) => void;
   };
 }
-
 export type VercelHandler = (
   req: VercelRequest,
   res: VercelResponse,
 ) => Promise<void>;
-
 export const serveVercelFunction = async (
   handler: VercelHandler,
   req: IncomingMessage,

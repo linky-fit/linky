@@ -1,638 +1,525 @@
 import type { SharedListing } from "@linky-fit/linkstr";
 import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
-import type {
-  ChatMessageViewModel,
-  InlineEntity,
-} from "@linky-fit/linky-core/lib/chatMessageViewModels";
-import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
-import {
-  getCachedPreview,
-  loadLinkPreview,
-  type LinkPreview as LinkPreviewData,
-} from "@linky-fit/linky-core/lib/linkPreview";
-import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
-import {
-  isPrivatePdfPayload,
-  type PrivateImageMessagePayload,
-} from "@linky-fit/linky-core/lib/privateImageMessage";
-import {
-  cashuTokenStateKey,
-  type CashuTokenMessageInfo,
-} from "@linky-fit/linky-core/lib/tokenMessageInfo";
-import type { MessageContactsGroupAssignment } from "@linky-fit/linky-core/react/contacts/useNpubMessageContacts";
-import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import * as LC from "@linky-fit/linky-core/lib/chat";
+import * as LM from "@linky-fit/linky-core/lib/misc";
+import * as LWal from "@linky-fit/linky-core/lib/wallet";
+import type { MessageContactsGroupAssignment } from "@linky-fit/linky-core/react/contacts";
+import type { LocalNostrMessage as Msg } from "@linky-fit/linky-core/utils";
 import type { BankPaymentOfferInfo } from "@linky-fit/proxy-payment";
-import {
-  Amount,
-  border,
-  Button,
-  Chip,
-  DaySeparator,
-  Divider,
-  Icon,
-  IconButton,
-  LinkPreview,
-  MessageBubble,
-  MessageLink,
-  MessageTimeReserve,
-  Pill,
-  Row,
-  space,
-  Stack,
-  Text,
-  TextField,
-} from "@linky-fit/ui";
+import * as UI from "@linky-fit/ui";
 import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
-import { SharedListingCard } from "../collaboration/SharedListingCard";
-import { PrivateFileBubble } from "../files/PrivateFileBubble";
-import { PrivateImageBubble } from "../files/PrivateImageBubble";
+import { SharedListingCard } from "../collaboration/screens";
+import { PrivateFileBubble, PrivateImageBubble } from "../files/AttachmentUi";
 import { appApiOrigin } from "../platform/config";
-import { replyArmHaptic } from "../platform/haptics";
-import { BankOfferCard } from "../proxy/BankOfferCard";
-import {
-  CashuTokenAmount,
-  CashuTokenPill,
-  ContactPill,
-  type GetContactInfo,
-  type GetMintIcon,
-  type GetTokenInfo,
-} from "./MessagePills";
+import { replyArmHaptic } from "../platform/device";
+import { BankOfferCard } from "../proxy/screens";
+import * as Messa from "./MessagePills";
 import { useMessageIdIn, type MessageIdSet } from "./useChatActions";
-
 export interface ChatRowActions {
-  onOpenActions: (message: LocalNostrMessage, lifted: boolean) => void;
-  onReact: (message: LocalNostrMessage, emoji: string) => void;
-  onReply: (message: LocalNostrMessage) => void;
-  onOpenNpubContact: (npub: string) => void;
-  onAddNpubContacts: (npubs: ReadonlyArray<string>, messageId: string) => void;
-  onCycleDisplayUnit: (() => void) | undefined;
+  onOpenActions: (m: Msg, lifted: boolean) => void;
+  onReact: (m: Msg, emoji: string) => void;
+  onReply: (m: Msg) => void;
+  onOpenNpub: (npub: string) => void;
+  onAddNpubs: (npubs: ReadonlyArray<string>, messageId: string) => void;
+  onCycleUnit: (() => void) | undefined;
   onMintIconError: (url: string) => void;
-  onPayPaymentRequest: (
-    message: LocalNostrMessage,
-    request: CashuPaymentRequestMessageInfo,
-  ) => void;
-  onDeclinePaymentRequest: (message: LocalNostrMessage) => void;
-  onOpenBankPaymentOffer: (
-    message: LocalNostrMessage,
-    offer: BankPaymentOfferInfo,
-  ) => void;
-  onSettleBankPaymentOffer: (message: LocalNostrMessage) => Promise<void>;
-  onOpenSharedListing: (
-    message: LocalNostrMessage,
-    shared: SharedListing,
-  ) => void;
+  onPayReq: (m: Msg, req: LWal.CashuPaymentRequestMessageInfo) => void;
+  onDeclineReq: (m: Msg) => void;
+  onOpenOffer: (m: Msg, offer: BankPaymentOfferInfo) => void;
+  onSettleOffer: (m: Msg) => Promise<void>;
+  onOpenListing: (m: Msg, shared: SharedListing) => void;
 }
-
-export interface ChatMessageRowProps {
-  readonly viewModel: ChatMessageViewModel;
-  readonly firstUnread: boolean;
+export interface ChatRowCtx {
   readonly t: Translate;
-  readonly formatDisplayedAmountText: (amount: number) => string;
-  readonly getCashuTokenMessageInfo: GetTokenInfo;
-  readonly getMintIconUrl: GetMintIcon;
-  readonly getNpubMessageContactInfo: GetContactInfo;
-  readonly canOpenBankPaymentOfferDetails: boolean;
-  readonly settleBankPaymentOfferDisabled: boolean;
-  readonly payPaymentRequestBusy: boolean;
+  readonly canOpenOffer: boolean;
   readonly actions: ChatRowActions;
-  readonly contactsGroupAssignment: MessageContactsGroupAssignment | null;
   readonly shownIds: MessageIdSet;
-  readonly preview?: boolean | undefined;
 }
-
-const REQUEST_STATUS: Record<
-  string,
-  { label: I18nKey; tone: "accent" | "neutral" | "info" }
-> = {
-  paid: { label: "paymentRequestStatusPaid", tone: "accent" },
-  declined: { label: "paymentRequestStatusDeclined", tone: "neutral" },
-  requested: { label: "paymentRequestStatusRequested", tone: "info" },
+interface ChatMessageRowProps {
+  readonly vm: LC.ChatMessageViewModel;
+  readonly firstUnread: boolean;
+  readonly ctx: ChatRowCtx;
+  readonly fmt: (amount: number) => string;
+  readonly tokenInfo: Messa.GetTokenInfo;
+  readonly mintIcon: Messa.GetMintIcon;
+  readonly contactInfo: Messa.GetContactInfo;
+  readonly settleDisabled: boolean;
+  readonly payBusy: boolean;
+  readonly groupAssign: MessageContactsGroupAssignment | null;
+  readonly preview?: boolean;
+}
+const REQ_STATUS: Record<string, [I18nKey, "accent" | "neutral" | "info"]> = {
+  paid: ["paymentRequestStatusPaid", "accent"],
+  declined: ["paymentRequestStatusDeclined", "neutral"],
+  requested: ["paymentRequestStatusRequested", "info"],
 };
-
-export const ChatMessageRow = memo(function ChatMessageRow({
-  viewModel,
-  firstUnread,
-  t,
-  formatDisplayedAmountText,
-  getCashuTokenMessageInfo,
-  getMintIconUrl,
-  getNpubMessageContactInfo,
-  canOpenBankPaymentOfferDetails,
-  settleBankPaymentOfferDisabled,
-  payPaymentRequestBusy,
-  actions,
-  contactsGroupAssignment,
-  shownIds,
-  preview = false,
-}: ChatMessageRowProps) {
+const cap = (c: ReactNode) => (
+  <UI.Text variant="caption" color="$colorMuted">
+    {c}
+  </UI.Text>
+);
+export const ChatMessageRow = memo(function ChatMessageRow(
+  p: ChatMessageRowProps,
+) {
+  const { vm, ctx, preview = false } = p;
+  const { t, actions, shownIds } = ctx;
   const [hovered, setHovered] = useState(false);
   const {
-    message,
+    message: msg,
     sharedListing,
     linkPreviewUrl: previewUrl,
-    daySeparatorLabel,
-    groupPosition,
-    isIdentityChange,
-    showTime,
     timeText,
-  } = viewModel;
-  const isOut = message.direction === "out";
-  const isPending = isOut && (message.status ?? "sent") === "pending";
-  const isDeleted = isDeletedMessage(message);
-
+  } = vm;
+  const isOut = msg.direction === "out";
+  const isPending = isOut && (msg.status ?? "sent") === "pending";
+  const isDeleted = LC.isDeletedMessage(msg);
   const unsavedNpubs = useMemo(() => {
     if (
       isOut ||
       isDeleted ||
-      viewModel.paymentRequestInfo ||
-      viewModel.declineInfo ||
-      viewModel.bankPaymentOfferInfo ||
-      viewModel.privateImageInfo
+      vm.paymentRequestInfo ||
+      vm.declineInfo ||
+      vm.bankPaymentOfferInfo ||
+      vm.privateImageInfo
     )
       return [];
-    const npubs = new Set<string>();
-    for (const e of viewModel.inlineEntities) {
-      if (e.kind !== "npub") continue;
-      const contact = getNpubMessageContactInfo(e.npub);
-      if (contact && !contact.isSaved) npubs.add(contact.npub);
+    const set = new Set<string>();
+    for (const e of vm.inlineEntities) {
+      const c = e.kind === "npub" ? p.contactInfo(e.npub) : null;
+      if (c && !c.isSaved) set.add(c.npub);
     }
-    return [...npubs];
-  }, [getNpubMessageContactInfo, isDeleted, isOut, viewModel]);
-
+    return [...set];
+  }, [p, isDeleted, isOut, vm]);
   const tokenPill = (
-    info: CashuTokenMessageInfo,
+    info: LWal.CashuTokenMessageInfo,
     key: string | undefined,
-    Component: typeof CashuTokenPill,
+    Comp: typeof Messa.CashuTokenPill,
   ) => {
-    const amountText = formatDisplayedAmountText(info.amount ?? 0);
-    const stateKey = cashuTokenStateKey(info, isOut);
+    const amt = p.fmt(info.amount ?? 0);
+    const sk = LWal.cashuTokenStateKey(info, isOut);
     return (
-      <Component
+      <Comp
         key={key}
-        mintIcon={getMintIconUrl(info.mintUrl)}
-        label={amountText}
-        accessibilityLabel={[
-          amountText,
-          info.mintDisplay,
-          stateKey && t(stateKey),
-        ]
+        mintIcon={p.mintIcon(info.mintUrl)}
+        label={amt}
+        accessibilityLabel={[amt, info.mintDisplay, sk && t(sk)]
           .filter(Boolean)
           .join(" · ")}
         hint={
           info.isHiddenTestMint
             ? t("cashuTestMintHiddenHint")
-            : (info.memo ?? (stateKey ? t(stateKey) : undefined))
+            : (info.memo ?? (sk ? t(sk) : undefined))
         }
         tone={!info.isValid || info.isHiddenTestMint ? "neutral" : "accent"}
-        onPress={actions.onCycleDisplayUnit}
+        onPress={actions.onCycleUnit}
         onMintIconError={actions.onMintIconError}
       />
     );
   };
-
-  const inlineSegments = (entities: readonly InlineEntity[]) => {
+  const inlineSegments = (entities: readonly LC.InlineEntity[]) => {
     const segments: ReactNode[] = [];
     let hasInlinePill = false;
     for (const e of entities) {
-      if (e.kind === "text") {
-        segments.push(e.text);
-      } else if (e.kind === "link") {
-        const linkToken = getCashuTokenMessageInfo(e.displayText);
-        if (linkToken) {
-          hasInlinePill = true;
-          segments.push(
-            tokenPill(linkToken, `cashu-${e.start}`, CashuTokenPill),
-          );
-        } else {
-          segments.push(
-            <MessageLink key={`link-${e.start}`} href={e.url}>
-              {e.displayText}
-            </MessageLink>,
-          );
-        }
-        if (e.trailingText) segments.push(e.trailingText);
-      } else if (e.kind === "npub") {
-        const contact = getNpubMessageContactInfo(e.npub);
-        if (contact) hasInlinePill = true;
+      if (e.kind === "text") segments.push(e.text);
+      else if (e.kind === "npub") {
+        const c = p.contactInfo(e.npub);
+        if (c) hasInlinePill = true;
         segments.push(
-          contact ? (
-            <ContactPill
+          c ? (
+            <Messa.ContactPill
               key={`npub-${e.start}`}
-              info={contact}
-              onOpen={actions.onOpenNpubContact}
-              showAdd={!contact.isSaved}
+              info={c}
+              onOpen={actions.onOpenNpub}
+              showAdd={!c.isSaved}
             />
           ) : (
             e.text
           ),
         );
       } else {
-        const token = getCashuTokenMessageInfo(e.text);
-        if (token) hasInlinePill = true;
-        segments.push(
-          token ? tokenPill(token, `cashu-${e.start}`, CashuTokenPill) : e.text,
-        );
+        const tok = p.tokenInfo(e.kind === "link" ? e.displayText : e.text);
+        if (tok) {
+          hasInlinePill = true;
+          segments.push(
+            tokenPill(tok, `cashu-${e.start}`, Messa.CashuTokenPill),
+          );
+        } else if (e.kind === "link")
+          segments.push(
+            <UI.MessageLink key={`link-${e.start}`} href={e.url}>
+              {e.displayText}
+            </UI.MessageLink>,
+          );
+        else segments.push(e.text);
+        if (e.kind === "link" && e.trailingText) segments.push(e.trailingText);
       }
     }
     return { segments, hasInlinePill };
   };
-
   const isTextLike =
     !isDeleted &&
-    !viewModel.bankPaymentOfferInfo &&
-    !viewModel.paymentRequestInfo &&
-    !viewModel.declineInfo &&
-    !viewModel.privateImageInfo &&
+    !vm.bankPaymentOfferInfo &&
+    !vm.paymentRequestInfo &&
+    !vm.declineInfo &&
+    !vm.privateImageInfo &&
     !sharedListing;
   const standalone =
-    isTextLike && viewModel.isStandaloneCashuToken
-      ? getCashuTokenMessageInfo(message.content)
-      : null;
-  const hasTrailingBlock = Boolean(
+    isTextLike && vm.isStandaloneCashuToken ? p.tokenInfo(msg.content) : null;
+  const hasTrailing = Boolean(
     previewUrl ||
     unsavedNpubs.length > 1 ||
-    contactsGroupAssignment?.messageId === message.id,
+    p.groupAssign?.messageId === msg.id,
   );
-  const plainTextParsed =
-    isTextLike && !standalone ? inlineSegments(viewModel.inlineEntities) : null;
+  const parsed =
+    isTextLike && !standalone ? inlineSegments(vm.inlineEntities) : null;
   const plainText =
-    plainTextParsed && !plainTextParsed.hasInlinePill && !hasTrailingBlock
-      ? plainTextParsed
-      : null;
-  const plainSegments =
-    plainText && !viewModel.replyQuoteText ? plainText.segments : null;
-  const useTimeOverlay =
+    parsed && !parsed.hasInlinePill && !hasTrailing ? parsed : null;
+  const plainSegs = plainText && !vm.replyQuoteText ? plainText.segments : null;
+  const useOverlay =
     plainText !== null &&
-    Boolean(viewModel.replyQuoteText) &&
-    (showTime || viewModel.isSeen);
-  const useTimeBelow = Boolean(
-    viewModel.paymentRequestInfo ||
-    viewModel.bankPaymentOfferInfo ||
-    viewModel.privateImageInfo ||
+    Boolean(vm.replyQuoteText) &&
+    (vm.showTime || vm.isSeen);
+  const useBelow = Boolean(
+    vm.paymentRequestInfo ||
+    vm.bankPaymentOfferInfo ||
+    vm.privateImageInfo ||
     sharedListing ||
-    hasTrailingBlock ||
-    plainTextParsed?.hasInlinePill,
+    hasTrailing ||
+    parsed?.hasInlinePill,
   );
-
   const body = (): ReactNode => {
     if (isDeleted)
       return (
-        <Row gap="$xs" alignItems="center">
-          <Icon name="Trash2" size="sm" color="$colorMuted" />
-          <Text color="$colorMuted" fontStyle="italic">
+        <UI.Row gap="$xs" alignItems="center">
+          <UI.Icon name="Trash2" size="sm" color="$colorMuted" />
+          <UI.Text color="$colorMuted" fontStyle="italic">
             {t("chatMessageDeleted")}
-          </Text>
-        </Row>
+          </UI.Text>
+        </UI.Row>
       );
-    if (viewModel.bankPaymentOfferInfo) {
-      const offer = viewModel.bankPaymentOfferInfo;
+    if (vm.bankPaymentOfferInfo) {
+      const offer = vm.bankPaymentOfferInfo;
       return (
         <BankOfferCard
           info={offer}
           isOut={isOut}
-          createdAtSec={message.createdAtSec || 0}
-          peerNotice={viewModel.bankPaymentOfferPeerNotice}
-          canOpenDetails={canOpenBankPaymentOfferDetails}
-          canSettle={viewModel.canSettleBankPaymentOffer}
-          settleDisabled={settleBankPaymentOfferDisabled}
-          formatDisplayedAmountText={formatDisplayedAmountText}
+          createdAtSec={msg.createdAtSec || 0}
+          peerNotice={vm.bankPaymentOfferPeerNotice}
+          canOpenDetails={ctx.canOpenOffer}
+          canSettle={vm.canSettleBankPaymentOffer}
+          settleDisabled={p.settleDisabled}
+          formatDisplayedAmountText={p.fmt}
           t={t}
-          onOpenDetails={() => actions.onOpenBankPaymentOffer(message, offer)}
-          onSettle={() => actions.onSettleBankPaymentOffer(message)}
+          onOpenDetails={() => actions.onOpenOffer(msg, offer)}
+          onSettle={() => actions.onSettleOffer(msg)}
         />
       );
     }
-    if (viewModel.paymentRequestInfo) {
-      const req = viewModel.paymentRequestInfo;
-      const status = viewModel.paymentRequestStatus ?? "requested";
-      const badge = REQUEST_STATUS[status] ?? REQUEST_STATUS.requested;
+    if (vm.paymentRequestInfo) {
+      const req = vm.paymentRequestInfo;
+      const status = vm.paymentRequestStatus ?? "requested";
+      const [badgeKey, badgeTone] = REQ_STATUS[status] ?? REQ_STATUS.requested;
       return (
-        <Stack
+        <UI.Stack
           testID="chat-payment-request-card"
           data-status={status}
           gap="$sm"
           minWidth="$qr"
         >
-          <Row justifyContent="space-between" gap="$sm">
-            <Text eyebrow>{t("requestPaymentLabel")}</Text>
-            {status === "requested" && !isOut ? null : (
-              <Pill size="sm" label={t(badge.label)} tone={badge.tone} />
+          <UI.Row justifyContent="space-between" gap="$sm">
+            <UI.Text eyebrow>{t("requestPaymentLabel")}</UI.Text>
+            {(status !== "requested" || isOut) && (
+              <UI.Pill size="sm" label={t(badgeKey)} tone={badgeTone} />
             )}
-          </Row>
+          </UI.Row>
           {req.amount === null ? (
-            <Text variant="caption" color="$colorMuted">
-              {t("paymentRequestAnyAmount")}
-            </Text>
+            cap(t("paymentRequestAnyAmount"))
           ) : (
-            <Amount size="md" value={formatDisplayedAmountText(req.amount)} />
+            <UI.Amount size="md" value={p.fmt(req.amount)} />
           )}
-          {req.description ? (
-            <Text variant="caption" color="$colorMuted">
-              {req.description}
-            </Text>
-          ) : null}
-          {message.isEdited && !isOut ? (
-            <Text variant="caption" color="$colorMuted">
-              {t("paymentRequestChanged")}
-            </Text>
-          ) : null}
-          {viewModel.canActOnPaymentRequest ? (
-            <Row gap="$sm">
-              <Button
+          {req.description ? cap(req.description) : null}
+          {msg.isEdited && !isOut ? cap(t("paymentRequestChanged")) : null}
+          {vm.canActOnPaymentRequest && (
+            <UI.Row gap="$sm">
+              <UI.Button
                 flex={1}
                 icon="HandCoins"
-                loading={payPaymentRequestBusy}
-                disabled={viewModel.payPaymentRequestDisabled}
+                loading={p.payBusy}
+                disabled={vm.payPaymentRequestDisabled}
                 tooltip={
-                  viewModel.payPaymentRequestDisabled && !payPaymentRequestBusy
+                  vm.payPaymentRequestDisabled && !p.payBusy
                     ? t("payInsufficient")
                     : undefined
                 }
                 testID="chat-payment-request-pay"
-                onPress={() => actions.onPayPaymentRequest(message, req)}
+                onPress={() => actions.onPayReq(msg, req)}
               >
                 {t("pay")}
-              </Button>
-              <Button
+              </UI.Button>
+              <UI.Button
                 flex={1}
                 icon="X"
                 variant="secondary"
-                onPress={() => actions.onDeclinePaymentRequest(message)}
+                onPress={() => actions.onDeclineReq(msg)}
               >
                 {t("decline")}
-              </Button>
-            </Row>
-          ) : null}
-        </Stack>
+              </UI.Button>
+            </UI.Row>
+          )}
+        </UI.Stack>
       );
     }
-    if (viewModel.declineInfo)
-      return <Pill label={t("paymentRequestDeclinedMessage")} tone="neutral" />;
-    if (viewModel.privateImageInfo)
+    if (vm.declineInfo)
+      return (
+        <UI.Pill label={t("paymentRequestDeclinedMessage")} tone="neutral" />
+      );
+    if (vm.privateImageInfo)
       return (
         <PrivateAttachment
-          payload={viewModel.privateImageInfo}
-          message={message}
+          payload={vm.privateImageInfo}
+          message={msg}
           shownIds={shownIds}
         />
       );
     if (sharedListing)
       return (
-        <Stack width="$qr" maxWidth="100%">
+        <UI.Stack width="$qr" maxWidth="100%">
           <SharedListingCard
             shared={sharedListing.shared}
-            onOpen={() =>
-              actions.onOpenSharedListing(message, sharedListing.shared)
-            }
+            onOpen={() => actions.onOpenListing(msg, sharedListing.shared)}
           />
           {sharedListing.note ? (
             <>
-              <Divider marginVertical="$xs" />
-              <Text userSelect="text">
-                {inlineSegments(viewModel.inlineEntities).segments}
-              </Text>
+              <UI.Divider marginVertical="$xs" />
+              <UI.Text userSelect="text">
+                {inlineSegments(vm.inlineEntities).segments}
+              </UI.Text>
             </>
           ) : null}
-        </Stack>
+        </UI.Stack>
       );
-    if (standalone) return tokenPill(standalone, undefined, CashuTokenAmount);
-    const { segments } =
-      plainTextParsed ?? inlineSegments(viewModel.inlineEntities);
+    if (standalone)
+      return tokenPill(standalone, undefined, Messa.CashuTokenAmount);
+    const { segments } = parsed ?? inlineSegments(vm.inlineEntities);
     return (
-      <Text
+      <UI.Text
         userSelect="text"
-        {...(Platform.OS !== "web" && useTimeOverlay
-          ? { "aria-label": message.content }
+        {...(Platform.OS !== "web" && useOverlay
+          ? { "aria-label": msg.content }
           : {})}
       >
         {segments}
-        {useTimeOverlay ? (
-          <MessageTimeReserve label={timeText} withIcon={viewModel.isSeen} />
-        ) : null}
-      </Text>
+        {useOverlay && (
+          <UI.MessageTimeReserve label={timeText} withIcon={vm.isSeen} />
+        )}
+      </UI.Text>
     );
   };
-
-  const hasActions = !isDeleted && !viewModel.bankPaymentOfferInfo && !preview;
+  const hasActions = !isDeleted && !vm.bankPaymentOfferInfo && !preview;
+  const isWeb = Platform.OS === "web";
   const hoverProps =
-    hasActions && Platform.OS === "web"
+    hasActions && isWeb
       ? {
           onMouseEnter: () => setHovered(true),
           onMouseLeave: () => setHovered(false),
           onContextMenu: (e: { preventDefault: () => void }) => {
             e.preventDefault();
-            actions.onOpenActions(message, false);
+            actions.onOpenActions(msg, false);
           },
         }
       : {};
-
+  const line = (
+    <UI.Stack flex={1} height={UI.border.hairline} backgroundColor="$accent" />
+  );
   return (
     <View style={styles.row}>
-      {daySeparatorLabel !== null && !preview ? (
-        <DaySeparator label={daySeparatorLabel} />
-      ) : null}
-      {firstUnread && !preview ? (
-        <Row testID="chat-unread-divider" gap="$sm" alignItems="center">
-          <Stack flex={1} height={border.hairline} backgroundColor="$accent" />
-          <Text variant="caption" bold color="$accentText">
+      {vm.daySeparatorLabel !== null && !preview && (
+        <UI.DaySeparator label={vm.daySeparatorLabel} />
+      )}
+      {p.firstUnread && !preview && (
+        <UI.Row testID="chat-unread-divider" gap="$sm" alignItems="center">
+          {line}
+          <UI.Text variant="caption" bold color="$accentText">
             {t("chatUnreadDivider")}
-          </Text>
-          <Stack flex={1} height={border.hairline} backgroundColor="$accent" />
-        </Row>
-      ) : null}
-      {isIdentityChange ? (
-        <DaySeparator label={t("chatIdentityChangedNotice")} />
+          </UI.Text>
+          {line}
+        </UI.Row>
+      )}
+      {vm.isIdentityChange ? (
+        <UI.DaySeparator label={t("chatIdentityChangedNotice")} />
       ) : (
-        <MessageBubble
+        <UI.MessageBubble
           testID="chat-bubble"
           data-testid="chat-message"
           data-direction={isOut ? "out" : "in"}
-          data-seen={viewModel.isSeen ? "true" : undefined}
+          data-seen={vm.isSeen ? "true" : undefined}
           data-pending={isPending ? "true" : undefined}
-          data-message-id={message.id || undefined}
-          data-rumor-id={message.rumorId ?? undefined}
+          data-message-id={msg.id || undefined}
+          data-rumor-id={msg.rumorId ?? undefined}
           data-deleted={isDeleted ? "true" : undefined}
           direction={isOut ? "outgoing" : "incoming"}
-          groupPosition={groupPosition}
+          groupPosition={vm.groupPosition}
           pending={isPending}
-          plain={plainSegments !== null}
-          textLabel={plainSegments === null ? undefined : message.content}
+          plain={plainSegs !== null}
+          textLabel={plainSegs === null ? undefined : msg.content}
           time={timeText}
           timeTone={isPending ? "warning" : "muted"}
-          seenLabel={viewModel.isSeen ? t("chatSeenShort") : undefined}
-          timeBelow={useTimeBelow}
-          timeOverlay={useTimeOverlay}
-          liftKey={hasActions ? message.id : undefined}
+          seenLabel={vm.isSeen ? t("chatSeenShort") : undefined}
+          timeBelow={useBelow}
+          timeOverlay={useOverlay}
+          liftKey={hasActions ? msg.id : undefined}
           onLongPress={
-            hasActions
-              ? () => actions.onOpenActions(message, Platform.OS !== "web")
-              : undefined
+            hasActions ? () => actions.onOpenActions(msg, !isWeb) : undefined
           }
           onSwipeReply={
-            hasActions && viewModel.canReplyOrReact
-              ? () => actions.onReply(message)
+            hasActions && vm.canReplyOrReact
+              ? () => actions.onReply(msg)
               : undefined
           }
           onSwipeArm={
-            hasActions && viewModel.canReplyOrReact ? replyArmHaptic : undefined
+            hasActions && vm.canReplyOrReact ? replyArmHaptic : undefined
           }
           {...hoverProps}
           accessory={
-            !hasActions || Platform.OS !== "web" ? null : (
-              <Stack opacity={hovered ? 1 : 0}>
-                <IconButton
+            hasActions && isWeb ? (
+              <UI.Stack opacity={hovered ? 1 : 0}>
+                <UI.IconButton
                   icon="Ellipsis"
                   size="sm"
                   accessibilityLabel={t("chatMessageActions")}
-                  onPress={() => actions.onOpenActions(message, false)}
+                  onPress={() => actions.onOpenActions(msg, false)}
                 />
-              </Stack>
-            )
+              </UI.Stack>
+            ) : null
           }
           footer={
-            viewModel.reactions.length > 0 && !isDeleted ? (
-              <Row testID="message-reactions" gap="$xs" flexWrap="wrap">
-                {viewModel.reactions.map((r) => (
-                  <Chip
+            vm.reactions.length > 0 && !isDeleted ? (
+              <UI.Row testID="message-reactions" gap="$xs" flexWrap="wrap">
+                {vm.reactions.map((r) => (
+                  <UI.Chip
                     key={r.emoji}
                     label={r.count > 1 ? `${r.emoji} ${r.count}` : r.emoji}
                     selected={r.reactedByMe}
-                    onPress={() => actions.onReact(message, r.emoji)}
+                    onPress={() => actions.onReact(msg, r.emoji)}
                   />
                 ))}
-              </Row>
+              </UI.Row>
             ) : null
           }
         >
-          {plainSegments ?? (
+          {plainSegs ?? (
             <>
-              {viewModel.replyQuoteText && !isDeleted ? (
-                <Stack
+              {vm.replyQuoteText && !isDeleted && (
+                <UI.Stack
                   testID="chat-reply-quote"
-                  borderLeftWidth={border.emphasis}
+                  borderLeftWidth={UI.border.emphasis}
                   borderColor="$info"
                   paddingLeft="$sm"
                 >
-                  <Text
+                  <UI.Text
                     variant="caption"
                     color="$colorSubtle"
                     numberOfLines={2}
                   >
-                    {viewModel.replyQuoteText}
-                  </Text>
-                </Stack>
-              ) : null}
+                    {vm.replyQuoteText}
+                  </UI.Text>
+                </UI.Stack>
+              )}
               {body()}
               {unsavedNpubs.length > 1 ? (
-                <Button
+                <UI.Button
                   size="sm"
                   variant="accent"
                   icon="Plus"
                   alignSelf="flex-start"
                   testID="chat-add-all-contacts"
-                  onPress={() =>
-                    actions.onAddNpubContacts(unsavedNpubs, message.id)
-                  }
+                  onPress={() => actions.onAddNpubs(unsavedNpubs, msg.id)}
                 >
                   {t("addAllContacts")}
-                </Button>
-              ) : contactsGroupAssignment?.messageId === message.id ? (
-                <MessageContactsGroupPicker
-                  assignment={contactsGroupAssignment}
-                  t={t}
-                />
+                </UI.Button>
+              ) : p.groupAssign?.messageId === msg.id ? (
+                <MessageContactsGroupPicker a={p.groupAssign} t={t} />
               ) : null}
-              {previewUrl ? (
+              {previewUrl && (
                 <LinkPreviewCard
                   key={previewUrl}
                   url={previewUrl}
-                  messageId={message.id}
+                  messageId={msg.id}
                   shownIds={shownIds}
                 />
-              ) : null}
+              )}
             </>
           )}
-        </MessageBubble>
+        </UI.MessageBubble>
       )}
     </View>
   );
 });
-
-function PrivateAttachment({
-  payload,
-  message,
-  shownIds,
-}: {
-  readonly payload: PrivateImageMessagePayload;
-  readonly message: LocalNostrMessage;
-  readonly shownIds: MessageIdSet;
+function PrivateAttachment(p: {
+  payload: LC.PrivateImageMessagePayload;
+  message: Msg;
+  shownIds: MessageIdSet;
 }) {
-  const shown = useMessageIdIn(shownIds, message.id);
-  const rumorId = (message.rumorId ?? "").trim() || null;
-  return isPrivatePdfPayload(payload) ? (
-    <PrivateFileBubble payload={payload} rumorId={rumorId} shown={shown} />
-  ) : (
-    <PrivateImageBubble payload={payload} rumorId={rumorId} shown={shown} />
-  );
-}
-
-function LinkPreviewCard({
-  url,
-  messageId,
-  shownIds,
-}: {
-  readonly url: string;
-  readonly messageId: string;
-  readonly shownIds: MessageIdSet;
-}) {
-  const shown = useMessageIdIn(shownIds, messageId);
-  const [preview, setPreview] = useState<LinkPreviewData | null>(
-    () => getCachedPreview(url) ?? null,
-  );
-  const load = shown || getCachedPreview(url) !== undefined;
-  useEffect(() => {
-    if (!load) return;
-    let active = true;
-    void loadLinkPreview(url, appApiOrigin).then((next) => {
-      if (active) setPreview(next);
-    });
-    return () => {
-      active = false;
-    };
-  }, [load, url]);
-  if (!preview) return null;
+  const shown = useMessageIdIn(p.shownIds, p.message.id);
+  const Comp = LC.isPrivatePdfPayload(p.payload)
+    ? PrivateFileBubble
+    : PrivateImageBubble;
   return (
-    <LinkPreview
-      href={preview.url}
-      site={preview.siteName}
-      title={preview.title}
-      description={preview.description ?? undefined}
-      imageUri={preview.imageUrl ?? undefined}
-      faviconUri={preview.faviconUrl ?? undefined}
+    <Comp
+      payload={p.payload}
+      rumorId={(p.message.rumorId ?? "").trim() || null}
+      shown={shown}
     />
   );
 }
-
+function LinkPreviewCard(p: {
+  url: string;
+  messageId: string;
+  shownIds: MessageIdSet;
+}) {
+  const shown = useMessageIdIn(p.shownIds, p.messageId);
+  const [pv, setPv] = useState<LM.LinkPreview | null>(
+    () => LM.getCachedPreview(p.url) ?? null,
+  );
+  const load = shown || LM.getCachedPreview(p.url) !== undefined;
+  useEffect(() => {
+    if (!load) return;
+    let active = true;
+    void LM.loadLinkPreview(p.url, appApiOrigin).then(
+      (n) => active && setPv(n),
+    );
+    return () => void (active = false);
+  }, [load, p.url]);
+  return pv ? (
+    <UI.LinkPreview
+      href={pv.url}
+      site={pv.siteName}
+      title={pv.title}
+      description={pv.description ?? undefined}
+      imageUri={pv.imageUrl ?? undefined}
+      faviconUri={pv.faviconUrl ?? undefined}
+    />
+  ) : null;
+}
 function MessageContactsGroupPicker({
-  assignment,
+  a,
   t,
 }: {
-  readonly assignment: MessageContactsGroupAssignment;
-  readonly t: Translate;
+  a: MessageContactsGroupAssignment;
+  t: Translate;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [input, setInput] = useState("");
   const group = input.trim();
   const title = t(
-    assignment.contactCount >= 2 && assignment.contactCount <= 4
+    a.contactCount >= 2 && a.contactCount <= 4
       ? "addToGroupTitleFew"
       : "addToGroupTitle",
-  ).replace("{count}", String(assignment.contactCount));
+  ).replace("{count}", String(a.contactCount));
   return (
-    <Stack gap="$sm" testID="chat-contacts-group-picker">
-      <Row gap="$xs">
-        <Button
+    <UI.Stack gap="$sm" testID="chat-contacts-group-picker">
+      <UI.Row gap="$xs">
+        <UI.Button
           flex={1}
           size="sm"
           variant="ghost"
@@ -641,52 +528,42 @@ function MessageContactsGroupPicker({
           onPress={() => setExpanded(true)}
         >
           {expanded ? title : t("addToGroupAction")}
-        </Button>
-        <IconButton
+        </UI.Button>
+        <UI.IconButton
           icon="X"
           size="sm"
           accessibilityLabel={t("close")}
-          onPress={assignment.onDismiss}
+          onPress={a.onDismiss}
         />
-      </Row>
-      {expanded ? (
+      </UI.Row>
+      {expanded && (
         <>
-          {assignment.groupNames.length > 0 ? (
-            <Row gap="$xs" flexWrap="wrap">
-              {assignment.groupNames.map((g) => (
-                <Chip
-                  key={g}
-                  label={g}
-                  onPress={() => assignment.onAssign(g)}
-                />
+          {a.groupNames.length > 0 && (
+            <UI.Row gap="$xs" flexWrap="wrap">
+              {a.groupNames.map((g) => (
+                <UI.Chip key={g} label={g} onPress={() => a.onAssign(g)} />
               ))}
-            </Row>
-          ) : null}
-          <Row gap="$xs" alignItems="flex-end">
-            <Stack flex={1}>
-              <TextField
+            </UI.Row>
+          )}
+          <UI.Row gap="$xs" alignItems="flex-end">
+            <UI.Stack flex={1}>
+              <UI.TextField
                 label={t("groupPlaceholder")}
                 hideLabel
                 autoFocus
                 value={input}
                 onChangeText={setInput}
                 placeholder={t("groupPlaceholder")}
-                onSubmitEditing={() => {
-                  if (group) assignment.onAssign(group);
-                }}
+                onSubmitEditing={() => group && a.onAssign(group)}
               />
-            </Stack>
-            <Button
-              disabled={!group}
-              onPress={() => assignment.onAssign(group)}
-            >
+            </UI.Stack>
+            <UI.Button disabled={!group} onPress={() => a.onAssign(group)}>
               {t("add")}
-            </Button>
-          </Row>
+            </UI.Button>
+          </UI.Row>
         </>
-      ) : null}
-    </Stack>
+      )}
+    </UI.Stack>
   );
 }
-
-const styles = StyleSheet.create({ row: { gap: space.md, minWidth: 0 } });
+const styles = StyleSheet.create({ row: { gap: UI.space.md, minWidth: 0 } });

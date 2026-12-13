@@ -1,1 +1,1 @@
-export { UnitsScreen as default } from "../../../src/settings/PreferenceScreens";
+export { UnitsScreen as default } from "../../../src/settings/screens";

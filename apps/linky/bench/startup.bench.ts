@@ -1,21 +1,20 @@
 import { expect, type Page } from "@playwright/test";
 import { Schema } from "effect";
 import { mintUrl } from "../../../packages/linkshu/tests/integration/helpers";
-import { CONTACTS_ONBOARDING_DISMISSED_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
-import { LOAD_COUNTER_KEY, waitForNetworkReady } from "../e2e/helpers/appState";
-import {
-  inspectorRowsSince,
-  readSlowWritesSince,
-  readStallsSince,
-  seedHeavyAccount,
-} from "../e2e/helpers/heavyAccount";
+import { CONTACTS_ONBOARDING_DISMISSED_STORAGE_KEY } from "@linky-fit/linky-core/utils";
 import {
   appOwnerId,
   createRowId,
+  inspectorRowsSince,
   isHydrated,
+  LOAD_COUNTER_KEY,
+  readSlowWritesSince,
+  readStallsSince,
+  seedHeavyAccount,
+  test,
   upsertRow,
-} from "../e2e/helpers/linkyHooks";
-import { test } from "../e2e/helpers/recurringPayments";
+  waitForNetworkReady,
+} from "../e2e/helpers";
 import { listEnv, median, throttleCpu, writeBenchResult } from "./helpers";
 import { startWsRelayProxy, type WsRelayProxy } from "./wsRelayProxy";
 

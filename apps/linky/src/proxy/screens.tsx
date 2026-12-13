@@ -1,167 +1,103 @@
 import { parsePubkey } from "@linky-fit/linkstr";
 import * as LR from "@linky-fit/linkstr-react";
 import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
-import * as BF from "@linky-fit/linky-core/lib/bankPaymentForm";
-import * as Entries from "@linky-fit/linky-core/lib/bankPaymentOfferEntries";
-import * as Labels from "@linky-fit/linky-core/lib/bankPaymentOfferLabels";
-import type { BankPaymentOfferPeerNotice } from "@linky-fit/linky-core/lib/chatMessageViewModels";
-import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
-import * as Status from "@linky-fit/linky-core/lib/nostrStatus";
-import { isPrivatePdfPayload } from "@linky-fit/linky-core/lib/privateImageMessage";
-import { getChatAttachmentRejection } from "@linky-fit/linky-core/lib/privateImageUpload";
-import { useBankPaymentOfferContacts } from "@linky-fit/linky-core/react/contacts/useBankPaymentOfferContacts";
-import { useChatContactById } from "@linky-fit/linky-core/react/contacts/useChatContact";
-import { useContactsListView } from "@linky-fit/linky-core/react/contacts/useContactsList";
-import { useProxyPaymentPayerContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
-import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
-import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
-import { useBankOfferCommands } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
-import { useProfileStatusEditor } from "@linky-fit/linky-core/react/profile/useProfileStatusEditor";
-import { usePushToast } from "@linky-fit/linky-core/react/shell";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
-import * as OfferAtoms from "@linky-fit/linky-core/state/messages/bankOffers";
-import { chatMessagesAtom } from "@linky-fit/linky-core/state/messages/readModel";
-import * as Session from "@linky-fit/linky-core/state/session/session";
-import { scanCommandsAtom } from "@linky-fit/linky-core/state/shell/scan";
-import * as BankAtoms from "@linky-fit/linky-core/state/wallet/bankPayment";
-import type * as AT from "@linky-fit/linky-core/types/appTypes";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
+import * as LW from "@linky-fit/linky-core/lib/wallet";
+import * as LC from "@linky-fit/linky-core/lib/chat";
+import * as LCon from "@linky-fit/linky-core/lib/contacts";
+import * as RC from "@linky-fit/linky-core/react/contacts";
+import * as RM from "@linky-fit/linky-core/react/misc";
+import * as RMsg from "@linky-fit/linky-core/react/messages";
+import { useProfileStatusEditor } from "@linky-fit/linky-core/react/profile";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts";
+import * as Msg from "@linky-fit/linky-core/state/messages";
+import * as Sess from "@linky-fit/linky-core/state/session";
+import { scanCommandsAtom } from "@linky-fit/linky-core/state/shell";
+import * as SW from "@linky-fit/linky-core/state/wallet";
+import * as U from "@linky-fit/linky-core/utils";
 import * as PP from "@linky-fit/proxy-payment";
 import * as UI from "@linky-fit/ui";
-import { Redirect } from "expo-router";
 import * as React from "react";
 import { useChatActions } from "../chat/useChatActions";
-import { useCopyText } from "../contacts/clipboard";
-import { PrivateFileBubble } from "../files/PrivateFileBubble";
-import { PrivateImageBubble } from "../files/PrivateImageBubble";
+import { useCopyText } from "../contacts/helpers";
+import { PrivateFileBubble, PrivateImageBubble } from "../files/AttachmentUi";
 import { usePickFiles } from "../files/usePickFiles";
+import { openOfferIdAtom } from "./hooks";
 import { AppScreen } from "../navigation/AppScreen";
 import * as Nav from "../navigation/navigate";
-import { routePath, upOf, type RouteOf } from "../navigation/routes";
-import { bankPaymentOfferStorage as store } from "../platform/bankPaymentOfferStorage";
-import { releaseStagedFile } from "../platform/pickedFiles";
-import * as Spd from "../platform/spdPayment";
-import type { StagedFile } from "../platform/stagedFile";
-import { useNotificationsSwitch } from "../push/useNotificationsSwitch";
-import { ScanButton } from "../scan/ScanButton";
-import {
-  useLoadedBalance,
-  useSingleFlight,
-  useWalletCommands,
-} from "../wallet/hooks";
+import { bankPaymentOfferStorage as store } from "../platform/storage";
+import * as Spd from "../platform/files";
+import type { StagedFile } from "../platform/platformShared";
+import { useNotificationsSwitch } from "../push/pushPlatform";
+import { ScanButton } from "../scan/ScanSheet";
+import * as H from "../wallet/hooks";
 import { DisplayAmount } from "../wallet/screens";
-import { useNowSec, useObserveOpenOffer } from "./openOffer";
-
-const { Button: B, ListRow: LRw, Notice, Pill, Row, Stack, Text: Tx } = UI;
-type BtnP = Partial<React.ComponentProps<typeof B>>;
-type StackP = React.ComponentProps<typeof Stack>;
-type RowItem = {
-  readonly key: string;
-  readonly label: string;
-  readonly value: string;
-};
+const useV = LR.useAtomValue;
+const useNowSec = (on: boolean) => Math.floor(H.useTick(on) / 1_000);
 type OfferStatus = PP.BankOfferStatus | "queued";
-type OfferContact = AT.ContactRowLike & {
-  readonly pictureUrl?: string | null;
-  readonly recentBankPaymentOfferOutcomes?: readonly PP.BankPaymentOfferOutcome[];
-};
-const Sheet = (p: StackP) => (
-  <Stack
-    gap="$lg"
-    width="100%"
-    maxWidth="$sheetWidth"
-    alignSelf="center"
-    {...p}
-  />
-);
-const C = (p: StackP) => <Stack alignItems="center" {...p} />;
-const H = ({ s }: { s: string }) => (
-  <Tx variant="heading" role="heading" textAlign="center">
-    {s}
-  </Tx>
-);
-const M = ({ s, c }: { s: string; c?: boolean }) => (
-  <Tx color="$colorMuted" textAlign={c ? "center" : undefined}>
-    {s}
-  </Tx>
-);
-const Err = ({ e }: { e: string | null }) =>
-  e ? <Notice tone="danger" title={e} /> : null;
-const fmt = (t: Translate, k: I18nKey, v: string) =>
-  t(k).replace(/\{[^}]+\}/, v);
-const PillBox = ({
-  w,
-  ...p
-}: React.ComponentProps<typeof Pill> & { w?: StackP["minWidth"] }) => (
-  <Stack minWidth={w}>
-    <Pill size="sm" {...p} />
-  </Stack>
-);
-const Confirm = (p: {
-  open: boolean;
-  off: () => void;
-  title: string;
-  desc: string;
-  ok: string;
-  no: string;
-  danger?: boolean;
-  tid?: string;
-  onOk: () => void;
-}) => (
-  <UI.Dialog
-    open={p.open}
-    onOpenChange={(o) => !o && p.off()}
-    title={p.title}
-    description={p.desc}
-    actions={
+const SHEET_P = {
+  gap: "$lg",
+  width: "100%",
+  maxWidth: "$sheetWidth",
+  alignSelf: "center",
+} as const;
+const sheet = (...c: React.ReactNode[]) => H.col(SHEET_P, ...c);
+const hd = (s: string) =>
+  H.txt(s, { variant: "heading", role: "heading", textAlign: "center" });
+const mc = (s: string) => H.muted(s, { textAlign: "center" });
+const errEl = (e: string | null) => (e ? H.notice(e) : null);
+const pillBox = (
+  label: string,
+  tone?: UI.PillProps["tone"],
+  w?: H.StackP["minWidth"],
+) => H.col({ minWidth: w }, H.pill(label, tone));
+const confirmDlg = (
+  open: boolean,
+  off: () => void,
+  title: string,
+  description: string,
+  ok: string,
+  no: string,
+  onOk: () => void,
+  danger?: boolean,
+  tid?: string,
+) =>
+  H.dlg({
+    open,
+    off,
+    title,
+    description,
+    actions: (
       <>
-        <B
-          variant={p.danger ? "danger" : "primary"}
-          testID={p.tid}
-          onPress={p.onOk}
-        >
-          {p.ok}
-        </B>
-        <B variant="secondary" onPress={p.off}>
-          {p.no}
-        </B>
+        {H.btn(ok, onOk, {
+          variant: danger ? "danger" : "primary",
+          testID: tid,
+        })}
+        {H.sbtn(no, off)}
       </>
-    }
-  />
-);
-const SpdRows = (p: {
-  rows: readonly RowItem[];
-  tid?: string;
-  t: Translate;
-  onCopy?: (v: string) => void;
-}) => (
-  <Stack gap="$xs" testID={p.tid}>
-    {p.rows.map((r) => (
-      <LRw
-        key={r.key}
-        testID="bank-payment-row"
-        title={r.label}
-        value={p.onCopy ? undefined : r.value}
-        trailing={
-          p.onCopy && (
-            <B
-              variant="ghost"
-              size="sm"
-              icon="Copy"
-              tooltip={p.t("copy")}
-              onPress={() => p.onCopy?.(r.value)}
-            >
-              {r.value}
-            </B>
-          )
-        }
-      />
-    ))}
-  </Stack>
-);
-
+    ),
+  });
+const spdRows = (
+  rows: ReadonlyArray<{ key: string; label: string; value: string }>,
+  t: Translate,
+  testID?: string,
+  onCopy?: (v: string) => void,
+) =>
+  H.col(
+    { gap: "$xs", testID },
+    ...rows.map((r) =>
+      H.lr(r.label, {
+        key: r.key,
+        testID: "bank-payment-row",
+        value: onCopy ? undefined : r.value,
+        trailing:
+          onCopy &&
+          H.gbtn(r.value, () => onCopy(r.value), {
+            icon: "Copy",
+            tooltip: t("copy"),
+          }),
+      }),
+    ),
+  );
 const DESC_KEYS: Partial<
   Record<PP.BankOfferStatus, I18nKey | readonly [I18nKey, I18nKey]>
 > = {
@@ -177,16 +113,15 @@ const DESC_KEYS: Partial<
   declined: "bankPaymentOfferDescriptionDeclined",
   offered: "bankPaymentOfferDescriptionOffered",
 };
-const NOTICE_KEYS: Record<BankPaymentOfferPeerNotice, I18nKey> = {
+const NOTICE_KEYS: Record<LC.BankPaymentOfferPeerNotice, I18nKey> = {
   accepted_by_other: "bankPaymentOfferAcceptedByOther",
   backup_recipient: "bankPaymentOfferBackupRecipient",
 };
-
 export interface BankOfferCardProps {
   readonly info: PP.BankPaymentOfferInfo;
   readonly isOut: boolean;
   readonly createdAtSec: number;
-  readonly peerNotice: BankPaymentOfferPeerNotice | null;
+  readonly peerNotice: LC.BankPaymentOfferPeerNotice | null;
   readonly canOpenDetails: boolean;
   readonly canSettle: boolean;
   readonly settleDisabled: boolean;
@@ -195,14 +130,12 @@ export interface BankOfferCardProps {
   readonly onOpenDetails: () => void;
   readonly onSettle: () => Promise<void>;
 }
-
-/** A proxy payment offer in its conversation: amount, status, countdown, and actions. */
 export function BankOfferCard(p: BankOfferCardProps) {
   const { info, isOut, t } = p;
   const timed = PP.hasBankPaymentOfferTimedPhase(info.status);
   const nowSec = useNowSec(timed);
-  const settle = useSingleFlight(p.onSettle);
-  const unmatched = Labels.getUnmatchedBankPaymentOfferStatus(info);
+  const settle = H.useSingleFlight(p.onSettle);
+  const unmatched = LW.getUnmatchedBankPaymentOfferStatus(info);
   const status = unmatched ?? info.status;
   const amt = info.amountSat
     ? p.formatDisplayedAmountText(info.amountSat)
@@ -217,89 +150,82 @@ export function BankOfferCard(p: BankOfferCardProps) {
       : null;
   const cid = (s: string) => `chat-bank-payment-offer-${s}`;
   const notes = [
-    dk && fmt(t, dk, amt),
+    dk && H.sub(t(dk), amt),
     p.peerNotice && t(NOTICE_KEYS[p.peerNotice]),
   ].filter(Boolean);
   return (
-    <Stack testID={cid("card")} data-status={status} gap="$sm" minWidth="$qr">
-      <Row justifyContent="space-between" gap="$sm">
-        <Tx eyebrow>{t("bankPaymentOfferTitle")}</Tx>
-        <Pill
-          size="sm"
-          label={Labels.getBankPaymentOfferStatusLabel(status, !isOut, t)}
-          tone={Labels.bankPaymentOfferStatusTones[status]}
-        />
-      </Row>
+    <UI.Stack
+      testID={cid("card")}
+      data-status={status}
+      gap="$sm"
+      minWidth="$qr"
+    >
+      {H.rowB(
+        "$sm",
+        H.txt(t("bankPaymentOfferTitle"), { eyebrow: true }),
+        H.pill(
+          LW.getBankPaymentOfferStatusLabel(status, !isOut, t),
+          LW.bankPaymentOfferStatusTones[status],
+        ),
+      )}
       {!unmatched && <UI.Amount size="md" value={amt} />}
-      {!unmatched && info.currency !== null && (
-        <Row>
-          <Pill size="sm" label={info.currency} testID={cid("currency")} />
-        </Row>
-      )}
-      {notes.map((line, i) => (
-        <Tx key={i} variant="caption" color="$colorMuted">
-          {line}
-        </Tx>
-      ))}
-      {rem !== null && (
-        <Tx variant="caption" bold color="$colorSubtle">
-          {Labels.formatRemainingTime(rem, t)}
-        </Tx>
-      )}
-      {p.canOpenDetails &&
-        !PP.isTerminalBankPaymentOfferStatus(info.status) && (
-          <Stack gap="$sm">
-            <B
-              icon="Info"
-              variant={p.canSettle ? "secondary" : "primary"}
-              testID={cid("details")}
-              onPress={p.onOpenDetails}
-            >
-              {t("details")}
-            </B>
-            {p.canSettle && (
-              <B
-                icon="Check"
-                loading={settle.busy}
-                disabled={p.settleDisabled || settle.busy}
-                testID={cid("settle")}
-                onPress={() => void settle.run()}
-              >
-                {t("bankPaymentOfferMarkDone")}
-              </B>
-            )}
-          </Stack>
+      {!unmatched &&
+        info.currency !== null &&
+        H.row(
+          "$none",
+          H.pill(info.currency, undefined, { testID: cid("currency") }),
         )}
-    </Stack>
+      {notes.map((line, key) => H.cap(line, { key }))}
+      {rem !== null &&
+        H.txt(LW.formatRemainingTime(rem, t), {
+          variant: "caption",
+          bold: true,
+          color: "$colorSubtle",
+        })}
+      {p.canOpenDetails &&
+        !PP.isTerminalBankPaymentOfferStatus(info.status) &&
+        H.col(
+          "$sm",
+          H.btn(t("details"), p.onOpenDetails, {
+            icon: "Info",
+            variant: p.canSettle ? "secondary" : "primary",
+            testID: cid("details"),
+          }),
+          p.canSettle &&
+            H.btn(t("bankPaymentOfferMarkDone"), settle.run, {
+              icon: "Check",
+              loading: settle.busy,
+              disabled: p.settleDisabled || settle.busy,
+              testID: cid("settle"),
+            }),
+        )}
+    </UI.Stack>
   );
 }
-
-const CC_LABELS: Record<Status.ProfileStatusCurrency, I18nKey> = {
+const CC_LABELS: Record<LCon.ProfileStatusCurrency, I18nKey> = {
   BRL: "proxyPaymentsProvideBrl",
   CZK: "proxyPaymentsProvideCzk",
   EUR: "proxyPaymentsProvideEur",
 };
 const PROXY_ROUTE = { kind: "proxyPayments" } as const;
-
-/** Paying a bank QR through contacts, who pays in which currency, and the currencies the user pays in. */
 export function ProxyPaymentsScreen() {
   const scanRef = UI.useTourTarget("proxy-scan");
   const earnRef = UI.useTourTarget("proxy-earn");
-  const { t } = useTranslation();
+  const { t } = RM.useTranslation();
   const { push } = Nav.useNavigate();
-  const scan = LR.useAtomValue(scanCommandsAtom);
-  const nsec = LR.useAtomValue(Session.currentNsecAtom);
+  const scan = useV(scanCommandsAtom);
+  const nsec = useV(Sess.currentNsecAtom);
   const {
     profileStatusIsSaving: saving,
     selectedProfileStatusCurrencies: sel,
     toggleProfileStatusCurrency: tog,
   } = useProfileStatusEditor();
-  const payers = useProxyPaymentPayerContacts();
-  const toast = usePushToast();
+  const payers = RC.useProxyPaymentPayerContacts();
+  const toast = RM.usePushToast();
   const notif = useNotificationsSwitch();
   const [pending, setPending] =
-    React.useState<Status.ProfileStatusCurrency | null>(null);
-  const onToggle = (c: Status.ProfileStatusCurrency) =>
+    React.useState<LCon.ProfileStatusCurrency | null>(null);
+  const onToggle = (c: LCon.ProfileStatusCurrency) =>
     !sel.includes(c) && notif && !notif.enabled ? setPending(c) : void tog(c);
   const confirmNotif = async () => {
     const c = pending;
@@ -309,7 +235,7 @@ export function ProxyPaymentsScreen() {
       return toast(t("proxyPaymentsNotificationsRequired"));
     await tog(c);
   };
-  const groups = Status.PROFILE_STATUS_CURRENCIES.flatMap((currency) => {
+  const groups = LCon.PROFILE_STATUS_CURRENCIES.flatMap((currency) => {
     const people = payers
       .filter(({ currencies }) => currencies.includes(currency))
       .map(({ contact, pictureUrl }) => ({
@@ -318,172 +244,171 @@ export function ProxyPaymentsScreen() {
       }));
     return people.length ? [{ currency, people }] : [];
   });
+  const tileP = {
+    flex: 1,
+    flexDirection: "column",
+    paddingVertical: "$xl",
+  } as const;
   return (
     <AppScreen route={PROXY_ROUTE} trailing={<ScanButton entryPoint="send" />}>
-      <Sheet gap="$xxxl">
-        <Stack gap="$sm">
-          <Tx variant="heading" role="heading">
-            {t("proxyPaymentsHeroTitle")}
-          </Tx>
-          <M s={t("proxyPaymentsHeroBody")} />
-        </Stack>
-        <Row gap="$sm">
-          <B
+      {H.col(
+        { ...SHEET_P, gap: "$xxxl" },
+        H.col(
+          "$sm",
+          H.txt(t("proxyPaymentsHeroTitle"), {
+            variant: "heading",
+            role: "heading",
+          }),
+          H.muted(t("proxyPaymentsHeroBody")),
+        ),
+        H.row(
+          "$sm",
+          <UI.Button
             icon="ScanLine"
-            flex={1}
-            flexDirection="column"
-            paddingVertical="$xl"
+            {...tileP}
             onPress={() => void scan?.read().openWalletScan()}
             ref={scanRef}
           >
             {t("proxyPaymentsScanBankQr")}
-          </B>
-          <B
-            icon="PencilLine"
-            variant="secondary"
-            flex={1}
-            flexDirection="column"
-            paddingVertical="$xl"
-            testID="proxy-enter-manually"
-            onPress={() => push({ kind: "bankPaymentNew" })}
-          >
-            {t("proxyPaymentsEnterManually")}
-          </B>
-        </Row>
-        <Stack gap="$sm">
-          <Tx variant="title" role="heading">
-            {t("proxyPaymentsPayersTitle")}
-          </Tx>
-          {groups.length === 0 ? (
-            <M s={t("proxyPaymentsPayersEmpty")} />
-          ) : (
-            groups.map(({ currency, people }) => (
-              <Row
-                key={currency}
-                alignItems="center"
-                gap="$sm"
-                testID="proxy-payers-row"
-              >
-                <PillBox label={currency} />
-                <UI.AvatarGroup people={people} />
-                <Tx
-                  variant="label"
-                  color="$colorMuted"
-                  numberOfLines={1}
-                  flexShrink={1}
-                >
-                  {people.map(({ name }) => name).join(", ")}
-                </Tx>
-              </Row>
-            ))
-          )}
-        </Stack>
-        <UI.Divider />
-        <Stack gap="$sm" ref={earnRef}>
-          <Tx variant="title" role="heading">
-            {t("proxyPaymentsEarnTitle")}
-          </Tx>
-          <M s={t("proxyPaymentsEarnBody")} />
-          {Status.PROFILE_STATUS_CURRENCIES.map((c) => {
-            const label = t(CC_LABELS[c]);
-            return (
-              <LRw
-                key={c}
-                leading={<PillBox w="$control" label={c} />}
-                title={label}
-                trailing={
-                  <UI.Switch
-                    accessibilityLabel={label}
-                    value={sel.includes(c)}
-                    disabled={!nsec || saving || notif?.isBusy === true}
-                    onValueChange={() => onToggle(c)}
-                  />
-                }
-              />
-            );
+          </UI.Button>,
+          H.sbtn(
+            t("proxyPaymentsEnterManually"),
+            () => push({ kind: "bankPaymentNew" }),
+            {
+              icon: "PencilLine",
+              ...tileP,
+              testID: "proxy-enter-manually",
+            },
+          ),
+        ),
+        H.col(
+          "$sm",
+          H.txt(t("proxyPaymentsPayersTitle"), {
+            variant: "title",
+            role: "heading",
+          }),
+          !groups.length
+            ? H.muted(t("proxyPaymentsPayersEmpty"))
+            : groups.map(({ currency, people }) =>
+                H.row(
+                  {
+                    key: currency,
+                    alignItems: "center",
+                    gap: "$sm",
+                    testID: "proxy-payers-row",
+                  },
+                  pillBox(currency),
+                  <UI.AvatarGroup people={people} />,
+                  H.muted(people.map(({ name }) => name).join(", "), {
+                    variant: "label",
+                    numberOfLines: 1,
+                    flexShrink: 1,
+                  }),
+                ),
+              ),
+        ),
+        <UI.Divider />,
+        <UI.Stack gap="$sm" ref={earnRef}>
+          {H.txt(t("proxyPaymentsEarnTitle"), {
+            variant: "title",
+            role: "heading",
           })}
-          {sel.length > 0 && (
-            <Tx variant="label" color="$accentText">
-              {t("proxyPaymentsEarnActive")}
-            </Tx>
-          )}
-        </Stack>
-      </Sheet>
-      <Confirm
-        open={pending !== null}
-        off={() => setPending(null)}
-        title={t("notifications")}
-        desc={t("proxyPaymentsNotificationsHint")}
-        ok={t("enable")}
-        no={t("payCancel")}
-        onOk={() => void confirmNotif()}
-      />
+          {H.muted(t("proxyPaymentsEarnBody"))}
+          {LCon.PROFILE_STATUS_CURRENCIES.map((c) => {
+            const label = t(CC_LABELS[c]);
+            return H.lr(label, {
+              key: c,
+              leading: pillBox(c, undefined, "$control"),
+              trailing: (
+                <UI.Switch
+                  accessibilityLabel={label}
+                  value={sel.includes(c)}
+                  disabled={!nsec || saving || notif?.isBusy === true}
+                  onValueChange={() => onToggle(c)}
+                />
+              ),
+            });
+          })}
+          {sel.length > 0 &&
+            H.txt(t("proxyPaymentsEarnActive"), {
+              variant: "label",
+              color: "$accentText",
+            })}
+        </UI.Stack>,
+      )}
+      {confirmDlg(
+        pending !== null,
+        () => setPending(null),
+        t("notifications"),
+        t("proxyPaymentsNotificationsHint"),
+        t("enable"),
+        t("payCancel"),
+        () => void confirmNotif(),
+      )}
     </AppScreen>
   );
 }
-
 const BANK_PAYMENT = { kind: "bankPayment" } as const;
-const toUp = <Redirect href={routePath(upOf(BANK_PAYMENT) ?? BANK_PAYMENT)} />;
+const toUp = H.redirectUp(BANK_PAYMENT, BANK_PAYMENT);
 const useScanned = () => {
-  const payload = LR.useAtomValue(BankAtoms.bankPaymentPayloadAtom);
+  const payload = useV(SW.bankPaymentPayloadAtom);
   return React.useMemo(
     () => (payload === null ? null : PP.tryParseBankPayment(payload)),
     [payload],
   );
 };
 const useConfirmed = (p: PP.BankPayment | null) => {
-  const edits = LR.useAtomValue(BankAtoms.bankPaymentEditsAtom);
+  const edits = useV(SW.bankPaymentEditsAtom);
   return p && edits?.payload === p.payload ? edits.confirmed : null;
 };
 const useSummary = (p: PP.BankPayment | null, ccOverride?: string) => {
-  const { lang } = useTranslation();
-  const display = useDisplayAmounts();
+  const { lang } = RM.useTranslation();
+  const display = RM.useDisplayAmounts();
   if (!p) return { amount: null, amountSat: null, amountText: "", cc: "" };
-  const amount = BF.parseSpdAmount(BF.getSpdField(p, "AM"));
-  const cc = (ccOverride ?? BF.getSpdField(p, "CC")).toUpperCase();
-  const amountSat = BF.getSpdAmountSat(p, display.fiatRates);
-  const amountText = BF.bankPaymentAmountText({
-    ...display,
+  const amount = LW.parseSpdAmount(LW.getSpdField(p, "AM"));
+  const cc = (ccOverride ?? LW.getSpdField(p, "CC")).toUpperCase();
+  const amountSat = LW.getSpdAmountSat(p, display.fiatRates);
+  return {
     amount,
     amountSat,
-    currency: cc.toLowerCase(),
-    lang,
-  });
-  return { amount, amountSat, amountText, cc };
+    amountText: LW.bankPaymentAmountText({
+      ...display,
+      amount,
+      amountSat,
+      currency: cc.toLowerCase(),
+      lang,
+    }),
+    cc,
+  };
 };
-
-/** The bank QR to have paid: its fields, contacts to ask, and stagger delay. */
 export function BankPaymentScreen() {
-  const { t } = useTranslation();
+  const { t } = RM.useTranslation();
   const { push } = Nav.useNavigate();
-  const payload = LR.useAtomValue(BankAtoms.bankPaymentPayloadAtom);
+  const payload = useV(SW.bankPaymentPayloadAtom);
   const payment = useScanned();
   if (payload === null) return toUp;
   return (
     <AppScreen
       route={BANK_PAYMENT}
       trailing={
-        payment && (
-          <UI.IconButton
-            icon="Pencil"
-            size="sm"
-            accessibilityLabel={t("spdPaymentEditFields")}
-            testID="bank-payment-edit"
-            onPress={() => push({ kind: "bankPaymentEdit" })}
-          />
+        payment &&
+        H.ibtn(
+          "Pencil",
+          t("spdPaymentEditFields"),
+          () => push({ kind: "bankPaymentEdit" }),
+          { size: "sm", testID: "bank-payment-edit" },
         )
       }
     >
       {payment ? (
         <BankPaymentReview key={payment.payload} payment={payment} />
       ) : (
-        <UI.EmptyState title={t("spdPaymentInvalid")} />
+        H.empty(t("spdPaymentInvalid"))
       )}
     </AppScreen>
   );
 }
-
-const BADGE_PROPS = {
+const BADGE_P = {
   position: "absolute",
   right: "$none",
   bottom: "$none",
@@ -497,101 +422,44 @@ const BADGE_PROPS = {
   bold: true,
   textAlign: "center",
 } as const;
-
-function OfferContactTile({
-  c,
-  order,
-  onToggle,
-  t,
-}: {
-  c: OfferContact;
-  order: number | null;
-  onToggle: () => void;
-  t: Translate;
-}) {
-  const name = (c.name ?? "").trim();
-  const outcomes = c.recentBankPaymentOfferOutcomes ?? [];
-  return (
-    <UI.OptionTile
-      testID="bank-payment-offer-contact"
-      aria-label={name || (c.npub ?? "").trim() || t("contact")}
-      label={name || t("contact")}
-      selected={order !== null}
-      flex={1}
-      minWidth="$hero"
-      onPress={onToggle}
-      leading={
-        <Stack position="relative" paddingHorizontal="$sm" paddingBottom="$xs">
-          <UI.Avatar
-            name={name}
-            size="sm"
-            uri={(c.pictureUrl ?? "").trim() || undefined}
-          />
-          {order !== null && (
-            <Tx testID="bank-payment-offer-contact-order" {...BADGE_PROPS}>
-              {order}
-            </Tx>
-          )}
-        </Stack>
-      }
-    >
-      {outcomes.length > 0 && (
-        <Row
-          testID="bank-payment-offer-contact-outcomes"
-          gap="$xs"
-          justifyContent="center"
-        >
-          {outcomes.map((o, i) => (
-            <UI.StatusDot
-              key={i}
-              tone={BF.OUTCOME_DOTS[o].tone}
-              accessibilityLabel={t(BF.OUTCOME_DOTS[o].label)}
-            />
-          ))}
-        </Row>
-      )}
-    </UI.OptionTile>
-  );
-}
-
 function BankPaymentReview({ payment }: { payment: PP.BankPayment }) {
-  const { t } = useTranslation();
+  const { t } = RM.useTranslation();
   const { push } = Nav.useNavigate();
   const routeKind = Nav.useCurrentRoute()?.kind;
-  const balance = useLoadedBalance();
-  const defaults = LR.useAtomValue(OfferAtoms.bankOfferDefaultsAtom);
-  const contacts = useBankPaymentOfferContacts(
+  const bal = H.useLoadedBalance();
+  const defaults = useV(Msg.bankOfferDefaultsAtom);
+  const contacts = RC.useBankPaymentOfferContacts(
     payment.payload,
-    useContactsListView(false).visibleContacts,
+    RC.useContactsListView(false).visibleContacts,
   );
-  const { requestBankPaymentOffer } = useBankOfferCommands();
+  const { requestBankPaymentOffer } = RMsg.useBankOfferCommands();
   const edited =
-    BF.applyBankPaymentEdits(payment, useConfirmed(payment)).payment ?? payment;
+    LW.applyBankPaymentEdits(payment, useConfirmed(payment)).payment ?? payment;
   const [status, setStatus] = React.useState<string | null>(null);
   const [tabOk, setTabOk] = React.useState(false);
   const [delaySec, setDelaySec] = React.useState(() =>
-    BF.clampOfferDelaySec(defaults.staggerDelaySec),
+    LW.clampOfferDelaySec(defaults.staggerDelaySec),
   );
   const [editedKeys, setEditedKeys] = React.useState<string[] | null>(null);
   const keys =
     editedKeys ??
-    BF.getInitialOfferContactKeys(contacts, defaults.recipientCount);
+    LW.getInitialOfferContactKeys(contacts, defaults.recipientCount);
   const selected = keys
-    .map((k) => contacts.find((c) => BF.getOfferContactKey(c) === k))
+    .map((k) => contacts.find((c) => LW.getOfferContactKey(c) === k))
     .filter((c) => c !== undefined);
   const { amount, amountSat, amountText, cc } = useSummary(edited);
   const enough =
-    balance !== null &&
+    bal !== null &&
     amountSat !== null &&
-    amountSat <= balance.cashuBalanceAfterMelt;
+    amountSat <= bal.cashuBalanceAfterMelt;
   const needTab = !tabOk && !store.canLockAcrossTabs();
   const canReq =
-    balance !== null && selected.length > 0 && amountText !== "" && enough;
+    bal !== null && selected.length > 0 && amountText !== "" && enough;
   const opened = React.useRef(false);
   React.useEffect(() => {
     if (routeKind === "bankPayment") opened.current = false;
   }, [routeKind]);
-  const req = useSingleFlight(async () => {
+  const req = H.useSingleFlight(async () => {
     if (!canReq || needTab || opened.current) return;
     setStatus(null);
     const offer = await requestBankPaymentOffer({
@@ -613,108 +481,125 @@ function BankPaymentReview({ payment }: { payment: PP.BankPayment }) {
   });
   const cta = !enough
     ? t("payInsufficient")
-    : selected.length === 0
+    : !selected.length
       ? t("spdPaymentNoOfferContact")
       : selected.length === 1
         ? t("spdPaymentRequestReimbursementCountOne")
-        : fmt(
-            t,
-            "spdPaymentRequestReimbursementCountOther",
+        : H.sub(
+            t("spdPaymentRequestReimbursementCountOther"),
             String(selected.length),
           );
-  const alert = (
-    tk: I18nKey,
-    lk: I18nKey,
-    onPress: () => void,
-    dk?: I18nKey,
-  ) => (
-    <Notice
-      tone="accent"
-      icon="CircleAlert"
-      title={t(tk)}
-      description={dk && t(dk)}
-      action={{ label: t(lk), onPress }}
-    />
-  );
-  if (balance === null) return <UI.LoadingState label={t("loading")} />;
-  return (
-    <Sheet>
-      <DisplayAmount
-        amount={amountText || t("spdPaymentAmountUnknown")}
-        cycles={amountText !== ""}
-        testID="bank-payment-amount"
-      />
-      <SpdRows rows={BF.buildSpdRows(edited, t)} t={t} />
-      {amount === null ? (
-        alert("spdPaymentMissingAmountTitle", "spdPaymentFillAmount", () =>
+  const alert = (tk: I18nKey, lk: I18nKey, onPress: () => void, dk?: I18nKey) =>
+    H.notice(t(tk), "accent", {
+      icon: "CircleAlert",
+      description: dk && t(dk),
+      action: { label: t(lk), onPress },
+    });
+  if (!bal) return H.loading(t("loading"));
+  return sheet(
+    <DisplayAmount
+      amount={amountText || t("spdPaymentAmountUnknown")}
+      cycles={amountText !== ""}
+      testID="bank-payment-amount"
+    />,
+    spdRows(LW.buildSpdRows(edited, t), t),
+    amount === null
+      ? alert("spdPaymentMissingAmountTitle", "spdPaymentFillAmount", () =>
           push({ kind: "bankPaymentEdit" }),
         )
-      ) : needTab ? (
-        alert(
-          "spdPaymentSingleTabWarningTitle",
-          "spdPaymentSingleTabContinue",
-          () => setTabOk(true),
-          "spdPaymentSingleTabWarningBody",
-        )
-      ) : (
-        <B
-          testID="bank-payment-request"
-          disabled={!canReq || req.busy}
-          loading={req.busy}
-          tooltip={!enough ? t("payInsufficient") : undefined}
-          onPress={() => void req.run()}
-        >
-          {cta}
-        </B>
-      )}
-      <Row gap="$sm" alignItems="center">
-        <Tx variant="caption" flex={1}>
-          {t("bankPaymentOfferStaggerDelay")}
-        </Tx>
-        <UI.Stepper
-          accessibilityLabel={t("bankPaymentOfferStaggerDelay")}
-          decreaseLabel={t("bankPaymentOfferStaggerDelayDecrease")}
-          increaseLabel={t("bankPaymentOfferStaggerDelayIncrease")}
-          max={PP.BANK_PAYMENT_OFFER_MAX_STAGGER_DELAY_SEC}
-          min={PP.BANK_PAYMENT_OFFER_MIN_STAGGER_DELAY_SEC}
-          onValueChange={(v) => setDelaySec(BF.clampOfferDelaySec(v))}
-          step={PP.BANK_PAYMENT_OFFER_STAGGER_DELAY_STEP_SEC}
-          value={delaySec}
-          valueText={`${delaySec} s`}
-        />
-      </Row>
-      {contacts.length > 0 && (
-        <Row gap="$xs" flexWrap="wrap" alignItems="stretch">
-          {contacts.map((c) => {
-            const k = BF.getOfferContactKey(c);
-            const i = keys.indexOf(k);
-            return (
-              <OfferContactTile
-                key={k}
-                c={c}
-                order={i === -1 ? null : i + 1}
-                t={t}
-                onToggle={() =>
-                  setEditedKeys(
-                    keys.includes(k)
-                      ? keys.filter((x) => x !== k)
-                      : [...keys, k],
-                  )
-                }
-              />
-            );
-          })}
-        </Row>
-      )}
-      <Err e={status} />
-    </Sheet>
+      : needTab
+        ? alert(
+            "spdPaymentSingleTabWarningTitle",
+            "spdPaymentSingleTabContinue",
+            () => setTabOk(true),
+            "spdPaymentSingleTabWarningBody",
+          )
+        : H.btn(cta, req.run, {
+            testID: "bank-payment-request",
+            disabled: !canReq || req.busy,
+            loading: req.busy,
+            tooltip: !enough ? t("payInsufficient") : undefined,
+          }),
+    H.rowC(
+      "$sm",
+      H.txt(t("bankPaymentOfferStaggerDelay"), { variant: "caption", flex: 1 }),
+      <UI.Stepper
+        accessibilityLabel={t("bankPaymentOfferStaggerDelay")}
+        decreaseLabel={t("bankPaymentOfferStaggerDelayDecrease")}
+        increaseLabel={t("bankPaymentOfferStaggerDelayIncrease")}
+        max={PP.BANK_PAYMENT_OFFER_MAX_STAGGER_DELAY_SEC}
+        min={PP.BANK_PAYMENT_OFFER_MIN_STAGGER_DELAY_SEC}
+        onValueChange={(v) => setDelaySec(LW.clampOfferDelaySec(v))}
+        step={PP.BANK_PAYMENT_OFFER_STAGGER_DELAY_STEP_SEC}
+        value={delaySec}
+        valueText={`${delaySec} s`}
+      />,
+    ),
+    contacts.length > 0 &&
+      H.row(
+        { gap: "$xs", flexWrap: "wrap", alignItems: "stretch" },
+        ...contacts.map((c) => {
+          const k = LW.getOfferContactKey(c);
+          const i = keys.indexOf(k);
+          const name = (c.name ?? "").trim();
+          const outs = c.recentBankPaymentOfferOutcomes ?? [];
+          return (
+            <UI.OptionTile
+              key={k}
+              testID="bank-payment-offer-contact"
+              aria-label={name || (c.npub ?? "").trim() || t("contact")}
+              label={name || t("contact")}
+              selected={i !== -1}
+              flex={1}
+              minWidth="$hero"
+              onPress={() =>
+                setEditedKeys(
+                  keys.includes(k) ? keys.filter((x) => x !== k) : [...keys, k],
+                )
+              }
+              leading={H.col(
+                {
+                  position: "relative",
+                  paddingHorizontal: "$sm",
+                  paddingBottom: "$xs",
+                },
+                <UI.Avatar
+                  name={name}
+                  size="sm"
+                  uri={(c.pictureUrl ?? "").trim() || undefined}
+                />,
+                i !== -1 &&
+                  H.txt(i + 1, {
+                    testID: "bank-payment-offer-contact-order",
+                    ...BADGE_P,
+                  }),
+              )}
+            >
+              {outs.length > 0 &&
+                H.row(
+                  {
+                    testID: "bank-payment-offer-contact-outcomes",
+                    gap: "$xs",
+                    justifyContent: "center",
+                  },
+                  ...outs.map((o, idx) => (
+                    <UI.StatusDot
+                      key={idx}
+                      tone={LW.OUTCOME_DOTS[o].tone}
+                      accessibilityLabel={t(LW.OUTCOME_DOTS[o].label)}
+                    />
+                  )),
+                )}
+            </UI.OptionTile>
+          );
+        }),
+      ),
+    errEl(status),
   );
 }
-
-/** Edits fields of a scanned bank QR; Confirm keeps them for the review. */
 export function BankPaymentEditScreen() {
   const route = { kind: "bankPaymentEdit" } as const;
-  const setEdits = LR.useAtomSet(BankAtoms.bankPaymentEditsAtom);
+  const setEdits = LR.useAtomSet(SW.bankPaymentEditsAtom);
   const payment = useScanned();
   const confirmed = useConfirmed(payment);
   if (!payment) return toUp;
@@ -722,28 +607,25 @@ export function BankPaymentEditScreen() {
     <AppScreen route={route}>
       <BankPaymentFieldsForm
         payment={payment}
-        initial={confirmed ?? BF.createDraftFields(payment)}
-        onConfirm={(f) => {
-          setEdits({ confirmed: f, draft: null, payload: payment.payload });
-          Nav.goBack(route);
-        }}
+        initial={confirmed ?? LW.createDraftFields(payment)}
+        onConfirm={(f) => (
+          setEdits({ confirmed: f, draft: null, payload: payment.payload }),
+          Nav.goBack(route)
+        )}
       />
     </AppScreen>
   );
 }
-
-/** Manual bank payment entry: currency picks format; Confirm opens it for review. */
 export function BankPaymentNewScreen() {
-  const route = { kind: "bankPaymentNew" } as const;
   const { replace } = Nav.useNavigate();
-  const setPayload = LR.useAtomSet(BankAtoms.bankPaymentPayloadAtom);
-  const setEdits = LR.useAtomSet(BankAtoms.bankPaymentEditsAtom);
+  const setPayload = LR.useAtomSet(SW.bankPaymentPayloadAtom);
+  const setEdits = LR.useAtomSet(SW.bankPaymentEditsAtom);
   const [cc, setCc] = React.useState<PP.BankPaymentOfferCurrency>("CZK");
-  const [typed, setTyped] = React.useState<BF.BankPaymentFields | null>(null);
+  const [typed, setTyped] = React.useState<LW.BankPaymentFields | null>(null);
   const payment = React.useMemo(() => PP.createBlankBankPayment(cc), [cc]);
-  const onCurrency = (code: string, fields: BF.BankPaymentFields) => {
+  const onCurrency = (code: string, fields: LW.BankPaymentFields) => {
     if (!PP.isBankPaymentOfferCurrency(code) || code === cc) return;
-    const next = BF.createDraftFields(PP.createBlankBankPayment(code));
+    const next = LW.createDraftFields(PP.createBlankBankPayment(code));
     const carried = Object.entries(fields).filter(
       ([k, v]) => k !== "CC" && k in next && v,
     );
@@ -753,37 +635,36 @@ export function BankPaymentNewScreen() {
     setCc(code);
   };
   return (
-    <AppScreen route={route}>
+    <AppScreen route={{ kind: "bankPaymentNew" }}>
       <BankPaymentFieldsForm
         key={cc}
         payment={payment}
-        initial={typed ?? BF.createDraftFields(payment)}
+        initial={typed ?? LW.createDraftFields(payment)}
         touched={typed !== null}
         currency={{ value: cc, onChange: onCurrency }}
-        onConfirm={(_f, built) => {
-          setEdits(null);
-          setPayload(built.payload);
-          replace(BANK_PAYMENT);
-        }}
+        onConfirm={(_f, built) => (
+          setEdits(null),
+          setPayload(built.payload),
+          replace(BANK_PAYMENT)
+        )}
       />
     </AppScreen>
   );
 }
-
 function BankPaymentFieldsForm(p: {
   payment: PP.BankPayment;
-  initial: BF.BankPaymentFields;
+  initial: LW.BankPaymentFields;
   touched?: boolean;
   currency?: {
     value: PP.BankPaymentOfferCurrency;
-    onChange: (c: string, f: BF.BankPaymentFields) => void;
+    onChange: (c: string, f: LW.BankPaymentFields) => void;
   };
-  onConfirm: (f: BF.BankPaymentFields, built: PP.BankPayment) => void;
+  onConfirm: (f: LW.BankPaymentFields, built: PP.BankPayment) => void;
 }) {
-  const { t } = useTranslation();
+  const { t } = RM.useTranslation();
   const [fields, setFields] = React.useState(p.initial);
   const [touched, setTouched] = React.useState(p.touched ?? false);
-  const { error, payment: built } = BF.applyBankPaymentEdits(p.payment, fields);
+  const { error, payment: built } = LW.applyBankPaymentEdits(p.payment, fields);
   const shown = touched ? error : null;
   const { amountText } = useSummary(built, fields["CC"] ?? "");
   const update = (k: string, v: string) => (
@@ -794,68 +675,66 @@ function BankPaymentFieldsForm(p: {
     "AM" as const,
     ...PP.getBankPaymentEditableFieldKeys(p.payment.format),
   ];
-  return (
-    <Sheet>
-      {amountText && (
-        <DisplayAmount amount={amountText} testID="bank-payment-amount" />
-      )}
-      <Stack gap="$md">
-        {p.currency && (
-          <UI.SelectField
-            label={t("spdPaymentCurrency")}
-            value={p.currency.value}
-            options={PP.BANK_PAYMENT_OFFER_CURRENCIES.map((c) => ({
-              label: c,
-              value: c,
-            }))}
-            onValueChange={(c) => p.currency?.onChange(c, fields)}
+  return sheet(
+    amountText && (
+      <DisplayAmount amount={amountText} testID="bank-payment-amount" />
+    ),
+    H.col(
+      "$md",
+      p.currency && (
+        <UI.SelectField
+          label={t("spdPaymentCurrency")}
+          value={p.currency.value}
+          options={PP.BANK_PAYMENT_OFFER_CURRENCIES.map((c) => ({
+            label: c,
+            value: c,
+          }))}
+          onValueChange={(c) => p.currency?.onChange(c, fields)}
+        />
+      ),
+      ...keys.map((k) => {
+        const label = t(LW.getFieldLabelKey(p.payment.format, k));
+        const err = shown?.field === k ? t(shown.key) : undefined;
+        const testID = `bank-payment-field-${k}`;
+        return k === "DT" ? (
+          <UI.DateTimeField
+            key={k}
+            label={label}
+            testID={testID}
+            error={err}
+            mode="date"
+            placeholder={t("spdPaymentDueDateNone")}
+            clearLabel={t("spdPaymentDueDateClear")}
+            confirmLabel={t("done")}
+            value={LW.toDateInputValue(fields[k] ?? "")}
+            onChangeText={(v) => update(k, LW.fromDateInputValue(v))}
           />
-        )}
-        {keys.map((k) => {
-          const shared = {
-            label: t(BF.getFieldLabelKey(p.payment.format, k)),
-            testID: `bank-payment-field-${k}`,
-            ...(shown?.field === k ? { error: t(shown.key) } : {}),
-          };
-          return k === "DT" ? (
-            <UI.DateTimeField
-              key={k}
-              {...shared}
-              mode="date"
-              placeholder={t("spdPaymentDueDateNone")}
-              clearLabel={t("spdPaymentDueDateClear")}
-              confirmLabel={t("done")}
-              value={BF.toDateInputValue(fields[k] ?? "")}
-              onChangeText={(v) => update(k, BF.fromDateInputValue(v))}
-            />
-          ) : (
-            <UI.TextField
-              key={k}
-              id={`bank-payment-field-${k}`}
-              {...shared}
-              inputMode={k === "AM" ? "decimal" : undefined}
-              value={fields[k] ?? ""}
-              onChangeText={(v) => update(k, v)}
-              trailing={k === "AM" ? (fields["CC"] ?? "") : undefined}
-              autoFocus={k === "AM" && !fields[k]}
-            />
-          );
-        })}
-        {shown?.field === null && <Err e={t(shown.key)} />}
-      </Stack>
-      <B
-        testID="bank-payment-edit-confirm"
-        disabled={!built}
-        onPress={() => built && p.onConfirm(fields, built)}
-      >
-        {t("spdPaymentEditConfirm")}
-      </B>
-    </Sheet>
+        ) : (
+          H.field(label, fields[k] ?? "", (v) => update(k, v), {
+            key: k,
+            id: testID,
+            testID,
+            error: err,
+            inputMode: k === "AM" ? "decimal" : undefined,
+            trailing: k === "AM" ? (fields["CC"] ?? "") : undefined,
+            autoFocus: k === "AM" && !fields[k],
+          })
+        );
+      }),
+      shown?.field === null && errEl(t(shown.key)),
+    ),
+    H.btn(
+      t("spdPaymentEditConfirm"),
+      () => built && p.onConfirm(fields, built),
+      {
+        testID: "bank-payment-edit-confirm",
+        disabled: !built,
+      },
+    ),
   );
 }
-
 const TONES: Record<OfferStatus, UI.Tone> = {
-  ...Labels.bankPaymentOfferStatusTones,
+  ...LW.bankPaymentOfferStatusTones,
   queued: "neutral",
 };
 const RANK: Partial<Record<PP.BankOfferStatus, number>> = {
@@ -875,8 +754,8 @@ const OPEN_ERR: Record<string, I18nKey> = {
   "spd-service-worker-unavailable": "spdPaymentServiceWorkerUnavailable",
 };
 const tid = (s: string) => `bank-payment-offer-${s}`;
-const cidOf = (m: AT.LocalNostrMessage) => m.contactId;
-const oidOf = (m: AT.LocalNostrMessage) =>
+const cidOf = (m: U.LocalNostrMessage) => m.contactId;
+const oidOf = (m: U.LocalNostrMessage) =>
   PP.decodeBankPaymentOffer(m.content)?.offerId ?? "";
 const openErr = (e: unknown, t: Translate) =>
   e instanceof Error && e.name === "AbortError"
@@ -886,7 +765,6 @@ const noop = () => {};
 const confirmingAtom = LR.Atom.keepAlive(
   LR.Atom.make<ReadonlySet<string>>(new Set<string>()),
 );
-
 const useFlight = () => {
   const ref = React.useRef(new Set<string>());
   const [busy, set] = React.useState<ReadonlySet<string>>(() => new Set());
@@ -907,15 +785,14 @@ const useFlight = () => {
   };
   return { isBusy: (k: string) => busy.has(k), run };
 };
-
 const getClosed = (
-  entry: Entries.BankPaymentOfferEntry | null,
+  e: LW.BankPaymentOfferEntry | null,
   isMine: boolean,
   nowSec: number,
 ): readonly [I18nKey, I18nKey, I18nKey, boolean?] | null => {
   if (
-    !entry ||
-    PP.isBankPaymentOfferExpired(entry.info, entry.message.createdAtSec, nowSec)
+    !e ||
+    PP.isBankPaymentOfferExpired(e.info, e.message.createdAtSec, nowSec)
   )
     return [
       "bankPaymentOfferExpiredTitle",
@@ -923,20 +800,21 @@ const getClosed = (
       "close",
     ];
   if (isMine) return null;
-  if (entry.info.status === "canceled" && (entry.info.bankPaidAtSec ?? 0) > 0)
+  const st = e.info.status;
+  if (st === "canceled" && (e.info.bankPaidAtSec ?? 0) > 0)
     return [
       "bankPaymentOfferRejectedTitle",
       "bankPaymentOfferRejectedDescription",
       "chatImageBackToChat",
       true,
     ];
-  if (entry.info.status === "accepted_by_other")
+  if (st === "accepted_by_other")
     return [
       "bankPaymentOfferStatusAcceptedByOther",
       "bankPaymentOfferAcceptedByOther",
       "close",
     ];
-  if (entry.info.status === "canceled")
+  if (st === "canceled")
     return [
       "bankPaymentOfferCanceledTitle",
       "bankPaymentOfferCanceledDescription",
@@ -944,71 +822,48 @@ const getClosed = (
     ];
   return null;
 };
-
-const OfferAmt = ({
-  info,
-  fallback,
-}: {
-  info: PP.BankPaymentOfferInfo;
-  fallback: string;
-}) => (
-  <C gap="$xs">
+const offerAmt = (info: PP.BankPaymentOfferInfo, fallback: string) =>
+  H.ctr(
+    "$xs",
     <DisplayAmount
       amount={info.amountSat ?? fallback}
       testID="bank-payment-amount"
-    />
-    {info.currency !== null && (
-      <Pill size="sm" label={info.currency} testID="bank-payment-currency" />
-    )}
-  </C>
-);
-
-const ProgressBar = ({
-  status,
-  t,
-}: {
-  status: PP.BankOfferStatus;
-  t: Translate;
-}) => {
+    />,
+    info.currency !== null &&
+      H.pill(info.currency, undefined, { testID: "bank-payment-currency" }),
+  );
+const progressBar = (status: PP.BankOfferStatus, t: Translate) => {
   const done = RANK[status] ?? 1;
-  return (
-    <Stack gap="$xs" width="100%">
-      <UI.Progress
-        accessibilityLabel={t("bankPaymentOfferProgressTitle")}
-        segments={STEPS.length}
-        value={done}
-        max={STEPS.length}
-      />
-      <Row gap="$xs" alignItems="flex-start">
-        {STEPS.map((k, i) => (
-          <Tx
-            key={k}
-            flex={1}
-            variant="caption"
-            bold
-            textAlign="center"
-            color={i < done ? "$colorSubtle" : "$colorMuted"}
-          >
-            {t(k)}
-          </Tx>
-        ))}
-      </Row>
-    </Stack>
+  return H.col(
+    { gap: "$xs", width: "100%" },
+    <UI.Progress
+      accessibilityLabel={t("bankPaymentOfferProgressTitle")}
+      segments={STEPS.length}
+      value={done}
+      max={STEPS.length}
+    />,
+    H.row(
+      { gap: "$xs", alignItems: "flex-start" },
+      ...STEPS.map((k, i) =>
+        H.txt(t(k), {
+          key: k,
+          flex: 1,
+          variant: "caption",
+          bold: true,
+          textAlign: "center",
+          color: i < done ? "$colorSubtle" : "$colorMuted",
+        }),
+      ),
+    ),
   );
 };
-
-/** One proxy payment offer as its offerer or one of its payers follows it. */
 export function BankPaymentOfferScreen() {
   const route = Nav.useRoute("bankPaymentOffer");
-  const offers = LR.useAtomValue(OfferAtoms.bankPaymentOfferMessagesAtom);
+  const offers = useV(Msg.bankPaymentOfferMessagesAtom);
   const chat = Nav.useRouteItem("bankPaymentOffer", "id", offers, cidOf);
   const offer = Nav.useRouteItem("bankPaymentOffer", "offerId", offers, oidOf);
   if (!route || chat._tag === "NotFound" || offer._tag === "NotFound")
-    return (
-      <Redirect
-        href={routePath((route && upOf(route)) ?? { kind: "contacts" })}
-      />
-    );
+    return H.redirectUp(route, { kind: "contacts" });
   if (chat._tag === "Loading" || offer._tag === "Loading") return null;
   return (
     <OfferDetail
@@ -1018,64 +873,32 @@ export function BankPaymentOfferScreen() {
     />
   );
 }
-
-interface OfferCtx {
-  route: RouteOf<"bankPaymentOffer">;
-  chatId: string;
-  offerId: string;
-  entries: readonly Entries.BankPaymentOfferEntry[];
-  entry: Entries.BankPaymentOfferEntry;
-  contacts: readonly AT.ContactRowLike[];
-  ownPubkey: string | null;
-  amountText: string;
-  requester: string;
-  nowSec: number;
-  err: string | null;
-  setErr: (e: string | null) => void;
-  t: Translate;
-  flight: ReturnType<typeof useFlight>;
-  respond: (
-    m: AT.LocalNostrMessage,
-    s: PP.BankOfferStatus,
-    o?: Parameters<
-      ReturnType<typeof useBankOfferCommands>["respondToBankPaymentOffer"]
-    >[2],
-  ) => Promise<boolean>;
-  act: (
-    id: string,
-    key: I18nKey,
-    fn: () => Promise<void>,
-    o?: BtnP & { lock?: string },
-  ) => React.ReactNode;
-  timer: (rem: number) => React.ReactNode;
-  contactOf: (id: string) => AT.ContactRowLike | undefined;
-  remOf: (e: Entries.BankPaymentOfferEntry) => number | null;
-}
-
 function OfferDetail({
   route,
   chatId,
   offerId,
 }: {
-  route: RouteOf<"bankPaymentOffer">;
+  route: Nav.RouteOf<"bankPaymentOffer">;
   chatId: string;
   offerId: string;
 }) {
-  const { t } = useTranslation();
-  const { formatDisplayedAmountText } = useDisplayAmounts();
-  const { respondToBankPaymentOffer } = useBankOfferCommands();
-  const contacts = LR.useAtomValue(contactsAtom);
-  const ownPubkey = LR.useAtomValue(Session.currentPubkeyAtom);
-  const offerMessages = LR.useAtomValue(
-    OfferAtoms.bankPaymentOfferMessagesAtom,
-  );
+  const { t } = RM.useTranslation();
+  const fmt = RM.useDisplayAmounts().formatDisplayedAmountText;
+  const { respondToBankPaymentOffer } = RMsg.useBankOfferCommands();
+  const contacts = useV(contactsAtom);
+  const ownPubkey = useV(Sess.currentPubkeyAtom);
+  const offerMsgs = useV(Msg.bankPaymentOfferMessagesAtom);
+  const wallet = H.useWalletCommands();
+  const pics = RC.useNostrPictureByNpub();
+  const copyText = useCopyText();
   const flight = useFlight();
   const [err, setErr] = React.useState<string | null>(null);
-  useObserveOpenOffer(offerId);
-
+  const [confirmCancel, setConfirmCancel] = React.useState(false);
+  const [showRows, setShowRows] = React.useState(false);
+  H.useObserveAtom(openOfferIdAtom, offerId);
   const entries = React.useMemo(
-    () => Entries.findOfferEntries(offerMessages, offerId),
-    [offerMessages, offerId],
+    () => LW.findOfferEntries(offerMsgs, offerId),
+    [offerMsgs, offerId],
   );
   const entry =
     entries.find((e) => e.message.contactId.trim() === chatId) ?? null;
@@ -1089,12 +912,11 @@ function OfferDetail({
   const active =
     entries
       .filter(({ info }) => !PP.isTerminalBankPaymentOfferStatus(info.status))
-      .sort(Entries.compareEntries)
+      .sort(LW.compareEntries)
       .at(-1) ??
-    [...entries].sort(Entries.compareEntries).at(-1) ??
+    [...entries].sort(LW.compareEntries).at(-1) ??
     entry;
   const timerEntry = isMine ? active : entry;
-
   const close = () => (
     store.setBankPaymentOfferMinimized(chatId, offerId, true),
     Nav.goBack(route)
@@ -1106,8 +928,11 @@ function OfferDetail({
       Nav.goBack(route);
     }
   }, [chatId, offerId, route, settledForPayer]);
-
-  const respond: OfferCtx["respond"] = async (m, s, o) => {
+  const respond = async (
+    m: U.LocalNostrMessage,
+    s: PP.BankOfferStatus,
+    o?: Parameters<typeof respondToBankPaymentOffer>[2],
+  ) => {
     setErr(null);
     const ok = await respondToBankPaymentOffer(m, s, o);
     if (!ok) setErr(t("spdPaymentOfferFailed"));
@@ -1126,450 +951,344 @@ function OfferDetail({
     if (exp !== null)
       await respond(timerEntry.message, timerEntry.info.status, {
         expiresAtSec:
-          Math.max(exp, nowSeconds()) + PP.BANK_PAYMENT_OFFER_EXTENSION_SEC,
+          Math.max(exp, U.nowSeconds()) + PP.BANK_PAYMENT_OFFER_EXTENSION_SEC,
         extensionSec: PP.BANK_PAYMENT_OFFER_EXTENSION_SEC,
         withPush: true,
       });
   };
-  const act: OfferCtx["act"] = (id, key, fn, o) => {
+  const act = (
+    id: string,
+    key: I18nKey,
+    fn: () => Promise<void>,
+    o?: H.BtnP & { lock?: string },
+  ) => {
     const { lock, ...rest } = o ?? {};
     const busy = flight.isBusy(id);
-    return (
-      <B
-        key={id}
-        testID={tid(id)}
-        loading={busy}
-        disabled={lock ? flight.isBusy(lock) : busy}
-        onPress={() => void flight.run(id, fn, lock)}
-        {...rest}
-      >
-        {t(key)}
-      </B>
-    );
+    return H.btn(t(key), () => flight.run(id, fn, lock), {
+      key: id,
+      testID: tid(id),
+      loading: busy,
+      disabled: lock ? flight.isBusy(lock) : busy,
+      ...rest,
+    });
   };
-  const timer = (rem: number) => (
-    <Row gap="$xs" justifyContent="center" alignItems="center">
-      <Tx bold color="$colorSubtle">
-        {Labels.formatRemainingTime(rem, t)}
-      </Tx>
-      {act("extend", "bankPaymentOfferExtendOneMinute", onExtend, {
+  const timer = (rem: number) =>
+    H.row(
+      { gap: "$xs", justifyContent: "center", alignItems: "center" },
+      H.txt(LW.formatRemainingTime(rem, t), {
+        bold: true,
+        color: "$colorSubtle",
+      }),
+      act("extend", "bankPaymentOfferExtendOneMinute", onExtend, {
         size: "sm",
         variant: "secondary",
         disabled: rem <= 0 || flight.isBusy("extend"),
         "aria-label": t("bankPaymentOfferNeedMoreTime"),
-      })}
-    </Row>
-  );
+      }),
+    );
   const contactOf = (id: string) =>
     contacts.find((c) => (c.id ?? "").trim() === id.trim());
   const amountText = entry?.info.amountSat
-    ? formatDisplayedAmountText(entry.info.amountSat)
+    ? fmt(entry.info.amountSat)
     : (entry?.info.amountText ?? "");
   const requester =
     (entry && (contactOf(entry.message.contactId)?.name ?? "").trim()) ||
     t("unknownContactTitle");
-  const remOf = (e: Entries.BankPaymentOfferEntry) => {
+  const remOf = (e: LW.BankPaymentOfferEntry) => {
     const exp = PP.bankPaymentOfferExpiresAtSec(e.info, e.message.createdAtSec);
     return exp === null ? null : exp - nowSec;
   };
   const closed = getClosed(entry, isMine, nowSec);
-  const body = closed ? (
-    <>
-      <C gap="$md" paddingVertical="$xl">
-        <H s={t(closed[0])} />
-        {closed[3] && entry && (
-          <OfferAmt info={entry.info} fallback={amountText} />
-        )}
-        <M c s={fmt(t, closed[1], requester)} />
-      </C>
-      <B testID={tid("close")} onPress={close}>
-        {t(closed[2])}
-      </B>
-    </>
-  ) : !entry ? null : isMine && active ? (
-    <OffererView
-      ctx={{
-        route,
-        chatId,
-        offerId,
-        entries,
-        entry,
-        contacts,
-        ownPubkey,
-        amountText,
-        requester,
-        nowSec,
-        err,
-        setErr,
-        t,
-        flight,
-        respond,
-        act,
-        timer,
-        contactOf,
-        remOf,
-      }}
-      active={active}
-    />
-  ) : (
-    <PayerView
-      ctx={{
-        route,
-        chatId,
-        offerId,
-        entries,
-        entry,
-        contacts,
-        ownPubkey,
-        amountText,
-        requester,
-        nowSec,
-        err,
-        setErr,
-        t,
-        flight,
-        respond,
-        act,
-        timer,
-        contactOf,
-        remOf,
-      }}
-    />
-  );
-  return (
-    <AppScreen route={route} onBack={close}>
-      <Sheet>{body}</Sheet>
-    </AppScreen>
-  );
-}
-
-function OffererView({
-  ctx,
-  active,
-}: {
-  ctx: OfferCtx;
-  active: Entries.BankPaymentOfferEntry;
-}) {
-  const {
-    t,
-    entries,
-    contacts,
-    ownPubkey,
-    offerId,
-    chatId,
-    amountText,
-    flight,
-    respond,
-    act,
-    timer,
-    contactOf,
-    remOf,
-    err,
-  } = ctx;
-  const wallet = useWalletCommands();
-  const pictures = useNostrPictureByNpub();
-  const [confirmCancel, setConfirmCancel] = React.useState(false);
-  const rem = remOf(active);
-  const canSettle = active.info.status === "bank_paid";
-  const canCancel = !["settled", "canceled"].includes(active.info.status);
-  const acc = entries.find(({ info }) =>
-    ["accepted", "bank_details_sent", "bank_paid"].includes(info.status),
-  );
-  const accName = acc
-    ? (contactOf(acc.message.contactId)?.name ?? "").trim()
-    : "";
-  const owner = parsePubkey(ownPubkey ?? "");
-  const rec = owner
-    ? store
-        .readBankPaymentOfferStaggerRecords(owner)
-        .find((c) => c.offerId === offerId)
-    : undefined;
-  const queued = rec
-    ? Entries.queuedBankPaymentOfferRecipients(rec, contacts, entries)
-    : [];
-  const [cTitle, cBody, cBtn]: readonly [I18nKey, I18nKey, I18nKey] = canSettle
-    ? [
-        "bankPaymentOfferNotPaidConfirmTitle",
-        "bankPaymentOfferNotPaidConfirmBody",
-        "bankPaymentOfferNotPaid",
-      ]
-    : [
-        "bankPaymentOfferCancelConfirmTitle",
-        "bankPaymentOfferCancelConfirmBody",
-        "bankPaymentOfferCancel",
-      ];
-  const row = (
-    key: string,
-    c: AT.ContactRowLike | null | undefined,
-    st: OfferStatus,
-    label: string,
-  ) => {
-    const name = (c?.name ?? "").trim() || t("unknownContactTitle");
-    return (
-      <LRw
-        key={key}
-        testID={tid(`recipient-${st}`)}
-        leading={
+  const renderOfferer = (cur: LW.BankPaymentOfferEntry) => {
+    const rem = remOf(cur);
+    const canSettle = cur.info.status === "bank_paid";
+    const canCancel = !["settled", "canceled"].includes(cur.info.status);
+    const acc = entries.find(({ info }) =>
+      ["accepted", "bank_details_sent", "bank_paid"].includes(info.status),
+    );
+    const accName = acc
+      ? (contactOf(acc.message.contactId)?.name ?? "").trim()
+      : "";
+    const owner = parsePubkey(ownPubkey ?? "");
+    const rec = owner
+      ? store
+          .readBankPaymentOfferStaggerRecords(owner)
+          .find((x) => x.offerId === offerId)
+      : undefined;
+    const queued = rec
+      ? LW.queuedBankPaymentOfferRecipients(rec, contacts, entries)
+      : [];
+    const [cTitle, cBody, cBtn]: readonly [I18nKey, I18nKey, I18nKey] =
+      canSettle
+        ? [
+            "bankPaymentOfferNotPaidConfirmTitle",
+            "bankPaymentOfferNotPaidConfirmBody",
+            "bankPaymentOfferNotPaid",
+          ]
+        : [
+            "bankPaymentOfferCancelConfirmTitle",
+            "bankPaymentOfferCancelConfirmBody",
+            "bankPaymentOfferCancel",
+          ];
+    const row = (
+      key: string,
+      ct: U.ContactRowLike | null | undefined,
+      st: OfferStatus,
+      label: string,
+    ) => {
+      const name = (ct?.name ?? "").trim() || t("unknownContactTitle");
+      return H.lr(name, {
+        key,
+        testID: tid(`recipient-${st}`),
+        leading: (
           <UI.Avatar
             name={name}
             uri={
-              contactPictureUrl(
-                normalizeNpubIdentifier(c?.npub ?? ""),
-                pictures,
+              LCon.contactPictureUrl(
+                U.normalizeNpubIdentifier(ct?.npub ?? ""),
+                pics,
               ) ?? undefined
             }
           />
-        }
-        title={name}
-        trailing={<PillBox label={label} tone={TONES[st]} />}
-      />
-    );
-  };
-  return (
-    <>
-      <C gap="$sm">
-        <OfferAmt info={active.info} fallback={amountText} />
-        <ProgressBar status={active.info.status} t={t} />
-        {rem !== null && timer(rem)}
-        {acc && (
-          <M
-            c
-            s={
-              accName
-                ? fmt(t, "bankPaymentOfferProgressAcceptedByName", accName)
-                : t("bankPaymentOfferProgressAcceptedInfo")
-            }
-          />
-        )}
-      </C>
-      <Stack gap="$xs">
-        {entries.map((e) =>
-          row(
-            e.message.contactId,
-            contactOf(e.message.contactId),
-            e.info.status,
-            Labels.getBankPaymentOfferStatusLabel(e.info.status, false, t),
-          ),
-        )}
-        {queued.map(({ contact, peer }) =>
-          row(peer, contact, "queued", t("bankPaymentOfferStatusQueued")),
-        )}
-      </Stack>
-      <PaymentConfirmation chatId={chatId} offerId={offerId} />
-      {canSettle &&
-        act(
-          "settle",
-          "bankPaymentOfferSettle",
-          async () => {
-            await wallet?.().settleBankPaymentOffer(active.message);
-          },
-          { icon: "Check" },
-        )}
-      {canCancel && (
-        <B
-          variant="secondary"
-          icon="X"
-          disabled={flight.isBusy("cancel")}
-          testID={tid("cancel")}
-          onPress={() => setConfirmCancel(true)}
-        >
-          {t(cBtn)}
-        </B>
-      )}
-      <Err e={err} />
-      <Confirm
-        open={confirmCancel}
-        off={() => setConfirmCancel(false)}
-        title={t(cTitle)}
-        desc={t(cBody)}
-        ok={t(cBtn)}
-        no={t("back")}
-        danger
-        tid={tid("cancel-confirm")}
-        onOk={() => (
-          setConfirmCancel(false),
-          void flight.run("cancel", async () => {
-            await respond(active.message, "canceled");
-          })
-        )}
-      />
-    </>
-  );
-}
-
-function PayerView({ ctx }: { ctx: OfferCtx }) {
-  const {
-    route,
-    chatId,
-    offerId,
-    entry,
-    amountText,
-    requester,
-    t,
-    flight,
-    respond,
-    act,
-    timer,
-    remOf,
-    err,
-    setErr,
-  } = ctx;
-  const copyText = useCopyText();
-  const [showRows, setShowRows] = React.useState(false);
-  const { status } = entry.info;
-  const rem = remOf(entry);
-  const intro = (
-    <C gap="$sm" width="100%">
-      <Tx variant="title" textAlign="center">
-        {fmt(t, "bankPaymentOfferRequestedBy", requester)}
-      </Tx>
-      <OfferAmt info={entry.info} fallback={amountText} />
-      <ProgressBar status={status} t={t} />
-    </C>
-  );
-  if (status === "offered" && entry.message.direction === "in") {
-    const ans = (s: "accepted" | "declined") => async () => {
-      if ((await respond(entry.message, s)) && s === "declined")
-        Nav.goBack(route);
+        ),
+        trailing: pillBox(label, TONES[st]),
+      });
     };
     return (
       <>
-        <C gap="$md">
-          {intro}
-          {timer(rem ?? 0)}
-        </C>
-        <Err e={err} />
-        <Stack gap="$sm">
-          {act("accept", "bankPaymentOfferAccept", ans("accepted"), {
-            lock: "a",
+        {H.ctr(
+          "$sm",
+          offerAmt(cur.info, amountText),
+          progressBar(cur.info.status, t),
+          rem !== null && timer(rem),
+          acc &&
+            mc(
+              accName
+                ? H.sub(t("bankPaymentOfferProgressAcceptedByName"), accName)
+                : t("bankPaymentOfferProgressAcceptedInfo"),
+            ),
+        )}
+        {H.col(
+          "$xs",
+          ...entries.map((e) =>
+            row(
+              e.message.contactId,
+              contactOf(e.message.contactId),
+              e.info.status,
+              LW.getBankPaymentOfferStatusLabel(e.info.status, false, t),
+            ),
+          ),
+          ...queued.map(({ contact, peer }) =>
+            row(peer, contact, "queued", t("bankPaymentOfferStatusQueued")),
+          ),
+        )}
+        <PaymentConfirmation chatId={chatId} offerId={offerId} />
+        {canSettle &&
+          act(
+            "settle",
+            "bankPaymentOfferSettle",
+            async () =>
+              void (await wallet?.().settleBankPaymentOffer(cur.message)),
+            { icon: "Check" },
+          )}
+        {canCancel &&
+          H.sbtn(t(cBtn), () => setConfirmCancel(true), {
+            icon: "X",
+            disabled: flight.isBusy("cancel"),
+            testID: tid("cancel"),
           })}
-          {act("decline", "decline", ans("declined"), {
-            lock: "a",
-            variant: "secondary",
-          })}
-        </Stack>
+        {errEl(err)}
+        {confirmDlg(
+          confirmCancel,
+          () => setConfirmCancel(false),
+          t(cTitle),
+          t(cBody),
+          t(cBtn),
+          t("back"),
+          () => (
+            setConfirmCancel(false),
+            void flight.run(
+              "cancel",
+              async () => void (await respond(cur.message, "canceled")),
+            )
+          ),
+          true,
+          tid("cancel-confirm"),
+        )}
       </>
     );
-  }
-  const payment = entry.info.spdPayload
-    ? PP.tryParseBankPayment(entry.info.spdPayload)
-    : null;
-  if (!payment && status !== "accepted" && status !== "bank_paid")
-    return <UI.EmptyState title={t("spdPaymentInvalid")} />;
-  if (status === "bank_paid")
+  };
+  const renderPayer = (e: LW.BankPaymentOfferEntry) => {
+    const { status } = e.info;
+    const rem = remOf(e);
+    const intro = H.col(
+      { alignItems: "center", gap: "$sm", width: "100%" },
+      H.txt(H.sub(t("bankPaymentOfferRequestedBy"), requester), {
+        variant: "title",
+        textAlign: "center",
+      }),
+      offerAmt(e.info, amountText),
+      progressBar(status, t),
+    );
+    if (status === "offered" && e.message.direction === "in") {
+      const ans = (s: "accepted" | "declined") => async () => {
+        if ((await respond(e.message, s)) && s === "declined")
+          Nav.goBack(route);
+      };
+      return (
+        <>
+          {H.ctr("$md", intro, timer(rem ?? 0))}
+          {errEl(err)}
+          {H.col(
+            "$sm",
+            act("accept", "bankPaymentOfferAccept", ans("accepted"), {
+              lock: "a",
+            }),
+            act("decline", "decline", ans("declined"), {
+              lock: "a",
+              variant: "secondary",
+            }),
+          )}
+        </>
+      );
+    }
+    const pay = e.info.spdPayload
+      ? PP.tryParseBankPayment(e.info.spdPayload)
+      : null;
+    if (!pay && status !== "accepted" && status !== "bank_paid")
+      return H.empty(t("spdPaymentInvalid"));
+    if (status === "bank_paid")
+      return (
+        <>
+          {H.ctr(
+            "$md",
+            hd(t("bankPaymentOfferWaitingForSatsTitle")),
+            offerAmt(e.info, amountText),
+            progressBar(status, t),
+          )}
+          <PaymentConfirmation
+            chatId={chatId}
+            offerId={offerId}
+            entry={e}
+            onError={setErr}
+          />
+          {H.ctr(
+            "$md",
+            mc(
+              H.sub(t("bankPaymentOfferWaitingForSatsDescription"), requester),
+            ),
+            rem !== null && timer(rem),
+          )}
+          {errEl(err)}
+        </>
+      );
+    if (!pay)
+      return H.ctr(
+        "$md",
+        intro,
+        mc(H.sub(t("bankPaymentOfferDescriptionAcceptedIncoming"), amountText)),
+        rem !== null && timer(rem),
+      );
+    const canPay =
+      status === "bank_details_sent" && e.message.direction === "in";
+    const openBank = async (fn: (spd: string) => Promise<void>) => {
+      const spd = (e.info.spdPayload ?? "").trim();
+      if (!spd) return;
+      setErr(null);
+      await fn(spd).catch((x: unknown) => setErr(openErr(x, t)));
+    };
     return (
       <>
-        <C gap="$md">
-          <H s={t("bankPaymentOfferWaitingForSatsTitle")} />
-          <OfferAmt info={entry.info} fallback={amountText} />
-          <ProgressBar status={status} t={t} />
-        </C>
-        <PaymentConfirmation
-          chatId={chatId}
-          offerId={offerId}
-          entry={entry}
-          onError={setErr}
-        />
-        <C gap="$md">
-          <M
-            c
-            s={fmt(t, "bankPaymentOfferWaitingForSatsDescription", requester)}
-          />
-          {rem !== null && timer(rem)}
-        </C>
-        <Err e={err} />
+        {H.ctr("$xs", intro, rem !== null && timer(rem))}
+        {H.ctr(
+          "$none",
+          <UI.QRCode
+            value={(e.info.spdPayload ?? "").trim()}
+            accessibilityLabel={t("bankPaymentOfferQr")}
+          />,
+        )}
+        {act(
+          "paid",
+          "bankPaymentOfferMarkPaid",
+          async () =>
+            void (
+              status === "bank_details_sent" &&
+              (await respond(e.message, "bank_paid"))
+            ),
+          { icon: "Check", disabled: !canPay || flight.isBusy("paid") },
+        )}
+        {H.sbtn(t("bankPaymentOfferDetails"), () => setShowRows((v) => !v), {
+          icon: showRows ? "ChevronUp" : "ChevronDown",
+          "aria-expanded": showRows,
+        })}
+        {showRows &&
+          spdRows(
+            LW.buildPaymentRows(pay, t),
+            t,
+            "bank-payment-fields",
+            (v) => void copyText(v),
+          )}
+        {H.row(
+          "$sm",
+          act(
+            "open-in-bank",
+            "spdPaymentOpenInBank",
+            () => openBank(Spd.openSpdPaymentInBank),
+            { flex: 1, variant: "secondary", icon: "Landmark" },
+          ),
+          act(
+            "share-jpg",
+            "spdPaymentOpenWithJpg",
+            () => openBank(Spd.shareSpdPaymentQrJpeg),
+            { flex: 1, variant: "secondary", icon: "Share2" },
+          ),
+        )}
+        {errEl(err)}
       </>
     );
-  if (!payment)
-    return (
-      <C gap="$md">
-        {intro}
-        <M
-          c
-          s={fmt(t, "bankPaymentOfferDescriptionAcceptedIncoming", amountText)}
-        />
-        {rem !== null && timer(rem)}
-      </C>
-    );
-  const canPay =
-    status === "bank_details_sent" && entry.message.direction === "in";
-  const openBank = async (fn: (spd: string) => Promise<void>) => {
-    const spd = (entry.info.spdPayload ?? "").trim();
-    if (!spd) return;
-    setErr(null);
-    await fn(spd).catch((e: unknown) => setErr(openErr(e, t)));
   };
-  return (
+  const body = closed ? (
     <>
-      <C gap="$xs">
-        {intro}
-        {rem !== null && timer(rem)}
-      </C>
-      <C>
-        <UI.QRCode
-          value={(entry.info.spdPayload ?? "").trim()}
-          accessibilityLabel={t("bankPaymentOfferQr")}
-        />
-      </C>
-      {act(
-        "paid",
-        "bankPaymentOfferMarkPaid",
-        async () => {
-          if (status === "bank_details_sent")
-            await respond(entry.message, "bank_paid");
-        },
-        { icon: "Check", disabled: !canPay || flight.isBusy("paid") },
+      {H.col(
+        { alignItems: "center", gap: "$md", paddingVertical: "$xl" },
+        hd(t(closed[0])),
+        closed[3] && entry && offerAmt(entry.info, amountText),
+        mc(H.sub(t(closed[1]), requester)),
       )}
-      <B
-        variant="secondary"
-        icon={showRows ? "ChevronUp" : "ChevronDown"}
-        aria-expanded={showRows}
-        onPress={() => setShowRows((v) => !v)}
-      >
-        {t("bankPaymentOfferDetails")}
-      </B>
-      {showRows && (
-        <SpdRows
-          rows={Entries.buildPaymentRows(payment, t)}
-          tid="bank-payment-fields"
-          t={t}
-          onCopy={(v) => void copyText(v)}
-        />
-      )}
-      <Row gap="$sm">
-        {act(
-          "open-in-bank",
-          "spdPaymentOpenInBank",
-          () => openBank(Spd.openSpdPaymentInBank),
-          { flex: 1, variant: "secondary", icon: "Landmark" },
-        )}
-        {act(
-          "share-jpg",
-          "spdPaymentOpenWithJpg",
-          () => openBank(Spd.shareSpdPaymentQrJpeg),
-          { flex: 1, variant: "secondary", icon: "Share2" },
-        )}
-      </Row>
-      <Err e={err} />
+      {H.btn(t(closed[2]), close, tid("close"))}
     </>
+  ) : !entry ? null : isMine && active ? (
+    renderOfferer(active)
+  ) : (
+    renderPayer(entry)
+  );
+  return (
+    <AppScreen route={route} onBack={close}>
+      {sheet(body)}
+    </AppScreen>
   );
 }
-
+const confBox = (t: Translate, body: React.ReactNode) =>
+  H.col(
+    { alignItems: "center", gap: "$sm", width: "100%" },
+    H.txt(t("bankPaymentOfferConfirmation"), { bold: true }),
+    body,
+  );
 function PaymentConfirmation(p: {
   chatId: string;
   offerId: string;
-  entry?: Entries.BankPaymentOfferEntry;
+  entry?: LW.BankPaymentOfferEntry;
   onError?: (msg: string | null) => void;
 }) {
-  const { t } = useTranslation();
-  const offers = LR.useAtomValue(OfferAtoms.bankPaymentOfferMessagesAtom);
-  const chat = LR.useAtomValue(chatMessagesAtom(p.chatId));
+  const { t } = RM.useTranslation();
+  const offers = useV(Msg.bankPaymentOfferMessagesAtom);
+  const chat = useV(Msg.chatMessagesAtom(p.chatId));
   const c = React.useMemo(
-    () => Entries.findPaymentConfirmation(offers, chat, p.chatId, p.offerId),
+    () => LW.findPaymentConfirmation(offers, chat, p.chatId, p.offerId),
     [chat, offers, p.chatId, p.offerId],
   );
   const reg = React.useContext(LR.RegistryContext);
-  const key = `${LR.useAtomValue(Session.currentPubkeyAtom)}\n${p.offerId}`;
+  const key = `${useV(Sess.currentPubkeyAtom)}\n${p.offerId}`;
   const setGuard = React.useCallback(
     (add: boolean) => {
       const next = new Set(reg.get(confirmingAtom));
@@ -1582,18 +1301,16 @@ function PaymentConfirmation(p: {
     if (c) setGuard(false);
   }, [c, setGuard]);
   if (c) {
-    const Bubble = isPrivatePdfPayload(c.payload)
+    const Bubble = LC.isPrivatePdfPayload(c.payload)
       ? PrivateFileBubble
       : PrivateImageBubble;
-    return (
-      <C gap="$sm" width="100%">
-        <Tx bold>{t("bankPaymentOfferConfirmation")}</Tx>
-        <Bubble
-          payload={c.payload}
-          rumorId={(c.message.rumorId ?? "").trim() || null}
-          shown
-        />
-      </C>
+    return confBox(
+      t,
+      <Bubble
+        payload={c.payload}
+        rumorId={(c.message.rumorId ?? "").trim() || null}
+        shown
+      />,
     );
   }
   return p.entry && p.onError ? (
@@ -1607,20 +1324,19 @@ function PaymentConfirmation(p: {
     />
   ) : null;
 }
-
 function ConfirmationAttach(p: {
   chatId: string;
   offerId: string;
-  entry: Entries.BankPaymentOfferEntry;
+  entry: LW.BankPaymentOfferEntry;
   onError: (msg: string | null) => void;
   guardKey: string;
   setGuard: (add: boolean) => void;
 }) {
-  const { t } = useTranslation();
+  const { t } = RM.useTranslation();
   const actions = useChatActions(
     p.chatId,
-    useChatContactById(p.chatId),
-    LR.useAtomValue(chatMessagesAtom(p.chatId)),
+    RC.useChatContactById(p.chatId),
+    useV(Msg.chatMessagesAtom(p.chatId)),
     noop,
   );
   const [pending, setPending] = React.useState<{
@@ -1628,18 +1344,18 @@ function ConfirmationAttach(p: {
     uri: string | null;
   } | null>(null);
   const reg = React.useContext(LR.RegistryContext);
-  const attaching = LR.useAtomValue(confirmingAtom).has(p.guardKey);
+  const attaching = useV(confirmingAtom).has(p.guardKey);
   const attach = async (file: StagedFile) => {
-    const already = Entries.findPaymentConfirmation(
-      reg.get(OfferAtoms.bankPaymentOfferMessagesAtom),
-      reg.get(chatMessagesAtom(p.chatId)),
+    const already = LW.findPaymentConfirmation(
+      reg.get(Msg.bankPaymentOfferMessagesAtom),
+      reg.get(Msg.chatMessagesAtom(p.chatId)),
       p.chatId,
       p.offerId,
     );
     if (reg.get(confirmingAtom).has(p.guardKey) || already)
-      return releaseStagedFile(file);
-    const rej = getChatAttachmentRejection(file);
-    if (rej) return (releaseStagedFile(file), p.onError(t(rej)));
+      return Spd.releaseStagedFile(file);
+    const rej = LC.getChatAttachmentRejection(file);
+    if (rej) return (Spd.releaseStagedFile(file), p.onError(t(rej)));
     p.onError(null);
     p.setGuard(true);
     setPending({ name: file.name, uri: file.previewUri });
@@ -1647,7 +1363,7 @@ function ConfirmationAttach(p: {
     try {
       sent = await actions.sendFileReply(file, p.entry.message);
     } finally {
-      releaseStagedFile(file);
+      Spd.releaseStagedFile(file);
       if (!sent) {
         setPending(null);
         p.setGuard(false);
@@ -1660,36 +1376,29 @@ function ConfirmationAttach(p: {
       multiple: false,
       accept: "imagesAndPdf",
     },
-    (f) => {
-      if (f[0]) void attach(f[0]);
-    },
+    (f) => f[0] && void attach(f[0]),
   );
   if (pending)
-    return (
-      <C gap="$sm" width="100%">
-        <Tx bold>{t("bankPaymentOfferConfirmation")}</Tx>
-        {pending.uri ? (
-          <UI.ImageAttachment
-            uri={pending.uri}
-            accessibilityLabel={t("bankPaymentOfferConfirmation")}
-            errorLabel={t("chatImageLoadFailed")}
-          />
-        ) : (
-          <UI.FileAttachment name={pending.name} />
-        )}
-      </C>
+    return confBox(
+      t,
+      pending.uri ? (
+        <UI.ImageAttachment
+          uri={pending.uri}
+          accessibilityLabel={t("bankPaymentOfferConfirmation")}
+          errorLabel={t("chatImageLoadFailed")}
+        />
+      ) : (
+        <UI.FileAttachment name={pending.name} />
+      ),
     );
   return (
     <>
       {picker.sheet}
-      <B
-        icon="ImagePlus"
-        loading={attaching}
-        testID={tid("attach-confirmation")}
-        onPress={picker.pick}
-      >
-        {t("bankPaymentOfferAttachConfirmation")}
-      </B>
+      {H.btn(t("bankPaymentOfferAttachConfirmation"), picker.pick, {
+        icon: "ImagePlus",
+        loading: attaching,
+        testID: tid("attach-confirmation"),
+      })}
     </>
   );
 }

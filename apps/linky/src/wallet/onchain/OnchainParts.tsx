@@ -3,214 +3,143 @@ import type {
   OnchainTransferRecord,
 } from "@linky-fit/linksync";
 import { useLiveValue } from "@linky-fit/linksync/react";
-import { useAtomValue } from "@linky-fit/linkstr-react";
-import * as labels from "@linky-fit/linky-core/lib/onchainTransferLabels";
-import * as transfersLib from "@linky-fit/linky-core/lib/onchainTransfers";
-import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
-import { useOnchainTransfersRepository } from "@linky-fit/linky-core/react/useLinksync";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { useOnchainPayoutCheck } from "@linky-fit/linky-core/react/wallet/useOnchainPayoutCheck";
-import {
-  useOnchainConfig,
-  useOnchainTransfersSync,
-} from "@linky-fit/linky-core/react/wallet/useOnchainTransferCommands";
-import {
-  useOnchainTransfers,
-  useOnchainTransfersShown,
-} from "@linky-fit/linky-core/react/wallet/useOnchainTransfers";
-import {
-  useWalletBalance,
-  useWalletInventory,
-} from "@linky-fit/linky-core/react/wallet/useWalletInventory";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import {
-  onchainSendPrefillAtom,
-  paidOnchainSendIdsAtom,
-  type OnchainSendPrefill,
-} from "@linky-fit/linky-core/state/wallet/onchainTransfers";
-import { makeExactAmountText } from "@linky-fit/linky-core/utils/exactAmountText";
-import {
-  formatClockTime,
-  formatTimeAgo,
-  groupAddress,
-} from "@linky-fit/linky-core/utils/formatting";
+import { useAtomValue as useV } from "@linky-fit/linkstr-react";
+import * as LW from "@linky-fit/linky-core/lib/wallet";
+import * as RM from "@linky-fit/linky-core/react/misc";
+import * as RW from "@linky-fit/linky-core/react/wallet";
+import { platformAtom } from "@linky-fit/linky-core/state/session";
+import * as SW from "@linky-fit/linky-core/state/wallet";
+import * as U from "@linky-fit/linky-core/utils";
 import * as oc from "@linky-fit/onchain-transfer";
 import * as UI from "@linky-fit/ui";
-import { Redirect } from "expo-router";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Keyboard, Linking, Platform } from "react-native";
-import {
-  canShareText,
-  useCopyText,
-  useShareText,
-} from "../../contacts/clipboard";
+import * as Helpe from "../../contacts/helpers";
 import { AppScreen } from "../../navigation/AppScreen";
-import {
-  openTab,
-  useNavigate,
-  useRoute,
-  useRouteItem,
-  useTabsAtBottom,
-} from "../../navigation/navigate";
-import { routePath, upOf } from "../../navigation/routes";
-import { useHeldWhile, useSingleFlight } from "../hooks";
+import * as Nav from "../../navigation/navigate";
+import * as H from "../hooks";
 import { DisplayAmount } from "../screens";
-import { btn, cap, RAW, sbtn } from "../ui";
-import { useObserveOpenTransfer, useOnchainCommands } from "./openTransfer";
-
 const idOf = (r: OnchainTransferRecord) => r.id;
 const openUrl = (url: string) => void Linking.openURL(url).catch(() => {});
-
 export function OnchainTransfersSync() {
-  useOnchainTransfersSync(useAtomValue(platformAtom).config.onchainOperator);
+  RW.useOnchainTransfersSync(useV(platformAtom).config.onchainOperator);
   return null;
 }
-
 function OnchainUnavailable() {
-  const { t } = useTranslation();
-  const tabsAtBottom = useTabsAtBottom();
-  return (
-    <UI.EmptyState
-      icon="Bitcoin"
-      title={t("onchainTransferUnavailable")}
-      action={sbtn(t("wallet"), () => openTab("wallet", tabsAtBottom))}
-    />
-  );
+  const { t } = RM.useTranslation();
+  const tabsAtBottom = Nav.useTabsAtBottom();
+  return H.empty(t("onchainTransferUnavailable"), {
+    icon: "Bitcoin",
+    action: H.sbtn(t("wallet"), () => Nav.openTab("wallet", tabsAtBottom)),
+  });
 }
-
 export function OnchainTransferRow({
-  transfer,
+  transfer: tr,
 }: {
-  readonly transfer: transfersLib.OnchainTransferView;
+  readonly transfer: LW.OnchainTransferView;
 }) {
-  const { lang, t } = useTranslation();
-  const { formatDisplayedAmountText: fmt } = useDisplayAmounts();
-  const { push } = useNavigate();
-  const { direction, phase } = transfer;
-  const title = t(labels.ONCHAIN_TRANSFER_HISTORY_TITLE_KEYS[direction]);
-  const amount = labels.onchainTransferHistoryAmount(transfer);
-  const finished = transfersLib.isFinishedOnchainTransferPhase(phase);
-  const completed = phase === "completed";
-  return (
-    <UI.Stack
-      testID="onchain-transfer-row"
-      opacity={finished && !completed ? UI.opacity.disabled : 1}
-    >
-      <UI.ListRow
-        leading={<UI.Avatar name={title} icon="Bitcoin" />}
-        title={title}
-        description={
-          <UI.Row gap="$sm" flexWrap="wrap" alignItems="center">
-            {cap(
-              finished
-                ? formatClockTime(transfer.createdAtSec, lang)
-                : formatTimeAgo(transfer.createdAtSec, lang),
-            )}
-            {!completed && (
-              <UI.Pill
-                size="sm"
-                label={t(labels.ONCHAIN_TRANSFER_PHASE_LABEL_KEYS[phase])}
-                tone={labels.ONCHAIN_TRANSFER_PHASE_TONES[phase]}
-                testID="onchain-transfer-phase"
-              />
-            )}
-            {amount === null &&
-              (phase === "denied" || phase === "cancelled") &&
-              cap(t("onchainTransferNoMoneyMoved"))}
-          </UI.Row>
-        }
-        trailing={
-          amount === null ? null : (
-            <UI.Text
-              variant="label"
-              bold={completed}
-              color={
-                !completed
-                  ? "$colorMuted"
-                  : direction === "send"
-                    ? "$dangerText"
-                    : "$accentText"
-              }
-            >
-              {completed && direction === "send"
-                ? `− ${fmt(amount)}`
-                : fmt(amount)}
-            </UI.Text>
-          )
-        }
-        chevron={false}
-        onPress={() => push({ kind: "onchainTransfer", id: transfer.id })}
-      />
-    </UI.Stack>
+  const { lang, t } = RM.useTranslation();
+  const fmt = RM.useDisplayAmounts().formatDisplayedAmountText;
+  const { push } = Nav.useNavigate();
+  const { direction: dir, phase } = tr;
+  const title = t(LW.ONCHAIN_TRANSFER_HISTORY_TITLE_KEYS[dir]);
+  const amt = LW.onchainTransferHistoryAmount(tr);
+  const fin = LW.isFinishedOnchainTransferPhase(phase);
+  const done = phase === "completed";
+  return H.col(
+    {
+      testID: "onchain-transfer-row",
+      opacity: fin && !done ? UI.opacity.disabled : 1,
+    },
+    H.lr(title, {
+      leading: <UI.Avatar name={title} icon="Bitcoin" />,
+      description: H.row(
+        { gap: "$sm", flexWrap: "wrap", alignItems: "center" },
+        H.cap(
+          fin
+            ? U.formatClockTime(tr.createdAtSec, lang)
+            : U.formatTimeAgo(tr.createdAtSec, lang),
+        ),
+        !done &&
+          H.pill(
+            t(LW.ONCHAIN_TRANSFER_PHASE_LABEL_KEYS[phase]),
+            LW.ONCHAIN_TRANSFER_PHASE_TONES[phase],
+            { testID: "onchain-transfer-phase" },
+          ),
+        amt === null &&
+          (phase === "denied" || phase === "cancelled") &&
+          H.cap(t("onchainTransferNoMoneyMoved")),
+      ),
+      trailing:
+        amt === null
+          ? null
+          : H.txt(done && dir === "send" ? `− ${fmt(amt)}` : fmt(amt), {
+              variant: "label",
+              bold: done,
+              color: !done
+                ? "$colorMuted"
+                : dir === "send"
+                  ? "$dangerText"
+                  : "$accentText",
+            }),
+      chevron: false,
+      onPress: () => push({ kind: "onchainTransfer", id: tr.id }),
+    }),
   );
 }
-
 function OnchainConfigGate({
   children,
 }: {
-  readonly children: (config: oc.OnchainConfig) => ReactNode;
+  children: (config: oc.OnchainConfig) => ReactNode;
 }) {
-  const { t } = useTranslation();
-  const { config: appConfig, lifecycle } = useAtomValue(platformAtom);
-  const shown = useOnchainTransfersShown();
-  const state = useOnchainConfig(appConfig.onchainOperator);
-  const { contactSupport } = useOnchainCommands();
-  if (!shown || state.status === "unavailable") return <OnchainUnavailable />;
-  if (state.status === "loading")
-    return <UI.LoadingState label={t("loading")} />;
-  const { config } = state;
+  const { t } = RM.useTranslation();
+  const { config: appCfg, lifecycle } = useV(platformAtom);
+  const shown = RW.useOnchainTransfersShown();
+  const st = RW.useOnchainConfig(appCfg.onchainOperator);
+  const { contactSupport } = H.useOnchainCommands();
+  if (!shown || st.status === "unavailable") return <OnchainUnavailable />;
+  if (st.status === "loading") return H.loading(t("loading"));
+  const { config } = st;
   const support = {
     label: t("onchainTransferContactSupport"),
     onPress: () => contactSupport(null),
   };
-  if (!oc.isClientVersionSupported(config, appConfig.appVersion))
-    return (
-      <UI.Stack gap="$md">
-        <UI.Notice
-          tone="warning"
-          title={t("onchainTransferUpdateRequired").replace(
-            "{version}",
-            config.minClientVersion ?? "",
-          )}
-          {...(Platform.OS === "web"
-            ? {
-                action: {
-                  label: t("pwaUpdateButton"),
-                  onPress: () => lifecycle.reload(),
-                },
-              }
-            : {})}
-        />
-        <UI.ListRow
-          icon="MessageCircle"
-          title={support.label}
-          onPress={support.onPress}
-        />
-      </UI.Stack>
+  if (!oc.isClientVersionSupported(config, appCfg.appVersion))
+    return H.col(
+      "$md",
+      H.notice(
+        H.sub(
+          t("onchainTransferUpdateRequired"),
+          config.minClientVersion ?? "",
+        ),
+        "warning",
+        Platform.OS === "web"
+          ? {
+              action: {
+                label: t("pwaUpdateButton"),
+                onPress: () => lifecycle.reload(),
+              },
+            }
+          : undefined,
+      ),
+      H.lr(support.label, { icon: "MessageCircle", onPress: support.onPress }),
     );
   if (config.paused)
-    return (
-      <UI.Notice
-        tone="warning"
-        title={t("onchainTransferPaused")}
-        action={support}
-      />
-    );
+    return H.notice(t("onchainTransferPaused"), "warning", { action: support });
   return <>{children(config)}</>;
 }
-
-function OnchainReceive({ config }: { readonly config: oc.OnchainConfig }) {
-  const { lang, t } = useTranslation();
-  const { formatDisplayedAmountText: fmt } = useDisplayAmounts();
-  const { replace } = useNavigate();
-  const transfers = useOnchainTransfers();
-  const { requestOnchainTransfer } = useOnchainCommands();
-  const requested = useRef(false);
+function OnchainReceive({ config }: { config: oc.OnchainConfig }) {
+  const { lang, t } = RM.useTranslation();
+  const fmt = RM.useDisplayAmounts().formatDisplayedAmountText;
+  const { replace } = Nav.useNavigate();
+  const transfers = RW.useOnchainTransfers();
+  const { requestOnchainTransfer } = H.useOnchainCommands();
+  const req = useRef(false);
   const [done, setDone] = useState(false);
-  const showAddress = useSingleFlight(async () => {
-    if (requested.current) return;
-    const open = transfersLib.openOnchainReceive(transfers);
-    if (open !== null) replace({ kind: "onchainTransfer", id: open.id });
+  const showAddr = H.useSingleFlight(async () => {
+    if (req.current) return;
+    const open = LW.openOnchainReceive(transfers);
+    if (open) replace({ kind: "onchainTransfer", id: open.id });
     else if (
       !(await requestOnchainTransfer(
         { direction: "receive", amount: null, payoutAddress: "" },
@@ -218,24 +147,26 @@ function OnchainReceive({ config }: { readonly config: oc.OnchainConfig }) {
       ))
     )
       return;
-    requested.current = true;
+    req.current = true;
     setDone(true);
   });
   const min = config.minReceiveAmount;
   if (min === undefined) return <OnchainUnavailable />;
-  const points: ReadonlyArray<readonly [UI.IconName, string]> = [
+  const pts: ReadonlyArray<readonly [UI.IconName, string]> = [
     ["Clock", t("onchainReceiveIntroSettlement")],
     [
       "Bitcoin",
-      t("onchainReceiveIntroRange")
-        .replace("{min}", fmt(min))
-        .replace("{max}", fmt(config.maxReceiveAmount)),
+      H.sub(
+        t("onchainReceiveIntroRange"),
+        fmt(min),
+        fmt(config.maxReceiveAmount),
+      ),
     ],
     [
       "Coins",
-      t("onchainReceiveIntroFee").replace(
-        "{fee}",
-        labels.formatServiceFeePercent(
+      H.sub(
+        t("onchainReceiveIntroFee"),
+        LW.formatServiceFeePercent(
           oc.serviceFeeBasisPoints(config, "receive"),
           lang,
         ),
@@ -243,25 +174,25 @@ function OnchainReceive({ config }: { readonly config: oc.OnchainConfig }) {
     ],
     ["ArrowDownToLine", t("onchainReceiveIntroRefund")],
   ];
-  return (
-    <UI.Stack gap="$lg">
-      <UI.Stack gap="$lg" paddingVertical="$md">
-        {points.map(([icon, text]) => (
-          <UI.Row key={icon} gap="$md" alignItems="flex-start">
-            <UI.Icon name={icon} color="$colorMuted" />
-            <UI.Text flex={1}>{text}</UI.Text>
-          </UI.Row>
-        ))}
-      </UI.Stack>
-      {btn(t("onchainReceiveShowAddress"), () => void showAddress.run(), {
-        icon: "QrCode",
-        loading: showAddress.busy || done,
-        testID: "onchain-receive-show-address",
-      })}
-    </UI.Stack>
+  return H.col(
+    "$lg",
+    H.col(
+      { gap: "$lg", paddingVertical: "$md" },
+      ...pts.map(([icon, text]) =>
+        H.row(
+          { key: icon, gap: "$md", alignItems: "flex-start" },
+          <UI.Icon name={icon} color="$colorMuted" />,
+          H.txt(text, { flex: 1 }),
+        ),
+      ),
+    ),
+    H.btn(t("onchainReceiveShowAddress"), showAddr.run, {
+      icon: "QrCode",
+      loading: showAddr.busy || done,
+      testID: "onchain-receive-show-address",
+    }),
   );
 }
-
 export function OnchainReceiveScreen() {
   return (
     <AppScreen route={{ kind: "onchainReceive" }}>
@@ -271,244 +202,205 @@ export function OnchainReceiveScreen() {
     </AppScreen>
   );
 }
-
 function OnchainSendForm(p: {
-  readonly config: oc.OnchainConfig;
-  readonly payableSat: number;
-  readonly prefill: OnchainSendPrefill | null;
-  readonly onSubmit: (
-    draft: transfersLib.NewOnchainTransferDraft,
-  ) => Promise<boolean>;
+  config: oc.OnchainConfig;
+  payableSat: number;
+  prefill: SW.OnchainSendPrefill | null;
+  onSubmit: (draft: LW.NewOnchainTransferDraft) => Promise<boolean>;
 }) {
-  const { t } = useTranslation();
-  const { formatDisplayedAmountText: fmt } = useDisplayAmounts();
-  const feeBps = oc.serviceFeeBasisPoints(p.config, "send");
-  const total = (amt: number) => oc.amountWithServiceFee(amt, feeBps);
-  const amounts = [...p.config.amounts].sort((a, b) => a - b);
-  const affordable = amounts.filter((a) => total(a) <= p.payableSat);
+  const { t } = RM.useTranslation();
+  const fmt = RM.useDisplayAmounts().formatDisplayedAmountText;
+  const bps = oc.serviceFeeBasisPoints(p.config, "send");
+  const total = (a: number) => oc.amountWithServiceFee(a, bps);
+  const amts = [...p.config.amounts].sort((a, b) => a - b);
+  const ok = amts.filter((a) => total(a) <= p.payableSat);
   const scanned = p.prefill?.amount ?? null;
   const [amount, setAmount] = useState<number | null>(() =>
-    scanned !== null && affordable.includes(scanned)
-      ? scanned
-      : (affordable.at(-1) ?? null),
+    scanned !== null && ok.includes(scanned) ? scanned : (ok.at(-1) ?? null),
   );
-  const [payoutAddress, setPayoutAddress] = useState(
-    p.prefill?.payoutAddress ?? "",
-  );
-  const unavailable = scanned !== null && scanned !== amount ? scanned : null;
-  const [diffChecked, setDiffChecked] = useState(false);
-  const requested = useRef(false);
+  const [addr, setAddr] = useState(p.prefill?.payoutAddress ?? "");
+  const unavail = scanned !== null && scanned !== amount ? scanned : null;
+  const [checked, setChecked] = useState(false);
+  const req = useRef(false);
   const [done, setDone] = useState(false);
-  const draft: transfersLib.NewOnchainTransferDraft = {
+  const draft: LW.NewOnchainTransferDraft = {
     direction: "send",
     amount,
-    payoutAddress,
+    payoutAddress: addr,
   };
-  const problem = transfersLib.newOnchainTransferProblem(draft, p.config);
-  const blocked = problem !== null || (unavailable !== null && !diffChecked);
-  const idx = amount === null ? -1 : affordable.indexOf(amount);
-  const step = (delta: -1 | 1) => {
-    const next = affordable[idx + delta];
-    if (next !== undefined) setAmount(next);
+  const problem = LW.newOnchainTransferProblem(draft, p.config);
+  const blocked = problem !== null || (unavail !== null && !checked);
+  const idx = amount === null ? -1 : ok.indexOf(amount);
+  const step = (d: -1 | 1) => {
+    const n = ok[idx + d];
+    if (n !== undefined) setAmount(n);
   };
-  const submit = useSingleFlight(async () => {
-    if (blocked || requested.current) return;
+  const submit = H.useSingleFlight(async () => {
+    if (blocked || req.current) return;
     Keyboard.dismiss();
     if (!(await p.onSubmit(draft))) return;
-    requested.current = true;
+    req.current = true;
     setDone(true);
   });
-
-  return (
-    <UI.Stack gap="$lg">
-      <UI.Text color="$colorSubtle">{t("onchainSendArrivalNotice")}</UI.Text>
-      {unavailable !== null && (
-        <>
-          <UI.Notice
-            tone="warning"
-            title={t("onchainSendAmountUnavailable").replace(
-              "{amount}",
-              fmt(unavailable),
-            )}
-            description={t("onchainSendAmountUnavailableHint")}
-          />
-          <UI.ListRow
-            title={t("onchainSendDifferentAmountChecked")}
-            trailing={
-              <UI.Switch
-                accessibilityLabel={t("onchainSendDifferentAmountChecked")}
-                value={diffChecked}
-                onValueChange={setDiffChecked}
-              />
-            }
-          />
-        </>
-      )}
-      {amount === null ? (
-        <UI.Notice
-          tone="warning"
-          title={t("onchainSendMinimum").replace(
-            "{min}",
-            fmt(total(amounts[0] ?? 0)),
-          )}
-        />
-      ) : (
-        <UI.Stack alignItems="center" gap="$xs" paddingVertical="$lg">
-          <UI.Row alignItems="center" gap="$lg">
-            <UI.IconButton
-              icon="Minus"
-              variant="secondary"
-              accessibilityLabel={t("onchainSendLowerAmount")}
-              disabled={idx <= 0}
-              onPress={() => step(-1)}
-              testID="onchain-transfer-amount-down"
+  return H.col(
+    "$lg",
+    H.txt(t("onchainSendArrivalNotice"), { color: "$colorSubtle" }),
+    unavail !== null && (
+      <>
+        {H.notice(
+          H.sub(t("onchainSendAmountUnavailable"), fmt(unavail)),
+          "warning",
+          {
+            description: t("onchainSendAmountUnavailableHint"),
+          },
+        )}
+        {H.lr(t("onchainSendDifferentAmountChecked"), {
+          trailing: (
+            <UI.Switch
+              accessibilityLabel={t("onchainSendDifferentAmountChecked")}
+              value={checked}
+              onValueChange={setChecked}
             />
+          ),
+        })}
+      </>
+    ),
+    amount === null
+      ? H.notice(
+          H.sub(t("onchainSendMinimum"), fmt(total(amts[0] ?? 0))),
+          "warning",
+        )
+      : H.col(
+          { alignItems: "center", gap: "$xs", paddingVertical: "$lg" },
+          H.row(
+            { alignItems: "center", gap: "$lg" },
+            H.ibtn("Minus", t("onchainSendLowerAmount"), () => step(-1), {
+              variant: "secondary",
+              disabled: idx <= 0,
+              testID: "onchain-transfer-amount-down",
+            }),
             <DisplayAmount
               amount={amount}
               size="lg"
               testID="onchain-transfer-amount"
-            />
-            <UI.IconButton
-              icon="Plus"
-              variant="secondary"
-              accessibilityLabel={t("onchainSendHigherAmount")}
-              disabled={idx >= affordable.length - 1}
-              onPress={() => step(1)}
-              testID="onchain-transfer-amount-up"
-            />
-          </UI.Row>
-          {cap(
-            t("onchainSendFeeCaption").replace(
-              "{fee}",
-              fmt(total(amount) - amount),
-            ),
-            { testID: "onchain-transfer-fee" },
-          )}
-        </UI.Stack>
-      )}
-      <UI.TextField
-        label={t("onchainSendPayoutAddress")}
-        value={payoutAddress}
-        onChangeText={setPayoutAddress}
-        {...RAW}
-        error={
-          problem === "payoutAddressInvalid"
-            ? t("onchainTransferAddressInvalid")
-            : undefined
-        }
-        onSubmitEditing={() => void submit.run()}
-        testID="onchain-transfer-payoutAddress"
-      />
-      {btn(t("onchainSendSubmit"), () => void submit.run(), {
-        disabled: blocked || done,
-        loading: submit.busy || done,
-        testID: "onchain-transfer-continue",
-      })}
-    </UI.Stack>
+            />,
+            H.ibtn("Plus", t("onchainSendHigherAmount"), () => step(1), {
+              variant: "secondary",
+              disabled: idx >= ok.length - 1,
+              testID: "onchain-transfer-amount-up",
+            }),
+          ),
+          H.cap(
+            H.sub(t("onchainSendFeeCaption"), fmt(total(amount) - amount)),
+            {
+              testID: "onchain-transfer-fee",
+            },
+          ),
+        ),
+    H.field(t("onchainSendPayoutAddress"), addr, setAddr, {
+      ...H.RAW,
+      error:
+        problem === "payoutAddressInvalid"
+          ? t("onchainTransferAddressInvalid")
+          : undefined,
+      onSubmitEditing: () => void submit.run(),
+      testID: "onchain-transfer-payoutAddress",
+    }),
+    H.btn(t("onchainSendSubmit"), submit.run, {
+      disabled: blocked || done,
+      loading: submit.busy || done,
+      testID: "onchain-transfer-continue",
+    }),
   );
 }
-
 export function OnchainSendScreen() {
-  const { t } = useTranslation();
-  const { mainMintUrl } = useAtomValue(platformAtom).config;
-  const { loaded } = useWalletInventory();
-  const { cashuBalanceAfterMelt } = useWalletBalance(mainMintUrl);
-  const { requestOnchainTransfer } = useOnchainCommands();
-  const stateRef = useRef<"idle" | "running" | "requested">("idle");
+  const { t } = RM.useTranslation();
+  const { mainMintUrl } = useV(platformAtom).config;
+  const { loaded } = RW.useWalletInventory();
+  const { cashuBalanceAfterMelt } = RW.useWalletBalance(mainMintUrl);
+  const { requestOnchainTransfer } = H.useOnchainCommands();
+  const stRef = useRef<"idle" | "running" | "requested">("idle");
   const [idle, setIdle] = useState(true);
   const submit = useCallback(
-    async (
-      draft: transfersLib.NewOnchainTransferDraft,
-      config: oc.OnchainConfig,
-    ): Promise<boolean> => {
-      if (stateRef.current !== "idle") return false;
-      stateRef.current = "running";
+    async (draft: LW.NewOnchainTransferDraft, cfg: oc.OnchainConfig) => {
+      if (stRef.current !== "idle") return false;
+      stRef.current = "running";
       setIdle(false);
       let ok = false;
       try {
-        return (ok = await requestOnchainTransfer(draft, config));
+        return (ok = await requestOnchainTransfer(draft, cfg));
       } finally {
-        stateRef.current = ok ? "requested" : "idle";
+        stRef.current = ok ? "requested" : "idle";
         setIdle(!ok);
       }
     },
     [requestOnchainTransfer],
   );
-  const prefill = useHeldWhile(useAtomValue(onchainSendPrefillAtom), !idle);
+  const prefill = H.useHeldWhile(useV(SW.onchainSendPrefillAtom), !idle);
   return (
     <AppScreen route={{ kind: "onchainSend" }}>
       <OnchainConfigGate>
         {(cfg) =>
           loaded ? (
             <OnchainSendForm
-              key={
-                prefill === null
-                  ? ""
-                  : `${prefill.payoutAddress} ${prefill.amount}`
-              }
+              key={prefill ? `${prefill.payoutAddress} ${prefill.amount}` : ""}
               config={cfg}
               payableSat={cashuBalanceAfterMelt}
               prefill={prefill}
               onSubmit={(d) => submit(d, cfg)}
             />
           ) : (
-            <UI.LoadingState label={t("loading")} />
+            H.loading(t("loading"))
           )
         }
       </OnchainConfigGate>
     </AppScreen>
   );
 }
-
-function CopyableAddress(p: {
-  readonly address: string;
-  readonly onCopy: (s: string) => void;
-  readonly testID: string;
-}) {
-  const { t } = useTranslation();
-  return (
-    <UI.Pressable
-      aria-label={t("copy")}
-      alignSelf="center"
-      onPress={() => p.onCopy(p.address)}
-      testID={p.testID}
-    >
-      <UI.Text mono textAlign="center" userSelect="text">
-        {groupAddress(p.address)}
-      </UI.Text>
-    </UI.Pressable>
-  );
-}
-
+const CopyAddr = (p: {
+  address: string;
+  onCopy: (s: string) => void;
+  testID: string;
+}) => (
+  <UI.Pressable
+    aria-label={RM.useTranslation().t("copy")}
+    alignSelf="center"
+    onPress={() => p.onCopy(p.address)}
+    testID={p.testID}
+  >
+    {H.txt(U.groupAddress(p.address), {
+      mono: true,
+      textAlign: "center",
+      userSelect: "text",
+    })}
+  </UI.Pressable>
+);
 function OnchainTransfer({
-  transfer,
+  transfer: tr,
 }: {
-  readonly transfer: transfersLib.OnchainTransferView;
+  transfer: LW.OnchainTransferView;
 }) {
-  const { lang, t } = useTranslation();
+  const { lang, t } = RM.useTranslation();
   const {
     displayCurrency,
     fiatRates,
     formatDisplayedAmountText: fmt,
-  } = useDisplayAmounts();
-  const { config } = useAtomValue(platformAtom);
-  const cfgState = useOnchainConfig(config.onchainOperator);
-  const copyText = useCopyText();
-  const shareText = useShareText();
-  const { cashuBalanceAfterMelt, cashuIsBusy } = useWalletBalance(
+  } = RM.useDisplayAmounts();
+  const { config } = useV(platformAtom);
+  const cfgSt = RW.useOnchainConfig(config.onchainOperator);
+  const copyText = Helpe.useCopyText();
+  const shareText = Helpe.useShareText();
+  const { cashuBalanceAfterMelt, cashuIsBusy } = RW.useWalletBalance(
     config.mainMintUrl,
   );
-  const paidThisRun = useAtomValue(paidOnchainSendIdsAtom).includes(
-    transfer.id,
-  );
+  const paidRun = useV(SW.paidOnchainSendIdsAtom).includes(tr.id);
   const { cancelOnchainTransfer, contactSupport, sendOnchainTransferPayment } =
-    useOnchainCommands();
-  const checkPayout = useOnchainPayoutCheck();
-  const cancel = useSingleFlight(() => cancelOnchainTransfer(transfer));
+    H.useOnchainCommands();
+  const checkPayout = RW.useOnchainPayoutCheck();
+  const cancel = H.useSingleFlight(() => cancelOnchainTransfer(tr));
   const [confirming, setConfirming] = useState(false);
-
-  const amountText: labels.AmountText = {
-    ...makeExactAmountText({
+  const amountText: LW.AmountText = {
+    ...U.makeExactAmountText({
       displayCurrency,
       fiatRates,
       formatDisplayedAmountText: fmt,
@@ -516,273 +408,202 @@ function OnchainTransfer({
     }),
     display: fmt,
   };
-  const cfg = cfgState.status === "ready" ? cfgState.config : null;
+  const cfg = cfgSt.status === "ready" ? cfgSt.config : null;
   const explorer = cfg?.explorerUrl ?? null;
-  const canPay = transfer.sendAmount <= cashuBalanceAfterMelt;
-  const sendBusy = cashuIsBusy || paidThisRun;
-  const { direction, phase, update } = transfer;
+  const canPay = tr.sendAmount <= cashuBalanceAfterMelt;
+  const sendBusy = cashuIsBusy || paidRun;
+  const { direction, phase, update } = tr;
   const send = direction === "send";
   const onCopy = (s: string) => void copyText(s);
   const canCancel =
-    oc.canUserCancel(phase) &&
-    !(sendBusy && transfersLib.isOnchainSendUnpaid(transfer));
-  const termsKnown =
-    !transfer.anyAmount || update?.receivedAmount !== undefined;
-  const onchainFmt = send ? amountText.display : amountText.exact;
-  const received =
-    send || labels.UNSUCCESSFUL_PHASES.has(phase)
-      ? update?.receivedAmount
-      : undefined;
-  const refunded = phase === "refunded" ? update?.refundAmount : undefined;
-  const credited = !send && phase === "completed" ? transfer.amount : undefined;
-  const depositQr =
-    transfer.depositAddress === null
+    oc.canUserCancel(phase) && !(sendBusy && LW.isOnchainSendUnpaid(tr));
+  const termsKnown = !tr.anyAmount || update?.receivedAmount !== undefined;
+  const ocFmt = send ? amountText.display : amountText.exact;
+  const bad = LW.UNSUCCESSFUL_PHASES.has(phase);
+  const rx = send || bad ? update?.receivedAmount : undefined;
+  const ref = phase === "refunded" ? update?.refundAmount : undefined;
+  const cred = !send && phase === "completed" ? tr.amount : undefined;
+  const depQr =
+    tr.depositAddress === null
       ? null
-      : transfer.anyAmount
-        ? transfer.depositAddress
-        : oc.bitcoinPaymentUri(transfer.depositAddress, transfer.sendAmount);
-  const moved: ReadonlyArray<readonly [string, string, string]> = [
-    ...(received !== undefined
-      ? [
-          [
-            t(send ? "onchainTransferPaid" : "onchainReceiveDeposited"),
-            onchainFmt(received),
-            "onchain-transfer-received",
-          ] as const,
-        ]
-      : []),
-    ...(refunded !== undefined
-      ? [
-          [
-            t("onchainTransferRefunded"),
-            onchainFmt(refunded),
-            "onchain-transfer-refunded",
-          ] as const,
-        ]
-      : []),
-    ...(credited !== undefined
-      ? [
-          [
-            t("onchainReceiveAddedToBalance"),
-            fmt(credited),
-            "onchain-transfer-credited",
-          ] as const,
-        ]
-      : []),
-  ];
-  const txid = update?.txid ?? transfer.foundPayoutTxid;
-  const refundTxid = update?.refundTxid;
-  const extLinks: ReadonlyArray<readonly [string, () => void, string]> = [
-    ...(send && transfer.payoutAddress !== null && explorer !== null
-      ? [
-          [
-            t("onchainSendOpenAddress"),
-            () => {
-              if (cfg === null || transfer.payoutAddress === null) return;
-              openUrl(
-                oc.explorerAddressUrl(cfg.explorerUrl, transfer.payoutAddress),
-              );
-              checkPayout(transfer.payoutAddress, cfg.explorerUrl);
+      : tr.anyAmount
+        ? tr.depositAddress
+        : oc.bitcoinPaymentUri(tr.depositAddress, tr.sendAmount);
+  const moved: Array<readonly [string, string, string]> = [];
+  if (rx !== undefined)
+    moved.push([
+      t(send ? "onchainTransferPaid" : "onchainReceiveDeposited"),
+      ocFmt(rx),
+      "onchain-transfer-received",
+    ]);
+  if (ref !== undefined)
+    moved.push([
+      t("onchainTransferRefunded"),
+      ocFmt(ref),
+      "onchain-transfer-refunded",
+    ]);
+  if (cred !== undefined)
+    moved.push([
+      t("onchainReceiveAddedToBalance"),
+      fmt(cred),
+      "onchain-transfer-credited",
+    ]);
+  const txid = update?.txid ?? tr.foundPayoutTxid;
+  const refTx = update?.refundTxid;
+  const links: Array<readonly [string, () => void, string]> = [];
+  if (send && tr.payoutAddress !== null && explorer !== null)
+    links.push([
+      t("onchainSendOpenAddress"),
+      () => {
+        if (!cfg || tr.payoutAddress === null) return;
+        openUrl(oc.explorerAddressUrl(cfg.explorerUrl, tr.payoutAddress));
+        checkPayout(tr.payoutAddress, cfg.explorerUrl);
+      },
+      "onchain-transfer-payout-explorer",
+    ]);
+  if (explorer !== null && txid)
+    links.push([
+      t("onchainTransferViewTransaction"),
+      () => openUrl(oc.explorerTxUrl(explorer, txid)),
+      "onchain-transfer-tx",
+    ]);
+  if (explorer !== null && refTx)
+    links.push([
+      t("onchainTransferViewRefund"),
+      () => openUrl(oc.explorerTxUrl(explorer, refTx)),
+      "onchain-transfer-tx",
+    ]);
+  return H.col(
+    "$lg",
+    H.col(
+      "$md",
+      !(phase === "awaitingDeposit" && tr.anyAmount) &&
+        H.notice(
+          t(LW.ONCHAIN_TRANSFER_PHASE_LABEL_KEYS[phase]),
+          LW.ONCHAIN_TRANSFER_PHASE_TONES[phase],
+          {
+            description: LW.phaseHint(tr, sendBusy, t, amountText) ?? undefined,
+          },
+        ),
+      LW.isOnchainSendUnpaid(tr) &&
+        H.col(
+          "$xs",
+          H.btn(
+            H.sub(t("onchainSendPay"), fmt(tr.sendAmount)),
+            () => cfg && !paidRun && sendOnchainTransferPayment(tr, cfg),
+            {
+              icon: "Send",
+              loading: sendBusy,
+              disabled: !canPay || sendBusy,
+              testID: "onchain-transfer-send",
             },
-            "onchain-transfer-payout-explorer",
-          ] as const,
-        ]
-      : []),
-    ...(explorer !== null && txid
-      ? [
-          [
-            t("onchainTransferViewTransaction"),
-            () => openUrl(oc.explorerTxUrl(explorer, txid)),
-            "onchain-transfer-tx",
-          ] as const,
-        ]
-      : []),
-    ...(explorer !== null && refundTxid
-      ? [
-          [
-            t("onchainTransferViewRefund"),
-            () => openUrl(oc.explorerTxUrl(explorer, refundTxid)),
-            "onchain-transfer-tx",
-          ] as const,
-        ]
-      : []),
-  ];
-
-  return (
-    <UI.Stack gap="$lg">
-      <UI.Stack gap="$md">
-        {!(phase === "awaitingDeposit" && transfer.anyAmount) && (
-          <UI.Notice
-            tone={labels.ONCHAIN_TRANSFER_PHASE_TONES[phase]}
-            title={t(labels.ONCHAIN_TRANSFER_PHASE_LABEL_KEYS[phase])}
-            description={
-              labels.phaseHint(transfer, sendBusy, t, amountText) ?? undefined
-            }
-          />
-        )}
-        {transfersLib.isOnchainSendUnpaid(transfer) && (
-          <UI.Stack gap="$xs">
-            {btn(
-              t("onchainSendPay").replace("{amount}", fmt(transfer.sendAmount)),
-              () => {
-                if (cfg !== null && !paidThisRun)
-                  sendOnchainTransferPayment(transfer, cfg);
-              },
-              {
-                icon: "Send",
-                loading: sendBusy,
-                disabled: !canPay || sendBusy,
-                testID: "onchain-transfer-send",
-              },
-            )}
-            {!canPay && cap(t("payInsufficient"), { center: true })}
-          </UI.Stack>
-        )}
-        {phase === "awaitingDeposit" &&
-          transfer.depositAddress !== null &&
-          depositQr !== null && (
-            <UI.Stack gap="$md" alignItems="center">
-              <UI.QRCode
-                value={depositQr}
-                accessibilityLabel={t("onchainReceiveDepositQr")}
-                badge="Copy"
-                onPress={() => onCopy(depositQr)}
-                testID="onchain-transfer-deposit-qr"
-              />
-              <CopyableAddress
-                address={transfer.depositAddress}
-                onCopy={onCopy}
-                testID="onchain-transfer-deposit-address"
-              />
-              {canShareText() &&
-                sbtn(t("share"), () => void shareText(depositQr), {
-                  icon: "Share2",
-                  testID: "onchain-transfer-deposit-share",
-                })}
-            </UI.Stack>
-          )}
-      </UI.Stack>
-      {moved.length > 0 && (
-        <UI.Section>
-          {moved.map(([title, value, testID]) => (
-            <UI.ListRow
-              key={testID}
-              title={title}
-              value={value}
-              testID={testID}
-            />
-          ))}
-        </UI.Section>
-      )}
-      {termsKnown && (
-        <UI.Section
-          title={
-            labels.UNSUCCESSFUL_PHASES.has(phase)
-              ? t("onchainTransferOriginalTerms")
-              : undefined
-          }
-        >
-          <UI.ListRow
-            title={t("onchainTransferYouGet")}
-            value={onchainFmt(transfer.amount)}
-            testID="onchain-transfer-amount"
-          />
-        </UI.Section>
-      )}
-      {send && transfer.payoutAddress !== null && (
-        <UI.Stack gap="$xs" alignItems="center">
-          {cap(t("onchainSendToAddress"))}
-          <CopyableAddress
-            address={transfer.payoutAddress}
+          ),
+          !canPay && H.cap(t("payInsufficient"), true),
+        ),
+      phase === "awaitingDeposit" &&
+        tr.depositAddress !== null &&
+        depQr !== null &&
+        H.col(
+          { gap: "$md", alignItems: "center" },
+          <UI.QRCode
+            value={depQr}
+            accessibilityLabel={t("onchainReceiveDepositQr")}
+            badge="Copy"
+            onPress={() => onCopy(depQr)}
+            testID="onchain-transfer-deposit-qr"
+          />,
+          <CopyAddr
+            address={tr.depositAddress}
             onCopy={onCopy}
-            testID="onchain-transfer-payout-address"
-          />
-        </UI.Stack>
-      )}
-      {extLinks.map(([title, onPress, testID]) => (
-        <UI.ListRow
-          key={title}
-          icon="ArrowUpRight"
-          title={title}
-          chevron={false}
-          onPress={onPress}
-          testID={testID}
-        />
-      ))}
-      {canCancel &&
-        sbtn(t("onchainTransferCancel"), () => setConfirming(true), {
-          icon: "X",
-          testID: "onchain-transfer-cancel",
-        })}
-      {labels.UNSUCCESSFUL_PHASES.has(phase) && (
-        <UI.ListRow
-          icon="MessageCircle"
-          title={t("onchainTransferContactSupport")}
-          onPress={() => contactSupport(transfer.id)}
-          testID="onchain-transfer-support"
-        />
-      )}
-      {confirming && canCancel && (
-        <UI.Dialog
-          open
-          onOpenChange={(o) => {
-            if (!o) setConfirming(false);
-          }}
-          title={t("onchainTransferCancelTitle")}
-          description={t("onchainTransferCancelBody")}
-          actions={
-            <>
-              {btn(
-                t("onchainTransferCancel"),
-                () => {
-                  setConfirming(false);
-                  void cancel.run();
-                },
-                {
-                  variant: "danger",
-                  testID: "onchain-transfer-cancel-confirm",
-                },
-              )}
-              {sbtn(t("onchainTransferKeep"), () => setConfirming(false))}
-            </>
-          }
-        />
-      )}
-    </UI.Stack>
+            testID="onchain-transfer-deposit-address"
+          />,
+          Helpe.canShareText() &&
+            H.sbtn(t("share"), () => shareText(depQr), {
+              icon: "Share2",
+              testID: "onchain-transfer-deposit-share",
+            }),
+        ),
+    ),
+    moved.length > 0 &&
+      H.sec(undefined, ...moved.map(([ti, v, id]) => H.kv(ti, v, id))),
+    termsKnown &&
+      H.sec(
+        bad ? t("onchainTransferOriginalTerms") : undefined,
+        H.kv(
+          t("onchainTransferYouGet"),
+          ocFmt(tr.amount),
+          "onchain-transfer-amount",
+        ),
+      ),
+    send &&
+      tr.payoutAddress !== null &&
+      H.col(
+        { gap: "$xs", alignItems: "center" },
+        H.cap(t("onchainSendToAddress")),
+        <CopyAddr
+          address={tr.payoutAddress}
+          onCopy={onCopy}
+          testID="onchain-transfer-payout-address"
+        />,
+      ),
+    ...links.map(([ti, onPress, testID]) =>
+      H.lr(ti, {
+        key: ti,
+        icon: "ArrowUpRight",
+        chevron: false,
+        onPress,
+        testID,
+      }),
+    ),
+    canCancel &&
+      H.sbtn(t("onchainTransferCancel"), () => setConfirming(true), {
+        icon: "X",
+        testID: "onchain-transfer-cancel",
+      }),
+    bad &&
+      H.lr(t("onchainTransferContactSupport"), {
+        icon: "MessageCircle",
+        onPress: () => contactSupport(tr.id),
+        testID: "onchain-transfer-support",
+      }),
+    confirming &&
+      canCancel &&
+      H.dlg({
+        off: () => setConfirming(false),
+        title: t("onchainTransferCancelTitle"),
+        description: t("onchainTransferCancelBody"),
+        actions: (
+          <>
+            {H.btn(
+              t("onchainTransferCancel"),
+              () => (setConfirming(false), void cancel.run()),
+              { variant: "danger", testID: "onchain-transfer-cancel-confirm" },
+            )}
+            {H.sbtn(t("onchainTransferKeep"), () => setConfirming(false))}
+          </>
+        ),
+      }),
   );
 }
-
 export function OnchainTransferScreen() {
-  const { t } = useTranslation();
-  const route = useRoute("onchainTransfer");
+  const { t } = RM.useTranslation();
+  const route = Nav.useRoute("onchainTransfer");
   const records = useLiveValue<ReadonlyArray<OnchainTransferRecord> | null>(
-    useOnchainTransfersRepository(),
+    RM.useOnchainTransfersRepository(),
     null,
   );
-  const resolved = useRouteItem("onchainTransfer", "id", records, idOf);
-  const transfers = useOnchainTransfers();
+  const res = Nav.useRouteItem("onchainTransfer", "id", records, idOf);
+  const transfers = RW.useOnchainTransfers();
   const id: OnchainTransferId | null =
-    resolved._tag === "Found" ? resolved.value.id : null;
-  useObserveOpenTransfer(id);
-  const up = routePath(upOf(route ?? { kind: "wallet" }) ?? { kind: "wallet" });
-  if (route === null || resolved._tag === "NotFound")
-    return <Redirect href={up} />;
-  const transfer =
-    id === null ? null : (transfers.find((v) => v.id === id) ?? null);
-  return (
-    <AppScreen
-      route={route}
-      title={
-        transfer === null
-          ? undefined
-          : t(labels.ONCHAIN_TRANSFER_TITLE_KEYS[transfer.direction])
-      }
-    >
-      {transfer === null ? (
-        <UI.LoadingState label={t("loading")} />
-      ) : (
-        <OnchainTransfer transfer={transfer} />
-      )}
-    </AppScreen>
+    res._tag === "Found" ? res.value.id : null;
+  H.useObserveOpenTransfer(id);
+  const tr = id === null ? null : (transfers.find((v) => v.id === id) ?? null);
+  return H.itemScreen(
+    route,
+    { kind: "wallet" },
+    res._tag === "NotFound",
+    tr ? <OnchainTransfer transfer={tr} /> : null,
+    t("loading"),
+    { title: tr ? t(LW.ONCHAIN_TRANSFER_TITLE_KEYS[tr.direction]) : undefined },
   );
 }

@@ -1,1 +1,1 @@
-export { OnchainSendScreen as default } from "../../../../src/wallet/onchain/OnchainSendScreen";
+export { OnchainSendScreen as default } from "../../../../src/wallet/onchain/OnchainParts";

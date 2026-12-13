@@ -1,72 +1,27 @@
-import {
-  RegistryContext,
-  useAtom,
-  useAtomSuspense,
-  useAtomValue,
-} from "@linky-fit/linkstr-react";
+import * as Links from "@linky-fit/linkstr-react";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
-import { canEditChatMessage } from "@linky-fit/linky-core/lib/chatMessageViewModels";
-import { buildLinkyPaymentRequestDeclineMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
-import { parsePrivateImageMessage } from "@linky-fit/linky-core/lib/privateImageMessage";
-import { getChatAttachmentRejection } from "@linky-fit/linky-core/lib/privateImageUpload";
+import * as LC from "@linky-fit/linky-core/lib/chat";
 import { QUICK_REACTION_EMOJIS } from "@linky-fit/linky-core/lib/reactionEmojis";
-import { useAttachedListing } from "@linky-fit/linky-core/react/collaboration/useSharedListing";
-import type { ChatSelectedContact } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
-import {
-  chatMessageCopyText,
-  useChatDraft,
-} from "@linky-fit/linky-core/react/messages/useChatComposer";
-import { useDeleteChatMessage } from "@linky-fit/linky-core/react/messages/useDeleteChatMessage";
-import { useEditChatMessage } from "@linky-fit/linky-core/react/messages/useEditChatMessage";
-import { useMessageWrites } from "@linky-fit/linky-core/react/messages/useMessageWrites";
-import {
-  useSendChatMessage,
-  type ChatPrivateImages,
-} from "@linky-fit/linky-core/react/messages/useSendChatMessage";
-import { useSendReaction } from "@linky-fit/linky-core/react/messages/useSendReaction";
-import { usePushToast, useSetStatus } from "@linky-fit/linky-core/react/shell";
-import { useLatest } from "@linky-fit/linky-core/react/useLatest";
-import {
-  useConversationsRepository,
-  useUnknownSendersRepository,
-} from "@linky-fit/linky-core/react/useLinksync";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import {
-  chatSendBusyAtom,
-  type EditChatContext,
-  type ReplyContext,
-} from "@linky-fit/linky-core/state/messages/chat";
-import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
-import { reactionsByMessageIdAtom } from "@linky-fit/linky-core/state/messages/readModel";
-import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
-import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
-import type {
-  MessageContextMenuAction,
-  MessageContextMenuContent,
-} from "@linky-fit/ui";
+import { buildLinkyPaymentRequestDeclineMessage } from "@linky-fit/linky-core/lib/wallet";
+import { useAttachedListing } from "@linky-fit/linky-core/react/collaboration";
+import type { ChatSelectedContact } from "@linky-fit/linky-core/react/contacts";
+import * as RM from "@linky-fit/linky-core/react/messages";
+import * as R from "@linky-fit/linky-core/react/misc";
+import * as SM from "@linky-fit/linky-core/state/messages";
+import { currentNsecAtom } from "@linky-fit/linky-core/state/session";
+import type { LocalNostrMessage as Msg } from "@linky-fit/linky-core/utils";
+import type * as UI from "@linky-fit/ui";
 import { Atom } from "effect/reactivity";
-import {
-  useCallback,
-  useContext,
-  useRef,
-  useSyncExternalStore,
-  type Dispatch,
-  type ReactNode,
-  type SetStateAction,
-} from "react";
-import { useCopyText } from "../contacts/clipboard";
-import { uploadStagedFile } from "../files/privateFileUpload";
-import { sendFileOnce, sendStagedFiles } from "../files/sendOnce";
-import { useStagedAttachments } from "../files/stagedAttachments";
-import type { useAttachmentActions } from "../files/useAttachmentActions";
-import type { StagedFile } from "../platform/stagedFile";
-
+import * as React from "react";
+import { useCopyText } from "../contacts/helpers";
+import * as Att from "../files/attachments";
+import { uploadStagedFile } from "../files/usePickFiles";
+import type { StagedFile } from "../platform/platformShared";
 export interface MessageIdSet {
   readonly has: (id: string) => boolean;
   readonly subscribe: (id: string, fn: () => void) => () => void;
   readonly add: (ids: Iterable<string>) => void;
 }
-
 export const createMessageIdSet = (): MessageIdSet => {
   const ids = new Set<string>();
   const subs = new Map<string, Set<() => void>>();
@@ -77,7 +32,7 @@ export const createMessageIdSet = (): MessageIdSet => {
       subs.set(id, set.add(fn));
       return () => {
         set.delete(fn);
-        if (set.size === 0) subs.delete(id);
+        if (!set.size) subs.delete(id);
       };
     },
     add: (added) => {
@@ -89,19 +44,19 @@ export const createMessageIdSet = (): MessageIdSet => {
     },
   };
 };
-
 export const useMessageIdIn = (set: MessageIdSet, id: string): boolean => {
-  const sub = useCallback((fn: () => void) => set.subscribe(id, fn), [id, set]);
-  const read = useCallback(() => set.has(id), [id, set]);
-  return useSyncExternalStore(sub, read, read);
+  const sub = React.useCallback(
+    (fn: () => void) => set.subscribe(id, fn),
+    [id, set],
+  );
+  const read = React.useCallback(() => set.has(id), [id, set]);
+  return React.useSyncExternalStore(sub, read, read);
 };
-
 export interface ValueStore<T> {
   readonly get: () => T;
   readonly set: (v: T) => void;
   readonly subscribe: (fn: () => void) => () => void;
 }
-
 export const createValueStore = <T>(initial: T): ValueStore<T> => {
   let v = initial;
   const subs = new Set<() => void>();
@@ -118,14 +73,11 @@ export const createValueStore = <T>(initial: T): ValueStore<T> => {
     },
   };
 };
-
 export const useStoreValue = <T>(s: ValueStore<T>): T =>
-  useSyncExternalStore(s.subscribe, s.get, s.get);
-
+  React.useSyncExternalStore(s.subscribe, s.get, s.get);
 export type AttachmentActions = NonNullable<
-  ReturnType<typeof useAttachmentActions>
+  ReturnType<typeof Att.useAttachmentActions>
 >;
-
 export interface MessageActionsProps {
   readonly canCopy: boolean;
   readonly canDelete: boolean;
@@ -139,81 +91,69 @@ export interface MessageActionsProps {
   readonly onReply: () => void;
   readonly fileActions: AttachmentActions | null;
 }
-
+type MenuAction = UI.MessageContextMenuAction;
+const act = (
+  icon: MenuAction["icon"],
+  label: string,
+  onPress: () => void,
+  extra?: Partial<MenuAction>,
+): MenuAction => ({ icon, label, onPress, testID: "message-action", ...extra });
 export const messageActions = (
   t: Translate,
   p: MessageActionsProps,
-): MessageContextMenuAction[] => {
+): MenuAction[] => {
   const f = p.fileActions;
-  const entries: (MessageContextMenuAction | false | null | undefined)[] = [
-    p.canReplyOrReact && {
-      icon: "Reply",
-      label: t("chatReplyAction"),
-      immediate: true,
-      onPress: p.onReply,
-    },
-    p.canEdit && {
-      icon: "Pencil",
-      label: t("chatEditAction"),
-      immediate: true,
-      onPress: p.onEdit,
-    },
-    f?.canShare && { icon: "Share2", label: t("share"), onPress: f.onShare },
-    f && { icon: "Download", label: f.saveLabel, onPress: f.onSave },
-    p.canCopy && { icon: "Copy", label: t("copy"), onPress: p.onCopy },
-    p.canDelete && {
-      destructive: true,
-      icon: "Trash2",
-      label: t("chatDeleteAction"),
-      onPress: p.onDelete,
-    },
-  ];
-  return entries
-    .filter((x): x is MessageContextMenuAction => Boolean(x))
-    .map((a) => ({ ...a, testID: "message-action" }));
+  const out: MenuAction[] = [];
+  if (p.canReplyOrReact)
+    out.push(
+      act("Reply", t("chatReplyAction"), p.onReply, { immediate: true }),
+    );
+  if (p.canEdit)
+    out.push(act("Pencil", t("chatEditAction"), p.onEdit, { immediate: true }));
+  if (f?.canShare) out.push(act("Share2", t("share"), f.onShare));
+  if (f) out.push(act("Download", f.saveLabel, f.onSave));
+  if (p.canCopy) out.push(act("Copy", t("copy"), p.onCopy));
+  if (p.canDelete)
+    out.push(
+      act("Trash2", t("chatDeleteAction"), p.onDelete, { destructive: true }),
+    );
+  return out;
 };
-
 export const liftedMessageMenu = (
   t: Translate,
-  props: MessageActionsProps,
+  p: MessageActionsProps,
   lifted: {
     readonly liftKey: string;
     readonly outgoing: boolean;
-    readonly preview: ReactNode;
+    readonly preview: React.ReactNode;
     readonly onOpenCatalog: () => void;
   },
-): MessageContextMenuContent => ({
+): UI.MessageContextMenuContent => ({
   liftKey: lifted.liftKey,
   preview: lifted.preview,
   side: lifted.outgoing ? "end" : "start",
-  reactions: props.canReplyOrReact
+  reactions: p.canReplyOrReact
     ? {
         label: t("chatReactAction"),
         emojis: QUICK_REACTION_EMOJIS,
-        selected: props.reactedWith,
-        onSelect: props.onReact,
+        selected: p.reactedWith,
+        onSelect: p.onReact,
         more: { label: t("chatMoreEmojis"), onPress: lifted.onOpenCatalog },
       }
     : undefined,
-  actions: messageActions(t, props),
+  actions: messageActions(t, p),
 });
-
 type ByChat<A> = Readonly<Record<string, A>>;
-type ConversationEdit = EditChatContext & { readonly text: string };
-const repliesAtom = Atom.keepAlive(Atom.make<ByChat<ReplyContext>>({}));
-const editsAtom = Atom.keepAlive(Atom.make<ByChat<ConversationEdit>>({}));
+type ConvEdit = SM.EditChatContext & { readonly text: string };
+const repliesAtom = Atom.keepAlive(Atom.make<ByChat<SM.ReplyContext>>({}));
+const editsAtom = Atom.keepAlive(Atom.make<ByChat<ConvEdit>>({}));
 const drop =
-  (chatId: string) =>
+  (id: string) =>
   <A>(cur: ByChat<A>): ByChat<A> =>
-    Object.fromEntries(Object.entries(cur).filter(([id]) => id !== chatId));
-
-const replyIn = (
-  msgs: ReadonlyArray<LocalNostrMessage>,
-  r: ReplyContext | undefined,
-): ReplyContext | null =>
+    Object.fromEntries(Object.entries(cur).filter(([k]) => k !== id));
+const replyIn = (msgs: ReadonlyArray<Msg>, r?: SM.ReplyContext) =>
   r && msgs.some((m) => (m.rumorId ?? "").trim() === r.replyToId) ? r : null;
-
-const replyFor = (m: LocalNostrMessage): ReplyContext | null => {
+const replyFor = (m: Msg): SM.ReplyContext | null => {
   const id = (m.rumorId ?? "").trim();
   return id
     ? {
@@ -223,41 +163,40 @@ const replyFor = (m: LocalNostrMessage): ReplyContext | null => {
       }
     : null;
 };
-
 const CHAT_ROUTE = { kind: "chat" } as const;
 // Hold sends 500ms after a cancelled edit restores to draft (exceeds Android 300ms double-tap + 200ms tap).
 const RECOVERED_DRAFT_HOLD_MS = 500;
-const privateImages: ChatPrivateImages<StagedFile> = {
-  rejectionOf: getChatAttachmentRejection,
+const privateImages: RM.ChatPrivateImages<StagedFile> = {
+  rejectionOf: LC.getChatAttachmentRejection,
   upload: uploadStagedFile,
 };
-
 export const useChatActions = (
   chatId: string,
   contact: ChatSelectedContact | null,
-  chatMessages: ReadonlyArray<LocalNostrMessage>,
+  chatMessages: ReadonlyArray<Msg>,
   onSent: () => void,
 ) => {
-  const { t } = useTranslation();
-  const registry = useContext(RegistryContext);
-  const setStatus = useSetStatus();
-  const pushToast = usePushToast();
+  const { t } = R.useTranslation();
+  const registry = React.useContext(Links.RegistryContext);
+  const setStatus = R.useSetStatus();
+  const pushToast = R.usePushToast();
   const copyText = useCopyText();
-  const chatWrites = useAtomSuspense(chatWritesAtom).value;
-  const currentNsec = useAtomValue(currentNsecAtom);
-  const [draft, setDraft] = useChatDraft(chatId);
-  const [replies, setReplies] = useAtom(repliesAtom);
-  const [edits, setEdits] = useAtom(editsAtom);
-  const latestMsgs = useLatest(chatMessages);
+  const chatWrites = Links.useAtomSuspense(SM.chatWritesAtom).value;
+  const currentNsec = Links.useAtomValue(currentNsecAtom);
+  const [draft, setDraft] = RM.useChatDraft(chatId);
+  const [replies, setReplies] = Links.useAtom(repliesAtom);
+  const [edits, setEdits] = Links.useAtom(editsAtom);
+  const latestMsgs = R.useLatest(chatMessages);
   const listing = useAttachedListing(chatId);
-  const [chatSendIsBusy, setChatSendIsBusy] = useAtom(chatSendBusyAtom);
-  const reactionsByMessageId = useAtomValue(reactionsByMessageIdAtom);
-  const writes = useMessageWrites({
-    conversations: useConversationsRepository(),
-    unknownSenders: useUnknownSendersRepository(),
+  const [chatSendIsBusy, setChatSendIsBusy] = Links.useAtom(
+    SM.chatSendBusyAtom,
+  );
+  const reactionsByMessageId = Links.useAtomValue(SM.reactionsByMessageIdAtom);
+  const writes = RM.useMessageWrites({
+    conversations: R.useConversationsRepository(),
+    unknownSenders: R.useUnknownSendersRepository(),
   });
-  const attachments = useStagedAttachments(chatId);
-
+  const attachments = Att.useStagedAttachments(chatId);
   const replyContext = replyIn(chatMessages, replies[chatId]);
   const rawEdit = edits[chatId];
   const editContext =
@@ -267,63 +206,52 @@ export const useChatActions = (
     )
       ? rawEdit
       : null;
-
-  const setReplyContext = useCallback<
-    Dispatch<SetStateAction<ReplyContext | null>>
+  const setReplyContext = React.useCallback<
+    React.Dispatch<React.SetStateAction<SM.ReplyContext | null>>
   >(
     (next) =>
       setReplies((cur) => {
-        const val =
-          typeof next === "function" ? next(cur[chatId] ?? null) : next;
-        return val === null ? drop(chatId)(cur) : { ...cur, [chatId]: val };
+        const v = typeof next === "function" ? next(cur[chatId] ?? null) : next;
+        return v === null ? drop(chatId)(cur) : { ...cur, [chatId]: v };
       }),
     [chatId, setReplies],
   );
-  const endEdit = useCallback<Dispatch<SetStateAction<EditChatContext | null>>>(
-    () => setEdits(drop(chatId)),
-    [chatId, setEdits],
-  );
-  const setEditText = useCallback<Dispatch<SetStateAction<string>>>(
+  const cancelEdit = React.useCallback<
+    React.Dispatch<React.SetStateAction<SM.EditChatContext | null>>
+  >(() => setEdits(drop(chatId)), [chatId, setEdits]);
+  const setEditText = React.useCallback<
+    React.Dispatch<React.SetStateAction<string>>
+  >(
     (next) =>
       setEdits((cur) => {
         const e = cur[chatId];
-        return e
-          ? {
-              ...cur,
-              [chatId]: {
-                ...e,
-                text: typeof next === "function" ? next(e.text) : next,
-              },
-            }
-          : cur;
+        if (!e) return cur;
+        const text = typeof next === "function" ? next(e.text) : next;
+        return { ...cur, [chatId]: { ...e, text } };
       }),
     [chatId, setEdits],
   );
-  const readReplyContext = useCallback(
+  const readReplyContext = React.useCallback(
     () => replyIn(latestMsgs.current, registry.get(repliesAtom)[chatId]),
     [chatId, latestMsgs, registry],
   );
-  const onCancelReply = useCallback(
+  const cancelReply = React.useCallback(
     () => setReplyContext(null),
     [setReplyContext],
   );
-  const onCancelEdit = useCallback(
-    () => setEdits(drop(chatId)),
-    [chatId, setEdits],
-  );
-  const onReplyToChatMessage = useCallback(
-    (m: LocalNostrMessage) => {
+  const startReply = React.useCallback(
+    (m: Msg) => {
       const next = replyFor(m);
-      if (!next) return;
-      setEdits(drop(chatId));
-      setReplyContext(next);
+      if (next) {
+        setEdits(drop(chatId));
+        setReplyContext(next);
+      }
     },
     [chatId, setEdits, setReplyContext],
   );
-  const onEditChatMessage = useCallback(
-    (m: LocalNostrMessage) => {
-      const rumorId = (m.rumorId ?? "").trim();
-      const messageId = m.id.trim();
+  const startEdit = React.useCallback(
+    (m: Msg) => {
+      const [rumorId, messageId] = [(m.rumorId ?? "").trim(), m.id.trim()];
       if (m.direction !== "out" || !rumorId || !messageId) return;
       setReplyContext(null);
       setEdits((cur) => ({
@@ -338,127 +266,109 @@ export const useChatActions = (
     },
     [chatId, setEdits, setReplyContext],
   );
-  const clear = useCallback(() => {
-    onCancelReply();
-    onCancelEdit();
-  }, [onCancelEdit, onCancelReply]);
-
-  const sendChatMessage = useSendChatMessage({
+  const clear = React.useCallback(() => {
+    cancelReply();
+    cancelEdit(null);
+  }, [cancelEdit, cancelReply]);
+  const shared = {
+    currentNsec,
+    route: CHAT_ROUTE,
+    selectedContact: contact,
+    setStatus,
+    t,
+  };
+  const sendChatMessage = RM.useSendChatMessage({
+    ...shared,
     appendLocalNostrMessage: chatWrites.appendLocalNostrMessage,
     attachedListing: listing.attached,
     chatDraft: draft,
     chatSendIsBusy,
     clearAttachedListing: listing.clear,
-    currentNsec,
-    route: CHAT_ROUTE,
     replyContext,
     readReplyContext,
-    selectedContact: contact,
     setReplyContext,
     setChatDraft: setDraft,
     setChatSendIsBusy,
-    setStatus,
-    t,
     triggerChatScrollToBottom: onSent,
     updateLocalNostrMessage: chatWrites.updateLocalNostrMessage,
     privateImages,
   });
-  const sendFileReply = useCallback(
-    (file: StagedFile, m: LocalNostrMessage) => {
-      const rc = replyFor(m);
-      return sendFileOnce(
-        file,
-        async (picked) =>
-          (await sendChatMessage({
-            clearDraft: false,
-            clearReplyContext: true,
-            imageFile: picked,
-            ...(rc ? { replyContext: rc } : {}),
-          })) !== "failed",
-      );
-    },
-    [sendChatMessage],
-  );
-  const sendStagedFile = useCallback(
-    async (file: StagedFile) =>
+  const sendStagedFile = React.useCallback(
+    async (imageFile: StagedFile, rc?: SM.ReplyContext | null) =>
       (await sendChatMessage({
         clearDraft: false,
         clearReplyContext: true,
-        imageFile: file,
+        imageFile,
+        ...(rc ? { replyContext: rc } : {}),
       })) !== "failed",
     [sendChatMessage],
   );
-  const editChatMessage = useEditChatMessage({
+  const sendFileReply = React.useCallback(
+    (file: StagedFile, m: Msg) =>
+      Att.sendFileOnce(file, (picked) => sendStagedFile(picked, replyFor(m))),
+    [sendStagedFile],
+  );
+  const editChatMessage = RM.useEditChatMessage({
+    ...shared,
     chatDraft: editContext?.text ?? "",
     chatSendIsBusy,
-    currentNsec,
     editContext,
-    route: CHAT_ROUTE,
-    selectedContact: contact,
     setChatDraft: setEditText,
     setChatSendIsBusy,
-    setEditContext: endEdit,
-    setStatus,
-    t,
+    setEditContext: cancelEdit,
     updateLocalNostrMessage: chatWrites.updateLocalNostrMessage,
   });
-
-  const runningRef = useRef(false);
-  const heldUntilRef = useRef(0);
-  const send = useCallback(async () => {
+  const runningRef = React.useRef(false);
+  const heldUntilRef = React.useRef(0);
+  const sendDeps = R.useLatest({
+    attachments,
+    draft,
+    editChatMessage,
+    editContext,
+    attached: listing.attached,
+    sendChatMessage,
+    sendStagedFile,
+    t,
+  });
+  const send = React.useCallback(async () => {
     if (runningRef.current || Date.now() < heldUntilRef.current) return;
     runningRef.current = true;
+    const d = sendDeps.current;
     try {
-      if (editContext) {
+      if (d.editContext) {
         const cur = registry.get(editsAtom)[chatId];
         if (
           cur &&
           latestMsgs.current.some(
-            (m) => m.id === cur.messageId && canEditChatMessage(m),
+            (m) => m.id === cur.messageId && LC.canEditChatMessage(m),
           )
-        ) {
-          await editChatMessage();
-        } else {
+        )
+          await d.editChatMessage();
+        else {
           const text = cur?.text ?? "";
           setEdits(drop(chatId));
-          if (text.trim()) setDraft((d) => (d.trim() ? `${d}\n${text}` : text));
-          pushToast(t("chatEditNoLongerPossible"));
+          if (text.trim()) setDraft((v) => (v.trim() ? `${v}\n${text}` : text));
+          pushToast(d.t("chatEditNoLongerPossible"));
           heldUntilRef.current = Date.now() + RECOVERED_DRAFT_HOLD_MS;
         }
       } else {
-        if (attachments.files.length > 0) {
-          const allSent = await sendStagedFiles(
+        if (d.attachments.files.length > 0) {
+          const ok = await Att.sendStagedFiles(
             chatId,
-            attachments.files,
-            sendStagedFile,
-            attachments.remove,
+            d.attachments.files,
+            (f) => d.sendStagedFile(f),
+            d.attachments.remove,
           );
-          if (!allSent || (!draft.trim() && listing.attached === null)) return;
+          if (!ok || (!d.draft.trim() && d.attached === null)) return;
         }
-        await sendChatMessage();
+        await d.sendChatMessage();
       }
     } finally {
       runningRef.current = false;
     }
-  }, [
-    attachments,
-    chatId,
-    draft,
-    editChatMessage,
-    editContext,
-    latestMsgs,
-    listing.attached,
-    pushToast,
-    registry,
-    sendChatMessage,
-    sendStagedFile,
-    setDraft,
-    setEdits,
-    t,
-  ]);
-
-  const declinePaymentRequest = useCallback(
-    async (m: LocalNostrMessage) => {
+  }, [chatId, latestMsgs, pushToast, registry, sendDeps, setDraft, setEdits]);
+  const declinePaymentRequest = React.useCallback(
+    async (m: Msg) => {
       const rc = replyFor(m);
       if (rc)
         await sendChatMessage({
@@ -469,58 +379,51 @@ export const useChatActions = (
     },
     [sendChatMessage],
   );
-  const sendReaction = useSendReaction({
+  const sendReaction = RM.useSendReaction({
+    ...shared,
     appendLocalNostrReaction: writes.appendLocalNostrReaction,
-    currentNsec,
     reactionsByMessageId,
-    route: CHAT_ROUTE,
-    selectedContact: contact,
-    setStatus,
     softDeleteLocalNostrReaction: writes.softDeleteLocalNostrReaction,
-    t,
     updateLocalNostrReaction: writes.updateLocalNostrReaction,
   });
-  const react = useCallback(
-    (m: LocalNostrMessage, emoji: string) => {
-      const messageRumorId = (m.rumorId ?? "").trim();
-      const messageAuthorPubkey = m.pubkey.trim();
-      if (!messageRumorId || !messageAuthorPubkey) return;
-      void sendReaction({
-        emoji,
-        messageAuthorPubkey,
-        messageRumorId,
-        targetKind: parsePrivateImageMessage(m.content) ? "image" : "text",
-      });
+  const react = React.useCallback(
+    (m: Msg, emoji: string) => {
+      const [messageRumorId, messageAuthorPubkey] = [
+        (m.rumorId ?? "").trim(),
+        m.pubkey.trim(),
+      ];
+      if (messageRumorId && messageAuthorPubkey)
+        void sendReaction({
+          emoji,
+          messageAuthorPubkey,
+          messageRumorId,
+          targetKind: LC.parsePrivateImageMessage(m.content) ? "image" : "text",
+        });
     },
     [sendReaction],
   );
-  const deleteMessage = useDeleteChatMessage({
-    currentNsec,
+  const deleteMessage = RM.useDeleteChatMessage({
+    ...shared,
     markLocalNostrMessageDeleted: writes.markLocalNostrMessageDeleted,
-    selectedContact: contact,
-    setStatus,
-    t,
   });
-  const copy = useCallback(
-    (m: LocalNostrMessage) => void copyText(chatMessageCopyText(m.content, t)),
+  const copy = React.useCallback(
+    (m: Msg) => void copyText(RM.chatMessageCopyText(m.content, t)),
     [copyText, t],
   );
-
-  const composer = {
-    clear,
-    editContext,
-    onCancelEdit,
-    onCancelReply,
-    onEditChatMessage,
-    onReplyToChatMessage,
-    replyContext,
-    text: editContext?.text ?? draft,
-    setText: editContext ? setEditText : setDraft,
-  };
   return {
     attachments,
     chatSendIsBusy,
-    composer,
+    composer: {
+      clear,
+      editContext,
+      onCancelEdit: () => cancelEdit(null),
+      onCancelReply: cancelReply,
+      onEditChatMessage: startEdit,
+      onReplyToChatMessage: startReply,
+      replyContext,
+      text: editContext?.text ?? draft,
+      setText: editContext ? setEditText : setDraft,
+    },
     copy,
     declinePaymentRequest,
     deleteMessage,

@@ -2,7 +2,6 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import * as h from "./helpers";
-
 const evolu7Dist = process.env.LINKY_E2E_EVOLU7_DIST;
 test.skip(!evolu7Dist, "LINKY_E2E_EVOLU7_DIST names no Evolu 7 build");
 test.use({
@@ -46,7 +45,6 @@ const openCtx = async (
   if (!relay) await h.setRelays(page);
   return { page, errors };
 };
-
 test("an account's contacts, messages and wallet move from Evolu 7", async ({
   browser,
 }, info) => {
@@ -100,7 +98,6 @@ test("an account's contacts, messages and wallet move from Evolu 7", async ({
     await ctx.close();
   }
 });
-
 test("an Evolu 7 device and an Evolu 8 device of one account sync through the relay", async ({
   browser,
 }, info) => {

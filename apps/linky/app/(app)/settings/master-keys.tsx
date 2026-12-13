@@ -1,1 +1,1 @@
-export { MasterKeysScreen as default } from "../../../src/settings/identity/MasterKeysScreen";
+export { MasterKeysScreen as default } from "../../../src/settings/identity";

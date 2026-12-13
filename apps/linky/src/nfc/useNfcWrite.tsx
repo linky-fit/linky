@@ -1,67 +1,59 @@
 import type { CashuOperationId } from "@linky-fit/linksync";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import type { InspectorRow } from "@linky-fit/linky-core/inspector/inspector";
 import {
-  usePushToast,
-  useTranslation,
-} from "@linky-fit/linky-core/react/shell";
-import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
-import { buildCashuDeepLink } from "@linky-fit/linky-core/utils/deepLinks";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
-import { Button, Dialog, Icon, Stack, Text } from "@linky-fit/ui";
+  type InspectorRow,
+  reportAppLog,
+} from "@linky-fit/linky-core/inspector";
+import { usePushToast, useTranslation } from "@linky-fit/linky-core/react/misc";
+import { currentNpubAtom } from "@linky-fit/linky-core/state/session";
+import {
+  buildCashuDeepLink,
+  normalizeNpubIdentifier,
+} from "@linky-fit/linky-core/utils";
+import * as UI from "@linky-fit/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  cancelNfcWrite,
-  onNfcWriteArmed,
-  writeNfcUri,
-  type NfcWriteStatus,
-} from "./nfc";
+import * as Nfc from "./nfc";
 import { ignoreSelfRead } from "./selfRead";
-
 type NfcWriteKind = "profile" | "token";
-
 const SUCCESS_TOASTS: Record<NfcWriteKind, I18nKey> = {
   profile: "nfcWriteProfileSuccess",
   token: "nfcWriteTokenSuccess",
 };
-
-const FAILURE_TOASTS: Record<Exclude<NfcWriteStatus, "success">, I18nKey> = {
+const FAILURE_TOASTS: Record<
+  Exclude<Nfc.NfcWriteStatus, "success">,
+  I18nKey
+> = {
   unsupported: "nfcWriteUnsupported",
   disabled: "nfcWriteDisabled",
   busy: "nfcWriteBusy",
   cancelled: "nfcWriteCancelled",
   error: "nfcWriteFailed",
 };
-
 export const useNfcWrite = (kind: NfcWriteKind) => {
   const pushToast = usePushToast();
   const { t } = useTranslation();
   const [waiting, setWaiting] = useState(false);
   const pending = useRef(false);
   const cancelledByUs = useRef(false);
-
   const cancel = useCallback(() => {
     cancelledByUs.current = true;
     setWaiting(false);
-    cancelNfcWrite();
+    Nfc.cancelNfcWrite();
   }, []);
-
   useEffect(
     () => () => {
       if (pending.current) cancel();
     },
     [cancel],
   );
-
   const write = useCallback(
     async (url: string, links: InspectorRow["links"] = {}) => {
       if (pending.current) return false;
       pending.current = true;
       cancelledByUs.current = false;
-      const stop = onNfcWriteArmed(() => setWaiting(true));
-      const { status, message } = await writeNfcUri(url);
+      const stop = Nfc.onNfcWriteArmed(() => setWaiting(true));
+      const { status, message } = await Nfc.writeNfcUri(url);
       stop();
       pending.current = false;
       setWaiting(false);
@@ -84,9 +76,8 @@ export const useNfcWrite = (kind: NfcWriteKind) => {
     },
     [kind, pushToast, t],
   );
-
   const dialog = (
-    <Dialog
+    <UI.Dialog
       open={waiting}
       onOpenChange={(next) => {
         if (!next) cancel();
@@ -94,13 +85,13 @@ export const useNfcWrite = (kind: NfcWriteKind) => {
       title={t("nfcWriteReadyTitle")}
       description={t("nfcWriteReadySubtitle")}
       actions={
-        <Button variant="secondary" onPress={cancel}>
+        <UI.Button variant="secondary" onPress={cancel}>
           {t("payCancel")}
-        </Button>
+        </UI.Button>
       }
     >
-      <Stack paddingVertical="$xxl">
-        <Stack
+      <UI.Stack paddingVertical="$xxl">
+        <UI.Stack
           aria-hidden
           width="$qr"
           height="$qr"
@@ -110,39 +101,38 @@ export const useNfcWrite = (kind: NfcWriteKind) => {
           borderRadius="$pill"
           backgroundColor="$infoSoft"
         >
-          <Stack
+          <UI.Stack
             width="$controlLg"
             height="$hero"
             padding="$sm"
             borderRadius="$card"
             backgroundColor="$background"
           >
-            <Stack flex={1} borderRadius="$sm" backgroundColor="$infoSoft" />
-          </Stack>
-          <Stack position="absolute">
-            <Icon name="Radio" size="xl" color="$info" />
-          </Stack>
-        </Stack>
-      </Stack>
-      <Stack alignItems="center" gap="$sm" paddingBottom="$lg">
-        <Text eyebrow color="$infoText" textAlign="center">
+            <UI.Stack flex={1} borderRadius="$sm" backgroundColor="$infoSoft" />
+          </UI.Stack>
+          <UI.Stack position="absolute">
+            <UI.Icon name="Radio" size="xl" color="$info" />
+          </UI.Stack>
+        </UI.Stack>
+      </UI.Stack>
+      <UI.Stack alignItems="center" gap="$sm" paddingBottom="$lg">
+        <UI.Text eyebrow color="$infoText" textAlign="center">
           {t(
             kind === "profile" ? "nfcWriteProfileLabel" : "nfcWriteTokenLabel",
           )}
-        </Text>
-        <Text color="$colorMuted" textAlign="center">
+        </UI.Text>
+        <UI.Text color="$colorMuted" textAlign="center">
           {t(
             kind === "profile"
               ? "nfcWriteReadyProfileBody"
               : "nfcWriteReadyTokenBody",
           )}
-        </Text>
-      </Stack>
-    </Dialog>
+        </UI.Text>
+      </UI.Stack>
+    </UI.Dialog>
   );
   return { write, dialog };
 };
-
 export const useWriteProfileToNfc = () => {
   const { write, dialog } = useNfcWrite("profile");
   const currentNpub = useAtomValue(currentNpubAtom);
@@ -155,7 +145,6 @@ export const useWriteProfileToNfc = () => {
   }, [currentNpub, pushToast, t, write]);
   return { writeProfile, dialog };
 };
-
 export const useWriteTokenToNfc = (
   markExternalized: (id: CashuOperationId) => Promise<boolean>,
 ) => {

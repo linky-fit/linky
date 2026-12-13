@@ -1,1 +1,1 @@
-export { forgetNativePushRegistration as forgetPushRegistration } from "./nativePush.native";
+export { forgetNativePushRegistration as forgetPushRegistration } from "./pushPlatform.native";

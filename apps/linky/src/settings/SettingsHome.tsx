@@ -1,1 +1,0 @@
-export { SettingsHome } from "./screens";

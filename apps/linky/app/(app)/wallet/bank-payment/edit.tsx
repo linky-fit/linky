@@ -1,1 +1,1 @@
-export { BankPaymentEditScreen as default } from "../../../../src/proxy/BankPaymentScreens";
+export { BankPaymentEditScreen as default } from "../../../../src/proxy/screens";

@@ -1,10 +1,9 @@
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { reportAppLog } from "@linky-fit/linky-core/inspector";
+import { useTranslation } from "@linky-fit/linky-core/react/misc";
 import { Button, EmptyState, Screen } from "@linky-fit/ui";
 import { Redirect, router } from "expo-router";
 import { useEffect, useSyncExternalStore } from "react";
 import { inboundLinks } from "../links/pendingLinks";
-
 export function NotFound() {
   const { t } = useTranslation();
   const linkWaiting = useSyncExternalStore(

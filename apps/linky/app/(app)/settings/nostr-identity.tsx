@@ -1,1 +1,1 @@
-export { NostrIdentityScreen as default } from "../../../src/settings/identity/NostrIdentityScreen";
+export { NostrIdentityScreen as default } from "../../../src/settings/identity";

@@ -1,61 +1,39 @@
-import { useMemo, useRef, useState, type ComponentRef } from "react";
-import {
-  Image,
-  PanResponder,
-  View,
-  type GestureResponderEvent,
-} from "react-native";
-import {
-  clamp,
-  DOUBLE_TAP_MS,
-  DOUBLE_TAP_SCALE,
-  IDENTITY,
-  MAX_SCALE,
-  MIN_SCALE,
-  relativeTo,
-  summarizePointers,
-  TAP_MOVE_THRESHOLD_PX,
-  transformAround,
-  type GestureStart,
-  type ImageZoomTransform,
-  type StageGeometry,
-} from "../platform/imageZoomMath";
-
+import * as R from "react";
+import * as RN from "react-native";
+import * as PSh from "../platform/platformShared";
 export interface ZoomableImageProps {
   readonly uri: string;
   readonly label: string;
 }
-
 export function ZoomableImage({ uri, label }: ZoomableImageProps) {
-  const stage = useRef<ComponentRef<typeof View>>(null);
-  const geometry = useRef<StageGeometry>({
+  const stage = R.useRef<R.ComponentRef<typeof RN.View>>(null);
+  const geom = R.useRef<PSh.StageGeometry>({
     center: { x: 0, y: 0 },
     half: { x: 0, y: 0 },
   });
-  const [transform, setTransform] = useState<ImageZoomTransform>(IDENTITY);
-  const latest = useRef(IDENTITY);
-  const gesture = useRef<GestureStart | null>(null);
-  const fingers = useRef(0);
-  const moved = useRef(false);
-  const lastTapAt = useRef(0);
-
-  const responder = useMemo(() => {
-    const show = (next: ImageZoomTransform) => {
+  const [tr, setTr] = R.useState<PSh.ImageZoomTransform>(PSh.IDENTITY);
+  const latest = R.useRef(PSh.IDENTITY);
+  const gesture = R.useRef<PSh.GestureStart | null>(null);
+  const fingers = R.useRef(0);
+  const moved = R.useRef(false);
+  const lastTapAt = R.useRef(0);
+  const responder = R.useMemo(() => {
+    const show = (next: PSh.ImageZoomTransform) => {
       latest.current = next;
-      setTransform(next);
+      setTr(next);
     };
-    const pointsOf = (e: GestureResponderEvent) =>
+    const pts = (e: RN.GestureResponderEvent) =>
       e.nativeEvent.touches.map((t) =>
-        relativeTo({ x: t.pageX, y: t.pageY }, geometry.current.center),
+        PSh.relativeTo({ x: t.pageX, y: t.pageY }, geom.current.center),
       );
-    const begin = (e: GestureResponderEvent) => {
+    const begin = (e: RN.GestureResponderEvent) => {
       fingers.current = e.nativeEvent.touches.length;
       gesture.current = {
-        ...summarizePointers(pointsOf(e)),
+        ...PSh.summarizePointers(pts(e)),
         transform: latest.current,
       };
     };
-    return PanResponder.create({
+    return RN.PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
@@ -65,54 +43,54 @@ export function ZoomableImage({ uri, label }: ZoomableImageProps) {
       },
       onPanResponderMove: (e, { dx, dy }) => {
         if (e.nativeEvent.touches.length !== fingers.current) begin(e);
-        const start = gesture.current;
-        if (!start) return;
-        if (Math.hypot(dx, dy) > TAP_MOVE_THRESHOLD_PX) moved.current = true;
-        const { center, distance } = summarizePointers(pointsOf(e));
+        const s = gesture.current;
+        if (!s) return;
+        if (Math.hypot(dx, dy) > PSh.TAP_MOVE_THRESHOLD_PX)
+          moved.current = true;
+        const { center, distance } = PSh.summarizePointers(pts(e));
         const scale =
-          start.distance > 0 && distance > 0
-            ? clamp(
-                (start.transform.scale * distance) / start.distance,
-                MIN_SCALE,
-                MAX_SCALE,
+          s.distance > 0 && distance > 0
+            ? PSh.clamp(
+                (s.transform.scale * distance) / s.distance,
+                PSh.MIN_SCALE,
+                PSh.MAX_SCALE,
               )
-            : start.transform.scale;
-        show(transformAround(start, center, scale, geometry.current.half));
+            : s.transform.scale;
+        show(PSh.transformAround(s, center, scale, geom.current.half));
       },
       onPanResponderRelease: () => {
         gesture.current = null;
         if (moved.current) return;
-        // eslint-disable-next-line react-hooks/purity
+
         const now = Date.now();
-        if (now - lastTapAt.current > DOUBLE_TAP_MS) {
+        if (now - lastTapAt.current > PSh.DOUBLE_TAP_MS) {
           lastTapAt.current = now;
           return;
         }
         lastTapAt.current = 0;
         show(
-          latest.current.scale > MIN_SCALE
-            ? IDENTITY
-            : { scale: DOUBLE_TAP_SCALE, x: 0, y: 0 },
+          latest.current.scale > PSh.MIN_SCALE
+            ? PSh.IDENTITY
+            : { scale: PSh.DOUBLE_TAP_SCALE, x: 0, y: 0 },
         );
       },
     });
   }, []);
-
+  const onLayout = () =>
+    stage.current?.measureInWindow((x, y, w, h) => {
+      geom.current = {
+        center: { x: x + w / 2, y: y + h / 2 },
+        half: { x: w / 2, y: h / 2 },
+      };
+    });
   return (
-    <View
+    <RN.View
       ref={stage}
       style={{ flex: 1, width: "100%", overflow: "hidden" }}
-      onLayout={() =>
-        stage.current?.measureInWindow((x, y, w, h) => {
-          geometry.current = {
-            center: { x: x + w / 2, y: y + h / 2 },
-            half: { x: w / 2, y: h / 2 },
-          };
-        })
-      }
+      onLayout={onLayout}
       {...responder.panHandlers}
     >
-      <Image
+      <RN.Image
         source={{ uri }}
         accessibilityLabel={label}
         resizeMode="contain"
@@ -120,12 +98,12 @@ export function ZoomableImage({ uri, label }: ZoomableImageProps) {
           flex: 1,
           width: "100%",
           transform: [
-            { translateX: transform.x },
-            { translateY: transform.y },
-            { scale: transform.scale },
+            { translateX: tr.x },
+            { translateY: tr.y },
+            { scale: tr.scale },
           ],
         }}
       />
-    </View>
+    </RN.View>
   );
 }

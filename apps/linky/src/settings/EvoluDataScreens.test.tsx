@@ -1,30 +1,23 @@
-import * as Evolu from "@linky-fit/linky-core/react/settings/evolu";
+import * as Evolu from "@linky-fit/linky-core/react/settings";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { press } from "../../test/dom";
 import { render, settle } from "../../test/render";
-import {
-  EvoluCurrentDataScreen,
-  EvoluHistoryDataScreen,
-} from "./EvoluDataScreens";
-
-vi.mock("@linky-fit/linky-core/react/settings/evolu", async (orig) => ({
+import { EvoluCurrentDataScreen, EvoluHistoryDataScreen } from "./screens";
+vi.mock("@linky-fit/linky-core/react/settings", async (orig) => ({
   ...(await orig<typeof Evolu>()),
   loadEvoluCurrentData: vi.fn(),
   loadEvoluHistoryData: vi.fn(),
   useLinkyEvolu: () => ({}),
-}));
-vi.mock("@linky-fit/linky-core/react/settings/useEvoluSettings", () => ({
   useEvoluSettings: () => ({
     evoluShards: [],
     requestRotateShard: vi.fn(),
     rotatingShardScope: null,
   }),
 }));
-vi.mock("@linky-fit/linky-core/react/useLinksync", async (orig) => ({
-  ...(await orig<typeof import("@linky-fit/linky-core/react/useLinksync")>()),
+vi.mock("@linky-fit/linky-core/react/misc", async (orig) => ({
+  ...(await orig<typeof import("@linky-fit/linky-core/react/misc")>()),
   useSyncOwnerIds: () => ["owner"],
 }));
-
 const secrets = [
   ["nostrIdentity", "nsec", "nsec1auditsecretkeymaterial"],
   ["cashuProof", "secret", "proof-spending-secret"],
@@ -42,7 +35,6 @@ const secrets = [
   ["ownerMeta", "value", "owner metadata secret"],
   ["futureTable", "mnemonic", "future mnemonic secret"],
 ] as const;
-
 const history = secrets.map(([table, column, value], i) => ({
   table,
   column,
@@ -57,17 +49,12 @@ const currentFields = secrets.map(([table, , secret], i) => ({
   secret,
 }));
 const cells = (el: Element) => [...el.querySelectorAll('[role="cell"]')];
-const valCell = (
-  tbl: Element | null,
-  id: string,
-  idC: number,
-  valC: number,
-) => {
-  const row = [...(tbl?.querySelectorAll('[role="row"]') ?? [])].find(
-    (r) => cells(r)[idC]?.textContent === id,
-  );
-  return row ? (cells(row)[valC] ?? null) : null;
-};
+const valCell = (tbl: Element | null, id: string, idC: number, valC: number) =>
+  cells(
+    [...(tbl?.querySelectorAll('[role="row"]') ?? [])].find(
+      (r) => cells(r)[idC]?.textContent === id,
+    ) ?? document.createElement("div"),
+  )[valC] ?? null;
 const expectRedacted = (cell: Element | null, secret: string) => {
   expect(cell?.textContent).toBe("[redacted]");
   const titles = [...(cell?.querySelectorAll("[title]") ?? [])].map((e) =>
@@ -91,7 +78,6 @@ const expectClean = (el: HTMLElement) => {
   }
   expect(el.textContent).toContain("[redacted]");
 };
-
 beforeEach(() => {
   const data: Awaited<ReturnType<typeof Evolu.loadEvoluCurrentData>> = {};
   for (const [table, col, val] of secrets) {
@@ -106,7 +92,6 @@ beforeEach(() => {
   vi.mocked(Evolu.loadEvoluCurrentData).mockResolvedValue(data);
   vi.mocked(Evolu.loadEvoluHistoryData).mockResolvedValue(history);
 });
-
 describe("the Evolu data screens", () => {
   it("redact each current value in the collapsed preview and once the tables are expanded", async () => {
     const el = await render(<EvoluCurrentDataScreen />);
@@ -126,7 +111,6 @@ describe("the Evolu data screens", () => {
     expectClean(el);
     expect(el.textContent).toContain("42");
   });
-
   it("redact each history value, its tooltip included", async () => {
     const el = await render(<EvoluHistoryDataScreen />);
     await settle();

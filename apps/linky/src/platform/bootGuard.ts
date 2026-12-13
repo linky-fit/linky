@@ -1,19 +1,13 @@
+import { diag, msSince } from "@linky-fit/linky-core/diagnostics";
+import { reportAppLog } from "@linky-fit/linky-core/inspector";
+import { EVOLU_WIPE_PENDING_STORAGE_KEY } from "@linky-fit/linky-core/lib/migrations";
 import {
-  diag,
-  msSince,
-} from "@linky-fit/linky-core/diagnostics/diagnosticsLog";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { EVOLU_WIPE_PENDING_STORAGE_KEY } from "@linky-fit/linky-core/lib/evoluWipe";
-import { openSessionEvolu } from "@linky-fit/linky-core/state/session/evolu";
-import type { EvoluError } from "@linky-fit/linky-core/state/session/evoluSettings";
-import {
+  type EvoluError,
+  openSessionEvolu,
   sessionAtom,
   sessionSecrets,
-} from "@linky-fit/linky-core/state/session/session";
-import {
-  getUnknownErrorMessage,
-  isRecord,
-} from "@linky-fit/linky-core/utils/unknown";
+} from "@linky-fit/linky-core/state/session";
+import { getUnknownErrorMessage, isRecord } from "@linky-fit/linky-core/utils";
 import {
   awaitDatabaseReady,
   generateDbNameFromMnemonic,
@@ -21,25 +15,11 @@ import {
 import type { AtomRegistry } from "effect/reactivity";
 import { setBootStatus } from "../bootStatus";
 import type { WipeRun } from "../evoluWipe";
-import {
-  isBenignFetchAbortError,
-  isClipboardReadPermissionError,
-} from "./benignErrors.web";
-import { makeBootDiagnostics } from "./bootDiagnostics.web";
-import {
-  createEvoluRun,
-  registerEvoluWorkerProbe,
-} from "./browserEvoluRun.web";
+import * as Brows from "./browserBoot.web";
+import { makeBootDiagnostics } from "./bootHelpers.web";
 import { appCommit } from "./buildInfo";
 import { appConfig } from "./config";
-import {
-  enableInMemoryEvoluStorageForSession,
-  hasEvolu7Database,
-  prepareEvoluWebStorage,
-  shouldUseInMemoryEvoluStorage,
-} from "./evoluWebStorage.web";
-import { WALLET_WORK_LOCK_NAME } from "./pwaUpdate.web";
-
+import * as Brows2 from "./browserStorage.web";
 const OTHER_TAB = new Set(["DatabaseHeldError", "OtherBuildRunningError"]);
 const EVOLU_ERRS = new Set([...OTHER_TAB, "UnsupportedDbVersionError"]);
 const isEvoluErr = (v: unknown): v is EvoluError =>
@@ -49,7 +29,6 @@ const evoluBootError = (error: unknown): EvoluError | null => {
     if (isEvoluErr(cur)) return cur;
   return null;
 };
-
 const installIosViewportHeal = () => {
   const nav: Navigator & { standalone?: boolean } = navigator;
   if (nav.standalone !== true) return;
@@ -86,7 +65,6 @@ const installIosViewportHeal = () => {
     }, 150),
   );
 };
-
 const diagnostics = makeBootDiagnostics({
   commit: appCommit,
   version: appConfig.appVersion,
@@ -97,7 +75,6 @@ export const {
   getBootDiagnosticSnapshot,
   recordBootStage,
 } = diagnostics;
-
 let mounted = false;
 let stuckTimer = 0;
 const fire = (n: string) => window.dispatchEvent(new Event(n));
@@ -119,7 +96,6 @@ const pause = () => (
   fire("linky-boot-paused")
 );
 const resume = () => (arm(), fire("linky-boot-resumed"));
-
 export const failBoot = (error: unknown, source: string): void => {
   window.clearTimeout(stuckTimer);
   if (mounted) return;
@@ -132,7 +108,6 @@ export const failBoot = (error: unknown, source: string): void => {
       : { _tag: "Failed", error },
   );
 };
-
 export const failBootstrap = (error: unknown): void => {
   if (evoluBootError(error)) return failBoot(error, "evolu");
   const message = `[stage: ${getBootDiagnosticSnapshot().currentStage}] ${getUnknownErrorMessage(error, "unknown")}`;
@@ -143,13 +118,11 @@ export const failBootstrap = (error: unknown): void => {
     "bootstrap-catch",
   );
 };
-
 export const beginBoot = (): void => {
   recordBootStage("init");
   arm();
   installIosViewportHeal();
 };
-
 export const signalAppMounted = (): void => {
   if (mounted) return;
   recordBootStage("mounted");
@@ -157,7 +130,6 @@ export const signalAppMounted = (): void => {
   window.clearTimeout(stuckTimer);
   fire("linky-app-mounted");
 };
-
 export const reportRenderError = (
   error: unknown,
   stack: string | null,
@@ -166,10 +138,9 @@ export const reportRenderError = (
   diagnostics.recordBootError(error, "react-error-boundary", stack);
   fire("linky-boot-failed");
 };
-
 export const prepareBootStorage = async (): Promise<boolean> => {
   let prompted = false;
-  await prepareEvoluWebStorage({
+  await Brows2.prepareEvoluWebStorage({
     requestInMemoryConsent: (issue) => {
       prompted = true;
       pause();
@@ -191,7 +162,7 @@ export const prepareBootStorage = async (): Promise<boolean> => {
     setBootStatus({ _tag: "Booting" });
     resume();
   }
-  const mem = shouldUseInMemoryEvoluStorage();
+  const mem = Brows2.shouldUseInMemoryEvoluStorage();
   if (mem)
     reportAppLog({
       tag: "boot.temporarySession",
@@ -201,19 +172,17 @@ export const prepareBootStorage = async (): Promise<boolean> => {
     });
   return mem;
 };
-
 export const continueInTemporarySession = (): void => {
-  enableInMemoryEvoluStorageForSession();
+  Brows2.enableInMemoryEvoluStorageForSession();
   window.location.reload();
 };
 export const clearCacheAndReload = (): void =>
   void fire("linky-clear-cache-and-reload");
-
 export const openBootEvolu = async (
   registry: AtomRegistry.AtomRegistry,
   memoryOnly: boolean,
 ): Promise<void> => {
-  const run = createEvoluRun();
+  const run = Brows.createEvoluRun();
   let otherTab = false;
   const watch = () => {
     if (mounted) return;
@@ -230,7 +199,7 @@ export const openBootEvolu = async (
     sessionSecrets(registry.get(sessionAtom))?.appMnemonic ?? null;
   const moving =
     !memoryOnly &&
-    (await hasEvolu7Database(generateDbNameFromMnemonic(mnemonic)));
+    (await Brows2.hasEvolu7Database(generateDbNameFromMnemonic(mnemonic)));
   if (moving) {
     pause();
     reportAppLog({
@@ -242,7 +211,7 @@ export const openBootEvolu = async (
   }
   diag("evolu.evolu7Check", { moving });
   const { evolu } = await openSessionEvolu(registry, run, { memoryOnly });
-  registerEvoluWorkerProbe(run, evolu);
+  Brows.registerEvoluWorkerProbe(run, evolu);
   const readyAt = performance.now();
   await awaitDatabaseReady(evolu, run.deps.evoluError);
   diag("evolu.databaseReady", { ms: msSince(readyAt) });
@@ -256,7 +225,6 @@ export const openBootEvolu = async (
     resume();
   }
 };
-
 const WIPE_STEP = {
   open: [15_000, "Timed out opening local database for wipe"],
   delete: [90_000, "Timed out wiping local database"],
@@ -271,12 +239,11 @@ const isWorkerLoadFail = (e: EvoluError) =>
   (e.error.message === "The SharedWorker failed to load." ||
     (typeof e.error.filename === "string" &&
       typeof e.error.lineno === "number"));
-
 const boundedWipe = async <T>(
   wipe: (startRun: () => WipeRun) => Promise<T>,
   hidden: AbortSignal,
 ) => {
-  const runs: Array<ReturnType<typeof createEvoluRun>> = [];
+  const runs: Array<ReturnType<typeof Brows.createEvoluRun>> = [];
   let failNow: (e: Error) => void = () => {};
   const failed = new Promise<never>((_r, rej) => (failNow = rej));
   failed.catch(() => {});
@@ -285,7 +252,7 @@ const boundedWipe = async <T>(
   hidden.addEventListener("abort", onHidden);
   const startRun = (): WipeRun => {
     let opening = true;
-    const run = createEvoluRun({
+    const run = Brows.createEvoluRun({
       onSharedWorkerUnsupported: () => failNow(otherTabsError()),
     });
     runs.push(run);
@@ -330,7 +297,6 @@ const boundedWipe = async <T>(
     await Promise.all(runs.map((r) => r[Symbol.asyncDispose]()));
   }
 };
-
 const withExclusiveWalletLock = async <T>(
   task: () => Promise<T>,
   onTimeout: () => Error,
@@ -346,7 +312,7 @@ const withExclusiveWalletLock = async <T>(
     stop?.addEventListener("abort", abort);
     return navigator.locks
       .request(
-        WALLET_WORK_LOCK_NAME,
+        Brows.WALLET_WORK_LOCK_NAME,
         { mode: "exclusive", signal: waiting.signal },
         () => {
           window.clearTimeout(t);
@@ -378,7 +344,6 @@ const withExclusiveWalletLock = async <T>(
     resume();
   }
 };
-
 export const holdWalletWorkForSignOut = (
   wipe: () => Promise<void>,
 ): Promise<void> =>
@@ -389,7 +354,6 @@ export const holdWalletWorkForSignOut = (
         "A payment in another Linky tab is still running. Let it finish or close that tab. Then reload to finish logging out.",
       ),
   );
-
 export const holdWalletWorkForWipe = async <T>(
   wipe: (startRun: () => WipeRun) => Promise<T>,
 ): Promise<T> => {
@@ -415,15 +379,16 @@ export const holdWalletWorkForWipe = async <T>(
     window.removeEventListener("pagehide", onHide);
   }
 };
-
 export const reloadWhenAnotherTabWipes = (reload: () => void): void =>
   window.addEventListener(
     "storage",
     (e) => e.key === EVOLU_WIPE_PENDING_STORAGE_KEY && e.newValue && reload(),
   );
-
 const onErr = (e: Event, reason: unknown, src: string) => {
-  if (isClipboardReadPermissionError(reason) || isBenignFetchAbortError(reason))
+  if (
+    Brows.isClipboardReadPermissionError(reason) ||
+    Brows.isBenignFetchAbortError(reason)
+  )
     return e.preventDefault();
   if (!mounted) failBoot(reason, src);
 };

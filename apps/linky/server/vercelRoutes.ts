@@ -1,6 +1,5 @@
 import { Schema } from "effect";
 import vercelJson from "../vercel.json";
-
 const VercelConfig = Schema.Struct({
   outputDirectory: Schema.String,
   rewrites: Schema.Array(
@@ -15,16 +14,13 @@ const VercelConfig = Schema.Struct({
     }),
   ),
 });
-
 export const vercelConfig = Schema.decodeUnknownSync(VercelConfig)(vercelJson);
 const matchSource = (source: string, p: string) =>
   new RegExp(`^(?:${source})$`).test(p);
-
 export type RouteTarget =
   | { readonly _tag: "Function"; readonly name: string }
   | { readonly _tag: "File"; readonly path: string }
   | { readonly _tag: "NotFound" };
-
 export const routeRequest = (
   pathname: string,
   {
@@ -39,7 +35,6 @@ export const routeRequest = (
   for (const rule of vercelConfig.headers)
     if (matchSource(rule.source, pathname))
       for (const { key, value } of rule.headers) headers.set(key, value);
-
   const fn = pathname.match(/^\/api\/([^/]+)$/)?.[1];
   if (fn !== undefined && functions.has(fn))
     return { target: { _tag: "Function", name: fn }, headers };

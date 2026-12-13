@@ -1,75 +1,60 @@
 // @vitest-environment jsdom
 import { encodeNsec, OutboxJobId, OutboxStore } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
-import {
-  IDENTITY_SECRET_KEYS,
-  makeIdentitySecrets,
-  SecretsNotSaved,
-  type SecretStore,
-} from "@linky-fit/linky-core/platform/identitySecrets";
-import {
-  makeTestAppRegistry,
-  memoryKv,
-  signedInSession,
-  testPlatformPorts,
-} from "@linky-fit/linky-core/testing/appRegistry";
-import { NOSTR_NSEC_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
+import * as Plat from "@linky-fit/linky-core/platform";
+import * as Tst from "@linky-fit/linky-core/testing/index";
 import {
   createSlip39Seed,
   deriveNostrKeysFromSlip39,
-} from "@linky-fit/linky-core/utils/slip39Nostr";
+  NOSTR_NSEC_STORAGE_KEY,
+} from "@linky-fit/linky-core/utils";
 import { Effect, Exit } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { walletWithMove } from "../../test/walletMove";
 import { makeWebLocks } from "../../test/webLocks";
 import { switchStoredIdentity } from "../settings/identity/storedIdentitySwitch";
-import { finishPendingSignOut, wipeDeviceData } from "./deviceData";
-import { linkstrStorage } from "./linkstrStorage";
-import {
-  finishPendingLogout,
-  isLogoutPending,
-  markLogoutPending,
-} from "./logoutWipe.web";
-import { mirroringActiveNsec } from "./pushNsecMirror";
+import { finishPendingSignOut, wipeDeviceData } from "./ports";
+import { linkstrStorage, mirroringActiveNsec } from "./storage";
+import * as Brows from "./browserBoot.web";
 import {
   readBrowserSecretOrFailure,
   strictBrowserSecretStore,
-} from "./secrets.web";
-import { triggerPasswordManagerSeedSave } from "./seedPasswordSave";
-
+} from "./browserStorage.web";
+import { triggerPasswordManagerSeedSave } from "./device";
 vi.mock("./config", () => ({ appConfig: { appVersion: "test" } }));
 vi.mock("./buildInfo", () => ({ appCommit: "0123abc" }));
 const pushCopy = vi.hoisted(() => ({
   clear: vi.fn(async () => {}),
   set: vi.fn<(n: string) => Promise<void>>(async () => {}),
 }));
-vi.mock("./pushNsecStorage.web", () => ({
+vi.mock("./browserStorage.web", async (orig) => ({
+  ...(await orig<typeof import("./browserStorage.web")>()),
   clearStoredPushNsec: pushCopy.clear,
   setStoredPushNsec: pushCopy.set,
 }));
-
 const NSEC = "nsec1signedin";
 const opfs = new Set<string>();
 const idbs = new Set<string>();
 let opfsLocked = false;
 const nsecAtRemove: Array<string | null> = [];
 const signIn = () => {
-  for (const k of IDENTITY_SECRET_KEYS) localStorage.setItem(k, `${k} val`);
+  for (const k of Plat.IDENTITY_SECRET_KEYS)
+    localStorage.setItem(k, `${k} val`);
   localStorage.setItem(NOSTR_NSEC_STORAGE_KEY, NSEC);
 };
 const browserReg = () => {
   const wipeSeed = vi.fn(async () => {});
-  const ports = testPlatformPorts();
+  const ports = Tst.testPlatformPorts();
   return {
     wipeSeed,
-    reg: makeTestAppRegistry({
+    reg: Tst.makeTestAppRegistry({
       ports: {
         ...ports,
         secrets: {
           ...ports.secrets,
-          ...makeIdentitySecrets({
+          ...Plat.makeIdentitySecrets({
             store: mirroringActiveNsec(strictBrowserSecretStore),
-            kv: memoryKv().kv,
+            kv: Tst.memoryKv().kv,
             wipeSeedBoundState: wipeSeed,
           }),
         },
@@ -77,7 +62,6 @@ const browserReg = () => {
     }),
   };
 };
-
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
@@ -123,7 +107,6 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, "locks");
   Reflect.deleteProperty(navigator, "storage");
 });
-
 describe("browser sign-out, logout wipe, secrets, push mirror, linkstr storage, and password manager", () => {
   it("handles sign-out pending marker, rollback, OPFS lock safety, and cross-tab wallet move wait", async () => {
     signIn();
@@ -131,17 +114,15 @@ describe("browser sign-out, logout wipe, secrets, push mirror, linkstr storage, 
     await wipeDeviceData(reg);
     expect([
       pushCopy.clear.mock.calls.length,
-      isLogoutPending(),
+      Brows.isLogoutPending(),
       localStorage.getItem(NOSTR_NSEC_STORAGE_KEY),
       wipeSeed.mock.calls.length,
     ]).toEqual([1, true, NSEC, 0]);
-
     localStorage.clear();
     signIn();
     pushCopy.clear.mockRejectedValueOnce(new Error("blocked"));
     await expect(wipeDeviceData(browserReg().reg)).rejects.toThrow("blocked");
-    expect(isLogoutPending()).toBe(false);
-
+    expect(Brows.isLogoutPending()).toBe(false);
     const origSet = Storage.prototype.setItem;
     const spy = vi
       .spyOn(Storage.prototype, "setItem")
@@ -152,12 +133,13 @@ describe("browser sign-out, logout wipe, secrets, push mirror, linkstr storage, 
       });
     await expect(
       wipeDeviceData(
-        makeTestAppRegistry({ session: signedInSession({ nsec: NSEC }) }),
+        Tst.makeTestAppRegistry({
+          session: Tst.signedInSession({ nsec: NSEC }),
+        }),
       ),
     ).rejects.toThrow("refused the logout");
     spy.mockRestore();
     expect(pushCopy.set).toHaveBeenCalledExactlyOnceWith(NSEC);
-
     vi.useFakeTimers();
     signIn();
     idbs.add("linky-inspector");
@@ -165,19 +147,18 @@ describe("browser sign-out, logout wipe, secrets, push mirror, linkstr storage, 
     await wipeDeviceData(browserReg().reg);
     opfsLocked = true;
     const fail = expect(
-      finishPendingSignOut(testPlatformPorts()),
+      finishPendingSignOut(Tst.testPlatformPorts()),
     ).rejects.toThrow("Close other Linky tabs");
     await vi.advanceTimersByTimeAsync(11_000);
     await fail;
     expect([
-      isLogoutPending(),
+      Brows.isLogoutPending(),
       nsecAtRemove.every((v) => v === null),
-      IDENTITY_SECRET_KEYS.filter((k) => localStorage.getItem(k) !== null),
+      Plat.IDENTITY_SECRET_KEYS.filter((k) => localStorage.getItem(k) !== null),
     ]).toEqual([true, true, []]);
-
     opfsLocked = false;
     vi.useRealTimers();
-    await expect(finishPendingSignOut(testPlatformPorts())).resolves.toBe(
+    await expect(finishPendingSignOut(Tst.testPlatformPorts())).resolves.toBe(
       "restart",
     );
     expect([
@@ -186,16 +167,14 @@ describe("browser sign-out, logout wipe, secrets, push mirror, linkstr storage, 
       localStorage.length,
       sessionStorage.length,
     ]).toEqual([0, 0, 0, 0]);
-
     opfs.add(".linky-anon");
-    await finishPendingLogout();
+    await Brows.finishPendingLogout();
     expect(opfs.size).toBe(1);
-    markLogoutPending();
-    await finishPendingLogout();
+    Brows.markLogoutPending();
+    await Brows.finishPendingLogout();
     expect(opfs.size).toBe(0);
-
     const wallet = walletWithMove();
-    const ports = testPlatformPorts();
+    const ports = Tst.testPlatformPorts();
     await expect(
       finishPendingSignOut({
         ...ports,
@@ -216,7 +195,6 @@ describe("browser sign-out, logout wipe, secrets, push mirror, linkstr storage, 
     await moving;
     await vi.waitFor(() => expect(wallet.restart).toHaveBeenCalledOnce());
   });
-
   it("enforces push mirror ordering, strict secrets/outbox writes, and password manager seeds", async () => {
     const order: string[] = [];
     const mirrored: string[] = [];
@@ -226,7 +204,7 @@ describe("browser sign-out, logout wipe, secrets, push mirror, linkstr storage, 
     );
     const mem = (init: Record<string, string> = {}, drop = false) => {
       const items = new Map(Object.entries(init));
-      const store: SecretStore = {
+      const store: Plat.SecretStore = {
         read: async (k) => items.get(k) ?? null,
         writeSet: async (entries) => {
           order.push(`write:${Object.keys(entries).join(",")}`);
@@ -258,7 +236,7 @@ describe("browser sign-out, logout wipe, secrets, push mirror, linkstr storage, 
     await expect(
       switchStoredIdentity(
         mirroringActiveNsec(dropped.store),
-        memoryKv().kv,
+        Tst.memoryKv().kv,
         {
           nsec: encodeNsec(makeIdentity().secretKey),
           source: "custom",
@@ -267,12 +245,11 @@ describe("browser sign-out, logout wipe, secrets, push mirror, linkstr storage, 
         },
         async () => true,
       ),
-    ).rejects.toBeInstanceOf(SecretsNotSaved);
+    ).rejects.toBeInstanceOf(Plat.SecretsNotSaved);
     expect([
       dropped.items.get(NOSTR_NSEC_STORAGE_KEY),
       mirrored.at(-1),
     ]).toEqual([kept, kept]);
-
     for (const m of ["getItem", "setItem", "removeItem"] as const) {
       const s = vi.spyOn(Storage.prototype, m).mockImplementation(() => {
         throw new DOMException("Refused", "SecurityError");
@@ -287,7 +264,7 @@ describe("browser sign-out, logout wipe, secrets, push mirror, linkstr storage, 
       } else if (m === "setItem") {
         await expect(
           strictBrowserSecretStore.writeSet({ [NOSTR_NSEC_STORAGE_KEY]: "n" }),
-        ).rejects.toEqual(new SecretsNotSaved([NOSTR_NSEC_STORAGE_KEY]));
+        ).rejects.toEqual(new Plat.SecretsNotSaved([NOSTR_NSEC_STORAGE_KEY]));
         const outbox = Effect.gen(function* () {
           yield* (yield* OutboxStore).remove(OutboxJobId.make("job"));
         }).pipe(
@@ -302,7 +279,6 @@ describe("browser sign-out, logout wipe, secrets, push mirror, linkstr storage, 
         ).rejects.toThrow("did not remove");
       s.mockRestore();
     }
-
     const vault = new Map<
       string,
       { id: string; name: string; password: string }

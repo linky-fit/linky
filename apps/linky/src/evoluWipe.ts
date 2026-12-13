@@ -1,28 +1,22 @@
 import { appOwnerFromMnemonic } from "@linky-fit/linksync";
-import {
-  markAwaitingFirstHydration,
-  openLinkyEvolu,
-  toEvoluTransports,
-  type EvoluRun,
-} from "@linky-fit/linksync/evolu";
+import * as Evolu from "@linky-fit/linksync/evolu";
 import {
   EVOLU_WIPE_PENDING_STORAGE_KEY,
   readPendingEvoluWipe,
-} from "@linky-fit/linky-core/lib/evoluWipe";
-import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
-import type { SessionState } from "@linky-fit/linky-core/platform/session";
-import { createEvoluRun } from "./platform/evoluRun";
-
+} from "@linky-fit/linky-core/lib/migrations";
+import type {
+  KeyValuePort,
+  SessionState,
+} from "@linky-fit/linky-core/platform";
+import { createEvoluRun } from "./platform/storage";
 export interface WipeRun {
-  readonly run: EvoluRun;
+  readonly run: Evolu.EvoluRun;
   readonly bound: <T>(work: Promise<T>, step: "open" | "delete") => Promise<T>;
 }
-
 const unboundedRun = (): WipeRun => ({
   run: createEvoluRun(),
   bound: (w) => w,
 });
-
 export const finishPendingEvoluWipe = async (
   kv: KeyValuePort,
   session: SessionState,
@@ -42,7 +36,7 @@ export const finishPendingEvoluWipe = async (
   const stillPending = () => readPendingEvoluWipe(kv)?.token === pending.token;
   const { run, bound } = startRun();
   const evolu = await bound(
-    openLinkyEvolu(run, {
+    Evolu.openLinkyEvolu(run, {
       mnemonic,
       relayUrls: [],
       memoryOnly: false,
@@ -52,8 +46,8 @@ export const finishPendingEvoluWipe = async (
     }),
     "open",
   );
-  if (toEvoluTransports(relayUrls).length > 0)
-    markAwaitingFirstHydration(
+  if (Evolu.toEvoluTransports(relayUrls).length > 0)
+    Evolu.markAwaitingFirstHydration(
       {
         getItem: kv.getItem,
         removeItem: kv.removeItem,

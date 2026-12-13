@@ -1,12 +1,16 @@
 import { expect, type Page } from "@playwright/test";
 import { Schema } from "effect";
-import { readBalanceSat, relaunchApp } from "../e2e/helpers/appState";
-import { addContactByNpub } from "../e2e/helpers/contacts";
-import { visible } from "../e2e/helpers/expoAccounts";
-import { shardRows } from "../e2e/helpers/linkyHooks";
-import { enterAmount, test } from "../e2e/helpers/recurringPayments";
-import { openRoute } from "../e2e/helpers/routes";
-import { topUp } from "../e2e/helpers/wallet";
+import {
+  addContactByNpub,
+  enterAmount,
+  openRoute,
+  readBalanceSat,
+  relaunchApp,
+  shardRows,
+  test,
+  topUp,
+  visible,
+} from "../e2e/helpers";
 import { median, throttleCpu, writeBenchResult } from "./helpers";
 
 const HISTORY = Number(process.env.BENCH_HISTORY_SENDS ?? 300);

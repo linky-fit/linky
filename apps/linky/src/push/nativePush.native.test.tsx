@@ -1,15 +1,9 @@
-import {
-  decodeWrapForIdentity,
-  encodeNpub,
-  encodeNsec,
-  verifyPushOwnershipProof,
-} from "@linky-fit/linkstr";
+import * as Lstr from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
-import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
+import { formatShortNpub } from "@linky-fit/linky-core/utils";
 import { Result } from "effect";
 import { wrapEvent } from "nostr-tools/nip59";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 const SERVER = "https://push.example";
 const WRAP_ID = "a".repeat(64);
 const phone = vi.hoisted(
@@ -37,7 +31,6 @@ const phone = vi.hoisted(
     task: null,
   }),
 );
-
 vi.mock("react-native", () => ({
   AppState: {
     get currentState() {
@@ -81,15 +74,18 @@ vi.mock("../platform/config", () => ({
   pushServerUrl: "https://push.example",
   appConfig: { nostrRelays: { allowInsecureLocalhostRelays: false } },
 }));
-vi.mock("../platform/deviceLanguage", () => ({ deviceLanguage: () => "en" }));
-vi.mock("../platform/deviceStorage.native", () => ({
+vi.mock("../platform/device.native", () => ({
+  deviceLanguage: () => "en",
+  takeUpdateOnNextRestart: () => {},
+}));
+vi.mock("../platform/nativeLowLevel.native", () => ({
   deviceKv: {
     getItem: (k: string) => phone.items.get(k) ?? null,
     setItem: (k: string, v: string) => void phone.items.set(k, v),
     removeItem: (k: string) => void phone.items.delete(k),
   },
 }));
-vi.mock("../platform/secretStore.native", () => ({
+vi.mock("../platform/storage.native", () => ({
   deviceSecretStore: { read: async () => phone.nsec },
 }));
 vi.mock("./notificationContextFile.native", () => ({
@@ -99,25 +95,25 @@ vi.mock("@linky-fit/linkstr", async (orig) => ({
   ...(await orig<typeof import("@linky-fit/linkstr")>()),
   runLinkstr: async () => phone.fetched,
 }));
-vi.mock("@linky-fit/linky-core/inspector/inspector", () => ({
+vi.mock("@linky-fit/linky-core/inspector", () => ({
   getInspectorEmissionEnabled: () => false,
 }));
-
 import {
   nativePushOps,
   registerNativePushNotifications,
-} from "./nativePush.native";
+  startPushedNotificationTask,
+} from "./pushPlatform.native";
 import "./notificationService/entry";
 import { installTextCodec } from "./notificationService/textCodec";
-import { contactNamesOf, type NotificationContext } from "./pushedNotification";
-import { startPushedNotificationTask } from "./pushedNotificationTask.native";
-import { unregisterOnServer } from "./pushServer";
-
+import {
+  contactNamesOf,
+  type NotificationContext,
+  unregisterOnServer,
+} from "./pushShared";
 startPushedNotificationTask();
-
 const me = makeIdentity();
 const peer = makeIdentity();
-const NSEC = encodeNsec(me.secretKey);
+const NSEC = Lstr.encodeNsec(me.secretKey);
 const rawWrap = JSON.parse(
   JSON.stringify(
     wrapEvent(
@@ -133,7 +129,7 @@ const rawWrap = JSON.parse(
     ),
   ),
 );
-const decodedWrap = decodeWrapForIdentity(rawWrap, me.secretKey);
+const decodedWrap = Lstr.decodeWrapForIdentity(rawWrap, me.secretKey);
 const ctx = (
   names: Record<string, string> = {},
   blocked: string[] = [],
@@ -150,7 +146,6 @@ const asRec = (v: unknown): Record<string, unknown> =>
     ? Object.fromEntries(Object.entries(v))
     : {};
 let reqs: Array<{ path: string; body: Record<string, unknown> }>;
-
 beforeEach(() => {
   phone.items.clear();
   phone.os = "android";
@@ -180,7 +175,6 @@ beforeEach(() => {
   );
 });
 afterEach(() => vi.unstubAllGlobals());
-
 describe("native push registration, Android task, iOS NSE, protocol, and JSC codec", () => {
   it("registers dataOnly on Android when task active, visible otherwise/iOS, and proves ownership on unregister", async () => {
     expect(await registerNativePushNotifications(NSEC)).toEqual({
@@ -195,7 +189,6 @@ describe("native push registration, Android task, iOS NSE, protocol, and JSC cod
       recipientPubkeys: [me.pubkey],
     });
     await expect(nativePushOps.isEnabled(NSEC)).resolves.toBe(true);
-
     phone.taskRegistered = false;
     await registerNativePushNotifications(NSEC);
     expect(reqs.at(-1)?.body.device).not.toHaveProperty("dataOnly");
@@ -205,7 +198,6 @@ describe("native push registration, Android task, iOS NSE, protocol, and JSC cod
       platform: "expo",
       token: "Tok@p1",
     });
-
     reqs = [];
     expect(
       await unregisterOnServer(SERVER, NSEC, "/native/unsubscribe", {
@@ -213,7 +205,7 @@ describe("native push registration, Android task, iOS NSE, protocol, and JSC cod
       }),
     ).toBe(true);
     const proofs = reqs[1]?.body.proofs;
-    const v = verifyPushOwnershipProof(
+    const v = Lstr.verifyPushOwnershipProof(
       asRec(Array.isArray(proofs) ? proofs[0] : null).event,
     );
     expect(Result.isSuccess(v) && v.success).toMatchObject({
@@ -222,21 +214,19 @@ describe("native push registration, Android task, iOS NSE, protocol, and JSC cod
       event: { pubkey: me.pubkey },
     });
   });
-
   it("decrypts & stacks Android data-only pushes, falls back unfetched, and drops foreign/foreground/disabled/blocked/reminders", async () => {
     const push = {
       type: "nostr_inbox",
       route: "#contacts",
       outerEventId: WRAP_ID,
       recipientPubkey: me.pubkey,
-      recipientNpub: encodeNpub(me.pubkey),
+      recipientNpub: Lstr.encodeNpub(me.pubkey),
       createdAt: 1_754_000_000,
     };
     const recv = (d: Record<string, unknown>) =>
       phone.task?.({
         data: { notification: null, data: { dataString: JSON.stringify(d) } },
       });
-
     await recv(push);
     expect(phone.scheduled[0]).toEqual({
       identifier: WRAP_ID,
@@ -251,7 +241,7 @@ describe("native push registration, Android task, iOS NSE, protocol, and JSC cod
     phone.context = ctx();
     await recv(push);
     expect(phone.scheduled[1]?.content).toMatchObject({
-      title: formatShortNpub(encodeNpub(peer.pubkey)),
+      title: formatShortNpub(Lstr.encodeNpub(peer.pubkey)),
     });
     phone.fetched = null;
     await recv(push);
@@ -260,10 +250,9 @@ describe("native push registration, Android task, iOS NSE, protocol, and JSC cod
       body: "Nová aktivita v Linky",
       data: push,
     });
-
     phone.scheduled.length = 0;
     phone.fetched = decodedWrap;
-    phone.nsec = encodeNsec(makeIdentity().secretKey);
+    phone.nsec = Lstr.encodeNsec(makeIdentity().secretKey);
     await recv(push);
     phone.nsec = NSEC;
     phone.appState = "active";
@@ -282,7 +271,6 @@ describe("native push registration, Android task, iOS NSE, protocol, and JSC cod
     });
     expect(phone.scheduled).toEqual([]);
   });
-
   it("disambiguates contactNamesOf, decrypts/filters in iOS NSE, and round-trips UTF-8 in JSC codec", () => {
     const [j1, j2, petr] = [
       makeIdentity().pubkey,
@@ -290,15 +278,18 @@ describe("native push registration, Android task, iOS NSE, protocol, and JSC cod
       makeIdentity().pubkey,
     ];
     const names = contactNamesOf([
-      { npub: encodeNpub(j1), name: "Jana" },
-      { npub: encodeNpub(j2), name: "Jana" },
-      { npub: encodeNpub(petr), name: "Petr", archivedAtSec: 1_754_000_000 },
+      { npub: Lstr.encodeNpub(j1), name: "Jana" },
+      { npub: Lstr.encodeNpub(j2), name: "Jana" },
+      {
+        npub: Lstr.encodeNpub(petr),
+        name: "Petr",
+        archivedAtSec: 1_754_000_000,
+      },
       { npub: null, name: "No key" },
     ]);
     expect(Object.keys(names).sort()).toEqual([j1, j2].sort());
     expect(names[j1]).toMatch(/^Jana \(npub1/);
     expect(names[j1]).not.toBe(names[j2]);
-
     const fn: unknown = Reflect.get(globalThis, "linkyNotification");
     if (typeof fn !== "function") throw new Error("missing linkyNotification");
     const call = (o: Record<string, unknown> = {}): unknown => {
@@ -319,7 +310,7 @@ describe("native push registration, Android task, iOS NSE, protocol, and JSC cod
       senderPubkey: peer.pubkey,
     });
     expect(call()).toMatchObject({
-      title: formatShortNpub(encodeNpub(peer.pubkey)),
+      title: formatShortNpub(Lstr.encodeNpub(peer.pubkey)),
     });
     for (const bad of [
       { recipientPubkey: peer.pubkey },
@@ -328,7 +319,6 @@ describe("native push registration, Android task, iOS NSE, protocol, and JSC cod
       { context: ctx({}, [peer.pubkey]) },
     ])
       expect(call(bad)).toBeNull();
-
     const platform = { TextEncoder, TextDecoder };
     Object.assign(globalThis, {
       TextEncoder: undefined,

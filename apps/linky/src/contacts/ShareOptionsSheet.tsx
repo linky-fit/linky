@@ -1,77 +1,59 @@
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { ListRow, Sheet, Text, TextField, type IconName } from "@linky-fit/ui";
+import { useTranslation } from "@linky-fit/linky-core/react/misc";
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
+import * as UI from "@linky-fit/ui";
 import { Linking } from "react-native";
-import { useCopyText } from "./clipboard";
-
-export function ShareOptionsSheet({
-  text,
-  onClose,
-}: {
+import { useCopyText } from "./helpers";
+const DRAFTS: ReadonlyArray<readonly [UI.IconName, I18nKey, string]> = [
+  ["MessageCircle", "shareViaWhatsApp", "https://wa.me/?text="],
+  ["MessageCircleMore", "shareViaSms", "sms:?body="],
+  ["Send", "shareViaEmail", "mailto:?body="],
+];
+export function ShareOptionsSheet(p: {
   readonly text: string;
   readonly onClose: () => void;
 }) {
   const { t } = useTranslation();
   const copyText = useCopyText();
-  const body = encodeURIComponent(text);
-  const openDraft = (url: string) => () => {
-    void Linking.openURL(url).catch(() => {});
-    onClose();
+  const body = encodeURIComponent(p.text);
+  const act = (fn: () => void) => () => {
+    fn();
+    p.onClose();
   };
-  const actions: ReadonlyArray<{
-    readonly icon: IconName;
-    readonly label: string;
-    readonly onPress: () => void;
-  }> = [
-    {
-      icon: "MessageCircle",
-      label: t("shareViaWhatsApp"),
-      onPress: openDraft(`https://wa.me/?text=${body}`),
-    },
-    {
-      icon: "MessageCircleMore",
-      label: t("shareViaSms"),
-      onPress: openDraft(`sms:?body=${body}`),
-    },
-    {
-      icon: "Send",
-      label: t("shareViaEmail"),
-      onPress: openDraft(`mailto:?body=${body}`),
-    },
-    {
-      icon: "Copy",
-      label: t("copy"),
-      onPress: () => {
-        void copyText(text);
-        onClose();
-      },
-    },
+  const rows: ReadonlyArray<readonly [UI.IconName, I18nKey, () => void]> = [
+    ...DRAFTS.map(
+      ([ic, k, pfx]) =>
+        [
+          ic,
+          k,
+          act(() => void Linking.openURL(`${pfx}${body}`).catch(() => {})),
+        ] as const,
+    ),
+    ["Copy", "copy", act(() => void copyText(p.text))],
   ];
   return (
-    <Sheet
+    <UI.Sheet
       open
-      onOpenChange={(o) => {
-        if (!o) onClose();
-      }}
+      onOpenChange={(o) => !o && p.onClose()}
       title={t("shareOptionsTitle")}
     >
-      <Text color="$colorMuted">{t("shareOptionsBody")}</Text>
-      <TextField
+      <UI.Text color="$colorMuted">{t("shareOptionsBody")}</UI.Text>
+      <UI.TextField
         multiline
         label={t("shareOptionsPreviewLabel")}
         hideLabel
         readOnly
-        value={text}
+        value={p.text}
       />
-      {actions.map((a) => (
-        <ListRow
-          key={a.label}
+      {rows.map(([icon, k, onPress]) => (
+        <UI.ListRow
+          key={k}
           testID="share-option"
-          icon={a.icon}
-          title={a.label}
+          icon={icon}
+          title={t(k)}
           chevron={false}
-          onPress={a.onPress}
+          onPress={onPress}
         />
       ))}
-    </Sheet>
+    </UI.Sheet>
   );
 }

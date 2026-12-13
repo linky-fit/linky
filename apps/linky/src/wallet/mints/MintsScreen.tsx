@@ -1,1 +1,0 @@
-export { MintsScreen } from "./MintScreen";

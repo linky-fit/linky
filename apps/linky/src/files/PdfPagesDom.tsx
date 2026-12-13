@@ -1,15 +1,12 @@
 "use dom";
-
 import type { DOMProps } from "expo/dom";
 import { useEffect, useRef } from "react";
-import { renderPdfPages } from "../platform/pdfPreview.web";
-
+import { renderPdfPages } from "../platform/browserMedia.web";
 export interface PdfPageImage {
   readonly uri: string;
   readonly width: number;
   readonly height: number;
 }
-
 export default function PdfPagesDom({
   dataUri,
   maxPages,
@@ -30,32 +27,26 @@ export default function PdfPagesDom({
   });
   useEffect(() => {
     let cancelled = false;
+    const worker = {
+      module: () => import("pdfjs-dist/build/pdf.worker.min.mjs"),
+    };
     void fetch(dataUri)
       .then((r) => r.blob())
-      .then((blob) =>
-        renderPdfPages(blob, {
+      .then((b) =>
+        renderPdfPages(b, {
           targetWidth,
           asDataUri: true,
-          worker: {
-            module: () => import("pdfjs-dist/build/pdf.worker.min.mjs"),
-          },
+          worker,
           ...(maxPages === null ? {} : { maxPages }),
         }),
       )
       .then(
-        (pages) => {
-          if (!cancelled)
-            void cb.current.onPages(
-              pages.map((p) => ({
-                uri: p.url,
-                width: p.width,
-                height: p.height,
-              })),
-            );
-        },
-        () => {
-          if (!cancelled) void cb.current.onFailed();
-        },
+        (ps) =>
+          !cancelled &&
+          void cb.current.onPages(
+            ps.map(({ url, width, height }) => ({ uri: url, width, height })),
+          ),
+        () => !cancelled && void cb.current.onFailed(),
       );
     return () => {
       cancelled = true;

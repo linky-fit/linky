@@ -3,36 +3,30 @@ import bundledRelays from "@linky-fit/linky-site/recommended-relays.json";
 import { KeyValueStore } from "@linky-fit/linkshu";
 import {
   makeIdentitySecrets,
+  type PlatformPorts,
+  type SessionState,
+  type WalletPort,
   wipeLinkshuSeedBoundState,
-} from "@linky-fit/linky-core/platform/identitySecrets";
-import type {
-  PlatformPorts,
-  WalletPort,
-} from "@linky-fit/linky-core/platform/ports";
-import type { SessionState } from "@linky-fit/linky-core/platform/session";
+} from "@linky-fit/linky-core/platform";
 import { makeAppRegistry } from "@linky-fit/linky-core/registry";
-import { openSessionEvolu } from "@linky-fit/linky-core/state/session/evolu";
+import { openSessionEvolu } from "@linky-fit/linky-core/state/session";
 import {
   memoryKv,
   signedInSession,
   testPlatformPorts as memPorts,
-} from "@linky-fit/linky-core/testing/appRegistry";
-import { RecommendedRelayLists } from "@linky-fit/linky-core/utils/recommendedRelays";
+} from "@linky-fit/linky-core/testing/index";
+import { RecommendedRelayLists } from "@linky-fit/linky-core/utils";
 import { Layer, Schema } from "effect";
 import type { AtomRegistry } from "effect/reactivity";
 import {
+  browserLeaseLocks,
   localStorageKv,
+  makeLocalStorageKeyValueStore,
+  migrateLegacyCashuLocalState,
   withTabLockIfFree,
 } from "../src/platform/browserStorage.web";
-import {
-  browserLeaseLocks,
-  makeLocalStorageKeyValueStore,
-} from "../src/platform/linkshuStore.web";
-import { migrateLegacyCashuLocalState } from "../src/platform/linkshuStorageMigration.web";
-import { deviceSecretStore } from "../src/platform/secretStore";
-
+import { deviceSecretStore } from "../src/platform/storage";
 export { memoryKv, signedInSession };
-
 export const testPlatformPorts = (
   ov: Partial<PlatformPorts> = {},
 ): PlatformPorts => {

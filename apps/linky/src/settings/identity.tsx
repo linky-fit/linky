@@ -1,63 +1,38 @@
 import * as Linkstr from "@linky-fit/linkstr";
 import * as LR from "@linky-fit/linkstr-react";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { getContactPublicProfile } from "@linky-fit/linky-core/lib/contactProfile";
-import { deriveDefaultProfile } from "@linky-fit/linky-core/lib/derivedProfile";
-import * as KS from "@linky-fit/linky-core/lib/keySwitchProfile";
-import * as PC from "@linky-fit/linky-core/lib/profileCache";
-import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
-import { SecretsNotSaved } from "@linky-fit/linky-core/platform/identitySecrets";
-import { useMessagesCommands } from "@linky-fit/linky-core/react/messages/useMessagesCommands";
-import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
-import { usePushToast } from "@linky-fit/linky-core/react/shell";
-import { useArmedAction } from "@linky-fit/linky-core/react/useArmedAction";
-import { fetchAndCacheProfile } from "@linky-fit/linky-core/react/useLinkstrProfileSync";
-import { useIdentityRepository } from "@linky-fit/linky-core/react/useLinksync";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { contactsOnboardingHasBackedUpKeysAtom } from "@linky-fit/linky-core/state/contacts/onboarding";
-import { myProfileMetadataAtom } from "@linky-fit/linky-core/state/contacts/profiles";
-import * as Relays from "@linky-fit/linky-core/state/messages/relays";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import * as IdState from "@linky-fit/linky-core/state/session/identity";
-import * as Session from "@linky-fit/linky-core/state/session/session";
-import * as K from "@linky-fit/linky-core/utils/constants";
-import * as Fmt from "@linky-fit/linky-core/utils/formatting";
-import { makeNostrRelays } from "@linky-fit/linky-core/utils/nostrRelays";
-import { fetchOwnedLightningAddress } from "@linky-fit/linky-core/utils/npubCashOwnedAddress";
-import { deriveNostrKeysFromSlip39 } from "@linky-fit/linky-core/utils/slip39Nostr";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
+import { reportAppLog } from "@linky-fit/linky-core/inspector";
+import * as LCon from "@linky-fit/linky-core/lib/contacts";
+import { runWrite } from "@linky-fit/linky-core/lib/misc";
+import { SecretsNotSaved } from "@linky-fit/linky-core/platform";
+import { useMessagesCommands } from "@linky-fit/linky-core/react/messages";
+import * as R from "@linky-fit/linky-core/react/misc";
+import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile";
+import {
+  contactsOnboardingHasBackedUpKeysAtom,
+  myProfileMetadataAtom,
+} from "@linky-fit/linky-core/state/contacts";
+import * as Relays from "@linky-fit/linky-core/state/messages";
+import * as SSes from "@linky-fit/linky-core/state/session";
+import * as U from "@linky-fit/linky-core/utils";
 import * as UI from "@linky-fit/ui";
 import { Effect, Exit } from "effect";
 import * as Clipboard from "expo-clipboard";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import * as React from "react";
 import * as Beacon from "../beacon/identityChange";
-import { readClipboardText, useCopyText } from "../contacts/clipboard";
+import { readClipboardText, useCopyText } from "../contacts/helpers";
 import { identitySwitchPause } from "../e2e/identitySwitchPause";
-import * as Links from "../links/forgetInboundLinks";
+import * as Links from "../links/pendingLinks";
 import { AppScreen } from "../navigation/AppScreen";
-import { deviceSecretStore } from "../platform/secretStore";
-import { triggerPasswordManagerSeedSave } from "../platform/seedPasswordSave";
+import { triggerPasswordManagerSeedSave } from "../platform/device";
+import { deviceSecretStore } from "../platform/storage";
 import {
   switchStoredIdentity,
   type SyncedIdentityWrite,
 } from "./identity/storedIdentitySwitch";
-
-const {
-  Avatar,
-  Button,
-  Card,
-  EmptyState,
-  Icon,
-  Pill,
-  Row,
-  SegmentedControl,
-  Sheet,
-  Spinner,
-  Stack,
-  Text,
-} = UI;
+const h = React.createElement;
+const { useEffect, useMemo, useRef, useState } = React;
 const { useAtom, useAtomSet, useAtomValue: useV, useLinkstrCommands } = LR;
+type N = React.ReactNode;
 type Id = { readonly nsec: string; readonly npub: string };
 type Prev = {
   readonly ln: string;
@@ -65,12 +40,11 @@ type Prev = {
   readonly npub: string;
   readonly pic: string | null;
 };
-type Choice = IdState.IdentityProfileSource;
-type Target = IdState.IdentitySwitchTarget;
+type Choice = SSes.IdentityProfileSource;
+type Target = SSes.IdentitySwitchTarget;
 type SwitchCheck = Awaited<
-  ReturnType<typeof KS.checkIdentityForSwitch>
+  ReturnType<typeof LCon.checkIdentityForSwitch>
 >["check"];
-
 const idOf = (nsec: string | null): Id | null => {
   const raw = (nsec ?? "").trim();
   const sk = raw ? Linkstr.decodeNsec(raw) : null;
@@ -80,9 +54,9 @@ const idOf = (nsec: string | null): Id | null => {
 };
 const prevOf = (npub: string, m: Linkstr.ProfileMetadata) => ({
   npub,
-  ln: getContactPublicProfile(npub, m).lnAddress,
-  name: Fmt.getBestNostrName(m),
-  pic: PC.getProfilePictureUrl(m),
+  ln: LCon.getContactPublicProfile(npub, m).lnAddress,
+  name: U.getBestNostrName(m),
+  pic: LCon.getProfilePictureUrl(m),
 });
 const log = (
   tag: string,
@@ -96,6 +70,8 @@ const log = (
     payload,
     ...(pubkey ? { links: { pubkey } } : {}),
   });
+const btn = (label: string, onPress: () => void, p?: UI.ButtonProps) =>
+  h(UI.Button, { onPress, ...p }, label);
 const smBtn = (
   label: string,
   onPress: () => void,
@@ -103,27 +79,25 @@ const smBtn = (
   variant: "secondary" | "danger" | "ghost",
   testID?: string,
   disabled?: boolean,
-) => (
-  <Button
-    size="sm"
-    variant={variant}
-    icon={icon}
-    testID={testID}
-    disabled={disabled}
-    onPress={onPress}
-  >
-    {label}
-  </Button>
-);
-
+) => btn(label, onPress, { size: "sm", variant, icon, testID, disabled });
+const txt = (c: N, p?: React.ComponentProps<typeof UI.Text>) =>
+  h(UI.Text, p ?? null, c);
+const row = (p: React.ComponentProps<typeof UI.Row>, ...c: N[]) =>
+  h(UI.Row, p, ...c);
+const col = (p: React.ComponentProps<typeof UI.Stack>, ...c: N[]) =>
+  h(UI.Stack, p, ...c);
+const card = (p: React.ComponentProps<typeof UI.Card>, ...c: N[]) =>
+  h(UI.Card, { gap: "$md", padding: "$md", ...p }, ...c);
+const scr = (kind: "settingsMasterKeys" | "settingsNostrIdentity", ...c: N[]) =>
+  h(AppScreen, { route: { kind } }, col({ gap: "$lg" }, ...c));
 export function MasterKeysScreen() {
   const ref = UI.useTourTarget("copy-seed");
-  const { t } = useTranslation();
-  const toast = usePushToast();
+  const { t } = R.useTranslation();
+  const toast = R.usePushToast();
   const seed = (
-    Session.sessionSecrets(useV(Session.sessionAtom))?.slip39Seed ?? ""
+    SSes.sessionSecrets(useV(SSes.sessionAtom))?.slip39Seed ?? ""
   ).trim();
-  const npub = useV(Session.currentNpubAtom);
+  const npub = useV(SSes.currentNpubAtom);
   const { effectiveProfileName } = useEffectiveProfile();
   const setBackedUp = useAtomSet(contactsOnboardingHasBackedUpKeysAtom);
   const [vis, setVis] = useState(false);
@@ -142,101 +116,84 @@ export function MasterKeysScreen() {
       displayName: effectiveProfileName ?? npub ?? "",
       password: seed,
     });
-    toast(
-      t(
-        r === "saved"
-          ? "onboardingBackupSaveRequested"
-          : r === "unsupported"
-            ? "onboardingBackupSaveUnavailable"
-            : "onboardingBackupSaveFailed",
-      ),
-    );
+    const key =
+      r === "saved"
+        ? "onboardingBackupSaveRequested"
+        : r === "unsupported"
+          ? "onboardingBackupSaveUnavailable"
+          : "onboardingBackupSaveFailed";
+    toast(t(key));
   };
-  return (
-    <AppScreen route={{ kind: "settingsMasterKeys" }}>
-      <Stack gap="$lg">
-        {ok ? (
-          <Row
-            flexWrap="wrap"
-            rowGap="$xs"
-            columnGap="$lg"
-            padding="$lg"
-            borderRadius="$card"
-            backgroundColor="$surface"
-            testID="seed-words"
-          >
-            {words.map((w, i) => (
-              <Row
-                key={i}
-                flexBasis="40%"
-                flexGrow={1}
-                paddingVertical="$xs"
-                gap="$sm"
-              >
-                <Text
-                  variant="caption"
-                  color="$colorMuted"
-                  minWidth="$iconLg"
-                  textAlign="right"
-                >
-                  {i + 1}
-                </Text>
-                <Text
-                  mono
-                  variant="label"
-                  color={vis ? "$colorStrong" : "$colorMuted"}
-                >
-                  {vis ? w : "****"}
-                </Text>
-              </Row>
-            ))}
-          </Row>
-        ) : (
-          <EmptyState title={t("seedMissing")} />
-        )}
-        <Stack gap="$sm">
-          <Button
-            icon="ShieldCheck"
-            testID="seed-save"
-            disabled={!ok}
-            onPress={() => void saveSeed()}
-          >
-            {t("onboardingBackupSave")}
-          </Button>
-          <Row gap="$sm">
-            <Button
-              flex={1}
-              variant="secondary"
-              icon={vis ? "EyeOff" : "Eye"}
-              testID="seed-toggle"
-              disabled={!ok}
-              onPress={() => setVis((v) => !v)}
-            >
-              {t(vis ? "masterKeysHide" : "masterKeysShow")}
-            </Button>
-            <Button
-              flex={1}
-              variant="secondary"
-              icon="Copy"
-              testID="seed-copy"
-              ref={ref}
-              disabled={!ok}
-              onPress={() => void copySeed()}
-            >
-              {t("copy")}
-            </Button>
-          </Row>
-        </Stack>
-      </Stack>
-    </AppScreen>
+  const wordRow = (w: string, i: number) =>
+    row(
+      {
+        key: i,
+        flexBasis: "40%",
+        flexGrow: 1,
+        paddingVertical: "$xs",
+        gap: "$sm",
+      },
+      txt(i + 1, {
+        variant: "caption",
+        color: "$colorMuted",
+        minWidth: "$iconLg",
+        textAlign: "right",
+      }),
+      txt(vis ? w : "****", {
+        mono: true,
+        variant: "label",
+        color: vis ? "$colorStrong" : "$colorMuted",
+      }),
+    );
+  const grid = row(
+    {
+      flexWrap: "wrap",
+      rowGap: "$xs",
+      columnGap: "$lg",
+      padding: "$lg",
+      borderRadius: "$card",
+      backgroundColor: "$surface",
+      testID: "seed-words",
+    },
+    ...words.map(wordRow),
+  );
+  const visLbl = t(vis ? "masterKeysHide" : "masterKeysShow");
+  return scr(
+    "settingsMasterKeys",
+    ok ? grid : h(UI.EmptyState, { title: t("seedMissing") }),
+    col(
+      { gap: "$sm" },
+      btn(t("onboardingBackupSave"), () => void saveSeed(), {
+        icon: "ShieldCheck",
+        testID: "seed-save",
+        disabled: !ok,
+      }),
+      row(
+        { gap: "$sm" },
+        btn(visLbl, () => setVis((v) => !v), {
+          flex: 1,
+          variant: "secondary",
+          icon: vis ? "EyeOff" : "Eye",
+          testID: "seed-toggle",
+          disabled: !ok,
+        }),
+        btn(t("copy"), () => void copySeed(), {
+          flex: 1,
+          variant: "secondary",
+          icon: "Copy",
+          testID: "seed-copy",
+          ref,
+          disabled: !ok,
+        }),
+      ),
+    ),
   );
 }
-
 function ChoiceSheet(p: {
-  pending: IdState.PendingIdentitySwitch;
+  pending: SSes.PendingIdentitySwitch;
   onAns: (s: Choice | null) => Promise<void>;
 }) {
-  const { t } = useTranslation();
+  const { t } = R.useTranslation();
   const [okBusy, setOkBusy] = useState(false);
   const [src, setSrc] = useState<Choice>("linky");
   const busy = okBusy || p.pending.phase === "switching";
@@ -246,178 +203,163 @@ function ChoiceSheet(p: {
       : null;
   const pv =
     p.pending.phase === "choosing"
-      ? KS.profileForIdentitySwitch({
+      ? LCon.profileForIdentitySwitch({
           lightningAddress: p.pending.lightningAddress,
           linkyProfile: p.pending.linkyProfile,
           nostrProfile: np,
           source: src,
         })
       : null;
-  const sn = Fmt.formatShortNpub(p.pending.npub);
-  const name = (pv && Fmt.getBestNostrName(pv)) ?? sn;
+  const sn = U.formatShortNpub(p.pending.npub);
+  const name = (pv && U.getBestNostrName(pv)) ?? sn;
   const confirm = () => {
     setOkBusy(true);
     void p.onAns(src).finally(() => setOkBusy(false));
   };
   const cancel = () => void p.onAns(null);
-  const line = (icon: UI.IconName, v: string | undefined, muted?: boolean) => (
-    <Row alignItems="center" gap="$sm">
-      <Icon name={icon} size="sm" color="$colorMuted" />
-      <Text
-        variant="caption"
-        flex={1}
-        numberOfLines={1}
-        color={muted ? "$colorMuted" : "$color"}
-      >
-        {v}
-      </Text>
-    </Row>
-  );
+  const line = (icon: UI.IconName, v: string | undefined, muted?: boolean) =>
+    row(
+      { alignItems: "center", gap: "$sm" },
+      h(UI.Icon, { name: icon, size: "sm", color: "$colorMuted" }),
+      txt(v, {
+        variant: "caption",
+        flex: 1,
+        numberOfLines: 1,
+        color: muted ? "$colorMuted" : "$color",
+      }),
+    );
   const title = t("identityProfileChoiceTitle");
   const opts: { value: Choice; label: string }[] = [
     { value: "linky", label: t("identityProfileUseLinky") },
     { value: "nostr", label: t("identityProfileUseNostr") },
   ];
-  return (
-    <Sheet open onOpenChange={(o) => !o && !busy && cancel()} title={title}>
-      <Stack gap="$lg" testID="identity-profile-choice">
-        {pv ? (
-          <>
-            <Text variant="body" color="$colorSubtle">
-              {t(
-                np
-                  ? "identityProfileChoiceFound"
-                  : "identityProfileChoiceUnchecked",
-              )}
-            </Text>
-            {np && (
-              <SegmentedControl
-                accessibilityLabel={title}
-                value={src}
-                onValueChange={setSrc}
-                options={opts}
-              />
-            )}
-            <Card
-              backgroundColor="$surfaceRaised"
-              gap="$md"
-              padding="$md"
-              testID="identity-profile-preview"
-            >
-              <Row>
-                <Avatar
-                  name={name}
-                  size="lg"
-                  uri={PC.getProfilePictureUrl(pv) ?? undefined}
-                />
-                <Stack flex={1} minWidth={0} gap="$xs">
-                  <Text variant="heading" numberOfLines={1}>
-                    {name}
-                  </Text>
-                  <Text
-                    variant="caption"
-                    mono
-                    color="$colorMuted"
-                    numberOfLines={1}
-                  >
-                    {sn}
-                  </Text>
-                </Stack>
-              </Row>
-              {pv.about && <Text variant="body">{pv.about}</Text>}
-              {line("Zap", pv.lud16)}
-              {line(
-                "ShieldCheck",
-                pv.nip05 ?? t("identityProfileNoHandle"),
-                !pv.nip05,
-              )}
-            </Card>
-            {np && (
-              <Text variant="caption" color="$colorMuted">
-                {t("identityProfileAddressNote")}
-              </Text>
-            )}
-            <Button
-              loading={okBusy}
-              testID="identity-profile-confirm"
-              onPress={confirm}
-            >
-              {t("identityProfileConfirm")}
-            </Button>
-          </>
-        ) : (
-          <Row alignItems="center" gap="$sm" paddingVertical="$lg">
-            <Spinner />
-            <Text variant="body" color="$colorSubtle" flex={1}>
-              {t(
-                p.pending.phase === "checking"
-                  ? "identityProfileChecking"
-                  : "identityProfileSwitching",
-              )}
-            </Text>
-          </Row>
-        )}
-        <Button variant="secondary" disabled={busy} onPress={cancel}>
-          {t("identityProfileCancel")}
-        </Button>
-      </Stack>
-    </Sheet>
+  const body = pv
+    ? h(
+        React.Fragment,
+        null,
+        txt(
+          t(
+            np
+              ? "identityProfileChoiceFound"
+              : "identityProfileChoiceUnchecked",
+          ),
+          { variant: "body", color: "$colorSubtle" },
+        ),
+        np && (
+          <UI.SegmentedControl
+            accessibilityLabel={title}
+            value={src}
+            onValueChange={setSrc}
+            options={opts}
+          />
+        ),
+        card(
+          {
+            backgroundColor: "$surfaceRaised",
+            testID: "identity-profile-preview",
+          },
+          row(
+            {},
+            h(UI.Avatar, {
+              name,
+              size: "lg",
+              uri: LCon.getProfilePictureUrl(pv) ?? undefined,
+            }),
+            col(
+              { flex: 1, minWidth: 0, gap: "$xs" },
+              txt(name, { variant: "heading", numberOfLines: 1 }),
+              txt(sn, {
+                variant: "caption",
+                mono: true,
+                color: "$colorMuted",
+                numberOfLines: 1,
+              }),
+            ),
+          ),
+          pv.about && txt(pv.about, { variant: "body" }),
+          line("Zap", pv.lud16),
+          line(
+            "ShieldCheck",
+            pv.nip05 ?? t("identityProfileNoHandle"),
+            !pv.nip05,
+          ),
+        ),
+        np &&
+          txt(t("identityProfileAddressNote"), {
+            variant: "caption",
+            color: "$colorMuted",
+          }),
+        btn(t("identityProfileConfirm"), confirm, {
+          loading: okBusy,
+          testID: "identity-profile-confirm",
+        }),
+      )
+    : row(
+        { alignItems: "center", gap: "$sm", paddingVertical: "$lg" },
+        h(UI.Spinner),
+        txt(
+          t(
+            p.pending.phase === "checking"
+              ? "identityProfileChecking"
+              : "identityProfileSwitching",
+          ),
+          { variant: "body", color: "$colorSubtle", flex: 1 },
+        ),
+      );
+  return h(
+    UI.Sheet,
+    { open: true, onOpenChange: (o) => !o && !busy && cancel(), title },
+    col(
+      { gap: "$lg", testID: "identity-profile-choice" },
+      body,
+      btn(t("identityProfileCancel"), cancel, {
+        variant: "secondary",
+        disabled: busy,
+      }),
+    ),
   );
 }
-
-function IdHead({ pv, actions }: { pv: Prev; actions?: ReactNode }) {
+function IdHead({ pv, actions }: { pv: Prev; actions?: N }) {
   const copy = useCopyText();
-  const { t } = useTranslation();
-  const cp = (lbl: string, val: string, shown: string) => (
-    <Button
-      variant="ghost"
-      size="sm"
-      icon="Copy"
-      maxWidth="100%"
-      accessibilityLabel={lbl}
-      onPress={() => void copy(val)}
-    >
-      {shown}
-    </Button>
-  );
-  return (
-    <Row gap="$md" alignItems="flex-start">
-      <Avatar name={pv.name} uri={pv.pic ?? undefined} />
-      <Stack flex={1} minWidth={0} gap="$xs" alignItems="flex-start">
-        <Text variant="heading" numberOfLines={1}>
-          {pv.name}
-        </Text>
-        {pv.ln
-          ? cp(
-              t("lightningAddress"),
-              pv.ln,
-              Fmt.formatShortLightningAddress(pv.ln),
-            )
-          : null}
-        {cp(`${t("copy")} ${t("npub")}`, pv.npub, Fmt.formatShortNpub(pv.npub))}
-        {actions}
-      </Stack>
-    </Row>
+  const { t } = R.useTranslation();
+  const cp = (lbl: string, val: string, shown: string) =>
+    btn(shown, () => void copy(val), {
+      variant: "ghost",
+      size: "sm",
+      icon: "Copy",
+      maxWidth: "100%",
+      accessibilityLabel: lbl,
+    });
+  const lnVal = pv.ln ? U.formatShortLightningAddress(pv.ln) : "";
+  return row(
+    { gap: "$md", alignItems: "flex-start" },
+    h(UI.Avatar, { name: pv.name, uri: pv.pic ?? undefined }),
+    col(
+      { flex: 1, minWidth: 0, gap: "$xs", alignItems: "flex-start" },
+      txt(pv.name, { variant: "heading", numberOfLines: 1 }),
+      pv.ln && cp(t("lightningAddress"), pv.ln, lnVal),
+      cp(`${t("copy")} ${t("npub")}`, pv.npub, U.formatShortNpub(pv.npub)),
+      actions,
+    ),
   );
 }
-
 const usePreview = (npub: string | null): Prev | null => {
-  const { lang } = useTranslation();
-  const { kv } = useV(platformAtom);
+  const { lang } = R.useTranslation();
+  const { kv } = useV(SSes.platformAtom);
   const { fetchProfile } = useLinkstrCommands();
   const [got, setGot] = useState<ReturnType<typeof prevOf> | null>(null);
   useEffect(() => {
     if (!npub) return;
     let dead = false;
-    void fetchAndCacheProfile(kv, fetchProfile, npub).then(
+    void R.fetchAndCacheProfile(kv, fetchProfile, npub).then(
       (m) => !dead && m && setGot(prevOf(npub, m)),
     );
     return () => void (dead = true);
   }, [fetchProfile, kv, npub]);
   return useMemo(() => {
     if (!npub) return null;
-    const def = deriveDefaultProfile(npub, lang);
-    const cached = PC.loadCachedProfile(kv, npub)?.metadata;
+    const def = LCon.deriveDefaultProfile(npub, lang);
+    const cached = LCon.loadCachedProfile(kv, npub)?.metadata;
     const k = got?.npub === npub ? got : cached ? prevOf(npub, cached) : null;
     return {
       ln: k?.ln || def.lnAddress,
@@ -427,48 +369,43 @@ const usePreview = (npub: string | null): Prev | null => {
     };
   }, [got, kv, lang, npub]);
 };
-
 export function NostrIdentityScreen() {
-  const { t } = useTranslation();
-  const toast = usePushToast();
-  const { kv, config: cfg, lifecycle } = useV(platformAtom);
-  const sec = Session.sessionSecrets(useV(Session.sessionAtom));
-  const [curNsec, seed] = [
-    (sec?.nsec ?? "").trim(),
-    (sec?.slip39Seed ?? "").trim(),
-  ];
-  const curNpub = useV(Session.currentNpubAtom);
-  const src = useV(IdState.nostrIdentitySourceAtom);
-  const [pending, setPending] = useAtom(IdState.pendingIdentitySwitchAtom);
+  const { t } = R.useTranslation();
+  const toast = R.usePushToast();
+  const { kv, config: cfg, lifecycle } = useV(SSes.platformAtom);
+  const sec = SSes.sessionSecrets(useV(SSes.sessionAtom));
+  const curNsec = (sec?.nsec ?? "").trim();
+  const seed = (sec?.slip39Seed ?? "").trim();
+  const curNpub = useV(SSes.currentNpubAtom);
+  const src = useV(SSes.nostrIdentitySourceAtom);
+  const [pending, setPending] = useAtom(SSes.pendingIdentitySwitchAtom);
   const myProf = useV(myProfileMetadataAtom);
   const relayUrls = useV(Relays.nostrRelayUrlsAtom);
   const rec = useV(Relays.recommendedRelaysAtom);
   const { fetchProfile } = useLinkstrCommands();
-  const idRepo = useIdentityRepository();
+  const idRepo = R.useIdentityRepository();
   const msgs = useMessagesCommands();
   const prof = useEffectiveProfile();
   const [derived, setDerived] = useState<Id | null>(null);
   const [attached, setAttached] = useState<Id | null>(null);
   const [busy, setBusy] = useState(false);
   const cancelRef = useRef<(() => void) | null>(null);
-  const nsecArm = useArmedAction(() => toast(t("sensitiveActionArmedHint")));
-  const derArm = useArmedAction(() => toast(t("defaultIdentityArmedHint")));
-  const remArm = useArmedAction(() => toast(t("deleteArmedHint")));
-
+  const nsecArm = R.useArmedAction(() => toast(t("sensitiveActionArmedHint")));
+  const derArm = R.useArmedAction(() => toast(t("defaultIdentityArmedHint")));
+  const remArm = R.useArmedAction(() => toast(t("deleteArmedHint")));
   useEffect(() => {
     let dead = false;
-    void deriveNostrKeysFromSlip39(seed).then(
+    void U.deriveNostrKeysFromSlip39(seed).then(
       (k) => !dead && setDerived(k ? idOf(k.nsec) : null),
     );
     void deviceSecretStore
-      .read(K.NOSTR_ATTACHED_NSEC_STORAGE_KEY)
+      .read(U.NOSTR_ATTACHED_NSEC_STORAGE_KEY)
       .then((n) => !dead && setAttached(idOf(n)));
     return () => void (dead = true);
   }, [seed]);
-
   const publishNew = async (next: Id, meta: Linkstr.ProfileMetadata) => {
     const sk = Linkstr.decodeNsec(next.nsec);
-    const nr = makeNostrRelays(cfg.nostrRelays);
+    const nr = U.makeNostrRelays(cfg.nostrRelays);
     const relays = nr
       .withRecommendedNostrRelays(relayUrls, rec)
       .filter(nr.isRelayUrl);
@@ -495,10 +432,9 @@ export function NostrIdentityScreen() {
         : "No relay took the profile of the identity being switched to",
       { npub: next.npub, relays: relays.length },
     );
-    if (ok) PC.saveCachedProfile(kv, next.npub, meta, nowSeconds());
+    if (ok) LCon.saveCachedProfile(kv, next.npub, meta, U.nowSeconds());
     return ok;
   };
-
   const applySwitch = async (
     next: Id,
     target: Target,
@@ -507,7 +443,7 @@ export function NostrIdentityScreen() {
     linkyProfile: Linkstr.ProfileMetadata,
     choice: Choice,
   ) => {
-    const meta = KS.profileForIdentitySwitch({
+    const meta = LCon.profileForIdentitySwitch({
       lightningAddress,
       linkyProfile,
       nostrProfile: check.kind === "found" ? check.metadata : null,
@@ -555,14 +491,14 @@ export function NostrIdentityScreen() {
           { error },
         );
         toast(
-          `${t("errorPrefix")}: ${getUnknownErrorMessage(error, "unknown")}`,
+          `${t("errorPrefix")}: ${U.getUnknownErrorMessage(error, "unknown")}`,
         );
         return false;
       });
       if (!stored) {
         if (beaconBegan) Beacon.identityChangeAbandoned();
         const cur = await deviceSecretStore
-          .read(K.NOSTR_NSEC_STORAGE_KEY)
+          .read(U.NOSTR_NSEC_STORAGE_KEY)
           .catch(() => next.nsec);
         if (cur !== next.nsec) Links.keepCachedLinkAtNextStart(kv);
         return;
@@ -578,7 +514,6 @@ export function NostrIdentityScreen() {
       setPending(null);
     }
   };
-
   const startSwitch = async (nsec: string, target: Target, choose: boolean) => {
     const next = idOf(nsec);
     const sk = next ? Linkstr.decodeNsec(next.nsec) : null;
@@ -587,17 +522,17 @@ export function NostrIdentityScreen() {
     const pubkey = Linkstr.derivePubkey(sk);
     const linkyProfile =
       myProf ??
-      (curNpub ? PC.loadCachedProfile(kv, curNpub)?.metadata : null) ??
+      (curNpub ? LCon.loadCachedProfile(kv, curNpub)?.metadata : null) ??
       new Linkstr.ProfileMetadata({});
     const cancelled = new Promise<null>((r) => {
       cancelRef.current = () => r(null);
     });
     setPending({ phase: "checking", npub: next.npub, pubkey, target });
     const got = await Promise.race([
-      KS.checkIdentityForSwitch({
+      LCon.checkIdentityForSwitch({
         fetchProfile,
         lookupOwnedAddress: () =>
-          fetchOwnedLightningAddress(cfg.npubCash.serverUrl, sk),
+          U.fetchOwnedLightningAddress(cfg.npubCash.serverUrl, sk),
         npub: next.npub,
         pubkey,
         target,
@@ -609,13 +544,14 @@ export function NostrIdentityScreen() {
     const { check, lightningAddress } = got;
     if (check.kind === "none" || (check.kind === "found" && !choose)) {
       setPending({ phase: "switching", npub: next.npub, pubkey, target });
+      const ch = check.kind === "found" ? "nostr" : "linky";
       return applySwitch(
         next,
         target,
         check,
         lightningAddress,
         linkyProfile,
-        check.kind === "found" ? "nostr" : "linky",
+        ch,
       );
     }
     setPending({
@@ -629,7 +565,6 @@ export function NostrIdentityScreen() {
       target,
     });
   };
-
   const runBusy = (work: () => Promise<void>) =>
     busy
       ? Promise.resolve()
@@ -662,19 +597,13 @@ export function NostrIdentityScreen() {
       applySwitch(next, target, check, lightningAddress, linkyProfile, choice),
     );
   };
-
   const isCustom = src === "custom";
   const npub = curNpub ?? "";
   const otherPv = usePreview((isCustom ? derived : attached)?.npub ?? null);
   const copyNsec = async () => {
-    if (curNsec)
-      toast(
-        t(
-          (await Clipboard.setStringAsync(curNsec).catch(() => false))
-            ? "nostrKeysCopied"
-            : "copyFailed",
-        ),
-      );
+    if (!curNsec) return;
+    const ok = await Clipboard.setStringAsync(curNsec).catch(() => false);
+    toast(t(ok ? "nostrKeysCopied" : "copyFailed"));
   };
   const pasteCustom = () =>
     void runBusy(async () => {
@@ -685,7 +614,7 @@ export function NostrIdentityScreen() {
     });
   const remAtt = async () => {
     if (!attached || attached.nsec === curNsec) return;
-    await deviceSecretStore.remove(K.NOSTR_ATTACHED_NSEC_STORAGE_KEY);
+    await deviceSecretStore.remove(U.NOSTR_ATTACHED_NSEC_STORAGE_KEY);
     setAttached(null);
     log(
       "identitySwitch.attachedRemoved",
@@ -699,7 +628,7 @@ export function NostrIdentityScreen() {
     });
   const curPv: Prev = {
     ln: prof.effectiveMyLightningAddress ?? "",
-    name: prof.effectiveProfileName || Fmt.formatShortNpub(npub),
+    name: prof.effectiveProfileName || U.formatShortNpub(npub),
     npub,
     pic: prof.effectiveProfilePicture,
   };
@@ -719,80 +648,72 @@ export function NostrIdentityScreen() {
     "switch-to-derived-identity",
     busy || !derived || derived.nsec === curNsec,
   );
-  const attAct = (
-    <Row gap="$sm" flexWrap="wrap">
-      {smBtn(
-        t("nostrIdentitySwitchTo"),
-        swTo(attached, "custom"),
-        "Repeat",
-        "secondary",
-        "switch-to-attached-identity",
-        busy,
-      )}
-      {smBtn(
-        t("nostrIdentityRemove"),
-        () => remArm.confirm(() => void remAtt()),
-        "Trash2",
-        remArm.armed ? "danger" : "ghost",
-        "remove-attached-identity",
-      )}
-    </Row>
+  const attAct = row(
+    { gap: "$sm", flexWrap: "wrap" },
+    smBtn(
+      t("nostrIdentitySwitchTo"),
+      swTo(attached, "custom"),
+      "Repeat",
+      "secondary",
+      "switch-to-attached-identity",
+      busy,
+    ),
+    smBtn(
+      t("nostrIdentityRemove"),
+      () => remArm.confirm(() => void remAtt()),
+      "Trash2",
+      remArm.armed ? "danger" : "ghost",
+      "remove-attached-identity",
+    ),
   );
-  return (
-    <AppScreen route={{ kind: "settingsNostrIdentity" }}>
-      <Stack gap="$lg">
-        <Text color="$colorSubtle">
-          {t(
-            isCustom ? "nostrIdentityUsingCustom" : "nostrIdentityUsingDerived",
-          )}
-        </Text>
-        <Card
-          gap="$md"
-          padding="$md"
-          backgroundColor="$accentSoft"
-          testID="nostr-identity-current"
-        >
-          <Row gap="$sm" alignItems="center">
-            <Text variant="label" color="$colorMuted" flex={1}>
-              {t(
-                isCustom
-                  ? "nostrIdentityCustomTitle"
-                  : "nostrIdentityDerivedTitle",
-              )}
-            </Text>
-            <Pill size="sm" tone="accent" label={t("nostrIdentityInUse")} />
-          </Row>
-          <IdHead pv={curPv} actions={copyAct} />
-        </Card>
-        <Card gap="$md" padding="$md" testID="nostr-identity-other">
-          <Text variant="label" color="$colorMuted">
-            {t(
-              isCustom
-                ? "nostrIdentityDerivedTitle"
-                : "nostrIdentityCustomTitle",
-            )}
-          </Text>
-          {otherPv ? (
-            <IdHead pv={otherPv} actions={isCustom ? derAct : attAct} />
-          ) : (
-            <>
-              <Text variant="caption" color="$colorMuted">
-                {t("nostrIdentityCustomHint")}
-              </Text>
-              <Button
-                variant="secondary"
-                icon="ClipboardPaste"
-                testID="paste-nostr-keys"
-                disabled={busy || !curNsec || !seed}
-                onPress={pasteCustom}
-              >
-                {t("pasteCustomNostrKeys")}
-              </Button>
-            </>
-          )}
-        </Card>
-        {pending && <ChoiceSheet pending={pending} onAns={onAns} />}
-      </Stack>
-    </AppScreen>
+  const curTitle = t(
+    isCustom ? "nostrIdentityCustomTitle" : "nostrIdentityDerivedTitle",
+  );
+  const othTitle = t(
+    isCustom ? "nostrIdentityDerivedTitle" : "nostrIdentityCustomTitle",
+  );
+  const pasteBox = h(
+    React.Fragment,
+    null,
+    txt(t("nostrIdentityCustomHint"), {
+      variant: "caption",
+      color: "$colorMuted",
+    }),
+    btn(t("pasteCustomNostrKeys"), pasteCustom, {
+      variant: "secondary",
+      icon: "ClipboardPaste",
+      testID: "paste-nostr-keys",
+      disabled: busy || !curNsec || !seed,
+    }),
+  );
+  return scr(
+    "settingsNostrIdentity",
+    txt(
+      t(isCustom ? "nostrIdentityUsingCustom" : "nostrIdentityUsingDerived"),
+      {
+        color: "$colorSubtle",
+      },
+    ),
+    card(
+      { backgroundColor: "$accentSoft", testID: "nostr-identity-current" },
+      row(
+        { gap: "$sm", alignItems: "center" },
+        txt(curTitle, { variant: "label", color: "$colorMuted", flex: 1 }),
+        h(UI.Pill, {
+          size: "sm",
+          tone: "accent",
+          label: t("nostrIdentityInUse"),
+        }),
+      ),
+      h(IdHead, { pv: curPv, actions: copyAct }),
+    ),
+    card(
+      { testID: "nostr-identity-other" },
+      txt(othTitle, { variant: "label", color: "$colorMuted" }),
+      otherPv
+        ? h(IdHead, { pv: otherPv, actions: isCustom ? derAct : attAct })
+        : pasteBox,
+    ),
+    pending && h(ChoiceSheet, { pending, onAns }),
   );
 }

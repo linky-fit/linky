@@ -1,111 +1,80 @@
 import type { AppMessageReceived, InboxDelivery } from "@linky-fit/linkstr";
-import { useAtomValue, useOutboxResults } from "@linky-fit/linkstr-react";
+import {
+  useAtomValue as useV,
+  useOutboxResults,
+} from "@linky-fit/linkstr-react";
 import type { OnchainTransferId } from "@linky-fit/linksync";
-import { notifyOnchainTransferUpdate } from "@linky-fit/linky-core/lib/onchainTransferNotifications";
-import { applyOutboxResult } from "@linky-fit/linky-core/lib/outboxResults";
-import { kvSentSeenReceipts } from "@linky-fit/linky-core/lib/sentSeenReceipts";
-import { useDisplayContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
-import { useProfileCache } from "@linky-fit/linky-core/react/contacts/useProfileCache";
-import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
-import {
-  usePendingUnknownContactAdd,
-  useRestoreContactsWithUnread,
-} from "@linky-fit/linky-core/react/messages/useContactRestore";
-import { useInboxMessageState } from "@linky-fit/linky-core/react/messages/useInboxMessageState";
-import { useLinkstrInboxSync } from "@linky-fit/linky-core/react/messages/useLinkstrInboxSync";
-import { useMessagesCommands } from "@linky-fit/linky-core/react/messages/useMessagesCommands";
-import { usePeerSeenWindows } from "@linky-fit/linky-core/react/messages/usePeerSeenWindows";
-import { useUnknownSenderProfiles } from "@linky-fit/linky-core/react/messages/useUnknownSenderProfiles";
-import { useUnknownSenderReassignment } from "@linky-fit/linky-core/react/messages/useUnknownSenderReassignment";
-import { usePushToast, useSetStatus } from "@linky-fit/linky-core/react/shell";
-import { useLatest } from "@linky-fit/linky-core/react/useLatest";
-import {
-  useAccountHydrated,
-  useConversationsRepository,
-  useOnchainTransfersRepository,
-  useUnknownSendersRepository,
-} from "@linky-fit/linky-core/react/useLinksync";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
-import {
-  chatMessagesAtom,
-  messagesVisibleSinceSecAtom,
-} from "@linky-fit/linky-core/state/messages/readModel";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import {
-  currentNsecAtom,
-  currentPubkeyAtom,
-} from "@linky-fit/linky-core/state/session/session";
-import { seenReceiptsEnabledAtSecAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
-import { logPayStep } from "@linky-fit/linky-core/state/wallet/paymentLog";
+import * as LC from "@linky-fit/linky-core/lib/chat";
+import { notifyOnchainTransferUpdate } from "@linky-fit/linky-core/lib/wallet";
+import * as RC from "@linky-fit/linky-core/react/contacts";
+import * as RM from "@linky-fit/linky-core/react/messages";
+import * as R from "@linky-fit/linky-core/react/misc";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts";
+import * as SM from "@linky-fit/linky-core/state/messages";
+import * as SS from "@linky-fit/linky-core/state/session";
+import { seenReceiptsEnabledAtSecAtom } from "@linky-fit/linky-core/state/shell";
+import { logPayStep } from "@linky-fit/linky-core/state/wallet";
 import { useCallback, useMemo } from "react";
 import { useNavigate } from "../navigation/navigate";
-import { bankPaymentOfferStorage } from "../platform/bankPaymentOfferStorage";
-import { useInboxToastRoute } from "../proxy/openOffer";
-import { useProxyPaymentOffers } from "../proxy/useProxyPaymentOffers";
-import { useLocalNotification } from "../push/useLocalNotification";
-import { useAppActive } from "../shell/useAppActive";
-import { applyOnchainOperatorUpdate } from "../wallet/onchain/applyOperatorUpdate";
-import { useOpenChatId, useOpenChatReadSync } from "./openChat";
+import { bankPaymentOfferStorage } from "../platform/storage";
+import { useInboxToastRoute, useProxyPaymentOffers } from "../proxy/hooks";
+import { useLocalNotification } from "../push/pushPlatform";
+import { applyOnchainOperatorUpdate } from "../wallet/hooks";
+import * as Open from "./openChat";
 
-export function MessagesSync({
-  networkEnabled,
-  muteListSynced,
-}: {
+export function MessagesSync(p: {
   readonly networkEnabled: boolean;
   readonly muteListSynced: boolean;
 }) {
-  const showLocalNotification = useLocalNotification();
-  const { config, kv } = useAtomValue(platformAtom);
-  const currentNsec = useAtomValue(currentNsecAtom);
-  const pubkey = useAtomValue(currentPubkeyAtom);
-  const { t } = useTranslation();
-  const pushToast = usePushToast();
-  const setStatus = useSetStatus();
-  const { formatDisplayedAmountText } = useDisplayAmounts();
+  const showNotif = useLocalNotification();
+  const { config, kv } = useV(SS.platformAtom);
+  const currentNsec = useV(SS.currentNsecAtom);
+  const pubkey = useV(SS.currentPubkeyAtom);
+  const { t } = R.useTranslation();
+  const pushToast = R.usePushToast();
+  const setStatus = R.useSetStatus();
+  const { formatDisplayedAmountText } = R.useDisplayAmounts();
   const { push, replace } = useNavigate();
-  const hydrated = useAccountHydrated();
-  const active = useAppActive();
-  const conversations = useConversationsRepository();
-  const contacts = useAtomValue(contactsAtom);
-  const { unknownContacts } = useDisplayContacts();
-  const openChatId = useOpenChatId();
-  const openChatMessages = useAtomValue(chatMessagesAtom(openChatId));
-  const messagesVisibleSinceSec = useAtomValue(messagesVisibleSinceSecAtom);
-  const seenReceiptsEnabledAtSec = useAtomValue(seenReceiptsEnabledAtSecAtom);
-
+  const hydrated = R.useAccountHydrated();
+  const active = Open.useAppActive();
+  const conversations = R.useConversationsRepository();
+  const contacts = useV(contactsAtom);
+  const { unknownContacts } = RC.useDisplayContacts();
+  const openChatId = Open.useOpenChatId();
+  const openMsgs = useV(SM.chatMessagesAtom(openChatId));
+  const messagesVisibleSinceSec = useV(SM.messagesVisibleSinceSecAtom);
+  const seenReceiptsEnabledAtSec = useV(seenReceiptsEnabledAtSecAtom);
   const bankOffers = useProxyPaymentOffers({
-    networkEnabled,
+    networkEnabled: p.networkEnabled,
     currentNsec,
     setStatus,
     storage: bankPaymentOfferStorage,
     t,
   });
-  const inbox = useInboxMessageState({
+  const inbox = RM.useInboxMessageState({
     conversations,
-    unknownSenders: useUnknownSendersRepository(),
+    unknownSenders: R.useUnknownSendersRepository(),
   });
-  const messagesCommands = useMessagesCommands();
+  const cmds = RM.useMessagesCommands();
   const reassign = useCallback(
-    (from: string, to: string): Promise<number> =>
-      messagesCommands?.reassignContactMessages(from, to) ?? Promise.resolve(0),
-    [messagesCommands],
+    (from: string, to: string) =>
+      cmds?.reassignContactMessages(from, to) ?? Promise.resolve(0),
+    [cmds],
   );
-  useUnknownSenderReassignment({
+  RM.useUnknownSenderReassignment({
     contacts,
     hydrated,
     reassign,
     unknownSenders: unknownContacts,
   });
-  const { setPictureByNpub } = useProfileCache();
-  useUnknownSenderProfiles({
-    chatMessages: openChatMessages,
-    enabled: networkEnabled,
+  RM.useUnknownSenderProfiles({
+    chatMessages: openMsgs,
+    enabled: p.networkEnabled,
     kv,
-    setNostrPictureByNpub: setPictureByNpub,
+    setNostrPictureByNpub: RC.useProfileCache().setPictureByNpub,
     unknownContacts,
   });
-  useRestoreContactsWithUnread({ accountHydrated: hydrated, contacts });
+  RM.useRestoreContactsWithUnread({ accountHydrated: hydrated, contacts });
   const onSaved = useCallback(
     (id: string) => {
       setStatus(t("contactSaved"));
@@ -113,19 +82,18 @@ export function MessagesSync({
     },
     [replace, setStatus, t],
   );
-  usePendingUnknownContactAdd({ contacts, reassign, onSaved });
+  RM.usePendingUnknownContactAdd({ contacts, reassign, onSaved });
   useOutboxResults(async (result) => {
-    applyOutboxResult(result, {
+    LC.applyOutboxResult(result, {
       updateLocalNostrMessage: inbox.updateLocalNostrMessage,
       updateLocalNostrReaction: inbox.updateLocalNostrReaction,
     });
   });
-
   const sentReceipts = useMemo(
-    () => (pubkey ? kvSentSeenReceipts(kv, pubkey) : undefined),
+    () => (pubkey ? LC.kvSentSeenReceipts(kv, pubkey) : undefined),
     [kv, pubkey],
   );
-  const peerSeen = usePeerSeenWindows({
+  const peerSeen = RM.usePeerSeenWindows({
     contacts,
     conversations,
     sentReceipts,
@@ -137,12 +105,11 @@ export function MessagesSync({
   );
   const isAppVisible = useCallback(() => active, [active]);
   const toastRoute = useInboxToastRoute();
-
-  const onchainTransfers = useOnchainTransfersRepository();
-  const onchainNotif = useLatest({
+  const onchainTransfers = R.useOnchainTransfersRepository();
+  const onchainNotif = R.useLatest({
     formatDisplayedAmountText,
     isAppVisible,
-    maybeShowPwaNotification: showLocalNotification,
+    maybeShowPwaNotification: showNotif,
     openOnchainTransfer: (id: OnchainTransferId) =>
       push({ kind: "onchainTransfer", id }),
     pushToast,
@@ -167,36 +134,32 @@ export function MessagesSync({
       push({ kind: "chat", id: contactId }),
     [push],
   );
-
-  useLinkstrInboxSync({
+  RM.useLinkstrInboxSync({
     ...inbox,
     ...peerSeen,
     applyAppMessage,
     applyBankPaymentOfferSnapshot: bankOffers.applyBankPaymentOfferSnapshot,
     contacts,
     currentNsec,
-    enabled: networkEnabled && muteListSynced,
+    enabled: p.networkEnabled && p.muteListSynced,
     formatDisplayedAmountText,
     isAppVisible,
     kv,
     logPayStep,
-    maybeShowPwaNotification: showLocalNotification,
+    maybeShowPwaNotification: showNotif,
     messagesVisibleSinceSec,
     onOpenInboxMessageToast,
     pushToast,
     route: toastRoute,
     t,
   });
-
   const selectedContact = useMemo(
     () =>
-      openChatId === null
-        ? null
-        : (contacts.find((c) => c.id === openChatId) ?? null),
+      openChatId ? (contacts.find((c) => c.id === openChatId) ?? null) : null,
     [contacts, openChatId],
   );
-  useOpenChatReadSync({
-    chatMessages: openChatMessages,
+  Open.useOpenChatReadSync({
+    chatMessages: openMsgs,
     conversations,
     documentVisible: active,
     hydrated,

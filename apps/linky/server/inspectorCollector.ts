@@ -4,22 +4,19 @@ import { isIP } from "node:net";
 import path from "node:path";
 import { TLSSocket } from "node:tls";
 import {
+  type CollectedInspectorRow,
+  createInspectorStore,
   INSPECTOR_CLEAR_PATH,
   INSPECTOR_EVENTS_PATH,
-  INSPECTOR_REPORT_PATH,
-  INSPECTOR_STREAM_PATH,
-  isInspectorChannel,
-  parseInspectorRow,
-  type CollectedInspectorRow,
-  type InspectorRow,
-} from "../../../packages/linky-core/src/inspector/inspectorRows";
-import {
-  createInspectorStore,
   INSPECTOR_MAX_ROWS,
   INSPECTOR_QUERY_DEFAULT_LIMIT,
+  INSPECTOR_REPORT_PATH,
+  INSPECTOR_STREAM_PATH,
   type InspectorQuery,
-} from "../../../packages/linky-core/src/inspector/inspectorStore";
-
+  type InspectorRow,
+  isInspectorChannel,
+  parseInspectorRow,
+} from "../../../packages/linky-core/src/inspector";
 const MAX_BODY_BYTES = 10 * 1024 * 1024;
 const num = (v: string | null, fb: number) => {
   const n = v?.trim() ? Number(v) : NaN;
@@ -29,7 +26,6 @@ const isLoopback = (addr: string) =>
   addr === "localhost" ||
   addr === "::1" ||
   (isIP(addr) === 4 && addr.startsWith("127."));
-
 const isAllowed = (req: IncomingMessage): boolean => {
   const peer = (req.socket.remoteAddress ?? "").replace(
     /^::ffff:(?=\d+\.)/,
@@ -51,7 +47,6 @@ const isAllowed = (req: IncomingMessage): boolean => {
     origin === `${req.socket instanceof TLSSocket ? "https" : "http"}://${host}`
   );
 };
-
 const json = (res: ServerResponse, status: number, value: unknown) => {
   res.writeHead(status, {
     "Content-Type": "application/json",
@@ -59,7 +54,6 @@ const json = (res: ServerResponse, status: number, value: unknown) => {
   });
   res.end(JSON.stringify(value));
 };
-
 const readBody = async (req: IncomingMessage): Promise<string | null> => {
   const chunks: Buffer[] = [];
   let bytes = 0;
@@ -71,7 +65,6 @@ const readBody = async (req: IncomingMessage): Promise<string | null> => {
   }
   return Buffer.concat(chunks).toString("utf8");
 };
-
 const parseReport = (body: string) => {
   try {
     const val: unknown = JSON.parse(body);
@@ -95,10 +88,8 @@ const parseReport = (body: string) => {
     return null;
   }
 };
-
 const sseFrame = (r: CollectedInspectorRow) =>
   `id: ${r.id}\ndata: ${JSON.stringify(r)}\n\n`;
-
 export interface InspectorCollector {
   readonly middleware: (
     req: IncomingMessage,
@@ -107,7 +98,6 @@ export interface InspectorCollector {
   ) => Promise<void>;
   readonly close: () => void;
 }
-
 export const createInspectorCollector = async ({
   directory,
   port,
@@ -121,12 +111,10 @@ export const createInspectorCollector = async ({
   const store = createInspectorStore();
   const sse = new Set<ServerResponse>();
   let queue = Promise.resolve();
-
   await fs.mkdir(directory, { recursive: true, mode: 0o700 });
   await fs.chmod(directory, 0o700);
   await fs.writeFile(rowsFile, "", { encoding: "utf8", mode: 0o600 });
   await fs.chmod(rowsFile, 0o600);
-
   const enqueue = (op: () => Promise<void>) => {
     const next = queue.then(op);
     queue = next.catch(() => {});
@@ -144,7 +132,6 @@ export const createInspectorCollector = async ({
   const hb = setInterval(() => {
     for (const c of sse) sendSse(c, ":hb\n\n");
   }, 25_000);
-
   return {
     close: () => {
       clearInterval(hb);
@@ -160,11 +147,9 @@ export const createInspectorCollector = async ({
           error: "Inspector requests must be same-origin",
         });
       if (req.method === "OPTIONS") return void res.writeHead(204).end();
-
       const parsed = new URL(reqUrl, "http://localhost");
       const sp = parsed.searchParams;
       const route = `${req.method} ${parsed.pathname}`;
-
       if (route === `POST ${INSPECTOR_REPORT_PATH}`) {
         try {
           const body = await readBody(req);

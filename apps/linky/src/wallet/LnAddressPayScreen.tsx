@@ -1,1 +1,0 @@
-export { LnAddressPayScreen } from "./screens";

@@ -1,10 +1,8 @@
 import { isLang, translations } from "@linky-fit/linky-core/i18n/index";
 import { Button, LoadingState, Screen, Text } from "@linky-fit/ui";
 import type { BootStatus } from "./bootStatus";
-import { redactDiagnosticText } from "./platform/bootDiagnosticRedaction";
-import { deviceLanguage } from "./platform/deviceLanguage";
-import { restartApp } from "./platform/restart";
-
+import { redactDiagnosticText } from "./platform/platformShared";
+import { deviceLanguage, restartApp } from "./platform/device";
 export function BootNotice({
   status,
 }: {
@@ -18,7 +16,6 @@ export function BootNotice({
     </Screen>
   );
 }
-
 export function BootFailure({ error }: { readonly error: string }) {
   const prefix = deviceLanguage().slice(0, 2).toLowerCase();
   const copy = translations[isLang(prefix) ? prefix : "en"];

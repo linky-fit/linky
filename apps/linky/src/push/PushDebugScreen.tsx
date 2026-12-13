@@ -1,21 +1,18 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import { usePushToast } from "@linky-fit/linky-core/react/shell";
-import { useArmedAction } from "@linky-fit/linky-core/react/useArmedAction";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
-import { encodeBase64Url } from "@linky-fit/linky-core/utils/base64";
+import {
+  useArmedAction,
+  usePushToast,
+  useTranslation,
+} from "@linky-fit/linky-core/react/misc";
+import { currentNsecAtom } from "@linky-fit/linky-core/state/session";
+import { encodeBase64Url } from "@linky-fit/linky-core/utils";
 import { Button, CodeBlock, Row, Stack } from "@linky-fit/ui";
 import { useCallback, useEffect, useState } from "react";
-import { useCopyText } from "../contacts/clipboard";
+import { useCopyText } from "../contacts/helpers";
 import { AppScreen } from "../navigation/AppScreen";
 import { safeLocalStorageGet } from "../platform/browserStorage.web";
 import { pushServerUrl } from "../platform/config";
-import {
-  registerPushNotifications,
-  requestNotificationPermission,
-  unregisterPushNotifications,
-} from "../platform/webPush.web";
-
+import * as WebPu from "./webPush.web";
 const loadReport = async () => {
   const sw = "serviceWorker" in navigator ? navigator.serviceWorker : null;
   const regs = sw
@@ -55,7 +52,6 @@ const loadReport = async () => {
     2,
   );
 };
-
 export function PushDebugScreen() {
   const nsec = useAtomValue(currentNsecAtom);
   const { t } = useTranslation();
@@ -74,7 +70,6 @@ export function PushDebugScreen() {
       .then(refresh, refresh)
       .finally(() => setBusy(null));
   };
-
   return (
     <AppScreen route={{ kind: "advancedPushDebug" }}>
       <Stack gap="$lg">
@@ -100,10 +95,10 @@ export function PushDebugScreen() {
                   return toast(t("notificationsUnsupported"));
                 if (
                   Notification.permission === "default" &&
-                  !(await requestNotificationPermission())
+                  !(await WebPu.requestNotificationPermission())
                 )
                   return toast(t("notificationsDenied"));
-                const r = await registerPushNotifications(nsec);
+                const r = await WebPu.registerPushNotifications(nsec);
                 toast(
                   r.success
                     ? t("notificationsRegistered")
@@ -123,7 +118,7 @@ export function PushDebugScreen() {
               run("unreg", async () => {
                 if (!nsec) return toast(t("notificationsNotLoggedIn"));
                 toast(
-                  (await unregisterPushNotifications(nsec))
+                  (await WebPu.unregisterPushNotifications(nsec))
                     ? "Unregistered"
                     : "Unregister failed",
                 );

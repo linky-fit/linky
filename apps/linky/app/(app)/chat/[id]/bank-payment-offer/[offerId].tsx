@@ -1,1 +1,1 @@
-export { BankPaymentOfferScreen as default } from "../../../../../src/proxy/BankPaymentOfferScreen";
+export { BankPaymentOfferScreen as default } from "../../../../../src/proxy/screens";

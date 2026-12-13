@@ -1,11 +1,10 @@
 import {
   makeTestAppRegistry,
   testPlatformPorts,
-} from "@linky-fit/linky-core/testing/appRegistry";
+} from "@linky-fit/linky-core/testing/index";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
 const marker = vi.hoisted(() => ({ steps: new Array<string>() }));
-vi.mock("./platform/deviceData", () => ({
+vi.mock("./platform/ports", () => ({
   wipeDeviceData: async () => void marker.steps.push("wipe"),
 }));
 vi.mock("./beacon/beaconStore", () => ({
@@ -18,16 +17,13 @@ vi.mock("./beacon/identityChange", () => ({
   },
   identityChangeAbandoned: () => marker.steps.push("beaconBack"),
 }));
-
 import { walletWithMove } from "../test/walletMove";
 import { inboundLinks } from "./links/pendingLinks";
 import { signOut } from "./signOut";
-
 afterEach(() => {
   inboundLinks.reset();
   vi.useRealTimers();
 });
-
 const signOutDuringMove = (wallet: ReturnType<typeof walletWithMove>) => {
   marker.steps.length = 0;
   const base = testPlatformPorts();
@@ -39,7 +35,6 @@ const signOutDuringMove = (wallet: ReturnType<typeof walletWithMove>) => {
     (e: unknown) => (e instanceof Error ? e.message : "rejected"),
   );
 };
-
 describe("signOut during mint move", () => {
   it("waits for the move to claim before wiping and restarting", async () => {
     const wallet = walletWithMove();
@@ -55,7 +50,6 @@ describe("signOut during mint move", () => {
     expect(marker.steps).toEqual(["stopBeacon", "clearBeacon", "wipe"]);
     await vi.waitFor(() => expect(wallet.restart).toHaveBeenCalledOnce());
   });
-
   it("aborts after 30 s without wiping when move is still running", async () => {
     vi.useFakeTimers();
     const wallet = walletWithMove();

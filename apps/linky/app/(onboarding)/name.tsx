@@ -1,4 +1,4 @@
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { useTranslation } from "@linky-fit/linky-core/react/misc";
 import { Button, TextField } from "@linky-fit/ui";
 import { Redirect, useRouter } from "expo-router";
 import { useState } from "react";
@@ -7,19 +7,16 @@ import {
   StepHeading,
 } from "../../src/onboarding/OnboardingChrome";
 import { useOnboarding } from "../../src/onboarding/onboarding";
-
 export default function ProfileName() {
   const { t } = useTranslation();
   const router = useRouter();
   const { busy, draft, setName } = useOnboarding();
   const [error, setError] = useState<string | null>(null);
   if (draft === null) return <Redirect href="/" />;
-
   const next = () => {
     if (!draft.name.trim()) return setError(t("onboardingNameRequired"));
     router.push("/picture");
   };
-
   return (
     <OnboardingStep
       onBack={() => router.back()}

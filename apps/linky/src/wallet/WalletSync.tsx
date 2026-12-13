@@ -1,479 +1,388 @@
-import {
-  useAtomSet,
-  useAtomSuspense,
-  useAtomValue,
-} from "@linky-fit/linkstr-react";
-import { isPendingDeferredReceive } from "@linky-fit/linky-core/lib/cashuTransfers";
-import { makeLnurlInvoiceFetcher } from "@linky-fit/linky-core/lib/lnurlPay";
-import { paidOverlayContact } from "@linky-fit/linky-core/lib/paidOverlay";
-import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
-import { useSaveNpubContact } from "@linky-fit/linky-core/react/contacts/useSaveNpubContact";
-import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
-import { useBankPaymentOfferSettlement } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
-import { useCashuMessageAutoAccept } from "@linky-fit/linky-core/react/messages/useCashuMessageAutoAccept";
-import { useSendTokenMessage } from "@linky-fit/linky-core/react/messages/useSendTokenMessage";
-import * as Shell from "@linky-fit/linky-core/react/shell";
-import { useLatest } from "@linky-fit/linky-core/react/useLatest";
-import * as Sync from "@linky-fit/linky-core/react/useLinksync";
-import { useProvideOwnerCommands } from "@linky-fit/linky-core/react/useProvideOwnerCommands";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import * as PayUi from "@linky-fit/linky-core/react/wallet/paymentUi";
-import { useAllowTestMints } from "@linky-fit/linky-core/react/wallet/useAllowTestMints";
-import { useCashuDomain } from "@linky-fit/linky-core/react/wallet/useCashuDomain";
-import { useCashuPaymentRequests } from "@linky-fit/linky-core/react/wallet/useCashuPaymentRequests";
-import { useContactPayments } from "@linky-fit/linky-core/react/wallet/useContactPayments";
-import { useDefaultMint } from "@linky-fit/linky-core/react/wallet/useDefaultMint";
-import { useDeferredReceiveRetry } from "@linky-fit/linky-core/react/wallet/useDeferredReceiveRetry";
-import { useFiatRatesSync } from "@linky-fit/linky-core/react/wallet/useFiatRates";
-import { useInterruptedReceiveRecovery } from "@linky-fit/linky-core/react/wallet/useInterruptedReceiveRecovery";
-import { useLightningPayments } from "@linky-fit/linky-core/react/wallet/useLightningPayments";
-import { useLnurlWithdraw } from "@linky-fit/linky-core/react/wallet/useLnurlWithdraw";
-import * as MintInfo from "@linky-fit/linky-core/react/wallet/useMintInfo";
-import { useNpubCash } from "@linky-fit/linky-core/react/wallet/useNpubCash";
-import { useOnchainTransfersShown } from "@linky-fit/linky-core/react/wallet/useOnchainTransfers";
-import { useOwnNprofile } from "@linky-fit/linky-core/react/wallet/useOwnNprofile";
-import { useLnAddressPayDraft } from "@linky-fit/linky-core/react/wallet/usePaymentDrafts";
-import { usePaymentMintWarmup } from "@linky-fit/linky-core/react/wallet/usePaymentMintWarmup";
-import { useReceivedSatByRequestId } from "@linky-fit/linky-core/react/wallet/useReceivedSatByRequestId";
-import { useRecurringPaymentsScheduler } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentsScheduler";
-import { useRequestMintUrls } from "@linky-fit/linky-core/react/wallet/useRequestMintUrls";
-import type { SubscribeReconnect } from "@linky-fit/linky-core/react/wallet/useResumeOnLaunchAndOnline";
-import { useRouteAmountResetEffects } from "@linky-fit/linky-core/react/wallet/useRouteAmountResetEffects";
-import { useSaveCashuFromText } from "@linky-fit/linky-core/react/wallet/useSaveCashuFromText";
-import { useScannedTextHandler } from "@linky-fit/linky-core/react/wallet/useScannedTextHandler";
-import { useTopupFlow } from "@linky-fit/linky-core/react/wallet/useTopupFlow";
-import { useTransferCleanup } from "@linky-fit/linky-core/react/wallet/useTransferCleanup";
-import * as Inv from "@linky-fit/linky-core/react/wallet/useWalletInventory";
-import { useWalletOps } from "@linky-fit/linky-core/react/wallet/useWalletOps";
-import { useWalletResumes } from "@linky-fit/linky-core/react/wallet/useWalletResumes";
-import * as WStore from "@linky-fit/linky-core/react/wallet/useWalletStorage";
-import * as WTok from "@linky-fit/linky-core/react/wallet/useWalletTokens";
-import { ownedLightningAddressesAtom } from "@linky-fit/linky-core/state/contacts/profiles";
-import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
-import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
-import * as Msg from "@linky-fit/linky-core/state/messages/readModel";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import * as Sess from "@linky-fit/linky-core/state/session/session";
-import * as Conf from "@linky-fit/linky-core/state/shell/confirmations";
-import * as Scan from "@linky-fit/linky-core/state/shell/scan";
-import * as CPay from "@linky-fit/linky-core/state/wallet/contactPay";
-import { logPayStep } from "@linky-fit/linky-core/state/wallet/paymentLog";
-import { lightningInvoiceAutoPayLimitAtom } from "@linky-fit/linky-core/state/wallet/prefs";
-import { recurringSchedulerAtom } from "@linky-fit/linky-core/state/wallet/recurring";
-import { receiveTokenDraftAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
-import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
-import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import * as Links from "@linky-fit/linkstr-react";
+import * as LW from "@linky-fit/linky-core/lib/wallet";
+import { paidOverlayContact } from "@linky-fit/linky-core/lib/misc";
+import { useSaveNpubContact } from "@linky-fit/linky-core/react/contacts";
+import * as RM from "@linky-fit/linky-core/react/misc";
+import * as RMsg from "@linky-fit/linky-core/react/messages";
+import * as RW from "@linky-fit/linky-core/react/wallet";
+import * as CS from "@linky-fit/linky-core/state/contacts";
+import * as Msg from "@linky-fit/linky-core/state/messages";
+import * as Sess from "@linky-fit/linky-core/state/session";
+import * as Sh from "@linky-fit/linky-core/state/shell";
+import * as SW from "@linky-fit/linky-core/state/wallet";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/utils";
 import type { StoredProof, TokenTransfer } from "@linky-fit/linkshu";
 import type { ContactId } from "@linky-fit/linksync";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import {
+  useCallback as cb,
+  useEffect as eff,
+  useMemo as memo,
+  useRef as ref,
+} from "react";
 import { useOpenChatId } from "../chat/openChat";
-import { useCopyText } from "../contacts/clipboard";
+import { useCopyText } from "../contacts/helpers";
 import { useLoginSigners } from "../login/useLoginSigners";
 import { useCurrentRoute, useNavigate } from "../navigation/navigate";
 import { presetMints } from "../platform/config";
-import { runsWhileHidden, subscribeWakeups } from "../platform/wakeups";
-import { makeOfferSettlement } from "../proxy/offerSettlement";
-import { useLocalNotification } from "../push/useLocalNotification";
-import { contactScanTargetAtom } from "../scan/contactScanTarget";
-import { useScanner } from "../scan/useScanner";
-import { useNetworkReady } from "../shell/useNetworkReady";
+import { runsWhileHidden, subscribeWakeups } from "../platform/device";
+import { makeOfferSettlement } from "../proxy/helpers";
+import { useLocalNotification } from "../push/pushPlatform";
+import { contactScanTargetAtom, useScanner } from "../scan/useScanner";
+import { useNetworkReady } from "../shell/shellHooks";
 import * as H from "./hooks";
-import { useLinkshuCommands } from "./useLinkshuCommands";
-
-const NO_MESSAGES: ReadonlyArray<LocalNostrMessage> = [];
-const NO_PROOFS: ReadonlyArray<StoredProof> = [];
-const NO_TRANSFERS: ReadonlyArray<TokenTransfer> = [];
-const NO_RECONNECT: SubscribeReconnect = () => () => {};
+const NO_MSG: ReadonlyArray<LocalNostrMessage> = [];
+const NO_PR: ReadonlyArray<StoredProof> = [];
+const NO_TR: ReadonlyArray<TokenTransfer> = [];
+const NO_REC: RW.SubscribeReconnect = () => () => {};
 const NO_GUARD = async () => () => {};
 const noop = () => {};
-
+const useV = Links.useAtomValue;
+const useS = Links.useAtomSet;
 export function RecurringPaymentsSync() {
   const { ready } = useNetworkReady();
-  const { config, lifecycle } = useAtomValue(platformAtom);
-  const chatWrites = useAtomSuspense(chatWritesAtom).value;
-  const cmds = useLinkshuCommands();
-  const sendTokenMessage = useSendTokenMessage({
-    ...chatWrites,
-    currentNpub: useAtomValue(Sess.currentNpubAtom),
-    logPayStep,
-    nostrMessagesLocal: useAtomValue(Msg.localMessagesAtom),
+  const { config, lifecycle } = useV(Sess.platformAtom);
+  const cmds = H.useLinkshuCommands();
+  const sendTokenMessage = RMsg.useSendTokenMessage({
+    ...Links.useAtomSuspense(Msg.chatWritesAtom).value,
+    currentNpub: useV(Sess.currentNpubAtom),
+    logPayStep: SW.logPayStep,
+    nostrMessagesLocal: useV(Msg.localMessagesAtom),
   });
-  const scheduler = useRecurringPaymentsScheduler({
-    ...Shell.usePaidOverlayCommands(),
-    ...useDisplayAmounts(),
-    acquireWalletWorkGuard: lifecycle.acquireWalletWorkGuard ?? NO_GUARD,
-    contacts: useAtomValue(contactsAtom),
-    envelopes: ready || runsWhileHidden ? (cmds?.cashuEnvelopes ?? null) : null,
-    fetchLnurlInvoice: useMemo(
-      () => makeLnurlInvoiceFetcher(config.lnurlProxyOrigin),
-      [config.lnurlProxyOrigin],
-    ),
-    hydrated: Sync.useAccountHydrated(),
-    isOnline: lifecycle.isOnline,
-    logPaymentEvent: WStore.usePaymentLog().logPaymentEvent,
-    maybeShowPwaNotification: useLocalNotification(),
-    mintBalances: Inv.useWalletInventory().balances.perMint,
-    pushToast: Shell.usePushToast(),
-    repository: Sync.useRecurringPaymentsRepository(),
-    sendTokenMessage,
-    subscribeWakeups,
-    t: useTranslation().t,
-    withTabLockIfFree: lifecycle.withTabLockIfFree,
-  });
-  useProvideOwnerCommands(recurringSchedulerAtom, scheduler);
+  const fetchLnurlInvoice = memo(
+    () => LW.makeLnurlInvoiceFetcher(config.lnurlProxyOrigin),
+    [config.lnurlProxyOrigin],
+  );
+  RM.useProvideOwnerCommands(
+    SW.recurringSchedulerAtom,
+    RW.useRecurringPaymentsScheduler({
+      ...RM.usePaidOverlayCommands(),
+      ...RM.useDisplayAmounts(),
+      acquireWalletWorkGuard: lifecycle.acquireWalletWorkGuard ?? NO_GUARD,
+      contacts: useV(CS.contactsAtom),
+      envelopes:
+        ready || runsWhileHidden ? (cmds?.cashuEnvelopes ?? null) : null,
+      fetchLnurlInvoice,
+      hydrated: RM.useAccountHydrated(),
+      isOnline: lifecycle.isOnline,
+      logPaymentEvent: RW.usePaymentLog().logPaymentEvent,
+      maybeShowPwaNotification: useLocalNotification(),
+      mintBalances: RW.useWalletInventory().balances.perMint,
+      pushToast: RM.usePushToast(),
+      repository: RM.useRecurringPaymentsRepository(),
+      sendTokenMessage,
+      subscribeWakeups,
+      t: RM.useTranslation().t,
+      withTabLockIfFree: lifecycle.withTabLockIfFree,
+    }),
+  );
   return null;
 }
-
 export function WalletSync() {
-  const showLocalNotification = useLocalNotification();
+  const maybeShowPwaNotification = useLocalNotification();
   const { ready } = useNetworkReady();
-  const { config, kv } = useAtomValue(platformAtom);
-  const { t } = useTranslation();
-  const pushToast = Shell.usePushToast();
-  const setStatus = Shell.useSetStatus();
+  const { config, kv } = useV(Sess.platformAtom);
+  const { t } = RM.useTranslation();
+  const pushToast = RM.usePushToast();
+  const setStatus = RM.useSetStatus();
   const copyText = useCopyText();
-  const { formatDisplayedAmountParts } = useDisplayAmounts();
-  const overlay = Shell.usePaidOverlayCommands();
-  const rememberFirstPayment = PayUi.useRememberFirstPayment();
-  const { logPaymentEvent, migrateLegacyPaymentEvents } =
-    WStore.usePaymentLog();
+  const { formatDisplayedAmountParts } = RM.useDisplayAmounts();
+  const overlay = RM.usePaidOverlayCommands();
+  const rememberFirstPayment = RW.useRememberFirstPayment();
+  const { logPaymentEvent, migrateLegacyPaymentEvents } = RW.usePaymentLog();
   const { defaultMintChoice, defaultMintUrl, suggestDefaultMint } =
-    useDefaultMint();
-  const { allowTestMints } = useAllowTestMints();
-  const currentNpub = useAtomValue(Sess.currentNpubAtom);
-  const currentNsec = useAtomValue(Sess.currentNsecAtom);
-  const hydrated = Sync.useAccountHydrated();
+    RW.useDefaultMint();
+  const { allowTestMints } = RW.useAllowTestMints();
+  const currentNpub = useV(Sess.currentNpubAtom);
+  const currentNsec = useV(Sess.currentNsecAtom);
+  const hydrated = RM.useAccountHydrated();
   const networkEnabled = Boolean(currentNsec) && hydrated && ready;
-  const cmds = useLinkshuCommands();
-  const readyCmds = ready ? cmds : null;
-  const inv = Inv.useWalletInventory();
-  const { runQueued, walletOpRunning } = useWalletOps();
+  const cmds = H.useLinkshuCommands();
+  const rCmds = ready ? cmds : null;
+  const inv = RW.useWalletInventory();
+  const { runQueued, walletOpRunning } = RW.useWalletOps();
   const routeKind = useCurrentRoute()?.kind ?? "";
-  const transactions = Sync.useTransactionsRepository();
-  const contactsRepository = Sync.useContactsRepository();
-  const contacts = useAtomValue(contactsAtom);
-  const localMessages = useAtomValue(Msg.localMessagesAtom);
+  const transactions = RM.useTransactionsRepository();
+  const contactsRepository = RM.useContactsRepository();
+  const contacts = useV(CS.contactsAtom);
+  const localMessages = useV(Msg.localMessagesAtom);
   const nav = H.useWalletNavigation();
   const { push } = useNavigate();
-  const openChat = useCallback(
-    (id: ContactId) => push({ kind: "chat", id }),
-    [push],
-  );
-
-  useEffect(() => migrateLegacyPaymentEvents(), [migrateLegacyPaymentEvents]);
+  const openChat = cb((id: ContactId) => push({ kind: "chat", id }), [push]);
+  eff(() => migrateLegacyPaymentEvents(), [migrateLegacyPaymentEvents]);
   H.useLegacyAcceptedTokenDrain();
-
-  const cashu = useCashuDomain({
+  const cashu = RW.useCashuDomain({
     cashuTransfers: inv.transfers,
     walletLoaded: inv.loaded,
   });
-  const mintInfo = MintInfo.useMintInfo();
-  const base = { formatDisplayedAmountParts, t, ...overlay };
-  const mintBase = { ...base, ...mintInfo, ...cashu };
-
-  MintInfo.useMintInfoWatchers({
+  const mintInfo = RW.useMintInfo();
+  const mainMintUrl = config.mainMintUrl;
+  const recentMessages = useV(Msg.messagesByContactAtom).recentMessages;
+  const shared = {
+    ...overlay,
+    ...mintInfo,
+    ...cashu,
     allowTestMints,
-    canRunNetworkWork: ready,
+    contacts,
+    currentNpub,
+    currentNsec,
     defaultMintUrl,
-    mainMintUrl: config.mainMintUrl,
+    formatDisplayedAmountParts,
+    kv,
+    logPaymentEvent,
+    mainMintUrl,
+    nostrMessagesLocal: localMessages,
+    nostrMessagesRecent: recentMessages,
+    openChat,
+    pushToast,
+    routeKind,
+    runQueued,
+    setStatus,
+    subscribeReconnect: NO_REC,
+    t,
+    walletOpRunning,
+  };
+  RW.useMintInfoWatchers({
+    ...shared,
+    canRunNetworkWork: ready,
     presetMints,
     walletProofs: inv.proofs,
   });
-  useFiatRatesSync(ready, kv);
-  usePaymentMintWarmup({
+  RW.useFiatRatesSync(ready, kv);
+  RW.usePaymentMintWarmup({
     mintBalances: inv.balances.perMint,
     routeKind,
-    warmCashuMint: readyCmds?.warmCashuMint ?? null,
+    warmCashuMint: rCmds?.warmCashuMint ?? null,
   });
-  useTransferCleanup({
-    chatMessages: NO_MESSAGES,
-    contacts,
-    currentNpub,
-    lifecycle: readyCmds?.cashuTransferLifecycle ?? null,
-    nostrMessagesLocal: localMessages,
-    nostrMessagesRecent: NO_MESSAGES,
+  RW.useTransferCleanup({
+    ...shared,
+    chatMessages: NO_MSG,
+    lifecycle: rCmds?.cashuTransferLifecycle ?? null,
+    nostrMessagesRecent: NO_MSG,
     walletTransfers: inv.transfers,
   });
-  useWalletResumes({
+  RW.useWalletResumes({
+    ...shared,
     online: ready,
     operations: inv.operations,
-    pushToast,
     resumePendingCashuAutoswapClaims:
-      readyCmds?.resumePendingCashuAutoswapClaims ?? null,
-    resumePendingCashuMelts: readyCmds?.resumePendingCashuMelts ?? null,
-    subscribeReconnect: NO_RECONNECT,
-    t,
+      rCmds?.resumePendingCashuAutoswapClaims ?? null,
+    resumePendingCashuMelts: rCmds?.resumePendingCashuMelts ?? null,
     transactions,
     visible: ready,
   });
-
-  const { startBackgroundTopup } = useTopupFlow({
-    ...base,
-    defaultMintUrl,
+  const { startBackgroundTopup } = RW.useTopupFlow({
+    ...shared,
     leaveInvoice: nav.leaveToWallet,
-    logPaymentEvent,
-    mainMintUrl: config.mainMintUrl,
-    receivedSatByRequestId: useReceivedSatByRequestId(),
-    requestMintUrls: useRequestMintUrls(config.mainMintUrl),
-    resumePendingCashuTopups: readyCmds?.resumePendingCashuTopups ?? null,
-    routeKind,
+    receivedSatByRequestId: RW.useReceivedSatByRequestId(),
+    requestMintUrls: RW.useRequestMintUrls(mainMintUrl),
+    resumePendingCashuTopups: rCmds?.resumePendingCashuTopups ?? null,
     startCashuTopup: cmds?.startCashuTopup ?? null,
-    subscribeReconnect: NO_RECONNECT,
-    topupRecipientNprofile: useOwnNprofile(currentNpub),
+    topupRecipientNprofile: RW.useOwnNprofile(currentNpub),
   });
-
-  const setOwned = useAtomSet(ownedLightningAddressesAtom);
-  useNpubCash({
-    ...mintBase,
+  const setOwned = useS(CS.ownedLightningAddressesAtom);
+  RW.useNpubCash({
+    ...shared,
     copyText,
-    currentNpub,
-    currentNsec,
     defaultMintChoice,
-    maybeShowPwaNotification: showLocalNotification,
+    maybeShowPwaNotification,
     networkEnabled,
-    npubCashInfoInFlightRef: useRef(false),
-    npubCashInfoLoadedAtMsRef: useRef(0),
-    npubCashInfoLoadedForNpubRef: useRef<string | null>(null),
+    npubCashInfoInFlightRef: ref(false),
+    npubCashInfoLoadedAtMsRef: ref(0),
+    npubCashInfoLoadedForNpubRef: ref<string | null>(null),
     profileNetworkEnabled: networkEnabled,
-    pushToast,
-    routeKind,
     serverUrl: config.npubCash.serverUrl,
-    setOwnedProfileLightningAddresses: useCallback(
+    setOwnedProfileLightningAddresses: cb(
       (addresses: string[]) => setOwned((o) => ({ ...o, addresses })),
       [setOwned],
     ),
-    setOwnedProfileLightningAddressesLoading: useCallback(
+    setOwnedProfileLightningAddressesLoading: cb(
       (loading: boolean) => setOwned((o) => ({ ...o, loading })),
       [setOwned],
     ),
-    setStatus,
     suggestDefaultMint,
   });
-
   H.useForgetTopupInvoiceRequestOffRoute(routeKind);
-  useRouteAmountResetEffects({
-    ...useLnAddressPayDraft(),
+  RW.useRouteAmountResetEffects({
+    ...RW.useLnAddressPayDraft(),
     routeKind,
-    setContactPaymentIntent: useAtomSet(CPay.contactPaymentIntentAtom),
-    setPayAmount: useAtomSet(CPay.payAmountAtom),
+    setContactPaymentIntent: useS(SW.contactPaymentIntentAtom),
+    setPayAmount: useS(SW.payAmountAtom),
   });
-
   const offerMintMove = H.useMintMoveOffer();
-  const reportShortfall = useCallback(
-    (s: PayUi.Shortfall) =>
+  const reportShortfall = cb(
+    (s: RW.Shortfall) =>
       s._tag === "NeedsMintMove"
         ? offerMintMove(s)
         : setStatus(t("payInsufficient")),
     [offerMintMove, setStatus, t],
   );
-  const payBase = { ...base, rememberFirstPayment, reportShortfall, setStatus };
-  const lightning = useLightningPayments({
+  const payBase = { ...shared, rememberFirstPayment, reportShortfall };
+  const lightning = RW.useLightningPayments({
     ...payBase,
     leaveToWallet: nav.leaveToWallet,
-    routeKind,
   });
-
-  const findContact = useCallback(
+  const findContact = cb(
     (id: string) =>
       paidOverlayContact(contacts.find((c) => (c.id ?? "") === id)),
     [contacts],
   );
-  const saveCashuFromText = useSaveCashuFromText({
-    ...mintBase,
-    allowTestMints,
+  const saveCashuFromText = RW.useSaveCashuFromText({
+    ...shared,
     findContact,
-    logPaymentEvent,
     navigate: nav.afterTokenSaved,
     receiveCashuToken: cmds?.receiveCashuToken ?? null,
-    runQueued,
-    setCashuDraft: useAtomSet(receiveTokenDraftAtom),
-    setStatus,
+    setCashuDraft: useS(SW.receiveTokenDraftAtom),
   });
-
   const openChatId = useOpenChatId();
-  const recentMessages = useAtomValue(Msg.messagesByContactAtom).recentMessages;
-  const openChatMessages = useAtomValue(Msg.chatMessagesAtom(openChatId));
-  useCashuMessageAutoAccept({
-    ...cashu,
-    autoAcceptedChatMessageIdsRef: useRef(new Set<string>()),
+  const openChatMessages = useV(Msg.chatMessagesAtom(openChatId));
+  RMsg.useCashuMessageAutoAccept({
+    ...shared,
+    autoAcceptedChatMessageIdsRef: ref(new Set<string>()),
     cashuIsBusy: walletOpRunning,
     chatOpen: openChatId !== null,
     chatMessages: openChatMessages,
-    getCashuTokenMessageInfo: Inv.useCashuTokenMessageInfo(),
-    kv,
+    getCashuTokenMessageInfo: RW.useCashuTokenMessageInfo(),
     nostrBootstrapReady: networkEnabled,
-    nostrMessagesRecent: recentMessages,
     saveCashuFromText,
   });
-  useInterruptedReceiveRecovery({
+  RW.useInterruptedReceiveRecovery({
     cashuTransfers: inv.transfers,
     messages: recentMessages,
     ready: inv.loaded && networkEnabled && cmds?.receiveCashuToken != null,
     saveCashuFromText,
   });
-  WTok.useIssuedTokenClaimWatch({
-    walletProofs: ready ? inv.proofs : NO_PROOFS,
-    walletTransfers: ready ? inv.transfers : NO_TRANSFERS,
+  RW.useIssuedTokenClaimWatch({
+    walletProofs: ready ? inv.proofs : NO_PR,
+    walletTransfers: ready ? inv.transfers : NO_TR,
   });
-
-  const recurringScheduler = useAtomValue(recurringSchedulerAtom);
+  const recSched = useV(SW.recurringSchedulerAtom);
   const { operations, proofs } = inv;
-  const tokenRecovery = WTok.useTokenRecovery({
-    ...mintInfo,
-    ...WStore.useOwnerStorage(),
-    allowTestMints,
-    defaultMintUrl,
-    mainMintUrl: config.mainMintUrl,
-    recoverEnvelopes: useCallback(
-      async () => recurringScheduler?.read().recoverEnvelopes(),
-      [recurringScheduler],
+  const tokenRecovery = RW.useTokenRecovery({
+    ...shared,
+    ...RW.useOwnerStorage(),
+    recoverEnvelopes: cb(
+      async () => recSched?.read().recoverEnvelopes(),
+      [recSched],
     ),
-    walletMints: useMemo(() => {
-      const m = new Set<string>(proofs.map((p) => p.mint));
-      for (const op of operations) {
-        m.add(op.mint);
-        if (op.sourceMint !== null) m.add(op.sourceMint);
-      }
-      return [...m];
-    }, [operations, proofs]),
+    walletMints: memo(
+      () => [
+        ...new Set([
+          ...proofs.map((p) => p.mint),
+          ...operations.flatMap((o) =>
+            o.sourceMint !== null ? [o.mint, o.sourceMint] : [o.mint],
+          ),
+        ]),
+      ],
+      [operations, proofs],
+    ),
   });
-  useDeferredReceiveRetry({
-    ...mintBase,
-    deferredCount: operations.filter(isPendingDeferredReceive).length,
-    logPaymentEvent,
+  RW.useDeferredReceiveRetry({
+    ...shared,
+    deferredCount: operations.filter(LW.isPendingDeferredReceive).length,
     onlineReady: ready,
     resumeDeferredCashuReceives: cmds?.resumeDeferredCashuReceives ?? null,
-    runQueued,
-    subscribeReconnect: NO_RECONNECT,
   });
-
-  const openChatContact = useMemo(
+  const openChatContact = memo(
     () =>
       openChatId === null
         ? null
         : (contacts.find((c) => c.id === openChatId) ?? null),
     [contacts, openChatId],
   );
-  const latestLocalMessages = useLatest(localMessages);
-  const autoPayLimit = useAtomValue(lightningInvoiceAutoPayLimitAtom);
-  const paymentRequests = useCashuPaymentRequests({
+  const latestLocal = RM.useLatest(localMessages);
+  const autoPayLimit = useV(SW.lightningInvoiceAutoPayLimitAtom);
+  const paymentRequests = RW.useCashuPaymentRequests({
     ...payBase,
     autoPayLimit,
     chatMessages: openChatMessages,
-    contacts,
-    currentNpub,
-    latestMessages: useCallback(
-      () => latestLocalMessages.current,
-      [latestLocalMessages],
-    ),
-    mainMintUrl: config.mainMintUrl,
-    nostrMessagesLocal: localMessages,
-    nostrMessagesRecent: recentMessages,
-    openChat,
+    latestMessages: cb(() => latestLocal.current, [latestLocal]),
     saveNpubContact: useSaveNpubContact(),
-    selectedChatContact: useMemo(
-      () => (openChatContact === null ? null : { isUnknownContact: false }),
+    selectedChatContact: memo(
+      () => (openChatContact ? { isUnknownContact: false } : null),
       [openChatContact],
     ),
     selectedContact: openChatContact,
-    walletOpRunning,
   });
-
-  const offerSettlement = useMemo(() => makeOfferSettlement(kv), [kv]);
-  const settlement = useBankPaymentOfferSettlement();
+  const offerSettlement = memo(() => makeOfferSettlement(kv), [kv]);
+  const settlement = RMsg.useBankPaymentOfferSettlement();
   const publishSettled = settlement.respondToBankPaymentOfferWithGroupState;
-  const { settleBankPaymentOffer: payAndPublishSettled } = useContactPayments({
+  const { settleBankPaymentOffer: payAndPublish } = RW.useContactPayments({
     ...settlement,
     ...payBase,
-    respondToBankPaymentOfferWithGroupState: useMemo(
+    respondToBankPaymentOfferWithGroupState: memo(
       () => offerSettlement.recordingDebit(publishSettled),
       [offerSettlement, publishSettled],
     ),
     cashuBalance: inv.balances.spendable,
     contactPayMethod: null,
-    contacts,
-    openChat,
     openLnAddressPay: noop,
     payAmount: "",
-    pushToast,
-    routeKind,
     selectedContact: null,
     setLnAddressPay: noop,
     settleOnlyEnqueuedTokens: true,
-    walletOpRunning,
   });
-  const settleBankPaymentOffer = useCallback(
+  const settleBankPaymentOffer = cb(
     (m: LocalNostrMessage) =>
-      offerSettlement.settle(m, payAndPublishSettled, publishSettled),
-    [offerSettlement, payAndPublishSettled, publishSettled],
+      offerSettlement.settle(m, payAndPublish, publishSettled),
+    [offerSettlement, payAndPublish, publishSettled],
   );
-
-  const lnurlWithdraw = useLnurlWithdraw({
-    defaultMintUrl,
-    setStatus,
+  const lnurlWithdraw = RW.useLnurlWithdraw({
+    ...shared,
     startBackgroundTopup,
-    t,
   });
   const login = useLoginSigners();
   const notBuilt = async () => setStatus(t("screenNotBuilt"));
-  const scannedTextRef = useRef<
-    (text: string, ep?: Scan.ScanEntryPoint) => Promise<void>
+  const scannedRef = ref<
+    (text: string, ep?: Sh.ScanEntryPoint) => Promise<void>
   >(async () => {});
   const scanner = useScanner({
-    handleScannedText: useCallback(
-      (text: string, ep?: Scan.ScanEntryPoint) =>
-        scannedTextRef.current(text, ep),
+    handleScannedText: cb(
+      (text: string, ep?: Sh.ScanEntryPoint) => scannedRef.current(text, ep),
       [],
     ),
     pushToast,
     t,
   });
-  const scanEntryPoint = useAtomValue(Scan.scanEntryPointAtom);
-  const contactScanTarget = useAtomValue(contactScanTargetAtom);
-  const savedContactNpub = useRef<string | null>(null);
-  useEffect(() => {
-    const npub = savedContactNpub.current;
-    if (npub === null) return;
-    const saved = contacts.find((c) => (c.npub ?? "").trim() === npub);
-    if (saved === undefined) return;
-    savedContactNpub.current = null;
+  const scanEntryPoint = useV(Sh.scanEntryPointAtom);
+  const contactScanTarget = useV(contactScanTargetAtom);
+  const savedNpub = ref<string | null>(null);
+  eff(() => {
+    const npub = savedNpub.current;
+    const saved = npub
+      ? contacts.find((c) => (c.npub ?? "").trim() === npub)
+      : undefined;
+    if (!saved) return;
+    savedNpub.current = null;
     push({ kind: "contact", id: saved.id });
   }, [contacts, push]);
-
-  const handleScannedText = useScannedTextHandler({
+  const handleScannedText = RW.useScannedTextHandler({
+    ...shared,
     ...login,
     ...paymentRequests,
     ...lightning,
     closeScan: scanner.closeScan,
-    contacts,
     contactsRepository,
-    currentNpub,
-    extractCashuTokenFromText,
+    extractCashuTokenFromText: LW.extractCashuTokenFromText,
     lightningInvoiceAutoPayLimit: autoPayLimit,
     lnurlProxyOrigin: config.lnurlProxyOrigin,
     navigate: nav.openScanned,
-    onchainSendEnabled: useOnchainTransfersShown(),
+    onchainSendEnabled: RW.useOnchainTransfersShown(),
     onContactIdentifierScanned:
       routeKind === "contactNew" ? (contactScanTarget?.add ?? null) : null,
-    openSavedContact: useCallback((npub: string) => {
-      savedContactNpub.current = npub;
+    openSavedContact: cb((npub: string) => {
+      savedNpub.current = npub;
     }, []),
-    requestLightningInvoiceConfirmation: useAtomSet(
-      Conf.pendingLightningInvoiceAtom,
-    ),
-    requestLnurlWithdrawConfirmation: useAtomSet(Conf.pendingLnurlWithdrawAtom),
+    requestLightningInvoiceConfirmation: useS(Sh.pendingLightningInvoiceAtom),
+    requestLnurlWithdrawConfirmation: useS(Sh.pendingLnurlWithdrawAtom),
     saveCashuFromText,
     scanAcceptsBankPayment:
       scanEntryPoint === "send" || routeKind === "manualPay",
     scanEntryPoint,
-    setStatus,
-    t,
   });
-  useEffect(() => {
-    scannedTextRef.current = handleScannedText;
+  eff(() => {
+    scannedRef.current = handleScannedText;
   }, [handleScannedText]);
-
-  useProvideOwnerCommands(walletCommandsAtom, {
+  RM.useProvideOwnerCommands(SW.walletCommandsAtom, {
     ...paymentRequests,
     ...lightning,
     ...lnurlWithdraw,
@@ -486,7 +395,7 @@ export function WalletSync() {
     saveCashuFromText,
     settleBankPaymentOffer,
   });
-  useProvideOwnerCommands(Scan.scanCommandsAtom, {
+  RM.useProvideOwnerCommands(Sh.scanCommandsAtom, {
     ...scanner,
     handleScannedText,
   });

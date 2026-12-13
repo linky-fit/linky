@@ -1,19 +1,10 @@
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import {
-  Button,
-  Dialog,
-  Icon,
-  MediaFrame,
-  Row,
-  Stack,
-  Text,
-} from "@linky-fit/ui";
+import { useTranslation } from "@linky-fit/linky-core/react/misc";
+import * as UI from "@linky-fit/ui";
 import { Camera, CameraView } from "expo-camera";
-import { useEffect, useRef, useState, type ComponentRef } from "react";
+import * as R from "react";
 import { Platform, StyleSheet } from "react-native";
-import { releaseStagedFile } from "../platform/pickedFiles";
-import { nextStagedFileId } from "../platform/stagedFile";
-import { squareAvatarDataUrl } from "../platform/stagedImage";
+import * as NF from "../platform/files.native";
+import { nextStagedFileId } from "../platform/platformShared";
 import type { SelfieCaptureProps } from "./SelfieCapture";
 
 export function SelfieCapture({
@@ -22,12 +13,13 @@ export function SelfieCapture({
   onError,
 }: SelfieCaptureProps) {
   const { t } = useTranslation();
-  const camera = useRef<ComponentRef<typeof CameraView>>(null);
-  const [state, setState] = useState<"asking" | "granted" | "denied">("asking");
-  const [ready, setReady] = useState(false);
-  const [capturing, setCapturing] = useState(false);
-
-  useEffect(() => {
+  const camera = R.useRef<R.ComponentRef<typeof CameraView>>(null);
+  const [state, setState] = R.useState<"asking" | "granted" | "denied">(
+    "asking",
+  );
+  const [ready, setReady] = R.useState(false);
+  const [capturing, setCapturing] = R.useState(false);
+  R.useEffect(() => {
     let active = true;
     void (async () => {
       const cur = await Camera.getCameraPermissionsAsync();
@@ -43,12 +35,11 @@ export function SelfieCapture({
       active = false;
     };
   }, [onError]);
-
   const capture = async () => {
     if (!ready || capturing || camera.current === null) return;
     setCapturing(true);
     try {
-      const photo = await camera.current.takePictureAsync({
+      const p = await camera.current.takePictureAsync({
         quality: 1,
         exif: false,
         shutterSound: false,
@@ -59,19 +50,14 @@ export function SelfieCapture({
         type: "image/jpeg",
         size: 0,
         arrayBuffer: async () => new ArrayBuffer(0),
-        previewUri: photo.uri,
+        previewUri: p.uri,
         blob: null,
-        uri: photo.uri,
+        uri: p.uri,
       };
       try {
-        onCaptured(
-          await squareAvatarDataUrl(file, {
-            width: photo.width,
-            height: photo.height,
-          }),
-        );
+        onCaptured(await NF.squareAvatarDataUrl(file, p));
       } finally {
-        releaseStagedFile(file);
+        NF.releaseStagedFile(file);
       }
     } catch (e) {
       onError(e);
@@ -79,31 +65,32 @@ export function SelfieCapture({
       setCapturing(false);
     }
   };
-
+  const deniedKey =
+    Platform.OS === "ios"
+      ? "scanPermissionDeniedIos"
+      : "scanPermissionDeniedAndroid";
   return (
-    <Dialog
+    <UI.Dialog
       open
-      onOpenChange={(o) => {
-        if (!o) onCancel();
-      }}
+      onOpenChange={(o) => !o && onCancel()}
       title={t("onboardingTakePhoto")}
       actions={
-        <Row gap="$sm">
-          <Button
+        <UI.Row gap="$sm">
+          <UI.Button
             flex={1}
             disabled={!ready}
             loading={capturing}
             onPress={() => void capture()}
           >
             {t("onboardingCapturePhoto")}
-          </Button>
-          <Button flex={1} variant="secondary" onPress={onCancel}>
+          </UI.Button>
+          <UI.Button flex={1} variant="secondary" onPress={onCancel}>
             {t("cancel")}
-          </Button>
-        </Row>
+          </UI.Button>
+        </UI.Row>
       }
     >
-      <MediaFrame accessibilityLabel={t("onboardingTakePhoto")}>
+      <UI.MediaFrame accessibilityLabel={t("onboardingTakePhoto")}>
         {state === "granted" ? (
           <CameraView
             ref={camera}
@@ -114,7 +101,7 @@ export function SelfieCapture({
             onMountError={() => setState("denied")}
           />
         ) : state === "denied" ? (
-          <Stack
+          <UI.Stack
             flex={1}
             justifyContent="center"
             alignItems="center"
@@ -123,17 +110,13 @@ export function SelfieCapture({
             role="alert"
             testID="scan-camera-notice"
           >
-            <Icon name="Camera" size="lg" color="$colorMuted" />
-            <Text textAlign="center" color="$colorMuted">
-              {t(
-                Platform.OS === "ios"
-                  ? "scanPermissionDeniedIos"
-                  : "scanPermissionDeniedAndroid",
-              )}
-            </Text>
-          </Stack>
+            <UI.Icon name="Camera" size="lg" color="$colorMuted" />
+            <UI.Text textAlign="center" color="$colorMuted">
+              {t(deniedKey)}
+            </UI.Text>
+          </UI.Stack>
         ) : null}
-      </MediaFrame>
-    </Dialog>
+      </UI.MediaFrame>
+    </UI.Dialog>
   );
 }

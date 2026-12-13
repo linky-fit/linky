@@ -1,12 +1,13 @@
-import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
-import { connect, createServer as createTcp, type Socket } from "node:net";
-import path from "node:path";
+import * as Cashu from "@cashu/cashu-ts";
+import { MintUrl } from "@linky-fit/linkshu";
+import { cashuProofIdFor } from "@linky-fit/linksync";
+import * as CoreE2e from "@linky-fit/linky-core/e2e";
+import type { Lang } from "@linky-fit/linky-core/i18n/index";
+import * as slip from "@linky-fit/linky-core/utils";
 import {
-  expect,
   test as base,
   type BrowserContext as Ctx,
+  expect,
   type Locator as L,
   type Page as P,
   type TestInfo,
@@ -14,15 +15,26 @@ import {
 import { generateMnemonic } from "@scure/bip39";
 import { wordlist } from "@scure/bip39/wordlists/english.js";
 import { Option, Schema as S } from "effect";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import { connect, createServer as createTcp, type Socket } from "node:net";
+import path from "node:path";
 import * as nt from "nostr-tools";
-import { wrapEvent } from "nostr-tools/nip59";
+import { unwrapEvent, wrapEvent } from "nostr-tools/nip59";
+import { SimplePool } from "nostr-tools/pool";
 import { Relay } from "nostr-tools/relay";
-import type { Lang } from "@linky-fit/linky-core/i18n/index";
-import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
-import * as slip from "@linky-fit/linky-core/utils/slip39Nostr";
+import * as LH from "../../../packages/linkshu/tests/integration/helpers";
 import type { LinkyExpoE2eHooks } from "../src/e2e/hooks";
-import * as stk from "./helpers/stack";
-
+// scripts/e2e.sh moves the stack's ports per checkout; mint URLs come from linkshu helpers.
+const envPort = (k: string, d: number) => process.env[k] ?? d;
+export const NOSTR_RELAY_URL = `ws://localhost:${envPort("LINKY_E2E_NOSTR_PORT", 7777)}`;
+export const EVOLU_RELAY_URL = `ws://localhost:${envPort("LINKY_E2E_EVOLU_PORT", 4001)}`;
+export const EVOLU_QUOTA_RELAY_URL = `ws://localhost:${envPort("LINKY_E2E_EVOLU_QUOTA_PORT", 4002)}`;
+export const isNostrRelay = (u: string | URL) =>
+  String(u).replace(/\/$/, "") === NOSTR_RELAY_URL;
+const NPUBCASH_URL = `http://localhost:${envPort("LINKY_E2E_NPUBCASH_PORT", 3400)}`;
 declare global {
   interface Window {
     __linkyE2E?: LinkyExpoE2eHooks;
@@ -53,7 +65,7 @@ const NOISE_RE =
 const EK = {
   user: "linky.evoluServers.user.v1",
   disabled: "linky.evoluServers.disabled.v1",
-  local: stk.EVOLU_RELAY_URL,
+  local: EVOLU_RELAY_URL,
   released: "e2e.evolu-released",
 };
 type Sx = string | RegExp;
@@ -92,12 +104,12 @@ interface BootOpts {
   setup?: (p: P, ctx: Ctx) => Promise<void>;
 }
 type BootFn = (label: string, opts?: BootOpts) => Promise<Device>;
-
 const to = (t?: number) => (t ? { timeout: t } : undefined);
 export const shown = (l: L) => l.filter({ visible: true });
 export const visible = (p: P, i: string) =>
   p.locator(`[data-testid=${i}]:visible`);
 export const tid = (p: P, id: string) => shown(p.getByTestId(id));
+export const clk = (p: P, id: string) => visible(p, id).click();
 export const btn = (p: P, name: Sx, exact = true) =>
   shown(p.getByRole("button", { name, exact }));
 export const tap = (p: P, n: Sx, x = true) => btn(p, n, x).click();
@@ -189,10 +201,8 @@ export const setBaseStorage = (p: P, lang: Lang = "en") =>
           sessionStorage.clear();
           sessionStorage.setItem(k, "1");
         }
-        sessionStorage.setItem(
-          lk,
-          String(+(sessionStorage.getItem(lk) ?? 0) + 1),
-        );
+        const n = +(sessionStorage.getItem(lk) ?? 0) + 1;
+        sessionStorage.setItem(lk, String(n));
         Object.assign(localStorage, {
           "linky.lang": lang,
           "linky.display_currency.v1": "sat",
@@ -427,7 +437,7 @@ export const at = (p: P, r: string) =>
 export const open = async (p: P, r: string) => {
   if (p.url() === "about:blank") return void (await go(p, r));
   await expect
-    .poll(async () => +(await callHook(p, "shellMounts")))
+    .poll(async () => Number((await callHook(p, "shellMounts")) ?? 0))
     .toBeGreaterThan(0);
   await callHook(p, "navigate", r);
   await at(p, r);
@@ -435,8 +445,10 @@ export const open = async (p: P, r: string) => {
 export const runsThisBuild = (p: P) =>
   p.evaluate(() => typeof __linkyE2E === "object").catch(() => false);
 export const expectThisBuild = (p: P, ms = 90_000) =>
-  poll(async () => +(await callHook(p, "shellMounts")), ms).toBeGreaterThan(0);
-
+  poll(
+    async () => Number((await callHook(p, "shellMounts")) ?? 0),
+    ms,
+  ).toBeGreaterThan(0);
 export const rows = (p: P, s: string, t: string): Promise<ReadonlyArray<Row>> =>
   p.evaluate(([s, t]) => __linkyE2E!.shardRows(s, t), [s, t] as const);
 export const col = async (p: P, s: string, t: string, k: string) =>
@@ -463,11 +475,19 @@ export const shardIndex = async (p: P, s: string) => {
   const v = (await shardIndexes(p))[s];
   return typeof v === "number" ? v : 0;
 };
+export const rotate = async (p: P, s: string) => (
+  await open(p, "evolu-current-data"),
+  tap(p, `Rotate ${s} shard`)
+);
 export const opRows = async (p: P) =>
   (await rows(p, "cashu", "cashuOperation")).map((r) => [r.kind, r.status]);
-
 export const typeAmount = async (p: P, sats: number) => {
   for (const d of String(sats)) await tap(p, d);
+};
+export const signup = async (p: P) => {
+  for (const n of ["Create a profile", "Continue", "Confirm profile"])
+    await p.getByRole("button", { name: n }).click();
+  await at(p, "wallet");
 };
 const searchContact = async (p: P, q: string) => {
   await visible(p, "contact-add-button").first().click();
@@ -498,6 +518,13 @@ export const addC = async (p: P, npub: string) => {
   await open(p, `chat/${encodeURIComponent(id)}`);
   return id;
 };
+export const delContact = async (p: P, cid: string) => {
+  await open(p, `contact/${cid}/edit`);
+  await p
+    .getByRole("banner")
+    .getByRole("button", { name: "Delete contact", exact: true })
+    .click();
+};
 export const pair = async (
   boot: BootFn,
   a = "A",
@@ -514,19 +541,18 @@ export const addLnContact = async (p: P, addr: string, name?: string) => {
   await searchContact(p, addr);
   await btn(p, "Save lightning address").click({ timeout: 30_000 });
   if (name) await p.getByLabel("Name").fill(name);
-  await visible(p, "contact-save").click();
+  await clk(p, "contact-save");
 };
 export const contactRow = (
   p: P,
   c: { readonly npub: string; readonly name?: string },
-) => cards(p).filter({ hasText: c.name ?? formatShortNpub(c.npub) });
+) => cards(p).filter({ hasText: c.name ?? slip.formatShortNpub(c.npub) });
 export const waitForContactStatusFetched = (p: P, npub: string) =>
   poll(() => ls(p, `linky_nostr_status_v2:${npub}`)).not.toBeNull();
 export const chat = async (p: P, text: string) => {
   await visible(p, "chat-input").fill(text);
-  await visible(p, "chat-send").click();
+  await clk(p, "chat-send");
 };
-
 const MintQuote = S.Struct({ quote: S.String, request: S.String });
 const QuoteState = S.Struct({ state: S.String });
 export const topUp = async (p: P, sats: number, rel = false) => {
@@ -553,11 +579,14 @@ export const importToken = async (p: P, tok: string) => {
   await shown(p.locator("textarea")).fill(tok);
   await at(p, "wallet/tokens");
 };
-export const sendTokenInChat = async (p: P, sat: number) => {
+export const emitToken = async (p: P, sat: number) => {
   await open(p, "wallet/token/emit");
   await typeAmount(p, sat);
   await tap(p, "Issue");
   await routeMatch(p, /^wallet\/token\/[0-9a-f]{16}$/);
+};
+export const sendTokenInChat = async (p: P, sat: number) => {
+  await emitToken(p, sat);
   await tap(p, "Send to Contact", false);
   await be(() => routeOf(p), "contacts");
   await savedContactRows(p).first().click();
@@ -596,7 +625,6 @@ export const releaseChat = async (p: P, msg: string) => {
   await p.locator('[data-guide="chat-send"]').click();
   await see(p.getByTestId("chat-bubble").filter({ hasText: msg }));
 };
-
 export const test = base.extend<{ bootAccount: BootFn }>({
   bootAccount: async ({ browser }, provide, info) => {
     const list: Array<{ dev: Device; sl: boolean }> = [];
@@ -610,8 +638,9 @@ export const test = base.extend<{ bootAccount: BootFn }>({
       await provide(async (label, o = {}) => {
         const sl = o.singleLoad ?? false;
         const identity = o.identity ?? (await mkId());
+        const baseURL = o.baseURL ?? info.project.use.baseURL;
         const context = await browser.newContext({
-          baseURL: o.baseURL ?? info.project.use.baseURL,
+          ...(baseURL !== undefined ? { baseURL } : {}),
           serviceWorkers: o.serviceWorkers ?? "block",
           viewport: { ...MOBILE_VIEWPORT },
         });
@@ -622,16 +651,16 @@ export const test = base.extend<{ bootAccount: BootFn }>({
         const waitForInbox = watchNostrInbox(page, identity.npub);
         await prep(page, o.login ? undefined : identity, o.assets !== false);
         if (o.login) await o.login(page);
-        if (o.hidden) {
+        if (o.hidden)
           await page.addInitScript(() => {
             Object.defineProperty(document, "visibilityState", {
               get: () => "hidden",
             });
             Object.defineProperty(document, "hidden", { get: () => true });
           });
-        }
         if (o.blossom) await stubBlossom(page, o.blossom);
         if (o.setup) await o.setup(page, context);
+        const dev = { context, page, identity, errors, label, waitForInbox };
         if (o.goto !== false) {
           await page.goto(o.goto ?? "/#wallet");
           if (o.waitReady !== false) await waitForNetworkReady(page);
@@ -640,13 +669,8 @@ export const test = base.extend<{ bootAccount: BootFn }>({
             await page.evaluate(
               async () => void (await navigator.serviceWorker.ready),
             );
-          if (sl)
-            await check(
-              { context, page, identity, errors, label, waitForInbox },
-              true,
-            );
+          if (sl) await check(dev, true);
         }
-        const dev = { context, page, identity, errors, label, waitForInbox };
         list.push({ dev, sl });
         return dev;
       });
@@ -662,7 +686,6 @@ export const test = base.extend<{ bootAccount: BootFn }>({
     }
   },
 });
-
 const decodeSub = S.decodeUnknownOption(
   S.fromJsonString(
     S.Union([
@@ -694,7 +717,7 @@ export const watchNostrInbox = (p: P, npub: string) => {
   const pub = npubToHex(npub);
   const ready = new Set<unknown>();
   p.on("websocket", (ws) => {
-    if (!stk.isNostrRelay(ws.url())) return;
+    if (!isNostrRelay(ws.url())) return;
     let sub: string | null = null;
     ws.on("framesent", ({ payload }) => {
       const f = Option.getOrUndefined(decodeSub(String(payload)));
@@ -720,7 +743,7 @@ export const watchNostrInbox = (p: P, npub: string) => {
   return () => poll(() => ready.size, 30_000).toBeGreaterThan(0);
 };
 const withRelay = async <T>(fn: (r: Relay) => Promise<T>) => {
-  const r = await Relay.connect(stk.NOSTR_RELAY_URL);
+  const r = await Relay.connect(NOSTR_RELAY_URL);
   try {
     return await fn(r);
   } finally {
@@ -784,7 +807,6 @@ export const waitForProfileStatusOnRelay = (npub: string, cur: string) =>
     true,
     30_000,
   );
-
 const listenLocal = async (s: Server | ReturnType<typeof createTcp>) => {
   await new Promise<void>((r) => s.listen(0, "localhost", r));
   const a = s.address();
@@ -823,9 +845,7 @@ export const startSilentEvoluRelay = async () => {
 };
 export const payLightningAddress = async (user: string, sats: number) => {
   const { callback } = S.decodeUnknownSync(S.Struct({ callback: S.String }))(
-    await (
-      await fetch(`${stk.NPUBCASH_SERVER_URL}/.well-known/lnurlp/${user}`)
-    ).json(),
+    await (await fetch(`${NPUBCASH_URL}/.well-known/lnurlp/${user}`)).json(),
   );
   const u = new URL(callback);
   u.searchParams.set("amount", String(sats * 1000));
@@ -834,7 +854,7 @@ export const payLightningAddress = async (user: string, sats: number) => {
   );
 };
 export const fetchUserInfo = async (nsec: string) => {
-  const url = `${stk.NPUBCASH_SERVER_URL}/api/v2/user/info`;
+  const url = `${NPUBCASH_URL}/api/v2/user/info`;
   const auth = await nt.nip98.getToken(
     url,
     "get",
@@ -861,7 +881,7 @@ export const startHandoverOrigin = async (
     if (build === "head") {
       try {
         const ans = await fetch(new URL(inc.url ?? "/", headUrl), {
-          method: inc.method,
+          ...(inc.method !== undefined ? { method: inc.method } : {}),
           redirect: "manual",
         });
         if (ans.status === 404) notFound.push(`head ${pathname}`);
@@ -925,9 +945,291 @@ export const startSwitchableRelay = async (target: string) => {
 export {
   bal as readBalanceSat,
   mkId as createSeedIdentity,
-  at as expectRoute,
   open as openRoute,
   rows as shardRows,
   addC as addContactByNpub,
   typeAmount as enterAmount,
+};
+const sum = (ps: Cashu.Proof[]) => ps.reduce((s, p) => s + Number(p.amount), 0);
+const Payload = S.Struct({
+  id: S.optional(S.String),
+  memo: S.optional(S.String),
+  mint: S.String,
+  unit: S.String,
+  proofs: S.Array(
+    S.Struct({ amount: S.Number, id: S.String, C: S.String, secret: S.String }),
+  ),
+});
+export class ExternalWallet {
+  readonly secretKey = nt.generateSecretKey();
+  readonly pubkey = nt.getPublicKey(this.secretKey);
+  readonly inbox: Array<{ content: string; wrapId: string }> = [];
+  readonly errors: string[] = [];
+  readonly pool = new SimplePool();
+  private sub?: ReturnType<SimplePool["subscribeMany"]>;
+  private proxy?: Awaited<ReturnType<typeof startSwitchableRelay>>;
+  relayUrl = "";
+  async start(stackRelay: string) {
+    this.proxy = await startSwitchableRelay(stackRelay);
+    this.relayUrl = this.proxy.url;
+    await new Promise<void>((oneose) => {
+      this.sub = this.pool.subscribeMany(
+        [this.relayUrl],
+        { kinds: [1059], "#p": [this.pubkey] },
+        {
+          oneose,
+          onevent: (ev) => {
+            try {
+              assert(ev.kind === 1059 && nt.verifyEvent(ev));
+              const r = unwrapEvent(ev, this.secretKey);
+              if (r.kind !== 14) return;
+              assert(
+                r.id === nt.getEventHash(r) &&
+                  r.tags.some((t) => t[0] === "p" && t[1] === this.pubkey),
+              );
+              this.inbox.push({ content: r.content, wrapId: ev.id });
+            } catch (e) {
+              this.errors.push(String(e));
+            }
+          },
+        },
+      );
+    });
+  }
+  request(o: { amount: number; mints: string[] }) {
+    const target = nt.nip19.nprofileEncode({
+      pubkey: this.pubkey,
+      relays: [this.relayUrl],
+    });
+    return new Cashu.PaymentRequest(
+      [
+        {
+          type: Cashu.PaymentRequestTransportType.NOSTR,
+          target,
+          tags: [["n", "17"]],
+        },
+      ],
+      crypto.randomUUID(),
+      o.amount,
+      "sat",
+      o.mints,
+      "External wallet interoperability",
+      true,
+    ).toEncodedCreqA();
+  }
+  decodeLinkyRequest(
+    text: string,
+    exp: { amount: number; pubkey: string; mints: string[]; relay: string },
+  ) {
+    assert(text.startsWith("creqA"));
+    const req = Cashu.PaymentRequest.fromEncodedRequest(text);
+    const raw = req.toRawRequest();
+    assert(
+      typeof raw.i === "string" &&
+        raw.i.length > 0 &&
+        Number(raw.a) === exp.amount &&
+        raw.u === "sat" &&
+        raw.s === true &&
+        raw.t?.length === 1 &&
+        new Set(raw.m).size === raw.m?.length,
+    );
+    assert.deepEqual(raw.m, exp.mints);
+    const tr = req.getTransport(Cashu.PaymentRequestTransportType.NOSTR);
+    assert(tr && tr.tags?.some((t) => t[0] === "n" && t.includes("17")));
+    const tgt = nt.nip19.decode(tr.target);
+    assert(
+      tgt.type === "nprofile" &&
+        tgt.data.pubkey === exp.pubkey &&
+        tgt.data.relays?.includes(exp.relay),
+    );
+    return req;
+  }
+  async validateAndRedeem(text: string, encoded: string, amount: number) {
+    const req = Cashu.PaymentRequest.fromEncodedRequest(encoded);
+    const raw: unknown = JSON.parse(text);
+    assert(
+      raw &&
+        typeof raw === "object" &&
+        Object.keys(raw).every((k) =>
+          ["id", "memo", "mint", "unit", "proofs"].includes(k),
+        ),
+    );
+    const b = S.decodeUnknownSync(Payload)(raw);
+    assert(
+      b.id === req.id &&
+        b.unit === req.unit &&
+        (!req.mints?.length || req.mints.includes(b.mint)) &&
+        b.proofs.length > 0,
+    );
+    const proofs: Cashu.Proof[] = b.proofs.map((p) => {
+      assert(
+        Number.isSafeInteger(p.amount) &&
+          p.amount > 0 &&
+          /^[0-9a-f]+$/i.test(p.id) &&
+          /^(02|03)[0-9a-f]{64}$/i.test(p.C) &&
+          p.secret.length > 0,
+      );
+      return {
+        id: p.id,
+        C: p.C,
+        secret: p.secret,
+        amount: Cashu.Amount.from(p.amount),
+      };
+    });
+    const face = sum(proofs);
+    assert(face >= amount);
+    const w = await LH.loadMintWallet(MintUrl.make(b.mint));
+    const fee = Number(w.getFeesForProofs(proofs));
+    const redeemed = sum(
+      await w.receive(proofs, undefined, { type: "random" }),
+    );
+    assert.equal(redeemed, face - fee);
+    return { payload: b, face, fee, redeemed, mint: b.mint };
+  }
+  async sendText(pubkey: string, relays: string[], content: string) {
+    assert(relays.length > 0);
+    const ev = {
+      kind: 14,
+      created_at: nowSec(),
+      tags: [["p", pubkey]],
+      content,
+    };
+    await Promise.all(
+      this.pool.publish(relays, wrapEvent(ev, this.secretKey, pubkey)),
+    );
+  }
+  async pay(req: Cashu.PaymentRequest, id = req.id) {
+    const mint = req.mints?.[0];
+    assert(mint);
+    const mintUrl = MintUrl.make(mint);
+    const w = await LH.loadMintWallet(mintUrl);
+    const amt = Number(req.amount);
+    let ps = await LH.fundProofs(amt + 1, mintUrl);
+    while (sum(ps) - Number(w.getFeesForProofs(ps)) < amt)
+      ps = await LH.fundProofs(sum(ps) + 1, mintUrl);
+    const tr = req.getTransport(Cashu.PaymentRequestTransportType.NOSTR);
+    assert(tr);
+    const tgt = nt.nip19.decode(tr.target);
+    assert.equal(tgt.type, "nprofile");
+    const proofs = ps.map((p) => ({ ...p, amount: Number(p.amount) }));
+    await this.sendText(
+      tgt.data.pubkey,
+      tgt.data.relays ?? [],
+      JSON.stringify({ id, mint, unit: "sat", proofs }),
+    );
+    return sum(ps) - Number(w.getFeesForProofs(ps));
+  }
+  async close() {
+    this.sub?.close();
+    this.pool.destroy();
+    await this.proxy?.close();
+  }
+}
+const Keysets = S.Struct({
+  keysets: S.Array(
+    S.Struct({
+      id: S.String,
+      unit: S.optional(S.String),
+      active: S.optional(S.Boolean),
+    }),
+  ),
+});
+const RowS = S.Struct({
+  at: S.Number,
+  channel: S.String,
+  tag: S.String,
+  payload: S.Unknown,
+});
+const SlowW = S.Struct({
+  tables: S.Array(S.String),
+  rows: S.Number,
+  durationMs: S.Number,
+});
+export type ProofFixture = Awaited<ReturnType<typeof mintProofs>>[number];
+export const inspectorRowsSince = async (
+  p: P,
+  f: { readonly channel: string; readonly tag: string },
+  sinceMs = 0,
+) =>
+  S.decodeUnknownSync(S.Array(RowS))(
+    await p.evaluate((x) => window.__linkyE2E!.inspectorRows(x), f),
+  ).filter((r) => r.at >= sinceMs);
+export const readSlowWritesSince = async (p: P, sinceMs: number) =>
+  (
+    await inspectorRowsSince(
+      p,
+      { channel: "evolu.sync", tag: "WriteSlow" },
+      sinceMs,
+    )
+  ).map((r) => ({ at: r.at, ...S.decodeUnknownSync(SlowW)(r.payload) }));
+export const readStallsSince = async (p: P, sinceMs: number) => {
+  const [js, db] = await Promise.all([
+    inspectorRowsSince(p, { channel: "app.log", tag: "perf.jsStall" }, sinceMs),
+    inspectorRowsSince(p, { channel: "evolu.sync", tag: "ReadSlow" }, sinceMs),
+  ]);
+  return { jsStalls: js.length, slowReads: db.length };
+};
+export const fetchActiveSatKeysetId = async (mint: string) => {
+  const res = await fetch(`${mint}/v1/keysets`);
+  if (!res.ok) throw new Error(`keysets failed: ${res.status}`);
+  const { keysets } = S.decodeUnknownSync(Keysets)(await res.json());
+  const ks =
+    keysets.find((k) => k.active !== false && k.unit === "sat") ??
+    keysets.find((k) => k.active !== false) ??
+    keysets[0];
+  if (!ks) throw new Error(`no keysets at ${mint}`);
+  return ks.id;
+};
+export const mintProofs = async (
+  mint: MintUrl,
+  amounts: ReadonlyArray<number>,
+) => {
+  const w = await LH.loadMintWallet(mint);
+  const out = [];
+  for (let i = 0; i < amounts.length; i += 96) {
+    const batch = amounts.slice(i, i + 96);
+    const total = batch.reduce((s, a) => s + a, 0);
+    const data = Cashu.OutputData.createRandomData(
+      total,
+      w.keyChain.getKeyset(),
+      batch,
+    );
+    const ps = await w.mintProofsBolt11(
+      total,
+      await w.createMintQuoteBolt11(total),
+      undefined,
+      { type: "custom", data },
+    );
+    for (const p of ps)
+      out.push({
+        id: cashuProofIdFor(p.secret),
+        mint: String(mint),
+        unit: "sat",
+        keysetId: p.id,
+        amount: p.amount.toNumber(),
+        secret: p.secret,
+        c: p.C,
+        dleq: p.dleq === undefined ? null : JSON.stringify(p.dleq),
+      });
+  }
+  return out;
+};
+export const seedHeavyAccount = async (
+  p: P,
+  o: {
+    readonly mintUrl: string;
+    readonly keysetId?: string;
+    readonly counts?: CoreE2e.AccountHistoryCounts;
+    readonly scale?: number;
+  },
+) => {
+  const history: CoreE2e.AccountHistory = {
+    mint: o.mintUrl,
+    keysetId: o.keysetId ?? (await fetchActiveSatKeysetId(o.mintUrl)),
+    ...CoreE2e.scaleAccountHistory(
+      o.counts ?? CoreE2e.DEFAULT_HEAVY_ACCOUNT,
+      o.scale ?? 1,
+    ),
+  };
+  return p.evaluate((h) => window.__linkyE2E!.seedAccountHistory(h), history);
 };

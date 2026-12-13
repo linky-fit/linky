@@ -1,8 +1,6 @@
-import { pickFiles } from "../platform/fileTransfer.web";
+import { pickFiles } from "../platform/browserMedia.web";
 import type { PickedScanImage } from "./pickScanImage";
-
 export type { PickedScanImage };
-
 interface BarcodeDetectorInstance {
   detect(
     source: CanvasImageSource,
@@ -13,13 +11,11 @@ type BarcodeDetectorCtor = new (options: {
 }) => BarcodeDetectorInstance;
 const isCtor = (v: unknown): v is BarcodeDetectorCtor =>
   typeof v === "function";
-
 export type QrDecoder = (
   source: CanvasImageSource,
   width: number,
   height: number,
 ) => Promise<string | null>;
-
 export const createQrDecoder = async (
   maxSide = Number.POSITIVE_INFINITY,
 ): Promise<QrDecoder> => {
@@ -47,7 +43,6 @@ export const createQrDecoder = async (
     );
   };
 };
-
 export const pickScanImage = async (): Promise<PickedScanImage> => {
   const [file] = await pickFiles({ accept: "image/*" });
   if (file === undefined) return { _tag: "Cancelled" };

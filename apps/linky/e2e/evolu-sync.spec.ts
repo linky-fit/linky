@@ -1,6 +1,4 @@
 import * as h from "./helpers";
-import { isNostrRelay } from "./helpers/stack";
-
 h.test(
   "an unknown sender's message reaches a device that has no Nostr relay, and moves when the sender is added",
   async ({ bootAccount: boot }, info) => {
@@ -16,7 +14,7 @@ h.test(
     const nostrDev = await boot("nostr", { ...base, waitInbox: true });
     const evoluOnly = await boot("evolu-only", {
       ...base,
-      setup: async (_p, ctx) => ctx.routeWebSocket(isNostrRelay, () => {}),
+      setup: async (_p, ctx) => ctx.routeWebSocket(h.isNostrRelay, () => {}),
     });
     await h.be(() => h.isHydrated(evoluOnly.page), true);
     await h.sendDirectMessage(stranger.nsec, id.npub, text);
@@ -27,7 +25,7 @@ h.test(
       evoluOnly.page.getByTestId("chat-bubble").filter({ hasText: text }),
     );
     await h.unknownContactRows(nostrDev.page).click();
-    await h.visible(nostrDev.page, "chat-unknown-add").click();
+    await h.clk(nostrDev.page, "chat-unknown-add");
     await h.at(
       nostrDev.page,
       `chat/${await h.savedContactId(nostrDev.page, stranger.npub)}`,

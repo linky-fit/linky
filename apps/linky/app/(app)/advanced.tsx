@@ -1,1 +1,1 @@
-export { AdvancedScreen as default } from "../../src/settings/AdvancedScreen";
+export { AdvancedScreen as default } from "../../src/settings/screens";

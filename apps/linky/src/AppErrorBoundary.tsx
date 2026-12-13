@@ -1,14 +1,12 @@
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { reportAppLog } from "@linky-fit/linky-core/inspector";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { RenderFailure } from "./BootScreens";
-import { redactDiagnosticText } from "./platform/bootDiagnosticRedaction";
+import { redactDiagnosticText } from "./platform/platformShared";
 import { reportRenderError } from "./platform/bootGuard";
-
 interface State {
   readonly failed: boolean;
   readonly error: unknown;
 }
-
 export class AppErrorBoundary extends Component<
   { readonly children: ReactNode },
   State

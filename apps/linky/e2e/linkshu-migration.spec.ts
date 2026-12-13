@@ -1,8 +1,6 @@
 import { expect } from "@playwright/test";
 import { mintUrl } from "../../../packages/linkshu/tests/integration/helpers";
 import * as h from "./helpers";
-import { fetchActiveSatKeysetId } from "./helpers/heavyAccount";
-
 const LAST_KEY = "linky.lastAcceptedCashuToken.v1";
 const enc = encodeURIComponent;
 const sc = (ks: string, sep: ":" | ".") =>
@@ -19,11 +17,10 @@ const legK = (ks: string) => ({
   topupDone: "linky.topup.claimed.v1.quote1",
   swapDone: "linky.autoswap.claimed.v1.claim1",
 });
-
 h.test(
   "legacy cashu storage migrates and the wallet keeps working",
   async ({ bootAccount: boot }) => {
-    const ks = await fetchActiveSatKeysetId(mintUrl);
+    const ks = await h.fetchActiveSatKeysetId(mintUrl);
     const [leg, dec] = [legK(ks), legK("00decoy")];
     const [topupQ, swapQ] = await Promise.all([
       h.mintQuote(mintUrl, 53),

@@ -2,7 +2,6 @@ import jsQR from "jsqr";
 import { expect, type Page } from "@playwright/test";
 import * as h from "./helpers";
 import * as qr from "./fixtures/bankPaymentQr";
-
 interface SpdRec {
   offerId: string;
   pin?: { delivered: boolean; peer: string };
@@ -32,7 +31,6 @@ const atOffer = async (p: Page, oid: string) => {
     .poll(() => new URL(p.url()).pathname)
     .toMatch(new RegExp(`^/chat/[^/]+/bank-payment-offer/${seg}$`));
 };
-
 h.test(
   "proxy payment: bank details reach exactly one acceptor, who is paid in sats",
   async ({ bootAccount: boot }, info) => {

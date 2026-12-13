@@ -5,10 +5,10 @@ import {
   wrapInboxCaughtUpAtom,
 } from "@linky-fit/linkstr-react";
 import * as Relay from "@linky-fit/linkstr-react/testing";
-import { NO_WRITE } from "@linky-fit/linky-core/lib/storeWrite";
-import { useLinkstrInboxSync } from "@linky-fit/linky-core/react/messages/useLinkstrInboxSync";
-import { bankPaymentOfferStateAtom } from "@linky-fit/linky-core/state/messages/bankOffers";
-import * as AppReg from "@linky-fit/linky-core/testing/appRegistry";
+import { NO_WRITE } from "@linky-fit/linky-core/lib/misc";
+import { useLinkstrInboxSync } from "@linky-fit/linky-core/react/messages";
+import { bankPaymentOfferStateAtom } from "@linky-fit/linky-core/state/messages";
+import * as AppReg from "@linky-fit/linky-core/testing/index";
 import {
   bankPaymentOfferStaggerQueue,
   type BankOfferStatus,
@@ -17,9 +17,8 @@ import { Effect } from "effect";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, unmountAll } from "../../test/render";
-import { makeKvBankPaymentOfferStorage } from "../platform/kvBankPaymentOfferStorage";
-import { useProxyPaymentOffers } from "./useProxyPaymentOffers";
-
+import { makeKvBankPaymentOfferStorage } from "../platform/platformShared";
+import { useProxyPaymentOffers } from "./hooks";
 const [offerer, p1, p2] = [
   Relay.makeIdentity(),
   Relay.makeIdentity(),
@@ -56,9 +55,7 @@ const STUB = {
   updateLocalNostrReaction: nw,
   writtenOf: nw,
 };
-
 afterEach(() => vi.useRealTimers());
-
 const wrap = async (
   author: LS.LinkstrIdentityService,
   to: LS.Pubkey,
@@ -94,16 +91,14 @@ const wrap = async (
   if (!w) throw new Error("no copy for offerer");
   return w;
 };
-
 const pair = async (t0: number, t1: number) => [
   await wrap(offerer, p1.pubkey, "offered", t0, t0),
   await wrap(p1, offerer.pubkey, "accepted", t0, t1),
 ];
-
 const Probe = ({
   storage,
 }: {
-  readonly storage: ReturnType<typeof makeKvBankPaymentOfferStorage>;
+  storage: ReturnType<typeof makeKvBankPaymentOfferStorage>;
 }) => {
   const nsec = LS.encodeNsec(offerer.secretKey);
   const offers = useProxyPaymentOffers({
@@ -122,7 +117,6 @@ const Probe = ({
   });
   return null;
 };
-
 const runOfferer = async (
   storage: ReturnType<typeof makeKvBankPaymentOfferStorage>,
   backfill: readonly Relay.PublishedEvent[],
@@ -160,12 +154,11 @@ const runOfferer = async (
     sentTo: (pk: LS.Pubkey) => pub.filter((e) => recipientOf(e) === pk),
   };
 };
-
+const mkStorage = () =>
+  makeKvBankPaymentOfferStorage(AppReg.memoryKvPorts().ports.kv);
 describe("proxy offer watchers after the app was away", () => {
   it("skips next staggered payer when first payer accepted while away", async () => {
-    const storage = makeKvBankPaymentOfferStorage(
-      AppReg.memoryKvPorts().ports.kv,
-    );
+    const storage = mkStorage();
     const q = bankPaymentOfferStaggerQueue({
       amountSat: 4200,
       amountText: "250 CZK",
@@ -185,13 +178,10 @@ describe("proxy offer watchers after the app was away", () => {
       [],
     );
   });
-
   it("cancels expired acceptance before inbox catch-up without sending bank details", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW * 1000);
-    const storage = makeKvBankPaymentOfferStorage(
-      AppReg.memoryKvPorts().ports.kv,
-    );
+    const storage = mkStorage();
     await storage.rememberBankPaymentOfferSpdPayload({
       offerId,
       ownerPubkey: offerer.pubkey,

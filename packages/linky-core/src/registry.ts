@@ -1,9 +1,6 @@
 import { AtomRegistry, scheduleTask } from "@linky-fit/linkstr-react";
-import type { PlatformPorts } from "./platform/ports";
-import type { SessionState } from "./platform/session";
-import { platformAtom } from "./state/platform";
-import { sessionAtom } from "./state/session/session";
-
+import type { PlatformPorts, SessionState } from "./platform";
+import { platformAtom, sessionAtom } from "./state/session";
 /**
  * The page's atom registry, with the settings of atom-react's default one.
  * main.tsx provides it through `RegistryContext`, so code outside React reads
@@ -24,5 +21,4 @@ export const makeAppRegistry = ({
       [sessionAtom, session],
     ],
   });
-
 export { RegistryContext } from "@linky-fit/linkstr-react";

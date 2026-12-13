@@ -15,49 +15,29 @@ import { encode } from "cbor-x";
 import { Effect, Exit, Schema } from "effect";
 import { getPublicKey, nip19 } from "nostr-tools";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { memoryKv } from "../testing/appRegistry";
+import * as Tst from "../testing/index";
 import {
-  createStoredProofFixture as mkPr,
-  createTransferFixture as mkTr,
-} from "../testing/cashuInventory";
-import { buildCashuToken, reencodeCashuToken } from "../testing/cashuToken";
-import { makeTestLinkyStore } from "../testing/linkyStore";
-import { createSecretKey } from "../testing/nostrKeys";
-import * as OF from "../testing/onchainTransfers";
-import { encodeBase64Url } from "../utils/base64";
-import { FALLBACK_PRODUCTION_MINT_URL as MAIN } from "../utils/mint";
-import { createAnimatedQrReader } from "./animatedQr";
-import * as AA from "./autoAcceptedCashuMessages";
-import * as CT from "./cashuTransfers";
-import { TransactionId } from "./evoluIds";
-import * as LA from "./lnurlAuth";
-import { lnurlProxyFallback } from "./lnurlPay";
-import { meltTransactionPatch } from "./meltRecovery";
-import { holdingOf, mintHoldings } from "./mintHoldings";
-import * as MI from "./mintInfoHelpers";
-import { isSpellingOf, storedMintSpelling } from "./mintSpelling";
-import { checkOnchainPayouts } from "./onchainPayouts";
-import { withOnchainTransfers } from "./onchainTransferHistory";
-import { applyOnchainTransferAppMessage as applyOT } from "./onchainTransferInbox";
-import * as O from "./onchainTransfers";
-import * as PRM from "./paymentRequestMessage";
-import * as PRS from "./paymentRequestStatus";
-import * as PUB from "./publishCashuMessagePayment";
-import { requestMintUrls } from "./requestMintUrls";
-import { NO_WRITE, type WriteOutcome } from "./storeWrite";
-import { visibleWalletBalances } from "./testMintGate";
-import { getCashuTokenMessageInfo } from "./tokenMessageInfo";
-import * as TT from "./tokenText";
-import * as TH from "./transactionHistory";
-type Sp<S extends string> = S extends `${infer A} ${infer B}` ? A | Sp<B> : S;
-function nulls<S extends string>(s: S): Record<Sp<S>, null>;
-function nulls(s: string) {
-  return Object.fromEntries(s.split(" ").map((k) => [k, null]));
-}
+  encodeBase64Url,
+  FALLBACK_PRODUCTION_MINT_URL as MAIN,
+} from "../utils";
+import { TransactionId } from "./migrations";
+import * as MS from "./misc";
+import * as W from "./wallet";
+const {
+  buildCashuToken,
+  createSecretKey,
+  createStoredProofFixture: mkPr,
+  createTransferFixture: mkTr,
+  makeTestLinkyStore,
+  memoryKv,
+  nulls,
+  reencodeCashuToken,
+} = Tst;
 const eq = (a: unknown, b: unknown) => expect(a).toEqual(b);
 const is = (a: unknown, b: unknown) => expect(a).toBe(b);
 const mo = (a: unknown, b: Record<string, unknown>) =>
   expect(a).toMatchObject(b);
+const runS = Effect.runSync;
 const TX_N = nulls("contactId error fee hiddenReason mint note pendingLabel");
 const ROW_N = nulls(
   "amount fee method note detailsJson iconKind contactId mint unit error pendingLabel",
@@ -74,6 +54,16 @@ const PK = "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f";
 const CREQB =
   "CREQB1QYQQSDNXV4JK2CMPVCPQQZQQQQQQQQQQQQ2SXQQPQQZQQQGQQUQGSQGQQYQQYQPQRUS58MCHZDDXUJUK58520V7JSJENVW3GNJD6N3TXASWG9GGLFJMSXQQMQ9EPSAMNWVAZ7TMJV4KXZ7FWWDHX7UN59EEK7CMFV9KQXQQNQ9EPQAMNWVAZ7TMWDAEHGU3WWA5KUEGRQQGQZUSDWAEHXW309AHX7UEWD3HKCQCQZUQHY9RHWDEN5TE0WFJKCCTE9EJXZMT4WVHXJMCDM3ZKJ";
 const NOW = 1_700_000_000;
+const dec = Schema.decodeUnknownSync;
+const mUrl = LSH.MintUrl.make;
+const nneg = LSH.NonNegativeAmount.make;
+const nprof = (r = "wss://relay.example") =>
+  nip19.nprofileEncode({ pubkey: PK, relays: r ? [r] : [] });
+const jRes = (o: unknown) =>
+  new Response(JSON.stringify(o), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  });
 afterEach(() => vi.restoreAllMocks());
 describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
   it("repairs mint info, maps holdings/spellings, gates test mints, and tracks cashu transfers", () => {
@@ -85,14 +75,14 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
       lastCheckedAtSec: 1_757_900_000,
       url: u,
     };
-    eq(MI.repairStoredMintInfoRow(r0), {
+    eq(W.repairStoredMintInfoRow(r0), {
       ...r0,
       infoJson: null,
       lastCheckedAtSec: null,
     });
     const info = (ov: Partial<LSH.MintInfo> = {}) =>
       new LSH.MintInfo({
-        url: LSH.MintUrl.make(u),
+        url: mUrl(u),
         name: "Cashu",
         inputFeePpk: 100,
         supportsMpp: true,
@@ -101,116 +91,89 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
         iconUrl: `${u}/icon.png`,
         ...ov,
       });
-    const f = MI.mintInfoRowFields(info());
-    eq([MI.getMintFeePpk(f.feesJson), f.supportsMpp], [100, "1"]);
-    is(MI.resolveMintIcon(u, f.infoJson, new Set()).url, `${u}/icon.png`);
+    const f = W.mintInfoRowFields(info());
+    is(W.getMintFeePpk(f.feesJson), 100);
+    is(f.supportsMpp, "1");
+    is(W.resolveMintIcon(u, f.infoJson, new Set()).url, `${u}/icon.png`);
     is(
-      MI.getMintFeePpk(MI.mintInfoRowFields(info({ inputFeePpk: 0 })).feesJson),
+      W.getMintFeePpk(W.mintInfoRowFields(info({ inputFeePpk: 0 })).feesJson),
       0,
     );
-    mo(MI.mintInfoRowFields(info({ inputFeePpk: null, supportsMpp: false })), {
-      feesJson: null,
-      supportsMpp: null,
-    });
-    const pr = (
-      mint: string,
-      amount: number,
-      state: LSH.StoredProof["state"],
-    ) => mkPr({ mint, amount, state });
-    const h = mintHoldings(
-      [
-        pr(M1, 8, "available"),
-        pr(M1, 4, "available"),
-        pr(M1, 2, "held"),
-        pr(M1, 1, "handedOut"),
-        pr(M1, 1, "externalized"),
-        pr(M1, 16, "spent"),
-        pr(M2, 32, "available"),
-      ],
-      [
-        mkTr({
-          kind: "deferredReceive",
-          status: "pending",
-          mint: M1,
-          amount: 21,
-        }),
-        mkTr({
-          kind: "deferredReceive",
-          status: "pending",
-          mint: "https://off.ex",
-          amount: 5,
-        }),
-      ],
+    const f0 = W.mintInfoRowFields(
+      info({ inputFeePpk: null, supportsMpp: false }),
     );
-    eq(holdingOf(h, `${M1}/`), { balance: 12, pending: 21 });
-    eq(holdingOf(h, "https://off.ex"), { balance: 0, pending: 5 });
-    eq(
-      [holdingOf(h, M2).balance, holdingOf(h, "https://u.ex").balance],
-      [32, 0],
+    mo(f0, { feesJson: null, supportsMpp: null });
+    const ps: [string, number, LSH.StoredProof["state"]][] = [
+      [M1, 8, "available"],
+      [M1, 4, "available"],
+      [M1, 2, "held"],
+      [M1, 1, "handedOut"],
+      [M1, 1, "externalized"],
+      [M1, 16, "spent"],
+      [M2, 32, "available"],
+    ];
+    const dDef = (mint: string, amount: number) =>
+      mkTr({ kind: "deferredReceive", status: "pending", mint, amount });
+    const h = W.mintHoldings(
+      ps.map(([mint, amount, state]) => mkPr({ mint, amount, state })),
+      [dDef(M1, 21), dDef("https://off.ex", 5)],
     );
+    eq(W.holdingOf(h, `${M1}/`), { balance: 12, pending: 21 });
+    eq(W.holdingOf(h, "https://off.ex"), { balance: 0, pending: 5 });
+    is(W.holdingOf(h, M2).balance, 32);
+    is(W.holdingOf(h, "https://u.ex").balance, 0);
     for (const [st, nm] of [
       [EX_C, EX],
       [`${EX}/?ref=x#y`, EX],
       ["https://mint.minibits.cash", "https://mint.minibits.cash/Bitcoin"],
-    ])
-      is(
-        storedMintSpelling(
-          [
-            { amount: 70, mint: "https://o.ex" },
-            { amount: 30, mint: st },
-          ],
-          nm,
-        ),
-        st,
-      );
+    ]) {
+      const bs = [
+        { amount: 70, mint: "https://o.ex" },
+        { amount: 30, mint: st },
+      ];
+      is(W.storedMintSpelling(bs, nm), st);
+    }
     const sp = [
       { amount: 20, mint: EX },
       { amount: 0, mint: "https://MINT.example.com" },
       { amount: 50, mint: EX_C },
     ];
-    is(storedMintSpelling(sp, EX), EX_C);
-    const bm = (m: string, amount: number) => ({
-      amount,
-      mint: LSH.MintUrl.make(m),
-    });
+    is(W.storedMintSpelling(sp, EX), EX_C);
     const balList = [
-      bm(EX_C, 100),
-      bm(EX, 80),
-      bm("https://mint.minibits.cash", 60),
-      bm("https://foreign.example", 50),
-    ];
+      [EX_C, 100],
+      [EX, 80],
+      ["https://mint.minibits.cash", 60],
+      ["https://foreign.example", 50],
+    ].map(([m, a]) => ({ amount: Number(a), mint: mUrl(String(m)) }));
     const send = (d: string, amount: number) =>
       LSH.planSendMint({
         balances: balList,
-        isPreferredMint: isSpellingOf(d),
+        isPreferredMint: W.isSpellingOf(d),
         amount,
       });
     is(send(EX, 40), "https://mint.minibits.cash");
     is(send("https://mint.minibits.cash/Bitcoin", 40), EX_C);
     is(send(EX, 70), EX_C);
     const mb = (m: string, a: number) =>
-      new LSH.MintBalance({
-        mint: LSH.MintUrl.make(m),
-        amount: LSH.NonNegativeAmount.make(a),
-      });
-    const vis = visibleWalletBalances(
-      new LSH.WalletBalances({
-        total: LSH.NonNegativeAmount.make(700),
-        spendable: LSH.NonNegativeAmount.make(500),
-        perMint: [mb("http://localhost:3338", 500), mb(M1, 150), mb(M2, 50)],
-      }),
-      false,
-    );
+      new LSH.MintBalance({ mint: mUrl(m), amount: nneg(a) });
+    const wb = new LSH.WalletBalances({
+      total: nneg(700),
+      spendable: nneg(500),
+      perMint: [mb("http://localhost:3338", 500), mb(M1, 150), mb(M2, 50)],
+    });
+    const vis = W.visibleWalletBalances(wb, false);
     eq(
-      [vis.perMint.map((e) => e.mint), vis.total, vis.spendable],
-      [[M1, M2], 200, 150],
+      vis.perMint.map((e) => e.mint),
+      [M1, M2],
     );
-    const rmu = (def: string | null, ms: string[]) =>
-      requestMintUrls({
+    is(vis.total, 200);
+    is(vis.spendable, 150);
+    const rmu = (def: string | null, mintUrls: string[]) =>
+      W.requestMintUrls({
         allowTestMints: false,
         defaultMintUrl: def,
         mainMintUrl: MAIN,
-        mintUrls: ms,
+        mintUrls,
       });
     eq(
       rmu("https://def.ex/", [
@@ -222,14 +185,14 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
     );
     eq(rmu(null, ["https://testnut.cashu.space"]), [MAIN]);
     const tok = (n: string) => buildCashuToken({ secretPrefix: n });
-    const key = (n: string) => TT.tokenProofsKey(tok(n));
+    const key = (n: string) => W.tokenProofsKey(tok(n));
     const mkT = (
       id: string,
       kind: "send" | "receive",
       status: LSH.TokenTransfer["status"],
       ex: Record<string, unknown> = {},
     ) =>
-      Schema.decodeUnknownSync(LSH.TokenTransfer)(
+      dec(LSH.TokenTransfer)(
         mkTr({ id, kind, status, tokenText: tok(id), ...ex }),
       );
     const [I1, I2, I3, I4, I5] = [
@@ -245,7 +208,7 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
       t: string,
       unit = "sat",
     ) => mkTr({ id, kind: "deferredReceive", status, tokenText: t, unit });
-    const taken = CT.takenTokenProofs(
+    const taken = W.takenTokenProofs(
       [
         mkT(I1, "send", "issued"),
         mkT(I2, "receive", "done"),
@@ -259,26 +222,21 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
     const failRx = (error: string) =>
       mkT(I5, "receive", "failed", { tokenText: hTok, error });
     is(
-      CT.takenTokenProofs(
+      W.takenTokenProofs(
         [failRx('{"_tag":"MintUnreachable","detail":"net"}')],
         [hand],
       ).has(key("handed")!),
       false,
     );
     is(
-      CT.takenTokenProofs([failRx('{"_tag":"TokenAlreadySpent"}')], [hand]).has(
+      W.takenTokenProofs([failRx('{"_tag":"TokenAlreadySpent"}')], [hand]).has(
         key("handed")!,
       ),
       true,
     );
-    eq(
-      [
-        CT.isShownDeferredReceive(dTr(I4, "pending", tok("d"), "sat")),
-        CT.isShownDeferredReceive(dTr(I4, "pending", tok("d"), "usd")),
-        CT.isShownDeferredReceive(dTr(I4, "done", tok("d"), "sat")),
-      ],
-      [true, false, false],
-    );
+    is(W.isShownDeferredReceive(dTr(I4, "pending", tok("d"), "sat")), true);
+    is(W.isShownDeferredReceive(dTr(I4, "pending", tok("d"), "usd")), false);
+    is(W.isShownDeferredReceive(dTr(I4, "done", tok("d"), "sat")), false);
     const [cl, fg, op, rt, rx] = [
       mkT(I1, "send", "done"),
       mkT(I2, "send", "done"),
@@ -292,48 +250,43 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
       state: "handedOut",
     });
     eq(
-      [...CT.sentTokenClaims([cl, fg, op, rt, rx], [outPr])],
+      [...W.sentTokenClaims([cl, fg, op, rt, rx], [outPr])],
       [
-        [TT.tokenProofsKey(cl.tokenText), true],
-        [TT.tokenProofsKey(fg.tokenText), false],
-        [TT.tokenProofsKey(op.tokenText), false],
-        [TT.tokenProofsKey(rt.tokenText), false],
+        [W.tokenProofsKey(cl.tokenText), true],
+        [W.tokenProofsKey(fg.tokenText), false],
+        [W.tokenProofsKey(op.tokenText), false],
+        [W.tokenProofsKey(rt.tokenText), false],
       ],
     );
     const { payload, v4 } = reencodeCashuToken(tok("paid"));
     const sd = mkT(I1, "send", "done", { tokenText: v4 });
+    const claims = W.sentTokenClaims([sd], []);
     is(
-      getCashuTokenMessageInfo(
-        payload,
-        new Set(),
-        true,
-        CT.sentTokenClaims([sd], []),
-      )?.sent,
+      W.getCashuTokenMessageInfo(payload, new Set(), true, claims)?.sent,
       "claimed",
     );
     is(
-      getCashuTokenMessageInfo(payload, CT.takenTokenProofs([sd], []))?.isValid,
+      W.getCashuTokenMessageInfo(payload, W.takenTokenProofs([sd], []))
+        ?.isValid,
       false,
     );
   });
   it("parses NUT-18 requests, matches status strictly by id, settles history, and publishes tokens", async () => {
-    const nprof = (r = "wss://relay.example") =>
-      nip19.nprofileEncode({ pubkey: PK, relays: r ? [r] : [] });
     const parse = (fields: Record<string, unknown>) =>
-      PRM.parseCashuPaymentRequestMessage(
+      W.parseCashuPaymentRequestMessage(
         `creqA${encodeBase64Url(encode({ a: 21, u: "sat", ...fields }))}`,
       );
     const np = nprof("wss://relay.damus.io");
     const R1 = PR.PaymentRequestId.make("req-1");
     const R2 = PR.PaymentRequestId.make("other");
-    const reqMsg = PRM.buildCashuPaymentRequestMessage({
+    const reqMsg = W.buildCashuPaymentRequestMessage({
       amount: 21000,
       description: "Pay",
       mintUrls: [ME],
       recipientNprofile: np,
       requestId: R1,
     });
-    mo(PRM.parseCashuPaymentRequestMessage(reqMsg), {
+    mo(W.parseCashuPaymentRequestMessage(reqMsg), {
       amount: 21000,
       description: "Pay",
       mintUrls: [ME],
@@ -344,42 +297,52 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
     });
     const ex = nprof();
     const post = { t: "post", a: "https://pay.example/1" };
-    mo(
-      parse({
-        t: [post, { t: "nostr", a: ex }],
-        m: [ME],
-        mp: true,
-        sm: [
-          { mn: "bolt12", mf: 1 },
-          { mn: "bolt11", mf: 3 },
-        ],
-      }),
-      {
-        preferredTransport: "post",
-        transportRelays: ["wss://relay.example"],
-        mintsAdvisory: true,
-        outsideMintFee: 3,
-      },
-    );
-    mo(
-      parse({
-        t: [
-          { t: "nostr", a: "bad" },
-          { t: "nostr", a: ex },
-        ],
-        sm: [{ mn: "onchain", mf: 5 }, { mn: "bolt12" }],
-      }),
-      { preferredTransport: "nostr", transportNprofile: ex, outsideMintFee: 5 },
-    );
-    mo(parse({ t: [{ t: "nostr", a: ex, g: [["n", "04"]] }, post] }), {
-      preferredTransport: "post",
-      transportNprofile: null,
-      transportPostUrl: post.a,
-    });
-    mo(parse({ t: [{ t: "nostr", a: ex, g: [["n", "04"]] }] }), {
-      preferredTransport: null,
-      transportNprofile: null,
-    });
+    const parseCases: [Record<string, unknown>, Record<string, unknown>][] = [
+      [
+        {
+          t: [post, { t: "nostr", a: ex }],
+          m: [ME],
+          mp: true,
+          sm: [
+            { mn: "bolt12", mf: 1 },
+            { mn: "bolt11", mf: 3 },
+          ],
+        },
+        {
+          preferredTransport: "post",
+          transportRelays: ["wss://relay.example"],
+          mintsAdvisory: true,
+          outsideMintFee: 3,
+        },
+      ],
+      [
+        {
+          t: [
+            { t: "nostr", a: "bad" },
+            { t: "nostr", a: ex },
+          ],
+          sm: [{ mn: "onchain", mf: 5 }, { mn: "bolt12" }],
+        },
+        {
+          preferredTransport: "nostr",
+          transportNprofile: ex,
+          outsideMintFee: 5,
+        },
+      ],
+      [
+        { t: [{ t: "nostr", a: ex, g: [["n", "04"]] }, post] },
+        {
+          preferredTransport: "post",
+          transportNprofile: null,
+          transportPostUrl: post.a,
+        },
+      ],
+      [
+        { t: [{ t: "nostr", a: ex, g: [["n", "04"]] }] },
+        { preferredTransport: null, transportNprofile: null },
+      ],
+    ];
+    for (const [f, want] of parseCases) mo(parse(f), want);
     for (const g of [
       [
         ["n", "04"],
@@ -392,7 +355,7 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
         preferredTransport: "nostr",
         transportNprofile: ex,
       });
-    mo(PRM.parseCashuPaymentRequestMessage(CREQB), {
+    mo(W.parseCashuPaymentRequestMessage(CREQB), {
       amount: 21,
       encodedRequest: CREQB,
       mintUrls: [],
@@ -406,7 +369,7 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
     const req = (id: PR.PaymentRequestId | null, amt: number | null = 21) =>
       id === null || amt === null
         ? `creqA${encodeBase64Url(encode({ ...(amt === null ? {} : { a: amt }), ...(id === null ? {} : { i: id }), u: "sat", m: [] }))}`
-        : PRM.buildCashuPaymentRequestMessage({
+        : W.buildCashuPaymentRequestMessage({
             amount: amt,
             mintUrls: [],
             recipientNprofile: NP0,
@@ -423,14 +386,14 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
       createdAtSec: number,
       replyToId: string | null = null,
     ) => ({ content, createdAtSec, direction, replyToId, rumorId });
-    const full: PRS.ReceivedSatByRequestId = new Map([[R1, 21]]);
+    const full: W.ReceivedSatByRequestId = new Map([[R1, 21]]);
     const stOf = (rows: ReturnType<typeof rw>[], rec = full) =>
-      PRS.paymentRequestAnswersByRumorId(rows, rec).get("req") ?? "requested";
+      W.paymentRequestAnswersByRumorId(rows, rec).get("req") ?? "requested";
     const cases: readonly [
       "in" | "out",
       "in" | "out",
       string,
-      PRS.ReceivedSatByRequestId,
+      W.ReceivedSatByRequestId,
       string | null,
       string,
     ][] = [
@@ -452,13 +415,11 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
       rw("req", "out", req(R1, null), 1),
       rw("pay", "in", pay(R1), 2),
     ];
-    eq(
-      [stOf(any, new Map()), stOf(any, new Map([[R1, 1]]))],
-      ["requested", "paid"],
-    );
+    is(stOf(any, new Map()), "requested");
+    is(stOf(any, new Map([[R1, 1]])), "paid");
     const inc = { content: pay(R1), direction: "in" as const };
     is(
-      PRS.requestIdFulfilledBy(inc, [{ content: req(R1), direction: "out" }]),
+      W.requestIdFulfilledBy(inc, [{ content: req(R1), direction: "out" }]),
       R1,
     );
     for (const [p, d] of [
@@ -466,11 +427,8 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
       [{ ...inc, direction: "out" }, "out"],
       [{ ...inc, content: "cashuBfake" }, "out"],
     ] as const)
-      is(
-        PRS.requestIdFulfilledBy(p, [{ content: req(R1), direction: d }]),
-        null,
-      );
-    type RecR = Parameters<typeof PRS.receivedSatByRequestId>[0][number];
+      is(W.requestIdFulfilledBy(p, [{ content: req(R1), direction: d }]), null);
+    type RecR = Parameters<typeof W.receivedSatByRequestId>[0][number];
     const rr = (
       id: string | null,
       amount: number | null,
@@ -485,7 +443,7 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
       ...ov,
     });
     eq(
-      PRS.receivedSatByRequestId([
+      W.receivedSatByRequestId([
         rr("req-1", 10),
         rr("req-1", 11),
         rr("other", 5),
@@ -502,8 +460,8 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
       { method: "cashu_chat" },
       { unit: "usd" },
     ])
-      eq(PRS.receivedSatByRequestId([rr("req-1", 21, ov)]), new Map());
-    const txItem: TH.TransactionItem = {
+      eq(W.receivedSatByRequestId([rr("req-1", 21, ov)]), new Map());
+    const txItem: W.TransactionItem = {
       ...TX_N,
       amount: 70,
       category: "cashu",
@@ -517,11 +475,11 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
       unit: "sat",
     };
     is(
-      PRS.transactionRequestStatus(txItem, new Map([[R1, 19]]), new Set()),
+      W.transactionRequestStatus(txItem, new Map([[R1, 19]]), new Set()),
       "pending",
     );
     is(
-      PRS.transactionRequestStatus(txItem, new Map([[R1, 70]]), new Set()),
+      W.transactionRequestStatus(txItem, new Map([[R1, 70]]), new Set()),
       "paid",
     );
     const txR = (
@@ -539,7 +497,7 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
       ...ov,
     });
     const opR = (ov: Partial<typeof LSH.StoredOperation.Encoded> = {}) =>
-      Schema.decodeUnknownSync(LSH.StoredOperation)({
+      dec(LSH.StoredOperation)({
         ...OP_N,
         id: "op-1",
         kind: "melt",
@@ -551,16 +509,17 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
         createdAt: NOW,
         ...ov,
       });
+    const hist0 = (t: LS.TransactionRecord, o: LSH.StoredOperation) =>
+      W.buildTransactionHistory([t], [o]).transactions[0];
     const mRow = txR({
       status: "pending",
       mint: ME,
       detailsJson: '{"meltQuoteId":"quote-1"}',
     });
-    mo(
-      TH.buildTransactionHistory([mRow], [opR({ status: "unpaid" })])
-        .transactions[0],
-      { status: "error", hiddenReason: null },
-    );
+    mo(hist0(mRow, opR({ status: "unpaid" })), {
+      status: "error",
+      hiddenReason: null,
+    });
     const rxOp = opR({
       kind: "receive",
       status: "failed",
@@ -568,14 +527,11 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
       tokenText: "cashuBtok",
     });
     mo(
-      TH.buildTransactionHistory(
-        [txR({ id: LS.transactionIdForOperation(rxOp.id), direction: "in" })],
-        [rxOp],
-      ).transactions[0],
-      {
-        status: "ok",
-        hiddenReason: null,
-      },
+      hist0(
+        txR({ id: LS.transactionIdForOperation(rxOp.id), direction: "in" }),
+        rxOp,
+      ),
+      { status: "ok", hiddenReason: null },
     );
     const sdOp = opR({
       kind: "send",
@@ -584,25 +540,21 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
       tokenText: "cashuBsent",
     });
     mo(
-      TH.buildTransactionHistory(
-        [txR({ id: LS.transactionIdForOperation(sdOp.id), status: "pending" })],
-        [sdOp],
-      ).transactions[0],
+      hist0(
+        txR({ id: LS.transactionIdForOperation(sdOp.id), status: "pending" }),
+        sdOp,
+      ),
+      { status: "pending" },
+    );
+    const declined = W.deriveDeclinedRequestIds([
+      { content: CREQB, rumorId: "r1", createdAtSec: 1 },
       {
-        status: "pending",
+        content: W.buildLinkyPaymentRequestDeclineMessage("r1"),
+        rumorId: "r2",
+        createdAtSec: 2,
       },
-    );
-    eq(
-      TH.deriveDeclinedRequestIds([
-        { content: CREQB, rumorId: "r1", createdAtSec: 1 },
-        {
-          content: PRM.buildLinkyPaymentRequestDeclineMessage("r1"),
-          rumorId: "r2",
-          createdAtSec: 2,
-        },
-      ]),
-      new Set(["6feeecaf"]),
-    );
+    ]);
+    eq(declined, new Set(["6feeecaf"]));
     const myNp = nip19.npubEncode(getPublicKey(createSecretKey(1)));
     const ctNp = nip19.npubEncode(getPublicKey(createSecretKey(2)));
     const ctId = LS.createIdFromString<"Contact">("contact");
@@ -613,7 +565,7 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
       return {
         appendLocalNostrMessage: vi.fn(() => ({
           id: "new-msg",
-          written: NO_WRITE,
+          written: MS.NO_WRITE,
         })),
         batches: [{ amount: 100, mint: ME, token: pTok, unit: "sat" }],
         contactId: ctId,
@@ -623,53 +575,46 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
           makeId: () => ids.shift() ?? "x",
           nowSec: () => 1_730_000_000,
         },
-        enqueueOutbox: vi.fn<PUB.EnqueueOutbox>().mockImplementation((i) =>
-          Promise.resolve(
-            Exit.succeed(
-              new L.EnqueueReceipt({
-                jobId: L.OutboxJobId.make("j1"),
-                ref: i.ref,
-                rumorId: L.RumorId.make("12".repeat(32)),
-                clientId:
+        enqueueOutbox: vi
+          .fn<W.EnqueueOutbox>()
+          .mockImplementation((i) =>
+            Promise.resolve(
+              Exit.succeed(
+                Tst.enqueueReceiptOf(
+                  i.ref,
                   i.op.draft.clientId ?? L.ClientId.make("token-client"),
-                sentAt: sAt,
-              }),
+                  sAt,
+                ),
+              ),
             ),
           ),
-        ),
         logPayStep: vi.fn(),
         nostrMessagesLocal: [],
         pendingMessageId: null,
         sendPaymentNotice: vi
-          .fn<PUB.SendPaymentNotice>()
+          .fn<W.SendPaymentNotice>()
           .mockImplementation((d) =>
             Promise.resolve(
               Exit.succeed(
-                new L.PaymentNoticeReceipt({
-                  rumorId: L.RumorId.make("34".repeat(32)),
-                  clientId: d.clientId ?? L.ClientId.make("notice-client"),
-                  sentAt: sAt,
-                  recipientCopy: new L.WrapDelivery({
-                    wrapId: L.WrapId.make("cc".repeat(32)),
-                    acceptedBy: [L.RelayUrl.make("wss://relay.example")],
-                    rejectedBy: [],
-                  }),
-                }),
+                Tst.paymentNoticeReceiptOf(
+                  d.clientId ?? L.ClientId.make("notice-client"),
+                  sAt,
+                ),
               ),
             ),
           ),
-        updateLocalNostrMessage: vi.fn(() => NO_WRITE),
+        updateLocalNostrMessage: vi.fn(() => MS.NO_WRITE),
       };
     };
     const a1 = mkArgs();
-    let resW!: (o: WriteOutcome) => void;
+    let resW!: (o: MS.WriteOutcome) => void;
     a1.appendLocalNostrMessage.mockReturnValue({
       id: "p1",
-      written: new Promise<WriteOutcome>((r) => {
+      written: new Promise<MS.WriteOutcome>((r) => {
         resW = r;
       }),
     });
-    const pub = PUB.publishCashuMessagePayment(a1);
+    const pub = W.publishCashuMessagePayment(a1);
     await Promise.resolve();
     expect(a1.enqueueOutbox).not.toHaveBeenCalled();
     expect(a1.sendPaymentNotice).not.toHaveBeenCalled();
@@ -681,7 +626,7 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
       id: "p2",
       written: Promise.resolve({ ok: false, error: "storage unavailable" }),
     });
-    await expect(PUB.publishCashuMessagePayment(a2)).rejects.toThrow(
+    await expect(W.publishCashuMessagePayment(a2)).rejects.toThrow(
       "storage unavailable",
     );
     expect(a2.enqueueOutbox).not.toHaveBeenCalled();
@@ -689,7 +634,7 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
     a3.enqueueOutbox.mockResolvedValue(
       Exit.fail({ _tag: "LinkstrNotConfigured" }),
     );
-    mo(await PUB.publishCashuMessagePayment(a3), {
+    mo(await W.publishCashuMessagePayment(a3), {
       hasPendingMessages: true,
       publishedTokenTexts: [],
       unpublishedTokenTexts: [pTok],
@@ -723,8 +668,8 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
       unit: "sat",
       proofs: [[p1, p2]],
     });
-    expect(TT.extractCashuTokenFromText(bdl)).toMatch(/^cashuA/);
-    is(TT.isStandaloneCashuTokenMessage(bdl), true);
+    expect(W.extractCashuTokenFromText(bdl)).toMatch(/^cashuA/);
+    is(W.isStandaloneCashuTokenMessage(bdl), true);
     const ofr = JSON.stringify({
       amountSat: 76,
       amountText: "76 sat",
@@ -736,47 +681,36 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
       type: "linky.bank_payment_offer",
       version: 1,
     });
-    is(TT.extractCashuTokenFromText(ofr), null);
+    is(W.extractCashuTokenFromText(ofr), null);
     const raw = buildCashuToken();
-    is(TT.extractCashuTokenFromText(`cashu://${raw}`), raw);
-    is(TT.extractCashuTokenFromText(`web+cashu://${raw}`), raw);
+    is(W.extractCashuTokenFromText(`cashu://${raw}`), raw);
+    is(W.extractCashuTokenFromText(`web+cashu://${raw}`), raw);
     const { kv } = memoryKv();
-    AA.markCashuAutoAcceptResolved(kv, { id: "row-1", rumorId: "rumor-1" });
-    is(AA.readResolvedCashuAutoAcceptKeys(kv).has("rumor-1"), true);
-    const mUrl = LSH.MintUrl.make(ME);
+    W.markCashuAutoAcceptResolved(kv, { id: "row-1", rumorId: "rumor-1" });
+    is(W.readResolvedCashuAutoAcceptKeys(kv).has("rumor-1"), true);
     const qId = LSH.QuoteId.make("q1");
     const mRes = (status: LSH.MeltResumeResult["status"]) =>
       new LSH.MeltResumeResult({
         quoteId: qId,
-        mint: mUrl,
+        mint: mUrl(ME),
         operationId: LSH.OperationId.make("op1"),
         amount: LSH.Amount.make(40),
         status,
         receipt:
           status === "paid"
             ? new LSH.MeltReceipt({
-                mint: mUrl,
+                mint: mUrl(ME),
                 quoteId: qId,
                 paidAmount: LSH.Amount.make(40),
-                feeReserve: LSH.NonNegativeAmount.make(2),
-                feePaid: LSH.NonNegativeAmount.make(0),
-                changeAmount: LSH.NonNegativeAmount.make(2),
+                feeReserve: nneg(2),
+                feePaid: nneg(0),
+                changeAmount: nneg(2),
               })
             : null,
       });
-    eq(meltTransactionPatch(mRes("paid")), { status: "ok", amount: 40 });
-    eq(
-      [
-        meltTransactionPatch(mRes("pending")),
-        meltTransactionPatch(mRes("unresolved")),
-      ],
-      [null, null],
-    );
-    const jRes = (o: unknown) =>
-      new Response(JSON.stringify(o), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      });
+    eq(W.meltTransactionPatch(mRes("paid")), { status: "ok", amount: 40 });
+    is(W.meltTransactionPatch(mRes("pending")), null);
+    is(W.meltTransactionPatch(mRes("unresolved")), null);
     const mockFix = (msat: number) =>
       vi
         .spyOn(globalThis, "fetch")
@@ -790,15 +724,15 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
           }),
         )
         .mockResolvedValueOnce(jRes({ pr: `lnbc${msat * 10}p1inv` }));
-    const spy = mockFix(4360500);
-    await expect(
+    const fetchInv = () =>
       LSH.fetchLnurlInvoiceForTarget(
         "fixed@lnbits.cz",
         4352,
         undefined,
-        lnurlProxyFallback(null),
-      ),
-    ).resolves.toMatchObject({
+        W.lnurlProxyFallback(null),
+      );
+    const spy = mockFix(4360500);
+    await expect(fetchInv()).resolves.toMatchObject({
       pr: "lnbc43605000p1inv",
     });
     is(
@@ -807,24 +741,17 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
     );
     vi.restoreAllMocks();
     mockFix(5000000);
-    await expect(
-      LSH.fetchLnurlInvoiceForTarget(
-        "fixed@lnbits.cz",
-        4352,
-        undefined,
-        lnurlProxyFallback(null),
-      ),
-    ).rejects.toThrow("Amount out of LNURL range");
+    await expect(fetchInv()).rejects.toThrow("Amount out of LNURL range");
     vi.restoreAllMocks();
     const k1 = "a".repeat(64);
     const nsec = nip19.nsecEncode(new Uint8Array(32).fill(3));
     const aSpy = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(jRes({ status: "OK" }));
-    const prev = LA.parseLnurlAuthTarget(
+    const prev = MS.parseLnurlAuthTarget(
       `https://example.com/lnurl-auth?tag=login&k1=${k1}&action=login`,
     )!;
-    await LA.submitLnurlAuth({ nsec, preview: prev, proxyOrigin: () => "" });
+    await MS.submitLnurlAuth({ nsec, preview: prev, proxyOrigin: () => "" });
     const id = L.identityFromNsec(nsec)!;
     const px = new URL(String(aSpy.mock.calls[0]?.[0]), "http://localhost");
     const call = new URL(px.searchParams.get("url") ?? "");
@@ -833,20 +760,13 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
       domain: "example.com",
       nostrSecretKey: id.secretKey,
     }).signatureHex;
-    eq(
-      [
-        px.pathname,
-        call.origin + call.pathname,
-        call.searchParams.get("key"),
-        call.searchParams.get("sig"),
-      ],
-      [
-        "/api/lnurlp",
-        "https://example.com/lnurl-auth",
-        deriveLnurlAuthPublicKeyHex(id.secretKey, "example.com"),
-        sig,
-      ],
+    is(px.pathname, "/api/lnurlp");
+    is(call.origin + call.pathname, "https://example.com/lnurl-auth");
+    is(
+      call.searchParams.get("key"),
+      deriveLnurlAuthPublicKeyHex(id.secretKey, "example.com"),
     );
+    is(call.searchParams.get("sig"), sig);
     const { UR, UREncoder } =
       await import("@gandlaf21/bc-ur/dist/lib/es6/index.js");
     const big = `cashuB${"o2FtcGh0dHBzOi8vY2FzaHUuY3phdWNzYXRhdIGiYWlIAbqH8lOtAF9hcI".repeat(40)}`;
@@ -855,7 +775,7 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
       150,
       0,
     );
-    const reader = await createAnimatedQrReader();
+    const reader = await MS.createAnimatedQrReader();
     let doneQr: string | null = null;
     for (const p of Array.from({ length: enc.fragmentsLength }, () =>
       enc.nextPart(),
@@ -866,23 +786,23 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
     is(doneQr, big);
     const op = L.Pubkey.make(makeIdentity().pubkey);
     const me = makeIdentity().pubkey;
-    const cfg = OF.onchainConfigFixture();
-    const ADDR = OF.REGTEST_ADDRESS;
-    const U = OF.onchainTransferUpdateFixture;
-    const V = OF.onchainTransferViewFixture;
-    const sendD: O.NewOnchainTransferDraft = {
+    const cfg = Tst.onchainConfigFixture();
+    const ADDR = Tst.REGTEST_ADDRESS;
+    const U = Tst.onchainTransferUpdateFixture;
+    const V = Tst.onchainTransferViewFixture;
+    const sendD: W.NewOnchainTransferDraft = {
       direction: "send",
       amount: 100_000,
       payoutAddress: ADDR,
     };
-    const recvD: O.NewOnchainTransferDraft = {
+    const recvD: W.NewOnchainTransferDraft = {
       direction: "receive",
       amount: null,
       payoutAddress: "",
     };
-    const nprof = nip19.nprofileEncode({ pubkey: me, relays: [] });
+    const myProf = nip19.nprofileEncode({ pubkey: me, relays: [] });
     const stored = (
-      draft: O.NewOnchainTransferDraft,
+      draft: W.NewOnchainTransferDraft,
       o: {
         up?: (id: LS.OnchainTransferId) => OT.OnchainTransferUpdate;
         reqAmt?: number;
@@ -896,34 +816,31 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
       const tid = LS.createId<"OnchainTransfer">();
       const ur =
         draft.direction === "receive"
-          ? PRM.buildCashuPaymentRequestMessage({
+          ? W.buildCashuPaymentRequestMessage({
               amount: o.reqAmt ?? null,
               mintUrls: [cfg.mintUrl],
-              recipientNprofile: nprof,
+              recipientNprofile: myProf,
               requestId: PR.PaymentRequestId.make(tid),
             })
           : null;
-      Effect.runSync(
-        repo.insert(
-          O.planOnchainTransfer({
-            draft,
-            config: cfg,
-            id: tid,
-            nowSec: NOW,
-            operator: op,
-            userPaymentRequest: ur,
-          })!.row,
-        ),
-      );
+      const plan = W.planOnchainTransfer({
+        draft,
+        config: cfg,
+        id: tid,
+        nowSec: NOW,
+        operator: op,
+        userPaymentRequest: ur,
+      })!;
+      runS(repo.insert(plan.row));
       if (o.up)
-        Effect.runSync(
+        runS(
           repo.update(tid, {
             updateJson: OT.encodeTransferUpdateColumn(o.up(tid)),
           }),
         );
       const mp = (v?: number) =>
         new Map(v === undefined ? [] : [[PR.PaymentRequestId.make(tid), v]]);
-      return O.onchainTransferView(Effect.runSync(repo.all)[0], op, {
+      return W.onchainTransferView(runS(repo.all)[0], op, {
         paidAtSec: mp(o.paid),
         received: mp(o.rec),
       });
@@ -964,36 +881,31 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
       stored(recvD, { up: terms("fundsReceived"), rec: 148_514 })?.phase,
       "completed",
     );
-    mo(
-      stored(recvD, {
-        up: (tid) => U(tid, { status: "fundsReceived", fee: 0, sendAmount: 1 }),
-        reqAmt: 100_000,
-        rec: 1,
-      }),
-      {
-        phase: "waitingForEcash",
-        anyAmount: false,
-      },
-    );
-    is(O.newOnchainTransferProblem(sendD, cfg), null);
+    const fixed = stored(recvD, {
+      up: (tid) => U(tid, { status: "fundsReceived", fee: 0, sendAmount: 1 }),
+      reqAmt: 100_000,
+      rec: 1,
+    });
+    mo(fixed, { phase: "waitingForEcash", anyAmount: false });
+    is(W.newOnchainTransferProblem(sendD, cfg), null);
     is(
-      O.newOnchainTransferProblem(
-        { ...sendD, payoutAddress: OF.MAINNET_ADDRESS },
+      W.newOnchainTransferProblem(
+        { ...sendD, payoutAddress: Tst.MAINNET_ADDRESS },
         cfg,
       ),
       "payoutAddressInvalid",
     );
     is(
-      O.newOnchainTransferProblem({ ...sendD, payoutAddress: " " }, cfg),
+      W.newOnchainTransferProblem({ ...sendD, payoutAddress: " " }, cfg),
       "payoutAddressMissing",
     );
     const ev = (author: L.Pubkey, c: OT.OnchainConfig, sec: number) => {
-      const eid = L.EventId.make(sec.toString(16).padStart(64, "0"));
+      const id = L.EventId.make(sec.toString(16).padStart(64, "0"));
       const at = L.UnixSeconds.make(sec);
       const tags = [["d", OT.ONCHAIN_CONFIG_IDENTIFIER]];
       const { content } = OT.onchainConfigDraft(c);
       const event = new L.SignedPlainEvent({
-        id: eid,
+        id,
         pubkey: author,
         created_at: at,
         kind: 30078,
@@ -1002,7 +914,7 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
         sig: "cd".repeat(64),
       });
       return new L.AppDataEvent({
-        eventId: eid,
+        eventId: id,
         author,
         identifier: OT.ONCHAIN_CONFIG_IDENTIFIER,
         tags,
@@ -1011,26 +923,31 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
         event,
       });
     };
-    const paused = OF.onchainConfigFixture({ paused: true });
+    const paused = Tst.onchainConfigFixture({ paused: true });
     const oth = makeIdentity().pubkey;
     eq(
-      O.newestOnchainConfig(
+      W.newestOnchainConfig(
         [
           ev(op, cfg, 1),
-          ev(oth, OF.onchainConfigFixture({ feeBasisPoints: 0 }), 3),
+          ev(oth, Tst.onchainConfigFixture({ feeBasisPoints: 0 }), 3),
           ev(op, paused, 2),
         ],
         op,
       ),
       paused,
     );
-    is(O.newestOnchainConfig([ev(oth, cfg, 1)], op), null);
+    is(W.newestOnchainConfig([ev(oth, cfg, 1)], op), null);
     const tr = V();
-    const dec = PR.decodePaymentRequest(
-      O.onchainSendPaymentRequest(tr, cfg.mintUrl, op),
+    const decReq = PR.decodePaymentRequest(
+      W.onchainSendPaymentRequest(tr, cfg.mintUrl, op),
     );
-    mo(dec, { amount: 101_000, unit: "sat", mints: [cfg.mintUrl], id: tr.id });
-    eq(dec?.transports, [
+    mo(decReq, {
+      amount: 101_000,
+      unit: "sat",
+      mints: [cfg.mintUrl],
+      id: tr.id,
+    });
+    eq(decReq?.transports, [
       expect.objectContaining({
         type: "nostr",
         target: nip19.nprofileEncode({ pubkey: op, relays: [] }),
@@ -1051,24 +968,25 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
         makeTestLinkyStore().store,
       );
       const tid = LS.createId<"OnchainTransfer">();
-      Effect.runSync(
-        transfers.insert(
-          O.planOnchainTransfer({
-            draft: recvD,
-            config: cfg,
-            id: tid,
-            nowSec: NOW,
-            operator: peer,
-            userPaymentRequest: "creqAuser",
-          })!.row,
-        ),
-      );
+      const row = W.planOnchainTransfer({
+        draft: recvD,
+        config: cfg,
+        id: tid,
+        nowSec: NOW,
+        operator: peer,
+        userPaymentRequest: "creqAuser",
+      })!.row;
+      runS(transfers.insert(row));
       return {
         id: tid,
         transfers,
-        row: () => Effect.runSync(transfers.byId(tid)),
+        row: () => runS(transfers.byId(tid)),
         apply: (e: L.AppMessageReceived) =>
-          applyOT(e, { operator: op, transfers, onUpdated: vi.fn() }),
+          W.applyOnchainTransferAppMessage(e, {
+            operator: op,
+            transfers,
+            onUpdated: vi.fn(),
+          }),
       };
     };
     const rev = (r: { updateJson: string | null } | null) =>
@@ -1091,7 +1009,8 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
     const [b, c, d] = [mkO(), mkO(str), mkO()];
     await b.apply(msg(U(b.id), str));
     await c.apply(msg(U(c.id)));
-    eq([b.row()?.updateJson, c.row()?.updateJson], [null, null]);
+    is(b.row()?.updateJson, null);
+    is(c.row()?.updateJson, null);
     const upd = msg(U(d.id, { depositAddress: ADDR }));
     const noS = {
       ...d.transfers,
@@ -1101,14 +1020,21 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
           (x) => x && { ...x, role: null, peerPubkey: null },
         ),
     };
-    eq(await applyOT(upd, { operator: op, transfers: noS }), {
-      ok: true,
-      forNow: true,
-    });
+    eq(
+      await W.applyOnchainTransferAppMessage(upd, {
+        operator: op,
+        transfers: noS,
+      }),
+      { ok: true, forNow: true },
+    );
     is(d.row()?.depositAddress, null);
-    eq(await applyOT(upd, { operator: op, transfers: d.transfers }), {
-      ok: true,
-    });
+    eq(
+      await W.applyOnchainTransferAppMessage(upd, {
+        operator: op,
+        transfers: d.transfers,
+      }),
+      { ok: true },
+    );
     is(d.row()?.depositAddress, ADDR);
     const cid = LS.createId<"OnchainTransfer">();
     const done = V({
@@ -1143,21 +1069,19 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
       tipHeight: () => Effect.die("u"),
       transaction: () => Effect.die("u"),
     };
-    eq(
-      await Effect.runPromise(
-        checkOnchainPayouts([done, newer, older, other], "bcrt1qshared", esp),
-      ),
-      [
-        { id: older.id, check: { _tag: "found", txid: "first" } },
-        { id: newer.id, check: { _tag: "notFound" } },
-      ],
+    const checked = await Effect.runPromise(
+      W.checkOnchainPayouts([done, newer, older, other], "bcrt1qshared", esp),
     );
+    eq(checked, [
+      { id: older.id, check: { _tag: "found", txid: "first" } },
+      { id: newer.id, check: { _tag: "notFound" } },
+    ]);
     const item = (
       iid: string,
       sec: number,
       requestId: string,
-      status: TH.TransactionItem["status"] = "ok",
-    ): TH.TransactionItem => ({
+      status: W.TransactionItem["status"] = "ok",
+    ): W.TransactionItem => ({
       ...TX_N,
       amount: 101_000,
       category: "contacts",
@@ -1173,7 +1097,7 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
     });
     const tDone = V({ createdAtSec: 10, phase: "completed" });
     const same = item("same", 20, "other-req");
-    eq(withOnchainTransfers([item("pay", 20, tDone.id), same], [tDone]), [
+    eq(W.withOnchainTransfers([item("pay", 20, tDone.id), same], [tDone]), [
       { kind: "transaction", item: same },
       { kind: "onchainTransfer", transfer: tDone },
     ]);
@@ -1182,7 +1106,7 @@ describe("payments, mints, NUT-18, history, LNURL & onchain", () => {
       item("p", 20, tRdy.id, "pending"),
       item("f", 15, tRdy.id, "error"),
     ];
-    eq(withOnchainTransfers([ip, ie], [tRdy]), [
+    eq(W.withOnchainTransfers([ip, ie], [tRdy]), [
       { kind: "transaction", item: ip },
       { kind: "transaction", item: ie },
     ]);

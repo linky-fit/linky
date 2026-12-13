@@ -1,7 +1,6 @@
 import { authTemplate, createNonce } from "@linky-fit/linkauth";
 import type { LinkauthLogin } from "@linky-fit/linkauth/signer";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
-
 export const SHOP = "https://shop.example";
 export const CALLBACK_URL = `${SHOP}/login/done`;
 export const NONCE = createNonce();

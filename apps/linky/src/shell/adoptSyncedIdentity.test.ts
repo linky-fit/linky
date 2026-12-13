@@ -1,32 +1,25 @@
-import {
-  derivePubkey,
-  encodeNpub,
-  encodeNsec,
-  NostrSecretKey,
-} from "@linky-fit/linkstr";
-import type { SecretRead } from "@linky-fit/linky-core/platform/ports";
-import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
+import * as Lstr from "@linky-fit/linkstr";
+import type { SecretRead } from "@linky-fit/linky-core/platform";
+import { createSecretKey } from "@linky-fit/linky-core/testing/index";
 import {
   NOSTR_IDENTITY_SOURCE_STORAGE_KEY,
   NOSTR_IDENTITY_SWITCHED_AT_SEC_STORAGE_KEY,
-} from "@linky-fit/linky-core/utils/constants";
+} from "@linky-fit/linky-core/utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
 const forgetSystemLinks = vi.hoisted(() => vi.fn());
 vi.mock("../links/systemLinks", () => ({ forgetSystemLinks }));
-
-import { FORGET_CACHED_LINK_STORAGE_KEY } from "../links/forgetInboundLinks";
-import { inboundLinks } from "../links/pendingLinks";
+import {
+  FORGET_CACHED_LINK_STORAGE_KEY,
+  inboundLinks,
+} from "../links/pendingLinks";
 import { adoptSyncedIdentity } from "./adoptSyncedIdentity";
-
 afterEach(() => {
   inboundLinks.reset();
   forgetSystemLinks.mockClear();
 });
-
-const NEW_KEY = NostrSecretKey.make(createSecretKey(3));
-const NEW_NSEC = encodeNsec(NEW_KEY);
-const NEW_NPUB = encodeNpub(derivePubkey(NEW_KEY));
+const NEW_KEY = Lstr.NostrSecretKey.make(createSecretKey(3));
+const NEW_NSEC = Lstr.encodeNsec(NEW_KEY);
+const NEW_NPUB = Lstr.encodeNpub(Lstr.derivePubkey(NEW_KEY));
 const identity = {
   nsec: NEW_NSEC,
   npub: null,
@@ -39,7 +32,6 @@ const keptMarkers: Readonly<Record<string, string>> = {
 };
 const keptNsec: SecretRead = { _tag: "Found", value: NEW_NSEC };
 const oldNsec: SecretRead = { _tag: "Found", value: "nsec1old" };
-
 const adopt = async (
   persist: () => Promise<void>,
   stored: SecretRead,
@@ -72,7 +64,6 @@ const adopt = async (
   );
   return { reload, restarts, recorded };
 };
-
 describe("adoptSyncedIdentity", () => {
   it("restarts once nsec and markers read back and forgets old links", async () => {
     const { reload, restarts, recorded } = await adopt(
@@ -85,7 +76,6 @@ describe("adoptSyncedIdentity", () => {
     expect(reload).toHaveBeenCalledOnce();
     expect(restarts).toBe(true);
   });
-
   it("stays when old nsec reads back after success", async () => {
     const { reload, restarts, recorded } = await adopt(
       () => Promise.resolve(),
@@ -95,7 +85,6 @@ describe("adoptSyncedIdentity", () => {
     expect(restarts).toBe(false);
     expect(recorded.has(FORGET_CACHED_LINK_STORAGE_KEY)).toBe(false);
   });
-
   it.each([
     ["withdraws record on old nsec", oldNsec, false],
     ["keeps record on new nsec", keptNsec, true],
@@ -106,7 +95,6 @@ describe("adoptSyncedIdentity", () => {
     );
     expect(recorded.has(FORGET_CACHED_LINK_STORAGE_KEY)).toBe(kept);
   });
-
   it.each([
     [
       "source",

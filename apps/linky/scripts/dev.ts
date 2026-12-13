@@ -5,7 +5,6 @@ import { parseArgs } from "node:util";
 import { apiFunctions } from "../server/functions";
 import { createInspectorCollector } from "../server/inspectorCollector";
 import { serveVercelFunction } from "../server/vercelFunction";
-
 const { values } = parseArgs({
   options: { port: { type: "string", default: "5290" } },
 });
@@ -15,7 +14,6 @@ const collector = await createInspectorCollector({
   port,
   onError: (m) => console.error(m),
 });
-
 const server = createServer((req, res) => {
   void collector.middleware(req, res, () => {
     const name = new URL(req.url ?? "/", "http://localhost").pathname.match(

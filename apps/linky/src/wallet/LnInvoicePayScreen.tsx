@@ -1,1 +1,0 @@
-export { LnInvoicePayScreen } from "./screens";

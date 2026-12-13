@@ -1,13 +1,12 @@
-import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
-import { identityRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
+import { runWrite } from "@linky-fit/linky-core/lib/misc";
+import { identityRepositoryAtom } from "@linky-fit/linky-core/state/session";
 import { Effect } from "effect";
 import { Atom, AtomRegistry } from "effect/reactivity";
-import { deviceSecretStore } from "../../platform/secretStore";
+import { deviceSecretStore } from "../../platform/storage";
 import {
   syncPendingIdentitySwitch,
   type SyncedIdentityWrite,
 } from "./storedIdentitySwitch";
-
 export const finishedIdentitySwitchAtom = Atom.keepAlive(Atom.make(false));
 export const syncFinishedIdentitySwitch = (
   registry: AtomRegistry.AtomRegistry,

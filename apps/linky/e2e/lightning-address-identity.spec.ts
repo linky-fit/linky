@@ -1,13 +1,11 @@
 import { expect, type Page } from "@playwright/test";
 import { targetMintUrl } from "../../../packages/linkshu/tests/integration/helpers";
 import * as h from "./helpers";
-
 const HOST = "pay.test";
 const liveContacts = async (p: Page) =>
   (await h.rows(p, "contacts", "contact")).filter((r) => r.isDeleted !== 1);
 const findContact = async (p: Page, id: string) =>
   (await liveContacts(p)).find((r) => r.id === id);
-
 h.test(
   "a copied address neither takes over a contact nor receives its payments, and an address-only contact is paid over Lightning",
   async ({ bootAccount: boot }) => {
@@ -71,14 +69,14 @@ h.test(
     expect((await findContact(vp, bobId))?.npub ?? null).toBeNull();
     await h.open(vp, `contact/${encodeURIComponent(aliceId)}/pay`);
     await h.typeAmount(vp, 10);
-    await h.visible(vp, "pay-send").click();
+    await h.clk(vp, "pay-send");
     await h.open(alice.page, "wallet");
     await h.poll(() => h.bal(alice.page)).toBeGreaterThan(0);
     await h.open(attacker.page, "wallet");
     expect(await h.bal(attacker.page)).toBe(0);
     await h.open(vp, `contact/${encodeURIComponent(bobId)}/pay`);
     await h.typeAmount(vp, 10);
-    await h.visible(vp, "pay-send").click();
+    await h.clk(vp, "pay-send");
     await h.at(vp, "payln");
     await h.see(h.txt(vp, "Bob"));
     await h.tap(vp, "Pay");

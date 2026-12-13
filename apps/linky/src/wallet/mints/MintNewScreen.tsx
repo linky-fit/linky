@@ -1,1 +1,0 @@
-export { MintNewScreen } from "./MintScreen";

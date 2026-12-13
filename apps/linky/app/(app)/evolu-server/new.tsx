@@ -1,1 +1,1 @@
-export { EvoluServerNewScreen as default } from "../../../src/settings/EvoluScreens";
+export { EvoluServerNewScreen as default } from "../../../src/settings/screens";

@@ -1,1 +1,1 @@
-export { TopupScreen as default } from "../../../src/wallet/TopupScreen";
+export { TopupScreen as default } from "../../../src/wallet/screens";

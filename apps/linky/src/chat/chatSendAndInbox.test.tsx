@@ -1,52 +1,27 @@
-import {
-  ChatMessageReceived,
-  ClientId,
-  EnqueueReceipt,
-  OutboxJobId,
-  Pubkey,
-  RumorId,
-  TextBody,
-  UnixSeconds,
-  type InboxDelivery,
-  type WrapInboxEvent,
-} from "@linky-fit/linkstr";
+import * as Lstr from "@linky-fit/linkstr";
 import type { EnqueueOutboxInput } from "@linky-fit/linkstr-react";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { createIdFromString } from "@linky-fit/linksync";
-import type { publishCashuMessagePayment } from "@linky-fit/linky-core/lib/publishCashuMessagePayment";
-import {
-  NO_WRITE,
-  runWrite,
-  type WriteOutcome,
-} from "@linky-fit/linky-core/lib/storeWrite";
-import type { ChatSendOutcome } from "@linky-fit/linky-core/react/messages/useSendChatMessage";
-import {
-  RELAY_ACCEPT_WAIT_MS,
-  type SendTokenMessage,
-  type TokenMessage,
-} from "@linky-fit/linky-core/react/messages/useSendTokenMessage";
-import type { ReplyContext } from "@linky-fit/linky-core/state/messages/chat";
-import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
-import type {
-  AppendLocalNostrMessage,
-  LocalNostrMessage,
-  NewLocalNostrMessage,
-} from "@linky-fit/linky-core/types/appTypes";
+import type { publishCashuMessagePayment } from "@linky-fit/linky-core/lib/wallet";
+import * as LM from "@linky-fit/linky-core/lib/misc";
+import * as RM from "@linky-fit/linky-core/react/messages";
+import type { ReplyContext } from "@linky-fit/linky-core/state/messages";
+import { createSecretKey } from "@linky-fit/linky-core/testing/index";
+import type * as U from "@linky-fit/linky-core/utils";
 import { Effect, Exit } from "effect";
 import { getPublicKey, nip19 } from "nostr-tools";
-import { npubEncode, nsecEncode } from "nostr-tools/nip19";
 import { act, useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 import { localStorageKv } from "../platform/browserStorage.web";
-
-interface Handler {
+type Handler = {
   readonly onEvent: (
-    event: WrapInboxEvent,
-    delivery: InboxDelivery,
+    e: Lstr.WrapInboxEvent,
+    d: Lstr.InboxDelivery,
   ) => void | Promise<void>;
-}
-
+};
+const noop = () => {};
+const noWrite = () => LM.NO_WRITE;
 const { enqueueOutboxMock, handlerRef, publishMock } = vi.hoisted(() => {
   const ref: { current: Handler | null } = { current: null };
   return {
@@ -54,50 +29,46 @@ const { enqueueOutboxMock, handlerRef, publishMock } = vi.hoisted(() => {
     publishMock: vi.fn<typeof publishCashuMessagePayment>(),
     enqueueOutboxMock: vi.fn(async (input: EnqueueOutboxInput) =>
       Exit.succeed(
-        new EnqueueReceipt({
-          jobId: OutboxJobId.make("job-1"),
+        new Lstr.EnqueueReceipt({
+          jobId: Lstr.OutboxJobId.make("job-1"),
           ref: input.ref,
-          rumorId: RumorId.make("33".repeat(32)),
-          clientId: input.op.draft.clientId ?? ClientId.make("client-1"),
-          sentAt: UnixSeconds.make(1_730_000_000),
+          rumorId: Lstr.RumorId.make("33".repeat(32)),
+          clientId: input.op.draft.clientId ?? Lstr.ClientId.make("client-1"),
+          sentAt: Lstr.UnixSeconds.make(1_730_000_000),
         }),
       ),
     ),
   };
 });
-
-vi.mock("@linky-fit/linkstr-react", () => ({
+vi.mock("@linky-fit/linkstr-react", async (orig) => ({
+  ...(await orig<typeof import("@linky-fit/linkstr-react")>()),
   wrapInboxAtom: "inbox",
   wrapInboxHandlerAtom: "handler",
   useAtomMount: () => {},
-  useAtomSet: () => (handler: Handler | null) => {
-    handlerRef.current = handler;
+  useAtomSet: () => (h: Handler | null) => {
+    handlerRef.current = h;
   },
   useLinkstrCommands: () => ({
     enqueueOutbox: enqueueOutboxMock,
     sendPaymentNotice: vi.fn(),
   }),
 }));
-vi.mock("@linky-fit/linky-core/lib/publishCashuMessagePayment", () => ({
+vi.mock("@linky-fit/linky-core/lib/wallet", async (orig) => ({
+  ...(await orig<typeof import("@linky-fit/linky-core/lib/wallet")>()),
   publishCashuMessagePayment: publishMock,
 }));
-
-import { useLinkstrInboxSync } from "@linky-fit/linky-core/react/messages/useLinkstrInboxSync";
-import { useSendChatMessage } from "@linky-fit/linky-core/react/messages/useSendChatMessage";
-import { useSendTokenMessage } from "@linky-fit/linky-core/react/messages/useSendTokenMessage";
-
 describe("useLinkstrInboxSync", () => {
   const me = makeIdentity();
   const peer = makeIdentity();
-  const msg = new ChatMessageReceived({
-    messageId: RumorId.make("a".repeat(64)),
-    from: Pubkey.make(peer.pubkey),
-    body: new TextBody({ text: "hello" }),
+  const msg = new Lstr.ChatMessageReceived({
+    messageId: Lstr.RumorId.make("a".repeat(64)),
+    from: Lstr.Pubkey.make(peer.pubkey),
+    body: new Lstr.TextBody({ text: "hello" }),
     replyTo: null,
     root: null,
     editOf: null,
     clientId: null,
-    sentAt: UnixSeconds.make(Math.floor(Date.now() / 1000) - 60),
+    sentAt: Lstr.UnixSeconds.make(Math.floor(Date.now() / 1000) - 60),
   });
   const state = (p: Promise<void>) =>
     Promise.race([
@@ -107,54 +78,46 @@ describe("useLinkstrInboxSync", () => {
       ),
       new Promise((r) => setTimeout(() => r("pending"), 10)),
     ]);
-
-  beforeEach(() => {
-    handlerRef.current = null;
-    localStorage.clear();
-  });
-
-  const renderInbox = async (write: () => Promise<WriteOutcome>) => {
-    const ref: { current: LocalNostrMessage[] } = { current: [] };
+  beforeEach(() => ((handlerRef.current = null), localStorage.clear()));
+  const renderInbox = async (write: () => Promise<LM.WriteOutcome>) => {
+    const msgs: U.LocalNostrMessage[] = [];
     const Probe = () => {
-      useLinkstrInboxSync({
+      RM.useLinkstrInboxSync({
         kv: localStorageKv,
-        advanceContactPeerSeen: () => NO_WRITE,
-        appendLocalNostrMessage: (stored: NewLocalNostrMessage) => {
-          ref.current = [
-            ...ref.current,
-            { ...stored, id: `message-${ref.current.length}` },
-          ];
+        advanceContactPeerSeen: noWrite,
+        appendLocalNostrMessage: (stored: U.NewLocalNostrMessage) => {
+          msgs.push({ ...stored, id: `message-${msgs.length}` });
           return { id: "message-id", written: write() };
         },
         appendLocalNostrReaction: () => ({
           id: "reaction-id",
-          written: NO_WRITE,
+          written: LM.NO_WRITE,
         }),
-        applyAppMessage: () => NO_WRITE,
+        applyAppMessage: noWrite,
         applyBankPaymentOfferSnapshot: () => [],
-        contacts: [{ id: "contact-peer", npub: npubEncode(peer.pubkey) }],
-        currentNsec: nsecEncode(me.secretKey),
+        contacts: [{ id: "contact-peer", npub: nip19.npubEncode(peer.pubkey) }],
+        currentNsec: nip19.nsecEncode(me.secretKey),
         enabled: true,
         formatDisplayedAmountText: String,
         getPeerSeenWindow: () => null,
-        logPayStep: () => {},
+        logPayStep: noop,
         maybeShowPwaNotification: () => Promise.resolve(),
         messagesVisibleSinceSec: null,
-        latestMessages: () => ref.current,
+        latestMessages: () => msgs,
         nostrMessagesLocal: [],
         knownReactionKeysRef: { current: new Set() },
         nostrReactionsLocal: [],
-        onOpenInboxMessageToast: () => {},
-        pushToast: () => {},
+        onOpenInboxMessageToast: noop,
+        pushToast: noop,
         recordSentSeenReceipt: () => false,
-        markLocalNostrMessageDeleted: () => NO_WRITE,
+        markLocalNostrMessageDeleted: noWrite,
         route: { kind: "contacts" },
-        softDeleteLocalNostrReactionsByWrapIds: () => NO_WRITE,
-        storeRetractedReaction: () => NO_WRITE,
+        softDeleteLocalNostrReactionsByWrapIds: noWrite,
+        storeRetractedReaction: noWrite,
         t: (k: string) => k,
-        updateLocalNostrMessage: () => NO_WRITE,
-        updateLocalNostrReaction: () => NO_WRITE,
-        writtenOf: () => NO_WRITE,
+        updateLocalNostrMessage: noWrite,
+        updateLocalNostrReaction: noWrite,
+        writtenOf: noWrite,
       });
       return null;
     };
@@ -162,19 +125,16 @@ describe("useLinkstrInboxSync", () => {
     if (!handlerRef.current) throw new Error("inbox handler not registered");
     return handlerRef.current;
   };
-
   it.each([
     [true, "stored"],
     [false, "failed"],
   ])(
     "confirms event=%s -> %s only once writes settle",
     async (ok, expected) => {
-      let settle: (v: boolean) => void = () => {};
-      const outcome = new Promise<boolean>((r) => {
-        settle = r;
-      });
+      let settle: (v: boolean) => void = noop;
+      const outcome = new Promise<boolean>((r) => (settle = r));
       const handler = await renderInbox(() =>
-        runWrite(
+        LM.runWrite(
           Effect.flatMap(
             Effect.promise(() => outcome),
             (v) => (v ? Effect.void : Effect.fail("quota exceeded")),
@@ -188,7 +148,6 @@ describe("useLinkstrInboxSync", () => {
     },
   );
 });
-
 describe("useSendChatMessage", () => {
   const NSEC = nip19.nsecEncode(createSecretKey(1));
   const NPUB = nip19.npubEncode(getPublicKey(createSecretKey(2)));
@@ -197,37 +156,29 @@ describe("useSendChatMessage", () => {
     rootMessageId: null,
     replyToContent: "earlier",
   };
-
   const setup = async () => {
-    let settle!: (outcome: WriteOutcome) => void;
-    const written = new Promise<WriteOutcome>((r) => {
-      settle = r;
-    });
-    const appendLocalNostrMessage = vi.fn<AppendLocalNostrMessage>(() => ({
+    let settle!: (outcome: LM.WriteOutcome) => void;
+    const written = new Promise<LM.WriteOutcome>((r) => (settle = r));
+    const appendLocalNostrMessage = vi.fn<U.AppendLocalNostrMessage>(() => ({
       id: "pending-message",
       written,
     }));
-    const composer: {
+    const c: {
       draft: string;
       reply: ReplyContext | null;
       setDraft: (d: string) => void;
-      send: () => Promise<ChatSendOutcome>;
-    } = {
-      draft: "",
-      reply: null,
-      setDraft: () => {},
-      send: async () => "failed",
-    };
+      send: () => Promise<RM.ChatSendOutcome>;
+    } = { draft: "", reply: null, setDraft: noop, send: async () => "failed" };
     const Harness = () => {
       const [draft, setDraft] = useState("hello");
       const [reply, setReply] = useState<ReplyContext | null>(REPLY);
       const [busy, setBusy] = useState(false);
-      const send = useSendChatMessage({
+      const send = RM.useSendChatMessage({
         appendLocalNostrMessage,
         attachedListing: null,
         chatDraft: draft,
         chatSendIsBusy: busy,
-        clearAttachedListing: () => {},
+        clearAttachedListing: noop,
         currentNsec: NSEC,
         route: { kind: "chat" },
         replyContext: reply,
@@ -236,27 +187,26 @@ describe("useSendChatMessage", () => {
         setReplyContext: setReply,
         setChatDraft: setDraft,
         setChatSendIsBusy: setBusy,
-        setStatus: () => {},
+        setStatus: noop,
         t: (k) => k,
-        triggerChatScrollToBottom: () => {},
+        triggerChatScrollToBottom: noop,
         updateLocalNostrMessage: () => Promise.resolve({ ok: true }),
         privateImages: null,
       });
-      useEffect(() => {
-        Object.assign(composer, { draft, reply, setDraft, send });
-      }, [draft, reply, send]);
+      useEffect(
+        () => void Object.assign(c, { draft, reply, setDraft, send }),
+        [draft, reply, send],
+      );
       return null;
     };
     await renderIntoDocument(<Harness />);
-    let sending: Promise<ChatSendOutcome> = Promise.resolve("failed");
-    await act(async () => {
-      sending = composer.send();
-    });
+    let sending: Promise<RM.ChatSendOutcome> = Promise.resolve("failed");
+    await act(async () => void (sending = c.send()));
     return {
-      composer,
-      type: async (text: string) => act(async () => composer.setDraft(text)),
-      finish: async (outcome: WriteOutcome) => {
-        let result: ChatSendOutcome = "failed";
+      composer: c,
+      type: async (text: string) => act(async () => c.setDraft(text)),
+      finish: async (outcome: LM.WriteOutcome) => {
+        let result: RM.ChatSendOutcome = "failed";
         await act(async () => {
           settle(outcome);
           result = await sending;
@@ -265,45 +215,24 @@ describe("useSendChatMessage", () => {
       },
     };
   };
-
-  it.each<{
-    typed: string | null;
-    outcome: WriteOutcome;
-    result: ChatSendOutcome;
-    draft: string;
-    reply: ReplyContext | null;
-  }>([
-    {
-      typed: null,
-      outcome: { ok: true },
-      result: "enqueued",
-      draft: "",
-      reply: null,
-    },
-    {
-      typed: null,
-      outcome: { ok: false, error: "storage full" },
-      result: "failed",
-      draft: "hello",
-      reply: REPLY,
-    },
-    {
-      typed: "next",
-      outcome: { ok: true },
-      result: "enqueued",
-      draft: "next",
-      reply: null,
-    },
-    {
-      typed: "next",
-      outcome: { ok: false, error: "storage full" },
-      result: "failed",
-      draft: "hello\nnext",
-      reply: REPLY,
-    },
+  const OK: LM.WriteOutcome = { ok: true };
+  const FAIL: LM.WriteOutcome = { ok: false, error: "storage full" };
+  it.each<
+    [
+      string | null,
+      LM.WriteOutcome,
+      RM.ChatSendOutcome,
+      string,
+      ReplyContext | null,
+    ]
+  >([
+    [null, OK, "enqueued", "", null],
+    [null, FAIL, "failed", "hello", REPLY],
+    ["next", OK, "enqueued", "next", null],
+    ["next", FAIL, "failed", "hello\nnext", REPLY],
   ])(
-    "clears composer on start and settles typed=$typed ok=$outcome.ok",
-    async ({ typed, outcome, result, draft, reply }) => {
+    "clears composer on start and settles typed=%s ok=%j",
+    async (typed, outcome, result, draft, reply) => {
       const { composer, finish, type } = await setup();
       expect(composer.draft).toBe("");
       expect(composer.reply).toBeNull();
@@ -314,11 +243,10 @@ describe("useSendChatMessage", () => {
     },
   );
 });
-
 describe("useSendTokenMessage", () => {
-  const CLIENT_ID = ClientId.make("run-client-id");
+  const CLIENT_ID = Lstr.ClientId.make("run-client-id");
   const CONTACT_ID = createIdFromString<"Contact">("contact");
-  const tokenMsg: TokenMessage = {
+  const tokenMsg: RM.TokenMessage = {
     amount: 100,
     clientId: CLIENT_ID,
     contactId: CONTACT_ID,
@@ -326,7 +254,7 @@ describe("useSendTokenMessage", () => {
     mint: "https://mint.example",
     tokenText: "cashuBtoken",
   };
-  const row = (direction: "in" | "out"): LocalNostrMessage => ({
+  const row = (direction: "in" | "out"): U.LocalNostrMessage => ({
     clientId: CLIENT_ID,
     contactId: CONTACT_ID,
     content: "cashuBtoken",
@@ -338,7 +266,6 @@ describe("useSendTokenMessage", () => {
     status: "sent",
     wrapId: "wrap-1",
   });
-
   beforeEach(() => {
     vi.useFakeTimers();
     publishMock.mockResolvedValue({
@@ -348,54 +275,45 @@ describe("useSendTokenMessage", () => {
       unpublishedTokenTexts: [],
     });
   });
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.clearAllMocks();
-  });
-
-  const mount = async (messages: readonly LocalNostrMessage[]) => {
-    const ref: { current: SendTokenMessage | null } = { current: null };
+  afterEach(() => (vi.useRealTimers(), vi.clearAllMocks()));
+  const mount = async (messages: readonly U.LocalNostrMessage[]) => {
+    let sendFn: RM.SendTokenMessage | null = null;
     const Probe = () => {
-      const fn = useSendTokenMessage({
-        appendLocalNostrMessage: () => ({ id: "row-1", written: NO_WRITE }),
+      const fn = RM.useSendTokenMessage({
+        appendLocalNostrMessage: () => ({ id: "row-1", written: LM.NO_WRITE }),
         currentNpub: "npub1me",
-        logPayStep: () => undefined,
+        logPayStep: noop,
         nostrMessagesLocal: messages,
-        updateLocalNostrMessage: () => NO_WRITE,
+        updateLocalNostrMessage: noWrite,
       });
-      useEffect(() => {
-        ref.current = fn;
-      }, [fn]);
+      useEffect(() => void (sendFn = fn), [fn]);
       return null;
     };
     const view = await renderIntoDocument(<Probe />);
     return {
       ...view,
       send: () => {
-        if (!ref.current) throw new Error("not rendered");
-        return ref.current(tokenMsg);
+        if (!sendFn) throw new Error("not rendered");
+        return sendFn(tokenMsg);
       },
     };
   };
-
   it("handles already-sent, queued-once, and incoming same-clientId rows", async () => {
     const v1 = await mount([row("out")]);
     await expect(v1.send()).resolves.toEqual({ status: "sent" });
     expect(publishMock).not.toHaveBeenCalled();
     await v1.unmount();
-
     const v2 = await mount([]);
     const first = v2.send();
-    await vi.advanceTimersByTimeAsync(RELAY_ACCEPT_WAIT_MS);
+    await vi.advanceTimersByTimeAsync(RM.RELAY_ACCEPT_WAIT_MS);
     await expect(first).resolves.toEqual({ status: "queued" });
     await expect(v2.send()).resolves.toEqual({ status: "queued" });
     expect(publishMock).toHaveBeenCalledTimes(1);
     await v2.unmount();
-
     publishMock.mockClear();
     const v3 = await mount([row("in")]);
     const sending = v3.send();
-    await vi.advanceTimersByTimeAsync(RELAY_ACCEPT_WAIT_MS);
+    await vi.advanceTimersByTimeAsync(RM.RELAY_ACCEPT_WAIT_MS);
     await expect(sending).resolves.toEqual({ status: "queued" });
     expect(publishMock).toHaveBeenCalledTimes(1);
     await v3.unmount();

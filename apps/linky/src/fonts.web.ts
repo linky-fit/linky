@@ -1,20 +1,15 @@
 import { useEffect, useState } from "react";
 import { Asset } from "expo-asset";
-import {
-  Manrope_400Regular,
-  Manrope_600SemiBold,
-  Manrope_700Bold,
-} from "@expo-google-fonts/manrope";
-
+import * as Manro from "@expo-google-fonts/manrope";
 export function useManrope() {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   useEffect(() => {
     let active = true;
     const faces = Object.entries({
-      400: Manrope_400Regular,
-      600: Manrope_600SemiBold,
-      700: Manrope_700Bold,
+      400: Manro.Manrope_400Regular,
+      600: Manro.Manrope_600SemiBold,
+      700: Manro.Manrope_700Bold,
     }).map(
       ([weight, source]) =>
         new FontFace("Manrope", `url("${Asset.fromModule(source).uri}")`, {

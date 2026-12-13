@@ -2,7 +2,6 @@ import { Context, Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { encodeNsec, RelayUrl } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
-
 const state = vi.hoisted(() => ({
   fetchWrapEvent: vi.fn<() => Effect.Effect<unknown>>(() =>
     Effect.succeed(null),
@@ -31,7 +30,8 @@ vi.mock("@linky-fit/linkstr", async (orig) => {
     },
   };
 });
-vi.mock("./pushNsecStorage.web", () => ({
+vi.mock("./browserStorage.web", async (orig) => ({
+  ...(await orig<typeof import("./browserStorage.web")>()),
   getStoredPushNsec: async () => state.nsec,
 }));
 vi.mock("workbox-precaching", () => ({
@@ -44,7 +44,6 @@ vi.mock("workbox-routing", () => ({
 }));
 vi.mock("workbox-expiration", () => ({ ExpirationPlugin: class {} }));
 vi.mock("workbox-strategies", () => ({ CacheFirst: class {} }));
-
 const recipient = makeIdentity();
 const data = {
   outerEventId: "a".repeat(64),
@@ -60,7 +59,6 @@ const hidden = {
   visibilityState: "hidden",
 };
 const matchAll = vi.fn(async (): Promise<object[]> => []);
-
 const push = async (body = "New") => {
   const pending: Promise<void>[] = [];
   handlers.get("push")?.({
@@ -69,7 +67,6 @@ const push = async (body = "New") => {
   });
   await Promise.all(pending);
 };
-
 beforeEach(async () => {
   vi.clearAllMocks();
   matchAll.mockResolvedValue([]);
@@ -92,7 +89,6 @@ beforeEach(async () => {
     reportPushOutcomes: true,
   });
 });
-
 describe("service worker push", () => {
   it("uses only configured relays, strips relayHints, and drops foreign/empty/switched identities", async () => {
     await push();
@@ -113,7 +109,6 @@ describe("service worker push", () => {
         },
       }),
     );
-
     for (const nsec of [encodeNsec(makeIdentity().secretKey), ""]) {
       vi.clearAllMocks();
       state.nsec = nsec;
@@ -122,7 +117,6 @@ describe("service worker push", () => {
       expect(state.fetchWrapEvent).not.toHaveBeenCalled();
       expect(showNotification).not.toHaveBeenCalled();
     }
-
     vi.clearAllMocks();
     const setAppBadge = vi.fn(async () => {});
     vi.stubGlobal("navigator", { setAppBadge });

@@ -1,7 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
 import * as h from "./helpers";
-
 const makePdf = () => {
   const s = "BT /F1 24 Tf 40 100 Td (Private attachment smoke) Tj ET";
   const objs = [
@@ -26,7 +25,6 @@ const makePdf = () => {
     `${doc}xref\n0 ${offs.length}\n0000000000 65535 f \n${rows}trailer\n<< /Size ${offs.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`,
   );
 };
-
 h.test(
   "private images and PDFs reach a peer, decrypt, save and share with seen receipts",
   async ({ bootAccount: boot }, info) => {

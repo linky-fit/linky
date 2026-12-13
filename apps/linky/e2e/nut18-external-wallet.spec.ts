@@ -1,16 +1,7 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { nip19 } from "nostr-tools";
-import {
-  fundProofs,
-  fundToken,
-  loadMintWallet,
-  mintUrl,
-  targetMintUrl,
-} from "../../../packages/linkshu/tests/integration/helpers";
+import * as Helpe from "../../../packages/linkshu/tests/integration/helpers";
 import * as h from "./helpers";
-import { ExternalWallet } from "./helpers/externalWallet";
-import { NOSTR_RELAY_URL } from "./helpers/stack";
-
 test.use({
   viewport: h.MOBILE_VIEWPORT,
   serviceWorkers: "block",
@@ -36,10 +27,10 @@ const att = (i: TestInfo, n: string, b: string, c = "application/json") =>
 const withExt = async (
   p: Page,
   id: h.SeedIdentity,
-  fn: (ext: ExternalWallet) => Promise<void>,
+  fn: (ext: h.ExternalWallet) => Promise<void>,
 ) => {
-  const ext = new ExternalWallet();
-  await ext.start(NOSTR_RELAY_URL);
+  const ext = new h.ExternalWallet();
+  await ext.start(h.NOSTR_RELAY_URL);
   try {
     await h.prep(p, id);
     await fn(ext);
@@ -47,21 +38,24 @@ const withExt = async (
     await ext.close();
   }
 };
-
 for (const sc of [
   {
     name: "2 non-default mint first",
-    mints: [mintUrl, targetMintUrl],
+    mints: [Helpe.mintUrl, Helpe.targetMintUrl],
     both: true,
   },
-  { name: "3 Lightning through a new mint", mints: [targetMintUrl], ln: true },
+  {
+    name: "3 Lightning through a new mint",
+    mints: [Helpe.targetMintUrl],
+    ln: true,
+  },
 ] as const) {
   test(`external wallet: ${sc.name}`, async ({ page: p }, info) => {
     await withExt(p, await h.mkId(), async (ext) => {
       const pubRelays = new Map<string, Set<string>>();
       p.on("websocket", (ws) => {
         const r = ws.url().replace(/\/$/, "");
-        if (r !== NOSTR_RELAY_URL && r !== ext.relayUrl) return;
+        if (r !== h.NOSTR_RELAY_URL && r !== ext.relayUrl) return;
         ws.on("framesent", ({ payload }) => {
           const f: unknown = JSON.parse(String(payload));
           const ev: unknown =
@@ -76,24 +70,30 @@ for (const sc of [
           pubRelays.set(ev.id, (pubRelays.get(ev.id) ?? new Set()).add(r));
         });
       });
-      await h.importToken(p, await fundToken(128, mintUrl));
+      await h.importToken(p, await Helpe.fundToken(128, Helpe.mintUrl));
       if ("both" in sc) {
-        await h.importToken(p, await fundToken(64, targetMintUrl));
-        await h.open(p, `advanced/mint/${encodeURIComponent(targetMintUrl)}`);
+        await h.importToken(p, await Helpe.fundToken(64, Helpe.targetMintUrl));
+        await h.open(
+          p,
+          `advanced/mint/${encodeURIComponent(Helpe.targetMintUrl)}`,
+        );
         const bal = h.lbl(p, "Balance");
         await h.has(bal, "63");
-        await setDefaultMint(p, mintUrl);
+        await setDefaultMint(p, Helpe.mintUrl);
         await h.has(bal, "127");
       }
       if ("ln" in sc) {
         const [src, dst] = await Promise.all([
-          loadMintWallet(mintUrl),
-          loadMintWallet(targetMintUrl),
+          Helpe.loadMintWallet(Helpe.mintUrl),
+          Helpe.loadMintWallet(Helpe.targetMintUrl),
         ]);
         const q = await src.createMeltQuoteBolt11(
           (await dst.createMintQuoteBolt11(4)).request,
         );
-        const r = await src.meltProofsBolt11(q, await fundProofs(32, mintUrl));
+        const r = await src.meltProofsBolt11(
+          q,
+          await Helpe.fundProofs(32, Helpe.mintUrl),
+        );
         test.skip(
           r.quote.state !== "PAID",
           `cross-mint melt: ${r.quote.state}`,
@@ -104,12 +104,12 @@ for (const sc of [
       await att(info, "external-request.txt", enc, "text/plain");
       await h.open(p, "wallet/pay");
       await h.visible(p, "manual-pay-input").fill(enc);
-      await h.visible(p, "manual-pay-continue").click();
+      await h.clk(p, "manual-pay-continue");
       if ("ln" in sc)
         await h.see(
           h.txt(
             p,
-            `Pay through ${new URL(targetMintUrl).host}? It will be added to your mints.`,
+            `Pay through ${new URL(Helpe.targetMintUrl).host}? It will be added to your mints.`,
           ),
         );
       const send = h
@@ -126,8 +126,10 @@ for (const sc of [
       await att(info, "observed-payment.json", hit.content);
       const res = await ext.validateAndRedeem(hit.content, enc, amt);
       await att(info, "redemption.json", JSON.stringify(res));
-      expect.soft(res.mint).toBe("both" in sc ? targetMintUrl : sc.mints[0]);
-      for (const r of [ext.relayUrl, NOSTR_RELAY_URL])
+      expect
+        .soft(res.mint)
+        .toBe("both" in sc ? Helpe.targetMintUrl : sc.mints[0]);
+      for (const r of [ext.relayUrl, h.NOSTR_RELAY_URL])
         await h.be(() => pubRelays.get(hit.wrapId)?.has(r), true);
       expect(
         res.redeemed,
@@ -136,7 +138,6 @@ for (const sc of [
     });
   });
 }
-
 test("external wallet: 7 Linky QR and conversation requests, 8 bare token, 9 wrong id", async ({
   page: p,
 }, info) => {
@@ -148,7 +149,7 @@ test("external wallet: 7 Linky QR and conversation requests, 8 bare token, 9 wro
       localStorage.setItem("linky.receive_method.v1", "cashu"),
     );
     await p.routeWebSocket(
-      (u) => u.port === new URL(mintUrl).port,
+      (u) => u.port === new URL(Helpe.mintUrl).port,
       (s) => s.close(),
     );
     await p.route("**/v1/mint/quote/bolt11/*", async (rt) => {
@@ -161,8 +162,8 @@ test("external wallet: 7 Linky QR and conversation requests, 8 bare token, 9 wro
     await h.go(p, "wallet");
     await h.see(p.getByLabel("Available balance"));
     await inboxReady();
-    await setDefaultMint(p, targetMintUrl);
-    await setDefaultMint(p, mintUrl);
+    await setDefaultMint(p, Helpe.targetMintUrl);
+    await setDefaultMint(p, Helpe.mintUrl);
     const cid = await h.addC(p, nip19.npubEncode(ext.pubkey));
     await h.open(p, "wallet/topup");
     await enterAmt(p, 8);
@@ -175,15 +176,15 @@ test("external wallet: 7 Linky QR and conversation requests, 8 bare token, 9 wro
         },
       }),
     );
-    await h.visible(p, "topup-show-invoice").click();
+    await h.clk(p, "topup-show-invoice");
     await h.tid(p, "topup-invoice-copy").click();
     const copied = await h.ss(p, "test.nut18.clip");
     expect(copied).toMatch(/^creqA/);
     const exp = {
       amount: 8,
       pubkey: pub,
-      mints: [mintUrl, targetMintUrl],
-      relay: NOSTR_RELAY_URL,
+      mints: [Helpe.mintUrl, Helpe.targetMintUrl],
+      relay: h.NOSTR_RELAY_URL,
     };
     const req = ext.decodeLinkyRequest(copied!, exp);
     await att(
@@ -198,7 +199,11 @@ test("external wallet: 7 Linky QR and conversation requests, 8 bare token, 9 wro
       base: number,
       open: () => Promise<void>,
     ) => {
-      await ext.sendText(pub, [NOSTR_RELAY_URL], await fundToken(9, mintUrl));
+      await ext.sendText(
+        pub,
+        [h.NOSTR_RELAY_URL],
+        await Helpe.fundToken(9, Helpe.mintUrl),
+      );
       await h.be(() => rxDone(p), base + 1);
       await open();
       await ext.pay(r, `wrong-${r.id}`);
@@ -213,9 +218,9 @@ test("external wallet: 7 Linky QR and conversation requests, 8 bare token, 9 wro
     await h.at(p, "wallet");
     await h.eqBal(p, 24);
     await h.open(p, `chat/${cid}`);
-    await h.visible(p, "chat-request").click();
+    await h.clk(p, "chat-request");
     await enterAmt(p, 8);
-    await h.visible(p, "pay-send").click();
+    await h.clk(p, "pay-send");
     const creqs = () => ext.inbox.filter((m) => m.content.startsWith("creqA"));
     await h.be(() => creqs().length, 1);
     const chatReq = ext.decodeLinkyRequest(creqs()[0]!.content, exp);

@@ -5,10 +5,7 @@ import {
   targetMintUrl,
 } from "../../../packages/linkshu/tests/integration/helpers";
 import * as h from "./helpers";
-import { NOSTR_RELAY_URL } from "./helpers/stack";
-
 test.use({ serviceWorkers: "block" });
-
 test("security headers cover the shell, assets, WASM and errors", async ({
   request,
 }) => {
@@ -38,7 +35,6 @@ test("security headers cover the shell, assets, WASM and errors", async ({
     await (await request.get("/licenses/Manrope-OFL.txt")).text(),
   ).toContain("SIL Open Font License");
 });
-
 test("built CSP leads the document, blocks injected code and allows local services", async ({
   page: p,
 }) => {
@@ -95,11 +91,10 @@ test("built CSP leads the document, blocks injected code and allows local servic
           ws.onopen = () => (ws.close(), res(true));
           ws.onerror = () => (ws.close(), res(false));
         }),
-      NOSTR_RELAY_URL,
+      h.NOSTR_RELAY_URL,
     ),
   ).toBe(true);
 });
-
 test("the app cannot be embedded even by the same origin", async ({
   page: p,
 }) => {

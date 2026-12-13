@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { deployedEndpoints, deployEnvProblems } from "./checkDeployEnv";
-
 const npub = {
   EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB:
     "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8",
 };
-
 describe("deployEnvProblems", () => {
   it.each([
     [
@@ -24,7 +22,6 @@ describe("deployEnvProblems", () => {
     ).toEqual([expected]);
   });
 });
-
 it("logs only endpoint origins without credentials, paths or queries", () => {
   const lines = deployedEndpoints({
     EXPO_PUBLIC_NOSTR_RELAYS:

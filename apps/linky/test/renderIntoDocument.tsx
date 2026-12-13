@@ -2,7 +2,6 @@ import { UIProvider } from "@linky-fit/ui";
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach } from "vitest";
-
 const mounted = new Set<() => Promise<void>>();
 afterEach(async () => {
   for (const unmount of [...mounted]) await unmount();

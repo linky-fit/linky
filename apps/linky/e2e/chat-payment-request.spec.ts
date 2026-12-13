@@ -1,6 +1,5 @@
 import { expect, type Page } from "@playwright/test";
 import * as h from "./helpers";
-
 const paidCards = (p: Page) =>
   h.shown(
     p.locator('[data-testid="chat-payment-request-card"][data-status="paid"]'),
@@ -11,7 +10,6 @@ const checkBalReturn = async (p: Page, bal: number) => {
   await h.eqBal(p, bal);
   await p.goto(`/${chat}`);
 };
-
 h.test(
   "an incoming 2-sat chat request is paid and both sides see it paid",
   async ({ bootAccount: boot }) => {
@@ -26,10 +24,10 @@ h.test(
       payer.page,
       `chat/${await h.savedContactId(payer.page, req.identity.npub)}`,
     );
-    await h.visible(req.page, "chat-request").click();
+    await h.clk(req.page, "chat-request");
     await h.tap(req.page, "Clear form");
     await h.tap(req.page, "2");
-    await h.visible(req.page, "pay-send").click();
+    await h.clk(req.page, "pay-send");
     await h.routeMatch(req.page, /^chat\/[0-9a-f]{16}$/);
     const inc = h.tid(payer.page, "chat-payment-request-card");
     await h.cnt(inc, 1);

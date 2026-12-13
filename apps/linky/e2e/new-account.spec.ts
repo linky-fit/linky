@@ -1,14 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import * as h from "./helpers";
-
 const logins: ReadonlyArray<[string, (p: Page) => Promise<void>]> = [
   [
     "a new profile",
     async (p) => {
       await p.goto("/");
-      for (const name of ["Create a profile", "Continue", "Confirm profile"])
-        await p.getByRole("button", { name }).click();
-      await h.at(p, "wallet");
+      await h.signup(p);
     },
   ],
   [
@@ -16,7 +13,6 @@ const logins: ReadonlyArray<[string, (p: Page) => Promise<void>]> = [
     async (p) => h.setSeedLoginStorage(p, await h.mkId()),
   ],
 ];
-
 for (const [device, login] of logins) {
   test(`${device} writes before the Evolu relay answers`, async ({
     page: p,

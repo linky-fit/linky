@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render } from "../test/render";
 import { BootNotice } from "./BootScreens.native";
-
 const NSEC = `nsec1${"q".repeat(58)}`;
-
 describe("a phone's BootNotice", () => {
   it("shows a boot error with its secrets redacted", async () => {
     const container = await render(

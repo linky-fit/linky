@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decodeLocale } from "./decodeLocale";
 import { translations } from "./index";
-
 describe("i18n translations", () => {
   it("decodes every locale with complete key parity and non-empty strings", () => {
     const enKeys = Object.keys(translations.en);
@@ -12,7 +11,6 @@ describe("i18n translations", () => {
       }
     }
   });
-
   it("throws when a packed locale has a mismatched entry count", () => {
     expect(() => decodeLocale("only-one-entry")).toThrow(/mismatch/i);
   });

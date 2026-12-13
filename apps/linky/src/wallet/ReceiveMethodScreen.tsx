@@ -1,1 +1,0 @@
-export { ReceiveMethodScreen } from "./screens";

@@ -1,46 +1,18 @@
 import type { OperationStatus } from "@linky-fit/linkshu";
-import {
-  activeNostrIdentityId,
-  ContactId,
-  createId,
-  directConversationIdFor,
-  laneOwnerFromMnemonic,
-  linkyScopes,
-  makeRecurringPaymentsRepository,
-  mergeShardRows,
-  type LinkyScope,
-  type LinkyTable,
-  type Owner,
-} from "@linky-fit/linksync";
+import * as Lsync from "@linky-fit/linksync";
 import {
   createEvoluShardDb,
   LinkyEvoluSchema,
 } from "@linky-fit/linksync/evolu";
 import { RegistryContext, useAtomValue } from "@linky-fit/linkstr-react";
-import {
-  seedAccountHistory,
-  type AccountHistory,
-  type SeededAccountSummary,
-} from "@linky-fit/linky-core/e2e/seedAccountHistory";
-import {
-  seedCashuHistory,
-  type CashuHistory,
-} from "@linky-fit/linky-core/e2e/seedCashuHistory";
+import * as E2e from "@linky-fit/linky-core/e2e";
 import {
   isInspectorChannel,
   type CollectedInspectorRow,
-} from "@linky-fit/linky-core/inspector/inspectorRows";
-import { recurringPaymentUpdate } from "@linky-fit/linky-core/lib/recurringPaymentStore";
-import { useWalletInventory } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
-import {
-  evoluAtom,
-  type OpenedEvolu,
-} from "@linky-fit/linky-core/state/session/evolu";
-import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
-import {
-  readLinkyStore,
-  setMessagesRotation,
-} from "@linky-fit/linky-core/state/session/store";
+} from "@linky-fit/linky-core/inspector";
+import { recurringPaymentUpdate } from "@linky-fit/linky-core/lib/wallet";
+import { useWalletInventory } from "@linky-fit/linky-core/react/wallet";
+import * as SS from "@linky-fit/linky-core/state/session";
 import {
   editPatch,
   readRecurringPaymentOrder,
@@ -49,27 +21,26 @@ import { Effect } from "effect";
 import type { AtomRegistry } from "effect/reactivity";
 import { router } from "expo-router";
 import { useContext, useEffect } from "react";
-import { appInspector } from "../inspector/appInspector";
-import { readDeviceSalt } from "../navigation/deviceSalt";
-import { legacyHashRedirect } from "../navigation/legacyHash";
-import { openTab } from "../navigation/navigate";
-import { isTab } from "../navigation/routes";
-import { localStorageKv } from "../platform/browserStorage.web";
-import { appConfig } from "../platform/config";
+import { appInspector } from "../inspector/inspector";
+import {
+  isTab,
+  legacyHashRedirect,
+  openTab,
+  readDeviceSalt,
+} from "../navigation/navigate";
 import {
   browserLeaseLocks,
+  localStorageKv,
   makeLocalStorageKeyValueStore,
-} from "../platform/linkshuStore.web";
+} from "../platform/browserStorage.web";
+import { appConfig } from "../platform/config";
 import { e2eBeaconFeed } from "./beaconFeed";
-
 type Row = Readonly<Record<string, unknown>>;
-
 export interface E2eMelt {
   readonly status: OperationStatus;
   readonly quoteId: string | null;
   readonly heldProofs: number;
 }
-
 export interface LinkyExpoE2eHooks {
   readonly hydrated: () => Promise<boolean>;
   readonly shardRows: (
@@ -91,10 +62,10 @@ export interface LinkyExpoE2eHooks {
   readonly directConversationIdFor: (contactId: string) => string;
   readonly activeNostrIdentityId: string;
   readonly makeRecurringDue: (id: string, atSec: number) => Promise<void>;
-  readonly seedCashuHistory: (history: CashuHistory) => Promise<number>;
+  readonly seedCashuHistory: (history: E2e.CashuHistory) => Promise<number>;
   readonly seedAccountHistory: (
-    history: AccountHistory,
-  ) => Promise<SeededAccountSummary>;
+    history: E2e.AccountHistory,
+  ) => Promise<E2e.SeededAccountSummary>;
   readonly shellMounts: () => number;
   readonly melts: () => ReadonlyArray<E2eMelt>;
   readonly npub: () => string | null;
@@ -110,39 +81,34 @@ export interface LinkyExpoE2eHooks {
     readonly tag?: string;
   }) => ReadonlyArray<CollectedInspectorRow>;
 }
-
 declare global {
   interface Window {
     __linkyE2E?: LinkyExpoE2eHooks;
   }
 }
-
 let shellMounts = 0;
 let melts: ReadonlyArray<E2eMelt> = [];
 let npub: string | null = null;
 let registry: AtomRegistry.AtomRegistry | null = null;
-
-const isScope = (s: string): s is LinkyScope => s in linkyScopes;
-const isShardTable = (s: LinkyScope, t: string): t is LinkyTable =>
-  linkyScopes[s].tables.some((k) => k === t);
-
+const isScope = (s: string): s is Lsync.LinkyScope => s in Lsync.linkyScopes;
+const isShardTable = (s: Lsync.LinkyScope, t: string): t is Lsync.LinkyTable =>
+  Lsync.linkyScopes[s].tables.some((k) => k === t);
 const routePath = (route: string): string | null =>
   legacyHashRedirect(
     `${window.location.origin}/#${route}`,
     readDeviceSalt(localStorageKv),
   )?.slice(1) ?? null;
-
 const makeE2eHooks = (): LinkyExpoE2eHooks => {
   const reg = () => {
     if (registry === null) throw new Error("The app has not booted");
     return registry;
   };
-  const opened = (): OpenedEvolu => {
-    const e = reg().get(evoluAtom);
+  const opened = (): SS.OpenedEvolu => {
+    const e = reg().get(SS.evoluAtom);
     if (e === null) throw new Error("No Evolu database while signed out");
     return e;
   };
-  const store = () => readLinkyStore(reg());
+  const store = () => SS.readLinkyStore(reg());
   let shardDb: ReturnType<typeof createEvoluShardDb> | null = null;
   const db = () => {
     const { evolu, run, hasEvoluRelay } = opened();
@@ -151,14 +117,13 @@ const makeE2eHooks = (): LinkyExpoE2eHooks => {
       hasEvoluRelay,
     }));
   };
-  const owners = new Map<string, Owner>();
-  const ownerOf = (id: string): Owner => {
+  const owners = new Map<string, Lsync.Owner>();
+  const ownerOf = (id: string): Lsync.Owner => {
     const { appOwner } = opened().evolu;
     const owner = id === appOwner.id ? appOwner : owners.get(id);
     if (owner === undefined) throw new Error(`unknown owner ${id}`);
     return owner;
   };
-
   return {
     shellMounts: () => shellMounts,
     melts: () => melts,
@@ -192,7 +157,7 @@ const makeE2eHooks = (): LinkyExpoE2eHooks => {
         (await store()).visibleShards(scope),
       );
       const rows = await Effect.runPromise(db().readTable(table));
-      return mergeShardRows(
+      return Lsync.mergeShardRows(
         rows,
         new Map(shards.map((s) => [s.owner.id, s.index])),
       )
@@ -210,7 +175,7 @@ const makeE2eHooks = (): LinkyExpoE2eHooks => {
     appOwnerId: () => Promise.resolve(opened().evolu.appOwner.id),
     useOwners: (mnemonics) =>
       mnemonics.map((m) => {
-        const owner = laneOwnerFromMnemonic(m);
+        const owner = Lsync.laneOwnerFromMnemonic(m);
         if (owner === null) throw new Error("not a mnemonic");
         owners.set(owner.id, owner);
         opened().evolu.useOwner(owner);
@@ -227,18 +192,18 @@ const makeE2eHooks = (): LinkyExpoE2eHooks => {
           { owner: ownerOf(ownerId), onSuccess: resolve, onError: reject },
         ]);
       }),
-    createId: () => createId(),
+    createId: () => Lsync.createId(),
     forget: async () => [
       ...(await Effect.runPromise((await store()).forget())),
     ],
-    setMessagesRotation,
+    setMessagesRotation: SS.setMessagesRotation,
     directConversationIdFor: (contactId) => {
-      const d = ContactId.fromUnknown(contactId);
-      return d.ok ? directConversationIdFor(d.value) : "";
+      const d = Lsync.ContactId.fromUnknown(contactId);
+      return d.ok ? Lsync.directConversationIdFor(d.value) : "";
     },
-    activeNostrIdentityId,
+    activeNostrIdentityId: Lsync.activeNostrIdentityId,
     makeRecurringDue: async (id, atSec) => {
-      const payments = makeRecurringPaymentsRepository(await store());
+      const payments = Lsync.makeRecurringPaymentsRepository(await store());
       const order = (await Effect.runPromise(payments.all))
         .map(readRecurringPaymentOrder)
         .find((c) => c?.id === id);
@@ -251,19 +216,16 @@ const makeE2eHooks = (): LinkyExpoE2eHooks => {
       );
     },
     seedCashuHistory: async (h) =>
-      seedCashuHistory(await store(), db().mutate, h),
+      E2e.seedCashuHistory(await store(), db().mutate, h),
     seedAccountHistory: async (h) =>
-      seedAccountHistory(await store(), db().mutate, h),
+      E2e.seedAccountHistory(await store(), db().mutate, h),
   };
 };
-
 if (appConfig.isE2e) window.__linkyE2E = makeE2eHooks();
-
 export const useShellMountCount = (): void =>
   useEffect(() => {
     if (appConfig.isE2e) shellMounts += 1;
   }, []);
-
 const useRegistryObserver = (): void => {
   const current = useContext(RegistryContext);
   useEffect(() => {
@@ -276,7 +238,6 @@ const useRegistryObserver = (): void => {
 export const useE2eRegistry: () => void = appConfig.isE2e
   ? useRegistryObserver
   : () => {};
-
 const useMeltsObserver = (): void => {
   const { operations, unspentProofs } = useWalletInventory();
   useEffect(() => {
@@ -294,9 +255,8 @@ const useMeltsObserver = (): void => {
 export const useE2eMelts: () => void = appConfig.isE2e
   ? useMeltsObserver
   : () => {};
-
 const useNpubObserver = (): void => {
-  const current = useAtomValue(currentNpubAtom);
+  const current = useAtomValue(SS.currentNpubAtom);
   useEffect(() => {
     npub = current;
   }, [current]);

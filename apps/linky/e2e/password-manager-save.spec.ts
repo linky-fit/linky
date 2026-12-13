@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { NOSTR_SLIP39_SEED_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
-import { deriveNostrKeysFromSlip39 } from "@linky-fit/linky-core/utils/slip39Nostr";
+import {
+  deriveNostrKeysFromSlip39,
+  NOSTR_SLIP39_SEED_STORAGE_KEY,
+} from "@linky-fit/linky-core/utils";
 import * as h from "./helpers";
-
 test.describe("password save with service workers allow", () => {
   test.use({ serviceWorkers: "allow" });
   test("signup and manual backup keep the seed off HTTP when saved", async ({
@@ -33,9 +34,7 @@ test.describe("password save with service workers allow", () => {
     });
     await p.goto("/");
     await h.be(() => h.swCtrl(p), true);
-    for (const name of ["Create a profile", "Continue", "Confirm profile"])
-      await p.getByRole("button", { name }).click();
-    await h.at(p, "wallet");
+    await h.signup(p);
     const seed = await h.ls(p, NOSTR_SLIP39_SEED_STORAGE_KEY);
     if (!seed) throw new Error("Signup did not persist its recovery seed");
     const id = await deriveNostrKeysFromSlip39(seed);

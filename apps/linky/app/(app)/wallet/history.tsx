@@ -1,1 +1,1 @@
-export { WalletHistoryScreen as default } from "../../../src/wallet/WalletHistoryScreen";
+export { WalletHistoryScreen as default } from "../../../src/wallet/screens";

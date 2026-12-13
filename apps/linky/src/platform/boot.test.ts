@@ -2,10 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeWebLocks } from "../../test/webLocks";
 import { BOOT_DIAGNOSTIC_TEST_PHRASES } from "./bootDiagnosticSecrets.fixture";
-
 vi.mock("./config", () => ({ appConfig: { appVersion: "test" } }));
 vi.mock("./buildInfo", () => ({ appCommit: "0123abc" }));
-
 const state = vi.hoisted(() => ({
   runs: new Array<{
     readonly setError: (e: unknown) => void;
@@ -14,19 +12,20 @@ const state = vi.hoisted(() => ({
   }>(),
   probed: new Array<string>(),
 }));
-vi.mock("./evoluWebStorage.web", async (orig) => ({
-  ...(await orig<typeof import("./evoluWebStorage.web")>()),
+vi.mock("./browserStorage.web", async (orig) => ({
+  ...(await orig<typeof import("./browserStorage.web")>()),
   hasEvolu7Database: async (name: string) => (state.probed.push(name), true),
 }));
-vi.mock("@linky-fit/linky-core/state/session/evolu", async (orig) => ({
-  ...(await orig<typeof import("@linky-fit/linky-core/state/session/evolu")>()),
+vi.mock("@linky-fit/linky-core/state/session", async (orig) => ({
+  ...(await orig<typeof import("@linky-fit/linky-core/state/session")>()),
   openSessionEvolu: async () => ({ evolu: { loadQuery: async () => [] } }),
 }));
 vi.mock("@linky-fit/linksync/evolu", async (orig) => ({
   ...(await orig<typeof import("@linky-fit/linksync/evolu")>()),
   awaitDatabaseReady: async () => {},
 }));
-vi.mock("./browserEvoluRun.web", () => ({
+vi.mock("./browserBoot.web", async (orig) => ({
+  ...(await orig<typeof import("./browserBoot.web")>()),
   registerEvoluWorkerProbe: () => {},
   createEvoluRun: () => {
     let error: unknown = null;
@@ -53,11 +52,9 @@ vi.mock("./browserEvoluRun.web", () => ({
     };
   },
 }));
-
 const NSEC = `nsec1${"q".repeat(58)}`;
 const CASHU = `cashuA${"a".repeat(40)}`;
 const HEX = "ab".repeat(32);
-
 beforeEach(() => {
   sessionStorage.clear();
   localStorage.clear();
@@ -74,7 +71,6 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, "serviceWorker");
   Reflect.deleteProperty(navigator, "locks");
 });
-
 describe("boot guard, diagnostics, shell, support, and OPFS storage", () => {
   it("redacts secrets, phrases, word arrays and URLs across diagnostics, shell, and browser check", async () => {
     const phrase = BOOT_DIAGNOSTIC_TEST_PHRASES[0] ?? "";
@@ -89,7 +85,7 @@ describe("boot guard, diagnostics, shell, support, and OPFS storage", () => {
       JSON.stringify({ currentStage: "import-evolu", words, [phrase]: "bad" }),
     );
     vi.resetModules();
-    const diag = (await import("./bootDiagnostics.web")).makeBootDiagnostics({
+    const diag = (await import("./bootHelpers.web")).makeBootDiagnostics({
       commit: "c",
       version: "v",
     });
@@ -110,7 +106,6 @@ describe("boot guard, diagnostics, shell, support, and OPFS storage", () => {
       { words, quoted: words.map((w) => `'${w}'`).join(", ") },
       "restore",
     );
-
     const report = JSON.stringify(await diag.collectBootDiagnostics());
     for (const out of [
       report,
@@ -135,7 +130,6 @@ describe("boot guard, diagnostics, shell, support, and OPFS storage", () => {
         sessionStorage.getItem("linky.boot.diagnostics.previous.v1") ?? ""
       ).toLowerCase(),
     ).not.toContain("lilac");
-
     // Boot shell watchdog + unsupported gate + diagnostics rotation
     vi.useFakeTimers();
     const reload = vi.fn();
@@ -192,7 +186,6 @@ describe("boot guard, diagnostics, shell, support, and OPFS storage", () => {
       delCache.mock.calls.map(([n]) => n),
     ]).toEqual([1, 1, ["workbox-precache-v2", "linky-runtime-images-v1"]]);
   });
-
   it("handles Evolu 7 move, wipe locks, worker errors, bfcache, browser seed reveal, and OPFS consent/recovery", async () => {
     const locks = makeWebLocks();
     vi.stubGlobal("navigator", { ...navigator, locks });
@@ -200,7 +193,7 @@ describe("boot guard, diagnostics, shell, support, and OPFS storage", () => {
     const guard = await import("./bootGuard");
     const { bootStatus } = await import("../bootStatus");
     const { makeTestAppRegistry, signedInSession } =
-      await import("@linky-fit/linky-core/testing/appRegistry");
+      await import("@linky-fit/linky-core/testing/index");
     const seen: string[] = [];
     for (const n of ["linky-boot-paused", "linky-boot-resumed"])
       window.addEventListener(n, () => seen.push(n));
@@ -216,7 +209,6 @@ describe("boot guard, diagnostics, shell, support, and OPFS storage", () => {
       "Booting",
     ]);
     state.runs.length = 0;
-
     const rel = await locks.holdInAnotherTab("linky.walletWork", "shared");
     const wipe = vi.fn(() => Promise.resolve("restart" as const));
     const wiping = guard.holdWalletWorkForWipe(wipe);
@@ -224,7 +216,6 @@ describe("boot guard, diagnostics, shell, support, and OPFS storage", () => {
     expect(wipe).not.toHaveBeenCalled();
     rel();
     await expect(wiping).resolves.toBe("restart");
-
     const never = new Promise<never>(() => {});
     const refused = guard.holdWalletWorkForWipe((s) =>
       s().bound(never, "open"),
@@ -232,7 +223,6 @@ describe("boot guard, diagnostics, shell, support, and OPFS storage", () => {
     await vi.waitFor(() => expect(state.runs).toHaveLength(1));
     state.runs[0]?.setError({ type: "OtherBuildRunningError" });
     await expect(refused).rejects.toThrow("Could not wipe local database");
-
     const wf = guard.holdWalletWorkForWipe(async (s) => {
       const { bound } = s();
       await bound(Promise.resolve(), "open");
@@ -245,7 +235,6 @@ describe("boot guard, diagnostics, shell, support, and OPFS storage", () => {
     });
     await expect(wf).rejects.toThrow("Could not wipe local database");
     expect(state.runs.map((r) => r.disposed)).toEqual([true, true]);
-
     const relPay = await locks.holdInAnotherTab("linky.walletWork", "shared");
     const wipe2 = vi.fn(() => Promise.resolve("restart" as const));
     const pending = guard.holdWalletWorkForWipe(wipe2);
@@ -272,7 +261,6 @@ describe("boot guard, diagnostics, shell, support, and OPFS storage", () => {
         new Promise((r) => setTimeout(() => r("p"), 20)),
       ]),
     ).toBe("p");
-
     // Browser support seed reveal
     const SEED = "academic acid acrobat romp chubby ending";
     vi.stubGlobal("LINKY_BUNDLES", ["/_expo/static/js/web/index-c.js"]);
@@ -303,10 +291,9 @@ describe("boot guard, diagnostics, shell, support, and OPFS storage", () => {
       document.body.textContent.includes(NSEC),
       JSON.stringify(Object.entries(localStorage).sort()),
     ]).toEqual([SEED, false, before]);
-
     // OPFS consent & stalled recovery
     const { prepareEvoluWebStorage, shouldUseInMemoryEvoluStorage } =
-      await import("./evoluWebStorage.web");
+      await import("./browserStorage.web");
     vi.stubGlobal("navigator", {
       storage: { getDirectory: () => Promise.reject(new Error("unavail")) },
     });

@@ -1,11 +1,9 @@
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-
 const root = join(import.meta.dir, "..");
 const dist = join(root, "dist");
 const injectionPoint = "self.__WB_MANIFEST";
-
 const expoPublicEnv = Object.fromEntries(
   Object.entries(process.env).filter(([k]) => k.startsWith("EXPO_PUBLIC_")),
 );
@@ -21,11 +19,9 @@ const built = await Bun.build({
 const [bundle] = built.outputs;
 if (!built.success || !bundle)
   throw new AggregateError(built.logs, "The service worker did not build");
-
 const source = await bundle.text();
 if (source.split(injectionPoint).length !== 2)
   throw new Error(`Expected one ${injectionPoint} in the service worker`);
-
 const manifest: { revision: string; url: string }[] = [];
 for await (const url of new Bun.Glob(
   "**/*.{js,wasm,css,html,woff2,ttf,png,svg}",

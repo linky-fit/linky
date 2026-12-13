@@ -1,1 +1,1 @@
-export { ListingScreen as default } from "../../../../src/collaboration/ListingScreen";
+export { ListingScreen as default } from "../../../../src/collaboration/screens";

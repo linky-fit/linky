@@ -2,7 +2,6 @@ import { expect, type Page } from "@playwright/test";
 import { Schema as S } from "effect";
 import { targetMintUrl } from "../../../packages/linkshu/tests/integration/helpers";
 import * as h from "./helpers";
-
 h.test.describe.configure({ mode: "parallel" });
 h.test.use({ actionTimeout: 20_000 });
 const OrderS = S.Struct({
@@ -71,7 +70,6 @@ const checkPaid = async (p: Page) => {
   await h.teq(h.lbl(p, "Payments made"), "1");
   await h.has(h.lbl(p, "Last payment"), "paid");
 };
-
 h.test(
   "a run two devices pay at once goes out once",
   async ({ bootAccount: boot }) => {
@@ -121,7 +119,6 @@ h.test(
     expect(await h.bal(b.page)).toBe(rx);
   },
 );
-
 h.test(
   "a contact with only a Lightning address is paid by melting the envelope",
   async ({ bootAccount: boot }) => {

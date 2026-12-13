@@ -1,12 +1,12 @@
 import { makeIdentity } from "@linky-fit/linkstr/testing";
-import { memoryKv } from "@linky-fit/linky-core/testing/appRegistry";
-import { createLinkyBankPaymentOfferEvent } from "@linky-fit/linky-core/testing/bankPaymentOfferEvent";
-import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import {
+  createLinkyBankPaymentOfferEvent,
+  memoryKv,
+} from "@linky-fit/linky-core/testing/index";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/utils";
 import { describe, expect, it, vi } from "vitest";
-import { makeOfferSettlement } from "./offerSettlement";
-
+import { makeOfferSettlement } from "./helpers";
 const [me, peer] = [makeIdentity(), makeIdentity()];
-
 const paidRow = (offerId: string): LocalNostrMessage => ({
   contactId: "contact-peer",
   content: createLinkyBankPaymentOfferEvent({
@@ -26,7 +26,6 @@ const paidRow = (offerId: string): LocalNostrMessage => ({
   rumorId: null,
   wrapId: "wrap-1",
 });
-
 const setup = () => {
   const { items, kv } = memoryKv();
   const s = makeOfferSettlement(kv);
@@ -46,7 +45,6 @@ const setup = () => {
     settle: (id: string) => s.settle(paidRow(id), pay, pub),
   };
 };
-
 describe("settling a proxy payment offer", () => {
   it("pays once while detail settlement is still at the mint", async () => {
     const { debit, release, settle } = setup();
@@ -62,7 +60,6 @@ describe("settling a proxy payment offer", () => {
     await b;
     expect(debit).toHaveBeenCalledOnce();
   });
-
   it("only re-publishes settled when already debited", async () => {
     const { debit, items, relay, release, settle } = setup();
     relay.mockRejectedValueOnce(new Error("relay down"));
@@ -74,7 +71,6 @@ describe("settling a proxy payment offer", () => {
     await again;
     expect(debit).toHaveBeenCalledOnce();
   });
-
   it("retries after pre-debit failure and settles other offers meanwhile", async () => {
     const { debit, items, release, settle } = setup();
     debit.mockRejectedValueOnce(new Error("mint down"));

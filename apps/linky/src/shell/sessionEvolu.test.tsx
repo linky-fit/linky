@@ -7,21 +7,23 @@ import {
 import {
   overlayRowsToImport,
   unknownSenderOverlayKey,
-} from "@linky-fit/linky-core/lib/unknownSenderOverlayMigration";
-import { useOfflinePaymentQueueDrain } from "@linky-fit/linky-core/react/migrations/useOfflinePaymentQueueDrain";
-import { useUnknownSenderOverlayMigration } from "@linky-fit/linky-core/react/migrations/useUnknownSenderOverlayMigration";
+} from "@linky-fit/linky-core/lib/migrations";
+import {
+  useOfflinePaymentQueueDrain,
+  useUnknownSenderOverlayMigration,
+} from "@linky-fit/linky-core/react/settings";
 import {
   AppMnemonicUnreadable,
   evoluAtom,
+  linkyStoreAtom,
   openSessionEvolu,
-} from "@linky-fit/linky-core/state/session/evolu";
-import { linkyStoreAtom } from "@linky-fit/linky-core/state/session/store";
-import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
-import type { UpdateLocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+} from "@linky-fit/linky-core/state/session";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/index";
 import {
   LOCAL_PENDING_PAYMENTS_STORAGE_KEY_PREFIX,
   UNKNOWN_CONTACT_ID_PREFIX,
-} from "@linky-fit/linky-core/utils/constants";
+  type UpdateLocalNostrMessage,
+} from "@linky-fit/linky-core/utils";
 import { Effect } from "effect";
 import { AtomRegistry } from "effect/reactivity";
 import { act } from "react";
@@ -33,7 +35,6 @@ import {
 } from "../../test/webAppRegistry";
 import { localStorageKv, withTabLock } from "../platform/browserStorage.web";
 import { makePlatformPorts } from "../platform/ports";
-
 const openLinkyEvolu = vi.hoisted(() => vi.fn(() => Promise.resolve({})));
 const openLinkyStore = vi.hoisted(() => vi.fn());
 vi.mock("@linky-fit/linksync/evolu", async (orig) => ({
@@ -41,7 +42,6 @@ vi.mock("@linky-fit/linksync/evolu", async (orig) => ({
   openLinkyEvolu,
   openLinkyStore,
 }));
-
 const run = createRun(createEvoluDeps());
 const OWNER = "owner-1";
 const UNKNOWN_SENDER = "a1".repeat(32);
@@ -58,7 +58,6 @@ const overlayMsg = (n: number) => {
     createdAtSec: 100 + n,
   };
 };
-
 beforeEach(() => {
   vi.stubGlobal("__APP_VERSION__", "test");
   localStorage.clear();
@@ -66,7 +65,6 @@ beforeEach(() => {
   openLinkyStore.mockReset();
 });
 afterEach(() => localStorage.clear());
-
 describe("session Evolu & startup migrations", () => {
   it("upgrades untouched relay defaults, propagates memoryOnly, and blocks unreadable appMnemonic", async () => {
     const ports = makePlatformPorts();
@@ -94,7 +92,6 @@ describe("session Evolu & startup migrations", () => {
         ],
       }),
     );
-
     localStorage.clear();
     const { store } = makeTestLinkyStore();
     openLinkyStore.mockResolvedValue(store);
@@ -113,7 +110,6 @@ describe("session Evolu & startup migrations", () => {
       opened.evolu,
       expect.objectContaining({ hasEvoluRelay: false, memoryOnly: true }),
     );
-
     openLinkyEvolu.mockClear();
     const badReg = makeTestAppRegistry({
       session: {
@@ -130,7 +126,6 @@ describe("session Evolu & startup migrations", () => {
     expect(openLinkyEvolu).not.toHaveBeenCalled();
     expect(badReg.get(evoluAtom)).toBeNull();
   });
-
   it("imports unknown-sender overlay once hydrated without overwriting existing rows and keeps it on failure", async () => {
     localStorage.clear();
     const { store } = makeTestLinkyStore();
@@ -150,7 +145,6 @@ describe("session Evolu & startup migrations", () => {
     await act(async () => {});
     expect(await Effect.runPromise(unknownSenders.all)).toEqual([]);
     expect(localStorage.getItem(key)).not.toBeNull();
-
     const [first] = overlayRowsToImport([overlayMsg(1)], () => false);
     if (!first) throw new Error("overlay row expected");
     await Effect.runPromise(
@@ -165,7 +159,6 @@ describe("session Evolu & startup migrations", () => {
     ).toEqual(["hello 1, edited", "hello 2"]);
     expect(localStorage.getItem(key)).toBeNull();
     await view.unmount();
-
     localStorage.setItem(key, JSON.stringify([overlayMsg(1)]));
     const FailProbe = () => {
       useUnknownSenderOverlayMigration({
@@ -189,7 +182,6 @@ describe("session Evolu & startup migrations", () => {
     expect(localStorage.getItem(key)).not.toBeNull();
     await failView.unmount();
   });
-
   it("drains offline payment queue once hydrated and marks placeholders failed", async () => {
     const key = `${LOCAL_PENDING_PAYMENTS_STORAGE_KEY_PREFIX}.${OWNER}`;
     localStorage.setItem(

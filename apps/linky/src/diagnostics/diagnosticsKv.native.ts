@@ -1,1 +1,1 @@
-export { deviceKv as diagnosticsKv } from "../platform/deviceStorage.native";
+export { deviceKv as diagnosticsKv } from "../platform/nativeLowLevel.native";

@@ -1,1 +1,1 @@
-export { SupportScreen as default } from "../../../src/settings/SupportScreen";
+export { SupportScreen as default } from "../../../src/settings/screens";

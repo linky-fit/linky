@@ -1,26 +1,28 @@
 import { Name } from "@evolu/common";
 import type { DeleteDatabaseFilesDep } from "@evolu/common/local-first";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { IDENTITY_SECRET_KEYS } from "@linky-fit/linky-core/platform/identitySecrets";
-import type { SecretRead } from "@linky-fit/linky-core/platform/ports";
-import { evoluAtom } from "@linky-fit/linky-core/state/session/evolu";
-import { sleep } from "@linky-fit/linky-core/utils/time";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
+import { reportAppLog } from "@linky-fit/linky-core/inspector";
+import {
+  IDENTITY_SECRET_KEYS,
+  type SecretRead,
+} from "@linky-fit/linky-core/platform";
+import { evoluAtom } from "@linky-fit/linky-core/state/session";
+import { getUnknownErrorMessage, sleep } from "@linky-fit/linky-core/utils";
 import type { AtomRegistry } from "effect/reactivity";
 import { stopNativeBeaconConfirmed } from "../beacon/beaconStore";
-import { appInspector } from "../inspector/appInspector";
+import { appInspector } from "../inspector/inspector";
 import { IDENTITY_SWITCH_PENDING_STORAGE_KEY } from "../settings/identity/storedIdentitySwitch";
-import { clearDeviceStorage, deviceStorage } from "./deviceStorage.native";
-import { createEvoluRun } from "./evoluRun";
-import { makeNativeSecrets } from "./nativeSecrets";
-import { deviceSecureStore } from "./secureStore.native";
-
+import {
+  clearDeviceStorage,
+  deviceSecureStore,
+  deviceStorage,
+} from "./nativeLowLevel.native";
+import { makeNativeSecrets } from "./platformShared";
+import { createEvoluRun } from "./storage";
 const PENDING = "linky.logoutPending";
 const LOCAL = "linky.localData";
 const KEYS = [...IDENTITY_SECRET_KEYS, IDENTITY_SWITCH_PENDING_STORAGE_KEY];
 const deletesDb = (d: object): d is DeleteDatabaseFilesDep =>
   "deleteDatabaseFiles" in d && typeof d.deleteDatabaseFiles === "function";
-
 const clearSecrets = () =>
   Promise.race([
     Promise.all(KEYS.map(deviceSecureStore.deleteItemAsync)).then(
@@ -29,9 +31,7 @@ const clearSecrets = () =>
     ),
     sleep(5_000).then(() => "timed out"),
   ]);
-
 export const isSignOutPending = () => deviceStorage.getItem(PENDING) !== null;
-
 const removeLeftover = async () => {
   if (deviceStorage.getItem(LOCAL) !== null) return true;
   const { read } = makeNativeSecrets(deviceSecureStore);
@@ -58,7 +58,6 @@ const removeLeftover = async () => {
   deviceStorage.setItem(LOCAL, "1");
   return true;
 };
-
 export const finishPendingSignOut = async (): Promise<
   "none" | "restart" | "secretsUnavailable"
 > => {
@@ -109,7 +108,6 @@ export const finishPendingSignOut = async (): Promise<
   }
   return "restart";
 };
-
 export const wipeDeviceData = async (
   registry: AtomRegistry.AtomRegistry,
 ): Promise<void> =>

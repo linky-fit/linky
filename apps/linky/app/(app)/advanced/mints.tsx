@@ -1,1 +1,1 @@
-export { MintsScreen as default } from "../../../src/wallet/mints/MintsScreen";
+export { MintsScreen as default } from "../../../src/wallet/mints/MintScreen";

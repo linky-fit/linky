@@ -1,1 +1,0 @@
-export { OnchainSendScreen } from "./OnchainParts";

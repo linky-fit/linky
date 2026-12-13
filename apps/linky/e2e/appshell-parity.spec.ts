@@ -2,7 +2,6 @@ import { createSlip39Share } from "@linky-fit/identity";
 import { test } from "@playwright/test";
 import { Effect } from "effect";
 import * as h from "./helpers";
-
 test.use({ serviceWorkers: "block" });
 test("restores an account when private browsing disables OPFS", async ({
   page: p,

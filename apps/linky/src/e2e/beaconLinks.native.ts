@@ -1,15 +1,12 @@
 import { isPubkey } from "@linky-fit/linkstr";
-import { BeaconPermissionState } from "@linky-fit/linky-core/lib/beaconPort";
+import { BeaconPermissionState } from "@linky-fit/linky-core/lib/contacts";
 import { Schema } from "effect";
 import { requireNativeModule, type NativeModule } from "expo";
 import { e2eBeaconFeed } from "./beaconFeed";
-
 declare class ExpoLinkingModule extends NativeModule<{
   onURLReceived: (event: { readonly url: string }) => void;
 }> {}
-
 const SightingState = Schema.Literals(["nearby", "buy", "sell"]);
-
 export const listenForE2eBeaconLinks = (): void => {
   requireNativeModule<ExpoLinkingModule>("ExpoLinking").addListener(
     "onURLReceived",

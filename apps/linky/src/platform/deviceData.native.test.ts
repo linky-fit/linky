@@ -1,14 +1,12 @@
-import { SecretsNotSaved } from "@linky-fit/linky-core/platform/identitySecrets";
-import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
+import { SecretsNotSaved } from "@linky-fit/linky-core/platform";
+import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/index";
 import { describe, expect, it, vi } from "vitest";
 import { IDENTITY_SWITCH_PENDING_STORAGE_KEY } from "../settings/identity/storedIdentitySwitch";
 import { finishPendingSignOut, wipeDeviceData } from "./deviceData.native";
-import { makeNativeSecrets, type SecureStoreApi } from "./nativeSecrets";
-
+import { makeNativeSecrets, type SecureStoreApi } from "./platformShared";
 const NSEC = "linky.nostr_nsec";
 const SEED = "linky.nostr_slip39_seed";
 const LOCAL = "linky.localData";
-
 const phone = vi.hoisted(() => ({
   db: "linky-database",
   kv: new Map<string, string>(),
@@ -23,15 +21,15 @@ const phone = vi.hoisted(() => ({
   ),
   events: new Array<{ tag: string; payload: unknown }>(),
 }));
-
 vi.mock("../beacon/beaconStore", () => ({
   stopNativeBeaconConfirmed: async () => !phone.failing.has("beaconStop"),
 }));
-vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
+vi.mock("@linky-fit/linky-core/inspector", async (orig) => ({
+  ...(await orig<typeof import("@linky-fit/linky-core/inspector")>()),
   reportAppLog: (r: { tag: string; payload: unknown }) =>
     void phone.events.push(r),
 }));
-vi.mock("./deviceStorage.native", () => ({
+vi.mock("./nativeLowLevel.native", () => ({
   deviceStorage: {
     getItem: (k: string) => phone.kv.get(k) ?? null,
     setItem: (k: string, v: string) => void phone.kv.set(k, v),
@@ -40,8 +38,15 @@ vi.mock("./deviceStorage.native", () => ({
     if (phone.failing.has("deviceStorage")) throw new Error("disk");
     phone.kv.clear();
   },
+  deviceSecureStore: {
+    getItemAsync: phone.readSecret,
+    deleteItemAsync: (k: string) =>
+      phone.failing.has("secureStore")
+        ? Promise.reject(new Error("keystore"))
+        : Promise.resolve(void phone.secrets.delete(k)),
+  },
 }));
-vi.mock("../inspector/appInspector", () => ({
+vi.mock("../inspector/inspector", () => ({
   appInspector: {
     log: {
       clear: async () => {
@@ -51,20 +56,14 @@ vi.mock("../inspector/appInspector", () => ({
     },
   },
 }));
-vi.mock("./secureStore.native", () => ({
-  deviceSecureStore: {
-    getItemAsync: phone.readSecret,
-    deleteItemAsync: (k: string) =>
-      phone.failing.has("secureStore")
-        ? Promise.reject(new Error("keystore"))
-        : Promise.resolve(void phone.secrets.delete(k)),
-  },
-}));
-vi.mock("@linky-fit/linky-core/state/session/evolu", async () => {
+vi.mock("@linky-fit/linky-core/state/session", async (orig) => {
   const { Atom } = await import("effect/reactivity");
-  return { evoluAtom: Atom.make({ evolu: { name: phone.db } }) };
+  return {
+    ...(await orig<typeof import("@linky-fit/linky-core/state/session")>()),
+    evoluAtom: Atom.make({ evolu: { name: phone.db } }),
+  };
 });
-vi.mock("./evoluRun", () => ({
+vi.mock("./storage", () => ({
   createEvoluRun: () =>
     Object.assign((task: () => Promise<{ ok: boolean }>) => task(), {
       deps: {
@@ -75,7 +74,6 @@ vi.mock("./evoluRun", () => ({
       },
     }),
 }));
-
 describe("native deviceData and secrets", () => {
   it.each(["secureStore", "deviceStorage", "inspectorLog"])(
     "keeps logout pending when %s fails and finishes once recovered",
@@ -101,7 +99,6 @@ describe("native deviceData and secrets", () => {
       expect(phone.kv.size + phone.secrets.size + phone.logs).toBe(0);
     },
   );
-
   it("clears leftover keychain identity on fresh install without logging secrets, keeps when localData exists", async () => {
     phone.kv = new Map();
     phone.secrets = new Map([
@@ -115,14 +112,12 @@ describe("native deviceData and secrets", () => {
     expect(phone.kv.has(LOCAL)).toBe(true);
     expect(JSON.stringify(phone.events)).toContain("auth.leftoverIdentity");
     expect(JSON.stringify(phone.events)).not.toMatch(/nsec1|seed words/);
-
     phone.secrets.set(NSEC, "nsec2");
     phone.readSecret.mockClear();
     await expect(finishPendingSignOut()).resolves.toBe("none");
     expect(phone.secrets.get(NSEC)).toBe("nsec2");
     expect(phone.readSecret).not.toHaveBeenCalled();
   });
-
   it("rolls back failed multi-key write, keeps single-key write on read failure, and writes sequentially", async () => {
     const fake = (refuse: string[] = []) => {
       const items = new Map<string, string>();
@@ -144,7 +139,6 @@ describe("native deviceData and secrets", () => {
       }),
     ).rejects.toMatchObject({ keys: ["linky.initialMnemonic"] });
     expect(multi.items.size).toBe(0);
-
     const single = fake();
     single.items.set(NSEC, "old");
     let ok = true;
@@ -160,7 +154,6 @@ describe("native deviceData and secrets", () => {
       }).store.writeSet({ [NSEC]: "new" }),
     ).rejects.toBeInstanceOf(SecretsNotSaved);
     expect(single.items.get(NSEC)).toBe("new");
-
     const seq = fake();
     void makeNativeSecrets({
       ...seq.api,

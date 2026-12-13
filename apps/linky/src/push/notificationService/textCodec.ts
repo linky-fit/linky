@@ -16,7 +16,6 @@ const encode = (text = ""): Uint8Array => {
   }
   return Uint8Array.from(out);
 };
-
 const decode = (input?: ArrayBuffer | ArrayBufferView): string => {
   const b = !input
     ? new Uint8Array()
@@ -48,7 +47,6 @@ const decode = (input?: ArrayBuffer | ArrayBufferView): string => {
   }
   return out;
 };
-
 export const installTextCodec = (): void => {
   Object.assign(globalThis, {
     TextEncoder:

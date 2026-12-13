@@ -1,17 +1,15 @@
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { useTranslation } from "@linky-fit/linky-core/react/misc";
 import { Icon, Stack, Text } from "@linky-fit/ui";
 import { Camera, CameraView } from "expo-camera";
 import { useEffect, useState } from "react";
 import { Platform, StyleSheet } from "react-native";
 import type { ScanCameraProps } from "./useScanner";
-
 export function ScanCamera({ active, onCode }: ScanCameraProps) {
   const { t } = useTranslation();
   const [state, setState] = useState<
     "asking" | "granted" | "denied" | "failed"
   >("asking");
   const [done, setDone] = useState(false);
-
   useEffect(() => {
     let alive = true;
     void (async () => {
@@ -28,7 +26,6 @@ export function ScanCamera({ active, onCode }: ScanCameraProps) {
       alive = false;
     };
   }, []);
-
   if (state === "asking" || !active) return null;
   if (state !== "granted")
     return (

@@ -1,1 +1,1 @@
-export { ManualPayScreen as default } from "../../../src/wallet/ManualPayScreen";
+export { ManualPayScreen as default } from "../../../src/wallet/screens";

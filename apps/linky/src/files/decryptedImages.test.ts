@@ -1,24 +1,16 @@
 import { encodeNsec } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr-react/testing";
-import type { PrivateImageSource } from "@linky-fit/linky-core/lib/privateImageMessage";
-import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
-import {
-  makeTestAppRegistry,
-  signedInSession,
-} from "@linky-fit/linky-core/testing/appRegistry";
+import type { PrivateImageSource } from "@linky-fit/linky-core/lib/chat";
+import { sessionAtom } from "@linky-fit/linky-core/state/session";
+import * as T from "@linky-fit/linky-core/testing/index";
 import { describe, expect, it, vi } from "vitest";
-
 const { decrypted } = vi.hoisted(() => ({
   decrypted: vi.fn(async () => "data:image/jpeg;base64,AA"),
 }));
-vi.mock("@linky-fit/linky-core/lib/privateImageMessage", () => ({
+vi.mock("@linky-fit/linky-core/lib/chat", () => ({
   decryptPrivateImageDataUri: decrypted,
 }));
-import {
-  decryptedImagesAtom,
-  makeDecryptedImageCache,
-} from "./decryptedImages";
-
+import { decryptedImagesAtom, makeDecryptedImageCache } from "./attachments";
 const photo = (id: string): PrivateImageSource => ({
   url: `https://blossom.example/${id}`,
   encryptedSha256: id.padEnd(64, "0"),
@@ -29,7 +21,8 @@ const photo = (id: string): PrivateImageSource => ({
   originalSha256: "3".repeat(64),
   storageEncoding: "raw",
 });
-
+const freshSession = () =>
+  T.signedInSession({ nsec: encodeNsec(makeIdentity().secretKey) });
 describe("decrypted image cache", () => {
   it("matches exact reference and clears cache on identity switch or sign-out", async () => {
     const decrypt = vi.fn(async (s: PrivateImageSource) => {
@@ -54,22 +47,16 @@ describe("decrypted image cache", () => {
     ])
       await expect(cache.load(wrong)).rejects.toThrow();
     expect(decrypt).toHaveBeenCalledTimes(4);
-
-    const reg = makeTestAppRegistry({
-      session: signedInSession({ nsec: encodeNsec(makeIdentity().secretKey) }),
-    });
+    const reg = T.makeTestAppRegistry({ session: freshSession() });
     const first = reg.get(decryptedImagesAtom);
-    await first.load(photo("a"));
-    reg.set(
-      sessionAtom,
-      signedInSession({ nsec: encodeNsec(makeIdentity().secretKey) }),
-    );
-    await first.load(photo("a"));
+    await first.load(good);
+    reg.set(sessionAtom, freshSession());
+    await first.load(good);
     const second = reg.get(decryptedImagesAtom);
     expect(second).not.toBe(first);
-    await second.load(photo("a"));
+    await second.load(good);
     reg.set(sessionAtom, { _tag: "SignedOut" });
-    await second.load(photo("a"));
+    await second.load(good);
     expect(decrypted).toHaveBeenCalledTimes(4);
   });
 });

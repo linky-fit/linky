@@ -1,13 +1,11 @@
 import { expect, type Page } from "@playwright/test";
 import * as h from "./helpers";
-
 const SALTED = "[0-9a-f]{16}";
 const expectPhoto = async (p: Page, title: string) => {
   const photo = h.shown(p.getByRole("img", { name: title }));
   await h.see(photo);
   await h.imgLoaded(photo);
 };
-
 h.test(
   "a listing and the cash intent reach a contact who saved the author back",
   async ({ bootAccount: boot }) => {

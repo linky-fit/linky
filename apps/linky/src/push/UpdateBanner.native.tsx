@@ -1,5 +1,5 @@
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { reportAppLog } from "@linky-fit/linky-core/inspector";
+import { useTranslation } from "@linky-fit/linky-core/react/misc";
 import { Notice, Stack } from "@linky-fit/ui";
 import * as Updates from "expo-updates";
 import { useEffect } from "react";
@@ -7,14 +7,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   checkOtaUpdateOnForeground,
   otaUpdatesEnabled,
-} from "../platform/otaUpdate.native";
-import { useTakeOtaUpdate } from "./useTakeOtaUpdate.native";
-
+} from "../platform/device.native";
+import { useTakeOtaUpdate } from "./pushPlatform.native";
 /** The phone's update prompt: a downloaded over-the-air update waits until the user takes it. */
 export function UpdateBanner() {
   return otaUpdatesEnabled() ? <OtaUpdateBanner /> : null;
 }
-
 function OtaUpdateBanner() {
   const { t } = useTranslation();
   const { top } = useSafeAreaInsets();
@@ -33,7 +31,6 @@ function OtaUpdateBanner() {
       payload: { channel: Updates.channel },
     });
   }, [pendingUpdateId]);
-
   if (!isUpdatePending || applying) return null;
   return (
     <Stack flexShrink={0} gap="$none" paddingTop={top}>

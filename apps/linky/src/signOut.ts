@@ -1,20 +1,21 @@
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
+import { reportAppLog } from "@linky-fit/linky-core/inspector";
+import {
+  currentNsecAtom,
+  platformAtom,
+} from "@linky-fit/linky-core/state/session";
 import type { AtomRegistry } from "effect/reactivity";
 import { clearBeaconDeviceState } from "./beacon/beaconStore";
 import {
   identityChangeAbandoned,
   stopBeaconBeforeIdentityChange,
 } from "./beacon/identityChange";
-import { forgetInboundLinks } from "./links/forgetInboundLinks";
-import { wipeDeviceData } from "./platform/deviceData";
+import { forgetInboundLinks } from "./links/pendingLinks";
+import { wipeDeviceData } from "./platform/ports";
 import {
   SIGN_OUT_WALLET_WORK_WAIT_MS,
   walletWorkSettlesWithin,
-} from "./platform/walletWork";
+} from "./platform/platformShared";
 import { forgetPushRegistration } from "./push/forgetPushRegistration";
-
 export const signOut = async (
   registry: AtomRegistry.AtomRegistry,
 ): Promise<void> => {

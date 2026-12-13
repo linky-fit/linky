@@ -1,8 +1,7 @@
 import { Stack } from "expo-router";
 import { OnboardingProvider } from "../../src/onboarding/OnboardingChrome";
 import { UpdateBanner } from "../../src/push/UpdateBanner";
-import { InstallBanner } from "../../src/shell/InstallBanner";
-
+import { InstallBanner } from "../../src/shell/ShellChrome";
 export default function OnboardingLayout() {
   return (
     <OnboardingProvider>

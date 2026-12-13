@@ -1,13 +1,11 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import {
   MOBILE_VIEWPORT,
+  mkId as createSeedIdentity,
   setBaseStorage,
-} from "../../linky/e2e/helpers/appState";
-import {
-  createSeedIdentity,
   setSeedLoginStorage,
   type SeedIdentity,
-} from "../../linky/e2e/helpers/identity";
+} from "../../linky/e2e/helpers";
 
 const LOG_IN = { name: "Log in" };
 

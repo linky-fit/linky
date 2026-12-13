@@ -1,118 +1,76 @@
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  makeStorageKeyValueStore,
-  type AcquireWalletWorkGuard,
-  type SyncStorage,
-} from "./storageKeyValueStore";
-
+import * as Plat from "../platform";
+import { memoryKv } from "../testing/index";
 const run = Effect.runPromise;
-
-const memoryStorage = () => {
-  const items = new Map<string, string>();
-  const storage: SyncStorage = {
-    getItem: (key) => items.get(key) ?? null,
-    setItem: (key, value) => void items.set(key, value),
-    removeItem: (key) => void items.delete(key),
-    keys: () => [...items.keys()],
-  };
-  return { items, storage };
-};
-
-const noGuard: AcquireWalletWorkGuard = () => Promise.resolve(() => {});
-
-const makeStore = (
-  storage: SyncStorage = memoryStorage().storage,
+const noGuard: Plat.AcquireWalletWorkGuard = () => Promise.resolve(() => {});
+const mk = (
+  storage: Plat.SyncStorage = memoryKv().kv,
   acquireGuard = noGuard,
-) => makeStorageKeyValueStore({ storage, acquireGuard });
-
-afterEach(() => {
-  vi.useRealTimers();
-});
-
+) => Plat.makeStorageKeyValueStore({ storage, acquireGuard });
+const acq = (s: ReturnType<typeof mk>, k = "linkshu.lock", ttl = 60_000) =>
+  run(s.tryAcquireLease(k, ttl));
+afterEach(() => vi.useRealTimers());
 describe("makeStorageKeyValueStore", () => {
   it("round-trips values under the wallet's storage keys", async () => {
-    const { items, storage } = memoryStorage();
-    const store = makeStore(storage);
-
-    expect(await run(store.get("linkshu.counter"))).toBeNull();
-    await run(store.set("linkshu.counter", "7"));
-    expect(await run(store.get("linkshu.counter"))).toBe("7");
+    const { items, kv } = memoryKv();
+    const s = mk(kv);
+    expect(await run(s.get("linkshu.counter"))).toBeNull();
+    await run(s.set("linkshu.counter", "7"));
+    expect(await run(s.get("linkshu.counter"))).toBe("7");
     expect(items.get("linky.linkshu.value.linkshu.counter")).toBe("7");
-
-    await run(store.remove("linkshu.counter"));
-    expect(await run(store.get("linkshu.counter"))).toBeNull();
+    await run(s.remove("linkshu.counter"));
+    expect(await run(s.get("linkshu.counter"))).toBeNull();
     expect(items.size).toBe(0);
   });
 });
-
 describe("storage leases", () => {
   it("refuses a held key until its ttl passes", async () => {
     vi.useFakeTimers();
-    const store = makeStore();
-
-    const first = await run(store.tryAcquireLease("linkshu.lock", 1_000));
-    expect(first).not.toBeNull();
-    expect(await run(store.tryAcquireLease("linkshu.lock", 1_000))).toBeNull();
-
+    const s = mk();
+    const a = await acq(s, "linkshu.lock", 1_000);
+    expect(a).not.toBeNull();
+    expect(await acq(s, "linkshu.lock", 1_000)).toBeNull();
     await vi.advanceTimersByTimeAsync(1_001);
-    const second = await run(store.tryAcquireLease("linkshu.lock", 1_000));
-    expect(second).not.toBeNull();
-    expect(second).not.toBe(first);
+    const b = await acq(s, "linkshu.lock", 1_000);
+    expect(b).not.toBeNull();
+    expect(b).not.toBe(a);
   });
-
   it("releases only when the caller holds the live lease", async () => {
-    const store = makeStore();
-    const other = await run(store.tryAcquireLease("linkshu.other", 60_000));
-    const held = await run(store.tryAcquireLease("linkshu.lock", 60_000));
+    const s = mk();
+    const [other, held] = [await acq(s, "linkshu.other"), await acq(s)];
     if (other === null || held === null) throw new Error("lease not acquired");
-
-    await run(store.releaseLease("linkshu.lock", other));
-    expect(await run(store.tryAcquireLease("linkshu.lock", 60_000))).toBeNull();
-
-    await run(store.releaseLease("linkshu.lock", held));
-    expect(
-      await run(store.tryAcquireLease("linkshu.lock", 60_000)),
-    ).not.toBeNull();
+    await run(s.releaseLease("linkshu.lock", other));
+    expect(await acq(s)).toBeNull();
+    await run(s.releaseLease("linkshu.lock", held));
+    expect(await acq(s)).not.toBeNull();
   });
-
   it("lets exactly one of two racing claims hold a key", async () => {
-    const store = makeStore();
-    for (let round = 0; round < 20; round += 1) {
-      const key = `linkshu.lock.${round}`;
-      const leases = await Promise.all([
-        run(store.tryAcquireLease(key, 60_000)),
-        run(store.tryAcquireLease(key, 60_000)),
-      ]);
-      expect(leases.filter((lease) => lease !== null)).toHaveLength(1);
+    const s = mk();
+    for (let i = 0; i < 20; i += 1) {
+      const k = `linkshu.lock.${i}`;
+      const res = await Promise.all([acq(s, k), acq(s, k)]);
+      expect(res.filter((l) => l !== null)).toHaveLength(1);
     }
   });
-
   it("holds the wallet-work guard across a lease and refuses acquisition when the guard rejects", async () => {
-    let activeGuards = 0;
-    const store = makeStore(memoryStorage().storage, () => {
-      activeGuards += 1;
-      return Promise.resolve(() => {
-        activeGuards -= 1;
-      });
-    });
-
-    const lease = await run(store.tryAcquireLease("linkshu.lock", 60_000));
-    expect(activeGuards).toBe(1);
-    expect(await run(store.tryAcquireLease("linkshu.lock", 60_000))).toBeNull();
-    expect(activeGuards).toBe(1);
-
+    let active = 0;
+    const s = mk(
+      memoryKv().kv,
+      () => (active++, Promise.resolve(() => void active--)),
+    );
+    const lease = await acq(s);
+    expect(active).toBe(1);
+    expect(await acq(s)).toBeNull();
+    expect(active).toBe(1);
     if (lease === null) throw new Error("lease not acquired");
-    await run(store.releaseLease("linkshu.other", lease));
-    expect(activeGuards).toBe(1);
-    await run(store.releaseLease("linkshu.lock", lease));
-    expect(activeGuards).toBe(0);
-
-    const blocked = makeStore(memoryStorage().storage, () =>
+    await run(s.releaseLease("linkshu.other", lease));
+    expect(active).toBe(1);
+    await run(s.releaseLease("linkshu.lock", lease));
+    expect(active).toBe(0);
+    const blocked = mk(memoryKv().kv, () =>
       Promise.reject(new Error("wipe pending")),
     );
-    expect(
-      await run(blocked.tryAcquireLease("linkshu.lock", 60_000)),
-    ).toBeNull();
+    expect(await acq(blocked)).toBeNull();
   });
 });

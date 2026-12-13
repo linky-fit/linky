@@ -1,10 +1,11 @@
-import type { InspectorRow } from "@linky-fit/linky-core/inspector/inspector";
-import type { CollectedInspectorRow } from "@linky-fit/linky-core/inspector/inspectorRows";
-import type { InspectorLogStorage } from "@linky-fit/linky-core/inspector/persistentInspectorLog";
-import { memoryKv } from "@linky-fit/linky-core/testing/appRegistry";
+import type {
+  CollectedInspectorRow,
+  InspectorLogStorage,
+  InspectorRow,
+} from "@linky-fit/linky-core/inspector";
+import { memoryKv } from "@linky-fit/linky-core/testing/index";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeAppInspector } from "./inspector";
-
 const row = (tag: string, payload: unknown = {}): InspectorRow => ({
   at: Date.now(),
   channel: "app.log",
@@ -13,7 +14,6 @@ const row = (tag: string, payload: unknown = {}): InspectorRow => ({
   links: {},
   payload,
 });
-
 const memoryStorage = (): InspectorLogStorage => {
   const rows = new Map<CollectedInspectorRow["id"], CollectedInspectorRow>();
   return {
@@ -25,10 +25,8 @@ const memoryStorage = (): InspectorLogStorage => {
     clear: async () => rows.clear(),
   };
 };
-
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
-
 describe("makeAppInspector", () => {
   it("is off in release until enabled, truncates large payloads, and strips fileName at any depth", () => {
     const { kv, items } = memoryKv();

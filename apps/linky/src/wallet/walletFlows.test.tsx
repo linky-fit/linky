@@ -2,82 +2,59 @@ import * as LSH from "@linky-fit/linkshu";
 import { PaymentRequestId } from "@linky-fit/linkshu/payment-request";
 import * as LS from "@linky-fit/linksync";
 import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
-import { parseCashuPaymentRequestMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
-import type { ReceivedSatByRequestId } from "@linky-fit/linky-core/lib/paymentRequestStatus";
-import { useCashuDomain } from "@linky-fit/linky-core/react/wallet/useCashuDomain";
-import { needsPaymentRequestConfirmation } from "@linky-fit/linky-core/react/wallet/useCashuPaymentRequestConfirmation";
-import { useInterruptedReceiveRecovery } from "@linky-fit/linky-core/react/wallet/useInterruptedReceiveRecovery";
-import {
-  useMeltRecovery,
-  type UseMeltRecoveryParams,
-} from "@linky-fit/linky-core/react/wallet/useMeltRecovery";
-import { useSaveCashuFromText } from "@linky-fit/linky-core/react/wallet/useSaveCashuFromText";
-import {
-  useTopupFlow,
-  useTopupInvoice,
-} from "@linky-fit/linky-core/react/wallet/useTopupFlow";
-import { useTransferCleanup } from "@linky-fit/linky-core/react/wallet/useTransferCleanup";
-import type * as Cmd from "@linky-fit/linky-core/state/linkshu/commands";
-import * as NC from "@linky-fit/linky-core/state/wallet/npubCash";
-import { makeWalletOps } from "@linky-fit/linky-core/state/wallet/opQueue";
-import type { PaymentRequestQuote } from "@linky-fit/linky-core/state/wallet/payments";
-import {
-  makeTestAppRegistry,
-  memoryKvPorts,
-} from "@linky-fit/linky-core/testing/appRegistry";
-import { createTransferFixture } from "@linky-fit/linky-core/testing/cashuInventory";
-import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
-import { encodeBase64Url } from "@linky-fit/linky-core/utils/base64";
+import * as LW from "@linky-fit/linky-core/lib/wallet";
+import * as RW from "@linky-fit/linky-core/react/wallet";
+import type * as Cmd from "@linky-fit/linky-core/state/linkshu";
+import * as SW from "@linky-fit/linky-core/state/wallet";
+import * as T from "@linky-fit/linky-core/testing/index";
+import * as U from "@linky-fit/linky-core/utils";
 import { Effect, Result, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { nip19 } from "nostr-tools";
 import React, { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  makeTestAppRegistry as makeWebRegistry,
-  testPlatformPorts,
-} from "../../test/webAppRegistry";
+import * as WebReg from "../../test/webAppRegistry";
 import { render, settle } from "../../test/render";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 import { localStorageKv } from "../platform/browserStorage.web";
 import { appConfig } from "../platform/config";
-import { useNetworkReady } from "../shell/useNetworkReady";
+import { useNetworkReady } from "../shell/shellHooks";
 import { useLegacyAcceptedTokenDrain } from "./hooks";
-
-const NO_RECONNECT = () => () => {};
-const makeOnlineRegistry = () => {
+const NO_REC = () => () => {};
+const dec = Schema.decodeUnknownSync;
+const eq = (a: unknown, b: unknown) => expect(a).toEqual(b);
+const no = (fn: unknown) => expect(fn).not.toHaveBeenCalled();
+const got = <A,>(fn: unknown, a: A) => expect(fn).toHaveBeenCalledWith(a);
+const nCalls = (fn: unknown, n: number) => expect(fn).toHaveBeenCalledTimes(n);
+const makeOnlineReg = () => {
   const dev = { online: true };
-  const ports = testPlatformPorts();
+  const ports = WebReg.testPlatformPorts();
   return {
-    registry: makeWebRegistry({
+    reg: WebReg.makeTestAppRegistry({
       ports: {
         ...ports,
         lifecycle: { ...ports.lifecycle, isOnline: () => dev.online },
       },
     }),
-    setOnline: (online: boolean) => {
-      dev.online = online;
+    setOnline: (v: boolean) => {
+      dev.online = v;
     },
   };
 };
-
 const { legacyReceive } = vi.hoisted(() => ({
   legacyReceive: vi.fn<Cmd.ReceiveCashuToken>(),
 }));
 vi.mock("./useLinkshuCommands", () => ({
   useLinkshuCommands: () => ({ receiveCashuToken: legacyReceive }),
 }));
-
 type Sp<S extends string> = S extends `${infer A} ${infer B}` ? A | Sp<B> : S;
 function nulls<S extends string>(s: S): Record<Sp<S>, null>;
 function nulls(s: string) {
   return Object.fromEntries(s.split(" ").map((k) => [k, null]));
 }
-
-const eq = (a: unknown, b: unknown) => expect(a).toEqual(b);
 const MINT = LSH.MintUrl.make("https://mint.example");
-const OTHER_MINT = "https://other-mint.example";
-const INVOICE = "lnbc2100n1pfakeinvoice";
+const OTHER = "https://other-mint.example";
+const INV = "lnbc2100n1pfakeinvoice";
 const NPROFILE = nip19.nprofileEncode({
   pubkey: "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
   relays: ["wss://relay.example"],
@@ -94,34 +71,30 @@ const proof = (secret = "send-secret") => ({
   C: `02${"cd".repeat(32)}`,
 });
 const msg = (
-  direction: "in" | "out",
+  dir: "in" | "out",
   content: string,
   status?: "sent" | "pending",
-): LocalNostrMessage => ({
+): U.LocalNostrMessage => ({
   contactId: "contact-1",
   content,
   createdAtSec: 2,
-  direction,
+  direction: dir,
   id: "message-1",
   pubkey: "me",
   rumorId: "rumor-1",
   wrapId: "wrap-1",
   ...(status ? { status } : {}),
 });
-
 describe("useMeltRecovery", () => {
   type Params = Omit<
-    UseMeltRecoveryParams,
+    RW.UseMeltRecoveryParams,
     "online" | "subscribeReconnect" | "visible"
   >;
-  const updateMock = vi.fn<Params["transactions"]["update"]>(() => Effect.void);
-  const txId = (name: string) => LS.TransactionId.orThrow(name.padEnd(22, "A"));
-  const meltRes = (
-    status: LSH.MeltResumeResult["status"],
-    quoteId = "quote-1",
-  ) =>
+  const upd = vi.fn<Params["transactions"]["update"]>(() => Effect.void);
+  const txId = (s: string) => LS.TransactionId.orThrow(s.padEnd(22, "A"));
+  const meltRes = (status: LSH.MeltResumeResult["status"], q = "quote-1") =>
     new LSH.MeltResumeResult({
-      quoteId: LSH.QuoteId.make(quoteId),
+      quoteId: LSH.QuoteId.make(q),
       mint: MINT,
       operationId: LSH.OperationId.make("op-1"),
       amount: LSH.Amount.make(40),
@@ -130,7 +103,7 @@ describe("useMeltRecovery", () => {
         status === "paid"
           ? new LSH.MeltReceipt({
               mint: MINT,
-              quoteId: LSH.QuoteId.make(quoteId),
+              quoteId: LSH.QuoteId.make(q),
               paidAmount: LSH.Amount.make(40),
               feeReserve: LSH.NonNegativeAmount.make(2),
               feePaid: LSH.NonNegativeAmount.make(1),
@@ -142,7 +115,7 @@ describe("useMeltRecovery", () => {
     id: string,
     status: LSH.StoredOperation["status"] = "pending",
   ) =>
-    Schema.decodeUnknownSync(LSH.StoredOperation)({
+    dec(LSH.StoredOperation)({
       ...nulls(
         "keysetId invoice sourceMint counter locked expiresAt tokenText error",
       ),
@@ -157,9 +130,9 @@ describe("useMeltRecovery", () => {
       quoteId: `quote-${id}`,
       createdAt: 1_700_000_000,
     });
-  const pendingRow = (
+  const row = (
     id: string,
-    quoteId: string | null,
+    q: string | null,
     status: LS.TransactionRecord["status"] = "pending",
     mint = "https://mint.example",
   ): LS.TransactionRecord => ({
@@ -173,14 +146,11 @@ describe("useMeltRecovery", () => {
     status,
     category: "lightning",
     method: "lightning_invoice",
-    detailsJson:
-      quoteId === null ? null : JSON.stringify({ meltQuoteId: quoteId }),
+    detailsJson: q === null ? null : JSON.stringify({ meltQuoteId: q }),
     mint,
   });
-
-  let visibility: DocumentVisibilityState = "visible";
-  let device = makeOnlineRegistry();
-
+  let vis: DocumentVisibilityState = "visible";
+  let dev = makeOnlineReg();
   const mount = async (
     init: {
       results?: ReadonlyArray<LSH.MeltResumeResult>;
@@ -188,38 +158,36 @@ describe("useMeltRecovery", () => {
       records?: ReadonlyArray<LS.TransactionRecord>;
     } = {},
   ) => {
-    const resumePendingCashuMelts = vi.fn<
-      NonNullable<Params["resumePendingCashuMelts"]>
-    >(async () => init.results ?? []);
-    const pushToast = vi.fn();
-    const mk = (
-      operations: ReadonlyArray<LSH.StoredOperation>,
-      records: ReadonlyArray<LS.TransactionRecord>,
-    ): Params => ({
-      operations,
-      pushToast,
-      records,
-      resumePendingCashuMelts,
-      t: (k) => k,
-      transactions: { update: updateMock },
-    });
-    const Probe = ({ params }: { params: Params }) => {
+    const resume = vi.fn<NonNullable<Params["resumePendingCashuMelts"]>>(
+      async () => init.results ?? [],
+    );
+    const toast = vi.fn();
+    const Probe = ({ p }: { p: Params }) => {
       const { ready } = useNetworkReady();
-      useMeltRecovery({
-        ...params,
+      RW.useMeltRecovery({
+        ...p,
         online: ready,
-        subscribeReconnect: NO_RECONNECT,
+        subscribeReconnect: NO_REC,
         visible: ready,
       });
       return null;
     };
-    device = makeOnlineRegistry();
+    dev = makeOnlineReg();
     const wrap = (
-      ops: ReadonlyArray<LSH.StoredOperation>,
-      recs: ReadonlyArray<LS.TransactionRecord>,
+      operations: ReadonlyArray<LSH.StoredOperation>,
+      records: ReadonlyArray<LS.TransactionRecord>,
     ) => (
-      <RegistryContext.Provider value={device.registry}>
-        <Probe params={mk(ops, recs)} />
+      <RegistryContext.Provider value={dev.reg}>
+        <Probe
+          p={{
+            operations,
+            pushToast: toast,
+            records,
+            resumePendingCashuMelts: resume,
+            t: (k) => k,
+            transactions: { update: upd },
+          }}
+        />
       </RegistryContext.Provider>
     );
     const view = await renderIntoDocument(
@@ -228,200 +196,175 @@ describe("useMeltRecovery", () => {
     await act(async () => Promise.resolve());
     return {
       ...view,
-      pushToast,
-      resumePendingCashuMelts,
+      toast,
+      resume,
       rerenderWith: (
         ops: ReadonlyArray<LSH.StoredOperation>,
         recs: ReadonlyArray<LS.TransactionRecord> = [],
       ) => view.rerender(wrap(ops, recs)),
     };
   };
-
   beforeEach(() => {
-    visibility = "visible";
-    vi.spyOn(document, "visibilityState", "get").mockImplementation(
-      () => visibility,
-    );
+    vis = "visible";
+    vi.spyOn(document, "visibilityState", "get").mockImplementation(() => vis);
   });
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-    vi.clearAllMocks();
-  });
-
+  afterEach(
+    () => (vi.useRealTimers(), vi.restoreAllMocks(), vi.clearAllMocks()),
+  );
   it("settles matching rows, tolerates errors, ignores other mints/pending, settles pre-closed melts, and serializes passes", async () => {
     const v1 = await mount({
       results: [meltRes("paid")],
       records: [
-        pendingRow("tx-other", "quote-9"),
-        pendingRow("tx-settled", "quote-1", "ok"),
-        pendingRow("tx-1", "quote-1"),
-        pendingRow("tx-chat", null),
-        pendingRow(
-          "tx-other-mint",
-          "quote-1",
-          "pending",
-          "https://other.example",
-        ),
+        row("tx-other", "quote-9"),
+        row("tx-settled", "quote-1", "ok"),
+        row("tx-1", "quote-1"),
+        row("tx-chat", null),
+        row("tx-other-mint", "quote-1", "pending", "https://other.example"),
       ],
     });
-    expect(updateMock).toHaveBeenCalledExactlyOnceWith(txId("tx-1"), {
+    expect(upd).toHaveBeenCalledExactlyOnceWith(txId("tx-1"), {
       status: "ok",
       amount: 40,
       fee: 1,
     });
-    expect(v1.pushToast).toHaveBeenCalledWith("payPendingPaid");
+    got(v1.toast, "payPendingPaid");
     await v1.unmount();
-
-    updateMock.mockClear();
+    upd.mockClear();
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    updateMock.mockImplementationOnce(() => Effect.die(new Error("quota")));
+    upd.mockImplementationOnce(() => Effect.die(new Error("quota")));
     const v2 = await mount({
       results: [meltRes("paid"), meltRes("unpaid", "quote-2")],
-      records: [pendingRow("tx-1", "quote-1"), pendingRow("tx-2", "quote-2")],
+      records: [row("tx-1", "quote-1"), row("tx-2", "quote-2")],
     });
-    expect(updateMock).toHaveBeenCalledTimes(2);
-    expect(updateMock).toHaveBeenLastCalledWith(txId("tx-2"), {
+    nCalls(upd, 2);
+    expect(upd).toHaveBeenLastCalledWith(txId("tx-2"), {
       status: "error",
       error: "Lightning payment failed",
     });
-    expect(v2.pushToast).toHaveBeenCalledWith("payPendingPaid");
-    expect(v2.pushToast).toHaveBeenCalledWith("payPendingFailed");
+    got(v2.toast, "payPendingPaid");
+    got(v2.toast, "payPendingFailed");
     await v2.unmount();
-
-    updateMock.mockClear();
+    upd.mockClear();
     const v3 = await mount({
       results: [meltRes("pending"), meltRes("unresolved")],
-      records: [pendingRow("tx-1", "quote-1")],
+      records: [row("tx-1", "quote-1")],
     });
-    expect(updateMock).not.toHaveBeenCalled();
-    expect(v3.pushToast).not.toHaveBeenCalled();
+    no(upd);
+    no(v3.toast);
     await v3.unmount();
-
-    const paid = meltOp("op-paid", "paid");
-    const unpaid = meltOp("op-unpaid", "unpaid");
+    const [paid, unpaid] = [
+      meltOp("op-paid", "paid"),
+      meltOp("op-unpaid", "unpaid"),
+    ];
     const v4 = await mount({ operations: [paid, unpaid] });
-    expect(v4.resumePendingCashuMelts).toHaveBeenCalledTimes(1);
+    nCalls(v4.resume, 1);
     await v4.rerenderWith(
       [paid, unpaid],
       [
-        {
-          ...pendingRow("ignored", null),
-          id: LS.transactionIdForOperation(paid.id),
-        },
-        pendingRow("tx-unpaid", "quote-op-unpaid"),
+        { ...row("ignored", null), id: LS.transactionIdForOperation(paid.id) },
+        row("tx-unpaid", "quote-op-unpaid"),
       ],
     );
     await act(async () => Promise.resolve());
-    expect(v4.resumePendingCashuMelts).toHaveBeenCalledTimes(2);
-    expect(updateMock).toHaveBeenCalledWith(
-      LS.transactionIdForOperation(paid.id),
-      { status: "ok", amount: 40 },
-    );
-    expect(updateMock).toHaveBeenCalledWith(txId("tx-unpaid"), {
+    nCalls(v4.resume, 2);
+    expect(upd).toHaveBeenCalledWith(LS.transactionIdForOperation(paid.id), {
+      status: "ok",
+      amount: 40,
+    });
+    expect(upd).toHaveBeenCalledWith(txId("tx-unpaid"), {
       status: "error",
       error: "Lightning payment failed",
     });
-    expect(v4.pushToast).not.toHaveBeenCalled();
+    no(v4.toast);
     await v4.unmount();
-
     vi.useFakeTimers();
     const v5 = await mount({ operations: [meltOp("op-1")] });
-    v5.resumePendingCashuMelts.mockImplementation(() => new Promise(() => {}));
-    await act(async () => void (await vi.advanceTimersByTimeAsync(3_000)));
-    const stuckAt = v5.resumePendingCashuMelts.mock.calls.length;
-    await act(async () => void (await vi.advanceTimersByTimeAsync(120_000)));
-    for (const v of ["hidden", "visible"] as const) {
-      visibility = v;
+    v5.resume.mockImplementation(() => new Promise(() => {}));
+    const adv = (ms: number) =>
+      act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    await adv(3_000);
+    const stuck = v5.resume.mock.calls.length;
+    await adv(120_000);
+    for (const s of ["hidden", "visible"] as const) {
+      vis = s;
       await act(
         async () => void document.dispatchEvent(new Event("visibilitychange")),
       );
     }
-    device.setOnline(true);
-    await act(async () => void (await vi.advanceTimersByTimeAsync(3_000)));
-    expect(v5.resumePendingCashuMelts).toHaveBeenCalledTimes(stuckAt);
+    dev.setOnline(true);
+    await adv(3_000);
+    nCalls(v5.resume, stuck);
     await v5.unmount();
   });
 });
-
 describe("useTopupFlow", () => {
-  const navigateToMock = vi.fn();
-  const topupQuote = (quoteId = "quote-1") =>
+  const nav = vi.fn();
+  const topupQ = (q = "quote-1") =>
     new LSH.TopupQuote({
-      quoteId: LSH.QuoteId.make(quoteId),
+      quoteId: LSH.QuoteId.make(q),
       mint: MINT,
       amount: LSH.Amount.make(21),
-      invoice: LSH.Bolt11Invoice.make(INVOICE),
+      invoice: LSH.Bolt11Invoice.make(INV),
       expiresAt: null,
       locked: false,
     });
-  const deferredHandle = (quote: LSH.TopupQuote) => {
-    let resolve: (r: Awaited<Cmd.CashuTopupHandle["completion"]>) => void;
-    const completion = new Promise<Awaited<Cmd.CashuTopupHandle["completion"]>>(
-      (res) => {
-        resolve = res;
-      },
-    );
+  const deferred = (quote: LSH.TopupQuote) => {
+    type R = Awaited<Cmd.CashuTopupHandle["completion"]>;
+    let res!: (r: R) => void;
+    const completion = new Promise<R>((r) => (res = r));
     return {
       handle: { quote, completion },
-      settle: async (r: Awaited<Cmd.CashuTopupHandle["completion"]>) => {
-        await act(async () => {
-          resolve(r);
-          await completion;
-        });
-      },
+      settle: (r: R) => act(async () => (res(r), await completion)),
     };
   };
-  const setup = async (opts: {
-    adoptingQuotes?: NC.NpubCashAdoptingQuotes;
+  const setup = async (o: {
+    adoptingQuotes?: SW.NpubCashAdoptingQuotes;
     resumePendingCashuTopups?: Cmd.ResumePendingCashuTopups;
     routeKind?: string;
     startCashuTopup?: Cmd.StartCashuTopup;
     topupRecipientNprofile?: string | null;
   }) => {
-    type Flow = ReturnType<typeof useTopupFlow> &
-      ReturnType<typeof useTopupInvoice>;
-    const flowRef: { current: Flow | null } = { current: null };
-    const receiveRef: { current: (id: PaymentRequestId, sat: number) => void } =
-      { current: () => {} };
-    const logPaymentEvent = vi.fn();
-    const showPaidOverlay = vi.fn();
+    type Flow = ReturnType<typeof RW.useTopupFlow> &
+      ReturnType<typeof RW.useTopupInvoice>;
+    const fRef: { current: Flow | null } = { current: null };
+    const rRef: { current: (id: PaymentRequestId, sat: number) => void } = {
+      current: () => {},
+    };
+    const [log, overlay] = [vi.fn(), vi.fn()];
     const Harness = () => {
-      const [received, setReceived] = React.useState<ReceivedSatByRequestId>(
-        new Map(),
-      );
-      const flow = useTopupFlow({
+      const [rx, setRx] = React.useState<LW.ReceivedSatByRequestId>(new Map());
+      const flow = RW.useTopupFlow({
         defaultMintUrl: MINT,
         formatDisplayedAmountParts: fmtParts,
-        leaveInvoice: () => navigateToMock({ route: "wallet" }),
-        logPaymentEvent,
+        leaveInvoice: () => nav({ route: "wallet" }),
+        logPaymentEvent: log,
         mainMintUrl: appConfig.mainMintUrl,
-        receivedSatByRequestId: received,
-        requestMintUrls: [OTHER_MINT, MINT],
-        resumePendingCashuTopups: opts.resumePendingCashuTopups ?? null,
-        routeKind: opts.routeKind ?? "topupInvoice",
-        showPaidOverlay,
-        startCashuTopup: opts.startCashuTopup ?? null,
-        subscribeReconnect: NO_RECONNECT,
+        receivedSatByRequestId: rx,
+        requestMintUrls: [OTHER, MINT],
+        resumePendingCashuTopups: o.resumePendingCashuTopups ?? null,
+        routeKind: o.routeKind ?? "topupInvoice",
+        showPaidOverlay: overlay,
+        startCashuTopup: o.startCashuTopup ?? null,
+        subscribeReconnect: NO_REC,
         t: (k) => k,
-        topupRecipientNprofile: opts.topupRecipientNprofile ?? null,
+        topupRecipientNprofile: o.topupRecipientNprofile ?? null,
       });
-      const inv = useTopupInvoice();
+      const inv = RW.useTopupInvoice();
       React.useEffect(() => {
-        flowRef.current = { ...flow, ...inv };
-        receiveRef.current = (id, sat) =>
-          setReceived((m) => new Map([...m, [id, (m.get(id) ?? 0) + sat]]));
+        fRef.current = { ...flow, ...inv };
+        rRef.current = (id, sat) =>
+          setRx((m) => new Map([...m, [id, (m.get(id) ?? 0) + sat]]));
       }, [flow, inv]);
       return null;
     };
     const { unmount } = await renderIntoDocument(
       <RegistryContext.Provider
         value={AtomRegistry.make({
-          initialValues: opts.adoptingQuotes
+          initialValues: o.adoptingQuotes
             ? [
                 [
-                  NC.npubCashAdoptingQuotesAtom,
-                  AsyncResult.success(opts.adoptingQuotes),
+                  SW.npubCashAdoptingQuotesAtom,
+                  AsyncResult.success(o.adoptingQuotes),
                 ],
               ]
             : [],
@@ -432,28 +375,24 @@ describe("useTopupFlow", () => {
     );
     return {
       flow: () => {
-        if (!flowRef.current) throw new Error("not mounted");
-        return flowRef.current;
+        if (!fRef.current) throw new Error("not mounted");
+        return fRef.current;
       },
-      logPaymentEvent,
-      receivePayment: async (id: PaymentRequestId, sat: number) =>
-        act(async () => receiveRef.current(id, sat)),
-      showPaidOverlay,
+      log,
+      rx: (id: PaymentRequestId, sat: number) =>
+        act(async () => rRef.current(id, sat)),
+      overlay,
       unmount,
     };
   };
-
-  afterEach(() => {
-    vi.clearAllMocks();
-    vi.useRealTimers();
-    localStorage.clear();
-  });
-
+  afterEach(
+    () => (vi.clearAllMocks(), vi.useRealTimers(), localStorage.clear()),
+  );
   it("excludes quote id from QR, closes only on matching request id receives, and defers npub.cash-adopted quotes", async () => {
-    const quote = topupQuote();
+    const q = topupQ();
     const h = await setup({
       startCashuTopup: vi.fn<Cmd.StartCashuTopup>(async () =>
-        Result.succeed(deferredHandle(quote).handle),
+        Result.succeed(deferred(q).handle),
       ),
       topupRecipientNprofile: NPROFILE,
     });
@@ -461,32 +400,29 @@ describe("useTopupFlow", () => {
     await vi.waitFor(() =>
       expect(h.flow().topupInvoiceCashuRequest).not.toBeNull(),
     );
-    const req = parseCashuPaymentRequestMessage(
+    const req = LW.parseCashuPaymentRequestMessage(
       h.flow().topupInvoiceCashuRequest ?? "",
     );
     if (req?.requestId == null) throw new Error("missing requestId");
-    expect(req.requestId).not.toBe(quote.quoteId);
-    eq(req.mintUrls, [MINT, OTHER_MINT]);
-    expect(h.flow().topupInvoiceCashuRequest).not.toContain(quote.quoteId);
-    expect(h.flow().topupInvoiceQrPayload).not.toContain(quote.quoteId);
-
+    expect(req.requestId).not.toBe(q.quoteId);
+    eq(req.mintUrls, [MINT, OTHER]);
+    expect(h.flow().topupInvoiceCashuRequest).not.toContain(q.quoteId);
+    expect(h.flow().topupInvoiceQrPayload).not.toContain(q.quoteId);
     vi.useFakeTimers();
-    await h.receivePayment(PaymentRequestId.make("someone-else"), 21);
-    eq(h.flow().topupInvoice, INVOICE);
-    await h.receivePayment(req.requestId, 20);
-    eq(h.flow().topupInvoice, INVOICE);
-    await h.receivePayment(req.requestId, 1);
-    eq(h.flow().topupInvoice, null);
-    eq(h.flow().topupAmount, "");
-    expect(h.logPaymentEvent).not.toHaveBeenCalled();
-    expect(h.showPaidOverlay).not.toHaveBeenCalled();
+    await h.rx(PaymentRequestId.make("someone-else"), 21);
+    eq(h.flow().topupInvoice, INV);
+    await h.rx(req.requestId, 20);
+    eq(h.flow().topupInvoice, INV);
+    await h.rx(req.requestId, 1);
+    eq([h.flow().topupInvoice, h.flow().topupAmount], [null, ""]);
+    no(h.log);
+    no(h.overlay);
     await act(async () => void vi.advanceTimersByTime(1400));
-    expect(navigateToMock).toHaveBeenCalledWith({ route: "wallet" });
+    got(nav, { route: "wallet" });
     await h.unmount();
-
     vi.useRealTimers();
-    const aq = topupQuote("quote-adopting");
-    const adopting = NC.makeNpubCashAdoptingQuotes(
+    const aq = topupQ("quote-adopting");
+    const adopting = SW.makeNpubCashAdoptingQuotes(
       localStorageKv,
       (p) => `${p}.owner`,
     );
@@ -499,7 +435,7 @@ describe("useTopupFlow", () => {
       expiresAt: null,
       locked: false,
     });
-    const d = deferredHandle(aq);
+    const d = deferred(aq);
     const h2 = await setup({
       adoptingQuotes: adopting,
       resumePendingCashuTopups: async () => [d.handle],
@@ -516,27 +452,24 @@ describe("useTopupFlow", () => {
         }),
       ),
     );
-    expect(h2.logPaymentEvent).not.toHaveBeenCalled();
-    expect(h2.showPaidOverlay).not.toHaveBeenCalled();
+    no(h2.log);
+    no(h2.overlay);
     await h2.unmount();
   });
 });
-
 describe("wallet hooks & confirmations", () => {
   it("useSaveCashuFromText handles spent, pending resume, and automatic discarded tokens", async () => {
     const setupSave = async (
       receiveCashuToken: Cmd.ReceiveCashuToken,
       cashuTransfers: readonly LSH.TokenTransfer[] = [],
     ) => {
-      const ref: { current: ReturnType<typeof useSaveCashuFromText> | null } = {
-        current: null,
-      };
-      const setStatus = vi.fn();
-      const logPaymentEvent = vi.fn();
+      const ref: {
+        current: ReturnType<typeof RW.useSaveCashuFromText> | null;
+      } = { current: null };
+      const [setStatus, logPaymentEvent] = [vi.fn(), vi.fn()];
       const Probe = () => {
-        const cashu = useCashuDomain({ cashuTransfers, walletLoaded: true });
-        const save = useSaveCashuFromText({
-          ...cashu,
+        const save = RW.useSaveCashuFromText({
+          ...RW.useCashuDomain({ cashuTransfers, walletLoaded: true }),
           allowTestMints: true,
           formatDisplayedAmountParts: fmtParts,
           isMintDeleted: () => false,
@@ -545,7 +478,7 @@ describe("wallet hooks & confirmations", () => {
           navigate: () => {},
           receiveCashuToken,
           refreshMintInfo: async () => undefined,
-          runQueued: makeWalletOps(() => {}).runQueuedTask,
+          runQueued: SW.makeWalletOps(() => {}).runQueuedTask,
           setCashuDraft: vi.fn(),
           setStatus,
           showPaidOverlay: () => undefined,
@@ -561,7 +494,6 @@ describe("wallet hooks & confirmations", () => {
       if (!ref.current) throw new Error("not mounted");
       return { save: ref.current, setStatus, logPaymentEvent };
     };
-
     const onR1 = vi.fn();
     await (
       await setupSave(async () =>
@@ -570,10 +502,9 @@ describe("wallet hooks & confirmations", () => {
         ),
       )
     ).save("cashuBspenttoken", { onResolved: onR1 });
-    expect(onR1).toHaveBeenCalledWith("terminal");
-
-    const pending = Schema.decodeUnknownSync(LSH.TokenTransfer)(
-      createTransferFixture({ kind: "receive", status: "pending" }),
+    got(onR1, "terminal");
+    const pending = dec(LSH.TokenTransfer)(
+      T.createTransferFixture({ kind: "receive", status: "pending" }),
     );
     const rec = vi.fn<Cmd.ReceiveCashuToken>(async () =>
       Result.succeed(
@@ -589,13 +520,13 @@ describe("wallet hooks & confirmations", () => {
     const s2 = await setupSave(rec, [pending]);
     await s2.save(pending.tokenText);
     expect(rec).toHaveBeenCalledWith(pending.tokenText, { automatic: false });
-    expect(s2.logPaymentEvent).toHaveBeenCalledWith(
+    got(
+      s2.logPaymentEvent,
       expect.objectContaining({
         status: "ok",
         transactionId: LS.transactionIdForOperation(pending.id),
       }),
     );
-
     const onR3 = vi.fn();
     const autoRec = vi.fn<Cmd.ReceiveCashuToken>(async () =>
       Result.fail(
@@ -609,24 +540,23 @@ describe("wallet hooks & confirmations", () => {
     expect(autoRec).toHaveBeenCalledWith("cashuBdiscarded", {
       automatic: true,
     });
-    expect(onR3).toHaveBeenCalledWith("terminal");
-    expect(s3.setStatus).not.toHaveBeenCalled();
+    got(onR3, "terminal");
+    no(s3.setStatus);
   });
-
   it("useTransferCleanup, useInterruptedReceiveRecovery, useLegacyAcceptedTokenDrain, and payment request confirmation", async () => {
     const p = proof();
-    const tokenText = `cashuA${encodeBase64Url(new TextEncoder().encode(JSON.stringify({ token: [{ mint: MINT, proofs: [p] }], unit: "sat" })))}`;
-    const payloadText = JSON.stringify({
+    const tok = `cashuA${U.encodeBase64Url(new TextEncoder().encode(JSON.stringify({ token: [{ mint: MINT, proofs: [p] }], unit: "sat" })))}`;
+    const pay = JSON.stringify({
       id: "pay-1",
       mint: MINT,
       unit: "sat",
       proofs: [p],
     });
-    const pendingSend = Schema.decodeUnknownSync(LSH.TokenTransfer)({
+    const pendingSend = dec(LSH.TokenTransfer)({
       id: "send-op",
       kind: "send",
       status: "pending",
-      tokenText,
+      tokenText: tok,
       amount: 21,
       mint: MINT,
       unit: "sat",
@@ -634,12 +564,12 @@ describe("wallet hooks & confirmations", () => {
       createdAt: 1,
     });
     for (const [content, status, shouldForget] of [
-      [tokenText, "sent", true],
-      [payloadText, "sent", true],
-      [payloadText, "pending", false],
+      [tok, "sent", true],
+      [pay, "sent", true],
+      [pay, "pending", false],
     ] as const) {
       const forget = vi.fn(async () => Result.succeed(undefined));
-      const lifecycle: Cmd.CashuTransferLifecycle = {
+      const lc: Cmd.CashuTransferLifecycle = {
         reclaim: vi.fn(),
         checkIssuedClaims: vi.fn(),
         forget,
@@ -650,38 +580,37 @@ describe("wallet hooks & confirmations", () => {
         markIssued: vi.fn(),
         returnToWallet: vi.fn(),
       };
-      const H = () => {
-        useTransferCleanup({
+      const H = () => (
+        RW.useTransferCleanup({
           chatMessages: [],
           contacts: [],
           currentNpub: null,
-          lifecycle,
+          lifecycle: lc,
           nostrMessagesLocal: [msg("out", content, status)],
           nostrMessagesRecent: [],
           walletTransfers: [pendingSend],
-        });
-        return null;
-      };
+        }),
+        null
+      );
       const { unmount } = await renderIntoDocument(<H />);
-      if (shouldForget) expect(forget).toHaveBeenCalledWith("send-op");
-      else expect(forget).not.toHaveBeenCalled();
+      if (shouldForget) got(forget, "send-op");
+      else no(forget);
       await unmount();
     }
-
     const mkTr = (
       id: string,
       kind: "send" | "receive",
       status: LSH.TokenTransfer["status"],
       error: string | null = null,
     ) =>
-      Schema.decodeUnknownSync(LSH.TokenTransfer)(
-        createTransferFixture({
+      dec(LSH.TokenTransfer)(
+        T.createTransferFixture({
           id,
           kind,
           status,
           error,
           tokenText: LSH.encodeToken(
-            Schema.decodeUnknownSync(LSH.DecodedToken)({
+            dec(LSH.DecodedToken)({
               mint: MINT,
               unit: "sat",
               memo: null,
@@ -712,28 +641,27 @@ describe("wallet hooks & confirmations", () => {
       mkTr("BQUFBQUFBQUFBQUFBQUFBQ", "send", "pending"),
     ];
     const saveFn = vi.fn(async () => undefined);
-    const RecProbe = ({ ready }: { ready: boolean }) => {
-      useInterruptedReceiveRecovery({
+    const RecProbe = ({ ready }: { ready: boolean }) => (
+      RW.useInterruptedReceiveRecovery({
         cashuTransfers: transfers,
         messages: [msg("in", `thanks ${fromChat.tokenText}`)],
         ready,
         saveCashuFromText: saveFn,
-      });
-      return null;
-    };
+      }),
+      null
+    );
     const recView = await renderIntoDocument(<RecProbe ready={false} />);
-    expect(saveFn).not.toHaveBeenCalled();
+    no(saveFn);
     await recView.rerender(<RecProbe ready />);
     await recView.rerender(<RecProbe ready />);
     eq(saveFn.mock.calls, [
       [interrupted.tokenText, { automatic: true }],
       [unreachable.tokenText, { automatic: true }],
     ]);
-
-    const LEGACY_KEY = "linky.lastAcceptedCashuToken.v1";
+    const KEY = "linky.lastAcceptedCashuToken.v1";
     legacyReceive.mockReset().mockResolvedValue(
       Result.succeed(
-        Schema.decodeUnknownSync(LSH.ReceiveReceipt)({
+        dec(LSH.ReceiveReceipt)({
           amount: 21,
           mint: MINT,
           operationId: "op-1",
@@ -742,27 +670,23 @@ describe("wallet hooks & confirmations", () => {
         }),
       ),
     );
-    const Drain = () => {
-      useLegacyAcceptedTokenDrain();
-      return null;
-    };
-    const dev = memoryKvPorts({ [LEGACY_KEY]: "cashuBremembered" });
-    await render(<Drain />, makeTestAppRegistry({ ports: dev.ports }));
+    const Drain = () => (useLegacyAcceptedTokenDrain(), null);
+    const dev = T.memoryKvPorts({ [KEY]: "cashuBremembered" });
+    await render(<Drain />, T.makeTestAppRegistry({ ports: dev.ports }));
     await settle();
     expect(legacyReceive).toHaveBeenCalledExactlyOnceWith("cashuBremembered");
-    eq(dev.items.has(LEGACY_KEY), false);
-    await render(<Drain />, makeTestAppRegistry({ ports: dev.ports }));
+    eq(dev.items.has(KEY), false);
+    await render(<Drain />, T.makeTestAppRegistry({ ports: dev.ports }));
     await settle();
     expect(legacyReceive).toHaveBeenCalledOnce();
-
-    const direct = (amount: number, fee = 0): PaymentRequestQuote => ({
+    const direct = (amount: number, fee = 0): SW.PaymentRequestQuote => ({
       _tag: "Direct",
       amount,
       fee,
       mint: MINT,
       methodFee: 0,
     });
-    const overLn = (addsMint: boolean): PaymentRequestQuote => ({
+    const overLn = (addsMint: boolean): SW.PaymentRequestQuote => ({
       _tag: "Lightning",
       amount: 100,
       fee: 5,
@@ -772,9 +696,9 @@ describe("wallet hooks & confirmations", () => {
       moveAmount: 101,
     });
     const needs = (
-      o: Partial<Parameters<typeof needsPaymentRequestConfirmation>[0]>,
+      o: Partial<Parameters<typeof RW.needsPaymentRequestConfirmation>[0]>,
     ) =>
-      needsPaymentRequestConfirmation({
+      RW.needsPaymentRequestConfirmation({
         autoPayLimit: 100,
         approval: "scan",
         quote: direct(100),

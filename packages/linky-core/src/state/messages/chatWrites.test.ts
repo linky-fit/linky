@@ -3,10 +3,13 @@ import * as S from "@linky-fit/linksync";
 import { Effect } from "effect";
 import { getPublicKey } from "nostr-tools";
 import { describe, expect, it } from "vitest";
-import { applyChatMessageReceived } from "../../lib/chatInbox";
-import { makeTestLinkyStore } from "../../testing/linkyStore";
-import { createSecretKey } from "../../testing/nostrKeys";
-import { makeChatWrites } from "./chatWrites";
+import { applyChatMessageReceived } from "../../lib/chat";
+import {
+  createSecretKey,
+  makeTestLinkyStore,
+  nulls,
+} from "../../testing/index";
+import { makeChatWrites } from "../messages";
 const cid = S.createId<"Contact">();
 const pk = getPublicKey(createSecretKey(2));
 describe("chatWrites", () => {
@@ -32,10 +35,7 @@ describe("chatWrites", () => {
       messageId: N.RumorId.make("a".repeat(64)),
       from: N.Pubkey.make(pk),
       body: new N.TextBody({ text: "hello" }),
-      replyTo: null,
-      root: null,
-      editOf: null,
-      clientId: null,
+      ...nulls("replyTo root editOf clientId"),
       sentAt: N.UnixSeconds.make(1_700_000_100),
     });
     const deliver = () =>

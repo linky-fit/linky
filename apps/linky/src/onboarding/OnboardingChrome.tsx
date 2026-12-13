@@ -1,83 +1,34 @@
 import { StatusDraft } from "@linky-fit/linkstr";
-import {
-  linkstrConfigAtom,
-  RegistryContext,
-  useAtom,
-  useAtomSet,
-  useLinkstrCommands,
-} from "@linky-fit/linkstr-react";
-import {
-  isLang,
-  type I18nKey,
-  type Lang,
-} from "@linky-fit/linky-core/i18n/index";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import {
-  draftNewAccount,
-  identitySecretsFromSlip39,
-  newAccountProfile,
-  parseRestoreInput,
-} from "@linky-fit/linky-core/lib/accountSetup";
-import { buildLoreleiAvatarUrl } from "@linky-fit/linky-core/lib/derivedProfile";
-import { buildLinkstrConfig } from "@linky-fit/linky-core/lib/linkstrConfig";
-import {
-  saveCachedProfile,
-  saveCachedStatus,
-} from "@linky-fit/linky-core/lib/profileCache";
-import {
-  useSetLang,
-  useTranslation,
-} from "@linky-fit/linky-core/react/useTranslation";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
-import { makeNostrRelays } from "@linky-fit/linky-core/utils/nostrRelays";
-import { loadRecommendedRelays } from "@linky-fit/linky-core/utils/recommendedRelays";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
-import {
-  IconButton,
-  ListRow,
-  Row,
-  ScrollView,
-  Sheet,
-  Stack,
-  Text,
-} from "@linky-fit/ui";
+import * as Links from "@linky-fit/linkstr-react";
+import * as Index from "@linky-fit/linky-core/i18n/index";
+import { LANGUAGE_LABEL_KEYS } from "@linky-fit/linky-core/i18n/languageLabels";
+import { reportAppLog } from "@linky-fit/linky-core/inspector";
+import * as LCon from "@linky-fit/linky-core/lib/contacts";
+import * as LM from "@linky-fit/linky-core/lib/misc";
+import { useSetLang, useTranslation } from "@linky-fit/linky-core/react/misc";
+import { platformAtom } from "@linky-fit/linky-core/state/session";
+import * as U from "@linky-fit/linky-core/utils";
+import * as UI from "@linky-fit/ui";
 import { Exit } from "effect";
 import { useContext, useMemo, useState, type ReactNode } from "react";
 import { KeyboardAvoidingView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { COLOR_MODE_PREFERENCES, colorModePreferenceAtom } from "../colorMode";
-import { uploadProfilePicture } from "../files/privateFileUpload";
+import { uploadProfilePicture } from "../files/usePickFiles";
 import { inboundLinks } from "../links/pendingLinks";
-import { linkstrStorage } from "../platform/linkstrStorage";
-import { triggerPasswordManagerSeedSave } from "../platform/seedPasswordSave";
-import {
-  adoptAccountAlone,
-  OnboardingContext,
-  type Onboarding,
-  type ProfileDraft,
-} from "./onboarding";
-
-const LANGUAGE_LABELS = {
-  cs: "czech",
-  de: "german",
-  en: "english",
-  pt: "portuguese",
-  sk: "slovak",
-} as const satisfies Record<Lang, I18nKey>;
-
+import { triggerPasswordManagerSeedSave } from "../platform/device";
+import { linkstrStorage } from "../platform/storage";
+import * as Onboa from "./onboarding";
 export function OnboardingProvider({ children }: { children: ReactNode }) {
-  const registry = useContext(RegistryContext);
+  const registry = useContext(Links.RegistryContext);
   const { lang, t } = useTranslation();
-  const setLinkstrConfig = useAtomSet(linkstrConfigAtom);
-  const { publishProfile, publishStatus } = useLinkstrCommands();
+  const setLinkstrConfig = Links.useAtomSet(Links.linkstrConfigAtom);
+  const { publishProfile, publishStatus } = Links.useLinkstrCommands();
   const [busy, setBusy] = useState(false);
-  const [draft, setDraft] = useState<ProfileDraft | null>(null);
-
-  const onboarding = useMemo<Onboarding>(() => {
+  const [draft, setDraft] = useState<Onboa.ProfileDraft | null>(null);
+  const onboarding = useMemo<Onboa.Onboarding>(() => {
     const ports = () => registry.get(platformAtom);
-    const updateDraft = (u: Partial<ProfileDraft>) =>
+    const updateDraft = (u: Partial<Onboa.ProfileDraft>) =>
       setDraft((cur) => (cur ? { ...cur, ...u } : cur));
     const whileBusy = async <A,>(work: () => Promise<A>): Promise<A> => {
       setBusy(true);
@@ -87,16 +38,18 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         setBusy(false);
       }
     };
-    const publishNewProfile = async (account: ProfileDraft) => {
+    const publishNewProfile = async (account: Onboa.ProfileDraft) => {
       const picture = await uploadProfilePicture(
         account.pictureUrl,
         account.nsec,
       );
       const { kv, config } = ports();
-      const relays = makeNostrRelays(config.nostrRelays).recommendedNostrRelays(
-        loadRecommendedRelays(kv, config.recommendedRelays),
+      const relays = U.makeNostrRelays(
+        config.nostrRelays,
+      ).recommendedNostrRelays(
+        U.loadRecommendedRelays(kv, config.recommendedRelays),
       );
-      const cfg = buildLinkstrConfig({
+      const cfg = LM.buildLinkstrConfig({
         nsec: account.nsec,
         fetchRelays: relays,
         inboxCursors: null,
@@ -107,24 +60,23 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       });
       if (cfg === null) throw new Error(t("onboardingCreateFailed"));
       setLinkstrConfig(cfg);
-      const metadata = newAccountProfile({
+      const metadata = LM.newAccountProfile({
         name: account.name,
         lnAddress: account.lnAddress,
         picture,
       });
       if (Exit.isFailure(await publishProfile(metadata)))
         throw new Error("nostr publish failed");
-      saveCachedProfile(kv, account.npub, metadata, nowSeconds());
+      LCon.saveCachedProfile(kv, account.npub, metadata, U.nowSeconds());
       if (Exit.isSuccess(await publishStatus(new StatusDraft({ content: "" }))))
-        saveCachedStatus(kv, account.npub, "", nowSeconds());
+        LCon.saveCachedStatus(kv, account.npub, "", U.nowSeconds());
     };
-
     return {
       busy,
       draft,
       createAccount: () =>
         whileBusy(async () => {
-          const created = await draftNewAccount(lang);
+          const created = await LM.draftNewAccount(lang);
           setDraft(created ? { ...created, error: null } : null);
           return created !== null;
         }),
@@ -136,7 +88,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         }),
       shuffleAvatar: () =>
         updateDraft({
-          pictureUrl: buildLoreleiAvatarUrl(crypto.randomUUID()),
+          pictureUrl: LCon.buildLoreleiAvatarUrl(crypto.randomUUID()),
           error: null,
         }),
       confirmProfile: () =>
@@ -150,27 +102,29 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
           });
           try {
             await publishNewProfile(draft);
-            const secrets = await identitySecretsFromSlip39(
+            const secrets = await LM.identitySecretsFromSlip39(
               draft.nsec,
               draft.slip39Seed,
             );
             if (secrets === null) throw new Error(t("onboardingCreateFailed"));
-            const adopted = await adoptAccountAlone(ports(), secrets, false);
-            if (adopted._tag === "SecretsUnavailable") {
-              updateDraft({
+            const adopted = await Onboa.adoptAccountAlone(
+              ports(),
+              secrets,
+              false,
+            );
+            if (adopted._tag === "SecretsUnavailable")
+              return updateDraft({
                 error: `${t("secretsUnavailableTitle")}. ${t("secretsUnavailableBody")}`,
               });
-              return;
-            }
             if (adopted._tag === "Adopted")
               ports().kv.setItem(
-                CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY,
+                U.CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY,
                 "1",
               );
             inboundLinks.carryAcrossReload();
             ports().lifecycle.reload();
           } catch (error) {
-            const msg = getUnknownErrorMessage(error, "unknown");
+            const msg = U.getUnknownErrorMessage(error, "unknown");
             reportAppLog({
               tag: "onboarding.createFailed",
               summary: "Creating the account failed",
@@ -181,11 +135,11 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         }),
       restore: (backup) =>
         whileBusy(async () => {
-          const parsed = await parseRestoreInput(backup);
+          const parsed = await LM.parseRestoreInput(backup);
           if (parsed._tag === "Empty") return "empty";
           if (parsed._tag === "Invalid") return "invalid";
           try {
-            const adopted = await adoptAccountAlone(
+            const adopted = await Onboa.adoptAccountAlone(
               ports(),
               parsed.secrets,
               true,
@@ -196,7 +150,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
             reportAppLog({
               tag: "onboarding.restoreFailed",
               summary: "Restoring the account failed",
-              payload: { error: getUnknownErrorMessage(error, "unknown") },
+              payload: { error: U.getUnknownErrorMessage(error, "unknown") },
             });
             return "failed";
           }
@@ -215,21 +169,13 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     setLinkstrConfig,
     t,
   ]);
-
   return (
-    <OnboardingContext.Provider value={onboarding}>
+    <Onboa.OnboardingContext.Provider value={onboarding}>
       {children}
-    </OnboardingContext.Provider>
+    </Onboa.OnboardingContext.Provider>
   );
 }
-
-export function OnboardingStep({
-  onBack,
-  showAppearance = false,
-  busy = false,
-  actions,
-  children,
-}: {
+export function OnboardingStep(p: {
   readonly onBack?: (() => void) | undefined;
   readonly showAppearance?: boolean;
   readonly busy?: boolean;
@@ -240,51 +186,48 @@ export function OnboardingStep({
   const setLang = useSetLang();
   const insets = useSafeAreaInsets();
   const [languagesOpen, setLanguagesOpen] = useState(false);
-  const [preference, setPreference] = useAtom(colorModePreferenceAtom);
+  const [preference, setPreference] = Links.useAtom(colorModePreferenceAtom);
   const appearance = COLOR_MODE_PREFERENCES[preference];
-
+  const ib = (
+    icon: UI.IconName,
+    accessibilityLabel: string,
+    onPress: () => void,
+    disabled?: boolean,
+  ) => (
+    <UI.IconButton
+      icon={icon}
+      size="sm"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      disabled={disabled}
+    />
+  );
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-      <Stack
+      <UI.Stack
         flex={1}
         gap="$none"
         backgroundColor="$background"
         paddingTop={insets.top}
         paddingBottom={insets.bottom}
       >
-        <Row paddingHorizontal="$lg" paddingVertical="$sm" gap="$xs">
-          {onBack ? (
-            <IconButton
-              icon="ChevronLeft"
-              size="sm"
-              accessibilityLabel={t("back")}
-              onPress={onBack}
-              disabled={busy}
-            />
-          ) : null}
-          <Stack flex={1} />
-          <IconButton
-            icon="Languages"
-            size="sm"
-            accessibilityLabel={t("language")}
-            onPress={() => setLanguagesOpen(true)}
-            disabled={busy}
-          />
-          {showAppearance ? (
-            <IconButton
-              icon={appearance.icon}
-              size="sm"
-              accessibilityLabel={`${t("appearance")}: ${t(appearance.label)}`}
-              onPress={() => setPreference(appearance.next)}
-            />
-          ) : null}
-        </Row>
-        <ScrollView
+        <UI.Row paddingHorizontal="$lg" paddingVertical="$sm" gap="$xs">
+          {p.onBack && ib("ChevronLeft", t("back"), p.onBack, p.busy)}
+          <UI.Stack flex={1} />
+          {ib("Languages", t("language"), () => setLanguagesOpen(true), p.busy)}
+          {p.showAppearance &&
+            ib(
+              appearance.icon,
+              `${t("appearance")}: ${t(appearance.label)}`,
+              () => setPreference(appearance.next),
+            )}
+        </UI.Row>
+        <UI.ScrollView
           flex={1}
           contentContainerStyle={{ flexGrow: 1 }}
           keyboardShouldPersistTaps="handled"
         >
-          <Stack
+          <UI.Stack
             flexGrow={1}
             justifyContent="center"
             gap="$xl"
@@ -294,10 +237,10 @@ export function OnboardingStep({
             maxWidth="$sheetWidth"
             alignSelf="center"
           >
-            {children}
-          </Stack>
-        </ScrollView>
-        <Stack
+            {p.children}
+          </UI.Stack>
+        </UI.ScrollView>
+        <UI.Stack
           gap="$sm"
           paddingHorizontal="$xl"
           paddingTop="$xs"
@@ -306,48 +249,44 @@ export function OnboardingStep({
           maxWidth="$sheetWidth"
           alignSelf="center"
         >
-          {actions}
-        </Stack>
-        <Sheet
+          {p.actions}
+        </UI.Stack>
+        <UI.Sheet
           open={languagesOpen}
           onOpenChange={setLanguagesOpen}
           title={t("language")}
         >
-          {Object.entries(LANGUAGE_LABELS).map(([option, labelKey]) => (
-            <ListRow
+          {Object.entries(LANGUAGE_LABEL_KEYS).map(([option, labelKey]) => (
+            <UI.ListRow
               key={option}
               title={t(labelKey)}
               selected={lang === option}
               chevron={false}
               onPress={() => {
-                if (isLang(option)) setLang(option);
+                if (Index.isLang(option)) setLang(option);
                 setLanguagesOpen(false);
               }}
             />
           ))}
-        </Sheet>
-      </Stack>
+        </UI.Sheet>
+      </UI.Stack>
     </KeyboardAvoidingView>
   );
 }
-
-export function StepHeading({
-  title,
-  hint,
-}: {
+export function StepHeading(p: {
   readonly title: string;
   readonly hint?: string | undefined;
 }) {
   return (
-    <Stack gap="$xs">
-      <Text variant="heading" textAlign="center">
-        {title}
-      </Text>
-      {hint ? (
-        <Text color="$colorMuted" textAlign="center">
-          {hint}
-        </Text>
-      ) : null}
-    </Stack>
+    <UI.Stack gap="$xs">
+      <UI.Text variant="heading" textAlign="center">
+        {p.title}
+      </UI.Text>
+      {p.hint && (
+        <UI.Text color="$colorMuted" textAlign="center">
+          {p.hint}
+        </UI.Text>
+      )}
+    </UI.Stack>
   );
 }

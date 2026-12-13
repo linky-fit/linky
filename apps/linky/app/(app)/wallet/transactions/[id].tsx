@@ -1,1 +1,1 @@
-export { TransactionScreen as default } from "../../../../src/wallet/TransactionScreen";
+export { TransactionScreen as default } from "../../../../src/wallet/screens";

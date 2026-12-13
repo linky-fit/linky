@@ -1,23 +1,26 @@
 import { KeyValueStore } from "@linky-fit/linkshu";
-import {
-  makeIdentitySecrets,
-  wipeLinkshuSeedBoundState,
-} from "@linky-fit/linky-core/platform/identitySecrets";
-import type {
-  PlatformPorts,
-  WalletPort,
-} from "@linky-fit/linky-core/platform/ports";
-import { makeStorageKeyValueStore } from "@linky-fit/linky-core/platform/storageKeyValueStore";
+import * as Plat from "@linky-fit/linky-core/platform";
 import { Layer } from "effect";
 import { getLocales } from "expo-localization";
 import * as Network from "expo-network";
 import { appConfig } from "./config";
-import { deviceKv, deviceStorage } from "./deviceStorage.native";
-import { makeNativeSecrets } from "./nativeSecrets";
-import { restartApp } from "./restart";
-import { deviceSecureStore } from "./secureStore.native";
-import { makeTabLock, makeWalletWork } from "./walletWork";
-
+import { restartApp } from "./device.native";
+import {
+  finishPendingSignOut,
+  isSignOutPending,
+  wipeDeviceData,
+} from "./deviceData.native";
+import {
+  deviceKv,
+  deviceSecureStore,
+  deviceStorage,
+} from "./nativeLowLevel.native";
+import {
+  makeNativeSecrets,
+  makeTabLock,
+  makeWalletWork,
+} from "./platformShared";
+export { finishPendingSignOut, isSignOutPending, wipeDeviceData };
 const watchConnection = (): (() => boolean) => {
   let connected: boolean | undefined;
   const update = (s: Network.NetworkState) => {
@@ -27,12 +30,11 @@ const watchConnection = (): (() => boolean) => {
   void Network.getNetworkStateAsync().then(update, () => {});
   return () => connected !== false;
 };
-
-export const makePlatformPorts = (): PlatformPorts => {
+export const makePlatformPorts = (): Plat.PlatformPorts => {
   const walletWork = makeWalletWork(restartApp);
-  const wallet: WalletPort = {
+  const wallet: Plat.WalletPort = {
     keyValueStore: Layer.sync(KeyValueStore, () =>
-      makeStorageKeyValueStore({
+      Plat.makeStorageKeyValueStore({
         storage: deviceStorage,
         acquireGuard: walletWork.acquireWalletWorkGuard,
       }),
@@ -43,10 +45,10 @@ export const makePlatformPorts = (): PlatformPorts => {
     kv: deviceKv,
     secrets: {
       read: secrets.read,
-      ...makeIdentitySecrets({
+      ...Plat.makeIdentitySecrets({
         store: secrets.store,
         kv: deviceKv,
-        wipeSeedBoundState: (m) => wipeLinkshuSeedBoundState(wallet, m),
+        wipeSeedBoundState: (m) => Plat.wipeLinkshuSeedBoundState(wallet, m),
       }),
     },
     config: appConfig,

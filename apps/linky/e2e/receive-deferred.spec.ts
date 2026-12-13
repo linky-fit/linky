@@ -4,8 +4,6 @@ import {
   mintUrl,
 } from "../../../packages/linkshu/tests/integration/helpers";
 import * as h from "./helpers";
-import { isNostrRelay } from "./helpers/stack";
-
 const cutMint = (ctx: BrowserContext) =>
   ctx.route(`${mintUrl}/**`, (r) => r.abort("connectionrefused"));
 const mintChoice = (p: Page) =>
@@ -23,7 +21,6 @@ const discard = async (p: Page, warn = false) => {
   await dlg.getByRole("button", { name: "Discard" }).click();
   if (warn) await h.cnt(dlg, 0);
 };
-
 h.test(
   "a token waiting for its mint can be discarded, and another resumes when the mint answers",
   async ({ bootAccount: boot }) => {
@@ -87,7 +84,6 @@ h.test(
     await h.cnt(mintChoice(p).getByTestId("mint-pending"), 0);
   },
 );
-
 h.test(
   "a token discarded on one device stays discarded when another device replays its message",
   async ({ bootAccount: boot }) => {
@@ -106,7 +102,7 @@ h.test(
     const r = await boot("B again", {
       identity: b.identity,
       setup: async (p, ctx) => {
-        await ctx.routeWebSocket(isNostrRelay, (ws) => {
+        await ctx.routeWebSocket(h.isNostrRelay, (ws) => {
           const srv = ws.connectToServer();
           ws.onMessage((m) =>
             held === null ? srv.send(m) : held.push(() => srv.send(m)),

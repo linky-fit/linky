@@ -1,245 +1,147 @@
-import {
-  linkstrConfigAtom,
-  useAtomSet,
-  useAtomSuspense,
-  useAtomValue,
-} from "@linky-fit/linkstr-react";
-import { diagnosticsEnabled } from "@linky-fit/linky-core/diagnostics/diagnosticsLog";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
-import { buildLinkstrConfig } from "@linky-fit/linky-core/lib/linkstrConfig";
-import type {
-  KeyValuePort,
-  PlatformPorts,
-} from "@linky-fit/linky-core/platform/ports";
-import { useContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
-import { useProfileCache } from "@linky-fit/linky-core/react/contacts/useProfileCache";
-import { useConversationArchiveMigration } from "@linky-fit/linky-core/react/migrations/useConversationArchiveMigration";
-import {
-  useLaneToShardMigration,
-  type LaneMigrationPlatform,
-} from "@linky-fit/linky-core/react/migrations/useLaneToShardMigration";
-import { useLegacyLocalMessagesImport } from "@linky-fit/linky-core/react/migrations/useLegacyLocalMessagesImport";
-import { useOfflinePaymentQueueDrain } from "@linky-fit/linky-core/react/migrations/useOfflinePaymentQueueDrain";
-import { useUnknownSenderOverlayMigration } from "@linky-fit/linky-core/react/migrations/useUnknownSenderOverlayMigration";
-import { useOwnLightningAddressClaimDriver } from "@linky-fit/linky-core/react/profile/ownAddressClaim";
-import { useOwnProfileFromWatch } from "@linky-fit/linky-core/react/profile/useOwnProfileFromWatch";
-import { useLinkstrProfileSync } from "@linky-fit/linky-core/react/useLinkstrProfileSync";
-import {
-  useAccountHydrated,
-  useContactsRepository,
-  useInboxCursorsRepository,
-  useUnknownSendersRepository,
-} from "@linky-fit/linky-core/react/useLinksync";
-import { useMuteListSync } from "@linky-fit/linky-core/react/useMuteListSync";
-import { useStatusToasts } from "@linky-fit/linky-core/react/useStatusToasts";
-import { useSyncedNostrIdentityToAdopt } from "@linky-fit/linky-core/react/useSyncedNostrIdentity";
-import { useTopDownTilt } from "@linky-fit/linky-core/react/useTopDownTilt";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { profileCacheAtom } from "@linky-fit/linky-core/state/contacts/profiles";
-import {
-  contactRowsAtom,
-  contactsAtom,
-  conversationRowsAtom,
-} from "@linky-fit/linky-core/state/contacts/readModel";
-import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
-import {
-  localMessagesAtom,
-  messageRowsAtom,
-} from "@linky-fit/linky-core/state/messages/readModel";
-import { nostrRelayUrlsAtom } from "@linky-fit/linky-core/state/messages/relays";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { evoluAtom } from "@linky-fit/linky-core/state/session/evolu";
-import {
-  currentNpubAtom,
-  currentNsecAtom,
-  currentPubkeyAtom,
-  sessionAtom,
-  sessionSecrets,
-} from "@linky-fit/linky-core/state/session/session";
-import { appOwnerIdAtom } from "@linky-fit/linky-core/state/session/store";
-import { showProfileQrOnTiltAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
-import {
-  displayPrefsAtom,
-  fiatRatesAtom,
-} from "@linky-fit/linky-core/state/shell/displayPrefs";
-import { profileShareOverlayOpenAtom } from "@linky-fit/linky-core/state/shell/overlays";
-import {
-  paidOverlayAtom,
-  paidOverlayCommandsAtom,
-  type PaidOverlay,
-} from "@linky-fit/linky-core/state/shell/paidOverlay";
-import { scanIsOpenAtom } from "@linky-fit/linky-core/state/shell/scan";
-import {
-  toastCommandsAtom,
-  toastsAtom,
-} from "@linky-fit/linky-core/state/shell/toasts";
-import { NOSTR_SLIP39_SEED_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
-import { formatDisplayAmountParts } from "@linky-fit/linky-core/utils/displayAmounts";
-import {
-  LoadingState,
-  PaymentBanner,
-  Screen,
-  Text,
-  Toast,
-  ToastStack,
-} from "@linky-fit/ui";
-import { Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
-import {
-  identityChangeAbandoned,
-  stopBeaconBeforeIdentityChange,
-} from "../beacon/identityChange";
+import * as Links from "@linky-fit/linkstr-react";
+import { diagnosticsEnabled } from "@linky-fit/linky-core/diagnostics";
+import { reportAppLog } from "@linky-fit/linky-core/inspector";
+import { contactPictureUrl } from "@linky-fit/linky-core/lib/contacts";
+import { buildLinkstrConfig } from "@linky-fit/linky-core/lib/misc";
+import type * as Plat from "@linky-fit/linky-core/platform";
+import * as RCon from "@linky-fit/linky-core/react/contacts";
+import * as R from "@linky-fit/linky-core/react/misc";
+import * as RPro from "@linky-fit/linky-core/react/profile";
+import * as RSet from "@linky-fit/linky-core/react/settings";
+import * as SCon from "@linky-fit/linky-core/state/contacts";
+import * as SMsg from "@linky-fit/linky-core/state/messages";
+import * as SS from "@linky-fit/linky-core/state/session";
+import * as SSh from "@linky-fit/linky-core/state/shell";
+import * as U from "@linky-fit/linky-core/utils";
+import * as UI from "@linky-fit/ui";
+import * as React from "react";
+import * as BId from "../beacon/identityChange";
 import { MessagesSync } from "../chat/MessagesSync";
-import { ListingsSync } from "../collaboration/ListingsSync";
-import { useDiagnosticsState } from "../diagnostics/useDiagnosticsState";
-import { useInspectorPrefs } from "../inspector/appInspector";
+import { ListingsSync } from "../collaboration/screens";
+import { useDiagnosticsState } from "../diagnostics/diagnostics";
+import { useInspectorPrefs } from "../inspector/inspector";
 import { LinkstrInspectorBridge } from "../inspector/InspectorScreens";
-import { useCurrentRoute, useReadCurrentRoute } from "../navigation/navigate";
-import { linkstrStorage } from "../platform/linkstrStorage";
-import {
-  subscribeGravityY,
-  useMotionSensorsAllowed,
-} from "../platform/motionSensors";
-import { withTabLock } from "../platform/tabLock";
+import * as Nav from "../navigation/navigate";
+import * as Dev from "../platform/device";
+import { linkstrStorage, withTabLock } from "../platform/storage";
 import { finishedIdentitySwitchAtom } from "../settings/identity/pendingIdentitySync";
-import { RelaySync } from "../settings/RelaySync";
+import { RelaySync } from "../settings/screens";
 import { adoptSyncedIdentity } from "./adoptSyncedIdentity";
-import { useNetworkReady } from "./useNetworkReady";
-
-const memoryKv = (): KeyValuePort => {
+import { useNetworkReady } from "./shellHooks";
+const { useAtomValue: useV } = Links;
+const memoryKv = (): Plat.KeyValuePort => {
   const m = new Map<string, string>();
   return {
     getItem: (k) => m.get(k) ?? null,
     setItem: (k, v) => void m.set(k, v),
     removeItem: (k) => void m.delete(k),
     keys: () => [...m.keys()],
-    trySetItem: (k, v) => {
-      m.set(k, v);
-      return true;
-    },
+    trySetItem: (k, v) => (m.set(k, v), true),
   };
 };
-
-function ProfileSync({ enabled }: { readonly enabled: boolean }) {
-  const { kv } = useAtomValue(platformAtom);
-  const npub = useAtomValue(currentNpubAtom);
-  const { cache, setMetadataByNpub, setPictureByNpub, setStatusByNpub } =
-    useProfileCache();
-  useLinkstrProfileSync({
+function ProfileSync({ enabled }: { enabled: boolean }) {
+  const { kv } = useV(SS.platformAtom);
+  const currentNpub = useV(SS.currentNpubAtom);
+  const p = RCon.useProfileCache();
+  R.useLinkstrProfileSync({
     avatarCache: null,
     kv,
-    contacts: useContacts(),
-    contactsRepository: useContactsRepository(),
-    currentNpub: npub,
+    contacts: RCon.useContacts(),
+    contactsRepository: R.useContactsRepository(),
+    currentNpub,
     enabled,
-    routeKind: useCurrentRoute()?.kind ?? "",
-    setNostrMetadataByNpub: setMetadataByNpub,
-    setNostrPictureByNpub: setPictureByNpub,
-    setNostrStatusByNpub: setStatusByNpub,
+    routeKind: Nav.useCurrentRoute()?.kind ?? "",
+    setNostrMetadataByNpub: p.setMetadataByNpub,
+    setNostrPictureByNpub: p.setPictureByNpub,
+    setNostrStatusByNpub: p.setStatusByNpub,
   });
-  useOwnProfileFromWatch({
-    currentNpub: npub,
-    metadataByNpub: cache.metadataByNpub,
-    pictureByNpub: cache.pictureByNpub,
-    statusByNpub: cache.statusByNpub,
-  });
+  RPro.useOwnProfileFromWatch({ currentNpub, ...p.cache });
   return null;
 }
-
 export function PeopleSync() {
-  const { kv, config } = useAtomValue(platformAtom);
-  const nsec = useAtomValue(currentNsecAtom);
-  const pubkey = useAtomValue(currentPubkeyAtom);
-  const relayUrls = useAtomValue(nostrRelayUrlsAtom);
-  const inboxCursors = useInboxCursorsRepository();
-  const setLinkstrConfig = useAtomSet(linkstrConfigAtom);
-  const inspecting = useInspectorPrefs().emitting || diagnosticsEnabled();
-  const hydrated = useAccountHydrated();
-  const identityToAdopt = useSyncedNostrIdentityToAdopt(nsec ?? "");
-  const network = useNetworkReady();
-  const enabled =
-    Boolean(nsec) && hydrated && identityToAdopt === null && network.ready;
-  const memoryOnly = useAtomValue(evoluAtom)?.memoryOnly === true;
-  const handledWraps = useMemo(
-    () => (memoryOnly ? memoryKv() : kv),
-    [kv, memoryOnly],
-  );
-
-  useEffect(() => {
-    setLinkstrConfig(
+  const { kv, config } = useV(SS.platformAtom);
+  const nsec = useV(SS.currentNsecAtom);
+  const pubkey = useV(SS.currentPubkeyAtom);
+  const fetchRelays = useV(SMsg.nostrRelayUrlsAtom);
+  const inboxCursors = R.useInboxCursorsRepository();
+  const setConfig = Links.useAtomSet(Links.linkstrConfigAtom);
+  const inspector = useInspectorPrefs().emitting || diagnosticsEnabled();
+  const hydrated = R.useAccountHydrated();
+  const toAdopt = R.useSyncedNostrIdentityToAdopt(nsec ?? "");
+  const net = useNetworkReady();
+  const enabled = Boolean(nsec) && hydrated && !toAdopt && net.ready;
+  const mem = useV(SS.evoluAtom)?.memoryOnly === true;
+  const handledWraps = React.useMemo(() => (mem ? memoryKv() : kv), [kv, mem]);
+  const { nostrRelays } = config;
+  React.useEffect(() => {
+    setConfig(
       buildLinkstrConfig({
         nsec,
-        fetchRelays: relayUrls,
+        fetchRelays,
         inboxCursors,
         storage: linkstrStorage,
-        nostrRelays: config.nostrRelays,
-        inspector: inspecting,
+        nostrRelays,
+        inspector,
         handledWraps,
       }),
     );
   }, [
-    config.nostrRelays,
+    nostrRelays,
     handledWraps,
     inboxCursors,
-    inspecting,
+    inspector,
     nsec,
-    relayUrls,
-    setLinkstrConfig,
+    fetchRelays,
+    setConfig,
   ]);
-
-  const { muteListSynced, startSyncSettled } = useMuteListSync({
-    enabled,
-    pubkey,
-    retryKey: network.readyCount,
-  });
-  useOwnLightningAddressClaimDriver(enabled);
+  const mute = R.useMuteListSync({ enabled, pubkey, retryKey: net.readyCount });
+  RPro.useOwnLightningAddressClaimDriver(enabled);
   return (
     <>
       <ProfileSync enabled={enabled} />
       <RelaySync networkEnabled={enabled} />
       <LinkstrInspectorBridge />
-      <Suspense fallback={null}>
+      <React.Suspense fallback={null}>
         <MessagesSync
           networkEnabled={enabled}
-          muteListSynced={muteListSynced}
+          muteListSynced={mute.muteListSynced}
         />
-      </Suspense>
-      <Suspense fallback={null}>
+      </React.Suspense>
+      <React.Suspense fallback={null}>
         <ListingsSync
           networkEnabled={enabled}
-          muteListSettled={startSyncSettled}
+          muteListSettled={mute.startSyncSettled}
         />
-      </Suspense>
+      </React.Suspense>
     </>
   );
 }
-
 export function MigrationsSync() {
-  const { kv } = useAtomValue(platformAtom);
-  const { t } = useTranslation();
-  const hydrated = useAccountHydrated();
-  const appOwnerId = useAtomSuspense(appOwnerIdAtom).value;
-  const chatWrites = useAtomSuspense(chatWritesAtom).value;
-  useConversationArchiveMigration({
-    contactRows: useAtomValue(contactRowsAtom),
-    contactsRepository: useContactsRepository(),
-    conversationRows: useAtomValue(conversationRowsAtom),
+  const { kv } = useV(SS.platformAtom);
+  const { t } = R.useTranslation();
+  const hydrated = R.useAccountHydrated();
+  const appOwnerId = Links.useAtomSuspense(SS.appOwnerIdAtom).value;
+  const chatWrites = Links.useAtomSuspense(SMsg.chatWritesAtom).value;
+  RSet.useConversationArchiveMigration({
+    contactRows: useV(SCon.contactRowsAtom),
+    contactsRepository: R.useContactsRepository(),
+    conversationRows: useV(SCon.conversationRowsAtom),
     hydrated,
   });
-  useUnknownSenderOverlayMigration({
+  RSet.useUnknownSenderOverlayMigration({
     appOwnerId,
     hydrated,
     kv,
-    unknownSenders: useUnknownSendersRepository(),
+    unknownSenders: R.useUnknownSendersRepository(),
   });
-  useLegacyLocalMessagesImport({
+  RSet.useLegacyLocalMessagesImport({
     chatWrites,
     hydrated,
     kv,
-    loadedMessageRows: useAtomValue(messageRowsAtom),
-    nostrMessagesLocal: useAtomValue(localMessagesAtom),
+    loadedMessageRows: useV(SMsg.messageRowsAtom),
+    nostrMessagesLocal: useV(SMsg.localMessagesAtom),
   });
-  useOfflinePaymentQueueDrain({
+  RSet.useOfflinePaymentQueueDrain({
     appOwnerId,
     failedNotice: `${t("payFailed")}: ${t("payNetworkError")}`,
     hydrated,
@@ -249,142 +151,121 @@ export function MigrationsSync() {
   });
   return null;
 }
-
-const lanePlatform = ({
-  kv,
-  secrets,
-  wallet,
-}: PlatformPorts): LaneMigrationPlatform => ({
-  keyValueStore: wallet.keyValueStore,
-  kv,
+const lanePlatform = (p: Plat.PlatformPorts): RSet.LaneMigrationPlatform => ({
+  keyValueStore: p.wallet.keyValueStore,
+  kv: p.kv,
   readSlip39Seed: async () => {
-    const seed = await secrets.read(NOSTR_SLIP39_SEED_STORAGE_KEY);
-    return seed._tag === "Found" ? seed.value : null;
+    const s = await p.secrets.read(U.NOSTR_SLIP39_SEED_STORAGE_KEY);
+    return s._tag === "Found" ? s.value : null;
   },
 });
-
-function MigratingDataScreen() {
-  const { t } = useTranslation();
+function MigratingScreen() {
+  const { t } = R.useTranslation();
   return (
-    <Screen flex={1} justifyContent="center" alignItems="center" gap="$lg">
-      <LoadingState label={t("migratingDataTitle")} />
-      <Text color="$colorMuted" textAlign="center">
+    <UI.Screen flex={1} justifyContent="center" alignItems="center" gap="$lg">
+      <UI.LoadingState label={t("migratingDataTitle")} />
+      <UI.Text color="$colorMuted" textAlign="center">
         {t("migratingDataBody")}
-      </Text>
-    </Screen>
+      </UI.Text>
+    </UI.Screen>
   );
 }
-
-function LaneGateInner({ children }: { readonly children: ReactNode }) {
-  const platform = useAtomValue(platformAtom);
-  const migrating = useLaneToShardMigration(
-    useMemo(() => lanePlatform(platform), [platform]),
+function LaneGateInner({ children }: { children: React.ReactNode }) {
+  const p = useV(SS.platformAtom);
+  const migrating = RSet.useLaneToShardMigration(
+    React.useMemo(() => lanePlatform(p), [p]),
   );
   useDiagnosticsState("ui.laneMigrationGate", { migrating });
-  return migrating ? <MigratingDataScreen /> : children;
+  return migrating ? <MigratingScreen /> : children;
 }
-
 export function LaneMigrationGate({
   children,
 }: {
-  readonly children: ReactNode;
+  readonly children: React.ReactNode;
 }) {
   return (
-    <Suspense fallback={<MigratingDataScreen />}>
+    <React.Suspense fallback={<MigratingScreen />}>
       <LaneGateInner>{children}</LaneGateInner>
-    </Suspense>
+    </React.Suspense>
   );
 }
-
 export function SyncedIdentityAdoption() {
-  const { secrets, kv, lifecycle } = useAtomValue(platformAtom);
-  const nsec = sessionSecrets(useAtomValue(sessionAtom))?.nsec ?? "";
-  const identity = useSyncedNostrIdentityToAdopt(nsec);
-  const finishedOwnSwitch = useAtomValue(finishedIdentitySwitchAtom);
-  const attempted = useRef(false);
-  useEffect(() => {
-    if (identity === null || finishedOwnSwitch || attempted.current) return;
-    attempted.current = true;
-    void stopBeaconBeforeIdentityChange(kv).then(async (stopped) => {
-      if (
-        stopped &&
-        !(await adoptSyncedIdentity({ secrets, kv, lifecycle }, identity))
-      )
-        identityChangeAbandoned();
+  const { secrets, kv, lifecycle } = useV(SS.platformAtom);
+  const nsec = SS.sessionSecrets(useV(SS.sessionAtom))?.nsec ?? "";
+  const id = R.useSyncedNostrIdentityToAdopt(nsec);
+  const ownSwitch = useV(finishedIdentitySwitchAtom);
+  const tried = React.useRef(false);
+  React.useEffect(() => {
+    if (!id || ownSwitch || tried.current) return;
+    tried.current = true;
+    void BId.stopBeaconBeforeIdentityChange(kv).then(async (ok) => {
+      if (ok && !(await adoptSyncedIdentity({ secrets, kv, lifecycle }, id)))
+        BId.identityChangeAbandoned();
     });
-  }, [identity, kv, lifecycle, finishedOwnSwitch, secrets]);
+  }, [id, kv, lifecycle, ownSwitch, secrets]);
   return null;
 }
-
-function PaidBanner({ overlay }: { readonly overlay: PaidOverlay }) {
-  const { t } = useTranslation();
-  const { dismissPaid } = useAtomValue(paidOverlayCommandsAtom);
-  const { displayCurrency, lang } = useAtomValue(displayPrefsAtom);
-  const fiatRates = useAtomValue(fiatRatesAtom);
-  const pictureByNpub = useAtomValue(profileCacheAtom).pictureByNpub;
-  const contacts = useAtomValue(contactsAtom);
+function PaidBanner({ overlay }: { overlay: SSh.PaidOverlay }) {
+  const { t } = R.useTranslation();
+  const { dismissPaid } = useV(SSh.paidOverlayCommandsAtom);
+  const { displayCurrency, lang } = useV(SSh.displayPrefsAtom);
+  const fiatRates = useV(SSh.fiatRatesAtom);
+  const pics = useV(SCon.profileCacheAtom).pictureByNpub;
+  const contacts = useV(SCon.contactsAtom);
   const { details, phase, title } = overlay;
   const contact = details?.contact ?? null;
   const npub = contact?.npub ?? null;
   const name =
     (npub ? contacts.find((s) => s.npub === npub)?.name : null) ??
     contact?.name;
-  const direction = details?.direction ?? null;
-  const amount =
-    details?.amountSat != null && details.amountSat > 0
-      ? formatDisplayAmountParts(details.amountSat, {
-          displayCurrency,
-          fiatRates,
-          lang,
-        })
-      : null;
+  const dir = details?.direction ?? null;
+  const sat = details?.amountSat;
+  const amt = sat
+    ? U.formatDisplayAmountParts(sat, { displayCurrency, fiatRates, lang })
+    : null;
   const headline =
     phase === "sending"
       ? t("paidHeadlineSending")
-      : direction === null
+      : !dir
         ? (title ?? t("paid"))
-        : direction === "out"
-          ? t("paidHeadlineSent")
-          : t("paidHeadlineReceived");
+        : t(dir === "out" ? "paidHeadlineSent" : "paidHeadlineReceived");
   return (
-    <PaymentBanner
+    <UI.PaymentBanner
       title={headline}
-      amount={amount ? `${amount.approxPrefix}${amount.amountText}` : undefined}
-      unit={amount?.unitLabel}
+      amount={amt ? `${amt.approxPrefix}${amt.amountText}` : undefined}
+      unit={amt?.unitLabel}
       avatar={
         contact
           ? {
               name: name ?? "",
-              uri: contactPictureUrl(npub, pictureByNpub) ?? undefined,
+              uri: contactPictureUrl(npub, pics) ?? undefined,
             }
           : undefined
       }
-      direction={direction ?? undefined}
+      direction={dir ?? undefined}
       pending={phase === "sending"}
       onDismiss={dismissPaid}
     />
   );
 }
-
 export function PaidOverlayHost() {
-  const overlay = useAtomValue(paidOverlayAtom);
+  const overlay = useV(SSh.paidOverlayAtom);
   return overlay ? <PaidBanner key={overlay.id} overlay={overlay} /> : null;
 }
-
 export function ToastHost() {
-  useStatusToasts();
-  const toasts = useAtomValue(toastsAtom);
-  const { dismissToast } = useAtomValue(toastCommandsAtom);
-  if (toasts.length === 0) return null;
-  const press = (id: string, run: () => void) => () => {
-    dismissToast(id);
-    run();
-  };
+  R.useStatusToasts();
+  const toasts = useV(SSh.toastsAtom);
+  const { dismissToast } = useV(SSh.toastCommandsAtom);
+  if (!toasts.length) return null;
+  const press = (id: string, run: () => void) => () => (
+    dismissToast(id),
+    run()
+  );
   return (
-    <ToastStack>
+    <UI.ToastStack>
       {toasts.map(({ actions, id, message, onClick }) =>
         actions ? (
-          <Toast
+          <UI.Toast
             key={id}
             title={message}
             actions={actions.map((a) => ({
@@ -393,31 +274,31 @@ export function ToastHost() {
             }))}
           />
         ) : onClick ? (
-          <Toast key={id} title={message} onPress={press(id, onClick)} />
+          <UI.Toast key={id} title={message} onPress={press(id, onClick)} />
         ) : (
-          <Toast key={id} title={message} />
+          <UI.Toast key={id} title={message} />
         ),
       )}
-    </ToastStack>
+    </UI.ToastStack>
   );
 }
-
 export function TiltShareWatcher() {
-  const readCurrentRoute = useReadCurrentRoute();
-  const tiltEnabled = useAtomValue(showProfileQrOnTiltAtom);
-  const scanIsOpen = useAtomValue(scanIsOpenAtom);
-  const sensorsAllowed = useMotionSensorsAllowed();
-  const setOverlayOpen = useAtomSet(profileShareOverlayOpenAtom);
-  useTopDownTilt({
-    enabled: tiltEnabled && !scanIsOpen && sensorsAllowed,
-    subscribeGravityY,
+  const readRoute = Nav.useReadCurrentRoute();
+  const showQrOnTilt = useV(SSh.showProfileQrOnTiltAtom);
+  const scanIsOpen = useV(SSh.scanIsOpenAtom);
+  const motionAllowed = Dev.useMotionSensorsAllowed();
+  const enabled = showQrOnTilt && !scanIsOpen && motionAllowed;
+  const setOpen = Links.useAtomSet(SSh.profileShareOverlayOpenAtom);
+  R.useTopDownTilt({
+    enabled,
+    subscribeGravityY: Dev.subscribeGravityY,
     onChange: (topDown) => {
-      setOverlayOpen(topDown);
+      setOpen(topDown);
       if (topDown)
         reportAppLog({
           tag: "profileShare.tiltOpened",
           summary: "Phone flipped top-down: showing the contact card",
-          payload: { route: readCurrentRoute()?.kind ?? "" },
+          payload: { route: readRoute()?.kind ?? "" },
         });
     },
   });

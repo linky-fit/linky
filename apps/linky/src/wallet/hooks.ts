@@ -1,334 +1,447 @@
-import {
-  mintMoveCovers,
-  type MintMovePlan,
-  type MintUrl,
-  type WalletBalances,
-} from "@linky-fit/linkshu";
-import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
-import { drainLegacyAcceptedCashuToken } from "@linky-fit/linky-core/lib/legacyAcceptedTokenDrain";
-import { useSetStatus } from "@linky-fit/linky-core/react/shell";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import {
-  getLnurlPayAmountRangeError,
-  useLnurlPayPreview,
-} from "@linky-fit/linky-core/react/wallet/useLnurlPayPreview";
-import {
-  useMoveMintFunds,
-  type ConfirmedMintMove,
-} from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
-import type { SaveCashuDestination } from "@linky-fit/linky-core/react/wallet/useSaveCashuFromText";
-import type { ScanDestination } from "@linky-fit/linky-core/react/wallet/useScannedTextHandler";
-import {
-  useWalletBalance,
-  useWalletInventory,
-} from "@linky-fit/linky-core/react/wallet/useWalletInventory";
-import {
-  useWalletTokens as useCoreWalletTokens,
-  type WalletTokensNavigation,
-} from "@linky-fit/linky-core/react/wallet/useWalletTokens";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import {
-  sessionAtom,
-  sessionSecrets,
-} from "@linky-fit/linky-core/state/session/session";
-import * as Bank from "@linky-fit/linky-core/state/wallet/bankPayment";
-import * as CPay from "@linky-fit/linky-core/state/wallet/contactPay";
-import { defaultMintAtom } from "@linky-fit/linky-core/state/wallet/defaultMint";
-import { planDefaultMintMove } from "@linky-fit/linky-core/state/wallet/moveFunds";
-import { onchainSendPrefillAtom } from "@linky-fit/linky-core/state/wallet/onchainTransfers";
-import { recurringPaymentPrefillAtom } from "@linky-fit/linky-core/state/wallet/recurring";
-import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
-import { Atom } from "effect/reactivity";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type Dispatch,
-  type SetStateAction,
-} from "react";
-import { openTab, useNavigate, useTabsAtBottom } from "../navigation/navigate";
+import * as LSH from "@linky-fit/linkshu";
+import * as LR from "@linky-fit/linkstr-react";
+import type { CashuOperationId, OnchainTransferId } from "@linky-fit/linksync";
+import * as LW from "@linky-fit/linky-core/lib/wallet";
+import * as RM from "@linky-fit/linky-core/react/misc";
+import * as RW from "@linky-fit/linky-core/react/wallet";
+import * as Sess from "@linky-fit/linky-core/state/session";
+import * as SW from "@linky-fit/linky-core/state/wallet";
+import * as UI from "@linky-fit/ui";
+import { Atom, type AtomRegistry } from "effect/reactivity";
+import { Redirect, useIsFocused } from "expo-router";
+import * as React from "react";
+import { AppScreen } from "../navigation/AppScreen";
+import * as Nav from "../navigation/navigate";
 import { useLinkshuCommands } from "./useLinkshuCommands";
-
+export { useLinkshuCommands };
+const {
+  createElement: h,
+  useCallback: cb,
+  useContext: ctx,
+  useEffect: eff,
+  useMemo: memo,
+  useRef: ref,
+  useState: st,
+} = React;
+const useV = LR.useAtomValue;
+const useS = LR.useAtomSet;
+type CP<C extends React.ElementType> = React.ComponentProps<C> &
+  React.Attributes;
+type UIKeys = {
+  [K in keyof typeof UI]: (typeof UI)[K] extends React.ElementType ? K : never;
+}[keyof typeof UI];
+type UP<K extends UIKeys> = CP<(typeof UI)[K]>;
+type NC<K extends UIKeys> = Omit<UP<K>, "children">;
+type N = React.ReactNode;
+export type BtnP = Omit<UP<"Button">, "children" | "onPress">;
+export type StackP = UP<"Stack">;
+export const RAW = {
+  autoCapitalize: "none",
+  autoCorrect: false,
+  spellCheck: false,
+} as const;
 export const parsePositiveSat = (raw: string): number => {
   const n = Number.parseInt(raw.trim(), 10);
   return Number.isFinite(n) && n > 0 ? n : 0;
 };
-
 export const useLoadedBalance = () => {
-  const b = useWalletBalance(useAtomValue(platformAtom).config.mainMintUrl);
-  return useWalletInventory().loaded ? b : null;
+  const b = RW.useWalletBalance(useV(Sess.platformAtom).config.mainMintUrl);
+  return RW.useWalletInventory().loaded ? b : null;
 };
-
-export const useWalletCommands = () => {
-  const cmds = useAtomValue(walletCommandsAtom);
-  return cmds && cmds.read;
+export const useWalletCommands = () =>
+  useV(SW.walletCommandsAtom)?.read ?? null;
+export const useHeldWhile = <A>(v: A, held: boolean): A => {
+  const [s, set] = st(v);
+  if (!held && s !== v) set(v);
+  return held ? s : v;
 };
-
-export const useHeldWhile = <A>(value: A, held: boolean): A => {
-  const [shown, setShown] = useState(value);
-  if (!held && shown !== value) setShown(value);
-  return held ? shown : value;
-};
-
-export const useSingleFlight = <A = void>(
-  action: (arg: A) => Promise<void>,
-) => {
-  const running = useRef(false);
-  const [busy, setBusy] = useState(false);
-  const run = useCallback(
-    async (arg: A): Promise<void> => {
-      if (running.current) return;
-      running.current = true;
-      setBusy(true);
+export const useSingleFlight = <A = void>(fn: (arg: A) => Promise<void>) => {
+  const on = ref(false);
+  const [busy, set] = st(false);
+  const run = cb(
+    async (arg: A) => {
+      if (on.current) return;
+      on.current = true;
+      set(true);
       try {
-        await action(arg);
+        await fn(arg);
       } finally {
-        running.current = false;
-        setBusy(false);
+        on.current = false;
+        set(false);
       }
     },
-    [action],
+    [fn],
   );
   return { busy, run };
 };
-
+export const useTick = (active: boolean, ms = 1_000): number => {
+  const [now, set] = st(Date.now);
+  eff(() => {
+    if (!active) return;
+    const id = setInterval(() => set(Date.now()), ms);
+    return () => clearInterval(id);
+  }, [active, ms]);
+  return now;
+};
+export const useObserveAtom = <T extends string>(
+  atom: Atom.Writable<T | null>,
+  id: T | null,
+) => {
+  const foc = useIsFocused();
+  const set = useS(atom);
+  eff(() => {
+    if (!foc || id === null) return;
+    set(id);
+    return () => set((c) => (c === id ? null : c));
+  }, [foc, id, set]);
+};
 export const topupInvoiceRequestAtom = Atom.keepAlive(
   Atom.make<number | null>(null),
 );
-
-export const useForgetTopupInvoiceRequestOffRoute = (routeKind: string) => {
-  const setReq = useAtomSet(topupInvoiceRequestAtom);
-  useEffect(() => {
-    if (routeKind !== "topupInvoice") setReq(null);
-  }, [routeKind, setReq]);
+export const useForgetTopupInvoiceRequestOffRoute = (rk: string) => {
+  const set = useS(topupInvoiceRequestAtom);
+  eff(() => {
+    if (rk !== "topupInvoice") set(null);
+  }, [rk, set]);
 };
-
 // Legacy migration; removal gate in linky-core/src/react/migrations/AGENTS.md
-export const useLegacyAcceptedTokenDrain = (): void => {
-  const { kv } = useAtomValue(platformAtom);
-  const receive = useLinkshuCommands()?.receiveCashuToken ?? null;
-  useEffect(() => {
-    if (receive !== null) void drainLegacyAcceptedCashuToken(kv, receive);
-  }, [kv, receive]);
+export const useLegacyAcceptedTokenDrain = () => {
+  const { kv } = useV(Sess.platformAtom);
+  const rx = useLinkshuCommands()?.receiveCashuToken ?? null;
+  eff(() => {
+    if (rx) void LW.drainLegacyAcceptedCashuToken(kv, rx);
+  }, [kv, rx]);
 };
-
 export const useLnurlTargetPreview = (
   target: string,
-  amountSat: number,
-  setAmount: Dispatch<SetStateAction<string>>,
+  sat: number,
+  setAmt: React.Dispatch<React.SetStateAction<string>>,
 ) => {
-  const { t } = useTranslation();
-  const lnurl = useLnurlPayPreview(
+  const { t } = RM.useTranslation();
+  const ln = RW.useLnurlPayPreview(
     target,
-    useAtomValue(platformAtom).config.lnurlProxyOrigin,
+    useV(Sess.platformAtom).config.lnurlProxyOrigin,
   );
-  useEffect(() => {
-    if (lnurl.fixedAmountSat === null) return;
-    const next = String(lnurl.fixedAmountSat);
-    setAmount((cur) => (cur === next ? cur : next));
-  }, [lnurl.fixedAmountSat, setAmount]);
+  eff(() => {
+    if (ln.fixedAmountSat === null) return;
+    const s = String(ln.fixedAmountSat);
+    setAmt((c) => (c === s ? c : s));
+  }, [ln.fixedAmountSat, setAmt]);
   const rangeError = target
-    ? getLnurlPayAmountRangeError(lnurl.preview, amountSat || Number.NaN, t)
+    ? RW.getLnurlPayAmountRangeError(ln.preview, sat || Number.NaN, t)
     : null;
   return {
-    ...lnurl,
+    ...ln,
     rangeError,
-    commentAllowed: target ? (lnurl.preview?.commentAllowed ?? 0) : 0,
+    commentAllowed: target ? (ln.preview?.commentAllowed ?? 0) : 0,
     blocked:
       Boolean(target) &&
-      (lnurl.loading || lnurl.error !== null || rangeError !== null),
+      (ln.loading || ln.error !== null || rangeError !== null),
   };
 };
-
 export interface MintMoveOffer {
-  readonly move: ConfirmedMintMove;
+  readonly move: RW.ConfirmedMintMove;
   readonly paymentSat?: number;
 }
-
 export const mintMoveOfferAtom = Atom.keepAlive(
   Atom.make<MintMoveOffer | null>(null),
 );
-
-const moveOf = (p: MintMovePlan): ConfirmedMintMove => ({
+const moveOf = (p: LSH.MintMovePlan): RW.ConfirmedMintMove => ({
   sourceMint: p.fromMint,
   targetMint: p.toMint,
   sourceBalance: p.sourceBalance,
   maxFromSource: p.sourceBalance,
   targetBalance: p.targetBalance,
 });
-
 const useMoveCtx = () => ({
-  mainMintUrl: useAtomValue(platformAtom).config.mainMintUrl,
-  defaultMint: useAtomValue(defaultMintAtom),
-  setOffer: useAtomSet(mintMoveOfferAtom),
-  setStatus: useSetStatus(),
-  t: useTranslation().t,
+  main: useV(Sess.platformAtom).config.mainMintUrl,
+  def: useV(SW.defaultMintAtom),
+  setOffer: useS(mintMoveOfferAtom),
+  setStatus: RM.useSetStatus(),
+  t: RM.useTranslation().t,
 });
-
 export const useMintMoveOffer = () => {
-  const { mainMintUrl, defaultMint, setOffer, setStatus, t } = useMoveCtx();
-  const { balances } = useWalletInventory();
-  return useCallback(
-    (payment?: {
-      readonly fromMint: MintUrl;
-      readonly toMint: MintUrl;
-      readonly amountSat: number;
+  const { main, def, setOffer, setStatus, t } = useMoveCtx();
+  const { perMint } = RW.useWalletInventory().balances;
+  return cb(
+    (pay?: {
+      fromMint: LSH.MintUrl;
+      toMint: LSH.MintUrl;
+      amountSat: number;
     }) => {
-      const plan = planDefaultMintMove(
-        balances.perMint,
-        defaultMint,
-        mainMintUrl,
-      );
-      if (plan === null) return setStatus(t("cashuMeltToMainMintUnavailable"));
-      if (
-        payment !== undefined &&
-        (payment.fromMint !== plan.fromMint || payment.toMint !== plan.toMint)
-      )
+      const plan = SW.planDefaultMintMove(perMint, def, main);
+      if (!plan) return setStatus(t("cashuMeltToMainMintUnavailable"));
+      if (pay && (pay.fromMint !== plan.fromMint || pay.toMint !== plan.toMint))
         return setStatus(t("payInsufficient"));
       setOffer({
         move: moveOf(plan),
-        ...(payment === undefined ? {} : { paymentSat: payment.amountSat }),
+        ...(pay ? { paymentSat: pay.amountSat } : {}),
       });
     },
-    [balances.perMint, defaultMint, mainMintUrl, setOffer, setStatus, t],
+    [perMint, def, main, setOffer, setStatus, t],
   );
 };
-
 export const useReplanMintMoveOffer = () => {
-  const { mainMintUrl, defaultMint, setOffer, setStatus, t } = useMoveCtx();
-  const { priceMintMove } = useMoveMintFunds({ exactEstimates: true });
-  return useCallback(
-    async (balances: WalletBalances, paymentSat: number | undefined) => {
-      const close = (msg: string) => {
-        setOffer(null);
-        setStatus(msg);
-      };
-      if (paymentSat !== undefined && paymentSat <= balances.spendable)
+  const { main, def, setOffer, setStatus, t } = useMoveCtx();
+  const { priceMintMove } = RW.useMoveMintFunds({ exactEstimates: true });
+  return cb(
+    async (b: LSH.WalletBalances, paySat: number | undefined) => {
+      const close = (m: string) => (setOffer(null), setStatus(m));
+      if (paySat !== undefined && paySat <= b.spendable)
         return close(t("mintMoveNoLongerNeeded"));
-      const plan = planDefaultMintMove(
-        balances.perMint,
-        defaultMint,
-        mainMintUrl,
-      );
+      const plan = SW.planDefaultMintMove(b.perMint, def, main);
       if (
-        plan === null ||
-        (paymentSat !== undefined &&
-          !mintMoveCovers({
-            plan,
-            amount: paymentSat,
-            spendable: balances.spendable,
-          }))
+        !plan ||
+        (paySat !== undefined &&
+          !LSH.mintMoveCovers({ plan, amount: paySat, spendable: b.spendable }))
       )
         return close(
           t(
-            paymentSat === undefined
+            paySat === undefined
               ? "cashuMeltToMainMintUnavailable"
               : "payInsufficient",
           ),
         );
       const offer: MintMoveOffer = {
         move: moveOf(plan),
-        ...(paymentSat === undefined ? {} : { paymentSat }),
+        ...(paySat === undefined ? {} : { paymentSat: paySat }),
       };
-      const priced = await priceMintMove({
+      const pr = await priceMintMove({
         sourceMint: offer.move.sourceMint,
         targetMint: offer.move.targetMint,
       });
       if (
-        priced._tag === "Estimated" &&
-        (paymentSat === undefined ||
-          (offer.move.targetBalance ?? 0) + priced.estimate.amount >=
-            paymentSat)
+        pr._tag === "Estimated" &&
+        (paySat === undefined ||
+          (offer.move.targetBalance ?? 0) + pr.estimate.amount >= paySat)
       )
         return setOffer(offer);
       close(
-        priced._tag === "Failed"
-          ? `${t("mintMoveEstimateFailed")}: ${priced.detail}`
-          : priced._tag === "Unavailable"
-            ? t("mintMoveUnavailable")
-            : t("payInsufficient"),
+        pr._tag === "Failed"
+          ? `${t("mintMoveEstimateFailed")}: ${pr.detail}`
+          : t(
+              pr._tag === "Unavailable"
+                ? "mintMoveUnavailable"
+                : "payInsufficient",
+            ),
       );
     },
-    [defaultMint, mainMintUrl, priceMintMove, setOffer, setStatus, t],
+    [def, main, priceMintMove, setOffer, setStatus, t],
   );
 };
-
-export const useCanRestoreTokens = (): boolean =>
-  (sessionSecrets(useAtomValue(sessionAtom))?.slip39Seed ?? "").trim() !== "";
-
+export const useCanRestoreTokens = () =>
+  (Sess.sessionSecrets(useV(Sess.sessionAtom))?.slip39Seed ?? "").trim() !== "";
 export const useWalletTokens = () => {
-  const { mainMintUrl } = useAtomValue(platformAtom).config;
-  const { replace } = useNavigate();
-  const tabsAtBottom = useTabsAtBottom();
-  const nav = useMemo<WalletTokensNavigation>(
-    () => ({
-      leaveToWallet: () => openTab("wallet", tabsAtBottom),
-      openToken: (id) =>
-        replace(
-          id === null ? { kind: "cashuTokens" } : { kind: "cashuToken", id },
-        ),
-      openContacts: () => openTab("contacts", tabsAtBottom),
-    }),
-    [replace, tabsAtBottom],
+  const main = useV(Sess.platformAtom).config.mainMintUrl;
+  const { replace } = Nav.useNavigate();
+  const bot = Nav.useTabsAtBottom();
+  return RW.useWalletTokens(
+    memo<RW.WalletTokensNavigation>(
+      () => ({
+        leaveToWallet: () => Nav.openTab("wallet", bot),
+        openToken: (id) =>
+          replace(
+            id === null ? { kind: "cashuTokens" } : { kind: "cashuToken", id },
+          ),
+        openContacts: () => Nav.openTab("contacts", bot),
+      }),
+      [replace, bot],
+    ),
+    main,
   );
-  return useCoreWalletTokens(nav, mainMintUrl);
 };
-
 export const useWalletNavigation = () => {
-  const { openTab, push, replace } = useNavigate();
-  const setLnAddr = useAtomSet(CPay.lnAddressPayTargetAtom);
-  const setLnDraft = useAtomSet(CPay.lnAddressPayAtom);
-  const setLnInv = useAtomSet(CPay.lnInvoicePayTargetAtom);
-  const setBankPayload = useAtomSet(Bank.bankPaymentPayloadAtom);
-  const setBankEdits = useAtomSet(Bank.bankPaymentEditsAtom);
-  const setOnchain = useAtomSet(onchainSendPrefillAtom);
-  const setRecurring = useAtomSet(recurringPaymentPrefillAtom);
-  return useMemo(() => {
+  const { openTab, push, replace } = Nav.useNavigate();
+  const reg = ctx(LR.RegistryContext);
+  return memo(() => {
     const leaveToWallet = () => openTab("wallet");
     return {
       leaveToWallet,
-      afterTokenSaved: (dest: SaveCashuDestination) =>
-        dest === "wallet" ? leaveToWallet() : replace({ kind: "cashuTokens" }),
-      openScanned: (d: ScanDestination) => {
-        if (d.route === "lnAddressPay") {
-          setLnDraft({ amount: "", note: "", contactId: null });
-          setLnAddr(d.lnAddress);
-          return push({ kind: "lnAddressPay" });
-        }
-        if (d.route === "lnInvoicePay") {
-          setLnInv(d.invoice);
-          return push({ kind: "lnInvoicePay" });
-        }
+      afterTokenSaved: (d: RW.SaveCashuDestination) =>
+        d === "wallet" ? leaveToWallet() : replace({ kind: "cashuTokens" }),
+      openScanned: (d: RW.ScanDestination) => {
         if (d.route === "contact") return push({ kind: "contact", id: d.id });
         if (d.route === "profile") return openTab("profile");
-        if (d.route === "bankPayment") {
-          setBankEdits(null);
-          setBankPayload(d.spdPayload);
-          return push({ kind: "bankPayment" });
-        }
-        if (d.route === "onchainSend") {
-          setOnchain({
+        if (d.route === "lnAddressPay") {
+          reg.set(SW.lnAddressPayAtom, {
+            amount: "",
+            note: "",
+            contactId: null,
+          });
+          reg.set(SW.lnAddressPayTargetAtom, d.lnAddress);
+        } else if (d.route === "lnInvoicePay")
+          reg.set(SW.lnInvoicePayTargetAtom, d.invoice);
+        else if (d.route === "bankPayment") {
+          reg.set(SW.bankPaymentEditsAtom, null);
+          reg.set(SW.bankPaymentPayloadAtom, d.spdPayload);
+        } else if (d.route === "onchainSend")
+          reg.set(SW.onchainSendPrefillAtom, {
             payoutAddress: d.payoutAddress,
             amount: d.amount ?? null,
           });
-          return push({ kind: "onchainSend" });
+        else {
+          reg.set(SW.recurringPaymentPrefillAtom, {
+            contactId: d.contactId,
+            amountSat: d.amountSat,
+          });
+          return push({ kind: "recurringPaymentNew" });
         }
-        setRecurring({ contactId: d.contactId, amountSat: d.amountSat });
-        push({ kind: "recurringPaymentNew" });
+        push({ kind: d.route });
       },
     };
-  }, [
-    openTab,
-    push,
-    replace,
-    setBankEdits,
-    setBankPayload,
-    setLnAddr,
-    setLnDraft,
-    setLnInv,
-    setOnchain,
-    setRecurring,
-  ]);
+  }, [openTab, push, reg, replace]);
+};
+export const sub = (s: string, ...vs: readonly string[]) =>
+  vs.reduce((a, v) => a.replace(/\{[^}]+\}/, v), s);
+export const col = (p: StackP | StackP["gap"], ...c: N[]) =>
+  h(UI.Stack, typeof p === "string" ? { gap: p } : p, ...c);
+export const ctr = (gap: StackP["gap"], ...c: N[]) =>
+  h(UI.Stack, { alignItems: "center", gap }, ...c);
+export const row = (p: UP<"Row"> | StackP["gap"], ...c: N[]) =>
+  h(UI.Row, typeof p === "string" ? { gap: p } : p, ...c);
+export const rowC = (gap: StackP["gap"], ...c: N[]) =>
+  h(UI.Row, { alignItems: "center", gap }, ...c);
+export const rowB = (gap: StackP["gap"], ...c: N[]) =>
+  h(
+    UI.Row,
+    { justifyContent: "space-between", alignItems: "center", gap },
+    ...c,
+  );
+export const txt = (s: N, p?: NC<"Text">) => h(UI.Text, p ?? null, s);
+export const cap = (
+  s: N,
+  p?: boolean | (NC<"Text"> & { center?: boolean }),
+) => {
+  const { center, ...r } = typeof p === "boolean" ? { center: p } : (p ?? {});
+  return h(
+    UI.Text,
+    {
+      variant: "caption",
+      color: "$colorMuted",
+      ...(center ? { textAlign: "center" as const } : {}),
+      ...r,
+    },
+    s,
+  );
+};
+export const muted = (s: N, p?: NC<"Text">) =>
+  h(UI.Text, { color: "$colorMuted", ...p }, s);
+const bp = (p?: BtnP | string): BtnP | undefined =>
+  typeof p === "string" ? { testID: p } : p;
+export const btn = (l: N, fn: () => unknown, p?: BtnP | string) =>
+  h(UI.Button, { onPress: () => void fn(), ...bp(p) }, l);
+export const sbtn = (l: N, fn: () => unknown, p?: BtnP | string) =>
+  btn(l, fn, { variant: "secondary", ...bp(p) });
+export const gbtn = (l: N, fn: () => unknown, p?: BtnP | string) =>
+  btn(l, fn, { variant: "ghost", size: "sm", ...bp(p) });
+export const ibtn = (
+  icon: UI.IconName,
+  l: string,
+  fn: () => unknown,
+  p?: Omit<UP<"IconButton">, "icon" | "accessibilityLabel" | "onPress">,
+) =>
+  h(UI.IconButton, {
+    icon,
+    accessibilityLabel: l,
+    onPress: () => void fn(),
+    ...p,
+  });
+export const lr = (
+  title: UP<"ListRow">["title"],
+  p?: Omit<UP<"ListRow">, "title">,
+) => h(UI.ListRow, { title, ...p });
+export const kv = (
+  title: string,
+  value: string,
+  testID?: string,
+  icon?: UI.IconName,
+) => h(UI.ListRow, { key: title, title, value, testID, icon });
+export const pill = (
+  label: string,
+  tone?: UI.PillProps["tone"],
+  p?: Omit<UI.PillProps, "label" | "tone">,
+) => h(UI.Pill, { size: "sm", label, tone, ...p });
+export const notice = (
+  title: string,
+  tone: UI.NoticeProps["tone"] = "danger",
+  p?: Omit<UP<"Notice">, "title" | "tone">,
+) => h(UI.Notice, { tone, title, ...p });
+export const empty = (title: string, p?: Omit<UP<"EmptyState">, "title">) =>
+  h(UI.EmptyState, { title, ...p });
+export const loading = (label: string) => h(UI.LoadingState, { label });
+export const sec = (p: NC<"Section"> | string | undefined, ...c: N[]) =>
+  h(UI.Section, { ...(typeof p === "string" ? { title: p } : p), children: c });
+export const field = (
+  label: string,
+  value: string,
+  onChangeText: (v: string) => void,
+  p?: Omit<UP<"TextField">, "label" | "value" | "onChangeText">,
+) => h(UI.TextField, { label, value, onChangeText, ...p });
+export const dlg = (
+  p: Omit<UP<"Dialog">, "open" | "onOpenChange"> & {
+    open?: boolean;
+    off: () => void;
+  },
+) =>
+  h(UI.Dialog, {
+    open: p.open ?? true,
+    onOpenChange: (o: boolean) => !o && p.off(),
+    ...p,
+  });
+export const redirectUp = (r: Nav.Route | null, fb: Nav.Route) =>
+  h(Redirect, { href: Nav.routePath((r && Nav.upOf(r)) ?? fb) });
+export const itemScreen = (
+  r: Nav.Route | null,
+  fb: Nav.Route,
+  nf: boolean,
+  body: N | null,
+  lbl: string,
+  sp?: Omit<CP<typeof AppScreen>, "route" | "children">,
+) =>
+  !r || nf
+    ? redirectUp(r, fb)
+    : h(AppScreen, { route: r, ...sp, children: body ?? loading(lbl) });
+const settled = () => {};
+let prev: Promise<void> = Promise.resolve();
+// Serialize operator deliveries so a slower read cannot overwrite a newer revision.
+export const applyOnchainOperatorUpdate: typeof LW.applyOnchainTransferAppMessage =
+  (ev, c) => {
+    const next = prev.then(() => LW.applyOnchainTransferAppMessage(ev, c));
+    prev = next.then(settled, settled);
+    return next;
+  };
+export const openOnchainTransferIdAtom = Atom.keepAlive(
+  Atom.make<OnchainTransferId | null>(null),
+);
+export const useObserveOpenTransfer = (id: OnchainTransferId | null) =>
+  useObserveAtom(openOnchainTransferIdAtom, id);
+export const useOnchainCommands = () => {
+  const { push, replace } = Nav.useNavigate();
+  return RW.useOnchainTransferCommands(
+    useV(Sess.platformAtom).config.onchainOperator,
+    memo(
+      () => ({
+        openChat: (id) => push({ kind: "chat", id }),
+        openTransfer: (id) => replace({ kind: "onchainTransfer", id }),
+        rememberPaidSends: true,
+      }),
+      [push, replace],
+    ),
+  );
+};
+export const tokenSendsInFlightAtom = Atom.keepAlive(
+  Atom.make<ReadonlyArray<CashuOperationId>>([]),
+);
+export const sendIssuedTokenOnce = async (
+  reg: AtomRegistry.AtomRegistry,
+  id: CashuOperationId,
+  send: () => Promise<void>,
+) => {
+  if (reg.get(tokenSendsInFlightAtom).includes(id)) return;
+  reg.update(tokenSendsInFlightAtom, (ids) => [...ids, id]);
+  try {
+    await send();
+  } finally {
+    reg.update(tokenSendsInFlightAtom, (ids) => ids.filter((x) => x !== id));
+  }
 };

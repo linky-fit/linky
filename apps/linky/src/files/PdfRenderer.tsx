@@ -1,22 +1,15 @@
+import { useLatest } from "@linky-fit/linky-core/react/misc";
 import { useEffect } from "react";
-import { useLatest } from "@linky-fit/linky-core/react/useLatest";
-import {
-  renderPdfPages,
-  revokePdfPages,
-  type RenderedPdfPage,
-} from "../platform/pdfPreview.web";
-
+import * as Brows from "../platform/browserMedia.web";
 export interface PdfRendererProps {
   readonly dataUri: string;
   readonly maxPages?: number | undefined;
   readonly targetWidth: number;
-  readonly onRendered: (pages: ReadonlyArray<RenderedPdfPage>) => void;
+  readonly onRendered: (pages: ReadonlyArray<Brows.RenderedPdfPage>) => void;
   readonly onFailed: () => void;
 }
-
-const startWorker = () =>
+const port = () =>
   new Worker(new URL("./pdf.worker.ts", import.meta.url), { type: "module" });
-
 export function PdfRenderer({
   dataUri,
   maxPages,
@@ -24,33 +17,31 @@ export function PdfRenderer({
   onRendered,
   onFailed,
 }: PdfRendererProps) {
-  const callbacks = useLatest({ onRendered, onFailed });
+  const cb = useLatest({ onRendered, onFailed });
   useEffect(() => {
     let cancelled = false;
-    let rendered: RenderedPdfPage[] = [];
+    let rendered: Brows.RenderedPdfPage[] = [];
     void fetch(dataUri)
       .then((r) => r.blob())
-      .then((blob) =>
-        renderPdfPages(blob, {
+      .then((b) =>
+        Brows.renderPdfPages(b, {
           targetWidth,
-          worker: { port: startWorker },
+          worker: { port },
           ...(maxPages === undefined ? {} : { maxPages }),
         }),
       )
       .then(
         (pages) => {
           rendered = pages;
-          if (cancelled) revokePdfPages(pages);
-          else callbacks.current.onRendered(pages);
+          if (cancelled) Brows.revokePdfPages(pages);
+          else cb.current.onRendered(pages);
         },
-        () => {
-          if (!cancelled) callbacks.current.onFailed();
-        },
+        () => !cancelled && cb.current.onFailed(),
       );
     return () => {
       cancelled = true;
-      revokePdfPages(rendered);
+      Brows.revokePdfPages(rendered);
     };
-  }, [callbacks, dataUri, maxPages, targetWidth]);
+  }, [cb, dataUri, maxPages, targetWidth]);
   return null;
 }

@@ -1,15 +1,12 @@
 import { expect, type Page } from "@playwright/test";
 import { mintUrl } from "../../../packages/linkshu/tests/integration/helpers";
 import * as h from "./helpers";
-import { EVOLU_RELAY_URL } from "./helpers/stack";
-
 declare global {
   interface Window {
     __receiveStatuses?: string[];
   }
 }
 const SATS = [10, 7, 5] as const;
-
 h.test(
   "a seed restore does not re-accept chat tokens the old device received",
   async ({ bootAccount: boot }) => {
@@ -60,7 +57,7 @@ h.test(
             "e2e.evolu-released",
             {
               "linky.evoluServers.disabled.v1": JSON.stringify([
-                EVOLU_RELAY_URL,
+                h.EVOLU_RELAY_URL,
               ]),
             },
             false,

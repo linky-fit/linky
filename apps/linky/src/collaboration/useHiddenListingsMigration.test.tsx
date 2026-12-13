@@ -1,14 +1,13 @@
 import { encodeNpub, Pubkey } from "@linky-fit/linkstr";
 import * as LS from "@linky-fit/linksync";
-import { LOCAL_HIDDEN_LISTINGS_KEY } from "@linky-fit/linky-core/lib/hiddenListingsMigration";
-import { useHiddenListingsMigration } from "@linky-fit/linky-core/react/collaboration/useHiddenListingsMigration";
-import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
+import { LOCAL_HIDDEN_LISTINGS_KEY } from "@linky-fit/linky-core/lib/migrations";
+import { useHiddenListingsMigration } from "@linky-fit/linky-core/react/collaboration";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/index";
 import { Effect } from "effect";
 import { act } from "react";
 import { afterEach, expect, it } from "vitest";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 import { localStorageKv } from "../platform/browserStorage.web";
-
 const A = Pubkey.make(
   "32e1827635450ebb3c5a7d12c1f8e7b2b514439ac10a67eef3d9fd9c5c68e245",
 );
@@ -17,7 +16,6 @@ const S = Pubkey.make(
 );
 const run = Effect.runPromise;
 afterEach(() => localStorage.clear());
-
 it("moves the hides into the table without hiding again what another device showed", async () => {
   const { store } = makeTestLinkyStore();
   const contacts = LS.makeContactsRepository(store);

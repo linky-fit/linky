@@ -1,25 +1,16 @@
 // @vitest-environment jsdom
 import { BankOfferId } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
-import { wipeLinkshuSeedBoundState } from "@linky-fit/linky-core/platform/identitySecrets";
-import type { SyncStorage } from "@linky-fit/linky-core/platform/storageKeyValueStore";
+import {
+  type SyncStorage,
+  wipeLinkshuSeedBoundState,
+} from "@linky-fit/linky-core/platform";
 import { Effect } from "effect";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { testPlatformPorts } from "../../test/webAppRegistry";
-import {
-  markBankPaymentOfferBankDetailsDelivered as deliverWeb,
-  readBankPaymentOfferSpdRecord as readWeb,
-  rememberBankPaymentOfferSpdPayload as saveWeb,
-  reserveBankPaymentOfferBankDetails as pinWeb,
-} from "./browserBankPaymentOfferStorage.web";
-import { makeKvBankPaymentOfferStorage } from "./kvBankPaymentOfferStorage";
-import { migrateLegacyCashuLocalState as migrateCashu } from "./linkshuStorageMigration.web";
-import {
-  makeLocalStorageKeyValueStore as makeStore,
-  type LeaseLocks,
-} from "./linkshuStore.web";
-
+import * as Brows from "./browserStorage.web";
+import { makeKvBankPaymentOfferStorage } from "./platformShared";
 const NOW = 1_700_000_000;
 const SPD = "SPD*1.0*ACC:CZ6508000000192000145399";
 const o1 = BankOfferId.make("offer-1");
@@ -35,35 +26,45 @@ const fullLocks = {
   query: async () => ({ held: [], pending: [] }),
   request: async (_n: string, cb: () => unknown) => cb(),
 };
-
 beforeEach(() => {
   localStorage.clear();
   vi.stubGlobal("indexedDB", new IDBFactory());
   setLocks(fullLocks);
 });
 afterEach(() => (vi.useRealTimers(), vi.unstubAllGlobals()));
-
 describe("bank payment offer storage (browser & kv)", () => {
   it("pins once per offer, checks owner/locks/write failures, migrates legacy, and serializes kv locks", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW * 1000);
-    const rd = (id = o1) => readWeb({ offerId: id, ownerPubkey: oA });
+    const rd = (id = o1) =>
+      Brows.readBankPaymentOfferSpdRecord({ offerId: id, ownerPubkey: oA });
     const pin = (peer = pB, ownerPubkey: string = oA) =>
-      pinWeb({ offerId: o1, ownerPubkey, peer });
-
-    await saveWeb({ offerId: o1, ownerPubkey: oA, spdPayload: SPD });
+      Brows.reserveBankPaymentOfferBankDetails({
+        offerId: o1,
+        ownerPubkey,
+        peer,
+      });
+    await Brows.rememberBankPaymentOfferSpdPayload({
+      offerId: o1,
+      ownerPubkey: oA,
+      spdPayload: SPD,
+    });
     expect(await pin()).toBe(true);
     expect((await rd())?.pin).toEqual({ delivered: false, peer: pB });
     expect(await pin(pC)).toBe(false);
-    await deliverWeb({ offerId: o1, peer: pC });
+    await Brows.markBankPaymentOfferBankDetailsDelivered({
+      offerId: o1,
+      peer: pC,
+    });
     expect((await rd())?.pin?.delivered).toBe(false);
-    await deliverWeb({ offerId: o1, peer: pB });
+    await Brows.markBankPaymentOfferBankDetailsDelivered({
+      offerId: o1,
+      peer: pB,
+    });
     expect((await rd())?.pin).toEqual({ delivered: true, peer: pB });
     expect(await pin(pB, oB)).toBe(false);
-
     setLocks({ request: async (_n: string, cb: () => unknown) => cb() });
     expect(await pin()).toBe(false);
-
     vi.stubGlobal("indexedDB", new IDBFactory());
     setLocks(fullLocks);
     const leg = (id: string, f: object) =>
@@ -101,7 +102,6 @@ describe("bank payment offer storage (browser & kv)", () => {
         k.startsWith("linky.bank_payment_offer_spd"),
       ),
     ).toEqual([]);
-
     const map = new Map<string, string>();
     let fail = false;
     const kv: SyncStorage = {
@@ -158,7 +158,6 @@ describe("bank payment offer storage (browser & kv)", () => {
     ).toBe(2);
   });
 });
-
 describe("cashu migration, linkshu store leases, and seed-bound wipe", () => {
   it("migrates legacy state, respects collisions, defaults unit/keyset, and runs once", () => {
     const topup = {
@@ -196,7 +195,7 @@ describe("cashu migration, linkshu store leases, and seed-bound wipe", () => {
         { mintUrl: "bad", quote: "qBad" },
       ]),
     );
-    migrateCashu();
+    Brows.migrateLegacyCashuLocalState();
     expect([
       localStorage.getItem(`${LS}detCounter.${ENC}.sat.00ffab12`),
       localStorage.getItem(`${LS}restoreCursor.${ENC}.sat.00ffab12`),
@@ -222,13 +221,12 @@ describe("cashu migration, linkshu store leases, and seed-bound wipe", () => {
       localStorage.getItem(`${LS}pendingAutoswapClaim.${ENC}.qBad`),
     ).toBeNull();
     localStorage.setItem(L_CUR, "9999");
-    migrateCashu();
+    Brows.migrateLegacyCashuLocalState();
     expect(localStorage.getItem(L_CUR)).toBe("9999");
-
     localStorage.clear();
     localStorage.setItem(L_CTR, "412");
     localStorage.setItem(`${LS}detCounter.${ENC}.sat.00ffab12`, "500");
-    migrateCashu();
+    Brows.migrateLegacyCashuLocalState();
     expect(localStorage.getItem(`${LS}detCounter.${ENC}.sat.00ffab12`)).toBe(
       "500",
     );
@@ -237,16 +235,15 @@ describe("cashu migration, linkshu store leases, and seed-bound wipe", () => {
       "linky.local.pendingTopupQuote.v1.o",
       JSON.stringify({ ...topup, unit: null }),
     );
-    migrateCashu();
+    Brows.migrateLegacyCashuLocalState();
     expect(
       JSON.parse(localStorage.getItem(`${LS}pendingTopup.${ENC}.qX`) ?? ""),
     ).toMatchObject({ unit: "sat", keysetId: "00" });
   });
-
   it("enforces leases, wallet-work guard, and wipes only seed-bound keys", async () => {
     const run = Effect.runPromise;
     const noG = () => Promise.resolve(() => {});
-    const fakeLocks = (): LeaseLocks => {
+    const fakeLocks = (): Brows.LeaseLocks => {
       const held = new Set<string>();
       return {
         request: async (name, _o, cb) => {
@@ -264,7 +261,10 @@ describe("cashu migration, linkshu store leases, and seed-bound wipe", () => {
     vi.useFakeTimers();
     for (const locks of [fakeLocks(), null]) {
       localStorage.clear();
-      const [a, b] = [makeStore(locks, noG), makeStore(locks, noG)];
+      const [a, b] = [
+        Brows.makeLocalStorageKeyValueStore(locks, noG),
+        Brows.makeLocalStorageKeyValueStore(locks, noG),
+      ];
       await run(a.set("linkshu.lock", "v"));
       const l = await run(a.tryAcquireLease("linkshu.lock", 1_000));
       if (!l) throw new Error("no lease");
@@ -283,9 +283,8 @@ describe("cashu migration, linkshu store leases, and seed-bound wipe", () => {
       ).not.toBeNull();
     }
     vi.useRealTimers();
-
     let guards = 0;
-    const st = makeStore(
+    const st = Brows.makeLocalStorageKeyValueStore(
       fakeLocks(),
       async () => ((guards += 1), () => (guards -= 1)),
     );
@@ -299,12 +298,11 @@ describe("cashu migration, linkshu store leases, and seed-bound wipe", () => {
     expect(guards).toBe(0);
     expect(
       await run(
-        makeStore(fakeLocks(), () =>
+        Brows.makeLocalStorageKeyValueStore(fakeLocks(), () =>
           Promise.reject(new Error("wipe")),
         ).tryAcquireLease("k", 60_000),
       ),
     ).toBeNull();
-
     localStorage.clear();
     const seedBound = [
       `${LS}detCounter.${ENC}.sat.00ff`,

@@ -1,9 +1,8 @@
 import { expect } from "@playwright/test";
 import type { OwnerRole } from "@linky-fit/identity";
-import { deriveEvoluOwnerMnemonicFromSlip39 as laneM } from "@linky-fit/linky-core/utils/slip39Nostr";
+import { deriveEvoluOwnerMnemonicFromSlip39 as laneM } from "@linky-fit/linky-core/utils";
 import { mintUrl } from "../../../packages/linkshu/tests/integration/helpers";
 import * as h from "./helpers";
-
 const DONE = "linky.laneMigration.done.v1";
 const PUB = "ab".repeat(32);
 const T = 1_700_000_000;
@@ -21,7 +20,6 @@ const lanes = (
   );
 const names = (p: Parameters<typeof h.col>[0]) =>
   h.col(p, "contacts", "contact", "name").then((xs) => xs.map(String).sort());
-
 h.test(
   "owner lanes migrate into shards, a fresh device reads them from the relay, and a later lane write is re-ingested",
   async ({ bootAccount: boot }, info) => {

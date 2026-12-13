@@ -1,19 +1,11 @@
-import {
-  appConfigFromEnv,
-  blossomServerUrlFromEnv,
-  presetMintsFromEnv,
-  PRIMAL_BLOSSOM_URL,
-  pushServerUrlFromEnv,
-} from "@linky-fit/linky-core/platform/appConfig";
-import type { BlossomServer } from "@linky-fit/linky-core/lib/privateImageUpload";
-import type { AppConfig } from "@linky-fit/linky-core/platform/ports";
-import { RecommendedRelayLists } from "@linky-fit/linky-core/utils/recommendedRelays";
+import * as Plat from "@linky-fit/linky-core/platform";
+import type { BlossomServer } from "@linky-fit/linky-core/lib/chat";
+import { RecommendedRelayLists } from "@linky-fit/linky-core/utils";
 import bundledRecommendedRelays from "@linky-fit/linky-site/recommended-relays.json";
 import { Schema } from "effect";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
-
-export const appConfig: AppConfig = appConfigFromEnv(
+export const appConfig: Plat.AppConfig = Plat.appConfigFromEnv(
   {
     evoluServerUrls: process.env.EXPO_PUBLIC_EVOLU_SERVER_URLS,
     nostrRelays: process.env.EXPO_PUBLIC_NOSTR_RELAYS,
@@ -35,22 +27,21 @@ export const appConfig: AppConfig = appConfigFromEnv(
     ),
   },
 );
-
-export const pushServerUrl = pushServerUrlFromEnv(
+export const pushServerUrl = Plat.pushServerUrlFromEnv(
   process.env.EXPO_PUBLIC_PUSH_SERVER_URL,
 );
 export const appApiOrigin = appConfig.lnurlProxyOrigin ?? "";
-const blossomUrl = blossomServerUrlFromEnv(
+const blossomUrl = Plat.blossomServerUrlFromEnv(
   process.env.EXPO_PUBLIC_BLOSSOM_SERVER_URL,
 );
 export const blossomServer: BlossomServer = {
   url: blossomUrl,
   proxyUrl: () =>
-    blossomUrl === PRIMAL_BLOSSOM_URL
+    blossomUrl === Plat.PRIMAL_BLOSSOM_URL
       ? `${appApiOrigin}/api/blossom-upload`
       : null,
 };
-export const presetMints: ReadonlyArray<string> = presetMintsFromEnv(
+export const presetMints: ReadonlyArray<string> = Plat.presetMintsFromEnv(
   process.env.EXPO_PUBLIC_MAIN_MINT_URL,
 );
 export const e2eIdentitySwitchPauseMs =

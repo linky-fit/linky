@@ -1,58 +1,36 @@
 import * as LS from "@linky-fit/linkstr";
 import * as Atom from "@linky-fit/linkstr-react";
-import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { buildUnknownContactId } from "@linky-fit/linky-core/lib/contactIdentity";
-import * as A from "@linky-fit/linky-core/lib/listingAudience";
-import * as L from "@linky-fit/linky-core/lib/listings";
-import { getChatAttachmentRejection } from "@linky-fit/linky-core/lib/privateImageUpload";
-import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
-import * as Sync from "@linky-fit/linky-core/react/collaboration/listingsSync";
-import { useCashIntent } from "@linky-fit/linky-core/react/collaboration/useCashIntent";
-import * as Collab from "@linky-fit/linky-core/react/collaboration/useCollaboration";
-import { useHiddenListingsMigration } from "@linky-fit/linky-core/react/collaboration/useHiddenListingsMigration";
-import * as Marks from "@linky-fit/linky-core/react/collaboration/useListingMarks";
-import { useAttachListingToChat } from "@linky-fit/linky-core/react/collaboration/useSharedListing";
-import * as DC from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
-import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
-import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
-import { useStrangerProfile } from "@linky-fit/linky-core/react/profile/useStrangerProfile";
-import { useSetStatus } from "@linky-fit/linky-core/react/shell";
-import * as Linksync from "@linky-fit/linky-core/react/useLinksync";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
-import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";
-import * as LR from "@linky-fit/linky-core/state/contacts/listingRows";
-import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
-import * as Msg from "@linky-fit/linky-core/state/messages/readModel";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import * as Sess from "@linky-fit/linky-core/state/session/session";
-import { hiddenListingsRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
-import { allowedDisplayCurrenciesAtom } from "@linky-fit/linky-core/state/shell/displayPrefs";
-import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
-import { firstName } from "@linky-fit/linky-core/utils/formatting";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
-import { nowSeconds, sleep } from "@linky-fit/linky-core/utils/time";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
+import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
+import { reportAppLog } from "@linky-fit/linky-core/inspector";
+import * as LCon from "@linky-fit/linky-core/lib/contacts";
+import { getChatAttachmentRejection } from "@linky-fit/linky-core/lib/chat";
+import { runWrite } from "@linky-fit/linky-core/lib/misc";
+import * as RCol from "@linky-fit/linky-core/react/collaboration";
+import * as RC from "@linky-fit/linky-core/react/contacts";
+import * as RM from "@linky-fit/linky-core/react/misc";
+import {
+  useEffectiveProfile,
+  useStrangerProfile,
+} from "@linky-fit/linky-core/react/profile";
+import * as CS from "@linky-fit/linky-core/state/contacts";
+import * as Msg from "@linky-fit/linky-core/state/messages";
+import * as Sess from "@linky-fit/linky-core/state/session";
+import { allowedDisplayCurrenciesAtom } from "@linky-fit/linky-core/state/shell";
+import * as U from "@linky-fit/linky-core/utils";
 import * as LSync from "@linky-fit/linksync";
 import * as UI from "@linky-fit/ui";
-import { Redirect } from "expo-router";
 import * as React from "react";
+import { AppState } from "react-native";
 import { BeaconSwitchSection } from "../beacon/BeaconSwitch";
 import { useBeaconSupport } from "../beacon/useBeacon";
-import { uploadStagedFile } from "../files/privateFileUpload";
-import { useDecryptedUri } from "../files/useDecryptedUri";
-import { usePickFiles } from "../files/usePickFiles";
+import { useDecryptedUri } from "../files/attachments";
+import { uploadStagedFile, usePickFiles } from "../files/usePickFiles";
 import { AppScreen } from "../navigation/AppScreen";
 import * as Nav from "../navigation/navigate";
-import * as R from "../navigation/routes";
-import { subscribeAppHidden } from "../platform/appHidden";
-import { releaseStagedFile } from "../platform/pickedFiles";
-import { useSingleFlight } from "../wallet/hooks";
+import { releaseStagedFile } from "../platform/files";
+import * as H from "../wallet/hooks";
 import { UnitCyclePressable } from "../wallet/screens";
-
-const { Button, Icon, ListRow, Row, Stack, Text } = UI;
-const { useAtomValue: useV } = Atom;
+const useV = Atom.useAtomValue;
 type Staged = Parameters<typeof releaseStagedFile>[0];
 type SyncProps = {
   readonly networkEnabled: boolean;
@@ -63,8 +41,7 @@ type Detail = {
   listingId: string;
   copy: LS.SharedListing | null;
 };
-
-const EMPTY: ReadonlyArray<A.ListingsRecipient> = [];
+const EMPTY: ReadonlyArray<LCon.ListingsRecipient> = [];
 const R_CASH = { kind: "cash" } as const;
 const R_LIST = { kind: "listings" } as const;
 const HALF = {
@@ -79,7 +56,7 @@ const BOX = {
   justifyContent: "center",
   backgroundColor: "$neutralSoft",
 } as const;
-const PKG = <Icon name="Package" color="$colorMuted" />;
+const PKG = <UI.Icon name="Package" color="$colorMuted" />;
 const CASH_K = { offer: "Offer", none: "None", want: "Want" } as const;
 const CASH_OPTS = (["offer", "none", "want"] as const).map(
   (v) => [v, `cashIntent${CASH_K[v]}`] as const,
@@ -93,7 +70,7 @@ const AUD = {
   contacts: "Contacts",
   group: "Group",
 } as const;
-const AUD_OPTS = A.LISTING_AUDIENCE_KINDS.map(
+const AUD_OPTS = LCon.LISTING_AUDIENCE_KINDS.map(
   (k) => [k, `listingAudience${AUD[k]}`] as const,
 );
 const HOME = [
@@ -147,16 +124,15 @@ const SWIPES = {
   pause: ["Pause", "listingPause", "neutral"],
   resume: ["Play", "listingResume", "accent"],
 } as const;
-
 const getId = <I,>(x: { id: I }) => x.id;
 const self = <T,>(x: T) => x;
 const elKey = (e: React.ReactElement) => e.key ?? "";
-const sharedRef = (s: LS.SharedListing): R.ListingRef => ({
+const sharedRef = (s: LS.SharedListing): Nav.ListingRef => ({
   author: s.author,
   listingId: s.listing.id,
 });
 const isSide = (s: string): s is LS.ListingSide =>
-  L.LISTING_SIDES.some((v) => v === s);
+  LCon.LISTING_SIDES.some((v) => v === s);
 const sideKey = (s: LS.ListingSide): I18nKey =>
   s === "offer" ? "listingSideOffer" : "listingSideWant";
 const log = (
@@ -164,49 +140,41 @@ const log = (
   summary: string,
   payload: Parameters<typeof reportAppLog>[0]["payload"] = {},
 ) => reportAppLog({ tag, summary, payload });
-
-const Cap = (p: React.ComponentProps<typeof Text>) => (
-  <Text variant="caption" color="$colorMuted" {...p} />
-);
-const Col = (p: React.ComponentProps<typeof Stack>) => (
-  <Stack width="100%" alignSelf="center" {...p} />
-);
-const Av = (p: {
-  name: string;
-  pic?: string | null | undefined;
-  size: UI.AvatarProps["size"];
-}) => <UI.Avatar name={p.name} uri={p.pic ?? undefined} size={p.size} />;
-const SidePill = ({ side }: { side: LS.ListingSide }) => (
-  <UI.Pill
-    size="sm"
-    tone={side === "offer" ? "accent" : "info"}
-    label={useTranslation().t(sideKey(side))}
-  />
-);
-const NotFound = () => (
-  <UI.EmptyState icon="Package" title={useTranslation().t("listingNotFound")} />
-);
-const MutualNote = (p: React.ComponentProps<typeof Text>) => (
-  <Text variant="label" fontWeight="$regular" color="$colorMuted" {...p}>
-    {useTranslation().t("listingsMutualOnly")}
-  </Text>
-);
-
+const av = (
+  name: string,
+  pic: string | null | undefined,
+  size: UI.AvatarProps["size"],
+) => <UI.Avatar name={name} uri={pic ?? undefined} size={size} />;
+const SidePill = ({ side }: { side: LS.ListingSide }) =>
+  H.pill(
+    RM.useTranslation().t(sideKey(side)),
+    side === "offer" ? "accent" : "info",
+  );
+const NotFound = () =>
+  H.empty(RM.useTranslation().t("listingNotFound"), { icon: "Package" });
+const MutualNote = (
+  p: Omit<React.ComponentProps<typeof UI.Text>, "children">,
+) =>
+  H.muted(RM.useTranslation().t("listingsMutualOnly"), {
+    variant: "label",
+    fontWeight: "$regular",
+    ...p,
+  });
 function Btn({
   b,
   ...p
 }: Omit<UI.ButtonProps, "children"> & { b: keyof typeof BTNS }) {
   const [icon, k, id, variant, size] = BTNS[b]!;
   return (
-    <Button
+    <UI.Button
       icon={icon}
       variant={variant}
       size={size}
       testID={`listing-${id}`}
       {...p}
     >
-      {useTranslation().t(k)}
-    </Button>
+      {RM.useTranslation().t(k)}
+    </UI.Button>
   );
 }
 function Decrypted(p: {
@@ -214,7 +182,7 @@ function Decrypted(p: {
   l: string;
   t?: boolean | undefined;
 }) {
-  const { t } = useTranslation();
+  const { t } = RM.useTranslation();
   const r = useDecryptedUri(p.s);
   if (r && "uri" in r)
     return (
@@ -226,13 +194,11 @@ function Decrypted(p: {
         objectFit={p.t ? "cover" : "contain"}
       />
     );
-  return p.t ? (
-    PKG
-  ) : r ? (
-    <Cap>{t("chatImageLoadFailed")}</Cap>
-  ) : (
-    <UI.LoadingState label={t("chatImageDecrypting")} />
-  );
+  return p.t
+    ? PKG
+    : r
+      ? H.cap(t("chatImageLoadFailed"))
+      : H.loading(t("chatImageDecrypting"));
 }
 function Photo(p: {
   s: LS.PrivateImage | string | null;
@@ -257,27 +223,24 @@ function Photo(p: {
   ) : (
     <Decrypted s={p.s} l={p.l} t={p.t} />
   );
-  return p.t ? (
-    <Stack
-      {...BOX}
-      width="$row"
-      height="$row"
-      borderRadius="$sm"
-      testID={p.s ? "listing-thumbnail" : "listing-placeholder"}
-    >
-      {img}
-    </Stack>
-  ) : (
-    <Stack
-      {...BOX}
-      width="100%"
-      aspectRatio={ar}
-      maxHeight="$device"
-      borderRadius="$card"
-      testID="listing-image"
-    >
-      {img}
-    </Stack>
+  return H.col(
+    p.t
+      ? {
+          ...BOX,
+          width: "$row",
+          height: "$row",
+          borderRadius: "$sm",
+          testID: p.s ? "listing-thumbnail" : "listing-placeholder",
+        }
+      : {
+          ...BOX,
+          width: "100%",
+          aspectRatio: ar,
+          maxHeight: "$device",
+          borderRadius: "$card",
+          testID: "listing-image",
+        },
+    img,
   );
 }
 function Segmented<T extends string>(p: {
@@ -286,13 +249,12 @@ function Segmented<T extends string>(p: {
   options: ReadonlyArray<readonly [T, I18nKey]>;
   onChange: (v: T) => void;
 }) {
-  const { t } = useTranslation();
-  const opts = p.options.map(([value, k]) => ({ value, label: t(k) }));
+  const { t } = RM.useTranslation();
   return (
     <UI.SegmentedControl
       accessibilityLabel={t(p.label)}
       value={p.value}
-      options={opts}
+      options={p.options.map(([value, k]) => ({ value, label: t(k) }))}
       onValueChange={p.onChange}
     />
   );
@@ -303,39 +265,36 @@ function Toggle(p: {
   fn: () => Promise<{ readonly ok: boolean }>;
 }) {
   const [icon, k, id] = TOGGLES[p.k][p.on ? 1 : 0];
-  const run = useSingleFlight(async () => {
-    await p.fn();
-    await sleep(500);
+  const run = H.useSingleFlight(async () => (await p.fn(), await U.sleep(500)));
+  return H.btn(RM.useTranslation().t(k), run.run, {
+    variant: "ghost",
+    icon,
+    testID: `listing-${id}`,
   });
-  return (
-    <Button
-      variant="ghost"
-      icon={icon}
-      testID={`listing-${id}`}
-      onPress={() => void run.run()}
-    >
-      {useTranslation().t(k)}
-    </Button>
-  );
 }
-
-// --- ListingsSync ---
 function SyncRunner(p: SyncProps & { pk: LS.Pubkey }) {
-  const recips = Sync.useLoadedListingsRecipients(p.pk);
-  const read = Sync.usePeerListingsStore(p.pk);
-  Sync.useListingsWatch(p.networkEnabled && recips ? recips : EMPTY);
-  Sync.useListingsPublisher(p.pk, recips ?? EMPTY, {
+  const recips = RCol.useLoadedListingsRecipients(p.pk);
+  const read = RCol.usePeerListingsStore(p.pk);
+  RCol.useListingsWatch(p.networkEnabled && recips ? recips : EMPTY);
+  RCol.useListingsPublisher(p.pk, recips ?? EMPTY, {
     active: p.networkEnabled && p.muteListSettled && !!recips && read,
     holdUntilRead: true,
-    subscribeAppHidden,
+    subscribeAppHidden: (fn: () => void) => {
+      const s = AppState.addEventListener(
+        "change",
+        (st) => st !== "active" && fn(),
+      );
+      return () => s.remove();
+    },
   });
-  useHiddenListingsMigration({
-    contactRows: Linksync.useContactRows(),
-    contactsRepository: Linksync.useContactsRepository(),
-    hiddenListingsRepository: Atom.useAtomSuspense(hiddenListingsRepositoryAtom)
-      .value,
-    hydrated: Linksync.useAccountHydrated(),
-    kv: useV(platformAtom).kv,
+  RCol.useHiddenListingsMigration({
+    contactRows: RM.useContactRows(),
+    contactsRepository: RM.useContactsRepository(),
+    hiddenListingsRepository: Atom.useAtomSuspense(
+      Sess.hiddenListingsRepositoryAtom,
+    ).value,
+    hydrated: RM.useAccountHydrated(),
+    kv: useV(Sess.platformAtom).kv,
   });
   return null;
 }
@@ -343,8 +302,6 @@ export function ListingsSync(props: SyncProps) {
   const pk = useV(Sess.currentPubkeyAtom);
   return pk ? <SyncRunner pk={pk} {...props} /> : null;
 }
-
-// --- SharedListingCard ---
 export function SharedListingCard({
   shared: { author, listing: l },
   onOpen,
@@ -352,14 +309,14 @@ export function SharedListingCard({
   readonly shared: LS.SharedListing;
   readonly onOpen: () => void;
 }) {
-  const { t } = useTranslation();
-  const price = Collab.useListingPriceText()(l);
+  const { t } = RM.useTranslation();
+  const price = RCol.useListingPriceText()(l);
   const own = author === useV(Sess.currentPubkeyAtom);
   const name =
-    DC.useNpubMessageContactInfo()(LS.encodeNpub(author))?.displayName ?? "";
+    RC.useNpubMessageContactInfo()(LS.encodeNpub(author))?.displayName ?? "";
   const hdr = own
     ? t("listingYours")
-    : t("chatListingOf").replace("{name}", firstName(name));
+    : H.sub(t("chatListingOf"), U.firstName(name));
   return (
     <UI.Pressable
       onPress={onOpen}
@@ -368,45 +325,43 @@ export function SharedListingCard({
       aria-label={`${l.title}, ${price}`}
       testID="chat-shared-listing"
     >
-      <Stack flex={1} gap="$sm">
-        {l.image && <Photo s={l.image} l={l.title} />}
-        <Row justifyContent="space-between" alignItems="center" gap="$sm">
-          <Text eyebrow numberOfLines={1} flexShrink={1}>
-            {hdr}
-          </Text>
-          <SidePill side={l.side} />
-        </Row>
-        <Row alignItems="center" gap="$sm">
-          <Stack flex={1} gap="$xs">
-            <Text bold>{l.title}</Text>
-            <Text variant="caption" color="$colorSubtle">
-              {price}
-            </Text>
-            {l.description && (
-              <Cap numberOfLines={2} testID="chat-shared-listing-description">
-                {l.description}
-              </Cap>
-            )}
-          </Stack>
-          <Icon name="ChevronRight" size="sm" color="$colorMuted" />
-        </Row>
-      </Stack>
+      {H.col(
+        { flex: 1, gap: "$sm" },
+        l.image && <Photo s={l.image} l={l.title} />,
+        H.rowB(
+          "$sm",
+          H.txt(hdr, { eyebrow: true, numberOfLines: 1, flexShrink: 1 }),
+          <SidePill side={l.side} />,
+        ),
+        H.rowC(
+          "$sm",
+          H.col(
+            { flex: 1, gap: "$xs" },
+            H.txt(l.title, { bold: true }),
+            H.txt(price, { variant: "caption", color: "$colorSubtle" }),
+            l.description &&
+              H.cap(l.description, {
+                numberOfLines: 2,
+                testID: "chat-shared-listing-description",
+              }),
+          ),
+          <UI.Icon name="ChevronRight" size="sm" color="$colorMuted" />,
+        ),
+      )}
     </UI.Pressable>
   );
 }
-
-// --- CollaborationHome ---
 export function CollaborationHome(p: { readonly inPane?: boolean }) {
   return p.inPane ? <PaneHome /> : <HomeBody />;
 }
 const PaneHome = () => <HomeBody rk={Nav.useCurrentRoute()?.kind} />;
 function HomeBody({ rk }: { rk?: string | undefined }) {
-  const { t } = useTranslation();
+  const { t } = RM.useTranslation();
   const { push } = Nav.useNavigate();
-  const cash = Collab.useCashContacts();
-  const list = Collab.usePeerListings();
+  const cash = RCol.useCashContacts();
+  const list = RCol.usePeerListings();
   const counts = [
-    DC.useProxyPaymentPayerContacts().length,
+    RC.useProxyPaymentPayerContacts().length,
     cash.offering.length + cash.wanting.length,
     list.offered.length + list.wanted.length,
   ] as const;
@@ -415,45 +370,43 @@ function HomeBody({ rk }: { rk?: string | undefined }) {
     rk === "cash",
     /^(sharedL|l)isting/.test(rk ?? ""),
   ] as const;
-  return (
-    <Stack gap="$xl">
-      <Text color="$colorSubtle">{t("collaborationBody")}</Text>
-      <UI.Section grouped>
-        {HOME.map(([kind, icon, iconTone, p, cap], i) => {
-          const n = counts[i] ?? 0;
-          const slug = cap.toLowerCase();
-          const title: I18nKey =
-            kind === "proxyPayments" ? "collaborationProxy" : kind;
-          const desc = n
-            ? t(
+  return H.col(
+    "$xl",
+    H.txt(t("collaborationBody"), { color: "$colorSubtle" }),
+    H.sec(
+      { grouped: true },
+      ...HOME.map(([kind, icon, iconTone, p, cap], i) => {
+        const n = counts[i] ?? 0;
+        const slug = cap.toLowerCase();
+        const title: I18nKey =
+          kind === "proxyPayments" ? "collaborationProxy" : kind;
+        const desc = n
+          ? H.sub(
+              t(
                 `collaboration${p}${n === 1 ? "One" : n <= 4 ? "Few" : "Other"}`,
-              ).replace("{count}", `${n}`)
-            : t(`collaboration${cap}Hint`);
-          return (
-            <ListRow
-              key={kind}
-              icon={icon}
-              iconTone={iconTone}
-              title={t(title)}
-              description={desc}
-              active={!!active[i]}
-              onPress={() => push({ kind })}
-              testID={`open-${slug}`}
-              tourTarget={`collaboration-${slug}`}
-            />
-          );
-        })}
-      </UI.Section>
-    </Stack>
+              ),
+              `${n}`,
+            )
+          : t(`collaboration${cap}Hint`);
+        return H.lr(t(title), {
+          key: kind,
+          icon,
+          iconTone,
+          description: desc,
+          active: !!active[i],
+          onPress: () => push({ kind }),
+          testID: `open-${slug}`,
+          tourTarget: `collaboration-${slug}`,
+        });
+      }),
+    ),
   );
 }
-
-// --- CashScreen ---
 export function CashScreen() {
-  const { t } = useTranslation();
+  const { t } = RM.useTranslation();
   const { push } = Nav.useNavigate();
-  const { cashIntent, setCashIntent } = useCashIntent();
-  const { offering, wanting } = Collab.useCashContacts();
+  const { cashIntent, setCashIntent } = RCol.useCashIntent();
+  const { offering, wanting } = RCol.useCashContacts();
   const beacon = useBeaconSupport();
   const choice = cashIntent ?? "none";
   const groups = [
@@ -462,61 +415,56 @@ export function CashScreen() {
   ] as const;
   return (
     <AppScreen route={R_CASH}>
-      <Col gap="$xxxl" maxWidth="$form">
-        <Text color="$colorMuted">{t("cashLead")}</Text>
-        <Stack gap="$sm">
+      {H.col(
+        { width: "100%", alignSelf: "center", gap: "$xxxl", maxWidth: "$form" },
+        H.muted(t("cashLead")),
+        H.col(
+          "$sm",
           <Segmented
             label="cash"
             value={choice}
             options={CASH_OPTS}
             onChange={(v) => void setCashIntent(v === "none" ? null : v)}
-          />
-          <Cap>{t(`cashIntent${CASH_K[choice]}Hint`)}</Cap>
-        </Stack>
-        {!offering.length && !wanting.length ? (
-          <UI.EmptyState icon="Banknote" title={t("cashNobodyYet")} />
-        ) : (
-          groups.map(([list, titleKey, emptyKey]) => (
-            <Stack key={titleKey} gap="$sm">
-              <Text variant="title" role="heading">
-                {t(titleKey)}
-              </Text>
-              {!list.length ? (
-                <Text color="$colorMuted">{t(emptyKey)}</Text>
-              ) : (
-                list.map(({ contact: { id }, name, pictureUrl, pubkey }) => (
-                  <ListRow
-                    key={pubkey}
-                    leading={<Av name={name} pic={pictureUrl} size="md" />}
-                    title={name}
-                    onPress={id ? () => push({ kind: "chat", id }) : undefined}
-                    testID="cash-contact"
-                  />
-                ))
-              )}
-            </Stack>
-          ))
-        )}
-        {beacon ? <BeaconSwitchSection offerOnMount /> : <MutualNote />}
-      </Col>
+          />,
+          H.cap(t(`cashIntent${CASH_K[choice]}Hint`)),
+        ),
+        !offering.length && !wanting.length
+          ? H.empty(t("cashNobodyYet"), { icon: "Banknote" })
+          : groups.map(([list, titleKey, emptyKey]) =>
+              H.col(
+                { key: titleKey, gap: "$sm" },
+                H.txt(t(titleKey), { variant: "title", role: "heading" }),
+                !list.length
+                  ? H.muted(t(emptyKey))
+                  : list.map(({ contact: { id }, name, pictureUrl, pubkey }) =>
+                      H.lr(name, {
+                        key: pubkey,
+                        leading: av(name, pictureUrl, "md"),
+                        onPress: id
+                          ? () => push({ kind: "chat", id })
+                          : undefined,
+                        testID: "cash-contact",
+                      }),
+                    ),
+              ),
+            ),
+        beacon ? <BeaconSwitchSection offerOnMount /> : <MutualNote />,
+      )}
     </AppScreen>
   );
 }
-
-// --- ListingsScreen ---
 export function ListingsScreen() {
-  const { lang, t } = useTranslation();
+  const { lang, t } = RM.useTranslation();
   const { push } = Nav.useNavigate();
-  const { displayCurrency, fiatRates } = useDisplayAmounts();
-  const peers = Collab.usePeerListings();
-  const records = Linksync.useListingRecords();
-  const { groupCounts } = useV(contactGroupsAtom);
+  const { displayCurrency, fiatRates } = RM.useDisplayAmounts();
+  const peers = RCol.usePeerListings();
+  const records = RM.useListingRecords();
+  const { groupCounts } = useV(CS.contactGroupsAtom);
   const ownPk = useV(Sess.currentPubkeyAtom);
-  const setHidden = Marks.useSetListingHidden();
-  const setPinned = Marks.useSetListingPinned();
-  const setPaused = Marks.useSetListingPaused();
+  const setHidden = RCol.useSetListingHidden();
+  const setPinned = RCol.useSetListingPinned();
+  const setPaused = RCol.useSetListingPaused();
   const [open, setOpen] = React.useState({ hidden: false, paused: false });
-
   const display = { displayCurrency, fiatRates, lang };
   const items: React.ReactElement[] = [];
   const sw = (
@@ -528,39 +476,39 @@ export function ListingsScreen() {
   };
   const head = (key: string, k: I18nKey) =>
     items.push(
-      <Text key={key} variant="title" role="heading" paddingTop="$xl">
-        {t(k)}
-      </Text>,
+      H.txt(t(k), {
+        key,
+        variant: "title",
+        role: "heading",
+        paddingTop: "$xl",
+      }),
     );
   const fold = (
     k: "hidden" | "paused",
     icon: UI.IconName,
     title: I18nKey,
     count: number,
-  ) => {
-    const onPress = () => setOpen((o) => ({ ...o, [k]: !o[k] }));
-    const tr = (
-      <Icon
-        name={open[k] ? "ChevronUp" : "ChevronDown"}
-        size="sm"
-        color="$colorMuted"
-      />
-    );
+  ) =>
     items.push(
-      <Stack key={`${k}-fold`} paddingTop="$xl">
-        <ListRow
-          icon={icon}
-          title={t(title)}
-          value={count}
-          chevron={false}
-          trailing={tr}
-          expanded={open[k]}
-          onPress={onPress}
-          testID={`${k}-listings`}
-        />
-      </Stack>,
+      H.col(
+        { key: `${k}-fold`, paddingTop: "$xl" },
+        H.lr(t(title), {
+          icon,
+          value: count,
+          chevron: false,
+          trailing: (
+            <UI.Icon
+              name={open[k] ? "ChevronUp" : "ChevronDown"}
+              size="sm"
+              color="$colorMuted"
+            />
+          ),
+          expanded: open[k],
+          onPress: () => setOpen((o) => ({ ...o, [k]: !o[k] })),
+          testID: `${k}-listings`,
+        }),
+      ),
     );
-  };
   const addRow = (
     key: string,
     l: LS.Listing,
@@ -570,18 +518,7 @@ export function ListingsScreen() {
     stag: string,
     left?: UI.SwipeAction,
     right?: UI.SwipeAction,
-  ) => {
-    const pr = (
-      <Text
-        variant="label"
-        bold
-        numberOfLines={1}
-        flexShrink={1}
-        textAlign="right"
-      >
-        {L.formatListingPrice(l, display, t)}
-      </Text>
-    );
+  ) =>
     items.push(
       <UI.SwipeRow
         key={key}
@@ -589,19 +526,23 @@ export function ListingsScreen() {
         swipeRight={right}
         testID={`${tid}-swipe-${stag}`}
       >
-        <ListRow
-          leading={<Photo s={l.image ?? null} l={l.title} t />}
-          title={l.title}
-          description={desc}
-          trailing={pr}
-          onPress={onPress}
-          testID={tid}
-        />
+        {H.lr(l.title, {
+          leading: <Photo s={l.image ?? null} l={l.title} t />,
+          description: desc,
+          trailing: H.txt(LCon.formatListingPrice(l, display, t), {
+            variant: "label",
+            bold: true,
+            numberOfLines: 1,
+            flexShrink: 1,
+            textAlign: "right",
+          }),
+          onPress,
+          testID: tid,
+        })}
       </UI.SwipeRow>,
     );
-  };
   const addPeers = (
-    entries: ReadonlyArray<Collab.PeerListing>,
+    entries: ReadonlyArray<RCol.PeerListing>,
     place: "pinned" | "listed" | "hidden",
     title?: I18nKey,
   ) => {
@@ -612,36 +553,21 @@ export function ListingsScreen() {
         name: p.name,
         uri: p.pictureUrl ?? undefined,
       }));
-      const av =
+      const desc = H.row(
+        {
+          gap: "$xs",
+          alignItems: "center",
+          minWidth: 0,
+          testID: seller ? "listing-seller" : "listing-via",
+        },
+        !seller && H.cap(t("listingVia"), { flexShrink: 0 }),
         ppl.length === 1 && ppl[0] ? (
-          <Av name={ppl[0].name} pic={ppl[0].uri} size="xs" />
+          av(ppl[0].name, ppl[0].uri, "xs")
         ) : (
           <UI.AvatarGroup people={ppl} size="xs" max={4} />
-        );
-      const desc = (
-        <Row
-          gap="$xs"
-          alignItems="center"
-          minWidth={0}
-          testID={seller ? "listing-seller" : "listing-via"}
-        >
-          {!seller && <Cap flexShrink={0}>{t("listingVia")}</Cap>}
-          {av}
-          <Cap numberOfLines={1} flex={1} minWidth={0}>
-            {l.unit}
-          </Cap>
-        </Row>
+        ),
+        H.cap(l.unit, { numberOfLines: 1, flex: 1, minWidth: 0 }),
       );
-      const left =
-        place === "hidden"
-          ? undefined
-          : sw("hide", () => setHidden(author, l.id, true));
-      const right =
-        place === "hidden"
-          ? sw("show", () => setHidden(author, l.id, false))
-          : sw(place === "pinned" ? "unpin" : "pin", () =>
-              setPinned(author, l.id, place !== "pinned"),
-            );
       addRow(
         `${place}:${author}:${l.id}`,
         l,
@@ -649,8 +575,14 @@ export function ListingsScreen() {
         () => push({ kind: "listing", id: { author, listingId: l.id } }),
         "peer-listing",
         place,
-        left,
-        right,
+        place === "hidden"
+          ? undefined
+          : sw("hide", () => setHidden(author, l.id, true)),
+        place === "hidden"
+          ? sw("show", () => setHidden(author, l.id, false))
+          : sw(place === "pinned" ? "unpin" : "pin", () =>
+              setPinned(author, l.id, place !== "pinned"),
+            ),
       );
     }
   };
@@ -666,24 +598,22 @@ export function ListingsScreen() {
   for (const r of [...records].sort(
     (a, b) => a.createdAtSec - b.createdAtSec,
   )) {
-    const l = L.listingOfRecord(r);
+    const l = LCon.listingOfRecord(r);
     if (l) (r.pausedAtSec !== null ? paused : active).push([r, l]);
   }
   const addOwn = (rows: typeof active) => {
     for (const [r, l] of rows) {
       const p = r.pausedAtSec !== null;
-      const desc = `${t(sideKey(l.side))} · ${A.listingAudienceLabel(A.listingAudienceOfRecord(r), t, groupCounts)}`;
-      const go = () =>
-        push(
-          ownPk
-            ? { kind: "listing", id: { author: ownPk, listingId: r.id } }
-            : { kind: "listingEdit", id: r.id },
-        );
       addRow(
         r.id,
         l,
-        desc,
-        go,
+        `${t(sideKey(l.side))} · ${LCon.listingAudienceLabel(LCon.listingAudienceOfRecord(r), t, groupCounts)}`,
+        () =>
+          push(
+            ownPk
+              ? { kind: "listing", id: { author: ownPk, listingId: r.id } }
+              : { kind: "listingEdit", id: r.id },
+          ),
         "own-listing",
         p ? "paused" : "active",
         p ? undefined : sw("pause", () => setPaused(r.id, true)),
@@ -699,64 +629,55 @@ export function ListingsScreen() {
     fold("paused", "Pause", "listingsPaused", paused.length);
     if (open.paused) addOwn(paused);
   }
-  const hdr = items.length ? (
-    <Text color="$colorMuted" paddingTop="$sm">
-      {t("listingsLead")}
-    </Text>
-  ) : undefined;
-  const ftr = items.length ? <MutualNote paddingTop="$xl" /> : undefined;
-  const emp = (
-    <UI.EmptyState
-      icon="Package"
-      title={t("listingsEmpty")}
-      description={t("listingsMutualOnly")}
-    />
-  );
   return (
     <AppScreen route={R_LIST} fill>
-      <Stack flex={1} gap="$none" position="relative">
+      {H.col(
+        { flex: 1, gap: "$none", position: "relative" },
         <UI.VirtualList
           testID="listings-list"
           data={items}
           keyOf={elKey}
           renderItem={self}
-          header={hdr}
-          footer={ftr}
-          empty={emp}
+          header={
+            items.length
+              ? H.muted(t("listingsLead"), { paddingTop: "$sm" })
+              : undefined
+          }
+          footer={items.length ? <MutualNote paddingTop="$xl" /> : undefined}
+          empty={H.empty(t("listingsEmpty"), {
+            icon: "Package",
+            description: t("listingsMutualOnly"),
+          })}
           bottomInset={UI.floatingActionButtonClearance}
-        />
+        />,
         <UI.FloatingActionButton
           icon="Plus"
           label={t("listingAddNew")}
           onPress={() => push({ kind: "listingNew" })}
           testID="listing-add"
           tourTarget="listing-add"
-        />
-      </Stack>
+        />,
+      )}
     </AppScreen>
   );
 }
-
-// --- ListingScreen & SharedListingScreen ---
-const meta = (icon: UI.IconName, text: string, id: string) => (
-  <Row gap="$xs" alignItems="center" testID={`listing-${id}`}>
-    <Icon name={icon} size="sm" color="$colorMuted" />
-    <Cap>{text}</Cap>
-  </Row>
-);
-
+const meta = (icon: UI.IconName, text: string, id: string) =>
+  H.row(
+    { gap: "$xs", alignItems: "center", testID: `listing-${id}` },
+    <UI.Icon name={icon} size="sm" color="$colorMuted" />,
+    H.cap(text),
+  );
 function ListingDetail({ author, listingId, copy }: Detail) {
-  const { lang, t } = useTranslation();
+  const { lang, t } = RM.useTranslation();
   const { push } = Nav.useNavigate();
-  const { displayCurrency, fiatRates } = useDisplayAmounts();
+  const { displayCurrency, fiatRates } = RM.useDisplayAmounts();
   const ownPk = useV(Sess.currentPubkeyAtom);
   const ownProfile = useEffectiveProfile();
-  const records = useV(LR.listingRecordsAtom);
-  const peers = Collab.useAllPeerListings();
+  const records = useV(CS.listingRecordsAtom);
+  const peers = RCol.useAllPeerListings();
   const isOwn = author === ownPk;
-
   const ownRec = isOwn ? records?.find((x) => x.id === listingId) : undefined;
-  const ownL = ownRec ? L.listingOfRecord(ownRec) : null;
+  const ownL = ownRec ? LCon.listingOfRecord(ownRec) : null;
   const peer = isOwn
     ? undefined
     : peers.find((x) => x.author === author && x.listing.id === listingId);
@@ -766,7 +687,7 @@ function ListingDetail({ author, listingId, copy }: Detail) {
       ? {
           id: ownRec.id,
           paused: ownRec.pausedAtSec !== null,
-          aud: A.listingAudienceOfRecord(ownRec),
+          aud: LCon.listingAudienceOfRecord(ownRec),
         }
       : null;
   const via = copy ? [] : (peer?.via ?? []);
@@ -774,31 +695,31 @@ function ListingDetail({ author, listingId, copy }: Detail) {
     copy ?? (live && new LS.SharedListing({ author, listing: live }));
   const npub = LS.encodeNpub(author);
   const byNpub = new Map<string, LSync.ContactId>();
-  for (const c of DC.useContacts()) {
-    const n = normalizeNpubIdentifier(c.npub ?? "");
+  for (const c of RC.useContacts()) {
+    const n = U.normalizeNpubIdentifier(c.npub ?? "");
     const id = LSync.ContactId.fromUnknown(c.id);
-    if (n && id.ok && !isDeletedContact(c)) byNpub.set(n, id.value);
+    if (n && id.ok && !U.isDeletedContact(c)) byNpub.set(n, id.value);
   }
   const cid = byNpub.get(npub) ?? null;
-  const info = DC.useNpubMessageContactInfo()(npub);
-  const blocked = useV(blockListAtom).includes(author);
-  const unkId = blocked ? null : buildUnknownContactId(author);
-  const setPinned = Marks.useSetListingPinned();
-  const setPaused = Marks.useSetListingPaused();
-  const setHidden = Marks.useSetListingHidden();
+  const info = RC.useNpubMessageContactInfo()(npub);
+  const blocked = useV(CS.blockListAtom).includes(author);
+  const unkId = blocked ? null : LCon.buildUnknownContactId(author);
+  const setPinned = RCol.useSetListingPinned();
+  const setPaused = RCol.useSetListingPaused();
+  const setHidden = RCol.useSetListingHidden();
   const k = LSync.listingKey(author, listingId);
-  const pinned = Marks.usePinnedListingKeys().has(k);
-  const hidden = Marks.useHiddenListingKeys().has(k);
+  const pinned = RCol.usePinnedListingKeys().has(k);
+  const hidden = RCol.useHiddenListingKeys().has(k);
   const stranger = useStrangerProfile(npub, !isOwn && !cid && !blocked);
-  const { groupCounts } = useV(contactGroupsAtom);
-  const setUnkNames = Atom.useAtomSet(unknownNamesAtom);
-  const sName = stranger?.name ?? null;
-  const attach = useAttachListingToChat((id) => {
+  const { groupCounts } = useV(CS.contactGroupsAtom);
+  const setUnkNames = Atom.useAtomSet(CS.unknownNamesAtom);
+  const attach = RCol.useAttachListingToChat((id) => {
     if (id === unkId)
-      setUnkNames((m) => (npub in m ? m : { ...m, [npub]: sName }));
+      setUnkNames((m) =>
+        npub in m ? m : { ...m, [npub]: stranger?.name ?? null },
+      );
     push({ kind: "chat", id });
   });
-
   if (!shared) return <NotFound />;
   const { listing: l } = shared;
   const aName = isOwn
@@ -817,155 +738,160 @@ function ListingDetail({ author, listingId, copy }: Detail) {
   } as const;
   const aBody = (
     <>
-      <Av name={aName} pic={aPic} size="md" />
-      <Text
-        variant="caption"
-        color="$colorSubtle"
-        numberOfLines={1}
-        textAlign="center"
-        alignSelf="stretch"
-      >
-        {isOwn ? t("nearbyYou") : firstName(aName)}
-      </Text>
+      {av(aName, aPic, "md")}
+      {H.txt(isOwn ? t("nearbyYou") : U.firstName(aName), {
+        variant: "caption",
+        color: "$colorSubtle",
+        numberOfLines: 1,
+        textAlign: "center",
+        alignSelf: "stretch",
+      })}
     </>
   );
-  const rIcon = <Icon name="Reply" size="sm" color="$colorMuted" />;
-  const price = L.formatListingPrice(
+  const price = LCon.formatListingPrice(
     l,
     { displayCurrency, fiatRates, lang },
     t,
   );
-
-  return (
-    <Col gap="$lg" maxWidth="$contentWidth">
-      {l.image && <Photo s={l.image} l={l.title} />}
-      <Stack gap="$sm" alignItems="flex-start">
-        <SidePill side={l.side} />
-        <Row gap="$md" alignItems="flex-start" alignSelf="stretch">
-          <Text variant="heading" role="heading" flex={1}>
-            {l.title}
-          </Text>
-          {cid && !isOwn ? (
-            <UI.Pressable
-              onPress={() => push({ kind: "contact", id: cid })}
-              aria-label={aName}
-              {...aBox}
-            >
-              {aBody}
-            </UI.Pressable>
-          ) : (
-            <Stack {...aBox}>{aBody}</Stack>
-          )}
-        </Row>
-        <UnitCyclePressable cycles={L.listingPriceFollowsDisplayUnit(l)}>
-          <Row gap="$sm" alignItems="baseline" flexWrap="wrap">
-            <Text variant="title" bold testID="listing-price">
-              {price}
-            </Text>
-            <Text color="$colorMuted">{l.unit}</Text>
-          </Row>
-        </UnitCyclePressable>
-        {isOwn &&
-          own &&
-          meta(
-            "Eye",
-            A.listingAudienceLabel(own.aud, t, groupCounts),
-            "audience",
-          )}
-        {own?.paused && meta("Pause", t("listingPausedHint"), "paused")}
-      </Stack>
-      {l.description && (
-        <Text userSelect="text" testID="listing-description">
-          {l.description}
-        </Text>
-      )}
-      <Stack gap="$sm">
-        {isOwn ? (
-          live &&
-          own && (
-            <>
-              <Btn
-                b="edit"
-                onPress={() => push({ kind: "listingEdit", id: own.id })}
-              />
-              <Toggle
-                k="pause"
-                on={own.paused}
-                fn={() => setPaused(own.id, !own.paused)}
-              />
-            </>
-          )
+  return H.col(
+    {
+      width: "100%",
+      alignSelf: "center",
+      gap: "$lg",
+      maxWidth: "$contentWidth",
+    },
+    l.image && <Photo s={l.image} l={l.title} />,
+    H.col(
+      { gap: "$sm", alignItems: "flex-start" },
+      <SidePill side={l.side} />,
+      H.row(
+        { gap: "$md", alignItems: "flex-start", alignSelf: "stretch" },
+        H.txt(l.title, { variant: "heading", role: "heading", flex: 1 }),
+        cid && !isOwn ? (
+          <UI.Pressable
+            onPress={() => push({ kind: "contact", id: cid })}
+            aria-label={aName}
+            {...aBox}
+          >
+            {aBody}
+          </UI.Pressable>
         ) : (
-          <>
-            {cid && !blocked ? (
-              <Btn b="reply" onPress={() => attach(cid, shared)} />
-            ) : unkId ? (
-              <Btn b="contact" onPress={() => attach(unkId, shared)} />
-            ) : null}
-            {!hidden && (
-              <Toggle
-                k="pin"
-                on={pinned}
-                fn={() => setPinned(author, listingId, !pinned)}
-              />
-            )}
-            <Toggle
-              k="hide"
-              on={hidden}
-              fn={() => setHidden(author, listingId, !hidden)}
-            />
-            {!cid && via.length > 0 && (
-              <Stack gap="$xs" paddingTop="$sm" testID="listing-via-contacts">
-                <Cap>{t("listingViaLead")}</Cap>
-                {via.map(({ pubkey, name, pictureUrl }) => {
-                  const id = byNpub.get(LS.encodeNpub(pubkey));
-                  return id ? (
-                    <ListRow
-                      key={pubkey}
-                      leading={<Av name={name} pic={pictureUrl} size="sm" />}
-                      title={name}
-                      trailing={rIcon}
-                      chevron={false}
-                      onPress={() => attach(id, shared)}
-                      testID="listing-ask-via"
-                    />
-                  ) : null;
-                })}
-              </Stack>
-            )}
-          </>
+          H.col(aBox, aBody)
+        ),
+      ),
+      <UnitCyclePressable cycles={LCon.listingPriceFollowsDisplayUnit(l)}>
+        {H.row(
+          { gap: "$sm", alignItems: "baseline", flexWrap: "wrap" },
+          H.txt(price, {
+            variant: "title",
+            bold: true,
+            testID: "listing-price",
+          }),
+          H.muted(l.unit),
         )}
-      </Stack>
-    </Col>
+      </UnitCyclePressable>,
+      isOwn &&
+        own &&
+        meta(
+          "Eye",
+          LCon.listingAudienceLabel(own.aud, t, groupCounts),
+          "audience",
+        ),
+      own?.paused && meta("Pause", t("listingPausedHint"), "paused"),
+    ),
+    l.description &&
+      H.txt(l.description, {
+        userSelect: "text",
+        testID: "listing-description",
+      }),
+    H.col(
+      "$sm",
+      isOwn ? (
+        live && own && (
+          <>
+            <Btn
+              b="edit"
+              onPress={() => push({ kind: "listingEdit", id: own.id })}
+            />
+            <Toggle
+              k="pause"
+              on={own.paused}
+              fn={() => setPaused(own.id, !own.paused)}
+            />
+          </>
+        )
+      ) : (
+        <>
+          {cid && !blocked ? (
+            <Btn b="reply" onPress={() => attach(cid, shared)} />
+          ) : unkId ? (
+            <Btn b="contact" onPress={() => attach(unkId, shared)} />
+          ) : null}
+          {!hidden && (
+            <Toggle
+              k="pin"
+              on={pinned}
+              fn={() => setPinned(author, listingId, !pinned)}
+            />
+          )}
+          <Toggle
+            k="hide"
+            on={hidden}
+            fn={() => setHidden(author, listingId, !hidden)}
+          />
+          {!cid &&
+            via.length > 0 &&
+            H.col(
+              { gap: "$xs", paddingTop: "$sm", testID: "listing-via-contacts" },
+              H.cap(t("listingViaLead")),
+              ...via.map(({ pubkey, name, pictureUrl }) => {
+                const id = byNpub.get(LS.encodeNpub(pubkey));
+                return id
+                  ? H.lr(name, {
+                      key: pubkey,
+                      leading: av(name, pictureUrl, "sm"),
+                      trailing: (
+                        <UI.Icon name="Reply" size="sm" color="$colorMuted" />
+                      ),
+                      chevron: false,
+                      onPress: () => attach(id, shared),
+                      testID: "listing-ask-via",
+                    })
+                  : null;
+              }),
+            )}
+        </>
+      ),
+    ),
   );
 }
-
-function DetailShell(p: {
-  route: R.Route | null;
-  loading: boolean;
-  detail: Detail | null;
-}) {
-  const { t } = useTranslation();
-  if (!p.route) return <Redirect href={R.routePath(R_LIST)} />;
-  return (
-    <AppScreen route={p.route}>
-      {p.loading ? (
-        <UI.LoadingState label={t("loading")} />
-      ) : p.detail ? (
-        <ListingDetail {...p.detail} />
+const detailScreen = (
+  route: Nav.Route | null,
+  loading: boolean,
+  detail: Detail | null,
+  t: Translate,
+) =>
+  !route ? (
+    H.redirectUp(null, R_LIST)
+  ) : (
+    <AppScreen route={route}>
+      {loading ? (
+        H.loading(t("loading"))
+      ) : detail ? (
+        <ListingDetail {...detail} />
       ) : (
         <NotFound />
       )}
     </AppScreen>
   );
-}
 export function ListingScreen() {
+  const { t } = RM.useTranslation();
   const route = Nav.useRoute("listing");
   const own = useV(Sess.currentPubkeyAtom);
-  const recs = useV(LR.listingRecordsAtom);
-  const read = useV(LR.peerListingsStoredReadAtom);
-  const peers = Collab.useAllPeerListings();
-  const refs = React.useMemo<ReadonlyArray<R.ListingRef> | null>(
+  const recs = useV(CS.listingRecordsAtom);
+  const read = useV(CS.peerListingsStoredReadAtom);
+  const peers = RCol.useAllPeerListings();
+  const refs = React.useMemo<ReadonlyArray<Nav.ListingRef> | null>(
     () =>
       !recs || !read
         ? null
@@ -979,12 +905,15 @@ export function ListingScreen() {
     [own, peers, read, recs],
   );
   const item = Nav.useRouteItem("listing", "id", refs, self);
-  const d = item._tag === "Found" ? { ...item.value, copy: null } : null;
-  return (
-    <DetailShell route={route} loading={item._tag === "Loading"} detail={d} />
+  return detailScreen(
+    route,
+    item._tag === "Loading",
+    item._tag === "Found" ? { ...item.value, copy: null } : null,
+    t,
   );
 }
 export function SharedListingScreen() {
+  const { t } = RM.useTranslation();
   const route = Nav.useRoute("sharedListing");
   const loaded = useV(Msg.messageRowsAtom) !== null;
   const msgs = useV(Msg.localMessagesAtom);
@@ -1006,30 +935,29 @@ export function SharedListingScreen() {
     [msg._tag, shared],
   );
   const item = Nav.useRouteItem("sharedListing", "id", list, sharedRef);
-  const d =
+  return detailScreen(
+    route,
+    item._tag === "Loading",
     item._tag === "Found"
       ? {
           author: item.value.author,
           listingId: item.value.listing.id,
           copy: item.value,
         }
-      : null;
-  return (
-    <DetailShell route={route} loading={item._tag === "Loading"} detail={d} />
+      : null,
+    t,
   );
 }
-
-// --- ListingNewScreen & ListingEditScreen ---
 const initForm = (
   ex: LSync.ListingRecord | null,
-  cur: Parameters<typeof L.defaultListingUnit>[0],
+  cur: Parameters<typeof LCon.defaultListingUnit>[0],
   units: ReadonlyArray<string>,
 ) => {
-  const p = ex ? L.listingPriceInput(ex.amount, ex.currency, units) : null;
-  const l = ex && L.listingOfRecord(ex);
-  const a = ex ? A.listingAudienceOfRecord(ex) : null;
+  const p = ex ? LCon.listingPriceInput(ex.amount, ex.currency, units) : null;
+  const l = ex && LCon.listingOfRecord(ex);
+  const a = ex ? LCon.listingAudienceOfRecord(ex) : null;
   const side: LS.ListingSide = ex && isSide(ex.side) ? ex.side : "offer";
-  const aud: A.ListingAudience["kind"] = a?.kind ?? "contacts";
+  const aud: LCon.ListingAudience["kind"] = a?.kind ?? "contacts";
   return {
     side,
     aud,
@@ -1040,7 +968,7 @@ const initForm = (
     unit: ex?.unit ?? "",
     amount:
       !p || (l && LS.listingPriceKind(l) === "by-agreement") ? "" : p.amount,
-    cur: p ? p.unit : L.defaultListingUnit(cur, units),
+    cur: p ? p.unit : LCon.defaultListingUnit(cur, units),
     keepImg: true,
   };
 };
@@ -1049,13 +977,12 @@ const useLeaveOnce = () => {
   const { replace } = Nav.useNavigate();
   const left = React.useRef(false);
   const leave = React.useCallback(
-    (to: R.Destination) =>
+    (to: Nav.Destination) =>
       left.current ? false : ((left.current = true), replace(to), true),
     [replace],
   );
   return { left, leave };
 };
-
 function ListingForm({
   ex,
   exit: { left, leave },
@@ -1067,17 +994,16 @@ function ListingForm({
 }) {
   const sideRef = UI.useTourTarget("listing-side");
   const audRef = UI.useTourTarget("listing-audience");
-  const { lang, t } = useTranslation();
-  const { displayCurrency } = useDisplayAmounts();
-  const units = L.listingPriceUnits(useV(allowedDisplayCurrenciesAtom));
-  const repo = Linksync.useListingsRepository();
+  const { lang, t } = RM.useTranslation();
+  const { displayCurrency } = RM.useDisplayAmounts();
+  const units = LCon.listingPriceUnits(useV(allowedDisplayCurrenciesAtom));
+  const repo = RM.useListingsRepository();
   const ownPk = useV(Sess.currentPubkeyAtom);
   const nsec = useV(Sess.currentNsecAtom);
-  const { groupNames, groupCounts } = useV(contactGroupsAtom);
-
+  const { groupNames, groupCounts } = useV(CS.contactGroupsAtom);
   const [f, setF] = React.useState(() => initForm(ex, displayCurrency, units));
   const patch = (p: Partial<Form>) => setF((x) => ({ ...x, ...p }));
-  const storedImg = ex ? (L.listingOfRecord(ex)?.image ?? null) : null;
+  const storedImg = ex ? (LCon.listingOfRecord(ex)?.image ?? null) : null;
   const img = f.keepImg ? storedImg : null;
   const [picked, setPicked] = React.useState<Staged | null>(null);
   const [uploading, setUploading] = React.useState(false);
@@ -1089,26 +1015,27 @@ function ListingForm({
     setPicked((ref.current = n));
   };
   React.useEffect(
-    () => () => {
-      if (ref.current) releaseStagedFile(ref.current);
-    },
+    () => () => void (ref.current && releaseStagedFile(ref.current)),
     [],
   );
-
   const group = f.group ?? groupNames[0] ?? null;
   const gOpts = (
     f.group && !groupNames.includes(f.group)
       ? [...groupNames, f.group]
       : groupNames
-  ).map((v) => ({ value: v, label: A.contactGroupLabel(v, groupCounts) }));
+  ).map((v) => ({
+    value: v,
+    label: LCon.contactGroupLabel(v, groupCounts),
+  }));
   const cOpts = units.includes(f.cur) ? units : [...units, f.cur];
-  const cLbl = L.listingCurrencyLabel(f.cur, lang);
+  const cLbl = LCon.listingCurrencyLabel(f.cur, lang);
   const nextCur = () => {
     const n = cOpts[(cOpts.indexOf(f.cur) + 1) % cOpts.length];
-    if (n) patch({ cur: n, amount: L.filterListingAmountInput(f.amount, n) });
+    if (n)
+      patch({ cur: n, amount: LCon.filterListingAmountInput(f.amount, n) });
   };
   const byAgr = !f.amount.trim();
-  const norm = byAgr ? "0" : L.normalizeListingAmount(f.amount, f.cur);
+  const norm = byAgr ? "0" : LCon.normalizeListingAmount(f.amount, f.cur);
   const noGrp = f.aud === "group" && !group;
   const err = (bad: boolean, k: I18nKey) =>
     attempted && bad ? t(k) : undefined;
@@ -1118,9 +1045,8 @@ function ListingForm({
     norm !== null &&
     !noGrp
   );
-  const aud: A.ListingAudience =
+  const aud: LCon.ListingAudience =
     f.aud === "group" ? { kind: "group", group: group ?? "" } : { kind: f.aud };
-
   const photo = usePickFiles(
     { title: t("listingImageAdd"), multiple: false, accept: "images" },
     ([file]) => {
@@ -1133,8 +1059,7 @@ function ListingForm({
       else setFile(file);
     },
   );
-
-  const save = useSingleFlight(async () => {
+  const save = H.useSingleFlight(async () => {
     if (left.current || !canSave || norm === null) return;
     setError(null);
     let imgVal: string | null | undefined =
@@ -1145,19 +1070,18 @@ function ListingForm({
         const sk = nsec ? LS.identityFromNsec(nsec)?.secretKey : undefined;
         if (!sk) throw new Error("listing-image-no-identity");
         const up = await uploadStagedFile(picked, { privateKey: sk });
-        const { fileType, encryptedSize, width, height } = up;
         log("listings.imageUploaded", "Listing photo uploaded", {
-          fileType,
-          encryptedSize,
-          width,
-          height,
+          fileType: up.fileType,
+          encryptedSize: up.encryptedSize,
+          width: up.width,
+          height: up.height,
         });
-        imgVal = L.encodeListingImage(up);
+        imgVal = LCon.encodeListingImage(up);
       } catch (e) {
         log(
           "listings.imageUploadFailed",
           "Listing photo could not be uploaded",
-          { error: getUnknownErrorMessage(e, "unknown") },
+          { error: U.getUnknownErrorMessage(e, "unknown") },
         );
         return setError(t("listingImageUploadFailed"));
       } finally {
@@ -1165,12 +1089,12 @@ function ListingForm({
       }
     }
     const desc = f.desc.trim() || null;
-    const audCol = A.listingAudienceColumn(aud);
+    const audCol = LCon.listingAudienceColumn(aud);
     const cols = {
       side: f.side,
       title: f.title.trim(),
       amount: norm,
-      currency: L.listingWireCurrency(f.cur),
+      currency: LCon.listingWireCurrency(f.cur),
       unit: f.unit.trim(),
       ...(imgVal === undefined ? {} : { image: imgVal }),
     };
@@ -1184,7 +1108,7 @@ function ListingForm({
           })
         : repo.insert({
             id: LSync.createId<"Listing">(),
-            createdAtSec: nowSeconds(),
+            createdAtSec: U.nowSeconds(),
             ...cols,
             ...(desc ? { description: desc } : {}),
             ...(byAgr ? { priceByAgreement: true } : {}),
@@ -1210,159 +1134,148 @@ function ListingForm({
         : R_LIST,
     );
   });
-  const remove = useSingleFlight(async () => {
+  const remove = H.useSingleFlight(async () => {
     if (left.current || !ex) return;
     onRemoving?.(true);
     const out = await runWrite(repo.remove(ex.id));
-    if (!out.ok) {
-      onRemoving?.(false);
-      return setError(out.error);
-    }
+    if (!out.ok) return (onRemoving?.(false), setError(out.error));
     log("listings.removed", "Listing removed");
     leave(R_LIST);
   });
-
   const busy = save.busy || remove.busy;
   const preview = picked?.previewUri ?? img;
-  const clearImg = () => {
-    setFile(null);
-    patch({ keepImg: false });
-  };
-  const onSave = () => void save.run();
-  const onRm = () => void remove.run();
-  const curBtn = (
-    <Button
-      variant="ghost"
-      size="sm"
-      onPress={nextCur}
-      disabled={cOpts.length < 2}
-      tooltip={t("listingCurrency")}
-      aria-label={`${t("listingCurrency")}: ${cLbl}`}
-      testID="listing-currency"
-    >
-      {cLbl}
-    </Button>
-  );
   const txt = (
     k: "title" | "desc" | "unit",
     lbl: "listingTitle" | "listingDescription" | "listingUnit",
     max: number,
     extra?: Partial<UI.TextFieldProps>,
-  ) => (
-    <UI.TextField
-      label={t(lbl)}
-      placeholder={t(`${lbl}Placeholder`)}
-      value={f[k]}
-      onChangeText={(v) => patch({ [k]: v })}
-      maxLength={max}
-      testID={`listing-${k === "desc" ? "description" : k}`}
-      {...extra}
-    />
-  );
-  const saveLbl = t(
-    uploading ? "listingImageUploading" : ex ? "listingSave" : "listingAdd",
-  );
-
-  return (
-    <Col gap="$lg" maxWidth="$form">
-      <Stack ref={sideRef}>
-        <Segmented
-          label="listingSide"
-          value={f.side}
-          options={SIDE_OPTS}
-          onChange={(side) => patch({ side })}
+  ) =>
+    H.field(t(lbl), f[k], (v) => patch({ [k]: v }), {
+      placeholder: t(`${lbl}Placeholder`),
+      maxLength: max,
+      testID: `listing-${k === "desc" ? "description" : k}`,
+      ...extra,
+    });
+  return H.col(
+    { width: "100%", alignSelf: "center", gap: "$lg", maxWidth: "$form" },
+    <UI.Stack ref={sideRef}>
+      <Segmented
+        label="listingSide"
+        value={f.side}
+        options={SIDE_OPTS}
+        onChange={(side) => patch({ side })}
+      />
+    </UI.Stack>,
+    txt("title", "listingTitle", 120, {
+      error: err(!f.title.trim(), "listingTitleMissing"),
+    }),
+    txt("desc", "listingDescription", LS.LISTING_DESCRIPTION_MAX_LENGTH, {
+      multiline: true,
+    }),
+    H.row(
+      {
+        gap: "$sm",
+        alignItems: "flex-start",
+        $compact: { flexDirection: "column", alignItems: "stretch" },
+      },
+      H.col(
+        HALF,
+        H.field(
+          t("listingPrice"),
+          f.amount,
+          (v) => patch({ amount: LCon.filterListingAmountInput(v, f.cur) }),
+          {
+            placeholder: t("listingPriceByAgreement"),
+            inputMode:
+              LCon.listingFractionDigits(f.cur) > 0 ? "decimal" : "numeric",
+            error: err(norm === null, "listingPriceInvalid"),
+            trailing: H.gbtn(cLbl, nextCur, {
+              disabled: cOpts.length < 2,
+              tooltip: t("listingCurrency"),
+              "aria-label": `${t("listingCurrency")}: ${cLbl}`,
+              testID: "listing-currency",
+            }),
+            testID: "listing-amount",
+          },
+        ),
+      ),
+      H.col(
+        HALF,
+        txt("unit", "listingUnit", 40, {
+          error: err(!f.unit.trim(), "listingUnitMissing"),
+        }),
+      ),
+    ),
+    <UI.Stack gap="$sm" ref={audRef}>
+      {H.txt(t("listingAudience"), { variant: "label" })}
+      <Segmented
+        label="listingAudience"
+        value={f.aud}
+        options={AUD_OPTS}
+        onChange={(aud) => patch({ aud, audDirty: true })}
+      />
+      {f.aud === "group" && group && (
+        <UI.SelectField
+          label={t("listingAudienceGroupPick")}
+          value={group}
+          options={gOpts}
+          onValueChange={(g) => patch({ group: g, audDirty: true })}
         />
-      </Stack>
-      {txt("title", "listingTitle", 120, {
-        error: err(!f.title.trim(), "listingTitleMissing"),
-      })}
-      {txt("desc", "listingDescription", LS.LISTING_DESCRIPTION_MAX_LENGTH, {
-        multiline: true,
-      })}
-      <Row
-        gap="$sm"
-        alignItems="flex-start"
-        $compact={{ flexDirection: "column", alignItems: "stretch" }}
-      >
-        <Stack {...HALF}>
-          <UI.TextField
-            label={t("listingPrice")}
-            placeholder={t("listingPriceByAgreement")}
-            inputMode={
-              L.listingFractionDigits(f.cur) > 0 ? "decimal" : "numeric"
-            }
-            value={f.amount}
-            onChangeText={(v) =>
-              patch({ amount: L.filterListingAmountInput(v, f.cur) })
-            }
-            error={err(norm === null, "listingPriceInvalid")}
-            trailing={curBtn}
-            testID="listing-amount"
-          />
-        </Stack>
-        <Stack {...HALF}>
-          {txt("unit", "listingUnit", 40, {
-            error: err(!f.unit.trim(), "listingUnitMissing"),
-          })}
-        </Stack>
-      </Row>
-      <Stack gap="$sm" ref={audRef}>
-        <Text variant="label">{t("listingAudience")}</Text>
-        <Segmented
-          label="listingAudience"
-          value={f.aud}
-          options={AUD_OPTS}
-          onChange={(aud) => patch({ aud, audDirty: true })}
-        />
-        {f.aud === "group" && group && (
-          <UI.SelectField
-            label={t("listingAudienceGroupPick")}
-            value={group}
-            options={gOpts}
-            onValueChange={(g) => patch({ group: g, audDirty: true })}
-          />
-        )}
-        <Cap
-          color={noGrp ? "$dangerText" : "$colorMuted"}
-          testID="listing-audience-hint"
-        >
-          {t(
-            noGrp
-              ? "listingAudienceNoGroups"
-              : `listingAudience${AUD[f.aud]}Hint`,
-          )}
-        </Cap>
-      </Stack>
-      {photo.sheet}
-      {picked || img ? (
-        <Stack gap="$sm">
-          {preview && <Photo s={preview} l={t("listingImage")} />}
-          <Row gap="$sm">
-            <Btn b="imgRep" disabled={busy} onPress={photo.pick} />
-            <Btn b="imgRm" disabled={busy} onPress={clearImg} />
-          </Row>
-        </Stack>
-      ) : (
-        <Btn b="imgAdd" disabled={busy} onPress={photo.pick} />
       )}
-      {error && <Cap color="$dangerText">{error}</Cap>}
-      <Button
-        icon="Check"
-        disabled={!canSave || busy}
-        loading={save.busy}
-        onDisabledPress={() => setAttempted(true)}
-        onPress={onSave}
-        testID="listing-save"
-      >
-        {saveLbl}
-      </Button>
-      {ex && (
-        <Btn b="rm" disabled={busy} loading={remove.busy} onPress={onRm} />
+      {H.cap(
+        t(
+          noGrp
+            ? "listingAudienceNoGroups"
+            : `listingAudience${AUD[f.aud]}Hint`,
+        ),
+        {
+          color: noGrp ? "$dangerText" : "$colorMuted",
+          testID: "listing-audience-hint",
+        },
       )}
-    </Col>
+    </UI.Stack>,
+    photo.sheet,
+    picked || img ? (
+      H.col(
+        "$sm",
+        preview && <Photo s={preview} l={t("listingImage")} />,
+        H.row(
+          "$sm",
+          <Btn b="imgRep" disabled={busy} onPress={photo.pick} />,
+          <Btn
+            b="imgRm"
+            disabled={busy}
+            onPress={() => (setFile(null), patch({ keepImg: false }))}
+          />,
+        ),
+      )
+    ) : (
+      <Btn b="imgAdd" disabled={busy} onPress={photo.pick} />
+    ),
+    error && H.cap(error, { color: "$dangerText" }),
+    H.btn(
+      t(
+        uploading ? "listingImageUploading" : ex ? "listingSave" : "listingAdd",
+      ),
+      save.run,
+      {
+        icon: "Check",
+        disabled: !canSave || busy,
+        loading: save.busy,
+        onDisabledPress: () => setAttempted(true),
+        testID: "listing-save",
+      },
+    ),
+    ex && (
+      <Btn
+        b="rm"
+        disabled={busy}
+        loading={remove.busy}
+        onPress={() => void remove.run()}
+      />
+    ),
   );
 }
-
 export function ListingNewScreen() {
   const route = Nav.useRoute("listingNew");
   const exit = useLeaveOnce();
@@ -1373,39 +1286,38 @@ export function ListingNewScreen() {
   ) : null;
 }
 export function ListingEditScreen() {
-  const { t } = useTranslation();
+  const { t } = RM.useTranslation();
   const route = Nav.useRoute("listingEdit");
   const rec = Nav.useRouteItem(
     "listingEdit",
     "id",
-    useV(LR.listingRecordsAtom),
+    useV(CS.listingRecordsAtom),
     getId,
   );
   const exit = useLeaveOnce();
   const { leave } = exit;
-  const setStatus = useSetStatus();
+  const setStatus = RM.useSetStatus();
   const [shown, setShown] = React.useState(false);
   const [removing, setRemoving] = React.useState(false);
   if (rec._tag === "Found" && !shown) setShown(true);
   const gone = rec._tag === "NotFound" && shown && !removing;
-  React.useEffect(() => {
-    if (gone && leave(R_LIST)) setStatus(t("listingNotFound"));
-  }, [gone, leave, setStatus, t]);
+  React.useEffect(
+    () => void (gone && leave(R_LIST) && setStatus(t("listingNotFound"))),
+    [gone, leave, setStatus, t],
+  );
   if (rec._tag === "NotFound" && shown) return null;
-  if (!route || rec._tag === "NotFound")
-    return <Redirect href={R.routePath((route && R.upOf(route)) ?? R_LIST)} />;
-  return (
-    <AppScreen route={route}>
-      {rec._tag === "Loading" ? (
-        <UI.LoadingState label={t("loading")} />
-      ) : (
-        <ListingForm
-          key={rec.value.id}
-          ex={rec.value}
-          exit={exit}
-          onRemoving={setRemoving}
-        />
-      )}
-    </AppScreen>
+  return H.itemScreen(
+    route,
+    R_LIST,
+    rec._tag === "NotFound",
+    rec._tag === "Found" ? (
+      <ListingForm
+        key={rec.value.id}
+        ex={rec.value}
+        exit={exit}
+        onRemoving={setRemoving}
+      />
+    ) : null,
+    t("loading"),
   );
 }

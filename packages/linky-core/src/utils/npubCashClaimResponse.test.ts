@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractUniqueClaimTokens } from "./npubCashClaimResponse";
-
+import { extractUniqueClaimTokens } from "../utils";
 describe("extractUniqueClaimTokens", () => {
   it("dedupes the legacy single-token field against the tokens array", () => {
     expect(

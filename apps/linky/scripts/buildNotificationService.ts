@@ -1,10 +1,8 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-
 const [outfile] = process.argv.slice(2);
 if (!outfile)
   throw new Error("Usage: bun scripts/buildNotificationService.ts <outfile>");
-
 const built = await Bun.build({
   entrypoints: [
     join(import.meta.dir, "../src/push/notificationService/entry.ts"),

@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { isDeepStrictEqual } from "node:util";
 import * as h from "./helpers";
-
 test.use({ serviceWorkers: "block", viewport: h.MOBILE_VIEWPORT });
 const storedData = async (p: Page) => {
   await p.goto("/storage-probe");
@@ -36,7 +35,6 @@ const storedData = async (p: Page) => {
     };
   });
 };
-
 test("an old browser opens the Expo build on the update message, shows the recovery seed on a tap, and its data stays for the updated one", async ({
   context,
   page: p,

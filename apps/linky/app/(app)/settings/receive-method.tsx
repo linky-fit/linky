@@ -1,1 +1,1 @@
-export { ReceiveMethodScreen as default } from "../../../src/wallet/ReceiveMethodScreen";
+export { ReceiveMethodScreen as default } from "../../../src/wallet/screens";
