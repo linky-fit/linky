@@ -203,6 +203,8 @@ export const pt = {
   onboardingCreateHint: "Sem telefone nem e-mail.",
   onboardingReturn: "Já tenho um perfil",
   onboardingInvalidSeed: "Chaves SLIP-39 inválidas.",
+  onboardingPublishFailed:
+    "Não foi possível publicar seu perfil. Verifique a conexão e tente novamente.",
   onboardingCreateFailed: "Falha ao criar a conta.",
   onboardingReturnTitle: "Bem-vindo de volta",
   onboardingReturnIntro:
