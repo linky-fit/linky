@@ -4,8 +4,10 @@ import Security
 import UIKit
 
 struct Recipient: Decodable, Identifiable {
-  let id, pubkey, name: String
-  let picture: String?
+  let id, name: String
+  let pubkey, picture, participants: String?
+  let members: [String]?
+  var isGroup: Bool { members != nil }
 
   private static let avatars: NSCache<NSString, UIImage> = {
     let cache = NSCache<NSString, UIImage>()
@@ -42,7 +44,8 @@ struct Recipient: Decodable, Identifiable {
   }
 
   func donate(avatar: UIImage?, message: ShareContext.RecentMessage? = nil) async throws {
-    let image = avatar?.pngData().map { INImage(imageData: $0) }
+    let icon = isGroup ? UIImage(systemName: "person.2.fill") : avatar
+    let image = icon?.pngData().map { INImage(imageData: $0) }
     guard let current = ShareContext.read(), current.enabled,
       current.contacts.contains(where: { $0.id == id }) else { return }
     let person = INPerson(personHandle: INPersonHandle(value: id, type: .unknown),
@@ -71,7 +74,9 @@ struct ShareContext: Decodable {
   }
 
   struct Labels: Decodable {
-    let send, cancel, failed, search, empty, message, change, unsupported: String
+    let send, cancel, failed, search, empty, message, unsupported: String
+    let title, clear, noResult, remove, conversations, contacts, edit: String?
+    let groups, groupToken, groupFailed: String?
   }
 
   let owner: String

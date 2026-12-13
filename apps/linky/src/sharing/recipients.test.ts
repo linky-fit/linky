@@ -1,9 +1,10 @@
 import { makeIdentity } from "@linky-fit/linkstr/testing";
-import { encodeNpub, Pubkey } from "@linky-fit/linkstr";
+import { encodeNpub, Pubkey, RumorId } from "@linky-fit/linkstr";
 import { createId } from "@linky-fit/linksync";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { expect, it } from "vitest";
 import {
+  iosGroups,
   iosRecipients,
   recentInteractions,
   shareRecipients,
@@ -139,5 +140,54 @@ it("offers the eight most recent eligible conversations in order", () => {
   const people = shareRecipients(contacts, [], messages, me, "salt");
   expect(recentInteractions(people, messages, 10).map(({ at }) => at)).toEqual([
     10, 8, 7, 6, 5, 4, 3, 2,
+  ]);
+});
+
+it("ranks established groups alongside contacts and excludes a whole group when a member is blocked", () => {
+  const other = makeIdentity().pubkey;
+  const group = {
+    id: JSON.stringify([me, peer, other].sort()),
+    recipients: [peer, other],
+    subject: "Garden",
+    messages: [
+      {
+        from: peer,
+        sentAt: 5_000_001,
+        deleted: false,
+        text: "private",
+        messageId: RumorId.make("ab".repeat(32)),
+        edited: false,
+        reactions: [],
+        myReactionId: null,
+        replyTo: null,
+        root: null,
+        lastActionAt: 0,
+      },
+    ],
+  };
+  const names = (key: Pubkey) => (key === peer ? "Ana" : "Sam");
+  const groups = iosGroups(
+    [group, { ...group, messages: [] }],
+    me,
+    [],
+    names,
+    "salt",
+  );
+  expect(groups).toHaveLength(1);
+  expect(groups[0].recipient).toMatchObject({
+    name: "Garden",
+    participants: "Ana, Sam",
+    members: group.recipients,
+  });
+  expect(iosGroups([group], me, [other], names, "salt")).toEqual([]);
+  const recent = recentInteractions(
+    recipients,
+    new Map([[contact.id, { createdAtSec: 5_000_000, direction: "out" }]]),
+    5_000_003,
+    groups,
+  );
+  expect(recent).toEqual([
+    { id: groups[0].recipient.id, at: 5_000_001, incoming: true },
+    { id: recipients[0].id, at: 5_000_000, incoming: false },
   ]);
 });

@@ -28,12 +28,13 @@ public class LinkySharingModule: Module {
       for person in previous?.contacts ?? [] where !ids.contains(person.id) {
         INInteraction.delete(with: person.id, completion: nil)
       }
-      // Seed once on upgrade or opt-in. Live sends and notifications donate subsequent interactions.
-      if previous?.recent == nil || previous?.owner != current.owner {
-        for message in current.recent ?? [] {
-          guard let person = current.contacts.first(where: { $0.id == message.id }) else { continue }
-          Task { try? await person.donate(avatar: person.avatar(), message: message) }
-        }
+      // Direct chats also donate from live sends and notifications. Group messages arrive via sync.
+      let seed = previous?.recent == nil || previous?.owner != current.owner
+      for message in current.recent ?? [] {
+        guard let person = current.contacts.first(where: { $0.id == message.id }) else { continue }
+        let last = previous?.recent?.first { $0.id == message.id }
+        guard seed || (person.isGroup && message.at > (last?.at ?? 0)) else { continue }
+        Task { try? await person.donate(avatar: person.avatar(), message: message) }
       }
     }
     AsyncFunction("sent") { (pubkey: String) async throws in
