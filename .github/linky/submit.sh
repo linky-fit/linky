@@ -10,7 +10,7 @@ if [[ "$platform" == android ]]; then
   }
   args=(--profile play-release)
 else
-  args=(--profile production --what-to-test "$(cat "$RUNNER_TEMP/notes/release-notes.md")")
+  args=(--profile production)
 fi
 
 # A successful upload must survive retries of the downstream publication.
