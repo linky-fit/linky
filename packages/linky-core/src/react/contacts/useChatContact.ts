@@ -1,97 +1,58 @@
 import { encodeNpub } from "@linky-fit/linkstr";
-import { useAtomValue } from "@linky-fit/linkstr-react";
-import React from "react";
-import {
-  normalizePubkeyHex,
-  readUnknownContactIdPubkey,
-} from "../../lib/contactIdentity";
+import { useAtomValue as useV } from "@linky-fit/linkstr-react";
+import { useMemo } from "react";
+import * as Id from "../../lib/contactIdentity";
 import { blockListAtom } from "../../state/contacts/blockList";
 import { unknownNamesAtom } from "../../state/contacts/chatContacts";
 import { currentPubkeyAtom } from "../../state/session/session";
-import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
-import {
-  useContacts,
-  useDisplayContacts,
-  type ChatSelectedContact,
-  type DisplayContact,
-} from "./useDisplayContacts";
+import { normalizeNpubIdentifier as norm } from "../../utils/nostrNpub";
+import { useTranslation } from "../shell";
+import * as DC from "./useDisplayContacts";
 
-/** The peer of conversation `chatId`, saved or not; null without one. */
 export const useChatContactById = (
   chatId: string | null,
-): ChatSelectedContact | null => {
-  const { displayContactById, unknownContactOf } = useDisplayContacts();
-  const contacts = useContacts();
-  const selectedContact = React.useMemo(
-    () =>
-      chatId
-        ? (contacts.find((contact) => contact.id === chatId) ?? null)
-        : null,
-    [contacts, chatId],
-  );
-  const unknownNames = useAtomValue(unknownNamesAtom);
-  const blockList = useAtomValue(blockListAtom);
-  const ownPubkey = useAtomValue(currentPubkeyAtom);
-  return React.useMemo(() => {
+): DC.ChatSelectedContact | null => {
+  const { displayContactById: byId } = DC.useDisplayContacts();
+  const cs = DC.useContacts();
+  const names = useV(unknownNamesAtom);
+  const bl = useV(blockListAtom);
+  const own = useV(currentPubkeyAtom);
+  const { t } = useTranslation();
+  return useMemo(() => {
     const id = (chatId ?? "").trim();
     if (!id) return null;
-
-    // A chat the user opens with someone who is not a contact has no messages yet.
-    const newUnknown = (): DisplayContact | null => {
-      const pubkey = readUnknownContactIdPubkey(id);
-      if (!pubkey || pubkey === ownPubkey || blockList.includes(pubkey)) {
-        return null;
-      }
-      const npub = encodeNpub(pubkey);
-      return unknownContactOf({
+    let src = byId.get(id);
+    if (!src) {
+      const pk = Id.readUnknownContactIdPubkey(id);
+      if (!pk || pk === own || bl.includes(pk)) return null;
+      const npub = encodeNpub(pk);
+      const u = {
         id,
         npub,
-        unknownPubkeyHex: pubkey,
-        profileName: unknownNames[npub] ?? null,
-      });
-    };
-    const source = displayContactById.get(id) ?? newUnknown();
-    if (!source) return null;
-
-    const normalizedId = (source.id ?? "").trim();
-    if (!normalizedId) return null;
-
-    const normalizedNpub = normalizeNpubIdentifier(source.npub ?? "");
-    const normalizedUnknownPubkeyHex = normalizePubkeyHex(
-      source.unknownPubkeyHex,
-    );
-    const sourceGroupName = (source.groupName ?? "").trim();
-    const isUnknownContact = source.isUnknownContact === true;
-
+        unknownPubkeyHex: pk,
+        profileName: names[npub] ?? null,
+      };
+      src = DC.toUnknownContact(u, t);
+    }
+    const normId = (src.id ?? "").trim();
+    if (!normId) return null;
+    const npub = norm(src.npub ?? "");
+    const uPk = Id.normalizePubkeyHex(src.unknownPubkeyHex);
+    const groupName = (src.groupName ?? "").trim();
+    const sel = cs.find((c) => c.id === chatId);
+    const [since, at] = [sel?.chatPeerSeenSinceSec, sel?.chatPeerSeenAtSec];
     return {
-      id: normalizedId,
-      ...(sourceGroupName ? { groupName: sourceGroupName } : {}),
-      ...(source.name !== undefined
-        ? { name: (source.name ?? "").trim() || null }
-        : {}),
-      ...(source.lnAddress !== undefined
-        ? { lnAddress: (source.lnAddress ?? "").trim() || null }
-        : {}),
-      ...(normalizedNpub ? { npub: normalizedNpub } : {}),
-      ...(normalizedUnknownPubkeyHex
-        ? { unknownPubkeyHex: normalizedUnknownPubkeyHex }
-        : {}),
-      ...(isUnknownContact ? { isUnknownContact: true } : {}),
-      ...(selectedContact?.chatPeerSeenSinceSec != null &&
-      selectedContact.chatPeerSeenAtSec != null
-        ? {
-            chatPeerSeenSinceSec: selectedContact.chatPeerSeenSinceSec,
-            chatPeerSeenAtSec: selectedContact.chatPeerSeenAtSec,
-          }
-        : {}),
+      id: normId,
+      ...(groupName && { groupName }),
+      ...(src.name !== undefined && { name: (src.name ?? "").trim() || null }),
+      ...(src.lnAddress !== undefined && {
+        lnAddress: (src.lnAddress ?? "").trim() || null,
+      }),
+      ...(npub && { npub }),
+      ...(uPk && { unknownPubkeyHex: uPk }),
+      ...(src.isUnknownContact === true && { isUnknownContact: true }),
+      ...(since != null &&
+        at != null && { chatPeerSeenSinceSec: since, chatPeerSeenAtSec: at }),
     };
-  }, [
-    blockList,
-    chatId,
-    displayContactById,
-    ownPubkey,
-    selectedContact,
-    unknownContactOf,
-    unknownNames,
-  ]);
+  }, [bl, byId, chatId, cs, names, own, t]);
 };

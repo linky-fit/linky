@@ -1,15 +1,18 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Animated, PanResponder, StyleSheet } from "react-native";
-import type { PanResponderGestureState } from "react-native";
 import QRCodeSvg from "react-native-qrcode-svg";
-import { getVariableValue, isWeb, Portal, useTheme, View } from "tamagui";
-import type { TamaguiElement } from "tamagui";
-import { Button, Pressable } from "./controls";
+import {
+  getVariableValue,
+  isWeb,
+  Portal,
+  useTheme,
+  View,
+  type TamaguiElement,
+} from "tamagui";
+import { Button, Pressable, Spinner } from "./controls";
 import { Avatar } from "./display";
-import { Spinner } from "./spinner";
-import { Icon } from "./icons";
-import type { IconName } from "./icons";
-import { Row, Stack, Text } from "./layout";
+import { Icon, type IconName } from "./icons";
+import { Caption, Center, Circle, Row, Stack, Text } from "./layout";
 import { SafeAreaTop } from "./safe-area-edges";
 import { tooltipProps } from "./styles";
 import { duration, enterScale, shadow, size as sizes, space } from "./tokens";
@@ -28,65 +31,50 @@ export type KeypadKey =
   | "."
   | "C"
   | "⌫";
-
 export interface KeypadProps {
   accessibilityLabel: string;
   onKeyPress: (key: KeypadKey) => void;
-  /** Shows a decimal point instead of the clear key. */
   decimal?: boolean | undefined;
   disabled?: boolean | undefined;
   labels: { clear: string; decimal: string; delete: string };
 }
 
-const digitRows = [
-  ["1", "2", "3"],
-  ["4", "5", "6"],
-  ["7", "8", "9"],
-] as const;
-
-export function Keypad({
-  accessibilityLabel,
-  onKeyPress,
-  decimal = false,
-  disabled,
-  labels,
-}: KeypadProps) {
+export function Keypad(p: KeypadProps) {
   const rows: readonly (readonly KeypadKey[])[] = [
-    ...digitRows,
-    [decimal ? "." : "C", "0", "⌫"],
+    ["1", "2", "3"],
+    ["4", "5", "6"],
+    ["7", "8", "9"],
+    [p.decimal ? "." : "C", "0", "⌫"],
   ];
-  const keyLabel = (key: KeypadKey) =>
-    key === "C"
-      ? labels.clear
-      : key === "."
-        ? labels.decimal
-        : key === "⌫"
-          ? labels.delete
-          : key;
+  const labelFor: Partial<Record<KeypadKey, string>> = {
+    C: p.labels.clear,
+    ".": p.labels.decimal,
+    "⌫": p.labels.delete,
+  };
   return (
-    <Stack role="group" aria-label={accessibilityLabel} gap="$xs">
+    <Stack role="group" aria-label={p.accessibilityLabel} gap="$xs">
       {rows.map((keys) => (
         <Row key={keys.join("")} gap="$xs">
-          {keys.map((key) => (
+          {keys.map((k) => (
             <Button
-              key={key}
+              key={k}
               variant="ghost"
               flex={1}
               minHeight="$row"
               borderRadius="$card"
-              disabled={disabled}
-              aria-label={keyLabel(key)}
-              onPress={() => onKeyPress(key)}
+              disabled={p.disabled}
+              aria-label={labelFor[k] ?? k}
+              onPress={() => p.onKeyPress(k)}
             >
-              {key === "⌫" ? (
+              {k === "⌫" ? (
                 <Icon name="Delete" size="lg" color="$colorSubtle" />
               ) : (
                 <Text
                   variant="display"
                   fontWeight="$semibold"
-                  color={key === "C" ? "$colorMuted" : "$colorStrong"}
+                  color={k === "C" ? "$colorMuted" : "$colorStrong"}
                 >
-                  {key === "." ? labels.decimal : key}
+                  {k === "." ? p.labels.decimal : k}
                 </Text>
               )}
             </Button>
@@ -102,30 +90,19 @@ export interface QRCodeProps {
   accessibilityLabel: string;
   onPress?: (() => void) | undefined;
   testID?: string | undefined;
-  /** An icon in a cleared centre, e.g. a hint that pressing the code copies it. */
   badge?: IconName | undefined;
-  /** A browser tooltip on the web; ignored on native. */
   tooltip?: string | undefined;
 }
-
-/** A QR code on a white tile, scannable in both themes. */
-export function QRCode({
-  value,
-  accessibilityLabel,
-  onPress,
-  testID,
-  badge,
-  tooltip,
-}: QRCodeProps) {
+export function QRCode(p: QRCodeProps) {
   const theme = useTheme();
-  const Frame = onPress ? Pressable : View;
+  const Frame = p.onPress ? Pressable : View;
   return (
     <Frame
-      testID={testID}
-      role={onPress ? "button" : "img"}
-      aria-label={accessibilityLabel}
-      {...tooltipProps(tooltip)}
-      onPress={onPress}
+      testID={p.testID}
+      role={p.onPress ? "button" : "img"}
+      aria-label={p.accessibilityLabel}
+      {...tooltipProps(p.tooltip)}
+      onPress={p.onPress}
       position="relative"
       padding="$lg"
       borderRadius="$card"
@@ -133,285 +110,132 @@ export function QRCode({
       alignSelf="center"
     >
       <QRCodeSvg
-        value={value}
+        value={p.value}
         size={sizes.qr}
         color={getVariableValue(theme.qrForeground)}
         backgroundColor={getVariableValue(theme.qrBackground)}
-        // The badge hides the centre modules; the highest level restores them.
-        ecl={badge ? "H" : "M"}
+        ecl={p.badge ? "H" : "M"}
       />
-      {badge ? (
-        <View
-          position="absolute"
-          inset={0}
-          alignItems="center"
-          justifyContent="center"
-          pointerEvents="none"
-        >
-          <View
-            width="$controlLg"
-            height="$controlLg"
-            borderRadius="$pill"
-            backgroundColor="$qrBackground"
-            alignItems="center"
-            justifyContent="center"
-          >
-            <View
-              width="$iconXl"
-              height="$iconXl"
-              borderRadius="$pill"
-              backgroundColor="$qrForeground"
-              alignItems="center"
-              justifyContent="center"
-            >
-              <Icon name={badge} color="$qrBackground" />
-            </View>
-          </View>
-        </View>
+      {p.badge ? (
+        <Center position="absolute" inset={0} pointerEvents="none">
+          <Circle size="$controlLg" backgroundColor="$qrBackground">
+            <Circle size="$iconXl" backgroundColor="$qrForeground">
+              <Icon name={p.badge} color="$qrBackground" />
+            </Circle>
+          </Circle>
+        </Center>
       ) : null}
     </Frame>
-  );
-}
-
-/** A ring of surface around the colored circle, as a fill: the badge reads as sitting on the figure without a border. */
-function DirectionBadge({ direction }: { direction: "in" | "out" }) {
-  return (
-    <View
-      width="$iconLg"
-      height="$iconLg"
-      borderRadius="$pill"
-      backgroundColor="$surface"
-      alignItems="center"
-      justifyContent="center"
-    >
-      <View
-        width="$icon"
-        height="$icon"
-        borderRadius="$pill"
-        backgroundColor={direction === "out" ? "$warning" : "$accent"}
-        alignItems="center"
-        justifyContent="center"
-      >
-        <Icon
-          name={direction === "out" ? "ArrowUp" : "ArrowDown"}
-          size="sm"
-          color={direction === "out" ? "$onOnchain" : "$onAccent"}
-        />
-      </View>
-    </View>
   );
 }
 
 export interface PaymentBannerProps {
   title: string;
   amount?: string | undefined;
-  /** Shown after the amount, e.g. "sat". */
   unit?: string | undefined;
-  /** The other party: their avatar replaces the status mark and their name sits under the title. */
   avatar?: { name: string; uri?: string | undefined } | undefined;
-  /** Which way the money goes, as an arrow badge on the figure. */
   direction?: "in" | "out" | undefined;
-  /** The payment is still in flight: a spinner waits where the direction arrow appears once it settles. */
   pending?: boolean | undefined;
-  /** Renders in place, at the top of the nearest positioned parent, instead of portaling over the whole app. */
   contained?: boolean | undefined;
-  /** Closes the banner on press or upward swipe; a pending banner cannot be dismissed. */
   onDismiss?: (() => void) | undefined;
 }
 
-// Vertical travel before the banner claims the gesture, so taps keep closing it on press.
-const BANNER_SWIPE_SLOP = 8;
-// Upward travel past which releasing dismisses the banner; a quick flick dismisses sooner.
-const BANNER_SWIPE_DISMISS_DISTANCE = 32;
-const BANNER_SWIPE_DISMISS_VELOCITY = 0.4;
-const BANNER_EXIT_DISTANCE = 120;
-
-const bannerStyles = StyleSheet.create({
-  // StyleSheet compiles RN's `box-none` to CSS `pointer-events: none`, letting touches beside the card pass through.
-  swipeHost: {
-    pointerEvents: "box-none",
-    width: "100%",
-    alignItems: "center",
-  },
+const EXIT = 120;
+const hostStyle = StyleSheet.create({
+  box: { pointerEvents: "box-none", width: "100%", alignItems: "center" },
 });
 
-/**
- * A payment's progress as a card at the top edge: sending, sent or
- * received, with the other party and the amount. Nothing dims the screen
- * and the banner takes only its own touches, so whatever the user was doing
- * goes on underneath.
- */
-export function PaymentBanner({
-  title,
-  amount,
-  unit,
-  avatar,
-  direction,
-  pending = false,
-  contained = false,
-  onDismiss,
-}: PaymentBannerProps) {
-  const dismiss = pending ? undefined : onDismiss;
-  const canDismiss = dismiss !== undefined;
+export function PaymentBanner(p: PaymentBannerProps) {
+  const dismiss = p.pending ? undefined : p.onDismiss;
   const [offset] = useState(() => new Animated.Value(0));
-  const dismissRef = useRef(dismiss);
+  const st = useRef({ dismiss, swiped: false, dismissing: false });
   useLayoutEffect(() => {
-    dismissRef.current = dismiss;
+    st.current.dismiss = dismiss;
   }, [dismiss]);
-  const mounted = useRef(true);
-  const dismissing = useRef(false);
-  const swiped = useRef(false);
-  // PanResponder zeroes dy when it grants the gesture, so keep the travel that claimed it.
-  const claimDy = useRef(0);
-  const swipedReset = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
   const card = useRef<TamaguiElement>(null);
 
   useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      clearTimeout(swipedReset.current);
+    if (!dismiss) {
+      st.current.dismissing = st.current.swiped = false;
       offset.stopAnimation();
-    };
-  }, [offset]);
-
-  // Returning to pending (or dropping onDismiss) cancels any swipe or exit animation in progress.
-  useEffect(() => {
-    if (canDismiss) return;
-    dismissing.current = false;
-    swiped.current = false;
-    claimDy.current = 0;
-    clearTimeout(swipedReset.current);
-    swipedReset.current = undefined;
-    offset.stopAnimation();
-    offset.setValue(0);
-  }, [canDismiss, offset]);
-
-  useEffect(() => {
+      offset.setValue(0);
+    }
     const node = card.current;
-    if (!canDismiss || !isWeb || !(node instanceof HTMLElement)) return;
-    const previousTouchAction = node.style.touchAction;
-    // Stops mobile browsers from taking an upward swipe as a page scroll.
+    if (!dismiss || !isWeb || !(node instanceof HTMLElement)) return;
+    const prev = node.style.touchAction;
     node.style.touchAction = "none";
-    // Dragging an avatar photo would start browser drag-and-drop and cut the swipe short.
-    const keepDragging = (event: DragEvent) => event.preventDefault();
-    node.addEventListener("dragstart", keepDragging);
+    const stop = (e: DragEvent) => e.preventDefault();
+    node.addEventListener("dragstart", stop);
     return () => {
-      node.style.touchAction = previousTouchAction;
-      node.removeEventListener("dragstart", keepDragging);
+      node.style.touchAction = prev;
+      node.removeEventListener("dragstart", stop);
     };
-  }, [canDismiss]);
+  }, [dismiss, offset]);
 
   const opacity = useMemo(
     () =>
       offset.interpolate({
-        inputRange: [-BANNER_EXIT_DISTANCE, 0],
+        inputRange: [-EXIT, 0],
         outputRange: [0, 1],
         extrapolate: "clamp",
       }),
     [offset],
   );
-
   const responder = useMemo(() => {
-    const isSwipeUp = (state: PanResponderGestureState) => {
-      const claimed =
-        dismissRef.current !== undefined &&
-        !dismissing.current &&
-        state.dy < -BANNER_SWIPE_SLOP &&
-        Math.abs(state.dy) > Math.abs(state.dx);
-      if (claimed) claimDy.current = state.dy;
-      return claimed;
-    };
-    const springBack = () => {
+    const up = (dy: number, dx: number) =>
+      Boolean(st.current.dismiss) &&
+      !st.current.dismissing &&
+      dy < -8 &&
+      Math.abs(dy) > Math.abs(dx);
+    const springBack = () =>
       Animated.spring(offset, {
         toValue: 0,
         speed: 18,
         bounciness: 2,
         useNativeDriver: false,
       }).start();
-    };
-    const scheduleSwipedReset = () => {
-      clearTimeout(swipedReset.current);
-      // A touch swipe never clicks, so only a click right after release belongs to the swipe.
-      swipedReset.current = setTimeout(() => {
-        swiped.current = false;
-        swipedReset.current = undefined;
-      }, 0);
-    };
-    // PanResponder stores these callbacks; it does not call them during render.
     // eslint-disable-next-line react-hooks/refs
     return PanResponder.create({
-      onMoveShouldSetPanResponder: (_event, state) => isSwipeUp(state),
-      onMoveShouldSetPanResponderCapture: (_event, state) => isSwipeUp(state),
+      onMoveShouldSetPanResponder: (_e, g) => up(g.dy, g.dx),
+      onMoveShouldSetPanResponderCapture: (_e, g) => up(g.dy, g.dx),
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
-        swiped.current = true;
+        st.current.swiped = true;
         offset.stopAnimation();
-        offset.setValue(Math.min(0, claimDy.current));
       },
-      onPanResponderMove: (_event, state) => {
-        offset.setValue(Math.min(0, claimDy.current + state.dy));
-      },
-      onPanResponderRelease: (_event, state) => {
-        scheduleSwipedReset();
-        const totalDy = claimDy.current + state.dy;
-        claimDy.current = 0;
-        const shouldDismiss =
-          dismissRef.current !== undefined &&
-          (totalDy <= -BANNER_SWIPE_DISMISS_DISTANCE ||
-            (totalDy < -BANNER_SWIPE_SLOP &&
-              state.vy <= -BANNER_SWIPE_DISMISS_VELOCITY));
-        if (!shouldDismiss) {
-          springBack();
-          return;
-        }
-        dismissing.current = true;
+      onPanResponderMove: (_e, g) => offset.setValue(Math.min(0, g.dy)),
+      onPanResponderRelease: (_e, g) => {
+        setTimeout(() => {
+          st.current.swiped = false;
+        }, 0);
+        if (
+          !st.current.dismiss ||
+          !(g.dy <= -32 || (g.dy < -8 && g.vy <= -0.4))
+        )
+          return springBack();
+        st.current.dismissing = true;
         Animated.timing(offset, {
-          toValue: -BANNER_EXIT_DISTANCE,
+          toValue: -EXIT,
           duration: duration.fast,
           useNativeDriver: false,
         }).start(({ finished }) => {
-          if (finished && mounted.current && dismissing.current) {
-            dismissRef.current?.();
-          }
+          if (finished && st.current.dismissing) st.current.dismiss?.();
         });
       },
       onPanResponderTerminate: () => {
-        claimDy.current = 0;
-        clearTimeout(swipedReset.current);
-        swipedReset.current = undefined;
-        swiped.current = false;
-        if (!dismissing.current) springBack();
+        st.current.swiped = false;
+        if (!st.current.dismissing) springBack();
       },
     });
   }, [offset]);
 
-  const handlePress = () => {
-    if (swiped.current) {
-      swiped.current = false;
-      clearTimeout(swipedReset.current);
-      swipedReset.current = undefined;
-      return;
-    }
-    if (dismissing.current) return;
-    dismiss?.();
-  };
-
-  // React Native Web's PanResponder adds an onClickCapture that blocks taps for 250 ms after release;
-  // handlePress already swallows only the swipe's own trailing click.
-  const webPanOverride = isWeb ? { onClickCapture: undefined } : {};
-
   const Frame = dismiss ? Pressable : Row;
+  const out = p.direction === "out";
   const swipeable = (
     <Animated.View
       {...responder.panHandlers}
-      {...webPanOverride}
-      style={[
-        bannerStyles.swipeHost,
-        { transform: [{ translateY: offset }], opacity },
-      ]}
+      {...(isWeb ? { onClickCapture: undefined } : {})}
+      style={[hostStyle.box, { transform: [{ translateY: offset }], opacity }]}
     >
       <Frame
         ref={card}
@@ -419,7 +243,14 @@ export function PaymentBanner({
         aria-live="assertive"
         cursor={dismiss ? "pointer" : "default"}
         pointerEvents="auto"
-        onPress={dismiss ? handlePress : undefined}
+        onPress={
+          dismiss
+            ? () => {
+                if (st.current.swiped) st.current.swiped = false;
+                else if (!st.current.dismissing) dismiss();
+              }
+            : undefined
+        }
         width="100%"
         maxWidth="$sheetWidth"
         gap="$md"
@@ -433,81 +264,79 @@ export function PaymentBanner({
         enterStyle={{ opacity: 0, y: -space.huge }}
       >
         <View position="relative">
-          {avatar ? (
-            <Avatar name={avatar.name} uri={avatar.uri} size="md" raised />
+          {p.avatar ? (
+            <Avatar name={p.avatar.name} uri={p.avatar.uri} size="md" raised />
           ) : (
-            <View
-              width="$avatar"
-              height="$avatar"
-              borderRadius="$pill"
-              backgroundColor={pending ? "$neutralSoft" : "$accentSoft"}
-              alignItems="center"
-              justifyContent="center"
+            <Circle
+              size="$avatar"
+              backgroundColor={p.pending ? "$neutralSoft" : "$accentSoft"}
             >
-              {pending ? (
-                <Icon
-                  name={direction === "in" ? "ArrowDown" : "ArrowUp"}
-                  size="lg"
-                  color="$warning"
-                />
-              ) : (
-                <Icon name="Check" size="lg" color="$accent" />
-              )}
-            </View>
+              <Icon
+                name={
+                  p.pending
+                    ? p.direction === "in"
+                      ? "ArrowDown"
+                      : "ArrowUp"
+                    : "Check"
+                }
+                size="lg"
+                color={p.pending ? "$warning" : "$accent"}
+              />
+            </Circle>
           )}
-          {/* Keyed so the badges never share an instance: `transition` adds hooks. */}
-          {pending ? (
-            <View
+          {p.pending ? (
+            <Circle
               key="pending"
               position="absolute"
               right={-space.xs}
               bottom={-space.xs}
-              width="$iconLg"
-              height="$iconLg"
-              borderRadius="$pill"
+              size="$iconLg"
               backgroundColor="$surface"
-              alignItems="center"
-              justifyContent="center"
             >
               <Spinner />
-            </View>
-          ) : direction ? (
-            <View
-              key={direction}
+            </Circle>
+          ) : p.direction ? (
+            <Circle
+              key={p.direction}
               position="absolute"
               right={-space.xs}
               bottom={-space.xs}
+              size="$iconLg"
+              backgroundColor="$surface"
               transition="slow"
               enterStyle={{ opacity: 0, scale: enterScale.pop }}
             >
-              <DirectionBadge direction={direction} />
-            </View>
+              <Circle
+                size="$icon"
+                backgroundColor={out ? "$warning" : "$accent"}
+              >
+                <Icon
+                  name={out ? "ArrowUp" : "ArrowDown"}
+                  size="sm"
+                  color={out ? "$onOnchain" : "$onAccent"}
+                />
+              </Circle>
+            </Circle>
           ) : null}
         </View>
         <Stack flex={1} gap="$none">
           <Text variant="label" numberOfLines={2}>
-            {title}
+            {p.title}
           </Text>
-          {avatar?.name ? (
-            <Text variant="caption" color="$colorMuted" numberOfLines={1}>
-              {avatar.name}
-            </Text>
+          {p.avatar?.name ? (
+            <Caption numberOfLines={1}>{p.avatar.name}</Caption>
           ) : null}
         </Stack>
-        {amount ? (
+        {p.amount ? (
           <Row gap="$xs" alignItems="baseline" flexShrink={0}>
             <Text
               variant="title"
               color="$colorStrong"
               fontVariant={["tabular-nums"]}
             >
-              {amount}
+              {p.amount}
             </Text>
-            {unit ? (
-              <Text variant="caption" color="$colorMuted">
-                {unit}
-              </Text>
-            ) : null}
+            {p.unit ? <Caption>{p.unit}</Caption> : null}
           </Row>
         ) : null}
       </Frame>
@@ -524,8 +353,8 @@ export function PaymentBanner({
       padding="$md"
       pointerEvents="box-none"
     >
-      {contained ? swipeable : <SafeAreaTop>{swipeable}</SafeAreaTop>}
+      {p.contained ? swipeable : <SafeAreaTop>{swipeable}</SafeAreaTop>}
     </View>
   );
-  return contained ? banner : <Portal zIndex="$overlay">{banner}</Portal>;
+  return p.contained ? banner : <Portal zIndex="$overlay">{banner}</Portal>;
 }

@@ -7,20 +7,16 @@ import {
 } from "../platform/pdfPreview.web";
 
 export interface PdfRendererProps {
-  /** The decrypted PDF. */
   readonly dataUri: string;
   readonly maxPages?: number | undefined;
-  /** The width in CSS pixels the pages are shown at. */
   readonly targetWidth: number;
   readonly onRendered: (pages: ReadonlyArray<RenderedPdfPage>) => void;
   readonly onFailed: () => void;
 }
 
-// Metro bundles the worker it finds in this pattern, as it bundles Evolu's.
 const startWorker = () =>
   new Worker(new URL("./pdf.worker.ts", import.meta.url), { type: "module" });
 
-/** Rasterizes the PDF's pages with pdf.js, as the Vite app does; the pages live until it unmounts. */
 export function PdfRenderer({
   dataUri,
   maxPages,
@@ -33,7 +29,7 @@ export function PdfRenderer({
     let cancelled = false;
     let rendered: RenderedPdfPage[] = [];
     void fetch(dataUri)
-      .then((response) => response.blob())
+      .then((r) => r.blob())
       .then((blob) =>
         renderPdfPages(blob, {
           targetWidth,

@@ -1,27 +1,11 @@
 import type { TransactionId } from "@linky-fit/linksync";
-import type { ContactId } from "../lib/evoluIds";
 import type { ContactWithChatState } from "../lib/contactChatState";
-import type { WriteOutcome } from "../lib/storeWrite";
+import type { ContactId } from "../lib/evoluIds";
 import type { ProfileStatusCurrency } from "../lib/nostrStatus";
-import type { Pubkey } from "@linky-fit/linkstr";
+import type { WriteOutcome } from "../lib/storeWrite";
 import type { JsonValue } from "./json";
 
 export type PaymentStatus = "declined" | "error" | "ok";
-
-export interface LocalPaymentEvent {
-  amount: number | null;
-  contactId: string | null;
-  createdAtSec: number;
-  direction: "in" | "out";
-  error: string | null;
-  fee: number | null;
-  id: string;
-  method?: PaymentMethod | null;
-  mint: string | null;
-  phase?: PaymentPhase | null;
-  status: PaymentStatus;
-  unit: string | null;
-}
 
 export type PaymentMethod =
   | "cashu_chat"
@@ -41,7 +25,22 @@ export type PaymentPhase =
   | "swap"
   | "unknown";
 
-interface PaymentEventFields {
+export interface LocalPaymentEvent {
+  amount: number | null;
+  contactId: string | null;
+  createdAtSec: number;
+  direction: "in" | "out";
+  error: string | null;
+  fee: number | null;
+  id: string;
+  method?: PaymentMethod | null;
+  mint: string | null;
+  phase?: PaymentPhase | null;
+  status: PaymentStatus;
+  unit: string | null;
+}
+
+export interface LoggedPaymentEventParams {
   amount?: number | null;
   contactId?: ContactId | string | null;
   details?: JsonValue | null;
@@ -50,26 +49,19 @@ interface PaymentEventFields {
   fee?: number | null;
   method?: PaymentMethod | null;
   mint?: string | null;
-  /** The payment's note: bolt11 description, token memo, LNURL comment or request description. */
   note?: string | null;
   phase?: PaymentPhase | null;
-  unit?: string | null;
-}
-
-/** A payment that happened or is in flight, recorded under its event's id. */
-export type LoggedPaymentEventParams = PaymentEventFields & {
   status: "ok";
   transactionId: TransactionId;
-};
+  unit?: string | null;
+}
 
 export interface LocalNostrMessage {
   clientId?: string;
   contactId: string;
   content: string;
-  /** When the row was first stored, to the millisecond; orders messages of one second. */
   createdAt?: string;
   createdAtSec: number;
-  /** Set once either side deleted it; the row stays as a placeholder. */
   deletedAtSec?: number | null;
   direction: "in" | "out";
   editedAtSec?: number | null;
@@ -98,15 +90,6 @@ export interface LocalNostrReaction {
   wrapId: string;
 }
 
-export interface LocalPendingPayment {
-  recipientPubkey?: Pubkey;
-  amountSat: number;
-  contactId: string;
-  createdAtSec: number;
-  id: string;
-  messageId?: string;
-}
-
 export type OptionalBooleanTextNumber =
   | boolean
   | string
@@ -114,34 +97,35 @@ export type OptionalBooleanTextNumber =
   | null
   | undefined;
 export type ContactIdLike = ContactId | string | null | undefined;
-
-type PaymentLogField = JsonValue;
-export type PaymentLogData = Record<string, PaymentLogField>;
+export type PaymentLogData = Record<string, JsonValue>;
 
 type ContactDisplayValue<T> = T extends string
   ? string
   : T extends number
     ? number
     : T;
-// Display rows also include unsaved Nostr contacts and selected contact fields.
+
 export type ContactRowLike = {
   [K in keyof ContactWithChatState]?: ContactDisplayValue<
     ContactWithChatState[K]
   > | null;
 } & { isUnknownContact?: boolean };
-/** A contact whose status advertises the currencies they pay transfers in. */
+
 export interface ProxyPaymentPayerContact {
   contact: ContactRowLike;
   currencies: ProfileStatusCurrency[];
   pictureUrl: string | null;
 }
+
 export type ContactIdentityRowLike = Pick<ContactRowLike, "id" | "npub"> & {
   unknownPubkeyHex?: string | null;
 };
+
 export type ContactNameRowLike = Pick<
   ContactRowLike,
   "archivedAtSec" | "createdAt" | "id" | "isUnknownContact" | "name"
 >;
+
 export type ContactPayRowLike = Pick<
   ContactRowLike,
   "id" | "lnAddress" | "name"
@@ -153,8 +137,6 @@ export interface RouteWithOptionalId {
   offerId?: string;
 }
 
-type MintSupportsMppValue = OptionalBooleanTextNumber;
-
 export interface LocalMintInfoRow {
   feesJson?: string | null | undefined;
   firstSeenAtSec?: number | null | undefined;
@@ -163,7 +145,7 @@ export interface LocalMintInfoRow {
   isDeleted?: OptionalBooleanTextNumber;
   lastCheckedAtSec?: number | null | undefined;
   lastSeenAtSec?: number | null | undefined;
-  supportsMpp?: MintSupportsMppValue;
+  supportsMpp?: OptionalBooleanTextNumber;
   url: string;
 }
 
@@ -180,7 +162,6 @@ export type ContactsGuideKey =
   | "beacon"
   | "support";
 
-/** The add-contact page: finding someone, or filling in their details. */
 export type ContactNewStep = "search" | "details";
 
 export interface ContactFormState {
@@ -194,26 +175,6 @@ export type NewLocalNostrMessage = Omit<LocalNostrMessage, "id" | "status"> & {
   status?: "sent" | "pending";
 };
 
-type UpdateLocalNostrMessageFields = Pick<
-  LocalNostrMessage,
-  | "clientId"
-  | "content"
-  | "createdAtSec"
-  | "editedAtSec"
-  | "editedFromId"
-  | "isEdited"
-  | "localOnly"
-  | "originalContent"
-  | "pubkey"
-  | "replyToContent"
-  | "replyToId"
-  | "rootMessageId"
-  | "rumorId"
-  | "status"
-  | "wrapId"
->;
-
-/** A row handed to the store: its id at once, and its write's outcome once stored. */
 export interface AppendedRow {
   readonly id: string;
   readonly written: Promise<WriteOutcome>;
@@ -225,7 +186,12 @@ export type AppendLocalNostrMessage = (
 
 export type UpdateLocalNostrMessage = (
   id: string,
-  updates: Partial<UpdateLocalNostrMessageFields>,
+  updates: Partial<
+    Omit<
+      LocalNostrMessage,
+      "id" | "contactId" | "createdAt" | "deletedAtSec" | "direction"
+    >
+  >,
 ) => Promise<WriteOutcome>;
 
 export type NewLocalNostrReaction = Omit<
@@ -235,18 +201,13 @@ export type NewLocalNostrReaction = Omit<
   status?: "sent" | "pending";
 };
 
-type UpdateLocalNostrReactionFields = Pick<
-  LocalNostrReaction,
-  "clientId" | "emoji" | "messageId" | "reactorPubkey" | "status" | "wrapId"
->;
-
 export type AppendLocalNostrReaction = (
   reaction: NewLocalNostrReaction,
 ) => AppendedRow;
 
 export type UpdateLocalNostrReaction = (
   id: string,
-  updates: Partial<UpdateLocalNostrReactionFields>,
+  updates: Partial<Omit<LocalNostrReaction, "id" | "createdAtSec">>,
 ) => Promise<WriteOutcome>;
 
 export interface ChatReactionChip {

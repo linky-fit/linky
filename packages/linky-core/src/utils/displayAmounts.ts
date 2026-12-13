@@ -3,7 +3,6 @@ export type { FiatRates } from "@linky-fit/linkshu";
 import { formatInteger, normalizeLocale } from "./formatting";
 
 export type FiatDisplayCurrency = "czk" | "eur" | "chf" | "usd" | "brl";
-
 export type DisplayCurrency = "sat" | "btc" | FiatDisplayCurrency | "hidden";
 
 export const DISPLAY_CURRENCIES: ReadonlyArray<DisplayCurrency> = [
@@ -31,169 +30,98 @@ export interface DisplayAmountParts {
 
 const SATS_PER_BTC = 100_000_000;
 const BTC_FRACTION_DIGITS = 8;
-const FIAT_INPUT_FRACTION_DIGITS = 2;
+
+const FIAT_RATE_KEYS: Readonly<Record<FiatDisplayCurrency, keyof FiatRates>> = {
+  czk: "czkPerBtc",
+  eur: "eurPerBtc",
+  chf: "chfPerBtc",
+  usd: "usdPerBtc",
+  brl: "brlPerBtc",
+};
+
+const CURRENCY_ALIASES: Readonly<Record<string, DisplayCurrency>> = {
+  b: "btc",
+  masked: "hidden",
+};
 
 export const isFiatDisplayCurrency = (
-  displayCurrency: DisplayCurrency,
-): displayCurrency is FiatDisplayCurrency =>
-  displayCurrency === "czk" ||
-  displayCurrency === "eur" ||
-  displayCurrency === "chf" ||
-  displayCurrency === "usd" ||
-  displayCurrency === "brl";
-
-const getRateForCurrency = (
-  displayCurrency: FiatDisplayCurrency,
-  fiatRates: FiatRates,
-): number => {
-  switch (displayCurrency) {
-    case "czk":
-      return fiatRates.czkPerBtc;
-    case "eur":
-      return fiatRates.eurPerBtc;
-    case "chf":
-      return fiatRates.chfPerBtc;
-    case "usd":
-      return fiatRates.usdPerBtc;
-    case "brl":
-      return fiatRates.brlPerBtc;
-  }
-};
-
-/** How many decimal places the keypad accepts in the display unit; 0 means whole numbers only. */
-export const getDisplayFractionDigits = (
-  displayCurrency: DisplayCurrency,
-): number => {
-  if (displayCurrency === "btc") return BTC_FRACTION_DIGITS;
-  if (isFiatDisplayCurrency(displayCurrency)) return FIAT_INPUT_FRACTION_DIGITS;
-  return 0;
-};
-
-const fiatFormatters = new Map<string, Intl.NumberFormat>();
-const btcFormatters = new Map<string, Intl.NumberFormat>();
+  c: DisplayCurrency,
+): c is FiatDisplayCurrency => c in FIAT_RATE_KEYS;
 
 const isDisplayCurrency = (value: unknown): value is DisplayCurrency =>
-  DISPLAY_CURRENCIES.some((currency) => currency === value);
+  DISPLAY_CURRENCIES.some((c) => c === value);
+
+export const getDisplayFractionDigits = (c: DisplayCurrency): number =>
+  c === "btc" ? BTC_FRACTION_DIGITS : isFiatDisplayCurrency(c) ? 2 : 0;
 
 export const parseDisplayCurrency = (
   value: string | null | undefined,
 ): DisplayCurrency | null => {
   const normalized = (value ?? "").trim().toLowerCase();
-  if (normalized === "sat") return "sat";
-  if (normalized === "btc" || normalized === "b") return "btc";
-  if (normalized === "czk") return "czk";
-  if (normalized === "eur") return "eur";
-  if (normalized === "chf") return "chf";
-  if (normalized === "usd") return "usd";
-  if (normalized === "brl") return "brl";
-  if (normalized === "hidden" || normalized === "masked") return "hidden";
-  return null;
+  if (isDisplayCurrency(normalized)) return normalized;
+  return CURRENCY_ALIASES[normalized] ?? null;
 };
 
 export const normalizeAllowedDisplayCurrencies = (
   values: readonly string[] | null | undefined,
   fallbackCurrency: DisplayCurrency,
 ): DisplayCurrency[] => {
-  const normalized: DisplayCurrency[] = [];
-
-  for (const candidate of values ?? []) {
-    if (!isDisplayCurrency(candidate)) continue;
-    if (normalized.includes(candidate)) continue;
-    normalized.push(candidate);
-  }
-
-  if (normalized.length > 0) return normalized;
-  return [fallbackCurrency];
+  const out = Array.from(new Set((values ?? []).filter(isDisplayCurrency)));
+  return out.length > 0 ? out : [fallbackCurrency];
 };
 
 export const getNextDisplayCurrency = (
   currentCurrency: DisplayCurrency,
   allowedCurrencies: readonly DisplayCurrency[],
 ): DisplayCurrency => {
-  const normalizedAllowed = normalizeAllowedDisplayCurrencies(
-    allowedCurrencies,
-    currentCurrency,
+  const allowed = new Set(
+    normalizeAllowedDisplayCurrencies(allowedCurrencies, currentCurrency),
   );
-
-  if (normalizedAllowed.length <= 1)
-    return normalizedAllowed[0] ?? currentCurrency;
-
-  const currentOrderIndex = DISPLAY_CURRENCIES.indexOf(currentCurrency);
-  const orderedAllowed = DISPLAY_CURRENCIES.filter((currency) =>
-    normalizedAllowed.includes(currency),
-  );
-
-  if (orderedAllowed.length <= 1) return orderedAllowed[0] ?? currentCurrency;
-
+  const start = DISPLAY_CURRENCIES.indexOf(currentCurrency);
   for (let offset = 1; offset <= DISPLAY_CURRENCIES.length; offset += 1) {
-    const nextIndex = (currentOrderIndex + offset) % DISPLAY_CURRENCIES.length;
-    const nextCurrency = DISPLAY_CURRENCIES[nextIndex];
-    if (nextCurrency && orderedAllowed.includes(nextCurrency)) {
-      return nextCurrency;
-    }
+    const next =
+      DISPLAY_CURRENCIES[(start + offset) % DISPLAY_CURRENCIES.length];
+    if (next && allowed.has(next)) return next;
   }
-
-  return orderedAllowed[0] ?? currentCurrency;
+  return currentCurrency;
 };
 
 export const getDisplayUnitLabel = (
   displayCurrency: DisplayCurrency,
   lang?: string,
 ): string => {
-  switch (displayCurrency) {
-    case "btc":
-      return "₿";
-    case "czk":
-      return normalizeLocale(lang).startsWith("cs") ? "Kč" : "CZK";
-    case "eur":
-      return "EUR";
-    case "chf":
-      return "CHF";
-    case "usd":
-      return "USD";
-    case "brl":
-      return normalizeLocale(lang).startsWith("pt") ? "R$" : "BRL";
-    case "hidden":
-      return "*****";
-    case "sat":
-      return "sat";
+  if (displayCurrency === "btc") return "₿";
+  if (displayCurrency === "hidden") return "*****";
+  if (displayCurrency === "sat") return "sat";
+  if (displayCurrency === "czk") {
+    return normalizeLocale(lang).startsWith("cs") ? "Kč" : "CZK";
   }
+  if (displayCurrency === "brl") {
+    return normalizeLocale(lang).startsWith("pt") ? "R$" : "BRL";
+  }
+  return displayCurrency.toUpperCase();
 };
 
-const getFiatFormatter = (
+const formatters = new Map<string, Intl.NumberFormat>();
+const getNumberFormatter = (
   locale: string,
-  currency: FiatDisplayCurrency,
+  maxFractionDigits: number,
 ): Intl.NumberFormat => {
-  const cacheKey = `${locale}:${currency}`;
-  const existing = fiatFormatters.get(cacheKey);
-  if (existing) return existing;
-
-  const formatter = new Intl.NumberFormat(locale, {
-    maximumFractionDigits: 0,
-    minimumFractionDigits: 0,
-  });
-  fiatFormatters.set(cacheKey, formatter);
-  return formatter;
+  const key = `${locale}:${maxFractionDigits}`;
+  let fmt = formatters.get(key);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(locale, {
+      maximumFractionDigits: maxFractionDigits,
+      minimumFractionDigits: 0,
+    });
+    formatters.set(key, fmt);
+  }
+  return fmt;
 };
 
-const getBtcFormatter = (locale: string): Intl.NumberFormat => {
-  const existing = btcFormatters.get(locale);
-  if (existing) return existing;
+const normalizeAmountSat = (amountSat: number): number =>
+  Number.isFinite(amountSat) ? Math.max(0, Math.trunc(amountSat)) : 0;
 
-  const formatter = new Intl.NumberFormat(locale, {
-    maximumFractionDigits: BTC_FRACTION_DIGITS,
-    minimumFractionDigits: 0,
-  });
-  btcFormatters.set(locale, formatter);
-  return formatter;
-};
-
-const normalizeAmountSat = (amountSat: number): number => {
-  if (!Number.isFinite(amountSat)) return 0;
-  return Math.max(0, Math.trunc(amountSat));
-};
-
-/** Sat as a plain bitcoin number, e.g. 123456 → "0.00123456"; built from digits so no float rounding leaks in. */
 const satToBtcInputValue = (amountSat: number): string => {
   const digits = String(normalizeAmountSat(amountSat)).padStart(
     BTC_FRACTION_DIGITS + 1,
@@ -204,81 +132,62 @@ const satToBtcInputValue = (amountSat: number): string => {
   return fraction ? `${whole}.${fraction}` : whole;
 };
 
-/** Whole sats for a typed bitcoin amount; 0 when it is not a positive number. */
 const btcInputValueToSat = (value: string): number => {
   const match = /^(\d+)(?:\.(\d*))?$/.exec(value.trim().replace(",", "."));
   if (!match) return 0;
   const fraction = (match[2] ?? "")
     .slice(0, BTC_FRACTION_DIGITS)
     .padEnd(BTC_FRACTION_DIGITS, "0");
-  const amountSat = Number.parseInt(`${match[1]}${fraction}`, 10);
-  return Number.isFinite(amountSat) && amountSat > 0 ? amountSat : 0;
+  const sat = Number.parseInt(`${match[1]}${fraction}`, 10);
+  return Number.isFinite(sat) && sat > 0 ? sat : 0;
 };
 
-const getFiatValue = (
-  amountSat: number,
-  displayCurrency: FiatDisplayCurrency,
-  fiatRates: FiatRates,
-): number => {
-  const btcAmount = amountSat / SATS_PER_BTC;
-  const rate = getRateForCurrency(displayCurrency, fiatRates);
-  return btcAmount * rate;
-};
-
-/** Fiat value of `amountSat` at the given rates, unrounded. */
 export const convertSatToFiat = (
   amountSat: number,
   currency: FiatDisplayCurrency,
   fiatRates: FiatRates,
-): number => getFiatValue(normalizeAmountSat(amountSat), currency, fiatRates);
+): number =>
+  (normalizeAmountSat(amountSat) / SATS_PER_BTC) *
+  fiatRates[FIAT_RATE_KEYS[currency]];
 
-/** Whole sats for a fiat value at the given rates; 0 when the value is not positive. */
 export const convertFiatToSat = (
   fiatValue: number,
   currency: FiatDisplayCurrency,
   fiatRates: FiatRates,
 ): number => {
   if (!Number.isFinite(fiatValue) || fiatValue <= 0) return 0;
-  const amountSat = Math.round(
-    (fiatValue / getRateForCurrency(currency, fiatRates)) * SATS_PER_BTC,
+  const sat = Math.round(
+    (fiatValue / fiatRates[FIAT_RATE_KEYS[currency]]) * SATS_PER_BTC,
   );
-  return Number.isFinite(amountSat) && amountSat > 0 ? amountSat : 0;
+  return Number.isFinite(sat) && sat > 0 ? sat : 0;
 };
 
 const parsePositiveInteger = (value: string): number => {
-  const digitsOnly = value.replace(/\D/g, "");
-  if (!digitsOnly) return 0;
-  const parsed = Number.parseInt(digitsOnly, 10);
-  if (!Number.isFinite(parsed) || parsed <= 0) return 0;
-  return parsed;
+  const parsed = Number.parseInt(value.replace(/\D/g, ""), 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 };
 
 const parsePositiveDisplayNumber = (value: string): number => {
   const normalized = value.trim().replace(",", ".");
   if (!/^\d+(?:\.\d*)?$/.test(normalized)) return 0;
   const parsed = Number.parseFloat(normalized);
-  if (!Number.isFinite(parsed) || parsed <= 0) return 0;
-  return parsed;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 };
 
 const getDisplayAmountInputValue = (
   amountSat: number,
   options: DisplayAmountOptions,
 ): string => {
-  const normalizedAmount = normalizeAmountSat(amountSat);
-  if (normalizedAmount <= 0) return "";
-
-  if (options.displayCurrency === "btc") {
-    return satToBtcInputValue(normalizedAmount);
-  }
-
+  const normalized = normalizeAmountSat(amountSat);
+  if (normalized <= 0) return "";
+  if (options.displayCurrency === "btc") return satToBtcInputValue(normalized);
   if (isFiatDisplayCurrency(options.displayCurrency) && options.fiatRates) {
     return String(
       Math.max(
         0,
         Math.round(
-          getFiatValue(
-            normalizedAmount,
+          convertSatToFiat(
+            normalized,
             options.displayCurrency,
             options.fiatRates,
           ),
@@ -286,36 +195,21 @@ const getDisplayAmountInputValue = (
       ),
     );
   }
-
-  return String(normalizedAmount);
+  return String(normalized);
 };
 
 const toAmountSatFromDisplayInput = (
   displayValue: string,
   options: DisplayAmountOptions,
 ): number => {
-  if (options.displayCurrency === "btc") {
+  if (options.displayCurrency === "btc")
     return btcInputValueToSat(displayValue);
-  }
-
-  const parsedDisplayValue = parsePositiveDisplayNumber(displayValue);
-  if (parsedDisplayValue <= 0) return 0;
-
-  if (isFiatDisplayCurrency(options.displayCurrency) && options.fiatRates) {
-    return convertFiatToSat(
-      parsedDisplayValue,
-      options.displayCurrency,
-      options.fiatRates,
-    );
-  }
-
-  return parsedDisplayValue;
+  const parsed = parsePositiveDisplayNumber(displayValue);
+  if (parsed <= 0) return 0;
+  return isFiatDisplayCurrency(options.displayCurrency) && options.fiatRates
+    ? convertFiatToSat(parsed, options.displayCurrency, options.fiatRates)
+    : parsed;
 };
-
-interface AmountInputKeyResult {
-  amountSat: string;
-  displayValue: string;
-}
 
 export const applyAmountInputKeyWithDraft = (
   currentAmount: string,
@@ -323,23 +217,20 @@ export const applyAmountInputKeyWithDraft = (
   key: string,
   options: DisplayAmountOptions,
   allowDecimals: boolean,
-): AmountInputKeyResult => {
-  const currentAmountSat = parsePositiveInteger(currentAmount);
+): { amountSat: string; displayValue: string } => {
   const displayValue =
     currentDisplayValue ??
-    getDisplayAmountInputValue(currentAmountSat, options);
+    getDisplayAmountInputValue(parsePositiveInteger(currentAmount), options);
   const fractionDigits = allowDecimals
     ? getDisplayFractionDigits(options.displayCurrency)
     : 0;
 
-  let nextDisplayValue = displayValue;
-  if (key === "C") {
-    nextDisplayValue = "";
-  } else if (key === "⌫") {
-    nextDisplayValue = displayValue.slice(0, -1);
-  } else if (key === "." || key === ",") {
+  let next = displayValue;
+  if (key === "C") next = "";
+  else if (key === "⌫") next = displayValue.slice(0, -1);
+  else if (key === "." || key === ",") {
     if (fractionDigits > 0 && !displayValue.includes(".")) {
-      nextDisplayValue = `${displayValue || "0"}.`;
+      next = `${displayValue || "0"}.`;
     }
   } else if (/^\d$/.test(key)) {
     const candidate = (displayValue + key).replace(/^0+(\d)/, "$1");
@@ -347,75 +238,52 @@ export const applyAmountInputKeyWithDraft = (
       fractionDigits === 0 ||
       new RegExp(`^\\d*(?:\\.\\d{0,${fractionDigits}})?$`).test(candidate)
     ) {
-      nextDisplayValue = candidate;
+      next = candidate;
     }
   }
 
-  const nextAmountSat = toAmountSatFromDisplayInput(nextDisplayValue, options);
-  return {
-    amountSat: nextAmountSat > 0 ? String(nextAmountSat) : "",
-    displayValue: nextDisplayValue,
-  };
+  const nextSat = toAmountSatFromDisplayInput(next, options);
+  return { amountSat: nextSat > 0 ? String(nextSat) : "", displayValue: next };
 };
 
 export const applyAmountInputKey = (
   currentAmount: string,
   key: string,
   options: DisplayAmountOptions,
-): string => {
-  const currentAmountSat = parsePositiveInteger(currentAmount);
-  const currentDisplayValue = getDisplayAmountInputValue(
-    currentAmountSat,
-    options,
-  );
-
-  return applyAmountInputKeyWithDraft(
-    currentAmount,
-    currentDisplayValue,
-    key,
-    options,
-    false,
-  ).amountSat;
-};
+): string =>
+  applyAmountInputKeyWithDraft(currentAmount, null, key, options, false)
+    .amountSat;
 
 export const formatDisplayAmountParts = (
   amountSat: number,
   options: DisplayAmountOptions,
 ): DisplayAmountParts => {
-  const normalizedAmount = normalizeAmountSat(amountSat);
+  const normalized = normalizeAmountSat(amountSat);
   const locale = normalizeLocale(options.lang);
-
   if (options.displayCurrency === "hidden") {
-    return {
-      amountText: "*****",
-      approxPrefix: "",
-      unitLabel: "",
-    };
+    return { amountText: "*****", approxPrefix: "", unitLabel: "" };
   }
-
   if (options.displayCurrency === "btc") {
     return {
-      amountText: getBtcFormatter(locale).format(
-        normalizedAmount / SATS_PER_BTC,
+      amountText: getNumberFormatter(locale, BTC_FRACTION_DIGITS).format(
+        normalized / SATS_PER_BTC,
       ),
       approxPrefix: "",
       unitLabel: getDisplayUnitLabel("btc", options.lang),
     };
   }
-
   if (isFiatDisplayCurrency(options.displayCurrency) && options.fiatRates) {
     const currency = options.displayCurrency;
     return {
-      amountText: getFiatFormatter(locale, currency).format(
-        getFiatValue(normalizedAmount, currency, options.fiatRates),
+      amountText: getNumberFormatter(locale, 0).format(
+        convertSatToFiat(normalized, currency, options.fiatRates),
       ),
-      approxPrefix: normalizedAmount > 0 ? "~" : "",
+      approxPrefix: normalized > 0 ? "~" : "",
       unitLabel: getDisplayUnitLabel(currency, options.lang),
     };
   }
-
   return {
-    amountText: formatInteger(normalizedAmount, options.lang),
+    amountText: formatInteger(normalized, options.lang),
     approxPrefix: "",
     unitLabel: getDisplayUnitLabel("sat", options.lang),
   };

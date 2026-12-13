@@ -1,112 +1,76 @@
+import { parseSharedListingMessage } from "@linky-fit/linkstr";
+import { decodeBankPaymentOffer } from "@linky-fit/proxy-payment";
 import type { Translate } from "../i18n/index";
 import { formatShortNpub, previewTokenText } from "../utils/formatting";
 import { normalizeNpubIdentifier } from "../utils/nostrNpub";
-import { parseSharedListingMessage } from "@linky-fit/linkstr";
-import { decodeBankPaymentOffer } from "@linky-fit/proxy-payment";
-import {
-  getBankPaymentOfferStatusLabel,
-  getUnmatchedBankPaymentOfferStatus,
-} from "./bankPaymentOfferLabels";
-import {
-  parseCashuPaymentRequestMessage,
-  parseLinkyPaymentRequestDeclineMessage,
-} from "./paymentRequestMessage";
-import {
-  parsePrivateImageMessage,
-  privateImagePreviewText,
-} from "./privateImageMessage";
+import * as BL from "./bankPaymentOfferLabels";
+import * as PRM from "./paymentRequestMessage";
+import * as PM from "./privateImageMessage";
 import { extractCashuTokenFromText } from "./tokenText";
-
-const PREVIEW_NPUB_PATTERN =
+const NPUB_RE =
   /(?:nostr:)?npub1[023456789acdefghjklmnpqrstuvwxyz]+(?:@npub\.cash)?/gi;
-const PREVIEW_CASHU_PATTERN = /cashu[0-9A-Za-z_-]+={0,2}/gi;
-
-const formatInlinePreviewEntities = (content: string): string => {
-  const withShortNpubs = content.replace(PREVIEW_NPUB_PATTERN, (match) => {
-    const normalized = normalizeNpubIdentifier(match);
-    return normalized ? formatShortNpub(normalized) : match;
-  });
-
-  return withShortNpubs.replace(PREVIEW_CASHU_PATTERN, (match) => {
-    const token = extractCashuTokenFromText(match);
-    return previewTokenText(token) ?? match;
-  });
+const fmtInline = (s: string) =>
+  s
+    .replace(NPUB_RE, (m) => {
+      const n = normalizeNpubIdentifier(m);
+      return n ? formatShortNpub(n) : m;
+    })
+    .replace(
+      /cashu[0-9A-Za-z_-]+={0,2}/gi,
+      (m) => previewTokenText(extractCashuTokenFromText(m)) ?? m,
+    );
+export const chatMessagePlainText = (c: string): string => {
+  const s = parseSharedListingMessage(c);
+  return s ? s.note || s.shared.listing.title : c;
 };
-
-/** The text a message shows as plain text: a shared listing's note, or its title when it has none. */
-export const chatMessagePlainText = (content: string): string => {
-  const sharedListing = parseSharedListingMessage(content);
-  return sharedListing
-    ? sharedListing.note || sharedListing.shared.listing.title
-    : content;
-};
-
-interface FormatChatMessagePreviewArgs {
+export const formatChatMessagePreviewText = (p: {
   content: string;
-  /** A deleted message previews as its placeholder, whatever `content` holds. */
   deleted?: boolean | undefined;
   direction?: "in" | "out" | null;
   formatDisplayedAmountText: (amountSat: number) => string;
   t: Translate;
-}
-
-export const formatChatMessagePreviewText = ({
-  content,
-  deleted = false,
-  direction,
-  formatDisplayedAmountText,
-  t,
-}: FormatChatMessagePreviewArgs): string => {
-  if (deleted) return t("chatMessageDeleted");
-  const sharedListing = parseSharedListingMessage(content);
-  if (sharedListing) {
-    return sharedListing.note
-      ? formatInlinePreviewEntities(sharedListing.note)
-      : t("chatListingMessage").replace(
-          "{title}",
-          sharedListing.shared.listing.title,
-        );
-  }
-  const privateImage = parsePrivateImageMessage(content);
-  if (privateImage) {
-    return privateImagePreviewText(t, privateImage);
-  }
-
-  const bankPaymentOffer = decodeBankPaymentOffer(content);
-  if (bankPaymentOffer) {
-    if (bankPaymentOffer.status === "offered") {
-      const key =
-        direction === "out"
+}): string => {
+  const { content: c, t } = p;
+  if (p.deleted) return t("chatMessageDeleted");
+  const out = p.direction === "out";
+  const sh = parseSharedListingMessage(c);
+  if (sh)
+    return sh.note
+      ? fmtInline(sh.note)
+      : t("chatListingMessage").replace("{title}", sh.shared.listing.title);
+  const img = PM.parsePrivateImageMessage(c);
+  if (img) return PM.privateImagePreviewText(t, img);
+  const ofr = decodeBankPaymentOffer(c);
+  if (ofr) {
+    if (ofr.status === "offered")
+      return t(
+        out
           ? "bankPaymentOfferPreviewOutgoing"
-          : "bankPaymentOfferPreviewIncoming";
-      return t(key).replace("{amount}", bankPaymentOffer.amountText);
-    }
-    const unmatched = getUnmatchedBankPaymentOfferStatus(bankPaymentOffer);
-    if (unmatched === "canceled") {
-      return t("bankPaymentOfferPreviewCanceled");
-    }
-
-    return `${t("bankPaymentOfferTitle")}: ${getBankPaymentOfferStatusLabel(unmatched ?? bankPaymentOffer.status, false, t)}`;
+          : "bankPaymentOfferPreviewIncoming",
+      ).replace("{amount}", ofr.amountText);
+    const unm = BL.getUnmatchedBankPaymentOfferStatus(ofr);
+    return unm === "canceled"
+      ? t("bankPaymentOfferPreviewCanceled")
+      : `${t("bankPaymentOfferTitle")}: ${BL.getBankPaymentOfferStatusLabel(unm ?? ofr.status, false, t)}`;
   }
-
-  const paymentRequest = parseCashuPaymentRequestMessage(content);
-  if (paymentRequest) {
-    if (paymentRequest.amount === null) {
-      return direction === "out"
-        ? t("paymentRequestPreviewOutgoingAnyAmount")
-        : t("paymentRequestPreviewIncomingAnyAmount");
-    }
-    const amountText = formatDisplayedAmountText(paymentRequest.amount);
-    return direction === "out"
-      ? t("paymentRequestPreviewOutgoing").replace("{amount}", amountText)
-      : t("paymentRequestPreviewIncoming").replace("{amount}", amountText);
-  }
-
-  if (parseLinkyPaymentRequestDeclineMessage(content)) {
-    return direction === "out"
-      ? t("paymentRequestDeclinedPreviewOutgoing")
-      : t("paymentRequestDeclinedPreviewIncoming");
-  }
-
-  return formatInlinePreviewEntities(content);
+  const req = PRM.parseCashuPaymentRequestMessage(c);
+  if (req)
+    return req.amount === null
+      ? t(
+          out
+            ? "paymentRequestPreviewOutgoingAnyAmount"
+            : "paymentRequestPreviewIncomingAnyAmount",
+        )
+      : t(
+          out
+            ? "paymentRequestPreviewOutgoing"
+            : "paymentRequestPreviewIncoming",
+        ).replace("{amount}", p.formatDisplayedAmountText(req.amount));
+  if (PRM.parseLinkyPaymentRequestDeclineMessage(c))
+    return t(
+      out
+        ? "paymentRequestDeclinedPreviewOutgoing"
+        : "paymentRequestDeclinedPreviewIncoming",
+    );
+  return fmtInline(c);
 };

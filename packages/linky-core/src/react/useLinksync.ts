@@ -1,238 +1,142 @@
-import {
-  linkyScopes,
-  type ContactRecord,
-  type ContactsRepository,
-  type ConversationRecord,
-  type ConversationsRepository,
-  type IdentityRepository,
-  type InboxCursorsRepository,
-  type LinkyScope,
-  type LinkyStore,
-  type ListingRecord,
-  type ListingsRepository,
-  type MessageRecord,
-  type OnchainTransferRecord,
-  type OnchainTransfersRepository,
-  type SettingKey,
-  type RecurringPaymentRecord,
-  type RecurringPaymentsRepository,
-  type SettingsRepository,
-  type SettingValues,
-  type TransactionRecord,
-  type TransactionsRepository,
-  type UnknownSendersRepository,
-  type WalletRepository,
-} from "@linky-fit/linksync";
+import * as LS from "@linky-fit/linksync";
 import { isAwaitingFirstHydration } from "@linky-fit/linksync/evolu";
 import {
   useHydrated,
   useLiveValue,
   type LiveSource,
 } from "@linky-fit/linksync/react";
-import type { StoredOperation } from "@linky-fit/linkshu";
-import {
-  useAtom,
-  useAtomSuspense,
-  useAtomValue,
-} from "@linky-fit/linkstr-react";
+import * as LR from "@linky-fit/linkstr-react";
 import { Effect } from "effect";
+import type { AsyncResult, Atom } from "effect/reactivity";
 import React from "react";
 import { reportAppLog } from "../inspector/appLog";
-import { getUnknownErrorMessage } from "../utils/unknown";
-import {
-  contactRowsAtom,
-  conversationRowsAtom,
-} from "../state/contacts/readModel";
-import { messageRowsAtom } from "../state/messages/readModel";
-import {
-  contactsRepositoryAtom,
-  conversationsRepositoryAtom,
-  identityRepositoryAtom,
-  appOwnerIdAtom,
-  inboxCursorsRepositoryAtom,
-  linkyStoreAtom,
-  listingsRepositoryAtom,
-  onchainTransfersRepositoryAtom,
-  recurringPaymentsRepositoryAtom,
-  settingsRepositoryAtom,
-  transactionsRepositoryAtom,
-  unknownSendersRepositoryAtom,
-  walletRepositoryAtom,
-} from "../state/session/store";
-import { rotatingShardScopeAtom } from "../state/session/evoluSettings";
-import { platformAtom } from "../state/platform";
 import { listingRecordsAtom } from "../state/contacts/listingRows";
-import {
-  onchainTransferRecordsAtom,
-  recurringPaymentRecordsAtom,
-  transactionRecordsAtom,
-  walletOperationsAtom,
-} from "../state/wallet/history";
+import * as CRM from "../state/contacts/readModel";
+import { messageRowsAtom } from "../state/messages/readModel";
+import { platformAtom } from "../state/platform";
+import { rotatingShardScopeAtom } from "../state/session/evoluSettings";
+import * as S from "../state/session/store";
+import * as H from "../state/wallet/history";
+import { getUnknownErrorMessage } from "../utils/unknown";
 
-const NO_MESSAGES: ReadonlyArray<MessageRecord> = [];
-const NO_LISTINGS: ReadonlyArray<ListingRecord> = [];
+const NO_MSGS: ReadonlyArray<LS.MessageRecord> = [];
+const NO_LISTS: ReadonlyArray<LS.ListingRecord> = [];
+const NO_SUMS: ReadonlyArray<ShardSummary> = [];
+const NO_IDS: ReadonlyArray<string> = [];
+const SCOPES = Object.keys(LS.linkyScopes).filter((s): s is LS.LinkyScope =>
+  Object.hasOwn(LS.linkyScopes, s),
+);
+const useS = <A, E>(a: Atom.Atom<AsyncResult.AsyncResult<A, E>>) =>
+  LR.useAtomSuspense(a).value;
 
-/** The session's shard store; suspends until the local database has answered. */
-export const useLinkyStore = (): LinkyStore =>
-  useAtomSuspense(linkyStoreAtom).value;
+export const useLinkyStore = () => useS(S.linkyStoreAtom);
+export const useAppOwnerId = () => useS(S.appOwnerIdAtom);
+export const useContactsRepository = () => useS(S.contactsRepositoryAtom);
+export const useContactRows = () => LR.useAtomValue(CRM.contactRowsAtom);
+export const useConversationsRepository = () =>
+  useS(S.conversationsRepositoryAtom);
+export const useConversationRows = () =>
+  LR.useAtomValue(CRM.conversationRowsAtom);
+export const useInboxCursorsRepository = () =>
+  useS(S.inboxCursorsRepositoryAtom);
+export const useUnknownSendersRepository = () =>
+  useS(S.unknownSendersRepositoryAtom);
+export const useMessageRows = () => LR.useAtomValue(messageRowsAtom) ?? NO_MSGS;
+export const useIdentityRepository = () => useS(S.identityRepositoryAtom);
+export const useSettingsRepository = () => useS(S.settingsRepositoryAtom);
+export const useTransactionsRepository = () =>
+  useS(S.transactionsRepositoryAtom);
+export const useTransactionRecords = () =>
+  LR.useAtomValue(H.transactionRecordsAtom);
+export const useRecurringPaymentsRepository = () =>
+  useS(S.recurringPaymentsRepositoryAtom);
+export const useRecurringPaymentRecords = () =>
+  LR.useAtomValue(H.recurringPaymentRecordsAtom);
+export const useListingsRepository = () => useS(S.listingsRepositoryAtom);
+export const useListingRecords = () =>
+  LR.useAtomValue(listingRecordsAtom) ?? NO_LISTS;
+export const useOnchainTransfersRepository = () =>
+  useS(S.onchainTransfersRepositoryAtom);
+export const useOnchainTransferRecords = () =>
+  LR.useAtomValue(H.onchainTransferRecordsAtom);
+export const useWalletRepository = () => useS(S.walletRepositoryAtom);
 
-/** The session's app owner id; suspends like `useLinkyStore`. */
-export const useAppOwnerId = (): string =>
-  useAtomSuspense(appOwnerIdAtom).value;
+export const useLoadedRows = <Row>(repo: LiveSource<ReadonlyArray<Row>>) =>
+  useLiveValue<ReadonlyArray<Row> | undefined>(repo, undefined);
 
-export const useContactsRepository = (): ContactsRepository =>
-  useAtomSuspense(contactsRepositoryAtom).value;
-
-export const useContactRows = (): ReadonlyArray<ContactRecord> =>
-  useAtomValue(contactRowsAtom);
-
-export const useConversationsRepository = (): ConversationsRepository =>
-  useAtomSuspense(conversationsRepositoryAtom).value;
-
-export const useConversationRows = (): ReadonlyArray<ConversationRecord> =>
-  useAtomValue(conversationRowsAtom);
-
-export const useInboxCursorsRepository = (): InboxCursorsRepository =>
-  useAtomSuspense(inboxCursorsRepositoryAtom).value;
-
-export const useUnknownSendersRepository = (): UnknownSendersRepository =>
-  useAtomSuspense(unknownSendersRepositoryAtom).value;
-
-export const useMessageRows = (): ReadonlyArray<MessageRecord> =>
-  useAtomValue(messageRowsAtom) ?? NO_MESSAGES;
-
-export const useIdentityRepository = (): IdentityRepository =>
-  useAtomSuspense(identityRepositoryAtom).value;
-
-export const useSettingsRepository = (): SettingsRepository =>
-  useAtomSuspense(settingsRepositoryAtom).value;
-
-/** A repository's rows, merged across shards and kept current; `undefined` until the first read answers. */
-export const useLoadedRows = <Row>(
-  repository: LiveSource<ReadonlyArray<Row>>,
-): ReadonlyArray<Row> | undefined =>
-  useLiveValue<ReadonlyArray<Row> | undefined>(repository, undefined);
-
-/** One synced setting value, kept current; `null` when absent and `undefined` until read. */
-export const useLoadedSetting = <K extends SettingKey>(
-  key: K,
-): SettingValues[K] | null | undefined => {
-  const settings = useSettingsRepository();
-  const source = React.useMemo(
-    () => ({ all: settings.get(key), subscribe: settings.subscribe }),
-    [key, settings],
+export const useLoadedSetting = <K extends LS.SettingKey>(key: K) => {
+  const s = useSettingsRepository();
+  const src = React.useMemo(
+    () => ({ all: s.get(key), subscribe: s.subscribe }),
+    [key, s],
   );
-  return useLiveValue<SettingValues[K] | null | undefined>(source, undefined);
+  return useLiveValue<LS.SettingValues[K] | null | undefined>(src, undefined);
 };
-
-/** One synced setting value, kept current; `null` until read or when absent. */
-export const useSetting = <K extends SettingKey>(
-  key: K,
-): SettingValues[K] | null => useLoadedSetting(key) ?? null;
-
-export const useTransactionsRepository = (): TransactionsRepository =>
-  useAtomSuspense(transactionsRepositoryAtom).value;
-
-export const useTransactionRecords = (): ReadonlyArray<TransactionRecord> =>
-  useAtomValue(transactionRecordsAtom);
-
-export const useRecurringPaymentsRepository = (): RecurringPaymentsRepository =>
-  useAtomSuspense(recurringPaymentsRepositoryAtom).value;
-
-export const useRecurringPaymentRecords =
-  (): ReadonlyArray<RecurringPaymentRecord> =>
-    useAtomValue(recurringPaymentRecordsAtom);
-
-export const useListingsRepository = (): ListingsRepository =>
-  useAtomSuspense(listingsRepositoryAtom).value;
-
-export const useListingRecords = (): ReadonlyArray<ListingRecord> =>
-  useAtomValue(listingRecordsAtom) ?? NO_LISTINGS;
-
-export const useOnchainTransfersRepository = (): OnchainTransfersRepository =>
-  useAtomSuspense(onchainTransfersRepositoryAtom).value;
-
-export const useOnchainTransferRecords =
-  (): ReadonlyArray<OnchainTransferRecord> =>
-    useAtomValue(onchainTransferRecordsAtom);
-
-/** linkshu's stores over the cashu shards; the wallet runtime is built on it. */
-export const useWalletRepository = (): WalletRepository =>
-  useAtomSuspense(walletRepositoryAtom).value;
-
-export const useWalletOperations = (): ReadonlyArray<StoredOperation> =>
-  useAtomValue(walletOperationsAtom);
+export const useSetting = <K extends LS.SettingKey>(key: K) =>
+  useLoadedSetting(key) ?? null;
 
 export interface ShardSummary {
-  readonly scope: LinkyScope;
+  readonly scope: LS.LinkyScope;
   readonly index: number;
-  /** The active shard's owner id. */
   readonly ownerId: string;
   readonly visibleOwnerIds: ReadonlyArray<string>;
   readonly rotates: boolean;
 }
 
-const NO_SUMMARIES: ReadonlyArray<ShardSummary> = [];
-const NO_OWNER_IDS: ReadonlyArray<string> = [];
-const SCOPES = Object.keys(linkyScopes).filter((scope): scope is LinkyScope =>
-  Object.hasOwn(linkyScopes, scope),
-);
+const usePointerLive = <A>(all: Effect.Effect<A>, init: A) => {
+  const store = useLinkyStore();
+  const src = React.useMemo(
+    () => ({ all, subscribe: store.subscribePointers }),
+    [all, store.subscribePointers],
+  );
+  return useLiveValue(src, init);
+};
 
-/** Index, owner ids and visible shard count of every scope, kept current across rotations. */
 export const useShardSummaries = (): ReadonlyArray<ShardSummary> => {
   const store = useLinkyStore();
-  const source = React.useMemo(
-    () => ({
-      all: Effect.forEach(SCOPES, (scope) =>
+  const all = React.useMemo(
+    () =>
+      Effect.forEach(SCOPES, (scope) =>
         Effect.map(
           store.visibleShards(scope),
           (shards): ShardSummary => ({
             scope,
             index: shards.at(-1)?.index ?? 0,
             ownerId: shards.at(-1)?.owner.id ?? "",
-            visibleOwnerIds: shards.map((shard) => shard.owner.id),
+            visibleOwnerIds: shards.map((s) => s.owner.id),
             rotates:
-              linkyScopes[scope].owner === "shard" &&
-              linkyScopes[scope].rotation !== null,
+              LS.linkyScopes[scope].owner === "shard" &&
+              LS.linkyScopes[scope].rotation !== null,
           }),
         ),
       ),
-      subscribe: store.subscribePointers,
-    }),
     [store],
   );
-  return useLiveValue(source, NO_SUMMARIES);
+  return usePointerLive(all, NO_SUMS);
 };
 
-/** The owner ids the store syncs: the app owner and every visible shard. */
 export const useSyncOwnerIds = (): ReadonlyArray<string> => {
   const store = useLinkyStore();
-  const source = React.useMemo(
-    () => ({
-      all: Effect.map(store.syncOwners(), (owners) =>
-        owners.map((owner) => owner.id),
-      ),
-      subscribe: store.subscribePointers,
-    }),
+  const all = React.useMemo(
+    () => Effect.map(store.syncOwners(), (os) => os.map((o) => o.id)),
     [store],
   );
-  return useLiveValue(source, NO_OWNER_IDS);
+  return usePointerLive(all, NO_IDS);
 };
 
-/** The debug page's manual rotation of a scope's shard. */
 export const useShardRotation = () => {
   const store = useLinkyStore();
-  const [busyScope, setBusyScope] = useAtom(rotatingShardScopeAtom);
+  const [busyScope, setBusyScope] = LR.useAtom(rotatingShardScopeAtom);
   const rotate = React.useCallback(
-    async (scope: LinkyScope) => {
+    async (scope: LS.LinkyScope) => {
       setBusyScope(scope);
       try {
         await Effect.runPromise(store.rotate(scope));
-      } catch (error) {
+      } catch (e) {
         reportAppLog({
           tag: "evolu.shardRotationFailed",
           summary: `Manual rotation of the ${scope} shard failed`,
-          payload: { scope, error: getUnknownErrorMessage(error, "unknown") },
+          payload: { scope, error: getUnknownErrorMessage(e, "unknown") },
         });
       } finally {
         setBusyScope(null);
@@ -243,12 +147,9 @@ export const useShardRotation = () => {
   return { busyScope, rotate };
 };
 
-/** Whether the account's data has arrived from an Evolu relay; see `ShardStore.hydrated`. */
-export const useAccountHydrated = (): boolean => useHydrated(useLinkyStore());
-
-/** Whether this device restored the account and its data has not arrived yet; read once per render. */
-export const useAwaitingFirstHydration = (): boolean =>
+export const useAccountHydrated = () => useHydrated(useLinkyStore());
+export const useAwaitingFirstHydration = () =>
   isAwaitingFirstHydration(
-    useAtomValue(platformAtom).kv,
+    LR.useAtomValue(platformAtom).kv,
     useLinkyStore().appOwner.id,
   );

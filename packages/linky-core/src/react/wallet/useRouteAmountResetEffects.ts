@@ -1,6 +1,6 @@
 import React from "react";
 import type { ContactId } from "@linky-fit/linksync";
-import { useSetNavIntent } from "../navIntents";
+import { useSetNavIntent } from "../helpers";
 
 export interface UseRouteAmountResetEffectsParams {
   routeKind: string;

@@ -1,313 +1,167 @@
-import {
-  makeBlossomUploadAuthHeader,
-  NostrSecretKey,
-  PrivateImage,
-  UnixSeconds,
-} from "@linky-fit/linkstr";
+import * as LSTR from "@linky-fit/linkstr";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { Schema } from "effect";
-import { encodeBase64Url } from "../utils/base64";
 import type { I18nKey } from "../i18n/index";
-import { asNonEmptyString } from "../utils/validation";
-import { isRecord } from "../utils/unknown";
+import { encodeBase64Url } from "../utils/base64";
 import { nowSeconds } from "../utils/time";
-import {
-  copyToArrayBuffer,
-  hexToBytesOrNull,
-  isPdfFileType,
-  PDF_FILE_TYPE,
-  sha256Hex,
-} from "./privateImageMessage";
-
-const textEncoder = new TextEncoder();
-
-/** A file picked to send: a browser `File`, or a file a phone's picker returned. */
+import { isRecord } from "../utils/unknown";
+import { asNonEmptyString as ne } from "../utils/validation";
+import * as PM from "./privateImageMessage";
 export interface PickedFile {
   readonly name: string;
   readonly type: string;
   readonly size: number;
   readonly arrayBuffer: () => Promise<ArrayBuffer>;
 }
-
-/** A JPEG the platform encoded; its bytes are read only when it is kept. */
 export interface EncodedJpeg {
   readonly size: number;
   readonly bytes: () => Promise<Uint8Array>;
 }
-
-/** A picked image the platform decoded once, which it encodes as a JPEG at any size the upload tries. */
 export interface DecodedImage {
   readonly width: number;
   readonly height: number;
-  readonly toJpeg: (
-    width: number,
-    height: number,
-    quality: number,
-  ) => Promise<EncodedJpeg>;
+  readonly toJpeg: (w: number, h: number, q: number) => Promise<EncodedJpeg>;
 }
-
-/** Where encrypted files go: a Blossom server, and the proxy that relays to it when it cannot be reached. */
 export interface BlossomServer {
   readonly url: string;
   readonly proxyUrl: () => string | null;
 }
-
-/** What the upload needs from a platform. */
-export interface PrivateFileUploadPlatform<F extends PickedFile> {
-  /** Rejects with `image-load-failed`, `chat-image-invalid` or `chat-image-canvas-unavailable`. */
-  readonly decodeImage: (file: F) => Promise<DecodedImage>;
-  readonly blossom: BlossomServer;
-}
-
-const MAX_IMAGE_SOURCE_BYTES = 20 * 1024 * 1024;
-const MAX_PDF_BYTES = 2 * 1024 * 1024;
-const MAX_IMAGE_OUTPUT_BYTES = 2 * 1024 * 1024;
-const MAX_IMAGE_SIDE_PX = 1280;
-const MIN_IMAGE_SIDE_PX = 480;
-const IMAGE_JPEG_QUALITY = 0.8;
-const IMAGE_RESIZE_FACTOR = 0.8;
-const IMAGE_QUALITY_STEP = 0.06;
-const MIN_IMAGE_JPEG_QUALITY = 0.62;
-
-interface PreparedPrivateFileBytes {
-  bytes: Uint8Array;
-  fileName?: string;
-  fileType: string;
-  height?: number;
-  width?: number;
-}
-
-interface PreparedPrivateImage {
-  encryptedBytes: Uint8Array;
-  encryptedSha256: string;
-  encryptedSize: number;
-  fileName?: string;
-  fileType: string;
-  height?: number;
-  key: string;
-  nonce: string;
-  originalSha256: string;
-  width?: number;
-}
-
-interface UploadDescriptor {
-  sha256: string;
-  url: string;
-}
-
-interface BlossomUploadAuth {
-  privateKey: Uint8Array;
-}
-
-const isNostrSecretKey = Schema.is(NostrSecretKey);
-
-const randomHex = (byteLength: number): string => {
-  const bytes = new Uint8Array(byteLength);
-  crypto.getRandomValues(bytes);
-  return bytesToHex(bytes);
+const enc = new TextEncoder();
+const MAX_SRC = 20 * 1024 * 1024;
+const MAX_OUT = 2 * 1024 * 1024;
+const isSec = Schema.is(LSTR.NostrSecretKey);
+const isPdf = (f: Pick<PickedFile, "name" | "type">) =>
+  PM.isPdfFileType(f.type) || (f.type === "" && /\.pdf$/i.test(f.name));
+export const getChatAttachmentRejection = (
+  f: Pick<PickedFile, "name" | "type" | "size">,
+): I18nKey | null => {
+  if (isPdf(f)) return f.size > MAX_OUT ? "chatPdfTooLarge" : null;
+  if (!f.type.startsWith("image/")) return "chatAttachmentUnsupported";
+  return f.size > MAX_SRC ? "chatImageTooLarge" : null;
 };
-
-type FileFacts = Pick<PickedFile, "name" | "type" | "size">;
-
-const isPdfFile = (file: FileFacts): boolean =>
-  isPdfFileType(file.type) || (file.type === "" && /\.pdf$/i.test(file.name));
-
-/** i18n key of the reason the file can't be sent, or null when it can. */
-export const getChatAttachmentRejection = (file: FileFacts): I18nKey | null => {
-  if (isPdfFile(file)) {
-    return file.size > MAX_PDF_BYTES ? "chatPdfTooLarge" : null;
-  }
-  if (!file.type.startsWith("image/")) return "chatAttachmentUnsupported";
-  return file.size > MAX_IMAGE_SOURCE_BYTES ? "chatImageTooLarge" : null;
-};
-
-const readPdfBytes = async (
-  file: PickedFile,
-): Promise<PreparedPrivateFileBytes> => {
-  if (file.size > MAX_PDF_BYTES) throw new Error("chat-file-too-large");
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const fileName = file.name.trim();
-  return {
-    bytes,
-    fileType: PDF_FILE_TYPE,
-    ...(fileName ? { fileName } : {}),
+export const putBlossomBlob = async (p: {
+  blossom: BlossomServer;
+  body: ArrayBuffer;
+  contentType: string;
+  hash: string;
+  secretKey: LSTR.NostrSecretKey;
+  proxyHeaders?: Record<string, string>;
+  directHeaders?: Record<string, string>;
+}): Promise<{ sha256: string; url: string }> => {
+  const base = p.blossom.url.replace(/\/+$/, "");
+  const headers: Record<string, string> = {
+    Authorization: LSTR.makeBlossomUploadAuthHeader(
+      { sha256: p.hash, serverDomain: new URL(base).hostname.toLowerCase() },
+      p.secretKey,
+      LSTR.UnixSeconds.make(nowSeconds()),
+    ),
+    "Content-Type": p.contentType,
+    ...p.directHeaders,
   };
+  let res: Response;
+  try {
+    res = await fetch(`${base}/upload`, {
+      method: "PUT",
+      headers,
+      body: p.body,
+    });
+  } catch (e) {
+    const proxy = p.blossom.proxyUrl();
+    if (proxy === null) throw e;
+    const h = { ...headers, "X-SHA-256": p.hash, ...p.proxyHeaders };
+    res = await fetch(proxy, { method: "PUT", headers: h, body: p.body });
+  }
+  if (!res.ok) throw new Error(`upload-failed:${res.status}`);
+  const j: unknown = await res.json();
+  const url = isRecord(j) ? ne(j.url) : null;
+  const sha256 = isRecord(j) ? ne(j.sha256) : null;
+  if (!url || !sha256) throw new Error("upload-invalid-response");
+  if (sha256.toLowerCase() !== p.hash) throw new Error("upload-hash-mismatch");
+  return { sha256, url };
 };
-
-const resizeImageToJpegBytes = async <F extends PickedFile>(
+const prepare = async <F extends PickedFile>(
   file: F,
-  decodeImage: PrivateFileUploadPlatform<F>["decodeImage"],
-): Promise<PreparedPrivateFileBytes> => {
-  if (!file.type.startsWith("image/")) {
+  decode: (f: F) => Promise<DecodedImage>,
+) => {
+  if (isPdf(file)) {
+    if (file.size > MAX_OUT) throw new Error("chat-file-too-large");
+    const fn = file.name.trim();
+    return {
+      bytes: new Uint8Array(await file.arrayBuffer()),
+      fileType: PM.PDF_FILE_TYPE,
+      ...(fn ? { fileName: fn } : {}),
+    };
+  }
+  if (!file.type.startsWith("image/"))
     throw new Error("chat-image-unsupported");
-  }
-  if (file.size > MAX_IMAGE_SOURCE_BYTES) {
-    throw new Error("chat-image-too-large");
-  }
-
-  const image = await decodeImage(file);
-  const sourceWidth = image.width;
-  const sourceHeight = image.height;
-
-  let maxSide = MAX_IMAGE_SIDE_PX;
-  let quality = IMAGE_JPEG_QUALITY;
-  while (maxSide >= MIN_IMAGE_SIDE_PX) {
-    const scale = Math.min(1, maxSide / Math.max(sourceWidth, sourceHeight));
-    const width = Math.max(1, Math.round(sourceWidth * scale));
-    const height = Math.max(1, Math.round(sourceHeight * scale));
-    const jpeg = await image.toJpeg(width, height, quality);
-    if (jpeg.size <= MAX_IMAGE_OUTPUT_BYTES) {
+  if (file.size > MAX_SRC) throw new Error("chat-image-too-large");
+  const img = await decode(file);
+  for (
+    let side = 1280, q = 0.8;
+    side >= 480;
+    side = Math.floor(side * 0.8), q = Math.max(0.62, q - 0.06)
+  ) {
+    const s = Math.min(1, side / Math.max(img.width, img.height));
+    const width = Math.max(1, Math.round(img.width * s));
+    const height = Math.max(1, Math.round(img.height * s));
+    const jpeg = await img.toJpeg(width, height, q);
+    if (jpeg.size <= MAX_OUT)
       return {
         bytes: await jpeg.bytes(),
         fileType: "image/jpeg",
         height,
         width,
       };
-    }
-
-    maxSide = Math.floor(maxSide * IMAGE_RESIZE_FACTOR);
-    quality = Math.max(MIN_IMAGE_JPEG_QUALITY, quality - IMAGE_QUALITY_STEP);
   }
-
   throw new Error("chat-image-too-large");
 };
-
-const encryptImageBytes = async <F extends PickedFile>(
-  file: F,
-  decodeImage: PrivateFileUploadPlatform<F>["decodeImage"],
-): Promise<PreparedPrivateImage> => {
-  const source = isPdfFile(file)
-    ? await readPdfBytes(file)
-    : await resizeImageToJpegBytes(file, decodeImage);
-  const key = randomHex(32);
-  const nonce = randomHex(12);
-  const keyBytes = hexToBytesOrNull(key);
-  const nonceBytes = hexToBytesOrNull(nonce);
-  if (!keyBytes || !nonceBytes) throw new Error("chat-image-encryption-failed");
-
-  const cryptoKey = await crypto.subtle.importKey(
-    "raw",
-    copyToArrayBuffer(keyBytes),
-    { name: "AES-GCM" },
-    false,
-    ["encrypt"],
-  );
-  const encryptedBuffer = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv: copyToArrayBuffer(nonceBytes) },
-    cryptoKey,
-    copyToArrayBuffer(source.bytes),
-  );
-  const encryptedBytes = new Uint8Array(encryptedBuffer);
-  const storedBytes = textEncoder.encode(encodeBase64Url(encryptedBytes));
-
-  return {
-    encryptedBytes: storedBytes,
-    encryptedSha256: sha256Hex(storedBytes),
-    encryptedSize: storedBytes.byteLength,
-    fileType: source.fileType,
-    key,
-    nonce,
-    originalSha256: sha256Hex(source.bytes),
-    ...(source.width !== undefined && source.height !== undefined
-      ? { width: source.width, height: source.height }
-      : {}),
-    ...(source.fileName !== undefined ? { fileName: source.fileName } : {}),
-  };
-};
-
-const uploadToBlossom = async (
-  prepared: PreparedPrivateImage,
-  auth: BlossomUploadAuth,
-  blossom: BlossomServer,
-): Promise<UploadDescriptor> => {
-  if (!isNostrSecretKey(auth.privateKey)) {
-    throw new Error("chat-image-auth-failed");
-  }
-  let lastError: unknown = null;
-
-  for (const server of [blossom.url]) {
-    try {
-      const baseUrl = server.replace(/\/+$/, "");
-      const serverDomain = new URL(baseUrl).hostname.toLowerCase();
-      const authHeader = makeBlossomUploadAuthHeader(
-        { sha256: prepared.encryptedSha256, serverDomain },
-        auth.privateKey,
-        UnixSeconds.make(nowSeconds()),
-      );
-      const uploadBody = copyToArrayBuffer(prepared.encryptedBytes);
-      let response: Response;
-      try {
-        response = await fetch(`${baseUrl}/upload`, {
-          method: "PUT",
-          headers: {
-            Authorization: authHeader,
-            "Content-Type": "text/plain;charset=UTF-8",
-          },
-          body: uploadBody,
-        });
-      } catch (error) {
-        const proxyUrl = blossom.proxyUrl();
-        if (proxyUrl === null) throw error;
-        response = await fetch(proxyUrl, {
-          method: "PUT",
-          headers: {
-            Authorization: authHeader,
-            "Content-Type": "text/plain;charset=UTF-8",
-            "X-SHA-256": prepared.encryptedSha256,
-          },
-          body: uploadBody,
-        });
-      }
-
-      if (!response.ok) {
-        throw new Error(`upload-failed:${response.status}`);
-      }
-
-      const json = await response.json();
-      if (!isRecord(json)) throw new Error("upload-invalid-response");
-
-      const url = asNonEmptyString(json.url);
-      const sha = asNonEmptyString(json.sha256);
-      if (!url || !sha) throw new Error("upload-invalid-response");
-      if (sha.toLowerCase() !== prepared.encryptedSha256) {
-        throw new Error("upload-hash-mismatch");
-      }
-      return { sha256: sha.toLowerCase(), url };
-    } catch (error) {
-      lastError = error;
-    }
-  }
-
-  throw lastError instanceof Error ? lastError : new Error("upload-failed");
-};
-
-/** Encrypts and uploads a file, resized when it is an image; resolves with the reference anyone holding it decrypts the file with. */
 export const makePrivateFileUpload =
-  <F extends PickedFile>({
-    decodeImage,
-    blossom,
-  }: PrivateFileUploadPlatform<F>) =>
-  async (file: F, auth: BlossomUploadAuth): Promise<PrivateImage> => {
-    const prepared = await encryptImageBytes(file, decodeImage);
-    const upload = await uploadToBlossom(prepared, auth, blossom);
-    if (upload.sha256 !== prepared.encryptedSha256) {
-      throw new Error("upload-hash-mismatch");
-    }
-    return new PrivateImage({
-      encryptedSha256: prepared.encryptedSha256,
-      encryptedSize: prepared.encryptedSize,
+  <F extends PickedFile>(cfg: {
+    readonly decodeImage: (f: F) => Promise<DecodedImage>;
+    readonly blossom: BlossomServer;
+  }) =>
+  async (
+    file: F,
+    auth: { privateKey: Uint8Array },
+  ): Promise<LSTR.PrivateImage> => {
+    const src = await prepare(file, cfg.decodeImage);
+    const key = crypto.getRandomValues(new Uint8Array(32));
+    const nonce = crypto.getRandomValues(new Uint8Array(12));
+    const ck = await crypto.subtle.importKey(
+      "raw",
+      PM.copyToArrayBuffer(key),
+      { name: "AES-GCM" },
+      false,
+      ["encrypt"],
+    );
+    const buf = await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv: PM.copyToArrayBuffer(nonce) },
+      ck,
+      PM.copyToArrayBuffer(src.bytes),
+    );
+    const stored = enc.encode(encodeBase64Url(new Uint8Array(buf)));
+    const sha = PM.sha256Hex(stored);
+    if (!isSec(auth.privateKey)) throw new Error("chat-image-auth-failed");
+    const { url } = await putBlossomBlob({
+      blossom: cfg.blossom,
+      body: PM.copyToArrayBuffer(stored),
+      contentType: "text/plain;charset=UTF-8",
+      hash: sha,
+      secretKey: auth.privateKey,
+    });
+    return new LSTR.PrivateImage({
+      encryptedSha256: sha,
+      encryptedSize: stored.byteLength,
       encryptionAlgorithm: "aes-gcm",
-      fileType: prepared.fileType,
-      key: prepared.key,
-      nonce: prepared.nonce,
-      originalSha256: prepared.originalSha256,
+      fileType: src.fileType,
+      key: bytesToHex(key),
+      nonce: bytesToHex(nonce),
+      originalSha256: PM.sha256Hex(src.bytes),
       storageEncoding: "base64",
-      url: upload.url,
-      ...(prepared.width !== undefined && prepared.height !== undefined
-        ? { width: prepared.width, height: prepared.height }
-        : {}),
-      ...(prepared.fileName !== undefined
-        ? { fileName: prepared.fileName }
+      url,
+      ...("width" in src ? { width: src.width, height: src.height } : {}),
+      ...("fileName" in src && src.fileName !== undefined
+        ? { fileName: src.fileName }
         : {}),
     });
   };

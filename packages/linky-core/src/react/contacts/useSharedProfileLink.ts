@@ -1,22 +1,20 @@
 import type { ContactId } from "@linky-fit/linksync";
 import { Effect } from "effect";
-import React from "react";
-import { reportAppLog } from "../../inspector/appLog";
+import { useEffect, useRef } from "react";
 import type { Translate } from "../../i18n/index";
+import { reportAppLog } from "../../inspector/appLog";
 import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
+import { useLatest } from "../useLatest";
 import type { useSaveNpubContact } from "./useSaveNpubContact";
 
-/** Where an app keeps a shared profile link until it can be opened, and how links reach it. */
 export interface SharedProfileLinkSource {
-  /** The npub of a link that waits from before this mount, if any. */
   readonly readPending: () => string | null;
   readonly savePending: (npub: string) => void;
   readonly clearPending: () => void;
-  /** Hands each link that arrives to `accept`, one already there first; returns the unsubscribe. */
   readonly subscribe: (accept: (npub: string) => void) => () => void;
 }
-
-interface UseSharedProfileLinkParams {
+const norm = (s?: string | null) => normalizeNpubIdentifier(s ?? "");
+export const useSharedProfileLink = (p: {
   accountHydrated: boolean;
   contacts: readonly { id: ContactId }[];
   contactsRepository: {
@@ -29,93 +27,51 @@ interface UseSharedProfileLinkParams {
   setChatDraftOf: (chatId: ContactId, draft: string) => void;
   source: SharedProfileLinkSource;
   t: Translate;
-}
-
-/**
- * Opens a linky.fit profile link (`#add/<npub>`): saves the peer as a contact
- * and opens the conversation with a greeting drafted. A link opened before
- * onboarding waits in the app's source; every link waits for hydration and
- * then looks the peer up in the stored contacts, so an account finds the
- * contact it already has instead of adding a duplicate.
- */
-export const useSharedProfileLink = ({
-  accountHydrated,
-  contacts,
-  contactsRepository,
-  currentNpub,
-  openChat,
-  openProfile,
-  saveNpubContact,
-  setChatDraftOf,
-  source,
-  t,
-}: UseSharedProfileLinkParams) => {
-  const [pendingNpub, setPendingNpub] = React.useState(source.readPending);
-  const [openingContactId, setOpeningContactId] =
-    React.useState<ContactId | null>(null);
-
-  React.useEffect(
-    () =>
-      source.subscribe((npub) => {
-        source.savePending(npub);
-        setPendingNpub(npub);
-      }),
-    [source],
-  );
-
-  React.useEffect(() => {
-    if (!pendingNpub || !accountHydrated) return;
-    source.clearPending();
-    setPendingNpub(null);
-
-    if (pendingNpub === normalizeNpubIdentifier(currentNpub ?? "")) {
-      openProfile();
-      return;
-    }
-    // Rendered contacts arrive a read after hydration, so a fresh load would miss the stored peer.
-    void Effect.runPromise(contactsRepository.all).then((storedContacts) => {
-      const existing = storedContacts.find(
-        (contact) =>
-          normalizeNpubIdentifier(contact.npub ?? "") === pendingNpub,
-      );
-      const saved = existing
-        ? {
-            contact: existing,
-            created: false,
-            restored: false,
-            npub: pendingNpub,
-          }
-        : saveNpubContact(pendingNpub);
+}) => {
+  const openRef = useRef<ContactId | null>(null);
+  const ref = useLatest(p);
+  const openNpub = useLatest((npub: string) => {
+    const x = ref.current;
+    x.source.clearPending();
+    if (npub === norm(x.currentNpub)) return x.openProfile();
+    void Effect.runPromise(x.contactsRepository.all).then((stored) => {
+      const hit = stored.find((c) => norm(c.npub) === npub);
+      const saved = hit
+        ? { contact: hit, created: false, restored: false, npub }
+        : x.saveNpubContact(npub);
       if (!saved) return;
-      if (saved.created) {
-        setChatDraftOf(saved.contact.id, t("sharedProfileGreeting"));
-      }
+      const [id, created] = [saved.contact.id, saved.created];
+      if (created) x.setChatDraftOf(id, x.t("sharedProfileGreeting"));
+      const summary = created
+        ? "Opened a shared profile link and saved the contact"
+        : "Opened a shared profile link of an existing contact";
+      const [links, payload] = [{ contact: id }, { npub: saved.npub, created }];
       reportAppLog({
         tag: "contacts.sharedProfileOpened",
-        summary: saved.created
-          ? "Opened a shared profile link and saved the contact"
-          : "Opened a shared profile link of an existing contact",
-        links: { contact: saved.contact.id },
-        payload: { npub: saved.npub, created: saved.created },
+        summary,
+        links,
+        payload,
       });
-      setOpeningContactId(saved.contact.id);
+      if (ref.current.contacts.some((c) => c.id === id))
+        ref.current.openChat(id);
+      else openRef.current = id;
     });
-  }, [
-    accountHydrated,
-    contactsRepository,
-    currentNpub,
-    openProfile,
-    pendingNpub,
-    saveNpubContact,
-    setChatDraftOf,
-    source,
-    t,
-  ]);
-
-  React.useEffect(() => {
-    if (!openingContactId) return;
-    if (!contacts.some((contact) => contact.id === openingContactId)) return;
-    setOpeningContactId(null);
-    openChat(openingContactId);
-  }, [contacts, openChat, openingContactId]);
+  });
+  useEffect(() => {
+    const s = p.source;
+    return s.subscribe((n) =>
+      ref.current.accountHydrated ? openNpub.current(n) : s.savePending(n),
+    );
+  }, [openNpub, p.source, ref]);
+  useEffect(() => {
+    const pend = p.accountHydrated ? ref.current.source.readPending() : null;
+    if (pend) openNpub.current(pend);
+  }, [openNpub, p.accountHydrated, ref]);
+  useEffect(() => {
+    const id = openRef.current;
+    if (id && p.contacts.some((c) => c.id === id)) {
+      openRef.current = null;
+      ref.current.openChat(id);
+    }
+  }, [p.contacts, ref]);
 };

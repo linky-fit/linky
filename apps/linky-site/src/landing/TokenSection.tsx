@@ -1,15 +1,4 @@
-import {
-  BrandMark,
-  Card,
-  Icon,
-  LinkPreview,
-  MessageBubble,
-  QRCode,
-  Row,
-  Stack,
-  Text,
-  useMedia,
-} from "@linky-fit/ui";
+import * as UI from "@linky-fit/ui";
 import {
   opacity,
   shadow,
@@ -19,143 +8,21 @@ import {
   zIndex,
 } from "@linky-fit/ui/tokens";
 import { Fragment, type ReactNode } from "react";
-import { useColorMode } from "../colorMode";
+import { Heading } from "../SiteLayout";
+import { useColorMode, useReveal } from "../sitePreferences";
 import type { LandingCopy, TokenSectionCopy } from "./copy";
-import { Glow, Phone, Pulse, Reveal } from "./parts";
-import { percent, useInView, type Point } from "./stage";
+import { Glow, Phone, Pulse, Reveal, type Point } from "./parts";
 
+const [S, R, T] = [UI.Stack, UI.Row, UI.Text];
 const tokenLink =
   "https://linky.fit/cashu#cashuBo2Ftdmh0dHBzOi8vbWludC5saW5reS5maXRhdWNzYXRhdIGiYWlIAK0mjE0fWCZhcIWjYWEZEABhc3hANmMzYzA4MWRjOGMzNGU0";
-
-function MessengerMock() {
-  return (
-    <Card elevated padding="$md" gap="$sm" width="$qr">
-      <MessageBubble direction="outgoing">
-        <Text>5,000 sat for you!</Text>
-        <LinkPreview
-          site="linky.fit"
-          title="5,000 sat"
-          description="Cashu token, tap to receive"
-          href={tokenLink}
-        />
-      </MessageBubble>
-      <MessageBubble direction="incoming">Thank you!</MessageBubble>
-    </Card>
-  );
-}
-
 const qrTile = size.qr + 2 * space.lg;
-const qrZoom = size.column / qrTile;
+const apps =
+  "Messenger:#0866FF,Signal:#3B45FD,WhatsApp:#25D366,Telegram:#26A5E4,iMessage:#34DA50"
+    .split(",")
+    .map((s) => s.split(":"));
+const k = (p: Point) => `${p.x}-${p.y}`;
 
-function QrMock() {
-  const { accent } = themes[useColorMode()];
-  return (
-    <div className="landing-qr">
-      <div style={{ zoom: qrZoom, width: qrTile }}>
-        <QRCode value={tokenLink} accessibilityLabel="5,000 sat" />
-      </div>
-      <div
-        className="landing-scan"
-        style={{ background: accent, boxShadow: `0 0 12px 2px ${accent}` }}
-      />
-    </div>
-  );
-}
-
-function NfcMock() {
-  const { accent } = themes[useColorMode()];
-  return (
-    <div className="landing-nfc">
-      <Stack
-        width="$qr"
-        aspectRatio={1.586}
-        padding="$lg"
-        borderRadius="$card"
-        backgroundColor="$qrBackground"
-        boxShadow={shadow.floating}
-        justifyContent="space-between"
-      >
-        <Row justifyContent="space-between" alignItems="flex-start">
-          <BrandMark size="iconXl" />
-          <Stack position="relative" gap="$none">
-            {[0, 1].map((ring) => (
-              <div
-                key={ring}
-                className="landing-ripple"
-                style={{ borderColor: accent, animationDelay: `${ring}s` }}
-              />
-            ))}
-            <Icon name="Radio" size="lg" color="$qrForeground" />
-          </Stack>
-        </Row>
-        <Row justifyContent="space-between" alignItems="flex-end">
-          <Text variant="title" color="$qrForeground">
-            5,000 sat
-          </Text>
-          <Text
-            variant="caption"
-            color="$qrForeground"
-            opacity={opacity.dimmed}
-          >
-            linky.fit
-          </Text>
-        </Row>
-      </Stack>
-    </div>
-  );
-}
-
-// Brand glyphs from Simple Icons (CC0), recolored white.
-const messengerApps = [
-  { name: "Messenger", slug: "messenger", color: "#0866FF" },
-  { name: "Signal", slug: "signal", color: "#3B45FD" },
-  { name: "WhatsApp", slug: "whatsapp", color: "#25D366" },
-  { name: "Telegram", slug: "telegram", color: "#26A5E4" },
-  { name: "iMessage", slug: "imessage", color: "#34DA50" },
-];
-
-function MessengerLogos() {
-  return (
-    <Row gap="$sm">
-      {messengerApps.map(({ name, slug, color }) => (
-        <Stack
-          key={slug}
-          width="$iconXl"
-          height="$iconXl"
-          borderRadius="$control"
-          style={{ backgroundColor: color }}
-          alignItems="center"
-          justifyContent="center"
-        >
-          <img
-            src={`/brands/${slug}.svg`}
-            alt={name}
-            width={size.iconLg}
-            height={size.iconLg}
-          />
-        </Stack>
-      ))}
-    </Row>
-  );
-}
-
-const destinations = [
-  { caption: "messenger", Mock: MessengerMock, Logos: MessengerLogos },
-  { caption: "qrCode", Mock: QrMock },
-  { caption: "nfcCard", Mock: NfcMock },
-] satisfies {
-  caption: keyof TokenSectionCopy;
-  Mock: () => ReactNode;
-  Logos?: () => ReactNode;
-}[];
-
-const pulseGap = 0.8;
-const pointKey = ({ x, y }: Point) => `${x}-${y}`;
-const appearDelay = (order: number) => ({
-  transitionDelay: `${200 + order * 300}ms`,
-});
-
-/** Lines from one percent point to others, with pulses running along them. */
 function Connectors({
   from,
   to,
@@ -166,6 +33,7 @@ function Connectors({
   delay?: number;
 }) {
   const { borderColorHover } = themes[useColorMode()];
+  const d = to.map((p) => `M${from.x} ${from.y}L${p.x} ${p.y}`).join("");
   return (
     <>
       <svg
@@ -174,40 +42,30 @@ function Connectors({
         preserveAspectRatio="none"
         aria-hidden
       >
-        {to.map((point) => (
-          <line
-            key={pointKey(point)}
-            x1={from.x}
-            y1={from.y}
-            x2={point.x}
-            y2={point.y}
-            stroke={borderColorHover}
-            strokeWidth={1}
-            vectorEffect="non-scaling-stroke"
-          />
-        ))}
+        <path
+          d={d}
+          stroke={borderColorHover}
+          strokeWidth={1}
+          vectorEffect="non-scaling-stroke"
+        />
       </svg>
-      {to.map((point, index) => (
+      {to.map((p, i) => (
         <Pulse
-          key={pointKey(point)}
+          key={k(p)}
           from={from}
-          to={point}
-          delay={delay + index * pulseGap}
+          to={p}
+          delay={delay + i * 0.8}
           duration={2.4}
         />
       ))}
-      {[from, ...to].map((point) => (
+      {[from, ...to].map((p) => (
         <div
-          key={pointKey(point)}
+          key={k(p)}
           aria-hidden
           className="landing-node"
-          style={{
-            left: percent(point.x),
-            top: percent(point.y),
-            zIndex: zIndex.raised,
-          }}
+          style={{ left: `${p.x}%`, top: `${p.y}%`, zIndex: zIndex.raised }}
         >
-          <Stack
+          <S
             width="$dot"
             height="$dot"
             borderRadius="$pill"
@@ -219,109 +77,153 @@ function Connectors({
   );
 }
 
-function WideStage({ copy }: { copy: TokenSectionCopy }) {
-  const slotCenters = destinations.map((_, index) => ({
-    x: 100,
-    y: ((2 * index + 1) / (2 * destinations.length)) * 100,
-  }));
-  return (
-    <Row gap="$none" alignItems="stretch" justifyContent="center">
-      <Stack position="relative" justifyContent="center" gap="$none">
-        <Glow size="150%" top="50%" left="50%" />
-        <div className="landing-handoff-item">
-          <Phone screen="token-share" />
-        </div>
-      </Stack>
-      <Stack width="$column" position="relative" gap="$none">
-        <Connectors from={{ x: 0, y: 50 }} to={slotCenters} />
-      </Stack>
-      <Stack width="$sheetWidth" gap="$none">
-        {destinations.map(({ caption, Mock, Logos }, index) => (
-          <Row key={caption} flex={1} alignItems="center" gap="$none">
-            <div className="landing-handoff-item" style={appearDelay(index)}>
-              <Row alignItems="center" gap="$xl">
-                <Stack width="$qr" gap="$none" alignItems="flex-start">
-                  <div inert>
-                    <Mock />
-                  </div>
-                </Stack>
-                <Stack flex={1} gap="$md" alignItems="flex-start">
-                  <Text variant="title" color="$colorStrong">
-                    {copy[caption]}
-                  </Text>
-                  {Logos && <Logos />}
-                </Stack>
-              </Row>
-            </div>
-          </Row>
-        ))}
-      </Stack>
-    </Row>
-  );
-}
-
-function CompactStage({ copy }: { copy: TokenSectionCopy }) {
-  return (
-    <Stack alignItems="center" gap="$none">
-      <Stack position="relative" gap="$none">
-        <Glow size="150%" top="50%" left="50%" />
-        <div className="landing-handoff-item">
-          <Phone screen="token-share" width="$qr" />
-        </div>
-      </Stack>
-      {destinations.map(({ caption, Mock, Logos }, index) => (
-        <Fragment key={caption}>
-          <Stack
-            width="100%"
-            height="$row"
-            marginTop={index ? "$xxl" : "$none"}
-            position="relative"
-            gap="$none"
-          >
-            <Connectors
-              from={{ x: 50, y: 0 }}
-              to={[{ x: 50, y: 100 }]}
-              delay={index * pulseGap}
-            />
-          </Stack>
-          <div className="landing-handoff-item" style={appearDelay(index)}>
-            <Stack alignItems="center" gap="$lg">
-              <div inert>
-                <Mock />
-              </div>
-              <Stack alignItems="center" gap="$md">
-                <Text variant="title" color="$colorStrong" textAlign="center">
-                  {copy[caption]}
-                </Text>
-                {Logos && <Logos />}
-              </Stack>
-            </Stack>
-          </div>
-        </Fragment>
-      ))}
-    </Stack>
-  );
-}
-
-/** A cashu token reaches anyone: through a messenger, a QR code or an NFC card. */
 export function TokenSection({ copy }: { copy: LandingCopy }) {
-  const { wide } = useMedia();
-  const { ref, visible } = useInView();
+  const { wide } = UI.useMedia();
+  const { ref, visible } = useReveal();
+  const { accent } = themes[useColorMode()];
   const section = copy.tokenSection;
-  return (
-    <Stack gap="$huge" paddingVertical="$huge">
-      <Reveal>
-        <Stack alignItems="center" gap="$lg">
-          <Text
-            variant={wide ? "amount" : "display"}
+  const items: [keyof TokenSectionCopy, ReactNode, ReactNode?][] = [
+    [
+      "messenger",
+      <UI.Card elevated padding="$md" gap="$sm" width="$qr">
+        <UI.MessageBubble direction="outgoing">
+          <T>5,000 sat for you!</T>
+          <UI.LinkPreview
+            site="linky.fit"
+            title="5,000 sat"
+            description="Cashu token, tap to receive"
+            href={tokenLink}
+          />
+        </UI.MessageBubble>
+        <UI.MessageBubble direction="incoming">Thank you!</UI.MessageBubble>
+      </UI.Card>,
+      <R gap="$sm">
+        {apps.map(([name = "", backgroundColor = ""]) => (
+          <S
+            key={name}
+            width="$iconXl"
+            height="$iconXl"
+            borderRadius="$control"
+            style={{ backgroundColor }}
+            alignItems="center"
+            justifyContent="center"
+          >
+            <img
+              src={`/brands/${name.toLowerCase()}.svg`}
+              alt={name}
+              width={size.iconLg}
+              height={size.iconLg}
+            />
+          </S>
+        ))}
+      </R>,
+    ],
+    [
+      "qrCode",
+      <div className="landing-qr">
+        <div style={{ zoom: size.column / qrTile, width: qrTile }}>
+          <UI.QRCode value={tokenLink} accessibilityLabel="5,000 sat" />
+        </div>
+        <div
+          className="landing-scan"
+          style={{ background: accent, boxShadow: `0 0 12px 2px ${accent}` }}
+        />
+      </div>,
+    ],
+    [
+      "nfcCard",
+      <div className="landing-nfc">
+        <S
+          width="$qr"
+          aspectRatio={1.586}
+          padding="$lg"
+          borderRadius="$card"
+          backgroundColor="$qrBackground"
+          boxShadow={shadow.floating}
+          justifyContent="space-between"
+        >
+          <R justifyContent="space-between" alignItems="flex-start">
+            <UI.BrandMark size="iconXl" />
+            <S position="relative" gap="$none">
+              {[0, 1].map((r) => (
+                <div
+                  key={r}
+                  className="landing-ripple"
+                  style={{ borderColor: accent, animationDelay: `${r}s` }}
+                />
+              ))}
+              <UI.Icon name="Radio" size="lg" color="$qrForeground" />
+            </S>
+          </R>
+          <R justifyContent="space-between" alignItems="flex-end">
+            <T variant="title" color="$qrForeground">
+              5,000 sat
+            </T>
+            <T variant="caption" color="$qrForeground" opacity={opacity.dimmed}>
+              linky.fit
+            </T>
+          </R>
+        </S>
+      </div>,
+    ],
+  ];
+
+  const Wrap = wide ? R : S;
+  const renderItem = (
+    [caption, mock, logos]: (typeof items)[number],
+    i: number,
+  ) => (
+    <div
+      className="landing-handoff-item"
+      style={{ transitionDelay: `${200 + i * 300}ms` }}
+    >
+      <Wrap alignItems="center" gap={wide ? "$xl" : "$lg"}>
+        <S
+          width={wide ? "$qr" : undefined}
+          gap="$none"
+          alignItems={wide ? "flex-start" : undefined}
+        >
+          <div inert>{mock}</div>
+        </S>
+        <S
+          flex={wide ? 1 : undefined}
+          gap="$md"
+          alignItems={wide ? "flex-start" : "center"}
+        >
+          <T
+            variant="title"
             color="$colorStrong"
+            textAlign={wide ? undefined : "center"}
+          >
+            {section[caption]}
+          </T>
+          {logos}
+        </S>
+      </Wrap>
+    </div>
+  );
+
+  const phone = (
+    <S position="relative" justifyContent="center" gap="$none">
+      <Glow size="150%" top="50%" left="50%" />
+      <div className="landing-handoff-item">
+        <Phone screen="token-share" width={wide ? undefined : "$qr"} />
+      </div>
+    </S>
+  );
+
+  return (
+    <S gap="$huge" paddingVertical="$huge">
+      <Reveal>
+        <S alignItems="center" gap="$lg">
+          <Heading
+            level={2}
+            variant={wide ? "amount" : "display"}
             textAlign="center"
-            role="heading"
-            aria-level={2}
           >
             {section.title}
-          </Text>
-          <Text
+          </Heading>
+          <T
             variant="title"
             fontWeight="$regular"
             color="$colorMuted"
@@ -329,15 +231,57 @@ export function TokenSection({ copy }: { copy: LandingCopy }) {
             maxWidth="$sheetWidth"
           >
             {section.description}
-          </Text>
-        </Stack>
+          </T>
+        </S>
       </Reveal>
       <div
         ref={ref}
-        className={visible ? "landing-handoff is-visible" : "landing-handoff"}
+        className={`landing-handoff${visible ? " is-visible" : ""}`}
       >
-        {wide ? <WideStage copy={section} /> : <CompactStage copy={section} />}
+        {wide ? (
+          <R gap="$none" alignItems="stretch" justifyContent="center">
+            {phone}
+            <S width="$column" position="relative" gap="$none">
+              <Connectors
+                from={{ x: 0, y: 50 }}
+                to={items.map((_, i) => ({
+                  x: 100,
+                  y: ((2 * i + 1) / (2 * items.length)) * 100,
+                }))}
+              />
+            </S>
+            <S width="$sheetWidth" gap="$none">
+              {items.map((it, i) => (
+                <R key={it[0]} flex={1} alignItems="center" gap="$none">
+                  {renderItem(it, i)}
+                </R>
+              ))}
+            </S>
+          </R>
+        ) : (
+          <S alignItems="center" gap="$none">
+            {phone}
+            {items.map((it, i) => (
+              <Fragment key={it[0]}>
+                <S
+                  width="100%"
+                  height="$row"
+                  marginTop={i ? "$xxl" : "$none"}
+                  position="relative"
+                  gap="$none"
+                >
+                  <Connectors
+                    from={{ x: 50, y: 0 }}
+                    to={[{ x: 50, y: 100 }]}
+                    delay={i * 0.8}
+                  />
+                </S>
+                {renderItem(it, i)}
+              </Fragment>
+            ))}
+          </S>
+        )}
       </div>
-    </Stack>
+    </S>
   );
 }

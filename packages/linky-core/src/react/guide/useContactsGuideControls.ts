@@ -1,67 +1,34 @@
-import {
-  RegistryContext,
-  useAtom,
-  useAtomValue,
-} from "@linky-fit/linkstr-react";
-import React from "react";
-import {
-  activeContactsGuideStep,
-  CONTACTS_GUIDE_STEPS,
-} from "../../lib/contactsGuideSteps";
-import {
-  contactsGuideAtom,
-  contactsGuideHighlightRectAtom,
-  contactsGuideTargetContactIdAtom,
-} from "../../state/shell/guide";
+import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
+import { useCallback } from "react";
+import * as Steps from "../../lib/contactsGuideSteps";
+import * as G from "../../state/shell/guide";
 import type { ContactsGuideKey } from "../../types/appTypes";
+import { useRegistry } from "../helpers";
 
-/** Starts a walkthrough; `doneAtStart` says the task is already done, so it replays to its end. */
+const GUIDE = G.contactsGuideAtom;
+const TARGET = G.contactsGuideTargetContactIdAtom;
 export const useStartContactsGuide = () => {
-  const registry = React.useContext(RegistryContext);
-  return React.useCallback(
-    (task: ContactsGuideKey, doneAtStart = false) => {
-      registry.set(contactsGuideTargetContactIdAtom, null);
-      registry.set(contactsGuideAtom, { doneAtStart, task, step: 0 });
-    },
-    [registry],
+  const r = useRegistry();
+  return (task: ContactsGuideKey, doneAtStart = false) => (
+    r.set(TARGET, null),
+    r.set(GUIDE, { doneAtStart, task, step: 0 })
   );
 };
-
 export const useStopContactsGuide = () => {
-  const registry = React.useContext(RegistryContext);
-  return React.useCallback(() => {
-    registry.set(contactsGuideTargetContactIdAtom, null);
-    registry.set(contactsGuideAtom, null);
-  }, [registry]);
+  const r = useRegistry();
+  return useCallback(() => (r.set(TARGET, null), r.set(GUIDE, null)), [r]);
 };
-
-/** The walkthrough step on screen, with its back, next and skip. */
 export const useContactsGuideOverlay = () => {
-  const [contactsGuide, setContactsGuide] = useAtom(contactsGuideAtom);
-  const highlightRect = useAtomValue(contactsGuideHighlightRectAtom);
+  const [g, set] = useAtom(GUIDE);
+  const highlightRect = useAtomValue(G.contactsGuideHighlightRectAtom);
   const stop = useStopContactsGuide();
-  const back = React.useCallback(
-    () =>
-      setContactsGuide((prev) =>
-        prev ? { ...prev, step: Math.max(prev.step - 1, 0) } : prev,
-      ),
-    [setContactsGuide],
-  );
-  const next = React.useCallback(
-    () =>
-      setContactsGuide((prev) => {
-        if (!prev) return prev;
-        const max = Math.max(CONTACTS_GUIDE_STEPS[prev.task].length - 1, 0);
-        if (prev.step >= max) return null;
-        return { ...prev, step: prev.step + 1 };
-      }),
-    [setContactsGuide],
-  );
-  return {
-    activeStep: activeContactsGuideStep(contactsGuide),
-    back,
-    highlightRect,
-    next,
-    stop,
-  };
+  const back = () => set((p) => p && { ...p, step: Math.max(p.step - 1, 0) });
+  const next = () =>
+    set((p) => {
+      if (!p) return p;
+      const max = Math.max(Steps.CONTACTS_GUIDE_STEPS[p.task].length - 1, 0);
+      return p.step >= max ? null : { ...p, step: p.step + 1 };
+    });
+  const activeStep = Steps.activeContactsGuideStep(g);
+  return { activeStep, back, highlightRect, next, stop };
 };

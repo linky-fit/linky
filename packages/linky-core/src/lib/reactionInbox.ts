@@ -1,252 +1,150 @@
-import type {
-  OwnReactionConfirmed,
-  OwnRetractionConfirmed,
-  Pubkey,
-  ReactionAdded,
-  ReactionRetracted,
-  RumorId,
-} from "@linky-fit/linkstr";
-import { isPubkey, isRumorId } from "@linky-fit/linkstr";
-import { allWrites, FOR_NOW, NO_WRITE, type WriteOutcome } from "./storeWrite";
-import type {
-  AppendLocalNostrReaction,
-  LocalNostrMessage,
-  LocalNostrReaction,
-  UpdateLocalNostrReaction,
-} from "../types/appTypes";
-import { trimString } from "../utils/validation";
+import * as LSTR from "@linky-fit/linkstr";
+import type * as T from "../types/appTypes";
+import { trimString as tr } from "../utils/validation";
 import { isUnknownContactId } from "./contactIdentity";
-
-const MAX_DEFERRED_REACTIONS = 1000;
-
+import { allWrites, FOR_NOW, NO_WRITE, type WriteOutcome } from "./storeWrite";
 export type ReactionInboxEvent =
-  | ReactionAdded
-  | OwnReactionConfirmed
-  | ReactionRetracted
-  | OwnRetractionConfirmed;
-
-type DeferrableReactionEvent = ReactionAdded | OwnReactionConfirmed;
-
-interface ReactionInboxSessionState {
-  deferredReactions: Map<RumorId, DeferrableReactionEvent>;
-  /** reactionId → retractor. Suppression is authorship-scoped: a peer's
-   * retraction must not block reactions they did not author. */
-  retractedReactions: Map<RumorId, Pubkey>;
+  | LSTR.ReactionAdded
+  | LSTR.OwnReactionConfirmed
+  | LSTR.ReactionRetracted
+  | LSTR.OwnRetractionConfirmed;
+type Deferrable = LSTR.ReactionAdded | LSTR.OwnReactionConfirmed;
+interface Session {
+  deferredReactions: Map<LSTR.RumorId, Deferrable>;
+  retractedReactions: Map<LSTR.RumorId, LSTR.Pubkey>;
 }
-
-export const createReactionInboxSessionState =
-  (): ReactionInboxSessionState => ({
-    deferredReactions: new Map(),
-    retractedReactions: new Map(),
-  });
-
-/** A reaction by its author, since a retraction removes only the retractor's own. */
-export const reactionKey = (
-  reactorPubkey: Pubkey,
-  reactionId: RumorId,
-): string => `${reactorPubkey}/${reactionId}`;
-
-/** `reactionKey` of a stored reaction, or null when its row holds no valid reactor or rumor id. */
-export const storedReactionKey = (
-  reactorPubkey: string | null,
-  wrapId: string | null,
-): string | null =>
-  isPubkey(reactorPubkey) && isRumorId(wrapId)
-    ? reactionKey(reactorPubkey, wrapId)
-    : null;
-
 export interface ReactionInboxContext {
-  appendLocalNostrReaction: AppendLocalNostrReaction;
+  appendLocalNostrReaction: T.AppendLocalNostrReaction;
   identitySinceSec: number | null;
   isBlockedPubkey: (pubkey: string) => boolean;
-  /** `reactionKey` of every stored reaction, including removed ones. */
   knownReactionKeys: ReadonlySet<string>;
-  messages: readonly LocalNostrMessage[];
-  myPubkey: Pubkey;
-  /** Live (non-deleted) reaction rows. */
-  reactions: readonly LocalNostrReaction[];
+  messages: readonly T.LocalNostrMessage[];
+  myPubkey: LSTR.Pubkey;
+  reactions: readonly T.LocalNostrReaction[];
   softDeleteLocalNostrReactionsByWrapIds: (
-    wrapIds: readonly string[],
+    ids: readonly string[],
   ) => Promise<WriteOutcome>;
-  state: ReactionInboxSessionState;
-  /** Removes the retractor's stored reaction, or records its removal so no device stores it later. */
+  state: Session;
   storeRetractedReaction: (
-    reactionId: RumorId,
-    retractor: Pubkey,
+    id: LSTR.RumorId,
+    pk: LSTR.Pubkey,
   ) => Promise<WriteOutcome>;
-  updateLocalNostrReaction: UpdateLocalNostrReaction;
-  /** See `ChatInboxContext.visibleSinceSec`. */
+  updateLocalNostrReaction: T.UpdateLocalNostrReaction;
   visibleSinceSec: number | null;
 }
-
-const reactorOf = (
-  event: DeferrableReactionEvent,
-  ctx: ReactionInboxContext,
-): Pubkey => (event._tag === "ReactionAdded" ? event.from : ctx.myPubkey);
-
-/** The reaction's write, or "deferred" while its message is not stored in a conversation. */
-const applyReaction = (
-  event: DeferrableReactionEvent,
+export const createReactionInboxSessionState = (): Session => ({
+  deferredReactions: new Map(),
+  retractedReactions: new Map(),
+});
+export const reactionKey = (pk: LSTR.Pubkey, id: LSTR.RumorId) => `${pk}/${id}`;
+export const storedReactionKey = (
+  pk: string | null,
+  w: string | null,
+): string | null =>
+  LSTR.isPubkey(pk) && LSTR.isRumorId(w) ? reactionKey(pk, w) : null;
+const reactorOf = (e: Deferrable, ctx: ReactionInboxContext) =>
+  e._tag === "ReactionAdded" ? e.from : ctx.myPubkey;
+const applyOrDefer = (
+  ev: Deferrable,
   ctx: ReactionInboxContext,
 ): Promise<WriteOutcome> | "deferred" => {
-  const reactorPubkey = reactorOf(event, ctx);
-  if (event._tag === "ReactionAdded" && ctx.isBlockedPubkey(event.from)) {
+  const pk = reactorOf(ev, ctx);
+  if (ev._tag === "ReactionAdded" && ctx.isBlockedPubkey(ev.from))
     return FOR_NOW;
-  }
-  if (ctx.identitySinceSec !== null && event.sentAt < ctx.identitySinceSec) {
+  if (ctx.identitySinceSec !== null && ev.sentAt < ctx.identitySinceSec)
     return NO_WRITE;
-  }
-  if (ctx.visibleSinceSec !== null && event.sentAt < ctx.visibleSinceSec) {
+  if (ctx.visibleSinceSec !== null && ev.sentAt < ctx.visibleSinceSec)
     return FOR_NOW;
-  }
-  if (ctx.state.retractedReactions.get(event.reactionId) === reactorPubkey) {
-    return NO_WRITE;
-  }
-
-  const rowByWrapId = ctx.reactions.find(
-    (row) => trimString(row.wrapId) === event.reactionId,
-  );
-  if (rowByWrapId) {
-    return (rowByWrapId.status ?? "sent") === "pending"
-      ? ctx.updateLocalNostrReaction(rowByWrapId.id, { status: "sent" })
+  if (ctx.state.retractedReactions.get(ev.reactionId) === pk) return NO_WRITE;
+  const byW = ctx.reactions.find((r) => tr(r.wrapId) === ev.reactionId);
+  if (byW)
+    return (byW.status ?? "sent") === "pending"
+      ? ctx.updateLocalNostrReaction(byW.id, { status: "sent" })
       : NO_WRITE;
-  }
-  // Removed rows are absent from `reactions` but known here.
-  if (ctx.knownReactionKeys.has(reactionKey(reactorPubkey, event.reactionId)))
+  if (ctx.knownReactionKeys.has(reactionKey(pk, ev.reactionId)))
     return NO_WRITE;
-
-  const clientId =
-    event._tag === "OwnReactionConfirmed" ? event.clientId : null;
-  if (clientId !== null) {
-    const rowByClientId = ctx.reactions.find(
-      (row) => trimString(row.clientId) === clientId,
-    );
-    if (rowByClientId) {
-      return ctx.updateLocalNostrReaction(rowByClientId.id, {
-        emoji: event.emoji,
-        messageId: event.target,
-        reactorPubkey,
-        status: "sent",
-        wrapId: event.reactionId,
-      });
-    }
+  const cid = ev._tag === "OwnReactionConfirmed" ? ev.clientId : null;
+  const byC =
+    cid !== null
+      ? ctx.reactions.find((r) => tr(r.clientId) === cid)
+      : undefined;
+  if (byC)
+    return ctx.updateLocalNostrReaction(byC.id, {
+      emoji: ev.emoji,
+      messageId: ev.target,
+      reactorPubkey: pk,
+      status: "sent",
+      wrapId: ev.reactionId,
+    });
+  if (
+    ctx.reactions.some(
+      (r) =>
+        tr(r.messageId) === ev.target &&
+        tr(r.reactorPubkey) === pk &&
+        tr(r.emoji) === ev.emoji,
+    )
+  )
+    return NO_WRITE;
+  const tgt = ctx.messages.find((m) => tr(m.rumorId) === ev.target);
+  if (!tgt || isUnknownContactId(tgt.contactId)) {
+    const def = ctx.state.deferredReactions;
+    def.set(ev.reactionId, ev);
+    if (def.size > 1000) def.delete(def.keys().next().value!);
+    return "deferred";
   }
-
-  const isDuplicate = ctx.reactions.some(
-    (row) =>
-      trimString(row.messageId) === event.target &&
-      trimString(row.reactorPubkey) === reactorPubkey &&
-      trimString(row.emoji) === event.emoji,
-  );
-  if (isDuplicate) return NO_WRITE;
-
-  const target = ctx.messages.find(
-    (message) => trimString(message.rumorId) === event.target,
-  );
-  // An unknown sender's message has no conversation to hold the reaction until the sender is saved.
-  if (!target || isUnknownContactId(target.contactId)) return "deferred";
-
   return ctx.appendLocalNostrReaction({
-    createdAtSec: event.sentAt,
-    emoji: event.emoji,
-    messageId: event.target,
-    reactorPubkey,
+    createdAtSec: ev.sentAt,
+    emoji: ev.emoji,
+    messageId: ev.target,
+    reactorPubkey: pk,
     status: "sent",
-    wrapId: event.reactionId,
-    ...(clientId !== null ? { clientId } : {}),
+    wrapId: ev.reactionId,
+    ...(cid !== null ? { clientId: cid } : {}),
   }).written;
 };
-
-const deferReaction = (
-  state: ReactionInboxSessionState,
-  event: DeferrableReactionEvent,
-): void => {
-  state.deferredReactions.set(event.reactionId, event);
-  if (state.deferredReactions.size <= MAX_DEFERRED_REACTIONS) return;
-  const oldestReactionId = state.deferredReactions.keys().next().value;
-  if (oldestReactionId !== undefined) {
-    state.deferredReactions.delete(oldestReactionId);
-  }
-};
-
-const applyRetraction = (
-  reactionIds: readonly RumorId[],
-  retractor: Pubkey,
+export const processReactionInboxEvent = (
+  ev: ReactionInboxEvent,
   ctx: ReactionInboxContext,
 ): Promise<WriteOutcome> => {
-  const ownedIds: string[] = [];
-  const tombstones: Array<Promise<WriteOutcome>> = [];
-  const storable =
-    retractor === ctx.myPubkey || !ctx.isBlockedPubkey(retractor);
-  for (const reactionId of reactionIds) {
-    ctx.state.retractedReactions.set(reactionId, retractor);
-    const deferred = ctx.state.deferredReactions.get(reactionId);
-    if (deferred !== undefined && reactorOf(deferred, ctx) === retractor) {
-      ctx.state.deferredReactions.delete(reactionId);
-    }
-    const stored = ctx.reactions.filter(
-      (row) => trimString(row.wrapId) === reactionId,
-    );
-    if (stored.some((row) => trimString(row.reactorPubkey) === retractor)) {
-      ownedIds.push(reactionId);
-    } else if (
-      storable &&
-      stored.length === 0 &&
-      !ctx.knownReactionKeys.has(reactionKey(retractor, reactionId))
-    ) {
-      tombstones.push(ctx.storeRetractedReaction(reactionId, retractor));
-    }
+  if (ev._tag === "ReactionAdded" || ev._tag === "OwnReactionConfirmed") {
+    const res = applyOrDefer(ev, ctx);
+    return res === "deferred" ? FOR_NOW : res;
+  }
+  const pk = ev._tag === "ReactionRetracted" ? ev.from : ctx.myPubkey;
+  const owned: string[] = [];
+  const tombs: Promise<WriteOutcome>[] = [];
+  const ok = pk === ctx.myPubkey || !ctx.isBlockedPubkey(pk);
+  for (const id of ev.reactionIds) {
+    ctx.state.retractedReactions.set(id, pk);
+    const def = ctx.state.deferredReactions.get(id);
+    if (def && reactorOf(def, ctx) === pk)
+      ctx.state.deferredReactions.delete(id);
+    const rows = ctx.reactions.filter((r) => tr(r.wrapId) === id);
+    if (rows.some((r) => tr(r.reactorPubkey) === pk)) owned.push(id);
+    else if (
+      ok &&
+      !rows.length &&
+      !ctx.knownReactionKeys.has(reactionKey(pk, id))
+    )
+      tombs.push(ctx.storeRetractedReaction(id, pk));
   }
   return allWrites([
-    ...tombstones,
-    ownedIds.length > 0
-      ? ctx.softDeleteLocalNostrReactionsByWrapIds(ownedIds)
-      : NO_WRITE,
-    // A blocked peer's retraction stays in session memory only.
-    storable ? NO_WRITE : FOR_NOW,
+    ...tombs,
+    owned.length ? ctx.softDeleteLocalNostrReactionsByWrapIds(owned) : NO_WRITE,
+    ok ? NO_WRITE : FOR_NOW,
   ]);
 };
-
-const applyOrDefer = (
-  event: DeferrableReactionEvent,
-  ctx: ReactionInboxContext,
-): Promise<WriteOutcome> | "deferred" => {
-  const applied = applyReaction(event, ctx);
-  if (applied === "deferred") deferReaction(ctx.state, event);
-  return applied;
-};
-
-export const processReactionInboxEvent = (
-  event: ReactionInboxEvent,
-  ctx: ReactionInboxContext,
-): Promise<WriteOutcome> => {
-  switch (event._tag) {
-    case "ReactionAdded":
-    case "OwnReactionConfirmed": {
-      // The deferral lives in session memory only, so the next open delivers the reaction again.
-      const applied = applyOrDefer(event, ctx);
-      return applied === "deferred" ? FOR_NOW : applied;
-    }
-    case "ReactionRetracted":
-      return applyRetraction(event.reactionIds, event.from, ctx);
-    case "OwnRetractionConfirmed":
-      return applyRetraction(event.reactionIds, ctx.myPubkey, ctx);
-  }
-};
-
-/** Stores the waiting reactions whose message has arrived; resolves once they are stored. */
 export const retryDeferredReactions = (
   ctx: ReactionInboxContext,
 ): Promise<WriteOutcome> => {
   const pending = [...ctx.state.deferredReactions.values()];
   ctx.state.deferredReactions.clear();
-  // Each reaction's own wrap was left for now when it was deferred, so only a failure counts here.
   return allWrites(
-    pending.map((event) => {
-      const applied = applyOrDefer(event, ctx);
-      return applied === "deferred"
+    pending.map((ev) => {
+      const r = applyOrDefer(ev, ctx);
+      return r === "deferred"
         ? NO_WRITE
-        : applied.then((outcome) => (outcome.ok ? { ok: true } : outcome));
+        : r.then((o) => (o.ok ? { ok: true } : o));
     }),
   );
 };

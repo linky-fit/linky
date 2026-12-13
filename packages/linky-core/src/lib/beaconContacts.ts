@@ -1,14 +1,5 @@
-import {
-  parsePubkey,
-  type NostrSecretKey,
-  type Pubkey,
-} from "@linky-fit/linkstr";
-import type {
-  ContactId,
-  ContactRecord,
-  ConversationRecord,
-  MessageRecord,
-} from "@linky-fit/linksync";
+import * as LSTR from "@linky-fit/linkstr";
+import type * as LS from "@linky-fit/linksync";
 import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
 import { isDeletedContact } from "../utils/contactName";
 import { formatShortNpub } from "../utils/formatting";
@@ -16,83 +7,56 @@ import { normalizeNpubIdentifier } from "../utils/nostrNpub";
 import { beaconKeysFor } from "./beaconKeys";
 import type { NativeBeaconKey } from "./beaconPort";
 import { contactIdByConversationId } from "./messageRows";
-
 export interface BeaconContact {
-  readonly id: ContactId;
-  readonly pubkey: Pubkey;
+  readonly id: LS.ContactId;
+  readonly pubkey: LSTR.Pubkey;
   readonly name: string;
 }
-
-/** The contacts a beacon can be exchanged with: saved, with a valid npub, neither blocked nor the user. */
 export const beaconContactsFrom = (
   rows: ReadonlyArray<
-    Pick<ContactRecord, "id" | "npub" | "name" | "archivedAtSec">
+    Pick<LS.ContactRecord, "id" | "npub" | "name" | "archivedAtSec">
   >,
-  blockList: ReadonlyArray<Pubkey>,
-  ownPubkey: Pubkey | null,
+  blocked: ReadonlyArray<LSTR.Pubkey>,
+  own: LSTR.Pubkey | null,
 ): ReadonlyArray<BeaconContact> => {
-  const hidden = new Set(blockList);
-  if (ownPubkey) hidden.add(ownPubkey);
-  return rows.flatMap((row) => {
-    if (isDeletedContact(row)) return [];
-    const npub = normalizeNpubIdentifier(row.npub ?? "");
-    const pubkey = npub ? parsePubkey(npub) : null;
-    if (!npub || !pubkey || hidden.has(pubkey)) return [];
-    return [{ id: row.id, pubkey, name: row.name ?? formatShortNpub(npub) }];
+  const hide = new Set(own ? [...blocked, own] : blocked);
+  return rows.flatMap((r) => {
+    if (isDeletedContact(r)) return [];
+    const npub = normalizeNpubIdentifier(r.npub ?? "");
+    const pubkey = npub ? LSTR.parsePubkey(npub) : null;
+    return npub && pubkey && !hide.has(pubkey)
+      ? [{ id: r.id, pubkey, name: r.name ?? formatShortNpub(npub) }]
+      : [];
   });
 };
-
-const byLastMessage = (
-  contacts: ReadonlyArray<BeaconContact>,
-  conversations: ReadonlyArray<ConversationRecord>,
-  messages: ReadonlyArray<
-    Pick<MessageRecord, "conversationId" | "createdAtSec">
-  >,
-): ReadonlyArray<BeaconContact> => {
-  const contactByConversation = contactIdByConversationId(
-    conversations,
-    contacts,
-  );
-  const lastAt = new Map<string, number>();
-  for (const { conversationId, createdAtSec } of messages) {
-    const contactId = conversationId
-      ? contactByConversation.get(conversationId)
-      : undefined;
-    if (!contactId || !createdAtSec) continue;
-    lastAt.set(contactId, Math.max(lastAt.get(contactId) ?? 0, createdAtSec));
-  }
-  return [...contacts].sort(
-    (a, b) => (lastAt.get(b.id) ?? 0) - (lastAt.get(a.id) ?? 0),
-  );
-};
-
-/** The table native advertises: one key per contact, the most recently messaged at priority 0. */
 export const beaconKeyTableFor = (
   kv: KeyValueStorage,
-  secretKey: NostrSecretKey,
+  sk: LSTR.NostrSecretKey,
   contacts: ReadonlyArray<BeaconContact>,
-  conversations: ReadonlyArray<ConversationRecord>,
-  messages: ReadonlyArray<
-    Pick<MessageRecord, "conversationId" | "createdAtSec">
+  convs: ReadonlyArray<LS.ConversationRecord>,
+  msgs: ReadonlyArray<
+    Pick<LS.MessageRecord, "conversationId" | "createdAtSec">
   >,
 ): ReadonlyArray<NativeBeaconKey> => {
-  const ordered = byLastMessage(contacts, conversations, messages);
+  const byC = contactIdByConversationId(convs, contacts);
+  const last = new Map<string, number>();
+  for (const m of msgs) {
+    const cid = m.conversationId ? byC.get(m.conversationId) : undefined;
+    if (cid && m.createdAtSec)
+      last.set(cid, Math.max(last.get(cid) ?? 0, m.createdAtSec));
+  }
+  const ord = [...contacts].sort(
+    (a, b) => (last.get(b.id) ?? 0) - (last.get(a.id) ?? 0),
+  );
   const keys = beaconKeysFor(
     kv,
-    secretKey,
-    ordered.map((contact) => contact.pubkey),
+    sk,
+    ord.map((c) => c.pubkey),
   );
-  return ordered.flatMap((contact, priority): NativeBeaconKey[] => {
-    const beaconKeyHex = keys.get(contact.pubkey);
+  return ord.flatMap((c, priority) => {
+    const beaconKeyHex = keys.get(c.pubkey);
     return beaconKeyHex
-      ? [
-          {
-            pubkey: contact.pubkey,
-            beaconKeyHex,
-            priority,
-            name: contact.name,
-          },
-        ]
+      ? [{ pubkey: c.pubkey, beaconKeyHex, priority, name: c.name }]
       : [];
   });
 };

@@ -8,18 +8,16 @@ import {
 } from "../i18n/index";
 import { displayPrefsAtom } from "../state/shell/displayPrefs";
 
-/** The UI language and its copy. */
 export const useTranslation = (): { lang: Lang; t: Translate } => {
-  const lang = useAtomValue(displayPrefsAtom, (prefs) => prefs.lang);
+  const lang = useAtomValue(displayPrefsAtom, (p) => p.lang);
   const t = useCallback((key: I18nKey) => translations[lang][key], [lang]);
   return { lang, t };
 };
 
-/** Sets the UI language, which this device keeps. */
 export const useSetLang = (): ((lang: Lang) => void) => {
   const setPrefs = useAtomSet(displayPrefsAtom);
   return useCallback(
-    (lang: Lang) => setPrefs((prefs) => ({ ...prefs, lang })),
+    (lang: Lang) => setPrefs((p) => ({ ...p, lang })),
     [setPrefs],
   );
 };

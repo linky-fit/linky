@@ -1,946 +1,467 @@
-import { toContactText, toContactTextFields } from "../../lib/contactFields";
-import {
-  encodeNpub,
-  type ProfileMetadata,
-  type ProfileSearchHit,
-} from "@linky-fit/linkstr";
-import {
-  useAtom,
-  useAtomSet,
-  useAtomSuspense,
-  useAtomValue,
-  useLinkstrCommands,
-} from "@linky-fit/linkstr-react";
-import {
-  createId,
-  type ContactInsert,
-  type ContactPatch,
-  type ContactsRepository,
-} from "@linky-fit/linksync";
+import * as L from "@linky-fit/linkstr";
+import * as LR from "@linky-fit/linkstr-react";
+import * as Sync from "@linky-fit/linksync";
 import { Exit } from "effect";
-import React from "react";
-import { ContactId } from "../../lib/evoluIds";
-import { loadCachedProfile, saveCachedProfile } from "../../lib/profileCache";
-import {
-  getContactGroups,
-  serializeContactGroups,
-} from "../../utils/contactGroups";
-import { isDeletedContact } from "../../utils/contactName";
-import { getBestNostrName } from "../../utils/formatting";
-import {
-  DEFAULT_NIP05_DOMAIN,
-  resolveNip05Input,
-} from "../../utils/nostrNip05";
-import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
-import { normalizeContactSearchQuery } from "../../utils/profileShareUrl";
-import {
-  getContactPublicProfile,
-  resolveContactProfile,
-} from "../../lib/contactProfile";
+import type React from "react";
+import { useEffect, useMemo, useRef } from "react";
+import type { Translate } from "../../i18n/index";
+import * as CFld from "../../lib/contactFields";
+import * as Prof from "../../lib/contactProfile";
+import * as Cache from "../../lib/profileCache";
 import { runWrite, type WriteOutcome } from "../../lib/storeWrite";
 import { contactsCommandsAtom } from "../../state/contacts/commands";
-import {
-  contactFormAtom,
-  contactNewPrefillAtom,
-  contactNewStepAtom,
-  contactSuggestionsAtom,
-  makeEmptyContactForm,
-  recentlyAddedContactIdAtom,
-  type ContactFormDraft,
-} from "../../state/contacts/contactForm";
+import * as CF from "../../state/contacts/contactForm";
 import { profileCacheAtom } from "../../state/contacts/profiles";
-import { currentNpubAtom } from "../../state/session/session";
-import type { ContactFormState, ContactRowLike } from "../../types/appTypes";
-import { useSetStatus, useTranslation } from "../shell";
 import { platformAtom } from "../../state/platform";
+import { currentNpubAtom } from "../../state/session/session";
+import type * as T from "../../types/appTypes";
+import * as Grp from "../../utils/contactGroups";
+import { isDeletedContact as isDel } from "../../utils/contactName";
+import { getBestNostrName } from "../../utils/formatting";
+import * as N5 from "../../utils/nostrNip05";
 import { makeNostrRelays } from "../../utils/nostrRelays";
-import { useReadNavIntent, useSetNavIntent } from "../navIntents";
+import { normalizeContactSearchQuery as normQ } from "../../utils/profileShareUrl";
+import * as H from "../helpers";
+import * as Shell from "../shell";
+import { useLatest } from "../useLatest";
 import { useContactsRepository } from "../useLinksync";
-import { useContacts } from "./useDisplayContacts";
-import type { ContactsNavigate } from "./contactsDestination";
+import type { ContactsNavigate as Nav } from "./contactsDestination";
+import * as Cands from "./useContactCandidates";
 import { useContactSuggestions } from "./useContactSuggestions";
-import {
-  useContactCandidates,
-  type ContactSearchCandidate,
-} from "./useContactCandidates";
-import type { Translate } from "../../i18n/index";
+import { normNpub as norm, useContacts } from "./useDisplayContacts";
 
-const CONTACT_SEARCH_RESULT_LIMIT = 6;
-
+type Screen = "contactNew" | "contactEdit" | "other";
+type Fld = "name" | "lnAddress";
+type Cid = Sync.ContactId;
+type Row = T.ContactRowLike;
+type Patch = { -readonly [K in keyof Sync.ContactPatch]: Sync.ContactPatch[K] };
+type Cand = Cands.ContactSearchCandidate;
+type Hit = L.ProfileSearchHit;
+type Reg = ReturnType<typeof H.useRegistry>;
+type Kv = Parameters<typeof Cache.loadCachedProfile>[0];
 export type ContactSearchResult =
   | { kind: "empty" }
   | { kind: "error"; identifier: string }
-  | { kind: "found"; contacts: ContactSearchCandidate[] }
+  | { kind: "found"; contacts: Cand[] }
   | { kind: "not_found"; query: string };
-
-type ContactRow = ContactRowLike;
-type SelectedContactRow = ContactRowLike & { id: ContactId };
-
-type Mutable<T> = { -readonly [K in keyof T]: T[K] };
-type ContactFieldsPatch = Mutable<ContactPatch> & { id: ContactId };
-
-/** The contact form screen on display; `other` is any screen without the form. */
-export type ContactEditorScreen = "contactNew" | "contactEdit" | "other";
-
-interface UseContactEditorParams {
-  contacts: readonly ContactRow[];
-  contactsRepository: Pick<ContactsRepository, "insert" | "update">;
+type Res = ContactSearchResult;
+interface EditorParams {
+  contacts: readonly Row[];
+  contactsRepository: Pick<Sync.ContactsRepository, "insert" | "update">;
   currentNpub: string | null;
-  /** Brings a deleted contact back; a duplicate of one is restored, not added twice. */
-  restoreContact: (id: ContactId) => Promise<WriteOutcome>;
-  screen: ContactEditorScreen;
-  navigate: ContactsNavigate;
-  selectedContactMetadata: ProfileMetadata | null | undefined;
-  selectedContact: SelectedContactRow | null;
+  restoreContact: (id: Cid) => Promise<WriteOutcome>;
+  screen: Screen;
+  navigate: Nav;
+  selectedContactMetadata: L.ProfileMetadata | null | undefined;
+  selectedContact: (Row & { id: Cid }) | null;
   setStatus: (status: string) => void;
   t: Translate;
 }
-
-/** The contact form's fields in `contactFormAtom`, with a setter per field. */
-const useContactFormState = () => {
-  const [draft, setDraft] = useAtom(contactFormAtom);
-  const setters = React.useMemo(
-    () => ({
-      setContactEditInitial: (
-        action: React.SetStateAction<ContactFormDraft["initial"]>,
-      ) =>
-        setDraft((current) => ({
-          ...current,
-          initial:
-            typeof action === "function" ? action(current.initial) : action,
-        })),
-      setEditingId: (editingId: ContactFormDraft["editingId"]) =>
-        setDraft((current) => ({ ...current, editingId })),
-      setForm: (action: React.SetStateAction<ContactFormState>) =>
-        setDraft((current) => ({
-          ...current,
-          form: typeof action === "function" ? action(current.form) : action,
-        })),
-      setIsSavingContact: (saving: boolean) =>
-        setDraft((current) => ({ ...current, saving })),
-    }),
-    [setDraft],
-  );
-  return {
-    contactEditInitial: draft.initial,
-    editingId: draft.editingId,
-    form: draft.form,
-    isSavingContact: draft.saving,
-    ...setters,
+type Ctx = EditorParams &
+  ReturnType<typeof Cands.useContactCandidates> & {
+    reg: Reg;
+    searchProfiles: ReturnType<typeof LR.useLinkstrCommands>["searchProfiles"];
   };
+const FORM = CF.contactFormAtom;
+const STEP = CF.contactNewStepAtom;
+const EMPTY = CF.makeEmptyContactForm;
+const text = CFld.toContactText;
+const toFlds = CFld.toContactTextFields;
+const ser = Grp.serializeContactGroups;
+const useV = LR.useAtomValue;
+const KS = [
+  "name",
+  "lnAddress",
+  "npub",
+  "groupName",
+  "groupNamesJson",
+] as const;
+const isOv = (v: string, pv: string, ci?: boolean) =>
+  Boolean(v) && (ci ? v.toLowerCase() !== pv.toLowerCase() : v !== pv);
+const cacheOf = (kv: Kv, n: string | null) =>
+  n ? Cache.loadCachedProfile(kv, n)?.metadata : undefined;
+const patchF = (r: Reg, u: Partial<CF.ContactFormDraft>) =>
+  r.update(FORM, (c) => ({ ...c, ...u }));
+const clearF = (r: Reg, form?: T.ContactFormState) =>
+  patchF(r, { editingId: null, initial: null, ...(form && { form }) });
+const err = (x: Ctx, e: string) => x.setStatus(`${x.t("errorPrefix")}: ${e}`);
+const goContacts = (x: Ctx) => {
+  clearF(x.reg, EMPTY());
+  x.reg.set(STEP, "search");
+  x.navigate({ kind: "contacts" });
 };
-
-/** The editor's inputs for the screen on display and the contact it is about. */
+const doneNew = (x: Ctx, id: Cid, k: "contactSaved" | "contactRestored") => {
+  x.reg.set(CF.recentlyAddedContactIdAtom, id);
+  x.setStatus(x.t(k));
+  goContacts(x);
+};
+const insertNew = async (x: Ctx, c: Omit<Sync.ContactInsert, "id">) => {
+  const id = Sync.createId<"Contact">();
+  const r = await runWrite(x.contactsRepository.insert({ id, ...c }));
+  if (r.ok) doneNew(x, id, "contactSaved");
+  else err(x, r.error);
+};
+const withSaving = async (r: Reg, fn: () => Promise<void>) => {
+  patchF(r, { saving: true });
+  try {
+    await fn();
+  } finally {
+    patchF(r, { saving: false });
+  }
+};
+const checkDup = async (x: Ctx, npub: string, editId: Cid | null) => {
+  if (npub && npub === norm(x.currentNpub))
+    return (
+      x.setStatus(x.t("contactIsYou")),
+      x.navigate({ kind: "profile" }),
+      true
+    );
+  const dup = npub
+    ? x.contacts.find((c) => c.id !== editId && norm(c.npub) === npub)
+    : undefined;
+  if (!dup?.id) return false;
+  const id = Sync.ContactId.orThrow(dup.id);
+  if (!editId && isDel(dup)) {
+    await withSaving(x.reg, async () => {
+      const r = await x.restoreContact(id);
+      if (r.ok) doneNew(x, id, "contactRestored");
+      else err(x, r.error);
+    });
+    return true;
+  }
+  return (
+    x.setStatus(x.t("contactExists")),
+    x.navigate({ kind: "contact", id }),
+    true
+  );
+};
+const mergeCands = (exact: Cand | null, hits: Cand[]) => {
+  const out: Cand[] = exact ? [exact] : [];
+  const ver = exact?.nip05Verified ? exact.nip05.toLowerCase() : null;
+  for (const c of hits) {
+    if (out.length >= 6) break;
+    const dup = out.some((k) => k.npub === c.npub);
+    if (!dup && (!ver || c.nip05.toLowerCase() !== ver)) out.push(c);
+  }
+  return out;
+};
+const saveContact = async (x: Ctx) => {
+  const d = x.reg.get(FORM);
+  if (d.saving) return;
+  const { kv, config: cfg } = x.reg.get(platformAtom);
+  const f = d.form;
+  const [name, raw] = [f.name.trim(), f.npub.trim()];
+  let lnAddress = f.lnAddress.trim();
+  if (!name && !raw && !lnAddress) return x.setStatus(x.t("fillAtLeastOne"));
+  patchF(x.reg, { saving: true });
+  try {
+    let npub = raw ? (norm(raw) ?? raw) : "";
+    if (raw) {
+      const r = await N5.resolveNip05Input(raw, {
+        proxyOrigin: cfg.lnurlProxyOrigin,
+      });
+      if (r.kind === "resolved") {
+        npub = r.npub;
+        if (!lnAddress && r.identifier.domain === N5.DEFAULT_NIP05_DOMAIN)
+          lnAddress = r.identifier.identifier;
+      } else if (r.kind !== "none") {
+        const k =
+          r.kind === "not_found" ? "nip05NotFound" : "nip05ResolveFailed";
+        return x.setStatus(
+          x.t(k).replace("{identifier}", r.identifier.identifier),
+        );
+      }
+    }
+    const id = d.editingId;
+    if (await checkDup(x, npub, id)) return;
+    const groupName = f.groups[0] ?? "";
+    const groupNamesJson = f.groups.length ? ser(f.groups) : null;
+    const p = toFlds({ name, npub, lnAddress, groupName, groupNamesJson });
+    const [cached, sel] = [cacheOf(kv, npub), x.selectedContact];
+    const pub =
+      id && sel && npub && norm(sel.npub) === npub
+        ? Prof.resolveContactProfile(sel, cached)
+        : Prof.getContactPublicProfile(npub, cached);
+    const nOv = isOv(name, pub.name);
+    const lOv = isOv(lnAddress, pub.lnAddress, true);
+    if (!id) {
+      const [n, l] = [
+        p.name ?? text(pub.name),
+        p.lnAddress ?? text(pub.lnAddress),
+      ];
+      return await insertNew(x, {
+        ...(n && { name: n }),
+        ...(p.name && nOv && { nameSetByUser: true }),
+        ...(p.npub && { npub: p.npub }),
+        ...(l && { lnAddress: l }),
+        ...(p.lnAddress && lOv && { lnAddressSetByUser: true }),
+        ...(p.groupName && { groupName: p.groupName }),
+        ...(p.groupNamesJson && { groupNamesJson: p.groupNamesJson }),
+      });
+    }
+    const i = d.initial;
+    const out: Patch = i?.id === id ? {} : { ...p };
+    if (i?.id === id) {
+      const g0 = i.groups[0] ?? "";
+      const gJ = i.groups.length ? ser(i.groups) : "";
+      const prev = {
+        name: i.name,
+        lnAddress: i.lnAddress,
+        npub: i.npub,
+        groupName: g0,
+        groupNamesJson: gJ,
+      };
+      for (const k of KS) if ((prev[k] || "") !== (p[k] ?? "")) out[k] = p[k];
+      if (out.npub !== undefined) {
+        if (!name && !sel?.nameSetByUser) out.name = null;
+        if (!lnAddress && !sel?.lnAddressSetByUser) out.lnAddress = null;
+      }
+    }
+    if (out.name !== undefined) {
+      out.nameSetByUser = nOv || null;
+      if (!nOv) out.name = text(pub.name);
+    }
+    if (out.lnAddress !== undefined) {
+      out.lnAddressSetByUser = lOv || null;
+      if (!lOv) out.lnAddress = text(pub.lnAddress);
+    }
+    if (Object.keys(out).length) {
+      const res = await runWrite(x.contactsRepository.update(id, out));
+      if (!res.ok) return err(x, res.error);
+    }
+    x.setStatus(x.t("contactUpdated"));
+    if (x.screen === "contactEdit") x.navigate({ kind: "contact", id });
+    else goContacts(x);
+  } finally {
+    patchF(x.reg, { saving: false });
+  }
+};
+const searchContacts = async (
+  x: Ctx,
+  q?: string,
+  onProg?: (r: Res) => void,
+): Promise<Res> => {
+  const { kv, config: cfg } = x.reg.get(platformAtom);
+  const raw =
+    x.screen === "contactNew" ? normQ(q ?? x.reg.get(FORM).form.npub) : "";
+  if (!raw) return { kind: "empty" };
+  let exact: Cand | null = null;
+  let hits: Cand[] = [];
+  const prog = () => {
+    const contacts = mergeCands(exact, hits);
+    if (contacts.length) onProg?.({ contacts, kind: "found" });
+  };
+  const fb = { isExactMatch: false, lnAddress: "", name: "" };
+  const toC = (h: Hit) => {
+    const n = L.encodeNpub(h.pubkey);
+    Cache.saveCachedProfile(kv, n, h.metadata, h.updatedAt);
+    return x.toSearchCandidate(n, h.metadata, raw, fb);
+  };
+  const relay = async () => {
+    if (/^npub1/i.test(norm(raw) ?? "")) return;
+    const { searchRelays } = makeNostrRelays(cfg.nostrRelays);
+    const preferredDomains = [N5.DEFAULT_NIP05_DOMAIN];
+    const onHits = (hs: readonly Hit[]) => ((hits = hs.map(toC)), prog());
+    const options = { limit: 6, searchRelays, preferredDomains, onHits };
+    const ex = await x.searchProfiles({ query: raw, options });
+    if (Exit.isSuccess(ex)) hits = ex.value.map(toC);
+  };
+  const [exRes] = await Promise.all([
+    x.resolveExactContact(raw, (c) => ((exact = c), prog())),
+    relay(),
+  ]);
+  const contacts = mergeCands(exact, hits);
+  if (contacts.length) return { contacts, kind: "found" };
+  return exRes.kind === "error"
+    ? { identifier: exRes.identifier, kind: "error" }
+    : { kind: "not_found", query: raw };
+};
+const addCand = async (x: Ctx, c: Cand) => {
+  if (x.reg.get(FORM).saving) return;
+  const npub = norm(c.npub);
+  const pNpub = npub ? text(npub) : null;
+  if (!npub || !pNpub) return x.setStatus(x.t("contactIdentifierInvalid"));
+  if (await checkDup(x, npub, null)) return;
+  const [name, ln] = [text(c.name), text(c.lnAddress)];
+  const row = {
+    npub: pNpub,
+    ...(name && { name }),
+    ...(ln && { lnAddress: ln }),
+  };
+  await withSaving(x.reg, () => insertNew(x, row));
+};
+const resetField = (x: Ctx, f: Fld) => {
+  const d = x.reg.get(FORM);
+  const id = d.editingId;
+  if (x.screen !== "contactEdit" || !id) return;
+  const npub = norm(d.form.npub);
+  const m = cacheOf(x.reg.get(platformAtom).kv, npub) ?? null;
+  const ln = Prof.getContactPublicProfile(npub, m).lnAddress;
+  const up: Patch =
+    f === "name"
+      ? { name: text(m ? getBestNostrName(m) : null), nameSetByUser: null }
+      : { lnAddress: text(ln), lnAddressSetByUser: null };
+  void runWrite(x.contactsRepository.update(id, up));
+  x.reg.update(FORM, (c) => ({
+    ...c,
+    form: { ...c.form, [f]: "" },
+    initial: c.initial?.id === id ? { ...c.initial, [f]: "" } : c.initial,
+  }));
+};
+const formKey = (s: T.ContactFormState) =>
+  JSON.stringify([
+    s.name.trim(),
+    s.npub.trim(),
+    s.lnAddress.trim(),
+    ser(s.groups),
+  ]);
 export const useContactEditorParams = ({
   screen,
-  selectedContactId,
+  selectedContactId: sid,
   navigate,
 }: {
-  readonly screen: ContactEditorScreen;
+  readonly screen: Screen;
   readonly selectedContactId: string | null;
-  readonly navigate: ContactsNavigate;
-}): UseContactEditorParams => {
-  const { kv } = useAtomValue(platformAtom);
+  readonly navigate: Nav;
+}): EditorParams => {
+  const { kv } = useV(platformAtom);
   const contacts = useContacts();
-  const contactsRepository = useContactsRepository();
-  const currentNpub = useAtomValue(currentNpubAtom);
-  const selectedContact = React.useMemo(
-    () =>
-      selectedContactId
-        ? (contacts.find((contact) => contact.id === selectedContactId) ?? null)
-        : null,
-    [contacts, selectedContactId],
-  );
-  const metadataByNpub = useAtomValue(
-    profileCacheAtom,
-    (cache) => cache.metadataByNpub,
-  );
-  const selectedContactNpub = normalizeNpubIdentifier(
-    selectedContact?.npub ?? "",
-  );
-  // Memoized for identity stability: the cache fallback would otherwise
-  // produce a fresh object every render and retrigger effects downstream.
-  const selectedContactMetadata = React.useMemo(() => {
-    if (!selectedContactNpub) return undefined;
-    if (
-      Object.prototype.hasOwnProperty.call(metadataByNpub, selectedContactNpub)
-    ) {
-      return metadataByNpub[selectedContactNpub];
-    }
-    return loadCachedProfile(kv, selectedContactNpub)?.metadata ?? undefined;
-  }, [kv, metadataByNpub, selectedContactNpub]);
-  const setStatus = useSetStatus();
-  const { t } = useTranslation();
-  const { restoreContact } = useAtomSuspense(contactsCommandsAtom).value;
+  const sel = sid ? (contacts.find((c) => c.id === sid) ?? null) : null;
+  const metas = useV(profileCacheAtom, (c) => c.metadataByNpub);
+  const npub = norm(sel?.npub);
+  const meta = useMemo(() => {
+    if (!npub) return undefined;
+    return Object.hasOwn(metas, npub) ? metas[npub] : cacheOf(kv, npub);
+  }, [kv, metas, npub]);
+  const { restoreContact } = LR.useAtomSuspense(contactsCommandsAtom).value;
   return {
     contacts,
-    contactsRepository,
-    currentNpub,
+    contactsRepository: useContactsRepository(),
+    currentNpub: useV(currentNpubAtom),
     navigate,
     restoreContact,
     screen,
-    selectedContact,
-    selectedContactMetadata,
-    setStatus,
-    t,
+    selectedContact: sel,
+    selectedContactMetadata: meta,
+    setStatus: Shell.useSetStatus(),
+    t: Shell.useTranslation().t,
   };
 };
-
-/**
- * Seeds the form when the new/edit contact screens open, opens a just-saved
- * contact once its row is read back, and fetches the new-contact
- * suggestions. Mounted once, in the composition.
- */
-export const useContactEditorWatchers = ({
-  contacts,
-  currentNpub,
-  navigate,
-  screen,
-  selectedContactMetadata,
-  selectedContact,
-}: UseContactEditorParams) => {
-  const { setContactEditInitial, setEditingId, setForm } =
-    useContactFormState();
-  const [contactNewPrefill, setContactNewPrefill] = useAtom(
-    contactNewPrefillAtom,
-  );
-  const setContactNewStep = useAtomSet(contactNewStepAtom);
-  const previousScreenRef = React.useRef<ContactEditorScreen | null>(null);
-  const readSavedContactNpub = useReadNavIntent("openSavedContactNpub");
-  const setSavedContactNpub = useSetNavIntent("openSavedContactNpub");
-
-  const contactSuggestionKnownNpubsKey = Array.from(
-    new Set(
-      [
-        ...contacts
-          .filter((contact) => !isDeletedContact(contact))
-          .map((contact) => normalizeNpubIdentifier(contact.npub ?? "")),
-        normalizeNpubIdentifier(currentNpub ?? ""),
-      ].filter((npub): npub is string => Boolean(npub)),
-    ),
-  )
-    .sort()
-    .join("\n");
-  useContactSuggestions(
-    screen === "contactNew",
-    contactSuggestionKnownNpubsKey,
-  );
-
-  const seededEditContactIdRef = React.useRef<ContactId | null>(null);
-
-  React.useEffect(() => {
-    const previousScreen = previousScreenRef.current;
-    previousScreenRef.current = screen;
-
+export const useContactEditorWatchers = (p: EditorParams) => {
+  const reg = H.useRegistry();
+  const pre = useV(CF.contactNewPrefillAtom);
+  const prevRef = useRef<Screen | null>(null);
+  const seedRef = useRef<Cid | null>(null);
+  const readSaved = H.useReadNavIntent("openSavedContactNpub");
+  const setSaved = H.useSetNavIntent("openSavedContactNpub");
+  const { screen, selectedContact: sel, selectedContactMetadata: meta } = p;
+  const npubs = p.contacts.filter((c) => !isDel(c)).map((c) => norm(c.npub));
+  const known = [
+    ...new Set([...npubs, norm(p.currentNpub)].filter((v) => v !== null)),
+  ].sort();
+  useContactSuggestions(screen === "contactNew", known.join("\n"));
+  useEffect(() => {
+    const prev = prevRef.current;
+    prevRef.current = screen;
+    if (screen !== "contactEdit" || !sel) seedRef.current = null;
     if (screen === "contactNew") {
-      seededEditContactIdRef.current = null;
-      setEditingId(null);
-      setContactEditInitial(null);
-      if (contactNewPrefill) {
-        setForm({
-          name: contactNewPrefill.suggestedName ?? "",
-          npub: contactNewPrefill.npub ?? "",
-          lnAddress: contactNewPrefill.lnAddress,
+      if (pre) {
+        clearF(reg, {
+          name: pre.suggestedName ?? "",
+          npub: pre.npub ?? "",
+          lnAddress: pre.lnAddress,
           groups: [],
         });
-        setContactNewPrefill(null);
-      } else if (previousScreen !== "contactNew") {
-        setForm(makeEmptyContactForm());
-        setContactNewStep("search");
-      }
+        reg.set(CF.contactNewPrefillAtom, null);
+      } else if (prev !== "contactNew") {
+        clearF(reg, EMPTY());
+        reg.set(STEP, "search");
+      } else clearF(reg);
       return;
     }
-
-    if (screen !== "contactEdit") {
-      seededEditContactIdRef.current = null;
-      return;
-    }
-
-    if (!selectedContact) {
-      seededEditContactIdRef.current = null;
-      setEditingId(null);
-      setContactEditInitial(null);
-      setForm(makeEmptyContactForm());
-      return;
-    }
-
-    // Seed once per edited contact; later row/profile updates must not wipe
-    // what the user is typing.
-    if (seededEditContactIdRef.current === selectedContact.id) return;
-    seededEditContactIdRef.current = selectedContact.id;
-
-    setEditingId(selectedContact.id);
-    const resolvedProfile = resolveContactProfile(
-      selectedContact,
-      selectedContactMetadata,
-    );
-    setContactEditInitial({
-      id: selectedContact.id,
-      name: resolvedProfile.localName,
-      npub: selectedContact.npub ?? "",
-      lnAddress: resolvedProfile.localLnAddress,
-      groups: getContactGroups(selectedContact),
-    });
-    setForm({
-      name: resolvedProfile.localName,
-      npub: selectedContact.npub ?? "",
-      lnAddress: resolvedProfile.localLnAddress,
-      groups: getContactGroups(selectedContact),
-    });
-  }, [
-    contactNewPrefill,
-    screen,
-    selectedContactMetadata,
-    selectedContact,
-    setContactEditInitial,
-    setContactNewStep,
-    setContactNewPrefill,
-    setEditingId,
-    setForm,
-  ]);
-
-  React.useEffect(() => {
-    const targetNpub = readSavedContactNpub();
-    if (!targetNpub) return;
-    const normalizedTarget = normalizeNpubIdentifier(targetNpub);
-    if (!normalizedTarget) return;
-    const existing = contacts.find(
-      (c) => normalizeNpubIdentifier(c.npub ?? "") === normalizedTarget,
-    );
-    if (!existing?.id) return;
-    setSavedContactNpub(null);
-    navigate({ kind: "contact", id: ContactId.orThrow(existing.id) });
-  }, [contacts, navigate, readSavedContactNpub, setSavedContactNpub]);
+    if (screen !== "contactEdit") return;
+    if (!sel) return clearF(reg, EMPTY());
+    if (seedRef.current === sel.id) return;
+    seedRef.current = sel.id;
+    const r = Prof.resolveContactProfile(sel, meta);
+    const groups = Grp.getContactGroups(sel);
+    const [name, npub, lnAddress] = [
+      r.localName,
+      sel.npub ?? "",
+      r.localLnAddress,
+    ];
+    const form = { name, npub, lnAddress, groups };
+    patchF(reg, { editingId: sel.id, initial: { id: sel.id, ...form }, form });
+  }, [meta, pre, reg, screen, sel]);
+  useEffect(() => {
+    const t = norm(readSaved());
+    const hit = t ? p.contacts.find((c) => norm(c.npub) === t) : undefined;
+    if (!hit?.id) return;
+    setSaved(null);
+    p.navigate({ kind: "contact", id: Sync.ContactId.orThrow(hit.id) });
+  }, [p, readSaved, setSaved]);
 };
-
-/** The new/edit contact form and its actions; free of effects, so any screen may use it. */
-export const useContactEditor = ({
-  contacts,
-  contactsRepository,
-  currentNpub,
-  navigate,
-  restoreContact,
-  screen,
-  selectedContactMetadata,
-  selectedContact,
-  setStatus,
-  t,
-}: UseContactEditorParams) => {
-  const { kv, config } = useAtomValue(platformAtom);
-  const {
-    contactEditInitial,
-    editingId,
-    form,
-    isSavingContact,
-    setContactEditInitial,
-    setEditingId,
-    setForm,
-    setIsSavingContact,
-  } = useContactFormState();
-  const setRecentlyAddedContactId = useAtomSet(recentlyAddedContactIdAtom);
-  const contactSuggestions = useAtomValue(contactSuggestionsAtom);
-  const [contactNewStep, setContactNewStep] = useAtom(contactNewStepAtom);
-
-  const { searchProfiles: searchProfilesOneShot } = useLinkstrCommands();
-
-  const clearContactForm = React.useCallback(() => {
-    setForm(makeEmptyContactForm());
-    setContactNewStep("search");
-    setEditingId(null);
-    setContactEditInitial(null);
-  }, [setContactEditInitial, setContactNewStep, setEditingId, setForm]);
-
-  // A duplicate of a deleted contact is restored, not added twice.
-  const restoreDuplicate = React.useCallback(
-    async (id: ContactId) => {
-      setIsSavingContact(true);
-      const result = await restoreContact(id);
-      if (result.ok) {
-        setRecentlyAddedContactId(id);
-        setStatus(t("contactRestored"));
-        clearContactForm();
-        navigate({ kind: "contacts" });
-      } else {
-        setStatus(`${t("errorPrefix")}: ${result.error}`);
-      }
-      setIsSavingContact(false);
-    },
-    [
-      clearContactForm,
-      navigate,
-      restoreContact,
-      setIsSavingContact,
-      setRecentlyAddedContactId,
-      setStatus,
-      t,
-    ],
+export const useContactEditor = (p: EditorParams) => {
+  const reg = H.useRegistry();
+  const { kv } = useV(platformAtom);
+  const d = useV(FORM);
+  const contactSuggestions = useV(CF.contactSuggestionsAtom);
+  const [contactNewStep, setContactNewStep] = LR.useAtom(STEP);
+  const { searchProfiles } = LR.useLinkstrCommands();
+  const cands = Cands.useContactCandidates(p.contacts, p.currentNpub);
+  const ref = useLatest<Ctx>({ ...p, ...cands, reg, searchProfiles });
+  const actions = useMemo(
+    () => ({
+      handleSaveContact: () => saveContact(ref.current),
+      searchNewContact: (q?: string, onP?: (r: Res) => void) =>
+        searchContacts(ref.current, q, onP),
+      addNewContactFromSearchResult: (c: Cand) => addCand(ref.current, c),
+      addNewContactFromIdentifier: async (id: string) => {
+        const r = await searchContacts(ref.current, id);
+        const x = ref.current;
+        if (r.kind === "found" && r.contacts[0])
+          await addCand(x, r.contacts[0]);
+        else if (r.kind === "error")
+          x.setStatus(
+            x.t("nip05ResolveFailed").replace("{identifier}", r.identifier),
+          );
+        else if (r.kind === "not_found")
+          x.setStatus(x.t("contactSearchNoResult"));
+      },
+      resetEditedContactFieldFromNostr: (f: Fld) => resetField(ref.current, f),
+      setForm: (a: React.SetStateAction<T.ContactFormState>) =>
+        reg.update(FORM, (c) => ({
+          ...c,
+          form: typeof a === "function" ? a(c.form) : a,
+        })),
+    }),
+    [ref, reg],
   );
-
-  const updateContactFields = React.useCallback(
-    ({ id, ...patch }: ContactFieldsPatch) =>
-      runWrite(contactsRepository.update(id, patch)),
-    [contactsRepository],
-  );
-
-  const selectedContactPublicProfile = React.useMemo(() => {
-    const npub = normalizeNpubIdentifier(form.npub);
+  const [sel, meta] = [p.selectedContact, p.selectedContactMetadata];
+  const selectedContactPublicProfile = useMemo(() => {
+    const npub = norm(d.form.npub);
     if (!npub) return { lnAddress: "", name: "" };
-
-    const selectedNpub = normalizeNpubIdentifier(selectedContact?.npub ?? "");
-    if (selectedContact && selectedNpub === npub) {
-      // The row backs the public value for non-overridden fields, so the
-      // hint stays correct even when the profile cache is empty.
-      const resolved = resolveContactProfile(
-        selectedContact,
-        selectedContactMetadata,
-      );
-      return { lnAddress: resolved.lnAddress, name: resolved.name };
+    if (sel && norm(sel.npub) === npub) {
+      const { lnAddress, name } = Prof.resolveContactProfile(sel, meta);
+      return { lnAddress, name };
     }
-
-    return getContactPublicProfile(
-      npub,
-      loadCachedProfile(kv, npub)?.metadata ?? undefined,
-    );
-  }, [form.npub, kv, selectedContact, selectedContactMetadata]);
-
-  const handleSaveContact = React.useCallback(async () => {
-    if (isSavingContact) return; // Prevent double-click
-
-    const name = form.name.trim();
-    const rawNpub = form.npub.trim();
-    const lnAddressInput = form.lnAddress.trim();
-    const groups = form.groups;
-    const group = groups[0] ?? "";
-    const groupNamesJson = serializeContactGroups(groups);
-
-    if (!name && !rawNpub && !lnAddressInput) {
-      setStatus(t("fillAtLeastOne"));
-      return;
-    }
-
-    setIsSavingContact(true);
-
-    let npub = rawNpub ? (normalizeNpubIdentifier(rawNpub) ?? rawNpub) : "";
-    let lnAddress = lnAddressInput;
-
-    if (rawNpub) {
-      const nip05Result = await resolveNip05Input(rawNpub, {
-        proxyOrigin: config.lnurlProxyOrigin,
-      });
-      if (nip05Result.kind === "resolved") {
-        npub = nip05Result.npub;
-        if (
-          !lnAddress &&
-          nip05Result.identifier.domain === DEFAULT_NIP05_DOMAIN
-        ) {
-          lnAddress = nip05Result.identifier.identifier;
-        }
-      } else if (nip05Result.kind === "not_found") {
-        setStatus(
-          t("nip05NotFound").replace(
-            "{identifier}",
-            nip05Result.identifier.identifier,
-          ),
-        );
-        setIsSavingContact(false);
-        return;
-      } else if (nip05Result.kind === "error") {
-        setStatus(
-          t("nip05ResolveFailed").replace(
-            "{identifier}",
-            nip05Result.identifier.identifier,
-          ),
-        );
-        setIsSavingContact(false);
-        return;
-      }
-    }
-
-    const currentProfileNpub = normalizeNpubIdentifier(currentNpub ?? "");
-
-    if (npub && currentProfileNpub && npub === currentProfileNpub) {
-      setStatus(t("contactIsYou"));
-      navigate({ kind: "profile" });
-      setIsSavingContact(false);
-      return;
-    }
-
-    if (npub) {
-      const duplicate = contacts.find((contact) => {
-        if (editingId && contact.id === editingId) return false;
-        return normalizeNpubIdentifier(contact.npub ?? "") === npub;
-      });
-
-      if (duplicate?.id) {
-        // A new contact restores a deleted duplicate; an edit keeps its own row.
-        if (!editingId && isDeletedContact(duplicate)) {
-          await restoreDuplicate(ContactId.orThrow(duplicate.id));
-          return;
-        }
-        setIsSavingContact(false);
-        setStatus(t("contactExists"));
-        navigate({ kind: "contact", id: ContactId.orThrow(duplicate.id) });
-        return;
-      }
-    }
-
-    const payload = toContactTextFields({
-      name,
-      npub,
-      lnAddress,
-      groupName: group,
-      groupNamesJson: groups.length ? groupNamesJson : null,
-    });
-    const selectedNpub = normalizeNpubIdentifier(selectedContact?.npub ?? "");
-    const cachedMetadata = npub
-      ? (loadCachedProfile(kv, npub)?.metadata ?? undefined)
-      : undefined;
-    const publicProfile =
-      editingId && selectedContact && npub && selectedNpub === npub
-        ? resolveContactProfile(selectedContact, cachedMetadata)
-        : getContactPublicProfile(npub, cachedMetadata);
-    const createPayload: Mutable<Omit<ContactInsert, "id">> = {};
-    if (payload.name) {
-      createPayload.name = payload.name;
-      if (name !== publicProfile.name) {
-        createPayload.nameSetByUser = true;
-      }
-    } else {
-      const publicName = toContactText(publicProfile.name);
-      if (publicName) createPayload.name = publicName;
-    }
-    if (payload.npub) createPayload.npub = payload.npub;
-    if (payload.lnAddress) {
-      createPayload.lnAddress = payload.lnAddress;
-      if (lnAddress.toLowerCase() !== publicProfile.lnAddress.toLowerCase()) {
-        createPayload.lnAddressSetByUser = true;
-      }
-    } else {
-      const publicLnAddress = toContactText(publicProfile.lnAddress);
-      if (publicLnAddress) createPayload.lnAddress = publicLnAddress;
-    }
-    if (payload.groupName) createPayload.groupName = payload.groupName;
-    if (payload.groupNamesJson)
-      createPayload.groupNamesJson = payload.groupNamesJson;
-
-    if (editingId) {
-      // Build update payload with only changed fields to minimize history entries.
-      const initial = contactEditInitial;
-      const changedFields: ContactFieldsPatch = { id: editingId };
-
-      if (initial?.id === editingId) {
-        const nextName = payload.name ? payload.name : null;
-        const nextNpub = payload.npub ? payload.npub : null;
-        const nextLn = payload.lnAddress ? payload.lnAddress : null;
-        const nextGroup = payload.groupName ? payload.groupName : null;
-        const nextGroupsJson = payload.groupNamesJson
-          ? payload.groupNamesJson
-          : null;
-
-        const prevName = initial.name || null;
-        const prevNpub = initial.npub || null;
-        const prevLn = initial.lnAddress || null;
-        const prevGroup = initial.groups[0] ?? null;
-        const prevGroupsJson = initial.groups.length
-          ? serializeContactGroups(initial.groups)
-          : null;
-
-        if ((prevName ?? "") !== (nextName ?? "")) {
-          changedFields.name = payload.name;
-        }
-        if ((prevNpub ?? "") !== (nextNpub ?? "")) {
-          changedFields.npub = payload.npub;
-
-          if (!name && !selectedContact?.nameSetByUser) {
-            changedFields.name = null;
-          }
-          if (!lnAddress && !selectedContact?.lnAddressSetByUser) {
-            changedFields.lnAddress = null;
-          }
-        }
-        if ((prevLn ?? "") !== (nextLn ?? "")) {
-          changedFields.lnAddress = payload.lnAddress;
-        }
-        if ((prevGroup ?? "") !== (nextGroup ?? "")) {
-          changedFields.groupName = payload.groupName;
-        }
-        if ((prevGroupsJson ?? "") !== (nextGroupsJson ?? "")) {
-          changedFields.groupNamesJson = payload.groupNamesJson;
-        }
-      } else {
-        // Fallback: if we don't have initial data, update all fields.
-        Object.assign(changedFields, payload);
-      }
-
-      // A typed value that differs from the profile is a user override;
-      // otherwise the row keeps mirroring the profile, so store the public
-      // value (the row is the display source) and clear the flag.
-      if (changedFields.name !== undefined) {
-        const isNameOverride = Boolean(name) && name !== publicProfile.name;
-        changedFields.nameSetByUser = isNameOverride ? true : null;
-        if (!isNameOverride) {
-          changedFields.name = toContactText(publicProfile.name);
-        }
-      }
-
-      if (changedFields.lnAddress !== undefined) {
-        const isLnAddressOverride =
-          Boolean(lnAddress) &&
-          lnAddress.toLowerCase() !== publicProfile.lnAddress.toLowerCase();
-        changedFields.lnAddressSetByUser = isLnAddressOverride ? true : null;
-        if (!isLnAddressOverride) {
-          changedFields.lnAddress = toContactText(publicProfile.lnAddress);
-        }
-      }
-
-      // Only update if there are actual changes (besides just the id).
-      if (Object.keys(changedFields).length > 1) {
-        const result = await updateContactFields(changedFields);
-        if (result.ok) {
-          setStatus(t("contactUpdated"));
-        } else {
-          setStatus(`${t("errorPrefix")}: ${result.error}`);
-          setIsSavingContact(false);
-          return;
-        }
-      } else {
-        setStatus(t("contactUpdated"));
-      }
-    } else {
-      const id = createId<"Contact">();
-      const result = await runWrite(
-        contactsRepository.insert({ id, ...createPayload }),
-      );
-      if (result.ok) {
-        setRecentlyAddedContactId(id);
-        setStatus(t("contactSaved"));
-      } else {
-        setStatus(`${t("errorPrefix")}: ${result.error}`);
-        setIsSavingContact(false);
-        return;
-      }
-    }
-
-    if (screen === "contactEdit" && editingId) {
-      navigate({ kind: "contact", id: editingId });
-      setIsSavingContact(false);
-      return;
-    }
-
-    clearContactForm();
-    navigate({ kind: "contacts" });
-    setIsSavingContact(false);
-  }, [
-    setIsSavingContact,
-    clearContactForm,
-    contactEditInitial,
-    contacts,
-    config.lnurlProxyOrigin,
-    contactsRepository,
-    currentNpub,
-    editingId,
-    form.groups,
-    form.lnAddress,
-    form.name,
-    form.npub,
-    isSavingContact,
-    kv,
-    navigate,
-    restoreDuplicate,
-    screen,
-    selectedContact,
-    setRecentlyAddedContactId,
-    setStatus,
-    t,
-    updateContactFields,
-  ]);
-
-  const { resolveExactContact, toSearchCandidate } = useContactCandidates(
-    contacts,
-    currentNpub,
+    return Prof.getContactPublicProfile(npub, cacheOf(kv, npub));
+  }, [d.form.npub, kv, meta, sel]);
+  const { editingId, initial: i, form: f } = d;
+  const any = Boolean(f.name.trim() || f.npub.trim() || f.lnAddress.trim());
+  const dirty = i?.id === editingId && formKey(f) !== formKey(i);
+  const savable = Boolean(
+    editingId && p.screen === "contactEdit" && any && dirty,
   );
-
-  const searchProfileCandidates = React.useCallback(
-    async (
-      rawQuery: string,
-      onCandidates: (candidates: ContactSearchCandidate[]) => void,
-    ): Promise<ContactSearchCandidate[]> => {
-      // An npub is an exact identifier; text search would only add noise.
-      if (/^npub1/i.test(normalizeNpubIdentifier(rawQuery) ?? "")) return [];
-      const toCandidates = (hits: ReadonlyArray<ProfileSearchHit>) =>
-        hits.map((hit) => {
-          const npub = encodeNpub(hit.pubkey);
-          saveCachedProfile(kv, npub, hit.metadata, hit.updatedAt);
-          return toSearchCandidate(npub, hit.metadata, rawQuery, {
-            isExactMatch: false,
-            lnAddress: "",
-            name: "",
-          });
-        });
-      const exit = await searchProfilesOneShot({
-        options: {
-          limit: CONTACT_SEARCH_RESULT_LIMIT,
-          searchRelays: makeNostrRelays(config.nostrRelays).searchRelays,
-          // Linky users first; fresh accounts carry only the synthetic
-          // `npub…@linky.fit` lud16, so the raw suffix is the signal.
-          preferredDomains: [DEFAULT_NIP05_DOMAIN],
-          onHits: (hits) => onCandidates(toCandidates(hits)),
-        },
-        query: rawQuery,
-      });
-      return Exit.isFailure(exit) ? [] : toCandidates(exit.value);
-    },
-    [config.nostrRelays, kv, searchProfilesOneShot, toSearchCandidate],
-  );
-
-  /**
-   * Two concurrent lookups; `onProgress` receives the merged list every time
-   * either one learns something, with the exact (npub / NIP-05) candidate
-   * always first. The returned promise settles when both are done.
-   */
-  const searchNewContact = React.useCallback(
-    async (
-      query?: string,
-      onProgress?: (result: ContactSearchResult) => void,
-    ): Promise<ContactSearchResult> => {
-      if (screen !== "contactNew") return { kind: "empty" };
-
-      const rawQuery = normalizeContactSearchQuery(query ?? form.npub);
-      if (!rawQuery) return { kind: "empty" };
-
-      let exact: ContactSearchCandidate | null = null;
-      let searched: ContactSearchCandidate[] = [];
-      const mergeCandidates = (): ContactSearchCandidate[] => {
-        const contacts: ContactSearchCandidate[] = exact ? [exact] : [];
-        // Once the domain verified the identifier, other profiles claiming it are impostors.
-        const verifiedNip05 = exact?.nip05Verified
-          ? exact.nip05.toLowerCase()
-          : null;
-        for (const candidate of searched) {
-          if (contacts.length >= CONTACT_SEARCH_RESULT_LIMIT) break;
-          if (contacts.some((known) => known.npub === candidate.npub)) continue;
-          if (verifiedNip05 && candidate.nip05.toLowerCase() === verifiedNip05)
-            continue;
-          contacts.push(candidate);
-        }
-        return contacts;
-      };
-      const publishProgress = () => {
-        const contacts = mergeCandidates();
-        if (contacts.length > 0) onProgress?.({ contacts, kind: "found" });
-      };
-
-      const [exactResult] = await Promise.all([
-        resolveExactContact(rawQuery, (candidate) => {
-          exact = candidate;
-          publishProgress();
-        }),
-        searchProfileCandidates(rawQuery, (candidates) => {
-          searched = candidates;
-          publishProgress();
-        }),
-      ]);
-
-      const contacts = mergeCandidates();
-      if (contacts.length > 0) return { contacts, kind: "found" };
-      if (exactResult.kind === "error") {
-        return { identifier: exactResult.identifier, kind: "error" };
-      }
-      return { kind: "not_found", query: rawQuery };
-    },
-    [form.npub, resolveExactContact, screen, searchProfileCandidates],
-  );
-
-  const addNewContactFromSearchResult = React.useCallback(
-    async (candidate: ContactSearchCandidate) => {
-      if (isSavingContact) return;
-
-      const npub = normalizeNpubIdentifier(candidate.npub);
-      if (!npub) {
-        setStatus(t("contactIdentifierInvalid"));
-        return;
-      }
-
-      const currentProfileNpub = normalizeNpubIdentifier(currentNpub ?? "");
-      if (currentProfileNpub && npub === currentProfileNpub) {
-        setStatus(t("contactIsYou"));
-        navigate({ kind: "profile" });
-        return;
-      }
-
-      const duplicate = contacts.find(
-        (contact) => normalizeNpubIdentifier(contact.npub ?? "") === npub,
-      );
-      if (duplicate?.id) {
-        if (isDeletedContact(duplicate)) {
-          await restoreDuplicate(ContactId.orThrow(duplicate.id));
-          return;
-        }
-        setStatus(t("contactExists"));
-        navigate({ kind: "contact", id: ContactId.orThrow(duplicate.id) });
-        return;
-      }
-
-      const parsedNpub = toContactText(npub);
-      if (parsedNpub === null) {
-        setStatus(t("contactIdentifierInvalid"));
-        return;
-      }
-      const createPayload: Mutable<Omit<ContactInsert, "id">> = {
-        npub: parsedNpub,
-      };
-      const parsedName = toContactText(candidate.name);
-      if (parsedName !== null) createPayload.name = parsedName;
-      const parsedLnAddress = toContactText(candidate.lnAddress);
-      if (parsedLnAddress !== null) createPayload.lnAddress = parsedLnAddress;
-
-      setIsSavingContact(true);
-      const id = createId<"Contact">();
-      const result = await runWrite(
-        contactsRepository.insert({ id, ...createPayload }),
-      );
-
-      if (!result.ok) {
-        setStatus(`${t("errorPrefix")}: ${result.error}`);
-        setIsSavingContact(false);
-        return;
-      }
-
-      setRecentlyAddedContactId(id);
-      setStatus(t("contactSaved"));
-      clearContactForm();
-      navigate({ kind: "contacts" });
-      setIsSavingContact(false);
-    },
-    [
-      setIsSavingContact,
-      clearContactForm,
-      contacts,
-      contactsRepository,
-      currentNpub,
-      isSavingContact,
-      navigate,
-      restoreDuplicate,
-      setRecentlyAddedContactId,
-      setStatus,
-      t,
-    ],
-  );
-
-  const addNewContactFromIdentifier = React.useCallback(
-    async (identifier: string) => {
-      const result = await searchNewContact(identifier);
-      if (result.kind === "found") {
-        const [bestMatch] = result.contacts;
-        if (bestMatch) await addNewContactFromSearchResult(bestMatch);
-        return;
-      }
-
-      if (result.kind === "error") {
-        setStatus(
-          t("nip05ResolveFailed").replace("{identifier}", result.identifier),
-        );
-        return;
-      }
-
-      if (result.kind === "not_found") {
-        setStatus(t("contactSearchNoResult"));
-      }
-    },
-    [addNewContactFromSearchResult, searchNewContact, setStatus, t],
-  );
-
-  // Drops the local override: writes the watch-fed cached profile value into
-  // the row (the pubkey is watched, so the cache is as fresh as the relays)
-  // and empties the form field, so the public value shows as placeholder.
-  const resetEditedContactFieldFromNostr = React.useCallback(
-    (field: "name" | "lnAddress") => {
-      if (screen !== "contactEdit") return;
-      if (!editingId) return;
-
-      const npub = normalizeNpubIdentifier(form.npub);
-      const metadata = npub
-        ? (loadCachedProfile(kv, npub)?.metadata ?? null)
-        : null;
-
-      if (field === "name") {
-        const bestName = metadata ? getBestNostrName(metadata) : null;
-        void updateContactFields({
-          id: editingId,
-          name: toContactText(bestName),
-          nameSetByUser: null,
-        });
-      } else {
-        const ln = getContactPublicProfile(npub, metadata).lnAddress;
-        void updateContactFields({
-          id: editingId,
-          lnAddress: toContactText(ln),
-          lnAddressSetByUser: null,
-        });
-      }
-
-      setForm((prev) => ({ ...prev, [field]: "" }));
-      setContactEditInitial((prev) =>
-        prev && prev.id === editingId ? { ...prev, [field]: "" } : prev,
-      );
-    },
-    [
-      editingId,
-      form.npub,
-      kv,
-      screen,
-      setContactEditInitial,
-      setForm,
-      updateContactFields,
-    ],
-  );
-
-  const contactEditsSavable = React.useMemo(() => {
-    if (!editingId) return false;
-    if (screen !== "contactEdit") return false;
-    const initial = contactEditInitial;
-    if (!initial || initial.id !== editingId) return false;
-
-    const name = form.name.trim();
-    const npub = form.npub.trim();
-    const lnAddress = form.lnAddress.trim();
-    const groups = serializeContactGroups(form.groups);
-
-    const hasRequired = Boolean(name || npub || lnAddress);
-    if (!hasRequired) return false;
-
-    const dirty =
-      name !== initial.name.trim() ||
-      npub !== initial.npub.trim() ||
-      lnAddress !== initial.lnAddress.trim() ||
-      groups !== serializeContactGroups(initial.groups);
-
-    return dirty;
-  }, [
-    contactEditInitial,
-    editingId,
-    form.groups,
-    form.lnAddress,
-    form.name,
-    form.npub,
-    screen,
-  ]);
-
   return {
-    addNewContactFromIdentifier,
-    addNewContactFromSearchResult,
-    clearContactForm,
-    contactEditsSavable,
+    ...actions,
+    contactEditsSavable: savable,
     contactNewStep,
     contactSuggestions,
     editingId,
-    form,
-    handleSaveContact,
-    isSavingContact,
+    form: f,
+    isSavingContact: d.saving,
     selectedContactPublicProfile,
-    resetEditedContactFieldFromNostr,
-    searchNewContact,
     setContactNewStep,
-    setForm,
   };
 };

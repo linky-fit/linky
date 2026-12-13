@@ -2,49 +2,39 @@ import type { StoredProof, TokenTransfer } from "@linky-fit/linkshu";
 import type { LocalNostrMessage } from "../types/appTypes";
 import { isOpenTransfer } from "./cashuTransfers";
 import { extractCashuTokenFromText, tokenProofsKey } from "./tokenText";
-
 export const pendingTokenTransfers = (
   transfers: readonly TokenTransfer[],
   proofs: readonly StoredProof[],
 ) => {
-  const outstanding = new Set(
+  const out = new Set(
     proofs
-      .filter(
-        (proof) =>
-          proof.state === "handedOut" || proof.state === "externalized",
-      )
-      .map((proof) => proof.operationId),
+      .filter((p) => p.state === "handedOut" || p.state === "externalized")
+      .map((p) => p.operationId),
   );
   return transfers
     .filter(
-      (transfer) =>
-        transfer.kind === "send" &&
-        (isOpenTransfer(transfer) ||
-          (transfer.status === "done" && outstanding.has(transfer.id))),
+      (t) =>
+        t.kind === "send" &&
+        (isOpenTransfer(t) || (t.status === "done" && out.has(t.id))),
     )
     .sort((a, b) => b.createdAt - a.createdAt);
 };
-
-/** Looks up the chat messages carrying a token, in whichever encoding they carry it. */
 export const tokenChatMessages = (messages: readonly LocalNostrMessage[]) => {
   const byToken = new Map<string, LocalNostrMessage[]>();
-  for (const message of messages) {
-    const tokenText =
-      extractCashuTokenFromText(message.content) ??
-      extractCashuTokenFromText(message.originalContent ?? "");
-    const key = tokenText === null ? null : tokenProofsKey(tokenText);
+  for (const m of messages) {
+    const raw =
+      extractCashuTokenFromText(m.content) ??
+      extractCashuTokenFromText(m.originalContent ?? "");
+    const key = raw === null ? null : tokenProofsKey(raw);
     if (key === null) continue;
-    const matches = byToken.get(key) ?? [];
+    const list = byToken.get(key) ?? [];
     if (
-      !matches.some(
-        (match) =>
-          match.contactId === message.contactId &&
-          match.direction === message.direction,
+      !list.some(
+        (x) => x.contactId === m.contactId && x.direction === m.direction,
       )
-    ) {
-      matches.push(message);
-    }
-    byToken.set(key, matches);
+    )
+      list.push(m);
+    byToken.set(key, list);
   }
   return (tokenText: string): readonly LocalNostrMessage[] =>
     byToken.get(tokenProofsKey(tokenText) ?? "") ?? [];

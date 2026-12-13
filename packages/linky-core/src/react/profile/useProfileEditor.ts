@@ -1,471 +1,193 @@
 import { ProfileMetadata, StatusDraft } from "@linky-fit/linkstr";
-import {
-  RegistryContext,
-  useAtomSet,
-  useAtomValue,
-  useLinkstrCommands,
-} from "@linky-fit/linkstr-react";
+import * as LR from "@linky-fit/linkstr-react";
 import { Exit, Struct } from "effect";
-import React from "react";
-import { buildLoreleiAvatarUrl } from "../../lib/derivedProfile";
-import {
-  buildProfileGeneralStatus,
-  parseProfileGeneralStatus,
-} from "../../lib/nostrStatus";
-import {
-  loadCachedProfile,
-  saveCachedProfile,
-  saveCachedStatus,
-  type AvatarCache,
-} from "../../lib/profileCache";
+import { useMemo } from "react";
+import { buildLoreleiAvatarUrl as avatarUrl } from "../../lib/derivedProfile";
+import * as ns from "../../lib/nostrStatus";
+import * as pc from "../../lib/profileCache";
+import * as prof from "../../state/contacts/profiles";
 import { platformAtom } from "../../state/platform";
-import type { ContactsNavigate } from "../contacts/contactsDestination";
+import * as sess from "../../state/session/session";
 import { getBestNostrName } from "../../utils/formatting";
 import { getProfileNip05 } from "../../utils/nostrNip05";
-import {
-  getOwnLightningAddressInputCandidate,
-  type OwnLightningAddressInputCandidate,
-} from "../../utils/npubCashUsernameClaim";
-import { isHttpUrl } from "../../utils/validation";
-import {
-  effectiveProfileAtom,
-  myProfileAtom,
-  myProfileMetadataAtom,
-  ownedLightningAddressesAtom,
-  profileDraftAtom,
-  type MyProfile,
-  type ProfileDraft,
-} from "../../state/contacts/profiles";
-import { currentNpubAtom, currentNsecAtom } from "../../state/session/session";
+import { getOwnLightningAddressInputCandidate as ownCand } from "../../utils/npubCashUsernameClaim";
 import { nowSeconds } from "../../utils/time";
-import { useOwnProxyPaymentCurrencies } from "./useProxyPaymentCurrencies";
+import { isHttpUrl } from "../../utils/validation";
+import type { ContactsNavigate } from "../contacts/contactsDestination";
+import { useAtomPatch, useRegistry } from "../helpers";
 import { useSetStatus, useTranslation } from "../shell";
+import { useLatest } from "../useLatest";
+import { useOwnProxyPaymentCurrencies } from "./useProxyPaymentCurrencies";
 
-interface PersistProfileValuesArgs {
-  lightningAddress: string;
-  name: string;
-  navigateToProfile: boolean;
-  picture: string;
-  status: string;
-}
-
-const useUpdateDraft = () => {
-  const setDraft = useAtomSet(profileDraftAtom);
-  return React.useCallback(
-    (patch: Partial<ProfileDraft>) =>
-      setDraft((draft) => ({ ...draft, ...patch })),
-    [setDraft],
-  );
-};
-
-/** Updates the own profile's fields as just published or watched. */
-export const useUpdateMyProfile = () => {
-  const setMyProfile = useAtomSet(myProfileAtom);
-  return React.useCallback(
-    (patch: Partial<MyProfile>) =>
-      setMyProfile((profile) => ({ ...profile, ...patch })),
-    [setMyProfile],
-  );
-};
-
-/** Whether the profile form is open, and opening or closing it. */
-export const useProfileEditing = () => {
-  const isProfileEditing = useAtomValue(
-    profileDraftAtom,
-    (draft) => draft.editing,
-  );
-  const updateDraft = useUpdateDraft();
-  const currentNpub = useAtomValue(currentNpubAtom);
-  const myProfileMetadata = useAtomValue(myProfileMetadataAtom);
-  const myProfileStatus = useAtomValue(myProfileAtom, (my) => my.status);
-  const {
-    effectiveMyLightningAddress,
-    effectiveProfileName,
-    effectiveProfilePicture,
-  } = useAtomValue(effectiveProfileAtom);
-
-  const setIsProfileEditing = React.useCallback(
-    (editing: boolean) => updateDraft({ editing }),
-    [updateDraft],
-  );
-
-  const toggleProfileEditing = React.useCallback(() => {
-    if (isProfileEditing) {
-      updateDraft({ editing: false, initial: null });
-      return;
-    }
-
-    const bestName = myProfileMetadata
-      ? getBestNostrName(myProfileMetadata)
-      : null;
-    const initialName = bestName ?? effectiveProfileName ?? "";
-    const initialLn = effectiveMyLightningAddress ?? "";
-
-    const metaPic = (
-      myProfileMetadata?.picture ??
-      effectiveProfilePicture ??
-      ""
-    ).trim();
-
-    const generatedPicture = buildLoreleiAvatarUrl(currentNpub ?? initialName);
-    const initialPicture = metaPic || generatedPicture;
-    const customPicture =
-      metaPic && metaPic !== generatedPicture ? metaPic : "";
-    const initialStatus = parseProfileGeneralStatus(myProfileStatus).text ?? "";
-
-    const initial = {
-      name: initialName,
-      lnAddress: initialLn,
-      picture: initialPicture,
-      status: initialStatus,
-    };
-    updateDraft({
-      ...initial,
-      customPictureUrl: customPicture,
-      editing: true,
-      initial,
-      pictureKind: customPicture ? "custom" : "generated",
-    });
-  }, [
-    effectiveMyLightningAddress,
-    effectiveProfileName,
-    effectiveProfilePicture,
-    isProfileEditing,
-    myProfileMetadata,
-    myProfileStatus,
-    currentNpub,
-    updateDraft,
-  ]);
-
-  return { isProfileEditing, setIsProfileEditing, toggleProfileEditing };
-};
-
-/** What publishing a profile needs from the platform. */
+export const useUpdateMyProfile = () => useAtomPatch(prof.myProfileAtom);
 export interface ProfileEditorPlatform {
-  /** Turns a picked photo into a URL the profile can publish; an http URL passes through. */
   readonly preparePicture: (picture: string, nsec: string) => Promise<string>;
-  readonly avatarCache: AvatarCache | null;
+  readonly avatarCache: pc.AvatarCache | null;
   readonly navigate: ContactsNavigate;
 }
-
-/** The profile edit form: its fields and publishing the result. */
+const norm = (s?: string | null) => (s ?? "").trim().toLowerCase();
+const OMIT = [
+  "name",
+  "displayName",
+  "lud16",
+  "lud06",
+  "nip05",
+  "picture",
+] as const;
+const FIELDS = ["name", "lnAddress", "picture", "status"] as const;
 export const useProfileEditor = ({
   avatarCache,
   navigate,
   preparePicture,
 }: ProfileEditorPlatform) => {
-  const { kv } = useAtomValue(platformAtom);
+  const { kv } = LR.useAtomValue(platformAtom);
   const { t } = useTranslation();
   const setStatus = useSetStatus();
-  const registry = React.useContext(RegistryContext);
-  const draft = useAtomValue(profileDraftAtom);
-  const updateDraft = useUpdateDraft();
-  const updateMyProfile = useUpdateMyProfile();
-  const setMyProfileMetadata = useAtomSet(myProfileMetadataAtom);
-  const currentNpub = useAtomValue(currentNpubAtom);
-  const currentNsec = useAtomValue(currentNsecAtom);
-  const myProfileMetadata = useAtomValue(myProfileMetadataAtom);
-  const ownProxyPaymentCurrencies = useOwnProxyPaymentCurrencies();
-  const { defaultLightningAddress, effectiveMyLightningAddress } =
-    useAtomValue(effectiveProfileAtom);
-  const owned = useAtomValue(ownedLightningAddressesAtom);
-  const { isProfileEditing, setIsProfileEditing, toggleProfileEditing } =
-    useProfileEditing();
-
-  const profileEditsDirty = React.useMemo(() => {
-    if (!draft.editing) return false;
-    if (!draft.initial) return false;
-
-    const initial = draft.initial;
-    return (
-      draft.name.trim() !== initial.name.trim() ||
-      draft.lnAddress.trim() !== initial.lnAddress.trim() ||
-      draft.picture.trim() !== initial.picture.trim() ||
-      draft.status.trim() !== initial.status.trim()
-    );
-  }, [draft]);
-
-  const ownLightningAddressInputCandidate = React.useMemo(
-    () => getOwnLightningAddressInputCandidate(draft.lnAddress),
-    [draft.lnAddress],
+  const reg = useRegistry();
+  const d = LR.useAtomValue(prof.profileDraftAtom);
+  const upd = useAtomPatch(prof.profileDraftAtom);
+  const updMy = useUpdateMyProfile();
+  const setMeta = LR.useAtomSet(prof.myProfileMetadataAtom);
+  const npub = LR.useAtomValue(sess.currentNpubAtom);
+  const nsec = LR.useAtomValue(sess.currentNsecAtom);
+  const myMeta = LR.useAtomValue(prof.myProfileMetadataAtom);
+  const myStatus = LR.useAtomValue(prof.myProfileAtom, (m) => m.status);
+  const ownCur = useOwnProxyPaymentCurrencies();
+  const eff = LR.useAtomValue(prof.effectiveProfileAtom);
+  const owned = LR.useAtomValue(prof.ownedLightningAddressesAtom);
+  const { publishProfile, publishStatus } = LR.useLinkstrCommands();
+  const init = d.initial;
+  const dirty = Boolean(
+    d.editing && init && FIELDS.some((k) => d[k].trim() !== init[k].trim()),
   );
-
-  const ownLightningAddressMatchesCurrentIdentity = React.useCallback(
-    (candidate: OwnLightningAddressInputCandidate): boolean => {
-      const normalizedDefault = (defaultLightningAddress ?? "")
-        .trim()
-        .toLowerCase();
-      if (
-        normalizedDefault &&
-        candidate.lightningAddress === normalizedDefault
-      ) {
-        return true;
-      }
-
-      for (const lightningAddress of owned.addresses) {
-        const normalizedOwned = lightningAddress.trim().toLowerCase();
-        if (normalizedOwned && candidate.lightningAddress === normalizedOwned) {
-          return true;
-        }
-      }
-
-      return false;
-    },
-    [defaultLightningAddress, owned.addresses],
-  );
-
-  const unconfirmedOwnLightningAddress = React.useMemo(() => {
-    if (!ownLightningAddressInputCandidate) return null;
-    if (
-      ownLightningAddressInputCandidate.lightningAddress ===
-      effectiveMyLightningAddress?.trim().toLowerCase()
-    ) {
-      return null;
-    }
-    if (
-      ownLightningAddressMatchesCurrentIdentity(
-        ownLightningAddressInputCandidate,
-      )
-    ) {
-      return null;
-    }
-    return ownLightningAddressInputCandidate;
-  }, [
-    effectiveMyLightningAddress,
-    ownLightningAddressInputCandidate,
-    ownLightningAddressMatchesCurrentIdentity,
-  ]);
-
-  // Until npub.cash answered, the address may turn out to be owned: neither saved nor offered for sale.
-  const unregisteredOwnLightningAddress = owned.loading
-    ? null
-    : unconfirmedOwnLightningAddress;
-  const profileEditsSavable =
-    profileEditsDirty &&
-    Boolean(currentNpub && currentNsec) &&
-    !(owned.loading && unconfirmedOwnLightningAddress);
-
-  const profileLightningAddressToPersist =
-    ownLightningAddressInputCandidate?.lightningAddress ?? draft.lnAddress;
-
-  const { publishProfile, publishStatus } = useLinkstrCommands();
-
-  const persistProfileValues = React.useCallback(
-    async ({
-      lightningAddress,
-      name,
-      navigateToProfile,
-      picture,
-      status,
-    }: PersistProfileValuesArgs): Promise<boolean> => {
-      // Read at call time, so a second tap during the first one's publish is turned away.
-      if (registry.get(profileDraftAtom).saving) return false;
-      updateDraft({ saving: true });
-      try {
-        if (!currentNpub || !currentNsec) {
-          setStatus(t("profileMissingNpub"));
-          return false;
-        }
-
-        const trimmedName = name.trim();
-        const trimmedLightningAddress = lightningAddress.trim();
-        const trimmedPicture = await preparePicture(picture, currentNsec);
-        const trimmedStatus = status.trim();
-        const nextStatus = buildProfileGeneralStatus({
-          currencies: ownProxyPaymentCurrencies,
-          text: status,
-        });
-
-        // The own pubkey is watched, so cache/state carry the newest profile.
-        const prev =
-          myProfileMetadata ??
-          loadCachedProfile(kv, currentNpub)?.metadata ??
-          null;
-        const nip05 = getProfileNip05(trimmedLightningAddress, prev?.nip05);
-
-        const nextMetadata = new ProfileMetadata({
-          ...(prev
-            ? Struct.omit(prev, [
-                "name",
-                "displayName",
-                "lud16",
-                "lud06",
-                "nip05",
-                "picture",
-              ])
-            : {}),
-          ...(trimmedName
-            ? { name: trimmedName, displayName: trimmedName }
-            : {}),
-          ...(trimmedLightningAddress
-            ? {
-                lud16: trimmedLightningAddress,
-                ...(prev?.lud06 ? { lud06: prev.lud06 } : {}),
-              }
-            : {}),
-          ...(nip05 ? { nip05 } : {}),
-          ...(trimmedPicture ? { picture: trimmedPicture } : {}),
-        });
-
-        const statusExit = await publishStatus(
-          new StatusDraft({ content: nextStatus ?? "" }),
-        );
-        if (Exit.isFailure(statusExit)) {
-          throw new Error("status publish failed");
-        }
-
-        const profileExit = await publishProfile(nextMetadata);
-        if (Exit.isFailure(profileExit)) throw new Error("publish failed");
-
-        const nowSec = nowSeconds();
-        saveCachedProfile(kv, currentNpub, nextMetadata, nowSec);
-        saveCachedStatus(kv, currentNpub, nextStatus ?? "", nowSec);
-        setMyProfileMetadata(nextMetadata);
-        updateMyProfile({
-          name: trimmedName || null,
-          lnAddress: trimmedLightningAddress || null,
-          picture: trimmedPicture || null,
-          status: nextStatus,
-        });
-        const saved = {
-          lnAddress: trimmedLightningAddress,
-          name: trimmedName,
-          picture: trimmedPicture,
-          status: trimmedStatus,
-        };
-        updateDraft({ ...saved, initial: saved });
-
-        if (!trimmedPicture || !isHttpUrl(trimmedPicture)) {
-          void avatarCache?.delete(currentNpub);
-        } else {
-          void avatarCache?.cache(currentNpub, trimmedPicture);
-        }
-
-        if (navigateToProfile) {
-          updateDraft({ editing: false, initial: null });
-          navigate({ kind: "profile" });
-        }
-
-        return true;
-      } catch (error) {
-        setStatus(`${t("errorPrefix")}: ${String(error ?? "unknown")}`);
-        return false;
-      } finally {
-        updateDraft({ saving: false });
-      }
-    },
-    [
-      avatarCache,
-      currentNpub,
-      currentNsec,
-      kv,
-      myProfileMetadata,
-      navigate,
-      ownProxyPaymentCurrencies,
-      preparePicture,
-      publishProfile,
-      publishStatus,
-      registry,
-      setMyProfileMetadata,
-      setStatus,
-      t,
-      updateDraft,
-      updateMyProfile,
-    ],
-  );
-
-  const saveProfileEdits = React.useCallback(async () => {
-    if (unconfirmedOwnLightningAddress) {
-      return;
-    }
-
-    await persistProfileValues({
-      lightningAddress: profileLightningAddressToPersist,
-      name: draft.name,
-      navigateToProfile: true,
-      picture: draft.picture,
-      status: draft.status,
-    });
-  }, [
-    profileLightningAddressToPersist,
-    draft.name,
-    draft.picture,
-    draft.status,
-    persistProfileValues,
-    unconfirmedOwnLightningAddress,
-  ]);
-
-  // A bought address is saved with the rest of the form at once; nothing is left to confirm.
-  const saveClaimedLightningAddress = React.useCallback(
-    (lightningAddress: string): Promise<boolean> =>
-      persistProfileValues({
-        lightningAddress,
-        name: draft.name,
-        navigateToProfile: true,
-        picture: draft.picture,
-        status: draft.status,
-      }),
-    [draft.name, draft.picture, draft.status, persistProfileValues],
-  );
-
-  const shuffleProfileAvatar = React.useCallback(() => {
-    updateDraft({
-      pictureKind: "generated",
-      picture: buildLoreleiAvatarUrl(crypto.randomUUID()),
-    });
-  }, [updateDraft]);
-
-  const onProfilePhotoSelected = React.useCallback(
-    (dataUrl: string) => {
-      updateDraft({
-        customPictureUrl: dataUrl,
-        pictureKind: "custom",
-        picture: dataUrl,
+  const cand = ownCand(d.lnAddress);
+  const addr = cand?.lightningAddress;
+  const known =
+    addr &&
+    (addr === norm(eff.effectiveMyLightningAddress) ||
+      addr === norm(eff.defaultLightningAddress) ||
+      owned.addresses.some((a) => norm(a) === addr));
+  const unconf = addr && !known ? cand : null;
+  const errMsg = (e: unknown) =>
+    setStatus(`${t("errorPrefix")}: ${String(e ?? "unknown")}`);
+  const save = async () => {
+    if (unconf || reg.get(prof.profileDraftAtom).saving) return;
+    upd({ saving: true });
+    try {
+      if (!npub || !nsec) return setStatus(t("profileMissingNpub"));
+      const name = d.name.trim();
+      const ln = (cand?.lightningAddress ?? d.lnAddress).trim();
+      const picture = await preparePicture(d.picture, nsec);
+      const status = d.status.trim();
+      const nextSt = ns.buildProfileGeneralStatus({
+        currencies: ownCur,
+        text: d.status,
       });
-    },
-    [updateDraft],
+      const prev = myMeta ?? pc.loadCachedProfile(kv, npub)?.metadata ?? null;
+      const nip05 = getProfileNip05(ln, prev?.nip05);
+      const base = prev ? Struct.omit(prev, OMIT) : {};
+      const nextMeta = new ProfileMetadata({
+        ...base,
+        ...(name ? { name, displayName: name } : {}),
+        ...(ln
+          ? { lud16: ln, ...(prev?.lud06 ? { lud06: prev.lud06 } : {}) }
+          : {}),
+        ...(nip05 ? { nip05 } : {}),
+        ...(picture ? { picture } : {}),
+      });
+      if (
+        Exit.isFailure(
+          await publishStatus(new StatusDraft({ content: nextSt ?? "" })),
+        )
+      )
+        throw new Error("status publish failed");
+      if (Exit.isFailure(await publishProfile(nextMeta)))
+        throw new Error("publish failed");
+      const now = nowSeconds();
+      pc.saveCachedProfile(kv, npub, nextMeta, now);
+      pc.saveCachedStatus(kv, npub, nextSt ?? "", now);
+      setMeta(nextMeta);
+      updMy({
+        name: name || null,
+        lnAddress: ln || null,
+        picture: picture || null,
+        status: nextSt,
+      });
+      void (!picture || !isHttpUrl(picture)
+        ? avatarCache?.delete(npub)
+        : avatarCache?.cache(npub, picture));
+      upd({
+        lnAddress: ln,
+        name,
+        picture,
+        status,
+        editing: false,
+        initial: null,
+      });
+      navigate({ kind: "profile" });
+    } catch (e) {
+      errMsg(e);
+    } finally {
+      upd({ saving: false });
+    }
+  };
+  const toggle = () => {
+    if (d.editing) return upd({ editing: false, initial: null });
+    const name =
+      (myMeta ? getBestNostrName(myMeta) : null) ??
+      eff.effectiveProfileName ??
+      "";
+    const pic = (myMeta?.picture ?? eff.effectiveProfilePicture ?? "").trim();
+    const gen = avatarUrl(npub ?? name);
+    const custom = pic && pic !== gen ? pic : "";
+    const status = ns.parseProfileGeneralStatus(myStatus).text ?? "";
+    const initial = {
+      name,
+      lnAddress: eff.effectiveMyLightningAddress ?? "",
+      picture: pic || gen,
+      status,
+    };
+    const pictureKind = custom ? ("custom" as const) : ("generated" as const);
+    upd({
+      ...initial,
+      customPictureUrl: custom,
+      editing: true,
+      initial,
+      pictureKind,
+    });
+  };
+  const fnRef = useLatest({ save, toggle, errMsg });
+  const stable = useMemo(
+    () => ({
+      onProfilePhotoError: (e: unknown) => fnRef.current.errMsg(e),
+      onProfilePhotoSelected: (u: string) =>
+        upd({ customPictureUrl: u, pictureKind: "custom", picture: u }),
+      setIsProfileEditing: (editing: boolean) => upd({ editing }),
+      toggleProfileEditing: () => fnRef.current.toggle(),
+    }),
+    [fnRef, upd],
   );
-
-  const onProfilePhotoError = React.useCallback(
-    (error: unknown) => {
-      setStatus(`${t("errorPrefix")}: ${String(error ?? "unknown")}`);
-    },
-    [setStatus, t],
-  );
-
-  const setProfileEditName = React.useCallback(
-    (name: string) => updateDraft({ name }),
-    [updateDraft],
-  );
-  const setProfileEditLnAddress = React.useCallback(
-    (lnAddress: string) => updateDraft({ lnAddress }),
-    [updateDraft],
-  );
-  const setProfileEditStatus = React.useCallback(
-    (status: string) => updateDraft({ status }),
-    [updateDraft],
-  );
-
   return {
-    shuffleProfileAvatar,
-    isProfileEditing,
-    onProfilePhotoError,
-    onProfilePhotoSelected,
-    profileCustomPictureUrl: draft.customPictureUrl,
-    profileEditLnAddress: draft.lnAddress,
-    profileEditName: draft.name,
-    profileEditPicture: draft.picture,
-    profileEditStatus: draft.status,
-    profileEditsSavable,
-    profileIsSaving: draft.saving,
-    unregisteredOwnLightningAddress,
-    profileSelectedPictureKind: draft.pictureKind,
-    saveClaimedLightningAddress,
-    saveProfileEdits,
-    setIsProfileEditing,
-    setProfileEditLnAddress,
-    setProfileEditName,
-    setProfileEditStatus,
-    toggleProfileEditing,
+    ...stable,
+    isProfileEditing: d.editing,
+    profileCustomPictureUrl: d.customPictureUrl,
+    profileEditLnAddress: d.lnAddress,
+    profileEditName: d.name,
+    profileEditPicture: d.picture,
+    profileEditStatus: d.status,
+    profileEditsSavable:
+      dirty && Boolean(npub && nsec) && !(owned.loading && unconf),
+    profileIsSaving: d.saving,
+    profileSelectedPictureKind: d.pictureKind,
+    saveProfileEdits: save,
+    setProfileEditLnAddress: (lnAddress: string) => upd({ lnAddress }),
+    setProfileEditName: (name: string) => upd({ name }),
+    setProfileEditStatus: (status: string) => upd({ status }),
+    shuffleProfileAvatar: () =>
+      upd({
+        pictureKind: "generated",
+        picture: avatarUrl(crypto.randomUUID()),
+      }),
+    unregisteredOwnLightningAddress: owned.loading ? null : unconf,
   };
 };

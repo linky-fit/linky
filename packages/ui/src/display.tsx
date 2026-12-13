@@ -1,165 +1,216 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useWindowDimensions } from "react-native";
-import type { ReactNode } from "react";
-import { View, isWeb, styled } from "tamagui";
-import { AvatarPhoto } from "./avatar-photo";
-import type { ColorTokens, TamaguiElement } from "tamagui";
+import { SvgXml } from "react-native-svg";
+import {
+  Image,
+  isWeb,
+  styled,
+  View,
+  type ColorTokens,
+  type TamaguiElement,
+} from "tamagui";
 import { IndicatorDot, Pressable } from "./controls";
-import { Icon } from "./icons";
-import type { IconName, IconSize } from "./icons";
-import { Row, Stack, Text } from "./layout";
+import { Icon, type IconName, type IconSize } from "./icons";
+import { Caption, Circle, Row, Stack, Text } from "./layout";
 import { toneColors } from "./styles";
-import type { TextVariant, Tone } from "./tokens";
-import { border, space, typography } from "./tokens";
+import {
+  border,
+  space,
+  typography,
+  type TextVariant,
+  type Tone,
+} from "./tokens";
+
+const svgCache = new Map<string, string>();
+const svgPending = new Map<string, Promise<string>>();
+const fetchSvg = (uri: string): Promise<string> => {
+  const hit = svgCache.get(uri);
+  if (hit !== undefined) return Promise.resolve(hit);
+  const existing = svgPending.get(uri);
+  if (existing !== undefined) return existing;
+  const p = fetch(uri)
+    .then((r) => {
+      if (!r.ok) throw new Error(`${uri}: ${r.status}`);
+      return r.text();
+    })
+    .then((text) => {
+      if (svgCache.size >= 200) {
+        const oldest = svgCache.keys().next().value;
+        if (oldest !== undefined) svgCache.delete(oldest);
+      }
+      svgCache.set(uri, text);
+      return text;
+    })
+    .finally(() => {
+      if (svgPending.get(uri) === p) svgPending.delete(uri);
+    });
+  svgPending.set(uri, p);
+  return p;
+};
+const isSvgUri = (uri: string) => {
+  try {
+    return /(\.|\/)svg$/iu.test(new URL(uri).pathname);
+  } catch {
+    return false;
+  }
+};
+
+function SvgPhoto({ uri, onError }: { uri: string; onError: () => void }) {
+  const cached = svgCache.get(uri);
+  const [loaded, setLoaded] = useState<{ uri: string; xml: string } | null>(
+    null,
+  );
+  const errRef = useRef(onError);
+  useEffect(() => {
+    errRef.current = onError;
+  });
+  useEffect(() => {
+    if (svgCache.has(uri)) return;
+    let alive = true;
+    fetchSvg(uri).then(
+      (xml) => alive && setLoaded({ uri, xml }),
+      () => alive && errRef.current(),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [uri]);
+  return (
+    <SvgXml
+      xml={cached ?? (loaded?.uri === uri ? loaded.xml : null)}
+      width="100%"
+      height="100%"
+    />
+  );
+}
 
 const avatarSizes = {
-  xs: { box: "$iconLg", text: "caption" },
-  sm: { box: "$controlSm", text: "caption" },
-  md: { box: "$avatar", text: "label" },
-  lg: { box: "$hero", text: "display" },
-} as const satisfies Record<string, { box: `$${string}`; text: TextVariant }>;
-
+  xs: { box: "$iconLg", text: "caption", icon: "sm" },
+  sm: { box: "$controlSm", text: "caption", icon: "sm" },
+  md: { box: "$avatar", text: "label", icon: "lg" },
+  lg: { box: "$hero", text: "display", icon: "xl" },
+} as const satisfies Record<
+  string,
+  { box: `$${string}`; text: TextVariant; icon: IconSize }
+>;
 export type AvatarSize = keyof typeof avatarSizes;
-
-const avatarIconSizes = {
-  xs: "sm",
-  sm: "sm",
-  md: "lg",
-  lg: "xl",
-} as const satisfies Record<AvatarSize, IconSize>;
 
 const initials = (name: string) =>
   name
     .trim()
     .split(/\s+/u)
     .slice(0, 2)
-    .map((part) => Array.from(part)[0] ?? "")
+    .map((s) => Array.from(s)[0] ?? "")
     .join("")
     .toUpperCase() || "?";
-
-const initialsTones = ["accent", "info", "warning", "danger"] as const;
-
-/** The same name always gets the same tint, so people stay recognisable without a photo. */
+const initialsTones: readonly Tone[] = ["accent", "info", "warning", "danger"];
 const initialsTone = (name: string): Tone => {
-  let hash = 0;
-  for (const char of name) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) | 0;
-  return initialsTones[Math.abs(hash) % initialsTones.length] ?? "accent";
+  let h = 0;
+  for (const ch of name) h = (h * 31 + (ch.codePointAt(0) ?? 0)) | 0;
+  return initialsTones[Math.abs(h) % initialsTones.length] ?? "accent";
 };
 
 export interface AvatarProps {
-  /** The initials come from it; without a name the avatar shows "?". */
   name: string;
   uri?: string | undefined;
   size?: AvatarSize | undefined;
-  /** Shows a dot on the edge, e.g. for unread messages. */
   indicator?: Tone | undefined;
-  /** Shown instead of the initials without a photo, e.g. an emoji or a letter. */
   fallback?: string | undefined;
-  /** An icon instead of the initials without a photo, e.g. for a company without a logo. */
   icon?: IconName | undefined;
-  /** Fixes the tint instead of deriving it from the name, e.g. accent for an add action in a list of people. */
   tone?: Tone | undefined;
-  /** Gets the photo uri that failed to load, e.g. to try another source. */
   onError?: ((uri: string) => void) | undefined;
-  /** Puts a photo on the raised surface while it loads, so it stands out against its ring, e.g. in an `AvatarGroup`. */
   raised?: boolean | undefined;
 }
-
-export function Avatar({
-  name,
-  uri,
-  size = "md",
-  indicator,
-  fallback,
-  icon,
-  tone,
-  onError,
-  raised = false,
-}: AvatarProps) {
-  const dimensions = avatarSizes[size];
-  const [failedUri, setFailedUri] = useState<string>();
-  const showPhoto = uri !== undefined && uri !== failedUri;
-  const glyph = fallback ?? (size === "xs" ? null : initials(name));
-  const tint = toneColors[tone ?? initialsTone(name)];
-  const photoFill = raised ? "$surfaceRaised" : "$surface";
+export function Avatar(p: AvatarProps) {
+  const size = p.size ?? "md";
+  const dim = avatarSizes[size];
+  const [failed, setFailed] = useState<string>();
+  const { uri } = p;
+  const showPhoto = uri !== undefined && uri !== failed;
+  const glyph = p.fallback ?? (size === "xs" ? null : initials(p.name));
+  const tint = toneColors[p.tone ?? initialsTone(p.name)];
+  const onErr = () => {
+    if (!uri) return;
+    setFailed(uri);
+    p.onError?.(uri);
+  };
   return (
-    <View position="relative" flexShrink={0} role="img" aria-label={name}>
-      <View
-        width={dimensions.box}
-        height={dimensions.box}
-        borderRadius="$pill"
+    <View position="relative" flexShrink={0} role="img" aria-label={p.name}>
+      <Circle
+        size={dim.box}
         overflow="hidden"
-        alignItems="center"
-        justifyContent="center"
-        backgroundColor={showPhoto ? photoFill : tint.background}
+        backgroundColor={
+          showPhoto
+            ? p.raised
+              ? "$surfaceRaised"
+              : "$surface"
+            : tint.background
+        }
       >
         {showPhoto ? (
-          <AvatarPhoto
-            uri={uri}
-            onError={() => {
-              setFailedUri(uri);
-              onError?.(uri);
-            }}
-          />
-        ) : icon ? (
-          <Icon name={icon} size={avatarIconSizes[size]} color={tint.color} />
+          !isWeb && isSvgUri(uri) ? (
+            <SvgPhoto uri={uri} onError={onErr} />
+          ) : (
+            <Image
+              src={uri}
+              width="100%"
+              height="100%"
+              objectFit="cover"
+              aria-hidden
+              onError={onErr}
+            />
+          )
+        ) : p.icon ? (
+          <Icon name={p.icon} size={dim.icon} color={tint.color} />
         ) : glyph === null ? null : (
-          <Text variant={dimensions.text} bold color={tint.color}>
+          <Text variant={dim.text} bold color={tint.color}>
             {glyph}
           </Text>
         )}
-      </View>
-      {indicator ? <IndicatorDot tone={indicator} /> : null}
+      </Circle>
+      {p.indicator ? <IndicatorDot tone={p.indicator} /> : null}
     </View>
   );
 }
 
 export interface AvatarGroupProps {
   people: readonly Pick<AvatarProps, "name" | "uri">[];
-  /** How many avatars show before the rest collapse into a `+N` count. */
   max?: number | undefined;
   size?: AvatarSize | undefined;
 }
-
-/** Rings each avatar in the page background, so overlapping circles stay apart. */
 const AvatarRing = styled(View, {
   borderRadius: "$pill",
   padding: border.emphasis,
   backgroundColor: "$background",
 });
-
-/** A few people as overlapping avatars, e.g. who pays in a currency. */
-export function AvatarGroup({
-  people,
-  max = 5,
-  size = "sm",
-}: AvatarGroupProps) {
-  const dimensions = avatarSizes[size];
-  const hidden = people.length - max;
+export function AvatarGroup(p: AvatarGroupProps) {
+  const max = p.max ?? 5;
+  const size = p.size ?? "sm";
+  const hidden = p.people.length - max;
   return (
     <Row gap="$none">
-      {people.slice(0, max).map((person, index) => (
+      {p.people.slice(0, max).map((person, i) => (
         <AvatarRing
-          key={`${index}-${person.name}`}
-          marginLeft={index === 0 ? space.none : -space.md}
+          key={`${i}-${person.name}`}
+          marginLeft={i === 0 ? space.none : -space.md}
         >
           <Avatar name={person.name} uri={person.uri} size={size} raised />
         </AvatarRing>
       ))}
       {hidden > 0 ? (
         <AvatarRing marginLeft={-space.md}>
-          <View
-            width={dimensions.box}
-            height={dimensions.box}
-            borderRadius="$pill"
-            alignItems="center"
-            justifyContent="center"
-            backgroundColor="$surfaceRaised"
-          >
+          <Circle size={avatarSizes[size].box} backgroundColor="$surfaceRaised">
             <Text variant="caption" bold color="$colorSubtle">
               +{hidden}
             </Text>
-          </View>
+          </Circle>
         </AvatarRing>
       ) : null}
     </Row>
@@ -171,100 +222,77 @@ export interface StatusDotProps {
   accessibilityLabel: string;
   testID?: string | undefined;
 }
-
-export function StatusDot({
-  tone,
-  accessibilityLabel,
-  testID,
-}: StatusDotProps) {
-  return (
-    <View
-      role="img"
-      aria-label={accessibilityLabel}
-      testID={testID}
-      width="$dot"
-      height="$dot"
-      flexShrink={0}
-      borderRadius="$pill"
-      backgroundColor={toneColors[tone].solid}
-    />
-  );
-}
+export const StatusDot = (p: StatusDotProps) => (
+  <Circle
+    role="img"
+    aria-label={p.accessibilityLabel}
+    testID={p.testID}
+    size="$dot"
+    flexShrink={0}
+    backgroundColor={toneColors[p.tone].solid}
+  />
+);
 
 export interface PillProps {
   label: string;
-  /** Secondary text after the label, e.g. a mint host. */
   hint?: string | undefined;
   leading?: ReactNode;
   tone?: Tone | undefined;
-  /** `sm` fits a line of caption text, e.g. a list preview. */
   size?: "sm" | "md" | undefined;
   onPress?: (() => void) | undefined;
   accessibilityLabel?: string | undefined;
   testID?: string | undefined;
 }
-
-/** An inline entity: a token, a contact mention or a payment state. */
-export function Pill({ tone = "accent", ...props }: PillProps) {
-  return <PillFrame {...props} colors={toneColors[tone]} />;
-}
-
-function PillFrame({
-  label,
-  hint,
-  leading,
-  colors,
-  size = "md",
-  onPress,
-  accessibilityLabel,
-  testID,
-}: Omit<PillProps, "tone"> & {
-  colors: { background: ColorTokens; color: ColorTokens };
-}) {
-  const Frame = onPress ? Pressable : Row;
-  const small = size === "sm";
+function PillFrame(
+  p: Omit<PillProps, "tone"> & {
+    colors: { background: ColorTokens; color: ColorTokens };
+  },
+) {
+  const Frame = p.onPress ? Pressable : Row;
+  const sm = p.size === "sm";
   return (
     <Frame
-      testID={testID}
-      onPress={onPress}
-      aria-label={accessibilityLabel}
+      testID={p.testID}
+      onPress={p.onPress}
+      aria-label={p.accessibilityLabel}
       alignSelf="flex-start"
-      // Flows inline with message text on the web; native text lays out nested views inline already.
       $platform-web={{ display: "inline-flex" }}
       gap="$xs"
-      minHeight={small ? "$none" : "$controlSm"}
-      paddingHorizontal={small ? "$sm" : "$md"}
-      paddingVertical={small ? "$xxs" : "$none"}
+      minHeight={sm ? "$none" : "$controlSm"}
+      paddingHorizontal={sm ? "$sm" : "$md"}
+      paddingVertical={sm ? "$xxs" : "$none"}
       borderRadius="$pill"
-      backgroundColor={colors.background}
+      backgroundColor={p.colors.background}
     >
-      {leading}
+      {p.leading}
       <Text
-        variant={small ? "caption" : "label"}
+        variant={sm ? "caption" : "label"}
         bold
-        color={colors.color}
+        color={p.colors.color}
         numberOfLines={1}
         flexShrink={1}
       >
-        {label}
+        {p.label}
       </Text>
-      {hint ? (
+      {p.hint ? (
         <Text
           variant="caption"
-          color={colors.color}
+          color={p.colors.color}
           numberOfLines={1}
           flexShrink={1}
         >
-          {hint}
+          {p.hint}
         </Text>
       ) : null}
     </Frame>
   );
 }
 
-/** How a payment moves: as Cashu ecash or as bitcoin on-chain. */
-export type PaymentRail = "cashu" | "onchain";
+export const Pill = ({ tone = "accent", ...rest }: PillProps) => (
+  <PillFrame {...rest} colors={toneColors[tone]} />
+);
 
+export type PaymentRail = "cashu" | "onchain";
 const railStyles = {
   cashu: {
     icon: "Bean",
@@ -284,26 +312,22 @@ const railStyles = {
     soft: { background: ColorTokens; color: ColorTokens };
   }
 >;
-
 export interface RailPillProps extends Pick<
   PillProps,
   "label" | "hint" | "size" | "onPress" | "testID"
 > {
   rail: PaymentRail;
-  /** A solid fill for what waits on the viewer; soft for what waits on someone else. */
   emphasis?: "solid" | "soft" | undefined;
   accessibilityLabel?: string | undefined;
 }
-
-/** A payment state tied to its rail: Cashu violet with the bean, on-chain gold with the bitcoin mark. */
-export function RailPill({ rail, emphasis = "soft", ...props }: RailPillProps) {
-  const style = railStyles[rail];
-  const colors = style[emphasis];
+export function RailPill({ rail, emphasis = "soft", ...rest }: RailPillProps) {
+  const s = railStyles[rail];
+  const colors = s[emphasis];
   return (
     <PillFrame
-      {...props}
+      {...rest}
       colors={colors}
-      leading={<Icon name={style.icon} size="sm" color={colors.color} />}
+      leading={<Icon name={s.icon} size="sm" color={colors.color} />}
     />
   );
 }
@@ -314,83 +338,64 @@ export interface AmountProps {
   caption?: string | undefined;
   size?: "md" | "lg" | "xl" | undefined;
 }
-
-const amountVariant = {
-  md: "display",
-  lg: "amount",
-  xl: "headline",
-} as const satisfies Record<NonNullable<AmountProps["size"]>, TextVariant>;
-
-/** The unit stays about a third of its figure, so it reads as part of the amount. */
-const unitVariant = {
-  display: "label",
-  amount: "title",
-  headline: "display",
+const amountSpec = {
+  md: { main: "display", unit: "label" },
+  lg: { main: "amount", unit: "title" },
+  xl: { main: "headline", unit: "display" },
 } as const satisfies Record<
-  (typeof amountVariant)[keyof typeof amountVariant],
-  TextVariant
+  NonNullable<AmountProps["size"]>,
+  { main: TextVariant; unit: TextVariant }
 >;
-
-const scaledText = (variant: TextVariant, scale: number) => ({
-  fontSize: typography.size[variant] * scale,
-  lineHeight: typography.lineHeight[variant] * scale,
+const scaledText = (v: TextVariant, s: number) => ({
+  fontSize: typography.size[v] * s,
+  lineHeight: typography.lineHeight[v] * s,
 });
 
-/** The factor that shrinks a one-line web text to its width; native text fits itself with `adjustsFontSizeToFit`. */
-const useFitScale = (variant: TextVariant, text: string) => {
+export function Amount(p: AmountProps) {
+  const { main, unit: uVar } = amountSpec[p.size ?? "lg"];
   const ref = useRef<TamaguiElement>(null);
   const { width } = useWindowDimensions();
-  const key = `${variant}:${text}@${width}`;
+  const key = `${main}:${p.value} ${p.unit ?? ""}@${width}`;
   const [fit, setFit] = useState({ key, scale: 1 });
   const scale = fit.key === key ? fit.scale : 1;
-  const shrinkToFit = useCallback(() => {
+  const shrink = useCallback(() => {
     const node = ref.current;
-    if (!isWeb || !(node instanceof HTMLElement)) return;
-    if (node.clientWidth > 0 && node.scrollWidth > node.clientWidth) {
+    if (
+      isWeb &&
+      node instanceof HTMLElement &&
+      node.clientWidth > 0 &&
+      node.scrollWidth > node.clientWidth
+    ) {
       setFit({ key, scale: (scale * node.clientWidth) / node.scrollWidth });
     }
   }, [key, scale]);
-  useLayoutEffect(shrinkToFit, [shrinkToFit]);
-  return { ref, scale, shrinkToFit };
-};
-
-export function Amount({ value, unit, caption, size = "lg" }: AmountProps) {
-  const variant = amountVariant[size];
-  const { ref, scale, shrinkToFit } = useFitScale(
-    variant,
-    `${value} ${unit ?? ""}`,
-  );
+  useLayoutEffect(shrink, [shrink]);
   return (
     <Stack gap="$xs" alignItems="center" maxWidth="100%">
       <Text
         ref={ref}
-        // A narrower column or the web font swapping in resizes the text.
-        onLayout={shrinkToFit}
-        variant={variant}
-        {...scaledText(variant, scale)}
+        onLayout={shrink}
+        variant={main}
+        {...scaledText(main, scale)}
         numberOfLines={1}
         adjustsFontSizeToFit
         color="$colorStrong"
         textAlign="center"
         fontVariant={["tabular-nums"]}
       >
-        {value}
-        {unit ? (
+        {p.value}
+        {p.unit ? (
           <Text
-            variant={unitVariant[variant]}
-            {...scaledText(unitVariant[variant], scale)}
+            variant={uVar}
+            {...scaledText(uVar, scale)}
             fontWeight="$semibold"
             color="$colorMuted"
           >
-            {` ${unit}`}
+            {` ${p.unit}`}
           </Text>
         ) : null}
       </Text>
-      {caption ? (
-        <Text variant="caption" color="$colorMuted" textAlign="center">
-          {caption}
-        </Text>
-      ) : null}
+      {p.caption ? <Caption textAlign="center">{p.caption}</Caption> : null}
     </Stack>
   );
 }

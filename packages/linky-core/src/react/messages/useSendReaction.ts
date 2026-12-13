@@ -1,183 +1,86 @@
-import {
-  ClientId,
-  Emoji,
-  OutboxRef,
-  Pubkey,
-  ReactionDraft,
-  RetractionDraft,
-  RumorId,
-  TargetKind,
-} from "@linky-fit/linkstr";
+import * as LS from "@linky-fit/linkstr";
 import { useLinkstrCommands } from "@linky-fit/linkstr-react";
 import { Cause, Exit, Schema } from "effect";
-import React from "react";
-import { makeLocalId } from "../../utils/validation";
-import type {
-  AppendLocalNostrReaction,
-  ContactIdentityRowLike,
-  LocalNostrReaction,
-  UpdateLocalNostrReaction,
-} from "../../types/appTypes";
-import { resolveNostrChatIdentity } from "../../lib/contactIdentity";
 import type { Translate } from "../../i18n/index";
+import { resolveNostrChatIdentity } from "../../lib/contactIdentity";
+import type * as AT from "../../types/appTypes";
 import { browserReportsOffline } from "../../utils/browserState";
+import { makeLocalId } from "../../utils/validation";
 
-const isPubkey = Schema.is(Pubkey);
-const isRumorId = Schema.is(RumorId);
-const isEmoji = Schema.is(Emoji);
-
-interface SendReactionArgs {
-  emoji: string;
-  messageAuthorPubkey: string;
-  messageRumorId: string;
-  targetKind: TargetKind;
-}
-
-interface UseSendReactionParams<
-  TRoute extends { kind: string },
-  TContact extends ContactIdentityRowLike,
-> {
-  appendLocalNostrReaction: AppendLocalNostrReaction;
+const isEmoji = Schema.is(LS.Emoji);
+export const useSendReaction = (s: {
+  appendLocalNostrReaction: AT.AppendLocalNostrReaction;
   currentNsec: string | null;
-  reactionsByMessageId: ReadonlyMap<string, LocalNostrReaction[]>;
-  route: TRoute;
-  selectedContact: TContact | null;
-  setStatus: React.Dispatch<React.SetStateAction<string | null>>;
+  reactionsByMessageId: ReadonlyMap<string, AT.LocalNostrReaction[]>;
+  route: { kind: string };
+  selectedContact: AT.ContactIdentityRowLike | null;
+  setStatus: (status: string | null) => void;
   softDeleteLocalNostrReaction: (id: string) => void;
   t: Translate;
-  updateLocalNostrReaction: UpdateLocalNostrReaction;
-}
-
-export const useSendReaction = <
-  TRoute extends { kind: string },
-  TContact extends ContactIdentityRowLike,
->({
-  appendLocalNostrReaction,
-  currentNsec,
-  reactionsByMessageId,
-  route,
-  selectedContact,
-  setStatus,
-  softDeleteLocalNostrReaction,
-  t,
-  updateLocalNostrReaction,
-}: UseSendReactionParams<TRoute, TContact>) => {
-  const { enqueueOutbox, retractReaction: linkstrRetract } =
-    useLinkstrCommands();
-
-  return React.useCallback(
-    async (args: SendReactionArgs) => {
-      if (route.kind !== "chat") return;
-      if (!selectedContact) return;
-      if (!currentNsec) {
-        setStatus(t("profileMissingNpub"));
-        return;
+  updateLocalNostrReaction: AT.UpdateLocalNostrReaction;
+}) => {
+  const { enqueueOutbox, retractReaction } = useLinkstrCommands();
+  return async (a: {
+    emoji: string;
+    messageAuthorPubkey: string;
+    messageRumorId: string;
+    targetKind: LS.TargetKind;
+  }) => {
+    const { selectedContact: ct, t } = s;
+    if (s.route.kind !== "chat" || !ct) return;
+    if (!s.currentNsec) return s.setStatus(t("profileMissingNpub"));
+    const [rid, emoji, author] = [
+      a.messageRumorId.trim(),
+      a.emoji.trim(),
+      a.messageAuthorPubkey.trim(),
+    ];
+    if (!LS.isRumorId(rid) || !isEmoji(emoji) || !LS.isPubkey(author)) return;
+    const err = (m: string) => s.setStatus(`${t("errorPrefix")}: ${m}`);
+    try {
+      const id = await resolveNostrChatIdentity(s.currentNsec, ct);
+      if (!id || !LS.isPubkey(id.contactPubHex))
+        return s.setStatus(t("chatMissingContactNpub"));
+      const [offline, to] = [browserReportsOffline(), id.contactPubHex];
+      const all = s.reactionsByMessageId.get(rid) ?? [];
+      const mine = all.filter((r) => r.reactorPubkey.trim() === id.myPubHex);
+      if (mine.length) {
+        for (const r of mine) s.softDeleteLocalNostrReaction(r.id);
+        const [h, ...tl] = mine
+          .map((r) => r.wrapId.trim())
+          .filter(LS.isRumorId);
+        if (h !== undefined && !offline) {
+          const d = new LS.RetractionDraft({ to, reactionIds: [h, ...tl] });
+          if (Exit.isFailure(await retractReaction(d)))
+            s.setStatus(t("chatQueued"));
+        }
+        if (mine.some((r) => r.emoji.trim() === emoji)) return;
       }
-
-      const messageRumorId = args.messageRumorId.trim();
-      const emoji = args.emoji.trim();
-      const messageAuthorPubkey = args.messageAuthorPubkey.trim();
-      if (
-        !isRumorId(messageRumorId) ||
-        !isEmoji(emoji) ||
-        !isPubkey(messageAuthorPubkey)
-      ) {
-        return;
-      }
-
-      try {
-        const identity = await resolveNostrChatIdentity(
-          currentNsec,
-          selectedContact,
-        );
-        if (!identity || !isPubkey(identity.contactPubHex)) {
-          setStatus(t("chatMissingContactNpub"));
-          return;
-        }
-        const { contactPubHex, myPubHex } = identity;
-        const isOffline = browserReportsOffline();
-
-        // One reaction per user per message: replace mine, or toggle off on
-        // the same emoji. UX policy lives here, not in linkstr.
-        const myReactions = (
-          reactionsByMessageId.get(messageRumorId) ?? []
-        ).filter((reaction) => reaction.reactorPubkey.trim() === myPubHex);
-        const hasSameEmoji = myReactions.some(
-          (reaction) => reaction.emoji.trim() === emoji,
-        );
-
-        if (myReactions.length > 0) {
-          for (const reaction of myReactions) {
-            softDeleteLocalNostrReaction(reaction.id);
-          }
-          const [head, ...tail] = myReactions
-            .map((reaction) => reaction.wrapId.trim())
-            .filter(isRumorId);
-          if (head !== undefined && !isOffline) {
-            const exit = await linkstrRetract(
-              new RetractionDraft({
-                to: contactPubHex,
-                reactionIds: [head, ...tail],
-              }),
-            );
-            if (Exit.isFailure(exit)) setStatus(t("chatQueued"));
-          }
-          if (hasSameEmoji) return;
-        }
-
-        const clientId = ClientId.make(makeLocalId());
-        const pendingReactionId = appendLocalNostrReaction({
-          messageId: messageRumorId,
-          reactorPubkey: myPubHex,
-          emoji,
-          createdAtSec: Math.ceil(Date.now() / 1e3),
-          wrapId: `pending:${clientId}`,
-          clientId,
-          status: "pending",
-        }).id;
-        if (!pendingReactionId) throw new Error("failed to persist reaction");
-
-        const draft = new ReactionDraft({
-          to: contactPubHex,
-          target: messageRumorId,
-          targetKind: args.targetKind,
-          targetAuthor: messageAuthorPubkey,
-          emoji,
-          clientId,
-        });
-        const exit = await enqueueOutbox({
-          op: { _tag: "reaction", draft },
-          ref: OutboxRef.make(`reaction:${pendingReactionId}`),
-        });
-
-        if (Exit.isFailure(exit)) {
-          setStatus(`${t("errorPrefix")}: ${Cause.pretty(exit.cause)}`);
-          return;
-        }
-
-        updateLocalNostrReaction(pendingReactionId, {
-          wrapId: exit.value.rumorId,
-        });
-
-        if (isOffline) {
-          setStatus(t("chatQueued"));
-        }
-      } catch (e) {
-        setStatus(`${t("errorPrefix")}: ${String(e ?? "unknown")}`);
-      }
-    },
-    [
-      appendLocalNostrReaction,
-      currentNsec,
-      enqueueOutbox,
-      linkstrRetract,
-      reactionsByMessageId,
-      route.kind,
-      selectedContact,
-      setStatus,
-      softDeleteLocalNostrReaction,
-      t,
-      updateLocalNostrReaction,
-    ],
-  );
+      const cid = LS.ClientId.make(makeLocalId());
+      const pid = s.appendLocalNostrReaction({
+        messageId: rid,
+        reactorPubkey: id.myPubHex,
+        emoji,
+        createdAtSec: Math.ceil(Date.now() / 1e3),
+        wrapId: `pending:${cid}`,
+        clientId: cid,
+        status: "pending",
+      }).id;
+      if (!pid) throw new Error("failed to persist reaction");
+      const draft = new LS.ReactionDraft({
+        to,
+        target: rid,
+        targetKind: a.targetKind,
+        targetAuthor: author,
+        emoji,
+        clientId: cid,
+      });
+      const ref = LS.OutboxRef.make(`reaction:${pid}`);
+      const ex = await enqueueOutbox({ op: { _tag: "reaction", draft }, ref });
+      if (Exit.isFailure(ex)) return err(Cause.pretty(ex.cause));
+      s.updateLocalNostrReaction(pid, { wrapId: ex.value.rumorId });
+      if (offline) s.setStatus(t("chatQueued"));
+    } catch (e) {
+      err(String(e ?? "unknown"));
+    }
+  };
 };

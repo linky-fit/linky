@@ -13,16 +13,7 @@ export const DEFAULT_LIGHTNING_ADDRESS_DOMAIN = "linky.fit";
 const hash32 = (input: string): number => {
   let hash = 0x811c9dc5;
   for (let i = 0; i < input.length; i += 1) {
-    hash ^= input.charCodeAt(i);
-    // hash *= 16777619 (via shifts to stay in 32-bit)
-    hash =
-      (hash +
-        ((hash << 1) >>> 0) +
-        ((hash << 4) >>> 0) +
-        ((hash << 7) >>> 0) +
-        ((hash << 8) >>> 0) +
-        ((hash << 24) >>> 0)) >>
-      0;
+    hash = Math.imul(hash ^ input.charCodeAt(i), 0x01000193);
   }
   return hash >>> 0;
 };

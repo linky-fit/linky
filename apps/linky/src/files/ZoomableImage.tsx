@@ -6,7 +6,6 @@ export interface ZoomableImageProps {
   readonly label: string;
 }
 
-/** The viewer's image with the Vite app's zoom: pinch, wheel, double tap and drag. */
 export function ZoomableImage({ uri, label }: ZoomableImageProps) {
   const stage = useRef<HTMLDivElement | null>(null);
   const zoom = useImageZoom(stage, true);
@@ -29,7 +28,7 @@ export function ZoomableImage({ uri, label }: ZoomableImageProps) {
         src={uri}
         aria-label={label}
         draggable={false}
-        onClick={(event) => event.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
         style={{
           width: "100%",
           height: "100%",

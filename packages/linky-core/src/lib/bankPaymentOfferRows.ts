@@ -1,137 +1,96 @@
-import {
-  decodeBankPaymentOffer,
-  isBankPaymentOfferExpired,
-  isTerminalBankPaymentOfferStatus,
-  type BankPaymentOffer,
-  type BankPaymentOfferInfo,
-} from "@linky-fit/proxy-payment";
-import type { LocalNostrMessage } from "../types/appTypes";
-
-/** The chat row of an offer thread; `pubkey` is the offerer, not the author. */
+import * as PP from "@linky-fit/proxy-payment";
+import type { LocalNostrMessage as Msg } from "../types/appTypes";
 export const bankPaymentOfferMessageRow = (
-  offer: BankPaymentOffer,
+  o: PP.BankPaymentOffer,
   contactId: string,
-  myPubkey: string,
-): LocalNostrMessage => ({
-  ...(offer.clientId === null ? {} : { clientId: offer.clientId }),
+  myPk: string,
+): Msg => ({
+  ...(o.clientId === null ? {} : { clientId: o.clientId }),
   contactId,
-  content: offer.content,
-  createdAtSec: offer.createdAtSec,
-  direction: offer.offererPublicKey === myPubkey ? "out" : "in",
-  id: `bank-payment-offer:${contactId}:${offer.offerId}`,
+  content: o.content,
+  createdAtSec: o.createdAtSec,
+  direction: o.offererPublicKey === myPk ? "out" : "in",
+  id: `bank-payment-offer:${contactId}:${o.offerId}`,
   localOnly: true,
-  pubkey: offer.offererPublicKey,
-  rumorId: offer.snapshotId,
+  pubkey: o.offererPublicKey,
+  rumorId: o.snapshotId,
   status: "sent",
-  wrapId: offer.snapshotId,
+  wrapId: o.snapshotId,
 });
-
-export const compareBankPaymentOfferRows = (
-  a: LocalNostrMessage,
-  b: LocalNostrMessage,
-): number => a.createdAtSec - b.createdAtSec || a.id.localeCompare(b.id);
-
-// Persisted chat rows from older builds can carry the same offer snapshot;
-// every identity the two rows may share counts as a duplicate.
-export const getBankPaymentOfferMessageKeys = (
-  message: LocalNostrMessage,
-): string[] => {
-  const contactId = message.contactId.trim();
-  const offerId = decodeBankPaymentOffer(message.content)?.offerId;
-  const wrapId = message.wrapId.trim();
-  const clientId = (message.clientId ?? "").trim();
-  const id = message.id.trim();
+export const compareBankPaymentOfferRows = (a: Msg, b: Msg): number =>
+  a.createdAtSec - b.createdAtSec || a.id.localeCompare(b.id);
+const keys = (m: Msg): string[] => {
+  const cid = m.contactId.trim();
+  const oid = PP.decodeBankPaymentOffer(m.content)?.offerId;
+  const w = m.wrapId.trim();
+  const c = (m.clientId ?? "").trim();
+  const id = m.id.trim();
   return [
-    ...(offerId && contactId ? [`offer:${contactId}:${offerId}`] : []),
-    ...(wrapId ? [`wrap:${wrapId}`] : []),
-    ...(clientId ? [`client:${clientId}`] : []),
-    ...(id ? [`id:${id}`] : []),
+    ...(oid && cid ? [`o:${cid}:${oid}`] : []),
+    ...(w ? [`w:${w}`] : []),
+    ...(c ? [`c:${c}`] : []),
+    ...(id ? [`i:${id}`] : []),
   ];
 };
-
 export const mergeBankPaymentOffersIntoChatMessages = (
-  chatMessages: readonly LocalNostrMessage[],
-  offerMessages: readonly LocalNostrMessage[],
-): LocalNostrMessage[] => {
-  if (offerMessages.length === 0) return [...chatMessages];
-
-  const seenKeys = new Set(
-    chatMessages.flatMap(getBankPaymentOfferMessageKeys),
-  );
-  const merged = [...chatMessages];
-  for (const message of offerMessages) {
-    const keys = getBankPaymentOfferMessageKeys(message);
-    if (keys.some((key) => seenKeys.has(key))) continue;
-    merged.push(message);
-    for (const key of keys) seenKeys.add(key);
+  chat: readonly Msg[],
+  offers: readonly Msg[],
+): Msg[] => {
+  if (!offers.length) return [...chat];
+  const seen = new Set(chat.flatMap(keys));
+  const out = [...chat];
+  for (const m of offers) {
+    const ks = keys(m);
+    if (ks.some((k) => seen.has(k))) continue;
+    out.push(m);
+    for (const k of ks) seen.add(k);
   }
-  return merged.sort(compareBankPaymentOfferRows);
+  return out.sort(compareBankPaymentOfferRows);
 };
-
 export const mergeBankPaymentOffersIntoLastMessageByContactId = (
-  lastMessageByContactId: ReadonlyMap<string, LocalNostrMessage>,
-  offerMessages: readonly LocalNostrMessage[],
-): Map<string, LocalNostrMessage> => {
-  const merged = new Map(lastMessageByContactId);
-  for (const message of offerMessages) {
-    const current = merged.get(message.contactId);
-    if (!current || message.createdAtSec >= (current.createdAtSec || 0)) {
-      merged.set(message.contactId, message);
-    }
+  last: ReadonlyMap<string, Msg>,
+  offers: readonly Msg[],
+): Map<string, Msg> => {
+  const out = new Map(last);
+  for (const m of offers) {
+    const c = out.get(m.contactId);
+    if (!c || m.createdAtSec >= (c.createdAtSec || 0)) out.set(m.contactId, m);
   }
-  return merged;
+  return out;
 };
-
-interface ReceivedOffer {
-  createdAtSec: number;
-  info: BankPaymentOfferInfo;
-}
-
-// The payer never sees the bank QR, so the amount is how two offers show up
-// as the same payment.
-const isSamePayment = (a: BankPaymentOfferInfo, b: BankPaymentOfferInfo) =>
-  a.amountText === b.amountText && a.amountSat === b.amountSat;
-
-const isLive = ({ createdAtSec, info }: ReceivedOffer, nowSec: number) =>
-  !isTerminalBankPaymentOfferStatus(info.status) &&
-  !isBankPaymentOfferExpired(info, createdAtSec, nowSec);
-
-/**
- * The offer a payer's chat opens by itself: the newest live one still waiting
- * for an answer, unless the payer already answered, or saw the end of, another
- * offer of the same payment that was running when this one arrived.
- */
+type Rec = { at: number; info: PP.BankPaymentOfferInfo };
+const live = (o: Rec, now: number) =>
+  !PP.isTerminalBankPaymentOfferStatus(o.info.status) &&
+  !PP.isBankPaymentOfferExpired(o.info, o.at, now);
+const upd = (o: Rec) => o.info.statusUpdatedAtSec ?? o.at;
 export const bankPaymentOfferToOpen = (
-  rows: readonly LocalNostrMessage[],
+  rows: readonly Msg[],
   chatId: string,
   nowSec: number,
-  isMinimized: (offerId: string) => boolean,
+  isMin: (id: string) => boolean,
 ): string | null => {
-  const received = rows.flatMap((row): ReceivedOffer[] => {
+  const rec = rows.flatMap((r): Rec[] => {
     const info =
-      row.contactId.trim() === chatId && row.direction === "in"
-        ? decodeBankPaymentOffer(row.content)
+      r.contactId.trim() === chatId && r.direction === "in"
+        ? PP.decodeBankPaymentOffer(r.content)
         : null;
-    return info ? [{ createdAtSec: row.createdAtSec, info }] : [];
+    return info ? [{ at: r.createdAtSec, info }] : [];
   });
-  const updatedAtSec = ({ createdAtSec, info }: ReceivedOffer) =>
-    info.statusUpdatedAtSec ?? createdAtSec;
-
-  let newest: ReceivedOffer | null = null;
-  for (const offer of received) {
-    const { info } = offer;
-    if (info.status !== "offered" || !isLive(offer, nowSec)) continue;
-    if (isMinimized(info.offerId)) continue;
-    const arrivedAtSec = info.initiatedAtSec ?? offer.createdAtSec;
-    const overlapsAnsweredPayment = received.some(
-      (other) =>
-        other.info.offerId !== info.offerId &&
-        other.info.status !== "offered" &&
-        isSamePayment(other.info, info) &&
-        (isLive(other, nowSec) || updatedAtSec(other) >= arrivedAtSec),
+  let best: Rec | null = null;
+  for (const o of rec) {
+    const i = o.info;
+    if (i.status !== "offered" || !live(o, nowSec) || isMin(i.offerId))
+      continue;
+    const arr = i.initiatedAtSec ?? o.at;
+    const overlap = rec.some(
+      (x) =>
+        x.info.offerId !== i.offerId &&
+        x.info.status !== "offered" &&
+        x.info.amountText === i.amountText &&
+        x.info.amountSat === i.amountSat &&
+        (live(x, nowSec) || upd(x) >= arr),
     );
-    if (overlapsAnsweredPayment) continue;
-    if (!newest || updatedAtSec(offer) > updatedAtSec(newest)) newest = offer;
+    if (!overlap && (!best || upd(o) > upd(best))) best = o;
   }
-  return newest?.info.offerId ?? null;
+  return best?.info.offerId ?? null;
 };

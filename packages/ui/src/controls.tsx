@@ -1,19 +1,56 @@
 import type { ComponentRef, ReactNode, Ref } from "react";
-import { Slider, styled, useMedia, View } from "tamagui";
-import type { ColorTokens, GetProps } from "tamagui";
-import { busyControlLabel } from "./busy-label";
-import { Icon } from "./icons";
-import type { IconName, IconSize } from "./icons";
-import { Row, Stack, Text } from "./layout";
-import { Spinner } from "./spinner";
+import { ActivityIndicator } from "react-native";
+import {
+  Form as TamaguiForm,
+  getVariableValue,
+  isWeb,
+  Slider,
+  styled,
+  useFormContext,
+  useMedia,
+  useTheme,
+  View,
+  type ColorTokens,
+  type GetProps,
+} from "tamagui";
+import { Icon, type IconName, type IconSize } from "./icons";
+import { Circle, Row, Stack, Text } from "./layout";
+import {
+  busyControlLabel,
+  focusRing,
+  toneColors,
+  tooltipProps,
+} from "./styles";
+import {
+  border,
+  opacity,
+  shadow,
+  size as sizes,
+  space,
+  type Tone,
+} from "./tokens";
 import { useTourTarget } from "./tour-hooks";
-import { focusRing, toneColors, tooltipProps } from "./styles";
-import type { Tone } from "./tokens";
-import { border, opacity, shadow, size as sizes, space } from "./tokens";
+
+export interface SpinnerProps {
+  size?: "sm" | "lg" | undefined;
+  color?: ColorTokens | undefined;
+  accessibilityLabel?: string | undefined;
+}
+export function Spinner(p: SpinnerProps) {
+  const color = p.color ?? "$accent";
+  const themed = useTheme()[color.slice(1)];
+  return (
+    <ActivityIndicator
+      size={(p.size ?? "sm") === "sm" ? "small" : "large"}
+      color={themed ? getVariableValue(themed) : color}
+      role="progressbar"
+      aria-label={p.accessibilityLabel}
+    />
+  );
+}
 
 const PressableFrame = styled(View, {
   name: "Pressable",
-  // Unlike its default JSX element, a string element gets the native `disabled`, which also blocks keys and form submits.
   render: "button",
   role: "button",
   focusable: true,
@@ -25,7 +62,6 @@ const PressableFrame = styled(View, {
   padding: "$none",
   focusVisibleStyle: focusRing,
   disabledStyle: { opacity: opacity.disabled, cursor: "default" },
-  // Tamagui's disabled button ignores the pointer, which would hide its tooltip.
   pointerEvents: "auto",
 });
 
@@ -35,13 +71,10 @@ export type PressableProps = Omit<
 > & {
   ref?: Ref<ComponentRef<typeof PressableFrame>> | undefined;
   disabled?: boolean | undefined;
-  /** Button HTML type on the web, e.g. `"submit"` inside a form. */
   type?: "button" | "submit" | "reset" | undefined;
-  /** A browser tooltip on the web; ignored on native. */
   tooltip?: string | undefined;
 };
 
-/** An unstyled, focusable press target; every pressable in the library builds on it. */
 export function Pressable({
   disabled,
   tooltip,
@@ -49,71 +82,53 @@ export function Pressable({
   onPressIn,
   onPressOut,
   onLongPress,
-  ...props
+  ...rest
 }: PressableProps) {
+  const off = Boolean(disabled);
   return (
     <PressableFrame
       type="button"
-      disabled={Boolean(disabled)}
+      disabled={off}
       aria-disabled={disabled || undefined}
-      onPress={disabled ? undefined : onPress}
-      onPressIn={disabled ? undefined : onPressIn}
-      onPressOut={disabled ? undefined : onPressOut}
-      onLongPress={disabled ? undefined : onLongPress}
+      onPress={off ? undefined : onPress}
+      onPressIn={off ? undefined : onPressIn}
+      onPressOut={off ? undefined : onPressOut}
+      onLongPress={off ? undefined : onLongPress}
       {...tooltipProps(tooltip)}
-      {...props}
+      {...rest}
     />
   );
 }
 
-/** A labelled callback, rendered as a button by the component that takes it. */
 export interface LabeledAction {
   label: string;
   onPress: () => void;
 }
 
-const buttonVariants = {
-  primary: {
-    background: "$accent",
-    hover: "$accentHover",
-    press: "$accentPress",
-    color: "$onAccent",
-  },
-  secondary: {
-    background: "$surfaceRaised",
-    hover: "$backgroundPress",
-    press: "$backgroundPress",
-    color: "$color",
-  },
-  ghost: {
-    background: "$transparent",
-    hover: "$neutralSoft",
-    press: "$neutralSoft",
-    color: "$colorSubtle",
-  },
-  accent: {
-    background: "$accentSoft",
-    hover: "$accentSoft",
-    press: "$accentSoft",
-    color: "$accentText",
-  },
-  danger: {
-    background: "$danger",
-    hover: "$danger",
-    press: "$danger",
-    color: "$onDanger",
-  },
-} satisfies Record<
-  string,
-  {
-    background: ColorTokens;
-    hover: ColorTokens;
-    press: ColorTokens;
-    color: ColorTokens;
-  }
->;
+const bv = (
+  background: ColorTokens,
+  color: ColorTokens,
+  hover: ColorTokens = background,
+  press: ColorTokens = hover,
+) => ({ background, color, hover, press });
 
+const buttonVariants = {
+  primary: bv("$accent", "$onAccent", "$accentHover", "$accentPress"),
+  secondary: bv("$surfaceRaised", "$color", "$backgroundPress"),
+  ghost: bv("$transparent", "$colorSubtle", "$neutralSoft"),
+  accent: bv("$accentSoft", "$accentText"),
+  danger: bv("$danger", "$onDanger"),
+};
 export type ButtonVariant = keyof typeof buttonVariants;
+
+const btnSurface = (v: ButtonVariant) => {
+  const c = buttonVariants[v];
+  return {
+    backgroundColor: c.background,
+    hoverStyle: { backgroundColor: c.hover },
+    pressStyle: { backgroundColor: c.press, opacity: opacity.dimmed },
+  };
+};
 
 export interface ButtonProps extends Omit<
   PressableProps,
@@ -124,7 +139,6 @@ export interface ButtonProps extends Omit<
   size?: "sm" | "md" | undefined;
   icon?: IconName | undefined;
   loading?: boolean | undefined;
-  /** Runs on a press while `disabled` (not while loading), e.g. to point at the fields a form still needs. */
   onDisabledPress?: (() => void) | undefined;
 }
 
@@ -136,14 +150,11 @@ export function Button({
   loading = false,
   disabled,
   onDisabledPress,
-  onPress,
-  ...props
+  ...rest
 }: ButtonProps) {
-  const colors = buttonVariants[variant];
-  const small = size === "sm";
-  const explainsDisabled =
-    Boolean(disabled) && !loading && onDisabledPress !== undefined;
-  const button = (
+  const { color } = buttonVariants[variant];
+  const sm = size === "sm";
+  const btn = (
     <Pressable
       {...(variant === "primary"
         ? {
@@ -152,29 +163,26 @@ export function Button({
         : {})}
       justifyContent="center"
       gap="$sm"
-      minHeight={small ? "$controlSm" : "$control"}
-      paddingHorizontal={small ? "$md" : "$lg"}
-      paddingVertical={small ? "$xs" : "$md"}
-      borderRadius={small ? "$pill" : "$control"}
-      backgroundColor={colors.background}
-      hoverStyle={{ backgroundColor: colors.hover }}
-      pressStyle={{ backgroundColor: colors.press, opacity: opacity.dimmed }}
+      minHeight={sm ? "$controlSm" : "$control"}
+      paddingHorizontal={sm ? "$md" : "$lg"}
+      paddingVertical={sm ? "$xs" : "$md"}
+      borderRadius={sm ? "$pill" : "$control"}
+      {...btnSurface(variant)}
       disabled={disabled || loading}
       aria-busy={loading}
       {...busyControlLabel(children)}
-      onPress={onPress}
-      {...props}
+      {...rest}
     >
       {loading ? (
-        <Spinner color={colors.color} />
+        <Spinner color={color} />
       ) : icon ? (
-        <Icon name={icon} color={colors.color} />
+        <Icon name={icon} color={color} />
       ) : null}
       {typeof children === "string" || typeof children === "number" ? (
         <Text
-          variant={small ? "caption" : "label"}
+          variant={sm ? "caption" : "label"}
           bold
-          color={colors.color}
+          color={color}
           textAlign="center"
           numberOfLines={1}
         >
@@ -185,23 +193,34 @@ export function Button({
       )}
     </Pressable>
   );
-  if (!explainsDisabled) return button;
-  // A natively disabled button swallows the press (and Tamagui drops it for
-  // `aria-disabled` too), so a transparent, unfocusable layer over the button
-  // takes it. Assistive tech keeps seeing the disabled button underneath.
+  if (!disabled || loading || !onDisabledPress) return btn;
   return (
     <Stack position="relative" gap="$none">
-      {button}
+      {btn}
       <Stack
         position="absolute"
-        top={0}
-        right={0}
-        bottom={0}
-        left={0}
+        inset={0}
         aria-hidden
         onPress={onDisabledPress}
       />
     </Stack>
+  );
+}
+
+export const Form = styled(TamaguiForm, {
+  name: "Form",
+  gap: "$md",
+  minWidth: 0,
+});
+export type FormProps = GetProps<typeof Form>;
+export type SubmitButtonProps = Omit<ButtonProps, "onPress" | "type">;
+export function SubmitButton(props: SubmitButtonProps) {
+  const { onSubmit } = useFormContext();
+  return (
+    <Button
+      {...props}
+      {...(isWeb ? { type: "submit" } : { onPress: onSubmit })}
+    />
   );
 }
 
@@ -212,23 +231,20 @@ export interface IconButtonProps extends Omit<
   icon: IconName;
   accessibilityLabel: string;
   size?: "sm" | "md" | "lg" | undefined;
-  /** Shows a dot in the corner, e.g. for activity waiting behind the button; name it in `accessibilityLabel`. */
   indicator?: Tone | undefined;
-  /** Takes touches across a `$control` square without growing the layout; only for a button with no tappable neighbour within 6px, e.g. a lone field action. */
   fullTouchTarget?: boolean | undefined;
 }
-
-const iconButtonSizes = {
+const iconBtnSizes = {
   sm: {
     box: "$controlSm",
     icon: "sm",
-    touchInset: (sizes.controlSm - sizes.control) / 2,
+    inset: (sizes.controlSm - sizes.control) / 2,
   },
-  md: { box: "$control", icon: "md", touchInset: 0 },
-  lg: { box: "$controlLg", icon: "lg", touchInset: 0 },
+  md: { box: "$control", icon: "md", inset: 0 },
+  lg: { box: "$controlLg", icon: "lg", inset: 0 },
 } as const satisfies Record<
   string,
-  { box: `$${string}`; icon: IconSize; touchInset: number }
+  { box: `$${string}`; icon: IconSize; inset: number }
 >;
 
 export function IconButton({
@@ -240,11 +256,10 @@ export function IconButton({
   disabled,
   indicator,
   fullTouchTarget = false,
-  ...props
+  ...rest
 }: IconButtonProps) {
-  const colors = buttonVariants[variant];
-  const { box, icon: iconSize, touchInset } = iconButtonSizes[size];
-  const color = variant === "ghost" ? "$color" : colors.color;
+  const { box, icon: iconSize, inset } = iconBtnSizes[size];
+  const color = variant === "ghost" ? "$color" : buttonVariants[variant].color;
   return (
     <Pressable
       aria-label={accessibilityLabel}
@@ -254,12 +269,10 @@ export function IconButton({
       height={box}
       flexShrink={0}
       borderRadius="$pill"
-      backgroundColor={colors.background}
-      hoverStyle={{ backgroundColor: colors.hover }}
-      pressStyle={{ backgroundColor: colors.press, opacity: opacity.dimmed }}
+      {...btnSurface(variant)}
       disabled={disabled || loading}
       aria-busy={loading}
-      {...props}
+      {...rest}
     >
       {loading ? (
         <Spinner color={color} />
@@ -267,41 +280,25 @@ export function IconButton({
         <Icon name={icon} size={iconSize} color={color} />
       )}
       {indicator ? <IndicatorDot tone={indicator} /> : null}
-      {fullTouchTarget && touchInset < 0 ? (
-        <View
-          position="absolute"
-          top={touchInset}
-          right={touchInset}
-          bottom={touchInset}
-          left={touchInset}
-          aria-hidden
-        />
+      {fullTouchTarget && inset < 0 ? (
+        <View position="absolute" inset={inset} aria-hidden />
       ) : null}
     </Pressable>
   );
 }
 
-/** A status dot in a control's corner, cut out of the page by a ring of page fill. */
-export function IndicatorDot({ tone }: { tone: Tone }) {
-  return (
-    <View
-      position="absolute"
-      top={-border.emphasis}
-      right={-border.emphasis}
-      padding={border.emphasis}
-      borderRadius="$pill"
-      backgroundColor="$background"
-      aria-hidden
-    >
-      <View
-        width="$dot"
-        height="$dot"
-        borderRadius="$pill"
-        backgroundColor={toneColors[tone].solid}
-      />
-    </View>
-  );
-}
+export const IndicatorDot = ({ tone }: { tone: Tone }) => (
+  <Circle
+    position="absolute"
+    top={-border.emphasis}
+    right={-border.emphasis}
+    padding={border.emphasis}
+    backgroundColor="$background"
+    aria-hidden
+  >
+    <Circle size="$dot" backgroundColor={toneColors[tone].solid} />
+  </Circle>
+);
 
 export interface SwitchProps {
   accessibilityLabel: string;
@@ -309,38 +306,24 @@ export interface SwitchProps {
   onValueChange: (value: boolean) => void;
   disabled?: boolean | undefined;
 }
-
-export function Switch({
-  accessibilityLabel,
-  value,
-  onValueChange,
-  disabled,
-}: SwitchProps) {
-  return (
-    <Pressable
-      role="switch"
-      aria-checked={value}
-      aria-label={accessibilityLabel}
-      disabled={disabled}
-      onPress={() => onValueChange(!value)}
-      width="$control"
-      height="$iconLg"
-      flexShrink={0}
-      paddingHorizontal="$xxs"
-      borderRadius="$pill"
-      justifyContent={value ? "flex-end" : "flex-start"}
-      backgroundColor={value ? "$accent" : "$neutral"}
-    >
-      <View
-        width="$icon"
-        height="$icon"
-        borderRadius="$pill"
-        backgroundColor="$knob"
-        boxShadow={shadow.raised}
-      />
-    </Pressable>
-  );
-}
+export const Switch = (p: SwitchProps) => (
+  <Pressable
+    role="switch"
+    aria-checked={p.value}
+    aria-label={p.accessibilityLabel}
+    disabled={p.disabled}
+    onPress={() => p.onValueChange(!p.value)}
+    width="$control"
+    height="$iconLg"
+    flexShrink={0}
+    paddingHorizontal="$xxs"
+    borderRadius="$pill"
+    justifyContent={p.value ? "flex-end" : "flex-start"}
+    backgroundColor={p.value ? "$accent" : "$neutral"}
+  >
+    <Circle size="$icon" backgroundColor="$knob" boxShadow={shadow.raised} />
+  </Pressable>
+);
 
 export interface ChipProps {
   label: string;
@@ -348,37 +331,28 @@ export interface ChipProps {
   onPress: () => void;
   disabled?: boolean | undefined;
   accessibilityLabel?: string | undefined;
-  /** Ends the chip with a cross and makes its press remove it, e.g. an applied filter. */
   removable?: boolean | undefined;
 }
-
-/** A selectable pill: filters, reactions and choices. */
-export function Chip({
-  label,
-  selected = false,
-  onPress,
-  disabled,
-  accessibilityLabel,
-  removable = false,
-}: ChipProps) {
-  const color = selected ? "$accentText" : "$colorSubtle";
+export function Chip(p: ChipProps) {
+  const sel = Boolean(p.selected);
+  const color = sel ? "$accentText" : "$colorSubtle";
   return (
     <Pressable
-      aria-pressed={removable ? undefined : selected}
-      aria-label={accessibilityLabel}
-      onPress={onPress}
-      disabled={disabled}
+      aria-pressed={p.removable ? undefined : sel}
+      aria-label={p.accessibilityLabel}
+      onPress={p.onPress}
+      disabled={p.disabled}
       gap="$xs"
       minHeight="$controlSm"
       paddingHorizontal="$md"
       borderRadius="$pill"
-      backgroundColor={selected ? "$accentSoft" : "$neutralSoft"}
+      backgroundColor={sel ? "$accentSoft" : "$neutralSoft"}
       hoverStyle={{ opacity: opacity.dimmed }}
     >
       <Text variant="caption" bold color={color} numberOfLines={1}>
-        {label}
+        {p.label}
       </Text>
-      {removable ? <Icon name="X" size="sm" color={color} /> : null}
+      {p.removable ? <Icon name="X" size="sm" color={color} /> : null}
     </Pressable>
   );
 }
@@ -388,100 +362,88 @@ export interface OptionTileProps extends Omit<
   "children" | "icon"
 > {
   label: string;
-  /** A large icon above the label; use `leading` for anything else, e.g. an avatar. */
   icon?: IconName | undefined;
   leading?: ReactNode;
-  /** Makes the tile a toggle announced as pressed or not; leave it out for an action tile. */
   selected?: boolean | undefined;
-  /** Shown below the label, e.g. a caption. */
   children?: ReactNode;
 }
-
-/** A tile with a picture above a short label, for a choice in a row or grid or for an action. */
-export function OptionTile({
+export const OptionTile = ({
   label,
   icon,
   leading,
   selected,
   children,
-  ...props
-}: OptionTileProps) {
-  return (
-    <Pressable
-      aria-pressed={selected}
-      flexDirection="column"
-      justifyContent="center"
-      gap="$xs"
-      paddingVertical="$md"
-      paddingHorizontal="$sm"
-      borderRadius="$card"
-      backgroundColor={selected ? "$accentSoft" : "$surface"}
-      hoverStyle={{ opacity: opacity.dimmed }}
-      {...props}
-    >
-      {icon ? <Icon name={icon} size="lg" /> : leading}
-      <Text variant="caption" bold textAlign="center" numberOfLines={2}>
-        {label}
-      </Text>
-      {children}
-    </Pressable>
-  );
-}
+  ...rest
+}: OptionTileProps) => (
+  <Pressable
+    aria-pressed={selected}
+    flexDirection="column"
+    justifyContent="center"
+    gap="$xs"
+    paddingVertical="$md"
+    paddingHorizontal="$sm"
+    borderRadius="$card"
+    backgroundColor={selected ? "$accentSoft" : "$surface"}
+    hoverStyle={{ opacity: opacity.dimmed }}
+    {...rest}
+  >
+    {icon ? <Icon name={icon} size="lg" /> : leading}
+    <Text variant="caption" bold textAlign="center" numberOfLines={2}>
+      {label}
+    </Text>
+    {children}
+  </Pressable>
+);
 
 export interface SegmentedOption<T extends string> {
   value: T;
   label: string;
   disabled?: boolean | undefined;
 }
-
 export interface SegmentedControlProps<T extends string> {
   accessibilityLabel: string;
   value: T;
   options: readonly SegmentedOption<T>[];
   onValueChange: (value: T) => void;
 }
-
-export function SegmentedControl<T extends string>({
-  accessibilityLabel,
-  value,
-  options,
-  onValueChange,
-}: SegmentedControlProps<T>) {
+export function SegmentedControl<T extends string>(
+  p: SegmentedControlProps<T>,
+) {
   return (
     <Row
       role="radiogroup"
-      aria-label={accessibilityLabel}
+      aria-label={p.accessibilityLabel}
       alignItems="stretch"
       gap="$xs"
       padding="$xs"
       borderRadius="$pill"
       backgroundColor="$neutralSoft"
     >
-      {options.map((option) => {
-        const selected = option.value === value;
+      {p.options.map((o) => {
+        const sel = o.value === p.value;
         return (
           <Pressable
-            key={option.value}
+            key={o.value}
             role="radio"
-            aria-checked={selected}
-            disabled={option.disabled}
-            onPress={() => onValueChange(option.value)}
+            aria-checked={sel}
+            disabled={o.disabled}
+            onPress={() => p.onValueChange(o.value)}
             flex={1}
             justifyContent="center"
             minHeight="$controlSm"
             paddingHorizontal="$md"
             paddingVertical="$xs"
             borderRadius="$pill"
-            backgroundColor={selected ? "$accent" : "$transparent"}
+            backgroundColor={sel ? "$accent" : "$transparent"}
           >
             <Text
               variant="caption"
               bold
-              color={selected ? "$onAccent" : "$colorSubtle"}
+              color={sel ? "$onAccent" : "$colorSubtle"}
               textAlign="center"
               numberOfLines={2}
             >
-              {option.label}
+              {o.label}
             </Text>
           </Pressable>
         );
@@ -502,37 +464,39 @@ export interface StepperProps {
   increaseLabel: string;
   disabled?: boolean | undefined;
 }
-
-export function Stepper({
-  accessibilityLabel,
-  value,
-  valueText,
-  min,
-  max,
-  step = 1,
-  onValueChange,
-  decreaseLabel,
-  increaseLabel,
-  disabled,
-}: StepperProps) {
+export function Stepper(p: StepperProps) {
+  const step = p.step ?? 1;
+  const btn = (
+    icon: "Minus" | "Plus",
+    label: string,
+    atLimit: boolean,
+    next: number,
+  ) => (
+    <IconButton
+      icon={icon}
+      accessibilityLabel={label}
+      size="sm"
+      variant="secondary"
+      disabled={p.disabled || atLimit}
+      onPress={() => p.onValueChange(next)}
+    />
+  );
   return (
     <Row
       role="group"
-      aria-label={accessibilityLabel}
+      aria-label={p.accessibilityLabel}
       alignSelf="flex-start"
       gap="$xs"
       padding="$xxs"
       borderRadius="$pill"
       backgroundColor="$neutralSoft"
     >
-      <IconButton
-        icon="Minus"
-        accessibilityLabel={decreaseLabel}
-        size="sm"
-        variant="secondary"
-        disabled={disabled || value <= min}
-        onPress={() => onValueChange(Math.max(min, value - step))}
-      />
+      {btn(
+        "Minus",
+        p.decreaseLabel,
+        p.value <= p.min,
+        Math.max(p.min, p.value - step),
+      )}
       <Text
         variant="label"
         bold
@@ -540,16 +504,14 @@ export function Stepper({
         textAlign="center"
         aria-live="polite"
       >
-        {valueText ?? value}
+        {p.valueText ?? p.value}
       </Text>
-      <IconButton
-        icon="Plus"
-        accessibilityLabel={increaseLabel}
-        size="sm"
-        variant="secondary"
-        disabled={disabled || value >= max}
-        onPress={() => onValueChange(Math.min(max, value + step))}
-      />
+      {btn(
+        "Plus",
+        p.increaseLabel,
+        p.value >= p.max,
+        Math.min(p.max, p.value + step),
+      )}
     </Row>
   );
 }
@@ -563,112 +525,88 @@ export interface SliderFieldProps {
   onValueChange: (value: number) => void;
   disabled?: boolean | undefined;
 }
-
-export function SliderField({
-  label,
-  value,
-  min,
-  max,
-  step = 1,
-  onValueChange,
-  disabled = false,
-}: SliderFieldProps) {
-  return (
-    <Stack gap="$sm" opacity={disabled ? opacity.disabled : undefined}>
-      <Text variant="label" color="$colorSubtle">
-        {label}
-      </Text>
-      <Slider
-        value={[value]}
-        min={min}
-        max={max}
-        step={step}
-        disabled={disabled}
-        onValueChange={([next]) => {
-          if (next !== undefined) onValueChange(next);
-        }}
-        height="$iconLg"
+export const SliderField = (p: SliderFieldProps) => (
+  <Stack gap="$sm" opacity={p.disabled ? opacity.disabled : undefined}>
+    <Text variant="label" color="$colorSubtle">
+      {p.label}
+    </Text>
+    <Slider
+      value={[p.value]}
+      min={p.min}
+      max={p.max}
+      step={p.step ?? 1}
+      disabled={Boolean(p.disabled)}
+      onValueChange={([n]) => {
+        if (n !== undefined) p.onValueChange(n);
+      }}
+      height="$iconLg"
+    >
+      <Slider.Track
+        height="$track"
+        marginTop={(sizes.iconLg - sizes.track) / 2}
+        borderRadius="$pill"
+        backgroundColor="$neutralSoft"
       >
-        <Slider.Track
-          height="$track"
-          marginTop={(sizes.iconLg - sizes.track) / 2}
-          borderRadius="$pill"
-          backgroundColor="$neutralSoft"
-        >
-          <Slider.TrackActive backgroundColor="$accent" />
-        </Slider.Track>
-        <Slider.Thumb
-          unstyled
-          index={0}
-          size="$icon"
-          circular
-          position="absolute"
-          aria-label={label}
-          backgroundColor="$accent"
-          hoverStyle={{ backgroundColor: "$accentHover" }}
-          pressStyle={{ backgroundColor: "$accentPress" }}
-          focusVisibleStyle={focusRing}
-        />
-      </Slider>
-    </Stack>
-  );
-}
+        <Slider.TrackActive backgroundColor="$accent" />
+      </Slider.Track>
+      <Slider.Thumb
+        unstyled
+        index={0}
+        size="$icon"
+        circular
+        position="absolute"
+        aria-label={p.label}
+        backgroundColor="$accent"
+        hoverStyle={{ backgroundColor: "$accentHover" }}
+        pressStyle={{ backgroundColor: "$accentPress" }}
+        focusVisibleStyle={focusRing}
+      />
+    </Slider>
+  </Stack>
+);
 
 export interface FloatingActionButtonProps {
   icon: IconName;
   label: string;
   onPress: () => void;
   testID?: string | undefined;
-  /** Registers the button as this tour target. */
   tourTarget?: string | undefined;
 }
-
-/**
- * A screen's main action in its bottom corner: a round icon on phones, a
- * labelled pill on wide screens. The parent is the positioned frame, and its
- * scrolling content keeps `floatingActionButtonClearance` free at the end.
- */
-export function FloatingActionButton({
-  icon,
-  label,
-  onPress,
-  testID,
-  tourTarget,
-}: FloatingActionButtonProps) {
+export function FloatingActionButton(p: FloatingActionButtonProps) {
   const { wide } = useMedia();
+  const off = wide ? "$xxl" : "$xl";
   return (
     <Stack
-      ref={useTourTarget(tourTarget)}
+      ref={useTourTarget(p.tourTarget)}
       position="absolute"
-      right={wide ? "$xxl" : "$xl"}
-      bottom={wide ? "$xxl" : "$xl"}
+      right={off}
+      bottom={off}
       zIndex="$sticky"
     >
       {wide ? (
         <Button
-          icon={icon}
+          icon={p.icon}
           borderRadius="$pill"
           boxShadow={shadow.raised}
-          onPress={onPress}
-          testID={testID}
+          onPress={p.onPress}
+          testID={p.testID}
         >
-          {label}
+          {p.label}
         </Button>
       ) : (
         <IconButton
-          icon={icon}
-          accessibilityLabel={label}
+          icon={p.icon}
+          accessibilityLabel={p.label}
           variant="primary"
           size="lg"
           boxShadow={shadow.raised}
-          onPress={onPress}
-          testID={testID}
-          tooltip={label}
+          onPress={p.onPress}
+          testID={p.testID}
+          tooltip={p.label}
         />
       )}
     </Stack>
   );
 }
 
-/** Room a scrolling body keeps free below its content for a `FloatingActionButton`. */
 export const floatingActionButtonClearance = sizes.controlLg + space.xxxl;

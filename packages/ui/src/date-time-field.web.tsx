@@ -3,38 +3,26 @@ import { TextField } from "./fields";
 import type { DateTimeFieldProps } from "./date-time-field";
 
 export function DateTimeField({
-  label,
   mode = "datetime",
-  value,
-  onChangeText,
-  min,
-  placeholder,
   clearLabel,
-  hint,
-  error,
-  testID,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- iOS-only prop
+  confirmLabel,
+  ...props
 }: DateTimeFieldProps) {
   return (
     <TextField
       type={mode === "date" ? "date" : "datetime-local"}
       trailing={
-        clearLabel && value ? (
+        clearLabel && props.value ? (
           <IconButton
             size="sm"
             icon="X"
             accessibilityLabel={clearLabel}
-            onPress={() => onChangeText("")}
+            onPress={() => props.onChangeText("")}
           />
         ) : undefined
       }
-      label={label}
-      value={value}
-      onChangeText={onChangeText}
-      min={min}
-      placeholder={placeholder}
-      hint={hint}
-      error={error}
-      testID={testID}
+      {...props}
     />
   );
 }

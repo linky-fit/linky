@@ -1,55 +1,43 @@
-import { useState } from "react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Anchor, Image, ScrollView, useMedia, View } from "tamagui";
-import { busyControlLabel } from "./busy-label";
-import { IconButton, Pressable } from "./controls";
+import {
+  IconButton,
+  Pressable,
+  type LabeledAction,
+  type PressableProps,
+} from "./controls";
 import { TextField } from "./fields";
-import { keepInputFocus } from "./focus";
-import type { LabeledAction, PressableProps } from "./controls";
-import { toneColors } from "./styles";
-import { Icon } from "./icons";
-import type { IconName } from "./icons";
-import { Row, Stack, Text } from "./layout";
+import { Icon, type IconName } from "./icons";
+import { Caption, Center, Circle, Row, Stack, Text } from "./layout";
 import { Reveal } from "./reveal";
 import type { RevealProgress, RevealSunk } from "./reveal-props";
-import type { Tone } from "./tokens";
-import { border, space } from "./tokens";
+import { busyControlLabel, keepInputFocus, toneColors } from "./styles";
+import { border, space, type Tone } from "./tokens";
 
-export function DaySeparator({ label }: { label: string }) {
-  return (
-    <Text
-      variant="caption"
-      bold
-      color="$colorMuted"
-      alignSelf="center"
-      flexShrink={0}
-      marginVertical="$sm"
-      paddingHorizontal="$md"
-      paddingVertical="$xs"
-      borderRadius="$pill"
-      overflow="hidden"
-      backgroundColor="$surface"
-    >
-      {label}
-    </Text>
-  );
-}
+export const DaySeparator = ({ label }: { label: string }) => (
+  <Caption
+    bold
+    alignSelf="center"
+    flexShrink={0}
+    marginVertical="$sm"
+    paddingHorizontal="$md"
+    paddingVertical="$xs"
+    borderRadius="$pill"
+    overflow="hidden"
+    backgroundColor="$surface"
+  >
+    {label}
+  </Caption>
+);
 
 export interface ReplyPreviewProps {
   author: string;
   body: string;
   onPress?: (() => void) | undefined;
-  /** Shows a close button; `label` is its accessibility label. */
   dismiss?: LabeledAction | undefined;
 }
-
-export function ReplyPreview({
-  author,
-  body,
-  onPress,
-  dismiss,
-}: ReplyPreviewProps) {
-  const Quote = onPress ? Pressable : Stack;
+export function ReplyPreview(p: ReplyPreviewProps) {
+  const Quote = p.onPress ? Pressable : Stack;
   return (
     <Row
       gap="$sm"
@@ -58,84 +46,58 @@ export function ReplyPreview({
       backgroundColor="$neutralSoft"
     >
       <Quote
-        onPress={onPress}
+        onPress={p.onPress}
         flex={1}
         alignItems="stretch"
         flexDirection="row"
         gap="$sm"
       >
-        <QuoteBar />
+        <View
+          width={border.emphasis}
+          alignSelf="stretch"
+          borderRadius="$pill"
+          backgroundColor="$accent"
+        />
         <Stack flex={1} gap="$xxs">
           <Text variant="caption" bold color="$accentText" numberOfLines={1}>
-            {author}
+            {p.author}
           </Text>
           <Text variant="caption" color="$colorSubtle" numberOfLines={2}>
-            {body}
+            {p.body}
           </Text>
         </Stack>
       </Quote>
-      {dismiss ? (
+      {p.dismiss ? (
         <IconButton
           icon="X"
-          accessibilityLabel={dismiss.label}
+          accessibilityLabel={p.dismiss.label}
           size="sm"
           onMouseDown={keepInputFocus}
-          onPress={dismiss.onPress}
+          onPress={p.dismiss.onPress}
         />
       ) : null}
     </Row>
   );
 }
 
-/** The bar beside quoted text, e.g. in a reply. */
-export function QuoteBar({ tone = "accent" }: { tone?: "accent" | "info" }) {
-  return (
-    <View
-      width={border.emphasis}
-      alignSelf="stretch"
-      borderRadius="$pill"
-      backgroundColor={tone === "accent" ? "$accent" : "$info"}
-    />
-  );
-}
-
 export interface MessageComposerMenu {
-  /** Names the + and the menu it opens. */
   label: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** `ComposerMenuItem`s. */
   items: ReactNode;
 }
-
 export interface MessageComposerFrameProps {
-  /** The text input with its send action inside, e.g. a `RichTextInput` with `trailing`. */
   children: ReactNode;
-  /** Shown above the input, e.g. a reply preview or attachments. */
   header?: ReactNode;
-  /** Optional UI-thread progress driving the header's opening reveal (e.g. synced with an Android keyboard animation). */
   headerOpenProgress?: RevealProgress | undefined;
-  /** Beside the input on wide screens and in a row below it on phones, e.g. payment actions; each action fills its share of the phone row. */
   actions?: ReactNode;
-  /** False hides `actions` while keeping them laid out to come back. */
   actionsShown?: boolean | undefined;
-  /** Native phones: the row of `actions` sinks instead of resizing, see `Reveal`'s `sunk`. */
   actionsSunk?: RevealSunk | undefined;
-  /** A + left of the input that opens its items above it, e.g. the actions moved out of the way of a draft. */
   menu?: MessageComposerMenu | undefined;
 }
-
-/** Sits flush under the message list, whose content pads the space above the composer, so messages scroll right up to its top edge. */
-export function MessageComposerFrame({
-  children,
-  header,
-  headerOpenProgress,
-  actions,
-  actionsShown = true,
-  actionsSunk,
-  menu,
-}: MessageComposerFrameProps) {
+export function MessageComposerFrame(p: MessageComposerFrameProps) {
   const { wide } = useMedia();
+  const { menu } = p;
   return (
     <Stack
       gap="$none"
@@ -144,17 +106,16 @@ export function MessageComposerFrame({
       backgroundColor="$background"
     >
       <Reveal
-        shown={Boolean(header)}
+        shown={Boolean(p.header)}
         axis="y"
-        openProgress={headerOpenProgress}
+        openProgress={p.headerOpenProgress}
       >
-        {header ? (
+        {p.header ? (
           <Stack gap="$sm" paddingBottom="$sm">
-            {header}
+            {p.header}
           </Stack>
         ) : null}
       </Reveal>
-      {/* Reversed so the menu, drawn above the input, follows the + in tab order. */}
       <Stack flexDirection="column-reverse" gap="$sm">
         <Stack
           gap="$none"
@@ -174,7 +135,6 @@ export function MessageComposerFrame({
                     variant="secondary"
                     accessibilityLabel={menu.label}
                     aria-expanded={menu.open}
-                    // Turned 45°, the + reads as the × that closes the menu.
                     rotate={menu.open ? "45deg" : "0deg"}
                     transition="base"
                     onMouseDown={keepInputFocus}
@@ -184,22 +144,22 @@ export function MessageComposerFrame({
               ) : null}
             </Reveal>
             <Stack flex={1} minWidth={0}>
-              {children}
+              {p.children}
             </Stack>
           </Row>
           <Reveal
             key={wide ? "beside" : "below"}
-            shown={Boolean(actions) && actionsShown}
+            shown={Boolean(p.actions) && (p.actionsShown ?? true)}
             axis={wide ? "x" : "y"}
-            sunk={wide ? undefined : actionsSunk}
+            sunk={wide ? undefined : p.actionsSunk}
           >
-            {actions ? (
+            {p.actions ? (
               <Row
                 gap="$sm"
                 paddingTop="$sm"
                 $wide={{ paddingTop: "$none", paddingLeft: "$sm" }}
               >
-                {actions}
+                {p.actions}
               </Row>
             ) : null}
           </Reveal>
@@ -232,15 +192,13 @@ export interface ComposerMenuItemProps extends Omit<
   icon: IconName;
   tone?: Tone | undefined;
 }
-
-/** One action in a `MessageComposerFrame` menu: a round icon badge over a short label. */
 export function ComposerMenuItem({
   label,
   icon,
   tone = "accent",
-  ...props
+  ...rest
 }: ComposerMenuItemProps) {
-  const colors = toneColors[tone];
+  const c = toneColors[tone];
   return (
     <Pressable
       flex={1}
@@ -251,18 +209,11 @@ export function ComposerMenuItem({
       borderRadius="$control"
       hoverStyle={{ backgroundColor: "$surfaceRaised" }}
       pressStyle={{ backgroundColor: "$backgroundPress" }}
-      {...props}
+      {...rest}
     >
-      <View
-        width="$controlLg"
-        height="$controlLg"
-        alignItems="center"
-        justifyContent="center"
-        borderRadius="$pill"
-        backgroundColor={colors.background}
-      >
-        <Icon name={icon} size="lg" color={colors.color} />
-      </View>
+      <Circle size="$controlLg" backgroundColor={c.background}>
+        <Icon name={icon} size="lg" color={c.color} />
+      </Circle>
       <Text variant="caption" textAlign="center" numberOfLines={1}>
         {label}
       </Text>
@@ -275,76 +226,63 @@ export interface LinkPreviewProps {
   site: string;
   description?: string | undefined;
   imageUri?: string | undefined;
-  /** The site's icon, shown before its name. */
   faviconUri?: string | undefined;
   href: string;
 }
-
-export function LinkPreview({
-  title,
-  site,
-  description,
-  imageUri,
-  faviconUri,
-  href,
-}: LinkPreviewProps) {
-  return (
-    <Anchor
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      textDecorationLine="none"
+export const LinkPreview = (p: LinkPreviewProps) => (
+  <Anchor
+    href={p.href}
+    target="_blank"
+    rel="noopener noreferrer"
+    textDecorationLine="none"
+  >
+    <Row
+      alignItems="flex-start"
+      gap="$sm"
+      padding="$sm"
+      borderRadius="$control"
+      backgroundColor="$surface"
     >
-      <Row
-        alignItems="flex-start"
-        gap="$sm"
-        padding="$sm"
-        borderRadius="$control"
-        backgroundColor="$surface"
-      >
-        {imageUri ? (
-          <Image
-            src={imageUri}
-            width="$avatar"
-            height="$avatar"
-            borderRadius="$sm"
-            objectFit="cover"
-            aria-hidden
-          />
-        ) : null}
-        <Stack flex={1} gap="$xxs">
-          <Row gap="$xs">
-            {faviconUri ? (
-              <Image
-                src={faviconUri}
-                width="$iconSm"
-                height="$iconSm"
-                borderRadius="$sm"
-                aria-hidden
-              />
-            ) : null}
-            <Text
-              variant="caption"
-              color="$accentText"
-              numberOfLines={1}
-              flexShrink={1}
-            >
-              {site}
-            </Text>
-          </Row>
-          <Text variant="label" numberOfLines={2}>
-            {title}
-          </Text>
-          {description ? (
-            <Text variant="caption" color="$colorMuted" numberOfLines={2}>
-              {description}
-            </Text>
+      {p.imageUri ? (
+        <Image
+          src={p.imageUri}
+          width="$avatar"
+          height="$avatar"
+          borderRadius="$sm"
+          objectFit="cover"
+          aria-hidden
+        />
+      ) : null}
+      <Stack flex={1} gap="$xxs">
+        <Row gap="$xs">
+          {p.faviconUri ? (
+            <Image
+              src={p.faviconUri}
+              width="$iconSm"
+              height="$iconSm"
+              borderRadius="$sm"
+              aria-hidden
+            />
           ) : null}
-        </Stack>
-      </Row>
-    </Anchor>
-  );
-}
+          <Text
+            variant="caption"
+            color="$accentText"
+            numberOfLines={1}
+            flexShrink={1}
+          >
+            {p.site}
+          </Text>
+        </Row>
+        <Text variant="label" numberOfLines={2}>
+          {p.title}
+        </Text>
+        {p.description ? (
+          <Caption numberOfLines={2}>{p.description}</Caption>
+        ) : null}
+      </Stack>
+    </Row>
+  </Anchor>
+);
 
 export interface FileAttachmentProps {
   name: string;
@@ -353,41 +291,28 @@ export interface FileAttachmentProps {
   onPress?: (() => void) | undefined;
   loading?: boolean | undefined;
 }
-
-export function FileAttachment({
-  name,
-  meta,
-  icon = "FileText",
-  onPress,
-  loading = false,
-}: FileAttachmentProps) {
-  return (
-    <Pressable
-      gap="$sm"
-      padding="$sm"
-      borderRadius="$control"
-      backgroundColor="$surface"
-      disabled={!onPress || loading}
-      aria-busy={loading}
-      {...busyControlLabel(name)}
-      onPress={onPress}
-    >
-      <View padding="$sm" borderRadius="$sm" backgroundColor="$accentSoft">
-        <Icon name={icon} color="$accentText" />
-      </View>
-      <Stack flex={1} gap="$xxs">
-        <Text variant="label" numberOfLines={1}>
-          {name}
-        </Text>
-        {meta ? (
-          <Text variant="caption" color="$colorMuted">
-            {meta}
-          </Text>
-        ) : null}
-      </Stack>
-    </Pressable>
-  );
-}
+export const FileAttachment = (p: FileAttachmentProps) => (
+  <Pressable
+    gap="$sm"
+    padding="$sm"
+    borderRadius="$control"
+    backgroundColor="$surface"
+    disabled={!p.onPress || Boolean(p.loading)}
+    aria-busy={Boolean(p.loading)}
+    {...busyControlLabel(p.name)}
+    onPress={p.onPress}
+  >
+    <View padding="$sm" borderRadius="$sm" backgroundColor="$accentSoft">
+      <Icon name={p.icon ?? "FileText"} color="$accentText" />
+    </View>
+    <Stack flex={1} gap="$xxs">
+      <Text variant="label" numberOfLines={1}>
+        {p.name}
+      </Text>
+      {p.meta ? <Caption>{p.meta}</Caption> : null}
+    </Stack>
+  </Pressable>
+);
 
 export interface ImageAttachmentProps {
   uri: string;
@@ -396,50 +321,39 @@ export interface ImageAttachmentProps {
   aspectRatio?: number | undefined;
   onPress?: (() => void) | undefined;
 }
-
-export function ImageAttachment(props: ImageAttachmentProps) {
-  return <ImageAttachmentContent key={props.uri} {...props} />;
-}
-
-function ImageAttachmentContent({
-  uri,
-  accessibilityLabel,
-  errorLabel,
-  aspectRatio = 4 / 3,
-  onPress,
-}: ImageAttachmentProps) {
-  const [state, setState] = useState<"loading" | "loaded" | "failed">(
-    "loading",
-  );
+export function ImageAttachment(p: ImageAttachmentProps) {
+  const [res, setRes] = useState<{
+    uri: string;
+    state: "loaded" | "failed";
+  } | null>(null);
+  const state = res?.uri === p.uri ? res.state : "loading";
   return (
     <Pressable
       width="100%"
-      aspectRatio={aspectRatio}
+      aspectRatio={p.aspectRatio ?? 4 / 3}
       justifyContent="center"
       overflow="hidden"
       borderRadius="$control"
       backgroundColor="$neutralSoft"
-      aria-label={accessibilityLabel}
+      aria-label={p.accessibilityLabel}
       aria-busy={state === "loading"}
-      disabled={!onPress || state !== "loaded"}
-      onPress={onPress}
+      disabled={!p.onPress || state !== "loaded"}
+      onPress={p.onPress}
     >
       {state === "failed" ? (
         <Stack alignItems="center" gap="$xs" padding="$lg">
           <Icon name="FileText" color="$colorMuted" />
-          <Text variant="caption" color="$colorMuted">
-            {errorLabel}
-          </Text>
+          <Caption>{p.errorLabel}</Caption>
         </Stack>
       ) : (
         <Image
-          src={uri}
+          src={p.uri}
           width="100%"
           height="100%"
           objectFit="cover"
           aria-hidden
-          onLoad={() => setState("loaded")}
-          onError={() => setState("failed")}
+          onLoad={() => setRes({ uri: p.uri, state: "loaded" })}
+          onError={() => setRes({ uri: p.uri, state: "failed" })}
         />
       )}
     </Pressable>
@@ -451,178 +365,143 @@ export interface AttachmentDraft {
   name: string;
   previewUri?: string | undefined;
 }
-
 export interface AttachmentTrayProps {
   accessibilityLabel: string;
   items: readonly AttachmentDraft[];
   removeLabel: (item: AttachmentDraft) => string;
   onRemove: (id: string) => void;
-  /** Shows an add button; `label` is its accessibility label. */
   add?: LabeledAction | undefined;
   disabled?: boolean | undefined;
 }
-
-export function AttachmentTray({
-  accessibilityLabel,
-  items,
-  removeLabel,
-  onRemove,
-  add,
-  disabled,
-}: AttachmentTrayProps) {
-  return (
-    <ScrollView
-      horizontal
-      role="group"
-      aria-label={accessibilityLabel}
-      contentContainerStyle={{ gap: space.sm }}
-      flexGrow={0}
-    >
-      {items.map((item) => (
-        <View
-          key={item.id}
-          position="relative"
-          width="$row"
-          height="$row"
-          borderRadius="$control"
-          overflow="hidden"
-          backgroundColor="$neutralSoft"
-          alignItems="center"
-          justifyContent="center"
-        >
-          {item.previewUri ? (
-            <Image
-              src={item.previewUri}
-              width="100%"
-              height="100%"
-              objectFit="cover"
-              aria-label={item.name}
-            />
-          ) : (
-            <Stack alignItems="center" gap="$xxs" paddingHorizontal="$xs">
-              <Icon name="FileText" color="$colorMuted" />
-              <Text variant="caption" color="$colorSubtle" numberOfLines={1}>
-                {item.name}
-              </Text>
-            </Stack>
-          )}
-          <View position="absolute" top="$xxs" right="$xxs">
-            <IconButton
-              icon="X"
-              accessibilityLabel={removeLabel(item)}
-              size="sm"
-              variant="secondary"
-              disabled={disabled}
-              onPress={() => onRemove(item.id)}
-            />
-          </View>
+export const AttachmentTray = (p: AttachmentTrayProps) => (
+  <ScrollView
+    horizontal
+    role="group"
+    aria-label={p.accessibilityLabel}
+    contentContainerStyle={{ gap: space.sm }}
+    flexGrow={0}
+  >
+    {p.items.map((item) => (
+      <Center
+        key={item.id}
+        position="relative"
+        width="$row"
+        height="$row"
+        borderRadius="$control"
+        overflow="hidden"
+        backgroundColor="$neutralSoft"
+      >
+        {item.previewUri ? (
+          <Image
+            src={item.previewUri}
+            width="100%"
+            height="100%"
+            objectFit="cover"
+            aria-label={item.name}
+          />
+        ) : (
+          <Stack alignItems="center" gap="$xxs" paddingHorizontal="$xs">
+            <Icon name="FileText" color="$colorMuted" />
+            <Text variant="caption" color="$colorSubtle" numberOfLines={1}>
+              {item.name}
+            </Text>
+          </Stack>
+        )}
+        <View position="absolute" top="$xxs" right="$xxs">
+          <IconButton
+            icon="X"
+            accessibilityLabel={p.removeLabel(item)}
+            size="sm"
+            variant="secondary"
+            disabled={p.disabled}
+            onPress={() => p.onRemove(item.id)}
+          />
         </View>
-      ))}
-      {add ? (
-        <Pressable
-          width="$row"
-          height="$row"
-          justifyContent="center"
-          borderRadius="$control"
-          borderWidth={border.hairline}
-          borderStyle="dashed"
-          borderColor="$borderColorHover"
-          aria-label={add.label}
-          disabled={disabled}
-          onPress={add.onPress}
-        >
-          <Icon name="Plus" color="$colorMuted" />
-        </Pressable>
-      ) : null}
-    </ScrollView>
-  );
-}
+      </Center>
+    ))}
+    {p.add ? (
+      <Pressable
+        width="$row"
+        height="$row"
+        justifyContent="center"
+        borderRadius="$control"
+        borderWidth={border.hairline}
+        borderStyle="dashed"
+        borderColor="$borderColorHover"
+        aria-label={p.add.label}
+        disabled={p.disabled}
+        onPress={p.add.onPress}
+      >
+        <Icon name="Plus" color="$colorMuted" />
+      </Pressable>
+    ) : null}
+  </ScrollView>
+);
 
 export interface EmojiPickerProps {
   accessibilityLabel: string;
   emojis: readonly string[];
   onSelect: (emoji: string) => void;
-  /** Shows a plus button after the emojis, e.g. to reveal the full set; `label` is its accessibility label. */
   more?: LabeledAction | undefined;
 }
-
-export function EmojiPicker({
-  accessibilityLabel,
-  emojis,
-  onSelect,
-  more,
-}: EmojiPickerProps) {
-  return (
-    <Row role="group" aria-label={accessibilityLabel} flexWrap="wrap" gap="$xs">
-      {emojis.map((emoji) => (
-        <Pressable
-          key={emoji}
-          aria-label={emoji}
-          width="$control"
-          height="$control"
-          justifyContent="center"
-          borderRadius="$pill"
-          hoverStyle={{ backgroundColor: "$neutralSoft" }}
-          onPress={() => onSelect(emoji)}
-        >
-          <Text variant="heading">{emoji}</Text>
-        </Pressable>
-      ))}
-      {more ? (
-        <Pressable
-          aria-label={more.label}
-          width="$control"
-          height="$control"
-          justifyContent="center"
-          borderRadius="$pill"
-          hoverStyle={{ backgroundColor: "$neutralSoft" }}
-          onPress={more.onPress}
-        >
-          <Icon name="Plus" color="$colorMuted" />
-        </Pressable>
-      ) : null}
-    </Row>
-  );
-}
+const emojiTile = {
+  width: "$control",
+  height: "$control",
+  justifyContent: "center",
+  borderRadius: "$pill",
+  hoverStyle: { backgroundColor: "$neutralSoft" },
+} as const;
+export const EmojiPicker = (p: EmojiPickerProps) => (
+  <Row role="group" aria-label={p.accessibilityLabel} flexWrap="wrap" gap="$xs">
+    {p.emojis.map((emoji) => (
+      <Pressable
+        key={emoji}
+        aria-label={emoji}
+        {...emojiTile}
+        onPress={() => p.onSelect(emoji)}
+      >
+        <Text variant="heading">{emoji}</Text>
+      </Pressable>
+    ))}
+    {p.more ? (
+      <Pressable
+        aria-label={p.more.label}
+        {...emojiTile}
+        onPress={p.more.onPress}
+      >
+        <Icon name="Plus" color="$colorMuted" />
+      </Pressable>
+    ) : null}
+  </Row>
+);
 
 export interface EmojiCatalogGroup {
   key: string;
-  /** Tab name, read by assistive tech; the tab shows `icon`. */
   label: string;
   icon: IconName;
   emojis: readonly string[];
 }
-
 export interface EmojiCatalogSearch {
-  /** The field's label and placeholder. */
   label: string;
   clearLabel: string;
-  /** Shown when `results` finds nothing. */
   emptyLabel: string;
-  /** The emojis matching a non-empty query, best first. */
   results: (query: string) => readonly string[];
 }
-
 export interface EmojiCatalogProps {
   accessibilityLabel: string;
   groups: readonly EmojiCatalogGroup[];
   onSelect: (emoji: string) => void;
-  /** A field above the tabs; while it holds a query, its results replace the tabs. */
   search?: EmojiCatalogSearch | undefined;
 }
-
-/** The full emoji set behind icon tabs, one group shown at a time; the grid scrolls within a fixed height. */
-export function EmojiCatalog({
-  accessibilityLabel,
-  groups,
-  onSelect,
-  search,
-}: EmojiCatalogProps) {
-  const [activeKey, setActiveKey] = useState(groups[0]?.key ?? "");
+export function EmojiCatalog(p: EmojiCatalogProps) {
+  const { search } = p;
+  const [activeKey, setActiveKey] = useState(p.groups[0]?.key ?? "");
   const [query, setQuery] = useState("");
-  const active = groups.find((group) => group.key === activeKey) ?? groups[0];
+  const active = p.groups.find((g) => g.key === activeKey) ?? p.groups[0];
   const searching = search !== undefined && query.trim() !== "";
-  const results = searching ? search.results(query) : [];
+  const shown = searching
+    ? { key: "search", label: search.label, emojis: search.results(query) }
+    : active;
   return (
     <Stack gap="$sm">
       {search ? (
@@ -647,48 +526,35 @@ export function EmojiCatalog({
           }
         />
       ) : null}
-      {searching ? (
-        results.length > 0 ? (
-          <ScrollView maxHeight="$qr" flexGrow={0}>
-            <EmojiPicker
-              accessibilityLabel={`${accessibilityLabel}: ${search.label}`}
-              emojis={results}
-              onSelect={onSelect}
+      {searching ? null : (
+        <Row role="tablist" gap="$xxs" justifyContent="space-between">
+          {p.groups.map((g) => (
+            <IconButton
+              key={g.key}
+              icon={g.icon}
+              accessibilityLabel={g.label}
+              size="sm"
+              variant={g.key === active?.key ? "secondary" : "ghost"}
+              role="tab"
+              aria-selected={g.key === active?.key}
+              onPress={() => setActiveKey(g.key)}
             />
-          </ScrollView>
-        ) : (
-          <Text color="$colorMuted" paddingVertical="$sm" textAlign="center">
-            {search.emptyLabel}
-          </Text>
-        )
-      ) : (
-        <>
-          <Row role="tablist" gap="$xxs" justifyContent="space-between">
-            {groups.map((group) => (
-              <IconButton
-                key={group.key}
-                icon={group.icon}
-                accessibilityLabel={group.label}
-                size="sm"
-                variant={group.key === active?.key ? "secondary" : "ghost"}
-                role="tab"
-                aria-selected={group.key === active?.key}
-                onPress={() => setActiveKey(group.key)}
-              />
-            ))}
-          </Row>
-          {active ? (
-            // Remounting on a tab change starts the grid at its top.
-            <ScrollView key={active.key} maxHeight="$qr" flexGrow={0}>
-              <EmojiPicker
-                accessibilityLabel={`${accessibilityLabel}: ${active.label}`}
-                emojis={active.emojis}
-                onSelect={onSelect}
-              />
-            </ScrollView>
-          ) : null}
-        </>
+          ))}
+        </Row>
       )}
+      {shown && shown.emojis.length > 0 ? (
+        <ScrollView key={shown.key} maxHeight="$qr" flexGrow={0}>
+          <EmojiPicker
+            accessibilityLabel={`${p.accessibilityLabel}: ${shown.label}`}
+            emojis={shown.emojis}
+            onSelect={p.onSelect}
+          />
+        </ScrollView>
+      ) : searching ? (
+        <Text color="$colorMuted" paddingVertical="$sm" textAlign="center">
+          {search.emptyLabel}
+        </Text>
+      ) : null}
     </Stack>
   );
 }

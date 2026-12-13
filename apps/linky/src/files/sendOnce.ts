@@ -3,10 +3,6 @@ import type { StagedFile } from "../platform/stagedFile";
 const sendingFiles = new Map<string, Promise<boolean>>();
 const sendingChats = new Map<string, Promise<boolean>>();
 
-/**
- * Sends `file` once: while its send runs, every other call gets the same
- * outcome instead of a second upload, from any screen that asks.
- */
 export const sendFileOnce = (
   file: StagedFile,
   send: (file: StagedFile) => Promise<boolean>,
@@ -18,12 +14,6 @@ export const sendFileOnce = (
   return sending;
 };
 
-/**
- * Sends a conversation's staged files in order, each once, removing each
- * as it is sent; it stops at the first that fails, which stays staged for
- * the user to send again or remove. A second call while one runs for the
- * same conversation waits for it instead of starting another pass.
- */
 export const sendStagedFiles = (
   chatId: string,
   files: ReadonlyArray<StagedFile>,

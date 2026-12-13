@@ -9,22 +9,22 @@ interface NativeDeepLinkScanText {
   text: string;
 }
 
-const NOSTR_SCHEME_PREFIX = /^nostr:(\/\/)?/i;
-const CASHU_SCHEME_PREFIX = /^cashu:(\/\/)?/i;
-const NOSTR_CONNECT_SCHEME_PREFIX = /^nostrconnect:/i;
+const NOSTR_SCHEME = /^nostr:(\/\/)?/i;
+const CASHU_SCHEME = /^cashu:(\/\/)?/i;
+const NOSTR_CONNECT_SCHEME = /^nostrconnect:/i;
 
-const normalizeCandidate = (value: string): string => {
-  return safeDecodeURIComponent(value).trim();
-};
+const decodeTrim = (value: string): string =>
+  safeDecodeURIComponent(value).trim();
 
 const normalizeStrictNpub = (value: string): string | null => {
   const normalized = normalizeNpubIdentifier(value);
-  if (!normalized) return null;
-  return /^npub1/i.test(normalized) ? normalized.toLowerCase() : null;
+  return normalized && /^npub1/i.test(normalized)
+    ? normalized.toLowerCase()
+    : null;
 };
 
 const normalizeStrictCashuToken = (value: string): string | null => {
-  const trimmed = normalizeCandidate(value);
+  const trimmed = decodeTrim(value);
   if (!trimmed) return null;
   const normalized = trimmed.replace(/^cashu/i, "cashu");
   return parseTokenText(normalized) ? normalized : null;
@@ -32,197 +32,132 @@ const normalizeStrictCashuToken = (value: string): string | null => {
 
 export const buildCashuDeepLink = (rawToken: string): string | null => {
   const token = normalizeStrictCashuToken(rawToken);
-  if (!token) return null;
-  return `cashu://${token}`;
+  return token ? `cashu://${token}` : null;
 };
 
-// Use the hash, never the query string, to keep tokens out of server logs and Referer headers.
+// Hash, never query string: keeps tokens out of server logs and Referer headers.
 export const buildCashuShareUrl = (rawToken: string): string | null => {
   const token = normalizeStrictCashuToken(rawToken);
-  if (!token) return null;
-  return `https://linky.fit/cashu/#${encodeURIComponent(token)}`;
+  return token ? `https://linky.fit/cashu/#${encodeURIComponent(token)}` : null;
 };
 
 const extractNpubFromCandidate = (value: string): string | null => {
-  const trimmed = normalizeCandidate(value);
+  const trimmed = decodeTrim(value);
   if (!trimmed) return null;
-
   const direct = normalizeStrictNpub(trimmed);
   if (direct) return direct;
-
-  const segments = trimmed
-    .split("/")
-    .map((segment) => normalizeCandidate(segment))
-    .filter(Boolean);
-
+  const segments = trimmed.split("/").map(decodeTrim).filter(Boolean);
   if (segments.length === 0) return null;
-
   const head = (segments[0] ?? "").toLowerCase();
-  if ((head === "contact" || head === "npub") && segments.length > 1) {
-    return normalizeStrictNpub(segments[1] ?? "");
-  }
-
-  return normalizeStrictNpub(segments[0] ?? "");
+  const target =
+    (head === "contact" || head === "npub") && segments[1]
+      ? segments[1]
+      : (segments[0] ?? "");
+  return normalizeStrictNpub(target);
 };
-
-interface DeepLinkLocation {
-  readonly host: string;
-  readonly segments: readonly string[];
-}
 
 const collectCandidatesFromUrl = (
   rawUrl: string,
   scheme: "cashu" | "nostr",
   schemePrefix: RegExp,
   queryKeys: readonly string[],
-  collectLocationCandidates: (location: DeepLinkLocation) => readonly string[],
+  fromLocation: (
+    host: string,
+    segments: readonly string[],
+  ) => readonly string[],
 ): string[] => {
   const candidates: string[] = [];
-
   try {
     const url = new URL(rawUrl);
-    if (url.protocol.toLowerCase() !== `${scheme}:`) {
-      return [];
-    }
-
+    if (url.protocol.toLowerCase() !== `${scheme}:`) return [];
     for (const key of queryKeys) {
-      const queryValue = normalizeCandidate(url.searchParams.get(key) ?? "");
-      if (queryValue) {
-        candidates.push(queryValue);
-      }
+      const value = decodeTrim(url.searchParams.get(key) ?? "");
+      if (value) candidates.push(value);
     }
-
-    const host = normalizeCandidate(url.host);
-    const segments = url.pathname
-      .split("/")
-      .map((segment) => normalizeCandidate(segment))
-      .filter(Boolean);
-
-    candidates.push(...collectLocationCandidates({ host, segments }));
+    const host = decodeTrim(url.host);
+    const segments = url.pathname.split("/").map(decodeTrim).filter(Boolean);
+    candidates.push(...fromLocation(host, segments));
   } catch {
-    // ignore invalid URL parsing and fall back to manual extraction below
+    // Fall back to manual extraction below for non-standard scheme URLs.
   }
-
-  const withoutScheme = rawUrl.replace(schemePrefix, "").trim();
-  if (withoutScheme) {
-    const manualPath = withoutScheme.split("?")[0]?.trim() ?? "";
-    if (manualPath) {
-      candidates.push(manualPath.replace(/^\/+/, ""));
-    }
-  }
-
+  const manual = rawUrl.replace(schemePrefix, "").trim().split("?")[0]?.trim();
+  if (manual) candidates.push(manual.replace(/^\/+/, ""));
   return candidates;
 };
 
-const collectNostrCandidatesFromUrl = (rawUrl: string): string[] =>
-  collectCandidatesFromUrl(
-    rawUrl,
-    "nostr",
-    NOSTR_SCHEME_PREFIX,
-    ["npub", "nostr", "uri"],
-    ({ host, segments }) => {
-      const candidates: string[] = [];
-      const lowerHost = host.toLowerCase();
-      const firstSegment = segments[0] ?? "";
-      const lowerFirstSegment = firstSegment.toLowerCase();
-
-      if (host) {
-        candidates.push(
-          (lowerHost === "contact" || lowerHost === "npub") && firstSegment
-            ? firstSegment
-            : host,
-        );
-      }
-
-      if (
-        (lowerFirstSegment === "contact" || lowerFirstSegment === "npub") &&
-        segments[1]
-      ) {
-        candidates.push(segments[1]);
-      } else if (
-        firstSegment &&
-        (!host || lowerHost === "contact" || lowerHost === "npub")
-      ) {
-        candidates.push(firstSegment);
-      }
-
-      return candidates;
-    },
-  );
-
-const collectCashuCandidatesFromUrl = (rawUrl: string): string[] =>
-  collectCandidatesFromUrl(
-    rawUrl,
-    "cashu",
-    CASHU_SCHEME_PREFIX,
-    ["cashu", "token", "cashutoken", "cashu_token", "uri", "t"],
-    ({ host, segments }) => [host, segments[0] ?? ""].filter(Boolean),
-  );
-
-const parseNostrDeepLinkUrl = (
-  normalizedRawUrl: string,
-): NativeDeepLinkScanText | null => {
-  for (const candidate of collectNostrCandidatesFromUrl(normalizedRawUrl)) {
-    const npub = extractNpubFromCandidate(candidate);
-    if (!npub) continue;
-    return {
-      kind: "scan-text",
-      rawUrl: normalizedRawUrl,
-      text: `nostr:${npub}`,
-    };
-  }
-
-  return null;
+const isNostrPathHead = (value: string): boolean => {
+  const lower = value.toLowerCase();
+  return lower === "contact" || lower === "npub";
 };
 
-const parseCashuDeepLinkUrl = (
-  normalizedRawUrl: string,
+const firstMatch = (
+  rawUrl: string,
+  candidates: readonly string[],
+  extract: (candidate: string) => string | null,
+  prefix: string,
 ): NativeDeepLinkScanText | null => {
-  for (const candidate of collectCashuCandidatesFromUrl(normalizedRawUrl)) {
-    const token = normalizeStrictCashuToken(candidate);
-    if (!token) continue;
-    return {
-      kind: "scan-text",
-      rawUrl: normalizedRawUrl,
-      text: `cashu:${token}`,
-    };
+  for (const candidate of candidates) {
+    const value = extract(candidate);
+    if (value) return { kind: "scan-text", rawUrl, text: `${prefix}${value}` };
   }
-
   return null;
 };
 
 export const parseNativeDeepLinkUrl = (
   rawUrl: string,
 ): NativeDeepLinkScanText | null => {
-  const normalizedRawUrl = rawUrl.trim();
-  if (!normalizedRawUrl) {
-    return null;
+  const normalized = rawUrl.trim();
+  if (!normalized) return null;
+
+  if (NOSTR_SCHEME.test(normalized)) {
+    const candidates = collectCandidatesFromUrl(
+      normalized,
+      "nostr",
+      NOSTR_SCHEME,
+      ["npub", "nostr", "uri"],
+      (host, segments) => {
+        const out: string[] = [];
+        const first = segments[0] ?? "";
+        if (host) out.push(isNostrPathHead(host) && first ? first : host);
+        if (isNostrPathHead(first) && segments[1]) out.push(segments[1]);
+        else if (first && (!host || isNostrPathHead(host))) out.push(first);
+        return out;
+      },
+    );
+    return firstMatch(
+      normalized,
+      candidates,
+      extractNpubFromCandidate,
+      "nostr:",
+    );
   }
 
-  if (NOSTR_SCHEME_PREFIX.test(normalizedRawUrl)) {
-    return parseNostrDeepLinkUrl(normalizedRawUrl);
+  if (CASHU_SCHEME.test(normalized)) {
+    const candidates = collectCandidatesFromUrl(
+      normalized,
+      "cashu",
+      CASHU_SCHEME,
+      ["cashu", "token", "cashutoken", "cashu_token", "uri", "t"],
+      (host, segments) => [host, segments[0] ?? ""].filter(Boolean),
+    );
+    return firstMatch(
+      normalized,
+      candidates,
+      normalizeStrictCashuToken,
+      "cashu:",
+    );
   }
 
-  if (CASHU_SCHEME_PREFIX.test(normalizedRawUrl)) {
-    return parseCashuDeepLinkUrl(normalizedRawUrl);
-  }
-
-  const sharedProfile = parseProfileShareUrl(normalizedRawUrl);
-  if (sharedProfile?.kind === "npub") {
+  const shared = parseProfileShareUrl(normalized);
+  if (shared?.kind === "npub") {
     return {
       kind: "scan-text",
-      rawUrl: normalizedRawUrl,
-      text: `nostr:${sharedProfile.npub}`,
+      rawUrl: normalized,
+      text: `nostr:${shared.npub}`,
     };
   }
-
-  if (NOSTR_CONNECT_SCHEME_PREFIX.test(normalizedRawUrl)) {
-    return {
-      kind: "scan-text",
-      rawUrl: normalizedRawUrl,
-      text: normalizedRawUrl,
-    };
+  if (NOSTR_CONNECT_SCHEME.test(normalized)) {
+    return { kind: "scan-text", rawUrl: normalized, text: normalized };
   }
-
   return null;
 };

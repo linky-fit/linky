@@ -66,6 +66,7 @@ import {
   type RequestedBankPaymentOffer,
 } from "../../state/messages/bankOffers";
 import { currentPubkeyAtom } from "../../state/session/session";
+import { useSerialPasses } from "../helpers";
 import { useProvideOwnerCommands } from "../useProvideOwnerCommands";
 import type { LocalNostrMessage } from "../../types/appTypes";
 
@@ -73,61 +74,6 @@ const RESPONDER_RETRY_MS = 30_000;
 // Three dots say how a contact has been doing lately; more would be noise.
 const RECENT_OFFER_OUTCOMES = 3;
 const STAGGER_RETRY_MS = 5_000;
-
-/**
- * Runs `pass` for `owner` one at a time: a kick during a pass runs it once
- * more right after it, instead of starting a second pass that would find
- * this tab's own lease locks taken. A pass resolves to the delay before it
- * should run again, or null.
- */
-const useSerialPasses = <Owner>(
-  owner: Owner | null,
-  pass: (owner: Owner, isCancelled: () => boolean) => Promise<number | null>,
-): (() => void) => {
-  const passRef = React.useRef(pass);
-  React.useEffect(() => {
-    passRef.current = pass;
-  });
-  const kickRef = React.useRef<() => void>(() => {});
-  React.useEffect(() => {
-    if (owner === null) return;
-    let cancelled = false;
-    let running = false;
-    let again = false;
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
-    const isCancelled = () => cancelled;
-    const kick = () => {
-      if (cancelled) return;
-      if (running) {
-        again = true;
-        return;
-      }
-      running = true;
-      clearTimeout(timeoutId);
-      void (async () => {
-        let delayMs: number | null = null;
-        try {
-          do {
-            again = false;
-            delayMs = await passRef.current(owner, isCancelled);
-          } while (again && !cancelled);
-        } finally {
-          running = false;
-        }
-        if (!cancelled && delayMs !== null) {
-          timeoutId = setTimeout(kick, delayMs);
-        }
-      })();
-    };
-    kickRef.current = kick;
-    kick();
-    return () => {
-      cancelled = true;
-      clearTimeout(timeoutId);
-    };
-  }, [owner]);
-  return React.useCallback(() => kickRef.current(), []);
-};
 
 /** The payer paid the bank transfer of `me`'s offer, so `me` owes them the sats. */
 const isSettleableBy = (offer: BankPaymentOffer, me: string | null) =>

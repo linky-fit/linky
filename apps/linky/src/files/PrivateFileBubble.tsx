@@ -10,21 +10,11 @@ import {
   Text,
 } from "@linky-fit/ui";
 import { useCallback, useState } from "react";
-import { isCancelledShareError } from "../platform/fileExport";
 import type { RenderedPdfPage } from "../platform/pdfPreview.web";
-import { saveAttachment, shareAttachment } from "./attachmentExport";
 import { AttachmentViewer } from "./AttachmentViewer";
 import { PdfRenderer } from "./PdfRenderer";
 import { useDecryptedUri } from "./useDecryptedUri";
 
-const PREVIEW_WIDTH_PX = 260;
-const VIEWER_WIDTH_PX = 920;
-
-/** The decoded size of a base64 `data:` URI. */
-const dataUriSize = (uri: string): number =>
-  Math.floor(((uri.length - uri.indexOf(",") - 1) * 3) / 4);
-
-/** A message's private PDF: its first page as the preview once decrypted, its pages full screen, save and share. */
 export function PrivateFileBubble({
   payload,
   rumorId,
@@ -32,27 +22,27 @@ export function PrivateFileBubble({
 }: {
   readonly payload: PrivateImageMessagePayload;
   readonly rumorId: string | null;
-  /** False until the message was on screen, as the Vite app loads it only near the viewport. */
   readonly shown: boolean;
 }) {
   const { t } = useTranslation();
   const decrypted = useDecryptedUri(payload, shown);
   const [preview, setPreview] = useState<RenderedPdfPage | null>(null);
-  const [viewerOpen, setViewerOpen] = useState(false);
-  const [viewerPages, setViewerPages] =
-    useState<ReadonlyArray<RenderedPdfPage> | null>(null);
+  const [open, setOpen] = useState(false);
+  const [pages, setPages] = useState<ReadonlyArray<RenderedPdfPage> | null>(
+    null,
+  );
   const [errorText, setErrorText] = useState<string | null>(null);
   const fileName = payload.fileName ?? `${t("chatPdfMessage")}.pdf`;
-  const showPreview = useCallback(
-    (pages: ReadonlyArray<RenderedPdfPage>) => setPreview(pages[0] ?? null),
+  const onPrev = useCallback(
+    (p: ReadonlyArray<RenderedPdfPage>) => setPreview(p[0] ?? null),
     [],
   );
-  const noPreview = useCallback(() => setPreview(null), []);
-  const showPages = useCallback(
-    (pages: ReadonlyArray<RenderedPdfPage>) => setViewerPages(pages),
+  const onPrevFail = useCallback(() => setPreview(null), []);
+  const onPages = useCallback(
+    (p: ReadonlyArray<RenderedPdfPage>) => setPages(p),
     [],
   );
-  const pagesFailed = useCallback(
+  const onPagesFail = useCallback(
     () => setErrorText(t("chatPdfLoadFailed")),
     [t],
   );
@@ -64,37 +54,30 @@ export function PrivateFileBubble({
       </Text>
     );
   const dataUri = decrypted?.uri ?? null;
-  const open = () => {
+  const openViewer = () => {
     setErrorText(null);
-    setViewerPages(null);
-    setViewerOpen(true);
+    setPages(null);
+    setOpen(true);
   };
   const close = () => {
-    setViewerOpen(false);
+    setOpen(false);
     setErrorText(null);
   };
-  const exported =
-    dataUri === null
-      ? null
-      : {
-          dataUri,
-          fileType: payload.fileType,
-          fileName,
-          rumorId,
-          title: t("chatPdfMessage"),
-        };
+  const size = dataUri
+    ? Math.floor(((dataUri.length - dataUri.indexOf(",") - 1) * 3) / 4)
+    : 0;
 
   return (
     <>
-      {dataUri !== null ? (
+      {dataUri && (
         <PdfRenderer
           dataUri={dataUri}
           maxPages={1}
-          targetWidth={PREVIEW_WIDTH_PX}
-          onRendered={showPreview}
-          onFailed={noPreview}
+          targetWidth={260}
+          onRendered={onPrev}
+          onFailed={onPrevFail}
         />
-      ) : null}
+      )}
       {preview ? (
         <Stack width="$qr" maxWidth="100%" testID="chat-pdf-preview">
           <ImageAttachment
@@ -102,7 +85,7 @@ export function PrivateFileBubble({
             accessibilityLabel={t("chatPdfOpen")}
             errorLabel={t("chatPdfLoadFailed")}
             aspectRatio={preview.width / preview.height}
-            onPress={open}
+            onPress={openViewer}
           />
           <Stack
             position="absolute"
@@ -130,55 +113,44 @@ export function PrivateFileBubble({
           name={fileName}
           meta={
             dataUri
-              ? `${t("chatPdfMessage")} · ${formatBytes(dataUriSize(dataUri))}`
+              ? `${t("chatPdfMessage")} · ${formatBytes(size)}`
               : t("chatPdfDecrypting")
           }
-          loading={dataUri === null}
-          onPress={dataUri ? open : undefined}
+          loading={!dataUri}
+          onPress={dataUri ? openViewer : undefined}
         />
       )}
-      {exported !== null ? (
+      {dataUri && (
         <AttachmentViewer
-          open={viewerOpen}
+          open={open}
           onClose={close}
           title={fileName}
-          backLabel={t("chatImageBackToChat")}
+          saveLabel={t("chatPdfSave")}
           errorText={errorText}
-          actions={[
-            {
-              icon: "Download",
-              label: t("chatPdfSave"),
-              onPress: () => void saveAttachment(exported),
-            },
-            {
-              icon: "Share2",
-              label: t("share"),
-              onPress: () => {
-                setErrorText(null);
-                void shareAttachment(exported).catch((error: unknown) => {
-                  if (!isCancelledShareError(error))
-                    setErrorText(t("shareUnavailable"));
-                });
-              },
-            },
-          ]}
+          exported={{
+            dataUri,
+            fileType: payload.fileType,
+            fileName,
+            rumorId,
+            title: t("chatPdfMessage"),
+          }}
         >
-          {viewerOpen ? (
+          {open && (
             <PdfRenderer
-              dataUri={exported.dataUri}
-              targetWidth={VIEWER_WIDTH_PX}
-              onRendered={showPages}
-              onFailed={pagesFailed}
+              dataUri={dataUri}
+              targetWidth={920}
+              onRendered={onPages}
+              onFailed={onPagesFail}
             />
-          ) : null}
-          {viewerPages ? (
+          )}
+          {pages ? (
             <Stack flex={1} width="100%">
               <DocumentPages
-                pages={viewerPages.map((page, index) => ({
-                  uri: page.url,
-                  accessibilityLabel: `${fileName} ${index + 1}`,
-                  width: page.width,
-                  height: page.height,
+                pages={pages.map((p, i) => ({
+                  uri: p.url,
+                  accessibilityLabel: `${fileName} ${i + 1}`,
+                  width: p.width,
+                  height: p.height,
                 }))}
               />
             </Stack>
@@ -186,7 +158,7 @@ export function PrivateFileBubble({
             <Spinner accessibilityLabel={t("chatPdfDecrypting")} />
           )}
         </AttachmentViewer>
-      ) : null}
+      )}
     </>
   );
 }

@@ -18,45 +18,33 @@ const describeTagged = (value: Record<string, unknown>): string | null => {
   return fields === undefined || fields === "{}" ? tag : `${tag} ${fields}`;
 };
 
-const describeError = (error: Error): string => {
-  const issue = SchemaIssue.isIssue(error.cause)
-    ? SchemaIssue.makeFormatterDefault()(error.cause)
-    : "";
-  const message = error.message || (describeTagged({ ...error }) ?? "");
-  return [message, issue].filter(Boolean).join(": ");
-};
-
 export const getUnknownErrorMessage = (
   value: unknown,
   fallback: string,
 ): string => {
   if (value === null || value === undefined) return fallback;
-
-  if (typeof value === "string") {
-    return value || fallback;
-  }
-
+  if (typeof value === "string") return value || fallback;
   if (value instanceof Error) {
-    return describeError(value) || fallback;
+    const issue = SchemaIssue.isIssue(value.cause)
+      ? SchemaIssue.makeFormatterDefault()(value.cause)
+      : "";
+    const msg = value.message || (describeTagged({ ...value }) ?? "");
+    return [msg, issue].filter(Boolean).join(": ") || fallback;
   }
-
   if (isRecord(value)) {
-    const message = value["message"];
-    if (typeof message === "string" && message !== "") return message;
+    if (typeof value.message === "string" && value.message)
+      return value.message;
     const tagged = describeTagged(value);
     if (tagged !== null) return tagged;
-    if (typeof message === "string") return fallback;
+    if (typeof value.message === "string") return fallback;
   }
-
   if (typeof value === "object") {
     try {
       const json = JSON.stringify(value);
       if (json && json !== "{}") return json;
     } catch {
-      // Fall back to String below for circular/non-serializable values.
+      // Fall through to String() for circular values.
     }
   }
-
-  const message = String(value);
-  return message || fallback;
+  return String(value) || fallback;
 };

@@ -1,48 +1,25 @@
 import type { ContactId } from "@linky-fit/linksync";
-import React from "react";
-import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
+import { useEffect } from "react";
+import { normalizeNpubIdentifier as norm } from "../../utils/nostrNpub";
 
-interface KnownContact {
-  readonly id: ContactId;
-  readonly npub?: string | null;
-}
-
-interface UnknownSender {
-  readonly id: string;
-  readonly npub?: string | null;
-}
-
-interface UseUnknownSenderReassignmentParams {
-  contacts: ReadonlyArray<KnownContact>;
-  /** Nothing moves before the account is hydrated: the contacts may not have arrived yet. */
+type Row<Id> = { readonly id: Id; readonly npub?: string | null };
+export const useUnknownSenderReassignment = (p: {
+  contacts: readonly Row<ContactId>[];
   hydrated: boolean;
-  reassign: (fromContactId: string, toContactId: string) => Promise<number>;
-  unknownSenders: ReadonlyArray<UnknownSender>;
-}
-
-/** Moves an unknown sender's conversation to the contact with the same npub. */
-export const useUnknownSenderReassignment = ({
-  contacts,
-  hydrated,
-  reassign,
-  unknownSenders,
-}: UseUnknownSenderReassignmentParams): void => {
-  React.useEffect(() => {
-    if (!hydrated) return;
-
-    for (const unknownSender of unknownSenders) {
-      const unknownContactId = unknownSender.id.trim();
-      const unknownNpub = normalizeNpubIdentifier(unknownSender.npub ?? "");
-      if (!unknownContactId || !unknownNpub) continue;
-
-      const knownContact = contacts.find((contact) => {
-        const knownContactId = contact.id.trim();
-        if (!knownContactId || knownContactId === unknownContactId) {
-          return false;
-        }
-        return normalizeNpubIdentifier(contact.npub ?? "") === unknownNpub;
+  reassign: (from: string, to: string) => Promise<number>;
+  unknownSenders: readonly Row<string>[];
+}): void => {
+  const { contacts: cs, hydrated: hyd, reassign, unknownSenders: us } = p;
+  useEffect(() => {
+    if (!hyd) return;
+    for (const u of us) {
+      const [uid, npub] = [u.id.trim(), norm(u.npub ?? "")];
+      if (!uid || !npub) continue;
+      const hit = cs.find((c) => {
+        const cid = c.id.trim();
+        return cid && cid !== uid && norm(c.npub ?? "") === npub;
       });
-      if (knownContact) void reassign(unknownContactId, knownContact.id);
+      if (hit) void reassign(uid, hit.id);
     }
-  }, [contacts, hydrated, reassign, unknownSenders]);
+  }, [cs, hyd, reassign, us]);
 };

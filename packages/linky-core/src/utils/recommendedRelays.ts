@@ -1,10 +1,9 @@
-import { Schema } from "effect";
 import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
+import { Schema } from "effect";
 import { readKvJson, writeKvJson } from "./storage";
 
 const STORAGE_KEY = "linky.recommendedRelays.v1";
 
-/** The body of linky.fit/recommended-relays. */
 export const RecommendedRelayLists = Schema.Struct({
   nostr: Schema.Array(Schema.String),
   evolu: Schema.Array(Schema.String),
@@ -12,14 +11,11 @@ export const RecommendedRelayLists = Schema.Struct({
 
 const StoredRecommendedRelays = Schema.Struct({
   ...RecommendedRelayLists.fields,
-  // Nostr relays the endpoint stopped recommending; published lists that
-  // still carry them came from the recommendation, not from the user.
   retiredNostr: Schema.Array(Schema.String),
 });
 
 export type RecommendedRelays = typeof StoredRecommendedRelays.Type;
 
-/** The stored recommendation, else `bundled`: the one the build shipped with. */
 export const loadRecommendedRelays = (
   kv: KeyValueStorage,
   bundled: typeof RecommendedRelayLists.Type,
@@ -32,9 +28,7 @@ export const loadRecommendedRelays = (
 export const saveRecommendedRelays = (
   kv: KeyValueStorage,
   relays: RecommendedRelays,
-): void => {
-  writeKvJson(kv, STORAGE_KEY, relays);
-};
+): void => writeKvJson(kv, STORAGE_KEY, relays);
 
 export const withFetchedRecommendedRelays = (
   previous: RecommendedRelays,
@@ -49,10 +43,6 @@ export const withFetchedRecommendedRelays = (
   };
 };
 
-/**
- * The recommended relays first, then the listed ones that are neither
- * recommended nor retired, deduplicated by `identity`.
- */
 export const withRecommended = (
   listed: readonly string[],
   recommended: readonly string[],

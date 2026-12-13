@@ -3,32 +3,23 @@ import {
   type ContactRecord,
   type ConversationRecord,
 } from "@linky-fit/linksync";
-
-/** The direct conversation's read cursors, read alongside the contact for display. */
-export interface ContactChatState {
+export type ContactWithChatState = ContactRecord & {
   chatLastSeenAtSec: number | null;
   chatPeerSeenSinceSec: number | null;
   chatPeerSeenAtSec: number | null;
-}
-
-export type ContactWithChatState = ContactRecord & ContactChatState;
-
+};
 export const joinContactChatState = (
   contacts: ReadonlyArray<ContactRecord>,
   conversations: ReadonlyArray<ConversationRecord>,
 ): ContactWithChatState[] => {
-  const conversationById = new Map(
-    conversations.map((conversation) => [conversation.id, conversation]),
-  );
-  return contacts.map((contact) => {
-    const conversation = conversationById.get(
-      directConversationIdFor(contact.id),
-    );
+  const byId = new Map(conversations.map((c) => [c.id, c]));
+  return contacts.map((c) => {
+    const conv = byId.get(directConversationIdFor(c.id));
     return {
-      ...contact,
-      chatLastSeenAtSec: conversation?.lastSeenAtSec ?? null,
-      chatPeerSeenSinceSec: conversation?.peerSeenSinceSec ?? null,
-      chatPeerSeenAtSec: conversation?.peerSeenAtSec ?? null,
+      ...c,
+      chatLastSeenAtSec: conv?.lastSeenAtSec ?? null,
+      chatPeerSeenSinceSec: conv?.peerSeenSinceSec ?? null,
+      chatPeerSeenAtSec: conv?.peerSeenAtSec ?? null,
     };
   });
 };

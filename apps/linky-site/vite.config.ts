@@ -5,214 +5,155 @@ import { readdirSync, readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Plugin, ViteDevServer } from "vite";
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import type { DemoAuthRequest } from "./api/_demoAuth.js";
 import { parseJsonObject, type ApiResponse } from "./api/_npubcash.js";
-import demoAuthChallengeHandler from "./api/demo-auth/challenge.js";
-import demoAuthReceiveHandler from "./api/demo-auth/receive.js";
-import demoAuthVerifyHandler from "./api/demo-auth/verify.js";
-import linkauthDomainHandler from "./api/linkauth.js";
+import * as P from "./api/_profilePage.js";
+import demoAuthChallenge from "./api/demo-auth/challenge.js";
+import demoAuthReceive from "./api/demo-auth/receive.js";
+import demoAuthVerify from "./api/demo-auth/verify.js";
+import linkauthDomain from "./api/linkauth.js";
 import lnurlpHandler from "./api/lnurlp.js";
 import {
   absolutePreviewImages,
   deploymentOrigin,
 } from "./build/previewImages.js";
-import {
-  loadProfilePicture,
-  loadSharedProfile,
-  renderProfilePage,
-} from "./api/_profilePage.js";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-type NextFunction = () => void;
-
-const trailingSlashRedirect = (): Plugin => ({
-  name: "trailing-slash-redirect",
-  configureServer(server: ViteDevServer) {
-    server.middlewares.use(
-      (req: IncomingMessage, res: ServerResponse, next: NextFunction) => {
-        const url = req.url ?? "";
-        if (/^\/(cashu|follow-us|demo\/auth|blog(\/[\w-]+)?)$/u.test(url)) {
-          res.statusCode = 302;
-          res.setHeader("Location", `${url}/`);
-          res.end();
-          return;
-        }
-
-        next();
-      },
-    );
-  },
-});
-
-const blogArticleInputs = Object.fromEntries(
-  readdirSync(path.resolve(__dirname, "blog"), { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map(({ name }) => [
-      `blog/${name}`,
-      path.resolve(__dirname, "blog", name, "index.html"),
-    ]),
+const dir = path.dirname(fileURLToPath(import.meta.url));
+const resPath = (...p: string[]) => path.resolve(dir, ...p);
+const blogInputs = Object.fromEntries(
+  readdirSync(resPath("blog"), { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map(({ name }) => [`blog/${name}`, resPath("blog", name, "index.html")]),
 );
-
-const previewImages = (): Plugin => ({
-  name: "absolute-preview-images",
-  transformIndexHtml: (html) =>
-    absolutePreviewImages(html, deploymentOrigin(process.env)),
-});
-
-// Mirrors src/colorMode.ts, so every page paints its first frame in the stored color mode.
-const colorModeBootScript = (): Plugin => ({
-  name: "color-mode-boot-script",
-  transformIndexHtml: () => [
-    {
-      tag: "script",
-      injectTo: "head",
-      children: `try {
-  const stored = localStorage.getItem("linky.color_mode");
-  const mode = stored === "light" || stored === "dark" ? stored
-    : matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-  const background = ${JSON.stringify({ light: themes.light.background, dark: themes.dark.background })}[mode];
-  document.documentElement.style.colorScheme = mode;
-  document.documentElement.style.backgroundColor = background;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", background);
-} catch {}`,
-    },
-  ],
-});
-
-const readJsonBody = async (
-  req: IncomingMessage,
-): Promise<Record<string, unknown> | undefined> => {
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(Buffer.from(chunk));
-  return parseJsonObject(Buffer.concat(chunks).toString("utf8")) ?? undefined;
-};
-
 const apiHandlers: Record<
   string,
   (req: DemoAuthRequest, res: ApiResponse) => unknown
 > = {
   "/api/lnurlp": lnurlpHandler,
-  "/api/demo-auth/challenge": demoAuthChallengeHandler,
-  "/api/demo-auth/receive": demoAuthReceiveHandler,
-  "/api/demo-auth/verify": demoAuthVerifyHandler,
-  "/.well-known/linkauth.json": linkauthDomainHandler,
+  "/api/demo-auth/challenge": demoAuthChallenge,
+  "/api/demo-auth/receive": demoAuthReceive,
+  "/api/demo-auth/verify": demoAuthVerify,
+  "/.well-known/linkauth.json": linkauthDomain,
 };
 
-// Stands in for the Vercel functions in `api/`, in `vite` and `vite preview` alike.
-const apiRoutes = (): Plugin => {
-  const middleware = async (
-    req: IncomingMessage,
-    res: ServerResponse,
-    next: NextFunction,
-  ) => {
-    const url = new URL(req.url ?? "", "http://localhost");
-    const handler = apiHandlers[url.pathname];
-    if (!handler) return next();
+const apiMiddleware = async (
+  req: IncomingMessage,
+  res: ServerResponse,
+  next: () => void,
+) => {
+  const url = new URL(req.url ?? "", "http://localhost");
+  const handler = apiHandlers[url.pathname];
+  if (!handler) return next();
+  let body: Record<string, unknown> | undefined;
+  if (req.method === "POST") {
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(Buffer.from(c));
+    body = parseJsonObject(Buffer.concat(chunks).toString("utf8")) ?? undefined;
+  }
+  await handler(
+    {
+      method: req.method ?? "",
+      headers: req.headers,
+      query: Object.fromEntries(url.searchParams),
+      body,
+    },
+    {
+      setHeader: (n, v) => void res.setHeader(n, v),
+      status: (code) => {
+        res.statusCode = code;
+        return {
+          json: (b) => {
+            res.setHeader("Content-Type", "application/json");
+            res.end(JSON.stringify(b));
+          },
+          send: (b) => void res.end(b),
+        };
+      },
+    },
+  );
+};
 
-    await handler(
-      {
-        method: req.method ?? "",
-        headers: req.headers,
-        query: Object.fromEntries(url.searchParams),
-        body: req.method === "POST" ? await readJsonBody(req) : undefined,
-      },
-      {
-        setHeader: (name, value) => {
-          res.setHeader(name, value);
-        },
-        status: (code) => {
-          res.statusCode = code;
-          return {
-            json: (body) => {
-              res.setHeader("Content-Type", "application/json");
-              res.end(JSON.stringify(body));
-            },
-            send: (body) => {
-              res.end(body);
-            },
-          };
-        },
-      },
+const profileMiddleware =
+  (loadTemplate: (url: string) => Promise<string>) =>
+  async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
+    const url = new URL(req.url ?? "", `http://${req.headers.host}`);
+    const [, id, picturePath] =
+      /^\/p\/([^/]+)(\/picture)?$/.exec(url.pathname) ?? [];
+    if (!id) return next();
+    if (picturePath) {
+      const pic = await P.loadProfilePicture(decodeURIComponent(id));
+      res.statusCode = pic ? 200 : 404;
+      if (pic) res.setHeader("Content-Type", pic.contentType);
+      return void res.end(pic?.bytes);
+    }
+    const profile = await P.loadSharedProfile(decodeURIComponent(id));
+    res.statusCode = profile ? 200 : 404;
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.end(
+      P.renderProfilePage(await loadTemplate(url.pathname), profile, url.href),
     );
   };
-  return {
-    name: "api-routes",
-    configureServer: (server) => void server.middlewares.use(middleware),
-    configurePreviewServer: (server) => void server.middlewares.use(middleware),
-  };
-};
 
-// Stands in for the `/p/:id` rewrites to `api/profile.ts` and `api/profile-picture.ts` in `vercel.json`.
-const sharedProfilePages = (): Plugin => {
-  const middleware =
-    (loadTemplate: (url: string) => Promise<string>) =>
-    async (req: IncomingMessage, res: ServerResponse, next: NextFunction) => {
-      const url = new URL(req.url ?? "", `http://${req.headers.host}`);
-      const [, id, picturePath] =
-        /^\/p\/([^/]+)(\/picture)?$/.exec(url.pathname) ?? [];
-      if (!id) return next();
-      if (picturePath) {
-        const picture = await loadProfilePicture(decodeURIComponent(id));
-        res.statusCode = picture ? 200 : 404;
-        if (picture) res.setHeader("Content-Type", picture.contentType);
-        res.end(picture?.bytes);
-        return;
+const sitePlugins = (): Plugin => ({
+  name: "linky-site",
+  transformIndexHtml: (html) => ({
+    html: absolutePreviewImages(html, deploymentOrigin(process.env)),
+    tags: [
+      {
+        tag: "script",
+        injectTo: "head",
+        children: `try{const s=localStorage.getItem("linky.color_mode"),m=s==="light"||s==="dark"?s:matchMedia("(prefers-color-scheme: light)").matches?"light":"dark",b=${JSON.stringify({ light: themes.light.background, dark: themes.dark.background })}[m];document.documentElement.style.colorScheme=m;document.documentElement.style.backgroundColor=b;document.querySelector('meta[name="theme-color"]')?.setAttribute("content",b)}catch{}`,
+      },
+    ],
+  }),
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      const url = req.url ?? "";
+      if (/^\/(cashu|follow-us|demo\/auth|blog(\/[\w-]+)?)$/u.test(url)) {
+        res.statusCode = 302;
+        res.setHeader("Location", `${url}/`);
+        return void res.end();
       }
-      const profile = await loadSharedProfile(decodeURIComponent(id));
-      const template = await loadTemplate(url.pathname);
-      res.statusCode = profile ? 200 : 404;
-      res.setHeader("Content-Type", "text/html; charset=utf-8");
-      res.end(renderProfilePage(template, profile, url.href));
-    };
-  const readTemplate = (root: string) =>
-    readFileSync(path.resolve(root, "p/index.html"), "utf8");
-  return {
-    name: "shared-profile-pages",
-    configureServer(server: ViteDevServer) {
-      server.middlewares.use(
-        middleware((url) =>
-          server.transformIndexHtml(url, readTemplate(__dirname)),
+      next();
+    });
+    server.middlewares.use(apiMiddleware);
+    server.middlewares.use(
+      profileMiddleware((u) =>
+        server.transformIndexHtml(
+          u,
+          readFileSync(resPath("p/index.html"), "utf8"),
         ),
-      );
-    },
-    configurePreviewServer(server) {
-      server.middlewares.use(
-        middleware(async () => readTemplate(path.resolve(__dirname, "dist"))),
-      );
-    },
-  };
-};
+      ),
+    );
+  },
+  configurePreviewServer(server) {
+    server.middlewares.use(apiMiddleware);
+    server.middlewares.use(
+      profileMiddleware(async () =>
+        readFileSync(resPath("dist/p/index.html"), "utf8"),
+      ),
+    );
+  },
+});
 
 export default defineConfig(({ mode }) => {
-  // The api/ handlers read process.env; this lets a git-ignored .env.local feed them in `vite` and `vite preview`.
-  Object.assign(process.env, loadEnv(mode, __dirname, "LINKY_DEMO_AUTH_"));
+  Object.assign(process.env, loadEnv(mode, dir, "LINKY_DEMO_AUTH_"));
   return {
     build: {
       rollupOptions: {
         input: {
-          ...blogArticleInputs,
-          blog: path.resolve(__dirname, "blog/index.html"),
-          cashu: path.resolve(__dirname, "cashu/index.html"),
-          demoAuth: path.resolve(__dirname, "demo/auth/index.html"),
-          followUs: path.resolve(__dirname, "follow-us/index.html"),
-          main: path.resolve(__dirname, "index.html"),
-          privacy: path.resolve(__dirname, "privacy.html"),
-          profile: path.resolve(__dirname, "p/index.html"),
+          ...blogInputs,
+          blog: resPath("blog/index.html"),
+          cashu: resPath("cashu/index.html"),
+          demoAuth: resPath("demo/auth/index.html"),
+          followUs: resPath("follow-us/index.html"),
+          main: resPath("index.html"),
+          privacy: resPath("privacy.html"),
+          profile: resPath("p/index.html"),
         },
       },
     },
-    plugins: [
-      linkyUi(),
-      react(),
-      colorModeBootScript(),
-      previewImages(),
-      trailingSlashRedirect(),
-      apiRoutes(),
-      sharedProfilePages(),
-    ],
+    plugins: [linkyUi(), react(), sitePlugins()],
   };
 });

@@ -1,13 +1,26 @@
-import { getInspectorEmissionEnabled } from "../inspector/inspector";
-import { reportInspectorRows } from "../inspector/inspector";
-import type { PaymentRequestId } from "@linky-fit/linkshu/payment-request";
-
-const requestLinks = (requestId: PaymentRequestId | null) =>
-  requestId === null ? {} : { paymentRequest: requestId };
-
-/** How the wallet chose to pay a NUT-18 request, priced before anything moves. */
-export const reportPaymentRequestPlanned = (args: {
-  readonly requestId: PaymentRequestId | null;
+import type { PaymentRequestId as ReqId } from "@linky-fit/linkshu/payment-request";
+import * as INS from "../inspector/inspector";
+const emit = (
+  channel: "app.log" | "cashu",
+  tag: string,
+  summary: string,
+  req: ReqId | null,
+  mint: string | null,
+  op: string | null,
+  payload: unknown,
+) => {
+  if (!INS.getInspectorEmissionEnabled()) return;
+  const links = {
+    ...(req === null ? {} : { paymentRequest: req }),
+    ...(op === null ? {} : { operation: op }),
+  };
+  const ctx = mint === null ? {} : { context: { mint } };
+  INS.reportInspectorRows([
+    { at: Date.now(), channel, tag, summary, links, ...ctx, payload },
+  ]);
+};
+export const reportPaymentRequestPlanned = (a: {
+  readonly requestId: ReqId | null;
   readonly amount: number;
   readonly plan: string;
   readonly fee: number | null;
@@ -16,23 +29,11 @@ export const reportPaymentRequestPlanned = (args: {
   readonly addsMint: boolean;
   readonly acceptedMints: ReadonlyArray<string>;
 }): void => {
-  if (!getInspectorEmissionEnabled()) return;
-  reportInspectorRows([
-    {
-      at: Date.now(),
-      channel: "app.log",
-      tag: "paymentRequest.planned",
-      summary: `pay ${args.amount} sat request: ${args.plan}`,
-      links: requestLinks(args.requestId),
-      ...(args.mint === null ? {} : { context: { mint: args.mint } }),
-      payload: args,
-    },
-  ]);
+  const s = `pay ${a.amount} sat request: ${a.plan}`;
+  emit("app.log", "paymentRequest.planned", s, a.requestId, a.mint, null, a);
 };
-
-/** The Lightning move that funds a request at one of its mints. */
-export const reportPaymentRequestLightningMove = (args: {
-  readonly requestId: PaymentRequestId | null;
+export const reportPaymentRequestLightningMove = (a: {
+  readonly requestId: ReqId | null;
   readonly sourceMint: string;
   readonly targetMint: string;
   readonly moveAmount: number;
@@ -41,26 +42,19 @@ export const reportPaymentRequestLightningMove = (args: {
   readonly feePaid: number | null;
   readonly detail: string | null;
 }): void => {
-  if (!getInspectorEmissionEnabled()) return;
-  reportInspectorRows([
-    {
-      at: Date.now(),
-      channel: "cashu",
-      tag: "paymentRequest.lightningMove",
-      summary: `request move ${args.moveAmount} sat ${args.outcome}`,
-      links: {
-        ...requestLinks(args.requestId),
-        ...(args.operationId === null ? {} : { operation: args.operationId }),
-      },
-      context: { mint: args.targetMint },
-      payload: args,
-    },
-  ]);
+  const s = `request move ${a.moveAmount} sat ${a.outcome}`;
+  emit(
+    "cashu",
+    "paymentRequest.lightningMove",
+    s,
+    a.requestId,
+    a.targetMint,
+    a.operationId,
+    a,
+  );
 };
-
-/** The NUT-18 payload leaving over the request's transport; never the proofs. */
-export const reportPaymentRequestDelivery = (args: {
-  readonly requestId: PaymentRequestId | null;
+export const reportPaymentRequestDelivery = (a: {
+  readonly requestId: ReqId | null;
   readonly transport: "nostr" | "post";
   readonly outcome: "delivered" | "queued" | "failed";
   readonly operationId: string;
@@ -68,19 +62,14 @@ export const reportPaymentRequestDelivery = (args: {
   readonly mint: string;
   readonly detail: string | null;
 }): void => {
-  if (!getInspectorEmissionEnabled()) return;
-  reportInspectorRows([
-    {
-      at: Date.now(),
-      channel: "app.log",
-      tag: "paymentRequest.delivery",
-      summary: `request payload over ${args.transport} ${args.outcome}`,
-      links: {
-        ...requestLinks(args.requestId),
-        operation: args.operationId,
-      },
-      context: { mint: args.mint },
-      payload: args,
-    },
-  ]);
+  const s = `request payload over ${a.transport} ${a.outcome}`;
+  emit(
+    "app.log",
+    "paymentRequest.delivery",
+    s,
+    a.requestId,
+    a.mint,
+    a.operationId,
+    a,
+  );
 };

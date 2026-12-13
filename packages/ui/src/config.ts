@@ -16,10 +16,7 @@ import {
 const withDefault = <T extends Record<string, number | string>>(
   scale: T,
   fallback: T[keyof T],
-) => ({
-  ...scale,
-  true: fallback,
-});
+) => ({ ...scale, true: fallback });
 
 const fontScale = {
   size: withDefault(typography.size, typography.size.body),
@@ -27,7 +24,6 @@ const fontScale = {
   weight: withDefault(fontWeight, fontWeight.regular),
 };
 
-/** Native has no weight axis: each weight is its own family, named after @expo-google-fonts/manrope. */
 export const nativeBodyFaces = {
   [fontWeight.regular]: "Manrope_400Regular",
   [fontWeight.semibold]: "Manrope_600SemiBold",

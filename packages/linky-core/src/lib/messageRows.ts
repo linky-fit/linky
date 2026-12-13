@@ -1,407 +1,254 @@
-import {
-  directConversationIdFor,
-  type ContactId,
-  type ConversationId,
-  type ConversationRecord,
-  type MessageId,
-  type MessageInsert,
-  type MessagePatch,
-  type MessageRecord,
-  type ReactionId,
-  type ReactionInsert,
-  type ReactionPatch,
-  type ReactionRecord,
-  type UnknownSenderMessageInsert,
-} from "@linky-fit/linksync";
+import * as LS from "@linky-fit/linksync";
 import type { Pubkey } from "@linky-fit/linkstr";
-import type {
-  LocalNostrMessage,
-  LocalNostrReaction,
-  NewLocalNostrMessage,
-  NewLocalNostrReaction,
-} from "../types/appTypes";
-import { asNonEmptyString, makeLocalId, trimString } from "../utils/validation";
-import type {
-  NostrMessageUpdatePayload,
-  NostrReactionUpdatePayload,
-} from "./messageUpdates";
-
-type Mutable<T> = { -readonly [K in keyof T]: T[K] };
-
-const toText = (value: unknown): string =>
-  typeof value === "string" ? value : "";
-
-const toStatus = (value: unknown): "pending" | "sent" =>
-  trimString(value) === "pending" ? "pending" : "sent";
-
-/** A status column that has not synced yet stays unknown instead of `sent`. */
-const syncedStatus = (
-  value: unknown,
-): { readonly status?: "pending" | "sent" } => {
-  const status = trimString(value);
-  return status === "pending" || status === "sent" ? { status } : {};
+import type * as T from "../types/appTypes";
+import * as V from "../utils/validation";
+import type * as MU from "./messageUpdates";
+type Mut<X> = { -readonly [K in keyof X]: X[K] };
+type Msg = T.LocalNostrMessage;
+type NewM = T.NewLocalNostrMessage;
+type Src = Partial<Record<keyof Msg, unknown>> & { createdAt?: string };
+const tr = V.trimString;
+const ne = V.asNonEmptyString;
+const txt = (v: unknown) => (typeof v === "string" ? v : "");
+const dir = (v: unknown): "in" | "out" | null =>
+  tr(v) === "in" ? "in" : tr(v) === "out" ? "out" : null;
+const stat = (v: unknown): "pending" | "sent" =>
+  tr(v) === "pending" ? "pending" : "sent";
+const pos = (v: unknown, fb: number) => {
+  const n = Math.trunc(Number(v ?? 0));
+  return Number.isFinite(n) && n > 0 ? n : fb;
 };
-
-const toPositiveInt = (value: unknown, fallback: number): number => {
-  const asNumber = Number(value ?? 0);
-  if (!Number.isFinite(asNumber)) return fallback;
-  const rounded = Math.trunc(asNumber);
-  return rounded > 0 ? rounded : fallback;
-};
-
-const validPositiveInt = (value: number): number | undefined =>
-  Number.isSafeInteger(value) && value > 0 ? value : undefined;
-
-const nonEmptyText = (
-  value: string | null | undefined,
-  maxLength?: number,
-): string | undefined => {
-  if (typeof value !== "string" || value.length === 0) return undefined;
-  if (maxLength !== undefined && value.length > maxLength) return undefined;
-  return value;
-};
-
-/** Empty text is treated as absent: the columns are non-empty strings. */
-const optionalText = (
-  value: string | null | undefined,
-  maxLength?: number,
-): string | undefined =>
-  asNonEmptyString(value) === null ? undefined : nonEmptyText(value, maxLength);
-
-const textPatch = (
-  value: string | null | undefined,
-  maxLength?: number,
-): string | null | undefined =>
-  value === undefined
-    ? undefined
-    : value === null
-      ? null
-      : nonEmptyText(value, maxLength);
-
-export const isSqliteTrueish = (value: unknown): boolean => {
-  if (value === true || value === 1 || value === "1") return true;
-  return trimString(value).toLowerCase() === "true";
-};
-
-const nowSec = (): number => Math.ceil(Date.now() / 1000);
-
-/**
- * A message row names its conversation, the UI its contact. Direct chats
- * derive the conversation id from the contact id, so the contacts alone
- * recover the mapping when a conversation row lives in a forgotten shard.
- */
+const vpos = (v: number) => (Number.isSafeInteger(v) && v > 0 ? v : undefined);
+const lim = (v: string | null | undefined, max?: number) =>
+  typeof v === "string" &&
+  v.length > 0 &&
+  (max === undefined || v.length <= max)
+    ? v
+    : undefined;
+const opt = (v: string | null | undefined, max?: number) =>
+  ne(v) === null ? undefined : lim(v, max);
+const pat = (v: string | null | undefined, max?: number) =>
+  v === undefined ? undefined : v === null ? null : lim(v, max);
+const now = () => Math.ceil(Date.now() / 1000);
+export const isSqliteTrueish = (v: unknown): boolean =>
+  v === true || v === 1 || v === "1" || tr(v).toLowerCase() === "true";
 export const contactIdByConversationId = (
-  conversations: ReadonlyArray<ConversationRecord>,
-  contacts: ReadonlyArray<{ readonly id: ContactId }>,
+  convs: ReadonlyArray<LS.ConversationRecord>,
+  contacts: ReadonlyArray<{ readonly id: LS.ContactId }>,
 ): ReadonlyMap<string, string> => {
-  const byConversation = new Map<string, string>();
-  for (const contact of contacts)
-    byConversation.set(directConversationIdFor(contact.id), contact.id);
-  for (const conversation of conversations)
-    if (conversation.contactId !== null)
-      byConversation.set(conversation.id, conversation.contactId);
-  return byConversation;
+  const m = new Map<string, string>();
+  for (const c of contacts) m.set(LS.directConversationIdFor(c.id), c.id);
+  for (const c of convs) if (c.contactId !== null) m.set(c.id, c.contactId);
+  return m;
 };
-
-export const toLocalNostrMessage = (
-  row: Omit<MessageRecord, "conversationId">,
-  contactId: string | undefined,
-): LocalNostrMessage | null => {
-  const directionRaw = trimString(row.direction);
-  const direction =
-    directionRaw === "in" || directionRaw === "out" ? directionRaw : null;
-  const content = toText(row.content);
-  const wrapId = trimString(row.wrapId);
-  if (!contactId || !direction || !content.trim() || !wrapId) return null;
-
-  const clientId = asNonEmptyString(row.clientId);
+const buildLocal = (
+  s: Src,
+  id: string,
+  contactId: string,
+  direction: "in" | "out",
+  content: string,
+  wrapId: string,
+  db: boolean,
+): Msg => {
+  const st = tr(s.status);
+  const cid = ne(s.clientId);
+  const n = now();
+  const fl = (v: unknown) => (db ? isSqliteTrueish(v) : Boolean(v));
+  const ts = (v: unknown) =>
+    db ? (v === null ? null : pos(v, n)) : v ? pos(v, n) : null;
+  const status: { status?: "pending" | "sent" } = db
+    ? st === "pending" || st === "sent"
+      ? { status: st }
+      : {}
+    : { status: stat(s.status) };
   return {
-    id: row.id,
+    id,
     contactId,
     direction,
     content,
     wrapId,
-    rumorId: asNonEmptyString(row.rumorId),
-    pubkey: trimString(row.pubkey),
-    createdAt: row.createdAt,
-    createdAtSec: toPositiveInt(row.createdAtSec, nowSec()),
-    ...syncedStatus(row.status),
-    localOnly: isSqliteTrueish(row.localOnly),
-    replyToId: asNonEmptyString(row.replyToId),
-    replyToContent: asNonEmptyString(row.replyToContent),
-    rootMessageId: asNonEmptyString(row.rootMessageId),
-    editedAtSec:
-      row.editedAtSec === null
-        ? null
-        : toPositiveInt(row.editedAtSec, nowSec()),
-    editedFromId: asNonEmptyString(row.editedFromId),
-    isEdited: isSqliteTrueish(row.isEdited),
-    originalContent: asNonEmptyString(row.originalContent),
-    deletedAtSec:
-      row.deletedAtSec === null
-        ? null
-        : toPositiveInt(row.deletedAtSec, nowSec()),
-    ...(clientId ? { clientId } : {}),
+    ...status,
+    ...(db && s.createdAt !== undefined ? { createdAt: s.createdAt } : {}),
+    rumorId: ne(s.rumorId),
+    pubkey: tr(s.pubkey),
+    createdAtSec: pos(s.createdAtSec, n),
+    localOnly: fl(s.localOnly),
+    replyToId: ne(s.replyToId),
+    replyToContent: ne(s.replyToContent),
+    rootMessageId: ne(s.rootMessageId),
+    editedAtSec: ts(s.editedAtSec),
+    editedFromId: ne(s.editedFromId),
+    isEdited: fl(s.isEdited),
+    originalContent: ne(s.originalContent),
+    deletedAtSec: ts(s.deletedAtSec),
+    ...(cid ? { clientId: cid } : {}),
   };
 };
-
-export const toLocalNostrReaction = (
-  row: ReactionRecord,
-): LocalNostrReaction | null => {
-  const messageId = trimString(row.messageId);
-  const reactorPubkey = trimString(row.reactorPubkey);
-  const emoji = toText(row.emoji).trim();
-  const wrapId = trimString(row.wrapId);
-  if (!messageId || !reactorPubkey || !emoji || !wrapId) return null;
-
-  const clientId = asNonEmptyString(row.clientId);
-  return {
-    id: row.id,
-    messageId,
-    reactorPubkey,
-    emoji,
-    wrapId,
-    createdAtSec: toPositiveInt(row.createdAtSec, nowSec()),
-    status: toStatus(row.status),
-    ...(clientId ? { clientId } : {}),
-  };
+export const toLocalNostrMessage = (
+  r: Omit<LS.MessageRecord, "conversationId">,
+  cid: string | undefined,
+): Msg | null => {
+  const d = dir(r.direction);
+  const c = txt(r.content);
+  const w = tr(r.wrapId);
+  return cid && d && c.trim() && w
+    ? buildLocal(r, r.id, cid, d, c, w, true)
+    : null;
 };
-
-/** The message as the UI keeps it, from what a caller handed over plus the id and wrap the row got. */
-export const localMessageFrom = (
-  message: NewLocalNostrMessage,
-  id: string,
-  wrapId: string,
-): LocalNostrMessage => {
-  const clientId = asNonEmptyString(message.clientId);
-  return {
-    id,
-    contactId: trimString(message.contactId),
-    direction: message.direction,
-    content: toText(message.content),
-    wrapId,
-    rumorId: asNonEmptyString(message.rumorId),
-    pubkey: trimString(message.pubkey),
-    createdAtSec: toPositiveInt(message.createdAtSec, nowSec()),
-    status: toStatus(message.status),
-    localOnly: Boolean(message.localOnly),
-    replyToId: asNonEmptyString(message.replyToId),
-    replyToContent: asNonEmptyString(message.replyToContent),
-    rootMessageId: asNonEmptyString(message.rootMessageId),
-    editedAtSec: message.editedAtSec
-      ? toPositiveInt(message.editedAtSec, nowSec())
-      : null,
-    editedFromId: asNonEmptyString(message.editedFromId),
-    isEdited: Boolean(message.isEdited),
-    originalContent: asNonEmptyString(message.originalContent),
-    deletedAtSec: message.deletedAtSec
-      ? toPositiveInt(message.deletedAtSec, nowSec())
-      : null,
-    ...(clientId ? { clientId } : {}),
-  };
-};
-
-/** Messages kept in localStorage before Evolu, and the overlay for unsaved peers. */
+export const localMessageFrom = (m: NewM, id: string, w: string): Msg =>
+  buildLocal(m, id, tr(m.contactId), m.direction, txt(m.content), w, false);
 export const normalizeLegacyLocalMessage = (
-  row: Record<string, unknown>,
-): LocalNostrMessage | null => {
-  const contactId = trimString(row.contactId);
-  const directionRaw = trimString(row.direction);
-  const direction =
-    directionRaw === "in" || directionRaw === "out" ? directionRaw : null;
-  const content = toText(row.content);
-  if (!contactId || !direction || !content.trim()) return null;
-
-  const clientId = asNonEmptyString(row.clientId);
-  return localMessageFrom(
-    {
-      contactId,
-      direction,
-      content,
-      wrapId: trimString(row.wrapId),
-      rumorId: asNonEmptyString(row.rumorId),
-      pubkey: trimString(row.pubkey),
-      createdAtSec: toPositiveInt(row.createdAtSec, nowSec()),
-      status: toStatus(row.status),
-      localOnly: Boolean(row.localOnly),
-      replyToId: asNonEmptyString(row.replyToId),
-      replyToContent: asNonEmptyString(row.replyToContent),
-      rootMessageId: asNonEmptyString(row.rootMessageId),
-      editedAtSec: row.editedAtSec
-        ? toPositiveInt(row.editedAtSec, nowSec())
-        : null,
-      editedFromId: asNonEmptyString(row.editedFromId),
-      isEdited: Boolean(row.isEdited),
-      originalContent: asNonEmptyString(row.originalContent),
-      ...(clientId ? { clientId } : {}),
-    },
-    trimString(row.id) || makeLocalId(),
-    trimString(row.wrapId) || `legacy:${makeLocalId()}`,
-  );
+  r: Record<string, unknown>,
+): Msg | null => {
+  const cid = tr(r.contactId);
+  const d = dir(r.direction);
+  const c = txt(r.content);
+  if (!cid || !d || !c.trim()) return null;
+  const id = tr(r.id) || V.makeLocalId();
+  const w = tr(r.wrapId) || `legacy:${V.makeLocalId()}`;
+  return buildLocal({ ...r, deletedAtSec: null }, id, cid, d, c, w, false);
 };
-
-type MessageContent = Omit<MessageInsert, "id" | "conversationId">;
-
-/** The whole message the UI hands over, as the columns every message table shares. */
-const toMessageContent = (
-  message: NewLocalNostrMessage,
-  wrapIdText: string,
-): MessageContent | null => {
-  const directionRaw = trimString(message.direction);
-  const direction =
-    directionRaw === "in" || directionRaw === "out" ? directionRaw : null;
-  const content = nonEmptyText(toText(message.content));
-  if (!direction || !content?.trim()) return null;
-  const wrapId = nonEmptyText(wrapIdText, 1000);
-  const createdAtSec = validPositiveInt(
-    toPositiveInt(message.createdAtSec, nowSec()),
-  );
-  if (!wrapId || !createdAtSec) return null;
-  const editedAtSec = message.editedAtSec
-    ? validPositiveInt(toPositiveInt(message.editedAtSec, createdAtSec))
-    : undefined;
-  const deletedAtSec = message.deletedAtSec
-    ? validPositiveInt(toPositiveInt(message.deletedAtSec, createdAtSec))
-    : undefined;
-
-  const row: Mutable<MessageContent> = {
-    direction,
-    content,
-    wrapId,
-    createdAtSec,
-    status: toStatus(message.status),
-  };
-  const rumorId = optionalText(message.rumorId, 1000);
-  if (rumorId) row.rumorId = rumorId;
-  const pubkey = optionalText(message.pubkey, 1000);
-  if (pubkey) row.pubkey = pubkey;
-  const clientId = optionalText(message.clientId, 1000);
-  if (clientId) row.clientId = clientId;
-  if (message.localOnly) row.localOnly = "1";
-  const replyToId = optionalText(message.replyToId, 1000);
-  if (replyToId) row.replyToId = replyToId;
-  const replyToContent = optionalText(message.replyToContent);
-  if (replyToContent) row.replyToContent = replyToContent;
-  const rootMessageId = optionalText(message.rootMessageId, 1000);
-  if (rootMessageId) row.rootMessageId = rootMessageId;
-  if (editedAtSec) row.editedAtSec = editedAtSec;
-  const editedFromId = optionalText(message.editedFromId, 1000);
-  if (editedFromId) row.editedFromId = editedFromId;
-  if (message.isEdited) row.isEdited = "1";
-  const originalContent = optionalText(message.originalContent);
-  if (originalContent) row.originalContent = originalContent;
-  if (deletedAtSec) row.deletedAtSec = deletedAtSec;
-  return row;
-};
-
-/** The whole message the UI hands over, as the row the repository accepts. */
-export const toMessageWriteRow = (
-  id: MessageId,
-  conversationId: ConversationId,
-  message: NewLocalNostrMessage,
-  wrapIdText: string,
-): MessageInsert | null => {
-  const content = toMessageContent(message, wrapIdText);
-  return content && { ...content, id, conversationId };
-};
-
-/** A message in a conversation with an unknown sender, as the row the repository accepts. */
-export const toUnknownSenderWriteRow = (
-  id: MessageId,
-  peerPubkey: Pubkey,
-  message: NewLocalNostrMessage,
-  wrapIdText: string,
-): UnknownSenderMessageInsert | null => {
-  const content = toMessageContent(message, wrapIdText);
-  const peer = nonEmptyText(peerPubkey, 1000);
-  return content && peer ? { ...content, id, peerPubkey: peer } : null;
-};
-
-export const toReactionWriteRow = (
-  id: ReactionId,
-  conversationId: ConversationId,
-  reaction: NewLocalNostrReaction,
-  wrapIdText: string,
-): ReactionInsert | null => {
-  const messageId = optionalText(reaction.messageId, 1000);
-  const reactorPubkey = optionalText(reaction.reactorPubkey, 1000);
-  const emoji = optionalText(toText(reaction.emoji).trim(), 100);
-  const wrapId = nonEmptyText(wrapIdText, 1000);
-  const createdAtSec = validPositiveInt(
-    toPositiveInt(reaction.createdAtSec, nowSec()),
-  );
-  if (!messageId || !reactorPubkey || !emoji || !wrapId || !createdAtSec)
-    return null;
-  const row: Mutable<ReactionInsert> = {
-    id,
-    conversationId,
+export const toLocalNostrReaction = (
+  r: LS.ReactionRecord,
+): T.LocalNostrReaction | null => {
+  const messageId = tr(r.messageId);
+  const reactorPubkey = tr(r.reactorPubkey);
+  const emoji = txt(r.emoji).trim();
+  const wrapId = tr(r.wrapId);
+  if (!messageId || !reactorPubkey || !emoji || !wrapId) return null;
+  const cid = ne(r.clientId);
+  return {
+    id: r.id,
     messageId,
     reactorPubkey,
     emoji,
     wrapId,
-    createdAtSec,
-    status: toStatus(reaction.status),
+    createdAtSec: pos(r.createdAtSec, now()),
+    status: stat(r.status),
+    ...(cid ? { clientId: cid } : {}),
   };
-  const clientId = optionalText(reaction.clientId, 1000);
-  if (clientId) row.clientId = clientId;
+};
+const K1K = [
+  "rumorId",
+  "pubkey",
+  "clientId",
+  "replyToId",
+  "rootMessageId",
+  "editedFromId",
+] as const;
+const KTX = ["replyToContent", "originalContent"] as const;
+const K100 = ["isEdited", "localOnly", "status"] as const;
+const cpOpt = <K extends string>(
+  dst: Partial<Record<K, string | null | undefined>>,
+  src: Partial<Record<K, string | null | undefined>>,
+  ks: readonly K[],
+  max?: number,
+) => {
+  for (const k of ks) {
+    const v = opt(src[k], max);
+    if (v) dst[k] = v;
+  }
+};
+const cpPat = <K extends string>(
+  dst: Partial<Record<K, string | null | undefined>>,
+  src: Partial<Record<K, string | null | undefined>>,
+  ks: readonly K[],
+  max?: number,
+) => {
+  for (const k of ks) {
+    const v = pat(src[k], max);
+    if (v !== undefined) dst[k] = v;
+  }
+};
+const toContent = (m: NewM, w: string) => {
+  const d = dir(m.direction);
+  const c = lim(txt(m.content));
+  const wrapId = lim(w, 1000);
+  const at = vpos(pos(m.createdAtSec, now()));
+  if (!d || !c?.trim() || !wrapId || !at) return null;
+  const row: Mut<Omit<LS.MessageInsert, "id" | "conversationId">> = {
+    direction: d,
+    content: c,
+    wrapId,
+    createdAtSec: at,
+    status: stat(m.status),
+  };
+  cpOpt(row, m, K1K, 1000);
+  cpOpt(row, m, KTX);
+  if (m.localOnly) row.localOnly = "1";
+  if (m.isEdited) row.isEdited = "1";
+  const ed = m.editedAtSec ? vpos(pos(m.editedAtSec, at)) : undefined;
+  const del = m.deletedAtSec ? vpos(pos(m.deletedAtSec, at)) : undefined;
+  if (ed) row.editedAtSec = ed;
+  if (del) row.deletedAtSec = del;
   return row;
 };
-
-/** The columns an update payload names, validated; a value the column rejects is dropped. */
-export const toMessagePatch = (
-  payload: NostrMessageUpdatePayload,
-): MessagePatch => {
-  const patch: Mutable<MessagePatch> = {};
-  const text1000 = [
-    "clientId",
-    "editedFromId",
-    "pubkey",
-    "replyToId",
-    "rootMessageId",
-    "rumorId",
-  ] as const;
-  for (const field of text1000) {
-    const value = textPatch(payload[field], 1000);
-    if (value !== undefined) patch[field] = value;
-  }
-  for (const field of ["originalContent", "replyToContent"] as const) {
-    const value = textPatch(payload[field]);
-    if (value !== undefined) patch[field] = value;
-  }
-  for (const field of ["isEdited", "localOnly", "status"] as const) {
-    const value = textPatch(payload[field], 100);
-    if (value !== undefined) patch[field] = value;
-  }
-  const content = optionalText(payload.content);
-  if (content) patch.content = content;
-  const wrapId = optionalText(payload.wrapId, 1000);
-  if (wrapId) patch.wrapId = wrapId;
-  if (payload.createdAtSec !== undefined) {
-    const value = validPositiveInt(payload.createdAtSec);
-    if (value) patch.createdAtSec = value;
-  }
-  if (payload.editedAtSec !== undefined) {
-    patch.editedAtSec =
-      payload.editedAtSec === null
-        ? null
-        : (validPositiveInt(payload.editedAtSec) ?? null);
-  }
-  return patch;
+export const toMessageWriteRow = (
+  id: LS.MessageId,
+  cid: LS.ConversationId,
+  m: NewM,
+  w: string,
+): LS.MessageInsert | null => {
+  const c = toContent(m, w);
+  return c && { ...c, id, conversationId: cid };
 };
-
+export const toUnknownSenderWriteRow = (
+  id: LS.MessageId,
+  peer: Pubkey,
+  m: NewM,
+  w: string,
+): LS.UnknownSenderMessageInsert | null => {
+  const c = toContent(m, w);
+  const p = lim(peer, 1000);
+  return c && p ? { ...c, id, peerPubkey: p } : null;
+};
+export const toReactionWriteRow = (
+  id: LS.ReactionId,
+  cid: LS.ConversationId,
+  r: T.NewLocalNostrReaction,
+  w: string,
+): LS.ReactionInsert | null => {
+  const messageId = opt(r.messageId, 1000);
+  const reactorPubkey = opt(r.reactorPubkey, 1000);
+  const emoji = opt(txt(r.emoji).trim(), 100);
+  const wrapId = lim(w, 1000);
+  const at = vpos(pos(r.createdAtSec, now()));
+  if (!messageId || !reactorPubkey || !emoji || !wrapId || !at) return null;
+  const c = opt(r.clientId, 1000);
+  return {
+    id,
+    conversationId: cid,
+    messageId,
+    reactorPubkey,
+    emoji,
+    wrapId,
+    createdAtSec: at,
+    status: stat(r.status),
+    ...(c ? { clientId: c } : {}),
+  };
+};
+export const toMessagePatch = (
+  p: MU.NostrMessageUpdatePayload,
+): LS.MessagePatch => {
+  const o: Mut<LS.MessagePatch> = {};
+  cpPat(o, p, K1K, 1000);
+  cpPat(o, p, KTX);
+  cpPat(o, p, K100, 100);
+  cpOpt(o, p, ["content"]);
+  cpOpt(o, p, ["wrapId"], 1000);
+  const at = p.createdAtSec !== undefined ? vpos(p.createdAtSec) : undefined;
+  if (at) o.createdAtSec = at;
+  if (p.editedAtSec !== undefined)
+    o.editedAtSec =
+      p.editedAtSec === null ? null : (vpos(p.editedAtSec) ?? null);
+  return o;
+};
 export const toReactionPatch = (
-  payload: NostrReactionUpdatePayload,
-): ReactionPatch => {
-  const patch: Mutable<ReactionPatch> = {};
-  const clientId = textPatch(payload.clientId, 1000);
-  if (clientId !== undefined) patch.clientId = clientId;
-  for (const field of ["messageId", "reactorPubkey", "wrapId"] as const) {
-    const value = optionalText(payload[field], 1000);
-    if (value) patch[field] = value;
-  }
-  const emoji = optionalText(payload.emoji, 100);
-  if (emoji) patch.emoji = emoji;
-  const status = optionalText(payload.status, 100);
-  if (status) patch.status = status;
-  return patch;
+  p: MU.NostrReactionUpdatePayload,
+): LS.ReactionPatch => {
+  const o: Mut<LS.ReactionPatch> = {};
+  cpPat(o, p, ["clientId"], 1000);
+  cpOpt(o, p, ["messageId", "reactorPubkey", "wrapId"], 1000);
+  cpOpt(o, p, ["emoji", "status"], 100);
+  return o;
 };

@@ -1,391 +1,204 @@
-import { toContactTextFields } from "../../lib/contactFields";
+import * as linkshu from "@linky-fit/linkshu";
+import * as ls from "@linky-fit/linksync";
 import { Option, Schema, Struct } from "effect";
-import {
-  ImportProofDraft,
-  LegacyTokenRow,
-  NewOperation,
-} from "@linky-fit/linkshu";
-import type { StoredOperation, StoredProof } from "@linky-fit/linkshu";
-import {
-  createId,
-  type ContactId,
-  type ContactsRepository,
-} from "@linky-fit/linksync";
-import React from "react";
+import { useMemo } from "react";
+import type { Translate } from "../../i18n/index";
 import { reportAppLog } from "../../inspector/appLog";
+import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
+import * as cs from "../../lib/cashuTokenState";
+import { toContactTextFields as toCF } from "../../lib/contactFields";
+import { runWrite } from "../../lib/storeWrite";
+import type { CashuTransferLifecycle as CTL } from "../../state/linkshu/commands";
+import type { ContactRowLike } from "../../types/appTypes";
 import { JsonValue } from "../../types/json";
 import { nowSeconds } from "../../utils/time";
 import { asRecord } from "../../utils/validation";
-import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
-import {
-  CASHU_TOKEN_STATE_ACCEPTED,
-  normalizeCashuTokenState,
-} from "../../lib/cashuTokenState";
-import { runWrite } from "../../lib/storeWrite";
-import type { ContactRowLike } from "../../types/appTypes";
-import type { CashuTransferLifecycle } from "../../state/linkshu/commands";
-import type { Translate } from "../../i18n/index";
+import { useLatest } from "../useLatest";
 
-type ImportableContact = ContactRowLike & { id: ContactId };
-
-const decodeImportProofDrafts = Schema.decodeUnknownOption(
-  Schema.Array(ImportProofDraft),
-);
-const decodeNewOperation = Schema.decodeUnknownOption(NewOperation);
-const decodeLegacyTokenRow = Schema.decodeUnknownOption(LegacyTokenRow);
-
-/** A file the platform saves: a download on the web, the share sheet in an app shell. */
+type ImpC = ContactRowLike & { id: ls.ContactId };
+type Picked = { readonly text: () => Promise<string> };
+type CF = "name" | "npub" | "lnAddress" | "groupName" | "groupNamesJson";
+const decP = Schema.decodeUnknownOption(Schema.Array(linkshu.ImportProofDraft));
+const decO = Schema.decodeUnknownOption(linkshu.NewOperation);
+const decL = Schema.decodeUnknownOption(linkshu.LegacyTokenRow);
+const decJ = Schema.decodeUnknownOption(Schema.fromJsonString(JsonValue));
+const tr = (v: unknown) => (typeof v === "string" ? v.trim() : "") || null;
+const clean = (v: unknown, m = 1000) =>
+  String(v ?? "")
+    .trim()
+    .slice(0, m) || null;
+const arr = (v: unknown) => (Array.isArray(v) ? v : []);
+const aKey = (n?: string | null, ln?: string | null) =>
+  `${(n ?? "").trim()}\n${(ln ?? "").trim().toLowerCase()}`;
+const log = (tag: string, summary: string, payload: unknown) =>
+  reportAppLog({ tag, summary, payload });
+const mapC = (
+  c: Partial<Record<CF, unknown>>,
+  fn: (v: unknown) => string | null,
+) => ({
+  name: fn(c.name),
+  npub: fn(c.npub),
+  lnAddress: fn(c.lnAddress),
+  groupName: fn(c.groupName),
+  groupNamesJson: fn(c.groupNamesJson),
+});
 export interface FileExport {
   blob: Blob;
   fileName: string;
-  /** Title of the native share sheet; browsers save the file directly. */
   title: string;
 }
-
-interface ExportSource {
-  cashuOperations: readonly StoredOperation[];
-  cashuProofs: readonly StoredProof[];
-  contacts: readonly ContactRowLike[];
-  title: string;
-}
-
-const buildExportFile = ({
-  cashuOperations,
-  cashuProofs,
-  contacts,
-  title,
-}: ExportSource): FileExport => {
-  const now = new Date();
-  const filenameDate = now.toISOString().slice(0, 10);
-
-  const payload = {
-    app: "linky",
-    version: 2,
-    exportedAt: now.toISOString(),
-    contacts: contacts.map((contact) => ({
-      name: (contact.name ?? "").trim() || null,
-      npub: (contact.npub ?? "").trim() || null,
-      lnAddress: (contact.lnAddress ?? "").trim() || null,
-      groupName: (contact.groupName ?? "").trim() || null,
-      groupNamesJson: (contact.groupNamesJson ?? "").trim() || null,
-    })),
-    cashuProofs: cashuProofs.map((proof) => ({
-      mint: proof.mint,
-      unit: proof.unit,
-      keysetId: proof.keysetId,
-      amount: proof.amount,
-      secret: proof.secret,
-      C: proof.C,
-      dleq: proof.dleq,
-      state: proof.state,
-      operationId: proof.operationId,
-    })),
-    cashuOperations: cashuOperations.map((operation) =>
-      Struct.omit(operation, ["id"]),
-    ),
-  };
-
-  const text = JSON.stringify(payload, null, 2);
-  return {
-    blob: new Blob([text], { type: "text/plain;charset=utf-8" }),
-    fileName: `linky-export-${filenameDate}.txt`,
-    title,
-  };
-};
-
-interface UseAppDataTransferParams<TContact extends ImportableContact> {
-  cashuOperations: readonly StoredOperation[];
-  /** Every proof, spent included; read only when exporting. */
-  loadCashuProofs: () => Promise<readonly StoredProof[]>;
-  contacts: readonly TContact[];
-  contactsRepository: Pick<ContactsRepository, "insert" | "update">;
+interface Params<T extends ImpC> {
+  cashuOperations: readonly linkshu.StoredOperation[];
+  loadCashuProofs: () => Promise<readonly linkshu.StoredProof[]>;
+  contacts: readonly T[];
+  contactsRepository: Pick<ls.ContactsRepository, "insert" | "update">;
   currentNpub: string | null;
-  /** Null until the wallet runtime is ready to restore wallet rows. */
-  importCashuLegacyRows: CashuTransferLifecycle["importLegacyRows"] | null;
-  importCashuOperation: CashuTransferLifecycle["importOperation"] | null;
-  importCashuProofs: CashuTransferLifecycle["importProofs"] | null;
+  importCashuLegacyRows: CTL["importLegacyRows"] | null;
+  importCashuOperation: CTL["importOperation"] | null;
+  importCashuProofs: CTL["importProofs"] | null;
   pushToast: (message: string) => void;
   t: Translate;
-  /** Saves the export on this platform; rejects with `isCancelledShareError` when the user dismissed it. */
   saveFile: (file: FileExport) => Promise<void>;
   isCancelledShareError: (error: unknown) => boolean;
 }
-
-export const useAppDataTransfer = <TContact extends ImportableContact>({
-  cashuOperations,
-  loadCashuProofs,
-  contacts,
-  contactsRepository,
-  currentNpub,
-  importCashuLegacyRows,
-  importCashuOperation,
-  importCashuProofs,
-  pushToast,
-  t,
-  saveFile,
-  isCancelledShareError,
-}: UseAppDataTransferParams<TContact>) => {
-  const exportAppData = React.useCallback(() => {
-    const summary = {
-      contacts: contacts.length,
-      operations: cashuOperations.length,
+const runExport = <T extends ImpC>(p: Params<T>) => {
+  const sum = {
+    contacts: p.contacts.length,
+    operations: p.cashuOperations.length,
+  };
+  const go = async () => {
+    const proofs = await p.loadCashuProofs();
+    const now = new Date();
+    const data = {
+      app: "linky",
+      version: 2,
+      exportedAt: now.toISOString(),
+      contacts: p.contacts.map((c) => mapC(c, tr)),
+      cashuProofs: proofs.map((pr) => Struct.omit(pr, ["id", "createdAt"])),
+      cashuOperations: p.cashuOperations.map((op) => Struct.omit(op, ["id"])),
     };
-    const run = async () => {
-      const cashuProofs = await loadCashuProofs();
-      const file = buildExportFile({
-        cashuOperations,
-        cashuProofs,
-        contacts,
-        title: t("exportData"),
-      });
-      await saveFile(file);
-      reportAppLog({
-        tag: "AppDataExported",
-        summary: "App data export handed to the platform",
-        payload: {
-          ...summary,
-          proofs: cashuProofs.length,
-          fileName: file.fileName,
-          size: file.blob.size,
-        },
-      });
-      pushToast(t("exportDone"));
-    };
-    void run().catch((error: unknown) => {
-      if (isCancelledShareError(error)) return;
-      reportAppLog({
-        tag: "AppDataExportFailed",
-        summary: "App data export failed",
-        payload: { ...summary, error },
-      });
-      pushToast(t("exportFailed"));
+    const blob = new Blob([JSON.stringify(data, null, 2)], {
+      type: "text/plain;charset=utf-8",
     });
-  }, [
-    cashuOperations,
-    loadCashuProofs,
-    contacts,
-    pushToast,
-    t,
-    saveFile,
-    isCancelledShareError,
-  ]);
-
-  const importAppDataFromText = React.useCallback(
-    async (text: string) => {
-      const sanitizeText = (value: unknown, maxLen: number): string | null => {
-        const raw = String(value ?? "").trim();
-        if (!raw) return null;
-        return raw.length > maxLen ? raw.slice(0, maxLen) : raw;
+    const fileName = `linky-export-${now.toISOString().slice(0, 10)}.txt`;
+    await p.saveFile({ blob, fileName, title: p.t("exportData") });
+    const pay = { ...sum, proofs: proofs.length, fileName, size: blob.size };
+    log("AppDataExported", "App data export handed to the platform", pay);
+    p.pushToast(p.t("exportDone"));
+  };
+  void go().catch((error: unknown) => {
+    if (p.isCancelledShareError(error)) return;
+    log("AppDataExportFailed", "App data export failed", { ...sum, error });
+    p.pushToast(p.t("exportFailed"));
+  });
+};
+const runImport = async <T extends ImpC>(p: Params<T>, file: Picked | null) => {
+  if (!file) return;
+  const text = await file.text().catch(() => null);
+  if (text === null) return p.pushToast(p.t("importFailed"));
+  const root = asRecord(Option.getOrNull(decJ(text)));
+  if (!root) return p.pushToast(p.t("importInvalid"));
+  const [cR, pR, oR, tR] = [
+    root.contacts,
+    root.cashuProofs,
+    root.cashuOperations,
+    root.cashuTokens,
+  ].map(arr);
+  const impP = p.importCashuProofs;
+  const impO = p.importCashuOperation;
+  const impL = p.importCashuLegacyRows;
+  const ready = impP !== null && impO !== null && impL !== null;
+  if ((pR.length || oR.length || tR.length) && !ready)
+    return p.pushToast(p.t("importWalletNotReady"));
+  const byNpub = new Map<string, T>();
+  const addrKeys = new Set<string>();
+  for (const c of p.contacts) {
+    const npub = (c.npub ?? "").trim();
+    if (npub) byNpub.set(npub, c);
+    else addrKeys.add(aKey(c.name, c.lnAddress));
+  }
+  const seen = new Set<string>();
+  const own = (p.currentNpub ?? "").trim();
+  const repo = p.contactsRepository;
+  const v: Record<string, number> = {
+    added: 0,
+    updated: 0,
+    proofs: 0,
+    operations: 0,
+  };
+  for (const item of cR) {
+    const rec = asRecord(item);
+    if (!rec) continue;
+    const f = mapC(rec, clean);
+    if ((!f.name && !f.npub && !f.lnAddress) || (f.npub && f.npub === own))
+      continue;
+    const ex = f.npub ? byNpub.get(f.npub) : undefined;
+    const k = aKey(f.name, f.lnAddress);
+    if (!ex && (f.npub ? seen.has(f.npub) : addrKeys.has(k))) continue;
+    const a = toCF(f);
+    if (ex) {
+      const b = toCF(ex);
+      const m = {
+        name: a.name ?? b.name,
+        npub: a.npub ?? b.npub,
+        lnAddress: a.lnAddress ?? b.lnAddress,
+        groupName: a.groupName ?? b.groupName,
+        groupNamesJson: a.groupNamesJson ?? b.groupNamesJson,
       };
-
-      let parsed: JsonValue;
-      try {
-        parsed = Schema.decodeUnknownSync(Schema.fromJsonString(JsonValue))(
-          text,
-        );
-      } catch {
-        pushToast(t("importInvalid"));
-        return;
+      if ((await runWrite(repo.update(ex.id, m))).ok) v.updated += 1;
+    } else {
+      const id = ls.createId<"Contact">();
+      if (!(await runWrite(repo.insert({ id, ...a }))).ok) continue;
+      v.added += 1;
+      if (f.npub) seen.add(f.npub);
+      else addrKeys.add(k);
+    }
+  }
+  if (ready) {
+    for (const item of oR) {
+      const d = decO(item);
+      if (Option.isSome(d)) {
+        await impO(d.value);
+        v.operations += 1;
       }
-
-      const root = asRecord(parsed);
-      if (!root) {
-        pushToast(t("importInvalid"));
-        return;
-      }
-
-      const importedContacts = Array.isArray(root.contacts)
-        ? root.contacts
-        : [];
-      const importedProofs = Array.isArray(root.cashuProofs)
-        ? root.cashuProofs
-        : [];
-      const importedOperations = Array.isArray(root.cashuOperations)
-        ? root.cashuOperations
-        : [];
-      // Version 1 backups carry token rows of the previous storage model;
-      // they are ingested like the legacy table is on load.
-      const importedTokens = Array.isArray(root.cashuTokens)
-        ? root.cashuTokens
-        : [];
-      const hasWalletRows =
-        importedProofs.length > 0 ||
-        importedOperations.length > 0 ||
-        importedTokens.length > 0;
-
-      if (
-        hasWalletRows &&
-        (importCashuProofs === null ||
-          importCashuOperation === null ||
-          importCashuLegacyRows === null)
-      ) {
-        pushToast(t("importWalletNotReady"));
-        return;
-      }
-
-      // A lightning address is not an identity: contacts match on npub, and a
-      // contact without one is skipped only when an identical row exists.
-      const addressOnlyKey = (
-        name: string | null | undefined,
-        lnAddress: string | null | undefined,
-      ) => `${(name ?? "").trim()}\n${(lnAddress ?? "").trim().toLowerCase()}`;
-      const existingByNpub = new Map<string, TContact>();
-      const addressOnlyKeys = new Set<string>();
-      for (const contact of contacts) {
-        const npub = (contact.npub ?? "").trim();
-        if (npub) existingByNpub.set(npub, contact);
-        else
-          addressOnlyKeys.add(addressOnlyKey(contact.name, contact.lnAddress));
-      }
-      const insertedNpubs = new Set<string>();
-      const ownNpub = (currentNpub ?? "").trim();
-
-      let addedContacts = 0;
-      let updatedContacts = 0;
-      let addedTokens = 0;
-      let restoredOperations = 0;
-
-      for (const item of importedContacts) {
-        const rec = asRecord(item);
-        if (!rec) continue;
-
-        const name = sanitizeText(rec.name, 1000);
-        const npub = sanitizeText(rec.npub, 1000);
-        const lnAddressRaw = sanitizeText(rec.lnAddress, 1000);
-        const lnAddress = lnAddressRaw ? lnAddressRaw : null;
-        const groupName = sanitizeText(rec.groupName, 1000);
-        const groupNamesJson = sanitizeText(rec.groupNamesJson, 1000);
-
-        if (!name && !npub && !lnAddress) continue;
-        // An export may carry the account itself as a contact; it never comes back in.
-        if (npub && npub === ownNpub) continue;
-
-        const existing = npub ? existingByNpub.get(npub) : undefined;
-        if (
-          !existing &&
-          (npub
-            ? insertedNpubs.has(npub)
-            : addressOnlyKeys.has(addressOnlyKey(name, lnAddress)))
-        ) {
-          continue;
-        }
-
-        const payload = toContactTextFields({
-          name,
-          npub,
-          lnAddress,
-          groupName,
-          groupNamesJson,
-        });
-
-        if (existing) {
-          const previous = toContactTextFields(existing);
-          const merged = {
-            name: payload.name ?? previous.name,
-            npub: payload.npub ?? previous.npub,
-            lnAddress: payload.lnAddress ?? previous.lnAddress,
-            groupName: payload.groupName ?? previous.groupName,
-            groupNamesJson: payload.groupNamesJson ?? previous.groupNamesJson,
-          };
-
-          const result = await runWrite(
-            contactsRepository.update(existing.id, merged),
-          );
-          if (result.ok) updatedContacts += 1;
-        } else {
-          const result = await runWrite(
-            contactsRepository.insert({
-              id: createId<"Contact">(),
-              ...payload,
-            }),
-          );
-          if (result.ok) {
-            addedContacts += 1;
-            if (npub) insertedNpubs.add(npub);
-            else addressOnlyKeys.add(addressOnlyKey(name, lnAddress));
-          }
-        }
-      }
-
-      if (
-        importCashuProofs !== null &&
-        importCashuOperation !== null &&
-        importCashuLegacyRows !== null
-      ) {
-        // Operations first, so imported proofs can point at them.
-        for (const item of importedOperations) {
-          const draft = decodeNewOperation(item);
-          if (Option.isNone(draft)) continue;
-          await importCashuOperation(draft.value);
-          restoredOperations += 1;
-        }
-        const drafts = decodeImportProofDrafts(importedProofs);
-        if (Option.isSome(drafts) && drafts.value.length > 0) {
-          addedTokens += await importCashuProofs(drafts.value);
-        }
-        const legacyRows = importedTokens.flatMap((item) => {
-          const rec = asRecord(item);
-          const token = String(rec?.token ?? "").trim();
-          if (!rec || !token) return [];
-          const row = decodeLegacyTokenRow({
-            id: createCashuTokenId(token),
-            originalTokenText: sanitizeText(rec.rawToken, 100000) ?? token,
-            tokenText: token,
-            state:
-              normalizeCashuTokenState(rec.state) ?? CASHU_TOKEN_STATE_ACCEPTED,
-            error: sanitizeText(rec.error, 1000),
-            createdAt: nowSeconds(),
-          });
-          return Option.isSome(row) ? [row.value] : [];
-        });
-        if (legacyRows.length > 0) {
-          const report = await importCashuLegacyRows(legacyRows);
-          addedTokens += report.proofs;
-        }
-      }
-
-      if (
-        addedContacts === 0 &&
-        updatedContacts === 0 &&
-        addedTokens === 0 &&
-        restoredOperations === 0
-      ) {
-        pushToast(t("importNothing"));
-        return;
-      }
-
-      pushToast(
-        t("importDone")
-          .replace("{added}", String(addedContacts))
-          .replace("{updated}", String(updatedContacts))
-          .replace("{proofs}", String(addedTokens))
-          .replace("{operations}", String(restoredOperations)),
-      );
-    },
-    [
-      contacts,
-      contactsRepository,
-      currentNpub,
-      importCashuLegacyRows,
-      importCashuOperation,
-      importCashuProofs,
-      pushToast,
-      t,
-    ],
+    }
+    const drafts = decP(pR);
+    if (Option.isSome(drafts) && drafts.value.length)
+      v.proofs += await impP(drafts.value);
+    const legacy = tR.flatMap((item) => {
+      const rec = asRecord(item);
+      const tok = String(rec?.token ?? "").trim();
+      if (!rec || !tok) return [];
+      const state =
+        cs.normalizeCashuTokenState(rec.state) ?? cs.CASHU_TOKEN_STATE_ACCEPTED;
+      const orig = clean(rec.rawToken, 100000) ?? tok;
+      const row = decL({
+        id: createCashuTokenId(tok),
+        originalTokenText: orig,
+        tokenText: tok,
+        state,
+        error: clean(rec.error),
+        createdAt: nowSeconds(),
+      });
+      return Option.isSome(row) ? [row.value] : [];
+    });
+    if (legacy.length) v.proofs += (await impL(legacy)).proofs;
+  }
+  if (!Object.values(v).some(Boolean)) return p.pushToast(p.t("importNothing"));
+  p.pushToast(
+    p
+      .t("importDone")
+      .replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? "")),
   );
-
-  const handleImportAppDataFilePicked = React.useCallback(
-    async (file: { readonly text: () => Promise<string> } | null) => {
-      if (!file) return;
-      try {
-        const text = await file.text();
-        await importAppDataFromText(text);
-      } catch {
-        pushToast(t("importFailed"));
-      }
-    },
-    [importAppDataFromText, pushToast, t],
+};
+export const useAppDataTransfer = <T extends ImpC>(params: Params<T>) => {
+  const ref = useLatest(params);
+  return useMemo(
+    () => ({
+      exportAppData: () => runExport(ref.current),
+      handleImportAppDataFilePicked: (f: Picked | null) =>
+        runImport(ref.current, f),
+    }),
+    [ref],
   );
-
-  return { exportAppData, handleImportAppDataFilePicked };
 };

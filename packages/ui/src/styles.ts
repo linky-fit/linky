@@ -1,10 +1,28 @@
-import { isWeb } from "tamagui";
-import type { ColorTokens } from "tamagui";
-import type { IconName } from "./icons";
-import type { TextVariant, Tone } from "./tokens";
-import { border, space, typography } from "./tokens";
+import { createContext, type ReactNode } from "react";
+import { Platform } from "react-native";
+import { isWeb, type ColorTokens } from "tamagui";
+import * as iconSet from "./icon-set";
+import {
+  border,
+  size,
+  space,
+  typography,
+  type ColorMode,
+  type TextVariant,
+  type Tone,
+} from "./tokens";
 
-/** Keyboard focus: a ring set off from the control, so it never reads as the control's own edge. */
+export const icons = { ...iconSet };
+export type IconName = keyof typeof icons;
+
+export type BaseThemeName = ColorMode | "dark_fazole";
+export const BaseThemeContext = createContext<BaseThemeName>("dark");
+export const GroupedSectionContext = createContext(false);
+
+export const nearbyRowGap = space.xs;
+export const nearbyRowCapacity = (width: number): number =>
+  Math.max(1, Math.floor((width + nearbyRowGap) / (size.row + nearbyRowGap)));
+
 export const focusRing = {
   outlineColor: "$outlineColor",
   outlineWidth: border.focus,
@@ -12,9 +30,18 @@ export const focusRing = {
   outlineOffset: border.emphasis,
 } as const;
 
-/** A browser tooltip; native has no hover, so it gets nothing. */
 export const tooltipProps = (tooltip: string | undefined) =>
   isWeb && tooltip !== undefined ? { title: tooltip } : {};
+
+export const keepInputFocus = (event: { preventDefault: () => void }) => {
+  event.preventDefault();
+};
+
+export const busyControlLabel = (text: ReactNode): { "aria-label"?: string } =>
+  Platform.OS !== "web" &&
+  (typeof text === "string" || typeof text === "number")
+    ? { "aria-label": String(text) }
+    : {};
 
 export const textVariant = (variant: TextVariant) =>
   ({
@@ -50,7 +77,6 @@ export const toneIcons: Record<Tone, IconName> = {
   info: "Info",
 };
 
-/** Places a small action inside a field: `inset` from its end (and bottom when multiline), with text padding that keeps the field's text clear of an action `width` wide. */
 export const fieldTrailing = {
   inset: space.md,
   textPadding: (width: number) => width + 2 * space.md,
@@ -64,11 +90,9 @@ export const fieldStyle = {
   backgroundColor: "$neutralSoft",
   color: "$color",
   placeholderTextColor: "$placeholderColor",
-  // Tamagui paints `::selection` with `--t_selectionColor`, which only this prop sets; unset, the selection is invisible.
   selectionColor: "$selectionColor",
   fontFamily: "$body",
   ...textVariant("body"),
-  // A field shows focus by its fill, with the caret; a ring, the browser's included, would outline a filled box.
   focusStyle: { backgroundColor: "$accentSoft", outlineStyle: "none" },
   focusVisibleStyle: { outlineStyle: "none" },
 } as const;

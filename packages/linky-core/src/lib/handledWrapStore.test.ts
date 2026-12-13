@@ -9,7 +9,7 @@ import {
   HANDLED_WRAPS_FLUSH_DELAY_MS,
   handledWrapsKeyPrefix,
   kvHandledWrapStore,
-} from "./handledWrapStore";
+} from "./linkstrConfig";
 
 const DAY = 24 * 60 * 60;
 const alice = makeIdentity().pubkey;

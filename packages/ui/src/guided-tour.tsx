@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   AccessibilityInfo,
   Keyboard,
@@ -6,17 +6,32 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { Portal, ScrollView, View } from "tamagui";
-import { Button } from "./controls";
-import type { LabeledAction } from "./controls";
+import { Button, type LabeledAction } from "./controls";
 import { Card, Row, Stack, Text } from "./layout";
 import { border, shadow } from "./tokens";
-import { tourCardPlacement } from "./tour-registry";
+import {
+  makeTourTargetRegistry,
+  tourCardPlacement,
+  TourRegistryContext,
+  TourScopeContext,
+  type TourTarget,
+} from "./tour-hooks";
 
-export interface TourTarget {
-  top: number;
-  left: number;
-  width: number;
-  height: number;
+export type { TourTarget };
+
+export function TourTargets({ children }: { readonly children: ReactNode }) {
+  const [registry] = useState(makeTourTargetRegistry);
+  return <TourRegistryContext value={registry}>{children}</TourRegistryContext>;
+}
+
+export function TourTargetScope({
+  active,
+  children,
+}: {
+  readonly active: boolean;
+  readonly children: ReactNode;
+}) {
+  return <TourScopeContext value={active}>{children}</TourScopeContext>;
 }
 
 export interface GuidedTourProps {
@@ -24,31 +39,13 @@ export interface GuidedTourProps {
   description: string;
   step: number;
   total: number;
-  /** The highlighted element in window coordinates; the card sits on the opposite half. */
   target: TourTarget | null;
   back: LabeledAction;
   next: LabeledAction;
   skip: LabeledAction;
-  /** Fits the card into the room away from the target, scrolling its explanation, which becomes one focusable live element. */
   adaptive?: boolean | undefined;
 }
 
-/** The on-screen keyboard's height while it is up, 0 otherwise and on the web. */
-function useKeyboardHeight() {
-  const [height, setHeight] = useState(0);
-  useEffect(() => {
-    const subscriptions = [
-      Keyboard.addListener("keyboardDidShow", (event) =>
-        setHeight(event.endCoordinates.height),
-      ),
-      Keyboard.addListener("keyboardDidHide", () => setHeight(0)),
-    ];
-    return () => subscriptions.forEach((subscription) => subscription.remove());
-  }, []);
-  return height;
-}
-
-/** Four bands that dim everything around the target and leave it lit. */
 const scrimBands = ({ top, left, width, height }: TourTarget) => [
   { top: 0, left: 0, right: 0, height: Math.max(0, top) },
   { top: top + height, left: 0, right: 0, bottom: 0 },
@@ -68,17 +65,25 @@ export function GuidedTour({
   adaptive = false,
 }: GuidedTourProps) {
   const { height } = useWindowDimensions();
-  const keyboardHeight = useKeyboardHeight();
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  useEffect(() => {
+    const subs = [
+      Keyboard.addListener("keyboardDidShow", (e) =>
+        setKeyboardHeight(e.endCoordinates.height),
+      ),
+      Keyboard.addListener("keyboardDidHide", () => setKeyboardHeight(0)),
+    ];
+    return () => subs.forEach((sub) => sub.remove());
+  }, []);
+  useEffect(() => {
+    if (Platform.OS === "ios")
+      AccessibilityInfo.announceForAccessibility(`${title}. ${description}`);
+  }, [title, description]);
   const placement = tourCardPlacement(
     target,
     height,
     adaptive ? keyboardHeight : 0,
   );
-  useEffect(() => {
-    // Android reads the live region; VoiceOver needs the announcement.
-    if (Platform.OS === "ios")
-      AccessibilityInfo.announceForAccessibility(`${title}. ${description}`);
-  }, [title, description]);
   const explanation = (
     <>
       <Row justifyContent="space-between">
@@ -102,9 +107,9 @@ export function GuidedTour({
       >
         {target ? (
           <>
-            {scrimBands(target).map((band, index) => (
+            {scrimBands(target).map((band, i) => (
               <View
-                key={index}
+                key={i}
                 position="absolute"
                 {...band}
                 backgroundColor="$scrim"

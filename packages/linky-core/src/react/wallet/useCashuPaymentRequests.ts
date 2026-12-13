@@ -2,7 +2,7 @@ import { useAtomValue } from "@linky-fit/linkstr-react";
 import type { ContactId } from "@linky-fit/linksync";
 import { decodeNpub, encodeNpub, parsePubkey } from "@linky-fit/linkstr";
 import React from "react";
-import { useExclusiveRun } from "../useExclusiveRun";
+import { useExclusiveRun, useSetNavIntent } from "../helpers";
 import { useLatest } from "../useLatest";
 import type { Translate } from "../../i18n/index";
 import type { DisplayAmountParts } from "../../utils/displayAmounts";
@@ -39,7 +39,6 @@ import {
   type ReviewedCashuPaymentRequest,
   type UnpayableQuote,
 } from "./useCashuPaymentRequestConfirmation";
-import { useSetNavIntent } from "../navIntents";
 import { paymentCopy, usePaymentsCommands, type Shortfall } from "./paymentUi";
 import { useWalletInventory } from "./useWalletInventory";
 
