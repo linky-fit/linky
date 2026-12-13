@@ -51,7 +51,7 @@ The backfill starts at the cursor minus the two-day backdate margin, but never m
 | Vertical        | Peer-authored fact                          | Own echo                                                     |
 | --------------- | ------------------------------------------- | ------------------------------------------------------------ |
 | Chat            | `ChatMessageReceived`, `ChatMessageDeleted` | `OwnChatMessageConfirmed`, `OwnChatMessageDeletionConfirmed` |
-| Group text      | `GroupMessageReceived`                      | `GroupMessageReceived` with your public key as `from`        |
+| Group messages  | `GroupMessageReceived`                      | `GroupMessageReceived` with your public key as `from`        |
 | Reactions       | `ReactionAdded`, `ReactionRetracted`        | `OwnReactionConfirmed`, `OwnRetractionConfirmed`             |
 | Payment notices | `PaymentNoticeReceived`                     | none                                                         |
 | Bank offers     | `BankOfferSnapshotReceived`                 | `OwnBankOfferSnapshotConfirmed`                              |

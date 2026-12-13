@@ -204,9 +204,9 @@ test("an account's contacts, messages and wallet move from Evolu 7", async ({
     await test.step("this build moves them into Evolu 8 and deletes the Evolu 7 database", async () => {
       await stopEvolu7();
       // Holds the database worker, so the notice stays up long enough to see.
-      let releaseWorker = () => {};
+      const workerGate = Promise.withResolvers<void>();
       await page.route(EVOLU_WORKER_BUNDLE, async (route) => {
-        await new Promise<void>((resolve) => (releaseWorker = resolve));
+        await workerGate.promise;
         await route.continue();
       });
       // A new hash alone would keep the Evolu 7 document.
@@ -218,7 +218,7 @@ test("an account's contacts, messages and wallet move from Evolu 7", async ({
         body: await page.screenshot(),
         contentType: "image/png",
       });
-      releaseWorker();
+      workerGate.resolve();
       await expectThisBuild(page);
       await page.unroute(EVOLU_WORKER_BUNDLE);
       await page.goto("/#contacts");

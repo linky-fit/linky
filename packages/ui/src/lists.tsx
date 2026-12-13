@@ -31,6 +31,7 @@ import { MeasuredCell } from "./list-cell";
 
 export interface ListRowProps {
   title: ReactNode;
+  wrapTitle?: boolean | undefined;
   description?: ReactNode;
   meta?: string | undefined;
   icon?: IconName | undefined;
@@ -104,7 +105,11 @@ export function ListRow(p: ListRowProps) {
       <Stack flex={1} gap="$xxs">
         <Row gap="$sm" alignItems="baseline">
           {typeof p.title === "string" ? (
-            <Text flex={1} color={titleColor} numberOfLines={1}>
+            <Text
+              flex={1}
+              color={titleColor}
+              numberOfLines={p.wrapTitle ? 0 : 1}
+            >
               {p.title}
             </Text>
           ) : (

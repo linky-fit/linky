@@ -12,6 +12,8 @@ const screens = [
   "lightning-confirm",
   "listings",
   "message-actions",
+  "message-hold",
+  "nfc-profile",
   "onchain-send",
   "profile-open",
   "profile-share",

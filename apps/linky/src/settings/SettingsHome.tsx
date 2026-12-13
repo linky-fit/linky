@@ -151,6 +151,7 @@ function SettingsHomeBody({
     <ListRow
       icon={icon}
       title={title}
+      wrapTitle
       value={options.value}
       trailing={options.trailing}
       disabled={options.disabled}

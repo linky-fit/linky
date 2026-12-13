@@ -23,6 +23,7 @@ import type {
   BankOfferDraft,
   DiscoverActiveProfilesOptions,
   FetchProfileOptions,
+  GroupActionDraft,
   GroupMessageDraft,
   ListingsDraft,
   NostrConnectRequest,
@@ -70,7 +71,7 @@ const makeLinkstrCommands = (run: LinkstrRun) => ({
   run,
   enqueueOutbox: ({ op, ref }: EnqueueOutboxInput) =>
     run(Effect.flatMap(Outbox, (outbox) => outbox.enqueue(op, ref))),
-  sendGroupMessage: (draft: GroupMessageDraft) =>
+  sendGroupMessage: (draft: GroupMessageDraft | GroupActionDraft) =>
     run(Effect.flatMap(Chat, (chat) => chat.sendGroupMessage(draft))),
   sendPaymentNotice: (draft: PaymentNoticeDraft) =>
     run(Effect.flatMap(PaymentNotices, (notices) => notices.send(draft))),

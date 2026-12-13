@@ -281,30 +281,34 @@ const incomingAppMessageWrap = wrapRumorFor(
 );
 
 describe("inspector emission never carries cashu tokens", () => {
-  it("keeps group text and subject out of inspector rows even when they contain a token", async () => {
-    const wrap = wrapRumorFor(
-      rumorWithHash({
-        pubkey: sender.pubkey,
-        created_at: UnixSeconds.make(1_754_000_001),
-        kind: 14,
-        tags: [
-          ["p", me.pubkey],
-          ["p", peer],
-          ["subject", cashuToken],
-        ],
-        content: cashuToken,
-      }),
-      sender.secretKey,
-      me.pubkey,
-    );
-    const collected = await collectWrapEmissions(wrap, {
-      _tag: "appMessage",
-      draft: appMessageDraft(peer),
-    });
-    const serialized = JSON.stringify(collected);
-    expect(serialized).toContain("GroupMessageReceived");
-    expect(serialized).not.toContain(cashuToken);
-  });
+  it.each([false, true])(
+    "keeps group content out of inspector rows (edit %s)",
+    async (edit) => {
+      const wrap = wrapRumorFor(
+        rumorWithHash({
+          pubkey: sender.pubkey,
+          created_at: UnixSeconds.make(1_754_000_001),
+          kind: 14,
+          tags: [
+            ["p", me.pubkey],
+            ["p", peer],
+            ["subject", cashuToken],
+            ...(edit ? [["edited_from", "ab".repeat(32)]] : []),
+          ],
+          content: cashuToken,
+        }),
+        sender.secretKey,
+        me.pubkey,
+      );
+      const collected = await collectWrapEmissions(wrap, {
+        _tag: "appMessage",
+        draft: appMessageDraft(peer),
+      });
+      const serialized = JSON.stringify(collected);
+      expect(serialized).toContain("GroupMessageReceived");
+      expect(serialized).not.toContain(cashuToken);
+    },
+  );
 
   it("redacts the token on every send, outbox, and inbox row", async () => {
     const collected = await collectTokenEmissions();

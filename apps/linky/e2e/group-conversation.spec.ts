@@ -39,12 +39,53 @@ test("one private group conversation reaches both peers and survives a reply and
         "Meet by the river?",
       );
     }
+    const openActions = async (page: typeof anna.page, text: string) => {
+      await visible(page, "chat-bubble")
+        .filter({ hasText: text })
+        .click({ button: "right" });
+    };
+    const choose = async (page: typeof anna.page, action: string) =>
+      visible(page, "message-action").filter({ hasText: action }).click();
+    await openActions(ben.page, "Meet by the river?");
+    await expect(
+      visible(ben.page, "message-action").filter({ hasText: "Edit" }),
+    ).toHaveCount(0);
+    await choose(ben.page, "Reply");
     await visible(ben.page, "group-input").fill("At nine");
     await visible(ben.page, "group-send").click();
     for (const { page } of accounts)
       await expect(visible(page, "group-messages")).toContainText("At nine");
+    await openActions(carla.page, "At nine");
+    await carla.page.getByRole("button", { name: "👍", exact: true }).click();
+    await expect(visible(ben.page, "message-reactions")).toContainText("👍");
+    await openActions(ben.page, "At nine");
+    await choose(ben.page, "Edit");
+    await expect(visible(ben.page, "group-input")).toHaveValue("At nine");
+    await visible(ben.page, "group-input").fill("At nine thirty");
+    await visible(ben.page, "group-send").click();
+    for (const { page } of accounts) {
+      await expect(
+        visible(page, "chat-bubble").filter({ hasText: "At nine thirty" }),
+      ).toHaveCount(1);
+      await expect(visible(page, "chat-reply-quote")).toContainText(
+        "Meet by the river?",
+      );
+      await expect(visible(page, "message-reactions")).toContainText("👍");
+    }
     await ben.page.reload();
-    await expect(visible(ben.page, "group-messages")).toContainText("At nine");
+    await expect(visible(ben.page, "group-messages")).toContainText(
+      "At nine thirty",
+    );
+    await expect(visible(ben.page, "message-reactions")).toContainText("👍");
+    await visible(carla.page, "message-reactions")
+      .getByRole("button", { name: "👍" })
+      .click();
+    await expect(visible(ben.page, "message-reactions")).toHaveCount(0);
+    await openActions(ben.page, "At nine thirty");
+    await choose(ben.page, "Delete");
+    await expect(visible(anna.page, "group-messages")).not.toContainText(
+      "At nine thirty",
+    );
   } finally {
     await Promise.all(accounts.map(({ context }) => context.close()));
   }

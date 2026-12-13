@@ -204,6 +204,8 @@ export const de = {
   onboardingCreateHint: "Keine Telefonnummer, keine E-Mail nötig.",
   onboardingReturn: "Ich habe schon ein Profil",
   onboardingInvalidSeed: "Ungültige SLIP-39-Schlüssel.",
+  onboardingPublishFailed:
+    "Dein Profil konnte nicht veröffentlicht werden. Prüfe deine Verbindung und versuche es erneut.",
   onboardingCreateFailed: "Konto konnte nicht erstellt werden.",
   onboardingReturnTitle: "Willkommen zurück",
   onboardingReturnIntro:

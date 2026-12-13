@@ -88,7 +88,8 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         picture,
       });
       const published = await publishProfile(metadata);
-      if (Exit.isFailure(published)) throw new Error("nostr publish failed");
+      if (Exit.isFailure(published))
+        throw new Error(t("onboardingPublishFailed"));
       saveCachedProfile(kv, account.npub, metadata, nowSeconds());
       // Contact suggestions find new users by their status; without it only discovery suffers.
       const status = await publishStatus(new StatusDraft({ content: "" }));
