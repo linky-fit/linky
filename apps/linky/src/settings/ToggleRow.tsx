@@ -20,6 +20,7 @@ export function ToggleRow({
     <ListRow
       icon={icon}
       title={title}
+      wrapTitle
       testID={testID}
       trailing={
         value === undefined ? (
