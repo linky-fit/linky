@@ -1,5 +1,5 @@
 import { RegistryContext, useAtomValue } from "@linky-fit/linkstr-react";
-import { UIProvider, themes } from "@linky-fit/ui";
+import { UIProvider, breakpoint, themes } from "@linky-fit/ui";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useLayoutEffect } from "react";
@@ -42,7 +42,15 @@ export default function RootLayout() {
     <AppErrorBoundary>
       {/* Expo Router gives the web zero insets; this provider measures env(safe-area-inset-*). */}
       {Platform.OS === "web" ? (
-        <SafeAreaProvider>{root}</SafeAreaProvider>
+        <SafeAreaProvider>
+          <style media={`(min-width: ${breakpoint.wide}px), (pointer: fine)`}>
+            {`
+              * { scrollbar-width: none; }
+              ::-webkit-scrollbar { display: none; }
+            `}
+          </style>
+          {root}
+        </SafeAreaProvider>
       ) : (
         root
       )}
