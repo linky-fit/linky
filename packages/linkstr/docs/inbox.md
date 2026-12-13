@@ -51,13 +51,14 @@ The backfill starts at the cursor minus the two-day backdate margin, but never m
 | Vertical        | Peer-authored fact                          | Own echo                                                     |
 | --------------- | ------------------------------------------- | ------------------------------------------------------------ |
 | Chat            | `ChatMessageReceived`, `ChatMessageDeleted` | `OwnChatMessageConfirmed`, `OwnChatMessageDeletionConfirmed` |
+| Group text      | `GroupMessageReceived`                      | `GroupMessageReceived` with your public key as `from`        |
 | Reactions       | `ReactionAdded`, `ReactionRetracted`        | `OwnReactionConfirmed`, `OwnRetractionConfirmed`             |
 | Payment notices | `PaymentNoticeReceived`                     | none                                                         |
 | Bank offers     | `BankOfferSnapshotReceived`                 | `OwnBankOfferSnapshotConfirmed`                              |
 | Seen receipts   | `SeenReceiptReceived`                       | `OwnSeenReceiptConfirmed`                                    |
 | (any)           | `WrapDropped`                               |                                                              |
 
-Peer facts carry `from`; own echoes carry `to` (the peer). Chat facts also carry a nullable `clientId`: on an own echo it reconciles an optimistic local row, on a peer message it dedups one message the sender published twice. A `switch (event._tag)` or effect's `Match.tag` dispatches; `Match.tagsExhaustive` makes the compiler demand a branch per tag. Run one consumer per process and hand each vertical's tags to its own handler (each vertical guide has one).
+For one-to-one messages, peer facts carry `from` and own echoes carry `to` (the peer). Direct chat facts also carry a nullable `clientId`: on an own echo it reconciles an optimistic local row, on a peer message it dedups one message the sender published twice. A `switch (event._tag)` or effect's `Match.tag` dispatches; `Match.tagsExhaustive` makes the compiler demand a branch per tag. Run one consumer per process and hand each vertical's tags to its own handler (each vertical guide has one).
 
 ## Authentication and drop reasons
 
@@ -73,7 +74,7 @@ Before a wrap becomes a fact its outer signature is verified, it is decrypted, t
 | `malformed-rumor`, `forged-rumor-id`                                                                      | rumor does not decode, or its id ≠ its hash                                         |
 | `invalid-rumor-timestamp`                                                                                 | rumor timestamp more than five minutes in the future                                |
 | `sender-forged`                                                                                           | rumor author ≠ seal author, or equals the ephemeral wrap key                        |
-| `unsupported-kind`                                                                                        | rumor kind has no decoder (foreign kinds)                                           |
+| `unsupported-kind`                                                                                        | foreign kind or unsupported group action                                            |
 | `invalid-message`, `invalid-image`, `invalid-edit`, `invalid-deletion`, `empty-message`, `nested-payload` | chat codec rejected it ([chat.md](./chat.md#receiving))                             |
 | `invalid-reaction`, `invalid-retraction`                                                                  | reactions codec rejected it ([reactions.md](./reactions.md#receiving))              |
 | `invalid-seen-receipt`                                                                                    | seen-receipts codec rejected it ([seen-receipts.md](./seen-receipts.md#receiving))  |

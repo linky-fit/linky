@@ -102,6 +102,8 @@ export const reactionHandler =
   };
 ```
 
+A reaction or retraction naming more than two participants is dropped as `unsupported-kind`.
+
 Two things linkstr leaves to you: a reaction may arrive before its target message (defer it and retry when messages change), and a retraction only applies to reactions authored by the retractor, so `ReactionRetracted.from` is the authorship scope.
 
 Drop reasons this codec adds ([the full table](./inbox.md#authentication-and-drop-reasons)): `invalid-reaction` (no `e` tag, a `k` tag other than `14` / `15`, or an invalid emoji) and `invalid-retraction` (no `e` tag that is a rumor id).

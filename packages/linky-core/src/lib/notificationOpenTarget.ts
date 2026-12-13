@@ -70,6 +70,7 @@ export const inboxPeerPubkey = (event: WrapInboxEvent): string | null => {
       return event.to;
     case "OwnReactionConfirmed":
     case "OwnRetractionConfirmed":
+    case "GroupMessageReceived":
     case "WrapDropped":
       return null;
   }

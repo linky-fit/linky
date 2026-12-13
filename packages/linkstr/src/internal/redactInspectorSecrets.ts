@@ -47,6 +47,9 @@ const redactString = (value: string): string => {
 };
 
 const redactRecord = (value: Record<string, unknown>): unknown => {
+  if (value["_tag"] === "GroupMessageReceived") {
+    return Struct.omit(value, ["text", "subject"]);
+  }
   if (isAttachment(value)) return Struct.omit(value, ["key", "nonce"]);
   if (isAppMessage(value)) {
     return { ...value, content: "[redacted app message]" };

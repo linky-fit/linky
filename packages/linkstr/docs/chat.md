@@ -1,6 +1,6 @@
 # Chat
 
-`Chat` sends one-to-one messages: text, an encrypted image or file, a cashu token, edits of an earlier text message, and deletions of any message. Text, token and edit messages are NIP-17 kind 14 rumors; file messages are kind 15; a deletion is a NIP-09 kind 5 request. Every message is gift-wrapped (kind 1059) twice, once to the peer and once to yourself, so your other devices see the echo.
+`Chat` sends [private group text](#private-group-text) and one-to-one messages: text, an encrypted image or file, a cashu token, edits of an earlier text message, and deletions of any message. Text, token and edit messages are NIP-17 kind 14 rumors; file messages are kind 15; a deletion is a NIP-09 kind 5 request. Every one-to-one message is gift-wrapped (kind 1059) twice, once to the peer and once to yourself, so your other devices see the echo.
 
 ## Quick example
 
@@ -39,6 +39,16 @@ The promise resolves with a `ChatMessageReceipt` once a relay accepted the peer'
 
 For a message that must survive going offline, enqueue `{ _tag: "chat.text", draft }` on the [outbox](./outbox.md#enqueue-deliver-observe) instead, with your own `clientId` so the echo and the result can be matched to the optimistic row. Then there are three separate facts, in this order: **enqueued** (the `EnqueueReceipt` returns; `rumorId` is fixed, nothing has reached a relay), **accepted by a relay** (later, on the outbox results stream, as a `ChatMessageReceipt` or `MessageEditReceipt` keyed by your `ref`), **processed by the peer** (only a [seen receipt](./seen-receipts.md) tells you that).
 
+## Private group text
+
+Use `Chat.sendGroupMessage` with a `GroupMessageDraft` for two to `MAX_GROUP_RECIPIENTS` (nine) distinct peers. Leave yourself out. Supply a fresh `clientId` and the current `sentAt` once per message. Include `subject` to set the group title. This is a direct operation with no outbox or push marker.
+
+The NIP-17 kind 14 rumor carries the text, one `p` tag per peer in public key order, a `client` tag and the optional `subject`. Every member including you gets a separate NIP-59 gift wrap of that same rumor. Each copy goes only to that member's first three distinct usable DM relays from their newest verified kind 10050 list. Discovery uses a separate query per member on the configured read relays. A loopback `ws://` address must also be a configured read relay.
+
+Check `GroupMessageReceipt.failed` even when the call completes. It names every requested copy without relay acceptance, possibly yours. A nonempty `missingRelays` identifies members without a usable list and means nothing was published. Ask those members to publish a list visible to your read relays. To retry, pass the same draft with `retryOnly` set to the failed keys. Other keys outside the group are ignored. The rumor id stays the same across retries. Discovery failures (`NoReadRelaysConfigured`, `AllRelaysUnreachable`) also precede publication. A draft including yourself as a peer or selecting no members to retry fails with `InvalidGroupRecipients`.
+
+Both incoming text and your own echo arrive as `GroupMessageReceived`. Compare `from` with your public key and deduplicate by `messageId`. Group by `members`, the sorted set of the author and all `p` tags. A different set starts a separate history. Use the newest message carrying a subject for the title, even when events arrive out of order. Group text stays plain text, including token-shaped content. Groups over ten members, malformed or misaddressed groups, group edits, attachments, deletions and reactions are dropped.
+
 ## Sending
 
 | Draft                | Method          | Outbox op     |
@@ -73,7 +83,7 @@ A token message is a plain kind 14 whose content is the token; the receiver clas
 
 ## Wire format
 
-Every send is a NIP-17 rumor delivered as two gift wraps, self and peer, published in parallel, except a token: its recipient copy goes first ([wire conventions](./concepts.md#wire-conventions)).
+Every one-to-one send is a NIP-17 rumor delivered as two gift wraps, self and peer, published in parallel, except a token: its recipient copy goes first ([wire conventions](./concepts.md#wire-conventions)).
 
 | Send   | Kind | Tags, in order                                                                                                                                                                                                                                                                               | Content                               |
 | ------ | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
@@ -144,7 +154,7 @@ export const chatHandler =
 
 What to do with `OwnChatMessageConfirmed` is your storage policy: match a pending row by `clientId`, then by `messageId`; an echo that matches nothing is a message sent from another of your devices, which a consumer without shared storage must insert. A deletion only names a rumor id: look the message up within the conversation with `from` (or `to`), so a peer can never delete a message of another conversation.
 
-Drop reasons this codec adds ([the full table](./inbox.md#authentication-and-drop-reasons)): `invalid-message` (not addressed to you, or no peer `p` tag on your own copy), `invalid-image` (a kind 15 missing or malforming a required tag), `invalid-edit` (`edited_from` is not a rumor id), `invalid-deletion` (a deletion whose `e` tag is not a rumor id), `empty-message`, `nested-payload` (the content is itself a NIP-44 ciphertext for you).
+Drop reasons this codec adds ([the full table](./inbox.md#authentication-and-drop-reasons)): `invalid-message` (missing or invalid participant, or more than ten members), `invalid-image` (a kind 15 missing or malforming a required tag), `invalid-edit` (malformed `edited_from` or group edit), `invalid-deletion` (a deletion whose `e` tag is not a rumor id), `empty-message`, `nested-payload` (the content is itself a NIP-44 ciphertext for you).
 
 ## Errors
 

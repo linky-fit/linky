@@ -36,7 +36,7 @@ export interface ListingRef {
 }
 
 const param = {
-  /** A contact's id, or an unknown sender's `unknown:<pubkey>`. */
+  /** A contact id, an unknown sender’s `unknown:<pubkey>`, or the sorted group participants. */
   chatId: id<string>(),
   contactId: id<ContactId>(),
   offerId: id<string>(),
@@ -113,6 +113,13 @@ export const routes = {
     "/contact/[id]/pay",
     { id: param.contactId },
     "contactPayTitle",
+    "contacts",
+  ),
+  newGroup: route("/group/new", {}, "newGroupConversation", "contacts"),
+  groupConversation: route(
+    "/group/[id]",
+    { id: param.chatId },
+    "groupConversations",
     "contacts",
   ),
   chat: route("/chat/[id]", { id: param.chatId }, "messagesTitle", "contacts"),
@@ -500,6 +507,8 @@ const upKindOf = (kind: DestinationKind): DestinationKind | null => {
       return null;
     case "contactNew":
     case "contact":
+    case "newGroup":
+    case "groupConversation":
     case "chat":
     case "lnAddressPay":
       return "contacts";

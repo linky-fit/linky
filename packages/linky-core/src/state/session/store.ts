@@ -2,6 +2,7 @@ import {
   linkyScopes,
   makeContactsRepository,
   makeConversationsRepository,
+  makeGroupMessagesRepository,
   makeHiddenListingsRepository,
   makeIdentityRepository,
   makeInboxCursorsRepository,
@@ -87,6 +88,9 @@ const repositoryAtom = <R>(make: (store: LinkyStore) => R) =>
 export const contactsRepositoryAtom = repositoryAtom(makeContactsRepository);
 export const conversationsRepositoryAtom = repositoryAtom(
   makeConversationsRepository,
+);
+export const groupMessagesRepositoryAtom = repositoryAtom(
+  makeGroupMessagesRepository,
 );
 export const identityRepositoryAtom = repositoryAtom(makeIdentityRepository);
 export const inboxCursorsRepositoryAtom = repositoryAtom(

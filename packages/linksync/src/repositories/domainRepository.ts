@@ -129,6 +129,7 @@ const BOOLEAN_COLUMNS = {
   recurringPayment: {},
   conversation: {},
   message: {},
+  groupMessage: {},
   reaction: {},
   unknownSenderMessage: {},
   cashuProof: {},

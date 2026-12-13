@@ -7,6 +7,7 @@ import {
 import { Effect } from "effect";
 import { ShardDbError, type RowNotFound } from "../core";
 import type { LinkyDbSchema } from "../model/schema";
+import { linkyScopes } from "../model/scopes";
 import type { LinkyStore } from "../model/store";
 import {
   domainTableRepository,
@@ -118,11 +119,11 @@ export const makeConversationsRepository = (
 
   const earliestRowSec = (ownerId: OwnerId) =>
     Effect.map(
-      Effect.all([
-        store.copies("messages", "conversation"),
-        store.copies("messages", "message"),
-        store.copies("messages", "reaction"),
-      ]),
+      Effect.all(
+        linkyScopes.messages.tables.map((table) =>
+          store.copies("messages", table),
+        ),
+      ),
       (copies) => {
         let earliestIso: string | null = null;
         for (const tableCopies of copies) {

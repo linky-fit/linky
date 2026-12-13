@@ -582,6 +582,31 @@ export const sk = {
   unknownContactNamePrefix: "[Neznámy]",
   chatIncomingMessageToast: "{name}: {message}",
   chatEmpty: "Zatiaľ žiadne správy.",
+  experimental: "Experimentálne funkcie",
+  groupConversations: "Skupinové konverzácie",
+  groupConversationsHint:
+    "Po vypnutí sa tu uložené správy skryjú a nové preskočia.",
+  newGroupConversation: "Nová skupinová konverzácia",
+  groupSubject: "Názov konverzácie (nepovinný)",
+  groupPick: "Vyberte 2 až {max} kontaktov",
+  groupNoContacts: "Pridajte aspoň dva kontakty s verejným kľúčom Nostr.",
+  groupExisting: "S týmito ľuďmi už konverzáciu máte.",
+  groupOpen: "Otvoriť konverzáciu",
+  groupAudience:
+    "Všetci vidia, kto je v konverzácii. Staršie verzie Linky zobrazujú skupinové správy ako správy medzi dvoma ľuďmi.",
+  groupParticipants: "Účastníci",
+  groupTo: "Komu {names}",
+  groupBlocked:
+    "Kým je niektorý účastník zablokovaný, nemožno odosielať správy.",
+  groupUnknown: "Niektorých príjemcov nemáte v kontaktoch.",
+  groupToken:
+    "Tokeny a žiadosti o platbu posielajte iba v konverzácii s jedným človekom.",
+  groupFailed: "Doručenie sa nepodarilo potvrdiť. Skúste to znova.",
+  groupMissingRelays:
+    "Pre {names} sa nenašli relaye pre súkromné správy. Skúste to znova.",
+  groupPartial:
+    "Doručenie sa nepodarilo potvrdiť pre {names}. Skúste správu odoslať znova.",
+  groupStorage: "Správu sa nepodarilo uložiť na tomto zariadení.",
   scanAnimatedQrNeedsCamera:
     "Toto je len časť animovaného QR kódu. Naskenuj ho kamerou a chvíľu na ňom podrž.",
   scanDiagnosticsReads: "prečítaných kódov: {reads}",

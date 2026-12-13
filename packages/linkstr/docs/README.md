@@ -14,7 +14,7 @@ Guides for the package and its React binding `@linky-fit/linkstr-react`. The exp
 
 Gift-wrapped (private, kind 1059 on the wire):
 
-- [Chat](./chat.md): text, file and cashu-token messages, edits
+- [Chat](./chat.md): direct messages, edits and [private group text](./chat.md#private-group-text)
 - [Reactions](./reactions.md): emoji reactions and retractions
 - [Seen receipts](./seen-receipts.md): read-receipt window cursors
 - [Payment kinds](./payment-kinds.md): payment notices, bank offers
@@ -44,7 +44,7 @@ Every event kind the package produces. Wrapped kinds travel inside a kind 1059 g
 
 | Kind  | What                                      | Wrapped | Push                | Guide                                                                        |
 | ----- | ----------------------------------------- | ------- | ------------------- | ---------------------------------------------------------------------------- |
-| 14    | chat text, cashu token, edit              | yes     | text yes, others no | [chat.md](./chat.md#wire-format)                                             |
+| 14    | direct and group text, cashu token, edit  | yes     | only on direct text | [chat.md](./chat.md#wire-format)                                             |
 | 15    | chat image or PDF                         | yes     | yes                 | [chat.md](./chat.md#wire-format)                                             |
 | 7     | reaction                                  | yes     | no                  | [reactions.md](./reactions.md#wire-format)                                   |
 | 5     | reaction retraction, message deletion     | yes     | no                  | [reactions.md](./reactions.md#wire-format), [chat.md](./chat.md#wire-format) |

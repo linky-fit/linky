@@ -27,6 +27,7 @@ import {
   DeleteMessageDraft,
   EditMessageDraft,
   ImageMessageDraft,
+  MAX_GROUP_RECIPIENTS,
   PrivateImage,
   TextMessageDraft,
   TokenMessageDraft,
@@ -35,6 +36,7 @@ import type { DeletedMessageKind } from "./domain";
 import {
   ChatMessageDeleted,
   ChatMessageReceived,
+  GroupMessageReceived,
   ImageBody,
   OwnChatMessageConfirmed,
   OwnChatMessageDeletionConfirmed,
@@ -194,23 +196,23 @@ export const isChatDeletionRumor = (rumor: Rumor): boolean =>
   rumor.kind === CHAT_DELETION_KIND &&
   tagValues(rumor.tags, "k").some((value) => chatKindTags.has(value.trim()));
 
-const resolvePeer = (
+const resolvePeers = (
   rumor: Rumor,
   me: Pubkey,
-): Result.Result<Pubkey, DropReason> => {
-  const recipients = tagValues(rumor.tags, "p");
-  if (rumor.pubkey === me) {
-    const peer = recipients.find(
-      (candidate): candidate is Pubkey =>
-        candidate !== me && isPubkey(candidate),
-    );
-    return peer === undefined
-      ? Result.fail("invalid-message")
-      : Result.succeed(peer);
+): Result.Result<readonly [Pubkey, ...Pubkey[]], DropReason> => {
+  const members = new Set([rumor.pubkey]);
+  for (const [name, key] of rumor.tags) {
+    if (name !== "p") continue;
+    if (!isPubkey(key)) return Result.fail("invalid-message");
+    members.add(key);
+    if (members.size > MAX_GROUP_RECIPIENTS + 1)
+      return Result.fail("invalid-message");
   }
-  return recipients.includes(me)
-    ? Result.succeed(rumor.pubkey)
-    : Result.fail("invalid-message");
+  if (!members.delete(me)) return Result.fail("invalid-message");
+  const [first, ...others] = members;
+  return first === undefined
+    ? Result.fail("invalid-message")
+    : Result.succeed([first, ...others]);
 };
 
 const extractEditOf = (
@@ -275,23 +277,12 @@ const isNestedPayload = (
   return false;
 };
 
-const decodeTextBody = (
-  rumor: Rumor,
-  identity: LinkstrIdentityService,
-  peer: Pubkey,
-  wrapPubkey: Pubkey,
-): Result.Result<MessageBody, DropReason> => {
-  if (rumor.content.trim() === "") return Result.fail("empty-message");
-  if (
-    isNestedPayload(rumor.content, identity, [rumor.pubkey, peer, wrapPubkey])
-  ) {
-    return Result.fail("nested-payload");
-  }
-  const candidate = extractWholeCashuToken(rumor.content);
+const textBody = (content: string): MessageBody => {
+  const candidate = extractWholeCashuToken(content);
   if (candidate !== null && isCashuTokenText(candidate)) {
-    return Result.succeed(new TokenBody({ token: candidate }));
+    return new TokenBody({ token: candidate });
   }
-  return Result.succeed(new TextBody({ text: rumor.content }));
+  return new TextBody({ text: content });
 };
 
 const parseDimensions = (
@@ -370,27 +361,49 @@ export const decodeChatRumor = (
   wrapPubkey: Pubkey,
 ): Result.Result<ChatInboxEvent, DropReason> =>
   Result.gen(function* () {
-    const peer = yield* resolvePeer(rumor, identity.pubkey);
+    const [peer, ...others] = yield* resolvePeers(rumor, identity.pubkey);
     const editOf = yield* extractEditOf(rumor.tags);
-    const { replyTo, root } =
-      editOf === null
-        ? extractReplyContext(rumor.tags)
-        : { replyTo: null, root: null };
-    const body = yield* (() => {
-      switch (rumor.kind) {
-        case CHAT_TEXT_KIND:
-          return decodeTextBody(rumor, identity, peer, wrapPubkey);
-        case CHAT_IMAGE_KIND:
-          return decodeImageBody(rumor);
-        default:
-          return Result.fail<DropReason>("unsupported-kind");
-      }
-    })();
     const messageId = rumor.id;
     if (!isRumorId(messageId)) {
       return yield* Result.fail<DropReason>("invalid-message");
     }
 
+    let body: MessageBody;
+    if (rumor.kind === CHAT_TEXT_KIND) {
+      if (!rumor.content.trim())
+        return yield* Result.fail<DropReason>("empty-message");
+      if (
+        isNestedPayload(rumor.content, identity, [
+          rumor.pubkey,
+          peer,
+          wrapPubkey,
+        ])
+      ) {
+        return yield* Result.fail<DropReason>("nested-payload");
+      }
+      if (others.length > 0) {
+        if (editOf !== null)
+          return yield* Result.fail<DropReason>("invalid-edit");
+        return new GroupMessageReceived({
+          messageId,
+          from: rumor.pubkey,
+          members: [identity.pubkey, peer, ...others].sort(),
+          text: rumor.content,
+          subject: firstTagValue(rumor.tags, "subject"),
+          sentAt: rumor.created_at,
+        });
+      }
+      body = textBody(rumor.content);
+    } else if (rumor.kind === CHAT_IMAGE_KIND && others.length === 0) {
+      body = yield* decodeImageBody(rumor);
+    } else {
+      return yield* Result.fail<DropReason>("unsupported-kind");
+    }
+
+    const { replyTo, root } =
+      editOf === null
+        ? extractReplyContext(rumor.tags)
+        : { replyTo: null, root: null };
     const clientTag = firstTagValue(rumor.tags, "client");
     const clientId =
       clientTag !== null && isClientId(clientTag) ? clientTag : null;
@@ -424,7 +437,9 @@ export const decodeChatDeletionRumor = (
   me: Pubkey,
 ): Result.Result<ChatInboxEvent, DropReason> =>
   Result.gen(function* () {
-    const peer = yield* resolvePeer(rumor, me);
+    const [peer, ...others] = yield* resolvePeers(rumor, me);
+    if (others.length > 0)
+      return yield* Result.fail<DropReason>("unsupported-kind");
     const deleteOf = firstTrimmedTagValue(rumor.tags, "e");
     const deletionId = rumor.id;
     if (deleteOf === null || !isRumorId(deleteOf) || !isRumorId(deletionId)) {

@@ -590,6 +590,30 @@ export const pt = {
   unknownContactNamePrefix: "[Desconhecido]",
   chatIncomingMessageToast: "{name}: {message}",
   chatEmpty: "Nenhuma mensagem ainda.",
+  experimental: "Experimental",
+  groupConversations: "Conversas em grupo",
+  groupConversationsHint:
+    "Desativar oculta o histórico e ignora novas mensagens aqui.",
+  newGroupConversation: "Nova conversa em grupo",
+  groupSubject: "Nome da conversa (opcional)",
+  groupPick: "Escolha de 2 a {max} contatos",
+  groupNoContacts: "Adicione pelo menos dois contatos com chave pública Nostr.",
+  groupExisting: "Você já tem uma conversa com essas pessoas.",
+  groupOpen: "Abrir conversa",
+  groupAudience:
+    "Todos veem quem participa. Versões antigas do Linky mostram as mensagens do grupo como mensagens individuais.",
+  groupParticipants: "Participantes",
+  groupTo: "Para {names}",
+  groupBlocked:
+    "Você não pode enviar mensagens enquanto houver um participante bloqueado.",
+  groupUnknown: "Alguns destinatários não estão nos seus contatos.",
+  groupToken:
+    "Envie tokens e pedidos de pagamento apenas em conversas individuais.",
+  groupFailed: "Não foi possível confirmar a entrega. Tente novamente.",
+  groupMissingRelays:
+    "Nenhum relay de mensagens privadas encontrado para {names}. Tente novamente.",
+  groupPartial: "Entrega não confirmada para {names}. Tente enviar novamente.",
+  groupStorage: "Não foi possível salvar a mensagem neste dispositivo.",
   scanAnimatedQrNeedsCamera:
     "Esta é uma parte de um QR code animado. Escaneie com a câmera e fique parado por um momento.",
   scanDiagnosticsReads: "códigos lidos: {reads}",

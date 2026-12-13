@@ -1,5 +1,6 @@
 import {
   ChatMessageReceived,
+  GroupMessageReceived,
   Pubkey,
   RumorId,
   TextBody,
@@ -13,6 +14,7 @@ import { npubEncode, nsecEncode } from "nostr-tools/nip19";
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
+import { blockPubkey } from "@linky-fit/linky-core/lib/blockList";
 import { localStorageKv } from "../platform/browserStorage.web";
 import {
   NO_WRITE,
@@ -83,7 +85,10 @@ const controlledWrite = () => {
 
 type Write = () => Promise<WriteOutcome>;
 
-const render = async (write?: Write) => {
+const render = async (
+  write?: Write,
+  applyGroupMessage: Write | null = null,
+) => {
   const messagesRef: React.MutableRefObject<LocalNostrMessage[]> = {
     current: [],
   };
@@ -105,6 +110,7 @@ const render = async (write?: Write) => {
         written: NO_WRITE,
       }),
       applyAppMessage: () => NO_WRITE,
+      applyGroupMessage,
       applyBankPaymentOfferSnapshot: () => [],
       // A saved contact: a reaction to an unknown sender's message waits for the sender to be saved.
       contacts: [{ id: "contact-peer", npub: npubEncode(peer.pubkey) }],
@@ -136,7 +142,7 @@ const render = async (write?: Write) => {
   await renderIntoDocument(<Probe />);
   const handler = handlerRef.current;
   if (handler === null) throw new Error("inbox handler not registered");
-  return { handler };
+  return { handler, messagesRef };
 };
 
 const state = async (promise: Promise<void>) =>
@@ -152,6 +158,27 @@ describe("useLinkstrInboxSync", () => {
   beforeEach(() => {
     handlerRef.current = null;
     localStorage.clear();
+  });
+
+  it("never creates direct messages when the experiment is off or the group author is blocked", async () => {
+    const group = new GroupMessageReceived({
+      from: peer.pubkey,
+      members: [me.pubkey, peer.pubkey, makeIdentity().pubkey],
+      messageId: TARGET,
+      text: "hello",
+      subject: null,
+      sentAt,
+    });
+    const off = await render();
+    await off.handler.onEvent(group, "live");
+    expect(off.messagesRef.current).toEqual([]);
+
+    const store = vi.fn(() => NO_WRITE);
+    const on = await render(undefined, store);
+    blockPubkey(localStorageKv, peer.pubkey);
+    await on.handler.onEvent(group, "live");
+    expect(store).not.toHaveBeenCalled();
+    expect(on.messagesRef.current).toEqual([]);
   });
 
   it("confirms an event only once the writes it started have finished", async () => {

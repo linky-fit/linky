@@ -2,6 +2,7 @@ import { Deferred, Duration, Effect, Layer, Scope, Stream } from "effect";
 import type { Event as NostrToolsEvent } from "nostr-tools";
 import { ClientId, RelayUrl, RumorId, UnixSeconds } from "../domain/primitives";
 import { wrapRumorFor } from "../internal/giftWrap";
+import { rumorWithHash } from "../internal/nostrEvent";
 import { encodeReactionRumor } from "../reactions/codec";
 import { Emoji, ReactionDraft } from "../reactions/domain";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
@@ -146,6 +147,63 @@ const runOpen = <A, E>(
   );
 
 describe("WrapInbox", () => {
+  it("routes group text separately and never applies group actions to direct messages", async () => {
+    const fake = new FakeRelay();
+    const members = [alice.pubkey, bob.pubkey, carol.pubkey].sort();
+    const recipients = [
+      ["p", carol.pubkey],
+      ["p", alice.pubkey],
+      ["p", alice.pubkey],
+    ];
+    const wrap = (kind: number, tags: string[][], content = "hello") =>
+      wrapRumorFor(
+        rumorWithHash({
+          pubkey: bob.pubkey,
+          created_at: sentAt,
+          kind,
+          tags,
+          content,
+        }),
+        bob.secretKey,
+        alice.pubkey,
+      );
+    const target = ["e", "ab".repeat(32)];
+    const wraps = [
+      wrap(14, recipients),
+      wrap(14, [
+        ["p", carol.pubkey],
+        ["p", makeIdentity().pubkey],
+      ]),
+      wrap(14, [
+        ["p", alice.pubkey],
+        ["p", "bad"],
+      ]),
+      wrap(14, [...recipients, ["edited_from", "ab".repeat(32)]]),
+      wrap(15, recipients),
+      wrap(7, [...recipients, target], "👍"),
+      wrap(5, [...recipients, target, ["k", "14"]], ""),
+      wrap(5, [...recipients, target], ""),
+    ];
+    await runOpen([[relayA, fake]], {}, ({ collected }) =>
+      Effect.gen(function* () {
+        yield* eventually(() => fake.subscriptions.length === 1);
+        for (const event of wraps) fake.emit(event);
+        yield* eventually(() => collected.length === wraps.length);
+        const events = eventsOf(collected);
+        expect(events.filter((event) => event._tag !== "WrapDropped")).toEqual([
+          expect.objectContaining({
+            _tag: "GroupMessageReceived",
+            members,
+            from: bob.pubkey,
+            text: "hello",
+            subject: null,
+            sentAt,
+          }),
+        ]);
+      }),
+    );
+  });
+
   it("holds the cursor while an older wrap delivered out of order is unconfirmed", async () => {
     const fakeA = new FakeRelay();
     const [older, newer] = distinctlyTimedWraps();

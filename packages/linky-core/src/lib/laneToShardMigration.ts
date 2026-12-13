@@ -256,6 +256,7 @@ const REQUIRED_COLUMNS: {
   pinnedListing: ["authorPubkey", "listingId"],
   peerListings: ["readerPubkey", "authorPubkey", "document", "publishedAtSec"],
   conversation: ["kind"],
+  groupMessage: ["rumorId", "members", "author", "text", "sentAtSec"],
   message: ["conversationId", "direction", "content", "wrapId", "createdAtSec"],
   reaction: [
     "conversationId",

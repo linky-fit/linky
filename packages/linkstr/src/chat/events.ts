@@ -73,7 +73,20 @@ export class OwnChatMessageDeletionConfirmed extends Schema.TaggedClass<OwnChatM
   },
 ) {}
 
+export class GroupMessageReceived extends Schema.TaggedClass<GroupMessageReceived>()(
+  "GroupMessageReceived",
+  {
+    messageId: RumorId,
+    from: Pubkey,
+    members: Schema.Array(Pubkey),
+    text: Schema.String,
+    subject: Schema.NullOr(Schema.String),
+    sentAt: UnixSeconds,
+  },
+) {}
+
 export const ChatInboxEvent = Schema.Union([
+  GroupMessageReceived,
   ChatMessageReceived,
   OwnChatMessageConfirmed,
   ChatMessageDeleted,

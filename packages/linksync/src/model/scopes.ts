@@ -47,7 +47,7 @@ export const linkyScopes = {
     forget: { keepNewest: 2 },
   }),
   messages: shardScope({
-    tables: ["conversation", "message", "reaction"],
+    tables: ["conversation", "message", "groupMessage", "reaction"],
     rotation: rotation(160),
     forget: { keepNewest: 4 },
   }),

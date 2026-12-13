@@ -217,7 +217,7 @@ export const LinkySchema = {
     kind: NonEmptyString100,
     // Direct chats: the contact; `directConversationIdFor` derives the id from it.
     contactId: nullOr(ContactId),
-    // Group chats (future): JSON array of participant pubkeys.
+    // Reserved. Group messages carry their own participant lists.
     participantsJson: nullOr(NonEmptyString),
     // Written only by older app versions; the archive state lives on `contact`.
     archivedAtSec: nullOr(PositiveInt),
@@ -232,6 +232,17 @@ export const LinkySchema = {
     id: MessageId,
     conversationId: ConversationId,
     ...messageContentColumns,
+  },
+  /** One NIP-17 group message, independent of any contact or conversation row. */
+  groupMessage: {
+    id: MessageId,
+    rumorId: NonEmptyString100,
+    // JSON array of sorted, distinct pubkeys including the author.
+    members: NonEmptyString,
+    author: NonEmptyString100,
+    text: NonEmptyString,
+    subject: nullOr(NonEmptyString),
+    sentAtSec: PositiveInt,
   },
   reaction: {
     id: ReactionId,
@@ -400,6 +411,7 @@ export const linkyTableColumns: TableColumns<LinkyDbSchema> = {
   contact: columnNames(LinkySchema.contact),
   conversation: columnNames(LinkySchema.conversation),
   message: columnNames(LinkySchema.message),
+  groupMessage: columnNames(LinkySchema.groupMessage),
   reaction: columnNames(LinkySchema.reaction),
   unknownSenderMessage: columnNames(LinkySchema.unknownSenderMessage),
   cashuProof: columnNames(LinkySchema.cashuProof),

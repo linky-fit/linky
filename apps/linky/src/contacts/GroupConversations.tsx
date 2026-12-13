@@ -1,0 +1,74 @@
+import { useAtomValue } from "@linky-fit/linkstr-react";
+import { useGroupConversations } from "@linky-fit/linky-core/react/messages/useGroupConversations";
+import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import {
+  activeContactGroupAtom,
+  contactsSearchAtom,
+} from "@linky-fit/linky-core/state/contacts/contactsList";
+import { groupConversationsEnabledAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
+import { tokenContactPickAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
+import { formatContactMessageTimestamp } from "@linky-fit/linky-core/utils/formatting";
+import { AvatarGroup, ListRow, Section, Text } from "@linky-fit/ui";
+import { useNavigate } from "../navigation/navigate";
+
+export function GroupConversations() {
+  const enabled = useAtomValue(groupConversationsEnabledAtom);
+  const paying = useAtomValue(tokenContactPickAtom);
+  const filter = useAtomValue(activeContactGroupAtom);
+  return enabled && !paying && !filter ? <GroupList /> : null;
+}
+
+function GroupList() {
+  const { groups, me, nameOf } = useGroupConversations();
+  const { push } = useNavigate();
+  const { t } = useTranslation();
+  const search = useAtomValue(contactsSearchAtom).trim().toLowerCase();
+  const rows = groups?.map((group) => {
+    const latest = group.messages[0];
+    if (!latest) return null;
+    const names = group.recipients.map(nameOf);
+    const title = group.subject ?? names.join(", ");
+    if (
+      search &&
+      ![title, ...names].some((name) => name.toLowerCase().includes(search))
+    )
+      return null;
+    const author = latest.from === me ? t("nearbyYou") : nameOf(latest.from);
+    return (
+      <ListRow
+        key={group.id}
+        testID="group-row"
+        title={
+          <Text bold numberOfLines={1}>
+            {title}
+          </Text>
+        }
+        leading={
+          <AvatarGroup people={names.map((name) => ({ name }))} max={2} />
+        }
+        description={
+          <Text variant="caption" color="$colorMuted" numberOfLines={1}>
+            {author}: {latest.text}
+          </Text>
+        }
+        meta={formatContactMessageTimestamp(latest.sentAt)}
+        chevron={false}
+        onPress={() => push({ kind: "groupConversation", id: group.id })}
+      />
+    );
+  });
+  if (search && !rows?.some(Boolean)) return null;
+  return (
+    <Section title={t("groupConversations")}>
+      {!search ? (
+        <ListRow
+          icon="Users"
+          title={t("newGroupConversation")}
+          onPress={() => push({ kind: "newGroup" })}
+          testID="new-group"
+        />
+      ) : null}
+      {rows}
+    </Section>
+  );
+}

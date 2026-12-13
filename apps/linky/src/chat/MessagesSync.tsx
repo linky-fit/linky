@@ -1,4 +1,10 @@
-import { useAtomValue, useOutboxResults } from "@linky-fit/linkstr-react";
+import { storeGroupMessage } from "@linky-fit/linky-core/lib/groupConversations";
+import { groupMessagesRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
+import {
+  useAtomSuspense,
+  useAtomValue,
+  useOutboxResults,
+} from "@linky-fit/linkstr-react";
 import { notifyOnchainTransferUpdate } from "@linky-fit/linky-core/lib/onchainTransferNotifications";
 import { applyOutboxResult } from "@linky-fit/linky-core/lib/outboxResults";
 import { useDisplayContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
@@ -34,7 +40,10 @@ import {
   currentPubkeyAtom,
 } from "@linky-fit/linky-core/state/session/session";
 import { kvSentSeenReceipts } from "@linky-fit/linky-core/lib/sentSeenReceipts";
-import { seenReceiptsEnabledAtSecAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
+import {
+  groupConversationsEnabledAtom,
+  seenReceiptsEnabledAtSecAtom,
+} from "@linky-fit/linky-core/state/shell/devicePrefs";
 import { logPayStep } from "@linky-fit/linky-core/state/wallet/paymentLog";
 import type { AppMessageReceived, InboxDelivery } from "@linky-fit/linkstr";
 import type { OnchainTransferId } from "@linky-fit/linksync";
@@ -84,6 +93,8 @@ export function MessagesSync({
   const hydrated = useAccountHydrated();
   const active = useAppActive();
   const conversations = useConversationsRepository();
+  const groupMessages = useAtomSuspense(groupMessagesRepositoryAtom).value;
+  const groupsEnabled = useAtomValue(groupConversationsEnabledAtom);
   const unknownSendersRepository = useUnknownSendersRepository();
   const contacts = useAtomValue(contactsAtom);
   const { unknownContacts } = useDisplayContacts();
@@ -205,6 +216,9 @@ export function MessagesSync({
     appendLocalNostrMessage: inbox.appendLocalNostrMessage,
     appendLocalNostrReaction: inbox.appendLocalNostrReaction,
     applyAppMessage,
+    applyGroupMessage: groupsEnabled
+      ? (event) => storeGroupMessage(groupMessages, event)
+      : null,
     applyBankPaymentOfferSnapshot: bankOffers.applyBankPaymentOfferSnapshot,
     contacts,
     currentNsec: nsec,

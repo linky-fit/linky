@@ -35,6 +35,11 @@ const samples: { [K in DestinationKind]: Destination & { kind: K } } = {
   contact: { kind: "contact", id: createId<"Contact">() },
   contactEdit: { kind: "contactEdit", id: createId<"Contact">() },
   contactPay: { kind: "contactPay", id: createId<"Contact">() },
+  newGroup: { kind: "newGroup" },
+  groupConversation: {
+    kind: "groupConversation",
+    id: JSON.stringify([pubkey]),
+  },
   chat: { kind: "chat", id: `unknown:${pubkey}` },
   bankPaymentOffer: {
     kind: "bankPaymentOffer",
