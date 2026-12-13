@@ -20,6 +20,7 @@ const phone = vi.hoisted(
     clearPendingNfcLink: vi.fn(),
   }),
 );
+vi.mock("../sharing/native.native", () => ({ forgetShares: () => {} }));
 vi.mock("expo", () => ({
   requireNativeModule: () => ({
     getLinkingURL: () => null,

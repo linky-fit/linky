@@ -938,6 +938,7 @@ export const de = {
   copiedToClipboard: "In die Zwischenablage kopiert.",
   copyFailed: "Kopieren in die Zwischenablage fehlgeschlagen.",
   copy: "Kopieren",
+  shareSuggestions: "Beim Teilen letzte Kontakte vorschlagen",
   shareFailed: "Teilen fehlgeschlagen.",
   shareUnavailable: "Teilen ist auf diesem Gerät nicht verfügbar.",
   shareOptionsTitle: "Wie möchtest du teilen?",

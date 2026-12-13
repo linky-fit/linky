@@ -930,6 +930,7 @@ export const cs = {
   copiedToClipboard: "Zkopírováno do schránky.",
   copyFailed: "Kopírování do schránky se nepovedlo.",
   copy: "Kopírovat",
+  shareSuggestions: "Při sdílení nabízet nedávné kontakty",
   shareFailed: "Sdílení se nepovedlo.",
   shareUnavailable: "Sdílení není na tomto zařízení dostupné.",
   shareOptionsTitle: "Jak chcete sdílet?",

@@ -5,6 +5,7 @@ export const EXPORT_DIRECTORY = "linky-exports";
 
 /** The cache folders the pickers, the camera, the image tools and the share sheet copy files into. */
 const COPY_DIRECTORIES = [
+  "linky-shares",
   "ImagePicker",
   "DocumentPicker",
   "ImageManipulator",

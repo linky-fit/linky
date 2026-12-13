@@ -933,6 +933,7 @@ export const sk = {
   copiedToClipboard: "Skopírované do schránky.",
   copyFailed: "Kopírovanie do schránky sa nepodarilo.",
   copy: "Kopírovať",
+  shareSuggestions: "Pri zdieľaní ponúkať nedávne kontakty",
   shareFailed: "Zdieľanie sa nepodarilo.",
   shareUnavailable: "Zdieľanie nie je na tomto zariadení dostupné.",
   shareOptionsTitle: "Ako chcete zdieľať?",

@@ -67,7 +67,7 @@ private enum PushedNotification {
       let group = Bundle.main.object(forInfoDictionaryKey: "LinkyAppGroup") as? String,
       let context = readContext(appGroup: group),
       let relays = context["readRelays"] as? [String],
-      let nsec = readNsec(appGroup: group),
+      let nsec = ShareContext.readNsec(),
       let wrap = await RelayFetch.event(id: wrapId, relays: relays, timeout: wrapFetchTimeout),
       let decrypted = decrypt(
         input: ["nsec": nsec, "recipientPubkey": recipientPubkey, "wrap": wrap, "context": context]
@@ -90,27 +90,33 @@ private enum PushedNotification {
     from sender: String,
     named name: String
   ) async -> UNNotificationContent {
+    let sharing = ShareContext.read()
+    let target = sharing?.enabled == true ? sharing?.contacts.first { $0.pubkey == sender }?.id : nil
+    let identifier = target ?? sender
     let person = INPerson(
-      personHandle: INPersonHandle(value: sender, type: .unknown),
+      personHandle: INPersonHandle(value: identifier, type: .unknown),
       nameComponents: nil,
       displayName: name,
       image: nil,
       contactIdentifier: nil,
-      customIdentifier: sender
+      customIdentifier: identifier
     )
     let intent = INSendMessageIntent(
       recipients: nil,
       outgoingMessageType: .outgoingMessageText,
-      content: content.body,
+      content: nil,
       speakableGroupName: nil,
-      conversationIdentifier: sender,
+      conversationIdentifier: identifier,
       serviceName: nil,
       sender: person,
       attachments: nil
     )
-    let interaction = INInteraction(intent: intent, response: nil)
-    interaction.direction = .incoming
-    try? await interaction.donate()
+    if let target {
+      let interaction = INInteraction(intent: intent, response: nil)
+      interaction.direction = .incoming
+      interaction.groupIdentifier = target
+      try? await interaction.donate()
+    }
     return (try? content.updating(from: intent)) ?? content
   }
 
@@ -122,25 +128,6 @@ private enum PushedNotification {
       let json = try? Data(contentsOf: url)
     else { return nil }
     return (try? JSONSerialization.jsonObject(with: json)) as? [String: Any]
-  }
-
-  /// The item src/platform/pushNsecMirror.native.ts writes through expo-secure-store.
-  private static func readNsec(appGroup: String) -> String? {
-    let account = Data("linky.push_nsec".utf8)
-    let query: [String: Any] = [
-      kSecClass as String: kSecClassGenericPassword,
-      kSecAttrService as String: "linky.push:no-auth",
-      kSecAttrGeneric as String: account,
-      kSecAttrAccount as String: account,
-      kSecAttrAccessGroup as String: appGroup,
-      kSecMatchLimit as String: kSecMatchLimitOne,
-      kSecReturnData as String: true,
-    ]
-    var item: CFTypeRef?
-    guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-      let value = item as? Data
-    else { return nil }
-    return String(data: value, encoding: .utf8)
   }
 
   private static func decrypt(input: [String: Any]) -> Decrypted? {

@@ -1,3 +1,4 @@
+import { forgetShares } from "../sharing/native.native";
 import { readInboundUrl } from "@linky-fit/linky-core/lib/inboundLink";
 import { requireNativeModule, type NativeModule } from "expo";
 import * as Notifications from "expo-notifications";
@@ -80,6 +81,7 @@ export const listenForSystemLinks = (): (() => void) => {
 
 /** Drops the link, the tag's link and the tap the system still holds, so a sign-out leaves none for the next account. */
 export const forgetSystemLinks = (): void => {
+  forgetShares();
   linking.clearInitialURL();
   clearPendingNfcLink();
   Notifications.clearLastNotificationResponse();

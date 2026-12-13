@@ -923,6 +923,7 @@ export const en = {
   copiedToClipboard: "Copied to clipboard.",
   copyFailed: "Copy to clipboard failed.",
   copy: "Copy",
+  shareSuggestions: "Suggest recent contacts when sharing",
   shareFailed: "Sharing failed.",
   shareUnavailable: "Sharing is not available on this device.",
   shareOptionsTitle: "How do you want to share?",
