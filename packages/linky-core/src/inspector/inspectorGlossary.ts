@@ -23,7 +23,7 @@ const NOSTR_KIND_EXPLANATIONS: Record<number, string> = {
 
 const TAG_DESCRIPTIONS: Record<string, string> = {
   "groupConversations.toggled":
-    "Experimental group conversations were enabled or disabled on this device. Existing messages are kept.",
+    "The New group conversation button was shown or hidden on this device. Receiving messages and replying are always available.",
   "groupConversations.started":
     "The user chose recipients for a group conversation. No message is sent until they press Send.",
   "groupConversations.delivery":

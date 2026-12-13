@@ -578,8 +578,9 @@ export const en = {
   chatEmpty: "No messages yet.",
   experimental: "Experimental",
   groupConversations: "Group conversations",
+  createGroupConversations: "Create group conversations",
   groupConversationsHint:
-    "Turning this off hides saved messages and skips new ones here.",
+    "Show “New group conversation” in Contacts. You can always read and reply to group messages.",
   newGroupConversation: "New group conversation",
   groupSubject: "Conversation name (optional)",
   groupPick: "Choose 2–{max} contacts",

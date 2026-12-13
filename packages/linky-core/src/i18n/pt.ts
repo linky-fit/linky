@@ -592,8 +592,9 @@ export const pt = {
   chatEmpty: "Nenhuma mensagem ainda.",
   experimental: "Experimental",
   groupConversations: "Conversas em grupo",
+  createGroupConversations: "Criar conversas em grupo",
   groupConversationsHint:
-    "Desativar oculta o histórico e ignora novas mensagens aqui.",
+    "Mostra “Nova conversa em grupo” nos contatos. Você sempre pode ler e responder às mensagens do grupo.",
   newGroupConversation: "Nova conversa em grupo",
   groupSubject: "Nome da conversa (opcional)",
   groupPick: "Escolha de 2 a {max} contatos",

@@ -92,9 +92,7 @@ interface UseLinkstrInboxSyncParams {
     event: AppMessageReceived,
     delivery: InboxDelivery,
   ) => Promise<WriteOutcome>;
-  applyGroupMessage:
-    | ((event: GroupMessageReceived) => Promise<WriteOutcome>)
-    | null;
+  applyGroupMessage: (event: GroupMessageReceived) => Promise<WriteOutcome>;
   applyBankPaymentOfferSnapshot: (
     event: BankOfferInboxEvent,
   ) => readonly AppliedBankPaymentOfferSnapshot[];
@@ -270,8 +268,7 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
         case "GroupMessageReceived": {
           const { applyGroupMessage, messagesVisibleSinceSec } =
             paramsRef.current;
-          if (!applyGroupMessage || (cutoff !== null && event.sentAt < cutoff))
-            return NO_WRITE;
+          if (cutoff !== null && event.sentAt < cutoff) return NO_WRITE;
           if (
             isBlockedPubkey(event.from) ||
             (messagesVisibleSinceSec !== null &&

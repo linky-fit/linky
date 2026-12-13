@@ -1,5 +1,3 @@
-import { groupConversationsEnabledAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
-import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { useTiltSetting } from "@linky-fit/linky-core/react/settings/useTiltSetting";
 import {
   requestDeviceMotionPermission,
@@ -32,9 +30,7 @@ import {
   Icon,
   ListRow,
   Section,
-  Spinner,
   Stack,
-  Switch,
   Text,
   type IconName,
 } from "@linky-fit/ui";
@@ -51,6 +47,7 @@ import { useOpenFeedbackContact } from "./useOpenFeedbackContact";
 import { useSyncedValue } from "./useSyncedValue";
 import { useEvoluStatusSummary } from "@linky-fit/linky-core/react/settings/useEvoluSettings";
 import { EvoluStatus, NostrRelaysStatus } from "./NetworkStatus";
+import { ToggleRow } from "./ToggleRow";
 import { SignOutRow } from "./SignOutRow";
 
 /** The destinations each settings row stands for, so the row stays highlighted while one is open beside the list. */
@@ -80,52 +77,6 @@ const OPENS = {
 } as const satisfies Partial<
   Record<DestinationKind, ReadonlyArray<DestinationKind>>
 >;
-
-function ToggleRow({
-  icon,
-  title,
-  description,
-  value,
-  onValueChange,
-  disabled,
-  testID,
-}: {
-  readonly icon: IconName;
-  readonly title: string;
-  readonly description?: string;
-  /** `undefined` while the stored value is still loading. */
-  readonly value: boolean | undefined;
-  readonly onValueChange: (value: boolean) => void;
-  readonly disabled?: boolean;
-  readonly testID: string;
-}) {
-  return (
-    <ListRow
-      icon={icon}
-      title={title}
-      description={
-        description ? (
-          <Text variant="caption" color="$colorMuted">
-            {description}
-          </Text>
-        ) : undefined
-      }
-      testID={testID}
-      trailing={
-        value === undefined ? (
-          <Spinner />
-        ) : (
-          <Switch
-            accessibilityLabel={title}
-            value={value}
-            onValueChange={onValueChange}
-            disabled={disabled}
-          />
-        )
-      }
-    />
-  );
-}
 
 /** The settings list: preferences, payments, network, security and the way to the advanced tools. */
 export function SettingsHome({
@@ -158,9 +109,6 @@ function SettingsHomeBody({
   const colorMode = useAtomValue(colorModePreferenceAtom);
   const receiveMethod = useAtomValue(receiveMethodAtom);
   const autoPayLimit = useAtomValue(lightningInvoiceAutoPayLimitAtom);
-  const [groupsEnabled, setGroupsEnabled] = useAtom(
-    groupConversationsEnabledAtom,
-  );
   const [payWithCashu, setPayWithCashu] = useAtom(payWithCashuEnabledAtom);
   const { displayCurrency, formatDisplayedAmountParts } = useDisplayAmounts();
   const defaultMint = useDefaultMintDisplay();
@@ -350,24 +298,6 @@ function SettingsHomeBody({
         />
       </Section>
 
-      <Section grouped title={t("experimental")}>
-        <ToggleRow
-          icon="Users"
-          title={t("groupConversations")}
-          description={t("groupConversationsHint")}
-          value={groupsEnabled}
-          onValueChange={(enabled) => {
-            setGroupsEnabled(enabled);
-            reportAppLog({
-              tag: "groupConversations.toggled",
-              summary: "Changed experimental group conversations",
-              payload: { enabled },
-            });
-          }}
-          testID="settings-group-conversations"
-        />
-      </Section>
-
       <Section grouped title={t("settingsSecurity")}>
         {linkRow(
           { kind: "settingsMasterKeys" },
@@ -390,6 +320,11 @@ function SettingsHomeBody({
       </Section>
 
       <Section grouped>
+        {linkRow(
+          { kind: "settingsExperimental" },
+          "FlaskConical",
+          t("experimental"),
+        )}
         {linkRow({ kind: "advanced" }, "Bug", t("settingsAdvanced"), {
           opens: OPENS.advanced,
         })}

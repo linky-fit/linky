@@ -1,3 +1,5 @@
+import { showNewGroupConversationAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import { LANGUAGES } from "@linky-fit/linky-core/i18n/languageLabels";
 import { toggleDisplayCurrency } from "@linky-fit/linky-core/lib/displayCurrenciesSetting";
@@ -22,6 +24,7 @@ import {
   Switch,
   Text,
 } from "@linky-fit/ui";
+import { ToggleRow } from "./ToggleRow";
 import { useSyncedValue } from "./useSyncedValue";
 import {
   COLOR_MODE_PREFERENCES,
@@ -166,5 +169,31 @@ function UnitsBody({ stored }: { readonly stored: DisplayCurrency[] }) {
         />
       </Section>
     </Stack>
+  );
+}
+
+export function ExperimentalScreen() {
+  const { t } = useTranslation();
+  const [showCreate, setShowCreate] = useAtom(showNewGroupConversationAtom);
+  return (
+    <AppScreen route={{ kind: "settingsExperimental" }}>
+      <Section grouped>
+        <ToggleRow
+          icon="Users"
+          title={t("createGroupConversations")}
+          description={t("groupConversationsHint")}
+          value={showCreate}
+          onValueChange={(enabled) => {
+            setShowCreate(enabled);
+            reportAppLog({
+              tag: "groupConversations.toggled",
+              summary: "Changed visibility of New group conversation",
+              payload: { enabled },
+            });
+          }}
+          testID="settings-group-conversations"
+        />
+      </Section>
+    </AppScreen>
   );
 }

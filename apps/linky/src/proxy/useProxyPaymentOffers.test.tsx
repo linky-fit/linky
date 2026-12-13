@@ -130,7 +130,7 @@ const Probe = ({ networkEnabled, storage }: ProbeProps) => {
     appendLocalNostrMessage: () => ({ id: "message", written: NO_WRITE }),
     appendLocalNostrReaction: () => ({ id: "reaction", written: NO_WRITE }),
     applyAppMessage: () => NO_WRITE,
-    applyGroupMessage: null,
+    applyGroupMessage: () => NO_WRITE,
     applyBankPaymentOfferSnapshot: offers.applyBankPaymentOfferSnapshot,
     contacts: [],
     currentNsec: nsec,

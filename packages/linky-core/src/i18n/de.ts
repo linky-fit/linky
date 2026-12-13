@@ -593,8 +593,9 @@ export const de = {
   chatEmpty: "Noch keine Nachrichten.",
   experimental: "Experimentell",
   groupConversations: "Gruppenunterhaltungen",
+  createGroupConversations: "Gruppenunterhaltungen erstellen",
   groupConversationsHint:
-    "Deaktivieren verbirgt hier den Verlauf und überspringt neue Nachrichten.",
+    "Zeigt „Neue Gruppenunterhaltung“ in den Kontakten an. Du kannst Gruppennachrichten jederzeit lesen und beantworten.",
   newGroupConversation: "Neue Gruppenunterhaltung",
   groupSubject: "Name der Unterhaltung (optional)",
   groupPick: "Wähle 2 bis {max} Kontakte",

@@ -3,7 +3,6 @@ import {
   MAX_GROUP_RECIPIENTS,
   type Pubkey,
 } from "@linky-fit/linkstr";
-import { useAtomValue } from "@linky-fit/linkstr-react";
 import {
   groupId,
   isGroupPayment,
@@ -16,7 +15,6 @@ import {
   useGroupConversations,
 } from "@linky-fit/linky-core/react/messages/useGroupConversations";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { groupConversationsEnabledAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
 import {
   formatContactMessageTimestamp,
   formatShortNpub,
@@ -54,14 +52,6 @@ import { routePath, type RouteOf } from "../navigation/routes";
 const contactsPath = routePath({ kind: "contacts" });
 
 export function NewGroupScreen() {
-  return useAtomValue(groupConversationsEnabledAtom) ? (
-    <GroupPicker />
-  ) : (
-    <Redirect href={contactsPath} />
-  );
-}
-
-function GroupPicker() {
   const { t } = useTranslation();
   const { replace } = useNavigate();
   const { me, contacts, groups, start, nameOf } = useGroupConversations();
@@ -202,17 +192,9 @@ function GroupPicker() {
   );
 }
 
-export function GroupConversationScreen() {
-  return useAtomValue(groupConversationsEnabledAtom) ? (
-    <GroupRoute />
-  ) : (
-    <Redirect href={contactsPath} />
-  );
-}
-
 const idOf = (group: GroupConversation) => group.id;
 
-function GroupRoute() {
+export function GroupConversationScreen() {
   const { t } = useTranslation();
   const route = useRoute("groupConversation");
   const { groups, me, nameOf, contacts, blocked } = useGroupConversations();
