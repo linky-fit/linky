@@ -1,129 +1,57 @@
-import {
-  listingKeysOf,
-  type HiddenListingsRepository,
-  type ListingId,
-  type PinnedListingsRepository,
-} from "@linky-fit/linksync";
+import { listingKeysOf, type ListingId } from "@linky-fit/linksync";
 import type { Pubkey } from "@linky-fit/linkstr";
 import { useAtomSuspense, useAtomValue } from "@linky-fit/linkstr-react";
 import { Effect } from "effect";
-import React from "react";
+import { useMemo } from "react";
 import { reportAppLog } from "../../inspector/appLog";
-import { runWrite, type WriteOutcome } from "../../lib/storeWrite";
+import { runWrite } from "../../lib/storeWrite";
+import * as Rows from "../../state/contacts/listingRows";
+import * as Store from "../../state/session/store";
 import { nowSeconds } from "../../utils/time";
-import {
-  hiddenListingsRepositoryAtom,
-  pinnedListingsRepositoryAtom,
-} from "../../state/session/store";
-import {
-  hiddenListingRecordsAtom,
-  pinnedListingRecordsAtom,
-} from "../../state/contacts/listingRows";
 import { useListingsRepository } from "../useLinksync";
 
-const useHiddenListingsRepository = (): HiddenListingsRepository =>
-  useAtomSuspense(hiddenListingsRepositoryAtom).value;
-
-const usePinnedListingsRepository = (): PinnedListingsRepository =>
-  useAtomSuspense(pinnedListingsRepositoryAtom).value;
-
-/** Others' listings the user hid, as `listingKey(author, listingId)`s. */
-export const useHiddenListingKeys = (): ReadonlySet<string> => {
-  const rows = useAtomValue(hiddenListingRecordsAtom);
-  return React.useMemo(() => listingKeysOf(rows), [rows]);
+const LOGS = {
+  h1: ["listings.hidden", "Hid someone's listing"],
+  h0: ["listings.shown", "Showed someone's listing again"],
+  p1: ["listings.pinned", "Pinned someone's listing to the top"],
+  p0: ["listings.unpinned", "Unpinned someone's listing"],
+} as const;
+const useKeys = (r: Parameters<typeof listingKeysOf>[0]) =>
+  useMemo(() => listingKeysOf(r), [r]);
+export const useHiddenListingKeys = (): ReadonlySet<string> =>
+  useKeys(useAtomValue(Rows.hiddenListingRecordsAtom));
+export const usePinnedListingKeys = (): ReadonlySet<string> =>
+  useKeys(useAtomValue(Rows.pinnedListingRecordsAtom));
+const useSetMark = (hid: boolean) => {
+  const h = useAtomSuspense(Store.hiddenListingsRepositoryAtom).value;
+  const p = useAtomSuspense(Store.pinnedListingsRepositoryAtom).value;
+  return async (author: Pubkey, listingId: string, on: boolean) => {
+    const main = hid
+      ? h.setHidden(author, listingId, on)
+      : p.setPinned(author, listingId, on);
+    const clr = hid
+      ? p.setPinned(author, listingId, false)
+      : h.setHidden(author, listingId, false);
+    const r = await runWrite(Effect.andThen(on ? clr : Effect.void, main));
+    if (r.ok) {
+      const [tag, summary] = LOGS[`${hid ? "h" : "p"}${on ? "1" : "0"}`];
+      reportAppLog({ tag, summary, payload: { author, listingId } });
+    }
+    return r;
+  };
 };
-
-/** Others' listings the user pinned to the top, as `listingKey(author, listingId)`s. */
-export const usePinnedListingKeys = (): ReadonlySet<string> => {
-  const rows = useAtomValue(pinnedListingRecordsAtom);
-  return React.useMemo(() => listingKeysOf(rows), [rows]);
-};
-
-/** Hides someone's listing on every device, unpinning it, or shows it again. */
-export const useSetListingHidden = (): ((
-  author: Pubkey,
-  listingId: string,
-  hidden: boolean,
-) => Promise<WriteOutcome>) => {
-  const hiddenListings = useHiddenListingsRepository();
-  const pinnedListings = usePinnedListingsRepository();
-  return React.useCallback(
-    async (author, listingId, hidden) => {
-      const outcome = await runWrite(
-        Effect.andThen(
-          hidden
-            ? pinnedListings.setPinned(author, listingId, false)
-            : Effect.void,
-          hiddenListings.setHidden(author, listingId, hidden),
-        ),
-      );
-      if (outcome.ok)
-        reportAppLog({
-          tag: hidden ? "listings.hidden" : "listings.shown",
-          summary: hidden
-            ? "Hid someone's listing"
-            : "Showed someone's listing again",
-          payload: { author, listingId },
-        });
-      return outcome;
-    },
-    [hiddenListings, pinnedListings],
-  );
-};
-
-/** Pins someone's listing to the top on every device, showing it if hidden, or unpins it. */
-export const useSetListingPinned = (): ((
-  author: Pubkey,
-  listingId: string,
-  pinned: boolean,
-) => Promise<WriteOutcome>) => {
-  const hiddenListings = useHiddenListingsRepository();
-  const pinnedListings = usePinnedListingsRepository();
-  return React.useCallback(
-    async (author, listingId, pinned) => {
-      const outcome = await runWrite(
-        Effect.andThen(
-          pinned
-            ? hiddenListings.setHidden(author, listingId, false)
-            : Effect.void,
-          pinnedListings.setPinned(author, listingId, pinned),
-        ),
-      );
-      if (outcome.ok)
-        reportAppLog({
-          tag: pinned ? "listings.pinned" : "listings.unpinned",
-          summary: pinned
-            ? "Pinned someone's listing to the top"
-            : "Unpinned someone's listing",
-          payload: { author, listingId },
-        });
-      return outcome;
-    },
-    [hiddenListings, pinnedListings],
-  );
-};
-
-/** Pauses one of the user's own listings, which stops publishing it, or resumes it. */
-export const useSetListingPaused = (): ((
-  listingId: ListingId,
-  paused: boolean,
-) => Promise<WriteOutcome>) => {
-  const listings = useListingsRepository();
-  return React.useCallback(
-    async (listingId, paused) => {
-      const outcome = await runWrite(
-        listings.update(listingId, {
-          pausedAtSec: paused ? nowSeconds() : null,
-        }),
-      );
-      if (outcome.ok)
-        reportAppLog({
-          tag: paused ? "listings.paused" : "listings.resumed",
-          summary: paused ? "Paused a listing" : "Resumed a listing",
-          payload: { listingId },
-        });
-      return outcome;
-    },
-    [listings],
-  );
+export const useSetListingHidden = () => useSetMark(true);
+export const useSetListingPinned = () => useSetMark(false);
+export const useSetListingPaused = () => {
+  const repo = useListingsRepository();
+  return async (listingId: ListingId, paused: boolean) => {
+    const up = { pausedAtSec: paused ? nowSeconds() : null };
+    const r = await runWrite(repo.update(listingId, up));
+    if (r.ok) {
+      const tag = paused ? "listings.paused" : "listings.resumed";
+      const summary = paused ? "Paused a listing" : "Resumed a listing";
+      reportAppLog({ tag, summary, payload: { listingId } });
+    }
+    return r;
+  };
 };

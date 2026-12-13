@@ -26,11 +26,6 @@ export interface ZoomableImageProps {
   readonly label: string;
 }
 
-/**
- * The viewer's image, zoomed with two fingers around the point between them,
- * dragged while zoomed, and toggled by a double tap, with the web viewer's
- * limits and math.
- */
 export function ZoomableImage({ uri, label }: ZoomableImageProps) {
   const stage = useRef<ComponentRef<typeof View>>(null);
   const geometry = useRef<StageGeometry>({
@@ -49,14 +44,14 @@ export function ZoomableImage({ uri, label }: ZoomableImageProps) {
       latest.current = next;
       setTransform(next);
     };
-    const pointsOf = (event: GestureResponderEvent) =>
-      event.nativeEvent.touches.map((touch) =>
-        relativeTo({ x: touch.pageX, y: touch.pageY }, geometry.current.center),
+    const pointsOf = (e: GestureResponderEvent) =>
+      e.nativeEvent.touches.map((t) =>
+        relativeTo({ x: t.pageX, y: t.pageY }, geometry.current.center),
       );
-    const begin = (event: GestureResponderEvent) => {
-      fingers.current = event.nativeEvent.touches.length;
+    const begin = (e: GestureResponderEvent) => {
+      fingers.current = e.nativeEvent.touches.length;
       gesture.current = {
-        ...summarizePointers(pointsOf(event)),
+        ...summarizePointers(pointsOf(e)),
         transform: latest.current,
       };
     };
@@ -64,16 +59,16 @@ export function ZoomableImage({ uri, label }: ZoomableImageProps) {
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: (event) => {
+      onPanResponderGrant: (e) => {
         moved.current = false;
-        begin(event);
+        begin(e);
       },
-      onPanResponderMove: (event, { dx, dy }) => {
-        if (event.nativeEvent.touches.length !== fingers.current) begin(event);
+      onPanResponderMove: (e, { dx, dy }) => {
+        if (e.nativeEvent.touches.length !== fingers.current) begin(e);
         const start = gesture.current;
-        if (start === null) return;
+        if (!start) return;
         if (Math.hypot(dx, dy) > TAP_MOVE_THRESHOLD_PX) moved.current = true;
-        const { center, distance } = summarizePointers(pointsOf(event));
+        const { center, distance } = summarizePointers(pointsOf(e));
         const scale =
           start.distance > 0 && distance > 0
             ? clamp(
@@ -87,7 +82,6 @@ export function ZoomableImage({ uri, label }: ZoomableImageProps) {
       onPanResponderRelease: () => {
         gesture.current = null;
         if (moved.current) return;
-        // PanResponder stores these callbacks; it does not call them during render.
         // eslint-disable-next-line react-hooks/purity
         const now = Date.now();
         if (now - lastTapAt.current > DOUBLE_TAP_MS) {
@@ -109,10 +103,10 @@ export function ZoomableImage({ uri, label }: ZoomableImageProps) {
       ref={stage}
       style={{ flex: 1, width: "100%", overflow: "hidden" }}
       onLayout={() =>
-        stage.current?.measureInWindow((x, y, width, height) => {
+        stage.current?.measureInWindow((x, y, w, h) => {
           geometry.current = {
-            center: { x: x + width / 2, y: y + height / 2 },
-            half: { x: width / 2, y: height / 2 },
+            center: { x: x + w / 2, y: y + h / 2 },
+            half: { x: w / 2, y: h / 2 },
           };
         })
       }

@@ -1,52 +1,32 @@
 import { decodeNpub } from "@linky-fit/linkstr";
+import type { ContactNameRowLike } from "../types/appTypes";
 import {
   createContactNameFormatter,
   isDeletedContact,
 } from "../utils/contactName";
 import { normalizeNpubIdentifier } from "../utils/nostrNpub";
 import { trimString } from "../utils/validation";
-import type { ContactNameRowLike } from "../types/appTypes";
 import type { InboxContact } from "./inboxNotifications";
-
 export type InboxContactRowLike = ContactNameRowLike & {
   npub?: string | null | undefined;
   nameSetByUser?: boolean | number | null | undefined;
 };
-
-// Row order follows the physical createdAt, which a shard move resets, so
-// duplicates of one npub are ranked by deletion state and id instead.
-const byRoutingPreference = (
-  a: InboxContactRowLike,
-  b: InboxContactRowLike,
-): number => {
-  const deletedDiff = Number(isDeletedContact(a)) - Number(isDeletedContact(b));
-  if (deletedDiff !== 0) return deletedDiff;
-  const aId = trimString(a.id);
-  const bId = trimString(b.id);
-  return aId < bId ? -1 : aId > bId ? 1 : 0;
-};
-
-/**
- * Maps a sender pubkey to the contact its messages land on. Deleted contacts
- * stay in the index: when no live contact shares their npub, their incoming
- * messages land on them, which then restores them.
- */
 export const buildContactIndex = (
   contacts: readonly InboxContactRowLike[],
 ): Map<string, InboxContact> => {
-  const contactByPubkey = new Map<string, InboxContact>();
-  const formatName = createContactNameFormatter(contacts);
-  for (const contact of [...contacts].sort(byRoutingPreference)) {
-    const npub = normalizeNpubIdentifier(contact.npub ?? "");
-    if (!npub) continue;
-    const pubkey = decodeNpub(npub);
-    const id = trimString(contact.id);
-    if (!pubkey || !id || contactByPubkey.has(pubkey)) continue;
-    contactByPubkey.set(pubkey, {
-      id,
-      name: formatName(contact) || null,
-      npub,
-    });
+  const byPk = new Map<string, InboxContact>();
+  const fmt = createContactNameFormatter(contacts);
+  const sorted = [...contacts].sort(
+    (a, b) =>
+      Number(isDeletedContact(a)) - Number(isDeletedContact(b)) ||
+      trimString(a.id).localeCompare(trimString(b.id)),
+  );
+  for (const c of sorted) {
+    const npub = normalizeNpubIdentifier(c.npub ?? "");
+    const pk = npub ? decodeNpub(npub) : null;
+    const id = trimString(c.id);
+    if (npub && pk && id && !byPk.has(pk))
+      byPk.set(pk, { id, name: fmt(c) || null, npub });
   }
-  return contactByPubkey;
+  return byPk;
 };

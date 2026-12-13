@@ -1,18 +1,23 @@
 import type { Lang } from "../utils/lang";
 import { REACTION_EMOJIS } from "./reactionEmojis";
 
-/** Emoji → its `|`-joined name, shortcodes and keywords. */
-type EmojiKeywords = Readonly<Record<string, string>>;
+/** Names, shortcodes and keywords in REACTION_EMOJIS order. */
+type EmojiKeywords = readonly string[];
 
 // Generated for REACTION_EMOJIS from emojibase-data 18.0.0 (English names,
 // tags, GitHub and Slack shortcodes) and CLDR 49 annotations (other languages).
 // Each language is its own chunk, loaded on the first search.
 const keywordLoaders: Record<Lang, () => Promise<EmojiKeywords>> = {
-  cs: () => import("./emojiKeywords/cs.json").then((data) => data.default),
-  de: () => import("./emojiKeywords/de.json").then((data) => data.default),
-  en: () => import("./emojiKeywords/en.json").then((data) => data.default),
-  pt: () => import("./emojiKeywords/pt.json").then((data) => data.default),
-  sk: () => import("./emojiKeywords/sk.json").then((data) => data.default),
+  cs: () =>
+    import("./emojiKeywords/cs").then((data) => data.default.split("\n")),
+  de: () =>
+    import("./emojiKeywords/de").then((data) => data.default.split("\n")),
+  en: () =>
+    import("./emojiKeywords/en").then((data) => data.default.split("\n")),
+  pt: () =>
+    import("./emojiKeywords/pt").then((data) => data.default.split("\n")),
+  sk: () =>
+    import("./emojiKeywords/sk").then((data) => data.default.split("\n")),
 };
 
 export interface EmojiSearchEntry {
@@ -30,12 +35,12 @@ const normalizeEmojiSearchText = (value: string): string =>
 export const buildEmojiSearchIndex = (
   keywordSets: readonly EmojiKeywords[],
 ): EmojiSearchIndex =>
-  REACTION_EMOJIS.map((emoji) => ({
+  REACTION_EMOJIS.map((emoji, index) => ({
     emoji,
     terms: [
       ...new Set(
         keywordSets.flatMap((keywords) =>
-          (keywords[emoji] ?? "").split("|").map(normalizeEmojiSearchText),
+          (keywords[index] ?? "").split("|").map(normalizeEmojiSearchText),
         ),
       ),
     ].filter(Boolean),

@@ -1,172 +1,114 @@
 import { decodeNpub, type Pubkey } from "@linky-fit/linkstr";
-import {
-  bankPaymentOfferStatusRank,
-  decodeBankPaymentOffer,
-  type BankPayment,
-  type BankPaymentOfferInfo,
-  type BankPaymentOfferStaggerRecord,
-} from "@linky-fit/proxy-payment";
+import * as PP from "@linky-fit/proxy-payment";
 import type { Translate } from "../i18n/index";
-import type { ContactRowLike, LocalNostrMessage } from "../types/appTypes";
+import type {
+  ContactRowLike,
+  LocalNostrMessage as Msg,
+} from "../types/appTypes";
 import { normalizeNpubIdentifier } from "../utils/nostrNpub";
-import { getSpdField } from "./bankPaymentForm";
+import { getFieldLabelKey, getSpdField } from "./bankPaymentForm";
 import { readUnknownContactIdPubkey } from "./contactIdentity";
-import {
-  parsePrivateImageMessage,
-  type PrivateImageMessagePayload,
-} from "./privateImageMessage";
-
+import * as PM from "./privateImageMessage";
 export interface BankPaymentOfferEntry {
-  info: BankPaymentOfferInfo;
-  message: LocalNostrMessage;
+  info: PP.BankPaymentOfferInfo;
+  message: Msg;
 }
-
-export interface BankPaymentFieldRow {
-  key: string;
-  label: string;
-  value: string;
-}
-
-export interface BankPaymentConfirmation {
-  message: LocalNostrMessage;
-  payload: PrivateImageMessagePayload;
-}
-
-const getEntryTime = (entry: BankPaymentOfferEntry): number =>
-  entry.info.statusUpdatedAtSec || entry.message.createdAtSec || 0;
-
+const at = (e: BankPaymentOfferEntry) =>
+  e.info.statusUpdatedAtSec || e.message.createdAtSec || 0;
 export const compareEntries = (
-  left: BankPaymentOfferEntry,
-  right: BankPaymentOfferEntry,
-): number => {
-  const rankDelta =
-    bankPaymentOfferStatusRank(left.info.status) -
-    bankPaymentOfferStatusRank(right.info.status);
-  if (rankDelta !== 0) return rankDelta;
-
-  return getEntryTime(left) - getEntryTime(right);
-};
-
-// Offer rows are unique per contact and offer, so the thread is a plain lookup.
+  a: BankPaymentOfferEntry,
+  b: BankPaymentOfferEntry,
+): number =>
+  PP.bankPaymentOfferStatusRank(a.info.status) -
+    PP.bankPaymentOfferStatusRank(b.info.status) || at(a) - at(b);
 export const findOfferEntries = (
-  messages: readonly LocalNostrMessage[],
+  msgs: readonly Msg[],
   offerId: string,
-): BankPaymentOfferEntry[] =>
-  messages.flatMap((message) => {
-    const info = decodeBankPaymentOffer(message.content);
-    return info?.offerId === offerId.trim() && message.contactId.trim()
+): BankPaymentOfferEntry[] => {
+  const id = offerId.trim();
+  return msgs.flatMap((message) => {
+    const info = PP.decodeBankPaymentOffer(message.content);
+    return info?.offerId === id && message.contactId.trim()
       ? [{ info, message }]
       : [];
   });
-
-const contactPubkey = (contact: ContactRowLike): string | null => {
-  const npub = normalizeNpubIdentifier(contact.npub ?? "");
-  return (
-    (npub ? decodeNpub(npub) : null) ?? readUnknownContactIdPubkey(contact.id)
-  );
 };
-
 export const findPaymentConfirmation = (
-  offerMessages: readonly LocalNostrMessage[],
-  chatMessages: readonly LocalNostrMessage[],
+  offerMsgs: readonly Msg[],
+  chatMsgs: readonly Msg[],
   chatId: string,
   offerId: string,
-): BankPaymentConfirmation | null => {
-  const paymentMessageIds = new Set<string>();
-  for (const message of offerMessages) {
-    if (message.contactId.trim() !== chatId.trim()) continue;
-    const info = decodeBankPaymentOffer(message.content);
-    if (
-      !info ||
-      info.offerId !== offerId.trim() ||
-      (info.status !== "bank_paid" && info.status !== "settled")
-    ) {
-      continue;
-    }
-    const rumorId = (message.rumorId ?? "").trim();
-    if (rumorId) paymentMessageIds.add(rumorId);
-  }
-
-  let confirmation: BankPaymentConfirmation | null = null;
-  for (const message of chatMessages) {
-    if (message.contactId.trim() !== chatId.trim()) continue;
-    const replyToId = (message.replyToId ?? "").trim();
-    const rootMessageId = (message.rootMessageId ?? "").trim();
-    if (
-      !paymentMessageIds.has(replyToId) &&
-      !paymentMessageIds.has(rootMessageId)
-    ) {
-      continue;
-    }
-    const payload = parsePrivateImageMessage(message.content);
-    if (!payload) continue;
-    if (
-      !confirmation ||
-      message.createdAtSec >= confirmation.message.createdAtSec
-    ) {
-      confirmation = { message, payload };
-    }
-  }
-  return confirmation;
-};
-
-export const buildPaymentRows = (
-  payment: BankPayment,
-  t: Translate,
-): BankPaymentFieldRow[] => {
-  const rows: BankPaymentFieldRow[] = [];
-  const amount = getSpdField(payment, "AM");
-  const currency = getSpdField(payment, "CC");
-  const amountText = [amount, currency].filter(Boolean).join(" ");
-  if (amountText) {
-    rows.push({
-      key: "AM",
-      label: t("spdPaymentAmount"),
-      value: amountText,
-    });
-  }
-
-  const addRow = (key: string, label: string) => {
-    const value = getSpdField(payment, key);
-    if (!value) return;
-    rows.push({ key, label, value });
-  };
-
-  addRow("RN", t("spdPaymentRecipient"));
-  addRow(
-    "ACC",
-    t(payment.format === "pix" ? "spdPaymentPixKey" : "spdPaymentAccount"),
-  );
-  addRow("BIC", t("spdPaymentBic"));
-  addRow("RF", t("spdPaymentReference"));
-  addRow("X-VS", t("spdPaymentVariableSymbol"));
-  addRow("X-SS", t("spdPaymentSpecificSymbol"));
-  addRow("X-KS", t("spdPaymentConstantSymbol"));
-  addRow("MSG", t("spdPaymentMessage"));
-  addRow("DT", t("spdPaymentDueDate"));
-
-  return rows;
-};
-
-/** The recipients of a staggered offer still waiting for their send. */
-export const queuedBankPaymentOfferRecipients = (
-  record: BankPaymentOfferStaggerRecord,
-  contacts: readonly ContactRowLike[],
-  offerEntries: readonly BankPaymentOfferEntry[],
-): { contact: ContactRowLike | null; peer: Pubkey }[] => {
-  const contactByPubkey = new Map(
-    contacts.flatMap((contact) => {
-      const pubkey = contactPubkey(contact);
-      return pubkey ? [[pubkey, contact] as const] : [];
+): { message: Msg; payload: PM.PrivateImageMessagePayload } | null => {
+  const cid = chatId.trim();
+  const oid = offerId.trim();
+  const paid = new Set(
+    offerMsgs.flatMap((m) => {
+      if (m.contactId.trim() !== cid) return [];
+      const info = PP.decodeBankPaymentOffer(m.content);
+      const rid = (m.rumorId ?? "").trim();
+      const ok =
+        info?.offerId === oid &&
+        (info.status === "bank_paid" || info.status === "settled");
+      return ok && rid ? [rid] : [];
     }),
   );
-  const offeredContactIds = new Set(
-    offerEntries.map((offerEntry) => offerEntry.message.contactId.trim()),
-  );
-  return record.pending.flatMap((recipient) => {
-    const contact = contactByPubkey.get(recipient.peer) ?? null;
-    return contact && offeredContactIds.has((contact.id ?? "").trim())
+  let best: { message: Msg; payload: PM.PrivateImageMessagePayload } | null =
+    null;
+  for (const m of chatMsgs) {
+    if (m.contactId.trim() !== cid) continue;
+    if (
+      !paid.has((m.replyToId ?? "").trim()) &&
+      !paid.has((m.rootMessageId ?? "").trim())
+    )
+      continue;
+    const payload = PM.parsePrivateImageMessage(m.content);
+    if (payload && (!best || m.createdAtSec >= best.message.createdAtSec))
+      best = { message: m, payload };
+  }
+  return best;
+};
+const KEYS: readonly PP.BankPaymentFieldKey[] = [
+  "RN",
+  "ACC",
+  "BIC",
+  "RF",
+  "X-VS",
+  "X-SS",
+  "X-KS",
+  "MSG",
+  "DT",
+];
+export const buildPaymentRows = (p: PP.BankPayment, t: Translate) => {
+  const amt = [getSpdField(p, "AM"), getSpdField(p, "CC")]
+    .filter(Boolean)
+    .join(" ");
+  return [
+    ...(amt ? [{ key: "AM", label: t("spdPaymentAmount"), value: amt }] : []),
+    ...KEYS.flatMap((key) => {
+      const value = getSpdField(p, key);
+      return value
+        ? [{ key, label: t(getFieldLabelKey(p.format, key)), value }]
+        : [];
+    }),
+  ];
+};
+export const queuedBankPaymentOfferRecipients = (
+  rec: PP.BankPaymentOfferStaggerRecord,
+  contacts: readonly ContactRowLike[],
+  entries: readonly BankPaymentOfferEntry[],
+): { contact: ContactRowLike | null; peer: Pubkey }[] => {
+  const byPk = new Map<string, ContactRowLike>();
+  for (const c of contacts) {
+    const npub = normalizeNpubIdentifier(c.npub ?? "");
+    const pk =
+      (npub ? decodeNpub(npub) : null) ?? readUnknownContactIdPubkey(c.id);
+    if (pk) byPk.set(pk, c);
+  }
+  const offered = new Set(entries.map((e) => e.message.contactId.trim()));
+  return rec.pending.flatMap(({ peer }) => {
+    const contact = byPk.get(peer) ?? null;
+    return contact && offered.has((contact.id ?? "").trim())
       ? []
-      : [{ contact, peer: recipient.peer }];
+      : [{ contact, peer }];
   });
 };

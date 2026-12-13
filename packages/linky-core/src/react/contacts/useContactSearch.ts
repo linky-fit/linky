@@ -1,166 +1,97 @@
 import { isLightningAddress } from "@linky-fit/linkshu";
-import React from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Translate } from "../../i18n/index";
 import type { ContactNewStep } from "../../types/appTypes";
-import type { ContactSearchCandidate } from "./useContactCandidates";
-import type { ContactSearchResult } from "./useContactEditor";
+import { useLatest } from "../useLatest";
+import type { ContactSearchCandidate as Cand } from "./useContactCandidates";
+import type { ContactSearchResult as Res } from "./useContactEditor";
 
-interface ContactSearchResults {
-  contacts: ContactSearchCandidate[];
-  query: string;
-}
-
-/** Typing pauses this long before the query is looked up. */
-const SEARCH_DELAY_MS = 900;
-
-/**
- * The new-contact search over `query`: looked up once typing pauses, or at
- * once on Enter or paste, showing only the answer to the query on screen.
- */
-export const useContactSearch = ({
-  query: rawQuery,
-  searchNewContact,
-  step,
-  t,
-}: {
+type State = {
+  busy: boolean;
+  err: string | null;
+  manual: string | null;
+  res: { contacts: Cand[]; query: string } | null;
+};
+type Opts = {
   readonly query: string;
   readonly searchNewContact: (
-    query?: string,
-    onProgress?: (result: ContactSearchResult) => void,
-  ) => Promise<ContactSearchResult>;
+    q?: string,
+    onP?: (r: Res) => void,
+  ) => Promise<Res>;
   readonly step: ContactNewStep;
   readonly t: Translate;
-}) => {
-  const [searchError, setSearchError] = React.useState<string | null>(null);
-  const [searchIsBusy, setSearchIsBusy] = React.useState(false);
-  const [searchResults, setSearchResults] =
-    React.useState<ContactSearchResults | null>(null);
-  const [manualCreateQuery, setManualCreateQuery] = React.useState<
-    string | null
-  >(null);
-  const lastSearchedQueryRef = React.useRef("");
-  const searchQueryRef = React.useRef("");
-  const searchRequestSeqRef = React.useRef(0);
-
-  const searchQuery = rawQuery.trim();
-
-  React.useEffect(() => {
-    searchQueryRef.current = searchQuery;
-  }, [searchQuery]);
-
-  const clearSearchFeedback = React.useCallback(() => {
-    setSearchError(null);
-    setSearchResults(null);
-    setManualCreateQuery(null);
-  }, []);
-
-  const runSearch = React.useCallback(
-    async (query = searchQuery, options?: { silentEmpty?: boolean }) => {
-      const queryText = query.trim();
-      if (!queryText) {
-        if (!options?.silentEmpty) {
-          setSearchError(t("contactSearchEmpty"));
-        }
-        setSearchResults(null);
-        setManualCreateQuery(null);
-        return;
-      }
-
-      const requestSeq = searchRequestSeqRef.current + 1;
-      searchRequestSeqRef.current = requestSeq;
-      lastSearchedQueryRef.current = queryText;
-      setSearchIsBusy(true);
-      clearSearchFeedback();
-      const isCurrentRequest = () =>
-        requestSeq === searchRequestSeqRef.current &&
-        searchQueryRef.current === queryText;
-      const showFound = (result: ContactSearchResult) => {
-        if (!isCurrentRequest() || result.kind !== "found") return;
-        setManualCreateQuery(null);
-        setSearchResults({ contacts: result.contacts, query: queryText });
+};
+const IDLE: State = { busy: false, err: null, manual: null, res: null };
+export const useContactSearch = (p: Opts) => {
+  const [st, setSt] = useState<State>(IDLE);
+  const m = useRef({ last: "", q: "", seq: 0 });
+  const q = p.query.trim();
+  const deps = useLatest({ search: p.searchNewContact, q, t: p.t });
+  useEffect(() => void (m.current.q = q), [q]);
+  const patch = useCallback(
+    (u: Partial<State>) => setSt((c) => ({ ...c, ...u })),
+    [],
+  );
+  const clearSearchFeedback = () =>
+    patch({ err: null, manual: null, res: null });
+  const runSearch = useCallback(
+    async (query = deps.current.q, opts?: { silentEmpty?: boolean }) => {
+      const text = query.trim();
+      const { search, t } = deps.current;
+      if (!text)
+        return setSt((c) => ({
+          ...c,
+          err: opts?.silentEmpty ? c.err : t("contactSearchEmpty"),
+          manual: null,
+          res: null,
+        }));
+      const seq = ++m.current.seq;
+      m.current.last = text;
+      setSt({ ...IDLE, busy: true });
+      const show = (r: Res) => {
+        if (seq === m.current.seq && m.current.q === text && r.kind === "found")
+          patch({ manual: null, res: { contacts: r.contacts, query: text } });
       };
-      const result = await searchNewContact(queryText, showFound);
-
-      if (requestSeq !== searchRequestSeqRef.current) return;
-      setSearchIsBusy(false);
-      if (searchQueryRef.current !== queryText) return;
-
-      if (result.kind === "found") {
-        showFound(result);
-        return;
-      }
-
-      if (result.kind === "error") {
-        setManualCreateQuery(null);
-        setSearchError(
-          t("nip05ResolveFailed").replace("{identifier}", result.identifier),
-        );
-        return;
-      }
-
-      if (result.kind === "not_found") {
-        setSearchError(null);
-        setManualCreateQuery(queryText);
-      }
+      const r = await search(text, show);
+      if (seq !== m.current.seq) return;
+      if (m.current.q !== text) return patch({ busy: false });
+      if (r.kind === "found")
+        setSt({ ...IDLE, res: { contacts: r.contacts, query: text } });
+      else if (r.kind === "error")
+        setSt({
+          ...IDLE,
+          err: t("nip05ResolveFailed").replace("{identifier}", r.identifier),
+        });
+      else if (r.kind === "not_found")
+        patch({ busy: false, err: null, manual: text });
+      else patch({ busy: false });
     },
-    [clearSearchFeedback, searchNewContact, searchQuery, t],
+    [deps, patch],
   );
-
-  React.useEffect(() => {
-    if (step !== "search") return;
-    if (!searchQuery) {
-      setSearchResults(null);
-      setManualCreateQuery(null);
-      return;
-    }
-
-    if (searchResults?.query === searchQuery) return;
-    if (lastSearchedQueryRef.current === searchQuery) return;
-
-    const timer = setTimeout(() => {
-      void runSearch(searchQuery, { silentEmpty: true });
-    }, SEARCH_DELAY_MS);
-
-    return () => clearTimeout(timer);
-  }, [runSearch, searchQuery, searchResults?.query, step]);
-
-  /** A typed change waits for the next pause before it is looked up. */
-  const queryTyped = React.useCallback(() => {
-    lastSearchedQueryRef.current = "";
-    clearSearchFeedback();
-  }, [clearSearchFeedback]);
-
-  /** A pasted query is looked up at once; the caller puts it in the field. */
-  const searchPasted = React.useCallback(
-    (queryText: string) => {
-      searchQueryRef.current = queryText;
-      void runSearch(queryText);
-    },
-    [runSearch],
-  );
-
-  // A lightning address can be saved before any lookup settles; other queries only once nothing was found.
-  const queryIsLightningAddress = isLightningAddress(searchQuery);
-  const canCreateContactFromSearch =
-    Boolean(searchQuery) &&
-    (queryIsLightningAddress ||
-      (!searchResults && manualCreateQuery === searchQuery && !searchIsBusy));
-  // Stays visible under partial results until every lookup has settled.
-  const showSearchLoader =
-    Boolean(searchQuery) &&
-    (searchIsBusy ||
-      (!searchResults && !searchError && manualCreateQuery !== searchQuery));
-
+  useEffect(() => {
+    if (p.step !== "search") return;
+    if (!q) return patch({ manual: null, res: null });
+    if (st.res?.query === q || m.current.last === q) return;
+    const id = setTimeout(() => void runSearch(q, { silentEmpty: true }), 900);
+    return () => clearTimeout(id);
+  }, [p.step, patch, q, runSearch, st.res?.query]);
+  const queryTyped = () => ((m.current.last = ""), clearSearchFeedback());
+  const searchPasted = (s: string) => ((m.current.q = s), void runSearch(s));
+  const isLn = isLightningAddress(q);
+  const canCreate =
+    Boolean(q) && (isLn || (!st.res && st.manual === q && !st.busy));
+  const showLoader =
+    Boolean(q) && (st.busy || (!st.res && !st.err && st.manual !== q));
   return {
-    canCreateContactFromSearch,
+    canCreateContactFromSearch: canCreate,
     clearSearchFeedback,
-    queryIsLightningAddress,
+    queryIsLightningAddress: isLn,
     queryTyped,
     runSearch,
-    searchError,
+    searchError: st.err,
     searchPasted,
-    searchQuery,
-    searchResults,
-    showSearchLoader,
+    searchQuery: q,
+    searchResults: st.res,
+    showSearchLoader: showLoader,
   };
 };

@@ -3,200 +3,104 @@ import type { ContactId } from "@linky-fit/linksync";
 import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
 import { reportAppLog } from "../inspector/appLog";
 import type { BeaconState } from "./beaconCodec";
-import type {
-  BeaconPermissionState,
-  BeaconPort,
-  NativeBeaconKey,
-  NativeBeaconSighting,
-  NativeBeaconStatus,
-} from "./beaconPort";
-import {
-  readBeaconEnabled,
-  readBeaconIntroSeen,
-  readBeaconTrade,
-  writeBeaconEnabled,
-  writeBeaconIntroSeen,
-  writeBeaconTrade,
-  type BeaconTrade,
-} from "./beaconSettings";
-
+import type * as BP from "./beaconPort";
+import * as BS from "./beaconSettings";
 export interface NearbyContact {
   readonly pubkey: Pubkey;
   readonly contactId: ContactId;
   readonly state: BeaconState;
 }
-
-interface Sighting {
+type Sight = {
   readonly pubkey: Pubkey;
   readonly state: BeaconState;
   readonly lastSeenMs: number;
-}
-
-/** Who the app may show: contacts by pubkey, and pubkeys never shown (blocked, own). */
-export interface BeaconPeers {
+};
+type Peers = {
   readonly contactIdByPubkey: ReadonlyMap<Pubkey, ContactId>;
   readonly hidden: ReadonlySet<Pubkey>;
-}
-
-export interface BeaconSnapshot {
-  readonly supported: boolean;
-  readonly enabled: boolean;
-  readonly trade: BeaconTrade;
-  readonly introSeen: boolean;
-  readonly permission: BeaconPermissionState;
-  readonly status: NativeBeaconStatus;
-  readonly keyCount: number;
-  readonly nearbyContacts: ReadonlyArray<NearbyContact>;
-  readonly nearbyIdentities: ReadonlyArray<Pubkey>;
-  readonly pendingOpen: {
-    readonly pubkey: Pubkey;
-    readonly atMs: number;
-  } | null;
-}
-
-const TRADE_RANK: Record<BeaconState, number> = { buy: 0, sell: 0, nearby: 1 };
-
-/** Contact-set and identity-set sightings of contacts, merged per pubkey; trades first, then the most recently seen. */
-export const nearbyContactsFrom = (
-  sightings: ReadonlyArray<Sighting>,
-  peers: BeaconPeers,
-): ReadonlyArray<NearbyContact> => {
-  const byPubkey = new Map<Pubkey, Sighting>();
-  for (const sighting of sightings) {
-    const known = byPubkey.get(sighting.pubkey);
-    byPubkey.set(sighting.pubkey, {
-      pubkey: sighting.pubkey,
-      state: known && known.state !== "nearby" ? known.state : sighting.state,
-      lastSeenMs: Math.max(known?.lastSeenMs ?? 0, sighting.lastSeenMs),
-    });
-  }
-  return [...byPubkey.values()]
-    .flatMap((sighting) => {
-      const contactId = peers.contactIdByPubkey.get(sighting.pubkey);
-      return contactId && !peers.hidden.has(sighting.pubkey)
-        ? [{ ...sighting, contactId }]
-        : [];
-    })
-    .sort(
-      (a, b) =>
-        TRADE_RANK[a.state] - TRADE_RANK[b.state] ||
-        b.lastSeenMs - a.lastSeenMs,
-    )
-    .map(({ pubkey, contactId, state }) => ({ pubkey, contactId, state }));
 };
-
-export const nearbyIdentitiesFrom = (
-  identities: ReadonlyArray<Pubkey>,
-  peers: BeaconPeers,
-): ReadonlyArray<Pubkey> =>
-  identities.filter(
-    (pubkey) =>
-      !peers.contactIdByPubkey.has(pubkey) && !peers.hidden.has(pubkey),
-  );
-
-const PENDING_OPEN_TTL_MS = 60_000;
-const PERMISSION_TIMEOUT_MS = 60_000;
-
-export const NO_BEACON_PEERS: BeaconPeers = {
+type Pending = { readonly pubkey: Pubkey; readonly atMs: number } | null;
+const RANK: Record<BeaconState, number> = { buy: 0, sell: 0, nearby: 1 };
+const TIMEOUT = 60_000;
+export const NO_BEACON_PEERS: Peers = {
   contactIdByPubkey: new Map(),
   hidden: new Set(),
 };
-
-const NOTHING_PUSHED = {
+const eq = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const keep = <A>(a: A, b: A): A => (eq(a, b) ? a : b);
+const log = (
+  tag: string,
+  summary: string,
+  payload: unknown,
+  contact?: ContactId,
+) =>
+  reportAppLog({
+    tag,
+    summary,
+    ...(contact ? { links: { contact } } : {}),
+    payload,
+  });
+const nearbyFrom = (
+  list: readonly Sight[],
+  peers: Peers,
+): readonly NearbyContact[] => {
+  const byPk = new Map<Pubkey, Sight>();
+  for (const s of list) {
+    const p = byPk.get(s.pubkey);
+    const state = p && p.state !== "nearby" ? p.state : s.state;
+    const lastSeenMs = Math.max(p?.lastSeenMs ?? 0, s.lastSeenMs);
+    byPk.set(s.pubkey, { pubkey: s.pubkey, state, lastSeenMs });
+  }
+  return [...byPk.values()]
+    .flatMap((s) => {
+      const contactId = peers.contactIdByPubkey.get(s.pubkey);
+      return contactId && !peers.hidden.has(s.pubkey)
+        ? [{ ...s, contactId }]
+        : [];
+    })
+    .sort(
+      (a, b) => RANK[a.state] - RANK[b.state] || b.lastSeenMs - a.lastSeenMs,
+    )
+    .map(({ pubkey, contactId, state }) => ({ pubkey, contactId, state }));
+};
+type Pushed = {
+  identity: Pubkey | null;
+  keys: string | null;
+  trade: BS.BeaconTrade | null;
+  started: boolean;
+};
+const emptyPushed = (): Pushed => ({
   identity: null,
   keys: null,
   trade: null,
   started: false,
-} as const;
-
-const reportNearbyChanges = (
-  before: ReadonlyArray<NearbyContact>,
-  after: ReadonlyArray<NearbyContact>,
-): void => {
-  const ids = (list: ReadonlyArray<NearbyContact>) =>
-    list.map((contact) => contact.contactId);
-  const [was, is] = [ids(before), ids(after)];
-  for (const contactId of is.filter((id) => !was.includes(id)))
-    reportAppLog({
-      tag: "beacon.nearbySeen",
-      summary: "A contact's beacon came into range",
-      links: { contact: contactId },
-      payload: { contactId },
-    });
-  for (const contactId of was.filter((id) => !is.includes(id)))
-    reportAppLog({
-      tag: "beacon.nearbyExpired",
-      summary: "A contact's beacon was not received for two minutes",
-      links: { contact: contactId },
-      payload: { contactId },
-    });
-};
-
-/** Keeps the previous list when equal, so selectors do not re-render on unrelated updates. */
-const unlessEqual = <A>(previous: A, next: A): A =>
-  JSON.stringify(previous) === JSON.stringify(next) ? previous : next;
-
-export interface BeaconStore {
-  readonly getBeaconSnapshot: () => BeaconSnapshot;
-  readonly subscribeBeacon: (listener: () => void) => () => void;
-  /** Before a restart that logs out or switches the identity: native outlives the page and would keep advertising this identity's keys. */
-  readonly stopBeaconForIdentityChange: () => void;
-  /** The identity change did not happen: the beacon stays off until the user switches it on again. */
-  readonly abandonIdentityChange: () => void;
-  readonly setBeaconEnabled: (enabled: boolean) => void;
-  readonly setBeaconTrade: (trade: BeaconTrade) => void;
-  readonly markBeaconIntroSeen: () => void;
-  /** Set by the controller while the account is open. */
-  readonly setBeaconPeers: (context: {
-    readonly supported: boolean;
-    readonly peers: BeaconPeers;
-    readonly ownPubkey: Pubkey | null;
-  }) => void;
-  /** `null` until contacts were read, which keeps the service from starting with an empty table. */
-  readonly setBeaconKeyTable: (
-    next: ReadonlyArray<NativeBeaconKey> | null,
-  ) => void;
-  readonly refreshBeaconPermission: () => void;
-  /** Resolves with the permission native reports after asking the user. */
-  readonly requestBeaconPermissions: () => Promise<BeaconPermissionState>;
-  readonly clearBeaconIdentities: () => void;
-  /** The pubkey of a tapped trade notification, if it is recent enough to still open. */
-  readonly takeBeaconPendingOpen: () => Pubkey | null;
-  readonly startIdentityScan: () => void;
-  readonly stopIdentityScan: () => void;
+});
+export interface BeaconSnapshot {
+  readonly supported: boolean;
+  readonly enabled: boolean;
+  readonly trade: BS.BeaconTrade;
+  readonly introSeen: boolean;
+  readonly permission: BP.BeaconPermissionState;
+  readonly status: BP.NativeBeaconStatus;
+  readonly keyCount: number;
+  readonly nearbyContacts: readonly NearbyContact[];
+  readonly nearbyIdentities: readonly Pubkey[];
+  readonly pendingOpen: Pending;
 }
-
-/**
- * The beacon's state for one app: the switch, the trade and the intro from
- * `kv`, and the native service reached through `port`, which it starts and
- * stops to match the switch, the permission and the key table.
- */
-export const makeBeaconStore = (
-  port: BeaconPort,
-  kv: KeyValueStorage,
-): BeaconStore => {
+export const makeBeaconStore = (port: BP.BeaconPort, kv: KeyValueStorage) => {
   let peers = NO_BEACON_PEERS;
-  let contactSightings: ReadonlyArray<NativeBeaconSighting> = [];
-  let identitySightings: ReadonlyArray<Sighting> = [];
-  let keyTable: ReadonlyArray<NativeBeaconKey> | null = null;
-  let identityChanging = false;
-  let ownPubkey: Pubkey | null = null;
-  /** What native last received from this store; reset when the service stops. */
-  let pushed: {
-    identity: Pubkey | null;
-    keys: string | null;
-    trade: BeaconTrade | null;
-    started: boolean;
-  } = { ...NOTHING_PUSHED };
-
-  // The notification's Stop action ran while no page was listening.
-  if (port.takeStoppedByUser()) writeBeaconEnabled(kv, false);
-
-  let snapshot: BeaconSnapshot = {
+  let cSight: readonly BP.NativeBeaconSighting[] = [];
+  let iSight: readonly Sight[] = [];
+  let keyTable: readonly BP.NativeBeaconKey[] | null = null;
+  let idChanging = false;
+  let ownPk: Pubkey | null = null;
+  let pushed = emptyPushed();
+  if (port.takeStoppedByUser()) BS.writeBeaconEnabled(kv, false);
+  let snap: BeaconSnapshot = {
     supported: false,
-    enabled: readBeaconEnabled(kv),
-    trade: readBeaconTrade(kv),
-    introSeen: readBeaconIntroSeen(kv),
+    enabled: BS.readBeaconEnabled(kv),
+    trade: BS.readBeaconTrade(kv),
+    introSeen: BS.readBeaconIntroSeen(kv),
     permission: port.permissionState(),
     status: {
       running: false,
@@ -210,236 +114,187 @@ export const makeBeaconStore = (
     pendingOpen: null,
   };
   const listeners = new Set<() => void>();
-
-  const getBeaconSnapshot = (): BeaconSnapshot => snapshot;
-
-  const subscribeBeacon = (listener: () => void): (() => void) => {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-  };
-
-  const update = (patch: Partial<BeaconSnapshot>): void => {
-    const nearbyContacts = nearbyContactsFrom(
-      [...contactSightings, ...identitySightings],
-      peers,
-    );
-    reportNearbyChanges(snapshot.nearbyContacts, nearbyContacts);
-    snapshot = {
-      ...snapshot,
-      keyCount: keyTable?.length ?? 0,
-      nearbyContacts: unlessEqual(snapshot.nearbyContacts, nearbyContacts),
-      nearbyIdentities: unlessEqual(
-        snapshot.nearbyIdentities,
-        nearbyIdentitiesFrom(
-          identitySightings.map((sighting) => sighting.pubkey),
-          peers,
-        ),
-      ),
-      ...patch,
-    };
-    reconcileNative();
-    for (const listener of listeners) listener();
-  };
-
-  const stopNative = (payload: Record<string, unknown>): void => {
+  const stopNative = (payload: Record<string, unknown>) => {
     port.stop();
-    pushed = { ...NOTHING_PUSHED };
-    reportAppLog({ tag: "beacon.stopped", summary: "Beacon stopped", payload });
+    pushed = emptyPushed();
+    log("beacon.stopped", "Beacon stopped", payload);
   };
-
-  const stopBeaconForIdentityChange = (): void => {
-    identityChanging = true;
-    stopNative({ reason: "identityChange" });
-  };
-
-  // Native may still report the stop it was asked for, which a restart here would read as the user's Stop.
-  const abandonIdentityChange = (): void => {
-    identityChanging = false;
-    writeBeaconEnabled(kv, false);
-    update({ enabled: false });
-  };
-
-  /** Brings the native service in line with the switch, the permission and the latest key table. */
-  const reconcileNative = (): void => {
-    const { supported, enabled, permission, trade } = snapshot;
+  const reconcile = () => {
+    const { supported, enabled, permission, trade } = snap;
     if (
-      identityChanging ||
+      idChanging ||
       !supported ||
       !enabled ||
       permission !== "granted" ||
       !keyTable ||
-      !ownPubkey
+      !ownPk
     ) {
       if (pushed.started) stopNative({ enabled, permission, supported });
       return;
     }
-    if (ownPubkey !== pushed.identity) {
-      port.setIdentity(ownPubkey);
-      pushed.identity = ownPubkey;
-    }
+    if (ownPk !== pushed.identity) port.setIdentity((pushed.identity = ownPk));
     const keys = JSON.stringify(keyTable);
+    const n = keyTable.length;
     if (keys !== pushed.keys) {
       port.setKeys(keyTable);
       pushed.keys = keys;
-      reportAppLog({
-        tag: "beacon.keysPushed",
-        summary: `Beacon key table pushed for ${keyTable.length} contacts`,
-        payload: { count: keyTable.length },
+      log("beacon.keysPushed", `Beacon key table pushed for ${n} contacts`, {
+        count: n,
       });
     }
-    if (trade !== pushed.trade) {
-      port.setTrade(trade);
-      pushed.trade = trade;
-    }
+    if (trade !== pushed.trade) port.setTrade((pushed.trade = trade));
     if (!pushed.started) {
       port.start();
       pushed.started = true;
-      reportAppLog({
-        tag: "beacon.started",
-        summary: "Beacon started",
-        payload: { count: keyTable.length, trade },
-      });
+      log("beacon.started", "Beacon started", { count: n, trade });
     }
   };
-
-  const setBeaconEnabled = (enabled: boolean): void => {
-    writeBeaconEnabled(kv, enabled);
-    update({ enabled });
+  const update = (patch: Partial<typeof snap> = {}) => {
+    const nearby = nearbyFrom([...cSight, ...iSight], peers);
+    const was = snap.nearbyContacts.map((c) => c.contactId);
+    const is = nearby.map((c) => c.contactId);
+    for (const id of is)
+      if (!was.includes(id))
+        log(
+          "beacon.nearbySeen",
+          "A contact's beacon came into range",
+          { contactId: id },
+          id,
+        );
+    for (const id of was)
+      if (!is.includes(id))
+        log(
+          "beacon.nearbyExpired",
+          "A contact's beacon was not received for two minutes",
+          { contactId: id },
+          id,
+        );
+    const ids = iSight
+      .map((s) => s.pubkey)
+      .filter((p) => !peers.contactIdByPubkey.has(p) && !peers.hidden.has(p));
+    snap = {
+      ...snap,
+      keyCount: keyTable?.length ?? 0,
+      nearbyContacts: keep(snap.nearbyContacts, nearby),
+      nearbyIdentities: keep(snap.nearbyIdentities, ids),
+      ...patch,
+    };
+    reconcile();
+    for (const l of listeners) l();
   };
-
-  const setBeaconTrade = (trade: BeaconTrade): void => {
-    writeBeaconTrade(kv, trade);
-    reportAppLog({
-      tag: "beacon.tradeSet",
-      summary: `Beacon trade set to ${trade}`,
-      payload: { trade },
-    });
-    update({ trade });
-  };
-
-  const markBeaconIntroSeen = (): void => {
-    writeBeaconIntroSeen(kv);
-    update({ introSeen: true });
-  };
-
-  const setBeaconPeers: BeaconStore["setBeaconPeers"] = (context) => {
-    peers = context.peers;
-    ownPubkey = context.ownPubkey;
-    update({ supported: context.supported });
-  };
-
-  const setBeaconKeyTable: BeaconStore["setBeaconKeyTable"] = (next) => {
-    if (JSON.stringify(next) === JSON.stringify(keyTable)) return;
-    keyTable = next;
-    update({});
-  };
-
-  const setPermission = (permission: BeaconPermissionState): void => {
-    if (permission === snapshot.permission) return;
-    reportAppLog({
-      tag: "beacon.permissionChanged",
-      summary: `Beacon permission is ${permission}`,
-      payload: { from: snapshot.permission, to: permission },
+  const setPerm = (permission: BP.BeaconPermissionState) => {
+    if (permission === snap.permission) return;
+    log("beacon.permissionChanged", `Beacon permission is ${permission}`, {
+      from: snap.permission,
+      to: permission,
     });
     update({ permission });
   };
-
-  const refreshBeaconPermission = (): void =>
-    setPermission(port.permissionState());
-
-  const requestBeaconPermissions = (): Promise<BeaconPermissionState> =>
-    new Promise((resolve) => {
-      const finish = (permission: BeaconPermissionState) => {
-        clearTimeout(timeout);
-        stopListening();
-        resolve(permission);
-      };
-      const timeout = setTimeout(
-        () => finish(snapshot.permission),
-        PERMISSION_TIMEOUT_MS,
-      );
-      const stopListening = port.onPermission(finish);
-      if (!port.requestPermissions()) finish(snapshot.permission);
-    });
-
-  const clearBeaconIdentities = (): void => {
-    identitySightings = [];
-    update({});
-  };
-
-  const takeBeaconPendingOpen = (): Pubkey | null => {
-    const pending = snapshot.pendingOpen;
-    if (!pending) return null;
-    update({ pendingOpen: null });
-    return Date.now() - pending.atMs <= PENDING_OPEN_TTL_MS
-      ? pending.pubkey
-      : null;
-  };
-
-  const onStatus = (status: NativeBeaconStatus): void => {
-    if (JSON.stringify(status) !== JSON.stringify(snapshot.status))
-      reportAppLog({
-        tag: "beacon.statusChanged",
-        summary: status.running
-          ? `Beacon running, Bluetooth ${status.bluetoothOn ? "on" : "off"}`
-          : "Beacon service not running",
-        payload: status,
-      });
-    // The notification's Stop action: off until the user turns the switch on again.
+  const refreshBeaconPermission = () => setPerm(port.permissionState());
+  port.onPermission(setPerm);
+  port.onStatus((status) => {
+    if (!eq(status, snap.status)) {
+      const bt = status.bluetoothOn ? "on" : "off";
+      const msg = status.running
+        ? `Beacon running, Bluetooth ${bt}`
+        : "Beacon service not running";
+      log("beacon.statusChanged", msg, status);
+    }
     if (
       !status.running &&
       status.error === null &&
       (port.takeStoppedByUser() || pushed.started)
     ) {
-      pushed = { ...NOTHING_PUSHED };
-      writeBeaconEnabled(kv, false);
-      update({ status, enabled: false });
-      return;
+      pushed = emptyPushed();
+      BS.writeBeaconEnabled(kv, false);
+      return update({ status, enabled: false });
     }
     update({ status });
-    // A failed start is retried on the next store change or return to the app rather than in a loop.
-    if (!status.running && status.error !== null)
-      pushed = { ...NOTHING_PUSHED };
-  };
-
-  port.onPermission(setPermission);
-  port.onStatus(onStatus);
-  port.onNearby((contacts) => {
-    contactSightings = contacts;
-    update({});
+    if (!status.running && status.error !== null) pushed = emptyPushed();
   });
-  port.onIdentities((pubkeys) => {
-    const atMs = Date.now();
-    identitySightings = pubkeys.map((pubkey) => ({
-      pubkey,
-      state: "nearby",
-      lastSeenMs: atMs,
-    }));
-    update({});
+  port.onNearby((c) => {
+    cSight = c;
+    update();
+  });
+  port.onIdentities((pks) => {
+    const lastSeenMs = Date.now();
+    iSight = pks.map((pubkey) => ({ pubkey, state: "nearby", lastSeenMs }));
+    update();
   });
   port.onOpenConversation((pubkey) =>
     update({ pendingOpen: { pubkey, atMs: Date.now() } }),
   );
   port.onForeground(() => {
     refreshBeaconPermission();
-    reconcileNative();
+    reconcile();
   });
-
   return {
-    getBeaconSnapshot,
-    subscribeBeacon,
-    stopBeaconForIdentityChange,
-    abandonIdentityChange,
-    setBeaconEnabled,
-    setBeaconTrade,
-    markBeaconIntroSeen,
-    setBeaconPeers,
-    setBeaconKeyTable,
+    getBeaconSnapshot: () => snap,
+    subscribeBeacon: (l: () => void) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    stopBeaconForIdentityChange: () => {
+      idChanging = true;
+      stopNative({ reason: "identityChange" });
+    },
+    abandonIdentityChange: () => {
+      idChanging = false;
+      BS.writeBeaconEnabled(kv, false);
+      update({ enabled: false });
+    },
+    setBeaconEnabled: (enabled: boolean) => {
+      BS.writeBeaconEnabled(kv, enabled);
+      update({ enabled });
+    },
+    setBeaconTrade: (trade: BS.BeaconTrade) => {
+      BS.writeBeaconTrade(kv, trade);
+      log("beacon.tradeSet", `Beacon trade set to ${trade}`, { trade });
+      update({ trade });
+    },
+    markBeaconIntroSeen: () => {
+      BS.writeBeaconIntroSeen(kv);
+      update({ introSeen: true });
+    },
+    setBeaconPeers: (c: {
+      readonly supported: boolean;
+      readonly peers: Peers;
+      readonly ownPubkey: Pubkey | null;
+    }) => {
+      peers = c.peers;
+      ownPk = c.ownPubkey;
+      update({ supported: c.supported });
+    },
+    setBeaconKeyTable: (next: readonly BP.NativeBeaconKey[] | null) => {
+      if (!eq(next, keyTable)) {
+        keyTable = next;
+        update();
+      }
+    },
     refreshBeaconPermission,
-    requestBeaconPermissions,
-    clearBeaconIdentities,
-    takeBeaconPendingOpen,
+    requestBeaconPermissions: (): Promise<BP.BeaconPermissionState> =>
+      new Promise((resolve) => {
+        const done = (p: BP.BeaconPermissionState) => {
+          clearTimeout(t);
+          stop();
+          resolve(p);
+        };
+        const t = setTimeout(() => done(snap.permission), TIMEOUT);
+        const stop = port.onPermission(done);
+        if (!port.requestPermissions()) done(snap.permission);
+      }),
+    clearBeaconIdentities: () => {
+      iSight = [];
+      update();
+    },
+    takeBeaconPendingOpen: (): Pubkey | null => {
+      const p = snap.pendingOpen;
+      if (!p) return null;
+      update({ pendingOpen: null });
+      return Date.now() - p.atMs <= TIMEOUT ? p.pubkey : null;
+    },
     startIdentityScan: port.startIdentityScan,
     stopIdentityScan: port.stopIdentityScan,
   };
 };
+export type BeaconStore = ReturnType<typeof makeBeaconStore>;

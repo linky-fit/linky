@@ -1,24 +1,15 @@
-import React from "react";
 import { reportAppLog } from "../../inspector/appLog";
-import { runWrite, type WriteOutcome } from "../../lib/storeWrite";
+import { runWrite } from "../../lib/storeWrite";
 import { useSetting, useSettingsRepository } from "../useLinksync";
 
-/** The synced "Pass contacts' listings on" switch; unset is on. */
 export const usePassOnListings = () => {
-  const settingsRepository = useSettingsRepository();
+  const r = useSettingsRepository();
   const passOnListings = useSetting("passOnListings") ?? true;
-
-  const setPassOnListings = React.useCallback(
-    (enabled: boolean): Promise<WriteOutcome> => {
-      reportAppLog({
-        tag: "settings.passOnListings",
-        summary: `Passing contacts' listings on turned ${enabled ? "on" : "off"}`,
-        payload: { passOnListings: enabled },
-      });
-      return runWrite(settingsRepository.set("passOnListings", enabled));
-    },
-    [settingsRepository],
-  );
-
+  const setPassOnListings = (on: boolean) => {
+    const summary = `Passing contacts' listings on turned ${on ? "on" : "off"}`;
+    const payload = { passOnListings: on };
+    reportAppLog({ tag: "settings.passOnListings", summary, payload });
+    return runWrite(r.set("passOnListings", on));
+  };
   return { passOnListings, setPassOnListings };
 };

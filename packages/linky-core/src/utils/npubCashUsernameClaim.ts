@@ -1,20 +1,20 @@
 import type { PayableLightningInvoice } from "@linky-fit/linkshu";
 import { getPayableLightningInvoice } from "@linky-fit/linkshu";
-import { getUnknownErrorMessage } from "./unknown";
-import { asNonEmptyString, asRecord } from "./validation";
-import { nowSeconds } from "./time";
 import type { PendingOwnAddressClaim } from "../state/contacts/ownAddressClaim";
 import type { LightningInvoicePayment } from "../state/wallet/walletCommands";
+import { nowSeconds } from "./time";
+import { getUnknownErrorMessage } from "./unknown";
+import { asNonEmptyString, asRecord } from "./validation";
 
 export const OWN_LIGHTNING_ADDRESS_DOMAIN = "linky.fit";
-const OWN_LIGHTNING_USERNAME_MIN_LENGTH = 3;
-
-const OWN_LIGHTNING_USERNAME_RE = /^(?!npub1)[a-z0-9]+$/i;
-const USERNAME_TAKEN_MESSAGE = "This username is already taken";
-const USERNAME_ALREADY_SET_MESSAGE = "Username already set";
-const USERNAME_INVALID_MESSAGE = "Invalid username";
-const PAYMENT_REQUIRED_MESSAGE = "Payment required";
-const INVOICE_UNPAID_MESSAGE = "Invoice unpaid...";
+const USERNAME_RE = /^(?!npub1)[a-z0-9]+$/i;
+const USERNAME_TAKEN = "This username is already taken";
+const USERNAME_ALREADY_SET = "Username already set";
+const FINAL_CLAIM_MESSAGES = new Set([
+  USERNAME_TAKEN,
+  "Invalid payment token",
+  "Forbidden!",
+]);
 
 type OwnLightningUsernameValidationIssue =
   | "empty"
@@ -56,33 +56,60 @@ export interface Nip98AuthHeaderFactory {
   ): Promise<string>;
 }
 
-const parseResponseJson = async (
-  response: Response,
-): Promise<Record<string, unknown> | null> => {
+const fetchJsonBounded = async (
+  url: string,
+  init: RequestInit,
+): Promise<{
+  readonly response: Response;
+  readonly root: Record<string, unknown> | null;
+}> => {
+  const controller = new AbortController();
+  const outer = init.signal;
+  const abort = () => controller.abort();
+  outer?.addEventListener("abort", abort);
+  const timer = setTimeout(abort, 15_000);
   try {
-    return asRecord(await response.json());
-  } catch {
-    return null;
+    const response = await fetch(url, { ...init, signal: controller.signal });
+    let root: Record<string, unknown> | null = null;
+    try {
+      root = asRecord(await response.json());
+    } catch {
+      root = null;
+    }
+    return { response, root };
+  } finally {
+    clearTimeout(timer);
+    outer?.removeEventListener("abort", abort);
   }
 };
 
-const getResponseMessage = (
-  root: Record<string, unknown> | null,
-  fallback: string,
-): string => asNonEmptyString(root?.message) ?? fallback;
-
-export const normalizeOwnLightningUsername = (value: string): string => {
-  return value.trim().toLowerCase();
+const putUsername = async (args: {
+  makeNip98AuthHeader: Nip98AuthHeaderFactory;
+  payload: Record<string, string>;
+  serverBaseUrl: string;
+  signal?: AbortSignal;
+}) => {
+  const url = `${args.serverBaseUrl.replace(/\/+$/, "")}/api/v1/info/username`;
+  const auth = await args.makeNip98AuthHeader(url, "PUT", args.payload);
+  const init: RequestInit = {
+    body: JSON.stringify(args.payload),
+    headers: { Authorization: auth, "Content-Type": "application/json" },
+    method: "PUT",
+    ...(args.signal ? { signal: args.signal } : {}),
+  };
+  return fetchJsonBounded(url, init);
 };
+
+export const normalizeOwnLightningUsername = (value: string): string =>
+  value.trim().toLowerCase();
 
 export const getOwnLightningUsernameValidationIssue = (
   value: string,
 ): OwnLightningUsernameValidationIssue | null => {
   const username = normalizeOwnLightningUsername(value);
   if (!username) return "empty";
-  if (username.length < OWN_LIGHTNING_USERNAME_MIN_LENGTH) return "too_short";
-  if (!OWN_LIGHTNING_USERNAME_RE.test(username)) return "invalid_format";
-  return null;
+  if (username.length < 3) return "too_short";
+  return USERNAME_RE.test(username) ? null : "invalid_format";
 };
 
 export const getOwnLightningAddressFromUsername = (value: string): string => {
@@ -95,26 +122,21 @@ export const getOwnLightningAddressInputCandidate = (
 ): OwnLightningAddressInputCandidate | null => {
   const input = value.trim();
   if (!input) return null;
-
   const atIndex = input.indexOf("@");
-  if (atIndex < 0) {
-    const username = normalizeOwnLightningUsername(input);
-    return {
-      issue: getOwnLightningUsernameValidationIssue(username),
-      lightningAddress: getOwnLightningAddressFromUsername(username),
-      username,
-    };
+  let rawUsername = input;
+  if (atIndex >= 0) {
+    if (atIndex !== input.lastIndexOf("@")) return null;
+    if (
+      input
+        .slice(atIndex + 1)
+        .trim()
+        .toLowerCase() !== OWN_LIGHTNING_ADDRESS_DOMAIN
+    ) {
+      return null;
+    }
+    rawUsername = input.slice(0, atIndex);
   }
-
-  if (atIndex !== input.lastIndexOf("@")) return null;
-
-  const domain = input
-    .slice(atIndex + 1)
-    .trim()
-    .toLowerCase();
-  if (domain !== OWN_LIGHTNING_ADDRESS_DOMAIN) return null;
-
-  const username = normalizeOwnLightningUsername(input.slice(0, atIndex));
+  const username = normalizeOwnLightningUsername(rawUsername);
   return {
     issue: getOwnLightningUsernameValidationIssue(username),
     lightningAddress: getOwnLightningAddressFromUsername(username),
@@ -132,38 +154,23 @@ export const requestOwnLightningAddressClaimPreview = async (args: {
   const issue = getOwnLightningUsernameValidationIssue(username);
   if (issue) return { kind: "invalid", issue };
 
-  const url = `${args.serverBaseUrl.replace(/\/+$/, "")}/api/v1/info/username`;
-  const payload = { username };
-
   try {
-    const auth = await args.makeNip98AuthHeader(url, "PUT", payload);
-    const requestInit: RequestInit = {
-      body: JSON.stringify(payload),
-      headers: {
-        Authorization: auth,
-        "Content-Type": "application/json",
-      },
-      method: "PUT",
-    };
-    if (args.signal) {
-      requestInit.signal = args.signal;
-    }
-    const { response, root: json } = await fetchJsonBounded(url, requestInit);
-    const message = getResponseMessage(json, `HTTP ${response.status}`);
+    const { response, root } = await putUsername({
+      ...args,
+      payload: { username },
+    });
+    const message =
+      asNonEmptyString(root?.message) ?? `HTTP ${response.status}`;
 
-    if (response.status === 402 || message === PAYMENT_REQUIRED_MESSAGE) {
-      const data = asRecord(json?.data);
+    if (response.status === 402 || message === "Payment required") {
+      const data = asRecord(root?.data);
       const paymentToken = asNonEmptyString(data?.paymentToken);
       const paymentRequest = asNonEmptyString(data?.paymentRequest);
-      if (!paymentToken || !paymentRequest) {
-        return { kind: "error", message };
-      }
-
+      if (!paymentToken || !paymentRequest) return { kind: "error", message };
       const invoice = getPayableLightningInvoice(paymentRequest);
       if (!invoice || invoice.expiresAtSec <= nowSeconds()) {
         return { kind: "error", message: "Invalid or expired payment invoice" };
       }
-
       return {
         invoice,
         kind: "available",
@@ -172,19 +179,12 @@ export const requestOwnLightningAddressClaimPreview = async (args: {
         username,
       };
     }
-
-    if (message === USERNAME_TAKEN_MESSAGE) {
-      return { kind: "taken", message };
-    }
-
-    if (message === USERNAME_ALREADY_SET_MESSAGE) {
+    if (message === USERNAME_TAKEN) return { kind: "taken", message };
+    if (message === USERNAME_ALREADY_SET)
       return { kind: "already_set", message };
-    }
-
-    if (message === USERNAME_INVALID_MESSAGE) {
+    if (message === "Invalid username") {
       return { kind: "invalid", issue: "invalid_format" };
     }
-
     return { kind: "error", message };
   } catch (error) {
     return {
@@ -202,38 +202,22 @@ export const finalizeOwnLightningAddressClaim = async (args: {
 }): Promise<OwnLightningClaimFinalizeResult> => {
   const username = normalizeOwnLightningUsername(args.username);
   const paymentToken = args.paymentToken.trim();
-  const issue = getOwnLightningUsernameValidationIssue(username);
-  if (issue || !paymentToken) {
+  if (getOwnLightningUsernameValidationIssue(username) || !paymentToken) {
     return { kind: "error", message: "Missing claim data" };
   }
 
-  const url = `${args.serverBaseUrl.replace(/\/+$/, "")}/api/v1/info/username`;
-  const payload = { paymentToken, username };
-
   try {
-    const auth = await args.makeNip98AuthHeader(url, "PUT", payload);
-    const { response, root } = await fetchJsonBounded(url, {
-      body: JSON.stringify(payload),
-      headers: {
-        Authorization: auth,
-        "Content-Type": "application/json",
-      },
-      method: "PUT",
+    const { response, root } = await putUsername({
+      ...args,
+      payload: { paymentToken, username },
     });
-    const message = getResponseMessage(root, `HTTP ${response.status}`);
-
-    if (response.ok && root?.error === false) {
-      return { kind: "success" };
-    }
-
-    if (message === USERNAME_ALREADY_SET_MESSAGE) {
-      return { kind: "already_set" };
-    }
-
-    if (response.status === 402 || message === INVOICE_UNPAID_MESSAGE) {
+    const message =
+      asNonEmptyString(root?.message) ?? `HTTP ${response.status}`;
+    if (response.ok && root?.error === false) return { kind: "success" };
+    if (message === USERNAME_ALREADY_SET) return { kind: "already_set" };
+    if (response.status === 402 || message === "Invoice unpaid...") {
       return { kind: "unpaid", message };
     }
-
     return { kind: "error", message };
   } catch (error) {
     return {
@@ -243,25 +227,15 @@ export const finalizeOwnLightningAddressClaim = async (args: {
   }
 };
 
-// Messages after which npub.cash will never set the name for this payment token.
-const FINAL_CLAIM_MESSAGES = new Set([
-  USERNAME_TAKEN_MESSAGE,
-  "Invalid payment token",
-  "Forbidden!",
-]);
-
-/** Whether the wallet's melt records leave the invoice certainly unpaid: none of them paid, none still pending. */
 export const isInvoiceCertainlyUnpaid = (
   melts: ReadonlyArray<{ readonly status: string }>,
 ): boolean =>
   !melts.some(({ status }) => status === "paid" || status === "pending");
 
-/** Whether the wallet's own melt records show the invoice paid; anything else is not known to be paid. */
 export const isInvoicePaid = (
   melts: ReadonlyArray<{ readonly status: string }>,
 ): boolean => melts.some(({ status }) => status === "paid");
 
-/** The username npub.cash has set for the signed identity; null for none, undefined when it did not answer. */
 export const fetchOwnNpubCashUsername = async (args: {
   makeNip98AuthHeader: Nip98AuthHeaderFactory;
   serverBaseUrl: string;
@@ -273,62 +247,26 @@ export const fetchOwnNpubCashUsername = async (args: {
     });
     if (!response.ok || root === null || !("username" in root))
       return undefined;
-    if (root.username === null) return null;
-    return asNonEmptyString(root.username)?.toLowerCase();
+    return root.username === null
+      ? null
+      : asNonEmptyString(root.username)?.toLowerCase();
   } catch {
     return undefined;
   }
 };
 
-/** What one pass over a pending claim leaves. */
 export type OwnAddressClaimStep =
-  /** Not settled: store `claim` (it may have moved on) and try again later. */
   | { readonly kind: "keep"; readonly claim: PendingOwnAddressClaim }
-  /** The profile names the address. */
   | { readonly kind: "done" }
-  /** Paid, and npub.cash will never set the name for it. */
   | { readonly kind: "lost"; readonly reason: string };
 
 export interface OwnAddressClaimDeps {
   readonly makeNip98AuthHeader: Nip98AuthHeaderFactory;
   readonly serverBaseUrl: string;
-  /** Whether the wallet's records show the invoice paid. */
   readonly walletPaid: (invoice: string) => Promise<boolean>;
-  /** Puts the address into the newest known profile; false when that could not be read or saved. */
   readonly ensureProfileNames: (lightningAddress: string) => Promise<boolean>;
 }
 
-/**
- * One pass of the claim state machine. A claim leaves it only once the
- * profile names the address, or as lost when npub.cash refused it for good
- * and the wallet's records show it paid. A refusal not known to be paid is
- * kept with its reason. The payment token never expires and npub.cash
- * answers it the same way each time, so any pass may be cut off and run
- * again without paying twice.
- */
-export const advanceOwnAddressClaim = async (
-  claim: PendingOwnAddressClaim,
-  deps: OwnAddressClaimDeps,
-): Promise<OwnAddressClaimStep> => {
-  if (claim.phase === "claiming") {
-    const refusal = await claimRefusal(claim, deps);
-    if (refusal === undefined) return { kind: "keep", claim };
-    if (refusal !== null)
-      return (await deps.walletPaid(claim.invoice))
-        ? { kind: "lost", reason: refusal }
-        : { kind: "keep", claim: { ...claim, refusal } };
-  }
-  const named: PendingOwnAddressClaim = {
-    phase: "named",
-    username: claim.username,
-    lightningAddress: claim.lightningAddress,
-  };
-  return (await deps.ensureProfileNames(claim.lightningAddress))
-    ? { kind: "done" }
-    : { kind: "keep", claim: named };
-};
-
-/** npub.cash's answer to a claim: null once the name is set, its final refusal, or undefined while not settled. */
 const claimRefusal = async (
   claim: PendingOwnAddressClaim & { readonly phase: "claiming" },
   deps: OwnAddressClaimDeps,
@@ -343,24 +281,38 @@ const claimRefusal = async (
   if (reply.kind === "already_set") {
     const own = await fetchOwnNpubCashUsername(deps);
     if (own === undefined) return undefined;
-    return own === claim.username ? null : USERNAME_ALREADY_SET_MESSAGE;
+    return own === claim.username ? null : USERNAME_ALREADY_SET;
   }
   return reply.kind === "error" && FINAL_CLAIM_MESSAGES.has(reply.message)
     ? reply.message
     : undefined;
 };
 
-/**
- * Starts buying an offered username: refuses what may not be paid, stores
- * the claim, then pays. What follows is the claim driver's
- * (`advanceOwnAddressClaim`). An identity that already has this name gets
- * the claim as `named` without paying; one with another name gets nothing.
- * The claim is forgotten only when the wallet refused the payment before
- * any melt began.
- */
+export const advanceOwnAddressClaim = async (
+  claim: PendingOwnAddressClaim,
+  deps: OwnAddressClaimDeps,
+): Promise<OwnAddressClaimStep> => {
+  if (claim.phase === "claiming") {
+    const refusal = await claimRefusal(claim, deps);
+    if (refusal === undefined) return { kind: "keep", claim };
+    if (refusal !== null) {
+      return (await deps.walletPaid(claim.invoice))
+        ? { kind: "lost", reason: refusal }
+        : { kind: "keep", claim: { ...claim, refusal } };
+    }
+  }
+  const named: PendingOwnAddressClaim = {
+    phase: "named",
+    username: claim.username,
+    lightningAddress: claim.lightningAddress,
+  };
+  return (await deps.ensureProfileNames(claim.lightningAddress))
+    ? { kind: "done" }
+    : { kind: "keep", claim: named };
+};
+
 export const purchaseOwnLightningAddressClaim = async (args: {
   availableBalanceSat: number;
-  /** Whether the user still wants this offer; read right before storing and paying. */
   isStillOffered: () => boolean;
   makeNip98AuthHeader: Nip98AuthHeaderFactory;
   payLightningInvoiceWithCashu: (
@@ -387,18 +339,19 @@ export const purchaseOwnLightningAddressClaim = async (args: {
     !invoice ||
     invoice.expiresAtSec <= nowSeconds() ||
     invoice.amountSat !== args.preview.invoice.amountSat
-  )
+  ) {
     return { kind: "refused", reason: "invoice" };
+  }
   if (
     !Number.isFinite(args.availableBalanceSat) ||
     invoice.amountSat > args.availableBalanceSat
-  )
+  ) {
     return { kind: "refused", reason: "balance" };
+  }
   const own = await fetchOwnNpubCashUsername(args);
   if (own === undefined) return { kind: "refused", reason: "checkFailed" };
   if (!args.isStillOffered()) return { kind: "cancelled" };
   if (own === username) {
-    // An earlier purchase of this name succeeded; only the profile is left.
     return args.rememberClaim({ phase: "named", username, lightningAddress })
       ? { kind: "started" }
       : { kind: "refused", reason: "storage" };
@@ -412,36 +365,13 @@ export const purchaseOwnLightningAddressClaim = async (args: {
       paymentToken,
       invoice: invoice.invoice,
     })
-  )
+  ) {
     return { kind: "refused", reason: "storage" };
+  }
   const payment = await args
     .payLightningInvoiceWithCashu(invoice.invoice)
     .catch((): LightningInvoicePayment => "unknown");
   if (payment !== "notSent") return { kind: "started" };
   args.rememberClaim(null);
   return { kind: "cancelled" };
-};
-
-const REQUEST_DEADLINE_MS = 15_000;
-
-/** `fetch` and its JSON body within one deadline, so no request can hold the claim lock; `root` is null for a body that is not a JSON object. */
-const fetchJsonBounded = async (
-  url: string,
-  init: RequestInit,
-): Promise<{
-  readonly response: Response;
-  readonly root: Record<string, unknown> | null;
-}> => {
-  const controller = new AbortController();
-  const outer = init.signal;
-  const abort = () => controller.abort();
-  outer?.addEventListener("abort", abort);
-  const timer = setTimeout(abort, REQUEST_DEADLINE_MS);
-  try {
-    const response = await fetch(url, { ...init, signal: controller.signal });
-    return { response, root: await parseResponseJson(response) };
-  } finally {
-    clearTimeout(timer);
-    outer?.removeEventListener("abort", abort);
-  }
 };

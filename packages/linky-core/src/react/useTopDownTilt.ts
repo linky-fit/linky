@@ -6,11 +6,6 @@ import {
 } from "../lib/topDownTilt";
 import { useLatest } from "./useLatest";
 
-/**
- * Reports transitions of the phone being held with the top of the screen
- * pointing down (the "show my screen to someone across from me" gesture),
- * from the gravity the platform's sensors report.
- */
 export const useTopDownTilt = ({
   enabled,
   onChange,
@@ -21,10 +16,8 @@ export const useTopDownTilt = ({
   subscribeGravityY: SubscribeGravityY;
 }): void => {
   const onChangeRef = useLatest(onChange);
-
   React.useEffect(() => {
     if (!enabled) return;
-
     let topDown = false;
     const report = (next: boolean) => onChangeRef.current(next);
     const unsubscribe = subscribeGravityY((gravityY) => {
@@ -33,7 +26,6 @@ export const useTopDownTilt = ({
       topDown = next;
       report(next);
     });
-
     return () => {
       unsubscribe();
       if (topDown) report(false);

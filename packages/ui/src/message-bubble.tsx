@@ -1,83 +1,62 @@
-import { createContext, use } from "react";
 import type { ReactNode } from "react";
-import { Linking, Platform, StyleSheet, Text, View } from "react-native";
-import type { TextStyle } from "react-native";
-import { Theme } from "tamagui";
-import { nativeBodyFaces } from "./config";
-import { icons } from "./icon-set";
-import { groupedCorners } from "./message-bubble-props";
-import type {
-  MessageBubbleProps,
-  MessageGroupPosition,
-} from "./message-bubble-props";
+import { Linking, Platform, type ViewProps } from "react-native";
+import { Anchor, isWeb, Theme, View } from "tamagui";
+import { Icon } from "./icons";
+import { Row, Stack, Text } from "./layout";
 import { MessageGestures } from "./message-gestures";
-import { BaseThemeContext } from "./theme-name";
-import type { BaseThemeName } from "./theme-name";
-import type { TextVariant, ThemeColors } from "./tokens";
-import {
-  fontWeight,
-  iconStroke,
-  opacity,
-  size,
-  space,
-  themes,
-  typography,
-} from "./tokens";
+import type { MessageGesturesProps } from "./message-gestures-props";
+import { textVariant } from "./styles";
+import { opacity, radius } from "./tokens";
 
-type Direction = MessageBubbleProps["direction"];
+export type MessageGroupPosition = "single" | "first" | "middle" | "last";
 
-const messagePalette = (colors: ThemeColors, fill: string) => ({
-  fill: { backgroundColor: fill },
-  text: { color: colors.color },
-  muted: { color: colors.colorMuted },
-  warning: { color: colors.warningText },
-  link: { color: colors.infoText },
-  mutedColor: colors.colorMuted,
-});
+export interface MessageBubbleProps
+  extends
+    Pick<
+      ViewProps,
+      | "accessible"
+      | "accessibilityLabel"
+      | "accessibilityHint"
+      | "accessibilityRole"
+      | "aria-label"
+    >,
+    Pick<
+      MessageGesturesProps,
+      "onLongPress" | "liftKey" | "onSwipeReply" | "onSwipeArm"
+    > {
+  readonly [attribute: `data-${string}`]: string | undefined;
+  onMouseEnter?: (() => void) | undefined;
+  onMouseLeave?: (() => void) | undefined;
+  onContextMenu?: ((event: { preventDefault: () => void }) => void) | undefined;
+  direction: "incoming" | "outgoing";
+  children: ReactNode;
+  time?: ReactNode;
+  timeTone?: "muted" | "warning" | undefined;
+  seenLabel?: string | undefined;
+  pending?: boolean | undefined;
+  timeBelow?: boolean | undefined;
+  timeOverlay?: boolean | undefined;
+  plain?: boolean | undefined;
+  textLabel?: string | undefined;
+  groupPosition?: MessageGroupPosition | undefined;
+  footer?: ReactNode;
+  accessory?: ReactNode;
+  testID?: string | undefined;
+}
 
-type MessagePalette = ReturnType<typeof messagePalette>;
-
-// The Tamagui themes resolved once: an incoming bubble wears the base theme's `$bubble`, an outgoing one its `outgoing` sub-theme's `$background`.
-const themePalettes = (
-  name: BaseThemeName,
-): Record<Direction, MessagePalette> => {
-  const outgoing = themes[`${name}_outgoing`];
+const groupedCorners = (outgoing: boolean, pos: MessageGroupPosition) => {
+  const top =
+    pos === "middle" || pos === "last" ? radius.messageJoin : radius.message;
+  const bottom =
+    pos === "first" || pos === "middle" ? radius.messageJoin : radius.message;
   return {
-    incoming: messagePalette(themes[name], themes[name].bubble),
-    outgoing: messagePalette(outgoing, outgoing.background),
+    borderTopLeftRadius: outgoing ? radius.message : top,
+    borderBottomLeftRadius: outgoing ? radius.message : bottom,
+    borderTopRightRadius: outgoing ? top : radius.message,
+    borderBottomRightRadius: outgoing ? bottom : radius.message,
   };
 };
 
-const messagePalettes: Record<
-  BaseThemeName,
-  Record<Direction, MessagePalette>
-> = {
-  light: themePalettes("light"),
-  dark: themePalettes("dark"),
-  dark_fazole: themePalettes("dark_fazole"),
-};
-
-const MessagePaletteContext = createContext<MessagePalette | null>(null);
-
-// Tamagui's `Text` variant on native: the weight picks the Manrope family, and font scaling stays React Native's default.
-const nativeTextStyle = (variant: TextVariant): TextStyle => ({
-  fontFamily: nativeBodyFaces[fontWeight[typography.weight[variant]]],
-  fontSize: typography.size[variant],
-  lineHeight: typography.lineHeight[variant],
-  textAlign: "left",
-});
-
-const text = StyleSheet.create({
-  body: nativeTextStyle("body"),
-  caption: nativeTextStyle("caption"),
-  link: { textDecorationLine: "underline" },
-  // Android ignores Color.TRANSPARENT (0x00000000) on nested text spans and falls back to the parent color; 1/255 alpha applies invisibly on every surface.
-  reserve: {
-    color: Platform.OS === "android" ? "rgba(0,0,0,0.004)" : "transparent",
-  },
-});
-
-/** Invisible inline width matching a bubble's timestamp (and optional seen icon), so an overlaid time never clips or collides with the last line of text. */
 export function MessageTimeReserve({
   label,
   withIcon = false,
@@ -86,22 +65,29 @@ export function MessageTimeReserve({
   withIcon?: boolean | undefined;
 }) {
   if (!label && !withIcon) return null;
-  // Render the exact label invisibly so the reserved width matches every locale and Dynamic Type scale; non-breaking spaces keep it together as one unbreakable unit after a single breakable lead space.
-  const exactLabel = (label ?? "").replace(/ /g, "\u00A0");
-  const iconSpace = withIcon ? "\u00A0\u2003\u00A0\u2060" : "";
+  const exact = (label ?? "").replace(/ /g, "\u00A0");
+  const reserved = ` \u00A0\u00A0${exact}${withIcon ? "\u00A0\u2003\u00A0\u2060" : ""}`;
   return (
     <Text
+      variant="caption"
+      color="$transparent"
+      userSelect="none"
       selectable={false}
       aria-hidden
       importantForAccessibility="no"
-      style={[text.caption, text.reserve]}
+      style={
+        isWeb
+          ? { visibility: "hidden" }
+          : Platform.OS === "android"
+            ? { color: "rgba(0,0,0,0.004)" }
+            : undefined
+      }
     >
-      {` \u00A0\u00A0${exactLabel}${iconSpace}`}
+      {reserved}
     </Text>
   );
 }
 
-/** A link inside a message's text, in the bubble's link color. */
 export function MessageLink({
   href,
   children,
@@ -109,70 +95,34 @@ export function MessageLink({
   href: string;
   children: ReactNode;
 }) {
-  const palette =
-    use(MessagePaletteContext) ??
-    messagePalettes[use(BaseThemeContext)].incoming;
+  if (isWeb) {
+    return (
+      <Anchor
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        color="$infoText"
+        textDecorationLine="underline"
+        fontFamily="$body"
+        {...textVariant("body")}
+      >
+        {children}
+      </Anchor>
+    );
+  }
   return (
     <Text
       role="link"
       suppressHighlighting
       onPress={() => void Linking.openURL(href)}
-      style={[text.body, text.link, palette.link]}
+      color="$infoText"
+      textDecorationLine="underline"
     >
       {children}
     </Text>
   );
 }
 
-const CheckCheck = icons.CheckCheck;
-
-const renderTime = (
-  time: ReactNode,
-  tone: MessageBubbleProps["timeTone"],
-  seenLabel: string | undefined,
-  palette: MessagePalette,
-) => {
-  const label =
-    typeof time === "string" ? (
-      time ? (
-        <Text
-          style={[
-            text.caption,
-            tone === "warning" ? palette.warning : palette.muted,
-          ]}
-        >
-          {time}
-        </Text>
-      ) : null
-    ) : (
-      time
-    );
-  if (seenLabel === undefined) return label;
-  return (
-    <View style={styles.timeWithSeen}>
-      {label}
-      <View role="img" aria-label={seenLabel}>
-        <CheckCheck
-          size={size.iconSm}
-          color={palette.mutedColor}
-          strokeWidth={iconStroke}
-          style={styles.icon}
-          aria-hidden
-        />
-      </View>
-    </View>
-  );
-};
-
-const bubbleFrame = (content: ReactNode) => (
-  <View style={styles.bubbleFrame}>{content}</View>
-);
-
-/**
- * On native the bubble is plain React Native views styled from tables resolved once per theme. Content other than
- * string or `plain` children in an outgoing bubble still gets the Tamagui `outgoing` theme, and the gesture layer
- * mounts only for a bubble that can be long-pressed or swiped.
- */
 export function MessageBubble({
   direction,
   children,
@@ -195,27 +145,53 @@ export function MessageBubble({
   ...props
 }: MessageBubbleProps) {
   const outgoing = direction === "outgoing";
-  const palette = messagePalettes[use(BaseThemeContext)][direction];
+  const startsGroup = groupPosition === "single" || groupPosition === "first";
   const hasTime = Boolean(time) || seenLabel !== undefined;
-  const stringChildren = typeof children === "string";
+  const isStr = typeof children === "string";
   const reservedTime =
     hasTime &&
     !timeBelow &&
     typeof time === "string" &&
-    (plain || (!timeOverlay && stringChildren))
+    (plain || (!timeOverlay && isStr))
       ? time
       : undefined;
   const overlaid =
     hasTime && !timeBelow && (timeOverlay || reservedTime !== undefined);
+
+  const timeText =
+    typeof time === "string" ? (
+      time ? (
+        <Text
+          variant="caption"
+          color={timeTone === "warning" ? "$warningText" : "$colorMuted"}
+        >
+          {time}
+        </Text>
+      ) : null
+    ) : (
+      time
+    );
+  const timeNode =
+    seenLabel === undefined ? (
+      timeText
+    ) : (
+      <Row gap="$xxs" flexShrink={0}>
+        {time ? timeText : null}
+        <Stack role="img" aria-label={seenLabel}>
+          <Icon name="CheckCheck" size="sm" color="$colorMuted" />
+        </Stack>
+      </Row>
+    );
+
   const content =
-    plain || stringChildren ? (
+    plain || isStr ? (
       <Text
+        userSelect="text"
         selectable
-        style={[text.body, palette.text]}
         aria-label={
-          reservedTime === undefined
-            ? undefined
-            : (textLabel ?? (stringChildren ? children : undefined))
+          !isWeb && reservedTime !== undefined
+            ? (textLabel ?? (isStr ? children : undefined))
+            : undefined
         }
       >
         {children}
@@ -229,166 +205,94 @@ export function MessageBubble({
     ) : (
       children
     );
-  const timeNode = hasTime
-    ? renderTime(time, timeTone, seenLabel, palette)
-    : null;
-  const surfaceStyle = [
-    styles.surface,
-    cornerStyles[direction][groupPosition],
-    palette.fill,
-    pending && styles.pending,
-  ];
 
-  const surface = !hasTime ? (
-    <View testID={testID} style={[surfaceStyle, styles.column]}>
-      {content}
-    </View>
-  ) : overlaid ? (
-    <View testID={testID} style={[surfaceStyle, styles.column]}>
-      {content}
-      <View style={styles.overlaidTime}>{timeNode}</View>
-    </View>
-  ) : timeBelow ? (
-    <View testID={testID} style={[surfaceStyle, styles.column]}>
-      {content}
-      <View style={styles.timeBelow}>{timeNode}</View>
-    </View>
-  ) : (
-    // Non-text compact rows (tokens, deleted placeholders): nowrap avoids Yoga's shrink-to-fit wrap height mismatch.
-    <View testID={testID} style={[surfaceStyle, styles.inline]}>
-      <View style={styles.inlineContent}>{content}</View>
-      <View style={styles.inlineTime}>{timeNode}</View>
-    </View>
-  );
-  const tamaguiContent =
-    !plain && (!stringChildren || (time !== null && typeof time === "object"));
+  const surfaceProps = {
+    testID,
+    paddingHorizontal: "$md",
+    paddingVertical: "$sm",
+    ...groupedCorners(outgoing, groupPosition),
+    backgroundColor: outgoing ? "$background" : "$bubble",
+    opacity: pending ? opacity.dimmed : 1,
+  } as const;
 
-  const row = (renderBubble: (content: ReactNode) => ReactNode) => (
-    <View
+  const surface =
+    hasTime && !overlaid && !timeBelow ? (
+      <Row {...surfaceProps} flexWrap="nowrap" alignItems="flex-end" gap="$sm">
+        <Stack gap="$xs" flexShrink={1}>
+          {content}
+        </Stack>
+        <Row flexShrink={0} justifyContent="flex-end">
+          {timeNode}
+        </Row>
+      </Row>
+    ) : (
+      <Stack
+        {...surfaceProps}
+        {...(overlaid ? { position: "relative" } : {})}
+        gap="$xs"
+      >
+        {content}
+        {overlaid ? (
+          <View
+            position="absolute"
+            right="$md"
+            bottom="$sm"
+            pointerEvents="none"
+          >
+            {timeNode}
+          </View>
+        ) : hasTime ? (
+          <Row justifyContent="flex-end">{timeNode}</Row>
+        ) : null}
+      </Stack>
+    );
+
+  const renderRow = (renderBubble: (c: ReactNode) => ReactNode) => (
+    <Stack
       {...props}
-      style={[
-        styles.row,
-        outgoing ? styles.rowOutgoing : styles.rowIncoming,
-        (groupPosition === "single" || groupPosition === "first") &&
-          styles.startsGroup,
-      ]}
+      alignSelf={outgoing ? "flex-end" : "flex-start"}
+      alignItems={outgoing ? "flex-end" : "flex-start"}
+      maxWidth="85%"
+      gap="$xs"
+      marginTop={startsGroup ? "$sm" : "$none"}
     >
       {renderBubble(
         <>
-          {outgoing && tamaguiContent ? (
-            <Theme name="outgoing">{surface}</Theme>
-          ) : (
-            surface
-          )}
+          <Theme name={outgoing ? "outgoing" : null}>{surface}</Theme>
           {accessory ? (
-            // A zero-width anchor on the bubble's edge lets the accessory overflow outward.
-            <View
-              style={[
-                styles.accessory,
-                outgoing ? styles.accessoryOutgoing : styles.accessoryIncoming,
-              ]}
+            <Row
+              position="absolute"
+              top="$none"
+              bottom="$none"
+              width="$none"
+              gap="$none"
+              justifyContent={outgoing ? "flex-end" : "flex-start"}
+              {...(outgoing ? { left: "$none" } : { right: "$none" })}
             >
               {accessory}
-            </View>
+            </Row>
           ) : null}
         </>,
       )}
       {footer}
-    </View>
+    </Stack>
   );
 
+  if (!onLongPress && !onSwipeReply) {
+    return renderRow((c) => (
+      <View position="relative" maxWidth="100%">
+        {c}
+      </View>
+    ));
+  }
   return (
-    <MessagePaletteContext value={palette}>
-      {onLongPress || onSwipeReply ? (
-        <MessageGestures
-          onLongPress={onLongPress}
-          liftKey={liftKey}
-          onSwipeReply={onSwipeReply}
-          onSwipeArm={onSwipeArm}
-        >
-          {({ renderBubble }) => row(renderBubble)}
-        </MessageGestures>
-      ) : (
-        row(bubbleFrame)
-      )}
-    </MessagePaletteContext>
+    <MessageGestures
+      onLongPress={onLongPress}
+      liftKey={liftKey}
+      onSwipeReply={onSwipeReply}
+      onSwipeArm={onSwipeArm}
+    >
+      {({ renderBubble }) => renderRow(renderBubble)}
+    </MessageGestures>
   );
 }
-
-const cornersFor = (
-  outgoing: boolean,
-): Record<MessageGroupPosition, ReturnType<typeof groupedCorners>> => ({
-  single: groupedCorners(outgoing, "single"),
-  first: groupedCorners(outgoing, "first"),
-  middle: groupedCorners(outgoing, "middle"),
-  last: groupedCorners(outgoing, "last"),
-});
-
-const cornerStyles = {
-  incoming: cornersFor(false),
-  outgoing: cornersFor(true),
-};
-
-// Mirrors the Tamagui `Stack` and `Row` of the web bubble: both keep `minWidth: 0`, and a `Row` centers its items.
-const styles = StyleSheet.create({
-  row: { maxWidth: "85%", gap: space.xs, minWidth: 0 },
-  rowIncoming: { alignSelf: "flex-start", alignItems: "flex-start" },
-  rowOutgoing: { alignSelf: "flex-end", alignItems: "flex-end" },
-  startsGroup: { marginTop: space.sm },
-  // The frame `MessageGestures` gives the bubble when the gesture layer is skipped.
-  bubbleFrame: { position: "relative", maxWidth: "100%" },
-  surface: {
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm,
-    minWidth: 0,
-  },
-  pending: { opacity: opacity.dimmed },
-  column: { gap: space.xs },
-  overlaidTime: {
-    position: "absolute",
-    right: space.md,
-    bottom: space.sm,
-    pointerEvents: "none",
-  },
-  timeBelow: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    alignItems: "center",
-    gap: space.md,
-    minWidth: 0,
-  },
-  inline: {
-    flexDirection: "row",
-    flexWrap: "nowrap",
-    alignItems: "flex-end",
-    gap: space.sm,
-  },
-  inlineContent: { gap: space.xs, flexShrink: 1, minWidth: 0 },
-  inlineTime: {
-    flexDirection: "row",
-    flexShrink: 0,
-    justifyContent: "flex-end",
-    alignItems: "center",
-    gap: space.md,
-    minWidth: 0,
-  },
-  timeWithSeen: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.xxs,
-    flexShrink: 0,
-    minWidth: 0,
-  },
-  icon: { flexShrink: 0 },
-  accessory: {
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    width: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    minWidth: 0,
-  },
-  accessoryIncoming: { right: 0, justifyContent: "flex-start" },
-  accessoryOutgoing: { left: 0, justifyContent: "flex-end" },
-});

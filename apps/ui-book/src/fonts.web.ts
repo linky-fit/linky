@@ -16,24 +16,24 @@ export function useBookFonts() {
       600: Manrope_600SemiBold,
       700: Manrope_700Bold,
     }).map(
-      ([weight, source]) =>
-        new FontFace("Manrope", `url("${Asset.fromModule(source).uri}")`, {
+      ([weight, src]) =>
+        new FontFace("Manrope", `url("${Asset.fromModule(src).uri}")`, {
           weight,
         }),
     );
-    Promise.all(faces.map((face) => face.load())).then(
+    Promise.all(faces.map((f) => f.load())).then(
       (fonts) => {
         if (!active) return;
-        fonts.forEach((font) => document.fonts.add(font));
+        fonts.forEach((f) => document.fonts.add(f));
         setLoaded(true);
       },
-      (cause: Error) => {
-        if (active) setError(cause);
+      (e: Error) => {
+        if (active) setError(e);
       },
     );
     return () => {
       active = false;
-      faces.forEach((font) => document.fonts.delete(font));
+      faces.forEach((f) => document.fonts.delete(f));
     };
   }, []);
   return [loaded, error] as const;

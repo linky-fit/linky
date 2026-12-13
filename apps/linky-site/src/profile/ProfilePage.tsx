@@ -12,7 +12,7 @@ import {
 import { useEffect } from "react";
 import { SiteLayout } from "../SiteLayout";
 import type { SiteLocale } from "../sitePreferences";
-import { useSiteLocale } from "../useSiteLocale";
+import { useSiteLocale } from "../sitePreferences";
 import {
   profileLinks,
   formatShortNpub,

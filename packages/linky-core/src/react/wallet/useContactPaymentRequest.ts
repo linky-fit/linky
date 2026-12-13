@@ -11,7 +11,7 @@ import type {
 import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
 import { makeLocalId } from "../../utils/validation";
 import type { ChatSendOutcome } from "../messages/useSendChatMessage";
-import { useReadNavIntent } from "../navIntents";
+import { useReadNavIntent } from "../helpers";
 import { useOwnNprofile } from "./useOwnNprofile";
 import { useRequestMintUrls } from "./useRequestMintUrls";
 

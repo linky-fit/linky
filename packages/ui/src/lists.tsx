@@ -6,152 +6,77 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
 } from "react";
-import type { ReactElement, ReactNode, Ref } from "react";
-import { FlatList, Platform, View as NativeView } from "react-native";
-import type {
-  FlatListProps,
-  NativeScrollEvent,
-  NativeSyntheticEvent,
+import {
+  FlatList,
+  Platform,
+  View as NativeView,
+  type FlatListProps,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from "react-native";
+import { View } from "tamagui";
 import { Pressable } from "./controls";
 import { Avatar, Pill } from "./display";
-import { MeasuredCell } from "./list-cell";
-import { Icon } from "./icons";
-import type { IconName } from "./icons";
-import { GroupedSectionContext } from "./grouped-section";
-import { Row, Stack, Text } from "./layout";
-import { View } from "tamagui";
-import { toneColors } from "./styles";
+import { Icon, type IconName } from "./icons";
+import { Caption, Row, Stack, Text } from "./layout";
+import { GroupedSectionContext, toneColors } from "./styles";
+import { space, type Tone } from "./tokens";
 import { useTourTarget } from "./tour-hooks";
-import { space } from "./tokens";
-import type { Tone } from "./tokens";
+
+import { MeasuredCell } from "./list-cell";
 
 export interface ListRowProps {
   title: ReactNode;
   description?: ReactNode;
-  /** Small text above the trailing slot, e.g. a time. */
   meta?: string | undefined;
-  /** A muted icon before the title; use `leading` for anything else. */
   icon?: IconName | undefined;
-  /** Sets the icon on a tinted badge of this tone, e.g. for a hub's destinations. */
   iconTone?: Tone | undefined;
   leading?: ReactNode;
-  /** Muted text at the end of the row, e.g. a setting's current value; on non-pressable rows, a string title also labels it. */
   value?: string | number | undefined;
   trailing?: ReactNode;
-  /** A control beside the row, outside its press target, e.g. a button next to a row that opens something else. */
   action?: ReactNode;
   onPress?: (() => void) | undefined;
-  /** Defaults to true for pressable rows. */
   chevron?: boolean | undefined;
-  /** The chosen option among others: a check mark replaces the chevron. */
   selected?: boolean | undefined;
-  /** The item open beside the list, e.g. the conversation in the detail pane: the row is highlighted. */
   active?: boolean | undefined;
-  /** Marks a row that shows or hides details below it. */
   expanded?: boolean | undefined;
   destructive?: boolean | undefined;
   disabled?: boolean | undefined;
   accessibilityLabel?: string | undefined;
   testID?: string | undefined;
-  /** Registers the row as this tour target. */
   tourTarget?: string | undefined;
 }
 
-function ListRowInner({
-  action,
-  testID,
-  target,
-  ...props
-}: Omit<ListRowProps, "tourTarget"> & {
-  readonly target?: ((node: object | null) => void) | undefined;
-}) {
+export function ListRow(p: ListRowProps) {
   const grouped = useContext(GroupedSectionContext);
-  if (action === undefined)
-    return <ListRowFrame ref={target} testID={testID} {...props} />;
-  // A button can't hold the action's button, so the row around both carries the highlight.
-  return (
-    <Row
-      ref={target}
-      testID={testID}
-      alignItems="center"
-      gap="$md"
-      marginHorizontal={-space.md}
-      paddingRight="$md"
-      borderRadius={grouped ? "$none" : "$control"}
-      hoverStyle={props.onPress ? { backgroundColor: "$neutralSoft" } : null}
-    >
-      <Stack flex={1} minWidth={0}>
-        <ListRowFrame {...props} embedded />
-      </Stack>
-      {action}
-    </Row>
-  );
-}
-
-function TourListRow({
-  tourTarget,
-  ...props
-}: ListRowProps & { readonly tourTarget: string }) {
-  const target = useTourTarget(tourTarget);
-  return <ListRowInner target={target} {...props} />;
-}
-
-/**
- * The single row primitive: settings links, options, transactions, mints and relays.
- * Its content lines up with the surrounding content; the press and selection highlight extends `$md` past it on both sides.
- */
-export function ListRow({ tourTarget, ...props }: ListRowProps) {
-  if (tourTarget === undefined) return <ListRowInner {...props} />;
-  return <TourListRow tourTarget={tourTarget} {...props} />;
-}
-
-function ListRowFrame({
-  title,
-  description,
-  meta,
-  icon,
-  iconTone,
-  leading,
-  value,
-  trailing,
-  onPress,
-  chevron = onPress !== undefined,
-  selected,
-  active = false,
-  expanded,
-  destructive = false,
-  disabled = false,
-  accessibilityLabel,
-  testID,
-  embedded = false,
-  ref,
-}: Omit<ListRowProps, "action" | "tourTarget"> & {
-  /** Inside a row with an action, which owns the margin and the highlight. */
-  embedded?: boolean;
-  ref?: ((node: object | null) => void) | undefined;
-}) {
-  const titleColor = destructive
+  const target = useTourTarget(p.tourTarget);
+  const embedded = p.action !== undefined;
+  const active = Boolean(p.active);
+  const chevron = p.chevron ?? p.onPress !== undefined;
+  const Frame = p.onPress ? Pressable : Row;
+  const bg = active ? "$accentSoft" : "$transparent";
+  const hi = p.onPress && !active && !embedded ? "$neutralSoft" : bg;
+  const titleColor = p.destructive
     ? "$dangerText"
     : active
       ? "$accentText"
       : "$color";
-  const Frame = onPress ? Pressable : Row;
-  const background = active ? "$accentSoft" : "$transparent";
-  const highlight =
-    onPress && !active && !embedded ? "$neutralSoft" : background;
-  const grouped = useContext(GroupedSectionContext);
-  return (
+  const frame = (
     <Frame
-      ref={ref}
-      testID={testID}
-      onPress={onPress}
-      disabled={disabled}
-      aria-label={accessibilityLabel}
-      aria-pressed={onPress && selected !== undefined ? selected : undefined}
+      ref={embedded ? undefined : target}
+      testID={embedded ? undefined : p.testID}
+      onPress={p.onPress}
+      disabled={Boolean(p.disabled)}
+      aria-label={p.accessibilityLabel}
+      aria-pressed={
+        p.onPress && p.selected !== undefined ? p.selected : undefined
+      }
       aria-current={active ? "true" : undefined}
-      aria-expanded={expanded}
+      aria-expanded={p.expanded}
       gap="$md"
       minHeight="$controlLg"
       marginHorizontal={embedded ? "$none" : -space.md}
@@ -159,49 +84,43 @@ function ListRowFrame({
       paddingRight={embedded ? "$none" : "$md"}
       paddingVertical="$sm"
       borderRadius={grouped ? "$none" : "$control"}
-      backgroundColor={background}
-      hoverStyle={{ backgroundColor: highlight }}
-      pressStyle={{ backgroundColor: highlight }}
+      backgroundColor={bg}
+      hoverStyle={{ backgroundColor: hi }}
+      pressStyle={{ backgroundColor: hi }}
     >
-      {icon && iconTone ? (
+      {p.icon && p.iconTone ? (
         <View
           padding="$sm"
           borderRadius="$control"
-          backgroundColor={toneColors[iconTone].background}
+          backgroundColor={toneColors[p.iconTone].background}
         >
-          <Icon name={icon} color={toneColors[iconTone].color} />
+          <Icon name={p.icon} color={toneColors[p.iconTone].color} />
         </View>
-      ) : icon ? (
-        <Icon name={icon} size="sm" color="$colorMuted" />
+      ) : p.icon ? (
+        <Icon name={p.icon} size="sm" color="$colorMuted" />
       ) : (
-        leading
+        p.leading
       )}
       <Stack flex={1} gap="$xxs">
         <Row gap="$sm" alignItems="baseline">
-          {typeof title === "string" ? (
+          {typeof p.title === "string" ? (
             <Text flex={1} color={titleColor} numberOfLines={1}>
-              {title}
+              {p.title}
             </Text>
           ) : (
-            <Stack flex={1}>{title}</Stack>
+            <Stack flex={1}>{p.title}</Stack>
           )}
-          {meta ? (
-            <Text variant="caption" color="$colorMuted" flexShrink={0}>
-              {meta}
-            </Text>
-          ) : null}
+          {p.meta ? <Caption flexShrink={0}>{p.meta}</Caption> : null}
         </Row>
-        {typeof description === "string" ? (
-          <Text variant="caption" color="$colorMuted" numberOfLines={2}>
-            {description}
-          </Text>
+        {typeof p.description === "string" ? (
+          <Caption numberOfLines={2}>{p.description}</Caption>
         ) : (
-          description
+          p.description
         )}
       </Stack>
-      {value !== undefined || trailing ? (
+      {p.value !== undefined || p.trailing ? (
         <Row flexShrink={0} maxWidth="50%" justifyContent="flex-end">
-          {value === undefined ? null : (
+          {p.value === undefined ? null : (
             <Text
               variant="label"
               fontWeight="$regular"
@@ -209,349 +128,235 @@ function ListRowFrame({
               numberOfLines={1}
               flexShrink={1}
               aria-label={
-                !onPress && typeof title === "string" ? title : undefined
+                !p.onPress && typeof p.title === "string" ? p.title : undefined
               }
             >
-              {value}
+              {p.value}
             </Text>
           )}
-          {trailing}
+          {p.trailing}
         </Row>
       ) : null}
-      {selected ? (
+      {p.selected ? (
         <Icon name="Check" color="$accent" />
       ) : chevron ? (
         <Icon name="ChevronRight" size="sm" color="$colorMuted" />
       ) : null}
     </Frame>
   );
+  if (!embedded) return frame;
+  return (
+    <Row
+      ref={target}
+      testID={p.testID}
+      gap="$md"
+      marginHorizontal={-space.md}
+      paddingRight="$md"
+      borderRadius={grouped ? "$none" : "$control"}
+      hoverStyle={p.onPress ? { backgroundColor: "$neutralSoft" } : null}
+    >
+      <Stack flex={1} minWidth={0}>
+        {frame}
+      </Stack>
+      {p.action}
+    </Row>
+  );
 }
 
 export interface ContactRowProps {
   name: string;
-  /** The name the avatar initials come from, when `name` carries more, e.g. a disambiguating suffix. */
   avatarName?: string | undefined;
   avatarUri?: string | undefined;
-  /** Shown in the avatar instead of initials without a photo. */
   avatarIcon?: IconName | undefined;
-  /** The contact's own short status, muted after the name. */
   status?: string | undefined;
   preview?: ReactNode;
   time?: string | undefined;
   unread?: boolean | undefined;
-  /** A short tag after the name, e.g. "unknown". */
   badge?: string | undefined;
   selected?: boolean | undefined;
   onPress: () => void;
   accessibilityLabel?: string | undefined;
 }
-
-export function ContactRow({
-  name,
-  avatarName,
-  avatarUri,
-  avatarIcon,
-  status,
-  preview,
-  time,
-  unread,
-  badge,
-  selected,
-  onPress,
-  accessibilityLabel,
-}: ContactRowProps) {
-  return (
-    <ListRow
-      leading={
-        <Avatar
-          name={avatarName ?? name}
-          uri={avatarUri}
-          icon={avatarIcon}
-          indicator={unread ? "accent" : undefined}
-        />
-      }
-      title={
-        <Row gap="$sm">
-          <Text
-            fontWeight="$semibold"
-            color={selected ? "$accentText" : "$colorStrong"}
+export const ContactRow = (p: ContactRowProps) => (
+  <ListRow
+    leading={
+      <Avatar
+        name={p.avatarName ?? p.name}
+        uri={p.avatarUri}
+        icon={p.avatarIcon}
+        indicator={p.unread ? "accent" : undefined}
+      />
+    }
+    title={
+      <Row gap="$sm">
+        <Text
+          fontWeight="$semibold"
+          color={p.selected ? "$accentText" : "$colorStrong"}
+          numberOfLines={1}
+          flexShrink={1}
+        >
+          {p.name}
+        </Text>
+        {p.badge ? <Pill label={p.badge} tone="warning" size="sm" /> : null}
+        {p.status ? (
+          <Caption
             numberOfLines={1}
-            flexShrink={1}
+            flexBasis={0}
+            flexGrow={1}
+            minWidth={0}
+            dir="auto"
           >
-            {name}
-          </Text>
-          {badge ? <Pill label={badge} tone="warning" size="sm" /> : null}
-          {status ? (
-            <Text
-              variant="caption"
-              color="$colorMuted"
-              numberOfLines={1}
-              // Takes only the room the name leaves, so a long status never cuts the name.
-              flexBasis={0}
-              flexGrow={1}
-              minWidth={0}
-              dir="auto"
-            >
-              {status}
-            </Text>
-          ) : null}
-        </Row>
-      }
-      description={preview}
-      meta={time}
-      chevron={false}
-      active={selected}
-      onPress={onPress}
-      accessibilityLabel={accessibilityLabel ?? name}
-    />
-  );
-}
+            {p.status}
+          </Caption>
+        ) : null}
+      </Row>
+    }
+    description={p.preview}
+    meta={p.time}
+    chevron={false}
+    active={p.selected}
+    onPress={p.onPress}
+    accessibilityLabel={p.accessibilityLabel ?? p.name}
+  />
+);
 
 export interface VirtualListHandle {
-  /** Scrolls to the first row: the top, or the bottom of an inverted list. */
   scrollToStart: (options?: { animated?: boolean }) => void;
-  /** Scrolls the row with `key` to the middle of the list. */
   scrollToKey: (key: string, options?: { animated?: boolean }) => void;
 }
-
 export interface VirtualListProps<T> {
   data: ReadonlyArray<T>;
   keyOf: (item: T) => string;
   renderItem: (item: T) => ReactElement | null;
-  /** Scrolls above the rows, e.g. a filter; below them when inverted. */
   header?: ReactElement | undefined;
-  /** Shown instead of the rows while `data` is empty. */
   empty?: ReactElement | undefined;
-  /** Scrolls below the rows, e.g. an action that concerns all of them; above them when inverted. */
   footer?: ReactElement | undefined;
-  /** Room kept below the last row, e.g. for a `FloatingActionButton`. */
   bottomInset?: number | undefined;
-  /**
-   * Lays the rows out from the bottom with `data` newest first, like a
-   * conversation: the list opens at its first row and keeps its place while
-   * rows are added after the last one. On native it also keeps the place of a
-   * scrolled-up list when rows are added before the first, and follows them
-   * while it is at the start.
-   */
   inverted?: boolean | undefined;
-  /** Called as the last row nears the screen (the top when inverted), e.g. to load older rows. */
   onEndReached?: (() => void) | undefined;
-  /** Called with whether the list has scrolled away from its first row. */
   onAwayFromStartChange?: ((away: boolean) => void) | undefined;
-  /**
-   * Called with the keys of the rows at least half on screen or covering at
-   * least half of it, each time they change; give it for the list's whole
-   * life or never.
-   */
   onViewableKeysChange?: ((keys: ReadonlyArray<string>) => void) | undefined;
-  /** Draws the list's scroll view, e.g. one that moves its rows with the on-screen keyboard. */
   renderScrollComponent?: FlatListProps<T>["renderScrollComponent"] | undefined;
-  /** Space between rows. */
   gap?: "none" | "xxs" | "xs" | undefined;
-  /** The side gutter. */
   gutter?: "lg" | "xl" | undefined;
   ref?: Ref<VirtualListHandle> | undefined;
   testID?: string | undefined;
 }
 
-/** How far from its first row a list counts as scrolled away. */
-const AWAY_FROM_START_PX = 160;
-/** Within this distance of its first row an inverted list follows new rows. */
-const FOLLOW_START_PX = 80;
-/** Closer to its first row than this, a list is at its start: an inset between two pixels leaves a fraction. */
-const AT_START_PX = 1;
-/** A row is on screen when half of it is, or when it covers half the screen, as a row taller than the screen does. */
 const ON_SCREEN = [
   { itemVisiblePercentThreshold: 50 },
   { viewAreaCoveragePercentThreshold: 50 },
 ];
-
 const LIST_STYLE = { flex: 1 } as const;
 
-/**
- * A page body of rows that renders only those near the screen, for lists
- * that can run to thousands, e.g. contacts or a conversation. It fills its
- * parent, scrolls itself and keeps the page gutter.
- */
-export function VirtualList<T>({
-  data,
-  keyOf,
-  renderItem,
-  header,
-  empty,
-  footer,
-  bottomInset = 0,
-  inverted = false,
-  onEndReached,
-  onAwayFromStartChange,
-  onViewableKeysChange,
-  renderScrollComponent,
-  gap = "xs",
-  gutter = "xl",
-  ref,
-  testID,
-}: VirtualListProps<T>) {
+export function VirtualList<T>({ ref, ...p }: VirtualListProps<T>) {
+  const { data, keyOf, renderItem, inverted = false } = p;
   const listRef = useRef<FlatList<T>>(null);
-  const awayRef = useRef(false);
-  const startOffsetRef = useRef(0);
-  const fromStartRef = useRef(0);
-  const followingRef = useRef(true);
-  const seekingStartRef = useRef(false);
-  const [following, setFollowing] = useState(true);
-  const lengthsRef = useRef({ rows: 0, list: 0 });
-  const [overflowing, setOverflowing] = useState(false);
-  const measure = useCallback((part: "rows" | "list", length: number) => {
-    lengthsRef.current[part] = length;
-    setOverflowing(lengthsRef.current.rows > lengthsRef.current.list);
-  }, []);
-  const viewableKeysChangeRef = useRef(onViewableKeysChange);
-  useEffect(() => {
-    viewableKeysChangeRef.current = onViewableKeysChange;
+  const st = useRef({
+    away: false,
+    startOffset: 0,
+    fromStart: 0,
+    following: true,
+    seekingStart: false,
+    rows: 0,
+    list: 0,
   });
-  // FlatList refuses viewability callbacks that change after mount.
+  const [following, setFollowing] = useState(true);
+  const [overflowing, setOverflowing] = useState(false);
+  const cbs = useRef({
+    viewable: p.onViewableKeysChange,
+    away: p.onAwayFromStartChange,
+  });
+  useEffect(() => {
+    cbs.current = {
+      viewable: p.onViewableKeysChange,
+      away: p.onAwayFromStartChange,
+    };
+  });
+  const measure = useCallback((part: "rows" | "list", len: number) => {
+    st.current[part] = len;
+    setOverflowing(st.current.rows > st.current.list);
+  }, []);
   const viewabilityPairs = useMemo<
     NonNullable<FlatListProps<T>["viewabilityConfigCallbackPairs"]>
   >(() => {
-    const keysByRule = ON_SCREEN.map((): ReadonlyArray<string> => []);
+    const byRule = ON_SCREEN.map((): ReadonlyArray<string> => []);
     return ON_SCREEN.map((viewabilityConfig, rule) => ({
       viewabilityConfig,
       onViewableItemsChanged: ({ viewableItems }) => {
-        keysByRule[rule] = viewableItems.flatMap(({ key }) =>
-          key ? [key] : [],
-        );
-        viewableKeysChangeRef.current?.([...new Set(keysByRule.flat())]);
+        byRule[rule] = viewableItems.flatMap(({ key }) => (key ? [key] : []));
+        cbs.current.viewable?.([...new Set(byRule.flat())]);
       },
     }));
   }, []);
 
-  const tracksStart = inverted || onAwayFromStartChange !== undefined;
+  const tracksStart = inverted || p.onAwayFromStartChange !== undefined;
   useImperativeHandle(
     ref,
     () => ({
-      scrollToStart: (options) => {
-        // A list already there stays: its start may be moving with an inset, and the offset known here would take it back.
-        if (tracksStart && fromStartRef.current < AT_START_PX) return;
-        const animated = options?.animated ?? true;
-        seekingStartRef.current = tracksStart && !animated;
+      scrollToStart: (opts) => {
+        if (tracksStart && st.current.fromStart < 1) return;
+        const animated = opts?.animated ?? true;
+        st.current.seekingStart = tracksStart && !animated;
         listRef.current?.scrollToOffset({
-          offset: startOffsetRef.current,
+          offset: st.current.startOffset,
           animated,
         });
       },
-      scrollToKey: (key, options) => {
+      scrollToKey: (key, opts) => {
         const index = data.findIndex((item) => keyOf(item) === key);
         if (index < 0) return;
-        seekingStartRef.current = false;
+        st.current.seekingStart = false;
         listRef.current?.scrollToIndex({
           index,
           viewPosition: 0.5,
-          animated: options?.animated ?? true,
+          animated: opts?.animated ?? true,
         });
       },
     }),
     [data, keyOf, tracksStart],
   );
 
-  const onAwayRef = useRef(onAwayFromStartChange);
-  useEffect(() => {
-    onAwayRef.current = onAwayFromStartChange;
-  });
   const onScroll = useMemo(
     () =>
       tracksStart
-        ? (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-            const { contentOffset, contentInset } = event.nativeEvent;
-            // An iOS keyboard-aware scroll view insets the start by the keyboard, so the first row sits at a negative offset; the web reports no inset.
-            const startOffset = -(contentInset?.top ?? 0);
-            startOffsetRef.current = startOffset;
-            const fromStart = contentOffset.y - startOffset;
-            fromStartRef.current = fromStart;
-            // A jump to the start aims at the start known then, and a keyboard-aware scroll view may move the start or the list meanwhile; aim again until the list is there.
-            if (seekingStartRef.current) {
-              if (fromStart < AT_START_PX) seekingStartRef.current = false;
+        ? (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+            const s = st.current;
+            const startOffset = -(e.nativeEvent.contentInset?.top ?? 0);
+            const fromStart = e.nativeEvent.contentOffset.y - startOffset;
+            s.startOffset = startOffset;
+            s.fromStart = fromStart;
+            if (s.seekingStart) {
+              if (fromStart < 1) s.seekingStart = false;
               else
                 listRef.current?.scrollToOffset({
                   offset: startOffset,
                   animated: false,
                 });
             }
-            const follows = fromStart <= FOLLOW_START_PX;
-            if (follows !== followingRef.current) {
-              followingRef.current = follows;
+            const follows = fromStart <= 80;
+            if (follows !== s.following) {
+              s.following = follows;
               setFollowing(follows);
             }
-            const away = fromStart > AWAY_FROM_START_PX;
-            if (away === awayRef.current) return;
-            awayRef.current = away;
-            onAwayRef.current?.(away);
+            const away = fromStart > 160;
+            if (away !== s.away) {
+              s.away = away;
+              cbs.current.away?.(away);
+            }
           }
         : undefined,
     [tracksStart],
   );
-
-  const stopSeekingStart = useCallback(() => {
-    seekingStartRef.current = false;
-  }, []);
-
-  const renderFlatItem = useCallback(
-    ({ item }: { item: T }) => renderItem(item),
-    [renderItem],
-  );
-  const emptyComponent = useMemo(
-    () => (empty ? <NativeView>{empty}</NativeView> : undefined),
-    [empty],
-  );
   const contentContainerStyle = useMemo(
     () => ({
-      paddingHorizontal: space[gutter],
+      paddingHorizontal: space[p.gutter ?? "xl"],
       paddingTop: space.lg,
-      paddingBottom: space.lg + bottomInset,
-      gap: space[gap],
+      paddingBottom: space.lg + (p.bottomInset ?? 0),
+      gap: space[p.gap ?? "xs"],
     }),
-    [bottomInset, gap, gutter],
+    [p.bottomInset, p.gap, p.gutter],
   );
-  const onScrollToIndexFailed = useCallback<
-    NonNullable<FlatListProps<T>["onScrollToIndexFailed"]>
-  >(({ averageItemLength, index }) => {
-    // Rows far off screen are not measured yet: jump near, then retry once they render.
-    listRef.current?.scrollToOffset({
-      offset: averageItemLength * index,
-      animated: false,
-    });
-    setTimeout(
-      () =>
-        listRef.current?.scrollToIndex({
-          index,
-          viewPosition: 0.5,
-          animated: true,
-        }),
-      100,
-    );
-  }, []);
-  const onLayout = useMemo(
-    () =>
-      inverted
-        ? (event: { nativeEvent: { layout: { height: number } } }) =>
-            measure("list", event.nativeEvent.layout.height)
-        : undefined,
-    [inverted, measure],
-  );
-  const onContentSizeChange = useMemo(
-    () =>
-      inverted
-        ? (_: number, height: number) => {
-            measure("rows", height);
-            // Just short of the start, a new row lands partly off screen; bring it in.
-            if (followingRef.current && fromStartRef.current >= AT_START_PX)
-              listRef.current?.scrollToOffset({
-                offset: startOffsetRef.current,
-                animated: true,
-              });
-          }
-        : undefined,
-    [inverted, measure],
-  );
-  // Near the start the list follows new rows by keeping its offset; native autoscroll would go to offset 0, past an inset start.
   const maintainVisibleContentPosition = useMemo(
     () =>
       inverted && overflowing && !following
@@ -563,29 +368,68 @@ export function VirtualList<T>({
   return (
     <FlatList
       ref={listRef}
-      testID={testID}
+      testID={p.testID}
       data={data}
       keyExtractor={keyOf}
-      renderItem={renderFlatItem}
-      ListHeaderComponent={header}
-      // The list flips its empty state through a `style` prop, which a plain view takes.
-      ListEmptyComponent={emptyComponent}
-      ListFooterComponent={footer}
+      renderItem={useCallback(
+        ({ item }: { item: T }) => renderItem(item),
+        [renderItem],
+      )}
+      ListHeaderComponent={p.header}
+      ListEmptyComponent={useMemo(
+        () => (p.empty ? <NativeView>{p.empty}</NativeView> : undefined),
+        [p.empty],
+      )}
+      ListFooterComponent={p.footer}
       inverted={inverted}
-      renderScrollComponent={renderScrollComponent}
-      onEndReached={onEndReached}
+      renderScrollComponent={p.renderScrollComponent}
+      onEndReached={p.onEndReached}
       onEndReachedThreshold={1}
       onScroll={onScroll}
-      onScrollBeginDrag={tracksStart ? stopSeekingStart : undefined}
-      viewabilityConfigCallbackPairs={
-        onViewableKeysChange ? viewabilityPairs : undefined
+      onScrollBeginDrag={
+        tracksStart
+          ? () => {
+              st.current.seekingStart = false;
+            }
+          : undefined
       }
-      CellRendererComponent={onViewableKeysChange ? MeasuredCell : undefined}
+      viewabilityConfigCallbackPairs={
+        p.onViewableKeysChange ? viewabilityPairs : undefined
+      }
+      CellRendererComponent={p.onViewableKeysChange ? MeasuredCell : undefined}
       scrollEventThrottle={tracksStart ? 16 : undefined}
-      onScrollToIndexFailed={onScrollToIndexFailed}
-      onLayout={onLayout}
-      onContentSizeChange={onContentSizeChange}
-      // Only rows taller than the list have a place to keep. While they fit, Android can't scroll to keep it, sends no scroll event, and the list reports no rows on screen until one arrives.
+      onScrollToIndexFailed={({ averageItemLength, index }) => {
+        listRef.current?.scrollToOffset({
+          offset: averageItemLength * index,
+          animated: false,
+        });
+        setTimeout(
+          () =>
+            listRef.current?.scrollToIndex({
+              index,
+              viewPosition: 0.5,
+              animated: true,
+            }),
+          100,
+        );
+      }}
+      onLayout={
+        inverted
+          ? (e) => measure("list", e.nativeEvent.layout.height)
+          : undefined
+      }
+      onContentSizeChange={
+        inverted
+          ? (_, h) => {
+              measure("rows", h);
+              if (st.current.following && st.current.fromStart >= 1)
+                listRef.current?.scrollToOffset({
+                  offset: st.current.startOffset,
+                  animated: true,
+                });
+            }
+          : undefined
+      }
       maintainVisibleContentPosition={maintainVisibleContentPosition}
       style={LIST_STYLE}
       contentContainerStyle={contentContainerStyle}

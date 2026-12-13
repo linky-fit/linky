@@ -1,150 +1,54 @@
 import { useAtom } from "@linky-fit/linkstr-react";
-import React from "react";
-import { reportAppLog } from "../../inspector/appLog";
+import { useEffect, useRef } from "react";
 import type { Translate } from "../../i18n/index";
+import { reportAppLog } from "../../inspector/appLog";
 import { submitLnurlAuth, type LnurlAuthPreview } from "../../lib/lnurlAuth";
+import * as C from "../../state/shell/confirmations";
 import { getUnknownErrorMessage } from "../../utils/unknown";
-import {
-  lnurlAuthBusyAtom,
-  lnurlAuthDoneAtom,
-  pendingLnurlAuthAtom,
-} from "../../state/shell/confirmations";
 
-const SUCCESS_OVERLAY_MS = 2400;
-
-interface UseLnurlAuthParams {
+const log = (k: string, v: string, p: LnurlAuthPreview, error?: string) =>
+  reportAppLog({
+    tag: `lnurlAuth.${k}`,
+    summary: `LNURL-auth ${p.action} ${v} ${p.domain}`,
+    links: { lnurlAuthChallenge: p.k1 },
+    payload: { action: p.action, domain: p.domain, ...(error && { error }) },
+  });
+export const useLnurlAuth = (s: {
   currentNsec: string | null;
-  /** Resolves the build's LNURL proxy, as `AppConfig.lnurlProxyOrigin`, when a callback needs it. */
   lnurlProxyOrigin: () => string | null;
-  setStatus: React.Dispatch<React.SetStateAction<string | null>>;
+  setStatus: (status: string | null) => void;
   t: Translate;
-}
-
-export interface LnurlAuthResult {
-  closeLnurlAuthConfirmation: () => void;
-  confirmLnurlAuth: () => Promise<void>;
-  lnurlAuthIsBusy: boolean;
-  lnurlAuthIsDone: boolean;
-  pendingLnurlAuthConfirmation: LnurlAuthPreview | null;
-  requestLnurlAuthConfirmation: (preview: LnurlAuthPreview) => void;
-}
-
-/**
- * LUD-04 signer: a scanned login request waits for the user to approve it, then
- * Linky signs the challenge with the domain's linking key and reports the
- * result. Nothing about the login is stored — the domain owns the session.
- * A confirmed login keeps the sheet up in its done state for a moment; only
- * failures go to the status toast.
- */
-export const useLnurlAuth = ({
-  currentNsec,
-  lnurlProxyOrigin,
-  setStatus,
-  t,
-}: UseLnurlAuthParams): LnurlAuthResult => {
-  const [pendingLnurlAuthConfirmation, setPendingLnurlAuthConfirmation] =
-    useAtom(pendingLnurlAuthAtom);
-  const [lnurlAuthIsBusy, setLnurlAuthIsBusy] = useAtom(lnurlAuthBusyAtom);
-  const [lnurlAuthIsDone, setLnurlAuthIsDone] = useAtom(lnurlAuthDoneAtom);
-  const successTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
-
-  React.useEffect(() => {
-    const timerRef = successTimerRef;
-    return () => {
-      if (timerRef.current !== null) clearTimeout(timerRef.current);
-      timerRef.current = null;
-    };
-  }, []);
-
-  const showDone = React.useCallback(() => {
-    setLnurlAuthIsDone(true);
-    if (successTimerRef.current !== null) {
-      clearTimeout(successTimerRef.current);
-    }
-    successTimerRef.current = setTimeout(() => {
-      setLnurlAuthIsDone(false);
-      setPendingLnurlAuthConfirmation(null);
-      successTimerRef.current = null;
-    }, SUCCESS_OVERLAY_MS);
-  }, [setPendingLnurlAuthConfirmation, setLnurlAuthIsDone]);
-
-  const requestLnurlAuthConfirmation = React.useCallback(
-    (preview: LnurlAuthPreview) => {
-      reportAppLog({
-        tag: "lnurlAuth.requested",
-        summary: `LNURL-auth ${preview.action} requested by ${preview.domain}`,
-        links: { lnurlAuthChallenge: preview.k1 },
-        payload: { action: preview.action, domain: preview.domain },
-      });
-      setPendingLnurlAuthConfirmation(preview);
-    },
-    [setPendingLnurlAuthConfirmation],
-  );
-
-  const closeLnurlAuthConfirmation = React.useCallback(() => {
-    if (lnurlAuthIsBusy || lnurlAuthIsDone) return;
-    setPendingLnurlAuthConfirmation(null);
-  }, [lnurlAuthIsBusy, lnurlAuthIsDone, setPendingLnurlAuthConfirmation]);
-
-  const confirmLnurlAuth = React.useCallback(async () => {
-    const pending = pendingLnurlAuthConfirmation;
-    if (!pending || lnurlAuthIsBusy || lnurlAuthIsDone) return;
-
-    if (!currentNsec) {
-      setStatus(`${t("errorPrefix")}: ${t("lnurlAuthUnavailable")}`);
-      return;
-    }
-
-    setLnurlAuthIsBusy(true);
-    try {
-      await submitLnurlAuth({
-        nsec: currentNsec,
-        preview: pending,
-        proxyOrigin: lnurlProxyOrigin,
-      });
-      showDone();
-      reportAppLog({
-        tag: "lnurlAuth.approved",
-        summary: `LNURL-auth ${pending.action} accepted by ${pending.domain}`,
-        links: { lnurlAuthChallenge: pending.k1 },
-        payload: { action: pending.action, domain: pending.domain },
-      });
-    } catch (error) {
-      const message = getUnknownErrorMessage(error, t("lnurlAuthFailed"));
-      setStatus(`${t("errorPrefix")}: ${message}`);
-      reportAppLog({
-        tag: "lnurlAuth.failed",
-        summary: `LNURL-auth ${pending.action} failed at ${pending.domain}`,
-        links: { lnurlAuthChallenge: pending.k1 },
-        payload: {
-          action: pending.action,
-          domain: pending.domain,
-          error: message,
-        },
-      });
-    } finally {
-      setLnurlAuthIsBusy(false);
-    }
-  }, [
-    currentNsec,
-    lnurlAuthIsBusy,
-    lnurlAuthIsDone,
-    lnurlProxyOrigin,
-    pendingLnurlAuthConfirmation,
-    setStatus,
-    showDone,
-    t,
-    setLnurlAuthIsBusy,
-  ]);
-
+}) => {
+  const [p, setP] = useAtom(C.pendingLnurlAuthAtom);
+  const [busy, setB] = useAtom(C.lnurlAuthBusyAtom);
+  const [done, setD] = useAtom(C.lnurlAuthDoneAtom);
+  const tm = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(tm.current), []);
   return {
-    closeLnurlAuthConfirmation,
-    confirmLnurlAuth,
-    lnurlAuthIsBusy,
-    lnurlAuthIsDone,
-    pendingLnurlAuthConfirmation,
-    requestLnurlAuthConfirmation,
+    lnurlAuthIsBusy: busy,
+    lnurlAuthIsDone: done,
+    pendingLnurlAuthConfirmation: p,
+    requestLnurlAuthConfirmation: (x: LnurlAuthPreview) =>
+      void (log("requested", "requested by", x), setP(x)),
+    closeLnurlAuthConfirmation: () => void (!busy && !done && setP(null)),
+    confirmLnurlAuth: async () => {
+      if (!p || busy || done) return;
+      const { t, currentNsec: nsec, lnurlProxyOrigin: proxyOrigin } = s;
+      const err = (m: string) => s.setStatus(`${t("errorPrefix")}: ${m}`);
+      if (!nsec) return err(t("lnurlAuthUnavailable"));
+      setB(true);
+      try {
+        await submitLnurlAuth({ nsec, preview: p, proxyOrigin });
+        clearTimeout(tm.current);
+        setD(true);
+        tm.current = setTimeout(() => (setD(false), setP(null)), 2400);
+        log("approved", "accepted by", p);
+      } catch (e) {
+        const msg = getUnknownErrorMessage(e, t("lnurlAuthFailed"));
+        void (err(msg), log("failed", "failed at", p, msg));
+      } finally {
+        setB(false);
+      }
+    },
   };
 };

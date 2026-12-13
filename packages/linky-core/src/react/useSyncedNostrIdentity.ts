@@ -14,30 +14,25 @@ import {
   getInitialNostrIdentitySwitchedAtSec,
 } from "../utils/storage";
 
-/** The synced active Nostr identity row, kept current; null until one syncs. */
-export const useSyncedNostrIdentityRow = (): NostrIdentityRecord | null => {
+export const useSyncedNostrIdentityToAdopt = (
+  currentNsec: string,
+): SyncedNostrIdentity | null => {
+  const { kv } = useAtomValue(platformAtom);
   const { current, subscribe } = useAtomSuspense(identityRepositoryAtom).value;
   const source = React.useMemo(
     () => ({ all: current, subscribe }),
     [current, subscribe],
   );
-  return useLiveValue<NostrIdentityRecord | null>(source, null);
-};
-
-/** The identity another device made active while this device runs on a different one; null otherwise. */
-export const useSyncedNostrIdentityToAdopt = (
-  currentNsec: string,
-): SyncedNostrIdentity | null => {
-  const { kv } = useAtomValue(platformAtom);
-  const row = useSyncedNostrIdentityRow();
+  const row = useLiveValue<NostrIdentityRecord | null>(source, null);
   return React.useMemo(() => {
     const synced = row === null ? null : toSyncedNostrIdentity(row);
-    if (synced === null) return null;
-    const local = {
+    if (!synced) return null;
+    return syncedNostrIdentityMatchesLocal(synced, {
       nsec: currentNsec,
       source: getInitialNostrIdentitySource(kv),
       switchedAtSec: getInitialNostrIdentitySwitchedAtSec(kv),
-    };
-    return syncedNostrIdentityMatchesLocal(synced, local) ? null : synced;
+    })
+      ? null
+      : synced;
   }, [currentNsec, kv, row]);
 };

@@ -1,62 +1,20 @@
-import type {
-  OnchainTransferDirection,
-  OnchainTransferPhase,
-} from "@linky-fit/onchain-transfer";
-import type { Tone } from "../react/wallet/useTransactionHistory";
+import type * as OT from "@linky-fit/onchain-transfer";
 import type { I18nKey, Translate } from "../i18n/index";
+import type { Tone } from "../react/wallet/useTransactionHistory";
 import type { makeExactAmountText } from "../utils/exactAmountText";
 import { normalizeLocale } from "../utils/formatting";
 import type { OnchainTransferView } from "./onchainTransfers";
-
-/** What the user starts: "Send to on-chain wallet", "Receive from on-chain wallet". */
-export const ONCHAIN_TRANSFER_TITLE_KEYS: Record<
-  OnchainTransferDirection,
-  I18nKey
-> = {
+type Dir = OT.OnchainTransferDirection;
+type Ph = OT.OnchainTransferPhase;
+export const ONCHAIN_TRANSFER_TITLE_KEYS: Record<Dir, I18nKey> = {
   send: "onchainSendTitle",
   receive: "onchainReceiveTitle",
 };
-
-/** A transfer's title in the payment history, short so it fits a phone; its phase shows beside it. */
-export const ONCHAIN_TRANSFER_HISTORY_TITLE_KEYS: Record<
-  OnchainTransferDirection,
-  I18nKey
-> = {
+export const ONCHAIN_TRANSFER_HISTORY_TITLE_KEYS: Record<Dir, I18nKey> = {
   send: "onchainSendHistoryTitle",
   receive: "onchainReceiveHistoryTitle",
 };
-
-/**
- * The sats the payment history shows for a transfer: the agreed debit or
- * credit unless it ended otherwise, then what came back or arrived; null when
- * that is not known, as for an ending before any money moved or a receive of
- * any amount before its deposit.
- */
-export const onchainTransferHistoryAmount = (
-  transfer: Pick<
-    OnchainTransferView,
-    "amount" | "anyAmount" | "direction" | "phase" | "sendAmount" | "update"
-  >,
-): number | null => {
-  switch (transfer.phase) {
-    case "denied":
-    case "cancelled":
-    case "refunded":
-      return (
-        transfer.update?.refundAmount ?? transfer.update?.receivedAmount ?? null
-      );
-    default:
-      if (transfer.direction === "send") return transfer.sendAmount;
-      return transfer.anyAmount && transfer.update?.receivedAmount === undefined
-        ? null
-        : transfer.amount;
-  }
-};
-
-export const ONCHAIN_TRANSFER_PHASE_LABEL_KEYS: Record<
-  OnchainTransferPhase,
-  I18nKey
-> = {
+export const ONCHAIN_TRANSFER_PHASE_LABEL_KEYS: Record<Ph, I18nKey> = {
   waitingForDetails: "onchainTransferPhaseWaitingForDetails",
   readyToSend: "onchainTransferPhaseReadyToSend",
   sent: "onchainTransferPhaseSent",
@@ -70,93 +28,91 @@ export const ONCHAIN_TRANSFER_PHASE_LABEL_KEYS: Record<
   cancelled: "onchainTransferPhaseCancelled",
   refunded: "onchainTransferPhaseRefunded",
 };
-
-/** Warning marks the phases that wait for the user. */
-export const ONCHAIN_TRANSFER_PHASE_TONES: Record<OnchainTransferPhase, Tone> =
-  {
-    waitingForDetails: "info",
-    readyToSend: "warning",
-    sent: "info",
-    awaitingDeposit: "warning",
-    depositSeen: "info",
-    depositConfirming: "info",
-    shortDeposit: "danger",
-    waitingForEcash: "info",
-    completed: "accent",
-    denied: "danger",
-    cancelled: "neutral",
-    refunded: "neutral",
-  };
-
-/** A fee in basis points as a percentage, 100 being 1 %. */
-export const formatServiceFeePercent = (
-  feeBasisPoints: number,
-  lang: string,
-): string =>
+export const ONCHAIN_TRANSFER_PHASE_TONES: Record<Ph, Tone> = {
+  waitingForDetails: "info",
+  readyToSend: "warning",
+  sent: "info",
+  awaitingDeposit: "warning",
+  depositSeen: "info",
+  depositConfirming: "info",
+  shortDeposit: "danger",
+  waitingForEcash: "info",
+  completed: "accent",
+  denied: "danger",
+  cancelled: "neutral",
+  refunded: "neutral",
+};
+export const UNSUCCESSFUL_PHASES: ReadonlySet<Ph> = new Set([
+  "denied",
+  "cancelled",
+  "refunded",
+  "shortDeposit",
+]);
+export const onchainTransferHistoryAmount = (
+  t: Pick<
+    OnchainTransferView,
+    "amount" | "anyAmount" | "direction" | "phase" | "sendAmount" | "update"
+  >,
+): number | null => {
+  if (t.phase === "denied" || t.phase === "cancelled" || t.phase === "refunded")
+    return t.update?.refundAmount ?? t.update?.receivedAmount ?? null;
+  if (t.direction === "send") return t.sendAmount;
+  return t.anyAmount && t.update?.receivedAmount === undefined
+    ? null
+    : t.amount;
+};
+export const formatServiceFeePercent = (bps: number, lang: string): string =>
   new Intl.NumberFormat(normalizeLocale(lang), {
     style: "percent",
     maximumFractionDigits: 2,
-  }).format(feeBasisPoints / 10_000);
-
-/** On-chain amounts the user moves themselves in sats, everything else in the display currency. */
+  }).format(bps / 10_000);
 export type AmountText = Pick<
   ReturnType<typeof makeExactAmountText>,
   "btc" | "exact" | "sats"
-> & {
-  readonly display: (amountSat: number) => string;
-};
-
-/** What the phase means for the user, if the label alone does not say; the operator's reason replaces the hint of an ending it explains. */
+> & { readonly display: (amountSat: number) => string };
+const END_HINTS = {
+  denied: "onchainTransferDeniedHint",
+  cancelled: "onchainTransferCancelledHint",
+  refunded: "onchainTransferRefundedHint",
+} as const;
 export const phaseHint = (
-  transfer: OnchainTransferView,
+  tr: OnchainTransferView,
   sendBusy: boolean,
   t: Translate,
-  { btc, display, exact, sats }: AmountText,
+  a: AmountText,
 ): string | null => {
-  const amount = display(transfer.amount);
-  const reason = transfer.update?.reason?.trim() || null;
-  switch (transfer.phase) {
-    case "waitingForDetails":
-      return transfer.direction === "send"
-        ? t(sendBusy ? "onchainSendPayingHint" : "onchainSendUnpaidHint")
-        : t("onchainTransferWaitingForDetailsHint");
-    case "readyToSend":
-      return t("onchainSendReadyHint");
-    case "sent":
-      return t("onchainSendSentHint").replace("{amount}", amount);
-    case "awaitingDeposit":
-      return t("onchainReceiveAwaitingDepositHint").replace(
-        "{amount}",
-        `${sats(transfer.sendAmount)} (${btc(transfer.sendAmount)})`,
-      );
-    // The deposit is being processed; what that takes was told before the address.
-    case "depositSeen":
-    case "depositConfirming":
-      return null;
-    case "shortDeposit": {
-      const received = transfer.update?.receivedAmount ?? 0;
-      return t("onchainReceiveShortDepositHint")
-        .replace("{received}", exact(received))
-        .replace("{missing}", exact(transfer.sendAmount - received))
-        .replace("{total}", exact(transfer.sendAmount));
-    }
-    case "waitingForEcash":
-      return t("onchainReceiveWaitingForEcashHint").replace("{amount}", amount);
-    case "completed":
-      return t(
-        transfer.direction === "send"
-          ? "onchainSendCompletedHint"
-          : "onchainReceiveCompletedHint",
-      ).replace("{amount}", amount);
-    case "denied":
-      return reason ?? t("onchainTransferDeniedHint");
-    case "cancelled":
-      return reason ?? t("onchainTransferCancelledHint");
-    case "refunded":
-      return reason ?? t("onchainTransferRefundedHint");
+  const amt = a.display(tr.amount);
+  const ph = tr.phase;
+  if (ph === "waitingForDetails")
+    return t(
+      tr.direction === "send"
+        ? sendBusy
+          ? "onchainSendPayingHint"
+          : "onchainSendUnpaidHint"
+        : "onchainTransferWaitingForDetailsHint",
+    );
+  if (ph === "readyToSend") return t("onchainSendReadyHint");
+  if (ph === "sent") return t("onchainSendSentHint").replace("{amount}", amt);
+  if (ph === "awaitingDeposit")
+    return t("onchainReceiveAwaitingDepositHint").replace(
+      "{amount}",
+      `${a.sats(tr.sendAmount)} (${a.btc(tr.sendAmount)})`,
+    );
+  if (ph === "depositSeen" || ph === "depositConfirming") return null;
+  if (ph === "shortDeposit") {
+    const rec = tr.update?.receivedAmount ?? 0;
+    return t("onchainReceiveShortDepositHint")
+      .replace("{received}", a.exact(rec))
+      .replace("{missing}", a.exact(tr.sendAmount - rec))
+      .replace("{total}", a.exact(tr.sendAmount));
   }
+  if (ph === "waitingForEcash")
+    return t("onchainReceiveWaitingForEcashHint").replace("{amount}", amt);
+  if (ph === "completed")
+    return t(
+      tr.direction === "send"
+        ? "onchainSendCompletedHint"
+        : "onchainReceiveCompletedHint",
+    ).replace("{amount}", amt);
+  return tr.update?.reason?.trim() || t(END_HINTS[ph]);
 };
-
-/** Phases in which the money did not move as agreed, so the agreed amounts are only the original terms. */
-export const UNSUCCESSFUL_PHASES: ReadonlySet<OnchainTransferView["phase"]> =
-  new Set(["denied", "cancelled", "refunded", "shortDeposit"]);

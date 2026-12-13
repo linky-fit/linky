@@ -1,75 +1,45 @@
-import { getContactName } from "../utils/contactName";
 import type { ProfileMetadata } from "@linky-fit/linkstr";
+import type { ContactRowLike } from "../types/appTypes";
+import { getContactName } from "../utils/contactName";
 import { getBestNostrName } from "../utils/formatting";
 import { normalizeNpubIdentifier } from "../utils/nostrNpub";
-import type { ContactRowLike } from "../types/appTypes";
 import { trimString } from "../utils/validation";
-
-interface ContactPublicProfile {
-  lnAddress: string;
-  name: string;
-}
-
-interface ResolvedContactProfile extends ContactPublicProfile {
-  hasLocalLnAddress: boolean;
-  hasLocalName: boolean;
-  localLnAddress: string;
-  localName: string;
-}
-
 export const getContactPublicProfile = (
   npub: string | null | undefined,
   metadata: ProfileMetadata | null | undefined,
-): ContactPublicProfile => {
-  const normalizedNpub = normalizeNpubIdentifier(npub ?? "");
-  if (!normalizedNpub || !metadata) {
-    return { lnAddress: "", name: "" };
-  }
-
-  return {
-    lnAddress: (metadata.lud16 ?? "").trim() || (metadata.lud06 ?? "").trim(),
-    name: getBestNostrName(metadata) ?? "",
-  };
-};
-
-/**
- * The contact row is the display source of truth: its `name`/`lnAddress`
- * always hold the effective value, and the `*SetByUser` flags say whether
- * that value is a local override or mirrors the Nostr profile. Metadata is
- * consulted only for the public side of an overridden field (edit-form
- * hints, restore).
- */
+) =>
+  !normalizeNpubIdentifier(npub ?? "") || !metadata
+    ? { lnAddress: "", name: "" }
+    : {
+        lnAddress:
+          (metadata.lud16 ?? "").trim() || (metadata.lud06 ?? "").trim(),
+        name: getBestNostrName(metadata) ?? "",
+      };
 export const resolveContactProfile = (
   contact: ContactRowLike,
   metadata: ProfileMetadata | null | undefined,
-): ResolvedContactProfile => {
-  const normalizedNpub = normalizeNpubIdentifier(contact.npub ?? "");
+) => {
+  const npub = normalizeNpubIdentifier(contact.npub ?? "");
   const storedName = getContactName(contact);
-  const storedLnAddress = trimString(contact.lnAddress);
-
-  if (!normalizedNpub) {
+  const storedLn = trimString(contact.lnAddress);
+  if (!npub)
     return {
-      hasLocalLnAddress: Boolean(storedLnAddress),
+      hasLocalLnAddress: Boolean(storedLn),
       hasLocalName: Boolean(storedName),
-      localLnAddress: storedLnAddress,
+      localLnAddress: storedLn,
       localName: storedName,
       lnAddress: "",
       name: "",
     };
-  }
-
   const hasLocalName = contact.nameSetByUser === true;
   const hasLocalLnAddress = contact.lnAddressSetByUser === true;
-  const publicProfile = getContactPublicProfile(normalizedNpub, metadata);
-
+  const pub = getContactPublicProfile(npub, metadata);
   return {
     hasLocalLnAddress,
     hasLocalName,
-    localLnAddress: hasLocalLnAddress ? storedLnAddress : "",
+    localLnAddress: hasLocalLnAddress ? storedLn : "",
     localName: hasLocalName ? storedName : "",
-    lnAddress: hasLocalLnAddress
-      ? publicProfile.lnAddress
-      : publicProfile.lnAddress || storedLnAddress,
-    name: hasLocalName ? publicProfile.name : publicProfile.name || storedName,
+    lnAddress: hasLocalLnAddress ? pub.lnAddress : pub.lnAddress || storedLn,
+    name: hasLocalName ? pub.name : pub.name || storedName,
   };
 };

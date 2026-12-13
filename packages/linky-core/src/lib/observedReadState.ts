@@ -1,126 +1,76 @@
-import {
-  resolveChatLastSeenAdvance,
-  summarizeConversationReadTimes,
-} from "./chatUnread";
-
-/** A conversation's message, as far as read state needs it. */
+import * as CU from "./chatUnread";
 export interface ObservedMessage {
   readonly id: string;
   readonly createdAtSec: number;
   readonly direction: "in" | "out";
   readonly deletedAtSec?: number | null | undefined;
 }
-
-const atSecOf = (message: ObservedMessage) => message.createdAtSec || 0;
-
-/** A seen receipt's window: the peer's messages in (sinceSec, seenUpToSec]. */
 export interface SeenWindow {
   readonly sinceSec: number;
   readonly seenUpToSec: number;
 }
-
-/** The most windows kept per peer; each device and receipts toggle adds at most one. */
-const MAX_SEEN_WINDOWS = 8;
-
-/** `windows` with `window` added, overlapping ones merged, the newest few kept. */
+const liveIn = (m: ObservedMessage) => m.direction === "in" && !m.deletedAtSec;
 export const mergeSeenWindow = (
-  windows: ReadonlyArray<SeenWindow>,
-  window: SeenWindow,
+  ws: ReadonlyArray<SeenWindow>,
+  win: SeenWindow,
 ): ReadonlyArray<SeenWindow> => {
-  const merged: SeenWindow[] = [];
-  for (const next of [...windows, window].sort(
-    (a, b) => a.sinceSec - b.sinceSec,
-  )) {
-    const last = merged.at(-1);
-    if (last !== undefined && next.sinceSec <= last.seenUpToSec)
-      merged[merged.length - 1] = {
-        sinceSec: last.sinceSec,
-        seenUpToSec: Math.max(last.seenUpToSec, next.seenUpToSec),
+  const out: SeenWindow[] = [];
+  for (const w of [...ws, win].sort((a, b) => a.sinceSec - b.sinceSec)) {
+    const prev = out.at(-1);
+    if (prev && w.sinceSec <= prev.seenUpToSec)
+      out[out.length - 1] = {
+        sinceSec: prev.sinceSec,
+        seenUpToSec: Math.max(prev.seenUpToSec, w.seenUpToSec),
       };
-    else merged.push(next);
+    else out.push(w);
   }
-  return merged.slice(-MAX_SEEN_WINDOWS);
+  return out.slice(-8);
 };
-
-const isCovered = (windows: ReadonlyArray<SeenWindow>, atSec: number) =>
-  windows.some(
-    ({ sinceSec, seenUpToSec }) => atSec > sinceSec && atSec <= seenUpToSec,
-  );
-
-const isLiveIncoming = (message: ObservedMessage) =>
-  message.direction === "in" && !message.deletedAtSec;
-
-/** The second of the oldest live incoming message after `afterSec` that is not observed and that `isReported` leaves out. */
-const firstUnobservedSec = (
-  messages: ReadonlyArray<ObservedMessage>,
-  observedIds: ReadonlySet<string>,
-  afterSec: number,
-  isReported: (atSec: number) => boolean = () => false,
-): number => {
-  let firstSec = Infinity;
-  for (const message of messages) {
-    const atSec = atSecOf(message);
-    if (
-      isLiveIncoming(message) &&
-      atSec > afterSec &&
-      !observedIds.has(message.id) &&
-      !isReported(atSec)
-    )
-      firstSec = Math.min(firstSec, atSec);
+const firstUnobs = (
+  msgs: ReadonlyArray<ObservedMessage>,
+  obs: ReadonlySet<string>,
+  after: number,
+  skip: (s: number) => boolean = () => false,
+) => {
+  let first = Infinity;
+  for (const m of msgs) {
+    const s = m.createdAtSec || 0;
+    if (liveIn(m) && s > after && !obs.has(m.id) && !skip(s))
+      first = Math.min(first, s);
   }
-  return firstSec;
+  return first;
 };
-
-/**
- * The position to tell the peer in a receipt since `sinceSec`: the newest
- * observed incoming message past every confirmed window such that every
- * live incoming message after `sinceSec` up to its second is observed or
- * inside a confirmed window; null when there is none. Only `observedIds` and
- * the windows count as seen.
- */
 export const seenReceiptUpTo = (
-  messages: ReadonlyArray<ObservedMessage>,
-  observedIds: ReadonlySet<string>,
-  sinceSec: number,
+  msgs: ReadonlyArray<ObservedMessage>,
+  obs: ReadonlySet<string>,
+  since: number,
   confirmed: ReadonlyArray<SeenWindow>,
 ): number | null => {
-  const holdSec = firstUnobservedSec(messages, observedIds, sinceSec, (atSec) =>
-    isCovered(confirmed, atSec),
+  const hold = firstUnobs(msgs, obs, since, (s) =>
+    confirmed.some((w) => s > w.sinceSec && s <= w.seenUpToSec),
   );
-  const floorSec = Math.max(
-    sinceSec,
-    ...confirmed.map(({ seenUpToSec }) => seenUpToSec),
-  );
-  let upToSec: number | null = null;
-  for (const message of messages) {
-    const atSec = atSecOf(message);
-    if (isLiveIncoming(message) && atSec > floorSec && atSec < holdSec)
-      upToSec = Math.max(upToSec ?? 0, atSec);
+  const floor = Math.max(since, ...confirmed.map((w) => w.seenUpToSec));
+  let upTo: number | null = null;
+  for (const m of msgs) {
+    const s = m.createdAtSec || 0;
+    if (liveIn(m) && s > floor && s < hold) upTo = Math.max(upTo ?? 0, s);
   }
-  return upToSec;
+  return upTo;
 };
-
-/**
- * Where to move the read cursor, or null to leave it: as the Vite app does on
- * opening a chat (`resolveChatLastSeenAdvance`), but over only the messages
- * before the oldest incoming one after the cursor that is not observed. As in
- * `isConversationUnread`, without a cursor the messages up to our last word
- * count as read.
- */
 export const readCursorUpTo = (
-  messages: ReadonlyArray<ObservedMessage>,
-  observedIds: ReadonlySet<string>,
-  lastSeenAtSec: number,
+  msgs: ReadonlyArray<ObservedMessage>,
+  obs: ReadonlySet<string>,
+  lastSeen: number,
 ): number | null => {
-  const readAtSec =
-    lastSeenAtSec > 0
-      ? lastSeenAtSec
-      : summarizeConversationReadTimes(messages).newestOutgoingAtSec;
-  const holdSec = firstUnobservedSec(messages, observedIds, readAtSec);
-  return resolveChatLastSeenAdvance(
-    summarizeConversationReadTimes(
-      messages.filter((message) => atSecOf(message) < holdSec),
+  const at =
+    lastSeen > 0
+      ? lastSeen
+      : CU.summarizeConversationReadTimes(msgs).newestOutgoingAtSec;
+  const hold = firstUnobs(msgs, obs, at);
+  return CU.resolveChatLastSeenAdvance(
+    CU.summarizeConversationReadTimes(
+      msgs.filter((m) => (m.createdAtSec || 0) < hold),
     ),
-    lastSeenAtSec > 0 ? lastSeenAtSec : null,
+    lastSeen > 0 ? lastSeen : null,
   );
 };

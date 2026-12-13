@@ -2,10 +2,7 @@ import { describe, expect, it } from "vitest";
 import { InboxCursorStore, Pubkey, UnixSeconds } from "@linky-fit/linkstr";
 import type { InboxCursorsRepository } from "@linky-fit/linksync";
 import { Effect } from "effect";
-import {
-  localInboxCursorKey,
-  syncedInboxCursorStore,
-} from "./syncedInboxCursorStore";
+import { localInboxCursorKey, syncedInboxCursorStore } from "./linkstrConfig";
 
 const pubkey = Pubkey.make("a1".repeat(32));
 const base = UnixSeconds.make(1_790_000_000);

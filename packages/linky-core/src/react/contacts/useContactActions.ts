@@ -1,498 +1,231 @@
 import { decodeNpub, type Pubkey } from "@linky-fit/linkstr";
+import { useAtomSuspense } from "@linky-fit/linkstr-react";
 import type { ContactId } from "@linky-fit/linksync";
-import {
-  RegistryContext,
-  useAtomSet,
-  useAtomSuspense,
-  useAtomValue,
-} from "@linky-fit/linkstr-react";
-import React from "react";
 import { reportAppLog } from "../../inspector/appLog";
 import { blockPubkey, unblockPubkey } from "../../lib/blockList";
-import {
-  buildUnknownContactId,
-  normalizePubkeyHex,
-} from "../../lib/contactIdentity";
-import {
-  pendingUnknownContactAddAtom,
-  unknownNamesAtom,
-} from "../../state/contacts/chatContacts";
+import * as Id from "../../lib/contactIdentity";
+import * as Chat from "../../state/contacts/chatContacts";
 import { contactsCommandsAtom } from "../../state/contacts/commands";
-import {
-  contactFormAtom,
-  contactNewPrefillAtom,
-  contactNewStepAtom,
-  makeEmptyContactForm,
-} from "../../state/contacts/contactForm";
+import * as CF from "../../state/contacts/contactForm";
 import { syncMuteListAtom } from "../../state/contacts/muteList";
 import { profileCacheAtom } from "../../state/contacts/profiles";
 import { contactsAtom } from "../../state/contacts/readModel";
 import { platformAtom } from "../../state/platform";
-import { currentNpubAtom, currentNsecAtom } from "../../state/session/session";
-import {
-  contactPaymentIntentAtom,
-  payAmountAtom,
-} from "../../state/wallet/contactPay";
+import * as Session from "../../state/session/session";
+import * as Pay from "../../state/wallet/contactPay";
 import { isDeletedContact } from "../../utils/contactName";
 import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
+import { useRegistry, useSetNavIntent } from "../helpers";
 import { useMessageWrites } from "../messages/useMessageWrites";
 import { useMessagesCommands } from "../messages/useMessagesCommands";
-import { useSetNavIntent } from "../navIntents";
-import { usePushToast, useSetStatus, useTranslation } from "../shell";
-import type { ContactsNavigate } from "./contactsDestination";
-import {
-  useConversationsRepository,
-  useUnknownSendersRepository,
-} from "../useLinksync";
+import * as Shell from "../shell";
+import * as Sync from "../useLinksync";
+import type { ContactsNavigate as Nav } from "./contactsDestination";
 import type { ContactSearchCandidate } from "./useContactCandidates";
 import { useContacts, type ChatSelectedContact } from "./useDisplayContacts";
 import { useSaveNpubContact } from "./useSaveNpubContact";
 
-/** Empties the new/edit contact form. */
-export const useClearContactForm = () => {
-  const setContactForm = useAtomSet(contactFormAtom);
-  return React.useCallback(
-    () =>
-      setContactForm((draft) => ({
-        ...draft,
-        form: makeEmptyContactForm(),
-        editingId: null,
-        initial: null,
-      })),
-    [setContactForm],
-  );
+const FORM = CF.contactFormAtom;
+const norm = (s?: string | null) => normalizeNpubIdentifier(s ?? "");
+const pkOf = (npub?: string | null): Pubkey | null => {
+  const n = norm(npub);
+  return n ? decodeNpub(n) : null;
 };
-
-/** Leaves a contact's screens for the contact list. */
-export const useCloseContactDetail = (navigate: ContactsNavigate) => {
-  const clearContactForm = useClearContactForm();
-  return React.useCallback(() => {
-    clearContactForm();
-    navigate({ kind: "contacts" });
-  }, [clearContactForm, navigate]);
+const clearForm = (
+  r: ReturnType<typeof useRegistry>,
+  form = CF.makeEmptyContactForm(),
+) => r.update(FORM, (d) => ({ ...d, form, editingId: null, initial: null }));
+const useUi = () => ({
+  r: useRegistry(),
+  t: Shell.useTranslation().t,
+  st: Shell.useSetStatus(),
+});
+export const useOpenContactPay = (nav: Nav) => {
+  const r = useRegistry();
+  const setBack = useSetNavIntent("contactPayBackToChat");
+  return (id: string, fromChat = false, intent: "pay" | "request" = "pay") => {
+    const c = r.get(contactsAtom).find((x) => x.id.trim() === id);
+    if (!c) return;
+    setBack(fromChat ? c.id : null);
+    r.set(Pay.contactPaymentIntentAtom, intent);
+    nav({ kind: "contactPay", id: c.id });
+  };
 };
-
-/** Opens the pay screen for a saved contact; `fromChat` makes back return to the conversation. */
-export const useOpenContactPay = (navigate: ContactsNavigate) => {
-  const contacts = useContacts();
-  const setContactPayBackToChat = useSetNavIntent("contactPayBackToChat");
-  const setContactPaymentIntent = useAtomSet(contactPaymentIntentAtom);
-  return React.useCallback(
-    (
-      contactId: string,
-      fromChat = false,
-      intent: "pay" | "request" = "pay",
-    ) => {
-      const knownContact =
-        contacts.find((row) => row.id.trim() === contactId) ?? null;
-      if (!knownContact) return;
-
-      setContactPayBackToChat(fromChat ? knownContact.id : null);
-      setContactPaymentIntent(intent);
-      navigate({ kind: "contactPay", id: knownContact.id });
-    },
-    [contacts, navigate, setContactPayBackToChat, setContactPaymentIntent],
-  );
-};
-
-/** Blocks or unblocks a pubkey on this device and publishes the mute list, best effort. */
 export const useSetPubkeyBlocked = () => {
-  const { kv } = useAtomValue(platformAtom);
-  const currentNsec = useAtomValue(currentNsecAtom);
-  const syncMuteList = useAtomValue(syncMuteListAtom);
-  return React.useCallback(
-    (pubkey: Pubkey, blocked: boolean) => {
-      if (blocked) blockPubkey(kv, pubkey);
-      else unblockPubkey(kv, pubkey);
-      reportAppLog({
-        tag: blocked ? "blockList.blocked" : "blockList.unblocked",
-        summary: blocked ? "Blocked a pubkey" : "Unblocked a pubkey",
-        links: { pubkey: [pubkey] },
-        payload: { pubkey },
+  const r = useRegistry();
+  return (pk: Pubkey, on: boolean) => {
+    (on ? blockPubkey : unblockPubkey)(r.get(platformAtom).kv, pk);
+    const tag = on ? "blockList.blocked" : "blockList.unblocked";
+    const summary = on ? "Blocked a pubkey" : "Unblocked a pubkey";
+    const [links, payload] = [{ pubkey: [pk] }, { pubkey: pk }];
+    reportAppLog({ tag, summary, links, payload });
+    if (r.get(Session.currentNsecAtom)) void r.get(syncMuteListAtom)();
+  };
+};
+const useModeration = (nav: Nav) => {
+  const { r, t, st } = useUi();
+  const toast = Shell.usePushToast();
+  const cmds = useAtomSuspense(contactsCommandsAtom).value;
+  const blk = useSetPubkeyBlocked();
+  const err = (e: string) => st(`${t("errorPrefix")}: ${e}`);
+  const leave = () => (clearForm(r), nav({ kind: "contacts" }));
+  const restore = (id: ContactId, k: "contactUnblocked" | "contactRestored") =>
+    void cmds
+      .restoreContact(id)
+      .then((res) => (res.ok ? st(t(k)) : err(res.error)));
+  const block = async (id: ContactId, pk: Pubkey) => {
+    const row = r.get(contactsAtom).find((x) => x.id === id);
+    const del = row !== undefined && !isDeletedContact(row);
+    if (del) {
+      const res = await cmds.deleteContact(id);
+      if (!res.ok) return err(res.error);
+    }
+    blk(pk, true);
+    leave();
+    const onClick = () => {
+      blk(pk, false);
+      if (del) restore(id, "contactUnblocked");
+      else st(t("contactUnblocked"));
+    };
+    toast(t("contactBlocked"), { actions: [{ label: t("undo"), onClick }] });
+  };
+  const remove = async (id: ContactId) => {
+    const pk = pkOf(r.get(contactsAtom).find((x) => x.id === id)?.npub);
+    const res = await cmds.deleteContact(id);
+    if (!res.ok) return err(res.error);
+    leave();
+    const undo = {
+      label: t("undo"),
+      onClick: () => restore(id, "contactRestored"),
+    };
+    const actions = pk
+      ? [undo, { label: t("blockContact"), onClick: () => void block(id, pk) }]
+      : [undo];
+    toast(t("contactDeleted"), { actions });
+  };
+  return { block, remove };
+};
+export const useBlockEditedContact = (id: ContactId | null, nav: Nav) => {
+  const c = useContacts().find((x) => x.id === id);
+  const { block } = useModeration(nav);
+  const pk = pkOf(c?.npub);
+  return id && c && pk ? () => void block(id, pk) : null;
+};
+export const useDeleteContact = (nav: Nav) => useModeration(nav).remove;
+export const useOpenNewContactPage = (nav: Nav) => {
+  const r = useRegistry();
+  return () => {
+    r.set(Pay.payAmountAtom, "");
+    r.set(CF.contactNewStepAtom, "search");
+    const p = r.get(CF.contactNewPrefillAtom);
+    r.set(CF.contactNewPrefillAtom, null);
+    if (p)
+      clearForm(r, {
+        name: p.suggestedName ?? "",
+        npub: p.npub ?? "",
+        lnAddress: p.lnAddress,
+        groups: [],
       });
-      // The local block list applies either way; the mute list is best effort.
-      if (currentNsec) void syncMuteList();
-    },
-    [currentNsec, kv, syncMuteList],
-  );
+    else clearForm(r);
+    nav({ kind: "contactNew" });
+  };
 };
-
-const contactPubkey = (npub: string | null | undefined): Pubkey | null => {
-  const normalized = normalizeNpubIdentifier(npub ?? "");
-  return normalized ? decodeNpub(normalized) : null;
+export const useOpenContactDetail = (nav: Nav) => {
+  const r = useRegistry();
+  const setBack = useSetNavIntent("contactPayBackToChat");
+  return (c: {
+    readonly id?: string | null;
+    readonly isUnknownContact?: boolean;
+  }) => {
+    const id = (c.id ?? "").trim();
+    if (!id) return;
+    setBack(null);
+    if (c.isUnknownContact) return nav({ kind: "chat", id });
+    const k = r.get(contactsAtom).find((x) => x.id.trim() === id);
+    if (!k) return nav({ kind: "contacts" });
+    if ((k.npub ?? "").trim()) return nav({ kind: "chat", id: k.id });
+    if ((k.lnAddress ?? "").trim()) {
+      r.set(Pay.contactPaymentIntentAtom, "pay");
+      return nav({ kind: "contactPay", id: k.id });
+    }
+    nav({ kind: "contact", id: k.id });
+  };
 };
-
-/**
- * Blocks a contact's npub, first deleting the contact unless it already is
- * deleted when the block runs; the toast that follows offers to undo both.
- */
-const useBlockContact = (navigate: ContactsNavigate) => {
-  const registry = React.useContext(RegistryContext);
-  const { t } = useTranslation();
-  const setStatus = useSetStatus();
-  const pushToast = usePushToast();
-  const contactsCommands = useAtomSuspense(contactsCommandsAtom).value;
-  const setPubkeyBlocked = useSetPubkeyBlocked();
-  const closeContactDetail = useCloseContactDetail(navigate);
-
-  return React.useCallback(
-    async (id: ContactId, pubkey: Pubkey) => {
-      // Read now: a toast runs this seconds later, when a message may have restored the contact.
-      const contact = registry.get(contactsAtom).find((row) => row.id === id);
-      const deletes = contact !== undefined && !isDeletedContact(contact);
-      if (deletes) {
-        const result = await contactsCommands.deleteContact(id);
-        if (!result.ok) {
-          setStatus(`${t("errorPrefix")}: ${result.error}`);
-          return;
-        }
-      }
-      setPubkeyBlocked(pubkey, true);
-      closeContactDetail();
-      pushToast(t("contactBlocked"), {
-        actions: [
-          {
-            label: t("undo"),
-            onClick: () => {
-              setPubkeyBlocked(pubkey, false);
-              if (!deletes) {
-                setStatus(t("contactUnblocked"));
-                return;
-              }
-              void contactsCommands
-                .restoreContact(id)
-                .then((result) =>
-                  setStatus(
-                    result.ok
-                      ? t("contactUnblocked")
-                      : `${t("errorPrefix")}: ${result.error}`,
-                  ),
-                );
-            },
-          },
-        ],
-      });
-    },
-    [
-      closeContactDetail,
-      contactsCommands,
-      pushToast,
-      registry,
-      setPubkeyBlocked,
-      setStatus,
-      t,
-    ],
-  );
+export const useOpenContactCandidate = (nav: Nav) => {
+  const r = useRegistry();
+  const open = useOpenContactDetail(nav);
+  return (c: ContactSearchCandidate) => {
+    if (c.isSelf) return nav({ kind: "profile" });
+    if (c.existingContactId) return open({ id: c.existingContactId });
+    const id = Id.buildUnknownContactId(decodeNpub(c.npub));
+    if (!id) return;
+    if (c.name)
+      r.update(Chat.unknownNamesAtom, (m) => ({ ...m, [c.npub]: c.name }));
+    if (c.pictureUrl)
+      r.update(profileCacheAtom, (m) => ({
+        ...m,
+        pictureByNpub: { ...m.pictureByNpub, [c.npub]: c.pictureUrl },
+      }));
+    nav({ kind: "chat", id });
+  };
 };
-
-/** Blocks and deletes the edited contact; null when it has no npub to block. */
-export const useBlockEditedContact = (
-  id: ContactId | null,
-  navigate: ContactsNavigate,
-): (() => void) | null => {
-  const contacts = useContacts();
-  const blockContact = useBlockContact(navigate);
-  const contact = contacts.find((row) => row.id === id);
-  const pubkey = contactPubkey(contact?.npub);
-  if (!id || !contact || !pubkey) return null;
-  return () => void blockContact(id, pubkey);
-};
-
-// Deleting runs on one click; the toast that follows offers to undo it, or
-// to go further and block the contact.
-export const useDeleteContact = (navigate: ContactsNavigate) => {
-  const { t } = useTranslation();
-  const setStatus = useSetStatus();
-  const pushToast = usePushToast();
-  const contacts = useContacts();
-  const contactsCommands = useAtomSuspense(contactsCommandsAtom).value;
-  const closeContactDetail = useCloseContactDetail(navigate);
-  const blockContact = useBlockContact(navigate);
-
-  const undoDelete = React.useCallback(
-    async (id: ContactId) => {
-      const result = await contactsCommands.restoreContact(id);
-      setStatus(
-        result.ok
-          ? t("contactRestored")
-          : `${t("errorPrefix")}: ${result.error}`,
-      );
-    },
-    [contactsCommands, setStatus, t],
-  );
-
-  return React.useCallback(
-    async (id: ContactId) => {
-      const pubkey = contactPubkey(contacts.find((row) => row.id === id)?.npub);
-      const result = await contactsCommands.deleteContact(id);
-      if (!result.ok) {
-        setStatus(`${t("errorPrefix")}: ${result.error}`);
-        return;
-      }
-      closeContactDetail();
-      const undo = { label: t("undo"), onClick: () => void undoDelete(id) };
-      pushToast(t("contactDeleted"), {
-        actions: pubkey
-          ? [
-              undo,
-              {
-                label: t("blockContact"),
-                onClick: () => void blockContact(id, pubkey),
-              },
-            ]
-          : [undo],
-      });
-    },
-    [
-      blockContact,
-      closeContactDetail,
-      contacts,
-      contactsCommands,
-      pushToast,
-      setStatus,
-      t,
-      undoDelete,
-    ],
-  );
-};
-
-/** Opens the new-contact form, empty or with the prefill a payment left. */
-export const useOpenNewContactPage = (navigate: ContactsNavigate) => {
-  const registry = React.useContext(RegistryContext);
-  return React.useCallback(() => {
-    registry.set(payAmountAtom, "");
-    registry.set(contactNewStepAtom, "search");
-    const prefill = registry.get(contactNewPrefillAtom);
-    registry.set(contactNewPrefillAtom, null);
-    registry.update(contactFormAtom, (draft) => ({
-      ...draft,
-      editingId: null,
-      form: prefill
-        ? {
-            name: prefill.suggestedName ?? "",
-            npub: prefill.npub ?? "",
-            lnAddress: prefill.lnAddress,
-            groups: [],
-          }
-        : makeEmptyContactForm(),
-      initial: null,
-    }));
-    navigate({ kind: "contactNew" });
-  }, [navigate, registry]);
-};
-
-/**
- * Opens a found profile without saving it: the user's own profile, a saved
- * contact's conversation, or else a conversation with them as an unknown sender.
- */
-export const useOpenContactCandidate = (navigate: ContactsNavigate) => {
-  const openContactDetail = useOpenContactDetail(navigate);
-  const setUnknownNames = useAtomSet(unknownNamesAtom);
-  const setProfileCache = useAtomSet(profileCacheAtom);
-  return React.useCallback(
-    (candidate: ContactSearchCandidate) => {
-      if (candidate.isSelf) {
-        navigate({ kind: "profile" });
-        return;
-      }
-      if (candidate.existingContactId) {
-        openContactDetail({ id: candidate.existingContactId });
-        return;
-      }
-      const chatId = buildUnknownContactId(decodeNpub(candidate.npub));
-      if (!chatId) return;
-      // A conversation with no messages yet has no other source for the peer's name and picture.
-      const { name, npub, pictureUrl } = candidate;
-      if (name) setUnknownNames((names) => ({ ...names, [npub]: name }));
-      if (pictureUrl)
-        setProfileCache((cache) => ({
-          ...cache,
-          pictureByNpub: { ...cache.pictureByNpub, [npub]: pictureUrl },
-        }));
-      navigate({ kind: "chat", id: chatId });
-    },
-    [navigate, openContactDetail, setProfileCache, setUnknownNames],
-  );
-};
-
-/** Opens a contact from the list: its conversation, or its page or pay screen without an npub. */
-export const useOpenContactDetail = (navigate: ContactsNavigate) => {
-  const contacts = useContacts();
-  const openContactPay = useOpenContactPay(navigate);
-  const setContactPayBackToChat = useSetNavIntent("contactPayBackToChat");
-  return React.useCallback(
-    (contact: {
-      readonly id?: string | null;
-      readonly isUnknownContact?: boolean;
-    }) => {
-      const contactId = (contact.id ?? "").trim();
-      if (!contactId) return;
-
-      setContactPayBackToChat(null);
-
-      if (contact.isUnknownContact) {
-        navigate({ kind: "chat", id: contactId });
-        return;
-      }
-
-      const knownContact =
-        contacts.find((row) => row.id.trim() === contactId) ?? null;
-      if (!knownContact) {
-        navigate({ kind: "contacts" });
-        return;
-      }
-
-      const npub = (knownContact.npub ?? "").trim();
-      const ln = (knownContact.lnAddress ?? "").trim();
-      if (!npub) {
-        if (ln) {
-          openContactPay(knownContact.id);
-          return;
-        }
-        navigate({ kind: "contact", id: knownContact.id });
-        return;
-      }
-      navigate({ kind: "chat", id: knownContact.id });
-    },
-    [contacts, navigate, openContactPay, setContactPayBackToChat],
-  );
-};
-
-const useRemoveContactMessages = () =>
-  useMessageWrites({
-    conversations: useConversationsRepository(),
-    unknownSenders: useUnknownSendersRepository(),
-  }).removeLocalNostrMessagesByContactId;
-
-/** Saving or blocking the unknown sender whose conversation is open. */
 export const useUnknownSenderActions = (
-  selectedChatContact: ChatSelectedContact | null,
-  navigate: ContactsNavigate,
+  sel: ChatSelectedContact | null,
+  nav: Nav,
 ) => {
-  const { t } = useTranslation();
-  const setStatus = useSetStatus();
-  const saveNpubContact = useSaveNpubContact();
-  const messagesCommands = useMessagesCommands();
-  const setPendingUnknownContactAdd = useAtomSet(pendingUnknownContactAddAtom);
-  const setPubkeyBlocked = useSetPubkeyBlocked();
-  const removeLocalNostrMessagesByContactId = useRemoveContactMessages();
-
-  const addUnknownContactFromChat = React.useCallback(async () => {
-    if (!selectedChatContact?.isUnknownContact) return;
-
-    const contactId = selectedChatContact.id.trim();
-    const npub = normalizeNpubIdentifier(selectedChatContact.npub ?? "");
-    if (!contactId || !npub) {
-      setStatus(t("chatUnknownContactAddFailed"));
-      return;
-    }
-
-    const saved = saveNpubContact(npub);
-    if (!saved) return;
-    if (!saved.created) {
-      void messagesCommands?.reassignContactMessages(
-        contactId,
-        saved.contact.id,
-      );
-      setStatus(t("contactSaved"));
-      navigate({ kind: "chat", id: saved.contact.id });
-      return;
-    }
-    setPendingUnknownContactAdd({
-      sourceContactId: contactId,
-      targetNpub: npub,
-    });
-  }, [
-    messagesCommands,
-    navigate,
-    saveNpubContact,
-    selectedChatContact,
-    setPendingUnknownContactAdd,
-    setStatus,
-    t,
-  ]);
-
-  const blockUnknownContactFromChat = React.useCallback(async () => {
-    if (!selectedChatContact?.isUnknownContact) return;
-
-    const contactId = selectedChatContact.id.trim();
-    if (!contactId) return;
-
-    const unknownPubkeyHex = (() => {
-      const directPubkey = normalizePubkeyHex(
-        selectedChatContact.unknownPubkeyHex,
-      );
-      if (directPubkey) return directPubkey;
-
-      const normalizedNpub = normalizeNpubIdentifier(
-        selectedChatContact.npub ?? "",
-      );
-      if (!normalizedNpub) return null;
-
-      return decodeNpub(normalizedNpub);
-    })();
-
-    if (!unknownPubkeyHex) return;
-
-    setPubkeyBlocked(unknownPubkeyHex, true);
-
-    removeLocalNostrMessagesByContactId(contactId);
-    setStatus(t("chatUnknownContactBlocked"));
-    navigate({ kind: "contacts" });
-  }, [
-    navigate,
-    removeLocalNostrMessagesByContactId,
-    selectedChatContact,
-    setPubkeyBlocked,
-    setStatus,
-    t,
-  ]);
-
-  return { addUnknownContactFromChat, blockUnknownContactFromChat };
-};
-
-/** Opens the npub a message mentions: its contact, the own profile, or a new contact. */
-export const useOpenNpubMessageContact = (navigate: ContactsNavigate) => {
-  const { t } = useTranslation();
-  const setStatus = useSetStatus();
-  const contacts = useContacts();
-  const currentNpub = useAtomValue(currentNpubAtom);
-  const saveNpubContact = useSaveNpubContact();
-  const openSavedContact = useSetNavIntent("openSavedContactNpub");
-  return React.useCallback(
-    (rawNpub: string) => {
-      const npub = normalizeNpubIdentifier(rawNpub);
-      if (!npub) return;
-
-      const existing = contacts.find(
-        (contact) =>
-          !isDeletedContact(contact) &&
-          normalizeNpubIdentifier(contact.npub ?? "") === npub,
-      );
-      if (existing?.id) {
-        navigate({ kind: "contact", id: existing.id });
-        return;
-      }
-
-      const myNpub = normalizeNpubIdentifier(currentNpub ?? "");
-      if (myNpub && myNpub === npub) {
-        navigate({ kind: "profile" });
-        return;
-      }
-
-      const saved = saveNpubContact(npub);
+  const { r, t, st } = useUi();
+  const save = useSaveNpubContact();
+  const msgs = useMessagesCommands();
+  const blk = useSetPubkeyBlocked();
+  const conversations = Sync.useConversationsRepository();
+  const unknownSenders = Sync.useUnknownSendersRepository();
+  const rm = useMessageWrites({
+    conversations,
+    unknownSenders,
+  }).removeLocalNostrMessagesByContactId;
+  return {
+    addUnknownContactFromChat: async () => {
+      if (!sel?.isUnknownContact) return;
+      const [id, npub] = [sel.id.trim(), norm(sel.npub)];
+      if (!id || !npub) return st(t("chatUnknownContactAddFailed"));
+      const saved = save(npub);
       if (!saved) return;
-      openSavedContact(saved.npub);
-      setStatus(t("contactSaved"));
+      if (saved.created) {
+        const pend = { sourceContactId: id, targetNpub: npub };
+        return r.set(Chat.pendingUnknownContactAddAtom, pend);
+      }
+      void msgs?.reassignContactMessages(id, saved.contact.id);
+      st(t("contactSaved"));
+      nav({ kind: "chat", id: saved.contact.id });
     },
-    [
-      contacts,
-      currentNpub,
-      navigate,
-      openSavedContact,
-      saveNpubContact,
-      setStatus,
-      t,
-    ],
-  );
+    blockUnknownContactFromChat: async () => {
+      if (!sel?.isUnknownContact) return;
+      const id = sel.id.trim();
+      const pk = Id.normalizePubkeyHex(sel.unknownPubkeyHex) ?? pkOf(sel.npub);
+      if (!id || !pk) return;
+      blk(pk, true);
+      rm(id);
+      st(t("chatUnknownContactBlocked"));
+      nav({ kind: "contacts" });
+    },
+  };
+};
+export const useOpenNpubMessageContact = (nav: Nav) => {
+  const { r, t, st } = useUi();
+  const save = useSaveNpubContact();
+  const openSaved = useSetNavIntent("openSavedContactNpub");
+  return (raw: string) => {
+    const npub = norm(raw);
+    if (!npub) return;
+    const hit = r
+      .get(contactsAtom)
+      .find((c) => !isDeletedContact(c) && norm(c.npub) === npub);
+    if (hit?.id) return nav({ kind: "contact", id: hit.id });
+    if (npub === norm(r.get(Session.currentNpubAtom)))
+      return nav({ kind: "profile" });
+    const saved = save(npub);
+    if (!saved) return;
+    openSaved(saved.npub);
+    st(t("contactSaved"));
+  };
 };

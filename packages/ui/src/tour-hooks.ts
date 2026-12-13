@@ -7,22 +7,93 @@ import {
   useState,
 } from "react";
 import { Dimensions } from "react-native";
-import type { TourTarget } from "./guided-tour";
-import { measureInWindow, revealInWindow } from "./tour-measure";
-import {
-  firstOnScreen,
-  sameRect,
-  TOUR_MEASURE_MS,
-  tourHighlight,
-  type TourTargetRegistry,
-} from "./tour-registry";
+import { isWeb } from "tamagui";
+import { size, space } from "./tokens";
+
+export interface TourTarget {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
+export interface TourTargetRegistry {
+  add(name: string, node: object): () => void;
+  nodes(name: string): ReadonlyArray<object>;
+}
+
+export const makeTourTargetRegistry = (): TourTargetRegistry => {
+  const byName = new Map<string, Set<object>>();
+  return {
+    add(name, node) {
+      const nodes = byName.get(name) ?? new Set<object>();
+      byName.set(name, nodes.add(node));
+      return () => {
+        nodes.delete(node);
+      };
+    },
+    nodes: (name) => [...(byName.get(name) ?? [])],
+  };
+};
 
 export const TourRegistryContext = createContext<TourTargetRegistry | null>(
   null,
 );
 export const TourScopeContext = createContext(true);
 
-/** A ref that registers its element as the tour target `name`; none without a name or a `TourTargets` around it. */
+interface Measurable {
+  measureInWindow(
+    cb: (left: number, top: number, width: number, height: number) => void,
+  ): void;
+}
+const isMeasurable = (node: object): node is Measurable =>
+  "measureInWindow" in node && typeof node.measureInWindow === "function";
+
+const measureInWindow = (node: object): Promise<TourTarget | null> => {
+  if (isWeb) {
+    if (!(node instanceof Element)) return Promise.resolve(null);
+    const { top, left, width, height } = node.getBoundingClientRect();
+    return Promise.resolve({ top, left, width, height });
+  }
+  return new Promise((resolve) => {
+    if (!isMeasurable(node)) return resolve(null);
+    node.measureInWindow((left, top, width, height) =>
+      resolve({ top, left, width, height }),
+    );
+  });
+};
+
+const HIGHLIGHT_PAD = 8;
+const CARD_TOP = space.huge;
+const CARD_BOTTOM = size.row + space.xl;
+
+const sameRect = (a: TourTarget | null, b: TourTarget | null) =>
+  a === b ||
+  (a !== null &&
+    b !== null &&
+    a.top === b.top &&
+    a.left === b.left &&
+    a.width === b.width &&
+    a.height === b.height);
+
+export const tourCardPlacement = (
+  target: TourTarget | null,
+  windowHeight: number,
+  keyboardHeight = 0,
+) => {
+  const room = windowHeight - keyboardHeight;
+  const bottom = keyboardHeight > 0 ? keyboardHeight + space.md : CARD_BOTTOM;
+  const below = target !== null && target.top + target.height / 2 > room / 2;
+  const free = below
+    ? target.top - CARD_TOP - space.md
+    : windowHeight -
+      bottom -
+      (target ? target.top + target.height + space.md : CARD_TOP);
+  return {
+    edge: below ? { top: CARD_TOP } : { bottom },
+    maxHeight: Math.min(Math.max(free, room / 2 - CARD_TOP), room / 2),
+  };
+};
+
 export function useTourTarget(name: string | undefined) {
   const registry = useContext(TourRegistryContext);
   const active = useContext(TourScopeContext);
@@ -38,13 +109,11 @@ export function useTourTarget(name: string | undefined) {
       name: targetName,
       registry: reg,
     } = latestRef.current;
-    const node = nodeRef.current;
-    if (node && reg && isActive && targetName) {
-      unregisterRef.current = reg.add(targetName, node);
+    if (nodeRef.current && reg && isActive && targetName) {
+      unregisterRef.current = reg.add(targetName, nodeRef.current);
     }
   }, []);
 
-  // Tamagui composes a component's refs once, so this callback stays stable without triggering a state re-render.
   const setNode = useCallback(
     (node: object | null) => {
       if (nodeRef.current === node) return;
@@ -66,11 +135,6 @@ export function useTourTarget(name: string | undefined) {
   return name && registry ? setNode : undefined;
 }
 
-/**
- * The highlight of the tour target `name` in window coordinates: its topmost
- * element on screen, scrolled into view once it first appears; null while no
- * element of that name is on screen, as after its screen closed.
- */
 export function useTourTargetRect(name: string | null): TourTarget | null {
   const registry = useContext(TourRegistryContext);
   const [measured, setMeasured] = useState<{
@@ -83,24 +147,39 @@ export function useTourTargetRect(name: string | null): TourTarget | null {
     let revealed = false;
     const measure = async () => {
       const nodes = registry.nodes(name);
-      const first = nodes[0];
-      if (!revealed && first) {
+      if (!revealed && nodes[0]) {
         revealed = true;
-        revealInWindow(first);
+        if (isWeb && nodes[0] instanceof Element)
+          nodes[0].scrollIntoView({ block: "center", inline: "center" });
       }
       const rects = await Promise.all(nodes.map(measureInWindow));
       if (stopped) return;
-      const window = Dimensions.get("window");
-      const shown = firstOnScreen(rects, window);
-      const rect = shown && tourHighlight(shown, window);
-      setMeasured((current) =>
-        current?.name === name && sameRect(current.rect, rect)
-          ? current
-          : { name, rect },
+      const win = Dimensions.get("window");
+      const shown =
+        rects
+          .filter(
+            (r): r is TourTarget =>
+              r !== null &&
+              r.width > 0 &&
+              r.height > 0 &&
+              r.top < win.height &&
+              r.left < win.width &&
+              r.top + r.height > 0 &&
+              r.left + r.width > 0,
+          )
+          .sort((a, b) => a.top - b.top || a.left - b.left)[0] ?? null;
+      const rect = shown && {
+        top: Math.max(shown.top - HIGHLIGHT_PAD, HIGHLIGHT_PAD),
+        left: Math.max(shown.left - HIGHLIGHT_PAD, HIGHLIGHT_PAD),
+        width: Math.min(shown.width + HIGHLIGHT_PAD * 2, win.width - 16),
+        height: Math.min(shown.height + HIGHLIGHT_PAD * 2, win.height - 16),
+      };
+      setMeasured((cur) =>
+        cur?.name === name && sameRect(cur.rect, rect) ? cur : { name, rect },
       );
     };
     void measure();
-    const interval = setInterval(() => void measure(), TOUR_MEASURE_MS);
+    const interval = setInterval(() => void measure(), 150);
     return () => {
       stopped = true;
       clearInterval(interval);

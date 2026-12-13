@@ -1,4 +1,3 @@
-/** Both hold the same keys with `Object.is`-equal values. */
 export const shallowEqual = <T extends object>(a: T, b: T): boolean => {
   if (a === b) return true;
   let aCount = 0;
@@ -7,55 +6,36 @@ export const shallowEqual = <T extends object>(a: T, b: T): boolean => {
     if (!Object.is(a[key], b[key])) return false;
   }
   let bCount = 0;
-  for (const key in b) {
-    if (Object.hasOwn(b, key)) bCount += 1;
-  }
+  for (const key in b) if (Object.hasOwn(b, key)) bCount += 1;
   return aCount === bCount;
 };
 
-/** The same items in the same order. */
 export const sameItems = <T>(
   a: ReadonlyArray<T>,
   b: ReadonlyArray<T>,
 ): boolean =>
-  a === b ||
-  (a.length === b.length && a.every((item, index) => item === b[index]));
+  a === b || (a.length === b.length && a.every((item, i) => item === b[i]));
 
-/**
- * `next` with each row whose fields all equal those of the previous row with
- * its id replaced by that previous row, so memoized views of it stay put;
- * `previous` itself when no row changed. Rows hold only primitive fields.
- */
 export const keepUnchangedRows = <T extends { readonly id: string }>(
   previous: T[] | undefined,
   next: T[],
 ): T[] => {
   if (!previous) return next;
   if (sameItems(previous, next)) return previous;
-  const previousById = new Map<string, T>();
-  for (let i = 0; i < previous.length; i += 1) {
-    const row = previous[i]!;
-    previousById.set(row.id, row);
-  }
+  const previousById = new Map(previous.map((row) => [row.id, row]));
   let allSame = previous.length === next.length;
-  const shared = new Array<T>(next.length);
-  for (let i = 0; i < next.length; i += 1) {
-    const row = next[i]!;
+  const shared = next.map((row, i) => {
     const before = previousById.get(row.id);
     const chosen =
       before !== undefined && (before === row || shallowEqual(before, row))
         ? before
         : row;
-    shared[i] = chosen;
     if (allSame && previous[i] !== chosen) allSame = false;
-  }
+    return chosen;
+  });
   return allSame ? previous : shared;
 };
 
-/**
- * `next` with each list holding the same items as the previous list under its
- * key replaced by that list; `previous` itself when no list changed.
- */
 export const keepUnchangedLists = <K, T>(
   previous: ReadonlyMap<K, T[]> | undefined,
   next: Map<K, T[]>,
@@ -70,7 +50,6 @@ export const keepUnchangedLists = <K, T>(
   return changed ? next : previous;
 };
 
-/** `previous` when both sets hold the exact same primitive values, otherwise `next`. */
 export const keepUnchangedSet = <T>(
   previous: ReadonlySet<T> | undefined,
   next: Set<T>,
@@ -80,7 +59,6 @@ export const keepUnchangedSet = <T>(
   return previous;
 };
 
-/** `previous` when both maps hold the exact same keys and `Object.is`-equal values. */
 export const keepUnchangedMap = <K, V>(
   previous: ReadonlyMap<K, V> | undefined,
   next: Map<K, V>,

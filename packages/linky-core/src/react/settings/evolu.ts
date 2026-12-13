@@ -1,376 +1,176 @@
 import * as Evolu from "@evolu/common";
-import type { ProtocolQuotaError, SyncState } from "@evolu/common/local-first";
+import type { SyncState } from "@evolu/common/local-first";
 import { messageScopes, type LinkyStore } from "@linky-fit/linksync";
-import {
-  LinkyEvoluSchema,
-  syncStateQuotaErrors,
-  type LinkyEvolu,
-} from "@linky-fit/linksync/evolu";
-import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
+import * as le from "@linky-fit/linksync/evolu";
+import * as LR from "@linky-fit/linkstr-react";
 import { base64 } from "@scure/base";
 import { Effect } from "effect";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { reportAppLog } from "../../inspector/appLog";
-import {
-  getInspectorEmissionEnabled,
-  reportInspectorRows,
-} from "../../inspector/inspector";
-import {
-  evoluAtom,
-  evoluRelaySettingsAtom,
-  type OpenedEvolu,
-} from "../../state/session/evolu";
+import { getInspectorEmissionEnabled as inspOn } from "../../inspector/inspector";
+import * as se from "../../state/session/evolu";
 import { reportShardsSubscribed } from "../../state/session/evoluInspector";
-import {
-  evoluDatabaseInfoAtom,
-  evoluLastErrorAtom,
-  evoluServerProbesReadyAtom,
-  evoluServersAtom,
-  type EvoluError,
-  type EvoluServerStatus,
-} from "../../state/session/evoluSettings";
+import * as es from "../../state/session/evoluSettings";
 import type { JsonValue } from "../../types/json";
 import { decodeBase64Url } from "../../utils/base64";
 import { isRecord } from "../../utils/unknown";
+import { emitInspector, useSerialPasses } from "../helpers";
 
-const createQuery = Evolu.createQueryBuilder(LinkyEvoluSchema);
-
-const isJsonValue = (value: unknown): value is JsonValue => {
-  if (
-    value === null ||
-    typeof value === "string" ||
-    typeof value === "number" ||
-    typeof value === "boolean"
-  ) {
-    return true;
-  }
-  if (Array.isArray(value)) return value.every(isJsonValue);
-  if (!isRecord(value)) return false;
-  return Object.values(value).every(isJsonValue);
+type Row = Record<string, unknown>;
+type Cnt = { count: number };
+type StMap = Readonly<Record<string, es.EvoluServerStatus>>;
+type StEnt = readonly [string, es.EvoluServerStatus];
+const mkQ = Evolu.createQueryBuilder(le.LinkyEvoluSchema);
+const TABLES = Object.keys(le.LinkyEvoluSchema);
+const sql = Evolu.kyselySql;
+const CH = "evolu.sync" as const;
+const lo = (s: string) => s.toLowerCase();
+const appLog = (tag: string, summary: string, payload: unknown) =>
+  reportAppLog({ tag, summary, payload });
+const toJson = (v: unknown): JsonValue => {
+  if (v == null) return null;
+  if (typeof v === "string" || typeof v === "number" || typeof v === "boolean")
+    return v;
+  if (Array.isArray(v)) return v.map(toJson);
+  if (!isRecord(v)) return String(v);
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toJson(x)]));
 };
-
-const toJsonValue = (value: unknown): JsonValue => {
-  if (isJsonValue(value)) return value;
-  if (value === undefined) return null;
-  return String(value);
-};
-
-type EvoluQueryRow = Record<string, unknown>;
-
-const readCount = (rows: ReadonlyArray<EvoluQueryRow>): number | null => {
-  const count = rows[0]?.count;
-  return typeof count === "number" && Number.isFinite(count) && count >= 0
-    ? count
-    : null;
-};
-
-const toByteArray = (value: unknown): number[] => {
-  if (value instanceof Uint8Array) return Array.from(value);
-  const entries = Array.isArray(value)
-    ? value
-    : isRecord(value)
-      ? Object.values(value)
-      : [];
-  if (entries.some((entry) => typeof entry !== "number")) return [];
-  const out: number[] = [];
-  for (const entry of entries) {
-    if (typeof entry === "number") out.push(entry);
-  }
-  return out;
-};
-
-const toJsonRows = (
-  rows: ReadonlyArray<EvoluQueryRow>,
-): Record<string, JsonValue>[] =>
-  rows.flatMap((row) => {
-    const normalized: Record<string, JsonValue> = {};
-    for (const [key, value] of Object.entries(row)) {
-      normalized[key] = toJsonValue(value);
-    }
-    return [normalized];
-  });
-
-const SCHEMA_TABLES = Object.keys(LinkyEvoluSchema);
-
-export const rawQuery = <R extends Evolu.Row>(
-  subquery: ReturnType<typeof Evolu.kyselySql<R>>,
-  alias: string,
-) => createQuery((db) => db.selectFrom(subquery.as(alias)).selectAll());
-
-const createTableCountQuery = (table: string) =>
-  rawQuery(
-    Evolu.kyselySql<{
-      count: number;
-    }>`(select count(*) as count from ${Evolu.kyselySql.table(table)})`,
-    "counts",
+const toRows = (rs: readonly Row[]): Record<string, JsonValue>[] =>
+  rs.map((r) =>
+    Object.fromEntries(Object.entries(r).map(([k, v]) => [k, toJson(v)])),
   );
-
-const evoluHistoryCountQuery = rawQuery(
-  Evolu.kyselySql<{
-    count: number;
-  }>`(select count(*) as count from "evolu_history")`,
+const readCnt = (rs: readonly Row[]) => {
+  const c = rs[0]?.count;
+  return typeof c === "number" && Number.isFinite(c) && c >= 0 ? c : null;
+};
+const toBytes = (v: unknown): number[] => {
+  if (v instanceof Uint8Array) return [...v];
+  const xs = Array.isArray(v) ? v : isRecord(v) ? Object.values(v) : [];
+  return xs.every((x): x is number => typeof x === "number") ? xs : [];
+};
+const toB64 = (v: unknown) => base64.encode(Uint8Array.from(toBytes(v)));
+// Evolu HLC timestamp: first 6 of 16 bytes are big-endian 48-bit epoch ms.
+const tsDate = (v: unknown) => {
+  const a = toBytes(v);
+  const ms = a.length < 8 ? 0 : a.slice(0, 6).reduce((n, b) => n * 256 + b, 0);
+  if (!Number.isFinite(ms) || ms <= 0) return "";
+  const d = new Date(ms);
+  return isNaN(d.getTime()) ? "Invalid timestamp" : d.toLocaleString("cs-CZ");
+};
+export const rawQuery = <R extends Evolu.Row>(
+  sub: ReturnType<typeof Evolu.kyselySql<R>>,
+  alias: string,
+) => mkQ((db) => db.selectFrom(sub.as(alias)).selectAll());
+const histCntQ = rawQuery(
+  sql<Cnt>`(select count(*) as count from "evolu_history")`,
   "history",
 );
-
-const createTableSampleQuery = (table: string, limit: number) =>
-  rawQuery(
-    Evolu.kyselySql<Evolu.Row>`(select * from ${Evolu.kyselySql.table(table)} limit ${limit})`,
-    "rows",
-  );
-
-const createHistoryPageQuery = (limit: number, offset: number) =>
-  rawQuery(
-    Evolu.kyselySql<Evolu.Row>`(select * from "evolu_history" order by "timestamp" desc limit ${limit} offset ${offset})`,
-    "history",
-  );
-
-const probeWebSocketConnection = (
-  url: string,
-  timeoutMs = 2500,
-  signal?: AbortSignal,
-): Promise<boolean> => {
-  if (signal?.aborted) return Promise.resolve(false);
-
-  return new Promise<boolean>((resolve) => {
+const probeWs = (url: string, sig: AbortSignal) =>
+  new Promise<boolean>((res) => {
+    if (sig.aborted) return res(false);
     let ws: WebSocket | null = null;
-    let done = false;
-    let timer: ReturnType<typeof setTimeout> | undefined = undefined;
-
-    const finish = (ok: boolean) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", onAbort);
+    const fin = (ok: boolean) => {
+      clearTimeout(t);
+      sig.removeEventListener("abort", fail);
       try {
         ws?.close();
       } catch {
         // ignore
       }
-      resolve(ok);
+      res(ok);
     };
-
-    const onAbort = () => finish(false);
-    signal?.addEventListener("abort", onAbort, { once: true });
-
+    const fail = () => fin(false);
+    sig.addEventListener("abort", fail, { once: true });
+    const t = setTimeout(fail, 3500);
     try {
       ws = new WebSocket(url);
+      ws.onopen = () => fin(true);
+      ws.onerror = ws.onclose = fail;
     } catch {
-      finish(false);
-      return;
+      fail();
     }
-
-    timer = setTimeout(() => finish(false), timeoutMs);
-
-    ws.addEventListener("open", () => finish(true));
-    ws.addEventListener("error", () => finish(false));
-    ws.addEventListener("close", () => finish(false));
   });
+export const useOpenedEvolu = (): se.OpenedEvolu => {
+  const o = LR.useAtomValue(se.evoluAtom);
+  if (o === null) throw new Error("No Evolu database while signed out");
+  return o;
 };
-
-/** The signed-in session's database with the run it opened on. */
-export const useOpenedEvolu = (): OpenedEvolu => {
-  const opened = useAtomValue(evoluAtom);
-  if (opened === null) throw new Error("No Evolu database while signed out");
-  return opened;
-};
-
-/** The signed-in session's database; only the authenticated shell renders this. */
-export const useLinkyEvolu = (): LinkyEvolu => useOpenedEvolu().evolu;
-
+export const useLinkyEvolu = () => useOpenedEvolu().evolu;
 export const forgetChatShards = async (store: LinkyStore) => {
-  let forgotten;
+  const fx = Effect.forEach(messageScopes, (sc) =>
+    Effect.map(store.forget(sc), (sh) =>
+      sh.map((s) => ({ ...s, owner: store.shardOwner(sc, s.index).id })),
+    ),
+  );
+  let out;
   try {
-    forgotten = (
-      await Effect.runPromise(
-        Effect.forEach(messageScopes, (scope) =>
-          Effect.map(store.forget(scope), (shards) =>
-            shards.map((shard) => ({
-              ...shard,
-              owner: store.shardOwner(scope, shard.index).id,
-            })),
-          ),
-        ),
-      )
-    ).flat();
-  } catch (error: unknown) {
-    if (getInspectorEmissionEnabled()) {
-      reportAppLog({
-        tag: "evolu.shardsForgetFailed",
-        summary: "Could not forget old chat shards locally",
-        payload: {
-          error: error instanceof Error ? error.message : String(error),
-        },
-      });
-    }
-    throw error;
+    out = (await Effect.runPromise(fx)).flat();
+  } catch (e: unknown) {
+    const error = e instanceof Error ? e.message : String(e);
+    if (inspOn())
+      appLog(
+        "evolu.shardsForgetFailed",
+        "Could not forget old chat shards locally",
+        { error },
+      );
+    throw e;
   }
-  if (getInspectorEmissionEnabled()) {
-    reportInspectorRows([
-      {
-        at: Date.now(),
-        channel: "evolu.sync",
-        tag: "ShardsForgotten",
-        summary: `Forgot ${forgotten.length} old chat shards locally`,
-        links: { owner: forgotten.map(({ owner }) => owner) },
-        payload: forgotten,
-      },
-    ]);
+  if (inspOn()) {
+    const summary = `Forgot ${out.length} old chat shards locally`;
+    const links = { owner: out.map((s) => s.owner) };
+    emitInspector({
+      channel: CH,
+      tag: "ShardsForgotten",
+      summary,
+      links,
+      payload: out,
+    });
     reportShardsSubscribed(
       "forget",
-      (await Effect.runPromise(store.syncOwners())).map((owner) => owner.id),
+      (await Effect.runPromise(store.syncOwners())).map((o) => o.id),
     );
   }
-  return forgotten;
+  return out;
 };
-
-/** A relay's refusal to store more for one of the database's owners, from Evolu's sync state. */
-const quotaError = (
-  state: SyncState | null,
-  name: string,
-): ProtocolQuotaError | null =>
-  syncStateQuotaErrors(state, name)[0]?.error ?? null;
-
-/** Asks Evolu to resend every owner currently blocked on a relay quota error, without reloading. */
-export const retryQuotaSync = (
-  evolu: LinkyEvolu,
-  state: SyncState | null,
-): ReadonlyArray<Evolu.OwnerId> => {
-  const owners = [
-    ...new Set(
-      syncStateQuotaErrors(state, evolu.name).map(({ ownerId }) => ownerId),
-    ),
+export const retryQuotaSync = (ev: le.LinkyEvolu, st: SyncState | null) => {
+  const ids = [
+    ...new Set(le.syncStateQuotaErrors(st, ev.name).map((e) => e.ownerId)),
   ];
-  for (const ownerId of owners) evolu.requestSync(ownerId);
-  return owners;
+  ids.forEach((id) => ev.requestSync(id));
+  return ids;
 };
-
-/** Keeps `evoluLastErrorAtom` current and reports each error; mounted once by the shell. */
-export const useEvoluLastError = (opts?: {
-  logToConsole?: boolean;
-}): EvoluError | null => {
-  const logToConsole = opts?.logToConsole ?? false;
-  const { evolu, run } = useOpenedEvolu();
-  const [lastError, setLastError] = useAtom(evoluLastErrorAtom);
-
+export const useEvoluLastError = (opts?: { logToConsole?: boolean }) => {
+  const log = opts?.logToConsole ?? false;
+  const { evolu: ev, run } = useOpenedEvolu();
+  const [lastErr, setLastErr] = LR.useAtom(es.evoluLastErrorAtom);
   useEffect(() => {
     const { evoluError, syncState } = run.deps;
-    let last: EvoluError | null = null;
-    const update = () => {
-      const err = evoluError.get() ?? quotaError(syncState.get(), evolu.name);
+    let last: es.EvoluError | null = null;
+    const upd = () => {
+      const err =
+        evoluError.get() ??
+        le.syncStateQuotaErrors(syncState.get(), ev.name)[0]?.error ??
+        null;
       if (err === last) return;
       last = err;
-      setLastError(err);
+      setLastErr(err);
       if (!err) return;
-      if (logToConsole) console.log("[linky][evolu] error", err.type);
-      if (getInspectorEmissionEnabled()) {
-        reportInspectorRows([
-          {
-            at: Date.now(),
-            channel: "evolu.sync",
-            tag: "EvoluError",
-            summary: `Evolu reported ${err.type}`,
-            links: "ownerId" in err ? { owner: err.ownerId } : {},
-            payload: { type: err.type },
-          },
-        ]);
-      }
+      if (log) console.log("[linky][evolu] error", err.type);
+      const links = "ownerId" in err ? { owner: err.ownerId } : {};
+      emitInspector({
+        channel: CH,
+        tag: "EvoluError",
+        summary: `Evolu reported ${err.type}`,
+        links,
+        payload: { type: err.type },
+      });
     };
-    update();
-    const unsubscribes = [
-      evoluError.subscribe(update),
-      syncState.subscribe(update),
-    ];
-    return () => {
-      for (const unsubscribe of unsubscribes) unsubscribe();
-    };
-  }, [evolu, run, logToConsole, setLastError]);
-
-  return lastError;
+    upd();
+    const u = [evoluError.subscribe(upd), syncState.subscribe(upd)];
+    return () => u.forEach((f) => f());
+  }, [ev, log, run, setLastErr]);
+  return lastErr;
 };
-
-/** Where the database file size cannot be read. */
-const noDatabaseBytes = (): Promise<number> => Promise.resolve(0);
-
-const getEvoluDatabaseInfo = async (
-  evolu: LinkyEvolu,
-  isCurrent: () => boolean,
-  readDatabaseBytes: (evolu: LinkyEvolu) => Promise<number>,
-): Promise<{
-  bytes: number;
-  tableCounts: Record<string, number | null>;
-  historyCount: number | null;
-}> => {
-  const dbBytesPromise = readDatabaseBytes(evolu);
-
-  const tableCountsPromise = (async () => {
-    const out: Record<string, number | null> = {};
-    for (const table of SCHEMA_TABLES) {
-      if (!isCurrent()) break;
-      try {
-        const rows = await evolu.loadQuery(createTableCountQuery(table));
-        out[table] = readCount(rows);
-      } catch {
-        out[table] = null;
-      }
-    }
-    return out;
-  })();
-
-  // Count history entries (time travel mutations)
-  const historyCountPromise = (async () => {
-    try {
-      const rows = await evolu.loadQuery(evoluHistoryCountQuery);
-      return readCount(rows);
-    } catch {
-      return null;
-    }
-  })();
-
-  const [bytes, tableCounts, historyCount] = await Promise.all([
-    dbBytesPromise,
-    tableCountsPromise,
-    historyCountPromise,
-  ]);
-
-  return { bytes, tableCounts, historyCount };
-};
-
-const uint8ArrayToBase64 = (bytes: unknown): string =>
-  base64.encode(Uint8Array.from(toByteArray(bytes)));
-
-const timestampToMs = (timestampBytes: unknown): number | null => {
-  const arr = toByteArray(timestampBytes);
-  if (arr.length < 8) return null;
-
-  try {
-    let millis = 0;
-    for (let i = 0; i < 6; i++) {
-      millis = millis * 256 + arr[i];
-    }
-    return Number.isFinite(millis) && millis > 0 ? millis : null;
-  } catch {
-    return null;
-  }
-};
-
-// Helper to convert timestamp bytes to readable date
-// Evolu timestamp format: 16 bytes, hybrid logical clock (HLC)
-// First 8 bytes: [millis (48 bits) + counter (16 bits)] in big-endian
-// Reference: https://evolu.dev/docs/how-evolu-works
-const timestampToDate = (timestampBytes: unknown): string => {
-  const millis = timestampToMs(timestampBytes);
-  if (millis === null) return "";
-  try {
-    const date = new Date(millis);
-    if (isNaN(date.getTime())) return "Invalid timestamp";
-    return date.toLocaleString("cs-CZ");
-  } catch (err) {
-    console.error("Timestamp conversion error:", err);
-    return "Invalid timestamp";
-  }
-};
-
-/** Row shape returned by loadEvoluHistoryData. */
 export interface EvoluHistoryRow {
   table: string;
   column: string;
@@ -379,317 +179,166 @@ export interface EvoluHistoryRow {
   timestamp: string;
   [key: string]: JsonValue;
 }
-
-export const subscribeEvoluHistoryMutationVersion = (
-  evolu: LinkyEvolu,
-  listener: () => void,
-): (() => void) => evolu.subscribeQuery(evoluHistoryCountQuery)(listener);
-
-export const loadEvoluHistoryData = async (
-  evolu: LinkyEvolu,
+export const loadEvoluHistoryData = (
+  ev: le.LinkyEvolu,
   limit = 100,
   offset = 0,
 ): Promise<EvoluHistoryRow[]> => {
-  try {
-    const rows = await evolu.loadQuery(createHistoryPageQuery(limit, offset));
-    const rawRows = toJsonRows(rows);
-    const formattedRows: EvoluHistoryRow[] = rawRows.map((row) => ({
-      ...row,
-      table: String(row.table ?? ""),
-      column: String(row.column ?? ""),
-      ownerId: uint8ArrayToBase64(row.ownerId),
-      id: uint8ArrayToBase64(row.id),
-      value: toJsonValue(row.value),
-      timestamp: timestampToDate(row.timestamp),
-    }));
-    return formattedRows;
-  } catch (err) {
-    console.error("Failed to load evolu_history:", err);
-    return [];
-  }
-};
-
-export const loadEvoluCurrentData = async (
-  evolu: LinkyEvolu,
-): Promise<Record<string, Record<string, JsonValue>[]>> => {
-  const result: Record<string, Record<string, JsonValue>[]> = {};
-
-  for (const table of SCHEMA_TABLES) {
-    try {
-      const rows = await evolu.loadQuery(createTableSampleQuery(table, 100));
-      result[table] = toJsonRows(rows);
-    } catch {
-      result[table] = [];
-    }
-  }
-
-  return result;
-};
-
-export const useEvoluDatabaseInfoState = (opts?: {
-  enabled?: boolean;
-  onError?: (err: unknown) => void;
-  /** The database file's size on this platform; 0 where it cannot be read. */
-  readDatabaseBytes?: (evolu: LinkyEvolu) => Promise<number>;
-}) => {
-  const enabled = opts?.enabled ?? true;
-  const onError = opts?.onError;
-  const readDatabaseBytes = opts?.readDatabaseBytes ?? noDatabaseBytes;
-  const evolu = useLinkyEvolu();
-
-  const [info, setInfo] = useAtom(evoluDatabaseInfoAtom);
-  const [isBusy, setIsBusy] = useState(false);
-  const refreshing = useRef(false);
-  const refreshRequested = useRef(false);
-  const refreshGeneration = useRef(0);
-
-  const refresh = useCallback(async () => {
-    if (!enabled) return;
-    refreshRequested.current = true;
-    if (refreshing.current) return;
-    refreshing.current = true;
-    const generation = ++refreshGeneration.current;
-    setIsBusy(true);
-    try {
-      do {
-        refreshRequested.current = false;
-        const next = await getEvoluDatabaseInfo(
-          evolu,
-          () => generation === refreshGeneration.current,
-          readDatabaseBytes,
-        );
-        if (generation !== refreshGeneration.current) return;
-        setInfo({ ...next, updatedAtMs: Date.now() });
-      } while (refreshRequested.current);
-    } catch (err) {
-      if (generation === refreshGeneration.current) onError?.(err);
-    } finally {
-      if (generation === refreshGeneration.current) {
-        refreshing.current = false;
-        setIsBusy(false);
-      }
-    }
-  }, [enabled, evolu, onError, readDatabaseBytes, setInfo]);
-
-  useEffect(() => {
-    if (!enabled) return;
-    const cancelRefresh = () => {
-      refreshGeneration.current += 1;
-      refreshing.current = false;
-      refreshRequested.current = false;
-      setIsBusy(false);
-    };
-    const unsubscribe = subscribeEvoluHistoryMutationVersion(evolu, () => {
-      void refresh();
-    });
-    void refresh();
-    return () => {
-      unsubscribe();
-      cancelRefresh();
-    };
-  }, [enabled, evolu, refresh]);
-
-  return {
-    info,
-    isBusy,
-    refresh,
-  } as const;
-};
-
-/** The device's Evolu relays and their last probe, with the edits Settings makes. */
-export const useEvoluServers = () => {
-  const evoluRelaySettings = useAtomValue(evoluRelaySettingsAtom);
-  const [servers, setServers] = useAtom(evoluServersAtom);
-  const canRunNetworkWork = useAtomValue(evoluServerProbesReadyAtom);
-
-  const disabledLower = useMemo(() => {
-    const s = new Set<string>();
-    for (const u of servers.disabledUrls) s.add(u.toLowerCase());
-    return s;
-  }, [servers.disabledUrls]);
-
-  const isOffline = useCallback(
-    (url: string): boolean => disabledLower.has(url.toLowerCase()),
-    [disabledLower],
-  );
-
-  const activeUrls = useMemo(
-    () => servers.configuredUrls.filter((u) => !isOffline(u)),
-    [isOffline, servers.configuredUrls],
-  );
-
-  const changeServers = useCallback(
-    (apply: () => void) => {
-      apply();
-      setServers((current) => ({
-        ...current,
-        configuredUrls: [...evoluRelaySettings.configuredUrls()],
-        disabledUrls: [...evoluRelaySettings.disabledUrls()],
-        reloadRequired: true,
-      }));
+  const s = sql<Evolu.Row>`(select * from "evolu_history" order by "timestamp" desc limit ${limit} offset ${offset})`;
+  const mapR = (r: Record<string, JsonValue>): EvoluHistoryRow => ({
+    ...r,
+    table: String(r.table ?? ""),
+    column: String(r.column ?? ""),
+    ownerId: toB64(r.ownerId),
+    id: toB64(r.id),
+    value: r.value,
+    timestamp: tsDate(r.timestamp),
+  });
+  return ev.loadQuery(rawQuery(s, "history")).then(
+    (rs) => toRows(rs).map(mapR),
+    (e) => {
+      console.error("Failed to load evolu_history:", e);
+      return [];
     },
-    [evoluRelaySettings, setServers],
   );
-
-  const setServerUrls = useCallback(
-    (nextUrls: string[]) =>
-      changeServers(() => {
-        evoluRelaySettings.setUrls(nextUrls);
-        if (getInspectorEmissionEnabled()) {
-          reportAppLog({
-            tag: "evolu.serversChanged",
-            summary: "Updated Evolu servers; reload required",
-            payload: {
-              configuredUrls: evoluRelaySettings.configuredUrls(),
-              activeUrls: evoluRelaySettings.activeUrls(),
-            },
-          });
-        }
-      }),
-    [changeServers, evoluRelaySettings],
-  );
-
-  const setServerOffline = useCallback(
-    (url: string, offline: boolean) =>
-      changeServers(() => evoluRelaySettings.setDisabled(url, offline)),
-    [changeServers, evoluRelaySettings],
-  );
-
-  const effectiveStatusByUrl = useMemo(() => {
-    if (canRunNetworkWork) return servers.statusByUrl;
-
-    const next = { ...servers.statusByUrl };
-    for (const url of activeUrls) {
-      next[url] = "disconnected";
+};
+export const loadEvoluCurrentData = async (ev: le.LinkyEvolu) => {
+  const out: Record<string, Record<string, JsonValue>[]> = {};
+  for (const t of TABLES) {
+    const s = sql<Evolu.Row>`(select * from ${sql.table(t)} limit ${100})`;
+    out[t] = await ev.loadQuery(rawQuery(s, "rows")).then(toRows, () => []);
+  }
+  return out;
+};
+export const useEvoluDatabaseInfoState = (opts?: { enabled?: boolean }) => {
+  const on = opts?.enabled ?? true;
+  const ev = useLinkyEvolu();
+  const setInfo = LR.useAtomSet(es.evoluDatabaseInfoAtom);
+  const refresh = useSerialPasses(on ? ev : null, async (e, stop) => {
+    const histP = e.loadQuery(histCntQ).then(readCnt, () => null);
+    const tableCounts: Record<string, number | null> = {};
+    for (const t of TABLES) {
+      if (stop()) break;
+      const s = sql<Cnt>`(select count(*) as count from ${sql.table(t)})`;
+      tableCounts[t] = await e
+        .loadQuery(rawQuery(s, "c"))
+        .then(readCnt, () => null);
     }
-    return next;
-  }, [activeUrls, canRunNetworkWork, servers.statusByUrl]);
-
+    const historyCount = await histP;
+    if (!stop())
+      setInfo({ bytes: 0, tableCounts, historyCount, updatedAtMs: Date.now() });
+    return null;
+  });
+  useEffect(
+    () => (on ? ev.subscribeQuery(histCntQ)(refresh) : undefined),
+    [ev, on, refresh],
+  );
+};
+export const useEvoluServers = () => {
+  const cfg = LR.useAtomValue(se.evoluRelaySettingsAtom);
+  const [sv, setSv] = LR.useAtom(es.evoluServersAtom);
+  const ready = LR.useAtomValue(es.evoluServerProbesReadyAtom);
+  const activeUrls = useMemo(() => {
+    const off = new Set(sv.disabledUrls.map(lo));
+    return sv.configuredUrls.filter((u) => !off.has(lo(u)));
+  }, [sv.configuredUrls, sv.disabledUrls]);
+  const sync = (fn: () => void) => {
+    fn();
+    setSv((c) => ({
+      ...c,
+      configuredUrls: [...cfg.configuredUrls()],
+      disabledUrls: [...cfg.disabledUrls()],
+      reloadRequired: true,
+    }));
+  };
+  const off = activeUrls.map((u) => [u, "disconnected" as const]);
   return {
-    configuredUrls: servers.configuredUrls,
+    configuredUrls: sv.configuredUrls,
     activeUrls,
-    statusByUrl: effectiveStatusByUrl,
-    reloadRequired: servers.reloadRequired,
-    setServerUrls,
-    isOffline,
-    isRecommended: evoluRelaySettings.isRecommended,
-    setServerOffline,
+    statusByUrl: ready
+      ? sv.statusByUrl
+      : { ...sv.statusByUrl, ...Object.fromEntries(off) },
+    reloadRequired: sv.reloadRequired,
+    isOffline: (u: string) => sv.disabledUrls.some((d) => lo(d) === lo(u)),
+    isRecommended: cfg.isRecommended,
+    setServerOffline: (u: string, b: boolean) =>
+      sync(() => cfg.setDisabled(u, b)),
+    setServerUrls: (next: string[]) =>
+      sync(() => {
+        cfg.setUrls(next);
+        const p = {
+          configuredUrls: cfg.configuredUrls(),
+          activeUrls: cfg.activeUrls(),
+        };
+        if (inspOn())
+          appLog(
+            "evolu.serversChanged",
+            "Updated Evolu servers; reload required",
+            p,
+          );
+      }),
   } as const;
 };
-
-/** Probes the active Evolu relays every 15 s while `enabled` is true. */
 export const useEvoluServerProbes = (opts: {
   enabled?: boolean;
-  probeIntervalMs?: number;
-  probeTimeoutMs?: number;
-  /** The device may do network work now; until then active relays show disconnected. */
   canRunNetworkWork: boolean;
-}): void => {
-  const enabled = opts.enabled ?? true;
-  const probeIntervalMs = opts.probeIntervalMs ?? 15000;
-  const probeTimeoutMs = opts.probeTimeoutMs ?? 3500;
-  const { canRunNetworkWork } = opts;
+}) => {
+  const { enabled = true, canRunNetworkWork: net } = opts;
   const { activeUrls } = useEvoluServers();
-  const setServers = useAtomSet(evoluServersAtom);
-  const setProbesReady = useAtomSet(evoluServerProbesReadyAtom);
-
+  const setSv = LR.useAtomSet(es.evoluServersAtom);
+  const setReady = LR.useAtomSet(es.evoluServerProbesReadyAtom);
+  useEffect(() => setReady(net), [net, setReady]);
   useEffect(() => {
-    setProbesReady(canRunNetworkWork);
-  }, [canRunNetworkWork, setProbesReady]);
-
-  useEffect(() => {
-    if (!enabled) return;
-    if (activeUrls.length === 0) return;
-    if (!canRunNetworkWork) return;
-
-    const controller = new AbortController();
-    const setStatusByUrl = (
-      update: (
-        prev: Readonly<Record<string, EvoluServerStatus>>,
-      ) => Readonly<Record<string, EvoluServerStatus>>,
-    ) =>
-      setServers((current) => {
-        const statusByUrl = update(current.statusByUrl);
-        return statusByUrl === current.statusByUrl
-          ? current
-          : { ...current, statusByUrl };
+    if (!enabled || !activeUrls.length || !net) return;
+    const ac = new AbortController();
+    const apply = (fn: (st: StMap) => readonly StEnt[]) =>
+      setSv((c) => {
+        const d = fn(c.statusByUrl).filter(([u, s]) => c.statusByUrl[u] !== s);
+        return d.length
+          ? {
+              ...c,
+              statusByUrl: { ...c.statusByUrl, ...Object.fromEntries(d) },
+            }
+          : c;
       });
-
-    let firstProbe = true;
+    let first = true;
     const run = async () => {
-      const markAllChecking = firstProbe;
-      firstProbe = false;
-      // Show "checking" on the first probe after enabling so reopening settings
-      // never displays a stale status from earlier; steady-state polls keep the
-      // last status so unchanged relays don't re-render.
-      setStatusByUrl((prev) => {
-        const toMark = markAllChecking
-          ? activeUrls.filter((url) => prev[url] !== "checking")
-          : activeUrls.filter((url) => prev[url] === undefined);
-        if (toMark.length === 0) return prev;
-        const next = { ...prev };
-        for (const url of toMark) next[url] = "checking";
-        return next;
-      });
-
-      const results = await Promise.all(
-        activeUrls.map(async (url) => {
-          const ok = await probeWebSocketConnection(
-            url,
-            probeTimeoutMs,
-            controller.signal,
-          );
-          return [url, ok] as const;
-        }),
+      const all = first;
+      first = false;
+      apply((st) =>
+        activeUrls
+          .filter((u) => all || st[u] === undefined)
+          .map((u) => [u, "checking"]),
       );
-
-      if (controller.signal.aborted) return;
-      setStatusByUrl((prev) => {
-        const changed = results.filter(
-          ([url, ok]) => prev[url] !== (ok ? "connected" : "disconnected"),
-        );
-        if (changed.length === 0) return prev;
-        const next = { ...prev };
-        for (const [url, ok] of changed)
-          next[url] = ok ? "connected" : "disconnected";
-        return next;
-      });
+      const probe = async (u: string): Promise<StEnt> => [
+        u,
+        (await probeWs(u, ac.signal)) ? "connected" : "disconnected",
+      ];
+      const res = await Promise.all(activeUrls.map(probe));
+      if (!ac.signal.aborted) apply(() => res);
     };
-
     void run();
-    const intervalId = setInterval(run, probeIntervalMs);
+    const id = setInterval(run, 15000);
     return () => {
-      controller.abort();
-      clearInterval(intervalId);
+      ac.abort();
+      clearInterval(id);
     };
-  }, [
-    activeUrls,
-    canRunNetworkWork,
-    enabled,
-    probeIntervalMs,
-    probeTimeoutMs,
-    setServers,
-  ]);
+  }, [activeUrls, enabled, net, setSv]);
 };
-
-const normalizeHistoryOwnerId = (value: string): string => {
-  const bytes = decodeBase64Url(value);
-  return bytes?.length ? base64.encode(bytes) : value.trim();
+const normId = (v: string) => {
+  const b = decodeBase64Url(v);
+  return b?.length ? base64.encode(b) : v.trim();
 };
-
-/** The history rows of the owners the device syncs, whose ids may be written in either base64 alphabet. */
 export const historyRowsOfOwners = (
-  rows: ReadonlyArray<EvoluHistoryRow>,
-  syncOwnerIds: ReadonlyArray<string>,
-): ReadonlyArray<EvoluHistoryRow> => {
-  const allowed = new Set<string>();
-  for (const ownerId of syncOwnerIds.map((id) => id.trim()).filter(Boolean)) {
-    allowed.add(ownerId);
-    allowed.add(normalizeHistoryOwnerId(ownerId));
-  }
-  if (allowed.size === 0) return [];
-  return rows.filter((row) => {
-    const ownerId = typeof row.ownerId === "string" ? row.ownerId : "";
-    return allowed.has(normalizeHistoryOwnerId(ownerId) || ownerId.trim());
-  });
+  rows: readonly EvoluHistoryRow[],
+  ids: readonly string[],
+) => {
+  const ok = new Set(
+    ids.flatMap((x) => (x.trim() ? [x.trim(), normId(x)] : [])),
+  );
+  return ok.size
+    ? rows.filter(
+        (r) => typeof r.ownerId === "string" && ok.has(normId(r.ownerId)),
+      )
+    : [];
 };

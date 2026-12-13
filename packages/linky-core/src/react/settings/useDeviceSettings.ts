@@ -1,71 +1,52 @@
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
-import React from "react";
+import { useCallback, useEffect } from "react";
+import { reportAppLog } from "../../inspector/appLog";
+import { runWrite } from "../../lib/storeWrite";
+import { seenReceiptsEnabledAtSecAtom } from "../../state/shell/devicePrefs";
+import * as dp from "../../state/shell/displayPrefs";
 import type { DisplayCurrency } from "../../utils/displayAmounts";
 import { nowSeconds } from "../../utils/time";
-import { seenReceiptsEnabledAtSecAtom } from "../../state/shell/devicePrefs";
-import {
-  allowedDisplayCurrenciesAtom,
-  displayPrefsAtom,
-} from "../../state/shell/displayPrefs";
-import { useAllowedDisplayCurrencies } from "./useAllowedDisplayCurrencies";
+import { useSettingsRepository } from "../useLinksync";
 
-/** The display currency, the currencies Settings enables and the keypad's decimal input. */
 export const useDisplaySettings = () => {
-  const [{ decimalAmountInputEnabled, displayCurrency }, setPrefs] =
-    useAtom(displayPrefsAtom);
-  const allowed = useAllowedDisplayCurrencies();
-  const allowedDisplayCurrencies = allowed.allowedDisplayCurrencies;
-  const setDisplayCurrency = React.useCallback(
-    (currency: DisplayCurrency) => {
-      if (!allowedDisplayCurrencies.includes(currency)) return;
-      setPrefs((prefs) => ({ ...prefs, displayCurrency: currency }));
+  const [{ decimalAmountInputEnabled, displayCurrency }, setPrefs] = useAtom(
+    dp.displayPrefsAtom,
+  );
+  const repo = useSettingsRepository();
+  const setAllowedDisplayCurrencies = useCallback(
+    (next: DisplayCurrency[]) => {
+      reportAppLog({
+        tag: "settings.displayCurrencies",
+        summary: `Display currencies set to ${next.join(", ")}`,
+        payload: { displayCurrencies: next },
+      });
+      return runWrite(repo.set("displayCurrencies", next));
     },
-    [allowedDisplayCurrencies, setPrefs],
+    [repo],
   );
-  const toggleDecimalAmountInput = React.useCallback(
-    () =>
-      setPrefs((prefs) => ({
-        ...prefs,
-        decimalAmountInputEnabled: !prefs.decimalAmountInputEnabled,
-      })),
-    [setPrefs],
-  );
+  const toggleDecimalAmountInput = () =>
+    setPrefs((p) => ({
+      ...p,
+      decimalAmountInputEnabled: !p.decimalAmountInputEnabled,
+    }));
   return {
-    ...allowed,
     decimalAmountInputEnabled,
     displayCurrency,
-    setDisplayCurrency,
+    setAllowedDisplayCurrencies,
     toggleDecimalAmountInput,
   };
 };
-
-/**
- * Keeps the display currency among the enabled ones when Settings or another
- * device disables it. Mounted once by the shell.
- */
-export const useDisplayCurrencyGuard = (): void => {
-  const allowedDisplayCurrencies = useAtomValue(allowedDisplayCurrenciesAtom);
-  const [{ displayCurrency }, setPrefs] = useAtom(displayPrefsAtom);
-  React.useEffect(() => {
-    if (allowedDisplayCurrencies.includes(displayCurrency)) return;
-    setPrefs((prefs) => ({
-      ...prefs,
-      displayCurrency: allowedDisplayCurrencies[0] ?? "sat",
-    }));
-  }, [allowedDisplayCurrencies, displayCurrency, setPrefs]);
+export const useDisplayCurrencyGuard = () => {
+  const allowed = useAtomValue(dp.allowedDisplayCurrenciesAtom);
+  const [{ displayCurrency }, setPrefs] = useAtom(dp.displayPrefsAtom);
+  useEffect(() => {
+    if (!allowed.includes(displayCurrency))
+      setPrefs((p) => ({ ...p, displayCurrency: allowed[0] ?? "sat" }));
+  }, [allowed, displayCurrency, setPrefs]);
 };
-
 export const useSeenReceiptsSetting = () => {
-  const [enabledAtSec, setEnabledAtSec] = useAtom(seenReceiptsEnabledAtSecAtom);
-  // Enabling records the baseline: only messages newer than it are ever
-  // reported as seen, so pre-enable history stays unreported.
-  const toggleSendReadReceipts = React.useCallback(
-    () =>
-      setEnabledAtSec((current) => (current === null ? nowSeconds() : null)),
-    [setEnabledAtSec],
-  );
-  return {
-    sendReadReceiptsEnabled: enabledAtSec !== null,
-    toggleSendReadReceipts,
-  };
+  const [at, setAt] = useAtom(seenReceiptsEnabledAtSecAtom);
+  const toggleSendReadReceipts = () =>
+    setAt((c) => (c === null ? nowSeconds() : null));
+  return { sendReadReceiptsEnabled: at !== null, toggleSendReadReceipts };
 };

@@ -1,111 +1,81 @@
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
-import React from "react";
-import { useEvoluServers } from "./evolu";
-import {
-  evoluClearArm,
-  evoluDatabaseInfoAtom,
-  evoluLastErrorAtom,
-  evoluStorageCommandsAtom,
-  evoluWipeBusyAtom,
-  newEvoluServerUrlAtom,
-} from "../../state/session/evoluSettings";
+import * as es from "../../state/session/evoluSettings";
 import { usePushToast, useSetStatus, useTranslation } from "../shell";
-import {
-  useAppOwnerId,
-  useShardRotation,
-  useShardSummaries,
-  useSyncOwnerIds,
-} from "../useLinksync";
+import * as ls from "../useLinksync";
+import { useEvoluServers } from "./evolu";
 
 export const useEvoluErrorType = () =>
-  useAtomValue(evoluLastErrorAtom)?.type ?? null;
-
-/** The Evolu relay list changed since the app started. */
+  useAtomValue(es.evoluLastErrorAtom)?.type ?? null;
 export const useEvoluReloadRequired = () => useEvoluServers().reloadRequired;
-
-/** The user's two-tap reset of the local database. */
-export const useClearEvoluDatabase = () => {
-  const armed = useAtomValue(evoluClearArm.valueAtom) !== null;
-  const arm = useAtomValue(evoluClearArm.commandsAtom);
-  const commands = useAtomValue(evoluStorageCommandsAtom);
-  const { configuredUrls, isOffline } = useEvoluServers();
-  const hasNoBackup = configuredUrls.every(isOffline);
-  const pushToast = usePushToast();
+export const useEvoluSettings = () => {
+  const sv = useEvoluServers();
+  const err = useAtomValue(es.evoluLastErrorAtom);
+  const info = useAtomValue(es.evoluDatabaseInfoAtom);
+  const rot = ls.useShardRotation();
+  const [newEvoluServerUrl, setNewEvoluServerUrl] = useAtom(
+    es.newEvoluServerUrlAtom,
+  );
+  const armed = useAtomValue(es.evoluClearArm.valueAtom) !== null;
+  const arm = useAtomValue(es.evoluClearArm.commandsAtom);
+  const cmds = useAtomValue(es.evoluStorageCommandsAtom);
+  const toast = usePushToast();
   const { t } = useTranslation();
-  const requestClearDatabase = React.useCallback(() => {
-    if (!armed) {
-      arm.arm(true);
-      pushToast(
-        hasNoBackup
-          ? `${t("evoluNoBackupWarning")} ${t("deleteArmedHint")}`
-          : t("deleteArmedHint"),
-      );
-      return;
+  const requestClearDatabase = () => {
+    if (armed) {
+      arm.disarm();
+      return void cmds?.read().wipeEvoluStorage();
     }
-    arm.disarm();
-    void commands?.read().wipeEvoluStorage();
-  }, [arm, armed, commands, hasNoBackup, pushToast, t]);
+    arm.arm(true);
+    const noBak = sv.configuredUrls.every(sv.isOffline);
+    toast(
+      noBak
+        ? `${t("evoluNoBackupWarning")} ${t("deleteArmedHint")}`
+        : t("deleteArmedHint"),
+    );
+  };
   return {
     clearDatabaseArmed: armed,
-    evoluWipeStorageIsBusy: useAtomValue(evoluWipeBusyAtom),
-    requestClearDatabase,
-  };
-};
-
-/** Everything the Evolu settings pages show and change. */
-export const useEvoluSettings = () => {
-  const servers = useEvoluServers();
-  const error = useAtomValue(evoluLastErrorAtom);
-  const info = useAtomValue(evoluDatabaseInfoAtom);
-  const shardRotation = useShardRotation();
-  const [newEvoluServerUrl, setNewEvoluServerUrl] = useAtom(
-    newEvoluServerUrlAtom,
-  );
-  return {
-    ...useClearEvoluDatabase(),
-    evoluDatabaseBytes: info.bytes,
-    evoluErrorType: error?.type ?? null,
-    evoluHasError: error !== null,
+    evoluErrorType: err?.type ?? null,
+    evoluHasError: err !== null,
     evoluHistoryCount: info.historyCount,
-    evoluServerStatusByUrl: servers.statusByUrl,
-    evoluServerUrls: servers.configuredUrls,
-    evoluServersReloadRequired: servers.reloadRequired,
-    evoluShards: useShardSummaries(),
-    evoluSyncOwnerIds: useSyncOwnerIds(),
+    evoluServerStatusByUrl: sv.statusByUrl,
+    evoluServerUrls: sv.configuredUrls,
+    evoluShards: ls.useShardSummaries(),
+    evoluSyncOwnerIds: ls.useSyncOwnerIds(),
     evoluTableCounts: info.tableCounts,
-    isEvoluServerOffline: servers.isOffline,
-    isEvoluServerRecommended: servers.isRecommended,
+    evoluWipeStorageIsBusy: useAtomValue(es.evoluWipeBusyAtom),
+    isEvoluServerOffline: sv.isOffline,
+    isEvoluServerRecommended: sv.isRecommended,
     newEvoluServerUrl,
-    requestRotateShard: shardRotation.rotate,
-    rotatingShardScope: shardRotation.busyScope,
-    saveEvoluServerUrls: servers.setServerUrls,
-    setEvoluServerOffline: servers.setServerOffline,
+    requestClearDatabase,
+    requestRotateShard: rot.rotate,
+    rotatingShardScope: rot.busyScope,
+    saveEvoluServerUrls: sv.setServerUrls,
+    setEvoluServerOffline: sv.setServerOffline,
     setNewEvoluServerUrl,
     setStatus: useSetStatus(),
-    syncOwnerId: useAppOwnerId(),
+    syncOwnerId: ls.useAppOwnerId(),
   };
 };
-
-/** How many active Evolu relays answer, and the sync status Settings summarizes. */
 export const useEvoluStatusSummary = () => {
-  const { activeUrls, configuredUrls, statusByUrl } = useEvoluServers();
-  const hasError = useAtomValue(evoluLastErrorAtom) !== null;
-  const appOwnerId = useAppOwnerId();
-  const evoluConnectedServerCount = activeUrls.filter(
-    (url) => statusByUrl[url] === "connected",
-  ).length;
-  const evoluOverallStatus = ((): "checking" | "connected" | "disconnected" => {
-    if (!appOwnerId || hasError || activeUrls.length === 0) {
-      return "disconnected";
-    }
-    const states = activeUrls.map((url) => statusByUrl[url] ?? "checking");
-    if (states.some((s) => s === "connected")) return "connected";
-    if (states.some((s) => s === "checking")) return "checking";
-    return "disconnected";
-  })();
+  const {
+    activeUrls: act,
+    configuredUrls,
+    statusByUrl: st,
+  } = useEvoluServers();
+  const hasErr = useAtomValue(es.evoluLastErrorAtom) !== null;
+  const ok = Boolean(ls.useAppOwnerId()) && !hasErr && act.length > 0;
+  const cnt = act.filter((u) => st[u] === "connected").length;
+  const status: "checking" | "connected" | "disconnected" = !ok
+    ? "disconnected"
+    : cnt > 0
+      ? "connected"
+      : act.some((u) => (st[u] ?? "checking") === "checking")
+        ? "checking"
+        : "disconnected";
   return {
-    evoluConnectedServerCount,
-    evoluOverallStatus,
+    evoluConnectedServerCount: cnt,
+    evoluOverallStatus: status,
     evoluServerUrls: configuredUrls,
   };
 };

@@ -1,47 +1,40 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { View } from "tamagui";
 import type { TransitionName } from "./animations";
-import { Button, IconButton, Pressable } from "./controls";
-import type { LabeledAction } from "./controls";
-import { Icon } from "./icons";
-import type { IconName } from "./icons";
-import { Row, Stack, Text } from "./layout";
-import { Spinner } from "./spinner";
+import {
+  Button,
+  IconButton,
+  Pressable,
+  Spinner,
+  type LabeledAction,
+} from "./controls";
+import { Icon, type IconName } from "./icons";
+import { Caption, Circle, Row, Stack, Text } from "./layout";
 import { toneColors, toneIcons } from "./styles";
-import type { Tone } from "./tokens";
-import { shadow } from "./tokens";
+import { shadow, type Tone } from "./tokens";
 
 export interface NoticeProps {
   title: string;
   description?: ReactNode;
   tone?: Tone | undefined;
   icon?: IconName | undefined;
-  /** An app-wide banner: a compact accent strip with the action at the end of its row. */
   solid?: boolean | undefined;
   action?: LabeledAction | undefined;
-  /** Shows a close button; `label` is its accessibility label. */
   dismiss?: LabeledAction | undefined;
 }
-
-export function Notice({
-  title,
-  description,
-  tone = "info",
-  icon,
-  solid = false,
-  action,
-  dismiss,
-}: NoticeProps) {
+export function Notice(p: NoticeProps) {
+  const tone = p.tone ?? "info";
+  const solid = Boolean(p.solid);
   const colors = toneColors[tone];
   const color = solid ? "$onAccent" : colors.color;
-  const actionButton = action ? (
+  const actionBtn = p.action ? (
     <Button
       size="sm"
       variant={solid ? "secondary" : "ghost"}
       alignSelf={solid ? "center" : "flex-start"}
-      onPress={action.onPress}
+      onPress={p.action.onPress}
     >
-      {action.label}
+      {p.action.label}
     </Button>
   ) : null;
   return (
@@ -54,35 +47,34 @@ export function Notice({
       backgroundColor={solid ? "$accent" : colors.background}
       role={tone === "danger" ? "alert" : "status"}
     >
-      <Icon name={icon ?? toneIcons[tone]} color={color} />
+      <Icon name={p.icon ?? toneIcons[tone]} color={color} />
       <Stack flex={1} gap="$xxs">
         <Text variant="label" color={color}>
-          {title}
+          {p.title}
         </Text>
-        {typeof description === "string" ? (
+        {typeof p.description === "string" ? (
           <Text variant="caption" color={solid ? "$onAccent" : "$colorSubtle"}>
-            {description}
+            {p.description}
           </Text>
         ) : (
-          description
+          p.description
         )}
-        {solid ? null : actionButton}
+        {solid ? null : actionBtn}
       </Stack>
-      {solid ? actionButton : null}
-      {dismiss ? (
+      {solid ? actionBtn : null}
+      {p.dismiss ? (
         <IconButton
           icon="X"
           variant={solid ? "secondary" : "ghost"}
-          accessibilityLabel={dismiss.label}
+          accessibilityLabel={p.dismiss.label}
           size="sm"
-          onPress={dismiss.onPress}
+          onPress={p.dismiss.onPress}
         />
       ) : null}
     </Row>
   );
 }
 
-/** A toast is either pressable as a whole or carries action buttons. */
 export type ToastProps =
   | {
       title: string;
@@ -90,12 +82,11 @@ export type ToastProps =
       onPress?: never;
     }
   | { title: string; onPress: () => void; actions?: never };
-
-export function Toast({ title, actions, onPress }: ToastProps) {
-  const Frame = onPress ? Pressable : Row;
+export function Toast(p: ToastProps) {
+  const Frame = p.onPress ? Pressable : Row;
   return (
     <Frame
-      onPress={onPress}
+      onPress={p.onPress}
       gap="$md"
       paddingHorizontal="$md"
       paddingVertical="$sm"
@@ -106,142 +97,100 @@ export function Toast({ title, actions, onPress }: ToastProps) {
       boxShadow={shadow.floating}
     >
       <Text variant="label" fontWeight="$regular" flex={1}>
-        {title}
+        {p.title}
       </Text>
-      {actions?.map((action) => (
-        <Button
-          key={action.label}
-          size="sm"
-          variant="ghost"
-          onPress={action.onPress}
-        >
-          {action.label}
+      {p.actions?.map((a) => (
+        <Button key={a.label} size="sm" variant="ghost" onPress={a.onPress}>
+          {a.label}
         </Button>
       ))}
     </Frame>
   );
 }
 
-/** Positions toasts at the top edge, above every overlay. */
-export function ToastStack({ children }: { children: ReactNode }) {
-  return (
-    <Stack
-      position="absolute"
-      top="$huge"
-      right="$md"
-      left="$md"
-      alignItems="flex-end"
-      gap="$sm"
-      zIndex="$toast"
-      pointerEvents="box-none"
-      aria-live="polite"
-    >
-      {children}
-    </Stack>
-  );
-}
+export const ToastStack = ({ children }: { children: ReactNode }) => (
+  <Stack
+    position="absolute"
+    top="$huge"
+    right="$md"
+    left="$md"
+    alignItems="flex-end"
+    gap="$sm"
+    zIndex="$toast"
+    pointerEvents="box-none"
+    aria-live="polite"
+  >
+    {children}
+  </Stack>
+);
 
-export function LoadingState({ label }: { label: string }) {
-  return (
-    <Row justifyContent="center" padding="$lg" role="status" aria-busy>
-      <Spinner />
-      <Text variant="label" color="$colorMuted">
-        {label}
-      </Text>
-    </Row>
-  );
-}
+export const LoadingState = ({ label }: { label: string }) => (
+  <Row justifyContent="center" padding="$lg" role="status" aria-busy>
+    <Spinner />
+    <Text variant="label" color="$colorMuted">
+      {label}
+    </Text>
+  </Row>
+);
 
 export interface StatusLineProps {
   label: string;
-  /** Shows a spinner before the label while the app waits. */
   busy?: boolean | undefined;
-  /** Rounds the corners, for a line that does not span the window. */
   rounded?: boolean | undefined;
 }
-
-/** A quiet full-width line that reports a background state, e.g. waiting for sync. */
-export function StatusLine({
-  label,
-  busy = false,
-  rounded = false,
-}: StatusLineProps) {
-  return (
-    <Row
-      gap="$sm"
-      paddingVertical="$sm"
-      paddingHorizontal="$xl"
-      borderRadius={rounded ? "$sm" : undefined}
-      backgroundColor="$neutralSoft"
-      role="status"
-      aria-live="polite"
-    >
-      {busy ? <Spinner color="$colorMuted" /> : null}
-      <Text variant="caption" color="$colorMuted" flex={1}>
-        {label}
-      </Text>
-    </Row>
-  );
-}
+export const StatusLine = (p: StatusLineProps) => (
+  <Row
+    gap="$sm"
+    paddingVertical="$sm"
+    paddingHorizontal="$xl"
+    borderRadius={p.rounded ? "$sm" : undefined}
+    backgroundColor="$neutralSoft"
+    role="status"
+    aria-live="polite"
+  >
+    {p.busy ? <Spinner color="$colorMuted" /> : null}
+    <Caption flex={1}>{p.label}</Caption>
+  </Row>
+);
 
 export interface ProgressProps {
-  /** Between 0 and `max`. */
   value: number;
   max?: number | undefined;
   accessibilityLabel: string;
   tone?: Tone | undefined;
-  /** Splits the track into equal steps that fill whole, e.g. phases of a flow. */
   segments?: number | undefined;
-  /**
-   * Glides the fill to each new value instead of jumping, and grows it in
-   * from empty on mount; `countdown` bridges values that tick once a second.
-   */
   transition?: TransitionName | undefined;
 }
-
-/** The fraction one painted frame late on mount, so a transitioned fill has an empty frame to grow from. */
-const useFillFraction = (fraction: number, transitions: boolean): number => {
+export function Progress(p: ProgressProps) {
+  const max = p.max ?? 1;
   const [painted, setPainted] = useState(false);
   useEffect(() => {
-    // The first callback runs before the mount paints; the nested one after it.
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => setPainted(true));
+    let f = requestAnimationFrame(() => {
+      f = requestAnimationFrame(() => setPainted(true));
     });
-    return () => cancelAnimationFrame(frame);
+    return () => cancelAnimationFrame(f);
   }, []);
-  return transitions && !painted ? 0 : fraction;
-};
-
-export function Progress({
-  value,
-  max = 1,
-  accessibilityLabel,
-  tone = "accent",
-  segments,
-  transition,
-}: ProgressProps) {
-  const ratio = value / max;
-  const fraction = Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : 0;
-  const fillFraction = useFillFraction(fraction, transition !== undefined);
-  const fill = toneColors[tone].solid;
+  const r = p.value / max;
+  const frac = Number.isFinite(r) ? Math.min(1, Math.max(0, r)) : 0;
+  const fill = toneColors[p.tone ?? "accent"].solid;
   const a11y = {
     role: "progressbar",
-    "aria-label": accessibilityLabel,
+    "aria-label": p.accessibilityLabel,
     "aria-valuemin": 0,
     "aria-valuemax": max,
-    "aria-valuenow": fraction * max,
+    "aria-valuenow": frac * max,
   } as const;
-  if (segments) {
-    const filled = Math.round(fraction * segments);
+  if (p.segments) {
+    const filled = Math.round(frac * p.segments);
     return (
       <Row {...a11y} gap="$xs">
-        {Array.from({ length: segments }, (_, index) => (
+        {Array.from({ length: p.segments }, (_, i) => (
           <View
-            key={index}
+            key={i}
             flex={1}
             height="$track"
             borderRadius="$pill"
-            backgroundColor={index < filled ? fill : "$neutralSoft"}
+            backgroundColor={i < filled ? fill : "$neutralSoft"}
           />
         ))}
       </Row>
@@ -257,10 +206,10 @@ export function Progress({
     >
       <View
         height="100%"
-        width={`${fillFraction * 100}%`}
+        width={`${(p.transition !== undefined && !painted ? 0 : frac) * 100}%`}
         borderRadius="$pill"
         backgroundColor={fill}
-        transition={transition ?? null}
+        transition={p.transition ?? null}
       />
     </View>
   );
@@ -272,34 +221,26 @@ export interface EmptyStateProps {
   icon?: IconName | undefined;
   action?: ReactNode;
 }
-
-export function EmptyState({
-  title,
-  description,
-  icon,
-  action,
-}: EmptyStateProps) {
-  return (
-    <Stack
-      alignItems="center"
-      gap="$md"
-      paddingVertical="$xxxl"
-      paddingHorizontal="$xl"
-    >
-      {icon ? (
-        <View padding="$lg" borderRadius="$pill" backgroundColor="$accentSoft">
-          <Icon name={icon} size="lg" color="$accentText" />
-        </View>
-      ) : null}
-      <Text variant="title" textAlign="center">
-        {title}
+export const EmptyState = (p: EmptyStateProps) => (
+  <Stack
+    alignItems="center"
+    gap="$md"
+    paddingVertical="$xxxl"
+    paddingHorizontal="$xl"
+  >
+    {p.icon ? (
+      <Circle padding="$lg" backgroundColor="$accentSoft">
+        <Icon name={p.icon} size="lg" color="$accentText" />
+      </Circle>
+    ) : null}
+    <Text variant="title" textAlign="center">
+      {p.title}
+    </Text>
+    {p.description ? (
+      <Text color="$colorMuted" textAlign="center">
+        {p.description}
       </Text>
-      {description ? (
-        <Text color="$colorMuted" textAlign="center">
-          {description}
-        </Text>
-      ) : null}
-      {action}
-    </Stack>
-  );
-}
+    ) : null}
+    {p.action}
+  </Stack>
+);

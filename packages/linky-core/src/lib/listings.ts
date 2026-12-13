@@ -1,298 +1,185 @@
-import {
-  LISTING_SAT_CURRENCY,
-  Listing,
-  listingPriceKind,
-  ListingsDocument,
-  ListingsDraft,
-  PrivateImage,
-  SharedListing,
-  type ListingSide,
-  type RelayUrl,
-} from "@linky-fit/linkstr";
+import * as LSTR from "@linky-fit/linkstr";
 import type { ListingRecord } from "@linky-fit/linksync";
 import { Option, Schema } from "effect";
-import {
-  DISPLAY_CURRENCIES,
-  convertFiatToSat,
-  formatDisplayAmountText,
-  getDisplayUnitLabel,
-  isFiatDisplayCurrency,
-  parseDisplayCurrency,
-  type DisplayAmountOptions,
-  type DisplayCurrency,
-} from "../utils/displayAmounts";
 import type { Translate } from "../i18n/index";
-
+import * as DA from "../utils/displayAmounts";
 export const LISTING_SIDES = [
   "offer",
   "want",
-] as const satisfies ReadonlyArray<ListingSide>;
-
-const decodeListing = Schema.decodeUnknownOption(Listing);
-const decodeJson = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Unknown),
-);
-
-/** The `image` column of a listing row. */
+] as const satisfies ReadonlyArray<LSTR.ListingSide>;
+const SAT = LSTR.LISTING_SAT_CURRENCY;
+const BTC = "BTC";
+const decL = Schema.decodeUnknownOption(LSTR.Listing);
+const decJ = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
 export const encodeListingImage = Schema.encodeSync(
-  Schema.fromJsonString(PrivateImage),
+  Schema.fromJsonString(LSTR.PrivateImage),
 );
-
-/** The wire listing of a stored row, or null while the row holds something the wire does not accept; a description or image that does not decode is left out. */
-export const listingOfRecord = (record: ListingRecord): Listing | null => {
-  const image =
-    record.image === null ? Option.none() : decodeJson(record.image);
+export const listingOfRecord = (r: ListingRecord): LSTR.Listing | null => {
+  const img = r.image === null ? Option.none() : decJ(r.image);
   return Option.getOrNull(
-    decodeListing({
-      id: record.id,
-      side: record.side,
-      title: record.title,
-      amount: record.amount,
-      currency: record.currency,
-      unit: record.unit,
-      ...(record.priceByAgreement === true ? { priceByAgreement: true } : {}),
-      ...(record.description === null
-        ? {}
-        : { description: record.description }),
-      ...(Option.isSome(image) ? { image: image.value } : {}),
+    decL({
+      id: r.id,
+      side: r.side,
+      title: r.title,
+      amount: r.amount,
+      currency: r.currency,
+      unit: r.unit,
+      ...(r.priceByAgreement === true ? { priceByAgreement: true } : {}),
+      ...(r.description === null ? {} : { description: r.description }),
+      ...(Option.isSome(img) ? { image: img.value } : {}),
     }),
   );
 };
-
-export interface ListingsPublication {
-  readonly draft: ListingsDraft;
-  readonly relays: ReadonlyArray<RelayUrl>;
-  /** Changes on a schedule, so relays that dropped the events get them again. */
+const byKey = (a: LSTR.SharedListing, b: LSTR.SharedListing) =>
+  `${a.author}:${a.listing.id}`.localeCompare(`${b.author}:${b.listing.id}`);
+export const listingsPublishFingerprint = (p: {
+  readonly draft: LSTR.ListingsDraft;
+  readonly relays: ReadonlyArray<LSTR.RelayUrl>;
   readonly refreshPeriod: number;
-}
-
-const bySharedKey = (left: SharedListing, right: SharedListing): number =>
-  `${left.author}:${left.listing.id}`.localeCompare(
-    `${right.author}:${right.listing.id}`,
-  );
-
-/** What a publish depends on, as text: equal text means the relays already hold it. */
-export const listingsPublishFingerprint = ({
-  draft,
-  relays,
-  refreshPeriod,
-}: ListingsPublication): string =>
-  JSON.stringify({
-    draft: Schema.encodeSync(ListingsDraft)(
-      new ListingsDraft({
-        ...draft,
-        recipients: [...draft.recipients].sort(),
-        // Their order follows when the contacts last published, which alone is no reason to publish again.
-        document: new ListingsDocument({
-          ...draft.document,
-          ...(draft.document.passedOn
-            ? { passedOn: [...draft.document.passedOn].sort(bySharedKey) }
-            : {}),
-        }),
-      }),
-    ),
-    relays: [...relays].sort(),
-    refreshPeriod,
+}): string => {
+  const doc = p.draft.document;
+  const draft = new LSTR.ListingsDraft({
+    ...p.draft,
+    recipients: [...p.draft.recipients].sort(),
+    document: new LSTR.ListingsDocument({
+      ...doc,
+      ...(doc.passedOn ? { passedOn: [...doc.passedOn].sort(byKey) } : {}),
+    }),
   });
-
-/** `BTC` is a form-only unit: the wire prices bitcoin in whole sats. */
-export const LISTING_BTC_UNIT = "BTC";
-
-const SATS_PER_BTC = 100_000_000;
-const BTC_FRACTION_DIGITS = 8;
-
-/** The price unit a display currency types in: `SAT`, `BTC` or the ISO code; a hidden display has none. */
-export const listingUnitOfDisplay = (
-  displayCurrency: DisplayCurrency,
-): string | null => {
-  if (displayCurrency === "hidden") return null;
-  if (displayCurrency === "btc") return LISTING_BTC_UNIT;
-  if (displayCurrency === "sat") return LISTING_SAT_CURRENCY;
-  return displayCurrency.toUpperCase();
+  return JSON.stringify({
+    draft: Schema.encodeSync(LSTR.ListingsDraft)(draft),
+    relays: [...p.relays].sort(),
+    refreshPeriod: p.refreshPeriod,
+  });
 };
-
-/** The wire currency of a form unit: bitcoin is stored as sats. */
-export const listingWireCurrency = (unit: string): string =>
-  unit === LISTING_BTC_UNIT ? LISTING_SAT_CURRENCY : unit;
-
-/** The price units the form offers: exactly the display currencies enabled in Settings, in the order the unit toggle cycles them; sats when nothing but a hidden display is on. */
+const unitOf = (c: DA.DisplayCurrency): string | null =>
+  c === "hidden"
+    ? null
+    : c === "btc"
+      ? BTC
+      : c === "sat"
+        ? SAT
+        : c.toUpperCase();
+export const listingWireCurrency = (u: string): string => (u === BTC ? SAT : u);
 export const listingPriceUnits = (
-  allowed: ReadonlyArray<DisplayCurrency>,
+  allowed: ReadonlyArray<DA.DisplayCurrency>,
 ): ReadonlyArray<string> => {
-  const units = DISPLAY_CURRENCIES.flatMap((currency) => {
-    const unit = listingUnitOfDisplay(currency);
-    return allowed.includes(currency) && unit !== null ? [unit] : [];
+  const us = DA.DISPLAY_CURRENCIES.flatMap((c) => {
+    const u = unitOf(c);
+    return allowed.includes(c) && u !== null ? [u] : [];
   });
-  return units.length > 0 ? units : [LISTING_SAT_CURRENCY];
+  return us.length ? us : [SAT];
 };
-
-/** The unit a new listing is priced in: the display unit when it is among `units`, else the first of them. */
 export const defaultListingUnit = (
-  displayCurrency: DisplayCurrency,
-  units: ReadonlyArray<string>,
+  c: DA.DisplayCurrency,
+  us: ReadonlyArray<string>,
 ): string => {
-  const unit = listingUnitOfDisplay(displayCurrency);
-  return unit !== null && units.includes(unit)
-    ? unit
-    : (units[0] ?? LISTING_SAT_CURRENCY);
+  const u = unitOf(c);
+  return u !== null && us.includes(u) ? u : (us[0] ?? SAT);
 };
-
-/** Whole sats as a bitcoin number, e.g. "123456" → "0.00123456", built from digits so no float rounding leaks in. */
-const satsToBtcText = (amountSat: string): string => {
-  const digits = amountSat.padStart(BTC_FRACTION_DIGITS + 1, "0");
-  const whole = digits.slice(0, -BTC_FRACTION_DIGITS);
-  const fraction = digits.slice(-BTC_FRACTION_DIGITS).replace(/0+$/, "");
-  return fraction ? `${whole}.${fraction}` : whole;
+const satsToBtc = (s: string): string => {
+  const d = s.padStart(9, "0");
+  const f = d.slice(-8).replace(/0+$/, "");
+  return f ? `${d.slice(0, -8)}.${f}` : d.slice(0, -8);
 };
-
-/** How a stored price opens in the form: a sat price shows in bitcoin when only bitcoin is enabled, anything else stays in its own currency. */
 export const listingPriceInput = (
   amount: string,
   currency: string,
   units: ReadonlyArray<string>,
-): { amount: string; unit: string } =>
-  currency === LISTING_SAT_CURRENCY &&
-  !units.includes(LISTING_SAT_CURRENCY) &&
-  units.includes(LISTING_BTC_UNIT)
-    ? { amount: satsToBtcText(amount), unit: LISTING_BTC_UNIT }
+) =>
+  currency === SAT && !units.includes(SAT) && units.includes(BTC)
+    ? { amount: satsToBtc(amount), unit: BTC }
     : { amount, unit: currency };
-
-/** `Kč`, `EUR`, `₿`, `sat`: what the amount field shows next to the typed price. */
-export const listingCurrencyLabel = (
-  currency: string,
-  lang: string,
-): string => {
-  if (currency === LISTING_SAT_CURRENCY)
-    return getDisplayUnitLabel("sat", lang);
-  if (currency === LISTING_BTC_UNIT) return getDisplayUnitLabel("btc", lang);
-  const display = parseDisplayCurrency(currency);
-  return display !== null && isFiatDisplayCurrency(display)
-    ? getDisplayUnitLabel(display, lang)
-    : currency;
+export const listingCurrencyLabel = (cur: string, lang: string): string => {
+  if (cur === SAT) return DA.getDisplayUnitLabel("sat", lang);
+  if (cur === BTC) return DA.getDisplayUnitLabel("btc", lang);
+  const d = DA.parseDisplayCurrency(cur);
+  return d !== null && DA.isFiatDisplayCurrency(d)
+    ? DA.getDisplayUnitLabel(d, lang)
+    : cur;
 };
-
-/** How many decimals a price in `currency` takes: none for sats, 8 for bitcoin, 2 otherwise. */
-export const listingFractionDigits = (currency: string): number =>
-  currency === LISTING_SAT_CURRENCY
-    ? 0
-    : currency === LISTING_BTC_UNIT
-      ? BTC_FRACTION_DIGITS
-      : 2;
-
-/** The typed price kept numeric: digits and at most one decimal separator, cut where `currency` takes no more decimals. */
-export const filterListingAmountInput = (
-  input: string,
-  currency: string,
-): string => {
-  const fractionDigits = listingFractionDigits(currency);
-  let text = "";
-  let fraction: number | null = null;
-  for (const char of input) {
-    if (/\d/.test(char)) {
-      if (fraction === null) text += char;
-      else if (fraction < fractionDigits) {
-        text += char;
-        fraction += 1;
+export const listingFractionDigits = (c: string): number =>
+  c === SAT ? 0 : c === BTC ? 8 : 2;
+export const filterListingAmountInput = (inp: string, cur: string): string => {
+  const max = listingFractionDigits(cur);
+  let out = "";
+  let frac: number | null = null;
+  for (const ch of inp) {
+    if (/\d/.test(ch)) {
+      if (frac === null || frac < max) {
+        out += ch;
+        if (frac !== null) frac += 1;
       }
-    } else if (char === "." || char === ",") {
-      if (fraction !== null || fractionDigits === 0) break;
-      text += char;
-      fraction = 0;
+    } else if (ch === "." || ch === ",") {
+      if (frac !== null || max === 0) break;
+      out += ch;
+      frac = 0;
     }
   }
-  return text;
+  return out;
 };
-
-/** A typed amount normalized for the wire, zero for a free listing; null when it is not a price. Sats are whole; bitcoin becomes whole sats. */
 export const normalizeListingAmount = (
-  input: string,
-  currency: string,
+  inp: string,
+  cur: string,
 ): string | null => {
-  const text = input
+  const t = inp
     .trim()
     .replace(",", ".")
     .replace(/\s+/g, "")
     .replace(/^0+(?=\d)/, "");
-  if (currency === LISTING_BTC_UNIT) {
-    const match = /^(\d{1,4})(?:\.(\d{1,8}))?$/.exec(text);
-    if (!match) return null;
-    const sats =
-      Number(match[1]) * SATS_PER_BTC +
-      Number((match[2] ?? "").padEnd(BTC_FRACTION_DIGITS, "0"));
-    return String(sats);
+  if (cur === BTC) {
+    const m = /^(\d{1,4})(?:\.(\d{1,8}))?$/.exec(t);
+    return m
+      ? String(Number(m[1]) * 1e8 + Number((m[2] ?? "").padEnd(8, "0")))
+      : null;
   }
-  const pattern =
-    currency === LISTING_SAT_CURRENCY ? /^\d{1,12}$/ : /^\d{1,12}(\.\d{1,2})?$/;
-  return pattern.test(text) ? text : null;
+  return (cur === SAT ? /^\d{1,12}$/ : /^\d{1,12}(\.\d{1,2})?$/).test(t)
+    ? t
+    : null;
 };
-
-const numberFormatters = new Map<string, Intl.NumberFormat>();
-
-/** `90 Kč`, `1 800 Kč`, `12,50 EUR`: the amount with the same unit label the rest of the app uses, decimals only when the author typed them. */
-const formatInListingCurrency = (
-  amount: string,
-  currency: string,
-  lang: string,
-): string => {
-  const fractionDigits = amount.includes(".") ? 2 : 0;
-  const key = `${lang}:${fractionDigits}`;
-  let formatter = numberFormatters.get(key);
-  if (!formatter) {
-    formatter = new Intl.NumberFormat(lang, {
-      minimumFractionDigits: fractionDigits,
-      maximumFractionDigits: fractionDigits,
-    });
-    numberFormatters.set(key, formatter);
-  }
-  return `${formatter.format(Number(amount))} ${listingCurrencyLabel(currency, lang)}`;
+const fmts = new Map<string, Intl.NumberFormat>();
+const fmtCur = (amt: string, cur: string, lang: string): string => {
+  const d = amt.includes(".") ? 2 : 0;
+  const k = `${lang}:${d}`;
+  let f = fmts.get(k);
+  if (!f)
+    fmts.set(
+      k,
+      (f = new Intl.NumberFormat(lang, {
+        minimumFractionDigits: d,
+        maximumFractionDigits: d,
+      })),
+    );
+  return `${f.format(Number(amt))} ${listingCurrencyLabel(cur, lang)}`;
 };
-
-/**
- * The price in the viewer's display unit: exact when the listing is priced in
- * it, otherwise converted at the current rates and marked `~`; without rates
- * for the listing's currency it stays as the author priced it. A listing
- * without a price reads as free or by agreement.
- */
-/** Whether the price follows the display unit, so switching the unit changes how it shows. */
 export const listingPriceFollowsDisplayUnit = (
-  listing: Pick<Listing, "amount" | "currency" | "priceByAgreement">,
+  l: Pick<LSTR.Listing, "amount" | "currency" | "priceByAgreement">,
 ): boolean => {
-  if (listingPriceKind(listing) !== "amount") return false;
-  if (listing.currency === LISTING_SAT_CURRENCY) return true;
-  const currency = parseDisplayCurrency(listing.currency);
-  return currency !== null && isFiatDisplayCurrency(currency);
+  if (LSTR.listingPriceKind(l) !== "amount") return false;
+  if (l.currency === SAT) return true;
+  const c = DA.parseDisplayCurrency(l.currency);
+  return c !== null && DA.isFiatDisplayCurrency(c);
 };
-
 export const formatListingPrice = (
-  listing: Pick<Listing, "amount" | "currency" | "priceByAgreement">,
-  options: DisplayAmountOptions,
+  l: Pick<LSTR.Listing, "amount" | "currency" | "priceByAgreement">,
+  opts: DA.DisplayAmountOptions,
   t: Translate,
 ): string => {
-  const kind = listingPriceKind(listing);
+  const kind = LSTR.listingPriceKind(l);
   if (kind === "free") return t("listingPriceFree");
   if (kind === "by-agreement") return t("listingPriceByAgreement");
-  const { amount, currency } = listing;
-  const listingCurrency =
-    currency === LISTING_SAT_CURRENCY ? "sat" : parseDisplayCurrency(currency);
-  if (listingCurrency === "sat") {
-    return formatDisplayAmountText(Number(amount), options);
-  }
-  if (listingCurrency === null || !isFiatDisplayCurrency(listingCurrency)) {
-    return formatInListingCurrency(amount, currency, options.lang ?? "en");
-  }
+  const c = l.currency === SAT ? "sat" : DA.parseDisplayCurrency(l.currency);
+  if (c === "sat") return DA.formatDisplayAmountText(Number(l.amount), opts);
   if (
-    listingCurrency === options.displayCurrency ||
-    options.fiatRates === null
-  ) {
-    return formatInListingCurrency(amount, currency, options.lang ?? "en");
-  }
-  const amountSat = convertFiatToSat(
-    Number(amount),
-    listingCurrency,
-    options.fiatRates,
-  );
-  const text = formatDisplayAmountText(amountSat, options);
-  return text.startsWith("~") || options.displayCurrency === "hidden"
-    ? text
-    : `~${text}`;
+    !c ||
+    !DA.isFiatDisplayCurrency(c) ||
+    c === opts.displayCurrency ||
+    opts.fiatRates === null
+  )
+    return fmtCur(l.amount, l.currency, opts.lang ?? "en");
+  const sat = DA.convertFiatToSat(Number(l.amount), c, opts.fiatRates);
+  const txt = DA.formatDisplayAmountText(sat, opts);
+  return txt.startsWith("~") || opts.displayCurrency === "hidden"
+    ? txt
+    : `~${txt}`;
 };

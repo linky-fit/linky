@@ -1,192 +1,109 @@
-import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
-import React from "react";
-import {
-  buildStatusFilterValue,
-  isStatusFilterValue,
-  parseStatusFilterValue,
-} from "../../lib/nostrStatus";
-import { NO_GROUP_FILTER } from "../../utils/constants";
-import { getContactGroups } from "../../utils/contactGroups";
-import { isDeletedContact } from "../../utils/contactName";
-import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
-import {
-  activeContactGroupAtom,
-  contactsSearchAtom,
-  unreadByContactIdAtom,
-} from "../../state/contacts/contactsList";
+import { useAtom, useAtomValue as useV } from "@linky-fit/linkstr-react";
+import { useEffect, useMemo } from "react";
+import * as Status from "../../lib/nostrStatus";
 import { recentlyAddedContactIdAtom } from "../../state/contacts/contactForm";
+import * as List from "../../state/contacts/contactsList";
 import { lastVisibleMessageByContactIdAtom } from "../../state/contacts/displayContacts";
 import { contactGroupsAtom } from "../../state/contacts/readModel";
+import { NO_GROUP_FILTER as NO_G } from "../../utils/constants";
+import { getContactGroups } from "../../utils/contactGroups";
+import { isDeletedContact as isDel } from "../../utils/contactName";
 import { useTranslation } from "../shell";
-import {
-  useDisplayContacts,
-  useProxyPaymentCurrenciesOf,
-  type DisplayContact,
-  type ProxyPaymentCurrenciesOf,
-} from "./useDisplayContacts";
-import { useVisibleContacts } from "./useVisibleContacts";
+import * as DC from "./useDisplayContacts";
 
-/** How many unarchived contacts offer each currency in their profile status, most offered first. */
-export const statusFilterSummary = (
-  displayContacts: readonly DisplayContact[],
-  currenciesOf: ProxyPaymentCurrenciesOf,
-) => {
-  const currencyCounts = new Map<string, number>();
-
-  for (const contact of displayContacts) {
-    if (isDeletedContact(contact)) continue;
-    const normalizedNpub = normalizeNpubIdentifier(contact.npub ?? "");
-    if (!normalizedNpub) continue;
-
-    for (const currency of currenciesOf(normalizedNpub)) {
-      currencyCounts.set(currency, (currencyCounts.get(currency) ?? 0) + 1);
-    }
-  }
-
-  const currencies = [...currencyCounts.entries()]
-    .sort((left, right) => {
-      if (right[1] !== left[1]) return right[1] - left[1];
-      return left[0].localeCompare(right[0]);
-    })
-    .map(([currency]) => currency);
-  return {
-    statusFilterCounts: currencyCounts,
-    statusFilterCurrencies: currencies,
-  };
-};
-
-/** The contacts tab's filter options and its pinned, conversation and other sections; `onContactsTab` offers the group filter. */
+const parseS = Status.parseStatusFilterValue;
 export const useContactsListView = (onContactsTab: boolean) => {
   const { lang, t } = useTranslation();
-  const [activeGroup, setActiveGroup] = useAtom(activeContactGroupAtom);
-  const contactsSearch = useAtomValue(contactsSearchAtom);
-  const { displayContacts } = useDisplayContacts();
-  const currenciesOf = useProxyPaymentCurrenciesOf();
-  const { groupCounts, groupNames, ungroupedCount } =
-    useAtomValue(contactGroupsAtom);
-  const lastVisibleMessageByContactId = useAtomValue(
-    lastVisibleMessageByContactIdAtom,
-  );
-  const unreadByContactId = useAtomValue(unreadByContactIdAtom);
-  const recentlyAddedContactId = useAtomValue(recentlyAddedContactIdAtom);
-
-  const contactNameCollator = React.useMemo(
-    () =>
-      new Intl.Collator(lang, {
-        usage: "sort",
-        numeric: true,
-        sensitivity: "variant",
-      }),
-    [lang],
-  );
-
-  const contactsSearchParts = React.useMemo(() => {
-    const normalized = contactsSearch.trim().toLowerCase();
-    if (!normalized) return [];
-    return normalized.split(/\s+/).filter(Boolean);
-  }, [contactsSearch]);
-
-  const displayContactsSearchData = React.useMemo(() => {
-    return displayContacts.map((contact) => {
-      const idKey = (contact.id ?? "").trim();
-      const groupNames = getContactGroups(contact);
-      const normalizedNpub = normalizeNpubIdentifier(contact.npub ?? "");
-      const statusFilterValues = normalizedNpub
-        ? currenciesOf(normalizedNpub)
-        : [];
-      const haystack = [
-        contact.name,
-        contact.npub,
-        contact.lnAddress,
-        ...groupNames,
-        contact.unknownPubkeyHex,
-        ...statusFilterValues,
-      ]
-        .map((value) => (value ?? "").trim().toLowerCase())
-        .filter(Boolean)
-        .join(" ");
-
-      return {
-        contact,
-        idKey,
-        groupNames,
-        haystack,
-        statusFilterValues,
-      };
+  const [g, setG] = useAtom(List.activeContactGroupAtom);
+  const search = useV(List.contactsSearchAtom);
+  const unread = useV(List.unreadByContactIdAtom);
+  const { displayContacts: cs } = DC.useDisplayContacts();
+  const curOf = DC.useProxyPaymentCurrenciesOf();
+  const grps = useV(contactGroupsAtom);
+  const lastMsg = useV(lastVisibleMessageByContactIdAtom);
+  const pinId = useV(recentlyAddedContactIdAtom) ?? "";
+  const { items, sCnt, sCurs } = useMemo(() => {
+    const sCnt = new Map<string, number>();
+    const items = cs.map((c) => {
+      const gs = getContactGroups(c);
+      const npub = DC.normNpub(c.npub);
+      const curs: readonly string[] = npub ? curOf(npub) : [];
+      if (!isDel(c)) for (const x of curs) sCnt.set(x, (sCnt.get(x) ?? 0) + 1);
+      const raw = [
+        c.name,
+        c.npub,
+        c.lnAddress,
+        c.unknownPubkeyHex,
+        ...gs,
+        ...curs,
+      ];
+      const hay = raw.filter(Boolean).join(" ").toLowerCase();
+      return { contact: c, idKey: (c.id ?? "").trim(), gs, curs, hay };
     });
-  }, [currenciesOf, displayContacts]);
-
-  const { statusFilterCounts, statusFilterCurrencies } = React.useMemo(
-    () => statusFilterSummary(displayContacts, currenciesOf),
-    [currenciesOf, displayContacts],
-  );
-  // A filter whose group or currency no contact has any more shows nothing, so it clears itself.
-  React.useEffect(() => {
-    if (!activeGroup || activeGroup === NO_GROUP_FILTER) return;
-    const stale = isStatusFilterValue(activeGroup)
-      ? !statusFilterCurrencies.includes(
-          parseStatusFilterValue(activeGroup) ?? "",
-        )
-      : !groupNames.includes(activeGroup);
-    if (stale) setActiveGroup(null);
-  }, [activeGroup, groupNames, setActiveGroup, statusFilterCurrencies]);
-
-  const contactFilterOptions = React.useMemo(() => {
-    const options: Array<{ count: number; label: string; value: string }> = [];
-    if (ungroupedCount > 0) {
-      options.push({
-        count: ungroupedCount,
-        label: t("noGroup"),
-        value: NO_GROUP_FILTER,
-      });
+    const sCurs = [...sCnt.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([c]) => c);
+    return { items, sCnt, sCurs };
+  }, [cs, curOf]);
+  useEffect(() => {
+    if (!g || g === NO_G) return;
+    const ok = Status.isStatusFilterValue(g)
+      ? sCurs.includes(parseS(g) ?? "")
+      : grps.groupNames.includes(g);
+    if (!ok) setG(null);
+  }, [g, grps.groupNames, sCurs, setG]);
+  const contactFilterOptions = useMemo(() => {
+    const { groupCounts: gc, groupNames: gn, ungroupedCount: ug } = grps;
+    const bS = Status.buildStatusFilterValue;
+    const opts = [
+      ...(ug > 0 ? [{ count: ug, label: t("noGroup"), value: NO_G }] : []),
+      ...gn.map((n) => ({ count: gc.get(n) ?? 0, label: n, value: n })),
+      ...sCurs.map((c) => ({
+        count: sCnt.get(c) ?? 0,
+        label: c,
+        value: bS(c),
+      })),
+    ];
+    return opts.sort(
+      (a, b) =>
+        +(a.value === NO_G) - +(b.value === NO_G) ||
+        b.count - a.count ||
+        a.label.localeCompare(b.label),
+    );
+  }, [grps, sCnt, sCurs, t]);
+  const visibleContacts = useMemo(() => {
+    const col = new Intl.Collator(lang, DC.SORT_COLLATOR);
+    const parts = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const sCur = g ? parseS(g) : null;
+    const [pinned, conversations, others]: DC.DisplayContact[][] = [[], [], []];
+    for (const it of items) {
+      if (isDel(it.contact)) continue;
+      const inG =
+        !g ||
+        (g === NO_G
+          ? !it.gs.length
+          : (sCur ? it.curs : it.gs).includes(sCur ?? g));
+      if (!inG || (parts.length && !parts.every((p) => it.hay.includes(p))))
+        continue;
+      if (pinId && it.idKey === pinId) pinned.push(it.contact);
+      else if (it.idKey && lastMsg.has(it.idKey))
+        conversations.push(it.contact);
+      else others.push(it.contact);
     }
-    for (const groupName of groupNames) {
-      options.push({
-        count: groupCounts.get(groupName) ?? 0,
-        label: groupName,
-        value: groupName,
-      });
-    }
-    for (const currency of statusFilterCurrencies) {
-      options.push({
-        count: statusFilterCounts.get(currency) ?? 0,
-        label: currency,
-        value: buildStatusFilterValue(currency),
-      });
-    }
-    return options.sort((left, right) => {
-      const leftIsNoGroup = left.value === NO_GROUP_FILTER;
-      const rightIsNoGroup = right.value === NO_GROUP_FILTER;
-      if (leftIsNoGroup !== rightIsNoGroup) return leftIsNoGroup ? 1 : -1;
-      if (right.count !== left.count) return right.count - left.count;
-      return left.label.localeCompare(right.label);
-    });
-  }, [
-    groupCounts,
-    groupNames,
-    statusFilterCounts,
-    statusFilterCurrencies,
-    t,
-    ungroupedCount,
-  ]);
-
-  const visibleContacts = useVisibleContacts<DisplayContact>({
-    activeGroup,
-    contactNameCollator,
-    contactsSearchData: displayContactsSearchData,
-    contactsSearchParts,
-    lastMessageByContactId: lastVisibleMessageByContactId,
-    noGroupFilterValue: NO_GROUP_FILTER,
-    pinnedContactId: recentlyAddedContactId,
-    unreadByContactId,
-  });
-
-  return {
-    contactFilterOptions,
-    showGroupFilter:
-      onContactsTab &&
-      (groupNames.length + statusFilterCurrencies.length > 0 ||
-        ungroupedCount > 0),
-    visibleContacts,
-  };
+    const sort =
+      (tOf: (c: DC.DisplayContact) => number) =>
+      (a: DC.DisplayContact, b: DC.DisplayContact) =>
+        (unread.get(b.id ?? "") ?? 0) - (unread.get(a.id ?? "") ?? 0) ||
+        tOf(b) - tOf(a) ||
+        col.compare(a.name ?? "", b.name ?? "");
+    const msgAt = (c: DC.DisplayContact) =>
+      (lastMsg.get(c.id ?? "")?.createdAtSec ?? 0) || 0;
+    conversations.sort(sort(msgAt));
+    others.sort(sort((c) => (c.createdAt ? Date.parse(c.createdAt) : 0)));
+    return { conversations, others, pinned };
+  }, [g, items, lang, lastMsg, pinId, search, unread]);
+  const showGroupFilter =
+    onContactsTab &&
+    (grps.groupNames.length + sCurs.length > 0 || grps.ungroupedCount > 0);
+  return { contactFilterOptions, showGroupFilter, visibleContacts };
 };

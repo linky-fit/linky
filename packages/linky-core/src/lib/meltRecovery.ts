@@ -1,132 +1,83 @@
-import {
-  PaymentFailed,
-  type MeltResumeResult,
-  type MintUrl,
-  type OperationId,
-  type QuoteId,
-  type StoredOperation,
-} from "@linky-fit/linkshu";
-import {
-  transactionIdForOperation,
-  type TransactionPatch,
-  type TransactionRecord,
-} from "@linky-fit/linksync";
+import * as LSH from "@linky-fit/linkshu";
+import * as LS from "@linky-fit/linksync";
 import { Option, Schema } from "effect";
-import { getInspectorEmissionEnabled } from "../inspector/inspector";
-import { reportInspectorRows } from "../inspector/inspector";
+import * as INS from "../inspector/inspector";
 import { describeTaggedCashuError } from "./cashuStoredError";
-
-/**
- * A Lightning payment linkshu could not settle is logged as a `pending`
- * transaction whose details carry the melt quote id. When the melt settles,
- * here or on another device, these helpers turn it into the row update and
- * the inspector fact that closes the loop.
- */
-
-/** The column patch for the pending transaction: `status` is `ok` or `error`. */
-export interface MeltTransactionPatch extends TransactionPatch {
+interface MeltPatch extends LS.TransactionPatch {
   readonly status: "ok" | "error";
 }
-
-const decodeMeltDetails = Schema.decodeUnknownOption(
+export interface SettledMelt {
+  readonly operationId: LSH.OperationId;
+  readonly mint: LSH.MintUrl;
+  readonly quoteId: LSH.QuoteId;
+  readonly patch: MeltPatch;
+}
+const decM = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({ meltQuoteId: Schema.optional(Schema.String) }),
   ),
 );
-
-export const readMeltQuoteIdFromDetailsJson = (
-  detailsJson: string | null,
-): string | null => {
-  if (detailsJson === null) return null;
-  const decoded = decodeMeltDetails(detailsJson);
-  const quoteId = Option.isSome(decoded) ? decoded.value.meltQuoteId : null;
-  return quoteId ? quoteId : null;
+const quoteOf = (j: string | null): string | null =>
+  (j ? Option.getOrNull(decM(j))?.meltQuoteId : null) || null;
+const failPatch = (mint: LSH.MintUrl, quoteId: LSH.QuoteId): MeltPatch => {
+  const f = new LSH.PaymentFailed({ mint, quoteId, detail: null });
+  return { status: "error", error: describeTaggedCashuError(f) ?? f._tag };
 };
-
-const failedPatch = (mint: MintUrl, quoteId: QuoteId): MeltTransactionPatch => {
-  const failure = new PaymentFailed({ mint, quoteId, detail: null });
-  return {
-    status: "error",
-    error: describeTaggedCashuError(failure) ?? failure._tag,
-  };
-};
-
-/** The history update a settled resume result implies; null while unsettled. */
 export const meltTransactionPatch = (
-  result: MeltResumeResult,
-): MeltTransactionPatch | null => {
-  if (result.status === "paid" && result.receipt !== null) {
+  r: LSH.MeltResumeResult,
+): MeltPatch | null => {
+  if (r.status === "paid" && r.receipt !== null)
     return {
       status: "ok",
-      amount: result.receipt.paidAmount,
-      ...(result.receipt.feePaid > 0 ? { fee: result.receipt.feePaid } : {}),
+      amount: r.receipt.paidAmount,
+      ...(r.receipt.feePaid > 0 ? { fee: r.receipt.feePaid } : {}),
     };
-  }
-  if (result.status === "unpaid") {
-    return failedPatch(result.mint, result.quoteId);
-  }
-  return null;
+  return r.status === "unpaid" ? failPatch(r.mint, r.quoteId) : null;
 };
-
-/** A settled melt and the update its pending transaction gets. */
-export interface SettledMelt {
-  readonly operationId: OperationId;
-  readonly mint: MintUrl;
-  readonly quoteId: QuoteId;
-  readonly patch: MeltTransactionPatch;
-}
-
 export const settledMeltOfResult = (
-  result: MeltResumeResult,
+  r: LSH.MeltResumeResult,
 ): SettledMelt | null => {
-  const patch = meltTransactionPatch(result);
-  const { operationId, mint, quoteId } = result;
-  return patch === null ? null : { operationId, mint, quoteId, patch };
+  const patch = meltTransactionPatch(r);
+  return patch
+    ? { operationId: r.operationId, mint: r.mint, quoteId: r.quoteId, patch }
+    : null;
 };
-
-/**
- * A melt operation already closed, here or on another device. It knows no
- * fee: the receipt that does went to whoever settled it.
- */
 export const settledMeltOfOperation = (
-  operation: StoredOperation,
+  op: LSH.StoredOperation,
 ): SettledMelt | null => {
-  const { kind, status, mint, quoteId } = operation;
-  if (kind !== "melt" || status === "pending" || quoteId === null) return null;
+  if (op.kind !== "melt" || op.status === "pending" || op.quoteId === null)
+    return null;
   return {
-    operationId: operation.id,
-    mint,
-    quoteId,
+    operationId: op.id,
+    mint: op.mint,
+    quoteId: op.quoteId,
     patch:
-      status === "paid"
-        ? { status: "ok", amount: operation.amount }
-        : failedPatch(mint, quoteId),
+      op.status === "paid"
+        ? { status: "ok", amount: op.amount }
+        : failPatch(op.mint, op.quoteId),
   };
 };
-
 export const isPendingTransactionOf = (
-  row: TransactionRecord,
-  melt: Omit<SettledMelt, "patch">,
+  r: LS.TransactionRecord,
+  m: Omit<SettledMelt, "patch">,
 ): boolean =>
-  row.status === "pending" &&
-  (row.id === transactionIdForOperation(melt.operationId) ||
-    (row.mint === melt.mint &&
-      readMeltQuoteIdFromDetailsJson(row.detailsJson) === melt.quoteId));
-
-export const reportMeltHistoryResolved = (args: {
+  r.status === "pending" &&
+  (r.id === LS.transactionIdForOperation(m.operationId) ||
+    (r.mint === m.mint && quoteOf(r.detailsJson) === m.quoteId));
+export const reportMeltHistoryResolved = (a: {
   quoteId: string;
-  status: MeltTransactionPatch["status"];
+  status: MeltPatch["status"];
   transactionId: string;
 }): void => {
-  if (!getInspectorEmissionEnabled()) return;
-  reportInspectorRows([
+  if (!INS.getInspectorEmissionEnabled()) return;
+  INS.reportInspectorRows([
     {
       at: Date.now(),
       channel: "cashu",
       tag: "melt.historyResolved",
-      summary: `pending payment history entry → ${args.status}`,
-      links: { quote: args.quoteId, transaction: args.transactionId },
-      payload: args,
+      summary: `pending payment history entry → ${a.status}`,
+      links: { quote: a.quoteId, transaction: a.transactionId },
+      payload: a,
     },
   ]);
 };

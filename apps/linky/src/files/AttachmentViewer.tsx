@@ -1,68 +1,80 @@
-import type { IconName } from "@linky-fit/ui";
+import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { Button, Dialog, IconButton, Row, Stack, Text } from "@linky-fit/ui";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { isCancelledShareError } from "../platform/fileExport";
+import {
+  saveAttachment,
+  shareAttachment,
+  type AttachmentExport,
+} from "./useAttachmentActions";
 
-export interface ViewerAction {
-  readonly icon: IconName;
-  readonly label: string;
-  readonly onPress: () => void;
-}
-
-interface AttachmentViewerProps {
-  readonly open: boolean;
-  readonly onClose: () => void;
-  /** Names the dialog. */
-  readonly title: string;
-  readonly backLabel: string;
-  readonly errorText: string | null;
-  readonly actions: ReadonlyArray<ViewerAction>;
-  readonly children: ReactNode;
-}
-
-/** The full-screen viewer of a private image or PDF, as the Vite app shows it. */
 export function AttachmentViewer({
   open,
   onClose,
   title,
-  backLabel,
-  errorText,
-  actions,
+  saveLabel,
+  exported,
+  errorText: externalError = null,
   children,
-}: AttachmentViewerProps) {
+}: {
+  readonly open: boolean;
+  readonly onClose: () => void;
+  readonly title: string;
+  readonly saveLabel: string;
+  readonly exported: AttachmentExport;
+  readonly errorText?: string | null;
+  readonly children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const [shareError, setShareError] = useState<string | null>(null);
+  const error = shareError ?? externalError;
+  const close = () => {
+    setShareError(null);
+    onClose();
+  };
   return (
     <Dialog
       open={open}
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
+      onOpenChange={(next) => !next && close()}
       title={title}
       hideTitle
       fullScreen
       testID="attachment-viewer"
       actions={
         <Stack gap="$sm" width="100%" maxWidth="$sheetWidth" alignSelf="center">
-          {errorText ? (
+          {error ? (
             <Text
               variant="label"
               color="$dangerText"
               textAlign="center"
               role="status"
             >
-              {errorText}
+              {error}
             </Text>
           ) : null}
           <Row gap="$sm">
-            {actions.map((action) => (
-              <Button
-                key={action.label}
-                variant="secondary"
-                icon={action.icon}
-                flex={1}
-                onPress={action.onPress}
-              >
-                {action.label}
-              </Button>
-            ))}
+            <Button
+              variant="secondary"
+              icon="Download"
+              flex={1}
+              onPress={() => void saveAttachment(exported)}
+            >
+              {saveLabel}
+            </Button>
+            <Button
+              variant="secondary"
+              icon="Share2"
+              flex={1}
+              onPress={() => {
+                setShareError(null);
+                void shareAttachment(exported).catch((e: unknown) => {
+                  if (!isCancelledShareError(e))
+                    setShareError(t("shareUnavailable"));
+                });
+              }}
+            >
+              {t("share")}
+            </Button>
           </Row>
         </Stack>
       }
@@ -71,8 +83,8 @@ export function AttachmentViewer({
         <Row width="100%" maxWidth="$contentWidth" alignSelf="center">
           <IconButton
             icon="ChevronLeft"
-            accessibilityLabel={backLabel}
-            onPress={onClose}
+            accessibilityLabel={t("chatImageBackToChat")}
+            onPress={close}
           />
         </Row>
         <Stack
@@ -81,7 +93,7 @@ export function AttachmentViewer({
           alignItems="center"
           justifyContent="center"
           overflow="hidden"
-          onPress={onClose}
+          onPress={close}
         >
           {children}
         </Stack>

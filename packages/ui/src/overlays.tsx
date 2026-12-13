@@ -1,7 +1,13 @@
-import { useState, type ReactNode } from "react";
-import { Dialog as TamaguiDialog, useMedia, VisuallyHidden } from "tamagui";
+import { useEffect, useState, type ReactNode } from "react";
+import { BackHandler } from "react-native";
+import {
+  Dialog as TamaguiDialog,
+  isWeb,
+  useMedia,
+  VisuallyHidden,
+  type GetProps,
+} from "tamagui";
 import { IconButton } from "./controls";
-import { useDialogBehavior } from "./dialogBehavior";
 import { Row, ScrollList, Stack } from "./layout";
 import { SafeAreaEdges } from "./safe-area-edges";
 import { textVariant } from "./styles";
@@ -65,90 +71,115 @@ const placements = {
   },
 } as const;
 
-interface ModalProps {
+const focusOutsideDialogs = () => {
+  if (!isWeb) return null;
+  const el = document.activeElement;
+  return el instanceof HTMLElement &&
+    el !== document.body &&
+    !el.closest("dialog, [role=dialog]")
+    ? el
+    : null;
+};
+
+type DialogBehavior = Pick<
+  GetProps<typeof TamaguiDialog.Content>,
+  "tabIndex" | "onOpenAutoFocus" | "onCloseAutoFocus"
+>;
+
+function useDialogBehavior(
+  open: boolean,
+  onOpenChange: (open: boolean) => void,
+): DialogBehavior {
+  const [opener, setOpener] = useState(() =>
+    open ? focusOutsideDialogs() : null,
+  );
+  const [wasOpen, setWasOpen] = useState(open);
+  if (isWeb && open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setOpener(focusOutsideDialogs());
+  }
+  useEffect(() => {
+    if (isWeb || !open) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      onOpenChange(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [open, onOpenChange]);
+  if (!isWeb) return {};
+  return {
+    tabIndex: -1,
+    onOpenAutoFocus: (e) => {
+      e.preventDefault();
+      if (e.currentTarget instanceof HTMLElement) e.currentTarget.focus();
+    },
+    onCloseAutoFocus: (e) => {
+      e.preventDefault();
+      if (!focusOutsideDialogs()) opener?.focus();
+    },
+  };
+}
+
+function Modal(p: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   placement: keyof typeof placements;
   described: boolean;
   testID?: string | undefined;
   children: ReactNode;
-}
-
-/** Tamagui's dialog: focus trap, Escape, Android back and focus return on every placement. */
-function Modal({
-  open,
-  onOpenChange,
-  placement,
-  described,
-  testID,
-  children,
-}: ModalProps) {
-  const behavior = useDialogBehavior(open, onOpenChange);
-  const styles = placements[placement];
+}) {
+  const behavior = useDialogBehavior(p.open, p.onOpenChange);
+  const s = placements[p.placement];
   return (
-    <TamaguiDialog modal open={open} onOpenChange={onOpenChange}>
-      <TamaguiDialog.Portal {...styles.portal} zIndex="$overlay">
+    <TamaguiDialog modal open={p.open} onOpenChange={p.onOpenChange}>
+      <TamaguiDialog.Portal {...s.portal} zIndex="$overlay">
         <TamaguiDialog.Overlay
           key="overlay"
           backgroundColor="$scrim"
           transition="fast"
           enterStyle={fade}
           exitStyle={fade}
-          onPress={() => onOpenChange(false)}
+          onPress={() => p.onOpenChange(false)}
         />
         <TamaguiDialog.Content
           key="content"
           {...behavior}
-          {...styles.content}
-          // Without a Description, drop Tamagui's dangling aria-describedby id.
-          {...(described ? {} : { "aria-describedby": undefined })}
-          testID={testID}
+          {...s.content}
+          {...(p.described ? {} : { "aria-describedby": undefined })}
+          testID={p.testID}
           transition="base"
           maxHeight="100%"
         >
-          {children}
+          {p.children}
         </TamaguiDialog.Content>
       </TamaguiDialog.Portal>
     </TamaguiDialog>
   );
 }
 
+const useEverOpened = (open: boolean) => {
+  const [seen, setSeen] = useState(open);
+  if (open && !seen) setSeen(true);
+  return seen;
+};
+
 export interface DialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  /** Hides the visible title; it still names the dialog for assistive technology. */
   hideTitle?: boolean | undefined;
   description?: string | undefined;
-  /** Shows a close button with this accessibility label. */
   closeLabel?: string | undefined;
-  /** Rendered below the content, typically one or two buttons. */
   actions?: ReactNode;
   fullScreen?: boolean | undefined;
   children?: ReactNode;
   testID?: string | undefined;
 }
-
-export function Dialog(props: DialogProps) {
-  // Closed dialogs stay unmounted until opened once, so screens with confirmation dialogs pay nothing on mount.
-  const [everOpened, setEverOpened] = useState(props.open);
-  if (props.open && !everOpened) setEverOpened(true);
-  if (!everOpened) return null;
-  return <MountedDialog {...props} />;
+export function Dialog(p: DialogProps) {
+  return useEverOpened(p.open) ? <MountedDialog {...p} /> : null;
 }
 
-function MountedDialog({
-  open,
-  onOpenChange,
-  title,
-  hideTitle = false,
-  description,
-  closeLabel,
-  actions,
-  fullScreen = false,
-  children,
-  testID,
-}: DialogProps) {
+function MountedDialog(p: DialogProps) {
   const titleText = (
     <TamaguiDialog.Title
       flex={1}
@@ -156,56 +187,56 @@ function MountedDialog({
       {...textVariant("title")}
       color="$color"
     >
-      {title}
+      {p.title}
     </TamaguiDialog.Title>
   );
   const body = (
     <>
-      {hideTitle ? <VisuallyHidden>{titleText}</VisuallyHidden> : null}
-      {hideTitle && !closeLabel ? null : (
+      {p.hideTitle ? <VisuallyHidden>{titleText}</VisuallyHidden> : null}
+      {p.hideTitle && !p.closeLabel ? null : (
         <Row justifyContent="flex-end">
-          {hideTitle ? null : titleText}
-          {closeLabel ? (
+          {p.hideTitle ? null : titleText}
+          {p.closeLabel ? (
             <IconButton
               icon="X"
-              accessibilityLabel={closeLabel}
+              accessibilityLabel={p.closeLabel}
               size="sm"
-              onPress={() => onOpenChange(false)}
+              onPress={() => p.onOpenChange(false)}
             />
           ) : null}
         </Row>
       )}
-      {description === undefined ? null : (
+      {p.description === undefined ? null : (
         <TamaguiDialog.Description
           fontFamily="$body"
           {...textVariant("label")}
           fontWeight="$regular"
           color="$colorSubtle"
         >
-          {description}
+          {p.description}
         </TamaguiDialog.Description>
       )}
-      {fullScreen ? (
+      {p.fullScreen ? (
         <Stack flex={1} minHeight={0}>
-          {children}
+          {p.children}
         </Stack>
       ) : (
         <ScrollList flexShrink={1}>
-          <Stack gap="$sm">{children}</Stack>
+          <Stack gap="$sm">{p.children}</Stack>
         </ScrollList>
       )}
-      {actions ? <Stack gap="$sm">{actions}</Stack> : null}
+      {p.actions ? <Stack gap="$sm">{p.actions}</Stack> : null}
     </>
   );
   return (
     <Modal
-      open={open}
-      onOpenChange={onOpenChange}
-      placement={fullScreen ? "fullScreen" : "center"}
-      described={description !== undefined}
-      testID={testID}
+      open={p.open}
+      onOpenChange={p.onOpenChange}
+      placement={p.fullScreen ? "fullScreen" : "center"}
+      described={p.description !== undefined}
+      testID={p.testID}
     >
-      {fullScreen ? <SafeAreaEdges>{body}</SafeAreaEdges> : body}
+      {p.fullScreen ? <SafeAreaEdges>{body}</SafeAreaEdges> : body}
     </Modal>
   );
 }
@@ -214,26 +245,14 @@ export interface SheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  /** Hides the visible title; it still names the sheet for assistive technology. */
   hideTitle?: boolean | undefined;
   children: ReactNode;
 }
-
-/** A bottom sheet for action lists and pickers, centered on wide screens; its content scrolls when it outgrows the screen. */
-export function Sheet(props: SheetProps) {
-  const [everOpened, setEverOpened] = useState(props.open);
-  if (props.open && !everOpened) setEverOpened(true);
-  if (!everOpened) return null;
-  return <MountedSheet {...props} />;
+export function Sheet(p: SheetProps) {
+  return useEverOpened(p.open) ? <MountedSheet {...p} /> : null;
 }
 
-function MountedSheet({
-  open,
-  onOpenChange,
-  title,
-  hideTitle = false,
-  children,
-}: SheetProps) {
+function MountedSheet(p: SheetProps) {
   const { wide } = useMedia();
   const titleText = (
     <TamaguiDialog.Title
@@ -242,19 +261,19 @@ function MountedSheet({
       color="$colorMuted"
       paddingVertical="$xs"
     >
-      {title}
+      {p.title}
     </TamaguiDialog.Title>
   );
   return (
     <Modal
-      open={open}
-      onOpenChange={onOpenChange}
+      open={p.open}
+      onOpenChange={p.onOpenChange}
       placement={wide ? "center" : "bottom"}
       described={false}
     >
-      {hideTitle ? <VisuallyHidden>{titleText}</VisuallyHidden> : titleText}
+      {p.hideTitle ? <VisuallyHidden>{titleText}</VisuallyHidden> : titleText}
       <ScrollList flexShrink={1}>
-        <Stack gap="$xs">{children}</Stack>
+        <Stack gap="$xs">{p.children}</Stack>
       </ScrollList>
     </Modal>
   );

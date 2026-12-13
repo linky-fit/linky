@@ -1,104 +1,53 @@
 import { ContactId, type ConversationsRepository } from "@linky-fit/linksync";
 import { Effect } from "effect";
-import React from "react";
+import { useRef } from "react";
 import type { PeerSeenWindow } from "../../lib/seenReceiptInbox";
 import type { SentSeenReceipts } from "../../lib/sentSeenReceipts";
-import { NO_WRITE, runWrite, type WriteOutcome } from "../../lib/storeWrite";
-import { useLatest } from "../useLatest";
+import { NO_WRITE, runWrite } from "../../lib/storeWrite";
 
-interface PeerSeenContact {
+type PeerContact = {
   readonly id: string;
   readonly chatPeerSeenSinceSec?: number | null | undefined;
   readonly chatPeerSeenAtSec?: number | null | undefined;
-}
-
-interface UsePeerSeenWindowsParams {
-  contacts: readonly PeerSeenContact[];
+};
+const okSec = (n: number) => Number.isSafeInteger(n) && n > 0;
+export const usePeerSeenWindows = (p: {
+  contacts: readonly PeerContact[];
   conversations: ConversationsRepository;
-  /** Where the windows of the receipts sent are kept across starts; without it only the positions live in memory, rebuilt from the echoes. */
   sentReceipts?: SentSeenReceipts | undefined;
-}
-
-/**
- * How far each peer has read the user's messages, as seen receipts report
- * it, and how far the user reported reading theirs. The inbox writes both;
- * the open chat's receipt sync reads the second.
- */
-export const usePeerSeenWindows = ({
-  contacts,
-  conversations,
-  sentReceipts,
-}: UsePeerSeenWindowsParams) => {
-  const contactsLatestRef = useLatest(contacts);
-  const peerSeenWrittenByContactIdRef = React.useRef(
-    new Map<string, PeerSeenWindow>(),
-  );
-  const sentUpToSecByPubkeyRef = React.useRef(new Map<string, number>());
-
-  /** True once the receipt is kept across starts. */
-  const recordSentSeenReceipt = React.useCallback(
-    (peerPubkey: string, seenUpToSec: number, sinceSec: number): boolean => {
-      const key = peerPubkey.trim();
-      if (!key) return false;
-      const sent = sentUpToSecByPubkeyRef.current;
-      if (seenUpToSec > (sent.get(key) ?? 0)) sent.set(key, seenUpToSec);
-      return sentReceipts?.record(key, { sinceSec, seenUpToSec }) ?? false;
-    },
-    [sentReceipts],
-  );
-
-  const getPeerSeenWindow = React.useCallback(
-    (contactId: string): PeerSeenWindow | null => {
-      const row = contactsLatestRef.current.find(
-        (contact) => contact.id.trim() === contactId,
-      );
-      const sinceSec = row?.chatPeerSeenSinceSec ?? 0;
-      const seenUpToSec = row?.chatPeerSeenAtSec ?? 0;
-      const stored =
-        sinceSec > 0 && seenUpToSec > sinceSec
-          ? { sinceSec, seenUpToSec }
-          : null;
-      // The session-written window covers the gap until Evolu re-emits the row.
-      const written = peerSeenWrittenByContactIdRef.current.get(contactId);
-      if (!written) return stored;
-      if (!stored) return written;
-      return written.seenUpToSec >= stored.seenUpToSec ? written : stored;
-    },
-    [contactsLatestRef],
-  );
-
-  const advanceContactPeerSeen = React.useCallback(
-    (contactId: string, seenWindow: PeerSeenWindow): Promise<WriteOutcome> => {
-      const id = ContactId.fromUnknown(contactId);
-      const atSec = seenWindow.seenUpToSec;
-      if (!id.ok || !Number.isSafeInteger(atSec) || atSec <= 0) return NO_WRITE;
-      const sinceSec =
-        Number.isSafeInteger(seenWindow.sinceSec) && seenWindow.sinceSec > 0
-          ? seenWindow.sinceSec
-          : null;
-      peerSeenWrittenByContactIdRef.current.set(contactId, seenWindow);
-      const written = runWrite(
-        Effect.flatMap(conversations.ensureDirect(id.value), (chat) =>
-          conversations.setPeerSeen(chat.id, {
-            sinceSec,
-            atSec,
-          }),
-        ),
-      );
-      void written.then((outcome) => {
-        if (outcome.ok) return;
-        peerSeenWrittenByContactIdRef.current.delete(contactId);
-        console.warn("[linky][conversations] peer seen write failed", outcome);
-      });
-      return written;
-    },
-    [conversations],
-  );
-
+}) => {
+  const wRef = useRef(new Map<string, PeerSeenWindow>());
+  const sRef = useRef(new Map<string, number>());
+  const { conversations: cv, sentReceipts: sr } = p;
   return {
-    advanceContactPeerSeen,
-    getPeerSeenWindow,
-    recordSentSeenReceipt,
-    sentUpToSecByPubkeyRef,
+    sentUpToSecByPubkeyRef: sRef,
+    recordSentSeenReceipt: (pk: string, up: number, since: number) => {
+      const k = pk.trim();
+      if (!k) return false;
+      const m = sRef.current;
+      if (up > (m.get(k) ?? 0)) m.set(k, up);
+      return sr?.record(k, { sinceSec: since, seenUpToSec: up }) ?? false;
+    },
+    getPeerSeenWindow: (cid: string): PeerSeenWindow | null => {
+      const r = p.contacts.find((c) => c.id.trim() === cid);
+      const [s, a] = [r?.chatPeerSeenSinceSec ?? 0, r?.chatPeerSeenAtSec ?? 0];
+      const st = s > 0 && a > s ? { sinceSec: s, seenUpToSec: a } : null;
+      const w = wRef.current.get(cid);
+      return !w ? st : !st || w.seenUpToSec >= st.seenUpToSec ? w : st;
+    },
+    advanceContactPeerSeen: (cid: string, w: PeerSeenWindow) => {
+      const id = ContactId.fromUnknown(cid);
+      const atSec = w.seenUpToSec;
+      if (!id.ok || !okSec(atSec)) return NO_WRITE;
+      const sinceSec = okSec(w.sinceSec) ? w.sinceSec : null;
+      const map = wRef.current;
+      map.set(cid, w);
+      const set = (c: { id: Parameters<typeof cv.setPeerSeen>[0] }) =>
+        cv.setPeerSeen(c.id, { sinceSec, atSec });
+      const out = runWrite(Effect.flatMap(cv.ensureDirect(id.value), set));
+      const warn = "[linky][conversations] peer seen write failed";
+      void out.then((r) => !r.ok && (map.delete(cid), console.warn(warn, r)));
+      return out;
+    },
   };
 };

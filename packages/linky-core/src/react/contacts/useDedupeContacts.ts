@@ -1,196 +1,90 @@
-import type { ContactId } from "@linky-fit/linksync";
-import { RegistryContext, useAtomValue } from "@linky-fit/linkstr-react";
-import React from "react";
+import { useAtomValue } from "@linky-fit/linkstr-react";
 import { reportAppLog } from "../../inspector/appLog";
-import {
-  getContactGroups,
-  normalizeContactGroups,
-  serializeContactGroups,
-} from "../../utils/contactGroups";
-import { toContactTextFields } from "../../lib/contactFields";
+import { toContactTextFields as toF } from "../../lib/contactFields";
 import { runWrite } from "../../lib/storeWrite";
-import { dedupeContactsBusyAtom } from "../../state/contacts/contactForm";
+import { dedupeContactsBusyAtom as BUSY } from "../../state/contacts/contactForm";
 import { contactsAtom } from "../../state/contacts/readModel";
+import * as Grp from "../../utils/contactGroups";
+import { useRegistry } from "../helpers";
 import { useMessagesCommands } from "../messages/useMessagesCommands";
 import { usePushToast, useTranslation } from "../shell";
 import { useContactsRepository } from "../useLinksync";
 
-/** Merges contacts saved twice under one npub, moving their messages to the one kept. */
-export const useDedupeContacts = () => {
-  const registry = React.useContext(RegistryContext);
-  const contacts = useAtomValue(contactsAtom);
-  const contactsRepository = useContactsRepository();
-  const messagesCommands = useMessagesCommands();
-  const pushToast = usePushToast();
-  const { t } = useTranslation();
-  const reassignContactMessages = React.useCallback(
-    (fromContactId: string, toContactId: string): Promise<number> =>
-      messagesCommands?.reassignContactMessages(fromContactId, toContactId) ??
-      Promise.resolve(0),
-    [messagesCommands],
+const KS = ["name", "npub", "lnAddress", "groupName"] as const;
+const norm = (v?: string | null) => (v ?? "").trim().toLowerCase();
+const runDedupe = async (
+  reg: ReturnType<typeof useRegistry>,
+  repo: ReturnType<typeof useContactsRepository>,
+  msgs: ReturnType<typeof useMessagesCommands>,
+  toast: ReturnType<typeof usePushToast>,
+  t: ReturnType<typeof useTranslation>["t"],
+) => {
+  const list = reg.get(contactsAtom);
+  const byNpub = new Map<string, (typeof list)[number][]>();
+  for (const c of list) {
+    const k = norm(c.npub);
+    if (k) byNpub.set(k, [...(byNpub.get(k) ?? []), c]);
+  }
+  const dups = [...byNpub.values()].filter((g) => g.length > 1);
+  if (!dups.length) return toast(t("dedupeContactsNone"));
+  const sc = (c: (typeof list)[number]) => KS.filter((k) => norm(c[k])).length;
+  let [removed, moved] = [0, 0];
+  for (const g of dups) {
+    const keep = g.reduce((b, c) => {
+      const d = sc(c) - sc(b);
+      const newer = Number(c.createdAt ?? 0) > Number(b.createdAt ?? 0);
+      return d > 0 || (d === 0 && newer) ? c : b;
+    });
+    const ord = [keep, ...g];
+    const p = (k: (typeof KS)[number]) =>
+      ord.find((c) => norm(c[k]))?.[k] ?? null;
+    const [name, npub, lnAddress, groupName] = KS.map(p);
+    const gs = Grp.normalizeContactGroups(g.flatMap(Grp.getContactGroups));
+    const groupNamesJson = gs.length ? Grp.serializeContactGroups(gs) : null;
+    const merged = { name, npub, lnAddress, groupName };
+    const dirty =
+      KS.some((k) => (keep[k] ?? null) !== merged[k]) ||
+      (keep.groupNamesJson ?? "") !== (groupNamesJson ?? "");
+    if (dirty) {
+      const f = toF({ name, npub, lnAddress, groupName, groupNamesJson });
+      const r = await runWrite(repo.update(keep.id, f));
+      if (!r.ok) throw new Error(r.error);
+    }
+    for (const c of g) {
+      if (c.id === keep.id) continue;
+      if (msgs) moved += await msgs.reassignContactMessages(c.id, keep.id);
+      if ((await runWrite(repo.remove(c.id))).ok) removed += 1;
+    }
+  }
+  const v: Record<string, number> = { groups: dups.length, removed, moved };
+  const msg = t("dedupeContactsResult").replace(/\{(\w+)\}/g, (_, k: string) =>
+    String(v[k] ?? ""),
   );
-
-  const dedupeContacts = React.useCallback(async () => {
-    if (registry.get(dedupeContactsBusyAtom)) return;
-
-    registry.set(dedupeContactsBusyAtom, true);
-
-    const format = (
-      template: string,
-      vars: Record<string, string | number>,
-    ): string => {
-      return template.replace(/\{(\w+)\}/g, (_m, k: string) =>
-        String(vars[k] ?? ""),
-      );
-    };
-
-    const normalize = (value: string | null | undefined): string => {
-      return (value ?? "").trim().toLowerCase();
-    };
-
-    const fieldScore = (value: string | null | undefined): number =>
-      normalize(value) ? 1 : 0;
-
+  toast(msg);
+};
+export const useDedupeContacts = () => {
+  const [reg, repo, msgs] = [
+    useRegistry(),
+    useContactsRepository(),
+    useMessagesCommands(),
+  ];
+  const [toast, { t }] = [usePushToast(), useTranslation()];
+  const dedupeContacts = async () => {
+    if (reg.get(BUSY)) return;
+    reg.set(BUSY, true);
     try {
-      if (contacts.length === 0) {
-        pushToast(t("dedupeContactsNone"));
-        return;
-      }
-
-      const contactsByNpub = new Map<string, (typeof contacts)[number][]>();
-      for (const contact of contacts) {
-        const npub = normalize(contact.npub);
-        if (!npub) continue;
-        contactsByNpub.set(npub, [
-          ...(contactsByNpub.get(npub) ?? []),
-          contact,
-        ]);
-      }
-
-      const dupGroups = [...contactsByNpub.values()].filter(
-        (group) => group.length > 1,
-      );
-      if (dupGroups.length === 0) {
-        pushToast(t("dedupeContactsNone"));
-        return;
-      }
-
-      let removedContacts = 0;
-      let movedMessages = 0;
-
-      for (const group of dupGroups) {
-        let keep = group[0];
-        let keepScore =
-          fieldScore(keep.name) +
-          fieldScore(keep.npub) +
-          fieldScore(keep.lnAddress) +
-          fieldScore(keep.groupName);
-        let keepCreated = Number(keep.createdAt ?? 0);
-
-        for (const contact of group.slice(1)) {
-          const score =
-            fieldScore(contact.name) +
-            fieldScore(contact.npub) +
-            fieldScore(contact.lnAddress) +
-            fieldScore(contact.groupName);
-          const created = Number(contact.createdAt ?? 0);
-
-          if (
-            score > keepScore ||
-            (score === keepScore && created > keepCreated)
-          ) {
-            keep = contact;
-            keepScore = score;
-            keepCreated = created;
-          }
-        }
-
-        const keepId = keep.id;
-        let mergedName = normalize(keep.name) ? keep.name : null;
-        let mergedNpub = normalize(keep.npub) ? keep.npub : null;
-        let mergedLn = normalize(keep.lnAddress) ? keep.lnAddress : null;
-        let mergedGroup = normalize(keep.groupName) ? keep.groupName : null;
-        const mergedGroups = normalizeContactGroups(
-          group.flatMap((contact) => getContactGroups(contact)),
-        );
-        const mergedGroupsJson = mergedGroups.length
-          ? serializeContactGroups(mergedGroups)
-          : null;
-
-        for (const contact of group) {
-          if (!mergedName && normalize(contact.name)) mergedName = contact.name;
-          if (!mergedNpub && normalize(contact.npub)) mergedNpub = contact.npub;
-          if (!mergedLn && normalize(contact.lnAddress)) {
-            mergedLn = contact.lnAddress;
-          }
-          if (!mergedGroup && normalize(contact.groupName)) {
-            mergedGroup = contact.groupName;
-          }
-        }
-
-        const keepNeedsUpdate =
-          (keep.name ?? null) !== (mergedName ?? null) ||
-          (keep.npub ?? null) !== (mergedNpub ?? null) ||
-          (keep.lnAddress ?? null) !== (mergedLn ?? null) ||
-          (keep.groupName ?? null) !== (mergedGroup ?? null) ||
-          (keep.groupNamesJson ?? "") !== (mergedGroupsJson ?? "");
-
-        if (keepNeedsUpdate) {
-          const result = await runWrite(
-            contactsRepository.update(
-              keepId,
-              toContactTextFields({
-                name: mergedName,
-                npub: mergedNpub,
-                lnAddress: mergedLn,
-                groupName: mergedGroup,
-                groupNamesJson: mergedGroupsJson,
-              }),
-            ),
-          );
-          if (!result.ok) throw new Error(result.error);
-        }
-
-        for (const contact of group) {
-          const duplicateId: ContactId = contact.id;
-          if (duplicateId === keepId) continue;
-
-          movedMessages += await reassignContactMessages(duplicateId, keepId);
-          const removed = await runWrite(
-            contactsRepository.remove(duplicateId),
-          );
-          if (removed.ok) removedContacts += 1;
-        }
-      }
-
-      pushToast(
-        format(t("dedupeContactsResult"), {
-          groups: dupGroups.length,
-          removed: removedContacts,
-          moved: movedMessages,
-        }),
-      );
-    } catch (e) {
+      await runDedupe(reg, repo, msgs, toast, t);
+    } catch (error) {
+      const summary = "Contact dedupe failed";
       reportAppLog({
         tag: "contacts.dedupeFailed",
-        summary: "Contact dedupe failed",
-        payload: { error: e },
+        summary,
+        payload: { error },
       });
-      pushToast(t("dedupeContactsFailed"));
+      toast(t("dedupeContactsFailed"));
     } finally {
-      registry.set(dedupeContactsBusyAtom, false);
+      reg.set(BUSY, false);
     }
-  }, [
-    contacts,
-    contactsRepository,
-    pushToast,
-    reassignContactMessages,
-    registry,
-    t,
-  ]);
-
-  return {
-    dedupeContacts,
-    dedupeContactsIsBusy: useAtomValue(dedupeContactsBusyAtom),
   };
+  return { dedupeContacts, dedupeContactsIsBusy: useAtomValue(BUSY) };
 };

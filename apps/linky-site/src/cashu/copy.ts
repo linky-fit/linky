@@ -1,164 +1,49 @@
 import type { SiteLocale } from "../sitePreferences";
 
-interface LocaleCopy {
-  cashuLabel: string;
-  cashuOptionDescription: string;
-  collapseOptionsLabel: string;
-  currencyLabel: string;
-  expandOptionsLabel: string;
-  invalidToken: string;
-  linkyPrimaryAction: string;
-  lightningAddressLabel: string;
-  lightningOptionDescription: string;
-  lightningAddressPlaceholder: string;
-  loadingToken: string;
-  noTokenLoaded: string;
-  openInWalletLabel: string;
-  pageTitle: string;
-  payoutIntro: string;
-  redeemButton: string;
-  redeemConfirmed: string;
-  redeemFailed: string;
-  redeemLnurlComment: string;
-  redeemSuccessAddress: string;
-  redeeming: string;
-  showTokenButton: string;
-  spentInfo: string;
-  statusSpent: string;
-  subtitle: string;
-  tokenLabel: string;
-  validUnknown: string;
-}
+const parse = (raw: string) => {
+  const v = raw.trim().split("|");
+  const g = (i: number) => v[i] ?? "";
+  return {
+    cashuLabel: g(0),
+    cashuOptionDescription: g(1),
+    collapseOptionsLabel: g(2),
+    currencyLabel: g(3),
+    expandOptionsLabel: g(4),
+    linkyPrimaryAction: g(5),
+    lightningAddressLabel: g(6),
+    lightningOptionDescription: g(7),
+    lightningAddressPlaceholder: g(8),
+    loadingToken: g(9),
+    noTokenLoaded: g(10),
+    openInWalletLabel: g(11),
+    pageTitle: g(12),
+    payoutIntro: g(13),
+    redeemButton: g(14),
+    redeemConfirmed: g(15),
+    redeemFailed: g(16),
+    redeemLnurlComment: g(17),
+    redeemSuccessAddress: g(18),
+    redeeming: g(19),
+    showTokenButton: g(20),
+    spentInfo: g(21),
+    statusSpent: g(22),
+    subtitle: g(23),
+    tokenLabel: g(24),
+    validUnknown: g(25),
+  };
+};
 
-export const copy: Record<SiteLocale, LocaleCopy> = {
-  cs: {
-    cashuLabel: "Cashu",
-    cashuOptionDescription: "Nascanujte kód vaší cashu peněženkou",
-    collapseOptionsLabel: "Skrýt možnosti ↑",
-    currencyLabel: "Jednotky",
-    expandOptionsLabel: "Další možnosti ↓",
-    invalidToken: "Utraceno",
-    linkyPrimaryAction: "Vyzvednout v Linky",
-    lightningAddressLabel: "Lightning adresa",
-    lightningOptionDescription: "Vyberte prostředky na vaši lightning adresu.",
-    lightningAddressPlaceholder: "jmeno@linky.fit",
-    loadingToken: "Ověřuji token u mintu…",
-    noTokenLoaded:
-      "Vlož token ručně nebo otevři stránku rovnou s tokenem v URL.",
-    openInWalletLabel: "Otevřít v peněžence",
-    pageTitle: "Vytvoř odkaz pro vyzvednutí bitcoinu na lightning adresu",
-    payoutIntro:
-      "Někdo vám posílá bitcoin. Vyzvednout si ho můžete v aplikaci Linky nebo jakékoliv lightning peněžence",
-    redeemButton: "Vybrat na adresu",
-    redeemConfirmed: "Hotovo",
-    redeemFailed: "Vyzvednutí se nepodařilo.",
-    redeemLnurlComment: "Vybráno pomocí Linky",
-    redeemSuccessAddress: "Prostředky vybrány na {address}",
-    redeeming: "Vyzvedávám…",
-    showTokenButton: "Zobrazit token",
-    spentInfo: "Už to někdo vybral.",
-    statusSpent: "Utraceno",
-    subtitle:
-      "Vložte existující cashu token a vytvořte odkaz, který můžete poslat svému známému.",
-    tokenLabel: "Cashu token",
-    validUnknown: "Nepodařilo se načíst token.",
-  },
-  en: {
-    cashuLabel: "Cashu",
-    cashuOptionDescription: "Scan the code with your Cashu wallet",
-    collapseOptionsLabel: "Hide options ↑",
-    currencyLabel: "Units",
-    expandOptionsLabel: "Show options ↓",
-    invalidToken: "Spent",
-    linkyPrimaryAction: "Redeem in Linky",
-    lightningAddressLabel: "Lightning address",
-    lightningOptionDescription: "Withdraw the funds to your Lightning address.",
-    lightningAddressPlaceholder: "name@linky.fit",
-    loadingToken: "Checking the token with the mint…",
-    noTokenLoaded:
-      "Paste a token manually or open the page directly with a token in the URL.",
-    openInWalletLabel: "Open in wallet",
-    pageTitle: "Create a link to redeem bitcoin to a lightning address",
-    payoutIntro:
-      "Someone is sending you bitcoin. You can redeem it in the Linky app or in any Lightning wallet.",
-    redeemButton: "Redeem to address",
-    redeemConfirmed: "Success",
-    redeemFailed: "Redeem failed.",
-    redeemLnurlComment: "Redeemed with Linky",
-    redeemSuccessAddress: "Funds redeemed to {address}",
-    redeeming: "Redeeming…",
-    showTokenButton: "Show token",
-    spentInfo: "Someone already redeemed it.",
-    statusSpent: "Spent",
-    subtitle:
-      "Paste an existing Cashu token and create a link to redeem bitcoin to a lightning address.",
-    tokenLabel: "Cashu token",
-    validUnknown: "Could not load the token.",
-  },
-  de: {
-    cashuLabel: "Cashu",
-    cashuOptionDescription: "Scanne den Code mit deiner Cashu-Wallet",
-    collapseOptionsLabel: "Optionen ausblenden ↑",
-    currencyLabel: "Einheiten",
-    expandOptionsLabel: "Weitere Optionen ↓",
-    invalidToken: "Ausgegeben",
-    linkyPrimaryAction: "In Linky einlösen",
-    lightningAddressLabel: "Lightning-Adresse",
-    lightningOptionDescription:
-      "Lasse das Guthaben an deine Lightning-Adresse auszahlen.",
-    lightningAddressPlaceholder: "name@linky.fit",
-    loadingToken: "Token wird beim Mint geprüft…",
-    noTokenLoaded:
-      "Füge einen Token ein oder öffne die Seite direkt mit einem Token in der URL.",
-    openInWalletLabel: "In Wallet öffnen",
-    pageTitle:
-      "Erstelle einen Link zum Einlösen von Bitcoin an eine Lightning-Adresse",
-    payoutIntro:
-      "Jemand sendet dir Bitcoin. Du kannst sie in der Linky-App oder jeder Lightning-Wallet einlösen.",
-    redeemButton: "An Adresse auszahlen",
-    redeemConfirmed: "Erledigt",
-    redeemFailed: "Einlösen fehlgeschlagen.",
-    redeemLnurlComment: "Mit Linky eingelöst",
-    redeemSuccessAddress: "Guthaben an {address} ausgezahlt",
-    redeeming: "Wird eingelöst…",
-    showTokenButton: "Token anzeigen",
-    spentInfo: "Jemand hat ihn bereits eingelöst.",
-    statusSpent: "Ausgegeben",
-    subtitle:
-      "Füge einen vorhandenen Cashu-Token ein und erstelle einen Link, über den Bitcoin an eine Lightning-Adresse ausgezahlt werden können.",
-    tokenLabel: "Cashu-Token",
-    validUnknown: "Der Token konnte nicht geladen werden.",
-  },
-  sk: {
-    cashuLabel: "Cashu",
-    cashuOptionDescription: "Naskenujte kód vašou cashu peňaženkou",
-    collapseOptionsLabel: "Skryť možnosti ↑",
-    currencyLabel: "Jednotky",
-    expandOptionsLabel: "Ďalšie možnosti ↓",
-    invalidToken: "Minuté",
-    linkyPrimaryAction: "Vyzdvihnúť v Linky",
-    lightningAddressLabel: "Lightning adresa",
-    lightningOptionDescription: "Vyberte prostriedky na vašu lightning adresu.",
-    lightningAddressPlaceholder: "meno@linky.fit",
-    loadingToken: "Overujem token v minte…",
-    noTokenLoaded:
-      "Vlož token ručne alebo otvor stránku rovno s tokenom v URL.",
-    openInWalletLabel: "Otvoriť v peňaženke",
-    pageTitle: "Vytvor odkaz na vyzdvihnutie bitcoinu na lightning adresu",
-    payoutIntro:
-      "Niekto vám posiela bitcoin. Vyzdvihnúť si ho môžete v aplikácii Linky alebo v akejkoľvek lightning peňaženke",
-    redeemButton: "Vybrať na adresu",
-    redeemConfirmed: "Hotovo",
-    redeemFailed: "Vyzdvihnutie sa nepodarilo.",
-    redeemLnurlComment: "Vybrané pomocou Linky",
-    redeemSuccessAddress: "Prostriedky vybrané na {address}",
-    redeeming: "Vyzdvihujem…",
-    showTokenButton: "Zobraziť token",
-    spentInfo: "Už to niekto vybral.",
-    statusSpent: "Minuté",
-    subtitle:
-      "Vložte existujúci cashu token a vytvorte odkaz, ktorý môžete poslať svojmu známemu.",
-    tokenLabel: "Cashu token",
-    validUnknown: "Nepodarilo sa načítať token.",
-  },
+export const copy: Record<SiteLocale, ReturnType<typeof parse>> = {
+  en: parse(
+    "Cashu|Scan the code with your Cashu wallet|Hide options ↑|Units|Show options ↓|Redeem in Linky|Lightning address|Withdraw the funds to your Lightning address.|name@linky.fit|Checking the token with the mint…|Paste a token manually or open the page directly with a token in the URL.|Open in wallet|Create a link to redeem bitcoin to a lightning address|Someone is sending you bitcoin. You can redeem it in the Linky app or in any Lightning wallet.|Redeem to address|Success|Redeem failed.|Redeemed with Linky|Funds redeemed to {address}|Redeeming…|Show token|Someone already redeemed it.|Spent|Paste an existing Cashu token and create a link to redeem bitcoin to a lightning address.|Cashu token|Could not load the token.",
+  ),
+  cs: parse(
+    "Cashu|Nascanujte kód vaší cashu peněženkou|Skrýt možnosti ↑|Jednotky|Další možnosti ↓|Vyzvednout v Linky|Lightning adresa|Vyberte prostředky na vaši lightning adresu.|jmeno@linky.fit|Ověřuji token u mintu…|Vlož token ručně nebo otevři stránku rovnou s tokenem v URL.|Otevřít v peněžence|Vytvoř odkaz pro vyzvednutí bitcoinu na lightning adresu|Někdo vám posílá bitcoin. Vyzvednout si ho můžete v aplikaci Linky nebo jakékoliv lightning peněžence|Vybrat na adresu|Hotovo|Vyzvednutí se nepodařilo.|Vybráno pomocí Linky|Prostředky vybrány na {address}|Vyzvedávám…|Zobrazit token|Už to někdo vybral.|Utraceno|Vložte existující cashu token a vytvořte odkaz, který můžete poslat svému známému.|Cashu token|Nepodařilo se načíst token.",
+  ),
+  de: parse(
+    "Cashu|Scanne den Code mit deiner Cashu-Wallet|Optionen ausblenden ↑|Einheiten|Weitere Optionen ↓|In Linky einlösen|Lightning-Adresse|Lasse das Guthaben an deine Lightning-Adresse auszahlen.|name@linky.fit|Token wird beim Mint geprüft…|Füge einen Token ein oder öffne die Seite direkt mit einem Token in der URL.|In Wallet öffnen|Erstelle einen Link zum Einlösen von Bitcoin an eine Lightning-Adresse|Jemand sendet dir Bitcoin. Du kannst sie in der Linky-App oder jeder Lightning-Wallet einlösen.|An Adresse auszahlen|Erledigt|Einlösen fehlgeschlagen.|Mit Linky eingelöst|Guthaben an {address} ausgezahlt|Wird eingelöst…|Token anzeigen|Jemand hat ihn bereits eingelöst.|Ausgegeben|Füge einen vorhandenen Cashu-Token ein und erstelle einen Link, über den Bitcoin an eine Lightning-Adresse ausgezahlt werden können.|Cashu-Token|Der Token konnte nicht geladen werden.",
+  ),
+  sk: parse(
+    "Cashu|Naskenujte kód vašou cashu peňaženkou|Skryť možnosti ↑|Jednotky|Ďalšie možnosti ↓|Vyzdvihnúť v Linky|Lightning adresa|Vyberte prostriedky na vašu lightning adresu.|meno@linky.fit|Overujem token v minte…|Vlož token ručne alebo otvor stránku rovno s tokenom v URL.|Otvoriť v peňaženke|Vytvor odkaz na vyzdvihnutie bitcoinu na lightning adresu|Niekto vám posiela bitcoin. Vyzdvihnúť si ho môžete v aplikácii Linky alebo v akejkoľvek lightning peňaženke|Vybrať na adresu|Hotovo|Vyzdvihnutie sa nepodarilo.|Vybrané pomocou Linky|Prostriedky vybrané na {address}|Vyzdvihujem…|Zobraziť token|Už to niekto vybral.|Minuté|Vložte existujúci cashu token a vytvorte odkaz, ktorý môžete poslat svojmu známemu.|Cashu token|Nepodarilo sa načítať token.",
+  ),
 };

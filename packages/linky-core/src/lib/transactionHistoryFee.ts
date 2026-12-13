@@ -1,13 +1,5 @@
 import { parseTokenText } from "@linky-fit/linkshu";
-
-const readNonNegativeFiniteInt = (value: number | null): number | null => {
-  if (value === null || !Number.isFinite(value) || value < 0) return null;
-  return Math.trunc(value);
-};
-
 const sumTokenAmounts = (tokens: readonly string[]): number | null => {
-  if (tokens.length === 0) return null;
-
   let sum = 0;
   for (const token of tokens) {
     const parsed = parseTokenText(token);
@@ -16,21 +8,27 @@ const sumTokenAmounts = (tokens: readonly string[]): number | null => {
   }
   return sum;
 };
-
-export const calculateTransactionHistoryFee = (args: {
+export const calculateTransactionHistoryFee = ({
+  amount,
+  fallbackFee,
+  gainedTokens,
+  usedTokens,
+}: {
   amount: number | null;
   fallbackFee: number | null;
   gainedTokens: readonly string[];
   usedTokens: readonly string[];
 }): number | null => {
-  const amount = readNonNegativeFiniteInt(args.amount);
-  const usedAmount = sumTokenAmounts(args.usedTokens);
-  if (amount === null || usedAmount === null) return args.fallbackFee;
-
-  const gainedAmount =
-    args.gainedTokens.length > 0 ? sumTokenAmounts(args.gainedTokens) : 0;
-  if (gainedAmount === null) return args.fallbackFee;
-
-  const fee = usedAmount - amount - gainedAmount;
-  return fee >= 0 ? fee : args.fallbackFee;
+  if (
+    amount === null ||
+    !Number.isFinite(amount) ||
+    amount < 0 ||
+    usedTokens.length === 0
+  )
+    return fallbackFee;
+  const used = sumTokenAmounts(usedTokens);
+  const gained = gainedTokens.length > 0 ? sumTokenAmounts(gainedTokens) : 0;
+  if (used === null || gained === null) return fallbackFee;
+  const fee = used - Math.trunc(amount) - gained;
+  return fee >= 0 ? fee : fallbackFee;
 };

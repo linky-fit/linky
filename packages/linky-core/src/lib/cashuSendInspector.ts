@@ -1,12 +1,7 @@
-import { reportInspectorRows } from "../inspector/inspector";
-import { getInspectorEmissionEnabled } from "../inspector/inspector";
-
-/**
- * App-only fact linkshu cannot see: a `pending` send was closed because its
- * token verifiably reached the recipient (published chat message, POSTed
- * payment request). Without this row the transfer's trail would end on the
- * pending insert.
- */
+import {
+  getInspectorEmissionEnabled,
+  reportInspectorRows,
+} from "../inspector/inspector";
 export const reportCashuSendForgotten = (args: {
   mint: string;
   reason: "message-published" | "payment-request-posted";

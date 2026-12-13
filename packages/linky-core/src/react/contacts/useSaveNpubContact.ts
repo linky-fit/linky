@@ -1,40 +1,21 @@
-import { useAtomValue } from "@linky-fit/linkstr-react";
-import { Option } from "effect";
-import { AsyncResult } from "effect/reactivity";
-import React from "react";
-import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
-import {
-  saveNpubContactAtom,
-  type SavedNpubContact,
-} from "../../state/contacts/commands";
+import { useCallback } from "react";
+import * as Cmd from "../../state/contacts/commands";
 import { currentNpubAtom } from "../../state/session/session";
+import { normalizeNpubIdentifier as norm } from "../../utils/nostrNpub";
+import { useAsyncAtom, useRegistry } from "../helpers";
 import { useSetStatus, useTranslation } from "../shell";
 
-/**
- * Saves a Nostr peer as a contact; a row that fails to store shows as the
- * status, and `onWriteFailed` hears of it too. The user's own npub is never
- * saved: the caller gets null and a status.
- */
 export const useSaveNpubContact = () => {
-  const save = Option.getOrNull(
-    AsyncResult.value(useAtomValue(saveNpubContactAtom)),
-  );
-  const currentNpub = useAtomValue(currentNpubAtom);
-  const setStatus = useSetStatus();
-  const { t } = useTranslation();
-  return React.useCallback(
-    (rawNpub: string, onWriteFailed?: () => void): SavedNpubContact | null => {
-      if (save === null) return null;
-      const npub = normalizeNpubIdentifier(rawNpub);
-      if (npub && npub === normalizeNpubIdentifier(currentNpub ?? "")) {
-        setStatus(t("contactIsYou"));
-        return null;
-      }
-      return save(rawNpub, (error) => {
-        setStatus(`${t("errorPrefix")}: ${error}`);
-        onWriteFailed?.();
-      });
+  const [r, st, { t }] = [useRegistry(), useSetStatus(), useTranslation()];
+  const save = useAsyncAtom(Cmd.saveNpubContactAtom);
+  return useCallback(
+    (raw: string, onFail?: () => void): Cmd.SavedNpubContact | null => {
+      if (!save) return null;
+      const npub = norm(raw);
+      if (npub && npub === norm(r.get(currentNpubAtom) ?? ""))
+        return (st(t("contactIsYou")), null);
+      return save(raw, (e) => (st(`${t("errorPrefix")}: ${e}`), onFail?.()));
     },
-    [currentNpub, save, setStatus, t],
+    [r, save, st, t],
   );
 };

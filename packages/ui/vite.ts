@@ -1,5 +1,4 @@
-import { transformWithEsbuild } from "vite";
-import type { Plugin } from "vite";
+import { transformWithEsbuild, type Plugin } from "vite";
 
 const extensions = [
   ".web.tsx",
@@ -16,13 +15,11 @@ const extensions = [
   ".json",
 ];
 
-/** Resolves `@linky-fit/ui` and its React Native dependencies through react-native-web. */
 export function linkyUi(): Plugin {
   return {
     name: "linky-ui",
     enforce: "pre",
     config: (_config, { mode }) => ({
-      // Tamagui and React Native read flags from process.env at module scope.
       define: {
         __DEV__: JSON.stringify(mode !== "production"),
         global: "globalThis",
@@ -37,7 +34,6 @@ export function linkyUi(): Plugin {
             find: /^react-native-svg$/,
             replacement: "react-native-svg/lib/module/ReactNativeSVG.web.js",
           },
-          // React Native 0.88 dropped this package; Metro resolves it to the same react-native-web registry.
           {
             find: /^@react-native\/assets-registry\/registry$/,
             replacement: "react-native-web/dist/modules/AssetRegistry/index.js",
@@ -47,19 +43,14 @@ export function linkyUi(): Plugin {
       optimizeDeps: {
         esbuildOptions: {
           resolveExtensions: extensions,
-          // react-native-qrcode-svg publishes JSX in plain .js files: this covers dev prebundling, `transform` covers builds.
           loader: { ".js": "jsx" },
           plugins: [
             {
-              // react-native-svg requires this TurboModule only on Android; esbuild would still bundle it and fail on react-native-web.
               name: "linky-ui-skip-svg-sound-module",
               setup: (build) =>
                 build.onResolve(
                   { filter: /\/fabric\/NativeSvgSoundModule$/ },
-                  ({ path }) => ({
-                    path,
-                    external: true,
-                  }),
+                  ({ path }) => ({ path, external: true }),
                 ),
             },
           ],

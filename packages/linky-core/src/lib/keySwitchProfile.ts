@@ -1,106 +1,60 @@
-import {
-  ProfileMetadata,
-  type ProfileFetchResult,
-  type Pubkey,
-} from "@linky-fit/linkstr";
+import * as LSTR from "@linky-fit/linkstr";
 import { Exit, Struct } from "effect";
-import { deriveDefaultLightningAddress } from "./derivedProfile";
 import { reportAppLog } from "../inspector/appLog";
+import type * as ID from "../state/session/identity";
 import { getProfileNip05 } from "../utils/nostrNip05";
-import type {
-  IdentityProfileCheck,
-  IdentityProfileSource,
-  IdentitySwitchTarget,
-} from "../state/session/identity";
-
-export interface IdentitySwitchCheck {
-  check: IdentityProfileCheck;
-  /** The identity's own Linky address: its bought name, else its npub address. */
-  lightningAddress: string;
-}
-
-/**
- * Checks, before anything is switched, which profile the identity already has
- * and whether it bought a linky.fit name. A failed profile fetch leaves the
- * profile unchecked; a failed name lookup falls back to the npub address.
- */
-export const checkIdentityForSwitch = async ({
-  fetchProfile,
-  lookupOwnedAddress,
-  npub,
-  pubkey,
-  target,
-}: {
+import { deriveDefaultLightningAddress } from "./derivedProfile";
+export const checkIdentityForSwitch = async (p: {
   fetchProfile: (
-    pubkey: Pubkey,
-  ) => Promise<Exit.Exit<ProfileFetchResult, unknown>>;
+    pk: LSTR.Pubkey,
+  ) => Promise<Exit.Exit<LSTR.ProfileFetchResult, unknown>>;
   lookupOwnedAddress: () => Promise<string | null>;
   npub: string;
-  pubkey: Pubkey;
-  target: IdentitySwitchTarget;
-}): Promise<IdentitySwitchCheck> => {
-  const [profileExit, ownedAddress] = await Promise.all([
-    fetchProfile(pubkey),
-    lookupOwnedAddress().then(
+  pubkey: LSTR.Pubkey;
+  target: ID.IdentitySwitchTarget;
+}) => {
+  const [exit, owned] = await Promise.all([
+    p.fetchProfile(p.pubkey),
+    p.lookupOwnedAddress().then(
       (address) => ({ address, failed: false }),
       () => ({ address: null, failed: true }),
     ),
   ]);
-  const profile = Exit.isSuccess(profileExit)
-    ? profileExit.value.profile
-    : null;
-  const check: IdentityProfileCheck = Exit.isFailure(profileExit)
+  const prof = Exit.isSuccess(exit) ? exit.value.profile : null;
+  const check: ID.IdentityProfileCheck = Exit.isFailure(exit)
     ? { kind: "unchecked" }
-    : profile
-      ? { kind: "found", metadata: profile.metadata }
+    : prof
+      ? { kind: "found", metadata: prof.metadata }
       : { kind: "none" };
-  const boughtName = ownedAddress.failed
+  const boughtName = owned.failed
     ? "lookup-failed"
-    : ownedAddress.address === null
+    : owned.address === null
       ? "none"
       : "found";
-
   reportAppLog({
     tag: "identitySwitch.profileChecked",
     summary: `Identity to switch to: profile ${check.kind}, bought name ${boughtName}`,
-    links: { pubkey },
-    payload: { boughtName, profile: check.kind, target },
+    links: { pubkey: p.pubkey },
+    payload: { boughtName, profile: check.kind, target: p.target },
   });
   return {
     check,
-    lightningAddress:
-      ownedAddress.address ?? deriveDefaultLightningAddress(npub),
+    lightningAddress: owned.address ?? deriveDefaultLightningAddress(p.npub),
   };
 };
-
-/**
- * The profile an identity publishes when the user switches to it. `source`
- * picks the name, picture and about; fields Linky does not model come from
- * the identity's own profile when it has one. The lightning address the
- * identity already published stays; without one it gets its Linky address.
- * The handle is the bought name or a handle of another domain the identity
- * already published.
- */
-export const profileForIdentitySwitch = ({
-  lightningAddress,
-  linkyProfile,
-  nostrProfile,
-  source,
-}: {
+export const profileForIdentitySwitch = (p: {
   lightningAddress: string;
-  linkyProfile: ProfileMetadata;
-  nostrProfile: ProfileMetadata | null;
-  source: IdentityProfileSource;
-}): ProfileMetadata => {
-  const shown =
-    source === "nostr" && nostrProfile ? nostrProfile : linkyProfile;
-  const extraFields = (nostrProfile ?? linkyProfile).extraFields;
-  const nip05 = getProfileNip05(lightningAddress, nostrProfile?.nip05);
-  // The picture belongs to the identity: whichever profile is shown, its own stays.
-  const picture = nostrProfile?.picture ?? shown.picture;
-  const ownLud16 = nostrProfile?.lud16?.trim();
-
-  return new ProfileMetadata({
+  linkyProfile: LSTR.ProfileMetadata;
+  nostrProfile: LSTR.ProfileMetadata | null;
+  source: ID.IdentityProfileSource;
+}): LSTR.ProfileMetadata => {
+  const np = p.nostrProfile;
+  const shown = p.source === "nostr" && np ? np : p.linkyProfile;
+  const extra = (np ?? p.linkyProfile).extraFields;
+  const nip05 = getProfileNip05(p.lightningAddress, np?.nip05);
+  const picture = np?.picture ?? shown.picture;
+  const ownLud16 = np?.lud16?.trim();
+  return new LSTR.ProfileMetadata({
     ...Struct.omit(shown, [
       "extraFields",
       "lud06",
@@ -109,9 +63,9 @@ export const profileForIdentitySwitch = ({
       "picture",
     ]),
     ...(picture ? { picture } : {}),
-    lud16: ownLud16 || lightningAddress,
-    ...(ownLud16 && nostrProfile?.lud06 ? { lud06: nostrProfile.lud06 } : {}),
+    lud16: ownLud16 || p.lightningAddress,
+    ...(ownLud16 && np?.lud06 ? { lud06: np.lud06 } : {}),
     ...(nip05 ? { nip05 } : {}),
-    ...(extraFields ? { extraFields } : {}),
+    ...(extra ? { extraFields: extra } : {}),
   });
 };
