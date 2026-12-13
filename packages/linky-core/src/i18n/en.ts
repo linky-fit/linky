@@ -199,6 +199,8 @@ export const en = {
   onboardingCreateHint: "No phone number or e-mail needed.",
   onboardingReturn: "I already have a profile",
   onboardingInvalidSeed: "Invalid SLIP-39 keys.",
+  onboardingPublishFailed:
+    "Couldn’t publish your profile. Check your connection and try again.",
   onboardingCreateFailed: "Failed to create account.",
   onboardingReturnTitle: "Welcome back",
   onboardingReturnIntro:

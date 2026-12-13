@@ -201,6 +201,8 @@ export const sk = {
   onboardingCreateHint: "Nepotrebuješ telefón ani e-mail.",
   onboardingReturn: "Už mám profil",
   onboardingInvalidSeed: "Neplatné SLIP-39 kľúče.",
+  onboardingPublishFailed:
+    "Profil sa nepodarilo zverejniť. Skontroluj pripojenie a skús to znova.",
   onboardingCreateFailed: "Nepodarilo sa vytvoriť účet.",
   onboardingReturnTitle: "Vitaj späť",
   onboardingReturnIntro:
