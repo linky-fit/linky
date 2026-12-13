@@ -171,7 +171,7 @@ export function MessagesSync({
     [openChatId],
   );
   const isAppActive = useCallback(() => active, [active]);
-  const toastRoute = useInboxToastRoute();
+  const toastRoute = useInboxToastRoute(active);
 
   const onchainTransfers = useOnchainTransfersRepository();
   const onchainNotifications = useLatest({

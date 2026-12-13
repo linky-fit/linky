@@ -1,5 +1,6 @@
 /** Exposed by the `apps/desktop` preload. */
 interface LinkyDesktopBridge {
+  readonly handlesNotificationVisibility?: boolean;
   notify(title: string, body: string): void;
 }
 
@@ -22,6 +23,17 @@ export const showPwaNotification = async ({
   tag,
   title,
 }: ShowPwaNotificationParams): Promise<void> => {
+  const safeTitle = title.trim() || appTitle.trim();
+  const safeBody = body.trim();
+  const desktop =
+    typeof window === "undefined" ? undefined : window.linkyDesktop;
+  if (desktop) {
+    // Older shells show every IPC notification and expose only focus to the page.
+    if (desktop.handlesNotificationVisibility || !document.hasFocus())
+      desktop.notify(safeTitle, safeBody);
+    return;
+  }
+
   // Best-effort: only notify when the app isn't currently visible.
   try {
     if (document.visibilityState === "visible") return;
@@ -41,17 +53,9 @@ export const showPwaNotification = async ({
   }
   if (permission !== "granted") return;
 
-  const safeTitle = title.trim() || appTitle.trim();
-  const safeBody = body.trim();
   const options: NotificationOptions = tag
     ? { body: safeBody, tag: tag }
     : { body: safeBody };
-
-  // Electron never displays service worker notifications.
-  if (window.linkyDesktop) {
-    window.linkyDesktop.notify(safeTitle, safeBody);
-    return;
-  }
 
   try {
     if ("serviceWorker" in navigator) {
