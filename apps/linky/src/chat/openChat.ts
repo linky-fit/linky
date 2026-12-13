@@ -1,6 +1,9 @@
 import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
+import { mergeBankPaymentOffersIntoChatMessages } from "@linky-fit/linky-core/lib/bankPaymentOfferRows";
 import { useChatReadCursorSync } from "@linky-fit/linky-core/react/messages/useChatReadCursorSync";
 import { useObservedSeenReceiptSync } from "@linky-fit/linky-core/react/messages/useObservedSeenReceiptSync";
+import { bankPaymentOfferMessagesAtom } from "@linky-fit/linky-core/state/messages/bankOffers";
+import { chatMessagesAtom } from "@linky-fit/linky-core/state/messages/readModel";
 import { useIsFocused } from "expo-router";
 import { Atom } from "effect/reactivity";
 import { useCallback, useEffect, useRef } from "react";
@@ -23,6 +26,20 @@ const openChatIdAtom = Atom.readable(
 const NOTHING_OBSERVED: ReadonlySet<string> = new Set();
 
 export const useOpenChatId = (): string | null => useAtomValue(openChatIdAtom);
+
+/** The screen and its read cursor share the same rows, including proxy offers. */
+export const displayedChatMessagesAtom = Atom.family((id: string | null) =>
+  Atom.readable((get) => {
+    const messages = get(chatMessagesAtom(id));
+    if (id === null) return messages;
+    const offers = get(bankPaymentOfferMessagesAtom).filter(
+      (message) => message.contactId === id,
+    );
+    return offers.length === 0
+      ? messages
+      : mergeBankPaymentOffersIntoChatMessages(messages, offers);
+  }),
+);
 
 /**
  * Marks `chatId` as the conversation on screen while its screen is focused,
@@ -77,8 +94,9 @@ type SeenReceiptParams = Parameters<typeof useObservedSeenReceiptSync>[0];
 export const useOpenChatReadSync = (
   params: Omit<ReadCursorParams & SeenReceiptParams, "observedIds">,
 ): void => {
-  const observedIds =
-    useAtomValue(openChatAtom)?.observedIds ?? NOTHING_OBSERVED;
-  useChatReadCursorSync({ ...params, observedIds });
+  const chat = useAtomValue(openChatAtom);
+  const observedIds = chat?.observedIds ?? NOTHING_OBSERVED;
+  const displayed = useAtomValue(displayedChatMessagesAtom(chat?.id ?? null));
+  useChatReadCursorSync({ ...params, chatMessages: displayed, observedIds });
   useObservedSeenReceiptSync({ ...params, observedIds });
 };
