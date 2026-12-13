@@ -17,6 +17,8 @@ export default {
     identity: "-",
     hardenedRuntime: false,
     extendInfo: {
+      // Start without an icon until the shell knows whether to show it.
+      LSUIElement: true,
       NSCameraUsageDescription: "Linky scans QR codes with the camera.",
     },
   },
