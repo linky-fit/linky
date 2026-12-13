@@ -1,80 +1,68 @@
-/** UTF-8 `TextEncoder` and `TextDecoder`, which JavaScriptCore lacks outside a web view. */
-
 const encode = (text = ""): Uint8Array => {
-  const bytes: number[] = [];
-  for (const char of text) {
-    const code = char.codePointAt(0) ?? 0;
-    if (code < 0x80) bytes.push(code);
-    else if (code < 0x800) bytes.push(0xc0 | (code >> 6), 0x80 | (code & 63));
-    else if (code < 0x10000)
-      bytes.push(
-        0xe0 | (code >> 12),
-        0x80 | ((code >> 6) & 63),
-        0x80 | (code & 63),
-      );
+  const out: number[] = [];
+  for (const ch of text) {
+    const c = ch.codePointAt(0) ?? 0;
+    if (c < 0x80) out.push(c);
+    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+    else if (c < 0x10000)
+      out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
     else
-      bytes.push(
-        0xf0 | (code >> 18),
-        0x80 | ((code >> 12) & 63),
-        0x80 | ((code >> 6) & 63),
-        0x80 | (code & 63),
+      out.push(
+        0xf0 | (c >> 18),
+        0x80 | ((c >> 12) & 63),
+        0x80 | ((c >> 6) & 63),
+        0x80 | (c & 63),
       );
   }
-  return Uint8Array.from(bytes);
-};
-
-const sequenceLength = (lead: number): number => {
-  if (lead < 0x80) return 1;
-  if (lead >= 0xf0 && lead < 0xf8) return 4;
-  if (lead >= 0xe0) return 3;
-  if (lead >= 0xc0) return 2;
-  return 0;
+  return Uint8Array.from(out);
 };
 
 const decode = (input?: ArrayBuffer | ArrayBufferView): string => {
-  const bytes =
-    input === undefined
-      ? new Uint8Array()
-      : ArrayBuffer.isView(input)
-        ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
-        : new Uint8Array(input);
-  let text = "";
-  for (let index = 0; index < bytes.length; ) {
-    const lead = bytes[index] ?? 0;
-    const length = sequenceLength(lead);
-    if (length === 0 || index + length > bytes.length) {
-      text += "�";
-      index += 1;
+  const b = !input
+    ? new Uint8Array()
+    : ArrayBuffer.isView(input)
+      ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
+      : new Uint8Array(input);
+  let out = "";
+  for (let i = 0; i < b.length; ) {
+    const lead = b[i] ?? 0;
+    const len =
+      lead < 0x80
+        ? 1
+        : lead >= 0xf0 && lead < 0xf8
+          ? 4
+          : lead >= 0xe0
+            ? 3
+            : lead >= 0xc0
+              ? 2
+              : 0;
+    if (!len || i + len > b.length) {
+      out += "\uFFFD";
+      i += 1;
       continue;
     }
-    let code = length === 1 ? lead : lead & (0xff >> (length + 1));
-    for (let offset = 1; offset < length; offset += 1)
-      code = (code << 6) | ((bytes[index + offset] ?? 0) & 63);
-    text += code > 0x10ffff ? "�" : String.fromCodePoint(code);
-    index += length;
+    let c = len === 1 ? lead : lead & (0xff >> (len + 1));
+    for (let o = 1; o < len; o += 1) c = (c << 6) | ((b[i + o] ?? 0) & 63);
+    out += c > 0x10ffff ? "\uFFFD" : String.fromCodePoint(c);
+    i += len;
   }
-  return text;
+  return out;
 };
-
-class Utf8Encoder {
-  readonly encoding = "utf-8";
-  encode(text?: string): Uint8Array {
-    return encode(text);
-  }
-}
-
-class Utf8Decoder {
-  readonly encoding = "utf-8";
-  decode(input?: ArrayBuffer | ArrayBufferView): string {
-    return decode(input);
-  }
-}
 
 export const installTextCodec = (): void => {
   Object.assign(globalThis, {
-    TextEncoder: globalThis.TextEncoder ?? Utf8Encoder,
-    TextDecoder: globalThis.TextDecoder ?? Utf8Decoder,
+    TextEncoder:
+      globalThis.TextEncoder ??
+      class {
+        readonly encoding = "utf-8";
+        encode = encode;
+      },
+    TextDecoder:
+      globalThis.TextDecoder ??
+      class {
+        readonly encoding = "utf-8";
+        decode = decode;
+      },
   });
 };
-
 installTextCodec();

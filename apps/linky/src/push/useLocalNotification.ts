@@ -1,18 +1,43 @@
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useCallback } from "react";
-import { showPwaNotification } from "../platform/pwaNotifications.web";
 
-/** Notifies of what the running app received while its page is hidden, as the Vite app does. */
+declare global {
+  interface Window {
+    linkyDesktop?: { notify(title: string, body: string): void };
+  }
+}
+
 export const useLocalNotification = () => {
   const { t } = useTranslation();
   return useCallback(
     async (title: string, body: string, tag?: string) => {
-      await showPwaNotification({
-        appTitle: t("appTitle"),
-        body,
-        title,
-        ...(tag === undefined ? {} : { tag }),
-      });
+      try {
+        if (document.visibilityState === "visible") return;
+      } catch {
+        // ignore
+      }
+      if (!("Notification" in globalThis)) return;
+      const perm =
+        Notification.permission === "default"
+          ? await Notification.requestPermission().catch(() => "denied")
+          : Notification.permission;
+      if (perm !== "granted") return;
+      const safeTitle = title.trim() || t("appTitle").trim();
+      const safeBody = body.trim();
+      if (window.linkyDesktop)
+        return window.linkyDesktop.notify(safeTitle, safeBody);
+      const opts: NotificationOptions = tag
+        ? { body: safeBody, tag }
+        : { body: safeBody };
+      try {
+        if ("serviceWorker" in navigator) {
+          const reg = await navigator.serviceWorker.ready.catch(() => null);
+          if (reg) return void (await reg.showNotification(safeTitle, opts));
+        }
+        new Notification(safeTitle, opts);
+      } catch {
+        // ignore
+      }
     },
     [t],
   );

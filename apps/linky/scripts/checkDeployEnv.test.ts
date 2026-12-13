@@ -1,35 +1,31 @@
 import { describe, expect, it } from "vitest";
 import { deployedEndpoints, deployEnvProblems } from "./checkDeployEnv";
 
-const OPERATOR =
-  "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8";
-const npub = { EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB: OPERATOR };
+const npub = {
+  EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB:
+    "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8",
+};
 
 describe("deployEnvProblems", () => {
-  it("refuses localhost relays over plain ws:// in production", () => {
-    expect(
-      deployEnvProblems({
-        VERCEL_TARGET_ENV: "production",
-        ...npub,
-        EXPO_PUBLIC_ALLOW_INSECURE_LOCALHOST_RELAYS: "1",
-      }),
-    ).toEqual([
+  it.each([
+    [
+      "production",
+      { EXPO_PUBLIC_ALLOW_INSECURE_LOCALHOST_RELAYS: "1" },
       "EXPO_PUBLIC_ALLOW_INSECURE_LOCALHOST_RELAYS must be unset for production",
-    ]);
-  });
-
-  it("refuses the test hooks on a hosted build", () => {
+    ],
+    [
+      "preview",
+      { EXPO_PUBLIC_E2E: "1" },
+      "EXPO_PUBLIC_E2E must be unset on a hosted build",
+    ],
+  ])("rejects forbidden flag on %s", (target, extra, expected) => {
     expect(
-      deployEnvProblems({
-        VERCEL_TARGET_ENV: "preview",
-        ...npub,
-        EXPO_PUBLIC_E2E: "1",
-      }),
-    ).toEqual(["EXPO_PUBLIC_E2E must be unset on a hosted build"]);
+      deployEnvProblems({ VERCEL_TARGET_ENV: target, ...npub, ...extra }),
+    ).toEqual([expected]);
   });
 });
 
-it("logs only the origin of each endpoint, so no credential, path or query reaches the build log", () => {
+it("logs only endpoint origins without credentials, paths or queries", () => {
   const lines = deployedEndpoints({
     EXPO_PUBLIC_NOSTR_RELAYS:
       "wss://user:pass@relay.example/path?token=secret1, not a url",

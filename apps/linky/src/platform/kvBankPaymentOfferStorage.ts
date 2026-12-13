@@ -12,79 +12,103 @@ import {
 } from "@linky-fit/proxy-payment";
 import { Option, Schema } from "effect";
 
-const SPD_KEY_PREFIX = "linky.bank_payment_offer_spd_record.v1";
-const STAGGER_KEY_PREFIX = "linky.bank_payment_offer_stagger.v1";
-
-const spdKey = (offerId: BankOfferId) =>
-  `${SPD_KEY_PREFIX}.${encodeURIComponent(offerId)}`;
-const staggerKey = (offerId: BankOfferId) =>
-  `${STAGGER_KEY_PREFIX}.${encodeURIComponent(offerId)}`;
-
-const decodeSpdRecord = Schema.decodeUnknownOption(
+const SPD_PFX = "linky.bank_payment_offer_spd_record.v1";
+const STAG_PFX = "linky.bank_payment_offer_stagger.v1";
+const keyOf = (p: string, id: BankOfferId) => `${p}.${encodeURIComponent(id)}`;
+const decSpd = Schema.decodeUnknownOption(
   Schema.fromJsonString(BankPaymentOfferSpdRecord),
 );
-const decodeStaggerRecord = Schema.decodeUnknownOption(
+const decStag = Schema.decodeUnknownOption(
   Schema.fromJsonString(BankPaymentOfferStaggerRecord),
 );
-const encodeStaggerRecord = Schema.encodeSync(
+const encStag = Schema.encodeSync(
   Schema.fromJsonString(BankPaymentOfferStaggerRecord),
 );
-
-// The stagger queue is best effort, as on the web, where its localStorage access swallows failures.
-const attempt = <A>(run: () => A, fallback: A): A => {
+const tryOr = <A>(fn: () => A, fb: A): A => {
   try {
-    return run();
+    return fn();
   } catch {
-    return fallback;
+    return fb;
   }
 };
 
-/**
- * The offer storage of one JS context over a synchronous key-value store
- * whose writes are committed when they return (SQLite on the phones). Every
- * read-modify-write runs without yielding, so nothing else interleaves.
- */
+export const buildSpdRecord = (a: {
+  offerId: BankOfferId;
+  ownerPubkey: string;
+  singleTabRiskAccepted?: boolean;
+  spdPayload: string;
+}): BankPaymentOfferSpdRecord | null => {
+  const spdPayload = a.spdPayload.trim();
+  return spdPayload
+    ? {
+        offerId: a.offerId,
+        createdAtSec: nowSeconds(),
+        ownerPubkey: a.ownerPubkey,
+        ...(a.singleTabRiskAccepted ? { singleTabRiskAccepted: true } : {}),
+        spdPayload,
+      }
+    : null;
+};
+
+export const makeStaggerStorage = (
+  s: Pick<SyncStorage, "getItem" | "setItem" | "removeItem" | "keys">,
+) => {
+  const read = (k: string) =>
+    tryOr(() => Option.getOrNull(decStag(s.getItem(k))), null);
+  const remember = (r: BankPaymentOfferStaggerRecord) =>
+    r.pending.length > 0 &&
+    tryOr(() => s.setItem(keyOf(STAG_PFX, r.offerId), encStag(r)), undefined);
+  const forget = (id: BankOfferId) =>
+    tryOr(() => s.removeItem(keyOf(STAG_PFX, id)), undefined);
+  return {
+    readBankPaymentOfferStaggerRecords: (owner: Pubkey) => {
+      const now = nowSeconds();
+      return tryOr(() => s.keys(), []).flatMap((k) => {
+        if (!k.startsWith(`${STAG_PFX}.`)) return [];
+        const r = read(k);
+        if (!r || isBankPaymentOfferStaggerRecordExpired(r, now)) {
+          tryOr(() => s.removeItem(k), undefined);
+          return [];
+        }
+        return r.ownerPubkey === owner ? [r] : [];
+      });
+    },
+    rememberBankPaymentOfferStaggerQueue: (r: BankPaymentOfferStaggerRecord) =>
+      void remember(r),
+    forgetBankPaymentOfferStaggerQueue: (id: BankOfferId) => void forget(id),
+    removeBankPaymentOfferStaggerRecipients: (
+      id: BankOfferId,
+      peers: readonly Pubkey[],
+    ) => {
+      const r = read(keyOf(STAG_PFX, id));
+      if (!r) return;
+      const pending = r.pending.filter((x) => !peers.includes(x.peer));
+      if (pending.length === 0) forget(id);
+      else remember({ ...r, pending });
+    },
+  };
+};
+
 export const makeKvBankPaymentOfferStorage = (
   storage: SyncStorage,
 ): BankPaymentOfferStorage => {
   const held = new Set<string>();
-  const minimized = new Set<string>();
-
-  const readSpd = (key: string) =>
-    Option.getOrNull(decodeSpdRecord(storage.getItem(key)));
-
-  /** Live records of `ownerPubkey`; expired and unreadable ones are deleted. */
-  const readSpdRecords = (ownerPubkey: string) => {
-    const nowSec = nowSeconds();
-    return storage.keys().flatMap((key) => {
-      if (!key.startsWith(`${SPD_KEY_PREFIX}.`)) return [];
-      const record = readSpd(key);
-      if (!record || !isLiveSpdRecord(record, nowSec)) {
-        storage.removeItem(key);
+  const min = new Set<string>();
+  const readSpd = (k: string) => Option.getOrNull(decSpd(storage.getItem(k)));
+  const readLive = (owner: string) => {
+    const now = nowSeconds();
+    return storage.keys().flatMap((k) => {
+      if (!k.startsWith(`${SPD_PFX}.`)) return [];
+      const r = readSpd(k);
+      if (!r || !isLiveSpdRecord(r, now)) {
+        storage.removeItem(k);
         return [];
       }
-      return record.ownerPubkey === ownerPubkey ? [record] : [];
+      return r.ownerPubkey === owner ? [r] : [];
     });
   };
-
-  const readStagger = (key: string) =>
-    Option.getOrNull(decodeStaggerRecord(storage.getItem(key)));
-
-  const rememberStagger = (record: BankPaymentOfferStaggerRecord) => {
-    if (record.pending.length === 0) return;
-    attempt(
-      () =>
-        storage.setItem(
-          staggerKey(record.offerId),
-          encodeStaggerRecord(record),
-        ),
-      undefined,
-    );
-  };
-  const forgetStagger = (offerId: BankOfferId) =>
-    attempt(() => storage.removeItem(staggerKey(offerId)), undefined);
-
   return {
+    ...makeStaggerStorage(storage),
     canLockAcrossTabs: () => true,
     withLeaseLock: async ({ key, fn }) => {
       if (held.has(key)) throw new Error(`Lock is held: ${key}`);
@@ -95,86 +119,44 @@ export const makeKvBankPaymentOfferStorage = (
         held.delete(key);
       }
     },
-    rememberBankPaymentOfferSpdPayload: async (args) => {
-      const spdPayload = args.spdPayload.trim();
-      if (!spdPayload) return;
-      const record: BankPaymentOfferSpdRecord = {
-        offerId: args.offerId,
-        createdAtSec: nowSeconds(),
-        ownerPubkey: args.ownerPubkey,
-        ...(args.singleTabRiskAccepted ? { singleTabRiskAccepted: true } : {}),
-        spdPayload,
-      };
-      storage.setItem(spdKey(args.offerId), JSON.stringify(record));
+    rememberBankPaymentOfferSpdPayload: async (a) => {
+      const r = buildSpdRecord(a);
+      if (r) storage.setItem(keyOf(SPD_PFX, a.offerId), JSON.stringify(r));
     },
-    readBankPaymentOfferSpdRecord: async (args) =>
-      readSpdRecords(args.ownerPubkey).find(
-        (record) => record.offerId === args.offerId,
-      ) ?? null,
-    readBankPaymentOfferIdsForSpdPayload: async (args) =>
-      readSpdRecords(args.ownerPubkey).flatMap((record) =>
-        record.spdPayload === args.spdPayload ? [record.offerId] : [],
+    readBankPaymentOfferSpdRecord: async (a) =>
+      readLive(a.ownerPubkey).find((r) => r.offerId === a.offerId) ?? null,
+    readBankPaymentOfferIdsForSpdPayload: async (a) =>
+      readLive(a.ownerPubkey).flatMap((r) =>
+        r.spdPayload === a.spdPayload ? [r.offerId] : [],
       ),
-    reserveBankPaymentOfferBankDetails: async (args) => {
-      const record = readSpd(spdKey(args.offerId));
+    reserveBankPaymentOfferBankDetails: async (a) => {
+      const r = readSpd(keyOf(SPD_PFX, a.offerId));
       if (
-        !record ||
-        record.ownerPubkey !== args.ownerPubkey ||
-        !isLiveSpdRecord(record, nowSeconds())
+        !r ||
+        r.ownerPubkey !== a.ownerPubkey ||
+        !isLiveSpdRecord(r, nowSeconds())
       )
         return false;
-      if (record.pin) return record.pin.peer === args.peer;
+      if (r.pin) return r.pin.peer === a.peer;
       storage.setItem(
-        spdKey(args.offerId),
-        JSON.stringify({
-          ...record,
-          pin: { delivered: false, peer: args.peer },
-        }),
+        keyOf(SPD_PFX, a.offerId),
+        JSON.stringify({ ...r, pin: { delivered: false, peer: a.peer } }),
       );
       return true;
     },
-    markBankPaymentOfferBankDetailsDelivered: async (args) => {
-      const record = readSpd(spdKey(args.offerId));
-      if (record?.pin?.peer !== args.peer) return;
-      storage.setItem(
-        spdKey(args.offerId),
-        JSON.stringify({
-          ...record,
-          pin: { delivered: true, peer: args.peer },
-        }),
-      );
+    markBankPaymentOfferBankDetailsDelivered: async (a) => {
+      const r = readSpd(keyOf(SPD_PFX, a.offerId));
+      if (r?.pin?.peer === a.peer)
+        storage.setItem(
+          keyOf(SPD_PFX, a.offerId),
+          JSON.stringify({ ...r, pin: { delivered: true, peer: a.peer } }),
+        );
     },
-    forgetBankPaymentOfferSpdPayloads: async (offerIds) => {
-      for (const offerId of offerIds) storage.removeItem(spdKey(offerId));
+    forgetBankPaymentOfferSpdPayloads: async (ids) => {
+      for (const id of ids) storage.removeItem(keyOf(SPD_PFX, id));
     },
-    readBankPaymentOfferStaggerRecords: (ownerPubkey: Pubkey) => {
-      const nowSec = nowSeconds();
-      return attempt(storage.keys, []).flatMap((key) => {
-        if (!key.startsWith(`${STAGGER_KEY_PREFIX}.`)) return [];
-        const record = attempt(() => readStagger(key), null);
-        if (!record || isBankPaymentOfferStaggerRecordExpired(record, nowSec)) {
-          attempt(() => storage.removeItem(key), undefined);
-          return [];
-        }
-        return record.ownerPubkey === ownerPubkey ? [record] : [];
-      });
-    },
-    rememberBankPaymentOfferStaggerQueue: rememberStagger,
-    forgetBankPaymentOfferStaggerQueue: forgetStagger,
-    removeBankPaymentOfferStaggerRecipients: (offerId, peers) => {
-      const record = attempt(() => readStagger(staggerKey(offerId)), null);
-      if (!record) return;
-      const pending = record.pending.filter(
-        (recipient) => !peers.includes(recipient.peer),
-      );
-      if (pending.length === 0) forgetStagger(offerId);
-      else rememberStagger({ ...record, pending });
-    },
-    isBankPaymentOfferMinimized: (chatId, offerId) =>
-      minimized.has(`${chatId}\n${offerId}`),
-    setBankPaymentOfferMinimized: (chatId, offerId, isMinimized) => {
-      if (isMinimized) minimized.add(`${chatId}\n${offerId}`);
-      else minimized.delete(`${chatId}\n${offerId}`);
-    },
+    isBankPaymentOfferMinimized: (c, o) => min.has(`${c}\n${o}`),
+    setBankPaymentOfferMinimized: (c, o, m) =>
+      void min[m ? "add" : "delete"](`${c}\n${o}`),
   };
 };

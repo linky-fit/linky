@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
-import { isIP } from "node:net";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { isIP } from "node:net";
 import path from "node:path";
 import { TLSSocket } from "node:tls";
 import {
@@ -10,339 +10,238 @@ import {
   INSPECTOR_STREAM_PATH,
   isInspectorChannel,
   parseInspectorRow,
-} from "../../../packages/linky-core/src/inspector/inspectorRows";
-import type {
-  CollectedInspectorRow,
-  InspectorRow,
+  type CollectedInspectorRow,
+  type InspectorRow,
 } from "../../../packages/linky-core/src/inspector/inspectorRows";
 import {
   createInspectorStore,
   INSPECTOR_MAX_ROWS,
   INSPECTOR_QUERY_DEFAULT_LIMIT,
+  type InspectorQuery,
 } from "../../../packages/linky-core/src/inspector/inspectorStore";
-import type { InspectorQuery } from "../../../packages/linky-core/src/inspector/inspectorStore";
 
 const MAX_BODY_BYTES = 10 * 1024 * 1024;
-const HEARTBEAT_INTERVAL_MS = 25_000;
-
-const isRecord = (value: unknown): value is Record<string, unknown> => {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+const num = (v: string | null, fb: number) => {
+  const n = v?.trim() ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : fb;
 };
+const isLoopback = (addr: string) =>
+  addr === "localhost" ||
+  addr === "::1" ||
+  (isIP(addr) === 4 && addr.startsWith("127."));
 
-const parseNumber = (value: string | null, fallback: number): number => {
-  if (value === null || value.trim() === "") return fallback;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : fallback;
-};
-
-const parseLimit = (value: string | null): number => {
-  const parsed = parseNumber(value, INSPECTOR_QUERY_DEFAULT_LIMIT);
-  return Math.min(INSPECTOR_MAX_ROWS, Math.max(0, Math.floor(parsed)));
-};
-
-const parseQuery = (searchParams: URLSearchParams): InspectorQuery => {
-  const query: InspectorQuery = {
-    cursor: parseNumber(searchParams.get("cursor"), 0),
-    limit: parseLimit(searchParams.get("limit")),
-  };
-  const channel = searchParams.get("channel");
-  if (isInspectorChannel(channel)) query.channel = channel;
-  const client = searchParams.get("client");
-  if (client) query.client = client;
-  return query;
-};
-
-/** The host the client asked for; HTTP/2, as Vite's HTTPS dev server speaks it, sends it as `:authority`. */
-const requestHost = (req: IncomingMessage): string | undefined => {
-  const authority = req.headers[":authority"];
-  return (
-    req.headers.host ?? (typeof authority === "string" ? authority : undefined)
+const isAllowed = (req: IncomingMessage): boolean => {
+  const peer = (req.socket.remoteAddress ?? "").replace(
+    /^::ffff:(?=\d+\.)/,
+    "",
   );
-};
-
-const isLoopbackAddress = (address: string): boolean =>
-  address === "localhost" ||
-  address === "::1" ||
-  (isIP(address) === 4 && address.startsWith("127."));
-
-/** A loopback host, so a DNS-rebound name cannot reach the rows. */
-const isLoopbackHost = (req: IncomingMessage): boolean => {
-  const host = requestHost(req);
-  if (host === undefined || !URL.canParse(`http://${host}`)) return false;
-  return isLoopbackAddress(
-    new URL(`http://${host}`).hostname.replace(/^\[|\]$/g, ""),
-  );
-};
-
-/**
- * A client on this machine. A server listening on every interface (Vite's
- * HTTPS dev mode) relies on this; behind Metro the peer is Metro, whose
- * loopback bind (scripts/dev.ts) keeps other devices out instead.
- */
-const isLoopbackPeer = (req: IncomingMessage): boolean =>
-  isLoopbackAddress(
-    (req.socket.remoteAddress ?? "").replace(/^::ffff:(?=\d+\.)/, ""),
-  );
-
-const isSameOriginRequest = (req: IncomingMessage): boolean => {
-  const site = req.headers["sec-fetch-site"];
-  if (site !== undefined && site !== "same-origin" && site !== "none") {
+  const auth = req.headers[":authority"];
+  const host =
+    req.headers.host ?? (typeof auth === "string" ? auth : undefined);
+  if (!isLoopback(peer) || !host || !URL.canParse(`http://${host}`))
     return false;
-  }
+  if (!isLoopback(new URL(`http://${host}`).hostname.replace(/^\[|\]$/g, "")))
+    return false;
+  const site = req.headers["sec-fetch-site"];
+  if (site !== undefined && site !== "same-origin" && site !== "none")
+    return false;
   const origin = req.headers.origin;
-  if (origin === undefined) return true;
-  const protocol = req.socket instanceof TLSSocket ? "https" : "http";
-  return origin === `${protocol}://${requestHost(req)}`;
+  return (
+    origin === undefined ||
+    origin === `${req.socket instanceof TLSSocket ? "https" : "http"}://${host}`
+  );
 };
 
-const sendJson = (
-  res: ServerResponse,
-  statusCode: number,
-  value: unknown,
-): void => {
-  res.statusCode = statusCode;
-  res.setHeader("Content-Type", "application/json");
-  res.setHeader("Cache-Control", "no-store");
+const json = (res: ServerResponse, status: number, value: unknown) => {
+  res.writeHead(status, {
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store",
+  });
   res.end(JSON.stringify(value));
 };
 
-const readRequestBody = (req: IncomingMessage): Promise<string | null> => {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    let byteLength = 0;
-    let settled = false;
-
-    req.on("data", (chunk: unknown) => {
-      if (settled) return;
-      if (!Buffer.isBuffer(chunk)) {
-        settled = true;
-        reject(new Error("Unexpected request body chunk"));
-        return;
-      }
-
-      byteLength += chunk.byteLength;
-      if (byteLength > MAX_BODY_BYTES) {
-        settled = true;
-        resolve(null);
-        return;
-      }
-      chunks.push(chunk);
-    });
-
-    req.on("end", () => {
-      if (settled) return;
-      settled = true;
-      resolve(Buffer.concat(chunks).toString("utf8"));
-    });
-
-    req.on("error", (error: Error) => {
-      if (settled) return;
-      settled = true;
-      reject(error);
-    });
-  });
+const readBody = async (req: IncomingMessage): Promise<string | null> => {
+  const chunks: Buffer[] = [];
+  let bytes = 0;
+  for await (const chunk of req) {
+    if (!Buffer.isBuffer(chunk))
+      throw new Error("Unexpected request body chunk");
+    if ((bytes += chunk.byteLength) > MAX_BODY_BYTES) return null;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString("utf8");
 };
 
-const parseReportBody = (
-  body: string,
-): { client: string; rows: InspectorRow[] } | null => {
-  let value: unknown;
+const parseReport = (body: string) => {
   try {
-    value = JSON.parse(body);
+    const val: unknown = JSON.parse(body);
+    if (
+      typeof val !== "object" ||
+      !val ||
+      Array.isArray(val) ||
+      !("rows" in val) ||
+      !Array.isArray(val.rows)
+    )
+      return null;
+    const client =
+      "client" in val && typeof val.client === "string"
+        ? val.client
+        : "unknown";
+    const rows = val.rows
+      .map(parseInspectorRow)
+      .filter((r): r is InspectorRow => r !== null);
+    return { client, rows };
   } catch {
     return null;
   }
-  if (!isRecord(value) || !Array.isArray(value.rows)) return null;
-  const client = typeof value.client === "string" ? value.client : "unknown";
-  const rows = value.rows
-    .map((rowValue) => parseInspectorRow(rowValue))
-    .filter((row): row is InspectorRow => row !== null);
-  return { client, rows };
 };
 
-const formatSseFrame = (row: CollectedInspectorRow): string => {
-  return `id: ${row.id}\ndata: ${JSON.stringify(row)}\n\n`;
-};
+const sseFrame = (r: CollectedInspectorRow) =>
+  `id: ${r.id}\ndata: ${JSON.stringify(r)}\n\n`;
 
 export interface InspectorCollector {
-  /** Answers `/__inspector/*` and passes every other request to `next`. */
   readonly middleware: (
     req: IncomingMessage,
     res: ServerResponse,
     next: () => void,
   ) => Promise<void>;
-  /** Ends the open streams; call it when the server closes. */
   readonly close: () => void;
 }
 
-/**
- * The dev server's inspector collector: the app posts its rows here, and
- * `/__inspector/events`, `/__inspector/stream` and `<directory>/rows-<port>.ndjson`
- * read them back. Dev servers only, because rows hold decrypted plaintext.
- */
 export const createInspectorCollector = async ({
   directory,
   port,
   onError,
 }: {
   readonly directory: string;
-  /** Names the rows file, so parallel dev servers don't truncate and interleave each other's file. */
   readonly port: number;
   readonly onError: (message: string) => void;
 }): Promise<InspectorCollector> => {
   const rowsFile = path.join(directory, `rows-${port}.ndjson`);
   const store = createInspectorStore();
-  const sseClients = new Set<ServerResponse>();
-  let fileQueue = Promise.resolve();
+  const sse = new Set<ServerResponse>();
+  let queue = Promise.resolve();
 
   await fs.mkdir(directory, { recursive: true, mode: 0o700 });
   await fs.chmod(directory, 0o700);
   await fs.writeFile(rowsFile, "", { encoding: "utf8", mode: 0o600 });
   await fs.chmod(rowsFile, 0o600);
 
-  const queueFileOperation = (
-    operation: () => Promise<void>,
-  ): Promise<void> => {
-    const result = fileQueue.then(operation);
-    fileQueue = result.catch(() => undefined);
-    return result;
+  const enqueue = (op: () => Promise<void>) => {
+    const next = queue.then(op);
+    queue = next.catch(() => {});
+    return next;
   };
-
-  const writeToSseClient = (client: ServerResponse, value: string): void => {
-    if (client.destroyed || client.writableEnded) {
-      sseClients.delete(client);
-      return;
-    }
+  const sendSse = (c: ServerResponse, val: string) => {
+    if (c.destroyed || c.writableEnded) return void sse.delete(c);
     try {
-      client.write(value);
+      c.write(val);
     } catch {
-      sseClients.delete(client);
-      client.end();
+      sse.delete(c);
+      c.end();
     }
   };
+  const hb = setInterval(() => {
+    for (const c of sse) sendSse(c, ":hb\n\n");
+  }, 25_000);
 
-  const broadcast = (row: CollectedInspectorRow): void => {
-    const frame = formatSseFrame(row);
-    for (const client of sseClients) writeToSseClient(client, frame);
-  };
+  return {
+    close: () => {
+      clearInterval(hb);
+      for (const c of sse) c.end();
+      sse.clear();
+    },
+    middleware: async (req, res, next) => {
+      const reqUrl = req.url ?? "";
+      if (!reqUrl.startsWith("/__inspector")) return next();
+      res.removeHeader("Access-Control-Allow-Origin");
+      if (!isAllowed(req))
+        return json(res, 403, {
+          error: "Inspector requests must be same-origin",
+        });
+      if (req.method === "OPTIONS") return void res.writeHead(204).end();
 
-  const heartbeat = setInterval(() => {
-    for (const client of sseClients) writeToSseClient(client, ":hb\n\n");
-  }, HEARTBEAT_INTERVAL_MS);
+      const parsed = new URL(reqUrl, "http://localhost");
+      const sp = parsed.searchParams;
+      const route = `${req.method} ${parsed.pathname}`;
 
-  const close = (): void => {
-    clearInterval(heartbeat);
-    for (const client of sseClients) client.end();
-    sseClients.clear();
-  };
-
-  const middleware = async (
-    req: IncomingMessage,
-    res: ServerResponse,
-    next: () => void,
-  ): Promise<void> => {
-    const requestUrl = req.url ?? "";
-    if (!requestUrl.startsWith("/__inspector")) return next();
-
-    res.removeHeader("Access-Control-Allow-Origin");
-    if (
-      !isLoopbackPeer(req) ||
-      !isLoopbackHost(req) ||
-      !isSameOriginRequest(req)
-    ) {
-      sendJson(res, 403, { error: "Inspector requests must be same-origin" });
-      return;
-    }
-    const parsedUrl = new URL(requestUrl, "http://localhost");
-    const requestPath = parsedUrl.pathname;
-
-    if (req.method === "OPTIONS") {
-      res.statusCode = 204;
-      res.end();
-      return;
-    }
-
-    if (req.method === "POST" && requestPath === INSPECTOR_REPORT_PATH) {
-      try {
-        const body = await readRequestBody(req);
-        if (body === null) {
-          sendJson(res, 413, { error: "Request body is too large" });
-          return;
+      if (route === `POST ${INSPECTOR_REPORT_PATH}`) {
+        try {
+          const body = await readBody(req);
+          if (body === null)
+            return json(res, 413, { error: "Request body is too large" });
+          const report = parseReport(body);
+          if (!report)
+            return json(res, 400, { error: "Expected {client, rows} JSON" });
+          const appended = store.append(report.client, report.rows);
+          if (appended.length > 0) {
+            await enqueue(() =>
+              fs.appendFile(
+                rowsFile,
+                appended.map((r) => `${JSON.stringify(r)}\n`).join(""),
+                "utf8",
+              ),
+            );
+            for (const row of appended) {
+              const frame = sseFrame(row);
+              for (const c of sse) sendSse(c, frame);
+            }
+          }
+          res.writeHead(204).end();
+        } catch (e) {
+          onError(`Inspector report failed: ${String(e)}`);
+          if (!res.headersSent)
+            json(res, 500, { error: "Could not collect rows" });
+          else res.end();
         }
-
-        const report = parseReportBody(body);
-        if (!report) {
-          sendJson(res, 400, { error: "Expected {client, rows} JSON" });
-          return;
-        }
-
-        const appended = store.append(report.client, report.rows);
-        if (appended.length > 0) {
-          const ndjson = appended
-            .map((row) => `${JSON.stringify(row)}\n`)
-            .join("");
-          await queueFileOperation(() =>
-            fs.appendFile(rowsFile, ndjson, "utf8"),
-          );
-          for (const row of appended) broadcast(row);
-        }
-
-        res.statusCode = 204;
-        res.end();
-      } catch (error) {
-        onError(`Inspector report failed: ${String(error)}`);
-        if (!res.headersSent) {
-          sendJson(res, 500, { error: "Could not collect rows" });
-        } else {
-          res.end();
-        }
+        return;
       }
-      return;
-    }
-
-    if (req.method === "GET" && requestPath === INSPECTOR_EVENTS_PATH) {
-      sendJson(res, 200, store.query(parseQuery(parsedUrl.searchParams)));
-      return;
-    }
-
-    if (req.method === "GET" && requestPath === INSPECTOR_STREAM_PATH) {
-      const lastEventIdHeader = req.headers["last-event-id"];
-      const lastEventId = Array.isArray(lastEventIdHeader)
-        ? lastEventIdHeader[0]
-        : lastEventIdHeader;
-      const cursor =
-        lastEventId === undefined
-          ? parseNumber(parsedUrl.searchParams.get("cursor"), 0)
-          : parseNumber(lastEventId, 0);
-
-      res.statusCode = 200;
-      res.setHeader("Content-Type", "text/event-stream");
-      res.setHeader("Cache-Control", "no-cache");
-      res.flushHeaders();
-      for (const row of store.query({ cursor }).rows) {
-        writeToSseClient(res, formatSseFrame(row));
+      if (route === `GET ${INSPECTOR_EVENTS_PATH}`) {
+        const ch = sp.get("channel");
+        const client = sp.get("client");
+        const q: InspectorQuery = {
+          cursor: num(sp.get("cursor"), 0),
+          limit: Math.min(
+            INSPECTOR_MAX_ROWS,
+            Math.max(
+              0,
+              Math.floor(num(sp.get("limit"), INSPECTOR_QUERY_DEFAULT_LIMIT)),
+            ),
+          ),
+          ...(isInspectorChannel(ch) ? { channel: ch } : {}),
+          ...(client ? { client } : {}),
+        };
+        return json(res, 200, store.query(q));
       }
-      sseClients.add(res);
-      req.once("close", () => sseClients.delete(res));
-      return;
-    }
-
-    if (req.method === "POST" && requestPath === INSPECTOR_CLEAR_PATH) {
-      try {
-        store.clear();
-        await queueFileOperation(() => fs.writeFile(rowsFile, "", "utf8"));
-        res.statusCode = 204;
-        res.end();
-      } catch (error) {
-        onError(`Inspector clear failed: ${String(error)}`);
-        sendJson(res, 500, { error: "Could not clear rows" });
+      if (route === `GET ${INSPECTOR_STREAM_PATH}`) {
+        const hdr = req.headers["last-event-id"];
+        const cursor = num(
+          (Array.isArray(hdr) ? hdr[0] : hdr) ?? sp.get("cursor"),
+          0,
+        );
+        res.writeHead(200, {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache",
+        });
+        res.flushHeaders();
+        for (const row of store.query({ cursor }).rows)
+          sendSse(res, sseFrame(row));
+        sse.add(res);
+        req.once("close", () => sse.delete(res));
+        return;
       }
-      return;
-    }
-
-    res.statusCode = 404;
-    res.end("Not found");
+      if (route === `POST ${INSPECTOR_CLEAR_PATH}`) {
+        try {
+          store.clear();
+          await enqueue(() => fs.writeFile(rowsFile, "", "utf8"));
+          res.writeHead(204).end();
+        } catch (e) {
+          onError(`Inspector clear failed: ${String(e)}`);
+          json(res, 500, { error: "Could not clear rows" });
+        }
+        return;
+      }
+      res.writeHead(404).end("Not found");
+    },
   };
-
-  return { middleware, close };
 };

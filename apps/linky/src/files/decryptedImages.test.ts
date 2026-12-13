@@ -11,7 +11,6 @@ import { describe, expect, it, vi } from "vitest";
 const { decrypted } = vi.hoisted(() => ({
   decrypted: vi.fn(async () => "data:image/jpeg;base64,AA"),
 }));
-
 vi.mock("@linky-fit/linky-core/lib/privateImageMessage", () => ({
   decryptPrivateImageDataUri: decrypted,
 }));
@@ -31,28 +30,23 @@ const photo = (id: string): PrivateImageSource => ({
   storageEncoding: "raw",
 });
 
-/** Decrypts only the reference `photo` builds, as the cold load's key and hash checks would. */
-const fakeDecrypt = (bytes = 10) =>
-  vi.fn(async (source: PrivateImageSource) => {
-    const { key, nonce, originalSha256 } = photo(source.encryptedSha256);
-    if (
-      source.key !== key ||
-      source.nonce !== nonce ||
-      source.originalSha256 !== originalSha256
-    )
-      throw new Error("chat-image-original-hash-mismatch");
-    return "x".repeat(bytes);
-  });
-
-describe("the decrypted image cache", () => {
-  it("serves a cached photo only to the same whole reference", async () => {
-    const decrypt = fakeDecrypt();
+describe("decrypted image cache", () => {
+  it("matches exact reference and clears cache on identity switch or sign-out", async () => {
+    const decrypt = vi.fn(async (s: PrivateImageSource) => {
+      const ref = photo(s.encryptedSha256);
+      if (
+        s.key !== ref.key ||
+        s.nonce !== ref.nonce ||
+        s.originalSha256 !== ref.originalSha256
+      )
+        throw new Error("mismatch");
+      return "x".repeat(10);
+    });
     const cache = makeDecryptedImageCache(decrypt, 1_000);
     const good = photo("a");
     await cache.load(good);
     await cache.load(good);
     expect(decrypt).toHaveBeenCalledTimes(1);
-
     for (const wrong of [
       { ...good, key: "9".repeat(64) },
       { ...good, nonce: "9".repeat(24) },
@@ -60,28 +54,21 @@ describe("the decrypted image cache", () => {
     ])
       await expect(cache.load(wrong)).rejects.toThrow();
     expect(decrypt).toHaveBeenCalledTimes(4);
-  });
 
-  it("drops the decrypted photos when the session's identity changes or signs out", async () => {
-    const registry = makeTestAppRegistry({
+    const reg = makeTestAppRegistry({
       session: signedInSession({ nsec: encodeNsec(makeIdentity().secretKey) }),
     });
-    const first = registry.get(decryptedImagesAtom);
+    const first = reg.get(decryptedImagesAtom);
     await first.load(photo("a"));
-    expect(decrypted).toHaveBeenCalledTimes(1);
-
-    registry.set(
+    reg.set(
       sessionAtom,
       signedInSession({ nsec: encodeNsec(makeIdentity().secretKey) }),
     );
     await first.load(photo("a"));
-    expect(decrypted).toHaveBeenCalledTimes(2);
-    const second = registry.get(decryptedImagesAtom);
+    const second = reg.get(decryptedImagesAtom);
     expect(second).not.toBe(first);
     await second.load(photo("a"));
-    expect(decrypted).toHaveBeenCalledTimes(3);
-
-    registry.set(sessionAtom, { _tag: "SignedOut" });
+    reg.set(sessionAtom, { _tag: "SignedOut" });
     await second.load(photo("a"));
     expect(decrypted).toHaveBeenCalledTimes(4);
   });

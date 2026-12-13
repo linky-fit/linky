@@ -1,91 +1,55 @@
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { EVOLU_WIPE_PENDING_STORAGE_KEY } from "@linky-fit/linky-core/lib/evoluWipe";
-import { safeLocalStorageGet } from "./browserStorage.web";
 import { sleep } from "@linky-fit/linky-core/utils/time";
+import { isRecord } from "@linky-fit/linky-core/utils/unknown";
+import { safeLocalStorageGet } from "./browserStorage.web";
 
-type Listener = (needRefresh: boolean) => void;
-
-const STARTUP_AUTO_UPDATE_WINDOW_MS = 5_000;
-const CLIENT_COUNT_TIMEOUT_MS = 1_000;
-const WORKER_PROBE_INTERVAL_MS = 5_000;
-const WORKER_PROBE_TIMEOUT_MS = 10_000;
-
-/** Shared Web Lock held by any tab with in-flight wallet operations; boot wipes take it exclusively. */
 export const WALLET_WORK_LOCK_NAME = "linky.walletWork";
 
 export class EvoluWipePendingError extends Error {
   override readonly name = "EvoluWipePendingError";
-
   constructor() {
     super("Local database wipe is pending");
   }
 }
 
-const listeners = new Set<Listener>();
+const listeners = new Set<(needRefresh: boolean) => void>();
 const walletWork = new Set<Promise<void>>();
-let sharedLockCount = 0;
-let releaseSharedLock: (() => void) | null = null;
+let sharedCount = 0;
+let releaseShared: (() => void) | null = null;
 let needRefresh = false;
-let applyingUpdate = false;
-let reloadingAfterWalletWork = false;
-let reloadingWhileWorkerAlive = false;
+let applying = false;
+let reloadingWork = false;
+let reloadingAlive = false;
 let reloadRequested = false;
 let updateSW: ((reloadPage?: boolean) => Promise<void>) | null = null;
 let holdForEveryTab = false;
+const startedAt = Date.now();
+let interacted = false;
 
-const appStartTime = Date.now();
-let userHasInteracted = false;
-
-if (typeof window !== "undefined") {
-  for (const eventName of ["pointerdown", "keydown"]) {
-    window.addEventListener(
-      eventName,
-      () => {
-        userHasInteracted = true;
-      },
-      { capture: true, once: true },
-    );
-  }
-}
-
-const SERVED_PROBE_TIMEOUT_MS = 3_000;
-
-/**
- * Reloads at the current path, or at `/` when the server answers it with 404:
- * a deployment rolled back to the Vite build serves no Expo path, and its
- * worker takes over only after this reload. A redirect, any other answer, no
- * answer within 3 s or none at all reloads in place.
- */
-const reloadWhereServed = async (): Promise<void> => {
-  if (location.pathname !== "/") {
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), SERVED_PROBE_TIMEOUT_MS);
-    const response = await fetch(`${location.origin}${location.pathname}`, {
-      method: "HEAD",
-      cache: "no-store",
-      redirect: "manual",
-      signal: abort.signal,
-    }).catch(() => null);
-    clearTimeout(timer);
-    if (response?.status === 404) {
-      location.replace("/");
-      return;
-    }
-  }
-  location.reload();
-};
+if (typeof window !== "undefined")
+  for (const ev of ["pointerdown", "keydown"])
+    window.addEventListener(ev, () => (interacted = true), {
+      capture: true,
+      once: true,
+    });
 
 const reloadPage = () => {
   if (reloadRequested) return;
   reloadRequested = true;
-  if (typeof location !== "undefined") void reloadWhereServed();
-};
-
-const scheduleReloadFallback = () => {
-  if (typeof window === "undefined") return;
-  window.setTimeout(() => {
-    if (applyingUpdate) reloadAfterWalletWork();
-  }, 1_500);
+  if (typeof location === "undefined") return;
+  void (async () => {
+    if (location.pathname !== "/") {
+      const res = await fetch(`${location.origin}${location.pathname}`, {
+        method: "HEAD",
+        cache: "no-store",
+        redirect: "manual",
+        signal: AbortSignal.timeout(3_000),
+      }).catch(() => null);
+      if (res?.status === 404) return location.replace("/");
+    }
+    location.reload();
+  })();
 };
 
 export const recordPwaRegistered = (
@@ -93,236 +57,157 @@ export const recordPwaRegistered = (
 ) => {
   updateSW = fn;
 };
-
-export const markPwaNeedRefresh = (value: boolean) => {
-  if (value && applyingUpdate) return;
-  if (needRefresh === value) return;
-  needRefresh = value;
-  for (const listener of listeners) {
-    listener(value);
-  }
+export const markPwaNeedRefresh = (v: boolean) => {
+  if ((v && applying) || needRefresh === v) return;
+  needRefresh = v;
+  for (const l of listeners) l(v);
 };
-
-export const recordPwaControllerChange = () => {
-  markPwaNeedRefresh(false);
+export const recordPwaControllerChange = () => markPwaNeedRefresh(false);
+export const subscribePwaNeedRefresh = (fn: (needRefresh: boolean) => void) => {
+  listeners.add(fn);
+  fn(needRefresh);
+  return () => void listeners.delete(fn);
 };
-
-export const subscribePwaNeedRefresh = (listener: Listener) => {
-  listeners.add(listener);
-  listener(needRefresh);
-  return () => {
-    listeners.delete(listener);
-  };
-};
-
-export const isApplyingPwaUpdate = () => applyingUpdate;
-
-/** Makes an update wait for wallet work in every tab of the origin, not only in this one. */
-export const holdUpdatesForWalletWorkInEveryTab = (): void => {
+export const isApplyingPwaUpdate = () => applying;
+export const holdUpdatesForWalletWorkInEveryTab = () => {
   holdForEveryTab = true;
 };
 
-/** The exclusive wallet-work lock, held until the returned release runs; null when `ifAvailable` found it taken. */
-const lockWalletWork = (ifAvailable: boolean): Promise<(() => void) | null> =>
-  new Promise((resolve) => {
+const lockExclusive = (ifAvailable: boolean) =>
+  new Promise<(() => void) | null>((resolve) =>
     navigator.locks
       .request(
         WALLET_WORK_LOCK_NAME,
         { mode: "exclusive", ifAvailable },
-        (lock) => {
-          if (lock === null) {
-            resolve(null);
-            return undefined;
-          }
-          return new Promise<void>((release) => resolve(() => release()));
-        },
+        (l) =>
+          l === null
+            ? (resolve(null), undefined)
+            : new Promise<void>((rel) => resolve(() => rel())),
       )
-      // A document that is not fully active gets no lock and runs no work to wait for.
-      .catch(() => resolve(() => {}));
-  });
+      .catch(() => resolve(() => {})),
+  );
 
-// Held until the page unloads into the update; every tab's wallet work holds the shared lock.
-const lockOutWalletWorkInEveryTab = async (): Promise<() => void> => {
+const lockAllTabs = async () => {
   if (typeof navigator === "undefined" || !navigator.locks) return () => {};
-  const free = await lockWalletWork(true);
-  if (free !== null) return free;
+  const free = await lockExclusive(true);
+  if (free) return free;
   reportAppLog({
     tag: "pwa.updateWaitsForWalletWork",
-    summary: "The update waits until wallet work in another tab finishes",
+    summary: "Update waits for wallet work in another tab",
     payload: {},
   });
-  return (await lockWalletWork(false)) ?? (() => {});
+  return (await lockExclusive(false)) ?? (() => {});
 };
 
-const waitForWalletWork = async (): Promise<void> => {
+const waitWork = async () => {
   while (walletWork.size > 0) await Promise.allSettled(walletWork);
 };
-
-const isEvoluWipePending = (): boolean =>
+const wipePending = () =>
   safeLocalStorageGet(EVOLU_WIPE_PENDING_STORAGE_KEY) !== null;
 
-/** Holds the update's reload back until `work` settles, so it cannot cut a wallet operation short. */
 export const deferPwaUpdateWhile = (work: Promise<void>): void => {
   walletWork.add(work);
-  const release = () => {
-    walletWork.delete(work);
-  };
-  void work.then(release, release);
+  const done = () => void walletWork.delete(work);
+  void work.then(done, done);
 };
 
-/**
- * Acquires the shared `"linky.walletWork"` Web Lock and holds back reloads
- * before a wallet operation begins. Re-entrant within a tab while the shared
- * lock is already held so nested operations never queue behind a sibling's
- * exclusive wipe request. Rejects with `EvoluWipePendingError` if a local
- * database wipe is pending, and aborts/releases on persisted `pagehide` so a
- * bfcache-frozen tab cannot pin a boot wipe.
- */
 export const acquireWalletWorkGuard = async (): Promise<() => void> => {
   let releaseWork = () => {};
-  const work = new Promise<void>((resolve) => {
-    releaseWork = resolve;
-  });
-
-  const makeReleasingHandle = (
-    ownerLock: (() => void) | null,
-  ): (() => void) => {
-    let released = false;
+  const work = new Promise<void>((r) => (releaseWork = r));
+  const joinShared = () => {
+    sharedCount += 1;
+    deferPwaUpdateWhile(work);
+    const owner = releaseShared;
+    let done = false;
     return () => {
-      if (released) return;
-      released = true;
+      if (done) return;
+      done = true;
       releaseWork();
       if (
-        ownerLock !== null &&
-        releaseSharedLock === ownerLock &&
-        sharedLockCount > 0
-      ) {
-        sharedLockCount -= 1;
-        if (sharedLockCount === 0) {
-          releaseSharedLock();
-        }
-      }
+        owner &&
+        releaseShared === owner &&
+        sharedCount > 0 &&
+        --sharedCount === 0
+      )
+        releaseShared();
     };
   };
-
-  // Already holding this tab's shared lock: admit nested calls even if a wipe
-  // started meanwhile so the in-flight operation can finish before reloading.
-  if (sharedLockCount > 0) {
-    sharedLockCount += 1;
-    deferPwaUpdateWhile(work);
-    return makeReleasingHandle(releaseSharedLock);
-  }
-
-  if (isEvoluWipePending()) throw new EvoluWipePendingError();
-
-  const hasLocks =
-    typeof navigator !== "undefined" &&
-    "locks" in navigator &&
-    Boolean(navigator.locks);
-
-  if (!hasLocks) {
+  if (sharedCount > 0) return joinShared();
+  if (wipePending()) throw new EvoluWipePendingError();
+  if (typeof navigator === "undefined" || !navigator.locks) {
     deferPwaUpdateWhile(work);
     return releaseWork;
   }
 
-  return new Promise<() => void>((resolveAcquire, rejectAcquire) => {
-    const abortController = new AbortController();
+  return new Promise<() => void>((resolve, reject) => {
+    const abort = new AbortController();
     let granted = false;
-    let bfcacheAborted = false;
-    let releaseOwnedLock: (() => void) | null = null;
-
-    const onPageHide = (event: PageTransitionEvent) => {
-      if (!event.persisted) return;
-      bfcacheAborted = true;
-      abortController.abort();
+    let owned: (() => void) | null = null;
+    const onHide = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      abort.abort();
       releaseWork();
-      releaseOwnedLock?.();
+      owned?.();
     };
-    const removePageHide = () => {
-      if (typeof window !== "undefined") {
-        window.removeEventListener("pagehide", onPageHide);
-      }
+    const off = () =>
+      typeof window !== "undefined" &&
+      window.removeEventListener("pagehide", onHide);
+    const fail = (err: Error) => {
+      off();
+      releaseWork();
+      reject(err);
     };
-    if (typeof window !== "undefined") {
-      window.addEventListener("pagehide", onPageHide);
-    }
+    if (typeof window !== "undefined")
+      window.addEventListener("pagehide", onHide);
 
     void navigator.locks
       .request(
         WALLET_WORK_LOCK_NAME,
-        { mode: "shared", signal: abortController.signal },
+        { mode: "shared", signal: abort.signal },
         () => {
           granted = true;
-          if (bfcacheAborted || abortController.signal.aborted) {
-            removePageHide();
-            releaseWork();
-            rejectAcquire(new Error("Page entered back-forward cache"));
-            return;
+          if (abort.signal.aborted)
+            return fail(new Error("Page entered back-forward cache"));
+          if (sharedCount > 0) {
+            off();
+            return resolve(joinShared());
           }
-          if (sharedLockCount > 0) {
-            removePageHide();
-            sharedLockCount += 1;
-            deferPwaUpdateWhile(work);
-            resolveAcquire(makeReleasingHandle(releaseSharedLock));
-            return;
-          }
-          if (isEvoluWipePending()) {
-            removePageHide();
-            releaseWork();
-            rejectAcquire(new EvoluWipePendingError());
-            return;
-          }
-          let settleLock = () => {};
-          const lockHeld = new Promise<void>((resolve) => {
-            settleLock = resolve;
-          });
-          let lockSettled = false;
-          const releaseThisLock = () => {
-            if (lockSettled) return;
-            lockSettled = true;
-            removePageHide();
-            if (releaseSharedLock === releaseThisLock) {
-              sharedLockCount = 0;
-              releaseSharedLock = null;
+          if (wipePending()) return fail(new EvoluWipePendingError());
+          let settle = () => {};
+          const held = new Promise<void>((r) => (settle = r));
+          let closed = false;
+          const releaseThis = () => {
+            if (closed) return;
+            closed = true;
+            off();
+            if (releaseShared === releaseThis) {
+              sharedCount = 0;
+              releaseShared = null;
             }
-            settleLock();
+            settle();
           };
-          releaseOwnedLock = releaseThisLock;
-          sharedLockCount = 1;
-          releaseSharedLock = releaseThisLock;
-          deferPwaUpdateWhile(work);
-          resolveAcquire(makeReleasingHandle(releaseThisLock));
-          return lockHeld;
+          owned = releaseThis;
+          releaseShared = releaseThis;
+          resolve(joinShared());
+          return held;
         },
       )
       .catch(() => {
-        removePageHide();
         if (granted) {
+          off();
           releaseWork();
-          releaseOwnedLock?.();
-          return;
+          return owned?.();
         }
-        if (bfcacheAborted || abortController.signal.aborted) {
-          releaseWork();
-          rejectAcquire(new Error("Page entered back-forward cache"));
-          return;
-        }
-        if (isEvoluWipePending()) {
-          releaseWork();
-          rejectAcquire(new EvoluWipePendingError());
-          return;
-        }
+        if (abort.signal.aborted)
+          return fail(new Error("Page entered back-forward cache"));
+        if (wipePending()) return fail(new EvoluWipePendingError());
+        off();
         deferPwaUpdateWhile(work);
-        resolveAcquire(releaseWork);
+        resolve(releaseWork);
       });
   });
 };
 
-/**
- * The Expo app's wallet guard: `acquireWalletWorkGuard`, refused once this
- * page asked to reload, also when it asked while the work waited for the
- * lock, so the reload never cuts off work it no longer waits for.
- */
 export const acquireWalletWorkGuardUnlessReloading = async (): Promise<
   () => void
 > => {
@@ -333,46 +218,32 @@ export const acquireWalletWorkGuardUnlessReloading = async (): Promise<
   throw new Error("The page is reloading");
 };
 
-/** Waits for all in-flight wallet operations to settle before reloading the page. */
 export const reloadAfterWalletWork = (): void => {
-  if (reloadingAfterWalletWork) return;
-  reloadingAfterWalletWork = true;
-  void waitForWalletWork().then(reloadPage);
+  if (reloadingWork) return;
+  reloadingWork = true;
+  void waitWork().then(reloadPage);
 };
 
-/**
- * Reloads once all in-flight wallet operations finish, polling `isWorkerAlive`
- * while wallet work stays pending. A live database worker (e.g. a waiting newer
- * build, even repeated) keeps the wait open until every payment settles; a dead,
- * throwing, or bfcache-disposed worker breaks out and reloads once the probe fails.
- */
 export const reloadAfterWalletWorkWhileWorkerAlive = (
   isWorkerAlive: (timeoutMs: number) => Promise<boolean>,
 ): void => {
-  if (reloadingWhileWorkerAlive) return;
-  reloadingWhileWorkerAlive = true;
-  const checkAlive = async (): Promise<boolean> => {
-    try {
-      return await isWorkerAlive(WORKER_PROBE_TIMEOUT_MS);
-    } catch {
-      return false;
-    }
-  };
+  if (reloadingAlive) return;
+  reloadingAlive = true;
   void (async () => {
     try {
       while (walletWork.size > 0) {
-        const outcome = await Promise.race([
-          waitForWalletWork().then(() => "drained" as const),
-          checkAlive().then((alive) =>
-            alive ? ("alive" as const) : ("dead" as const),
-          ),
+        const alive = await Promise.race([
+          waitWork().then(() => false),
+          isWorkerAlive(10_000).catch(() => false),
         ]);
-        if (outcome !== "alive") break;
-        const drained = await Promise.race([
-          waitForWalletWork().then(() => true),
-          sleep(WORKER_PROBE_INTERVAL_MS).then(() => false),
-        ]);
-        if (drained) break;
+        if (!alive) break;
+        if (
+          await Promise.race([
+            waitWork().then(() => true),
+            sleep(5_000).then(() => false),
+          ])
+        )
+          break;
       }
     } finally {
       reloadPage();
@@ -380,83 +251,59 @@ export const reloadAfterWalletWorkWhileWorkerAlive = (
   })();
 };
 
-const readClientCount = (data: unknown): number | null => {
-  if (typeof data === "object" && data !== null && "count" in data) {
-    const { count } = data;
-    if (typeof count === "number") return count;
-  }
-  return null;
-};
-
-// Asks the controlling service worker how many window clients are open.
-// Resolves null when there is no controller or the SW predates the
-// CLIENT_COUNT handler (the reply then never arrives and the timeout fires).
 const countSwClients = (): Promise<number | null> => {
-  const controller =
-    typeof navigator !== "undefined" && "serviceWorker" in navigator
-      ? navigator.serviceWorker.controller
+  const ctrl =
+    typeof navigator !== "undefined"
+      ? navigator.serviceWorker?.controller
       : null;
-  if (!controller) return Promise.resolve(null);
+  if (!ctrl) return Promise.resolve(null);
   return new Promise((resolve) => {
-    const channel = new MessageChannel();
-    const timer = setTimeout(() => resolve(null), CLIENT_COUNT_TIMEOUT_MS);
-    channel.port1.onmessage = (event: MessageEvent<unknown>) => {
-      clearTimeout(timer);
-      resolve(readClientCount(event.data));
+    const ch = new MessageChannel();
+    const t = setTimeout(() => resolve(null), 1_000);
+    ch.port1.onmessage = (e: MessageEvent<unknown>) => {
+      clearTimeout(t);
+      resolve(
+        isRecord(e.data) && typeof e.data.count === "number"
+          ? e.data.count
+          : null,
+      );
     };
-    controller.postMessage({ type: "CLIENT_COUNT" }, [channel.port2]);
+    ctrl.postMessage({ type: "CLIENT_COUNT" }, [ch.port2]);
   });
 };
 
-// Production: a fresh, untouched, single-tab load applies a pending
-// service worker update silently (one reload before the user does anything);
-// every other case falls back to the update banner. Auto-applying is skipped
-// whenever other tabs are open because SKIP_WAITING reloads all of them.
 export const handlePwaUpdateAvailable = async ({
   applyAtOnce,
 }: {
-  /** A development build applies every update at once. */
   readonly applyAtOnce: boolean;
 }) => {
-  if (applyAtOnce) {
-    await applyPwaUpdate();
-    return;
-  }
-  const withinStartupWindow =
-    Date.now() - appStartTime < STARTUP_AUTO_UPDATE_WINDOW_MS;
-  if (!withinStartupWindow || userHasInteracted) {
-    markPwaNeedRefresh(true);
-    return;
-  }
-  const clientCount = await countSwClients();
-  if (clientCount === 1 && !userHasInteracted) {
-    console.log("[linky][pwa] auto-applying update on fresh load");
-    await applyPwaUpdate();
-    return;
-  }
+  if (
+    applyAtOnce ||
+    (Date.now() - startedAt < 5_000 &&
+      !interacted &&
+      (await countSwClients()) === 1 &&
+      !interacted)
+  )
+    return applyPwaUpdate();
   markPwaNeedRefresh(true);
 };
 
 export const applyPwaUpdate = async () => {
-  if (applyingUpdate) return;
-  applyingUpdate = true;
+  if (applying) return;
+  applying = true;
   markPwaNeedRefresh(false);
-  await waitForWalletWork();
-  const releaseWalletWork = holdForEveryTab
-    ? await lockOutWalletWorkInEveryTab()
-    : () => {};
-  if (!updateSW) {
-    reloadAfterWalletWork();
-    return;
-  }
+  await waitWork();
+  const releaseAll = holdForEveryTab ? await lockAllTabs() : () => {};
+  if (!updateSW) return reloadAfterWalletWork();
   try {
     await updateSW(true);
-    scheduleReloadFallback();
-  } catch (error) {
-    releaseWalletWork();
-    applyingUpdate = false;
+    if (typeof window !== "undefined")
+      window.setTimeout(() => applying && reloadAfterWalletWork(), 1_500);
+  } catch (e) {
+    releaseAll();
+    applying = false;
     markPwaNeedRefresh(true);
-    console.warn("[linky][pwa] updateSW failed", error);
+    console.warn("[linky][pwa] updateSW failed", e);
     reloadAfterWalletWork();
   }
 };

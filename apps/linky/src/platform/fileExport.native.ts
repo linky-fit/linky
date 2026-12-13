@@ -1,44 +1,31 @@
 import { Directory, File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
+import { Platform } from "react-native";
 import type { ExportedFile } from "./fileExport";
 import { EXPORT_DIRECTORY } from "./localFiles.native";
-import { shareSheetReportsDone } from "./shareSheetDone";
 
-/** Phones always have a share sheet. */
 export const canShareFiles = (): boolean => true;
-
-export const isCancelledShareError = (error: unknown): boolean =>
-  error instanceof Error && /cancel|abort|dismiss/i.test(error.message);
+export const isCancelledShareError = (e: unknown): boolean =>
+  e instanceof Error && /cancel|abort|dismiss/i.test(e.message);
 
 let handoffs = 0;
 
-/** A folder of its own in the OS cache for one file handed to another app, so no later handoff overwrites it. */
-export const handoffDirectory = (): Directory => {
-  const directory = new Directory(
-    Paths.cache,
-    EXPORT_DIRECTORY,
-    `${Date.now()}-${++handoffs}`,
-  );
-  directory.create({ intermediates: true });
-  return directory;
-};
-
-/** Writes a file into a handoff folder of its own and resolves once its bytes are on disk. */
 export const writeHandoffFile = async (
   fileName: string,
   bytes: Uint8Array | string,
 ): Promise<File> => {
-  const file = new File(handoffDirectory(), fileName);
+  const dir = new Directory(
+    Paths.cache,
+    EXPORT_DIRECTORY,
+    `${Date.now()}-${++handoffs}`,
+  );
+  dir.create({ intermediates: true });
+  const file = new File(dir, fileName);
   file.create();
   await file.write(bytes);
   return file;
 };
 
-/**
- * Opens the share sheet on the file, which also offers saving it. iOS says
- * when the sheet is done, so the copy goes then; Android does not, so the
- * receiving app may still read it, and it goes at the next start or sign-out.
- */
 const handOver = async ({
   bytes,
   fileName,
@@ -49,7 +36,7 @@ const handOver = async ({
   try {
     await Sharing.shareAsync(file.uri, { mimeType: type, dialogTitle: title });
   } finally {
-    if (shareSheetReportsDone) file.parentDirectory.delete();
+    if (Platform.OS === "ios") file.parentDirectory.delete();
   }
 };
 

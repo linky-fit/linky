@@ -16,12 +16,6 @@ import { useNavigate } from "../navigation/navigate";
 
 const isWrapId = Schema.is(WrapId);
 
-/**
- * Opens the conversation or on-chain transfer a tapped notification is about,
- * as the Vite app decides it: the sender's chat when the target names a
- * contact, otherwise what the fetched wrap holds. Resolves the screen opened,
- * or null when the target leaves it to the notification's tab.
- */
 export const useOpenNotification = () => {
   const currentNsec = useAtomValue(currentNsecAtom);
   const contacts = useAtomValue(contactsAtom);
@@ -32,50 +26,39 @@ export const useOpenNotification = () => {
   return useCallback(
     async (detail: unknown): Promise<"chat" | "onchainTransfer" | null> => {
       const target = readNotificationOpenTarget(detail);
-      const myPubkey = currentNsec
-        ? identityFromNsec(currentNsec)?.pubkey
-        : null;
-      if (target === null || target.recipientPubkey !== myPubkey) return null;
+      const myPub = currentNsec ? identityFromNsec(currentNsec)?.pubkey : null;
+      if (!target || target.recipientPubkey !== myPub) return null;
 
-      const knownContactId = (peerPubkey: string) =>
+      const knownId = (pub: string) =>
         contacts.find(
-          (contact) =>
-            decodeNpub(normalizeNpubIdentifier(contact.npub ?? "") ?? "") ===
-            peerPubkey,
+          (c) =>
+            decodeNpub(normalizeNpubIdentifier(c.npub ?? "") ?? "") === pub,
         )?.id ?? null;
-      const sender =
-        target.senderPubkey === null
-          ? null
-          : knownContactId(target.senderPubkey);
-      if (sender !== null) {
-        push({ kind: "chat", id: sender });
-        return "chat";
-      }
+      const sender = target.senderPubkey ? knownId(target.senderPubkey) : null;
+      if (sender) return (push({ kind: "chat", id: sender }), "chat");
       if (!isWrapId(target.outerEventId)) return null;
 
       const fetched = await fetchWrapEvent({ wrapId: target.outerEventId });
       if (
         Exit.isFailure(fetched) ||
-        fetched.value === null ||
+        !fetched.value ||
         fetched.value._tag === "WrapDropped"
       )
         return null;
-      const event = fetched.value;
+      const ev = fetched.value;
       const transfer =
-        event._tag === "AppMessageReceived"
-          ? operatorTransferUpdate(event, operator?.pubkey ?? null)
+        ev._tag === "AppMessageReceived"
+          ? operatorTransferUpdate(ev, operator?.pubkey ?? null)
           : null;
-      if (transfer !== null) {
-        push({ kind: "onchainTransfer", id: transfer.transferId });
-        return "onchainTransfer";
-      }
-      const peerPubkey = inboxPeerPubkey(event);
-      const contactId =
-        peerPubkey === null
-          ? null
-          : (knownContactId(peerPubkey) ?? buildUnknownContactId(peerPubkey));
-      if (contactId === null) return null;
-      push({ kind: "chat", id: contactId });
+      if (transfer)
+        return (
+          push({ kind: "onchainTransfer", id: transfer.transferId }),
+          "onchainTransfer"
+        );
+      const peer = inboxPeerPubkey(ev);
+      const id = peer ? (knownId(peer) ?? buildUnknownContactId(peer)) : null;
+      if (!id) return null;
+      push({ kind: "chat", id });
       return "chat";
     },
     [contacts, currentNsec, fetchWrapEvent, operator, push],

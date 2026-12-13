@@ -10,278 +10,193 @@ import * as TaskManager from "expo-task-manager";
 import { AppState, Platform } from "react-native";
 import { pushServerUrl } from "../platform/config";
 import { deviceKv } from "../platform/deviceStorage.native";
-import * as pushServer from "./pushServer";
+import * as ps from "./pushServer";
 import type { PushRegistrationResult } from "./pushServer";
 import type { PushSettingOps } from "./usePushNotificationsSetting";
 
-/** The Android channel the push service names in every push it sends. */
 export const ANDROID_CHANNEL_ID = "linky_messages";
-
-/** The background task that shows Android's data-only pushes (pushedNotificationTask.native.ts). */
 export const PUSHED_NOTIFICATION_TASK = "linky.pushed-notification";
 
-/** Data-only pushes would show nothing without the task, so Android asks for them only once it is registered. */
-const showsPushesItself = async (): Promise<boolean> =>
-  Platform.OS === "android" &&
-  (await TaskManager.isTaskRegisteredAsync(PUSHED_NOTIFICATION_TASK).catch(
-    () => false,
-  ));
-
-const registrationStore = pushServer.makePushRegistrationStore(
+const regStore = ps.makePushRegistrationStore(
   deviceKv,
   "linky.push_native_token",
   "linky.push_native_pubkey",
 );
-
-const decodeEasConfig = Schema.decodeUnknownOption(
+const decodeEas = Schema.decodeUnknownOption(
   Schema.Struct({ projectId: NonBlankString }),
 );
-
-const pubkeyLinkOf = (currentNsec: string) => {
-  const pubkey = identityFromNsec(currentNsec)?.pubkey;
-  return pubkey === undefined ? {} : { pubkey };
+const pubLink = (nsec: string) => {
+  const pubkey = identityFromNsec(nsec)?.pubkey;
+  return pubkey ? { pubkey } : {};
 };
+const isGranted = (s: Notifications.NotificationPermissionsStatus) =>
+  s.granted ||
+  s.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
 
-/** Android shows nothing for a push naming a channel the app never created. */
-export const ensureNotificationChannel = async (): Promise<void> => {
-  if (Platform.OS !== "android") return;
-  await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
-    name: "Linky",
-    importance: Notifications.AndroidImportance.HIGH,
-  });
-};
-
-const isGranted = (status: Notifications.NotificationPermissionsStatus) =>
-  status.granted ||
-  status.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
-
-export const hasNotificationPermission = async (): Promise<boolean> =>
-  isGranted(await Notifications.getPermissionsAsync());
-
-/** Asks for the permission only while the system still lets the app ask. */
-export const requestNotificationPermission = async (): Promise<boolean> => {
-  await ensureNotificationChannel();
-  const current = await Notifications.getPermissionsAsync();
-  if (isGranted(current)) return true;
-  if (!current.canAskAgain) return false;
-  return isGranted(await Notifications.requestPermissionsAsync());
-};
-
-/** Fails on a simulator, or on an Android phone without Google Play Services. */
-const fetchExpoPushToken = async (): Promise<
-  { token: string } | { error: string }
-> => {
-  const eas = decodeEasConfig(Constants.expoConfig?.extra?.eas);
-  if (Option.isNone(eas)) return { error: "The build names no EAS project" };
-  try {
-    const { data } = await Notifications.getExpoPushTokenAsync({
-      projectId: eas.value.projectId,
+export const ensureNotificationChannel = async () => {
+  if (Platform.OS === "android")
+    await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
+      name: "Linky",
+      importance: Notifications.AndroidImportance.HIGH,
     });
-    return { token: data };
-  } catch (error) {
-    return {
-      error: `No push token on this device: ${getUnknownErrorMessage(error, "unknown")}`,
-    };
-  }
+};
+export const hasNotificationPermission = async () =>
+  isGranted(await Notifications.getPermissionsAsync());
+export const requestNotificationPermission = async () => {
+  await ensureNotificationChannel();
+  const cur = await Notifications.getPermissionsAsync();
+  return (
+    isGranted(cur) ||
+    (cur.canAskAgain &&
+      isGranted(await Notifications.requestPermissionsAsync()))
+  );
 };
 
-const subscribe = async (
-  currentNsec: string,
-): Promise<PushRegistrationResult> => {
+const subscribe = async (nsec: string): Promise<PushRegistrationResult> => {
   await ensureNotificationChannel();
   if (!(await hasNotificationPermission()))
     return { success: false, error: "Notification permission not granted" };
-  const fetched = await fetchExpoPushToken();
-  if ("error" in fetched) return { success: false, error: fetched.error };
-  const { token } = fetched;
-
-  const { proof } = await pushServer.proveOwnership(
-    pushServerUrl,
-    currentNsec,
-    "subscribe",
-  );
-  const { pubkey } = proof;
-  const response = await pushServer.postJson(
-    `${pushServerUrl}/native/subscribe`,
-    {
-      cleanupLegacySubscriptions: true,
-      installationId: pushServer.getOrCreatePushInstallationId(deviceKv),
-      device: {
-        platform: "expo",
-        token,
-        ...((await showsPushesItself()) ? { dataOnly: true } : {}),
-      },
-      recipientPubkeys: [pubkey],
-      proofs: [proof],
+  const eas = decodeEas(Constants.expoConfig?.extra?.eas);
+  if (Option.isNone(eas))
+    return { success: false, error: "The build names no EAS project" };
+  const token = await Notifications.getExpoPushTokenAsync({
+    projectId: eas.value.projectId,
+  })
+    .then((r) => r.data)
+    .catch((e: unknown) => {
+      throw new Error(
+        `No push token on this device: ${getUnknownErrorMessage(e, "unknown")}`,
+      );
+    });
+  const { proof } = await ps.proveOwnership(pushServerUrl, nsec, "subscribe");
+  const dataOnly =
+    Platform.OS === "android" &&
+    (await TaskManager.isTaskRegisteredAsync(PUSHED_NOTIFICATION_TASK).catch(
+      () => false,
+    ));
+  const res = await ps.postJson(`${pushServerUrl}/native/subscribe`, {
+    cleanupLegacySubscriptions: true,
+    installationId: ps.getOrCreatePushInstallationId(deviceKv),
+    device: {
+      platform: "expo",
+      token,
+      ...(dataOnly ? { dataOnly: true } : {}),
     },
-  );
-  if (!response.ok)
+    recipientPubkeys: [proof.pubkey],
+    proofs: [proof],
+  });
+  if (!res.ok)
     return {
       success: false,
-      error: `HTTP ${response.status}: ${await pushServer.readErrorMessage(response)}`,
+      error: `HTTP ${res.status}: ${await ps.readErrorMessage(res)}`,
     };
-
-  registrationStore.write(token, pubkey);
+  regStore.write(token, proof.pubkey);
   return { success: true };
 };
 
-const register = async (
-  currentNsec: string,
-): Promise<PushRegistrationResult> => {
-  const result = await subscribe(currentNsec).catch(
-    (error: unknown): PushRegistrationResult => ({
-      success: false,
-      error: getUnknownErrorMessage(error, "unknown"),
-    }),
-  );
-  if (getInspectorEmissionEnabled())
-    reportAppLog({
-      tag: "push.nativeRegistered",
-      summary: result.success
-        ? "native push registered"
-        : "native push registration failed",
-      links: pubkeyLinkOf(currentNsec),
-      payload: {
-        platform: Platform.OS,
-        ...(result.success ? {} : { error: result.error ?? "unknown" }),
-      },
-    });
-  return result;
-};
-
 let registering: Promise<PushRegistrationResult> | null = null;
+let removals = 0;
 
-/**
- * Registers this phone's Expo push token for the identity; the push service
- * replaces the token this installation held before. A call while one runs
- * joins it.
- */
 export const registerNativePushNotifications = (
-  currentNsec: string,
-): Promise<PushRegistrationResult> => {
-  registering ??= register(currentNsec).finally(() => {
-    registering = null;
-  });
-  return registering;
-};
+  nsec: string,
+): Promise<PushRegistrationResult> =>
+  (registering ??= subscribe(nsec)
+    .catch(
+      (e: unknown): PushRegistrationResult => ({
+        success: false,
+        error: getUnknownErrorMessage(e, "unknown"),
+      }),
+    )
+    .then((r) => {
+      if (getInspectorEmissionEnabled())
+        reportAppLog({
+          tag: "push.nativeRegistered",
+          summary: r.success
+            ? "native push registered"
+            : "native push registration failed",
+          links: pubLink(nsec),
+          payload: {
+            platform: Platform.OS,
+            ...(r.success ? {} : { error: r.error ?? "unknown" }),
+          },
+        });
+      return r;
+    })
+    .finally(() => (registering = null)));
 
-/** Asks the push service to forget the stored token, once a registration still running stored it; true when nothing stays registered. */
-const removeRegistration = async (currentNsec: string): Promise<boolean> => {
+const removeReg = async (nsec: string): Promise<boolean> => {
   await registering;
-  const { id: token } = registrationStore.read();
+  const { id: token } = regStore.read();
   const removed =
     token === null ||
-    (await pushServer
-      .unregisterOnServer(pushServerUrl, currentNsec, "/native/unsubscribe", {
-        token,
-      })
+    (await ps
+      .unregisterOnServer(pushServerUrl, nsec, "/native/unsubscribe", { token })
       .catch(() => false));
-  if (removed) registrationStore.clear();
+  if (removed) regStore.clear();
   if (getInspectorEmissionEnabled())
     reportAppLog({
       tag: "push.nativeUnregistered",
       summary: removed
         ? "native push unregistered"
         : "native push unregistration failed",
-      links: pubkeyLinkOf(currentNsec),
+      links: pubLink(nsec),
       payload: { removed, hadToken: token !== null },
     });
   return removed;
 };
 
-/** Removals running, during which nothing registers on its own; a sign-out holds one until the restart. */
-let removals = 0;
-
-/** Whether PushSync may register now: the user wants notifications and no removal runs. */
-export const mayRegisterOnItsOwn = (): boolean =>
-  removals === 0 && !pushServer.arePushNotificationsDisabledByUser(deviceKv);
-
-/** The user turned notifications off; they stay on while the push service still holds the token. */
-export const unregisterNativePushNotifications = async (
-  currentNsec: string,
-): Promise<boolean> => {
+export const mayRegisterOnItsOwn = () =>
+  removals === 0 && !ps.arePushNotificationsDisabledByUser(deviceKv);
+export const unregisterNativePushNotifications = async (nsec: string) => {
   removals += 1;
   try {
-    const removed = await removeRegistration(currentNsec);
-    if (removed) pushServer.setPushNotificationsDisabledByUser(deviceKv, true);
-    return removed;
+    const ok = await removeReg(nsec);
+    if (ok) ps.setPushNotificationsDisabledByUser(deviceKv, true);
+    return ok;
   } finally {
     removals -= 1;
   }
 };
-
-const SIGN_OUT_UNREGISTER_WAIT_MS = 3_000;
-
-/** A signed-out phone stops getting the identity's pushes and registers nothing until the restart; offline, the sign-out goes on without it. */
-export const forgetNativePushRegistration = (
-  currentNsec: string,
-): Promise<void> => {
+export const forgetNativePushRegistration = (nsec: string): Promise<void> => {
   removals += 1;
   return Promise.race([
-    removeRegistration(currentNsec).then(() => undefined),
-    new Promise<void>((resolve) =>
-      setTimeout(resolve, SIGN_OUT_UNREGISTER_WAIT_MS),
-    ),
+    removeReg(nsec).then(() => {}),
+    new Promise<void>((r) => setTimeout(r, 3_000)),
   ]);
 };
+export const syncNativeRecurringReminders = (
+  nsec: string,
+  times: readonly number[],
+) => ps.syncRecurringReminders(pushServerUrl, nsec, times);
 
-const hasNativePushRegistrationForIdentity = (
-  currentNsec: string,
-): Promise<boolean> => {
-  const { id, pubkey } = registrationStore.read();
-  return Promise.resolve(
-    id !== null && pubkey === identityFromNsec(currentNsec)?.pubkey,
-  );
-};
-
-export const nativePushOps: PushSettingOps & {
-  readonly syncRecurringReminders: (
-    currentNsec: string,
-    notifyAtSecs: readonly number[],
-  ) => Promise<{ success: boolean; error?: string }>;
-} = {
+export const nativePushOps: PushSettingOps = {
   arePushNotificationsDisabledByUser: () =>
-    pushServer.arePushNotificationsDisabledByUser(deviceKv),
-  hasNativePushRegistrationForIdentity,
+    ps.arePushNotificationsDisabledByUser(deviceKv),
+  isEnabled: async (nsec) => {
+    if (!nsec || !(await hasNotificationPermission())) return false;
+    const { id, pubkey } = regStore.read();
+    return id !== null && pubkey === identityFromNsec(nsec)?.pubkey;
+  },
   registerPushNotifications: registerNativePushNotifications,
   requestNotificationPermission,
-  setPushNotificationsDisabledByUser: (disabled) =>
-    pushServer.setPushNotificationsDisabledByUser(deviceKv, disabled),
-  syncRecurringReminders: (currentNsec, notifyAtSecs) =>
-    pushServer.syncRecurringReminders(pushServerUrl, currentNsec, notifyAtSecs),
+  setPushNotificationsDisabledByUser: (d) =>
+    ps.setPushNotificationsDisabledByUser(deviceKv, d),
   unregisterPushNotifications: unregisterNativePushNotifications,
 };
 
-export const loadNativePush = () => Promise.resolve(nativePushOps);
-
-const shown: Notifications.NotificationBehavior = {
-  shouldShowBanner: true,
-  shouldShowList: true,
-  shouldPlaySound: true,
-  shouldSetBadge: false,
-};
-const silent: Notifications.NotificationBehavior = {
-  shouldShowBanner: false,
-  shouldShowList: false,
-  shouldPlaySound: false,
-  shouldSetBadge: false,
-};
-
-/**
- * The running app shows a message itself, so its push stays silent in the
- * foreground, as the service worker keeps it. A data-only push has nothing to
- * show: the background task shows what it carries.
- */
-export const notificationBehavior = (
-  content: Pick<Notifications.NotificationContent, "title" | "body" | "data">,
-): Notifications.NotificationBehavior =>
-  (!content.title && !content.body) ||
-  (AppState.currentState === "active" && content.data?.type === "nostr_inbox")
-    ? silent
-    : shown;
-
-export const installNotificationHandler = (): void =>
+export const installNotificationHandler = () =>
   Notifications.setNotificationHandler({
-    handleNotification: async (notification) =>
-      notificationBehavior(notification.request.content),
+    handleNotification: async ({ request: { content } }) => {
+      const show = !(
+        (!content.title && !content.body) ||
+        (AppState.currentState === "active" &&
+          content.data?.type === "nostr_inbox")
+      );
+      return {
+        shouldShowBanner: show,
+        shouldShowList: show,
+        shouldPlaySound: show,
+        shouldSetBadge: false,
+      };
+    },
   });

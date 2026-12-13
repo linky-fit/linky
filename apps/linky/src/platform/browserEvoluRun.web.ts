@@ -1,49 +1,42 @@
 import { createConsole, createQueryBuilder, kyselySql } from "@evolu/common";
 import { createEvoluDeps, createRun } from "@evolu/web";
+import { evoluDiagnosticsConsole } from "@linky-fit/linky-core/diagnostics/evoluDiagnostics";
+import { sleep } from "@linky-fit/linky-core/utils/time";
 import {
   LinkyEvoluSchema,
   type EvoluRun,
   type LinkyEvolu,
 } from "@linky-fit/linksync/evolu";
-import { evoluDiagnosticsConsole } from "@linky-fit/linky-core/diagnostics/evoluDiagnostics";
 import { reloadAfterWalletWorkWhileWorkerAlive } from "./pwaUpdate.web";
-import { sleep } from "@linky-fit/linky-core/utils/time";
 
-// Sentinel query that always returns one row on a live SQLite worker, whereas
-// a disposed Evolu instance resolves pending uncached queries with `[]`.
-const livenessQuery = createQueryBuilder(LinkyEvoluSchema)((db) =>
+const probeSql = createQueryBuilder(LinkyEvoluSchema)((db) =>
   db
     .selectFrom(
-      kyselySql<{ readonly alive: number }>`(select 1 as alive)`.as("probe"),
+      kyselySql<{ readonly alive: number }>`(select 1 as alive)`.as("p"),
     )
     .selectAll(),
 );
+type Probe = (ms: number) => Promise<boolean>;
+const probes = new WeakMap<
+  EvoluRun,
+  { set: (p: Probe) => void; dead: () => boolean }
+>();
 
-export type EvoluWorkerProbe = (timeoutMs: number) => Promise<boolean>;
-
-interface WorkerProbeSlot {
-  readonly setProbe: (probe: EvoluWorkerProbe) => void;
-  readonly isDisposed: () => boolean;
-}
-
-const workerProbesByRun = new WeakMap<EvoluRun, WorkerProbeSlot>();
-
-/** Registers the opened database so Evolu's `reloadApp` can probe whether its worker is still alive. */
 export const registerEvoluWorkerProbe = (
   run: EvoluRun,
   evolu: Pick<LinkyEvolu, "loadQuery">,
 ): void => {
-  const slot = workerProbesByRun.get(run);
+  const slot = probes.get(run);
   if (!slot) return;
-  slot.setProbe((timeoutMs) => {
-    if (slot.isDisposed()) return Promise.resolve(false);
+  slot.set((ms) => {
+    if (slot.dead()) return Promise.resolve(false);
     try {
       return Promise.race([
-        evolu.loadQuery(livenessQuery, { cache: false }).then(
-          (rows) => !slot.isDisposed() && rows.length > 0,
+        evolu.loadQuery(probeSql, { cache: false }).then(
+          (r) => !slot.dead() && r.length > 0,
           () => false,
         ),
-        sleep(timeoutMs).then(() => false),
+        sleep(ms).then(() => false),
       ]);
     } catch {
       return Promise.resolve(false);
@@ -51,70 +44,41 @@ export const registerEvoluWorkerProbe = (
   });
 };
 
-/**
- * Routes Evolu's `reloadApp` callback through a live-worker probe: while the
- * worker answers (e.g. a waiting newer build, even repeated), in-flight wallet
- * operations run to completion; if the worker is dead or the page entered
- * bfcache, the reload is bounded.
- */
-export const createEvoluReloadHandler = ({
-  onReload = reloadAfterWalletWorkWhileWorkerAlive,
-}: {
-  readonly onReload?: (isWorkerAlive: EvoluWorkerProbe) => void;
-} = {}) => {
-  let bfcacheDisposed = false;
-  let probeWorker: EvoluWorkerProbe | null = null;
-  const onPageHide = (event: { readonly persisted: boolean }) => {
-    if (event.persisted) bfcacheDisposed = true;
-  };
-  const isWorkerAlive: EvoluWorkerProbe = (timeoutMs) => {
-    if (bfcacheDisposed || probeWorker === null) return Promise.resolve(false);
-    return probeWorker(timeoutMs);
-  };
-  return {
-    onPageHide,
-    setWorkerProbe: (probe: EvoluWorkerProbe) => {
-      probeWorker = probe;
-    },
-    reloadApp: () => {
-      onReload(isWorkerAlive);
-    },
-  };
-};
-
-/** The page's one Evolu run; creating it starts Evolu's shared worker. */
 export const createEvoluRun = (options?: {
   readonly reloadApp?: () => void;
   readonly onSharedWorkerUnsupported?: () => void;
-  /** Logs every SQL statement, which is very noisy. */
   readonly logSql?: boolean;
 }) => {
   let disposed = false;
-  const reloadHandler = createEvoluReloadHandler();
-  const evoluConsole = options?.logSql
+  let bfcache = false;
+  let probe: Probe | null = null;
+  const onHide = (e: PageTransitionEvent) => {
+    if (e.persisted) bfcache = true;
+  };
+  if (typeof window !== "undefined")
+    window.addEventListener("pagehide", onHide);
+  const console_ = options?.logSql
     ? createConsole({ level: "debug" })
     : evoluDiagnosticsConsole();
-  if (typeof window !== "undefined") {
-    window.addEventListener("pagehide", reloadHandler.onPageHide);
-  }
   const deps = createEvoluDeps({
-    reloadApp: options?.reloadApp ?? reloadHandler.reloadApp,
+    reloadApp:
+      options?.reloadApp ??
+      (() =>
+        reloadAfterWalletWorkWhileWorkerAlive((ms) =>
+          bfcache || !probe ? Promise.resolve(false) : probe(ms),
+        )),
     ...(options?.onSharedWorkerUnsupported
       ? { onSharedWorkerUnsupported: options.onSharedWorkerUnsupported }
       : {}),
-    ...(evoluConsole ? { console: evoluConsole } : {}),
+    ...(console_ ? { console: console_ } : {}),
   });
   const run = createRun(deps);
-  workerProbesByRun.set(run, {
-    setProbe: reloadHandler.setWorkerProbe,
-    isDisposed: () => disposed,
-  });
+  probes.set(run, { set: (p) => (probe = p), dead: () => disposed });
   run.defer(() => {
     disposed = true;
-    workerProbesByRun.delete(run);
-    if (typeof window !== "undefined") {
-      window.removeEventListener("pagehide", reloadHandler.onPageHide);
-    }
+    probes.delete(run);
+    if (typeof window !== "undefined")
+      window.removeEventListener("pagehide", onHide);
     deps[Symbol.dispose]();
   });
   return run;

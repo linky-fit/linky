@@ -23,11 +23,6 @@ const SOURCE_ROWS: Record<
   files: { icon: "FileText", label: "pickSourceFiles" },
 };
 
-/**
- * Picking files: the web opens its file input at once; a phone first asks
- * where from, and asks for the camera only when the user chose it. A denied
- * camera says where to allow it and leaves the other sources usable.
- */
 export const usePickFiles = (
   {
     title,
@@ -43,8 +38,8 @@ export const usePickFiles = (
     (source: PickSource) => {
       setChoosing(false);
       void pickFiles({ source, multiple, accept }).then(
-        (result) => {
-          if (result._tag === "CameraDenied")
+        (res) => {
+          if (res._tag === "CameraDenied")
             setStatus(
               t(
                 Platform.OS === "ios"
@@ -52,7 +47,7 @@ export const usePickFiles = (
                   : "scanPermissionDeniedAndroid",
               ),
             );
-          else if (result.files.length > 0) onPicked(result.files);
+          else if (res.files.length > 0) onPicked(res.files);
         },
         () => setStatus(t("scanCameraError")),
       );
@@ -66,14 +61,14 @@ export const usePickFiles = (
   const sheet =
     pickSources.length === 1 ? null : (
       <Sheet open={choosing} onOpenChange={setChoosing} title={title}>
-        {pickSources.map((source) => (
+        {pickSources.map((s) => (
           <ListRow
-            key={source}
-            icon={SOURCE_ROWS[source].icon}
-            title={t(SOURCE_ROWS[source].label)}
-            testID={`pick-source-${source}`}
+            key={s}
+            icon={SOURCE_ROWS[s].icon}
+            title={t(SOURCE_ROWS[s].label)}
+            testID={`pick-source-${s}`}
             chevron={false}
-            onPress={() => pickFrom(source)}
+            onPress={() => pickFrom(s)}
           />
         ))}
       </Sheet>

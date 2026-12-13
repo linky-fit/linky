@@ -1,22 +1,18 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
-import { Schema } from "effect";
 import {
   loadMintWallet,
   mintUrl,
   targetMintUrl,
 } from "../../../packages/linkshu/tests/integration/helpers";
-import type { SeededAccountSummary } from "@linky-fit/linky-core/e2e/seedAccountHistory";
 import { readBalanceSat, relaunchApp } from "../e2e/helpers/appState";
 import { addContactByNpub } from "../e2e/helpers/contacts";
+import { visible } from "../e2e/helpers/expoAccounts";
 import {
   mintProofs,
   readSlowWritesSince,
   readStallsSince,
   seedHeavyAccount,
   type ProofFixture,
-  type SlowWriteEvent,
 } from "../e2e/helpers/heavyAccount";
 import { createSeedIdentity } from "../e2e/helpers/identity";
 import {
@@ -25,110 +21,40 @@ import {
   shardRows,
   upsertRow,
 } from "../e2e/helpers/linkyHooks";
-import { visible } from "../e2e/helpers/expoAccounts";
 import { enterAmount, test } from "../e2e/helpers/recurringPayments";
 import { openRoute } from "../e2e/helpers/routes";
+import { listEnv, median, throttleCpu, writeBenchResult } from "./helpers";
 
-const listEnv = (name: string, fallback: string): string[] =>
-  (process.env[name] ?? fallback).split(",").filter(Boolean);
-const numbersEnv = (name: string, fallback: string): number[] =>
-  listEnv(name, fallback).map(Number);
-
-/** `amount` is what the payment sends; `spend` is the fresh proof added to the wallet before each one. */
 const FLOWS = {
-  /** Cashu to a contact: pay-send tap until "Sent". */
   cashu: { amount: 32, spend: 64 },
-  /** A pasted invoice under the 10 000 sat auto-pay limit: the Continue tap that pays it until "Sent". */
   lightning: { amount: 32, spend: 64 },
-  /** A pasted invoice above that limit: the dialog's Pay tap until "Sent". */
   "lightning-confirm": { amount: 10_240, spend: 16_384 },
 } as const;
 type Flow = keyof typeof FLOWS;
-const isFlow = (flow: string): flow is Flow => flow in FLOWS;
-
-const ACCOUNT_PROFILES = ["fresh", "heavy"] as const;
-type AccountProfile = (typeof ACCOUNT_PROFILES)[number];
-const isAccountProfile = (value: string): value is AccountProfile =>
-  ACCOUNT_PROFILES.some((profile) => profile === value);
+type Profile = "fresh" | "heavy";
 
 const RUNS = Number(process.env.BENCH_RUNS ?? 5);
-const FLOW_NAMES = listEnv("BENCH_FLOWS", Object.keys(FLOWS).join(",")).map(
-  (flow) => {
-    if (!isFlow(flow)) throw new Error(`unknown flow ${flow}`);
-    return flow;
-  },
-);
-/** Account shapes to benchmark: fresh single-shard accounts and/or a heavy multi-shard account. */
-const ACCOUNTS = listEnv("BENCH_ACCOUNTS", "fresh,heavy").map((account) => {
-  if (!isAccountProfile(account))
-    throw new Error(`unknown account profile ${account}`);
-  return account;
+const FLOW_NAMES = listEnv(
+  "BENCH_FLOWS",
+  "cashu,lightning,lightning-confirm",
+).map((f): Flow => {
+  if (f === "cashu" || f === "lightning" || f === "lightning-confirm") return f;
+  throw new Error(`unknown flow ${f}`);
 });
-/** Available proofs in the wallet before each payment on `fresh` accounts. */
-const PROOF_COUNTS = numbersEnv("BENCH_PROOFS", "5,128,512");
-/** Available proofs on `heavy` multi-shard accounts; follows BENCH_PROOFS when set, else 128. */
-const HEAVY_PROOF_COUNTS = numbersEnv(
+const ACCOUNTS = listEnv("BENCH_ACCOUNTS", "fresh,heavy").map((a): Profile => {
+  if (a === "fresh" || a === "heavy") return a;
+  throw new Error(`unknown profile ${a}`);
+});
+const PROOF_COUNTS = listEnv("BENCH_PROOFS", "5,128,512").map(Number);
+const HEAVY_PROOFS = listEnv(
   "BENCH_HEAVY_PROOFS",
   process.env.BENCH_PROOFS ?? "128",
-);
-/** Multiplier for the heavy account's seeded multi-shard history (1 = full power-user scale). */
+).map(Number);
 const HEAVY_SCALE = Number(process.env.BENCH_HEAVY_SCALE ?? 1);
-/** Added to every request to a mint's /v1/ API. */
-const LATENCIES_MS = numbersEnv("BENCH_LATENCY", "0,50,150");
-/** Chromium CPU slowdown factor; 4–6 is roughly a mid-range phone. */
-const CPU_THROTTLE = Number(process.env.BENCH_CPU_THROTTLE ?? 1);
+const LATENCIES = listEnv("BENCH_LATENCY", "0,50,150").map(Number);
+const CPU = Number(process.env.BENCH_CPU_THROTTLE ?? 1);
 const LABEL = process.env.BENCH_LABEL ?? "payments";
-const FILLER_SAT = 1024;
-
-const now = (): number => performance.timeOrigin + performance.now();
-
-interface MintRequest {
-  readonly path: string;
-  readonly start: number;
-  end?: number;
-}
-
-/** Delays the page's mint API requests by `state.delayMs` and logs each one. */
-const routeMints = async (page: Page) => {
-  const state = { delayMs: 0, requests: new Array<MintRequest>() };
-  const origins = [mintUrl, targetMintUrl].map((url) => new URL(url).origin);
-  await page.context().route(
-    (url) => origins.includes(url.origin) && url.pathname.startsWith("/v1/"),
-    async (route) => {
-      const request: MintRequest = {
-        path: new URL(route.request().url()).pathname,
-        start: now(),
-      };
-      state.requests.push(request);
-      await new Promise((resolve) => setTimeout(resolve, state.delayMs));
-      const response = await route.fetch().catch(() => null);
-      request.end = now();
-      await (response ? route.fulfill({ response }) : route.abort());
-    },
-  );
-  return state;
-};
-
-/** Requests started in [from, to], and the time at least one of them was in flight. */
-const mintTraffic = (
-  requests: ReadonlyArray<MintRequest>,
-  from: number,
-  to: number,
-) => {
-  const inWindow = requests.filter(({ start }) => start >= from && start <= to);
-  let busyMs = 0;
-  let busyUntil = from;
-  for (const { start, end = to } of inWindow) {
-    const clipped = Math.min(end, to);
-    busyMs += Math.max(0, clipped - Math.max(start, busyUntil));
-    busyUntil = Math.max(busyUntil, clipped);
-  }
-  return {
-    mintRequests: inWindow.length,
-    mintMs: Math.round(busyMs),
-    paths: inWindow.map(({ path }) => path),
-  };
-};
+const now = () => performance.timeOrigin + performance.now();
 
 declare global {
   interface Window {
@@ -136,120 +62,84 @@ declare global {
   }
 }
 
-const sentStatus = (page: Page) =>
-  page.getByRole("status").getByText("Sent", { exact: true });
+const setProofs = async (page: Page, wanted: ReadonlyArray<ProofFixture>) => {
+  const owner = await shardOwnerId(
+    page,
+    "cashu",
+    Number((await shardIndexes(page)).cashu ?? 0),
+  );
+  const avail = (await shardRows(page, "cashu", "cashuProof")).filter(
+    (p) => p.state === "available",
+  );
+  const wantIds = new Set(wanted.map((p) => p.id));
+  const availIds = new Set(avail.map((p) => String(p.id)));
+  const clean = (r: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null));
+  await Promise.all([
+    ...avail
+      .filter((p) => !wantIds.has(String(p.id)))
+      .map(({ ownerId, ...row }) =>
+        upsertRow(
+          page,
+          "cashuProof",
+          clean({ ...row, state: "spent" }),
+          String(ownerId),
+        ),
+      ),
+    ...wanted
+      .filter((p) => !availIds.has(p.id))
+      .map((row) =>
+        upsertRow(
+          page,
+          "cashuProof",
+          clean({ ...row, state: "available" }),
+          owner,
+        ),
+      ),
+  ]);
+  await openRoute(page, "wallet");
+  await expect
+    .poll(() => readBalanceSat(page))
+    .toBe(wanted.reduce((s, p) => s + p.amount, 0));
+};
 
-/** Taps `button` and returns the page's own times of the tap and of "Sent" showing up. */
-const timeTap = async (page: Page, button: Locator) => {
-  await expect(sentStatus(page)).toBeHidden({ timeout: 30_000 });
+const timeTap = async (page: Page, btn: Locator) => {
+  const sent = page.getByRole("status").getByText("Sent", { exact: true });
+  await expect(sent).toBeHidden({ timeout: 30_000 });
   await page.evaluate(() => {
     const at = () => performance.timeOrigin + performance.now();
-    const bench: NonNullable<Window["__bench"]> = {};
-    window.__bench = bench;
-    document.addEventListener("click", () => (bench.tapAt ??= at()), {
+    const b: NonNullable<Window["__bench"]> = {};
+    window.__bench = b;
+    document.addEventListener("click", () => (b.tapAt ??= at()), {
       capture: true,
       once: true,
     });
-    const observer = new MutationObserver(() => {
-      const sent = [...document.querySelectorAll("[role='status'] *")].some(
-        (element) => element.textContent?.trim() === "Sent",
-      );
-      if (!sent || bench.tapAt === undefined) return;
-      bench.sentAt = at();
-      observer.disconnect();
+    const obs = new MutationObserver(() => {
+      if (
+        b.tapAt !== undefined &&
+        [...document.querySelectorAll("[role='status'] *")].some(
+          (el) => el.textContent?.trim() === "Sent",
+        )
+      ) {
+        b.sentAt = at();
+        obs.disconnect();
+      }
     });
-    observer.observe(document.body, {
+    obs.observe(document.body, {
       subtree: true,
       childList: true,
       characterData: true,
     });
   });
-  await button.click();
-  await expect(sentStatus(page)).toBeVisible({ timeout: 120_000 });
+  await btn.click();
+  await expect(sent).toBeVisible({ timeout: 120_000 });
   const { tapAt, sentAt } = await page.evaluate(() => window.__bench ?? {});
   if (tapAt === undefined || sentAt === undefined)
     throw new Error("tap or Sent not observed");
   return { tapAt, sentAt };
 };
 
-const ProofRow = Schema.Struct({
-  id: Schema.String,
-  ownerId: Schema.String,
-  mint: Schema.String,
-  unit: Schema.String,
-  keysetId: Schema.String,
-  amount: Schema.Number,
-  secret: Schema.String,
-  c: Schema.String,
-  dleq: Schema.NullOr(Schema.String),
-  state: Schema.String,
-  operationId: Schema.NullOr(Schema.String),
-});
-const cashuProofs = async (page: Page) =>
-  Schema.decodeUnknownSync(Schema.Array(ProofRow))(
-    await shardRows(page, "cashu", "cashuProof"),
-  );
-
-/**
- * Leaves exactly `wanted` available in the wallet: retires every other
- * available proof (change, the last payment's leftovers) as spent and inserts
- * the missing ones, so each payment starts from the same wallet size.
- */
-const setAvailableProofs = async (
-  page: Page,
-  wanted: ReadonlyArray<ProofFixture>,
-) => {
-  const active = Number((await shardIndexes(page)).cashu ?? 0);
-  // Registers every cashu shard owner with the hooks' upsert.
-  const owners = await Promise.all(
-    Array.from({ length: active + 1 }, (_, index) =>
-      shardOwnerId(page, "cashu", index),
-    ),
-  );
-  const rows = await cashuProofs(page);
-  const available = rows.filter(({ state }) => state === "available");
-  const wantedIds = new Set(wanted.map(({ id }) => id));
-  const availableIds = new Set(available.map(({ id }) => id));
-  const writes = [
-    ...available
-      .filter(({ id }) => !wantedIds.has(id))
-      .map(({ ownerId, ...row }) => ({
-        ownerId,
-        row: { ...row, state: "spent" },
-      })),
-    ...wanted
-      .filter(({ id }) => !availableIds.has(id))
-      .map((row) => ({
-        ownerId: owners[active] ?? "",
-        row: { ...row, state: "available" },
-      })),
-  ];
-  await Promise.all(
-    writes.map(({ ownerId, row }) =>
-      upsertRow(
-        page,
-        "cashuProof",
-        // Evolu inserts omit empty optional fields.
-        Object.fromEntries(Object.entries(row).filter(([, v]) => v !== null)),
-        ownerId,
-      ),
-    ),
-  );
-  const total = wanted.reduce((sum, { amount }) => sum + amount, 0);
-  await openRoute(page, "wallet");
-  await expect.poll(() => readBalanceSat(page)).toBe(total);
-};
-
-const createInvoice = async (amount: number): Promise<string> =>
-  (await (await loadMintWallet(targetMintUrl)).createMintQuoteBolt11(amount))
-    .request;
-
-/** Opens the flow up to its last tap and returns that tap's button. */
-const openFlow = async (
-  page: Page,
-  flow: Flow,
-  contactId: string,
-): Promise<Locator> => {
+const openFlow = async (page: Page, flow: Flow, contactId: string) => {
   const { amount } = FLOWS[flow];
   if (flow === "cashu") {
     await openRoute(page, `contact/${encodeURIComponent(contactId)}/pay`);
@@ -257,17 +147,21 @@ const openFlow = async (
     return visible(page, "pay-send");
   }
   await openRoute(page, "wallet/pay");
-  await visible(page, "manual-pay-input").fill(await createInvoice(amount));
-  const continueButton = visible(page, "manual-pay-continue");
-  if (flow === "lightning") return continueButton;
-  await continueButton.click();
-  const dialog = page.getByRole("dialog", { name: "Pay", exact: true });
-  await expect(dialog.getByText(/Plus up to/)).toBeVisible({ timeout: 30_000 });
-  return dialog.getByRole("button", { name: "Pay", exact: true });
+  await visible(page, "manual-pay-input").fill(
+    (await (await loadMintWallet(targetMintUrl)).createMintQuoteBolt11(amount))
+      .request,
+  );
+  const cont = visible(page, "manual-pay-continue");
+  if (flow === "lightning") return cont;
+  await cont.click();
+  const dlg = page.getByRole("dialog", { name: "Pay", exact: true });
+  await expect(dlg.getByText(/Plus up to/)).toBeVisible({ timeout: 30_000 });
+  return dlg.getByRole("button", { name: "Pay", exact: true });
 };
 
-interface Sample {
-  account: AccountProfile;
+const proofsFor = (a: Profile) => (a === "heavy" ? HEAVY_PROOFS : PROOF_COUNTS);
+const samples: Array<{
+  account: Profile;
   flow: Flow;
   proofs: number;
   latencyMs: number;
@@ -276,26 +170,11 @@ interface Sample {
   mintRequests: number;
   mintMs: number;
   slowWrites: number;
-  maxWriteMs: number;
-  slowWriteEvents: ReadonlyArray<SlowWriteEvent>;
   jsStalls: number;
-  slowReads: number;
-  paths: string[];
-}
+}> = [];
 
-const median = (values: ReadonlyArray<number>): number => {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)] ?? NaN;
-};
-
-const proofCountsFor = (account: AccountProfile): ReadonlyArray<number> =>
-  account === "heavy" ? HEAVY_PROOF_COUNTS : PROOF_COUNTS;
-
-const samples: Sample[] = [];
-let heavySummary: SeededAccountSummary | null = null;
-
-for (const account of ACCOUNTS) {
-  for (const proofs of proofCountsFor(account)) {
+for (const account of ACCOUNTS)
+  for (const proofs of proofsFor(account))
     test(`payments (${account}) from ${proofs} proofs`, async ({
       bootAccount,
     }) => {
@@ -303,186 +182,135 @@ for (const account of ACCOUNTS) {
       const { page } = await bootAccount(`payer-${account}-${proofs}`, {
         inspector: true,
       });
-
       if (account === "heavy") {
-        const seeded = await seedHeavyAccount(page, {
-          mintUrl,
-          scale: HEAVY_SCALE,
-        });
-        // Cold boot over the seeded multi-shard history, as the app starts on a phone.
+        await seedHeavyAccount(page, { mintUrl, scale: HEAVY_SCALE });
         await relaunchApp(page, "/#wallet", async () => {});
-        const syncOwners = await page.evaluate(async () =>
-          window.__linkyE2E
-            ? (await window.__linkyE2E.syncOwnerIds()).length
-            : null,
-        );
-        heavySummary = {
-          ...seeded,
-          syncOwners: syncOwners ?? seeded.syncOwners,
-        };
       }
-
-      const mints = await routeMints(page);
+      const mints = {
+        delayMs: 0,
+        reqs: new Array<{ start: number; end?: number }>(),
+      };
+      const origins = [mintUrl, targetMintUrl].map((u) => new URL(u).origin);
+      await page.context().route(
+        (u) => origins.includes(u.origin) && u.pathname.startsWith("/v1/"),
+        async (route) => {
+          const req: { start: number; end?: number } = { start: now() };
+          mints.reqs.push(req);
+          await new Promise((r) => setTimeout(r, mints.delayMs));
+          const response = await route.fetch().catch(() => null);
+          req.end = now();
+          await (response ? route.fulfill({ response }) : route.abort());
+        },
+      );
       const contactId = await addContactByNpub(
         page,
         (await createSeedIdentity()).npub,
       );
-
-      // One spend proof per payment and the warm-up. The wallet may pay from filler instead, up to the spend proof's worth.
-      const payments = LATENCIES_MS.length * RUNS + 1;
+      const payments = LATENCIES.length * RUNS + 1;
       const spares = FLOW_NAMES.reduce(
-        (sum, flow) =>
-          sum + payments * Math.ceil(FLOWS[flow].spend / FILLER_SAT + 1),
+        (s, f) => s + payments * Math.ceil(FLOWS[f].spend / 1024 + 1),
         0,
       );
       const filler = await mintProofs(
         mintUrl,
-        Array<number>(proofs - 1 + spares).fill(FILLER_SAT),
+        Array<number>(proofs - 1 + spares).fill(1024),
       );
       const spends = new Map<Flow, ProofFixture[]>();
-      for (const flow of FLOW_NAMES)
-        spends.set(flow, [
+      for (const f of FLOW_NAMES)
+        spends.set(f, [
           ...(await mintProofs(
             mintUrl,
-            Array<number>(payments).fill(FLOWS[flow].spend),
+            Array<number>(payments).fill(FLOWS[f].spend),
           )),
         ]);
-
       const spent = new Set<string>();
       const pay = async (flow: Flow, latencyMs: number) => {
         mints.delayMs = 0;
-        for (const { id, state } of await cashuProofs(page))
-          if (state !== "available") spent.add(id);
-        const unspentFiller = filler.filter(({ id }) => !spent.has(id));
-        if (unspentFiller.length < proofs - 1)
-          throw new Error("ran out of filler proofs");
+        for (const p of await shardRows(page, "cashu", "cashuProof"))
+          if (p.state !== "available") spent.add(String(p.id));
+        const unspent = filler.filter((p) => !spent.has(p.id));
         const spend = spends.get(flow)?.pop();
-        if (spend === undefined) throw new Error("ran out of spend proofs");
-        await setAvailableProofs(page, [
-          spend,
-          ...unspentFiller.slice(0, proofs - 1),
-        ]);
-
+        if (unspent.length < proofs - 1 || !spend)
+          throw new Error("ran out of proofs");
+        await setProofs(page, [spend, ...unspent.slice(0, proofs - 1)]);
         mints.delayMs = latencyMs;
-        const button = await openFlow(page, flow, contactId);
-        const { tapAt, sentAt } = await timeTap(page, button);
-        const [slowWriteEvents, stalls] = await Promise.all([
+        const { tapAt, sentAt } = await timeTap(
+          page,
+          await openFlow(page, flow, contactId),
+        );
+        const inWin = mints.reqs.filter(
+          (r) => r.start >= tapAt && r.start <= sentAt,
+        );
+        let busy = 0;
+        let until = tapAt;
+        for (const { start, end = sentAt } of inWin) {
+          const clip = Math.min(end, sentAt);
+          busy += Math.max(0, clip - Math.max(start, until));
+          until = Math.max(until, clip);
+        }
+        const [writes, stalls] = await Promise.all([
           readSlowWritesSince(page, Math.floor(tapAt)),
           readStallsSince(page, Math.floor(tapAt)),
         ]);
-        const maxWriteMs = slowWriteEvents.reduce(
-          (max, event) => Math.max(max, event.durationMs),
-          0,
-        );
         return {
           account,
           flow,
           proofs,
           latencyMs,
           ms: Math.round(sentAt - tapAt),
-          ...mintTraffic(mints.requests, tapAt, sentAt),
-          slowWrites: slowWriteEvents.length,
-          maxWriteMs,
-          slowWriteEvents,
-          ...stalls,
+          mintRequests: inWin.length,
+          mintMs: Math.round(busy),
+          slowWrites: writes.length,
+          jsStalls: stalls.jsStalls,
         };
       };
-
-      // The session's first payment also loads the mint's info, keysets and keys; every timed one starts warm.
       await pay(FLOW_NAMES[0] ?? "cashu", 0);
-      if (CPU_THROTTLE > 1) {
-        const cdp = await page.context().newCDPSession(page);
-        await cdp.send("Emulation.setCPUThrottlingRate", {
-          rate: CPU_THROTTLE,
-        });
-      }
+      await throttleCpu(page, CPU);
       for (let run = 0; run < RUNS; run++)
-        for (const latencyMs of LATENCIES_MS)
+        for (const latencyMs of LATENCIES)
           for (const flow of FLOW_NAMES) {
-            const sample = { ...(await pay(flow, latencyMs)), run };
-            console.log(JSON.stringify(sample));
-            samples.push(sample);
+            const s = { ...(await pay(flow, latencyMs)), run };
+            console.log(JSON.stringify(s));
+            samples.push(s);
           }
     });
-  }
-}
 
 test.afterAll(async () => {
   if (samples.length === 0) return;
   const rows = ACCOUNTS.flatMap((account) =>
     FLOW_NAMES.flatMap((flow) =>
-      proofCountsFor(account).flatMap((proofs) =>
-        LATENCIES_MS.flatMap((latencyMs) => {
-          const cell = samples.filter(
-            (sample) =>
-              sample.account === account &&
-              sample.flow === flow &&
-              sample.proofs === proofs &&
-              sample.latencyMs === latencyMs,
+      proofsFor(account).flatMap((proofs) =>
+        LATENCIES.flatMap((latencyMs) => {
+          const c = samples.filter(
+            (s) =>
+              s.account === account &&
+              s.flow === flow &&
+              s.proofs === proofs &&
+              s.latencyMs === latencyMs,
           );
-          if (cell.length === 0) return [];
-          return {
-            account,
-            flow,
-            proofs,
-            latencyMs,
-            runs: cell.length,
-            ms: median(cell.map(({ ms }) => ms)),
-            mintRequests: median(cell.map(({ mintRequests }) => mintRequests)),
-            mintMs: median(cell.map(({ mintMs }) => mintMs)),
-            slowWrites: cell.reduce(
-              (sum, { slowWrites }) => sum + slowWrites,
-              0,
-            ),
-            maxWriteMs: cell.reduce(
-              (max, { maxWriteMs }) => Math.max(max, maxWriteMs),
-              0,
-            ),
-            jsStalls: cell.reduce((sum, { jsStalls }) => sum + jsStalls, 0),
-            slowReads: cell.reduce((sum, { slowReads }) => sum + slowReads, 0),
-          };
+          return c.length === 0
+            ? []
+            : {
+                account,
+                flow,
+                proofs,
+                latencyMs,
+                runs: c.length,
+                ms: median(c.map((s) => s.ms)),
+                mintRequests: median(c.map((s) => s.mintRequests)),
+                mintMs: median(c.map((s) => s.mintMs)),
+                slowWrites: c.reduce((a, s) => a + s.slowWrites, 0),
+                jsStalls: c.reduce((a, s) => a + s.jsStalls, 0),
+              };
         }),
       ),
     ),
   );
-  const headerLines = [
-    `${LABEL}: ${process.env.BENCH_BASE_URL ?? "default base URL"}, CPU x${CPU_THROTTLE}, medians`,
-  ];
-  if (heavySummary !== null) {
-    const shards = Object.entries(heavySummary.shards)
-      .map(([scope, count]) => `${scope}: ${count}`)
-      .join(", ");
-    headerLines.push(
-      `heavy account: ${heavySummary.syncOwners} subscribed owners (${shards}; ${heavySummary.rows.contacts} contacts, ${heavySummary.rows.messages} messages, ${heavySummary.rows.transactions} transactions, ${heavySummary.rows.cashuOperations} cashu ops, ${heavySummary.rows.cashuProofs} spent proofs)`,
-    );
-  }
-  const table = [
-    ...headerLines,
-    "",
-    "| Account | Flow | Proofs | Added latency (ms) | Runs | Tap to Sent (ms) | Mint requests | Time in mint requests (ms) | Slow writes | Max slow write (ms) | JS stalls | Slow reads |",
-    "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
-    ...rows.map(
-      (row) =>
-        `| ${row.account} | ${row.flow} | ${row.proofs} | ${row.latencyMs} | ${row.runs} | ${row.ms} | ${row.mintRequests} | ${row.mintMs} | ${row.slowWrites} | ${row.maxWriteMs} | ${row.jsStalls} | ${row.slowReads} |`,
-    ),
-  ].join("\n");
-  console.log(`\n${table}\n`);
-
-  const outDir = path.join(import.meta.dirname, "results");
-  await mkdir(outDir, { recursive: true });
-  await writeFile(
-    path.join(outDir, `${LABEL}-${new Date().toISOString()}.json`),
-    JSON.stringify(
-      {
-        label: LABEL,
-        baseUrl: process.env.BENCH_BASE_URL,
-        cpuThrottle: CPU_THROTTLE,
-        heavySummary,
-        median: rows,
-        samples,
-      },
-      null,
-      2,
-    ),
-  );
+  console.table(rows);
+  await writeBenchResult(LABEL, {
+    label: LABEL,
+    cpuThrottle: CPU,
+    median: rows,
+    samples,
+  });
 });

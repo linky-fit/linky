@@ -6,8 +6,8 @@ import {
   WrapId,
   WrapInbox,
 } from "@linky-fit/linkstr";
-import { getNewActivityCopyForLanguage } from "@linky-fit/linky-core/lib/cashuNotificationCopy";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { getNewActivityCopyForLanguage } from "@linky-fit/linky-core/lib/cashuNotificationCopy";
 import { NOSTR_NSEC_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import { isRecord } from "@linky-fit/linky-core/utils/unknown";
 import { Effect, Schema } from "effect";
@@ -23,160 +23,99 @@ import {
   PUSHED_NOTIFICATION_TASK,
 } from "./nativePush.native";
 import { readNotificationContext } from "./notificationContextFile.native";
-import {
-  pushedNotificationOf,
-  type NotificationContext,
-  type PushedNotification,
-} from "./pushedNotification";
+import { pushedNotificationOf } from "./pushedNotification";
 import { arePushNotificationsDisabledByUser } from "./pushServer";
 
-const WRAP_FETCH_TIMEOUT = "10 seconds";
-
-const InboxPush = Schema.Struct({
-  type: Schema.Literal("nostr_inbox"),
-  outerEventId: WrapId,
-  recipientPubkey: Pubkey,
-});
-const isInboxPush = Schema.is(InboxPush);
+const isInboxPush = Schema.is(
+  Schema.Struct({
+    type: Schema.Literal("nostr_inbox"),
+    outerEventId: WrapId,
+    recipientPubkey: Pubkey,
+  }),
+);
 const isRelayUrl = Schema.is(RelayUrl);
 
-interface ReceivedPush {
-  readonly push: typeof InboxPush.Type;
-  /** The push's whole data, which a tap reads back, its route included. */
-  readonly data: Record<string, unknown>;
-}
-
-/** The push's own data, which Expo hands a data-only push's task as JSON; the push service sends only inbox pushes so. */
-const receivedPushOf = (
+const showPushedNotification = async (
   payload: Notifications.NotificationTaskPayload,
-): ReceivedPush | null => {
-  if ("actionIdentifier" in payload) return null;
+) => {
+  if (
+    "actionIdentifier" in payload ||
+    AppState.currentState === "active" ||
+    arePushNotificationsDisabledByUser(deviceKv)
+  )
+    return;
+  let data: unknown;
   try {
-    const data: unknown = JSON.parse(payload.data.dataString ?? "");
-    return isRecord(data) && isInboxPush(data) ? { push: data, data } : null;
+    data = JSON.parse(payload.data.dataString ?? "");
   } catch {
-    return null;
+    return;
   }
-};
-
-const decryptedNotification = async (
-  push: typeof InboxPush.Type,
-  context: NotificationContext,
-  secretKey: Parameters<typeof runLinkstr>[0]["secretKey"],
-): Promise<PushedNotification | "blocked" | null> => {
-  const event = await runLinkstr(
-    {
-      secretKey,
-      readRelays: context.readRelays.filter(isRelayUrl),
-      allowInsecureLocalhost:
-        appConfig.nostrRelays.allowInsecureLocalhostRelays,
-    },
-    Effect.flatMap(WrapInbox, (inbox) =>
-      inbox.fetchWrapEvent(push.outerEventId, { timeout: WRAP_FETCH_TIMEOUT }),
-    ).pipe(Effect.catch(() => Effect.succeed(null))),
-  );
-  return event === null ? null : pushedNotificationOf(event, context);
-};
-
-interface InboxNotification {
-  readonly content: Notifications.NotificationContentInput;
-  readonly decrypted: boolean;
-}
-
-/** The notification for an inbox push: decrypted and named, or generic when the wrap cannot be read; none for another identity or a blocked sender. */
-const inboxNotification = async (
-  { push, data }: ReceivedPush,
-  context: NotificationContext | null,
-): Promise<InboxNotification | null> => {
+  if (!isRecord(data) || !isInboxPush(data)) return;
+  const context = await readNotificationContext().catch(() => null);
   const nsec = await deviceSecretStore
     .read(NOSTR_NSEC_STORAGE_KEY)
     .catch(() => null);
-  const identity = nsec === null ? null : identityFromNsec(nsec);
-  if (identity !== null && identity.pubkey !== push.recipientPubkey)
-    return null;
-  const notification =
-    identity === null || context?.recipientPubkey !== push.recipientPubkey
-      ? null
-      : await decryptedNotification(push, context, identity.secretKey);
-  if (notification === "blocked") return null;
-  if (notification === null)
-    return {
-      content: {
+  const id = nsec ? identityFromNsec(nsec) : null;
+  if (id && id.pubkey !== data.recipientPubkey) return;
+  const event =
+    id && context?.recipientPubkey === data.recipientPubkey
+      ? await runLinkstr(
+          {
+            secretKey: id.secretKey,
+            readRelays: context.readRelays.filter(isRelayUrl),
+            allowInsecureLocalhost:
+              appConfig.nostrRelays.allowInsecureLocalhostRelays,
+          },
+          Effect.flatMap(WrapInbox, (i) =>
+            i.fetchWrapEvent(data.outerEventId, { timeout: "10 seconds" }),
+          ).pipe(Effect.catch(() => Effect.succeed(null))),
+        )
+      : null;
+  const dec = event && context ? pushedNotificationOf(event, context) : null;
+  if (dec === "blocked")
+    return reportAppLog({
+      tag: "push.backgroundShown",
+      summary: "push dropped",
+      links: { wrap: data.outerEventId },
+      payload: { shown: false, decrypted: false },
+    });
+  const content: Notifications.NotificationContentInput = dec
+    ? dec.senderPubkey === null
+      ? { title: dec.title, body: dec.body, data }
+      : {
+          title: dec.title,
+          body: dec.body,
+          data: { ...data, senderPubkey: dec.senderPubkey },
+          threadIdentifier: dec.senderPubkey,
+        }
+    : {
         title: "Linky",
         body: getNewActivityCopyForLanguage(
           context?.language ?? deviceLanguage(),
         ),
         data,
-      },
-      decrypted: false,
-    };
-  const { title, body, senderPubkey } = notification;
-  return {
-    content:
-      senderPubkey === null
-        ? { title, body, data }
-        : {
-            title,
-            body,
-            data: { ...data, senderPubkey },
-            threadIdentifier: senderPubkey,
-          },
-    decrypted: true,
-  };
-};
-
-const showPushedNotification = async (
-  payload: Notifications.NotificationTaskPayload,
-): Promise<void> => {
-  const received = receivedPushOf(payload);
-  // The running app shows the message itself, as a foreground push stays silent.
-  if (
-    received === null ||
-    AppState.currentState === "active" ||
-    arePushNotificationsDisabledByUser(deviceKv)
-  )
-    return;
-  const context = await readNotificationContext().catch(() => null);
-  const notification = await inboxNotification(received, context);
-  const wrapId = received.push.outerEventId;
-  if (notification !== null)
-    await Notifications.scheduleNotificationAsync({
-      identifier: wrapId,
-      content: notification.content,
-      trigger: { channelId: ANDROID_CHANNEL_ID },
-    });
+      };
+  await Notifications.scheduleNotificationAsync({
+    identifier: data.outerEventId,
+    content,
+    trigger: { channelId: ANDROID_CHANNEL_ID },
+  });
   reportAppLog({
     tag: "push.backgroundShown",
-    summary:
-      notification === null
-        ? "push for another identity or from a blocked sender dropped"
-        : notification.decrypted
-          ? "push shown decrypted"
-          : "push shown without its message",
-    links: { wrap: wrapId },
-    payload: {
-      shown: notification !== null,
-      decrypted: notification?.decrypted ?? false,
-    },
+    summary: dec ? "push shown decrypted" : "push shown generic",
+    links: { wrap: data.outerEventId },
+    payload: { shown: true, decrypted: dec !== null },
   });
 };
 
-/**
- * Android delivers each push as data only (nativePush.native.ts registers so),
- * and Expo runs this task for it whether the app runs or not, so the
- * notification shows the sender's name and the decrypted message, stacked per
- * conversation. Defined while the bundle loads, as a headless start runs
- * nothing else first.
- */
 export const startPushedNotificationTask = (): void => {
   if (Platform.OS !== "android") return;
   TaskManager.defineTask<Notifications.NotificationTaskPayload>(
     PUSHED_NOTIFICATION_TASK,
-    async ({ data }) => {
-      await showPushedNotification(data).catch(() => undefined);
-    },
+    async ({ data }) =>
+      void (await showPushedNotification(data).catch(() => {})),
   );
   void Notifications.registerTaskAsync(PUSHED_NOTIFICATION_TASK).catch(
-    () => undefined,
+    () => {},
   );
 };

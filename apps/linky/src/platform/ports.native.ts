@@ -14,21 +14,20 @@ import * as Network from "expo-network";
 import { appConfig } from "./config";
 import { deviceKv, deviceStorage } from "./deviceStorage.native";
 import { makeNativeSecrets } from "./nativeSecrets";
-import { deviceSecureStore } from "./secureStore.native";
 import { restartApp } from "./restart";
+import { deviceSecureStore } from "./secureStore.native";
 import { makeTabLock, makeWalletWork } from "./walletWork";
 
 const watchConnection = (): (() => boolean) => {
   let connected: boolean | undefined;
-  const update = (state: Network.NetworkState) => {
-    connected = state.isConnected;
+  const update = (s: Network.NetworkState) => {
+    connected = s.isConnected;
   };
   Network.addNetworkStateListener(update);
   void Network.getNetworkStateAsync().then(update, () => {});
   return () => connected !== false;
 };
 
-/** The phone's ports: SQLite key-value storage, the secure store, and one JS context. */
 export const makePlatformPorts = (): PlatformPorts => {
   const walletWork = makeWalletWork(restartApp);
   const wallet: WalletPort = {
@@ -47,8 +46,7 @@ export const makePlatformPorts = (): PlatformPorts => {
       ...makeIdentitySecrets({
         store: secrets.store,
         kv: deviceKv,
-        wipeSeedBoundState: (mnemonic) =>
-          wipeLinkshuSeedBoundState(wallet, mnemonic),
+        wipeSeedBoundState: (m) => wipeLinkshuSeedBoundState(wallet, m),
       }),
     },
     config: appConfig,
@@ -60,7 +58,6 @@ export const makePlatformPorts = (): PlatformPorts => {
     device: {
       preferredLanguage: () =>
         (getLocales()[0]?.languageTag ?? "").trim().toLowerCase(),
-      // Accelerometer and gyroscope need no permission on either platform.
       requiresMotionPermission: () => false,
     },
     wallet,

@@ -3,13 +3,7 @@ import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import * as Updates from "expo-updates";
 import { AppState } from "react-native";
 
-type UpdateCheck = Updates.UpdateCheckResult;
-
-/** A release build that takes over-the-air updates; expo-updates is off in every build that loads its bundle from Metro. */
 export const otaUpdatesEnabled = (): boolean => Updates.isEnabled;
-
-const errorMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 export const reportOtaFailure = (
   stage: "check" | "download" | "reload",
@@ -18,78 +12,75 @@ export const reportOtaFailure = (
   reportAppLog({
     tag: "otaUpdate.failed",
     summary: `Over-the-air update ${stage} failed`,
-    payload: { stage, error: errorMessage(error), channel: Updates.channel },
+    payload: {
+      stage,
+      error: error instanceof Error ? error.message : String(error),
+      channel: Updates.channel,
+    },
   });
 
-/** Asks the update server for a newer update on this build's channel and downloads it; it applies on the next reload. Null when the check failed or updates are off. */
-export const fetchOtaUpdate = async (): Promise<UpdateCheck | null> => {
-  if (!otaUpdatesEnabled()) return null;
-  let stage: "check" | "download" = "check";
-  try {
-    const check = await Updates.checkForUpdateAsync();
-    const updateId = check.isAvailable ? check.manifest.id : undefined;
-    reportAppLog({
-      tag: "otaUpdate.checked",
-      summary: check.isAvailable
-        ? "A newer over-the-air update is available"
-        : check.isRollBackToEmbedded
-          ? "The update server rolls back to the embedded bundle"
-          : "No newer over-the-air update",
-      links: updateId ? { otaUpdate: updateId } : {},
-      payload: {
-        isAvailable: check.isAvailable,
-        isRollBackToEmbedded: check.isRollBackToEmbedded,
-        reason: "reason" in check ? check.reason : undefined,
-        channel: Updates.channel,
-        runningUpdateId: Updates.updateId,
-      },
-    });
-    if (!check.isAvailable && !check.isRollBackToEmbedded) return check;
-    stage = "download";
-    const fetched = await Updates.fetchUpdateAsync();
-    if (!fetched.isNew && !fetched.isRollBackToEmbedded) return check;
-    reportAppLog({
-      tag: "otaUpdate.downloaded",
-      summary: fetched.isNew
-        ? "Downloaded an over-the-air update"
-        : "Downloaded a rollback to the embedded bundle",
-      links: fetched.isNew ? { otaUpdate: fetched.manifest.id } : {},
-      payload: {
-        isNew: fetched.isNew,
-        isRollBackToEmbedded: fetched.isRollBackToEmbedded,
-        channel: Updates.channel,
-      },
-    });
-    return check;
-  } catch (error) {
-    reportOtaFailure(stage, error);
-    return null;
-  }
-};
+export const fetchOtaUpdate =
+  async (): Promise<Updates.UpdateCheckResult | null> => {
+    if (!otaUpdatesEnabled()) return null;
+    let stage: "check" | "download" = "check";
+    try {
+      const check = await Updates.checkForUpdateAsync();
+      reportAppLog({
+        tag: "otaUpdate.checked",
+        summary: check.isAvailable
+          ? "OTA update available"
+          : check.isRollBackToEmbedded
+            ? "OTA rollback"
+            : "No OTA update",
+        links: check.isAvailable ? { otaUpdate: check.manifest.id } : {},
+        payload: {
+          isAvailable: check.isAvailable,
+          isRollBackToEmbedded: check.isRollBackToEmbedded,
+          channel: Updates.channel,
+          runningUpdateId: Updates.updateId,
+        },
+      });
+      if (!check.isAvailable && !check.isRollBackToEmbedded) return check;
+      stage = "download";
+      const fetched = await Updates.fetchUpdateAsync();
+      if (fetched.isNew || fetched.isRollBackToEmbedded)
+        reportAppLog({
+          tag: "otaUpdate.downloaded",
+          summary: fetched.isNew
+            ? "Downloaded OTA update"
+            : "Downloaded OTA rollback",
+          links: fetched.isNew ? { otaUpdate: fetched.manifest.id } : {},
+          payload: {
+            isNew: fetched.isNew,
+            isRollBackToEmbedded: fetched.isRollBackToEmbedded,
+            channel: Updates.channel,
+          },
+        });
+      return check;
+    } catch (e) {
+      reportOtaFailure(stage, e);
+      return null;
+    }
+  };
 
-const FOREGROUND_CHECK_INTERVAL_SEC = 15 * 60;
-
-/** Checks for an update each time the app comes to the foreground, at most every 15 minutes; launch checks are expo-updates' own. */
 export const checkOtaUpdateOnForeground = (): (() => void) => {
-  let lastCheckAt = nowSeconds();
-  const subscription = AppState.addEventListener("change", (state) => {
-    if (state !== "active") return;
-    if (nowSeconds() - lastCheckAt < FOREGROUND_CHECK_INTERVAL_SEC) return;
-    lastCheckAt = nowSeconds();
+  let last = nowSeconds();
+  const sub = AppState.addEventListener("change", (s) => {
+    if (s !== "active" || nowSeconds() - last < 900) return;
+    last = nowSeconds();
     void fetchOtaUpdate();
   });
-  return () => subscription.remove();
+  return () => sub.remove();
 };
 
-/** Starts the app over from its first module, on the newest downloaded update when this build takes them. */
 export const reloadIntoNewestUpdate = async (
   reloadApp: () => Promise<void>,
 ): Promise<void> => {
   if (!otaUpdatesEnabled()) return reloadApp();
   try {
     await Updates.reloadAsync();
-  } catch (error) {
-    reportOtaFailure("reload", error);
+  } catch (e) {
+    reportOtaFailure("reload", e);
     await reloadApp();
   }
 };

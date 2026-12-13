@@ -6,12 +6,6 @@ import { apiFunctions } from "../server/functions";
 import { serveVercelFunction } from "../server/vercelFunction";
 import { routeRequest, vercelConfig } from "../server/vercelRoutes";
 
-/**
- * Serves the web export the way apps/linky/vercel.json deploys it: its
- * headers and rewrites, and the functions of api/. `bun run preview` after
- * `bun run build`; the journey stack serves its builds with it, `--dir`
- * naming another export than the deployed one.
- */
 const { values } = parseArgs({
   options: {
     port: { type: "string", default: "4173" },
@@ -22,8 +16,8 @@ const { values } = parseArgs({
 const output = join(import.meta.dir, "..", values.dir);
 const functions = new Set(Object.keys(apiFunctions));
 
-const isFile = (path: string): boolean => {
-  const file = normalize(join(output, path));
+const isFile = (p: string): boolean => {
+  const file = normalize(join(output, p));
   if (!file.startsWith(`${output}/`)) return false;
   try {
     return statSync(file).isFile();
@@ -38,42 +32,36 @@ createServer((req, res) => {
   try {
     decoded = decodeURIComponent(pathname);
   } catch {
-    res.statusCode = 400;
-    res.end();
-    return;
+    return void res.writeHead(400).end();
   }
   const { target, headers } = routeRequest(pathname, {
-    isFile: (path) => isFile(path === pathname ? decoded : path),
+    isFile: (p) => isFile(p === pathname ? decoded : p),
     functions,
   });
-  headers.forEach((value, key) => res.setHeader(key, value));
-  switch (target._tag) {
-    case "Function": {
-      const handler = apiFunctions[target.name];
-      if (handler === undefined) break;
-      void serveVercelFunction(handler, req, res).catch(() => {
-        res.statusCode = 500;
-        res.end();
-      });
-      return;
-    }
-    case "File": {
-      const file = Bun.file(
-        join(output, target.path === pathname ? decoded : target.path),
+  headers.forEach((v, k) => res.setHeader(k, v));
+  if (target._tag === "Function") {
+    const fn = apiFunctions[target.name];
+    if (fn) {
+      void serveVercelFunction(fn, req, res).catch(() =>
+        res.writeHead(500).end(),
       );
-      if (!res.hasHeader("Content-Type"))
-        res.setHeader("Content-Type", file.type);
-      if (!res.hasHeader("Cache-Control"))
-        res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
-      void file.bytes().then((bytes) => res.end(bytes));
       return;
     }
-    case "NotFound":
-      break;
   }
-  res.statusCode = 404;
-  res.setHeader("Content-Type", "text/plain; charset=utf-8");
-  res.end("The page could not be found");
-}).listen(Number(values.port), values.host, () => {
-  console.log(`Serving ${output} at http://${values.host}:${values.port}`);
-});
+  if (target._tag === "File") {
+    const file = Bun.file(
+      join(output, target.path === pathname ? decoded : target.path),
+    );
+    if (!res.hasHeader("Content-Type"))
+      res.setHeader("Content-Type", file.type);
+    if (!res.hasHeader("Cache-Control"))
+      res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+    void file.bytes().then((b) => res.end(b));
+    return;
+  }
+  res
+    .writeHead(404, { "Content-Type": "text/plain; charset=utf-8" })
+    .end("The page could not be found");
+}).listen(Number(values.port), values.host, () =>
+  console.log(`Serving ${output} at http://${values.host}:${values.port}`),
+);

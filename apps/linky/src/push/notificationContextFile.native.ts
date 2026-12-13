@@ -4,41 +4,31 @@ import { File, Paths } from "expo-file-system";
 import { Platform } from "react-native";
 import { NotificationContext } from "./pushedNotification";
 
-/** The App Group the iOS app shares with its notification service extension, named as app.config.ts names it. */
 export const iosAppGroup = `group.${Constants.expoConfig?.ios?.bundleIdentifier ?? ""}`;
+const Json = Schema.fromJsonString(NotificationContext);
+const encode = Schema.encodeSync(Json);
+const decode = Schema.decodeUnknownOption(Json);
 
-/** The file name the notification service extension reads. */
-const CONTEXT_FILE_NAME = "linky.notification-context.json";
-
-const NotificationContextJson = Schema.fromJsonString(NotificationContext);
-const encodeContext = Schema.encodeSync(NotificationContextJson);
-const decodeContext = Schema.decodeUnknownOption(NotificationContextJson);
-
-const contextFile = (): File | null => {
-  const directory =
+const file = (): File | null => {
+  const dir =
     Platform.OS === "ios"
       ? Paths.appleSharedContainers[iosAppGroup]
       : Paths.document;
-  return directory === undefined
-    ? null
-    : new File(directory, CONTEXT_FILE_NAME);
+  return dir ? new File(dir, "linky.notification-context.json") : null;
 };
 
-export const writeNotificationContext = async (
-  context: NotificationContext,
-): Promise<void> => {
-  await contextFile()?.write(encodeContext(context));
-};
+export const writeNotificationContext = async (ctx: NotificationContext) =>
+  void (await file()?.write(encode(ctx)));
 
 export const readNotificationContext =
   async (): Promise<NotificationContext | null> => {
-    const file = contextFile();
-    if (file === null || !file.exists) return null;
-    const decoded = decodeContext(await file.text());
-    return decoded._tag === "Some" ? decoded.value : null;
+    const f = file();
+    if (!f?.exists) return null;
+    const d = decode(await f.text());
+    return d._tag === "Some" ? d.value : null;
   };
 
-export const clearNotificationContext = (): void => {
-  const file = contextFile();
-  if (file?.exists) file.delete();
+export const clearNotificationContext = () => {
+  const f = file();
+  if (f?.exists) f.delete();
 };

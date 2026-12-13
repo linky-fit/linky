@@ -16,22 +16,15 @@ const VercelConfig = Schema.Struct({
   ),
 });
 
-/** apps/linky/vercel.json, the web deployment's routing. */
 export const vercelConfig = Schema.decodeUnknownSync(VercelConfig)(vercelJson);
-
-/** A `source` as `vercel build` compiles it, which holds while sources use only literals, escaped dots and groups. */
-const sourceRegExp = (source: string): RegExp => new RegExp(`^(?:${source})$`);
+const matchSource = (source: string, p: string) =>
+  new RegExp(`^(?:${source})$`).test(p);
 
 export type RouteTarget =
   | { readonly _tag: "Function"; readonly name: string }
   | { readonly _tag: "File"; readonly path: string }
   | { readonly _tag: "NotFound" };
 
-/**
- * What the deployment answers for `pathname`, in Vercel's order: the header
- * rules, then a function or a file of the output directory, then the
- * rewrites (only to a file that exists), else 404.
- */
 export const routeRequest = (
   pathname: string,
   {
@@ -44,22 +37,16 @@ export const routeRequest = (
 ): { readonly target: RouteTarget; readonly headers: Headers } => {
   const headers = new Headers();
   for (const rule of vercelConfig.headers)
-    if (sourceRegExp(rule.source).test(pathname))
+    if (matchSource(rule.source, pathname))
       for (const { key, value } of rule.headers) headers.set(key, value);
 
-  const functionName = pathname.match(/^\/api\/([^/]+)$/)?.[1];
-  if (functionName !== undefined && functions.has(functionName))
-    return { target: { _tag: "Function", name: functionName }, headers };
+  const fn = pathname.match(/^\/api\/([^/]+)$/)?.[1];
+  if (fn !== undefined && functions.has(fn))
+    return { target: { _tag: "Function", name: fn }, headers };
   const file = pathname === "/" ? "/index.html" : pathname;
   if (isFile(file)) return { target: { _tag: "File", path: file }, headers };
-  for (const rewrite of vercelConfig.rewrites)
-    if (
-      sourceRegExp(rewrite.source).test(pathname) &&
-      isFile(rewrite.destination)
-    )
-      return {
-        target: { _tag: "File", path: rewrite.destination },
-        headers,
-      };
+  for (const r of vercelConfig.rewrites)
+    if (matchSource(r.source, pathname) && isFile(r.destination))
+      return { target: { _tag: "File", path: r.destination }, headers };
   return { target: { _tag: "NotFound" }, headers };
 };

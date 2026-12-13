@@ -21,14 +21,12 @@ import {
   acquireWalletWorkGuardUnlessReloading,
   deferPwaUpdateWhile,
 } from "./pwaUpdate.web";
+import { restartApp } from "./restart";
 import { readBrowserSecretOrFailure } from "./secrets.web";
 import { deviceSecretStore } from "./secretStore";
-import { restartApp } from "./restart";
 import { makeWalletWork } from "./walletWork";
 
-/** The browser's ports, over the storage the Vite build of this origin wrote. */
 export const makePlatformPorts = (): PlatformPorts => {
-  // Wallet work holds back this tab's restart, a local data wipe in any tab and a service worker update.
   const walletWork = makeWalletWork(
     restartApp,
     deferPwaUpdateWhile,
@@ -41,7 +39,6 @@ export const makePlatformPorts = (): PlatformPorts => {
         walletWork.acquireWalletWorkGuard,
       ),
     ),
-    // Before the seed, so the runtime sees the copied counters. Removal gate in linky-core/src/react/migrations/AGENTS.md.
     prepareStorage: migrateLegacyCashuLocalState,
   };
   return {
@@ -51,8 +48,7 @@ export const makePlatformPorts = (): PlatformPorts => {
       ...makeIdentitySecrets({
         store: deviceSecretStore,
         kv: localStorageKv,
-        wipeSeedBoundState: (mnemonic) =>
-          wipeLinkshuSeedBoundState(wallet, mnemonic),
+        wipeSeedBoundState: (m) => wipeLinkshuSeedBoundState(wallet, m),
       }),
     },
     config: appConfig,

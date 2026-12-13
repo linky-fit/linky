@@ -1,9 +1,6 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { Schema } from "effect";
 import { mintUrl } from "../../../packages/linkshu/tests/integration/helpers";
-import type { SeededAccountSummary } from "@linky-fit/linky-core/e2e/seedAccountHistory";
 import { CONTACTS_ONBOARDING_DISMISSED_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import { LOAD_COUNTER_KEY, waitForNetworkReady } from "../e2e/helpers/appState";
 import {
@@ -11,7 +8,6 @@ import {
   readSlowWritesSince,
   readStallsSince,
   seedHeavyAccount,
-  type SlowWriteEvent,
 } from "../e2e/helpers/heavyAccount";
 import {
   appOwnerId,
@@ -20,371 +16,191 @@ import {
   upsertRow,
 } from "../e2e/helpers/linkyHooks";
 import { test } from "../e2e/helpers/recurringPayments";
+import { listEnv, median, throttleCpu, writeBenchResult } from "./helpers";
 import { startWsRelayProxy, type WsRelayProxy } from "./wsRelayProxy";
 
-const listEnv = (name: string, fallback: string): string[] =>
-  (process.env[name] ?? fallback).split(",").filter(Boolean);
-
-const PROFILES = ["heavy", "heavy-legacy"] as const;
-type StartupProfile = (typeof PROFILES)[number];
-const isProfile = (value: string): value is StartupProfile =>
-  PROFILES.some((profile) => profile === value);
-
-const PROFILE_NAMES = listEnv("BENCH_PROFILES", PROFILES.join(",")).map(
-  (profile) => {
-    if (!isProfile(profile))
-      throw new Error(`unknown startup profile ${profile}`);
-    return profile;
+type Profile = "heavy" | "heavy-legacy";
+const PROFILES = listEnv("BENCH_PROFILES", "heavy,heavy-legacy").map(
+  (p): Profile => {
+    if (p === "heavy" || p === "heavy-legacy") return p;
+    throw new Error(`unknown startup profile ${p}`);
   },
 );
 const RUNS = Number(process.env.BENCH_RUNS ?? 3);
-/** Multiplier for DEFAULT_HEAVY_ACCOUNT (~1.5 reproduces ~120 shards, matching the user trace). */
-const HEAVY_SCALE = Number(process.env.BENCH_HEAVY_SCALE ?? 1.5);
-/** Chromium CPU slowdown factor; 4–6 is roughly a mid-range phone. */
-const CPU_THROTTLE = Number(process.env.BENCH_CPU_THROTTLE ?? 1);
-/** One-way Evolu WebSocket latency in ms (60 ms one-way = 120 ms RTT, typical mobile network). */
-const RELAY_LATENCY_MS = Math.max(
-  0,
-  Number(process.env.BENCH_RELAY_LATENCY_MS ?? 60),
-);
-const EVOLU_RELAY_URL =
+const SCALE = Number(process.env.BENCH_HEAVY_SCALE ?? 1.5);
+const CPU = Number(process.env.BENCH_CPU_THROTTLE ?? 1);
+const RELAY_MS = Math.max(0, Number(process.env.BENCH_RELAY_LATENCY_MS ?? 60));
+const RELAY_URL =
   process.env.BENCH_EVOLU_RELAY_URL ??
   `ws://localhost:${process.env.LINKY_E2E_EVOLU_PORT ?? "4001"}`;
 const LABEL = process.env.BENCH_LABEL ?? "startup";
-/** Optional regression budget on median cold-boot hydration time (ms). */
-const MAX_HYDRATE_MS = process.env.BENCH_MAX_HYDRATE_MS
+const MAX_MS = process.env.BENCH_MAX_HYDRATE_MS
   ? Number(process.env.BENCH_MAX_HYDRATE_MS)
   : null;
-
-/** Legacy lane indexes matching ~109 legacy lane owners (1 identity + 5 + 51 + 31 + 21). */
-const LEGACY_LANE_POINTERS: ReadonlyArray<readonly [string, number]> = [
-  ["contacts", 4],
-  ["cashu", 50],
-  ["messages", 30],
-  ["transactions", 20],
-];
-
-const ShardsSubscribedPayload = Schema.Struct({
+const ShardsSub = Schema.Struct({
   reason: Schema.String,
   owners: Schema.Number,
 });
-
-const AccountHydratedPayload = Schema.Struct({
+const Hydrated = Schema.Struct({
   owners: Schema.Number,
   sincePageLoadMs: Schema.Number,
 });
 
-const seedLegacyLanePointers = async (page: Page): Promise<number> => {
-  const ownerId = await appOwnerId(page);
-  for (const [scope, index] of LEGACY_LANE_POINTERS) {
-    const id = await createRowId(page);
-    await upsertRow(
-      page,
-      "ownerMeta",
-      {
-        id,
-        scope,
-        value: JSON.stringify({
-          index,
-          baseline: 0,
-          rotatedAtMs: Date.now(),
-        }),
-      },
-      ownerId,
-    );
-  }
-  // Mark first-run migration completed, replicating a returning device during the grace period.
-  await page.evaluate((onboardingDismissedKey) => {
-    localStorage.setItem("linky.laneMigration.done.v1", "1");
-    localStorage.setItem(onboardingDismissedKey, "1");
-  }, CONTACTS_ONBOARDING_DISMISSED_STORAGE_KEY);
-  return (
-    1 + LEGACY_LANE_POINTERS.reduce((total, [, index]) => total + index + 1, 0)
-  );
-};
-
-interface StartupSample {
-  readonly profile: StartupProfile;
-  readonly run: number;
-  readonly uiReadyMs: number;
-  readonly hydratedMs: number;
-  readonly hydratedWallMs: number;
-  readonly subscribedOwners: number | null;
-  readonly hydratedOwners: number | null;
-  readonly relayFramesBeforeHydrated: number | null;
-  readonly relayBytesBeforeHydrated: number | null;
-  readonly relayBannerShown: boolean;
-  readonly slowWrites: number;
-  readonly maxWriteMs: number;
-  readonly slowWriteEvents: ReadonlyArray<SlowWriteEvent>;
-  readonly jsStalls: number;
-  readonly slowReads: number;
-}
-
-const median = (values: ReadonlyArray<number>): number => {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)] ?? NaN;
-};
-
-const measureColdBoot = async (
+const measureBoot = async (
   page: Page,
-  profile: StartupProfile,
+  profile: Profile,
   run: number,
   proxy: WsRelayProxy | null,
-): Promise<StartupSample> => {
-  await page.evaluate(
-    (key) => sessionStorage.setItem(key, "0"),
-    LOAD_COUNTER_KEY,
-  );
-  // Leave the origin briefly so Chromium tears down the Evolu SharedWorker.
+) => {
+  await page.evaluate((k) => sessionStorage.setItem(k, "0"), LOAD_COUNTER_KEY);
   await page.goto("about:blank");
   await page.waitForTimeout(300);
-
   proxy?.resetStats();
-  let relayBannerShown = false;
-  const startedAt = Date.now();
+  let banner = false;
+  const t0 = Date.now();
   await page.goto("/#wallet");
-
   await expect(page.getByLabel("Available balance")).toBeVisible({
     timeout: 120_000,
   });
-  const uiReadyMs = Date.now() - startedAt;
-
-  // Poll until the shard store reports hydrated, watching for the Evolu relay wait banner.
+  const uiReadyMs = Date.now() - t0;
   await expect
     .poll(
       async () => {
         if (
-          !relayBannerShown &&
+          !banner &&
           (await page
             .getByText(/Waiting for the Evolu relay/i)
             .isVisible()
             .catch(() => false))
-        ) {
-          relayBannerShown = true;
-        }
+        )
+          banner = true;
         return isHydrated(page);
       },
       { timeout: 120_000, intervals: [100, 200, 250] },
     )
     .toBe(true);
-  const hydratedWallMs = Date.now() - startedAt;
-  const relayStats = proxy?.stats() ?? null;
-
+  const hydratedWallMs = Date.now() - t0;
+  const relay = proxy?.stats() ?? null;
   await waitForNetworkReady(page);
-
-  const [subscribedRows, hydratedRows, slowWriteEvents, stalls] =
-    await Promise.all([
-      inspectorRowsSince(page, {
-        channel: "evolu.sync",
-        tag: "ShardsSubscribed",
-      }),
-      inspectorRowsSince(page, {
-        channel: "evolu.sync",
-        tag: "AccountHydrated",
-      }),
-      readSlowWritesSince(page, startedAt),
-      readStallsSince(page, startedAt),
-    ]);
-
-  const bootSub = subscribedRows.find((row) => {
-    const decoded = Schema.decodeUnknownOption(ShardsSubscribedPayload)(
-      row.payload,
-    );
-    return decoded._tag === "Some" && decoded.value.reason === "boot";
-  });
-  const bootSubDecoded = bootSub
-    ? Schema.decodeUnknownOption(ShardsSubscribedPayload)(bootSub.payload)
-    : { _tag: "None" as const };
-  const subscribedOwners =
-    bootSubDecoded._tag === "Some" ? bootSubDecoded.value.owners : null;
-
-  const latestHydrated = hydratedRows.at(-1);
-  const hydratedPayload = latestHydrated
-    ? Schema.decodeUnknownOption(AccountHydratedPayload)(latestHydrated.payload)
-    : { _tag: "None" as const };
-  const hydratedMs =
-    hydratedPayload._tag === "Some"
-      ? Math.round(hydratedPayload.value.sincePageLoadMs)
-      : hydratedWallMs;
-  const hydratedOwners =
-    hydratedPayload._tag === "Some" ? hydratedPayload.value.owners : null;
-
-  const maxWriteMs = slowWriteEvents.reduce(
-    (max, event) => Math.max(max, event.durationMs),
-    0,
-  );
-
+  const [subRows, hydRows, writes, stalls] = await Promise.all([
+    inspectorRowsSince(page, {
+      channel: "evolu.sync",
+      tag: "ShardsSubscribed",
+    }),
+    inspectorRowsSince(page, { channel: "evolu.sync", tag: "AccountHydrated" }),
+    readSlowWritesSince(page, t0),
+    readStallsSince(page, t0),
+  ]);
+  const sub = subRows
+    .map((r) => Schema.decodeUnknownOption(ShardsSub)(r.payload))
+    .find((d) => d._tag === "Some" && d.value.reason === "boot");
+  const hyd = hydRows.at(-1)
+    ? Schema.decodeUnknownOption(Hydrated)(hydRows.at(-1)?.payload)
+    : undefined;
   return {
     profile,
     run,
     uiReadyMs,
-    hydratedMs,
+    hydratedMs:
+      hyd?._tag === "Some"
+        ? Math.round(hyd.value.sincePageLoadMs)
+        : hydratedWallMs,
     hydratedWallMs,
-    subscribedOwners,
-    hydratedOwners,
-    relayFramesBeforeHydrated: relayStats?.clientFrames ?? null,
-    relayBytesBeforeHydrated: relayStats?.clientBytes ?? null,
-    relayBannerShown,
-    slowWrites: slowWriteEvents.length,
-    maxWriteMs,
-    slowWriteEvents,
+    subscribedOwners: sub?._tag === "Some" ? sub.value.owners : null,
+    hydratedOwners: hyd?._tag === "Some" ? hyd.value.owners : null,
+    relayFrames: relay?.clientFrames ?? null,
+    relayBannerShown: banner,
+    slowWrites: writes.length,
+    maxWriteMs: writes.reduce((m, e) => Math.max(m, e.durationMs), 0),
     ...stalls,
   };
 };
 
-const samples: StartupSample[] = [];
-const summaries = new Map<
-  StartupProfile,
-  { seeded: SeededAccountSummary; legacyOwners: number }
->();
+const samples: Array<Awaited<ReturnType<typeof measureBoot>>> = [];
 const proxies: WsRelayProxy[] = [];
 
-for (const profile of PROFILE_NAMES) {
+for (const profile of PROFILES)
   test(`cold startup hydration (${profile})`, async ({ bootAccount }) => {
     test.setTimeout(15 * 60_000);
     const { page } = await bootAccount(`startup-${profile}`, {
       inspector: true,
     });
-
-    const seeded = await seedHeavyAccount(page, {
-      mintUrl,
-      scale: HEAVY_SCALE,
-    });
-    const legacyOwners =
-      profile === "heavy-legacy" ? await seedLegacyLanePointers(page) : 0;
-
-    // Warm-up relaunch on direct localhost so seeded shards finish uploading and retention settles.
-    await measureColdBoot(page, profile, -1, null);
-
-    const syncOwners = await page.evaluate(async () =>
-      window.__linkyE2E
-        ? (await window.__linkyE2E.syncOwnerIds()).length
-        : null,
-    );
-    summaries.set(profile, {
-      seeded: { ...seeded, syncOwners: syncOwners ?? seeded.syncOwners },
-      legacyOwners,
-    });
-
-    // Route timed cold boots through the local WebSocket proxy to count Evolu frames and inject RTT.
-    const proxy = await startWsRelayProxy(EVOLU_RELAY_URL, RELAY_LATENCY_MS);
+    await seedHeavyAccount(page, { mintUrl, scale: SCALE });
+    if (profile === "heavy-legacy") {
+      const ownerId = await appOwnerId(page);
+      for (const [scope, index] of [
+        ["contacts", 4],
+        ["cashu", 50],
+        ["messages", 30],
+        ["transactions", 20],
+      ] as const)
+        await upsertRow(
+          page,
+          "ownerMeta",
+          {
+            id: await createRowId(page),
+            scope,
+            value: JSON.stringify({
+              index,
+              baseline: 0,
+              rotatedAtMs: Date.now(),
+            }),
+          },
+          ownerId,
+        );
+      await page.evaluate((k) => {
+        localStorage.setItem("linky.laneMigration.done.v1", "1");
+        localStorage.setItem(k, "1");
+      }, CONTACTS_ONBOARDING_DISMISSED_STORAGE_KEY);
+    }
+    await measureBoot(page, profile, -1, null);
+    const proxy = await startWsRelayProxy(RELAY_URL, RELAY_MS);
     proxies.push(proxy);
     await page.evaluate(
-      ({ directUrl, proxyUrl }) => {
+      ({ d, p }) => {
         localStorage.setItem(
           "linky.evoluServers.disabled.v1",
-          JSON.stringify([directUrl]),
+          JSON.stringify([d]),
         );
-        localStorage.setItem(
-          "linky.evoluServers.user.v1",
-          JSON.stringify([proxyUrl]),
-        );
+        localStorage.setItem("linky.evoluServers.user.v1", JSON.stringify([p]));
       },
-      { directUrl: EVOLU_RELAY_URL, proxyUrl: proxy.url },
+      { d: RELAY_URL, p: proxy.url },
     );
-
-    if (CPU_THROTTLE > 1) {
-      const cdp = await page.context().newCDPSession(page);
-      await cdp.send("Emulation.setCPUThrottlingRate", {
-        rate: CPU_THROTTLE,
-      });
-    }
-
-    const profileSamples: StartupSample[] = [];
+    await throttleCpu(page, CPU);
+    const mine = [];
     for (let run = 0; run < RUNS; run += 1) {
-      const sample = await measureColdBoot(page, profile, run, proxy);
-      console.log(JSON.stringify(sample));
-      samples.push(sample);
-      profileSamples.push(sample);
+      const s = await measureBoot(page, profile, run, proxy);
+      console.log(JSON.stringify(s));
+      samples.push(s);
+      mine.push(s);
     }
-
-    if (MAX_HYDRATE_MS !== null) {
-      const medianHydrated = median(
-        profileSamples.map((sample) => sample.hydratedMs),
-      );
-      expect(
-        medianHydrated,
-        `median cold-boot hydration for ${profile} (${medianHydrated} ms) exceeded ${MAX_HYDRATE_MS} ms`,
-      ).toBeLessThanOrEqual(MAX_HYDRATE_MS);
-    }
+    if (MAX_MS !== null)
+      expect(median(mine.map((s) => s.hydratedMs))).toBeLessThanOrEqual(MAX_MS);
   });
-}
 
 test.afterAll(async () => {
-  for (const proxy of proxies) await proxy.close();
-  proxies.length = 0;
-
+  for (const p of proxies.splice(0)) await p.close();
   if (samples.length === 0) return;
-  const rows = PROFILE_NAMES.flatMap((profile) => {
-    const cell = samples.filter((sample) => sample.profile === profile);
-    if (cell.length === 0) return [];
-    const summary = summaries.get(profile);
-    const frameCounts = cell
-      .map((sample) => sample.relayFramesBeforeHydrated)
-      .filter((value): value is number => value !== null);
-    return {
-      profile,
-      runs: cell.length,
-      totalSyncOwners: summary?.seeded.syncOwners ?? null,
-      legacyOwners: summary?.legacyOwners ?? 0,
-      bootOwners: cell[0]?.subscribedOwners ?? null,
-      hydratedOwners: cell[0]?.hydratedOwners ?? null,
-      relayFrames: frameCounts.length > 0 ? median(frameCounts) : null,
-      uiReadyMs: median(cell.map((sample) => sample.uiReadyMs)),
-      hydratedMs: median(cell.map((sample) => sample.hydratedMs)),
-      hydratedWallMs: median(cell.map((sample) => sample.hydratedWallMs)),
-      bannerRuns: cell.filter((sample) => sample.relayBannerShown).length,
-      slowWrites: cell.reduce((sum, sample) => sum + sample.slowWrites, 0),
-      maxWriteMs: cell.reduce(
-        (max, sample) => Math.max(max, sample.maxWriteMs),
-        0,
-      ),
-      jsStalls: cell.reduce((sum, sample) => sum + sample.jsStalls, 0),
-      slowReads: cell.reduce((sum, sample) => sum + sample.slowReads, 0),
-    };
+  const rows = PROFILES.flatMap((profile) => {
+    const c = samples.filter((s) => s.profile === profile);
+    return c.length === 0
+      ? []
+      : {
+          profile,
+          runs: c.length,
+          uiReadyMs: median(c.map((s) => s.uiReadyMs)),
+          hydratedMs: median(c.map((s) => s.hydratedMs)),
+          hydratedWallMs: median(c.map((s) => s.hydratedWallMs)),
+          slowWrites: c.reduce((a, s) => a + s.slowWrites, 0),
+          jsStalls: c.reduce((a, s) => a + s.jsStalls, 0),
+        };
   });
-
-  const headerLines = [
-    `${LABEL}: ${process.env.BENCH_BASE_URL ?? "default base URL"}, CPU x${CPU_THROTTLE}, relay RTT ${RELAY_LATENCY_MS * 2} ms, scale ${HEAVY_SCALE}, medians`,
-  ];
-  for (const [profile, { seeded, legacyOwners }] of summaries) {
-    const shards = Object.entries(seeded.shards)
-      .map(([scope, count]) => `${scope}: ${count}`)
-      .join(", ");
-    headerLines.push(
-      `${profile}: ${seeded.syncOwners} total shard owners (${shards}; ${seeded.rows.contacts} contacts, ${seeded.rows.messages} messages, ${seeded.rows.transactions} transactions, ${seeded.rows.cashuOperations} cashu ops, ${seeded.rows.cashuProofs} spent proofs; ${legacyOwners} legacy lane owners)`,
-    );
-  }
-  const table = [
-    ...headerLines,
-    "",
-    "| Profile | Total owners | Legacy lanes | Boot owners | Hydrated owners | Relay frames | UI ready (ms) | AccountHydrated (ms) | Hydrated wall (ms) | Banner shown | Slow writes | Max slow write (ms) | JS stalls | Slow reads |",
-    "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
-    ...rows.map(
-      (row) =>
-        `| ${row.profile} | ${row.totalSyncOwners ?? "-"} | ${row.legacyOwners} | ${row.bootOwners ?? "-"} | ${row.hydratedOwners ?? "-"} | ${row.relayFrames ?? "-"} | ${row.uiReadyMs} | ${row.hydratedMs} | ${row.hydratedWallMs} | ${row.bannerRuns}/${row.runs} | ${row.slowWrites} | ${row.maxWriteMs} | ${row.jsStalls} | ${row.slowReads} |`,
-    ),
-  ].join("\n");
-  console.log(`\n${table}\n`);
-
-  const outDir = path.join(import.meta.dirname, "results");
-  await mkdir(outDir, { recursive: true });
-  await writeFile(
-    path.join(outDir, `${LABEL}-startup-${new Date().toISOString()}.json`),
-    JSON.stringify(
-      {
-        label: LABEL,
-        baseUrl: process.env.BENCH_BASE_URL,
-        cpuThrottle: CPU_THROTTLE,
-        relayLatencyMs: RELAY_LATENCY_MS,
-        heavyScale: HEAVY_SCALE,
-        summaries: Object.fromEntries(summaries),
-        median: rows,
-        samples,
-      },
-      null,
-      2,
-    ),
-  );
+  console.table(rows);
+  await writeBenchResult(`${LABEL}-startup`, {
+    label: LABEL,
+    cpuThrottle: CPU,
+    relayLatencyMs: RELAY_MS,
+    median: rows,
+    samples,
+  });
 });

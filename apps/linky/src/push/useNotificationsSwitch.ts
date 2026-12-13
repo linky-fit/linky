@@ -1,19 +1,26 @@
+import * as webPush from "../platform/webPush.web";
 import {
   usePushNotificationsSetting,
   type PushNotificationsSetting,
-  type PushSettingPlatform,
+  type PushSettingOps,
 } from "./usePushNotificationsSetting";
-import { loadWebPush } from "./webPush.web";
 
-const webPushSetting: PushSettingPlatform = {
-  nativePermissionState: null,
-  load: loadWebPush,
+const webOps: PushSettingOps = {
+  ...webPush,
+  isEnabled: async () => {
+    if (
+      !("Notification" in window) ||
+      Notification.permission !== "granted" ||
+      !("serviceWorker" in navigator)
+    )
+      return false;
+    const reg = await navigator.serviceWorker.getRegistration();
+    return Boolean(reg && (await reg.pushManager.getSubscription()));
+  },
 };
 
-/** The Web Push switch. */
 export const useNotificationsSwitch = (): PushNotificationsSetting | null =>
-  usePushNotificationsSetting(webPushSetting);
+  usePushNotificationsSetting(webOps);
 
-/** The desktop app has no Web Push service; the running app notifies instead. */
 export const isNotificationsSwitchHidden = (): boolean =>
   window.linkyDesktop !== undefined;

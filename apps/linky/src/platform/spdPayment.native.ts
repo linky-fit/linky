@@ -11,7 +11,6 @@ import {
   SPD_SHARE_TITLE,
 } from "./spdFiles";
 
-/** Hands the payment's QR code as a 1024 px JPEG to the share sheet, as the Vite app shares it. */
 export const shareSpdPaymentQrJpeg = async (
   spdPayload: string,
 ): Promise<void> => {
@@ -23,14 +22,14 @@ export const shareSpdPaymentQrJpeg = async (
     });
     bitmap.create({ overwrite: true });
     await bitmap.write(qrBitmap(spdPayload, { width: 1024, margin: 2 }));
-    const context = ImageManipulator.manipulate(bitmap.uri);
-    const image = await context.renderAsync();
-    const saved = await image.saveAsync({
+    const ctx = ImageManipulator.manipulate(bitmap.uri);
+    const img = await ctx.renderAsync();
+    const saved = await img.saveAsync({
       format: SaveFormat.JPEG,
       compress: 0.95,
     });
-    image.release();
-    context.release();
+    img.release();
+    ctx.release();
     const jpeg = new File(saved.uri);
     const bytes = await jpeg.bytes();
     jpeg.delete();
@@ -47,22 +46,12 @@ export const shareSpdPaymentQrJpeg = async (
   }
 };
 
-/**
- * Opens a bank payment in a bank app: a payme link directly, a Czech SPD
- * code as a `.spayd` file (Android opens it in the app the user picks, iOS
- * offers the share sheet), any other code as the QR JPEG.
- */
 export const openSpdPaymentInBank = async (
   spdPayload: string,
 ): Promise<void> => {
   const payment = parseBankPayment(spdPayload);
-  if (payment.format === "payme") {
-    await Linking.openURL(payment.payload);
-    return;
-  }
-  if (payment.format !== "spd") {
-    await shareSpdPaymentQrJpeg(payment.payload);
-    return;
-  }
+  if (payment.format === "payme")
+    return void (await Linking.openURL(payment.payload));
+  if (payment.format !== "spd") return shareSpdPaymentQrJpeg(payment.payload);
   await openSpaydFile(payment.payload);
 };

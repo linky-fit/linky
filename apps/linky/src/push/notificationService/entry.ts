@@ -1,4 +1,3 @@
-// The text codec goes first: linkstr's crypto dependencies build their codecs while they load.
 import "./textCodec";
 import {
   decodeWrapForIdentity,
@@ -11,40 +10,33 @@ import {
   pushedNotificationOf,
 } from "../pushedNotification";
 
-const Input = Schema.fromJsonString(
-  Schema.Struct({
-    nsec: Schema.String,
-    recipientPubkey: Pubkey,
-    wrap: Schema.Unknown,
-    context: NotificationContext,
-  }),
+const decodeInput = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      nsec: Schema.String,
+      recipientPubkey: Pubkey,
+      wrap: Schema.Unknown,
+      context: NotificationContext,
+    }),
+  ),
 );
-const decodeInput = Schema.decodeUnknownOption(Input);
 
-/**
- * The iOS notification service extension's entry: a JSON `{ nsec,
- * recipientPubkey, wrap, context }` in, the notification's JSON `{ title, body,
- * senderPubkey }` out, or null when the push is for another identity, the
- * wrap has nothing to show or its sender is blocked.
- */
 const linkyNotification = (input: string): string | null => {
-  const decoded = decodeInput(input);
-  if (decoded._tag === "None") return null;
-  const { nsec, recipientPubkey, wrap, context } = decoded.value;
-  const identity = identityFromNsec(nsec);
+  const dec = decodeInput(input);
+  if (dec._tag === "None") return null;
+  const { nsec, recipientPubkey, wrap, context } = dec.value;
+  const id = identityFromNsec(nsec);
   if (
-    identity === null ||
-    identity.pubkey !== recipientPubkey ||
+    !id ||
+    id.pubkey !== recipientPubkey ||
     context.recipientPubkey !== recipientPubkey
   )
     return null;
-  const notification = pushedNotificationOf(
-    decodeWrapForIdentity(wrap, identity.secretKey),
+  const n = pushedNotificationOf(
+    decodeWrapForIdentity(wrap, id.secretKey),
     context,
   );
-  return notification === null || notification === "blocked"
-    ? null
-    : JSON.stringify(notification);
+  return n && n !== "blocked" ? JSON.stringify(n) : null;
 };
 
 Object.assign(globalThis, { linkyNotification });

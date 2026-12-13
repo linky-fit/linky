@@ -7,123 +7,88 @@ import {
   type SQLiteDatabase,
 } from "expo-sqlite";
 
-const DATABASE_NAME = "linky.inspector.db";
-
-/**
- * The OS cache directory, which neither iCloud nor a device backup on iOS
- * nor Android's auto backup or device transfer copies.
- */
-const directory = (): string => Paths.cache.uri;
-
-/** The files SQLite keeps beside the database, which outlive it when the OS purges only the database. */
-const sidecarFiles = (): File[] =>
-  ["-journal", "-wal", "-shm"].map(
-    (suffix) => new File(directory(), `${DATABASE_NAME}${suffix}`),
-  );
-
-/** The shared log buffer's limits, which the file keeps to even for rows the buffer no longer knows. */
-const MAX_AGE_MS = 24 * 60 * 60 * 1_000;
-const MAX_SIZE = 25 * 1024 * 1024;
-
-const pruneRows = async (db: SQLiteDatabase): Promise<void> => {
-  await db.runAsync(
-    "DELETE FROM rows WHERE json_extract(row, '$.at') < ?",
-    Date.now() - MAX_AGE_MS,
-  );
-  await db.runAsync(
-    "DELETE FROM rows WHERE id IN (SELECT id FROM (SELECT id, SUM(length(row)) OVER (ORDER BY id DESC) AS newer FROM rows) WHERE newer > ?)",
-    MAX_SIZE,
-  );
-};
-
+const DB = "linky.inspector.db";
+const dir = () => Paths.cache.uri;
 let opened: Promise<SQLiteDatabase> | null = null;
-/** The connection last opened, set up or not, held until it closes. */
-let connection: SQLiteDatabase | null = null;
+let conn: SQLiteDatabase | null = null;
 
-const closeConnection = async (): Promise<void> => {
-  await connection?.closeAsync();
-  connection = null;
-};
-
-const openLog = async (): Promise<SQLiteDatabase> => {
-  await closeConnection();
-  const db = await openDatabaseAsync(DATABASE_NAME, undefined, directory());
-  connection = db;
-  await db.execAsync(
-    "CREATE TABLE IF NOT EXISTS rows (id INTEGER PRIMARY KEY, row TEXT NOT NULL)",
-  );
-  await pruneRows(db);
-  return db;
-};
-
-const database = (): Promise<SQLiteDatabase> => {
-  opened ??= openLog().catch(async (error: unknown) => {
-    opened = null;
-    await closeConnection().catch(() => undefined);
-    throw error;
-  });
-  return opened;
-};
-
-const closeLog = async (): Promise<void> => {
-  const pending = opened;
+const close = async () => {
+  const p = opened;
   opened = null;
-  await pending?.catch(() => undefined);
-  await closeConnection();
+  await p?.catch(() => {});
+  await conn?.closeAsync();
+  conn = null;
 };
 
-/** Runs `task` on the log's database, opened afresh once when it fails, as after the OS purged the file from its cache. */
-const onLog = async <T>(
-  task: (db: SQLiteDatabase) => Promise<T>,
+const open = () =>
+  (opened ??= (async () => {
+    await conn?.closeAsync();
+    const db = await openDatabaseAsync(DB, undefined, dir());
+    conn = db;
+    await db.execAsync(
+      "CREATE TABLE IF NOT EXISTS rows (id INTEGER PRIMARY KEY, row TEXT NOT NULL)",
+    );
+    await db.runAsync(
+      "DELETE FROM rows WHERE json_extract(row, '$.at') < ?",
+      Date.now() - 86_400_000,
+    );
+    await db.runAsync(
+      "DELETE FROM rows WHERE id IN (SELECT id FROM (SELECT id, SUM(length(row)) OVER (ORDER BY id DESC) AS n FROM rows) WHERE n > ?)",
+      25 * 1024 * 1024,
+    );
+    return db;
+  })().catch(async (e: unknown) => {
+    opened = null;
+    await conn?.closeAsync().catch(() => {});
+    conn = null;
+    throw e;
+  }));
+
+const withDb = async <T>(
+  fn: (db: SQLiteDatabase) => Promise<T>,
 ): Promise<T> => {
   try {
-    return await task(await database());
+    return await fn(await open());
   } catch {
-    await closeLog();
-    return task(await database());
+    await close();
+    return fn(await open());
   }
 };
 
-const parseRow = (value: string) => {
-  try {
-    return parseCollectedInspectorRow(JSON.parse(value));
-  } catch {
-    return null;
-  }
-};
-
-/**
- * The inspector log's rows in a database of their own, kept out of every
- * backup because they hold decrypted plaintext; clearing deletes its files.
- * Rows it cannot read or write even in a reopened file are dropped, so the
- * log keeps recording. Every open prunes the file to the buffer's limits, so
- * the rows a failed write could not delete go once the file opens again.
- */
 export const inspectorLogStorage: InspectorLogStorage = {
   load: () =>
-    onLog((db) =>
+    withDb((db) =>
       db.getAllAsync<{ row: string }>("SELECT row FROM rows ORDER BY id"),
     ).then(
-      (stored) => stored.flatMap(({ row }) => parseRow(row) ?? []),
+      (rows) =>
+        rows.flatMap(({ row }) => {
+          try {
+            return parseCollectedInspectorRow(JSON.parse(row)) ?? [];
+          } catch {
+            return [];
+          }
+        }),
       () => [],
     ),
   apply: ({ appendedRows, deletedRows }) =>
-    onLog((db) =>
-      db.withExclusiveTransactionAsync(async (transaction) => {
-        for (const row of deletedRows)
-          await transaction.runAsync("DELETE FROM rows WHERE id = ?", row.id);
-        for (const row of appendedRows)
-          await transaction.runAsync(
+    withDb((db) =>
+      db.withExclusiveTransactionAsync(async (tx) => {
+        for (const r of deletedRows)
+          await tx.runAsync("DELETE FROM rows WHERE id = ?", r.id);
+        for (const r of appendedRows)
+          await tx.runAsync(
             "INSERT OR REPLACE INTO rows (id, row) VALUES (?, ?)",
-            row.id,
-            JSON.stringify(row),
+            r.id,
+            JSON.stringify(r),
           );
       }),
-    ).catch(() => undefined),
+    ).catch(() => {}),
   clear: async () => {
-    await closeLog();
-    if (new File(directory(), DATABASE_NAME).exists)
-      await deleteDatabaseAsync(DATABASE_NAME, directory());
-    for (const file of sidecarFiles()) if (file.exists) file.delete();
+    await close();
+    if (new File(dir(), DB).exists) await deleteDatabaseAsync(DB, dir());
+    for (const s of ["-journal", "-wal", "-shm"]) {
+      const f = new File(dir(), `${DB}${s}`);
+      if (f.exists) f.delete();
+    }
   },
 };

@@ -1,7 +1,6 @@
-import type { PasswordManagerSaveResult } from "./passwordManager.web";
+import type { PasswordManagerSaveResult } from "./seedPasswordSave";
 
-export type { PasswordManagerSaveResult };
-
-/** The phones' password managers take no secret from an app without a native module. */
-export const triggerPasswordManagerSeedSave =
-  async (): Promise<PasswordManagerSaveResult> => "unsupported";
+export const saveSeedInPasswordManager = async (
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  _args: { displayName: string; password: string },
+): Promise<PasswordManagerSaveResult> => "unsupported";

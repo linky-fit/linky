@@ -3,48 +3,29 @@ import { join } from "node:path";
 import { parse } from "acorn";
 import { exportedBundles, finishIndexHtml } from "./indexHtml";
 
-/**
- * Finishes the Expo web export's index.html (see indexHtml.ts): inlines the
- * browser check and the boot shell (src/platform/browserSupport.web.ts and
- * bootShell.web.ts), which run before the app's bundles and even when they
- * never load, and adds the Content-Security-Policy. Run after
- * `expo export --platform web` and before `build:sw`, whose precache list
- * hashes the finished page, through `bun run build:shell`, which loads the
- * .env files that export loads for production.
- */
 const root = join(import.meta.dir, "..");
 const dist = join(root, "dist");
 const page = join(dist, "index.html");
 
-const bundle = async (
-  entry: string,
-  define: Record<string, string> = {},
-): Promise<string> => {
+const bundle = async (entry: string, define: Record<string, string> = {}) => {
   const built = await Bun.build({
     entrypoints: [join(root, "src", "platform", entry)],
     target: "browser",
-    // Wrapped below instead of by `iife`, whose arrow function the oldest browsers cannot parse.
-    format: "esm",
+    format: "esm", // Wrapped below so oldest browsers don't choke on arrow iife.
     minify: true,
     define,
   });
-  const [output] = built.outputs;
-  if (!built.success || output === undefined)
+  const [out] = built.outputs;
+  if (!built.success || !out)
     throw new AggregateError(built.logs, `${entry} did not build`);
-  return `(function(){${await output.text()}})();`;
+  return `(function(){${await out.text()}})();`;
 };
 
-// Every browser the check lets through parses ES2024 (the regex `v` flag is the newest: Safari 17, Chrome 112, Firefox 116).
-for await (const bundle of new Bun.Glob("_expo/static/js/web/*.js").scan(
-  dist,
-)) {
-  const source = await readFile(join(dist, bundle), "utf8");
+for await (const b of new Bun.Glob("_expo/static/js/web/*.js").scan(dist)) {
   try {
-    parse(source, { ecmaVersion: 2024 });
-  } catch (error) {
-    throw new Error(`${bundle} needs syntax newer than ES2024`, {
-      cause: error,
-    });
+    parse(await readFile(join(dist, b), "utf8"), { ecmaVersion: 2024 });
+  } catch (cause) {
+    throw new Error(`${b} needs syntax newer than ES2024`, { cause });
   }
 }
 
@@ -52,7 +33,6 @@ const html = await readFile(page, "utf8");
 const browserCheck = await bundle("browserSupport.web.ts", {
   LINKY_BUNDLES: JSON.stringify(exportedBundles(html)),
 });
-// The check must run in browsers too old for anything newer.
 parse(browserCheck, { ecmaVersion: 5 });
 const bootShell = await bundle("bootShell.web.ts");
 await writeFile(

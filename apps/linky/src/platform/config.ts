@@ -13,7 +13,6 @@ import { Schema } from "effect";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 
-// The app bundle's only module that reads EXPO_PUBLIC_* (sw.ts reads them for the worker); Metro inlines each name at build time, so they stay spelled out.
 export const appConfig: AppConfig = appConfigFromEnv(
   {
     evoluServerUrls: process.env.EXPO_PUBLIC_EVOLU_SERVER_URLS,
@@ -30,7 +29,6 @@ export const appConfig: AppConfig = appConfigFromEnv(
     isE2e: process.env.EXPO_PUBLIC_E2E === "1",
     isDev: __DEV__,
     appVersion: Constants.expoConfig?.version ?? "0.0.0",
-    // The web build is served next to the proxy; the phone apps reach Linky's.
     lnurlProxyOrigin: Platform.OS === "web" ? "" : "https://app.linky.fit",
     recommendedRelays: Schema.decodeUnknownSync(RecommendedRelayLists)(
       bundledRecommendedRelays,
@@ -38,19 +36,13 @@ export const appConfig: AppConfig = appConfigFromEnv(
   },
 );
 
-/** The push service the web build registers its Web Push subscription with, as the Vite app's. */
 export const pushServerUrl = pushServerUrlFromEnv(
   process.env.EXPO_PUBLIC_PUSH_SERVER_URL,
 );
-
-/** The origin of Linky's own API (link previews, the upload proxy): the page's on the web, the hosted app's on phones, as in the Vite app and its shell. */
 export const appApiOrigin = appConfig.lnurlProxyOrigin ?? "";
-
 const blossomUrl = blossomServerUrlFromEnv(
   process.env.EXPO_PUBLIC_BLOSSOM_SERVER_URL,
 );
-
-/** Where photos and attachments are uploaded; only Primal has Linky's relay for a browser that cannot reach it. */
 export const blossomServer: BlossomServer = {
   url: blossomUrl,
   proxyUrl: () =>
@@ -58,13 +50,9 @@ export const blossomServer: BlossomServer = {
       ? `${appApiOrigin}/api/blossom-upload`
       : null,
 };
-
-/** The mints every wallet lists, as the Vite app derives them from the same variable. */
 export const presetMints: ReadonlyArray<string> = presetMintsFromEnv(
   process.env.EXPO_PUBLIC_MAIN_MINT_URL,
 );
-
-/** An e2e build's wait on either side of an identity switch's nsec write, so a test can stop the app there. */
 export const e2eIdentitySwitchPauseMs =
   process.env.EXPO_PUBLIC_E2E === "1"
     ? Number(process.env.EXPO_PUBLIC_E2E_IDENTITY_SWITCH_PAUSE_MS ?? 0) || 0

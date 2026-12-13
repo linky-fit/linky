@@ -1,6 +1,14 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useRecurringPaymentOrders } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentOrders";
-import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
+import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
+import { nostrRelayUrlsAtom } from "@linky-fit/linky-core/state/messages/relays";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import {
+  currentNsecAtom,
+  currentPubkeyAtom,
+} from "@linky-fit/linky-core/state/session/session";
+import { displayPrefsAtom } from "@linky-fit/linky-core/state/shell/displayPrefs";
 import * as Notifications from "expo-notifications";
 import { useEffect, useRef } from "react";
 import { deviceKv } from "../platform/deviceStorage.native";
@@ -9,77 +17,87 @@ import { useLinkshuCommands } from "../wallet/useLinkshuCommands";
 import {
   hasNotificationPermission,
   installNotificationHandler,
-  loadNativePush,
   mayRegisterOnItsOwn,
-  nativePushOps,
+  registerNativePushNotifications,
   requestNotificationPermission,
+  syncNativeRecurringReminders,
 } from "./nativePush.native";
-import { useNotificationContextSync } from "./useNotificationContextSync.native";
+import { writeNotificationContext } from "./notificationContextFile.native";
+import { contactNamesOf } from "./pushedNotification";
 import { useRecurringReminderSync } from "./useRecurringReminderSync";
 
-const REVALIDATION_COOLDOWN_MS = 5 * 60 * 1000;
-
-const storeNoReminderNotes = async (): Promise<void> => {};
-
-/**
- * Keeps this phone registered for the session's pushes: asks for the
- * permission and registers on the first start online, as the web app asks on
- * its start; registers again, with the permission given, each time the app
- * comes to the foreground online (at most every five minutes) and whenever
- * the OS rotates its push token. Syncs the recurring reminder
- * times as the web does, and leaves what a push needs to be shown decrypted
- * while the app does not run.
- */
 export function PushSync() {
   const currentNsec = useAtomValue(currentNsecAtom);
+  const recipientPubkey = useAtomValue(currentPubkeyAtom);
+  const contacts = useAtomValue(contactsAtom);
+  const blockedPubkeys = useAtomValue(blockListAtom);
+  const readRelays = useAtomValue(nostrRelayUrlsAtom);
+  const { lang } = useAtomValue(displayPrefsAtom);
+  const operatorPubkey =
+    useAtomValue(platformAtom).config.onchainOperator?.pubkey ?? null;
   const { ready, readyCount } = useNetworkReady();
-  const lastRegisteredAtMs = useRef<number | null>(null);
-  const lastDeviceToken = useRef<unknown>(null);
+  const lastRegMs = useRef<number | null>(null);
+  const lastToken = useRef<unknown>(null);
+  const lastCtx = useRef<string | null>(null);
 
   useEffect(installNotificationHandler, []);
 
   useEffect(() => {
-    if (!ready || currentNsec === null) return;
-    if (!mayRegisterOnItsOwn()) return;
-    const isFirst = lastRegisteredAtMs.current === null;
-    if (
-      !isFirst &&
-      Date.now() - (lastRegisteredAtMs.current ?? 0) < REVALIDATION_COOLDOWN_MS
-    )
-      return;
-    lastRegisteredAtMs.current = Date.now();
+    if (!ready || !currentNsec || !mayRegisterOnItsOwn()) return;
+    const isFirst = lastRegMs.current === null;
+    if (!isFirst && Date.now() - (lastRegMs.current ?? 0) < 300_000) return;
+    lastRegMs.current = Date.now();
     void (async () => {
-      const permitted = await (isFirst
+      const ok = await (isFirst
         ? requestNotificationPermission()
         : hasNotificationPermission());
-      // Turning notifications off or a sign-out may have begun while the permission was read.
-      if (!permitted || !mayRegisterOnItsOwn()) return;
-      await nativePushOps.registerPushNotifications(currentNsec);
+      if (ok && mayRegisterOnItsOwn())
+        await registerNativePushNotifications(currentNsec);
     })();
   }, [currentNsec, ready, readyCount]);
 
   useEffect(() => {
-    if (currentNsec === null) return;
-    // expo-notifications reports the device token on every fetch, the registration's own included.
-    const subscription = Notifications.addPushTokenListener(({ data }) => {
-      if (data === lastDeviceToken.current) return;
-      const rotated = lastDeviceToken.current !== null;
-      lastDeviceToken.current = data;
+    if (!currentNsec) return;
+    const sub = Notifications.addPushTokenListener(({ data }) => {
+      if (data === lastToken.current) return;
+      const rotated = lastToken.current !== null;
+      lastToken.current = data;
       if (!rotated || !mayRegisterOnItsOwn()) return;
-      lastRegisteredAtMs.current = Date.now();
-      void nativePushOps.registerPushNotifications(currentNsec);
+      lastRegMs.current = Date.now();
+      void registerNativePushNotifications(currentNsec);
     });
-    return () => subscription.remove();
+    return () => sub.remove();
   }, [currentNsec]);
 
-  useNotificationContextSync();
+  useEffect(() => {
+    if (!recipientPubkey) return;
+    const ctx = {
+      recipientPubkey,
+      readRelays,
+      language: lang,
+      operatorPubkey,
+      contactNames: contactNamesOf(contacts),
+      blockedPubkeys,
+    };
+    const serialized = JSON.stringify(ctx);
+    if (serialized === lastCtx.current) return;
+    lastCtx.current = serialized;
+    writeNotificationContext(ctx).catch(() => (lastCtx.current = null));
+  }, [
+    recipientPubkey,
+    contacts,
+    blockedPubkeys,
+    readRelays,
+    lang,
+    operatorPubkey,
+  ]);
+
   useRecurringReminderSync({
     currentNsec,
     enabled: useLinkshuCommands() !== null && ready,
     kv: deviceKv,
-    loadPush: loadNativePush,
     orders: useRecurringPaymentOrders(),
-    storeReminderNotes: storeNoReminderNotes,
+    syncReminders: syncNativeRecurringReminders,
   });
 
   return null;

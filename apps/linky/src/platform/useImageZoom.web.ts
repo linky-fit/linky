@@ -1,29 +1,29 @@
 import React from "react";
 import {
-  MIN_SCALE,
-  MAX_SCALE,
-  DOUBLE_TAP_SCALE,
-  DOUBLE_TAP_MS,
-  TAP_MOVE_THRESHOLD_PX,
-  WHEEL_ZOOM_SENSITIVITY,
-  type Point,
-  type ImageZoomTransform,
-  type GestureStart,
-  type StageGeometry,
-  IDENTITY,
   clamp,
+  DOUBLE_TAP_MS,
+  DOUBLE_TAP_SCALE,
+  IDENTITY,
+  MAX_SCALE,
+  MIN_SCALE,
   relativeTo,
   summarizePointers,
+  TAP_MOVE_THRESHOLD_PX,
   transformAround,
+  WHEEL_ZOOM_SENSITIVITY,
+  type GestureStart,
+  type ImageZoomTransform,
+  type Point,
+  type StageGeometry,
 } from "./imageZoomMath";
 
 export type { ImageZoomTransform };
 
-const geometryOf = (stage: HTMLElement): StageGeometry => {
-  const rect = stage.getBoundingClientRect();
+const geomOf = (el: HTMLElement): StageGeometry => {
+  const r = el.getBoundingClientRect();
   return {
-    center: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
-    half: { x: rect.width / 2, y: rect.height / 2 },
+    center: { x: r.left + r.width / 2, y: r.top + r.height / 2 },
+    half: { x: r.width / 2, y: r.height / 2 },
   };
 };
 
@@ -31,178 +31,137 @@ export const useImageZoom = (
   stageRef: React.RefObject<HTMLDivElement | null>,
   enabled: boolean,
 ) => {
-  const [transform, setTransformState] =
-    React.useState<ImageZoomTransform>(IDENTITY);
+  const [transform, setTransformState] = React.useState(IDENTITY);
   const [isGesturing, setIsGesturing] = React.useState(false);
-  const transformRef = React.useRef(IDENTITY);
-  const geometryRef = React.useRef<StageGeometry | null>(null);
-  const pointersRef = React.useRef(new Map<number, Point>());
-  const gestureRef = React.useRef<GestureStart | null>(null);
-  const suppressClickRef = React.useRef(false);
-  const lastTapAtRef = React.useRef(0);
+  const state = React.useRef<{
+    t: ImageZoomTransform;
+    g: StageGeometry | null;
+    pts: Map<number, Point>;
+    gest: GestureStart | null;
+    suppressClick: boolean;
+    lastTap: number;
+  }>({
+    t: IDENTITY,
+    g: null,
+    pts: new Map(),
+    gest: null,
+    suppressClick: false,
+    lastTap: 0,
+  });
 
   const setTransform = React.useCallback((next: ImageZoomTransform) => {
-    transformRef.current = next;
+    state.current.t = next;
     setTransformState(next);
   }, []);
 
-  const relativePointers = (geometry: StageGeometry) =>
-    Array.from(pointersRef.current.values()).map((point) =>
-      relativeTo(point, geometry.center),
-    );
-
-  const beginGesture = (geometry: StageGeometry) => {
-    gestureRef.current = {
-      ...summarizePointers(relativePointers(geometry)),
-      transform: transformRef.current,
+  const relPts = (g: StageGeometry) =>
+    Array.from(state.current.pts.values(), (p) => relativeTo(p, g.center));
+  const begin = (g: StageGeometry) => {
+    state.current.gest = {
+      ...summarizePointers(relPts(g)),
+      transform: state.current.t,
     };
   };
 
-  const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    const geometry = geometryRef.current ?? geometryOf(event.currentTarget);
-    geometryRef.current = geometry;
-    if (pointersRef.current.size === 0) {
-      suppressClickRef.current = false;
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const s = state.current;
+    const g = (s.g ??= geomOf(e.currentTarget));
+    if (s.pts.size === 0) {
+      s.suppressClick = false;
       setIsGesturing(true);
     }
-    pointersRef.current.set(event.pointerId, {
-      x: event.clientX,
-      y: event.clientY,
-    });
+    s.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try {
-      event.currentTarget.setPointerCapture(event.pointerId);
+      e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
-      // jsdom has no pointer capture; touch browsers do.
+      // jsdom
     }
-    beginGesture(geometry);
+    begin(g);
   };
 
-  const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    const gesture = gestureRef.current;
-    const geometry = geometryRef.current;
-    if (!gesture || !geometry || !pointersRef.current.has(event.pointerId))
-      return;
-    pointersRef.current.set(event.pointerId, {
-      x: event.clientX,
-      y: event.clientY,
-    });
-    const pointers = relativePointers(geometry);
-    const { center, distance } = summarizePointers(pointers);
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const s = state.current;
+    if (!s.gest || !s.g || !s.pts.has(e.pointerId)) return;
+    s.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const pts = relPts(s.g);
+    const { center, distance } = summarizePointers(pts);
     if (
-      !suppressClickRef.current &&
-      Math.hypot(center.x - gesture.center.x, center.y - gesture.center.y) >
+      !s.suppressClick &&
+      Math.hypot(center.x - s.gest.center.x, center.y - s.gest.center.y) >
         TAP_MOVE_THRESHOLD_PX
-    ) {
-      suppressClickRef.current = true;
-    }
+    )
+      s.suppressClick = true;
     const scale =
-      pointers.length > 1 && gesture.distance > 0
+      pts.length > 1 && s.gest.distance > 0
         ? clamp(
-            (gesture.transform.scale * distance) / gesture.distance,
+            (s.gest.transform.scale * distance) / s.gest.distance,
             MIN_SCALE,
             MAX_SCALE,
           )
-        : gesture.transform.scale;
-    if (pointers.length === 1 && (scale === 1 || !suppressClickRef.current))
-      return;
-    setTransform(transformAround(gesture, center, scale, geometry.half));
+        : s.gest.transform.scale;
+    if (pts.length === 1 && (scale === 1 || !s.suppressClick)) return;
+    setTransform(transformAround(s.gest, center, scale, s.g.half));
   };
 
-  const onPointerEnd = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!pointersRef.current.delete(event.pointerId)) return;
-    const geometry = geometryRef.current;
-    if (pointersRef.current.size > 0) {
-      if (geometry) beginGesture(geometry);
-      return;
-    }
-    gestureRef.current = null;
-    geometryRef.current = null;
+  const onPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    const s = state.current;
+    if (!s.pts.delete(e.pointerId)) return;
+    const g = s.g;
+    if (s.pts.size > 0) return void (g && begin(g));
+    s.gest = null;
+    s.g = null;
     setIsGesturing(false);
-    if (event.type === "pointercancel" || suppressClickRef.current) {
-      lastTapAtRef.current = 0;
-      return;
-    }
+    if (e.type === "pointercancel" || s.suppressClick)
+      return void (s.lastTap = 0);
     const now = performance.now();
-    if (now - lastTapAtRef.current > DOUBLE_TAP_MS) {
-      lastTapAtRef.current = now;
-      return;
-    }
-    lastTapAtRef.current = 0;
-    suppressClickRef.current = true;
-    if (transformRef.current.scale > 1 || !geometry) {
-      setTransform(IDENTITY);
-      return;
-    }
-    const center = relativeTo(
-      { x: event.clientX, y: event.clientY },
-      geometry.center,
-    );
+    if (now - s.lastTap > DOUBLE_TAP_MS) return void (s.lastTap = now);
+    s.lastTap = 0;
+    s.suppressClick = true;
+    if (s.t.scale > 1 || !g) return setTransform(IDENTITY);
+    const c = relativeTo({ x: e.clientX, y: e.clientY }, g.center);
     setTransform(
       transformAround(
-        { center, distance: 0, transform: IDENTITY },
-        center,
+        { center: c, distance: 0, transform: IDENTITY },
+        c,
         DOUBLE_TAP_SCALE,
-        geometry.half,
+        g.half,
       ),
     );
   };
 
-  const onClickCapture = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (!suppressClickRef.current) return;
-    suppressClickRef.current = false;
-    event.stopPropagation();
-  };
-
-  const onWheel = React.useCallback(
-    (event: WheelEvent) => {
-      const stage = stageRef.current;
-      if (!stage) return;
-      event.preventDefault();
-      const geometry = geometryOf(stage);
-      const current = transformRef.current;
-      const scale = clamp(
-        current.scale * Math.exp(-event.deltaY * WHEEL_ZOOM_SENSITIVITY),
-        MIN_SCALE,
-        MAX_SCALE,
-      );
-      const center = relativeTo(
-        { x: event.clientX, y: event.clientY },
-        geometry.center,
-      );
-      setTransform(
-        transformAround(
-          { center, distance: 0, transform: current },
-          center,
-          scale,
-          geometry.half,
-        ),
-      );
-    },
-    [setTransform, stageRef],
-  );
-
-  // React registers wheel listeners as passive, so the page-scroll default
-  // has to be cancelled from a listener attached here.
   React.useEffect(() => {
     const stage = stageRef.current;
     if (!enabled || !stage) return;
-    // Pinch gestures reach the pointer handlers only without browser panning.
     stage.style.touchAction = "none";
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const g = geomOf(stage);
+      const cur = state.current.t;
+      const c = relativeTo({ x: e.clientX, y: e.clientY }, g.center);
+      setTransform(
+        transformAround(
+          { center: c, distance: 0, transform: cur },
+          c,
+          clamp(
+            cur.scale * Math.exp(-e.deltaY * WHEEL_ZOOM_SENSITIVITY),
+            MIN_SCALE,
+            MAX_SCALE,
+          ),
+          g.half,
+        ),
+      );
+    };
     stage.addEventListener("wheel", onWheel, { passive: false });
     return () => stage.removeEventListener("wheel", onWheel);
-  }, [enabled, onWheel, stageRef]);
-
-  const reset = React.useCallback(() => {
-    pointersRef.current.clear();
-    gestureRef.current = null;
-    geometryRef.current = null;
-    setTransform(IDENTITY);
-    setIsGesturing(false);
-  }, [setTransform]);
+  }, [enabled, setTransform, stageRef]);
 
   return {
     handlers: {
-      onClickCapture,
+      onClickCapture: (e: React.MouseEvent<HTMLDivElement>) => {
+        if (!state.current.suppressClick) return;
+        state.current.suppressClick = false;
+        e.stopPropagation();
+      },
       onPointerCancel: onPointerEnd,
       onPointerDown,
       onPointerMove,
@@ -211,6 +170,12 @@ export const useImageZoom = (
     isGesturing,
     transform,
     isZoomed: transform.scale > 1,
-    reset,
+    reset: React.useCallback(() => {
+      state.current.pts.clear();
+      state.current.gest = null;
+      state.current.g = null;
+      setTransform(IDENTITY);
+      setIsGesturing(false);
+    }, [setTransform]),
   };
 };

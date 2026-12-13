@@ -3,236 +3,164 @@ import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
 import { readKvJson, writeKvJson } from "@linky-fit/linky-core/utils/storage";
 import { sleep } from "@linky-fit/linky-core/utils/time";
 
-export const safeLocalStorageGet = (key: string): string | null => {
+const attempt = <A>(run: () => A, fb: A): A => {
   try {
-    return localStorage.getItem(key);
+    return run();
   } catch {
-    return null;
+    return fb;
   }
 };
 
-export const safeLocalStorageSet = (key: string, value: string): void => {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Storage can be unavailable or full in privacy-restricted browsers.
-  }
-};
-
-/** False when storage refused the write, full or unavailable. */
-export const tryLocalStorageSet = (key: string, value: string): boolean => {
-  try {
-    localStorage.setItem(key, value);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-/** False when storage refused the removal. */
-export const tryLocalStorageRemove = (key: string): boolean => {
-  try {
-    localStorage.removeItem(key);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-export const safeLocalStorageRemove = (key: string): void => {
-  try {
-    localStorage.removeItem(key);
-  } catch {
-    // Storage can be unavailable in privacy-restricted browsers.
-  }
-};
-
-export const safeLocalStorageClear = (): void => {
-  try {
-    localStorage.clear();
-  } catch {
-    // Storage can be unavailable in privacy-restricted browsers.
-  }
-};
-
-export const safeSessionStorageGet = (key: string): string | null => {
-  try {
-    return sessionStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
-
-export const safeSessionStorageSet = (key: string, value: string): void => {
-  try {
-    sessionStorage.setItem(key, value);
-  } catch {
-    // Storage can be unavailable or full in privacy-restricted browsers.
-  }
-};
-
-export const safeSessionStorageRemove = (key: string): void => {
-  try {
-    sessionStorage.removeItem(key);
-  } catch {
-    // Storage can be unavailable in privacy-restricted browsers.
-  }
-};
-
-export const safeSessionStorageClear = (): void => {
-  try {
-    sessionStorage.clear();
-  } catch {
-    // Storage can be unavailable in privacy-restricted browsers.
-  }
-};
-
-export const safeLocalStorageKeys = (): string[] => {
-  try {
-    const keys: string[] = [];
-    for (let index = 0; index < localStorage.length; index += 1) {
-      const key = localStorage.key(index);
-      if (key !== null) keys.push(key);
-    }
-    return keys;
-  } catch {
-    return [];
-  }
-};
-
+export const safeLocalStorageGet = (k: string) =>
+  attempt(() => localStorage.getItem(k), null);
+export const safeLocalStorageSet = (k: string, v: string) =>
+  attempt(() => localStorage.setItem(k, v), undefined);
+export const tryLocalStorageSet = (k: string, v: string) =>
+  attempt(() => (localStorage.setItem(k, v), true), false);
+export const tryLocalStorageRemove = (k: string) =>
+  attempt(() => (localStorage.removeItem(k), true), false);
+export const safeLocalStorageRemove = (k: string) =>
+  attempt(() => localStorage.removeItem(k), undefined);
+export const safeLocalStorageClear = () =>
+  attempt(() => localStorage.clear(), undefined);
+export const safeSessionStorageGet = (k: string) =>
+  attempt(() => sessionStorage.getItem(k), null);
+export const safeSessionStorageSet = (k: string, v: string) =>
+  attempt(() => sessionStorage.setItem(k, v), undefined);
+export const safeSessionStorageRemove = (k: string) =>
+  attempt(() => sessionStorage.removeItem(k), undefined);
+export const safeSessionStorageClear = () =>
+  attempt(() => sessionStorage.clear(), undefined);
+export const safeLocalStorageKeys = () =>
+  attempt(
+    () =>
+      Array.from({ length: localStorage.length }, (_, i) =>
+        localStorage.key(i),
+      ).filter((k): k is string => k !== null),
+    [],
+  );
 export const safeLocalStorageGetJson = <A, I>(
-  key: string,
+  k: string,
   schema: Schema.Codec<A, I>,
-  fallback: A,
-): A => readKvJson(localStorageKv, key, schema, fallback);
+  fb: A,
+) => readKvJson(localStorageKv, k, schema, fb);
+export const safeLocalStorageSetJson = (k: string, v: unknown) =>
+  writeKvJson(localStorageKv, k, v);
+export const canUseIndexedDb = () =>
+  attempt(() => typeof indexedDB !== "undefined", false);
 
-export const safeLocalStorageSetJson = (key: string, value: unknown): void =>
-  writeKvJson(localStorageKv, key, value);
-
-const LeaseLockRecord = Schema.Struct({
-  expiresAtMs: Schema.Number,
-  owner: Schema.String,
-});
-
-const createLeaseLockOwner = (): string => {
-  const randomUuid = globalThis.crypto?.randomUUID?.();
-  if (typeof randomUuid === "string" && randomUuid.trim()) return randomUuid;
-  return `${Date.now()}:${Math.random().toString(36).slice(2)}`;
+export const inIdbStore = async <A>(
+  dbName: string,
+  storeName: string,
+  mode: IDBTransactionMode,
+  run: (store: IDBObjectStore) => () => A,
+  opts?: { keyPath?: string; durability?: IDBTransactionDurability },
+): Promise<A> => {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const req = indexedDB.open(dbName, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(storeName))
+        req.result.createObjectStore(
+          storeName,
+          opts?.keyPath ? { keyPath: opts.keyPath } : undefined,
+        );
+    };
+    req.onsuccess = () => {
+      req.result.onversionchange = () => req.result.close();
+      resolve(req.result);
+    };
+    req.onerror = () =>
+      reject(req.error ?? new Error(`Failed to open ${dbName}`));
+  });
+  try {
+    const tx = db.transaction(
+      storeName,
+      mode,
+      opts?.durability ? { durability: opts.durability } : undefined,
+    );
+    const read = run(tx.objectStore(storeName));
+    await new Promise<void>((res, rej) => {
+      tx.oncomplete = () => res();
+      tx.onabort = () => rej(tx.error ?? new Error("IDB aborted"));
+      tx.onerror = () => rej(tx.error ?? new Error("IDB failed"));
+    });
+    return read();
+  } finally {
+    db.close();
+  }
 };
 
-const readLocalStorageLeaseLock = (key: string) =>
-  safeLocalStorageGetJson(key, Schema.NullOr(LeaseLockRecord), null);
+const LeaseSchema = Schema.NullOr(
+  Schema.Struct({ expiresAtMs: Schema.Number, owner: Schema.String }),
+);
+const readLease = (k: string) => safeLocalStorageGetJson(k, LeaseSchema, null);
 
-export const withLocalStorageLeaseLock = async <T>(args: {
+export const withLocalStorageLeaseLock = async <T>({
+  key,
+  ttlMs = 15_000,
+  timeoutMs = 15_000,
+  waitMs = 50,
+  fn,
+}: {
   key: string;
   ttlMs?: number;
   timeoutMs?: number;
   waitMs?: number;
   fn: () => Promise<T>;
 }): Promise<T> => {
-  const ttlMs =
-    Number.isFinite(args.ttlMs) && (args.ttlMs ?? 0) > 0
-      ? Math.floor(args.ttlMs ?? 0)
-      : 15_000;
-  const timeoutMs =
-    Number.isFinite(args.timeoutMs) && (args.timeoutMs ?? 0) >= 0
-      ? Math.floor(args.timeoutMs ?? 0)
-      : 15_000;
-  const waitMs =
-    Number.isFinite(args.waitMs) && (args.waitMs ?? 0) > 0
-      ? Math.floor(args.waitMs ?? 0)
-      : 50;
-
-  const owner = createLeaseLockOwner();
-  const startedAt = Date.now();
-
-  while (true) {
+  const ttl = ttlMs > 0 ? Math.floor(ttlMs) : 15_000;
+  const timeout = timeoutMs >= 0 ? Math.floor(timeoutMs) : 15_000;
+  const wait = waitMs > 0 ? Math.floor(waitMs) : 50;
+  const owner =
+    globalThis.crypto?.randomUUID?.().trim() ||
+    `${Date.now()}:${Math.random().toString(36).slice(2)}`;
+  const t0 = Date.now();
+  for (;;) {
     const now = Date.now();
-    const current = readLocalStorageLeaseLock(args.key);
-
-    if (!current || current.expiresAtMs <= now || current.owner === owner) {
-      safeLocalStorageSetJson(args.key, {
-        owner,
-        expiresAtMs: now + ttlMs,
-      });
-
-      const confirmed = readLocalStorageLeaseLock(args.key);
-      if (confirmed?.owner === owner) break;
+    const cur = readLease(key);
+    if (!cur || cur.expiresAtMs <= now || cur.owner === owner) {
+      safeLocalStorageSetJson(key, { owner, expiresAtMs: now + ttl });
+      if (readLease(key)?.owner === owner) break;
     }
-
-    if (now - startedAt >= timeoutMs) {
-      throw new Error(`Timed out waiting for lock: ${args.key}`);
-    }
-
-    await sleep(waitMs);
+    if (now - t0 >= timeout)
+      throw new Error(`Timed out waiting for lock: ${key}`);
+    await sleep(wait);
   }
-
-  const heartbeat = globalThis.setInterval(
+  const hb = globalThis.setInterval(
     () => {
-      const current = readLocalStorageLeaseLock(args.key);
-      if (current?.owner !== owner) return;
-      safeLocalStorageSetJson(args.key, {
-        owner,
-        expiresAtMs: Date.now() + ttlMs,
-      });
+      if (readLease(key)?.owner === owner)
+        safeLocalStorageSetJson(key, { owner, expiresAtMs: Date.now() + ttl });
     },
-    Math.max(250, Math.floor(ttlMs / 3)),
+    Math.max(250, Math.floor(ttl / 3)),
   );
-
   try {
-    return await args.fn();
+    return await fn();
   } finally {
-    globalThis.clearInterval(heartbeat);
-    const current = readLocalStorageLeaseLock(args.key);
-    if (current?.owner === owner) {
-      safeLocalStorageRemove(args.key);
-    }
+    globalThis.clearInterval(hb);
+    if (readLease(key)?.owner === owner) safeLocalStorageRemove(key);
   }
 };
 
-// The boot compatibility shim has no query method and cannot lock across tabs.
-export const canLockAcrossTabs = (): boolean =>
+export const canLockAcrossTabs = () =>
   typeof navigator.locks?.query === "function";
-
-/** Runs `fn` once no other tab holds `key`; without Web Locks it runs at once. */
-export const withTabLock = async <T>(
-  key: string,
-  fn: () => Promise<T>,
-): Promise<T> =>
-  canLockAcrossTabs() ? navigator.locks.request(key, fn) : fn();
-
-/**
- * Runs `fn` unless a run under `key` is already going on in any tab, and
- * returns its result; `undefined` when it did not run. Without Web Locks it
- * takes the localStorage lease lock instead, which two tabs can both take,
- * and rejects when that lock is held.
- */
-export const withTabLockIfFree = async <T>(args: {
+export const withTabLock = <T>(k: string, fn: () => Promise<T>) =>
+  canLockAcrossTabs() ? navigator.locks.request(k, fn) : fn();
+export const withTabLockIfFree = <T>(args: {
   key: string;
   ttlMs: number;
   fn: () => Promise<T>;
-}): Promise<T | undefined> => {
-  if (!canLockAcrossTabs()) {
-    return withLocalStorageLeaseLock({ ...args, timeoutMs: 0 });
-  }
-  return navigator.locks.request(args.key, { ifAvailable: true }, (lock) =>
-    lock === null ? undefined : args.fn(),
-  );
+}): Promise<T | undefined> =>
+  canLockAcrossTabs()
+    ? navigator.locks.request(args.key, { ifAvailable: true }, (l) =>
+        l === null ? undefined : args.fn(),
+      )
+    : withLocalStorageLeaseLock({ ...args, timeoutMs: 0 });
+export const onStorageKeyChangedInAnotherTab = (k: string, cb: () => void) => {
+  const fn = (e: StorageEvent) => e.key === k && cb();
+  window.addEventListener("storage", fn);
+  return () => window.removeEventListener("storage", fn);
 };
 
-/** Calls `callback` whenever another tab changes the localStorage `key`; returns the unsubscribe. */
-export const onStorageKeyChangedInAnotherTab = (
-  key: string,
-  callback: () => void,
-): (() => void) => {
-  const onStorage = (event: StorageEvent): void => {
-    if (event.key === key) callback();
-  };
-  window.addEventListener("storage", onStorage);
-  return () => window.removeEventListener("storage", onStorage);
-};
-
-/** `localStorage` as the device-local key-value port. */
 export const localStorageKv: KeyValuePort = {
   getItem: safeLocalStorageGet,
   setItem: safeLocalStorageSet,

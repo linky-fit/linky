@@ -1,145 +1,48 @@
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
-import type { IconName } from "@linky-fit/ui";
-import React from "react";
 import {
   INSTALL_PWA_DISMISS_COOLDOWN_MS,
   INSTALL_PWA_DISMISSED_AT_MS_STORAGE_KEY,
   INSTALL_PWA_FIRST_SHOW_DELAY_MS,
 } from "@linky-fit/linky-core/utils/constants";
+import type { IconName } from "@linky-fit/ui";
+import React from "react";
 import { safeLocalStorageGet, safeLocalStorageSet } from "./browserStorage.web";
 import type { DevicePlatform } from "./device.web";
 
-// `beforeinstallprompt` event (Chromium-only). The spec is still draft, so
-// declare the bits we need.
-interface BeforeInstallPromptEventLike extends Event {
+interface PromptEvent extends Event {
   readonly userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
   prompt(): Promise<void>;
 }
-
-interface InstallStep {
-  icon: IconName;
-  text: I18nKey;
-}
-
-/** Where the page runs: in a native shell, and on which device. */
 export interface InstallPwaDevice {
   readonly native: boolean;
   readonly devicePlatform: () => DevicePlatform;
 }
 
-let cachedInstallPrompt: BeforeInstallPromptEventLike | null = null;
-let globalListenersRegistered = false;
-const installPromptListeners = new Set<
-  (prompt: BeforeInstallPromptEventLike | null) => void
->();
-
-const notifyInstallPromptListeners = (
-  prompt: BeforeInstallPromptEventLike | null,
-) => {
-  cachedInstallPrompt = prompt;
-  for (const listener of installPromptListeners) {
-    listener(prompt);
-  }
-};
-
-const isStandaloneDisplay = (): boolean => {
-  if (typeof window === "undefined") return false;
-  try {
-    if (window.matchMedia("(display-mode: standalone)").matches) return true;
-  } catch {
-    // ignore
-  }
-  return Reflect.get(window.navigator, "standalone") === true;
-};
-
-const getUserAgent = (): string => {
-  if (typeof navigator === "undefined") return "";
-  return navigator.userAgent;
-};
-
-const isMobileBrowser = (platform: DevicePlatform): boolean =>
-  platform === "android" || platform === "iphone" || platform === "ipad";
-
-const isIosBrowser = (platform: DevicePlatform): boolean =>
-  platform === "iphone" || platform === "ipad";
-
-const isIosSafari = (platform: DevicePlatform): boolean => {
-  if (!isIosBrowser(platform)) return false;
-  const userAgent = getUserAgent();
-  return (
-    /safari/i.test(userAgent) &&
-    !/crios|fxios|edgios|opios|duckduckgo/i.test(userAgent)
-  );
-};
-
-const readDismissedAtMs = (): number => {
-  const raw = safeLocalStorageGet(INSTALL_PWA_DISMISSED_AT_MS_STORAGE_KEY);
-  if (!raw) return 0;
-  const parsed = Number.parseInt(raw, 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-};
-
-const isDismissCooldownActive = (): boolean => {
-  const dismissedAt = readDismissedAtMs();
-  if (dismissedAt <= 0) return false;
-  return Date.now() - dismissedAt < INSTALL_PWA_DISMISS_COOLDOWN_MS;
-};
-
-const isBeforeInstallPromptEvent = (
-  event: Event,
-): event is BeforeInstallPromptEventLike => {
-  if (typeof Reflect.get(event, "prompt") !== "function") return false;
-  const userChoice = Reflect.get(event, "userChoice");
-  return userChoice !== undefined && userChoice !== null;
-};
-
-const registerGlobalInstallPromptListeners = () => {
-  if (globalListenersRegistered) return;
-  if (typeof window === "undefined") return;
-
-  window.addEventListener("beforeinstallprompt", (event) => {
-    event.preventDefault();
-    if (!isBeforeInstallPromptEvent(event)) return;
-    notifyInstallPromptListeners(event);
+let cachedPrompt: PromptEvent | null = null;
+const isPrompt = (e: Event): e is PromptEvent =>
+  typeof Reflect.get(e, "prompt") === "function" &&
+  Reflect.get(e, "userChoice") != null;
+if (typeof window !== "undefined") {
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    if (isPrompt(e)) cachedPrompt = e;
   });
+  window.addEventListener("appinstalled", () => (cachedPrompt = null));
+}
 
-  window.addEventListener("appinstalled", () => {
-    notifyInstallPromptListeners(null);
-  });
+const isStandalone = () =>
+  typeof window !== "undefined" &&
+  (Boolean(window.matchMedia?.("(display-mode: standalone)").matches) ||
+    Reflect.get(window.navigator, "standalone") === true);
 
-  globalListenersRegistered = true;
-};
-
-registerGlobalInstallPromptListeners();
-
-const hasInstalledRelatedPwa = async (): Promise<boolean> => {
-  if (typeof navigator === "undefined") return false;
-  const getInstalledRelatedApps = Reflect.get(
-    navigator,
-    "getInstalledRelatedApps",
+const inCooldown = () => {
+  const n = Number.parseInt(
+    safeLocalStorageGet(INSTALL_PWA_DISMISSED_AT_MS_STORAGE_KEY) ?? "",
+    10,
   );
-  if (typeof getInstalledRelatedApps !== "function") return false;
-
-  try {
-    const apps = await getInstalledRelatedApps.call(navigator);
-    if (!Array.isArray(apps)) return false;
-    return apps.some((app) => Reflect.get(app, "platform") === "webapp");
-  } catch {
-    return false;
-  }
+  return n > 0 && Date.now() - n < INSTALL_PWA_DISMISS_COOLDOWN_MS;
 };
 
-const getInstallAppDomain = (): string => {
-  if (typeof window === "undefined") return "app.linky.fit";
-  return window.location.hostname || "app.linky.fit";
-};
-
-/**
- * The install banner's state, the Vite app's: on a mobile browser outside an
- * installed app it shows a while after the start, with the browser's own
- * install prompt where the browser offers one, and a dismissal keeps it away
- * for a week.
- */
 export const useInstallPwaBanner = ({
   native,
   devicePlatform,
@@ -147,67 +50,67 @@ export const useInstallPwaBanner = ({
   const [visible, setVisible] = React.useState(false);
   const [prompting, setPrompting] = React.useState(false);
   const [promptAvailable, setPromptAvailable] = React.useState(
-    cachedInstallPrompt !== null,
+    cachedPrompt !== null,
   );
   const platform = React.useMemo(() => devicePlatform(), [devicePlatform]);
-  const isIos = React.useMemo(() => isIosBrowser(platform), [platform]);
-  const isSafariOnIos = React.useMemo(() => isIosSafari(platform), [platform]);
-  const appDomain = React.useMemo(() => getInstallAppDomain(), []);
+  const isIos = platform === "iphone" || platform === "ipad";
+  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
+  const isSafari =
+    isIos &&
+    /safari/i.test(ua) &&
+    !/crios|fxios|edgios|opios|duckduckgo/i.test(ua);
 
   React.useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (native) return;
-    if (isStandaloneDisplay()) return;
-    if (!isMobileBrowser(platform)) return;
-    if (isDismissCooldownActive()) return;
-
-    let showTimerId: number | null = null;
+    if (
+      typeof window === "undefined" ||
+      native ||
+      isStandalone() ||
+      !(platform === "android" || isIos) ||
+      inCooldown()
+    )
+      return;
+    let timer: number | null = null;
     let cancelled = false;
-
-    const scheduleShow = () => {
-      if (cancelled) return;
-      if (showTimerId !== null) return;
-      showTimerId = window.setTimeout(() => {
-        showTimerId = null;
-        if (cancelled) return;
-        if (isStandaloneDisplay()) return;
-        if (isDismissCooldownActive()) return;
-        setVisible(true);
+    const schedule = () => {
+      if (cancelled || timer !== null) return;
+      timer = window.setTimeout(() => {
+        timer = null;
+        if (!cancelled && !isStandalone() && !inCooldown()) setVisible(true);
       }, INSTALL_PWA_FIRST_SHOW_DELAY_MS);
     };
-
-    const handleInstallPromptChange = (
-      prompt: BeforeInstallPromptEventLike | null,
-    ) => {
-      setPromptAvailable(prompt !== null);
-      if (prompt) {
-        scheduleShow();
-        return;
-      }
+    const onPrompt = (e: Event) => {
+      if (!isPrompt(e)) return;
+      setPromptAvailable(true);
+      schedule();
+    };
+    const onInstalled = () => {
+      setPromptAvailable(false);
       setVisible(false);
     };
-
-    installPromptListeners.add(handleInstallPromptChange);
-    handleInstallPromptChange(cachedInstallPrompt);
-
-    // iOS never fires beforeinstallprompt. Some Android browsers also skip it,
-    // so mobile visitors still get the manual install path. Chromium can also
-    // report a same-scope installed PWA, which lets us suppress this banner.
-    void (async () => {
-      if (await hasInstalledRelatedPwa()) {
-        notifyInstallPromptListeners(null);
-        setVisible(false);
-        return;
-      }
-      scheduleShow();
-    })();
-
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    window.addEventListener("appinstalled", onInstalled);
+    if (cachedPrompt) schedule();
+    const fn = Reflect.get(navigator, "getInstalledRelatedApps");
+    void (
+      typeof fn === "function"
+        ? Promise.resolve(fn.call(navigator)).catch(() => [])
+        : Promise.resolve([])
+    ).then((apps: unknown) => {
+      if (
+        Array.isArray(apps) &&
+        apps.some((a) => Reflect.get(a, "platform") === "webapp")
+      ) {
+        cachedPrompt = null;
+        onInstalled();
+      } else schedule();
+    });
     return () => {
       cancelled = true;
-      if (showTimerId !== null) window.clearTimeout(showTimerId);
-      installPromptListeners.delete(handleInstallPromptChange);
+      if (timer !== null) window.clearTimeout(timer);
+      window.removeEventListener("beforeinstallprompt", onPrompt);
+      window.removeEventListener("appinstalled", onInstalled);
     };
-  }, [native, platform]);
+  }, [native, platform, isIos]);
 
   const dismiss = React.useCallback(() => {
     safeLocalStorageSet(
@@ -218,21 +121,18 @@ export const useInstallPwaBanner = ({
   }, []);
 
   const install = React.useCallback(async () => {
-    const deferredPrompt = cachedInstallPrompt;
-    if (!deferredPrompt) return;
+    const p = cachedPrompt;
+    if (!p) return;
     setPrompting(true);
     try {
-      await deferredPrompt.prompt();
-      const { outcome } = await deferredPrompt.userChoice;
-      notifyInstallPromptListeners(null);
-      if (outcome === "accepted") {
-        setVisible(false);
-      } else {
-        dismiss();
-      }
+      await p.prompt();
+      const { outcome } = await p.userChoice;
+      cachedPrompt = null;
+      setPromptAvailable(false);
+      if (outcome === "accepted") setVisible(false);
+      else dismiss();
     } catch {
-      // user cancelled or the prompt is no longer valid; keep banner so they
-      // can try again if they want
+      // ignore
     } finally {
       setPrompting(false);
     }
@@ -240,23 +140,25 @@ export const useInstallPwaBanner = ({
 
   const canPromptNative = !isIos && promptAvailable;
   const intro: I18nKey = isIos
-    ? isSafariOnIos
+    ? isSafari
       ? "installPwaIntroIos"
       : "installPwaIntroIosOtherBrowser"
     : canPromptNative
       ? "installPwaIntroAndroidPrompt"
       : "installPwaIntroAndroidManual";
-  const steps: InstallStep[] = isIos
-    ? isSafariOnIos
-      ? [
-          { icon: "Share2", text: "installPwaStepIosShare" },
-          { icon: "SquarePlus", text: "installPwaStepIosAdd" },
-        ]
-      : [
-          { icon: "Compass", text: "installPwaStepIosOpenSafari" },
-          { icon: "Share2", text: "installPwaStepIosShare" },
-          { icon: "SquarePlus", text: "installPwaStepIosAdd" },
-        ]
+  const steps: Array<{ icon: IconName; text: I18nKey }> = isIos
+    ? [
+        ...(isSafari
+          ? []
+          : [
+              {
+                icon: "Compass" as const,
+                text: "installPwaStepIosOpenSafari" as const,
+              },
+            ]),
+        { icon: "Share2", text: "installPwaStepIosShare" },
+        { icon: "SquarePlus", text: "installPwaStepIosAdd" },
+      ]
     : [
         { icon: "EllipsisVertical", text: "installPwaStepAndroidMenu" },
         { icon: "SquarePlus", text: "installPwaStepAndroidAdd" },
@@ -268,7 +170,9 @@ export const useInstallPwaBanner = ({
     canPromptNative,
     intro,
     steps,
-    appDomain,
+    appDomain:
+      (typeof window !== "undefined" && window.location.hostname) ||
+      "app.linky.fit",
     install,
     dismiss,
   };

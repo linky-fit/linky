@@ -1,93 +1,47 @@
 import React from "react";
-import { useOnline } from "./useOnline.web";
 
-interface IdleDeadlineLike {
-  readonly didTimeout: boolean;
-  timeRemaining(): number;
-}
+export const useDeferredOnlineReady = ({
+  delayMs = 150,
+  idleTimeoutMs = 1500,
+} = {}): boolean => {
+  const [deferred, setDeferred] = React.useState(false);
+  const [online, setOnline] = React.useState(
+    () => typeof navigator === "undefined" || navigator.onLine !== false,
+  );
 
-interface IdleRequestOptionsLike {
-  timeout?: number;
-}
-
-type RequestIdleCallbackLike = (
-  callback: (deadline: IdleDeadlineLike) => void,
-  options?: IdleRequestOptionsLike,
-) => number;
-
-type CancelIdleCallbackLike = (handle: number) => void;
-
-interface UseDeferredOnlineReadyOptions {
-  delayMs?: number;
-  idleTimeoutMs?: number;
-}
-
-const getRequestIdleCallback = (): RequestIdleCallbackLike | null => {
-  const candidate = Reflect.get(window, "requestIdleCallback");
-  if (typeof candidate !== "function") return null;
-
-  return (callback, options) => {
-    const result = Reflect.apply(candidate, window, [callback, options]);
-    return typeof result === "number" ? result : 0;
-  };
-};
-
-const getCancelIdleCallback = (): CancelIdleCallbackLike | null => {
-  const candidate = Reflect.get(window, "cancelIdleCallback");
-  if (typeof candidate !== "function") return null;
-
-  return (handle) => {
-    void Reflect.apply(candidate, window, [handle]);
-  };
-};
-
-export const useDeferredOnlineReady = (
-  options?: UseDeferredOnlineReadyOptions,
-): boolean => {
-  const delayMs = options?.delayMs ?? 150;
-  const idleTimeoutMs = options?.idleTimeoutMs ?? 1500;
-
-  const [hasDeferredStartup, setHasDeferredStartup] = React.useState(false);
-  const isOnline = useOnline();
+  React.useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", off);
+    };
+  }, []);
 
   React.useEffect(() => {
     let cancelled = false;
-    let timeoutId: number | null = null;
     let idleId: number | null = null;
-
-    const markReady = () => {
-      if (cancelled) return;
-      setHasDeferredStartup(true);
-    };
-
-    const scheduleIdle = () => {
-      const requestIdleCallback = getRequestIdleCallback();
-      if (requestIdleCallback) {
-        idleId = requestIdleCallback(
-          () => {
-            markReady();
-          },
+    const ready = () => !cancelled && setDeferred(true);
+    const reqIdle = Reflect.get(window, "requestIdleCallback");
+    const cancelIdle = Reflect.get(window, "cancelIdleCallback");
+    const t = window.setTimeout(() => {
+      if (typeof reqIdle === "function") {
+        const res: unknown = Reflect.apply(reqIdle, window, [
+          ready,
           { timeout: idleTimeoutMs },
-        );
-        return;
-      }
-
-      markReady();
-    };
-
-    timeoutId = window.setTimeout(scheduleIdle, delayMs);
-
+        ]);
+        idleId = typeof res === "number" ? res : 0;
+      } else ready();
+    }, delayMs);
     return () => {
       cancelled = true;
-      if (timeoutId !== null) {
-        window.clearTimeout(timeoutId);
-      }
-      const cancelIdleCallback = getCancelIdleCallback();
-      if (idleId !== null && cancelIdleCallback) {
-        cancelIdleCallback(idleId);
-      }
+      window.clearTimeout(t);
+      if (idleId !== null && typeof cancelIdle === "function")
+        Reflect.apply(cancelIdle, window, [idleId]);
     };
   }, [delayMs, idleTimeoutMs]);
 
-  return hasDeferredStartup && isOnline;
+  return deferred && online;
 };

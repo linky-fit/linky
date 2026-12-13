@@ -7,107 +7,58 @@ import {
 } from "@linky-fit/linky-core/platform/appConfig";
 import { parseOnchainOperator } from "@linky-fit/linky-core/lib/onchainOperator";
 
-/**
- * Stops a hosted web build whose environment is unfit to ship. Vercel's build
- * command runs it (`build:deploy`), and `build` with `--if-hosted`, which
- * checks only where Vercel sets `VERCEL`, so local and e2e builds pass.
- *
- * The target comes from VERCEL_TARGET_ENV: `production`, a pull request's or
- * branch's `preview`, or the custom environment `nightly` that deploys `main`.
- * Test hooks never ship; production and nightly need a valid operator npub
- * for on-chain transfers, never take plain ws:// relays on localhost, and
- * ship each value the Vite releases built with under its `VITE_*` name.
- */
 const TARGETS = ["production", "nightly", "preview"] as const;
-type Target = (typeof TARGETS)[number];
-
 type Env = Readonly<Record<string, string | undefined>>;
-
-const isTarget = (value: string | undefined): value is Target =>
-  TARGETS.some((target) => target === value);
-
-const urlsOf = (value: string | undefined): ReadonlyArray<string> =>
-  (value ?? "")
+const urlsOf = (v: string | undefined) =>
+  (v ?? "")
     .split(",")
-    .map((url) => url.trim())
+    .map((u) => u.trim())
     .filter(Boolean);
 
-/**
- * Each variable the app reads: the names the Vite releases read it under,
- * the first non-empty one winning there, and what the app's own parser
- * makes of a value, so a twin is compared as the app would run it.
- */
-const VITE_TWINS: Readonly<
-  Record<
-    string,
-    {
-      readonly viteNames: ReadonlyArray<string>;
-      readonly parse: (value: string | undefined) => unknown;
-    }
-  >
-> = {
-  EXPO_PUBLIC_NOSTR_RELAYS: { viteNames: ["VITE_NOSTR_RELAYS"], parse: urlsOf },
-  EXPO_PUBLIC_NOSTR_SEARCH_RELAYS: {
-    viteNames: ["VITE_NOSTR_SEARCH_RELAYS"],
-    parse: urlsOf,
-  },
-  EXPO_PUBLIC_EVOLU_SERVER_URLS: {
-    viteNames: ["VITE_EVOLU_SERVER_URLS"],
-    parse: evoluRelayDefaultsFromEnv,
-  },
-  EXPO_PUBLIC_MAIN_MINT_URL: {
-    viteNames: ["VITE_MAIN_MINT_URL"],
-    parse: mainMintUrlFromEnv,
-  },
-  EXPO_PUBLIC_PUSH_SERVER_URL: {
-    viteNames: ["VITE_PUSH_SERVER_URL", "VITE_NOTIFICATION_SERVER_URL"],
-    parse: pushServerUrlFromEnv,
-  },
-  EXPO_PUBLIC_BLOSSOM_SERVER_URL: {
-    viteNames: ["VITE_BLOSSOM_SERVER_URL"],
-    parse: blossomServerUrlFromEnv,
-  },
-  EXPO_PUBLIC_NPUB_CASH_SERVER_URL: {
-    viteNames: ["VITE_NPUB_CASH_SERVER_URL"],
-    parse: (value) => npubCashServersFromEnv(value, undefined).serverUrl,
-  },
-  EXPO_PUBLIC_NPUB_CASH_UPSTREAM_URL: {
-    viteNames: ["VITE_NPUB_CASH_UPSTREAM_URL"],
-    parse: (value) => npubCashServersFromEnv(undefined, value).upstreamUrl,
-  },
-  EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB: {
-    viteNames: ["VITE_ONCHAIN_OPERATOR_NPUB"],
-    parse: (value) => parseOnchainOperator(value)?.npub ?? null,
-  },
-};
-
-const missedViteValues = (env: Env, target: Target): ReadonlyArray<string> =>
-  Object.entries(VITE_TWINS).flatMap(([name, { viteNames, parse }]) => {
-    const set = viteNames.filter((viteName) => env[viteName] !== undefined);
-    if (set.length === 0) return [];
-    const viteValue = set.map((viteName) => env[viteName]).find(Boolean) ?? "";
-    const twin = env[name];
-    return twin !== undefined &&
-      JSON.stringify(parse(twin)) === JSON.stringify(parse(viteValue))
-      ? []
-      : [`${name} must equal ${set.join(" or ")} for ${target}`];
-  });
-
-const operatorProblems = (env: Env, target: Target): ReadonlyArray<string> => {
-  const npub = env["EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB"];
-  if (!npub?.trim())
-    return [`EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB is not set for ${target}`];
-  return parseOnchainOperator(npub) === null
-    ? [`EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB is not a valid npub for ${target}`]
-    : [];
-};
+const TWINS: ReadonlyArray<
+  readonly [string, ReadonlyArray<string>, (v: string | undefined) => unknown]
+> = [
+  ["EXPO_PUBLIC_NOSTR_RELAYS", ["VITE_NOSTR_RELAYS"], urlsOf],
+  ["EXPO_PUBLIC_NOSTR_SEARCH_RELAYS", ["VITE_NOSTR_SEARCH_RELAYS"], urlsOf],
+  [
+    "EXPO_PUBLIC_EVOLU_SERVER_URLS",
+    ["VITE_EVOLU_SERVER_URLS"],
+    evoluRelayDefaultsFromEnv,
+  ],
+  ["EXPO_PUBLIC_MAIN_MINT_URL", ["VITE_MAIN_MINT_URL"], mainMintUrlFromEnv],
+  [
+    "EXPO_PUBLIC_PUSH_SERVER_URL",
+    ["VITE_PUSH_SERVER_URL", "VITE_NOTIFICATION_SERVER_URL"],
+    pushServerUrlFromEnv,
+  ],
+  [
+    "EXPO_PUBLIC_BLOSSOM_SERVER_URL",
+    ["VITE_BLOSSOM_SERVER_URL"],
+    blossomServerUrlFromEnv,
+  ],
+  [
+    "EXPO_PUBLIC_NPUB_CASH_SERVER_URL",
+    ["VITE_NPUB_CASH_SERVER_URL"],
+    (v) => npubCashServersFromEnv(v, undefined).serverUrl,
+  ],
+  [
+    "EXPO_PUBLIC_NPUB_CASH_UPSTREAM_URL",
+    ["VITE_NPUB_CASH_UPSTREAM_URL"],
+    (v) => npubCashServersFromEnv(undefined, v).upstreamUrl,
+  ],
+  [
+    "EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB",
+    ["VITE_ONCHAIN_OPERATOR_NPUB"],
+    (v) => parseOnchainOperator(v)?.npub ?? null,
+  ],
+];
 
 export const deployEnvProblems = (env: Env): ReadonlyArray<string> => {
   const target = env["VERCEL_TARGET_ENV"];
   const e2e = env["EXPO_PUBLIC_E2E"]
     ? ["EXPO_PUBLIC_E2E must be unset on a hosted build"]
     : [];
-  if (!isTarget(target))
+  if (!TARGETS.some((t) => t === target))
     return [
       ...e2e,
       target === undefined
@@ -115,65 +66,71 @@ export const deployEnvProblems = (env: Env): ReadonlyArray<string> => {
         : `VERCEL_TARGET_ENV ${target} is none of ${TARGETS.join(", ")}`,
     ];
   if (target === "preview") return e2e;
+  const npub = env["EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB"];
   return [
     ...e2e,
-    ...operatorProblems(env, target),
+    ...(!npub?.trim()
+      ? [`EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB is not set for ${target}`]
+      : parseOnchainOperator(npub) === null
+        ? [
+            `EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB is not a valid npub for ${target}`,
+          ]
+        : []),
     ...(env["EXPO_PUBLIC_ALLOW_INSECURE_LOCALHOST_RELAYS"]
       ? [
           `EXPO_PUBLIC_ALLOW_INSECURE_LOCALHOST_RELAYS must be unset for ${target}`,
         ]
       : []),
-    ...missedViteValues(env, target),
+    ...TWINS.flatMap(([name, vites, parse]) => {
+      const set = vites.filter((v) => env[v] !== undefined);
+      if (set.length === 0) return [];
+      const viteVal = set.map((v) => env[v]).find(Boolean) ?? "";
+      const twin = env[name];
+      return twin !== undefined &&
+        JSON.stringify(parse(twin)) === JSON.stringify(parse(viteVal))
+        ? []
+        : [`${name} must equal ${set.join(" or ")} for ${target}`];
+    }),
   ];
 };
 
-/** The problems of a build that runs on Vercel, which sets `VERCEL`; none elsewhere. */
-export const hostedDeployEnvProblems = (env: Env): ReadonlyArray<string> =>
-  env["VERCEL"] ? deployEnvProblems(env) : [];
-
-/** A URL's origin, which holds no credential, path or query; null for a value that is no URL with an origin. */
-const originOf = (url: string): string | null => {
+const originOf = (url: string) => {
   try {
     const { origin } = new URL(url);
-    return origin === "null" ? null : origin;
+    return origin === "null" ? "not a URL, not shown" : origin;
   } catch {
-    return null;
+    return "not a URL, not shown";
   }
 };
-
-const shownOrigin = (url: string): string =>
-  originOf(url) ?? "not a URL, not shown";
-
-const shownOrigins = (urls: ReadonlyArray<string>): string =>
+const originsOf = (urls: ReadonlyArray<string>) =>
   urls.length > 0
-    ? urls.map(shownOrigin).join(", ")
+    ? urls.map(originOf).join(", ")
     : "none set, the app's recommended list";
 
-/** The origins of the endpoints and the public key the build ships, as the app reads them from `env`. */
 export const deployedEndpoints = (env: Env): ReadonlyArray<string> => {
-  const npubCash = npubCashServersFromEnv(
+  const nc = npubCashServersFromEnv(
     env["EXPO_PUBLIC_NPUB_CASH_SERVER_URL"],
     env["EXPO_PUBLIC_NPUB_CASH_UPSTREAM_URL"],
   );
   return [
-    `Nostr relays: ${shownOrigins(urlsOf(env["EXPO_PUBLIC_NOSTR_RELAYS"]))}`,
-    `Nostr search relays: ${shownOrigins(urlsOf(env["EXPO_PUBLIC_NOSTR_SEARCH_RELAYS"]))}`,
-    `Evolu servers: ${shownOrigins(evoluRelayDefaultsFromEnv(env["EXPO_PUBLIC_EVOLU_SERVER_URLS"]))}`,
-    `Main mint: ${shownOrigin(mainMintUrlFromEnv(env["EXPO_PUBLIC_MAIN_MINT_URL"]))}`,
-    `npub.cash server: ${shownOrigin(npubCash.serverUrl)}`,
-    `npub.cash upstream: ${npubCash.upstreamUrl === null ? "none" : shownOrigin(npubCash.upstreamUrl)}`,
-    `Push server: ${shownOrigin(pushServerUrlFromEnv(env["EXPO_PUBLIC_PUSH_SERVER_URL"]))}`,
-    `Blossom server: ${shownOrigin(blossomServerUrlFromEnv(env["EXPO_PUBLIC_BLOSSOM_SERVER_URL"]))}`,
+    `Nostr relays: ${originsOf(urlsOf(env["EXPO_PUBLIC_NOSTR_RELAYS"]))}`,
+    `Nostr search relays: ${originsOf(urlsOf(env["EXPO_PUBLIC_NOSTR_SEARCH_RELAYS"]))}`,
+    `Evolu servers: ${originsOf(evoluRelayDefaultsFromEnv(env["EXPO_PUBLIC_EVOLU_SERVER_URLS"]))}`,
+    `Main mint: ${originOf(mainMintUrlFromEnv(env["EXPO_PUBLIC_MAIN_MINT_URL"]))}`,
+    `npub.cash server: ${originOf(nc.serverUrl)}`,
+    `npub.cash upstream: ${nc.upstreamUrl === null ? "none" : originOf(nc.upstreamUrl)}`,
+    `Push server: ${originOf(pushServerUrlFromEnv(env["EXPO_PUBLIC_PUSH_SERVER_URL"]))}`,
+    `Blossom server: ${originOf(blossomServerUrlFromEnv(env["EXPO_PUBLIC_BLOSSOM_SERVER_URL"]))}`,
     `On-chain operator: ${parseOnchainOperator(env["EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB"])?.npub ?? "none, on-chain transfers hidden"}`,
   ];
 };
 
-if (import.meta.main) {
-  const hostedOnly = process.argv.includes("--if-hosted");
-  if (!hostedOnly || process.env["VERCEL"]) {
-    for (const line of deployedEndpoints(process.env)) console.log(line);
-    const problems = deployEnvProblems(process.env);
-    for (const problem of problems) console.error(problem);
-    if (problems.length > 0) process.exit(1);
-  }
+if (
+  import.meta.main &&
+  (!process.argv.includes("--if-hosted") || process.env["VERCEL"])
+) {
+  for (const line of deployedEndpoints(process.env)) console.log(line);
+  const problems = deployEnvProblems(process.env);
+  for (const p of problems) console.error(p);
+  if (problems.length > 0) process.exit(1);
 }

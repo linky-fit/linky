@@ -3,41 +3,28 @@ import {
   isRecord,
 } from "@linky-fit/linky-core/utils/unknown";
 
-export const getErrorName = (value: unknown): string | null => {
-  if (value instanceof DOMException) {
-    return value.name;
-  }
-  if (value instanceof Error) {
-    return value.name;
-  }
-  if (!isRecord(value)) {
-    return null;
-  }
-  const name = value.name;
-  return typeof name === "string" ? name : null;
+export const getErrorName = (v: unknown): string | null =>
+  v instanceof DOMException || v instanceof Error
+    ? v.name
+    : isRecord(v) && typeof v.name === "string"
+      ? v.name
+      : null;
+
+export const isClipboardReadPermissionError = (v: unknown): boolean => {
+  const msg = getUnknownErrorMessage(v, "").toLowerCase();
+  return (
+    getErrorName(v) === "NotAllowedError" &&
+    msg.includes("readtext") &&
+    msg.includes("permission denied")
+  );
 };
 
-/** A clipboard read the browser refused, which the app already handles. */
-export const isClipboardReadPermissionError = (value: unknown): boolean => {
-  const name = getErrorName(value);
-  const message = getUnknownErrorMessage(value, "").toLowerCase();
-
-  if (name !== "NotAllowedError") {
-    return false;
-  }
-
-  return message.includes("readtext") && message.includes("permission denied");
-};
-
-export const isBenignFetchAbortError = (value: unknown): boolean => {
-  const name = getErrorName(value);
-  const message = getUnknownErrorMessage(value, "").toLowerCase();
-
-  if (name === "AbortError") return true;
-  // Safari surfaces aborted/cancelled fetches as plain `TypeError: Load failed`
-  // or `Fetch is aborted` — both are benign during navigation / tab suspension.
-  if (message.includes("fetch is aborted")) return true;
-  if (name === "TypeError" && message === "load failed") return true;
-
-  return false;
+export const isBenignFetchAbortError = (v: unknown): boolean => {
+  const name = getErrorName(v);
+  const msg = getUnknownErrorMessage(v, "").toLowerCase();
+  return (
+    name === "AbortError" ||
+    msg.includes("fetch is aborted") ||
+    (name === "TypeError" && msg === "load failed")
+  );
 };

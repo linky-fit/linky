@@ -8,7 +8,6 @@ type Loaded =
   | { readonly key: string; readonly uri: string }
   | { readonly key: string; readonly failed: true };
 
-/** The file decrypted as a `data:` URI, from the session's in-memory cache, once `load`; null until then and while it loads. */
 export const useDecryptedUri = (source: PrivateImageSource, load = true) => {
   const key = imageReferenceKey(source);
   const latest = useLatest(source);

@@ -4,151 +4,113 @@ import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { IDENTITY_SECRET_KEYS } from "@linky-fit/linky-core/platform/identitySecrets";
 import type { SecretRead } from "@linky-fit/linky-core/platform/ports";
 import { evoluAtom } from "@linky-fit/linky-core/state/session/evolu";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { sleep } from "@linky-fit/linky-core/utils/time";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import type { AtomRegistry } from "effect/reactivity";
+import { stopNativeBeaconConfirmed } from "../beacon/beaconStore";
 import { appInspector } from "../inspector/appInspector";
 import { IDENTITY_SWITCH_PENDING_STORAGE_KEY } from "../settings/identity/storedIdentitySwitch";
-import { stopNativeBeaconConfirmed } from "../beacon/beaconStore";
 import { clearDeviceStorage, deviceStorage } from "./deviceStorage.native";
 import { createEvoluRun } from "./evoluRun";
 import { makeNativeSecrets } from "./nativeSecrets";
 import { deviceSecureStore } from "./secureStore.native";
 
-const LOGOUT_PENDING_STORAGE_KEY = "linky.logoutPending";
-/** Present from the first start of an install until its local data is erased, in the table that holds that data. */
-const LOCAL_DATA_STORAGE_KEY = "linky.localData";
-const SECURE_STORE_TIMEOUT_MS = 5_000;
+const PENDING = "linky.logoutPending";
+const LOCAL = "linky.localData";
+const KEYS = [...IDENTITY_SECRET_KEYS, IDENTITY_SWITCH_PENDING_STORAGE_KEY];
+const deletesDb = (d: object): d is DeleteDatabaseFilesDep =>
+  "deleteDatabaseFiles" in d && typeof d.deleteDatabaseFiles === "function";
 
-// Evolu passes the platform's file deletion, which needs no key, through its deps untyped.
-const deletesDatabaseFiles = (deps: object): deps is DeleteDatabaseFilesDep =>
-  "deleteDatabaseFiles" in deps &&
-  typeof deps.deleteDatabaseFiles === "function";
-
-const deleteDatabase = async (name: string): Promise<void> => {
-  const run = createEvoluRun();
-  if (!deletesDatabaseFiles(run.deps))
-    throw new Error("Evolu offers no database file deletion");
-  const deleted = await run(run.deps.deleteDatabaseFiles(Name.orThrow(name)));
-  if (!deleted.ok) throw new Error(deleted.error.type);
-};
-
-const IDENTITY_KEYS = [
-  ...IDENTITY_SECRET_KEYS,
-  IDENTITY_SWITCH_PENDING_STORAGE_KEY,
-];
-
-// Wallet state bound to the cashu mnemonic goes with the whole key-value store, so nothing is read first.
-const deleteIdentitySecrets = (): Promise<string | null> =>
+const clearSecrets = () =>
   Promise.race([
-    Promise.all(IDENTITY_KEYS.map(deviceSecureStore.deleteItemAsync)).then(
+    Promise.all(KEYS.map(deviceSecureStore.deleteItemAsync)).then(
       () => null,
-      (error: unknown) => getUnknownErrorMessage(error, "unknown"),
+      (e: unknown) => getUnknownErrorMessage(e, "unknown"),
     ),
-    sleep(SECURE_STORE_TIMEOUT_MS).then(() => "timed out"),
+    sleep(5_000).then(() => "timed out"),
   ]);
 
-/** Whether a committed logout waits for this start to erase the device. */
-export const isSignOutPending = (): boolean =>
-  deviceStorage.getItem(LOGOUT_PENDING_STORAGE_KEY) !== null;
+export const isSignOutPending = () => deviceStorage.getItem(PENDING) !== null;
 
-/**
- * Signs out an install that starts without local data: the keychain keeps an
- * identity across an uninstall, and a restored backup brings it back without
- * the data the app keeps out of backups. False while the secure store cannot
- * say in time whether it holds one, or does not remove it.
- */
-const removeLeftoverIdentity = async (): Promise<boolean> => {
-  if (deviceStorage.getItem(LOCAL_DATA_STORAGE_KEY) !== null) return true;
+const removeLeftover = async () => {
+  if (deviceStorage.getItem(LOCAL) !== null) return true;
   const { read } = makeNativeSecrets(deviceSecureStore);
   const stored = await Promise.race([
-    Promise.all(IDENTITY_KEYS.map(read)),
-    sleep(SECURE_STORE_TIMEOUT_MS).then((): SecretRead[] => [
+    Promise.all(KEYS.map(read)),
+    sleep(5_000).then((): SecretRead[] => [
       { _tag: "Unavailable", cause: "timed out" },
     ]),
   ]);
-  if (stored.some((entry) => entry._tag === "Unavailable")) return false;
-  const leftover = IDENTITY_KEYS.filter(
-    (_, index) => stored[index]?._tag === "Found",
-  );
+  if (stored.some((e) => e._tag === "Unavailable")) return false;
+  const leftover = KEYS.filter((_, i) => stored[i]?._tag === "Found");
   if (leftover.length > 0) {
     if (!(await stopNativeBeaconConfirmed())) return false;
-    const notRemoved = await deleteIdentitySecrets();
+    const error = await clearSecrets();
     reportAppLog({
       tag: "auth.leftoverIdentity",
-      summary:
-        notRemoved === null
-          ? "An identity left in secure storage without local data was removed; the app starts signed out"
-          : "An identity left in secure storage without local data was not removed",
-      payload: { keys: leftover, error: notRemoved },
+      summary: error
+        ? "Leftover identity not removed"
+        : "Leftover identity removed",
+      payload: { keys: leftover, error },
     });
-    if (notRemoved !== null) return false;
+    if (error !== null) return false;
   }
-  deviceStorage.setItem(LOCAL_DATA_STORAGE_KEY, "1");
+  deviceStorage.setItem(LOCAL, "1");
   return true;
 };
 
-/**
- * Finishes a logout an earlier start began, or the one an install without
- * local data implies, before anything reads the session. A database that is
- * not deleted stays unreadable once the identity is gone; an identity the
- * secure store does not clear, or an inspector log that is not erased, keeps
- * the logout pending for the next start.
- */
 export const finishPendingSignOut = async (): Promise<
   "none" | "restart" | "secretsUnavailable"
 > => {
-  if (!(await removeLeftoverIdentity())) return "secretsUnavailable";
-  const databaseName = deviceStorage.getItem(LOGOUT_PENDING_STORAGE_KEY);
-  if (databaseName === null) return "none";
+  if (!(await removeLeftover())) return "secretsUnavailable";
+  const dbName = deviceStorage.getItem(PENDING);
+  if (dbName === null) return "none";
   if (!(await stopNativeBeaconConfirmed())) return "secretsUnavailable";
   try {
-    await deleteDatabase(databaseName);
-  } catch (error) {
+    const run = createEvoluRun();
+    if (!deletesDb(run.deps)) throw new Error("no deleteDatabaseFiles");
+    const res = await run(run.deps.deleteDatabaseFiles(Name.orThrow(dbName)));
+    if (!res.ok) throw new Error(res.error.type);
+  } catch (e) {
     reportAppLog({
       tag: "auth.logoutDatabaseNotDeleted",
-      summary: "The logged-out account's database was not deleted",
-      payload: { error: getUnknownErrorMessage(error, "unknown") },
+      summary: "Logged-out database not deleted",
+      payload: { error: getUnknownErrorMessage(e, "unknown") },
     });
   }
-  const notCleared = await deleteIdentitySecrets();
-  if (notCleared !== null)
+  const err = await clearSecrets();
+  if (err !== null)
     reportAppLog({
       tag: "auth.logoutIdentityNotCleared",
-      summary: "Secure storage did not clear the logged-out identity",
-      payload: { error: notCleared },
+      summary: "Secure storage did not clear identity",
+      payload: { error: err },
     });
-  const logCleared = await appInspector.log.clear().then(
+  const logOk = await appInspector.log.clear().then(
     () => true,
-    (error: unknown) => {
+    (e: unknown) => {
       reportAppLog({
         tag: "auth.logoutInspectorLogNotCleared",
-        summary: "The inspector's log was not erased",
-        payload: { error: getUnknownErrorMessage(error, "unknown") },
+        summary: "Inspector log not erased",
+        payload: { error: getUnknownErrorMessage(e, "unknown") },
       });
       return false;
     },
   );
-  if (notCleared !== null || !logCleared) return "secretsUnavailable";
+  if (err !== null || !logOk) return "secretsUnavailable";
   try {
     clearDeviceStorage();
-  } catch (error) {
+  } catch (e) {
     reportAppLog({
       tag: "auth.logoutDeviceStorageNotCleared",
-      summary: "The device's key-value storage was not erased",
-      payload: { error: getUnknownErrorMessage(error, "unknown") },
+      summary: "Device KV storage not erased",
+      payload: { error: getUnknownErrorMessage(e, "unknown") },
     });
     return "secretsUnavailable";
   }
   return "restart";
 };
 
-/** Marks the logout pending with the database to delete; the restart that follows erases the device before it reads the session. */
 export const wipeDeviceData = async (
   registry: AtomRegistry.AtomRegistry,
-): Promise<void> => {
-  deviceStorage.setItem(
-    LOGOUT_PENDING_STORAGE_KEY,
-    registry.get(evoluAtom)?.evolu.name ?? "",
-  );
-};
+): Promise<void> =>
+  deviceStorage.setItem(PENDING, registry.get(evoluAtom)?.evolu.name ?? "");

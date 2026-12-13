@@ -11,30 +11,22 @@ import {
 } from "./stagedFile";
 
 export { stageBrowserFile };
-
-/** The sources a phone offers: the system photo picker, the camera and the files app. */
 export const pickSources: ReadonlyArray<PickSource> = [
   "library",
   "camera",
   "files",
 ];
 
-const extensionOf = (type: string): string =>
-  type === "application/pdf" ? "pdf" : (type.split("/")[1] ?? "jpg");
-
-const staged = ({
-  uri,
-  name,
-  type,
-  size,
-}: {
-  readonly uri: string;
-  readonly name: string | null | undefined;
-  readonly type: string;
-  readonly size: number | null | undefined;
-}): StagedFile => ({
+const staged = (
+  uri: string,
+  name: string | null | undefined,
+  type: string,
+  size: number | null | undefined,
+): StagedFile => ({
   id: nextStagedFileId(),
-  name: name?.trim() || `linky.${extensionOf(type)}`,
+  name:
+    name?.trim() ||
+    `linky.${type === "application/pdf" ? "pdf" : (type.split("/")[1] ?? "jpg")}`,
   type,
   size: size ?? new File(uri).size ?? 0,
   arrayBuffer: () => new File(uri).arrayBuffer(),
@@ -43,38 +35,21 @@ const staged = ({
   uri,
 });
 
-const fromImages = (result: ImagePicker.ImagePickerResult): PickResult => ({
+const fromImages = (r: ImagePicker.ImagePickerResult): PickResult => ({
   _tag: "Picked",
-  files: result.canceled
+  files: r.canceled
     ? []
-    : result.assets.map((asset) =>
-        staged({
-          uri: asset.uri,
-          name: asset.fileName,
-          type: asset.mimeType ?? "image/jpeg",
-          size: asset.fileSize,
-        }),
+    : r.assets.map((a) =>
+        staged(a.uri, a.fileName, a.mimeType ?? "image/jpeg", a.fileSize),
       ),
 });
 
-/** Asks for the camera only now, when the user chose it; a denial leaves the other sources as they were. */
-const cameraAllowed = async (): Promise<boolean> => {
-  const current = await ImagePicker.getCameraPermissionsAsync();
-  if (current.granted || !current.canAskAgain) return current.granted;
-  return (await ImagePicker.requestCameraPermissionsAsync()).granted;
-};
-
-/**
- * Opens the picker the user chose. The photo library uses the system photo
- * picker, which needs no library permission; each picker leaves its copy in
- * the app's cache, which `releaseStagedFile` deletes.
- */
 export const pickFiles = async ({
   source,
   multiple,
   accept,
 }: PickOptions): Promise<PickResult> => {
-  const imageOptions: ImagePicker.ImagePickerOptions = {
+  const opts: ImagePicker.ImagePickerOptions = {
     mediaTypes: ["images"],
     quality: 1,
     exif: false,
@@ -82,41 +57,39 @@ export const pickFiles = async ({
   if (source === "library")
     return fromImages(
       await ImagePicker.launchImageLibraryAsync({
-        ...imageOptions,
+        ...opts,
         allowsMultipleSelection: multiple,
       }),
     );
   if (source === "camera") {
-    if (!(await cameraAllowed())) return { _tag: "CameraDenied" };
-    return fromImages(await ImagePicker.launchCameraAsync(imageOptions));
+    const cur = await ImagePicker.getCameraPermissionsAsync();
+    const ok =
+      cur.granted ||
+      (cur.canAskAgain &&
+        (await ImagePicker.requestCameraPermissionsAsync()).granted);
+    return ok
+      ? fromImages(await ImagePicker.launchCameraAsync(opts))
+      : { _tag: "CameraDenied" };
   }
-  const documents = await DocumentPicker.getDocumentAsync({
+  const docs = await DocumentPicker.getDocumentAsync({
     type: accept === "images" ? ["image/*"] : ["image/*", "application/pdf"],
     multiple,
     copyToCacheDirectory: true,
   });
   return {
     _tag: "Picked",
-    files: documents.canceled
+    files: docs.canceled
       ? []
-      : documents.assets.map((asset) =>
-          staged({
-            uri: asset.uri,
-            name: asset.name,
-            type: asset.mimeType ?? "",
-            size: asset.size,
-          }),
-        ),
+      : docs.assets.map((a) => staged(a.uri, a.name, a.mimeType ?? "", a.size)),
   };
 };
 
-/** Deletes the picker's copy of a file once it was sent or removed. */
 export const releaseStagedFile = (file: StagedFile): void => {
-  if (file.uri === null) return;
+  if (!file.uri) return;
   try {
-    const copy = new File(file.uri);
-    if (copy.exists) copy.delete();
+    const f = new File(file.uri);
+    if (f.exists) f.delete();
   } catch {
-    // A copy the OS already purged needs nothing more.
+    // ignore
   }
 };

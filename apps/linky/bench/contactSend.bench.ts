@@ -1,152 +1,106 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { Schema } from "effect";
 import { readBalanceSat, relaunchApp } from "../e2e/helpers/appState";
 import { addContactByNpub } from "../e2e/helpers/contacts";
-import { shardRows } from "../e2e/helpers/linkyHooks";
 import { visible } from "../e2e/helpers/expoAccounts";
+import { shardRows } from "../e2e/helpers/linkyHooks";
 import { enterAmount, test } from "../e2e/helpers/recurringPayments";
 import { openRoute } from "../e2e/helpers/routes";
 import { topUp } from "../e2e/helpers/wallet";
+import { median, throttleCpu, writeBenchResult } from "./helpers";
 
-const numberEnv = (name: string, fallback: number): number =>
-  Number(process.env[name] ?? fallback);
-
-/** Past sends seeded before timing; each leaves an operation and five spent proofs. 0 times a fresh wallet. */
-const HISTORY_SENDS = numberEnv("BENCH_HISTORY_SENDS", 300);
-const RUNS = numberEnv("BENCH_RUNS", 5);
-/** Chromium CPU slowdown factor; 4–6 is roughly a mid-range phone. */
-const CPU_THROTTLE = numberEnv("BENCH_CPU_THROTTLE", 1);
+const HISTORY = Number(process.env.BENCH_HISTORY_SENDS ?? 300);
+const RUNS = Number(process.env.BENCH_RUNS ?? 5);
+const CPU = Number(process.env.BENCH_CPU_THROTTLE ?? 1);
 const LABEL = process.env.BENCH_LABEL ?? "run";
-const TOP_UP_SAT = 5_000;
-const SEND_SAT = 21;
-
-const PayStep = Schema.Struct({
-  at: Schema.Number,
-  tag: Schema.String,
-  payload: Schema.Struct({ step: Schema.optional(Schema.String) }),
-});
-const InspectorPage = Schema.Struct({
-  rows: Schema.Array(PayStep),
+const PageSchema = Schema.Struct({
+  rows: Schema.Array(
+    Schema.Struct({
+      at: Schema.Number,
+      tag: Schema.String,
+      payload: Schema.Struct({ step: Schema.optional(Schema.String) }),
+    }),
+  ),
   cursor: Schema.Number,
 });
 
-/** `pay.step` times, in ms after the payment's `start`, from the dev server's inspector collector. */
-const payStepsSince = async (
-  page: Page,
-  sinceMs: number,
-): Promise<Record<string, number>> => {
+const stepsSince = async (page: Page, since: number) => {
   const steps: Record<string, number> = {};
-  let startAt: number | null = null;
-  for (let cursor = 0; ; ) {
-    const response = await page.request.get(
-      `/__inspector/events?channel=app.log&cursor=${cursor}`,
+  let t0: number | null = null;
+  for (let c = 0; ; ) {
+    const { rows, cursor } = Schema.decodeUnknownSync(PageSchema)(
+      await (
+        await page.request.get(
+          `/__inspector/events?channel=app.log&cursor=${c}`,
+        )
+      ).json(),
     );
-    const { rows, cursor: next } = Schema.decodeUnknownSync(InspectorPage)(
-      await response.json(),
-    );
-    for (const { at, tag, payload } of rows) {
-      if (tag !== "pay.step" || at < sinceMs || payload.step === undefined)
-        continue;
-      startAt ??= at;
-      steps[payload.step] ??= at - startAt;
-    }
-    if (next === cursor) return steps;
-    cursor = next;
+    for (const { at, tag, payload } of rows)
+      if (tag === "pay.step" && at >= since && payload.step) {
+        t0 ??= at;
+        steps[payload.step] ??= at - t0;
+      }
+    if (cursor === c) return steps;
+    c = cursor;
   }
 };
 
-const timeOneSend = async (page: Page, contactId: string) => {
-  await openRoute(page, `contact/${encodeURIComponent(contactId)}/pay`);
-  await enterAmount(page, SEND_SAT);
-  const sent = page.getByRole("status").getByText("Sent", { exact: true });
-  const tapAt = Date.now();
-  await visible(page, "pay-send").click();
-  await expect(sent).toBeVisible({ timeout: 120_000 });
-  const tapToSentMs = Date.now() - tapAt;
-  await expect(sent).toBeHidden({ timeout: 30_000 });
-  await expect
-    .poll(async () => (await payStepsSince(page, tapAt))["message-ack"], {
-      timeout: 30_000,
-    })
-    .toBeDefined();
-  return { tapToSentMs, ...(await payStepsSince(page, tapAt)) };
-};
-
-const median = (values: ReadonlyArray<number>): number => {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)] ?? NaN;
-};
-
 test("send to a contact from a long-lived wallet", async ({ bootAccount }) => {
-  const sender = await bootAccount("sender");
+  const { page } = await bootAccount("sender");
   const recipient = await bootAccount("recipient");
-  const { page } = sender;
-
-  await topUp(page, TOP_UP_SAT);
-  await expect.poll(() => readBalanceSat(page)).toBe(TOP_UP_SAT);
+  await topUp(page, 5_000);
+  await expect.poll(() => readBalanceSat(page)).toBe(5_000);
   const contactId = await addContactByNpub(page, recipient.identity.npub);
-
   const [funded] = await shardRows(page, "cashu", "cashuProof");
   const shardIndex = await page.evaluate(
-    (history) => {
+    (h) => {
       if (!window.__linkyE2E) throw new Error("test hooks missing");
-      return window.__linkyE2E.seedCashuHistory(history);
+      return window.__linkyE2E.seedCashuHistory(h);
     },
     {
       mint: String(funded?.mint),
       keysetId: String(funded?.keysetId),
-      sends: HISTORY_SENDS,
+      sends: HISTORY,
     },
   );
-  // A cold boot over the seeded history, as the app starts on a phone.
   await relaunchApp(page, "/#wallet", async () => {});
   const proofRows = (await shardRows(page, "cashu", "cashuProof")).length;
-
-  if (CPU_THROTTLE > 1) {
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Emulation.setCPUThrottlingRate", { rate: CPU_THROTTLE });
-  }
-
+  await throttleCpu(page, CPU);
   const runs = [];
-  for (let run = 0; run < RUNS; run++)
-    runs.push(await timeOneSend(page, contactId));
-
-  const columns = [
-    "tapToSentMs",
-    "swap-ok",
-    "publish-ok",
-    "payment-notice-publish",
-  ] as const;
+  for (let i = 0; i < RUNS; i++) {
+    await openRoute(page, `contact/${encodeURIComponent(contactId)}/pay`);
+    await enterAmount(page, 21);
+    const sent = page.getByRole("status").getByText("Sent", { exact: true });
+    const tapAt = Date.now();
+    await visible(page, "pay-send").click();
+    await expect(sent).toBeVisible({ timeout: 120_000 });
+    const tapToSentMs = Date.now() - tapAt;
+    await expect(sent).toBeHidden({ timeout: 30_000 });
+    await expect
+      .poll(async () => (await stepsSince(page, tapAt))["message-ack"], {
+        timeout: 30_000,
+      })
+      .toBeDefined();
+    runs.push({ tapToSentMs, ...(await stepsSince(page, tapAt)) });
+  }
   const summary = Object.fromEntries(
-    columns.map((column) => [
-      column,
-      median(runs.map((run) => run[column] ?? NaN)),
-    ]),
-  );
-  console.log(
-    `\n[${LABEL}] ${HISTORY_SENDS} past sends, ${proofRows} proof rows, cashu shard ${shardIndex}, CPU x${CPU_THROTTLE}`,
+    (
+      [
+        "tapToSentMs",
+        "swap-ok",
+        "publish-ok",
+        "payment-notice-publish",
+      ] as const
+    ).map((c) => [c, median(runs.map((r) => r[c] ?? NaN))]),
   );
   console.table(runs);
-  console.log("median", summary);
-
-  const outDir = path.join(import.meta.dirname, "results");
-  await mkdir(outDir, { recursive: true });
-  await writeFile(
-    path.join(outDir, `${LABEL}-${new Date().toISOString()}.json`),
-    JSON.stringify(
-      {
-        label: LABEL,
-        historySends: HISTORY_SENDS,
-        proofRows,
-        shardIndex,
-        cpuThrottle: CPU_THROTTLE,
-        runs,
-        median: summary,
-      },
-      null,
-      2,
-    ),
-  );
+  await writeBenchResult(LABEL, {
+    label: LABEL,
+    historySends: HISTORY,
+    proofRows,
+    shardIndex,
+    cpuThrottle: CPU,
+    runs,
+    median: summary,
+  });
 });

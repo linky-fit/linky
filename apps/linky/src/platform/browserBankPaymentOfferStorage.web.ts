@@ -1,8 +1,4 @@
 import { BankOfferId, Pubkey } from "@linky-fit/linkstr";
-import {
-  BankPaymentOfferStaggerRecord,
-  isBankPaymentOfferStaggerRecordExpired,
-} from "@linky-fit/proxy-payment";
 import { Option, Schema } from "effect";
 import {
   BANK_PAYMENT_OFFER_DETAILS_LOCK_KEY_PREFIX,
@@ -14,147 +10,86 @@ import {
   NonBlankString,
   PositiveFiniteNumber,
 } from "@linky-fit/linky-core/utils/schema";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
   canLockAcrossTabs,
+  inIdbStore,
+  localStorageKv,
   safeLocalStorageGet,
-  safeLocalStorageGetJson,
   safeLocalStorageKeys,
   safeLocalStorageRemove,
-  safeLocalStorageSetJson,
   safeSessionStorageGet,
   safeSessionStorageRemove,
   safeSessionStorageSet,
   withLocalStorageLeaseLock,
 } from "./browserStorage.web";
-import { nowSeconds } from "@linky-fit/linky-core/utils/time";
+import {
+  buildSpdRecord,
+  makeStaggerStorage,
+} from "./kvBankPaymentOfferStorage";
 
 const isBankOfferId = Schema.is(BankOfferId);
 const isPubkey = Schema.is(Pubkey);
-
-const MINIMIZED_KEY_PREFIX = "linky.bank_payment_offer_minimized.v1";
-const LEGACY_SPD_KEY_PREFIX = "linky.bank_payment_offer_spd.v1";
-const SPD_DB_NAME = "linky.bank_payment_offer_spd";
-const SPD_STORE_NAME = "offers";
-const STAGGER_KEY_PREFIX = "linky.bank_payment_offer_stagger.v1";
-
-const minimizedKey = (chatId: string, offerId: string): string =>
-  `${MINIMIZED_KEY_PREFIX}.${encodeURIComponent(chatId)}.${encodeURIComponent(offerId)}`;
-
-export const isBankPaymentOfferMinimized = (
-  chatId: string,
-  offerId: string,
-): boolean => safeSessionStorageGet(minimizedKey(chatId, offerId)) === "1";
-
-export const setBankPaymentOfferMinimized = (
-  chatId: string,
-  offerId: string,
-  minimized: boolean,
-): void => {
-  const key = minimizedKey(chatId, offerId);
-  if (minimized) safeSessionStorageSet(key, "1");
-  else safeSessionStorageRemove(key);
-};
-
-const decodeSpdRecord = Schema.decodeUnknownOption(BankPaymentOfferSpdRecord);
-
-/** What the release before IndexedDB kept in localStorage, one key per offer. */
-const LegacySpdRecord = Schema.fromJsonString(
-  Schema.Struct({
-    createdAtSec: PositiveFiniteNumber,
-    ownerPubkey: Schema.String,
-    sentCandidateKeys: Schema.Array(Schema.String),
-    detailsSent: Schema.optional(Schema.Boolean),
-    singleTabRiskAccepted: Schema.optional(Schema.Literal(true)),
-    spdPayload: NonBlankString,
-  }),
+const LEGACY_SPD_PREFIX = "linky.bank_payment_offer_spd.v1";
+const minKey = (c: string, o: string) =>
+  `linky.bank_payment_offer_minimized.v1.${encodeURIComponent(c)}.${encodeURIComponent(o)}`;
+const decodeSpd = Schema.decodeUnknownOption(BankPaymentOfferSpdRecord);
+const decodeLegacy = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      createdAtSec: PositiveFiniteNumber,
+      ownerPubkey: Schema.String,
+      sentCandidateKeys: Schema.Array(Schema.String),
+      detailsSent: Schema.optional(Schema.Boolean),
+      singleTabRiskAccepted: Schema.optional(Schema.Literal(true)),
+      spdPayload: NonBlankString,
+    }),
+  ),
 );
-const decodeLegacySpdRecord = Schema.decodeUnknownOption(LegacySpdRecord);
 
-const openSpdDb = (): Promise<IDBDatabase> =>
-  new Promise((resolve, reject) => {
-    const request = indexedDB.open(SPD_DB_NAME, 1);
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore(SPD_STORE_NAME, { keyPath: "offerId" });
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+const inSpdStore = <A>(
+  mode: IDBTransactionMode,
+  run: (s: IDBObjectStore) => () => A,
+) =>
+  inIdbStore("linky.bank_payment_offer_spd", "offers", mode, run, {
+    keyPath: "offerId",
+    durability: "strict",
   });
 
-/**
- * Runs `run` in one transaction and resolves with what its returned getter
- * reads once the transaction committed. localStorage writes are flushed
- * asynchronously and a killed WebKit loses the last ones; a committed
- * IndexedDB transaction survives the kill.
- */
-const inSpdStore = async <A>(
-  mode: IDBTransactionMode,
-  run: (store: IDBObjectStore) => () => A,
-): Promise<A> => {
-  const db = await openSpdDb();
-  try {
-    const transaction = db.transaction(SPD_STORE_NAME, mode, {
-      durability: "strict",
-    });
-    const result = run(transaction.objectStore(SPD_STORE_NAME));
-    await new Promise<void>((resolve, reject) => {
-      transaction.oncomplete = () => resolve();
-      transaction.onabort = () => reject(transaction.error);
-    });
-    return result();
-  } finally {
-    db.close();
-  }
-};
-
-const fromLegacySpdRecord = (key: string): BankPaymentOfferSpdRecord | null => {
-  const offerId = decodeURIComponent(
-    key.slice(LEGACY_SPD_KEY_PREFIX.length + 1),
-  );
-  const legacy = Option.getOrNull(
-    decodeLegacySpdRecord(safeLocalStorageGet(key)),
-  );
+const fromLegacyKey = (key: string): BankPaymentOfferSpdRecord | null => {
+  const offerId = decodeURIComponent(key.slice(LEGACY_SPD_PREFIX.length + 1));
+  const legacy = Option.getOrNull(decodeLegacy(safeLocalStorageGet(key)));
   if (!legacy || !isBankOfferId(offerId)) return null;
   const { detailsSent, sentCandidateKeys, ...fields } = legacy;
-  const [candidateKey] = sentCandidateKeys;
-  if (candidateKey === undefined) return { ...fields, offerId };
-  const peer = candidateKey.slice(offerId.length + 1);
-  // A pin that does not name a payer cannot be honored, so the record goes.
+  const [cand] = sentCandidateKeys;
+  if (cand === undefined) return { ...fields, offerId };
+  const peer = cand.slice(offerId.length + 1);
   return isPubkey(peer)
     ? { ...fields, offerId, pin: { delivered: detailsSent !== false, peer } }
     : null;
 };
 
-const legacySpdRecords = () =>
-  safeLocalStorageKeys()
-    .filter((key) => key.startsWith(`${LEGACY_SPD_KEY_PREFIX}.`))
-    .map((key) => ({ key, record: fromLegacySpdRecord(key) }));
-
-/**
- * This device's live records of `ownerPubkey`. Deletes expired ones, so a
- * later clock correction cannot bring them back, and takes over the records
- * the previous release kept in localStorage.
- */
-const readSpdRecords = async (
-  ownerPubkey: string,
-): Promise<BankPaymentOfferSpdRecord[]> => {
-  const legacy = legacySpdRecords();
+const readSpdRecords = async (ownerPubkey: string) => {
+  const legacy = safeLocalStorageKeys()
+    .filter((k) => k.startsWith(`${LEGACY_SPD_PREFIX}.`))
+    .map((key) => ({ key, record: fromLegacyKey(key) }));
   const nowSec = nowSeconds();
-  const records = await inSpdStore("readwrite", (store) => {
-    for (const { record } of legacy) if (record) store.put(record);
+  const records = await inSpdStore("readwrite", (s) => {
+    for (const { record } of legacy) if (record) s.put(record);
     const live: BankPaymentOfferSpdRecord[] = [];
-    const request = store.openCursor();
-    request.onsuccess = () => {
-      const cursor = request.result;
-      if (!cursor) return;
-      const record = Option.getOrNull(decodeSpdRecord(cursor.value));
-      if (record && isLiveSpdRecord(record, nowSec)) live.push(record);
-      else cursor.delete();
-      cursor.continue();
+    const req = s.openCursor();
+    req.onsuccess = () => {
+      const c = req.result;
+      if (!c) return;
+      const rec = Option.getOrNull(decodeSpd(c.value));
+      if (rec && isLiveSpdRecord(rec, nowSec)) live.push(rec);
+      else c.delete();
+      c.continue();
     };
     return () => live;
   });
   for (const { key } of legacy) safeLocalStorageRemove(key);
-  return records.filter((record) => record.ownerPubkey === ownerPubkey);
+  return records.filter((r) => r.ownerPubkey === ownerPubkey);
 };
 
 export const rememberBankPaymentOfferSpdPayload = async (args: {
@@ -163,19 +98,8 @@ export const rememberBankPaymentOfferSpdPayload = async (args: {
   singleTabRiskAccepted?: boolean;
   spdPayload: string;
 }): Promise<void> => {
-  const spdPayload = args.spdPayload.trim();
-  if (!spdPayload) return;
-  const record: BankPaymentOfferSpdRecord = {
-    offerId: args.offerId,
-    createdAtSec: nowSeconds(),
-    ownerPubkey: args.ownerPubkey,
-    ...(args.singleTabRiskAccepted ? { singleTabRiskAccepted: true } : {}),
-    spdPayload,
-  };
-  await inSpdStore("readwrite", (store) => {
-    store.put(record);
-    return () => undefined;
-  });
+  const rec = buildSpdRecord(args);
+  if (rec) await inSpdStore("readwrite", (s) => (s.put(rec), () => undefined));
 };
 
 export const readBankPaymentOfferSpdRecord = async (args: {
@@ -183,71 +107,61 @@ export const readBankPaymentOfferSpdRecord = async (args: {
   ownerPubkey: string;
 }): Promise<BankPaymentOfferSpdRecord | null> =>
   (await readSpdRecords(args.ownerPubkey)).find(
-    (record) => record.offerId === args.offerId,
+    (r) => r.offerId === args.offerId,
   ) ?? null;
 
-/** The offers this device created for one bank QR and still keeps the QR of. */
 export const readBankPaymentOfferIdsForSpdPayload = async (args: {
   ownerPubkey: string;
   spdPayload: string;
 }): Promise<BankOfferId[]> =>
-  (await readSpdRecords(args.ownerPubkey)).flatMap((record) =>
-    record.spdPayload === args.spdPayload ? [record.offerId] : [],
+  (await readSpdRecords(args.ownerPubkey)).flatMap((r) =>
+    r.spdPayload === args.spdPayload ? [r.offerId] : [],
   );
 
-/**
- * Pins the payer who gets an offer's bank details and resolves true once the
- * pin names `peer` and is committed, so nothing is sent before it would
- * survive a crash. A pin is never replaced.
- */
 export const reserveBankPaymentOfferBankDetails = async (args: {
   offerId: BankOfferId;
   ownerPubkey: string;
   peer: Pubkey;
 }): Promise<boolean> => {
   const reserve = () =>
-    inSpdStore("readwrite", (store) => {
+    inSpdStore("readwrite", (s) => {
       let pinned: Pubkey | null = null;
-      const request = store.get(args.offerId);
-      request.onsuccess = () => {
-        const record = Option.getOrNull(decodeSpdRecord(request.result));
+      const req = s.get(args.offerId);
+      req.onsuccess = () => {
+        const rec = Option.getOrNull(decodeSpd(req.result));
         if (
-          !record ||
-          record.ownerPubkey !== args.ownerPubkey ||
-          !isLiveSpdRecord(record, nowSeconds())
+          !rec ||
+          rec.ownerPubkey !== args.ownerPubkey ||
+          !isLiveSpdRecord(rec, nowSeconds())
         )
           return;
-        if (!record.pin) {
-          store.put({ ...record, pin: { delivered: false, peer: args.peer } });
-        }
-        pinned = record.pin?.peer ?? args.peer;
+        if (!rec.pin)
+          s.put({ ...rec, pin: { delivered: false, peer: args.peer } });
+        pinned = rec.pin?.peer ?? args.peer;
       };
       return () => pinned === args.peer;
     });
-  if (canLockAcrossTabs()) {
+  if (canLockAcrossTabs())
     return navigator.locks.request(
       `${BANK_PAYMENT_OFFER_DETAILS_LOCK_KEY_PREFIX}.recipient.${args.offerId}`,
       reserve,
     );
-  }
   return (
     (await readBankPaymentOfferSpdRecord(args))?.singleTabRiskAccepted ===
       true && reserve()
   );
 };
 
-/** Records that a relay accepted the pinned payer's copy of the bank details. */
 export const markBankPaymentOfferBankDetailsDelivered = (args: {
   offerId: BankOfferId;
   peer: Pubkey;
 }): Promise<void> =>
-  inSpdStore("readwrite", (store) => {
-    const request = store.get(args.offerId);
-    request.onsuccess = () => {
-      const record = Option.getOrNull(decodeSpdRecord(request.result));
-      if (record?.pin?.peer === args.peer) {
-        store.put({ ...record, pin: { delivered: true, peer: args.peer } });
-      }
+  inSpdStore("readwrite", (s) => {
+    const req = s.get(args.offerId);
+    req.onsuccess = () => {
+      const rec = Option.getOrNull(decodeSpd(req.result));
+      if (rec?.pin?.peer === args.peer)
+        s.put({ ...rec, pin: { delivered: true, peer: args.peer } });
     };
     return () => undefined;
   });
@@ -255,74 +169,15 @@ export const markBankPaymentOfferBankDetailsDelivered = (args: {
 export const forgetBankPaymentOfferSpdPayloads = async (
   offerIds: readonly BankOfferId[],
 ): Promise<void> => {
-  if (offerIds.length === 0) return;
-  await inSpdStore("readwrite", (store) => {
-    for (const offerId of offerIds) store.delete(offerId);
-    return () => undefined;
-  });
+  if (offerIds.length > 0)
+    await inSpdStore("readwrite", (s) => {
+      for (const id of offerIds) s.delete(id);
+      return () => undefined;
+    });
 };
 
-const staggerKey = (offerId: BankOfferId): string =>
-  `${STAGGER_KEY_PREFIX}.${encodeURIComponent(offerId)}`;
-
-const readStaggerRecordByKey = (
-  key: string,
-): BankPaymentOfferStaggerRecord | null =>
-  safeLocalStorageGetJson(
-    key,
-    Schema.NullOr(BankPaymentOfferStaggerRecord),
-    null,
-  );
-
-export const forgetBankPaymentOfferStaggerQueue = (
-  offerId: BankOfferId,
-): void => {
-  safeLocalStorageRemove(staggerKey(offerId));
-};
-
-export const rememberBankPaymentOfferStaggerQueue = (
-  record: BankPaymentOfferStaggerRecord,
-): void => {
-  if (record.pending.length === 0) return;
-  safeLocalStorageSetJson(staggerKey(record.offerId), record);
-};
-
-export const readBankPaymentOfferStaggerRecords = (
-  ownerPubkey: Pubkey,
-): BankPaymentOfferStaggerRecord[] => {
-  const records: BankPaymentOfferStaggerRecord[] = [];
-  const nowSec = nowSeconds();
-  for (const key of safeLocalStorageKeys()) {
-    if (!key.startsWith(`${STAGGER_KEY_PREFIX}.`)) continue;
-    const record = readStaggerRecordByKey(key);
-    if (!record || isBankPaymentOfferStaggerRecordExpired(record, nowSec)) {
-      safeLocalStorageRemove(key);
-      continue;
-    }
-    if (record.ownerPubkey === ownerPubkey) records.push(record);
-  }
-  return records;
-};
-
-export const removeBankPaymentOfferStaggerRecipients = (
-  offerId: BankOfferId,
-  peers: readonly Pubkey[],
-): void => {
-  const record = readStaggerRecordByKey(staggerKey(offerId));
-  if (!record) return;
-
-  const pending = record.pending.filter(
-    (recipient) => !peers.includes(recipient.peer),
-  );
-  if (pending.length === 0) {
-    forgetBankPaymentOfferStaggerQueue(offerId);
-    return;
-  }
-  rememberBankPaymentOfferStaggerQueue({ ...record, pending });
-};
-
-/** The browser's offer storage: IndexedDB for the bank QR, localStorage for the stagger queue, sessionStorage for minimized offers. */
 export const webBankPaymentOfferStorage: BankPaymentOfferStorage = {
+  ...makeStaggerStorage(localStorageKv),
   canLockAcrossTabs,
   withLeaseLock: withLocalStorageLeaseLock,
   rememberBankPaymentOfferSpdPayload,
@@ -331,10 +186,10 @@ export const webBankPaymentOfferStorage: BankPaymentOfferStorage = {
   reserveBankPaymentOfferBankDetails,
   markBankPaymentOfferBankDetailsDelivered,
   forgetBankPaymentOfferSpdPayloads,
-  readBankPaymentOfferStaggerRecords,
-  rememberBankPaymentOfferStaggerQueue,
-  forgetBankPaymentOfferStaggerQueue,
-  removeBankPaymentOfferStaggerRecipients,
-  isBankPaymentOfferMinimized,
-  setBankPaymentOfferMinimized,
+  isBankPaymentOfferMinimized: (c, o) =>
+    safeSessionStorageGet(minKey(c, o)) === "1",
+  setBankPaymentOfferMinimized: (c, o, min) =>
+    min
+      ? safeSessionStorageSet(minKey(c, o), "1")
+      : safeSessionStorageRemove(minKey(c, o)),
 };

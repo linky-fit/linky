@@ -1,7 +1,7 @@
-const stripUrlPayload = (value: string): string => {
+const stripUrl = (v: string) => {
   try {
-    const url = new URL(value);
-    return `${url.origin}${url.pathname}`;
+    const u = new URL(v);
+    return `${u.origin}${u.pathname}`;
   } catch {
     return "[redacted URL]";
   }
@@ -9,16 +9,14 @@ const stripUrlPayload = (value: string): string => {
 
 export const redactDiagnosticText = (value: string): string =>
   value
-    .replace(/https?:\/\/[^\s)]+/gi, stripUrlPayload)
-    .replace(/(?:%[0-9a-f]{2})+/gi, (encoded) => {
+    .replace(/https?:\/\/[^\s)]+/gi, stripUrl)
+    .replace(/(?:%[0-9a-f]{2})+/gi, (e) => {
       try {
-        return decodeURIComponent(encoded);
+        return decodeURIComponent(e);
       } catch {
         return "[redacted encoded value]";
       }
     })
-    // Seed input can be incomplete or have a bad checksum. Redact long word
-    // sequences without requiring a valid mnemonic or loading a wordlist.
     .replace(
       /\b(?:[a-z]+(?:[\s,;+"']|\\[nrt"])+){11,}[a-z]+\b/gi,
       "[redacted recovery phrase]",
@@ -33,27 +31,88 @@ export const redactDiagnosticText = (value: string): string =>
 export const stringifyDiagnosticValue = (value: unknown): string =>
   JSON.stringify(
     value,
-    (_key, item: unknown) => {
+    (_k, item: unknown) => {
       if (typeof item === "string") return redactDiagnosticText(item);
       if (
         Array.isArray(item) &&
         item.length >= 12 &&
         item.every(
-          (word: unknown) =>
-            typeof word === "string" && /^[a-z]+$/i.test(word.trim()),
+          (w: unknown) => typeof w === "string" && /^[a-z]+$/i.test(w.trim()),
         )
-      ) {
+      )
         return "[redacted recovery phrase]";
-      }
-      if (item !== null && typeof item === "object" && !Array.isArray(item)) {
-        const entries = Object.entries(item);
-        if (entries.some(([key]) => redactDiagnosticText(key) !== key)) {
+      if (item && typeof item === "object" && !Array.isArray(item)) {
+        const es = Object.entries(item);
+        if (es.some(([k]) => redactDiagnosticText(k) !== k))
           return Object.fromEntries(
-            entries.map(([key, field]) => [redactDiagnosticText(key), field]),
+            es.map(([k, v]) => [redactDiagnosticText(k), v]),
           );
-        }
       }
       return item;
     },
     2,
   ) ?? "null";
+
+export const readDiagnosticAttempt = (key: string): unknown => {
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (raw === null) return null;
+    const clean = stringifyDiagnosticValue(JSON.parse(raw));
+    sessionStorage.setItem(key, clean);
+    return JSON.parse(clean);
+  } catch {
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      // ignore
+    }
+    return null;
+  }
+};
+
+export const collectBootEnvironment = () => ({
+  displayModeStandalone:
+    typeof matchMedia === "function" &&
+    matchMedia("(display-mode: standalone)").matches,
+  documentVisibility: document.visibilityState,
+  features: {
+    broadcastChannel: typeof BroadcastChannel !== "undefined",
+    cacheStorage: typeof caches !== "undefined",
+    indexedDb: typeof indexedDB !== "undefined",
+    locks: Boolean(navigator.locks),
+    opfs: typeof navigator.storage?.getDirectory === "function",
+    serviceWorker: "serviceWorker" in navigator,
+    worker: typeof Worker !== "undefined",
+  },
+  language: redactDiagnosticText(navigator.language),
+  online: typeof navigator.onLine === "boolean" ? navigator.onLine : null,
+  page: {
+    origin: location.origin,
+    pathname: redactDiagnosticText(location.pathname),
+  },
+  screen: {
+    devicePixelRatio,
+    height: screen.height,
+    viewportHeight: innerHeight,
+    viewportWidth: innerWidth,
+    width: screen.width,
+  },
+  secureContext: typeof isSecureContext === "boolean" ? isSecureContext : null,
+  userAgent: redactDiagnosticText(navigator.userAgent),
+});
+
+export const downloadDiagnosticJson = (report: unknown): void => {
+  const url = URL.createObjectURL(
+    new Blob([stringifyDiagnosticValue(report)], {
+      type: "application/json;charset=utf-8",
+    }),
+  );
+  const a = Object.assign(document.createElement("a"), {
+    href: url,
+    download: `linky-boot-diagnostics-${new Date().toISOString().replace(/[:.]/g, "-")}.json`,
+  });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  globalThis.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+};
