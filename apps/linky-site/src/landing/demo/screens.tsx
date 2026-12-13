@@ -9,6 +9,8 @@ import { ContactBlockScreen } from "./contactBlock";
 import { ContactsScreen, WalletScreen } from "./home";
 import { LightningConfirmScreen } from "./lightningConfirm";
 import { MessageActionsScreen } from "./messageActions";
+import { MessageHoldScreen } from "./messageHold";
+import { NfcProfileScreen } from "./nfcProfile";
 import { OnchainSendScreen } from "./onchainSend";
 import { ProfileOpenScreen, ProfileShareScreen } from "./profileShare";
 import { ProxyOfferScreen } from "./proxy";
@@ -29,6 +31,8 @@ const demoScreens: Record<Screen, ComponentType> = {
   "lightning-confirm": LightningConfirmScreen,
   listings: ListingsScreen,
   "message-actions": MessageActionsScreen,
+  "message-hold": MessageHoldScreen,
+  "nfc-profile": NfcProfileScreen,
   "onchain-send": OnchainSendScreen,
   wallet: WalletScreen,
   "profile-open": ProfileOpenScreen,
