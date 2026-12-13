@@ -1130,6 +1130,9 @@ export const en = {
   cashuAccepting: "Accepting token…",
   cashuAccepted: "Token accepted.",
   cashuAcceptFailed: "Failed to accept token",
+  cashuCheckingOtherDevices: "Checking your other devices…",
+  cashuAlreadySpent:
+    "This token was already redeemed. If one of your devices received it, it will show up here after syncing.",
   npubCashClaimUnsaved:
     "This device could not save a payment to your lightning address. Copy its token to keep it.",
   cashuReceiveDeferred:

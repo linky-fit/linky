@@ -1,0 +1,143 @@
+/**
+ * Two devices of one wallet receive the same token.
+ *
+ * The mint lets one of them swap it. The other is told the token is spent,
+ * waits briefly for the first device's receive to sync, and then shows the
+ * success check instead of an error. A token somebody else redeemed gets a
+ * neutral notice and no success.
+ *
+ * Needs the docker stack up — see playwright.config.ts.
+ */
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import {
+  MOBILE_VIEWPORT,
+  readBalanceSat,
+  setBaseStorage,
+  waitForNetworkReady,
+} from "./helpers/appState";
+import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
+import {
+  createSeedIdentity,
+  setSeedLoginStorage,
+  type SeedIdentity,
+} from "./helpers/identity";
+import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
+import { openRoute } from "./helpers/routes";
+import {
+  holdEvoluRelay,
+  startDelayableEvoluRelay,
+  type DelayableEvoluRelay,
+} from "./helpers/evoluRelay";
+import { shown } from "./helpers/targets";
+import {
+  claimExternally,
+  fundToken,
+} from "../../../packages/linkshu/tests/integration/helpers";
+
+const TOKEN_SAT = 21;
+
+const openDevice = async (
+  browser: Browser,
+  identity: SeedIdentity,
+  label: string,
+  relay?: DelayableEvoluRelay,
+) => {
+  const context = await browser.newContext({
+    serviceWorkers: "block",
+    viewport: { ...MOBILE_VIEWPORT },
+  });
+  const page = await context.newPage();
+  const errors = watchAppErrors(page, label);
+  await setBaseStorage(page);
+  if (relay) await holdEvoluRelay(page, relay);
+  await setSeedLoginStorage(page, identity);
+  await stubFiatRates(page);
+  await stubThirdPartyAssets(page);
+  await page.goto("/#wallet");
+  await waitForNetworkReady(page);
+  await expect.poll(() => readBalanceSat(page)).toBe(0);
+  return { context, page, errors };
+};
+
+const receivedBanner = (page: Page) =>
+  shown(page.getByText("Received", { exact: true }));
+
+const balanceOf = async (page: Page) => {
+  await openRoute(page, "wallet");
+  return readBalanceSat(page);
+};
+
+const pasteToken = async (page: Page, token: string) => {
+  await openRoute(page, "wallet/token/new");
+  await shown(page.locator("textarea")).fill(token);
+};
+
+test("a token another device of the wallet received first ends in the success check, one somebody else redeemed in a neutral notice", async ({
+  browser,
+}, testInfo) => {
+  const identity = await createSeedIdentity();
+  const winner = await openDevice(browser, identity, "winner");
+  const relay = await startDelayableEvoluRelay();
+  const loser = await openDevice(browser, identity, "loser", relay);
+  const failure = shown(loser.page.getByText("Failed to accept token"));
+
+  try {
+    const received =
+      await test.step("the first device receives the token while the second has not synced", async () => {
+        const token = await fundToken(TOKEN_SAT);
+        relay.hold();
+        await pasteToken(winner.page, token);
+        await expect.poll(() => balanceOf(winner.page)).toBeGreaterThan(0);
+        expect(await readBalanceSat(loser.page)).toBe(0);
+        return { token, amount: await readBalanceSat(winner.page) };
+      });
+
+    await test.step("the second device waits for the sync and confirms without an error", async () => {
+      await pasteToken(loser.page, received.token);
+      await expect(
+        shown(loser.page.getByText("Checking your other devices…")),
+      ).toBeVisible();
+      await testInfo.attach("checking", {
+        body: await loser.page.screenshot(),
+        contentType: "image/png",
+      });
+      relay.release();
+      await expect(receivedBanner(loser.page)).toBeVisible();
+      await testInfo.attach("confirmed", {
+        body: await loser.page.screenshot(),
+        contentType: "image/png",
+      });
+      await expect(failure).toHaveCount(0);
+      await expect.poll(() => balanceOf(loser.page)).toBe(received.amount);
+      expect(await readBalanceSat(winner.page)).toBe(received.amount);
+    });
+
+    await test.step("a token redeemed outside the wallet gets a neutral notice and no success", async () => {
+      const token = await fundToken(TOKEN_SAT);
+      await claimExternally(token);
+      await pasteToken(loser.page, token);
+      await expect(
+        shown(loser.page.getByText("Checking your other devices…")),
+      ).toBeVisible();
+      await expect(
+        shown(loser.page.getByText("This token was already redeemed.")),
+      ).toBeVisible();
+      await testInfo.attach("unconfirmed", {
+        body: await loser.page.screenshot(),
+        contentType: "image/png",
+      });
+      await expect(receivedBanner(loser.page)).toHaveCount(0);
+      await expect(failure).toHaveCount(0);
+      expect(await balanceOf(loser.page)).toBe(received.amount);
+    });
+
+    for (const device of [winner, loser]) {
+      await expectNoBootErrorPanel(device.page);
+      device.errors.assertClean();
+    }
+  } finally {
+    await winner.context.close();
+    await loser.context.close();
+    await relay.close();
+  }
+});
