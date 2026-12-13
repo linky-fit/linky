@@ -28,10 +28,18 @@ public class LinkySharingModule: Module {
       for person in previous?.contacts ?? [] where !ids.contains(person.id) {
         INInteraction.delete(with: person.id, completion: nil)
       }
+      // Seed once on upgrade or opt-in. Live sends and notifications donate subsequent interactions.
+      if previous?.recent == nil || previous?.owner != current.owner {
+        for message in current.recent ?? [] {
+          guard let person = current.contacts.first(where: { $0.id == message.id }) else { continue }
+          Task { try? await person.donate(avatar: person.avatar(), message: message) }
+        }
+      }
     }
-    Function("sent") { (pubkey: String) in
-      guard let context = ShareContext.read(), context.enabled else { return }
-      context.contacts.first { $0.pubkey == pubkey }?.donate()
+    AsyncFunction("sent") { (pubkey: String) async throws in
+      guard let context = ShareContext.read(), context.enabled,
+        let person = context.contacts.first(where: { $0.pubkey == pubkey }) else { return }
+      try await person.donate(avatar: person.avatar())
     }
   }
 }

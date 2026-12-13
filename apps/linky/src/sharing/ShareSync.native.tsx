@@ -15,7 +15,7 @@ import {
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
+import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useEffect, useMemo, useRef } from "react";
 import { Platform } from "react-native";
 import { deviceSaltAtom } from "../navigation/deviceSalt";
@@ -23,12 +23,18 @@ import { appConfig, blossomServer } from "../platform/config";
 import { useAppActive } from "../shell/useAppActive";
 import { reportSuggestionFailure, sharing } from "./native.native";
 import { shareSuggestionsAtom } from "./preferences";
-import { shareRecipients, suggestionsFor } from "./recipients";
+import {
+  iosRecipients,
+  recentInteractions,
+  shareRecipients,
+  suggestionsFor,
+} from "./recipients";
 import { IncomingShare } from "./IncomingShare";
 
 export function ShareSync() {
   const owner = useAtomValue(currentPubkeyAtom);
   const contacts = useAtomValue(contactsAtom);
+  const pictures = useNostrPictureByNpub();
   const loaded = useAtomValue(contactsLoadedAtom);
   const messagesLoaded = useAtomValue(messagesLoadedAtom);
   const latest = useAtomValue(
@@ -61,7 +67,7 @@ export function ShareSync() {
     });
   }, [recipients, enabled, active, loaded, messagesLoaded, owner]);
   const context =
-    Platform.OS === "ios" && loaded && owner
+    Platform.OS === "ios" && loaded && owner && (!enabled || messagesLoaded)
       ? JSON.stringify({
           owner,
           relays,
@@ -71,12 +77,10 @@ export function ShareSync() {
             appConfig.nostrRelays.allowInsecureLocalhostRelays,
           blossom: blossomServer.url,
           proxy: blossomServer.proxyUrl(),
-          contacts: recipients.map(({ id, name, npub, pubkey }) => ({
-            id,
-            name,
-            detail: formatShortNpub(npub),
-            pubkey,
-          })),
+          contacts: iosRecipients(recipients, pictures),
+          recent: enabled
+            ? recentInteractions(recipients, latest, nowSeconds())
+            : undefined,
           labels: {
             send: t("send"),
             cancel: t("cancel"),

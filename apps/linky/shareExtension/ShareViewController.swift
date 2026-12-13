@@ -56,6 +56,30 @@ private struct Attachment: Identifiable {
   }
 }
 
+private struct RecipientAvatar: View {
+  let person: Recipient
+  @State private var image: UIImage?
+
+  var body: some View {
+    Group {
+      if let image {
+        Image(uiImage: image).resizable().scaledToFill()
+      } else {
+        Text(String(person.name.prefix(1)).uppercased()).font(.headline).foregroundStyle(.teal)
+      }
+    }
+    .frame(width: 40, height: 40)
+    .background(.teal.opacity(0.13))
+    .clipShape(Circle())
+    .accessibilityHidden(true)
+    .task(id: person.id) {
+      image = person.cachedAvatar
+      let loaded = await person.avatar()
+      if !Task.isCancelled { image = loaded }
+    }
+  }
+}
+
 private struct ShareView: View {
   let request: NSExtensionContext
   @State private var context = ShareContext.read()
@@ -142,12 +166,8 @@ private struct ShareView: View {
 
   private func row(_ person: Recipient) -> some View {
     HStack(spacing: 12) {
-      Text(String(person.name.prefix(1)).uppercased()).font(.headline).foregroundStyle(.teal)
-        .frame(width: 40, height: 40).background(.teal.opacity(0.13), in: Circle())
-      VStack(alignment: .leading) {
-        Text(person.name).foregroundStyle(.primary)
-        Text(person.detail).font(.caption).foregroundStyle(.secondary)
-      }
+      RecipientAvatar(person: person)
+      Text(person.name).foregroundStyle(.primary)
     }
   }
 
@@ -186,7 +206,7 @@ private struct ShareView: View {
       let session = sender ?? ShareSender(owner: owner)
       sender = session
       try await session.send(owner: owner, to: person.pubkey, text: text, files: files)
-      if let current = ShareContext.read(), current.enabled, current.contacts.contains(where: { $0.id == person.id }) { person.donate() }
+      if latest.enabled { try? await person.donate(avatar: person.cachedAvatar) }
       request.completeRequest(returningItems: nil)
     } catch { failed = true }
   }
@@ -242,6 +262,7 @@ private final class ReceiptWriter: NSObject, WKScriptMessageHandlerWithReply {
       installed = true
     }
     input.removeValue(forKey: "contacts")
+    input.removeValue(forKey: "recent")
     input["to"] = to
     input["text"] = text
     input["nsec"] = nsec

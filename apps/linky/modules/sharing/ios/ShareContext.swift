@@ -1,30 +1,82 @@
 import Foundation
 import Intents
 import Security
+import UIKit
 
 struct Recipient: Decodable, Identifiable {
-  let id, pubkey, name, detail: String
+  let id, pubkey, name: String
+  let picture: String?
 
-  func donate() {
+  private static let avatars: NSCache<NSString, UIImage> = {
+    let cache = NSCache<NSString, UIImage>()
+    cache.totalCostLimit = 8 * 1024 * 1024
+    return cache
+  }()
+
+  var cachedAvatar: UIImage? {
+    picture.flatMap { Self.avatars.object(forKey: $0 as NSString) }
+  }
+
+  func avatar() async -> UIImage? {
+    if let cachedAvatar { return cachedAvatar }
+    guard let picture, let url = URL(string: picture) else { return nil }
+    if picture.hasPrefix("data:image/"), let data = try? Data(contentsOf: url) {
+      return thumbnail(CGImageSourceCreateWithData(data as CFData, nil), key: picture)
+    }
+    guard url.scheme == "https" else { return nil }
+    let request = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 4)
+    guard let (file, response) = try? await URLSession.shared.download(for: request) else { return nil }
+    defer { try? FileManager.default.removeItem(at: file) }
+    guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else { return nil }
+    return thumbnail(CGImageSourceCreateWithURL(file as CFURL, nil), key: picture)
+  }
+
+  private func thumbnail(_ source: CGImageSource?, key: String) -> UIImage? {
+    let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 360]
+    guard let source, let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    else { return nil }
+    let image = UIImage(cgImage: thumbnail)
+    Self.avatars.setObject(image, forKey: key as NSString, cost: thumbnail.bytesPerRow * thumbnail.height)
+    return image
+  }
+
+  func donate(avatar: UIImage?, message: ShareContext.RecentMessage? = nil) async throws {
+    let image = avatar?.pngData().map { INImage(imageData: $0) }
+    guard let current = ShareContext.read(), current.enabled,
+      current.contacts.contains(where: { $0.id == id }) else { return }
     let person = INPerson(personHandle: INPersonHandle(value: id, type: .unknown),
-      nameComponents: nil, displayName: name, image: nil, contactIdentifier: nil, customIdentifier: id)
-    let intent = INSendMessageIntent(recipients: [person], outgoingMessageType: .outgoingMessageText,
-      content: nil, speakableGroupName: nil, conversationIdentifier: id, serviceName: nil,
-      sender: nil, attachments: nil)
+      nameComponents: nil, displayName: name, image: image, contactIdentifier: nil, customIdentifier: id)
+    let incoming = message?.incoming == true
+    let intent = INSendMessageIntent(recipients: incoming ? nil : [person], outgoingMessageType: .outgoingMessageText,
+      content: nil, speakableGroupName: INSpeakableString(spokenPhrase: name), conversationIdentifier: id, serviceName: nil,
+      sender: incoming ? person : nil, attachments: nil)
+    if let image { intent.setImage(image, forParameterNamed: \.speakableGroupName) }
     let interaction = INInteraction(intent: intent, response: nil)
-    interaction.direction = .outgoing
+    interaction.direction = incoming ? .incoming : .outgoing
     interaction.groupIdentifier = id
-    interaction.donate(completion: nil)
+    if let message {
+      interaction.identifier = "\(id):\(message.at)"
+      interaction.dateInterval = DateInterval(start: Date(timeIntervalSince1970: message.at), duration: 0)
+    }
+    try await interaction.donate()
   }
 }
 
 struct ShareContext: Decodable {
+  struct RecentMessage: Decodable {
+    let id: String
+    let at: TimeInterval
+    let incoming: Bool
+  }
+
   struct Labels: Decodable {
     let send, cancel, failed, search, empty, message, change, unsupported: String
   }
 
   let owner: String
   let contacts: [Recipient]
+  let recent: [RecentMessage]?
   let enabled: Bool
   let labels: Labels
 
