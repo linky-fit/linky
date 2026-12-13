@@ -15,6 +15,7 @@ import {
   StoredProof,
   UnixSeconds,
 } from "@linky-fit/linkshu";
+import type { TokenText } from "@linky-fit/linkshu";
 import type {
   NewOperation,
   NewProof,
@@ -23,7 +24,7 @@ import type {
   ProofPatch,
   ProofStoreService,
 } from "@linky-fit/linkshu";
-import { Clock, Effect, Layer, Schema } from "effect";
+import { Clock, Duration, Effect, Layer, Option, Schema } from "effect";
 import type { Patch, RowWrite, WriteRow } from "../core";
 import { oldestPerValue } from "../core/ShardDb";
 import {
@@ -296,6 +297,15 @@ export interface WalletRepository {
     operationIds: ReadonlyArray<OperationId>,
     listener: () => void,
   ) => () => void;
+  /**
+   * Waits up to `timeout` for a receive of exactly this token text to record
+   * its success in this wallet, on this device or synced from another. A
+   * receive that failed, was dismissed or is still pending never counts.
+   */
+  readonly awaitReceived: (
+    tokenText: TokenText,
+    timeout: Duration.Input,
+  ) => Effect.Effect<boolean>;
 }
 
 /** A proof whose merged state is not spent has a live copy in one of these states. */
@@ -479,9 +489,44 @@ export const makeWalletRepository = (store: LinkyStore): WalletRepository => {
     ),
   };
 
+  const awaitReceived: WalletRepository["awaitReceived"] = (
+    tokenText,
+    timeout,
+  ) => {
+    // The marker may sit in a tombstoned copy, as in `loadAll`.
+    const filter = {
+      table: "cashuOperation",
+      column: "tokenText",
+      values: [tokenText],
+      matchTombstones: true,
+    } as const;
+    const isReceived = Effect.map(
+      store.copiesWhere(
+        "cashu",
+        filter.table,
+        filter.column,
+        filter.values,
+        filter,
+      ),
+      (copies) => copies.some(received),
+    );
+    return Effect.callback<true>((resume) => {
+      const check = () =>
+        Effect.runFork(
+          Effect.map(isReceived, (done) => {
+            if (done) resume(Effect.succeed(true));
+          }),
+        );
+      const unsubscribe = store.subscribeWhere("cashu", filter, check);
+      check();
+      return Effect.sync(unsubscribe);
+    }).pipe(Effect.timeoutOption(timeout), Effect.map(Option.isSome));
+  };
+
   return {
     proofs,
     operations,
+    awaitReceived,
     proofStore: Layer.succeed(ProofStore, proofs),
     operationStore: Layer.succeed(OperationStore, operations),
     allProofs: Effect.map(store.copies("cashu", "cashuProof"), (copies) =>

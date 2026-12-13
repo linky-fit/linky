@@ -6,7 +6,9 @@ import type {
 import { Result } from "effect";
 import React from "react";
 import type { RunQueuedTask } from "../../state/wallet/opQueue";
-import { parseTokenText } from "@linky-fit/linkshu";
+import { extractTokenText, parseTokenText } from "@linky-fit/linkshu";
+import type { TokenText } from "@linky-fit/linkshu";
+import { reportAppLog } from "../../inspector/appLog";
 import type { DisplayAmountParts } from "../../utils/displayAmounts";
 import { getUnknownErrorMessage } from "../../utils/unknown";
 import type { LoggedPaymentEventParams } from "../../types/appTypes";
@@ -51,8 +53,16 @@ export interface SaveCashuFromTextOptions {
 /** Where a saved token can take the user. */
 export type SaveCashuDestination = "cashuTokens" | "wallet";
 
+/** How long a receive the mint reports spent waits for another device's receive of the token to sync. */
+export const SPENT_TOKEN_CONFIRMATION_MS = 3000;
+
 export interface UseSaveCashuFromTextParams {
   allowTestMints: boolean;
+  /** Whether a receive of exactly this text recorded its success in this wallet within `timeoutMs`. */
+  awaitCashuTokenReceived: (
+    tokenText: TokenText,
+    timeoutMs: number,
+  ) => Promise<boolean>;
   /** Names the sender on the paid overlay when the token came from a saved contact. */
   findContact?: (contactId: string) => PaidOverlayContact | null;
   formatDisplayedAmountParts: (amountSat: number) => DisplayAmountParts;
@@ -82,6 +92,7 @@ export interface UseSaveCashuFromTextParams {
  */
 export const useSaveCashuFromText = ({
   allowTestMints,
+  awaitCashuTokenReceived,
   findContact,
   formatDisplayedAmountParts,
   isCashuTokenStored,
@@ -99,6 +110,7 @@ export const useSaveCashuFromText = ({
   t,
   touchMintInfo,
 }: UseSaveCashuFromTextParams) => {
+  const latestUserReceiveRef = React.useRef<object | null>(null);
   return React.useCallback(
     async (tokenText: string, options?: SaveCashuFromTextOptions) => {
       const navigateAfterSave = (options?: SaveCashuFromTextOptions): void => {
@@ -112,6 +124,8 @@ export const useSaveCashuFromText = ({
       const report = (status: string): void => {
         if (!automatic) setStatus(status);
       };
+      const userReceive = {};
+      if (!automatic) latestUserReceiveRef.current = userReceive;
       const tokenRaw = tokenText.trim();
       if (!tokenRaw) {
         report(t("pasteEmpty"));
@@ -155,7 +169,7 @@ export const useSaveCashuFromText = ({
         if (!automatic) setCashuDraft((draft) => draft || tokenRaw);
       };
 
-      await runQueued(async () => {
+      const spentElsewhere = await runQueued(async () => {
         try {
           const outcome = await receiveCashuToken(tokenRaw, { automatic });
 
@@ -178,6 +192,7 @@ export const useSaveCashuFromText = ({
               report(t("cashuReceiveDeferred"));
               return;
             }
+            if (error._tag === "TokenAlreadySpent" && !automatic) return true;
             if (!isTerminal) restoreDraftForRetry();
             const message = describeTaggedCashuError(error) ?? error._tag;
             report(`${t("cashuAcceptFailed")}: ${message}`);
@@ -244,10 +259,48 @@ export const useSaveCashuFromText = ({
           restoreDraftForRetry();
           options?.onResolved?.("transient");
         }
+        return false;
+      });
+      if (!spentElsewhere) return;
+
+      // Outside the queue, so the wait holds back no other wallet work.
+      report(t("cashuCheckingOtherDevices"));
+      const stored = extractTokenText(tokenRaw);
+      const received =
+        stored !== null &&
+        (await awaitCashuTokenReceived(
+          stored,
+          SPENT_TOKEN_CONFIRMATION_MS,
+        ).catch(() => false));
+      reportAppLog({
+        tag: received
+          ? "receive.spentTokenReceivedElsewhere"
+          : "receive.spentTokenUnconfirmed",
+        summary: received
+          ? "A spent token was received by another device of this wallet"
+          : "No receive of a spent token synced in time",
+        payload: { waitedMs: SPENT_TOKEN_CONFIRMATION_MS },
+      });
+      // A receive the user started meanwhile owns the screen.
+      if (latestUserReceiveRef.current !== userReceive) return;
+      if (!received) {
+        report(t("cashuAlreadySpent"));
+        return;
+      }
+      // The receiving device wrote the history entry and the proofs; this one only confirms.
+      rememberCashuTokenKnown(tokenRaw);
+      showPaidOverlay(t("cashuAccepted"), {
+        direction: "in",
+        amountSat: null,
+        contact:
+          options?.contactId && findContact
+            ? findContact(options.contactId)
+            : null,
       });
     },
     [
       allowTestMints,
+      awaitCashuTokenReceived,
       findContact,
       formatDisplayedAmountParts,
       isCashuTokenStored,

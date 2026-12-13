@@ -2,6 +2,7 @@ import {
   KeysetId,
   NewOperation,
   NewProof,
+  TokenText,
   UnixSeconds,
 } from "@linky-fit/linkshu";
 import { Effect, Schema } from "effect";
@@ -142,6 +143,89 @@ describe("wallet repository", () => {
         expect(runNow(device.loadAll)).toMatchObject([
           { id, status: "done", error: null },
         ]);
+    });
+
+    describe("awaiting another device's receive", () => {
+      const tokenText = TokenText.make("cashuBreceive");
+      const lost = { status: "failed", error: "spent" } as const;
+      const awaitReceived = (
+        store: ReturnType<typeof linkyStore>["store"],
+        timeoutMs = 30,
+      ) =>
+        Effect.runPromise(
+          makeWalletRepository(store).awaitReceived(tokenText, timeoutMs),
+        );
+
+      const race = () => {
+        const first = linkyStore();
+        const second = linkyStore(first.appOwner);
+        const winner = makeWalletRepository(first.store).operations;
+        const loser = makeWalletRepository(second.store).operations;
+        const won = vi.spyOn(first.db, "mutate");
+        const { id } = runNow(winner.insert(receive));
+        const sync = () =>
+          runNow(second.db.mutate(won.mock.calls.flatMap(([batch]) => batch)));
+        return { second, winner, loser, id, sync };
+      };
+
+      it("confirms when the winning receive syncs during the wait, even after this device's failed swap", async () => {
+        const { second, winner, loser, id, sync } = race();
+        runNow(loser.insert(receive));
+        runNow(loser.update(id, lost));
+        runNow(winner.update(id, success));
+
+        const confirmed = awaitReceived(second.store, 5_000);
+        setTimeout(sync, 10);
+
+        expect(await confirmed).toBe(true);
+      });
+
+      it("confirms at once when the winning receive already synced", async () => {
+        const { second, winner, id, sync } = race();
+        runNow(winner.update(id, success));
+        sync();
+
+        expect(await awaitReceived(second.store, 5_000)).toBe(true);
+      });
+
+      it("times out when no device recorded a receive of the token", async () => {
+        const { second, loser, id } = race();
+        runNow(loser.insert(receive));
+        runNow(loser.update(id, lost));
+
+        expect(await awaitReceived(second.store)).toBe(false);
+      });
+
+      it("ignores a successful receive of a different token", async () => {
+        const { store } = linkyStore();
+        const { operations } = makeWalletRepository(store);
+        const other = runNow(
+          operations.insert(
+            new NewOperation({
+              ...receive,
+              tokenText: TokenText.make("cashuBother"),
+            }),
+          ),
+        );
+        runNow(operations.update(other.id, success));
+
+        expect(await awaitReceived(store)).toBe(false);
+      });
+
+      it("ignores a receive that was dismissed, and a send of the token", async () => {
+        const dismissed = linkyStore();
+        const { operations } = makeWalletRepository(dismissed.store);
+        const { id } = runNow(operations.insert(receive));
+        runNow(operations.update(id, lost));
+        runNow(operations.update(id, { status: "done" }));
+        expect(await awaitReceived(dismissed.store)).toBe(false);
+
+        const sent = linkyStore();
+        const sends = makeWalletRepository(sent.store).operations;
+        const send = runNow(sends.insert(operation("cashuBreceive")));
+        runNow(sends.update(send.id, { status: "done" }));
+        expect(await awaitReceived(sent.store)).toBe(false);
+      });
     });
 
     it("honors a success that syncs to a tombstoned copy after a failed retry", () => {

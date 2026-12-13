@@ -12,6 +12,7 @@ import {
   useAccountHydrated,
   useContactsRepository,
   useTransactionsRepository,
+  useWalletRepository,
 } from "@linky-fit/linky-core/react/useLinksync";
 import { useSaveNpubContact } from "@linky-fit/linky-core/react/contacts/useSaveNpubContact";
 import { useLatest } from "@linky-fit/linky-core/react/useLatest";
@@ -92,7 +93,8 @@ import { recurringSchedulerAtom } from "@linky-fit/linky-core/state/wallet/recur
 import { receiveTokenDraftAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
-import type { StoredProof, TokenTransfer } from "@linky-fit/linkshu";
+import type { StoredProof, TokenText, TokenTransfer } from "@linky-fit/linkshu";
+import { Effect } from "effect";
 import type { ContactId } from "@linky-fit/linksync";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useOpenChatId } from "../chat/openChat";
@@ -152,6 +154,7 @@ export function WalletSync() {
   const { runQueued, walletOpRunning } = useWalletOps();
   const routeKind = useCurrentRoute()?.kind ?? "";
   const transactions = useTransactionsRepository();
+  const walletRepository = useWalletRepository();
   const contactsRepository = useContactsRepository();
   const contacts = useAtomValue(contactsAtom);
   const localMessages = useAtomValue(localMessagesAtom);
@@ -307,8 +310,14 @@ export function WalletSync() {
       ),
     [contacts],
   );
+  const awaitCashuTokenReceived = useCallback(
+    (tokenText: TokenText, timeoutMs: number) =>
+      Effect.runPromise(walletRepository.awaitReceived(tokenText, timeoutMs)),
+    [walletRepository],
+  );
   const saveCashuFromText = useSaveCashuFromText({
     allowTestMints,
+    awaitCashuTokenReceived,
     findContact,
     formatDisplayedAmountParts,
     isCashuTokenStored,
