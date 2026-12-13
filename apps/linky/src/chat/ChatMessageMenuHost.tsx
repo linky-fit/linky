@@ -12,7 +12,7 @@ import {
   type RefObject,
 } from "react";
 import { useFocusEffect } from "expo-router";
-import { Keyboard } from "react-native";
+import { Keyboard, Platform } from "react-native";
 import { liftHaptic, selectionHaptic } from "../platform/haptics";
 import type { ChatCommands } from "./ChatComposerContainer";
 import { AttachmentActionsSource, MessageActionsSheet } from "./MessageActions";
@@ -76,6 +76,47 @@ export function ChatMessageMenuHost({
   readonly renderPreview: (viewModel: ChatMessageViewModel) => ReactElement;
   readonly children: ReactNode;
 }) {
+  return (
+    <MessageMenuHost
+      ref={ref}
+      lift={lift}
+      resolve={(id, fileActions) => {
+        const row = viewModels.find(({ message }) => message.id === id);
+        if (!row || isDeletedMessage(row.message)) return null;
+        return {
+          outgoing: row.message.direction === "out",
+          preview: () => renderPreview(row),
+          actions: messageActionsOf(row, commands, fileActions),
+          file: row.privateImageInfo,
+          rumorId: (row.message.rumorId ?? "").trim() || null,
+        };
+      }}
+    >
+      {children}
+    </MessageMenuHost>
+  );
+}
+
+export function MessageMenuHost({
+  ref,
+  lift,
+  resolve,
+  children,
+}: {
+  ref: Ref<ChatMessageMenuHandle>;
+  lift: MessageLift;
+  resolve: (
+    id: string,
+    fileActions: AttachmentActions | null,
+  ) => {
+    outgoing: boolean;
+    preview: () => ReactElement;
+    actions: MessageActionsProps;
+    file?: ChatMessageViewModel["privateImageInfo"];
+    rumorId?: string | null;
+  } | null;
+  children: ReactNode;
+}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState<OpenMenu | null>(null);
   const [fileActions, setFileActions] = useState<AttachmentActions | null>(
@@ -107,40 +148,38 @@ export function ChatMessageMenuHost({
   // A screen pushed over the conversation closes the menu, so it no longer takes Android back.
   useFocusEffect(useCallback(() => close, [close]));
 
-  const found = open
-    ? viewModels.find(({ message }) => message.id === open.messageId)
-    : undefined;
-  const viewModel =
-    found && !isDeletedMessage(found.message) ? found : undefined;
-  const actions =
-    viewModel && messageActionsOf(viewModel, commands, fileActions);
-  const file = viewModel?.privateImageInfo;
+  const selected = open && resolve(open.messageId, fileActions);
+  const actions = selected?.actions;
   return (
     <>
-      <MessageContextMenu
-        lift={lift}
-        menu={
-          open?.lifted && viewModel && actions
-            ? liftedMessageMenu(t, actions, {
-                liftKey: viewModel.message.id,
-                outgoing: viewModel.message.direction === "out",
-                preview: renderPreview(viewModel),
-                onOpenCatalog: openCatalog,
-              })
-            : null
-        }
-        closeLabel={t("close")}
-        onLift={onLift}
-        onHover={selectionHaptic}
-        onClose={close}
-      >
-        {children}
-      </MessageContextMenu>
-      {viewModel && file ? (
+      {Platform.OS === "web" ? (
+        children
+      ) : (
+        <MessageContextMenu
+          lift={lift}
+          menu={
+            open?.lifted && selected && actions
+              ? liftedMessageMenu(t, actions, {
+                  liftKey: open.messageId,
+                  outgoing: selected.outgoing,
+                  preview: selected.preview(),
+                  onOpenCatalog: openCatalog,
+                })
+              : null
+          }
+          closeLabel={t("close")}
+          onLift={onLift}
+          onHover={selectionHaptic}
+          onClose={close}
+        >
+          {children}
+        </MessageContextMenu>
+      )}
+      {open && selected?.file ? (
         <AttachmentActionsSource
-          key={viewModel.message.id}
-          payload={file}
-          rumorId={(viewModel.message.rumorId ?? "").trim() || null}
+          key={open.messageId}
+          payload={selected.file}
+          rumorId={selected.rumorId ?? null}
           onReady={setFileActions}
         />
       ) : null}

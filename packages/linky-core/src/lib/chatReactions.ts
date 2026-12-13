@@ -1,14 +1,19 @@
 import type { ChatReactionChip, LocalNostrReaction } from "../types/appTypes";
 import { trimString } from "../utils/validation";
 
+type Reaction = Pick<
+  LocalNostrReaction,
+  "reactorPubkey" | "emoji" | "createdAtSec"
+>;
+
 export const aggregateReactions = (
-  reactions: readonly LocalNostrReaction[],
+  reactions: readonly Reaction[],
   ownPubkey: string | null,
 ): ChatReactionChip[] => {
   const own = trimString(ownPubkey);
 
   // One reaction per user: keep only the latest reaction per reactor
-  const latestByUser = new Map<string, LocalNostrReaction>();
+  const latestByUser = new Map<string, Reaction>();
   for (const reaction of reactions) {
     const reactor = trimString(reaction.reactorPubkey);
     if (!reactor) continue;

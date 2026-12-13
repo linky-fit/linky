@@ -240,7 +240,11 @@ export const LinkySchema = {
     // JSON array of sorted, distinct pubkeys including the author.
     members: NonEmptyString,
     author: NonEmptyString100,
-    text: NonEmptyString,
+    text: nullOr(NonEmptyString),
+    replyTo: nullOr(NonEmptyString100),
+    root: nullOr(NonEmptyString100),
+    // A group action has no text, so older readers skip it.
+    action: nullOr(NonEmptyString),
     subject: nullOr(NonEmptyString),
     sentAtSec: PositiveInt,
   },

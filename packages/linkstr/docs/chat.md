@@ -41,13 +41,17 @@ For a message that must survive going offline, enqueue `{ _tag: "chat.text", dra
 
 ## Private group text
 
-Use `Chat.sendGroupMessage` with a `GroupMessageDraft` for two to `MAX_GROUP_RECIPIENTS` (nine) distinct peers. Leave yourself out. Supply a fresh `clientId` and the current `sentAt` once per message. Include `subject` to set the group title. This is a direct operation with no outbox or push marker.
+Use `Chat.sendGroupMessage` with a `GroupMessageDraft` for two to `MAX_GROUP_RECIPIENTS` (nine) distinct peers. Leave yourself out. Supply a fresh `clientId` and the current `sentAt` once per message. Include `subject` to set the group title. Set `replyTo` to the original message id and pass its `root` for nested replies. This is a direct operation with no outbox or push marker.
 
 The NIP-17 kind 14 rumor carries the text, one `p` tag per peer in public key order, a `client` tag and the optional `subject`. Every member including you gets a separate NIP-59 gift wrap of that same rumor. Each copy goes only to that member's first three distinct usable DM relays from their newest verified kind 10050 list. Discovery uses a separate query per member on the configured read relays. A loopback `ws://` address must also be a configured read relay.
 
 Check `GroupMessageReceipt.failed` even when the call completes. It names every requested copy without relay acceptance, possibly yours. A nonempty `missingRelays` identifies members without a usable list and means nothing was published. Ask those members to publish a list visible to your read relays. To retry, pass the same draft with `retryOnly` set to the failed keys. Other keys outside the group are ignored. The rumor id stays the same across retries. Discovery failures (`NoReadRelaysConfigured`, `AllRelaysUnreachable`) also precede publication. A draft including yourself as a peer or selecting no members to retry fails with `InvalidGroupRecipients`.
 
-Both incoming text and your own echo arrive as `GroupMessageReceived`. Compare `from` with your public key and deduplicate by `messageId`. Group by `members`, the sorted set of the author and all `p` tags. A different set starts a separate history. Use the newest message carrying a subject for the title, even when events arrive out of order. Group text stays plain text, including token-shaped content. Groups over ten members, malformed or misaddressed groups, group edits, attachments, deletions and reactions are dropped.
+Pass a `GroupActionDraft` to the same method to change a message. Use the same recipients and a fresh client id. An edit carries replacement text and the original id in `edited_from` (kind 14). A reaction carries the emoji, the message id in `e` and `k` of 14 (kind 7). To delete your message, send kind 5 with the same target and `k`. To retract a reaction, target its reaction id instead and omit `k`. All four actions use the same per-member delivery and retry rules as text.
+
+Incoming messages, actions and your own echoes arrive as `GroupMessageReceived`. Inspect `action` first. When present, it describes a change and `text` is empty. Keep the change until its target arrives. Resolve every target within the same participant set and allow only the original author to edit, delete or retract. Keep replies and reactions attached to the original message id.
+
+Compare `from` with your public key and deduplicate by `messageId`. Group by `members`, the sorted set of the author and all `p` tags. A different set starts a separate history. Use the newest message carrying a subject for the title, even when events arrive out of order. Group text stays plain text, including token-shaped content. Groups over ten members, malformed or misaddressed groups and group attachments are dropped.
 
 ## Sending
 
@@ -154,7 +158,7 @@ export const chatHandler =
 
 What to do with `OwnChatMessageConfirmed` is your storage policy: match a pending row by `clientId`, then by `messageId`; an echo that matches nothing is a message sent from another of your devices, which a consumer without shared storage must insert. A deletion only names a rumor id: look the message up within the conversation with `from` (or `to`), so a peer can never delete a message of another conversation.
 
-Drop reasons this codec adds ([the full table](./inbox.md#authentication-and-drop-reasons)): `invalid-message` (missing or invalid participant, or more than ten members), `invalid-image` (a kind 15 missing or malforming a required tag), `invalid-edit` (malformed `edited_from` or group edit), `invalid-deletion` (a deletion whose `e` tag is not a rumor id), `empty-message`, `nested-payload` (the content is itself a NIP-44 ciphertext for you).
+Drop reasons this codec adds ([the full table](./inbox.md#authentication-and-drop-reasons)): `invalid-message` (missing or invalid participant, or more than ten members), `invalid-image` (a kind 15 missing or malforming a required tag), `invalid-edit` (malformed `edited_from`), `invalid-deletion` (a deletion whose `e` tag is not a rumor id), `empty-message`, `nested-payload` (the content is itself a NIP-44 ciphertext for you).
 
 ## Errors
 

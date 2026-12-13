@@ -7,6 +7,7 @@ import { createSecretKey } from "../testing/nostrKeys";
 import type { LocalNostrMessage, LocalNostrReaction } from "../types/appTypes";
 import {
   buildChatMessageViewModels,
+  messageLayout,
   createChatMessageViewModelsBuilder,
   type ChatMessageViewModel,
   type ChatMessageViewModelInputs,
@@ -267,4 +268,29 @@ describe("buildChatMessageViewModels precomputed row fields", () => {
       showTime: false,
     });
   });
+});
+
+it("joins only consecutive messages by the same participant within five minutes and one day", () => {
+  const first = { from: "alice", sentAt: NOON };
+  const second = { from: "alice", sentAt: NOON + 1 };
+  const third = { from: "alice", sentAt: NOON + 2 };
+  const other = { from: "bob", sentAt: NOON + 3 };
+  expect(messageLayout(null, first, second).groupPosition).toBe("first");
+  expect(messageLayout(first, second, third)).toMatchObject({
+    groupPosition: "middle",
+    showTime: false,
+  });
+  expect(messageLayout(second, third, other).groupPosition).toBe("last");
+  expect(messageLayout(third, other, null).groupPosition).toBe("single");
+  expect(
+    messageLayout(first, { ...first, sentAt: NOON + 300 }, null).groupPosition,
+  ).toBe("single");
+  const midnight = new Date(2026, 1, 1).getTime() / 1000;
+  expect(
+    messageLayout(
+      { ...first, sentAt: midnight - 1 },
+      { ...first, sentAt: midnight },
+      null,
+    ),
+  ).toMatchObject({ startsDay: true, groupPosition: "single" });
 });

@@ -1,4 +1,6 @@
 import { Result, Schema } from "effect";
+import { resolvePeers } from "../chat/codec";
+import { GroupMessageReceived } from "../chat/events";
 import { isClientId, isRumorId } from "../domain/primitives";
 import type { ClientId, Pubkey, UnixSeconds } from "../domain/primitives";
 import {
@@ -150,16 +152,30 @@ const decodeRetracted = (
 export const decodeReactionRumor = (
   rumor: Rumor,
   me: Pubkey,
-): Result.Result<ReactionInboxEvent, DropReason> => {
-  if (new Set([me, rumor.pubkey, ...tagValues(rumor.tags, "p")]).size > 2) {
-    return Result.fail("unsupported-kind");
-  }
-  switch (rumor.kind) {
-    case REACTION_KIND:
-      return decodeAddedOrConfirmed(rumor, me);
-    case RETRACTION_KIND:
-      return decodeRetracted(rumor, me);
-    default:
-      return Result.fail("unsupported-kind");
-  }
-};
+): Result.Result<ReactionInboxEvent | GroupMessageReceived, DropReason> =>
+  Result.gen(function* () {
+    if (rumor.kind !== REACTION_KIND && rumor.kind !== RETRACTION_KIND)
+      return yield* Result.fail<DropReason>("unsupported-kind");
+    const event =
+      rumor.kind === REACTION_KIND
+        ? yield* decodeAddedOrConfirmed(rumor, me)
+        : yield* decodeRetracted(rumor, me);
+    if (new Set([me, rumor.pubkey, ...tagValues(rumor.tags, "p")]).size <= 2)
+      return event;
+    const peers = yield* resolvePeers(rumor, me);
+    const messageId = rumor.id;
+    if (!isRumorId(messageId))
+      return yield* Result.fail<DropReason>("invalid-message");
+    return new GroupMessageReceived({
+      messageId,
+      members: [me, ...peers].sort(),
+      from: rumor.pubkey,
+      sentAt: rumor.created_at,
+      text: "",
+      subject: null,
+      action:
+        "reactionIds" in event
+          ? { kind: "retract", target: event.reactionIds[0] }
+          : { kind: "reaction", target: event.target, emoji: event.emoji },
+    });
+  });

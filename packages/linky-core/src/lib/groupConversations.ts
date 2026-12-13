@@ -1,4 +1,5 @@
 import {
+  GroupAction,
   isPubkey,
   isRumorId,
   MAX_GROUP_RECIPIENTS,
@@ -13,6 +14,8 @@ import {
   type GroupMessagesRepository,
 } from "@linky-fit/linksync";
 import { Effect, Option, Schema } from "effect";
+import type { ChatReactionChip } from "../types/appTypes";
+import { aggregateReactions } from "./chatReactions";
 import { runWrite } from "./storeWrite";
 import { extractCashuTokenFromText } from "./tokenText";
 import { parseCashuPaymentRequestMessage } from "./paymentRequestMessage";
@@ -22,6 +25,13 @@ export interface GroupText {
   readonly from: Pubkey;
   readonly text: string;
   readonly sentAt: number;
+  readonly replyTo: RumorId | null;
+  readonly root: RumorId | null;
+  readonly edited: boolean;
+  readonly deleted: boolean;
+  readonly reactions: readonly ChatReactionChip[];
+  readonly myReactionId: RumorId | null;
+  readonly lastActionAt: number;
 }
 
 export interface GroupConversation {
@@ -45,7 +55,11 @@ export const storeGroupMessage = (
         author: event.from,
         rumorId: event.messageId,
         members: groupId(event.members),
-        text: event.text,
+        ...(event.action
+          ? { action: JSON.stringify(event.action) }
+          : { text: event.text }),
+        ...(event.replyTo ? { replyTo: event.replyTo } : {}),
+        ...(event.root ? { root: event.root } : {}),
         sentAtSec: event.sentAt,
         ...(event.subject ? { subject: event.subject } : {}),
       })
@@ -61,10 +75,70 @@ export const isGroupPayment = (text: string) =>
 const decodeMembers = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Array(Pubkey)),
 );
+const decodeAction = Schema.decodeUnknownOption(
+  Schema.fromJsonString(GroupAction),
+);
 type StoredText = Pick<
   GroupMessageRow,
-  "members" | "author" | "text" | "sentAtSec" | "rumorId" | "subject"
+  | "members"
+  | "author"
+  | "text"
+  | "sentAtSec"
+  | "rumorId"
+  | "subject"
+  | "action"
+  | "replyTo"
+  | "root"
 >;
+
+interface Change {
+  id: RumorId;
+  author: Pubkey;
+  time: number;
+  action: GroupAction;
+}
+
+const applyChanges = (
+  message: GroupText,
+  changes: ReadonlyMap<RumorId, Change[]>,
+  me: Pubkey,
+): GroupText => {
+  const updates = changes.get(message.messageId);
+  if (!updates) return message;
+  const result = { ...message };
+  const seen = new Set<Pubkey>();
+  const reactions = [];
+  for (const { id, author, action, time } of updates) {
+    if (author === me)
+      result.lastActionAt = Math.max(result.lastActionAt, time);
+    if (action.kind === "delete" && author === message.from)
+      return { ...message, text: "", deleted: true };
+    if (action.kind === "edit" && author === message.from && !result.edited) {
+      result.text = action.text;
+      result.edited = true;
+    }
+    if (action.kind !== "reaction" || seen.has(author)) continue;
+    // A retracted latest reaction must not uncover the one it replaced.
+    seen.add(author);
+    if (
+      changes
+        .get(id)
+        ?.some(
+          (change) =>
+            change.action.kind === "retract" && change.author === author,
+        )
+    )
+      continue;
+    if (author === me) result.myReactionId = id;
+    reactions.push({
+      reactorPubkey: author,
+      emoji: action.emoji,
+      createdAtSec: time,
+    });
+  }
+  result.reactions = aggregateReactions(reactions, me);
+  return result;
+};
 
 export const groupConversations = (
   rows: readonly StoredText[],
@@ -80,6 +154,7 @@ export const groupConversations = (
       subject: string | null;
     }
   >();
+  const changes = new Map<string, Map<RumorId, Change[]>>();
   const newestFirst = [...rows].sort(
     (a, b) =>
       (b.sentAtSec ?? 0) - (a.sentAtSec ?? 0) ||
@@ -92,9 +167,11 @@ export const groupConversations = (
     sentAtSec,
     rumorId,
     subject,
+    action,
+    replyTo,
+    root,
   } of newestFirst) {
     if (
-      !text ||
       !sentAtSec ||
       !isPubkey(author) ||
       blocked.has(author) ||
@@ -112,6 +189,17 @@ export const groupConversations = (
     )
       continue;
     const id = groupId(keys);
+    if (action !== null) {
+      const parsed = Option.getOrNull(decodeAction(action));
+      if (!parsed) continue;
+      const byTarget = changes.get(id) ?? new Map<RumorId, Change[]>();
+      const updates = byTarget.get(parsed.target) ?? [];
+      updates.push({ id: rumorId, author, action: parsed, time: sentAtSec });
+      byTarget.set(parsed.target, updates);
+      changes.set(id, byTarget);
+      continue;
+    }
+    if (!text) continue;
     let group = groups.get(id);
     if (!group) {
       group = {
@@ -128,7 +216,21 @@ export const groupConversations = (
       from: author,
       text,
       sentAt: sentAtSec,
+      replyTo: isRumorId(replyTo) ? replyTo : null,
+      root: isRumorId(root) ? root : null,
+      reactions: [],
+      myReactionId: null,
+      lastActionAt: 0,
+      edited: false,
+      deleted: false,
     });
+  }
+  for (const group of groups.values()) {
+    const byTarget = changes.get(group.id);
+    if (byTarget)
+      group.messages = group.messages.map((message) =>
+        applyChanges(message, byTarget, me),
+      );
   }
   return [...groups.values()];
 };

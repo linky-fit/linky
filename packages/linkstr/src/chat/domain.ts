@@ -7,6 +7,7 @@ import {
   RumorId,
   UnixSeconds,
 } from "../domain/primitives";
+import { Emoji } from "../reactions/domain";
 import { parseCashuToken } from "./cashuToken";
 
 /** Kind of the message a deletion refers to; the codec maps this to the ["k"] tag. */
@@ -89,9 +90,7 @@ export class TextMessageDraft extends Schema.Class<TextMessageDraft>(
 
 export const MAX_GROUP_RECIPIENTS = 9;
 
-export class GroupMessageDraft extends Schema.Class<GroupMessageDraft>(
-  "GroupMessageDraft",
-)({
+const groupDelivery = {
   recipients: Schema.Array(Pubkey).check(
     Schema.isMinLength(2),
     Schema.isMaxLength(MAX_GROUP_RECIPIENTS),
@@ -99,12 +98,43 @@ export class GroupMessageDraft extends Schema.Class<GroupMessageDraft>(
       expected: "distinct recipients",
     }),
   ),
-  content: MessageText,
-  subject: Schema.optional(Schema.String),
   clientId: ClientId,
   sentAt: UnixSeconds,
   /** On retry, publish just these members' copies of the unchanged rumor. */
   retryOnly: Schema.optional(Schema.Array(Pubkey)),
+};
+
+export class GroupMessageDraft extends Schema.Class<GroupMessageDraft>(
+  "GroupMessageDraft",
+)({
+  ...groupDelivery,
+  content: MessageText,
+  subject: Schema.optional(Schema.String),
+  replyTo: Schema.optional(RumorId),
+  root: Schema.optional(RumorId),
+}) {}
+
+export const GroupAction = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("edit"),
+    target: RumorId,
+    text: MessageText,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("reaction"),
+    target: RumorId,
+    emoji: Emoji,
+  }),
+  Schema.Struct({ kind: Schema.Literal("retract"), target: RumorId }),
+  Schema.Struct({ kind: Schema.Literal("delete"), target: RumorId }),
+]);
+export type GroupAction = typeof GroupAction.Type;
+
+export class GroupActionDraft extends Schema.Class<GroupActionDraft>(
+  "GroupActionDraft",
+)({
+  ...groupDelivery,
+  action: GroupAction,
 }) {}
 
 export class InvalidGroupRecipients extends Schema.TaggedError<InvalidGroupRecipients>()(

@@ -1,5 +1,6 @@
-import { encodeNpub } from "@linky-fit/linkstr";
+import { encodeNpub, RumorId } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
+import { groupConversations } from "@linky-fit/linky-core/lib/groupConversations";
 import { showNewGroupConversationAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import { act } from "react";
@@ -19,10 +20,30 @@ const start = vi.fn(() => "group");
 const me = makeIdentity().pubkey;
 const blocked = makeIdentity().pubkey;
 const send = vi.fn();
+const [ben, carla] = contacts;
+if (!ben || !carla) throw new Error("Missing test participants");
+const members = [me, ben.pubkey, carla.pubkey];
+const conversation = groupConversations(
+  [ben, ben, ben, carla, ben].map(({ pubkey }, i) => ({
+    members: JSON.stringify(members),
+    author: pubkey,
+    subject: "Ride",
+    sentAtSec: 100 + i,
+    text: "Message " + i,
+    rumorId: RumorId.make(String(i).repeat(64)),
+    action: null,
+    replyTo: null,
+    root: null,
+  })),
+  me,
+  new Set(),
+)[0]!;
+
 vi.mock("@linky-fit/linky-core/react/messages/useGroupConversations", () => ({
   useGroupConversations: () => ({
     contacts,
     groups: [
+      ...(testRoute.params.id ? [conversation] : []),
       {
         id: "existing",
         recipients: [blocked, contacts[0]?.pubkey],
@@ -84,4 +105,27 @@ it("keeps a group read-only when one of the recipients is blocked", async () => 
   );
   expect(button?.disabled).toBe(true);
   testRoute.params = {};
+});
+
+it("shows one avatar and name per sender run and keeps every bubble", async () => {
+  const registry = makeTestAppRegistry();
+  testRoute.params = {
+    id: paramId(
+      "groupConversation",
+      "id",
+      conversation.id,
+      registry.get(deviceSaltAtom),
+    ),
+  };
+  const container = await render(<GroupConversationScreen />, registry);
+  testRoute.params = {};
+  const list = container.querySelector('[data-testid="group-messages"]');
+  expect(list?.querySelectorAll('[data-testid="chat-bubble"]')).toHaveLength(5);
+  expect(
+    list?.querySelectorAll('[role="img"][aria-label="Contact 0"]'),
+  ).toHaveLength(2);
+  expect(
+    list?.querySelectorAll('[role="img"][aria-label="Contact 1"]'),
+  ).toHaveLength(1);
+  expect(list?.textContent?.match(/Contact 0/g)).toHaveLength(2);
 });

@@ -14,7 +14,7 @@ Guides for the package and its React binding `@linky-fit/linkstr-react`. The exp
 
 Gift-wrapped (private, kind 1059 on the wire):
 
-- [Chat](./chat.md): direct messages, edits and [private group text](./chat.md#private-group-text)
+- [Chat](./chat.md): direct messages, edits and [private group text and actions](./chat.md#private-group-text)
 - [Reactions](./reactions.md): emoji reactions and retractions
 - [Seen receipts](./seen-receipts.md): read-receipt window cursors
 - [Payment kinds](./payment-kinds.md): payment notices, bank offers

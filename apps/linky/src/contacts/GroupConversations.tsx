@@ -48,7 +48,7 @@ function GroupList() {
         }
         description={
           <Text variant="caption" color="$colorMuted" numberOfLines={1}>
-            {author}: {latest.text}
+            {author}: {latest.deleted ? t("chatMessageDeleted") : latest.text}
           </Text>
         }
         meta={formatContactMessageTimestamp(latest.sentAt)}
