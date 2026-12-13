@@ -22,7 +22,7 @@ import {
   type SeedIdentity,
 } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
-import { openRoute } from "./helpers/routes";
+import { expectRoute, openRoute } from "./helpers/routes";
 import {
   holdEvoluRelay,
   startDelayableEvoluRelay,
@@ -62,11 +62,6 @@ const openDevice = async (
 const receivedBanner = (page: Page) =>
   shown(page.getByText("Received", { exact: true }));
 
-const balanceOf = async (page: Page) => {
-  await openRoute(page, "wallet");
-  return readBalanceSat(page);
-};
-
 const pasteToken = async (page: Page, token: string) => {
   await openRoute(page, "wallet/token/new");
   await shown(page.locator("textarea")).fill(token);
@@ -87,7 +82,9 @@ test("a token another device of the wallet received first ends in the success ch
         const token = await fundToken(TOKEN_SAT);
         relay.hold();
         await pasteToken(winner.page, token);
-        await expect.poll(() => balanceOf(winner.page)).toBeGreaterThan(0);
+        await expectRoute(winner.page, "wallet/tokens");
+        await openRoute(winner.page, "wallet");
+        await expect.poll(() => readBalanceSat(winner.page)).toBeGreaterThan(0);
         expect(await readBalanceSat(loser.page)).toBe(0);
         return { token, amount: await readBalanceSat(winner.page) };
       });
@@ -108,7 +105,8 @@ test("a token another device of the wallet received first ends in the success ch
         contentType: "image/png",
       });
       await expect(failure).toHaveCount(0);
-      await expect.poll(() => balanceOf(loser.page)).toBe(received.amount);
+      await openRoute(loser.page, "wallet");
+      await expect.poll(() => readBalanceSat(loser.page)).toBe(received.amount);
       expect(await readBalanceSat(winner.page)).toBe(received.amount);
     });
 
@@ -128,7 +126,8 @@ test("a token another device of the wallet received first ends in the success ch
       });
       await expect(receivedBanner(loser.page)).toHaveCount(0);
       await expect(failure).toHaveCount(0);
-      expect(await balanceOf(loser.page)).toBe(received.amount);
+      await openRoute(loser.page, "wallet");
+      expect(await readBalanceSat(loser.page)).toBe(received.amount);
     });
 
     for (const device of [winner, loser]) {
