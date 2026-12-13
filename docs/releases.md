@@ -5,6 +5,7 @@ How each Linky and Fazole target ships, what you do for it, and how to recover w
 | Target                                                                | Ships                                  | You do                                |
 | --------------------------------------------------------------------- | -------------------------------------- | ------------------------------------- |
 | Nightly `nightly.app.linky.fit`                                       | every push to `main`                   | nothing                               |
+| Linky macOS Nightly DMG                                               | shell changes on `main` after CI       | [automatic](#nightly-desktop-updates) |
 | Fazole nightly                                                        | every push to `main`                   | nothing                               |
 | Linky app: `app.linky.fit`, macOS DMG                                 | a new version merged to `main`         | [release PR](#linky-app)              |
 | Fazole app                                                            | a new version merged to `main`         | [release PR](#fazole-app)             |
@@ -15,7 +16,7 @@ How each Linky and Fazole target ships, what you do for it, and how to recover w
 | Push server `push.linky.fit`                                          | a manual run                           | [run Release · push](#push-server)    |
 | npm `@linky-fit/linkshu`, `@linky-fit/linkstr`, `@linky-fit/linkauth` | a `packages-v*` tag                    | [version PR and tag](#npm-packages)   |
 
-The desktop shell loads `app.linky.fit`, so it follows the Linky app release.
+The desktop shell defaults to Production. Users can [switch to Nightly](../apps/desktop/README.md#switch-channels) for both the hosted app and desktop updates.
 
 ## CI gates every release
 
@@ -64,6 +65,14 @@ For a manual update or rollback, use `eoas` built from the fork, log in with `ea
 bun run ota publish production -m "<what changed>"
 bun run ota rollback production --platform android
 ```
+
+### Nightly desktop updates
+
+**Nightly · desktop** runs independently of phone updates after successful push CI on the current head of `main`. On Linux it compares the bundled shell, assets, packaging config and Electron and builder versions against the fingerprint on the published DMG. An unchanged shell skips the macOS build. Web deployments continue independently.
+
+The macOS job builds the tested commit with a `-nightly.<run number>` suffix. Only the publisher can write releases. It checks the head of `main` again, then uploads `linky-mac-arm64.dmg` to the rolling `desktop-nightly` prerelease. Its asset label carries the installed version and fingerprint. The updater compares build numbers even when the CalVer stays the same. Production continues to use GitHub’s latest release.
+
+If publication fails, rerun the failed jobs for the current commit. A later successful CI run also retries any unpublished shell change. To roll back, revert the shell change on `main` so it receives a higher build number.
 
 ### Nightly phone updates
 

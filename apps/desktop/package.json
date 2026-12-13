@@ -12,7 +12,7 @@
     "dev": "bun run build && LINKY_DESKTOP_URL=${LINKY_DESKTOP_URL:-http://localhost:5290} electron .",
     "start": "bun run build && electron .",
     "dist:mac": "bun run build && electron-builder --config electron-builder.config.js --mac --arm64 --publish never",
-    "test": "bun test",
+    "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
     "eslint": "eslint --fix src electron-builder.config.js eslint.config.js prettier.config.js",
     "prettier": "prettier --write src electron-builder.config.js eslint.config.js package.json prettier.config.js tsconfig.json"
@@ -26,6 +26,7 @@
     "electron-builder": "^26.15.3",
     "eslint": "^9.39.1",
     "prettier": "^3.4.2",
-    "typescript": "npm:@typescript/typescript6@~6.0.2"
+    "typescript": "npm:@typescript/typescript6@~6.0.2",
+    "vitest": "^4.0.18"
   }
 }

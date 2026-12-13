@@ -11,6 +11,7 @@ import {
 } from "electron";
 import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { desktopChannel } from "./channel";
 import { createDockVisibility } from "./dock";
 import {
   type AvailableUpdate,
@@ -18,9 +19,12 @@ import {
   watchForUpdates,
 } from "./updater";
 
-const appUrl = new URL(
-  process.env.LINKY_DESKTOP_URL ?? "https://app.linky.fit",
+const override = process.env.LINKY_DESKTOP_URL;
+const { channel, target, appUrl, switchChannel } = desktopChannel(
+  app.getPath("userData"),
+  override,
 );
+const fetchUpdate = () => fetchAvailableUpdate(channel, app.getVersion());
 const externalProtocols = new Set([
   "http:",
   "https:",
@@ -123,7 +127,7 @@ const offerUpdate = (update: AvailableUpdate) => {
 
 const checkForUpdatesManually = async () => {
   try {
-    const update = await fetchAvailableUpdate();
+    const update = await fetchUpdate();
     if (update) {
       offerUpdate(update);
       return;
@@ -153,13 +157,42 @@ const updateMenuItem = (): Electron.MenuItemConstructorOptions => {
       };
 };
 
+const confirmChannelSwitch = async () => {
+  const { response } = await dialog.showMessageBox({
+    type: "warning",
+    message: `Switch to ${target} and restart Linky?`,
+    detail:
+      "Production and Nightly use separate local data. Nothing is copied or deleted. You may need your recovery seed to restore on the other channel. Both use the same live services.\n\nThis also changes which desktop updates Linky offers. You install them manually.",
+    buttons: [`Switch to ${target}`, "Cancel"],
+    defaultId: 1,
+    cancelId: 1,
+  });
+  if (response !== 0) return;
+  try {
+    switchChannel();
+  } catch (error) {
+    dialog.showErrorBox("Could not switch channels", String(error));
+    return;
+  }
+  app.relaunch();
+  app.quit();
+};
+
 const refreshTrayMenu = () => {
   tray?.setContextMenu(
     Menu.buildFromTemplate([
-      { label: `Linky ${app.getVersion()} (beta)`, enabled: false },
+      {
+        label: `Linky ${app.getVersion()} (beta) · ${override ? "Development" : channel}`,
+        enabled: false,
+      },
       { type: "separator" },
       { label: "Open Linky", click: showWindow },
       updateMenuItem(),
+      {
+        label: `Switch to ${target}…`,
+        visible: override === undefined,
+        click: () => void confirmChannelSwitch(),
+      },
       { type: "separator" },
       {
         label: "Open at login",
@@ -219,7 +252,7 @@ const start = () => {
   tray.setToolTip("Linky (beta)");
   refreshTrayMenu();
 
-  watchForUpdates(offerUpdate);
+  if (app.isPackaged) watchForUpdates(fetchUpdate, offerUpdate);
 };
 
 if (app.requestSingleInstanceLock()) {

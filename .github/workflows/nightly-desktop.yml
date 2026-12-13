@@ -1,0 +1,116 @@
+name: Nightly · desktop
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_sha == github.sha
+    runs-on: ubuntu-latest
+    outputs:
+      label: ${{ steps.desktop.outputs.label }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Compare the shell with the published DMG
+        id: desktop
+        working-directory: apps/desktop
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --ignore-scripts --filter @linky-fit/desktop
+          bun run build
+          fingerprint=$(sha256sum dist/*.cjs assets/* build/* electron-builder.config.js package.json \
+            node_modules/{electron,electron-builder}/package.json | sha256sum | cut -c1-16)
+
+          status=$(curl -sS -o release.json -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/desktop-nightly")
+          if [[ "$status" == 200 ]]; then
+            jq -e '.prerelease' release.json
+            label=$(jq -r '.assets[] | select(.name == "linky-mac-arm64.dmg" and .state == "uploaded") | .label' release.json)
+            if [[ "$label" == *"($fingerprint)" ]]; then
+              echo "No desktop changes since $label"
+              exit 0
+            fi
+          elif [[ "$status" != 404 ]]; then
+            echo "GitHub returned $status" >&2
+            exit 1
+          fi
+          version=$(jq -r .version ../linky/package.json)
+          echo "label=$version-nightly.$GITHUB_RUN_NUMBER ($fingerprint)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: changes
+    if: needs.changes.outputs.label != ''
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: bun install --frozen-lockfile
+
+      - run: bun run desktop:mac
+        env:
+          LINKY_DESKTOP_NIGHTLY_BUILD: ${{ github.run_number }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-nightly
+          path: apps/desktop/release/linky-mac-arm64.dmg
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: [changes, build]
+    runs-on: ubuntu-latest
+    concurrency: desktop-nightly
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: desktop-nightly
+
+      - name: Publish only while this commit is current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          LABEL: ${{ needs.changes.outputs.label }}
+        run: |
+          set -euo pipefail
+          if [[ "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" != "$GITHUB_SHA" ]]; then
+            echo "main has advanced, skipping $GITHUB_SHA"
+            exit 0
+          fi
+          if gh release view desktop-nightly --json isPrerelease > release.json; then
+            jq -e '.isPrerelease' release.json
+          else
+            gh release create desktop-nightly --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "Linky Desktop Nightly" \
+              --notes "Rolling macOS build. Choose Switch to Nightly in Linky's menu bar to opt in."
+          fi
+          gh release upload desktop-nightly "linky-mac-arm64.dmg#$LABEL" --clobber

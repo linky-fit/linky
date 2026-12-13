@@ -3,11 +3,14 @@ import { readFileSync } from "node:fs";
 const appManifest = new URL("../linky/package.json", import.meta.url);
 const { version } = JSON.parse(readFileSync(appManifest, "utf8"));
 
+const nightly = process.env.LINKY_DESKTOP_NIGHTLY_BUILD;
+
 /** @type {import("electron-builder").Configuration} */
 export default {
   appId: "fit.linky.desktop",
-  // The desktop app ships under the app's CalVer release tag.
-  extraMetadata: { version },
+  extraMetadata: {
+    version: nightly ? `${version}-nightly.${nightly}` : version,
+  },
   directories: { output: "release" },
   files: ["dist/**", "assets/**"],
   mac: {
