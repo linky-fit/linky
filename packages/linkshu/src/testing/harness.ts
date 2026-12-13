@@ -1,36 +1,35 @@
 import * as C from "@cashu/cashu-ts";
 import { Context, Effect, Fiber, Layer, Stream, type Duration } from "effect";
+import { expect } from "vitest";
 import { TestClock } from "effect/testing";
 import * as D from "../domain";
-import {
-  Inspector,
-  type InspectorService,
-  type LinkshuInspectorEvent,
-} from "../inspector/Inspector";
 import * as Core from "../internal/core";
-import { WalletInstances, type LoadedWallet } from "../mint/Mints";
-import * as P from "../ports";
 
 export const KEYSET_HEX = "009a1f293253e41e";
 export const PUBKEY_HEX = "02" + "ab".repeat(32);
-export const proof = (
-  amt: number,
-  secret: string,
-  id = KEYSET_HEX,
-): C.Proof => ({
+export const TEST_MINT = D.MintUrl.make("https://mint.example");
+export const SAT = Core.sat;
+export const runP = Effect.runPromise;
+export const [amt, nn, mUrl, qId, inv, ksId, opId, unix] = [
+  D.Amount.make,
+  D.NonNegativeAmount.make,
+  D.MintUrl.make,
+  D.QuoteId.make,
+  D.Bolt11Invoice.make,
+  D.KeysetId.make,
+  D.OperationId.make,
+  D.UnixSeconds.make,
+];
+export const proof = (a: number, secret: string, id = KEYSET_HEX): C.Proof => ({
   id,
-  amount: C.Amount.from(amt),
+  amount: C.Amount.from(a),
   secret,
   C: PUBKEY_HEX,
 });
 export const encodeV4 = (mint: string, proofs: C.Proof[]) =>
   D.TokenText.make(C.getEncodedToken({ mint, unit: "sat", proofs }));
 export const counterKeyOf = (mint: D.MintUrl, id = KEYSET_HEX) =>
-  Core.deterministicCounterKey({
-    mint,
-    unit: Core.sat,
-    keysetId: D.KeysetId.make(id),
-  });
+  Core.deterministicCounterKey({ mint, unit: SAT, keysetId: ksId(id) });
 export const failNet = () => Promise.reject(new TypeError("fetch failed"));
 export const failMint = (code: number, msg: string) =>
   Promise.reject(new C.MintOperationError(code, msg));
@@ -51,7 +50,7 @@ export const fakeMintInfo = (
       ...nutsExtra,
     },
   });
-const DEF_KEYS: Record<string, string> = Object.fromEntries(
+const DEF_KEYS = Object.fromEntries(
   Array.from({ length: 20 }, (_, i) => [String(2 ** i), PUBKEY_HEX]),
 );
 export const feeKeyset = (
@@ -62,13 +61,11 @@ export const feeKeyset = (
 ) => Object.assign(new C.Keyset(id, unit, active, feePpk), { keys: DEF_KEYS });
 export const fakeKeyChain = (
   ks: ReadonlyArray<C.Keyset> = [],
-): LoadedWallet["keyChain"] => ({
+): Core.LoadedWallet["keyChain"] => ({
   getKeysets: () => [...ks],
   ensureKeysetKeys: (id) => {
     const k = ks.find((x) => x.id === id);
-    return k
-      ? Promise.resolve(k)
-      : Promise.reject(new Error(`Keyset '${id}' not found`));
+    return k ? Promise.resolve(k) : Promise.reject(new Error(`No ks ${id}`));
   },
 });
 type FakeSwap = (
@@ -82,20 +79,17 @@ export interface SwapPlan {
   readonly keep: ReadonlyArray<number>;
 }
 export const plannedOutput = (
-  amt: number,
+  a: number,
   id = KEYSET_HEX,
 ): C.OutputDataLike => ({
-  blindedMessage: { amount: C.Amount.from(amt), id, B_: "" },
+  blindedMessage: { amount: C.Amount.from(a), id, B_: "" },
   blindingFactor: 0n,
   secret: new Uint8Array(),
   toProof: () => {
     throw new Error("not under test");
   },
 });
-const failSync = (): never => {
-  throw new Error("not under test");
-};
-const BASE_WALLET: LoadedWallet = {
+const BASE_WALLET: Core.LoadedWallet = {
   keysetId: KEYSET_HEX,
   keyChain: fakeKeyChain(),
   getMintInfo: () => fakeMintInfo(),
@@ -103,7 +97,9 @@ const BASE_WALLET: LoadedWallet = {
   prepareSwapToReceive: nope,
   completeSwap: nope,
   prepareSwapToSend: nope,
-  selectProofsToSend: failSync,
+  selectProofsToSend: () => {
+    throw new Error("not under test");
+  },
   checkProofsStates: nope,
   mint: {
     webSocketConnection: { onClose: () => undefined },
@@ -125,11 +121,11 @@ export const fakeWallet = ({
   send,
   swapPlan = { send: [], keep: [] },
   ...over
-}: Partial<LoadedWallet> & {
+}: Partial<Core.LoadedWallet> & {
   send?: FakeSwap;
   swapPlan?: SwapPlan;
-} = {}): LoadedWallet => {
-  const w: LoadedWallet = { ...BASE_WALLET, ...over };
+} = {}): Core.LoadedWallet => {
+  const w: Core.LoadedWallet = { ...BASE_WALLET, ...over };
   if (!send || over.prepareSwapToSend) return w;
   const reqs = new WeakMap<C.SwapPreview, Parameters<FakeSwap>>();
   const prev = w.completeSwap;
@@ -155,19 +151,19 @@ export const fakeWallet = ({
 };
 export type ProofStateName = C.ProofState["state"];
 export const answerProofStates =
-  (stateOf: (s: string) => ProofStateName = () => "UNSPENT") =>
+  (st: (s: string) => ProofStateName = () => "UNSPENT") =>
   (ps: Array<Pick<C.ProofLike, "secret" | "id">>): Promise<C.ProofState[]> =>
     Promise.resolve(
       ps.map((e) => ({
         Y: e.secret ?? "",
-        state: stateOf(e.secret ?? ""),
+        state: st(e.secret ?? ""),
         witness: null,
       })),
     );
 export const fakeReceiveSwap = (
   sign: (token: string, counter: number) => Promise<C.Proof[]>,
   outputs = 2,
-): Pick<LoadedWallet, "prepareSwapToReceive" | "completeSwap"> => {
+): Pick<Core.LoadedWallet, "prepareSwapToReceive" | "completeSwap"> => {
   const reqs = new WeakMap<C.SwapPreview, { token: string; counter: number }>();
   return {
     prepareSwapToReceive: (token, _c, out) => {
@@ -212,22 +208,22 @@ export const meltQuoteRes = (
   ...over,
 });
 export const recordingInspector = () => {
-  const events: Array<LinkshuInspectorEvent> = [];
-  const service: InspectorService = {
+  const events: Array<D.LinkshuInspectorEvent> = [];
+  const service: D.InspectorService = {
     emit: (b) => void events.push(b()),
     events: Stream.empty,
   };
-  return { events, service, layer: Layer.succeed(Inspector, service) };
+  return { events, service, layer: Layer.succeed(D.Inspector, service) };
 };
 export interface Storage {
-  readonly kv: P.KeyValueStoreService;
-  readonly proofs: P.InMemoryProofStore;
-  readonly operations: P.OperationStoreService;
+  readonly kv: D.KeyValueStoreService;
+  readonly proofs: D.InMemoryProofStore;
+  readonly operations: D.OperationStoreService;
 }
 export const freshStorage = (): Storage => ({
-  kv: P.makeInMemoryKeyValueStore(),
-  proofs: P.makeInMemoryProofStore(),
-  operations: P.makeInMemoryOperationStore(),
+  kv: D.makeInMemoryKeyValueStore(),
+  proofs: D.makeInMemoryProofStore(),
+  operations: D.makeInMemoryOperationStore(),
 });
 export const putLegacy = (
   s: Storage,
@@ -236,26 +232,26 @@ export const putLegacy = (
   qid: string,
   body: Record<string, unknown>,
 ) =>
-  Effect.runPromise(
+  runP(
     s.kv.set(
       prefix + [mint, qid].map(encodeURIComponent).join("."),
       JSON.stringify(body),
     ),
   );
 type BaseDeps =
-  | WalletInstances
-  | P.KeyValueStore
-  | P.ProofStore
-  | P.OperationStore
-  | P.CashuSeed
-  | Inspector;
+  | Core.WalletInstances
+  | D.KeyValueStore
+  | D.ProofStore
+  | D.OperationStore
+  | D.CashuSeed
+  | D.Inspector;
 type Loader = (
   m: D.MintUrl,
   u: D.CurrencyUnit,
-) => Effect.Effect<LoadedWallet, D.MintUnreachable | D.MintRejected>;
+) => Effect.Effect<Core.LoadedWallet, D.MintUnreachable | D.MintRejected>;
 type EnvOpts = {
-  wallet?: LoadedWallet | undefined;
-  wallets?: Readonly<Record<string, LoadedWallet>> | undefined;
+  wallet?: Core.LoadedWallet | undefined;
+  wallets?: Readonly<Record<string, Core.LoadedWallet>> | undefined;
   get?: Loader | undefined;
   loadFresh?: Loader | undefined;
   storage?: Storage | undefined;
@@ -266,29 +262,26 @@ export const makeBaseEnv = (opts: EnvOpts) => {
   const inspector = recordingInspector();
   const get: Loader =
     opts.get ??
-    ((mint) => {
-      if (opts.wallets) {
-        const w = opts.wallets[mint];
-        return w
-          ? Effect.succeed(w)
-          : Effect.fail(new D.MintUnreachable({ mint, detail: null }));
-      }
-      return opts.wallet
-        ? Effect.succeed(opts.wallet)
-        : Effect.die("no wallet");
-    });
+    ((mint) =>
+      opts.wallets
+        ? opts.wallets[mint]
+          ? Effect.succeed(opts.wallets[mint])
+          : Effect.fail(new D.MintUnreachable({ mint, detail: null }))
+        : opts.wallet
+          ? Effect.succeed(opts.wallet)
+          : Effect.die("no wallet"));
   const layer = Layer.mergeAll(
     Layer.succeed(
-      WalletInstances,
-      WalletInstances.of({
+      Core.WalletInstances,
+      Core.WalletInstances.of({
         loadFresh: opts.loadFresh ?? (() => Effect.die("unused")),
         get,
       }),
     ),
-    Layer.succeed(P.KeyValueStore, storage.kv),
-    Layer.succeed(P.ProofStore, storage.proofs),
-    Layer.succeed(P.OperationStore, storage.operations),
-    P.CashuSeed.fromBytes(opts.seed ?? D.Bip39Seed.make(new Uint8Array(64))),
+    Layer.succeed(D.KeyValueStore, storage.kv),
+    Layer.succeed(D.ProofStore, storage.proofs),
+    Layer.succeed(D.OperationStore, storage.operations),
+    D.CashuSeed.fromBytes(opts.seed ?? D.Bip39Seed.make(new Uint8Array(64))),
     inspector.layer,
   );
   return { layer, storage, events: inspector.events, inspector };
@@ -300,7 +293,7 @@ export const makeRunner = <S>(
   const env = makeBaseEnv(opts);
   const layer = serviceLayer.pipe(Layer.provideMerge(env.layer));
   const run = <A, E>(p: Effect.Effect<A, E, S | BaseDeps>) =>
-    Effect.runPromise(p.pipe(Effect.provide(layer)));
+    runP(p.pipe(Effect.provide(layer)));
   return {
     ...env,
     layer,
@@ -311,47 +304,40 @@ export const makeRunner = <S>(
     seed: (
       mint: string,
       ps: ReadonlyArray<C.Proof>,
-      st: P.ProofState = "available",
-      opId: D.OperationId | null = null,
+      st: D.ProofState = "available",
+      op: D.OperationId | null = null,
     ) => {
-      const rows = Core.toNewProofs(
-        ps,
-        D.MintUrl.make(mint),
-        Core.sat,
-        st,
-        opId,
-      );
+      const rows = Core.toNewProofs(ps, mUrl(mint), SAT, st, op);
       return rows
-        ? Effect.runPromise(env.storage.proofs.write({ insert: rows }))
+        ? runP(env.storage.proofs.write({ insert: rows }))
         : Promise.reject(new Error("malformed"));
     },
     seedOp: (
-      kind: "send" | "receive" | "deferredReceive",
-      status: P.OperationStatus,
+      kind: D.OperationKind,
+      status: D.OperationStatus,
       mint: string,
-      tokenText: D.TokenText,
-      amt: number,
-      error: string | null = null,
+      tokenText: D.TokenText | null,
+      a: number,
+      extra: Partial<Parameters<typeof Core.makeNewOperation>[0]> = {},
     ) =>
-      Effect.runPromise(
+      runP(
         env.storage.operations.insert(
           Core.makeNewOperation({
             kind,
             status,
-            mint: D.MintUrl.make(mint),
-            unit: Core.sat,
-            amount: D.Amount.make(amt),
-            createdAt: D.UnixSeconds.make(1_700_000_000),
+            mint: mUrl(mint),
+            unit: SAT,
+            amount: amt(a),
+            createdAt: unix(1_700_000_000),
             tokenText,
-            error,
+            ...extra,
           }),
         ),
       ),
-    proofs: () => Effect.runPromise(env.storage.proofs.all),
-    ops: () => Effect.runPromise(env.storage.operations.loadAll),
-    kvGet: (k: string) => Effect.runPromise(env.storage.kv.get(k)),
-    kvSet: (k: string, v: string) =>
-      Effect.runPromise(env.storage.kv.set(k, v)),
+    proofs: () => runP(env.storage.proofs.all),
+    ops: () => runP(env.storage.operations.loadAll),
+    kvGet: (k: string) => runP(env.storage.kv.get(k)),
+    kvSet: (k: string, v: string) => runP(env.storage.kv.set(k, v)),
   };
 };
 export const makeSvcRunner = <I, S>(
@@ -370,23 +356,34 @@ export const makeSvcRunner = <I, S>(
       r.runRes(Effect.flatMap(tag, fn)),
   };
 };
-const isInMem = (s: P.ProofStoreService): s is P.InMemoryProofStore =>
+const isInMem = (s: D.ProofStoreService): s is D.InMemoryProofStore =>
   "all" in s;
 export const allProofs: Effect.Effect<
-  ReadonlyArray<P.StoredProof>,
+  ReadonlyArray<D.StoredProof>,
   never,
-  P.ProofStore
-> = Effect.flatMap(P.ProofStore, (s) =>
+  D.ProofStore
+> = Effect.flatMap(D.ProofStore, (s) =>
   isInMem(s) ? s.all : Effect.die(new Error("needs in-memory proof store")),
 );
-export const proofsIn = (ps: ReadonlyArray<P.StoredProof>, st: P.ProofState) =>
+export const proofsIn = (ps: ReadonlyArray<D.StoredProof>, st: D.ProofState) =>
   ps.filter((p) => p.state === st);
 export const secretsOf = (ps: ReadonlyArray<{ readonly secret: string }>) =>
   ps.map((p) => p.secret).sort();
-export const amountIn = (ps: ReadonlyArray<P.StoredProof>, st: P.ProofState) =>
+export const secsIn = (ps: ReadonlyArray<D.StoredProof>, st: D.ProofState) =>
+  secretsOf(proofsIn(ps, st));
+export const amountIn = (ps: ReadonlyArray<D.StoredProof>, st: D.ProofState) =>
   proofsIn(ps, st).reduce((s, p) => s + p.amount, 0);
-export const stateOf = (ps: ReadonlyArray<P.StoredProof>, secret: string) =>
+export const stateOf = (ps: ReadonlyArray<D.StoredProof>, secret: string) =>
   ps.find((p) => p.secret === secret)?.state;
+export const onlyOp = (
+  ops: ReadonlyArray<D.StoredOperation>,
+  kind: D.OperationKind,
+) => {
+  const ms = ops.filter((o) => o.kind === kind);
+  if (ms.length !== 1 || !ms[0])
+    throw new Error(`expected 1 ${kind}, got ${ms.length}`);
+  return ms[0];
+};
 export const settlePromises = Effect.promise(
   () => new Promise<void>((r) => setTimeout(r, 0)),
 );
@@ -402,3 +399,17 @@ export const runOnTestClock = <A, E, R>(
     }
     return yield* Fiber.join(f);
   });
+export const onClock = <A, E, R>(
+  p: Effect.Effect<A, E, R>,
+  at?: Duration.Input,
+) =>
+  (at ? Effect.andThen(TestClock.adjust(at), p) : p).pipe(
+    Effect.provide(TestClock.layer()),
+  );
+export const noSecrets = (
+  events: ReadonlyArray<object>,
+  ...needles: string[]
+) => {
+  const s = JSON.stringify(events);
+  for (const n of needles) expect(s).not.toContain(n);
+};

@@ -8,18 +8,18 @@ import {
 import {
   Cause,
   Context,
-  Deferred,
-  Duration,
-  Effect,
+  Deferred as Def,
+  Duration as Dur,
+  Effect as E,
   Exit,
   Fiber,
-  Layer,
-  Option,
-  Predicate,
-  Result,
+  Layer as Ly,
+  Option as O,
+  Predicate as P,
+  Result as R,
   Schema as S,
   Scope,
-  Stream,
+  Stream as St,
 } from "effect";
 import * as NT from "nostr-tools";
 import { decrypt, encrypt, getConversationKey } from "nostr-tools/nip44";
@@ -50,12 +50,23 @@ const sk1 = L.NostrSecretKey.make(new Uint8Array(32).fill(1));
 const pk1 = L.Pubkey.make(NT.getPublicKey(sk1));
 const base = { to: bPk, clientId: cid, sentAt: now };
 const wire = (v: unknown): unknown => JSON.parse(JSON.stringify(v));
-const ok = Result.getOrThrow;
+const ok = R.getOrThrow;
 const is = (a: unknown, b: unknown) => expect(a).toBe(b);
 const eq = (a: unknown, b: unknown) => expect(a).toEqual(b);
 const has = (a: unknown, b: object) => expect(a).toMatchObject(b);
-const fail = (a: unknown, r: string) => eq(a, Result.fail(r));
+const fail = (a: unknown, r: string) => eq(a, R.fail(r));
 const drop = (a: unknown, r: string) => has(a, { reason: r });
+const failErr = <A, Err>(ex: Exit.Exit<A, Err>) => {
+  assert(Exit.isFailure(ex));
+  return O.getOrThrow(Cause.findErrorOption(ex.cause));
+};
+const mkTr = (o: Partial<L.NostrTransportService>) =>
+  Ly.succeed(L.NostrTransport, {
+    publish: () => E.succeed([]),
+    subscribe: () => E.never,
+    fetch: () => E.succeed([]),
+    ...o,
+  });
 const tagStr = (ts: ReadonlyArray<ReadonlyArray<string>>) =>
   ts.map((t) => t.join("|")).join(";");
 const v3 = (val: unknown) =>
@@ -103,14 +114,14 @@ const wrapFrom = (at: number, content = "hello"): NT.Event => {
 interface RunOpts {
   id?: L.LinkstrIdentityService;
   relays?: ReadonlyArray<L.RelayUrl>;
-  outboxStore?: Layer.Layer<L.OutboxStore> | undefined;
-  cursorStore?: Layer.Layer<L.InboxCursorStore> | undefined;
-  handledStore?: Layer.Layer<L.HandledWrapStore> | undefined;
+  outboxStore?: Ly.Layer<L.OutboxStore> | undefined;
+  cursorStore?: Ly.Layer<L.InboxCursorStore> | undefined;
+  handledStore?: Ly.Layer<L.HandledWrapStore> | undefined;
   inspect?: boolean;
 }
-const runExit = <A, E>(
-  tr: Layer.Layer<L.NostrTransport>,
-  prog: Effect.Effect<A, E, L.LinkstrServices | L.Inspector | Scope.Scope>,
+const runExit = <A, Err>(
+  tr: Ly.Layer<L.NostrTransport>,
+  prog: E.Effect<A, Err, L.LinkstrServices | L.Inspector | Scope.Scope>,
   o?: RunOpts,
 ) => {
   const rs = o?.relays ?? [rA];
@@ -126,29 +137,29 @@ const runExit = <A, E>(
     inboxCursorStore: o?.cursorStore,
     handledWrapStore: o?.handledStore,
   }).pipe(
-    Layer.provideMerge(L.Inspector.live),
-    Layer.provideMerge(L.RelayHealth.live),
+    Ly.provideMerge(L.Inspector.live),
+    Ly.provideMerge(L.RelayHealth.live),
   );
-  return Effect.runPromiseExit(Effect.scoped(Effect.provide(prog, layer)));
+  return E.runPromiseExit(E.scoped(E.provide(prog, layer)));
 };
-const runOk = async <A, E>(
-  tr: Layer.Layer<L.NostrTransport>,
-  prog: Effect.Effect<A, E, L.LinkstrServices | L.Inspector | Scope.Scope>,
+const runOk = async <A, Err>(
+  tr: Ly.Layer<L.NostrTransport>,
+  prog: E.Effect<A, Err, L.LinkstrServices | L.Inspector | Scope.Scope>,
   o?: RunOpts,
 ): Promise<A> => {
   const ex = await runExit(tr, prog, o);
   assert(Exit.isSuccess(ex));
   return ex.value;
 };
-const call = <I extends L.LinkstrServices, Sv, A, E>(
-  tr: Layer.Layer<L.NostrTransport>,
+const call = <I extends L.LinkstrServices, Sv, A, Err>(
+  tr: Ly.Layer<L.NostrTransport>,
   tag: Context.Service<I, Sv>,
-  fn: (s: Sv) => Effect.Effect<A, E>,
+  fn: (s: Sv) => E.Effect<A, Err>,
   o?: RunOpts,
-) => runOk(tr, Effect.flatMap(tag, fn), o);
-const sendW = async <I extends L.LinkstrServices, Sv, A, E>(
+) => runOk(tr, E.flatMap(tag, fn), o);
+const sendW = async <I extends L.LinkstrServices, Sv, A, Err>(
   tag: Context.Service<I, Sv>,
-  fn: (s: Sv) => Effect.Effect<A, E>,
+  fn: (s: Sv) => E.Effect<A, Err>,
   from = alice,
   to = bob,
 ) => {
@@ -164,12 +175,10 @@ const sendW = async <I extends L.LinkstrServices, Sv, A, E>(
     own: selfW ? L.decodeWrapForIdentity(wire(selfW), from.secretKey) : null,
   };
 };
-const tapStream = <A>(s: Stream.Stream<A>, out: Array<A>) =>
-  Effect.forkScoped(
-    Stream.runForEach(s, (x) => Effect.sync(() => out.push(x))),
-  );
+const tapStream = <A>(s: St.Stream<A>, out: Array<A>) =>
+  E.forkScoped(St.runForEach(s, (x) => E.sync(() => out.push(x))));
 const fetchTr = (evs: ReadonlyArray<NT.Event>) =>
-  T.stubPlainTransport([], () => true, { fetch: () => Effect.succeed(evs) });
+  T.stubPlainTransport([], () => true, { fetch: () => E.succeed(evs) });
 const expectNoSecrets = (
   evs: ReadonlyArray<L.InspectorEvent>,
   ids: ReadonlyArray<L.LinkstrIdentityService>,
@@ -193,45 +202,45 @@ const expectNoSecrets = (
 const cursorRec = () => {
   const saved: Array<L.UnixSeconds> = [];
   let cur: L.UnixSeconds | null = null;
-  const layer = Layer.succeed(L.InboxCursorStore, {
-    load: Effect.sync(() => cur),
-    save: (n) => Effect.sync(() => void ((cur = n), saved.push(n))),
+  const layer = Ly.succeed(L.InboxCursorStore, {
+    load: E.sync(() => cur),
+    save: (n) => E.sync(() => void ((cur = n), saved.push(n))),
   });
   return { layer, saved };
 };
-const runInbox = <A, E>(
+const runInbox = <A, Err>(
   fakes: Array<[L.RelayUrl, T.FakeRelay]>,
   o: {
     since?: L.UnixSeconds;
-    cursorStore?: Layer.Layer<L.InboxCursorStore>;
-    handledStore?: Layer.Layer<L.HandledWrapStore>;
+    cursorStore?: Ly.Layer<L.InboxCursorStore>;
+    handledStore?: Ly.Layer<L.HandledWrapStore>;
     autoAck?: boolean;
     fetch?: L.NostrTransportService["fetch"];
   },
   body: (h: {
     readonly feed: L.WrapInboxFeed;
     readonly collected: Array<L.DeliveredInboxEvent>;
-  }) => Effect.Effect<A, E, Scope.Scope>,
+  }) => E.Effect<A, Err, Scope.Scope>,
 ) => {
-  const tr = Layer.succeed(L.NostrTransport, {
+  const tr = Ly.succeed(L.NostrTransport, {
     ...L.makeRelayPoolTransport(T.poolFor(new Map(fakes))),
-    fetch: o.fetch ?? (() => Effect.succeed([])),
+    fetch: o.fetch ?? (() => E.succeed([])),
   });
   const opts = {
-    resubscribeDelay: Duration.millis(10),
+    resubscribeDelay: Dur.millis(10),
     ...(o.since === undefined ? {} : { since: o.since }),
   };
   return runOk(
     tr,
-    Effect.gen(function* () {
+    E.gen(function* () {
       const feed = yield* (yield* L.WrapInbox).open(opts);
       const collected: Array<L.DeliveredInboxEvent> = [];
       const onEv = (ev: L.DeliveredInboxEvent) =>
-        Effect.andThen(
-          Effect.sync(() => collected.push(ev)),
-          o.autoAck === false ? Effect.void : ev.ack,
+        E.andThen(
+          E.sync(() => collected.push(ev)),
+          o.autoAck === false ? E.void : ev.ack,
         );
-      yield* Effect.forkScoped(Stream.runForEach(feed.events, onEv));
+      yield* E.forkScoped(St.runForEach(feed.events, onEv));
       return yield* body({ feed, collected });
     }),
     { relays: fakes.map(([u]) => u), ...o },
@@ -302,8 +311,7 @@ it("validates domain, identity, secp256k1, NIP-59 unwrap/auth, HTTP auth, and pu
   const decB = (ev: unknown) => L.decodeWrapForIdentity(ev, bob.secretKey);
   const t = nowSec();
   const w = mkW(t);
-  for (const ev of [w, mkW(1), mkW(t + 300)])
-    is(Result.isSuccess(unw(ev)), true);
+  for (const ev of [w, mkW(1), mkW(t + 300)]) is(R.isSuccess(unw(ev)), true);
   fail(
     unw(new I.SignedWrapEvent({ ...w, sig: "00".repeat(64) })),
     "invalid-wrap",
@@ -652,13 +660,13 @@ it("enforces wrap wire formats, delivery order, loopback guard, tokens, bank off
       relayPolicy: { readRelays: [rA], writeRelays: [rA] },
     };
     const p = { rumor: t1.rumor, peer: bPk, clientId: cid, sentAt: now, order };
-    return Effect.runPromiseExit(Del.deliverRumorToPeer(ctx, p)).then(
-      (exit) => ({ exit, rs }),
-    );
+    return E.runPromiseExit(Del.deliverRumorToPeer(ctx, p)).then((exit) => ({
+      exit,
+      rs,
+    }));
   };
   const r1 = await deliver("recipientFirst", () => false);
-  assert(Exit.isFailure(r1.exit));
-  const f1 = Option.getOrThrow(Cause.findErrorOption(r1.exit.cause));
+  const f1 = failErr(r1.exit);
   is(r1.rs.join() === bPk && f1 instanceof L.NoRelayReachable, true);
   eq(f1.selfCopy.acceptedBy, []);
   const r2 = await deliver("recipientFirst", (r) => r === bPk);
@@ -667,8 +675,7 @@ it("enforces wrap wire formats, delivery order, loopback guard, tokens, bank off
   is(r2.exit.value.recipientCopy.accepted, true);
   is(r2.exit.value.selfCopy.accepted, false);
   const r3 = await deliver("selfFirst", (r) => r === aPk);
-  assert(Exit.isFailure(r3.exit));
-  const f3 = Option.getOrThrow(Cause.findErrorOption(r3.exit.cause));
+  const f3 = failErr(r3.exit);
   is(f3 instanceof L.RecipientNotReached && f3.selfCopy.accepted, true);
   is(f3.recipientCopy.accepted, false);
   let conn = false;
@@ -677,9 +684,9 @@ it("enforces wrap wire formats, delivery order, loopback guard, tokens, bank off
   });
   const loc = L.RelayUrl.make("ws://localhost:7777");
   const w0 = Del.wrapRumorFor(t1.rumor, alice.secretKey, aPk);
-  is((await Effect.runPromise(tr.publish([loc], w0)))[0]?.accepted, false);
-  is(Exit.isFailure(await Effect.runPromiseExit(tr.fetch(loc, {}))), true);
-  const subEx = await Effect.runPromiseExit(tr.subscribe(loc, [{}], () => {}));
+  is((await E.runPromise(tr.publish([loc], w0)))[0]?.accepted, false);
+  is(Exit.isFailure(await E.runPromiseExit(tr.fetch(loc, {}))), true);
+  const subEx = await E.runPromiseExit(tr.subscribe(loc, [{}], () => {}));
   is(Exit.isFailure(subEx) && !conn, true);
   const pub: Array<I.SignedWrapEvent> = [];
   const npR = L.RelayUrl.make("wss://payee-inbox.test");
@@ -709,7 +716,7 @@ it("enforces wrap wire formats, delivery order, loopback guard, tokens, bank off
   });
   const tokFail = await runExit(
     tokTr,
-    Effect.flatMap(L.Chat, (c) => c.sendToken(cTok)),
+    E.flatMap(L.Chat, (c) => c.sendToken(cTok)),
     rAB,
   );
   eq(
@@ -727,7 +734,7 @@ it("enforces wrap wire formats, delivery order, loopback guard, tokens, bank off
   const boTr = T.stubWrapTransport(pub, (w) => T.recipientOf(w) === bPk);
   const boFail = await runExit(
     boTr,
-    Effect.flatMap(L.BankOffers, (b) => b.send(boSf)),
+    E.flatMap(L.BankOffers, (b) => b.send(boSf)),
   );
   eq(boFail, Exit.fail(expect.objectContaining({ _tag: "NoRelayReachable" })));
   eq(pub.map(T.recipientOf), [aPk]);
@@ -745,17 +752,14 @@ it("enforces wrap wire formats, delivery order, loopback guard, tokens, bank off
   is(amS.pub.length === 1 && T.recipientOf(amS.pub[0]!) === bPk, true);
   is(T.hasPushMarker(amS.pub[0]!), false);
   assert(amS.ev instanceof L.AppMessageReceived);
-  eq(ch.decode(amS.ev), Option.some(rec));
+  eq(ch.decode(amS.ev), O.some(rec));
   const badAm = [
     { app: L.AppNamespace.make("other") },
     { content: '{"v":2}' },
     { content: "x" },
   ];
   for (const bad of badAm)
-    eq(
-      ch.decode(new L.AppMessageReceived({ ...amS.ev, ...bad })),
-      Option.none(),
-    );
+    eq(ch.decode(new L.AppMessageReceived({ ...amS.ev, ...bad })), O.none());
 });
 
 it("runs AppData, MuteList, RelayLists, Profiles, ProfileWatch, Listings, shared, and redaction", async () => {
@@ -799,7 +803,7 @@ it("runs AppData, MuteList, RelayLists, Profiles, ProfileWatch, Listings, shared
     new L.MuteListChange({ pubkey: cPk, muted: false, at: U(150) }),
   ];
   const mlTr = T.stubPlainTransport(pub, () => true, {
-    fetch: () => Effect.sync(() => [...pub]),
+    fetch: () => E.sync(() => [...pub]),
   });
   await call(mlTr, L.MuteList, (m) => m.publishMuteList([bPk, cPk]));
   is(pub[0]?.kind === 10000 && pub[0]?.content === "", true);
@@ -869,11 +873,11 @@ it("runs AppData, MuteList, RelayLists, Profiles, ProfileWatch, Listings, shared
     nested: { tags: ["a", 1, null] },
   };
   const pTr = T.stubPlainTransport(pub, () => true, {
-    fetch: () => Effect.succeed([mkEv(0, [], JSON.stringify(rawP))]),
+    fetch: () => E.succeed([mkEv(0, [], JSON.stringify(rawP))]),
   });
   await runOk(
     pTr,
-    Effect.gen(function* () {
+    E.gen(function* () {
       const ps = yield* L.Profiles;
       const f = yield* ps.fetchProfile(aPk);
       const m1 = new L.ProfileMetadata({ ...f.profile!.metadata, name: "bob" });
@@ -895,26 +899,21 @@ it("runs AppData, MuteList, RelayLists, Profiles, ProfileWatch, Listings, shared
     lud16: "a@p.test",
   });
   const watchFeed = async <A>(
-    open: Effect.Effect<
-      Stream.Stream<A>,
-      unknown,
-      L.LinkstrServices | Scope.Scope
-    >,
+    open: E.Effect<St.Stream<A>, unknown, L.LinkstrServices | Scope.Scope>,
     evs: ReadonlyArray<NT.Event>,
     o: RunOpts & { subs?: number },
   ) => {
     const fns: Array<(e: NT.Event) => void> = [];
     const facts: Array<A> = [];
     const ins: Array<L.InspectorEvent> = [];
-    const tr = Layer.succeed(L.NostrTransport, {
-      publish: () => Effect.die("u"),
-      subscribe: (_r, _f, onE) =>
-        Effect.suspend(() => (fns.push(onE), Effect.never)),
-      fetch: () => Effect.die("u"),
+    const tr = mkTr({
+      publish: () => E.die("u"),
+      subscribe: (_r, _f, onE) => E.suspend(() => (fns.push(onE), E.never)),
+      fetch: () => E.die("u"),
     });
     await runOk(
       tr,
-      Effect.gen(function* () {
+      E.gen(function* () {
         yield* tapStream((yield* L.Inspector).events, ins);
         yield* tapStream(yield* open, facts);
         yield* T.eventually(() => fns.length === (o.subs ?? 1));
@@ -932,7 +931,7 @@ it("runs AppData, MuteList, RelayLists, Profiles, ProfileWatch, Listings, shared
     { ...mkEv(0, [], '{"name":"a"}', now + 2), content: '{"name":"x"}' },
     mkEv(1, [], "note", now + 3),
   ];
-  const pwOpen = Effect.flatMap(L.ProfileWatch, (w) => w.watch([aPk]));
+  const pwOpen = E.flatMap(L.ProfileWatch, (w) => w.watch([aPk]));
   const pRes = await watchFeed(pwOpen, pEvs, { relays: [rA, rB], subs: 4 });
   const isPDrop = (e: L.InspectorEvent) =>
     e._tag === "ProfileWatchRouted" && e.event instanceof L.ProfileEventDropped;
@@ -956,7 +955,7 @@ it("runs AppData, MuteList, RelayLists, Profiles, ProfileWatch, Listings, shared
   };
   const readL = (ev: NT.Event, id: L.LinkstrIdentityService) =>
     watchFeed(
-      Effect.flatMap(L.Listings, (l) => l.watch([aPk])),
+      E.flatMap(L.Listings, (l) => l.watch([aPk])),
       [ev],
       { id },
     );
@@ -1116,13 +1115,13 @@ it("WrapInbox holds cursor, dedupes safely, persists handled wraps, and isolates
     [[rA, fA]],
     { cursorStore: s1.layer, autoAck: false },
     ({ collected }) =>
-      Effect.gen(function* () {
+      E.gen(function* () {
         yield* T.eventually(() => fA.subscriptions.length === 1);
         fA.emit(newer);
         fA.emit(older);
         fA.eose();
         yield* T.eventually(() => collected.length === 2);
-        yield* Effect.sleep(Duration.millis(20));
+        yield* E.sleep(Dur.millis(20));
         yield* collected[0]!.ack;
         eq(s1.saved, []);
         yield* collected[1]!.ack;
@@ -1130,23 +1129,21 @@ it("WrapInbox holds cursor, dedupes safely, persists handled wraps, and isolates
       }),
   );
   const [fBf, s2] = [new T.FakeRelay(), cursorRec()];
-  const lastPage = Effect.runSync(Deferred.make<void>());
+  const lastPage = E.runSync(Def.make<void>());
   let fetches = 0;
   const bfFetch = () =>
-    fetches++ === 0
-      ? Effect.succeed([older])
-      : Effect.as(Deferred.await(lastPage), []);
+    fetches++ === 0 ? E.succeed([older]) : E.as(Def.await(lastPage), []);
   await runInbox(
     [[rA, fBf]],
     { cursorStore: s2.layer, fetch: bfFetch },
     ({ collected }) =>
-      Effect.gen(function* () {
+      E.gen(function* () {
         yield* T.eventually(() => fBf.subscriptions.length === 1);
         fBf.eose();
         fBf.emit(newer);
         yield* T.eventually(() => collected.length === 2 && fetches === 2);
         eq(s2.saved, []);
-        yield* Deferred.succeed(lastPage, undefined);
+        yield* Def.succeed(lastPage, undefined);
         yield* T.eventually(() => s2.saved.length === 1);
         eq(s2.saved, [newer.created_at]);
       }),
@@ -1169,7 +1166,7 @@ it("WrapInbox holds cursor, dedupes safely, persists handled wraps, and isolates
     ],
     {},
     ({ collected }) =>
-      Effect.gen(function* () {
+      E.gen(function* () {
         yield* T.eventually(
           () => dA.subscriptions.length === 1 && dB.subscriptions.length === 1,
         );
@@ -1192,17 +1189,17 @@ it("WrapInbox holds cursor, dedupes safely, persists handled wraps, and isolates
       }),
   );
   const mkDev = () => {
-    const hs = Effect.runSync(
-      L.HandledWrapStore.pipe(Effect.provide(L.HandledWrapStore.inMemory)),
+    const hs = E.runSync(
+      L.HandledWrapStore.pipe(E.provide(L.HandledWrapStore.inMemory)),
     );
-    const handledStore = Layer.succeed(L.HandledWrapStore, hs);
+    const handledStore = Ly.succeed(L.HandledWrapStore, hs);
     const cursorStore = cursorRec().layer;
     const stored: Array<NT.Event> = [];
     const start = () => {
       const fake = new T.FakeRelay();
       let walked = false;
       const fetch = (_r: L.RelayUrl, f: NT.Filter) =>
-        Effect.sync(() => {
+        E.sync(() => {
           const inWin = (w: NT.Event) =>
             w.created_at >= (f.since ?? 0) &&
             w.created_at <= (f.until ?? Number.MAX_SAFE_INTEGER);
@@ -1215,11 +1212,11 @@ it("WrapInbox holds cursor, dedupes safely, persists handled wraps, and isolates
         });
       const o = { since: U(nowSec() - 3600), cursorStore, handledStore, fetch };
       return runInbox([[rA, fake]], o, ({ collected }) =>
-        Effect.gen(function* () {
+        E.gen(function* () {
           yield* T.eventually(() => fake.subscriptions.length === 1);
           fake.eose();
           yield* T.eventually(() => walked);
-          yield* Effect.sleep(Duration.millis(50));
+          yield* E.sleep(Dur.millis(50));
           return collected;
         }),
       );
@@ -1234,9 +1231,7 @@ it("WrapInbox holds cursor, dedupes safely, persists handled wraps, and isolates
   is((await p1.start()).map((d) => d.wrapId).join(), fresh.id);
   const p2 = mkDev();
   const honest = chatW("honest");
-  p2.stored.push(
-    JSON.parse(JSON.stringify({ ...honest, sig: "00".repeat(64) })),
-  );
+  p2.stored.push({ ...honest, sig: "00".repeat(64) });
   drop((await p2.start())[0]?.event, "invalid-wrap");
   p2.stored.splice(0, 1, honest);
   is((await p2.start()).map((d) => d.event._tag).join(), "ChatMessageReceived");
@@ -1245,11 +1240,7 @@ it("WrapInbox holds cursor, dedupes safely, persists handled wraps, and isolates
   await p3.start();
   drop((await p3.start())[0]?.event, "unsupported-kind");
   const fetch1 = (sk: L.NostrSecretKey, wrap: NT.Event) => {
-    const tr = Layer.succeed(L.NostrTransport, {
-      publish: () => Effect.succeed([]),
-      subscribe: () => Effect.never,
-      fetch: () => Effect.succeed([wrap]),
-    });
+    const tr = mkTr({ fetch: () => E.succeed([wrap]) });
     const id = { pubkey: L.derivePubkey(sk), secretKey: sk };
     return call(
       tr,
@@ -1278,25 +1269,25 @@ it("runs Outbox lifecycle/upgrades, Inspector redaction, and NostrConnect policy
       ...o,
     }),
   });
-  const mkStore = (l: Layer.Layer<L.OutboxStore> = L.OutboxStore.inMemory) =>
-    Effect.runSync(L.OutboxStore.pipe(Effect.provide(l)));
+  const mkStore = (l: Ly.Layer<L.OutboxStore> = L.OutboxStore.inMemory) =>
+    E.runSync(L.OutboxStore.pipe(E.provide(l)));
   const runOb = <A>(
     id: L.LinkstrIdentityService,
     s: L.OutboxStoreService,
-    tr: Layer.Layer<L.NostrTransport>,
-    p: Effect.Effect<A, never, L.Outbox>,
-  ) => runOk(tr, p, { id, outboxStore: Layer.succeed(L.OutboxStore, s) });
+    tr: Ly.Layer<L.NostrTransport>,
+    p: E.Effect<A, never, L.Outbox>,
+  ) => runOk(tr, p, { id, outboxStore: Ly.succeed(L.OutboxStore, s) });
   const pub: Array<I.SignedWrapEvent> = [];
   const store = mkStore();
   const okTr = T.stubWrapTransport(pub, () => true);
   const op1 = txtOp("hello", { clientId: cid, sentAt: now });
-  const enq1 = Effect.gen(function* () {
+  const enq1 = E.gen(function* () {
     const ob = yield* L.Outbox;
     const receipt = yield* ob.enqueue(op1, L.OutboxRef.make("row-1"));
-    return { receipt, result: yield* Stream.runHead(ob.results) };
+    return { receipt, result: yield* St.runHead(ob.results) };
   });
   const { receipt, result } = await runOb(alice, store, okTr, enq1);
-  const term = Option.getOrThrow(result);
+  const term = O.getOrThrow(result);
   assert(
     term._tag === "OutboxJobSucceeded" &&
       term.receipt instanceof L.ChatMessageReceipt,
@@ -1305,31 +1296,28 @@ it("runs Outbox lifecycle/upgrades, Inspector redaction, and NostrConnect policy
   is(L.outboxRumorId(op1, aPk), receipt.rumorId);
   const bW = pub.find((w) => T.recipientOf(w) === bPk)!;
   is(ok(Del.unwrapToRumor(bW, bob.secretKey)).id, receipt.rumorId);
-  const rep = Effect.gen(function* () {
+  const rep = E.gen(function* () {
     const ob = yield* L.Outbox;
-    const r = yield* Stream.runHead(ob.results);
+    const r = yield* St.runHead(ob.results);
     yield* ob.ack(receipt.jobId);
     return r;
   });
-  is(
-    Option.getOrThrow(await runOb(alice, store, okTr, rep)).jobId,
-    receipt.jobId,
-  );
+  is(O.getOrThrow(await runOb(alice, store, okTr, rep)).jobId, receipt.jobId);
   is(pub.length, 2);
-  eq(await Effect.runPromise(store.loadAll), []);
-  const noRes = Effect.flatMap(L.Outbox, (o) =>
-    Stream.runHead(o.results).pipe(Effect.timeout(80), Effect.option),
+  eq(await E.runPromise(store.loadAll), []);
+  const noRes = E.flatMap(L.Outbox, (o) =>
+    St.runHead(o.results).pipe(E.timeout(80), E.option),
   );
-  is(Option.isNone(await runOb(alice, store, okTr, noRes)), true);
+  is(O.isNone(await runOb(alice, store, okTr, noRes)), true);
   const s2 = mkStore();
   const rej = T.stubWrapTransport([], () => false);
-  const enq2 = Effect.flatMap(L.Outbox, (o) =>
+  const enq2 = E.flatMap(L.Outbox, (o) =>
     o.enqueue(txtOp("x"), L.OutboxRef.make("row-2")),
   );
   const stranded = await runOb(alice, s2, rej, enq2);
-  const head = Effect.flatMap(L.Outbox, (o) => Stream.runHead(o.results));
+  const head = E.flatMap(L.Outbox, (o) => St.runHead(o.results));
   const idFail = await runOb(bob, s2, rej, head);
-  has(Option.getOrThrow(idFail), {
+  has(O.getOrThrow(idFail), {
     _tag: "OutboxJobFailed",
     jobId: stranded.jobId,
     ref: "row-2",
@@ -1374,12 +1362,12 @@ it("runs Outbox lifecycle/upgrades, Inspector redaction, and NostrConnect policy
     });
   const st = T.stubStorage();
   const stL = L.OutboxStore.fromStringStorage(st, key);
-  Effect.runSync(mkStore(stL).insert(mkJob("job-1")));
-  Effect.runSync(mkStore(stL).insert(mkJob("job-2")));
+  E.runSync(mkStore(stL).insert(mkJob("job-1")));
+  E.runSync(mkStore(stL).insert(mkJob("job-2")));
   const pArr = S.decodeUnknownSync(S.Array(S.Unknown))(
     JSON.parse(st.map.get(key) ?? "[]"),
   );
-  assert(Predicate.isObject(pArr[0]));
+  assert(P.isObject(pArr[0]));
   const leg = {
     ...pArr[0],
     jobId: "leg",
@@ -1396,7 +1384,7 @@ it("runs Outbox lifecycle/upgrades, Inspector redaction, and NostrConnect policy
     ]),
   );
   eq(
-    Effect.runSync(mkStore(stL).loadAll).map((j) => j.jobId),
+    E.runSync(mkStore(stL).loadAll).map((j) => j.jobId),
     ["job-1", "job-2"],
   );
   const chkUpg = (
@@ -1411,13 +1399,13 @@ it("runs Outbox lifecycle/upgrades, Inspector redaction, and NostrConnect policy
       ref: L.OutboxRef.make("ref-job"),
       receipt: rcpt,
     });
-    Effect.runSync(
+    E.runSync(
       mkStore(l).insert(
         mkJob("job", op, { _tag: "awaiting-ack", result: res }),
       ),
     );
     const load1 = () => {
-      const [j] = Effect.runSync(mkStore(l).loadAll);
+      const [j] = E.runSync(mkStore(l).loadAll);
       assert(
         j?.state._tag === "awaiting-ack" &&
           j.state.result instanceof L.OutboxJobSucceeded,
@@ -1466,9 +1454,9 @@ it("runs Outbox lifecycle/upgrades, Inspector redaction, and NostrConnect policy
     app: L.AppNamespace.make("em-test"),
     content: JSON.stringify({ type: "LockedToken", token }),
   });
-  const sendIn = <I extends L.LinkstrServices, Sv, A, E>(
+  const sendIn = <I extends L.LinkstrServices, Sv, A, Err>(
     tag: Context.Service<I, Sv>,
-    fn: (s: Sv) => Effect.Effect<A, E>,
+    fn: (s: Sv) => E.Effect<A, Err>,
   ) => sendW(tag, fn, bob, alice).then((r) => r.toW);
   const imgInD = new L.ImageMessageDraft({ ...base, to: aPk, image });
   const tokInD = new L.TokenMessageDraft({
@@ -1492,22 +1480,22 @@ it("runs Outbox lifecycle/upgrades, Inspector redaction, and NostrConnect policy
     forb: ReadonlyArray<string>,
     exp: ReadonlyArray<string>,
   ) => {
-    const tr = Layer.succeed(L.NostrTransport, {
-      publish: (rs) => Effect.succeed(okPub(rs)),
+    const tr = mkTr({
+      publish: (rs) => E.succeed(okPub(rs)),
       subscribe: (_r, fs, onE) =>
-        Effect.sync(
+        E.sync(
           () => void (fs.some((f) => f.kinds?.includes(1059)) && onE(wrap)),
-        ).pipe(Effect.andThen(Effect.never)),
-      fetch: () => Effect.succeed([wrap]),
+        ).pipe(E.andThen(E.never)),
+      fetch: () => E.succeed([wrap]),
     });
     const out: Array<L.InspectorEvent> = [];
     await runOk(
       tr,
-      Effect.gen(function* () {
+      E.gen(function* () {
         yield* tapStream((yield* L.Inspector).events, out);
         yield* (yield* L.Outbox).enqueue(op, L.OutboxRef.make("em-1"));
         const ib = yield* L.WrapInbox;
-        yield* Stream.runHead((yield* ib.open({})).events);
+        yield* St.runHead((yield* ib.open({})).events);
         yield* ib.fetchWrapEvent(wrap.id);
         const done = () =>
           ["outbox.job", "inbox.fetchWrapEvent"].every((n) =>
@@ -1597,26 +1585,25 @@ it("runs Outbox lifecycle/upgrades, Inspector redaction, and NostrConnect policy
     inspect = false,
   ) => {
     const ls: Array<(e: NT.Event) => void> = [];
-    const tr = Layer.succeed(L.NostrTransport, {
+    const tr = mkTr({
       publish: (rs, ev) =>
-        Effect.sync(() => {
+        E.sync(() => {
           if (decrypt(ev.content, siteKey).includes(req.secret))
             evs.forEach((e) => ls.forEach((l) => l(e)));
           return okPub(rs);
         }),
       subscribe: (_r, _f, onE, o) =>
-        Effect.sync(() => void (ls.push(onE), o?.onEose?.())).pipe(
-          Effect.andThen(Effect.never),
+        E.sync(() => void (ls.push(onE), o?.onEose?.())).pipe(
+          E.andThen(E.never),
         ),
-      fetch: () => Effect.succeed([]),
     });
     const out: Array<L.InspectorEvent> = [];
     return runOk(
       tr,
-      Effect.gen(function* () {
+      E.gen(function* () {
         yield* tapStream((yield* L.Inspector).events, out);
-        const exit = yield* Effect.exit((yield* L.NostrConnect).login(req));
-        yield* Effect.sleep("20 millis");
+        const exit = yield* E.exit((yield* L.NostrConnect).login(req));
+        yield* E.sleep("20 millis");
         return { exit, out };
       }),
       { inspect },
@@ -1690,9 +1677,9 @@ it("runs Outbox lifecycle/upgrades, Inspector redaction, and NostrConnect policy
     [[DP], null, devApp, badT, "invalid device authorization"],
   ];
   for (const [perms, url, name, tpl, reason] of refusals) {
-    const r = await runNc(ncReq(perms, url, name), [mkNcSign(tpl)]);
-    assert(Exit.isFailure(r.exit));
-    const err = Option.getOrThrow(Cause.findErrorOption(r.exit.cause));
+    const err = failErr(
+      (await runNc(ncReq(perms, url, name), [mkNcSign(tpl)])).exit,
+    );
     assert(err._tag === "NostrConnectRequestRefused");
     expect(err.reason).toContain(reason);
   }
@@ -1705,9 +1692,9 @@ it("runs Outbox lifecycle/upgrades, Inspector redaction, and NostrConnect policy
     (f.authors?.includes(e.pubkey) ?? true) &&
     (f["#p"]?.some((p) => e.tags.some((t) => t[0] === "p" && t[1] === p)) ??
       true);
-  const bus = Layer.succeed(L.NostrTransport, {
+  const bus = mkTr({
     publish: (rs, ev) =>
-      Effect.sync(
+      E.sync(
         () => (
           busL.forEach(
             (l) => l.filters.some((f) => matches(f, ev)) && l.onEvent(ev),
@@ -1716,16 +1703,15 @@ it("runs Outbox lifecycle/upgrades, Inspector redaction, and NostrConnect policy
         ),
       ),
     subscribe: (_r, filters, onEvent, o) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
+      E.acquireRelease(
+        E.sync(() => {
           const l = { filters, onEvent };
           busL.add(l);
           o?.onEose?.();
           return l;
         }),
-        (l) => Effect.sync(() => busL.delete(l)),
-      ).pipe(Effect.andThen(Effect.never), Effect.scoped),
-    fetch: () => Effect.succeed([]),
+        (l) => E.sync(() => busL.delete(l)),
+      ).pipe(E.andThen(E.never), E.scoped),
   });
   const cliD = new L.NostrConnectClientDraft({
     relays: [rA],
@@ -1735,9 +1721,9 @@ it("runs Outbox lifecycle/upgrades, Inspector redaction, and NostrConnect policy
   });
   const e2e = await runOk(
     bus,
-    Effect.gen(function* () {
+    E.gen(function* () {
       const sess = yield* (yield* L.NostrConnectClient).open(cliD);
-      const login = yield* Effect.forkChild(
+      const login = yield* E.forkChild(
         (yield* L.NostrConnect).login(L.parseNostrConnectUri(sess.uri)!),
       );
       is(yield* sess.connected, aPk);

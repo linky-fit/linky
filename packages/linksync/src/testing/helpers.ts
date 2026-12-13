@@ -1,23 +1,12 @@
-import type { AppOwner } from "@evolu/common";
-import { createAppOwner, OwnerSecret } from "@evolu/common";
-import { Clock, Effect } from "effect";
-import {
-  appScope,
-  createShardStore,
-  makeInMemoryShardDb,
-  shardScope,
-  type ShardPointerColumns,
-  type ShardStoreOptions,
-} from "../core";
+import * as Ev from "@evolu/common";
+import type * as LF from "@evolu/common/local-first";
+import { Clock, Effect as E } from "effect";
+import * as C from "../core";
 import type { KeyValueStorage } from "../evolu/linkyEvolu";
-import {
-  createLinkyStore,
-  linkyTableColumns,
-  type LinkyDbSchema,
-} from "../model";
+import * as M from "../model";
 
 export type ToySchema = {
-  readonly shardPointer: ShardPointerColumns;
+  readonly shardPointer: C.ShardPointerColumns;
   readonly setting: { readonly id: string; readonly value: string };
   readonly note: {
     readonly id: string;
@@ -26,60 +15,54 @@ export type ToySchema = {
   };
   readonly chat: { readonly id: string; readonly text: string };
 };
-
+const rot = (maxMutations: number, cooldownMs: number) => ({
+  maxBytes: 1_000,
+  maxMutations,
+  cooldownMs,
+});
 export const toyScopes = {
-  meta: appScope(["shardPointer", "setting"]),
-  notes: shardScope({
+  meta: C.appScope(["shardPointer", "setting"]),
+  notes: C.shardScope({
     tables: ["note"],
-    rotation: { maxBytes: 1_000, maxMutations: 3, cooldownMs: 1_000 },
+    rotation: rot(3, 1_000),
     forget: "never",
   }),
-  chats: shardScope({
+  chats: C.shardScope({
     tables: ["chat"],
-    rotation: { maxBytes: 1_000, maxMutations: 2, cooldownMs: 0 },
+    rotation: rot(2, 0),
     forget: { keepNewest: 2 },
   }),
 };
-
-export const testAppOwner = (seed = 1): AppOwner =>
-  createAppOwner(OwnerSecret.orThrow(new Uint8Array(32).fill(seed)));
-
+const toyCols: C.TableColumns<ToySchema> = {
+  shardPointer: ["id", "scope", "index", "rotatedAtMs"],
+  setting: ["id", "value"],
+  note: ["id", "title", "body"],
+  chat: ["id", "text"],
+};
+type ToyOpts = { readonly holdSync?: boolean } & Pick<
+  C.ShardStoreOptions<ToySchema, typeof toyScopes>,
+  "holdWritesUntilHydrated" | "retention" | "onTrace"
+>;
+export const testAppOwner = (seed = 1): Ev.AppOwner =>
+  Ev.createAppOwner(Ev.OwnerSecret.orThrow(new Uint8Array(32).fill(seed)));
 export const toyStore = (
   appOwner = testAppOwner(),
-  {
-    holdSync,
-    ...opts
-  }: { readonly holdSync?: boolean } & Pick<
-    ShardStoreOptions<ToySchema, typeof toyScopes>,
-    "holdWritesUntilHydrated" | "retention" | "onTrace"
-  > = {},
+  { holdSync, ...opts }: ToyOpts = {},
 ) => {
-  const db = makeInMemoryShardDb<ToySchema>(
-    {
-      shardPointer: ["id", "scope", "index", "rotatedAtMs"],
-      setting: ["id", "value"],
-      note: ["id", "title", "body"],
-      chat: ["id", "text"],
-    },
-    holdSync === undefined ? {} : { holdSync },
-  );
-  return {
+  const hs = holdSync === undefined ? {} : { holdSync };
+  const db = C.makeInMemoryShardDb<ToySchema>(toyCols, hs);
+  const store = C.createShardStore<ToySchema, typeof toyScopes>({
     db,
-    store: createShardStore<ToySchema, typeof toyScopes>({
-      db,
-      appOwner,
-      scopes: toyScopes,
-      ...opts,
-    }),
     appOwner,
-  };
+    scopes: toyScopes,
+    ...opts,
+  });
+  return { db, store, appOwner };
 };
-
 export const linkyStore = (appOwner = testAppOwner()) => {
-  const db = makeInMemoryShardDb<LinkyDbSchema>(linkyTableColumns);
-  return { db, store: createLinkyStore(db, appOwner), appOwner };
+  const db = C.makeInMemoryShardDb<M.LinkyDbSchema>(M.linkyTableColumns);
+  return { db, store: M.createLinkyStore(db, appOwner), appOwner };
 };
-
 export const memoryKeyValueStorage = (
   initial: Record<string, string> = {},
 ): KeyValueStorage & { readonly items: Map<string, string> } => {
@@ -91,23 +74,43 @@ export const memoryKeyValueStorage = (
     removeItem: (k) => void items.delete(k),
   };
 };
+const m1 = Ev.Millis.orThrow(1);
+export const testTransportId = Ev.createIdFromString<"SyncTransport">("t");
+const doneRoute: LF.SyncRoute = {
+  type: "Complete",
+  transportId: testTransportId,
+  completeAt: m1,
+  lastSentAt: m1,
+  lastReceivedAt: null,
+};
+export const syncStateOf = (
+  name: Ev.Name,
+  owners: ReadonlyArray<Ev.OwnerId>,
+  route: LF.SyncRoute = doneRoute,
+): LF.SyncState => {
+  const ws = owners.map((ownerId) => ({
+    type: "Writable" as const,
+    ownerId,
+    routes: [route],
+  }));
+  return { transports: [], tenants: [{ type: "Active", name, owners: ws }] };
+};
 
 let nowMs = 0;
-const nowNanos = () => BigInt(nowMs) * 1_000_000n;
-const testClock: Clock.Clock = {
-  currentTimeMillis: Effect.sync(() => nowMs),
-  currentTimeNanos: Effect.sync(nowNanos),
-  monotonicTimeNanos: Effect.sync(nowNanos),
+const ns = () => BigInt(nowMs) * 1_000_000n;
+const clock: Clock.Clock = {
+  currentTimeMillis: E.sync(() => nowMs),
+  currentTimeNanos: E.sync(ns),
+  monotonicTimeNanos: E.sync(ns),
   currentTimeMillisUnsafe: () => nowMs,
-  currentTimeNanosUnsafe: nowNanos,
-  monotonicTimeNanosUnsafe: nowNanos,
-  sleep: () => Effect.void,
+  currentTimeNanosUnsafe: ns,
+  monotonicTimeNanosUnsafe: ns,
+  sleep: () => E.void,
 };
-
-export const run = <A, E>(effect: Effect.Effect<A, E>): A =>
-  Effect.runSync(Effect.provideService(effect, Clock.Clock, testClock));
-export const tick = (ms: number): void => {
-  nowMs += ms;
-};
-export const runNow = <A, E>(effect: Effect.Effect<A, E>): A =>
-  Effect.runSync(effect);
+export const run = <A, Err>(e: E.Effect<A, Err>): A =>
+  E.runSync(E.provideService(e, Clock.Clock, clock));
+export const tick = (ms: number): void => void (nowMs += ms);
+export const runNow = <A, Err>(e: E.Effect<A, Err>): A => E.runSync(e);
+export const runP = <A, Err>(e: E.Effect<A, Err>): Promise<A> =>
+  E.runPromise(e);
+export const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0));

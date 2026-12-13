@@ -12,14 +12,12 @@ export function SafeAreaEdges({ children }: { children: ReactNode }) {
   );
 }
 
-export function SafeAreaTop({ children }: { children: ReactNode }) {
-  return (
-    <View
-      width="100%"
-      paddingTop={useSafeAreaInsets().top}
-      pointerEvents="box-none"
-    >
-      {children}
-    </View>
-  );
-}
+export const SafeAreaTop = ({ children }: { children: ReactNode }) => (
+  <View
+    width="100%"
+    paddingTop={useSafeAreaInsets().top}
+    pointerEvents="box-none"
+  >
+    {children}
+  </View>
+);

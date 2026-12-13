@@ -1,8 +1,8 @@
-import { Effect, Layer } from "effect";
+import { Effect as E, Layer } from "effect";
 import {
   generateSecretKey,
   getPublicKey,
-  type Event as NostrToolsEvent,
+  type Event as NTEv,
   type Filter,
 } from "nostr-tools";
 import { expect } from "vitest";
@@ -18,6 +18,7 @@ import {
 } from "../internal/delivery";
 import {
   firstTagValue,
+  hasTag,
   SignedPlainEvent,
   SignedWrapEvent,
   type NostrTags,
@@ -36,10 +37,8 @@ export type { SignedPlainEvent, SignedWrapEvent };
 export const eventually = (
   predicate: () => boolean,
   timeout = 2000,
-): Effect.Effect<void> =>
-  Effect.promise(() =>
-    expect.poll(predicate, { interval: 5, timeout }).toBe(true),
-  );
+): E.Effect<void> =>
+  E.promise(() => expect.poll(predicate, { interval: 5, timeout }).toBe(true));
 export const makeIdentity = (): LinkstrIdentityService => {
   const secretKey = NostrSecretKey.make(generateSecretKey());
   return { pubkey: Pubkey.make(getPublicKey(secretKey)), secretKey };
@@ -52,9 +51,7 @@ export const stubStorage = (): StubStorage => {
   return {
     map,
     getItem: (k) => map.get(k) ?? null,
-    setItem: (k, v) => {
-      map.set(k, v);
-    },
+    setItem: (k, v) => void map.set(k, v),
   };
 };
 export interface FakeSubscription {
@@ -82,18 +79,14 @@ export class FakeRelay {
           sub.closed = true;
           params.onclose?.(rej);
         }
-        return {
-          close: () => {
-            sub.closed = true;
-          },
-        };
+        return { close: () => void (sub.closed = true) };
       },
     };
   }
-  emit(event: NostrToolsEvent): void {
+  emit(event: NTEv): void {
     for (const s of this.subscriptions) {
       if (s.closed) continue;
-      if (s.params.alreadyHaveEvent !== undefined) {
+      if (s.params.alreadyHaveEvent) {
         this.alreadyHaveChecks.push(event.id);
         if (s.params.alreadyHaveEvent(event.id)) continue;
       }
@@ -104,17 +97,17 @@ export class FakeRelay {
     for (const s of this.subscriptions) if (!s.closed) s.params.oneose?.();
   }
   closeFromRelay(reason: string): void {
-    for (const s of this.subscriptions) {
-      if (s.closed) continue;
-      s.closed = true;
-      s.params.onclose?.(reason);
-    }
+    for (const s of this.subscriptions)
+      if (!s.closed) {
+        s.closed = true;
+        s.params.onclose?.(reason);
+      }
   }
 }
 export const poolFor = (fakes: ReadonlyMap<string, FakeRelay>): RelayPool => ({
   ensureRelay: (url) => {
     const r = fakes.get(url);
-    if (r === undefined) return Promise.reject(new Error("unknown relay"));
+    if (!r) return Promise.reject(new Error("unknown relay"));
     r.connectAttempts++;
     return r.down
       ? Promise.reject(new Error("connection refused"))
@@ -124,21 +117,19 @@ export const poolFor = (fakes: ReadonlyMap<string, FakeRelay>): RelayPool => ({
 export const recipientOf = (e: { readonly tags: NostrTags }): string | null =>
   firstTagValue(e.tags, "p");
 export const hasPushMarker = (w: SignedWrapEvent): boolean =>
-  w.tags.some(
-    (t) => t[0] === LINKY_PUSH_MARKER_TAG && t[1] === LINKY_PUSH_MARKER_VALUE,
-  );
+  hasTag(w.tags, LINKY_PUSH_MARKER_TAG, LINKY_PUSH_MARKER_VALUE);
 export type AcceptPublish<E> = (event: E, relay: RelayUrl) => boolean;
 export type StubTransportOptions = Partial<
   Pick<NostrTransportService, "subscribe" | "fetch">
 >;
-const recordingTransport = <E extends SignedWrapEvent | SignedPlainEvent>(
-  isExpected: (ev: SignedWrapEvent | SignedPlainEvent) => ev is E,
-  published: Array<E>,
-  accept: AcceptPublish<E>,
+const recordingTransport = <Ev extends SignedWrapEvent | SignedPlainEvent>(
+  isExpected: (ev: SignedWrapEvent | SignedPlainEvent) => ev is Ev,
+  published: Array<Ev>,
+  accept: AcceptPublish<Ev>,
   o?: StubTransportOptions,
 ): NostrTransportService => ({
   publish: (relays, ev) =>
-    Effect.sync(() => {
+    E.sync(() => {
       if (!isExpected(ev))
         throw new Error(`unexpected publish of ${ev.constructor.name}`);
       published.push(ev);
@@ -151,8 +142,8 @@ const recordingTransport = <E extends SignedWrapEvent | SignedPlainEvent>(
         });
       });
     }),
-  subscribe: o?.subscribe ?? (() => Effect.die("subscribe not under test")),
-  fetch: o?.fetch ?? (() => Effect.die("fetch not under test")),
+  subscribe: o?.subscribe ?? (() => E.die("subscribe not under test")),
+  fetch: o?.fetch ?? (() => E.die("fetch not under test")),
 });
 export const stubWrapTransportService = (
   published: Array<SignedWrapEvent>,

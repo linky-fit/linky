@@ -1,9 +1,9 @@
 import {
-  Duration,
-  Effect,
-  Option,
-  Queue,
-  Result,
+  Duration as Dur,
+  Effect as E,
+  Option as O,
+  Queue as Q,
+  Result as R,
   Schema as S,
   Stream,
   type Cause,
@@ -13,27 +13,35 @@ import {
   finalizeEvent,
   generateSecretKey,
   getEventHash,
-  type Event as NostrToolsEvent,
+  type Event as NTEv,
   type Filter,
 } from "nostr-tools";
 import { decrypt, encrypt } from "nostr-tools/nip44";
-import * as D from "../domain";
 import * as Diag from "../diagnostics";
+import * as D from "../domain";
 import * as Svc from "../services";
 import * as I from "./plainEvent";
 import { nip44ConversationKey, verifyNostrEvent } from "./secp256k1";
 
+type RUrl = D.RelayUrl;
+type Tr = Svc.NostrTransportService;
+type Ins = Diag.InspectorService;
+type PlainEv = I.SignedPlainEvent;
+type Tpl = I.PlainEventTemplate;
+type PubCtx = Pick<DeliveryContext, "identity" | "relayPolicy" | "transport">;
+const dc = { disableChecks: true } as const;
+const red = I.redactInspectorSecrets;
 export interface DeliveryContext {
   readonly identity: Svc.LinkstrIdentityService;
-  readonly transport: Svc.NostrTransportService;
+  readonly transport: Tr;
   readonly relayPolicy: Svc.RelayPolicyService;
-  readonly inspector: Diag.InspectorService;
+  readonly inspector: Ins;
 }
-export const makeDeliveryContext: Effect.Effect<
+export const makeDeliveryContext: E.Effect<
   DeliveryContext,
   never,
   Svc.LinkstrIdentity | Svc.NostrTransport | Svc.RelayPolicy
-> = Effect.all({
+> = E.all({
   identity: Svc.LinkstrIdentity,
   transport: Svc.NostrTransport,
   relayPolicy: Svc.RelayPolicy,
@@ -43,268 +51,229 @@ export interface InspectedPlainResult<A> {
   readonly result: A;
   readonly eventIds: ReadonlyArray<D.EventId | D.WrapId>;
 }
-const emitSync = (ins: Diag.InspectorService, fn: () => Diag.InspectorEvent) =>
-  Effect.sync(() => ins.emit(fn));
-const tapInspectFailure =
-  (ins: Diag.InspectorService, name: string, params: unknown) =>
-  <A, E>(op: Effect.Effect<A, E>) =>
-    Effect.tapError(op, (error) =>
-      emitSync(
-        ins,
-        () =>
-          new Diag.OperationFailed(
-            {
-              name,
-              params: I.redactInspectorSecrets(params),
-              error: I.redactInspectorSecrets(error),
-            },
-            { disableChecks: true },
-          ),
-      ),
-    );
-export const inspectPlainOperation =
-  (ins: Diag.InspectorService, name: string, params: unknown) =>
-  <A, E>(op: Effect.Effect<InspectedPlainResult<A>, E>): Effect.Effect<A, E> =>
+const emit = (ins: Ins, fn: () => Diag.InspectorEvent) =>
+  E.sync(() => ins.emit(fn));
+const inspectOp =
+  <A>(
+    ins: Ins,
+    name: string,
+    params: unknown,
+    onOk: (a: A) => Diag.InspectorEvent,
+  ) =>
+  <T extends A, Err>(op: E.Effect<T, Err>): E.Effect<T, Err> =>
     op.pipe(
-      Effect.tap(({ eventIds, result }) =>
-        emitSync(
+      E.tap((a) => emit(ins, () => onOk(a))),
+      E.tapError((e) =>
+        emit(
           ins,
           () =>
-            new Diag.PlainOperationSucceeded(
-              {
-                name,
-                params: I.redactInspectorSecrets(params),
-                eventIds,
-                result: I.redactInspectorSecrets(result),
-              },
-              { disableChecks: true },
+            new Diag.OperationFailed(
+              { name, params: red(params), error: red(e) },
+              dc,
             ),
         ),
       ),
-      Effect.map(({ result }) => result),
-      tapInspectFailure(ins, name, params),
+    );
+export const inspectPlainOperation =
+  (ins: Ins, name: string, params: unknown) =>
+  <A, Err>(op: E.Effect<InspectedPlainResult<A>, Err>): E.Effect<A, Err> =>
+    op.pipe(
+      inspectOp<InspectedPlainResult<A>>(
+        ins,
+        name,
+        params,
+        ({ eventIds, result }) =>
+          new Diag.PlainOperationSucceeded(
+            { name, params: red(params), eventIds, result: red(result) },
+            dc,
+          ),
+      ),
+      E.map(({ result }) => result),
     );
 export const replacementDate = (replaces?: D.UnixSeconds) =>
-  Effect.map(I.nowSeconds, (now) =>
+  E.map(I.nowSeconds, (now) =>
     replaces !== undefined && now <= replaces
       ? D.UnixSeconds.make(replaces + 1)
       : now,
   );
 export const publishPlainEvent = (
-  ctx: Pick<DeliveryContext, "identity" | "relayPolicy" | "transport">,
-  template: I.PlainEventTemplate,
+  ctx: PubCtx,
+  tpl: Tpl,
   sentAt: D.UnixSeconds,
-): Effect.Effect<D.PlainEventReceipt, D.NoRelayAcceptedEvent> =>
-  Effect.gen(function* () {
-    const e = I.signPlainEvent(template, sentAt, ctx.identity.secretKey);
+): E.Effect<D.PlainEventReceipt, D.NoRelayAcceptedEvent> =>
+  E.gen(function* () {
+    const e = I.signPlainEvent(tpl, sentAt, ctx.identity.secretKey);
     const results = yield* ctx.transport.publish(
       ctx.relayPolicy.writeRelays,
       e,
     );
-    const fields = { eventId: e.id, kind: e.kind, sentAt, results };
-    const receipt = new D.PlainEventReceipt(fields);
-    return receipt.accepted
-      ? receipt
-      : yield* new D.NoRelayAcceptedEvent(fields);
+    const f = { eventId: e.id, kind: e.kind, sentAt, results };
+    const receipt = new D.PlainEventReceipt(f);
+    return receipt.accepted ? receipt : yield* new D.NoRelayAcceptedEvent(f);
   });
 export const deliverPlainEvent = (
-  ctx: Pick<DeliveryContext, "identity" | "relayPolicy" | "transport">,
-  template: I.PlainEventTemplate,
+  ctx: PubCtx,
+  tpl: Tpl,
   replaces?: D.UnixSeconds,
 ) =>
-  Effect.flatMap(replacementDate(replaces), (t) =>
-    publishPlainEvent(ctx, template, t),
-  );
+  E.flatMap(replacementDate(replaces), (t) => publishPlainEvent(ctx, tpl, t));
 export const deliverAndInspectPlain = (
   ctx: DeliveryContext,
   name: string,
   params: unknown,
-  template: I.PlainEventTemplate,
+  tpl: Tpl,
   replaces?: D.UnixSeconds,
 ) =>
-  deliverPlainEvent(ctx, template, replaces).pipe(
-    Effect.map((r) => ({ result: r, eventIds: [r.eventId] })),
+  deliverPlainEvent(ctx, tpl, replaces).pipe(
+    E.map((r) => ({ result: r, eventIds: [r.eventId] })),
     inspectPlainOperation(ctx.inspector, name, params),
   );
 export const fetchRawEvents = (
-  transport: Svc.NostrTransportService,
-  relays: ReadonlyArray<D.RelayUrl>,
+  transport: Tr,
+  relays: ReadonlyArray<RUrl>,
   filter: Filter,
-  o?: { readonly perRelayTimeout?: Duration.Input },
-): Effect.Effect<
-  {
-    readonly events: Array<NostrToolsEvent>;
-    readonly failures: Array<D.RelayRejection>;
-  },
+  o?: { readonly perRelayTimeout?: Dur.Input },
+): E.Effect<
+  { readonly events: Array<NTEv>; readonly failures: Array<D.RelayRejection> },
   D.AllRelaysUnreachable
 > =>
-  Effect.gen(function* () {
-    const outcomes = yield* Effect.forEach(
-      relays,
-      (relay) => {
-        const req = transport.fetch(relay, filter);
-        const fail = () =>
-          Effect.fail(
-            new D.RelayUnreachable({ relay, detail: "fetch timed out" }),
-          );
-        return Effect.result(
-          o?.perRelayTimeout === undefined
-            ? req
-            : Effect.timeoutOrElse(req, {
-                duration: o.perRelayTimeout,
-                orElse: fail,
-              }),
-        );
-      },
-      { concurrency: "unbounded" },
-    );
-    const failures = outcomes
-      .filter(Result.isFailure)
-      .map(
-        ({ failure: { relay, detail } }) =>
-          new D.RelayRejection({ relay, detail }),
+  E.gen(function* () {
+    const to = o?.perRelayTimeout;
+    const req = (relay: RUrl) => {
+      const r = transport.fetch(relay, filter);
+      const err = () =>
+        E.fail(new D.RelayUnreachable({ relay, detail: "fetch timed out" }));
+      return E.result(
+        to === undefined
+          ? r
+          : E.timeoutOrElse(r, { duration: to, orElse: err }),
       );
-    const ok = outcomes.filter(Result.isSuccess);
+    };
+    const outs = yield* E.forEach(relays, req, { concurrency: "unbounded" });
+    const failures = outs
+      .filter(R.isFailure)
+      .map(
+        ({ failure: f }) =>
+          new D.RelayRejection({ relay: f.relay, detail: f.detail }),
+      );
+    const ok = outs.filter(R.isSuccess);
     return ok.length === 0
       ? yield* new D.AllRelaysUnreachable({ failures })
       : { events: ok.flatMap(({ success }) => success), failures };
   });
-export const toPlainEvents = (
-  raws: ReadonlyArray<NostrToolsEvent>,
-): Array<I.SignedPlainEvent> =>
+export const toPlainEvents = (raws: ReadonlyArray<NTEv>): Array<PlainEv> =>
   raws
-    .flatMap((raw) =>
-      Option.toArray(Result.getSuccess(I.decodeVerifiedPlainEvent(raw))),
-    )
+    .flatMap((raw) => O.toArray(R.getSuccess(I.decodeVerifiedPlainEvent(raw))))
     .sort((a, b) => b.created_at - a.created_at);
 export const fetchPlainEvents = (
-  transport: Svc.NostrTransportService,
-  relays: ReadonlyArray<D.RelayUrl>,
+  transport: Tr,
+  relays: ReadonlyArray<RUrl>,
   filter: Filter,
-  o?: { readonly perRelayTimeout?: Duration.Input },
+  o?: { readonly perRelayTimeout?: Dur.Input },
 ) =>
-  Effect.map(fetchRawEvents(transport, relays, filter, o), ({ events }) =>
+  E.map(fetchRawEvents(transport, relays, filter, o), ({ events }) =>
     toPlainEvents(events),
   );
 export const openWatchQueue = (
-  transport: Svc.NostrTransportService,
-  relays: ReadonlyArray<D.RelayUrl>,
+  transport: Tr,
+  relays: ReadonlyArray<RUrl>,
   requests: ReadonlyArray<ReadonlyArray<Filter>>,
-  resubscribeDelay: Duration.Duration = Duration.seconds(5),
-): Effect.Effect<Queue.Queue<unknown, Cause.Done>, never, Scope.Scope> =>
-  Effect.gen(function* () {
-    const raw = yield* I.acquireStreamQueue(
-      Queue.unbounded<unknown, Cause.Done>(),
-    );
-    yield* Effect.forEach(relays, (relay) =>
-      Effect.forEach(requests, (filters) =>
-        Effect.forkScoped(
+  delay: Dur.Duration = Dur.seconds(5),
+): E.Effect<Q.Queue<unknown, Cause.Done>, never, Scope.Scope> =>
+  E.gen(function* () {
+    const raw = yield* I.acquireStreamQueue(Q.unbounded<unknown, Cause.Done>());
+    for (const relay of relays)
+      for (const fs of requests)
+        yield* E.forkScoped(
           I.resubscribeForever(
-            transport.subscribe(
-              relay,
-              filters,
-              (e) => void Queue.offerUnsafe(raw, e),
-            ),
-            resubscribeDelay,
+            transport.subscribe(relay, fs, (e) => Q.offerUnsafe(raw, e)),
+            delay,
           ),
-        ),
-      ),
-    );
+        );
     return raw;
   });
-type BaseDropReason =
+type BaseDrop =
   | "malformed-event"
   | "invalid-signature"
   | "unwatched-author"
   | "stale";
-export const watchPlainAuthors = <Fact, DropReason extends string>(p: {
-  readonly transport: Svc.NostrTransportService;
+interface WatchSpec<Fact, Drop extends string> {
+  readonly transport: Tr;
   readonly relayPolicy: Svc.RelayPolicyService;
-  readonly inspector: Diag.InspectorService;
+  readonly inspector: Ins;
   readonly pubkeys: ReadonlyArray<D.Pubkey>;
   readonly filters: (authors: ReadonlyArray<D.Pubkey>) => Array<Filter>;
-  readonly resubscribeDelay?: Duration.Duration | undefined;
-  readonly slotKey: (event: I.SignedPlainEvent) => string;
-  readonly knownUpdatedAt?: (event: I.SignedPlainEvent) => number | undefined;
-  readonly preCheck?: (event: I.SignedPlainEvent) => DropReason | null;
-  readonly decode: (
-    event: I.SignedPlainEvent,
-  ) => Effect.Effect<Result.Result<Fact, DropReason>>;
+  readonly resubscribeDelay?: Dur.Duration | undefined;
+  readonly slotKey: (event: PlainEv) => string;
+  readonly knownUpdatedAt?: (event: PlainEv) => number | undefined;
+  readonly preCheck?: (event: PlainEv) => Drop | null;
+  readonly decode: (event: PlainEv) => E.Effect<R.Result<Fact, Drop>>;
   readonly makeDrop: (
     eventId: D.EventId | null,
-    reason: DropReason | BaseDropReason,
+    reason: Drop | BaseDrop,
   ) => unknown;
   readonly redactFact?: boolean;
-}): Effect.Effect<Stream.Stream<Fact>, D.NoReadRelaysConfigured, Scope.Scope> =>
-  Effect.gen(function* () {
+}
+export const watchPlainAuthors = <Fact, Drop extends string>(
+  p: WatchSpec<Fact, Drop>,
+): E.Effect<Stream.Stream<Fact>, D.NoReadRelaysConfigured, Scope.Scope> =>
+  E.gen(function* () {
     const relays = p.relayPolicy.readRelays;
     if (relays.length === 0) return yield* new D.NoReadRelaysConfigured();
     if (p.pubkeys.length === 0) return Stream.empty;
-    const watched = new Set<D.Pubkey>(p.pubkeys);
-    const rawEvents = yield* openWatchQueue(
+    const watched = new Set(p.pubkeys);
+    const reqs = I.subscriptionRequests(p.filters([...watched]));
+    const raw = yield* openWatchQueue(
       p.transport,
       relays,
-      I.subscriptionRequests(p.filters([...watched])),
+      reqs,
       p.resubscribeDelay,
     );
-    const newestSeen = new Map<string, number>();
-    const yieldWhenBusy = I.makeTimeSlicedYield();
-    const drop = (
-      e: I.SignedPlainEvent | null,
-      reason: DropReason | BaseDropReason,
-    ): Option.Option<Fact> => {
-      const eventId = e?.id ?? null;
+    const newest = new Map<string, number>();
+    const yieldBusy = I.makeTimeSlicedYield();
+    const routed = (
+      eventId: D.EventId | null,
+      kind: number | null,
+      event: unknown,
+    ) =>
       p.inspector.emit(
         () =>
           new Diag.ProfileWatchRouted(
-            {
-              eventId,
-              kind: e?.kind ?? null,
-              event: p.makeDrop(eventId, reason),
-            },
+            { eventId, kind, event },
             { disableChecks: true },
           ),
       );
-      return Option.none();
-    };
-    return Stream.fromQueue(rawEvents).pipe(
-      Stream.mapEffect((raw) =>
-        Effect.gen(function* () {
-          const d = I.decodeUnverifiedPlainEvent(raw);
-          if (Result.isFailure(d)) return drop(null, d.failure);
-          const e = d.success;
-          if (!watched.has(e.pubkey)) return drop(e, "unwatched-author");
-          const pre = p.preCheck?.(e) ?? null;
-          if (pre !== null) return drop(e, pre);
-          const key = p.slotKey(e);
-          const best = Math.max(
-            newestSeen.get(key) ?? -1,
-            p.knownUpdatedAt?.(e) ?? -1,
-          );
-          if (e.created_at <= best) return drop(e, "stale");
-          const valid = verifyNostrEvent(e);
-          yield* yieldWhenBusy;
-          if (!valid) return drop(null, "invalid-signature");
-          const routed = yield* p.decode(e);
-          if (Result.isFailure(routed)) return drop(e, routed.failure);
-          const fact = routed.success;
-          newestSeen.set(key, e.created_at);
-          p.inspector.emit(
-            () =>
-              new Diag.ProfileWatchRouted(
-                {
-                  eventId: e.id,
-                  kind: e.kind,
-                  event: p.redactFact ? I.redactInspectorSecrets(fact) : fact,
-                },
-                { disableChecks: true },
-              ),
-          );
-          return Option.some(fact);
-        }),
-      ),
-      Stream.filter(Option.isSome),
-      Stream.map(({ value }) => value),
+    const drop = (
+      e: PlainEv | null,
+      reason: Drop | BaseDrop,
+    ): O.Option<Fact> => (
+      routed(e?.id ?? null, e?.kind ?? null, p.makeDrop(e?.id ?? null, reason)),
+      O.none()
+    );
+    return I.compactMapEffect(Stream.fromQueue(raw), (ev) =>
+      E.gen(function* () {
+        const d = I.decodeUnverifiedPlainEvent(ev);
+        if (R.isFailure(d)) return drop(null, d.failure);
+        const e = d.success;
+        if (!watched.has(e.pubkey)) return drop(e, "unwatched-author");
+        const pre = p.preCheck?.(e) ?? null;
+        if (pre !== null) return drop(e, pre);
+        const key = p.slotKey(e);
+        if (
+          e.created_at <=
+          Math.max(newest.get(key) ?? -1, p.knownUpdatedAt?.(e) ?? -1)
+        )
+          return drop(e, "stale");
+        const valid = verifyNostrEvent(e);
+        yield* yieldBusy;
+        if (!valid) return drop(null, "invalid-signature");
+        const res = yield* p.decode(e);
+        if (R.isFailure(res)) return drop(e, res.failure);
+        const fact = res.success;
+        newest.set(key, e.created_at);
+        routed(e.id, e.kind, p.redactFact ? red(fact) : fact);
+        return O.some(fact);
+      }),
     );
   });
 
@@ -320,97 +289,93 @@ export type UnwrapFailure =
 export const LINKY_PUSH_MARKER_TAG = "linky";
 export const LINKY_PUSH_MARKER_VALUE = "push";
 const decodeWrap = S.decodeUnknownSync(I.SignedWrapEvent);
-const decodeSealResult = S.decodeUnknownResult(I.SignedSealEvent);
-const decodeRumorResult = S.decodeUnknownResult(I.Rumor);
-const randTs = () =>
-  Math.round(Math.round(Date.now() / 1000) - Math.random() * 172_800);
-const signEncrypted = (
+const decodeSeal = S.decodeUnknownResult(I.SignedSealEvent);
+const decodeRumor = S.decodeUnknownResult(I.Rumor);
+const signEnc = (
   kind: number,
   payload: unknown,
   sk: Uint8Array,
-  recipient: D.Pubkey,
+  to: D.Pubkey,
   tags: Array<Array<string>>,
-) =>
-  finalizeEvent(
-    {
-      kind,
-      content: encrypt(
-        JSON.stringify(payload),
-        nip44ConversationKey(sk, recipient),
-      ),
-      created_at: randTs(),
-      tags,
-    },
-    sk,
+) => {
+  const content = encrypt(
+    JSON.stringify(payload),
+    nip44ConversationKey(sk, to),
   );
+  const created_at = Math.round(Date.now() / 1000 - Math.random() * 172_800);
+  return finalizeEvent({ kind, content, created_at, tags }, sk);
+};
 export const wrapRumorFor = (
   rumor: I.Rumor,
   senderSk: D.NostrSecretKey,
-  recipient: D.Pubkey,
+  to: D.Pubkey,
   o?: { readonly pushMarker?: boolean },
-): I.SignedWrapEvent =>
-  decodeWrap(
-    signEncrypted(
+): I.SignedWrapEvent => {
+  const tags = o?.pushMarker
+    ? [
+        ["p", to],
+        [LINKY_PUSH_MARKER_TAG, LINKY_PUSH_MARKER_VALUE],
+      ]
+    : [["p", to]];
+  return decodeWrap(
+    signEnc(
       1059,
-      signEncrypted(13, rumor, senderSk, recipient, []),
+      signEnc(13, rumor, senderSk, to, []),
       generateSecretKey(),
-      recipient,
-      o?.pushMarker === true
-        ? [
-            ["p", recipient],
-            [LINKY_PUSH_MARKER_TAG, LINKY_PUSH_MARKER_VALUE],
-          ]
-        : [["p", recipient]],
+      to,
+      tags,
     ),
   );
+};
 export type SealKey = (sender: D.Pubkey) => Uint8Array;
 export const makeSealKeys = (recipientSk: D.NostrSecretKey): SealKey => {
   const keys = new Map<D.Pubkey, Uint8Array>();
   return (sender) => {
-    const known = keys.get(sender);
-    if (known !== undefined) return known;
-    const key = nip44ConversationKey(recipientSk, sender);
-    if (keys.size >= 1_000) keys.clear();
-    keys.set(sender, key);
+    let key = keys.get(sender);
+    if (!key) {
+      key = nip44ConversationKey(recipientSk, sender);
+      if (keys.size >= 1_000) keys.clear();
+      keys.set(sender, key);
+    }
     return key;
   };
 };
 const decryptJson = (
   payload: string,
   ck: () => Uint8Array,
-): Result.Result<unknown, UnwrapFailure> => {
+): R.Result<unknown, UnwrapFailure> => {
   try {
-    return Result.succeed(JSON.parse(decrypt(payload, ck())));
+    return R.succeed(JSON.parse(decrypt(payload, ck())));
   } catch {
-    return Result.fail("unwrap-failed");
+    return R.fail("unwrap-failed");
   }
 };
 export const unwrapToRumor = (
   wrap: I.SignedWrapEvent,
-  recipientSk: D.NostrSecretKey,
-  sealKey: SealKey = (s) => nip44ConversationKey(recipientSk, s),
-): Result.Result<I.Rumor, UnwrapFailure> => {
-  if (!verifyNostrEvent(wrap)) return Result.fail("invalid-wrap");
+  sk: D.NostrSecretKey,
+  sealKey: SealKey = (s) => nip44ConversationKey(sk, s),
+): R.Result<I.Rumor, UnwrapFailure> => {
+  if (!verifyNostrEvent(wrap)) return R.fail("invalid-wrap");
   const sealJson = decryptJson(wrap.content, () =>
-    nip44ConversationKey(recipientSk, wrap.pubkey),
+    nip44ConversationKey(sk, wrap.pubkey),
   );
-  if (Result.isFailure(sealJson)) return Result.fail(sealJson.failure);
-  const sealRes = decodeSealResult(sealJson.success);
-  if (Result.isFailure(sealRes) || !verifyNostrEvent(sealRes.success))
-    return Result.fail("invalid-seal");
+  if (R.isFailure(sealJson)) return R.fail(sealJson.failure);
+  const sealRes = decodeSeal(sealJson.success);
+  if (R.isFailure(sealRes) || !verifyNostrEvent(sealRes.success))
+    return R.fail("invalid-seal");
   const seal = sealRes.success;
   const rumorJson = decryptJson(seal.content, () => sealKey(seal.pubkey));
-  if (Result.isFailure(rumorJson)) return Result.fail(rumorJson.failure);
-  const rumorRes = decodeRumorResult(rumorJson.success);
-  if (Result.isFailure(rumorRes)) return Result.fail("malformed-rumor");
+  if (R.isFailure(rumorJson)) return R.fail(rumorJson.failure);
+  const rumorRes = decodeRumor(rumorJson.success);
+  if (R.isFailure(rumorRes)) return R.fail("malformed-rumor");
   const rumor = rumorRes.success;
-  if (rumor.created_at > Effect.runSync(I.nowSeconds) + 300)
-    return Result.fail("invalid-rumor-timestamp");
+  if (rumor.created_at > E.runSync(I.nowSeconds) + 300)
+    return R.fail("invalid-rumor-timestamp");
   if (rumor.pubkey !== seal.pubkey || rumor.pubkey === wrap.pubkey)
-    return Result.fail("sender-forged");
+    return R.fail("sender-forged");
   return rumor.id === getEventHash(rumor)
-    ? Result.succeed(rumor)
-    : Result.fail("forged-rumor-id");
+    ? R.succeed(rumor)
+    : R.fail("forged-rumor-id");
 };
 
 // --- Wrap delivery & send skeletons ---
@@ -429,216 +394,193 @@ export interface PeerSendOutcome extends RecipientSendOutcome {
   readonly selfCopy: D.WrapDelivery;
 }
 const toWrapDelivery = (
-  wrapId: D.WrapDelivery["wrapId"],
-  results: ReadonlyArray<D.RelayPublishResult>,
-) =>
-  new D.WrapDelivery({
-    wrapId,
-    acceptedBy: results.filter((r) => r.accepted).map((r) => r.relay),
-    rejectedBy: results
-      .filter((r) => !r.accepted)
-      .map((r) => new D.RelayRejection({ relay: r.relay, detail: r.detail })),
-  });
+  wrapId: D.WrapId,
+  rs: ReadonlyArray<D.RelayPublishResult>,
+) => {
+  const acceptedBy = rs.filter((r) => r.accepted).map((r) => r.relay);
+  const rejectedBy = rs
+    .filter((r) => !r.accepted)
+    .map((r) => new D.RelayRejection({ relay: r.relay, detail: r.detail }));
+  return new D.WrapDelivery({ wrapId, acceptedBy, rejectedBy });
+};
+interface PeerDelivery {
+  readonly rumor: I.Rumor;
+  readonly peer: D.Pubkey;
+  readonly clientId: D.ClientId;
+  readonly sentAt: D.UnixSeconds;
+  readonly pushMarkRecipientCopy?: boolean;
+  readonly order?: WrapDeliveryOrder;
+  readonly recipientRelays?: ReadonlyArray<RUrl> | undefined;
+}
 export const deliverRumorToPeer = (
-  {
-    identity,
-    relayPolicy,
-    transport,
-  }: Pick<DeliveryContext, "identity" | "relayPolicy" | "transport">,
-  p: {
-    readonly rumor: I.Rumor;
-    readonly peer: D.Pubkey;
-    readonly clientId: D.ClientId;
-    readonly sentAt: D.UnixSeconds;
-    readonly pushMarkRecipientCopy?: boolean;
-    readonly order?: WrapDeliveryOrder;
-    readonly recipientRelays?: ReadonlyArray<D.RelayUrl> | undefined;
-  },
-): Effect.Effect<DeliveredCopies, D.RecipientNotReached | D.NoRelayReachable> =>
-  Effect.gen(function* () {
+  { identity, relayPolicy, transport }: PubCtx,
+  p: PeerDelivery,
+): E.Effect<DeliveredCopies, D.RecipientNotReached | D.NoRelayReachable> =>
+  E.gen(function* () {
     const relays = relayPolicy.writeRelays;
     const peerRelays = [...new Set([...relays, ...(p.recipientRelays ?? [])])];
-    const selfWrap = wrapRumorFor(p.rumor, identity.secretKey, identity.pubkey);
-    const peerWrap = wrapRumorFor(
+    const selfW = wrapRumorFor(p.rumor, identity.secretKey, identity.pubkey);
+    const peerW = wrapRumorFor(
       p.rumor,
       identity.secretKey,
       p.peer,
-      p.pushMarkRecipientCopy === true ? { pushMarker: true } : undefined,
+      p.pushMarkRecipientCopy ? { pushMarker: true } : undefined,
     );
     const pub = (w: I.SignedWrapEvent) =>
-      Effect.map(
-        transport.publish(w === peerWrap ? peerRelays : relays, w),
-        (r) => toWrapDelivery(w.id, r),
+      E.map(transport.publish(w === peerW ? peerRelays : relays, w), (r) =>
+        toWrapDelivery(w.id, r),
       );
     const empty = (w: I.SignedWrapEvent) =>
       new D.WrapDelivery({ wrapId: w.id, acceptedBy: [], rejectedBy: [] });
-    const check = (c: DeliveredCopies) => {
-      if (c.recipientCopy.accepted) return Effect.succeed(c);
-      const f = {
-        rumorId: D.RumorId.make(p.rumor.id),
-        clientId: p.clientId,
-        sentAt: p.sentAt,
-        ...c,
-      };
-      return Effect.fail(
-        c.selfCopy.accepted
-          ? new D.RecipientNotReached(f)
-          : new D.NoRelayReachable(f),
-      );
-    };
+    let copies: DeliveredCopies;
     if (p.order === "recipientFirst") {
-      const recipientCopy = yield* pub(peerWrap);
-      return recipientCopy.accepted
-        ? { selfCopy: yield* pub(selfWrap), recipientCopy }
-        : yield* check({ selfCopy: empty(selfWrap), recipientCopy });
-    }
-    if (p.order === "selfFirst") {
-      const selfCopy = yield* pub(selfWrap);
-      return yield* check({
+      const recipientCopy = yield* pub(peerW);
+      copies = {
+        recipientCopy,
+        selfCopy: recipientCopy.accepted ? yield* pub(selfW) : empty(selfW),
+      };
+    } else if (p.order === "selfFirst") {
+      const selfCopy = yield* pub(selfW);
+      copies = {
         selfCopy,
-        recipientCopy: selfCopy.accepted
-          ? yield* pub(peerWrap)
-          : empty(peerWrap),
+        recipientCopy: selfCopy.accepted ? yield* pub(peerW) : empty(peerW),
+      };
+    } else {
+      const [selfCopy, recipientCopy] = yield* E.all([pub(selfW), pub(peerW)], {
+        concurrency: "unbounded",
       });
+      copies = { selfCopy, recipientCopy };
     }
-    const [selfCopy, recipientCopy] = yield* Effect.all(
-      [pub(selfWrap), pub(peerWrap)],
-      { concurrency: "unbounded" },
-    );
-    return yield* check({ selfCopy, recipientCopy });
+    if (copies.recipientCopy.accepted) return copies;
+    const f = {
+      rumorId: D.RumorId.make(p.rumor.id),
+      clientId: p.clientId,
+      sentAt: p.sentAt,
+      ...copies,
+    };
+    return yield* copies.selfCopy.accepted
+      ? new D.RecipientNotReached(f)
+      : new D.NoRelayReachable(f);
   });
-const inspectWrap =
-  <A>(
-    ins: Diag.InspectorService,
-    name: string,
-    params: unknown,
-    summarize: (
-      receipt: A,
-    ) => PeerSendOutcome | (RecipientSendOutcome & { readonly selfCopy: null }),
-  ) =>
-  <T extends A, E>(op: Effect.Effect<T, E>): Effect.Effect<T, E> =>
-    op.pipe(
-      Effect.tap((r) =>
-        emitSync(
-          ins,
-          () =>
-            new Diag.OperationSucceeded(
-              {
-                name,
-                params: I.redactInspectorSecrets(params),
-                ...summarize(r),
-              },
-              { disableChecks: true },
-            ),
-        ),
-      ),
-      tapInspectFailure(ins, name, params),
-    );
 type BaseDraft = {
   readonly to: D.Pubkey;
   readonly clientId?: D.ClientId | undefined;
   readonly sentAt?: D.UnixSeconds | undefined;
 };
-type EncodeRumor<Draft> = (
-  d: Draft,
-  a: D.Pubkey,
-  at: D.UnixSeconds,
-  cid: D.ClientId,
-) => I.Rumor;
-const buildDraftRumor = <Draft extends BaseDraft>(
+type PeerDraft = BaseDraft & {
+  readonly recipientRelays?: ReadonlyArray<RUrl> | undefined;
+};
+export type EncodeRumor<Draft> = (d: Draft, m: I.RumorMeta) => I.Rumor;
+const buildRumor = <Dr extends BaseDraft>(
   author: D.Pubkey,
-  draft: Draft,
-  encode: EncodeRumor<Draft>,
+  d: Dr,
+  encode: EncodeRumor<Dr>,
 ) =>
-  Effect.gen(function* () {
-    const clientId = draft.clientId ?? (yield* I.freshClientId);
-    const sentAt = draft.sentAt ?? (yield* I.nowSeconds);
-    const rumor = encode(draft, author, sentAt, clientId);
+  E.gen(function* () {
+    const clientId = d.clientId ?? (yield* I.freshClientId);
+    const sentAt = d.sentAt ?? (yield* I.nowSeconds);
+    const rumor = encode(d, I.makeRumorMeta(author, d.to, sentAt, clientId));
     return { clientId, sentAt, rumor, rumorId: D.RumorId.make(rumor.id) };
   });
-export const sendToPeer = <
-  Draft extends BaseDraft & {
-    readonly recipientRelays?: ReadonlyArray<D.RelayUrl> | undefined;
-  },
-  Receipt,
->(
-  ctx: DeliveryContext,
+type WrapSum<A> = (
+  a: A,
+) => PeerSendOutcome | (RecipientSendOutcome & { readonly selfCopy: null });
+const inspectWrap = <A>(
+  ins: Ins,
   name: string,
-  draft: Draft,
-  spec: {
-    readonly encode: EncodeRumor<Draft>;
-    readonly receipt: (outcome: PeerSendOutcome, rumor: I.Rumor) => Receipt;
-    readonly pushMarkRecipientCopy?: boolean;
-    readonly order?: WrapDeliveryOrder;
-  },
-): Effect.Effect<Receipt, D.RecipientNotReached | D.NoRelayReachable> =>
-  Effect.gen(function* () {
-    const { clientId, sentAt, rumor, rumorId } = yield* buildDraftRumor(
-      ctx.identity.pubkey,
-      draft,
-      spec.encode,
-    );
-    const copies = yield* deliverRumorToPeer(ctx, {
-      rumor,
-      peer: draft.to,
-      clientId,
-      sentAt,
-      pushMarkRecipientCopy: spec.pushMarkRecipientCopy ?? false,
-      order: spec.order ?? "parallel",
-      recipientRelays: draft.recipientRelays,
-    });
-    return { outcome: { rumorId, clientId, sentAt, ...copies }, rumor };
-  }).pipe(
-    inspectWrap(
-      ctx.inspector,
-      name,
-      draft,
-      (s: { readonly outcome: PeerSendOutcome }) => s.outcome,
-    ),
-    Effect.map(({ outcome, rumor }) => spec.receipt(outcome, rumor)),
+  params: unknown,
+  sum: WrapSum<A>,
+) =>
+  inspectOp<A>(
+    ins,
+    name,
+    params,
+    (r) =>
+      new Diag.OperationSucceeded({ name, params: red(params), ...sum(r) }, dc),
   );
-export const sendToRecipient = <Draft extends BaseDraft, Receipt>(
-  ctx: DeliveryContext,
-  name: string,
-  draft: Draft,
-  spec: {
-    readonly params?: unknown;
-    readonly encode: EncodeRumor<Draft>;
-    readonly pushMark?: boolean;
-    readonly receipt: (outcome: RecipientSendOutcome) => Receipt;
-  },
-): Effect.Effect<Receipt, D.WrapNotDelivered> =>
-  Effect.gen(function* () {
-    const { clientId, sentAt, rumor, rumorId } = yield* buildDraftRumor(
-      ctx.identity.pubkey,
-      draft,
-      spec.encode,
+type PeerOpts<Dr> = {
+  readonly push?: boolean | ((d: Dr) => boolean);
+  readonly order?: WrapDeliveryOrder | ((d: Dr) => WrapDeliveryOrder);
+};
+export const sendToPeer =
+  <Dr extends PeerDraft, Rcpt>(
+    ctx: DeliveryContext,
+    name: string,
+    encode: EncodeRumor<Dr>,
+    receipt: (o: PeerSendOutcome, r: I.Rumor, d: Dr) => Rcpt,
+    opts?: PeerOpts<Dr>,
+  ) =>
+  (d: Dr): E.Effect<Rcpt, D.RecipientNotReached | D.NoRelayReachable> =>
+    E.gen(function* () {
+      const { clientId, sentAt, rumor, rumorId } = yield* buildRumor(
+        ctx.identity.pubkey,
+        d,
+        encode,
+      );
+      const push =
+        typeof opts?.push === "function" ? opts.push(d) : (opts?.push ?? false);
+      const order =
+        typeof opts?.order === "function"
+          ? opts.order(d)
+          : (opts?.order ?? "parallel");
+      const copies = yield* deliverRumorToPeer(ctx, {
+        rumor,
+        peer: d.to,
+        clientId,
+        sentAt,
+        pushMarkRecipientCopy: push,
+        order,
+        recipientRelays: d.recipientRelays,
+      });
+      return { outcome: { rumorId, clientId, sentAt, ...copies }, rumor };
+    }).pipe(
+      inspectWrap(
+        ctx.inspector,
+        name,
+        d,
+        (s: { readonly outcome: PeerSendOutcome }) => s.outcome,
+      ),
+      E.map(({ outcome, rumor }) => receipt(outcome, rumor, d)),
     );
-    const wrap = wrapRumorFor(
-      rumor,
-      ctx.identity.secretKey,
-      draft.to,
-      spec.pushMark === true ? { pushMarker: true } : undefined,
+type RecipOpts<Dr> = {
+  readonly push?: boolean;
+  readonly params?: (d: Dr) => unknown;
+};
+export const sendToRecipient =
+  <Dr extends BaseDraft, Rcpt>(
+    ctx: DeliveryContext,
+    name: string,
+    encode: EncodeRumor<Dr>,
+    receipt: (o: RecipientSendOutcome) => Rcpt,
+    opts?: RecipOpts<Dr>,
+  ) =>
+  (d: Dr): E.Effect<Rcpt, D.WrapNotDelivered> =>
+    E.gen(function* () {
+      const { clientId, sentAt, rumor, rumorId } = yield* buildRumor(
+        ctx.identity.pubkey,
+        d,
+        encode,
+      );
+      const wrap = wrapRumorFor(
+        rumor,
+        ctx.identity.secretKey,
+        d.to,
+        opts?.push ? { pushMarker: true } : undefined,
+      );
+      const recipientCopy = toWrapDelivery(
+        wrap.id,
+        yield* ctx.transport.publish(ctx.relayPolicy.writeRelays, wrap),
+      );
+      const outcome = { rumorId, clientId, sentAt, recipientCopy };
+      return recipientCopy.accepted
+        ? outcome
+        : yield* new D.WrapNotDelivered(outcome);
+    }).pipe(
+      inspectWrap(
+        ctx.inspector,
+        name,
+        opts?.params ? opts.params(d) : d,
+        (o: RecipientSendOutcome) => ({ ...o, selfCopy: null }),
+      ),
+      E.map(receipt),
     );
-    const recipientCopy = toWrapDelivery(
-      wrap.id,
-      yield* ctx.transport.publish(ctx.relayPolicy.writeRelays, wrap),
-    );
-    const outcome: RecipientSendOutcome = {
-      rumorId,
-      clientId,
-      sentAt,
-      recipientCopy,
-    };
-    return recipientCopy.accepted
-      ? outcome
-      : yield* new D.WrapNotDelivered(outcome);
-  }).pipe(
-    inspectWrap(
-      ctx.inspector,
-      name,
-      spec.params ?? draft,
-      (o: RecipientSendOutcome) => ({ ...o, selfCopy: null }),
-    ),
-    Effect.map(spec.receipt),
-  );

@@ -42,24 +42,29 @@ export type CreateEcdh = (curveName: string) => NativeEcdh;
 // react-native-quick-crypto installs OpenSSL createECDH on globalThis.crypto; Hermes avoids ~60ms BigInt ECDH.
 const nativeCreateEcdh = (): CreateEcdh | null => {
   const c: unknown = globalThis.crypto;
-  if (typeof c !== "object" || c === null) return null;
-  const fn: unknown = Reflect.get(c, "createECDH");
-  return typeof fn === "function"
-    ? (name: string): NativeEcdh => fn.call(c, name)
-    : null;
+  const fn: unknown =
+    typeof c === "object" && c !== null ? Reflect.get(c, "createECDH") : null;
+  return typeof fn === "function" ? (n) => fn.call(c, n) : null;
+};
+
+const openEcdh = (
+  sk: Uint8Array,
+  createEcdh: CreateEcdh | null,
+): NativeEcdh | null => {
+  if (createEcdh === null) return null;
+  const ecdh = createEcdh("secp256k1");
+  ecdh.setPrivateKey(sk);
+  return ecdh;
 };
 
 export const secp256k1PublicKey = (
   sk: Uint8Array,
   createEcdh: CreateEcdh | null = nativeCreateEcdh(),
 ): string => {
-  if (createEcdh !== null) {
-    const ecdh = createEcdh("secp256k1");
-    ecdh.setPrivateKey(sk);
-    const pt = ecdh.getPublicKey();
-    if (pt.length >= 33) return bytesToHex(pt.subarray(1, 33));
-  }
-  return nobleGetPublicKey(sk);
+  const pt = openEcdh(sk, createEcdh)?.getPublicKey();
+  return pt && pt.length >= 33
+    ? bytesToHex(pt.subarray(1, 33))
+    : nobleGetPublicKey(sk);
 };
 
 export const nip44ConversationKey = (
@@ -67,14 +72,10 @@ export const nip44ConversationKey = (
   pkHex: string,
   createEcdh: CreateEcdh | null = nativeCreateEcdh(),
 ): Uint8Array => {
-  if (createEcdh !== null) {
-    const ecdh = createEcdh("secp256k1");
-    ecdh.setPrivateKey(sk);
-    const x = ecdh.computeSecret(`02${pkHex}`, "hex");
-    if (x.length === 32)
-      return hkdfExtract(sha256, Uint8Array.from(x), NIP44_V2_SALT);
-  }
-  return nobleGetConversationKey(sk, pkHex);
+  const x = openEcdh(sk, createEcdh)?.computeSecret(`02${pkHex}`, "hex");
+  return x?.length === 32
+    ? hkdfExtract(sha256, Uint8Array.from(x), NIP44_V2_SALT)
+    : nobleGetConversationKey(sk, pkHex);
 };
 
 const verifiedSigs = new Map<string, string>();
@@ -103,15 +104,13 @@ export const verifyNostrEvent = (
       return false;
     }
   }
-  const ok = verify(ev);
-  if (ok) {
-    if (verifiedSigs.size >= 10_000) {
-      const oldest = verifiedSigs.keys().next().value;
-      if (oldest !== undefined) verifiedSigs.delete(oldest);
-    }
-    verifiedSigs.set(ev.id, sigKey);
+  if (!verify(ev)) return false;
+  if (verifiedSigs.size >= 10_000) {
+    const oldest = verifiedSigs.keys().next().value;
+    if (oldest !== undefined) verifiedSigs.delete(oldest);
   }
-  return ok;
+  verifiedSigs.set(ev.id, sigKey);
+  return true;
 };
 
 export const clearVerifiedEventCache = (): void => verifiedSigs.clear();

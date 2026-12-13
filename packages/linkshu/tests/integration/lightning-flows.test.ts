@@ -20,18 +20,7 @@ const runS = <A, E>(
   cfg: Parameters<typeof S.runLinkshu>[0],
   p: Effect.Effect<A, E, S.LinkshuServices | Scope.Scope>,
 ) => S.runLinkshu(cfg, Effect.scoped(p));
-const rcv = (text: string) =>
-  Effect.flatMap(S.Receive, (r) => r.receive(new S.ReceiveDraft({ text })));
-const snd = (amount: number) =>
-  Effect.flatMap(S.Send, (s) =>
-    s.send(
-      new S.SendDraft({
-        mint: T.mintUrl,
-        amount: S.Amount.make(amount),
-        produceAs: "issued",
-      }),
-    ),
-  );
+const { rcv, snd } = T;
 
 describe("lightning flows against the local mints", () => {
   it("locks topup quotes with NUT-20, resumes interrupted topups, and adopts locked quotes", async () => {

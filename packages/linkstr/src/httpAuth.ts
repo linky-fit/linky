@@ -1,6 +1,6 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { Result } from "effect";
+import { Result as R } from "effect";
 import type { NostrSecretKey, UnixSeconds } from "./domain";
 import {
   decodeVerifiedPlainEvent,
@@ -11,8 +11,7 @@ import {
 } from "./internal/plainEvent";
 import { secp256k1PublicKey } from "./internal/secp256k1";
 
-const BLOSSOM_AUTH_KIND = 24242;
-const HTTP_AUTH_KIND = 27235;
+const [BLOSSOM_AUTH_KIND, HTTP_AUTH_KIND] = [24242, 27235];
 export interface BlossomUploadAuthDraft {
   readonly sha256: string;
   readonly serverDomain: string;
@@ -47,92 +46,82 @@ const authHeader = (
   now: UnixSeconds,
   urlSafe: boolean,
 ) => {
-  let s = "";
-  for (const b of utf8.encode(JSON.stringify(signPlainEvent(tpl, now, sk))))
-    s += String.fromCharCode(b);
-  const b64 = btoa(s);
+  const b64 = btoa(
+    Array.from(utf8.encode(JSON.stringify(signPlainEvent(tpl, now, sk))), (b) =>
+      String.fromCharCode(b),
+    ).join(""),
+  );
   return `Nostr ${urlSafe ? b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "") : b64}`;
 };
 export const makeBlossomUploadAuthHeader = (
   d: BlossomUploadAuthDraft,
   sk: NostrSecretKey,
   now: UnixSeconds,
-): string =>
-  authHeader(
-    {
-      kind: BLOSSOM_AUTH_KIND,
-      tags: [
-        ["t", "upload"],
-        ["expiration", String(now + 600)],
-        ["x", d.sha256],
-        ["server", d.serverDomain],
-      ],
-      content: "Upload Blob",
-    },
+): string => {
+  const tags = [
+    ["t", "upload"],
+    ["expiration", String(now + 600)],
+    ["x", d.sha256],
+    ["server", d.serverDomain],
+  ];
+  return authHeader(
+    { kind: BLOSSOM_AUTH_KIND, tags, content: "Upload Blob" },
     sk,
     now,
     true,
   );
+};
 export const makePushOwnershipProof = (
   d: PushOwnershipProofDraft,
   sk: NostrSecretKey,
   now: UnixSeconds,
-): SignedPlainEvent =>
-  signPlainEvent(
-    {
-      kind: HTTP_AUTH_KIND,
-      tags: [
-        ["challenge", d.challenge],
-        ["action", d.action],
-        ["pubkey", secp256k1PublicKey(sk)],
-      ],
-      content: `linky-push-${d.action}`,
-    },
+): SignedPlainEvent => {
+  const tags = [
+    ["challenge", d.challenge],
+    ["action", d.action],
+    ["pubkey", secp256k1PublicKey(sk)],
+  ];
+  return signPlainEvent(
+    { kind: HTTP_AUTH_KIND, tags, content: `linky-push-${d.action}` },
     now,
     sk,
   );
+};
 export const verifyPushOwnershipProof = (
   input: unknown,
-): Result.Result<VerifiedPushOwnershipProof, PushOwnershipProofFailure> => {
+): R.Result<VerifiedPushOwnershipProof, PushOwnershipProofFailure> => {
   const dec = decodeVerifiedPlainEvent(input);
-  if (Result.isFailure(dec)) return Result.fail(dec.failure);
+  if (R.isFailure(dec)) return R.fail(dec.failure);
   const event = dec.success;
-  if (event.kind !== HTTP_AUTH_KIND) return Result.fail("wrong-kind");
+  if (event.kind !== HTTP_AUTH_KIND) return R.fail("wrong-kind");
   const challenge = singleTagValue(event.tags, "challenge");
-  if (!challenge) return Result.fail("invalid-challenge");
+  if (!challenge) return R.fail("invalid-challenge");
   const action = singleTagValue(event.tags, "action");
   if (action !== "subscribe" && action !== "unsubscribe")
-    return Result.fail("invalid-action");
+    return R.fail("invalid-action");
   const pubkey = singleTagValue(event.tags, "pubkey");
-  if (pubkey === null) return Result.fail("invalid-pubkey-tag");
-  if (pubkey !== event.pubkey) return Result.fail("invalid-pubkey");
-  if (event.content !== `linky-push-${action}`)
-    return Result.fail("wrong-content");
-  return Result.succeed({ event, action, challenge });
+  if (pubkey === null) return R.fail("invalid-pubkey-tag");
+  if (pubkey !== event.pubkey) return R.fail("invalid-pubkey");
+  return event.content === `linky-push-${action}`
+    ? R.succeed({ event, action, challenge })
+    : R.fail("wrong-content");
 };
 export const makeNip98AuthHeader = (
   d: Nip98AuthDraft,
   sk: NostrSecretKey,
   now: UnixSeconds,
-): string =>
-  authHeader(
+): string => {
+  const pl = d.payload
+    ? [["payload", bytesToHex(sha256(utf8.encode(JSON.stringify(d.payload))))]]
+    : [];
+  return authHeader(
     {
       kind: HTTP_AUTH_KIND,
-      tags: [
-        ["u", d.url],
-        ["method", d.method],
-        ...(d.payload
-          ? [
-              [
-                "payload",
-                bytesToHex(sha256(utf8.encode(JSON.stringify(d.payload)))),
-              ],
-            ]
-          : []),
-      ],
+      tags: [["u", d.url], ["method", d.method], ...pl],
       content: "",
     },
     sk,
     now,
     false,
   );
+};

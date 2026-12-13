@@ -3,14 +3,14 @@ import {
   Cause,
   Context,
   Deferred,
-  Duration,
-  Effect,
+  Duration as Dur,
+  Effect as E,
   Exit,
   Layer,
-  Option,
-  Predicate,
-  Queue,
-  Result,
+  Option as O,
+  Predicate as P,
+  Queue as Q,
+  Result as R,
   Schema as S,
   SchemaGetter,
   Stream,
@@ -24,16 +24,20 @@ import { WrapDropped, type DropReason, type InboxDelivery } from "./domain";
 import * as Del from "./internal/delivery";
 import * as I from "./internal/plainEvent";
 import { nip44ConversationKey, secp256k1PublicKey } from "./internal/secp256k1";
-import {
-  LinkstrIdentity,
-  NostrTransport,
-  RelayPolicy,
-  type LinkstrIdentityService,
-} from "./services";
+import { LinkstrIdentity, type LinkstrIdentityService } from "./services";
 
-const CHAT_TEXT_KIND = 14;
-const CHAT_IMAGE_KIND = 15;
-const CHAT_DELETION_KIND = 5;
+const [CHAT_TEXT_KIND, CHAT_IMAGE_KIND, CHAT_DELETION_KIND] = [14, 15, 5];
+const [Opt, Null, Arr] = [S.optional, S.NullOr, S.Array];
+const [Rid, Cid, Sec, Pk] = [D.RumorId, D.ClientId, D.UnixSeconds, D.Pubkey];
+const Hex64 = S.String.check(S.isPattern(I.HEX_64));
+const dc = { disableChecks: true } as const;
+const linkyTag = (v: string, ...more: I.NostrTags): I.NostrTags => [
+  ["linky", v],
+  ...more,
+];
+type Id = LinkstrIdentityService;
+type Res<A> = R.Result<A, DropReason>;
+
 export interface ParsedCashuToken {
   readonly amount: number;
   readonly mint: string | null;
@@ -69,17 +73,15 @@ export const CashuTokenText = I.NonEmptyTrimmed.check(
   }),
 ).pipe(S.brand("CashuTokenText"));
 export type CashuTokenText = typeof CashuTokenText.Type;
-const decodeNut18 = S.decodeUnknownOption(
-  S.fromJsonString(
-    S.Struct({
-      mint: S.String,
-      unit: S.String,
-      proofs: S.NonEmptyArray(S.Unknown),
-    }),
-  ),
+const decodeNut18 = I.jsonDecoder(
+  S.Struct({
+    mint: S.String,
+    unit: S.String,
+    proofs: S.NonEmptyArray(S.Unknown),
+  }),
 );
 export const PaymentRequestPayloadText = I.NonEmptyTrimmed.check(
-  S.makeFilter((v: string) => Option.isSome(decodeNut18(v)), {
+  S.makeFilter((v: string) => O.isSome(decodeNut18(v)), {
     expected: "a NUT-18 payment payload",
   }),
 ).pipe(S.brand("PaymentRequestPayloadText"));
@@ -89,14 +91,14 @@ export class PrivateImage extends S.Class<PrivateImage>("PrivateImage")(
     url: I.NonEmptyTrimmed,
     fileType: I.NonEmptyTrimmed,
     encryptionAlgorithm: S.Literal("aes-gcm"),
-    key: S.String.check(S.isPattern(I.HEX_64)),
+    key: Hex64,
     nonce: S.String.check(S.isPattern(/^[0-9a-f]{24}$/)),
-    encryptedSha256: S.String.check(S.isPattern(I.HEX_64)),
-    originalSha256: S.String.check(S.isPattern(I.HEX_64)),
+    encryptedSha256: Hex64,
+    originalSha256: Hex64,
     encryptedSize: I.PositiveInt,
-    width: S.optional(I.PositiveInt),
-    height: S.optional(I.PositiveInt),
-    fileName: S.optional(I.NonEmptyTrimmed),
+    width: Opt(I.PositiveInt),
+    height: Opt(I.PositiveInt),
+    fileName: Opt(I.NonEmptyTrimmed),
     storageEncoding: S.Literals(["base64", "raw"]),
   }).check(
     S.makeFilter(
@@ -106,15 +108,8 @@ export class PrivateImage extends S.Class<PrivateImage>("PrivateImage")(
     ),
   ),
 ) {}
-const draftMeta = {
-  to: D.Pubkey,
-  clientId: S.optional(D.ClientId),
-  sentAt: S.optional(D.UnixSeconds),
-};
-const replyMeta = {
-  replyTo: S.optional(D.RumorId),
-  root: S.optional(D.RumorId),
-};
+const draftMeta = { to: Pk, clientId: Opt(Cid), sentAt: Opt(Sec) };
+const replyMeta = { replyTo: Opt(Rid), root: Opt(Rid) };
 export class TextMessageDraft extends S.Class<TextMessageDraft>(
   "TextMessageDraft",
 )({ ...draftMeta, ...replyMeta, content: MessageText }) {}
@@ -124,32 +119,28 @@ export class TokenMessageDraft extends S.Class<TokenMessageDraft>(
   ...draftMeta,
   ...replyMeta,
   token: S.Union([CashuTokenText, PaymentRequestPayloadText]),
-  recipientRelays: S.optional(S.Array(D.RelayUrl)),
+  recipientRelays: Opt(Arr(D.RelayUrl)),
 }) {}
 export class ImageMessageDraft extends S.Class<ImageMessageDraft>(
   "ImageMessageDraft",
 )({ ...draftMeta, ...replyMeta, image: PrivateImage }) {}
 export class EditMessageDraft extends S.Class<EditMessageDraft>(
   "EditMessageDraft",
-)({ ...draftMeta, editOf: D.RumorId, content: MessageText }) {}
+)({ ...draftMeta, editOf: Rid, content: MessageText }) {}
 export class DeleteMessageDraft extends S.Class<DeleteMessageDraft>(
   "DeleteMessageDraft",
-)({
-  ...draftMeta,
-  deleteOf: D.RumorId,
-  deleteOfKind: DeletedMessageKind,
-}) {}
+)({ ...draftMeta, deleteOf: Rid, deleteOfKind: DeletedMessageKind }) {}
 export class ChatMessageReceipt extends S.TaggedClass<ChatMessageReceipt>()(
   "ChatMessageReceipt",
   I.peerReceiptFields,
 ) {}
 export class MessageEditReceipt extends S.TaggedClass<MessageEditReceipt>()(
   "MessageEditReceipt",
-  { ...I.peerReceiptFields, editOf: D.RumorId },
+  { ...I.peerReceiptFields, editOf: Rid },
 ) {}
 export class MessageDeletionReceipt extends S.TaggedClass<MessageDeletionReceipt>()(
   "MessageDeletionReceipt",
-  { ...I.peerReceiptFields, deleteOf: D.RumorId },
+  { ...I.peerReceiptFields, deleteOf: Rid },
 ) {}
 export class TextBody extends S.TaggedClass<TextBody>()("TextBody", {
   text: S.String,
@@ -162,41 +153,31 @@ export class TokenBody extends S.TaggedClass<TokenBody>()("TokenBody", {
 }) {}
 export const MessageBody = S.Union([TextBody, ImageBody, TokenBody]);
 export type MessageBody = typeof MessageBody.Type;
-const chatMessageFields = {
-  messageId: D.RumorId,
+const chatFields = {
+  messageId: Rid,
   body: MessageBody,
-  replyTo: S.NullOr(D.RumorId),
-  root: S.NullOr(D.RumorId),
-  editOf: S.NullOr(D.RumorId),
-  clientId: S.NullOr(D.ClientId),
-  sentAt: D.UnixSeconds,
+  replyTo: Null(Rid),
+  root: Null(Rid),
+  editOf: Null(Rid),
+  clientId: Null(Cid),
+  sentAt: Sec,
 };
 export class ChatMessageReceived extends S.TaggedClass<ChatMessageReceived>()(
   "ChatMessageReceived",
-  { ...chatMessageFields, from: D.Pubkey },
+  { ...chatFields, from: Pk },
 ) {}
 export class OwnChatMessageConfirmed extends S.TaggedClass<OwnChatMessageConfirmed>()(
   "OwnChatMessageConfirmed",
-  { ...chatMessageFields, to: D.Pubkey },
+  { ...chatFields, to: Pk },
 ) {}
+const delFields = { deletionId: Rid, deleteOf: Rid, sentAt: Sec };
 export class ChatMessageDeleted extends S.TaggedClass<ChatMessageDeleted>()(
   "ChatMessageDeleted",
-  {
-    deletionId: D.RumorId,
-    deleteOf: D.RumorId,
-    from: D.Pubkey,
-    sentAt: D.UnixSeconds,
-  },
+  { ...delFields, from: Pk },
 ) {}
 export class OwnChatMessageDeletionConfirmed extends S.TaggedClass<OwnChatMessageDeletionConfirmed>()(
   "OwnChatMessageDeletionConfirmed",
-  {
-    deletionId: D.RumorId,
-    deleteOf: D.RumorId,
-    to: D.Pubkey,
-    clientId: S.NullOr(D.ClientId),
-    sentAt: D.UnixSeconds,
-  },
+  { ...delFields, to: Pk, clientId: Null(Cid) },
 ) {}
 export const ChatInboxEvent = S.Union([
   ChatMessageReceived,
@@ -205,134 +186,67 @@ export const ChatInboxEvent = S.Union([
   OwnChatMessageDeletionConfirmed,
 ]);
 export type ChatInboxEvent = typeof ChatInboxEvent.Type;
-const deletedKindTag: Record<DeletedMessageKind, string> = {
-  text: String(CHAT_TEXT_KIND),
-  image: String(CHAT_IMAGE_KIND),
-};
-const chatKindTags = new Set(Object.values(deletedKindTag));
-const decodePrivateImage = S.decodeUnknownResult(PrivateImage);
-const isCashuTokenText = S.is(CashuTokenText);
-const replyTags = (
-  replyTo: D.RumorId | undefined,
-  root: D.RumorId | undefined,
-): I.NostrTags =>
-  replyTo === undefined
+const kindTag = (k: DeletedMessageKind) => (k === "text" ? "14" : "15");
+const [decodePrivateImage, isCashuTokenText] = [
+  S.decodeUnknownResult(PrivateImage),
+  S.is(CashuTokenText),
+];
+const replyTags = (d: {
+  readonly replyTo?: D.RumorId | undefined;
+  readonly root?: D.RumorId | undefined;
+}): I.NostrTags =>
+  d.replyTo === undefined
     ? []
     : [
-        ["e", root ?? replyTo, "", "root"],
-        ["e", replyTo, "", "reply"],
+        ["e", d.root ?? d.replyTo, "", "root"],
+        ["e", d.replyTo, "", "reply"],
       ];
-type Enc<T> = (
-  d: T,
-  a: D.Pubkey,
-  at: D.UnixSeconds,
-  cid: D.ClientId,
-) => I.Rumor;
-const tailRumor = (
-  a: D.Pubkey,
-  to: D.Pubkey,
-  cid: D.ClientId,
-  at: D.UnixSeconds,
-  kind: number,
-  mid: I.NostrTags,
-  content: string,
-  head: I.NostrTags = [],
-) =>
-  I.rumorWithHash({
-    pubkey: a,
-    created_at: at,
-    kind,
-    tags: [...head, ["p", to], ["p", a], ...mid, ["client", cid]],
-    content,
-  });
-const encodeTextRumor: Enc<TextMessageDraft> = (d, a, at, cid) =>
-  I.peerRumor(
-    a,
-    d.to,
-    cid,
-    at,
-    CHAT_TEXT_KIND,
-    replyTags(d.replyTo, d.root),
-    d.content,
-  );
-const encodeTokenRumor: Enc<TokenMessageDraft> = (d, a, at, cid) =>
-  I.peerRumor(
-    a,
-    d.to,
-    cid,
-    at,
-    CHAT_TEXT_KIND,
-    replyTags(d.replyTo, d.root),
-    d.token,
-  );
-const encodeImageRumor: Enc<ImageMessageDraft> = (d, a, at, cid) => {
+const encText: Del.EncodeRumor<TextMessageDraft> = (d, m) =>
+  m.rumor(CHAT_TEXT_KIND, replyTags(d), d.content);
+const encToken: Del.EncodeRumor<TokenMessageDraft> = (d, m) =>
+  m.rumor(CHAT_TEXT_KIND, replyTags(d), d.token);
+const encImage: Del.EncodeRumor<ImageMessageDraft> = (d, m) => {
   const { image: i } = d;
-  return I.peerRumor(
-    a,
-    d.to,
-    cid,
-    at,
-    CHAT_IMAGE_KIND,
-    [
-      ["file-type", i.fileType],
-      ["encryption-algorithm", i.encryptionAlgorithm],
-      ["decryption-key", i.key],
-      ["decryption-nonce", i.nonce],
-      ["x", i.encryptedSha256],
-      ["ox", i.originalSha256],
-      ["size", String(i.encryptedSize)],
-      ...(i.width !== undefined && i.height !== undefined
-        ? [["dim", `${i.width}x${i.height}`]]
-        : []),
-      ...(i.fileName !== undefined ? [["name", i.fileName]] : []),
-      ...(i.storageEncoding === "base64" ? [["encoding", "base64"]] : []),
-      ...replyTags(d.replyTo, d.root),
-    ],
-    i.url,
-  );
+  const tags: I.NostrTags = [
+    ["file-type", i.fileType],
+    ["encryption-algorithm", i.encryptionAlgorithm],
+    ["decryption-key", i.key],
+    ["decryption-nonce", i.nonce],
+    ["x", i.encryptedSha256],
+    ["ox", i.originalSha256],
+    ["size", String(i.encryptedSize)],
+    ...(i.width !== undefined && i.height !== undefined
+      ? [["dim", `${i.width}x${i.height}`]]
+      : []),
+    ...(i.fileName !== undefined ? [["name", i.fileName]] : []),
+    ...(i.storageEncoding === "base64" ? [["encoding", "base64"]] : []),
+    ...replyTags(d),
+  ];
+  return m.rumor(CHAT_IMAGE_KIND, tags, i.url);
 };
-const encodeEditRumor: Enc<EditMessageDraft> = (d, a, at, cid) =>
-  tailRumor(
-    a,
-    d.to,
-    cid,
-    at,
-    CHAT_TEXT_KIND,
-    [["edited_from", d.editOf]],
-    d.content,
-  );
-const encodeDeletionRumor: Enc<DeleteMessageDraft> = (d, a, at, cid) =>
-  tailRumor(
-    a,
-    d.to,
-    cid,
-    at,
+const encEdit: Del.EncodeRumor<EditMessageDraft> = (d, m) =>
+  m.tail(CHAT_TEXT_KIND, [["edited_from", d.editOf]], d.content);
+const encDel: Del.EncodeRumor<DeleteMessageDraft> = (d, m) =>
+  m.tail(
     CHAT_DELETION_KIND,
     [
       ["e", d.deleteOf],
-      ["k", deletedKindTag[d.deleteOfKind]],
+      ["k", kindTag(d.deleteOfKind)],
     ],
     "",
   );
-const isChatDeletionRumor = (r: I.Rumor): boolean =>
+const isChatDeletion = (r: I.Rumor) =>
   r.kind === CHAT_DELETION_KIND &&
-  I.tagValues(r.tags, "k").some((v) => chatKindTags.has(v.trim()));
-const resolvePeer = (
-  r: I.Rumor,
-  me: D.Pubkey,
-): Result.Result<D.Pubkey, DropReason> => {
+  I.tagValues(r.tags, "k").some((v) => v.trim() === "14" || v.trim() === "15");
+const resolvePeer = (r: I.Rumor, me: D.Pubkey): D.Pubkey | null => {
   const ps = I.tagValues(r.tags, "p");
-  if (r.pubkey === me) {
-    const peer = ps.find((c): c is D.Pubkey => c !== me && D.isPubkey(c));
-    return peer === undefined
-      ? Result.fail("invalid-message")
-      : Result.succeed(peer);
-  }
-  return ps.includes(me)
-    ? Result.succeed(r.pubkey)
-    : Result.fail("invalid-message");
+  return r.pubkey === me
+    ? (ps.find((c): c is D.Pubkey => c !== me && D.isPubkey(c)) ?? null)
+    : ps.includes(me)
+      ? r.pubkey
+      : null;
 };
-const extractReplyContext = (tags: I.NostrTags) => {
+const extractReply = (tags: I.NostrTags) => {
   const es = I.tagsNamed(tags, "e");
   let [root, replyTo, first, last]: Array<D.RumorId | null> = [
     null,
@@ -342,7 +256,7 @@ const extractReplyContext = (tags: I.NostrTags) => {
   ];
   for (const tag of es) {
     const v = tag[1]?.trim();
-    if (v === undefined || !D.isRumorId(v)) continue;
+    if (!v || !D.isRumorId(v)) continue;
     first ??= v;
     last = v;
     const m = tag[3]?.trim().toLowerCase();
@@ -354,15 +268,14 @@ const extractReplyContext = (tags: I.NostrTags) => {
 };
 const isNestedPayload = (
   content: string,
-  id: LinkstrIdentityService,
-  candidates: ReadonlyArray<D.Pubkey>,
-): boolean => {
-  const payload = content.trim();
-  if (payload.length < 132 || !/^[A-Za-z0-9+/]+={0,2}$/.test(payload))
-    return false;
-  for (const c of new Set(candidates)) {
+  id: Id,
+  pks: ReadonlyArray<D.Pubkey>,
+) => {
+  const pl = content.trim();
+  if (pl.length < 132 || !/^[A-Za-z0-9+/]+={0,2}$/.test(pl)) return false;
+  for (const pk of new Set(pks)) {
     try {
-      decrypt(payload, nip44ConversationKey(id.secretKey, c));
+      decrypt(pl, nip44ConversationKey(id.secretKey, pk));
       return true;
     } catch {
       continue;
@@ -370,81 +283,69 @@ const isNestedPayload = (
   }
   return false;
 };
+const decodeImageBody = (r: I.Rumor): Res<MessageBody> => {
+  const tag = (n: string) => I.firstTrimmedTagValue(r.tags, n);
+  const low = (n: string) => tag(n)?.toLowerCase();
+  const [dim, enc, fileName] = [tag("dim"), tag("encoding"), tag("name")];
+  const dm = /^(\d+)x(\d+)$/i.exec(dim ?? "");
+  const size = Number.parseInt(tag("size") ?? "", 10);
+  if ((dim !== null && !dm) || (enc !== null && enc !== "base64"))
+    return R.fail("invalid-image");
+  const dec = decodePrivateImage({
+    url: r.content.trim(),
+    fileType: tag("file-type"),
+    encryptionAlgorithm: tag("encryption-algorithm"),
+    key: low("decryption-key"),
+    nonce: low("decryption-nonce"),
+    encryptedSha256: low("x"),
+    originalSha256: low("ox"),
+    encryptedSize: Number.isFinite(size) ? Math.trunc(size) : size,
+    ...(dm ? { width: Number(dm[1]), height: Number(dm[2]) } : {}),
+    ...(fileName ? { fileName } : {}),
+    storageEncoding: enc === "base64" ? "base64" : "raw",
+  });
+  return R.isFailure(dec)
+    ? R.fail("invalid-image")
+    : R.succeed(new ImageBody({ image: dec.success }));
+};
 const decodeTextBody = (
   r: I.Rumor,
-  id: LinkstrIdentityService,
-  peer: D.Pubkey,
-  wrapPk: D.Pubkey,
-): Result.Result<MessageBody, DropReason> => {
-  if (r.content.trim() === "") return Result.fail("empty-message");
-  if (isNestedPayload(r.content, id, [r.pubkey, peer, wrapPk]))
-    return Result.fail("nested-payload");
+  id: Id,
+  pks: ReadonlyArray<D.Pubkey>,
+): Res<MessageBody> => {
+  if (!r.content.trim()) return R.fail("empty-message");
+  if (isNestedPayload(r.content, id, pks)) return R.fail("nested-payload");
   const c = extractWholeCashuToken(r.content);
-  return Result.succeed(
-    c !== null && isCashuTokenText(c)
+  return R.succeed(
+    c && isCashuTokenText(c)
       ? new TokenBody({ token: c })
       : new TextBody({ text: r.content }),
   );
 };
-const decodeImageBody = (
-  r: I.Rumor,
-): Result.Result<MessageBody, DropReason> => {
-  const tag = (n: string) => I.firstTrimmedTagValue(r.tags, n);
-  const dim = tag("dim");
-  const dm = /^(\d+)x(\d+)$/i.exec(dim ?? "");
-  const enc = tag("encoding");
-  const size = Number.parseInt(tag("size") ?? "", 10);
-  if ((dim !== null && !dm) || (enc !== null && enc !== "base64"))
-    return Result.fail("invalid-image");
-  const fileName = tag("name");
-  return Result.match(
-    decodePrivateImage({
-      url: r.content.trim(),
-      fileType: tag("file-type"),
-      encryptionAlgorithm: tag("encryption-algorithm"),
-      key: tag("decryption-key")?.toLowerCase(),
-      nonce: tag("decryption-nonce")?.toLowerCase(),
-      encryptedSha256: tag("x")?.toLowerCase(),
-      originalSha256: tag("ox")?.toLowerCase(),
-      encryptedSize: Number.isFinite(size) ? Math.trunc(size) : size,
-      ...(dm ? { width: Number(dm[1]), height: Number(dm[2]) } : {}),
-      ...(fileName ? { fileName } : {}),
-      storageEncoding: enc === "base64" ? "base64" : "raw",
-    }),
-    {
-      onFailure: () => Result.fail("invalid-image"),
-      onSuccess: (image) => Result.succeed(new ImageBody({ image })),
-    },
-  );
-};
 const decodeChatRumor = (
   r: I.Rumor,
-  id: LinkstrIdentityService,
+  rid: D.RumorId,
+  id: Id,
   wrapPk: D.Pubkey,
-): Result.Result<ChatInboxEvent, DropReason> => {
+): Res<ChatInboxEvent> => {
   const peer = resolvePeer(r, id.pubkey);
-  if (Result.isFailure(peer)) return Result.fail(peer.failure);
+  if (!peer) return R.fail("invalid-message");
   const editTag = I.tagsNamed(r.tags, "edited_from")[0];
   let editOf: D.RumorId | null = null;
   if (editTag !== undefined) {
     const v = editTag[1]?.trim();
-    if (v === undefined || !D.isRumorId(v)) return Result.fail("invalid-edit");
+    if (!v || !D.isRumorId(v)) return R.fail("invalid-edit");
     editOf = v;
   }
-  const { replyTo, root } =
-    editOf === null
-      ? extractReplyContext(r.tags)
-      : { replyTo: null, root: null };
   const body =
-    r.kind === CHAT_TEXT_KIND
-      ? decodeTextBody(r, id, peer.success, wrapPk)
-      : r.kind === CHAT_IMAGE_KIND
-        ? decodeImageBody(r)
-        : Result.fail<DropReason>("unsupported-kind");
-  if (Result.isFailure(body)) return Result.fail(body.failure);
-  if (!D.isRumorId(r.id)) return Result.fail("invalid-message");
-  const fields = {
-    messageId: r.id,
+    r.kind === CHAT_IMAGE_KIND
+      ? decodeImageBody(r)
+      : decodeTextBody(r, id, [r.pubkey, peer, wrapPk]);
+  if (R.isFailure(body)) return R.fail(body.failure);
+  const { replyTo, root } =
+    editOf === null ? extractReply(r.tags) : { replyTo: null, root: null };
+  const f = {
+    messageId: rid,
     body: body.success,
     replyTo,
     root,
@@ -452,70 +353,58 @@ const decodeChatRumor = (
     clientId: I.clientIdFromTags(r.tags),
     sentAt: r.created_at,
   };
-  return Result.succeed(
+  return R.succeed(
     r.pubkey === id.pubkey
-      ? new OwnChatMessageConfirmed({ ...fields, to: peer.success })
-      : new ChatMessageReceived({ ...fields, from: peer.success }),
+      ? new OwnChatMessageConfirmed({ ...f, to: peer })
+      : new ChatMessageReceived({ ...f, from: peer }),
   );
 };
-const decodeChatDeletionRumor = (
+const decodeChatDeletion = (
   r: I.Rumor,
+  rid: D.RumorId,
   me: D.Pubkey,
-): Result.Result<ChatInboxEvent, DropReason> => {
-  const peer = resolvePeer(r, me);
-  if (Result.isFailure(peer)) return Result.fail(peer.failure);
-  const deleteOf = I.firstTrimmedTagValue(r.tags, "e");
-  if (deleteOf === null || !D.isRumorId(deleteOf) || !D.isRumorId(r.id))
-    return Result.fail("invalid-deletion");
-  return Result.succeed(
+): Res<ChatInboxEvent> => {
+  const [peer, deleteOf] = [
+    resolvePeer(r, me),
+    I.firstTrimmedTagValue(r.tags, "e"),
+  ];
+  if (!peer) return R.fail("invalid-message");
+  if (!deleteOf || !D.isRumorId(deleteOf)) return R.fail("invalid-deletion");
+  const b = { deletionId: rid, deleteOf, sentAt: r.created_at };
+  return R.succeed(
     r.pubkey === me
       ? new OwnChatMessageDeletionConfirmed({
-          deletionId: r.id,
-          deleteOf,
-          to: peer.success,
+          ...b,
+          to: peer,
           clientId: I.clientIdFromTags(r.tags),
-          sentAt: r.created_at,
         })
-      : new ChatMessageDeleted({
-          deletionId: r.id,
-          deleteOf,
-          from: peer.success,
-          sentAt: r.created_at,
-        }),
+      : new ChatMessageDeleted({ ...b, from: peer }),
   );
 };
-const chatReceipt = (o: Del.PeerSendOutcome) => new ChatMessageReceipt(o);
+const chatRcpt = (o: Del.PeerSendOutcome) => new ChatMessageReceipt(o);
 export class Chat extends Context.Service<Chat>()("linkstr/Chat", {
-  make: Effect.map(Del.makeDeliveryContext, (ctx) => ({
-    sendText: (d: TextMessageDraft) =>
-      Del.sendToPeer(ctx, "chat.sendText", d, {
-        encode: encodeTextRumor,
-        receipt: chatReceipt,
-        pushMarkRecipientCopy: true,
-      }),
-    sendImage: (d: ImageMessageDraft) =>
-      Del.sendToPeer(ctx, "chat.sendImage", d, {
-        encode: encodeImageRumor,
-        receipt: chatReceipt,
-        pushMarkRecipientCopy: true,
-      }),
-    sendToken: (d: TokenMessageDraft) =>
-      Del.sendToPeer(ctx, "chat.sendToken", d, {
-        encode: encodeTokenRumor,
-        receipt: chatReceipt,
-        order: "recipientFirst",
-      }),
-    edit: (d: EditMessageDraft) =>
-      Del.sendToPeer(ctx, "chat.edit", d, {
-        encode: encodeEditRumor,
-        receipt: (o) => new MessageEditReceipt({ ...o, editOf: d.editOf }),
-      }),
-    deleteMessage: (d: DeleteMessageDraft) =>
-      Del.sendToPeer(ctx, "chat.deleteMessage", d, {
-        encode: encodeDeletionRumor,
-        receipt: (o) =>
-          new MessageDeletionReceipt({ ...o, deleteOf: d.deleteOf }),
-      }),
+  make: E.map(Del.makeDeliveryContext, (ctx) => ({
+    sendText: Del.sendToPeer(ctx, "chat.sendText", encText, chatRcpt, {
+      push: true,
+    }),
+    sendImage: Del.sendToPeer(ctx, "chat.sendImage", encImage, chatRcpt, {
+      push: true,
+    }),
+    sendToken: Del.sendToPeer(ctx, "chat.sendToken", encToken, chatRcpt, {
+      order: "recipientFirst",
+    }),
+    edit: Del.sendToPeer(
+      ctx,
+      "chat.edit",
+      encEdit,
+      (o, _, d) => new MessageEditReceipt({ ...o, editOf: d.editOf }),
+    ),
+    deleteMessage: Del.sendToPeer(
+      ctx,
+      "chat.deleteMessage",
+      encDel,
+      (o, _, d) => new MessageDeletionReceipt({ ...o, deleteOf: d.deleteOf }),
+    ),
   })),
 }) {
   static readonly layer = Layer.effect(this, this.make);
@@ -538,64 +427,63 @@ export class AppMessageReceipt extends S.TaggedClass<AppMessageReceipt>()(
 export class AppMessageReceived extends S.TaggedClass<AppMessageReceived>()(
   "AppMessageReceived",
   {
-    messageId: D.RumorId,
-    from: D.Pubkey,
+    messageId: Rid,
+    from: Pk,
     app: AppNamespace,
     content: S.String,
-    clientId: S.NullOr(D.ClientId),
-    sentAt: D.UnixSeconds,
+    clientId: Null(Cid),
+    sentAt: Sec,
   },
 ) {}
 export const AppMessageInboxEvent = S.Union([AppMessageReceived]);
 export type AppMessageInboxEvent = typeof AppMessageInboxEvent.Type;
 const isAppNamespace = S.is(AppNamespace);
-const encodeAppMessageRumor: Enc<AppMessageDraft> = (d, a, at, cid) =>
-  I.peerRumor(
-    a,
-    d.to,
-    cid,
-    at,
+const isIncomingLinky = (r: I.Rumor, me: D.Pubkey, val: string) =>
+  I.hasTag(r.tags, "linky", val) &&
+  r.pubkey !== me &&
+  I.tagValues(r.tags, "p").includes(me);
+const encAppMsg: Del.EncodeRumor<AppMessageDraft> = (d, m) =>
+  m.rumor(
     APP_MESSAGE_KIND,
-    [
-      ["linky", APP_MESSAGE_VALUE],
-      ["app", d.app],
-    ],
+    linkyTag(APP_MESSAGE_VALUE, ["app", d.app]),
     d.content,
   );
-const decodeAppMessageRumor = (
+const decodeAppMsg = (
   r: I.Rumor,
-  id: LinkstrIdentityService,
-): Result.Result<AppMessageInboxEvent, DropReason> => {
+  rid: D.RumorId,
+  me: D.Pubkey,
+): Res<AppMessageInboxEvent> => {
   const app = I.firstTagValue(r.tags, "app");
-  return r.kind !== APP_MESSAGE_KIND ||
-    !I.hasTag(r.tags, "linky", APP_MESSAGE_VALUE) ||
-    app === null ||
-    !isAppNamespace(app) ||
-    r.pubkey === id.pubkey ||
-    !I.tagValues(r.tags, "p").includes(id.pubkey) ||
-    !D.isRumorId(r.id)
-    ? Result.fail("invalid-app-message")
-    : Result.succeed(
-        new AppMessageReceived({
-          messageId: r.id,
-          from: r.pubkey,
-          app,
-          content: r.content,
-          clientId: I.clientIdFromTags(r.tags),
-          sentAt: r.created_at,
-        }),
-      );
+  if (
+    !isIncomingLinky(r, me, APP_MESSAGE_VALUE) ||
+    !app ||
+    !isAppNamespace(app)
+  )
+    return R.fail("invalid-app-message");
+  return R.succeed(
+    new AppMessageReceived({
+      messageId: rid,
+      from: r.pubkey,
+      app,
+      content: r.content,
+      clientId: I.clientIdFromTags(r.tags),
+      sentAt: r.created_at,
+    }),
+  );
 };
 export class AppMessages extends Context.Service<AppMessages>()(
   "linkstr/AppMessages",
   {
-    make: Effect.map(Del.makeDeliveryContext, (ctx) => ({
-      send: (d: AppMessageDraft) =>
-        Del.sendToRecipient(ctx, "appMessages.send", d, {
-          params: { to: d.to, app: d.app, clientId: d.clientId },
-          encode: encodeAppMessageRumor,
-          receipt: (o) => new AppMessageReceipt(o),
-        }),
+    make: E.map(Del.makeDeliveryContext, (ctx) => ({
+      send: Del.sendToRecipient(
+        ctx,
+        "appMessages.send",
+        encAppMsg,
+        (o) => new AppMessageReceipt(o),
+        {
+          params: (d) => ({ to: d.to, app: d.app, clientId: d.clientId }),
+        },
+      ),
     })),
   },
 ) {
@@ -608,24 +496,24 @@ export interface AppMessageChannel<A> {
     message: A,
     options?: { readonly clientId?: D.ClientId },
   ) => AppMessageDraft;
-  readonly decode: (event: AppMessageReceived) => Option.Option<A>;
+  readonly decode: (event: AppMessageReceived) => O.Option<A>;
 }
-export const appMessageChannel = <A, I>(
+export const appMessageChannel = <A, T>(
   app: AppNamespace,
-  schema: S.Codec<A, I>,
+  schema: S.Codec<A, T>,
 ): AppMessageChannel<A> => {
   const json = S.fromJsonString(schema);
   const [encode, decode] = [S.encodeSync(json), S.decodeUnknownOption(json)];
   return {
     app,
-    draft: (to, message, o) =>
+    draft: (to, msg, o) =>
       new AppMessageDraft({
         to,
         app,
-        content: encode(message),
-        ...(o?.clientId === undefined ? {} : { clientId: o.clientId }),
+        content: encode(msg),
+        ...(o?.clientId ? { clientId: o.clientId } : {}),
       }),
-    decode: (e) => (e.app === app ? decode(e.content) : Option.none()),
+    decode: (e) => (e.app === app ? decode(e.content) : O.none()),
   };
 };
 
@@ -648,18 +536,18 @@ export type BankOfferStatus = typeof BankOfferStatus.Type;
 export class BankOfferDraft extends S.Class<BankOfferDraft>("BankOfferDraft")({
   ...draftMeta,
   offerId: BankOfferId,
-  offerer: D.Pubkey,
+  offerer: Pk,
   status: BankOfferStatus,
   amountText: I.NonEmptyTrimmed,
   text: I.NonEmptyTrimmed,
-  amountSat: S.optional(I.PositiveInt),
-  initiatedAtSec: S.optional(D.UnixSeconds),
-  bankPaidAtSec: S.optional(D.UnixSeconds),
-  expiresAtSec: S.optional(D.UnixSeconds),
-  extensionSec: S.optional(I.PositiveInt),
-  spdPayload: S.optional(I.NonEmptyTrimmed),
-  currency: S.optional(S.String.check(S.isPattern(/^[A-Z]{3}$/))),
-  pushMark: S.optional(S.Boolean),
+  amountSat: Opt(I.PositiveInt),
+  initiatedAtSec: Opt(Sec),
+  bankPaidAtSec: Opt(Sec),
+  expiresAtSec: Opt(Sec),
+  extensionSec: Opt(I.PositiveInt),
+  spdPayload: Opt(I.NonEmptyTrimmed),
+  currency: Opt(S.String.check(S.isPattern(/^[A-Z]{3}$/))),
+  pushMark: Opt(S.Boolean),
 }) {}
 export class BankOfferReceipt extends S.TaggedClass<BankOfferReceipt>()(
   "BankOfferReceipt",
@@ -687,31 +575,31 @@ const OFFERER_STATUSES: ReadonlySet<BankOfferStatus> = new Set([
 ]);
 export const shouldPushBankOfferStatus = (status: BankOfferStatus): boolean =>
   PUSH_STATUSES.has(status);
-const snapshotFields = {
-  snapshotId: D.RumorId,
+const snapFields = {
+  snapshotId: Rid,
   offerId: BankOfferId,
-  offerer: D.Pubkey,
+  offerer: Pk,
   status: BankOfferStatus,
   amountText: S.String,
-  text: S.NullOr(S.String),
-  amountSat: S.NullOr(S.Int),
-  initiatedAtSec: S.NullOr(D.UnixSeconds),
-  bankPaidAtSec: S.NullOr(D.UnixSeconds),
-  expiresAtSec: S.NullOr(D.UnixSeconds),
-  extensionSec: S.NullOr(S.Int),
-  spdPayload: S.NullOr(S.String),
-  currency: S.NullOr(S.String),
-  statusUpdatedAtSec: S.NullOr(D.UnixSeconds),
-  clientId: S.NullOr(D.ClientId),
-  sentAt: D.UnixSeconds,
+  text: Null(S.String),
+  amountSat: Null(S.Int),
+  initiatedAtSec: Null(Sec),
+  bankPaidAtSec: Null(Sec),
+  expiresAtSec: Null(Sec),
+  extensionSec: Null(S.Int),
+  spdPayload: Null(S.String),
+  currency: Null(S.String),
+  statusUpdatedAtSec: Null(Sec),
+  clientId: Null(Cid),
+  sentAt: Sec,
 };
 export class BankOfferSnapshotReceived extends S.TaggedClass<BankOfferSnapshotReceived>()(
   "BankOfferSnapshotReceived",
-  { from: D.Pubkey, ...snapshotFields },
+  { from: Pk, ...snapFields },
 ) {}
 export class OwnBankOfferSnapshotConfirmed extends S.TaggedClass<OwnBankOfferSnapshotConfirmed>()(
   "OwnBankOfferSnapshotConfirmed",
-  { to: D.Pubkey, ...snapshotFields },
+  { to: Pk, ...snapFields },
 ) {}
 export const BankOfferInboxEvent = S.Union([
   BankOfferSnapshotReceived,
@@ -753,12 +641,8 @@ export const encodeBankOfferContent = (c: BankOfferContent): string =>
     spdPayload: opt(c.spdPayload),
     currency: opt(c.currency),
   });
-const encodeBankOfferRumor: Enc<BankOfferDraft> = (d, a, at, cid) =>
-  I.peerRumor(
-    a,
-    d.to,
-    cid,
-    at,
+const encBankOffer: Del.EncodeRumor<BankOfferDraft> = (d, m) =>
+  m.rumor(
     BANK_OFFER_KIND,
     [
       ["offer", d.offerId],
@@ -768,9 +652,11 @@ const encodeBankOfferRumor: Enc<BankOfferDraft> = (d, a, at, cid) =>
     ],
     encodeBankOfferContent({
       ...d,
-      statusUpdatedAtSec: at,
-      initiatedAtSec: d.initiatedAtSec ?? (d.status === "offered" ? at : null),
-      bankPaidAtSec: d.bankPaidAtSec ?? (d.status === "bank_paid" ? at : null),
+      statusUpdatedAtSec: m.sentAt,
+      initiatedAtSec:
+        d.initiatedAtSec ?? (d.status === "offered" ? m.sentAt : null),
+      bankPaidAtSec:
+        d.bankPaidAtSec ?? (d.status === "bank_paid" ? m.sentAt : null),
       expiresAtSec: d.expiresAtSec ?? null,
       extensionSec: d.extensionSec ?? null,
       amountSat: d.amountSat ?? null,
@@ -778,51 +664,44 @@ const encodeBankOfferRumor: Enc<BankOfferDraft> = (d, a, at, cid) =>
       currency: d.currency ?? null,
     }),
   );
-const [isBankOfferId, isBankOfferStatus, isPositiveInt] = [
+const [isBankOfferId, isBankOfferStatus, isPosInt] = [
   S.is(BankOfferId),
   S.is(BankOfferStatus),
   S.is(I.PositiveInt),
 ];
-const decodeJsonRecord = S.decodeUnknownOption(
-  S.fromJsonString(S.Record(S.String, S.Unknown)),
-);
+const decodeJsonRecord = I.jsonDecoder(S.Record(S.String, S.Unknown));
 const trimmed = (v: unknown) =>
-  typeof v === "string" && v.trim().length > 0 ? v.trim() : null;
+  typeof v === "string" && v.trim() ? v.trim() : null;
 const posInt = (v: unknown) => {
-  if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) return null;
-  const n = Math.trunc(v);
-  return isPositiveInt(n) ? n : null;
+  const n =
+    typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.trunc(v) : 0;
+  return isPosInt(n) ? n : null;
 };
 const unixSec = (v: unknown): D.UnixSeconds | null => {
   const n = posInt(v);
   return n !== null && D.isUnixSeconds(n) ? n : null;
 };
-const decodeBankOfferRumor = (
+const decodeBankOffer = (
   rumor: I.Rumor,
+  rid: D.RumorId,
   me: D.Pubkey,
-): Result.Result<BankOfferInboxEvent, DropReason> => {
-  const fail = (): Result.Result<BankOfferInboxEvent, DropReason> =>
-    Result.fail("invalid-bank-offer");
+): Res<BankOfferInboxEvent> => {
+  const fail = () => R.fail<DropReason>("invalid-bank-offer");
   const ps = I.tagValues(rumor.tags, "p");
-  if (
-    rumor.kind !== BANK_OFFER_KIND ||
-    !I.hasTag(rumor.tags, "linky", BANK_OFFER_VALUE) ||
-    !ps.includes(me) ||
-    !D.isRumorId(rumor.id)
-  )
+  if (!I.hasTag(rumor.tags, "linky", BANK_OFFER_VALUE) || !ps.includes(me))
     return fail();
-  const r = Option.getOrNull(decodeJsonRecord(rumor.content));
-  if (r === null || r.type !== "linky.bank_payment_offer") return fail();
+  const r = O.getOrNull(decodeJsonRecord(rumor.content));
+  if (!r || r.type !== "linky.bank_payment_offer") return fail();
   const [offerId, amountText] = [trimmed(r.offerId), trimmed(r.amountText)];
   const offerer =
     trimmed(r.offererPublicKey) ??
     I.firstTrimmedTagValue(rumor.tags, "offerer");
   if (
-    offerId === null ||
+    !offerId ||
     !isBankOfferId(offerId) ||
-    amountText === null ||
+    !amountText ||
     !isBankOfferStatus(r.status) ||
-    offerer === null ||
+    !offerer ||
     !D.isPubkey(offerer) ||
     !ps.includes(offerer) ||
     (OFFERER_STATUSES.has(r.status)
@@ -832,7 +711,7 @@ const decodeBankOfferRumor = (
   )
     return fail();
   const snap = {
-    snapshotId: rumor.id,
+    snapshotId: rid,
     offerId,
     offerer,
     status: r.status,
@@ -850,33 +729,35 @@ const decodeBankOfferRumor = (
     sentAt: rumor.created_at,
   };
   if (rumor.pubkey !== me)
-    return Result.succeed(
+    return R.succeed(
       new BankOfferSnapshotReceived({ from: rumor.pubkey, ...snap }),
     );
-  const to = ps.filter((v) => v !== rumor.pubkey).find(D.isPubkey);
-  return to === undefined
-    ? fail()
-    : Result.succeed(new OwnBankOfferSnapshotConfirmed({ to, ...snap }));
+  const to = ps.find((v): v is D.Pubkey => v !== rumor.pubkey && D.isPubkey(v));
+  return to
+    ? R.succeed(new OwnBankOfferSnapshotConfirmed({ to, ...snap }))
+    : fail();
 };
 export class BankOffers extends Context.Service<BankOffers>()(
   "linkstr/BankOffers",
   {
-    make: Effect.map(Del.makeDeliveryContext, (ctx) => ({
-      send: (d: BankOfferDraft) =>
-        Del.sendToPeer(ctx, "bankOffers.send", d, {
-          encode: encodeBankOfferRumor,
-          pushMarkRecipientCopy:
-            d.pushMark ?? shouldPushBankOfferStatus(d.status),
-          order:
+    make: E.map(Del.makeDeliveryContext, (ctx) => ({
+      send: Del.sendToPeer(
+        ctx,
+        "bankOffers.send",
+        encBankOffer,
+        (o, r, d) =>
+          new BankOfferReceipt({
+            ...o,
+            offerId: d.offerId,
+            status: d.status,
+            content: r.content,
+          }),
+        {
+          push: (d) => d.pushMark ?? shouldPushBankOfferStatus(d.status),
+          order: (d) =>
             d.status === "bank_details_sent" ? "selfFirst" : "recipientFirst",
-          receipt: (o, rumor) =>
-            new BankOfferReceipt({
-              ...o,
-              offerId: d.offerId,
-              status: d.status,
-              content: rumor.content,
-            }),
-        }),
+        },
+      ),
     })),
   },
 ) {
@@ -884,17 +765,16 @@ export class BankOffers extends Context.Service<BankOffers>()(
 }
 
 // --- Payment notices (NIP-17 kind 24133) ---
-const PAYMENT_NOTICE_KIND = 24133;
-const PAYMENT_NOTICE_VALUE = "payment_notice";
+const [PAYMENT_NOTICE_KIND, PAYMENT_NOTICE_VALUE] = [24133, "payment_notice"];
 export const PaymentNoticeContext = S.Literal("bank_payment_offer");
 export type PaymentNoticeContext = typeof PaymentNoticeContext.Type;
 export class PaymentNoticeDraft extends S.Class<PaymentNoticeDraft>(
   "PaymentNoticeDraft",
 )({
-  to: D.Pubkey,
-  context: S.optional(PaymentNoticeContext),
-  offerId: S.optional(I.NonEmptyTrimmed),
-  clientId: S.optional(D.ClientId),
+  to: Pk,
+  context: Opt(PaymentNoticeContext),
+  offerId: Opt(I.NonEmptyTrimmed),
+  clientId: Opt(Cid),
 }) {}
 export class PaymentNoticeReceipt extends S.TaggedClass<PaymentNoticeReceipt>()(
   "PaymentNoticeReceipt",
@@ -903,42 +783,35 @@ export class PaymentNoticeReceipt extends S.TaggedClass<PaymentNoticeReceipt>()(
 export class PaymentNoticeReceived extends S.TaggedClass<PaymentNoticeReceived>()(
   "PaymentNoticeReceived",
   {
-    noticeId: D.RumorId,
-    from: D.Pubkey,
-    context: S.NullOr(PaymentNoticeContext),
-    offerId: S.NullOr(I.NonEmptyTrimmed),
-    sentAt: D.UnixSeconds,
+    noticeId: Rid,
+    from: Pk,
+    context: Null(PaymentNoticeContext),
+    offerId: Null(I.NonEmptyTrimmed),
+    sentAt: Sec,
   },
 ) {}
 export const PaymentNoticeInboxEvent = S.Union([PaymentNoticeReceived]);
 export type PaymentNoticeInboxEvent = typeof PaymentNoticeInboxEvent.Type;
-const encodePaymentNoticeRumor: Enc<PaymentNoticeDraft> = (d, a, at, cid) =>
-  I.peerRumor(
-    a,
-    d.to,
-    cid,
-    at,
+const encPayNotice: Del.EncodeRumor<PaymentNoticeDraft> = (d, m) =>
+  m.rumor(
     PAYMENT_NOTICE_KIND,
-    [
-      ["linky", PAYMENT_NOTICE_VALUE],
-      ...(d.context === undefined ? [] : [["context", d.context]]),
-      ...(d.offerId === undefined ? [] : [["offer", d.offerId]]),
-    ],
+    linkyTag(
+      PAYMENT_NOTICE_VALUE,
+      ...(d.context ? [["context", d.context]] : []),
+      ...(d.offerId ? [["offer", d.offerId]] : []),
+    ),
     PAYMENT_NOTICE_VALUE,
   );
-const decodePaymentNoticeRumor = (
+const decodePayNotice = (
   r: I.Rumor,
-  id: LinkstrIdentityService,
-): Result.Result<PaymentNoticeInboxEvent, DropReason> =>
-  r.kind !== PAYMENT_NOTICE_KIND ||
-  !I.hasTag(r.tags, "linky", PAYMENT_NOTICE_VALUE) ||
-  r.pubkey === id.pubkey ||
-  !I.tagValues(r.tags, "p").includes(id.pubkey) ||
-  !D.isRumorId(r.id)
-    ? Result.fail("invalid-notice")
-    : Result.succeed(
+  rid: D.RumorId,
+  me: D.Pubkey,
+): Res<PaymentNoticeInboxEvent> =>
+  !isIncomingLinky(r, me, PAYMENT_NOTICE_VALUE)
+    ? R.fail("invalid-notice")
+    : R.succeed(
         new PaymentNoticeReceived({
-          noticeId: r.id,
+          noticeId: rid,
           from: r.pubkey,
           context:
             I.firstTagValue(r.tags, "context") === "bank_payment_offer"
@@ -951,13 +824,14 @@ const decodePaymentNoticeRumor = (
 export class PaymentNotices extends Context.Service<PaymentNotices>()(
   "linkstr/PaymentNotices",
   {
-    make: Effect.map(Del.makeDeliveryContext, (ctx) => ({
-      send: (d: PaymentNoticeDraft) =>
-        Del.sendToRecipient(ctx, "paymentNotices.send", d, {
-          encode: encodePaymentNoticeRumor,
-          pushMark: true,
-          receipt: (o) => new PaymentNoticeReceipt(o),
-        }),
+    make: E.map(Del.makeDeliveryContext, (ctx) => ({
+      send: Del.sendToRecipient(
+        ctx,
+        "paymentNotices.send",
+        encPayNotice,
+        (o) => new PaymentNoticeReceipt(o),
+        { push: true },
+      ),
     })),
   },
 ) {
@@ -965,28 +839,23 @@ export class PaymentNotices extends Context.Service<PaymentNotices>()(
 }
 
 // --- Reactions & retractions (NIP-17 kinds 7 & 5) ---
-const REACTION_KIND = 7;
-const RETRACTION_KIND = 5;
+const [REACTION_KIND, RETRACTION_KIND] = [7, 5];
 export const Emoji = I.NonEmptyTrimmed.check(S.isMaxLength(32)).pipe(
   S.brand("Emoji"),
 );
 export type Emoji = typeof Emoji.Type;
-export const TargetKind = S.Literals(["text", "image"]);
+export const TargetKind = DeletedMessageKind;
 export type TargetKind = typeof TargetKind.Type;
 export class ReactionDraft extends S.Class<ReactionDraft>("ReactionDraft")({
   ...draftMeta,
-  target: D.RumorId,
+  target: Rid,
   targetKind: TargetKind,
-  targetAuthor: D.Pubkey,
+  targetAuthor: Pk,
   emoji: Emoji,
 }) {}
 export class RetractionDraft extends S.Class<RetractionDraft>(
   "RetractionDraft",
-)({
-  to: D.Pubkey,
-  reactionIds: S.NonEmptyArray(D.RumorId),
-  clientId: S.optional(D.ClientId),
-}) {}
+)({ to: Pk, reactionIds: S.NonEmptyArray(Rid), clientId: Opt(Cid) }) {}
 export class ReactionReceipt extends S.TaggedClass<ReactionReceipt>()(
   "ReactionReceipt",
   I.peerReceiptFields,
@@ -997,39 +866,29 @@ export class RetractionReceipt extends S.TaggedClass<RetractionReceipt>()(
 ) {}
 export class ReactionAdded extends S.TaggedClass<ReactionAdded>()(
   "ReactionAdded",
-  {
-    reactionId: D.RumorId,
-    target: D.RumorId,
-    from: D.Pubkey,
-    emoji: Emoji,
-    sentAt: D.UnixSeconds,
-  },
+  { reactionId: Rid, target: Rid, from: Pk, emoji: Emoji, sentAt: Sec },
 ) {}
 export class OwnReactionConfirmed extends S.TaggedClass<OwnReactionConfirmed>()(
   "OwnReactionConfirmed",
   {
-    reactionId: D.RumorId,
-    target: D.RumorId,
+    reactionId: Rid,
+    target: Rid,
     emoji: Emoji,
-    clientId: S.NullOr(D.ClientId),
-    sentAt: D.UnixSeconds,
+    clientId: Null(Cid),
+    sentAt: Sec,
   },
 ) {}
 export class ReactionRetracted extends S.TaggedClass<ReactionRetracted>()(
   "ReactionRetracted",
-  {
-    reactionIds: S.NonEmptyArray(D.RumorId),
-    from: D.Pubkey,
-    sentAt: D.UnixSeconds,
-  },
+  { reactionIds: S.NonEmptyArray(Rid), from: Pk, sentAt: Sec },
 ) {}
 export class OwnRetractionConfirmed extends S.TaggedClass<OwnRetractionConfirmed>()(
   "OwnRetractionConfirmed",
   {
-    retractionId: D.RumorId,
-    reactionIds: S.NonEmptyArray(D.RumorId),
-    clientId: S.NullOr(D.ClientId),
-    sentAt: D.UnixSeconds,
+    retractionId: Rid,
+    reactionIds: S.NonEmptyArray(Rid),
+    clientId: Null(Cid),
+    sentAt: Sec,
   },
 ) {}
 export const ReactionInboxEvent = S.Union([
@@ -1040,34 +899,27 @@ export const ReactionInboxEvent = S.Union([
 ]);
 export type ReactionInboxEvent = typeof ReactionInboxEvent.Type;
 const isEmoji = S.is(Emoji);
-const encodeReactionRumor: Enc<ReactionDraft> = (d, a, at, cid) =>
-  tailRumor(
-    a,
-    d.to,
-    cid,
-    at,
+const encReaction: Del.EncodeRumor<ReactionDraft> = (d, m) =>
+  m.tail(
     REACTION_KIND,
     [
       ["e", d.target],
-      ["k", d.targetKind === "text" ? "14" : "15"],
+      ["k", kindTag(d.targetKind)],
     ],
     d.emoji,
     [["p", d.targetAuthor]],
   );
-const encodeRetractionRumor: Enc<RetractionDraft> = (d, a, at, cid) =>
-  tailRumor(
-    a,
-    d.to,
-    cid,
-    at,
+const encRetraction: Del.EncodeRumor<RetractionDraft> = (d, m) =>
+  m.tail(
     RETRACTION_KIND,
     d.reactionIds.map((id) => ["e", id]),
     "",
   );
-const decodeReactionRumor = (
+const decodeReaction = (
   r: I.Rumor,
+  rid: D.RumorId,
   me: D.Pubkey,
-): Result.Result<ReactionInboxEvent, DropReason> => {
+): Res<ReactionInboxEvent> => {
   if (r.kind === REACTION_KIND) {
     const [target, k, emoji] = [
       I.firstTagValue(r.tags, "e"),
@@ -1078,57 +930,53 @@ const decodeReactionRumor = (
       !target ||
       !D.isRumorId(target) ||
       (k !== null && k !== "14" && k !== "15") ||
-      !D.isRumorId(r.id) ||
       !isEmoji(emoji)
     )
-      return Result.fail("invalid-reaction");
-    const base = { reactionId: r.id, target, emoji, sentAt: r.created_at };
-    return Result.succeed(
+      return R.fail("invalid-reaction");
+    const b = { reactionId: rid, target, emoji, sentAt: r.created_at };
+    return R.succeed(
       r.pubkey === me
         ? new OwnReactionConfirmed({
-            ...base,
+            ...b,
             clientId: I.clientIdFromTags(r.tags),
           })
-        : new ReactionAdded({ ...base, from: r.pubkey }),
+        : new ReactionAdded({ ...b, from: r.pubkey }),
     );
   }
-  if (r.kind !== RETRACTION_KIND) return Result.fail("unsupported-kind");
   const [head, ...tail] = I.tagValues(r.tags, "e").filter(D.isRumorId);
-  if (head === undefined) return Result.fail("invalid-retraction");
+  if (head === undefined) return R.fail("invalid-retraction");
   const reactionIds: [typeof head, ...typeof tail] = [head, ...tail];
-  if (r.pubkey !== me)
-    return Result.succeed(
-      new ReactionRetracted({
-        reactionIds,
-        from: r.pubkey,
-        sentAt: r.created_at,
-      }),
-    );
-  return D.isRumorId(r.id)
-    ? Result.succeed(
-        new OwnRetractionConfirmed({
-          retractionId: r.id,
+  return R.succeed(
+    r.pubkey === me
+      ? new OwnRetractionConfirmed({
+          retractionId: rid,
           reactionIds,
           clientId: I.clientIdFromTags(r.tags),
           sentAt: r.created_at,
+        })
+      : new ReactionRetracted({
+          reactionIds,
+          from: r.pubkey,
+          sentAt: r.created_at,
         }),
-      )
-    : Result.fail("invalid-retraction");
+  );
 };
 export class Reactions extends Context.Service<Reactions>()(
   "linkstr/Reactions",
   {
-    make: Effect.map(Del.makeDeliveryContext, (ctx) => ({
-      react: (d: ReactionDraft) =>
-        Del.sendToPeer(ctx, "reactions.react", d, {
-          encode: encodeReactionRumor,
-          receipt: (o) => new ReactionReceipt(o),
-        }),
-      retract: (d: RetractionDraft) =>
-        Del.sendToPeer(ctx, "reactions.retract", d, {
-          encode: encodeRetractionRumor,
-          receipt: (o) => new RetractionReceipt(o),
-        }),
+    make: E.map(Del.makeDeliveryContext, (ctx) => ({
+      react: Del.sendToPeer(
+        ctx,
+        "reactions.react",
+        encReaction,
+        (o) => new ReactionReceipt(o),
+      ),
+      retract: Del.sendToPeer(
+        ctx,
+        "reactions.retract",
+        encRetraction,
+        (o) => new RetractionReceipt(o),
+      ),
     })),
   },
 ) {
@@ -1136,114 +984,105 @@ export class Reactions extends Context.Service<Reactions>()(
 }
 
 // --- Seen receipts (NIP-17 kind 24136) ---
-const SEEN_RECEIPT_KIND = 24136;
-const SEEN_RECEIPT_VALUE = "seen_receipt";
+const [SEEN_RECEIPT_KIND, SEEN_RECEIPT_VALUE] = [24136, "seen_receipt"];
 export class SeenReceiptDraft extends S.Class<SeenReceiptDraft>(
   "SeenReceiptDraft",
 )({
   ...draftMeta,
-  sinceSec: D.UnixSeconds,
-  seenUpToSec: D.UnixSeconds,
-  recipientFirst: S.optional(S.Boolean),
+  sinceSec: Sec,
+  seenUpToSec: Sec,
+  recipientFirst: Opt(S.Boolean),
 }) {}
 export class SeenReceiptSendReceipt extends S.TaggedClass<SeenReceiptSendReceipt>()(
   "SeenReceiptSendReceipt",
   I.peerReceiptFields,
 ) {}
 const seenFields = {
-  receiptId: D.RumorId,
-  sinceSec: D.UnixSeconds,
-  seenUpToSec: D.UnixSeconds,
-  sentAt: D.UnixSeconds,
+  receiptId: Rid,
+  sinceSec: Sec,
+  seenUpToSec: Sec,
+  sentAt: Sec,
 };
 export class SeenReceiptReceived extends S.TaggedClass<SeenReceiptReceived>()(
   "SeenReceiptReceived",
-  { ...seenFields, from: D.Pubkey },
+  { ...seenFields, from: Pk },
 ) {}
 export class OwnSeenReceiptConfirmed extends S.TaggedClass<OwnSeenReceiptConfirmed>()(
   "OwnSeenReceiptConfirmed",
-  { ...seenFields, to: D.Pubkey, clientId: S.NullOr(D.ClientId) },
+  { ...seenFields, to: Pk, clientId: Null(Cid) },
 ) {}
 export const SeenReceiptInboxEvent = S.Union([
   SeenReceiptReceived,
   OwnSeenReceiptConfirmed,
 ]);
 export type SeenReceiptInboxEvent = typeof SeenReceiptInboxEvent.Type;
-const encodeSeenReceiptRumor: Enc<SeenReceiptDraft> = (d, a, at, cid) =>
-  I.peerRumor(
-    a,
-    d.to,
-    cid,
-    at,
+const encSeenReceipt: Del.EncodeRumor<SeenReceiptDraft> = (d, m) =>
+  m.rumor(
     SEEN_RECEIPT_KIND,
-    [
-      ["linky", SEEN_RECEIPT_VALUE],
-      ["since", String(d.sinceSec)],
-    ],
+    linkyTag(SEEN_RECEIPT_VALUE, ["since", String(d.sinceSec)]),
     String(d.seenUpToSec),
   );
-const decodeSeconds = (v: string | null): D.UnixSeconds | null => {
-  if (v === null || !/^[1-9][0-9]{0,10}$/.test(v)) return null;
-  const n = Number(v);
+const decodeSec = (v: string | null) => {
+  const n = v && /^[1-9][0-9]{0,10}$/.test(v) ? Number(v) : 0;
   return D.isUnixSeconds(n) ? n : null;
 };
-const decodeSeenReceiptRumor = (
+const decodeSeenReceipt = (
   r: I.Rumor,
+  rid: D.RumorId,
   me: D.Pubkey,
-): Result.Result<SeenReceiptInboxEvent, DropReason> => {
-  if (r.kind !== SEEN_RECEIPT_KIND) return Result.fail("unsupported-kind");
+): Res<SeenReceiptInboxEvent> => {
   const [seenUpToSec, sinceSec] = [
-    decodeSeconds(r.content.trim()),
-    decodeSeconds(I.firstTagValue(r.tags, "since")),
+    decodeSec(r.content.trim()),
+    decodeSec(I.firstTagValue(r.tags, "since")),
   ];
   if (
     !I.hasTag(r.tags, "linky", SEEN_RECEIPT_VALUE) ||
-    !D.isRumorId(r.id) ||
-    seenUpToSec === null ||
-    sinceSec === null ||
+    !seenUpToSec ||
+    !sinceSec ||
     sinceSec >= seenUpToSec
   )
-    return Result.fail("invalid-seen-receipt");
-  const base = { receiptId: r.id, sinceSec, seenUpToSec, sentAt: r.created_at };
-  const ps = I.tagValues(r.tags, "p");
-  if (r.pubkey === me) {
-    const to = ps.find((v): v is D.Pubkey => v !== me && D.isPubkey(v));
-    return to === undefined
-      ? Result.fail("invalid-seen-receipt")
-      : Result.succeed(
-          new OwnSeenReceiptConfirmed({
-            ...base,
-            to,
-            clientId: I.clientIdFromTags(r.tags),
-          }),
-        );
-  }
-  return ps.includes(me)
-    ? Result.succeed(new SeenReceiptReceived({ ...base, from: r.pubkey }))
-    : Result.fail("not-addressed-to-me");
+    return R.fail("invalid-seen-receipt");
+  const peer = resolvePeer(r, me);
+  if (!peer)
+    return R.fail(
+      r.pubkey === me ? "invalid-seen-receipt" : "not-addressed-to-me",
+    );
+  const b = { receiptId: rid, sinceSec, seenUpToSec, sentAt: r.created_at };
+  return R.succeed(
+    r.pubkey === me
+      ? new OwnSeenReceiptConfirmed({
+          ...b,
+          to: peer,
+          clientId: I.clientIdFromTags(r.tags),
+        })
+      : new SeenReceiptReceived({ ...b, from: peer }),
+  );
 };
 export class SeenReceipts extends Context.Service<SeenReceipts>()(
   "linkstr/SeenReceipts",
   {
-    make: Effect.map(Del.makeDeliveryContext, (ctx) => {
-      const send = (d: SeenReceiptDraft) =>
-        Del.sendToPeer(ctx, "seenReceipts.send", d, {
-          encode: encodeSeenReceiptRumor,
-          receipt: (o) => new SeenReceiptSendReceipt(o),
-          order: d.recipientFirst === true ? "recipientFirst" : "parallel",
-        });
+    make: E.map(Del.makeDeliveryContext, (ctx) => {
+      const send = Del.sendToPeer(
+        ctx,
+        "seenReceipts.send",
+        encSeenReceipt,
+        (o) => new SeenReceiptSendReceipt(o),
+        {
+          order: (d) => (d.recipientFirst ? "recipientFirst" : "parallel"),
+        },
+      );
       return {
         send,
         sendLatest: (draftNow: () => SeenReceiptDraft | null) =>
-          Effect.flatMap(
-            Effect.suspend(() =>
-              ctx.transport.connect === undefined
-                ? Effect.succeed(true)
-                : ctx.transport.connect(ctx.relayPolicy.writeRelays),
+          E.flatMap(
+            E.suspend(() =>
+              ctx.transport.connect
+                ? ctx.transport.connect(ctx.relayPolicy.writeRelays)
+                : E.succeed(true),
             ),
             (ok) => {
               const d = ok ? draftNow() : null;
-              return d === null ? Effect.succeed(null) : send(d);
+              return d ? send(d) : E.succeed(null);
             },
           ),
       } as const;
@@ -1255,17 +1094,17 @@ export class SeenReceipts extends Context.Service<SeenReceipts>()(
 
 // --- WrapInbox ---
 export interface HandledWrapStoreService {
-  readonly has: (wrapId: D.WrapId) => Effect.Effect<boolean>;
+  readonly has: (wrapId: D.WrapId) => E.Effect<boolean>;
   readonly record: (
     wrapId: D.WrapId,
     createdAt: D.UnixSeconds,
-  ) => Effect.Effect<void>;
-  readonly forgetBefore: (since: D.UnixSeconds) => Effect.Effect<void>;
+  ) => E.Effect<void>;
+  readonly forgetBefore: (since: D.UnixSeconds) => E.Effect<void>;
 }
 const noneHandled: HandledWrapStoreService = {
-  has: () => Effect.succeed(false),
-  record: () => Effect.void,
-  forgetBefore: () => Effect.void,
+  has: () => E.succeed(false),
+  record: () => E.void,
+  forgetBefore: () => E.void,
 };
 export class HandledWrapStore extends Context.Service<
   HandledWrapStore,
@@ -1276,23 +1115,21 @@ export class HandledWrapStore extends Context.Service<
     () => {
       const m = new Map<D.WrapId, D.UnixSeconds>();
       return {
-        has: (id) => Effect.sync(() => m.has(id)),
-        record: (id, at) => Effect.sync(() => void m.set(id, at)),
+        has: (id) => E.sync(() => m.has(id)),
+        record: (id, at) => E.sync(() => void m.set(id, at)),
         forgetBefore: (s) =>
-          Effect.sync(() =>
-            m.forEach((at, id) => void (at < s && m.delete(id))),
-          ),
+          E.sync(() => m.forEach((at, id) => void (at < s && m.delete(id)))),
       };
     },
   );
-  static readonly orNone: Effect.Effect<HandledWrapStoreService> = Effect.map(
-    Effect.serviceOption(HandledWrapStore),
-    Option.getOrElse(() => noneHandled),
+  static readonly orNone: E.Effect<HandledWrapStoreService> = E.map(
+    E.serviceOption(HandledWrapStore),
+    O.getOrElse(() => noneHandled),
   );
 }
 export interface InboxCursorStoreService {
-  readonly load: Effect.Effect<D.UnixSeconds | null>;
-  readonly save: (cursor: D.UnixSeconds) => Effect.Effect<void>;
+  readonly load: E.Effect<D.UnixSeconds | null>;
+  readonly save: (cursor: D.UnixSeconds) => E.Effect<void>;
 }
 export class InboxCursorStore extends Context.Service<
   InboxCursorStore,
@@ -1302,10 +1139,7 @@ export class InboxCursorStore extends Context.Service<
     InboxCursorStore,
     () => {
       let c: D.UnixSeconds | null = null;
-      return {
-        load: Effect.sync(() => c),
-        save: (n) => Effect.sync(() => void (c = n)),
-      };
+      return { load: E.sync(() => c), save: (n) => E.sync(() => void (c = n)) };
     },
   );
   static fromStringStorage(
@@ -1314,44 +1148,19 @@ export class InboxCursorStore extends Context.Service<
   ): Layer.Layer<InboxCursorStore> {
     return Layer.sync(InboxCursorStore, () => {
       const slot = I.stringStorageSlot<D.UnixSeconds>(storage, key, {
-        decode: (r) => {
-          const n = Number(r);
-          return Number.isInteger(n) && n > 0 ? D.UnixSeconds.make(n) : null;
-        },
+        decode: (r) =>
+          Number.isInteger(Number(r)) && Number(r) > 0
+            ? D.UnixSeconds.make(Number(r))
+            : null,
         encode: String,
       });
       return {
-        load: Effect.sync(slot.read),
-        save: (c) => Effect.sync(() => slot.write(c)),
+        load: E.sync(slot.read),
+        save: (c) => E.sync(() => slot.write(c)),
       };
     });
   }
 }
-interface AuthenticatedWrap {
-  readonly wrap: I.SignedWrapEvent;
-  readonly rumor: I.Rumor;
-}
-const decodeWrapResult = S.decodeUnknownResult(I.SignedWrapEvent);
-const authenticateWrap = (
-  input: unknown,
-  id: LinkstrIdentityService,
-  sealKey?: Del.SealKey,
-): Result.Result<AuthenticatedWrap, WrapDropped> => {
-  const d = decodeWrapResult(input);
-  if (Result.isFailure(d))
-    return Result.fail(
-      new WrapDropped({ wrapId: null, reason: "malformed-wrap" }),
-    );
-  const wrap = d.success;
-  if (!I.tagValues(wrap.tags, "p").includes(id.pubkey))
-    return Result.fail(
-      new WrapDropped({ wrapId: wrap.id, reason: "not-addressed-to-me" }),
-    );
-  return Del.unwrapToRumor(wrap, id.secretKey, sealKey).pipe(
-    Result.map((rumor) => ({ wrap, rumor })),
-    Result.mapError((reason) => new WrapDropped({ wrapId: wrap.id, reason })),
-  );
-};
 export type WrapInboxEvent =
   | AppMessageInboxEvent
   | BankOfferInboxEvent
@@ -1360,7 +1169,7 @@ export type WrapInboxEvent =
   | PaymentNoticeInboxEvent
   | SeenReceiptInboxEvent
   | WrapDropped;
-type DecodedWrapEvent =
+type DecodedWrap =
   | {
       readonly event: WrapDropped;
       readonly rumorKind: null;
@@ -1371,45 +1180,63 @@ type DecodedWrapEvent =
       readonly rumorKind: number;
       readonly wrap: I.SignedWrapEvent;
     };
+const decodeWrapResult = S.decodeUnknownResult(I.SignedWrapEvent);
+const KIND_DECODER: Record<
+  number,
+  (r: I.Rumor, rid: D.RumorId, me: D.Pubkey) => Res<WrapInboxEvent>
+> = {
+  [PAYMENT_NOTICE_KIND]: decodePayNotice,
+  [SEEN_RECEIPT_KIND]: decodeSeenReceipt,
+  [APP_MESSAGE_KIND]: decodeAppMsg,
+  [BANK_OFFER_KIND]: decodeBankOffer,
+};
 const routeRumor = (
   wrap: I.SignedWrapEvent,
   r: I.Rumor,
-  id: LinkstrIdentityService,
+  id: Id,
 ): WrapInboxEvent => {
-  const res: Result.Result<WrapInboxEvent, DropReason> =
+  const drop = (reason: DropReason) =>
+    new WrapDropped({ wrapId: wrap.id, reason });
+  if (!D.isRumorId(r.id)) return drop("malformed-rumor");
+  const dec = KIND_DECODER[r.kind];
+  const res: Res<WrapInboxEvent> =
     r.kind === CHAT_TEXT_KIND || r.kind === CHAT_IMAGE_KIND
-      ? decodeChatRumor(r, id, wrap.pubkey)
+      ? decodeChatRumor(r, r.id, id, wrap.pubkey)
       : r.kind === REACTION_KIND || r.kind === RETRACTION_KIND
-        ? isChatDeletionRumor(r)
-          ? decodeChatDeletionRumor(r, id.pubkey)
-          : decodeReactionRumor(r, id.pubkey)
-        : r.kind === PAYMENT_NOTICE_KIND
-          ? decodePaymentNoticeRumor(r, id)
-          : r.kind === SEEN_RECEIPT_KIND
-            ? decodeSeenReceiptRumor(r, id.pubkey)
-            : r.kind === APP_MESSAGE_KIND
-              ? decodeAppMessageRumor(r, id)
-              : r.kind === BANK_OFFER_KIND
-                ? decodeBankOfferRumor(r, id.pubkey)
-                : Result.fail("unsupported-kind");
-  return Result.match(res, {
-    onFailure: (reason) => new WrapDropped({ wrapId: wrap.id, reason }),
-    onSuccess: (event) => event,
-  });
+        ? (isChatDeletion(r) ? decodeChatDeletion : decodeReaction)(
+            r,
+            r.id,
+            id.pubkey,
+          )
+        : dec
+          ? dec(r, r.id, id.pubkey)
+          : R.fail("unsupported-kind");
+  return R.isFailure(res) ? drop(res.failure) : res.success;
 };
 const decodeWrapEvent = (
   raw: unknown,
-  id: LinkstrIdentityService,
+  id: Id,
   sealKey?: Del.SealKey,
-): DecodedWrapEvent =>
-  Result.match(authenticateWrap(raw, id, sealKey), {
-    onFailure: (event) => ({ event, rumorKind: null, wrap: null }),
-    onSuccess: ({ rumor, wrap }) => ({
-      event: routeRumor(wrap, rumor, id),
-      rumorKind: rumor.kind,
-      wrap,
-    }),
+): DecodedWrap => {
+  const fail = (wrapId: D.WrapId | null, reason: DropReason): DecodedWrap => ({
+    event: new WrapDropped({ wrapId, reason }),
+    rumorKind: null,
+    wrap: null,
   });
+  const d = decodeWrapResult(raw);
+  if (R.isFailure(d)) return fail(null, "malformed-wrap");
+  const wrap = d.success;
+  if (!I.tagValues(wrap.tags, "p").includes(id.pubkey))
+    return fail(wrap.id, "not-addressed-to-me");
+  const u = Del.unwrapToRumor(wrap, id.secretKey, sealKey);
+  return R.isFailure(u)
+    ? fail(wrap.id, u.failure)
+    : {
+        event: routeRumor(wrap, u.success, id),
+        rumorKind: u.success.kind,
+        wrap,
+      };
+};
 export const decodeWrapForIdentity = (
   raw: unknown,
   sk: D.NostrSecretKey,
@@ -1422,50 +1249,55 @@ export interface DeliveredInboxEvent {
   readonly wrapId: D.WrapId | null;
   readonly delivery: InboxDelivery;
   readonly event: WrapInboxEvent;
-  readonly ack: Effect.Effect<void>;
-  readonly ackForNow: Effect.Effect<void>;
+  readonly ack: E.Effect<void>;
+  readonly ackForNow: E.Effect<void>;
 }
 export interface WrapInboxOptions {
   readonly since?: D.UnixSeconds;
-  readonly resubscribeDelay?: Duration.Duration;
+  readonly resubscribeDelay?: Dur.Duration;
 }
 export interface WrapFetchOptions {
   readonly extraRelays?: ReadonlyArray<D.RelayUrl>;
-  readonly timeout?: Duration.Input;
+  readonly timeout?: Dur.Input;
 }
 export interface WrapInboxFeed {
   readonly events: Stream.Stream<DeliveredInboxEvent>;
-  readonly caughtUp: Effect.Effect<void>;
+  readonly caughtUp: E.Effect<void>;
 }
 export const NIP59_BACKDATE_MARGIN_SECONDS = 2 * 24 * 60 * 60;
 export const MAX_BACKFILL_AGE_SECONDS = 30 * 24 * 60 * 60;
-const BACKFILL_PAGE_LIMIT = 200;
-const MAX_FAILED_WALK_ATTEMPTS = 3;
+const [BACKFILL_PAGE_LIMIT, MAX_FAILED_WALK_ATTEMPTS] = [200, 3];
+const isWrapId = S.is(D.WrapId);
 const wrapIdOf = (raw: unknown): D.WrapId | null =>
-  Predicate.isObject(raw) && S.is(D.WrapId)(raw.id) ? raw.id : null;
+  P.isObject(raw) && isWrapId(raw.id) ? raw.id : null;
 const createdAtOf = (raw: unknown): number | null =>
-  Predicate.isObject(raw) &&
+  P.isObject(raw) &&
   typeof raw.created_at === "number" &&
   Number.isInteger(raw.created_at)
     ? raw.created_at
     : null;
-const FINAL_DROP_REASONS: ReadonlySet<DropReason> = new Set([
+const FINAL_DROPS: ReadonlySet<DropReason> = new Set([
   "unwrap-failed",
   "invalid-seal",
   "malformed-rumor",
   "sender-forged",
   "forged-rumor-id",
 ]);
-const makeWrapInbox = Effect.gen(function* () {
-  const [identity, transport, relayPolicy, cursorStore, handledWraps, ins] = [
-    yield* LinkstrIdentity,
-    yield* NostrTransport,
-    yield* RelayPolicy,
+type RawWrap = { readonly delivery: InboxDelivery; readonly raw: unknown };
+type Handled = { readonly wrapId: D.WrapId; readonly createdAt: number };
+const makeWrapInbox = E.gen(function* () {
+  const {
+    identity,
+    transport,
+    relayPolicy,
+    inspector: ins,
+  } = yield* Del.makeDeliveryContext;
+  const [cursorStore, handledWraps] = [
     yield* InboxCursorStore,
     yield* HandledWrapStore.orNone,
-    yield* Diag.Inspector.orNoop,
   ];
   const sealKey = Del.makeSealKeys(identity.secretKey);
+  const emit = (fn: () => Diag.InspectorEvent) => ins.emit(fn);
   const wrapFilter = (w: Filter): Filter => ({
     kinds: [1059],
     "#p": [identity.pubkey],
@@ -1474,11 +1306,11 @@ const makeWrapInbox = Effect.gen(function* () {
   const fetchWrapEvent = (
     wrapId: D.WrapId,
     o?: WrapFetchOptions,
-  ): Effect.Effect<
+  ): E.Effect<
     WrapInboxEvent | null,
     D.AllRelaysUnreachable | D.NoReadRelaysConfigured
   > => {
-    const fetched = Effect.gen(function* () {
+    const fetched = E.gen(function* () {
       const relays = [
         ...new Set([...relayPolicy.readRelays, ...(o?.extraRelays ?? [])]),
       ];
@@ -1495,28 +1327,25 @@ const makeWrapInbox = Effect.gen(function* () {
         dec.find(({ event }) => event._tag !== "WrapDropped") ?? dec[0] ?? null;
       return { result: hit?.event ?? null, eventIds: hit ? [wrapId] : [] };
     });
-    const empty: Del.InspectedPlainResult<WrapInboxEvent | null> = {
-      result: null,
-      eventIds: [],
-    };
-    return (
+    const op =
       o?.timeout === undefined
         ? fetched
-        : Effect.timeoutOrElse(fetched, {
+        : E.timeoutOrElse(fetched, {
             duration: o.timeout,
-            orElse: () => Effect.succeed(empty),
-          })
-    ).pipe(
-      Del.inspectPlainOperation(ins, "inbox.fetchWrapEvent", { wrapId, ...o }),
-    );
+            orElse: () => E.succeed({ result: null, eventIds: [] }),
+          });
+    return Del.inspectPlainOperation(ins, "inbox.fetchWrapEvent", {
+      wrapId,
+      ...o,
+    })(op);
   };
   const open = (
     o?: WrapInboxOptions,
-  ): Effect.Effect<WrapInboxFeed, D.NoReadRelaysConfigured, Scope.Scope> =>
-    Effect.gen(function* () {
+  ): E.Effect<WrapInboxFeed, D.NoReadRelaysConfigured, Scope.Scope> =>
+    E.gen(function* () {
       const relays = relayPolicy.readRelays;
       if (relays.length === 0) return yield* new D.NoReadRelaysConfigured();
-      const resubDelay = o?.resubscribeDelay ?? Duration.seconds(5);
+      const resubDelay = o?.resubscribeDelay ?? Dur.seconds(5);
       let cursor: D.UnixSeconds | null =
         (yield* cursorStore.load) ?? o?.since ?? null;
       const since = Math.max(
@@ -1530,27 +1359,23 @@ const makeWrapInbox = Effect.gen(function* () {
       const walking = new Set<D.RelayUrl>(relays);
       const unresolved = new Map<D.RelayUrl, number>();
       const caughtUp = yield* Deferred.make<void>();
-      yield* Effect.addFinalizer(() => Effect.sync(() => void (closed = true)));
+      yield* E.addFinalizer(() => E.sync(() => void (closed = true)));
       const rawWraps = yield* I.acquireStreamQueue(
-        Queue.unbounded<
-          { readonly delivery: InboxDelivery; readonly raw: unknown },
-          Cause.Done
-        >(),
+        Q.unbounded<RawWrap, Cause.Done>(),
       );
       const seenWrapIds = I.makeSeenWrapIds(I.DEFAULT_SEEN_WRAP_IDS_CAPACITY);
-      const arrive = (delivery: InboxDelivery, raw: unknown) => {
-        if (Queue.offerUnsafe(rawWraps, { delivery, raw })) outstanding++;
-      };
-      const advance = Effect.suspend(() => {
-        if (closed || outstanding > 0 || walking.size > 0) return Effect.void;
+      const arrive = (delivery: InboxDelivery, raw: unknown) =>
+        void (Q.offerUnsafe(rawWraps, { delivery, raw }) && outstanding++);
+      const advance = E.suspend(() => {
+        if (closed || outstanding > 0 || walking.size > 0) return E.void;
         Deferred.doneUnsafe(caughtUp, Exit.void);
         const confirmed = Math.min(newestConfirmed, ...unresolved.values());
-        if (confirmed <= (cursor ?? 0)) return Effect.void;
+        if (confirmed <= (cursor ?? 0)) return E.void;
         cursor = D.UnixSeconds.make(confirmed);
         return cursorStore.save(cursor);
       });
       const settle = (at: number | null) =>
-        Effect.gen(function* () {
+        E.gen(function* () {
           if (at !== null)
             newestConfirmed = Math.max(
               newestConfirmed,
@@ -1561,39 +1386,32 @@ const makeWrapInbox = Effect.gen(function* () {
         });
       const confirmations = (
         wrapAt: number | null,
-        handled: {
-          readonly wrapId: D.WrapId;
-          readonly createdAt: number;
-        } | null,
-      ): Pick<DeliveredInboxEvent, "ack" | "ackForNow"> => {
+        handled: Handled | null,
+      ) => {
         let done = false;
         const confirm = (forGood: boolean) =>
-          Effect.suspend(() => {
-            if (done) return Effect.void;
+          E.suspend(() => {
+            if (done) return E.void;
             done = true;
             const rec =
-              forGood && handled !== null
-                ? Effect.flatMap(I.nowSeconds, (now) => {
+              forGood && handled
+                ? E.flatMap(I.nowSeconds, (now) => {
                     const at = Math.min(handled.createdAt, now);
                     return D.isUnixSeconds(at)
                       ? handledWraps.record(handled.wrapId, at)
-                      : Effect.void;
+                      : E.void;
                   })
-                : Effect.void;
-            return Effect.andThen(rec, settle(wrapAt));
+                : E.void;
+            return E.andThen(rec, settle(wrapAt));
           });
         return { ack: confirm(true), ackForNow: confirm(false) };
       };
       const walkBack = (relay: D.RelayUrl) =>
-        Effect.gen(function* () {
+        E.gen(function* () {
           walking.add(relay);
           const delivered = new Set<string>();
           let until: number | null = null;
-          let [limit, largestPage, bound] = [
-            BACKFILL_PAGE_LIMIT,
-            0,
-            Number.POSITIVE_INFINITY,
-          ];
+          let [limit, largestPage, bound] = [BACKFILL_PAGE_LIMIT, 0, Infinity];
           for (;;) {
             const page = yield* transport.fetch(
               relay,
@@ -1604,11 +1422,11 @@ const makeWrapInbox = Effect.gen(function* () {
               }),
             );
             largestPage = Math.max(largestPage, page.length);
-            for (const raw of page) {
-              if (delivered.has(raw.id)) continue;
-              delivered.add(raw.id);
-              arrive("backfill", raw);
-            }
+            for (const raw of page)
+              if (!delivered.has(raw.id)) {
+                delivered.add(raw.id);
+                arrive("backfill", raw);
+              }
             const times = page
               .map((r) => r.created_at)
               .filter(Number.isInteger);
@@ -1636,116 +1454,87 @@ const makeWrapInbox = Effect.gen(function* () {
           walking.delete(relay);
           yield* advance;
         });
-      const subAndWalk = (relay: D.RelayUrl) =>
-        Effect.gen(function* () {
+      for (const relay of relays) {
+        let failedAttempts = 0;
+        const subAndWalk = E.gen(function* () {
           const sub = yield* Deferred.make<void>();
           let eose = false;
+          const onEose = () => (
+            (eose = true),
+            Deferred.doneUnsafe(sub, Exit.void)
+          );
           const live = transport.subscribe(
             relay,
             [wrapFilter({ since, limit: 1 })],
             (e) => arrive(eose ? "live" : "backfill", e),
-            {
-              onEose: () => {
-                eose = true;
-                Deferred.doneUnsafe(sub, Exit.void);
-              },
-            },
+            { onEose },
           );
-          const bf = Deferred.await(sub).pipe(
-            Effect.andThen(walkBack(relay)),
-            Effect.andThen(Effect.never),
+          yield* E.raceFirst(
+            live,
+            Deferred.await(sub).pipe(
+              E.andThen(walkBack(relay)),
+              E.andThen(E.never),
+            ),
           );
-          yield* Effect.raceFirst(live, bf);
         });
-      yield* Effect.forEach(relays, (relay) => {
-        let failedAttempts = 0;
-        const after = Effect.suspend(() => {
-          if (!walking.has(relay)) {
-            failedAttempts = 0;
-            return Effect.void;
-          }
-          if (++failedAttempts < MAX_FAILED_WALK_ATTEMPTS) return Effect.void;
+        const after = E.suspend(() => {
+          if (!walking.has(relay)) return ((failedAttempts = 0), E.void);
+          if (++failedAttempts < MAX_FAILED_WALK_ATTEMPTS) return E.void;
           walking.delete(relay);
-          ins.emit(
-            () =>
-              new Diag.InboxWalkGivenUp(
-                { relay, failedAttempts },
-                { disableChecks: true },
-              ),
-          );
+          emit(() => new Diag.InboxWalkGivenUp({ relay, failedAttempts }, dc));
           return advance;
         });
-        return Effect.forkScoped(
+        yield* E.forkScoped(
           I.resubscribeForever(
-            Effect.andThen(Effect.exit(subAndWalk(relay)), after),
+            E.andThen(E.exit(subAndWalk), after),
             resubDelay,
           ),
         );
-      });
+      }
       return {
-        events: Stream.fromQueue(rawWraps).pipe(
-          Stream.mapEffect(({ delivery, raw }) =>
-            Effect.gen(function* () {
+        events: I.compactMapEffect(
+          Stream.fromQueue(rawWraps),
+          ({ delivery, raw }) =>
+            E.gen(function* () {
               const id = wrapIdOf(raw);
               if (
-                id !== null &&
+                id &&
                 (seenWrapIds.has(id) || (yield* handledWraps.has(id)))
               ) {
-                ins.emit(
-                  () =>
-                    new Diag.InboxWrapDeduped(
-                      { wrapId: id },
-                      { disableChecks: true },
-                    ),
-                );
+                emit(() => new Diag.InboxWrapDeduped({ wrapId: id }, dc));
                 yield* settle(null);
-                return Option.none<DeliveredInboxEvent>();
+                return O.none<DeliveredInboxEvent>();
               }
               const dec = decodeWrapEvent(raw, identity, sealKey);
-              let wrapId: D.WrapId | null;
-              let wrapAt: number | null = null;
-              let handled: {
-                readonly wrapId: D.WrapId;
-                readonly createdAt: number;
-              } | null = null;
-              if (dec.wrap === null) {
-                wrapId = dec.event.wrapId;
-                const at = createdAtOf(raw);
-                if (
-                  wrapId !== null &&
-                  at !== null &&
-                  FINAL_DROP_REASONS.has(dec.event.reason)
-                )
-                  handled = { wrapId, createdAt: at };
-              } else {
-                wrapId = dec.wrap.id;
-                wrapAt = dec.wrap.created_at;
-                seenWrapIds.add(wrapId);
+              const wrapId = dec.wrap ? dec.wrap.id : dec.event.wrapId;
+              const wrapAt = dec.wrap ? dec.wrap.created_at : null;
+              let handled: Handled | null = null;
+              if (dec.wrap) {
+                seenWrapIds.add(dec.wrap.id);
                 if (dec.event._tag !== "WrapDropped")
-                  handled = { wrapId, createdAt: wrapAt };
+                  handled = {
+                    wrapId: dec.wrap.id,
+                    createdAt: dec.wrap.created_at,
+                  };
+              } else {
+                const at = createdAtOf(raw);
+                if (wrapId && at !== null && FINAL_DROPS.has(dec.event.reason))
+                  handled = { wrapId, createdAt: at };
               }
-              ins.emit(
-                () =>
-                  new Diag.InboxRouted(
-                    {
-                      wrapId,
-                      rumorKind: dec.rumorKind,
-                      delivery,
-                      event: I.redactInspectorSecrets(dec.event),
-                    },
-                    { disableChecks: true },
-                  ),
-              );
-              return Option.some({
+              const ev = {
+                wrapId,
+                rumorKind: dec.rumorKind,
+                delivery,
+                event: I.redactInspectorSecrets(dec.event),
+              };
+              emit(() => new Diag.InboxRouted(ev, dc));
+              return O.some({
                 wrapId,
                 delivery,
                 event: dec.event,
                 ...confirmations(wrapAt, handled),
               });
             }),
-          ),
-          Stream.filter(Option.isSome),
-          Stream.map(({ value }) => value),
         ),
         caughtUp: Deferred.await(caughtUp),
       };
@@ -1795,9 +1584,9 @@ export class EnqueueReceipt extends S.TaggedClass<EnqueueReceipt>()(
   {
     jobId: OutboxJobId,
     ref: OutboxRef,
-    rumorId: D.RumorId,
-    clientId: D.ClientId,
-    sentAt: D.UnixSeconds,
+    rumorId: Rid,
+    clientId: Cid,
+    sentAt: Sec,
   },
 ) {}
 export const OutboxReceipt = S.Union([
@@ -1839,8 +1628,8 @@ export class StoredOutboxJob extends S.Class<StoredOutboxJob>(
   jobId: OutboxJobId,
   ref: OutboxRef,
   operation: OutboxOperation,
-  pubkey: D.Pubkey,
-  enqueuedAt: D.UnixSeconds,
+  pubkey: Pk,
+  enqueuedAt: Sec,
   state: OutboxJobState,
 }) {}
 const RECEIPT_TAG: Record<OutboxOperation["_tag"], OutboxReceipt["_tag"]> = {
@@ -1864,26 +1653,18 @@ const upgradeLegacyReceipt = (
   job: Record<string, unknown>,
 ): Record<string, unknown> => {
   const { operation, state } = job;
-  if (!hasOpTag(operation) || !Predicate.isObject(state)) return job;
-  const { result } = state;
-  if (!Predicate.isObject(result)) return job;
-  const { receipt } = result;
-  if (!Predicate.isObject(receipt) || "_tag" in receipt) return job;
-  const legacyKey = ["messageId", "reactionId"].find((k) => k in receipt);
-  let upgraded = receipt;
-  if (legacyKey !== undefined) {
-    const { [legacyKey]: rumorId, ...rest } = receipt;
-    upgraded = { ...rest, rumorId };
-  }
+  if (!hasOpTag(operation) || !P.isObject(state) || !P.isObject(state.result))
+    return job;
+  const { receipt } = state.result;
+  if (!P.isObject(receipt) || "_tag" in receipt) return job;
+  const k = ["messageId", "reactionId"].find((x) => x in receipt);
+  const up = k
+    ? (({ [k]: rumorId, ...rest }) => ({ ...rest, rumorId }))(receipt)
+    : receipt;
+  const next = { _tag: RECEIPT_TAG[operation._tag], ...up };
   return {
     ...job,
-    state: {
-      ...state,
-      result: {
-        ...result,
-        receipt: { _tag: RECEIPT_TAG[operation._tag], ...upgraded },
-      },
-    },
+    state: { ...state, result: { ...state.result, receipt: next } },
   };
 };
 export const PersistedOutboxJob = S.Record(S.String, S.Unknown).pipe(
@@ -1894,19 +1675,19 @@ export const PersistedOutboxJob = S.Record(S.String, S.Unknown).pipe(
   S.decodeTo(StoredOutboxJob),
 );
 export interface OutboxStoreService {
-  readonly insert: (job: StoredOutboxJob) => Effect.Effect<void>;
-  readonly update: (job: StoredOutboxJob) => Effect.Effect<void>;
-  readonly remove: (jobId: OutboxJobId) => Effect.Effect<void>;
-  readonly loadAll: Effect.Effect<ReadonlyArray<StoredOutboxJob>>;
+  readonly insert: (job: StoredOutboxJob) => E.Effect<void>;
+  readonly update: (job: StoredOutboxJob) => E.Effect<void>;
+  readonly remove: (jobId: OutboxJobId) => E.Effect<void>;
+  readonly loadAll: E.Effect<ReadonlyArray<StoredOutboxJob>>;
 }
-const decodeRawJobs = S.decodeUnknownOption(
-  S.fromJsonString(S.Array(S.Unknown)),
-);
-const decodeJob = S.decodeUnknownOption(PersistedOutboxJob);
-const encodeJobs = S.encodeSync(S.fromJsonString(S.Array(PersistedOutboxJob)));
+const [decodeRawJobs, decodeJob, encodeJobs] = [
+  I.jsonDecoder(Arr(S.Unknown)),
+  S.decodeUnknownOption(PersistedOutboxJob),
+  S.encodeSync(S.fromJsonString(Arr(PersistedOutboxJob))),
+];
 const decodeJobs = (raw: string): ReadonlyArray<StoredOutboxJob> =>
-  Option.getOrElse(decodeRawJobs(raw), () => []).flatMap((i) =>
-    Option.toArray(decodeJob(i)),
+  O.getOrElse(decodeRawJobs(raw), () => []).flatMap((i) =>
+    O.toArray(decodeJob(i)),
   );
 export class OutboxStore extends Context.Service<
   OutboxStore,
@@ -1917,12 +1698,12 @@ export class OutboxStore extends Context.Service<
     () => {
       const jobs = new Map<string, StoredOutboxJob>();
       const put = (j: StoredOutboxJob) =>
-        Effect.sync(() => void jobs.set(j.jobId, j));
+        E.sync(() => void jobs.set(j.jobId, j));
       return {
         insert: put,
         update: put,
-        remove: (id) => Effect.sync(() => void jobs.delete(id)),
-        loadAll: Effect.sync(() => [...jobs.values()]),
+        remove: (id) => E.sync(() => void jobs.delete(id)),
+        loadAll: E.sync(() => [...jobs.values()]),
       };
     },
   );
@@ -1937,82 +1718,72 @@ export class OutboxStore extends Context.Service<
         { decode: decodeJobs, encode: encodeJobs },
       );
       const load = () => slot.read() ?? [];
+      const mutate = (
+        fn: (
+          xs: ReadonlyArray<StoredOutboxJob>,
+        ) => ReadonlyArray<StoredOutboxJob>,
+      ) => E.sync(() => slot.write(fn(load())));
       return {
-        insert: (j) => Effect.sync(() => slot.write([...load(), j])),
+        insert: (j) => mutate((xs) => [...xs, j]),
         update: (j) =>
-          Effect.sync(() =>
-            slot.write(load().map((x) => (x.jobId === j.jobId ? j : x))),
-          ),
-        remove: (id) =>
-          Effect.sync(() => slot.write(load().filter((x) => x.jobId !== id))),
-        loadAll: Effect.sync(load),
+          mutate((xs) => xs.map((x) => (x.jobId === j.jobId ? j : x))),
+        remove: (id) => mutate((xs) => xs.filter((x) => x.jobId !== id)),
+        loadAll: E.sync(load),
       };
     });
   }
 }
 const normalizeAndEncode = (
-  op: OutboxOperation,
-  a: D.Pubkey,
+  o: OutboxOperation,
+  author: D.Pubkey,
   sentAt: D.UnixSeconds,
   clientId: D.ClientId,
 ): { readonly normalized: OutboxOperation; readonly rumor: I.Rumor } => {
   const m = { clientId, sentAt };
+  const rm = I.makeRumorMeta(author, o.draft.to, sentAt, clientId);
   const mk = <T extends OutboxOperation["_tag"], Dr>(
     _tag: T,
     draft: Dr,
-    enc: (d: Dr, a: D.Pubkey, s: D.UnixSeconds, c: D.ClientId) => I.Rumor,
-  ) => ({
-    normalized: { _tag, draft },
-    rumor: enc(draft, a, sentAt, clientId),
-  });
-  if (op._tag === "chat.text") {
-    const d = new TextMessageDraft({ ...op.draft, ...m });
-    return mk(op._tag, d, encodeTextRumor);
+    enc: Del.EncodeRumor<Dr>,
+  ) => ({ normalized: { _tag, draft }, rumor: enc(draft, rm) });
+  switch (o._tag) {
+    case "chat.text":
+      return mk(o._tag, new TextMessageDraft({ ...o.draft, ...m }), encText);
+    case "chat.token":
+      return mk(o._tag, new TokenMessageDraft({ ...o.draft, ...m }), encToken);
+    case "chat.image":
+      return mk(o._tag, new ImageMessageDraft({ ...o.draft, ...m }), encImage);
+    case "chat.edit":
+      return mk(o._tag, new EditMessageDraft({ ...o.draft, ...m }), encEdit);
+    case "chat.delete":
+      return mk(o._tag, new DeleteMessageDraft({ ...o.draft, ...m }), encDel);
+    case "reaction":
+      return mk(o._tag, new ReactionDraft({ ...o.draft, ...m }), encReaction);
+    case "appMessage":
+      return mk(o._tag, new AppMessageDraft({ ...o.draft, ...m }), encAppMsg);
   }
-  if (op._tag === "chat.token") {
-    const d = new TokenMessageDraft({ ...op.draft, ...m });
-    return mk(op._tag, d, encodeTokenRumor);
-  }
-  if (op._tag === "chat.image") {
-    const d = new ImageMessageDraft({ ...op.draft, ...m });
-    return mk(op._tag, d, encodeImageRumor);
-  }
-  if (op._tag === "chat.edit") {
-    const d = new EditMessageDraft({ ...op.draft, ...m });
-    return mk(op._tag, d, encodeEditRumor);
-  }
-  if (op._tag === "chat.delete") {
-    const d = new DeleteMessageDraft({ ...op.draft, ...m });
-    return mk(op._tag, d, encodeDeletionRumor);
-  }
-  if (op._tag === "reaction") {
-    const d = new ReactionDraft({ ...op.draft, ...m });
-    return mk(op._tag, d, encodeReactionRumor);
-  }
-  const d = new AppMessageDraft({ ...op.draft, ...m });
-  return mk(op._tag, d, encodeAppMessageRumor);
 };
 export const outboxRumorId = (
-  op: OutboxOperation,
+  o: OutboxOperation,
   author: D.Pubkey,
 ): D.RumorId | null => {
-  const { clientId, sentAt } = op.draft;
-  return clientId === undefined || sentAt === undefined
-    ? null
-    : D.RumorId.make(normalizeAndEncode(op, author, sentAt, clientId).rumor.id);
+  const { clientId, sentAt } = o.draft;
+  return clientId && sentAt
+    ? D.RumorId.make(normalizeAndEncode(o, author, sentAt, clientId).rumor.id)
+    : null;
 };
 interface OnlineEventTarget {
   addEventListener(type: string, listener: () => void): void;
   removeEventListener(type: string, listener: () => void): void;
 }
 const isOnlineTarget = (v: unknown): v is OnlineEventTarget =>
-  Predicate.isObject(v) &&
+  P.isObject(v) &&
   typeof v.addEventListener === "function" &&
   typeof v.removeEventListener === "function";
 const fifo = (jobs: ReadonlyArray<StoredOutboxJob>) =>
   [...jobs].sort((a, b) => a.enqueuedAt - b.enqueuedAt);
-const makeOutbox = Effect.gen(function* () {
-  const [store, chat, reactions, appMessages, identity, inspector] = [
+const makeOutbox = E.gen(function* () {
+  const [store, chat, reactions, appMessages, identity, ins] = [
     yield* OutboxStore,
     yield* Chat,
     yield* Reactions,
@@ -2020,72 +1791,66 @@ const makeOutbox = Effect.gen(function* () {
     yield* LinkstrIdentity,
     yield* Diag.Inspector.orNoop,
   ];
+  const emit = (fn: () => Diag.InspectorEvent) => ins.emit(fn);
   const terminals = yield* I.acquireStreamQueue(
-    Queue.unbounded<OutboxResult, Cause.Done>(),
+    Q.unbounded<OutboxResult, Cause.Done>(),
   );
-  const wake = yield* Effect.acquireRelease(
-    Queue.sliding<void>(1),
-    Queue.shutdown,
-  );
+  const wake = yield* E.acquireRelease(Q.sliding<void>(1), Q.shutdown);
   const target: unknown = globalThis;
   if (isOnlineTarget(target)) {
-    const flush = () => {
-      Queue.offerUnsafe(wake, undefined);
-    };
-    yield* Effect.acquireRelease(
-      Effect.sync(() => target.addEventListener("online", flush)),
-      () => Effect.sync(() => target.removeEventListener("online", flush)),
+    const flush = () => void Q.offerUnsafe(wake, undefined);
+    yield* E.acquireRelease(
+      E.sync(() => target.addEventListener("online", flush)),
+      () => E.sync(() => target.removeEventListener("online", flush)),
     );
   }
   const dispatch = (
-    op: OutboxOperation,
-  ): Effect.Effect<
+    o: OutboxOperation,
+  ): E.Effect<
     OutboxReceipt,
     D.RecipientNotReached | D.NoRelayReachable | D.WrapNotDelivered
-  > => {
-    switch (op._tag) {
-      case "chat.text":
-        return chat.sendText(op.draft);
-      case "chat.token":
-        return chat.sendToken(op.draft);
-      case "chat.image":
-        return chat.sendImage(op.draft);
-      case "chat.edit":
-        return chat.edit(op.draft);
-      case "chat.delete":
-        return chat.deleteMessage(op.draft);
-      case "reaction":
-        return reactions.react(op.draft);
-      case "appMessage":
-        return appMessages.send(op.draft);
-    }
-  };
+  > =>
+    o._tag === "chat.text"
+      ? chat.sendText(o.draft)
+      : o._tag === "chat.token"
+        ? chat.sendToken(o.draft)
+        : o._tag === "chat.image"
+          ? chat.sendImage(o.draft)
+          : o._tag === "chat.edit"
+            ? chat.edit(o.draft)
+            : o._tag === "chat.delete"
+              ? chat.deleteMessage(o.draft)
+              : o._tag === "reaction"
+                ? reactions.react(o.draft)
+                : appMessages.send(o.draft);
+  const emitOk = (name: string, params: unknown, id: string, result: unknown) =>
+    emit(
+      () =>
+        new Diag.PlainOperationSucceeded(
+          { name, params, eventIds: [D.EventId.make(id)], result },
+          dc,
+        ),
+    );
   const settle = (job: StoredOutboxJob, result: OutboxResult) =>
-    Effect.gen(function* () {
+    E.gen(function* () {
       yield* store.update(
         new StoredOutboxJob({
           ...job,
           state: { _tag: "awaiting-ack", result },
         }),
       );
-      yield* Queue.offer(terminals, result);
+      yield* Q.offer(terminals, result);
       const params = { jobId: job.jobId, ref: job.ref };
-      inspector.emit(() =>
-        result._tag === "OutboxJobSucceeded"
-          ? new Diag.PlainOperationSucceeded(
-              {
-                name: "outbox.job",
-                params,
-                eventIds: [D.EventId.make(result.receipt.rumorId)],
-                result,
-              },
-              { disableChecks: true },
-            )
-          : new Diag.OperationFailed(
+      if (result._tag === "OutboxJobSucceeded")
+        emitOk("outbox.job", params, result.receipt.rumorId, result);
+      else
+        emit(
+          () =>
+            new Diag.OperationFailed(
               { name: "outbox.job", params, error: result },
-              { disableChecks: true },
+              dc,
             ),
-      );
+        );
     });
   const fail = (
     job: StoredOutboxJob,
@@ -2096,11 +1861,11 @@ const makeOutbox = Effect.gen(function* () {
       job,
       new OutboxJobFailed({ jobId: job.jobId, ref: job.ref, reason, detail }),
     );
-  const runToTerminal = (job: StoredOutboxJob): Effect.Effect<void> =>
-    Effect.gen(function* () {
-      let backoff = Duration.seconds(1);
+  const runToTerminal = (job: StoredOutboxJob): E.Effect<void> =>
+    E.gen(function* () {
+      let backoff = Dur.seconds(1);
       for (;;) {
-        const res = yield* Effect.exit(dispatch(job.operation));
+        const res = yield* E.exit(dispatch(job.operation));
         if (Exit.isSuccess(res))
           return yield* settle(
             job,
@@ -2110,21 +1875,18 @@ const makeOutbox = Effect.gen(function* () {
               receipt: res.value,
             }),
           );
-        if (Cause.hasInterruptsOnly(res.cause)) return yield* Effect.interrupt;
-        if (Option.isNone(Cause.findErrorOption(res.cause)))
+        if (Cause.hasInterruptsOnly(res.cause)) return yield* E.interrupt;
+        if (O.isNone(Cause.findErrorOption(res.cause)))
           return yield* fail(job, "unexpected-error", Cause.pretty(res.cause));
-        yield* Effect.race(Effect.sleep(backoff), Queue.take(wake));
-        backoff = Duration.min(
-          Duration.times(backoff, 2),
-          Duration.seconds(60),
-        );
+        yield* E.race(E.sleep(backoff), Q.take(wake));
+        backoff = Dur.min(Dur.times(backoff, 2), Dur.seconds(60));
       }
     });
-  yield* Effect.forkScoped(
-    Effect.gen(function* () {
+  yield* E.forkScoped(
+    E.gen(function* () {
       for (const job of fifo(yield* store.loadAll)) {
         if (job.state._tag === "awaiting-ack")
-          yield* Queue.offer(terminals, job.state.result);
+          yield* Q.offer(terminals, job.state.result);
         else if (job.pubkey !== identity.pubkey)
           yield* fail(
             job,
@@ -2132,27 +1894,30 @@ const makeOutbox = Effect.gen(function* () {
             `enqueued under ${job.pubkey}, current identity is ${identity.pubkey}`,
           );
       }
-      while (true) {
+      for (;;) {
         const job = fifo(yield* store.loadAll).find(
           (j) => j.state._tag === "queued",
         );
-        if (job === undefined) yield* Queue.take(wake);
+        if (!job) yield* Q.take(wake);
         else yield* runToTerminal(job);
       }
     }),
   );
-  const enqueue = (op: OutboxOperation, ref: OutboxRef) =>
-    Effect.gen(function* () {
-      const clientId = op.draft.clientId ?? (yield* I.freshClientId);
-      const sentAt = op.draft.sentAt ?? (yield* I.nowSeconds);
+  const enqueue = (o: OutboxOperation, ref: OutboxRef) =>
+    E.gen(function* () {
+      const [clientId, sentAt] = [
+        o.draft.clientId ?? (yield* I.freshClientId),
+        o.draft.sentAt ?? (yield* I.nowSeconds),
+      ];
       const { normalized, rumor } = normalizeAndEncode(
-        op,
+        o,
         identity.pubkey,
         sentAt,
         clientId,
       );
+      const jobId = OutboxJobId.make(crypto.randomUUID());
       const job = new StoredOutboxJob({
-        jobId: OutboxJobId.make(crypto.randomUUID()),
+        jobId,
         ref,
         operation: normalized,
         pubkey: identity.pubkey,
@@ -2160,26 +1925,16 @@ const makeOutbox = Effect.gen(function* () {
         state: { _tag: "queued" },
       });
       yield* store.insert(job);
-      yield* Queue.offer(wake, undefined);
+      yield* Q.offer(wake, undefined);
       const receipt = new EnqueueReceipt({
-        jobId: job.jobId,
+        jobId,
         ref,
         rumorId: D.RumorId.make(rumor.id),
         clientId,
         sentAt,
       });
-      inspector.emit(
-        () =>
-          new Diag.PlainOperationSucceeded(
-            {
-              name: "outbox.enqueue",
-              params: I.redactInspectorSecrets({ ref, operation: normalized }),
-              eventIds: [D.EventId.make(rumor.id)],
-              result: receipt,
-            },
-            { disableChecks: true },
-          ),
-      );
+      const params = I.redactInspectorSecrets({ ref, operation: normalized });
+      emitOk("outbox.enqueue", params, rumor.id, receipt);
       return receipt;
     });
   return {

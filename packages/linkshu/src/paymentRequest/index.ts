@@ -1,7 +1,7 @@
 import { concatBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { base64urlnopad, bech32, bech32m, hex } from "@scure/base";
 import { decode, encode } from "cbor-x";
-import { Option, Schema } from "effect";
+import { Option, Schema as S } from "effect";
 import {
   isLightningAddress,
   stripLightningPrefix,
@@ -32,32 +32,29 @@ const req = (b: Uint8Array | undefined, name: string) => {
 const opt = <T>(b: Uint8Array | undefined, fn: (v: Uint8Array) => T) =>
   b === undefined ? undefined : fn(b);
 const trimmed = (v: string | null | undefined) => v?.trim() || null;
-const safeDecode = (v: string) => {
+const safeDec = (v: string) => {
   try {
     return decodeURIComponent(v);
   } catch {
     return v;
   }
 };
-// Re-wrap so Node Buffer views under jsdom pass @scure/base's instanceof check.
-const encodeB64u = (b: Uint8Array) =>
-  base64urlnopad.encode(new Uint8Array(b.buffer, b.byteOffset, b.byteLength));
-const readTlv = (bytes: Uint8Array, single: ReadonlyArray<number>) => {
-  const view = viewOf(bytes);
-  const values = new Map<number, Uint8Array[]>();
-  for (let at = 0; at < bytes.length; ) {
+const readTlv = (bs: Uint8Array, single: ReadonlyArray<number>) => {
+  const view = viewOf(bs);
+  const m = new Map<number, Uint8Array[]>();
+  for (let at = 0; at < bs.length; ) {
     const tag = view.getUint8(at);
     const end = at + 3 + view.getUint16(at + 1);
-    if (end > bytes.length) throw new RangeError("TLV overruns");
-    const seen = values.get(tag) ?? [];
+    if (end > bs.length) throw new RangeError("TLV overruns");
+    const seen = m.get(tag) ?? [];
     if (seen.length > 0 && single.includes(tag))
       throw new RangeError(`TLV ${tag} repeats`);
-    values.set(tag, [...seen, bytes.subarray(at + 3, end)]);
+    m.set(tag, [...seen, bs.subarray(at + 3, end)]);
     at = end;
   }
   return {
-    one: (t: number) => values.get(t)?.[0],
-    all: (t: number) => values.get(t) ?? [],
+    one: (t: number) => m.get(t)?.[0],
+    all: (t: number) => m.get(t) ?? [],
   };
 };
 const readU8 = (v: Uint8Array) => {
@@ -70,7 +67,7 @@ const readU64 = (v: Uint8Array) => {
   if (n > BigInt(Number.MAX_SAFE_INTEGER)) throw new RangeError("u64");
   return Number(n);
 };
-const readTagTuple = (v: Uint8Array) => {
+const readTuple = (v: Uint8Array) => {
   const view = viewOf(v);
   const out: string[] = [];
   for (let at = 0; at < v.length; ) {
@@ -117,17 +114,20 @@ const decodeCreqB = (text: string): Record<string, unknown> | null => {
       d: opt(f.one(6), readText),
       t: f.all(7).map((v) => {
         const tf = readTlv(v, [1, 2]);
-        const kind = readU8(req(tf.one(1), "transport kind"));
-        const t = TRANSPORTS[kind] ?? String(kind);
-        const target = req(tf.one(2), "transport target");
-        const tags = tf.all(3).map(readTagTuple);
-        if (t !== "nostr") return { t, a: readText(target), g: tags };
-        const relays = tags.flatMap(([k, ...vals]) => (k === "r" ? vals : []));
-        return {
-          t,
-          a: nostrTarget(target, relays),
-          g: tags.filter(([k]) => k !== "r"),
-        };
+        const k = readU8(req(tf.one(1), "transport kind"));
+        const t = TRANSPORTS[k] ?? String(k);
+        const tgt = req(tf.one(2), "transport target");
+        const tags = tf.all(3).map(readTuple);
+        return t !== "nostr"
+          ? { t, a: readText(tgt), g: tags }
+          : {
+              t,
+              a: nostrTarget(
+                tgt,
+                tags.flatMap(([tk, ...vs]) => (tk === "r" ? vs : [])),
+              ),
+              g: tags.filter(([tk]) => tk !== "r"),
+            };
       }),
       nut10: opt(f.one(8), (v) => {
         const n = readTlv(v, [1, 2]);
@@ -135,7 +135,7 @@ const decodeCreqB = (text: string): Record<string, unknown> | null => {
         return {
           k: NUT10[k] ?? String(k),
           d: readText(req(n.one(2), "nut10 data")),
-          t: n.all(3).map(readTagTuple),
+          t: n.all(3).map(readTuple),
         };
       }),
       mp: opt(f.one(9), (v) => readU8(v) === 1),
@@ -154,7 +154,6 @@ const decodeCreqB = (text: string): Record<string, unknown> | null => {
     return null;
   }
 };
-const S = Schema;
 const optTags = S.optional(S.Array(S.Array(S.String)));
 const Payload = S.Struct({
   a: S.optional(S.Number),
@@ -169,7 +168,6 @@ const Payload = S.Struct({
   nut10: S.optional(S.Struct({ k: S.String, d: S.String, t: optTags })),
   nutroot: S.optional(S.Struct({ k: S.String })),
 });
-type Payload = typeof Payload.Type;
 const isPayload = S.is(Payload);
 export const PaymentRequestId = S.Trimmed.check(S.isNonEmpty()).pipe(
   S.brand("PaymentRequestId"),
@@ -192,7 +190,7 @@ export const encodeNostrPaymentRequest = (
   args: NostrPaymentRequestArgs,
 ): string => {
   const d = trimmed(args.description);
-  const payload: Payload = {
+  const b = encode({
     ...(args.amount === null ? {} : { a: args.amount }),
     u: "sat",
     s: true,
@@ -200,8 +198,9 @@ export const encodeNostrPaymentRequest = (
     t: [{ t: "nostr", a: args.recipientNprofile, g: [["n", "17"]] }],
     i: args.requestId,
     ...(d === null ? {} : { d }),
-  };
-  return `${PREFIX}${encodeB64u(encode(payload))}`;
+  });
+  // Re-wrap so Node Buffer views under jsdom pass @scure/base's instanceof check.
+  return `${PREFIX}${base64urlnopad.encode(new Uint8Array(b.buffer, b.byteOffset, b.byteLength))}`;
 };
 export interface PaymentRequestTransport {
   readonly type: string;
@@ -309,7 +308,7 @@ export const encodePaymentRequestPayload = (
     proofs: p.proofs,
   });
 };
-const decodePayloadJson = S.decodeUnknownOption(
+const decPayloadJson = S.decodeUnknownOption(
   S.fromJsonString(
     S.Struct({
       id: S.optional(S.String),
@@ -332,17 +331,16 @@ export const decodePaymentRequestPayload = (
   text: string,
 ): PaymentRequestPayloadSummary | null => {
   const t = text.trim();
-  if (!t.startsWith("{")) return null;
-  return Option.match(decodePayloadJson(t), {
-    onNone: () => null,
-    onSome: (p) => ({
-      requestId: idOrNull(p.id),
-      mint: p.mint.trim(),
-      unit: p.unit.trim().toLowerCase(),
-      memo: trimmed(p.memo),
-      amount: p.proofs.reduce((s, pr) => s + pr.amount, 0),
-    }),
-  });
+  const p = t.startsWith("{") ? Option.getOrNull(decPayloadJson(t)) : null;
+  return p
+    ? {
+        requestId: idOrNull(p.id),
+        mint: p.mint.trim(),
+        unit: p.unit.trim().toLowerCase(),
+        memo: trimmed(p.memo),
+        amount: p.proofs.reduce((s, pr) => s + pr.amount, 0),
+      }
+    : null;
 };
 export interface Bip321Parsed {
   address: string | null;
@@ -359,25 +357,25 @@ export interface Bip321Parsed {
 }
 /** Parses a BIP 321 / BIP 21 `bitcoin:` URI; returns `null` otherwise. */
 export const parseBip321Uri = (input: string): Bip321Parsed | null => {
-  const value = input.trim();
-  if (!/^bitcoin:/i.test(value)) return null;
-  const body = value.slice(8);
+  const v = input.trim();
+  if (!/^bitcoin:/i.test(v)) return null;
+  const body = v.slice(8);
   const qIdx = body.indexOf("?");
-  const address = (qIdx >= 0 ? body.slice(0, qIdx) : body).trim() || null;
+  const addr = (qIdx >= 0 ? body.slice(0, qIdx) : body).trim() || null;
   const params = new URLSearchParams(qIdx >= 0 ? body.slice(qIdx + 1) : "");
   const get = (k: string) => {
     const raw = params.get(k);
-    return raw === null ? null : safeDecode(raw).trim() || null;
+    return raw === null ? null : safeDec(raw).trim() || null;
   };
   const lnRaw = get("lightning");
   const btc = Number(get("amount") ?? NaN);
   const amountBtc = Number.isFinite(btc) ? btc : null;
-  const lnAddress = address && isLightningAddress(address) ? address : null;
+  const lnAddress = addr && isLightningAddress(addr) ? addr : null;
   const extensions: Record<string, string> = {};
   for (const [k, raw] of params.entries())
-    if (!RESERVED.has(k.toLowerCase())) extensions[k] = safeDecode(raw);
+    if (!RESERVED.has(k.toLowerCase())) extensions[k] = safeDec(raw);
   return {
-    address: lnAddress ? null : address,
+    address: lnAddress ? null : addr,
     amountBtc,
     amountSat:
       amountBtc !== null && amountBtc >= 0 ? Math.round(amountBtc * 1e8) : null,
@@ -396,11 +394,11 @@ export const buildBip321PaymentUri = (args: {
   creq?: string | null;
   lightning?: string | null;
 }): string | null => {
-  const params = new URLSearchParams();
+  const ps = new URLSearchParams();
   const [ln, creq] = [(args.lightning ?? "").trim(), (args.creq ?? "").trim()];
-  if (ln) params.set("lightning", stripLightningPrefix(ln));
-  if (creq) params.set("creq", creq);
-  const q = params.toString();
+  if (ln) ps.set("lightning", stripLightningPrefix(ln));
+  if (creq) ps.set("creq", creq);
+  const q = ps.toString();
   return q ? `bitcoin:?${q}` : null;
 };
 export interface Bip321PayableLeg {

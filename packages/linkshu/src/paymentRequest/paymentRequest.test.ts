@@ -28,7 +28,7 @@ const creqA = (obj: Record<string, unknown>) =>
   `creqA${base64urlnopad.encode(encode(obj))}`;
 
 describe("NUT-18 / NUT-26 payment requests", () => {
-  it("encodes NIP-17 creqA, reads Macadamia creqb, and decodes every creqb field", () => {
+  it("encodes NIP-17 creqA, reads Macadamia creqb, and decodes every creqb/nutroot/advisory/lock/payload field", () => {
     const enc = PR.encodeNostrPaymentRequest({
       amount: 21,
       mintUrls: [" https://mint.example ", "", "https://mint.example"],
@@ -36,28 +36,28 @@ describe("NUT-18 / NUT-26 payment requests", () => {
       requestId: PR.PaymentRequestId.make("pay-1"),
       description: "Coffee",
     });
-    const expA = creqA({
-      a: 21,
-      u: "sat",
-      s: true,
-      m: ["https://mint.example"],
-      t: [{ t: "nostr", a: nprof, g: [["n", "17"]] }],
-      i: "pay-1",
-      d: "Coffee",
+    expect(enc).toBe(
+      creqA({
+        a: 21,
+        u: "sat",
+        s: true,
+        m: ["https://mint.example"],
+        t: [{ t: "nostr", a: nprof, g: [["n", "17"]] }],
+        i: "pay-1",
+        d: "Coffee",
+      }),
+    );
+    expect(PR.decodePaymentRequest(` ${enc} `)).toMatchObject({
+      amount: 21,
+      unit: "sat",
+      singleUse: true,
+      mints: ["https://mint.example"],
+      id: "pay-1",
+      description: "Coffee",
+      transports: [{ type: "nostr", target: nprof, tags: [["n", "17"]] }],
+      lock: null,
+      nutroot: false,
     });
-    expect(enc).toBe(expA);
-    const decA = PR.decodePaymentRequest(` ${enc} `);
-    expect(decA?.amount).toBe(21);
-    expect(decA?.unit).toBe("sat");
-    expect(decA?.singleUse).toBe(true);
-    expect(decA?.mints).toEqual(["https://mint.example"]);
-    expect(decA?.id).toBe("pay-1");
-    expect(decA?.description).toBe("Coffee");
-    expect(decA?.transports).toEqual([
-      { type: "nostr", target: nprof, tags: [["n", "17"]] },
-    ]);
-    expect(decA?.lock).toBeNull();
-    expect(decA?.nutroot).toBe(false);
     const mac = {
       amount: 21,
       unit: "sat",
@@ -107,71 +107,68 @@ describe("NUT-18 / NUT-26 payment requests", () => {
         tlv(0x7f, "ignored"),
       ),
     );
-    expect(full?.id).toBe("pay-3");
-    expect(full?.amount).toBe(1000);
-    expect(full?.unit).toBe("sat");
-    expect(full?.singleUse).toBe(true);
-    expect(full?.mints).toEqual(["https://mint.one", "https://mint.two"]);
-    expect(full?.mintsAdvisory).toBe(true);
-    expect(full?.methods).toEqual([
-      { method: "bolt11", fee: 2 },
-      { method: "onchain", fee: 0 },
-    ]);
-    expect(full?.description).toBe("Coffee");
-    expect(full?.transports).toEqual([
-      { type: "post", target: "https://pay.example/3", tags: [] },
-      {
-        type: "nostr",
-        target:
-          "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6",
-        tags: [["n", "17"]],
-      },
-    ]);
-    expect(full?.lock).toEqual({
-      kind: "P2PK",
-      data: lk,
-      tags: [["locktime", "1"]],
+    expect(full).toMatchObject({
+      id: "pay-3",
+      amount: 1000,
+      unit: "sat",
+      singleUse: true,
+      mints: ["https://mint.one", "https://mint.two"],
+      mintsAdvisory: true,
+      methods: [
+        { method: "bolt11", fee: 2 },
+        { method: "onchain", fee: 0 },
+      ],
+      description: "Coffee",
+      transports: [
+        { type: "post", target: "https://pay.example/3", tags: [] },
+        {
+          type: "nostr",
+          target:
+            "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6",
+          tags: [["n", "17"]],
+        },
+      ],
+      lock: { kind: "P2PK", data: lk, tags: [["locktime", "1"]] },
+      nutroot: false,
     });
-    expect(full?.nutroot).toBe(false);
-  });
-  it("handles nutroot, advisory mints/methods, amountless NUT-10 locks, malformed creqb, and payloads", () => {
     const key = `02${"cd".repeat(32)}`;
-    const rA = PR.decodePaymentRequest(
-      creqA({ a: 5, u: "sat", nutroot: { k: key } }),
-    );
-    const rB = PR.decodePaymentRequest(
-      creqb(tlv(2, u64(5)), tlv(11, tlv(1, hex.decode(key)))),
-    );
-    expect(rA?.nutroot).toBe(true);
-    expect(rB?.nutroot).toBe(true);
-    const adv = PR.decodePaymentRequest(
-      creqA({
-        a: 10,
-        u: "sat",
-        m: ["https://m"],
-        mp: true,
-        sm: [{ mn: "BOLT11", mf: 2 }, { mn: "onchain" }],
-      }),
-    );
-    expect(adv?.mintsAdvisory).toBe(true);
-    expect(adv?.methods).toEqual([
-      { method: "bolt11", fee: 2 },
-      { method: "onchain", fee: 0 },
-    ]);
-    const lkd = PR.decodePaymentRequest(
-      creqA({
-        u: "sat",
-        m: ["https://m"],
-        nut10: { k: "P2PK", d: key, t: [["locktime", "1"]] },
-      }),
-    );
-    expect(lkd?.amount).toBeNull();
-    expect(lkd?.id).toBeNull();
-    expect(lkd?.transports).toEqual([]);
-    expect(lkd?.lock).toEqual({
-      kind: "P2PK",
-      data: key,
-      tags: [["locktime", "1"]],
+    expect([
+      PR.decodePaymentRequest(creqA({ a: 5, u: "sat", nutroot: { k: key } }))
+        ?.nutroot,
+      PR.decodePaymentRequest(
+        creqb(tlv(2, u64(5)), tlv(11, tlv(1, hex.decode(key)))),
+      )?.nutroot,
+    ]).toEqual([true, true]);
+    expect(
+      PR.decodePaymentRequest(
+        creqA({
+          a: 10,
+          u: "sat",
+          m: ["https://m"],
+          mp: true,
+          sm: [{ mn: "BOLT11", mf: 2 }, { mn: "onchain" }],
+        }),
+      ),
+    ).toMatchObject({
+      mintsAdvisory: true,
+      methods: [
+        { method: "bolt11", fee: 2 },
+        { method: "onchain", fee: 0 },
+      ],
+    });
+    expect(
+      PR.decodePaymentRequest(
+        creqA({
+          u: "sat",
+          m: ["https://m"],
+          nut10: { k: "P2PK", d: key, t: [["locktime", "1"]] },
+        }),
+      ),
+    ).toMatchObject({
+      amount: null,
+      id: null,
+      transports: [],
+      lock: { kind: "P2PK", data: key, tags: [["locktime", "1"]] },
     });
     const valid = creqb(tlv(1, "pay-4"));
     expect(PR.decodePaymentRequest(valid)?.id).toBe("pay-4");
@@ -202,24 +199,29 @@ describe("NUT-18 / NUT-26 payment requests", () => {
     });
     expect(PR.decodePaymentRequestPayload(text)?.requestId).toBe("pay-1");
     expect(PR.decodePaymentRequestPayload("cashuBabc")).toBeNull();
-    const empty = JSON.stringify({
-      id: "pay-1",
-      mint: "https://m",
-      unit: "sat",
-      proofs: [],
-    });
-    expect(PR.decodePaymentRequestPayload(empty)).toBeNull();
+    expect(
+      PR.decodePaymentRequestPayload(
+        JSON.stringify({
+          id: "pay-1",
+          mint: "https://m",
+          unit: "sat",
+          proofs: [],
+        }),
+      ),
+    ).toBeNull();
   });
+
   it("parses/builds/picks BIP-321 URIs and enforces POST URL policy", async () => {
-    const p = PR.parseBip321Uri(
-      "bitcoin:bc1pxez34ml0ngfcm9cw9n5yept8dc63vxqkvpqdr8um24682wpdxy3sa5shar?ark=ark1pu6h&lightning=lnbc11110n1abc&amount=0.00001111",
-    );
-    expect(p?.address).toBe(
-      "bc1pxez34ml0ngfcm9cw9n5yept8dc63vxqkvpqdr8um24682wpdxy3sa5shar",
-    );
-    expect(p?.amountSat).toBe(1111);
-    expect(p?.lightning).toBe("lnbc11110n1abc");
-    expect(p?.extensions).toEqual({ ark: "ark1pu6h" });
+    expect(
+      PR.parseBip321Uri(
+        "bitcoin:bc1pxez34ml0ngfcm9cw9n5yept8dc63vxqkvpqdr8um24682wpdxy3sa5shar?ark=ark1pu6h&lightning=lnbc11110n1abc&amount=0.00001111",
+      ),
+    ).toMatchObject({
+      address: "bc1pxez34ml0ngfcm9cw9n5yept8dc63vxqkvpqdr8um24682wpdxy3sa5shar",
+      amountSat: 1111,
+      lightning: "lnbc11110n1abc",
+      extensions: { ark: "ark1pu6h" },
+    });
     for (const bad of ["abc", "-1", ""])
       expect(
         PR.parseBip321Uri(`bitcoin:bc1qabc?amount=${bad}`)?.amountSat,

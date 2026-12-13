@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useLastShown, type RevealProps } from "./reveal-props";
+import { useLastShown, type RevealProps } from "./styles";
 import { duration, easing, enterScale, space } from "./tokens";
 
 const TRACK = {

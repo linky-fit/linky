@@ -2,33 +2,30 @@ import { readFileSync } from "node:fs";
 import type { ScopeDefinition } from "../core";
 import { linkyScopes } from "./index";
 
-const code = (text: string) => `\`${text}\``;
-
-const tableRow = (scope: string, definition: ScopeDefinition<string>) => {
-  const rotating = definition.owner === "shard" && definition.rotation !== null;
+const c = (s: string) => `\`${s}\``;
+const row = (s: string, d: ScopeDefinition<string>) => {
   const owner =
-    definition.owner === "app"
-      ? code("AppOwner")
-      : `${code("ShardOwner")} ${code(`["${scope}", ${rotating ? "n" : 0}]`)}`;
-  const rotates =
-    definition.owner === "shard" && definition.rotation
-      ? `${definition.rotation.maxBytes / 1024} KiB or ${definition.rotation.maxMutations} mutations`
+    d.owner === "app"
+      ? c("AppOwner")
+      : `${c("ShardOwner")} ${c(`["${s}", ${d.rotation ? "n" : 0}]`)}`;
+  const rot =
+    d.owner === "shard" && d.rotation
+      ? `${d.rotation.maxBytes / 1024} KiB or ${d.rotation.maxMutations} mutations`
       : "no";
-  const forget =
-    definition.owner === "shard" && definition.forget !== "never"
-      ? `keep newest ${definition.forget.keepNewest}`
+  const fgt =
+    d.owner === "shard" && d.forget !== "never"
+      ? `keep newest ${d.forget.keepNewest}`
       : "never";
-  const tables = definition.tables.map(code).join(", ");
-  return `| ${code(scope)} | ${owner} | ${tables} | ${rotates} | ${forget} |`;
+  return `| ${c(s)} | ${owner} | ${d.tables.map(c).join(", ")} | ${rot} | ${fgt} |`;
 };
 
 describe("linkyScopes", () => {
   it("is rendered as the scope table in docs/concepts.md", () => {
-    const concepts = readFileSync(
+    const md = readFileSync(
       new URL("../../docs/concepts.md", import.meta.url),
       "utf8",
     ).replace(/ +/g, " ");
-    for (const [scope, definition] of Object.entries(linkyScopes))
-      expect(concepts).toContain(tableRow(scope, definition));
+    for (const [s, d] of Object.entries(linkyScopes))
+      expect(md).toContain(row(s, d));
   });
 });

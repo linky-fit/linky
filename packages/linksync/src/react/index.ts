@@ -13,9 +13,9 @@ export const useLiveValue = <A>(source: LiveSource<A>, initial: A): A => {
     let latest = 0;
     const read = () => {
       const seq = ++latest;
-      void Effect.runPromise(source.all).then((next) => {
-        if (seq === latest) setValue(next);
-      });
+      void Effect.runPromise(source.all).then(
+        (next) => seq === latest && setValue(next),
+      );
     };
     read();
     const unsub = source.subscribe(read);
@@ -28,10 +28,9 @@ export const useLiveValue = <A>(source: LiveSource<A>, initial: A): A => {
 };
 
 const NO_ROWS: ReadonlyArray<never> = [];
-
 export const useRepositoryRows = <Row>(
-  repository: LiveSource<ReadonlyArray<Row>>,
-): ReadonlyArray<Row> => useLiveValue(repository, NO_ROWS);
+  repo: LiveSource<ReadonlyArray<Row>>,
+): ReadonlyArray<Row> => useLiveValue(repo, NO_ROWS);
 
 export const useHydrated = <
   S extends CoreSchema,

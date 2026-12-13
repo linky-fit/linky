@@ -1,4 +1,4 @@
-import { use, useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { use, useCallback, useLayoutEffect, useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import {
   GestureDetector,
@@ -20,51 +20,62 @@ import Animated, {
   type AnimatedRef,
 } from "react-native-reanimated";
 import {
+  MessageLiftContext,
   pressedMessageScale,
   swipeReplySlop,
   swipeReplySystemEdge,
   swipeReplyThreshold,
   swipeReplyTravel,
+  useLatest,
   type MessageGesturesProps,
-} from "./message-gestures-props";
-import { MessageLiftContext, type MessageLift } from "./message-lift";
+  type MessageLift,
+} from "./styles";
 
 const PRESS_DELAY_MS = 100;
 const LONG_PRESS_MS = 400;
-const SWIPE_FAIL_Y = 12;
 const RELEASE_SPRING = { damping: 22, stiffness: 320, mass: 0.85 };
-
 type Callback = "onLongPress" | "onSwipeReply" | "onSwipeArm";
+
+const setFinger = (
+  steering: MessageLift | null,
+  e: { absoluteX: number; absoluteY: number },
+  down: boolean,
+  canceled = false,
+) => {
+  "worklet";
+  steering?.finger.set({ x: e.absoluteX, y: e.absoluteY, down, canceled });
+};
 
 const publishHold = (
   lift: MessageLift,
   liftKey: string,
   row: AnimatedRef<View>,
   bubble: AnimatedRef<View>,
-  finger: { x: number; y: number },
+  x: number,
+  y: number,
 ) => {
   "worklet";
   const host = measure(lift.hostView);
-  const rowFrame = measure(row);
-  const bubbleFrame = measure(bubble);
-  if (!host || !rowFrame || !bubbleFrame) return;
-  const offsetY = lift.frameOffsetY.get();
-  const rel = (f: NonNullable<typeof rowFrame>) => ({
+  const rowF = measure(row);
+  const bubF = measure(bubble);
+  if (!host || !rowF || !bubF) return;
+  const offY = lift.frameOffsetY.get();
+  const rel = (f: NonNullable<typeof rowF>) => ({
     x: f.pageX - host.pageX,
-    y: f.pageY + offsetY - host.pageY,
+    y: f.pageY + offY - host.pageY,
     width: f.width,
     height: f.height,
   });
   lift.active.set(true);
-  lift.finger.set({ ...finger, down: true, canceled: false });
+  lift.finger.set({ x, y, down: true, canceled: false });
   lift.source.set({
     row,
     hold: {
       id: performance.now(),
       liftKey,
-      bubble: rel(bubbleFrame),
-      row: rel(rowFrame),
-      origin: { x: finger.x - host.pageX, y: finger.y - host.pageY },
+      bubble: rel(bubF),
+      row: rel(rowF),
+      origin: { x: x - host.pageX, y: y - host.pageY },
       host: {
         pageX: host.pageX,
         pageY: host.pageY,
@@ -75,13 +86,8 @@ const publishHold = (
   });
 };
 
-export function MessageGestures({
-  onLongPress,
-  liftKey,
-  onSwipeReply,
-  onSwipeArm,
-  children,
-}: MessageGesturesProps) {
+export function MessageGestures(p: MessageGesturesProps) {
+  const { onLongPress, liftKey, onSwipeReply, onSwipeArm, children } = p;
   const lift = use(MessageLiftContext);
   const rowRef = useAnimatedRef<View>();
   const bubbleRef = useAnimatedRef<View>();
@@ -92,11 +98,8 @@ export function MessageGestures({
   const armed = useSharedValue(false);
   const swipeStartX = useSharedValue(0);
 
-  const cbs = useRef({ onLongPress, onSwipeReply, onSwipeArm });
-  useLayoutEffect(() => {
-    cbs.current = { onLongPress, onSwipeReply, onSwipeArm };
-  });
-  const call = useCallback((name: Callback) => cbs.current[name]?.(), []);
+  const cbs = useLatest({ onLongPress, onSwipeReply, onSwipeArm });
+  const call = useCallback((name: Callback) => cbs.current[name]?.(), [cbs]);
 
   useLayoutEffect(() => {
     if (!lift) return;
@@ -106,14 +109,13 @@ export function MessageGestures({
           lift.finger.set((f) =>
             f ? { ...f, down: false, canceled: true } : null,
           );
-        if (swiping.get()) {
-          lift.swipeTravel.set(0);
-          lift.swipeArmed.set(false);
-        }
+        if (!swiping.get()) return;
+        lift.swipeTravel.set(0);
+        lift.swipeArmed.set(false);
       })();
   }, [held, lift, swiping]);
 
-  const steering = lift !== null && liftKey !== undefined ? lift : null;
+  const steering = lift && liftKey !== undefined ? lift : null;
   const hold = usePanGesture(
     useMemo(
       (): PanGestureConfig => ({
@@ -135,35 +137,31 @@ export function MessageGestures({
           "worklet";
           held.set(true);
           if (steering && liftKey !== undefined)
-            publishHold(steering, liftKey, rowRef, bubbleRef, {
-              x: e.absoluteX,
-              y: e.absoluteY,
-            });
+            publishHold(
+              steering,
+              liftKey,
+              rowRef,
+              bubbleRef,
+              e.absoluteX,
+              e.absoluteY,
+            );
           runOnJS(call)("onLongPress");
         },
         onUpdate: (e) => {
           "worklet";
-          steering?.finger.set({
-            x: e.absoluteX,
-            y: e.absoluteY,
-            down: true,
-            canceled: false,
-          });
+          setFinger(steering, e, true);
         },
         onDeactivate: (e) => {
           "worklet";
-          steering?.finger.set({
-            x: e.absoluteX,
-            y: e.absoluteY,
-            down: false,
-            canceled: e.canceled,
-          });
+          setFinger(steering, e, false, e.canceled);
         },
         onFinalize: () => {
           "worklet";
-          const hidden =
-            steering !== null && steering.liftedKey.get() === liftKey;
-          scale.set(hidden ? 1 : withSpring(1, RELEASE_SPRING));
+          scale.set(
+            steering?.liftedKey.get() === liftKey
+              ? 1
+              : withSpring(1, RELEASE_SPRING),
+          );
           held.set(false);
         },
       }),
@@ -178,7 +176,7 @@ export function MessageGestures({
         maxPointers: 1,
         activeOffsetX: swipeReplySlop,
         failOffsetX: -swipeReplySlop,
-        failOffsetY: [-SWIPE_FAIL_Y, SWIPE_FAIL_Y],
+        failOffsetY: [-12, 12],
         onBegin: (e) => {
           "worklet";
           swipeStartX.set(e.absoluteX);
@@ -220,10 +218,8 @@ export function MessageGestures({
           armed.set(false);
           swiping.set(false);
           translateX.set(withSpring(0, RELEASE_SPRING));
-          if (lift) {
-            lift.swipeArmed.set(false);
-            lift.swipeTravel.set(withSpring(0, RELEASE_SPRING));
-          }
+          lift?.swipeArmed.set(false);
+          lift?.swipeTravel.set(withSpring(0, RELEASE_SPRING));
           if (reply) runOnJS(call)("onSwipeReply");
         },
       }),

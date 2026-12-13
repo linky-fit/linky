@@ -3,73 +3,58 @@ import DateTimePicker, {
 } from "@react-native-community/datetimepicker";
 import { useId, useState } from "react";
 import { Keyboard, Platform } from "react-native";
-import { Button, IconButton, Pressable } from "./controls";
-import { FieldFrame } from "./fields";
-import { Icon } from "./icons";
-import { Row, Text } from "./layout";
-import { Sheet } from "./overlays";
-import { fieldStyle } from "./styles";
+import { Button, CloseBtn, FieldFrame, Pressable, Sheet } from "./components";
+import { Icon, Row, Text } from "./layout";
+import { fieldStyle, type Opt, type WithTest } from "./styles";
 
 type DateTimeFieldMode = "date" | "datetime";
-
-export interface DateTimeFieldProps {
+export type DateTimeFieldProps = {
   label: string;
-  mode?: DateTimeFieldMode | undefined;
   value: string;
   onChangeText: (value: string) => void;
-  min?: string | undefined;
-  placeholder?: string | undefined;
-  clearLabel?: string | undefined;
   confirmLabel: string;
-  hint?: string | undefined;
-  error?: string | undefined;
-  testID?: string | undefined;
-}
+} & WithTest &
+  Opt<{
+    mode: DateTimeFieldMode;
+    min: string;
+    placeholder: string;
+    clearLabel: string;
+    hint: string;
+    error: string;
+  }>;
 
-const pad = (n: number) => String(n).padStart(2, "0");
+const pad2 = (n: number) => String(n).padStart(2, "0");
 const formatValue = (d: Date, mode: DateTimeFieldMode) => {
-  const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const day = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   return mode === "date"
     ? day
-    : `${day}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    : `${day}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 };
 const parseValue = (value: string | undefined, mode: DateTimeFieldMode) => {
   const d = new Date(mode === "date" ? `${value}T00:00` : (value ?? ""));
   return Number.isNaN(d.getTime()) ? undefined : d;
 };
-
+const DATE_FMT: Intl.DateTimeFormatOptions = {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+};
 const DISPLAY: Record<DateTimeFieldMode, Intl.DateTimeFormatOptions> = {
-  date: { year: "numeric", month: "short", day: "numeric" },
-  datetime: {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  },
+  date: DATE_FMT,
+  datetime: { ...DATE_FMT, hour: "2-digit", minute: "2-digit" },
 };
 
-export function DateTimeField({
-  label,
-  mode = "datetime",
-  value,
-  onChangeText,
-  min,
-  placeholder,
-  clearLabel,
-  confirmLabel,
-  hint,
-  error,
-  testID,
-}: DateTimeFieldProps) {
+export function DateTimeField(p: DateTimeFieldProps) {
+  const mode = p.mode ?? "datetime";
   const id = useId();
-  const date = parseValue(value, mode);
-  const minimumDate = parseValue(min, mode);
+  const date = parseValue(p.value, mode);
+  const minimumDate = parseValue(p.min, mode);
+  const minProp = minimumDate ? { minimumDate } : {};
   const [iosStart, setIosStart] = useState<Date | null>(null);
-  const background = error ? "$dangerSoft" : "$neutralSoft";
-  const pick = (_event: unknown, picked: Date) =>
-    onChangeText(formatValue(picked, mode));
-  const pickFromSheet = (picked: Date) => {
+  const bg = p.error ? "$dangerSoft" : "$neutralSoft";
+  const pick = (_e: unknown, picked: Date) =>
+    p.onChangeText(formatValue(picked, mode));
+  const pickSheet = (picked: Date) => {
     setIosStart(null);
     pick(null, picked);
   };
@@ -77,10 +62,10 @@ export function DateTimeField({
     DateTimePickerAndroid.open({
       mode: "date",
       value: date ?? new Date(),
-      ...(minimumDate ? { minimumDate } : {}),
-      onValueChange: (event, day) =>
+      ...minProp,
+      onValueChange: (e, day) =>
         mode === "date"
-          ? pick(event, day)
+          ? pick(e, day)
           : DateTimePickerAndroid.open({
               mode: "time",
               value: day,
@@ -88,47 +73,46 @@ export function DateTimeField({
             }),
     });
   return (
-    <FieldFrame id={id} label={label} hint={hint} error={error}>
-      <Row
-        gap="$xs"
-        alignItems="center"
-        onTouchStart={() => Keyboard.dismiss()}
-      >
+    <FieldFrame id={id} label={p.label} hint={p.hint} error={p.error}>
+      <Row gap="$xs" onTouchStart={Keyboard.dismiss}>
         {Platform.OS === "ios" && date ? (
           <Row
             flex={1}
             minHeight="$control"
             paddingHorizontal="$md"
             borderRadius="$control"
-            backgroundColor={background}
+            backgroundColor={bg}
           >
             <DateTimePicker
-              testID={testID}
-              accessibilityLabel={label}
+              testID={p.testID}
+              accessibilityLabel={p.label}
               mode={mode}
               display="compact"
               value={date}
-              {...(minimumDate ? { minimumDate } : {})}
+              {...minProp}
               onValueChange={pick}
             />
           </Row>
         ) : (
           <Pressable
             id={id}
-            testID={testID}
-            aria-label={label}
+            testID={p.testID}
+            aria-label={p.label}
             {...fieldStyle}
             flex={1}
-            backgroundColor={background}
+            backgroundColor={bg}
             justifyContent="space-between"
             onPress={() =>
               Platform.OS === "ios" ? setIosStart(new Date()) : openAndroid()
             }
           >
-            <Text numberOfLines={1} {...(date ? {} : { color: "$colorMuted" })}>
+            <Text
+              numberOfLines={1}
+              {...(!date ? { color: "$colorMuted" } : {})}
+            >
               {date
                 ? date.toLocaleString([], DISPLAY[mode])
-                : (placeholder ?? "")}
+                : (p.placeholder ?? "")}
             </Text>
             <Icon
               name={mode === "date" ? "Calendar" : "Clock"}
@@ -136,35 +120,31 @@ export function DateTimeField({
             />
           </Pressable>
         )}
-        {clearLabel && date ? (
-          <IconButton
-            icon="X"
-            accessibilityLabel={clearLabel}
-            onPress={() => onChangeText("")}
+        {!!p.clearLabel && !!date && (
+          <CloseBtn
+            size="md"
+            label={p.clearLabel}
+            onPress={() => p.onChangeText("")}
           />
-        ) : null}
+        )}
       </Row>
-      {iosStart ? (
+      {iosStart && (
         <Sheet
           open
-          onOpenChange={(open) => {
-            if (!open) setIosStart(null);
-          }}
-          title={label}
+          onOpenChange={(open) => !open && setIosStart(null)}
+          title={p.label}
         >
           <DateTimePicker
-            accessibilityLabel={label}
+            accessibilityLabel={p.label}
             mode={mode}
             display="inline"
             value={iosStart}
-            {...(minimumDate ? { minimumDate } : {})}
-            onValueChange={(_e, picked) => pickFromSheet(picked)}
+            {...minProp}
+            onValueChange={(_e, picked) => pickSheet(picked)}
           />
-          <Button onPress={() => pickFromSheet(iosStart)}>
-            {confirmLabel}
-          </Button>
+          <Button onPress={() => pickSheet(iosStart)}>{p.confirmLabel}</Button>
         </Sheet>
-      ) : null}
+      )}
     </FieldFrame>
   );
 }

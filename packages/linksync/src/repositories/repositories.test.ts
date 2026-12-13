@@ -2,181 +2,144 @@ import { PositiveInt, type Owner } from "@evolu/common";
 import * as D from "@linky-fit/domain";
 import * as S from "@linky-fit/linkshu";
 import { Pubkey, RumorId } from "@linky-fit/linkstr";
-import { Effect, References, Schema } from "effect";
+import { Effect as E, References, Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import * as C from "../core";
 import * as M from "../model";
-import { messageContentColumns } from "../model/schema";
 import * as H from "../testing/helpers";
 import * as R from "./index";
 
-const { run, runNow, tick } = H;
+const { run, runNow: rn, tick } = H;
 const s = D.NonEmptyString.orThrow;
 const s100 = D.NonEmptyString100.orThrow;
 const s1k = D.NonEmptyString1000.orThrow;
+const mint = "https://mint.example";
+const pBase = {
+  mint,
+  unit: "sat",
+  keysetId: "00ab",
+  amount: 8,
+  C: "02ab",
+  dleq: null,
+  operationId: null,
+};
 const proof = (
   secret: string,
   state: S.NewProof["state"] = "available",
   ov: Partial<{ keysetId: string; mint: string; operationId: string }> = {},
-) =>
-  Schema.decodeUnknownSync(S.NewProof)({
-    mint: "https://mint.example",
-    unit: "sat",
-    keysetId: "00ab",
-    amount: 8,
-    secret,
-    C: "02ab",
-    dleq: null,
-    state,
-    operationId: null,
-    ...ov,
-  });
-const toCols = (p: S.NewProof) => ({
-  mint: p.mint,
-  unit: p.unit,
-  keysetId: p.keysetId,
-  amount: p.amount,
-  secret: p.secret,
-  c: p.C,
-  state: p.state,
-});
+) => Schema.decodeUnknownSync(S.NewProof)({ ...pBase, secret, state, ...ov });
+const toCols = (p: S.NewProof) => {
+  const { mint: m, unit, keysetId, amount, secret, C: c, state } = p;
+  return { mint: m, unit, keysetId, amount, secret, c, state };
+};
 const opNulls = Object.fromEntries(
   "keysetId,feeReserve,inputsTotal,quoteId,invoice,sourceMint,counter,locked,expiresAt,tokenText,error"
     .split(",")
     .map((k) => [k, null]),
 );
+const opBase = {
+  ...opNulls,
+  kind: "send",
+  status: "issued",
+  mint,
+  unit: "sat",
+  amount: 8,
+  createdAt: 1_700_000_000,
+};
 const makeOp = (ov: Record<string, unknown> = {}) =>
-  Schema.decodeUnknownSync(S.NewOperation)({
-    ...opNulls,
-    kind: "send",
-    status: "issued",
-    mint: "https://mint.example",
-    unit: "sat",
-    amount: 8,
-    createdAt: 1_700_000_000,
-    ...ov,
-  });
+  Schema.decodeUnknownSync(S.NewOperation)({ ...opBase, ...ov });
 
 describe("repositories", () => {
   it("handles pointer failure, insertIfAbsent/removeIfAbsent, booleans, conversations, settings, recurring, tx ids, and unknown senders", () => {
     const db0 = C.makeInMemoryShardDb<M.LinkyDbSchema>(M.linkyTableColumns);
-    const st0 = M.createLinkyStore(
-      {
-        ...db0,
-        mutate: (ms) =>
-          ms.some((m) => m.table === "shardPointer")
-            ? Effect.fail(
-                new C.ShardDbError({ table: "shardPointer", message: "no" }),
-              )
-            : db0.mutate(ms),
-      },
-      H.testAppOwner(),
-    );
+    const ptrErr = new C.ShardDbError({ table: "shardPointer", message: "no" });
+    const mut0: C.ShardDb<M.LinkyDbSchema>["mutate"] = (ms) =>
+      ms.some((m) => m.table === "shardPointer")
+        ? E.fail(ptrErr)
+        : db0.mutate(ms);
+    const st0 = M.createLinkyStore({ ...db0, mutate: mut0 }, H.testAppOwner());
     const c0 = R.tableRepository(st0, "contacts", "contact");
-    for (let i = 0; i < 230; i++)
-      runNow(
-        c0
-          .insert({ id: D.createId<"Contact">(), name: s1k(`c${i}`) })
-          .pipe(Effect.provideService(References.MinimumLogLevel, "None")),
-      );
-    expect([
-      runNow(c0.all).length,
-      runNow(st0.activeIndex("contacts")),
-    ]).toEqual([230, 0]);
+    for (let i = 0; i < 230; i++) {
+      const ins = c0.insert({
+        id: D.createId<"Contact">(),
+        name: s1k(`c${i}`),
+      });
+      rn(ins.pipe(E.provideService(References.MinimumLogLevel, "None")));
+    }
+    expect(rn(c0.all).length).toBe(230);
+    expect(rn(st0.activeIndex("contacts"))).toBe(0);
 
     const sent: C.Mutation[] = [];
     const { db, appOwner } = H.linkyStore();
-    const store = M.createLinkyStore(
-      { ...db, mutate: (ms) => (sent.push(...ms), db.mutate(ms)) },
-      appOwner,
+    const mutS: C.ShardDb<M.LinkyDbSchema>["mutate"] = (ms) => (
+      sent.push(...ms),
+      db.mutate(ms)
     );
+    const store = M.createLinkyStore({ ...db, mutate: mutS }, appOwner);
     const msgs = R.tableRepository(store, "messages", "message");
     const rid = RumorId.make("ab".repeat(32));
     const mid = M.nostrMessageIdFor(rid);
-    const msg = (content: string) => ({
+    const conv0 = M.directConversationIdFor(D.createId<"Contact">());
+    const m0Base = {
       id: mid,
-      conversationId: M.directConversationIdFor(D.createId<"Contact">()),
+      conversationId: conv0,
       direction: s100("in"),
-      content: s(content),
       wrapId: s1k(rid),
       createdAtSec: PositiveInt.orThrow(1),
-    });
-    expect(runNow(msgs.insertIfAbsent(msg("hi")))).toBe(true);
+    };
+    const msg = (content: string) => ({ ...m0Base, content: s(content) });
+    expect(rn(msgs.insertIfAbsent(msg("hi")))).toBe(true);
     expect(sent.find((m) => m.table === "message")?.row).not.toHaveProperty(
       "isDeleted",
     );
-    runNow(msgs.update(mid, { content: s("hi, edited") }));
-    expect(runNow(msgs.insertIfAbsent(msg("hi")))).toBe(false);
-    expect(runNow(msgs.all).map((r) => r.content)).toEqual(["hi, edited"]);
-    runNow(msgs.remove(mid));
-    expect([runNow(msgs.insertIfAbsent(msg("hi"))), runNow(msgs.all)]).toEqual([
-      false,
-      [],
-    ]);
+    rn(msgs.update(mid, { content: s("hi, edited") }));
+    expect(rn(msgs.insertIfAbsent(msg("hi")))).toBe(false);
+    expect(rn(msgs.all).map((r) => r.content)).toEqual(["hi, edited"]);
+    rn(msgs.remove(mid));
+    expect(rn(msgs.insertIfAbsent(msg("hi")))).toBe(false);
+    expect(rn(msgs.all)).toEqual([]);
 
-    const pk = "ef".repeat(32);
-    const wid = "cd".repeat(32);
+    const [pk, wid] = ["ef".repeat(32), "cd".repeat(32)];
     const rxId = M.nostrReactionIdFor(RumorId.make(wid), Pubkey.make(pk));
     const rx = R.tableRepository(store, "messages", "reaction");
-    expect(
-      runNow(
-        rx.removeIfAbsent({
-          id: rxId,
-          reactorPubkey: s1k(pk),
-          wrapId: s1k(wid),
-        }),
-      ),
-    ).toBe(true);
-    expect(
-      runNow(
-        rx.insertIfAbsent({
-          id: rxId,
-          conversationId: M.directConversationIdFor(D.createId<"Contact">()),
-          messageId: s1k("ab".repeat(32)),
-          reactorPubkey: s1k(pk),
-          emoji: s100("👍"),
-          createdAtSec: PositiveInt.orThrow(1),
-          wrapId: s1k(wid),
-        }),
-      ),
-    ).toBe(false);
-    expect(runNow(rx.all)).toEqual([]);
-    expect(runNow(store.copies("messages", "reaction"))).toMatchObject([
-      { id: rxId, isDeleted: 1, messageId: null },
-    ]);
+    const rxBase = { id: rxId, reactorPubkey: s1k(pk), wrapId: s1k(wid) };
+    expect(rn(rx.removeIfAbsent(rxBase))).toBe(true);
+    const rxRow = {
+      ...rxBase,
+      conversationId: conv0,
+      messageId: s1k("ab".repeat(32)),
+      emoji: s100("👍"),
+      createdAtSec: PositiveInt.orThrow(1),
+    };
+    expect(rn(rx.insertIfAbsent(rxRow))).toBe(false);
+    expect(rn(rx.all)).toEqual([]);
+    const rxExp = [{ id: rxId, isDeleted: 1, messageId: null }];
+    expect(rn(store.copies("messages", "reaction"))).toMatchObject(rxExp);
 
     const contacts = R.domainTableRepository(store, "contacts", "contact");
     const cid = D.createId<"Contact">();
-    runNow(
-      contacts.insert({
-        id: cid,
-        name: "Alice",
-        nameSetByUser: true,
-        lnAddressSetByUser: false,
-      }),
-    );
-    expect(runNow(db.readTable("contact"))[0]).toMatchObject({
-      nameSetByUser: 1,
-      lnAddressSetByUser: 0,
-      archivedAtSec: null,
-    });
-    const rec = runNow(contacts.byId(cid));
-    expect(rec).toMatchObject({
+    const cIn = {
       id: cid,
       name: "Alice",
       nameSetByUser: true,
       lnAddressSetByUser: false,
+    };
+    rn(contacts.insert(cIn));
+    const rawC = rn(db.readTable("contact"))[0];
+    expect(rawC).toMatchObject({
+      nameSetByUser: 1,
+      lnAddressSetByUser: 0,
       archivedAtSec: null,
     });
+    const rec = rn(contacts.byId(cid));
+    expect(rec).toMatchObject({ ...cIn, archivedAtSec: null });
     expect(rec).not.toHaveProperty("isDeleted");
-    runNow(contacts.update(cid, { nameSetByUser: null }));
-    expect([
-      runNow(contacts.byId(cid))?.nameSetByUser,
-      runNow(db.readTable("contact"))[0]?.nameSetByUser,
-    ]).toEqual([null, null]);
+    rn(contacts.update(cid, { nameSetByUser: null }));
+    expect(rn(contacts.byId(cid))?.nameSetByUser).toBeNull();
+    expect(rn(db.readTable("contact"))[0]?.nameSetByUser).toBeNull();
 
     const convs = R.makeConversationsRepository(store);
-    const chat = runNow(convs.ensureDirect(cid));
+    const chat = rn(convs.ensureDirect(cid));
     const rId = D.createId<"Reaction">();
     const baseRx = {
       id: rId,
@@ -185,80 +148,69 @@ describe("repositories", () => {
       reactorPubkey: "pk",
       emoji: "👍",
     };
-    runNow(
-      convs.reactions.insert({ ...baseRx, createdAtSec: 2, wrapId: "old" }),
-    );
-    runNow(convs.reactions.remove(rId));
-    runNow(store.rotate("messages"));
-    runNow(
-      convs.reactions.insert({ ...baseRx, createdAtSec: 3, wrapId: "new" }),
-    );
-    expect(runNow(convs.reactions.all).map((r) => r.wrapId)).toEqual(["new"]);
-    expect(runNow(convs.removedReactions)).toMatchObject([{ id: rxId }]);
+    rn(convs.reactions.insert({ ...baseRx, createdAtSec: 2, wrapId: "old" }));
+    rn(convs.reactions.remove(rId));
+    rn(store.rotate("messages"));
+    rn(convs.reactions.insert({ ...baseRx, createdAtSec: 3, wrapId: "new" }));
+    expect(rn(convs.reactions.all).map((r) => r.wrapId)).toEqual(["new"]);
+    expect(rn(convs.removedReactions)).toMatchObject([{ id: rxId }]);
 
-    runNow(convs.markSeen(chat.id, 100));
-    runNow(store.rotate("messages"));
-    runNow(convs.update(chat.id, { lastSeenAtSec: 90 }));
-    expect([
-      runNow(convs.all)[0]?.lastSeenAtSec,
-      runNow(convs.forContact(cid))?.lastSeenAtSec,
-      runNow(convs.all)[0]?.ownerId,
-      runNow(db.readTable("conversation")).find(
-        (r) => r.ownerId === store.shardOwner("messages", 0).id,
-      )?.isDeleted,
-    ]).toEqual([100, 100, store.shardOwner("messages", 2).id, 1]);
+    rn(convs.markSeen(chat.id, 100));
+    rn(store.rotate("messages"));
+    rn(convs.update(chat.id, { lastSeenAtSec: 90 }));
+    const cAll = rn(convs.all)[0];
+    const m0 = store.shardOwner("messages", 0).id;
+    const oldConv = rn(db.readTable("conversation")).find(
+      (r) => r.ownerId === m0,
+    );
+    expect(cAll?.lastSeenAtSec).toBe(100);
+    expect(rn(convs.forContact(cid))?.lastSeenAtSec).toBe(100);
+    expect(cAll?.ownerId).toBe(store.shardOwner("messages", 2).id);
+    expect(oldConv?.isDeleted).toBe(1);
 
     const settings = R.makeSettingsRepository(store);
-    runNow(settings.set("allowTestMints", false));
-    runNow(settings.set("displayCurrencies", ["CZK"]));
-    expect(runNow(db.readTable("setting")).map((r) => r.value)).toEqual(
-      expect.arrayContaining(["0", '["CZK"]']),
-    );
-    expect([
-      runNow(settings.get("allowTestMints")),
-      runNow(settings.get("displayCurrencies")),
-    ]).toEqual([false, ["CZK"]]);
+    rn(settings.set("allowTestMints", false));
+    rn(settings.set("displayCurrencies", ["CZK"]));
+    const sVals = rn(db.readTable("setting")).map((r) => r.value);
+    expect(sVals).toEqual(expect.arrayContaining(["0", '["CZK"]']));
+    expect(rn(settings.get("allowTestMints"))).toBe(false);
+    expect(rn(settings.get("displayCurrencies"))).toEqual(["CZK"]);
 
     const payments = R.makeRecurringPaymentsRepository(store);
     const prog = (n: number, due: number) =>
       JSON.stringify({ runCount: n, nextDueAtSec: due });
     const pid = D.createId<"RecurringPayment">();
-    runNow(
-      payments.insert({
-        id: pid,
-        createdAtSec: 100,
-        contactId: cid,
-        mintUrl: "https://mint.example",
-        rail: "cashu",
-        amount: 2100,
-        unit: "sat",
-        intervalUnit: "month",
-        intervalCount: 1,
-        anchorAtSec: 1_000,
-        progress: prog(0, 1_000),
-      }),
-    );
-    runNow(store.rotate("contacts"));
-    runNow(payments.update(pid, { progress: prog(1, 3_000) }));
-    expect(runNow(payments.all)).toMatchObject([
+    const pRow = {
+      id: pid,
+      createdAtSec: 100,
+      contactId: cid,
+      mintUrl: mint,
+      rail: "cashu",
+      amount: 2100,
+      unit: "sat",
+      intervalUnit: "month",
+      intervalCount: 1,
+      anchorAtSec: 1_000,
+      progress: prog(0, 1_000),
+    };
+    rn(payments.insert(pRow));
+    rn(store.rotate("contacts"));
+    rn(payments.update(pid, { progress: prog(1, 3_000) }));
+    expect(rn(payments.all)).toMatchObject([
       { id: pid, progress: prog(1, 3_000) },
     ]);
-    expect(runNow(payments.deleted)).toEqual([]);
+    expect(rn(payments.deleted)).toEqual([]);
 
-    const melt = runNow(
-      R.makeWalletRepository(store).operations.insert(
-        makeOp({
-          kind: "melt",
-          status: "pending",
-          feeReserve: 1,
-          inputsTotal: 9,
-          quoteId: "q1",
-        }),
-      ),
-    );
-    expect(R.transactionIdForQuote("melt", melt.mint, melt.quoteId!)).toBe(
-      R.transactionIdForOperation(melt.id),
-    );
+    const meltOp = makeOp({
+      kind: "melt",
+      status: "pending",
+      feeReserve: 1,
+      inputsTotal: 9,
+      quoteId: "q1",
+    });
+    const melt = rn(R.makeWalletRepository(store).operations.insert(meltOp));
+    const qTx = R.transactionIdForQuote("melt", melt.mint, melt.quoteId!);
+    expect(qTx).toBe(R.transactionIdForOperation(melt.id));
     const [pa, pb] = [S.ProofId.make("a"), S.ProofId.make("b")];
     expect(R.transactionIdForRestore([pa, pb])).toBe(
       R.transactionIdForRestore([pb, pa]),
@@ -266,7 +218,7 @@ describe("repositories", () => {
 
     const alice = Pubkey.make("a1".repeat(32));
     const rumor = (n: number) => RumorId.make(n.toString(16).padStart(64, "0"));
-    const incoming = (n: number) => ({
+    const inc = (n: number) => ({
       id: M.nostrMessageIdFor(rumor(n)),
       peerPubkey: alice,
       direction: "in",
@@ -281,51 +233,42 @@ describe("repositories", () => {
       M.createLinkyStore(db, appOwner),
     );
     const c1 = D.createId<"Contact">();
-    runNow(
-      unk.insert({
-        ...incoming(1),
-        clientId: "c1",
-        status: "sent",
-        localOnly: "1",
-        replyToId: rumor(9),
-        replyToContent: "earlier",
-        rootMessageId: rumor(8),
-        editedAtSec: 5,
-        editedFromId: rumor(7),
-        isEdited: "1",
-        originalContent: "hi",
-        deletedAtSec: 6,
-      }),
-    );
-    const { peerPubkey: _, ...m2Cols } = incoming(2);
+    const full1 = {
+      ...inc(1),
+      clientId: "c1",
+      status: "sent",
+      localOnly: "1",
+      replyToId: rumor(9),
+      replyToContent: "earlier",
+      rootMessageId: rumor(8),
+      editedAtSec: 5,
+      editedFromId: rumor(7),
+      isEdited: "1",
+      originalContent: "hi",
+      deletedAtSec: 6,
+    };
+    rn(unk.insert(full1));
+    const { peerPubkey: _, ...m2Cols } = inc(2);
     void _;
-    runNow(unk.insertIfAbsent(incoming(2)));
-    runNow(
-      convs.messages.insertIfAbsent({
-        ...m2Cols,
-        content: "edited on B",
-        conversationId: M.directConversationIdFor(c1),
-      }),
-    );
-    const [stored1] = runNow(unk.all).filter(
-      (r) => r.id === M.nostrMessageIdFor(rumor(1)),
-    );
-    expect([
-      runNow(unk.moveToContact(alice, c1)),
-      runNow(devB.moveToContact(alice, c1)),
-      runNow(devB.all),
-    ]).toEqual([2, 0, []]);
-    const movedAll = runNow(convs.messagesIn(M.directConversationIdFor(c1)));
+    rn(unk.insertIfAbsent(inc(2)));
+    const conv1 = M.directConversationIdFor(c1);
+    const m2 = { ...m2Cols, content: "edited on B", conversationId: conv1 };
+    rn(convs.messages.insertIfAbsent(m2));
+    const id1 = M.nostrMessageIdFor(rumor(1));
+    const stored1 = rn(unk.all).find((r) => r.id === id1);
+    expect(rn(unk.moveToContact(alice, c1))).toBe(2);
+    expect(rn(devB.moveToContact(alice, c1))).toBe(0);
+    expect(rn(devB.all)).toEqual([]);
+    const movedAll = rn(convs.messagesIn(conv1));
     const vals = (r: object | undefined) =>
-      Object.keys(messageContentColumns).map((c) =>
+      Object.keys(M.messageContentColumns).map((c) =>
         r ? Reflect.get(r, c) : undefined,
       );
-    const moved1 = movedAll.find((r) => r.id === M.nostrMessageIdFor(rumor(1)));
+    const moved1 = movedAll.find((r) => r.id === id1);
     expect(vals(moved1)).toEqual(vals(stored1));
     expect(vals(moved1)).not.toContain(null);
-    expect(
-      movedAll.find((r) => r.id === M.nostrMessageIdFor(rumor(2)))?.content,
-    ).toBe("edited on B");
+    const id2 = M.nostrMessageIdFor(rumor(2));
+    expect(movedAll.find((r) => r.id === id2)?.content).toBe("edited on B");
   });
 
   it("handles wallet upserts, atomic updates, terminal spent across shards, oldest keyset lookup, and single-mutation settle", () => {
@@ -344,7 +287,7 @@ describe("repositories", () => {
       kind: "upsert" | "update",
       owner: Owner,
       row: Record<string, unknown> & { id: string },
-    ) => runNow(db.mutate([{ kind, table: "cashuProof", owner, row }]));
+    ) => rn(db.mutate([{ kind, table: "cashuProof", owner, row }]));
 
     const { db, store } = H.linkyStore();
     tick(1_700_000_000_000);
@@ -354,75 +297,57 @@ describe("repositories", () => {
     const [again] = w.ins(proof("s1", "spent"));
     expect(first!.id).toBe(D.cashuProofIdFor("s1"));
     expect(again).toMatchObject({ id: first!.id, createdAt: 1_700_000_000 });
-    expect([
-      w.sec("s1").map((p) => p.state),
-      run(w.proofs.loadUnspent),
-    ]).toEqual([["spent"], []]);
+    expect(w.sec("s1").map((p) => p.state)).toEqual(["spent"]);
+    expect(run(w.proofs.loadUnspent)).toEqual([]);
 
-    const env = runNow(
-      w.operations.insert(makeOp({ tokenText: "cashuBenv" })),
-    ).id;
-    const melt = runNow(
+    const env = rn(w.operations.insert(makeOp({ tokenText: "cashuBenv" }))).id;
+    const melt = rn(
       w.operations.insert(makeOp({ tokenText: "cashuBmelt" })),
     ).id;
     const [held] = w.ins(proof("s2", "held", { operationId: env }));
     const orig = db.readCopies.bind(db);
+    const race = {
+      kind: "update" as const,
+      table: "cashuProof",
+      owner: store.shardOwner("cashu", 0),
+      row: { id: held!.id, state: "handedOut" },
+    };
     vi.spyOn(db, "readCopies").mockImplementationOnce((t, ids) =>
-      Effect.tap(orig(t, ids), () =>
-        db
-          .mutate([
-            {
-              kind: "update",
-              table: "cashuProof",
-              owner: store.shardOwner("cashu", 0),
-              row: { id: held!.id, state: "handedOut" },
-            },
-          ])
-          .pipe(Effect.orDie),
-      ),
+      E.tap(orig(t, ids), () => db.mutate([race]).pipe(E.orDie)),
     );
     w.upd(held!.id, { state: "held", operationId: melt });
     expect(w.sec("s2")).toMatchObject([{ state: "held", operationId: melt }]);
 
-    runNow(store.rotate("cashu"));
-    rawP(db, "upsert", store.shardOwner("cashu", 1), {
-      ...toCols(proof("s1")),
-      id: first!.id,
-    });
+    rn(store.rotate("cashu"));
+    const s1Copy = { ...toCols(proof("s1")), id: first!.id };
+    rawP(db, "upsert", store.shardOwner("cashu", 1), s1Copy);
     expect(w.sec("s1").map((p) => p.state)).toEqual(["spent"]);
     w.upd(held!.id, { state: "handedOut" });
     rawP(db, "update", store.shardOwner("cashu", 0), {
       id: held!.id,
       state: "spent",
     });
-    expect([
-      w.sec("s2").map((p) => p.state),
-      run(w.proofs.loadUnspent),
-    ]).toEqual([["spent"], []]);
+    expect(w.sec("s2").map((p) => p.state)).toEqual(["spent"]);
+    expect(run(w.proofs.loadUnspent)).toEqual([]);
     w.upd(held!.id, { state: "spent" });
-    expect(
-      runNow(db.readTable("cashuProof"))
-        .filter((r) => r.secret === "s2")
-        .map((r) => r.state),
-    ).toEqual(["spent", "spent"]);
+    const s2Rows = rn(db.readTable("cashuProof")).filter(
+      (r) => r.secret === "s2",
+    );
+    expect(s2Rows.map((r) => r.state)).toEqual(["spent", "spent"]);
 
     const { db: db2, appOwner: owner2 } = H.linkyStore();
     tick(1_700_000_000_000);
     let mutates = 0;
-    const st2 = M.createLinkyStore(
-      {
-        ...db2,
-        mutate: (ms) => {
-          mutates += 1;
-          tick(1_000);
-          return db2.mutate(ms);
-        },
-      },
-      owner2,
+    const mut2: C.ShardDb<M.LinkyDbSchema>["mutate"] = (ms) => (
+      (mutates += 1),
+      tick(1_000),
+      db2.mutate(ms)
     );
+    const st2 = M.createLinkyStore({ ...db2, mutate: mut2 }, owner2);
     const w2 = mkW(st2);
+    const badP = toCols(proof("bad", "available", { keysetId: "00aa" }));
     rawP(db2, "upsert", st2.shardOwner("cashu", 0), {
-      ...toCols(proof("bad", "available", { keysetId: "00aa" })),
+      ...badP,
       id: D.cashuProofIdFor("bad"),
       mint: "not a url",
     });
@@ -431,50 +356,41 @@ describe("repositories", () => {
       proof("kept"),
     );
     run(st2.rotate("cashu"));
+    const pLater = proof("later", "available", {
+      keysetId: "00aa",
+      mint: "https://other.example",
+    });
     const [cur] = w2.ins(
-      proof("later", "available", {
-        keysetId: "00aa",
-        mint: "https://other.example",
-      }),
+      pLater,
       proof("unasked", "available", { keysetId: "00cc" }),
     );
     mutates = 0;
-    const stored = runNow(
+    const spPatch = { state: "spent" as const };
+    const stored = rn(
       w2.proofs.write({
         insert: [proof("out", "handedOut"), proof("change")],
-        update: [k1!, cur!].map(({ id }) => ({
-          id,
-          patch: { state: "spent" as const },
-        })),
+        update: [k1!, cur!].map(({ id }) => ({ id, patch: spPatch })),
       }),
     );
-    expect([mutates, stored.map((p) => p.secret), kept!.secret]).toEqual([
-      1,
-      ["out", "change"],
-      "kept",
-    ]);
-    expect(
-      run(
-        w2.proofs.findOldestByKeysets(
-          ["00aa", "00bb"].map((id) => S.KeysetId.make(id)),
-        ),
-      ).map((p) => [p.secret, p.mint]),
-    ).toEqual([["first", "https://mint.example"]]);
-    expect(
-      runNow(w2.proofs.loadUnspent)
-        .map((p) => [p.secret, p.state])
-        .sort(),
-    ).toEqual([
+    expect(mutates).toBe(1);
+    expect(stored.map((p) => p.secret)).toEqual(["out", "change"]);
+    expect(kept!.secret).toBe("kept");
+    const ks = ["00aa", "00bb"].map((k) => S.KeysetId.make(k));
+    const oldest = run(w2.proofs.findOldestByKeysets(ks));
+    expect(oldest.map((p) => [p.secret, p.mint])).toEqual([["first", mint]]);
+    const unspent = rn(w2.proofs.loadUnspent)
+      .map((p) => [p.secret, p.state])
+      .sort();
+    expect(unspent).toEqual([
       ["change", "available"],
       ["kept", "available"],
       ["out", "handedOut"],
       ["unasked", "available"],
     ]);
-    expect(
-      runNow(db2.readTable("cashuProof"))
-        .filter((r) => r.secret === "first")
-        .map((r) => [r.state, r.isDeleted]),
-    ).toEqual([
+    const firstRows = rn(db2.readTable("cashuProof")).filter(
+      (r) => r.secret === "first",
+    );
+    expect(firstRows.map((r) => [r.state, r.isDeleted])).toEqual([
       ["available", 1],
       ["spent", null],
     ]);

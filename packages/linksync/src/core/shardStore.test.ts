@@ -1,42 +1,27 @@
 import type { Owner } from "@evolu/common";
 import { Effect } from "effect";
-import {
-  run,
-  testAppOwner,
-  tick,
-  toyScopes,
-  toyStore,
-  type ToySchema,
-} from "../testing/helpers";
-import { ShardDbError, type Columns } from "./ShardDb";
+import * as H from "../testing/helpers";
+import { ShardDbError, type Columns } from "./db";
 import { createShardStore, shardPointerId } from "./shardStore";
 
-type TStore = ReturnType<typeof toyStore>["store"];
+const { run, runP, settle, testAppOwner: appO, tick, toyScopes, toyStore } = H;
+type TS = ReturnType<typeof toyStore>["store"];
 type TDb = ReturnType<typeof toyStore>["db"];
+type Sc = "chats" | "notes";
+type Opts = Parameters<
+  typeof createShardStore<H.ToySchema, typeof toyScopes>
+>[0];
 
 const note = (id: string, title = `title ${id}`) => ({ id, title });
-const settle = () => new Promise((r) => setTimeout(r));
-const runP = <A, E>(e: Effect.Effect<A, E>) => Effect.runPromise(e);
-const sid = (s: TStore, sc: "chats" | "notes", i: number) =>
-  s.shardOwner(sc, i).id;
-const up = (
-  db: TDb,
-  table: string,
-  owner: Owner,
-  row: Columns & { isDeleted?: boolean },
-) => run(db.mutate([{ kind: "upsert", table, owner, row }]));
+const sid = (s: TS, sc: Sc, i: number) => s.shardOwner(sc, i).id;
+const up = (db: TDb, table: string, owner: Owner, row: Columns) =>
+  run(db.mutate([{ kind: "upsert", table, owner, row }]));
 const del = (db: TDb, table: string, owner: Owner, id: string) =>
   run(
     db.mutate([{ kind: "update", table, owner, row: { id, isDeleted: true } }]),
   );
-const mkStore = (
-  db: TDb,
-  appOwner = testAppOwner(),
-  extra: Partial<
-    Parameters<typeof createShardStore<ToySchema, typeof toyScopes>>[0]
-  > = {},
-) =>
-  createShardStore<ToySchema, typeof toyScopes>({
+const mkS = (db: TDb, appOwner = appO(), extra: Partial<Opts> = {}) =>
+  createShardStore<H.ToySchema, typeof toyScopes>({
     db,
     appOwner,
     scopes: toyScopes,
@@ -44,241 +29,233 @@ const mkStore = (
   });
 const memRet = () => {
   const saved = new Map<string, number>();
-  return {
-    saved,
-    retention: {
-      get: (s: string) => saved.get(s),
-      set: (s: string, i: number) => void saved.set(s, i),
-    },
-  };
+  const get = (s: string) => saved.get(s);
+  const set = (s: string, i: number) => void saved.set(s, i);
+  return { saved, retention: { get, set } };
 };
 const setPtr = (
-  { db, appOwner }: Pick<ReturnType<typeof toyStore>, "db" | "appOwner">,
+  db: TDb,
+  o: Owner,
   scope: string,
   index: number,
-  rotatedAtMs?: number,
-) =>
-  up(db, "shardPointer", appOwner, {
-    id: shardPointerId(scope),
+  at?: number,
+) => {
+  const id = shardPointerId(scope);
+  up(db, "shardPointer", o, {
+    id,
     scope,
     index,
-    ...(rotatedAtMs === undefined ? {} : { rotatedAtMs }),
+    ...(at !== undefined && { rotatedAtMs: at }),
   });
-const visIdx = (s: TStore, sc: "chats" | "notes") =>
-  run(s.visibleShards(sc)).map((x) => x.index);
-const ids = (s: TStore, sc: "notes" | "chats") =>
+};
+const vis = (s: TS, sc: Sc) => run(s.visibleShards(sc)).map((x) => x.index);
+const ids = (s: TS, sc: Sc) =>
   (sc === "notes" ? run(s.rows("notes", "note")) : run(s.rows("chats", "chat")))
     .map((r) => r.id)
     .sort();
-const pausePtrs = (db: TDb, cond: () => boolean, snapshot = false) => {
-  let active = false;
+const fin = (db: TDb, xs: ReadonlyArray<Owner["id"]>) =>
+  xs.forEach((id) => db.finishSync(id));
+const pausePtrs = (db: TDb, cond: () => boolean, snap = false) => {
+  let on = false;
   let rel = () => {};
   const wrapped: TDb = {
     ...db,
     readTable: (t) => {
-      if (t === "shardPointer" && active && cond()) {
-        active = false;
-        const stale = snapshot ? run(db.readTable(t)) : null;
-        return Effect.callback(
-          (res) =>
-            void (rel = () =>
-              res(stale ? Effect.succeed(stale) : db.readTable(t))),
-        );
-      }
-      return db.readTable(t);
+      if (t !== "shardPointer" || !on || !cond()) return db.readTable(t);
+      on = false;
+      const stale = snap ? run(db.readTable(t)) : null;
+      return Effect.callback((res) => {
+        rel = () => res(stale ? Effect.succeed(stale) : db.readTable(t));
+      });
     },
   };
-  return { db: wrapped, arm: () => void (active = true), release: () => rel() };
+  return { db: wrapped, arm: () => void (on = true), release: () => rel() };
 };
 
 describe("shard store", () => {
   it("writes to active shard, copies forward, tombstones, merges highest-first, isolates foreign, and rotates on bytes", () => {
-    const { db, store } = toyStore();
-    run(store.insert("notes", "note", { ...note("a"), body: "old" }));
-    run(store.rotate("notes"));
-    run(store.insert("notes", "note", note("b")));
-    const owners = new Map(
-      run(db.readTable("note")).map((r) => [r.id, r.ownerId]),
-    );
-    const [s0, s1] = [0, 1].map((i) => sid(store, "notes", i));
+    const { db, store: s } = toyStore();
+    const ins = (r: { id: string; title: string; body?: string }) =>
+      run(s.insert("notes", "note", r));
+    const rdN = () => run(db.readTable("note"));
+    ins({ ...note("a"), body: "old" });
+    run(s.rotate("notes"));
+    ins(note("b"));
+    const [s0, s1] = [0, 1].map((i) => sid(s, "notes", i));
+    const owners = new Map(rdN().map((r) => [r.id, r.ownerId]));
     expect([owners.get("a"), owners.get("b")]).toEqual([s0, s1]);
 
-    run(store.update("notes", "note", "a", { title: "renamed" }));
-    const aRows = run(db.readTable("note")).filter((r) => r.id === "a");
-    expect(aRows.find((r) => r.ownerId === s0)).toMatchObject({
-      title: "title a",
-      isDeleted: 1,
-    });
-    expect(aRows.find((r) => r.ownerId === s1)).toMatchObject({
+    run(s.update("notes", "note", "a", { title: "renamed" }));
+    const aRows = rdN().filter((r) => r.id === "a");
+    const a0 = aRows.find((r) => r.ownerId === s0);
+    const a1 = aRows.find((r) => r.ownerId === s1);
+    const liveA = run(s.rows("notes", "note")).find((r) => r.id === "a");
+    expect(a0).toMatchObject({ title: "title a", isDeleted: 1 });
+    expect(a1).toMatchObject({
       title: "renamed",
       body: "old",
       isDeleted: null,
     });
-    expect(
-      run(store.rows("notes", "note")).find((r) => r.id === "a"),
-    ).toMatchObject({ title: "renamed", ownerId: s1 });
+    expect(liveA).toMatchObject({ title: "renamed", ownerId: s1 });
 
-    run(store.rotate("notes"));
-    run(store.remove("notes", "note", "b"));
-    expect(run(db.readTable("note")).filter((r) => r.id === "b")).toMatchObject(
-      [{ isDeleted: 1, ownerId: s1 }],
-    );
-    expect(ids(store, "notes")).toEqual(["a"]);
+    run(s.rotate("notes"));
+    run(s.remove("notes", "note", "b"));
+    expect(rdN().filter((r) => r.id === "b")).toMatchObject([
+      { isDeleted: 1, ownerId: s1 },
+    ]);
+    expect(ids(s, "notes")).toEqual(["a"]);
 
-    const foreign = testAppOwner(9);
-    up(db, "note", store.shardOwner("notes", 2), note("m", "new"));
-    up(db, "note", store.shardOwner("notes", 0), note("m", "old"));
+    const foreign = appO(9);
+    up(db, "note", s.shardOwner("notes", 2), note("m", "new"));
+    up(db, "note", s.shardOwner("notes", 0), note("m", "old"));
     up(db, "note", foreign, note("x"));
-    expect([
-      run(store.rows("notes", "note")).find((r) => r.id === "m")?.title,
-      run(store.foreignRows("note", foreign.id)).length,
-    ]).toEqual(["new", 1]);
-    run(store.insert("notes", "note", note("big", "x".repeat(1_000))));
-    expect(run(store.maybeRotate("notes"))).toEqual({
+    const mRow = run(s.rows("notes", "note")).find((r) => r.id === "m");
+    expect(mRow?.title).toBe("new");
+    expect(run(s.foreignRows("note", foreign.id)).length).toBe(1);
+    ins(note("big", "x".repeat(1_000)));
+    expect(run(s.maybeRotate("notes"))).toEqual({
       rotated: false,
       reason: "cooldown",
     });
     tick(1_000);
-    expect(run(store.maybeRotate("notes"))).toMatchObject({ rotated: true });
+    expect(run(s.maybeRotate("notes"))).toMatchObject({ rotated: true });
   });
 
   it("keeps shards until explicit forget, persists across reloads, and handles midway failure", () => {
-    const { db, store, appOwner } = toyStore();
-    run(store.reconcileSync());
+    const { db, store: s, appOwner: o } = toyStore();
+    run(s.reconcileSync());
     for (const id of ["s0", "s1", "s2"]) {
-      run(store.insert("chats", "chat", { id, text: id }));
-      run(store.rotate("chats"));
-      run(store.rotate("notes"));
+      run(s.insert("chats", "chat", { id, text: id }));
+      run(s.rotate("chats"));
+      run(s.rotate("notes"));
     }
-    run(store.reconcileSync());
-    expect(db.usedOwners()).toContain(sid(store, "chats", 0));
-    expect(run(store.forget("notes"))).toEqual([]);
+    run(s.reconcileSync());
+    expect(db.usedOwners()).toContain(sid(s, "chats", 0));
+    expect(run(s.forget("notes"))).toEqual([]);
 
     const { saved, retention } = memRet();
-    const shard1 = sid(store, "chats", 1);
+    const sh1 = sid(s, "chats", 1);
     let fail1 = true;
-    const flakyDb: TDb = {
+    const err = new ShardDbError({
+      table: "owner",
+      message: "DatabaseHeldError",
+    });
+    const flaky: TDb = {
       ...db,
-      deleteOwner: (o) =>
-        fail1 && o.id === shard1
-          ? Effect.fail(
-              new ShardDbError({
-                table: "owner",
-                message: "DatabaseHeldError",
-              }),
-            )
-          : db.deleteOwner(o),
+      deleteOwner: (ow) =>
+        fail1 && ow.id === sh1 ? Effect.fail(err) : db.deleteOwner(ow),
     };
-    const mkFlaky = () => mkStore(flakyDb, appOwner, { retention });
-    const [tabA, tabB] = [mkFlaky(), mkFlaky()];
-    run(tabA.reconcileSync());
-    run(tabB.reconcileSync());
+    const [a, b] = [mkS(flaky, o, { retention }), mkS(flaky, o, { retention })];
+    run(a.reconcileSync());
+    run(b.reconcileSync());
     let changed = 0;
-    tabA.subscribe("chats", () => void (changed += 1));
+    a.subscribe("chats", () => void (changed += 1));
 
-    expect(run(Effect.result(tabA.forget("chats")))._tag).toBe("Failure");
-    expect([
-      saved.get("chats"),
-      visIdx(tabA, "chats"),
-      visIdx(tabB, "chats"),
-      ids(tabA, "chats"),
-      ids(tabB, "chats"),
-    ]).toEqual([1, [1, 2, 3], [1, 2, 3], ["s1", "s2"], ["s1", "s2"]]);
+    expect(run(Effect.result(a.forget("chats")))._tag).toBe("Failure");
+    expect(saved.get("chats")).toBe(1);
+    expect(vis(a, "chats")).toEqual([1, 2, 3]);
+    expect(vis(b, "chats")).toEqual([1, 2, 3]);
+    expect(ids(a, "chats")).toEqual(["s1", "s2"]);
+    expect(ids(b, "chats")).toEqual(["s1", "s2"]);
 
     fail1 = false;
-    expect(run(tabA.forget("chats"))).toEqual([{ scope: "chats", index: 1 }]);
+    expect(run(a.forget("chats"))).toEqual([{ scope: "chats", index: 1 }]);
     expect(changed).toBeGreaterThanOrEqual(1);
-    expect([
-      saved.get("chats"),
-      visIdx(tabB, "chats"),
-      ids(tabB, "chats"),
-      ids(mkStore(db, appOwner, { retention }), "chats"),
-      run(tabA.forget("chats")),
-    ]).toEqual([2, [2, 3], ["s2"], ["s2"], []]);
+    expect(saved.get("chats")).toBe(2);
+    expect(vis(b, "chats")).toEqual([2, 3]);
+    expect(ids(b, "chats")).toEqual(["s2"]);
+    expect(ids(mkS(db, o, { retention }), "chats")).toEqual(["s2"]);
+    expect(run(a.forget("chats"))).toEqual([]);
     const used = new Set(db.usedOwners());
-    expect([0, 1, 2, 3].map((i) => used.has(sid(tabA, "chats", i)))).toEqual([
-      false,
-      false,
-      true,
-      true,
-    ]);
-    const freshDb: TDb = {
+    const hasUsed = [0, 1, 2, 3].map((i) => used.has(sid(a, "chats", i)));
+    expect(hasUsed).toEqual([false, false, true, true]);
+    const fresh: TDb = {
       ...db,
       readTable: (t) =>
         t === "shardPointer" ? db.readTable(t) : Effect.succeed([]),
     };
-    expect(visIdx(mkStore(freshDb, appOwner), "chats")).toEqual([2, 3]);
+    expect(vis(mkS(fresh, o), "chats")).toEqual([2, 3]);
   });
 
   it("holds writes until hydrated, hydrates returning devices newest-first, and guards against stale pointers and sibling forgets", async () => {
-    const toy = toyStore(testAppOwner(), {
+    const t1 = toyStore(appO(), {
       holdSync: true,
       holdWritesUntilHydrated: true,
     });
-    run(toy.store.reconcileSync());
-    const write = runP(
-      toy.store.insert("chats", "chat", { id: "c1", text: "hi" }),
-    );
+    run(t1.store.reconcileSync());
+    const w = runP(t1.store.insert("chats", "chat", { id: "c1", text: "hi" }));
     await settle();
-    expect(run(toy.db.readTable("chat"))).toEqual([]);
-    setPtr(toy, "chats", 3);
-    toy.db.finishSync(toy.appOwner.id);
-    run(toy.store.syncOwners()).forEach((o) => toy.db.finishSync(o.id));
-    await write;
-    expect(run(toy.db.readTable("chat")).map((r) => r.ownerId)).toEqual([
-      sid(toy.store, "chats", 3),
-    ]);
+    expect(run(t1.db.readTable("chat"))).toEqual([]);
+    setPtr(t1.db, t1.appOwner, "chats", 3);
+    t1.db.finishSync(t1.appOwner.id);
+    fin(
+      t1.db,
+      run(t1.store.syncOwners()).map((x) => x.id),
+    );
+    await w;
+    const cOwners = run(t1.db.readTable("chat")).map((r) => r.ownerId);
+    expect(cOwners).toEqual([sid(t1.store, "chats", 3)]);
 
-    const owner2 = testAppOwner(2);
-    const toy2 = toyStore(owner2, { holdSync: true });
-    setPtr(toy2, "notes", 4);
-    up(toy2.db, "note", toy2.store.shardOwner("notes", 0), {
+    const o2 = appO(2);
+    const t2 = toyStore(o2, { holdSync: true });
+    setPtr(t2.db, o2, "notes", 4);
+    up(t2.db, "note", t2.store.shardOwner("notes", 0), {
       id: "n0",
       body: "old",
     });
-    const ret = mkStore(toy2.db, owner2);
+    const ret = mkS(t2.db, o2);
     run(ret.reconcileSync());
-    expect(
-      [0, 1, 2, 3, 4].map((i) =>
-        toy2.db.usedOwners().includes(sid(ret, "notes", i)),
-      ),
-    ).toEqual([false, false, false, true, true]);
-    run(ret.hydrationOwners()).forEach((o) => toy2.db.finishSync(o.id));
+    const has2 = (i: number) =>
+      t2.db.usedOwners().includes(sid(ret, "notes", i));
+    expect([0, 1, 2, 3, 4].map(has2)).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+    ]);
+    fin(
+      t2.db,
+      run(ret.hydrationOwners()).map((x) => x.id),
+    );
     await settle();
     expect(await runP(ret.hydrated)).toBe(true);
-    for (const i of [0, 1, 2])
-      expect(toy2.db.usedOwners()).toContain(sid(ret, "notes", i));
+    expect([0, 1, 2].map(has2)).toEqual([true, true, true]);
 
-    const owner = testAppOwner();
-    const toy3 = toyStore(owner, { holdSync: true });
-    setPtr(toy3, "notes", 4);
-    const p1 = pausePtrs(toy3.db, () => !toy3.db.isOwnerSynced(owner.id), true);
-    const store = mkStore(p1.db, owner);
-    run(store.reconcileSync());
+    const o1 = appO();
+    const t3 = toyStore(o1, { holdSync: true });
+    setPtr(t3.db, o1, "notes", 4);
+    const p1 = pausePtrs(t3.db, () => !t3.db.isOwnerSynced(o1.id), true);
+    const s3 = mkS(p1.db, o1);
+    run(s3.reconcileSync());
     p1.arm();
-    const first = runP(store.hydrated);
+    const first = runP(s3.hydrated);
     await settle();
-    setPtr(toy3, "notes", 7);
-    [
-      sid(store, "chats", 0),
-      sid(store, "notes", 3),
-      sid(store, "notes", 4),
-      owner.id,
-    ].forEach((id) => toy3.db.finishSync(id));
+    setPtr(t3.db, o1, "notes", 7);
+    const sh3 = [
+      sid(s3, "chats", 0),
+      sid(s3, "notes", 3),
+      sid(s3, "notes", 4),
+      o1.id,
+    ];
+    fin(t3.db, sh3);
     p1.release();
-    expect([await first, await runP(store.hydrated)]).toEqual([false, false]);
-    [5, 6, 7].forEach((i) => toy3.db.finishSync(sid(store, "notes", i)));
-    expect(await runP(store.hydrated)).toBe(true);
+    expect([await first, await runP(s3.hydrated)]).toEqual([false, false]);
+    fin(
+      t3.db,
+      [5, 6, 7].map((i) => sid(s3, "notes", i)),
+    );
+    expect(await runP(s3.hydrated)).toBe(true);
 
     const { retention } = memRet();
-    const { db, store: tabA } = toyStore(owner, { retention });
+    const { db, store: tabA } = toyStore(o1, { retention });
     run(tabA.insert("chats", "chat", { id: "c0", text: "old" }));
     run(tabA.rotate("chats"));
     run(tabA.rotate("chats"));
     const p2 = pausePtrs(db, () => true);
-    const tabB = mkStore(p2.db, owner, { retention });
+    const tabB = mkS(p2.db, o1, { retention });
     run(tabB.reconcileSync());
-    setPtr({ db, appOwner: owner }, "notes", 0);
+    setPtr(db, o1, "notes", 0);
     p2.arm();
     const rec = runP(tabB.reconcileSync());
     await settle();
@@ -289,122 +266,105 @@ describe("shard store", () => {
   });
 
   it("holds active floor, repairs reset pointers, scopes subscriptions, and ingests legacy rows idempotently", async () => {
-    const toy = toyStore();
-    setPtr(toy, "notes", 2);
-    run(toy.store.insert("notes", "note", note("a")));
-    setPtr(toy, "notes", 1);
-    expect(ids(toy.store, "notes")).toEqual(["a"]);
-    run(toy.store.insert("notes", "note", note("b")));
-    expect([
-      run(toy.db.readTable("note")).find((r) => r.id === "b")?.ownerId,
-      await runP(toy.store.repairPointers()),
-    ]).toEqual([
-      sid(toy.store, "notes", 2),
-      [{ scope: "notes", from: 1, to: 2 }],
-    ]);
+    const t1 = toyStore();
+    setPtr(t1.db, t1.appOwner, "notes", 2);
+    run(t1.store.insert("notes", "note", note("a")));
+    setPtr(t1.db, t1.appOwner, "notes", 1);
+    expect(ids(t1.store, "notes")).toEqual(["a"]);
+    run(t1.store.insert("notes", "note", note("b")));
+    const bOwner = run(t1.db.readTable("note")).find(
+      (r) => r.id === "b",
+    )?.ownerId;
+    expect(bOwner).toBe(sid(t1.store, "notes", 2));
+    const rep1 = await runP(t1.store.repairPointers());
+    expect(rep1).toEqual([{ scope: "notes", from: 1, to: 2 }]);
 
-    const toy2 = toyStore();
-    [0, 1, 2, 3].forEach((i) =>
-      up(toy2.db, "note", toy2.store.shardOwner("notes", i), note(`n${i}`)),
-    );
-    del(toy2.db, "note", toy2.store.shardOwner("notes", 3), "n3");
-    setPtr(toy2, "notes", 3, 1);
-    setPtr(toy2, "notes", 0);
-    run(toy2.store.reconcileSync());
-    expect([
-      await runP(toy2.store.repairPointers()),
-      run(toy2.store.activeIndex("notes")),
-      ids(toy2.store, "notes"),
-      toy2.db.usedOwners().includes(sid(toy2.store, "notes", 3)),
-      toy2.db.usedOwners().includes(sid(toy2.store, "notes", 4)),
-    ]).toEqual([
-      [{ scope: "notes", from: 0, to: 3 }],
-      3,
-      ["n0", "n1", "n2"],
-      true,
-      false,
-    ]);
+    const t2 = toyStore();
+    for (const i of [0, 1, 2, 3])
+      up(t2.db, "note", t2.store.shardOwner("notes", i), note(`n${i}`));
+    del(t2.db, "note", t2.store.shardOwner("notes", 3), "n3");
+    setPtr(t2.db, t2.appOwner, "notes", 3, 1);
+    setPtr(t2.db, t2.appOwner, "notes", 0);
+    run(t2.store.reconcileSync());
+    const rep2 = await runP(t2.store.repairPointers());
+    expect(rep2).toEqual([{ scope: "notes", from: 0, to: 3 }]);
+    expect(run(t2.store.activeIndex("notes"))).toBe(3);
+    expect(ids(t2.store, "notes")).toEqual(["n0", "n1", "n2"]);
+    const used2 = (i: number) =>
+      t2.db.usedOwners().includes(sid(t2.store, "notes", i));
+    expect([used2(3), used2(4)]).toEqual([true, false]);
 
-    const { store } = toyStore();
+    const { store: s } = toyStore();
     const c = { setting: 0, pointer: 0, chat: 0, note: 0 };
     const uns = [
-      store.subscribeTable("meta", "setting", () => void (c.setting += 1)),
-      store.subscribeTable("meta", "shardPointer", () => void (c.pointer += 1)),
-      store.subscribeTable("chats", "chat", () => void (c.chat += 1)),
-      store.subscribeTable("notes", "note", () => void (c.note += 1)),
+      s.subscribeTable("meta", "setting", () => void (c.setting += 1)),
+      s.subscribeTable("meta", "shardPointer", () => void (c.pointer += 1)),
+      s.subscribeTable("chats", "chat", () => void (c.chat += 1)),
+      s.subscribeTable("notes", "note", () => void (c.note += 1)),
     ];
-    run(store.insert("meta", "setting", { id: "s1", value: "v1" }));
+    run(s.insert("meta", "setting", { id: "s1", value: "v1" }));
     expect(c).toEqual({ setting: 1, pointer: 0, chat: 0, note: 0 });
-    run(store.rotate("chats"));
+    run(s.rotate("chats"));
     expect(c).toEqual({ setting: 1, pointer: 1, chat: 1, note: 1 });
     uns.forEach((u) => u());
-    run(store.insert("notes", "note", note("a")));
-    const first = run(store.rows("notes", "note"));
-    expect(run(store.rows("notes", "note"))).toBe(first);
-    run(store.insert("notes", "note", note("b")));
-    expect(run(store.rows("notes", "note"))).not.toBe(first);
+    run(s.insert("notes", "note", note("a")));
+    const first = run(s.rows("notes", "note"));
+    expect(run(s.rows("notes", "note"))).toBe(first);
+    run(s.insert("notes", "note", note("b")));
+    expect(run(s.rows("notes", "note"))).not.toBe(first);
 
-    const legacy = testAppOwner(5);
+    const leg = appO(5);
     const { db: dbI, store: sI } = toyStore();
-    up(dbI, "note", legacy, note("a"));
-    up(dbI, "note", legacy, note("b"));
-    del(dbI, "note", legacy, "b");
-    const foreign = () => run(sI.foreignRows("note", legacy.id));
-    expect([
-      run(sI.ingest("notes", "note", foreign())),
-      run(sI.ingest("notes", "note", foreign())),
-    ]).toEqual([{ ingested: 1 }, { ingested: 0 }]);
+    up(dbI, "note", leg, note("a"));
+    up(dbI, "note", leg, note("b"));
+    del(dbI, "note", leg, "b");
+    const ingI = () =>
+      run(sI.ingest("notes", "note", run(sI.foreignRows("note", leg.id))));
+    expect(ingI()).toEqual({ ingested: 1 });
+    expect(ingI()).toEqual({ ingested: 0 });
     tick(1);
     run(sI.remove("notes", "note", "a"));
-    expect([
-      run(sI.ingest("notes", "note", foreign())),
-      ids(sI, "notes"),
-    ]).toEqual([{ ingested: 0 }, []]);
+    expect(ingI()).toEqual({ ingested: 0 });
+    expect(ids(sI, "notes")).toEqual([]);
 
     const { db: db2, store: s2 } = toyStore();
     run(s2.insert("notes", "note", note("present")));
-    [
-      ...["a", "b", "c", "d", "e"].map((id) => note(id)),
-      note("big", "x".repeat(900)),
-    ].forEach((r) => up(db2, "note", legacy, r));
-    expect(
-      run(s2.ingest("notes", "note", run(s2.foreignRows("note", legacy.id)))),
-    ).toEqual({ ingested: 6 });
+    const batch = [..."abcde"]
+      .map((x) => note(x))
+      .concat(note("big", "x".repeat(900)));
+    batch.forEach((r) => up(db2, "note", leg, r));
+    const f2 = run(s2.foreignRows("note", leg.id));
+    expect(run(s2.ingest("notes", "note", f2))).toEqual({ ingested: 6 });
     const usage = [0, 1, 2, 3].map((i) =>
       run(db2.ownerUsage(sid(s2, "notes", i))),
     );
-    expect([
-      usage.map((u) => u.mutations),
-      run(s2.activeIndex("notes")),
-    ]).toEqual([[3, 3, 1, 0], 2]);
+    expect(usage.map((u) => u.mutations)).toEqual([3, 3, 1, 0]);
+    expect(run(s2.activeIndex("notes"))).toBe(2);
     for (const u of usage) expect(u.bytes).toBeLessThan(1_000);
 
-    const owner = testAppOwner();
-    const toy3 = toyStore(owner, { holdSync: true });
-    setPtr(toy3, "notes", 4);
-    up(toy3.db, "note", legacy, note("a"));
-    run(toy3.store.reconcileSync());
-    [
-      owner.id,
-      sid(toy3.store, "chats", 0),
-      sid(toy3.store, "notes", 3),
-      sid(toy3.store, "notes", 4),
-    ].forEach((id) => toy3.db.finishSync(id));
-    const pending = runP(
-      toy3.store.ingest(
-        "notes",
-        "note",
-        run(toy3.store.foreignRows("note", legacy.id)),
-      ),
-    );
+    const o = appO();
+    const t3 = toyStore(o, { holdSync: true });
+    setPtr(t3.db, o, "notes", 4);
+    up(t3.db, "note", leg, note("a"));
+    run(t3.store.reconcileSync());
+    const sh3 = [
+      o.id,
+      sid(t3.store, "chats", 0),
+      sid(t3.store, "notes", 3),
+      sid(t3.store, "notes", 4),
+    ];
+    fin(t3.db, sh3);
+    const f3 = run(t3.store.foreignRows("note", leg.id));
+    const pending = runP(t3.store.ingest("notes", "note", f3));
     await settle();
-    expect(ids(toy3.store, "notes")).toEqual([]);
-    up(toy3.db, "note", toy3.store.shardOwner("notes", 0), note("a"));
-    del(toy3.db, "note", toy3.store.shardOwner("notes", 0), "a");
-    [0, 1, 2].forEach((i) => toy3.db.finishSync(sid(toy3.store, "notes", i)));
-    expect([await pending, ids(toy3.store, "notes")]).toEqual([
-      { ingested: 0 },
-      [],
-    ]);
+    expect(ids(t3.store, "notes")).toEqual([]);
+    up(t3.db, "note", t3.store.shardOwner("notes", 0), note("a"));
+    del(t3.db, "note", t3.store.shardOwner("notes", 0), "a");
+    fin(
+      t3.db,
+      [0, 1, 2].map((i) => sid(t3.store, "notes", i)),
+    );
+    expect(await pending).toEqual({ ingested: 0 });
+    expect(ids(t3.store, "notes")).toEqual([]);
   });
 });

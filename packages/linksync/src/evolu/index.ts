@@ -1,6 +1,7 @@
-export { createEvoluShardDb } from "./evoluShardDb";
+export { createEvoluShardDb, LinkyEvoluSchema } from "./evoluShardDb";
 export type {
   AppliedWrite,
+  CashuTokenId,
   EvoluDbTrace,
   EvoluRuntime,
   FailedWrite,
@@ -30,5 +31,3 @@ export type {
   LinkyEvolu,
   LinkyEvoluEvent,
 } from "./linkyEvolu";
-export { LinkyEvoluSchema } from "./linkyEvoluSchema";
-export type { CashuTokenId } from "./linkyEvoluSchema";

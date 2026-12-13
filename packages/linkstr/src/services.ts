@@ -1,16 +1,6 @@
-import {
-  Context,
-  Duration,
-  Effect,
-  Layer,
-  Schema as S,
-  type Scope,
-} from "effect";
-import {
-  SimplePool,
-  type Event as NostrToolsEvent,
-  type Filter,
-} from "nostr-tools";
+import * as Ef from "effect";
+import { Duration as Dur, Effect as E, Layer, Schema as S } from "effect";
+import { SimplePool, type Event as NTEv, type Filter } from "nostr-tools";
 import {
   Pubkey,
   RelayPublishResult,
@@ -21,11 +11,13 @@ import {
 import type { SignedPlainEvent, SignedWrapEvent } from "./internal/plainEvent";
 import { secp256k1PublicKey } from "./internal/secp256k1";
 
+type RUrl = RelayUrl;
+type Ev = SignedWrapEvent | SignedPlainEvent;
 export interface LinkstrIdentityService {
   readonly pubkey: Pubkey;
   readonly secretKey: NostrSecretKey;
 }
-export class LinkstrIdentity extends Context.Service<
+export class LinkstrIdentity extends Ef.Context.Service<
   LinkstrIdentity,
   LinkstrIdentityService
 >()("linkstr/LinkstrIdentity") {
@@ -37,10 +29,10 @@ export class LinkstrIdentity extends Context.Service<
   }
 }
 export interface RelayPolicyService {
-  readonly readRelays: ReadonlyArray<RelayUrl>;
-  readonly writeRelays: ReadonlyArray<RelayUrl>;
+  readonly readRelays: ReadonlyArray<RUrl>;
+  readonly writeRelays: ReadonlyArray<RUrl>;
 }
-export class RelayPolicy extends Context.Service<
+export class RelayPolicy extends Ef.Context.Service<
   RelayPolicy,
   RelayPolicyService
 >()("linkstr/RelayPolicy") {
@@ -57,30 +49,28 @@ export interface SubscribeOptions extends RequestOptions {
 }
 export interface NostrTransportService {
   readonly publish: (
-    relays: ReadonlyArray<RelayUrl>,
-    event: SignedWrapEvent | SignedPlainEvent,
-  ) => Effect.Effect<ReadonlyArray<RelayPublishResult>>;
+    relays: ReadonlyArray<RUrl>,
+    event: Ev,
+  ) => E.Effect<ReadonlyArray<RelayPublishResult>>;
   readonly subscribe: (
-    relay: RelayUrl,
+    relay: RUrl,
     filters: ReadonlyArray<Filter>,
-    onEvent: (event: NostrToolsEvent) => void,
+    onEvent: (e: NTEv) => void,
     options?: SubscribeOptions,
-  ) => Effect.Effect<string, RelayUnreachable>;
+  ) => E.Effect<string, RelayUnreachable>;
   readonly fetch: (
-    relay: RelayUrl,
+    relay: RUrl,
     filter: Filter,
     options?: RequestOptions,
-  ) => Effect.Effect<ReadonlyArray<NostrToolsEvent>, RelayUnreachable>;
-  readonly connect?: (
-    relays: ReadonlyArray<RelayUrl>,
-  ) => Effect.Effect<boolean>;
+  ) => E.Effect<ReadonlyArray<NTEv>, RelayUnreachable>;
+  readonly connect?: (relays: ReadonlyArray<RUrl>) => E.Effect<boolean>;
 }
-export class NostrTransport extends Context.Service<
+export class NostrTransport extends Ef.Context.Service<
   NostrTransport,
   NostrTransportService
 >()("linkstr/NostrTransport") {}
 export interface RelaySubscriptionParams {
-  readonly onevent: (event: NostrToolsEvent) => void;
+  readonly onevent: (event: NTEv) => void;
   readonly alreadyHaveEvent?: (id: string) => boolean;
   readonly oneose?: () => void;
   readonly onclose?: (reason: string) => void;
@@ -90,7 +80,7 @@ export interface RelaySubscriptionHandle {
   readonly close: (reason?: string) => void;
 }
 export interface RelayConnection {
-  readonly publish: (event: NostrToolsEvent) => Promise<string>;
+  readonly publish: (event: NTEv) => Promise<string>;
   readonly subscribe: (
     filters: Array<Filter>,
     params: RelaySubscriptionParams,
@@ -103,16 +93,16 @@ export interface RelayPool {
   ) => Promise<RelayConnection>;
 }
 interface StoredReq {
-  readonly onevent: (event: NostrToolsEvent) => void;
+  readonly onevent: (e: NTEv) => void;
   readonly alreadyHaveEvent: ((id: string) => boolean) | undefined;
   readonly oneose: () => void;
   readonly ondeadline: () => void;
-  readonly onclose: (reason: string) => void;
+  readonly onclose: (r: string) => void;
   readonly onresent: (() => void) | undefined;
 }
 const requestStored = (
   conn: RelayConnection,
-  filters: ReadonlyArray<Filter>,
+  fs: ReadonlyArray<Filter>,
   eoseMs: number,
   p: StoredReq,
 ): RelaySubscriptionHandle => {
@@ -133,27 +123,15 @@ const requestStored = (
   const send = () => {
     const req: (typeof sent)[number] = { open: true, handle: null };
     sent.push(req);
-    req.handle = conn.subscribe([...filters], {
+    req.handle = conn.subscribe([...fs], {
       onevent: (e) => {
-        if (!req.open) return;
-        if (replaying) {
-          if (seen.has(e.id)) return;
-          seen.add(e.id);
-        }
+        if (!req.open || (replaying && seen.has(e.id))) return;
+        if (replaying) seen.add(e.id);
         p.onevent(e);
       },
       ...(p.alreadyHaveEvent ? { alreadyHaveEvent: p.alreadyHaveEvent } : {}),
-      oneose: () => {
-        if (!req.open || !replaying) return;
-        end(req);
-        p.oneose();
-      },
-      onclose: (reason) => {
-        if (!req.open) return;
-        req.open = false;
-        end(null);
-        p.onclose(reason);
-      },
+      oneose: () => req.open && replaying && (end(req), p.oneose()),
+      onclose: (r) => req.open && ((req.open = false), end(null), p.onclose(r)),
       eoseTimeout: eoseMs * 2,
     });
   };
@@ -161,136 +139,121 @@ const requestStored = (
     p.onresent?.();
     send();
     if (!replaying) return;
-    timer = setTimeout(() => {
-      end(sent.at(-1) ?? null);
-      p.ondeadline();
-    }, eoseMs / 2);
+    timer = setTimeout(
+      () => (end(sent.at(-1) ?? null), p.ondeadline()),
+      eoseMs / 2,
+    );
   }, eoseMs / 2);
   send();
   return { close: () => end(null) };
 };
+const isRelay = S.is(RelayUrl);
+const pubRes = (relay: RUrl, accepted: boolean, detail: string | null) =>
+  new RelayPublishResult({ relay, accepted, detail });
 export const makeRelayPoolTransport = (
   pool: RelayPool,
   o?: {
     allowInsecureLocalhost?: boolean | undefined;
-    publishTimeout?: Duration.Duration;
-    eoseTimeout?: Duration.Duration;
+    publishTimeout?: Dur.Duration;
+    eoseTimeout?: Dur.Duration;
   },
 ): NostrTransportService => {
-  const pubTimeout = o?.publishTimeout ?? Duration.seconds(10);
-  const eoseMs = Duration.toMillis(o?.eoseTimeout ?? Duration.seconds(5));
-  const ensure = (relay: RelayUrl) =>
-    !S.is(RelayUrl)(relay) ||
-    (new URL(relay).protocol !== "wss:" && o?.allowInsecureLocalhost !== true)
+  const pubTimeout = o?.publishTimeout ?? Dur.seconds(10);
+  const eoseMs = Dur.toMillis(o?.eoseTimeout ?? Dur.seconds(5));
+  const ensure = (r: RUrl) =>
+    !isRelay(r) ||
+    (new URL(r).protocol !== "wss:" && o?.allowInsecureLocalhost !== true)
       ? Promise.reject(
           new Error("Relay requires WSS; loopback WS needs explicit opt-in"),
         )
-      : pool.ensureRelay(relay, { connectionTimeout: 6_000 });
+      : pool.ensureRelay(r, { connectionTimeout: 6_000 });
   const inFlight = new Map<string, Promise<string>>();
-  const sendOnce = (
-    relay: RelayUrl,
-    ev: SignedWrapEvent | SignedPlainEvent,
-  ) => {
-    const k = `${relay} ${ev.id}`;
-    const hit = inFlight.get(k);
-    if (hit !== undefined) return hit;
-    const p = ensure(relay)
-      .then((c) => c.publish(ev))
-      .finally(() => inFlight.delete(k));
-    inFlight.set(k, p);
+  const sendOnce = (r: RUrl, ev: Ev) => {
+    const k = `${r} ${ev.id}`;
+    let p = inFlight.get(k);
+    if (!p) {
+      p = ensure(r)
+        .then((c) => c.publish(ev))
+        .finally(() => inFlight.delete(k));
+      inFlight.set(k, p);
+    }
     return p;
   };
   const runReq = <A>(
-    relay: RelayUrl,
-    filters: ReadonlyArray<Filter>,
+    relay: RUrl,
+    fs: ReadonlyArray<Filter>,
     mk: (
-      resume: (eff: Effect.Effect<A, RelayUnreachable>) => void,
+      resume: (eff: E.Effect<A, RelayUnreachable>) => void,
       close: () => void,
     ) => StoredReq,
   ) =>
-    Effect.callback<A, RelayUnreachable>((resume) => {
-      let handle: RelaySubscriptionHandle | null = null;
-      let closed = false;
-      const close = () => {
-        closed = true;
-        handle?.close();
-      };
-      const onFail = (reason: unknown) => {
-        if (closed) return;
-        closed = true;
-        const err = new RelayUnreachable({ relay, detail: String(reason) });
-        resume(Effect.fail(err));
-      };
-      ensure(relay).then((conn) => {
-        if (!closed)
-          handle = requestStored(conn, filters, eoseMs, mk(resume, close));
-      }, onFail);
-      return Effect.sync(close);
+    E.callback<A, RelayUnreachable>((resume) => {
+      let [handle, closed]: [RelaySubscriptionHandle | null, boolean] = [
+        null,
+        false,
+      ];
+      const close = () => ((closed = true), handle?.close());
+      ensure(relay).then(
+        (c) =>
+          !closed && (handle = requestStored(c, fs, eoseMs, mk(resume, close))),
+        (r) =>
+          !closed &&
+          ((closed = true),
+          resume(E.fail(new RelayUnreachable({ relay, detail: String(r) })))),
+      );
+      return E.sync(close);
     });
   return {
     publish: (relays, ev) =>
-      Effect.forEach(
+      E.forEach(
         relays,
-        (relay) =>
-          Effect.tryPromise({
-            try: () => sendOnce(relay, ev),
-            catch: String,
-          }).pipe(
-            Effect.timeoutOrElse({
+        (r) =>
+          E.tryPromise({ try: () => sendOnce(r, ev), catch: String }).pipe(
+            E.timeoutOrElse({
               duration: pubTimeout,
-              orElse: () => Effect.fail("publish timed out"),
+              orElse: () => E.fail("publish timed out"),
             }),
-            Effect.match({
-              onSuccess: (d) =>
-                new RelayPublishResult({
-                  relay,
-                  accepted: true,
-                  detail: d || null,
-                }),
-              onFailure: (detail) =>
-                new RelayPublishResult({ relay, accepted: false, detail }),
+            E.match({
+              onSuccess: (d) => pubRes(r, true, d || null),
+              onFailure: (d) => pubRes(r, false, d),
             }),
           ),
         { concurrency: "unbounded" },
       ),
-    subscribe: (relay, filters, onevent, sub) =>
-      runReq<string>(relay, filters, (resume) => ({
+    subscribe: (relay, fs, onevent, sub) =>
+      runReq<string>(relay, fs, (resume) => ({
         onevent,
         alreadyHaveEvent: sub?.alreadyHaveEvent,
         oneose: () => sub?.onEose?.(),
         ondeadline: () => sub?.onEose?.(),
-        onclose: (r) => resume(Effect.succeed(r)),
+        onclose: (r) => resume(E.succeed(r)),
         onresent: sub?.onRequestResent,
       })),
     fetch: (relay, filter, req) =>
-      runReq<ReadonlyArray<NostrToolsEvent>>(
-        relay,
-        [filter],
-        (resume, close) => {
-          const evs: Array<NostrToolsEvent> = [];
-          let done = false;
-          const settle = (err: string | null) => {
-            if (done) return;
-            done = true;
-            close();
-            resume(
-              err !== null && evs.length === 0
-                ? Effect.fail(new RelayUnreachable({ relay, detail: err }))
-                : Effect.succeed(evs),
-            );
-          };
-          return {
-            onevent: (e) => evs.push(e),
-            alreadyHaveEvent: undefined,
-            oneose: () => settle(null),
-            ondeadline: () => settle(`no EOSE within ${eoseMs} ms`),
-            onclose: (r) => settle(`closed before EOSE: ${r}`),
-            onresent: req?.onRequestResent,
-          };
-        },
-      ),
+      runReq<ReadonlyArray<NTEv>>(relay, [filter], (resume, close) => {
+        const evs: Array<NTEv> = [];
+        let done = false;
+        const settle = (err: string | null) => {
+          if (done) return;
+          done = true;
+          close();
+          resume(
+            err !== null && evs.length === 0
+              ? E.fail(new RelayUnreachable({ relay, detail: err }))
+              : E.succeed(evs),
+          );
+        };
+        return {
+          onevent: (e) => evs.push(e),
+          alreadyHaveEvent: undefined,
+          oneose: () => settle(null),
+          ondeadline: () => settle(`no EOSE within ${eoseMs} ms`),
+          onclose: (r) => settle(`closed before EOSE: ${r}`),
+          onresent: req?.onRequestResent,
+        };
+      }),
     connect: (relays) =>
-      Effect.promise(() =>
+      E.promise(() =>
         Promise.any(relays.map(ensure)).then(
           () => true,
           () => false,
@@ -300,37 +263,28 @@ export const makeRelayPoolTransport = (
 };
 const acquireRelayPool = (
   make: () => RelayPool & { readonly destroy: () => void },
-): Effect.Effect<RelayPool, never, Scope.Scope> =>
-  Effect.acquireRelease(
-    Effect.sync(() => ({
-      pool: make(),
-      open: new Set<RelaySubscriptionHandle>(),
-    })),
+): E.Effect<RelayPool, never, Ef.Scope.Scope> =>
+  E.acquireRelease(
+    E.sync(() => ({ pool: make(), open: new Set<RelaySubscriptionHandle>() })),
     ({ pool, open }) =>
-      Effect.sync(() => open.forEach((s) => s.close())).pipe(
-        Effect.andThen(Effect.promise(() => Promise.resolve())),
-        Effect.andThen(Effect.sync(() => pool.destroy())),
+      E.sync(() => open.forEach((s) => s.close())).pipe(
+        E.andThen(E.promise(() => Promise.resolve())),
+        E.andThen(E.sync(() => pool.destroy())),
       ),
   ).pipe(
-    Effect.map(({ pool, open }) => ({
+    E.map(({ pool, open }) => ({
       ensureRelay: async (url, params) => {
         const conn = await pool.ensureRelay(url, params);
         return {
           publish: (ev) => conn.publish(ev),
-          subscribe: (filters, sp) => {
+          subscribe: (fs, sp) => {
             const sub: RelaySubscriptionHandle = {
-              close: (r) => {
-                open.delete(sub);
-                h.close(r);
-              },
+              close: (r) => (open.delete(sub), h.close(r)),
             };
             open.add(sub);
-            const h = conn.subscribe(filters, {
+            const h = conn.subscribe(fs, {
               ...sp,
-              onclose: (r) => {
-                open.delete(sub);
-                sp.onclose?.(r);
-              },
+              onclose: (r) => (open.delete(sub), sp.onclose?.(r)),
             });
             return sub;
           },
@@ -343,7 +297,7 @@ export const makeNostrTransportSimplePool = (o?: {
 }): Layer.Layer<NostrTransport> =>
   Layer.effect(
     NostrTransport,
-    Effect.map(
+    E.map(
       acquireRelayPool(() => {
         const pool = new SimplePool({
           enablePing: true,

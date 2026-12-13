@@ -1,26 +1,33 @@
 import {
-  Cause,
   Context,
-  Effect,
+  Effect as E,
   Equal,
   Layer,
-  Option,
-  Queue,
+  Option as O,
+  Queue as Q,
   Schema as S,
   Stream,
-  SubscriptionRef,
+  SubscriptionRef as SR,
+  type Cause,
 } from "effect";
-import type { Filter } from "nostr-tools";
+import type { Event as NTEv, Filter } from "nostr-tools";
 import * as D from "./domain";
 import { acquireStreamQueue, SignedWrapEvent } from "./internal/plainEvent";
 import { NostrTransport, type NostrTransportService } from "./services";
+
+const op = { name: S.String, params: S.Unknown } as const;
+const rf = { relay: D.RelayUrl, filters: S.Array(S.Unknown) } as const;
+const rd = { relay: D.RelayUrl, detail: S.NullOr(S.String) } as const;
+const pr = S.Array(D.RelayPublishResult);
+type RUrl = D.RelayUrl;
+type NTr = Layer.Layer<NostrTransport>;
+const dc = { disableChecks: true } as const;
 
 // --- Inspector ---
 export class OperationSucceeded extends S.TaggedClass<OperationSucceeded>()(
   "OperationSucceeded",
   {
-    name: S.String,
-    params: S.Unknown,
+    ...op,
     rumorId: D.RumorId,
     clientId: D.ClientId,
     sentAt: D.UnixSeconds,
@@ -30,47 +37,40 @@ export class OperationSucceeded extends S.TaggedClass<OperationSucceeded>()(
 ) {}
 export class OperationFailed extends S.TaggedClass<OperationFailed>()(
   "OperationFailed",
-  { name: S.String, params: S.Unknown, error: S.Unknown },
+  { ...op, error: S.Unknown },
 ) {}
 export class PlainOperationSucceeded extends S.TaggedClass<PlainOperationSucceeded>()(
   "PlainOperationSucceeded",
   {
-    name: S.String,
-    params: S.Unknown,
+    ...op,
     eventIds: S.Array(S.Union([D.EventId, D.WrapId])),
     result: S.Unknown,
   },
 ) {}
 export class WirePublished extends S.TaggedClass<WirePublished>()(
   "WirePublished",
-  { wrapId: D.WrapId, wrap: S.Unknown, results: S.Array(D.RelayPublishResult) },
+  { wrapId: D.WrapId, wrap: S.Unknown, results: pr },
 ) {}
 export class WirePlainPublished extends S.TaggedClass<WirePlainPublished>()(
   "WirePlainPublished",
-  {
-    eventId: D.EventId,
-    kind: S.Int,
-    event: S.Unknown,
-    results: S.Array(D.RelayPublishResult),
-  },
+  { eventId: D.EventId, kind: S.Int, event: S.Unknown, results: pr },
 ) {}
 export class WireFetched extends S.TaggedClass<WireFetched>()("WireFetched", {
-  relay: D.RelayUrl,
+  ...rd,
   filter: S.Unknown,
   events: S.Array(S.Unknown),
-  detail: S.NullOr(S.String),
 }) {}
 export class WireSubscribed extends S.TaggedClass<WireSubscribed>()(
   "WireSubscribed",
-  { relay: D.RelayUrl, filters: S.Array(S.Unknown) },
+  rf,
 ) {}
 export class WireSubscriptionEnded extends S.TaggedClass<WireSubscriptionEnded>()(
   "WireSubscriptionEnded",
-  { relay: D.RelayUrl, detail: S.NullOr(S.String) },
+  rd,
 ) {}
 export class WireRequestResent extends S.TaggedClass<WireRequestResent>()(
   "WireRequestResent",
-  { relay: D.RelayUrl, filters: S.Array(S.Unknown) },
+  rf,
 ) {}
 export class WireEventReceived extends S.TaggedClass<WireEventReceived>()(
   "WireEventReceived",
@@ -124,143 +124,114 @@ export interface InspectorService {
   readonly events: Stream.Stream<InspectorEvent>;
 }
 const noop: InspectorService = { emit: () => {}, events: Stream.empty };
+const makeIns = E.map(
+  acquireStreamQueue(Q.sliding<InspectorEvent, Cause.Done>(1024)),
+  (q) => ({
+    emit: (build: () => InspectorEvent) => {
+      try {
+        Q.offerUnsafe(q, build());
+      } catch {
+        console.warn("linkstr inspector emission failed");
+      }
+    },
+    events: Stream.fromQueue(q),
+  }),
+);
 export class Inspector extends Context.Service<Inspector, InspectorService>()(
   "linkstr/Inspector",
 ) {
   static readonly live: Layer.Layer<Inspector> = Layer.effect(
     Inspector,
-    Effect.map(
-      acquireStreamQueue(Queue.sliding<InspectorEvent, Cause.Done>(1024)),
-      (q) => ({
-        emit: (build) => {
-          try {
-            Queue.offerUnsafe(q, build());
-          } catch {
-            console.warn("linkstr inspector emission failed");
-          }
-        },
-        events: Stream.fromQueue(q),
-      }),
-    ),
+    makeIns,
   );
   static readonly disabled: Layer.Layer<Inspector> = Layer.succeed(
     Inspector,
     noop,
   );
-  static readonly orNoop: Effect.Effect<InspectorService> = Effect.map(
-    Effect.serviceOption(Inspector),
-    Option.getOrElse(() => noop),
+  static readonly orNoop: E.Effect<InspectorService> = E.map(
+    E.serviceOption(Inspector),
+    O.getOrElse(() => noop),
   );
 }
-const decorateTransport = <I, Sv>(
-  transport: Layer.Layer<NostrTransport>,
+const decorate = <I, Sv>(
+  tr: NTr,
   svc: Context.Service<I, Sv>,
-  wrap: (inner: NostrTransportService, s: Sv) => NostrTransportService,
-): Layer.Layer<NostrTransport> =>
+  wrap: (i: NostrTransportService, s: Sv) => NostrTransportService,
+): NTr =>
   Layer.effect(
     NostrTransport,
-    Effect.map(
-      Effect.all([NostrTransport, Effect.serviceOption(svc)]),
-      ([inner, opt]) =>
-        Option.match(opt, {
-          onNone: () => inner,
-          onSome: (s) => wrap(inner, s),
-        }),
+    E.map(E.all([NostrTransport, E.serviceOption(svc)]), ([i, o]) =>
+      O.isSome(o) ? wrap(i, o.value) : i,
     ),
-  ).pipe(Layer.provide(transport));
-export const inspectTransport = (transport: Layer.Layer<NostrTransport>) =>
-  decorateTransport(transport, Inspector, (inner, ins) => {
-    const sync = (fn: () => InspectorEvent) => Effect.sync(() => ins.emit(fn));
-    const ended = (relay: D.RelayUrl, detail: string | null) =>
-      sync(
+  ).pipe(Layer.provide(tr));
+const wrapIns = (
+  inner: NostrTransportService,
+  ins: InspectorService,
+): NostrTransportService => {
+  const sync = (fn: () => InspectorEvent) => E.sync(() => ins.emit(fn));
+  const ended = (relay: RUrl, detail: string | null) =>
+    sync(() => new WireSubscriptionEnded({ relay, detail }, dc));
+  const fetched = (
+    relay: RUrl,
+    filter: Filter,
+    events: ReadonlyArray<NTEv>,
+    detail: string | null,
+  ) => sync(() => new WireFetched({ relay, filter, events, detail }, dc));
+  const resent =
+    (relay: RUrl, filters: ReadonlyArray<Filter>, next?: () => void) => () => {
+      ins.emit(
         () =>
-          new WireSubscriptionEnded({ relay, detail }, { disableChecks: true }),
+          new WireRequestResent({ relay, filters }, { disableChecks: true }),
       );
-    const resent =
-      (relay: D.RelayUrl, filters: ReadonlyArray<Filter>, next?: () => void) =>
-      () => {
-        ins.emit(
-          () =>
-            new WireRequestResent({ relay, filters }, { disableChecks: true }),
-        );
-        next?.();
-      };
-    return {
-      publish: (rs, ev) =>
-        inner
-          .publish(rs, ev)
-          .pipe(
-            Effect.tap((results) =>
-              sync(() =>
-                ev instanceof SignedWrapEvent
-                  ? new WirePublished(
-                      { wrapId: ev.id, wrap: ev, results },
-                      { disableChecks: true },
-                    )
-                  : new WirePlainPublished(
-                      { eventId: ev.id, kind: ev.kind, event: ev, results },
-                      { disableChecks: true },
-                    ),
+      next?.();
+    };
+  return {
+    ...inner,
+    publish: (rs, ev) =>
+      E.tap(inner.publish(rs, ev), (results) =>
+        sync(() =>
+          ev instanceof SignedWrapEvent
+            ? new WirePublished({ wrapId: ev.id, wrap: ev, results }, dc)
+            : new WirePlainPublished(
+                { eventId: ev.id, kind: ev.kind, event: ev, results },
+                dc,
               ),
-            ),
-          ),
-      subscribe: (relay, filters, onEvent, o) =>
-        Effect.suspend(() => {
+        ),
+      ),
+    subscribe: (relay, filters, onEv, o) =>
+      E.suspend(() => {
+        ins.emit(
+          () => new WireSubscribed({ relay, filters }, { disableChecks: true }),
+        );
+        const onEvent = (event: NTEv) => {
           ins.emit(
             () =>
-              new WireSubscribed({ relay, filters }, { disableChecks: true }),
+              new WireEventReceived({ relay, event }, { disableChecks: true }),
           );
-          return inner.subscribe(
-            relay,
-            filters,
-            (event) => {
-              ins.emit(
-                () =>
-                  new WireEventReceived(
-                    { relay, event },
-                    { disableChecks: true },
-                  ),
-              );
-              onEvent(event);
-            },
-            {
-              ...o,
-              onRequestResent: resent(relay, filters, o?.onRequestResent),
-            },
-          );
-        }).pipe(
-          Effect.tap((d) => ended(relay, d)),
-          Effect.tapError((e) => ended(relay, e.detail)),
+          onEv(event);
+        };
+        return inner.subscribe(relay, filters, onEvent, {
+          ...o,
+          onRequestResent: resent(relay, filters, o?.onRequestResent),
+        });
+      }).pipe(
+        E.tap((d) => ended(relay, d)),
+        E.tapError((e) => ended(relay, e.detail)),
+      ),
+    fetch: (relay, filter, o) =>
+      inner
+        .fetch(relay, filter, {
+          ...o,
+          onRequestResent: resent(relay, [filter], o?.onRequestResent),
+        })
+        .pipe(
+          E.tap((evs) => fetched(relay, filter, evs, null)),
+          E.tapError((e) => fetched(relay, filter, [], e.detail)),
         ),
-      fetch: (relay, filter, o) =>
-        inner
-          .fetch(relay, filter, {
-            ...o,
-            onRequestResent: resent(relay, [filter], o?.onRequestResent),
-          })
-          .pipe(
-            Effect.tap((events) =>
-              sync(
-                () =>
-                  new WireFetched(
-                    { relay, filter, events, detail: null },
-                    { disableChecks: true },
-                  ),
-              ),
-            ),
-            Effect.tapError((e) =>
-              sync(
-                () =>
-                  new WireFetched(
-                    { relay, filter, events: [], detail: e.detail },
-                    { disableChecks: true },
-                  ),
-              ),
-            ),
-          ),
-      ...(inner.connect === undefined ? {} : { connect: inner.connect }),
-    };
-  });
+  };
+};
+export const inspectTransport = (transport: NTr) =>
+  decorate(transport, Inspector, wrapIns);
 
 // --- RelayHealth ---
 export const RelayConnectionState = S.Literals([
@@ -281,16 +252,13 @@ export class RelayHealthState extends S.Class<RelayHealthState>(
   lastErrorAt: S.NullOr(D.UnixSeconds),
   lastPublish: S.NullOr(RelayPublishOutcome),
 }) {}
-export type RelayHealthSnapshot = ReadonlyMap<D.RelayUrl, RelayHealthState>;
+export type RelayHealthSnapshot = ReadonlyMap<RUrl, RelayHealthState>;
 export interface RelayHealthService {
-  readonly current: Effect.Effect<RelayHealthSnapshot>;
+  readonly current: E.Effect<RelayHealthSnapshot>;
   readonly changes: Stream.Stream<RelayHealthSnapshot>;
-  readonly reportSubscribing: (relay: D.RelayUrl) => void;
-  readonly reportSeen: (relay: D.RelayUrl) => void;
-  readonly reportUnreachable: (
-    relay: D.RelayUrl,
-    detail: string | null,
-  ) => void;
+  readonly reportSubscribing: (relay: RUrl) => void;
+  readonly reportSeen: (relay: RUrl) => void;
+  readonly reportUnreachable: (relay: RUrl, detail: string | null) => void;
   readonly reportPublishResult: (result: D.RelayPublishResult) => void;
 }
 const blank = new RelayHealthState({
@@ -302,108 +270,85 @@ const blank = new RelayHealthState({
 });
 const nowSec = () =>
   D.UnixSeconds.make(Math.max(1, Math.floor(Date.now() / 1000)));
+const makeHealth = E.map(SR.make<RelayHealthSnapshot>(new Map()), (ref) => {
+  const patch = (
+    r: RUrl,
+    fn: (c: RelayHealthState) => Partial<RelayHealthState> | null,
+  ) =>
+    E.runSync(
+      E.flatMap(SR.get(ref), (snap) => {
+        const c = snap.get(r) ?? blank;
+        const d = fn(c);
+        const next = d === null ? c : new RelayHealthState({ ...c, ...d });
+        return snap.has(r) && Equal.equals(c, next)
+          ? E.void
+          : SR.set(ref, new Map(snap).set(r, next));
+      }),
+    );
+  return {
+    current: SR.get(ref),
+    changes: SR.changes(ref),
+    reportSubscribing: (r: RUrl) =>
+      patch(r, (c) =>
+        c.state === "connected" ? null : { state: "connecting" },
+      ),
+    reportSeen: (r: RUrl) =>
+      patch(r, () => ({
+        state: "connected",
+        detail: null,
+        lastSeenAt: nowSec(),
+      })),
+    reportUnreachable: (r: RUrl, detail: string | null) =>
+      patch(r, () => ({ state: "unreachable", detail, lastErrorAt: nowSec() })),
+    reportPublishResult: (res: D.RelayPublishResult) =>
+      patch(res.relay, () => {
+        const at = nowSec();
+        const lastPublish = new RelayPublishOutcome({
+          at,
+          accepted: res.accepted,
+          detail: res.detail,
+        });
+        return res.accepted
+          ? { state: "connected", detail: null, lastSeenAt: at, lastPublish }
+          : { lastErrorAt: at, lastPublish };
+      }),
+  };
+});
 export class RelayHealth extends Context.Service<
   RelayHealth,
   RelayHealthService
 >()("linkstr/RelayHealth") {
   static readonly live: Layer.Layer<RelayHealth> = Layer.effect(
     RelayHealth,
-    Effect.map(SubscriptionRef.make<RelayHealthSnapshot>(new Map()), (ref) => {
-      const patch = (
-        relay: D.RelayUrl,
-        fn: (c: RelayHealthState) => Partial<RelayHealthState> | null,
-      ) =>
-        Effect.runSync(
-          Effect.flatMap(SubscriptionRef.get(ref), (snap) => {
-            const c = snap.get(relay) ?? blank;
-            const delta = fn(c);
-            const next =
-              delta === null ? c : new RelayHealthState({ ...c, ...delta });
-            return snap.has(relay) && Equal.equals(c, next)
-              ? Effect.void
-              : SubscriptionRef.set(ref, new Map(snap).set(relay, next));
-          }),
-        );
-      return {
-        current: SubscriptionRef.get(ref),
-        changes: SubscriptionRef.changes(ref),
-        reportSubscribing: (r) =>
-          patch(r, (c) =>
-            c.state === "connected" ? null : { state: "connecting" },
-          ),
-        reportSeen: (r) =>
-          patch(r, () => ({
-            state: "connected",
-            detail: null,
-            lastSeenAt: nowSec(),
-          })),
-        reportUnreachable: (r, detail) =>
-          patch(r, () => ({
-            state: "unreachable",
-            detail,
-            lastErrorAt: nowSec(),
-          })),
-        reportPublishResult: (res) =>
-          patch(res.relay, () => {
-            const at = nowSec();
-            const lastPublish = new RelayPublishOutcome({
-              at,
-              accepted: res.accepted,
-              detail: res.detail,
-            });
-            return res.accepted
-              ? {
-                  state: "connected",
-                  detail: null,
-                  lastSeenAt: at,
-                  lastPublish,
-                }
-              : { lastErrorAt: at, lastPublish };
-          }),
-      };
-    }),
+    makeHealth,
   );
 }
-export const observeTransport = (transport: Layer.Layer<NostrTransport>) =>
-  decorateTransport(transport, RelayHealth, (inner, h) => ({
-    publish: (rs, ev) =>
-      inner.publish(rs, ev).pipe(
-        Effect.tap((res) =>
-          Effect.sync(() => {
-            for (const r of res) h.reportPublishResult(r);
-          }),
-        ),
-      ),
-    subscribe: (relay, filters, onEvent, o) =>
-      Effect.suspend(() => {
-        h.reportSubscribing(relay);
-        return inner.subscribe(
-          relay,
-          filters,
-          (e) => {
-            h.reportSeen(relay);
-            onEvent(e);
-          },
-          {
-            ...o,
-            onEose: () => {
-              h.reportSeen(relay);
-              o?.onEose?.();
-            },
-          },
-        );
-      }).pipe(
-        Effect.tap((r) => Effect.sync(() => h.reportUnreachable(relay, r))),
-        Effect.tapError((e) =>
-          Effect.sync(() => h.reportUnreachable(relay, e.detail)),
-        ),
-      ),
-    fetch: (relay, filter, o) =>
-      inner.fetch(relay, filter, o).pipe(
-        Effect.tap(() => Effect.sync(() => h.reportSeen(relay))),
-        Effect.tapError((e) =>
-          Effect.sync(() => h.reportUnreachable(relay, e.detail)),
-        ),
-      ),
-    ...(inner.connect === undefined ? {} : { connect: inner.connect }),
-  }));
+const wrapObs = (
+  inner: NostrTransportService,
+  h: RelayHealthService,
+): NostrTransportService => ({
+  ...inner,
+  publish: (rs, ev) =>
+    E.tap(inner.publish(rs, ev), (res) =>
+      E.sync(() => res.forEach(h.reportPublishResult)),
+    ),
+  subscribe: (r, fs, onEv, o) =>
+    E.suspend(() => {
+      h.reportSubscribing(r);
+      const onEose = () => (h.reportSeen(r), o?.onEose?.());
+      return inner.subscribe(r, fs, (e) => (h.reportSeen(r), onEv(e)), {
+        ...o,
+        onEose,
+      });
+    }).pipe(
+      E.tap((d) => E.sync(() => h.reportUnreachable(r, d))),
+      E.tapError((e) => E.sync(() => h.reportUnreachable(r, e.detail))),
+    ),
+  fetch: (r, f, o) =>
+    inner.fetch(r, f, o).pipe(
+      E.tap(() => E.sync(() => h.reportSeen(r))),
+      E.tapError((e) => E.sync(() => h.reportUnreachable(r, e.detail))),
+    ),
+});
+export const observeTransport = (transport: NTr) =>
+  decorate(transport, RelayHealth, wrapObs);

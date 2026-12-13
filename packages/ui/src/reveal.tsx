@@ -12,25 +12,17 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import {
-  useLastShown,
-  type RevealProps,
-  type RevealSunk,
-} from "./reveal-props";
+import { useLastShown, type RevealProps, type RevealSunk } from "./styles";
 import { duration, enterScale, space } from "./tokens";
 
 const TIMING_FAST = {
   duration: duration.fast,
   easing: Easing.out(Easing.quad),
 };
-const TIMING_Y = {
-  duration: duration.base,
-  easing: Easing.out(Easing.cubic),
-};
+const TIMING_Y = { duration: duration.base, easing: Easing.out(Easing.cubic) };
 
-export function Reveal({ sunk, ...props }: RevealProps) {
-  return sunk ? <Sinking {...props} sunk={sunk} /> : <Resizing {...props} />;
-}
+export const Reveal = ({ sunk, ...props }: RevealProps) =>
+  sunk ? <Sinking {...props} sunk={sunk} /> : <Resizing {...props} />;
 
 function Sinking({
   shown,
@@ -50,7 +42,7 @@ function Sinking({
   }, [progress, shown]);
   useAnimatedReaction(
     () => height.get() * (1 - progress.get()),
-    (hidden) => sunk.set(hidden),
+    (h) => sunk.set(h),
   );
   useEffect(() => () => sunk.set(0), [sunk]);
   const style = useAnimatedStyle(() => ({ opacity: progress.get() }));
@@ -97,9 +89,13 @@ function Resizing({
     );
   }, [axis, openProgress, progress, shown, synced]);
 
+  const ext = () => {
+    "worklet";
+    return synced.get() && openProgress ? openProgress.get() : -1;
+  };
   const style = useAnimatedStyle((): ViewStyle => {
-    const external = synced.get() && openProgress ? openProgress.get() : -1;
-    const p = external >= 0 ? external : progress.get();
+    const e = ext();
+    const p = e >= 0 ? e : progress.get();
     const visible: ViewStyle = {
       opacity: p,
       transform:
@@ -116,9 +112,8 @@ function Resizing({
 
   const measure = ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
     width.set(layout.width);
-    const external = synced.get() && openProgress ? openProgress.get() : -1;
     const smooth =
-      pinned && shown && axis === "y" && height.get() > 0 && external < 0;
+      pinned && shown && axis === "y" && height.get() > 0 && ext() < 0;
     height.set(smooth ? withTiming(layout.height, TIMING_Y) : layout.height);
     if (!pinned) setPinned(true);
   };

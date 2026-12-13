@@ -1,4 +1,4 @@
-import { Option, Schema as S } from "effect";
+import { Option as O, Schema as S } from "effect";
 import { nip19 } from "nostr-tools";
 import {
   isValidSecp256k1SecretKey,
@@ -66,14 +66,15 @@ export const isClientId = S.is(ClientId);
 const isRelayUrl = (v: string): boolean => {
   try {
     const u = new URL(v);
+    const ws =
+      u.protocol === "ws:" &&
+      ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
     return (
-      (u.protocol === "wss:" ||
-        (u.protocol === "ws:" &&
-          ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname))) &&
+      (u.protocol === "wss:" || ws) &&
       u.hostname.length > 0 &&
-      u.username === "" &&
-      u.password === "" &&
-      u.hash === ""
+      !u.username &&
+      !u.password &&
+      !u.hash
     );
   } catch {
     return false;
@@ -98,17 +99,17 @@ export const NostrSecretKey = S.Uint8Array.check(
   }),
 ).pipe(S.brand("NostrSecretKey"));
 export type NostrSecretKey = typeof NostrSecretKey.Type;
+const relayDetail = { relay: RelayUrl, detail: S.NullOr(S.String) } as const;
 export class RelayPublishResult extends S.Class<RelayPublishResult>(
   "RelayPublishResult",
-)({ relay: RelayUrl, accepted: S.Boolean, detail: S.NullOr(S.String) }) {}
+)({ ...relayDetail, accepted: S.Boolean }) {}
 export class RelayUnreachable extends S.TaggedError<RelayUnreachable>()(
   "RelayUnreachable",
-  { relay: RelayUrl, detail: S.NullOr(S.String) },
+  relayDetail,
 ) {}
-export class RelayRejection extends S.Class<RelayRejection>("RelayRejection")({
-  relay: RelayUrl,
-  detail: S.NullOr(S.String),
-}) {}
+export class RelayRejection extends S.Class<RelayRejection>("RelayRejection")(
+  relayDetail,
+) {}
 export class WrapDelivery extends S.Class<WrapDelivery>("WrapDelivery")({
   wrapId: WrapId,
   acceptedBy: S.Array(RelayUrl),
@@ -118,7 +119,7 @@ export class WrapDelivery extends S.Class<WrapDelivery>("WrapDelivery")({
     return this.acceptedBy.length > 0;
   }
 }
-const plainReceiptFields = {
+const plainReceipt = {
   eventId: EventId,
   kind: S.Int,
   sentAt: UnixSeconds,
@@ -126,7 +127,7 @@ const plainReceiptFields = {
 };
 export class PlainEventReceipt extends S.Class<PlainEventReceipt>(
   "PlainEventReceipt",
-)(plainReceiptFields) {
+)(plainReceipt) {
   get accepted(): boolean {
     return this.results.some((r) => r.accepted);
   }
@@ -138,7 +139,7 @@ const single = {
   recipientCopy: WrapDelivery,
 };
 const peer = { ...single, selfCopy: WrapDelivery };
-const failuresField = { failures: S.Array(RelayRejection) };
+const failures = { failures: S.Array(RelayRejection) };
 export class NoRelayReachable extends S.TaggedError<NoRelayReachable>()(
   "NoRelayReachable",
   peer,
@@ -153,15 +154,15 @@ export class WrapNotDelivered extends S.TaggedError<WrapNotDelivered>()(
 ) {}
 export class NoRelayAcceptedEvent extends S.TaggedError<NoRelayAcceptedEvent>()(
   "NoRelayAcceptedEvent",
-  plainReceiptFields,
+  plainReceipt,
 ) {}
 export class AllRelaysUnreachable extends S.TaggedError<AllRelaysUnreachable>()(
   "AllRelaysUnreachable",
-  failuresField,
+  failures,
 ) {}
 export class SomeRelaysUnanswered extends S.TaggedError<SomeRelaysUnanswered>()(
   "SomeRelaysUnanswered",
-  failuresField,
+  failures,
 ) {}
 export class NoReadRelaysConfigured extends S.TaggedError<NoReadRelaysConfigured>()(
   "NoReadRelaysConfigured",
@@ -169,25 +170,26 @@ export class NoReadRelaysConfigured extends S.TaggedError<NoReadRelaysConfigured
 ) {}
 
 // --- Identity & NIP-19 codecs ---
-const decodeSk = S.decodeUnknownOption(NostrSecretKey);
-const decodePk = S.decodeUnknownOption(Pubkey);
-const isRelay = S.is(RelayUrl);
-export const decodeNsec = (v: string): NostrSecretKey | null => {
+const [decodeSk, decodePk, isRelay] = [
+  S.decodeUnknownOption(NostrSecretKey),
+  S.decodeUnknownOption(Pubkey),
+  S.is(RelayUrl),
+];
+const tryNip19 = (v: string) => {
   try {
-    const d = nip19.decode(v);
-    return d.type === "nsec" ? Option.getOrNull(decodeSk(d.data)) : null;
+    return nip19.decode(v);
   } catch {
     return null;
   }
 };
+export const decodeNsec = (v: string): NostrSecretKey | null => {
+  const d = tryNip19(v);
+  return d?.type === "nsec" ? O.getOrNull(decodeSk(d.data)) : null;
+};
 export const encodeNsec = (sk: NostrSecretKey): string => nip19.nsecEncode(sk);
 export const decodeNpub: (v: string) => Pubkey | null = memo((v) => {
-  try {
-    const d = nip19.decode(v);
-    return d.type === "npub" ? Option.getOrNull(decodePk(d.data)) : null;
-  } catch {
-    return null;
-  }
+  const d = tryNip19(v);
+  return d?.type === "npub" ? O.getOrNull(decodePk(d.data)) : null;
 }, 10_000);
 export const encodeNpub = (pk: Pubkey): string => nip19.npubEncode(pk);
 export const derivePubkey = (sk: NostrSecretKey): Pubkey =>
@@ -197,7 +199,7 @@ export const deriveConversationKey = (
   pk: Pubkey,
 ): Uint8Array => nip44ConversationKey(sk, pk);
 export const parsePubkey = (v: string): Pubkey | null =>
-  decodeNpub(v) ?? Option.getOrNull(decodePk(v.toLowerCase()));
+  decodeNpub(v) ?? O.getOrNull(decodePk(v.toLowerCase()));
 export const identityFromNsec = (
   v: string,
 ): { secretKey: NostrSecretKey; pubkey: Pubkey } | null => {
@@ -207,20 +209,16 @@ export const identityFromNsec = (
 export const decodeNprofile = (
   v: string,
 ): { pubkey: Pubkey; relays: ReadonlyArray<RelayUrl> } | null => {
-  try {
-    const d = nip19.decode(v.trim());
-    if (d.type !== "nprofile") return null;
-    const pubkey = Option.getOrNull(decodePk(d.data.pubkey));
-    if (pubkey === null) return null;
-    return {
-      pubkey,
-      relays: [
-        ...new Set((d.data.relays ?? []).map((r) => r.trim()).filter(isRelay)),
-      ],
-    };
-  } catch {
-    return null;
-  }
+  const d = tryNip19(v.trim());
+  const pubkey =
+    d?.type === "nprofile" ? O.getOrNull(decodePk(d.data.pubkey)) : null;
+  if (d?.type !== "nprofile" || !pubkey) return null;
+  return {
+    pubkey,
+    relays: [
+      ...new Set((d.data.relays ?? []).map((r) => r.trim()).filter(isRelay)),
+    ],
+  };
 };
 export const decodeNprofilePubkey = (v: string): Pubkey | null =>
   decodeNprofile(v)?.pubkey ?? null;

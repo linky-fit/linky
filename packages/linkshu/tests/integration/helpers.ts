@@ -28,9 +28,7 @@ export const fundProofs = async (
     amt,
     await w.createMintQuoteBolt11(amt),
     undefined,
-    {
-      type: "random",
-    },
+    { type: "random" },
   );
 };
 export const tokenOf = (proofs: C.Proof[], mint: S.MintUrl = mintUrl) =>
@@ -77,9 +75,11 @@ export const pendingOperations = (
     ),
   );
 export const durableStorage = () => {
-  const kv = S.makeInMemoryKeyValueStore();
-  const proofs = S.makeInMemoryProofStore();
-  const operations = S.makeInMemoryOperationStore();
+  const [kv, proofs, operations] = [
+    S.makeInMemoryKeyValueStore(),
+    S.makeInMemoryProofStore(),
+    S.makeInMemoryOperationStore(),
+  ];
   return {
     kv,
     proofs,
@@ -91,13 +91,27 @@ export const durableStorage = () => {
     },
   };
 };
+export const rcv = (text: string) =>
+  Effect.flatMap(S.Receive, (r) => r.receive(new S.ReceiveDraft({ text })));
+export const snd = (
+  amount: number,
+  produceAs: "issued" | "pending" = "issued",
+  lockTo?: ReturnType<typeof S.parseP2pkPubkey>,
+) =>
+  Effect.flatMap(S.Send, (s) =>
+    s.send(
+      new S.SendDraft({
+        mint: mintUrl,
+        amount: S.Amount.make(amount),
+        produceAs,
+        ...(lockTo ? { lockTo } : {}),
+      }),
+    ),
+  );
 export const receiveOnce = (seed: S.Bip39Seed, text: string) =>
   S.runLinkshu(
     { bip39Seed: seed },
     Effect.gen(function* () {
-      const receipt = yield* (yield* S.Receive).receive(
-        new S.ReceiveDraft({ text }),
-      );
-      return { receipt, proofs: yield* allProofs };
+      return { receipt: yield* rcv(text), proofs: yield* allProofs };
     }),
   );

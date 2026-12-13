@@ -10,27 +10,20 @@ export interface LightningAddressParts {
 export const splitLightningAddress = (
   value: string,
 ): LightningAddressParts | null => {
-  const trimmed = value.trim();
-  const atIndex = trimmed.lastIndexOf("@");
-  if (atIndex <= 0 || atIndex === trimmed.length - 1) return null;
-  return {
-    user: trimmed.slice(0, atIndex),
-    domain: trimmed.slice(atIndex + 1),
-  };
+  const t = value.trim();
+  const i = t.lastIndexOf("@");
+  return i <= 0 || i === t.length - 1
+    ? null
+    : { user: t.slice(0, i), domain: t.slice(i + 1) };
 };
-const LIGHTNING_ADDRESS_PATTERN = /^[^@\s/:]+@[^@\s/:?#\\%]+\.[^@\s/:?#\\%]+$/;
-export const isLightningAddress = (value: string): boolean => {
-  return LIGHTNING_ADDRESS_PATTERN.test(stripLightningPrefix(value));
-};
+const PATTERN = /^[^@\s/:]+@[^@\s/:?#\\%]+\.[^@\s/:?#\\%]+$/;
+export const isLightningAddress = (value: string): boolean =>
+  PATTERN.test(stripLightningPrefix(value));
 export const getLightningAddressRequestUrl = (
   lightningAddress: string,
 ): string => {
-  // LUD-16 usernames are lowercase-only and domains are case-insensitive;
-  // servers reject mixed-case addresses (e.g. `Plex@21m.lol`) as not found.
+  // LUD-16 usernames are lowercase-only; servers reject mixed-case addresses.
   const parts = splitLightningAddress(stripLightningPrefix(lightningAddress));
   if (!parts) throw new Error("Invalid lightning address");
-  const user = parts.user.toLowerCase();
-  const domain = parts.domain.toLowerCase();
-  // LNURL-pay well-known endpoint for lightning address.
-  return `https://${domain}/.well-known/lnurlp/${encodeURIComponent(user)}`;
+  return `https://${parts.domain.toLowerCase()}/.well-known/lnurlp/${encodeURIComponent(parts.user.toLowerCase())}`;
 };

@@ -1,4 +1,9 @@
-import assert from "node:assert/strict";
+function assert(ok: unknown, msg?: string): asserts ok {
+  if (!ok) throw new Error(msg ?? "Assertion failed");
+}
+const eq = (a: unknown, b: unknown) => {
+  if (a !== b) throw new Error(`Expected ${String(a)} === ${String(b)}`);
+};
 import { Effect, Result } from "effect";
 import * as linkshu from "@linky-fit/linkshu";
 import { getLightningAddressRequestUrl } from "@linky-fit/linkshu/lightning-address";
@@ -10,7 +15,7 @@ import * as signer from "@linky-fit/linkauth/signer";
 import { finalizeEvent, generateSecretKey } from "nostr-tools/pure";
 
 const AUD = "https://shop.example";
-const RELAYS = ["wss://relay.example"];
+const RELAYS = ["wss://relay.example"] as const;
 
 async function checkLinkauth() {
   const [nonce, rxKey, key] = [
@@ -80,7 +85,7 @@ async function checkLinkauth() {
   });
   const link = linkstr.parseNostrConnectUri(nip46.uri);
   assert(link !== null && linkstr.linkauthAudience(link) === AUD);
-  assert.equal(auth.normalizeAudience(`${AUD}/path`), AUD);
+  eq(auth.normalizeAudience(`${AUD}/path`), AUD);
   assert(
     signer.isCanonicalAuthTemplate(
       auth.authTemplate({ audience: AUD, nonce }),
@@ -102,9 +107,9 @@ export async function checkConsumer() {
   await linkshu.runLinkshu(
     { bip39Seed },
     Effect.gen(function* () {
-      assert.equal((yield* (yield* linkshu.Tokens).balances).total, 0);
+      eq((yield* (yield* linkshu.Tokens).balances).total, 0);
       const noMint: ReturnType<typeof linkshu.planSendMint> = null;
-      assert.equal(linkshu.planSendMint({ balances: [], amount: 1 }), noMint);
+      eq(linkshu.planSendMint({ balances: [], amount: 1 }), noMint);
       const r = yield* Effect.result(
         (yield* linkshu.Receive).receive(
           new linkshu.ReceiveDraft({ text: "bad" }),
@@ -113,14 +118,14 @@ export async function checkConsumer() {
       assert(Result.isFailure(r) && r.failure._tag === "TokenParseFailed");
     }),
   );
-  assert.equal(
+  eq(
     getLightningAddressRequestUrl("Dave@example.com"),
     "https://example.com/.well-known/lnurlp/dave",
   );
   const pk = linkstr.derivePubkey(
     linkstr.NostrSecretKey.make(crypto.getRandomValues(new Uint8Array(32))),
   );
-  assert.equal(linkstr.decodeNpub(linkstr.encodeNpub(pk)), pk);
+  eq(linkstr.decodeNpub(linkstr.encodeNpub(pk)), pk);
   await checkLinkauth();
   console.log("Packed packages passed");
 }

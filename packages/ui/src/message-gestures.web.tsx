@@ -1,16 +1,15 @@
 import { View } from "tamagui";
-import type { MessageGesturesProps } from "./message-gestures-props";
+import type { MessageGesturesProps } from "./styles";
 
 // Swipe-to-reply is disabled in the browser so text selection and scrolling stay unobstructed.
-export function MessageGestures({
+export const MessageGestures = ({
   onLongPress,
   children,
-}: MessageGesturesProps) {
-  return children({
+}: MessageGesturesProps) =>
+  children({
     renderBubble: (content) => (
       <View position="relative" maxWidth="100%" onLongPress={onLongPress}>
         {content}
       </View>
     ),
   });
-}

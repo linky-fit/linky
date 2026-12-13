@@ -1,17 +1,32 @@
-export * from "./inMemoryShardDb";
-export { appOwnerFromMnemonic, laneOwnerFromMnemonic } from "./owner";
-export * from "./scope";
-export { ShardDbError } from "./ShardDb";
+export {
+  appOwnerFromMnemonic,
+  appScope,
+  forgottenIndexes,
+  keepNewest,
+  laneOwnerFromMnemonic,
+  makeInMemoryShardDb,
+  ShardDbError,
+  shardScope,
+  visibleIndexes,
+} from "./db";
 export type {
+  AppScope,
   Columns,
   CopiesWhereOptions,
   DbSchema,
+  ForgetPolicy,
+  InMemoryShardDb,
   Mutation,
   OwnerUsage,
   Patch,
+  RotationRule,
   Row,
+  ScopeDefinition,
+  ScopeRegistry,
   ShardDb,
+  ShardScope,
   SystemColumns,
+  TableColumns,
   WriteRow,
-} from "./ShardDb";
+} from "./db";
 export * from "./shardStore";

@@ -2,27 +2,11 @@ import * as C from "@cashu/cashu-ts";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { Deferred, Effect, Fiber, Layer, ManagedRuntime, Result } from "effect";
 import * as S from "../../src";
-import { FEE_PROBE_CACHE_KEY_PREFIX } from "../../src/feeProbe/FeeProbe";
+import { FEE_PROBE_CACHE_KEY_PREFIX } from "../../src/internal/core";
 import * as H from "../../src/testing/harness";
 import * as T from "./helpers";
 
-const rcv = (text: string) =>
-  Effect.flatMap(S.Receive, (r) => r.receive(new S.ReceiveDraft({ text })));
-const snd = (
-  amount: number,
-  produceAs: "issued" | "pending" = "issued",
-  lockTo?: ReturnType<typeof S.parseP2pkPubkey>,
-) =>
-  Effect.flatMap(S.Send, (s) =>
-    s.send(
-      new S.SendDraft({
-        mint: T.mintUrl,
-        amount: S.Amount.make(amount),
-        produceAs,
-        ...(lockTo ? { lockTo } : {}),
-      }),
-    ),
-  );
+const { rcv, snd } = T;
 const runW = <A, E>(
   p: Effect.Effect<A, E, S.LinkshuServices>,
   cfg: Partial<Parameters<typeof S.runLinkshu>[0]> = {},
