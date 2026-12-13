@@ -1,230 +1,150 @@
-import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
-import {
-  relayDotState,
-  useRelayHealth,
-} from "@linky-fit/linky-core/react/settings/useRelayHealth";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import {
-  newRelayUrlAtom,
-  nostrRelayUrlsAtom,
-  pendingRelayDeleteUrlAtom,
-  recommendedRelaysAtom,
-  relayCommandsAtom,
-} from "@linky-fit/linky-core/state/messages/relays";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import * as Health from "@linky-fit/linky-core/react/settings/useRelayHealth";
+import * as Relays from "@linky-fit/linky-core/state/messages/relays";
 import { connectionStatus } from "@linky-fit/linky-core/utils/connectionStatus";
 import { formatTimeAgo } from "@linky-fit/linky-core/utils/formatting";
 import { makeNostrRelays } from "@linky-fit/linky-core/utils/nostrRelays";
-import {
-  Button,
-  EmptyState,
-  Form,
-  IconButton,
-  ListRow,
-  LoadingState,
-  Notice,
-  Pill,
-  Stack,
-  StatusDot,
-  SubmitButton,
-  Text,
-  TextField,
-} from "@linky-fit/ui";
-import { useCallback, useMemo } from "react";
-import { Redirect } from "expo-router";
-import { AppScreen } from "../navigation/AppScreen";
-import { useNavigate, useRoute, useRouteItem } from "../navigation/navigate";
-import { routePath, upOf } from "../navigation/routes";
-import { useGoneAfterFound } from "./useGoneAfterFound";
+import { useMemo } from "react";
+import * as S from "./shared";
 
-/** Whether a relay is one linky.fit recommends, which every device keeps. */
-const useIsRecommendedRelay = () => {
-  const { config } = useAtomValue(platformAtom);
-  const recommended = useAtomValue(recommendedRelaysAtom);
-  const relays = useMemo(
+const { Button, EmptyState, ListRow, Notice, Pill, Stack, Text } = S.UI;
+const { useAtom, useAtomValue } = S.LReact;
+
+const useIsRec = () => {
+  const { config } = useAtomValue(S.platformAtom);
+  const rec = useAtomValue(Relays.recommendedRelaysAtom);
+  const nr = useMemo(
     () => makeNostrRelays(config.nostrRelays),
     [config.nostrRelays],
   );
-  return useCallback(
-    (url: string) => relays.isRecommendedNostrRelay(url, recommended),
-    [recommended, relays],
-  );
+  return (url: string) => nr.isRecommendedNostrRelay(url, rec);
 };
 
-/** The identity's Nostr relays, each with what its traffic says of it. */
 export function NostrRelaysScreen() {
-  const { t } = useTranslation();
-  const { push } = useNavigate();
-  const relayUrls = useAtomValue(nostrRelayUrlsAtom);
-  const health = useRelayHealth();
-  const isRecommended = useIsRecommendedRelay();
+  const { t } = S.useTranslation();
+  const { push } = S.useNavigate();
+  const urls = useAtomValue(Relays.nostrRelayUrlsAtom);
+  const health = Health.useRelayHealth();
+  const isRec = useIsRec();
+  const add = S.addBtn(t("addRelay"), "nostr-relay-add", () =>
+    push({ kind: "nostrRelayNew" }),
+  );
   return (
-    <AppScreen
-      route={{ kind: "nostrRelays" }}
-      trailing={
-        <IconButton
-          icon="Plus"
-          size="sm"
-          variant="ghost"
-          accessibilityLabel={t("addRelay")}
-          testID="nostr-relay-add"
-          onPress={() => push({ kind: "nostrRelayNew" })}
-        />
-      }
-    >
-      {relayUrls.length === 0 ? (
+    <S.AppScreen route={{ kind: "nostrRelays" }} trailing={add}>
+      {urls.length === 0 ? (
         <EmptyState title={t("nostrRelaysEmpty")} />
       ) : (
         <Stack gap="$none" testID="nostr-relay-list">
-          {relayUrls.map((url) => {
-            const relay = health.get(url);
-            const state = relayDotState(relay);
-            const detail = relay?.state === "unreachable" ? relay.detail : null;
-            const label = isRecommended(url) ? t("relayRecommended") : null;
+          {urls.map((url) => {
+            const r = health.get(url);
+            const st = connectionStatus[Health.relayDotState(r)];
+            const det = r?.state === "unreachable" ? r.detail : null;
+            const lbl = isRec(url) ? t("relayRecommended") : null;
+            const desc =
+              lbl || det ? (
+                <Stack gap="$xxs">
+                  {lbl ? <Pill size="sm" label={lbl} /> : null}
+                  {det ? (
+                    <Text variant="caption" color="$colorMuted">
+                      {det}
+                    </Text>
+                  ) : null}
+                </Stack>
+              ) : undefined;
+            const go = () => push({ kind: "nostrRelay", id: url });
             return (
               <ListRow
                 key={url}
                 title={url}
                 testID="open-nostrRelay"
-                description={
-                  label || detail ? (
-                    <Stack gap="$xxs">
-                      {label ? <Pill size="sm" label={label} /> : null}
-                      {detail ? (
-                        <Text variant="caption" color="$colorMuted">
-                          {detail}
-                        </Text>
-                      ) : null}
-                    </Stack>
-                  ) : undefined
-                }
-                trailing={
-                  <StatusDot
-                    tone={connectionStatus[state].tone}
-                    accessibilityLabel={t(connectionStatus[state].labelKey)}
-                  />
-                }
-                onPress={() => push({ kind: "nostrRelay", id: url })}
+                description={desc}
+                trailing={S.dot(st.tone, t(st.labelKey))}
+                onPress={go}
               />
             );
           })}
         </Stack>
       )}
-    </AppScreen>
+    </S.AppScreen>
   );
 }
 
-const urlOf = (url: string) => url;
-
-/** One relay: its state, its last publish, and removing it unless linky.fit recommends it. */
 export function NostrRelayScreen() {
-  const { t } = useTranslation();
-  const route = useRoute("nostrRelay");
-  const relayUrls = useAtomValue(nostrRelayUrlsAtom);
-  const relay = useRouteItem("nostrRelay", "id", relayUrls, urlOf);
-  const removed = useGoneAfterFound(relay);
-  if (removed) return null;
-  if (route === null || relay._tag === "NotFound")
-    return (
-      <Redirect
-        href={routePath((route && upOf(route)) ?? { kind: "nostrRelays" })}
-      />
-    );
-  return (
-    <AppScreen route={route}>
-      {relay._tag === "Loading" ? (
-        <LoadingState label={t("loading")} />
-      ) : (
-        <NostrRelayBody url={relay.value} />
-      )}
-    </AppScreen>
+  const urls = useAtomValue(Relays.nostrRelayUrlsAtom);
+  return S.useEndpointDetail(
+    "nostrRelay",
+    { kind: "nostrRelays" },
+    urls,
+    (url) => <NostrRelayBody url={url} />,
   );
 }
 
-function NostrRelayBody({ url }: { readonly url: string }) {
-  const { lang, t } = useTranslation();
-  const health = useRelayHealth().get(url);
-  const isRecommended = useIsRecommendedRelay();
-  const commands = useAtomValue(relayCommandsAtom);
-  const pendingDelete = useAtomValue(pendingRelayDeleteUrlAtom);
-  const state = relayDotState(health);
-  const stateLabel = t(connectionStatus[state].labelKey);
-  const lastPublish = health?.lastPublish ?? null;
+function NostrRelayBody({ url }: { url: string }) {
+  const { lang, t } = S.useTranslation();
+  const h = Health.useRelayHealth().get(url);
+  const isRec = useIsRec();
+  const cmds = useAtomValue(Relays.relayCommandsAtom);
+  const pendingDel = useAtomValue(Relays.pendingRelayDeleteUrlAtom);
+  const st = connectionStatus[Health.relayDotState(h)];
+  const lbl = t(st.labelKey);
+  const last = h?.lastPublish ?? null;
+  const lastVal = last
+    ? `${t(last.accepted ? "relayPublishAccepted" : "relayPublishRejected")} · ${formatTimeAgo(last.at, lang)}`
+    : "";
+  const del = () => cmds?.read().requestDeleteSelectedRelay();
+  const act = isRec(url) ? (
+    <Text variant="label" color="$colorMuted">
+      {t("relayRecommendedNote")}
+    </Text>
+  ) : (
+    <Button
+      testID="nostr-relay-delete"
+      variant={pendingDel === url ? "danger" : "secondary"}
+      onPress={del}
+    >
+      {t("delete")}
+    </Button>
+  );
   return (
     <Stack gap="$lg">
-      <ListRow
-        title={url}
-        trailing={
-          <StatusDot
-            tone={connectionStatus[state].tone}
-            accessibilityLabel={stateLabel}
-          />
-        }
-      />
+      <ListRow title={url} trailing={S.dot(st.tone, lbl)} />
       <ListRow
         title={t("relayStatusLabel")}
-        value={stateLabel}
+        value={lbl}
         testID="relayStatusLabel"
       />
-      {health?.state === "unreachable" && health.detail ? (
-        <Notice tone="danger" title={health.detail} />
+      {h?.state === "unreachable" && h.detail ? (
+        <Notice tone="danger" title={h.detail} />
       ) : null}
-      {lastPublish ? (
+      {last ? (
         <ListRow
           title={t("relayLastPublish")}
-          value={`${
-            lastPublish.accepted
-              ? t("relayPublishAccepted")
-              : t("relayPublishRejected")
-          } · ${formatTimeAgo(lastPublish.at, lang)}`}
+          value={lastVal}
           testID="relayLastPublish"
         />
       ) : null}
-      {isRecommended(url) ? (
-        <Text variant="label" color="$colorMuted">
-          {t("relayRecommendedNote")}
-        </Text>
-      ) : (
-        <Button
-          testID="nostr-relay-delete"
-          variant={pendingDelete === url ? "danger" : "secondary"}
-          onPress={() => commands?.read().requestDeleteSelectedRelay()}
-        >
-          {t("delete")}
-        </Button>
-      )}
+      {act}
     </Stack>
   );
 }
 
-/** Adds a relay to the identity's lists, which it publishes. */
 export function NostrRelayNewScreen() {
-  const { t } = useTranslation();
-  const { config } = useAtomValue(platformAtom);
-  const [newRelayUrl, setNewRelayUrl] = useAtom(newRelayUrlAtom);
-  const commands = useAtomValue(relayCommandsAtom);
-  const canSave = useMemo(
-    () => makeNostrRelays(config.nostrRelays).isRelayUrl(newRelayUrl.trim()),
-    [config.nostrRelays, newRelayUrl],
+  const { t } = S.useTranslation();
+  const { config } = useAtomValue(S.platformAtom);
+  const [url, setUrl] = useAtom(Relays.newRelayUrlAtom);
+  const cmds = useAtomValue(Relays.relayCommandsAtom);
+  const ok = useMemo(
+    () => makeNostrRelays(config.nostrRelays).isRelayUrl(url.trim()),
+    [config.nostrRelays, url],
   );
-  return (
-    <AppScreen route={{ kind: "nostrRelayNew" }}>
-      <Form onSubmit={() => commands?.read().saveNewRelay()}>
-        <TextField
-          label={t("relayUrl")}
-          id="relayUrl"
-          testID="nostr-relay-url"
-          value={newRelayUrl}
-          onChangeText={setNewRelayUrl}
-          placeholder="wss://..."
-          autoCapitalize="none"
-          autoCorrect={false}
-          spellCheck={false}
-        />
-        <SubmitButton disabled={!canSave} testID="nostr-relay-save">
-          {t("saveChanges")}
-        </SubmitButton>
-      </Form>
-    </AppScreen>
+  return S.endpointNew(
+    "nostrRelayNew",
+    "relayUrl",
+    t("relayUrl"),
+    url,
+    setUrl,
+    ok,
+    t("saveChanges"),
+    "nostr-relay",
+    () => cmds?.read().saveNewRelay(),
   );
 }

@@ -2,47 +2,34 @@ import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { decodeBankPaymentOffer } from "@linky-fit/proxy-payment";
 
-type PublishSettled = (
-  message: LocalNostrMessage,
-  status: "settled",
-) => Promise<boolean>;
+type Pub = (m: LocalNostrMessage, s: "settled") => Promise<boolean>;
+const keyOf = (id: string) => `linky.proxyPaymentDebited.${id}`;
+const idOf = (m: LocalNostrMessage) =>
+  decodeBankPaymentOffer(m.content)?.offerId ?? null;
 
-const debitedKey = (offerId: string) => `linky.proxyPaymentDebited.${offerId}`;
-
-const offerIdOf = (message: LocalNostrMessage) =>
-  decodeBankPaymentOffer(message.content)?.offerId ?? null;
-
-/**
- * Settles each proxy payment offer once across every screen that can settle
- * it. A call for an offer whose settlement is running does nothing, and an
- * offer whose payer was already paid on this device only gets `settled`
- * published again.
- */
+/** Settles each proxy offer once per device; already-debited offers only re-publish `settled`. */
 export const makeOfferSettlement = (kv: KeyValuePort) => {
-  const running = new Set<string>();
+  const busy = new Set<string>();
   return {
-    /** Wraps the `settled` publish so the payer's payment is recorded before it goes out. */
     recordingDebit:
-      (publish: PublishSettled): PublishSettled =>
-      (message, status) => {
-        const offerId = offerIdOf(message);
-        if (offerId !== null) kv.trySetItem(debitedKey(offerId), "1");
-        return publish(message, status);
+      (pub: Pub): Pub =>
+      (m, s) => {
+        const id = idOf(m);
+        if (id !== null) kv.trySetItem(keyOf(id), "1");
+        return pub(m, s);
       },
     settle: async (
-      message: LocalNostrMessage,
-      payAndPublish: (message: LocalNostrMessage) => Promise<void>,
-      publish: PublishSettled,
-    ): Promise<void> => {
-      const offerId = offerIdOf(message);
-      if (offerId === null || running.has(offerId)) return;
-      running.add(offerId);
+      m: LocalNostrMessage,
+      pay: (m: LocalNostrMessage) => Promise<void>,
+      pub: Pub,
+    ) => {
+      const id = idOf(m);
+      if (id === null || busy.has(id)) return;
+      busy.add(id);
       try {
-        if (kv.getItem(debitedKey(offerId)) === null)
-          await payAndPublish(message);
-        else await publish(message, "settled");
+        await (kv.getItem(keyOf(id)) === null ? pay(m) : pub(m, "settled"));
       } finally {
-        running.delete(offerId);
+        busy.delete(id);
       }
     },
   };

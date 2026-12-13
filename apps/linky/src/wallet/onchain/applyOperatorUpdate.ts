@@ -3,11 +3,7 @@ import { applyOnchainTransferAppMessage } from "@linky-fit/linky-core/lib/onchai
 const settled = () => {};
 let previous: Promise<void> = Promise.resolve();
 
-/**
- * Applies the on-chain operator's updates one after another: the inbox hands
- * the next one over before the last one is stored, and two that both read the
- * old revision could otherwise store the older one last.
- */
+// Serialize operator deliveries so a slower read cannot overwrite a newer revision.
 export const applyOnchainOperatorUpdate: typeof applyOnchainTransferAppMessage =
   (event, context) => {
     const applied = previous.then(() =>

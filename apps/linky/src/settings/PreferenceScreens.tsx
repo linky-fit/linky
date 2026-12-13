@@ -1,149 +1,127 @@
-import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import { LANGUAGES } from "@linky-fit/linky-core/i18n/languageLabels";
 import { toggleDisplayCurrency } from "@linky-fit/linky-core/lib/displayCurrenciesSetting";
 import { useDisplaySettings } from "@linky-fit/linky-core/react/settings/useDeviceSettings";
+import { useSetLang } from "@linky-fit/linky-core/react/useTranslation";
 import { loadedDisplayCurrenciesAtom } from "@linky-fit/linky-core/state/shell/displayPrefs";
-import {
-  useSetLang,
-  useTranslation,
-} from "@linky-fit/linky-core/react/useTranslation";
-import {
-  DISPLAY_CURRENCIES,
-  getDisplayUnitLabel,
-  type DisplayCurrency,
-} from "@linky-fit/linky-core/utils/displayAmounts";
-import {
-  ListRow,
-  LoadingState,
-  Pill,
-  Row,
-  Section,
-  Stack,
-  Switch,
-  Text,
-} from "@linky-fit/ui";
-import { useSyncedValue } from "./useSyncedValue";
-import {
-  COLOR_MODE_PREFERENCES,
-  colorModePreferenceAtom,
-  type ColorModePreference,
-} from "../colorMode";
-import { AppScreen } from "../navigation/AppScreen";
+import * as Disp from "@linky-fit/linky-core/utils/displayAmounts";
+import * as Color from "../colorMode";
+import * as S from "./shared";
 
-const COLOR_MODE_ORDER: ReadonlyArray<ColorModePreference> = [
+const { ListRow, LoadingState, Pill, Row, Section, Stack, Text } = S.UI;
+const { useAtom, useAtomValue } = S.LReact;
+const MODES: ReadonlyArray<Color.ColorModePreference> = [
   "auto",
   "light",
   "dark",
 ];
 
-/** The UI language; the whole app follows a pick at once. */
+function picker<V extends string>(
+  kind: "settingsLanguage" | "settingsAppearance",
+  pfx: string,
+  val: V,
+  opts: ReadonlyArray<readonly [V, string]>,
+  onSel: (v: V) => void,
+) {
+  return (
+    <S.AppScreen route={{ kind }}>
+      <Section grouped>
+        {opts.map(([v, title]) => (
+          <ListRow
+            key={v}
+            title={title}
+            testID={`${pfx}-${v}`}
+            selected={val === v}
+            onPress={() => onSel(v)}
+            chevron={false}
+          />
+        ))}
+      </Section>
+    </S.AppScreen>
+  );
+}
+
 export function LanguageScreen() {
-  const { lang, t } = useTranslation();
-  const setLang = useSetLang();
-  return (
-    <AppScreen route={{ kind: "settingsLanguage" }}>
-      <Section grouped>
-        {LANGUAGES.map((language) => (
-          <ListRow
-            key={language.value}
-            title={t(language.key)}
-            testID={`language-${language.value}`}
-            selected={lang === language.value}
-            onPress={() => setLang(language.value)}
-            chevron={false}
-          />
-        ))}
-      </Section>
-    </AppScreen>
+  const { lang, t } = S.useTranslation();
+  return picker(
+    "settingsLanguage",
+    "language",
+    lang,
+    LANGUAGES.map((l) => [l.value, t(l.key)]),
+    useSetLang(),
   );
 }
 
-/** Light, dark, or the system's appearance, kept on this device. */
 export function AppearanceScreen() {
-  const { t } = useTranslation();
-  const [preference, setPreference] = useAtom(colorModePreferenceAtom);
-  return (
-    <AppScreen route={{ kind: "settingsAppearance" }}>
-      <Section grouped>
-        {COLOR_MODE_ORDER.map((option) => (
-          <ListRow
-            key={option}
-            title={t(COLOR_MODE_PREFERENCES[option].label)}
-            testID={`appearance-${option}`}
-            selected={preference === option}
-            onPress={() => setPreference(option)}
-            chevron={false}
-          />
-        ))}
-      </Section>
-    </AppScreen>
+  const { t } = S.useTranslation();
+  const [pref, setPref] = useAtom(Color.colorModePreferenceAtom);
+  return picker(
+    "settingsAppearance",
+    "appearance",
+    pref,
+    MODES.map((o) => [o, t(Color.COLOR_MODE_PREFERENCES[o].label)]),
+    setPref,
   );
 }
 
-/** The display currencies the amount toggle cycles through, synced, and the keypad's decimal input. */
 export function UnitsScreen() {
-  const { t } = useTranslation();
+  const { t } = S.useTranslation();
   const stored = useAtomValue(loadedDisplayCurrenciesAtom);
   return (
-    <AppScreen route={{ kind: "settingsUnits" }}>
+    <S.AppScreen route={{ kind: "settingsUnits" }}>
       {stored === undefined ? (
         <LoadingState label={t("loading")} />
       ) : (
         <UnitsBody stored={stored} />
       )}
-    </AppScreen>
+    </S.AppScreen>
   );
 }
 
-const sameCurrencies = (
-  a: ReadonlyArray<DisplayCurrency>,
-  b: ReadonlyArray<DisplayCurrency>,
-) => a.join() === b.join();
-
-function UnitsBody({ stored }: { readonly stored: DisplayCurrency[] }) {
-  const { lang, t } = useTranslation();
-  const {
-    decimalAmountInputEnabled,
-    displayCurrency,
-    setAllowedDisplayCurrencies,
-    toggleDecimalAmountInput,
-  } = useDisplaySettings();
-  const [shown, setShown] = useSyncedValue(stored, setAllowedDisplayCurrencies);
-  const allowedDisplayCurrencies = shown ?? stored;
-  const toggle = (currency: DisplayCurrency) => {
-    const next = toggleDisplayCurrency([...allowedDisplayCurrencies], currency);
-    if (!sameCurrencies(next, allowedDisplayCurrencies)) setShown(next);
+function UnitsBody({ stored }: { stored: Disp.DisplayCurrency[] }) {
+  const { lang, t } = S.useTranslation();
+  const s = useDisplaySettings();
+  const [shown, setShown] = S.useSyncedValue(
+    stored,
+    s.setAllowedDisplayCurrencies,
+  );
+  const allowed = shown ?? stored;
+  const toggle = (c: Disp.DisplayCurrency) => {
+    const next = toggleDisplayCurrency([...allowed], c);
+    if (next.join() !== allowed.join()) setShown(next);
   };
-  const unitLabel = (currency: DisplayCurrency) =>
-    currency === "hidden"
-      ? `${t("unitHidden")} (${getDisplayUnitLabel(currency, lang)})`
-      : getDisplayUnitLabel(currency, lang);
+  const decSw = S.sw(
+    t("decimalInput"),
+    s.decimalAmountInputEnabled,
+    s.toggleDecimalAmountInput,
+  );
   return (
     <Stack gap="$lg">
       <Stack gap="$sm">
         <Section grouped>
-          {DISPLAY_CURRENCIES.map((currency) => {
-            const enabled = allowedDisplayCurrencies.includes(currency);
+          {Disp.DISPLAY_CURRENCIES.map((c) => {
+            const on = allowed.includes(c);
+            const raw = Disp.getDisplayUnitLabel(c, lang);
+            const lbl = c === "hidden" ? `${t("unitHidden")} (${raw})` : raw;
+            const title = (
+              <Row gap="$sm">
+                <Text>{lbl}</Text>
+                {s.displayCurrency === c ? (
+                  <Pill size="sm" label={t("unitCurrent")} />
+                ) : null}
+              </Row>
+            );
+            const trail = S.sw(
+              `${t("unit")} ${lbl}`,
+              on,
+              () => toggle(c),
+              on && allowed.length <= 1,
+            );
             return (
               <ListRow
-                key={currency}
-                testID={`unit-${currency}`}
-                title={
-                  <Row gap="$sm">
-                    <Text>{unitLabel(currency)}</Text>
-                    {displayCurrency === currency ? (
-                      <Pill size="sm" label={t("unitCurrent")} />
-                    ) : null}
-                  </Row>
-                }
-                trailing={
-                  <Switch
-                    accessibilityLabel={`${t("unit")} ${unitLabel(currency)}`}
-                    value={enabled}
-                    disabled={enabled && allowedDisplayCurrencies.length <= 1}
-                    onValueChange={() => toggle(currency)}
-                  />
-                }
+                key={c}
+                testID={`unit-${c}`}
+                title={title}
+                trailing={trail}
               />
             );
           })}
@@ -156,13 +134,7 @@ function UnitsBody({ stored }: { readonly stored: DisplayCurrency[] }) {
         <ListRow
           title={t("decimalInput")}
           testID="unit-decimal-input"
-          trailing={
-            <Switch
-              accessibilityLabel={t("decimalInput")}
-              value={decimalAmountInputEnabled}
-              onValueChange={toggleDecimalAmountInput}
-            />
-          }
+          trailing={decSw}
         />
       </Section>
     </Stack>

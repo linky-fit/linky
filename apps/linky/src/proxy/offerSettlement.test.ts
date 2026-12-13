@@ -5,15 +5,12 @@ import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { describe, expect, it, vi } from "vitest";
 import { makeOfferSettlement } from "./offerSettlement";
 
-const me = makeIdentity();
-const peer = makeIdentity();
+const [me, peer] = [makeIdentity(), makeIdentity()];
 
-/** The offerer's chat row of `offerId` once the payer paid the bank transfer. */
 const paidRow = (offerId: string): LocalNostrMessage => ({
   contactId: "contact-peer",
   content: createLinkyBankPaymentOfferEvent({
     amountText: "250 CZK",
-    amountSat: 4200,
     clientId: `${offerId}-bank_paid`,
     createdAt: 1_800_000_000,
     offerId,
@@ -25,74 +22,67 @@ const paidRow = (offerId: string): LocalNostrMessage => ({
   createdAtSec: 1_800_000_000,
   direction: "in",
   id: `bank-payment-offer:contact-peer:${offerId}`,
-  localOnly: true,
   pubkey: peer.pubkey,
   rumorId: null,
-  status: "sent",
   wrapId: "wrap-1",
 });
 
-/** The core settlement: pays the payer, then publishes `settled` through `publish`. */
 const setup = () => {
   const { items, kv } = memoryKv();
-  const settlement = makeOfferSettlement(kv);
-  const waiting: Array<(published: boolean) => void> = [];
-  const relayAnswers = vi.fn(
-    () => new Promise<boolean>((resolve) => waiting.push(resolve)),
-  );
-  const publish = settlement.recordingDebit(relayAnswers);
+  const s = makeOfferSettlement(kv);
+  const wait: Array<(ok: boolean) => void> = [];
+  const relay = vi.fn(() => new Promise<boolean>((r) => wait.push(r)));
+  const pub = s.recordingDebit(relay);
   const debit = vi.fn(async () => {});
-  const payAndPublish = vi.fn(async (message: LocalNostrMessage) => {
+  const pay = vi.fn(async (m: LocalNostrMessage) => {
     await debit();
-    await publish(message, "settled");
+    await pub(m, "settled");
   });
-  const settle = (message: LocalNostrMessage) =>
-    settlement.settle(message, payAndPublish, publish);
-  const release = () => waiting.splice(0).forEach((resolve) => resolve(true));
-  return { debit, items, relayAnswers, release, settle };
+  return {
+    debit,
+    items,
+    relay,
+    release: () => wait.splice(0).forEach((r) => r(true)),
+    settle: (id: string) => s.settle(paidRow(id), pay, pub),
+  };
 };
 
 describe("settling a proxy payment offer", () => {
-  it("pays once for a tap on the chat card while the detail screen's payment is still at the mint", async () => {
+  it("pays once while detail settlement is still at the mint", async () => {
     const { debit, release, settle } = setup();
     let minted = () => {};
-    debit.mockImplementationOnce(
-      () => new Promise<void>((resolve) => (minted = resolve)),
-    );
-    const fromDetail = settle(paidRow("offer-1"));
-    const fromCard = settle(paidRow("offer-1"));
+    debit.mockImplementationOnce(() => new Promise<void>((r) => (minted = r)));
+    const a = settle("offer-1");
+    const b = settle("offer-1");
     minted();
     await vi.waitFor(() => expect(debit).toHaveBeenCalled());
     release();
-    await fromDetail;
+    await a;
     release();
-    await fromCard;
+    await b;
     expect(debit).toHaveBeenCalledOnce();
   });
 
-  it("only publishes settled again for an offer whose payer was paid but whose settled never went out", async () => {
-    const { debit, items, relayAnswers, release, settle } = setup();
-    relayAnswers.mockRejectedValueOnce(new Error("relay down"));
-    await expect(settle(paidRow("offer-1"))).rejects.toThrow("relay down");
+  it("only re-publishes settled when already debited", async () => {
+    const { debit, items, relay, release, settle } = setup();
+    relay.mockRejectedValueOnce(new Error("relay down"));
+    await expect(settle("offer-1")).rejects.toThrow("relay down");
     expect(items.get("linky.proxyPaymentDebited.offer-1")).toBe("1");
-
-    const again = settle(paidRow("offer-1"));
-    await vi.waitFor(() => expect(relayAnswers).toHaveBeenCalledTimes(2));
+    const again = settle("offer-1");
+    await vi.waitFor(() => expect(relay).toHaveBeenCalledTimes(2));
     release();
     await again;
     expect(debit).toHaveBeenCalledOnce();
   });
 
-  it("pays again after an attempt that failed before any payment, and settles other offers meanwhile", async () => {
+  it("retries after pre-debit failure and settles other offers meanwhile", async () => {
     const { debit, items, release, settle } = setup();
     debit.mockRejectedValueOnce(new Error("mint down"));
-    await expect(settle(paidRow("offer-1"))).rejects.toThrow("mint down");
+    await expect(settle("offer-1")).rejects.toThrow("mint down");
     expect(items.size).toBe(0);
-
-    const first = settle(paidRow("offer-1"));
-    const second = settle(paidRow("offer-2"));
+    const both = Promise.all([settle("offer-1"), settle("offer-2")]);
     await vi.waitFor(() => expect(debit).toHaveBeenCalledTimes(3));
     release();
-    await Promise.all([first, second]);
+    await both;
   });
 });

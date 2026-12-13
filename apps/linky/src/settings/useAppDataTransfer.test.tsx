@@ -1,45 +1,34 @@
-import {
-  Amount,
-  CurrencyUnit,
-  MintUrl,
-  NewOperation,
-  OperationId,
-  TokenText,
-  UnixSeconds,
-} from "@linky-fit/linkshu";
+import * as LS from "@linky-fit/linkshu";
 import { createId } from "@linky-fit/linksync";
+import { en } from "@linky-fit/linky-core/i18n/en";
+import { useAppDataTransfer } from "@linky-fit/linky-core/react/settings/useAppDataTransfer";
 import { Effect, Schema } from "effect";
 import { act, useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { en } from "@linky-fit/linky-core/i18n/en";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
-import { useAppDataTransfer } from "@linky-fit/linky-core/react/settings/useAppDataTransfer";
 import { isCancelledShareError } from "../platform/fileExport";
 
-const mocks = vi.hoisted(() => ({
-  saveFile: vi.fn<(file: { fileName: string }) => Promise<void>>(
-    async () => undefined,
-  ),
-}));
-
-type WalletImports = Pick<
-  Parameters<typeof useAppDataTransfer>[0],
+const saveFile = vi.hoisted(() =>
+  vi.fn<(f: { fileName: string }) => Promise<void>>(async () => undefined),
+);
+type Params = Parameters<typeof useAppDataTransfer>[0];
+type Wallet = Pick<
+  Params,
   "importCashuLegacyRows" | "importCashuOperation" | "importCashuProofs"
 >;
-
-const walletUnavailable: WalletImports = {
+const noWallet: Wallet = {
   importCashuLegacyRows: null,
   importCashuOperation: null,
   importCashuProofs: null,
 };
-
-type HookParams = Parameters<typeof useAppDataTransfer>[0];
+const jsonFile = (body: object) =>
+  Object.assign(new File([], "backup.txt"), {
+    text: async () => JSON.stringify(body),
+  });
 
 const mount = async (
-  wallet: WalletImports = walletUnavailable,
-  stored: Partial<
-    Pick<HookParams, "contacts" | "contactsRepository">
-  > | null = null,
+  wallet: Wallet = noWallet,
+  stored: Partial<Pick<Params, "contacts" | "contactsRepository">> = {},
 ) => {
   const insert = vi.fn();
   const update = vi.fn();
@@ -64,8 +53,8 @@ const mount = async (
       ...stored,
       ...wallet,
       pushToast,
-      t: (key) => en[key],
-      saveFile: mocks.saveFile,
+      t: (k) => en[k],
+      saveFile,
       isCancelledShareError,
     });
     useEffect(() => {
@@ -82,20 +71,17 @@ describe("useAppDataTransfer", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
-    mocks.saveFile.mockReset();
-    mocks.saveFile.mockResolvedValue(undefined);
+    saveFile.mockReset();
+    saveFile.mockResolvedValue(undefined);
   });
 
   it("rejects a backup containing wallet rows before writing contacts when the wallet is unavailable", async () => {
     const { transfer, insert, update, pushToast } = await mount();
-    const file = Object.assign(new File([], "backup.txt"), {
-      text: async () =>
-        JSON.stringify({
-          contacts: [{ name: "Alice" }],
-          cashuTokens: [{ token: "cashuAbackup" }],
-        }),
-    });
-    await act(() => transfer.handleImportAppDataFilePicked(file));
+    const body = {
+      contacts: [{ name: "Alice" }],
+      cashuTokens: [{ token: "cashuAbackup" }],
+    };
+    await act(() => transfer.handleImportAppDataFilePicked(jsonFile(body)));
     expect(insert).not.toHaveBeenCalled();
     expect(update).not.toHaveBeenCalled();
     expect(pushToast).toHaveBeenCalledWith(en.importWalletNotReady);
@@ -103,44 +89,45 @@ describe("useAppDataTransfer", () => {
 
   it("counts the operations of a backup that holds only a deferred receive", async () => {
     const importCashuOperation = vi.fn(async () =>
-      OperationId.make("AQEBAQEBAQEBAQEBAQEBAQ"),
+      LS.OperationId.make("AQEBAQEBAQEBAQEBAQEBAQ"),
     );
+    const fail = (msg: string) => async () => {
+      throw new Error(msg);
+    };
     const { transfer, pushToast } = await mount({
-      importCashuLegacyRows: async () => {
-        throw new Error("Unexpected legacy rows");
-      },
+      importCashuLegacyRows: fail("Unexpected legacy rows"),
       importCashuOperation,
-      importCashuProofs: async () => {
-        throw new Error("Unexpected proofs");
-      },
+      importCashuProofs: fail("Unexpected proofs"),
     });
-    const deferral = Schema.encodeSync(NewOperation)(
-      new NewOperation({
+    const nulls = {
+      keysetId: null,
+      feeReserve: null,
+      inputsTotal: null,
+      quoteId: null,
+      invoice: null,
+      sourceMint: null,
+      counter: null,
+      locked: null,
+      expiresAt: null,
+      error: null,
+    };
+    const deferral = Schema.encodeSync(LS.NewOperation)(
+      new LS.NewOperation({
+        ...nulls,
         kind: "deferredReceive",
         status: "pending",
-        mint: MintUrl.make("https://mint.example"),
-        unit: CurrencyUnit.make("sat"),
-        keysetId: null,
-        amount: Amount.make(21),
-        feeReserve: null,
-        inputsTotal: null,
-        quoteId: null,
-        invoice: null,
-        sourceMint: null,
-        counter: null,
-        locked: null,
-        expiresAt: null,
-        createdAt: UnixSeconds.make(1_700_000_000),
-        tokenText: TokenText.make("cashuBpending"),
-        error: null,
+        mint: LS.MintUrl.make("https://mint.example"),
+        unit: LS.CurrencyUnit.make("sat"),
+        amount: LS.Amount.make(21),
+        createdAt: LS.UnixSeconds.make(1_700_000_000),
+        tokenText: LS.TokenText.make("cashuBpending"),
       }),
     );
-    const file = Object.assign(new File([], "backup.txt"), {
-      text: async () => JSON.stringify({ cashuOperations: [deferral] }),
-    });
-
-    await act(() => transfer.handleImportAppDataFilePicked(file));
-
+    await act(() =>
+      transfer.handleImportAppDataFilePicked(
+        jsonFile({ cashuOperations: [deferral] }),
+      ),
+    );
     expect(importCashuOperation).toHaveBeenCalledOnce();
     expect(pushToast).toHaveBeenCalledWith(
       "Import complete. Contacts added: 0, updated: 0, proofs: 0, wallet operations: 1.",
@@ -148,13 +135,13 @@ describe("useAppDataTransfer", () => {
   });
 
   it("matches imported contacts by npub and never by lightning address", async () => {
-    const insert = vi.fn<HookParams["contactsRepository"]["insert"]>(
+    const insert = vi.fn<Params["contactsRepository"]["insert"]>(
       () => Effect.void,
     );
-    const update = vi.fn<HookParams["contactsRepository"]["update"]>(
+    const update = vi.fn<Params["contactsRepository"]["update"]>(
       () => Effect.void,
     );
-    const { transfer } = await mount(walletUnavailable, {
+    const { transfer } = await mount(noWallet, {
       contacts: [
         {
           id: createId<"Contact">(),
@@ -166,25 +153,20 @@ describe("useAppDataTransfer", () => {
       ],
       contactsRepository: { insert, update },
     });
-    const file = Object.assign(new File([], "backup.txt"), {
-      text: async () =>
-        JSON.stringify({
-          contacts: [
-            {
-              name: "Mallory",
-              npub: "npub1mallory",
-              lnAddress: "shared@linky.fit",
-            },
-            { name: "Bob", lnAddress: "BOB@linky.fit" },
-            { name: "Bobby", lnAddress: "bob@linky.fit" },
-          ],
-        }),
-    });
-
-    await act(() => transfer.handleImportAppDataFilePicked(file));
-
+    const body = {
+      contacts: [
+        {
+          name: "Mallory",
+          npub: "npub1mallory",
+          lnAddress: "shared@linky.fit",
+        },
+        { name: "Bob", lnAddress: "BOB@linky.fit" },
+        { name: "Bobby", lnAddress: "bob@linky.fit" },
+      ],
+    };
+    await act(() => transfer.handleImportAppDataFilePicked(jsonFile(body)));
     expect(update).not.toHaveBeenCalled();
-    expect(insert.mock.calls.map(([row]) => row.name)).toEqual([
+    expect(insert.mock.calls.map(([r]) => r.name)).toEqual([
       "Mallory",
       "Bobby",
     ]);

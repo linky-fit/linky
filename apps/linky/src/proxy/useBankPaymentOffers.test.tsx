@@ -1,216 +1,175 @@
-import {
-  BankOfferId,
-  BankOfferReceipt,
-  BankOfferSnapshotReceived,
-  ClientId,
-  encodeNpub,
-  OwnBankOfferSnapshotConfirmed,
-  Pubkey,
-  RumorId,
-  UnixSeconds,
-  WrapDelivery,
-  WrapId,
-  type BankOfferDraft,
-  type BankOfferInboxEvent,
-  type BankOfferStatus,
-} from "@linky-fit/linkstr";
+import * as LS from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
+import { AtomRegistry } from "@linky-fit/linkstr-react";
+import { useBankPaymentOffers } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
+import { bankPaymentOfferMessagesAtom } from "@linky-fit/linky-core/state/messages/bankOffers";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
+import { createLinkyBankPaymentOfferEvent as mkEvent } from "@linky-fit/linky-core/testing/bankPaymentOfferEvent";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { decodeBankPaymentOffer } from "@linky-fit/proxy-payment";
 import { Exit } from "effect";
 import { IDBFactory } from "fake-indexeddb";
 import { nip19 } from "nostr-tools";
 import { act, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createLinkyBankPaymentOfferEvent } from "@linky-fit/linky-core/testing/bankPaymentOfferEvent";
-import { renderIntoDocument } from "../../test/renderIntoDocument";
-import {
-  readBankPaymentOfferSpdRecord,
-  rememberBankPaymentOfferSpdPayload,
-  reserveBankPaymentOfferBankDetails,
-  webBankPaymentOfferStorage,
-} from "../platform/browserBankPaymentOfferStorage.web";
-import type {
-  ContactRowLike,
-  LocalNostrMessage,
-} from "@linky-fit/linky-core/types/appTypes";
+import { render, unmountAll } from "../../test/render";
+import { signedInSession, testPlatformPorts } from "../../test/webAppRegistry";
+import { makeWebLocks } from "../../test/webLocks";
+import * as Storage from "../platform/browserBankPaymentOfferStorage.web";
 
-type SendBankOffer = (
-  draft: BankOfferDraft,
-) => Promise<Exit.Exit<BankOfferReceipt, Error>>;
-
-const { sendBankOfferMock } = vi.hoisted(() => ({
-  sendBankOfferMock: vi.fn<SendBankOffer>(),
+const { sendMock } = vi.hoisted(() => ({
+  sendMock:
+    vi.fn<
+      (d: LS.BankOfferDraft) => Promise<Exit.Exit<LS.BankOfferReceipt, Error>>
+    >(),
 }));
-vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@linky-fit/linkstr-react")>()),
-  useLinkstrCommands: () => ({ sendBankOffer: sendBankOfferMock }),
+vi.mock("@linky-fit/linkstr-react", async (orig) => ({
+  ...(await orig<typeof import("@linky-fit/linkstr-react")>()),
+  useLinkstrCommands: () => ({ sendBankOffer: sendMock }),
 }));
-
-import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
-import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
-import { bankPaymentOfferMessagesAtom } from "@linky-fit/linky-core/state/messages/bankOffers";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
-import { testPlatformPorts, signedInSession } from "../../test/webAppRegistry";
-import { useBankPaymentOffers } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
 
 const owner = makeIdentity();
-const recipient = makeIdentity();
-const second = makeIdentity();
+const [O, R, S] = [owner.pubkey, makeIdentity().pubkey, makeIdentity().pubkey];
+const OID = LS.BankOfferId.make("offer-1");
 const NOW = 1_730_000_000;
 const SPD = "SPD*1.0*ACC:CZ6508000000192000145399*AM:250*CC:CZK";
-const contacts: ContactRowLike[] = [
-  { id: "contact-1", npub: encodeNpub(recipient.pubkey) },
-  { id: "contact-2", npub: encodeNpub(second.pubkey) },
-];
+const OWN = new Set<LS.BankOfferStatus>([
+  "offered",
+  "bank_details_sent",
+  "accepted_by_other",
+  "canceled",
+  "settled",
+]);
+const DONE = ["bank_details_sent", "accepted_by_other"];
+let seq = 0;
+const rid = () => LS.RumorId.make((++seq).toString(16).padStart(64, "0"));
+type Spec = readonly [LS.BankOfferStatus, LS.Pubkey?, number?];
+const BOTH: readonly Spec[] = [["offered"], ["offered", S]];
 
-let sequence = 0;
-const rumorId = () => RumorId.make((++sequence).toString(16).padStart(64, "0"));
-
-/** A snapshot of `offer-1` offered by `owner`; a payer status is authored by the peer. */
-const snapshot = (
-  status: BankOfferStatus,
-  peer: Pubkey = recipient.pubkey,
-  sentAt = NOW,
-): BankOfferInboxEvent => {
-  const fields = {
-    snapshotId: rumorId(),
-    offerId: BankOfferId.make("offer-1"),
-    offerer: owner.pubkey,
+const snap = ([status, peer = R, sentAt = NOW]: Spec) => {
+  const ts = LS.UnixSeconds.make(sentAt);
+  const f = {
+    snapshotId: rid(),
+    offerId: OID,
+    offerer: O,
     status,
     amountText: "250 Kč",
-    text: null,
     amountSat: 100,
-    initiatedAtSec: UnixSeconds.make(NOW),
+    initiatedAtSec: LS.UnixSeconds.make(NOW),
+    statusUpdatedAtSec: ts,
+    sentAt: ts,
+    text: null,
     bankPaidAtSec: null,
     expiresAtSec: null,
     extensionSec: null,
     spdPayload: null,
     currency: null,
-    statusUpdatedAtSec: UnixSeconds.make(sentAt),
     clientId: null,
-    sentAt: UnixSeconds.make(sentAt),
   };
-  return status === "offered" ||
-    status === "bank_details_sent" ||
-    status === "accepted_by_other" ||
-    status === "canceled" ||
-    status === "settled"
-    ? new OwnBankOfferSnapshotConfirmed({ ...fields, to: peer })
-    : new BankOfferSnapshotReceived({ ...fields, from: peer });
+  return OWN.has(status)
+    ? new LS.OwnBankOfferSnapshotConfirmed({ ...f, to: peer })
+    : new LS.BankOfferSnapshotReceived({ ...f, from: peer });
 };
 
-const persistedRow = (
-  contactId: string,
-  status: BankOfferStatus,
-  createdAtSec = NOW,
-): LocalNostrMessage => ({
-  contactId,
-  content: createLinkyBankPaymentOfferEvent({
-    amountText: "250 Kč",
-    clientId: `${contactId}-${status}`,
-    createdAt: createdAtSec,
-    offerId: "offer-1",
-    offererPublicKey: owner.pubkey,
-    recipientPublicKey: recipient.pubkey,
-    senderPublicKey: owner.pubkey,
-    status,
-  }).content,
-  createdAtSec,
-  direction: "out",
-  id: `${contactId}-${status}`,
-  pubkey: owner.pubkey,
-  rumorId: null,
-  wrapId: `wrap-${contactId}-${status}`,
-});
+const del = (h: string) =>
+  new LS.WrapDelivery({
+    acceptedBy: [],
+    rejectedBy: [],
+    wrapId: LS.WrapId.make(h.repeat(32)),
+  });
 
-const receipt = (draft: BankOfferDraft): BankOfferReceipt => {
-  const sentAt =
-    draft.sentAt ?? UnixSeconds.make(Math.floor(Date.now() / 1000));
-  const clientId = draft.clientId ?? ClientId.make("sent-client");
-  return new BankOfferReceipt({
+const receipt = (d: LS.BankOfferDraft) => {
+  const sentAt = d.sentAt ?? LS.UnixSeconds.make(Math.floor(Date.now() / 1000));
+  const clientId = d.clientId ?? LS.ClientId.make("sent-client");
+  return new LS.BankOfferReceipt({
     clientId,
-    content: createLinkyBankPaymentOfferEvent({
-      amountText: draft.amountText,
-      amountSat: draft.amountSat ?? null,
+    offerId: d.offerId,
+    recipientCopy: del("11"),
+    rumorId: rid(),
+    selfCopy: del("33"),
+    sentAt,
+    status: d.status,
+    content: mkEvent({
+      amountText: d.amountText,
+      amountSat: d.amountSat ?? null,
       clientId,
       createdAt: sentAt,
-      currency: draft.currency ?? null,
-      expiresAtSec: draft.expiresAtSec ?? null,
-      initiatedAtSec: draft.initiatedAtSec ?? null,
-      offerId: draft.offerId,
-      offererPublicKey: draft.offerer,
-      recipientPublicKey: draft.to,
-      senderPublicKey: owner.pubkey,
-      spdPayload: draft.spdPayload ?? null,
-      status: draft.status,
+      offerId: d.offerId,
+      recipientPublicKey: d.to,
+      senderPublicKey: O,
+      spdPayload: d.spdPayload ?? null,
+      status: d.status,
     }).content,
-    offerId: draft.offerId,
-    recipientCopy: new WrapDelivery({
-      acceptedBy: [],
-      rejectedBy: [],
-      wrapId: WrapId.make("11".repeat(32)),
-    }),
-    rumorId: rumorId(),
-    selfCopy: new WrapDelivery({
-      acceptedBy: [],
-      rejectedBy: [],
-      wrapId: WrapId.make("33".repeat(32)),
-    }),
-    sentAt,
-    status: draft.status,
   });
 };
 
-const unmounts: (() => Promise<void>)[] = [];
 const setup = async () => {
-  let value: ReturnType<typeof useBankPaymentOffers> | undefined;
-  const currentNsec = nip19.nsecEncode(owner.secretKey);
-  const params: Parameters<typeof useBankPaymentOffers>[0] = {
-    currentNsec,
-    setStatus: vi.fn(),
-    storage: webBankPaymentOfferStorage,
-    t: (key) => key,
-  };
-  const registry = AtomRegistry.make({
+  let val: ReturnType<typeof useBankPaymentOffers> | undefined;
+  const nsec = nip19.nsecEncode(owner.secretKey);
+  const reg = AtomRegistry.make({
     initialValues: [
-      [contactsAtom, contacts],
-      [sessionAtom, signedInSession({ nsec: currentNsec })],
+      [
+        contactsAtom,
+        [
+          { id: "contact-1", npub: LS.encodeNpub(R) },
+          { id: "contact-2", npub: LS.encodeNpub(S) },
+        ],
+      ],
+      [sessionAtom, signedInSession({ nsec })],
       [platformAtom, testPlatformPorts()],
     ],
   });
-  const Harness = () => {
-    const offers = useBankPaymentOffers({ ...params, active: true });
+  const H = () => {
+    const o = useBankPaymentOffers({
+      active: true,
+      currentNsec: nsec,
+      setStatus: vi.fn(),
+      storage: Storage.webBankPaymentOfferStorage,
+      t: (k) => k,
+    });
     useEffect(() => {
-      value = offers;
-    }, [offers]);
+      val = o;
+    }, [o]);
     return null;
   };
-  const mounted = await renderIntoDocument(
-    <RegistryContext.Provider value={registry}>
-      <Harness />
-    </RegistryContext.Provider>,
-  );
-  unmounts.push(mounted.unmount);
+  await render(<H />, reg);
   return () => {
-    if (!value) throw new Error("hook did not render");
-    return {
-      ...value,
-      bankPaymentOfferMessages: registry.get(bankPaymentOfferMessagesAtom),
-    };
+    if (!val) throw new Error("hook did not render");
+    return { ...val, msgs: reg.get(bankPaymentOfferMessagesAtom) };
   };
 };
 
-// fake-indexeddb runs on real macrotasks, which the fake timers leave alone.
+// fake-indexeddb runs on real macrotasks, which fake timers leave alone.
 const settle = () =>
   act(async () => {
-    for (let i = 0; i < 100; i++) {
-      await new Promise<void>((resolve) => setImmediate(resolve));
-    }
+    for (let i = 0; i < 100; i++)
+      await new Promise<void>((r) => setImmediate(r));
   });
-
-const statusOf = (row: LocalNostrMessage | undefined) =>
-  decodeBankPaymentOffer(row?.content ?? "")?.status;
+const push = async (
+  cur: Awaited<ReturnType<typeof setup>>,
+  specs: readonly Spec[],
+  wait = true,
+) => {
+  await act(async () =>
+    specs.forEach((s) => cur().applyBankPaymentOfferSnapshot(snap(s))),
+  );
+  if (wait) await settle();
+};
+const tick30s = async () => {
+  await act(async () => vi.advanceTimersByTimeAsync(30_000));
+  await settle();
+};
+const remember = () =>
+  Storage.rememberBankPaymentOfferSpdPayload({
+    offerId: OID,
+    ownerPubkey: O,
+    spdPayload: SPD,
+  });
+const pairs = () => sendMock.mock.calls.map(([d]) => [d.status, d.to]);
+const statuses = (c: Awaited<ReturnType<typeof setup>>) =>
+  c().msgs.map((m) => decodeBankPaymentOffer(m.content)?.status);
 
 describe("useBankPaymentOffers", () => {
   beforeEach(() => {
@@ -224,262 +183,172 @@ describe("useBankPaymentOffers", () => {
       ],
     });
     vi.setSystemTime(NOW * 1000);
-    window.localStorage.clear();
+    localStorage.clear();
     vi.stubGlobal("indexedDB", new IDBFactory());
     Object.defineProperty(navigator, "locks", {
       configurable: true,
-      value: {
-        query: async () => ({ held: [], pending: [] }),
-        request: async (_name: string, callback: () => unknown) => callback(),
-      },
+      value: makeWebLocks(),
     });
-    sendBankOfferMock.mockImplementation(async (draft) =>
-      Exit.succeed(receipt(draft)),
-    );
+    sendMock.mockImplementation(async (d) => Exit.succeed(receipt(d)));
   });
-
-  afterEach(async () => {
-    for (const unmount of unmounts.splice(0)) await unmount();
+  afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
-    sendBankOfferMock.mockReset();
-    window.localStorage.clear();
+    sendMock.mockReset();
+    localStorage.clear();
   });
 
-  it("does not authorize persisted chat snapshots after reload or act on them", async () => {
-    const forged = persistedRow("contact-1", "bank_paid");
-    const current = await setup();
-    expect(current().bankPaymentOfferMessages).toEqual([]);
-    expect(current().getBankPaymentOfferForSettlement(forged)).toBeNull();
+  it("ignores persisted chat snapshots after reload", async () => {
+    const forged: LocalNostrMessage = {
+      contactId: "contact-1",
+      content: mkEvent({
+        amountText: "250 Kč",
+        clientId: "contact-1-bank_paid",
+        createdAt: NOW,
+        offerId: "offer-1",
+        recipientPublicKey: R,
+        senderPublicKey: O,
+        status: "bank_paid",
+      }).content,
+      createdAtSec: NOW,
+      direction: "out",
+      id: "contact-1-bank_paid",
+      pubkey: O,
+      rumorId: null,
+      wrapId: "wrap-1",
+    };
+    const cur = await setup();
+    expect(cur().msgs).toEqual([]);
+    expect(cur().getBankPaymentOfferForSettlement(forged)).toBeNull();
     await act(async () => {
-      expect(
-        await current().respondToBankPaymentOfferWithGroupState(
-          forged,
-          "settled",
-        ),
-      ).toBe(false);
-      expect(
-        await current().respondToBankPaymentOfferWithGroupState(
-          forged,
-          "bank_details_sent",
-        ),
-      ).toBe(false);
+      for (const s of ["settled", "bank_details_sent"] as const)
+        expect(
+          await cur().respondToBankPaymentOfferWithGroupState(forged, s),
+        ).toBe(false);
     });
-    expect(sendBankOfferMock).not.toHaveBeenCalled();
+    expect(sendMock).not.toHaveBeenCalled();
   });
 
   it("settles only the current authenticated thread of the signed-in offerer", async () => {
-    const current = await setup();
-    await act(async () => {
-      current().applyBankPaymentOfferSnapshot(snapshot("offered"));
-      current().applyBankPaymentOfferSnapshot(snapshot("accepted"));
-      current().applyBankPaymentOfferSnapshot(snapshot("bank_details_sent"));
-      current().applyBankPaymentOfferSnapshot(snapshot("bank_paid"));
-    });
-    // The responder closes nothing here: the winner already has the details.
-    const [paid] = current().bankPaymentOfferMessages;
+    const cur = await setup();
+    const get = (m: LocalNostrMessage) =>
+      cur().getBankPaymentOfferForSettlement(m);
+    await push(
+      cur,
+      [["offered"], ["accepted"], ["bank_details_sent"], ["bank_paid"]],
+      false,
+    );
+    const [paid] = cur().msgs;
     if (!paid) throw new Error("missing paid offer");
-    expect(current().getBankPaymentOfferForSettlement(paid)).toMatchObject({
-      peer: recipient.pubkey,
-      status: "bank_paid",
-    });
-    // The row's content is never trusted; the thread is looked up by contact and offer.
+    expect(get(paid)).toMatchObject({ peer: R, status: "bank_paid" });
     expect(
-      current().getBankPaymentOfferForSettlement({
-        ...paid,
-        content: paid.content.replace("250", "25000"),
-      })?.amountText,
+      get({ ...paid, content: paid.content.replace("250", "25000") })
+        ?.amountText,
     ).toBe("250 Kč");
-    expect(
-      current().getBankPaymentOfferForSettlement({
-        ...paid,
-        contactId: "contact-2",
-      }),
-    ).toBeNull();
-    await act(async () => {
-      current().applyBankPaymentOfferSnapshot(
-        snapshot("canceled", recipient.pubkey, NOW + 1),
-      );
-    });
-    expect(current().getBankPaymentOfferForSettlement(paid)).toBeNull();
-    expect(
-      current().isBankPaymentOfferCanceled(BankOfferId.make("offer-1")),
-    ).toBe(true);
+    expect(get({ ...paid, contactId: "contact-2" })).toBeNull();
+    await push(cur, [["canceled", R, NOW + 1]], false);
+    expect(get(paid)).toBeNull();
+    expect(cur().isBankPaymentOfferCanceled(OID)).toBe(true);
   });
 
-  it("sends bank details once after an acceptance and tells the other recipient", async () => {
-    await rememberBankPaymentOfferSpdPayload({
-      offerId: BankOfferId.make("offer-1"),
-      ownerPubkey: owner.pubkey,
-      spdPayload: SPD,
+  it("sends bank details once and tells the other recipient", async () => {
+    await remember();
+    const cur = await setup();
+    await push(cur, [...BOTH, ["accepted"]]);
+    expect(pairs()).toEqual([
+      ["bank_details_sent", R],
+      ["accepted_by_other", S],
+    ]);
+    expect(sendMock.mock.calls[0]?.[0].spdPayload).toBe(SPD);
+    const rec = await Storage.readBankPaymentOfferSpdRecord({
+      offerId: OID,
+      ownerPubkey: O,
     });
-    const current = await setup();
-    await act(async () => {
-      current().applyBankPaymentOfferSnapshot(snapshot("offered"));
-      current().applyBankPaymentOfferSnapshot(
-        snapshot("offered", second.pubkey),
-      );
-      current().applyBankPaymentOfferSnapshot(snapshot("accepted"));
-    });
-    await settle();
-    const statuses = sendBankOfferMock.mock.calls.map(([draft]) => [
-      draft.status,
-      draft.to,
-    ]);
-    expect(statuses).toEqual([
-      ["bank_details_sent", recipient.pubkey],
-      ["accepted_by_other", second.pubkey],
-    ]);
-    expect(sendBankOfferMock.mock.calls[0]?.[0].spdPayload).toBe(SPD);
-    expect(
-      (
-        await readBankPaymentOfferSpdRecord({
-          offerId: BankOfferId.make("offer-1"),
-          ownerPubkey: owner.pubkey,
-        })
-      )?.pin,
-    ).toEqual({ delivered: true, peer: recipient.pubkey });
-    expect(current().bankPaymentOfferMessages.map(statusOf)).toEqual([
-      "bank_details_sent",
-      "accepted_by_other",
-    ]);
-    await act(async () => vi.advanceTimersByTimeAsync(30_000));
-    expect(sendBankOfferMock).toHaveBeenCalledTimes(2);
+    expect(rec?.pin).toEqual({ delivered: true, peer: R });
+    expect(statuses(cur)).toEqual(DONE);
+    await tick30s();
+    expect(sendMock).toHaveBeenCalledTimes(2);
   });
 
-  it("pins the first attempted recipient across a failed publish and a reordered acceptance", async () => {
-    await rememberBankPaymentOfferSpdPayload({
-      offerId: BankOfferId.make("offer-1"),
-      ownerPubkey: owner.pubkey,
-      spdPayload: SPD,
-    });
-    sendBankOfferMock.mockImplementation(async (draft) =>
-      draft.status === "bank_details_sent"
+  it("pins the first attempted recipient across failure, reorder, and reload", async () => {
+    await remember();
+    sendMock.mockImplementation(async (d) =>
+      d.status === "bank_details_sent"
         ? Exit.fail(new Error("acknowledgment lost"))
-        : Exit.succeed(receipt(draft)),
+        : Exit.succeed(receipt(d)),
     );
-    const current = await setup();
-    await act(async () => {
-      current().applyBankPaymentOfferSnapshot(snapshot("offered"));
-      current().applyBankPaymentOfferSnapshot(
-        snapshot("offered", second.pubkey),
-      );
-      current().applyBankPaymentOfferSnapshot(
-        snapshot("accepted", recipient.pubkey, NOW + 2),
-      );
-    });
-    await settle();
-    await act(async () => {
-      current().applyBankPaymentOfferSnapshot(
-        snapshot("accepted", second.pubkey, NOW + 1),
-      );
-    });
-    await settle();
+    const cur = await setup();
+    await push(cur, [...BOTH, ["accepted", R, NOW + 2]]);
+    await push(cur, [["accepted", S, NOW + 1]]);
     const attempts = () =>
-      sendBankOfferMock.mock.calls
-        .filter(([draft]) => draft.status === "bank_details_sent")
-        .map(([draft]) => draft.to);
+      sendMock.mock.calls
+        .filter(([d]) => d.status === "bank_details_sent")
+        .map(([d]) => d.to);
     expect(attempts().length).toBeGreaterThan(0);
-    expect(new Set(attempts())).toEqual(new Set([recipient.pubkey]));
-    // Reload rebuilds the state from snapshots, but must retain the recipient choice.
-    await unmounts.shift()?.();
+    expect(new Set(attempts())).toEqual(new Set([R]));
+
+    await unmountAll();
     const reloaded = await setup();
-    await act(async () => {
-      reloaded().applyBankPaymentOfferSnapshot(snapshot("offered"));
-      reloaded().applyBankPaymentOfferSnapshot(
-        snapshot("offered", second.pubkey),
-      );
-      reloaded().applyBankPaymentOfferSnapshot(
-        snapshot("accepted", second.pubkey, NOW + 1),
-      );
-      reloaded().applyBankPaymentOfferSnapshot(
-        snapshot("accepted", recipient.pubkey, NOW + 2),
-      );
-    });
-    sendBankOfferMock.mockImplementation(async (draft) =>
-      Exit.succeed(receipt(draft)),
+    await push(
+      reloaded,
+      [...BOTH, ["accepted", S, NOW + 1], ["accepted", R, NOW + 2]],
+      false,
     );
+    sendMock.mockImplementation(async (d) => Exit.succeed(receipt(d)));
     await settle();
-    await act(async () => vi.advanceTimersByTimeAsync(30_000));
-    await settle();
-    expect(new Set(attempts())).toEqual(new Set([recipient.pubkey]));
-    expect(reloaded().bankPaymentOfferMessages.map(statusOf)).toEqual([
-      "bank_details_sent",
-      "accepted_by_other",
-    ]);
+    await tick30s();
+    expect(new Set(attempts())).toEqual(new Set([R]));
+    expect(statuses(reloaded)).toEqual(DONE);
   });
 
-  it("does not retry legacy successful-send markers without detailsSent", async () => {
-    localStorage.setItem(
-      "linky.bank_payment_offer_spd.v1.offer-1",
-      JSON.stringify({
-        createdAtSec: NOW,
-        ownerPubkey: owner.pubkey,
-        sentCandidateKeys: [`offer-1:${recipient.pubkey}`],
-        spdPayload: SPD,
-      }),
-    );
-    const current = await setup();
-    await act(async () => {
-      current().applyBankPaymentOfferSnapshot(snapshot("offered"));
-      current().applyBankPaymentOfferSnapshot(snapshot("accepted"));
-    });
-    await settle();
-    await act(async () => vi.advanceTimersByTimeAsync(30_000));
-    await settle();
-    expect(sendBankOfferMock).not.toHaveBeenCalled();
+  const noSend: readonly (readonly [string, boolean, readonly Spec[]])[] = [
+    [
+      "ignores legacy sent markers without detailsSent",
+      true,
+      [["offered"], ["accepted"]],
+    ],
+    [
+      "sends nothing without this device's record",
+      false,
+      [...BOTH, ["accepted"]],
+    ],
+  ];
+  it.each(noSend)("%s", async (_name, legacy, specs) => {
+    if (legacy)
+      localStorage.setItem(
+        "linky.bank_payment_offer_spd.v1.offer-1",
+        JSON.stringify({
+          createdAtSec: NOW,
+          ownerPubkey: O,
+          sentCandidateKeys: [`offer-1:${R}`],
+          spdPayload: SPD,
+        }),
+      );
+    const cur = await setup();
+    await push(cur, specs);
+    await tick30s();
+    expect(sendMock).not.toHaveBeenCalled();
   });
 
   it("after a crash, resends only to the pinned payer whose self copy landed", async () => {
-    await rememberBankPaymentOfferSpdPayload({
-      offerId: BankOfferId.make("offer-1"),
-      ownerPubkey: owner.pubkey,
-      spdPayload: SPD,
+    await remember();
+    await Storage.reserveBankPaymentOfferBankDetails({
+      offerId: OID,
+      ownerPubkey: O,
+      peer: S,
     });
-    // Killed after the self copy landed, before the payer's copy was confirmed.
-    await reserveBankPaymentOfferBankDetails({
-      offerId: BankOfferId.make("offer-1"),
-      ownerPubkey: owner.pubkey,
-      peer: second.pubkey,
-    });
-    const current = await setup();
-    await act(async () => {
-      current().applyBankPaymentOfferSnapshot(snapshot("offered"));
-      current().applyBankPaymentOfferSnapshot(
-        snapshot("offered", second.pubkey),
-      );
-      current().applyBankPaymentOfferSnapshot(snapshot("accepted"));
-      current().applyBankPaymentOfferSnapshot(
-        snapshot("accepted", second.pubkey),
-      );
-      current().applyBankPaymentOfferSnapshot(
-        snapshot("bank_details_sent", second.pubkey, NOW + 1),
-      );
-    });
-    await settle();
-    expect(
-      sendBankOfferMock.mock.calls.map(([draft]) => [draft.status, draft.to]),
-    ).toEqual([
-      ["bank_details_sent", second.pubkey],
-      ["accepted_by_other", recipient.pubkey],
+    const cur = await setup();
+    await push(cur, [
+      ...BOTH,
+      ["accepted"],
+      ["accepted", S],
+      ["bank_details_sent", S, NOW + 1],
     ]);
-    await act(async () => vi.advanceTimersByTimeAsync(30_000));
-    await settle();
-    expect(sendBankOfferMock).toHaveBeenCalledTimes(2);
-  });
-
-  it("sends no bank details without this device's record of the offer", async () => {
-    const current = await setup();
-    await act(async () => {
-      current().applyBankPaymentOfferSnapshot(snapshot("offered"));
-      current().applyBankPaymentOfferSnapshot(
-        snapshot("offered", second.pubkey),
-      );
-      current().applyBankPaymentOfferSnapshot(snapshot("accepted"));
-    });
-    await settle();
-    await act(async () => vi.advanceTimersByTimeAsync(30_000));
-    await settle();
-    expect(sendBankOfferMock).not.toHaveBeenCalled();
+    expect(pairs()).toEqual([
+      ["bank_details_sent", S],
+      ["accepted_by_other", R],
+    ]);
+    await tick30s();
+    expect(sendMock).toHaveBeenCalledTimes(2);
   });
 });

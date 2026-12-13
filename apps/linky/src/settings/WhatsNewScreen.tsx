@@ -1,59 +1,52 @@
-import { useAtomValue } from "@linky-fit/linkstr-react";
-import {
-  changelogNotesFor,
-  parseChangelog,
-} from "@linky-fit/linky-core/lib/changelog";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import * as CL from "@linky-fit/linky-core/lib/changelog";
 import { normalizeLocale } from "@linky-fit/linky-core/utils/formatting";
-import { Pill, Row, Section, Stack, Text } from "@linky-fit/ui";
 import Constants from "expo-constants";
 import { useMemo } from "react";
-import { AppScreen } from "../navigation/AppScreen";
 import { isNightlyBuild } from "../platform/buildInfo";
+import * as S from "./shared";
 
-const changelog = Constants.expoConfig?.extra?.changelog;
-const RELEASES = parseChangelog(typeof changelog === "string" ? changelog : "");
+const { Pill, Row, Section, Stack, Text } = S.UI;
+const raw = Constants.expoConfig?.extra?.changelog;
+const RELEASES = CL.parseChangelog(typeof raw === "string" ? raw : "");
 
-/** The changelog, one section per release; the unreleased notes show only where they already run. */
 export function WhatsNewScreen() {
-  const { lang, t } = useTranslation();
-  const { config } = useAtomValue(platformAtom);
-  const showUnreleased = config.isDev || isNightlyBuild();
-  const dateFormatter = useMemo(
+  const { lang, t } = S.useTranslation();
+  const { config } = S.LReact.useAtomValue(S.platformAtom);
+  const showAll = config.isDev || isNightlyBuild();
+  const fmt = useMemo(
     () => new Intl.DateTimeFormat(normalizeLocale(lang), { dateStyle: "long" }),
     [lang],
   );
-  const releases = RELEASES.filter(
-    (release) =>
-      (release.version !== null || showUnreleased) &&
-      changelogNotesFor(release, lang).length > 0,
+  const shown = RELEASES.filter(
+    (r) =>
+      (r.version !== null || showAll) &&
+      CL.changelogNotesFor(r, lang).length > 0,
   );
   return (
-    <AppScreen route={{ kind: "settingsWhatsNew" }}>
+    <S.AppScreen route={{ kind: "settingsWhatsNew" }}>
       <Stack gap="$xl">
-        {releases.map((release) => (
-          <Stack key={release.version ?? "unreleased"} gap="$sm">
+        {shown.map((r) => (
+          <Stack key={r.version ?? "unreleased"} gap="$sm">
             <Row gap="$sm" alignItems="center">
               <Text variant="title">
-                {release.version ?? t("whatsNewUnreleased")}
+                {r.version ?? t("whatsNewUnreleased")}
               </Text>
-              {release.version === config.appVersion ? (
+              {r.version === config.appVersion ? (
                 <Pill size="sm" tone="accent" label={t("whatsNewInstalled")} />
               ) : null}
               <Stack flex={1} />
-              {release.date ? (
+              {r.date ? (
                 <Text variant="caption" color="$colorMuted">
-                  {dateFormatter.format(new Date(`${release.date}T00:00:00`))}
+                  {fmt.format(new Date(`${r.date}T00:00:00`))}
                 </Text>
               ) : null}
             </Row>
             <Section grouped>
               <Stack gap="$sm" paddingVertical="$sm">
-                {changelogNotesFor(release, lang).map((note) => (
-                  <Row key={note} gap="$sm" alignItems="flex-start">
+                {CL.changelogNotesFor(r, lang).map((n) => (
+                  <Row key={n} gap="$sm" alignItems="flex-start">
                     <Text color="$colorMuted">•</Text>
-                    <Text flex={1}>{note}</Text>
+                    <Text flex={1}>{n}</Text>
                   </Row>
                 ))}
               </Stack>
@@ -61,6 +54,6 @@ export function WhatsNewScreen() {
           </Stack>
         ))}
       </Stack>
-    </AppScreen>
+    </S.AppScreen>
   );
 }

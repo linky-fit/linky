@@ -1,186 +1,150 @@
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { formatDateTime } from "@linky-fit/linky-core/utils/formatting";
-import {
-  CodeBlock,
-  ListRow,
-  Notice,
-  Section,
-  Spinner,
-  Stack,
-  Text,
-} from "@linky-fit/ui";
 import Constants from "expo-constants";
-import * as Updates from "expo-updates";
+import * as U from "expo-updates";
 import { useCallback, useEffect, useState } from "react";
 import { useCopyText } from "../contacts/clipboard";
-import { AppScreen } from "../navigation/AppScreen";
 import { appCommit } from "../platform/buildInfo.native";
-import {
-  followOtaChannel,
-  followedOtaChannel,
-  OTA_CHANNELS,
-  type OtaChannel,
-} from "../platform/otaChannel.native";
-import {
-  fetchOtaUpdate,
-  otaUpdatesEnabled,
-} from "../platform/otaUpdate.native";
+import * as OtaCh from "../platform/otaChannel.native";
+import * as OtaUp from "../platform/otaUpdate.native";
 import { useTakeOtaUpdate } from "../push/useTakeOtaUpdate.native";
+import * as S from "./shared";
 
-const LOG_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-
-const formatLogEntry = (entry: Updates.UpdatesLogEntry): string =>
+const { CodeBlock, ListRow, Notice, Section, Spinner, Stack, Text } = S.UI;
+const fmtLog = (e: U.UpdatesLogEntry) =>
   [
-    new Date(entry.timestamp).toISOString(),
-    entry.level,
-    entry.code,
-    entry.updateId ?? "",
-    entry.message,
+    new Date(e.timestamp).toISOString(),
+    e.level,
+    e.code,
+    e.updateId ?? "",
+    e.message,
   ]
     .filter(Boolean)
     .join(" ");
+const readLog = async () =>
+  (
+    await U.readLogEntriesAsync(86_400_000).catch((): U.UpdatesLogEntry[] => [])
+  ).sort((a, b) => b.timestamp - a.timestamp);
 
-/** expo-updates' own log, newest first; it covers the launch checks the app does not run itself. */
-const readUpdatesLog = async (): Promise<Updates.UpdatesLogEntry[]> => {
-  const entries = await Updates.readLogEntriesAsync(LOG_MAX_AGE_MS).catch(
-    (): Updates.UpdatesLogEntry[] => [],
-  );
-  return entries.sort((a, b) => b.timestamp - a.timestamp);
-};
-
-const useUpdatesLog = () => {
-  const [entries, setEntries] = useState<readonly Updates.UpdatesLogEntry[]>(
-    [],
-  );
-  const reload = useCallback(() => readUpdatesLog().then(setEntries), []);
-  useEffect(() => {
-    void readUpdatesLog().then(setEntries);
-  }, []);
-  return { entries, reload };
-};
-
-/** Advanced, Over-the-air updates: what the phone runs, which channel it follows, its last check and expo-updates' log. */
 export function OtaUpdatesScreen() {
-  const { t } = useTranslation();
+  const { t } = S.useTranslation();
   return (
-    <AppScreen route={{ kind: "advancedOtaUpdates" }}>
-      {otaUpdatesEnabled() ? (
-        <OtaUpdatesStatus />
+    <S.AppScreen route={{ kind: "advancedOtaUpdates" }}>
+      {OtaUp.otaUpdatesEnabled() ? (
+        <OtaStatus />
       ) : (
         <Notice
           title={t("otaUpdatesOff")}
           description={t("otaUpdatesOffHint")}
         />
       )}
-    </AppScreen>
+    </S.AppScreen>
   );
 }
 
-function OtaUpdatesStatus() {
-  const { t, lang } = useTranslation();
-  const copyText = useCopyText();
-  const updates = Updates.useUpdates();
-  const log = useUpdatesLog();
-  const [channel, setChannel] = useState(followedOtaChannel);
-  const [lastCheck, setLastCheck] = useState<Updates.UpdateCheckResult | null>(
-    null,
+function OtaStatus() {
+  const { t, lang } = S.useTranslation();
+  const copy = useCopyText();
+  const u = U.useUpdates();
+  const [entries, setEntries] = useState<readonly U.UpdatesLogEntry[]>([]);
+  const reloadLog = useCallback(() => readLog().then(setEntries), []);
+  useEffect(() => void reloadLog(), [reloadLog]);
+  const [ch, setCh] = useState(OtaCh.followedOtaChannel);
+  const [lastCheck, setLastCheck] = useState<U.UpdateCheckResult | null>(null);
+  const take = useTakeOtaUpdate(
+    u.isUpdatePending ? u.downloadedUpdate?.updateId : undefined,
   );
-  const pendingUpdateId = updates.isUpdatePending
-    ? updates.downloadedUpdate?.updateId
-    : undefined;
-  const takeUpdate = useTakeOtaUpdate(pendingUpdateId);
-  const busy = updates.isChecking || updates.isDownloading;
-
+  const busy = u.isChecking || u.isDownloading;
   const checkNow = async () => {
-    setLastCheck(await fetchOtaUpdate());
-    await log.reload();
+    setLastCheck(await OtaUp.fetchOtaUpdate());
+    await reloadLog();
   };
-  const follow = (next: OtaChannel) => {
-    followOtaChannel(next);
-    setChannel(next);
-    void checkNow();
-  };
-
-  const stateText = updates.isChecking
+  const err = u.downloadError ?? u.checkError;
+  const state = u.isChecking
     ? t("otaStateChecking")
-    : updates.isDownloading
-      ? `${t("otaStateDownloading")} ${Math.round((updates.downloadProgress ?? 0) * 100)} %`
-      : updates.checkError || updates.downloadError
-        ? `${t("otaStateFailed")}: ${(updates.downloadError ?? updates.checkError)?.message ?? ""}`
-        : updates.isUpdatePending
+    : u.isDownloading
+      ? `${t("otaStateDownloading")} ${Math.round((u.downloadProgress ?? 0) * 100)} %`
+      : err
+        ? `${t("otaStateFailed")}: ${err.message ?? ""}`
+        : u.isUpdatePending
           ? t("otaStatePending")
-          : updates.isUpdateAvailable
+          : u.isUpdateAvailable
             ? t("otaStateAvailable")
-            : updates.lastCheckForUpdateTimeSinceRestart
+            : u.lastCheckForUpdateTimeSinceRestart
               ? t("otaStateUpToDate")
               : undefined;
-  const lastCheckReason =
-    lastCheck && "reason" in lastCheck ? lastCheck.reason : undefined;
-  const runningId = Updates.isEmbeddedLaunch
-    ? t("otaRunningEmbedded")
-    : (Updates.updateId?.slice(0, 8) ?? "");
+  const reason = lastCheck && "reason" in lastCheck ? lastCheck.reason : "";
   const serverUrl = Constants.expoConfig?.updates?.url ?? "";
+  const log = entries.map(fmtLog);
   const report = JSON.stringify(
     {
-      channel,
-      buildChannel: Updates.channel,
-      runtimeVersion: Updates.runtimeVersion,
-      updateId: Updates.updateId,
-      isEmbeddedLaunch: Updates.isEmbeddedLaunch,
-      createdAt: Updates.createdAt?.toISOString(),
+      channel: ch,
+      buildChannel: U.channel,
+      runtimeVersion: U.runtimeVersion,
+      updateId: U.updateId,
+      isEmbeddedLaunch: U.isEmbeddedLaunch,
+      createdAt: U.createdAt?.toISOString(),
       commit: appCommit,
       serverUrl,
-      checkAutomatically: Updates.checkAutomatically,
-      isEmergencyLaunch: Updates.isEmergencyLaunch,
-      emergencyLaunchReason: Updates.emergencyLaunchReason,
-      launchDurationMs: Updates.launchDuration,
-      lastCheckAt: updates.lastCheckForUpdateTimeSinceRestart?.toISOString(),
+      checkAutomatically: U.checkAutomatically,
+      isEmergencyLaunch: U.isEmergencyLaunch,
+      emergencyLaunchReason: U.emergencyLaunchReason,
+      launchDurationMs: U.launchDuration,
+      lastCheckAt: u.lastCheckForUpdateTimeSinceRestart?.toISOString(),
       lastCheck,
-      checkError: updates.checkError?.message,
-      downloadError: updates.downloadError?.message,
-      availableUpdateId: updates.availableUpdate?.updateId,
-      downloadedUpdateId: updates.downloadedUpdate?.updateId,
-      isUpdatePending: updates.isUpdatePending,
-      log: log.entries.map(formatLogEntry),
+      checkError: u.checkError?.message,
+      downloadError: u.downloadError?.message,
+      availableUpdateId: u.availableUpdate?.updateId,
+      downloadedUpdateId: u.downloadedUpdate?.updateId,
+      isUpdatePending: u.isUpdatePending,
+      log,
     },
     null,
     2,
   );
-
+  const runVal = U.isEmbeddedLaunch
+    ? t("otaRunningEmbedded")
+    : (U.updateId?.slice(0, 8) ?? "");
+  const runDesc = [
+    appCommit,
+    U.createdAt ? formatDateTime(U.createdAt.getTime(), lang) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const checkedAt = u.lastCheckForUpdateTimeSinceRestart
+    ? formatDateTime(u.lastCheckForUpdateTimeSinceRestart.getTime(), lang)
+    : t("otaNotCheckedYet");
+  const lastDesc = [state, reason].filter(Boolean).join(" · ");
+  const cpId = U.updateId ? () => void copy(U.updateId ?? "") : undefined;
+  const cpRv = () => void copy(U.runtimeVersion ?? "");
+  const spin = (on: boolean) => (on ? <Spinner /> : null);
+  const follow = (o: OtaCh.OtaChannel) => {
+    OtaCh.followOtaChannel(o);
+    setCh(o);
+    void checkNow();
+  };
   return (
     <Stack gap="$xl">
-      {Updates.isEmergencyLaunch ? (
+      {U.isEmergencyLaunch ? (
         <Notice
           tone="warning"
           title={t("otaEmergencyLaunch")}
-          description={Updates.emergencyLaunchReason ?? undefined}
+          description={U.emergencyLaunchReason ?? undefined}
         />
       ) : null}
       <Section grouped title={t("otaStatus")}>
         <ListRow
           title={t("otaRunning")}
-          value={runningId}
-          description={[
-            appCommit,
-            Updates.createdAt
-              ? formatDateTime(Updates.createdAt.getTime(), lang)
-              : "",
-          ]
-            .filter(Boolean)
-            .join(" · ")}
+          value={runVal}
+          description={runDesc}
           testID="ota-running"
-          onPress={
-            Updates.updateId
-              ? () => void copyText(Updates.updateId ?? "")
-              : undefined
-          }
+          onPress={cpId}
           chevron={false}
         />
         <ListRow
           title={t("otaRuntimeVersion")}
-          description={Updates.runtimeVersion ?? ""}
+          description={U.runtimeVersion ?? ""}
           testID="ota-runtime-version"
-          onPress={() => void copyText(Updates.runtimeVersion ?? "")}
+          onPress={cpRv}
           chevron={false}
         />
         <ListRow
@@ -190,15 +154,8 @@ function OtaUpdatesStatus() {
         />
         <ListRow
           title={t("otaLastCheck")}
-          value={
-            updates.lastCheckForUpdateTimeSinceRestart
-              ? formatDateTime(
-                  updates.lastCheckForUpdateTimeSinceRestart.getTime(),
-                  lang,
-                )
-              : t("otaNotCheckedYet")
-          }
-          description={[stateText, lastCheckReason].filter(Boolean).join(" · ")}
+          value={checkedAt}
+          description={lastDesc}
           testID="ota-last-check"
         />
       </Section>
@@ -207,35 +164,35 @@ function OtaUpdatesStatus() {
           icon="RefreshCcw"
           title={t("otaCheckNow")}
           testID="ota-check"
-          trailing={busy ? <Spinner /> : null}
+          trailing={spin(busy)}
           disabled={busy}
           onPress={() => void checkNow()}
         />
-        {updates.isUpdatePending ? (
+        {u.isUpdatePending ? (
           <ListRow
             icon="Download"
             title={t("otaInstallNow")}
             testID="ota-install"
-            trailing={takeUpdate.applying ? <Spinner /> : null}
-            disabled={takeUpdate.applying}
-            onPress={takeUpdate.take}
+            trailing={spin(take.applying)}
+            disabled={take.applying}
+            onPress={take.take}
           />
         ) : null}
         <ListRow
           icon="Copy"
           title={t("otaCopyReport")}
           testID="ota-copy-report"
-          onPress={() => void copyText(report)}
+          onPress={() => void copy(report)}
         />
       </Section>
       <Section grouped title={t("otaChannel")}>
-        {OTA_CHANNELS.map((option) => (
+        {OtaCh.OTA_CHANNELS.map((o) => (
           <ListRow
-            key={option}
-            title={option}
-            selected={channel === option}
-            testID={`ota-channel-${option}`}
-            onPress={() => follow(option)}
+            key={o}
+            title={o}
+            selected={ch === o}
+            testID={`ota-channel-${o}`}
+            onPress={() => follow(o)}
           />
         ))}
       </Section>
@@ -244,9 +201,7 @@ function OtaUpdatesStatus() {
       </Text>
       <Section title={t("otaLog")}>
         <CodeBlock testID="ota-log">
-          {log.entries.length > 0
-            ? log.entries.map(formatLogEntry).join("\n")
-            : t("otaLogEmpty")}
+          {log.length > 0 ? log.join("\n") : t("otaLogEmpty")}
         </CodeBlock>
       </Section>
     </Stack>

@@ -4,6 +4,10 @@ import {
   type WalletTokensNavigation,
 } from "@linky-fit/linky-core/react/wallet/useWalletTokens";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import {
+  sessionAtom,
+  sessionSecrets,
+} from "@linky-fit/linky-core/state/session/session";
 import { useMemo } from "react";
 import {
   openTab,
@@ -11,12 +15,14 @@ import {
   useTabsAtBottom,
 } from "../../navigation/navigate";
 
-/** The token commands with the screens they lead to: a token issued opens in place of the form, a token deleted leaves for the wallet. */
+export const useCanRestoreTokens = (): boolean =>
+  (sessionSecrets(useAtomValue(sessionAtom))?.slip39Seed ?? "").trim() !== "";
+
 export const useWalletTokens = () => {
-  const { config } = useAtomValue(platformAtom);
+  const { mainMintUrl } = useAtomValue(platformAtom).config;
   const { replace } = useNavigate();
   const tabsAtBottom = useTabsAtBottom();
-  const navigation = useMemo<WalletTokensNavigation>(
+  const nav = useMemo<WalletTokensNavigation>(
     () => ({
       leaveToWallet: () => openTab("wallet", tabsAtBottom),
       openToken: (id) =>
@@ -27,5 +33,5 @@ export const useWalletTokens = () => {
     }),
     [replace, tabsAtBottom],
   );
-  return useCoreWalletTokens(navigation, config.mainMintUrl);
+  return useCoreWalletTokens(nav, mainMintUrl);
 };

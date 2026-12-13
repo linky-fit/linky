@@ -1,206 +1,146 @@
-import { useAtomValue } from "@linky-fit/linkstr-react";
 import { normalizeEvoluRelayUrl } from "@linky-fit/linksync/evolu";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { deriveEvoluServerState } from "@linky-fit/linky-core/lib/evoluServerState";
-import {
-  retryQuotaSync,
-  useOpenedEvolu,
-} from "@linky-fit/linky-core/react/settings/evolu";
-import {
-  useEvoluErrorType,
-  useEvoluReloadRequired,
-  useEvoluSettings,
-} from "@linky-fit/linky-core/react/settings/useEvoluSettings";
-import { usePushToast, useSetStatus } from "@linky-fit/linky-core/react/shell";
+import * as Evolu from "@linky-fit/linky-core/react/settings/evolu";
+import * as ES from "@linky-fit/linky-core/react/settings/useEvoluSettings";
+import { useSetStatus } from "@linky-fit/linky-core/react/shell";
 import { useArmedAction } from "@linky-fit/linky-core/react/useArmedAction";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { evoluServersAtom } from "@linky-fit/linky-core/state/session/evoluSettings";
 import { evoluSyncStatus } from "@linky-fit/linky-core/utils/connectionStatus";
 import { formatEvoluRowCount } from "@linky-fit/linky-core/utils/evoluRowCount";
-import {
-  Button,
-  EmptyState,
-  Form,
-  IconButton,
-  ListRow,
-  LoadingState,
-  Notice,
-  Pill,
-  Section,
-  Stack,
-  StatusDot,
-  SubmitButton,
-  Switch,
-  Text,
-  TextField,
-} from "@linky-fit/ui";
-import { Redirect } from "expo-router";
-import { AppScreen } from "../navigation/AppScreen";
-import { useNavigate, useRoute, useRouteItem } from "../navigation/navigate";
-import { routePath, upOf } from "../navigation/routes";
-import { useGoneAfterFound } from "./useGoneAfterFound";
+import * as S from "./shared";
 
-/** Why Evolu does not sync: a relay's quota or another error. */
-export function EvoluSyncErrorNotice() {
-  const errorType = useEvoluErrorType();
-  const { t } = useTranslation();
-  if (!errorType) return null;
+const { Button, EmptyState, ListRow, Notice, Pill, Section, Stack, Text } =
+  S.UI;
+const { useAtomValue } = S.LReact;
+
+function EvoluNotices() {
+  const err = ES.useEvoluErrorType();
+  const rel = ES.useEvoluReloadRequired();
+  const { evolu, run } = Evolu.useOpenedEvolu();
+  const { lifecycle } = useAtomValue(S.platformAtom);
+  const { t } = S.useTranslation();
+  const onPress = () => {
+    if (rel) {
+      reportAppLog({
+        tag: "EvoluSyncRetry",
+        summary: "Reloading to apply Evolu server changes",
+        payload: { errorType: err, settingsChanged: true },
+      });
+      return lifecycle.reload();
+    }
+    const owners = Evolu.retryQuotaSync(evolu, run.deps.syncState.get());
+    reportAppLog({
+      tag: "EvoluSyncRetry",
+      summary: `Requested sync retry for ${owners.length} quota-blocked owners`,
+      payload: { errorType: err, settingsChanged: false, owners },
+    });
+  };
+  const errT = t(
+    err === "ProtocolQuotaError" ? "evoluQuotaExceeded" : "evoluSyncError",
+  );
+  const act = {
+    label: t(rel ? "evoluServersReloadButton" : "evoluRetrySync"),
+    onPress,
+  };
+  const hint = t(rel ? "evoluServersReloadHint" : "evoluQuotaRecoveryHint");
   return (
-    <Notice
-      tone="danger"
-      title={t(
-        errorType === "ProtocolQuotaError"
-          ? "evoluQuotaExceeded"
-          : "evoluSyncError",
-      )}
-    />
+    <>
+      {err ? <Notice tone="danger" title={errT} /> : null}
+      {rel || err === "ProtocolQuotaError" ? (
+        <Notice tone="accent" title={hint} action={act} />
+      ) : null}
+    </>
   );
 }
 
-/**
- * A changed relay list asks for a restart, which waits for running wallet
- * work; a quota error asks for another relay and retries the blocked owners.
- */
-export function EvoluReloadNotice() {
-  const errorType = useEvoluErrorType();
-  const reloadRequired = useEvoluReloadRequired();
-  const { evolu, run } = useOpenedEvolu();
-  const { lifecycle } = useAtomValue(platformAtom);
-  const { t } = useTranslation();
-  if (!reloadRequired && errorType !== "ProtocolQuotaError") return null;
-  return (
-    <Notice
-      tone="accent"
-      title={t(
-        reloadRequired ? "evoluServersReloadHint" : "evoluQuotaRecoveryHint",
-      )}
-      action={{
-        label: t(
-          reloadRequired ? "evoluServersReloadButton" : "evoluRetrySync",
-        ),
-        onPress: () => {
-          if (reloadRequired) {
-            reportAppLog({
-              tag: "EvoluSyncRetry",
-              summary: "Reloading to apply Evolu server changes",
-              payload: { errorType, settingsChanged: true },
-            });
-            lifecycle.reload();
-            return;
-          }
-          const owners = retryQuotaSync(evolu, run.deps.syncState.get());
-          reportAppLog({
-            tag: "EvoluSyncRetry",
-            summary: `Requested sync retry for ${owners.length} quota-blocked owners`,
-            payload: { errorType, settingsChanged: false, owners },
-          });
-        },
-      }}
-    />
-  );
-}
-
-const serverStatus = (
-  settings: ReturnType<typeof useEvoluSettings>,
-  url: string,
-) =>
+const statusOf = (s: ReturnType<typeof ES.useEvoluSettings>, url: string) =>
   evoluSyncStatus[
     deriveEvoluServerState({
-      evoluHasError: settings.evoluHasError,
-      isOffline: settings.isEvoluServerOffline(url),
-      state: settings.evoluServerStatusByUrl[url],
-      syncOwnerId: settings.syncOwnerId,
+      evoluHasError: s.evoluHasError,
+      isOffline: s.isEvoluServerOffline(url),
+      state: s.evoluServerStatusByUrl[url],
+      syncOwnerId: s.syncOwnerId,
     })
   ];
 
-/** The device's Evolu relays, the account's shards, the local data and clearing it. */
 export function EvoluServersScreen() {
-  const { t } = useTranslation();
-  const { push } = useNavigate();
-  const settings = useEvoluSettings();
-  const counts = Object.values(settings.evoluTableCounts);
-  const totalCurrentRows = counts.reduce<number | null>(
-    (sum, count) => (sum === null || count === null ? null : sum + count),
+  const { t } = S.useTranslation();
+  const { push } = S.useNavigate();
+  const s = ES.useEvoluSettings();
+  const counts = Object.values(s.evoluTableCounts);
+  const total = counts.reduce<number | null>(
+    (a, n) => (a === null || n === null ? null : a + n),
     counts.length ? 0 : null,
   );
+  const visWord = t("evoluShardVisibleCount").toLowerCase();
+  const urls = s.evoluServerUrls;
+  const add = S.addBtn(t("evoluAddServerLabel"), "evolu-server-add", () =>
+    push({ kind: "evoluServerNew" }),
+  );
+  const recPill = <Pill size="sm" label={t("relayRecommended")} />;
+  const dataVal = formatEvoluRowCount(t, total);
+  const histVal = formatEvoluRowCount(t, s.evoluHistoryCount);
+  const noBk = urls.every(s.isEvoluServerOffline);
+  const clrDis = s.evoluErrorType === "ProtocolQuotaError";
   return (
-    <AppScreen
-      route={{ kind: "evoluServers" }}
-      trailing={
-        <IconButton
-          icon="Plus"
-          size="sm"
-          variant="ghost"
-          accessibilityLabel={t("evoluAddServerLabel")}
-          testID="evolu-server-add"
-          onPress={() => push({ kind: "evoluServerNew" })}
-        />
-      }
-    >
+    <S.AppScreen route={{ kind: "evoluServers" }} trailing={add}>
       <Stack gap="$lg">
-        <EvoluSyncErrorNotice />
-        <EvoluReloadNotice />
-        {settings.evoluServerUrls.every(settings.isEvoluServerOffline) ? (
+        <EvoluNotices />
+        {noBk ? (
           <Notice tone="accent" title={t("evoluNoBackupWarning")} />
         ) : null}
-        {settings.evoluServerUrls.length === 0 ? (
+        {urls.length === 0 ? (
           <EmptyState title={t("evoluServersEmpty")} />
         ) : (
           <Section grouped>
             <Stack testID="evolu-server-list" gap="$none">
-              {settings.evoluServerUrls.map((url) => {
-                const status = serverStatus(settings, url);
+              {urls.map((url) => {
+                const st = statusOf(s, url);
+                const lbl = t(st.labelKey);
+                const desc = s.isEvoluServerRecommended(url)
+                  ? recPill
+                  : undefined;
+                const go = () => push({ kind: "evoluServer", id: url });
                 return (
                   <ListRow
                     key={url}
                     title={url}
                     testID="open-evoluServer"
-                    description={
-                      settings.isEvoluServerRecommended(url) ? (
-                        <Pill size="sm" label={t("relayRecommended")} />
-                      ) : undefined
-                    }
-                    value={t(status.labelKey)}
-                    trailing={
-                      <StatusDot
-                        tone={status.tone}
-                        accessibilityLabel={t(status.labelKey)}
-                      />
-                    }
-                    onPress={() => push({ kind: "evoluServer", id: url })}
+                    description={desc}
+                    value={lbl}
+                    trailing={S.dot(st.tone, lbl)}
+                    onPress={go}
                   />
                 );
               })}
             </Stack>
           </Section>
         )}
-
         <Section grouped title={t("evoluShards")}>
-          {settings.evoluShards.map((shard) => (
+          {s.evoluShards.map((sh) => (
             <ListRow
-              key={shard.scope}
-              title={shard.scope}
-              value={`${shard.index} · ${shard.visibleOwnerIds.length} ${t("evoluShardVisibleCount").toLowerCase()}`}
+              key={sh.scope}
+              title={sh.scope}
+              value={`${sh.index} · ${sh.visibleOwnerIds.length} ${visWord}`}
             />
           ))}
           <ListRow
             title={t("evoluSyncedOwners")}
-            value={settings.evoluSyncOwnerIds.length}
+            value={s.evoluSyncOwnerIds.length}
             testID="evoluSyncedOwners"
           />
         </Section>
-
         <Section grouped title={t("evoluRowCounts")}>
           <ListRow
             title={t("evoluData")}
-            value={formatEvoluRowCount(t, totalCurrentRows)}
+            value={dataVal}
             testID="evoluData"
             onPress={() => push({ kind: "evoluCurrentData" })}
           />
           <ListRow
             title={t("evoluHistory")}
-            value={formatEvoluRowCount(t, settings.evoluHistoryCount)}
+            value={histVal}
             testID="evoluHistory"
             onPress={() => push({ kind: "evoluHistoryData" })}
           />
@@ -211,49 +151,33 @@ export function EvoluServersScreen() {
             onPress={() => push({ kind: "chatStorage" })}
           />
         </Section>
-
         <Button
           testID="evolu-clear-database"
-          onPress={settings.requestClearDatabase}
-          disabled={settings.evoluErrorType === "ProtocolQuotaError"}
-          loading={settings.evoluWipeStorageIsBusy}
-          variant={settings.clearDatabaseArmed ? "danger" : "secondary"}
+          onPress={s.requestClearDatabase}
+          disabled={clrDis}
+          loading={s.evoluWipeStorageIsBusy}
+          variant={s.clearDatabaseArmed ? "danger" : "secondary"}
         >
           {t("evoluClearDatabase")}
         </Button>
       </Stack>
-    </AppScreen>
+    </S.AppScreen>
   );
 }
 
-const urlOf = (url: string) => url;
-
-/** One Evolu relay: its sync state, taking it offline, and removing it unless recommended. */
 export function EvoluServerScreen() {
-  const { t } = useTranslation();
-  const route = useRoute("evoluServer");
-  const configured = useAtomValue(evoluServersAtom).configuredUrls;
-  const server = useRouteItem("evoluServer", "id", configured, urlOf);
-  const { replace } = useNavigate();
-  const removed = useGoneAfterFound(server);
-  if (removed) return null;
-  if (route === null || server._tag === "NotFound")
-    return (
-      <Redirect
-        href={routePath((route && upOf(route)) ?? { kind: "evoluServers" })}
+  const urls = useAtomValue(evoluServersAtom).configuredUrls;
+  const { replace } = S.useNavigate();
+  return S.useEndpointDetail(
+    "evoluServer",
+    { kind: "evoluServers" },
+    urls,
+    (url) => (
+      <EvoluServerBody
+        url={url}
+        onRemoved={() => replace({ kind: "evoluServers" })}
       />
-    );
-  return (
-    <AppScreen route={route}>
-      {server._tag === "Loading" ? (
-        <LoadingState label={t("loading")} />
-      ) : (
-        <EvoluServerBody
-          url={server.value}
-          onRemoved={() => replace({ kind: "evoluServers" })}
-        />
-      )}
-    </AppScreen>
+    ),
   );
 }
 
@@ -261,121 +185,84 @@ function EvoluServerBody({
   url,
   onRemoved,
 }: {
-  readonly url: string;
-  readonly onRemoved: () => void;
+  url: string;
+  onRemoved: () => void;
 }) {
-  const { t } = useTranslation();
-  const settings = useEvoluSettings();
+  const { t } = S.useTranslation();
+  const s = ES.useEvoluSettings();
   const setStatus = useSetStatus();
-  const removeAction = useArmedAction(() => setStatus(t("deleteArmedHint")));
-  const offline = settings.isEvoluServerOffline(url);
-  const status = serverStatus(settings, url);
+  const arm = useArmedAction(() => setStatus(t("deleteArmedHint")));
+  const st = statusOf(s, url);
+  const lbl = t(st.labelKey);
+  const offLbl = t("evoluServerOfflineLabel");
   const remove = () => {
-    settings.setEvoluServerOffline(url, false);
-    settings.saveEvoluServerUrls(
-      settings.evoluServerUrls.filter(
-        (configured) => configured.toLowerCase() !== url.toLowerCase(),
-      ),
+    s.setEvoluServerOffline(url, false);
+    s.saveEvoluServerUrls(
+      s.evoluServerUrls.filter((u) => u.toLowerCase() !== url.toLowerCase()),
     );
     onRemoved();
   };
+  const offSw = S.sw(offLbl, s.isEvoluServerOffline(url), (v) =>
+    s.setEvoluServerOffline(url, v),
+  );
+  const act = s.isEvoluServerRecommended(url) ? (
+    <Text variant="label" color="$colorMuted">
+      {t("relayRecommendedNote")}
+    </Text>
+  ) : (
+    <Button
+      testID="evolu-server-remove"
+      onPress={() => arm.confirm(remove)}
+      variant={arm.armed ? "danger" : "secondary"}
+    >
+      {t("evoluServerRemove")}
+    </Button>
+  );
   return (
     <Stack gap="$lg">
-      <EvoluSyncErrorNotice />
-      <EvoluReloadNotice />
-      <ListRow
-        title={url}
-        trailing={
-          <StatusDot
-            tone={status.tone}
-            accessibilityLabel={t(status.labelKey)}
-          />
-        }
-      />
+      <EvoluNotices />
+      <ListRow title={url} trailing={S.dot(st.tone, lbl)} />
       <ListRow
         title={t("evoluSyncLabel")}
-        value={t(status.labelKey)}
+        value={lbl}
         testID="evoluSyncLabel"
       />
       <ListRow
-        title={t("evoluServerOfflineLabel")}
+        title={offLbl}
         testID="evoluServerOfflineLabel"
-        trailing={
-          <Switch
-            accessibilityLabel={t("evoluServerOfflineLabel")}
-            value={offline}
-            onValueChange={(value) =>
-              settings.setEvoluServerOffline(url, value)
-            }
-          />
-        }
+        trailing={offSw}
       />
-      {settings.isEvoluServerRecommended(url) ? (
-        <Text variant="label" color="$colorMuted">
-          {t("relayRecommendedNote")}
-        </Text>
-      ) : (
-        <Button
-          testID="evolu-server-remove"
-          onPress={() => removeAction.confirm(remove)}
-          variant={removeAction.armed ? "danger" : "secondary"}
-        >
-          {t("evoluServerRemove")}
-        </Button>
-      )}
+      {act}
     </Stack>
   );
 }
 
-/** Adds an Evolu relay to this device's list; the next start syncs through it. */
 export function EvoluServerNewScreen() {
-  const { t } = useTranslation();
-  const pushToast = usePushToast();
-  const { replace } = useNavigate();
-  const settings = useEvoluSettings();
-  const newUrl = settings.newEvoluServerUrl;
-  const setNewUrl = settings.setNewEvoluServerUrl;
+  const { t } = S.useTranslation();
+  const toast = S.usePushToast();
+  const { replace } = S.useNavigate();
+  const s = ES.useEvoluSettings();
   const add = () => {
-    const normalized = normalizeEvoluRelayUrl(newUrl);
-    if (!normalized) {
-      pushToast(t("evoluAddServerInvalid"));
-      return;
+    const url = normalizeEvoluRelayUrl(s.newEvoluServerUrl);
+    if (!url) return toast(t("evoluAddServerInvalid"));
+    if (s.evoluServerUrls.some((u) => u.toLowerCase() === url.toLowerCase()))
+      toast(t("evoluAddServerAlready"));
+    else {
+      s.saveEvoluServerUrls([...s.evoluServerUrls, url]);
+      s.setNewEvoluServerUrl("");
+      s.setStatus(t("evoluAddServerSaved"));
     }
-    if (
-      settings.evoluServerUrls.some(
-        (configured) => configured.toLowerCase() === normalized.toLowerCase(),
-      )
-    ) {
-      pushToast(t("evoluAddServerAlready"));
-      replace({ kind: "evoluServers" });
-      return;
-    }
-    settings.saveEvoluServerUrls([...settings.evoluServerUrls, normalized]);
-    setNewUrl("");
-    settings.setStatus(t("evoluAddServerSaved"));
     replace({ kind: "evoluServers" });
   };
-  return (
-    <AppScreen route={{ kind: "evoluServerNew" }}>
-      <Form onSubmit={add}>
-        <TextField
-          label={t("evoluAddServerLabel")}
-          id="evoluServerUrl"
-          testID="evolu-server-url"
-          value={newUrl}
-          onChangeText={setNewUrl}
-          placeholder="wss://..."
-          autoCapitalize="none"
-          autoCorrect={false}
-          spellCheck={false}
-        />
-        <SubmitButton
-          disabled={!normalizeEvoluRelayUrl(newUrl)}
-          testID="evolu-server-save"
-        >
-          {t("evoluAddServerButton")}
-        </SubmitButton>
-      </Form>
-    </AppScreen>
+  return S.endpointNew(
+    "evoluServerNew",
+    "evoluServerUrl",
+    t("evoluAddServerLabel"),
+    s.newEvoluServerUrl,
+    s.setNewEvoluServerUrl,
+    Boolean(normalizeEvoluRelayUrl(s.newEvoluServerUrl)),
+    t("evoluAddServerButton"),
+    "evolu-server",
+    add,
   );
 }

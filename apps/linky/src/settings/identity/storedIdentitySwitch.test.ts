@@ -9,39 +9,30 @@ import type {
 } from "@linky-fit/linky-core/platform/ports";
 import { memoryKv } from "@linky-fit/linky-core/testing/appRegistry";
 import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
-import {
-  NOSTR_ATTACHED_NSEC_STORAGE_KEY,
-  NOSTR_IDENTITY_SOURCE_STORAGE_KEY,
-  NOSTR_IDENTITY_SWITCHED_AT_SEC_STORAGE_KEY,
-  NOSTR_NSEC_STORAGE_KEY,
-} from "@linky-fit/linky-core/utils/constants";
+import * as K from "@linky-fit/linky-core/utils/constants";
 import { describe, expect, it } from "vitest";
-import {
-  IDENTITY_SWITCH_PENDING_STORAGE_KEY,
-  resolvePendingIdentitySwitch,
-  switchStoredIdentity,
-  syncPendingIdentitySwitch,
-  type StoredIdentitySwitch,
-  type SyncedIdentityWrite,
-} from "./storedIdentitySwitch";
+import * as SW from "./storedIdentitySwitch";
 
-const nsecOf = (lastByte: number) =>
-  encodeNsec(NostrSecretKey.make(createSecretKey(lastByte)));
+const nsecOf = (b: number) =>
+  encodeNsec(NostrSecretKey.make(createSecretKey(b)));
 const DERIVED = nsecOf(1);
 const CUSTOM = nsecOf(2);
 const OLD_CUSTOM = nsecOf(3);
-
+const BEFORE_NSEC = 4;
+const PEND = SW.IDENTITY_SWITCH_PENDING_STORAGE_KEY;
 type Failure = "refuse" | "drop" | "throw";
 
-/**
- * A secure store over a map that fails the next write of a key as told:
- * refuse (throws, keeps the old value), drop (claims success, keeps the old
- * value) or throw (loses the item). Reads of an `unreadable` key fail as the
- * secrets port reports them: unavailable, and null through the store.
- */
-const fakeStore = (items: Map<string, string>) => {
+const derivedDevice = () => {
+  const items = new Map([
+    [K.NOSTR_NSEC_STORAGE_KEY, DERIVED],
+    [K.NOSTR_ATTACHED_NSEC_STORAGE_KEY, OLD_CUSTOM],
+  ]);
   const failures = new Map<string, Failure>();
   const unreadable = new Set<string>();
+  const local = memoryKv({ [K.NOSTR_IDENTITY_SOURCE_STORAGE_KEY]: "derived" });
+  const synced: { row: Omit<SW.SyncedIdentityWrite, "npub"> } = {
+    row: { nsec: DERIVED, source: "derived", switchedAtSec: null },
+  };
   const read = async (key: string): Promise<SecretRead> => {
     if (unreadable.has(key))
       return { _tag: "Unavailable", cause: "keychain locked" };
@@ -49,44 +40,38 @@ const fakeStore = (items: Map<string, string>) => {
     return value === undefined ? { _tag: "Missing" } : { _tag: "Found", value };
   };
   const store: SecretStore = {
-    read: async (key) => {
-      const stored = await read(key);
-      return stored._tag === "Found" ? stored.value : null;
+    read: async (k) => {
+      const s = await read(k);
+      return s._tag === "Found" ? s.value : null;
     },
     writeSet: async (entries) => {
-      for (const [key, value] of Object.entries(entries)) {
-        const failure = failures.get(key);
-        failures.delete(key);
-        if (failure === "refuse") throw new SecretsNotSaved([key]);
-        if (failure === "throw") {
-          items.delete(key);
+      for (const [k, v] of Object.entries(entries)) {
+        const fail = failures.get(k);
+        failures.delete(k);
+        if (fail === "refuse") throw new SecretsNotSaved([k]);
+        if (fail === "throw") {
+          items.delete(k);
           throw new Error("secure store crashed");
         }
-        if (failure !== "drop") items.set(key, value);
+        if (fail !== "drop") items.set(k, v);
       }
     },
-    remove: async (key) => void items.delete(key),
+    remove: async (k) => void items.delete(k),
   };
-  return { failures, unreadable, read, store };
-};
-
-/** A device on the derived identity with an older custom one attached, its synced row naming the derived one. */
-const derivedDevice = () => {
-  const items = new Map([
-    [NOSTR_NSEC_STORAGE_KEY, DERIVED],
-    [NOSTR_ATTACHED_NSEC_STORAGE_KEY, OLD_CUSTOM],
-  ]);
-  const local = memoryKv({ [NOSTR_IDENTITY_SOURCE_STORAGE_KEY]: "derived" });
-  const synced: { row: Omit<SyncedIdentityWrite, "npub"> } = {
-    row: { nsec: DERIVED, source: "derived", switchedAtSec: null },
-  };
-  const sync = async ({ nsec, source, switchedAtSec }: SyncedIdentityWrite) => {
+  const sync = async ({
+    nsec,
+    source,
+    switchedAtSec,
+  }: SW.SyncedIdentityWrite) => {
     synced.row = { nsec, source, switchedAtSec };
     return true;
   };
   return {
-    ...fakeStore(items),
     items,
+    failures,
+    unreadable,
+    read,
+    store,
     kv: local.kv,
     kvItems: local.items,
     synced,
@@ -95,23 +80,22 @@ const derivedDevice = () => {
 };
 type Device = ReturnType<typeof derivedDevice>;
 
-const toCustom: StoredIdentitySwitch = {
+const toCustom: SW.StoredIdentitySwitch = {
   nsec: CUSTOM,
   source: "custom",
   switchedAtSec: 1_700_000_000,
   attach: CUSTOM,
 };
-
-/** What boot reads back as the device's identity, and what the user's other devices see. */
-const identityOf = (device: Device) => ({
-  nsec: device.items.get(NOSTR_NSEC_STORAGE_KEY),
-  attached: device.items.get(NOSTR_ATTACHED_NSEC_STORAGE_KEY),
-  source: device.kvItems.get(NOSTR_IDENTITY_SOURCE_STORAGE_KEY),
-  switchedAt: device.kvItems.get(NOSTR_IDENTITY_SWITCHED_AT_SEC_STORAGE_KEY),
-  synced: device.synced.row,
-  pending: device.items.has(IDENTITY_SWITCH_PENDING_STORAGE_KEY),
+const sw = (d: Device, kv = d.kv, sync = d.sync) =>
+  SW.switchStoredIdentity(d.store, kv, toCustom, sync);
+const idOf = (d: Device) => ({
+  nsec: d.items.get(K.NOSTR_NSEC_STORAGE_KEY),
+  attached: d.items.get(K.NOSTR_ATTACHED_NSEC_STORAGE_KEY),
+  source: d.kvItems.get(K.NOSTR_IDENTITY_SOURCE_STORAGE_KEY),
+  switchedAt: d.kvItems.get(K.NOSTR_IDENTITY_SWITCHED_AT_SEC_STORAGE_KEY),
+  synced: d.synced.row,
+  pending: d.items.has(PEND),
 });
-
 const OLD = {
   nsec: DERIVED,
   attached: OLD_CUSTOM,
@@ -120,7 +104,6 @@ const OLD = {
   synced: { nsec: DERIVED, source: "derived", switchedAtSec: null },
   pending: false,
 };
-
 const NEW = {
   nsec: CUSTOM,
   attached: CUSTOM,
@@ -131,212 +114,158 @@ const NEW = {
 };
 
 class Killed extends Error {}
-
-/**
- * The device's store, storage and synced row as one run of the app sees them:
- * the `killAfter`th write lands and the app dies there, so nothing after it
- * runs, the in-memory undo included.
- */
-const runUntilKilled = (device: Device, killAfter: number) => {
+const runUntilKilled = (d: Device, killAfter: number) => {
   let writes = 0;
   let dead = false;
-  const write = <A>(run: () => A): A => {
+  const alive = <A>(fn: () => A): A => {
     if (dead) throw new Killed();
-    const result = run();
-    writes += 1;
-    if (writes === killAfter) {
+    return fn();
+  };
+  const wr = <A>(fn: () => A): A => {
+    const r = alive(fn);
+    if (++writes === killAfter) {
       dead = true;
       throw new Killed();
     }
-    return result;
-  };
-  const alive = <A>(run: () => A): A => {
-    if (dead) throw new Killed();
-    return run();
+    return r;
   };
   const store: SecretStore = {
-    read: (key) => alive(() => device.store.read(key)),
-    writeSet: async (entries) => {
-      await alive(() => device.store.writeSet(entries));
-      write(() => undefined);
+    read: (k) => alive(() => d.store.read(k)),
+    writeSet: async (e) => {
+      await alive(() => d.store.writeSet(e));
+      wr(() => undefined);
     },
-    remove: async (key) => {
-      await alive(() => device.store.remove(key));
-      write(() => undefined);
+    remove: async (k) => {
+      await alive(() => d.store.remove(k));
+      wr(() => undefined);
     },
   };
   const kv: KeyValuePort = {
-    ...device.kv,
-    getItem: (key) => alive(() => device.kv.getItem(key)),
-    removeItem: (key) => write(() => device.kv.removeItem(key)),
-    setItem: (key, value) => write(() => device.kv.setItem(key, value)),
-    trySetItem: (key, value) => write(() => device.kv.trySetItem(key, value)),
+    ...d.kv,
+    getItem: (k) => alive(() => d.kv.getItem(k)),
+    removeItem: (k) => wr(() => d.kv.removeItem(k)),
+    setItem: (k, v) => wr(() => d.kv.setItem(k, v)),
+    trySetItem: (k, v) => wr(() => d.kv.trySetItem(k, v)),
   };
-  const sync = async (identity: SyncedIdentityWrite) => {
-    const synced = await alive(() => device.sync(identity));
-    return write(() => synced);
+  const sync = async (id: SW.SyncedIdentityWrite) => {
+    const ok = await alive(() => d.sync(id));
+    return wr(() => ok);
   };
-  return { read: device.read, store, kv, sync, writes: () => writes };
+  return { store, kv, sync, writes: () => writes };
 };
 
-/** The next start: boot settles the switch, then writes the synced row once the database is open. */
-const nextStart = async (device: Device, beaconStops = true) => {
-  const resolved = await resolvePendingIdentitySwitch(
-    device.read,
-    device.store,
-    device.kv,
-    () => Promise.resolve(beaconStops),
+const nextStart = async (d: Device, beaconStops = true) => {
+  const res = await SW.resolvePendingIdentitySwitch(d.read, d.store, d.kv, () =>
+    Promise.resolve(beaconStops),
   );
-  if (resolved._tag === "Finished")
-    await syncPendingIdentitySwitch(
-      device.store,
-      resolved.identity,
-      device.sync,
-    );
-  return resolved;
+  if (res._tag === "Finished")
+    await SW.syncPendingIdentitySwitch(d.store, res.identity, d.sync);
+  return res;
 };
-
-/** A device the app was killed on right after the switch wrote its `killAfter`th item. */
-const killedDuringSwitch = async (killAfter: number) => {
-  const device = derivedDevice();
-  const run = runUntilKilled(device, killAfter);
+const killed = async (n: number) => {
+  const d = derivedDevice();
+  const r = runUntilKilled(d, n);
   await expect(
-    switchStoredIdentity(run.store, run.kv, toCustom, run.sync),
+    SW.switchStoredIdentity(r.store, r.kv, toCustom, r.sync),
   ).rejects.toBeInstanceOf(Error);
-  return device;
+  return d;
 };
-
-/** Killed after the record, the attached key and both markers, the nsec not yet written. */
-const BEFORE_NSEC = 4;
 
 describe("switchStoredIdentity", () => {
   it("switches to a custom identity, keeps it attached and mirrors it", async () => {
-    const device = derivedDevice();
-    await switchStoredIdentity(device.store, device.kv, toCustom, device.sync);
-    expect(identityOf(device)).toEqual(NEW);
+    const d = derivedDevice();
+    await sw(d);
+    expect(idOf(d)).toEqual(NEW);
   });
 
-  it.each<[string, Failure]>([
-    [NOSTR_NSEC_STORAGE_KEY, "refuse"],
-    [NOSTR_NSEC_STORAGE_KEY, "drop"],
-    [NOSTR_NSEC_STORAGE_KEY, "throw"],
-  ])(
-    "keeps the old identity whole when the %s write fails (%s)",
-    async (key, failure) => {
-      const device = derivedDevice();
-      device.failures.set(key, failure);
-      await expect(
-        switchStoredIdentity(device.store, device.kv, toCustom, device.sync),
-      ).rejects.toBeInstanceOf(SecretsNotSaved);
-      // A crashed write loses the item; the switch writes the old value back.
-      expect(identityOf(device)).toEqual(OLD);
+  it.each<Failure>(["refuse", "drop", "throw"])(
+    "keeps the old identity whole when the nsec write fails (%s)",
+    async (f) => {
+      const d = derivedDevice();
+      d.failures.set(K.NOSTR_NSEC_STORAGE_KEY, f);
+      await expect(sw(d)).rejects.toBeInstanceOf(SecretsNotSaved);
+      expect(idOf(d)).toEqual(OLD);
     },
   );
 
   it("keeps the old identity whole when storage refuses the source record", async () => {
-    const device = derivedDevice();
-    const trySetItem = device.kv.trySetItem;
+    const d = derivedDevice();
     const kv = {
-      ...device.kv,
-      trySetItem: (item: string, value: string) =>
-        item !== NOSTR_IDENTITY_SOURCE_STORAGE_KEY && trySetItem(item, value),
+      ...d.kv,
+      trySetItem: (k: string, v: string) =>
+        k !== K.NOSTR_IDENTITY_SOURCE_STORAGE_KEY && d.kv.trySetItem(k, v),
     };
-    await expect(
-      switchStoredIdentity(device.store, kv, toCustom, device.sync),
-    ).rejects.toBeInstanceOf(SecretsNotSaved);
-    expect(identityOf(device)).toEqual(OLD);
+    await expect(sw(d, kv)).rejects.toBeInstanceOf(SecretsNotSaved);
+    expect(idOf(d)).toEqual(OLD);
   });
 
   it("refuses on a device that holds no identity", async () => {
-    const device = derivedDevice();
-    device.items.clear();
-    await expect(
-      switchStoredIdentity(device.store, device.kv, toCustom, device.sync),
-    ).rejects.toBeInstanceOf(SecretsNotSaved);
-    expect(device.items.size).toBe(0);
+    const d = derivedDevice();
+    d.items.clear();
+    await expect(sw(d)).rejects.toBeInstanceOf(SecretsNotSaved);
+    expect(d.items.size).toBe(0);
   });
 
   it("keeps the switch for the next start to mirror when the synced row is not written", async () => {
-    const device = derivedDevice();
-    await switchStoredIdentity(
-      device.store,
-      device.kv,
-      toCustom,
-      async () => false,
-    );
-    expect(identityOf(device)).toEqual({
-      ...NEW,
-      synced: OLD.synced,
-      pending: true,
-    });
-    await nextStart(device);
-    expect(identityOf(device)).toEqual(NEW);
+    const d = derivedDevice();
+    await sw(d, d.kv, async () => false);
+    expect(idOf(d)).toEqual({ ...NEW, synced: OLD.synced, pending: true });
+    await nextStart(d);
+    expect(idOf(d)).toEqual(NEW);
   });
 
   it("ends the next start on one identity, whole, wherever the app was killed during the switch", async () => {
-    const counted = runUntilKilled(derivedDevice(), Number.POSITIVE_INFINITY);
-    await switchStoredIdentity(
-      counted.store,
-      counted.kv,
-      toCustom,
-      counted.sync,
-    );
-    const writes = counted.writes();
-    expect(writes).toBeGreaterThanOrEqual(6);
-
+    const c = runUntilKilled(derivedDevice(), Number.POSITIVE_INFINITY);
+    await SW.switchStoredIdentity(c.store, c.kv, toCustom, c.sync);
+    expect(c.writes()).toBeGreaterThanOrEqual(6);
     const endedOn: Array<"old" | "new"> = [];
-    for (let killAfter = 1; killAfter <= writes; killAfter += 1) {
-      const device = await killedDuringSwitch(killAfter);
-      await nextStart(device);
-      const after = identityOf(device);
+    for (let i = 1; i <= c.writes(); i += 1) {
+      const d = await killed(i);
+      await nextStart(d);
+      const after = idOf(d);
       expect([OLD, NEW]).toContainEqual(after);
       endedOn.push(after.nsec === CUSTOM ? "new" : "old");
     }
-    // Undone until the nsec is stored, finished from then on.
     expect(endedOn.indexOf("new")).toBeGreaterThan(0);
     expect(endedOn.slice(endedOn.indexOf("new"))).not.toContain("old");
   });
 
   it("settles nothing while the beacon does not confirm it stopped", async () => {
-    const device = await killedDuringSwitch(BEFORE_NSEC);
-    const before = identityOf(device);
-    expect(await nextStart(device, false)).toEqual({
+    const d = await killed(BEFORE_NSEC);
+    const before = idOf(d);
+    expect(await nextStart(d, false)).toEqual({
       _tag: "Unavailable",
       cause: "the beacon did not stop",
     });
-    expect(identityOf(device)).toEqual(before);
+    expect(idOf(d)).toEqual(before);
   });
 
   it("drops a switch record it cannot read, and leaves the identity alone", async () => {
-    const device = derivedDevice();
-    device.items.set(IDENTITY_SWITCH_PENDING_STORAGE_KEY, "{not json");
-    await nextStart(device);
-    expect(identityOf(device)).toEqual(OLD);
+    const d = derivedDevice();
+    d.items.set(PEND, "{not json");
+    await nextStart(d);
+    expect(idOf(d)).toEqual(OLD);
   });
 
   it.each([
-    ["the switch record", IDENTITY_SWITCH_PENDING_STORAGE_KEY],
-    ["the active nsec", NOSTR_NSEC_STORAGE_KEY],
+    ["the switch record", PEND],
+    ["the active nsec", K.NOSTR_NSEC_STORAGE_KEY],
   ])(
     "settles nothing while %s cannot be read, and settles the switch once it can",
     async (_, key) => {
-      for (const killAfter of [BEFORE_NSEC, BEFORE_NSEC + 1]) {
-        const device = await killedDuringSwitch(killAfter);
-        const left = identityOf(device);
+      for (const n of [BEFORE_NSEC, BEFORE_NSEC + 1]) {
+        const d = await killed(n);
+        const left = idOf(d);
         expect(left.pending).toBe(true);
-
-        device.unreadable.add(key);
-        expect(await nextStart(device)).toEqual({
+        d.unreadable.add(key);
+        expect(await nextStart(d)).toEqual({
           _tag: "Unavailable",
           cause: "keychain locked",
         });
-        expect(identityOf(device)).toEqual(left);
-
-        device.unreadable.clear();
-        await nextStart(device);
-        expect(identityOf(device)).toEqual(
-          killAfter === BEFORE_NSEC ? OLD : NEW,
-        );
+        expect(idOf(d)).toEqual(left);
+        d.unreadable.clear();
+        await nextStart(d);
+        expect(idOf(d)).toEqual(n === BEFORE_NSEC ? OLD : NEW);
       }
     },
   );
@@ -347,13 +276,12 @@ describe("switchStoredIdentity", () => {
   ])(
     "only forgets a switch record while the device runs on %s",
     async (_, nsec) => {
-      const device = await killedDuringSwitch(BEFORE_NSEC);
-      if (nsec === null) device.items.delete(NOSTR_NSEC_STORAGE_KEY);
-      else device.items.set(NOSTR_NSEC_STORAGE_KEY, nsec);
-      const left = identityOf(device);
-
-      expect(await nextStart(device)).toEqual({ _tag: "Settled" });
-      expect(identityOf(device)).toEqual({ ...left, pending: false });
+      const d = await killed(BEFORE_NSEC);
+      if (nsec === null) d.items.delete(K.NOSTR_NSEC_STORAGE_KEY);
+      else d.items.set(K.NOSTR_NSEC_STORAGE_KEY, nsec);
+      const left = idOf(d);
+      expect(await nextStart(d)).toEqual({ _tag: "Settled" });
+      expect(idOf(d)).toEqual({ ...left, pending: false });
     },
   );
 });

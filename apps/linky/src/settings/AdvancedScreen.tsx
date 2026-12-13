@@ -1,136 +1,123 @@
-import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useDedupeContacts } from "@linky-fit/linky-core/react/contacts/useDedupeContacts";
 import { useAppDataTransfer } from "@linky-fit/linky-core/react/settings/useAppDataTransfer";
-import { usePushToast } from "@linky-fit/linky-core/react/shell";
-import {
-  useContactsRepository,
-  useWalletRepository,
-} from "@linky-fit/linky-core/react/useLinksync";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import * as Sync from "@linky-fit/linky-core/react/useLinksync";
 import { useWalletInventory } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
-import { ListRow, Section, Spinner, Stack } from "@linky-fit/ui";
 import { Effect } from "effect";
-import { useCallback } from "react";
+import { useCallback, type ComponentProps } from "react";
 import { Platform } from "react-native";
-import { AppScreen } from "../navigation/AppScreen";
-import { useCurrentRoute, useNavigate } from "../navigation/navigate";
+import { useCurrentRoute } from "../navigation/navigate";
 import { appDataFiles } from "../platform/appDataFiles";
 import { isCancelledShareError } from "../platform/fileExport";
 import { useLinkshuCommands } from "../wallet/useLinkshuCommands";
+import * as S from "./shared";
 
-/** Backup export and import of contacts and wallet rows, where the platform can save and pick files. */
-const useAppDataActions = () => {
-  const { t } = useTranslation();
-  const { operations } = useWalletInventory();
-  const { allProofs } = useWalletRepository();
-  const lifecycle = useLinkshuCommands()?.cashuTransferLifecycle ?? null;
+const { ListRow, Section, Spinner, Stack } = S.UI;
+const { useAtomValue } = S.LReact;
+type AdvDest =
+  | "cashuTokens"
+  | "advancedInspector"
+  | "advancedOtaUpdates"
+  | "evoluCurrentData";
+type Extra = Partial<ComponentProps<typeof ListRow>>;
+
+export function AdvancedScreen() {
+  const { t } = S.useTranslation();
+  const { push } = S.useNavigate();
+  const kind = useCurrentRoute()?.kind;
+  const { lifecycle } = useAtomValue(S.platformAtom);
+  const { dedupeContacts, dedupeContactsIsBusy: busy } = useDedupeContacts();
+  const { allProofs } = Sync.useWalletRepository();
+  const lc = useLinkshuCommands()?.cashuTransferLifecycle ?? null;
   const loadCashuProofs = useCallback(
     () => Effect.runPromise(allProofs),
     [allProofs],
   );
-  const save = useCallback(
-    async (file: Parameters<NonNullable<typeof appDataFiles>["save"]>[0]) => {
-      await appDataFiles?.save(file);
+  const saveFile = useCallback(
+    async (f: Parameters<NonNullable<typeof appDataFiles>["save"]>[0]) => {
+      await appDataFiles?.save(f);
     },
     [],
   );
-  return useAppDataTransfer({
-    cashuOperations: operations,
-    loadCashuProofs,
-    contacts: useAtomValue(contactsAtom),
-    contactsRepository: useContactsRepository(),
-    currentNpub: useAtomValue(currentNpubAtom),
-    importCashuLegacyRows: lifecycle?.importLegacyRows ?? null,
-    importCashuOperation: lifecycle?.importOperation ?? null,
-    importCashuProofs: lifecycle?.importProofs ?? null,
-    pushToast: usePushToast(),
-    t,
-    saveFile: save,
-    isCancelledShareError,
-  });
-};
-
-/** The maintenance tools: tokens, data export and import, contact dedupe, restart, the inspector and Evolu's data. */
-export function AdvancedScreen() {
-  const { t } = useTranslation();
-  const { push } = useNavigate();
-  const routeKind = useCurrentRoute()?.kind;
-  const { lifecycle } = useAtomValue(platformAtom);
-  const { dedupeContacts, dedupeContactsIsBusy } = useDedupeContacts();
-  const { exportAppData, handleImportAppDataFilePicked } = useAppDataActions();
-  const notBuilt = appDataFiles === null ? t("notBuiltYet") : undefined;
+  const { exportAppData, handleImportAppDataFilePicked: onPicked } =
+    useAppDataTransfer({
+      cashuOperations: useWalletInventory().operations,
+      loadCashuProofs,
+      contacts: useAtomValue(contactsAtom),
+      contactsRepository: Sync.useContactsRepository(),
+      currentNpub: useAtomValue(currentNpubAtom),
+      importCashuLegacyRows: lc?.importLegacyRows ?? null,
+      importCashuOperation: lc?.importOperation ?? null,
+      importCashuProofs: lc?.importProofs ?? null,
+      pushToast: S.usePushToast(),
+      t,
+      saveFile,
+      isCancelledShareError,
+    });
+  const noFiles = appDataFiles === null;
+  const fEx: Extra = {
+    value: noFiles ? t("notBuiltYet") : undefined,
+    disabled: noFiles,
+  };
+  const dEx: Extra = { trailing: busy ? <Spinner /> : null, disabled: busy };
+  const nav = (
+    icon: S.UI.IconName,
+    title: string,
+    d: AdvDest,
+    track = true,
+  ) => (
+    <ListRow
+      icon={icon}
+      title={title}
+      testID={`open-${d}`}
+      active={track ? kind === d : undefined}
+      onPress={() => push({ kind: d })}
+    />
+  );
+  const act = (
+    icon: S.UI.IconName,
+    title: string,
+    id: string,
+    onPress: () => void,
+    ex?: Extra,
+  ) => (
+    <ListRow icon={icon} title={title} testID={id} onPress={onPress} {...ex} />
+  );
+  const pick = () => void appDataFiles?.pickText().then(onPicked);
+  const dedupe = () => void dedupeContacts();
+  const ota =
+    Platform.OS !== "web"
+      ? nav("Smartphone", t("otaUpdates"), "advancedOtaUpdates")
+      : null;
   return (
-    <AppScreen route={{ kind: "advanced" }}>
+    <S.AppScreen route={{ kind: "advanced" }}>
       <Stack gap="$xl">
         <Section grouped>
-          <ListRow
-            icon="Coins"
-            title={t("tokens")}
-            testID="open-cashuTokens"
-            active={routeKind === "cashuTokens"}
-            onPress={() => push({ kind: "cashuTokens" })}
-          />
-          <ListRow
-            icon="Upload"
-            title={t("exportData")}
-            testID="advanced-export"
-            value={notBuilt}
-            disabled={appDataFiles === null}
-            onPress={exportAppData}
-          />
-          <ListRow
-            icon="Download"
-            title={t("importData")}
-            testID="advanced-import"
-            value={notBuilt}
-            disabled={appDataFiles === null}
-            onPress={() =>
-              void appDataFiles?.pickText().then(handleImportAppDataFilePicked)
-            }
-          />
-          <ListRow
-            icon="BrushCleaning"
-            title={t("dedupeContacts")}
-            testID="advanced-dedupe"
-            trailing={dedupeContactsIsBusy ? <Spinner /> : null}
-            disabled={dedupeContactsIsBusy}
-            onPress={() => void dedupeContacts()}
-          />
-          <ListRow
-            icon="RotateCw"
-            title={t("reloadApp")}
-            testID="advanced-reload"
-            onPress={lifecycle.reload}
-          />
+          {nav("Coins", t("tokens"), "cashuTokens")}
+          {act(
+            "Upload",
+            t("exportData"),
+            "advanced-export",
+            exportAppData,
+            fEx,
+          )}
+          {act("Download", t("importData"), "advanced-import", pick, fEx)}
+          {act(
+            "BrushCleaning",
+            t("dedupeContacts"),
+            "advanced-dedupe",
+            dedupe,
+            dEx,
+          )}
+          {act("RotateCw", t("reloadApp"), "advanced-reload", lifecycle.reload)}
         </Section>
         <Section grouped>
-          <ListRow
-            icon="Bug"
-            title={t("nostrInspector")}
-            testID="open-advancedInspector"
-            active={routeKind === "advancedInspector"}
-            onPress={() => push({ kind: "advancedInspector" })}
-          />
-          {Platform.OS === "web" ? null : (
-            <ListRow
-              icon="Smartphone"
-              title={t("otaUpdates")}
-              testID="open-advancedOtaUpdates"
-              active={routeKind === "advancedOtaUpdates"}
-              onPress={() => push({ kind: "advancedOtaUpdates" })}
-            />
-          )}
-          <ListRow
-            icon="Cloud"
-            title={t("evoluData")}
-            testID="open-evoluCurrentData"
-            onPress={() => push({ kind: "evoluCurrentData" })}
-          />
+          {nav("Bug", t("nostrInspector"), "advancedInspector")}
+          {ota}
+          {nav("Cloud", t("evoluData"), "evoluCurrentData", false)}
         </Section>
       </Stack>
-    </AppScreen>
+    </S.AppScreen>
   );
 }

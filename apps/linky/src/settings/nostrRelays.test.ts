@@ -3,20 +3,17 @@ import { memoryKv } from "@linky-fit/linky-core/testing/appRegistry";
 import { makeNostrRelays } from "@linky-fit/linky-core/utils/nostrRelays";
 import { expect, it } from "vitest";
 
-/** The relays of a build with these `EXPO_PUBLIC_NOSTR_RELAYS` and insecure-localhost settings. */
-const relaysOf = (pinned = "", allowInsecureLocalhost = false) =>
-  makeNostrRelays(nostrRelayConfigFromEnv(pinned, allowInsecureLocalhost));
-
 it("filters insecure and malformed URLs before cache persistence and connection", () => {
-  const relays = relaysOf();
+  const relays = makeNostrRelays(nostrRelayConfigFromEnv("", false));
   const { kv } = memoryKv();
+  const relayUrls = [
+    "ws://localhost:7777",
+    "ws://attacker.example",
+    "broken",
+    "wss://relay.example",
+  ];
   relays.saveCachedRelayLists(kv, "alice", {
-    relayUrls: [
-      "ws://localhost:7777",
-      "ws://attacker.example",
-      "broken",
-      "wss://relay.example",
-    ],
+    relayUrls,
     relaysUpdatedAt: null,
     dmRelaysUpdatedAt: null,
   });
