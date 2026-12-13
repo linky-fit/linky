@@ -29,6 +29,7 @@ import type { Tone } from "./tokens";
 
 export interface ListRowProps {
   title: ReactNode;
+  wrapTitle?: boolean | undefined;
   description?: ReactNode;
   /** Small text above the trailing slot, e.g. a time. */
   meta?: string | undefined;
@@ -109,6 +110,7 @@ export function ListRow({ tourTarget, ...props }: ListRowProps) {
 
 function ListRowFrame({
   title,
+  wrapTitle = false,
   description,
   meta,
   icon,
@@ -179,7 +181,7 @@ function ListRowFrame({
       <Stack flex={1} gap="$xxs">
         <Row gap="$sm" alignItems="baseline">
           {typeof title === "string" ? (
-            <Text flex={1} color={titleColor} numberOfLines={1}>
+            <Text flex={1} color={titleColor} numberOfLines={wrapTitle ? 0 : 1}>
               {title}
             </Text>
           ) : (
