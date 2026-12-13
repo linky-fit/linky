@@ -1,6 +1,7 @@
 import { decodeNpub, type Pubkey } from "@linky-fit/linkstr";
 import type { ContactRecord } from "@linky-fit/linksync";
 import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
+import type { GroupConversation } from "@linky-fit/linky-core/lib/groupConversations";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import {
   createContactNameFormatter,
@@ -64,6 +65,37 @@ export const suggestionsFor = (
         .map(({ id, name }) => ({ id, name }))
     : [];
 
+export const iosGroups = (
+  groups: readonly GroupConversation[],
+  owner: Pubkey,
+  blocked: readonly Pubkey[],
+  nameOf: (key: Pubkey) => string,
+  salt: string,
+) =>
+  groups.flatMap(({ id, subject, recipients, messages }) => {
+    const latest = messages[0];
+    if (!latest || recipients.some((key) => blocked.includes(key))) return [];
+    const participants = recipients.map(nameOf).join(", ");
+    const recipient = {
+      id: saltedId(`share-group:${owner}:${id}`, salt),
+      name: subject ?? participants,
+      participants,
+      members: recipients,
+    };
+    return [
+      {
+        recipient,
+        interaction: latest.deleted
+          ? null
+          : {
+              id: recipient.id,
+              at: latest.sentAt,
+              incoming: latest.from !== owner,
+            },
+      },
+    ];
+  });
+
 export const recentInteractions = (
   recipients: readonly Recipient[],
   latest: ReadonlyMap<
@@ -74,6 +106,7 @@ export const recentInteractions = (
     >
   >,
   now: number,
+  groups: ReturnType<typeof iosGroups> = [],
 ) =>
   recipients
     .flatMap(({ id, contactId }) => {
@@ -85,11 +118,15 @@ export const recentInteractions = (
         message.status === "pending"
       )
         return [];
-      const at = message.createdAtSec;
-      return at <= now && recent(at, now)
-        ? [{ id, at, incoming: message.direction === "in" }]
-        : [];
+      return [
+        { id, at: message.createdAtSec, incoming: message.direction === "in" },
+      ];
     })
+    .concat(
+      groups.flatMap(({ interaction }) => (interaction ? [interaction] : [])),
+    )
+    .filter(({ at }) => at <= now && recent(at, now))
+    .sort((a, b) => b.at - a.at)
     .slice(0, maxSuggestions);
 
 export const iosRecipients = (

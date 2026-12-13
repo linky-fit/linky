@@ -13,6 +13,7 @@ import {
   nostrRelayUrlsAtom,
 } from "@linky-fit/linky-core/state/messages/relays";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+import { useGroupConversations } from "@linky-fit/linky-core/react/messages/useGroupConversations";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
@@ -24,6 +25,7 @@ import { useAppActive } from "../shell/useAppActive";
 import { reportSuggestionFailure, sharing } from "./native.native";
 import { shareSuggestionsAtom } from "./preferences";
 import {
+  iosGroups,
   iosRecipients,
   recentInteractions,
   shareRecipients,
@@ -66,8 +68,13 @@ export function ShareSync() {
       reportSuggestionFailure();
     });
   }, [recipients, enabled, active, loaded, messagesLoaded, owner]);
+  const { groups, nameOf } = useGroupConversations();
+  const conversations =
+    Platform.OS === "ios" && owner && groups
+      ? iosGroups(groups, owner, blocked, nameOf, salt)
+      : undefined;
   const context =
-    Platform.OS === "ios" && loaded && owner && (!enabled || messagesLoaded)
+    loaded && owner && conversations && (!enabled || messagesLoaded)
       ? JSON.stringify({
           owner,
           relays,
@@ -77,18 +84,35 @@ export function ShareSync() {
             appConfig.nostrRelays.allowInsecureLocalhostRelays,
           blossom: blossomServer.url,
           proxy: blossomServer.proxyUrl(),
-          contacts: iosRecipients(recipients, pictures),
+          contacts: [
+            ...iosRecipients(recipients, pictures),
+            ...conversations.map(({ recipient }) => recipient),
+          ],
           recent: enabled
-            ? recentInteractions(recipients, latest, nowSeconds())
+            ? recentInteractions(
+                recipients,
+                latest,
+                nowSeconds(),
+                conversations,
+              )
             : undefined,
           labels: {
+            title: t("share"),
+            groups: t("groupConversations"),
+            groupToken: t("groupToken"),
+            groupFailed: t("groupFailed"),
+            conversations: t("conversations"),
+            contacts: t("contactsTitle"),
+            edit: t("edit"),
             send: t("send"),
             cancel: t("cancel"),
             failed: t("shareFailed"),
             search: t("search"),
+            clear: t("contactsSearchClear"),
+            noResult: t("contactSearchNoResult"),
             empty: t("noContactsYet"),
             message: t("chatPlaceholder"),
-            change: t("recurringChangeRecipient"),
+            remove: t("chatAttachmentRemove"),
             unsupported: t("chatAttachmentUnsupported"),
           },
         })

@@ -1,3 +1,6 @@
+import { GroupMessageReceived } from "@linky-fit/linkstr";
+import { storeGroupMessage } from "@linky-fit/linky-core/lib/groupConversations";
+import { groupMessagesRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
 import { useAtomSuspense, useAtomValue } from "@linky-fit/linkstr-react";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
@@ -23,6 +26,7 @@ export function IncomingShare({
   recipients: readonly Recipient[];
 }) {
   const owner = useAtomValue(currentPubkeyAtom);
+  const groups = useAtomSuspense(groupMessagesRepositoryAtom).value;
   const writes = useAtomSuspense(chatWritesAtom).value;
   useEffect(() => {
     const group = Paths.appleSharedContainers[iosAppGroup];
@@ -34,24 +38,38 @@ export function IncomingShare({
       try {
         const sent = Schema.decodeUnknownSync(SentShare)(file.textSync());
         if (sent.owner !== owner) continue;
-        const contact = recipients.find((person) => person.pubkey === sent.to);
-        if (!contact) continue;
-        const stored = writes.storeMessage({
-          contactId: contact.contactId,
-          direction: "out",
-          pubkey: owner,
-          content: sent.content,
-          createdAtSec: sent.sentAt,
-          status: "sent",
-          clientId: sent.clientId,
-          rumorId: sent.rumorId,
-          wrapId: `pending:${sent.clientId}`,
-        });
-        if (!stored) {
-          failed();
+        const { to } = sent;
+        const contact = recipients.find((person) => person.pubkey === to);
+        const written =
+          typeof to !== "string"
+            ? storeGroupMessage(
+                groups,
+                new GroupMessageReceived({
+                  from: owner,
+                  members: [...to, owner].sort(),
+                  messageId: sent.rumorId,
+                  text: sent.content,
+                  subject: null,
+                  sentAt: sent.sentAt,
+                }),
+              )
+            : contact &&
+              writes.storeMessage({
+                contactId: contact.contactId,
+                direction: "out",
+                pubkey: owner,
+                content: sent.content,
+                createdAtSec: sent.sentAt,
+                status: "sent",
+                clientId: sent.clientId,
+                rumorId: sent.rumorId,
+                wrapId: `pending:${sent.clientId}`,
+              })?.written;
+        if (!written) {
+          if (contact) failed();
           continue;
         }
-        void stored.written
+        void written
           .then((result) => {
             if (!result.ok || result.forNow) {
               failed();
@@ -64,6 +82,6 @@ export function IncomingShare({
         failed();
       }
     }
-  }, [owner, recipients, writes]);
+  }, [owner, recipients, writes, groups]);
   return null;
 }
