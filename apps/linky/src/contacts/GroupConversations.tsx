@@ -5,17 +5,16 @@ import {
   activeContactGroupAtom,
   contactsSearchAtom,
 } from "@linky-fit/linky-core/state/contacts/contactsList";
-import { groupConversationsEnabledAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
+import { showNewGroupConversationAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
 import { tokenContactPickAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
 import { formatContactMessageTimestamp } from "@linky-fit/linky-core/utils/formatting";
 import { AvatarGroup, ListRow, Section, Text } from "@linky-fit/ui";
 import { useNavigate } from "../navigation/navigate";
 
 export function GroupConversations() {
-  const enabled = useAtomValue(groupConversationsEnabledAtom);
   const paying = useAtomValue(tokenContactPickAtom);
   const filter = useAtomValue(activeContactGroupAtom);
-  return enabled && !paying && !filter ? <GroupList /> : null;
+  return !paying && !filter ? <GroupList /> : null;
 }
 
 function GroupList() {
@@ -23,6 +22,7 @@ function GroupList() {
   const { push } = useNavigate();
   const { t } = useTranslation();
   const search = useAtomValue(contactsSearchAtom).trim().toLowerCase();
+  const showCreate = useAtomValue(showNewGroupConversationAtom) && !search;
   const rows = groups?.map((group) => {
     const latest = group.messages[0];
     if (!latest) return null;
@@ -57,10 +57,10 @@ function GroupList() {
       />
     );
   });
-  if (search && !rows?.some(Boolean)) return null;
+  if (!showCreate && !rows?.some(Boolean)) return null;
   return (
     <Section title={t("groupConversations")}>
-      {!search ? (
+      {showCreate ? (
         <ListRow
           icon="Users"
           title={t("newGroupConversation")}

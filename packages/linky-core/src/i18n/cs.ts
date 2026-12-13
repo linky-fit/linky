@@ -582,8 +582,9 @@ export const cs = {
   chatEmpty: "Zatím žádné zprávy.",
   experimental: "Experimentální funkce",
   groupConversations: "Skupinové konverzace",
+  createGroupConversations: "Vytvářet skupinové konverzace",
   groupConversationsHint:
-    "Po vypnutí se zde uložené zprávy skryjí a nové přeskočí.",
+    "Zobrazí v Kontaktech tlačítko „Nová skupinová konverzace“. Zprávy ve skupině můžete vždy číst a odpovídat na ně.",
   newGroupConversation: "Nová skupinová konverzace",
   groupSubject: "Název konverzace (nepovinný)",
   groupPick: "Vyberte 2 až {max} kontaktů",

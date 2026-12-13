@@ -87,7 +87,7 @@ type Write = () => Promise<WriteOutcome>;
 
 const render = async (
   write?: Write,
-  applyGroupMessage: Write | null = null,
+  applyGroupMessage: Write = () => NO_WRITE,
 ) => {
   const messagesRef: React.MutableRefObject<LocalNostrMessage[]> = {
     current: [],
@@ -160,7 +160,7 @@ describe("useLinkstrInboxSync", () => {
     localStorage.clear();
   });
 
-  it("never creates direct messages when the experiment is off or the group author is blocked", async () => {
+  it("stores group messages separately and skips blocked authors", async () => {
     const group = new GroupMessageReceived({
       from: peer.pubkey,
       members: [me.pubkey, peer.pubkey, makeIdentity().pubkey],
@@ -169,16 +169,14 @@ describe("useLinkstrInboxSync", () => {
       subject: null,
       sentAt,
     });
-    const off = await render();
-    await off.handler.onEvent(group, "live");
-    expect(off.messagesRef.current).toEqual([]);
-
     const store = vi.fn(() => NO_WRITE);
-    const on = await render(undefined, store);
+    const { handler, messagesRef } = await render(undefined, store);
+    await handler.onEvent(group, "live");
+    expect(store).toHaveBeenCalledWith(group);
     blockPubkey(localStorageKv, peer.pubkey);
-    await on.handler.onEvent(group, "live");
-    expect(store).not.toHaveBeenCalled();
-    expect(on.messagesRef.current).toEqual([]);
+    await handler.onEvent(group, "live");
+    expect(store).toHaveBeenCalledTimes(1);
+    expect(messagesRef.current).toEqual([]);
   });
 
   it("confirms an event only once the writes it started have finished", async () => {

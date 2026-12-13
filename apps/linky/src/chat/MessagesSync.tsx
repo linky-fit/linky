@@ -40,10 +40,7 @@ import {
   currentPubkeyAtom,
 } from "@linky-fit/linky-core/state/session/session";
 import { kvSentSeenReceipts } from "@linky-fit/linky-core/lib/sentSeenReceipts";
-import {
-  groupConversationsEnabledAtom,
-  seenReceiptsEnabledAtSecAtom,
-} from "@linky-fit/linky-core/state/shell/devicePrefs";
+import { seenReceiptsEnabledAtSecAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
 import { logPayStep } from "@linky-fit/linky-core/state/wallet/paymentLog";
 import type { AppMessageReceived, InboxDelivery } from "@linky-fit/linkstr";
 import type { OnchainTransferId } from "@linky-fit/linksync";
@@ -94,7 +91,6 @@ export function MessagesSync({
   const active = useAppActive();
   const conversations = useConversationsRepository();
   const groupMessages = useAtomSuspense(groupMessagesRepositoryAtom).value;
-  const groupsEnabled = useAtomValue(groupConversationsEnabledAtom);
   const unknownSendersRepository = useUnknownSendersRepository();
   const contacts = useAtomValue(contactsAtom);
   const { unknownContacts } = useDisplayContacts();
@@ -216,9 +212,7 @@ export function MessagesSync({
     appendLocalNostrMessage: inbox.appendLocalNostrMessage,
     appendLocalNostrReaction: inbox.appendLocalNostrReaction,
     applyAppMessage,
-    applyGroupMessage: groupsEnabled
-      ? (event) => storeGroupMessage(groupMessages, event)
-      : null,
+    applyGroupMessage: (event) => storeGroupMessage(groupMessages, event),
     applyBankPaymentOfferSnapshot: bankOffers.applyBankPaymentOfferSnapshot,
     contacts,
     currentNsec: nsec,

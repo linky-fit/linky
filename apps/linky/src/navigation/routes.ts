@@ -230,6 +230,12 @@ export const routes = {
   ),
 
   settingsLanguage: route("/settings/language", {}, "language", "settings"),
+  settingsExperimental: route(
+    "/settings/experimental",
+    {},
+    "experimental",
+    "settings",
+  ),
   settingsAppearance: route(
     "/settings/appearance",
     {},
@@ -553,6 +559,7 @@ const upKindOf = (kind: DestinationKind): DestinationKind | null => {
     case "bankPaymentNew":
       return "proxyPayments";
     case "settingsLanguage":
+    case "settingsExperimental":
     case "settingsAppearance":
     case "settingsUnits":
     case "settingsTutorial":

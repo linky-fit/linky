@@ -88,6 +88,7 @@ const samples: { [K in DestinationKind]: Destination & { kind: K } } = {
   },
   bankPaymentNew: { kind: "bankPaymentNew" },
   settingsLanguage: { kind: "settingsLanguage" },
+  settingsExperimental: { kind: "settingsExperimental" },
   settingsAppearance: { kind: "settingsAppearance" },
   settingsUnits: { kind: "settingsUnits" },
   settingsTutorial: { kind: "settingsTutorial" },

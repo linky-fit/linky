@@ -584,8 +584,9 @@ export const sk = {
   chatEmpty: "Zatiaľ žiadne správy.",
   experimental: "Experimentálne funkcie",
   groupConversations: "Skupinové konverzácie",
+  createGroupConversations: "Vytvárať skupinové konverzácie",
   groupConversationsHint:
-    "Po vypnutí sa tu uložené správy skryjú a nové preskočia.",
+    "Zobrazí v Kontaktoch tlačidlo „Nová skupinová konverzácia“. Správy v skupine môžete vždy čítať a odpovedať na ne.",
   newGroupConversation: "Nová skupinová konverzácia",
   groupSubject: "Názov konverzácie (nepovinný)",
   groupPick: "Vyberte 2 až {max} kontaktov",
