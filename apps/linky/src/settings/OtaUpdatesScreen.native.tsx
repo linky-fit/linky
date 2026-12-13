@@ -60,10 +60,7 @@ export function OtaUpdatesScreen() {
       {otaUpdatesEnabled() ? (
         <OtaUpdatesStatus />
       ) : (
-        <Notice
-          title={t("otaUpdatesOff")}
-          description={t("otaUpdatesOffHint")}
-        />
+        <Notice title={t("otaUpdatesOff")} />
       )}
     </AppScreen>
   );

@@ -21,6 +21,21 @@ it("accepts the submitted production fingerprint for the selected platform", () 
   });
 });
 
+it("ignores a newer notarization submission without an OTA runtime", () => {
+  const notarization = {
+    ...submission,
+    completedAt: "2026-12-11T11:43:08Z",
+    submittedBuild: {
+      ...submission.submittedBuild,
+      buildProfile: "notarization",
+      runtime: null,
+    },
+  };
+  expect(
+    nightlyRuntime("ios", local, JSON.stringify([submission, notarization])),
+  ).toEqual({ runtime: fingerprint });
+});
+
 it("skips even if an older submission matches", () => {
   const latest = {
     ...submission,
@@ -40,6 +55,7 @@ it("skips when there are no production store submissions", () => {
     { appIdentifier: "fit.linky.expo.dev" },
     { distribution: "INTERNAL" },
     { buildProfile: "nightly" },
+    { buildProfile: "notarization" },
     { platform: "ANDROID" },
   ].map((fields) => ({
     ...submission,
@@ -53,6 +69,15 @@ it("skips when there are no production store submissions", () => {
 
 it.each([
   [local, "secret"],
+  [
+    local,
+    JSON.stringify([
+      {
+        ...submission,
+        submittedBuild: { ...submission.submittedBuild, runtime: null },
+      },
+    ]),
+  ],
   [local, JSON.stringify([{ ...submission, completedAt: "secret" }])],
   [
     local,

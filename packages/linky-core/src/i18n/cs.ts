@@ -27,7 +27,6 @@ export const cs = {
   pushDebug: "Ladění push notifikací",
   otaUpdates: "Aktualizace OTA",
   otaUpdatesOff: "Aktualizace OTA jsou v tomto sestavení vypnuté",
-  otaUpdatesOffHint: "Vývojová sestavení načítají kód z Metra.",
   otaDiagnostics: "Diagnostika",
   otaRunning: "Aktuální verze",
   otaUpdateId: "ID aktualizace",
@@ -140,6 +139,7 @@ export const cs = {
   recurringRepeatAction: "Opakovat pravidelně",
   feedback: "Zpětná vazba",
   settingsAbout: "O aplikaci",
+  privacyPolicy: "Ochrana soukromí",
   supportLinky: "Podpořit Linky",
   supportLinkyTitle: "Podpořte vývoj",
   supportLinkyIntro:

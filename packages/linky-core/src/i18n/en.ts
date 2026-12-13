@@ -28,7 +28,6 @@ export const en = {
   pushDebug: "Push debug",
   otaUpdates: "Over-the-air updates",
   otaUpdatesOff: "Over-the-air updates are off in this build",
-  otaUpdatesOffHint: "Development builds load their code from Metro.",
   otaDiagnostics: "Diagnostics",
   otaRunning: "Running now",
   otaUpdateId: "Update ID",
@@ -140,6 +139,7 @@ export const en = {
   recurringRepeatAction: "Repeat regularly",
   feedback: "Feedback",
   settingsAbout: "About Linky",
+  privacyPolicy: "Privacy policy",
   supportLinky: "Support Linky",
   supportLinkyTitle: "Support development",
   supportLinkyIntro:

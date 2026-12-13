@@ -1,3 +1,6 @@
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { usePushToast } from "@linky-fit/linky-core/react/shell";
+import { Linking } from "react-native";
 import { useTiltSetting } from "@linky-fit/linky-core/react/settings/useTiltSetting";
 import {
   requestDeviceMotionPermission,
@@ -49,6 +52,8 @@ import { useEvoluStatusSummary } from "@linky-fit/linky-core/react/settings/useE
 import { EvoluStatus, NostrRelaysStatus } from "./NetworkStatus";
 import { ToggleRow } from "./ToggleRow";
 import { SignOutRow } from "./SignOutRow";
+
+const PRIVACY_POLICY_URL = "https://linky.fit/privacy.html";
 
 /** The destinations each settings row stands for, so the row stays highlighted while one is open beside the list. */
 const OPENS = {
@@ -132,6 +137,17 @@ function SettingsHomeBody({
     setAllowTestMints,
   );
   const openFeedback = useOpenFeedbackContact();
+  const pushToast = usePushToast();
+  const openPrivacyPolicy = () => {
+    reportAppLog({
+      tag: "settings.privacyPolicy",
+      summary: "Requested the privacy policy",
+      payload: {},
+    });
+    void Linking.openURL(PRIVACY_POLICY_URL).catch(() =>
+      pushToast(PRIVACY_POLICY_URL),
+    );
+  };
   const evoluConnected =
     useEvoluStatusSummary().evoluOverallStatus === "connected";
 
@@ -247,6 +263,12 @@ function SettingsHomeBody({
           tourTarget="open-support-linky"
           active={routeKind === "settingsSupport"}
           onPress={() => push({ kind: "settingsSupport" })}
+        />
+        <ListRow
+          icon="ShieldCheck"
+          title={t("privacyPolicy")}
+          testID="settings-privacy"
+          onPress={openPrivacyPolicy}
         />
         {linkRow({ kind: "settingsWhatsNew" }, "Newspaper", t("whatsNew"), {
           value: config.appVersion,

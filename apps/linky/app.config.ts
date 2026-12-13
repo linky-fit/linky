@@ -443,10 +443,12 @@ const config: ExpoConfig = {
   ios: {
     bundleIdentifier: appId,
     associatedDomains: ["applinks:linky.fit"],
-    // Standard algorithms need Apple's export documentation only in France, where Linky is not on sale; selling there makes this true with an ITSEncryptionExportComplianceCode.
+    // Recheck export compliance before expanding distribution, especially to France.
     config: { usesNonExemptEncryption: false },
     // As the Capacitor shell: `orientation: "portrait"` alone also allows upside down on iOS.
     infoPlist: {
+      NSPhotoLibraryUsageDescription:
+        "Linky uses photos you choose to scan QR codes, send images or set your profile picture.",
       UISupportedInterfaceOrientations: ["UIInterfaceOrientationPortrait"],
     },
   },
@@ -485,7 +487,10 @@ const config: ExpoConfig = {
       },
     ],
     "expo-localization",
-    ["expo-secure-store", { configureAndroidBackup: false }],
+    [
+      "expo-secure-store",
+      { configureAndroidBackup: false, faceIDPermission: false },
+    ],
     "expo-sqlite",
     // The accelerometer needs no permission; the plugin's default would declare motion access.
     ["expo-sensors", { motionPermission: false }],
@@ -569,12 +574,22 @@ export default ({ projectRoot }: ConfigContext): ExpoConfig => {
       withBeacon(
         withoutBackups({
           ...config,
+          ...(process.env.LINKY_IOS_NOTARIZATION === "1"
+            ? { updates: { enabled: false } }
+            : {}),
           version,
           extra: { ...config.extra, ...extra },
         }),
       ),
     ),
   );
+  // Expo Dev Launcher’s Release cleanup can run before Xcode writes Info.plist.
+  if (isProductionVariant)
+    withInfoPlist(released, (modConfig) => {
+      delete modConfig.modResults.NSLocalNetworkUsageDescription;
+      delete modConfig.modResults.NSBonjourServices;
+      return modConfig;
+    });
   return process.env.LINKY_NATIVE_SERVICES === "local"
     ? withCleartextTraffic(released)
     : released;

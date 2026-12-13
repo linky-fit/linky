@@ -26,6 +26,10 @@
         "RELEASE_CHANNEL": "nightly"
       }
     },
+    "notarization": {
+      "extends": "production",
+      "ios": { "env": { "LINKY_IOS_NOTARIZATION": "1" } }
+    },
     "production": {
       "extends": "base",
       "environment": "production",

@@ -9,7 +9,8 @@ import { shareFile } from "../platform/fileExport";
 import { UpdateBanner } from "../push/UpdateBanner.native";
 import { OtaUpdatesScreen } from "./OtaUpdatesScreen.native";
 
-const { override, check, useUpdates, readLog } = vi.hoisted(() => ({
+const { override, check, useUpdates, readLog, enabled } = vi.hoisted(() => ({
+  enabled: vi.fn(() => true),
   readLog: vi.fn(async () => [
     {
       timestamp: 0,
@@ -35,7 +36,9 @@ vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
 }));
 vi.mock("expo-updates", () => ({
   channel: "production",
-  isEnabled: true,
+  get isEnabled() {
+    return enabled();
+  },
   isEmbeddedLaunch: true,
   manifest: {},
   updateId: "embedded-id",
@@ -178,4 +181,21 @@ it("identifies a pending Nightly download even when following Production", async
       payload: { channel: "nightly" },
     }),
   );
+});
+
+it("offers no downloads or channel switch when native updates are disabled", async () => {
+  enabled.mockReturnValue(false);
+  useUpdates.mockClear();
+  const screen = await render(
+    <>
+      <UpdateBanner />
+      <OtaUpdatesScreen />
+    </>,
+  );
+  expect(screen.textContent).toContain("Over-the-air updates are off");
+  expect(screen.textContent).not.toContain("Metro");
+  expect(byTestId(screen, "ota-channel-nightly")).toBeNull();
+  expect(byTestId(screen, "ota-check")).toBeNull();
+  expect(useUpdates).not.toHaveBeenCalled();
+  enabled.mockReset();
 });

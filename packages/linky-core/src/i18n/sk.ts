@@ -29,7 +29,6 @@ export const sk = {
   pushDebug: "Ladenie push notifikácií",
   otaUpdates: "Aktualizácie OTA",
   otaUpdatesOff: "Aktualizácie OTA sú v tejto zostave vypnuté",
-  otaUpdatesOffHint: "Vývojové zostavy načítavajú kód z Metra.",
   otaDiagnostics: "Diagnostika",
   otaRunning: "Aktuálna verzia",
   otaUpdateId: "ID aktualizácie",
@@ -142,6 +141,7 @@ export const sk = {
   recurringRepeatAction: "Opakovať pravidelne",
   feedback: "Spätná väzba",
   settingsAbout: "O aplikácii",
+  privacyPolicy: "Ochrana súkromia",
   supportLinky: "Podporiť Linky",
   supportLinkyTitle: "Podporte vývoj",
   supportLinkyIntro:

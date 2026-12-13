@@ -17,7 +17,9 @@ const decodeEas = Schema.decodeUnknownOption(
             appIdentifier: Schema.NonEmptyString,
             buildProfile: Schema.NonEmptyString,
             distribution: Schema.NonEmptyString,
-            runtime: Schema.Struct({ version: Schema.NonEmptyString }),
+            runtime: Schema.NullishOr(
+              Schema.Struct({ version: Schema.NonEmptyString }),
+            ),
           }),
         ),
       }),
@@ -46,6 +48,7 @@ export function nightlyRuntime(
     )?.submittedBuild;
   if (!latest)
     return { skip: `No finished production store submission for ${platform}` };
+  if (!latest.runtime) throw new Error("Invalid EAS output");
   if (latest.runtime.version !== local.value.runtimeVersion)
     return {
       skip: `The ${platform} fingerprint differs from the latest production submission`,

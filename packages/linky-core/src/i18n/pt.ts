@@ -30,7 +30,6 @@ export const pt = {
   pushDebug: "Depuração de push",
   otaUpdates: "Atualizações OTA",
   otaUpdatesOff: "As atualizações OTA estão desligadas nesta build",
-  otaUpdatesOffHint: "As builds de desenvolvimento carregam o código do Metro.",
   otaDiagnostics: "Diagnóstico",
   otaRunning: "Versão em uso",
   otaUpdateId: "ID da atualização",
@@ -144,6 +143,7 @@ export const pt = {
   recurringRepeatAction: "Repetir regularmente",
   feedback: "Feedback",
   settingsAbout: "Sobre o Linky",
+  privacyPolicy: "Política de privacidade",
   supportLinky: "Apoiar o Linky",
   supportLinkyTitle: "Apoiar o desenvolvimento",
   supportLinkyIntro:
