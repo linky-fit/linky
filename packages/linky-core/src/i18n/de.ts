@@ -544,7 +544,21 @@ export const de = {
   mintNotFound: "Mint nicht gefunden.",
   mintFees: "Gebühren",
   mintRefresh: "Informationen aktualisieren",
-  mintDelete: "Mint löschen",
+  mintDelete: "Mint entfernen",
+  mintDeleteFunded: "Mint und Guthaben entfernen",
+  mintClearBalance: "Guthaben entfernen",
+  mintExportProofs: "Proofs exportieren",
+  mintExportWarning:
+    "Sobald der Mint {mint} wieder erreichbar ist, kann jeder mit dieser Datei {amount} ausgeben. Bewahre sie sicher auf. Der Export ändert dein Guthaben nicht.",
+  mintRemoveWarning:
+    "Damit entfernst du {amount} bei {mint} auf allen synchronisierten Geräten aus deiner Wallet. Das lässt sich nicht rückgängig machen. Exportiere zuerst die Proofs, falls du sie später brauchst.",
+  mintDeleteWarning: "{mint} auf diesem Gerät aus der Liste entfernen?",
+  mintRemoveDefaultHint:
+    "Wähle zuerst einen anderen Standard-Mint, um diesen Mint zu entfernen.",
+  mintRemovePendingHint:
+    "Kopiere und verwirf zuerst die ausstehenden Token dieses Mints.",
+  mintRemoveFailed:
+    "Mint oder Guthaben konnte nicht entfernt werden. Prüfe dein Guthaben und versuche es erneut.",
   mintLastChecked: "Zuletzt geprüft",
   mintBalance: "Guthaben",
   mintSetAsDefault: "Als Standard festlegen",

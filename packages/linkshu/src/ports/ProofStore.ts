@@ -10,9 +10,8 @@ import {
 } from "../domain/primitives";
 
 /**
- * Where a stored proof stands in the wallet. Mint truth (`spent`) and wallet
- * availability share one column because they never overlap: a proof the
- * mint reports spent is dead whatever the wallet thought.
+ * Where a stored proof stands in the wallet. A mint-confirmed spend and
+ * a balance the user explicitly discarded are both terminal.
  *
  * - `available`    — spendable balance
  * - `held`         — inputs of an in-flight melt or an open envelope

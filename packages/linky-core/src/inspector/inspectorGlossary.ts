@@ -394,6 +394,11 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "Read-only mint status check for the token list or detail. Reports the mint's answer (unspent, pending, spent, unknown) per stored proof without exposing secrets.",
   "validation.checkTransfer":
     "NUT-07 check of one transfer: a send's handed-out proofs, or the proofs a received token text carries. A send whose proofs are all spent closes as claimed.",
+  "tokens.discardBalance":
+    "The user confirmed discarding a mint’s available sat proofs offline. A false result means the proofs changed before confirmation and nothing was discarded.",
+  MintProofsExported:
+    "The user passed a mint’s available proofs to the file export. Only the mint and amount are logged.",
+  MintRemoved: "The user removed a mint from this device’s list.",
   "tokens.importProofs":
     "Backup proofs were restored in their recorded state without contacting the mint; secrets already in the inventory were skipped. The result counts what was added.",
   "tokens.importOperation":

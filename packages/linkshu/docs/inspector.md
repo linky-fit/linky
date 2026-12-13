@@ -81,6 +81,10 @@ Operation `name` is `<vertical>.<method>` in camelCase, matching the service and
 
 `reason` on `ProofsChanged`/`OperationChanged` names the step that caused the change: the operation (`receive`, `send`, `melt`, `topup`, `autoswap`, `restore`, `returnToWallet`, `reclaim`, `adopt`, `import`, `legacy-ingest`), a sub-step (`swap-reclaim` for the outputs and inputs of a spend swap whose answer was lost, `send-change`, `melt-keep`, `melt-change`, `melt-paid`, `melt-unpaid`, `melt-rejected`, `melt-late-input` for an input that synced in after its melt closed), a `Tokens` transition, a validation outcome (`validation`, `claimed`, `check`), an envelope step (`envelope` for funding it, `envelope-change` for that swap's change and inputs, `envelope-adopt` for storing one another device funded or a melt names, `envelope-reconcile` for storing proof rows its operation names but this device lacks, or re-holding its rows whose holder never synced, `envelope-send`, `envelope-spent` when the mint reports its proofs spent, `envelope-release`), or `deferred-receive` (a `deferredReceive` kept for a mint that would not load or answer, handed to the receive that recorded its token, or closed by `resumeDeferred`). Quote operations report `<kind>-record` (inserted), `attempt` (counter slot written), and `<kind>-<status>` (settled).
 
+| ProofsChanged reason | Meaning                                                    |
+| -------------------- | ---------------------------------------------------------- |
+| `discard-balance`    | The user gave up available proofs without asking the mint. |
+
 Correlate rows by `operationId`: it links every `ProofsChanged` and `OperationChanged` row of one flow to the `OperationSucceeded`/`OperationFailed` row whose `result` or `params` carries the same id. `quoteId` links quote-state changes to a topup, autoswap, or melt. `ProofsChanged` with `operationId: null` is balance moving (change, restored proofs, spent-marking by a pre-check or validation); its `reason` says which flow.
 
 ## What events never contain

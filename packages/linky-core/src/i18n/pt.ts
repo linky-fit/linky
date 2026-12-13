@@ -545,7 +545,21 @@ export const pt = {
   mintNotFound: "Mint não encontrado.",
   mintFees: "Taxas",
   mintRefresh: "Atualizar informações",
-  mintDelete: "Excluir mint",
+  mintDelete: "Remover mint",
+  mintDeleteFunded: "Remover mint e saldo",
+  mintClearBalance: "Remover saldo",
+  mintExportProofs: "Exportar provas",
+  mintExportWarning:
+    "Se o mint {mint} voltar a ficar disponível, qualquer pessoa com este arquivo poderá gastar {amount}. Guarde o arquivo em segurança. A exportação não altera seu saldo.",
+  mintRemoveWarning:
+    "Isso remove {amount} do mint {mint} da sua carteira em todos os dispositivos sincronizados. Essa ação é irreversível. Exporte as provas antes se puder precisar delas mais tarde.",
+  mintDeleteWarning: "Remover {mint} da lista neste dispositivo?",
+  mintRemoveDefaultHint:
+    "Para remover este mint, escolha outro mint padrão primeiro.",
+  mintRemovePendingHint:
+    "Para remover este mint, primeiro copie e descarte os tokens pendentes.",
+  mintRemoveFailed:
+    "Não foi possível remover o mint ou o saldo. Confira seu saldo e tente novamente.",
   mintLastChecked: "Última verificação",
   mintBalance: "Saldo",
   mintSetAsDefault: "Definir como padrão",

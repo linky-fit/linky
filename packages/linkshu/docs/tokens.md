@@ -29,6 +29,12 @@ Reads are pull-based: re-run them when the stores change. `unspentProofs` is the
 
 ## How it works
 
+### Discarding an unavailable mint’s balance
+
+After the user has had the chance to export the proofs and explicitly confirmed the loss, call `discardBalance(isMint, confirmedIds)`. Match the mint as displayed and pass the ids of its available sat proofs from that confirmation. A changed set returns `false` without writing anything. Refresh the balance and ask again.
+
+Success returns `true`. The proofs become terminal (`spent`) in one write across the synced wallet. No mint is contacted, so an exported copy may still be redeemable. Restore and backup import skip the stored secrets. Held and handed-out proofs, operations and deferred receives stay untouched.
+
 ### Send transitions
 
 Each is `(operationId) => Effect<void, OperationNotFound | InvalidTransferTransition>`, and `forget` adds `CounterLockTimeout`; states and statuses are in [concepts.md](./concepts.md#proofs-and-operations).

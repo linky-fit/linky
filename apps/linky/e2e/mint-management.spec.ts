@@ -2,10 +2,13 @@
  * Mint management: the "Allow test mints" switch hides the local FakeWallet
  * mint's funds without touching them, the move form opens with the whole
  * balance, and an explicit amount moves from the main mint to the target mint
- * after its fee estimate is shown.
+ * after its fee estimate is shown. The unreachable target can be backed up
+ * and removed without losing any of the source balance.
  *
  * Needs the docker stack up — see playwright.config.ts.
  */
+import { readFile } from "node:fs/promises";
+import { decodeTokenText } from "@linky-fit/linkshu";
 import { expect, test, type Page } from "@playwright/test";
 import {
   expectSingleLoad,
@@ -106,6 +109,7 @@ test("test mints can be hidden and funds move between mints", async ({
     ).toHaveAttribute("aria-pressed", "true");
   });
 
+  let sourceAfter = 0;
   let targetBefore = 0;
   await test.step("receive a token at the target mint", async () => {
     await openRoute(page, "wallet/token/new");
@@ -163,9 +167,55 @@ test("test mints can be hidden and funds move between mints", async ({
     await expect
       .poll(() => readMintBalanceSat(page, targetMintUrl), { timeout: 60_000 })
       .toBe(targetBefore + MOVE_SAT);
-    const sourceAfter = await readMintBalanceSat(page, SOURCE_MINT_URL);
+    sourceAfter = await readMintBalanceSat(page, SOURCE_MINT_URL);
     expect(sourceAfter).toBeLessThanOrEqual(FUNDING_SAT - MOVE_SAT);
     expect(sourceAfter).toBeGreaterThanOrEqual(FUNDING_SAT - estimatedTotal);
+  });
+
+  await test.step("export, then remove only the unreachable mint across a reload", async () => {
+    await context.route(`${targetMintUrl}/**`, (route) =>
+      route.abort("connectionrefused"),
+    );
+    const amount = targetBefore + MOVE_SAT;
+    expect(await readMintBalanceSat(page, targetMintUrl)).toBe(amount);
+    const dialog = page.getByRole("dialog", {
+      name: "Remove mint and balance",
+    });
+    await shown(page.getByRole("button", { name: "Export proofs" })).click();
+    const download = page.waitForEvent("download");
+    await page
+      .getByRole("dialog", { name: "Export proofs" })
+      .getByRole("button", { name: "Export proofs" })
+      .click();
+    const text = await readFile(await (await download).path(), "utf8");
+    const token = decodeTokenText(text);
+    expect(token?.mint).toBe(targetMintUrl);
+    expect(token?.proofs.reduce((sum, proof) => sum + proof.amount, 0)).toBe(
+      amount,
+    );
+
+    const remove = shown(
+      page.getByRole("button", { name: "Remove mint and balance" }),
+    );
+    await remove.click();
+    await expect(dialog).toContainText(TARGET_HOST);
+    await expect(dialog).toContainText(`${amount} sat`);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(shown(page.getByTestId("mint-balance"))).toContainText(
+      `${amount} sat`,
+    );
+    await remove.click();
+    await dialog
+      .getByRole("button", { name: "Remove mint and balance" })
+      .click();
+    await expectRoute(page, "advanced/mints");
+    await page.reload();
+    await expect(shown(page.getByTestId("mint-choice"))).toHaveCount(1);
+    await expect(shown(page.getByTestId("mint-choice"))).toContainText(
+      SOURCE_HOST,
+    );
+    await openRoute(page, "wallet");
+    await expect.poll(() => readBalanceSat(page)).toBe(sourceAfter);
   });
 
   errors.assertClean();

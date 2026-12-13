@@ -24,7 +24,7 @@ The wallet is an inventory. The `ProofStore` holds one `StoredProof` per proof; 
 | `held`         | Input of an in-flight melt, or reserved by an open envelope; `operationId` names the `melt` or `envelope`. A null `operationId` means the holder has not synced to this device yet; the proof stays out of balance, and an envelope found here takes its proofs back | no       |
 | `handedOut`    | Encoded into a token someone else may claim; `operationId` names the `send` or `envelope`                                                                                                                                                                            | no       |
 | `externalized` | Handed off outside the app entirely; `operationId` names the `send`                                                                                                                                                                                                  | no       |
-| `spent`        | Terminal: the mint reported it spent. Never deleted, so restore and re-ingest dedup against it and its keyset stays bound to its mint                                                                                                                                | no       |
+| `spent`        | Terminal: the mint reported it spent or the user discarded it. Never deleted, so restore and re-ingest dedup against it and its keyset stays bound to its mint                                                                                                       | no       |
 
 `Tokens.balances` sums `available` proofs only. `spendable` is the largest single-mint balance, because cashu cannot spend across mints in one operation.
 
@@ -61,7 +61,7 @@ Counters never move backwards and over-advance on ambiguity (blank outputs, coll
 
 ## Error classification
 
-One rule everywhere: a proof is marked `spent` only on the mint's definitive word (NUT-07, or code 11001), and an operation is closed `failed` only on a definitive rejection. A receive is the exception: any failed swap closes it `failed`, a transient one included, so that receiving its text again retries it. A transient failure never changes a proof's state.
+Apart from an explicit [balance discard](./tokens.md#discarding-an-unavailable-mints-balance), a proof is marked `spent` only on the mint's definitive word (NUT-07, or code 11001), and an operation is closed `failed` only on a definitive rejection. A receive is the exception: any failed swap closes it `failed`, a transient one included, so that receiving its text again retries it. A transient failure never changes a proof's state.
 
 | Raw failure                                    | Classified as        | Kind       |
 | ---------------------------------------------- | -------------------- | ---------- |

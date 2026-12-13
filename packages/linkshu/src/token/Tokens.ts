@@ -191,6 +191,29 @@ export class Tokens extends Context.Service<Tokens>()("linkshu/Tokens", {
       }),
     );
 
+    /** Gives up exactly the available sat proofs the user confirmed, without contacting the mint. */
+    const discardBalance = (
+      isMint: (mint: MintUrl) => boolean,
+      confirmed: ReadonlyArray<ProofId>,
+    ): Effect.Effect<boolean> =>
+      Effect.gen(function* () {
+        const proofs = (yield* proofStore.loadUnspent).filter(
+          (proof) =>
+            proof.state === "available" &&
+            proof.unit === sat &&
+            isMint(proof.mint),
+        );
+        const ids = new Set(confirmed);
+        if (proofs.length !== ids.size || proofs.some(({ id }) => !ids.has(id)))
+          return false;
+        yield* setProofState(ctx, proofs, "spent", "discard-balance");
+        return true;
+      }).pipe(
+        inspectOperation(inspector, "tokens.discardBalance", {
+          count: confirmed.length,
+        }),
+      );
+
     const requireTransfer = (
       operationId: OperationId,
       accepts: (operation: StoredOperation) => boolean = isTransfer,
@@ -553,6 +576,7 @@ export class Tokens extends Context.Service<Tokens>()("linkshu/Tokens", {
       transfers,
       balances,
       snapshot,
+      discardBalance,
       markIssued,
       markExternalized,
       forget,

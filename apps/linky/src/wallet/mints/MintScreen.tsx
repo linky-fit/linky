@@ -1,12 +1,9 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
-import { useSetStatus } from "@linky-fit/linky-core/react/shell";
-import { useArmedAction } from "@linky-fit/linky-core/react/useArmedAction";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useAllowTestMints } from "@linky-fit/linky-core/react/wallet/useAllowTestMints";
 import { useApplyDefaultMint } from "@linky-fit/linky-core/react/wallet/useApplyDefaultMint";
 import {
-  useDeleteMint,
   useMintInfoByUrl,
   useMintRuntime,
   useRefreshMintInfo,
@@ -34,10 +31,10 @@ import {
 import { Redirect } from "expo-router";
 import { useState } from "react";
 import { AppScreen } from "../../navigation/AppScreen";
-import { useNavigate, useRoute, useRouteItem } from "../../navigation/navigate";
+import { useRoute, useRouteItem } from "../../navigation/navigate";
 import { routePath, upOf } from "../../navigation/routes";
-import { presetMints } from "../../platform/config";
 import { useSingleFlight } from "../useSingleFlight";
+import { MintActions } from "./MintActions";
 import { MintDeferredReceives } from "./MintDeferredReceives";
 import { MintFees } from "./MintFees";
 import { MintMoveFunds } from "./MintMoveFunds";
@@ -71,6 +68,7 @@ const moveTargets = (
   sourceMint: string,
   defaultMint: string,
   fundedMints: ReadonlyArray<string>,
+  presetMints: ReadonlyArray<string>,
   allowTestMints: boolean,
 ): string[] =>
   [defaultMint, ...fundedMints, ...presetMints]
@@ -89,20 +87,16 @@ function MintDetail({ mint }: { readonly mint: string }) {
   const { allowTestMints } = useAllowTestMints();
   const applyDefaultMint = useApplyDefaultMint(config.npubCash.serverUrl);
   const { walletOpRunning } = useWalletOps();
-  const { holdings, selectedMint } = useListedMints();
+  const { holdings, presets, selectedMint } = useListedMints();
   const row = useMintInfoByUrl().get(mint) ?? null;
   const runtime = useMintRuntime()(mint);
   const refreshMintInfo = useRefreshMintInfo();
-  const deleteMintInfo = useDeleteMint();
-  const setStatus = useSetStatus();
-  const { replace } = useNavigate();
   const [moveOpen, setMoveOpen] = useState(false);
-  const deleteAction = useArmedAction(() => setStatus(t("deleteArmedHint")));
   const setDefault = useSingleFlight(async () => {
     await applyDefaultMint(mint);
   });
 
-  const balance = holdingOf(holdings, mint).balance;
+  const { balance, pending } = holdingOf(holdings, mint);
   const isDefault = mint === selectedMint;
   const kindBadge = mintKindBadge(mint);
   const fundedMints = [...holdings]
@@ -110,11 +104,6 @@ function MintDetail({ mint }: { readonly mint: string }) {
     .map(([funded]) => funded);
   const lastCheckedAtSec = runtime?.lastCheckedAtSec ?? 0;
   const latencyMs = runtime?.latencyMs ?? null;
-
-  const deleteMint = () => {
-    deleteMintInfo(mint);
-    replace({ kind: "mints" });
-  };
 
   return (
     <Stack gap="$lg">
@@ -186,6 +175,7 @@ function MintDetail({ mint }: { readonly mint: string }) {
               mint,
               selectedMint,
               fundedMints,
+              presets,
               allowTestMints,
             )}
           />
@@ -216,12 +206,6 @@ function MintDetail({ mint }: { readonly mint: string }) {
               >
                 {t("mintRefresh")}
               </Button>
-              <Button
-                variant={deleteAction.armed ? "danger" : "secondary"}
-                onPress={() => deleteAction.confirm(deleteMint)}
-              >
-                {t("mintDelete")}
-              </Button>
               {lastCheckedAtSec ? (
                 <Text variant="caption" color="$colorMuted">
                   {`${t("mintLastChecked")}: ${formatTimeAgo(lastCheckedAtSec, lang)}`}
@@ -231,6 +215,8 @@ function MintDetail({ mint }: { readonly mint: string }) {
           </Section>
         </>
       ) : null}
+      <Divider />
+      <MintActions mint={mint} isDefault={isDefault} hasPending={pending > 0} />
     </Stack>
   );
 }
