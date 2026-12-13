@@ -1,3 +1,4 @@
+import { unreadDirectAtom } from "../chat/localReadCursor";
 import { GroupConversations } from "./GroupConversations";
 import {
   RegistryContext,
@@ -42,7 +43,6 @@ import {
   activeContactGroupAtom,
   contactsFilterOpenAtom,
   contactsSearchAtom,
-  unreadByContactIdAtom,
 } from "@linky-fit/linky-core/state/contacts/contactsList";
 import { lastVisibleMessageByContactIdAtom } from "@linky-fit/linky-core/state/contacts/displayContacts";
 import { tokenContactPickAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
@@ -127,7 +127,7 @@ const useContactRowProps = (openId: string | null) => {
   const pictures = useNostrPictureByNpub();
   const statuses = useNostrStatusByNpub();
   const lastMessages = useAtomValue(lastVisibleMessageByContactIdAtom);
-  const unread = useAtomValue(unreadByContactIdAtom);
+  const unread = useAtomValue(unreadDirectAtom);
   const { displayCurrency, lang } = useAtomValue(displayPrefsAtom);
   const fiatRates = useAtomValue(fiatRatesAtom);
   const salt = useAtomValue(deviceSaltAtom);

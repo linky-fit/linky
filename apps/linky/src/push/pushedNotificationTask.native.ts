@@ -22,6 +22,7 @@ import {
   ANDROID_CHANNEL_ID,
   PUSHED_NOTIFICATION_TASK,
 } from "./nativePush.native";
+import { addPushedPeer } from "./appBadge.native";
 import { readNotificationContext } from "./notificationContextFile.native";
 import {
   pushedNotificationOf,
@@ -81,6 +82,7 @@ const decryptedNotification = async (
 interface InboxNotification {
   readonly content: Notifications.NotificationContentInput;
   readonly decrypted: boolean;
+  readonly unreadPeer?: Pubkey;
 }
 
 /** The notification for an inbox push: decrypted and named, or generic when the wrap cannot be read; none for another identity or a blocked sender. */
@@ -122,6 +124,7 @@ const inboxNotification = async (
             threadIdentifier: senderPubkey,
           },
     decrypted: true,
+    ...(notification.unreadPeer ? { unreadPeer: notification.unreadPeer } : {}),
   };
 };
 
@@ -145,6 +148,11 @@ const showPushedNotification = async (
       content: notification.content,
       trigger: { channelId: ANDROID_CHANNEL_ID },
     });
+  if (notification?.unreadPeer && AppState.currentState !== "active")
+    await addPushedPeer(
+      received.push.recipientPubkey,
+      notification.unreadPeer,
+    ).catch(() => undefined);
   reportAppLog({
     tag: "push.backgroundShown",
     summary:

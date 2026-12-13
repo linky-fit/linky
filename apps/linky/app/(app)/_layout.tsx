@@ -14,6 +14,7 @@ import { ProfileShareOverlay } from "../../src/profile/ProfileShareOverlay";
 import { TiltShareWatcher } from "../../src/shell/TiltShareWatcher";
 import { InboundLinks } from "../../src/links/InboundLinks";
 import { PeopleSync } from "../../src/shell/PeopleSync";
+import { UnreadBadgeSync } from "../../src/push/UnreadBadgeSync";
 import { PushSync } from "../../src/push/PushSync";
 import { UpdateBanner } from "../../src/push/UpdateBanner";
 import { ScanSheet } from "../../src/scan/ScanSheet";
@@ -82,6 +83,7 @@ export default function AppShell() {
             <ScanSheet />
             <InboundLinks />
             <PushSync />
+            <UnreadBadgeSync />
             <ShareSync />
             <BeaconController />
             <TiltShareWatcher />

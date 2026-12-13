@@ -39,6 +39,7 @@ import {
   reloadWhenAnotherTabWipes,
 } from "./platform/bootGuard";
 import { makePlatformPorts } from "./platform/ports";
+import { setAppBadge } from "./push/appBadge";
 import { mirrorPushNsec } from "./platform/pushNsecMirror";
 import { deviceSecretStore } from "./platform/secretStore";
 import { syncFinishedIdentitySwitch } from "./settings/identity/pendingIdentitySync";
@@ -149,6 +150,7 @@ export const boot = async (): Promise<Booted | null> => {
           }
         : await loadSession(ports);
   mirrorPushNsec(session);
+  if (session._tag === "SignedOut") void setAppBadge(null);
   clock.lap("loadSessionMs");
   const pubkey = pubkeyOf(session);
   discardLinkCachedBeforeSwitch(

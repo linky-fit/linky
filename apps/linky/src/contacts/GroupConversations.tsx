@@ -10,7 +10,15 @@ import {
 import { showNewGroupConversationAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
 import { tokenContactPickAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
 import { formatContactMessageTimestamp } from "@linky-fit/linky-core/utils/formatting";
-import { AvatarGroup, ListRow, Section, Text } from "@linky-fit/ui";
+import { localSeenAtom } from "../chat/localReadCursor";
+import {
+  AvatarGroup,
+  ListRow,
+  Section,
+  Text,
+  StatusDot,
+  Row,
+} from "@linky-fit/ui";
 import { useNavigate } from "../navigation/navigate";
 
 export function GroupConversations() {
@@ -21,6 +29,7 @@ export function GroupConversations() {
 
 function GroupList() {
   const { groups, me, nameOf, savedNpubOf } = useGroupConversations();
+  const seen = useAtomValue(localSeenAtom);
   const pictures = useNostrPictureByNpub();
   const { push } = useNavigate();
   const { t } = useTranslation();
@@ -50,7 +59,18 @@ function GroupList() {
             {title}
           </Text>
         }
-        leading={<AvatarGroup people={people} max={2} />}
+        leading={
+          <Row gap="$xs" alignItems="center">
+            <AvatarGroup people={people} max={2} />
+            {latest.from !== me && latest.sentAt > seen(group.id) ? (
+              <StatusDot
+                testID="group-unread"
+                tone="accent"
+                accessibilityLabel={t("chatUnreadDivider")}
+              />
+            ) : null}
+          </Row>
+        }
         description={
           <Text variant="caption" color="$colorMuted" numberOfLines={1}>
             {author}: {latest.deleted ? t("chatMessageDeleted") : latest.text}

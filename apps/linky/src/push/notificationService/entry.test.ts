@@ -67,6 +67,7 @@ describe("the notification service extension's script", () => {
       title: "Jana",
       body: "Posílám fakturu",
       senderPubkey: peer.pubkey,
+      unreadPeer: peer.pubkey,
     });
   });
 

@@ -53,6 +53,33 @@ private struct Decrypted: Decodable {
   let title: String
   let body: String
   let senderPubkey: String?
+  let unreadPeer: String?
+}
+
+/// The running app replaces this snapshot from its read cursors when it returns.
+private struct UnreadBadge: Codable {
+  let recipientPubkey: String
+  var peers: Set<String>
+  let groups: Int
+
+  private static let lock = NSLock()
+
+  static func add(_ peer: String, for recipient: String, appGroup: String) -> NSNumber? {
+    lock.lock()
+    defer { lock.unlock() }
+    guard
+      let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?
+        .appendingPathComponent("linky.unread-badge.json"),
+      let data = try? Data(contentsOf: url),
+      var badge = try? JSONDecoder().decode(Self.self, from: data),
+      badge.recipientPubkey == recipient
+    else { return nil }
+
+    if badge.peers.insert(peer).inserted {
+      try? JSONEncoder().encode(badge).write(to: url, options: .atomic)
+    }
+    return NSNumber(value: badge.groups + badge.peers.count)
+  }
 }
 
 private enum PushedNotification {
@@ -78,6 +105,9 @@ private enum PushedNotification {
     content.title = decrypted.title
     content.body = decrypted.body
     guard let sender = decrypted.senderPubkey else { return content }
+    if let peer = decrypted.unreadPeer {
+      content.badge = UnreadBadge.add(peer, for: recipientPubkey, appGroup: group)
+    }
     content.threadIdentifier = sender
     data["senderPubkey"] = sender
     content.userInfo["body"] = data

@@ -239,6 +239,16 @@ const start = () => {
     },
   );
 
+  ipcMain.on("set-badge", (event, count: unknown) => {
+    if (event.senderFrame?.origin !== appUrl.origin) return;
+    if (!mainWindow || event.sender !== mainWindow.webContents) return;
+    if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0)
+      return;
+    const label = count === 0 ? "" : String(count);
+    app.dock?.setBadge(label);
+    tray?.setTitle(label);
+  });
+
   ipcMain.on("notify", (event, title: unknown, body: unknown) => {
     if (event.senderFrame?.origin !== appUrl.origin) return;
     if (typeof title !== "string" || typeof body !== "string") return;

@@ -1,6 +1,7 @@
 /** Exposed by the `apps/desktop` preload. */
 interface LinkyDesktopBridge {
   readonly handlesNotificationVisibility?: boolean;
+  setBadge?(count: number): void;
   notify(title: string, body: string): void;
 }
 

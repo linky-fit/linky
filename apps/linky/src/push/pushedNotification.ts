@@ -58,6 +58,7 @@ export interface PushedNotification {
   readonly body: string;
   /** The conversation the notification belongs to; null for one about no peer. */
   readonly senderPubkey: Pubkey | null;
+  readonly unreadPeer: Pubkey | null;
 }
 
 const senderTitle = (
@@ -86,5 +87,6 @@ export const pushedNotificationOf = (
     title: senderTitle(copy.senderPubkey, context.contactNames),
     body: copy.body,
     senderPubkey: copy.senderPubkey,
+    unreadPeer: copy.isPaymentNotice ? null : copy.senderPubkey,
   };
 };
