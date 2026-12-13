@@ -160,6 +160,8 @@ export class TokenMessageDraft extends Schema.Class<TokenMessageDraft>(
   token: Schema.Union([CashuTokenText, PaymentRequestPayloadText]),
   /** Discovery hints in NIP-17 mode, additional recipient relays in fixed mode. */
   recipientRelays: Schema.optional(Schema.Array(RelayUrl)),
+  /** Only for a NUT-18 payload. The request's Nostr transport must name `to`. */
+  paymentRequestNprofile: Schema.optional(Schema.String),
   replyTo: Schema.optional(RumorId),
   root: Schema.optional(RumorId),
   clientId: Schema.optional(ClientId),

@@ -57,6 +57,13 @@ export const additionalWriteRelays = (
   return writes;
 };
 
+export const allowedPeerRelay = ({ readRelays }: RelayPolicyService) => {
+  const loopback = readRelays.some(
+    (relay) => new URL(relay).protocol === "ws:",
+  );
+  return (url: RelayUrl) => new URL(url).protocol === "wss:" || loopback;
+};
+
 const discover = (
   { transport, relayPolicy, inspector }: DiscoveryContext,
   peer: Pubkey,
@@ -64,11 +71,7 @@ const discover = (
 ) =>
   Effect.gen(function* () {
     const { readRelays } = relayPolicy;
-    const loopback = readRelays.some(
-      (relay) => new URL(relay).protocol === "ws:",
-    );
-    const allowed = (url: RelayUrl) =>
-      new URL(url).protocol === "wss:" || loopback;
+    const allowed = allowedPeerRelay(relayPolicy);
     const bootstrap = [
       ...new Set([...readRelays, ...hints.filter(allowed).slice(0, 4)]),
     ];

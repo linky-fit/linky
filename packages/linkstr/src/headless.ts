@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import type { Layer } from "effect";
 import { linkstrServices } from "./composition";
-import type { LinkstrServices } from "./composition";
+import type { LinkstrServices, LinkstrServicesConfig } from "./composition";
 import type { HandledWrapStore } from "./inbox/HandledWrapStore";
 import type { InboxCursorStore } from "./inbox/InboxCursorStore";
 import type { OutboxStore } from "./outbox/OutboxStore";
@@ -17,6 +17,7 @@ export interface LinkstrHeadlessConfig {
   readonly allowInsecureLocalhost?: boolean | undefined;
   /** Enables NIP-17 peer discovery and sets the inbox for self copies. */
   readonly dmRelays?: ReadonlyArray<RelayUrl> | undefined;
+  readonly appMessageFallback?: LinkstrServicesConfig["appMessageFallback"];
   readonly readRelays: ReadonlyArray<RelayUrl>;
   /** Read-only consumers (the service worker) omit this. */
   readonly writeRelays?: ReadonlyArray<RelayUrl> | undefined;
@@ -42,6 +43,7 @@ export const runLinkstr = <A, E>(
         inboxCursorStore: config.inboxCursorStore,
         handledWrapStore: config.handledWrapStore,
         dmRelays: config.dmRelays,
+        appMessageFallback: config.appMessageFallback,
         readRelays: config.readRelays,
         writeRelays: config.writeRelays ?? [],
         transport:

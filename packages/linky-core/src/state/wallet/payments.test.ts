@@ -30,6 +30,7 @@ import {
   PaymentNoticeReceipt,
   Pubkey,
   RelayUrl,
+  encodeNprofile,
   RumorId,
   UnixSeconds,
   WrapDelivery,
@@ -288,6 +289,9 @@ const setup = ({
     ),
   };
   const linkstr = {
+    resolvePaymentRequestRelays: vi.fn<
+      PaymentsDeps["linkstr"]["resolvePaymentRequestRelays"]
+    >(async () => Exit.succeed([RelayUrl.make("wss://payee.example")])),
     fetchPeerPreferences: vi.fn<
       PaymentsDeps["linkstr"]["fetchPeerPreferences"]
     >(async () =>
@@ -734,7 +738,7 @@ describe("payment requests", () => {
     outsideMintFee: 0,
     preferredTransport: "nostr",
     requestId,
-    transportNprofile: "nprofile",
+    transportNprofile: encodeNprofile(contactPubkey, [payeeRelay]),
     transportPostUrl: null,
     transportPubkeyHex: contactPubkey,
     transportRelays: [payeeRelay],
@@ -839,6 +843,29 @@ describe("payment requests", () => {
   });
 
   describe("payPaymentRequest", () => {
+    it("never moves funds without a route to the request's payee", async () => {
+      const { commands, linkshu, linkstr } = setup();
+      linkstr.resolvePaymentRequestRelays.mockResolvedValue(Exit.succeed([]));
+      const payment = {
+        request: request({ mintUrls: [TARGET] }),
+        quote: overLightning,
+        recipient: alice,
+      };
+      expect(await commands.payPaymentRequest(payment)).toEqual({
+        _tag: "MissingInbox",
+      });
+      expect(
+        await commands.payPaymentRequest({
+          ...payment,
+          request: request({ transportPubkeyHex: null }),
+        }),
+      ).toEqual({ _tag: "InvalidContact" });
+      expect(linkstr.resolvePaymentRequestRelays).toHaveBeenCalledOnce();
+      expect(linkshu.autoswapCashu).not.toHaveBeenCalled();
+      expect(linkshu.sendCashuToken).not.toHaveBeenCalled();
+      expect(linkstr.enqueueOutbox).not.toHaveBeenCalled();
+    });
+
     it("releases the request and returns proofs if the outbox refused the payment", async () => {
       const chat = chatWrites();
       const { commands, linkshu, linkstr } = setup({ chat });
@@ -894,7 +921,11 @@ describe("payment requests", () => {
       assert(input.op._tag === "chat.token");
       const { draft } = input.op;
       expect(draft.to).toBe(contactPubkey);
-      expect(draft.recipientRelays).toEqual([payeeRelay]);
+      expect(linkstr.resolvePaymentRequestRelays).toHaveBeenCalledWith(
+        contactPubkey,
+        request().transportNprofile,
+      );
+      expect(draft.paymentRequestNprofile).toBe(request().transportNprofile);
       expect(draft.replyTo).toBe(replyToId);
       expect(JSON.parse(draft.token)).toEqual({
         id: "request-1",

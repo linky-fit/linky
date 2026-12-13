@@ -1,6 +1,13 @@
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Schema } from "effect";
 import type { NoRelayReachable, RecipientNotReached } from "../domain/errors";
-import { makeWrapSendContext, sendToPeer } from "../internal/wrapSend";
+import type { Pubkey } from "../domain/primitives";
+import { decodeNprofile } from "../identity/codec";
+import { allowedPeerRelay } from "../relayLists/peer";
+import {
+  makeWrapSendContext,
+  recipientInbox,
+  sendToPeer,
+} from "../internal/wrapSend";
 import type { PeerSendOutcome } from "../internal/wrapSend";
 import {
   encodeDeletionRumor,
@@ -13,6 +20,7 @@ import {
   ChatMessageReceipt,
   MessageDeletionReceipt,
   MessageEditReceipt,
+  PaymentRequestPayloadText,
   type DeleteMessageDraft,
   type EditMessageDraft,
   type GroupActionDraft,
@@ -54,6 +62,20 @@ export class Chat extends Context.Service<Chat>()("linkstr/Chat", {
         pushMarkRecipientCopy: true,
       });
 
+    const resolvePaymentRequestRelays = (peer: Pubkey, nprofile: string) => {
+      const target = decodeNprofile(nprofile);
+      if (target?.pubkey !== peer) return Effect.succeed([]);
+      if (!context.relayPolicy.dmRelays)
+        return Effect.succeed(context.relayPolicy.writeRelays);
+      const hints = target.relays
+        .filter(allowedPeerRelay(context.relayPolicy))
+        .slice(0, 4);
+      return recipientInbox(context, peer, {
+        hints,
+        fallback: hints.slice(0, 3),
+      });
+    };
+
     const sendToken = (
       draft: TokenMessageDraft,
     ): Effect.Effect<
@@ -64,6 +86,14 @@ export class Chat extends Context.Service<Chat>()("linkstr/Chat", {
         encode: encodeTokenMessageRumor,
         receipt: chatReceipt,
         order: "recipientFirst",
+        inbox:
+          draft.paymentRequestNprofile !== undefined &&
+          Schema.is(PaymentRequestPayloadText)(draft.token)
+            ? resolvePaymentRequestRelays(
+                draft.to,
+                draft.paymentRequestNprofile,
+              )
+            : undefined,
       });
 
     const edit = (
@@ -94,6 +124,7 @@ export class Chat extends Context.Service<Chat>()("linkstr/Chat", {
       sendText,
       sendImage,
       sendToken,
+      resolvePaymentRequestRelays,
       edit,
       deleteMessage,
       sendGroupMessage: (draft: GroupMessageDraft | GroupActionDraft) =>

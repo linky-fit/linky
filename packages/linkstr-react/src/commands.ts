@@ -73,6 +73,12 @@ const makeLinkstrCommands = (run: LinkstrRun) => ({
     run(Effect.flatMap(Outbox, (outbox) => outbox.enqueue(op, ref))),
   sendGroupMessage: (draft: GroupMessageDraft | GroupActionDraft) =>
     run(Effect.flatMap(Chat, (chat) => chat.sendGroupMessage(draft))),
+  resolvePaymentRequestRelays: (peer: Pubkey, nprofile: string) =>
+    run(
+      Effect.flatMap(Chat, (chat) =>
+        chat.resolvePaymentRequestRelays(peer, nprofile),
+      ),
+    ),
   sendPaymentNotice: (draft: PaymentNoticeDraft) =>
     run(Effect.flatMap(PaymentNotices, (notices) => notices.send(draft))),
   sendSeenReceipt: (draft: SeenReceiptDraft) =>

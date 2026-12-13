@@ -78,18 +78,24 @@ export interface PeerSendSpec<Draft, Receipt> {
   readonly receipt: (outcome: PeerSendOutcome, rumor: Rumor) => Receipt;
   readonly pushMarkRecipientCopy?: boolean;
   readonly order?: WrapDeliveryOrder;
+  readonly inbox?: ReturnType<typeof recipientInbox> | undefined;
 }
 
-const recipientInbox = (
+export const recipientInbox = (
   context: WrapSendContext,
   peer: Pubkey,
-  hints?: readonly RelayUrl[],
+  {
+    fallback = [],
+    hints = fallback,
+  }: {
+    readonly fallback?: readonly RelayUrl[] | undefined;
+    readonly hints?: readonly RelayUrl[] | undefined;
+  } = {},
 ) =>
   peer === context.identity.pubkey && context.relayPolicy.dmRelays
     ? Effect.succeed(context.relayPolicy.dmRelays)
     : fetchPeerPreferences(context, peer, hints).pipe(
-        Effect.map((p) => p.dmRelays),
-        Effect.catch(() => Effect.succeed([])),
+        Effect.map(({ dmRelays }) => (dmRelays.length ? dmRelays : fallback)),
       );
 
 /**
@@ -115,7 +121,10 @@ export const sendToPeer = <Draft extends PeerDraft, Receipt>(
       pushMarkRecipientCopy: spec.pushMarkRecipientCopy ?? false,
       order: spec.order ?? "parallel",
       recipientRelays: context.relayPolicy.dmRelays
-        ? yield* recipientInbox(context, draft.to, draft.recipientRelays)
+        ? yield* (
+            spec.inbox ??
+            recipientInbox(context, draft.to, { hints: draft.recipientRelays })
+          ).pipe(Effect.catch(() => Effect.succeed([])))
         : draft.recipientRelays,
     });
     const sent: PeerSent = {
@@ -147,6 +156,7 @@ export interface RecipientSendSpec<Receipt> {
   readonly clientId: ClientId;
   readonly sentAt: UnixSeconds;
   readonly pushMark?: boolean;
+  readonly fallbackRelays?: readonly RelayUrl[] | undefined;
   /** Ephemeral author; defaults to the configured identity. */
   readonly senderSecretKey?: NostrSecretKey;
   readonly receipt: (outcome: RecipientSendOutcome) => Receipt;
@@ -171,7 +181,9 @@ export const sendToRecipient = <Receipt>(
       rumor: spec.rumor,
       recipient: spec.recipient,
       relays: context.relayPolicy.dmRelays
-        ? yield* recipientInbox(context, spec.recipient)
+        ? yield* recipientInbox(context, spec.recipient, {
+            fallback: spec.fallbackRelays,
+          }).pipe(Effect.catch(() => Effect.succeed([])))
         : context.relayPolicy.writeRelays,
       pushMark: spec.pushMark ?? false,
       senderSecretKey: spec.senderSecretKey ?? context.identity.secretKey,

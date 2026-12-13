@@ -53,6 +53,8 @@ const onInbox = (event: WrapInboxEvent): void => {
 
 `send` resolves with an `AppMessageReceipt` once a relay accepted the wrap and fails with `WrapNotDelivered` when none did. For a message that must survive going offline, enqueue `{ _tag: "appMessage", draft }` on the [outbox](./outbox.md) instead; every retry publishes the same rumor id. Pass your own `clientId` to `draft` to recognise the same message sent twice.
 
+Some services listen on your write relays without publishing a DM inbox. To reach one with `dmRelays` enabled, set `appMessageFallback` to `{ app: shop.app, peer: servicePubkey }` in the runtime config. Use a trusted key from your configuration. This NIP-17 compatibility exception applies only to that namespace and key, and only after discovery finds no usable inbox. It never authorizes chat messages to the service.
+
 Nothing about the sender is implied beyond the authenticated `from`: check that it is someone your app trusts before acting on a message. The inbox replays messages after restarts, so apply them idempotently by `messageId`.
 
 The content can carry secrets (tokens, keys). linkstr keeps it out of inspector rows; keep it out of your own logs.

@@ -4,6 +4,8 @@ import {
   OutboxStore,
   type StringStorage,
 } from "@linky-fit/linkstr";
+import { onchainTransferChannel } from "@linky-fit/onchain-transfer";
+import type { OnchainOperator } from "./onchainOperator";
 import type { LinkstrConfig } from "@linky-fit/linkstr-react";
 import type { InboxCursorsRepository } from "@linky-fit/linksync";
 import type { KeyValuePort } from "../platform/ports";
@@ -28,6 +30,7 @@ export const OUTBOX_STORAGE_KEY = "linky.outbox";
  */
 export const buildLinkstrConfig = ({
   nsec,
+  onchainOperator,
   fetchRelays,
   preferences,
   inboxCursors,
@@ -36,6 +39,7 @@ export const buildLinkstrConfig = ({
   inspector,
   handledWraps,
 }: {
+  readonly onchainOperator?: OnchainOperator | null;
   readonly nsec: string | null;
   readonly preferences?: {
     readonly dmRelays: readonly string[] | undefined;
@@ -67,6 +71,9 @@ export const buildLinkstrConfig = ({
     readRelays: directed("write"),
     writeRelays: directed("read"),
     dmRelays: inbox?.length ? inbox : relays,
+    appMessageFallback: onchainOperator
+      ? { app: onchainTransferChannel.app, peer: onchainOperator.pubkey }
+      : undefined,
     outboxStore: OutboxStore.fromStringStorage(storage, OUTBOX_STORAGE_KEY),
     inboxCursorStore:
       inboxCursors === null

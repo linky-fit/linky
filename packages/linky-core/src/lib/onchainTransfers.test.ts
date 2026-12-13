@@ -5,20 +5,31 @@ import {
 import { createId, makeOnchainTransfersRepository } from "@linky-fit/linksync";
 import {
   AppDataEvent,
+  encodeNpub,
+  encodeNsec,
   EventId,
+  Outbox,
+  OutboxRef,
+  runLinkstr,
   Pubkey,
+  RelayUrl,
   SignedPlainEvent,
   UnixSeconds,
 } from "@linky-fit/linkstr";
-import { makeIdentity } from "@linky-fit/linkstr/testing";
+import {
+  makeIdentity,
+  stubStorage,
+  stubWrapTransport,
+} from "@linky-fit/linkstr/testing";
 import {
   encodeTransferUpdateColumn,
   ONCHAIN_CONFIG_IDENTIFIER,
   onchainConfigDraft,
+  onchainTransferChannel,
   type OnchainConfig,
   type OnchainTransferUpdate,
 } from "@linky-fit/onchain-transfer";
-import { Effect } from "effect";
+import { Effect, Stream } from "effect";
 import { nip19 } from "nostr-tools";
 import { describe, expect, it } from "vitest";
 import { makeTestLinkyStore } from "../testing/linkyStore";
@@ -37,6 +48,7 @@ import {
   planOnchainTransfer,
   type NewOnchainTransferDraft,
 } from "./onchainTransfers";
+import { buildLinkstrConfig } from "./linkstrConfig";
 import { buildCashuPaymentRequestMessage } from "./paymentRequestMessage";
 
 const operator = makeIdentity().pubkey;
@@ -273,11 +285,72 @@ describe("newestOnchainConfig", () => {
   });
 });
 
+it("delivers a request and cancellation in order to an operator without a published inbox", async () => {
+  const write = RelayUrl.make("wss://operator.test");
+  const runtime = buildLinkstrConfig({
+    nsec: encodeNsec(makeIdentity().secretKey),
+    onchainOperator: { npub: encodeNpub(operator), pubkey: operator },
+    fetchRelays: [write],
+    nostrRelays: {
+      allowInsecureLocalhostRelays: false,
+      pinnedRelays: [],
+      searchRelays: [],
+    },
+    inboxCursors: null,
+    inspector: false,
+    storage: stubStorage(),
+  });
+  const id = createId<"OnchainTransfer">();
+  const planned = planOnchainTransfer({
+    draft: receive,
+    config,
+    id,
+    nowSec: NOW,
+    operator,
+    userPaymentRequest: buildCashuPaymentRequestMessage({
+      amount: null,
+      mintUrls: [config.mintUrl],
+      recipientNprofile: userNprofile,
+      requestId: PaymentRequestId.make(id),
+    }),
+  });
+  if (!runtime || !planned) throw new Error("expected a configured transfer");
+  const results = await runLinkstr(
+    {
+      ...runtime,
+      transport: stubWrapTransport([], (_, relay) => relay === write, {
+        fetch: () => Effect.succeed([]),
+      }),
+    },
+    Effect.gen(function* () {
+      const outbox = yield* Outbox;
+      for (const command of [
+        planned.request,
+        { v: 1, type: "cancel", transferId: id },
+      ] as const) {
+        yield* outbox.enqueue(
+          {
+            _tag: "appMessage",
+            draft: onchainTransferChannel.draft(operator, command),
+          },
+          OutboxRef.make(command.type),
+        );
+      }
+      return yield* Stream.runCollect(Stream.take(outbox.results, 2));
+    }),
+  );
+  expect(results.map(({ ref, _tag }) => [ref, _tag])).toEqual([
+    ["request", "OutboxJobSucceeded"],
+    ["cancel", "OutboxJobSucceeded"],
+  ]);
+});
+
 describe("onchainSendPaymentRequest", () => {
   it("asks for the amount plus the fee at the config's mint, to the operator, under the transfer id", () => {
     const transfer = onchainTransferViewFixture();
+    const relays = [RelayUrl.make("wss://operator.test")];
     const decoded = decodePaymentRequest(
-      onchainSendPaymentRequest(transfer, config.mintUrl, operator),
+      onchainSendPaymentRequest(transfer, config.mintUrl, operator, relays),
     );
     expect(decoded).toMatchObject({
       amount: 101_000,
@@ -288,7 +361,7 @@ describe("onchainSendPaymentRequest", () => {
     expect(decoded?.transports).toEqual([
       expect.objectContaining({
         type: "nostr",
-        target: nip19.nprofileEncode({ pubkey: operator, relays: [] }),
+        target: nip19.nprofileEncode({ pubkey: operator, relays }),
       }),
     ]);
   });

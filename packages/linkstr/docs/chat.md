@@ -83,11 +83,13 @@ Linkstr neither encrypts nor uploads. Before building an `ImageMessageDraft`, en
 
 A token message is a plain kind 14 whose content is the token; the receiver classifies it as `TokenBody`. `parseCashuToken` and `extractWholeCashuToken` (which strips a `cashu:` / `web+cashu://` prefix) validate user input before you build the draft.
 
-`token` also takes a `PaymentRequestPayloadText`, the NUT-18 payment payload JSON a payer sends to a payment request's `nostr` transport; the receiver gets it as a `TextBody`. Pass the request’s nprofile relays in `recipientRelays`. With `dmRelays` configured these are discovery hints. Only acceptance on the payee’s signed inbox counts. Fixed routing adds them to the write relays for the recipient copy.
+`token` also takes a `PaymentRequestPayloadText`, the NUT-18 payment payload JSON a payer sends to a payment request's `nostr` transport. The receiver gets it as a `TextBody`. With `dmRelays` configured, call `Chat.resolvePaymentRequestRelays(to, nprofile)` before moving funds. Use the nprofile from the selected Nostr transport. Stop if the lookup fails, returns an empty list or the key differs from the intended payee. Pass that same nprofile as `paymentRequestNprofile` on the draft so the outbox repeats the check on each attempt.
+
+This is a compatibility exception to NIP-17 for wallets that specify delivery in a NUT-18 request without publishing kind 10050. A verified inbox always wins. Only when discovery succeeds without a usable inbox can the recipient copy go to the first three distinct usable relays in that request’s nprofile. A relay rejection never switches routes. The nprofile must name `to` and the content must be a payment payload. A bare token gets no exception. Ordinary `recipientRelays` are discovery hints only. In fixed routing, `recipientRelays` add to the configured write relays for the recipient copy.
 
 ## Wire format
 
-With `dmRelays`, the peer’s inbox must accept the message before the self copy is sent. Fixed routing publishes in parallel except for tokens, which always go to the peer first ([wire conventions](./concepts.md#wire-conventions)).
+With `dmRelays`, a relay on the recipient’s route must accept the message before the self copy is sent. Fixed routing publishes in parallel except for tokens, which always go to the peer first ([wire conventions](./concepts.md#wire-conventions)).
 
 | Send   | Kind | Tags, in order                                                                                                                                                                                                                                                                               | Content                               |
 | ------ | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
