@@ -1,163 +1,76 @@
-import {
-  ClientId,
-  EditMessageDraft,
-  MessageText,
-  OutboxRef,
-  Pubkey,
-  RumorId,
-} from "@linky-fit/linkstr";
+import * as LS from "@linky-fit/linkstr";
 import { useLinkstrCommands } from "@linky-fit/linkstr-react";
-import { Cause, Result, Exit, Schema } from "effect";
-import React from "react";
-import { makeLocalId } from "../../utils/validation";
-import type {
-  ContactIdentityRowLike,
-  UpdateLocalNostrMessage,
-} from "../../types/appTypes";
-import type { EditChatContext } from "../../state/messages/chat";
-import { resolveNostrChatIdentity } from "../../lib/contactIdentity";
+import { Cause, Exit, Result, Schema } from "effect";
 import type { Translate } from "../../i18n/index";
+import { resolveNostrChatIdentity } from "../../lib/contactIdentity";
+import type { EditChatContext } from "../../state/messages/chat";
+import type * as AT from "../../types/appTypes";
 import { browserReportsOffline } from "../../utils/browserState";
+import { makeLocalId } from "../../utils/validation";
 
-const isPubkey = Schema.is(Pubkey);
-const isRumorId = Schema.is(RumorId);
-const decodeMessageText = Schema.decodeUnknownResult(MessageText);
-
+const decodeText = Schema.decodeUnknownResult(LS.MessageText);
 export type { EditChatContext };
-
-interface UseEditChatMessageParams<
-  TRoute extends { kind: string },
-  TContact extends ContactIdentityRowLike,
-> {
+export const useEditChatMessage = (s: {
   chatDraft: string;
   chatSendIsBusy: boolean;
   currentNsec: string | null;
   editContext: EditChatContext | null;
-  route: TRoute;
-  selectedContact: TContact | null;
-  setChatDraft: React.Dispatch<React.SetStateAction<string>>;
-  setChatSendIsBusy: React.Dispatch<React.SetStateAction<boolean>>;
-  setEditContext: React.Dispatch<React.SetStateAction<EditChatContext | null>>;
-  setStatus: React.Dispatch<React.SetStateAction<string | null>>;
+  route: { kind: string };
+  selectedContact: AT.ContactIdentityRowLike | null;
+  setChatDraft: (draft: string) => void;
+  setChatSendIsBusy: (busy: boolean) => void;
+  setEditContext: (ctx: EditChatContext | null) => void;
+  setStatus: (status: string | null) => void;
   t: Translate;
-  updateLocalNostrMessage: UpdateLocalNostrMessage;
-}
-
-export const useEditChatMessage = <
-  TRoute extends { kind: string },
-  TContact extends ContactIdentityRowLike,
->({
-  chatDraft,
-  chatSendIsBusy,
-  currentNsec,
-  editContext,
-  route,
-  selectedContact,
-  setChatDraft,
-  setChatSendIsBusy,
-  setEditContext,
-  setStatus,
-  t,
-  updateLocalNostrMessage,
-}: UseEditChatMessageParams<TRoute, TContact>) => {
+  updateLocalNostrMessage: AT.UpdateLocalNostrMessage;
+}) => {
   const { enqueueOutbox } = useLinkstrCommands();
-
-  return React.useCallback(async () => {
-    if (route.kind !== "chat") return;
-    if (!selectedContact) return;
-    if (!editContext) return;
-
-    const editedFromId = editContext.rumorId.trim();
-    if (!isRumorId(editedFromId)) return;
-
-    const text = chatDraft.trim();
-    if (!text) return;
-
-    if (!currentNsec) {
-      setStatus(t("profileMissingNpub"));
-      return;
-    }
-
-    if (chatSendIsBusy) return;
-    setChatSendIsBusy(true);
-
+  return async () => {
+    const {
+      editContext: ctx,
+      selectedContact: ct,
+      t,
+      updateLocalNostrMessage: up,
+    } = s;
+    if (s.route.kind !== "chat" || !ct || !ctx || s.chatSendIsBusy) return;
+    const [fromId, text] = [ctx.rumorId.trim(), s.chatDraft.trim()];
+    if (!LS.isRumorId(fromId) || !text) return;
+    if (!s.currentNsec) return s.setStatus(t("profileMissingNpub"));
+    const err = (m: string) => s.setStatus(`${t("errorPrefix")}: ${m}`);
+    s.setChatSendIsBusy(true);
     try {
-      const identity = await resolveNostrChatIdentity(
-        currentNsec,
-        selectedContact,
-      );
-      if (!identity || !isPubkey(identity.contactPubHex)) {
-        setStatus(t("chatMissingContactNpub"));
-        return;
-      }
-      const { contactPubHex, myPubHex } = identity;
-      const content = decodeMessageText(text);
-      if (Result.isFailure(content)) {
-        throw new Error("invalid message text");
-      }
-
-      const clientId = ClientId.make(makeLocalId());
-      const editedAtSec = Math.ceil(Date.now() / 1e3);
-
-      updateLocalNostrMessage(editContext.messageId, {
+      const id = await resolveNostrChatIdentity(s.currentNsec, ct);
+      if (!id || !LS.isPubkey(id.contactPubHex))
+        return s.setStatus(t("chatMissingContactNpub"));
+      const dec = decodeText(text);
+      if (Result.isFailure(dec)) throw new Error("invalid message text");
+      const cid = LS.ClientId.make(makeLocalId());
+      const [mid, to] = [ctx.messageId, id.contactPubHex];
+      const orig = ctx.originalContent.trim() ? ctx.originalContent : null;
+      up(mid, {
         content: text,
         status: "pending",
-        wrapId: `pending:edit:${clientId}`,
-        pubkey: myPubHex,
-        clientId,
-        rumorId: editedFromId,
+        wrapId: `pending:edit:${cid}`,
+        pubkey: id.myPubHex,
+        clientId: cid,
+        rumorId: fromId,
         isEdited: true,
-        editedAtSec,
-        editedFromId,
-        originalContent: editContext.originalContent.trim()
-          ? editContext.originalContent
-          : null,
+        editedAtSec: Math.ceil(Date.now() / 1e3),
+        editedFromId: fromId,
+        originalContent: orig,
       });
-      setChatDraft("");
-      setEditContext(null);
-
-      const draft = new EditMessageDraft({
-        to: contactPubHex,
-        editOf: editedFromId,
-        content: content.success,
-        clientId,
-      });
-      const exit = await enqueueOutbox({
-        op: { _tag: "chat.edit", draft },
-        ref: OutboxRef.make(`message:${editContext.messageId}`),
-      });
-
-      if (Exit.isFailure(exit)) {
-        setStatus(`${t("errorPrefix")}: ${Cause.pretty(exit.cause)}`);
-        return;
-      }
-
-      updateLocalNostrMessage(editContext.messageId, {
-        editedAtSec: exit.value.sentAt,
-        rumorId: editedFromId,
-      });
-
-      if (browserReportsOffline()) {
-        setStatus(t("chatQueued"));
-      }
+      void (s.setChatDraft(""), s.setEditContext(null));
+      const d = { to, editOf: fromId, content: dec.success, clientId: cid };
+      const draft = new LS.EditMessageDraft(d);
+      const ref = LS.OutboxRef.make(`message:${mid}`);
+      const ex = await enqueueOutbox({ op: { _tag: "chat.edit", draft }, ref });
+      if (Exit.isFailure(ex)) return err(Cause.pretty(ex.cause));
+      up(mid, { editedAtSec: ex.value.sentAt, rumorId: fromId });
+      if (browserReportsOffline()) s.setStatus(t("chatQueued"));
     } catch (e) {
-      setStatus(`${t("errorPrefix")}: ${String(e ?? "unknown")}`);
+      err(String(e ?? "unknown"));
     } finally {
-      setChatSendIsBusy(false);
+      s.setChatSendIsBusy(false);
     }
-  }, [
-    chatDraft,
-    chatSendIsBusy,
-    currentNsec,
-    editContext,
-    enqueueOutbox,
-    route.kind,
-    selectedContact,
-    setChatDraft,
-    setChatSendIsBusy,
-    setEditContext,
-    setStatus,
-    t,
-    updateLocalNostrMessage,
-  ]);
+  };
 };

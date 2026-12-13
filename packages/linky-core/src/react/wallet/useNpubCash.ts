@@ -1,258 +1,97 @@
-import { RegistryContext, useAtomValue } from "@linky-fit/linkstr-react";
-import { Option } from "effect";
-import { AsyncResult } from "effect/reactivity";
-import React from "react";
-import { useLatest } from "../useLatest";
+import { useEffect, type RefObject } from "react";
+import { touchReceivingMint } from "../../lib/receivingMint";
 import type { PushToastOptions } from "../../state/shell/toasts";
-import type { Translate } from "../../i18n/index";
-import type { DisplayAmountParts } from "../../utils/displayAmounts";
+import type { DefaultMintChoice } from "../../state/wallet/defaultMint";
+import * as N from "../../state/wallet/npubCash";
 import { normalizeMintUrl } from "../../utils/mint";
 import { parseNpubCashProfileInfo } from "../../utils/npubCashInfo";
-import { useOwnedLightningAddresses } from "../profile/useOwnedLightningAddresses";
-import type { PaidOverlayDetails } from "../../lib/paidOverlay";
-import { touchReceivingMint } from "../../lib/receivingMint";
-import type { DefaultMintChoice } from "../../state/wallet/defaultMint";
-import {
-  fetchNpubCashInfo,
-  npubCashCommandsAtom,
-  npubCashSyncedMintAtom,
-  updateNpubCashMint,
-  type NpubCashClaimEvents,
-} from "../../state/wallet/npubCash";
-import type { LocalMintInfoRow } from "../../types/appTypes";
+import { useOwnedLightningAddresses as useOwnedLn } from "../profile/useOwnedLightningAddresses";
+import { useLatest } from "../useLatest";
+import * as UI from "./paymentUi";
 
-const INFO_REFRESH_MS = 10 * 60_000;
-const CLAIM_POLL_MS = 30_000;
-const TOPUP_CLAIM_POLL_MS = 5_000;
-
-export interface UseNpubCashParams {
-  copyText: (value: string) => Promise<void>;
-  currentNpub: string | null;
-  currentNsec: string | null;
+const syncedA = N.npubCashSyncedMintAtom;
+type OwnedLn = Omit<Parameters<typeof useOwnedLn>[0], "enabled">;
+interface Params extends Omit<UI.ReceiveUiParams, "logPaymentEvent">, OwnedLn {
+  copyText: (v: string) => Promise<void>;
   defaultMintChoice: DefaultMintChoice;
-  formatDisplayedAmountParts: (amountSat: number) => DisplayAmountParts;
-  isMintDeleted: (mintUrl: string) => boolean;
-  maybeShowPwaNotification: (
-    title: string,
-    body: string,
-    tag?: string,
-  ) => Promise<void>;
-  mintInfoByUrl: ReadonlyMap<string, LocalMintInfoRow>;
-  /** Off until the Nostr bootstrap finished; npub.cash is network catch-up. */
+  maybeShowPwaNotification: (a: string, b: string, c?: string) => Promise<void>;
   networkEnabled: boolean;
-  npubCashInfoInFlightRef: React.RefObject<boolean>;
-  npubCashInfoLoadedAtMsRef: React.RefObject<number>;
-  npubCashInfoLoadedForNpubRef: React.RefObject<string | null>;
-  /** Off while the default mint and the owned addresses must not reach npub.cash yet; defaults to on. */
+  npubCashInfoInFlightRef: RefObject<boolean>;
+  npubCashInfoLoadedAtMsRef: RefObject<number>;
+  npubCashInfoLoadedForNpubRef: RefObject<string | null>;
   profileNetworkEnabled?: boolean;
-  pushToast: (message: string, options?: PushToastOptions) => void;
-  refreshMintInfo: (mintUrl: string) => Promise<void> | void;
-  rememberCashuTokenKnown: (...tokens: readonly string[]) => void;
+  pushToast: (m: string, o?: PushToastOptions) => void;
   routeKind: string;
-  /** Linky's npubcash-server, behind the identity's `<npub>@linky.fit` address. */
-  serverUrl: string;
-  setOwnedProfileLightningAddresses: (addresses: string[]) => void;
-  setOwnedProfileLightningAddressesLoading: (loading: boolean) => void;
-  setStatus: React.Dispatch<React.SetStateAction<string | null>>;
-  showPaidOverlay: (title?: string, details?: PaidOverlayDetails) => void;
+  setStatus: UI.SetStatus;
   suggestDefaultMint: (mint: string) => void;
-  t: Translate;
-  touchMintInfo: (mintUrl: string, nowSec: number) => void;
 }
-
-/**
- * The hosted npub.cash integration: the default mint kept there, the
- * lightning addresses it owns for the user, and the payments to them,
- * claimed on launch, every 30 s and every 5 s while a topup invoice shows.
- */
-export const useNpubCash = ({
-  copyText,
-  currentNpub,
-  currentNsec,
-  defaultMintChoice,
-  formatDisplayedAmountParts,
-  isMintDeleted,
-  maybeShowPwaNotification,
-  mintInfoByUrl,
-  networkEnabled,
-  npubCashInfoInFlightRef,
-  npubCashInfoLoadedAtMsRef,
-  npubCashInfoLoadedForNpubRef,
-  profileNetworkEnabled = true,
-  pushToast,
-  refreshMintInfo,
-  rememberCashuTokenKnown,
-  routeKind,
-  serverUrl,
-  setOwnedProfileLightningAddresses,
-  setOwnedProfileLightningAddressesLoading,
-  setStatus,
-  showPaidOverlay,
-  suggestDefaultMint,
-  t,
-  touchMintInfo,
-}: UseNpubCashParams) => {
-  const commands = Option.getOrNull(
-    AsyncResult.value(useAtomValue(npubCashCommandsAtom)),
-  );
-  const registry = React.useContext(RegistryContext);
-
-  // A choice made on another device reaches npub.cash from here.
-  React.useEffect(() => {
-    if (!profileNetworkEnabled) return;
-    const cleaned = normalizeMintUrl(defaultMintChoice.mint ?? "");
-    if (!cleaned || !defaultMintChoice.chosen) return;
-    if (registry.get(npubCashSyncedMintAtom) === cleaned) return;
-    registry.set(npubCashSyncedMintAtom, cleaned);
-    void updateNpubCashMint({
-      currentNpub,
-      currentNsec,
-      mint: cleaned,
-      serverUrl,
-    }).catch(() => {
-      registry.set(npubCashSyncedMintAtom, null);
-    });
-  }, [
-    currentNpub,
-    currentNsec,
-    defaultMintChoice,
-    profileNetworkEnabled,
-    registry,
-    serverUrl,
-  ]);
-
-  useOwnedLightningAddresses({
-    currentNpub,
-    currentNsec,
-    enabled: profileNetworkEnabled,
-    serverUrl,
-    setOwnedProfileLightningAddresses,
-    setOwnedProfileLightningAddressesLoading,
-  });
-
-  const claimEvents = React.useMemo<NpubCashClaimEvents>(
-    () => ({
-      onReceived: ({ amount, knownTokens, mint }) => {
-        rememberCashuTokenKnown(...knownTokens);
-        touchReceivingMint(mint, {
-          isMintDeleted,
-          mintInfoByUrl,
-          refreshMintInfo,
-          touchMintInfo,
-        });
-        const display = amount > 0 ? formatDisplayedAmountParts(amount) : null;
-        if (routeKind !== "topupInvoice") {
-          showPaidOverlay(
-            display === null
-              ? t("cashuAccepted")
-              : t("paidReceived")
-                  .replace(
-                    "{amount}",
-                    `${display.approxPrefix}${display.amountText}`,
-                  )
-                  .replace("{unit}", display.unitLabel),
-            { direction: "in", amountSat: amount > 0 ? amount : null },
-          );
-        }
-        void maybeShowPwaNotification(
-          t("mints"),
-          display === null
-            ? t("cashuAccepted")
-            : `${display.approxPrefix}${display.amountText} ${display.unitLabel}`,
-          "cashu_claim",
-        );
-      },
-      onReceiveFailed: (detail) =>
-        setStatus(`${t("cashuAcceptFailed")}: ${detail}`),
-      onUnsaved: (token) =>
-        pushToast(t("npubCashClaimUnsaved"), {
-          actions: [{ label: t("copy"), onClick: () => void copyText(token) }],
-        }),
-    }),
-    [
-      copyText,
-      formatDisplayedAmountParts,
-      isMintDeleted,
-      maybeShowPwaNotification,
-      mintInfoByUrl,
-      pushToast,
-      refreshMintInfo,
-      rememberCashuTokenKnown,
-      routeKind,
-      setStatus,
-      showPaidOverlay,
-      t,
-      touchMintInfo,
-    ],
-  );
-
-  const claimNpubCashOnce = React.useCallback(async () => {
-    if (!networkEnabled || commands === null) return;
-    await commands.claim({ fast: routeKind === "topupInvoice" }, claimEvents);
-  }, [claimEvents, commands, networkEnabled, routeKind]);
-  const claimLatestRef = useLatest(claimNpubCashOnce);
-
-  React.useEffect(() => {
-    if (!networkEnabled) return;
-    if (!currentNpub || !currentNsec) return;
-    const controller = new AbortController();
-
-    const loadInfo = async () => {
-      if (npubCashInfoInFlightRef.current) return;
-      if (
-        npubCashInfoLoadedForNpubRef.current === currentNpub &&
-        Date.now() - npubCashInfoLoadedAtMsRef.current < INFO_REFRESH_MS
-      )
-        return;
-      npubCashInfoInFlightRef.current = true;
-      try {
-        const info = await fetchNpubCashInfo(
-          serverUrl,
-          currentNsec,
-          controller.signal,
-        );
-        if (info === null || controller.signal.aborted) return;
-        const { mintUrl } = parseNpubCashProfileInfo(info);
-        if (mintUrl) suggestDefaultMint(mintUrl);
-        npubCashInfoLoadedForNpubRef.current = currentNpub;
-        npubCashInfoLoadedAtMsRef.current = Date.now();
-      } catch {
-        // Unreachable npub.cash keeps the stored default mint.
-      } finally {
-        npubCashInfoInFlightRef.current = false;
-      }
+export const useNpubCash = (p: Params) => {
+  const { currentNpub: npub, currentNsec: nsec, serverUrl: url } = p;
+  const net = p.networkEnabled;
+  const profNet = p.profileNetworkEnabled ?? true;
+  const isTopup = p.routeKind === "topupInvoice";
+  const reg = UI.useRegistry();
+  const ref = useLatest({ p, cmd: UI.useAsyncAtom(N.npubCashCommandsAtom) });
+  useEffect(() => {
+    if (!profNet || !p.defaultMintChoice.chosen) return;
+    const mint = normalizeMintUrl(p.defaultMintChoice.mint ?? "");
+    if (!mint || reg.get(syncedA) === mint) return;
+    reg.set(syncedA, mint);
+    const args = { currentNpub: npub, currentNsec: nsec, mint, serverUrl: url };
+    void N.updateNpubCashMint(args).catch(() => reg.set(syncedA, null));
+  }, [npub, nsec, p.defaultMintChoice, profNet, reg, url]);
+  useOwnedLn({ ...p, enabled: profNet });
+  useEffect(() => {
+    if (!net || (!isTopup && (!npub || !nsec))) return;
+    const ac = new AbortController();
+    const s0 = ref.current.p;
+    const busy = s0.npubCashInfoInFlightRef;
+    const at = s0.npubCashInfoLoadedAtMsRef;
+    const forNpub = s0.npubCashInfoLoadedForNpubRef;
+    const stale =
+      forNpub.current !== npub || Date.now() - at.current >= 600_000;
+    if (npub && nsec && !busy.current && stale) {
+      busy.current = true;
+      void N.fetchNpubCashInfo(url, nsec, ac.signal)
+        .then((info) => {
+          if (!info || ac.signal.aborted) return;
+          const { mintUrl } = parseNpubCashProfileInfo(info);
+          if (mintUrl) ref.current.p.suggestDefaultMint(mintUrl);
+          forNpub.current = npub;
+          at.current = Date.now();
+        })
+        .catch(() => {})
+        .finally(() => (busy.current = false));
+    }
+    const claim = () => {
+      const { p: s, cmd: c } = ref.current;
+      if (!s.networkEnabled || !c) return;
+      const { formatDisplayedAmountParts: fp, setStatus: set, t } = s;
+      const fast = s.routeKind === "topupInvoice";
+      const copy = (tok: string) => [
+        { label: t("copy"), onClick: () => void s.copyText(tok) },
+      ];
+      void c.claim(
+        { fast },
+        {
+          onReceived: ({ amount: a, knownTokens, mint }) => {
+            s.rememberCashuTokenKnown(...knownTokens);
+            touchReceivingMint(mint, s);
+            if (!fast) UI.showPaid(s, a, "paidReceived", { dir: "in" });
+            const body = a > 0 ? UI.fmtAmt(fp, a) : t("cashuAccepted");
+            void s.maybeShowPwaNotification(t("mints"), body, "cashu_claim");
+          },
+          onReceiveFailed: (d) => set(`${t("cashuAcceptFailed")}: ${d}`),
+          onUnsaved: (tok) =>
+            s.pushToast(t("npubCashClaimUnsaved"), { actions: copy(tok) }),
+        },
+      );
     };
-
-    void loadInfo();
-    void claimLatestRef.current();
-    const intervalId = setInterval(
-      () => void claimLatestRef.current(),
-      CLAIM_POLL_MS,
-    );
+    claim();
+    const id = setInterval(claim, isTopup ? 5_000 : 30_000);
     return () => {
-      controller.abort();
-      clearInterval(intervalId);
+      ac.abort();
+      clearInterval(id);
     };
-  }, [
-    claimLatestRef,
-    currentNpub,
-    currentNsec,
-    networkEnabled,
-    npubCashInfoInFlightRef,
-    npubCashInfoLoadedAtMsRef,
-    npubCashInfoLoadedForNpubRef,
-    serverUrl,
-    suggestDefaultMint,
-  ]);
-
-  React.useEffect(() => {
-    // Poll faster while the topup invoice shows, to see it paid quickly.
-    if (!networkEnabled || routeKind !== "topupInvoice") return;
-    void claimLatestRef.current();
-    const intervalId = setInterval(
-      () => void claimLatestRef.current(),
-      TOPUP_CLAIM_POLL_MS,
-    );
-    return () => clearInterval(intervalId);
-  }, [claimLatestRef, networkEnabled, routeKind]);
+  }, [isTopup, net, npub, nsec, ref, url]);
 };

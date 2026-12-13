@@ -1,43 +1,28 @@
-import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
-import React from "react";
+import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
+import type React from "react";
+import { useMemo } from "react";
 import {
-  emptyProfileCache,
   profileCacheAtom,
-  type ProfileCache,
+  type ProfileCache as PC,
 } from "../../state/contacts/profiles";
 
-type SetCacheField<K extends keyof ProfileCache> = React.Dispatch<
-  React.SetStateAction<ProfileCache[K]>
->;
-
-/** Profile pictures by npub, as the profile watch last saw them. */
 export const useNostrPictureByNpub = () =>
-  useAtomValue(profileCacheAtom, (cache) => cache.pictureByNpub);
-
-/** The profile cache with a `useState`-style setter per map. */
+  useAtomValue(profileCacheAtom, (c) => c.pictureByNpub);
 export const useProfileCache = () => {
-  const cache = useAtomValue(profileCacheAtom);
-  const setCache = useAtomSet(profileCacheAtom);
-  const setters = React.useMemo(() => {
-    const setterFor =
-      <K extends keyof ProfileCache>(field: K): SetCacheField<K> =>
-      (action) =>
-        setCache((current) => {
-          const next =
-            typeof action === "function" ? action(current[field]) : action;
-          return next === current[field]
-            ? current
-            : { ...current, [field]: next };
+  const [cache, set] = useAtom(profileCacheAtom);
+  const setters = useMemo(() => {
+    const of =
+      <K extends keyof PC>(k: K): React.Dispatch<React.SetStateAction<PC[K]>> =>
+      (a) =>
+        set((c) => {
+          const next = typeof a === "function" ? a(c[k]) : a;
+          return next === c[k] ? c : { ...c, [k]: next };
         });
     return {
-      setMetadataByNpub: setterFor("metadataByNpub"),
-      setPictureByNpub: setterFor("pictureByNpub"),
-      setStatusByNpub: setterFor("statusByNpub"),
+      setMetadataByNpub: of("metadataByNpub"),
+      setPictureByNpub: of("pictureByNpub"),
+      setStatusByNpub: of("statusByNpub"),
     };
-  }, [setCache]);
-  const reset = React.useCallback(
-    () => setCache(emptyProfileCache),
-    [setCache],
-  );
-  return { cache, reset, ...setters };
+  }, [set]);
+  return { cache, ...setters };
 };

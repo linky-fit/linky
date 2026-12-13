@@ -1,432 +1,237 @@
-import {
-  identityFromNsec,
-  RelayListEntry,
-  RelayListsDraft,
-} from "@linky-fit/linkstr";
-import {
-  useAtom,
-  useAtomValue,
-  useLinkstrCommands,
-} from "@linky-fit/linkstr-react";
-import { Exit } from "effect";
-import React from "react";
-import { makeNostrRelays, relayIdentity } from "../../utils/nostrRelays";
-import { platformAtom } from "../../state/platform";
-import {
-  newRelayUrlAtom,
-  nostrRelayUrlsAtom,
-  pendingRelayDeleteUrlAtom,
-  relayCommandsAtom,
-} from "../../state/messages/relays";
-import { useProvideOwnerCommands } from "../../react/useProvideOwnerCommands";
-import { useRecommendedRelays } from "./useRecommendedRelays";
-import { nowSeconds } from "../../utils/time";
+import * as LS from "@linky-fit/linkstr";
+import * as LR from "@linky-fit/linkstr-react";
+import { Exit, Schema } from "effect";
+import { useEffect, useMemo, useReducer, useRef } from "react";
 import type { Translate } from "../../i18n/index";
-
 import { reportAppLog } from "../../inspector/appLog";
-interface UseRelayDomainParams {
+import * as rm from "../../state/messages/relays";
+import { platformAtom } from "../../state/platform";
+import { makeNostrRelays, relayIdentity as rid } from "../../utils/nostrRelays";
+import * as rec from "../../utils/recommendedRelays";
+import { nowSeconds } from "../../utils/time";
+import { useLatest } from "../useLatest";
+import { useProvideOwnerCommands } from "../useProvideOwnerCommands";
+
+const same = (
+  ok: (u: string) => boolean,
+  a: readonly string[],
+  b: readonly string[],
+) => {
+  const sA = new Set(a.filter(ok).map(rid));
+  const sB = new Set(b.filter(ok).map(rid));
+  return sA.size === sB.size && [...sA].every((id) => sB.has(id));
+};
+const newest = (l: {
+  relaysUpdatedAt: number | null;
+  dmRelaysUpdatedAt: number | null;
+}) => Math.max(l.relaysUpdatedAt ?? 0, l.dmRelaysUpdatedAt ?? 0);
+const sKey = (npub: string, urls: readonly string[]) =>
+  `${npub}|${[...new Set(urls.map((u) => u.trim()).filter(Boolean))].sort().join(",")}`;
+const log = (
+  tag: string,
+  summary: string,
+  payload: unknown,
+  links?: { wrap: string[] },
+) => reportAppLog({ tag, summary, payload, ...(links ? { links } : {}) });
+const REC_URL = "https://linky.fit/recommended-relays";
+export const useRelayDomain = (p: {
   currentNpub: string | null;
   currentNsec: string | null;
   networkEnabled: boolean;
-  /** The relay whose screen is open, which a delete removes; null elsewhere. */
   selectedRelayUrl: string | null;
-  /** Opens the relay list, as a saved or deleted relay leaves the user. */
   openRelays: () => void;
-  /** The build points at local services, so the recommendation is never fetched. */
   usesEnvRelays: boolean;
   setStatus: (value: string | null) => void;
   t: Translate;
-}
-
-interface UseRelayDomainResult {
-  canSaveNewRelay: boolean;
-  isRecommendedRelay: (url: string) => boolean;
-  newRelayUrl: string;
-  pendingRelayDeleteUrl: string | null;
-  relayUrls: string[];
-  requestDeleteSelectedRelay: () => void;
-  saveNewRelay: () => void;
-  selectedRelayUrl: string | null;
-  setNewRelayUrl: React.Dispatch<React.SetStateAction<string>>;
-}
-
-function haveSameRelayUrls(
-  isRelayUrl: (url: string) => boolean,
-  left: readonly string[],
-  right: readonly string[],
-): boolean {
-  const rightIds = new Set(right.filter(isRelayUrl).map(relayIdentity));
-  const leftIds = new Set(left.filter(isRelayUrl).map(relayIdentity));
-  return (
-    leftIds.size === rightIds.size &&
-    [...leftIds].every((id) => rightIds.has(id))
-  );
-}
-
-function newestUpdatedAt(lists: {
-  relaysUpdatedAt: number | null;
-  dmRelaysUpdatedAt: number | null;
-}): number {
-  return Math.max(lists.relaysUpdatedAt ?? 0, lists.dmRelaysUpdatedAt ?? 0);
-}
-
-function relayProfileSyncKey(npub: string, urls: readonly string[]): string {
-  return `${npub}|${Array.from(
-    new Set(urls.map((relay) => relay.trim()).filter(Boolean)),
-  )
-    .sort()
-    .join(",")}`;
-}
-
-export const useRelayDomain = ({
-  currentNpub,
-  currentNsec,
-  networkEnabled,
-  selectedRelayUrl,
-  openRelays,
-  usesEnvRelays,
-  setStatus,
-  t,
-}: UseRelayDomainParams): UseRelayDomainResult => {
-  const [newRelayUrl, setNewRelayUrl] = useAtom(newRelayUrlAtom);
-  const { kv, config } = useAtomValue(platformAtom);
-  const relays = React.useMemo(
-    () => makeNostrRelays(config.nostrRelays),
-    [config.nostrRelays],
-  );
-  const { isRelayUrl } = relays;
-
-  // Hex pubkey derived synchronously from the nsec (currentNpub arrives a
-  // render later), so the cache below is usable from the very first render.
-  const cachePubkey = React.useMemo(() => {
-    const nsec = (currentNsec ?? "").trim();
-    if (!nsec) return null;
-    return identityFromNsec(nsec)?.pubkey ?? null;
-  }, [currentNsec]);
-
-  const { recommendedRelays, unretireNostrRelay } = useRecommendedRelays(
-    networkEnabled,
-    usesEnvRelays,
-  );
-
-  // Keeps the array identity while the relays stay the same, because a new
-  // array rebuilds the Nostr runtime and replays the inbox.
-  const [relayUrls, setRelayUrls] = useAtom(nostrRelayUrlsAtom);
-  const updateRelayUrls = React.useCallback(
-    (urls: readonly string[]) => {
-      const next = relays.withRecommendedNostrRelays(urls, recommendedRelays);
-      setRelayUrls((current) =>
-        haveSameRelayUrls(isRelayUrl, current, next) ? current : next,
-      );
-    },
-    [isRelayUrl, recommendedRelays, relays, setRelayUrls],
-  );
-
-  React.useEffect(() => {
-    updateRelayUrls([
-      ...((cachePubkey === null
-        ? null
-        : relays.loadCachedRelayLists(kv, cachePubkey)
-      )?.relayUrls ?? []),
-    ]);
-  }, [cachePubkey, kv, relays, updateRelayUrls]);
-
-  const isRecommendedRelay = React.useCallback(
-    (url: string) => relays.isRecommendedNostrRelay(url, recommendedRelays),
-    [recommendedRelays, relays],
-  );
-
-  const persistLocalRelayUrls = React.useCallback(
-    (urls: readonly string[]) => {
-      if (cachePubkey === null) return;
-      const nowSec = nowSeconds();
-      relays.saveCachedRelayLists(kv, cachePubkey, {
-        relayUrls: urls,
-        relaysUpdatedAt: nowSec,
-        dmRelaysUpdatedAt: nowSec,
-      });
-    },
-    [cachePubkey, kv, relays],
-  );
-  const [pendingRelayDeleteUrl, setPendingRelayDeleteUrl] = useAtom(
-    pendingRelayDeleteUrlAtom,
-  );
-  React.useEffect(() => {
-    if (!pendingRelayDeleteUrl) return;
-    const timeoutId = setTimeout(() => {
-      setPendingRelayDeleteUrl(null);
-    }, 5000);
-    return () => clearTimeout(timeoutId);
-  }, [pendingRelayDeleteUrl, setPendingRelayDeleteUrl]);
-
-  const { publishRelayLists, fetchOwnRelayLists } = useLinkstrCommands();
-
-  const publishNostrRelayLists = React.useCallback(
-    async (urls: string[]) => {
-      if (!currentNsec) throw new Error("Missing nsec");
-
-      const unique = Array.from(new Set(urls.map((url) => url.trim()))).filter(
-        isRelayUrl,
-      );
-
-      const exit = await publishRelayLists(
-        new RelayListsDraft({
-          relays: unique.map(
-            (relay) => new RelayListEntry({ relay, marker: null }),
-          ),
-          dmRelays: unique,
-        }),
-      );
-      if (Exit.isFailure(exit)) {
-        throw new Error("relay list publish failed");
-      }
-      return exit.value;
-    },
-    [currentNsec, isRelayUrl, publishRelayLists],
-  );
-
-  const relayProfileSyncForNpubRef = React.useRef<string | null>(null);
-  const [syncAttempt, retrySync] = React.useReducer((n: number) => n + 1, 0);
-
-  React.useEffect(() => {
-    if (!networkEnabled) return;
-    if (!currentNpub || !currentNsec) return;
-
-    const relaySyncKey = relayProfileSyncKey(currentNpub, relayUrls);
-    if (relayProfileSyncForNpubRef.current === relaySyncKey) return;
-
-    let cancelled = false;
-    let publishing = false;
-    let retryTimeout: ReturnType<typeof setTimeout> | undefined;
-
-    const run = async () => {
+}): void => {
+  const {
+    currentNpub: npub,
+    currentNsec: nsec,
+    networkEnabled: net,
+    selectedRelayUrl: sel,
+    usesEnvRelays: env,
+  } = p;
+  const [newUrl, setNewUrl] = LR.useAtom(rm.newRelayUrlAtom);
+  const { kv, config: cfg } = LR.useAtomValue(platformAtom);
+  const rs = useMemo(() => makeNostrRelays(cfg.nostrRelays), [cfg.nostrRelays]);
+  const nTrim = (nsec ?? "").trim();
+  const pk = nTrim ? (LS.identityFromNsec(nTrim)?.pubkey ?? null) : null;
+  const [recR, setRecR] = LR.useAtom(rm.recommendedRelaysAtom);
+  const [urls, setUrls] = LR.useAtom(rm.nostrRelayUrlsAtom);
+  const [pendDel, setPendDel] = LR.useAtom(rm.pendingRelayDeleteUrlAtom);
+  const { publishRelayLists, fetchOwnRelayLists } = LR.useLinkstrCommands();
+  const synced = useRef<string | null>(null);
+  const [attempt, retrySync] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (!net || env) return;
+    const ac = new AbortController();
+    const go = async () => {
       try {
-        const exit = await fetchOwnRelayLists();
-        if (Exit.isFailure(exit)) {
-          throw new Error("relay list fetch failed");
-        }
-        const lists = exit.value;
-
-        const relayListUrls = Array.from(
-          new Set((lists.relays ?? []).map((entry) => entry.relay)),
+        const res = await fetch(REC_URL);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const got = Schema.decodeUnknownSync(rec.RecommendedRelayLists)(
+          await res.json(),
         );
-        const inboxRelayUrls = Array.from(new Set(lists.dmRelays ?? []));
-        const publishedUrls =
-          relayListUrls.length > 0 ? relayListUrls : inboxRelayUrls;
-
-        if (cancelled) return;
-
-        const cached =
-          cachePubkey === null
-            ? null
-            : relays.loadCachedRelayLists(kv, cachePubkey);
-        // A relay can serve lists older than the ones this device last saved.
-        const source =
-          publishedUrls.length === 0 ||
-          (cached !== null && newestUpdatedAt(lists) < newestUpdatedAt(cached))
-            ? (cached?.relayUrls ?? [])
-            : publishedUrls;
-        const urls = relays.withRecommendedNostrRelays(
-          source,
-          recommendedRelays,
+        const next = rec.withFetchedRecommendedRelays(
+          rec.loadRecommendedRelays(kv, cfg.recommendedRelays),
+          got,
         );
-
-        if (
-          haveSameRelayUrls(isRelayUrl, relayListUrls, urls) &&
-          haveSameRelayUrls(isRelayUrl, inboxRelayUrls, urls)
-        ) {
-          if (cachePubkey !== null) {
-            relays.saveCachedRelayLists(kv, cachePubkey, {
-              relayUrls: urls,
-              relaysUpdatedAt: lists.relaysUpdatedAt,
-              dmRelaysUpdatedAt: lists.dmRelaysUpdatedAt,
-            });
-          }
-        } else {
-          publishing = true;
-          // Publish before changing state: changing relays rebuilds the runtime
-          // and interrupts any in-flight publish on the previous runtime.
-          const receipt = await publishNostrRelayLists(urls);
-          if (cancelled) return;
-          if (cachePubkey !== null) {
-            relays.saveCachedRelayLists(kv, cachePubkey, {
-              relayUrls: urls,
-              relaysUpdatedAt: receipt.relayList.sentAt,
-              dmRelaysUpdatedAt: receipt.dmRelayList.sentAt,
-            });
-          }
-          reportAppLog({
-            tag: "relayList.reconciled",
-            summary:
-              "Published the Nostr relay lists with the recommended relays",
-            links: {
-              wrap: [receipt.relayList.eventId, receipt.dmRelayList.eventId],
-            },
-            payload: { relayUrls: urls, previousRelayUrls: publishedUrls },
-          });
-        }
-
-        // Record before updateRelayUrls: the state change re-runs this effect,
-        // and the recorded key makes that follow-up run a no-op.
-        relayProfileSyncForNpubRef.current = relayProfileSyncKey(
-          currentNpub,
-          urls,
+        rec.saveRecommendedRelays(kv, next);
+        log(
+          "recommendedRelays.fetched",
+          "Fetched the recommended Nostr and Evolu relays",
+          next,
         );
-        updateRelayUrls(urls);
-      } catch (e) {
-        if (cancelled) return;
-        relayProfileSyncForNpubRef.current = null;
-        if (publishing) {
-          retryTimeout = setTimeout(retrySync, 30_000);
-        }
-        reportAppLog({
-          tag: "relayList.syncFailed",
-          summary: "Relay list sync from relays failed",
-          payload: { error: e },
-        });
+        if (!ac.signal.aborted)
+          setRecR((c) =>
+            JSON.stringify(c) === JSON.stringify(next) ? c : next,
+          );
+      } catch (error) {
+        log(
+          "recommendedRelays.fetchFailed",
+          "Fetching the recommended relays failed; using the cached list",
+          { error },
+        );
       }
     };
-
-    void run();
+    void go();
+    const id = setInterval(() => void go(), 86_400_000);
     return () => {
-      cancelled = true;
-      clearTimeout(retryTimeout);
+      ac.abort();
+      clearInterval(id);
     };
-  }, [
-    cachePubkey,
-    currentNpub,
-    currentNsec,
-    fetchOwnRelayLists,
-    isRelayUrl,
-    kv,
-    networkEnabled,
-    publishNostrRelayLists,
-    recommendedRelays,
-    relayUrls,
-    relays,
-    syncAttempt,
-    updateRelayUrls,
-  ]);
-
-  const saveNewRelay = React.useCallback(() => {
-    const url = newRelayUrl.trim();
-    if (!url) {
-      setStatus(`${t("errorPrefix")}: ${t("fillAtLeastOne")}`);
-      return;
-    }
-
-    if (!isRelayUrl(url)) {
-      setStatus(`${t("errorPrefix")}: ${t("invalidRelayUrl")}`);
-      return;
-    }
-
-    const already = relayUrls.some(
-      (u) => relayIdentity(u) === relayIdentity(url),
+  }, [cfg.recommendedRelays, env, kv, net, setRecR]);
+  useEffect(() => {
+    const cached = pk ? rs.loadCachedRelayLists(kv, pk)?.relayUrls : undefined;
+    const next = rs.withRecommendedNostrRelays([...(cached ?? [])], recR);
+    setUrls((cur) => (same(rs.isRelayUrl, cur, next) ? cur : next));
+  }, [kv, pk, recR, rs, setUrls]);
+  useEffect(() => {
+    if (!pendDel) return;
+    const id = setTimeout(() => setPendDel(null), 5000);
+    return () => clearTimeout(id);
+  }, [pendDel, setPendDel]);
+  const pubLists = async (xs: string[]) => {
+    if (!nsec) throw new Error("Missing nsec");
+    const u = [...new Set(xs.map((x) => x.trim()))].filter(rs.isRelayUrl);
+    const relays = u.map(
+      (relay) => new LS.RelayListEntry({ relay, marker: null }),
     );
-    if (already) {
-      openRelays();
-      return;
-    }
-
-    const nextUrls = [...relayUrls, url];
-    unretireNostrRelay(
-      (retired) => relayIdentity(retired) === relayIdentity(url),
+    const ex = await publishRelayLists(
+      new LS.RelayListsDraft({ relays, dmRelays: u }),
     );
-    if (currentNpub) {
-      relayProfileSyncForNpubRef.current = relayProfileSyncKey(
-        currentNpub,
-        nextUrls,
-      );
-    }
-    setRelayUrls(nextUrls);
-    persistLocalRelayUrls(nextUrls);
-    void publishNostrRelayLists(nextUrls).catch((e) => {
-      reportAppLog({
-        tag: "relayList.publishFailed",
-        summary: "Publishing the relay list failed",
-        payload: { error: e, relayCount: nextUrls.length },
-      });
+    if (Exit.isFailure(ex)) throw new Error("relay list publish failed");
+    return ex.value;
+  };
+  const saveC = (
+    relayUrls: readonly string[],
+    rAt: number | null,
+    dmAt: number | null,
+  ) =>
+    pk &&
+    rs.saveCachedRelayLists(kv, pk, {
+      relayUrls,
+      relaysUpdatedAt: rAt,
+      dmRelaysUpdatedAt: dmAt,
     });
-
-    setNewRelayUrl("");
-    openRelays();
-  }, [
-    currentNpub,
-    isRelayUrl,
-    newRelayUrl,
-    openRelays,
-    persistLocalRelayUrls,
-    publishNostrRelayLists,
-    relayUrls,
-    setNewRelayUrl,
-    setRelayUrls,
-    setStatus,
-    t,
-    unretireNostrRelay,
-  ]);
-
-  const requestDeleteSelectedRelay = React.useCallback(() => {
-    if (!selectedRelayUrl) return;
-    if (isRecommendedRelay(selectedRelayUrl)) return;
-    if (relayUrls.length <= 1) {
-      setStatus(`${t("errorPrefix")}: ${t("fillAtLeastOne")}`);
-      return;
-    }
-
-    if (pendingRelayDeleteUrl === selectedRelayUrl) {
-      const nextUrls = relayUrls.filter((u) => u !== selectedRelayUrl);
-      if (currentNpub) {
-        relayProfileSyncForNpubRef.current = relayProfileSyncKey(
-          currentNpub,
-          nextUrls,
+  const syncRef = useLatest(async (sig: AbortSignal, onRetry: () => void) => {
+    if (!npub) return;
+    let pub = false;
+    try {
+      const ex = await fetchOwnRelayLists();
+      if (Exit.isFailure(ex)) throw new Error("relay list fetch failed");
+      const l = ex.value;
+      const rU = [...new Set((l.relays ?? []).map((e) => e.relay))];
+      const dmU = [...new Set(l.dmRelays ?? [])];
+      const pubU = rU.length ? rU : dmU;
+      if (sig.aborted) return;
+      const c = pk ? rs.loadCachedRelayLists(kv, pk) : null;
+      const src =
+        !pubU.length || (c && newest(l) < newest(c))
+          ? (c?.relayUrls ?? [])
+          : pubU;
+      const next = rs.withRecommendedNostrRelays(src, recR);
+      if (same(rs.isRelayUrl, rU, next) && same(rs.isRelayUrl, dmU, next)) {
+        saveC(next, l.relaysUpdatedAt, l.dmRelaysUpdatedAt);
+      } else {
+        pub = true;
+        const r = await pubLists(next);
+        if (sig.aborted) return;
+        saveC(next, r.relayList.sentAt, r.dmRelayList.sentAt);
+        const links = { wrap: [r.relayList.eventId, r.dmRelayList.eventId] };
+        log(
+          "relayList.reconciled",
+          "Published the Nostr relay lists with the recommended relays",
+          { relayUrls: next, previousRelayUrls: pubU },
+          links,
         );
       }
-      setRelayUrls(nextUrls);
-      persistLocalRelayUrls(nextUrls);
-      setPendingRelayDeleteUrl(null);
-      void publishNostrRelayLists(nextUrls).catch((e) => {
-        reportAppLog({
-          tag: "relayList.publishFailed",
-          summary: "Publishing the relay list failed",
-          payload: { error: e, relayCount: nextUrls.length },
-        });
+      synced.current = sKey(npub, next);
+      setUrls((cur) => (same(rs.isRelayUrl, cur, next) ? cur : next));
+    } catch (error) {
+      if (sig.aborted) return;
+      synced.current = null;
+      if (pub) onRetry();
+      log("relayList.syncFailed", "Relay list sync from relays failed", {
+        error,
       });
-      openRelays();
-      return;
     }
-
-    setPendingRelayDeleteUrl(selectedRelayUrl);
-    setStatus(t("deleteArmedHint"));
-  }, [
-    currentNpub,
-    isRecommendedRelay,
-    openRelays,
-    pendingRelayDeleteUrl,
-    persistLocalRelayUrls,
-    publishNostrRelayLists,
-    relayUrls,
-    selectedRelayUrl,
-    setPendingRelayDeleteUrl,
-    setRelayUrls,
-    setStatus,
-    t,
-  ]);
-
-  const canSaveNewRelay = isRelayUrl(newRelayUrl.trim());
-  useProvideOwnerCommands(relayCommandsAtom, {
-    requestDeleteSelectedRelay,
-    saveNewRelay,
   });
-
-  return {
-    canSaveNewRelay,
-    isRecommendedRelay,
-    newRelayUrl,
-    pendingRelayDeleteUrl,
-    relayUrls,
-    requestDeleteSelectedRelay,
-    saveNewRelay,
-    selectedRelayUrl,
-    setNewRelayUrl,
+  useEffect(() => {
+    if (!net || !npub || !nsec || synced.current === sKey(npub, urls)) return;
+    const ac = new AbortController();
+    let t: ReturnType<typeof setTimeout> | undefined;
+    void syncRef.current(ac.signal, () => {
+      t = setTimeout(retrySync, 30_000);
+    });
+    return () => {
+      ac.abort();
+      clearTimeout(t);
+    };
+  }, [attempt, net, npub, nsec, recR, syncRef, urls]);
+  const commit = (next: string[]) => {
+    if (npub) synced.current = sKey(npub, next);
+    setUrls(next);
+    const now = nowSeconds();
+    saveC(next, now, now);
+    void pubLists(next).catch((error) =>
+      log("relayList.publishFailed", "Publishing the relay list failed", {
+        error,
+        relayCount: next.length,
+      }),
+    );
+    p.openRelays();
   };
+  const err = (k: "fillAtLeastOne" | "invalidRelayUrl") =>
+    p.setStatus(`${p.t("errorPrefix")}: ${p.t(k)}`);
+  useProvideOwnerCommands(rm.relayCommandsAtom, {
+    saveNewRelay: () => {
+      const url = newUrl.trim();
+      if (!url) return err("fillAtLeastOne");
+      if (!rs.isRelayUrl(url)) return err("invalidRelayUrl");
+      const eq = (r: string) => rid(r) === rid(url);
+      if (urls.some(eq)) return p.openRelays();
+      const cur = rec.loadRecommendedRelays(kv, cfg.recommendedRelays);
+      if (cur.retiredNostr.some(eq)) {
+        const next = {
+          ...cur,
+          retiredNostr: cur.retiredNostr.filter((r) => !eq(r)),
+        };
+        rec.saveRecommendedRelays(kv, next);
+        setRecR(next);
+      }
+      setNewUrl("");
+      commit([...urls, url]);
+    },
+    requestDeleteSelectedRelay: () => {
+      if (!sel || rs.isRecommendedNostrRelay(sel, recR)) return;
+      if (urls.length <= 1) return err("fillAtLeastOne");
+      if (pendDel === sel) {
+        setPendDel(null);
+        return commit(urls.filter((u) => u !== sel));
+      }
+      setPendDel(sel);
+      p.setStatus(p.t("deleteArmedHint"));
+    },
+  });
 };

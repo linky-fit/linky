@@ -1,357 +1,110 @@
+import * as LS from "@linky-fit/linkshu";
+import { useAtomValue } from "@linky-fit/linkstr-react";
+import { useEffect, useReducer } from "react";
+import { paidOverlayContact } from "../../lib/paidOverlay";
+import * as Conf from "../../state/shell/confirmations";
+import type * as Pay from "../../state/wallet/payments";
 import type { LightningInvoicePayment } from "../../state/wallet/walletCommands";
-import {
-  getLightningInvoicePreview,
-  getLnurlPayDisplayText,
-  type LnurlPayPreview,
-} from "@linky-fit/linkshu";
-import { useAtom } from "@linky-fit/linkstr-react";
-import React from "react";
-import type { Translate } from "../../i18n/index";
-import { getUnknownErrorMessage } from "../../utils/unknown";
-import type {
-  LightningInvoiceQuote,
-  PayInvoiceOptions,
-  PayInvoiceOutcome,
-  QuoteLightningInvoiceOutcome,
-} from "../../state/wallet/payments";
-import type { DisplayAmountParts } from "../../utils/displayAmounts";
-import {
-  paidOverlayContact,
-  type PaidOverlayDetails,
-} from "../../lib/paidOverlay";
-import {
-  lightningInvoiceQuoteAtom,
-  type LightningInvoiceQuoteState,
-  pendingLightningInvoiceAtom,
-  postPaySaveContactAtom,
-} from "../../state/shell/confirmations";
-import { useKnownLnAddressPayContact } from "./usePaymentDrafts";
-import {
-  paymentCopy,
-  usePaymentsCommands,
-  useRememberLinkySupport,
-  type Shortfall,
-} from "./paymentUi";
+import * as UI from "./paymentUi";
+import { useKnownLnAddressPayContact as useKnownLn } from "./usePaymentDrafts";
 
-/** Whether an ended payment could have sent anything: the refusals come before any melt; a network error may be offline or a melt cut off. */
-const INVOICE_PAYMENT = {
-  Paid: "paid",
-  Pending: "unknown",
-  Failed: "unknown",
-  NetworkError: "unknown",
-  Insufficient: "notSent",
-  NeedsMintMove: "notSent",
-  Busy: "notSent",
-  Invalid: "notSent",
-} as const satisfies Record<PayInvoiceOutcome["_tag"], LightningInvoicePayment>;
-
-export interface UseLightningPaymentsParams {
-  dismissPaymentSending: () => void;
-  formatDisplayedAmountParts: (amountSat: number) => DisplayAmountParts;
-  /** Opens the wallet once a payment from a pay screen went through. */
-  leaveToWallet: () => void;
-  rememberFirstPayment: () => void;
-  reportShortfall: (shortfall: Shortfall) => void;
-  routeKind: string;
-  setStatus: React.Dispatch<React.SetStateAction<string | null>>;
-  showPaidOverlay: (title?: string, details?: PaidOverlayDetails) => void;
-  showPaymentSending: (details: PaidOverlayDetails) => void;
-  t: Translate;
-}
-
-const NOT_READY = "Cashu storage is not ready";
-
-/** The quote the confirm dialog showed for `invoice`, if it showed one. */
-const confirmedQuote = (
-  state: LightningInvoiceQuoteState | null,
-  invoice: string,
-): LightningInvoiceQuote | undefined =>
-  state?.invoice === invoice &&
-  state.outcome !== "pending" &&
-  state.outcome._tag === "Quoted"
-    ? state.outcome
-    : undefined;
-
-/**
- * Lightning payments from the cashu balance (linkshu Melt, LNURL for
- * addresses) mapped to overlays, statuses and navigation. A melt the mint
- * has not settled shows as pending; `useMeltRecovery` finishes it.
- */
-export const useLightningPayments = ({
-  dismissPaymentSending,
-  formatDisplayedAmountParts,
-  leaveToWallet,
-  rememberFirstPayment,
-  reportShortfall,
-  routeKind,
-  setStatus,
-  showPaidOverlay,
-  showPaymentSending,
-  t,
-}: UseLightningPaymentsParams) => {
-  const commands = usePaymentsCommands();
-  const rememberLinkySupport = useRememberLinkySupport();
-  const [
-    pendingLightningInvoiceConfirmation,
-    setPendingLightningInvoiceConfirmation,
-  ] = useAtom(pendingLightningInvoiceAtom);
-  const [postPaySaveContact, setPostPaySaveContact] = useAtom(
-    postPaySaveContactAtom,
-  );
-  const [invoiceQuote, setInvoiceQuote] = useAtom(lightningInvoiceQuoteAtom);
-  const [quoteRound, requote] = React.useReducer(
-    (round: number) => round + 1,
-    0,
-  );
-
-  const { knownLnAddressPayContact } = useKnownLnAddressPayContact(routeKind);
-
-  // The fee estimate of the invoice waiting for confirmation; a stale answer is dropped.
-  React.useEffect(() => {
-    const pending = pendingLightningInvoiceConfirmation;
-    if (pending === null || pending.amountSat === null || commands === null) {
-      setInvoiceQuote(null);
-      return;
-    }
-    const { invoice } = pending;
-    let current = true;
-    setInvoiceQuote({ invoice, outcome: "pending" });
-    void commands
-      .quoteLightningInvoice(invoice)
-      .catch(
-        (error: unknown): QuoteLightningInvoiceOutcome => ({
-          _tag: "Failed",
-          detail: getUnknownErrorMessage(error, "quote failed"),
-        }),
-      )
-      .then((outcome) => {
-        if (current) setInvoiceQuote({ invoice, outcome });
-      });
-    return () => {
-      current = false;
+const penA = Conf.pendingLightningInvoiceAtom;
+const quoA = Conf.lightningInvoiceQuoteAtom;
+const postA = Conf.postPaySaveContactAtom;
+const invPay = (k: Pay.PayInvoiceOutcome["_tag"]): LightningInvoicePayment =>
+  k === "Paid"
+    ? "paid"
+    : /Pending|Failed|NetworkError/.test(k)
+      ? "unknown"
+      : "notSent";
+export const useLightningPayments = (
+  p: UI.SendingUiParams & { leaveToWallet: () => void },
+) => {
+  const { t, setStatus: set } = p;
+  const reg = UI.useRegistry();
+  const cmd = UI.usePaymentsCommands();
+  const sup = UI.useRememberLinkySupport();
+  const pen = useAtomValue(penA);
+  const [round, requote] = useReducer((r: number) => r + 1, 0);
+  const { knownLnAddressPayContact: contact } = useKnownLn(p.routeKind);
+  useEffect(() => {
+    if (!pen || pen.amountSat === null || !cmd) return reg.set(quoA, null);
+    const { invoice } = pen;
+    const ac = new AbortController();
+    const setQ = (outcome: Pay.QuoteLightningInvoiceOutcome | "pending") =>
+      !ac.signal.aborted && reg.set(quoA, { invoice, outcome });
+    const fail = (e: unknown) => {
+      const detail = UI.getUnknownErrorMessage(e, "quote failed");
+      setQ({ _tag: "Failed", detail });
     };
-  }, [
-    commands,
-    pendingLightningInvoiceConfirmation,
-    quoteRound,
-    setInvoiceQuote,
-  ]);
-
-  const payInvoice = React.useCallback(
-    async (
-      invoice: string,
-      options?: PayInvoiceOptions,
-    ): Promise<PayInvoiceOutcome["_tag"]> => {
-      if (commands === null) {
-        setStatus(`${t("errorPrefix")}: ${NOT_READY}`);
-        return "Invalid";
-      }
-      // On screen before the wallet is even asked, so the user sees the payment start at once.
-      showPaymentSending({
-        direction: "out",
-        amountSat:
-          getLightningInvoicePreview(invoice.trim())?.amountSat ??
-          options?.amountSat ??
-          null,
-      });
-      const outcome = await commands.payLightningInvoice(invoice, options);
-      dismissPaymentSending();
-      switch (outcome._tag) {
-        case "Paid": {
-          const amount = outcome.receipt.paidAmount;
-          showPaidOverlay(
-            paymentCopy(t("paidSent"), formatDisplayedAmountParts(amount)),
-            { direction: "out", amountSat: amount },
-          );
-          rememberFirstPayment();
-          break;
-        }
-        case "Pending":
-          setStatus(t("payPending"));
-          rememberFirstPayment();
-          break;
-        case "Insufficient":
-        case "NeedsMintMove":
-          reportShortfall(outcome);
-          return outcome._tag;
-        case "Failed":
-          setStatus(`${t("payFailed")}: ${outcome.detail}`);
-          return outcome._tag;
-        case "NetworkError":
-          setStatus(t("payNetworkError"));
-          return outcome._tag;
-        case "Busy":
-        case "Invalid":
-          return outcome._tag;
-      }
-      if (routeKind === "manualPay" || routeKind === "lnInvoicePay")
-        leaveToWallet();
-      return outcome._tag;
-    },
-    [
-      commands,
-      dismissPaymentSending,
-      formatDisplayedAmountParts,
-      leaveToWallet,
-      rememberFirstPayment,
-      reportShortfall,
-      routeKind,
-      setStatus,
-      showPaidOverlay,
-      showPaymentSending,
-      t,
-    ],
-  );
-
-  /** Pays `invoice`; `amountSat` is what an amountless one is paid with. */
-  const payLightningInvoiceWithCashu = React.useCallback(
-    async (
-      invoice: string,
-      amountSat?: number,
-    ): Promise<LightningInvoicePayment> =>
-      INVOICE_PAYMENT[
-        await payInvoice(
-          invoice,
-          amountSat === undefined ? undefined : { amountSat },
-        )
-      ],
-    [payInvoice],
-  );
-
-  const payLightningAddressWithCashu = React.useCallback(
-    async (
+    setQ("pending");
+    void cmd.quoteLightningInvoice(invoice).then(setQ, fail);
+    return () => ac.abort();
+  }, [cmd, pen, reg, round]);
+  const noCmd = () => set(`${t("errorPrefix")}: Cashu storage is not ready`);
+  const payInv = async (inv: string, opts?: Pay.PayInvoiceOptions) => {
+    if (!cmd) {
+      noCmd();
+      return "Invalid" as const;
+    }
+    const prev = LS.getLightningInvoicePreview(inv.trim());
+    const amt = prev?.amountSat ?? opts?.amountSat ?? null;
+    p.showPaymentSending({ direction: "out", amountSat: amt });
+    const o = await cmd.payLightningInvoice(inv, opts);
+    p.dismissPaymentSending();
+    if (o._tag === "Paid") {
+      UI.showPaid(p, o.receipt.paidAmount, "paidSent");
+      p.rememberFirstPayment();
+    } else if (!UI.reportPayFailure(p, o, true)) return o._tag;
+    if (/^(manual|lnInvoice)Pay$/.test(p.routeKind)) p.leaveToWallet();
+    return o._tag;
+  };
+  return {
+    payLightningInvoiceWithCashu: async (inv: string, amt?: number) =>
+      invPay(await payInv(inv, amt != null ? { amountSat: amt } : undefined)),
+    payLightningAddressWithCashu: async (
       lnAddress: string,
       amountSat: number,
-      comment?: string | null,
-      preview?: LnurlPayPreview | null,
-    ): Promise<void> => {
-      if (commands === null) {
-        setStatus(`${t("errorPrefix")}: ${NOT_READY}`);
-        return;
-      }
-      const contact = knownLnAddressPayContact;
-      showPaymentSending({
-        direction: "out",
-        amountSat,
-        contact: paidOverlayContact(contact),
-      });
-      const outcome = await commands.payLightningAddress({
-        lnAddress,
-        amountSat,
-        contact,
-        comment: comment ?? null,
-        preview: preview ?? null,
-      });
-      dismissPaymentSending();
-      switch (outcome._tag) {
-        case "Paid": {
-          const { receipt, lightningAddress, successAction } = outcome;
-          rememberFirstPayment();
-          rememberLinkySupport(contact);
-          showPaidOverlay(
-            paymentCopy(
-              t("paidSentTo"),
-              formatDisplayedAmountParts(receipt.paidAmount),
-              (contact?.name ?? "").trim() ||
-                getLnurlPayDisplayText(lnAddress.trim()),
-            ),
-            {
-              direction: "out",
-              amountSat: receipt.paidAmount,
-              contact: paidOverlayContact(contact),
-            },
-          );
-          if (successAction?.tag === "message") {
-            setStatus(
-              t("lnurlSuccessActionMessage").replace(
-                "{message}",
-                successAction.message,
-              ),
-            );
-          } else if (successAction?.tag === "url") {
-            setStatus(
-              t("lnurlSuccessActionUrl")
-                .replace("{description}", successAction.description ?? "")
-                .replace("{url}", successAction.url),
-            );
-          }
-          if (lightningAddress && !contact?.id) {
-            setPostPaySaveContact({
-              lnAddress: lightningAddress,
-              amountSat: receipt.paidAmount,
-            });
-          }
-          break;
+      comment: string | null = null,
+      preview: LS.LnurlPayPreview | null = null,
+    ) => {
+      if (!cmd) return noCmd();
+      const oc = paidOverlayContact(contact);
+      p.showPaymentSending({ direction: "out", amountSat, contact: oc });
+      const args = { lnAddress, amountSat, contact, comment, preview };
+      const o = await cmd.payLightningAddress(args);
+      p.dismissPaymentSending();
+      if (o._tag === "Paid") {
+        const paid = o.receipt.paidAmount;
+        const { lightningAddress: ln, successAction: sa } = o;
+        p.rememberFirstPayment();
+        sup(contact);
+        const name =
+          (contact?.name ?? "").trim() ||
+          LS.getLnurlPayDisplayText(lnAddress.trim());
+        UI.showPaid(p, paid, "paidSentTo", { name, contact: oc });
+        if (sa?.tag === "message")
+          set(t("lnurlSuccessActionMessage").replace("{message}", sa.message));
+        else if (sa?.tag === "url") {
+          const msg = t("lnurlSuccessActionUrl");
+          const d = sa.description ?? "";
+          set(msg.replace("{description}", d).replace("{url}", sa.url));
         }
-        case "Pending":
-          setStatus(t("payPending"));
-          rememberFirstPayment();
-          break;
-        case "Insufficient":
-        case "NeedsMintMove":
-          reportShortfall(outcome);
-          return;
-        case "InvalidAmount":
-          setStatus(`${t("errorPrefix")}: ${t("payInvalidAmount")}`);
-          return;
-        case "Failed":
-          setStatus(`${t("payFailed")}: ${outcome.detail}`);
-          return;
-        case "NetworkError":
-          setStatus(t("payNetworkError"));
-          return;
-        case "Busy":
-        case "Invalid":
-          return;
-      }
-      leaveToWallet();
+        if (ln && !contact?.id)
+          reg.set(postA, { lnAddress: ln, amountSat: paid });
+      } else if (!UI.reportPayFailure(p, o, true)) return;
+      p.leaveToWallet();
     },
-    [
-      commands,
-      dismissPaymentSending,
-      formatDisplayedAmountParts,
-      knownLnAddressPayContact,
-      leaveToWallet,
-      rememberFirstPayment,
-      rememberLinkySupport,
-      reportShortfall,
-      setStatus,
-      showPaidOverlay,
-      showPaymentSending,
-      t,
-      setPostPaySaveContact,
-    ],
-  );
-
-  const closeLightningInvoiceConfirmation = React.useCallback(() => {
-    setPendingLightningInvoiceConfirmation(null);
-  }, [setPendingLightningInvoiceConfirmation]);
-
-  const confirmLightningInvoicePayment = React.useCallback(async () => {
-    const pending = pendingLightningInvoiceConfirmation;
-    if (!pending) return;
-    // Without a confirmed quote yet, the melt asks the mint for its own.
-    const quote = confirmedQuote(invoiceQuote, pending.invoice);
-    const ended = await payInvoice(pending.invoice, { quote });
-    if (ended === "Paid" || ended === "Pending")
-      setPendingLightningInvoiceConfirmation(null);
-    // A failed attempt may have used up, outlived or outdated the estimate; the dialog shows a fresh one.
-    else requote();
-  }, [
-    invoiceQuote,
-    payInvoice,
-    pendingLightningInvoiceConfirmation,
-    setPendingLightningInvoiceConfirmation,
-  ]);
-
-  return {
-    closeLightningInvoiceConfirmation,
-    confirmLightningInvoicePayment,
-    payLightningAddressWithCashu,
-    payLightningInvoiceWithCashu,
-    pendingLightningInvoiceConfirmation,
-    postPaySaveContact,
-    setPendingLightningInvoiceConfirmation,
-    setPostPaySaveContact,
+    closeLightningInvoiceConfirmation: () => reg.set(penA, null),
+    confirmLightningInvoicePayment: async () => {
+      if (!pen) return;
+      const inv = pen.invoice;
+      const st = reg.get(quoA);
+      const q = st?.invoice === inv ? st.outcome : null;
+      const quote = q && q !== "pending" && q._tag === "Quoted" ? q : undefined;
+      const ended = await payInv(inv, { quote });
+      if (ended === "Paid" || ended === "Pending") reg.set(penA, null);
+      else requote();
+    },
   };
 };

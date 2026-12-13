@@ -1,269 +1,101 @@
-import { transactionIdForOperation } from "@linky-fit/linksync";
-import type {
-  PaidOverlayContact,
-  PaidOverlayDetails,
-} from "../../lib/paidOverlay";
-import { Result } from "effect";
-import React from "react";
-import type { RunQueuedTask } from "../../state/wallet/opQueue";
 import { parseTokenText } from "@linky-fit/linkshu";
-import type { DisplayAmountParts } from "../../utils/displayAmounts";
-import { getUnknownErrorMessage } from "../../utils/unknown";
-import type { LoggedPaymentEventParams } from "../../types/appTypes";
-import {
-  describeTaggedCashuError,
-  isTransientCashuErrorTag,
-} from "../../lib/cashuStoredError";
+import { Result } from "effect";
+import { useCallback, type Dispatch, type SetStateAction } from "react";
+import * as CE from "../../lib/cashuStoredError";
 import { isUnknownContactId } from "../../lib/contactIdentity";
+import type { PaidOverlayContact } from "../../lib/paidOverlay";
 import type { ReceiveCashuToken } from "../../state/linkshu/commands";
-import { touchReceivingMint } from "../../lib/receivingMint";
-import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
+import type { RunQueuedTask } from "../../state/wallet/opQueue";
 import { isHiddenTestMint } from "../../utils/mint";
-import type { Translate } from "../../i18n/index";
+import { useLatest } from "../useLatest";
+import * as UI from "./paymentUi";
 
-interface CashuTokenMetaRow {
-  id: string;
-  isDeleted?: string | number | boolean | null | undefined;
-  lastCheckedAtSec?: number | null | undefined;
-}
-
+type Res = "terminal" | "transient";
+const T = "terminal" as const;
+const TR = "transient" as const;
 export interface SaveCashuFromTextOptions {
-  /**
-   * Started by the app, not the user: no statuses (the inspector records the
-   * attempt), no payment-history failure for a token already received here
-   * or on another device, or for a transient failure the caller retries, and
-   * a token whose deferred receive was closed (discarded) stays closed.
-   */
   automatic?: boolean;
   contactId?: string;
   navigateToTokens?: boolean;
   navigateToWallet?: boolean;
   requestId?: string;
-  /**
-   * Reports whether the attempt ended terminally (received, already known, or
-   * permanently spent — never worth retrying) or transiently (mint offline,
-   * lock contention — retry later). Lets the caller persist a "do not
-   * auto-retry" decision without re-deriving it from token text.
-   */
-  onResolved?: (resolution: "terminal" | "transient") => void;
+  onResolved?: (resolution: Res) => void;
 }
-
-/** Where a saved token can take the user. */
 export type SaveCashuDestination = "cashuTokens" | "wallet";
-
-export interface UseSaveCashuFromTextParams {
+export interface UseSaveCashuFromTextParams extends UI.ReceiveUiParams {
   allowTestMints: boolean;
-  /** Names the sender on the paid overlay when the token came from a saved contact. */
   findContact?: (contactId: string) => PaidOverlayContact | null;
-  formatDisplayedAmountParts: (amountSat: number) => DisplayAmountParts;
   isCashuTokenStored: (tokenRaw: string) => boolean;
-  isMintDeleted: (mintUrl: string) => boolean;
-  logPaymentEvent: (event: LoggedPaymentEventParams) => void;
-  mintInfoByUrl: Map<string, CashuTokenMetaRow>;
-  /** Opens the screen a save's options asked for. */
   navigate: (destination: SaveCashuDestination) => void;
-  /** Null until the linkshu runtime is composed (seed + owners resolved). */
   receiveCashuToken: ReceiveCashuToken | null;
-  refreshMintInfo: (mintUrl: string) => Promise<void>;
-  rememberCashuTokenKnown: (...tokens: readonly string[]) => void;
-  setCashuDraft: React.Dispatch<React.SetStateAction<string>>;
+  setCashuDraft: Dispatch<SetStateAction<string>>;
   runQueued: RunQueuedTask;
-  setStatus: React.Dispatch<React.SetStateAction<string | null>>;
-  showPaidOverlay: (title?: string, details?: PaidOverlayDetails) => void;
-  t: Translate;
-  touchMintInfo: (mintUrl: string, nowSec: number) => void;
+  setStatus: UI.SetStatus;
 }
-
-/**
- * The receive vertical: pasted, scanned, and message-borne tokens are
- * accepted through linkshu Receive, which owns parse/dedup/swap/persist and
- * the row lifecycle. This hook only wraps it with app concerns — statuses,
- * payment-history events, mint bookkeeping, and navigation.
- */
-export const useSaveCashuFromText = ({
-  allowTestMints,
-  findContact,
-  formatDisplayedAmountParts,
-  isCashuTokenStored,
-  isMintDeleted,
-  logPaymentEvent,
-  mintInfoByUrl,
-  navigate,
-  receiveCashuToken,
-  refreshMintInfo,
-  rememberCashuTokenKnown,
-  runQueued,
-  setCashuDraft,
-  setStatus,
-  showPaidOverlay,
-  t,
-  touchMintInfo,
-}: UseSaveCashuFromTextParams) => {
-  return React.useCallback(
-    async (tokenText: string, options?: SaveCashuFromTextOptions) => {
-      const navigateAfterSave = (options?: SaveCashuFromTextOptions): void => {
-        if (options?.navigateToTokens) {
-          navigate("cashuTokens");
-        } else if (options?.navigateToWallet) {
-          navigate("wallet");
-        }
-      };
-      const automatic = options?.automatic === true;
-      const report = (status: string): void => {
-        if (!automatic) setStatus(status);
-      };
-      const tokenRaw = tokenText.trim();
-      if (!tokenRaw) {
-        report(t("pasteEmpty"));
-        return;
+type Params = UseSaveCashuFromTextParams;
+type Opt = SaveCashuFromTextOptions;
+const save = async (p: Params, text: string, opt?: Opt) => {
+  const { t } = p;
+  const auto = opt?.automatic === true;
+  const nav = () =>
+    opt?.navigateToTokens
+      ? p.navigate("cashuTokens")
+      : opt?.navigateToWallet && p.navigate("wallet");
+  const done = (msg: string, res?: Res, go = false) => {
+    if (!auto) p.setStatus(msg);
+    if (res) opt?.onResolved?.(res);
+    if (go) nav();
+  };
+  const fail = (d: string, res: Res = TR) =>
+    done(`${t("cashuAcceptFailed")}: ${d}`, res);
+  const raw = text.trim();
+  if (!raw) return done(t("pasteEmpty"));
+  if (p.isCashuTokenStored(raw)) return done(t("cashuExists"), T, true);
+  if (!p.receiveCashuToken)
+    return done(`${t("errorPrefix")}: Cashu storage is not ready`, TR);
+  if (isHiddenTestMint(parseTokenText(raw)?.mint ?? null, p.allowTestMints))
+    return done(t("cashuTestMintRejected"), T);
+  const cid = (opt?.contactId ?? "").trim();
+  const unk = isUnknownContactId(cid) ? cid : null;
+  const extra = {
+    rawToken: raw,
+    ...(unk && { unknownContactId: unk }),
+    ...(opt?.requestId && { requestId: opt.requestId }),
+  };
+  const restore = () => !auto && p.setCashuDraft((d) => d || raw);
+  if (!auto) p.setCashuDraft("");
+  done(t("cashuAccepting"));
+  const receive = p.receiveCashuToken;
+  await p.runQueued(async () => {
+    try {
+      const res = await receive(raw, { automatic: auto });
+      if (Result.isFailure(res)) {
+        const e = res.failure;
+        if (e._tag === "TokenAlreadyKnown")
+          return done(t("cashuExists"), T, true);
+        if (e._tag === "ReceiveDeferred")
+          return done(t("cashuReceiveDeferred"), TR);
+        const tr = CE.isTransientCashuErrorTag(e._tag);
+        if (tr) restore();
+        return fail(CE.describeTaggedCashuError(e) ?? e._tag, tr ? TR : T);
       }
-      if (isCashuTokenStored(tokenRaw)) {
-        report(t("cashuExists"));
-        options?.onResolved?.("terminal");
-        navigateAfterSave(options);
-        return;
-      }
-      if (receiveCashuToken === null) {
-        report(`${t("errorPrefix")}: Cashu storage is not ready`);
-        options?.onResolved?.("transient");
-        return;
-      }
-      const optionContactId = (options?.contactId ?? "").trim();
-      const unknownContactId = isUnknownContactId(optionContactId)
-        ? optionContactId
-        : null;
-      const paymentContactId = unknownContactId
-        ? null
-        : optionContactId || null;
-
-      const eventDetails = {
-        rawToken: tokenRaw,
-        ...(unknownContactId ? { unknownContactId } : {}),
-        ...(options?.requestId ? { requestId: options.requestId } : {}),
-      };
-      if (
-        isHiddenTestMint(parseTokenText(tokenRaw)?.mint ?? null, allowTestMints)
-      ) {
-        report(t("cashuTestMintRejected"));
-        options?.onResolved?.("terminal");
-        return;
-      }
-
-      if (!automatic) setCashuDraft("");
-      report(t("cashuAccepting"));
-      const restoreDraftForRetry = (): void => {
-        if (!automatic) setCashuDraft((draft) => draft || tokenRaw);
-      };
-
-      await runQueued(async () => {
-        try {
-          const outcome = await receiveCashuToken(tokenRaw, { automatic });
-
-          if (Result.isFailure(outcome)) {
-            const error = outcome.failure;
-            // The caller uses this to stop (or keep) auto-retrying the message
-            // that carried the token. A deferred token stays open: when
-            // linkshu's retry fails at the swap, receiving the text again
-            // resumes that receive.
-            const isTerminal =
-              error._tag !== "ReceiveDeferred" &&
-              !isTransientCashuErrorTag(error._tag);
-            options?.onResolved?.(isTerminal ? "terminal" : "transient");
-            if (error._tag === "TokenAlreadyKnown") {
-              report(t("cashuExists"));
-              navigateAfterSave(options);
-              return;
-            }
-            if (error._tag === "ReceiveDeferred") {
-              report(t("cashuReceiveDeferred"));
-              return;
-            }
-            if (!isTerminal) restoreDraftForRetry();
-            const message = describeTaggedCashuError(error) ?? error._tag;
-            report(`${t("cashuAcceptFailed")}: ${message}`);
-            return;
-          }
-
-          const receipt = outcome.success;
-          rememberCashuTokenKnown(tokenRaw, receipt.tokenText);
-          options?.onResolved?.("terminal");
-
-          touchReceivingMint(receipt.mint, {
-            isMintDeleted,
-            mintInfoByUrl,
-            refreshMintInfo,
-            touchMintInfo,
-          });
-
-          logPaymentEvent({
-            direction: "in",
-            status: "ok",
-            transactionId: transactionIdForOperation(receipt.operationId),
-            amount: receipt.amount,
-            contactId: paymentContactId,
-            details: {
-              acceptedToken: receipt.tokenText,
-              ...eventDetails,
-            },
-            fee: null,
-            mint: receipt.mint,
-            note: readCashuTokenMemo(receipt.tokenText),
-            unit: receipt.unit,
-            error: null,
-            method: "cashu_receive",
-            phase: "receive",
-          });
-
-          const title =
-            receipt.amount > 0
-              ? (() => {
-                  const displayAmount = formatDisplayedAmountParts(
-                    receipt.amount,
-                  );
-                  return t("paidReceived")
-                    .replace(
-                      "{amount}",
-                      `${displayAmount.approxPrefix}${displayAmount.amountText}`,
-                    )
-                    .replace("{unit}", displayAmount.unitLabel);
-                })()
-              : t("cashuAccepted");
-          showPaidOverlay(title, {
-            direction: "in",
-            amountSat: receipt.amount > 0 ? receipt.amount : null,
-            contact:
-              options?.contactId && findContact
-                ? findContact(options.contactId)
-                : null,
-          });
-
-          navigateAfterSave(options);
-        } catch (error) {
-          const message = getUnknownErrorMessage(error, "Accept failed");
-          report(`${t("cashuAcceptFailed")}: ${message}`);
-          restoreDraftForRetry();
-          options?.onResolved?.("transient");
-        }
-      });
-    },
-    [
-      allowTestMints,
-      findContact,
-      formatDisplayedAmountParts,
-      isCashuTokenStored,
-      isMintDeleted,
-      logPaymentEvent,
-      mintInfoByUrl,
-      navigate,
-      receiveCashuToken,
-      refreshMintInfo,
-      rememberCashuTokenKnown,
-      runQueued,
-      setCashuDraft,
-      setStatus,
-      showPaidOverlay,
-      t,
-      touchMintInfo,
-    ],
+      const r = res.success;
+      opt?.onResolved?.(T);
+      UI.recordReceive(p, r, { raw, cid: unk ? null : cid || null, extra });
+      const fc = p.findContact;
+      const contact = opt?.contactId && fc ? fc(opt.contactId) : null;
+      UI.showPaid(p, r.amount, "paidReceived", { dir: "in", contact });
+      nav();
+    } catch (e) {
+      restore();
+      fail(UI.getUnknownErrorMessage(e, "Accept failed"));
+    }
+  });
+};
+export const useSaveCashuFromText = (params: Params) => {
+  const ref = useLatest(params);
+  return useCallback(
+    (text: string, o?: Opt) => save(ref.current, text, o),
+    [ref],
   );
 };

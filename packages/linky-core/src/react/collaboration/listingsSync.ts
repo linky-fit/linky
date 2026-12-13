@@ -1,311 +1,191 @@
-import {
-  type ListingsUpdated,
-  type Pubkey,
-  type RelayUrl,
-} from "@linky-fit/linkstr";
-import {
-  linkstrConfigAtom,
-  listingsWatchAtom,
-  listingsWatchHandlerAtom,
-  RegistryContext,
-  useAtomMount,
-  useAtomSet,
-  useAtomSuspense,
-  useAtomValue,
-  useLinkstrCommands,
-  watchedListingsAtom,
-} from "@linky-fit/linkstr-react";
-import {
-  listingKeysOf,
-  normalizePeerListings,
-  type PeerListingsRepository,
-} from "@linky-fit/linksync";
-import { Effect } from "effect";
-import React from "react";
+import * as L from "@linky-fit/linkstr";
+import * as LR from "@linky-fit/linkstr-react";
+import { listingKeysOf, normalizePeerListings } from "@linky-fit/linksync";
+import { Cause, Effect, Exit } from "effect";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { reportAppLog } from "../../inspector/appLog";
-import { usePublishWhenChanged } from "./usePublishWhenChanged";
-import {
-  useAccountHydrated,
-  useContactsRepository,
-  useListingsRepository,
-  useLoadedRows,
-  useLoadedSetting,
-  useSettingsRepository,
-} from "../useLinksync";
-import { ownProxyPaymentCurrencies } from "../profile/useProxyPaymentCurrencies";
+import * as Aud from "../../lib/listingAudience";
+import { listingsPublishFingerprint as fpOf } from "../../lib/listings";
 import { runWrite } from "../../lib/storeWrite";
-import { useProxyPaymentCurrenciesMigration } from "../profile/useProxyPaymentCurrenciesMigration";
-import {
-  buildListingsDraft,
-  listingsRecipients,
-  type ListingsRecipient,
-} from "../../lib/listingAudience";
 import { blockListAtom } from "../../state/contacts/blockList";
-import {
-  forgetLegacyPeerListings,
-  loadLegacyPeerListings,
-  peerListingsAtom,
-  peerListingsOfRecords,
-  peerListingsToStore,
-  withNewerPeerListings,
-} from "../../state/contacts/listings";
+import * as LS from "../../state/contacts/listings";
 import { myProfileAtom } from "../../state/contacts/profiles";
 import { platformAtom } from "../../state/platform";
-import {
-  hiddenListingsRepositoryAtom,
-  peerListingsRepositoryAtom,
-} from "../../state/session/store";
+import * as Store from "../../state/session/store";
+import { nowSeconds } from "../../utils/time";
+import { useExclusiveRun, useRegistry } from "../helpers";
+import { ownProxyPaymentCurrencies as ownCur } from "../profile/useProxyPaymentCurrencies";
+import { useProxyPaymentCurrenciesMigration as useCurMig } from "../profile/useProxyPaymentCurrenciesMigration";
+import * as Sync from "../useLinksync";
 
-export const PUBLISHED_STORAGE_PREFIX = "linky.listings.published.v1.";
-const noRelays: ReadonlyArray<RelayUrl> = [];
+type Recips = ReadonlyArray<Aud.ListingsRecipient>;
+type PubOpts = {
+  active?: boolean;
+  holdUntilRead?: boolean;
+  subscribeAppHidden: (l: () => void) => () => void;
+};
+type Payload = Parameters<typeof reportAppLog>[0]["payload"];
+const NO_R: ReadonlyArray<L.RelayUrl> = [];
 const NO_ROWS: ReadonlyArray<never> = [];
-
-const useRecipientsRead = (ownPubkey: Pubkey | null) => {
-  const rows = useLoadedRows(useContactsRepository());
-  const blockList = useAtomValue(blockListAtom);
-  const recipients = React.useMemo(
-    () => listingsRecipients(rows ?? NO_ROWS, blockList, ownPubkey),
-    [blockList, ownPubkey, rows],
-  );
-  return { recipients, read: rows !== undefined };
-};
-
-/** The saved contacts who get a key slot in the user's listings document; `undefined` until the contacts were read. */
-export const useLoadedListingsRecipients = (
-  ownPubkey: Pubkey | null,
-): ReadonlyArray<ListingsRecipient> | undefined => {
-  const { recipients, read } = useRecipientsRead(ownPubkey);
-  return read ? recipients : undefined;
-};
-
-/** The saved contacts who get a key slot in the user's listings document. */
-export const useListingsRecipients = (
-  ownPubkey: Pubkey | null,
-): ReadonlyArray<ListingsRecipient> => useRecipientsRead(ownPubkey).recipients;
-
-const usePeerListingsRepository = (): PeerListingsRepository =>
-  useAtomSuspense(peerListingsRepositoryAtom).value;
-
-/**
- * Keeps the contacts' documents in the synced `peerListings` table, so every
- * device shows the last one any of them read while relays do not: stored
- * documents seed the atom and documents newer than their stored copy are
- * written once the account is hydrated. Returns whether the atom holds the
- * stored documents, so what reads the atom sees them.
- */
-export const usePeerListingsStore = (ownPubkey: Pubkey): boolean => {
-  const kv = useAtomValue(platformAtom).kv;
-  const repository = usePeerListingsRepository();
-  const loadedRows = useLoadedRows(repository);
-  const rows = loadedRows ?? NO_ROWS;
-  const records = React.useMemo(
-    () =>
-      rows.flatMap((row) => {
-        const record = normalizePeerListings(row);
-        return record === null ? [] : [record];
-      }),
-    [rows],
-  );
-  const stored = React.useMemo(
-    () => peerListingsOfRecords(records, ownPubkey),
-    [ownPubkey, records],
-  );
-  const hydrated = useAccountHydrated();
-  const peerListings = useAtomValue(peerListingsAtom);
-  const setPeerListings = useAtomSet(peerListingsAtom);
-
-  React.useEffect(() => {
-    setPeerListings(loadLegacyPeerListings(kv, ownPubkey) ?? {});
-    return () => setPeerListings({});
-  }, [kv, ownPubkey, setPeerListings]);
-
-  React.useEffect(() => {
-    setPeerListings((current) =>
-      withNewerPeerListings(current, stored, { takeEqual: false }),
-    );
-  }, [setPeerListings, stored]);
-
-  const writingRef = React.useRef(false);
-  React.useEffect(() => {
-    // Before hydration the stored rows are not the account's yet.
-    if (!hydrated || writingRef.current) return;
-    const writes = peerListingsToStore(peerListings, records, ownPubkey);
-    if (writes.length === 0) {
-      // Migration bridge; removal gate in linky-core/src/react/migrations/AGENTS.md
-      forgetLegacyPeerListings(kv, ownPubkey);
-      return;
-    }
-    writingRef.current = true;
-    void runWrite(
-      Effect.forEach(writes, repository.record, { discard: true }),
-    ).then((outcome) => {
-      writingRef.current = false;
-      if (outcome.ok) return;
-      reportAppLog({
-        tag: "listings.storeFailed",
-        summary: `Storing contacts' listings failed: ${outcome.error}`,
-        payload: { authors: writes.map(({ author }) => author) },
-      });
-    });
-  }, [hydrated, kv, ownPubkey, peerListings, records, repository]);
-  return (
-    loadedRows !== undefined &&
-    withNewerPeerListings(peerListings, stored, { takeEqual: false }) ===
-      peerListings
+const PEERS = LS.peerListingsAtom;
+const merge = LS.withNewerPeerListings;
+const KEEP = { takeEqual: false };
+const useV = LR.useAtomValue;
+const useS = LR.useAtomSuspense;
+const log = (tag: string, summary: string, payload: Payload) =>
+  reportAppLog({ tag, summary, payload });
+export const useLoadedListingsRecipients = (own: L.Pubkey | null) => {
+  const rows = Sync.useLoadedRows(Sync.useContactsRepository());
+  const bl = useV(blockListAtom);
+  return useMemo(
+    () => rows && Aud.listingsRecipients(rows, bl, own),
+    [bl, own, rows],
   );
 };
-
-/** Follows the recipients' listings events into the atom, newest per author. */
-export const useListingsWatch = (
-  recipients: ReadonlyArray<ListingsRecipient>,
-): void => {
-  const registry = React.useContext(RegistryContext);
-  const setPeerListings = useAtomSet(peerListingsAtom);
-  const setWatched = useAtomSet(watchedListingsAtom);
-  const setHandler = useAtomSet(listingsWatchHandlerAtom);
-  useAtomMount(listingsWatchAtom);
-
-  React.useEffect(() => {
-    const onEvent = (fact: ListingsUpdated) => {
-      setPeerListings((current) =>
-        withNewerPeerListings(
-          current,
-          {
-            [fact.pubkey]: {
-              document: fact.document,
-              updatedAt: fact.updatedAt,
-              reachesReader: fact.reachesReader,
-            },
-          },
-          { takeEqual: true },
-        ),
+export const usePeerListingsStore = (own: L.Pubkey): boolean => {
+  const { kv } = useV(platformAtom);
+  const repo = useS(Store.peerListingsRepositoryAtom).value;
+  const loaded = Sync.useLoadedRows(repo);
+  const { recs, stored } = useMemo(() => {
+    const raw = (loaded ?? NO_ROWS).map(normalizePeerListings);
+    const recs = raw.filter((r) => r !== null);
+    return { recs, stored: LS.peerListingsOfRecords(recs, own) };
+  }, [loaded, own]);
+  const hyd = Sync.useAccountHydrated();
+  const [ps, setPs] = LR.useAtom(PEERS);
+  const run = useExclusiveRun();
+  useEffect(
+    () => (setPs(LS.loadLegacyPeerListings(kv, own) ?? {}), () => setPs({})),
+    [kv, own, setPs],
+  );
+  useEffect(() => setPs((c) => merge(c, stored, KEEP)), [setPs, stored]);
+  useEffect(() => {
+    if (!hyd) return;
+    const ws = LS.peerListingsToStore(ps, recs, own);
+    if (!ws.length) return LS.forgetLegacyPeerListings(kv, own);
+    void run(async () => {
+      const r = await runWrite(
+        Effect.forEach(ws, repo.record, { discard: true }),
       );
-      reportAppLog({
-        tag: "listings.received",
-        summary: `Listings from ${fact.pubkey.slice(0, 8)}: ${fact.document.listings.length}, cash ${fact.document.cash ?? "none"}`,
-        payload: {
-          pubkey: fact.pubkey,
-          cash: fact.document.cash,
-          listings: fact.document.listings.length,
-          proxyPaymentCurrencies: fact.document.proxyPaymentCurrencies ?? null,
-          updatedAt: fact.updatedAt,
-          reachesReader: fact.reachesReader,
-        },
-      });
-    };
-    setHandler({
-      onEvent,
-      // Stored copies lack `reachesReader`; allow one equal-timestamp relay
-      // event to fill it, while skipping strictly older or already-observed ones.
-      knownUpdatedAt: (pubkey) => {
-        const entry = registry.get(peerListingsAtom)[pubkey];
-        if (!entry) return undefined;
-        return entry.reachesReader !== undefined
-          ? entry.updatedAt
-          : entry.updatedAt - 1;
+      if (r.ok) return;
+      const sum = `Storing contacts' listings failed: ${r.error}`;
+      log("listings.storeFailed", sum, { authors: ws.map((w) => w.author) });
+    });
+  }, [hyd, kv, own, ps, recs, repo, run]);
+  return loaded !== undefined && merge(ps, stored, KEEP) === ps;
+};
+export const useListingsWatch = (recips: Recips): void => {
+  const reg = useRegistry();
+  LR.useAtomMount(LR.listingsWatchAtom);
+  useEffect(() => {
+    reg.set(LR.listingsWatchHandlerAtom, {
+      onEvent: ({ pubkey, document: d, updatedAt, reachesReader }) => {
+        const entry = { [pubkey]: { document: d, updatedAt, reachesReader } };
+        reg.update(PEERS, (c) => merge(c, entry, { takeEqual: true }));
+        const { cash, proxyPaymentCurrencies = null } = d;
+        const listings = d.listings.length;
+        const sum = `Listings from ${pubkey.slice(0, 8)}: ${listings}, cash ${cash ?? "none"}`;
+        const pl = {
+          pubkey,
+          cash,
+          listings,
+          proxyPaymentCurrencies,
+          updatedAt,
+          reachesReader,
+        };
+        log("listings.received", sum, pl);
+      },
+      // Stored copies lack `reachesReader`; allow one equal-timestamp relay event to fill it.
+      knownUpdatedAt: (pk) => {
+        const e = reg.get(PEERS)[pk];
+        return (
+          e && (e.reachesReader !== undefined ? e.updatedAt : e.updatedAt - 1)
+        );
       },
     });
-    return () => setHandler(null);
-  }, [registry, setHandler, setPeerListings]);
-
-  const watched = React.useMemo(
-    () => recipients.map(({ pubkey }) => pubkey),
-    [recipients],
-  );
-  React.useEffect(() => {
-    setWatched(watched);
-    return () => setWatched([]);
-  }, [watched, setWatched]);
+    return () => reg.set(LR.listingsWatchHandlerAtom, null);
+  }, [reg]);
+  useEffect(() => {
+    reg.set(
+      LR.watchedListingsAtom,
+      recips.map((r) => r.pubkey),
+    );
+    return () => reg.set(LR.watchedListingsAtom, []);
+  }, [recips, reg]);
 };
-
-/** The own proxy payment currencies as the document names them: none until the setting is set or carried over from the status. */
-const useDocumentProxyPaymentCurrencies = () => {
-  const loaded = useLoadedSetting("proxyPaymentCurrencies");
-  const setting = loaded ?? null;
-  const settingsRepository = useSettingsRepository();
-  useProxyPaymentCurrenciesMigration({
-    setting: loaded,
-    status: useAtomValue(myProfileAtom, (my) => my.status),
-    settingsRepository,
-    hydrated: useAccountHydrated(),
-  });
-  const currencies = React.useMemo(
-    () => (setting === null ? null : ownProxyPaymentCurrencies(setting, null)),
-    [setting],
-  );
-  return { currencies, read: loaded !== undefined };
-};
-
-/**
- * Publishes the user's listings document whenever its content or recipients
- * change; `active: false` holds publishing back, like an unhydrated account,
- * and `holdUntilRead` until the listings, settings and hides it reads have
- * answered.
- */
 export const useListingsPublisher = (
-  ownPubkey: Pubkey,
-  recipients: ReadonlyArray<ListingsRecipient>,
-  {
-    active = true,
-    holdUntilRead = false,
-    subscribeAppHidden,
-  }: {
-    readonly active?: boolean;
-    readonly holdUntilRead?: boolean;
-    readonly subscribeAppHidden: (listener: () => void) => () => void;
-  },
-): void => {
-  const loadedRecords = useLoadedRows(useListingsRepository());
-  const loadedCash = useLoadedSetting("cashIntent");
-  const proxyPaymentCurrencies = useDocumentProxyPaymentCurrencies();
-  const peerDocuments = useAtomValue(peerListingsAtom);
-  const loadedPassOn = useLoadedSetting("passOnListings");
-  const hiddenRows = useLoadedRows(
-    useAtomSuspense(hiddenListingsRepositoryAtom).value,
+  own: L.Pubkey,
+  recips: Recips,
+  o: PubOpts,
+) => {
+  const hyd = Sync.useAccountHydrated();
+  const recs = Sync.useLoadedRows(Sync.useListingsRepository());
+  const cash = Sync.useLoadedSetting("cashIntent");
+  const cur = Sync.useLoadedSetting("proxyPaymentCurrencies");
+  const passOn = Sync.useLoadedSetting("passOnListings");
+  const hid = Sync.useLoadedRows(
+    useS(Store.hiddenListingsRepositoryAtom).value,
   );
-  // The draft takes the values an absent setting means, so a read that finds it absent leaves the draft as it was.
-  const records = loadedRecords ?? NO_ROWS;
-  const cash = loadedCash ?? null;
-  // Unset is on.
-  const passOn = loadedPassOn ?? true;
-  const hidden = React.useMemo(
-    () => listingKeysOf(hiddenRows ?? NO_ROWS),
-    [hiddenRows],
-  );
-  const draft = React.useMemo(
-    () =>
-      buildListingsDraft({
-        records,
-        cash,
-        proxyPaymentCurrencies: proxyPaymentCurrencies.currencies,
-        recipients,
-        peerDocuments,
-        passOn,
-        hidden,
-      }),
-    [
-      cash,
+  const ps = useV(PEERS);
+  const { kv } = useV(platformAtom);
+  const relays = useV(LR.linkstrConfigAtom)?.writeRelays ?? NO_R;
+  const pub = LR.useLinkstrCommands().publishListings;
+  const status = useV(myProfileAtom, (m) => m.status);
+  const settingsRepository = Sync.useSettingsRepository();
+  useCurMig({ setting: cur, status, settingsRepository, hydrated: hyd });
+  const d = useMemo(() => {
+    const proxyPaymentCurrencies = cur == null ? null : ownCur(cur, null);
+    const hidden = listingKeysOf(hid ?? NO_ROWS);
+    return Aud.buildListingsDraft({
+      records: recs ?? NO_ROWS,
+      cash: cash ?? null,
+      proxyPaymentCurrencies,
+      recipients: recips,
+      peerDocuments: ps,
+      passOn: passOn ?? true,
       hidden,
-      passOn,
-      peerDocuments,
-      proxyPaymentCurrencies.currencies,
-      recipients,
-      records,
-    ],
-  );
-  const read =
-    loadedRecords !== undefined &&
-    loadedCash !== undefined &&
-    proxyPaymentCurrencies.read &&
-    loadedPassOn !== undefined &&
-    hiddenRows !== undefined;
-  usePublishWhenChanged({
-    kv: useAtomValue(platformAtom).kv,
-    storageKey: PUBLISHED_STORAGE_PREFIX + ownPubkey,
-    hydrated: useAccountHydrated() && active && (read || !holdUntilRead),
-    draft,
-    relays: useAtomValue(linkstrConfigAtom)?.writeRelays ?? noRelays,
-    publish: useLinkstrCommands().publishListings,
-    subscribeAppHidden,
-  });
+    });
+  }, [cash, cur, hid, passOn, ps, recips, recs]);
+  const read = [recs, cash, cur, passOn, hid].every((v) => v !== undefined);
+  const ready =
+    hyd && (o.active ?? true) && (read || !(o.holdUntilRead ?? false));
+  const onHide = o.subscribeAppHidden;
+  const key = `linky.listings.published.v1.${own}`;
+  const busy = useRef(false);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!ready || busy.current) return;
+    const refreshPeriod = Math.floor(nowSeconds() / 604_800);
+    const fp = fpOf({ draft: d, relays, refreshPeriod });
+    const prev = kv.getItem(key);
+    const empty = !d.audiences.length && L.isEmptyListingsDocument(d.document);
+    if (prev === fp || (prev === null && empty)) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let dead = false;
+    const go = async () => {
+      timer = undefined;
+      busy.current = true;
+      kv.setItem(key, "unsettled");
+      const ex = await pub(d);
+      busy.current = false;
+      const ok = Exit.isSuccess(ex);
+      if (ok) kv.setItem(key, fp);
+      const { cash: c, listings: ls, passedOn: po } = d.document;
+      const [recipients, audiences] = [d.recipients.length, d.audiences.length];
+      const [listings, passedOn] = [ls.length, po?.length ?? 0];
+      const tag = ok ? "listings.published" : "listings.publishFailed";
+      const sum = ok
+        ? `Listings published to ${recipients} contacts`
+        : `Listings publish failed: ${Cause.pretty(ex.cause)}`;
+      const pl = ok
+        ? { cash: c, listings, passedOn, audiences, recipients }
+        : { recipients };
+      log(tag, sum, pl);
+      if (dead) setTick((n) => n + 1);
+      else if (!ok) timer = setTimeout(() => void go(), 60_000);
+    };
+    timer = setTimeout(() => void go(), 1_500);
+    const unsub = onHide(() => timer && (clearTimeout(timer), void go()));
+    return () => ((dead = true), unsub(), clearTimeout(timer));
+  }, [d, key, kv, onHide, pub, ready, relays, tick]);
 };

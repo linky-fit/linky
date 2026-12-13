@@ -1,33 +1,22 @@
-import React from "react";
-import {
-  readRecurringPaymentOrder,
-  type RecurringPaymentOrder,
-} from "@linky-fit/recurring-payment";
-import {
-  contactSummaryLabel,
-  type ContactSummary,
-} from "../contacts/useContactSummaries";
+import * as RP from "@linky-fit/recurring-payment";
+import { useMemo } from "react";
+import * as CS from "../contacts/useContactSummaries";
 import { useRecurringPaymentRecords } from "../useLinksync";
 
-/** Live recurring payments, soonest due first. */
-export const useRecurringPaymentOrders = (): RecurringPaymentOrder[] => {
+export const useRecurringPaymentOrders = (): RP.RecurringPaymentOrder[] => {
   const records = useRecurringPaymentRecords();
-  return React.useMemo(
+  return useMemo(
     () =>
       records
-        .flatMap((record) => {
-          const order = readRecurringPaymentOrder(record);
-          return order === null ? [] : [order];
-        })
+        .flatMap((r) => RP.readRecurringPaymentOrder(r) ?? [])
         .sort((a, b) => a.schedule.nextDueAtSec - b.schedule.nextDueAtSec),
     [records],
   );
 };
-
 export const recurringRecipientLabel = (
-  order: RecurringPaymentOrder,
-  contacts: ReadonlyMap<string, ContactSummary>,
-): string => {
-  const contact = contacts.get(order.contactId);
-  return contact ? contactSummaryLabel(contact) : "?";
+  o: RP.RecurringPaymentOrder,
+  contacts: ReadonlyMap<string, CS.ContactSummary>,
+) => {
+  const c = contacts.get(o.contactId);
+  return c ? CS.contactSummaryLabel(c) : "?";
 };

@@ -1,49 +1,19 @@
-import React from "react";
+import { useEffect } from "react";
+import { useLatest } from "../useLatest";
 
-interface UseContactPayMethodParams {
+export const useContactPayMethod = (p: {
   payWithCashuEnabled: boolean;
   routeKind: string;
   selectedContactLnAddress: string;
   selectedContactNpub: string;
-  setContactPayMethod: (method: null | "cashu" | "lightning") => void;
-}
-
-export const useContactPayMethod = ({
-  payWithCashuEnabled,
-  routeKind,
-  selectedContactLnAddress,
-  selectedContactNpub,
-  setContactPayMethod,
-}: UseContactPayMethodParams): void => {
-  React.useEffect(() => {
-    if (routeKind !== "contactPay") {
-      setContactPayMethod(null);
-      return;
-    }
-
-    const npub = selectedContactNpub.trim();
-    const ln = selectedContactLnAddress.trim();
-    const canUseCashu = payWithCashuEnabled && Boolean(npub);
-    const canUseLightning = Boolean(ln);
-
-    // Default: prefer cashu when possible.
-    if (canUseCashu) {
-      setContactPayMethod("cashu");
-      return;
-    }
-
-    if (canUseLightning) {
-      setContactPayMethod("lightning");
-      return;
-    }
-
-    // No usable method; keep a stable default for UI.
-    setContactPayMethod("lightning");
-  }, [
-    payWithCashuEnabled,
-    routeKind,
-    selectedContactLnAddress,
-    selectedContactNpub,
-    setContactPayMethod,
-  ]);
+  setContactPayMethod: (m: null | "cashu" | "lightning") => void;
+}) => {
+  const set = useLatest(p.setContactPayMethod);
+  const m =
+    p.routeKind !== "contactPay"
+      ? null
+      : p.payWithCashuEnabled && p.selectedContactNpub.trim()
+        ? "cashu"
+        : "lightning";
+  useEffect(() => set.current(m), [m, set]);
 };

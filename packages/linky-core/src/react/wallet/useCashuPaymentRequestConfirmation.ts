@@ -1,156 +1,73 @@
-import { useAtom } from "@linky-fit/linkstr-react";
-import { useCallback } from "react";
-import type { CashuPaymentRequestMessageInfo } from "../../lib/paymentRequestMessage";
-import {
-  pendingCashuPaymentRequestAtom,
-  type PendingCashuPaymentRequest,
-} from "../../state/shell/confirmations";
-import type {
-  PaymentRequestQuote,
-  QuotePaymentRequestOutcome,
-} from "../../state/wallet/payments";
+import { useAtomValue } from "@linky-fit/linkstr-react";
+import type { CashuPaymentRequestMessageInfo as Req } from "../../lib/paymentRequestMessage";
+import * as Conf from "../../state/shell/confirmations";
+import type * as P from "../../state/wallet/payments";
+import { useRegistry } from "../helpers";
 
-export type ReviewedCashuPaymentRequest = PendingCashuPaymentRequest & {
-  readonly quote: PaymentRequestQuote;
-};
-
-export type UnpayableQuote = Exclude<
-  QuotePaymentRequestOutcome,
-  PaymentRequestQuote
->;
-
-/**
- * How the user started a payment: a tap on a request's Pay is the approval
- * itself, a scan is held to the auto-pay limit over everything that leaves
- * the wallet.
- */
+type Q = P.PaymentRequestQuote;
+type QOut = P.QuotePaymentRequestOutcome;
+type Pending = Conf.PendingCashuPaymentRequest;
+export type ReviewedCashuPaymentRequest = Pending & { readonly quote: Q };
+export type UnpayableQuote = Exclude<QOut, Q>;
 export type PaymentRequestApproval = "tap" | "scan";
-
-/** Whether the user reviews a request before it is paid. */
-export const needsPaymentRequestConfirmation = ({
-  autoPayLimit,
-  approval,
-  quote,
-  recipientDiffers,
-}: {
+export const needsPaymentRequestConfirmation = (a: {
   readonly autoPayLimit: number;
   readonly approval: PaymentRequestApproval;
-  readonly quote: PaymentRequestQuote | null;
+  readonly quote: Q | null;
   readonly recipientDiffers: boolean;
-}): boolean =>
-  quote === null ||
-  recipientDiffers ||
-  (quote._tag === "Lightning" && quote.addsMint) ||
-  (approval === "scan" && quote.amount + quote.fee > autoPayLimit);
-
-const isQuote = (
-  outcome: QuotePaymentRequestOutcome,
-): outcome is PaymentRequestQuote =>
-  outcome._tag === "Direct" || outcome._tag === "Lightning";
-
-interface UseCashuPaymentRequestConfirmationParams {
+}) =>
+  !a.quote ||
+  a.recipientDiffers ||
+  (a.quote._tag === "Lightning" && a.quote.addsMint) ||
+  (a.approval === "scan" && a.quote.amount + a.quote.fee > a.autoPayLimit);
+const isQ = (o: QOut): o is Q => o._tag === "Direct" || o._tag === "Lightning";
+const penA = Conf.pendingCashuPaymentRequestAtom;
+type Draft = Omit<Pending, "quote" | "insufficientAmount"> & {
+  readonly approval: PaymentRequestApproval;
+};
+export const useCashuPaymentRequestConfirmation = (s: {
   autoPayLimit: number;
   cashuIsBusy: boolean;
   pay: (reviewed: ReviewedCashuPaymentRequest) => Promise<void>;
-  /** Null while the wallet is not ready. */
-  quote: (
-    request: CashuPaymentRequestMessageInfo,
-    amountSat: number,
-  ) => Promise<QuotePaymentRequestOutcome | null>;
-  /** Tells the user why a request cannot be paid as quoted. */
+  quote: (request: Req, amountSat: number) => Promise<QOut | null>;
   reportUnpayable: (outcome: UnpayableQuote) => void;
-}
-
-/** Prices a payment request, then pays it or holds it for the user to review. */
-export const useCashuPaymentRequestConfirmation = ({
-  autoPayLimit,
-  cashuIsBusy,
-  pay,
-  quote,
-  reportUnpayable,
-}: UseCashuPaymentRequestConfirmationParams) => {
-  const [pending, setPending] = useAtom(pendingCashuPaymentRequestAtom);
-
-  const reviewCashuPaymentRequest = useCallback(
-    async (
-      draft: Pick<
-        PendingCashuPaymentRequest,
-        | "chat"
-        | "isPaymentAuthorized"
-        | "onPaid"
-        | "recipientDiffers"
-        | "recipientName"
-        | "request"
-        | "summary"
-      > & { readonly approval: PaymentRequestApproval },
-    ) => {
-      if (cashuIsBusy) return;
-      const { approval, ...base } = draft;
-      const amount = base.request.amount;
-      if (amount === null) {
-        setPending({ ...base, quote: null, insufficientAmount: null });
-        return;
-      }
-      const outcome = await quote(base.request, amount);
-      if (outcome === null) return;
-      if (!isQuote(outcome)) {
-        reportUnpayable(outcome);
-        return;
-      }
-      const reviewed = { ...base, quote: outcome, insufficientAmount: null };
-      if (
-        needsPaymentRequestConfirmation({
-          autoPayLimit,
-          approval,
-          quote: outcome,
-          recipientDiffers: base.recipientDiffers,
-        })
-      ) {
-        setPending(reviewed);
-        return;
-      }
-      await pay(reviewed);
-    },
-    [autoPayLimit, cashuIsBusy, pay, quote, reportUnpayable, setPending],
-  );
-
-  /** Prices the amount the user entered for an amountless request. */
-  const enterCashuPaymentRequestAmount = useCallback(
-    async (amountSat: number) => {
-      if (!pending || pending.quote !== null || cashuIsBusy) return;
-      const outcome = await quote(pending.request, amountSat);
-      if (outcome === null) return;
-      if (isQuote(outcome)) {
-        setPending({ ...pending, quote: outcome, insufficientAmount: null });
-        return;
-      }
-      if (outcome._tag === "Insufficient") {
-        setPending({ ...pending, insufficientAmount: amountSat });
-        return;
-      }
-      setPending(null);
-      reportUnpayable(outcome);
-    },
-    [cashuIsBusy, pending, quote, reportUnpayable, setPending],
-  );
-
-  const closeCashuPaymentRequestConfirmation = useCallback(() => {
-    if (cashuIsBusy) return;
-    setPending(null);
-  }, [cashuIsBusy, setPending]);
-
-  const confirmCashuPaymentRequest = useCallback(async () => {
-    if (!pending || pending.quote === null || cashuIsBusy) return;
-    const { quote: reviewedQuote } = pending;
-    setPending(null);
-    await pay({ ...pending, quote: reviewedQuote });
-  }, [cashuIsBusy, pay, pending, setPending]);
-
+}) => {
+  const reg = useRegistry();
+  const pending = useAtomValue(penA);
+  const set = (v: Pending | null) => reg.set(penA, v);
   return {
-    closeCashuPaymentRequestConfirmation,
-    confirmCashuPaymentRequest,
-    enterCashuPaymentRequestAmount,
     pendingCashuPaymentRequestConfirmation: pending,
-    reviewCashuPaymentRequest,
+    reviewCashuPaymentRequest: async ({ approval, ...base }: Draft) => {
+      if (s.cashuIsBusy) return;
+      const amt = base.request.amount;
+      if (amt === null)
+        return set({ ...base, quote: null, insufficientAmount: null });
+      const out = await s.quote(base.request, amt);
+      if (!out) return;
+      if (!isQ(out)) return s.reportUnpayable(out);
+      const rev = { ...base, quote: out, insufficientAmount: null };
+      const { autoPayLimit } = s;
+      const { recipientDiffers } = base;
+      const a = { autoPayLimit, approval, quote: out, recipientDiffers };
+      return needsPaymentRequestConfirmation(a) ? set(rev) : s.pay(rev);
+    },
+    enterCashuPaymentRequestAmount: async (amt: number) => {
+      const cur = reg.get(penA);
+      if (!cur || cur.quote !== null || s.cashuIsBusy) return;
+      const out = await s.quote(cur.request, amt);
+      if (!out) return;
+      if (isQ(out))
+        return set({ ...cur, quote: out, insufficientAmount: null });
+      if (out._tag === "Insufficient")
+        return set({ ...cur, insufficientAmount: amt });
+      return (set(null), s.reportUnpayable(out));
+    },
+    closeCashuPaymentRequestConfirmation: () =>
+      void (!s.cashuIsBusy && set(null)),
+    confirmCashuPaymentRequest: async () => {
+      const cur = reg.get(penA);
+      if (!cur || cur.quote === null || s.cashuIsBusy) return;
+      return (set(null), s.pay({ ...cur, quote: cur.quote }));
+    },
   };
 };

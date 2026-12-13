@@ -1,381 +1,175 @@
+import * as LS from "@linky-fit/linkstr";
+import * as LR from "@linky-fit/linkstr-react";
+import type { AppliedBankPaymentOfferSnapshot as Snap } from "@linky-fit/proxy-payment";
+import type React from "react";
+import { useEffect, useRef } from "react";
 import { reportAppLog } from "../../inspector/appLog";
-import { identityFromNsec, UnixSeconds } from "@linky-fit/linkstr";
-import type {
-  AppMessageReceived,
-  BankOfferInboxEvent,
-  InboxDelivery,
-  Pubkey,
-  WrapInboxEvent,
-} from "@linky-fit/linkstr";
-import type { AppliedBankPaymentOfferSnapshot } from "@linky-fit/proxy-payment";
-import {
-  useAtomMount,
-  useAtomSet,
-  wrapInboxAtom,
-  wrapInboxHandlerAtom,
-} from "@linky-fit/linkstr-react";
-import React from "react";
-import type { PushToastOptions } from "../../state/shell/toasts";
-import { isBlockedPubkey as isBlockedPubkeyIn } from "../../lib/blockList";
-import type {
-  AppendLocalNostrMessage,
-  AppendLocalNostrReaction,
-  LocalNostrMessage,
-  LocalNostrReaction,
-  PaymentLogData,
-  RouteWithOptionalId,
-  UpdateLocalNostrMessage,
-  UpdateLocalNostrReaction,
-} from "../../types/appTypes";
-import {
-  applyChatMessageDeletion,
-  applyChatMessageReceived,
-  applyOwnChatMessageConfirmed,
-  type ChatInboxContext,
-} from "../../lib/chatInbox";
-import {
-  buildUnknownContactId,
-  normalizePubkeyHex,
-} from "../../lib/contactIdentity";
-import {
-  buildContactIndex,
-  type InboxContactRowLike,
-} from "../../lib/inboxContactIndex";
-import {
-  notifyBankOfferSnapshot,
-  handlePaymentNoticeReceived,
-  notifyInsertedChatMessage,
-  type InboxContact,
-  type InboxNotificationsContext,
-} from "../../lib/inboxNotifications";
-import {
-  createReactionInboxSessionState,
-  processReactionInboxEvent,
-  retryDeferredReactions,
-  type ReactionInboxContext,
-} from "../../lib/reactionInbox";
-import {
-  applyOwnSeenReceiptConfirmed,
-  applySeenReceiptReceived,
-  type PeerSeenWindow,
-  type SeenReceiptInboxContext,
-} from "../../lib/seenReceiptInbox";
-import {
-  getInitialNostrIdentitySource,
-  getInitialNostrIdentitySwitchedAtSec,
-} from "../../utils/storage";
-import { nowSeconds } from "../../utils/time";
-import {
-  allWrites,
-  FOR_NOW,
-  NO_WRITE,
-  type WriteOutcome,
-} from "../../lib/storeWrite";
-import type { Translate } from "../../i18n/index";
+import { isBlockedPubkey as isBlockedIn } from "../../lib/blockList";
+import * as CI from "../../lib/chatInbox";
+import * as CId from "../../lib/contactIdentity";
+import * as ICI from "../../lib/inboxContactIndex";
+import * as IN from "../../lib/inboxNotifications";
+import * as RI from "../../lib/reactionInbox";
+import * as SI from "../../lib/seenReceiptInbox";
+import * as SW from "../../lib/storeWrite";
 import type { KeyValuePort } from "../../platform/ports";
+import type * as AT from "../../types/appTypes";
+import * as Storage from "../../utils/storage";
+import { nowSeconds } from "../../utils/time";
+import { useLatest } from "../useLatest";
 
-// Fallback backfill window for a first session without a persisted cursor.
-const INBOX_BACKFILL_SINCE_SEC = 3 * 24 * 60 * 60;
-
-const deriveMyPubkey = (currentNsec: string | null): Pubkey | null => {
-  if (!currentNsec) return null;
-  return identityFromNsec(currentNsec.trim())?.pubkey ?? null;
-};
-
-interface UseLinkstrInboxSyncParams {
-  advanceContactPeerSeen: SeenReceiptInboxContext["advanceContactPeerSeen"];
-  appendLocalNostrMessage: AppendLocalNostrMessage;
-  appendLocalNostrReaction: AppendLocalNostrReaction;
-  /** Applies a message of an app Linky talks to, such as the on-chain operator's. */
-  applyAppMessage: (
-    event: AppMessageReceived,
-    delivery: InboxDelivery,
-  ) => Promise<WriteOutcome>;
-  applyBankPaymentOfferSnapshot: (
-    event: BankOfferInboxEvent,
-  ) => readonly AppliedBankPaymentOfferSnapshot[];
-  contacts: readonly InboxContactRowLike[];
+type O1 = "identitySinceSec" | "isBlockedPubkey" | "messages";
+type O2 = "visibleSinceSec" | "resolveContactId" | "findContactId" | "nowSec";
+type O3 =
+  | "findContact"
+  | "knownReactionKeys"
+  | "myPubkey"
+  | "reactions"
+  | "state";
+type Out = Promise<SW.WriteOutcome>;
+type OfferEv = LS.BankOfferInboxEvent;
+type CtxAll = CI.ChatInboxContext &
+  RI.ReactionInboxContext &
+  SI.SeenReceiptInboxContext &
+  IN.InboxNotificationsContext;
+type Params = Omit<CtxAll, O1 | O2 | O3> & {
+  applyAppMessage: (ev: LS.AppMessageReceived, del: LS.InboxDelivery) => Out;
+  applyBankPaymentOfferSnapshot: (ev: OfferEv) => readonly Snap[];
+  contacts: readonly ICI.InboxContactRowLike[];
   currentNsec: string | null;
   enabled: boolean;
-  formatDisplayedAmountText: (amountSat: number) => string;
-  getPeerSeenWindow: (contactId: string) => PeerSeenWindow | null;
-  /** See `InboxNotificationsContext.isAppVisible`. */
-  isAppVisible?: (() => boolean) | undefined;
-  /** Device storage holding the block list and the identity source. */
   kv: KeyValuePort;
-  logPayStep: (step: string, data?: PaymentLogData) => void;
-  /** See `ChatInboxContext.visibleSinceSec`. */
   messagesVisibleSinceSec: number | null;
-  maybeShowPwaNotification: (
-    title: string,
-    body: string,
-    tag?: string,
-  ) => Promise<void>;
-  /** The stored messages plus what was appended since the last read. */
-  latestMessages: () => readonly LocalNostrMessage[];
-  nostrMessagesLocal: readonly LocalNostrMessage[];
+  latestMessages: () => readonly AT.LocalNostrMessage[];
+  nostrMessagesLocal: readonly AT.LocalNostrMessage[];
   knownReactionKeysRef: React.MutableRefObject<Set<string>>;
-  nostrReactionsLocal: readonly LocalNostrReaction[];
-  onOpenInboxMessageToast: (params: {
-    contactId: string;
-    messageId?: string;
-  }) => void;
-  pushToast: (message: string, options?: PushToastOptions) => void;
-  recordSentSeenReceipt: SeenReceiptInboxContext["recordSentSeenReceipt"];
-  markLocalNostrMessageDeleted: ChatInboxContext["markLocalNostrMessageDeleted"];
-  route: RouteWithOptionalId;
-  softDeleteLocalNostrReactionsByWrapIds: ReactionInboxContext["softDeleteLocalNostrReactionsByWrapIds"];
-  storeRetractedReaction: ReactionInboxContext["storeRetractedReaction"];
-  t: Translate;
-  updateLocalNostrMessage: UpdateLocalNostrMessage;
-  updateLocalNostrReaction: UpdateLocalNostrReaction;
-  writtenOf: ChatInboxContext["writtenOf"];
-}
-
-/** Handles an inbox event; resolves once everything it stored is written. */
-export type DispatchInboxEvent = (
-  event: WrapInboxEvent,
-  delivery: InboxDelivery,
-) => Promise<WriteOutcome>;
-
-/**
- * The app's single wrap-inbox consumer: applies every typed linkstr inbox
- * event — chat messages, own-message confirmations, reactions, payment
- * notices, bank-offer snapshots, on-chain transfer updates — to local state, and fires interruptions
- * (toasts, PWA notifications) for live deliveries only.
- */
-export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
-  const setWrapInboxHandler = useAtomSet(wrapInboxHandlerAtom);
-  useAtomMount(wrapInboxAtom);
-
-  const { currentNsec, enabled, nostrMessagesLocal } = params;
-  const myPubkey = React.useMemo(
-    () => deriveMyPubkey(currentNsec),
-    [currentNsec],
-  );
-
-  const reactionSessionStateRef = React.useRef(
-    createReactionInboxSessionState(),
-  );
-  const identitySinceSecRef = React.useRef<number | null>(null);
-  const contactIndexRef = React.useRef<{
-    contacts: readonly InboxContactRowLike[] | null;
-    index: Map<string, InboxContact>;
-  }>({ contacts: null, index: new Map() });
-
-  const paramsRef = React.useRef(params);
-  React.useEffect(() => {
-    paramsRef.current = params;
+  nostrReactionsLocal: readonly AT.LocalNostrReaction[];
+};
+type Idx = { c: Params["contacts"] | null; m: Map<string, IN.InboxContact> };
+const ownSnap = (e: OfferEv) => e._tag === "OwnBankOfferSnapshotConfirmed";
+const swAt = Storage.getInitialNostrIdentitySwitchedAtSec;
+const retryRx = RI.retryDeferredReactions;
+const logUnauth = (ev: OfferEv) =>
+  reportAppLog({
+    tag: "bankOffer.snapshotNotAuthorized",
+    summary: "Bank offer snapshot lacks matching authorization",
+    links: { rumor: ev.snapshotId, offer: ev.offerId },
+    payload: { status: ev.status },
   });
-
-  const buildHandlers = React.useCallback((myPubkeyHex: Pubkey) => {
-    const latest = paramsRef.current;
-    const isBlockedPubkey = (pubkey: string): boolean =>
-      isBlockedPubkeyIn(paramsRef.current.kv, pubkey);
-
-    const findContact = (pubkey: string): InboxContact | null => {
-      if (contactIndexRef.current.contacts !== paramsRef.current.contacts) {
-        contactIndexRef.current = {
-          contacts: paramsRef.current.contacts,
-          index: buildContactIndex(paramsRef.current.contacts),
+export const useLinkstrInboxSync = (p: Params) => {
+  const setHandler = LR.useAtomSet(LR.wrapInboxHandlerAtom);
+  LR.useAtomMount(LR.wrapInboxAtom);
+  const { currentNsec, enabled, nostrMessagesLocal: msgs } = p;
+  const myPub = currentNsec
+    ? (LS.identityFromNsec(currentNsec.trim())?.pubkey ?? null)
+    : null;
+  const rxRef = useRef(RI.createReactionInboxSessionState());
+  const sinceRef = useRef<number | null>(null);
+  const idxRef = useRef<Idx>({ c: null, m: new Map() });
+  const build = (me: LS.Pubkey): CtxAll => {
+    const findContact = (pk: string): IN.InboxContact | null => {
+      if (idxRef.current.c !== p.contacts) {
+        idxRef.current = {
+          c: p.contacts,
+          m: ICI.buildContactIndex(p.contacts),
         };
       }
-      const normalizedPubkey = normalizePubkeyHex(pubkey);
-      return normalizedPubkey
-        ? (contactIndexRef.current.index.get(normalizedPubkey) ?? null)
-        : null;
+      const hex = CId.normalizePubkeyHex(pk);
+      return (hex && idxRef.current.m.get(hex)) || null;
     };
-
-    const reactionCtx: ReactionInboxContext = {
-      appendLocalNostrReaction: latest.appendLocalNostrReaction,
-      identitySinceSec: identitySinceSecRef.current,
-      isBlockedPubkey,
-      knownReactionKeys: latest.knownReactionKeysRef.current,
-      messages: latest.latestMessages(),
-      myPubkey: myPubkeyHex,
-      reactions: latest.nostrReactionsLocal,
-      softDeleteLocalNostrReactionsByWrapIds:
-        latest.softDeleteLocalNostrReactionsByWrapIds,
-      state: reactionSessionStateRef.current,
-      storeRetractedReaction: latest.storeRetractedReaction,
-      updateLocalNostrReaction: latest.updateLocalNostrReaction,
-      visibleSinceSec: latest.messagesVisibleSinceSec,
-    };
-
-    const chatCtx: ChatInboxContext = {
-      appendLocalNostrMessage: latest.appendLocalNostrMessage,
-      identitySinceSec: identitySinceSecRef.current,
-      isBlockedPubkey,
-      logPayStep: latest.logPayStep,
-      messages: latest.latestMessages(),
-      markLocalNostrMessageDeleted: latest.markLocalNostrMessageDeleted,
-      resolveContactId: (peerPubkey) => findContact(peerPubkey)?.id ?? null,
-      updateLocalNostrMessage: latest.updateLocalNostrMessage,
-      visibleSinceSec: latest.messagesVisibleSinceSec,
-      writtenOf: latest.writtenOf,
-    };
-
-    const seenReceiptCtx: SeenReceiptInboxContext = {
-      advanceContactPeerSeen: latest.advanceContactPeerSeen,
-      findContactId: (peerPubkey) => findContact(peerPubkey)?.id ?? null,
-      getPeerSeenWindow: latest.getPeerSeenWindow,
-      identitySinceSec: identitySinceSecRef.current,
-      isBlockedPubkey,
-      nowSec: nowSeconds(),
-      recordSentSeenReceipt: latest.recordSentSeenReceipt,
-    };
-
-    const notificationsCtx: InboxNotificationsContext = {
-      findContact,
-      formatDisplayedAmountText: latest.formatDisplayedAmountText,
-      isAppVisible: latest.isAppVisible,
-      maybeShowPwaNotification: latest.maybeShowPwaNotification,
-      messages: latest.latestMessages(),
-      onOpenInboxMessageToast: latest.onOpenInboxMessageToast,
-      pushToast: latest.pushToast,
-      route: latest.route,
-      t: latest.t,
-    };
-
+    const cidOf = (pk: string) => findContact(pk)?.id ?? null;
     return {
-      chatCtx,
-      isBlockedPubkey,
-      notificationsCtx,
-      reactionCtx,
-      seenReceiptCtx,
+      ...p,
+      identitySinceSec: sinceRef.current,
+      isBlockedPubkey: (pk: string) => isBlockedIn(p.kv, pk),
+      messages: p.latestMessages(),
+      visibleSinceSec: p.messagesVisibleSinceSec,
+      resolveContactId: cidOf,
+      findContactId: cidOf,
+      findContact,
+      nowSec: nowSeconds(),
+      knownReactionKeys: p.knownReactionKeysRef.current,
+      myPubkey: me,
+      reactions: p.nostrReactionsLocal,
+      state: rxRef.current,
     };
-  }, []);
-
-  const dispatchInboxEvent = React.useCallback<DispatchInboxEvent>(
-    (event, delivery) => {
-      if (!enabled || myPubkey === null) return FOR_NOW;
-      const {
-        chatCtx,
-        isBlockedPubkey,
-        notificationsCtx,
-        reactionCtx,
-        seenReceiptCtx,
-      } = buildHandlers(myPubkey);
-      const cutoff = identitySinceSecRef.current;
-      switch (event._tag) {
-        case "ReactionAdded":
-        case "OwnReactionConfirmed":
-        case "ReactionRetracted":
-        case "OwnRetractionConfirmed":
-          return processReactionInboxEvent(event, reactionCtx);
-        case "ChatMessageReceived": {
-          const handled = applyChatMessageReceived(event, chatCtx);
-          if (!handled.inserted) return handled.written;
-          // Store reactions waiting for this message before its event is confirmed.
-          const reactionsWritten = retryDeferredReactions(
-            buildHandlers(myPubkey).reactionCtx,
-          );
-          if (delivery === "live") {
-            notifyInsertedChatMessage(handled.inserted, notificationsCtx);
-          }
-          return allWrites([handled.written, reactionsWritten]);
-        }
-        case "OwnChatMessageConfirmed":
-          return applyOwnChatMessageConfirmed(event, chatCtx);
-        case "ChatMessageDeleted":
-        case "OwnChatMessageDeletionConfirmed":
-          return applyChatMessageDeletion(event, chatCtx);
-        case "PaymentNoticeReceived": {
-          if (isBlockedPubkey(event.from)) return FOR_NOW;
-          if (cutoff !== null && event.sentAt < cutoff) return NO_WRITE;
-          const contactId =
-            notificationsCtx.findContact(event.from)?.id ??
-            buildUnknownContactId(event.from);
-          if (!contactId) return NO_WRITE;
-          handlePaymentNoticeReceived(
-            event,
-            contactId,
-            delivery,
-            notificationsCtx,
-          );
-          return NO_WRITE;
-        }
-        case "BankOfferSnapshotReceived":
-        case "OwnBankOfferSnapshotConfirmed": {
-          if (cutoff !== null && event.sentAt < cutoff) return NO_WRITE;
-          const peerPubkey =
-            event._tag === "OwnBankOfferSnapshotConfirmed"
-              ? event.to
-              : event.from;
-          if (isBlockedPubkey(peerPubkey)) return FOR_NOW;
-          const contactId =
-            notificationsCtx.findContact(peerPubkey)?.id ??
-            buildUnknownContactId(peerPubkey);
-          if (!contactId) return NO_WRITE;
-          const accepted =
-            paramsRef.current.applyBankPaymentOfferSnapshot(event);
-          if (accepted.length === 0) {
-            reportAppLog({
-              tag: "bankOffer.snapshotNotAuthorized",
-              summary: "Bank offer snapshot lacks matching authorization",
-              links: { rumor: event.snapshotId, offer: event.offerId },
-              payload: { status: event.status },
-            });
-            // Its authorization may still arrive.
-            return FOR_NOW;
-          }
-          for (const { event: snapshot, offer } of accepted)
-            notifyBankOfferSnapshot(
-              offer,
-              {
-                contactId,
-                delivery,
-                isOutgoing: offer.offererPublicKey === myPubkey,
-                isSelfAuthored:
-                  snapshot._tag === "OwnBankOfferSnapshotConfirmed",
-                peerPubkey,
-              },
-              notificationsCtx,
-            );
-          // The offers live in memory, so every open rebuilds them from the snapshots.
-          return FOR_NOW;
-        }
-        case "SeenReceiptReceived":
-          return applySeenReceiptReceived(event, seenReceiptCtx);
-        case "OwnSeenReceiptConfirmed":
-          return applyOwnSeenReceiptConfirmed(event, seenReceiptCtx);
-        case "AppMessageReceived":
-          return paramsRef.current.applyAppMessage(event, delivery);
-        case "WrapDropped":
-          return NO_WRITE;
+  };
+  const dispatch = (ev: LS.WrapInboxEvent, del: LS.InboxDelivery): Out => {
+    if (!enabled || myPub === null) return SW.FOR_NOW;
+    const ctx = build(myPub);
+    const cut = sinceRef.current;
+    const peerCid = (pk: string) =>
+      ctx.findContact(pk)?.id ?? CId.buildUnknownContactId(pk);
+    switch (ev._tag) {
+      case "ReactionAdded":
+      case "OwnReactionConfirmed":
+      case "ReactionRetracted":
+      case "OwnRetractionConfirmed":
+        return RI.processReactionInboxEvent(ev, ctx);
+      case "ChatMessageReceived": {
+        const h = CI.applyChatMessageReceived(ev, ctx);
+        if (!h.inserted) return h.written;
+        const rx = retryRx(build(myPub));
+        if (del === "live") IN.notifyInsertedChatMessage(h.inserted, ctx);
+        return SW.allWrites([h.written, rx]);
       }
-    },
-    [buildHandlers, enabled, myPubkey],
-  );
-
-  React.useEffect(() => {
-    if (!enabled || !currentNsec || myPubkey === null) return;
-    reactionSessionStateRef.current = createReactionInboxSessionState();
-    const { kv } = paramsRef.current;
-    identitySinceSecRef.current =
-      getInitialNostrIdentitySource(kv) === "custom"
-        ? getInitialNostrIdentitySwitchedAtSec(kv)
-        : null;
-
-    // One handler object per identity session: a handler swap reopens the
-    // relay subscriptions, so per-render state is reached through refs.
-    // The cursor store (configured in useLinkstrConfigSync) wins over `since`
-    // once it holds a checkpoint.
-    setWrapInboxHandler({
-      since: UnixSeconds.make(nowSeconds() - INBOX_BACKFILL_SINCE_SEC),
-      onEvent: async (event, delivery) => {
-        const outcome = await dispatchInboxEvent(event, delivery);
-        if (!outcome.ok) throw new Error(outcome.error);
-        return outcome.forNow ? "for-now" : undefined;
+      case "OwnChatMessageConfirmed":
+        return CI.applyOwnChatMessageConfirmed(ev, ctx);
+      case "ChatMessageDeleted":
+      case "OwnChatMessageDeletionConfirmed":
+        return CI.applyChatMessageDeletion(ev, ctx);
+      case "PaymentNoticeReceived": {
+        if (ctx.isBlockedPubkey(ev.from)) return SW.FOR_NOW;
+        if (cut !== null && ev.sentAt < cut) return SW.NO_WRITE;
+        const cid = peerCid(ev.from);
+        if (cid) IN.handlePaymentNoticeReceived(ev, cid, del, ctx);
+        return SW.NO_WRITE;
+      }
+      case "BankOfferSnapshotReceived":
+      case "OwnBankOfferSnapshotConfirmed": {
+        if (cut !== null && ev.sentAt < cut) return SW.NO_WRITE;
+        const peer = ownSnap(ev) ? ev.to : ev.from;
+        if (ctx.isBlockedPubkey(peer)) return SW.FOR_NOW;
+        const cid = peerCid(peer);
+        if (!cid) return SW.NO_WRITE;
+        const acc = p.applyBankPaymentOfferSnapshot(ev);
+        if (!acc.length) return (logUnauth(ev), SW.FOR_NOW);
+        const bm = { contactId: cid, delivery: del, peerPubkey: peer };
+        for (const { event: e, offer: o } of acc) {
+          const isOutgoing = o.offererPublicKey === myPub;
+          const m = { ...bm, isOutgoing, isSelfAuthored: ownSnap(e) };
+          IN.notifyBankOfferSnapshot(o, m, ctx);
+        }
+        return SW.FOR_NOW;
+      }
+      case "SeenReceiptReceived":
+        return SI.applySeenReceiptReceived(ev, ctx);
+      case "OwnSeenReceiptConfirmed":
+        return SI.applyOwnSeenReceiptConfirmed(ev, ctx);
+      case "AppMessageReceived":
+        return p.applyAppMessage(ev, del);
+      case "WrapDropped":
+        return SW.NO_WRITE;
+    }
+  };
+  const ref = useLatest({ build, dispatch, kv: p.kv });
+  useEffect(() => {
+    if (!enabled || !currentNsec || myPub === null) return;
+    rxRef.current = RI.createReactionInboxSessionState();
+    const { kv } = ref.current;
+    const src = Storage.getInitialNostrIdentitySource(kv);
+    sinceRef.current = src === "custom" ? swAt(kv) : null;
+    setHandler({
+      since: LS.UnixSeconds.make(nowSeconds() - 3 * 86400),
+      onEvent: async (ev, del) => {
+        const r = await ref.current.dispatch(ev, del);
+        if (!r.ok) throw new Error(r.error);
+        return r.forNow ? "for-now" : undefined;
       },
     });
-    return () => setWrapInboxHandler(null);
-  }, [currentNsec, dispatchInboxEvent, enabled, myPubkey, setWrapInboxHandler]);
-
-  React.useEffect(() => {
-    if (myPubkey === null) return;
-    void retryDeferredReactions(buildHandlers(myPubkey).reactionCtx);
-  }, [buildHandlers, myPubkey, nostrMessagesLocal]);
-
-  return dispatchInboxEvent;
+    return () => setHandler(null);
+  }, [currentNsec, enabled, myPub, ref, setHandler]);
+  useEffect(() => {
+    if (myPub) void retryRx(ref.current.build(myPub));
+  }, [msgs, myPub, ref]);
 };

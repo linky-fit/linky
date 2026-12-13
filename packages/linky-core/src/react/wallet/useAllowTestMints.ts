@@ -1,26 +1,20 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import React from "react";
 import { reportAppLog } from "../../inspector/appLog";
-import { runWrite, type WriteOutcome } from "../../lib/storeWrite";
+import { runWrite } from "../../lib/storeWrite";
 import { allowTestMintsAtom } from "../../state/session/settings";
 import { useSettingsRepository } from "../useLinksync";
 
-/** The synced "Allow test mints" preference; unset follows the build default. */
 export const useAllowTestMints = () => {
-  const settingsRepository = useSettingsRepository();
-  const allowTestMints = useAtomValue(allowTestMintsAtom);
-
-  const setAllowTestMints = React.useCallback(
-    (allow: boolean): Promise<WriteOutcome> => {
+  const repo = useSettingsRepository();
+  return {
+    allowTestMints: useAtomValue(allowTestMintsAtom),
+    setAllowTestMints: (allow: boolean) => {
       reportAppLog({
         tag: "settings.allowTestMints",
         summary: `Allow test mints turned ${allow ? "on" : "off"}`,
         payload: { allowTestMints: allow },
       });
-      return runWrite(settingsRepository.set("allowTestMints", allow));
+      return runWrite(repo.set("allowTestMints", allow));
     },
-    [settingsRepository],
-  );
-
-  return { allowTestMints, setAllowTestMints };
+  };
 };

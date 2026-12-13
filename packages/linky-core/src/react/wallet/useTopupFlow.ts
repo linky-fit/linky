@@ -1,491 +1,236 @@
+import * as LS from "@linky-fit/linkshu";
+import * as PR from "@linky-fit/linkshu/payment-request";
+import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import { transactionIdForQuote } from "@linky-fit/linksync";
-import type { TopupError, TopupQuote } from "@linky-fit/linkshu";
-import type { PaidOverlayDetails } from "../../lib/paidOverlay";
-import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
-import { Option, Result } from "effect";
-import { AsyncResult } from "effect/reactivity";
-import React from "react";
-import { useLatest } from "../useLatest";
-import {
-  buildBip321PaymentUri,
-  PaymentRequestId,
-} from "@linky-fit/linkshu/payment-request";
+import { Result } from "effect";
+import { useEffect, useMemo } from "react";
 import { reportAppLog } from "../../inspector/appLog";
-import { makeLocalId } from "../../utils/validation";
-import type { DisplayAmountParts } from "../../utils/displayAmounts";
-import { getLightningInvoicePreview } from "@linky-fit/linkshu";
-import { normalizeMintUrl } from "../../utils/mint";
 import { describeTaggedCashuError } from "../../lib/cashuStoredError";
-import { buildCashuPaymentRequestMessage } from "../../lib/paymentRequestMessage";
-import type { LoggedPaymentEventParams } from "../../types/appTypes";
-import {
-  useResumeOnLaunchAndOnline,
-  type SubscribeReconnect,
-} from "./useResumeOnLaunchAndOnline";
-import type {
-  CashuTopupHandle,
-  ResumePendingCashuTopups,
-  StartCashuTopup,
-} from "../../state/linkshu/commands";
-import type { Translate } from "../../i18n/index";
-import {
-  activeTopupAtom,
-  topupAmountAtom,
-  topupInvoiceBusyAtom,
-  topupInvoiceCashuRequestAtom,
-  topupInvoiceErrorAtom,
-  topupInvoiceQrPayloadAtom,
-  topupNoteAtom,
-} from "../../state/wallet/topup";
+import { buildCashuPaymentRequestMessage as buildReq } from "../../lib/paymentRequestMessage";
+import * as PRS from "../../lib/paymentRequestStatus";
+import type * as Cmds from "../../state/linkshu/commands";
 import { npubCashAdoptingQuotesAtom } from "../../state/wallet/npubCash";
-import {
-  isRequestPaidInFull,
-  type ReceivedSatByRequestId,
-} from "../../lib/paymentRequestStatus";
+import * as T from "../../state/wallet/topup";
+import { normalizeMintUrl } from "../../utils/mint";
+import { makeLocalId } from "../../utils/validation";
+import { useLatest } from "../useLatest";
+import * as UI from "./paymentUi";
+import * as Resume from "./useResumeOnLaunchAndOnline";
 
-const describeTopupError = (error: TopupError): string =>
-  describeTaggedCashuError(error) ?? error._tag;
-
-export interface UseTopupFlowParams {
+type TopUi = Pick<
+  UI.ReceiveUiParams,
+  "formatDisplayedAmountParts" | "logPaymentEvent" | "showPaidOverlay" | "t"
+>;
+export interface UseTopupFlowParams extends TopUi {
   defaultMintUrl: string | null;
-  formatDisplayedAmountParts: (amountSat: number) => DisplayAmountParts;
-  /** Leaves the invoice screen for the wallet once its topup got paid. */
   leaveInvoice: () => void;
-  logPaymentEvent: (event: LoggedPaymentEventParams) => void;
-  /** The build's mint, which tops up while no default mint is chosen. */
   mainMintUrl: string;
-  receivedSatByRequestId: ReceivedSatByRequestId;
-  /** The user's mints the QR's cashu request offers after the topup's own. */
+  receivedSatByRequestId: PRS.ReceivedSatByRequestId;
   requestMintUrls: readonly string[];
-  /** Null until the linkshu runtime is composed (seed + owners resolved). */
-  resumePendingCashuTopups: ResumePendingCashuTopups | null;
+  resumePendingCashuTopups: Cmds.ResumePendingCashuTopups | null;
   routeKind: string;
-  showPaidOverlay: (title?: string, details?: PaidOverlayDetails) => void;
-  /** Null until the linkshu runtime is composed (seed + owners resolved). */
-  startCashuTopup: StartCashuTopup | null;
-  /** Fires when the device can reach the network again. */
-  subscribeReconnect: SubscribeReconnect;
-  t: Translate;
+  startCashuTopup: Cmds.StartCashuTopup | null;
+  subscribeReconnect: Resume.SubscribeReconnect;
   topupRecipientNprofile: string | null;
 }
-
-/**
- * The Lightning topup vertical over linkshu Topup: entering the invoice
- * route starts a topup (quote + invoice + QR with an embedded cashu payment
- * request), linkshu's settlement poll completes it in the background even
- * after navigating away, and interrupted topups self-recover through
- * `resumePending` when the runtime comes up and whenever the browser comes
- * back online. Pending quotes are retired only by the mint's own answer.
- */
-export const useTopupFlow = ({
-  defaultMintUrl,
-  formatDisplayedAmountParts,
-  leaveInvoice,
-  logPaymentEvent,
-  mainMintUrl,
-  receivedSatByRequestId,
-  requestMintUrls,
-  resumePendingCashuTopups,
-  routeKind,
-  showPaidOverlay,
-  startCashuTopup,
-  subscribeReconnect,
-  t,
-  topupRecipientNprofile,
-}: UseTopupFlowParams) => {
-  const [activeTopup, setActiveTopup] = useAtom(activeTopupAtom);
-  const [topupAmount, setTopupAmount] = useAtom(topupAmountAtom);
-  const [topupNote, setTopupNote] = useAtom(topupNoteAtom);
-  const setTopupInvoiceError = useAtomSet(topupInvoiceErrorAtom);
-  const setTopupInvoiceIsBusy = useAtomSet(topupInvoiceBusyAtom);
-  const setTopupInvoiceQrPayload = useAtomSet(topupInvoiceQrPayloadAtom);
-  const setTopupInvoiceCashuRequest = useAtomSet(topupInvoiceCashuRequestAtom);
-  const topupPaidNavTimerRef = React.useRef<ReturnType<
-    typeof setTimeout
-  > | null>(null);
-
-  React.useEffect(
-    () => () => {
-      if (topupPaidNavTimerRef.current !== null) {
-        clearTimeout(topupPaidNavTimerRef.current);
-      }
-      topupPaidNavTimerRef.current = null;
-    },
-    [],
-  );
-
-  const activeTopupRef = useLatest(activeTopup);
-  const routeKindRef = useLatest(routeKind);
-  const leaveInvoiceRef = useLatest(leaveInvoice);
-  const tRef = useLatest(t);
-
-  /** Quotes already celebrated, so a second signal cannot double-finalize. */
-  const finalizedQuoteIdsRef = React.useRef<Set<string>>(new Set());
-  /** Quotes with a live completion continuation attached. */
-  const watchedQuoteIdsRef = React.useRef<Set<string>>(new Set());
-  /** `mint|amount|note` of the start request currently being applied. */
-  const startedKeyRef = React.useRef<string | null>(null);
-  /** The note typed for each quote; a resumed quote has only its invoice. */
-  const noteByQuoteIdRef = React.useRef<Map<string, string>>(new Map());
-
-  /** Takes the invoice screen down once its topup got paid either way. */
-  const closeActiveTopup = React.useCallback(
-    (quote: TopupQuote) => {
-      const active = activeTopupRef.current;
-      if (active === null || active.quote.quoteId !== quote.quoteId) return;
-      setActiveTopup(null);
-      setTopupAmount("");
-      setTopupNote("");
-      startedKeyRef.current = null;
-      if (routeKindRef.current !== "topupInvoice") return;
-      if (topupPaidNavTimerRef.current !== null) {
-        clearTimeout(topupPaidNavTimerRef.current);
-      }
-      topupPaidNavTimerRef.current = setTimeout(() => {
-        topupPaidNavTimerRef.current = null;
-        // The user may have navigated elsewhere during the celebration delay;
-        // yanking them to the wallet then would stomp their navigation.
-        if (routeKindRef.current !== "topupInvoice") return;
-        leaveInvoiceRef.current();
-      }, 1400);
-    },
-    [
-      activeTopupRef,
-      leaveInvoiceRef,
-      routeKindRef,
-      setActiveTopup,
-      setTopupAmount,
-      setTopupNote,
-    ],
-  );
-
-  const adoptingQuotes = Option.getOrNull(
-    AsyncResult.value(useAtomValue(npubCashAdoptingQuotesAtom)),
-  );
-  const completeTopup = React.useCallback(
-    (quote: TopupQuote, gainedToken: string | null) => {
-      if (finalizedQuoteIdsRef.current.has(quote.quoteId)) return;
-      finalizedQuoteIdsRef.current.add(quote.quoteId);
-      // A lightning-address payment the npub.cash sweep began adopting; the sweep reports it.
-      if (adoptingQuotes?.has(quote.mint, quote.quoteId)) return;
-
-      const invoicePreview = getLightningInvoicePreview(quote.invoice);
-      logPaymentEvent({
-        amount: quote.amount,
-        details: {
-          ...(gainedToken ? { gainedToken } : {}),
-          lightningInvoice: quote.invoice,
-        },
-        direction: "in",
-        method: "lightning_invoice",
-        mint: quote.mint,
-        note:
-          noteByQuoteIdRef.current.get(quote.quoteId) ??
-          invoicePreview?.description ??
-          null,
-        status: "ok",
-        transactionId: transactionIdForQuote(
-          "topup",
-          quote.mint,
-          quote.quoteId,
-        ),
-        unit: "sat",
-      });
-
-      const displayAmount = formatDisplayedAmountParts(quote.amount);
-      showPaidOverlay(
-        t("topupOverlay")
-          .replace(
-            "{amount}",
-            `${displayAmount.approxPrefix}${displayAmount.amountText}`,
-          )
-          .replace("{unit}", displayAmount.unitLabel),
-        { direction: "in", amountSat: quote.amount },
-      );
-      closeActiveTopup(quote);
-    },
-    [
-      adoptingQuotes,
-      closeActiveTopup,
-      formatDisplayedAmountParts,
-      logPaymentEvent,
-      showPaidOverlay,
-      t,
-    ],
-  );
-
-  const failTopup = React.useCallback(
-    (quote: TopupQuote, error: TopupError) => {
-      const active = activeTopupRef.current;
-      const isActive =
-        active !== null && active.quote.quoteId === quote.quoteId;
-      // The poll gave up while offline; the persisted quote stays claimable
-      // and the `online` resume re-attaches it, so the invoice stays up.
-      if (error._tag === "MintUnreachable") return;
-      console.warn("[linky][topup] topup ended without minting", {
-        error: error._tag,
-        mint: quote.mint,
-      });
-      if (!isActive) return;
-      setActiveTopup(null);
-      startedKeyRef.current = null;
-      if (error._tag !== "QuoteExpired") {
-        setTopupInvoiceError(
-          `${t("topupInvoiceFailed")}: ${describeTopupError(error)}`,
-        );
-      }
-    },
-    [activeTopupRef, setActiveTopup, setTopupInvoiceError, t],
-  );
-
-  const completeTopupRef = useLatest(completeTopup);
-  const failTopupRef = useLatest(failTopup);
-
-  const watchTopup = React.useCallback(
-    (handle: CashuTopupHandle) => {
-      const quoteId = handle.quote.quoteId;
-      if (watchedQuoteIdsRef.current.has(quoteId)) return;
-      watchedQuoteIdsRef.current.add(quoteId);
-      void handle.completion
-        .then((result) => {
-          if (Result.isSuccess(result)) {
-            completeTopupRef.current(handle.quote, result.success.tokenText);
-          } else {
-            failTopupRef.current(handle.quote, result.failure);
-          }
-        })
-        .catch(() => {
-          // Runtime shut down mid-flight; the pending record resumes later.
-        })
-        .finally(() => {
-          watchedQuoteIdsRef.current.delete(quoteId);
-        });
-    },
-    [completeTopupRef, failTopupRef],
-  );
-
-  useResumeOnLaunchAndOnline(
-    React.useMemo(() => {
-      if (resumePendingCashuTopups === null) return null;
-      return () => {
-        void resumePendingCashuTopups()
-          .then((handles) => {
-            for (const handle of handles) watchTopup(handle);
-          })
-          .catch((error: unknown) => {
-            console.warn("[linky][topup] resumePending failed", error);
-          });
-      };
-    }, [resumePendingCashuTopups, watchTopup]),
-    subscribeReconnect,
-  );
-
-  React.useEffect(() => {
-    if (routeKind !== "topupInvoice" || startCashuTopup === null) return;
-
-    const amountSat = Number.parseInt(topupAmount.trim(), 10);
-    if (!Number.isFinite(amountSat) || amountSat <= 0) {
-      setTopupInvoiceError(null);
-      setTopupInvoiceIsBusy(false);
-      return;
-    }
-
-    const mint = normalizeMintUrl(defaultMintUrl ?? mainMintUrl);
-    if (!mint) {
-      setTopupInvoiceError(tRef.current("topupInvoiceFailed"));
-      setTopupInvoiceIsBusy(false);
-      return;
-    }
-
-    const note = topupNote.trim() || null;
-    if (
-      activeTopup !== null &&
-      activeTopup.amountSat === amountSat &&
-      activeTopup.mint === mint &&
-      activeTopup.note === note
-    ) {
-      return;
-    }
-
-    // A failed start keeps its key, so retrying takes a changed amount or a
-    // route re-entry — never an effect-rerun loop of fresh quotes.
-    const requestKey = `${mint}|${amountSat}|${note ?? ""}`;
-    if (startedKeyRef.current === requestKey) return;
-    startedKeyRef.current = requestKey;
-    setTopupInvoiceError(null);
-    setTopupInvoiceIsBusy(true);
-
-    void startCashuTopup({
-      amountSat,
-      mint,
-      ...(note ? { description: note } : {}),
-    }).then(
-      (outcome) => {
-        if (Result.isSuccess(outcome)) {
-          if (note)
-            noteByQuoteIdRef.current.set(outcome.success.quote.quoteId, note);
-          watchTopup(outcome.success);
+const actA = T.activeTopupAtom;
+const amtA = T.topupAmountAtom;
+const noteA = T.topupNoteAtom;
+const busyA = T.topupInvoiceBusyAtom;
+const creqA = T.topupInvoiceCashuRequestAtom;
+const errA = T.topupInvoiceErrorAtom;
+const qrA = T.topupInvoiceQrPayloadAtom;
+type Reg = ReturnType<typeof UI.useRegistry>;
+type Adopter = { has: (m: string, q: string) => boolean } | null;
+type Str = string | null;
+type TopupRes = Result.Result<LS.TopupReceipt, LS.TopupError>;
+const errMsg = (e: LS.TopupError) => describeTaggedCashuError(e) ?? e._tag;
+const makeTopupFlow = (
+  reg: Reg,
+  getS: () => UseTopupFlowParams & { adopting: Adopter },
+) => {
+  let navTimer: ReturnType<typeof setTimeout> | null = null;
+  let startedKey: Str = null;
+  const finalized = new Set<string>();
+  const watched = new Set<string>();
+  const notes = new Map<string, string>();
+  const clearDraft = () => (reg.set(amtA, ""), reg.set(noteA, ""));
+  const setDone = (e: Str = null) => (reg.set(errA, e), reg.set(busyA, false));
+  const failTxt = (e?: LS.TopupError) => {
+    const b = getS().t("topupInvoiceFailed");
+    return e ? `${b}: ${errMsg(e)}` : b;
+  };
+  const clearTimer = () =>
+    void (navTimer !== null && clearTimeout(navTimer), (navTimer = null));
+  const close = (q: LS.TopupQuote) => {
+    if (reg.get(actA)?.quote.quoteId !== q.quoteId) return;
+    reg.set(actA, null);
+    clearDraft();
+    startedKey = null;
+    if (getS().routeKind !== "topupInvoice") return;
+    clearTimer();
+    navTimer = setTimeout(() => {
+      navTimer = null;
+      if (getS().routeKind === "topupInvoice") getS().leaveInvoice();
+    }, 1400);
+  };
+  const complete = (q: LS.TopupQuote, gainedToken: Str) => {
+    if (finalized.has(q.quoteId)) return;
+    finalized.add(q.quoteId);
+    const s = getS();
+    if (s.adopting?.has(q.mint, q.quoteId)) return;
+    const desc = LS.getLightningInvoicePreview(q.invoice)?.description;
+    const tok = gainedToken ? { gainedToken } : {};
+    const details = { ...tok, lightningInvoice: q.invoice };
+    const transactionId = transactionIdForQuote("topup", q.mint, q.quoteId);
+    const note = notes.get(q.quoteId) ?? desc ?? null;
+    const b = { amount: q.amount, details, direction: "in" as const };
+    const c = { method: "lightning_invoice" as const, mint: q.mint, note };
+    s.logPaymentEvent({ ...b, ...c, status: "ok", transactionId, unit: "sat" });
+    UI.showPaid(s, q.amount, "topupOverlay", { dir: "in" });
+    close(q);
+  };
+  const fail = (q: LS.TopupQuote, e: LS.TopupError) => {
+    if (e._tag === "MintUnreachable") return;
+    const info = { error: e._tag, mint: q.mint };
+    console.warn("[linky][topup] topup ended without minting", info);
+    if (reg.get(actA)?.quote.quoteId !== q.quoteId) return;
+    reg.set(actA, null);
+    startedKey = null;
+    if (e._tag !== "QuoteExpired") reg.set(errA, failTxt(e));
+  };
+  const watch = (h: Cmds.CashuTopupHandle) => {
+    const { quoteId } = h.quote;
+    if (watched.has(quoteId)) return;
+    watched.add(quoteId);
+    const ok = (r: TopupRes) =>
+      Result.isSuccess(r)
+        ? complete(h.quote, r.success.tokenText)
+        : fail(h.quote, r.failure);
+    const p = h.completion.then(ok).catch(() => {});
+    void p.finally(() => watched.delete(quoteId));
+  };
+  return {
+    clearDraft,
+    clearTimer,
+    close,
+    setDone,
+    watch,
+    resetKey: () => (startedKey = null),
+    startInvoice: async (mint: string, amountSat: number, note: Str) => {
+      const key = `${mint}|${amountSat}|${note ?? ""}`;
+      const start = getS().startCashuTopup;
+      if (startedKey === key || !start) return;
+      startedKey = key;
+      reg.set(errA, null);
+      reg.set(busyA, true);
+      try {
+        const desc = note ? { description: note } : {};
+        const out = await start({ amountSat, mint, ...desc });
+        if (Result.isSuccess(out)) {
+          if (note) notes.set(out.success.quote.quoteId, note);
+          watch(out.success);
         }
-        // A newer request supersedes this one; the quote stays watched.
-        if (startedKeyRef.current !== requestKey) return;
-        if (Result.isSuccess(outcome)) {
-          setActiveTopup({
-            amountSat,
-            mint,
-            note,
-            quote: outcome.success.quote,
-            requestId: PaymentRequestId.make(makeLocalId()),
-          });
-        } else {
-          setTopupInvoiceError(
-            `${tRef.current("topupInvoiceFailed")}: ${describeTopupError(outcome.failure)}`,
-          );
-        }
-        setTopupInvoiceIsBusy(false);
-      },
-      (error: unknown) => {
-        if (startedKeyRef.current !== requestKey) return;
-        console.warn("[linky][topup] topup start failed", error);
-        setTopupInvoiceError(tRef.current("topupInvoiceFailed"));
-        setTopupInvoiceIsBusy(false);
-      },
-    );
-  }, [
-    activeTopup,
-    defaultMintUrl,
-    mainMintUrl,
-    routeKind,
-    setActiveTopup,
-    setTopupInvoiceError,
-    setTopupInvoiceIsBusy,
-    startCashuTopup,
-    tRef,
-    topupAmount,
-    topupNote,
-    watchTopup,
-  ]);
-
-  React.useEffect(() => {
-    if (routeKind !== "topupInvoice" || activeTopup === null) {
-      setTopupInvoiceQrPayload(null);
-      setTopupInvoiceCashuRequest(null);
-      return;
-    }
-
-    const invoice: string = activeTopup.quote.invoice;
-    const cashuRequest = topupRecipientNprofile
-      ? buildCashuPaymentRequestMessage({
-          amount: activeTopup.amountSat,
-          description: activeTopup.note,
-          mintUrls: [activeTopup.mint, ...requestMintUrls],
-          recipientNprofile: topupRecipientNprofile,
-          requestId: activeTopup.requestId,
-        })
-      : null;
-    const payload = cashuRequest
-      ? (buildBip321PaymentUri({ creq: cashuRequest, lightning: invoice }) ??
-        invoice)
-      : invoice;
-    setTopupInvoiceCashuRequest(cashuRequest);
-    setTopupInvoiceQrPayload(payload);
-  }, [
-    activeTopup,
-    requestMintUrls,
-    routeKind,
-    setTopupInvoiceCashuRequest,
-    setTopupInvoiceQrPayload,
-    topupRecipientNprofile,
-  ]);
-
-  React.useEffect(() => {
-    if (routeKind === "topupInvoice") return;
-    startedKeyRef.current = null;
-    setTopupInvoiceError(null);
-    setTopupInvoiceIsBusy(false);
-    if (routeKind !== "topup" && activeTopupRef.current === null) {
-      setTopupAmount("");
-      setTopupNote("");
-    }
-  }, [
-    activeTopupRef,
-    routeKind,
-    setTopupAmount,
-    setTopupInvoiceError,
-    setTopupInvoiceIsBusy,
-    setTopupNote,
-  ]);
-
-  // The QR's cashu request is paid once payloads naming its request id
-  // brought in its amount; the receive already celebrated it, and the unpaid
-  // quote is retired later by linkshu on the mint's own answer.
-  React.useEffect(() => {
-    if (activeTopup === null) return;
-    if (
-      !isRequestPaidInFull(
-        receivedSatByRequestId,
-        activeTopup.requestId,
-        activeTopup.amountSat,
-      )
-    ) {
-      return;
-    }
-    reportAppLog({
-      tag: "topup.paidByCashuRequest",
-      summary: "A cashu payment of the topup QR's request arrived",
-      links: {
-        paymentRequest: activeTopup.requestId,
-        quote: activeTopup.quote.quoteId,
-      },
-      payload: null,
-    });
-    closeActiveTopup(activeTopup.quote);
-  }, [activeTopup, closeActiveTopup, receivedSatByRequestId]);
-
-  /**
-   * Starts a topup that never touches the invoice-page state — for flows
-   * that hand the invoice elsewhere (LNURL withdraw). Completion still shows
-   * the paid overlay and logs the payment event.
-   */
-  const startBackgroundTopup = React.useCallback(
-    async (args: {
-      amountSat: number;
-      mint: string;
-    }): Promise<Result.Result<TopupQuote, string>> => {
-      if (startCashuTopup === null) {
-        return Result.fail(t("topupInvoiceFailed"));
+        if (startedKey !== key) return;
+        if (Result.isFailure(out)) return setDone(failTxt(out.failure));
+        const requestId = PR.PaymentRequestId.make(makeLocalId());
+        const { quote } = out.success;
+        reg.set(actA, { amountSat, mint, note, quote, requestId });
+        reg.set(busyA, false);
+      } catch (e) {
+        if (startedKey !== key) return;
+        console.warn("[linky][topup] topup start failed", e);
+        setDone(failTxt());
       }
-      const outcome = await startCashuTopup(args);
-      if (Result.isFailure(outcome)) {
-        return Result.fail(describeTopupError(outcome.failure));
-      }
-      watchTopup(outcome.success);
-      return Result.succeed(outcome.success.quote);
     },
-    [startCashuTopup, t, watchTopup],
-  );
-
-  return { startBackgroundTopup };
+    startBackgroundTopup: async (args: { amountSat: number; mint: string }) => {
+      const start = getS().startCashuTopup;
+      if (!start) return Result.fail(failTxt());
+      const out = await start(args);
+      if (Result.isFailure(out)) return Result.fail(errMsg(out.failure));
+      watch(out.success);
+      return Result.succeed(out.success.quote);
+    },
+  };
 };
-
-/** The topup screens' view of the flow `useTopupFlow` runs. */
+const logResErr = (e: unknown) =>
+  console.warn("[linky][topup] resumePending failed", e);
+export const useTopupFlow = (p: UseTopupFlowParams) => {
+  const reg = UI.useRegistry();
+  const active = useAtomValue(actA);
+  const amount = useAtomValue(amtA);
+  const noteRaw = useAtomValue(noteA);
+  const adopting = UI.useAsyncAtom(npubCashAdoptingQuotesAtom);
+  const latest = useLatest({ ...p, adopting });
+  const flow = useMemo(
+    () => makeTopupFlow(reg, () => latest.current),
+    [latest, reg],
+  );
+  useEffect(() => flow.clearTimer, [flow]);
+  const { defaultMintUrl: dm, mainMintUrl: mm, routeKind: rk } = p;
+  const { requestMintUrls: rm, resumePendingCashuTopups: res } = p;
+  const { receivedSatByRequestId: recv, startCashuTopup: start } = p;
+  const np = p.topupRecipientNprofile;
+  const onResume = useMemo(() => {
+    if (!res) return null;
+    return () => void res().then((hs) => hs.forEach(flow.watch), logResErr);
+  }, [flow, res]);
+  Resume.useResumeOnLaunchAndOnline(onResume, p.subscribeReconnect);
+  useEffect(() => {
+    if (rk !== "topupInvoice" || !start) return;
+    const amt = Number.parseInt(amount.trim(), 10);
+    if (!Number.isFinite(amt) || amt <= 0) return void flow.setDone(null);
+    const mint = normalizeMintUrl(dm ?? mm);
+    if (!mint) return void flow.setDone(latest.current.t("topupInvoiceFailed"));
+    const note = noteRaw.trim() || null;
+    const same =
+      active?.amountSat === amt && active.mint === mint && active.note === note;
+    if (!same) void flow.startInvoice(mint, amt, note);
+  }, [active, amount, dm, flow, latest, mm, noteRaw, rk, start]);
+  useEffect(() => {
+    if (rk !== "topupInvoice" || !active)
+      return void (reg.set(qrA, null), reg.set(creqA, null));
+    const { amountSat: a, mint, note: description, quote, requestId } = active;
+    const args = { amount: a, description, mintUrls: [mint, ...rm] };
+    const reqArgs = np ? { ...args, recipientNprofile: np, requestId } : null;
+    const creq = reqArgs ? buildReq(reqArgs) : null;
+    reg.set(creqA, creq);
+    const inv = quote.invoice;
+    const uri = creq && PR.buildBip321PaymentUri({ creq, lightning: inv });
+    reg.set(qrA, uri || inv);
+  }, [active, np, reg, rk, rm]);
+  useEffect(() => {
+    if (rk === "topupInvoice") return;
+    flow.resetKey();
+    flow.setDone(null);
+    if (rk !== "topup" && !reg.get(actA)) flow.clearDraft();
+  }, [flow, reg, rk]);
+  useEffect(() => {
+    if (!active) return;
+    const { amountSat, quote, requestId } = active;
+    if (!PRS.isRequestPaidInFull(recv, requestId, amountSat)) return;
+    const links = { paymentRequest: requestId, quote: quote.quoteId };
+    const summary = "A cashu payment of the topup QR's request arrived";
+    const tag = "topup.paidByCashuRequest";
+    reportAppLog({ tag, summary, links, payload: null });
+    flow.close(quote);
+  }, [active, flow, recv]);
+  return { startBackgroundTopup: flow.startBackgroundTopup };
+};
 export const useTopupInvoice = () => {
-  const [topupAmount, setTopupAmount] = useAtom(topupAmountAtom);
-  const [topupNote, setTopupNote] = useAtom(topupNoteAtom);
-  const activeTopup = useAtomValue(activeTopupAtom);
-  const topupInvoiceCashuRequest = useAtomValue(topupInvoiceCashuRequestAtom);
-  const topupInvoiceError = useAtomValue(topupInvoiceErrorAtom);
-  const topupInvoiceIsBusy = useAtomValue(topupInvoiceBusyAtom);
-  const topupInvoiceQrPayload = useAtomValue(topupInvoiceQrPayloadAtom);
+  const [topupAmount, setTopupAmount] = useAtom(amtA);
+  const [topupNote, setTopupNote] = useAtom(noteA);
+  const active = useAtomValue(actA);
   return {
     setTopupAmount,
     setTopupNote,
     topupAmount,
     topupNote,
-    topupInvoice: activeTopup?.quote.invoice ?? null,
-    topupInvoiceCashuRequest,
-    topupInvoiceError,
-    topupInvoiceIsBusy,
-    topupInvoiceQrPayload,
-    topupMintUrl: activeTopup?.mint ?? null,
+    topupInvoice: active?.quote.invoice ?? null,
+    topupInvoiceCashuRequest: useAtomValue(creqA),
+    topupInvoiceError: useAtomValue(errA),
+    topupInvoiceIsBusy: useAtomValue(busyA),
+    topupInvoiceQrPayload: useAtomValue(qrA),
+    topupMintUrl: active?.mint ?? null,
   };
 };

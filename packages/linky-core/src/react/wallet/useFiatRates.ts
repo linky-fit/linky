@@ -1,79 +1,34 @@
-import { useAtomValue, useAtomSet } from "@linky-fit/linkstr-react";
-import React from "react";
-import {
-  FIAT_RATES_CACHE_STORAGE_KEY,
-  FIAT_RATES_TTL_MS,
-} from "../../utils/constants";
-import type { FiatRates } from "../../utils/displayAmounts";
+import * as LS from "@linky-fit/linkshu";
+import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
+import { useEffect } from "react";
 import type { KeyValuePort } from "../../platform/ports";
-import {
-  decodeFiatRates,
-  isFiatRatesStale,
-  fetchFiatRates,
-} from "@linky-fit/linkshu";
 import { fiatRatesAtom } from "../../state/shell/displayPrefs";
+import * as C from "../../utils/constants";
 
-/** Where the rates are cached between launches. */
-export type FiatRatesCache = Pick<KeyValuePort, "getItem" | "setItem">;
-
-export const useFiatRates = (): FiatRates | null => useAtomValue(fiatRatesAtom);
-
-/**
- * Refreshes the cached fiat rates once they are stale, while startup network
- * work may run; the app shell runs it once.
- */
-export const useFiatRatesSync = (
-  canRunNetworkWork: boolean,
-  cache: FiatRatesCache,
-): void => {
-  const setFiatRates = useAtomSet(fiatRatesAtom);
-
-  React.useEffect(() => {
-    const readCachedFiatRates = () =>
-      decodeFiatRates(cache.getItem(FIAT_RATES_CACHE_STORAGE_KEY));
-
-    let cancelled = false;
-    let activeController: AbortController | null = null;
-
-    const cached = readCachedFiatRates();
-    setFiatRates(cached);
-
-    if (!canRunNetworkWork) {
-      return () => {
-        cancelled = true;
-        activeController?.abort();
-      };
-    }
-
-    const syncRates = async () => {
-      const cached = readCachedFiatRates();
-      if (!cancelled) setFiatRates(cached);
-      if (!isFiatRatesStale(cached)) return;
-
-      const controller = new AbortController();
-      activeController = controller;
-
-      try {
-        const next = await fetchFiatRates(controller.signal);
-        if (!next || cancelled) return;
-        cache.setItem(FIAT_RATES_CACHE_STORAGE_KEY, JSON.stringify(next));
-        setFiatRates(next);
-      } catch {
-        // ignore rate fetch errors and keep the last cached value
-      } finally {
-        if (activeController === controller) activeController = null;
-      }
+const KEY = C.FIAT_RATES_CACHE_STORAGE_KEY;
+type KV = Pick<KeyValuePort, "getItem" | "setItem">;
+export const useFiatRates = () => useAtomValue(fiatRatesAtom);
+export const useFiatRatesSync = (canRunNetworkWork: boolean, cache: KV) => {
+  const set = useAtomSet(fiatRatesAtom);
+  useEffect(() => {
+    const read = () => LS.decodeFiatRates(cache.getItem(KEY));
+    set(read());
+    if (!canRunNetworkWork) return;
+    const ac = new AbortController();
+    const sync = async () => {
+      const cached = read();
+      set(cached);
+      if (!LS.isFiatRatesStale(cached)) return;
+      const next = await LS.fetchFiatRates(ac.signal).catch(() => null);
+      if (!next || ac.signal.aborted) return;
+      cache.setItem(KEY, JSON.stringify(next));
+      set(next);
     };
-
-    void syncRates();
-    const intervalId = setInterval(() => {
-      void syncRates();
-    }, FIAT_RATES_TTL_MS);
-
+    void sync();
+    const id = setInterval(() => void sync(), C.FIAT_RATES_TTL_MS);
     return () => {
-      cancelled = true;
-      if (activeController) activeController.abort();
-      clearInterval(intervalId);
+      ac.abort();
+      clearInterval(id);
     };
-  }, [cache, canRunNetworkWork, setFiatRates]);
+  }, [cache, canRunNetworkWork, set]);
 };

@@ -1,72 +1,19 @@
-import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
+import { useAtom, useAtomValue as useV } from "@linky-fit/linkstr-react";
 import { Effect } from "effect";
-import React from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import type { Translate } from "../../i18n/index";
 import { runWrite } from "../../lib/storeWrite";
-import { useSettingsRepository } from "../useLinksync";
-import {
-  contactsOnboardingHasSupportedAtom,
-  hasContactGroupsAtom,
-  hasLinkyNameAtom,
-  hasListingsAtom,
-  hasProxyPaymentSetupAtom,
-} from "../../state/contacts/onboarding";
-import {
-  contactsOnboardingCelebratingAtom,
-  contactsOnboardingDismissedAtom,
-} from "../../state/shell/guide";
+import * as O from "../../state/contacts/onboarding";
+import * as G from "../../state/shell/guide";
 import type { ContactsGuideKey } from "../../types/appTypes";
+import { useExclusiveRun } from "../helpers";
+import { useSettingsRepository } from "../useLinksync";
 
-/** The beacon as the onboarding reads it; an app without one passes both false. */
 export interface OnboardingBeacon {
   readonly enabled: boolean;
-  /** A beacon can run here (native shell). */
   readonly supported: boolean;
 }
-
-interface UseContactsOnboardingProgressParams {
-  beacon: OnboardingBeacon;
-  cashuBalance: number;
-  contactsCount: number;
-  contactsOnboardingDismissedSynced: boolean;
-  contactsOnboardingHasBackedUpKeys: boolean;
-  contactsOnboardingHasPaid: boolean;
-  contactsOnboardingHasSentMessage: boolean;
-  persistContactsOnboardingDismissed: () => void;
-  routeKind: string;
-  stopContactsGuide: () => void;
-  t: Translate;
-}
-
-export interface ContactsOnboardingTask {
-  done: boolean;
-  key: ContactsGuideKey;
-  label: string;
-}
-
-export interface ContactsOnboardingTasksSummary {
-  done: number;
-  percent: number;
-  tasks: readonly ContactsOnboardingTask[];
-  total: number;
-}
-
-/** The onboarding tasks that are not a tutorial step of their own: read from atoms and the beacon. */
-export interface ContactsOnboardingExtras {
-  beaconEnabled: boolean;
-  /** The beacon task is listed only where a beacon can run (native shell). */
-  beaconSupported: boolean;
-  hasContactGroups: boolean;
-  /** The user owns a name@linky.fit lightning address. */
-  hasLinkyName: boolean;
-  /** The user has a listing of their own. */
-  hasListings: boolean;
-  hasProxyPaymentSetup: boolean;
-  /** The user supported Linky from this device, once or regularly. */
-  hasSupportedLinky: boolean;
-}
-
-interface ContactsOnboardingProgressInput extends ContactsOnboardingExtras {
+interface Flags {
   cashuBalance: number;
   contactsCount: number;
   contactsOnboardingHasBackedUpKeys: boolean;
@@ -74,269 +21,99 @@ interface ContactsOnboardingProgressInput extends ContactsOnboardingExtras {
   contactsOnboardingHasSentMessage: boolean;
   t: Translate;
 }
-
-export const useContactsOnboardingExtras = ({
-  enabled: beaconEnabled,
-  supported: beaconSupported,
-}: OnboardingBeacon): ContactsOnboardingExtras => {
-  const hasContactGroups = useAtomValue(hasContactGroupsAtom);
-  const hasLinkyName = useAtomValue(hasLinkyNameAtom);
-  const hasListings = useAtomValue(hasListingsAtom);
-  const hasProxyPaymentSetup = useAtomValue(hasProxyPaymentSetupAtom);
-  const hasSupportedLinky = useAtomValue(contactsOnboardingHasSupportedAtom);
-  return React.useMemo(
+type Extras = ReturnType<typeof useContactsOnboardingExtras>;
+type Row = readonly [ContactsGuideKey, Parameters<Translate>[0], boolean];
+export const useContactsOnboardingExtras = (b: OnboardingBeacon) => {
+  const [e, s] = [b.enabled, b.supported];
+  const g = useV(O.hasContactGroupsAtom);
+  const n = useV(O.hasLinkyNameAtom);
+  const l = useV(O.hasListingsAtom);
+  const p = useV(O.hasProxyPaymentSetupAtom);
+  const u = useV(O.contactsOnboardingHasSupportedAtom);
+  return useMemo(
     () => ({
-      beaconEnabled,
-      beaconSupported,
-      hasContactGroups,
-      hasLinkyName,
-      hasListings,
-      hasProxyPaymentSetup,
-      hasSupportedLinky,
+      beaconEnabled: e,
+      beaconSupported: s,
+      hasContactGroups: g,
+      hasLinkyName: n,
+      hasListings: l,
+      hasProxyPaymentSetup: p,
+      hasSupportedLinky: u,
     }),
-    [
-      beaconEnabled,
-      beaconSupported,
-      hasContactGroups,
-      hasLinkyName,
-      hasListings,
-      hasProxyPaymentSetup,
-      hasSupportedLinky,
-    ],
+    [e, s, g, n, l, p, u],
   );
 };
-
-export const contactsOnboardingTasksOf = ({
-  beaconEnabled,
-  beaconSupported,
-  cashuBalance,
-  contactsCount,
-  contactsOnboardingHasBackedUpKeys,
-  contactsOnboardingHasPaid,
-  contactsOnboardingHasSentMessage,
-  hasContactGroups,
-  hasLinkyName,
-  hasListings,
-  hasProxyPaymentSetup,
-  hasSupportedLinky,
-  t,
-}: ContactsOnboardingProgressInput): ContactsOnboardingTasksSummary => {
-  const tasks: ContactsOnboardingTask[] = [
-    {
-      key: "add_contact",
-      label: t("contactsOnboardingTaskAddContact"),
-      done: contactsCount > 0,
-    },
-    {
-      key: "message",
-      label: t("contactsOnboardingTaskMessage"),
-      done: contactsOnboardingHasSentMessage,
-    },
-    {
-      key: "topup",
-      label: t("contactsOnboardingTaskTopup"),
-      done: cashuBalance > 0,
-    },
-    {
-      key: "backup_keys",
-      label: t("contactsOnboardingTaskBackupKeys"),
-      done: contactsOnboardingHasBackedUpKeys,
-    },
-    {
-      key: "pay",
-      label: t("contactsOnboardingTaskPay"),
-      done: contactsOnboardingHasPaid,
-    },
-    {
-      key: "linky_name",
-      label: t("contactsOnboardingTaskLinkyName"),
-      done: hasLinkyName,
-    },
-    {
-      key: "groups",
-      label: t("contactsOnboardingTaskGroups"),
-      done: hasContactGroups,
-    },
-    {
-      key: "proxy_payment",
-      label: t("contactsOnboardingTaskProxyPayment"),
-      done: hasProxyPaymentSetup,
-    },
-    {
-      key: "listings",
-      label: t("contactsOnboardingTaskListings"),
-      done: hasListings,
-    },
-    ...(beaconSupported
-      ? [
-          {
-            key: "beacon" as const,
-            label: t("contactsOnboardingTaskBeacon"),
-            done: beaconEnabled,
-          },
-        ]
-      : []),
-    {
-      key: "support",
-      label: t("contactsOnboardingTaskSupport"),
-      done: hasSupportedLinky,
-    },
+export const contactsOnboardingTasksOf = (i: Extras & Flags) => {
+  const m = i.contactsOnboardingHasSentMessage;
+  const k = i.contactsOnboardingHasBackedUpKeys;
+  const rows: Row[] = [
+    ["add_contact", "contactsOnboardingTaskAddContact", i.contactsCount > 0],
+    ["message", "contactsOnboardingTaskMessage", m],
+    ["topup", "contactsOnboardingTaskTopup", i.cashuBalance > 0],
+    ["backup_keys", "contactsOnboardingTaskBackupKeys", k],
+    ["pay", "contactsOnboardingTaskPay", i.contactsOnboardingHasPaid],
+    ["linky_name", "contactsOnboardingTaskLinkyName", i.hasLinkyName],
+    ["groups", "contactsOnboardingTaskGroups", i.hasContactGroups],
+    [
+      "proxy_payment",
+      "contactsOnboardingTaskProxyPayment",
+      i.hasProxyPaymentSetup,
+    ],
+    ["listings", "contactsOnboardingTaskListings", i.hasListings],
+    ["support", "contactsOnboardingTaskSupport", i.hasSupportedLinky],
   ];
-
-  const done = tasks.reduce((sum, task) => sum + (task.done ? 1 : 0), 0);
-  const total = tasks.length;
-  const percent = total > 0 ? Math.round((done / total) * 100) : 0;
+  if (i.beaconSupported)
+    rows.splice(9, 0, [
+      "beacon",
+      "contactsOnboardingTaskBeacon",
+      i.beaconEnabled,
+    ]);
+  const tasks = rows.map(([key, id, done]) => ({ key, label: i.t(id), done }));
+  const [done, total] = [tasks.filter((x) => x.done).length, tasks.length];
+  const percent = total ? Math.round((done / total) * 100) : 0;
   return { tasks, done, total, percent };
 };
-
-/** Mirrors a dismissal into the synced setting, so the user's other devices hide the checklist too. */
 export const usePersistContactsOnboardingDismissed = () => {
-  const settingsRepository = useSettingsRepository();
-  const inFlightRef = React.useRef(false);
-  return React.useCallback(() => {
-    if (inFlightRef.current) return;
-    inFlightRef.current = true;
-    void runWrite(
-      Effect.flatMap(settingsRepository.get("onboardingTutorial"), (stored) =>
-        stored === "dismissed"
-          ? Effect.void
-          : settingsRepository.set("onboardingTutorial", "dismissed"),
-      ),
-    ).finally(() => {
-      inFlightRef.current = false;
-    });
-  }, [settingsRepository]);
+  const [r, run] = [useSettingsRepository(), useExclusiveRun()];
+  return useCallback(() => {
+    const [k, d] = ["onboardingTutorial", "dismissed"] as const;
+    const ef = Effect.flatMap(r.get(k), (v) =>
+      v === d ? Effect.void : r.set(k, d),
+    );
+    void run(() => runWrite(ef).then(() => {}));
+  }, [r, run]);
 };
-
-/**
- * Takes over a dismissal synced from another device, mirrors a local one
- * into the synced setting and closes the checklist once every task is done.
- * Mounted once by the shell.
- */
-export const useContactsOnboardingProgress = ({
-  beacon,
-  cashuBalance,
-  contactsCount,
-  contactsOnboardingDismissedSynced,
-  contactsOnboardingHasBackedUpKeys,
-  contactsOnboardingHasPaid,
-  contactsOnboardingHasSentMessage,
-  persistContactsOnboardingDismissed,
-  routeKind,
-  stopContactsGuide,
-  t,
-}: UseContactsOnboardingProgressParams) => {
-  const [contactsOnboardingDismissed, setContactsOnboardingDismissed] = useAtom(
-    contactsOnboardingDismissedAtom,
+export const useContactsOnboardingProgress = (
+  p: Flags & {
+    beacon: OnboardingBeacon;
+    contactsOnboardingDismissedSynced: boolean;
+    persistContactsOnboardingDismissed: () => void;
+    routeKind: string;
+    stopContactsGuide: () => void;
+  },
+): void => {
+  const [off, setOff] = useAtom(G.contactsOnboardingDismissedAtom);
+  const [cel, setCel] = useAtom(G.contactsOnboardingCelebratingAtom);
+  const ex = useContactsOnboardingExtras(p.beacon);
+  const tasks = contactsOnboardingTasksOf({ ...ex, ...p });
+  const show = !off && p.routeKind === "contacts";
+  const synced = p.contactsOnboardingDismissedSynced;
+  const persist = p.persistContactsOnboardingDismissed;
+  const stop = p.stopContactsGuide;
+  useEffect(
+    () => (synced ? (setOff(true), stop()) : undefined),
+    [synced, stop, setOff],
   );
-  const [contactsOnboardingCelebrating, setContactsOnboardingCelebrating] =
-    useAtom(contactsOnboardingCelebratingAtom);
-  const {
-    beaconEnabled,
-    beaconSupported,
-    hasContactGroups,
-    hasLinkyName,
-    hasListings,
-    hasProxyPaymentSetup,
-    hasSupportedLinky,
-  } = useContactsOnboardingExtras(beacon);
-
-  const contactsOnboardingTasks = React.useMemo(
-    () =>
-      contactsOnboardingTasksOf({
-        beaconEnabled,
-        beaconSupported,
-        cashuBalance,
-        contactsCount,
-        contactsOnboardingHasBackedUpKeys,
-        contactsOnboardingHasPaid,
-        contactsOnboardingHasSentMessage,
-        hasContactGroups,
-        hasLinkyName,
-        hasListings,
-        hasProxyPaymentSetup,
-        hasSupportedLinky,
-        t,
-      }),
-    [
-      beaconEnabled,
-      beaconSupported,
-      cashuBalance,
-      contactsCount,
-      contactsOnboardingHasBackedUpKeys,
-      contactsOnboardingHasPaid,
-      contactsOnboardingHasSentMessage,
-      hasContactGroups,
-      hasLinkyName,
-      hasListings,
-      hasProxyPaymentSetup,
-      hasSupportedLinky,
-      t,
-    ],
-  );
-
-  const showContactsOnboarding =
-    !contactsOnboardingDismissed && routeKind === "contacts";
-
-  React.useEffect(() => {
-    if (!contactsOnboardingDismissedSynced) return;
-    setContactsOnboardingDismissed(true);
-    stopContactsGuide();
-  }, [
-    contactsOnboardingDismissedSynced,
-    stopContactsGuide,
-    setContactsOnboardingDismissed,
-  ]);
-
-  React.useEffect(() => {
-    if (!contactsOnboardingDismissed) return;
-    persistContactsOnboardingDismissed();
-  }, [contactsOnboardingDismissed, persistContactsOnboardingDismissed]);
-
-  const dismissContactsOnboarding = React.useCallback(() => {
-    setContactsOnboardingDismissed(true);
-    persistContactsOnboardingDismissed();
-    stopContactsGuide();
-  }, [
-    persistContactsOnboardingDismissed,
-    stopContactsGuide,
-    setContactsOnboardingDismissed,
-  ]);
-
-  React.useEffect(() => {
-    if (contactsOnboardingDismissed) return;
-    if (!showContactsOnboarding) return;
-    if (contactsOnboardingCelebrating) return;
-
-    const total = contactsOnboardingTasks.total;
-    if (!total) return;
-    if (contactsOnboardingTasks.done !== total) return;
-
-    setContactsOnboardingCelebrating(true);
-    stopContactsGuide();
-    const timeoutId = setTimeout(() => {
-      dismissContactsOnboarding();
-      setContactsOnboardingCelebrating(false);
-    }, 1400);
-
-    return () => {
-      clearTimeout(timeoutId);
-    };
-  }, [
-    contactsOnboardingCelebrating,
-    contactsOnboardingDismissed,
-    contactsOnboardingTasks.done,
-    contactsOnboardingTasks.total,
-    dismissContactsOnboarding,
-    showContactsOnboarding,
-    stopContactsGuide,
-    setContactsOnboardingCelebrating,
-  ]);
-
-  return {
-    contactsOnboardingCelebrating,
-    contactsOnboardingTasks,
-    dismissContactsOnboarding,
-    showContactsOnboarding,
-  };
+  useEffect(() => (off ? persist() : undefined), [off, persist]);
+  const allDone = tasks.total > 0 && tasks.done === tasks.total;
+  useEffect(() => {
+    if (off || !show || cel || !allDone) return;
+    setCel(true);
+    stop();
+    const id = setTimeout(
+      () => (setOff(true), persist(), stop(), setCel(false)),
+      1400,
+    );
+    return () => clearTimeout(id);
+  }, [allDone, cel, off, persist, setCel, setOff, show, stop]);
 };

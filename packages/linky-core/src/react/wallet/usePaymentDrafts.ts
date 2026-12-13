@@ -1,58 +1,38 @@
-import type { ContactId } from "@linky-fit/linksync";
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
-import React from "react";
-import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
+import type { ContactId } from "@linky-fit/linksync";
+import { useMemo, type SetStateAction } from "react";
+import { contactPictureUrl as picUrl } from "../../lib/derivedProfile";
 import { contactsAtom } from "../../state/contacts/readModel";
 import { lnAddressPayAtom } from "../../state/wallet/contactPay";
+import { normalizeNpubIdentifier as normNpub } from "../../utils/nostrNpub";
 import { useNostrPictureByNpub } from "../contacts/useProfileCache";
-import { contactPictureUrl } from "../../lib/derivedProfile";
 
-/** The lightning address pay screen's amount and note, with `useState`-style setters. */
 export const useLnAddressPayDraft = () => {
-  const [draft, setDraft] = useAtom(lnAddressPayAtom);
-  const setters = React.useMemo(
+  const [d, set] = useAtom(lnAddressPayAtom);
+  const setters = useMemo(
     () => ({
-      setLnAddressPayAmount: (action: React.SetStateAction<string>) =>
-        setDraft((current) => ({
-          ...current,
-          amount:
-            typeof action === "function" ? action(current.amount) : action,
+      setLnAddressPayAmount: (a: SetStateAction<string>) =>
+        set((c) => ({
+          ...c,
+          amount: typeof a === "function" ? a(c.amount) : a,
         })),
-      setLnAddressPayNote: (note: string) =>
-        setDraft((current) => ({ ...current, note })),
+      setLnAddressPayNote: (note: string) => set((c) => ({ ...c, note })),
       setLnAddressPayContactId: (contactId: ContactId | null) =>
-        setDraft((current) => ({ ...current, contactId })),
-      setLnAddressPay: (pay: {
-        amount: string;
-        note: string;
-        contactId: ContactId;
-      }) => setDraft(pay),
+        set((c) => ({ ...c, contactId })),
+      setLnAddressPay: set,
     }),
-    [setDraft],
+    [set],
   );
-  return {
-    lnAddressPayAmount: draft.amount,
-    lnAddressPayContactId: draft.contactId,
-    lnAddressPayNote: draft.note,
-    ...setters,
-  };
+  return { lnAddressPayAmount: d.amount, lnAddressPayNote: d.note, ...setters };
 };
-
-// Only a contact the user chose to pay; a lightning address never identifies one.
-export const useKnownLnAddressPayContact = (routeKind: string) => {
-  const contactId = useAtomValue(lnAddressPayAtom, (draft) => draft.contactId);
-  const contacts = useAtomValue(contactsAtom);
-  const nostrPictureByNpub = useNostrPictureByNpub();
-  const knownLnAddressPayContact = React.useMemo(
-    () =>
-      routeKind === "lnAddressPay" && contactId
-        ? (contacts.find((contact) => contact.id === contactId) ?? null)
-        : null,
-    [contactId, contacts, routeKind],
-  );
-  const knownLnAddressPayContactPictureUrl = React.useMemo(() => {
-    const npub = normalizeNpubIdentifier(knownLnAddressPayContact?.npub ?? "");
-    return contactPictureUrl(npub, nostrPictureByNpub);
-  }, [knownLnAddressPayContact, nostrPictureByNpub]);
-  return { knownLnAddressPayContact, knownLnAddressPayContactPictureUrl };
+export const useKnownLnAddressPayContact = (route: string) => {
+  const id = useAtomValue(lnAddressPayAtom, (d) => d.contactId);
+  const cs = useAtomValue(contactsAtom);
+  const pics = useNostrPictureByNpub();
+  const hit = id ? (cs.find((x) => x.id === id) ?? null) : null;
+  const c = route === "lnAddressPay" ? hit : null;
+  return {
+    knownLnAddressPayContact: c,
+    knownLnAddressPayContactPictureUrl: picUrl(normNpub(c?.npub ?? ""), pics),
+  };
 };

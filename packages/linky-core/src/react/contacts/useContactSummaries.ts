@@ -1,7 +1,7 @@
-import React from "react";
+import { useMemo } from "react";
 import { isDeletedContact } from "../../utils/contactName";
 import { formatShortNpub } from "../../utils/formatting";
-import { asNonEmptyString } from "../../utils/validation";
+import { asNonEmptyString as str } from "../../utils/validation";
 import { useContactRows } from "../useLinksync";
 
 export interface ContactSummary {
@@ -11,31 +11,24 @@ export interface ContactSummary {
   name: string | null;
   npub: string | null;
 }
-
-/** Saved contacts by id, deleted ones included so what they were paid still has a name. */
 export const useContactSummaries = (): Map<string, ContactSummary> => {
   const rows = useContactRows();
-  return React.useMemo(() => {
-    const byId = new Map<string, ContactSummary>();
-    for (const row of rows) {
-      const id = asNonEmptyString(row.id);
-      if (!id || byId.has(id)) continue;
-      byId.set(id, {
-        deleted: isDeletedContact(row),
-        id,
-        lnAddress: asNonEmptyString(row.lnAddress),
-        name: asNonEmptyString(row.name),
-        npub: asNonEmptyString(row.npub),
-      });
+  return useMemo(() => {
+    const m = new Map<string, ContactSummary>();
+    for (const r of rows) {
+      const id = str(r.id);
+      if (!id || m.has(id)) continue;
+      const [lnAddress, name, npub] = [
+        str(r.lnAddress),
+        str(r.name),
+        str(r.npub),
+      ];
+      m.set(id, { deleted: isDeletedContact(r), id, lnAddress, name, npub });
     }
-    return byId;
+    return m;
   }, [rows]);
 };
-
-export const isPayableContact = (contact: ContactSummary): boolean =>
-  !contact.deleted && (contact.npub !== null || contact.lnAddress !== null);
-
-export const contactSummaryLabel = (contact: ContactSummary): string =>
-  contact.name ??
-  contact.lnAddress ??
-  (contact.npub ? formatShortNpub(contact.npub) : "?");
+export const isPayableContact = (c: ContactSummary): boolean =>
+  !c.deleted && (c.npub !== null || c.lnAddress !== null);
+export const contactSummaryLabel = (c: ContactSummary): string =>
+  c.name ?? c.lnAddress ?? (c.npub ? formatShortNpub(c.npub) : "?");

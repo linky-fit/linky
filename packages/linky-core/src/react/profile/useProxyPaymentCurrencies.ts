@@ -1,25 +1,21 @@
-import { advertisedProxyPaymentCurrencies } from "@linky-fit/proxy-payment";
+import { advertisedProxyPaymentCurrencies as advertised } from "@linky-fit/proxy-payment";
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import React from "react";
-import type { ProfileStatusCurrency } from "../../lib/nostrStatus";
+import { useMemo } from "react";
 import { myProfileAtom } from "../../state/contacts/profiles";
 import { useSetting } from "../useLinksync";
 
-/** The own proxy payment currencies: the synced setting, else the own status's until the setting is carried over from it. */
 export const ownProxyPaymentCurrencies = (
-  setting: ReadonlyArray<string> | null,
+  setting: readonly string[] | null,
   status: string | null,
-): ProfileStatusCurrency[] =>
-  advertisedProxyPaymentCurrencies(
+) =>
+  advertised(
     setting === null ? null : { proxyPaymentCurrencies: setting },
     status,
   );
-
-/** The currencies the user pays bank transfers in for their contacts. */
-export const useOwnProxyPaymentCurrencies = (): ProfileStatusCurrency[] => {
+export const useOwnProxyPaymentCurrencies = () => {
   const setting = useSetting("proxyPaymentCurrencies");
-  const status = useAtomValue(myProfileAtom, (my) => my.status);
-  return React.useMemo(
+  const status = useAtomValue(myProfileAtom, (m) => m.status);
+  return useMemo(
     () => ownProxyPaymentCurrencies(setting, status),
     [setting, status],
   );

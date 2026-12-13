@@ -1,66 +1,46 @@
-import React from "react";
+import { useEffect } from "react";
 import { fetchNpubCashInfo } from "../../state/wallet/npubCash";
 import { parseNpubCashProfileInfo } from "../../utils/npubCashInfo";
 
-const OWNED_ADDRESSES_RETRY_MS = 15_000;
-
-interface UseOwnedLightningAddressesParams {
+export const useOwnedLightningAddresses = (p: {
   currentNpub: string | null;
-  /** Off while network work must wait; the lookup runs again once it is on. Defaults to on. */
   enabled?: boolean;
   currentNsec: string | null;
-  /** Linky's npubcash-server, `AppConfig.npubCash.serverUrl`. */
   serverUrl: string;
   setOwnedProfileLightningAddresses: (addresses: string[]) => void;
   setOwnedProfileLightningAddressesLoading: (loading: boolean) => void;
-}
-
-/** Loads the lightning addresses npub.cash holds for the identity, retrying until it answers. */
-export const useOwnedLightningAddresses = ({
-  currentNpub,
-  currentNsec,
-  enabled = true,
-  serverUrl,
-  setOwnedProfileLightningAddresses,
-  setOwnedProfileLightningAddressesLoading,
-}: UseOwnedLightningAddressesParams) => {
-  React.useEffect(() => {
+}) => {
+  const {
+    currentNpub: npub,
+    currentNsec: nsec,
+    enabled = true,
+    serverUrl: url,
+  } = p;
+  const setAddrs = p.setOwnedProfileLightningAddresses;
+  const setLoad = p.setOwnedProfileLightningAddressesLoading;
+  useEffect(() => {
     if (!enabled) return;
-    setOwnedProfileLightningAddresses([]);
-    if (!currentNpub || !currentNsec) {
-      setOwnedProfileLightningAddressesLoading(false);
-      return;
-    }
-    setOwnedProfileLightningAddressesLoading(true);
-    const controller = new AbortController();
-    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    setAddrs([]);
+    if (!npub || !nsec) return setLoad(false);
+    setLoad(true);
+    const ac = new AbortController();
+    let t: ReturnType<typeof setTimeout> | undefined;
     const load = async () => {
-      const info = await fetchNpubCashInfo(
-        serverUrl,
-        currentNsec,
-        controller.signal,
-      ).catch(() => null);
-      if (controller.signal.aborted) return;
-      if (info === null) {
-        retryTimer = setTimeout(() => void load(), OWNED_ADDRESSES_RETRY_MS);
+      const info = await fetchNpubCashInfo(url, nsec, ac.signal).catch(
+        () => null,
+      );
+      if (ac.signal.aborted) return;
+      if (!info) {
+        t = setTimeout(() => void load(), 15_000);
         return;
       }
-      setOwnedProfileLightningAddresses(
-        parseNpubCashProfileInfo(info).ownedLightningAddresses,
-      );
-      setOwnedProfileLightningAddressesLoading(false);
+      setAddrs(parseNpubCashProfileInfo(info).ownedLightningAddresses);
+      setLoad(false);
     };
     void load();
     return () => {
-      controller.abort();
-      clearTimeout(retryTimer);
+      ac.abort();
+      clearTimeout(t);
     };
-  }, [
-    currentNpub,
-    currentNsec,
-    enabled,
-    serverUrl,
-    setOwnedProfileLightningAddresses,
-    setOwnedProfileLightningAddressesLoading,
-  ]);
+  }, [enabled, npub, nsec, setAddrs, setLoad, url]);
 };

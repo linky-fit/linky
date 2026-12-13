@@ -1,101 +1,48 @@
 import { redeemLnurlWithdraw } from "@linky-fit/linkshu";
-import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import { Result } from "effect";
-import React from "react";
 import type { Translate } from "../../i18n/index";
 import { lnurlProxyFallback } from "../../lib/lnurlPay";
-import { normalizeMintUrl } from "../../utils/mint";
-import { getUnknownErrorMessage } from "../../utils/unknown";
 import { platformAtom } from "../../state/platform";
-import {
-  lnurlWithdrawBusyAtom,
-  pendingLnurlWithdrawAtom,
-} from "../../state/shell/confirmations";
-import type { useTopupFlow } from "./useTopupFlow";
+import * as Conf from "../../state/shell/confirmations";
+import { normalizeMintUrl } from "../../utils/mint";
+import { formatErrorStatus as fmtErr, useRegistry } from "../helpers";
+import type { SetStatus } from "./paymentUi";
+import type { useTopupFlow as useTF } from "./useTopupFlow";
 
-interface UseLnurlWithdrawParams {
+const { pendingLnurlWithdrawAtom: reqA, lnurlWithdrawBusyAtom: busyA } = Conf;
+export const useLnurlWithdraw = (p: {
   defaultMintUrl: string | null;
-  setStatus: React.Dispatch<React.SetStateAction<string | null>>;
-  startBackgroundTopup: ReturnType<typeof useTopupFlow>["startBackgroundTopup"];
+  setStatus: SetStatus;
+  startBackgroundTopup: ReturnType<typeof useTF>["startBackgroundTopup"];
   t: Translate;
-}
-
-/** An LNURL-withdraw the user confirmed, paid into a topup at the default mint. */
-export const useLnurlWithdraw = ({
-  defaultMintUrl,
-  setStatus,
-  startBackgroundTopup,
-  t,
-}: UseLnurlWithdrawParams) => {
-  const [
-    pendingLnurlWithdrawConfirmation,
-    setPendingLnurlWithdrawConfirmation,
-  ] = useAtom(pendingLnurlWithdrawAtom);
-  const [lnurlWithdrawIsBusy, setLnurlWithdrawIsBusy] = useAtom(
-    lnurlWithdrawBusyAtom,
-  );
-  const { config } = useAtomValue(platformAtom);
-
-  const closeLnurlWithdrawConfirmation = React.useCallback(() => {
-    if (lnurlWithdrawIsBusy) return;
-    setPendingLnurlWithdrawConfirmation(null);
-  }, [lnurlWithdrawIsBusy, setPendingLnurlWithdrawConfirmation]);
-
-  const confirmLnurlWithdraw = React.useCallback(async () => {
-    const pending = pendingLnurlWithdrawConfirmation;
-    if (!pending || lnurlWithdrawIsBusy) return;
-    const mintUrl = normalizeMintUrl(defaultMintUrl ?? config.mainMintUrl);
-    if (!mintUrl) {
-      setStatus(t("topupInvoiceFailed"));
-      return;
-    }
-    setLnurlWithdrawIsBusy(true);
-    try {
-      setStatus(t("lnurlWithdrawPreparing"));
-      const started = await startBackgroundTopup({
-        amountSat: pending.amountSat,
-        mint: mintUrl,
-      });
-      if (Result.isFailure(started)) {
-        setStatus(
-          `${t("errorPrefix")}: ${getUnknownErrorMessage(started.failure, "unknown")}`,
-        );
-        return;
-      }
-      await redeemLnurlWithdraw(
-        {
-          callback: pending.callback,
-          invoice: started.success.invoice,
-          k1: pending.k1,
-        },
-        lnurlProxyFallback(config.lnurlProxyOrigin),
-      );
-      setPendingLnurlWithdrawConfirmation(null);
-      setStatus(t("lnurlWithdrawPending"));
-    } catch (error) {
-      setStatus(
-        `${t("errorPrefix")}: ${getUnknownErrorMessage(error, t("lnurlWithdrawFailed"))}`,
-      );
-    } finally {
-      setLnurlWithdrawIsBusy(false);
-    }
-  }, [
-    config,
-    defaultMintUrl,
-    lnurlWithdrawIsBusy,
-    pendingLnurlWithdrawConfirmation,
-    setStatus,
-    startBackgroundTopup,
-    t,
-    setPendingLnurlWithdrawConfirmation,
-    setLnurlWithdrawIsBusy,
-  ]);
-
+}) => {
+  const { t, setStatus: set } = p;
+  const reg = useRegistry();
   return {
-    closeLnurlWithdrawConfirmation,
-    confirmLnurlWithdraw,
-    lnurlWithdrawIsBusy,
-    pendingLnurlWithdrawConfirmation,
-    setPendingLnurlWithdrawConfirmation,
+    closeLnurlWithdrawConfirmation: () =>
+      void (!reg.get(busyA) && reg.set(reqA, null)),
+    confirmLnurlWithdraw: async () => {
+      const req = reg.get(reqA);
+      if (!req || reg.get(busyA)) return;
+      const { config: cfg } = reg.get(platformAtom);
+      const mint = normalizeMintUrl(p.defaultMintUrl ?? cfg.mainMintUrl);
+      if (!mint) return set(t("topupInvoiceFailed"));
+      reg.set(busyA, true);
+      try {
+        set(t("lnurlWithdrawPreparing"));
+        const { amountSat, callback, k1 } = req;
+        const res = await p.startBackgroundTopup({ amountSat, mint });
+        if (Result.isFailure(res)) return set(fmtErr(t, res.failure));
+        const fb = lnurlProxyFallback(cfg.lnurlProxyOrigin);
+        const invoice = res.success.invoice;
+        await redeemLnurlWithdraw({ callback, invoice, k1 }, fb);
+        reg.set(reqA, null);
+        set(t("lnurlWithdrawPending"));
+      } catch (e) {
+        set(fmtErr(t, e, t("lnurlWithdrawFailed")));
+      } finally {
+        reg.set(busyA, false);
+      }
+    },
   };
 };

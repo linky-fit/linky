@@ -3,7 +3,6 @@ import React from "react";
 import { statusAtom } from "../state/shell/status";
 import { toastCommandsAtom } from "../state/shell/toasts";
 
-/** Shows each reported status as a toast, then clears it. */
 export const useStatusToasts = (): void => {
   const [status, setStatus] = useAtom(statusAtom);
   const { pushToast } = useAtomValue(toastCommandsAtom);

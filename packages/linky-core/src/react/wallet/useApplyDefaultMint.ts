@@ -1,74 +1,37 @@
-import {
-  RegistryContext,
-  useAtomSuspense,
-  useAtomValue,
-} from "@linky-fit/linkstr-react";
-import React from "react";
-import { normalizeMintUrl } from "../../utils/mint";
-import { defaultMintCommandsAtom } from "../../state/wallet/defaultMint";
-import {
-  npubCashSyncedMintAtom,
-  updateNpubCashMint,
-} from "../../state/wallet/npubCash";
+import { useAtomSuspense } from "@linky-fit/linkstr-react";
 import { currentNpubAtom, currentNsecAtom } from "../../state/session/session";
+import { defaultMintCommandsAtom } from "../../state/wallet/defaultMint";
+import * as N from "../../state/wallet/npubCash";
+import { normalizeMintUrl } from "../../utils/mint";
+import { useRegistry } from "../helpers";
 import { usePushToast, useSetStatus, useTranslation } from "../shell";
 
-const isUrl = (value: string): boolean => {
-  try {
-    new URL(value);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-/** Makes `mintUrl` the default mint, at npub.cash first; moves no funds. */
 export const useApplyDefaultMint = (serverUrl: string) => {
-  const registry = React.useContext(RegistryContext);
-  const currentNpub = useAtomValue(currentNpubAtom);
-  const currentNsec = useAtomValue(currentNsecAtom);
+  const reg = useRegistry();
   const { setDefaultMint } = useAtomSuspense(defaultMintCommandsAtom).value;
-  const pushToast = usePushToast();
-  const setStatus = useSetStatus();
+  const toast = usePushToast();
+  const set = useSetStatus();
   const { t } = useTranslation();
-  return React.useCallback(
-    async (mintUrl: string): Promise<boolean> => {
-      const cleaned = normalizeMintUrl(mintUrl);
-      if (!isUrl(cleaned)) {
-        pushToast(t("mintUrlInvalid"));
-        return false;
-      }
-      try {
-        setStatus(t("mintUpdating"));
-        await updateNpubCashMint({
-          currentNpub,
-          currentNsec,
-          mint: cleaned,
-          serverUrl,
-        });
-      } catch (error) {
-        pushToast(
-          String(error ?? "").includes("Missing nsec")
-            ? t("profileMissingNpub")
-            : t("mintUpdateFailed"),
-        );
-        setStatus(null);
-        return false;
-      }
-      registry.set(npubCashSyncedMintAtom, cleaned);
-      await setDefaultMint(cleaned);
-      setStatus(t("mintSaved"));
-      return true;
-    },
-    [
-      currentNpub,
-      currentNsec,
-      pushToast,
-      registry,
-      serverUrl,
-      setDefaultMint,
-      setStatus,
-      t,
-    ],
-  );
+  return async (mintUrl: string) => {
+    const mint = normalizeMintUrl(mintUrl);
+    if (!URL.canParse(mint)) {
+      toast(t("mintUrlInvalid"));
+      return false;
+    }
+    try {
+      set(t("mintUpdating"));
+      const currentNpub = reg.get(currentNpubAtom);
+      const currentNsec = reg.get(currentNsecAtom);
+      await N.updateNpubCashMint({ currentNpub, currentNsec, mint, serverUrl });
+    } catch (e) {
+      const miss = String(e ?? "").includes("Missing nsec");
+      toast(t(miss ? "profileMissingNpub" : "mintUpdateFailed"));
+      set(null);
+      return false;
+    }
+    reg.set(N.npubCashSyncedMintAtom, mint);
+    await setDefaultMint(mint);
+    set(t("mintSaved"));
+    return true;
+  };
 };

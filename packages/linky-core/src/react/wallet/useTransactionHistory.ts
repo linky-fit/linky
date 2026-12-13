@@ -1,34 +1,15 @@
 import { getLightningInvoicePreview } from "@linky-fit/linkshu";
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import React from "react";
-import type { Translate } from "../../i18n/index";
-import { formatClockTime, formatInteger } from "../../utils/formatting";
-import { asNonEmptyString } from "../../utils/validation";
-import {
-  withOnchainTransfers,
-  type HistoryEntry,
-} from "../../lib/onchainTransferHistory";
+import { useMemo } from "react";
+import type { I18nKey, Translate } from "../../i18n/index";
+import { withOnchainTransfers } from "../../lib/onchainTransferHistory";
+import * as PRS from "../../lib/paymentRequestStatus";
 import { describeRecurringInterval } from "../../lib/recurringPaymentDisplay";
-import {
-  isPaymentRequestTransaction,
-  readJsonRecord,
-  readStringArrayFromJson,
-  transactionTitleKey,
-  type TransactionItem,
-} from "../../lib/transactionHistory";
-import {
-  transactionRequestStatus,
-  type TransactionRequestStatus,
-} from "../../lib/paymentRequestStatus";
-import { calculateTransactionHistoryFee } from "../../lib/transactionHistoryFee";
-import {
-  allTransactionsAtom,
-  declinedRequestIdsAtom,
-  historyContactsByIdAtom,
-  receivedSatByRequestIdAtom,
-  tokenByReferenceIdAtom,
-  transactionsByIdAtom,
-} from "../../state/wallet/history";
+import * as TH from "../../lib/transactionHistory";
+import { calculateTransactionHistoryFee as calcFee } from "../../lib/transactionHistoryFee";
+import * as HA from "../../state/wallet/history";
+import { formatClockTime, formatInteger } from "../../utils/formatting";
+import { asNonEmptyString as nonEmpty } from "../../utils/validation";
 import { useNostrPictureByNpub } from "../contacts/useProfileCache";
 import { useDisplayAmounts, useTranslation } from "../shell";
 import { useOnchainTransfers } from "./useOnchainTransfers";
@@ -40,388 +21,153 @@ export interface ContactSummary {
   name: string | null;
   npub: string | null;
 }
-
-export interface TransactionDetailValue {
-  copyValue?: string;
-  value: string;
-}
-
-export interface TransactionDetailEntry {
-  label: string;
-  values: TransactionDetailValue[];
-}
-
-/** A status pill's tone, one of the tones `@linky-fit/ui` components take. */
 export type Tone = "neutral" | "accent" | "warning" | "danger" | "info";
-
-export interface TransactionStatusPill {
+export type TransactionHistory = ReturnType<typeof useTransactionHistory>;
+type Item = TH.TransactionItem;
+type ReqSt = PRS.TransactionRequestStatus;
+type Detail = {
   label: string;
-  tone: Tone;
-}
-
-const formatCompactToken = (value: string): string => {
-  if (value.length <= 28) return value;
-  return `${value.slice(0, 12)}...${value.slice(-12)}`;
+  values: { copyValue?: string; value: string }[];
 };
-
-const formatCompactLongString = (value: string): string => {
-  if (value.length <= 20) return value;
-  return `${value.slice(0, 8)}...${value.slice(-6)}`;
+type AmtFmt = Pick<TransactionHistory, "formatAmountText">;
+type AmtItem = Pick<Item, "amount" | "direction" | "unit">;
+type StrMap = ReadonlyMap<string, string>;
+type Fmt = (a: number | null, u: string | null) => string;
+const compact = (v: string, max: number, h: number, tl: number) =>
+  v.length <= max ? v : `${v.slice(0, h)}...${v.slice(-tl)}`;
+export const readLnurlSuccessMessage = (item: Item) => {
+  const d = TH.readJsonRecord(item.details);
+  const msg = nonEmpty(d?.lnurlSuccessMessage);
+  if (msg) return msg;
+  const url = nonEmpty(d?.lnurlSuccessUrl);
+  const desc = nonEmpty(d?.lnurlSuccessUrlDescription);
+  return url ? (desc ? `${desc} ${url}` : url) : null;
 };
-
-/** What the paid LNURL service said, with its link when it gave one. */
-export const readLnurlSuccessMessage = (
-  item: TransactionItem,
-): string | null => {
-  const details = readJsonRecord(item.details);
-  if (!details) return null;
-  const message = asNonEmptyString(details.lnurlSuccessMessage);
-  if (message) return message;
-  const url = asNonEmptyString(details.lnurlSuccessUrl);
-  if (!url) return null;
-  const description = asNonEmptyString(details.lnurlSuccessUrlDescription);
-  return description ? `${description} ${url}` : url;
+const buildPill = (t: Translate, i: Item, req: ReqSt) => {
+  const pill = (tone: Tone, k: I18nKey) => ({ tone, label: t(k) });
+  if (i.hiddenReason === "duplicate")
+    return pill("neutral", "transactionDuplicate");
+  if (i.isReturned) return pill("neutral", "transactionReturned");
+  const pend = req === "pending" || i.status === "pending";
+  if (pend || i.pendingLabel === "pending")
+    return pill("warning", "transactionPending");
+  if (req === "declined")
+    return pill("neutral", "paymentRequestStatusDeclined");
+  if (i.status === "error" || i.status === "declined")
+    return pill("danger", "transactionFailed");
+  return null;
 };
-
-export interface TransactionHistory {
-  /** The history as listed, newest first, hidden transactions included only when shown. */
-  readonly entries: readonly HistoryEntry[];
-  /** Every transaction by id, the hidden ones too, so a detail page finds its own. */
-  readonly transactionsById: ReadonlyMap<string, TransactionItem>;
-  readonly contactsById: ReadonlyMap<string, ContactSummary>;
-  readonly nostrPictureByNpub: Readonly<Record<string, string | null>>;
-  /** Interval label of each live recurring payment, e.g. "monthly"; a deleted one has none. */
-  readonly recurringIntervalById: ReadonlyMap<string, string>;
-  readonly buildTitle: (item: TransactionItem) => string;
-  readonly formatAmountText: (
-    amount: number | null,
-    unit: string | null,
-  ) => string;
-  /** The time of day only: rows sit under their day's heading. */
-  readonly formatTimeText: (createdAtSec: number) => string;
-  readonly getRequestStatus: (
-    item: TransactionItem,
-  ) => TransactionRequestStatus;
-  readonly buildProblemStatusPill: (
-    item: TransactionItem,
-    requestStatus: TransactionRequestStatus,
-  ) => TransactionStatusPill | null;
-  readonly buildDetailEntries: (
-    item: TransactionItem,
-  ) => TransactionDetailEntry[];
-  readonly t: Translate;
-}
-
-/** The payment history with everything its list and its detail pages read and write about a transaction. */
-export const useTransactionHistory = (): TransactionHistory => {
-  const { lang, t } = useTranslation();
-  const { formatDisplayedAmountText } = useDisplayAmounts();
-  const nostrPictureByNpub = useNostrPictureByNpub();
-
-  const recurringOrders = useRecurringPaymentOrders();
-  const recurringIntervalById = React.useMemo(
-    () =>
-      new Map(
-        recurringOrders.map((order) => [
-          order.id,
-          describeRecurringInterval(order.schedule.interval, t),
-        ]),
-      ),
-    [recurringOrders, t],
+const buildDetails = (t: Translate, i: Item, tokRef: StrMap, fmt: Fmt) => {
+  const d = TH.readJsonRecord(i.details);
+  const arr = TH.readStringArrayFromJson;
+  const res = (leg: string[], ids: Parameters<typeof arr>[0]) => [
+    ...new Set([...leg, ...arr(ids).flatMap((id) => tokRef.get(id) ?? [])]),
+  ];
+  const usedTokens = res(arr(d?.usedInputTokens), d?.usedTokenIds);
+  const legG = [d?.gainedToken, d?.acceptedToken].flatMap(
+    (v) => nonEmpty(v) ?? [],
   );
-
-  const tokenByReferenceId = useAtomValue(tokenByReferenceIdAtom);
-  const contactsById = useAtomValue(historyContactsByIdAtom);
-  const allTransactions = useAtomValue(allTransactionsAtom);
-  const receivedByRequestId = useAtomValue(receivedSatByRequestIdAtom);
-  const transactionsById = useAtomValue(transactionsByIdAtom);
-  const onchainTransfers = useOnchainTransfers();
-  const entries = React.useMemo(
+  const gainedTokens = res(legG, d?.gainedTokenIds);
+  const { amount, fee: fallbackFee } = i;
+  const fIn = { amount, fallbackFee, gainedTokens, usedTokens };
+  const fee = i.direction === "out" ? calcFee(fIn) : null;
+  const inv = nonEmpty(d?.lightningInvoice);
+  const invDesc = inv ? getLightningInvoicePreview(inv)?.description : null;
+  const pre = nonEmpty(d?.lightningPreimage);
+  const url = nonEmpty(d?.lnurlSuccessUrl);
+  const desc = nonEmpty(d?.lnurlSuccessUrlDescription);
+  const rows: Detail[] = [];
+  const add = (k: I18nKey, v: string | null | undefined, cp?: string) => {
+    if (!v) return;
+    const item = cp ? { value: v, copyValue: cp } : { value: v };
+    rows.push({ label: t(k), values: [item] });
+  };
+  const toVal = (v: string) => ({
+    copyValue: v,
+    value: compact(v, 28, 12, 12),
+  });
+  const addT = (k: I18nKey, toks: string[]) => {
+    if (toks.length) rows.push({ label: t(k), values: toks.map(toVal) });
+  };
+  add("paymentsHistoryFee", fee !== null ? fmt(fee, i.unit) : "");
+  add("transactionDetailMint", i.mint);
+  add("transactionDetailError", i.error);
+  addT("transactionDetailUsedToken", usedTokens);
+  addT("transactionDetailGainedToken", gainedTokens);
+  add("transactionDetailLnurlSuccessMessage", nonEmpty(d?.lnurlSuccessMessage));
+  if (url)
+    add("transactionDetailLnurlSuccessUrl", desc ? `${desc} ${url}` : url, url);
+  add("transactionDetailLightningMemo", i.note === null ? invDesc : null);
+  if (inv)
+    add("transactionDetailLightningInvoice", compact(inv, 20, 8, 6), inv);
+  if (pre)
+    add("transactionDetailLightningPreimage", compact(pre, 20, 8, 6), pre);
+  return rows;
+};
+export const useTransactionHistory = () => {
+  const { lang, t } = useTranslation();
+  const { formatDisplayedAmountText: fmtSat } = useDisplayAmounts();
+  const nostrPictureByNpub = useNostrPictureByNpub();
+  const orders = useRecurringPaymentOrders();
+  const tokRef = useAtomValue(HA.tokenByReferenceIdAtom);
+  const contactsById = useAtomValue(HA.historyContactsByIdAtom);
+  const allTx = useAtomValue(HA.allTransactionsAtom);
+  const recv = useAtomValue(HA.receivedSatByRequestIdAtom);
+  const transactionsById = useAtomValue(HA.transactionsByIdAtom);
+  const declined = useAtomValue(HA.declinedRequestIdsAtom);
+  const onchain = useOnchainTransfers();
+  const recurringIntervalById: StrMap = useMemo(() => {
+    const f = (o: (typeof orders)[number]) =>
+      [o.id, describeRecurringInterval(o.schedule.interval, t)] as const;
+    return new Map(orders.map(f));
+  }, [orders, t]);
+  const entries = useMemo(
     () =>
       withOnchainTransfers(
-        allTransactions.filter((item) => item.hiddenReason === null),
-        onchainTransfers,
+        allTx.filter((i) => !i.hiddenReason),
+        onchain,
       ),
-    [allTransactions, onchainTransfers],
+    [allTx, onchain],
   );
-  const declinedRequestIds = useAtomValue(declinedRequestIdsAtom);
-
-  const buildTitle = React.useCallback(
-    (item: TransactionItem): string => {
-      if (isPaymentRequestTransaction(item)) return t("requestPaymentLabel");
-
-      const contact = item.contactId ? contactsById.get(item.contactId) : null;
-      if (contact) {
-        return (
-          contact.name ||
-          contact.lnAddress ||
-          (item.direction === "in"
-            ? t("transactionReceivedFromContact")
-            : t("transactionSentToContact"))
-        );
-      }
-      return t(transactionTitleKey(item));
-    },
-    [contactsById, t],
-  );
-
-  const formatTimeText = React.useCallback(
-    (createdAtSec: number): string => formatClockTime(createdAtSec, lang),
-    [lang],
-  );
-
-  const formatAmountText = React.useCallback(
-    (amount: number | null, unit: string | null): string => {
-      if (amount === null) return "";
-      if (unit && unit !== "sat") {
-        return `${formatInteger(amount, lang)} ${unit}`;
-      }
-      return formatDisplayedAmountText(amount);
-    },
-    [formatDisplayedAmountText, lang],
-  );
-
-  const buildProblemStatusPill = React.useCallback(
-    (
-      item: TransactionItem,
-      requestStatus: TransactionRequestStatus,
-    ): TransactionStatusPill | null => {
-      if (item.hiddenReason === "duplicate" || item.isReturned) {
-        return {
-          tone: "neutral",
-          label: t(
-            item.hiddenReason === "duplicate"
-              ? "transactionDuplicate"
-              : "transactionReturned",
-          ),
-        };
-      }
-      if (
-        requestStatus === "pending" ||
-        item.status === "pending" ||
-        item.pendingLabel === "pending"
-      ) {
-        return {
-          tone: "warning",
-          label: t("transactionPending"),
-        };
-      }
-      if (requestStatus === "declined") {
-        return {
-          tone: "neutral",
-          label: t("paymentRequestStatusDeclined"),
-        };
-      }
-      if (item.status === "error" || item.status === "declined") {
-        return {
-          tone: "danger",
-          label: t("transactionFailed"),
-        };
-      }
-      return null;
-    },
-    [t],
-  );
-
-  const getRequestStatus = React.useCallback(
-    (item: TransactionItem): TransactionRequestStatus =>
-      transactionRequestStatus(item, receivedByRequestId, declinedRequestIds),
-    [declinedRequestIds, receivedByRequestId],
-  );
-
-  const buildDetailEntries = React.useCallback(
-    (item: TransactionItem): TransactionDetailEntry[] => {
-      const details = readJsonRecord(item.details);
-      const legacyUsedTokens = readStringArrayFromJson(
-        details?.usedInputTokens,
-      );
-      const usedTokens = Array.from(
-        new Set([
-          ...legacyUsedTokens,
-          ...readStringArrayFromJson(details?.usedTokenIds).flatMap((id) => {
-            const token = tokenByReferenceId.get(id);
-            return token ? [token] : [];
-          }),
-        ]),
-      );
-      const legacyGainedTokens = [
-        asNonEmptyString(details?.gainedToken),
-        asNonEmptyString(details?.acceptedToken),
-      ].filter((value): value is string => value !== null);
-      const gainedTokens = Array.from(
-        new Set([
-          ...legacyGainedTokens,
-          ...readStringArrayFromJson(details?.gainedTokenIds).flatMap((id) => {
-            const token = tokenByReferenceId.get(id);
-            return token ? [token] : [];
-          }),
-        ]),
-      );
-      const fee =
-        item.direction === "out"
-          ? calculateTransactionHistoryFee({
-              amount: item.amount,
-              fallbackFee: item.fee,
-              gainedTokens,
-              usedTokens,
-            })
-          : null;
-      const feeText = fee !== null ? formatAmountText(fee, item.unit) : "";
-      const lightningInvoice = asNonEmptyString(details?.lightningInvoice);
-      // Rows written before notes were stored only have the invoice to read
-      // the description from.
-      const lightningMemo =
-        item.note === null && lightningInvoice
-          ? (getLightningInvoicePreview(lightningInvoice)?.description ?? null)
-          : null;
-      const lightningPreimage = asNonEmptyString(details?.lightningPreimage);
-      const lnurlSuccessMessage = asNonEmptyString(
-        details?.lnurlSuccessMessage,
-      );
-      const lnurlSuccessUrl = asNonEmptyString(details?.lnurlSuccessUrl);
-      const lnurlSuccessUrlDescription = asNonEmptyString(
-        details?.lnurlSuccessUrlDescription,
-      );
-
-      return [
-        ...(feeText
-          ? [
-              {
-                label: t("paymentsHistoryFee"),
-                values: [{ value: feeText }],
-              },
-            ]
-          : []),
-        ...(item.mint
-          ? [
-              {
-                label: t("transactionDetailMint"),
-                values: [{ value: item.mint }],
-              },
-            ]
-          : []),
-        ...(item.error
-          ? [
-              {
-                label: t("transactionDetailError"),
-                values: [{ value: item.error }],
-              },
-            ]
-          : []),
-        ...(usedTokens.length > 0
-          ? [
-              {
-                label: t("transactionDetailUsedToken"),
-                values: usedTokens.map((value) => ({
-                  copyValue: value,
-                  value: formatCompactToken(value),
-                })),
-              },
-            ]
-          : []),
-        ...(gainedTokens.length > 0
-          ? [
-              {
-                label: t("transactionDetailGainedToken"),
-                values: gainedTokens.map((value) => ({
-                  copyValue: value,
-                  value: formatCompactToken(value),
-                })),
-              },
-            ]
-          : []),
-        ...(lnurlSuccessMessage
-          ? [
-              {
-                label: t("transactionDetailLnurlSuccessMessage"),
-                values: [{ value: lnurlSuccessMessage }],
-              },
-            ]
-          : []),
-        ...(lnurlSuccessUrl
-          ? [
-              {
-                label: t("transactionDetailLnurlSuccessUrl"),
-                values: [
-                  {
-                    value: lnurlSuccessUrlDescription
-                      ? `${lnurlSuccessUrlDescription} ${lnurlSuccessUrl}`
-                      : lnurlSuccessUrl,
-                    copyValue: lnurlSuccessUrl,
-                  },
-                ],
-              },
-            ]
-          : []),
-        ...(lightningMemo
-          ? [
-              {
-                label: t("transactionDetailLightningMemo"),
-                values: [{ value: lightningMemo }],
-              },
-            ]
-          : []),
-        ...(lightningInvoice
-          ? [
-              {
-                label: t("transactionDetailLightningInvoice"),
-                values: [
-                  {
-                    copyValue: lightningInvoice,
-                    value: formatCompactLongString(lightningInvoice),
-                  },
-                ],
-              },
-            ]
-          : []),
-        ...(lightningPreimage
-          ? [
-              {
-                label: t("transactionDetailLightningPreimage"),
-                values: [
-                  {
-                    copyValue: lightningPreimage,
-                    value: formatCompactLongString(lightningPreimage),
-                  },
-                ],
-              },
-            ]
-          : []),
-      ];
-    },
-    [formatAmountText, t, tokenByReferenceId],
-  );
-
+  const formatAmountText: Fmt = (a, u) =>
+    a === null
+      ? ""
+      : u && u !== "sat"
+        ? `${formatInteger(a, lang)} ${u}`
+        : fmtSat(a);
   return {
     entries,
     transactionsById,
     contactsById,
     nostrPictureByNpub,
     recurringIntervalById,
-    buildTitle,
-    formatAmountText,
-    formatTimeText,
-    getRequestStatus,
-    buildProblemStatusPill,
-    buildDetailEntries,
     t,
+    formatAmountText,
+    formatTimeText: (sec: number) => formatClockTime(sec, lang),
+    getRequestStatus: (i: Item) =>
+      PRS.transactionRequestStatus(i, recv, declined),
+    buildProblemStatusPill: (i: Item, st: ReqSt) => buildPill(t, i, st),
+    buildDetailEntries: (i: Item) =>
+      buildDetails(t, i, tokRef, formatAmountText),
+    buildTitle: (i: Item) => {
+      if (TH.isPaymentRequestTransaction(i)) return t("requestPaymentLabel");
+      const c = i.contactId ? contactsById.get(i.contactId) : null;
+      if (!c) return t(TH.transactionTitleKey(i));
+      const inD = i.direction === "in";
+      const k = inD
+        ? "transactionReceivedFromContact"
+        : "transactionSentToContact";
+      return c.name || c.lnAddress || t(k);
+    },
   };
 };
-
-/** The amount with its direction's sign, e.g. "− ~25 Kč"; the space keeps the sign apart from "~". */
-export const signedAmountText = (
-  history: Pick<TransactionHistory, "formatAmountText">,
-  item: Pick<TransactionItem, "amount" | "direction" | "unit">,
-): string =>
-  item.amount === null
+export const signedAmountText = (h: AmtFmt, i: AmtItem) => {
+  const s = i.direction === "in" ? "+" : "−";
+  return i.amount === null
     ? ""
-    : `${item.direction === "in" ? "+" : "−"} ${history.formatAmountText(item.amount, item.unit)}`;
-
-/** The amount as the history list shows it: only a payment out carries its sign. */
-export const historyAmountText = (
-  history: Pick<TransactionHistory, "formatAmountText">,
-  item: Pick<TransactionItem, "amount" | "direction" | "unit">,
-): string =>
-  item.direction === "in"
-    ? history.formatAmountText(item.amount, item.unit)
-    : signedAmountText(history, item);
+    : `${s} ${h.formatAmountText(i.amount, i.unit)}`;
+};
+export const historyAmountText = (h: AmtFmt, i: AmtItem) =>
+  i.direction === "in"
+    ? h.formatAmountText(i.amount, i.unit)
+    : signedAmountText(h, i);

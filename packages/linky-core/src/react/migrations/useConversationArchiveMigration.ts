@@ -1,73 +1,48 @@
 // Migration bridge; removal gate in linky-core/src/react/migrations/AGENTS.md
-import type {
-  ContactRecord,
-  ContactsRepository,
-  ConversationRecord,
-} from "@linky-fit/linksync";
+import type * as ls from "@linky-fit/linksync";
 import { Effect } from "effect";
-import React from "react";
-import { getInspectorEmissionEnabled } from "../../inspector/inspector";
-import { reportInspectorRows } from "../../inspector/inspector";
+import { useEffect, useRef } from "react";
+import { archivesToCopy } from "../../lib/conversationArchiveMigration";
 import { runWrite } from "../../lib/storeWrite";
-import {
-  archivesToCopy,
-  type ArchiveCopy,
-} from "../../lib/conversationArchiveMigration";
+import { emitInspector } from "../helpers";
+import { useLatest } from "../useLatest";
 
-const copyKey = (copy: ArchiveCopy): string =>
-  `${copy.contactId}:${copy.archivedAtSec}`;
-
-const reportCopied = (copies: ReadonlyArray<ArchiveCopy>): void => {
-  if (!getInspectorEmissionEnabled()) return;
-  reportInspectorRows([
-    {
-      at: Date.now(),
-      channel: "evolu.migration",
-      tag: "ArchiveCopiedToContact",
-      summary: `Copied ${copies.length} conversation archives onto their contacts`,
-      links: {
-        contact: copies.map((copy) => copy.contactId),
-        conversation: copies.map((copy) => copy.conversationId),
-      },
-      payload: { copies },
-    },
-  ]);
-};
-
-/** Copies conversation archives onto their contacts once the account is hydrated; see `conversationArchiveMigration.ts`. */
-export const useConversationArchiveMigration = ({
-  contactRows,
-  contactsRepository,
-  conversationRows,
-  hydrated,
-}: {
-  readonly contactRows: ReadonlyArray<ContactRecord>;
-  readonly contactsRepository: Pick<ContactsRepository, "archive">;
-  readonly conversationRows: ReadonlyArray<ConversationRecord>;
+const keyOf = (c: { contactId: string; archivedAtSec: number }) =>
+  `${c.contactId}:${c.archivedAtSec}`;
+export const useConversationArchiveMigration = (p: {
+  readonly contactRows: readonly ls.ContactRecord[];
+  readonly contactsRepository: Pick<ls.ContactsRepository, "archive">;
+  readonly conversationRows: readonly ls.ConversationRecord[];
   readonly hydrated: boolean;
-}): void => {
-  // Rows read back after the write can lag behind it; this keeps the copy from repeating.
-  const copiedRef = React.useRef(new Set<string>());
-  React.useEffect(() => {
-    if (!hydrated) return;
-    const copies = archivesToCopy(contactRows, conversationRows).filter(
-      (copy) => !copiedRef.current.has(copyKey(copy)),
+}) => {
+  const repo = useLatest(p.contactsRepository);
+  // Rows read back after the write can lag behind it; avoid repeating the copy.
+  const copied = useRef(new Set<string>());
+  useEffect(() => {
+    if (!p.hydrated) return;
+    const copies = archivesToCopy(p.contactRows, p.conversationRows).filter(
+      (c) => !copied.current.has(keyOf(c)),
     );
-    if (copies.length === 0) return;
-    for (const copy of copies) copiedRef.current.add(copyKey(copy));
-    void runWrite(
-      Effect.forEach(
-        copies,
-        (copy) =>
-          contactsRepository.archive(copy.contactId, copy.archivedAtSec),
-        { discard: true },
-      ),
-    ).then((outcome) => {
-      if (outcome.ok) {
-        reportCopied(copies);
-        return;
-      }
-      for (const copy of copies) copiedRef.current.delete(copyKey(copy));
+    if (!copies.length) return;
+    copies.forEach((c) => copied.current.add(keyOf(c)));
+    const fx = Effect.forEach(
+      copies,
+      (c) => repo.current.archive(c.contactId, c.archivedAtSec),
+      { discard: true },
+    );
+    void runWrite(fx).then((out) => {
+      if (!out.ok)
+        return copies.forEach((c) => copied.current.delete(keyOf(c)));
+      emitInspector({
+        channel: "evolu.migration",
+        tag: "ArchiveCopiedToContact",
+        summary: `Copied ${copies.length} conversation archives onto their contacts`,
+        links: {
+          contact: copies.map((c) => c.contactId),
+          conversation: copies.map((c) => c.conversationId),
+        },
+        payload: { copies },
+      });
     });
-  }, [contactRows, contactsRepository, conversationRows, hydrated]);
+  }, [p.contactRows, p.conversationRows, p.hydrated, repo]);
 };

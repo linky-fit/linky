@@ -1,35 +1,18 @@
 import { useEffect, useState } from "react";
-import {
-  loadEmojiSearchIndex,
-  type EmojiSearchIndex,
-} from "../../lib/emojiSearch";
+import * as E from "../../lib/emojiSearch";
 import type { Lang } from "../../utils/lang";
 
-/** The emoji search index in `lang`, loaded once `enabled` first turns true; null until then. */
-export const useEmojiSearchIndex = (
-  enabled: boolean,
-  lang: Lang,
-): EmojiSearchIndex | null => {
-  const [loaded, setLoaded] = useState<{
-    index: EmojiSearchIndex;
-    lang: Lang;
-  } | null>(null);
-  const isLoaded = loaded?.lang === lang;
-
+export const useEmojiSearchIndex = (enabled: boolean, lang: Lang) => {
+  const [st, set] = useState<{ i: E.EmojiSearchIndex; l: Lang } | null>(null);
+  const ready = st?.l === lang;
   useEffect(() => {
-    if (!enabled || isLoaded) return;
-    let active = true;
-    loadEmojiSearchIndex(lang).then(
-      (index) => {
-        if (active) setLoaded({ index, lang });
-      },
-      // Search stays empty until it is enabled again, which retries the load.
-      () => undefined,
+    if (!enabled || ready) return;
+    let on = true;
+    E.loadEmojiSearchIndex(lang).then(
+      (i) => on && set({ i, l: lang }),
+      () => {},
     );
-    return () => {
-      active = false;
-    };
-  }, [enabled, isLoaded, lang]);
-
-  return isLoaded ? loaded.index : null;
+    return () => void (on = false);
+  }, [enabled, ready, lang]);
+  return ready ? st.i : null;
 };

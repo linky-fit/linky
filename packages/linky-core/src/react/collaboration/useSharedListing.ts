@@ -1,77 +1,23 @@
-import {
-  parseSharedListingMessage,
-  type SharedListing,
-} from "@linky-fit/linkstr";
-import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
-import type { MessageId } from "@linky-fit/linksync";
-import React from "react";
+import type { SharedListing } from "@linky-fit/linkstr";
+import { useAtom, useAtomSet } from "@linky-fit/linkstr-react";
 import { reportAppLog } from "../../inspector/appLog";
 import { attachedListingsAtom } from "../../state/messages/chat";
-import { storedMessageAtom } from "../../state/messages/readModel";
 
-/** The listing copy the stored message `messageId` carries; null while there is none. */
-export const useSharedListingOfMessage = (
-  messageId: MessageId | null,
-): SharedListing | null => {
-  const content = useAtomValue(storedMessageAtom(messageId))?.content ?? null;
-  return React.useMemo(
-    () =>
-      content === null
-        ? null
-        : (parseSharedListingMessage(content)?.shared ?? null),
-    [content],
-  );
+const attachOne = (id: string, s: SharedListing) => {
+  const summary = `Listing attached to a chat: ${s.listing.side}`;
+  const links = { contact: id, pubkey: s.author };
+  const payload = { listingId: s.listing.id };
+  reportAppLog({ tag: "listings.attached", summary, links, payload });
+  return (c: Readonly<Record<string, SharedListing>>) => ({ ...c, [id]: s });
 };
-
-/** The chat the stored message `messageId` belongs to. */
-export const useChatIdOfMessage = (
-  messageId: MessageId | null,
-): string | null =>
-  useAtomValue(storedMessageAtom(messageId))?.contactId ?? null;
-
-const withAttached = (chatId: string, shared: SharedListing) => {
-  reportAppLog({
-    tag: "listings.attached",
-    summary: `Listing attached to a chat: ${shared.listing.side}`,
-    links: { contact: chatId, pubkey: shared.author },
-    payload: { listingId: shared.listing.id },
-  });
-  return (current: Readonly<Record<string, SharedListing>>) => ({
-    ...current,
-    [chatId]: shared,
-  });
+export const useAttachedListing = (id: string) => {
+  const [m, set] = useAtom(attachedListingsAtom);
+  const attach = (s: SharedListing) => set(attachOne(id, s));
+  const clear = () =>
+    set((c) => Object.fromEntries(Object.entries(c).filter(([k]) => k !== id)));
+  return { attached: m[id] ?? null, attach, clear };
 };
-
-/** The listing attached to the composer of chat `chatId`, and the ways to change it. */
-export const useAttachedListing = (chatId: string) => {
-  const [attachedListings, setAttachedListings] = useAtom(attachedListingsAtom);
-  const attach = React.useCallback(
-    (shared: SharedListing) =>
-      setAttachedListings(withAttached(chatId, shared)),
-    [chatId, setAttachedListings],
-  );
-  const clear = React.useCallback(
-    () =>
-      setAttachedListings((current) =>
-        Object.fromEntries(
-          Object.entries(current).filter(([id]) => id !== chatId),
-        ),
-      ),
-    [chatId, setAttachedListings],
-  );
-  return { attached: attachedListings[chatId] ?? null, attach, clear };
-};
-
-/** Opens the chat `chatId`, a contact's or an unknown peer's, through `openChat`, with a listing attached to its composer. */
-export const useAttachListingToChat = (
-  openChat: (chatId: string) => void,
-): ((chatId: string, shared: SharedListing) => void) => {
-  const setAttachedListings = useAtomSet(attachedListingsAtom);
-  return React.useCallback(
-    (chatId, shared) => {
-      setAttachedListings(withAttached(chatId, shared));
-      openChat(chatId);
-    },
-    [openChat, setAttachedListings],
-  );
+export const useAttachListingToChat = (open: (id: string) => void) => {
+  const set = useAtomSet(attachedListingsAtom);
+  return (id: string, s: SharedListing) => (set(attachOne(id, s)), open(id));
 };

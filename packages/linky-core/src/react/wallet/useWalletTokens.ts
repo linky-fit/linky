@@ -1,700 +1,323 @@
+import type * as LS from "@linky-fit/linkshu";
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
-import type {
-  OperationId,
-  StoredProof,
-  TokenTransfer,
-} from "@linky-fit/linkshu";
-import {
-  CashuOperationId as CashuOperationIdType,
-  type CashuOperationId,
-} from "@linky-fit/linksync";
-import { Option } from "effect";
-import { AsyncResult } from "effect/reactivity";
-import React from "react";
-import { useLatest } from "../useLatest";
+import { CashuOperationId as OpId } from "@linky-fit/linksync";
+import { useCallback, useMemo } from "react";
+import type { I18nKey, Translate } from "../../i18n/index";
 import { isIssuedTransfer } from "../../lib/cashuTransfers";
 import { linkshuCommandsAtom } from "../../state/linkshu/commands";
-import { walletOpRunningAtom } from "../../state/wallet/opQueue";
-import {
-  issueTokenAmountAtom,
-  tokenBulkCheckBusyAtom,
-  tokenContactPickAtom,
-  tokenRecoveryAtom,
-  tokenRunGuardsAtom,
-} from "../../state/wallet/tokenActivity";
-import {
-  restoreCandidates,
-  tokensCommandsAtom,
-  type RecoverMode,
-  type TransferUpdateOutcome,
-} from "../../state/wallet/tokens";
+import { walletOpRunningAtom as opRunA } from "../../state/wallet/opQueue";
+import * as TA from "../../state/wallet/tokenActivity";
+import * as Tokens from "../../state/wallet/tokens";
 import type { ContactIdentityRowLike } from "../../types/appTypes";
-import {
-  useDisplayAmounts,
-  usePushToast,
-  useSetStatus,
-  useTranslation,
-} from "../shell";
+import * as H from "../helpers";
+import * as Shell from "../shell";
+import { useLatest } from "../useLatest";
 import { useWalletBalance, useWalletInventory } from "./useWalletInventory";
 
-/** Where the token screens lead. */
+type Cid = OpId;
+type TokenCmds = ReturnType<typeof Tokens.makeTokensCommands> | null;
+type RefreshRes = "ok" | "invalid" | "transient" | "skipped";
+type SetSt = (s: string | null) => void;
+type Len = { readonly length: number };
+type ReclaimRep = { reclaimedAmount: number; reclaimedProofs: Len };
 export interface WalletTokensNavigation {
   readonly leaveToWallet: () => void;
-  /** The token's screen, or the token list when the id is unusable. */
-  readonly openToken: (id: CashuOperationId | null) => void;
+  readonly openToken: (id: Cid | null) => void;
   readonly openContacts: () => void;
 }
-
-const ISSUED_CHECK_INTERVAL_MS = 60_000;
-
-const useTokensCommands = () =>
-  Option.getOrNull(AsyncResult.value(useAtomValue(tokensCommandsAtom)));
-
-/** Asks the mints for the state of proofs (NUT-07); null until the linkshu runtime is up. */
+type Nav = WalletTokensNavigation;
 export const useInspectCashuProofStates = () =>
-  Option.getOrNull(AsyncResult.value(useAtomValue(linkshuCommandsAtom)))
-    ?.inspectCashuProofStates ?? null;
-
-/** True while any token screen should refuse new work. */
-const useTokenWorkBusy = () => {
-  const walletOpRunning = useAtomValue(walletOpRunningAtom);
-  const bulkCheckBusy = useAtomValue(tokenBulkCheckBusyAtom);
-  const recovery = useAtomValue(tokenRecoveryAtom);
-  return walletOpRunning || bulkCheckBusy || recovery.busy;
+  H.useAsyncAtom(linkshuCommandsAtom)?.inspectCashuProofStates ?? null;
+const amtA = TA.issueTokenAmountAtom;
+const bulkA = TA.tokenBulkCheckBusyAtom;
+const pickA = TA.tokenContactPickAtom;
+const recA = TA.tokenRecoveryAtom;
+const NO_STORE = "Cashu storage is not ready";
+const SEND_STATUS: Partial<Record<string, I18nKey>> = {
+  Queued: "chatQueued",
+  InvalidToken: "cashuInvalid",
+  ContactNotFound: "contactNotFound",
+  MissingIdentity: "profileMissingNpub",
+  MissingContactNpub: "chatMissingContactNpub",
 };
-
-const useTransferFailureStatus = () => {
-  const { t } = useTranslation();
-  const setStatus = useSetStatus();
-  const reportUpdateFailure = React.useCallback(
-    (outcome: Exclude<TransferUpdateOutcome, { _tag: "Done" }>) =>
-      setStatus(`${t("errorPrefix")}: ${outcome.detail}`),
-    [setStatus, t],
-  );
-  const notReady = React.useCallback(
-    () => setStatus(`${t("errorPrefix")}: Cashu storage is not ready`),
-    [setStatus, t],
-  );
-  return { notReady, reportUpdateFailure };
-};
-
-const useCheckIssuedTokenClaims = () => {
-  const commands = useTokensCommands();
-  return React.useCallback(
-    () =>
-      commands === null
-        ? Promise.resolve({ claimed: [] })
-        : commands.checkIssuedClaims(),
-    [commands],
-  );
-};
-
-const useReturnTokenToWallet = () => {
-  const commands = useTokensCommands();
-  const { t } = useTranslation();
-  const setStatus = useSetStatus();
-  const { notReady, reportUpdateFailure } = useTransferFailureStatus();
-  return React.useCallback(
-    async (id: CashuOperationId) => {
-      if (commands === null) {
-        notReady();
-        return;
-      }
-      const outcome = await commands.returnToWallet(id);
-      if (outcome._tag === "Done") setStatus(t("cashuReturnedToWallet"));
-      else reportUpdateFailure(outcome);
-    },
-    [commands, notReady, reportUpdateFailure, setStatus, t],
-  );
-};
-
-/**
- * Issued tokens and transfers on the token screens: issuing, NUT-07
- * checks, claims of issued tokens, reclaims and transfer updates, mapped to
- * statuses, toasts and navigation.
- */
-export const useWalletTokens = (
-  navigation: WalletTokensNavigation,
-  mainMintUrl: string,
+const fmtReclaim = (t: Translate, k: I18nKey, r: ReclaimRep) =>
+  t(k)
+    .replace("{amount}", String(r.reclaimedAmount))
+    .replace("{proofs}", String(r.reclaimedProofs.length));
+const reclaimKey = (r: {
+  unresolvedProofs: Len;
+  reclaimedProofs: Len;
+  spentProofs: Len;
+}): I18nKey =>
+  r.unresolvedProofs.length
+    ? "cashuReclaimIncomplete"
+    : r.reclaimedProofs.length
+      ? "cashuReclaimDone"
+      : r.spentProofs.length
+        ? "cashuTokenClaimed"
+        : "cashuNoProofs";
+const findIssued = (ts: readonly LS.TokenTransfer[], id: Cid) =>
+  ts.find((c) => String(c.id) === id && isIssuedTransfer(c)) ?? null;
+const returnTok = async (
+  cmds: TokenCmds,
+  set: SetSt,
+  t: Translate,
+  id: Cid,
 ) => {
-  const commands = useTokensCommands();
-  const { t } = useTranslation();
-  const setStatus = useSetStatus();
-  const pushToast = usePushToast();
-  const { notReady, reportUpdateFailure } = useTransferFailureStatus();
-  const checkIssuedCashuTokensAndDeleteClaimed = useCheckIssuedTokenClaims();
-  const returnCashuTokenToWallet = useReturnTokenToWallet();
+  const out = cmds ? await cmds.returnToWallet(id) : null;
+  if (out?._tag === "Done") return set(t("cashuReturnedToWallet"));
+  set(`${t("errorPrefix")}: ${out ? out.detail : NO_STORE}`);
+};
+export const useWalletTokens = (nav: Nav, mainMintUrl: string) => {
+  const reg = H.useRegistry();
+  const [cashuEmitAmount, setCashuEmitAmount] = useAtom(amtA);
+  const bulkBusy = useAtomValue(bulkA);
+  const recovery = useAtomValue(recA);
+  const opRunning = useAtomValue(opRunA);
   const { cashuBalance } = useWalletBalance(mainMintUrl);
-  const walletTransfers = useWalletInventory().transfers;
-  const walletOpRunning = useAtomValue(walletOpRunningAtom);
-  const [cashuEmitAmount, setCashuEmitAmount] = useAtom(issueTokenAmountAtom);
-  const [cashuBulkCheckIsBusy, setCashuBulkCheckIsBusy] = useAtom(
-    tokenBulkCheckBusyAtom,
+  const cmds = H.useAsyncAtom(Tokens.tokensCommandsAtom);
+  const toast = Shell.usePushToast();
+  const setStatus = Shell.useSetStatus();
+  const { t } = Shell.useTranslation();
+  const { transfers } = useWalletInventory();
+  const st = (k: I18nKey) => setStatus(t(k));
+  const ts = (k: I18nKey) => toast(t(k));
+  const err = (d: string) => setStatus(`${t("errorPrefix")}: ${d}`);
+  const onStart = (k: I18nKey) => ({ onStarted: () => st(k) });
+  const upd = async (fn: "markExternalized" | "markIssued", id: Cid) => {
+    const out = cmds ? await cmds[fn](id) : null;
+    if (out?._tag === "Done") return true;
+    err(out ? out.detail : NO_STORE);
+    return false;
+  };
+  const checkIssued = useCallback(
+    () => cmds?.checkIssuedClaims() ?? Promise.resolve({ claimed: [] }),
+    [cmds],
   );
-  const recovery = useAtomValue(tokenRecoveryAtom);
-  const [, setPendingCashuTokenContactPickId] = useAtom(tokenContactPickAtom);
-  const guards = useAtomValue(tokenRunGuardsAtom);
-  const busy = useTokenWorkBusy();
-
-  /** True once the transfer moved; a failure shows as the status. */
-  const updateTransfer = React.useCallback(
-    async (
-      update: "forget" | "markExternalized" | "markIssued",
-      id: CashuOperationId,
-    ): Promise<boolean> => {
-      if (commands === null) {
-        notReady();
-        return false;
-      }
-      const outcome = await commands[update](id);
-      if (outcome._tag === "Done") return true;
-      reportUpdateFailure(outcome);
-      return false;
-    },
-    [commands, notReady, reportUpdateFailure],
+  const checkSingleIssuedCashuTokenIsClaimed = useCallback(
+    async (id: Cid) => (await checkIssued()).claimed.some((e) => e.id === id),
+    [checkIssued],
   );
-
-  const markCashuTokenIssued = React.useCallback(
-    (id: CashuOperationId) => updateTransfer("markIssued", id),
-    [updateTransfer],
-  );
-  const markCashuTokenExternalized = React.useCallback(
-    (id: CashuOperationId) => updateTransfer("markExternalized", id),
-    [updateTransfer],
-  );
-
-  /** Gives up on a token waiting for its mint; lost unless its text was kept. */
-  const discardCashuDeferredReceive = React.useCallback(
-    async (id: OperationId): Promise<void> => {
-      if (commands === null) {
-        notReady();
-        return;
-      }
-      const outcome = await commands.forget(id);
-      switch (outcome._tag) {
-        case "Done":
-          setStatus(t("cashuDeferredReceiveDiscarded"));
-          return;
-        case "InvalidTransition":
-          setStatus(t("cashuDeferredAlreadyReceiving"));
-          return;
-        case "Failed":
-          reportUpdateFailure(outcome);
-          return;
-      }
-    },
-    [commands, notReady, reportUpdateFailure, setStatus, t],
-  );
-
-  const deleteCashuToken = React.useCallback(
-    async (id: CashuOperationId) => {
-      if (commands === null) {
-        pushToast(t("errorPrefix"));
-        return;
-      }
-      const outcome = await commands.forget(id);
-      if (outcome._tag !== "Done") {
-        reportUpdateFailure(outcome);
-        return;
-      }
-      setStatus(t("cashuDeleted"));
-      navigation.leaveToWallet();
-    },
-    [commands, navigation, pushToast, reportUpdateFailure, setStatus, t],
-  );
-
-  const checkAndRefreshCashuToken = React.useCallback(
-    async (
-      id: CashuOperationId,
-    ): Promise<"ok" | "invalid" | "transient" | "skipped"> => {
-      if (commands === null) {
-        pushToast(t("errorPrefix"));
-        return "skipped";
-      }
-      const outcome = await commands.checkToken(id, {
-        onStarted: () => setStatus(t("cashuChecking")),
-      });
-      switch (outcome._tag) {
-        case "Live":
-          setStatus(null);
-          pushToast(t("cashuCheckOk"));
-          return "ok";
-        case "Spent": {
-          const isSend = walletTransfers.some(
-            (transfer) =>
-              String(transfer.id) === id && transfer.kind === "send",
-          );
-          const message = t(isSend ? "cashuTokenClaimed" : "cashuInvalid");
-          setStatus(message);
-          pushToast(message);
-          return "invalid";
-        }
-        case "Unavailable":
-          setStatus(t("cashuCheckFailed"));
-          pushToast(t("cashuCheckFailed"));
-          return "transient";
-        case "Unknown":
-          pushToast(t("errorPrefix"));
-          return "skipped";
-        case "Busy":
-          return "skipped";
-      }
-    },
-    [commands, pushToast, setStatus, t, walletTransfers],
-  );
-
-  const checkAllCashuTokensAndDeleteInvalid = React.useCallback(async () => {
-    if (commands === null || cashuBulkCheckIsBusy) return;
-    setCashuBulkCheckIsBusy(true);
-    try {
-      const outcome = await commands.checkAllTokens({
-        onStarted: () => setStatus(t("cashuChecking")),
-      });
-      if (outcome._tag === "Busy") return;
-      setStatus(null);
-      const { report } = outcome;
-      pushToast(
-        report.markedSpent.length > 0
-          ? t("cashuInvalid")
-          : report.unavailableMints.length > 0
-            ? t("cashuCheckFailed")
-            : t("cashuCheckOk"),
-      );
-    } finally {
-      setCashuBulkCheckIsBusy(false);
-    }
-  }, [
-    cashuBulkCheckIsBusy,
-    commands,
-    pushToast,
-    setCashuBulkCheckIsBusy,
-    setStatus,
-    t,
-  ]);
-
-  const checkSingleIssuedCashuTokenIsClaimed = React.useCallback(
-    async (id: CashuOperationId): Promise<boolean> => {
-      const outcome = await checkIssuedCashuTokensAndDeleteClaimed();
-      return outcome.claimed.some((entry) => entry.id === id);
-    },
-    [checkIssuedCashuTokensAndDeleteClaimed],
-  );
-
-  const reclaimCashuTransfer = React.useCallback(
-    async (id: CashuOperationId) => {
-      if (busy || guards.reclaim.isRunning()) return;
-      if (commands === null) {
-        pushToast(t("seedMissing"));
-        return;
-      }
-      guards.reclaim.enter();
-      try {
-        const outcome = await commands.reclaimTransfer(id);
-        if (outcome._tag === "Failed") {
-          pushToast(`${t("errorPrefix")}: ${outcome.detail}`);
-          return;
-        }
-        const { report } = outcome;
-        const message =
-          report.unresolvedProofs.length > 0
-            ? "cashuReclaimIncomplete"
-            : report.reclaimedProofs.length > 0
-              ? "cashuReclaimDone"
-              : report.spentProofs.length > 0
-                ? "cashuTokenClaimed"
-                : "cashuNoProofs";
-        pushToast(
-          t(message)
-            .replace("{amount}", String(report.reclaimedAmount))
-            .replace("{proofs}", String(report.reclaimedProofs.length)),
-        );
-      } finally {
-        guards.reclaim.leave();
-      }
-    },
-    [busy, commands, guards, pushToast, t],
-  );
-
-  const emitCashuToken = React.useCallback(
-    async (options?: { note?: string | null }) => {
-      const memo = (options?.note ?? "").trim() || null;
-      const amountSat = Number.parseInt(cashuEmitAmount.trim(), 10);
-      if (!Number.isFinite(amountSat) || amountSat <= 0) {
-        setStatus(t("payInvalidAmount"));
-        return;
-      }
-      if (walletOpRunning) return;
-      if (cashuBalance < amountSat) {
-        setStatus(t("payInsufficient"));
-        return;
-      }
-      if (commands === null) {
-        notReady();
-        return;
-      }
-      const outcome = await commands.issueToken(
-        { amountSat, memo },
-        { onStarted: () => setStatus(t("cashuEmitting")) },
-      );
-      switch (outcome._tag) {
-        case "Issued": {
-          setCashuEmitAmount("");
-          setStatus(null);
-          const routeId = CashuOperationIdType.fromUnknown(
-            outcome.receipt.operationId,
-          );
-          navigation.openToken(routeId.ok ? routeId.value : null);
-          return;
-        }
-        case "Insufficient":
-          setStatus(t("payInsufficient"));
-          return;
-        case "Failed":
-          setStatus(
-            outcome.insufficient
-              ? t("payInsufficient")
-              : `${t("payFailed")}: ${outcome.detail}`,
-          );
-          return;
-        case "Busy":
-          return;
-      }
-    },
-    [
-      cashuBalance,
-      cashuEmitAmount,
-      commands,
-      navigation,
-      notReady,
-      setCashuEmitAmount,
-      setStatus,
-      t,
-      walletOpRunning,
-    ],
-  );
-
-  const startSendCashuTokenToContact = React.useCallback(
-    async (id: CashuOperationId) => {
-      setPendingCashuTokenContactPickId(id);
-      setStatus(t("cashuSelectContactToSend"));
-      navigation.openContacts();
-    },
-    [navigation, setPendingCashuTokenContactPickId, setStatus, t],
-  );
-
+  const fin = <R extends RefreshRes>(r: R, tk: I18nKey, v?: string | null) => {
+    if (v !== undefined) setStatus(v);
+    ts(tk);
+    return r;
+  };
   return {
-    cashuBulkCheckIsBusy,
+    cashuBulkCheckIsBusy: bulkBusy,
     cashuEmitAmount,
-    checkAllCashuTokensAndDeleteInvalid,
-    checkAndRefreshCashuToken,
-    checkIssuedCashuTokensAndDeleteClaimed,
-    checkSingleIssuedCashuTokenIsClaimed,
-    deleteCashuToken,
-    discardCashuDeferredReceive,
-    emitCashuToken,
-    markCashuTokenExternalized,
-    markCashuTokenIssued,
-    reclaimCashuTransfer,
-    returnCashuTokenToWallet,
     setCashuEmitAmount,
-    startSendCashuTokenToContact,
-    /** Any token work or wallet operation is running. */
-    tokenWorkIsBusy: busy,
+    tokenWorkIsBusy: opRunning || bulkBusy || recovery.busy,
     tokensRestoreIsBusy: recovery.busy,
     tokensRestoreProgress: recovery.progress,
+    checkIssuedCashuTokensAndDeleteClaimed: checkIssued,
+    checkSingleIssuedCashuTokenIsClaimed,
+    markCashuTokenIssued: (id: Cid) => upd("markIssued", id),
+    markCashuTokenExternalized: (id: Cid) => upd("markExternalized", id),
+    returnCashuTokenToWallet: (id: Cid) => returnTok(cmds, setStatus, t, id),
+    discardCashuDeferredReceive: async (id: LS.OperationId) => {
+      if (!cmds) return err(NO_STORE);
+      const out = await cmds.forget(id);
+      if (out._tag === "Failed") return err(out.detail);
+      const d = out._tag === "Done";
+      st(d ? "cashuDeferredReceiveDiscarded" : "cashuDeferredAlreadyReceiving");
+    },
+    deleteCashuToken: async (id: Cid) => {
+      if (!cmds) return ts("errorPrefix");
+      const out = await cmds.forget(id);
+      if (out._tag !== "Done") return err(out.detail);
+      st("cashuDeleted");
+      nav.leaveToWallet();
+    },
+    checkAndRefreshCashuToken: async (id: Cid) => {
+      if (!cmds) return fin("skipped", "errorPrefix");
+      const out = await cmds.checkToken(id, onStart("cashuChecking"));
+      if (out._tag === "Live") return fin("ok", "cashuCheckOk", null);
+      if (out._tag === "Spent") {
+        const s = transfers.some(
+          (x) => String(x.id) === id && x.kind === "send",
+        );
+        const k: I18nKey = s ? "cashuTokenClaimed" : "cashuInvalid";
+        return fin("invalid", k, t(k));
+      }
+      if (out._tag === "Unavailable")
+        return fin("transient", "cashuCheckFailed", t("cashuCheckFailed"));
+      if (out._tag === "Unknown") return fin("skipped", "errorPrefix");
+      return "skipped" as const;
+    },
+    checkAllCashuTokensAndDeleteInvalid: async () => {
+      if (!cmds || reg.get(bulkA)) return;
+      reg.set(bulkA, true);
+      try {
+        const out = await cmds.checkAllTokens(onStart("cashuChecking"));
+        if (out._tag === "Busy") return;
+        setStatus(null);
+        const { markedSpent: ms, unavailableMints: um } = out.report;
+        const ok = um.length ? "cashuCheckFailed" : "cashuCheckOk";
+        ts(ms.length ? "cashuInvalid" : ok);
+      } finally {
+        reg.set(bulkA, false);
+      }
+    },
+    reclaimCashuTransfer: async (id: Cid) => {
+      const g = reg.get(TA.tokenRunGuardsAtom).reclaim;
+      const busy = reg.get(opRunA) || reg.get(bulkA) || reg.get(recA).busy;
+      if (busy || g.isRunning()) return;
+      if (!cmds) return ts("seedMissing");
+      g.enter();
+      try {
+        const out = await cmds.reclaimTransfer(id);
+        if (out._tag === "Failed")
+          return toast(`${t("errorPrefix")}: ${out.detail}`);
+        toast(fmtReclaim(t, reclaimKey(out.report), out.report));
+      } finally {
+        g.leave();
+      }
+    },
+    emitCashuToken: async (opts?: { note?: string | null }) => {
+      const amt = Number.parseInt(reg.get(amtA).trim(), 10);
+      if (!Number.isFinite(amt) || amt <= 0) return st("payInvalidAmount");
+      if (reg.get(opRunA)) return;
+      if (cashuBalance < amt) return st("payInsufficient");
+      if (!cmds) return err(NO_STORE);
+      const memo = (opts?.note ?? "").trim() || null;
+      const a = { amountSat: amt, memo };
+      const out = await cmds.issueToken(a, onStart("cashuEmitting"));
+      if (out._tag === "Issued") {
+        reg.set(amtA, "");
+        setStatus(null);
+        const rid = OpId.fromUnknown(out.receipt.operationId);
+        nav.openToken(rid.ok ? rid.value : null);
+      } else if (out._tag === "Insufficient") st("payInsufficient");
+      else if (out._tag === "Failed") {
+        const d = `${t("payFailed")}: ${out.detail}`;
+        setStatus(out.insufficient ? t("payInsufficient") : d);
+      }
+    },
+    startSendCashuTokenToContact: async (id: Cid) => (
+      reg.set(pickA, id),
+      st("cashuSelectContactToSend"),
+      nav.openContacts()
+    ),
   };
 };
-
-interface UseIssuedTokenClaimWatchParams {
-  walletProofs: ReadonlyArray<StoredProof>;
-  walletTransfers: ReadonlyArray<TokenTransfer>;
-}
-
-/**
- * Issued-token claims (issue #86): checked on mount and every 60 s while
- * any token is out, so the list cleans up off the token screens too.
- */
-export const useIssuedTokenClaimWatch = ({
-  walletProofs,
-  walletTransfers,
-}: UseIssuedTokenClaimWatchParams): void => {
-  const checkIssuedCashuTokensAndDeleteClaimed = useCheckIssuedTokenClaims();
-  const { formatDisplayedAmountText } = useDisplayAmounts();
-  const pushToast = usePushToast();
-  const { t } = useTranslation();
-  const hasIssuedTokens =
-    walletTransfers.some(isIssuedTransfer) ||
-    walletProofs.some(
-      (proof) => proof.state === "handedOut" || proof.state === "externalized",
-    );
-  // Refs keep the interval alive across callback identity changes.
-  const checkIssuedRef = useLatest(checkIssuedCashuTokensAndDeleteClaimed);
-  const claimToastRef = useLatest({ formatDisplayedAmountText, pushToast, t });
-  React.useEffect(() => {
-    if (!hasIssuedTokens) return;
-    let cancelled = false;
-    const tick = async () => {
-      try {
-        const outcome = await checkIssuedRef.current();
-        if (cancelled) return;
-        const toast = claimToastRef.current;
-        for (const entry of outcome.claimed) {
-          toast.pushToast(
-            entry.amount > 0
-              ? toast
-                  .t("cashuTokenClaimedWithAmount")
-                  .replace(
-                    "{amount}",
-                    toast.formatDisplayedAmountText(entry.amount),
-                  )
-              : toast.t("cashuTokenClaimed"),
+export const useIssuedTokenClaimWatch = (p: {
+  walletProofs: ReadonlyArray<LS.StoredProof>;
+  walletTransfers: ReadonlyArray<LS.TokenTransfer>;
+}): void => {
+  const isOut = (x: LS.StoredProof) =>
+    x.state === "handedOut" || x.state === "externalized";
+  const has =
+    p.walletTransfers.some(isIssuedTransfer) || p.walletProofs.some(isOut);
+  const cmds = H.useAsyncAtom(Tokens.tokensCommandsAtom);
+  const fmt = Shell.useDisplayAmounts().formatDisplayedAmountText;
+  const toast = Shell.usePushToast();
+  const { t } = Shell.useTranslation();
+  const ref = useLatest({ cmds, fmt, toast, t });
+  H.useSerialPasses(has ? true : null, async (_, dead) => {
+    try {
+      const res = await ref.current.cmds?.checkIssuedClaims();
+      if (!dead() && res) {
+        const { fmt: f, toast: push, t: tr } = ref.current;
+        const tpl = tr("cashuTokenClaimedWithAmount");
+        for (const e of res.claimed)
+          push(
+            e.amount > 0
+              ? tpl.replace("{amount}", f(e.amount))
+              : tr("cashuTokenClaimed"),
           );
-        }
-      } catch {
-        // A mint that did not answer is checked again on the next tick.
       }
-    };
-    void tick();
-    const intervalId = setInterval(() => void tick(), ISSUED_CHECK_INTERVAL_MS);
-    return () => {
-      cancelled = true;
-      clearInterval(intervalId);
-    };
-  }, [checkIssuedRef, claimToastRef, hasIssuedTokens]);
+    } catch {
+      /* unreachable mint retried next tick */
+    }
+    return 60_000;
+  });
 };
-
-export interface UseTokenRecoveryParams {
+export const useTokenRecovery = (s: {
   allowTestMints: boolean;
   defaultMintUrl: string | null;
   isMintDeleted: (mintUrl: string) => boolean;
-  /** The build's mint, scanned while no default mint is chosen. */
   mainMintUrl: string;
   mintInfoDeduped: ReadonlyArray<{ canonicalUrl?: string | null }>;
   readSeenMints: () => string[];
   recoverEnvelopes: () => Promise<void>;
   rememberSeenMint: (mintUrl: string | null | undefined) => void;
   walletMints: ReadonlyArray<string>;
-}
-
-/** Recovering tokens from the seed: missing ones, handed-out ones, or both. */
-export const useTokenRecovery = ({
-  allowTestMints,
-  defaultMintUrl,
-  isMintDeleted,
-  mainMintUrl,
-  mintInfoDeduped,
-  readSeenMints,
-  recoverEnvelopes,
-  rememberSeenMint,
-  walletMints,
-}: UseTokenRecoveryParams) => {
-  const commands = useTokensCommands();
-  const pushToast = usePushToast();
-  const { t } = useTranslation();
-  const walletOpRunning = useAtomValue(walletOpRunningAtom);
-  const [recovery, setRecovery] = useAtom(tokenRecoveryAtom);
-  const guards = useAtomValue(tokenRunGuardsAtom);
-
-  const recoverTokens = React.useCallback(
-    async (mode: RecoverMode) => {
-      if (guards.recover.isRunning() || recovery.busy || walletOpRunning)
-        return;
-      if (commands === null) {
-        pushToast(t("seedMissing"));
-        return;
-      }
-      guards.recover.enter();
-      try {
-        rememberSeenMint(mainMintUrl);
-        const mints = restoreCandidates({
-          allowTestMints,
-          defaultMint: defaultMintUrl,
-          isMintDeleted,
-          mainMintUrl,
-          knownMints: [
-            ...walletMints,
-            ...mintInfoDeduped.map((info) => info.canonicalUrl ?? ""),
-            ...readSeenMints(),
-          ],
-        });
-        const outcome = await commands.recoverTokens(
-          {
-            mode,
-            mints,
-            onProgress: (progress) =>
-              setRecovery((current) => ({ ...current, progress })),
-            recoverEnvelopes,
-          },
-          {
-            onStarted: () =>
-              setRecovery((current) => ({
-                ...current,
-                busy: mode === "missing",
-              })),
-          },
-        );
-        switch (outcome._tag) {
-          case "NothingToScan":
-            pushToast(t("restoreNothing"));
-            return;
-          case "Reclaimed":
-            pushToast(
-              t(
-                outcome.incomplete
-                  ? "cashuReclaimIncomplete"
-                  : "cashuReclaimDone",
-              )
-                .replace("{amount}", String(outcome.report.reclaimedAmount))
-                .replace(
-                  "{proofs}",
-                  String(outcome.report.reclaimedProofs.length),
-                ),
-            );
-            return;
-          case "Restored":
-            pushToast(
-              t(
-                outcome.incomplete
-                  ? "cashuMissingRestoreIncomplete"
-                  : outcome.restore.restoredProofs === 0
-                    ? "restoreNothing"
-                    : "cashuMissingRestoreDone",
-              ).replace("{amount}", String(outcome.reclaim.reclaimedAmount)),
-            );
-            return;
-          case "Failed":
-            pushToast(`${t("restoreFailed")}: ${outcome.detail}`);
-            return;
-        }
-      } finally {
-        setRecovery({ busy: false, progress: null });
-        guards.recover.leave();
-      }
-    },
-    [
-      allowTestMints,
-      commands,
-      defaultMintUrl,
-      guards,
-      isMintDeleted,
-      mainMintUrl,
-      mintInfoDeduped,
-      pushToast,
-      readSeenMints,
-      recoverEnvelopes,
-      recovery.busy,
-      rememberSeenMint,
-      setRecovery,
-      t,
-      walletMints,
-      walletOpRunning,
-    ],
-  );
-
+}) => {
+  const reg = H.useRegistry();
+  const patch = H.useAtomPatch(recA);
+  const cmds = H.useAsyncAtom(Tokens.tokensCommandsAtom);
+  const toast = Shell.usePushToast();
+  const { t } = Shell.useTranslation();
+  const run = async (mode: Tokens.RecoverMode) => {
+    const g = reg.get(TA.tokenRunGuardsAtom).recover;
+    if (g.isRunning() || reg.get(recA).busy || reg.get(opRunA)) return;
+    if (!cmds) return toast(t("seedMissing"));
+    g.enter();
+    try {
+      s.rememberSeenMint(s.mainMintUrl);
+      const info = s.mintInfoDeduped.map((i) => i.canonicalUrl ?? "");
+      const knownMints = [...s.walletMints, ...info, ...s.readSeenMints()];
+      const cArgs = { ...s, defaultMint: s.defaultMintUrl, knownMints };
+      const mints = Tokens.restoreCandidates(cArgs);
+      const onProgress = (progress: LS.RestoreProgress) => patch({ progress });
+      const { recoverEnvelopes } = s;
+      const rArgs = { mode, mints, onProgress, recoverEnvelopes };
+      const onStarted = () => patch({ busy: mode === "missing" });
+      const out = await cmds.recoverTokens(rArgs, { onStarted });
+      if (out._tag === "NothingToScan") toast(t("restoreNothing"));
+      else if (out._tag === "Reclaimed") {
+        const inc = out.incomplete;
+        const k = inc ? "cashuReclaimIncomplete" : "cashuReclaimDone";
+        toast(fmtReclaim(t, k, out.report));
+      } else if (out._tag === "Restored") {
+        const none = out.restore.restoredProofs === 0;
+        const ok = none ? "restoreNothing" : "cashuMissingRestoreDone";
+        const k = out.incomplete ? "cashuMissingRestoreIncomplete" : ok;
+        toast(t(k).replace("{amount}", String(out.reclaim.reclaimedAmount)));
+      } else if (out._tag === "Failed")
+        toast(`${t("restoreFailed")}: ${out.detail}`);
+    } finally {
+      reg.set(recA, { busy: false, progress: null });
+      g.leave();
+    }
+  };
   return {
-    reclaimHandedOutTokens: React.useCallback(
-      () => recoverTokens("reclaim"),
-      [recoverTokens],
-    ),
-    restoreAndReclaimAllTokens: React.useCallback(
-      () => recoverTokens("all"),
-      [recoverTokens],
-    ),
-    restoreMissingTokens: React.useCallback(
-      () => recoverTokens("missing"),
-      [recoverTokens],
-    ),
+    reclaimHandedOutTokens: () => run("reclaim"),
+    restoreAndReclaimAllTokens: () => run("all"),
+    restoreMissingTokens: () => run("missing"),
   };
 };
-
-/** Sending an issued token to the contact the user picks after "Send to contact". */
 export const useTokenContactSend = (openChat: (contactId: string) => void) => {
-  const walletTransfers = useWalletInventory().transfers;
-  const commands = useTokensCommands();
-  const setStatus = useSetStatus();
-  const { t } = useTranslation();
-  const returnCashuTokenToWallet = useReturnTokenToWallet();
-  const [pendingCashuTokenContactPickId, setPendingCashuTokenContactPickId] =
-    useAtom(tokenContactPickAtom);
-
-  const pendingCashuContactSend = React.useMemo(() => {
-    if (!pendingCashuTokenContactPickId) return null;
-    const transfer = walletTransfers.find(
-      (candidate) =>
-        String(candidate.id) === pendingCashuTokenContactPickId &&
-        isIssuedTransfer(candidate),
-    );
-    return transfer
-      ? { amountSat: transfer.amount, tokenId: pendingCashuTokenContactPickId }
-      : null;
-  }, [pendingCashuTokenContactPickId, walletTransfers]);
-
-  const cancelPendingCashuContactSend = React.useCallback(async () => {
-    const tokenId = pendingCashuContactSend?.tokenId ?? null;
-    setPendingCashuTokenContactPickId(null);
-    if (tokenId) await returnCashuTokenToWallet(tokenId);
-  }, [
-    pendingCashuContactSend,
-    returnCashuTokenToWallet,
-    setPendingCashuTokenContactPickId,
-  ]);
-
-  const sendCashuTokenToContact = React.useCallback(
-    async (contact: ContactIdentityRowLike, tokenId: CashuOperationId) => {
-      setPendingCashuTokenContactPickId(null);
-      if (commands === null) {
-        setStatus(`${t("errorPrefix")}: Cashu storage is not ready`);
-        return;
-      }
-      const transfer =
-        walletTransfers.find(
-          (candidate) =>
-            String(candidate.id) === tokenId && isIssuedTransfer(candidate),
-        ) ?? null;
-      const contactId = (contact.id ?? "").trim();
-      const outcome = await commands.sendIssuedToken({
-        transfer,
-        contact,
-        onClosed: () => openChat(contactId),
-      });
-      switch (outcome._tag) {
-        case "Sent":
-          return;
-        case "Queued":
-          setStatus(t("chatQueued"));
-          return;
-        case "InvalidToken":
-          setStatus(t("cashuInvalid"));
-          return;
-        case "ContactNotFound":
-          setStatus(t("contactNotFound"));
-          return;
-        case "MissingIdentity":
-          setStatus(t("profileMissingNpub"));
-          return;
-        case "MissingContactNpub":
-          setStatus(t("chatMissingContactNpub"));
-          return;
-        case "NotClosed":
-        case "Failed":
-          setStatus(`${t("errorPrefix")}: ${outcome.detail}`);
-          return;
-      }
-    },
-    [
-      commands,
-      openChat,
-      setPendingCashuTokenContactPickId,
-      setStatus,
-      t,
-      walletTransfers,
-    ],
-  );
-
+  const reg = H.useRegistry();
+  const { transfers } = useWalletInventory();
+  const pickId = useAtomValue(pickA);
+  const cmds = H.useAsyncAtom(Tokens.tokensCommandsAtom);
+  const setStatus = Shell.useSetStatus();
+  const { t } = Shell.useTranslation();
+  const pending = useMemo(() => {
+    const tr = pickId ? findIssued(transfers, pickId) : null;
+    return tr && pickId ? { amountSat: tr.amount, tokenId: pickId } : null;
+  }, [pickId, transfers]);
   return {
-    cancelPendingCashuContactSend,
-    pendingCashuContactSend,
-    pendingCashuTokenContactPickId,
-    sendCashuTokenToContact,
+    pendingCashuContactSend: pending,
+    pendingCashuTokenContactPickId: pickId,
+    cancelPendingCashuContactSend: async () => {
+      reg.set(pickA, null);
+      if (pending) await returnTok(cmds, setStatus, t, pending.tokenId);
+    },
+    sendCashuTokenToContact: async (c: ContactIdentityRowLike, id: Cid) => {
+      reg.set(pickA, null);
+      if (!cmds) return setStatus(`${t("errorPrefix")}: ${NO_STORE}`);
+      const transfer = findIssued(transfers, id);
+      const onClosed = () => openChat((c.id ?? "").trim());
+      const args = { transfer, contact: c, onClosed };
+      const out = await cmds.sendIssuedToken(args);
+      if (out._tag === "Sent") return;
+      const k = SEND_STATUS[out._tag];
+      if (k) setStatus(t(k));
+      else if (out._tag === "NotClosed" || out._tag === "Failed")
+        setStatus(`${t("errorPrefix")}: ${out.detail}`);
+    },
   };
 };

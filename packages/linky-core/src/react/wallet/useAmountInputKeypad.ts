@@ -1,28 +1,6 @@
-import React from "react";
-import type { useDisplayAmounts } from "../displayAmounts";
+import { useState } from "react";
 import { getDisplayFractionDigits } from "../../utils/displayAmounts";
-
-interface AmountInputDraft {
-  amountSat: string;
-  displayCurrency: string;
-  displayValue: string;
-}
-
-export interface UseAmountInputKeypadParams {
-  amount: string;
-  /** The display unit and the keypad's input rules for it. */
-  displayAmounts: Pick<
-    ReturnType<typeof useDisplayAmounts>,
-    | "applyAmountInputKeyWithDraft"
-    | "decimalAmountInputKeyVisible"
-    | "displayCurrency"
-  >;
-  /** What the keypad shows for the initial `amount` in the current display unit, when known exactly. */
-  initialDisplayValue?: string | null;
-  onAmountChange: (amount: string) => void;
-  /** The clipboard's text, or null when it may not be read. */
-  readClipboardText: () => Promise<string | null>;
-}
+import type { useDisplayAmounts as useDA } from "../displayAmounts";
 
 export interface AmountInput {
   decimalKeyEnabled: boolean;
@@ -30,110 +8,42 @@ export interface AmountInput {
   onKeyPress: (key: string) => void;
   pasteFromClipboard: () => Promise<boolean>;
 }
-
-/** The clipboard text as keypad input, or null; `fractionDigits` 0 accepts whole numbers only. */
-export const normalizePastedAmountInput = (
-  value: string,
-  fractionDigits: number,
-): string | null => {
-  const normalized = value.trim().replace(",", ".");
-  const pattern =
-    fractionDigits > 0
-      ? new RegExp(`^\\d+(?:\\.\\d{0,${fractionDigits}})?$`)
-      : /^\d+$/;
-  return pattern.test(normalized) ? normalized : null;
-};
-
-export const useAmountInputKeypad = ({
-  amount,
-  displayAmounts: {
-    applyAmountInputKeyWithDraft,
-    decimalAmountInputKeyVisible,
-    displayCurrency,
-  },
-  initialDisplayValue = null,
-  onAmountChange,
-  readClipboardText,
-}: UseAmountInputKeypadParams): AmountInput => {
-  const [draft, setDraft] = React.useState<AmountInputDraft | null>(() =>
-    initialDisplayValue === null
-      ? null
-      : {
-          amountSat: amount,
-          displayCurrency,
-          displayValue: initialDisplayValue,
-        },
+export const useAmountInputKeypad = (p: {
+  amount: string;
+  displayAmounts: Pick<
+    ReturnType<typeof useDA>,
+    | "applyAmountInputKeyWithDraft"
+    | "decimalAmountInputKeyVisible"
+    | "displayCurrency"
+  >;
+  initialDisplayValue?: string | null;
+  onAmountChange: (amount: string) => void;
+  readClipboardText: () => Promise<string | null>;
+}) => {
+  const { displayAmounts: da, amount, initialDisplayValue: init } = p;
+  const apply = da.applyAmountInputKeyWithDraft;
+  const { decimalAmountInputKeyVisible: dec, displayCurrency: cur } = da;
+  const [draft, setDraft] = useState(() =>
+    init == null ? null : { amount, cur, v: init },
   );
-  const currentDisplayValue =
-    draft?.amountSat === amount && draft.displayCurrency === displayCurrency
-      ? draft.displayValue
-      : null;
-
-  const onKeyPress = React.useCallback(
-    (key: string) => {
-      const result = applyAmountInputKeyWithDraft(
-        amount,
-        currentDisplayValue,
-        key,
-      );
-      setDraft({
-        amountSat: result.amountSat,
-        displayCurrency,
-        displayValue: result.displayValue,
-      });
-      onAmountChange(result.amountSat);
-    },
-    [
-      amount,
-      applyAmountInputKeyWithDraft,
-      currentDisplayValue,
-      displayCurrency,
-      onAmountChange,
-    ],
-  );
-
-  const pasteFromClipboard = React.useCallback(async () => {
-    const clipboardText = await readClipboardText();
-    if (clipboardText === null) return false;
-
-    const pastedAmount = normalizePastedAmountInput(
-      clipboardText,
-      decimalAmountInputKeyVisible
-        ? getDisplayFractionDigits(displayCurrency)
-        : 0,
-    );
-    if (pastedAmount === null) return false;
-
-    let result = { amountSat: "", displayValue: "" };
-    for (const key of pastedAmount) {
-      result = applyAmountInputKeyWithDraft(
-        result.amountSat,
-        result.displayValue,
-        key,
-      );
-    }
-
-    setDraft({
-      amountSat: result.amountSat,
-      displayCurrency,
-      displayValue: result.displayValue,
-    });
-    onAmountChange(result.amountSat);
-    return true;
-  }, [
-    applyAmountInputKeyWithDraft,
-    decimalAmountInputKeyVisible,
-    displayCurrency,
-    onAmountChange,
-    readClipboardText,
-  ]);
-
+  const val = draft?.amount === amount && draft.cur === cur ? draft.v : null;
+  const commit = (r: { amountSat: string; displayValue: string }) => {
+    setDraft({ amount: r.amountSat, cur, v: r.displayValue });
+    p.onAmountChange(r.amountSat);
+  };
   return {
-    decimalKeyEnabled: decimalAmountInputKeyVisible,
-    inputDisplayValue: decimalAmountInputKeyVisible
-      ? currentDisplayValue
-      : null,
-    onKeyPress,
-    pasteFromClipboard,
+    decimalKeyEnabled: dec,
+    inputDisplayValue: dec ? val : null,
+    onKeyPress: (key: string) => commit(apply(amount, val, key)),
+    pasteFromClipboard: async () => {
+      const s = (await p.readClipboardText())?.trim().replace(",", ".");
+      const d = dec ? getDisplayFractionDigits(cur) : 0;
+      const re = d > 0 ? new RegExp(`^\\d+(?:\\.\\d{0,${d}})?$`) : /^\d+$/;
+      if (s === undefined || !re.test(s)) return false;
+      let r = { amountSat: "", displayValue: "" };
+      for (const k of s) r = apply(r.amountSat, r.displayValue, k);
+      commit(r);
+      return true;
+    },
   };
 };

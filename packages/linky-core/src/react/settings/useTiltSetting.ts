@@ -1,42 +1,20 @@
-import { RegistryContext, useAtom } from "@linky-fit/linkstr-react";
-import React from "react";
+import { useAtom } from "@linky-fit/linkstr-react";
 import { reportAppLog } from "../../inspector/appLog";
-import {
-  motionPermissionPendingAtom,
-  showProfileQrOnTiltAtom,
-} from "../../state/shell/devicePrefs";
+import * as dp from "../../state/shell/devicePrefs";
+import { useRegistry } from "../helpers";
 
-/** The tilt setting; turning it on first asks `requestMotionPermission`, which a user gesture must call on iOS Safari. */
-export const useTiltSetting = (
-  requestMotionPermission: () => Promise<boolean>,
-) => {
-  const registry = React.useContext(RegistryContext);
-  const [showProfileQrOnTiltEnabled, setEnabled] = useAtom(
-    showProfileQrOnTiltAtom,
-  );
-  const toggleShowProfileQrOnTilt = React.useCallback(async () => {
-    if (registry.get(motionPermissionPendingAtom)) return;
-    registry.set(motionPermissionPendingAtom, true);
-    const enabled = showProfileQrOnTiltEnabled
-      ? false
-      : await requestMotionPermission();
-    setEnabled(enabled);
-    registry.set(motionPermissionPendingAtom, false);
-    reportAppLog({
-      tag: "profileShare.tiltSettingChanged",
-      summary: enabled
-        ? "Tilt to show profile enabled"
-        : "Tilt to show profile disabled",
-      payload: {
-        enabled,
-        permissionGranted: showProfileQrOnTiltEnabled ? null : enabled,
-      },
-    });
-  }, [
-    registry,
-    requestMotionPermission,
-    setEnabled,
-    showProfileQrOnTiltEnabled,
-  ]);
-  return { showProfileQrOnTiltEnabled, toggleShowProfileQrOnTilt };
+export const useTiltSetting = (ask: () => Promise<boolean>) => {
+  const reg = useRegistry();
+  const [on, setOn] = useAtom(dp.showProfileQrOnTiltAtom);
+  const toggleShowProfileQrOnTilt = async () => {
+    if (reg.get(dp.motionPermissionPendingAtom)) return;
+    reg.set(dp.motionPermissionPendingAtom, true);
+    const next = on ? false : await ask();
+    setOn(next);
+    reg.set(dp.motionPermissionPendingAtom, false);
+    const summary = `Tilt to show profile ${next ? "enabled" : "disabled"}`;
+    const payload = { enabled: next, permissionGranted: on ? null : next };
+    reportAppLog({ tag: "profileShare.tiltSettingChanged", summary, payload });
+  };
+  return { showProfileQrOnTiltEnabled: on, toggleShowProfileQrOnTilt };
 };

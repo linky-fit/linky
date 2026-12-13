@@ -1,43 +1,36 @@
 import type { ProfileMetadata } from "@linky-fit/linkstr";
 import { useAtomValue, useLinkstrCommands } from "@linky-fit/linkstr-react";
-import React from "react";
+import { useEffect, useState } from "react";
 import {
-  getProfilePictureUrl,
+  getProfilePictureUrl as picUrl,
   loadCachedProfile,
 } from "../../lib/profileCache";
+import { platformAtom } from "../../state/platform";
 import { getBestNostrName } from "../../utils/formatting";
 import { fetchAndCacheProfile } from "../useLinkstrProfileSync";
-import { platformAtom } from "../../state/platform";
 
-/** The public name and photo of someone who is not a contact, from the profile cache or fetched once; null until known or while `enabled` is false. */
-export const useStrangerProfile = (
-  npub: string,
-  enabled: boolean,
-): { name: string | null; pictureUrl: string | null } | null => {
+type Stranger = {
+  npub: string;
+  name: string | null;
+  pictureUrl: string | null;
+};
+export const useStrangerProfile = (npub: string, enabled: boolean) => {
   const { fetchProfile } = useLinkstrCommands();
   const { kv } = useAtomValue(platformAtom);
-  const [profile, setProfile] = React.useState<{
-    npub: string;
-    name: string | null;
-    pictureUrl: string | null;
-  } | null>(null);
-  React.useEffect(() => {
+  const [prof, setProf] = useState<Stranger | null>(null);
+  useEffect(() => {
     if (!enabled) return;
-    let cancelled = false;
-    const apply = (metadata: ProfileMetadata | null) => {
-      if (cancelled || !metadata) return;
-      setProfile({
-        npub,
-        name: getBestNostrName(metadata),
-        pictureUrl: getProfilePictureUrl(metadata),
-      });
+    let alive = true;
+    const apply = (m: ProfileMetadata | null) => {
+      if (alive && m)
+        setProf({ npub, name: getBestNostrName(m), pictureUrl: picUrl(m) });
     };
-    const cached = loadCachedProfile(kv, npub);
-    if (cached) apply(cached.metadata);
+    const c = loadCachedProfile(kv, npub);
+    if (c) apply(c.metadata);
     else void fetchAndCacheProfile(kv, fetchProfile, npub).then(apply);
     return () => {
-      cancelled = true;
+      alive = false;
     };
   }, [enabled, fetchProfile, kv, npub]);
-  return enabled && profile?.npub === npub ? profile : null;
+  return enabled && prof?.npub === npub ? prof : null;
 };

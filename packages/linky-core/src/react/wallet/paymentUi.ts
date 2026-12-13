@@ -1,115 +1,120 @@
-import {
-  RegistryContext,
-  useAtom,
-  useAtomSet,
-  useAtomValue,
-} from "@linky-fit/linkstr-react";
-import { Option } from "effect";
-import { AsyncResult } from "effect/reactivity";
-import React from "react";
-import type { Translate } from "../../i18n/index";
-import type { DisplayAmountParts } from "../../utils/displayAmounts";
-import {
-  contactsOnboardingHasPaidAtom,
-  contactsOnboardingHasSupportedAtom,
-} from "../../state/contacts/onboarding";
+import type { ReceiveReceipt } from "@linky-fit/linkshu";
+import { useAtomSet } from "@linky-fit/linkstr-react";
+import { transactionIdForOperation } from "@linky-fit/linksync";
+import { useCallback, type Dispatch, type SetStateAction } from "react";
+import type { I18nKey, Translate } from "../../i18n/index";
 import { isLinkyContact } from "../../lib/feedbackContact";
-import { pendingPaymentMintMoveAtom } from "../../state/shell/confirmations";
-import type { FundsCheck } from "../../state/wallet/payments";
-import { paymentsCommandsAtom } from "../../state/wallet/payments";
+import type * as PO from "../../lib/paidOverlay";
+import * as RM from "../../lib/receivingMint";
+import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
+import * as Onb from "../../state/contacts/onboarding";
+import * as Pay from "../../state/wallet/payments";
+import type { LoggedPaymentEventParams } from "../../types/appTypes";
+import type { DisplayAmountParts as DAP } from "../../utils/displayAmounts";
+import { useAsyncAtom, useRegistry } from "../helpers";
+export { useAsyncAtom, useRegistry };
+export { getUnknownErrorMessage } from "../../utils/unknown";
 
-/** A paid/queued copy template with its `{amount}`, `{unit}` and `{name}` filled in. */
-export const paymentCopy = (
-  template: string,
-  amount: DisplayAmountParts,
-  name = "",
-): string =>
-  template
-    .replace("{amount}", `${amount.approxPrefix}${amount.amountText}`)
-    .replace("{unit}", amount.unitLabel)
-    .replace("{name}", name);
-
-/** The payment commands, null until the linkshu runtime is up. */
-export const usePaymentsCommands = () =>
-  Option.getOrNull(AsyncResult.value(useAtomValue(paymentsCommandsAtom)));
-
-/** Remembers that the user paid once, which ends the contacts onboarding. */
-export const useRememberFirstPayment = () => {
-  const setHasPaid = useAtomSet(contactsOnboardingHasPaidAtom);
-  return React.useCallback(() => setHasPaid(true), [setHasPaid]);
-};
-
-/** Remembers a payment to the Linky team, which ticks off the support task of the contacts onboarding. */
-export const useRememberLinkySupport = () => {
-  // Read through the registry only on a payment to the team, so the flag is
-  // not seeded for every payment hook.
-  const registry = React.useContext(RegistryContext);
-  return React.useCallback(
-    (contact: { readonly npub?: string | null | undefined } | null) => {
-      if (contact && isLinkyContact(contact))
-        registry.set(contactsOnboardingHasSupportedAtom, true);
-    },
-    [registry],
-  );
-};
-
-export type Shortfall = Exclude<FundsCheck, { readonly _tag: "Covered" }>;
-
-interface UsePaymentMintMoveParams {
-  meltToDefaultMint: () => Promise<void>;
-  setStatus: React.Dispatch<React.SetStateAction<string | null>>;
+export type Shortfall = Exclude<Pay.FundsCheck, { readonly _tag: "Covered" }>;
+export type SetStatus = Dispatch<SetStateAction<string | null>>;
+interface UiBase {
+  formatDisplayedAmountParts: (n: number) => DAP;
+  showPaidOverlay: (t?: string, d?: PO.PaidOverlayDetails) => void;
   t: Translate;
-  walletOpRunning: boolean;
 }
-
-/**
- * A payment no single mint covers: either the move into the default mint
- * the user confirms first, or the insufficient-funds status.
- */
-export const usePaymentMintMove = ({
-  meltToDefaultMint,
-  setStatus,
-  t,
-  walletOpRunning,
-}: UsePaymentMintMoveParams) => {
-  const [
-    pendingPaymentMintMeltConfirmation,
-    setPendingPaymentMintMeltConfirmation,
-  ] = useAtom(pendingPaymentMintMoveAtom);
-
-  const reportShortfall = React.useCallback(
-    (shortfall: Shortfall) => {
-      if (shortfall._tag === "Insufficient") {
-        setStatus(t("payInsufficient"));
-        return;
-      }
-      setPendingPaymentMintMeltConfirmation({
-        fromMint: shortfall.fromMint,
-        toMint: shortfall.toMint,
-      });
+export interface SendingUiParams extends UiBase {
+  dismissPaymentSending: () => void;
+  rememberFirstPayment: () => void;
+  reportShortfall: (s: Shortfall) => void;
+  routeKind: string;
+  setStatus: SetStatus;
+  showPaymentSending: (d: PO.PaidOverlayDetails) => void;
+}
+export interface ReceiveUiParams extends UiBase, RM.ReceivingMintBookkeeping {
+  logPaymentEvent: (e: LoggedPaymentEventParams) => void;
+  rememberCashuTokenKnown: (...tokens: readonly string[]) => void;
+}
+export const paymentCopy = (tpl: string, a: DAP, name = "") =>
+  tpl
+    .replace("{amount}", a.approxPrefix + a.amountText)
+    .replace("{unit}", a.unitLabel)
+    .replace("{name}", name);
+export const fmtAmt = (f: (n: number) => DAP, n: number) =>
+  paymentCopy("{amount} {unit}", f(n));
+type PaidOpt = {
+  dir?: "in" | "out";
+  name?: string;
+  contact?: PO.PaidOverlayContact | null;
+};
+export const showPaid = (p: UiBase, amt: number, tpl: I18nKey, o?: PaidOpt) =>
+  p.showPaidOverlay(
+    amt > 0
+      ? paymentCopy(p.t(tpl), p.formatDisplayedAmountParts(amt), o?.name)
+      : p.t("cashuAccepted"),
+    {
+      direction: o?.dir ?? "out",
+      amountSat: amt > 0 ? amt : null,
+      ...(o?.contact !== undefined && { contact: o.contact }),
     },
-    [setStatus, t, setPendingPaymentMintMeltConfirmation],
   );
-
-  const closePaymentMintMeltConfirmation = React.useCallback(() => {
-    if (walletOpRunning) return;
-    setPendingPaymentMintMeltConfirmation(null);
-  }, [walletOpRunning, setPendingPaymentMintMeltConfirmation]);
-
-  const confirmPaymentMintMelt = React.useCallback(async () => {
-    if (walletOpRunning) return;
-    setPendingPaymentMintMeltConfirmation(null);
-    await meltToDefaultMint();
-  }, [
-    meltToDefaultMint,
-    walletOpRunning,
-    setPendingPaymentMintMeltConfirmation,
-  ]);
-
-  return {
-    closePaymentMintMeltConfirmation,
-    confirmPaymentMintMelt,
-    pendingPaymentMintMeltConfirmation,
-    reportShortfall,
-  };
+const ERR = {
+  AuthorizationChanged: "payApprovalChanged",
+  MissingIdentity: "profileMissingNpub",
+  MissingContactNpub: "chatMissingContactNpub",
+  InvalidContact: "payFailed",
+  Insufficient: "payInsufficient",
+  NetworkError: "payNetworkError",
+} as const satisfies Record<string, I18nKey>;
+type E = keyof typeof ERR;
+const isErr = (s: string): s is E => s in ERR;
+type PayErr =
+  | Shortfall
+  | { _tag: "Failed"; detail: string; insufficient?: boolean }
+  | { _tag: "Pending" | "InvalidAmount" | "Busy" | "Invalid" | E };
+export const reportPayFailure = (p: SendingUiParams, o: PayErr, sf = false) => {
+  const { t, setStatus: s } = p;
+  if (o._tag === "Pending") {
+    s(t("payPending"));
+    p.rememberFirstPayment();
+    return true;
+  }
+  if (o._tag === "NeedsMintMove") p.reportShortfall(o);
+  else if (sf && o._tag === "Insufficient")
+    p.reportShortfall({ _tag: "Insufficient" });
+  else if (o._tag === "InvalidAmount")
+    s(`${t("errorPrefix")}: ${t("payInvalidAmount")}`);
+  else if (o._tag === "Failed")
+    s(o.insufficient ? t("payInsufficient") : `${t("payFailed")}: ${o.detail}`);
+  else if (isErr(o._tag)) s(t(ERR[o._tag]));
+  return false;
+};
+export const recordReceive = (
+  p: ReceiveUiParams,
+  r: ReceiveReceipt,
+  o?: { raw?: string; cid?: string | null; extra?: Record<string, string> },
+) => {
+  p.rememberCashuTokenKnown(...(o?.raw ? [o.raw, r.tokenText] : [r.tokenText]));
+  RM.touchReceivingMint(r.mint, p);
+  p.logPaymentEvent({
+    direction: "in",
+    status: "ok",
+    transactionId: transactionIdForOperation(r.operationId),
+    amount: r.amount,
+    contactId: o?.cid ?? null,
+    details: { acceptedToken: r.tokenText, ...o?.extra },
+    mint: r.mint,
+    note: readCashuTokenMemo(r.tokenText),
+    unit: r.unit,
+    method: "cashu_receive",
+  });
+};
+export const usePaymentsCommands = () => useAsyncAtom(Pay.paymentsCommandsAtom);
+export const useRememberFirstPayment = () => {
+  const set = useAtomSet(Onb.contactsOnboardingHasPaidAtom);
+  return useCallback(() => set(true), [set]);
+};
+export const useRememberLinkySupport = () => {
+  const set = useAtomSet(Onb.contactsOnboardingHasSupportedAtom);
+  return (c: { readonly npub?: string | null } | null) =>
+    void (c && isLinkyContact(c) && set(true));
 };

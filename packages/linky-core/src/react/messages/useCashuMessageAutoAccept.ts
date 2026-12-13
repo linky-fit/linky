@@ -1,174 +1,80 @@
-import type { PaymentRequestId } from "@linky-fit/linkshu/payment-request";
 import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import { decodeBankPaymentOffer } from "@linky-fit/proxy-payment";
-import React from "react";
+import { decodeBankPaymentOffer as isOffer } from "@linky-fit/proxy-payment";
+import type React from "react";
+import { useEffect } from "react";
 import { reportAppLog } from "../../inspector/appLog";
-import {
-  cashuAutoAcceptKey,
-  markCashuAutoAcceptResolved,
-  readResolvedCashuAutoAcceptKeys,
-} from "../../lib/autoAcceptedCashuMessages";
+import * as Auto from "../../lib/autoAcceptedCashuMessages";
 import { paymentRequestIdOfPayment } from "../../lib/paymentRequestMessage";
-import { requestIdFulfilledBy } from "../../lib/paymentRequestStatus";
-import { parsePrivateImageMessage } from "../../lib/privateImageMessage";
+import { requestIdFulfilledBy as ful } from "../../lib/paymentRequestStatus";
+import { parsePrivateImageMessage as isImg } from "../../lib/privateImageMessage";
 import { messagesByContactAtom } from "../../state/messages/readModel";
-import type { LocalNostrMessage } from "../../types/appTypes";
-import type { SaveCashuFromTextOptions } from "../wallet/useSaveCashuFromText";
+import type { LocalNostrMessage as Msg } from "../../types/appTypes";
+import type { SaveCashuFromTextOptions as SaveOpts } from "../wallet/useSaveCashuFromText";
 
-interface UseCashuMessageAutoAcceptParams {
-  /** Keyed by `cashuAutoAcceptKey`. */
+const logLink = (ok: boolean, m: Msg, paymentRequest: string) => {
+  const [r, contact] = [m.rumorId, m.contactId];
+  const links = { paymentRequest, contact, ...(r && { rumor: r }) };
+  reportAppLog({
+    tag: `paymentRequest.payment${ok ? "Linked" : "Unlinked"}`,
+    summary: ok
+      ? "Linked an incoming payment to the user's payment request"
+      : "An incoming payment names a request id the user did not send in this conversation",
+    links,
+    payload: null,
+  });
+};
+export const useCashuMessageAutoAccept = (p: {
   autoAcceptedChatMessageIdsRef: React.MutableRefObject<Set<string>>;
   cashuIsBusy: boolean;
   cashuTokensHydratedRef: React.MutableRefObject<boolean>;
-  /** Whether a conversation is open; its messages are scanned newest first. */
   chatOpen: boolean;
-  chatMessages: readonly LocalNostrMessage[];
-  getCashuTokenMessageInfo: (text: string) => {
-    isHiddenTestMint: boolean;
-    isValid: boolean;
-    tokenRaw: string;
-  } | null;
+  chatMessages: readonly Msg[];
+  getCashuTokenMessageInfo: (
+    text: string,
+  ) => { isHiddenTestMint: boolean; isValid: boolean; tokenRaw: string } | null;
   isCashuTokenKnownAny: (tokenRaw: string) => boolean;
   isCashuTokenStored: (tokenRaw: string) => boolean;
-  /** Device storage holding the messages whose token was resolved. */
   kv: KeyValueStorage;
-  /** Holds until the account is hydrated, so synced wallet history is already here. */
   nostrBootstrapReady: boolean;
-  nostrMessagesRecent: readonly LocalNostrMessage[];
-  saveCashuFromText: (
-    text: string,
-    options?: SaveCashuFromTextOptions,
-  ) => Promise<void>;
-}
-
-const reportPaymentRequestLink = (
-  message: LocalNostrMessage,
-  requestId: PaymentRequestId,
-  linked: boolean,
-): void =>
-  reportAppLog({
-    tag: linked
-      ? "paymentRequest.paymentLinked"
-      : "paymentRequest.paymentUnlinked",
-    summary: linked
-      ? "Linked an incoming payment to the user's payment request"
-      : "An incoming payment names a request id the user did not send in this conversation",
-    links: {
-      paymentRequest: requestId,
-      ...(message.rumorId ? { rumor: message.rumorId } : {}),
-      contact: message.contactId,
-    },
-    payload: null,
-  });
-
-/** Receives into the wallet the cashu tokens peers send in messages, one at a time. */
-export const useCashuMessageAutoAccept = ({
-  autoAcceptedChatMessageIdsRef,
-  cashuIsBusy,
-  cashuTokensHydratedRef,
-  chatOpen,
-  chatMessages,
-  getCashuTokenMessageInfo,
-  isCashuTokenKnownAny,
-  isCashuTokenStored,
-  kv,
-  nostrBootstrapReady,
-  nostrMessagesRecent,
-  saveCashuFromText,
-}: UseCashuMessageAutoAcceptParams) => {
-  const { messagesByContactId } = useAtomValue(messagesByContactAtom);
-
-  const autoAcceptCashuTokenFromMessages = React.useCallback(
-    (messages: readonly LocalNostrMessage[], newestFirst: boolean): void => {
-      const candidates = newestFirst ? [...messages].reverse() : messages;
-      // Read the persisted set at most once per scan, and only if a message actually carries a token.
-      let resolvedKeys: ReadonlySet<string> | null = null;
-
-      for (const message of candidates) {
-        if (message.direction !== "in") continue;
-        const key = cashuAutoAcceptKey(message);
-        if (!key) continue;
-        if (autoAcceptedChatMessageIdsRef.current.has(key)) continue;
-
-        const content = message.content;
-        if (decodeBankPaymentOffer(content)) continue;
-        if (parsePrivateImageMessage(content)) continue;
-
-        const info = getCashuTokenMessageInfo(content);
-        if (!info) continue;
-        // Not marked attempted: allowing test mints later accepts it.
-        if (info.isHiddenTestMint) continue;
-
-        resolvedKeys ??= readResolvedCashuAutoAcceptKeys(kv);
-        const rowId = message.id.trim();
-        if (resolvedKeys.has(key) || (rowId !== "" && resolvedKeys.has(rowId)))
-          continue;
-
-        autoAcceptedChatMessageIdsRef.current.add(key);
-        if (!info.isValid) continue;
-        if (isCashuTokenKnownAny(info.tokenRaw)) continue;
-        if (isCashuTokenStored(info.tokenRaw)) continue;
-
-        const contactId = message.contactId.trim();
-        // Recorded even when unlinked: the topup QR's request is no chat message.
-        const requestId = paymentRequestIdOfPayment(content);
-        if (requestId) {
-          const conversation = messagesByContactId.get(contactId) ?? [];
-          reportPaymentRequestLink(
-            message,
-            requestId,
-            requestIdFulfilledBy(message, conversation) !== null,
-          );
-        }
-        void saveCashuFromText(info.tokenRaw, {
+  nostrMessagesRecent: readonly Msg[];
+  saveCashuFromText: (text: string, options?: SaveOpts) => Promise<void>;
+}) => {
+  const { messagesByContactId: byCid } = useAtomValue(messagesByContactAtom);
+  const ready = !p.cashuIsBusy && p.nostrBootstrapReady;
+  useEffect(() => {
+    if (!ready || !p.cashuTokensHydratedRef.current) return;
+    const { isCashuTokenKnownAny: known, isCashuTokenStored: stored } = p;
+    const seen = p.autoAcceptedChatMessageIdsRef.current;
+    const mark = Auto.markCashuAutoAcceptResolved;
+    const scan = (msgs: readonly Msg[]) => {
+      let resolved: ReadonlySet<string> | null = null;
+      for (const m of msgs) {
+        if (m.direction !== "in") continue;
+        const [k, c] = [Auto.cashuAutoAcceptKey(m), m.content];
+        if (!k || seen.has(k) || isOffer(c) || isImg(c)) continue;
+        const info = p.getCashuTokenMessageInfo(c);
+        if (!info || info.isHiddenTestMint) continue;
+        resolved ??= Auto.readResolvedCashuAutoAcceptKeys(p.kv);
+        const rid = m.id.trim();
+        if (resolved.has(k) || (rid !== "" && resolved.has(rid))) continue;
+        seen.add(k);
+        const tok = info.tokenRaw;
+        if (!info.isValid || known(tok) || stored(tok)) continue;
+        const contactId = m.contactId.trim();
+        const requestId = paymentRequestIdOfPayment(c);
+        const hist = byCid.get(contactId) ?? [];
+        if (requestId) logLink(ful(m, hist) !== null, m, requestId);
+        const onResolved = (r: string) => r === "terminal" && mark(p.kv, m);
+        return void p.saveCashuFromText(tok, {
           automatic: true,
-          ...(contactId ? { contactId } : {}),
-          ...(requestId ? { requestId } : {}),
-          onResolved: (resolution) => {
-            if (resolution === "terminal")
-              markCashuAutoAcceptResolved(kv, message);
-          },
+          ...(contactId && { contactId }),
+          ...(requestId && { requestId }),
+          onResolved,
         });
-        return;
       }
-    },
-    [
-      autoAcceptedChatMessageIdsRef,
-      getCashuTokenMessageInfo,
-      isCashuTokenKnownAny,
-      isCashuTokenStored,
-      kv,
-      messagesByContactId,
-      saveCashuFromText,
-    ],
-  );
-
-  React.useEffect(() => {
-    // Auto-accept Cashu tokens received from others into the wallet.
-    if (!chatOpen) return;
-    if (cashuIsBusy) return;
-    if (!cashuTokensHydratedRef.current || !nostrBootstrapReady) return;
-    autoAcceptCashuTokenFromMessages(chatMessages, true);
-  }, [
-    autoAcceptCashuTokenFromMessages,
-    cashuIsBusy,
-    chatMessages,
-    nostrBootstrapReady,
-    chatOpen,
-    cashuTokensHydratedRef,
-  ]);
-
-  React.useEffect(() => {
-    // Auto-accept Cashu tokens from incoming messages even when chat isn't open.
-    if (cashuIsBusy) return;
-    if (!cashuTokensHydratedRef.current || !nostrBootstrapReady) return;
-    autoAcceptCashuTokenFromMessages(nostrMessagesRecent, false);
-  }, [
-    autoAcceptCashuTokenFromMessages,
-    cashuIsBusy,
-    nostrBootstrapReady,
-    nostrMessagesRecent,
-    cashuTokensHydratedRef,
-  ]);
+    };
+    if (p.chatOpen) scan([...p.chatMessages].reverse());
+    scan(p.nostrMessagesRecent);
+  }, [byCid, p, ready]);
 };

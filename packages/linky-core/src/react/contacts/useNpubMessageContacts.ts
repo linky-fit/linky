@@ -1,26 +1,18 @@
+import { useAtomValue as useV } from "@linky-fit/linkstr-react";
 import type { ContactId } from "@linky-fit/linksync";
-import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
-import React from "react";
 import { reportAppLog } from "../../inspector/appLog";
 import { runWrite } from "../../lib/storeWrite";
-import {
-  pendingContactsGroupAssignmentAtom,
-  type PendingContactsGroupAssignment,
-} from "../../state/contacts/chatContacts";
-import { contactGroupsAtom } from "../../state/contacts/readModel";
+import { pendingContactsGroupAssignmentAtom as PENDING } from "../../state/contacts/chatContacts";
+import * as RM from "../../state/contacts/readModel";
 import { currentNpubAtom } from "../../state/session/session";
-import {
-  normalizeContactGroups,
-  serializeContactGroups,
-} from "../../utils/contactGroups";
+import * as Grp from "../../utils/contactGroups";
 import { isDeletedContact } from "../../utils/contactName";
-import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
+import { useRegistry } from "../helpers";
 import { useSetStatus, useTranslation } from "../shell";
 import { useContactsRepository } from "../useLinksync";
-import { useContacts } from "./useDisplayContacts";
+import { normNpub as norm } from "./useDisplayContacts";
 import { useSaveNpubContact } from "./useSaveNpubContact";
 
-/** The contacts a message just saved, and what the group picker under it can do with them. */
 export interface MessageContactsGroupAssignment {
   readonly messageId: string;
   readonly contactCount: number;
@@ -28,147 +20,71 @@ export interface MessageContactsGroupAssignment {
   readonly onAssign: (group: string) => void;
   readonly onDismiss: () => void;
 }
-
-const reportContactsAddedToGroup = (
-  pending: PendingContactsGroupAssignment,
-  group: string,
-): void => {
-  const contactIds = pending.savedContactIds;
-  reportAppLog({
-    tag: "contacts.addToGroup",
-    summary: `${contactIds.length} contacts from a chat message added to group "${group}"`,
-    links: { contact: contactIds, message: pending.messageId },
-    payload: { contactIds, group, messageId: pending.messageId },
-  });
-};
-
-/** Saving the npubs a message lists, then offering them a group. */
 export const useNpubMessageContacts = () => {
-  const { t } = useTranslation();
-  const setStatus = useSetStatus();
-  const contacts = useContacts();
-  const contactsRepository = useContactsRepository();
-  const currentNpub = useAtomValue(currentNpubAtom);
-  const saveNpubContact = useSaveNpubContact();
-  const { groupNames } = useAtomValue(contactGroupsAtom);
-  const [pendingContactsGroupAssignment, setPendingContactsGroupAssignment] =
-    useAtom(pendingContactsGroupAssignmentAtom);
-
-  const addNpubMessageContacts = React.useCallback(
-    (rawNpubs: ReadonlyArray<string>, messageId: string) => {
-      const savedNpubs = new Set(
-        contacts.flatMap((contact) => {
-          if (isDeletedContact(contact)) return [];
-          const npub = normalizeNpubIdentifier(contact.npub ?? "");
-          return npub ? [npub] : [];
-        }),
-      );
-      const myNpub = normalizeNpubIdentifier(currentNpub ?? "");
-      if (myNpub) savedNpubs.add(myNpub);
-
-      const newNpubs: string[] = [];
-      for (const rawNpub of rawNpubs) {
-        const npub = normalizeNpubIdentifier(rawNpub);
-        if (!npub || savedNpubs.has(npub)) continue;
-        savedNpubs.add(npub);
-        newNpubs.push(npub);
-      }
-      if (newNpubs.length === 0) return;
-
-      const savedContactIds: ContactId[] = [];
-      for (const npub of newNpubs) {
-        const saved = saveNpubContact(npub);
-        if (!saved) return;
-        // A contact another action saved meanwhile keeps its own groups.
-        if (saved.created || saved.restored)
-          savedContactIds.push(saved.contact.id);
-      }
-      if (savedContactIds.length === 0) return;
-
-      setPendingContactsGroupAssignment({ messageId, savedContactIds });
-      setStatus(
-        t("contactsSaved").replace("{count}", String(savedContactIds.length)),
-      );
-    },
-    [
-      contacts,
-      currentNpub,
-      saveNpubContact,
-      setPendingContactsGroupAssignment,
-      setStatus,
-      t,
-    ],
-  );
-
-  const closeContactsGroupAssignment = React.useCallback(() => {
-    setPendingContactsGroupAssignment(null);
-  }, [setPendingContactsGroupAssignment]);
-
-  const assignPendingContactsToGroup = React.useCallback(
-    async (rawGroup: string) => {
-      const pending = pendingContactsGroupAssignment;
-      if (!pending) return;
-
-      const groups = normalizeContactGroups([rawGroup]);
-      const groupName = groups[0] ?? "";
-      const groupNamesJson = serializeContactGroups(groups);
-      if (!groupName) return;
-      if (
-        groupName.length > 1000 ||
-        !groupNamesJson ||
-        groupNamesJson.length > 1000
-      ) {
-        setStatus(`${t("errorPrefix")}: ${t("group")}`);
-        return;
-      }
-
-      for (const id of pending.savedContactIds) {
-        const result = await runWrite(
-          contactsRepository.update(id, { groupName, groupNamesJson }),
-        );
-        if (!result.ok) {
-          setStatus(`${t("errorPrefix")}: ${result.error}`);
-          return;
-        }
-      }
-
-      setPendingContactsGroupAssignment(null);
-      reportContactsAddedToGroup(pending, groupName);
-      setStatus(
-        t("contactsAddedToGroup")
-          .replace("{count}", String(pending.savedContactIds.length))
-          .replace("{group}", groups.join(", ")),
-      );
-    },
-    [
-      contactsRepository,
-      pendingContactsGroupAssignment,
-      setPendingContactsGroupAssignment,
-      setStatus,
-      t,
-    ],
-  );
-
-  const contactsGroupAssignment =
-    React.useMemo<MessageContactsGroupAssignment | null>(
-      () =>
-        pendingContactsGroupAssignment
-          ? {
-              messageId: pendingContactsGroupAssignment.messageId,
-              contactCount:
-                pendingContactsGroupAssignment.savedContactIds.length,
-              groupNames,
-              onAssign: (group) => void assignPendingContactsToGroup(group),
-              onDismiss: closeContactsGroupAssignment,
-            }
-          : null,
-      [
-        assignPendingContactsToGroup,
-        closeContactsGroupAssignment,
-        groupNames,
-        pendingContactsGroupAssignment,
-      ],
-    );
-
+  const [reg, { t }, st] = [useRegistry(), useTranslation(), useSetStatus()];
+  const repo = useContactsRepository();
+  const save = useSaveNpubContact();
+  const pending = useV(PENDING);
+  const { groupNames } = useV(RM.contactGroupsAtom);
+  const addNpubMessageContacts = (
+    raws: readonly string[],
+    messageId: string,
+  ) => {
+    const cs = reg.get(RM.contactsAtom).filter((c) => !isDeletedContact(c));
+    const npubs = [
+      ...cs.map((c) => norm(c.npub)),
+      norm(reg.get(currentNpubAtom)),
+    ];
+    const known = new Set(npubs.filter((v) => v !== null));
+    const ids: ContactId[] = [];
+    for (const raw of raws) {
+      const npub = norm(raw);
+      if (!npub || known.has(npub)) continue;
+      known.add(npub);
+      const saved = save(npub);
+      if (!saved) return;
+      if (saved.created || saved.restored) ids.push(saved.contact.id);
+    }
+    if (!ids.length) return;
+    reg.set(PENDING, { messageId, savedContactIds: ids });
+    st(t("contactsSaved").replace("{count}", String(ids.length)));
+  };
+  const assign = async (rawGroup: string) => {
+    const p = reg.get(PENDING);
+    if (!p) return;
+    const gs = Grp.normalizeContactGroups([rawGroup]);
+    const [groupName, groupNamesJson] = [
+      gs[0] ?? "",
+      Grp.serializeContactGroups(gs),
+    ];
+    if (!groupName) return;
+    const bad =
+      groupName.length > 1000 ||
+      !groupNamesJson ||
+      groupNamesJson.length > 1000;
+    if (bad) return st(`${t("errorPrefix")}: ${t("group")}`);
+    for (const id of p.savedContactIds) {
+      const r = await runWrite(repo.update(id, { groupName, groupNamesJson }));
+      if (!r.ok) return st(`${t("errorPrefix")}: ${r.error}`);
+    }
+    reg.set(PENDING, null);
+    const { savedContactIds: ids, messageId } = p;
+    const summary = `${ids.length} contacts from a chat message added to group "${groupName}"`;
+    const links = { contact: ids, message: messageId };
+    const payload = { contactIds: ids, group: groupName, messageId };
+    reportAppLog({ tag: "contacts.addToGroup", summary, links, payload });
+    const msg = t("contactsAddedToGroup")
+      .replace("{count}", String(ids.length))
+      .replace("{group}", gs.join(", "));
+    st(msg);
+  };
+  const contactsGroupAssignment: MessageContactsGroupAssignment | null =
+    pending && {
+      messageId: pending.messageId,
+      contactCount: pending.savedContactIds.length,
+      groupNames,
+      onAssign: (g) => void assign(g),
+      onDismiss: () => reg.set(PENDING, null),
+    };
   return { addNpubMessageContacts, contactsGroupAssignment };
 };

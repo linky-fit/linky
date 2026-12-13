@@ -1,166 +1,76 @@
-import {
-  identityFromNsec,
-  type NostrSecretKey,
-  type Pubkey,
-} from "@linky-fit/linkstr";
+import { identityFromNsec, type NostrSecretKey } from "@linky-fit/linkstr";
 import type { ContactId } from "@linky-fit/linksync";
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import React from "react";
-import {
-  beaconContactsFrom,
-  beaconKeyTableFor,
-  type BeaconContact,
-} from "../../lib/beaconContacts";
-import { NO_BEACON_PEERS, type BeaconStore } from "../../lib/beaconStore";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
+import * as BC from "../../lib/beaconContacts";
 import { beaconTradeOfCashIntent } from "../../lib/beaconSettings";
+import { NO_BEACON_PEERS, type BeaconStore } from "../../lib/beaconStore";
 import { blockListAtom } from "../../state/contacts/blockList";
 import { platformAtom } from "../../state/platform";
 import { useCashIntent } from "../collaboration/useCashIntent";
-import {
-  useContactRows,
-  useConversationRows,
-  useMessageRows,
-} from "../useLinksync";
-import { makeBeaconHooks } from "./useBeacon";
+import * as LS from "../useLinksync";
 
-const KEY_TABLE_DEBOUNCE_MS = 500;
-
-const useBeaconContacts = (
-  ownPubkey: Pubkey | null,
-): ReadonlyArray<BeaconContact> => {
-  const rows = useContactRows();
-  const blockList = useAtomValue(blockListAtom);
-  return React.useMemo(
-    () => beaconContactsFrom(rows, blockList, ownPubkey),
-    [blockList, ownPubkey, rows],
-  );
-};
-
-/** How the beacon relates to the shell's React tree. */
-export interface BeaconControllerOptions {
-  /**
-   * The beacon keeps running, with its key table, when the tree unmounts: a
-   * phone app's tree goes whenever Android destroys its activity. Without it
-   * an unmount stops the beacon, as the Vite app expects.
-   */
-  readonly keepRunningOnUnmount?: boolean;
-}
-
-/** What the key table derives from while the beacon runs; null while it is off. */
 export interface BeaconKeyTableSource {
-  readonly contacts: ReadonlyArray<BeaconContact>;
+  readonly contacts: ReadonlyArray<BC.BeaconContact>;
   readonly secretKey: NostrSecretKey;
 }
+type Opts = { readonly keepRunningOnUnmount?: boolean };
+const OFF = { supported: false, peers: NO_BEACON_PEERS, ownPubkey: null };
 
-/** Derives the key table while mounted; recently messaged contacts get the lowest priority, so native advertises them first. */
 export const useBeaconKeyTable = (
-  store: BeaconStore,
-  { contacts, secretKey }: BeaconKeyTableSource,
-  { keepRunningOnUnmount = false }: BeaconControllerOptions = {},
-): void => {
-  const messages = useMessageRows();
-  const conversations = useConversationRows();
+  s: BeaconStore,
+  { contacts: cs, secretKey: sk }: BeaconKeyTableSource,
+  o?: Opts,
+) => {
+  const m = LS.useMessageRows();
+  const c = LS.useConversationRows();
   const { kv } = useAtomValue(platformAtom);
-
-  React.useEffect(() => {
-    const timeout = setTimeout(() => {
-      store.setBeaconKeyTable(
-        beaconKeyTableFor(kv, secretKey, contacts, conversations, messages),
-      );
-    }, KEY_TABLE_DEBOUNCE_MS);
-    return () => clearTimeout(timeout);
-  }, [contacts, conversations, kv, messages, secretKey, store]);
-
-  React.useEffect(
-    () => () => {
-      if (!keepRunningOnUnmount) store.setBeaconKeyTable(null);
-    },
-    [keepRunningOnUnmount, store],
-  );
-};
-
-const usePendingOpenConversation = (
-  store: BeaconStore,
-  contacts: ReadonlyArray<BeaconContact>,
-  openChat: (contactId: ContactId) => void,
-): void => {
-  const pendingOpen = React.useSyncExternalStore(
-    store.subscribeBeacon,
-    () => store.getBeaconSnapshot().pendingOpen,
-  );
-  React.useEffect(() => {
-    if (!pendingOpen) return;
-    const contact = contacts.find(
-      ({ pubkey }) => pubkey === pendingOpen.pubkey,
+  const k = o?.keepRunningOnUnmount ?? false;
+  useEffect(() => {
+    const t = setTimeout(
+      () => s.setBeaconKeyTable(BC.beaconKeyTableFor(kv, sk, cs, c, m)),
+      500,
     );
-    if (!contact) return;
-    if (store.takeBeaconPendingOpen()) openChat(contact.id);
-  }, [contacts, openChat, pendingOpen, store]);
+    return () => clearTimeout(t);
+  }, [cs, c, kv, m, sk, s]);
+  useEffect(() => (k ? undefined : () => s.setBeaconKeyTable(null)), [k, s]);
 };
 
-/**
- * Run once in the signed-in shell: feeds contacts and keys to the beacon
- * store and opens chats from trade notifications. Returns what the key table
- * needs while the beacon is on, so the shell mounts `useBeaconKeyTable` then.
- */
 export const useBeaconController = (
-  store: BeaconStore,
-  currentNsec: string,
+  s: BeaconStore,
+  nsec: string,
   openChat: (contactId: ContactId) => void,
-  { keepRunningOnUnmount = false }: BeaconControllerOptions = {},
+  o?: Opts,
 ): BeaconKeyTableSource | null => {
-  const { useBeacon, useBeaconSupport } = React.useMemo(
-    () => makeBeaconHooks(store),
-    [store],
+  const id = useMemo(() => identityFromNsec(nsec), [nsec]);
+  const snap = useSyncExternalStore(s.subscribeBeacon, s.getBeaconSnapshot);
+  const ok = snap.permission !== "unsupported";
+  const rows = LS.useContactRows();
+  const bl = useAtomValue(blockListAtom);
+  const own = id?.pubkey ?? null;
+  const cs = useMemo(
+    () => BC.beaconContactsFrom(rows, bl, own),
+    [bl, own, rows],
   );
-  const identity = React.useMemo(
-    () => identityFromNsec(currentNsec),
-    [currentNsec],
-  );
-  const supported = useBeaconSupport();
-  const { enabled } = useBeacon();
-  const contacts = useBeaconContacts(identity?.pubkey ?? null);
-  const blockList = useAtomValue(blockListAtom);
-  const { cashIntent } = useCashIntent();
-
-  // The beacon carries the cash intent as its trade: cash offered buys BTC, cash wanted sells it.
-  React.useEffect(() => {
-    const trade = beaconTradeOfCashIntent(cashIntent);
-    if (store.getBeaconSnapshot().trade !== trade) store.setBeaconTrade(trade);
-  }, [cashIntent, store]);
-
-  React.useEffect(() => {
-    const hidden = new Set(blockList);
-    if (identity) hidden.add(identity.pubkey);
-    store.setBeaconPeers({
-      supported,
-      peers: {
-        contactIdByPubkey: new Map(
-          contacts.map(({ pubkey, id }) => [pubkey, id]),
-        ),
-        hidden,
-      },
-      ownPubkey: identity?.pubkey ?? null,
-    });
-  }, [blockList, contacts, identity, store, supported]);
-
-  React.useEffect(
-    () => () => {
-      if (keepRunningOnUnmount) return;
-      store.setBeaconPeers({
-        supported: false,
-        peers: NO_BEACON_PEERS,
-        ownPubkey: null,
-      });
-    },
-    [keepRunningOnUnmount, store],
-  );
-
-  usePendingOpenConversation(store, contacts, openChat);
-
-  const secretKey = identity?.secretKey ?? null;
-  return React.useMemo(
-    () => (supported && enabled && secretKey ? { contacts, secretKey } : null),
-    [contacts, enabled, secretKey, supported],
-  );
+  const trade = beaconTradeOfCashIntent(useCashIntent().cashIntent);
+  const k = o?.keepRunningOnUnmount ?? false;
+  useEffect(() => {
+    if (s.getBeaconSnapshot().trade !== trade) s.setBeaconTrade(trade);
+  }, [trade, s]);
+  useEffect(() => {
+    const hidden = new Set(own ? [...bl, own] : bl);
+    const peers = {
+      contactIdByPubkey: new Map(cs.map((x) => [x.pubkey, x.id])),
+      hidden,
+    };
+    s.setBeaconPeers({ supported: ok, peers, ownPubkey: own });
+  }, [bl, cs, own, s, ok]);
+  useEffect(() => (k ? undefined : () => s.setBeaconPeers(OFF)), [k, s]);
+  useEffect(() => {
+    const pk = snap.pendingOpen?.pubkey;
+    const hit = pk && cs.find((x) => x.pubkey === pk);
+    if (hit && s.takeBeaconPendingOpen()) openChat(hit.id);
+  }, [cs, openChat, snap.pendingOpen, s]);
+  const sk = ok && snap.enabled ? id?.secretKey : null;
+  return useMemo(() => (sk ? { contacts: cs, secretKey: sk } : null), [cs, sk]);
 };

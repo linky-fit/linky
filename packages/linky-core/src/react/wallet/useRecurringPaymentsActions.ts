@@ -1,234 +1,107 @@
 import { createId } from "@linky-fit/linksync";
-import {
-  editPatch,
-  pausePatch,
-  recurringProgressColumn,
-  resumePatch,
-  type RecurringPaymentOrder,
-} from "@linky-fit/recurring-payment";
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import React from "react";
+import * as RP from "@linky-fit/recurring-payment";
 import { reportAppLog } from "../../inspector/appLog";
-import { normalizeMintUrl } from "../../utils/mint";
-import { nowSeconds } from "../../utils/time";
-import {
-  readContactId,
-  recurringPaymentColumns,
-  recurringPaymentUpdate,
-  type RecurringPaymentInput,
-} from "../../lib/recurringPaymentStore";
+import * as S from "../../lib/recurringPaymentStore";
 import { pickRecurringRail, recurringRecipient } from "../../lib/recurringRail";
 import { runWrite } from "../../lib/storeWrite";
 import { contactsAtom } from "../../state/contacts/readModel";
 import { defaultMintAtom } from "../../state/wallet/defaultMint";
-import { payWithCashuEnabledAtom } from "../../state/wallet/prefs";
-import {
-  recurringDeleteArm,
-  recurringSchedulerAtom,
-} from "../../state/wallet/recurring";
+import { payWithCashuEnabledAtom as cashuOnA } from "../../state/wallet/prefs";
+import * as Rec from "../../state/wallet/recurring";
+import { normalizeMintUrl } from "../../utils/mint";
+import { nowSeconds } from "../../utils/time";
+import { useRegistry } from "../helpers";
 import { usePushToast } from "../shell";
 import { useRecurringPaymentsRepository } from "../useLinksync";
 import { useTranslation } from "../useTranslation";
 
 export type { RecurringPaymentInput } from "../../lib/recurringPaymentStore";
-
-/** The mint a new recurring payment is bound to; `mainMintUrl` stands in for an unchosen default. */
 export const useRecurringMintUrl = (mainMintUrl: string) =>
   normalizeMintUrl(useAtomValue(defaultMintAtom) ?? mainMintUrl);
-
-export interface RecurringPaymentsActions {
-  createRecurringPayment: (input: RecurringPaymentInput) => Promise<boolean>;
-  pendingRecurringPaymentDeleteId: string | null;
-  requestDeleteRecurringPayment: (
-    order: RecurringPaymentOrder,
-  ) => Promise<boolean>;
-  setRecurringPaymentPaused: (
-    order: RecurringPaymentOrder,
-    paused: boolean,
-  ) => Promise<void>;
-  updateRecurringPayment: (
-    order: RecurringPaymentOrder,
-    input: RecurringPaymentInput,
-  ) => Promise<boolean>;
-}
-
-/**
- * User-facing mutations on recurring payments, all through the linksync
- * repository. Deleting is a two-tap armed action; the scheduler's next pass
- * settles the deleted payment's envelope.
- */
-export const useRecurringPaymentsActions = (
-  mainMintUrl: string,
-): RecurringPaymentsActions => {
-  const contacts = useAtomValue(contactsAtom);
-  const defaultMintUrl = useRecurringMintUrl(mainMintUrl);
-  const payWithCashuEnabled = useAtomValue(payWithCashuEnabledAtom);
-  const pushToast = usePushToast();
+type O = RP.RecurringPaymentOrder;
+type In = S.RecurringPaymentInput;
+type P = Parameters<typeof reportAppLog>[0]["payload"];
+const delArm = Rec.recurringDeleteArm;
+const schedA = Rec.recurringSchedulerAtom;
+const rLog = (id: string, tag: string, s: string, p: P = null, c?: string) => {
+  const b = { recurringPayment: id };
+  const links = c ? { ...b, contact: c } : b;
+  reportAppLog({ tag: `recurring.${tag}`, summary: s, links, payload: p });
+};
+export const useRecurringPaymentsActions = (mainMintUrl: string) => {
+  const pendingDeleteId = useAtomValue(delArm.valueAtom);
+  const reg = useRegistry();
+  const mintUrl = useRecurringMintUrl(mainMintUrl);
+  const toast = usePushToast();
   const { t } = useTranslation();
-  const repository = useRecurringPaymentsRepository();
-  const scheduler = useAtomValue(recurringSchedulerAtom);
-  const pendingDeleteId = useAtomValue(recurringDeleteArm.valueAtom);
-  const deleteArm = useAtomValue(recurringDeleteArm.commandsAtom);
-
-  const reportWriteFailure = React.useCallback(
-    (error: string): false => {
-      console.warn("[linky][recurring] write failed", error);
-      pushToast(t("recurringSaveFailed"));
-      return false;
-    },
-    [pushToast, t],
-  );
-
-  const findContact = React.useCallback(
-    (contactId: string) => contacts.find((contact) => contact.id === contactId),
-    [contacts],
-  );
-
-  const refuseRecipient = React.useCallback((): false => {
-    pushToast(t("recurringRecipientUnavailable"));
+  const repo = useRecurringPaymentsRepository();
+  const fail = (err: string): false => {
+    console.warn("[linky][recurring] write failed", err);
+    toast(t("recurringSaveFailed"));
     return false;
-  }, [pushToast, t]);
-
-  const createRecurringPayment = React.useCallback(
-    async (input: RecurringPaymentInput): Promise<boolean> => {
-      const contactId = readContactId(input.contactId);
-      if (contactId === null) return false;
-      const rail = pickRecurringRail(
-        findContact(contactId),
-        payWithCashuEnabled,
-      );
-      if (rail === null) return refuseRecipient();
-      const id = createId<"RecurringPayment">();
-      const outcome = await runWrite(
-        repository.insert({
-          id,
-          createdAtSec: nowSeconds(),
-          mintUrl: defaultMintUrl,
-          rail,
-          progress: recurringProgressColumn({
-            runCount: 0,
-            nextDueAtSec: input.firstDueAtSec,
-          }),
-          ...recurringPaymentColumns(input, contactId),
-        }),
-      );
-      if (!outcome.ok) return reportWriteFailure(outcome.error);
-      reportAppLog({
-        tag: "recurring.created",
-        summary: "recurring payment created",
-        links: { recurringPayment: id, contact: input.contactId },
-        payload: {
-          amount: input.amount,
-          firstDueAtSec: input.firstDueAtSec,
-          interval: input.interval,
-          note: input.note,
-          mintUrl: defaultMintUrl,
-          rail,
-        },
-      });
-      return true;
-    },
-    [
-      defaultMintUrl,
-      findContact,
-      payWithCashuEnabled,
-      refuseRecipient,
-      reportWriteFailure,
-      repository,
-    ],
-  );
-
-  const updateRecurringPayment = React.useCallback(
-    async (
-      order: RecurringPaymentOrder,
-      input: RecurringPaymentInput,
-    ): Promise<boolean> => {
-      const contactId = readContactId(input.contactId);
-      if (contactId === null) return false;
-      if (recurringRecipient(findContact(contactId), order.rail) === null) {
-        return refuseRecipient();
-      }
-      const outcome = await runWrite(
-        repository.update(order.id, {
-          note: null,
-          ...recurringPaymentColumns(input, contactId),
-          ...recurringPaymentUpdate(editPatch(order, input.firstDueAtSec)),
-        }),
-      );
-      if (!outcome.ok) return reportWriteFailure(outcome.error);
-      reportAppLog({
-        tag: "recurring.updated",
-        summary: "recurring payment edited",
-        links: { recurringPayment: order.id, contact: input.contactId },
-        payload: {
-          amount: input.amount,
-          firstDueAtSec: input.firstDueAtSec,
-          interval: input.interval,
-          note: input.note,
-          previous: {
-            amount: order.amount,
-            contactId: order.contactId,
-            interval: order.schedule.interval,
-            nextDueAtSec: order.schedule.nextDueAtSec,
-          },
-        },
-      });
-      return true;
-    },
-    [findContact, refuseRecipient, reportWriteFailure, repository],
-  );
-
-  const setRecurringPaymentPaused = React.useCallback(
-    async (order: RecurringPaymentOrder, paused: boolean): Promise<void> => {
-      const now = nowSeconds();
-      const outcome = await runWrite(
-        repository.update(
-          order.id,
-          recurringPaymentUpdate(
-            paused ? pausePatch(now) : resumePatch(order, now),
-          ),
-        ),
-      );
-      if (!outcome.ok) {
-        reportWriteFailure(outcome.error);
-        return;
-      }
-      reportAppLog({
-        tag: paused ? "recurring.paused" : "recurring.resumed",
-        summary: `recurring payment ${paused ? "paused" : "resumed"}`,
-        links: { recurringPayment: order.id },
-        payload: null,
-      });
-    },
-    [reportWriteFailure, repository],
-  );
-
-  const requestDeleteRecurringPayment = React.useCallback(
-    async (order: RecurringPaymentOrder): Promise<boolean> => {
-      if (pendingDeleteId !== order.id) {
-        deleteArm.arm(order.id);
-        return false;
-      }
-      const outcome = await runWrite(repository.remove(order.id));
-      deleteArm.disarm();
-      if (!outcome.ok) return reportWriteFailure(outcome.error);
-      reportAppLog({
-        tag: "recurring.deleted",
-        summary: "recurring payment deleted",
-        links: { recurringPayment: order.id },
-        payload: null,
-      });
-      void scheduler?.read().runNow();
-      return true;
-    },
-    [deleteArm, pendingDeleteId, reportWriteFailure, repository, scheduler],
-  );
-
+  };
+  const contact = (id: string) =>
+    reg.get(contactsAtom).find((c) => c.id === id);
+  const noRec = (): false => (toast(t("recurringRecipientUnavailable")), false);
   return {
-    createRecurringPayment,
     pendingRecurringPaymentDeleteId: pendingDeleteId,
-    requestDeleteRecurringPayment,
-    setRecurringPaymentPaused,
-    updateRecurringPayment,
+    createRecurringPayment: async (i: In) => {
+      const cid = S.readContactId(i.contactId);
+      if (!cid) return false;
+      const rail = pickRecurringRail(contact(cid), reg.get(cashuOnA));
+      if (!rail) return noRec();
+      const id = createId<"RecurringPayment">();
+      const pr = { runCount: 0, nextDueAtSec: i.firstDueAtSec };
+      const progress = RP.recurringProgressColumn(pr);
+      const b = { id, createdAtSec: nowSeconds(), mintUrl, rail, progress };
+      const row = { ...b, ...S.recurringPaymentColumns(i, cid) };
+      const out = await runWrite(repo.insert(row));
+      if (!out.ok) return fail(out.error);
+      const { amount, firstDueAtSec, interval, note } = i;
+      const pl = { amount, firstDueAtSec, interval, note, mintUrl, rail };
+      rLog(id, "created", "recurring payment created", pl, i.contactId);
+      return true;
+    },
+    updateRecurringPayment: async (o: O, i: In) => {
+      const cid = S.readContactId(i.contactId);
+      if (!cid) return false;
+      if (!recurringRecipient(contact(cid), o.rail)) return noRec();
+      const upd = S.recurringPaymentUpdate(RP.editPatch(o, i.firstDueAtSec));
+      const row = { note: null, ...S.recurringPaymentColumns(i, cid), ...upd };
+      const out = await runWrite(repo.update(o.id, row));
+      if (!out.ok) return fail(out.error);
+      const { amount, firstDueAtSec, interval, note } = i;
+      const { interval: iv, nextDueAtSec } = o.schedule;
+      const { amount: oa, contactId: oc } = o;
+      const previous = {
+        amount: oa,
+        contactId: oc,
+        interval: iv,
+        nextDueAtSec,
+      };
+      const pl = { amount, firstDueAtSec, interval, note, previous };
+      rLog(o.id, "updated", "recurring payment edited", pl, i.contactId);
+      return true;
+    },
+    setRecurringPaymentPaused: async (o: O, paused: boolean) => {
+      const now = nowSeconds();
+      const p = paused ? RP.pausePatch(now) : RP.resumePatch(o, now);
+      const u = repo.update(o.id, S.recurringPaymentUpdate(p));
+      const out = await runWrite(u);
+      if (!out.ok) return void fail(out.error);
+      const st = paused ? "paused" : "resumed";
+      rLog(o.id, st, `recurring payment ${st}`);
+    },
+    requestDeleteRecurringPayment: async (o: O) => {
+      const arm = reg.get(delArm.commandsAtom);
+      if (pendingDeleteId !== o.id) return (arm.arm(o.id), false);
+      const out = await runWrite(repo.remove(o.id));
+      arm.disarm();
+      if (!out.ok) return fail(out.error);
+      rLog(o.id, "deleted", "recurring payment deleted");
+      void reg.get(schedA)?.read().runNow();
+      return true;
+    },
   };
 };

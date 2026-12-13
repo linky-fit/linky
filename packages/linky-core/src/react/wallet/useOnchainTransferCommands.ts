@@ -1,388 +1,177 @@
 import { PaymentRequestId } from "@linky-fit/linkshu/payment-request";
-import {
-  createId,
-  type ContactId,
-  type OnchainTransferId,
-} from "@linky-fit/linksync";
 import { OutboxRef, type Pubkey } from "@linky-fit/linkstr";
-import {
-  AsyncResult,
-  RegistryContext,
-  useAtomSet,
-  useAtomValue,
-  useLinkstrCommands,
-} from "@linky-fit/linkstr-react";
-import {
-  amountWithServiceFee,
-  canUserCancel,
-  onchainTransferChannel,
-  type OnchainConfig,
-  type OnchainTransferMessage,
-} from "@linky-fit/onchain-transfer";
+import * as LR from "@linky-fit/linkstr-react";
+import * as Sync from "@linky-fit/linksync";
+import * as OT from "@linky-fit/onchain-transfer";
 import { Cause, Exit } from "effect";
-import React from "react";
+import { useEffect } from "react";
 import { reportAppLog } from "../../inspector/appLog";
-import { formatMiddleDots } from "../../utils/formatting";
-import { nowSeconds } from "../../utils/time";
-import type { OnchainOperator } from "../../lib/onchainOperator";
-import {
-  isOnchainSendUnpaid,
-  newOnchainTransferProblem,
-  onchainSendPaymentRequest,
-  onchainTransferView,
-  planOnchainTransfer,
-  type NewOnchainTransferDraft,
-  type OnchainTransferView,
-} from "../../lib/onchainTransfers";
-import {
-  buildCashuPaymentRequestMessage,
-  parseCashuPaymentRequestMessage,
-} from "../../lib/paymentRequestMessage";
-import {
-  paidAtSecByRequestId,
-  receivedSatByRequestId,
-} from "../../lib/paymentRequestStatus";
+import type { OnchainOperator as Op } from "../../lib/onchainOperator";
+import * as T from "../../lib/onchainTransfers";
+import * as PRM from "../../lib/paymentRequestMessage";
+import * as PRS from "../../lib/paymentRequestStatus";
 import { runWrite } from "../../lib/storeWrite";
 import { currentNpubAtom } from "../../state/session/session";
-import {
-  onchainConfigAtom,
-  type OnchainConfigState,
-} from "../../state/wallet/onchainConfig";
-import {
-  onchainTransfersAtom,
-  paidOnchainSendIdsAtom,
-} from "../../state/wallet/onchainTransfers";
+import * as OC from "../../state/wallet/onchainConfig";
+import * as OTA from "../../state/wallet/onchainTransfers";
 import { walletCommandsAtom } from "../../state/wallet/walletCommands";
+import { formatMiddleDots } from "../../utils/formatting";
+import { nowSeconds } from "../../utils/time";
 import { useSaveNpubContact } from "../contacts/useSaveNpubContact";
 import { useDisplayAmounts } from "../displayAmounts";
+import { useRegistry } from "../helpers";
 import { useSetStatus } from "../shell";
+import * as LS from "../useLinksync";
 import { useTranslation } from "../useTranslation";
-import {
-  useOnchainTransferRecords,
-  useOnchainTransfersRepository,
-  useTransactionRecords,
-} from "../useLinksync";
 import { useOwnNprofile } from "./useOwnNprofile";
 
-/** Derives the transfers' phases from their rows and the payment history into `onchainTransfersAtom`; `OnchainTransfersSync` runs it while the feature shows. */
-export const useOnchainTransfersSync = (
-  onchainOperator: OnchainOperator | null,
-): void => {
-  const records = useOnchainTransferRecords();
-  const transactions = useTransactionRecords();
-  const setTransfers = useAtomSet(onchainTransfersAtom);
-  React.useEffect(() => {
-    if (onchainOperator === null) return;
-    const operator = onchainOperator.pubkey;
-    const history = {
-      paidAtSec: paidAtSecByRequestId(transactions),
-      received: receivedSatByRequestId(transactions),
-    };
-    setTransfers(
-      records.flatMap(
-        (record) => onchainTransferView(record, operator, history) ?? [],
-      ),
-    );
-  }, [onchainOperator, records, setTransfers, transactions]);
-  React.useEffect(() => () => setTransfers(null), [setTransfers]);
+type P = Parameters<typeof reportAppLog>[0]["payload"];
+type Tr = T.OnchainTransferView;
+type Cfg = OT.OnchainConfig;
+type Tid = Sync.OnchainTransferId;
+const trA = OTA.onchainTransfersAtom;
+const paidA = OTA.paidOnchainSendIdsAtom;
+const UNAVAIL: OC.OnchainConfigState = { status: "unavailable" };
+const tLog = (id: string, tag: string, s: string, p: P, r?: string) => {
+  const b = { onchainTransfer: id, paymentRequest: id };
+  const links = r ? { ...b, rumor: r } : b;
+  const tg = `onchainTransfer.${tag}`;
+  reportAppLog({ tag: tg, summary: s, links, payload: p });
 };
-
-const UNAVAILABLE: OnchainConfigState = { status: "unavailable" };
-
-/** Follows the on-chain config while a transfer screen is open. */
-export const useOnchainConfig = (
-  onchainOperator: OnchainOperator | null,
-): OnchainConfigState => {
-  const state = useAtomValue(onchainConfigAtom);
-  if (onchainOperator === null) return UNAVAILABLE;
-  return AsyncResult.isSuccess(state)
-    ? state.value
-    : AsyncResult.isFailure(state)
-      ? UNAVAILABLE
-      : { status: "loading" };
+export const useOnchainTransfersSync = (op: Op | null): void => {
+  const recs = LS.useOnchainTransferRecords();
+  const txs = LS.useTransactionRecords();
+  const set = LR.useAtomSet(trA);
+  useEffect(() => {
+    if (!op) return;
+    const paidAtSec = PRS.paidAtSecByRequestId(txs);
+    const h = { paidAtSec, received: PRS.receivedSatByRequestId(txs) };
+    set(recs.flatMap((r) => T.onchainTransferView(r, op.pubkey, h) ?? []));
+  }, [op, recs, set, txs]);
+  useEffect(() => () => set(null), [set]);
 };
-
-const outboxRef = (message: OnchainTransferMessage) =>
-  OutboxRef.make(`onchainTransfer:${message.type}:${message.transferId}`);
-
-export interface OnchainTransferCommandsOptions {
-  /** Where the commands lead: the support chat and a requested transfer. */
-  readonly openChat: (id: ContactId) => void;
-  readonly openTransfer: (id: OnchainTransferId) => void;
-  /** Refuses a second payment of a send paid in this run before the payment history shows it paid, in `paidOnchainSendIdsAtom`. */
+export const useOnchainConfig = (op: Op | null): OC.OnchainConfigState => {
+  const st = LR.useAtomValue(OC.onchainConfigAtom);
+  if (!op) return UNAVAIL;
+  if (LR.AsyncResult.isSuccess(st)) return st.value;
+  return LR.AsyncResult.isFailure(st) ? UNAVAIL : { status: "loading" };
+};
+interface CmdOpts {
+  readonly openChat: (id: Sync.ContactId) => void;
+  readonly openTransfer: (id: Tid) => void;
   readonly rememberPaidSends?: boolean;
 }
-
-/** Requesting, cancelling and paying transfers, and opening the support chat. */
-export const useOnchainTransferCommands = (
-  onchainOperator: OnchainOperator | null,
-  {
-    openChat,
-    openTransfer,
-    rememberPaidSends = false,
-  }: OnchainTransferCommandsOptions,
-) => {
-  const { t } = useTranslation();
+export const useOnchainTransferCommands = (op: Op | null, opt: CmdOpts) => {
+  const reg = useRegistry();
+  const { enqueueOutbox } = LR.useLinkstrCommands();
+  const { formatDisplayedAmountText: fmt } = useDisplayAmounts();
+  const ownNp = useOwnNprofile(LR.useAtomValue(currentNpubAtom));
+  const saveC = useSaveNpubContact();
   const setStatus = useSetStatus();
-  const registry = React.useContext(RegistryContext);
-  const transfers = useOnchainTransfersRepository();
-  const { enqueueOutbox } = useLinkstrCommands();
-  const saveNpubContact = useSaveNpubContact();
-  const ownNprofile = useOwnNprofile(useAtomValue(currentNpubAtom));
-  const walletCommands = useAtomValue(walletCommandsAtom);
-  const { formatDisplayedAmountText } = useDisplayAmounts();
-
-  const fail = React.useCallback(
-    (detail: string) => setStatus(`${t("errorPrefix")}: ${detail}`),
-    [setStatus, t],
-  );
-
-  const send = React.useCallback(
-    async (operator: Pubkey, message: OnchainTransferMessage) => {
-      const exit = await enqueueOutbox({
-        op: {
-          _tag: "appMessage",
-          draft: onchainTransferChannel.draft(operator, message),
-        },
-        ref: outboxRef(message),
-      });
-      if (Exit.isSuccess(exit)) return exit.value.rumorId;
-      fail(Cause.pretty(exit.cause));
-      return null;
+  const { t } = useTranslation();
+  const transfers = LS.useOnchainTransfersRepository();
+  const rem = opt.rememberPaidSends ?? false;
+  const abort = (m: string): false => (setStatus(m), false);
+  const fail = (d: string) => abort(`${t("errorPrefix")}: ${d}`);
+  const send = async (pk: Pubkey, msg: OT.OnchainTransferMessage) => {
+    const draft = OT.onchainTransferChannel.draft(pk, msg);
+    const ref = OutboxRef.make(`onchainTransfer:${msg.type}:${msg.transferId}`);
+    const opMsg = { _tag: "appMessage" as const, draft };
+    const exit = await enqueueOutbox({ op: opMsg, ref });
+    if (Exit.isSuccess(exit)) return exit.value.rumorId;
+    fail(Cause.pretty(exit.cause));
+    return null;
+  };
+  type SendTr = Pick<Tr, "id" | "amount" | "sendAmount" | "payoutAddress">;
+  const paySend = (tr: SendTr, cfg: Cfg) => {
+    if (!op || tr.payoutAddress === null) return;
+    const raw = T.onchainSendPaymentRequest(tr, cfg.mintUrl, op.pubkey);
+    const req = PRM.parseCashuPaymentRequestMessage(raw);
+    if (!req) return setStatus(t("onchainTransferRequestFailed"));
+    const sum = `Paying the on-chain operator ${tr.sendAmount} sat for the transfer`;
+    tLog(tr.id, "sendTapped", sum, { amount: tr.sendAmount });
+    const summary = t("onchainSendConfirmSummary").replace(
+      "{amount}",
+      fmt(tr.amount),
+    );
+    const isPaymentAuthorized = () => {
+      if (rem && reg.get(paidA).includes(tr.id)) return false;
+      const row = (reg.get(trA) ?? []).find((x) => x.id === tr.id);
+      return !row || T.isOnchainSendUnpaid(row);
+    };
+    const onPaid = () => {
+      if (rem) reg.set(paidA, [...reg.get(paidA), tr.id]);
+      const w = transfers.update(tr.id, { sentAtSec: nowSeconds() });
+      void runWrite(w).then((o) => !o.ok && fail(o.error));
+    };
+    const recipientName = formatMiddleDots(tr.payoutAddress, 20);
+    const opts = { isPaymentAuthorized, recipientName, summary, onPaid };
+    const wCmd = reg.get(walletCommandsAtom)?.read();
+    void wCmd?.payOnchainTransferPaymentRequest(req, opts);
+  };
+  return {
+    contactSupport: (tid: Tid | null) => {
+      if (!op) return;
+      const cid = saveC(op.npub)?.contact.id ?? null;
+      const links = tid === null ? {} : { onchainTransfer: tid };
+      const summary =
+        "The user opened the support chat from an on-chain transfer";
+      const tag = "onchainTransfer.supportOpened";
+      reportAppLog({ tag, summary, links, payload: { opened: cid !== null } });
+      if (cid !== null) opt.openChat(cid);
     },
-    [enqueueOutbox, fail],
-  );
-
-  /** Opens the support chat, saving the operator as a contact unless it is one. */
-  const contactSupport = React.useCallback(
-    (transferId: OnchainTransferId | null) => {
-      if (onchainOperator === null) return;
-      const contactId =
-        saveNpubContact(onchainOperator.npub)?.contact.id ?? null;
-      reportAppLog({
-        tag: "onchainTransfer.supportOpened",
-        summary: "The user opened the support chat from an on-chain transfer",
-        links: transferId === null ? {} : { onchainTransfer: transferId },
-        payload: { opened: contactId !== null },
-      });
-      if (contactId !== null) openChat(contactId);
-    },
-    [onchainOperator, openChat, saveNpubContact],
-  );
-
-  /**
-   * Pays the operator for an on-chain send: the amount plus the fee as a
-   * NUT-18 payment naming the transfer, from the usual payment flow, which
-   * reviews it only when a mint has to be added. `onPaid` records the time.
-   */
-  const payOnchainSend = React.useCallback(
-    (
-      transfer: Pick<
-        OnchainTransferView,
-        "id" | "amount" | "sendAmount" | "payoutAddress"
-      >,
-      config: OnchainConfig,
-    ): void => {
-      if (onchainOperator === null || transfer.payoutAddress === null) return;
-      const request = parseCashuPaymentRequestMessage(
-        onchainSendPaymentRequest(
-          transfer,
-          config.mintUrl,
-          onchainOperator.pubkey,
-        ),
-      );
-      if (request === null) {
-        setStatus(t("onchainTransferRequestFailed"));
-        return;
-      }
-      reportAppLog({
-        tag: "onchainTransfer.sendTapped",
-        summary: `Paying the on-chain operator ${transfer.sendAmount} sat for the transfer`,
-        links: { onchainTransfer: transfer.id, paymentRequest: transfer.id },
-        payload: { amount: transfer.sendAmount },
-      });
-      void walletCommands?.read().payOnchainTransferPaymentRequest(request, {
-        // The operator may deny or the user cancel while the payment is reviewed or in flight; a transfer the atom does not hold yet was just stored.
-        isPaymentAuthorized: () => {
-          if (
-            rememberPaidSends &&
-            registry.get(paidOnchainSendIdsAtom).includes(transfer.id)
-          )
-            return false;
-          const current = (registry.get(onchainTransfersAtom) ?? []).find(
-            (candidate) => candidate.id === transfer.id,
-          );
-          return current === undefined || isOnchainSendUnpaid(current);
-        },
-        recipientName: formatMiddleDots(transfer.payoutAddress, 20),
-        summary: t("onchainSendConfirmSummary").replace(
-          "{amount}",
-          formatDisplayedAmountText(transfer.amount),
-        ),
-        onPaid: () => {
-          if (rememberPaidSends)
-            registry.set(paidOnchainSendIdsAtom, [
-              ...registry.get(paidOnchainSendIdsAtom),
-              transfer.id,
-            ]);
-          void runWrite(
-            transfers.update(transfer.id, {
-              sentAtSec: nowSeconds(),
-            }),
-          ).then((outcome) => {
-            if (!outcome.ok) fail(outcome.error);
-          });
-        },
-      });
-    },
-    [
-      fail,
-      formatDisplayedAmountText,
-      onchainOperator,
-      registry,
-      rememberPaidSends,
-      setStatus,
-      transfers,
-      t,
-      walletCommands,
-    ],
-  );
-
-  /** Stores the transfer, sends the request, pays a send right away and opens the transfer; false when nothing was requested. */
-  const requestOnchainTransfer = React.useCallback(
-    async (
-      draft: NewOnchainTransferDraft,
-      config: OnchainConfig,
-    ): Promise<boolean> => {
-      if (onchainOperator === null) return false;
-      if (newOnchainTransferProblem(draft, config) !== null) return false;
-      const operator = onchainOperator.pubkey;
-      const id = createId<"OnchainTransfer">();
+    requestOnchainTransfer: async (d: T.NewOnchainTransferDraft, cfg: Cfg) => {
+      if (!op || T.newOnchainTransferProblem(d, cfg) !== null) return false;
+      const operator = op.pubkey;
+      const id = Sync.createId<"OnchainTransfer">();
       let userPaymentRequest: string | null = null;
-      if (draft.direction === "receive") {
-        if (ownNprofile === null) {
-          setStatus(t("profileMissingNpub"));
-          return false;
-        }
-        // No amount: the deposit sets it.
-        userPaymentRequest = buildCashuPaymentRequestMessage({
-          amount: null,
-          mintUrls: [config.mintUrl],
-          recipientNprofile: ownNprofile,
-          requestId: PaymentRequestId.make(id),
-        });
+      if (d.direction === "receive") {
+        if (!ownNp) return abort(t("profileMissingNpub"));
+        const requestId = PaymentRequestId.make(id);
+        const a = { amount: null, mintUrls: [cfg.mintUrl], requestId };
+        const reqArgs = { ...a, recipientNprofile: ownNp };
+        userPaymentRequest = PRM.buildCashuPaymentRequestMessage(reqArgs);
       }
-      const planned = planOnchainTransfer({
-        draft,
-        config,
-        id,
-        nowSec: nowSeconds(),
-        operator,
-        userPaymentRequest,
-      });
-      if (planned === null) {
-        setStatus(t("onchainTransferRequestFailed"));
-        return false;
-      }
+      const p0 = { draft: d, config: cfg, id, nowSec: nowSeconds(), operator };
+      const planned = T.planOnchainTransfer({ ...p0, userPaymentRequest });
+      if (!planned) return abort(t("onchainTransferRequestFailed"));
       const stored = await runWrite(transfers.insert(planned.row));
-      if (!stored.ok) {
-        fail(stored.error);
+      if (!stored.ok) return fail(stored.error);
+      const rid = await send(operator, planned.request);
+      if (!rid) {
+        const cancelledAtSec = planned.row.createdAtSec;
+        void runWrite(transfers.update(id, { cancelledAtSec }));
         return false;
       }
-      const rumorId = await send(operator, planned.request);
-      if (rumorId === null) {
-        // Never sent, so the transfer must not wait for an answer.
-        void runWrite(
-          transfers.update(id, { cancelledAtSec: planned.row.createdAtSec }),
-        );
-        return false;
+      const { direction: dir, amount } = d;
+      const any = "Requested an on-chain receive of any amount";
+      const sum =
+        amount === null ? any : `Requested an on-chain ${dir} of ${amount} sat`;
+      const { feeBasisPoints: fp, payoutAddress } = planned.request;
+      const p0l = { direction: dir, amount, feeBasisPoints: fp };
+      tLog(id, "requested", sum, { ...p0l, network: cfg.network }, rid);
+      if (dir === "send" && amount !== null) {
+        const sendAmount = OT.amountWithServiceFee(amount, fp);
+        const pa = payoutAddress ?? null;
+        paySend({ id, amount, sendAmount, payoutAddress: pa }, cfg);
       }
-      reportAppLog({
-        tag: "onchainTransfer.requested",
-        summary:
-          draft.amount === null
-            ? "Requested an on-chain receive of any amount"
-            : `Requested an on-chain ${draft.direction} of ${draft.amount} sat`,
-        links: { onchainTransfer: id, paymentRequest: id, rumor: rumorId },
-        payload: {
-          direction: draft.direction,
-          amount: draft.amount,
-          feeBasisPoints: planned.request.feeBasisPoints,
-          network: config.network,
-        },
-      });
-      if (draft.direction === "send" && draft.amount !== null) {
-        payOnchainSend(
-          {
-            id,
-            amount: draft.amount,
-            sendAmount: amountWithServiceFee(
-              draft.amount,
-              planned.request.feeBasisPoints,
-            ),
-            payoutAddress: planned.request.payoutAddress ?? null,
-          },
-          config,
-        );
-      }
-      openTransfer(id);
+      opt.openTransfer(id);
       return true;
     },
-    [
-      fail,
-      onchainOperator,
-      openTransfer,
-      ownNprofile,
-      payOnchainSend,
-      send,
-      setStatus,
-      transfers,
-      t,
-    ],
-  );
-
-  const cancelOnchainTransfer = React.useCallback(
-    async (transfer: OnchainTransferView): Promise<void> => {
-      if (onchainOperator === null || !canUserCancel(transfer.phase)) return;
-      const rumorId = await send(onchainOperator.pubkey, {
-        v: 1,
-        type: "cancel",
-        transferId: transfer.id,
-      });
-      if (rumorId === null) return;
-      const written = await runWrite(
-        transfers.update(transfer.id, {
-          cancelledAtSec: nowSeconds(),
-        }),
-      );
-      if (!written.ok) fail(written.error);
-      reportAppLog({
-        tag: "onchainTransfer.cancelSent",
-        summary: `Asked the on-chain operator to cancel the transfer (${transfer.phase})`,
-        links: {
-          onchainTransfer: transfer.id,
-          paymentRequest: transfer.id,
-          rumor: rumorId,
-        },
-        payload: { phase: transfer.phase, direction: transfer.direction },
-      });
+    cancelOnchainTransfer: async (tr: Tr) => {
+      if (!op || !OT.canUserCancel(tr.phase)) return;
+      const msg = { v: 1 as const, type: "cancel" as const, transferId: tr.id };
+      const rid = await send(op.pubkey, msg);
+      if (!rid) return;
+      const upd = transfers.update(tr.id, { cancelledAtSec: nowSeconds() });
+      const w = await runWrite(upd);
+      if (!w.ok) fail(w.error);
+      const sum = `Asked the on-chain operator to cancel the transfer (${tr.phase})`;
+      const pl = { phase: tr.phase, direction: tr.direction };
+      tLog(tr.id, "cancelSent", sum, pl, rid);
     },
-    [fail, onchainOperator, send, transfers],
-  );
-
-  /** Pays an on-chain send the user still owes, e.g. one whose payment did not go through right after requesting. */
-  const sendOnchainTransferPayment = React.useCallback(
-    (transfer: OnchainTransferView, config: OnchainConfig): void => {
-      if (!isOnchainSendUnpaid(transfer)) return;
-      payOnchainSend(transfer, config);
+    sendOnchainTransferPayment: (tr: Tr, cfg: Cfg) => {
+      if (T.isOnchainSendUnpaid(tr)) paySend(tr, cfg);
     },
-    [payOnchainSend],
-  );
-
-  return {
-    cancelOnchainTransfer,
-    contactSupport,
-    requestOnchainTransfer,
-    sendOnchainTransferPayment,
   };
 };

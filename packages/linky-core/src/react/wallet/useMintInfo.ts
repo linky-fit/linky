@@ -1,315 +1,139 @@
-import {
-  RegistryContext,
-  useAtomSuspense,
-  useAtomValue,
-} from "@linky-fit/linkstr-react";
 import type { StoredProof } from "@linky-fit/linkshu";
-import { Option, Result } from "effect";
-import { AsyncResult } from "effect/reactivity";
-import React from "react";
-import {
-  isHiddenTestMint,
-  normalizeMintUrl,
-  type MintIcon,
-} from "../../utils/mint";
-import { nowSeconds } from "../../utils/time";
+import * as LR from "@linky-fit/linkstr-react";
+import { Result } from "effect";
+import { useEffect, useRef } from "react";
+import * as H from "../../lib/mintInfoHelpers";
 import { linkshuCommandsAtom } from "../../state/linkshu/commands";
 import { platformAtom } from "../../state/platform";
-import {
-  deletedMintInfoRows,
-  failedMintIconUrlsAtom,
-  isMintDeleted,
-  mintInfoByUrlAtom,
-  mintInfoDedupedAtom,
-  mintInfoRefreshesAtom,
-  mintInfoRowsAtom,
-  mintRuntimeAtom,
-  refreshedMintInfoRows,
-  touchedMintInfoRows,
-} from "../../state/wallet/mintInfo";
+import * as M from "../../state/wallet/mintInfo";
 import { ownerStorageAtom } from "../../state/wallet/ownerStorage";
-import {
-  buildMintDedupeSignature,
-  dedupeMintInfoRows,
-  getEncounteredMintUrls,
-  mintInfoRowFields,
-  resolveMintIcon,
-} from "../../lib/mintInfoHelpers";
+import { isHiddenTestMint, normalizeMintUrl as norm } from "../../utils/mint";
+import { nowSeconds } from "../../utils/time";
+import { useAsyncAtom, useRegistry } from "../helpers";
+import { useLatest } from "../useLatest";
 
-const MINT_INFO_MAX_AGE_SEC = 86_400;
-const MINT_INFO_RETRY_SEC = 60;
-
-/** Whether a mint was deleted on this device; follows the stored rows. */
-export const useIsMintDeleted = () => {
-  const rows = useAtomValue(mintInfoRowsAtom);
-  return React.useCallback(
-    (mintUrl: string) => isMintDeleted(rows, mintUrl),
-    [rows],
-  );
-};
-
-/** Marks a mint seen now; a new mint gets a row. */
+const { mintInfoRowsAtom: rowsA, mintRuntimeAtom: rtA } = M;
 export const useTouchMintInfo = () => {
-  const registry = React.useContext(RegistryContext);
-  const ownerStorage = useAtomSuspense(ownerStorageAtom).value;
-  return React.useCallback(
-    (mintUrl: string, nowSec: number): void => {
-      const cleaned = normalizeMintUrl(mintUrl);
-      const rows = registry.get(mintInfoRowsAtom);
-      if (!cleaned || isMintDeleted(rows, cleaned)) return;
-      ownerStorage.rememberSeenMint(cleaned);
-      const next = touchedMintInfoRows(rows, cleaned, nowSec);
-      if (next !== null) registry.set(mintInfoRowsAtom, next);
-    },
-    [ownerStorage, registry],
-  );
+  const reg = useRegistry();
+  const seen = LR.useAtomSuspense(ownerStorageAtom).value.rememberSeenMint;
+  return (u: string, now: number) => {
+    const url = norm(u);
+    const rows = reg.get(rowsA);
+    if (!url || M.isMintDeleted(rows, url)) return;
+    seen(url);
+    const next = M.touchedMintInfoRows(rows, url, now);
+    if (next) reg.set(rowsA, next);
+  };
 };
-
-/** Asks a mint for its info and stores it; one refresh per mint at a time. */
 export const useRefreshMintInfo = () => {
-  const registry = React.useContext(RegistryContext);
-  const fetchMintInfo =
-    Option.getOrNull(AsyncResult.value(useAtomValue(linkshuCommandsAtom)))
-      ?.fetchMintInfo ?? null;
-  const { lifecycle } = useAtomValue(platformAtom);
-  return React.useCallback(
-    async (mintUrl: string): Promise<void> => {
-      const cleaned = normalizeMintUrl(mintUrl);
-      if (!cleaned || isMintDeleted(registry.get(mintInfoRowsAtom), cleaned)) {
-        return;
+  const reg = useRegistry();
+  const fetch = useAsyncAtom(linkshuCommandsAtom)?.fetchMintInfo;
+  return async (u: string) => {
+    const url = norm(u);
+    const online = reg.get(platformAtom).lifecycle.isOnline();
+    if (!url || !fetch || !online || M.isMintDeleted(reg.get(rowsA), url))
+      return;
+    const rf = reg.get(M.mintInfoRefreshesAtom);
+    if (rf.inFlight.has(url)) return;
+    rf.inFlight.add(url);
+    const t0 = performance.now();
+    const now = nowSeconds();
+    const setRt = (latencyMs: number | null) => {
+      const v = { lastCheckedAtSec: now, latencyMs };
+      reg.update(rtA, (rt) => ({ ...rt, [url]: v }));
+    };
+    setRt(null);
+    try {
+      const res = await fetch(url).catch(() => null);
+      if (res && Result.isSuccess(res)) {
+        const f = H.mintInfoRowFields(res.success);
+        reg.update(rowsA, (r) => M.refreshedMintInfoRows(r, url, f, now));
+        setRt(Math.max(0, Math.round(performance.now() - t0)));
+        rf.lastSuccessfulAtSec.set(url, now);
       }
-      if (fetchMintInfo === null || !lifecycle.isOnline()) return;
-      const { inFlight, lastSuccessfulAtSec } = registry.get(
-        mintInfoRefreshesAtom,
-      );
-      if (inFlight.has(cleaned)) return;
-      inFlight.add(cleaned);
-
-      const recordRuntime = (latencyMs: number | null) =>
-        registry.update(mintRuntimeAtom, (runtime) => ({
-          ...runtime,
-          [cleaned]: { lastCheckedAtSec: nowSec, latencyMs },
-        }));
-      const startedAt = performance.now();
-      const nowSec = nowSeconds();
-      recordRuntime(null);
-      try {
-        const outcome = await fetchMintInfo(cleaned);
-        if (Result.isFailure(outcome)) {
-          recordRuntime(null);
-          return;
-        }
-        registry.set(
-          mintInfoRowsAtom,
-          refreshedMintInfoRows(
-            registry.get(mintInfoRowsAtom),
-            cleaned,
-            mintInfoRowFields(outcome.success),
-            nowSec,
-          ),
-        );
-        recordRuntime(Math.max(0, Math.round(performance.now() - startedAt)));
-        lastSuccessfulAtSec.set(cleaned, nowSec);
-      } catch {
-        recordRuntime(null);
-      } finally {
-        inFlight.delete(cleaned);
-      }
-    },
-    [fetchMintInfo, lifecycle, registry],
-  );
+    } finally {
+      rf.inFlight.delete(url);
+    }
+  };
 };
-
-export const useMintInfoByUrl = () => useAtomValue(mintInfoByUrlAtom);
-
-/** The stored mint info the wallet hooks share. */
-export const useMintInfo = () => ({
-  isMintDeleted: useIsMintDeleted(),
-  mintInfoByUrl: useAtomValue(mintInfoByUrlAtom),
-  mintInfoDeduped: useAtomValue(mintInfoDedupedAtom),
-  refreshMintInfo: useRefreshMintInfo(),
-  touchMintInfo: useTouchMintInfo(),
-});
-
+export const useMintInfoByUrl = () => LR.useAtomValue(M.mintInfoByUrlAtom);
+export const useMintInfo = () => {
+  const rows = LR.useAtomValue(rowsA);
+  return {
+    isMintDeleted: (u: string) => M.isMintDeleted(rows, u),
+    mintInfoByUrl: useMintInfoByUrl(),
+    mintInfoDeduped: LR.useAtomValue(M.mintInfoDedupedAtom),
+    refreshMintInfo: useRefreshMintInfo(),
+    touchMintInfo: useTouchMintInfo(),
+  };
+};
 export const useMintRuntime = () => {
-  const runtimeByUrl = useAtomValue(mintRuntimeAtom);
-  return React.useCallback(
-    (mintUrl: string) => {
-      const key = normalizeMintUrl(mintUrl);
-      return key ? (runtimeByUrl[key] ?? null) : null;
-    },
-    [runtimeByUrl],
-  );
+  const rt = LR.useAtomValue(rtA);
+  return (u: string) => rt[norm(u)] ?? null;
 };
-
-/** A mint's icon, and a report that it failed to load. */
 export const useMintIcons = () => {
-  const mintInfoByUrl = useAtomValue(mintInfoByUrlAtom);
-  const failedUrls = useAtomValue(failedMintIconUrlsAtom);
-  const registry = React.useContext(RegistryContext);
-  const getMintIconUrl = React.useCallback(
-    (mint: string | null | undefined): MintIcon =>
-      resolveMintIcon(
-        mint,
-        mintInfoByUrl.get(normalizeMintUrl(mint))?.infoJson ?? null,
-        failedUrls,
-      ),
-    [failedUrls, mintInfoByUrl],
-  );
-  const markMintIconFailed = React.useCallback(
-    (url: string) =>
-      registry.update(failedMintIconUrlsAtom, (prev) =>
-        prev.has(url) ? prev : new Set(prev).add(url),
-      ),
-    [registry],
-  );
-  return { getMintIconUrl, markMintIconFailed };
+  const byUrl = useMintInfoByUrl();
+  const [failed, setFailed] = LR.useAtom(M.failedMintIconUrlsAtom);
+  return {
+    getMintIconUrl: (m: string | null | undefined) =>
+      H.resolveMintIcon(m, byUrl.get(norm(m))?.infoJson ?? null, failed),
+    markMintIconFailed: (u: string) =>
+      setFailed((s) => (s.has(u) ? s : new Set(s).add(u))),
+  };
 };
-
-/** Deletes a mint from this device's list; its proofs stay in the wallet. */
 export const useDeleteMint = () => {
-  const registry = React.useContext(RegistryContext);
-  return React.useCallback(
-    (mintUrl: string) =>
-      registry.set(
-        mintInfoRowsAtom,
-        deletedMintInfoRows(
-          registry.get(mintInfoRowsAtom),
-          normalizeMintUrl(mintUrl),
-        ),
-      ),
-    [registry],
-  );
+  const set = LR.useAtomSet(rowsA);
+  return (u: string) => set((r) => M.deletedMintInfoRows(r, norm(u)));
 };
-
-export interface MintInfoWatchersParams {
+export const useMintInfoWatchers = ({
+  allowTestMints: test,
+  canRunNetworkWork: net,
+  defaultMintUrl: def,
+  mainMintUrl: main,
+  presetMints: pre,
+  walletProofs: proofs,
+}: {
   allowTestMints: boolean;
-  /** Startup network work may begin: online, once the first screen settled. */
   canRunNetworkWork: boolean;
   defaultMintUrl: string | null;
-  /** The build's mint, kept in the list while no default mint is chosen. */
   mainMintUrl: string;
-  /** The mints the build lists for every wallet. */
   presetMints: readonly string[];
   walletProofs: readonly StoredProof[];
-}
-
-/**
- * Keeps the default mint, the preset mints and every mint holding funds in
- * the stored list, refreshes their info once a day and merges duplicate rows.
- * Mounted once by the wallet composition.
- */
-export const useMintInfoWatchers = ({
-  allowTestMints,
-  canRunNetworkWork,
-  defaultMintUrl,
-  mainMintUrl,
-  presetMints,
-  walletProofs,
-}: MintInfoWatchersParams): void => {
-  const registry = React.useContext(RegistryContext);
-  const rows = useAtomValue(mintInfoRowsAtom);
-  const { isMintDeleted, mintInfoByUrl, mintInfoDeduped, refreshMintInfo } =
-    useMintInfo();
-  const touchMintInfo = useTouchMintInfo();
-  const getMintRuntime = useMintRuntime();
-
-  const isStale = React.useCallback(
-    (mintUrl: string, lastCheckedAtSec: number, nowSec: number) => {
-      const lastSuccessful =
-        registry.get(mintInfoRefreshesAtom).lastSuccessfulAtSec.get(mintUrl) ??
-        lastCheckedAtSec;
-      const lastAttempt = getMintRuntime(mintUrl)?.lastCheckedAtSec ?? 0;
-      return (
-        nowSec - lastSuccessful > MINT_INFO_MAX_AGE_SEC &&
-        (lastAttempt === 0 || nowSec - lastAttempt > MINT_INFO_RETRY_SEC)
-      );
-    },
-    [getMintRuntime, registry],
-  );
-
-  React.useEffect(() => {
-    const cleaned = normalizeMintUrl(defaultMintUrl ?? mainMintUrl);
-    if (!cleaned || isMintDeleted(cleaned)) return;
-
-    const existing = mintInfoByUrl.get(cleaned);
-    const nowSec = nowSeconds();
-    if (!existing) {
-      touchMintInfo(cleaned, nowSec);
-      return;
-    }
-    if (
-      canRunNetworkWork &&
-      isStale(cleaned, existing.lastCheckedAtSec ?? 0, nowSec)
-    ) {
-      void refreshMintInfo(cleaned);
-    }
-  }, [
-    canRunNetworkWork,
-    defaultMintUrl,
-    isMintDeleted,
-    isStale,
-    mainMintUrl,
-    mintInfoByUrl,
-    refreshMintInfo,
-    touchMintInfo,
-  ]);
-
-  const encounteredMintUrls = React.useMemo(
-    () => getEncounteredMintUrls(walletProofs),
-    [walletProofs],
-  );
-
-  React.useEffect(() => {
-    if (encounteredMintUrls.length === 0) return;
-
-    const nowSec = nowSeconds();
-    const candidates = new Set<string>([
-      ...encounteredMintUrls,
-      ...presetMints,
-      ...(defaultMintUrl ? [defaultMintUrl] : []),
-      ...mintInfoDeduped.map((row) => row.canonicalUrl.trim()).filter(Boolean),
-    ]);
-
-    for (const mintUrl of candidates) {
-      const cleaned = mintUrl.trim().replace(/\/+$/, "");
-      if (
-        !cleaned ||
-        isMintDeleted(cleaned) ||
-        isHiddenTestMint(cleaned, allowTestMints)
-      )
-        continue;
-
-      const existing = mintInfoByUrl.get(cleaned);
-      if (!existing) {
-        touchMintInfo(cleaned, nowSec);
-      } else if (
-        canRunNetworkWork &&
-        isStale(cleaned, existing.lastCheckedAtSec ?? 0, nowSec)
-      ) {
-        void refreshMintInfo(cleaned);
+}) => {
+  const reg = useRegistry();
+  const rows = LR.useAtomValue(rowsA);
+  const [touch, refresh] = [useTouchMintInfo(), useRefreshMintInfo()];
+  const ref = useLatest({ touch, refresh });
+  const ranRef = useRef<string | null>(null);
+  const hasFetch = Boolean(useAsyncAtom(linkshuCommandsAtom)?.fetchMintInfo);
+  useEffect(() => {
+    const now = nowSeconds();
+    const byUrl = reg.get(M.mintInfoByUrlAtom);
+    const rt = reg.get(rtA);
+    const okMap = reg.get(M.mintInfoRefreshesAtom).lastSuccessfulAtSec;
+    const sync = (url: string) => {
+      if (!url || M.isMintDeleted(rows, url)) return;
+      const ex = byUrl.get(url);
+      if (!ex) return ref.current.touch(url, now);
+      const ok = okMap.get(url) ?? ex.lastCheckedAtSec ?? 0;
+      const tried = rt[norm(url)]?.lastCheckedAtSec ?? 0;
+      if (net && now - ok > 86_400 && (!tried || now - tried > 60))
+        void ref.current.refresh(url);
+    };
+    sync(norm(def ?? main));
+    const enc = H.getEncounteredMintUrls(proofs);
+    if (enc.length) {
+      const ded = reg.get(M.mintInfoDedupedAtom).map((r) => r.canonicalUrl);
+      const all = [...enc, ...pre, ...(def ? [def] : []), ...ded];
+      for (const u of new Set(all)) {
+        const url = u.trim().replace(/\/+$/, "");
+        if (!isHiddenTestMint(url, test)) sync(url);
       }
     }
-  }, [
-    allowTestMints,
-    canRunNetworkWork,
-    defaultMintUrl,
-    encounteredMintUrls,
-    isMintDeleted,
-    isStale,
-    mintInfoByUrl,
-    mintInfoDeduped,
-    presetMints,
-    refreshMintInfo,
-    touchMintInfo,
-  ]);
-
-  const dedupeRanForRef = React.useRef<string | null>(null);
-  React.useEffect(() => {
-    const signature = buildMintDedupeSignature(rows);
-    if (!signature || dedupeRanForRef.current === signature) return;
-    dedupeRanForRef.current = signature;
-    const deduped = dedupeMintInfoRows(rows);
-    if (deduped) registry.set(mintInfoRowsAtom, deduped);
-  }, [registry, rows]);
+    const sig = H.buildMintDedupeSignature(rows);
+    const next =
+      sig && ranRef.current !== sig ? H.dedupeMintInfoRows(rows) : null;
+    if (sig) ranRef.current = sig;
+    if (next) reg.set(rowsA, next);
+  }, [def, hasFetch, main, net, pre, proofs, ref, reg, rows, test]);
 };

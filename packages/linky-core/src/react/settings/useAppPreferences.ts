@@ -1,17 +1,11 @@
-import React from "react";
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import { DISPLAY_ALLOWED_CURRENCIES_STORAGE_KEY } from "../../utils/constants";
+import { useEffect } from "react";
 import { platformAtom } from "../../state/platform";
 import { allowedDisplayCurrenciesAtom } from "../../state/shell/displayPrefs";
+import { DISPLAY_ALLOWED_CURRENCIES_STORAGE_KEY as KEY } from "../../utils/constants";
 
-/** Mirrors the synced display currencies into device storage; mounted once by the shell. */
-export const useAppPreferences = (): void => {
+export const useAppPreferences = () => {
   const { kv } = useAtomValue(platformAtom);
-  const allowedDisplayCurrencies = useAtomValue(allowedDisplayCurrenciesAtom);
-  React.useEffect(() => {
-    kv.setItem(
-      DISPLAY_ALLOWED_CURRENCIES_STORAGE_KEY,
-      JSON.stringify(allowedDisplayCurrencies),
-    );
-  }, [allowedDisplayCurrencies, kv]);
+  const xs = useAtomValue(allowedDisplayCurrenciesAtom);
+  useEffect(() => kv.setItem(KEY, JSON.stringify(xs)), [kv, xs]);
 };

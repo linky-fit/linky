@@ -1,124 +1,63 @@
-import type { ContactId } from "@linky-fit/linksync";
 import { PaymentRequestId } from "@linky-fit/linkshu/payment-request";
-import { transactionIdForRequest } from "@linky-fit/linksync";
-import React from "react";
+import { transactionIdForRequest, type ContactId } from "@linky-fit/linksync";
 import type { Translate } from "../../i18n/index";
-import { buildCashuPaymentRequestMessage } from "../../lib/paymentRequestMessage";
-import type {
-  ContactRowLike,
-  LoggedPaymentEventParams,
-} from "../../types/appTypes";
-import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
+import { buildCashuPaymentRequestMessage as buildReq } from "../../lib/paymentRequestMessage";
+import type * as T from "../../types/appTypes";
+import { normalizeNpubIdentifier as normNpub } from "../../utils/nostrNpub";
 import { makeLocalId } from "../../utils/validation";
+import { useReadNavIntent } from "../helpers";
 import type { ChatSendOutcome } from "../messages/useSendChatMessage";
-import { useReadNavIntent } from "../navIntents";
 import { useOwnNprofile } from "./useOwnNprofile";
 import { useRequestMintUrls } from "./useRequestMintUrls";
 
-interface UseContactPaymentRequestParams {
+type SendArg = { clearDraft: boolean; text: string };
+export const useContactPaymentRequest = (p: {
   currentNpub: string | null;
-  /** Where the screen goes once the request is on its way: the contact's conversation or detail. */
-  leaveTo: (destination: "chat" | "contact", contactId: ContactId) => void;
-  logPaymentEvent: (event: LoggedPaymentEventParams) => void;
-  /** The build's mint, standing in for an unchosen default. */
+  leaveTo: (dest: "chat" | "contact", id: ContactId) => void;
+  logPaymentEvent: (e: T.LoggedPaymentEventParams) => void;
   mainMintUrl: string;
   payAmount: string;
-  /** The contact the pay screen asks; null off that screen. */
   contactId: ContactId | null;
-  selectedContact: ContactRowLike | null;
-  sendChatMessage: (options: {
-    clearDraft: boolean;
-    text: string;
-  }) => Promise<ChatSendOutcome>;
-  setStatus: (message: string | null) => void;
+  selectedContact: T.ContactRowLike | null;
+  sendChatMessage: (o: SendArg) => Promise<ChatSendOutcome>;
+  setStatus: (m: string | null) => void;
   t: Translate;
-}
-
-/** Sends the selected contact a payment request message for `payAmount`. */
-export const useContactPaymentRequest = ({
-  currentNpub,
-  leaveTo,
-  logPaymentEvent,
-  mainMintUrl,
-  payAmount,
-  contactId,
-  selectedContact,
-  sendChatMessage,
-  setStatus,
-  t,
-}: UseContactPaymentRequestParams) => {
-  const readContactPayBackToChat = useReadNavIntent("contactPayBackToChat");
-  const requestMints = useRequestMintUrls(mainMintUrl);
-  const ownNprofile = useOwnNprofile(currentNpub);
-
-  return React.useCallback(
-    async (options?: { note?: string | null }) => {
-      if (contactId === null) return;
-      if (!selectedContact) return;
-
-      const note = (options?.note ?? "").trim() || null;
-      const amountSat = Number.parseInt(payAmount.trim(), 10);
-      if (!Number.isFinite(amountSat) || amountSat <= 0) {
-        setStatus(t("payInvalidAmount"));
-        return;
-      }
-      if (!normalizeNpubIdentifier(selectedContact.npub ?? "")) {
-        setStatus(t("chatMissingContactNpub"));
-        return;
-      }
-      if (!ownNprofile) {
-        setStatus(t("profileMissingNpub"));
-        return;
-      }
-      const recipientNprofile = ownNprofile;
-      const requestId = PaymentRequestId.make(makeLocalId());
-      const requestText = buildCashuPaymentRequestMessage({
-        amount: amountSat,
-        description: note,
-        mintUrls: requestMints,
-        recipientNprofile,
-        requestId,
-      });
-      const outcome = await sendChatMessage({
-        clearDraft: false,
-        text: requestText,
-      });
-      if (outcome !== "enqueued") return;
-
-      logPaymentEvent({
-        amount: amountSat,
-        contactId,
-        details: {
-          mintUrls: requestMints,
-          recipientNprofile,
-          requestId,
-          requestText,
-        },
-        direction: "in",
-        method: "cashu_chat",
-        mint: requestMints[0] ?? null,
-        note,
-        status: "ok",
-        transactionId: transactionIdForRequest(requestId),
-        unit: "sat",
-      });
-      leaveTo(
-        (readContactPayBackToChat() ?? "") === contactId ? "chat" : "contact",
-        contactId,
-      );
-    },
-    [
-      leaveTo,
-      logPaymentEvent,
-      payAmount,
-      ownNprofile,
-      readContactPayBackToChat,
-      requestMints,
-      contactId,
-      selectedContact,
-      sendChatMessage,
-      setStatus,
-      t,
-    ],
-  );
+}) => {
+  const readBack = useReadNavIntent("contactPayBackToChat");
+  const mintUrls = useRequestMintUrls(p.mainMintUrl);
+  const recipientNprofile = useOwnNprofile(p.currentNpub);
+  return async (opt?: { note?: string | null }) => {
+    const { contactId: id, selectedContact: c, t, setStatus: set } = p;
+    if (id === null || !c) return;
+    const note = (opt?.note ?? "").trim() || null;
+    const amount = Number.parseInt(p.payAmount.trim(), 10);
+    if (!Number.isFinite(amount) || amount <= 0)
+      return set(t("payInvalidAmount"));
+    if (!normNpub(c.npub ?? "")) return set(t("chatMissingContactNpub"));
+    if (!recipientNprofile) return set(t("profileMissingNpub"));
+    const requestId = PaymentRequestId.make(makeLocalId());
+    const requestText = buildReq({
+      amount,
+      description: note,
+      mintUrls,
+      recipientNprofile,
+      requestId,
+    });
+    const msg = { clearDraft: false, text: requestText };
+    if ((await p.sendChatMessage(msg)) !== "enqueued") return;
+    const details = { mintUrls, recipientNprofile, requestId, requestText };
+    p.logPaymentEvent({
+      amount,
+      contactId: id,
+      details,
+      direction: "in",
+      method: "cashu_chat",
+      mint: mintUrls[0] ?? null,
+      note,
+      status: "ok",
+      transactionId: transactionIdForRequest(requestId),
+      unit: "sat",
+    });
+    p.leaveTo((readBack() ?? "") === id ? "chat" : "contact", id);
+  };
 };

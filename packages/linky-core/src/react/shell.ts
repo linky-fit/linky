@@ -7,13 +7,10 @@ import { toastCommandsAtom } from "../state/shell/toasts";
 import { useTranslation } from "./useTranslation";
 
 export { useTranslation };
-
-/** Reports a status line, shown as a toast. */
+export { useDisplayAmounts, useDisplayCurrencyCycle } from "./displayAmounts";
 export const useSetStatus = () => useAtomSet(statusAtom);
-
 export const usePushToast = () => useAtomValue(toastCommandsAtom).pushToast;
 
-/** Opens and settles the paid overlay; `showPaidOverlay` titles it "Paid" unless told otherwise. */
 export const usePaidOverlayCommands = () => {
   const commands = useAtomValue(paidOverlayCommandsAtom);
   const { t } = useTranslation();
@@ -28,5 +25,3 @@ export const usePaidOverlayCommands = () => {
     showPaymentSending: commands.showPaymentSending,
   };
 };
-
-export { useDisplayAmounts, useDisplayCurrencyCycle } from "./displayAmounts";
