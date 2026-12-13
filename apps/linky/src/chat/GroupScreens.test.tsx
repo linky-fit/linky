@@ -6,13 +6,27 @@ import { profileCacheAtom } from "@linky-fit/linky-core/state/contacts/profiles"
 import { showNewGroupConversationAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import { act } from "react";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { render } from "../../test/render";
 import { testRoute } from "../../test/route";
 import { GroupConversations } from "../contacts/GroupConversations";
 import { deviceSaltAtom } from "../navigation/deviceSalt";
 import { paramId } from "../navigation/routes";
 import { GroupConversationScreen, NewGroupScreen } from "./GroupScreens";
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  return () => {
+    vi.unstubAllGlobals();
+  };
+});
 
 const contacts = Array.from({ length: 10 }, (_, i) => {
   const pubkey = makeIdentity().pubkey;

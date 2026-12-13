@@ -1,4 +1,5 @@
 import { Context, Effect } from "effect";
+import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { encodeNsec, RelayUrl } from "@linky-fit/linkstr";
@@ -118,6 +119,9 @@ beforeEach(async () => {
     location: { origin: "https://app.linky.fit" },
   });
   await loadConfiguredWorker();
+  return () => {
+    vi.unstubAllGlobals();
+  };
 });
 
 describe("notification relay routing", () => {
@@ -165,6 +169,44 @@ describe("the Expo build's rules", () => {
       data: { json: () => ({ body: "Nová aktivita v Linky", data }) },
     });
   const hiddenClient = { ...client, focused: false, visibilityState: "hidden" };
+
+  it("keeps the Home Screen count across background pushes and clears it when read", async () => {
+    const setAppBadge = vi.fn(async () => {});
+    const clearAppBadge = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { setAppBadge, clearAppBadge });
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    vi.stubGlobal("window", {});
+    const app = await import("../push/appBadge");
+    const first = makeIdentity().pubkey;
+    const second = makeIdentity().pubkey;
+    const badge = {
+      recipientPubkey: recipient.pubkey,
+      peers: [first],
+      groups: 1,
+    };
+    await app.setAppBadge(badge);
+    for (const from of [first, second, second]) {
+      state.fetchWrapEvent.mockReturnValueOnce(
+        Effect.succeed({
+          _tag: "ChatMessageReceived",
+          from,
+          body: { _tag: "TextBody", text: "Hello" },
+        }),
+      );
+      await push();
+    }
+    expect(setAppBadge.mock.calls).toEqual([[2], [2], [3], [3]]);
+    await app.setAppBadge({ ...badge, peers: [], groups: 0 });
+    expect(clearAppBadge).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a visible app's unread count in charge of the badge", async () => {
+    const setAppBadge = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { setAppBadge });
+    matchAll.mockResolvedValue([{ ...client, visibilityState: "visible" }]);
+    await push();
+    expect(setAppBadge).not.toHaveBeenCalled();
+  });
 
   it.each([
     ["another identity", () => encodeNsec(makeIdentity().secretKey)],

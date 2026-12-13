@@ -44,6 +44,8 @@ import { getStoredPushContactName } from "./pushContactNamesStorage.web";
 import { appendPushDebugLog, flushPushDebugLog } from "./pushDebugLog.web";
 import { getStoredPushNsec } from "./pushNsecStorage.web";
 import { readRecurringReminderNotes } from "./recurringReminderNotes.web";
+import { updateStoredBadge } from "./unreadBadgeStorage.web";
+import { badgeCount } from "../push/unreadBadge";
 import { PUSH_OUTCOME_MESSAGE_TYPE } from "./workerMessageTypes.web";
 
 declare const self: ServiceWorkerGlobalScope;
@@ -185,12 +187,24 @@ async function openByMessage(
   await client.focus();
 }
 
-function setAppBadge(): void {
-  if ("setAppBadge" in navigator) {
-    navigator.setAppBadge().catch(() => {
-      // ignore badge failures
-    });
-  }
+async function setAppBadge(
+  data?: PushNotificationData,
+  message?: PushedWrapCopy | null,
+): Promise<void> {
+  if (!navigator.setAppBadge || message?.isPaymentNotice) return;
+  if (!message) return navigator.setAppBadge().catch(() => undefined);
+  const sender = message.senderPubkey;
+  const recipient = normalizePubkeyHex(data?.recipientPubkey);
+  if (!sender || !recipient) return;
+  const badge = await updateStoredBadge((previous) =>
+    previous?.recipientPubkey === recipient && !previous.peers.includes(sender)
+      ? { ...previous, peers: [...previous.peers, sender] }
+      : previous,
+  ).catch(() => null);
+  if (badge && badge.recipientPubkey !== recipient) return;
+  await navigator
+    .setAppBadge(badge ? badgeCount(badge) : undefined)
+    .catch(() => undefined);
 }
 
 function hasVisibleWindowClient(clientList: readonly WindowClient[]): boolean {
@@ -515,7 +529,7 @@ self.addEventListener("push", (event) => {
   });
 
   const onlyOwnIdentity = serviceWorkerConfig().onlyOwnIdentity === true;
-  if (!onlyOwnIdentity) setAppBadge();
+  if (!onlyOwnIdentity) void setAppBadge();
 
   console.info("[linky][sw] push received", data);
   event.waitUntil(
@@ -527,7 +541,6 @@ self.addEventListener("push", (event) => {
       const shouldSuppressNotification =
         !isReminder && hasVisibleWindowClient(clientList);
       if (shouldSuppressNotification) {
-        if (onlyOwnIdentity && forOwnIdentity) setAppBadge();
         logSw("notification suppressed because app client is visible", {
           data,
           tag: data.outerEventId ?? "linky-inbox",
@@ -583,7 +596,7 @@ self.addEventListener("push", (event) => {
           await reportPushOutcome(data, "dropped");
           return;
         }
-        setAppBadge();
+        if (!isReminder) await setAppBadge(data, decryptedMessage);
       }
       const notificationTitle =
         reminderCopy?.title ??
@@ -660,7 +673,7 @@ self.addEventListener("notificationclose", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
 
-  if ("clearAppBadge" in navigator) {
+  if (!serviceWorkerConfig().onlyOwnIdentity && "clearAppBadge" in navigator) {
     navigator.clearAppBadge().catch(() => {
       // ignore badge failures
     });

@@ -66,6 +66,7 @@ import {
 } from "@linky-fit/linky-core/lib/chatMessageViewModels";
 import { useCopyText } from "../contacts/clipboard";
 import { useComposerText } from "./useComposerText";
+import { useLocalReadCursor } from "./localReadCursor";
 import { ChatBubble } from "./ChatBubble";
 import {
   MessageMenuHost,
@@ -292,6 +293,12 @@ function Conversation({
   me: Pubkey;
   participants: readonly Participant[];
 }) {
+  const latest = group.messages[0];
+  const { observe } = useLocalReadCursor(
+    group.id,
+    latest?.messageId,
+    latest?.sentAt,
+  );
   const { t, lang } = useTranslation();
   const [open, setOpen] = useState(false);
   const list = useRef<VirtualListHandle>(null);
@@ -502,6 +509,7 @@ function Conversation({
               ref={list}
               testID="group-messages"
               data={rows}
+              onViewableKeysChange={observe}
               inverted
               gutter="lg"
               gap="xxs"

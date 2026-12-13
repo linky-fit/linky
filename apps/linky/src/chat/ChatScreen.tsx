@@ -113,6 +113,7 @@ import {
 import type { NpubMessageContactInfo } from "./MessagePills";
 import { useNpubMessageContacts } from "@linky-fit/linky-core/react/contacts/useNpubMessageContacts";
 import { useDiagnosticsState } from "../diagnostics/useDiagnosticsState";
+import { useLocalReadCursor } from "./localReadCursor";
 import { useObserveOpenChat } from "./openChat";
 
 /** Messages added to the list each time it scrolls near its oldest one. */
@@ -282,19 +283,26 @@ function ConversationBody({
     () => list.current?.scrollToStart({ animated: false }),
     [],
   );
+  const latestMessage = conversation.at(-1);
+  const { observe, seen } = useLocalReadCursor(
+    contact.isUnknownContact ? chatId : null,
+    latestMessage?.id,
+    latestMessage?.createdAtSec,
+  );
   const observeViewableKeys = useCallback(
     (keys: ReadonlyArray<string>) => {
+      observe(keys);
       onViewableKeysChange(keys);
       shownIds.add(keys);
     },
-    [onViewableKeysChange, shownIds],
+    [observe, onViewableKeysChange, shownIds],
   );
 
   // The cursor as the conversation opened, so the divider stays where the unread messages began.
   const [unreadAfterSec] = useState(
     () =>
       contacts.find((candidate) => candidate.id === chatId)
-        ?.chatLastSeenAtSec ?? 0,
+        ?.chatLastSeenAtSec ?? seen,
   );
 
   const npub = normalizeNpubIdentifier(contact.npub ?? "");

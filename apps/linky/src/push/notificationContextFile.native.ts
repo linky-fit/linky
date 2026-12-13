@@ -14,31 +14,29 @@ const NotificationContextJson = Schema.fromJsonString(NotificationContext);
 const encodeContext = Schema.encodeSync(NotificationContextJson);
 const decodeContext = Schema.decodeUnknownOption(NotificationContextJson);
 
-const contextFile = (): File | null => {
+export const notificationFile = (name: string): File | null => {
   const directory =
     Platform.OS === "ios"
       ? Paths.appleSharedContainers[iosAppGroup]
       : Paths.document;
-  return directory === undefined
-    ? null
-    : new File(directory, CONTEXT_FILE_NAME);
+  return directory === undefined ? null : new File(directory, name);
 };
 
 export const writeNotificationContext = async (
   context: NotificationContext,
 ): Promise<void> => {
-  await contextFile()?.write(encodeContext(context));
+  await notificationFile(CONTEXT_FILE_NAME)?.write(encodeContext(context));
 };
 
 export const readNotificationContext =
   async (): Promise<NotificationContext | null> => {
-    const file = contextFile();
+    const file = notificationFile(CONTEXT_FILE_NAME);
     if (file === null || !file.exists) return null;
     const decoded = decodeContext(await file.text());
     return decoded._tag === "Some" ? decoded.value : null;
   };
 
 export const clearNotificationContext = (): void => {
-  const file = contextFile();
+  const file = notificationFile(CONTEXT_FILE_NAME);
   if (file?.exists) file.delete();
 };

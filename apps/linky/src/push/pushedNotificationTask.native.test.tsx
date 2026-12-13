@@ -19,6 +19,7 @@ interface Phone {
   nsec: string | null;
   context: unknown;
   fetched: unknown;
+  readonly pushed: ReturnType<typeof vi.fn>;
   readonly items: Map<string, string>;
   readonly scheduled: Array<Record<string, unknown>>;
   task: ((body: { data: unknown }) => Promise<void>) | null;
@@ -31,6 +32,7 @@ const phone = vi.hoisted(
     nsec: null,
     context: null,
     fetched: null,
+    pushed: vi.fn(async () => {}),
     items: new Map<string, string>(),
     scheduled: new Array<Record<string, unknown>>(),
     task: null,
@@ -58,6 +60,7 @@ vi.mock("expo-task-manager", () => ({
     phone.task = task;
   },
 }));
+vi.mock("./appBadge.native", () => ({ addPushedPeer: phone.pushed }));
 vi.mock("./nativePush.native", () => ({
   ANDROID_CHANNEL_ID: "linky_messages",
   PUSHED_NOTIFICATION_TASK: "linky.pushed-notification",
@@ -140,6 +143,7 @@ beforeEach(() => {
   phone.nsec = encodeNsec(me.secretKey);
   phone.context = context({ [peer.pubkey]: "Jana" });
   phone.fetched = chatFromPeer("Posílám fakturu");
+  phone.pushed.mockClear();
   phone.items.clear();
   phone.scheduled.length = 0;
 });
@@ -147,6 +151,7 @@ beforeEach(() => {
 describe("the Android pushed notification task", () => {
   it("shows the decrypted message under the contact's name, stacked by conversation", async () => {
     await receive(inboxPush);
+    expect(phone.pushed).toHaveBeenCalledWith(me.pubkey, peer.pubkey);
     expect(phone.scheduled).toEqual([
       {
         identifier: WRAP_ID,
@@ -172,6 +177,7 @@ describe("the Android pushed notification task", () => {
   it("falls back to a generic notification when the wrap cannot be fetched", async () => {
     phone.fetched = null;
     await receive(inboxPush);
+    expect(phone.pushed).not.toHaveBeenCalled();
     expect(phone.scheduled[0]?.content).toEqual({
       title: "Linky",
       body: "Nová aktivita v Linky",

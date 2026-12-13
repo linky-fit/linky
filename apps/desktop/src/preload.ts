@@ -5,6 +5,7 @@ const TITLE_BAR_HEIGHT_PX = 28;
 
 contextBridge.exposeInMainWorld("linkyDesktop", {
   handlesNotificationVisibility: true,
+  setBadge: (count: number) => ipcRenderer.send("set-badge", count),
   notify: (title: string, body: string) => {
     ipcRenderer.send("notify", title, body);
   },

@@ -5,6 +5,7 @@ Beta Electron shell for macOS on Apple Silicon. By default it loads Production a
 - Closing the window hides it and removes the Dock icon. Linky keeps running in the menu bar so relay subscriptions stay alive and notifications keep arriving. Quit from the menu bar icon or with Cmd+Q.
 - "Show in Dock" is on by default and shows the icon only while the window is open. Turn it off in the menu bar to keep the icon hidden even when you reopen Linky. The change takes effect immediately and stays on this Mac.
 - The first launch from `/Applications` turns on "Open at login". At login, Linky starts in the menu bar with the window and Dock icon hidden.
+- The Dock badge and menu bar count show unread conversations. The page sends the total through `window.linkyDesktop.setBadge`.
 - Notifications go through the `window.linkyDesktop.notify` preload bridge, because Electron does not display service worker notifications. Electron has no Web Push service, so the web app hides its push switch here and the running app delivers notifications instead.
 - The title bar is hidden; the preload sets `--safe-area-top` so the page's top bar runs under the window buttons, and adds a drag strip there.
 - The shell checks GitHub Releases on start and every 4 hours. A newer release with `linky-mac-arm64.dmg` shows a notification and a "Download Linky …" menu item that opens the DMG; the user replaces Linky in Applications.

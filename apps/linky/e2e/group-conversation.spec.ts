@@ -34,11 +34,16 @@ test("one private group conversation reaches both peers and survives a reply and
       await expect(visible(page, "group-row")).toContainText("Weekend ride");
       await expect(visible(page, "new-group")).toHaveCount(0);
       await expect(unknownContactRows(page)).toHaveCount(0);
+      await expect(visible(page, "group-unread")).toBeVisible();
       await visible(page, "group-row").click();
       await expect(visible(page, "group-messages")).toContainText(
         "Meet by the river?",
       );
     }
+    await visible(ben.page, "topbar-back").click();
+    await expect(visible(ben.page, "group-row")).toBeVisible();
+    await expect(visible(ben.page, "group-unread")).toHaveCount(0);
+    await visible(ben.page, "group-row").click();
     const openActions = async (page: typeof anna.page, text: string) => {
       await visible(page, "chat-bubble")
         .filter({ hasText: text })
