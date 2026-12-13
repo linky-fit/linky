@@ -242,6 +242,10 @@ const start = () => {
   ipcMain.on("notify", (event, title: unknown, body: unknown) => {
     if (event.senderFrame?.origin !== appUrl.origin) return;
     if (typeof title !== "string" || typeof body !== "string") return;
+    if (!mainWindow || event.sender !== mainWindow.webContents) return;
+    // With background throttling off, Chromium reports even a hidden page as visible.
+    if (!app.isHidden() && mainWindow.isVisible() && !mainWindow.isMinimized())
+      return;
     notify(title, body, showWindow);
   });
 

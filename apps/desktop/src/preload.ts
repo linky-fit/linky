@@ -4,6 +4,7 @@ import { contextBridge, ipcRenderer, webFrame } from "electron";
 const TITLE_BAR_HEIGHT_PX = 28;
 
 contextBridge.exposeInMainWorld("linkyDesktop", {
+  handlesNotificationVisibility: true,
   notify: (title: string, body: string) => {
     ipcRenderer.send("notify", title, body);
   },

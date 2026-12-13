@@ -21,19 +21,19 @@ export const useObserveOpenOffer = (offerId: string): void => {
 };
 
 /** The screen whose own news the inbox shows no toast for: the focused offer or on-chain transfer, else the focused conversation. */
-export const useInboxToastRoute = () => {
+export const useInboxToastRoute = (active: boolean) => {
   const openOfferId = useAtomValue(openOfferIdAtom);
   const openTransferId = useAtomValue(openOnchainTransferIdAtom);
   const openChatId = useOpenChatId();
-  return useMemo(
-    () =>
-      openOfferId !== null
-        ? { kind: "bankPaymentOffer", offerId: openOfferId }
-        : openTransferId !== null
-          ? { kind: "onchainTransfer", id: openTransferId }
-          : openChatId !== null
-            ? { kind: "chat", id: openChatId }
-            : { kind: "none" },
-    [openChatId, openOfferId, openTransferId],
-  );
+  return useMemo(() => {
+    if (!active && typeof window !== "undefined" && window.linkyDesktop)
+      return { kind: "none" };
+    if (openOfferId !== null)
+      return { kind: "bankPaymentOffer", offerId: openOfferId };
+    if (openTransferId !== null)
+      return { kind: "onchainTransfer", id: openTransferId };
+    return openChatId !== null
+      ? { kind: "chat", id: openChatId }
+      : { kind: "none" };
+  }, [active, openChatId, openOfferId, openTransferId]);
 };
