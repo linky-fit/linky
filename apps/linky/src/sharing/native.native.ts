@@ -20,7 +20,7 @@ declare class LinkySharing extends NativeModule<{ onShare: () => void }> {
     targets: readonly { id: string; name: string }[],
   ): Promise<void>;
   setContext(json: string | null): void;
-  sent(pubkey: string): void;
+  sent(pubkey: string): Promise<void>;
 }
 export const sharing = requireNativeModule<LinkySharing>("LinkySharing");
 export const reportSuggestionFailure = () =>
@@ -36,5 +36,6 @@ export const forgetShares = () => {
   } else sharing.setContext(null);
 };
 export const reportSent = (pubkey: string) => {
-  if (Platform.OS === "ios") sharing.sent(pubkey);
+  if (Platform.OS === "ios")
+    void sharing.sent(pubkey).catch(reportSuggestionFailure);
 };

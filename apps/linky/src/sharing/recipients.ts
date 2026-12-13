@@ -1,5 +1,7 @@
 import { decodeNpub, type Pubkey } from "@linky-fit/linkstr";
 import type { ContactRecord } from "@linky-fit/linksync";
+import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import {
   createContactNameFormatter,
   isDeletedContact,
@@ -47,6 +49,9 @@ export const shareRecipients = (
 
 export type Recipient = ReturnType<typeof shareRecipients>[number];
 
+const recent = (at: number, now: number) => at > 0 && now - at < 30 * 86400;
+const maxSuggestions = 8;
+
 export const suggestionsFor = (
   contacts: readonly Recipient[],
   enabled: boolean,
@@ -54,7 +59,50 @@ export const suggestionsFor = (
 ) =>
   enabled
     ? contacts
-        .filter(({ at }) => at > 0 && now - at < 30 * 86400)
-        .slice(0, 8)
+        .filter(({ at }) => recent(at, now))
+        .slice(0, maxSuggestions)
         .map(({ id, name }) => ({ id, name }))
     : [];
+
+export const recentInteractions = (
+  recipients: readonly Recipient[],
+  latest: ReadonlyMap<
+    string,
+    Pick<
+      LocalNostrMessage,
+      "createdAtSec" | "direction" | "deletedAtSec" | "localOnly" | "status"
+    >
+  >,
+  now: number,
+) =>
+  recipients
+    .flatMap(({ id, contactId }) => {
+      const message = latest.get(contactId);
+      if (
+        !message ||
+        message.localOnly ||
+        message.deletedAtSec ||
+        message.status === "pending"
+      )
+        return [];
+      const at = message.createdAtSec;
+      return at <= now && recent(at, now)
+        ? [{ id, at, incoming: message.direction === "in" }]
+        : [];
+    })
+    .slice(0, maxSuggestions);
+
+export const iosRecipients = (
+  recipients: readonly Recipient[],
+  pictures: Readonly<Record<string, string | null>>,
+) =>
+  recipients.map(({ id, name, npub, pubkey }) => ({
+    id,
+    name,
+    pubkey,
+    // ImageIO needs the PNG rendition of Linky's generated SVG avatars.
+    picture: contactPictureUrl(npub, pictures)?.replace(
+      /^(https:\/\/api\.dicebear\.com\/[^/?]+\/[^/?]+\/)svg(?=\?|$)/u,
+      "$1png",
+    ),
+  }));
