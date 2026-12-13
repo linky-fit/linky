@@ -1126,6 +1126,9 @@ export const pt = {
   cashuAccepting: "Aceitando token…",
   cashuAccepted: "Token aceito.",
   cashuAcceptFailed: "Falha ao aceitar o token",
+  cashuCheckingOtherDevices: "Verificando seus outros aparelhos…",
+  cashuAlreadySpent:
+    "Este token já foi resgatado. Se um dos seus aparelhos o recebeu, ele aparecerá aqui após a sincronização.",
   npubCashClaimUnsaved:
     "Este aparelho não conseguiu salvar um pagamento ao seu endereço lightning. Copie o token para não perdê-lo.",
   cashuReceiveDeferred:

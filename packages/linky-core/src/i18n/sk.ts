@@ -1119,6 +1119,9 @@ export const sk = {
   cashuAccepting: "Prijímam token…",
   cashuAccepted: "Token prijatý.",
   cashuAcceptFailed: "Nepodarilo sa prijať token",
+  cashuCheckingOtherDevices: "Overujem vaše ďalšie zariadenia…",
+  cashuAlreadySpent:
+    "Tento token už bol uplatnený. Ak ho prijalo niektoré z vašich zariadení, objaví sa tu po synchronizácii.",
   npubCashClaimUnsaved:
     "Platbu na vašu lightning adresu sa na tomto zariadení nepodarilo uložiť. Skopírujte si jej token, aby ste o ňu neprišli.",
   cashuReceiveDeferred:
