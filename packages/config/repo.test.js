@@ -3,24 +3,23 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = join(import.meta.dirname, "..", "..");
-const read = (path) => readFileSync(join(root, path), "utf8");
-const readJson = (path) => JSON.parse(read(path));
-
-const workspaces = readJson("package.json").workspaces.flatMap((pattern) => {
-  const dir = pattern.replace(/\/\*$/, "");
-  return readdirSync(join(root, dir))
-    .map((name) => `${dir}/${name}`)
-    .filter((workspace) => existsSync(join(root, workspace, "package.json")));
-});
+const read = (p) => readFileSync(join(root, p), "utf8");
+const workspaces = JSON.parse(read("package.json")).workspaces.flatMap(
+  (pat) => {
+    const dir = pat.replace(/\/\*$/, "");
+    return readdirSync(join(root, dir))
+      .map((n) => `${dir}/${n}`)
+      .filter((w) => existsSync(join(root, w, "package.json")));
+  },
+);
 
 test.each([
   "docker/linky-web/Dockerfile",
   "apps/push/Dockerfile",
   "apps/npubcash-v1/Dockerfile",
-])("%s copies every workspace manifest before bun install", (dockerfile) => {
-  const missing = workspaces.filter(
-    (workspace) =>
-      !read(dockerfile).includes(`COPY ${workspace}/package.json `),
-  );
-  expect(missing).toEqual([]);
+])("%s copies every workspace manifest before bun install", (df) => {
+  const text = read(df);
+  expect(
+    workspaces.filter((w) => !text.includes(`COPY ${w}/package.json `)),
+  ).toEqual([]);
 });

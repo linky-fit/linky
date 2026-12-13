@@ -1,13 +1,10 @@
-const fromLibrary =
+const msg =
   "UI comes from @linky-fit/ui; add a missing element to packages/ui.";
-
 /**
- * ESTree types leave out JSX, so the two node shapes the rule reads are declared here.
- * @typedef {import("eslint").Rule.Node & { name: { type: string; name: string } }} JsxNamedNode
- * @typedef {JsxNamedNode & { parent: JsxNamedNode }} JsxAttributeNode
+ * @typedef {import("eslint").Rule.Node & { name: { type: string; name: string } }} JsxNode
+ * @typedef {JsxNode & { parent: JsxNode }} JsxAttr
  */
-
-const uiOnly = {
+const rule = {
   /** @type {import("eslint").Rule.RuleMetaData} */
   meta: {
     type: "problem",
@@ -20,52 +17,46 @@ const uiOnly = {
       },
     ],
     messages: {
-      element: `Do not render <{{name}}>. ${fromLibrary}`,
-      className: `Do not style with className. ${fromLibrary}`,
-      style: `Do not set style on <{{name}}>; use token props. ${fromLibrary}`,
+      element: `Do not render <{{name}}>. ${msg}`,
+      className: `Do not style with className. ${msg}`,
+      style: `Do not set style on <{{name}}>; use token props. ${msg}`,
       icons: "Take icons from @linky-fit/ui (<Icon name=…>), not lucide-react.",
     },
   },
-  /** @param {import("eslint").Rule.RuleContext} context */
-  create(context) {
-    const allowed = new Set(context.options[0]?.allow ?? []);
-    /** @param {JsxNamedNode} node */
-    const intrinsic = (node) =>
-      node.name.type === "JSXIdentifier" && /^[a-z]/.test(node.name.name);
+  /** @param {import("eslint").Rule.RuleContext} ctx */
+  create(ctx) {
+    const allowed = new Set(ctx.options[0]?.allow ?? []);
     return {
-      /** @param {JsxNamedNode} node */
+      /** @param {JsxNode} node */
       JSXOpeningElement(node) {
-        if (intrinsic(node) && !allowed.has(node.name.name)) {
-          context.report({
-            node,
-            messageId: "element",
-            data: { name: node.name.name },
-          });
-        }
+        const n = node.name.name;
+        if (
+          node.name.type === "JSXIdentifier" &&
+          /^[a-z]/.test(n) &&
+          !allowed.has(n)
+        )
+          ctx.report({ node, messageId: "element", data: { name: n } });
       },
-      /** @param {JsxAttributeNode} node */
+      /** @param {JsxAttr} node */
       JSXAttribute(node) {
-        if (node.name.name === "className") {
-          context.report({ node, messageId: "className" });
-        } else if (node.name.name === "style") {
-          context.report({
+        if (node.name.name === "className")
+          ctx.report({ node, messageId: "className" });
+        else if (node.name.name === "style")
+          ctx.report({
             node,
             messageId: "style",
             data: { name: node.parent.name.name },
           });
-        }
       },
       /** @param {import("eslint").Rule.Node & { source: { value: unknown } }} node */
       ImportDeclaration(node) {
-        if (/^lucide-react($|\/)/.test(String(node.source.value))) {
-          context.report({ node, messageId: "icons" });
-        }
+        if (/^lucide-react($|\/)/.test(String(node.source.value)))
+          ctx.report({ node, messageId: "icons" });
       },
     };
   },
 };
-
 export const uiOnlyPlugin = {
   meta: { name: "linky-ui" },
-  rules: { "ui-only": uiOnly },
+  rules: { "ui-only": rule },
 };

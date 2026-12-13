@@ -1,97 +1,55 @@
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { setBaseStorage, MOBILE_VIEWPORT } from "./helpers/appState";
-import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
-import { addContactByNpub } from "./helpers/contacts";
 import { BOOT_DIAGNOSTIC_TEST_PHRASES } from "../src/platform/bootDiagnosticSecrets.fixture";
-import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
-import { openRoute } from "./helpers/routes";
-import { shown } from "./helpers/targets";
-import { EVOLU_RELAY_URL } from "./helpers/stack";
-import { EVOLU_WORKER_BUNDLE, MAIN_BUNDLE } from "./helpers/bundles";
+import * as h from "./helpers";
 
 test.use({ serviceWorkers: "block" });
 
-test.beforeEach(async ({ page }) => {
-  await stubFiatRates(page);
-  await stubThirdPartyAssets(page);
-});
-
 test("Evolu's SQLite rides out a pool lock failure before or after other acquisitions and keeps local contacts", async ({
-  page,
+  page: p,
 }) => {
-  await page.setViewportSize(MOBILE_VIEWPORT);
-  const contactCards = shown(page.locator("[data-testid^=contact-row-]"));
-  await setBaseStorage(page);
-  await setSeedLoginStorage(page, await createSeedIdentity());
-  await page.addInitScript((relay) => {
-    localStorage.setItem(
-      "linky.evoluServers.disabled.v1",
-      JSON.stringify([relay]),
-    );
-  }, EVOLU_RELAY_URL);
-  await page.goto("/#wallet");
-  await expect(page.getByLabel("Available balance")).toBeVisible();
-  await addContactByNpub(page, (await createSeedIdentity()).npub);
-  await openRoute(page, "contacts");
-  await expect(contactCards).toHaveCount(1);
-
+  await p.setViewportSize(h.MOBILE_VIEWPORT);
+  await h.prep(p, await h.mkId());
+  await h.setRelays(p);
+  await h.go(p, "wallet");
+  await h.see(p.getByLabel("Available balance"));
+  await h.addC(p, (await h.mkId()).npub);
+  await h.ctab(p, 1);
   let faults = 0;
-  page.on("console", (message) => {
-    if (message.text() === "pool lock fault injected") faults += 1;
+  p.on("console", (m) => {
+    if (m.text() === "pool lock fault injected") faults += 1;
   });
-  let failureTiming: "before" | "after" | null = null;
-  await page.route(EVOLU_WORKER_BUNDLE, async (route) => {
-    if (failureTiming === null) return route.continue();
-    const fault = `
-      const openHandle = FileSystemFileHandle.prototype.createSyncAccessHandle;
-      let failed = false;
-      FileSystemFileHandle.prototype.createSyncAccessHandle = async function (...args) {
-        if (this.name.startsWith(".")) return openHandle.apply(this, args);
-        if (!failed) {
-          failed = true;
-          console.log("pool lock fault injected");
-          if (${failureTiming === "after"}) {
-            await new Promise(resolve => setTimeout(resolve, 100));
-          }
-          throw new DOMException("Injected pool lock conflict", "NoModificationAllowedError");
-        }
-        const handle = await openHandle.apply(this, args);
-        if (${failureTiming === "before"}) {
-          await new Promise(resolve => setTimeout(resolve, 100));
-        }
-        return handle;
-      };
-    `;
-    failureTiming = null;
-    const response = await route.fetch();
-    await route.fulfill({ response, body: fault + (await response.text()) });
+  let timing: "before" | "after" | null = null;
+  await p.route(h.EVOLU_WORKER_BUNDLE, async (rt) => {
+    if (!timing) return rt.continue();
+    const fault = `const openH = FileSystemFileHandle.prototype.createSyncAccessHandle; let failed = false;
+FileSystemFileHandle.prototype.createSyncAccessHandle = async function (...a) {
+  if (this.name.startsWith(".")) return openH.apply(this, a);
+  if (!failed) { failed = true; console.log("pool lock fault injected"); if (${timing === "after"}) await new Promise((r) => setTimeout(r, 100)); throw new DOMException("Injected pool lock conflict", "NoModificationAllowedError"); }
+  const h = await openH.apply(this, a); if (${timing === "before"}) await new Promise((r) => setTimeout(r, 100)); return h;
+};\n`;
+    timing = null;
+    const response = await rt.fetch();
+    await rt.fulfill({ response, body: fault + (await response.text()) });
   });
-
-  // "before" fails while other handles are still being acquired, which then
-  // land after the pool gave up; "after" fails once the others are held.
-  for (const timing of ["before", "after"] as const) {
-    await test.step(`fail ${timing} the other acquisitions`, async () => {
-      const faultsBefore = faults;
-      failureTiming = timing;
-      await page.reload();
-      await expect(contactCards).toHaveCount(1);
-      // A reload would load the faulty worker again and count another fault.
-      expect(faults).toBe(faultsBefore + 1);
-    });
+  for (const when of ["before", "after"] as const) {
+    const before = faults;
+    timing = when;
+    await p.reload();
+    await h.cnt(h.cards(p), 1);
+    expect(faults).toBe(before + 1);
   }
-  await page.reload();
-  await expect(contactCards).toHaveCount(1);
+  await p.reload();
+  await h.cnt(h.cards(p), 1);
 });
 
-// One test covers both shell branches: an old previous attempt is redacted in
-// place, then a current attempt is redacted as it rotates into previous.
 test("redacts stored diagnostics before shell recovery and export", async ({
-  page,
+  page: p,
 }) => {
-  const nsec = `nsec1${"q".repeat(58)}`;
-  const cashu = `cashuA${"a".repeat(40)}`;
-  const leakyAttempt = (currentStage: string) => ({
+  await h.stubFiatRates(p);
+  await h.stubThirdPartyAssets(p);
+  const [nsec, cashu] = [`nsec1${"q".repeat(58)}`, `cashuA${"a".repeat(40)}`];
+  const leaky = (currentStage: string) => ({
     currentStage,
     events: BOOT_DIAGNOSTIC_TEST_PHRASES.map((phrase) => ({
       error: {
@@ -104,72 +62,55 @@ test("redacts stored diagnostics before shell recovery and export", async ({
       },
     })),
   });
-  await page.addInitScript((previous) => {
+  await p.addInitScript((prev) => {
     Reflect.set(window, "__linkyBootWatchdogMs", 50);
     if (sessionStorage.getItem("linky.test.diagnostics-seeded") !== null)
       return;
     sessionStorage.clear();
-    sessionStorage.setItem("linky.test.diagnostics-seeded", "1");
-    sessionStorage.setItem(
-      "linky.boot.shell_recovery_at.v1",
-      String(Date.now()),
-    );
-    sessionStorage.setItem(
-      "linky.boot.diagnostics.previous.v1",
-      JSON.stringify(previous),
-    );
-  }, leakyAttempt("import-evolu"));
-  await page.route(MAIN_BUNDLE, (route) => route.abort());
-  const expectRedacted = (text: string) => {
+    Object.assign(sessionStorage, {
+      "linky.test.diagnostics-seeded": "1",
+      "linky.boot.shell_recovery_at.v1": String(Date.now()),
+      "linky.boot.diagnostics.previous.v1": JSON.stringify(prev),
+    });
+  }, leaky("import-evolu"));
+  await p.route(h.MAIN_BUNDLE, (rt) => rt.abort());
+  const check = (text: string, stage: string) => {
+    expect(text).toContain(stage);
     expect(text).toContain("[redacted recovery phrase]");
-    expect(text.toLowerCase()).not.toContain("lilac");
-    expect(text.toLowerCase()).not.toContain("abandon");
-    expect(text).not.toContain(nsec);
-    expect(text).not.toContain(cashu);
+    for (const s of ["lilac", "abandon"])
+      expect(text.toLowerCase()).not.toContain(s);
+    for (const s of [nsec, cashu]) expect(text).not.toContain(s);
   };
-  const storedDiagnostics = () =>
-    page.evaluate(() => JSON.stringify(sessionStorage));
-  const downloadButton = page.getByRole("button", {
-    name: "Download diagnostics",
-  });
-
-  await page.goto("/");
-  await expect(downloadButton).toBeVisible();
-  const storedPrevious = await storedDiagnostics();
-  expect(storedPrevious).toContain("import-evolu");
-  expectRedacted(storedPrevious);
-
-  await page.evaluate(
-    (current) =>
+  const stored = () => p.evaluate(() => JSON.stringify(sessionStorage));
+  const dlBtn = p.getByRole("button", { name: "Download diagnostics" });
+  await p.goto("/");
+  await h.see(dlBtn);
+  check(await stored(), "import-evolu");
+  await p.evaluate(
+    (c) =>
       sessionStorage.setItem(
         "linky.boot.diagnostics.current.v1",
-        JSON.stringify(current),
+        JSON.stringify(c),
       ),
-    leakyAttempt("import-app"),
+    leaky("import-app"),
   );
-  await page.reload();
-  await expect(downloadButton).toBeVisible();
-  const storedRotated = await storedDiagnostics();
-  expect(storedRotated).toContain("import-app");
-  expectRedacted(storedRotated);
-
-  await page.evaluate((phrases) => {
+  await p.reload();
+  await h.see(dlBtn);
+  check(await stored(), "import-app");
+  await p.evaluate((ps) => {
     sessionStorage.setItem(
       "linky.boot.diagnostics.current.v1",
       JSON.stringify({
         currentStage: "render-failed",
-        message: phrases[0],
-        words: phrases[1]?.split(" "),
+        message: ps[0],
+        words: ps[1]?.split(" "),
       }),
     );
-    history.replaceState(null, "", `/${encodeURIComponent(phrases[0] ?? "")}`);
+    history.replaceState(null, "", `/${encodeURIComponent(ps[0] ?? "")}`);
   }, BOOT_DIAGNOSTIC_TEST_PHRASES);
-  const downloadPromise = page.waitForEvent("download");
-  await downloadButton.click();
-  const downloadPath = await (await downloadPromise).path();
-  if (!downloadPath) throw new Error("Missing diagnostic download");
-  const report = await readFile(downloadPath, "utf8");
-  expect(report).toContain("import-app");
+  const dl = p.waitForEvent("download");
+  await dlBtn.click();
+  const report = await readFile((await (await dl).path())!, "utf8");
   expect(report).toContain("render-failed");
-  expectRedacted(report);
+  check(report, "import-app");
 });

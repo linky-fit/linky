@@ -1,314 +1,185 @@
-import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { setBaseStorage, MOBILE_VIEWPORT } from "./helpers/appState";
-import { addContactByNpub } from "./helpers/contacts";
-import { watchAppErrors } from "./helpers/diagnostics";
-import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
-import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
+import { expect, type Page } from "@playwright/test";
+import * as h from "./helpers";
 
-/** The chat's message field. */
-const messageEditor = (page: Page): Locator =>
-  page.locator('[data-testid="chat-input"]:visible');
-
-/** What the message field holds. */
-const expectEditorText = (editor: Locator, text: string) =>
-  expect(editor).toHaveValue(text);
-
-/** Picks the action of the message's actions, which the app lists as rows of its sheet. */
-const messageAction = (page: Page, name: RegExp | string): Locator =>
-  page
-    .locator('[data-testid="message-action"]:visible')
-    .filter({ hasText: name });
-
-const makePdf = (): Buffer => {
-  const stream = "BT /F1 24 Tf 40 100 Td (Private attachment smoke) Tj ET";
-  const objects = [
+const makePdf = () => {
+  const s = "BT /F1 24 Tf 40 100 Td (Private attachment smoke) Tj ET";
+  const objs = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 360 180] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    `<< /Length ${s.length} >>\nstream\n${s}\nendstream`,
   ];
-  let document = "%PDF-1.4\n";
-  const offsets = [0];
-  for (const [index, object] of objects.entries()) {
-    offsets.push(Buffer.byteLength(document));
-    document += `${index + 1} 0 obj\n${object}\nendobj\n`;
-  }
-  const xref = Buffer.byteLength(document);
-  document += `xref\n0 ${offsets.length}\n0000000000 65535 f \n`;
-  for (const offset of offsets.slice(1))
-    document += `${String(offset).padStart(10, "0")} 00000 n \n`;
-  document += `trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  return Buffer.from(document);
+  let doc = "%PDF-1.4\n";
+  const offs = [0];
+  objs.forEach((o, i) => {
+    offs.push(Buffer.byteLength(doc));
+    doc += `${i + 1} 0 obj\n${o}\nendobj\n`;
+  });
+  const xref = Buffer.byteLength(doc);
+  const rows = offs
+    .slice(1)
+    .map((o) => `${String(o).padStart(10, "0")} 00000 n \n`)
+    .join("");
+  return Buffer.from(
+    `${doc}xref\n0 ${offs.length}\n0000000000 65535 f \n${rows}trailer\n<< /Size ${offs.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`,
+  );
 };
 
-test("private images and PDFs reach a peer, decrypt, save and share with seen receipts", async ({
-  browser,
-}, testInfo) => {
-  const blobs = new Map<string, Buffer>();
-  const accounts = [];
-  for (const label of ["attachment sender", "attachment receiver"]) {
-    const context = await browser.newContext({
-      baseURL: testInfo.project.use.baseURL,
-      serviceWorkers: "block",
-      viewport: MOBILE_VIEWPORT,
-    });
-    const page = await context.newPage();
-    const errors = watchAppErrors(page, label);
-    const identity = await createSeedIdentity();
-    await setBaseStorage(page);
-    await setSeedLoginStorage(page, identity);
-    await page.addInitScript(() => {
-      localStorage.setItem("linky.seen_receipts_enabled_at_sec.v1", "1");
-      Object.defineProperty(navigator, "canShare", { value: () => true });
-      Object.defineProperty(navigator, "share", {
-        value: async (data: ShareData) => {
-          const file = data.files?.[0];
-          if (!file) throw new Error("Expected a shared file");
-          sessionStorage.setItem(
-            "e2e.shared-file",
-            JSON.stringify({
-              name: file.name,
-              type: file.type,
-              bytes: Array.from(new Uint8Array(await file.arrayBuffer())),
-            }),
-          );
-        },
+h.test(
+  "private images and PDFs reach a peer, decrypt, save and share with seen receipts",
+  async ({ bootAccount: boot }, info) => {
+    const blobs = new Map<string, Buffer>();
+    const setup = (p: Page) =>
+      p.addInitScript(() => {
+        localStorage.setItem("linky.seen_receipts_enabled_at_sec.v1", "1");
+        Object.defineProperty(navigator, "canShare", { value: () => true });
+        Object.defineProperty(navigator, "share", {
+          value: async (data: ShareData) => {
+            const f = data.files?.[0];
+            if (!f) throw new Error("Expected a shared file");
+            const bytes = Array.from(new Uint8Array(await f.arrayBuffer()));
+            sessionStorage.setItem(
+              "e2e.shared-file",
+              JSON.stringify({ name: f.name, type: f.type, bytes }),
+            );
+          },
+        });
       });
-    });
-    await stubFiatRates(page);
-    await stubThirdPartyAssets(page);
-    // Store the actual encrypted upload and return it to either browser.
-    await page.route("https://blossom.primal.net/**", async (route) => {
-      const request = route.request();
-      const headers = { "Access-Control-Allow-Origin": "*" };
-      if (request.method() === "PUT") {
-        const body = request.postDataBuffer();
-        if (!body) throw new Error("Empty attachment upload");
-        const sha256 = createHash("sha256").update(body).digest("hex");
-        const url = `https://blossom.primal.net/${sha256}`;
-        blobs.set(url, body);
-        await route.fulfill({ headers, json: { url, sha256 } });
-        return;
-      }
-      const body = blobs.get(request.url());
-      if (!body) return route.fallback();
-      await route.fulfill({ headers, body, contentType: "text/plain" });
-    });
-    await page.goto("/#wallet");
-    await expect(page.getByLabel("Available balance")).toBeVisible();
-    accounts.push({ context, page, identity, errors });
-  }
-  const [sender, receiver] = accounts;
-  try {
-    await addContactByNpub(sender.page, receiver.identity.npub);
-    await addContactByNpub(receiver.page, sender.identity.npub);
-    const png = await sender.page.evaluate(() => {
-      const canvas = document.createElement("canvas");
-      canvas.width = 64;
-      canvas.height = 64;
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("No canvas context");
-      context.fillStyle = "#3498db";
-      context.fillRect(0, 0, 64, 64);
-      return canvas.toDataURL("image/png").split(",")[1];
-    });
+    const [tx, rx] = await h.pair(
+      boot,
+      "attachment sender",
+      "attachment receiver",
+      { blossom: blobs, setup },
+    );
+    const png = await h.makeTestPng(tx.page, "#3498db", 64, 64);
+    const imgSel = '[aria-label="Open image"] img';
     const files = [
       {
         name: "smoke.png",
         mimeType: "image/png",
-        buffer: Buffer.from(png, "base64"),
-        selector: '[aria-label="Open image"] img',
-        // Picked together with smoke.png to cover staging several files.
-        companion: {
-          name: "companion.png",
-          mimeType: "image/png",
-          buffer: Buffer.from(png, "base64"),
-        },
+        buffer: png,
+        sel: imgSel,
+        extra: { name: "companion.png", mimeType: "image/png", buffer: png },
       },
       {
         name: "keyboard-paste.png",
         mimeType: "image/png",
-        buffer: Buffer.from(png, "base64"),
-        selector: '[aria-label="Open image"] img',
+        buffer: png,
+        sel: imgSel,
       },
       {
         name: "smoke.pdf",
         mimeType: "application/pdf",
         buffer: makePdf(),
-        selector: '[aria-label="Open PDF"] img',
+        sel: '[aria-label="Open PDF"] img',
       },
     ];
-    for (const file of files) {
-      await test.step(`send, decrypt and export ${file.name}`, async () => {
-        const editor = messageEditor(sender.page);
-        const previousMessageIds = await receiver.page
-          .locator('[data-testid="chat-message"][data-direction="in"]')
-          .evaluateAll((messages) =>
-            messages.map((message) => message.getAttribute("data-message-id")),
-          );
-        const previousMessageCount = previousMessageIds.length;
-        const newMessages = receiver.page.locator(
-          `[data-testid="chat-message"][data-direction="in"]${previousMessageIds.map((id) => `:not([data-message-id="${id}"])`).join("")}`,
-        );
-        if (file.name === "keyboard-paste.png") {
-          await sender.page.bringToFront();
-          await editor.fill("Keep this draft");
-          await sender.context.grantPermissions([
-            "clipboard-read",
-            "clipboard-write",
-          ]);
-          await sender.page.evaluate(async (bytes) => {
-            // Restore the browser clipboard hidden by setBaseStorage's stub.
-            Reflect.deleteProperty(navigator, "clipboard");
-            await navigator.clipboard.write([
-              new ClipboardItem({
-                "image/png": new Blob([new Uint8Array(bytes)], {
-                  type: "image/png",
-                }),
+    for (const f of files) {
+      const ed = h.visible(tx.page, "chat-input");
+      const inMsgs = h.msgDir(rx.page, "in");
+      const prevIds = await inMsgs.evaluateAll((xs) =>
+        xs.map((e) => e.getAttribute("data-message-id")),
+      );
+      const newMsgs = rx.page.locator(
+        `[data-testid="chat-message"][data-direction="in"]${prevIds.map((id) => `:not([data-message-id="${id}"])`).join("")}`,
+      );
+      const paste = f.name === "keyboard-paste.png";
+      if (paste) {
+        await tx.page.bringToFront();
+        await ed.fill("Keep this draft");
+        await tx.context.grantPermissions([
+          "clipboard-read",
+          "clipboard-write",
+        ]);
+        await tx.page.evaluate(async (bytes) => {
+          Reflect.deleteProperty(navigator, "clipboard");
+          await navigator.clipboard.write([
+            new ClipboardItem({
+              "image/png": new Blob([new Uint8Array(bytes)], {
+                type: "image/png",
               }),
-            ]);
-          }, Array.from(file.buffer));
-          await editor.press("ControlOrMeta+V");
-        } else {
-          const fileChooser = sender.page.waitForEvent("filechooser");
-          await sender.page
-            .getByRole("button", { name: "Add image or PDF", exact: true })
-            .click();
-          await (
-            await fileChooser
-          ).setFiles([
-            { name: file.name, mimeType: file.mimeType, buffer: file.buffer },
-            ...(file.companion ? [file.companion] : []),
-          ]);
-        }
-        // Staging never sends; the composer's send button ships every staged
-        // attachment in order and any typed text as the final message.
-        const stagedCount = file.companion ? 2 : 1;
-        await expect(
-          sender.page.getByRole("button", { name: /^Remove attachment: / }),
-        ).toHaveCount(stagedCount);
-        await expectEditorText(
-          editor,
-          file.name === "keyboard-paste.png" ? "Keep this draft" : "",
-        );
-        const followUpTextCount = file.name === "keyboard-paste.png" ? 1 : 0;
-        await sender.page.locator('[data-testid="chat-send"]:visible').click();
-        await expect(
-          receiver.page.locator(
-            '[data-testid="chat-message"][data-direction="in"]',
-          ),
-        ).toHaveCount(previousMessageCount + stagedCount + followUpTextCount);
-        await expect(
-          sender.page.getByRole("group", { name: "Attachments" }),
-        ).toHaveCount(0);
-        await expectEditorText(editor, "");
-        const attachments = newMessages.filter({
-          has: receiver.page.locator(file.selector),
-        });
-        await expect(attachments).toHaveCount(stagedCount);
-        if (file.companion)
-          await expect(attachments.nth(1).locator(file.selector)).toBeVisible();
-        if (followUpTextCount)
-          await expect(
-            newMessages.filter({ hasText: "Keep this draft" }),
-          ).toHaveCount(1);
-        const message = attachments.first();
-        await expect(message.locator(file.selector)).toBeVisible();
-        await expect
-          .poll(() =>
-            message
-              .locator(file.selector)
-              .evaluate(
-                (element) =>
-                  element instanceof HTMLImageElement &&
-                  element.complete &&
-                  element.naturalWidth > 0,
-              ),
-          )
-          .toBe(true);
-        await expect(
-          sender.page
-            .locator('[data-testid="chat-message"][data-direction="out"]')
-            .last(),
-        ).toHaveAttribute("data-seen", "true");
-        if (file.mimeType !== "application/pdf") {
-          await test.step("full-screen viewer covers the chat chrome", async () => {
-            await message.getByRole("button", { name: "Open image" }).click();
-            const viewer = receiver.page.getByTestId("attachment-viewer");
-            await expect(viewer).toBeVisible();
-            // Portaled out of the app root, so no chat ancestor's stacking
-            // context can paint the topbar or the compose bar over it.
-            expect(
-              await viewer.evaluate(
-                (element) =>
-                  !document.getElementById("root")?.contains(element),
-              ),
-            ).toBe(true);
-            const covered = await receiver.page.evaluate(() => {
-              const viewer = document.querySelector(
-                '[data-testid="attachment-viewer"]',
-              );
-              const probes = [
-                document.querySelector('[role="banner"]'),
-                document.querySelector('[data-testid="chat-compose"]'),
-              ];
-              return probes.every((probe) => {
-                if (!probe) return true;
-                const rect = probe.getBoundingClientRect();
-                const hit = document.elementFromPoint(
-                  rect.left + rect.width / 2,
-                  rect.top + rect.height / 2,
-                );
-                return Boolean(hit && viewer?.contains(hit));
-              });
-            });
-            expect(covered).toBe(true);
-            await viewer.getByRole("button", { name: "Back to chat" }).click();
-            await expect(viewer).toHaveCount(0);
-          });
-        }
-        await message.getByTestId("chat-bubble").click({ button: "right" });
-        const downloadEvent = receiver.page.waitForEvent("download");
-        await messageAction(receiver.page, /^(Save|Save to photos)$/).click();
-        const download = await downloadEvent;
-        const path = await download.path();
-        if (!path) throw new Error("Missing downloaded file");
-        const saved = await readFile(path);
-        expect(saved.length).toBeGreaterThan(0);
-        if (file.mimeType === "application/pdf")
-          expect(saved).toEqual(file.buffer);
-        expect([...blobs.values()].some((blob) => blob.equals(saved))).toBe(
-          false,
-        );
-        await message.getByTestId("chat-bubble").click({ button: "right" });
-        await messageAction(receiver.page, /^Share$/).click();
-        await expect
-          .poll(() =>
-            receiver.page.evaluate(() =>
-              sessionStorage.getItem("e2e.shared-file"),
-            ),
-          )
-          .toBe(
-            JSON.stringify({
-              name: download.suggestedFilename(),
-              type:
-                file.mimeType === "application/pdf"
-                  ? "application/pdf"
-                  : "image/jpeg",
-              bytes: Array.from(saved),
             }),
-          );
-        await testInfo.attach(file.name, {
-          body: await receiver.page.screenshot(),
-          contentType: "image/png",
-        });
+          ]);
+        }, Array.from(f.buffer));
+        await ed.press("ControlOrMeta+V");
+      } else {
+        await h.pickFile(tx.page, h.btn(tx.page, "Add image or PDF"), [
+          { name: f.name, mimeType: f.mimeType, buffer: f.buffer },
+          ...(f.extra ? [f.extra] : []),
+        ]);
+      }
+      const staged = f.extra ? 2 : 1;
+      await h.cnt(
+        tx.page.getByRole("button", { name: /^Remove attachment: / }),
+        staged,
+      );
+      await expect(ed).toHaveValue(paste ? "Keep this draft" : "");
+      await h.visible(tx.page, "chat-send").click();
+      await h.cnt(inMsgs, prevIds.length + staged + (paste ? 1 : 0));
+      await h.cnt(tx.page.getByRole("group", { name: "Attachments" }), 0);
+      await expect(ed).toHaveValue("");
+      const atts = newMsgs.filter({ has: rx.page.locator(f.sel) });
+      await h.cnt(atts, staged);
+      if (f.extra) await h.see(atts.nth(1).locator(f.sel));
+      if (paste) await h.cnt(newMsgs.filter({ hasText: "Keep this draft" }), 1);
+      const msg = atts.first();
+      await h.see(msg.locator(f.sel));
+      await h.imgLoaded(msg.locator(f.sel));
+      await h.attr(h.msgDir(tx.page, "out").last(), "data-seen", "true");
+      if (f.mimeType !== "application/pdf") {
+        await msg.getByRole("button", { name: "Open image" }).click();
+        const v = rx.page.getByTestId("attachment-viewer");
+        await h.see(v);
+        expect(
+          await v.evaluate(
+            (el) => !document.getElementById("root")?.contains(el),
+          ),
+        ).toBe(true);
+        expect(
+          await rx.page.evaluate(() => {
+            const vw = document.querySelector(
+              '[data-testid="attachment-viewer"]',
+            );
+            return ['[role="banner"]', '[data-testid="chat-compose"]'].every(
+              (sel) => {
+                const el = document.querySelector(sel);
+                if (!el) return true;
+                const r = el.getBoundingClientRect();
+                return Boolean(
+                  vw?.contains(
+                    document.elementFromPoint(
+                      r.left + r.width / 2,
+                      r.top + r.height / 2,
+                    ),
+                  ),
+                );
+              },
+            );
+          }),
+        ).toBe(true);
+        await v.getByRole("button", { name: "Back to chat" }).click();
+        await h.cnt(v, 0);
+      }
+      await msg.getByTestId("chat-bubble").click({ button: "right" });
+      const dlEv = rx.page.waitForEvent("download");
+      await h.msgAct(rx.page, /^(Save|Save to photos)$/).click();
+      const dl = await dlEv;
+      const saved = await readFile((await dl.path())!);
+      expect(saved.length).toBeGreaterThan(0);
+      if (f.mimeType === "application/pdf") expect(saved).toEqual(f.buffer);
+      expect([...blobs.values()].some((b) => b.equals(saved))).toBe(false);
+      await msg.getByTestId("chat-bubble").click({ button: "right" });
+      await h.msgAct(rx.page, /^Share$/).click();
+      const exp = JSON.stringify({
+        name: dl.suggestedFilename(),
+        type:
+          f.mimeType === "application/pdf" ? "application/pdf" : "image/jpeg",
+        bytes: Array.from(saved),
       });
+      await h.be(() => h.ss(rx.page, "e2e.shared-file"), exp);
+      await h.snap(info, f.name, rx.page);
     }
-    for (const account of accounts) account.errors.assertClean();
-  } finally {
-    for (const account of accounts) await account.context.close();
-  }
-});
+  },
+);

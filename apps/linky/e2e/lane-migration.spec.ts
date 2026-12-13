@@ -1,507 +1,247 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { OwnerRole } from "@linky-fit/identity";
-import type { LinkyE2eHooks } from "./helpers/linkyHooks";
-import { deriveEvoluOwnerMnemonicFromSlip39 } from "@linky-fit/linky-core/utils/slip39Nostr";
-import { MOBILE_VIEWPORT, setBaseStorage } from "./helpers/appState";
-import { watchAppErrors } from "./helpers/diagnostics";
-import {
-  createSeedIdentity,
-  setRandomIdentityStorage,
-  setSeedLoginStorage,
-  type SeedIdentity,
-} from "./helpers/identity";
-import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
+import { deriveEvoluOwnerMnemonicFromSlip39 as laneM } from "@linky-fit/linky-core/utils/slip39Nostr";
 import { mintUrl } from "../../../packages/linkshu/tests/integration/helpers";
+import * as h from "./helpers";
 
-/**
- * The lanes are seeded through `window.__linkyE2E` (an EXPO_PUBLIC_E2E build hook)
- * with rows written straight under the legacy lane owners, the way an
- * older app version writes them, so the spec keeps working once the app
- * itself stops writing to the lanes (#384 to #387).
- */
-
-declare global {
-  interface Window {
-    __linkyE2E?: LinkyE2eHooks;
-  }
-}
-
-const DONE_FLAG = "linky.laneMigration.done.v1";
-const PUBKEY_HEX = "ab".repeat(32);
-
-test.use({ actionTimeout: 20_000 });
-
-type Row = Readonly<Record<string, unknown>>;
-
-const hooks = {
-  appOwnerId: (page: Page) =>
-    page.evaluate(() => {
-      if (!window.__linkyE2E) throw new Error("test hooks missing");
-      return window.__linkyE2E.appOwnerId();
-    }),
-  useOwners: (page: Page, mnemonics: ReadonlyArray<string>) =>
-    page.evaluate((list) => {
-      if (!window.__linkyE2E) throw new Error("test hooks missing");
-      return window.__linkyE2E.useOwners(list);
-    }, mnemonics),
-  upsert: (page: Page, table: string, row: Row, ownerId: string) =>
-    page.evaluate(
-      ({ table, row, ownerId }) => {
-        if (!window.__linkyE2E) throw new Error("test hooks missing");
-        return window.__linkyE2E.upsert(table, row, ownerId);
-      },
-      { table, row, ownerId },
-    ),
-  shardRows: (page: Page, scope: string, table: string) =>
-    page.evaluate(
-      ({ scope, table }) => {
-        if (!window.__linkyE2E) throw new Error("test hooks missing");
-        return window.__linkyE2E.shardRows(scope, table);
-      },
-      { scope, table },
-    ),
-  createId: (page: Page) =>
-    page.evaluate(() => {
-      if (!window.__linkyE2E) throw new Error("test hooks missing");
-      return window.__linkyE2E.createId();
-    }),
-  conversationIdFor: (page: Page, contactId: string) =>
-    page.evaluate((id) => {
-      if (!window.__linkyE2E) throw new Error("test hooks missing");
-      return window.__linkyE2E.directConversationIdFor(id);
-    }, contactId),
-  activeNostrIdentityId: (page: Page) =>
-    page.evaluate(() => {
-      if (!window.__linkyE2E) throw new Error("test hooks missing");
-      return window.__linkyE2E.activeNostrIdentityId;
-    }),
-};
-
-const openDevice = async (
-  browser: Browser,
-  baseURL: string | undefined,
-  label: string,
-  login: (page: Page) => Promise<void>,
-) => {
-  const context = await browser.newContext({
-    baseURL,
-    serviceWorkers: "block",
-    viewport: MOBILE_VIEWPORT,
-  });
-  const page = await context.newPage();
-  const errors = watchAppErrors(page, label);
-  await setBaseStorage(page);
-  await login(page);
-  await stubFiatRates(page);
-  await stubThirdPartyAssets(page);
-  await page.goto("/#wallet");
-  await expect(page.getByLabel("Available balance")).toBeVisible({
-    timeout: 60_000,
-  });
-  return { context, page, errors };
-};
-
-/** Clears the local done flag so the next boot runs the migration behind the screen again. */
-const rerunMigration = async (page: Page): Promise<void> => {
-  await page.evaluate((flag) => localStorage.removeItem(flag), DONE_FLAG);
-  await page.reload();
-  await expect(page.getByLabel("Available balance")).toBeVisible({
-    timeout: 60_000,
-  });
-  await expect
-    .poll(() => page.evaluate((flag) => localStorage.getItem(flag), DONE_FLAG))
-    .toBe("1");
-};
-
-const laneMnemonics = async (
-  identity: SeedIdentity,
-  lanes: ReadonlyArray<readonly [OwnerRole, number]>,
-): Promise<string[]> =>
+const DONE = "linky.laneMigration.done.v1";
+const PUB = "ab".repeat(32);
+const T = 1_700_000_000;
+h.test.use({ actionTimeout: 20_000 });
+const lanes = (
+  id: h.SeedIdentity,
+  xs: ReadonlyArray<readonly [OwnerRole, number]>,
+) =>
   Promise.all(
-    lanes.map(async ([role, index]) => {
-      const mnemonic = await deriveEvoluOwnerMnemonicFromSlip39(
-        identity.share,
-        role,
-        index,
-      );
-      if (!mnemonic) throw new Error(`no mnemonic for ${role}-${index}`);
-      return mnemonic;
+    xs.map(async ([r, i]) => {
+      const m = await laneM(id.share, r, i);
+      if (!m) throw new Error(`no mnemonic for ${r}-${i}`);
+      return m;
     }),
   );
+const names = (p: Parameters<typeof h.col>[0]) =>
+  h.col(p, "contacts", "contact", "name").then((xs) => xs.map(String).sort());
 
-const byName = (rows: ReadonlyArray<Row>): string[] =>
-  rows.map((row) => String(row.name)).sort();
-
-test("owner lanes migrate into shards, a fresh device reads them from the relay, and a later lane write is re-ingested", async ({
-  browser,
-}, testInfo) => {
-  const identity = await createSeedIdentity();
-  const peer = await createSeedIdentity();
-  const baseURL = testInfo.project.use.baseURL;
-  const source = await openDevice(browser, baseURL, "migrated", (page) =>
-    setSeedLoginStorage(page, identity),
-  );
-  const devices = [source];
-  try {
-    const [
-      contacts0,
-      contacts1,
-      messages0,
-      messages1,
-      cashu0,
-      transactions0,
-      identityOwner,
-    ] = await hooks.useOwners(
-      source.page,
-      await laneMnemonics(identity, [
-        ["contacts", 0],
-        ["contacts", 1],
-        ["messages", 0],
-        ["messages", 1],
-        ["cashu", 0],
-        ["transactions", 0],
-        ["identity", 0],
-      ]),
-    );
-    const appOwnerId = await hooks.appOwnerId(source.page);
-    const contactA = await hooks.createId(source.page);
-    const contactB = await hooks.createId(source.page);
-
-    await test.step("seed two lanes per rotating scope the way an older version wrote them", async () => {
-      for (const scope of ["contacts", "messages"]) {
-        await hooks.upsert(
-          source.page,
-          "ownerMeta",
+h.test(
+  "owner lanes migrate into shards, a fresh device reads them from the relay, and a later lane write is re-ingested",
+  async ({ bootAccount: boot }, info) => {
+    const [id, peer] = await Promise.all([h.mkId(), h.mkId()]);
+    const src = await boot("migrated", { identity: id });
+    const p = src.page;
+    const r = (s: string, t: string, pg = p) => h.rows(pg, s, t);
+    const ms = await lanes(id, [
+      ["contacts", 0],
+      ["contacts", 1],
+      ["messages", 0],
+      ["messages", 1],
+      ["cashu", 0],
+      ["transactions", 0],
+      ["identity", 0],
+    ]);
+    const own = await h.useOwners(p, ms);
+    const [cA, cB] = await p.evaluate(
+      async ([own, mint, npub, nsec, myNpub, pub, t]) => {
+        const e = __linkyE2E!;
+        const [c0, c1, m0, m1, cashu0, tx0, idOwn] = own;
+        const [app, a, b] = [e.appOwnerId(), e.createId(), e.createId()];
+        const mv = JSON.stringify({
+          index: 1,
+          baseline: 0,
+          rotatedAtMs: Date.now(),
+        });
+        const put = (tbl: string, row: Record<string, unknown>, o: string) =>
+          e.upsert(tbl, { id: e.createId(), ...row }, o);
+        await put("ownerMeta", { scope: "contacts", value: mv }, app);
+        await put("ownerMeta", { scope: "messages", value: mv }, app);
+        await put(
+          "contact",
           {
-            id: await hooks.createId(source.page),
-            scope,
-            value: JSON.stringify({
-              index: 1,
-              baseline: 0,
-              rotatedAtMs: Date.now(),
-            }),
+            id: a,
+            name: "Lane zero",
+            npub,
+            chatLastSeenAtSec: t + 100,
+            archivedAtSec: t + 200,
           },
-          appOwnerId,
+          c0,
         );
-      }
-      await hooks.upsert(
-        source.page,
-        "contact",
-        {
-          id: contactA,
-          name: "Lane zero",
-          npub: peer.npub,
-          chatLastSeenAtSec: 1_700_000_100,
-          archivedAtSec: 1_700_000_200,
-        },
-        contacts0,
-      );
-      await hooks.upsert(
-        source.page,
-        "contact",
-        { id: contactB, name: "Lane one" },
-        contacts1,
-      );
-      await hooks.upsert(
-        source.page,
-        "nostrMessage",
-        {
-          id: await hooks.createId(source.page),
-          contactId: contactA,
-          direction: "in",
-          content: "Hello from lane zero",
-          wrapId: "wrap-lane-0",
-          rumorId: "rumor-lane-0",
-          pubkey: PUBKEY_HEX,
-          createdAtSec: 1_700_000_000,
-        },
-        messages0,
-      );
-      await hooks.upsert(
-        source.page,
-        "nostrMessage",
-        {
-          id: await hooks.createId(source.page),
-          contactId: contactB,
-          direction: "out",
-          content: "Hello from lane one",
-          wrapId: "wrap-lane-1",
-          createdAtSec: 1_700_000_010,
-        },
-        messages1,
-      );
-      await hooks.upsert(
-        source.page,
-        "nostrReaction",
-        {
-          id: await hooks.createId(source.page),
-          messageId: "rumor-lane-0",
-          reactorPubkey: PUBKEY_HEX,
-          emoji: "🔥",
-          createdAtSec: 1_700_000_020,
-          wrapId: "wrap-reaction",
-        },
-        messages1,
-      );
-      await hooks.upsert(
-        source.page,
-        "cashuProof",
-        {
-          id: await hooks.createId(source.page),
-          mint: mintUrl,
-          unit: "sat",
-          keysetId: "00lanezero",
-          amount: 8,
-          secret: "secret-lane-zero",
-          c: `02${PUBKEY_HEX}`,
-          state: "spent",
-        },
-        cashu0,
-      );
-      await hooks.upsert(
-        source.page,
-        "transaction",
-        {
-          id: await hooks.createId(source.page),
-          createdAtSec: 1_700_000_000,
-          direction: "in",
-          status: "ok",
-          amount: 21,
-          category: "contacts",
-        },
-        transactions0,
-      );
-      await hooks.upsert(
-        source.page,
-        "nostrIdentity",
-        {
-          id: await hooks.createId(source.page),
-          nsec: identity.nsec,
-          npub: identity.npub,
-          source: "derived",
-        },
-        identityOwner,
-      );
-    });
-
-    await test.step("the migration copies every scope into its shard", async () => {
-      await rerunMigration(source.page);
-      const contacts = await hooks.shardRows(
-        source.page,
-        "contacts",
-        "contact",
-      );
-      expect(byName(contacts)).toEqual(["Lane one", "Lane zero"]);
-      expect(contacts.find((row) => row.id === contactA)).toMatchObject({
-        chatLastSeenAtSec: null,
-        archivedAtSec: 1_700_000_200,
-      });
-
-      const conversationA = await hooks.conversationIdFor(
-        source.page,
-        contactA,
-      );
-      const conversationB = await hooks.conversationIdFor(
-        source.page,
-        contactB,
-      );
-      const conversations = await hooks.shardRows(
-        source.page,
-        "messages",
-        "conversation",
-      );
-      expect(
-        conversations.find((row) => row.id === conversationA),
-      ).toMatchObject({
-        kind: "direct",
-        contactId: contactA,
-        lastSeenAtSec: 1_700_000_100,
-        archivedAtSec: 1_700_000_200,
-      });
-      expect(
-        conversations.find((row) => row.id === conversationB),
-      ).toMatchObject({
-        contactId: contactB,
-        lastSeenAtSec: null,
-      });
-
-      const messages = await hooks.shardRows(
-        source.page,
-        "messages",
-        "message",
-      );
-      expect(
-        messages.map((row) => [row.content, row.conversationId]).sort(),
-      ).toEqual([
-        ["Hello from lane one", conversationB],
-        ["Hello from lane zero", conversationA],
-      ]);
-      const reactions = await hooks.shardRows(
-        source.page,
-        "messages",
-        "reaction",
-      );
-      expect(reactions).toHaveLength(1);
-      expect(reactions[0]).toMatchObject({
-        messageId: "rumor-lane-0",
-        conversationId: conversationA,
-      });
-
-      const proofs = await hooks.shardRows(source.page, "cashu", "cashuProof");
-      expect(proofs.map((row) => row.secret)).toEqual(["secret-lane-zero"]);
-
-      const transactions = await hooks.shardRows(
-        source.page,
-        "transactions",
-        "transaction",
-      );
-      expect(transactions).toHaveLength(1);
-      expect(transactions[0]).toMatchObject({
-        amount: 21,
-        method: "cashu_chat",
-      });
-
-      const identities = await hooks.shardRows(
-        source.page,
-        "identity",
-        "nostrIdentity",
-      );
-      expect(identities).toHaveLength(1);
-      expect(identities[0]).toMatchObject({
-        id: await hooks.activeNostrIdentityId(source.page),
-        nsec: identity.nsec,
-      });
-
-      expect(
-        await hooks.shardRows(source.page, "meta", "shardPointer"),
-      ).toEqual([]);
-      const settings = await hooks.shardRows(source.page, "meta", "setting");
-      expect(
-        settings.find((row) => row.key === "laneMigration.cutoffMs"),
-      ).toBeUndefined();
-    });
-
-    const follower = await openDevice(browser, baseURL, "fresh", (page) =>
-      setSeedLoginStorage(page, identity),
+        await put("contact", { id: b, name: "Lane one" }, c1);
+        await put(
+          "nostrMessage",
+          {
+            contactId: a,
+            direction: "in",
+            content: "Hello from lane zero",
+            wrapId: "wrap-lane-0",
+            rumorId: "rumor-lane-0",
+            pubkey: pub,
+            createdAtSec: t,
+          },
+          m0,
+        );
+        await put(
+          "nostrMessage",
+          {
+            contactId: b,
+            direction: "out",
+            content: "Hello from lane one",
+            wrapId: "wrap-lane-1",
+            createdAtSec: t + 10,
+          },
+          m1,
+        );
+        await put(
+          "nostrReaction",
+          {
+            messageId: "rumor-lane-0",
+            reactorPubkey: pub,
+            emoji: "🔥",
+            createdAtSec: t + 20,
+            wrapId: "wrap-reaction",
+          },
+          m1,
+        );
+        await put(
+          "cashuProof",
+          {
+            mint,
+            unit: "sat",
+            keysetId: "00lanezero",
+            amount: 8,
+            secret: "secret-lane-zero",
+            c: `02${pub}`,
+            state: "spent",
+          },
+          cashu0,
+        );
+        await put(
+          "transaction",
+          {
+            createdAtSec: t,
+            direction: "in",
+            status: "ok",
+            amount: 21,
+            category: "contacts",
+          },
+          tx0,
+        );
+        await put(
+          "nostrIdentity",
+          { nsec, npub: myNpub, source: "derived" },
+          idOwn,
+        );
+        localStorage.removeItem("linky.laneMigration.done.v1");
+        return [a, b] as const;
+      },
+      [own, mintUrl, peer.npub, id.nsec, id.npub, PUB, T] as const,
     );
-    devices.push(follower);
-
-    await test.step("a device booting fresh receives the shards from the relay", async () => {
-      await expect
-        .poll(
-          () =>
-            hooks.shardRows(follower.page, "contacts", "contact").then(byName),
-          { timeout: 60_000 },
-        )
-        .toEqual(["Lane one", "Lane zero"]);
-      await expect
-        .poll(() =>
-          hooks
-            .shardRows(follower.page, "messages", "message")
-            .then((rows) => rows.length),
-        )
-        .toBe(2);
-      await expect
-        .poll(() =>
-          hooks
-            .shardRows(follower.page, "cashu", "cashuProof")
-            .then((rows) => rows.map((row) => row.secret)),
-        )
-        .toEqual(["secret-lane-zero"]);
-      await expect
-        .poll(() =>
-          hooks
-            .shardRows(follower.page, "transactions", "transaction")
-            .then((rows) => rows.map((row) => row.method)),
-        )
-        .toEqual(["cashu_chat"]);
-      await testInfo.attach("shards on the fresh device", {
-        body: await follower.page.screenshot(),
-        contentType: "image/png",
-      });
+    await h.reload(p);
+    await h.be(() => h.ls(p, DONE), "1");
+    const contacts = await r("contacts", "contact");
+    expect(contacts.map((x) => String(x.name)).sort()).toEqual([
+      "Lane one",
+      "Lane zero",
+    ]);
+    expect(contacts.find((x) => x.id === cA)).toMatchObject({
+      chatLastSeenAtSec: null,
+      archivedAtSec: T + 200,
     });
-
-    await test.step("a lane row written after the cutoff is re-ingested on the next boot", async () => {
-      // The hooks know the owners a test named since this page loaded.
-      await hooks.useOwners(
-        source.page,
-        await laneMnemonics(identity, [["contacts", 1]]),
-      );
-      await hooks.upsert(
-        source.page,
-        "contact",
-        {
-          id: await hooks.createId(source.page),
-          name: "Written by an old version",
-        },
-        contacts1,
-      );
-      await source.page.reload();
-      await expect(source.page.getByLabel("Available balance")).toBeVisible({
-        timeout: 60_000,
-      });
-      await expect
-        .poll(() =>
-          hooks.shardRows(source.page, "contacts", "contact").then(byName),
-        )
-        .toEqual(["Lane one", "Lane zero", "Written by an old version"]);
-      await expect
-        .poll(
-          () =>
-            hooks
-              .shardRows(follower.page, "contacts", "contact")
-              .then((rows) => rows.length),
-          { timeout: 60_000 },
-        )
-        .toBe(3);
+    const [convA, convB] = await p.evaluate(
+      (xs) => xs.map((x) => __linkyE2E!.directConversationIdFor(x)),
+      [cA, cB],
+    );
+    const convs = await r("messages", "conversation");
+    expect(convs.find((x) => x.id === convA)).toMatchObject({
+      kind: "direct",
+      contactId: cA,
+      lastSeenAtSec: T + 100,
+      archivedAtSec: T + 200,
     });
-
-    await test.step("a lane announced later reaches the open device from the relay and is discovered without reloading", async () => {
-      // The migrated device would ingest the lane too and sync its shard copy; only the follower may find it.
-      await source.context.close();
-      const writer = await openDevice(
-        browser,
-        baseURL,
-        "legacy writer",
-        setRandomIdentityStorage,
-      );
-      devices.push(writer);
-      const [meta, contacts2] = await hooks.useOwners(writer.page, [
-        identity.evoluMnemonic,
-        ...(await laneMnemonics(identity, [["contacts", 2]])),
-      ]);
-      await hooks.upsert(
-        writer.page,
-        "ownerMeta",
-        {
-          id: await hooks.createId(writer.page),
-          scope: "contacts",
-          value: JSON.stringify({ index: 2 }),
-        },
-        meta,
-      );
-      await hooks.upsert(
-        writer.page,
-        "contact",
-        { id: await hooks.createId(writer.page), name: "Late legacy lane two" },
-        contacts2,
-      );
-      await expect
-        .poll(
-          () =>
-            hooks.shardRows(follower.page, "contacts", "contact").then(byName),
-          { timeout: 60_000 },
-        )
-        .toEqual([
-          "Lane one",
-          "Lane zero",
-          "Late legacy lane two",
-          "Written by an old version",
-        ]);
+    expect(convs.find((x) => x.id === convB)).toMatchObject({
+      contactId: cB,
+      lastSeenAtSec: null,
     });
-
-    for (const device of devices) device.errors.assertClean();
-  } finally {
-    for (const device of devices) await device.context.close();
-  }
-});
+    expect(
+      (await r("messages", "message"))
+        .map((x) => [x.content, x.conversationId])
+        .sort(),
+    ).toEqual([
+      ["Hello from lane one", convB],
+      ["Hello from lane zero", convA],
+    ]);
+    const one = async (s: string, t: string, exp: Record<string, unknown>) => {
+      const xs = await r(s, t);
+      expect(xs).toHaveLength(1);
+      expect(xs[0]).toMatchObject(exp);
+    };
+    await one("messages", "reaction", {
+      messageId: "rumor-lane-0",
+      conversationId: convA,
+    });
+    expect(await h.col(p, "cashu", "cashuProof", "secret")).toEqual([
+      "secret-lane-zero",
+    ]);
+    await one("transactions", "transaction", {
+      amount: 21,
+      method: "cashu_chat",
+    });
+    await one("identity", "nostrIdentity", {
+      id: await p.evaluate(() => __linkyE2E!.activeNostrIdentityId),
+      nsec: id.nsec,
+    });
+    expect(await r("meta", "shardPointer")).toEqual([]);
+    expect(
+      (await h.col(p, "meta", "setting", "key")).includes(
+        "laneMigration.cutoffMs",
+      ),
+    ).toBe(false);
+    const { page: fp } = await boot("fresh", { identity: id });
+    await h.eq(() => names(fp), ["Lane one", "Lane zero"], 60_000);
+    await h.be(() => r("messages", "message", fp).then((x) => x.length), 2);
+    await h.eq(
+      () => h.col(fp, "cashu", "cashuProof", "secret"),
+      ["secret-lane-zero"],
+    );
+    await h.eq(
+      () => h.col(fp, "transactions", "transaction", "method"),
+      ["cashu_chat"],
+    );
+    await h.snap(info, "shards on fresh", fp);
+    await h.useOwners(p, await lanes(id, [["contacts", 1]]));
+    await h.put(p, "contact", { name: "Written by an old version" }, own[1]!);
+    await h.reload(p);
+    await h.eq(
+      () => names(p),
+      ["Lane one", "Lane zero", "Written by an old version"],
+    );
+    await h.be(
+      () => r("contacts", "contact", fp).then((x) => x.length),
+      3,
+      60_000,
+    );
+    await src.context.close();
+    const wr = await boot("legacy writer", {
+      login: h.setRandomIdentityStorage,
+    });
+    const [meta, c2] = await h.useOwners(wr.page, [
+      id.evoluMnemonic,
+      ...(await lanes(id, [["contacts", 2]])),
+    ]);
+    await h.put(
+      wr.page,
+      "ownerMeta",
+      { scope: "contacts", value: JSON.stringify({ index: 2 }) },
+      meta,
+    );
+    await h.put(wr.page, "contact", { name: "Late legacy lane two" }, c2);
+    await h.eq(
+      () => names(fp),
+      [
+        "Lane one",
+        "Lane zero",
+        "Late legacy lane two",
+        "Written by an old version",
+      ],
+      60_000,
+    );
+  },
+);

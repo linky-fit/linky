@@ -2,11 +2,7 @@ const EVOLU_WORKER =
   /@evolu\/web\/dist\/src\/local-first\/(?:Db|Shared)\.worker\.js$/;
 
 /**
- * Loads the app's polyfills first in Evolu's own workers, which polyfill less
- * than the app supports, such as `Set.prototype.difference` before Safari 17.
- * Pass it to `plugins` and `worker.plugins`, which bundles the workers.
- *
- * @param {string} polyfills absolute path of the polyfill module
+ * @param {string} polyfills
  * @returns {{ name: string, transform: (code: string, id: string) => string | null }}
  */
 export const evoluWorkerPolyfills = (polyfills) => ({

@@ -1,173 +1,76 @@
-/**
- * Mint management: the "Allow test mints" switch hides the local FakeWallet
- * mint's funds without touching them, the move form opens with the whole
- * balance, and an explicit amount moves from the main mint to the target mint
- * after its fee estimate is shown.
- *
- * Needs the docker stack up — see playwright.config.ts.
- */
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import {
-  expectSingleLoad,
-  MOBILE_VIEWPORT,
-  readBalanceSat,
-  setBaseStorage,
-  waitForNetworkReady,
-} from "./helpers/appState";
-import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
-import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
-import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
-import { expectRoute, openRoute } from "./helpers/routes";
-import { shown } from "./helpers/targets";
-import { topUp } from "./helpers/wallet";
-import {
-  loadMintWallet,
+  fundToken,
   mintUrl,
   targetMintUrl,
-  tokenOf,
 } from "../../../packages/linkshu/tests/integration/helpers";
+import * as h from "./helpers";
 
-const SOURCE_MINT_URL = mintUrl;
-const SOURCE_HOST = new URL(mintUrl).host;
-const TARGET_HOST = new URL(targetMintUrl).host;
-const FUNDING_SAT = 100;
-const TARGET_TOKEN_SAT = 16;
-const MOVE_SAT = 30;
-
-const fundTargetToken = async (amountSat: number): Promise<string> => {
-  const wallet = await loadMintWallet(targetMintUrl);
-  const quote = await wallet.createMintQuoteBolt11(amountSat);
-  const proofs = await wallet.mintProofsBolt11(amountSat, quote, undefined, {
-    type: "random",
-  });
-  return tokenOf(proofs, targetMintUrl);
+const SRC_HOST = new URL(mintUrl).host;
+const DST_HOST = new URL(targetMintUrl).host;
+const mintBal = async (p: Page, url: string) => {
+  await h.open(p, `advanced/mint/${encodeURIComponent(url)}`);
+  return Number(
+    (await h.lbl(p, "Balance").innerText()).replace(/[^0-9]/g, "") || "0",
+  );
+};
+const setTestMints = async (p: Page, allow: boolean) => {
+  await h.open(p, "settings");
+  const sw = h.sw(p, "Allow test mints");
+  await expect(sw).toBeChecked({ checked: !allow });
+  await sw.click();
+  await expect(sw).toBeChecked({ checked: allow });
 };
 
-const readMintBalanceSat = async (page: Page, mintUrl: string) => {
-  await openRoute(page, `advanced/mint/${encodeURIComponent(mintUrl)}`);
-  const text = await shown(
-    page.getByLabel("Balance", { exact: true }),
-  ).innerText();
-  return Number(text.replace(/[^0-9]/g, "") || "0");
-};
-
-const setAllowTestMints = async (page: Page, allow: boolean) => {
-  await openRoute(page, "settings");
-  const toggle = shown(page.getByRole("switch", { name: "Allow test mints" }));
-  await expect(toggle).toBeChecked({ checked: !allow });
-  // The switch follows the synced setting, so it flips once the write lands.
-  await toggle.click();
-  await expect(toggle).toBeChecked({ checked: allow });
-};
-
-test("test mints can be hidden and funds move between mints", async ({
-  browser,
-}) => {
-  const context = await browser.newContext({
-    serviceWorkers: "block",
-    viewport: { ...MOBILE_VIEWPORT },
-  });
-  const page = await context.newPage();
-  const errors = watchAppErrors(page, "A");
-  await setBaseStorage(page);
-  await setSeedLoginStorage(page, await createSeedIdentity());
-  await stubFiatRates(page);
-  await stubThirdPartyAssets(page);
-  await page.goto("/#wallet");
-  await waitForNetworkReady(page);
-  await expectNoBootErrorPanel(page, "A");
-  await expectSingleLoad(page, "A");
-
-  await test.step("fund the local test mint", async () => {
-    await topUp(page, FUNDING_SAT);
-    await expect.poll(() => readBalanceSat(page)).toBe(FUNDING_SAT);
-    await expect(page.locator('[aria-live="assertive"]')).toHaveCount(0);
-  });
-
-  await test.step("turning test mints off hides their funds and the mint", async () => {
-    await setAllowTestMints(page, false);
-    await openRoute(page, "wallet");
-    await expect.poll(() => readBalanceSat(page)).toBe(0);
-    await openRoute(page, "advanced/mints");
-    await expect(
-      shown(page.getByRole("button", { name: SOURCE_HOST })),
-    ).toHaveCount(0);
-  });
-
-  await test.step("turning them back on reveals the untouched funds", async () => {
-    await setAllowTestMints(page, true);
-    await openRoute(page, "wallet");
-    await expect.poll(() => readBalanceSat(page)).toBe(FUNDING_SAT);
-    await openRoute(page, "advanced/mints");
-    await expect(
-      shown(
-        page.getByRole("button", { name: new RegExp(`^${SOURCE_HOST}\\b`) }),
-      ),
-    ).toHaveAttribute("aria-pressed", "true");
-  });
-
-  let targetBefore = 0;
-  await test.step("receive a token at the target mint", async () => {
-    await openRoute(page, "wallet/token/new");
-    await shown(page.locator("textarea")).fill(
-      await fundTargetToken(TARGET_TOKEN_SAT),
+h.test(
+  "test mints can be hidden and funds move between mints",
+  async ({ bootAccount: boot }) => {
+    const { page: p } = await boot("A", { singleLoad: true });
+    await h.fund(p, 100);
+    await h.cnt(p.locator('[aria-live="assertive"]'), 0);
+    await setTestMints(p, false);
+    await h.wBal(p, 0);
+    await h.open(p, "advanced/mints");
+    await h.cnt(h.btn(p, SRC_HOST, false), 0);
+    await setTestMints(p, true);
+    await h.wBal(p, 100);
+    await h.open(p, "advanced/mints");
+    await h.attr(
+      h.btn(p, new RegExp(`^${SRC_HOST}\\b`), false),
+      "aria-pressed",
+      "true",
     );
-    // The import page moves to the token list once the receive settles.
-    await expectRoute(page, "wallet/tokens");
-    await expect
-      .poll(() => readMintBalanceSat(page, targetMintUrl))
-      .toBeGreaterThan(0);
-    targetBefore = await readMintBalanceSat(page, targetMintUrl);
-  });
-
-  await test.step("estimate and move an explicit amount to the target mint", async () => {
-    await openRoute(
-      page,
-      `advanced/mint/${encodeURIComponent(SOURCE_MINT_URL)}`,
+    await h.importToken(p, await fundToken(16, targetMintUrl));
+    await expect.poll(() => mintBal(p, targetMintUrl)).toBeGreaterThan(0);
+    const before = await mintBal(p, targetMintUrl);
+    await h.open(p, `advanced/mint/${encodeURIComponent(mintUrl)}`);
+    await h.tid(p, "mint-move-open").click();
+    const form = h.tid(p, "mint-move-form");
+    await h.teq(form.getByTestId("amount-display"), /^100\s*sat$/i);
+    await h.has(form, "Maximum 100 sat");
+    const toTarget = h
+      .shown(p.getByLabel("To mint"))
+      .getByRole("button", { name: DST_HOST });
+    await toTarget.click();
+    await h.attr(toTarget, "aria-pressed", "true");
+    await h.tap(p, "Clear form");
+    await h.typeAmount(p, 30);
+    await h.tap(p, "Estimate fees");
+    const est = h.lbl(p, "Estimate fees");
+    await h.has(est, "Leaves this mint (at most)");
+    await h.has(est, "30 sat");
+    const estTotal = Number(
+      (
+        await est
+          .getByLabel("Leaves this mint (at most)", { exact: true })
+          .innerText()
+      ).replace(/[^0-9]/g, ""),
     );
-    await shown(page.getByTestId("mint-move-open")).click();
-    const moveForm = shown(page.getByTestId("mint-move-form"));
-    await expect(moveForm.getByTestId("amount-display")).toHaveText(
-      new RegExp(`^${FUNDING_SAT}\\s*sat$`, "i"),
-    );
-    await expect(moveForm).toContainText(`Maximum ${FUNDING_SAT} sat`);
-    const targetMint = shown(page.getByLabel("To mint")).getByRole("button", {
-      name: TARGET_HOST,
-    });
-    await targetMint.click();
-    await expect(targetMint).toHaveAttribute("aria-pressed", "true");
-    await shown(
-      page.getByRole("button", { name: "Clear form", exact: true }),
-    ).click();
-    for (const digit of String(MOVE_SAT)) {
-      await shown(
-        page.getByRole("button", { exact: true, name: digit }),
-      ).click();
-    }
-    await shown(
-      page.getByRole("button", { name: "Estimate fees", exact: true }),
-    ).click();
-
-    const estimate = shown(page.getByLabel("Estimate fees", { exact: true }));
-    await expect(estimate).toContainText("Leaves this mint (at most)");
-    await expect(estimate).toContainText(`${MOVE_SAT} sat`);
-    const totalText = await estimate
-      .getByLabel("Leaves this mint (at most)", { exact: true })
-      .innerText();
-    const estimatedTotal = Number(totalText.replace(/[^0-9]/g, ""));
-    expect(estimatedTotal).toBeGreaterThanOrEqual(MOVE_SAT);
-
-    await shown(
-      page.getByRole("button", { name: "Move", exact: true }),
-    ).click();
-    await expect
-      .poll(() => readMintBalanceSat(page, targetMintUrl), { timeout: 60_000 })
-      .toBe(targetBefore + MOVE_SAT);
-    const sourceAfter = await readMintBalanceSat(page, SOURCE_MINT_URL);
-    expect(sourceAfter).toBeLessThanOrEqual(FUNDING_SAT - MOVE_SAT);
-    expect(sourceAfter).toBeGreaterThanOrEqual(FUNDING_SAT - estimatedTotal);
-  });
-
-  errors.assertClean();
-  await context.close();
-});
+    expect(estTotal).toBeGreaterThanOrEqual(30);
+    await h.tap(p, "Move");
+    await h.be(() => mintBal(p, targetMintUrl), before + 30, 60_000);
+    const srcAfter = await mintBal(p, mintUrl);
+    expect(srcAfter).toBeLessThanOrEqual(70);
+    expect(srcAfter).toBeGreaterThanOrEqual(100 - estTotal);
+  },
+);

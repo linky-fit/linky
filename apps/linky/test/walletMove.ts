@@ -6,27 +6,20 @@ import { Effect } from "effect";
 import { vi } from "vitest";
 import { makeWalletWork } from "../src/platform/walletWork";
 
-const memoryStorage = (): SyncStorage => {
-  const items = new Map<string, string>();
+const memStore = (): SyncStorage => {
+  const m = new Map<string, string>();
   return {
-    getItem: (key) => items.get(key) ?? null,
-    setItem: (key, value) => void items.set(key, value),
-    removeItem: (key) => void items.delete(key),
-    keys: () => [...items.keys()],
+    getItem: (k) => m.get(k) ?? null,
+    setItem: (k, v) => void m.set(k, v),
+    removeItem: (k) => void m.delete(k),
+    keys: () => [...m.keys()],
   };
 };
-
-/**
- * The app's wallet work over the wallet store whose leases take its guard, as
- * the ports wire them, and a move between mints: it melts at the source under
- * one lease and, once the melt is answered, claims at the target under the
- * target's counter lease.
- */
 export const walletWithMove = () => {
   const restart = vi.fn();
   const work = makeWalletWork(restart);
   const store = makeStorageKeyValueStore({
-    storage: memoryStorage(),
+    storage: memStore(),
     acquireGuard: work.acquireWalletWorkGuard,
   });
   const steps: string[] = [];
@@ -36,7 +29,7 @@ export const walletWithMove = () => {
     if (lease !== null) await Effect.runPromise(store.releaseLease(key, lease));
   };
   let answerMelt = () => {};
-  const meltAnswered = new Promise<void>((resolve) => (answerMelt = resolve));
+  const meltAnswered = new Promise<void>((r) => (answerMelt = r));
   const startMove = async () => {
     const release = await work.acquireWalletWorkGuard();
     try {

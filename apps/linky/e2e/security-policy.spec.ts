@@ -1,23 +1,22 @@
 import { expect, test } from "@playwright/test";
 import vercel from "../vercel.json" with { type: "json" };
-import { setBaseStorage } from "./helpers/appState";
-import { NOSTR_RELAY_URL } from "./helpers/stack";
 import {
   mintUrl,
   targetMintUrl,
 } from "../../../packages/linkshu/tests/integration/helpers";
+import * as h from "./helpers";
+import { NOSTR_RELAY_URL } from "./helpers/stack";
 
 test.use({ serviceWorkers: "block" });
 
 test("security headers cover the shell, assets, WASM and errors", async ({
   request,
 }) => {
-  // Evolu's SQLite wasm is a hashed asset, which the service worker precaches; Metro keeps its package path.
   const wasm = (await (await request.get("/sw.js")).text()).match(
     /assets\/[^"]+\.wasm/,
   )?.[0];
   expect(wasm).toBeDefined();
-  for (const path of [
+  const paths = [
     "/",
     "/index.html",
     "/icon.svg",
@@ -26,117 +25,94 @@ test("security headers cover the shell, assets, WASM and errors", async ({
     `/${wasm}`,
     "/missing-security-test",
     "/_expo/static/js/web/missing-security-test.js",
-  ]) {
-    const response = await request.get(path);
-    // The app routes with paths, so its server answers an unknown path with the app, but a missing bundle with 404.
-    expect(response.status()).toBe(path.startsWith("/_expo/") ? 404 : 200);
-    for (const { key, value } of vercel.headers[0].headers) {
-      expect(response.headers()[key.toLowerCase()], `${path}: ${key}`).toBe(
-        value,
-      );
-    }
-    if (path === "/" || path === "/index.html") {
-      expect(response.headers()["cache-control"]).toBe("no-store");
-    }
+  ];
+  for (const p of paths) {
+    const res = await request.get(p);
+    expect(res.status()).toBe(p.startsWith("/_expo/") ? 404 : 200);
+    for (const { key, value } of vercel.headers[0].headers)
+      expect(res.headers()[key.toLowerCase()], `${p}: ${key}`).toBe(value);
+    if (p === "/" || p === "/index.html")
+      expect(res.headers()["cache-control"]).toBe("no-store");
   }
-  // The bundled Manrope ships with its licence, as the Vite build served it.
   expect(
     await (await request.get("/licenses/Manrope-OFL.txt")).text(),
   ).toContain("SIL Open Font License");
 });
 
-// Script hashing and the policy text are covered by src/platform/contentSecurityPolicy.web.test.ts and scripts/indexHtml.test.ts.
 test("built CSP leads the document, blocks injected code and allows local services", async ({
-  page,
+  page: p,
 }) => {
-  await setBaseStorage(page);
-  await page.goto("/");
-  // The served document, because Tamagui and react-native-web prepend style tags at runtime.
-  const firstTag = await page.evaluate(async () =>
+  await h.setBaseStorage(p);
+  await p.goto("/");
+  const firstTag = await p.evaluate(async () =>
     new DOMParser()
       .parseFromString(await (await fetch("/")).text(), "text/html")
       .head.firstElementChild?.getAttribute("http-equiv"),
   );
   expect(firstTag).toBe("Content-Security-Policy");
-  // The page's inline color mode script ran under the policy: Playwright's light scheme paints light.
   expect(
-    await page.evaluate(() => document.documentElement.dataset.colorMode),
+    await p.evaluate(() => document.documentElement.dataset.colorMode),
   ).toBe("light");
-
-  const violations = await page.evaluate(async () => {
+  const res = await p.evaluate(async () => {
     const violations: string[] = [];
-    const blocked = new Promise<void>((resolve) => {
-      document.addEventListener("securitypolicyviolation", (event) => {
-        if (event.blockedURI === "inline") {
-          violations.push(event.effectiveDirective);
-          if (violations.length === 2) resolve();
-        }
+    const done = new Promise<void>((resolve) => {
+      document.addEventListener("securitypolicyviolation", (ev) => {
+        if (
+          ev.blockedURI === "inline" &&
+          violations.push(ev.effectiveDirective) === 2
+        )
+          resolve();
       });
     });
-    const script = document.createElement("script");
-    script.textContent = 'document.body.dataset.injectedScript = "ran"';
-    document.body.append(script);
-    const button = document.createElement("button");
-    button.setAttribute(
-      "onclick",
-      'document.body.dataset.injectedHandler = "ran"',
-    );
-    document.body.append(button);
-    button.click();
-    await blocked;
-    button.remove();
-    script.remove();
+    const s = Object.assign(document.createElement("script"), {
+      textContent: 'document.body.dataset.injectedScript = "ran"',
+    });
+    const b = document.createElement("button");
+    b.setAttribute("onclick", 'document.body.dataset.injectedHandler = "ran"');
+    document.body.append(s, b);
+    b.click();
+    await done;
+    b.remove();
+    s.remove();
     return {
       violations,
       scriptRan: document.body.dataset.injectedScript,
       handlerRan: document.body.dataset.injectedHandler,
     };
   });
-  expect(violations.violations.sort()).toEqual([
-    "script-src-attr",
-    "script-src-elem",
-  ]);
-  expect(violations.scriptRan).toBeUndefined();
-  expect(violations.handlerRan).toBeUndefined();
-
-  for (const mint of [mintUrl, targetMintUrl]) {
+  expect(res.violations.sort()).toEqual(["script-src-attr", "script-src-elem"]);
+  expect(res.scriptRan).toBeUndefined();
+  expect(res.handlerRan).toBeUndefined();
+  for (const m of [mintUrl, targetMintUrl])
     expect(
-      await page.evaluate(
-        async (mint) => (await fetch(`${mint}/v1/info`)).ok,
-        mint,
-      ),
+      await p.evaluate(async (u) => (await fetch(`${u}/v1/info`)).ok, m),
     ).toBe(true);
-  }
   expect(
-    await page.evaluate(
+    await p.evaluate(
       (relay) =>
-        new Promise<boolean>((resolve) => {
-          const socket = new WebSocket(relay);
-          socket.onopen = () => {
-            socket.close();
-            resolve(true);
-          };
-          socket.onerror = () => {
-            socket.close();
-            resolve(false);
-          };
+        new Promise<boolean>((res) => {
+          const ws = new WebSocket(relay);
+          ws.onopen = () => (ws.close(), res(true));
+          ws.onerror = () => (ws.close(), res(false));
         }),
       NOSTR_RELAY_URL,
     ),
   ).toBe(true);
 });
 
-test("the app cannot be embedded even by the same origin", async ({ page }) => {
-  await page.route("**/security-frame-host", (route) =>
-    route.fulfill({
+test("the app cannot be embedded even by the same origin", async ({
+  page: p,
+}) => {
+  await p.route("**/security-frame-host", (rt) =>
+    rt.fulfill({
       contentType: "text/html",
       body: '<iframe src="/index.html"></iframe>',
     }),
   );
-  const blocked = page.waitForEvent("console", (message) =>
-    message.text().includes("frame-ancestors"),
+  const blocked = p.waitForEvent("console", (m) =>
+    m.text().includes("frame-ancestors"),
   );
-  await page.goto("/security-frame-host");
+  await p.goto("/security-frame-host");
   await blocked;
-  await expect(page.frameLocator("iframe").locator("#root")).toHaveCount(0);
+  await h.cnt(p.frameLocator("iframe").locator("#root"), 0);
 });

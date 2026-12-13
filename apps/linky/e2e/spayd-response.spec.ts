@@ -1,52 +1,46 @@
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import * as h from "./helpers";
 
 const probeKey = "linky.test.spayd";
-const probeValue = "dummy-value";
-const script = `new Image().src='/__spayd-leak?value='+localStorage.getItem('${probeKey}');localStorage.setItem('${probeKey}','executed')`;
-const data = `<script>${script}</script>`;
-
+const probeVal = "dummy-value";
+const data = `<script>new Image().src='/__spayd-leak?value='+localStorage.getItem('${probeKey}');localStorage.setItem('${probeKey}','executed')</script>`;
 test.use({ serviceWorkers: "allow" });
 
-test("SPAYD serves HTML only as an inert payment file", async ({ page }) => {
-  const leakRequests: string[] = [];
-  page.on("request", (request) => {
-    if (new URL(request.url()).pathname === "/__spayd-leak") {
-      leakRequests.push(request.url());
-    }
+test("SPAYD serves HTML only as an inert payment file", async ({ page: p }) => {
+  const leaks: string[] = [];
+  p.on("request", (r) => {
+    if (new URL(r.url()).pathname === "/__spayd-leak") leaks.push(r.url());
   });
-
-  await page.route("**/spayd-host", (route) =>
-    route.fulfill({ contentType: "text/html", body: "<!doctype html>" }),
+  await p.route("**/spayd-host", (rt) =>
+    rt.fulfill({ contentType: "text/html", body: "<!doctype html>" }),
   );
-  await page.goto("/spayd-host");
-  await page.evaluate(
-    async ({ key, value }) => {
-      localStorage.setItem(key, value);
+  await p.goto("/spayd-host");
+  await p.evaluate(
+    async ({ k, v }) => {
+      localStorage.setItem(k, v);
       await navigator.serviceWorker.register("/sw.js");
       await navigator.serviceWorker.ready;
     },
-    { key: probeKey, value: probeValue },
+    { k: probeKey, v: probeVal },
   );
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
-
-  const url = new URL("/platba.spayd", page.url());
+  await p.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  const url = new URL("/platba.spayd", p.url());
   url.search = new URLSearchParams({
     data,
     type: "text/html",
     disposition: "inline",
     filename: "attack.html",
   }).toString();
-
-  const responsePromise = page.waitForResponse(url.toString());
-  const body = await page.evaluate(async (url) => {
-    const response = await fetch(url);
-    return response.text();
-  }, url.toString());
-  const response = await responsePromise;
-  expect(response.fromServiceWorker()).toBe(true);
-  expect(response.status()).toBe(200);
-  expect(response.headers()).toMatchObject({
+  const resP = p.waitForResponse(url.toString());
+  const body = await p.evaluate(
+    async (u) => (await fetch(u)).text(),
+    url.toString(),
+  );
+  const res = await resP;
+  expect(res.fromServiceWorker()).toBe(true);
+  expect(res.status()).toBe(200);
+  expect(res.headers()).toMatchObject({
     "content-type": "application/x-shortpaymentdescriptor; charset=utf-8",
     "content-disposition": 'inline; filename="platba.spayd"',
     "content-security-policy": "default-src 'none'; sandbox allow-downloads",
@@ -54,17 +48,12 @@ test("SPAYD serves HTML only as an inert payment file", async ({ page }) => {
     "cache-control": "no-store",
   });
   expect(body).toBe(data);
-
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    expect(page.goto(url.toString())).rejects.toThrow(/Download is starting/),
+  const [dl] = await Promise.all([
+    p.waitForEvent("download"),
+    expect(p.goto(url.toString())).rejects.toThrow(/Download is starting/),
   ]);
-  expect(download.suggestedFilename()).toBe("platba.spayd");
-  const path = await download.path();
-  if (!path) throw new Error("Missing SPAYD download");
-  expect(await readFile(path, "utf8")).toBe(data);
-  expect(
-    await page.evaluate((key) => localStorage.getItem(key), probeKey),
-  ).toBe(probeValue);
-  expect(leakRequests).toEqual([]);
+  expect(dl.suggestedFilename()).toBe("platba.spayd");
+  expect(await readFile((await dl.path())!, "utf8")).toBe(data);
+  expect(await h.ls(p, probeKey)).toBe(probeVal);
+  expect(leaks).toEqual([]);
 });

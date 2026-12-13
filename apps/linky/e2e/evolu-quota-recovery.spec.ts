@@ -1,154 +1,70 @@
-import { test, expect, type Page } from "@playwright/test";
-import {
-  MOBILE_VIEWPORT,
-  readBalanceSat,
-  setBaseStorage,
-  waitForNetworkReady,
-} from "./helpers/appState";
-import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
-import { stubFiatRates } from "./helpers/network";
-import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
+import { expect, type Page } from "@playwright/test";
+import * as h from "./helpers";
 import { EVOLU_QUOTA_RELAY_URL, EVOLU_RELAY_URL } from "./helpers/stack";
-import { openRoute, routeOf } from "./helpers/routes";
-import { shown } from "./helpers/targets";
-import { availableProofs, topUp } from "./helpers/wallet";
 
-test.use({ actionTimeout: 20_000 });
-
-const recoveryRelay = EVOLU_RELAY_URL;
-
-// The recommended relay starts offline, so bringing it online adds capacity.
-const addRecoveryRelay = async (page: Page): Promise<void> => {
-  await openRoute(page, `evolu-server/${encodeURIComponent(recoveryRelay)}`);
-  await expect(
-    shown(
-      page.getByRole("button", { name: "Clear Evolu storage", exact: true }),
-    ),
-  ).toHaveCount(0);
-  await shown(
-    page.getByRole("switch", { name: "Offline", exact: true }),
-  ).click();
-  const reloadNow = shown(
-    page.getByRole("button", { name: "Reload now", exact: true }),
-  );
-  await expect(reloadNow).toBeVisible();
-  // The path survives the reload, so the wallet opens once it is done.
-  await Promise.all([page.waitForEvent("load"), reloadNow.click()]);
-  await openRoute(page, "wallet");
-  await waitForNetworkReady(page);
+h.test.use({ actionTimeout: 20_000 });
+const addRecoveryRelay = async (p: Page) => {
+  await h.open(p, `evolu-server/${encodeURIComponent(EVOLU_RELAY_URL)}`);
+  await h.cnt(h.btn(p, "Clear Evolu storage"), 0);
+  await h.sw(p, "Offline").click();
+  const reloadNow = h.btn(p, "Reload now");
+  await h.see(reloadNow);
+  await Promise.all([p.waitForEvent("load"), reloadNow.click()]);
+  await h.open(p, "wallet");
+  await h.waitForNetworkReady(p);
 };
 
-test("adding a relay with capacity syncs quota-rejected token history and spent marks", async ({
-  browser,
-}, testInfo) => {
-  const identity = await createSeedIdentity();
-  const devices = [];
-  for (const label of ["over quota", "stale device"]) {
-    const context = await browser.newContext({
-      baseURL: testInfo.project.use.baseURL,
-      viewport: MOBILE_VIEWPORT,
-    });
-    const page = await context.newPage();
-    const errors = watchAppErrors(page, label);
-    await setBaseStorage(page);
-    await setSeedLoginStorage(page, identity);
-    await page.addInitScript(
-      ({ quotaRelay, offlineRelay }) => {
-        const initialized = "linky.test.quota-relay-configured";
-        if (sessionStorage.getItem(initialized) === "1") return;
-        localStorage.setItem(
-          "linky.evoluServers.user.v1",
-          JSON.stringify([quotaRelay]),
-        );
-        localStorage.setItem(
-          "linky.evoluServers.disabled.v1",
-          JSON.stringify([offlineRelay]),
-        );
-        sessionStorage.setItem(initialized, "1");
-      },
-      { quotaRelay: EVOLU_QUOTA_RELAY_URL, offlineRelay: recoveryRelay },
-    );
-    await stubFiatRates(page);
-    await page.goto("/#wallet");
-    await waitForNetworkReady(page);
-    devices.push({ context, page, errors, label });
-  }
-  const [source, second] = devices;
-  const secondMintResponses: number[] = [];
-  try {
-    await topUp(source.page, 512);
-    for (const device of devices) {
-      await expect.poll(() => readBalanceSat(device.page)).toBe(512);
-    }
-    await openRoute(second.page, "wallet/tokens/proofs");
-    await expect(availableProofs(second.page)).toContainText(
-      "Available · 512 sat",
-    );
-    // Evolu syncs in a shared worker, which offline emulation misses; a
-    // device with no open tab syncs nothing.
+h.test(
+  "adding a relay with capacity syncs quota-rejected token history and spent marks",
+  async ({ bootAccount: boot }) => {
+    const id = await h.mkId();
+    const opts = {
+      identity: id,
+      assets: false,
+      serviceWorkers: "allow" as const,
+      setup: (p: Page) => h.setRelays(p, EVOLU_QUOTA_RELAY_URL),
+    };
+    const [src, second] = await Promise.all([
+      boot("over quota", opts),
+      boot("stale device", opts),
+    ]);
+    const mintRes: number[] = [];
+    await h.fund(src.page, 512);
+    await h.eqBal(second.page, 512);
+    await h.open(second.page, "wallet/tokens/proofs");
+    await h.has(h.availableProofs(second.page), "Available · 512 sat");
     await second.page.close();
-
-    await test.step("new spends exceed the real relay quota and remain local", async () => {
-      for (let index = 0; index < 12; index += 1) {
-        await openRoute(source.page, "wallet/token/emit");
-        await shown(
-          source.page.getByRole("button", { name: "2", exact: true }),
-        ).click();
-        await shown(
-          source.page.getByRole("button", { name: "Issue", exact: true }),
-        ).click();
-        await expect
-          .poll(() => routeOf(source.page))
-          .toMatch(/^wallet\/token\/[0-9a-f]{16}$/);
-      }
-      await openRoute(source.page, "evolu-servers");
-      await expect(shown(source.page.getByRole("alert"))).toContainText(
-        "Sync storage limit reached",
-      );
-      await expect(
-        shown(
-          source.page.getByRole("button", {
-            name: "Clear SQLite file",
-            exact: true,
-          }),
-        ),
-      ).toBeDisabled();
-      await openRoute(source.page, "wallet");
-      await expect.poll(() => readBalanceSat(source.page)).toBe(476);
+    for (let i = 0; i < 12; i += 1) {
+      await h.open(src.page, "wallet/token/emit");
+      await h.tap(src.page, "2");
+      await h.tap(src.page, "Issue");
+      await h.routeMatch(src.page, /^wallet\/token\/[0-9a-f]{16}$/);
+    }
+    await h.open(src.page, "evolu-servers");
+    await h.has(
+      h.shown(src.page.getByRole("alert")),
+      "Sync storage limit reached",
+    );
+    await expect(h.btn(src.page, "Clear SQLite file")).toBeDisabled();
+    await h.wBal(src.page, 476);
+    await addRecoveryRelay(src.page);
+    second.page = await second.context.newPage();
+    second.errors = h.watchAppErrors(second.page, second.label);
+    await second.page.route("**/v1/checkstate", (rt) =>
+      rt.abort("internetdisconnected"),
+    );
+    second.page.on("response", (res) => {
+      if (new URL(res.url()).pathname === "/v1/checkstate")
+        mintRes.push(res.status());
     });
-
-    await test.step("existing local history uploads to a new relay without a database reset", async () => {
-      await addRecoveryRelay(source.page);
-      second.page = await second.context.newPage();
-      second.errors = watchAppErrors(second.page, second.label);
-      // The stale device must learn the spends through Evolu, not the mint.
-      await second.page.route("**/v1/checkstate", (route) =>
-        route.abort("internetdisconnected"),
-      );
-      second.page.on("response", (response) => {
-        if (new URL(response.url()).pathname === "/v1/checkstate")
-          secondMintResponses.push(response.status());
-      });
-      await addRecoveryRelay(second.page);
-      for (const device of devices) {
-        await expect.poll(() => readBalanceSat(device.page)).toBe(476);
-        await device.page.reload();
-        await waitForNetworkReady(device.page);
-        await expect.poll(() => readBalanceSat(device.page)).toBe(476);
-      }
-    });
-
-    await test.step("the stale device receives the spent proofs through Evolu", async () => {
-      await openRoute(second.page, "wallet/tokens/proofs");
-      const available = availableProofs(second.page);
-      await expect(available).toContainText("Available · 476 sat");
-      expect(secondMintResponses).toEqual([]);
-      for (const device of devices) {
-        await expectNoBootErrorPanel(device.page, device.label);
-        device.errors.assertClean();
-      }
-    });
-  } finally {
-    for (const device of devices) await device.context.close();
-  }
-});
+    await addRecoveryRelay(second.page);
+    for (const d of [src, second]) {
+      await h.eqBal(d.page, 476);
+      await h.reload(d.page);
+      await h.eqBal(d.page, 476);
+    }
+    await h.open(second.page, "wallet/tokens/proofs");
+    await h.has(h.availableProofs(second.page), "Available · 476 sat");
+    expect(mintRes).toEqual([]);
+  },
+);

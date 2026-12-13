@@ -1,54 +1,37 @@
 import { createSlip39Share } from "@linky-fit/identity";
-import { expect, test, type Page } from "@playwright/test";
+import { test } from "@playwright/test";
 import { Effect } from "effect";
-import { MOBILE_VIEWPORT, setBaseStorage } from "./helpers/appState";
-import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
+import * as h from "./helpers";
 
 test.use({ serviceWorkers: "block" });
-
-test.beforeEach(async ({ page }) => {
-  await stubFiatRates(page);
-  await stubThirdPartyAssets(page);
-});
-
-const disableOpfs = async (page: Page) => {
-  await page.addInitScript(() => {
+test("restores an account when private browsing disables OPFS", async ({
+  page: p,
+}) => {
+  const share = await Effect.runPromise(createSlip39Share());
+  await h.prep(p);
+  await p.addInitScript(() =>
     Object.defineProperty(navigator.storage, "getDirectory", {
       configurable: true,
+      writable: true,
       value: () =>
         Promise.reject(
           new DOMException("OPFS is unavailable", "NotSupportedError"),
         ),
-      writable: true,
-    });
-  });
-};
-
-test("restores an account when private browsing disables OPFS", async ({
-  page,
-}) => {
-  const slip39Share = await Effect.runPromise(createSlip39Share());
-  await setBaseStorage(page);
-  await disableOpfs(page);
-  await page.setViewportSize({ ...MOBILE_VIEWPORT });
-
-  await page.goto("/#wallet");
-  await page
+    }),
+  );
+  await p.setViewportSize(h.MOBILE_VIEWPORT);
+  await h.go(p, "wallet");
+  await p
     .getByRole("button", { name: "Continue with temporary session" })
     .click();
-  await page.getByRole("button", { name: "I already have a profile" }).click();
-  // The form submits a whole phrase in the first slot and restarts on the restored account.
-  const reloadFinished = page.waitForEvent("load");
-  await page.getByLabel("Word 1", { exact: true }).fill(slip39Share);
-
-  // The consent is remembered in sessionStorage, so the restart after the
-  // restore boots straight into the in-memory session without asking again.
-  await reloadFinished;
-  await page.goto("/#wallet");
-  await expect(page.getByLabel("Available balance")).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(
-    page.getByRole("button", { name: "Continue with temporary session" }),
-  ).toHaveCount(0);
+  await p.getByRole("button", { name: "I already have a profile" }).click();
+  const reloaded = p.waitForEvent("load");
+  await p.getByLabel("Word 1", { exact: true }).fill(share);
+  await reloaded;
+  await h.go(p, "wallet");
+  await h.see(p.getByLabel("Available balance"), 30_000);
+  await h.cnt(
+    p.getByRole("button", { name: "Continue with temporary session" }),
+    0,
+  );
 });

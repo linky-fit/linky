@@ -1,274 +1,89 @@
-/**
- * A lightning address is public and anyone can put any address in their
- * Nostr profile, so it never identifies a contact. A stranger copying a
- * contact's address can't take the contact over or receive its payments,
- * and address-only contacts are paid over Lightning.
- *
- * Needs the docker stack up — see playwright.config.ts.
- */
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
-import { Schema } from "effect";
-import {
-  MOBILE_VIEWPORT,
-  readBalanceSat,
-  setBaseStorage,
-  waitForNetworkReady,
-} from "./helpers/appState";
-import { addContactByNpub, unknownContactRows } from "./helpers/contacts";
-import {
-  createSeedIdentity,
-  setSeedLoginStorage,
-  type SeedIdentity,
-} from "./helpers/identity";
-import { shardRows } from "./helpers/linkyHooks";
-import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
-import {
-  publishProfileToRelay,
-  sendDirectMessage,
-  watchNostrInbox,
-} from "./helpers/relay";
-import { expectRoute, openRoute } from "./helpers/routes";
-import { shown } from "./helpers/targets";
-import { topUp } from "./helpers/wallet";
-import { visible } from "./helpers/expoAccounts";
+import { expect, type Page } from "@playwright/test";
+import { targetMintUrl } from "../../../packages/linkshu/tests/integration/helpers";
+import * as h from "./helpers";
 
-const ADDRESS_HOST = "pay.test";
-const TARGET_MINT_URL =
-  process.env.LINKSHU_TARGET_MINT_URL ?? "http://localhost:3339";
-const FUNDING_SAT = 100;
-const PAYMENT_SAT = 10;
+const HOST = "pay.test";
+const liveContacts = async (p: Page) =>
+  (await h.rows(p, "contacts", "contact")).filter((r) => r.isDeleted !== 1);
+const findContact = async (p: Page, id: string) =>
+  (await liveContacts(p)).find((r) => r.id === id);
 
-const MintQuote = Schema.Struct({ request: Schema.String });
-
-interface Account {
-  context: BrowserContext;
-  identity: SeedIdentity;
-  /** Lightning address users whose LNURL callback issued an invoice. */
-  invoicedUsers: string[];
-  page: Page;
-}
-
-/** Serves LNURL-pay for every address on pay.test, invoiced by the second dev mint. */
-const serveLightningAddresses = async (
-  context: BrowserContext,
-  invoicedUsers: string[],
-): Promise<void> => {
-  await context.route(`https://${ADDRESS_HOST}/**`, async (route) => {
-    const headers = { "Access-Control-Allow-Origin": "*" };
-    const url = new URL(route.request().url());
-    const payRequest = url.pathname.match(/^\/\.well-known\/lnurlp\/([^/]+)$/);
-    if (payRequest) {
-      await route.fulfill({
-        headers,
-        json: {
-          callback: `https://${ADDRESS_HOST}/lnurlp/${payRequest[1]}/callback`,
-          maxSendable: 100_000_000,
-          metadata: JSON.stringify([["text/plain", `Pay ${payRequest[1]}`]]),
-          minSendable: 1_000,
-          tag: "payRequest",
-        },
+h.test(
+  "a copied address neither takes over a contact nor receives its payments, and an address-only contact is paid over Lightning",
+  async ({ bootAccount: boot }) => {
+    h.test.setTimeout(240_000);
+    const [aliceAddr, bobAddr] = [`alice@${HOST}`, `bob@${HOST}`];
+    const invoiced: string[] = [];
+    const openDev = (label: string) =>
+      boot(label, {
+        waitInbox: true,
+        setup: (_p, ctx) =>
+          h.stubLnurl(ctx, HOST, targetMintUrl, (u) => invoiced.push(u)),
       });
-      return;
-    }
-    const callback = url.pathname.match(/^\/lnurlp\/([^/]+)\/callback$/);
-    if (callback) {
-      const response = await fetch(`${TARGET_MINT_URL}/v1/mint/quote/bolt11`, {
-        body: JSON.stringify({
-          amount: Number(url.searchParams.get("amount")) / 1000,
-          unit: "sat",
-        }),
-        headers: { "Content-Type": "application/json" },
-        method: "POST",
-      });
-      const quote = Schema.decodeUnknownSync(MintQuote)(await response.json());
-      invoicedUsers.push(callback[1]);
-      await route.fulfill({ headers, json: { pr: quote.request, routes: [] } });
-      return;
-    }
-    await route.fulfill({ headers, status: 404, body: "" });
-  });
-};
-
-const boot = async (browser: Browser): Promise<Account> => {
-  const identity = await createSeedIdentity();
-  const context = await browser.newContext({
-    serviceWorkers: "block",
-    viewport: { ...MOBILE_VIEWPORT },
-  });
-  const invoicedUsers: string[] = [];
-  await serveLightningAddresses(context, invoicedUsers);
-  const page = await context.newPage();
-  await setBaseStorage(page);
-  await setSeedLoginStorage(page, identity);
-  await stubFiatRates(page);
-  await stubThirdPartyAssets(page);
-  const inboxReady = watchNostrInbox(page, identity.npub);
-  await page.goto("/#wallet");
-  await waitForNetworkReady(page);
-  await inboxReady();
-  return { context, identity, invoicedUsers, page };
-};
-
-const fund = async (account: Account): Promise<void> => {
-  await topUp(account.page, FUNDING_SAT);
-  await expect.poll(() => readBalanceSat(account.page)).toBe(FUNDING_SAT);
-};
-
-const liveContacts = async (page: Page) =>
-  (await shardRows(page, "contacts", "contact")).filter(
-    (row) => row.isDeleted !== 1,
-  );
-
-const contactRow = async (page: Page, id: string) =>
-  (await liveContacts(page)).find((row) => row.id === id);
-
-const addContactByLightningAddress = async (
-  page: Page,
-  name: string,
-  address: string,
-): Promise<string> => {
-  const before = new Set((await liveContacts(page)).map((row) => row.id));
-  await openRoute(page, "contacts");
-  await visible(page, "contact-add-button").first().click();
-  await expectRoute(page, "contact/new");
-  const search = visible(page, "contact-search-input");
-  await search.fill(address);
-  await search.press("Enter");
-  await page
-    .getByRole("button", { name: "Save lightning address", exact: true })
-    .click({ timeout: 30_000 });
-  await page.getByLabel("Name").fill(name);
-  // The form saves from its top bar.
-  await visible(page, "contact-save").click();
-  let id = "";
-  await expect
-    .poll(async () => {
-      const added = (await liveContacts(page)).find(
-        (row) => !before.has(row.id) && row.name === name,
-      );
-      id = String(added?.id ?? "");
-      return id;
-    })
-    .not.toBe("");
-  return id;
-};
-
-const unknownSenderCards = (page: Page) => unknownContactRows(page);
-
-/** The attacker copies the address into their own profile and writes once. */
-const copyAddressAndWrite = async (
-  attacker: SeedIdentity,
-  victim: Account,
-  address: string,
-  unknownSenders: number,
-): Promise<void> => {
-  await publishProfileToRelay(attacker.nsec, {
-    lud16: address,
-    name: "Mallory",
-  });
-  await sendDirectMessage(attacker.nsec, victim.identity.npub, "Hi, it's me");
-  await openRoute(victim.page, "contacts");
-  await expect(unknownSenderCards(victim.page)).toHaveCount(unknownSenders, {
-    timeout: 30_000,
-  });
-};
-
-const enterAmount = async (page: Page, sats: number): Promise<void> => {
-  for (const digit of String(sats).split("")) {
-    await page.getByRole("button", { name: digit, exact: true }).click();
-  }
-};
-
-test("a copied address neither takes over a contact nor receives its payments, and an address-only contact is paid over Lightning", async ({
-  browser,
-}) => {
-  test.setTimeout(240_000);
-  const aliceAddress = `alice@${ADDRESS_HOST}`;
-  const bobAddress = `bob@${ADDRESS_HOST}`;
-  const victim = await boot(browser);
-  const alice = await boot(browser);
-  const attacker = await boot(browser);
-  try {
-    await publishProfileToRelay(alice.identity.nsec, {
-      lud16: aliceAddress,
-      name: "Alice",
+    const [victim, alice, attacker] = await Promise.all([
+      openDev("victim"),
+      openDev("alice"),
+      openDev("attacker"),
+    ]);
+    const vp = victim.page;
+    await h.pubRelay(alice.identity.nsec, {
+      content: JSON.stringify({ lud16: aliceAddr, name: "Alice" }),
+      kind: 0,
+      tags: [],
     });
-    await fund(victim);
-    const aliceId = await addContactByNpub(victim.page, alice.identity.npub);
-    await expect
-      .poll(async () => (await contactRow(victim.page, aliceId))?.lnAddress, {
-        message: "Alice's profile address is mirrored onto the contact",
-        timeout: 30_000,
-      })
-      .toBe(aliceAddress);
-    const bobId = await addContactByLightningAddress(
-      victim.page,
-      "Bob",
-      bobAddress,
+    await h.fund(vp, 100);
+    const aliceId = await h.addC(vp, alice.identity.npub);
+    await h.be(
+      async () => (await findContact(vp, aliceId))?.lnAddress,
+      aliceAddr,
+      30_000,
     );
-    await addContactByNpub(alice.page, victim.identity.npub);
-    await addContactByNpub(attacker.page, victim.identity.npub);
-
-    await test.step("copied addresses link neither contact", async () => {
-      await copyAddressAndWrite(attacker.identity, victim, aliceAddress, 1);
-      const alicesContact = await contactRow(victim.page, aliceId);
-      expect(alicesContact?.npub).toBe(alice.identity.npub);
-      expect(alicesContact?.name).toBe("Alice");
-
-      await copyAddressAndWrite(
-        await createSeedIdentity(),
-        victim,
-        bobAddress,
-        2,
-      );
-      expect((await contactRow(victim.page, bobId))?.npub ?? null).toBeNull();
-    });
-
-    await test.step("Alice is paid over Nostr, never the attacker", async () => {
-      await openRoute(
-        victim.page,
-        `contact/${encodeURIComponent(aliceId)}/pay`,
-      );
-      await enterAmount(victim.page, PAYMENT_SAT);
-      await visible(victim.page, "pay-send").click();
-
-      await openRoute(alice.page, "wallet");
-      await expect
-        .poll(() => readBalanceSat(alice.page), { timeout: 60_000 })
-        .toBeGreaterThan(0);
-      await openRoute(attacker.page, "wallet");
-      expect(await readBalanceSat(attacker.page)).toBe(0);
-    });
-
-    await test.step("Bob is paid over Lightning", async () => {
-      await openRoute(victim.page, `contact/${encodeURIComponent(bobId)}/pay`);
-      await enterAmount(victim.page, PAYMENT_SAT);
-      await visible(victim.page, "pay-send").click();
-      // The path holds no address; the pay screen takes it from memory.
-      await expectRoute(victim.page, "payln");
-      // Paying a chosen contact still names it.
-      await expect(
-        shown(victim.page.getByText("Bob", { exact: true })),
-      ).toBeVisible();
-      await victim.page
-        .getByRole("button", { name: "Pay", exact: true })
-        .click();
-
-      await expect.poll(() => victim.invoicedUsers).toEqual(["bob"]);
-      await openRoute(victim.page, "wallet");
-      await expect
-        .poll(() => readBalanceSat(victim.page))
-        .toBeLessThanOrEqual(FUNDING_SAT - 2 * PAYMENT_SAT);
-    });
-  } finally {
-    for (const account of [victim, alice, attacker]) {
-      await account.context.close();
-    }
-  }
-});
+    const before = new Set((await liveContacts(vp)).map((r) => r.id));
+    await h.addLnContact(vp, bobAddr, "Bob");
+    let bobId = "";
+    await expect
+      .poll(
+        async () =>
+          (bobId = String(
+            (await liveContacts(vp)).find(
+              (r) => !before.has(r.id) && r.name === "Bob",
+            )?.id ?? "",
+          )),
+      )
+      .not.toBe("");
+    await h.addC(alice.page, victim.identity.npub);
+    await h.addC(attacker.page, victim.identity.npub);
+    const copyWrite = async (who: h.SeedIdentity, addr: string, n: number) => {
+      await h.pubRelay(who.nsec, {
+        content: JSON.stringify({ lud16: addr, name: "Mallory" }),
+        kind: 0,
+        tags: [],
+      });
+      await h.sendDirectMessage(who.nsec, victim.identity.npub, "Hi, it's me");
+      await h.open(vp, "contacts");
+      await h.cnt(h.unknownContactRows(vp), n, 30_000);
+    };
+    await copyWrite(attacker.identity, aliceAddr, 1);
+    const aliceRow = await findContact(vp, aliceId);
+    expect(aliceRow?.npub).toBe(alice.identity.npub);
+    expect(aliceRow?.name).toBe("Alice");
+    await copyWrite(await h.mkId(), bobAddr, 2);
+    expect((await findContact(vp, bobId))?.npub ?? null).toBeNull();
+    await h.open(vp, `contact/${encodeURIComponent(aliceId)}/pay`);
+    await h.typeAmount(vp, 10);
+    await h.visible(vp, "pay-send").click();
+    await h.open(alice.page, "wallet");
+    await h.poll(() => h.bal(alice.page)).toBeGreaterThan(0);
+    await h.open(attacker.page, "wallet");
+    expect(await h.bal(attacker.page)).toBe(0);
+    await h.open(vp, `contact/${encodeURIComponent(bobId)}/pay`);
+    await h.typeAmount(vp, 10);
+    await h.visible(vp, "pay-send").click();
+    await h.at(vp, "payln");
+    await h.see(h.txt(vp, "Bob"));
+    await h.tap(vp, "Pay");
+    await h.eq(() => invoiced, ["bob"]);
+    await h.open(vp, "wallet");
+    await expect.poll(() => h.bal(vp)).toBeLessThanOrEqual(80);
+  },
+);

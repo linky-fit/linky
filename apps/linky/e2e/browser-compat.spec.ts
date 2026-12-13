@@ -1,53 +1,35 @@
 import { expect, test, type Page } from "@playwright/test";
 import { isDeepStrictEqual } from "node:util";
-import { setBaseStorage, MOBILE_VIEWPORT } from "./helpers/appState";
-import { addContactByNpub, savedContactRows } from "./helpers/contacts";
-import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
-import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
+import * as h from "./helpers";
 
-const removeNewBuiltins = () => {
-  Reflect.deleteProperty(Array, "fromAsync");
-  Reflect.deleteProperty(Array.prototype, "toReversed");
-  Reflect.deleteProperty(Array.prototype, "toSorted");
-  Reflect.deleteProperty(Array.prototype, "toSpliced");
-  Reflect.deleteProperty(Promise, "withResolvers");
-  Reflect.deleteProperty(Set.prototype, "difference");
-  Reflect.deleteProperty(String.prototype, "isWellFormed");
-};
-
-test.use({ serviceWorkers: "block", viewport: MOBILE_VIEWPORT });
-
-/** Everything the origin stores, OPFS files by content, read from a blank page that runs none of the app. */
-const storedData = async (page: Page) => {
-  await page.goto("/storage-probe");
-  return page.evaluate(async () => {
-    const digest = async (file: Blob) =>
+test.use({ serviceWorkers: "block", viewport: h.MOBILE_VIEWPORT });
+const storedData = async (p: Page) => {
+  await p.goto("/storage-probe");
+  return p.evaluate(async () => {
+    const digest = async (f: Blob) =>
       Array.from(
         new Uint8Array(
-          await crypto.subtle.digest("SHA-256", await file.arrayBuffer()),
+          await crypto.subtle.digest("SHA-256", await f.arrayBuffer()),
         ),
-        (byte) => byte.toString(16).padStart(2, "0"),
+        (b) => b.toString(16).padStart(2, "0"),
       ).join("");
     const files: Record<string, string> = {};
-    const walk = async (directory: FileSystemDirectoryHandle, path: string) => {
+    const walk = async (dir: FileSystemDirectoryHandle, pre: string) => {
       // @ts-expect-error OPFS FileSystemDirectoryHandle.values() is not in TS's DOM lib yet
-      for await (const handle of directory.values()) {
-        const name = `${path}/${handle.name}`;
-        if (handle.kind === "directory") await walk(handle, name);
-        else files[name] = await digest(await handle.getFile());
+      for await (const e of dir.values()) {
+        const n = `${pre}/${e.name}`;
+        if (e.kind === "directory") await walk(e, n);
+        else files[n] = await digest(await e.getFile());
       }
     };
     await walk(await navigator.storage.getDirectory(), "");
     return {
       files,
       localStorage: Object.fromEntries(
-        Object.keys(localStorage).map((key) => [
-          key,
-          localStorage.getItem(key),
-        ]),
+        Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)]),
       ),
       indexedDb: (await indexedDB.databases())
-        .map(({ name, version }) => `${name}@${version}`)
+        .map((d) => `${d.name}@${d.version}`)
         .sort(),
       caches: await caches.keys(),
       serviceWorkers: (await navigator.serviceWorker.getRegistrations()).length,
@@ -57,79 +39,57 @@ const storedData = async (page: Page) => {
 
 test("an old browser opens the Expo build on the update message, shows the recovery seed on a tap, and its data stays for the updated one", async ({
   context,
-  page,
+  page: p,
 }) => {
-  await context.route("**/storage-probe", (route) =>
-    route.fulfill({ contentType: "text/html", body: "<!doctype html>" }),
+  await context.route("**/storage-probe", (rt) =>
+    rt.fulfill({ contentType: "text/html", body: "<!doctype html>" }),
   );
-  await stubFiatRates(page);
-  await stubThirdPartyAssets(page);
-  await setBaseStorage(page);
-  const identity = await createSeedIdentity();
-  await setSeedLoginStorage(page, identity);
-  await page.goto("/#wallet");
-  await expect(page.getByLabel("Available balance")).toBeVisible();
-  await addContactByNpub(page, (await createSeedIdentity()).npub);
-  await page.close();
-
+  const id = await h.mkId();
+  await h.prep(p, id);
+  await h.go(p, "wallet");
+  await h.see(p.getByLabel("Available balance"));
+  await h.addC(p, (await h.mkId()).npub);
+  await p.close();
   const probe = await context.newPage();
-  // The closed page's database worker may still be finishing its writes.
   let stored = await storedData(probe);
-  await expect
-    .poll(async () => {
-      const previous = stored;
-      stored = await storedData(probe);
-      return isDeepStrictEqual(stored, previous);
-    })
-    .toBe(true);
-
-  const opensOnUpdateMessage = async (
-    label: string,
-    prepare: (page: Page) => Promise<void>,
-  ) => {
-    const old = await context.newPage();
-    const requests: string[] = [];
-    old.on("request", (request) =>
-      requests.push(new URL(request.url()).pathname),
-    );
-    await prepare(old);
-    await old.goto("/#wallet");
-    await expect(
-      old.getByRole("heading", { name: "Update your browser" }),
-      label,
-    ).toBeVisible();
-    await expect(
-      old.getByRole("heading", { name: "The app failed to start" }),
-    ).toHaveCount(0);
-    await expect(old.getByText(identity.share)).toHaveCount(0);
-    await old.getByRole("button", { name: "Show recovery seed" }).click();
-    await expect(old.locator("#linky-account-secret")).toHaveText(
-      identity.share,
-    );
-    await old.close();
-    expect(await storedData(probe), label).toEqual(stored);
-    return requests;
-  };
-
-  const withoutBuiltins = await opensOnUpdateMessage(
-    "built-ins removed",
-    (old) => old.addInitScript(removeNewBuiltins),
-  );
-  // The page itself and its static boot screen's logo; no bundle.
-  expect(
-    withoutBuiltins.filter(
-      (path) =>
-        ![
-          "/",
-          "/icon.svg",
-          "/icon-animated.svg",
-          "/manifest.webmanifest",
-        ].includes(path),
-    ),
-  ).toEqual([]);
+  await h.be(async () => {
+    const prev = stored;
+    stored = await storedData(probe);
+    return isDeepStrictEqual(stored, prev);
+  }, true);
+  const old = await context.newPage();
+  const reqs: string[] = [];
+  old.on("request", (r) => reqs.push(new URL(r.url()).pathname));
+  await old.addInitScript(() => {
+    for (const [obj, prop] of [
+      [Array, "fromAsync"],
+      [Array.prototype, "toReversed"],
+      [Array.prototype, "toSorted"],
+      [Array.prototype, "toSpliced"],
+      [Promise, "withResolvers"],
+      [Set.prototype, "difference"],
+      [String.prototype, "isWellFormed"],
+    ] as const)
+      Reflect.deleteProperty(obj, prop);
+  });
+  await h.go(old, "wallet");
+  await h.see(h.hdg(old, "Update your browser"));
+  await h.cnt(h.hdg(old, "The app failed to start"), 0);
+  await h.cnt(old.getByText(id.share), 0);
+  await old.getByRole("button", { name: "Show recovery seed" }).click();
+  await h.teq(old.locator("#linky-account-secret"), id.share);
+  await old.close();
+  expect(await storedData(probe)).toEqual(stored);
+  const allowed = [
+    "/",
+    "/icon.svg",
+    "/icon-animated.svg",
+    "/manifest.webmanifest",
+  ];
+  expect(reqs.filter((x) => !allowed.includes(x))).toEqual([]);
   const updated = await context.newPage();
-  await stubFiatRates(updated);
-  await stubThirdPartyAssets(updated);
-  await updated.goto("/#contacts");
-  await expect(savedContactRows(updated)).toHaveCount(1);
+  await h.stubFiatRates(updated);
+  await h.stubThirdPartyAssets(updated);
+  await h.go(updated, "contacts");
+  await h.cnt(h.savedContactRows(updated), 1);
 });

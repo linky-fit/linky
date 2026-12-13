@@ -1,196 +1,126 @@
+import assert from "node:assert/strict";
 import { Effect, Result } from "effect";
-import {
-  Bip39Seed,
-  Receive,
-  ReceiveDraft,
-  Tokens,
-  planSendMint,
-  runLinkshu,
-} from "@linky-fit/linkshu";
+import * as linkshu from "@linky-fit/linkshu";
 import { getLightningAddressRequestUrl } from "@linky-fit/linkshu/lightning-address";
-import {
-  NostrSecretKey,
-  derivePubkey,
-  encodeNpub,
-  decodeNpub,
-  linkauthAudience,
-  parseNostrConnectUri,
-} from "@linky-fit/linkstr";
-import {
-  authTemplate,
-  createNonce,
-  normalizeAudience,
-} from "@linky-fit/linkauth";
-import {
-  connectNip46,
-  linkauthLinks,
-  readCallback,
-} from "@linky-fit/linkauth/client";
-import type { LinkauthRelayPool } from "@linky-fit/linkauth/client";
-import {
-  domainDocument,
-  publicKeyOf,
-  receiveLinkauth,
-  verifyLinkauth,
-} from "@linky-fit/linkauth/server";
-import {
-  buildCallbackUrl,
-  isCanonicalAuthTemplate,
-  resolveLinkauthLink,
-  wrapAssertion,
-} from "@linky-fit/linkauth/signer";
+import * as linkstr from "@linky-fit/linkstr";
+import * as auth from "@linky-fit/linkauth";
+import * as client from "@linky-fit/linkauth/client";
+import * as server from "@linky-fit/linkauth/server";
+import * as signer from "@linky-fit/linkauth/signer";
 import { finalizeEvent, generateSecretKey } from "nostr-tools/pure";
 
-const AUDIENCE = "https://shop.example";
-const idlePool: LinkauthRelayPool = {
-  subscribeMany: () => ({ close: () => undefined }),
-  publish: () => [],
-};
+const AUD = "https://shop.example";
+const RELAYS = ["wss://relay.example"];
 
-/** A login across all entry points: client links, signer, callback, Nostr delivery, server. */
 async function checkLinkauth() {
-  const nonce = createNonce();
-  const receiverKey = generateSecretKey();
-  const document = domainDocument({
-    audience: AUDIENCE,
+  const [nonce, rxKey, key] = [
+    auth.createNonce(),
+    generateSecretKey(),
+    generateSecretKey(),
+  ];
+  const cb = `${AUD}/login/done`;
+  const doc = server.domainDocument({
+    audience: AUD,
     name: "Shop",
-    pubkey: publicKeyOf(receiverKey),
-    relays: ["wss://relay.example"],
-    callbacks: [`${AUDIENCE}/login/done`],
+    pubkey: server.publicKeyOf(rxKey),
+    relays: RELAYS,
+    callbacks: [cb],
   });
-  const fetchDocument = () =>
-    Promise.resolve(new Response(JSON.stringify(document)));
-  const links = linkauthLinks({
-    audience: AUDIENCE,
-    nonce,
-    callbackUrl: `${AUDIENCE}/login/done`,
-  });
+  const fetch = () => Promise.resolve(new Response(JSON.stringify(doc)));
+  const links = client.linkauthLinks({ audience: AUD, nonce, callbackUrl: cb });
+  const now = Math.floor(Date.now() / 1000);
 
-  const key = generateSecretKey();
-  const sameDevice = await resolveLinkauthLink(links.openUrl, {
-    fetch: fetchDocument,
-  });
-  if (!sameDevice.ok || sameDevice.login.delivery.kind !== "callback") {
-    throw new Error("Signer did not resolve the client's same-device link");
-  }
+  const same = await signer.resolveLinkauthLink(links.openUrl, { fetch });
+  assert(same.ok && same.login.delivery.kind === "callback");
   const signed = finalizeEvent(
-    { ...sameDevice.login.template, created_at: Math.floor(Date.now() / 1000) },
+    { ...same.login.template, created_at: now },
     key,
   );
-  const returned = readCallback(
-    buildCallbackUrl(sameDevice.login.delivery.url, signed),
+  const ret = client.readCallback(
+    signer.buildCallbackUrl(same.login.delivery.url, signed),
   );
-  if (returned === null || !("assertion" in returned)) {
-    throw new Error("Callback did not carry the assertion");
-  }
-  const verified = verifyLinkauth(returned.assertion, {
-    audience: AUDIENCE,
-    nonce,
-  });
-  if (!verified.ok || verified.pubkey !== signed.pubkey) {
-    throw new Error("Server did not accept the signed login");
-  }
+  assert(ret !== null && "assertion" in ret);
+  const ver = server.verifyLinkauth(ret.assertion, { audience: AUD, nonce });
+  assert(ver.ok && ver.pubkey === signed.pubkey);
 
-  const crossDevice = await resolveLinkauthLink(links.qrUrl, {
-    fetch: fetchDocument,
-  });
-  if (!crossDevice.ok || crossDevice.login.delivery.kind !== "nostr") {
-    throw new Error("Signer did not resolve the client's QR link");
-  }
-  const wrap = wrapAssertion(signed, crossDevice.login.delivery.pubkey);
-  const received = await receiveLinkauth({
-    secretKey: receiverKey,
-    relays: crossDevice.login.delivery.relays,
-    audience: AUDIENCE,
+  const cross = await signer.resolveLinkauthLink(links.qrUrl, { fetch });
+  assert(cross.ok && cross.login.delivery.kind === "nostr");
+  const wrap = signer.wrapAssertion(signed, cross.login.delivery.pubkey);
+  const rx = await server.receiveLinkauth({
+    secretKey: rxKey,
+    relays: cross.login.delivery.relays,
+    audience: AUD,
     nonce,
     pool: { querySync: () => Promise.resolve([wrap]) },
   });
-  if (!received.ok || received.pubkey !== signed.pubkey) {
-    throw new Error("Server did not receive the Nostr delivery");
-  }
+  assert(rx.ok && rx.pubkey === signed.pubkey);
 
   const nip98 = finalizeEvent(
     {
       kind: 27235,
       tags: [["u", "https://npub.linky.fit/api"]],
       content: "",
-      created_at: Math.floor(Date.now() / 1000),
+      created_at: now,
     },
     key,
   );
-  const refused = verifyLinkauth(nip98, { audience: AUDIENCE, nonce });
-  if (refused.ok || refused.reason !== "wrong-kind") {
-    throw new Error("A NIP-98 event passed as a login");
-  }
+  const ref = server.verifyLinkauth(nip98, { audience: AUD, nonce });
+  assert(!ref.ok && ref.reason === "wrong-kind");
 
-  const nip46 = connectNip46({
-    audience: AUDIENCE,
+  const pool: client.LinkauthRelayPool = {
+    subscribeMany: () => ({ close: () => undefined }),
+    publish: () => [],
+  };
+  const nip46 = client.connectNip46({
+    audience: AUD,
     nonce,
     name: "Shop",
-    relays: ["wss://relay.example"],
-    pool: idlePool,
+    relays: RELAYS,
+    pool,
   });
-  const link = parseNostrConnectUri(nip46.uri);
-  if (link === null || linkauthAudience(link) !== AUDIENCE) {
-    throw new Error("The relay channel link does not bind the audience");
-  }
-  const template = authTemplate({ audience: AUDIENCE, nonce });
-  if (
-    normalizeAudience(`${AUDIENCE}/path`) !== AUDIENCE ||
-    !isCanonicalAuthTemplate(template, AUDIENCE)
-  ) {
-    throw new Error("Shared audience helpers disagree");
-  }
-
-  nip46.cancel();
-  const ended = await nip46.assertion.then(
-    () => null,
-    (error: unknown) => error,
+  const link = linkstr.parseNostrConnectUri(nip46.uri);
+  assert(link !== null && linkstr.linkauthAudience(link) === AUD);
+  assert.equal(auth.normalizeAudience(`${AUD}/path`), AUD);
+  assert(
+    signer.isCanonicalAuthTemplate(
+      auth.authTemplate({ audience: AUD, nonce }),
+      AUD,
+    ),
   );
-  if (!(ended instanceof Error) || ended.name !== "LinkauthError") {
-    throw new Error("Cancelling did not end the relay channel");
-  }
+  nip46.cancel();
+  const err = await nip46.assertion.then(
+    () => null,
+    (e: unknown) => e,
+  );
+  assert(err instanceof Error && err.name === "LinkauthError");
 }
 
 export async function checkConsumer() {
-  const bip39Seed = Bip39Seed.make(crypto.getRandomValues(new Uint8Array(64)));
-  await runLinkshu(
+  const bip39Seed = linkshu.Bip39Seed.make(
+    crypto.getRandomValues(new Uint8Array(64)),
+  );
+  await linkshu.runLinkshu(
     { bip39Seed },
     Effect.gen(function* () {
-      const tokens = yield* Tokens;
-      const balances = yield* tokens.balances;
-      if (balances.total !== 0) throw new Error("Fresh wallet has a balance");
-      const noMint: ReturnType<typeof planSendMint> = null;
-      if (planSendMint({ balances: [], amount: 1 }) !== noMint)
-        throw new Error("An empty wallet cannot fund a send");
-      const receive = yield* Receive;
-      const result = yield* Effect.result(
-        receive.receive(new ReceiveDraft({ text: "not a cashu token" })),
+      assert.equal((yield* (yield* linkshu.Tokens).balances).total, 0);
+      const noMint: ReturnType<typeof linkshu.planSendMint> = null;
+      assert.equal(linkshu.planSendMint({ balances: [], amount: 1 }), noMint);
+      const r = yield* Effect.result(
+        (yield* linkshu.Receive).receive(
+          new linkshu.ReceiveDraft({ text: "bad" }),
+        ),
       );
-      if (
-        !Result.isFailure(result) ||
-        result.failure._tag !== "TokenParseFailed"
-      ) {
-        throw new Error("Invalid token did not return the public typed error");
-      }
+      assert(Result.isFailure(r) && r.failure._tag === "TokenParseFailed");
     }),
   );
-  if (
-    getLightningAddressRequestUrl("Dave@example.com") !==
-    "https://example.com/.well-known/lnurlp/dave"
-  ) {
-    throw new Error("Lightning address entry point failed");
-  }
-
-  const secret = NostrSecretKey.make(
-    crypto.getRandomValues(new Uint8Array(32)),
+  assert.equal(
+    getLightningAddressRequestUrl("Dave@example.com"),
+    "https://example.com/.well-known/lnurlp/dave",
   );
-  const pubkey = derivePubkey(secret);
-  if (decodeNpub(encodeNpub(pubkey)) !== pubkey) {
-    throw new Error("Nostr identity codec roundtrip failed");
-  }
+  const pk = linkstr.derivePubkey(
+    linkstr.NostrSecretKey.make(crypto.getRandomValues(new Uint8Array(32))),
+  );
+  assert.equal(linkstr.decodeNpub(linkstr.encodeNpub(pk)), pk);
   await checkLinkauth();
-  console.log(
-    "Packed packages: wallet, typed errors, Lightning subpath, Nostr keys and linkauth passed",
-  );
+  console.log("Packed packages passed");
 }

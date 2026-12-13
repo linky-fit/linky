@@ -1,94 +1,49 @@
-import { expect, test, type Page } from "@playwright/test";
-import { readBalanceSat, setBaseStorage } from "./helpers/appState";
-import { addContactByNpub } from "./helpers/contacts";
-import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
-import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
-import { stubFiatRates } from "./helpers/network";
-import { openRoute, routeOf } from "./helpers/routes";
-import { shown } from "./helpers/targets";
-import { topUp } from "./helpers/wallet";
-import { visible } from "./helpers/expoAccounts";
+import { expect, type Page } from "@playwright/test";
+import * as h from "./helpers";
 
-const expectBalance = async (page: Page, balance: number): Promise<void> => {
-  const chat = routeOf(page);
-  await openRoute(page, "wallet");
-  await expect.poll(() => readBalanceSat(page)).toBe(balance);
-  // The chat's path is already salted, so it loads as it is.
-  await page.goto(`/${chat}`);
+const paidCards = (p: Page) =>
+  h.shown(
+    p.locator('[data-testid="chat-payment-request-card"][data-status="paid"]'),
+  );
+const checkBalReturn = async (p: Page, bal: number) => {
+  const chat = h.routeOf(p);
+  await h.open(p, "wallet");
+  await h.eqBal(p, bal);
+  await p.goto(`/${chat}`);
 };
 
-test("an incoming 2-sat chat request is paid and both sides see it paid", async ({
-  browser,
-}, testInfo) => {
-  const accounts = [];
-  for (const label of ["payer", "requester"]) {
-    const context = await browser.newContext({
-      baseURL: testInfo.project.use.baseURL,
-      viewport: { width: 390, height: 844 },
+h.test(
+  "an incoming 2-sat chat request is paid and both sides see it paid",
+  async ({ bootAccount: boot }) => {
+    const [payer, req] = await h.pair(boot, "payer", "requester", {
+      serviceWorkers: "allow",
+      assets: false,
+      swReady: true,
     });
-    const page = await context.newPage();
-    const errors = watchAppErrors(page, label);
-    const identity = await createSeedIdentity();
-    await setBaseStorage(page);
-    await setSeedLoginStorage(page, identity);
-    await stubFiatRates(page);
-    await page.goto("/#wallet");
-    await expect(page.getByLabel("Available balance")).toBeVisible();
-    await page.evaluate(async () => {
-      await navigator.serviceWorker.ready;
-    });
-    accounts.push({ context, page, identity, errors });
-  }
-  const [payer, requester] = accounts;
-  const paidCards = (page: Page) =>
-    shown(
-      page.locator(
-        '[data-testid="chat-payment-request-card"][data-status="paid"]',
-      ),
+    await h.open(payer.page, "wallet");
+    await h.fund(payer.page, 50);
+    await h.open(
+      payer.page,
+      `chat/${await h.savedContactId(payer.page, req.identity.npub)}`,
     );
-  try {
-    await topUp(payer.page, 50);
-    await expect.poll(() => readBalanceSat(payer.page)).toBe(50);
-    await addContactByNpub(payer.page, requester.identity.npub);
-    await addContactByNpub(requester.page, payer.identity.npub);
-
-    await test.step("the requester asks for 2 sat and the payer pays", async () => {
-      await visible(requester.page, "chat-request").click();
-      await shown(
-        requester.page.getByRole("button", { name: "Clear form", exact: true }),
-      ).click();
-      await shown(
-        requester.page.getByRole("button", { name: "2", exact: true }),
-      ).click();
-      // The request screen sends from the same button as a payment.
-      await visible(requester.page, "pay-send").click();
-      await expect
-        .poll(() => routeOf(requester.page))
-        .toMatch(/^chat\/[0-9a-f]{16}$/);
-      const incoming = shown(
-        payer.page.getByTestId("chat-payment-request-card"),
-      );
-      await expect(incoming).toHaveCount(1);
-      await expect(incoming).toContainText(/2\s*sat/);
-      await incoming.getByRole("button", { name: "Pay", exact: true }).click();
-      await expect(paidCards(payer.page)).toHaveCount(1);
-      await expect(paidCards(requester.page)).toHaveCount(1);
-      // Paid renders before the send finishes and navigates back to chat.
-      await expect(visible(payer.page, "chat-pay")).toBeEnabled();
-      // The dev mint takes one sat per swap; NUT-18 has the payer cover the requester's too, so it nets 2.
-      await expectBalance(payer.page, 46);
-      await expectBalance(requester.page, 2);
-      await expect(payer.page.getByText(/Payment failed:/)).toHaveCount(0);
-      await expect(requester.page.getByText(/Payment failed:/)).toHaveCount(0);
-    });
-
-    for (const account of accounts) {
-      await account.page.reload();
-      await expect(paidCards(account.page)).toHaveCount(1);
-      account.errors.assertClean();
-      await expectNoBootErrorPanel(account.page, "chat request payment");
+    await h.visible(req.page, "chat-request").click();
+    await h.tap(req.page, "Clear form");
+    await h.tap(req.page, "2");
+    await h.visible(req.page, "pay-send").click();
+    await h.routeMatch(req.page, /^chat\/[0-9a-f]{16}$/);
+    const inc = h.tid(payer.page, "chat-payment-request-card");
+    await h.cnt(inc, 1);
+    await h.has(inc, /2\s*sat/);
+    await inc.getByRole("button", { name: "Pay", exact: true }).click();
+    await h.cnt(paidCards(payer.page), 1);
+    await h.cnt(paidCards(req.page), 1);
+    await expect(h.visible(payer.page, "chat-pay")).toBeEnabled();
+    await checkBalReturn(payer.page, 46);
+    await checkBalReturn(req.page, 2);
+    for (const d of [payer, req]) {
+      await h.cnt(d.page.getByText(/Payment failed:/), 0);
+      await d.page.reload();
+      await h.cnt(paidCards(d.page), 1);
     }
-  } finally {
-    for (const account of accounts) await account.context.close();
-  }
-});
+  },
+);

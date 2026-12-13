@@ -7,44 +7,31 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach } from "vitest";
 
 const roots: Root[] = [];
-
-/** Unmounts every rendered screen, as leaving it does. */
 export const unmountAll = () =>
-  act(async () => roots.splice(0).forEach((root) => root.unmount()));
-
+  act(async () => roots.splice(0).forEach((r) => r.unmount()));
 afterEach(async () => {
   await unmountAll();
   document.body.innerHTML = "";
 });
-
-/**
- * Renders a screen inside the provider and a signed-in test registry; returns
- * the container. `strict` wraps the root in Strict Mode, which mounts,
- * unmounts and mounts again as a development build does.
- */
 export const render = async (
-  element: ReactElement,
-  registry: AtomRegistry.AtomRegistry = makeTestAppRegistry(),
+  el: ReactElement,
+  reg: AtomRegistry.AtomRegistry = makeTestAppRegistry(),
   { strict = false }: { readonly strict?: boolean } = {},
 ) => {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   roots.push(root);
   const tree = (
-    <RegistryContext.Provider value={registry}>
+    <RegistryContext.Provider value={reg}>
       <UIProvider mode="light">
-        <Suspense fallback={null}>{element}</Suspense>
+        <Suspense fallback={null}>{el}</Suspense>
       </UIProvider>
     </RegistryContext.Provider>
   );
-  await act(async () => {
-    root.render(strict ? <StrictMode>{tree}</StrictMode> : tree);
-  });
+  await act(async () =>
+    root.render(strict ? <StrictMode>{tree}</StrictMode> : tree),
+  );
   return container;
 };
-
-/** Lets effects and async work settle. */
 export const settle = () =>
-  act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
+  act(async () => void (await new Promise((r) => setTimeout(r, 0))));

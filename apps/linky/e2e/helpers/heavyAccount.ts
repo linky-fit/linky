@@ -1,190 +1,124 @@
-import { OutputData, type Proof } from "@cashu/cashu-ts";
+import { OutputData } from "@cashu/cashu-ts";
 import type { MintUrl } from "@linky-fit/linkshu";
 import { cashuProofIdFor } from "@linky-fit/linksync";
 import type { Page } from "@playwright/test";
-import { Schema } from "effect";
+import { Schema as S } from "effect";
 import {
   DEFAULT_HEAVY_ACCOUNT,
   scaleAccountHistory,
   type AccountHistory,
   type AccountHistoryCounts,
-  type SeededAccountSummary,
 } from "@linky-fit/linky-core/e2e/seedAccountHistory";
 import { loadMintWallet } from "../../../../packages/linkshu/tests/integration/helpers";
 
-const KeysetsResponse = Schema.Struct({
-  keysets: Schema.Array(
-    Schema.Struct({
-      id: Schema.String,
-      unit: Schema.optional(Schema.String),
-      active: Schema.optional(Schema.Boolean),
+const Keysets = S.Struct({
+  keysets: S.Array(
+    S.Struct({
+      id: S.String,
+      unit: S.optional(S.String),
+      active: S.optional(S.Boolean),
     }),
   ),
 });
-
-const InspectorRow = Schema.Struct({
-  at: Schema.Number,
-  channel: Schema.String,
-  tag: Schema.String,
-  payload: Schema.Unknown,
+const RowS = S.Struct({
+  at: S.Number,
+  channel: S.String,
+  tag: S.String,
+  payload: S.Unknown,
 });
-export type InspectorRow = typeof InspectorRow.Type;
+const SlowW = S.Struct({
+  tables: S.Array(S.String),
+  rows: S.Number,
+  durationMs: S.Number,
+});
+export type InspectorRow = typeof RowS.Type;
+export type SlowWriteEvent = { readonly at: number } & typeof SlowW.Type;
+export type ProofFixture = Awaited<ReturnType<typeof mintProofs>>[number];
 
-/** The page's inspector rows of one channel and tag recorded at or after `sinceMs`. */
 export const inspectorRowsSince = async (
-  page: Page,
-  { channel, tag }: { readonly channel: string; readonly tag: string },
+  p: Page,
+  f: { readonly channel: string; readonly tag: string },
   sinceMs = 0,
-): Promise<ReadonlyArray<InspectorRow>> => {
-  const raw = await page.evaluate(
-    (filter) => {
-      if (!window.__linkyE2E) throw new Error("test hooks missing");
-      return window.__linkyE2E.inspectorRows(filter);
-    },
-    { channel, tag },
-  );
-  return Schema.decodeUnknownSync(Schema.Array(InspectorRow))(raw).filter(
-    (row) => row.at >= sinceMs,
-  );
-};
-
-export interface SlowWriteEvent {
-  readonly at: number;
-  readonly tables: ReadonlyArray<string>;
-  readonly rows: number;
-  readonly durationMs: number;
-}
-
-const SlowWritePayload = Schema.Struct({
-  tables: Schema.Array(Schema.String),
-  rows: Schema.Number,
-  durationMs: Schema.Number,
-});
-
-/** `evolu.sync WriteSlow` inspector events recorded at or after `sinceMs`. */
-export const readSlowWritesSince = async (
-  page: Page,
-  sinceMs: number,
-): Promise<ReadonlyArray<SlowWriteEvent>> =>
+) =>
+  S.decodeUnknownSync(S.Array(RowS))(
+    await p.evaluate((x) => window.__linkyE2E!.inspectorRows(x), f),
+  ).filter((r) => r.at >= sinceMs);
+export const readSlowWritesSince = async (p: Page, sinceMs: number) =>
   (
     await inspectorRowsSince(
-      page,
+      p,
       { channel: "evolu.sync", tag: "WriteSlow" },
       sinceMs,
     )
-  ).map((row) => ({
-    at: row.at,
-    ...Schema.decodeUnknownSync(SlowWritePayload)(row.payload),
+  ).map((r) => ({
+    at: r.at,
+    ...S.decodeUnknownSync(SlowW)(r.payload),
   }));
-
-/** Counts of the stall signals since `sinceMs`: JS thread stalls and slow Evolu reads. */
-export const readStallsSince = async (page: Page, sinceMs: number) => {
-  const [jsStalls, slowReads] = await Promise.all([
-    inspectorRowsSince(
-      page,
-      { channel: "app.log", tag: "perf.jsStall" },
-      sinceMs,
-    ),
-    inspectorRowsSince(
-      page,
-      { channel: "evolu.sync", tag: "ReadSlow" },
-      sinceMs,
-    ),
+export const readStallsSince = async (p: Page, sinceMs: number) => {
+  const [js, db] = await Promise.all([
+    inspectorRowsSince(p, { channel: "app.log", tag: "perf.jsStall" }, sinceMs),
+    inspectorRowsSince(p, { channel: "evolu.sync", tag: "ReadSlow" }, sinceMs),
   ]);
-  return { jsStalls: jsStalls.length, slowReads: slowReads.length };
+  return { jsStalls: js.length, slowReads: db.length };
 };
-
-/** Active `sat` keyset id from a mint's NUT-02 `/v1/keysets` endpoint. */
-export const fetchActiveSatKeysetId = async (
-  mintUrl: string,
-): Promise<string> => {
-  const response = await fetch(`${mintUrl}/v1/keysets`);
-  if (!response.ok) {
-    throw new Error(`mint keysets request failed with ${response.status}`);
-  }
-  const { keysets } = Schema.decodeUnknownSync(KeysetsResponse)(
-    await response.json(),
-  );
-  const preferred =
-    keysets.find((ks) => ks.active !== false && ks.unit === "sat") ??
-    keysets.find((ks) => ks.active !== false) ??
+export const fetchActiveSatKeysetId = async (mint: string) => {
+  const res = await fetch(`${mint}/v1/keysets`);
+  if (!res.ok) throw new Error(`keysets failed: ${res.status}`);
+  const { keysets } = S.decodeUnknownSync(Keysets)(await res.json());
+  const ks =
+    keysets.find((k) => k.active !== false && k.unit === "sat") ??
+    keysets.find((k) => k.active !== false) ??
     keysets[0];
-  if (!preferred) throw new Error(`mint ${mintUrl} returned no keysets`);
-  return preferred.id;
+  if (!ks) throw new Error(`no keysets at ${mint}`);
+  return ks.id;
 };
-
-/** A `cashuProof` row without its owner, state and operation. */
-export interface ProofFixture {
-  readonly id: string;
-  readonly mint: string;
-  readonly unit: string;
-  readonly keysetId: string;
-  readonly amount: number;
-  readonly secret: string;
-  readonly c: string;
-  readonly dleq: string | null;
-}
-
-const fixtureOf = (mintUrl: string, proof: Proof): ProofFixture => ({
-  id: cashuProofIdFor(proof.secret),
-  mint: mintUrl,
-  unit: "sat",
-  keysetId: proof.id,
-  amount: proof.amount.toNumber(),
-  secret: proof.secret,
-  c: proof.C,
-  dleq: proof.dleq === undefined ? null : JSON.stringify(proof.dleq),
-});
-
-/** Real proofs of the mint with exactly these amounts. */
 export const mintProofs = async (
-  mintUrl: MintUrl,
+  mint: MintUrl,
   amounts: ReadonlyArray<number>,
-): Promise<ReadonlyArray<ProofFixture>> => {
-  const wallet = await loadMintWallet(mintUrl);
-  const proofs: ProofFixture[] = [];
+) => {
+  const w = await loadMintWallet(mint);
+  const out = [];
   for (let i = 0; i < amounts.length; i += 96) {
     const batch = amounts.slice(i, i + 96);
-    const total = batch.reduce((sum, amount) => sum + amount, 0);
-    const quote = await wallet.createMintQuoteBolt11(total);
+    const total = batch.reduce((s, a) => s + a, 0);
     const data = OutputData.createRandomData(
       total,
-      wallet.keyChain.getKeyset(),
+      w.keyChain.getKeyset(),
       batch,
     );
-    const minted = await wallet.mintProofsBolt11(total, quote, undefined, {
-      type: "custom",
-      data,
-    });
-    proofs.push(...minted.map((proof) => fixtureOf(mintUrl, proof)));
+    const ps = await w.mintProofsBolt11(
+      total,
+      await w.createMintQuoteBolt11(total),
+      undefined,
+      { type: "custom", data },
+    );
+    for (const p of ps)
+      out.push({
+        id: cashuProofIdFor(p.secret),
+        mint: String(mint),
+        unit: "sat",
+        keysetId: p.id,
+        amount: p.amount.toNumber(),
+        secret: p.secret,
+        c: p.C,
+        dleq: p.dleq === undefined ? null : JSON.stringify(p.dleq),
+      });
   }
-  return proofs;
+  return out;
 };
-
-export interface SeedHeavyAccountOptions {
-  readonly mintUrl: string;
-  readonly keysetId?: string;
-  readonly counts?: AccountHistoryCounts;
-  readonly scale?: number;
-}
-
-/** Populates a browser page's Evolu database with a heavy multi-shard history. */
 export const seedHeavyAccount = async (
-  page: Page,
-  {
-    mintUrl,
-    keysetId,
-    counts = DEFAULT_HEAVY_ACCOUNT,
-    scale = 1,
-  }: SeedHeavyAccountOptions,
-): Promise<SeededAccountSummary> => {
+  p: Page,
+  o: {
+    readonly mintUrl: string;
+    readonly keysetId?: string;
+    readonly counts?: AccountHistoryCounts;
+    readonly scale?: number;
+  },
+) => {
   const history: AccountHistory = {
-    mint: mintUrl,
-    keysetId: keysetId ?? (await fetchActiveSatKeysetId(mintUrl)),
-    ...scaleAccountHistory(counts, scale),
+    mint: o.mintUrl,
+    keysetId: o.keysetId ?? (await fetchActiveSatKeysetId(o.mintUrl)),
+    ...scaleAccountHistory(o.counts ?? DEFAULT_HEAVY_ACCOUNT, o.scale ?? 1),
   };
-  return page.evaluate(async (history) => {
-    if (!window.__linkyE2E) throw new Error("test hooks missing");
-    return window.__linkyE2E.seedAccountHistory(history);
-  }, history);
+  return p.evaluate((h) => window.__linkyE2E!.seedAccountHistory(h), history);
 };

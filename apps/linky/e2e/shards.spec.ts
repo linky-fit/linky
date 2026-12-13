@@ -1,352 +1,142 @@
-// Must keep covering: live sync to an open second device with its Evolu row
-// counts, rotation of every scope, the pointer on a second device,
-// copy-on-write of an edited old-shard row, sends and top-ups across a
-// rotation, and a fresh device seeing only the newest 4 message shards.
-import { expect, test, type Browser, type Page } from "@playwright/test";
-import type { LinkyE2eHooks } from "./helpers/linkyHooks";
-import {
-  expectSingleLoad,
-  readBalanceSat,
-  setBaseStorage,
-  MOBILE_VIEWPORT,
-} from "./helpers/appState";
-import { addContactByNpub } from "./helpers/contacts";
-import { watchAppErrors } from "./helpers/diagnostics";
-import {
-  createSeedIdentity,
-  setSeedLoginStorage,
-  type SeedIdentity,
-} from "./helpers/identity";
-import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
-import { openRoute } from "./helpers/routes";
-import { shown } from "./helpers/targets";
-import { topUp } from "./helpers/wallet";
-import { visible } from "./helpers/expoAccounts";
+import { expect, type Page } from "@playwright/test";
+import * as h from "./helpers";
 
-declare global {
-  interface Window {
-    __linkyE2E?: LinkyE2eHooks;
-  }
-}
-
-test.use({ actionTimeout: 20_000 });
-
-const ROTATING_SCOPES = ["contacts", "messages", "transactions", "cashu"];
-
-const hooks = {
-  /** A scope's active index: the synced pointer row in the app owner. */
-  shardIndex: (page: Page, scope: string) =>
-    page.evaluate(async (name) => {
-      if (!window.__linkyE2E) throw new Error("test hooks missing");
-      const pointers = await window.__linkyE2E.shardRows(
-        "meta",
-        "shardPointer",
-      );
-      const pointer = pointers.find((row) => row.scope === name);
-      return typeof pointer?.index === "number" ? pointer.index : 0;
-    }, scope),
-  shardOwnerId: (page: Page, scope: string, index: number) =>
-    page.evaluate(
-      ({ name, at }) => {
-        if (!window.__linkyE2E) throw new Error("test hooks missing");
-        return window.__linkyE2E.shardOwnerId(String(name), Number(at));
-      },
-      { name: scope, at: index },
-    ),
-  shardRows: (page: Page, scope: string, table: string) =>
-    page.evaluate(
-      ({ name, tableName }) => {
-        if (!window.__linkyE2E) throw new Error("test hooks missing");
-        return window.__linkyE2E.shardRows(name, tableName);
-      },
-      { name: scope, tableName: table },
-    ),
-  syncOwnerIds: (page: Page) =>
-    page.evaluate(() => {
-      if (!window.__linkyE2E) throw new Error("test hooks missing");
-      return window.__linkyE2E.syncOwnerIds();
-    }),
-  forget: (page: Page) =>
-    page.evaluate(() => {
-      if (!window.__linkyE2E) throw new Error("test hooks missing");
-      return window.__linkyE2E.forget();
-    }),
-};
-
-const openDevice = async (
-  browser: Browser,
-  baseURL: string | undefined,
-  identity: SeedIdentity,
-  label: string,
-) => {
-  const context = await browser.newContext({
-    baseURL,
-    serviceWorkers: "block",
-    viewport: MOBILE_VIEWPORT,
-  });
-  const page = await context.newPage();
-  const errors = watchAppErrors(page, label);
-  await setBaseStorage(page);
-  await setSeedLoginStorage(page, identity);
-  await stubFiatRates(page);
-  await stubThirdPartyAssets(page);
-  await openRoute(page, "wallet");
-  await expect(page.getByLabel("Available balance")).toBeVisible();
-  return { context, page, errors, label };
-};
-
-/** A contact's card on either build; the Expo stack keeps hidden lists mounted. */
-const contactCards = (page: Page) =>
-  shown(page.locator("[data-testid^=contact-row-]"));
-
-const bubbles = (page: Page) => shown(page.getByTestId("chat-bubble"));
-
-const readCurrentRows = async (page: Page): Promise<number> => {
-  const row = shown(page.getByTestId("evoluData"));
-  await expect(row).toContainText(/\d+ rows/);
+h.test.use({ actionTimeout: 20_000 });
+const readRows = async (p: Page) => {
+  const row = h.tid(p, "evoluData");
+  await h.has(row, /\d+ rows/);
   return Number((await row.innerText()).match(/(\d+) rows/)?.[1]);
 };
+const rotate = async (p: Page, s: string) => (
+  await h.open(p, "evolu-current-data"),
+  h.tap(p, `Rotate ${s} shard`)
+);
+const checkTx = async (p: Page, n: number) => (
+  await h.open(p, "wallet/history"),
+  h.cnt(h.tid(p, "transaction-card"), n)
+);
 
-const rotateFromDebugPage = async (page: Page, scope: string) => {
-  await openRoute(page, "evolu-current-data");
-  await shown(
-    page.getByRole("button", { name: `Rotate ${scope} shard`, exact: true }),
-  ).click();
-};
-
-test("shard rotations keep old rows, copy edited rows forward, sync new writes, and forget old message shards on a fresh device", async ({
-  browser,
-}, testInfo) => {
-  const identity = await createSeedIdentity();
-  const peer = await createSeedIdentity();
-  const baseURL = testInfo.project.use.baseURL;
-  const source = await openDevice(browser, baseURL, identity, "source");
-  const follower = await openDevice(browser, baseURL, identity, "follower");
-  const devices = [source, follower];
-  const closers = [source.context, follower.context];
-  try {
-    await openRoute(follower.page, "evolu-servers");
-    const initialRows = await readCurrentRows(follower.page);
-    const contactId = await addContactByNpub(source.page, peer.npub);
-    await visible(source.page, "chat-input").fill("Before shard rotation");
-    await visible(source.page, "chat-send").click();
-    await visible(source.page, "chat-input").fill("Also before rotation");
-    await visible(source.page, "chat-send").click();
-    await openRoute(follower.page, `chat/${contactId}`);
-    for (const text of ["Before shard rotation", "Also before rotation"])
-      await expect(
-        bubbles(follower.page).filter({ hasText: text }),
-      ).toBeVisible();
-    await test.step("the follower's Evolu row counts include the synced rows without a reload", async () => {
-      await openRoute(follower.page, "evolu-servers");
-      await expect
-        .poll(() => readCurrentRows(follower.page))
-        .toBeGreaterThan(initialRows);
-      for (const device of devices)
-        await expectSingleLoad(device.page, device.label);
-    });
-    // The fixtures must be settled: a write after rotation copies them into the new shard.
-    // Once sent, a late outbox result changes nothing, so sent is a send's last write.
-    await test.step("both messages finish publishing in shard 0 before rotation", async () => {
-      for (const device of devices) {
-        const ownerId = await hooks.shardOwnerId(device.page, "messages", 0);
-        await expect
-          .poll(async () => {
-            const rows = await hooks.shardRows(
-              device.page,
-              "messages",
-              "message",
-            );
-            return rows
-              .filter((row) => row.ownerId === ownerId && row.status === "sent")
-              .map((row) => row.content)
-              .sort();
-          })
-          .toEqual(["Also before rotation", "Before shard rotation"]);
-      }
-    });
-    await topUp(source.page, 32);
-    await expect.poll(() => readBalanceSat(source.page)).toBe(32);
-    for (const device of devices) {
-      await openRoute(device.page, "wallet/history");
-      await expect(
-        shown(device.page.getByTestId("transaction-card")),
-      ).toHaveCount(1);
+h.test(
+  "shard rotations keep old rows, copy edited rows forward, sync new writes, and forget old message shards on a fresh device",
+  async ({ bootAccount: boot }, info) => {
+    const [id, peer] = await Promise.all([h.mkId(), h.mkId()]);
+    const [src, fol] = await Promise.all([
+      boot("source", { identity: id }),
+      boot("follower", { identity: id }),
+    ]);
+    const [sp, fp] = [src.page, fol.page];
+    const devs = [src, fol];
+    await h.open(fp, "evolu-servers");
+    const initRows = await readRows(fp);
+    const cid = await h.addC(sp, peer.npub);
+    await h.chat(sp, "Before shard rotation");
+    await h.chat(sp, "Also before rotation");
+    await h.open(fp, `chat/${cid}`);
+    for (const t of ["Before shard rotation", "Also before rotation"])
+      await h.hasBubble(fp, t);
+    await h.open(fp, "evolu-servers");
+    await expect.poll(() => readRows(fp)).toBeGreaterThan(initRows);
+    for (const d of devs) await h.expectSingleLoad(d.page, d.label);
+    for (const d of devs) {
+      const o0 = await h.shardOwnerId(d.page, "messages", 0);
+      await h.eq(
+        async () =>
+          (await h.rows(d.page, "messages", "message"))
+            .filter((r) => r.ownerId === o0 && r.status === "sent")
+            .map((r) => r.content)
+            .sort(),
+        ["Also before rotation", "Before shard rotation"],
+      );
     }
-
-    await test.step("rotate each scope from the debug page and observe its pointer on the other device", async () => {
-      for (const scope of ROTATING_SCOPES) {
-        await rotateFromDebugPage(source.page, scope);
-        for (const device of devices) {
-          await expect.poll(() => hooks.shardIndex(device.page, scope)).toBe(1);
-        }
-      }
-    });
-
-    await test.step("an edit of a row born in shard 0 lands as a copy in shard 1 on the other device", async () => {
-      await openRoute(source.page, `contact/${contactId}/edit`);
-      await shown(
-        source.page.getByRole("textbox", { name: "Name", exact: true }),
-      ).fill("Updated after rotation");
-      await shown(
-        source.page.getByRole("button", { name: "Save changes", exact: true }),
-      ).click();
-      const contactsShard1 = await hooks.shardOwnerId(
-        follower.page,
-        "contacts",
-        1,
-      );
-      await expect
-        .poll(async () => {
-          const rows = await hooks.shardRows(
-            follower.page,
-            "contacts",
-            "contact",
-          );
-          const row = rows.find((entry) => entry.id === contactId);
-          return row ? { name: row.name, ownerId: row.ownerId } : null;
-        })
-        .toEqual({ name: "Updated after rotation", ownerId: contactsShard1 });
-      const nextPeer = await createSeedIdentity();
-      await addContactByNpub(source.page, nextPeer.npub);
-      await openRoute(follower.page, "contacts");
-      await expect(contactCards(follower.page)).toHaveCount(2);
-    });
-
-    await test.step("new messages and topups coexist with shard 0 history", async () => {
-      await openRoute(source.page, `chat/${contactId}`);
-      await visible(source.page, "chat-input").fill("After shard rotation");
-      await visible(source.page, "chat-send").click();
-      await topUp(source.page, 16);
-      await expect.poll(() => readBalanceSat(source.page)).toBe(48);
-      for (const device of devices) {
-        await openRoute(device.page, "wallet/history");
-        await expect(
-          shown(device.page.getByTestId("transaction-card")),
-        ).toHaveCount(2);
-      }
-      for (const device of devices) {
-        await device.page.reload();
-        await openRoute(device.page, "contacts");
-        await expect(contactCards(device.page)).toHaveCount(2);
-        await openRoute(device.page, `chat/${contactId}`);
-        for (const text of [
-          "Before shard rotation",
-          "Also before rotation",
-          "After shard rotation",
-        ])
-          await expect(
-            bubbles(device.page).filter({ hasText: text }),
-          ).toBeVisible();
-        await openRoute(device.page, "wallet/history");
-        await expect(
-          shown(device.page.getByTestId("transaction-card")),
-        ).toHaveCount(2);
-        device.errors.assertClean();
-      }
-    });
-
-    await test.step("an edit of a shard 0 message lands as a copy in shard 1 on the other device", async () => {
-      await openRoute(source.page, `chat/${contactId}`);
-      await bubbles(source.page)
-        .filter({ hasText: "Before shard rotation" })
-        .click({ button: "right" });
-      await shown(source.page.getByRole("dialog", { name: "Message actions" }))
-        .getByRole("button", { name: "Edit", exact: true })
-        .click();
-      await visible(source.page, "chat-input").fill(
-        "Before shard rotation, edited",
-      );
-      await shown(
-        source.page.getByRole("button", { name: "Save", exact: true }),
-      ).click();
-      const messagesShard1 = await hooks.shardOwnerId(
-        follower.page,
-        "messages",
-        1,
-      );
-      await expect
-        .poll(async () => {
-          const rows = await hooks.shardRows(
-            follower.page,
-            "messages",
-            "message",
-          );
-          const row = rows.find(
-            (entry) => entry.content === "Before shard rotation, edited",
-          );
-          return row ? { isEdited: row.isEdited, ownerId: row.ownerId } : null;
-        })
-        .toEqual({ isEdited: "1", ownerId: messagesShard1 });
-      await openRoute(follower.page, `chat/${contactId}`);
-      // The bubble holds the whole message, its edited mark too.
-      await expect(
-        bubbles(follower.page).filter({
-          hasText: "Before shard rotation, edited",
-        }),
-      ).toContainText("edited");
-    });
-
-    await test.step("a fresh device subscribes only the newest message shards", async () => {
-      for (const index of [2, 3, 4]) {
-        await rotateFromDebugPage(source.page, "messages");
-        for (const device of devices) {
-          await expect
-            .poll(() => hooks.shardIndex(device.page, "messages"))
-            .toBe(index);
-        }
-      }
-      const messagesShard0 = await hooks.shardOwnerId(
-        source.page,
-        "messages",
-        0,
-      );
-      expect(await hooks.forget(source.page)).toEqual([
-        { scope: "messages", index: 0 },
-      ]);
-      expect(await hooks.syncOwnerIds(source.page)).not.toContain(
-        messagesShard0,
-      );
-
-      const fresh = await openDevice(browser, baseURL, identity, "fresh");
-      closers.push(fresh.context);
-      // The edited message was copied into shard 1; the untouched one stayed
-      // in shard 0, which a fresh device never subscribes.
-      await expect
-        .poll(async () => {
-          const rows = await hooks.shardRows(fresh.page, "messages", "message");
-          return rows.map((row) => row.content).sort();
-        })
-        .toEqual(["After shard rotation", "Before shard rotation, edited"]);
-      expect(await hooks.syncOwnerIds(fresh.page)).not.toContain(
-        messagesShard0,
-      );
-      await openRoute(fresh.page, "contacts");
-      await expect(contactCards(fresh.page)).toHaveCount(2);
-      await openRoute(fresh.page, `chat/${contactId}`);
-      for (const text of [
+    await h.fund(sp, 32);
+    for (const d of devs) await checkTx(d.page, 1);
+    for (const s of ["contacts", "messages", "transactions", "cashu"]) {
+      await rotate(sp, s);
+      for (const d of devs) await h.be(() => h.shardIndex(d.page, s), 1);
+    }
+    await h.open(sp, `contact/${cid}/edit`);
+    await h
+      .shown(sp.getByRole("textbox", { name: "Name", exact: true }))
+      .fill("Updated after rotation");
+    await h.tap(sp, "Save changes");
+    const c1 = await h.shardOwnerId(fp, "contacts", 1);
+    await h.eq(
+      async () => {
+        const r = (await h.rows(fp, "contacts", "contact")).find(
+          (x) => x.id === cid,
+        );
+        return r ? { name: r.name, ownerId: r.ownerId } : null;
+      },
+      { name: "Updated after rotation", ownerId: c1 },
+    );
+    await h.addC(sp, (await h.mkId()).npub);
+    await h.ctab(fp, 2);
+    await h.open(sp, `chat/${cid}`);
+    await h.chat(sp, "After shard rotation");
+    await h.topUp(sp, 16);
+    await h.eqBal(sp, 48);
+    for (const d of devs) {
+      await checkTx(d.page, 2);
+      await d.page.reload();
+      await h.ctab(d.page, 2);
+      await h.open(d.page, `chat/${cid}`);
+      for (const t of [
+        "Before shard rotation",
+        "Also before rotation",
         "After shard rotation",
-        "Before shard rotation, edited",
       ])
-        await expect(
-          bubbles(fresh.page).filter({ hasText: text }),
-        ).toBeVisible();
-      await expect(
-        bubbles(fresh.page).filter({ hasText: "Also before rotation" }),
-      ).toHaveCount(0);
-      await openRoute(fresh.page, "wallet/history");
-      await expect(
-        shown(fresh.page.getByTestId("transaction-card")),
-      ).toHaveCount(2);
-      await openRoute(fresh.page, "wallet");
-      await expect.poll(() => readBalanceSat(fresh.page)).toBe(48);
-      await testInfo.attach("fresh device after forgetting shard 0", {
-        body: await fresh.page.screenshot(),
-        contentType: "image/png",
-      });
-      fresh.errors.assertClean();
-    });
-  } finally {
-    for (const context of closers) await context.close();
-  }
-});
+        await h.hasBubble(d.page, t);
+      await checkTx(d.page, 2);
+    }
+    await h.open(sp, `chat/${cid}`);
+    await h
+      .bubbles(sp)
+      .filter({ hasText: "Before shard rotation" })
+      .click({ button: "right" });
+    await h
+      .dlg(sp, "Message actions")
+      .getByRole("button", { name: "Edit", exact: true })
+      .click();
+    await h.visible(sp, "chat-input").fill("Before shard rotation, edited");
+    await h.tap(sp, "Save");
+    const m1 = await h.shardOwnerId(fp, "messages", 1);
+    await h.eq(
+      async () => {
+        const r = (await h.rows(fp, "messages", "message")).find(
+          (x) => x.content === "Before shard rotation, edited",
+        );
+        return r ? { isEdited: r.isEdited, ownerId: r.ownerId } : null;
+      },
+      { isEdited: "1", ownerId: m1 },
+    );
+    await h.open(fp, `chat/${cid}`);
+    await h.has(
+      h.bubbles(fp).filter({ hasText: "Before shard rotation, edited" }),
+      "edited",
+    );
+    for (const idx of [2, 3, 4]) {
+      await rotate(sp, "messages");
+      for (const d of devs)
+        await h.be(() => h.shardIndex(d.page, "messages"), idx);
+    }
+    const m0 = await h.shardOwnerId(sp, "messages", 0);
+    expect(await sp.evaluate(() => __linkyE2E!.forget())).toEqual([
+      { scope: "messages", index: 0 },
+    ]);
+    expect(await h.syncOwnerIds(sp)).not.toContain(m0);
+    const { page: np } = await boot("fresh", { identity: id });
+    await h.eq(
+      async () => (await h.col(np, "messages", "message", "content")).sort(),
+      ["After shard rotation", "Before shard rotation, edited"],
+    );
+    expect(await h.syncOwnerIds(np)).not.toContain(m0);
+    await h.ctab(np, 2);
+    await h.open(np, `chat/${cid}`);
+    for (const t of ["After shard rotation", "Before shard rotation, edited"])
+      await h.hasBubble(np, t);
+    await h.cnt(h.bubbles(np).filter({ hasText: "Also before rotation" }), 0);
+    await checkTx(np, 2);
+    await h.wBal(np, 48);
+    await h.snap(info, "fresh device", np);
+  },
+);

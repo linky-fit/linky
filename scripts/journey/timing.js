@@ -1,43 +1,23 @@
-// For `bun run journey latency` and `time`: delays and logs the browser's requests to the mints, and
-// times a tap until something shows. playwright-cli calls this file as one expression.
+// Delays/logs mint requests and times a tap for `bun run journey latency|time` (no trailing semicolon).
 async (page, { mints, delayMs, tap, until }) => {
-  const context = page.context();
-  // The route and its log live on the browser context, so they last until the browser closes.
-  if (!context.journeyMint) {
-    const state = (context.journeyMint = { delayMs: 0, requests: [] });
-    await context.route(
-      (url) => mints.includes(url.origin) && url.pathname.startsWith("/v1/"),
-      async (route) => {
-        const request = route.request();
-        // playwright-cli runs this without Node's globals, so no URL and no setTimeout.
-        const path = request.url().replace(/^\w+:\/\/[^/]+/, "").split("?")[0];
-        const entry = { at: Date.now(), method: request.method(), path };
-        state.requests.push(entry);
-        await page.waitForTimeout(state.delayMs);
-        const response = await route.fetch().catch(() => null);
-        entry.ms = Date.now() - entry.at;
-        entry.status = response?.status() ?? null;
-        await (response ? route.fulfill({ response }) : route.abort());
-      },
-    );
+  const ctx = page.context();
+  const st = (ctx.journeyMint ??= { delayMs: 0, requests: [] });
+  if (!st.routed) {
+    st.routed = true;
+    await ctx.route((u) => mints.includes(u.origin) && u.pathname.startsWith("/v1/"), async (route) => {
+      const req = route.request();
+      const e = { at: Date.now(), method: req.method(), path: req.url().replace(/^\w+:\/\/[^/]+/, "").split("?")[0] };
+      st.requests.push(e);
+      await page.waitForTimeout(st.delayMs);
+      const res = await route.fetch().catch(() => null);
+      e.ms = Date.now() - e.at; e.status = res?.status() ?? null;
+      await (res ? route.fulfill({ response: res }) : route.abort());
+    });
   }
-  const state = context.journeyMint;
-  if (delayMs !== undefined) state.delayMs = delayMs;
-  if (!tap) return { mintDelayMs: state.delayMs };
-
+  if (delayMs !== undefined) st.delayMs = delayMs;
+  if (!tap) return { mintDelayMs: st.delayMs };
   const from = Date.now();
   await tap.click();
-  // waitFor re-checks on a back-off of up to 500 ms, which rounds a short payment up to the next step.
-  while (!(await until.isVisible())) {
-    if (Date.now() - from > 120_000) throw new Error("the awaited element never showed");
-  }
-  const ms = Date.now() - from;
-  return {
-    ms,
-    mintDelayMs: state.delayMs,
-    // A request without `ms` was still running when the wait ended.
-    mintRequests: state.requests
-      .filter(({ at }) => at >= from)
-      .map(({ at, ...request }) => ({ atMs: at - from, ...request })),
-  };
+  while (!(await until.isVisible())) if (Date.now() - from > 120_000) throw new Error("the awaited element never showed");
+  return { ms: Date.now() - from, mintDelayMs: st.delayMs, mintRequests: st.requests.filter(({ at }) => at >= from).map(({ at, ...r }) => ({ atMs: at - from, ...r })) };
 }

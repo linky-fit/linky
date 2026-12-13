@@ -1,36 +1,26 @@
 import { expect, it } from "vitest";
 import { Effect } from "effect";
-import {
-  Emoji,
-  ReactionDraft,
-  Reactions,
-  RelayUrl,
-  RumorId,
-  runLinkstr,
-} from "@linky-fit/linkstr";
-import { makeIdentity, stubWrapTransport } from "@linky-fit/linkstr/testing";
-import type { SignedWrapEvent } from "@linky-fit/linkstr/testing";
+import * as ls from "@linky-fit/linkstr";
+import * as lt from "@linky-fit/linkstr/testing";
 
 it("shares schema classes between the package root and testing subpath", async () => {
-  const sender = makeIdentity();
-  const peer = makeIdentity();
-  const published: Array<SignedWrapEvent> = [];
-  const receipt = await runLinkstr(
+  const [sender, peer] = [lt.makeIdentity(), lt.makeIdentity()];
+  const published: Array<lt.SignedWrapEvent> = [];
+  const receipt = await ls.runLinkstr(
     {
       secretKey: sender.secretKey,
       readRelays: [],
-      writeRelays: [RelayUrl.make("wss://relay.example.com")],
-      transport: stubWrapTransport(published),
+      writeRelays: [ls.RelayUrl.make("wss://relay.example.com")],
+      transport: lt.stubWrapTransport(published),
     },
     Effect.gen(function* () {
-      const reactions = yield* Reactions;
-      return yield* reactions.react(
-        new ReactionDraft({
+      return yield* (yield* ls.Reactions).react(
+        new ls.ReactionDraft({
           to: peer.pubkey,
-          target: RumorId.make("a".repeat(64)),
+          target: ls.RumorId.make("a".repeat(64)),
           targetKind: "text",
           targetAuthor: peer.pubkey,
-          emoji: Emoji.make("👍"),
+          emoji: ls.Emoji.make("👍"),
         }),
       );
     }),

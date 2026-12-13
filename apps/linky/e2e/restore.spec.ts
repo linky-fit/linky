@@ -1,349 +1,195 @@
-// A seed restore on a clean browser, after the account deleted a contact long
-// ago, rotated its message shards past that deletion, read part of a chat,
-// heard from unknown senders and blocked one of them.
 import { appOwnerFromMnemonic } from "@linky-fit/linksync";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { UNKNOWN_CONTACT_ID_PREFIX } from "@linky-fit/linky-core/utils/constants";
-import { MOBILE_VIEWPORT, setBaseStorage } from "./helpers/appState";
-import { addContactByNpub, contactRow } from "./helpers/contacts";
-import { watchAppErrors } from "./helpers/diagnostics";
-import {
-  holdEvoluRelay,
-  releaseEvoluRelay,
-  startSilentEvoluRelay,
-} from "./helpers/evoluRelay";
-import {
-  createSeedIdentity,
-  setSeedLoginStorage,
-  type SeedIdentity,
-} from "./helpers/identity";
-import {
-  isHydrated,
-  shardIndexes,
-  shardOwnerId,
-  shardRows,
-  syncOwnerIds,
-} from "./helpers/linkyHooks";
-import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
-import {
-  npubToHex,
-  sendDirectMessage,
-  waitForMuteListOnRelay,
-  watchNostrInbox,
-} from "./helpers/relay";
-import { openRoute } from "./helpers/routes";
-import { visible } from "./helpers/expoAccounts";
+import * as h from "./helpers";
 
-test.use({ actionTimeout: 20_000 });
+h.test.use({ actionTimeout: 20_000 });
+const BACKDATE = 2 * 24 * 60 * 60;
+const Y = ["Y one", "Y two", "Y three"] as const;
 
-const BACKDATE_MARGIN_SEC = 2 * 24 * 60 * 60;
-const ROTATIONS_PAST_DELETION = 4;
-const Y_TEXTS = ["Y one", "Y two", "Y three"] as const;
-
-const openDevice = async (
-  browser: Browser,
-  baseURL: string | undefined,
-  identity: SeedIdentity,
-  label: string,
-) => {
-  const context = await browser.newContext({
-    baseURL,
-    serviceWorkers: "block",
-    viewport: MOBILE_VIEWPORT,
-  });
-  const page = await context.newPage();
-  const errors = watchAppErrors(page, label);
-  await setBaseStorage(page);
-  await setSeedLoginStorage(page, identity);
-  await stubFiatRates(page);
-  await stubThirdPartyAssets(page);
-  return { context, errors, page };
-};
-
-/** Each identity's contact or unknown-sender id, so a row is found by either. */
-const npubs = new Map<string, string>();
-const card = (page: Page, contactId: string) =>
-  contactRow(page, { npub: npubs.get(contactId) ?? "" });
-
-const unknownId = (identity: SeedIdentity) => {
-  const id = `${UNKNOWN_CONTACT_ID_PREFIX}${npubToHex(identity.npub)}`;
-  npubs.set(id, identity.npub);
-  return id;
-};
-
-/** Adds `identity` as a contact and remembers its npub for `card`. */
-const addContact = async (page: Page, identity: SeedIdentity) => {
-  const id = await addContactByNpub(page, identity.npub);
-  npubs.set(id, identity.npub);
-  return id;
-};
-
-/**
- * The open chat shows exactly these messages, each once, in order. The Expo
- * chat's inverted list holds the newest first, and chats lower in its stack
- * stay mounted, hidden.
- */
-const expectBubbles = (page: Page, texts: ReadonlyArray<string>) =>
-  expect(page.locator("[data-testid=chat-bubble]:visible")).toHaveText(
-    [...texts].reverse().map((text) => new RegExp(text)),
-  );
-
-const sendInOpenChat = async (page: Page, text: string) => {
-  await visible(page, "chat-input").fill(text);
-  await visible(page, "chat-send").click();
-  await expect
-    .poll(async () =>
-      (await shardRows(page, "messages", "message")).some(
-        (row) => row.content === text,
-      ),
-    )
-    .toBe(true);
-};
-
-const contactDeletedAt = async (page: Page, contactId: string) =>
-  (await shardRows(page, "contacts", "contact")).find(
-    (row) => row.id === contactId,
-  )?.archivedAtSec ?? null;
-
-/** Whether each listed chat is marked unread; a deleted contact is listed nowhere. */
-const unreadDots = async (
-  page: Page,
-  ids: { deleted: string; listed: ReadonlyArray<string> },
-) => {
-  await openRoute(page, "contacts");
-  const dots: Record<string, boolean> = {};
-  for (const id of ids.listed) {
-    await expect(card(page, id)).toBeVisible();
-    dots[id] = (await card(page, id).getAttribute("data-unread")) === "true";
-  }
-  await expect(card(page, ids.deleted)).toHaveCount(0);
-  return dots;
-};
-
-const syncedInboxCursor = async (page: Page): Promise<number | null> => {
-  const row = (await shardRows(page, "meta", "setting")).find((setting) =>
-    String(setting.key).startsWith("inboxCursor/"),
-  );
-  return row === undefined ? null : Number(row.value);
-};
-
-test("a seed restore keeps the account's deleted contact, blocks and history intact", async ({
-  browser,
-}, testInfo) => {
-  const baseURL = testInfo.project.use.baseURL;
-  const [account, x, y, z, w, filler] = await Promise.all(
-    Array.from({ length: 6 }, () => createSeedIdentity()),
-  );
-  const a = await openDevice(browser, baseURL, account, "A");
-  const devices = [a];
-  const heldRelay = await startSilentEvoluRelay();
-  try {
-    const aInboxReady = watchNostrInbox(a.page, account.npub);
-    await a.page.goto("/#wallet");
-    await aInboxReady();
-
-    const xId =
-      await test.step("A chats with X, then deletes the contact", async () => {
-        const id = await addContact(a.page, x);
-        await sendInOpenChat(a.page, "Hi X");
-        await sendDirectMessage(x.nsec, account.npub, "Hi from X");
-        await expect(
-          a.page.getByTestId("chat-bubble").filter({ hasText: "Hi from X" }),
-        ).toBeVisible();
-        await openRoute(a.page, `contact/${id}/edit`);
-        await a.page
-          .getByRole("banner")
-          .getByRole("button", { name: "Delete contact", exact: true })
-          .click();
-        await expect.poll(() => contactDeletedAt(a.page, id)).not.toBeNull();
-        return id;
-      });
-    const deletedAtSec = await contactDeletedAt(a.page, xId);
-
-    await test.step("the messages scope rotates four shards past the deletion", async () => {
-      const fillerId = await addContact(a.page, filler);
-      for (let index = 1; index <= ROTATIONS_PAST_DELETION; index += 1) {
-        await openRoute(a.page, "evolu-current-data");
-        await a.page
-          .getByRole("button", { name: "Rotate messages shard", exact: true })
-          .click();
-        await expect
-          .poll(async () => (await shardIndexes(a.page)).messages)
-          .toBe(index);
-        // A rotation leaves no empty shard behind in real use.
-        await openRoute(a.page, `chat/${fillerId}`);
-        await sendInOpenChat(a.page, `Filler ${index}`);
+h.test(
+  "a seed restore keeps the account's deleted contact, blocks and history intact",
+  async ({ bootAccount: boot }) => {
+    const [acct, x, y, z, w, filler] = await Promise.all(
+      Array.from({ length: 6 }, h.mkId),
+    );
+    const npubs = new Map<string, string>();
+    const card = (p: Page, id: string) =>
+      h.contactRow(p, { npub: npubs.get(id) ?? "" });
+    const unk = (id: h.SeedIdentity) => {
+      const k = `${UNKNOWN_CONTACT_ID_PREFIX}${h.npubToHex(id.npub)}`;
+      npubs.set(k, id.npub);
+      return k;
+    };
+    const add = async (p: Page, id: h.SeedIdentity) => {
+      const cid = await h.addC(p, id.npub);
+      npubs.set(cid, id.npub);
+      return cid;
+    };
+    const eqB = (p: Page, xs: ReadonlyArray<string>) =>
+      expect(h.visible(p, "chat-bubble")).toHaveText(
+        [...xs].reverse().map((t) => new RegExp(t)),
+      );
+    const sendWait = async (p: Page, t: string) => {
+      await h.chat(p, t);
+      await h.be(
+        async () =>
+          (await h.col(p, "messages", "message", "content")).includes(t),
+        true,
+      );
+    };
+    const delAt = async (p: Page, cid: string) =>
+      (await h.rows(p, "contacts", "contact")).find((r) => r.id === cid)
+        ?.archivedAtSec ?? null;
+    const dots = async (
+      p: Page,
+      del: string,
+      listed: ReadonlyArray<string>,
+    ) => {
+      await h.open(p, "contacts");
+      const out: Record<string, boolean> = {};
+      for (const id of listed) {
+        await h.see(card(p, id));
+        out[id] = (await card(p, id).getAttribute("data-unread")) === "true";
       }
-    });
-
-    const yId =
-      await test.step("A reads Y's first messages but not the last", async () => {
-        const id = await addContact(a.page, y);
-        const nowSec = Math.floor(Date.now() / 1000);
-        await sendDirectMessage(y.nsec, account.npub, Y_TEXTS[0], nowSec - 2);
-        await sendDirectMessage(y.nsec, account.npub, Y_TEXTS[1], nowSec - 1);
-        await expectBubbles(a.page, Y_TEXTS.slice(0, 2));
-        await expect
-          .poll(
-            async () =>
-              (await shardRows(a.page, "messages", "conversation")).find(
-                (row) => row.contactId === id,
-              )?.lastSeenAtSec,
-          )
-          .toBe(nowSec - 1);
-        await openRoute(a.page, "contacts");
-        await sendDirectMessage(y.nsec, account.npub, Y_TEXTS[2], nowSec + 1);
-        await expect(card(a.page, id)).toHaveAttribute("data-unread", "true");
-        return id;
-      });
-
-    await test.step("Z writes as an unknown sender", async () => {
-      await sendDirectMessage(z.nsec, account.npub, "Hi from Z");
-      await expect(card(a.page, unknownId(z))).toBeVisible();
-    });
-
-    await test.step("A blocks W after W wrote, and publishes the mute list", async () => {
-      await sendDirectMessage(w.nsec, account.npub, "Hi from W");
-      await card(a.page, unknownId(w)).click();
-      await a.page.getByRole("button", { name: "Block", exact: true }).click();
-      await a.page
-        .getByRole("dialog")
+      await h.cnt(card(p, del), 0);
+      return out;
+    };
+    const cursorOf = async (p: Page) => {
+      const r = (await h.rows(p, "meta", "setting")).find((s) =>
+        String(s.key).startsWith("inboxCursor/"),
+      );
+      return r === undefined ? null : Number(r.value);
+    };
+    const heldRelay = await h.startSilentEvoluRelay();
+    try {
+      const { page: ap } = await boot("A", { identity: acct, waitInbox: true });
+      const xId = await add(ap, x);
+      await sendWait(ap, "Hi X");
+      await h.sendDirectMessage(x.nsec, acct.npub, "Hi from X");
+      await h.see(
+        ap.getByTestId("chat-bubble").filter({ hasText: "Hi from X" }),
+      );
+      await h.open(ap, `contact/${xId}/edit`);
+      await ap
+        .getByRole("banner")
+        .getByRole("button", { name: "Delete contact", exact: true })
+        .click();
+      await expect.poll(() => delAt(ap, xId)).not.toBeNull();
+      const deletedAt = await delAt(ap, xId);
+      const fillerId = await add(ap, filler);
+      for (const i of [1, 2, 3, 4]) {
+        await h.open(ap, "evolu-current-data");
+        await h.tap(ap, "Rotate messages shard");
+        await h.be(() => h.shardIndex(ap, "messages"), i);
+        await h.open(ap, `chat/${fillerId}`);
+        await sendWait(ap, `Filler ${i}`);
+      }
+      const yId = await add(ap, y);
+      const now = h.nowSec();
+      await h.sendDirectMessage(y.nsec, acct.npub, Y[0], now - 2);
+      await h.sendDirectMessage(y.nsec, acct.npub, Y[1], now - 1);
+      await eqB(ap, Y.slice(0, 2));
+      await h.be(
+        async () =>
+          (await h.rows(ap, "messages", "conversation")).find(
+            (r) => r.contactId === yId,
+          )?.lastSeenAtSec,
+        now - 1,
+      );
+      await h.open(ap, "contacts");
+      await h.sendDirectMessage(y.nsec, acct.npub, Y[2], now + 1);
+      await h.attr(card(ap, yId), "data-unread", "true");
+      await h.sendDirectMessage(z.nsec, acct.npub, "Hi from Z");
+      await h.see(card(ap, unk(z)));
+      await h.sendDirectMessage(w.nsec, acct.npub, "Hi from W");
+      await card(ap, unk(w)).click();
+      await h.tap(ap, "Block");
+      await h
+        .dlg(ap)
         .getByRole("button", { name: "Block", exact: true })
         .click();
-      await expect(card(a.page, unknownId(w))).toHaveCount(0);
-      await waitForMuteListOnRelay(account.npub, npubToHex(w.npub));
-    });
-
-    const listedIds = [yId, unknownId(z)];
-    const aDots = await unreadDots(a.page, {
-      deleted: xId,
-      listed: listedIds,
-    });
-    expect(aDots).toEqual({ [yId]: true, [unknownId(z)]: true });
-    const aPointers = await shardIndexes(a.page);
-    const forgottenOwner = await shardOwnerId(a.page, "messages", 0);
-
-    const cursor = await test.step("A's inbox cursor is synced", async () => {
-      await expect.poll(() => syncedInboxCursor(a.page)).not.toBeNull();
-      return Number(await syncedInboxCursor(a.page));
-    });
-
-    const b = await openDevice(browser, baseURL, account, "B");
-    devices.push(b);
-    const awaitingKey = `linky.shards.awaitingFirstHydration.${appOwnerFromMnemonic(account.evoluMnemonic)?.id}`;
-    const awaitingFirstHydration = () =>
-      b.page.evaluate((key) => localStorage.getItem(key), awaitingKey);
-    // The seed restore screen leaves this marker; set it once, before the first load.
-    await b.page.addInitScript((key) => {
-      if (sessionStorage.getItem("restore-marked") !== null) return;
-      sessionStorage.setItem("restore-marked", "1");
-      localStorage.setItem(key, "1");
-    }, awaitingKey);
-    await holdEvoluRelay(b.page, heldRelay);
-    const giftWrapRequests: string[] = [];
-    b.page.on("websocket", (socket) =>
-      socket.on("framesent", ({ payload }) => {
-        const frame = String(payload);
-        if (frame.startsWith('["REQ"') && frame.includes("1059"))
-          giftWrapRequests.push(frame);
-      }),
-    );
-    const bInboxReady = watchNostrInbox(b.page, account.npub);
-
-    await test.step("B restores the seed and waits for the Evolu relay before anything else", async () => {
-      await b.page.goto("/#wallet");
-      await expect(b.page.getByLabel("Available balance")).toBeVisible({
-        timeout: 60_000,
+      await h.cnt(card(ap, unk(w)), 0);
+      await h.waitForMuteListOnRelay(acct.npub, h.npubToHex(w.npub));
+      const listed = [yId, unk(z)];
+      const aDots = await dots(ap, xId, listed);
+      expect(aDots).toEqual({ [yId]: true, [unk(z)]: true });
+      const aPtrs = await h.shardIndexes(ap);
+      const forgotten = await h.shardOwnerId(ap, "messages", 0);
+      await expect.poll(() => cursorOf(ap)).not.toBeNull();
+      const cursor = Number(await cursorOf(ap));
+      const awaitKey = `linky.shards.awaitingFirstHydration.${appOwnerFromMnemonic(acct.evoluMnemonic)?.id}`;
+      const wraps: string[] = [];
+      const b = await boot("B", {
+        identity: acct,
+        setup: async (p) => {
+          await h.seedStorageOnce(p, "restore-marked", { [awaitKey]: "1" });
+          await h.holdEvoluRelay(p, heldRelay);
+          p.on("websocket", (ws) =>
+            ws.on("framesent", ({ payload }) => {
+              const f = String(payload);
+              if (f.startsWith('["REQ"') && f.includes("1059")) wraps.push(f);
+            }),
+          );
+        },
       });
-      // B has asked the Evolu relay for the account's data and waits for the answer.
-      await expect.poll(heldRelay.hasReceivedRequest).toBe(true);
-      expect(await isHydrated(b.page)).toBe(false);
-      expect(await awaitingFirstHydration()).toBe("1");
-      expect(giftWrapRequests).toEqual([]);
-      for (const [scope, table] of [
+      const bp = b.page;
+      await h.be(heldRelay.hasReceivedRequest, true);
+      expect(await h.isHydrated(bp)).toBe(false);
+      expect(await h.ls(bp, awaitKey)).toBe("1");
+      expect(wraps).toEqual([]);
+      for (const [s, t] of [
         ["messages", "conversation"],
         ["messages", "message"],
         ["unknownSenders", "unknownSenderMessage"],
       ] as const)
-        expect(await shardRows(b.page, scope, table)).toEqual([]);
-    });
-
-    await releaseEvoluRelay(b.page);
-    await bInboxReady();
-    expect(await isHydrated(b.page)).toBe(true);
-    expect(await awaitingFirstHydration()).toBeNull();
-
-    await test.step("B keeps X deleted though its conversation sits in a forgotten shard", async () => {
-      expect(await syncOwnerIds(b.page)).not.toContain(forgottenOwner);
-      expect(await contactDeletedAt(b.page, xId)).toBe(deletedAtSec);
-    });
-
-    await test.step("B marks the same chats unread as A before opening any", async () => {
-      await expect
-        .poll(async () =>
-          (await shardRows(b.page, "messages", "message"))
-            .filter((row) => Y_TEXTS.some((text) => text === row.content))
-            .map((row) => row.content)
+        expect(await h.rows(bp, s, t)).toEqual([]);
+      await h.releaseEvoluRelay(bp);
+      await b.waitForInbox();
+      expect(await h.isHydrated(bp)).toBe(true);
+      expect(await h.ls(bp, awaitKey)).toBeNull();
+      expect(await h.syncOwnerIds(bp)).not.toContain(forgotten);
+      expect(await delAt(bp, xId)).toBe(deletedAt);
+      await h.eq(
+        async () =>
+          (await h.col(bp, "messages", "message", "content"))
+            .filter((c) => Y.some((t) => t === c))
             .sort(),
-        )
-        .toEqual([...Y_TEXTS].sort());
+        [...Y].sort(),
+      );
+      expect(await dots(bp, xId, listed)).toEqual(aDots);
+      await h.open(bp, `chat/${yId}`);
+      await eqB(bp, Y);
+      await h.open(bp, "contacts");
+      await card(bp, unk(z)).click();
+      await eqB(bp, ["Hi from Z"]);
+      await h.open(bp, "contacts");
+      await h.cnt(card(bp, unk(w)), 0);
+      expect(await h.ls(bp, "linky.blocked_nostr_pubkeys.v1")).toContain(
+        h.npubToHex(w.npub),
+      );
       expect(
-        await unreadDots(b.page, { deleted: xId, listed: listedIds }),
-      ).toEqual(aDots);
-    });
-
-    await test.step("B shows Y's messages once each", async () => {
-      await openRoute(b.page, `chat/${yId}`);
-      await expectBubbles(b.page, Y_TEXTS);
-    });
-
-    await test.step("B shows Z as an unknown sender and nothing from W", async () => {
-      await openRoute(b.page, "contacts");
-      await card(b.page, unknownId(z)).click();
-      await expectBubbles(b.page, ["Hi from Z"]);
-      await openRoute(b.page, "contacts");
-      await expect(card(b.page, unknownId(w))).toHaveCount(0);
-      expect(
-        await b.page.evaluate(() =>
-          localStorage.getItem("linky.blocked_nostr_pubkeys.v1"),
+        (await h.rows(bp, "unknownSenders", "unknownSenderMessage")).filter(
+          (r) => r.peerPubkey === h.npubToHex(w.npub),
         ),
-      ).toContain(npubToHex(w.npub));
-      const fromW = (
-        await shardRows(b.page, "unknownSenders", "unknownSenderMessage")
-      ).filter((row) => row.peerPubkey === npubToHex(w.npub));
-      expect(fromW).toEqual([]);
-    });
-
-    await test.step("B's inbox started from A's synced cursor minus the backdate margin", async () => {
-      const sinces = giftWrapRequests
-        .map((frame): unknown => JSON.parse(frame)[2].since)
-        .filter((since) => typeof since === "number");
+      ).toEqual([]);
+      const sinces = wraps
+        .map((f): unknown => JSON.parse(f)[2].since)
+        .filter((v) => typeof v === "number");
       expect(sinces.length).toBeGreaterThan(0);
-      expect(Math.min(...sinces)).toBe(cursor - BACKDATE_MARGIN_SEC);
-    });
-
-    await test.step("B's Y chat gained no copies while it caught up", async () => {
-      await openRoute(b.page, `chat/${yId}`);
-      await expectBubbles(b.page, Y_TEXTS);
-      expect(await shardIndexes(b.page)).toEqual(aPointers);
-    });
-
-    await test.step("back on A nothing was restored or regressed", async () => {
-      await a.page.reload();
-      await expect.poll(() => isHydrated(a.page)).toBe(true);
-      expect(await contactDeletedAt(a.page, xId)).toBe(deletedAtSec);
-      expect(await shardIndexes(a.page)).toEqual(aPointers);
-      // B opened Y's chat, and that read syncs.
-      await expect
-        .poll(() => unreadDots(a.page, { deleted: xId, listed: listedIds }))
-        .toEqual({ [yId]: false, [unknownId(z)]: true });
-      await openRoute(a.page, `chat/${yId}`);
-      await expectBubbles(a.page, Y_TEXTS);
-    });
-
-    for (const device of devices) device.errors.assertClean();
-  } finally {
-    for (const device of devices) await device.context.close();
-    await heldRelay.close();
-  }
-});
+      expect(Math.min(...sinces)).toBe(cursor - BACKDATE);
+      await h.open(bp, `chat/${yId}`);
+      await eqB(bp, Y);
+      expect(await h.shardIndexes(bp)).toEqual(aPtrs);
+      await ap.reload();
+      await h.be(() => h.isHydrated(ap), true);
+      expect(await delAt(ap, xId)).toBe(deletedAt);
+      expect(await h.shardIndexes(ap)).toEqual(aPtrs);
+      await h.eq(() => dots(ap, xId, listed), { [yId]: false, [unk(z)]: true });
+      await h.open(ap, `chat/${yId}`);
+      await eqB(ap, Y);
+    } finally {
+      await heldRelay.close();
+    }
+  },
+);

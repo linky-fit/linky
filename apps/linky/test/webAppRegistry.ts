@@ -1,5 +1,5 @@
 import { createEvoluDeps, createRun } from "@evolu/web";
-import bundledRecommendedRelays from "@linky-fit/linky-site/recommended-relays.json";
+import bundledRelays from "@linky-fit/linky-site/recommended-relays.json";
 import { KeyValueStore } from "@linky-fit/linkshu";
 import {
   makeIdentitySecrets,
@@ -15,7 +15,7 @@ import { openSessionEvolu } from "@linky-fit/linky-core/state/session/evolu";
 import {
   memoryKv,
   signedInSession,
-  testPlatformPorts as memoryPlatformPorts,
+  testPlatformPorts as memPorts,
 } from "@linky-fit/linky-core/testing/appRegistry";
 import { RecommendedRelayLists } from "@linky-fit/linky-core/utils/recommendedRelays";
 import { Layer, Schema } from "effect";
@@ -33,11 +33,10 @@ import { deviceSecretStore } from "../src/platform/secretStore";
 
 export { memoryKv, signedInSession };
 
-/** The web build's storage ports over this jsdom page: its local storage, identity secrets, wallet store and bundled relay recommendation; the rest as `linky-core/testing` has it. */
 export const testPlatformPorts = (
-  overrides: Partial<PlatformPorts> = {},
+  ov: Partial<PlatformPorts> = {},
 ): PlatformPorts => {
-  const memory = memoryPlatformPorts();
+  const mem = memPorts();
   const wallet: WalletPort = {
     keyValueStore: Layer.sync(KeyValueStore, () =>
       makeLocalStorageKeyValueStore(browserLeaseLocks(), () =>
@@ -47,49 +46,35 @@ export const testPlatformPorts = (
     prepareStorage: migrateLegacyCashuLocalState,
   };
   return {
-    ...memory,
+    ...mem,
     config: {
-      ...memory.config,
+      ...mem.config,
       recommendedRelays: Schema.decodeUnknownSync(RecommendedRelayLists)(
-        bundledRecommendedRelays,
+        bundledRelays,
       ),
     },
     kv: localStorageKv,
     secrets: {
-      ...memory.secrets,
+      ...mem.secrets,
       ...makeIdentitySecrets({
         store: deviceSecretStore,
         kv: localStorageKv,
-        wipeSeedBoundState: (mnemonic) =>
-          wipeLinkshuSeedBoundState(wallet, mnemonic),
+        wipeSeedBoundState: (m) => wipeLinkshuSeedBoundState(wallet, m),
       }),
     },
-    lifecycle: { ...memory.lifecycle, withTabLockIfFree },
+    lifecycle: { ...mem.lifecycle, withTabLockIfFree },
     wallet,
-    ...overrides,
+    ...ov,
   };
 };
-
-/** Ports over a key-value store whose items the test can inspect. */
-export const memoryKvPorts = (initial: Record<string, string> = {}) => {
-  const { items, kv } = memoryKv(initial);
+export const memoryKvPorts = (init: Record<string, string> = {}) => {
+  const { items, kv } = memoryKv(init);
   return { items, ports: testPlatformPorts({ kv }) };
 };
-
 export const makeTestAppRegistry = ({
   ports = testPlatformPorts(),
   session = signedInSession(),
-}: {
-  readonly ports?: PlatformPorts;
-  readonly session?: SessionState;
-} = {}) => makeAppRegistry({ ports, session });
-
-/**
- * Opens the session's database the way the boot does; the test mocks
- * `openLinkyEvolu` and `openLinkyStore`, and runs in jsdom, which Evolu's web
- * deps need.
- */
-export const openTestEvolu = (registry: AtomRegistry.AtomRegistry) =>
-  openSessionEvolu(registry, createRun(createEvoluDeps()), {
-    memoryOnly: false,
-  });
+}: { readonly ports?: PlatformPorts; readonly session?: SessionState } = {}) =>
+  makeAppRegistry({ ports, session });
+export const openTestEvolu = (reg: AtomRegistry.AtomRegistry) =>
+  openSessionEvolu(reg, createRun(createEvoluDeps()), { memoryOnly: false });

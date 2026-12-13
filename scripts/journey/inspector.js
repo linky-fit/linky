@@ -1,68 +1,21 @@
-// Read-only inspector log dump from the device's browser, for `bun run journey inspector <device> [tag]`.
-// Works on every Linky origin (unhooked production, hooked, and last release).
-// playwright-cli calls this file as one expression, so it ends without a semicolon.
+// Read-only inspector log dump for `bun run journey inspector` (no trailing semicolon).
 async (page, { tag }) =>
-  page.evaluate(async (wantedTag) => {
-    const inspectorEnabled =
-      localStorage.getItem("linky.inspector_enabled") === "true";
-    const logsEnabled =
-      localStorage.getItem("linky.inspector_logs_enabled") === "true";
-
-    const readIndexedDb = () =>
-      new Promise((resolve) => {
-        const open = indexedDB.open("linky.inspector_logs", 1);
-        open.onupgradeneeded = () => {
-          if (!open.result.objectStoreNames.contains("rows")) {
-            open.result.createObjectStore("rows", { keyPath: "id" });
-          }
-        };
-        open.onerror = () => resolve([]);
-        open.onsuccess = () => {
-          const db = open.result;
-          if (!db.objectStoreNames.contains("rows")) {
-            db.close();
-            resolve([]);
-            return;
-          }
-          const tx = db.transaction("rows", "readonly");
-          const req = tx.objectStore("rows").getAll();
-          req.onsuccess = () => {
-            db.close();
-            resolve(Array.isArray(req.result) ? req.result : []);
-          };
-          req.onerror = () => {
-            db.close();
-            resolve([]);
-          };
-        };
-      });
-
-    const sourceRows =
-      logsEnabled
-        ? await readIndexedDb()
-        : window.__linkyE2E?.inspectorRows
-          ? window.__linkyE2E.inspectorRows()
-          : await readIndexedDb();
-
-    const filtered = wantedTag
-      ? sourceRows.filter(
-          (row) => row?.tag === wantedTag || row?.channel === wantedTag,
-        )
-      : sourceRows;
-
-    const latest = filtered.slice(-100).map((row) => ({
-      at: row.at,
-      channel: row.channel,
-      tag: row.tag,
-      summary: row.summary,
-      payload: row.payload,
-    }));
-
-    return {
-      inspectorEnabled,
-      logsEnabled,
-      total: sourceRows.length,
-      matched: filtered.length,
-      rows: latest,
-    };
+  page.evaluate(async (wanted) => {
+    const inspectorEnabled = localStorage.getItem("linky.inspector_enabled") === "true";
+    const logsEnabled = localStorage.getItem("linky.inspector_logs_enabled") === "true";
+    const readIdb = () => new Promise((res) => {
+      const o = indexedDB.open("linky.inspector_logs", 1);
+      o.onupgradeneeded = () => { if (!o.result.objectStoreNames.contains("rows")) o.result.createObjectStore("rows", { keyPath: "id" }); };
+      o.onerror = () => res([]);
+      o.onsuccess = () => {
+        const db = o.result;
+        if (!db.objectStoreNames.contains("rows")) return (db.close(), res([]));
+        const r = db.transaction("rows", "readonly").objectStore("rows").getAll();
+        r.onsuccess = () => (db.close(), res(Array.isArray(r.result) ? r.result : []));
+        r.onerror = () => (db.close(), res([]));
+      };
+    });
+    const all = !logsEnabled && window.__linkyE2E?.inspectorRows ? window.__linkyE2E.inspectorRows() : await readIdb();
+    const hit = wanted ? all.filter((r) => r?.tag === wanted || r?.channel === wanted) : all;
+    return { inspectorEnabled, logsEnabled, total: all.length, matched: hit.length, rows: hit.slice(-100).map(({ at, channel, tag: t, summary, payload }) => ({ at, channel, tag: t, summary, payload })) };
   }, tag ?? null)
