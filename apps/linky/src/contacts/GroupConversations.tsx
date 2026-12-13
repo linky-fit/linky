@@ -1,4 +1,6 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
+import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
+import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useGroupConversations } from "@linky-fit/linky-core/react/messages/useGroupConversations";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import {
@@ -18,7 +20,8 @@ export function GroupConversations() {
 }
 
 function GroupList() {
-  const { groups, me, nameOf } = useGroupConversations();
+  const { groups, me, nameOf, savedNpubOf } = useGroupConversations();
+  const pictures = useNostrPictureByNpub();
   const { push } = useNavigate();
   const { t } = useTranslation();
   const search = useAtomValue(contactsSearchAtom).trim().toLowerCase();
@@ -26,7 +29,11 @@ function GroupList() {
   const rows = groups?.map((group) => {
     const latest = group.messages[0];
     if (!latest) return null;
-    const names = group.recipients.map(nameOf);
+    const people = group.recipients.map((key) => ({
+      name: nameOf(key),
+      uri: contactPictureUrl(savedNpubOf(key), pictures) ?? undefined,
+    }));
+    const names = people.map((person) => person.name);
     const title = group.subject ?? names.join(", ");
     if (
       search &&
@@ -43,9 +50,7 @@ function GroupList() {
             {title}
           </Text>
         }
-        leading={
-          <AvatarGroup people={names.map((name) => ({ name }))} max={2} />
-        }
+        leading={<AvatarGroup people={people} max={2} />}
         description={
           <Text variant="caption" color="$colorMuted" numberOfLines={1}>
             {author}: {latest.deleted ? t("chatMessageDeleted") : latest.text}

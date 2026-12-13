@@ -77,6 +77,7 @@ const groupContactsAtom = Atom.make((get) => {
     me,
     blocked,
     contacts: [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    savedNpubOf: (key: Pubkey) => byKey.get(key)?.npub,
     nameOf: (key: Pubkey) =>
       byKey.get(key)?.name ?? formatShortNpub(encodeNpub(key)),
   };
