@@ -1,6 +1,5 @@
 import {
   ClientId,
-  decodeNpub,
   ImageMessageDraft,
   MessageText,
   OutboxRef,
@@ -120,11 +119,6 @@ export const useSendChatMessage = <
   reportEnqueued,
 }: UseSendChatMessageParams<TRoute, TContact, F>) => {
   const { enqueueOutbox, fetchPeerPreferences } = useLinkstrCommands();
-  const npub = selectedContact?.npub;
-  React.useEffect(() => {
-    const peer = route.kind === "chat" && npub ? decodeNpub(npub) : null;
-    if (peer) void fetchPeerPreferences(peer);
-  }, [route.kind, npub, fetchPeerPreferences]);
 
   return React.useCallback(
     async (options?: SendChatMessageOptions<F>): Promise<ChatSendOutcome> => {

@@ -636,6 +636,7 @@ export const sk = {
     "Token sa pre ľahšie skenovanie posiela po častiach ({frames}). Podrž na ňom kameru, kým sa nenačíta celý.",
   chatIdentityChangedNotice: "Zmenila sa moja identita.",
   chatPlaceholder: "Správa",
+  chatDoesNotAcceptMessages: "Tento profil neprijíma správy.",
   chatMissingContactNpub: "Kontaktu chýba npub.",
   chatUnknownContactWarning:
     "Tento kontakt zatiaľ nemáte uložený. Môžete ho pridať, zablokovať alebo zmazať tento chat.",

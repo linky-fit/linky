@@ -643,6 +643,7 @@ export const pt = {
     "O token é enviado em {frames} partes para facilitar a leitura. Mantenha a câmera sobre ele até completar.",
   chatIdentityChangedNotice: "Minha identidade mudou.",
   chatPlaceholder: "Mensagem",
+  chatDoesNotAcceptMessages: "Este perfil não aceita mensagens.",
   chatMissingContactNpub: "npub do contato ausente.",
   chatUnknownContactWarning:
     "Este contato ainda não foi salvo. Você pode adicioná-lo, bloqueá-lo ou limpar este chat.",

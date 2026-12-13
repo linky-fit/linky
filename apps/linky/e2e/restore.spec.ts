@@ -27,6 +27,7 @@ import {
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 import {
   npubToHex,
+  publishDmInboxToRelay,
   sendDirectMessage,
   waitForMuteListOnRelay,
   watchNostrInbox,
@@ -144,6 +145,7 @@ test("a seed restore keeps the account's deleted contact, blocks and history int
 
     const xId =
       await test.step("A chats with X, then deletes the contact", async () => {
+        await publishDmInboxToRelay(x.nsec);
         const id = await addContact(a.page, x);
         await sendInOpenChat(a.page, "Hi X");
         await sendDirectMessage(x.nsec, account.npub, "Hi from X");
@@ -161,6 +163,7 @@ test("a seed restore keeps the account's deleted contact, blocks and history int
     const deletedAtSec = await contactDeletedAt(a.page, xId);
 
     await test.step("the messages scope rotates four shards past the deletion", async () => {
+      await publishDmInboxToRelay(filler.nsec);
       const fillerId = await addContact(a.page, filler);
       for (let index = 1; index <= ROTATIONS_PAST_DELETION; index += 1) {
         await openRoute(a.page, "evolu-current-data");
@@ -183,6 +186,14 @@ test("a seed restore keeps the account's deleted contact, blocks and history int
         await sendDirectMessage(y.nsec, account.npub, Y_TEXTS[0], nowSec - 2);
         await sendDirectMessage(y.nsec, account.npub, Y_TEXTS[1], nowSec - 1);
         await expectBubbles(a.page, Y_TEXTS.slice(0, 2));
+        await expect(
+          a.page.getByText("This profile does not accept messages.", {
+            exact: true,
+          }),
+        ).toBeVisible();
+        await expect(
+          a.page.locator('[data-testid="chat-compose"]:visible'),
+        ).toHaveCount(0);
         await expect
           .poll(
             async () =>

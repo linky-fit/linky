@@ -1,5 +1,9 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { formatChatMessagePreviewText } from "@linky-fit/linky-core/lib/chatMessageDisplay";
+import {
+  decodeNpubOnce,
+  normalizePubkeyHex,
+} from "@linky-fit/linky-core/lib/contactIdentity";
 import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
 import type { ChatSelectedContact } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
@@ -18,6 +22,7 @@ import { usePickFiles } from "../files/usePickFiles";
 import { useKeyboardRevealSync } from "../navigation/keyboardMotion";
 import { stageBrowserFile } from "../platform/pickedFiles";
 import { ChatComposer, type ChatComposerProps } from "./ChatComposer";
+import { ChatComposerSlot } from "./ChatComposerSlot";
 import { useChatActions } from "./useChatActions";
 
 type ChatActions = ReturnType<typeof useChatActions>;
@@ -138,8 +143,11 @@ export const ChatComposerContainer = memo(function ChatComposerContainer({
     });
   }, [chatMessages, composer.replyContext, formatDisplayedAmountText, t]);
 
+  const peer =
+    normalizePubkeyHex(contact.unknownPubkeyHex) ??
+    decodeNpubOnce(contact.npub ?? "");
   return (
-    <>
+    <ChatComposerSlot peer={peer}>
       <ChatComposer
         draft={composer.text}
         setDraft={composer.setText}
@@ -180,6 +188,6 @@ export const ChatComposerContainer = memo(function ChatComposerContainer({
         headerOpenProgress={headerOpenProgress}
       />
       {pickAttachments.sheet}
-    </>
+    </ChatComposerSlot>
   );
 });
