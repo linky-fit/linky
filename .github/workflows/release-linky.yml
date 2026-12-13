@@ -183,6 +183,46 @@ jobs:
     secrets:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
 
+  testflight-notes:
+    name: Publish TestFlight notes
+    needs: [resolve, testflight]
+    runs-on: ubuntu-latest
+    environment: Production
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+      RELEASE_SHA: ${{ needs.resolve.outputs.sha }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          .github/linky/current.sh
+          .github/linky/notes.sh "$RELEASE_TAG" "$RUNNER_TEMP/notes"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - name: Install the publisher without app dependencies
+        working-directory: .github/linky
+        run: bun install --production --frozen-lockfile --ignore-scripts
+      - name: Set What to Test in App Store Connect
+        env:
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          BUILD_NUMBER: ${{ needs.testflight.outputs.number }}
+        run: |
+          if [[ -z "$ASC_ISSUER_ID$ASC_KEY_ID$ASC_PRIVATE_KEY" ]]; then
+            echo "::warning::No App Store Connect key configured. Add What to Test manually in TestFlight."
+            exit 0
+          fi
+          bun .github/linky/testflight.ts
+
   android:
     needs: [resolve, publish]
     if: needs.resolve.outputs.mobile == 'true'

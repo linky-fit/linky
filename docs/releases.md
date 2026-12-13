@@ -42,13 +42,14 @@ After CI passes on the merged commit, **Release · linky** creates the `linky-v<
 Only an automatic release from `main` starts the following jobs. Each uses the commit CI tested. A newer release blocks late submissions and OTA publication.
 
 - **Production OTA** exports each platform whose fingerprint matches its latest finished EAS store submission. A mismatch skips that platform. Its new native build already contains the release. A compatible production OTA can reach existing phones before either store finishes processing.
-- **TestFlight** builds the iOS production profile on EAS and submits that build ID to App Store Connect with both translations in What to Test. Manage tester groups and external beta review in App Store Connect.
+- **TestFlight** builds the iOS production profile on EAS and submits that build ID to App Store Connect without a changelog. A separate job waits for Apple to process that exact build, then sets English and Czech What to Test notes through the App Store Connect API. Manage tester groups and external beta review in App Store Connect.
 - **Android** runs both Gradle tasks in one EAS production build so the AAB and APK use the same version code and signing key. The workflow verifies the APK's signature, package, version and code before uploading `linky.apk` to the GitHub release. Zapstore uses the same file, localized notes and six screenshots rendered from the site's demos.
 - **Google Play** uses the dedicated `play-release` submission profile to stage the AAB as an open testing draft on the `beta` track. A separate job adds both translations and publishes to open testers on that same track. It stops on a conflicting draft, staged rollout or higher version code. Google may still review an open testing release. Local `eas submit --profile production` retains its existing default track.
 
 ### One-time mobile setup
 
 - **Expo** needs a repo `EXPO_TOKEN` that can build and submit, production environment variables and working remote credentials for both platforms. Keep the existing Android upload key. The APK certificate digest is pinned in `.github/linky/apk.sh`.
+- **TestFlight notes** use an App Store Connect team API key with access to edit beta build localizations. Set `ASC_ISSUER_ID`, `ASC_KEY_ID` and `ASC_PRIVATE_KEY` (the full multiline contents of the downloaded `.p8` file) as secrets in the GitHub `Production` environment. If no secrets are set, it warns and leaves the notes for manual entry. A partial configuration fails the notes job.
 - **Play Console** needs open testing set up for Linky, including the countries and regions where testers can join. In Users and permissions, grant **Release apps to testing tracks** to both the EAS submission account and the account in GitHub’s `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`. They can be the same account. Neither needs production release permission for this workflow.
 - **Production OTA** needs a `production-ota` GitHub environment restricted to `main`, with an `EOO_TOKEN` allowed to publish to the production branch and `OTA_SIGNING_KEY` matching the embedded certificate. Keep signing secrets out of the export job.
 - **Zapstore** needs `ZAPSTORE_NSEC` in the `zapstore` GitHub environment and an active ownership proof for the APK certificate and the public key in `zapstore.yaml`. Check with `zsp check zapstore.yaml -s /path/to/linky.apk`. Renew the proof before 2028-10-30. Run `bun run --cwd apps/linky-site zapstore:screenshots` to inspect the images locally.
@@ -90,6 +91,7 @@ To pause publishing, set `LINKY_NIGHTLY_OTA` to `false` and cancel pending and a
 - `CI` fails: nothing ships. Fix it on `main` or re-run the failed jobs; the release starts when `CI` passes.
 - A job fails before `publish` creates the tag: re-run the failed jobs.
 - A job fails after the tag exists: fix the cause outside the code (a secret, an environment, a store setting) and re-run the failed jobs. The tag can't move, so a code fix ships as a new version, through a [hotfix](#hotfix) if `main` isn't ready.
+- If **Publish TestFlight notes** fails, check the key and the build’s processing status in App Store Connect, then rerun the failed job. It updates only changed translations and never resubmits the build.
 - For mobile jobs, use **Re-run failed jobs** on the original release run. The workflow reuses finished EAS builds for the release commit and skips completed submissions. A failed Play rollout can leave a draft. Resolve any conflicting rollout in Play Console before retrying.
 - To republish the web and desktop builds after the run is gone, run `Release · linky` from the tag (Run workflow → Use workflow from → `linky-v<version>`). A run started from a branch never republishes an existing tag.
 
