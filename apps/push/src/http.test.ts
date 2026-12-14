@@ -1,3 +1,4 @@
+import * as calls from "./calls";
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import {
   derivePubkey,
@@ -6,6 +7,8 @@ import {
   UnixSeconds,
 } from "@linky-fit/linkstr";
 
+import { createHash, createHmac } from "node:crypto";
+import { isRecord } from "./guards";
 import { loadConfig } from "./config";
 import { createHttpHandler } from "./http";
 import { OwnershipVerifier } from "./ownership";
@@ -66,6 +69,93 @@ function post(
 }
 
 describe("push HTTP boundaries", () => {
+  it("only wakes opted-in devices once and revokes their wake digest on re-registration", async () => {
+    const { server, storage } = serve();
+    const key = "ab".repeat(32);
+    const digest = createHash("sha256").update(key, "hex").digest("hex");
+    const now = Math.floor(Date.now() / 1000);
+    const token = "ExponentPushToken[test]";
+    const register = (digests: string[]) => {
+      const challenge = storage.createChallenge(
+        pubkey,
+        "subscribe",
+        Date.now() + 60000,
+        Date.now(),
+      );
+      const event = makePushOwnershipProof(
+        { action: "subscribe", challenge },
+        secretKey,
+        UnixSeconds.make(now),
+      );
+      return post(server, "/native/subscribe", {
+        recipientPubkeys: [pubkey],
+        proofs: [{ pubkey, event }],
+        device: {
+          platform: "expo",
+          token,
+          dataOnly: true,
+          calls: { digests, voipToken: null },
+        },
+      });
+    };
+    const deliver = spyOn(calls, "deliverCall").mockResolvedValue(undefined);
+    cleanup.push(() => deliver.mockRestore());
+    expect((await register([digest])).status).toBe(200);
+    const data = {
+      callId: crypto.randomUUID(),
+      wrapId: "b".repeat(64),
+      expiresAt: now + 30,
+    };
+    expect(
+      (await post(server, "/call", { ...data, key, expiresAt: now - 1 }))
+        .status,
+    ).toBe(400);
+    expect((await post(server, "/call", { ...data, key: digest })).status).toBe(
+      202,
+    );
+    expect(deliver).not.toHaveBeenCalled();
+    for (let i = 0; i < 2; i++)
+      expect((await post(server, "/call", { ...data, key })).status).toBe(202);
+    expect(deliver).toHaveBeenCalledTimes(1);
+    expect(deliver.mock.calls[0]?.slice(1)).toEqual([
+      { token, voipToken: null },
+      { type: "voice_call", ...data },
+    ]);
+    expect((await register([])).status).toBe(200);
+    expect(storage.callDevices(digest)).toEqual([]);
+  });
+  it("issues temporary coturn credentials once per signed challenge", async () => {
+    const { server, storage } = serve({ PUSH_TURN_SECRET: "test-secret" });
+    const now = Math.floor(Date.now() / 1000);
+    const challenge = storage.createChallenge(
+      pubkey,
+      "subscribe",
+      Date.now() + 60000,
+      Date.now(),
+    );
+    const event = makePushOwnershipProof(
+      { action: "subscribe", challenge },
+      secretKey,
+      UnixSeconds.make(now),
+    );
+    const request = () =>
+      post(server, "/turn", { pubkey, proofs: [{ pubkey, event }] });
+    expect((await post(server, "/turn", { pubkey })).status).toBe(400);
+    const response = await request();
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const body: unknown = await response.json();
+    if (!isRecord(body) || typeof body.username !== "string")
+      throw new Error("Missing TURN username");
+    const { username, credential } = body;
+    expect(Number(username.split(":")[0])).toBeGreaterThanOrEqual(now + 3600);
+    expect(username).not.toContain(pubkey);
+    expect(credential).toBe(
+      createHmac("sha1", "test-secret").update(username).digest("base64"),
+    );
+    expect((await request()).status).toBe(401);
+    expect((await post(serve().server, "/turn", {})).status).toBe(503);
+  });
+
   it("rate-limits the socket peer despite changing forged forwarding headers", async () => {
     const { server } = serve({ PUSH_RATE_LIMIT_AUTH_MAX: "1" });
     expect(

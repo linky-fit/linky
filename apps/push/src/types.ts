@@ -18,6 +18,7 @@ export interface NativePushSubscriptionData {
   token: string;
   /** The app builds each inbox notification itself from the push's data, so an Expo inbox push carries no title or body. */
   dataOnly: boolean;
+  calls?: { digests: string[]; voipToken: string | null };
 }
 
 export interface OwnershipProofInput {
