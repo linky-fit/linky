@@ -181,7 +181,7 @@ function OfferDetail({
     entry;
   // The offerer follows the thread that got furthest; a payer follows their own.
   const timerEntry = isCreatedByMe ? activeEntry : entry;
-  // Back takes the offerer to the payer who took the offer on, rather than to the form that sent it.
+  // Back takes the offerer to the payer who took the offer on, or to the proxy payments while nobody has.
   const takenChatId = isCreatedByMe
     ? offerEntries.find(({ info }) => isTakenStatus(info.status))?.message
         .contactId
@@ -189,13 +189,15 @@ function OfferDetail({
   const salt = useAtomValue(deviceSaltAtom);
   const up = useMemo(
     () =>
-      takenChatId === undefined
-        ? upOf(route)
-        : ({
+      takenChatId !== undefined
+        ? ({
             kind: "chat",
             id: paramId("chat", "id", takenChatId, salt),
-          } as const),
-    [route, salt, takenChatId],
+          } as const)
+        : isCreatedByMe
+          ? ({ kind: "proxyPayments" } as const)
+          : upOf(route),
+    [isCreatedByMe, route, salt, takenChatId],
   );
   const goBack = useGoBack();
 

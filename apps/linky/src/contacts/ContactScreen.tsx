@@ -38,6 +38,7 @@ import { useLoadedBalance } from "../wallet/useBalance";
 import { routePath, type RouteOf } from "../navigation/routes";
 import { useCopyText } from "./clipboard";
 import { useRouteContact, type SavedContact } from "./useRouteContact";
+import { useContactConversation } from "./useContactConversation";
 import { useContactsNavigate } from "./useContactsNavigate";
 
 /** A saved contact: who they are, how to reach them, and messaging and paying them. */
@@ -45,11 +46,17 @@ export function ContactScreen() {
   const { t } = useTranslation();
   const route = useRoute("contact");
   const contact = useRouteContact("contact");
+  const conversationOf = useContactConversation();
   if (route === null || contact._tag === "NotFound")
     return <Redirect href={routePath({ kind: "contacts" })} />;
   return (
     <AppScreen
       route={route}
+      up={
+        contact._tag === "Found"
+          ? (conversationOf(contact.value) ?? undefined)
+          : undefined
+      }
       trailing={
         <EditButton contact={contact._tag === "Found" ? contact.value : null} />
       }
