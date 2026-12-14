@@ -53,7 +53,9 @@ async function configuration(
         custom ??
           (await Promise.race([
             linkyTurn(nsec),
-            new Promise<never>((_, reject) => setTimeout(reject, 3000)),
+            new Promise<never>((_, reject) =>
+              setTimeout(reject, mode === "private" ? 6000 : 3000),
+            ),
           ])),
       );
     } catch {

@@ -49,6 +49,9 @@ const trace = (call: Call, action: string) =>
     payload: { action, incoming: call.incoming },
   });
 
+// Allow a peer's clock to run ahead without extending the local ring timer.
+const MAX_SIGNAL_LEAD_SECONDS = 60;
+
 export function createVoiceCalls(ports: VoicePorts) {
   let current: Call | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -57,7 +60,7 @@ export function createVoiceCalls(ports: VoicePorts) {
   const remember = (peer: Pubkey, id: VoiceCallId) => {
     for (const [key, until] of finished)
       if (until <= nowSeconds()) finished.delete(key);
-    finished.set(peer + id, nowSeconds() + 30);
+    finished.set(peer + id, nowSeconds() + MAX_SIGNAL_LEAD_SECONDS);
   };
   function show(call: Call, phase: CallPhase) {
     call.phase = phase;
@@ -154,13 +157,13 @@ export function createVoiceCalls(ports: VoicePorts) {
         send(call, { ...stamp(call), type: "invite" });
       }
     } catch {
-      finish(call, "callMicrophoneDenied", call.incoming);
+      finish(call, "callMicrophoneDenied");
     }
   }
   function receive(peer: Pubkey, signal: VoiceSignal) {
     const { callId, type, expiresAt } = signal;
     const left = expiresAt - nowSeconds();
-    if (left <= 0 || left > 35) return;
+    if (left <= 0 || left > MAX_SIGNAL_LEAD_SECONDS) return;
     const call = current;
     if (type === "invite") {
       if (call || (finished.get(peer + callId) ?? 0) > nowSeconds()) return;
@@ -273,6 +276,9 @@ export function createVoiceCalls(ports: VoicePorts) {
       current.media.mute(current.muted);
       trace(current, current.muted ? "mute" : "unmute");
       show(current, current.phase);
+    },
+    dismiss() {
+      if (current?.phase === "incoming") finish(current);
     },
     end() {
       if (current) finish(current, undefined, true);

@@ -28,13 +28,19 @@ import {
   createContactNameFormatter,
   isDeletedContact,
 } from "@linky-fit/linky-core/utils/contactName";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { Exit, Option } from "effect";
 import { Atom } from "effect/reactivity";
 import { useCallback, useEffect, useState } from "react";
-import { openVoiceMedia, voiceAvailable } from "./media";
 import { kvSeededAtom } from "@linky-fit/linky-core/state/platform";
-import type { VoiceMode, TurnServer } from "./media";
+import {
+  openVoiceMedia,
+  voiceAvailable,
+  type VoiceMode,
+  type TurnServer,
+} from "./media";
+
 const modeKey = "linky.voice.mode";
 export const voiceModeAtom = kvSeededAtom<VoiceMode>(
   (kv) => {
@@ -59,7 +65,8 @@ export function useCallContact() {
     if (me === peer || blocked.includes(peer)) return null;
     const npub = encodeNpub(peer);
     const contact = contacts.find(
-      (c) => c.npub === npub && !isDeletedContact(c),
+      (c) =>
+        normalizeNpubIdentifier(c.npub ?? "") === npub && !isDeletedContact(c),
     );
     if (!contact) return null;
     return (
