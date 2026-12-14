@@ -1,3 +1,4 @@
+import { VoiceSettings } from "../calls/VoiceSettings";
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import { LANGUAGES } from "@linky-fit/linky-core/i18n/languageLabels";
 import { toggleDisplayCurrency } from "@linky-fit/linky-core/lib/displayCurrenciesSetting";
@@ -13,7 +14,6 @@ import {
   type DisplayCurrency,
 } from "@linky-fit/linky-core/utils/displayAmounts";
 import {
-  EmptyState,
   ListRow,
   LoadingState,
   Pill,
@@ -171,10 +171,9 @@ function UnitsBody({ stored }: { readonly stored: DisplayCurrency[] }) {
 }
 
 export function ExperimentalScreen() {
-  const { t } = useTranslation();
   return (
     <AppScreen route={{ kind: "settingsExperimental" }}>
-      <EmptyState title={t("noExperimentalFeatures")} />
+      <VoiceSettings />
     </AppScreen>
   );
 }

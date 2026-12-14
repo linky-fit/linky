@@ -132,13 +132,14 @@ private final class Voice: NSObject, CXProviderDelegate, PKPushRegistryDelegate 
     }
     guard current == id else { return }
     provider.reportCall(with: id, updated: update(name))
-    if incoming && phase == "connecting" {
+    if incoming && phase == "connecting" && !started {
       started = true
       if !answered { request(CXAnswerCallAction(call: id)) }
       pendingAnswer?.fulfill()
       pendingAnswer = nil
     }
-    if phase == "connected" && !incoming {
+    if phase == "connected" && !incoming && !started {
+      started = true
       provider.reportOutgoingCall(with: id, connectedAt: Date())
     }
     if muted != mute {
@@ -210,6 +211,11 @@ public class LinkyVoiceModule: Module {
     AsyncFunction("drain") { () -> [[String:String]] in
       defer { Voice.shared.events.removeAll() }
       return Voice.shared.events
+    }.runOnQueue(.main)
+    AsyncFunction("chooseAudio") {
+      let session = AVAudioSession.sharedInstance()
+      let speaker = session.currentRoute.outputs.contains { $0.portType == .builtInSpeaker }
+      try? session.overrideOutputAudioPort(speaker ? .none : .speaker)
     }.runOnQueue(.main)
     AsyncFunction("token") { () -> String? in Voice.shared.token }.runOnQueue(.main)
     AsyncFunction("show") { (id: String, name: String, phase: String, incoming: Bool, muted: Bool) in

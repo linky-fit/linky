@@ -24,7 +24,7 @@ const NOSTR_KIND_EXPLANATIONS: Record<number, string> = {
 
 const TAG_DESCRIPTIONS: Record<string, string> = {
   "voice.call":
-    "A voice call changed state or exchanged a signal. The call id links the steps without recording media, network addresses or credentials.",
+    "Voice call settings, availability updates, call states, signaling and wake or relay service failures. The call id links the steps without recording media, network addresses or credentials.",
   "groupConversations.started":
     "The user chose recipients for a group conversation. No message is sent until they press Send.",
   "groupConversations.delivery":

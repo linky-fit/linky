@@ -11,6 +11,12 @@ const Flag = Schema.Literals(["1", "0"]).pipe(
 );
 
 const settingSchemas = {
+  voiceCalls: Schema.fromJsonString(
+    Schema.Struct({
+      enabled: Schema.Boolean,
+      accept: Schema.Boolean,
+    }),
+  ),
   /** The contacts onboarding the user dismissed; absent while it still shows. */
   onboardingTutorial: Schema.Literal("dismissed"),
   /** The mint new payments use by default. */

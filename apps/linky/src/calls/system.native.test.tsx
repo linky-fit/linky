@@ -55,6 +55,7 @@ const caller = makeIdentity();
 const wrapId = "a".repeat(64);
 const context = {
   recipientPubkey: me.pubkey,
+  acceptCalls: true,
   contactNames: { [caller.pubkey]: "Robin" },
   blockedPubkeys: [],
   readRelays: [],
@@ -77,6 +78,15 @@ function invitation(id: string) {
 }
 
 describe("native calls before the app mounts", () => {
+  it("drops a late push after the user stops accepting calls", async () => {
+    const id = crypto.randomUUID();
+    phone.context.mockResolvedValueOnce({ ...context, acceptCalls: false });
+    await wakeCall(id, wrapId);
+    expect(phone.end).toHaveBeenCalledWith(id);
+    expect(phone.fetch).not.toHaveBeenCalled();
+    expect(phone.show).not.toHaveBeenCalled();
+  });
+
   it("ends blocked and mismatched wakes without showing a caller or opening the microphone", async () => {
     const id = crypto.randomUUID();
     phone.fetch.mockResolvedValueOnce(invitation(id));

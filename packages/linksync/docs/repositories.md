@@ -140,6 +140,8 @@ Adding a listing is `insert` with every column; editing is `update`; withdrawing
 
 `acceptedMints` holds the extra mint URLs the user chose for payment requests. Include the current default separately. An absent value offers only the default.
 
+`voiceCalls` syncs the experimental feature switch and the incoming-call preference together. An absent setting leaves calling off. On first opt-in, allow incoming calls. Keep the incoming preference when turning the feature off.
+
 A new setting is a new `LinkySettings` entry. Keys and encodings are synced data that older app versions on other devices read, so never rename a key or change its encoding; add a new key instead.
 
 ## Inbox cursors

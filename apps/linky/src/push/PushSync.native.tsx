@@ -1,5 +1,9 @@
+import { useCallPreferences } from "../calls/preferences";
 import { voice } from "../calls/voiceModule.native";
-import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
+import {
+  contactsAtom,
+  contactsLoadedAtom,
+} from "@linky-fit/linky-core/state/contacts/readModel";
 import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
 import { contactNamesOf } from "./pushedNotification";
 import { useAtomValue } from "@linky-fit/linkstr-react";
@@ -16,6 +20,7 @@ import {
   loadNativePush,
   mayRegisterOnItsOwn,
   nativePushOps,
+  refreshNativePush,
   requestNotificationPermission,
 } from "./nativePush.native";
 import { useNotificationContextSync } from "./useNotificationContextSync.native";
@@ -40,10 +45,15 @@ export function PushSync() {
   const lastRegisteredAtMs = useRef<number | null>(null);
   const lastDeviceToken = useRef<unknown>(null);
 
+  const prefs = useCallPreferences();
+  const acceptCalls = prefs && prefs.enabled && prefs.accept;
+  useNotificationContextSync(acceptCalls);
+  const loaded = useAtomValue(contactsLoadedAtom);
   useEffect(installNotificationHandler, []);
 
   useEffect(() => {
-    if (!ready || currentNsec === null) return;
+    if (!loaded || acceptCalls === undefined || !ready || currentNsec === null)
+      return;
     if (!mayRegisterOnItsOwn()) return;
     const isFirst = lastRegisteredAtMs.current === null;
     if (
@@ -60,7 +70,7 @@ export function PushSync() {
       if (!permitted || !mayRegisterOnItsOwn()) return;
       await nativePushOps.registerPushNotifications(currentNsec);
     })();
-  }, [currentNsec, ready, readyCount]);
+  }, [acceptCalls, currentNsec, loaded, ready, readyCount]);
 
   useEffect(() => {
     if (currentNsec === null) return;
@@ -71,41 +81,40 @@ export function PushSync() {
       lastDeviceToken.current = data;
       if (!rotated || !mayRegisterOnItsOwn()) return;
       lastRegisteredAtMs.current = Date.now();
-      void nativePushOps.registerPushNotifications(currentNsec);
+      void refreshNativePush(currentNsec);
     });
     return () => subscription.remove();
   }, [currentNsec]);
 
-  useNotificationContextSync();
   const contacts = useAtomValue(contactsAtom);
   const blocked = useAtomValue(blockListAtom);
-  const callers = Object.keys(contactNamesOf(contacts))
-    .filter((key) => !blocked.some((peer) => peer === key))
-    .sort()
-    .join();
+  const callers = !acceptCalls
+    ? null
+    : Object.keys(contactNamesOf(contacts))
+        .filter((key) => !blocked.some((peer) => peer === key))
+        .sort()
+        .join();
   const lastCallers = useRef(callers);
   useEffect(() => {
-    if (!ready || !currentNsec) return;
-    const refresh = async () => {
-      if (
-        mayRegisterOnItsOwn() &&
-        (await hasNotificationPermission()) &&
-        mayRegisterOnItsOwn()
-      )
-        await nativePushOps.registerPushNotifications(currentNsec);
-    };
-    const tokenListener = voice.addListener("onToken", () => void refresh());
-    const timer = setTimeout(() => {
-      if (callers !== lastCallers.current) {
+    if (!currentNsec) return;
+    const tokenListener = voice.addListener(
+      "onToken",
+      () => void refreshNativePush(currentNsec),
+    );
+    return () => tokenListener.remove();
+  }, [currentNsec]);
+  useEffect(() => {
+    if (!loaded || !ready || !currentNsec || callers === lastCallers.current)
+      return;
+    const timer = setTimeout(
+      () => {
         lastCallers.current = callers;
-        void refresh();
-      }
-    }, 1000);
-    return () => {
-      clearTimeout(timer);
-      tokenListener.remove();
-    };
-  }, [callers, currentNsec, ready]);
+        void refreshNativePush(currentNsec);
+      },
+      acceptCalls ? 1000 : 0,
+    );
+    return () => clearTimeout(timer);
+  }, [acceptCalls, callers, currentNsec, loaded, ready]);
   useRecurringReminderSync({
     currentNsec,
     enabled: useLinkshuCommands() !== null && ready,

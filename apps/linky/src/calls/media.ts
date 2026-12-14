@@ -1,3 +1,4 @@
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { createConnection, microphone, release, playRemote } from "./rtc";
 export { voiceAvailable, ring } from "./rtc";
 import type { VoiceMedia } from "@linky-fit/linky-core/lib/voiceCalls";
@@ -66,12 +67,15 @@ async function configuration(
           ? { ...custom }
           : await Promise.race([
               linkyTurn(nsec),
-              new Promise<never>((_, reject) =>
-                setTimeout(reject, mode === "private" ? 6000 : 3000),
-              ),
+              new Promise<never>((_, reject) => setTimeout(reject, 6000)),
             ]),
       );
     } catch {
+      reportAppLog({
+        tag: "voice.call",
+        summary: "Voice call · relay credentials unavailable",
+        payload: { mode },
+      });
       if (mode === "private") throw new Error("TURN unavailable");
     }
   }
@@ -106,6 +110,7 @@ export async function openVoiceMedia(
   nsec: string,
   connected: () => void,
   failed: () => void,
+  interrupted: () => void,
 ): Promise<VoiceMedia> {
   const custom = sessionTurn();
   let stopAudio: (() => void) | undefined;
@@ -116,24 +121,38 @@ export async function openVoiceMedia(
   let pc: Connection | undefined;
   let closed = false;
   let disconnected: ReturnType<typeof setTimeout> | undefined;
+  let generation = 0;
+  function closeConnection() {
+    clearTimeout(disconnected);
+    if (pc) pc.onconnectionstatechange = null;
+    pc?.close();
+    pc = undefined;
+    stopAudio?.();
+    stopAudio = undefined;
+  }
   async function create() {
+    const attempt = ++generation;
+    closeConnection();
     const config = await configuration(mode, custom, nsec);
-    if (closed) throw new Error("Call ended");
+    if (closed || generation !== attempt) throw new Error("Call ended");
     const connection = createConnection(config);
     pc = connection;
     connection.addTrack(track, stream);
-    stopAudio = playRemote(connection, failed);
+    stopAudio = playRemote(connection, () => {
+      if (pc === connection) failed();
+    });
     connection.onconnectionstatechange = () => {
+      if (pc !== connection) return;
       clearTimeout(disconnected);
       switch (connection.connectionState) {
         case "connected":
           connected();
           break;
         case "failed":
-          failed();
+          interrupted();
           break;
         case "disconnected":
-          disconnected = setTimeout(failed, 8000);
+          disconnected = setTimeout(interrupted, 2000);
           break;
       }
     };
@@ -155,10 +174,8 @@ export async function openVoiceMedia(
     },
     close() {
       closed = true;
-      clearTimeout(disconnected);
+      closeConnection();
       release(stream);
-      pc?.close();
-      stopAudio?.();
     },
   };
 }

@@ -4,6 +4,9 @@ import type { cs } from "./cs";
 export const pt = {
   callMissed: "Chamada perdida",
   callAudio: "Saída de áudio",
+  voiceCalls: "Chamadas de voz",
+  callAccept: "Receber chamadas",
+  callRouting: "Encaminhamento de chamadas",
   voiceCall: "Chamada de voz",
   callStart: "Ligar",
   callForeground:
@@ -20,6 +23,10 @@ export const pt = {
   callCalling: "Ligando…",
   callRinging: "Chamando…",
   callConnecting: "Conectando…",
+  callReconnecting: "A restabelecer ligação…",
+  callMinimize: "Minimizar chamada",
+  callReturn: "Voltar à chamada",
+  callSpeaker: "Altifalante",
   callConnected: "Em chamada",
   callMicrophone: "Aguardando microfone…",
   callFailed: "Não foi possível conectar a chamada.",
@@ -640,7 +647,6 @@ export const pt = {
   chatIncomingMessageToast: "{name}: {message}",
   chatEmpty: "Nenhuma mensagem ainda.",
   experimental: "Experimental",
-  noExperimentalFeatures: "Não há recursos experimentais no momento",
   groupConversations: "Conversas em grupo",
   newGroupConversation: "Nova conversa em grupo",
   groupSubject: "Nome da conversa (opcional)",

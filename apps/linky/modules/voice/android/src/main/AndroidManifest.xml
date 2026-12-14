@@ -6,6 +6,10 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
   <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
   <application>
+    <activity android:name=".IncomingCall" android:exported="false"
+      android:theme="@android:style/Theme.Material.NoActionBar"
+      android:excludeFromRecents="true" android:taskAffinity=""
+      android:showWhenLocked="true" android:turnScreenOn="true"/>
     <activity android:name=".AnswerCall" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"/>
     <service android:name=".CallService" android:exported="false" android:foregroundServiceType="microphone"/>
     <receiver android:name=".EndCall" android:exported="false"/>

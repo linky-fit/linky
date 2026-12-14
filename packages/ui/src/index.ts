@@ -40,6 +40,7 @@ export {
   FloatingActionButton,
   floatingActionButtonClearance,
   IconButton,
+  CallControl,
   OptionTile,
   Pressable,
   SegmentedControl,

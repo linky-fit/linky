@@ -1,3 +1,4 @@
+import { ActiveCall } from "../../src/calls/VoiceCalls";
 import { ShareSync } from "../../src/sharing/ShareSync";
 import { Row, Stack, themes, TourTargets, useMedia } from "@linky-fit/ui";
 import { Stack as RouterStack } from "expo-router";
@@ -64,6 +65,7 @@ export default function AppShell() {
           {wide ? <AppRail /> : null}
           {wide ? <SectionListPane /> : null}
           <Stack flex={1} minWidth={0}>
+            <ActiveCall />
             <UpdateBanner />
             <RouterStack screenOptions={stackScreenOptions} />
           </Stack>

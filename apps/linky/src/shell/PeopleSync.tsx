@@ -1,3 +1,4 @@
+import { useCallAdvertisement } from "../calls/preferences";
 import { useCalling } from "../calls/system";
 import { diagnosticsEnabled } from "@linky-fit/linky-core/diagnostics/diagnosticsLog";
 import {
@@ -44,6 +45,7 @@ import { useNetworkReady } from "./useNetworkReady";
 
 /** Watches Nostr profiles and updates the profile cache without re-rendering sibling messaging/listings syncs. */
 function ProfileSync({ enabled }: { readonly enabled: boolean }) {
+  useCallAdvertisement(enabled);
   const { kv } = useAtomValue(platformAtom);
   const npub = useAtomValue(currentNpubAtom);
   const { cache, setMetadataByNpub, setPictureByNpub, setStatusByNpub } =
