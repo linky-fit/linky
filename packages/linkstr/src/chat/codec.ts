@@ -120,6 +120,21 @@ export const encodeTokenMessageRumor = (
     clientId,
   );
 
+export const imageTags = (image: PrivateImage): NostrTags => [
+  ["file-type", image.fileType],
+  ["encryption-algorithm", image.encryptionAlgorithm],
+  ["decryption-key", image.key],
+  ["decryption-nonce", image.nonce],
+  ["x", image.encryptedSha256],
+  ["ox", image.originalSha256],
+  ["size", String(image.encryptedSize)],
+  ...(image.width !== undefined && image.height !== undefined
+    ? [["dim", `${image.width}x${image.height}`]]
+    : []),
+  ...(image.fileName !== undefined ? [["name", image.fileName]] : []),
+  ...(image.storageEncoding === "base64" ? [["encoding", "base64"]] : []),
+];
+
 export const encodeImageMessageRumor = (
   draft: ImageMessageDraft,
   author: Pubkey,
@@ -135,18 +150,7 @@ export const encodeImageMessageRumor = (
       ["p", draft.to],
       ["p", author],
       ["client", clientId],
-      ["file-type", image.fileType],
-      ["encryption-algorithm", image.encryptionAlgorithm],
-      ["decryption-key", image.key],
-      ["decryption-nonce", image.nonce],
-      ["x", image.encryptedSha256],
-      ["ox", image.originalSha256],
-      ["size", String(image.encryptedSize)],
-      ...(image.width !== undefined && image.height !== undefined
-        ? [["dim", `${image.width}x${image.height}`]]
-        : []),
-      ...(image.fileName !== undefined ? [["name", image.fileName]] : []),
-      ...(image.storageEncoding === "base64" ? [["encoding", "base64"]] : []),
+      ...imageTags(image),
       ...replyTags(draft.replyTo, draft.root),
     ],
     content: image.url,
@@ -299,7 +303,7 @@ const parseDimensions = (
 
 const decodeImageBody = (
   rumor: Rumor,
-): Result.Result<MessageBody, DropReason> => {
+): Result.Result<ImageBody, DropReason> => {
   const url = rumor.content.trim();
   const fileType = firstTrimmedTagValue(rumor.tags, "file-type");
   const encryptionAlgorithm = firstTrimmedTagValue(
@@ -369,7 +373,7 @@ export const decodeChatRumor = (
       return yield* Result.fail<DropReason>("invalid-message");
     }
 
-    let body: MessageBody;
+    let imageBody: ImageBody | undefined;
     if (rumor.kind === CHAT_TEXT_KIND) {
       if (!rumor.content.trim())
         return yield* Result.fail<DropReason>("empty-message");
@@ -382,34 +386,8 @@ export const decodeChatRumor = (
       ) {
         return yield* Result.fail<DropReason>("nested-payload");
       }
-      if (others.length > 0) {
-        const { replyTo, root } = extractReplyContext(rumor.tags);
-        return new GroupMessageReceived({
-          messageId,
-          from: rumor.pubkey,
-          members: [identity.pubkey, peer, ...others].sort(),
-          ...(editOf
-            ? {
-                text: "",
-                subject: null,
-                action: {
-                  kind: "edit" as const,
-                  target: editOf,
-                  text: MessageText.make(rumor.content.trim()),
-                },
-              }
-            : {
-                text: rumor.content,
-                subject: firstTagValue(rumor.tags, "subject"),
-                replyTo: replyTo ?? undefined,
-                root: root ?? undefined,
-              }),
-          sentAt: rumor.created_at,
-        });
-      }
-      body = textBody(rumor.content);
-    } else if (rumor.kind === CHAT_IMAGE_KIND && others.length === 0) {
-      body = yield* decodeImageBody(rumor);
+    } else if (rumor.kind === CHAT_IMAGE_KIND) {
+      imageBody = yield* decodeImageBody(rumor);
     } else {
       return yield* Result.fail<DropReason>("unsupported-kind");
     }
@@ -418,6 +396,29 @@ export const decodeChatRumor = (
       editOf === null
         ? extractReplyContext(rumor.tags)
         : { replyTo: null, root: null };
+    if (others.length > 0) {
+      if (imageBody && editOf)
+        return yield* Result.fail<DropReason>("invalid-edit");
+      return new GroupMessageReceived({
+        messageId,
+        from: rumor.pubkey,
+        members: [identity.pubkey, peer, ...others].sort(),
+        text: editOf || imageBody ? "" : rumor.content,
+        image: imageBody?.image,
+        subject: editOf ? null : firstTagValue(rumor.tags, "subject"),
+        replyTo: replyTo ?? undefined,
+        root: root ?? undefined,
+        action: editOf
+          ? {
+              kind: "edit",
+              target: editOf,
+              text: MessageText.make(rumor.content.trim()),
+            }
+          : undefined,
+        sentAt: rumor.created_at,
+      });
+    }
+    const body = imageBody ?? textBody(rumor.content);
     const clientTag = firstTagValue(rumor.tags, "client");
     const clientId =
       clientTag !== null && isClientId(clientTag) ? clientTag : null;

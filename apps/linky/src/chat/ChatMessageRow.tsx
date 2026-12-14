@@ -8,10 +8,6 @@ import type {
 import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
 import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import {
-  isPrivatePdfPayload,
-  type PrivateImageMessagePayload,
-} from "@linky-fit/linky-core/lib/privateImageMessage";
-import {
   cashuTokenStateKey,
   type CashuTokenMessageInfo,
 } from "@linky-fit/linky-core/lib/tokenMessageInfo";
@@ -32,11 +28,10 @@ import {
   Text,
 } from "@linky-fit/ui";
 import { memo, useMemo, type ReactNode } from "react";
-import { useMessageIdIn, type MessageIdSet } from "./conversationStores";
+import { PrivateAttachment } from "./ChatAttachments";
+import type { MessageIdSet } from "./conversationStores";
 import { Platform, StyleSheet, View } from "react-native";
-import { PrivateFileBubble } from "../files/PrivateFileBubble";
 import { ChatBubble, UnreadDivider } from "./ChatBubble";
-import { PrivateImageBubble } from "../files/PrivateImageBubble";
 import { SharedListingCard } from "../collaboration/SharedListingCard";
 import { LinkPreviewCard } from "./LinkPreviewCard";
 import { MessageContactsGroupPicker } from "./MessageContactsGroupPicker";
@@ -390,7 +385,8 @@ export const ChatMessageRow = memo(function ChatMessageRow({
       return (
         <PrivateAttachment
           payload={file}
-          message={message}
+          messageId={message.id}
+          rumorId={(message.rumorId ?? "").trim() || null}
           shownIds={shownIds}
         />
       );
@@ -514,24 +510,5 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     </View>
   );
 });
-
-/** A message's private image or file, which loads once the message was on screen. */
-function PrivateAttachment({
-  payload,
-  message,
-  shownIds,
-}: {
-  readonly payload: PrivateImageMessagePayload;
-  readonly message: LocalNostrMessage;
-  readonly shownIds: MessageIdSet;
-}) {
-  const shown = useMessageIdIn(shownIds, message.id);
-  const rumorId = (message.rumorId ?? "").trim() || null;
-  return isPrivatePdfPayload(payload) ? (
-    <PrivateFileBubble payload={payload} rumorId={rumorId} shown={shown} />
-  ) : (
-    <PrivateImageBubble payload={payload} rumorId={rumorId} shown={shown} />
-  );
-}
 
 const styles = StyleSheet.create({ row: { gap: space.md, minWidth: 0 } });

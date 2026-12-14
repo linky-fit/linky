@@ -6,12 +6,17 @@ import { fetchPeerPreferences } from "../relayLists/peer";
 import { sendToRecipient, type WrapSendContext } from "../internal/wrapSend";
 
 import { REACTION_KIND, RETRACTION_KIND } from "../reactions/codec";
-import { CHAT_TEXT_KIND, CHAT_DELETION_KIND, replyTags } from "./codec";
+import {
+  CHAT_TEXT_KIND,
+  CHAT_DELETION_KIND,
+  CHAT_IMAGE_KIND,
+  imageTags,
+  replyTags,
+} from "./codec";
 import {
   GroupMessageReceipt,
   InvalidGroupRecipients,
-  type GroupMessageDraft,
-  type GroupActionDraft,
+  type GroupSendDraft,
 } from "./domain";
 
 const inboxFor = (context: WrapSendContext, recipient: Pubkey) =>
@@ -22,19 +27,23 @@ const inboxFor = (context: WrapSendContext, recipient: Pubkey) =>
         writeRelays: dmRelays,
       }));
 
-const groupBody = (draft: GroupMessageDraft | GroupActionDraft) => {
-  if ("content" in draft)
+const groupBody = (draft: GroupSendDraft) => {
+  if (!("action" in draft))
     return {
-      kind: CHAT_TEXT_KIND,
-      content: draft.content,
+      kind: "image" in draft ? CHAT_IMAGE_KIND : CHAT_TEXT_KIND,
+      content: "image" in draft ? draft.image.url : draft.content,
       tags: [
+        ...("image" in draft ? imageTags(draft.image) : []),
         ...(draft.subject === undefined ? [] : [["subject", draft.subject]]),
         ...replyTags(draft.replyTo, draft.root),
       ],
     };
   const { action } = draft;
   const target = ["e", action.target];
-  const textKind = ["k", String(CHAT_TEXT_KIND)];
+  const targetKind = [
+    "k",
+    String(draft.targetKind === "image" ? CHAT_IMAGE_KIND : CHAT_TEXT_KIND),
+  ];
   switch (action.kind) {
     case "edit":
       return {
@@ -46,7 +55,7 @@ const groupBody = (draft: GroupMessageDraft | GroupActionDraft) => {
       return {
         kind: REACTION_KIND,
         content: action.emoji,
-        tags: [target, textKind],
+        tags: [target, targetKind],
       };
     case "retract":
       return { kind: RETRACTION_KIND, content: "", tags: [target] };
@@ -54,14 +63,14 @@ const groupBody = (draft: GroupMessageDraft | GroupActionDraft) => {
       return {
         kind: CHAT_DELETION_KIND,
         content: "",
-        tags: [target, textKind],
+        tags: [target, targetKind],
       };
   }
 };
 
 export const sendGroupMessage = (
   context: WrapSendContext,
-  draft: GroupMessageDraft | GroupActionDraft,
+  draft: GroupSendDraft,
 ) =>
   Effect.gen(function* () {
     const author = context.identity.pubkey;

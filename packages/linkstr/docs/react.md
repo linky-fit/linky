@@ -36,7 +36,7 @@ Each call runs exactly once, on the runtime that is current when the call is mad
 | `retractReaction`                          | `Reactions.retract`                                                                  |
 | `sendSeenReceipt`                          | `SeenReceipts.send`                                                                  |
 | `sendLatestSeenReceipt`                    | `SeenReceipts.sendLatest`                                                            |
-| `sendGroupMessage`                         | `Chat.sendGroupMessage` ([group messages and actions](./chat.md#private-group-text)) |
+| `sendGroupMessage`                         | `Chat.sendGroupMessage` ([group text and files](./chat.md#private-group-messages))   |
 | `resolvePaymentRequestRelays`              | `Chat.resolvePaymentRequestRelays` ([NUT-18 payments](./chat.md#cashu-tokens))       |
 | `sendPaymentNotice`                        | `PaymentNotices.send`                                                                |
 | `sendBankOffer`                            | `BankOffers.send`                                                                    |

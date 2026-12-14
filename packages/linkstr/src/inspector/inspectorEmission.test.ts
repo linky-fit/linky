@@ -310,6 +310,29 @@ describe("inspector emission never carries cashu tokens", () => {
     },
   );
 
+  it("keeps group image keys out of inspector rows", async () => {
+    const direct = encodeImageMessageRumor(
+      new ImageMessageDraft({ to: me.pubkey, image }),
+      sender.pubkey,
+      UnixSeconds.make(1_754_000_000),
+      ClientId.make("group-image"),
+    );
+    const wrap = wrapRumorFor(
+      rumorWithHash({ ...direct, tags: [...direct.tags, ["p", peer]] }),
+      sender.secretKey,
+      me.pubkey,
+    );
+    const serialized = JSON.stringify(
+      await collectWrapEmissions(wrap, {
+        _tag: "appMessage",
+        draft: appMessageDraft(peer),
+      }),
+    );
+    expect(serialized).toContain("GroupMessageReceived");
+    expect(serialized).not.toContain(attachmentKey);
+    expect(serialized).not.toContain(attachmentNonce);
+  });
+
   it("redacts the token on every send, outbox, and inbox row", async () => {
     const collected = await collectTokenEmissions();
     expectNoIdentitySecrets(collected);

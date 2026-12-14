@@ -23,8 +23,7 @@ import {
   PaymentRequestPayloadText,
   type DeleteMessageDraft,
   type EditMessageDraft,
-  type GroupActionDraft,
-  type GroupMessageDraft,
+  type GroupSendDraft,
   type ImageMessageDraft,
   type TextMessageDraft,
   type TokenMessageDraft,
@@ -127,7 +126,7 @@ export class Chat extends Context.Service<Chat>()("linkstr/Chat", {
       resolvePaymentRequestRelays,
       edit,
       deleteMessage,
-      sendGroupMessage: (draft: GroupMessageDraft | GroupActionDraft) =>
+      sendGroupMessage: (draft: GroupSendDraft) =>
         sendGroupMessage(context, draft),
     } as const;
   }),

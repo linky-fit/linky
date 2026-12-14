@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { newAccount, saveContact, visible } from "./helpers/expoAccounts";
+import { stubBlossom, testPng } from "./helpers/network";
 import { unknownContactRows } from "./helpers/contacts";
 
 test("one private group conversation reaches both peers and survives a reply and reload", async ({
@@ -119,6 +120,36 @@ test("one private group conversation reaches both peers and survives a reply and
     await expect(visible(anna.page, "group-messages")).not.toContainText(
       "At nine thirty",
     );
+    await test.step("all participants decrypt the same group image", async () => {
+      const blobs = new Map<string, Buffer>();
+      for (const { page } of accounts) await stubBlossom(page, blobs);
+      const chooser = anna.page.waitForEvent("filechooser");
+      await anna.page
+        .getByRole("button", { name: "Add image or PDF", exact: true })
+        .click();
+      await (
+        await chooser
+      ).setFiles({
+        name: "ride.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(await testPng(anna.page), "base64"),
+      });
+      await visible(anna.page, "group-send").click();
+      for (const { page } of accounts) {
+        const image = visible(page, "group-messages").locator(
+          '[aria-label="Open image"] img',
+        );
+        await expect(image).toBeVisible();
+        await expect(image).toHaveJSProperty("naturalWidth", 64);
+      }
+      expect(blobs.size).toBe(1);
+      await ben.page.reload();
+      await expect(
+        visible(ben.page, "group-messages").locator(
+          '[aria-label="Open image"] img',
+        ),
+      ).toBeVisible();
+    });
   } finally {
     await Promise.all(accounts.map(({ context }) => context.close()));
   }

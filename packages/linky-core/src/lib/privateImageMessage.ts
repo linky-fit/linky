@@ -14,7 +14,7 @@ const PDF_MAGIC = "%PDF-";
 // Base64url of a 2 MB payload plus the AES-GCM tag, rounded up — no valid
 // attachment is stored larger than this, so anything bigger is refused
 // before a single byte is buffered.
-const MAX_STORED_ATTACHMENT_BYTES = 3 * 1024 * 1024;
+export const MAX_STORED_ATTACHMENT_BYTES = 3 * 1024 * 1024;
 export interface PrivateImageMessagePayload {
   encryptedSha256: string;
   encryptedSize: number;
@@ -184,19 +184,21 @@ export const serializePrivateImageMessage = (
   )}`;
 };
 
-/** The stored message content of an uploaded image. */
-export const privateImageMessageContent = ({
+export const privateImagePayload = ({
   width,
   height,
   fileName,
   ...image
-}: PrivateImage): string =>
-  serializePrivateImageMessage({
-    ...image,
-    type: PRIVATE_IMAGE_MESSAGE_TYPE,
-    ...(width !== undefined && height !== undefined ? { width, height } : {}),
-    ...(fileName !== undefined ? { fileName } : {}),
-  });
+}: PrivateImage): PrivateImageMessagePayload => ({
+  ...image,
+  type: PRIVATE_IMAGE_MESSAGE_TYPE,
+  ...(width !== undefined && height !== undefined ? { width, height } : {}),
+  ...(fileName !== undefined ? { fileName } : {}),
+});
+
+/** The stored message content of an uploaded image. */
+export const privateImageMessageContent = (image: PrivateImage): string =>
+  serializePrivateImageMessage(privateImagePayload(image));
 
 const parsePrivateImageRecord = (
   parsed: Record<string, unknown>,

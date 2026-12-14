@@ -55,6 +55,7 @@ const conversation = groupConversations(
     sentAtSec: 100 + i,
     text: "Message " + i,
     rumorId: RumorId.make(String(i).repeat(64)),
+    image: null,
     action: null,
     replyTo: null,
     root: null,
@@ -83,7 +84,7 @@ vi.mock("@linky-fit/linky-core/react/messages/useGroupConversations", () => ({
     nameOf: (pubkey: string) =>
       contacts.find((c) => c.pubkey === pubkey)?.name ?? "Unknown",
   }),
-  useGroupComposer: () => ({ draft: "Ready to send", send }),
+  useGroupComposer: () => ({ draft: "Ready to send", send, files: [] }),
   useGroupRename: () => ({ rename }),
 }));
 

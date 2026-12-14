@@ -84,6 +84,7 @@ export class GroupMessageReceived extends Schema.TaggedClass<GroupMessageReceive
     replyTo: Schema.optional(RumorId),
     root: Schema.optional(RumorId),
     action: Schema.optional(GroupAction),
+    image: Schema.optional(PrivateImage),
     sentAt: UnixSeconds,
   },
 ) {}

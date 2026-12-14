@@ -73,7 +73,7 @@ The resubscribe loops of the inbox and profile watch flip an unreachable relay b
 | Wire            | `WireFetched`                                                  | one one-shot fetch answered or failed                                                                              |
 | Wire            | `WireRequestResent`                                            | a subscription or fetch REQ got no EOSE in time and was sent again                                                 |
 
-For group messages each attempted copy gets a `chat.sendGroupMessage` operation with its recipient and the shared client id. Group text and subjects are omitted.
+For group messages each attempted copy gets a `chat.sendGroupMessage` operation with its recipient and the shared client id. The inspector omits group text, subjects, actions and file metadata.
 
 Operation names are `<vertical>.<operation>` (`chat.sendText`, `bankOffers.send`, `profiles.fetchProfile`, `inbox.fetchWrapEvent`, …). Rows correlate through shared ids: `OperationSucceeded.selfCopy.wrapId` and `recipientCopy.wrapId` match two `WirePublished.wrapId`s; `rumorId` / `clientId` tie a send to its `InboxRouted` echo and to outbox rows. `InboxRouted.rumorKind` is how an unknown kind shows up.
 

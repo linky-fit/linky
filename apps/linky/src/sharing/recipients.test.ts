@@ -155,6 +155,7 @@ it("ranks established groups alongside contacts and excludes a whole group when 
         sentAt: 5_000_001,
         deleted: false,
         text: "private",
+        image: null,
         messageId: RumorId.make("ab".repeat(32)),
         edited: false,
         reactions: [],

@@ -53,7 +53,7 @@ The repository returns one row per id; deduplicating unsaved peers by npub is th
 
 `makeGroupMessagesRepository(store)` keeps NIP-17 group messages in the `messages` scope. They rotate and are forgotten with direct messages, but never enter a contact's history. Use `insertIfAbsent` with `nostrMessageIdFor(rumorId)` for both sends and incoming copies, so a replay or self copy adds no duplicate.
 
-Store the sorted set of participant pubkeys, including the author, as a JSON array in `members`. Validate it on read and group by that exact set. Omit `subject` when the rumor carries none. The newest explicit subject names the group. Store reply and root references on the text row.
+Store the sorted set of participant pubkeys, including the author, as a JSON array in `members`. Validate it on read and group by that exact set. Omit `subject` when the rumor carries none. The newest explicit subject names the group. Store reply and root references on the message row. For an encrypted file, store the JSON of linkstr’s `PrivateImage` in `image` and omit `text`. Readers that require text skip the file.
 
 Store each edit, deletion, reaction or retraction under its own rumor id with the serialized `GroupAction` in `action` and omit `text`. Readers that require text skip these rows. Decode the action on read and apply it only to a target with the same participants. This lets a change arrive before its target without creating another visible message.
 
