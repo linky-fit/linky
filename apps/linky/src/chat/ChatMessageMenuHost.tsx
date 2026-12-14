@@ -73,8 +73,8 @@ export function ChatMessageMenuHost({
 }: {
   readonly ref: Ref<ChatMessageMenuHandle>;
   readonly lift: MessageLift;
-  /** The conversation's messages: an open menu follows its message and goes away with it. */
   readonly peerName: string;
+  /** The conversation's messages: an open menu follows its message and goes away with it. */
   readonly viewModels: ReadonlyArray<ChatMessageViewModel>;
   readonly commands: RefObject<ChatCommands | null>;
   readonly renderPreview: (viewModel: ChatMessageViewModel) => ReactElement;

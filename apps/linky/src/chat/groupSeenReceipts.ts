@@ -23,12 +23,15 @@ import { Exit, Option, Schema } from "effect";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { deviceSaltAtom } from "../navigation/deviceSalt";
 
-const key = "linky.groupSeen";
 const MAX_RECEIPTS = 4096;
-const receiptsAtom = kvSeededAtom<ReadonlySet<string>>(
-  (kv) => new Set(readKvJson(kv, key, Schema.Array(Schema.String), [])),
-  (kv, receipts) => writeKvJson(kv, key, [...receipts]),
-);
+const receiptHistory = (key: string) =>
+  kvSeededAtom<ReadonlySet<string>>(
+    (kv) => new Set(readKvJson(kv, key, Schema.Array(Schema.String), [])),
+    (kv, receipts) => writeKvJson(kv, key, [...receipts]),
+  );
+
+const receivedAtom = receiptHistory("linky.groupSeen");
+const sentAtom = receiptHistory("linky.groupSeenSent");
 
 const receiptKey = (
   salt: string,
@@ -37,7 +40,7 @@ const receiptKey = (
   id: RumorId,
 ) => saltedDigest(author + reader + id, salt);
 
-function useRecordReceipt() {
+function useRecordReceipt(receiptsAtom: typeof receivedAtom) {
   const salt = useAtomValue(deviceSaltAtom);
   const set = useAtomSet(receiptsAtom);
   return useCallback(
@@ -56,7 +59,7 @@ function useRecordReceipt() {
 }
 
 export function useGroupSeenInbox(me: Pubkey | null) {
-  const record = useRecordReceipt();
+  const record = useRecordReceipt(receivedAtom);
   return useCallback(
     (event: AppMessageReceived) => {
       const ids = groupSeenReceipts.decode(event);
@@ -76,8 +79,9 @@ export function useGroupSeen(
   const { sendAppMessage } = useLinkstrCommands();
   const enabledAt = useAtomValue(seenReceiptsEnabledAtSecAtom);
   const salt = useAtomValue(deviceSaltAtom);
-  const receipts = useAtomValue(receiptsAtom);
-  const record = useRecordReceipt();
+  const received = useAtomValue(receivedAtom);
+  const sent = useAtomValue(sentAtom);
+  const record = useRecordReceipt(sentAtom);
   const sending = useRef(new Set<RumorId>());
   const [retry, setRetry] = useState(0);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -90,7 +94,6 @@ export function useGroupSeen(
 
   useEffect(() => {
     if (blocked || !enabledAt || !visible.length) return;
-    let cancelled = false;
     const batches = new Map<Pubkey, RumorId[]>();
     for (const {
       messageId,
@@ -106,7 +109,7 @@ export function useGroupSeen(
         sentAt <= enabledAt ||
         !visible.includes(messageId) ||
         sending.current.has(messageId) ||
-        receipts.has(receiptKey(salt, from, me, messageId))
+        sent.has(receiptKey(salt, from, me, messageId))
       )
         continue;
       const batch = batches.get(from) ?? [];
@@ -125,8 +128,7 @@ export function useGroupSeen(
             return;
           }
           const delay = SEEN_RECEIPT_RETRY_DELAYS_MS[retry];
-          if (cancelled || delay === undefined || retryTimer.current !== null)
-            return;
+          if (delay === undefined || retryTimer.current !== null) return;
           retryTimer.current = setTimeout(() => {
             retryTimer.current = null;
             setRetry((n) => n + 1);
@@ -134,15 +136,12 @@ export function useGroupSeen(
         },
       );
     }
-    return () => {
-      cancelled = true;
-    };
   }, [
     blocked,
     enabledAt,
     group.messages,
     me,
-    receipts,
+    sent,
     record,
     retry,
     salt,
@@ -153,5 +152,5 @@ export function useGroupSeen(
   return (message: GroupText, reader: Pubkey) =>
     message.from === me &&
     !message.deleted &&
-    receipts.has(receiptKey(salt, me, reader, message.messageId));
+    received.has(receiptKey(salt, me, reader, message.messageId));
 }

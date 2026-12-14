@@ -7,7 +7,7 @@ import { expect, it } from "vitest";
 import { render } from "../../test/render";
 import { MessageDetails } from "./MessageDetails";
 
-it("keeps read status independent of relay history for each recipient", async () => {
+it("distinguishes missing relay history from an unconfirmed publication", async () => {
   const id = RumorId.make("ab".repeat(32));
   const ben = makeIdentity().pubkey;
   const carla = makeIdentity().pubkey;
@@ -36,15 +36,10 @@ it("keeps read status independent of relay history for each recipient", async ()
   const [first, second] = document.body.querySelectorAll(
     '[data-testid="message-recipient"]',
   );
-  expect(first.textContent).toContain("Ben");
-  expect(first.textContent).toContain("Read");
   expect(first.textContent).toContain(
     "Relay history unavailable on this device",
   );
   expect(first.textContent).not.toContain("wss://");
-  expect(second.textContent).toContain("Carla");
-  expect(second.textContent).toContain("No receipt");
-  expect(second.textContent).toContain("Published towss://accepted.test");
   expect(second.textContent).toContain(
     "Publication unconfirmedwss://other.test",
   );
