@@ -75,8 +75,9 @@ import {
 import { Redirect } from "expo-router";
 import { useCallback, useMemo, type ReactNode } from "react";
 import { AppScreen } from "../navigation/AppScreen";
+import { deviceSaltAtom } from "../navigation/deviceSalt";
 import { useNavigate, useRoute, useRouteItem } from "../navigation/navigate";
-import { routePath, type ListingRef } from "../navigation/routes";
+import { paramId, routePath, type ListingRef } from "../navigation/routes";
 import { UnitCyclePressable } from "../wallet/DisplayAmount";
 import { useSingleFlight } from "../wallet/useSingleFlight";
 import { ListingImage } from "./ListingImage";
@@ -124,6 +125,7 @@ const useListingRefs = (): ReadonlyArray<ListingRef> | null => {
 /** The messages that carry a listing copy, by id; null until the messages were read. */
 const useSharedListingMessages = (): ReadonlyArray<{
   readonly id: MessageId;
+  readonly chatId: string;
   readonly shared: SharedListing;
 }> | null => {
   const loaded = useAtomValue(messageRowsAtom) !== null;
@@ -133,7 +135,9 @@ const useSharedListingMessages = (): ReadonlyArray<{
     return messages.flatMap((message) => {
       const id = MessageId.fromUnknown(message.id);
       const parsed = parseSharedListingMessage(message.content);
-      return id.ok && parsed ? [{ id: id.value, shared: parsed.shared }] : [];
+      return id.ok && parsed
+        ? [{ id: id.value, chatId: message.contactId, shared: parsed.shared }]
+        : [];
     });
   }, [loaded, messages]);
 };
@@ -524,6 +528,8 @@ export function SharedListingScreen() {
     ({ id }) => id,
   );
   const shared = message._tag === "Found" ? message.value.shared : null;
+  const chatId = message._tag === "Found" ? message.value.chatId : null;
+  const salt = useAtomValue(deviceSaltAtom);
   const listing = useRouteItem(
     "sharedListing",
     "id",
@@ -536,7 +542,14 @@ export function SharedListingScreen() {
   if (route === null)
     return <Redirect href={routePath({ kind: "listings" })} />;
   return (
-    <AppScreen route={route}>
+    <AppScreen
+      route={route}
+      up={
+        chatId === null
+          ? undefined
+          : { kind: "chat", id: paramId("chat", "id", chatId, salt) }
+      }
+    >
       <Resolved loading={listing._tag === "Loading"}>
         {listing._tag === "Found" ? (
           <ListingDetail

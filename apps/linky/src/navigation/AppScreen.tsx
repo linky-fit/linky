@@ -29,6 +29,8 @@ export interface AppScreenProps {
   readonly trailing?: ReactNode;
   /** Takes back over from the stack, e.g. a form's second step returning to its first. */
   readonly onBack?: (() => void) | undefined;
+  /** Where back leads in place of the route's own parent, e.g. the conversation holding a shared copy. */
+  readonly up?: Route | undefined;
   /** The screen lays out and scrolls its own content, like a conversation. */
   readonly fill?: boolean;
   /** The screen keeps itself clear of the on-screen keyboard, like a conversation whose composer rides on it. */
@@ -49,14 +51,16 @@ export function AppScreen({
   ownsKeyboard = false,
   footer,
   onBack,
+  up,
   children,
 }: AppScreenProps) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { wide } = useMedia();
   const tab = isTab(route.kind);
-  useBackFallback(route, onBack);
   const goBack = useGoBack();
+  const back = onBack ?? (up ? () => goBack(route, up) : undefined);
+  useBackFallback(route, back);
   const focused = useIsFocused();
   const frame = (
     <Stack
@@ -80,7 +84,7 @@ export function AppScreen({
               variant="ghost"
               accessibilityLabel={t("back")}
               testID="topbar-back"
-              onPress={onBack ?? (() => goBack(route))}
+              onPress={back ?? (() => goBack(route))}
             />
           )
         }
