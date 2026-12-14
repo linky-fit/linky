@@ -57,8 +57,9 @@ import { Redirect } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useCopyText } from "../contacts/clipboard";
 import { AppScreen } from "../navigation/AppScreen";
-import { goBack, useRoute, useRouteItem } from "../navigation/navigate";
-import { routePath, upOf, type RouteOf } from "../navigation/routes";
+import { deviceSaltAtom } from "../navigation/deviceSalt";
+import { useGoBack, useRoute, useRouteItem } from "../navigation/navigate";
+import { paramId, routePath, upOf, type RouteOf } from "../navigation/routes";
 import { bankPaymentOfferStorage } from "../platform/bankPaymentOfferStorage";
 import {
   openSpdPaymentInBank,
@@ -87,6 +88,13 @@ const openErrorText = (error: unknown, t: Translate): string | null => {
 };
 
 const contactIdOf = (message: LocalNostrMessage) => message.contactId;
+
+/** The statuses of the one payer thread that took the offer on. */
+const isTakenStatus = (status: BankOfferStatus): boolean =>
+  status === "accepted" ||
+  status === "bank_details_sent" ||
+  status === "bank_paid" ||
+  status === "settled";
 const offerIdOf = (message: LocalNostrMessage) =>
   decodeBankPaymentOffer(message.content)?.offerId ?? "";
 
@@ -173,18 +181,35 @@ function OfferDetail({
     entry;
   // The offerer follows the thread that got furthest; a payer follows their own.
   const timerEntry = isCreatedByMe ? activeEntry : entry;
+  // Back takes the offerer to the payer who took the offer on, rather than to the form that sent it.
+  const takenChatId = isCreatedByMe
+    ? offerEntries.find(({ info }) => isTakenStatus(info.status))?.message
+        .contactId
+    : undefined;
+  const salt = useAtomValue(deviceSaltAtom);
+  const up = useMemo(
+    () =>
+      takenChatId === undefined
+        ? upOf(route)
+        : ({
+            kind: "chat",
+            id: paramId("chat", "id", takenChatId, salt),
+          } as const),
+    [route, salt, takenChatId],
+  );
+  const goBack = useGoBack();
 
   const close = () => {
     bankPaymentOfferStorage.setBankPaymentOfferMinimized(chatId, offerId, true);
-    goBack(route);
+    goBack(route, up);
   };
   // A payer's settled offer has nothing left to show.
   const settledForPayer = entry?.info.status === "settled" && !isCreatedByMe;
   useEffect(() => {
     if (!settledForPayer) return;
     bankPaymentOfferStorage.setBankPaymentOfferMinimized(chatId, offerId, true);
-    goBack(route);
-  }, [chatId, offerId, route, settledForPayer]);
+    goBack(route, up);
+  }, [chatId, goBack, offerId, route, settledForPayer, up]);
 
   const respond = async (
     message: LocalNostrMessage,
@@ -218,7 +243,7 @@ function OfferDetail({
     answering.current = true;
     try {
       const sent = await respond(entry.message, status);
-      if (sent && status === "declined") goBack(route);
+      if (sent && status === "declined") goBack(route, up);
     } finally {
       answering.current = false;
     }

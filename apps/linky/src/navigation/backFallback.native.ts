@@ -1,15 +1,12 @@
-import { router, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { useCallback } from "react";
 import { BackHandler } from "react-native";
-import { routePath, upOf, type Route } from "./routes";
+import { useGoBack } from "./navigate";
+import { upOf, type Route } from "./routes";
 
-/**
- * Gives Android back the screen's own `onBack`, else the fallback of `goBack`
- * while nothing is behind the focused screen; open dialogs answer first.
- */
+/** Gives Android back the screen's own `onBack`, else the top bar's way one level up; open dialogs answer first. */
 export const useBackFallback = (from: Route, onBack?: () => void): void => {
-  const up = upOf(from);
-  const upPath = up === null ? null : routePath(up);
+  const goBack = useGoBack();
   useFocusEffect(
     useCallback(() => {
       const subscription = BackHandler.addEventListener(
@@ -19,12 +16,12 @@ export const useBackFallback = (from: Route, onBack?: () => void): void => {
             onBack();
             return true;
           }
-          if (upPath === null || router.canGoBack()) return false;
-          router.replace(upPath);
+          if (upOf(from) === null) return false;
+          goBack(from);
           return true;
         },
       );
       return () => subscription.remove();
-    }, [onBack, upPath]),
+    }, [from, goBack, onBack]),
   );
 };

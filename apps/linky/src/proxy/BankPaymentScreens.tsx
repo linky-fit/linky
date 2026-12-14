@@ -62,7 +62,11 @@ import {
 import { Redirect } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppScreen } from "../navigation/AppScreen";
-import { goBack, useCurrentRoute, useNavigate } from "../navigation/navigate";
+import {
+  useCurrentRoute,
+  useGoBack,
+  useNavigate,
+} from "../navigation/navigate";
 import { routePath, upOf } from "../navigation/routes";
 import { bankPaymentOfferStorage } from "../platform/bankPaymentOfferStorage";
 import { DisplayAmount } from "../wallet/DisplayAmount";
@@ -391,6 +395,7 @@ function BankPaymentBody({ children }: { readonly children: ReactNode }) {
 /** The scanned bank QR's fields to correct or complete; Confirm keeps them for the review. */
 export function BankPaymentEditScreen() {
   const route = { kind: "bankPaymentEdit" } as const;
+  const goBack = useGoBack();
   const setEdits = useAtomSet(bankPaymentEditsAtom);
   const payment = useScannedPayment();
   const confirmed = useConfirmedFields(payment);

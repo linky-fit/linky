@@ -3,7 +3,7 @@ import type { ContactsNavigate } from "@linky-fit/linky-core/react/contacts/cont
 import { useCallback } from "react";
 import { deviceSaltAtom } from "../navigation/deviceSalt";
 import {
-  goBack,
+  useGoBack,
   useNavigate,
   useReadCurrentRoute,
 } from "../navigation/navigate";
@@ -17,6 +17,7 @@ import { paramId, type Route } from "../navigation/routes";
  */
 export const useContactsNavigate = (from: Route): ContactsNavigate => {
   const { openTab, push, replace } = useNavigate();
+  const goBack = useGoBack();
   const readCurrentRoute = useReadCurrentRoute();
   const salt = useAtomValue(deviceSaltAtom);
   return useCallback(
@@ -48,6 +49,6 @@ export const useContactsNavigate = (from: Route): ContactsNavigate => {
           open(destination);
       }
     },
-    [from, openTab, push, readCurrentRoute, replace, salt],
+    [from, goBack, openTab, push, readCurrentRoute, replace, salt],
   );
 };

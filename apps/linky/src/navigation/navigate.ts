@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { deviceSaltAtom } from "./deviceSalt";
 import {
   destinationKinds,
+  isTab,
   paramId,
   pathOf,
   routeFromParams,
@@ -165,14 +166,28 @@ export const openTab = (kind: TabKind, tabsAtBottom: boolean): void => {
 export const useTabsAtBottom = (): boolean =>
   useAppStack()[0]?.name === "(tabs)";
 
-/** Returns to the previous screen, or one level up when nothing is behind it, as after a cold start on a deep link. */
-export const goBack = (from: Route): void => {
-  if (router.canGoBack()) {
-    router.back();
-    return;
-  }
-  const up = upOf(from);
-  if (up !== null) router.replace(routePath(up));
+/**
+ * Back from `from` opens the screen one level up, `up` when given, whatever
+ * led to `from`: down the stack when that screen is in it, else in place of
+ * `from`. Null `up` leaves the screen as it is.
+ */
+export const useGoBack = () => {
+  const navRef = useNavigationContainerRef();
+  return useCallback(
+    (from: Route, up: Route | null = upOf(from)): void => {
+      if (up === null) return;
+      const stack = appStackOf(navRef.getRootState());
+      if (isTab(up.kind)) {
+        openTab(up.kind, stack[0]?.name === "(tabs)");
+        return;
+      }
+      const path = routePath(up);
+      const below = stack.map(stackRoutePath).lastIndexOf(path);
+      if (below === -1) router.replace(path);
+      else router.dismiss(stack.length - 1 - below);
+    },
+    [navRef],
+  );
 };
 
 /** The route a screen of `kind` shows, from its route params; null when they name none. */
