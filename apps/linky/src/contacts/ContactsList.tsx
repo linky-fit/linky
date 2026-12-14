@@ -526,8 +526,8 @@ function ContactsListBody({
       if (title) list.push({ kind: "section", key: `section-${title}`, title });
       list.push(...rows);
     };
-    add(sections.pinned.map(contactItem));
     add(pinned);
+    add(sections.pinned.map(contactItem), t("newContacts"));
     add(sections.proxyPayments.map(contactItem), t("proxyPayments"));
     add(
       conversations.filter((item) => !isPinned(item)),

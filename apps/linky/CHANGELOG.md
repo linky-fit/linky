@@ -15,12 +15,12 @@ používá také v Google Play a musí se vejít do 500 znaků na jazyk.
 ### en-US
 
 - Group conversations sit among your other conversations, ordered by their newest message, with an avatar the size of a contact's. Swipe a conversation right to pin it to the top on all your devices.
-- Rename a group for everyone from its participant list, and open any participant's own conversation from their message or the list. The + button now starts a new group as well as adds a contact.
+- Rename a group for everyone from its participant list, and open any participant's own conversation from their message or the list. A new group starts from the top bar of the + page, and a contact you just added sits under New contacts.
 
 ### cs-CZ
 
 - Skupinové konverzace jsou mezi ostatními konverzacemi podle nejnovější zprávy a mají avatar stejně velký jako kontakt. Přejetím konverzace doprava ji připnete nahoru na všech svých zařízeních.
-- Skupinu přejmenujete pro všechny v seznamu účastníků a ze zprávy nebo seznamu otevřete konverzaci s konkrétním účastníkem. Tlačítkem + teď kromě kontaktu založíte i novou skupinu.
+- Skupinu přejmenujete pro všechny v seznamu účastníků a ze zprávy nebo seznamu otevřete konverzaci s konkrétním účastníkem. Novou skupinu založíte z horní lišty stránky + a právě přidaný kontakt je v sekci Nové kontakty.
 
 ## [26.12.2] - 2026-12-13
 

@@ -1454,6 +1454,7 @@ export const de = {
   cashuTokenClaimed: "Token eingelöst",
   cashuTokenClaimedWithAmount: "Dein Token über {amount} wurde eingelöst",
   conversations: "Unterhaltungen",
+  newContacts: "Neue Kontakte",
   proxyPayments: "Proxy-Zahlungen",
   proxyPaymentsHeroTitle:
     "Ein Freund zahlt die Überweisung. Du zahlst ihm in Bitcoin.",

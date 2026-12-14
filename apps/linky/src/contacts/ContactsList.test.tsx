@@ -259,4 +259,17 @@ describe("ContactsList", () => {
       "Carol",
     ]);
   });
+
+  it("titles the contact just added as new", async () => {
+    view.sections = {
+      pinned: [contact("Eve", { npub: encodeNpub(makeIdentity().pubkey) })],
+      conversations: [],
+      others: [contact("Carol", { npub: encodeNpub(makeIdentity().pubkey) })],
+    };
+    const { container } = await renderList();
+    const text = container.textContent ?? "";
+    expect(text.indexOf("New contacts")).toBeGreaterThan(-1);
+    expect(text.indexOf("New contacts")).toBeLessThan(text.indexOf("Eve"));
+    expect(text.indexOf("Eve")).toBeLessThan(text.indexOf("Other contacts"));
+  });
 });

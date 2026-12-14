@@ -1451,6 +1451,7 @@ export const sk = {
   cashuTokenClaimed: "Token bol využitý",
   cashuTokenClaimedWithAmount: "Tvoj token za {amount} bol využitý",
   conversations: "Konverzácie",
+  newContacts: "Nové kontakty",
   proxyPayments: "Proxy platby",
   proxyPaymentsHeroTitle: "Prevod zaplatí kamarát. Vy mu pošlete bitcoin.",
   proxyPaymentsHeroBody:
