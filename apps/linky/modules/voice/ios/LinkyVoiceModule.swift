@@ -1,6 +1,8 @@
 import AVFoundation
 import CallKit
-import ExpoModulesCore
+import Expo
+import EXUpdates
+import React
 import PushKit
 
 public class VoiceAppDelegateSubscriber: ExpoAppDelegateSubscriber {
@@ -86,7 +88,7 @@ private final class Voice: NSObject, CXProviderDelegate, PKPushRegistryDelegate 
           self.finishVerification()
         }
         self.emit("wake", id, wrap)
-        NotificationCenter.default.post(name: .init("LinkyVoiceWake"), object: nil)
+        self.wakeReactNative()
         self.expire(id)
       }
     }
@@ -212,6 +214,41 @@ private final class Voice: NSObject, CXProviderDelegate, PKPushRegistryDelegate 
 
   func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) { emit("activate") }
   func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) { emit("deactivate") }
+}
+
+// PushKit can launch the app before Expo connects its first scene.
+extension Voice: AppControllerDelegate {
+  func wakeReactNative() {
+    guard let app = UIApplication.shared.delegate as? ExpoReactNativeFactoryProvider,
+          app.window == nil, let factory = app.reactNativeFactory else { return }
+    AppController.initializeWithoutStarting()
+    let updates = AppController.sharedInstance
+    if updates.isActiveController {
+      guard !updates.isStarted else { return }
+      updates.delegate = self
+      updates.start()
+    } else {
+      startHost(factory)
+    }
+  }
+
+  func appController(_ controller: AppControllerInterface, didStartWithSuccess success: Bool) {
+    guard let app = UIApplication.shared.delegate as? ExpoReactNativeFactoryProvider,
+          let factory = app.reactNativeFactory else { return }
+    guard app.window != nil else { return startHost(factory) }
+
+    // Only a scene that attached before bundle selection needs Expo's deferred root replaced.
+    guard factory.rootViewFactory.value(forKey: "reactHost") == nil else { return }
+    for case let handler as ExpoUpdatesReactDelegateHandler in ExpoAppDelegateSubscriberRepository.reactDelegateHandlers {
+      handler.appController(controller, didStartWithSuccess: success)
+    }
+  }
+
+  private func startHost(_ factory: RCTReactNativeFactory) {
+    // React Native's default dev menu configuration is nil in Release.
+    factory.rootViewFactory.initializeReactHost(launchOptions: nil, bundleConfiguration: factory.bundleConfiguration,
+      devMenuConfiguration: factory.devMenuConfiguration ?? RCTDevMenuConfiguration.default() ?? RCTDevMenuConfiguration())
+  }
 }
 
 public class LinkyVoiceModule: Module {
