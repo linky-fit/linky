@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EvoluWaitBanner } from "../shell/EvoluWaitBanner";
 import { useBackFallback } from "./backFallback";
 import { KeyboardAvoiding } from "./keyboard";
-import { goBack } from "./navigate";
+import { useGoBack } from "./navigate";
 import { isTab, titleOf, type Route } from "./routes";
 
 export interface AppScreenProps {
@@ -56,6 +56,7 @@ export function AppScreen({
   const { wide } = useMedia();
   const tab = isTab(route.kind);
   useBackFallback(route, onBack);
+  const goBack = useGoBack();
   const focused = useIsFocused();
   const frame = (
     <Stack
