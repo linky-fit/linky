@@ -1,8 +1,6 @@
-import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { showNewGroupConversationAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
 import { formatContactMessageTimestamp } from "@linky-fit/linky-core/utils/formatting";
-import { ContactRow, IconButton, Stack, SwipeRow, Text } from "@linky-fit/ui";
+import { ContactRow, Stack, SwipeRow, Text } from "@linky-fit/ui";
 import { memo } from "react";
 import { useNavigate } from "../navigation/navigate";
 import type { GroupRowEntry } from "./groupRows";
@@ -44,20 +42,3 @@ export const GroupConversationRow = memo(function GroupConversationRow({
     </SwipeRow>
   );
 });
-
-/** The top bar action that starts a group conversation, while the user turned them on. */
-export function NewGroupButton() {
-  const { t } = useTranslation();
-  const { push } = useNavigate();
-  if (!useAtomValue(showNewGroupConversationAtom)) return null;
-  return (
-    <IconButton
-      icon="MessageCirclePlus"
-      size="sm"
-      variant="ghost"
-      accessibilityLabel={t("newGroupConversation")}
-      testID="new-group"
-      onPress={() => push({ kind: "newGroup" })}
-    />
-  );
-}

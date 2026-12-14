@@ -5,7 +5,6 @@ import { contactsFilterOpenAtom } from "@linky-fit/linky-core/state/contacts/con
 import {
   EmptyState,
   IconButton,
-  Row,
   Screen,
   ScrollView,
   Stack,
@@ -14,7 +13,6 @@ import {
 } from "@linky-fit/ui";
 import { memo, useMemo, type ReactNode } from "react";
 import { ContactsList } from "../contacts/ContactsList";
-import { NewGroupButton } from "../contacts/GroupConversations";
 import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate } from "../navigation/navigate";
 import type { Section, TabKind } from "../navigation/routes";
@@ -131,16 +129,7 @@ export function TabRoot({ kind }: { readonly kind: TabKind }) {
       route={route}
       fill
       leading={picks ? null : <TabLeading kind={kind} />}
-      trailing={
-        kind === "contacts" && !picks ? (
-          <Row gap="$xs" alignItems="center">
-            <NewGroupButton />
-            <ScanButton entryPoint={scanEntryPointOf(kind)} />
-          </Row>
-        ) : (
-          <ScanButton entryPoint={scanEntryPointOf(kind)} />
-        )
-      }
+      trailing={<ScanButton entryPoint={scanEntryPointOf(kind)} />}
     >
       {picks ? (
         <Stack flex={1} justifyContent="center">

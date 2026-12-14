@@ -40,6 +40,7 @@ import { contactScanTargetAtom } from "../scan/contactScanTarget";
 import { readClipboardText } from "./clipboard";
 import { ContactFields } from "./ContactFields";
 import { ContactSearchCandidateRow } from "./ContactSearchCandidateRow";
+import { NewGroupButton } from "./NewGroupButton";
 import { useContactsNavigate } from "./useContactsNavigate";
 import { useNearbyCandidates } from "./useNearbyCandidates";
 
@@ -183,6 +184,7 @@ export function ContactNewScreen() {
           >
             {t("contactLoadQr")}
           </Button>
+          <NewGroupButton />
           <TextField
             label={t("contactSearchLabel")}
             value={form.npub}

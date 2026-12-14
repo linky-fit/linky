@@ -30,7 +30,6 @@ import {
   type Section,
   type TabKind,
 } from "../navigation/routes";
-import { NewGroupButton } from "../contacts/GroupConversations";
 import { SectionHome } from "./TabRoot";
 
 const SECTION_ITEMS = {
@@ -167,17 +166,11 @@ export function SectionListPane() {
       borderColor="$borderColor"
       testID="section-list-pane"
     >
-      <Row
-        paddingHorizontal="$xl"
-        paddingTop="$xl"
-        justifyContent="space-between"
-        alignItems="center"
-      >
+      <Stack paddingHorizontal="$xl" paddingTop="$xl">
         <Text variant="heading" color="$colorStrong" role="heading">
           {t(titleOf(section))}
         </Text>
-        {section === "contacts" ? <NewGroupButton /> : null}
-      </Row>
+      </Stack>
       <SectionHome kind={section} inPane />
     </Stack>
   );

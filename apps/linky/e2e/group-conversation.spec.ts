@@ -22,6 +22,7 @@ test("one private group conversation reaches both peers and survives a reply and
     await visible(anna.page, "topbar-back").click();
     await anna.page.waitForURL("**/settings");
     await anna.page.getByRole("tab", { name: "Contacts" }).click();
+    await visible(anna.page, "contact-add-button").click();
     await visible(anna.page, "new-group").click();
     await visible(anna.page, "group-subject").fill("Weekend ride");
     for (const { npub } of [ben, carla])
