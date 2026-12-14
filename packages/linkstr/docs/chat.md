@@ -1,6 +1,6 @@
 # Chat
 
-`Chat` sends [private group text](#private-group-text) and one-to-one messages: text, an encrypted image or file, a cashu token, edits of an earlier text message, and deletions of any message. Text, token and edit messages are NIP-17 kind 14 rumors; file messages are kind 15; a deletion is a NIP-09 kind 5 request. Every one-to-one message is gift-wrapped (kind 1059) twice, once to the peer and once to yourself, so your other devices see the echo.
+`Chat` sends [private group messages](#private-group-messages) and one-to-one messages: text, an encrypted image or file, a cashu token, edits of an earlier text message, and deletions of any message. Text, token and edit messages are NIP-17 kind 14 rumors; file messages are kind 15; a deletion is a NIP-09 kind 5 request. Every one-to-one message is gift-wrapped (kind 1059) twice, once to the peer and once to yourself, so your other devices see the echo.
 
 ## Quick example
 
@@ -39,19 +39,21 @@ The promise resolves with a `ChatMessageReceipt` once a relay accepted the peer'
 
 For a message that must survive going offline, enqueue `{ _tag: "chat.text", draft }` on the [outbox](./outbox.md#enqueue-deliver-observe) instead, with your own `clientId` so the echo and the result can be matched to the optimistic row. Then there are three separate facts, in this order: **enqueued** (the `EnqueueReceipt` returns; `rumorId` is fixed, nothing has reached a relay), **accepted by a relay** (later, on the outbox results stream, as a `ChatMessageReceipt` or `MessageEditReceipt` keyed by your `ref`), **processed by the peer** (only a [seen receipt](./seen-receipts.md) tells you that).
 
-## Private group text
+## Private group messages
 
 Use `Chat.sendGroupMessage` with a `GroupMessageDraft` for two to `MAX_GROUP_RECIPIENTS` (nine) distinct peers. Leave yourself out. Supply a fresh `clientId` and the current `sentAt` once per message. Include `subject` to set the group title. Set `replyTo` to the original message id and pass its `root` for nested replies. This is a direct operation with no outbox or push marker.
 
-The NIP-17 kind 14 rumor carries the text, one `p` tag per peer in public key order, a `client` tag and the optional `subject`. Every member including you gets a separate NIP-59 gift wrap of that same rumor. Each copy goes only to that member's first three distinct usable DM relays from their newest verified kind 10050 list. Discovery uses a separate query per peer, including their NIP-65 write relays. A loopback `ws://` address requires local development mode.
+For an encrypted image or PDF, prepare a single [private file](#images-and-files) and pass a `GroupImageDraft` with the same delivery, subject and reply options. Keep that draft for retries so the upload and message id stay the same.
+
+The NIP-17 rumor carries the text (kind 14) or the ciphertext URL and file tags (kind 15), one `p` tag per peer in public key order, a `client` tag and the optional `subject`. Every member including you gets a separate NIP-59 gift wrap of that same rumor. Each copy goes only to that member's first three distinct usable DM relays from their newest verified kind 10050 list. Discovery uses a separate query per peer, including their NIP-65 write relays. A loopback `ws://` address requires local development mode.
 
 Check `GroupMessageReceipt.failed` even when the call completes. It names every requested copy without relay acceptance, possibly yours. A nonempty `missingRelays` identifies members without a usable list and means nothing was published. Ask those members to publish a list visible to your read relays. To retry, pass the same draft with `retryOnly` set to the failed keys. Other keys outside the group are ignored. The rumor id stays the same across retries. Discovery failures (`NoReadRelaysConfigured`, `AllRelaysUnreachable`) also precede publication. A draft including yourself as a peer or selecting no members to retry fails with `InvalidGroupRecipients`.
 
-Pass a `GroupActionDraft` to the same method to change a message. Use the same recipients and a fresh client id. An edit carries replacement text and the original id in `edited_from` (kind 14). A reaction carries the emoji, the message id in `e` and `k` of 14 (kind 7). To delete your message, send kind 5 with the same target and `k`. To retract a reaction, target its reaction id instead and omit `k`. All four actions use the same per-member delivery and retry rules as text.
+Pass a `GroupActionDraft` to the same method to change a message. Use the same recipients and a fresh client id. An edit carries replacement text and the original id in `edited_from` (kind 14). A reaction carries the emoji, the message id in `e` and `k` of 14 (kind 7). To delete your message, send kind 5 with the same target and `k`. For reactions to files and file deletions, set `targetKind` on the draft to `"image"` so `k` names kind 15. To retract a reaction, target its reaction id instead and omit `k`. All four actions use the same per-member delivery and retry rules as text.
 
-Incoming messages, actions and your own echoes arrive as `GroupMessageReceived`. Inspect `action` first. When present, it describes a change and `text` is empty. Keep the change until its target arrives. Resolve every target within the same participant set and allow only the original author to edit, delete or retract. Keep replies and reactions attached to the original message id.
+Incoming messages, actions and your own echoes arrive as `GroupMessageReceived`. When `image` is present, decrypt it as a private file. Only text messages can be edited. Check `action` for changes to existing messages. When present, it describes a change and `text` is empty. Keep the change until its target arrives. Resolve every target within the same participant set and allow only the original author to edit, delete or retract. Keep replies and reactions attached to the original message id.
 
-Compare `from` with your public key and deduplicate by `messageId`. Group by `members`, the sorted set of the author and all `p` tags. A different set starts a separate history. Use the newest message carrying a subject for the title, even when events arrive out of order. Group text stays plain text, including token-shaped content. Groups over ten members, malformed or misaddressed groups and group attachments are dropped.
+Compare `from` with your public key and deduplicate by `messageId`. Group by `members`, the sorted set of the author and all `p` tags. A different set starts a separate history. Use the newest message carrying a subject for the title, even when events arrive out of order. Group text stays plain text, including token-shaped content. Groups over ten members and malformed or misaddressed groups are dropped.
 
 ## Sending
 

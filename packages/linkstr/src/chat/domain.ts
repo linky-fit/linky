@@ -104,15 +104,20 @@ const groupDelivery = {
   retryOnly: Schema.optional(Schema.Array(Pubkey)),
 };
 
-export class GroupMessageDraft extends Schema.Class<GroupMessageDraft>(
-  "GroupMessageDraft",
-)({
+const groupMessage = {
   ...groupDelivery,
-  content: MessageText,
   subject: Schema.optional(Schema.String),
   replyTo: Schema.optional(RumorId),
   root: Schema.optional(RumorId),
-}) {}
+};
+
+export class GroupMessageDraft extends Schema.Class<GroupMessageDraft>(
+  "GroupMessageDraft",
+)({ ...groupMessage, content: MessageText }) {}
+
+export class GroupImageDraft extends Schema.Class<GroupImageDraft>(
+  "GroupImageDraft",
+)({ ...groupMessage, image: PrivateImage }) {}
 
 export const GroupAction = Schema.Union([
   Schema.Struct({
@@ -135,7 +140,14 @@ export class GroupActionDraft extends Schema.Class<GroupActionDraft>(
 )({
   ...groupDelivery,
   action: GroupAction,
+  /** The target of a reaction or deletion. Defaults to text. */
+  targetKind: Schema.optional(DeletedMessageKind),
 }) {}
+
+export type GroupSendDraft =
+  | GroupMessageDraft
+  | GroupImageDraft
+  | GroupActionDraft;
 
 export class InvalidGroupRecipients extends Schema.TaggedError<InvalidGroupRecipients>()(
   "InvalidGroupRecipients",

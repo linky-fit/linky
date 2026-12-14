@@ -249,6 +249,7 @@ export const LinkySchema = {
     members: NonEmptyString,
     author: NonEmptyString100,
     text: nullOr(NonEmptyString),
+    image: nullOr(NonEmptyString),
     replyTo: nullOr(NonEmptyString100),
     root: nullOr(NonEmptyString100),
     // A group action has no text, so older readers skip it.

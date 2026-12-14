@@ -20,6 +20,7 @@ const row = (
     members: JSON.stringify(members),
     subject,
     text: "hello",
+    image: null,
     action: null,
     replyTo: null,
     root: null,

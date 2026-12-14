@@ -21,7 +21,6 @@ import type {
 } from "@linky-fit/linky-core/state/messages/chat";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import {
-  AttachmentTray,
   Avatar,
   Button,
   ComposerMenuItem,
@@ -46,6 +45,7 @@ import {
   type GetTokenInfo,
 } from "./MessagePills";
 import { useComposerSunk } from "../navigation/composerDock";
+import { StagedAttachments } from "./ChatAttachments";
 import type { StagedFile } from "../platform/stagedFile";
 
 const ENTITY_IN_DRAFT = /npub1|cashu/i;
@@ -223,19 +223,10 @@ export function ChatComposer({
           />
         ) : null}
         {stagedFiles.length > 0 ? (
-          <AttachmentTray
-            accessibilityLabel={t("chatAttachments")}
-            items={stagedFiles.map((file) => ({
-              id: file.id,
-              name: file.name,
-              previewUri: file.previewUri ?? undefined,
-            }))}
-            removeLabel={(item) => `${t("chatAttachmentRemove")}: ${item.name}`}
-            onRemove={(id) => {
-              const file = stagedFiles.find((staged) => staged.id === id);
-              if (file) attachments.remove(file);
-            }}
-            add={{ label: t("chatImageAttach"), onPress: attachments.add }}
+          <StagedAttachments
+            files={stagedFiles}
+            add={attachments.add}
+            remove={attachments.remove}
             disabled={sendBusy}
           />
         ) : null}

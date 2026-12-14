@@ -4,7 +4,10 @@ import {
   encodeNpub,
   Emoji,
   GroupActionDraft,
+  GroupImageDraft,
   GroupMessageDraft,
+  type GroupSendDraft,
+  type PrivateImage,
   GroupMessageReceived,
   MessageText,
   UnixSeconds,
@@ -133,12 +136,11 @@ export function useGroupConversations() {
   return { ...people, groups, start };
 }
 
-type GroupSend = GroupMessageDraft | GroupActionDraft;
 type Problem = "token" | "failed" | "missingRelays" | "partial" | "storage";
 interface SendError {
   problem: Problem;
   failed: readonly Pubkey[];
-  retry?: GroupSend;
+  retry?: GroupSendDraft;
 }
 
 function useGroupDelivery(group: GroupConversation) {
@@ -156,7 +158,7 @@ function useGroupDelivery(group: GroupConversation) {
     sentAt: UnixSeconds.make(Math.max(nowSeconds(), after + 1)),
   });
 
-  const publish = async (message: GroupSend) => {
+  const run = async (send: () => Promise<boolean>) => {
     if (
       sending.current ||
       !me ||
@@ -166,72 +168,89 @@ function useGroupDelivery(group: GroupConversation) {
     sending.current = true;
     setBusy(true);
     try {
-      const result = await sendGroupMessage(message);
-      if (Exit.isFailure(result)) {
-        const failure = Option.getOrNull(Cause.findErrorOption(result.cause));
-        reportAppLog({
-          tag: "groupConversations.delivery",
-          summary: "Group send failed before publication",
-          links: { client: message.clientId },
-          payload: { reason: failure?._tag, retry: !!message.retryOnly },
-        });
-        setError({ problem: "failed", failed: [], retry: message });
-        return false;
-      }
-      const { rumorId, missingRelays, failed } = result.value;
-      reportAppLog({
-        tag: "groupConversations.delivery",
-        summary: "Group message delivery",
-        links: { rumor: rumorId, client: message.clientId },
-        payload: { missingRelays, failed, retry: !!message.retryOnly },
-      });
-      if (missingRelays.length) {
-        setError({
-          problem: "missingRelays",
-          failed: missingRelays,
-          retry: message,
-        });
-        return false;
-      }
-      if (failed.length) {
-        setError({
-          problem:
-            failed.length === group.recipients.length + 1
-              ? "failed"
-              : "partial",
-          failed,
-          retry:
-            "action" in message
-              ? new GroupActionDraft({ ...message, retryOnly: failed })
-              : new GroupMessageDraft({ ...message, retryOnly: failed }),
-        });
-        return false;
-      }
-      const written = await storeGroupMessage(
-        repository,
-        new GroupMessageReceived({
-          messageId: rumorId,
-          from: me,
-          ...("action" in message
-            ? { action: message.action, text: "", subject: null }
-            : {
-                text: message.content,
-                subject: message.subject ?? null,
-                replyTo: message.replyTo,
-                root: message.root,
-              }),
-          members: [...message.recipients, me].sort(),
-          sentAt: message.sentAt,
-        }),
-      );
-      setError(written.ok ? null : { problem: "storage", failed: [] });
-      return true;
+      return await send();
     } finally {
       sending.current = false;
       setBusy(false);
     }
   };
-  return { me, sending, busy, error, setError, delivery, publish };
+
+  const deliver = async (message: GroupSendDraft) => {
+    if (!me) return false;
+    const result = await sendGroupMessage(message);
+    if (Exit.isFailure(result)) {
+      const failure = Option.getOrNull(Cause.findErrorOption(result.cause));
+      reportAppLog({
+        tag: "groupConversations.delivery",
+        summary: "Group send failed before publication",
+        links: { client: message.clientId },
+        payload: { reason: failure?._tag, retry: !!message.retryOnly },
+      });
+      setError({ problem: "failed", failed: [], retry: message });
+      return false;
+    }
+    const { rumorId, missingRelays, failed } = result.value;
+    reportAppLog({
+      tag: "groupConversations.delivery",
+      summary: "Group message delivery",
+      links: { rumor: rumorId, client: message.clientId },
+      payload: { missingRelays, failed, retry: !!message.retryOnly },
+    });
+    if (missingRelays.length) {
+      setError({
+        problem: "missingRelays",
+        failed: missingRelays,
+        retry: message,
+      });
+      return false;
+    }
+    if (failed.length) {
+      setError({
+        problem:
+          failed.length === group.recipients.length + 1 ? "failed" : "partial",
+        failed,
+        retry:
+          "action" in message
+            ? new GroupActionDraft({ ...message, retryOnly: failed })
+            : "image" in message
+              ? new GroupImageDraft({ ...message, retryOnly: failed })
+              : new GroupMessageDraft({ ...message, retryOnly: failed }),
+      });
+      return false;
+    }
+    const written = await storeGroupMessage(
+      repository,
+      new GroupMessageReceived({
+        messageId: rumorId,
+        from: me,
+        ...("action" in message
+          ? { action: message.action, text: "", subject: null }
+          : {
+              text: "content" in message ? message.content : "",
+              image: "image" in message ? message.image : undefined,
+              subject: message.subject ?? null,
+              replyTo: message.replyTo,
+              root: message.root,
+            }),
+        members: [...message.recipients, me].sort(),
+        sentAt: message.sentAt,
+      }),
+    );
+    setError(written.ok ? null : { problem: "storage", failed: [] });
+    return true;
+  };
+  const publish = (message: GroupSendDraft) => run(() => deliver(message));
+  return {
+    me,
+    sending,
+    busy,
+    error,
+    setError,
+    delivery,
+    publish,
+    run,
+    deliver,
+  };
 }
 
 // A rename and a message draft can both be awaiting a retry.
@@ -273,9 +292,25 @@ export function useGroupRename(group: GroupConversation) {
   };
 }
 
-export function useGroupComposer(group: GroupConversation) {
-  const { me, sending, busy, error, setError, delivery, publish } =
-    useGroupDelivery(group);
+export function useGroupComposer<F>(
+  group: GroupConversation,
+  attachments: {
+    files: readonly F[];
+    upload: (file: F) => Promise<PrivateImage>;
+    remove: (file: F) => void;
+  },
+) {
+  const {
+    me,
+    sending,
+    busy,
+    error,
+    setError,
+    delivery,
+    publish,
+    run,
+    deliver,
+  } = useGroupDelivery(group);
   const [text, setText] = useState("");
   const [context, setContext] = useState<
     | { kind: "reply"; message: GroupText }
@@ -289,8 +324,7 @@ export function useGroupComposer(group: GroupConversation) {
     );
   const draft = context?.kind === "edit" ? context.draft : text;
   const setDraft = (value: string) => {
-    if (sending.current) return;
-    setError(null);
+    if (!error?.retry) setError(null);
     if (context?.kind === "edit") setContext({ ...context, draft: value });
     else setText(value);
   };
@@ -299,7 +333,7 @@ export function useGroupComposer(group: GroupConversation) {
     if (
       sending.current ||
       message.deleted ||
-      (kind === "edit" && message.from !== me)
+      (kind === "edit" && (message.from !== me || message.image))
     )
       return;
     setError(null);
@@ -312,48 +346,87 @@ export function useGroupComposer(group: GroupConversation) {
   const cancel = () => {
     if (sending.current) return;
     setContext(null);
-    setError(null);
+    if (!error?.retry) setError(null);
   };
 
   const retry = error?.retry;
-  const retryAction =
-    retry && "action" in retry && retry.action.kind !== "edit" ? retry : null;
-  const send = async () => {
-    const content = draft.trim();
-    if (!content || (context && !target)) return false;
-    const subject = group.messages.length === 0 ? group.subject : null;
-    if (isGroupPayment(content) || (subject && isGroupPayment(subject))) {
-      setError({ problem: "token", failed: [] });
-      return false;
-    }
-    const editing = context?.kind === "edit";
-    const message =
-      (retryAction ? undefined : retry) ??
-      (editing && target
-        ? new GroupActionDraft({
+  const retryFile = useRef<F | null>(null);
+  const editing = context?.kind === "edit";
+  const files = editing ? [] : attachments.files;
+  const send = () =>
+    run(async () => {
+      const content = draft.trim();
+      if ((!content && !files.length) || (context && !target)) return false;
+      const subject = group.messages.length === 0 ? group.subject : null;
+      if (isGroupPayment(content) || (subject && isGroupPayment(subject))) {
+        setError({ ...error, problem: "token", failed: [] });
+        return false;
+      }
+      if (!editing) setText("");
+      setContext(null);
+      const refs = {
+        subject: subject ?? undefined,
+        replyTo: target?.messageId,
+        root: target?.root ?? target?.messageId,
+      };
+      const restoreDraft = () => {
+        setContext(context);
+        if (draft)
+          setText((current) => (current ? draft + "\n" + current : draft));
+      };
+      let after = 0;
+      for (const file of files) {
+        let message: GroupImageDraft;
+        try {
+          message =
+            retry instanceof GroupImageDraft && file === retryFile.current
+              ? retry
+              : new GroupImageDraft({
+                  ...refs,
+                  image: await attachments.upload(file),
+                  ...delivery(after),
+                });
+        } catch {
+          reportAppLog({
+            tag: "groupConversations.delivery",
+            summary: "Group attachment upload failed",
+            payload: { reason: "upload" },
+          });
+          setError({ problem: "failed", failed: [] });
+          restoreDraft();
+          return false;
+        }
+        if (!(await deliver(message))) {
+          retryFile.current = file;
+          restoreDraft();
+          return false;
+        }
+        after = message.sentAt;
+        retryFile.current = null;
+        attachments.remove(file);
+      }
+      if (!content) return true;
+      if (editing && target) {
+        await deliver(
+          new GroupActionDraft({
             ...delivery(target.lastActionAt),
             action: {
               kind: "edit",
               target: target.messageId,
               text: MessageText.make(content),
             },
-          })
-        : new GroupMessageDraft({
-            ...delivery(),
-            content: MessageText.make(content),
-            ...(subject ? { subject } : {}),
-            ...(target
-              ? {
-                  replyTo: target.messageId,
-                  root: target.root ?? target.messageId,
-                }
-              : {}),
-          }));
-    if (!(await publish(message))) return false;
-    if (!editing) setText("");
-    setContext(null);
-    return !editing;
-  };
+          }),
+        );
+        return false;
+      }
+      return deliver(
+        new GroupMessageDraft({
+          ...refs,
+          ...delivery(after),
+          content: MessageText.make(content),
+        }),
+      );
+    });
 
   const react = (message: GroupText, emoji: string) => {
     if (message.deleted) return;
@@ -363,6 +436,7 @@ export function useGroupComposer(group: GroupConversation) {
     void publish(
       new GroupActionDraft({
         ...delivery(message.lastActionAt),
+        targetKind: message.image ? "image" : "text",
         action:
           toggle && message.myReactionId
             ? { kind: "retract", target: message.myReactionId }
@@ -380,6 +454,7 @@ export function useGroupComposer(group: GroupConversation) {
     void publish(
       new GroupActionDraft({
         ...delivery(),
+        targetKind: message.image ? "image" : "text",
         action: { kind: "delete", target: message.messageId },
       }),
     );
@@ -392,7 +467,24 @@ export function useGroupComposer(group: GroupConversation) {
     target,
     react,
     deleteMessage,
-    retryAction: retryAction ? () => void publish(retryAction) : null,
+    retryAction:
+      retry && !("image" in retry) ? () => void publish(retry) : null,
+    retryingFile: retry instanceof GroupImageDraft,
+    retryText:
+      retry instanceof GroupMessageDraft
+        ? retry.content
+        : retry instanceof GroupActionDraft && retry.action.kind === "edit"
+          ? retry.action.text
+          : null,
+    clearError: () => setError(null),
+    removeFile: (file: F) => {
+      if (retryFile.current === file) {
+        retryFile.current = null;
+        setError(null);
+      }
+      attachments.remove(file);
+    },
+    files,
     draft,
     setDraft,
     send,

@@ -1,8 +1,10 @@
 import {
   encodeNpub,
+  encodeNsec,
+  PrivateImage,
   RumorId,
   GroupMessageReceipt,
-  type GroupMessageDraft,
+  type GroupSendDraft,
   type Pubkey,
 } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
@@ -14,7 +16,10 @@ import {
 } from "@linky-fit/linky-core/state/contacts/profiles";
 import { groupMessageRowsAtom } from "@linky-fit/linky-core/state/messages/readModel";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+import {
+  currentNsecAtom,
+  currentPubkeyAtom,
+} from "@linky-fit/linky-core/state/session/session";
 import { linkyStoreAtom } from "@linky-fit/linky-core/state/session/store";
 import { testPlatformPorts } from "@linky-fit/linky-core/testing/appRegistry";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
@@ -31,20 +36,27 @@ import { deviceSaltAtom } from "../navigation/deviceSalt";
 import { paramId, pathOf } from "../navigation/routes";
 import { GroupConversationScreen } from "./GroupScreens";
 
-const me = makeIdentity().pubkey;
+const { pubkey: me, secretKey } = makeIdentity();
 const ben = makeIdentity().pubkey;
 const carla = makeIdentity().pubkey;
 const members = groupId([me, ben, carla]);
 const sendGroupMessage =
   vi.fn<
-    (draft: GroupMessageDraft) => Promise<Exit.Exit<GroupMessageReceipt, Error>>
+    (draft: GroupSendDraft) => Promise<Exit.Exit<GroupMessageReceipt, Error>>
   >();
 vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@linky-fit/linkstr-react")>()),
   useLinkstrCommands: () => ({ sendGroupMessage }),
 }));
 
+const upload = vi.fn<() => Promise<PrivateImage>>();
+vi.mock("../files/privateFileUpload", () => ({
+  uploadStagedFile: () => upload(),
+}));
+
 afterEach(() => {
+  upload.mockReset();
+  vi.restoreAllMocks();
   testRoute.params = {};
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -66,6 +78,7 @@ const open = async () => {
     initialValues: [
       [platformAtom, testPlatformPorts()],
       [currentPubkeyAtom, me],
+      [currentNsecAtom, encodeNsec(secretKey)],
       [linkyStoreAtom, AsyncResult.success(makeTestLinkyStore().store)],
       [
         groupMessageRowsAtom,
@@ -77,6 +90,7 @@ const open = async () => {
             subject: "Ride",
             sentAtSec,
             rumorId: RumorId.make("ab".repeat(32)),
+            image: null,
             action: null,
             replyTo: null,
             root: null,
@@ -167,18 +181,116 @@ it("retries a partial rename only for the missing peer", async () => {
 
 it("does not substitute a failed rename for the user's draft", async () => {
   await open();
-  const input = document.body.querySelector<HTMLTextAreaElement>("textarea")!;
-  Object.getOwnPropertyDescriptor(
-    HTMLTextAreaElement.prototype,
-    "value",
-  )?.set?.call(input, "See you there");
-  await act(async () => {
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await typeDraft("See you there");
   sendGroupMessage
     .mockResolvedValueOnce(Exit.fail(new Error("offline")))
     .mockResolvedValueOnce(receipt([]));
   await rename();
   await press(element("group-send"));
-  expect(sendGroupMessage.mock.calls[1]?.[0].content).toBe("See you there");
+  expect(sendGroupMessage.mock.calls[1]?.[0]).toMatchObject({
+    content: "See you there",
+  });
+});
+
+const holdDelivery = () => {
+  let finish!: (result: ReturnType<typeof receipt>) => void;
+  sendGroupMessage.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  return (failed: readonly Pubkey[]) =>
+    act(async () => finish(receipt(failed)));
+};
+
+const typeDraft = async (value: string) => {
+  const input = document.body.querySelector<HTMLTextAreaElement>("textarea")!;
+  Object.getOwnPropertyDescriptor(
+    HTMLTextAreaElement.prototype,
+    "value",
+  )?.set?.call(input, value);
+  await act(async () => {
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  return input;
+};
+
+it("accepts the next draft while delivery is pending and keeps it after success", async () => {
+  await open();
+  const finish = holdDelivery();
+  const input = await typeDraft("First");
+  await press(element("group-send"));
+  expect(input.disabled).toBe(false);
+  expect(input.value).toBe("");
+  await typeDraft("Second");
+  await press(element("group-send"));
+  expect(sendGroupMessage).toHaveBeenCalledTimes(1);
+  await finish([]);
+  expect(input.value).toBe("Second");
+});
+
+it("retries a partial send separately from the next draft", async () => {
+  await open();
+  const finish = holdDelivery();
+  sendGroupMessage.mockResolvedValueOnce(receipt([]));
+  const input = await typeDraft("First");
+  await press(element("group-send"));
+  await typeDraft("Second");
+  await finish([carla]);
+  expect(input.value).toBe("Second");
+  await press(element("group-send"));
+  expect(sendGroupMessage).toHaveBeenCalledTimes(1);
+  expect(element("group-error")?.textContent).toContain("First");
+  await press(element("group-retry"));
+  expect(sendGroupMessage.mock.calls[1]?.[0]).toMatchObject({
+    ...sendGroupMessage.mock.calls[0]![0],
+    retryOnly: [carla],
+  });
+  expect(input.value).toBe("Second");
+});
+
+it("keeps a failed file staged and retries only missing copies without another upload", async () => {
+  await open();
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  const input = await typeDraft("Our route");
+  const paste = new Event("paste", { bubbles: true });
+  Object.defineProperty(paste, "clipboardData", {
+    value: { files: [new File(["photo"], "ride.jpg", { type: "image/jpeg" })] },
+  });
+  await act(async () => {
+    input.dispatchEvent(paste);
+  });
+  const image = new PrivateImage({
+    url: "https://blossom.test/ride",
+    fileType: "image/jpeg",
+    encryptionAlgorithm: "aes-gcm",
+    key: "01".repeat(32),
+    nonce: "02".repeat(12),
+    encryptedSha256: "03".repeat(32),
+    originalSha256: "04".repeat(32),
+    encryptedSize: 1234,
+    storageEncoding: "raw",
+  });
+  upload.mockResolvedValue(image);
+  sendGroupMessage
+    .mockResolvedValueOnce(receipt([carla]))
+    .mockResolvedValue(receipt([]));
+  await press(element("group-send"));
+  expect(sendGroupMessage).toHaveBeenCalledTimes(1);
+  expect(sendGroupMessage.mock.calls[0]?.[0]).toMatchObject({ image });
+  expect(input.value).toBe("Our route");
+  await press(element("group-send"));
+  expect(upload).toHaveBeenCalledTimes(1);
+  expect(sendGroupMessage.mock.calls[1]?.[0]).toMatchObject({
+    ...sendGroupMessage.mock.calls[0]![0],
+    retryOnly: [carla],
+  });
+  expect(sendGroupMessage.mock.calls[2]?.[0]).toMatchObject({
+    content: "Our route",
+  });
+  expect(sendGroupMessage.mock.calls[2]![0].sentAt).toBeGreaterThan(
+    sendGroupMessage.mock.calls[1]![0].sentAt,
+  );
+  expect(input.value).toBe("");
 });

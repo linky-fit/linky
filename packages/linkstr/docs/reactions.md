@@ -102,7 +102,7 @@ export const reactionHandler =
   };
 ```
 
-For [group reactions and retractions](./chat.md#private-group-text), use `Chat.sendGroupMessage` with a `GroupActionDraft`. The inbox delivers them as `GroupMessageReceived` with an `action`.
+For [group reactions and retractions](./chat.md#private-group-messages), use `Chat.sendGroupMessage` with a `GroupActionDraft`. The inbox delivers them as `GroupMessageReceived` with an `action`.
 
 Two things linkstr leaves to you: a reaction may arrive before its target message (defer it and retry when messages change), and a retraction only applies to reactions authored by the retractor, so `ReactionRetracted.from` is the authorship scope.
 

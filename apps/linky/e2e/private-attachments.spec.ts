@@ -1,11 +1,15 @@
-import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { setBaseStorage, MOBILE_VIEWPORT } from "./helpers/appState";
 import { addContactByNpub } from "./helpers/contacts";
 import { watchAppErrors } from "./helpers/diagnostics";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
-import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
+import {
+  stubFiatRates,
+  stubThirdPartyAssets,
+  stubBlossom,
+  testPng,
+} from "./helpers/network";
 
 /** The chat's message field. */
 const messageEditor = (page: Page): Locator =>
@@ -80,23 +84,7 @@ test("private images and PDFs reach a peer, decrypt, save and share with seen re
     });
     await stubFiatRates(page);
     await stubThirdPartyAssets(page);
-    // Store the actual encrypted upload and return it to either browser.
-    await page.route("https://blossom.primal.net/**", async (route) => {
-      const request = route.request();
-      const headers = { "Access-Control-Allow-Origin": "*" };
-      if (request.method() === "PUT") {
-        const body = request.postDataBuffer();
-        if (!body) throw new Error("Empty attachment upload");
-        const sha256 = createHash("sha256").update(body).digest("hex");
-        const url = `https://blossom.primal.net/${sha256}`;
-        blobs.set(url, body);
-        await route.fulfill({ headers, json: { url, sha256 } });
-        return;
-      }
-      const body = blobs.get(request.url());
-      if (!body) return route.fallback();
-      await route.fulfill({ headers, body, contentType: "text/plain" });
-    });
+    await stubBlossom(page, blobs);
     await page.goto("/#wallet");
     await expect(page.getByLabel("Available balance")).toBeVisible();
     accounts.push({ context, page, identity, errors });
@@ -105,16 +93,7 @@ test("private images and PDFs reach a peer, decrypt, save and share with seen re
   try {
     await addContactByNpub(sender.page, receiver.identity.npub);
     await addContactByNpub(receiver.page, sender.identity.npub);
-    const png = await sender.page.evaluate(() => {
-      const canvas = document.createElement("canvas");
-      canvas.width = 64;
-      canvas.height = 64;
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("No canvas context");
-      context.fillStyle = "#3498db";
-      context.fillRect(0, 0, 64, 64);
-      return canvas.toDataURL("image/png").split(",")[1];
-    });
+    const png = await testPng(sender.page);
     const files = [
       {
         name: "smoke.png",

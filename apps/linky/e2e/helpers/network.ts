@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Page } from "@playwright/test";
 
 /** 1 CZK -> 40 sat, so the fixture's AM:1.00 CC:CZK is a round number. */
@@ -71,3 +72,34 @@ export const stubThirdPartyAssets = async (page: Page): Promise<void> => {
     }),
   );
 };
+
+/** Store the encrypted upload and return it to every browser sharing the map. */
+export const stubBlossom = (page: Page, blobs: Map<string, Buffer>) =>
+  page.route("https://blossom.primal.net/**", async (route) => {
+    const request = route.request();
+    const headers = { "Access-Control-Allow-Origin": "*" };
+    if (request.method() === "PUT") {
+      const body = request.postDataBuffer();
+      if (!body) throw new Error("Empty attachment upload");
+      const sha256 = createHash("sha256").update(body).digest("hex");
+      const url = `https://blossom.primal.net/${sha256}`;
+      blobs.set(url, body);
+      await route.fulfill({ headers, json: { url, sha256 } });
+      return;
+    }
+    const body = blobs.get(request.url());
+    if (!body) return route.fallback();
+    await route.fulfill({ headers, body, contentType: "text/plain" });
+  });
+
+export const testPng = (page: Page) =>
+  page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 64;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("No canvas context");
+    context.fillStyle = "#3498db";
+    context.fillRect(0, 0, 64, 64);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });

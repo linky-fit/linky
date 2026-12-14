@@ -25,7 +25,7 @@ Not every vertical has all three shapes: payment notices are single-copy (a peer
 
 ## Honest delivery
 
-[Private group text](./chat.md#private-group-text) reports failed copies per member. A two-copy send wraps the same rumor twice, once to yourself (cross-device echo) and once to the peer, and publishes both to every write relay. The receipt carries both as `selfCopy` and `recipientCopy` (`WrapDelivery`: `wrapId`, `acceptedBy`, `rejectedBy`, `accepted`).
+[Private group messages](./chat.md#private-group-messages) reports failed copies per member. A two-copy send wraps the same rumor twice, once to yourself (cross-device echo) and once to the peer, and publishes both to every write relay. The receipt carries both as `selfCopy` and `recipientCopy` (`WrapDelivery`: `wrapId`, `acceptedBy`, `rejectedBy`, `accepted`).
 
 | Outcome                                     | Result                 |
 | ------------------------------------------- | ---------------------- |

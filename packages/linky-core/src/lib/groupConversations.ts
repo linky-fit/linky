@@ -4,6 +4,7 @@ import {
   isRumorId,
   MAX_GROUP_RECIPIENTS,
   PaymentRequestPayloadText,
+  PrivateImage,
   Pubkey,
   type GroupMessageReceived,
   type RumorId,
@@ -20,11 +21,21 @@ import { aggregateReactions } from "./chatReactions";
 import { runWrite } from "./storeWrite";
 import { extractCashuTokenFromText } from "./tokenText";
 import { parseCashuPaymentRequestMessage } from "./paymentRequestMessage";
+import {
+  MAX_STORED_ATTACHMENT_BYTES,
+  privateImagePayload,
+  type PrivateImageMessagePayload,
+} from "./privateImageMessage";
+
+const storedImage = Schema.fromJsonString(PrivateImage);
+const encodeImage = Schema.encodeSync(storedImage);
+const decodeImage = Schema.decodeUnknownOption(storedImage);
 
 export interface GroupText {
   readonly messageId: RumorId;
   readonly from: Pubkey;
   readonly text: string;
+  readonly image: PrivateImageMessagePayload | null;
   readonly sentAt: number;
   readonly replyTo: RumorId | null;
   readonly root: RumorId | null;
@@ -60,7 +71,9 @@ export const storeGroupMessage = (
         members: groupId(event.members),
         ...(event.action
           ? { action: JSON.stringify(event.action) }
-          : { text: event.text }),
+          : event.image
+            ? { image: encodeImage(event.image) }
+            : { text: event.text }),
         ...(event.replyTo ? { replyTo: event.replyTo } : {}),
         ...(event.root ? { root: event.root } : {}),
         sentAtSec: event.sentAt,
@@ -86,6 +99,7 @@ type StoredText = Pick<
   | "members"
   | "author"
   | "text"
+  | "image"
   | "sentAtSec"
   | "rumorId"
   | "subject"
@@ -115,8 +129,19 @@ const applyChanges = (
     if (author === me)
       result.lastActionAt = Math.max(result.lastActionAt, time);
     if (action.kind === "delete" && author === message.from)
-      return { ...message, text: "", deleted: true, renamedTo: null };
-    if (action.kind === "edit" && author === message.from && !result.edited) {
+      return {
+        ...message,
+        text: "",
+        image: null,
+        deleted: true,
+        renamedTo: null,
+      };
+    if (
+      action.kind === "edit" &&
+      author === message.from &&
+      !message.image &&
+      !result.edited
+    ) {
       result.text = action.text;
       result.edited = true;
       result.renamedTo = null;
@@ -173,6 +198,7 @@ export const groupConversations = (
     members,
     author,
     text,
+    image,
     sentAtSec,
     rumorId,
     subject,
@@ -208,7 +234,9 @@ export const groupConversations = (
       changes.set(id, byTarget);
       continue;
     }
-    if (!text) continue;
+    const file = image && Option.getOrNull(decodeImage(image));
+    if (!text && (!file || file.encryptedSize > MAX_STORED_ATTACHMENT_BYTES))
+      continue;
     let group = groups.get(id);
     if (!group) {
       group = {
@@ -224,7 +252,8 @@ export const groupConversations = (
     group.messages.push({
       messageId: rumorId,
       from: author,
-      text,
+      text: text ?? "",
+      image: !text && file ? privateImagePayload(file) : null,
       sentAt: sentAtSec,
       replyTo: isRumorId(replyTo) ? replyTo : null,
       root: isRumorId(root) ? root : null,

@@ -1,9 +1,11 @@
 import {
   encodeNpub,
+  identityFromNsec,
   MAX_GROUP_RECIPIENTS,
   type Pubkey,
 } from "@linky-fit/linkstr";
-import { useAtomSet } from "@linky-fit/linkstr-react";
+import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
+import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";
 import {
   groupId,
@@ -52,6 +54,7 @@ import {
 } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
 import {
+  useCallback,
   useImperativeHandle,
   useMemo,
   useRef,
@@ -67,7 +70,13 @@ import {
 import { useCopyText } from "../contacts/clipboard";
 import { useComposerText } from "./useComposerText";
 import { useLocalReadCursor } from "./localReadCursor";
-import { groupRenameText } from "./groupMessageText";
+import { useStagedAttachments } from "../files/stagedAttachments";
+import { uploadStagedFile } from "../files/privateFileUpload";
+import { usePickFiles } from "../files/usePickFiles";
+import { stageBrowserFile } from "../platform/pickedFiles";
+import { PrivateAttachment, StagedAttachments } from "./ChatAttachments";
+import { createMessageIdSet } from "./conversationStores";
+import { groupMessageBody, groupRenameText } from "./groupMessageText";
 import { ChatBubble, UnreadDivider } from "./ChatBubble";
 import { MessageMenuHost } from "./ChatMessageMenuHost";
 import { useKeyboardRevealSync } from "../navigation/keyboardMotion";
@@ -307,6 +316,14 @@ function Conversation({
     latest?.messageId,
     latest?.sentAt,
   );
+  const [shownIds] = useState(createMessageIdSet);
+  const onViewable = useCallback(
+    (keys: readonly string[]) => {
+      observe(keys);
+      shownIds.add(keys);
+    },
+    [observe, shownIds],
+  );
   const [unreadAfterSec] = useState(seen);
   const firstUnread = useMemo(
     () =>
@@ -401,7 +418,7 @@ function Conversation({
         ? null
         : !replied
           ? t("chatReplyUnavailable")
-          : `${author} · ${replied.deleted ? t("chatMessageDeleted") : replied.text}`;
+          : `${author} · ${groupMessageBody(replied, t)}`;
     const time =
       showTime || message.edited
         ? formatChatTime(normalizeLocale(lang), message.sentAt) +
@@ -425,9 +442,9 @@ function Conversation({
         direction={message.from === me ? "outgoing" : "incoming"}
         groupPosition={groupPosition}
         time={time}
-        plain={!quote && !message.deleted}
-        textLabel={message.text}
-        timeOverlay={!!quote && !!time}
+        plain={!quote && !message.deleted && !message.image}
+        textLabel={groupMessageBody(message, t)}
+        timeOverlay={!!quote && !!time && !message.image}
         actionsLabel={t("chatMessageActions")}
         onOpen={
           enabled
@@ -451,6 +468,13 @@ function Conversation({
           <Text color="$colorMuted" fontStyle="italic">
             {t("chatMessageDeleted")}
           </Text>
+        ) : message.image ? (
+          <PrivateAttachment
+            payload={message.image}
+            messageId={message.messageId}
+            rumorId={message.messageId}
+            shownIds={shownIds}
+          />
         ) : quote ? (
           <Text
             userSelect="text"
@@ -525,20 +549,23 @@ function Conversation({
     <MessageMenuHost
       ref={menu}
       lift={lift}
-      resolve={(id) => {
+      resolve={(id, fileActions) => {
         const row = byId.get(id);
         if (!row || row.message.deleted || row.message.renamedTo !== null)
           return null;
         const { message } = row;
         const outgoing = message.from === me;
+        const canAct = !blocked && !!commands.current;
         return {
           outgoing,
           preview: () => renderRow(row, true),
+          file: message.image,
+          rumorId: message.messageId,
           actions: {
-            canCopy: true,
-            canDelete: outgoing && !blocked,
-            canEdit: outgoing && !blocked,
-            canReplyOrReact: !blocked,
+            canCopy: !message.image,
+            canDelete: outgoing && canAct,
+            canEdit: outgoing && canAct && !message.image,
+            canReplyOrReact: canAct,
             reactedWith: message.reactions
               .filter((r) => r.reactedByMe)
               .map((r) => r.emoji),
@@ -547,7 +574,7 @@ function Conversation({
             onEdit: () => commands.current?.select("edit", message),
             onReply: () => commands.current?.select("reply", message),
             onReact: (emoji) => commands.current?.react(message, emoji),
-            fileActions: null,
+            fileActions,
           },
         };
       }}
@@ -577,7 +604,7 @@ function Conversation({
           data={rows}
           keyOf={({ message }) => message.messageId}
           renderItem={renderRow}
-          onViewableKeysChange={observe}
+          onViewableKeysChange={onViewable}
           lift={lift}
           list={list}
           composer={
@@ -657,6 +684,12 @@ function GroupComposer({
   onSent: () => void;
 }) {
   const { t } = useTranslation();
+  const nsec = useAtomValue(currentNsecAtom);
+  const attachments = useStagedAttachments(group.id);
+  const picker = usePickFiles(
+    { title: t("chatImageAttach"), multiple: true, accept: "imagesAndPdf" },
+    attachments.add,
+  );
   const {
     draft,
     setDraft,
@@ -671,13 +704,24 @@ function GroupComposer({
     react,
     deleteMessage,
     retryAction,
-  } = useGroupComposer(group);
+    retryText,
+    retryingFile,
+    clearError,
+    removeFile,
+    files,
+  } = useGroupComposer(group, {
+    ...attachments,
+    upload: async (file) => {
+      const privateKey = nsec && identityFromNsec(nsec)?.secretKey;
+      if (!privateKey) throw new Error("Missing identity");
+      return uploadStagedFile(file, { privateKey });
+    },
+  });
   const input = useRef<MessageInputHandle>(null);
   const { setCaret, emojiPicker } = useComposerText(draft, setDraft, input);
   const { arm, progress } = useKeyboardRevealSync();
-  useImperativeHandle(ref, () => ({
+  useImperativeHandle(busy || retryText || retryingFile ? null : ref, () => ({
     select: (kind, message) => {
-      if (busy) return;
       arm();
       input.current?.focus();
       select(kind, message);
@@ -692,11 +736,18 @@ function GroupComposer({
         formatShortNpub(encodeNpub(key)));
   const blocked = people.some((person) => person.blocked);
   const unknown = people.some((person) => !person.saved);
+  const failure =
+    problem &&
+    t(problemCopy[problem]).replace("{names}", () =>
+      failed.map(nameOf).join(", "),
+    );
+  const canAttach = !blocked && !busy && context?.kind !== "edit";
   const canSend =
     !busy &&
+    !retryText &&
     !blocked &&
     (!context || !!target) &&
-    draft.trim() !== "" &&
+    (draft.trim() !== "" || files.length > 0) &&
     (context?.kind !== "edit" || draft.trim() !== context.message.text);
   const submit = () => {
     if (!canSend) return;
@@ -716,24 +767,31 @@ function GroupComposer({
       <MessageComposerFrame
         headerOpenProgress={progress}
         header={
-          problem || retryAction || context || emojiPicker ? (
+          problem || files.length || context || emojiPicker ? (
             <>
-              {problem ? (
+              {failure && retryText ? (
+                <Stack role="alert" testID="group-error">
+                  <ReplyPreview
+                    author={failure}
+                    body={retryText}
+                    dismiss={{ label: t("delete"), onPress: clearError }}
+                  />
+                </Stack>
+              ) : failure ? (
                 <Text
                   role="alert"
                   testID="group-error"
                   variant="caption"
                   color="$dangerText"
                 >
-                  {t(problemCopy[problem]).replace("{names}", () =>
-                    failed.map(nameOf).join(", "),
-                  )}
+                  {failure}
                 </Text>
               ) : null}
               {retryAction ? (
                 <Button
                   size="sm"
                   disabled={busy || blocked}
+                  testID="group-retry"
                   onPress={retryAction}
                 >
                   {t("onboardingRetry")}
@@ -746,8 +804,24 @@ function GroupComposer({
                       ? t("chatEditing")
                       : `${t("chatReplyingTo")} ${nameOf(context.message.from)}`
                   }
-                  body={target?.text ?? t("chatReplyUnavailable")}
-                  dismiss={{ label: t("close"), onPress: cancel }}
+                  body={
+                    target
+                      ? groupMessageBody(target, t)
+                      : t("chatReplyUnavailable")
+                  }
+                  dismiss={
+                    retryingFile
+                      ? undefined
+                      : { label: t("close"), onPress: cancel }
+                  }
+                />
+              ) : null}
+              {files.length ? (
+                <StagedAttachments
+                  files={files}
+                  add={picker.pick}
+                  remove={removeFile}
+                  disabled={blocked || busy}
                 />
               ) : null}
               {emojiPicker}
@@ -755,32 +829,51 @@ function GroupComposer({
           ) : null
         }
       >
-        <MessageInput
-          ref={input}
-          testID="group-input"
-          value={draft}
-          onCaretChange={setCaret}
-          onChangeText={setDraft}
-          placeholder={t("chatPlaceholder")}
-          disabled={blocked || busy}
-          onSubmit={submit}
-          trailing={
+        <Row alignItems="flex-end" gap="$sm">
+          {context?.kind !== "edit" && !files.length ? (
             <IconButton
-              icon="Send"
-              size="sm"
-              fullTouchTarget
-              variant="primary"
-              testID="group-send"
-              accessibilityLabel={
-                context?.kind === "edit" ? t("chatSaveAction") : t("send")
-              }
-              loading={busy}
-              disabled={!canSend}
-              onPress={submit}
+              icon="Images"
+              variant="secondary"
+              accessibilityLabel={t("chatImageAttach")}
+              onPress={picker.pick}
+              disabled={!canAttach}
             />
-          }
-        />
+          ) : null}
+          <Stack flex={1} minWidth={0}>
+            <MessageInput
+              ref={input}
+              testID="group-input"
+              value={draft}
+              onCaretChange={setCaret}
+              onChangeText={setDraft}
+              placeholder={t("chatPlaceholder")}
+              disabled={blocked}
+              onPasteImages={
+                canAttach
+                  ? (picked) => attachments.add(picked.map(stageBrowserFile))
+                  : undefined
+              }
+              onSubmit={submit}
+              trailing={
+                <IconButton
+                  icon="Send"
+                  size="sm"
+                  fullTouchTarget
+                  variant="primary"
+                  testID="group-send"
+                  accessibilityLabel={
+                    context?.kind === "edit" ? t("chatSaveAction") : t("send")
+                  }
+                  loading={busy}
+                  disabled={!canSend}
+                  onPress={submit}
+                />
+              }
+            />
+          </Stack>
+        </Row>
       </MessageComposerFrame>
+      {picker.sheet}
     </Stack>
   );
 }
