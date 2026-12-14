@@ -92,28 +92,20 @@ function AndroidCalls({
     });
     return () => listener.remove();
   }, [controls]);
-  const open = (system: boolean) => {
+  if (fullScreen) return null;
+  const open = () => {
     reportAppLog({
       tag: "voice.call",
-      summary: "Voice call · open Android settings",
-      payload: { system },
+      summary: "Voice call · open Android full-screen settings",
+      payload: {},
     });
     void controls
-      .settings(system)
+      .settings()
       .catch(() => Linking.openSettings())
       .catch(() => undefined);
   };
   return (
-    <>
-      <ListRow title={t("callSystem")} onPress={() => open(true)} />
-      {!fullScreen ? (
-        <ListRow
-          title={t("callFullScreen")}
-          value={t("enable")}
-          onPress={() => open(false)}
-        />
-      ) : null}
-    </>
+    <ListRow title={t("callFullScreen")} value={t("enable")} onPress={open} />
   );
 }
 

@@ -142,6 +142,8 @@ function CallDialog({
   const { top } = useSafeAreaInsets();
   const incoming = view.phase === "incoming";
   const pictures = useNostrPictureByNpub();
+  const avatar =
+    contactPictureUrl(encodeNpub(view.peer), pictures) ?? undefined;
   const [minimized, minimize] = useState(false);
   useEffect(() => {
     if (incoming) return ring();
@@ -163,7 +165,7 @@ function CallDialog({
           minHeight="$control"
           gap="$sm"
         >
-          <Icon name="Phone" color="$onAccent" size="sm" />
+          <Avatar name={name} uri={avatar} size="sm" />
           <Text
             variant="label"
             bold
@@ -241,14 +243,7 @@ function CallDialog({
               backgroundColor="$accentSoft"
               borderRadius="$pill"
             >
-              <Avatar
-                name={name}
-                uri={
-                  contactPictureUrl(encodeNpub(view.peer), pictures) ??
-                  undefined
-                }
-                size="lg"
-              />
+              <Avatar name={name} uri={avatar} size="lg" />
             </Stack>
           </Stack>
           <Stack gap="$sm" alignItems="center">

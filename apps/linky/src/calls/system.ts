@@ -31,5 +31,5 @@ export const chooseAudio = () => undefined;
 
 export const androidCalls: {
   canShowFullScreen(): Promise<boolean>;
-  settings(system: boolean): Promise<void>;
+  settings(): Promise<void>;
 } | null = null;

@@ -78,6 +78,7 @@ export { Form, SubmitButton } from "./form";
 export type { FormProps, SubmitButtonProps } from "./form";
 
 // Display and lists
+export { observeAvatarPhotos } from "./avatar-photo-cache";
 export {
   Amount,
   Avatar,
