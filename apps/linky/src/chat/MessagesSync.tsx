@@ -1,3 +1,5 @@
+import { useVoiceCalls } from "../calls/calls";
+import { CallDialog } from "../calls/VoiceCalls";
 import { directPublication } from "@linky-fit/linky-core/lib/messagePublications";
 import { useRecordPublications } from "@linky-fit/linky-core/react/messages/useMessagePublications";
 import { storeGroupMessage } from "@linky-fit/linky-core/lib/groupConversations";
@@ -45,6 +47,7 @@ import { kvSentSeenReceipts } from "@linky-fit/linky-core/lib/sentSeenReceipts";
 import { seenReceiptsEnabledAtSecAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
 import { logPayStep } from "@linky-fit/linky-core/state/wallet/paymentLog";
 import {
+  voiceSignals,
   groupSeenReceipts,
   type AppMessageReceived,
   type InboxDelivery,
@@ -201,23 +204,34 @@ export function MessagesSync({
   });
   const operator = config.onchainOperator?.pubkey ?? null;
   const applyGroupSeen = useGroupSeenInbox(pubkey);
+  const { receive: receiveVoice, dialog: callDialog } = useVoiceCalls(
+    networkEnabled && muteListSynced,
+  );
   const applyAppMessage = useCallback(
     (event: AppMessageReceived, delivery: InboxDelivery) =>
-      event.app === groupSeenReceipts.app
-        ? applyGroupSeen(event)
-        : applyOnchainOperatorUpdate(event, {
-            operator,
-            transfers: onchainTransfers,
-            onUpdated: (update, transfer) => {
-              if (delivery === "live")
-                notifyOnchainTransferUpdate(
-                  update,
-                  transfer,
-                  onchainNotifications.current,
-                );
-            },
-          }),
-    [applyGroupSeen, onchainNotifications, onchainTransfers, operator],
+      event.app === voiceSignals.app
+        ? receiveVoice(event, delivery)
+        : event.app === groupSeenReceipts.app
+          ? applyGroupSeen(event)
+          : applyOnchainOperatorUpdate(event, {
+              operator,
+              transfers: onchainTransfers,
+              onUpdated: (update, transfer) => {
+                if (delivery === "live")
+                  notifyOnchainTransferUpdate(
+                    update,
+                    transfer,
+                    onchainNotifications.current,
+                  );
+              },
+            }),
+    [
+      receiveVoice,
+      applyGroupSeen,
+      onchainNotifications,
+      onchainTransfers,
+      operator,
+    ],
   );
   const openChat = useCallback(
     ({ contactId }: { contactId: string }) =>
@@ -277,5 +291,5 @@ export function MessagesSync({
     selectedContact: openContact,
     sentReceipts,
   });
-  return null;
+  return callDialog ? <CallDialog {...callDialog} /> : null;
 }

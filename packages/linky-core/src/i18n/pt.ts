@@ -2,6 +2,37 @@ import type { cs } from "./cs";
 
 // Brazilian Portuguese.
 export const pt = {
+  voiceCall: "Chamada de voz",
+  callStart: "Ligar",
+  callForeground:
+    "Mantenha o Linky aberto nos dois dispositivos durante a chamada.",
+  callIncoming: "Chamada de voz recebida",
+  callPrivacy: "Chamadas diretas podem revelar seu endereço IP a este contato.",
+  callPrivateHint:
+    "Usar apenas TURN para ocultar seu endereço IP deste contato.",
+  callAnswer: "Atender",
+  callDecline: "Recusar",
+  callEnd: "Encerrar",
+  callMute: "Silenciar",
+  callUnmute: "Ativar som",
+  callCalling: "Ligando…",
+  callRinging: "Chamando…",
+  callConnecting: "Conectando…",
+  callConnected: "Em chamada",
+  callMicrophone: "Aguardando microfone…",
+  callFailed: "Não foi possível conectar a chamada.",
+  callMicrophoneDenied:
+    "Permita o acesso ao microfone para fazer ou atender chamadas.",
+  callDeclined: "Chamada recusada.",
+  callNoAnswer: "Sem resposta.",
+  callAutomatic: "Automático",
+  callPrivate: "Privado · só TURN",
+  callDirect: "Só direto",
+  callCustom: "URL TURN personalizada",
+  callCustomHint:
+    "Deixe em branco para usar o Linky. As credenciais duram até recarregar.",
+  callUsername: "Usuário TURN",
+  callPassword: "Senha TURN",
   appTitle: "Linky",
   appCrashed: "O aplicativo travou",
 
