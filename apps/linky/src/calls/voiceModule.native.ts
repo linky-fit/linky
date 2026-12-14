@@ -10,7 +10,8 @@ declare class LinkyVoice extends NativeModule<{
   onToken: () => void;
 }> {
   canShowFullScreen(): Promise<boolean>;
-  openCallAccess(system: boolean): Promise<void>;
+  openCallAccess(): Promise<void>;
+  cacheAvatar(tag: number, key: string): Promise<void>;
   chooseAudio(): Promise<void>;
   drain(): Promise<Action[]>;
   token(): Promise<string | null>;
@@ -20,6 +21,7 @@ declare class LinkyVoice extends NativeModule<{
     phase: string,
     incoming: boolean,
     muted: boolean,
+    avatar?: string,
   ): Promise<void>;
   end(id: string): Promise<void>;
 }

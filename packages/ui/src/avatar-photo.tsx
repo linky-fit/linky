@@ -1,7 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { type ComponentRef, useEffect, useRef, useState } from "react";
+import {
+  findNodeHandle,
+  Image as NativeImage,
+  Platform,
+  View,
+} from "react-native";
 import { SvgXml } from "react-native-svg";
 import { Image } from "tamagui";
-import { fetchCachedSvg, getCachedSvg } from "./avatar-photo-cache";
+import {
+  avatarPhotoLoaded,
+  fetchCachedSvg,
+  getCachedSvg,
+} from "./avatar-photo-cache";
 
 export interface AvatarPhotoProps {
   uri: string;
@@ -18,6 +28,7 @@ const isSvgUri = (uri: string): boolean => {
 
 /** Draws the SVG at `uri`, ignoring answers to the requests of earlier `uri`s. */
 function SvgPhoto({ uri, onError }: AvatarPhotoProps) {
+  const surface = useRef<ComponentRef<typeof View>>(null);
   const cached = getCachedSvg(uri);
   const [loaded, setLoaded] = useState<{
     readonly uri: string;
@@ -39,14 +50,41 @@ function SvgPhoto({ uri, onError }: AvatarPhotoProps) {
     };
   }, [uri]);
   const xml = cached ?? (loaded?.uri === uri ? loaded.xml : null);
-  return <SvgXml xml={xml} width="100%" height="100%" />;
+  if (!xml) return null;
+  const picture = <SvgXml xml={xml} width="100%" height="100%" />;
+  if (Platform.OS !== "android") return picture;
+  return (
+    <View
+      key={uri}
+      ref={surface}
+      collapsable={false}
+      style={{ width: "100%", height: "100%" }}
+      onLayout={() => avatarPhotoLoaded(uri, findNodeHandle(surface.current))}
+    >
+      {picture}
+    </View>
+  );
 }
 
 /** React Native's `Image` cannot draw SVG, such as a generated avatar, so react-native-svg draws those. */
 export function AvatarPhoto({ uri, onError }: AvatarPhotoProps) {
-  return isSvgUri(uri) ? (
-    <SvgPhoto uri={uri} onError={onError} />
-  ) : (
+  const photo = useRef<ComponentRef<typeof NativeImage>>(null);
+  if (isSvgUri(uri)) return <SvgPhoto uri={uri} onError={onError} />;
+  if (Platform.OS === "android") {
+    return (
+      <NativeImage
+        key={uri}
+        ref={photo}
+        source={{ uri }}
+        style={{ width: "100%", height: "100%" }}
+        fadeDuration={0}
+        onLoad={() => avatarPhotoLoaded(uri, findNodeHandle(photo.current))}
+        aria-hidden
+        onError={onError}
+      />
+    );
+  }
+  return (
     <Image
       src={uri}
       width="100%"

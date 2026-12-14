@@ -1,3 +1,4 @@
+import { callAvatar } from "./callAvatar.native";
 import { AppState, Platform } from "react-native";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { useSyncExternalStore } from "react";
@@ -22,7 +23,7 @@ export const androidCalls =
   Platform.OS === "android"
     ? {
         canShowFullScreen: () => voice.canShowFullScreen(),
-        settings: (system: boolean) => voice.openCallAccess(system),
+        settings: () => voice.openCallAccess(),
       }
     : null;
 export const chooseAudio = () => void voice.chooseAudio();
@@ -45,7 +46,6 @@ function handle(action: Action) {
   }
   if (!session || session.view.callId !== id) return;
   const { calls, view } = session;
-  if (kind === "systemAnswer") void calls.answer();
   if (kind === "answer") {
     if (Platform.OS === "android" && AppState.currentState !== "active") {
       const listener = AppState.addEventListener("change", (state) => {
@@ -87,7 +87,9 @@ export function showSystemCall(
     return;
   }
   const { callId, phase, incoming, muted } = session.view;
-  void voice.show(callId, name, phase, incoming, muted).catch(() => {
+  const avatar =
+    Platform.OS === "android" ? [callAvatar(session.view.peer)] : [];
+  void voice.show(callId, name, phase, incoming, muted, ...avatar).catch(() => {
     if (current()?.view.callId === callId) session.calls.end();
   });
   if (queued?.id === callId) {
@@ -97,30 +99,37 @@ export function showSystemCall(
   }
 }
 
+// Keep Expo's task alive when a relay invitation beats the push on a sleeping phone, too.
+function waitForAndroidCall(id: string) {
+  const ringing = () => {
+    const view = current()?.view;
+    return (
+      view?.callId === id &&
+      view.phase === "incoming" &&
+      AppState.currentState !== "active"
+    );
+  };
+  if (Platform.OS !== "android" || !ringing()) return;
+  return new Promise<void>((resolve) => {
+    const check = () => {
+      if (ringing()) return;
+      stop();
+      listener.remove();
+      resolve();
+    };
+    const stop = subscribe(check);
+    const listener = AppState.addEventListener("change", check);
+  });
+}
+
 export async function wakeCall(id: string, wrapId: string) {
-  if (hasSystemCall()) return;
+  if (hasSystemCall()) return waitForAndroidCall(id);
   if ((ended.get(id) ?? 0) > nowSeconds()) return voice.end(id);
   pending = id;
   try {
     const { receiveWake } = await import("./wake.native");
     await receiveWake(id, wrapId);
-    if (
-      Platform.OS === "android" &&
-      background &&
-      AppState.currentState !== "active"
-    ) {
-      // Expo releases a cold JS runtime when the notification task resolves.
-      await new Promise<void>((resolve) => {
-        const check = () => {
-          if (background && AppState.currentState !== "active") return;
-          stop();
-          listener.remove();
-          resolve();
-        };
-        const stop = subscribe(check);
-        const listener = AppState.addEventListener("change", check);
-      });
-    }
+    await waitForAndroidCall(id);
   } finally {
     pending = null;
     queued = undefined;

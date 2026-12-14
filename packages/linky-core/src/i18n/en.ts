@@ -4,7 +4,6 @@ export const en = {
   callMissed: "Missed voice call",
   callAudio: "Audio output",
   voiceCalls: "Voice calls",
-  callSystem: "System calling account",
   callFullScreen: "Full-screen calls",
   callAccept: "Accept calls",
   callRouting: "Call routing",

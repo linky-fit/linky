@@ -100,17 +100,24 @@ A development profile needs the sandbox and the `fit.linky.expo.dev.voip`
 topic for the local variant. Check the signed app’s `aps-environment`
 entitlement. An Xcode Release configuration can still be development-signed.
 
-On Android, open **Settings → Experimental → System calling account** and
-enable Linky in the phone’s settings to use the system dialer for incoming
-calls. This is a per-phone choice. The dialer receives the caller’s display
-name and may keep call history. No Nostr identifier is used as a phone number.
-The system controls ringing, vibration and how calls appear over other apps.
+On Android, Linky automatically registers calls with self-managed Telecom
+on supported devices. There is no calling account to enable. Linky shows
+Answer and Decline in a heads-up notification while unlocked. Allow
+**Full-screen calls** in Settings → Experimental if that shortcut appears
+to let Linky show its call screen over the lock screen. Android can show
+a notification instead when full-screen access is restricted.
 
-Without a calling account, Linky posts a high-priority CallStyle notification
-with a ringtone and vibration pattern. If needed, grant **Full-screen calls**
-in Experimental for the locked-screen controls. When unlocked, Android can
-use a heads-up notification. Check the call channel’s sound and vibration
-settings and Do Not Disturb if the phone is silent.
+With calling enabled, Android caches thumbnails of avatars displayed in
+Linky. The incoming alert uses the caller's cached picture or an initial
+without contacting the image host. A call in progress keeps the avatar
+visible in the minimized banner.
+
+Linky plays the phone's ringtone and repeats vibration until the call is
+answered, dismissed, declined, cancelled or times out. Vibrate mode skips
+the ringtone, as does an existing call on the phone. Silent mode and
+Do Not Disturb suppress both. A volume key silences the lock-screen
+alert without declining the call.
+
 The phone fetches the specific gift wrap, checks the identity, contact and
 block list and verifies the invitation before using the caller name or
 acting on Answer. A rejected or unavailable invitation closes the prompt.

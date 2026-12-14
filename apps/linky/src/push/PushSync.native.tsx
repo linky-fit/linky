@@ -1,3 +1,6 @@
+import { observeAvatarPhotos } from "@linky-fit/ui";
+import { Platform } from "react-native";
+import { avatarKey } from "../calls/callAvatar.native";
 import { useCallPreferences } from "../calls/preferences";
 import { voice } from "../calls/voiceModule.native";
 import {
@@ -48,6 +51,12 @@ export function PushSync() {
   const prefs = useCallPreferences();
   const acceptCalls = prefs && prefs.enabled && prefs.accept;
   useNotificationContextSync(acceptCalls);
+  useEffect(() => {
+    if (Platform.OS !== "android" || !prefs?.enabled) return;
+    return observeAvatarPhotos((uri, tag) => {
+      void voice.cacheAvatar(tag, avatarKey(uri)).catch(() => undefined);
+    });
+  }, [prefs?.enabled]);
   const loaded = useAtomValue(contactsLoadedAtom);
   useEffect(installNotificationHandler, []);
 
