@@ -23,8 +23,6 @@ const NOSTR_KIND_EXPLANATIONS: Record<number, string> = {
 };
 
 const TAG_DESCRIPTIONS: Record<string, string> = {
-  "groupConversations.toggled":
-    "The new group conversation button in the add page's top bar was shown or hidden on this device. Receiving messages and replying are always available.",
   "groupConversations.started":
     "The user chose recipients for a group conversation. No message is sent until they press Send.",
   "groupConversations.delivery":

@@ -3,7 +3,6 @@ import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { buildLoreleiAvatarUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 import { groupConversations } from "@linky-fit/linky-core/lib/groupConversations";
 import { profileCacheAtom } from "@linky-fit/linky-core/state/contacts/profiles";
-import { showNewGroupConversationAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import { router } from "expo-router";
 import { act, useEffect } from "react";
@@ -88,12 +87,13 @@ vi.mock("@linky-fit/linky-core/react/messages/useGroupConversations", () => ({
   useGroupRename: () => ({ rename }),
 }));
 
-it("offers a new group conversation only while the user turned them on", async () => {
+it("opens a new group conversation without opting in", async () => {
   const registry = makeTestAppRegistry();
   const container = await render(<NewGroupButton />, registry);
-  expect(byTestId(container, "new-group")).toBeNull();
-  await act(async () => registry.set(showNewGroupConversationAtom, true));
-  expect(byTestId(container, "new-group")).not.toBeNull();
+  await press(byTestId(container, "new-group"));
+  expect(router.replace).toHaveBeenLastCalledWith(
+    pathOf({ kind: "newGroup" }, registry.get(deviceSaltAtom)),
+  );
 });
 
 it("requires two contacts and caps the picker at nine", async () => {
