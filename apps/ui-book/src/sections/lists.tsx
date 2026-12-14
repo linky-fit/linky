@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import * as UI from "@linky-fit/ui";
+import { sampleImage } from "../sample-image";
 import type { Section } from "../section";
 
 export const lists: Section = {
@@ -148,6 +149,18 @@ export const lists: Section = {
             status="On a hike"
             badge="unknown"
             preview={<UI.Pill label="120 sats" size="sm" />}
+            onPress={() => setSelected(!selected)}
+          />
+          <UI.ContactRow
+            name="Saturday hike"
+            avatarPeople={[
+              { name: "Alex Rivers" },
+              { name: "Bea Stone", uri: sampleImage },
+            ]}
+            pinned
+            pinnedLabel="Pinned"
+            preview="Bea: I'll bring the map."
+            time="09:15"
             onPress={() => setSelected(!selected)}
           />
           <UI.ContactRow

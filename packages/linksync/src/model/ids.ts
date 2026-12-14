@@ -3,6 +3,7 @@ import {
   type HiddenListingId,
   type MessageId,
   type PeerListingsId,
+  type PinnedConversationId,
   type PinnedListingId,
   type ReactionId,
   type SettingId,
@@ -47,6 +48,10 @@ export const pinnedListingIdFor = (
   listingId: string,
 ): PinnedListingId =>
   createIdFromString<"PinnedListing">(`pinnedListing/${author}/${listingId}`);
+
+/** Pinning one conversation on any device lands on one row; `peers` is `pinnedConversationPeers`' JSON. */
+export const pinnedConversationIdFor = (peers: string): PinnedConversationId =>
+  createIdFromString<"PinnedConversation">(`pinnedConversation/${peers}`);
 
 /** One author's listings document as one identity reads it, on any device, is one row. */
 export const peerListingsIdFor = (

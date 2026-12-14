@@ -44,6 +44,14 @@ export type {
   PinnedListingRecord,
   PinnedListingsRepository,
 } from "./listingMarks";
+export {
+  makePinnedConversationsRepository,
+  pinnedConversationPeers,
+} from "./pinnedConversations";
+export type {
+  PinnedConversationRecord,
+  PinnedConversationsRepository,
+} from "./pinnedConversations";
 export { makeIdentityRepository } from "./identity";
 export type {
   IdentityInput,

@@ -15,6 +15,7 @@ import {
   ListingId,
   MessageId,
   NostrIdentityId,
+  PinnedConversationId,
   PinnedListingId,
   ReactionId,
   RecurringPaymentId,
@@ -159,6 +160,13 @@ export const LinkySchema = {
     // Hex pubkey (64 chars) of the listing's author, a contact or not.
     authorPubkey: NonEmptyString100,
     listingId: NonEmptyString1000,
+  },
+  /** Contacts scope: a conversation the user pinned to the top of the contacts tab; a removed row unpins it. */
+  pinnedConversation: {
+    // `pinnedConversationIdFor(peers)`, so pinning on two devices lands on one row.
+    id: PinnedConversationId,
+    // JSON array of the sorted hex pubkeys of the conversation's peers, the user left out: one for a direct conversation.
+    peers: NonEmptyString1000,
   },
   /**
    * Peer listings scope: the newest listings document of someone who shares
@@ -426,6 +434,7 @@ export const linkyTableColumns: TableColumns<LinkyDbSchema> = {
   listing: columnNames(LinkySchema.listing),
   hiddenListing: columnNames(LinkySchema.hiddenListing),
   pinnedListing: columnNames(LinkySchema.pinnedListing),
+  pinnedConversation: columnNames(LinkySchema.pinnedConversation),
   peerListings: columnNames(LinkySchema.peerListings),
   onchainTransfer: columnNames(LinkySchema.onchainTransfer),
   onchainTransferMessage: columnNames(LinkySchema.onchainTransferMessage),

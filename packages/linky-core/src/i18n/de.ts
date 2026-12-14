@@ -620,7 +620,14 @@ export const de = {
   groupAudience:
     "Alle sehen, wer dabei ist. Ältere Linky-Versionen zeigen Gruppennachrichten als Einzelnachrichten an.",
   groupParticipants: "Teilnehmende",
-  groupTo: "An {names}",
+  groupName: "Name der Unterhaltung",
+  groupRename: "Umbenennen",
+  groupRenamedBy: "{author} hat die Gruppe in „{name}“ umbenannt",
+  groupRenamedMessage: "Gruppe in „{name}“ umbenannt",
+  groupOpenChat: "Unterhaltung mit {name} öffnen",
+  conversationPin: "Anheften",
+  conversationUnpin: "Lösen",
+  conversationPinned: "Angeheftet",
   groupBlocked:
     "Solange jemand in der Gruppe blockiert ist, kannst du keine Nachrichten senden.",
   groupUnknown: "Einige Empfänger sind nicht in deinen Kontakten.",

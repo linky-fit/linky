@@ -162,6 +162,7 @@ it("ranks established groups alongside contacts and excludes a whole group when 
         replyTo: null,
         root: null,
         lastActionAt: 0,
+        renamedTo: null,
       },
     ],
   };

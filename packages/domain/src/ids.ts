@@ -40,6 +40,9 @@ export type HiddenListingId = typeof HiddenListingId.Output;
 export const PinnedListingId = id("PinnedListing");
 export type PinnedListingId = typeof PinnedListingId.Output;
 
+export const PinnedConversationId = id("PinnedConversation");
+export type PinnedConversationId = typeof PinnedConversationId.Output;
+
 export const PeerListingsId = id("PeerListings");
 export type PeerListingsId = typeof PeerListingsId.Output;
 

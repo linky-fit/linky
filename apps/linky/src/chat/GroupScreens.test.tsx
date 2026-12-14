@@ -5,13 +5,18 @@ import { groupConversations } from "@linky-fit/linky-core/lib/groupConversations
 import { profileCacheAtom } from "@linky-fit/linky-core/state/contacts/profiles";
 import { showNewGroupConversationAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
+import { router } from "expo-router";
 import { act, useEffect } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { byTestId, press } from "../../test/dom";
+import { byTestId, press, typeInto } from "../../test/dom";
 import { render } from "../../test/render";
 import { testRoute } from "../../test/route";
 import { ContactsList } from "../contacts/ContactsList";
-import { GroupConversations } from "../contacts/GroupConversations";
+import {
+  GroupConversationRow,
+  NewGroupButton,
+} from "../contacts/GroupConversations";
+import { useGroupRows } from "../contacts/groupRows";
 import { deviceSaltAtom } from "../navigation/deviceSalt";
 import { paramId, pathOf } from "../navigation/routes";
 import { useLocalReadCursor } from "./localReadCursor";
@@ -41,6 +46,7 @@ const start = vi.fn(() => "group");
 const me = makeIdentity().pubkey;
 const blocked = makeIdentity().pubkey;
 const send = vi.fn();
+const rename = vi.fn(async () => true);
 const [ben, carla] = contacts;
 if (!ben || !carla) throw new Error("Missing test participants");
 const members = [me, ben.pubkey, carla.pubkey];
@@ -74,22 +80,21 @@ vi.mock("@linky-fit/linky-core/react/messages/useGroupConversations", () => ({
     me,
     blocked: new Set([blocked]),
     start,
+    chatIdOf: (pubkey: string) => `chat-${pubkey}`,
     savedNpubOf: (pubkey: string) =>
       contacts.find((c) => c.pubkey === pubkey)?.npub,
     nameOf: (pubkey: string) =>
       contacts.find((c) => c.pubkey === pubkey)?.name ?? "Unknown",
   }),
-  useGroupComposer: () => ({ draft: "Ready to send", send }),
+  useGroupComposer: () => ({ draft: "Ready to send", send, rename }),
 }));
 
-it("shows the empty group section only when the create button is visible", async () => {
+it("offers a new group conversation only while the user turned them on", async () => {
   const registry = makeTestAppRegistry();
-  const container = await render(<GroupConversations />, registry);
-  expect(container.textContent).toBe("");
+  const container = await render(<NewGroupButton />, registry);
+  expect(byTestId(container, "new-group")).toBeNull();
   await act(async () => registry.set(showNewGroupConversationAtom, true));
-  expect(container.querySelector('[data-testid="new-group"]')).not.toBeNull();
-  await act(async () => registry.set(showNewGroupConversationAtom, false));
-  expect(container.textContent).toBe("");
+  expect(byTestId(container, "new-group")).not.toBeNull();
 });
 
 it("requires two contacts and caps the picker at nine", async () => {
@@ -130,6 +135,12 @@ it("keeps a group read-only when one of the recipients is blocked", async () => 
   expect(document.body.textContent).toContain("Older versions of Linky");
 });
 
+function GroupRows() {
+  return useGroupRows(null).map((entry) => (
+    <GroupConversationRow key={entry.id} entry={entry} pinned={false} />
+  ));
+}
+
 const openGroup = (registry: ReturnType<typeof makeTestAppRegistry>) => {
   testRoute.params = {
     id: paramId(
@@ -150,14 +161,12 @@ it("highlights only the group open beside the list", async () => {
     salt,
   );
   const pane = await render(<ContactsList inPane />, registry);
-  expect(byTestId(pane, "group-row")?.getAttribute("aria-current")).toBe(
-    "true",
-  );
+  const current = '[data-testid="group-row"] [aria-current="true"]';
+  expect(pane.querySelector(current)).not.toBeNull();
   testRoute.pathname = pathOf({ kind: "chat", id: conversation.id }, salt);
   const direct = await render(<ContactsList inPane />, registry);
-  expect(byTestId(direct, "group-row")?.hasAttribute("aria-current")).toBe(
-    false,
-  );
+  expect(byTestId(direct, "group-row")).not.toBeNull();
+  expect(direct.querySelector(current)).toBeNull();
 });
 
 it("marks the first new group message after the last visit", async () => {
@@ -184,7 +193,7 @@ it("shows the same participant pictures in the group list and header", async () 
   openGroup(registry);
   const container = await render(
     <>
-      <GroupConversations />
+      <GroupRows />
       <GroupConversationScreen />
     </>,
     registry,
@@ -234,4 +243,51 @@ it("shows one avatar and name per sender run and keeps every bubble", async () =
     list?.querySelectorAll('[role="img"][aria-label="Contact 1"]'),
   ).toHaveLength(1);
   expect(list?.textContent?.match(/Contact 0/g)).toHaveLength(2);
+});
+
+it("opens a participant's own conversation from their message or the participant list", async () => {
+  const registry = makeTestAppRegistry();
+  openGroup(registry);
+  const container = await render(<GroupConversationScreen />, registry);
+  expect(container.textContent).not.toContain("To Contact");
+  await press(byTestId(container, "group-sender-name"));
+  expect(router.push).toHaveBeenLastCalledWith(
+    pathOf(
+      { kind: "chat", id: `chat-${ben.pubkey}` },
+      registry.get(deviceSaltAtom),
+    ),
+  );
+  await press(byTestId(container, "group-participants"));
+  const rows = document.body.querySelectorAll<HTMLElement>(
+    '[data-testid="group-participant"]',
+  );
+  await press(
+    Array.from(rows).find((row) => row.textContent?.includes(carla.name)) ??
+      null,
+  );
+  expect(router.push).toHaveBeenLastCalledWith(
+    pathOf(
+      { kind: "chat", id: `chat-${carla.pubkey}` },
+      registry.get(deviceSaltAtom),
+    ),
+  );
+});
+
+it("renames the group for everyone from the participant list", async () => {
+  const registry = makeTestAppRegistry();
+  openGroup(registry);
+  const container = await render(<GroupConversationScreen />, registry);
+  await press(byTestId(container, "group-participants"));
+  const field = document.body.querySelector<HTMLInputElement>(
+    '[data-testid="group-name"] input, input[data-testid="group-name"]',
+  );
+  expect(field?.value).toBe("Ride");
+  await typeInto(field, "Bike ride");
+  await press(
+    document.body.querySelector<HTMLElement>('[data-testid="group-rename"]'),
+  );
+  expect(rename).toHaveBeenCalledWith(
+    "Bike ride",
+    "Renamed the group to “Bike ride”",
+  );
 });

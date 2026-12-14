@@ -6,17 +6,17 @@ What the package stores, where, and how a row moves between shards.
 
 A scope is one kind of data with one storage policy. `meta` lives in the Evolu `AppOwner`, the only one; every other scope lives in `ShardOwner`s derived with `deriveShardOwner(appOwner, [scope, index])`. The registry is `linkyScopes`; this table renders it.
 
-| Scope            | Owner                                | Tables                                                                     | Rotates                   | Forget        |
-| ---------------- | ------------------------------------ | -------------------------------------------------------------------------- | ------------------------- | ------------- |
-| `meta`           | `AppOwner`                           | `shardPointer`, `setting`                                                  | no                        | never         |
-| `identity`       | `ShardOwner` `["identity", 0]`       | `nostrIdentity`                                                            | no                        | never         |
-| `contacts`       | `ShardOwner` `["contacts", n]`       | `contact`, `recurringPayment`, `listing`, `hiddenListing`, `pinnedListing` | 256 KiB or 220 mutations  | never         |
-| `peerListings`   | `ShardOwner` `["peerListings", n]`   | `peerListings`                                                             | 256 KiB or 160 mutations  | keep newest 2 |
-| `messages`       | `ShardOwner` `["messages", n]`       | `conversation`, `message`, `groupMessage`, `reaction`                      | 256 KiB or 160 mutations  | keep newest 4 |
-| `unknownSenders` | `ShardOwner` `["unknownSenders", n]` | `unknownSenderMessage`                                                     | 256 KiB or 160 mutations  | keep newest 2 |
-| `cashu`          | `ShardOwner` `["cashu", n]`          | `cashuProof`, `cashuOperation`                                             | 256 KiB or 1000 mutations | never         |
-| `transactions`   | `ShardOwner` `["transactions", n]`   | `transaction`                                                              | 256 KiB or 220 mutations  | keep newest 4 |
-| `onchain`        | `ShardOwner` `["onchain", n]`        | `onchainTransfer`, `onchainTransferMessage`                                | 256 KiB or 220 mutations  | never         |
+| Scope            | Owner                                | Tables                                                                                           | Rotates                   | Forget        |
+| ---------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------ | ------------------------- | ------------- |
+| `meta`           | `AppOwner`                           | `shardPointer`, `setting`                                                                        | no                        | never         |
+| `identity`       | `ShardOwner` `["identity", 0]`       | `nostrIdentity`                                                                                  | no                        | never         |
+| `contacts`       | `ShardOwner` `["contacts", n]`       | `contact`, `recurringPayment`, `listing`, `hiddenListing`, `pinnedListing`, `pinnedConversation` | 256 KiB or 220 mutations  | never         |
+| `peerListings`   | `ShardOwner` `["peerListings", n]`   | `peerListings`                                                                                   | 256 KiB or 160 mutations  | keep newest 2 |
+| `messages`       | `ShardOwner` `["messages", n]`       | `conversation`, `message`, `groupMessage`, `reaction`                                            | 256 KiB or 160 mutations  | keep newest 4 |
+| `unknownSenders` | `ShardOwner` `["unknownSenders", n]` | `unknownSenderMessage`                                                                           | 256 KiB or 160 mutations  | keep newest 2 |
+| `cashu`          | `ShardOwner` `["cashu", n]`          | `cashuProof`, `cashuOperation`                                                                   | 256 KiB or 1000 mutations | never         |
+| `transactions`   | `ShardOwner` `["transactions", n]`   | `transaction`                                                                                    | 256 KiB or 220 mutations  | keep newest 4 |
+| `onchain`        | `ShardOwner` `["onchain", n]`        | `onchainTransfer`, `onchainTransferMessage`                                                      | 256 KiB or 220 mutations  | never         |
 
 A shard rotates once its Evolu history holds `SHARD_MAX_BYTES` (256 KiB) of column values, counted in UTF-8 bytes, or the scope's mutation count, whichever comes first, with `SHARD_ROTATION_COOLDOWN_MS` (60 s) between rotations of one scope. The byte threshold is a quarter of the official Evolu relay's 1 MB per-owner quota, leaving room for encryption and per-row overhead: the relay stores 70 to 130 bytes per mutation beyond the value bytes, which the mutation count bounds. `cashu` rotates at 1000 mutations, about 400 KB on the relay at the byte threshold; the other scopes keep lower counts, so the newest shards a fresh device reads stay as small as before. Older releases count characters and rotate every scope at their own lower counts, and any client may rotate, so a shard can always be smaller. Rotation moves a pointer; nothing is copied.
 
@@ -63,6 +63,7 @@ Copy-on-write identity is the row `id`. These ids are deterministic, so every de
 | `nostrReactionIdFor`          | the reaction's rumor id and reactor             | a reaction fetched again stays one row; a removal stored first applies only to its author's reaction |
 | `hiddenListingIdFor`          | the author pubkey and listing id                | hiding a listing on two devices lands on one row                                                     |
 | `pinnedListingIdFor`          | the author pubkey and listing id                | pinning a listing on two devices lands on one row                                                    |
+| `pinnedConversationIdFor`     | the conversation's sorted peer pubkeys          | pinning a conversation on two devices lands on one row                                               |
 | `peerListingsIdFor`           | the reader and the author pubkeys               | one author's document as one identity reads it is one row on every device                            |
 | `onchainTransferMessageIdFor` | the message's rumor id                          | a replayed or synced on-chain transfer message lands on one row                                      |
 | `transactionIdForOperation`   | the operation id (also `transactionIdForQuote`) | retries and multi-device updates land on one transaction row                                         |

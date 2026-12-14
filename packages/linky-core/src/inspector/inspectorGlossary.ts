@@ -24,11 +24,17 @@ const NOSTR_KIND_EXPLANATIONS: Record<number, string> = {
 
 const TAG_DESCRIPTIONS: Record<string, string> = {
   "groupConversations.toggled":
-    "The New group conversation button was shown or hidden on this device. Receiving messages and replying are always available.",
+    "The new group conversation button in the contacts tab's top bar was shown or hidden on this device. Receiving messages and replying are always available.",
   "groupConversations.started":
     "The user chose recipients for a group conversation. No message is sent until they press Send.",
   "groupConversations.delivery":
     "The result of a group send or retry. A missing DM relay list stops publication. Failed copies can be retried with the same rumor id.",
+  "groupConversations.renamed":
+    "The user renamed a group conversation: a message carrying the new name as its NIP-17 subject was stored after every participant's relays accepted it. The payload has the name's length.",
+  "conversations.pinned":
+    "The user pinned a direct or group conversation to the top of the contacts tab: a `pinnedConversation` row now keeps it there on every device. The payload has how many peers it has.",
+  "conversations.unpinned":
+    "The user unpinned a conversation: its `pinnedConversation` row was removed on every device and it went back among the others. The payload has how many peers it has.",
   "chat.sendGroupMessage":
     "Publishing one independently encrypted copy of a group message to the participant’s DM relays.",
   "secrets.nativeBackfill":

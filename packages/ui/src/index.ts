@@ -81,6 +81,7 @@ export {
   Amount,
   Avatar,
   AvatarGroup,
+  GroupAvatar,
   Pill,
   RailPill,
   StatusDot,
@@ -88,6 +89,7 @@ export {
 export type {
   AmountProps,
   AvatarGroupProps,
+  GroupAvatarProps,
   AvatarProps,
   AvatarSize,
   PillProps,

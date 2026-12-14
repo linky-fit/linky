@@ -45,6 +45,25 @@ export const display: Section = {
         />
       </UI.Stack>
     ),
+    GroupAvatar: () => (
+      <UI.Row alignItems="center">
+        <UI.Avatar name="Alex Rivers" />
+        <UI.GroupAvatar
+          people={[
+            { name: "Alex Rivers" },
+            { name: "Color study", uri: sampleImage },
+          ]}
+        />
+        <UI.GroupAvatar
+          people={[{ name: "Bea Stone" }, { name: "Cyril Novak" }]}
+          indicator="accent"
+        />
+        <UI.GroupAvatar
+          size="sm"
+          people={[{ name: "Bea Stone" }, { name: "Cyril Novak" }]}
+        />
+      </UI.Row>
+    ),
     Pill: () => {
       const [pressed, setPressed] = useState(false);
       return (

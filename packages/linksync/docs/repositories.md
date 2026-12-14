@@ -32,6 +32,10 @@ The repository returns one row per id; deduplicating unsaved peers by npub is th
 
 `makeHiddenListingsRepository(store)` and `makePinnedListingsRepository(store)` are `DomainTableRepository`s over `hiddenListing` and `pinnedListing`, in the `contacts` scope: someone else's listings the user hid or pinned to the top, whether or not the author is a contact. `setHidden(author, listingId, hidden)` hides a listing or shows it again, `setPinned(author, listingId, pinned)` pins or unpins it; either writes nothing when the listing is already in that state. Each listing has one row per table, `hiddenListingIdFor(author, listingId)` or `pinnedListingIdFor(author, listingId)`, so marking it on two devices lands on one row, and unmarking removes the row. The two tables are independent; keeping a listing out of both at once is the consumer's. `listingKeysOf(rows)` turns either table's rows into a set to test with `listingKey(author, listingId)`.
 
+## Pinned conversations
+
+`makePinnedConversationsRepository(store)` is a `DomainTableRepository` over `pinnedConversation`, in the `contacts` scope: the conversations the user pinned to the top of the contacts tab, direct or group. A conversation is named by its peers, the user left out: `setPinned(peers, pinned)` pins or unpins it and writes nothing when it is already in that state. Its one row is `pinnedConversationIdFor(pinnedConversationPeers(peers))`, so pinning on two devices lands on one row and unpinning removes it; compare a row's `peers` with `pinnedConversationPeers(peers)`.
+
 ## Conversations
 
 `makeConversationsRepository(store)`: conversations with their read cursors, plus `messages` and `reactions`, `DomainTableRepository`s over those two tables. All three live in the `messages` scope, which keeps the newest 4 shards.

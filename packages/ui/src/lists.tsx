@@ -15,7 +15,8 @@ import type {
   NativeSyntheticEvent,
 } from "react-native";
 import { Pressable } from "./controls";
-import { Avatar, Pill } from "./display";
+import { Avatar, GroupAvatar, Pill } from "./display";
+import type { AvatarProps } from "./display";
 import { MeasuredCell } from "./list-cell";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
@@ -236,6 +237,12 @@ export interface ContactRowProps {
   avatarUri?: string | undefined;
   /** Shown in the avatar instead of initials without a photo. */
   avatarIcon?: IconName | undefined;
+  /** A group conversation's peers, shown as a `GroupAvatar` instead of the one avatar. */
+  avatarPeople?: readonly Pick<AvatarProps, "name" | "uri">[] | undefined;
+  /** Marks a row the user pinned to the top. */
+  pinned?: boolean | undefined;
+  /** Accessible label of the pin mark. */
+  pinnedLabel?: string | undefined;
   /** The contact's own short status, muted after the name. */
   status?: string | undefined;
   preview?: ReactNode;
@@ -253,6 +260,9 @@ export function ContactRow({
   avatarName,
   avatarUri,
   avatarIcon,
+  avatarPeople,
+  pinned,
+  pinnedLabel,
   status,
   preview,
   time,
@@ -265,12 +275,19 @@ export function ContactRow({
   return (
     <ListRow
       leading={
-        <Avatar
-          name={avatarName ?? name}
-          uri={avatarUri}
-          icon={avatarIcon}
-          indicator={unread ? "accent" : undefined}
-        />
+        avatarPeople ? (
+          <GroupAvatar
+            people={avatarPeople}
+            indicator={unread ? "accent" : undefined}
+          />
+        ) : (
+          <Avatar
+            name={avatarName ?? name}
+            uri={avatarUri}
+            icon={avatarIcon}
+            indicator={unread ? "accent" : undefined}
+          />
+        )
       }
       title={
         <Row gap="$sm">
@@ -283,6 +300,11 @@ export function ContactRow({
             {name}
           </Text>
           {badge ? <Pill label={badge} tone="warning" size="sm" /> : null}
+          {pinned ? (
+            <View role="img" aria-label={pinnedLabel}>
+              <Icon name="Pin" size="sm" color="$colorMuted" />
+            </View>
+          ) : null}
           {status ? (
             <Text
               variant="caption"
