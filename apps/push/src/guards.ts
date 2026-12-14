@@ -1,5 +1,6 @@
 import { parsePushEndpoint } from "./endpoint";
 import type {
+  CallRoute,
   NativePushSubscriptionData,
   NativeSubscribeRequestBody,
   NativeUnsubscribeRequestBody,
@@ -270,9 +271,27 @@ function readNativePushSubscription(
         /^[0-9a-f]{32,512}$/.test(calls.voipToken))
   )
     throw new RequestError(400, "invalid_request", "Invalid call registration");
+  let route: CallRoute | undefined;
+  const apns = calls.apns;
+  if (apns !== undefined) {
+    if (
+      !calls.voipToken ||
+      !isRecord(apns) ||
+      (apns.bundle !== "fit.linky.app" &&
+        apns.bundle !== "fit.linky.expo.dev") ||
+      typeof apns.sandbox !== "boolean"
+    )
+      throw new RequestError(
+        400,
+        "invalid_request",
+        "Invalid call destination",
+      );
+    route = { bundle: apns.bundle, sandbox: apns.sandbox };
+  }
   return {
     ...device,
     calls: {
+      ...(route ? { apns: route } : {}),
       digests: calls.digests,
       voipToken: typeof calls.voipToken === "string" ? calls.voipToken : null,
     },

@@ -1,3 +1,4 @@
+import type { CallDevice } from "./calls";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -249,6 +250,14 @@ export class PushStorage {
       FOREIGN KEY (subscription_id,pubkey) REFERENCES native_subscription_pubkeys(subscription_id,pubkey) ON DELETE CASCADE
     )`);
     this.db.exec(`
+      CREATE TABLE IF NOT EXISTS call_apns (
+        subscription_id INTEGER PRIMARY KEY,
+        pubkey TEXT NOT NULL,
+        bundle TEXT NOT NULL,
+        sandbox INTEGER NOT NULL,
+        FOREIGN KEY (subscription_id,pubkey) REFERENCES native_subscription_pubkeys(subscription_id,pubkey) ON DELETE CASCADE
+      );
+
       CREATE UNIQUE INDEX IF NOT EXISTS idx_subscriptions_installation_id
       ON subscriptions (installation_id)
       WHERE installation_id IS NOT NULL;
@@ -416,6 +425,16 @@ export class PushStorage {
         device.dataOnly ? 1 : 0,
       ]);
       if (!device.calls || params.recipientPubkeys.length !== 1) return;
+      const { apns } = device.calls;
+      if (apns)
+        this.db
+          .query("INSERT INTO call_apns VALUES (?,?,?,?)")
+          .run(
+            id,
+            params.recipientPubkeys[0]!,
+            apns.bundle,
+            Number(apns.sandbox),
+          );
       const add = this.db.query(
         "INSERT OR IGNORE INTO call_devices VALUES (?,?,?,?)",
       );
@@ -435,10 +454,11 @@ export class PushStorage {
 
   callDevices(digest: string) {
     return this.db
-      .query<
-        { token: string; voipToken: string | null },
-        [string]
-      >("SELECT token, voip_token AS voipToken FROM call_devices JOIN native_subscriptions ON id=subscription_id WHERE digest=? LIMIT 20")
+      .query<CallDevice, [string]>(
+        `SELECT token, voip_token AS voipToken, bundle, sandbox FROM call_devices
+        JOIN native_subscriptions ON id=subscription_id
+        LEFT JOIN call_apns USING (subscription_id,pubkey) WHERE digest=? LIMIT 20`,
+      )
       .all(digest);
   }
 
