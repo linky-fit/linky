@@ -21,6 +21,7 @@ export const payments: Section = {
           </UI.Text>
           <UI.Keypad
             accessibilityLabel="Example keypad"
+            keyboard
             labels={{ clear: "Clear", decimal: ".", delete: "Delete digit" }}
             onKeyPress={(key) =>
               setAmount((current) =>
