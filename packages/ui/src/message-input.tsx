@@ -16,6 +16,10 @@ export interface MessageInputProps {
   onCaretChange?: ((caret: number) => void) | undefined;
   /** Enter without Shift from a mouse-and-keyboard browser; elsewhere Enter breaks the line. */
   onSubmit?: (() => void) | undefined;
+  /** Arrow up in the empty field on the web, e.g. editing the user's last message. */
+  onEditLast?: (() => void) | undefined;
+  /** Escape in the field on the web, e.g. dropping a reply; the key then goes no further. */
+  onEscape?: (() => void) | undefined;
   /** Images pasted into the field on the web, which then inserts no text. */
   onPasteImages?: ((files: File[]) => void) | undefined;
   /** Also its accessibility label. */

@@ -29,6 +29,8 @@ export function MessageInput({
   onChangeText,
   onCaretChange,
   onSubmit,
+  onEditLast,
+  onEscape,
   onPasteImages,
   placeholder,
   disabled = false,
@@ -73,10 +75,25 @@ export function MessageInput({
         }}
         onSelect={reportCaret}
         onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          const plain =
+            !event.shiftKey &&
+            !event.altKey &&
+            !event.ctrlKey &&
+            !event.metaKey;
+          if (event.key === "Escape" && onEscape) {
+            event.preventDefault();
+            onEscape();
+            return;
+          }
+          if (event.key === "ArrowUp" && plain && value === "" && onEditLast) {
+            event.preventDefault();
+            onEditLast();
+            return;
+          }
           if (
             event.key !== "Enter" ||
             event.shiftKey ||
-            event.nativeEvent.isComposing ||
             !onSubmit ||
             !hasFinePointer()
           )

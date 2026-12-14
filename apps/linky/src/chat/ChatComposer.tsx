@@ -61,6 +61,8 @@ export interface ChatComposerProps {
   readonly onCancelReply: () => void;
   readonly editContext: EditChatContext | null;
   readonly onCancelEdit: () => void;
+  /** Edits the user's last message the conversation lets them edit; undefined when there is none. */
+  readonly onEditLast?: (() => void) | undefined;
   readonly ownNpub: string | null;
   /** The listing the next message carries, and attaching or dropping one. */
   readonly listing: {
@@ -111,6 +113,7 @@ export function ChatComposer({
   onCancelReply,
   editContext,
   onCancelEdit,
+  onEditLast,
   ownNpub,
   listing,
   payment,
@@ -397,6 +400,14 @@ export function ChatComposer({
             onChangeText={setDraft}
             onCaretChange={setCaret}
             onSubmit={submit}
+            onEditLast={editContext ? undefined : onEditLast}
+            onEscape={
+              editContext
+                ? onCancelEdit
+                : replyContext
+                  ? onCancelReply
+                  : undefined
+            }
             onPasteImages={
               attachments.canAttach ? attachments.paste : undefined
             }

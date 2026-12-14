@@ -756,6 +756,14 @@ function GroupComposer({
       : (people.find((person) => person.pubkey === key)?.name ??
         formatShortNpub(encodeNpub(key)));
   const blocked = people.some((person) => person.blocked);
+  // Group messages come newest first.
+  const lastEditable =
+    blocked || busy || context?.kind === "edit"
+      ? undefined
+      : group.messages.find(
+          (m) =>
+            m.from === me && !m.deleted && !m.image && m.renamedTo === null,
+        );
   const unknown = people.some((person) => !person.saved);
   const failure =
     problem &&
@@ -875,6 +883,14 @@ function GroupComposer({
                   : undefined
               }
               onSubmit={submit}
+              onEditLast={
+                lastEditable &&
+                (() => {
+                  arm();
+                  select("edit", lastEditable);
+                })
+              }
+              onEscape={context ? cancel : undefined}
               trailing={
                 <IconButton
                   icon="Send"

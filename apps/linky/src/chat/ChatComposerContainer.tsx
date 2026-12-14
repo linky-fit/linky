@@ -4,6 +4,7 @@ import {
   decodeNpubOnce,
   normalizePubkeyHex,
 } from "@linky-fit/linky-core/lib/contactIdentity";
+import { canEditChatMessage } from "@linky-fit/linky-core/lib/chatMessageViewModels";
 import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
 import type { ChatSelectedContact } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
@@ -98,6 +99,10 @@ export const ChatComposerContainer = memo(function ChatComposerContainer({
     },
     [armHeaderReveal, composer],
   );
+  const lastEditable = useMemo(
+    () => chatMessages.findLast(canEditChatMessage),
+    [chatMessages],
+  );
   const { react, declinePaymentRequest, copy, deleteMessage } = actions;
   const clearDraft = composer.clear;
   useImperativeHandle(
@@ -166,6 +171,7 @@ export const ChatComposerContainer = memo(function ChatComposerContainer({
         onCancelReply={composer.onCancelReply}
         editContext={composer.editContext}
         onCancelEdit={composer.onCancelEdit}
+        onEditLast={lastEditable && (() => edit(lastEditable))}
         ownNpub={ownNpub}
         listing={{
           attached: actions.listing.attached,
