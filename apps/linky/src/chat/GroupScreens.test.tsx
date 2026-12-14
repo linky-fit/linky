@@ -12,10 +12,8 @@ import { byTestId, press, typeInto } from "../../test/dom";
 import { render } from "../../test/render";
 import { testRoute } from "../../test/route";
 import { ContactsList } from "../contacts/ContactsList";
-import {
-  GroupConversationRow,
-  NewGroupButton,
-} from "../contacts/GroupConversations";
+import { GroupConversationRow } from "../contacts/GroupConversations";
+import { NewGroupButton } from "../contacts/NewGroupButton";
 import { useGroupRows } from "../contacts/groupRows";
 import { deviceSaltAtom } from "../navigation/deviceSalt";
 import { paramId, pathOf } from "../navigation/routes";
