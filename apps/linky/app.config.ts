@@ -5,7 +5,6 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 import {
   AndroidConfig,
   withAndroidManifest,
-  withAppDelegate,
   withDangerousMod,
   withEntitlementsPlist,
   withInfoPlist,
@@ -436,25 +435,6 @@ const withExtensionTargets: ConfigPlugin = (config) =>
     return modConfig;
   });
 
-// A PushKit launch can precede the first scene. Start only the JS host for the call listener.
-const withVoiceWake: ConfigPlugin = (config) =>
-  withAppDelegate(config, (mod) => {
-    const marker = "    reactNativeFactory = factory";
-    if (!mod.modResults.contents.includes(marker))
-      throw new Error("Missing Expo React Native factory");
-    mod.modResults.contents = mod.modResults.contents.replace(
-      marker,
-      marker +
-        `
-    NotificationCenter.default.addObserver(forName: .init("LinkyVoiceWake"), object: nil, queue: .main) { [weak factory] _ in
-      guard let factory else { return }
-      factory.rootViewFactory.initializeReactHost(launchOptions: nil, bundleConfiguration: factory.bundleConfiguration,
-        devMenuConfiguration: factory.devMenuConfiguration ?? RCTDevMenuConfiguration.default())
-    }`,
-    );
-    return mod;
-  });
-
 /** Both extensions use the active identity's Keychain item and the App Group. */
 const withExtensions: ConfigPlugin = (config) =>
   withExtensionTargets(
@@ -653,17 +633,15 @@ const linkyRelease = (projectRoot: string) => {
 
 export default ({ projectRoot }: ConfigContext): ExpoConfig => {
   const { version, extra } = linkyRelease(projectRoot);
-  const released = withVoiceWake(
-    withExtensions(
-      withAndroidSharing(
-        withNfc(
-          withBeacon(
-            withoutBackups({
-              ...config,
-              version,
-              extra: { ...config.extra, ...extra },
-            }),
-          ),
+  const released = withExtensions(
+    withAndroidSharing(
+      withNfc(
+        withBeacon(
+          withoutBackups({
+            ...config,
+            version,
+            extra: { ...config.extra, ...extra },
+          }),
         ),
       ),
     ),
