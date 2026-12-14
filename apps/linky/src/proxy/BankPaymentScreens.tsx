@@ -333,8 +333,8 @@ function OfferContactTile({
       label={name || t("contact")}
       selected={order !== null}
       onPress={onToggle}
-      flex={1}
-      minWidth="$hero"
+      width="$hero"
+      flexGrow={1}
       leading={
         // Side padding leaves room for the order badge to overhang the avatar.
         <Stack position="relative" paddingHorizontal="$sm" paddingBottom="$xs">
