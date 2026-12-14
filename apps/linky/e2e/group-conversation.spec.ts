@@ -168,10 +168,19 @@ test("one private group conversation reaches both peers and survives a reply and
         const image = visible(page, "group-messages").locator(
           '[aria-label="Open image"] img',
         );
-        await expect(image).toBeVisible();
+        await image.scrollIntoViewIfNeeded();
+        await expect(image).toBeInViewport();
         await expect(image).toHaveJSProperty("naturalWidth", 64);
       }
       expect(blobs.size).toBe(1);
+      const photo = visible(anna.page, "chat-bubble").filter({
+        has: anna.page.getByRole("button", { name: "Open image" }),
+      });
+      await photo.click({ button: "right" });
+      await choose(anna.page, "Message details");
+      await expect(details).toContainText("Read 2/2");
+      await expect(readers.filter({ hasText: "Published to" })).toHaveCount(2);
+      await anna.page.keyboard.press("Escape");
       await ben.page.reload();
       await expect(
         visible(ben.page, "group-messages").locator(
