@@ -4,6 +4,7 @@ export { voiceAvailable, ring } from "./rtc";
 import type { VoiceMedia } from "@linky-fit/linky-core/lib/voiceCalls";
 import { NonBlankString } from "@linky-fit/linky-core/utils/schema";
 import { Schema } from "effect";
+import { Platform } from "react-native";
 import { pushServerUrl, turnHost, localTurn } from "../platform/config";
 import { postJson, proveOwnership } from "../push/pushServer";
 
@@ -86,29 +87,37 @@ async function configuration(
 }
 
 // Send one encrypted description per side, even when a STUN server never answers.
-async function describeLocal(pc: Connection, relayOnly: boolean) {
+async function describeLocal(pc: Connection, config: RTCConfiguration) {
+  const relayOnly = config.iceTransportPolicy === "relay";
+  const hasTurn = config.iceServers?.some((server) => server.username);
   await pc.setLocalDescription();
-  if (pc.iceGatheringState !== "complete")
-    await new Promise<void>((resolve) => {
-      let grace: ReturnType<typeof setTimeout> | undefined;
-      const done = () => {
-        clearTimeout(timeout);
-        clearTimeout(grace);
-        pc.onicegatheringstatechange = null;
-        pc.onicecandidate = null;
-        resolve();
-      };
-      const timeout = setTimeout(done, relayOnly ? 7500 : 4000);
-      // An unreachable interface can keep gathering long after TURN has answered.
-      const check = () => {
-        if (pc.iceGatheringState === "complete") done();
-        else if (!grace && pc.localDescription?.sdp.includes(" typ relay"))
-          grace = setTimeout(done, 600);
-      };
-      pc.onicegatheringstatechange = check;
-      pc.onicecandidate = check;
-      check();
-    });
+  await new Promise<void>((resolve) => {
+    let grace: ReturnType<typeof setTimeout> | undefined;
+    const done = () => {
+      clearTimeout(timeout);
+      clearTimeout(grace);
+      pc.onicegatheringstatechange = null;
+      pc.onicecandidate = null;
+      resolve();
+    };
+    const timeout = setTimeout(done, relayOnly ? 7500 : 4000);
+    const check = () => {
+      // Android can report complete before the first candidate reaches JS.
+      const sdp = pc.localDescription?.sdp;
+      const relay = sdp?.includes(" typ relay");
+      if (
+        pc.iceGatheringState === "complete" &&
+        (Platform.OS !== "android" ||
+          relay ||
+          (!hasTurn && sdp?.includes(" typ srflx")))
+      )
+        done();
+      else if (!grace && relay) grace = setTimeout(done, 600);
+    };
+    pc.onicegatheringstatechange = check;
+    pc.onicecandidate = check;
+    check();
+  });
   const sdp = pc.localDescription?.sdp;
   if (!sdp) throw new Error("No voice description");
   const count = (type: string) =>
@@ -186,18 +195,18 @@ export async function openVoiceMedia(
           break;
       }
     };
-    return { connection, relay: routing === "private" };
+    return { connection, config };
   }
   return {
     automatic: mode === "automatic",
     async offer(relayOnly) {
-      const { connection, relay } = await create(relayOnly);
-      return describeLocal(connection, relay);
+      const { connection, config } = await create(relayOnly);
+      return describeLocal(connection, config);
     },
     async answer(sdp, relayOnly) {
-      const { connection, relay } = await create(relayOnly);
+      const { connection, config } = await create(relayOnly);
       await connection.setRemoteDescription({ type: "offer", sdp });
-      return describeLocal(connection, relay);
+      return describeLocal(connection, config);
     },
     async connect(sdp) {
       if (!pc) throw new Error("No offer");
