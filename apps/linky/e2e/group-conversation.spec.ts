@@ -12,16 +12,6 @@ test("one private group conversation reaches both peers and survives a reply and
   try {
     await saveContact(anna.page, ben.npub);
     await saveContact(anna.page, carla.npub);
-    await anna.page.getByRole("tab", { name: "Settings" }).click();
-    await visible(anna.page, "open-settingsExperimental").click();
-    const toggle = anna.page.getByRole("switch", {
-      name: "Create group conversations",
-    });
-    await expect(toggle).not.toBeChecked();
-    await toggle.click();
-    await visible(anna.page, "topbar-back").click();
-    await anna.page.waitForURL("**/settings");
-    await anna.page.getByRole("tab", { name: "Contacts" }).click();
     await visible(anna.page, "contact-add-button").click();
     await visible(anna.page, "new-group").click();
     await visible(anna.page, "group-subject").fill("Weekend ride");
