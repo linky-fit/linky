@@ -1432,6 +1432,7 @@ export const en = {
   cashuTokenClaimed: "Token claimed",
   cashuTokenClaimedWithAmount: "Your token of {amount} has been claimed",
   conversations: "Conversations",
+  newContacts: "New contacts",
   proxyPayments: "Proxy payments",
   proxyPaymentsHeroTitle:
     "A friend pays the transfer. You pay them in bitcoin.",

@@ -151,6 +151,7 @@ export function ContactNewScreen() {
     <AppScreen
       route={ROUTE}
       onBack={isDetails ? () => setContactNewStep("search") : undefined}
+      trailing={isDetails ? undefined : <NewGroupButton />}
       footer={
         isDetails ? (
           <Button
@@ -184,7 +185,6 @@ export function ContactNewScreen() {
           >
             {t("contactLoadQr")}
           </Button>
-          <NewGroupButton />
           <TextField
             label={t("contactSearchLabel")}
             value={form.npub}
