@@ -516,7 +516,6 @@ const upKindOf = (kind: DestinationKind): DestinationKind | null => {
     case "newGroup":
     case "groupConversation":
     case "chat":
-    case "lnAddressPay":
       return "contacts";
     case "contactEdit":
     case "contactPay":
@@ -526,25 +525,22 @@ const upKindOf = (kind: DestinationKind): DestinationKind | null => {
     case "profileEdit":
       return "profile";
     case "walletHistory":
+    case "lnAddressPay":
+    case "recurringPaymentNew":
+    case "topupNoAmount":
+    case "topupInvoice":
+    case "onchainReceive":
     case "topup":
     case "onchainSend":
     case "onchainTransfer":
     case "manualPay":
-    case "bankPayment":
     case "lnInvoicePay":
-    case "cashuTokens":
-    case "cashuTokenEmit":
       return "wallet";
     case "transaction":
-    case "recurringPaymentNew":
     case "recurringPayment":
       return "walletHistory";
     case "recurringPaymentEdit":
       return "recurringPayment";
-    case "topupNoAmount":
-    case "topupInvoice":
-    case "onchainReceive":
-      return "topup";
     case "bankPaymentEdit":
       return "bankPayment";
     case "proxyPayments":
@@ -556,6 +552,7 @@ const upKindOf = (kind: DestinationKind): DestinationKind | null => {
     case "listing":
     case "sharedListing":
       return "listings";
+    case "bankPayment":
     case "bankPaymentNew":
       return "proxyPayments";
     case "settingsLanguage":
@@ -577,6 +574,7 @@ const upKindOf = (kind: DestinationKind): DestinationKind | null => {
       return "settings";
     case "advancedInspector":
     case "advancedOtaUpdates":
+    case "cashuTokens":
       return "advanced";
     case "advancedInspectorTimeline":
     case "advancedPushDebug":
@@ -595,6 +593,7 @@ const upKindOf = (kind: DestinationKind): DestinationKind | null => {
       return "evoluServers";
     case "cashuProofs":
     case "cashuTokenNew":
+    case "cashuTokenEmit":
     case "cashuToken":
       return "cashuTokens";
   }

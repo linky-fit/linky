@@ -60,6 +60,7 @@ import {
 } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
 import { useEffect, useRef, useState } from "react";
+import { useContactConversation } from "../contacts/useContactConversation";
 import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate, useRoute, useRouteItem } from "../navigation/navigate";
 import { routePath, upOf } from "../navigation/routes";
@@ -93,6 +94,7 @@ export function ContactPayScreen() {
     idOf,
   );
   const balance = useLoadedBalance();
+  const conversationOf = useContactConversation();
   if (route === null || contact._tag === "NotFound")
     return (
       <Redirect
@@ -100,7 +102,14 @@ export function ContactPayScreen() {
       />
     );
   return (
-    <AppScreen route={route}>
+    <AppScreen
+      route={route}
+      up={
+        contact._tag === "Found"
+          ? (conversationOf(contact.value) ?? undefined)
+          : undefined
+      }
+    >
       {contact._tag === "Loading" || balance === null ? (
         <LoadingState label={t("loading")} />
       ) : (

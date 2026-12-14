@@ -16,6 +16,7 @@ import { AppScreen } from "../navigation/AppScreen";
 import { useRoute } from "../navigation/navigate";
 import { routePath, type RouteOf } from "../navigation/routes";
 import { ContactFields } from "./ContactFields";
+import { useContactConversation } from "./useContactConversation";
 import { useContactsNavigate } from "./useContactsNavigate";
 import { useRouteContact, type SavedContact } from "./useRouteContact";
 
@@ -44,6 +45,7 @@ function ContactEditor({
 }) {
   const { t } = useTranslation();
   const navigate = useContactsNavigate(route);
+  const up = useContactConversation()(contact) ?? undefined;
   const params = useContactEditorParams({
     screen: "contactEdit",
     selectedContactId: contact.id,
@@ -77,6 +79,7 @@ function ContactEditor({
   return (
     <AppScreen
       route={route}
+      up={up}
       trailing={
         <IconButton
           icon="Trash2"
