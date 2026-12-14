@@ -160,7 +160,8 @@ export function MessagesSync({
   useOutboxResults(async (result) => {
     if (
       result._tag === "OutboxJobSucceeded" &&
-      result.receipt._tag === "ChatMessageReceipt"
+      (result.receipt._tag === "ChatMessageReceipt" ||
+        result.receipt._tag === "ReactionReceipt")
     ) {
       record(directPublication(result.receipt));
     }

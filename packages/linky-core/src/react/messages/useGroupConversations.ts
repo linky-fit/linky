@@ -199,7 +199,8 @@ function useGroupDelivery(group: GroupConversation) {
       links: { rumor: rumorId, client: message.clientId },
       payload: { missingRelays, failed, retry: !!message.retryOnly },
     });
-    if (!("action" in message)) record(groupPublications(result.value, me));
+    if (!("action" in message) || message.action.kind === "reaction")
+      record(groupPublications(result.value, me));
     if (missingRelays.length) {
       setError({
         problem: "missingRelays",

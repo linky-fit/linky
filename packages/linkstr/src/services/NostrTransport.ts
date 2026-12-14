@@ -16,6 +16,7 @@ export class RelayPublishResult extends Schema.Class<RelayPublishResult>(
 )({
   relay: RelayUrl,
   accepted: Schema.Boolean,
+  acceptedInMs: Schema.optional(Schema.Int),
   detail: Schema.NullOr(Schema.String),
 }) {}
 
@@ -274,25 +275,34 @@ export const makeRelayPoolTransport = (
     return true;
   };
 
+  const publish = async (
+    connection: RelayConnection,
+    event: NostrToolsEvent,
+  ) => {
+    const start = performance.now();
+    const detail = await connection.publish(event);
+    return { detail, acceptedInMs: Math.round(performance.now() - start) };
+  };
+
   /**
    * A nostr-tools relay keys a pending publish by event id, so publishing an
    * event again before its OK arrives orphans the first promise, which then
    * never settles. Callers that publish the same event twice (a retry, two
    * screens) share the one in flight instead.
    */
-  const inFlight = new Map<string, Promise<string>>();
+  const inFlight = new Map<string, ReturnType<typeof publish>>();
   const sendOnce = (
     relay: RelayUrl,
     event: SignedWrapEvent | SignedPlainEvent,
-  ): Promise<string> => {
+  ) => {
     const key = `${relay} ${event.id}`;
     const pending = inFlight.get(key);
     if (pending !== undefined) return pending;
     const sent = ensureRelay(relay)
       .then((connection) =>
-        connection.publish(event).catch(async (error: unknown) => {
+        publish(connection, event).catch(async (error: unknown) => {
           if (await authenticate(relay, error))
-            return connection.publish(event);
+            return publish(connection, event);
           throw error;
         }),
       )
@@ -314,8 +324,9 @@ export const makeRelayPoolTransport = (
         orElse: () => Effect.fail("publish timed out"),
       }),
       Effect.match({
-        onSuccess: (detail) =>
+        onSuccess: ({ detail, acceptedInMs }) =>
           new RelayPublishResult({
+            acceptedInMs,
             relay,
             accepted: true,
             detail: detail || null,

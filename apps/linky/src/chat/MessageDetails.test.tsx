@@ -16,6 +16,7 @@ it("distinguishes missing relay history from an unconfirmed publication", async 
     [publicationKey(id, carla)]: {
       accepted: [RelayUrl.make("wss://accepted.test")],
       rejected: [RelayUrl.make("wss://other.test")],
+      acceptedInMs: [0],
     },
   });
   await render(
@@ -25,6 +26,7 @@ it("distinguishes missing relay history from an unconfirmed publication", async 
         id,
         sentAt: 123,
         edited: false,
+        group: true,
         recipients: [
           { name: "Ben", pubkey: ben, seen: true },
           { name: "Carla", pubkey: carla, seen: false },
@@ -40,6 +42,7 @@ it("distinguishes missing relay history from an unconfirmed publication", async 
     "Relay history unavailable on this device",
   );
   expect(first.textContent).not.toContain("wss://");
+  expect(second.textContent).toContain("wss://accepted.test0 ms");
   expect(second.textContent).toContain(
     "Publication unconfirmedwss://other.test",
   );

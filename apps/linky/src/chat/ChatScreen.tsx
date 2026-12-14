@@ -497,6 +497,8 @@ function ConversationBody({
     <ChatMessageMenuHost
       ref={menu}
       lift={lift}
+      peer={npub ? decodeNpub(npub) : null}
+      reactions={reactionsByMessageId}
       peerName={name || (npub ? formatShortNpub(npub) : t("contact"))}
       viewModels={viewModels}
       commands={commands}

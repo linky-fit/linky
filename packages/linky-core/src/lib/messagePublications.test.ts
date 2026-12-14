@@ -11,6 +11,8 @@ import { Schema } from "effect";
 import { expect, it } from "vitest";
 import {
   directPublication,
+  directSeenPublication,
+  directSeenRoute,
   groupPublications,
   mergePublications,
   MessagePublications,
@@ -89,4 +91,23 @@ it("persists relay addresses without query strings, rejection details or message
     accepted: ["wss://relay.test/inbox"],
     rejected: ["wss://unconfirmed.test"],
   });
+});
+
+it("matches a direct receipt only to the named reader, author and covered seconds", () => {
+  const author = makeIdentity().pubkey;
+  const reader = makeIdentity().pubkey;
+  const receipt = { sinceSec: 11, seenUpToSec: 18 };
+  const history = directSeenPublication(reader, author, receipt, {
+    rumorId: id,
+    recipientCopy: new WrapDelivery({
+      ...delivery("wss://relay.test"),
+      acceptedInMs: [17],
+    }),
+  });
+  const result = directSeenRoute(history, reader, author, 18);
+  expect(result?.acceptedInMs).toEqual([17]);
+  expect(directSeenRoute(history, author, reader, 18)).toBeUndefined();
+  expect(directSeenRoute(history, reader, author, 11)).toBeUndefined();
+  expect(directSeenRoute(history, reader, author, 19)).toBeUndefined();
+  expect(JSON.stringify(history)).not.toContain(reader);
 });

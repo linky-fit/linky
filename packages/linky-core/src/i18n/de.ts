@@ -707,8 +707,11 @@ export const de = {
   chatUnconfirmed: "Veröffentlichung unbestätigt",
   chatNoRelayHistory: "Auf diesem Gerät ist kein Relay-Verlauf verfügbar",
   chatMessageId: "Nachrichten-ID",
-  chatSenderOnly:
-    "Nur der Absender sieht Lesebestätigungen und Relay-Ergebnisse.",
+  chatReceivedVia: "Empfangen über",
+  chatSeenReceipt: "Lesebestätigung",
+  chatReaction: "Reaktion",
+  chatNoReceiptRoute:
+    "Auf diesem Gerät ist kein Relay für die Lesebestätigung gespeichert",
   chatOriginalDetails:
     "Bestätigungen und Relay-Ergebnisse beziehen sich auf die ursprüngliche Nachricht.",
   chatMessageActions: "Nachrichtenaktionen",

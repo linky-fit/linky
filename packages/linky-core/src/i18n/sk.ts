@@ -697,8 +697,11 @@ export const sk = {
   chatUnconfirmed: "Zverejnenie nepotvrdené",
   chatNoRelayHistory: "História relé nie je na tomto zariadení dostupná",
   chatMessageId: "ID správy",
-  chatSenderOnly:
-    "Potvrdenia o prečítaní a výsledky odoslania na relé vidí iba odosielateľ.",
+  chatReceivedVia: "Prijaté cez",
+  chatSeenReceipt: "Potvrdenie o prečítaní",
+  chatReaction: "Reakcia",
+  chatNoReceiptRoute:
+    "Toto zariadenie nemá záznam o relé pre potvrdenie prečítania",
   chatOriginalDetails:
     "Potvrdenia a výsledky odoslania na relé sa týkajú pôvodnej správy.",
   chatMessageActions: "Akcie správy",

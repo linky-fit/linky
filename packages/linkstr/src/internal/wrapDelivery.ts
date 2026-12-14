@@ -34,14 +34,17 @@ export interface DeliveredCopies {
 const toWrapDelivery = (
   wrapId: WrapDelivery["wrapId"],
   results: ReadonlyArray<RelayPublishResult>,
-): WrapDelivery =>
-  new WrapDelivery({
+): WrapDelivery => {
+  const accepted = results.filter((r) => r.accepted);
+  return new WrapDelivery({
     wrapId,
-    acceptedBy: results.filter((r) => r.accepted).map((r) => r.relay),
+    acceptedBy: accepted.map((r) => r.relay),
+    acceptedInMs: accepted.map((r) => r.acceptedInMs ?? null),
     rejectedBy: results
       .filter((r) => !r.accepted)
       .map((r) => new RelayRejection({ relay: r.relay, detail: r.detail })),
   });
+};
 
 export const deliverRumorToRecipient = (
   { identity, relayPolicy, transport }: GiftWrapDeliveryContext,

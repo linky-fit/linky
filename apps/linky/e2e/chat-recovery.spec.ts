@@ -133,6 +133,22 @@ test("chat reaches a peer, edit and reaction survive reload with the service wor
           name: "👍",
         }),
       ).toBeVisible();
+      for (const { page } of accounts) {
+        await messageAction(
+          chatMessages(page).filter({ hasText: "Audit smoke edited" }),
+          "Message details",
+        );
+        const sheet = visible(page, "message-details");
+        await expect(sheet).toContainText(
+          page === b.page ? "Reaction · You →" : "→ You",
+        );
+        await expect(sheet).toContainText("👍 Reaction");
+        await expect(sheet.getByText(/^\d+ ms$/)).toHaveCount(
+          page === b.page ? 2 : 1,
+        );
+        await page.keyboard.press("Escape");
+        await expect(sheet).toBeHidden();
+      }
       await testInfo.attach("chat after reload", {
         body: await b.page.screenshot(),
         contentType: "image/png",
@@ -176,8 +192,9 @@ test("chat reaches a peer, edit and reaction survive reload with the service wor
           await expect(details).toContainText("ws://");
           await expect(details).toContainText("original message");
         } else {
-          await expect(details).toContainText("Only the sender");
-          await expect(details.getByTestId("message-recipient")).toHaveCount(0);
+          await expect(details).toContainText("Received via");
+          await expect(details).toContainText("Seen receipt · You →");
+          await expect(details).not.toContainText("👍 Reaction");
         }
         await page.keyboard.press("Escape");
         await expect(details).toBeHidden();

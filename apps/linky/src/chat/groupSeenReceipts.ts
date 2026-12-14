@@ -1,3 +1,5 @@
+import { groupSeenPublications } from "@linky-fit/linky-core/lib/messagePublications";
+import { useRecordPublications } from "@linky-fit/linky-core/react/messages/useMessagePublications";
 import {
   groupSeenReceipts,
   type AppMessageReceived,
@@ -82,6 +84,7 @@ export function useGroupSeen(
   const received = useAtomValue(receivedAtom);
   const sent = useAtomValue(sentAtom);
   const record = useRecordReceipt(sentAtom);
+  const publish = useRecordPublications();
   const sending = useRef(new Set<RumorId>());
   const [retry, setRetry] = useState(0);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -123,6 +126,14 @@ export function useGroupSeen(
         (exit) => {
           for (const id of batch) sending.current.delete(id);
           if (Exit.isSuccess(exit)) {
+            publish(
+              groupSeenPublications(
+                me,
+                author,
+                batch,
+                exit.value.recipientCopy,
+              ),
+            );
             record(author, me, batch);
             setRetry(0);
             return;
@@ -143,6 +154,7 @@ export function useGroupSeen(
     me,
     sent,
     record,
+    publish,
     retry,
     salt,
     sendAppMessage,

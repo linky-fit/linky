@@ -66,6 +66,8 @@ export type WrapInboxEvent =
  * codecs stay delivery-agnostic; only the inbox machine knows the boundary.
  */
 export interface DeliveredInboxEvent {
+  /** First relay to deliver this wrap to this inbox. */
+  readonly relay: RelayUrl;
   /** The gift wrap the event came in; null when the outer event was malformed. */
   readonly wrapId: WrapId | null;
   readonly delivery: InboxDelivery;
@@ -117,6 +119,7 @@ export interface WrapInboxFeed {
 }
 
 interface RawArrival {
+  readonly relay: RelayUrl;
   readonly delivery: InboxDelivery;
   readonly raw: unknown;
 }
@@ -388,7 +391,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
                 const fresh = page.filter((raw) => !delivered.has(raw.id));
                 for (const raw of fresh) {
                   delivered.add(raw.id);
-                  arrive({ delivery: "backfill", raw });
+                  arrive({ relay, delivery: "backfill", raw });
                 }
                 const times = page
                   .map((raw) => raw.created_at)
@@ -437,6 +440,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
                 [wrapFilter({ since, limit: 1 })],
                 (event) =>
                   arrive({
+                    relay,
                     delivery: eoseSeen ? "live" : "backfill",
                     raw: event,
                   }),
@@ -487,6 +491,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
           );
 
           const routed = (
+            relay: RelayUrl,
             wrapId: WrapId | null,
             rumorKind: number | null,
             delivery: InboxDelivery,
@@ -505,10 +510,11 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
                   { disableChecks: true },
                 ),
             );
-            return Option.some({ wrapId, delivery, event, ...confirm });
+            return Option.some({ relay, wrapId, delivery, event, ...confirm });
           };
 
           const processRaw = ({
+            relay,
             delivery,
             raw,
           }: RawArrival): Effect.Effect<Option.Option<DeliveredInboxEvent>> =>
@@ -534,6 +540,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
                   createdAt !== null &&
                   FINAL_DROP_REASONS.has(event.reason);
                 return routed(
+                  relay,
                   event.wrapId,
                   null,
                   delivery,
@@ -547,6 +554,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
               const { wrap } = decoded;
               seenWrapIds.add(wrap.id);
               return routed(
+                relay,
                 wrap.id,
                 decoded.rumorKind,
                 delivery,

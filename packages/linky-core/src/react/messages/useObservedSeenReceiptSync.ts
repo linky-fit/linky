@@ -1,8 +1,12 @@
 import { decodeNpub, SeenReceiptDraft, UnixSeconds } from "@linky-fit/linkstr";
-import { useLinkstrCommands } from "@linky-fit/linkstr-react";
+import { useAtomValue, useLinkstrCommands } from "@linky-fit/linkstr-react";
 import { Exit } from "effect";
 import React from "react";
+import { currentPubkeyAtom } from "../../state/session/session";
+import { directSeenPublication } from "../../lib/messagePublications";
+import { useRecordPublications } from "./useMessagePublications";
 import { makeSeenReceiptSender } from "../../lib/seenReceiptSender";
+import type { SeenWindow } from "../../lib/observedReadState";
 import type { SentSeenReceipts } from "../../lib/sentSeenReceipts";
 import type {
   LocalNostrMessage,
@@ -47,6 +51,8 @@ export const useObservedSeenReceiptSync = ({
   sentReceipts,
 }: UseObservedSeenReceiptSyncParams): void => {
   const { sendLatestSeenReceipt } = useLinkstrCommands();
+  const me = useAtomValue(currentPubkeyAtom);
+  const record = useRecordPublications();
   const peerPubkey = peerPubkeyOf(selectedContact?.npub);
 
   const sender = React.useMemo(
@@ -56,9 +62,10 @@ export const useObservedSeenReceiptSync = ({
         : makeSeenReceiptSender({
             confirmed: () => sentReceipts.windowsOf(peerPubkey),
             record: (window) => sentReceipts.record(peerPubkey, window),
-            send: (windowNow) =>
-              sendLatestSeenReceipt(() => {
-                const window = windowNow();
+            send: (windowNow) => {
+              let window: SeenWindow | null = null;
+              return sendLatestSeenReceipt(() => {
+                window = windowNow();
                 return window === null
                   ? null
                   : new SeenReceiptDraft({
@@ -68,15 +75,24 @@ export const useObservedSeenReceiptSync = ({
                       recipientFirst: true,
                     });
               }).then(
-                (exit) => Exit.isSuccess(exit) && exit.value !== null,
+                (exit) => {
+                  if (!Exit.isSuccess(exit) || exit.value === null)
+                    return false;
+                  if (me && window)
+                    record(
+                      directSeenPublication(me, peerPubkey, window, exit.value),
+                    );
+                  return true;
+                },
                 () => false,
-              ),
+              );
+            },
             schedule: (retry, delayMs) => {
               const timer = setTimeout(retry, delayMs);
               return () => clearTimeout(timer);
             },
           }),
-    [peerPubkey, sendLatestSeenReceipt, sentReceipts],
+    [me, peerPubkey, record, sendLatestSeenReceipt, sentReceipts],
   );
 
   const contactId = (selectedContact?.id ?? "").trim();
