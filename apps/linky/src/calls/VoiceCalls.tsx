@@ -98,7 +98,7 @@ export function CallDialog({
       open
       title={t(phases[view.phase])}
       onOpenChange={(open) => {
-        if (!open && incoming) calls.end();
+        if (!open) calls.dismiss();
       }}
       testID="voice-dialog"
       actions={

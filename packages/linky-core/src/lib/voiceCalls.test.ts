@@ -43,6 +43,28 @@ describe("voice calls", () => {
     calls.receive(peer, invite);
     expect(sent).toEqual([]);
   });
+  it("accepts a live invite from a clock 20 seconds ahead but rings for at most 30 seconds", () => {
+    vi.useFakeTimers();
+    try {
+      const { calls, open, sent } = setup();
+      const ahead = { ...invite, expiresAt: nowSeconds() + 50 };
+      calls.receive(peer, ahead);
+      vi.advanceTimersByTime(31000);
+      calls.receive(peer, ahead);
+      void calls.answer();
+      expect(sent.map((s) => s.type)).toEqual(["ringing"]);
+      expect(open).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("leaves other devices ringing if this one cannot get microphone access", async () => {
+    const { calls, open, sent } = setup();
+    open.mockRejectedValueOnce(new Error("Permission denied"));
+    calls.receive(peer, invite);
+    await calls.answer();
+    expect(sent.map((s) => s.type)).toEqual(["ringing"]);
+  });
   it("only opens the microphone on answer and releases it even if the caller cancelled during permission", async () => {
     const { calls, media, open, sent } = setup();
     calls.receive(peer, invite);
