@@ -20,6 +20,7 @@ export interface MessageActionsProps {
   /** The emojis the user already reacted with. */
   readonly reactedWith: readonly string[];
   readonly onCopy: () => void;
+  readonly onDetails: () => void;
   readonly onDelete: () => void;
   readonly onEdit: () => void;
   readonly onReact: (emoji: string) => void;
@@ -76,6 +77,11 @@ export const messageActions = (
     ...(props.canCopy
       ? [{ icon: "Copy" as const, label: t("copy"), onPress: props.onCopy }]
       : []),
+    {
+      icon: "Info" as const,
+      label: t("chatMessageDetails"),
+      onPress: props.onDetails,
+    },
     ...(props.canDelete
       ? [
           {

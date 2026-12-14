@@ -26,6 +26,20 @@ test("one private group conversation reaches both peers and survives a reply and
       `Meet by the river?\n${route}`,
     );
     await visible(anna.page, "group-send").click();
+    const seen = (page: typeof anna.page) =>
+      visible(page, "group-messages").getByRole("img", {
+        name: "seen",
+        exact: true,
+      });
+    const openActions = async (page: typeof anna.page, text: string) => {
+      await visible(page, "chat-bubble")
+        .filter({ hasText: text })
+        .click({ button: "right" });
+    };
+    const choose = async (page: typeof anna.page, action: string) =>
+      visible(page, "message-action").filter({ hasText: action }).click();
+    const details = visible(anna.page, "message-details");
+    const readers = details.getByTestId("message-recipient");
     for (const { page } of [ben, carla]) {
       await page.getByRole("tab", { name: "Contacts" }).click();
       await expect(visible(page, "group-row")).toContainText("Weekend ride");
@@ -35,24 +49,34 @@ test("one private group conversation reaches both peers and survives a reply and
         "data-unread",
         "true",
       );
+      await expect(seen(anna.page)).toHaveCount(0);
       await visible(page, "group-row").click();
       await expect(visible(page, "group-messages")).toContainText(
         "Meet by the river?",
       );
+      if (page === ben.page) {
+        await openActions(anna.page, "Meet by the river?");
+        await choose(anna.page, "Message details");
+        await expect(details).toContainText("Read 1/2");
+        await expect(readers.filter({ hasText: "Read" })).toHaveCount(1);
+        await expect(readers.filter({ hasText: "No receipt" })).toHaveCount(1);
+        await expect(readers.filter({ hasText: "Published to" })).toHaveCount(
+          2,
+        );
+        await expect(readers.filter({ hasText: "ws://" })).toHaveCount(2);
+      }
     }
+    await expect(details).toContainText("Read 2/2");
+    await expect(readers.filter({ hasText: "Read" })).toHaveCount(2);
+    await anna.page.keyboard.press("Escape");
+    await expect(details).toBeHidden();
+    await expect(seen(anna.page)).toBeVisible();
     await visible(ben.page, "topbar-back").click();
     await expect(visible(ben.page, "group-row")).toBeVisible();
     await expect(visible(ben.page, "group-row")).not.toHaveAttribute(
       "data-unread",
     );
     await visible(ben.page, "group-row").click();
-    const openActions = async (page: typeof anna.page, text: string) => {
-      await visible(page, "chat-bubble")
-        .filter({ hasText: text })
-        .click({ button: "right" });
-    };
-    const choose = async (page: typeof anna.page, action: string) =>
-      visible(page, "message-action").filter({ hasText: action }).click();
     await openActions(ben.page, "Meet by the river?");
     await expect(
       visible(ben.page, "message-action").filter({ hasText: "Edit" }),
@@ -60,8 +84,12 @@ test("one private group conversation reaches both peers and survives a reply and
     await choose(ben.page, "Reply");
     await visible(ben.page, "group-input").fill("At nine");
     await visible(ben.page, "group-send").click();
-    for (const { page } of accounts)
-      await expect(visible(page, "group-messages")).toContainText("At nine");
+    for (const { page } of accounts) {
+      const reply = visible(page, "chat-bubble").filter({ hasText: "At nine" });
+      await reply.scrollIntoViewIfNeeded();
+      await expect(reply).toBeInViewport({ ratio: 1 });
+    }
+    await expect(seen(ben.page)).toBeVisible();
     await openActions(carla.page, "At nine");
     await carla.page.getByRole("button", { name: "👍", exact: true }).click();
     await expect(visible(ben.page, "message-reactions")).toContainText("👍");
@@ -95,6 +123,7 @@ test("one private group conversation reaches both peers and survives a reply and
       "At nine thirty",
     );
     await expect(visible(ben.page, "message-reactions")).toContainText("👍");
+    await expect(seen(ben.page)).toBeVisible();
     await test.step("a reloaded group opens at the latest reply and can jump back to it", async () => {
       const list = visible(ben.page, "group-messages");
       const latest = visible(ben.page, "chat-bubble").filter({

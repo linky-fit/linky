@@ -69,6 +69,7 @@ import {
 } from "@linky-fit/linky-core/lib/chatMessageViewModels";
 import { useCopyText } from "../contacts/clipboard";
 import { useComposerText } from "./useComposerText";
+import { useGroupSeen } from "./groupSeenReceipts";
 import { useLocalReadCursor } from "./localReadCursor";
 import { useStagedAttachments } from "../files/stagedAttachments";
 import { uploadStagedFile } from "../files/privateFileUpload";
@@ -311,7 +312,7 @@ function Conversation({
   participants: readonly Participant[];
 }) {
   const latest = group.messages[0];
-  const { observe, seen } = useLocalReadCursor(
+  const { observe, seen, visibleKeys } = useLocalReadCursor(
     group.id,
     latest?.messageId,
     latest?.sentAt,
@@ -354,6 +355,7 @@ function Conversation({
   };
   const names = people.map((person) => person.name).join(", ");
   const blocked = people.some((person) => person.blocked);
+  const seenBy = useGroupSeen(group, me, visibleKeys, blocked);
   const commands = useRef<GroupCommands>(null);
   const copy = useCopyText();
   const { list, menu, lift, onSent } = useConversationPanel();
@@ -435,6 +437,7 @@ function Conversation({
           ]
         : entity.text,
     );
+    const isSeen = group.recipients.every((reader) => seenBy(message, reader));
     const bubble = (
       <ChatBubble
         messageId={message.messageId}
@@ -444,7 +447,8 @@ function Conversation({
         time={time}
         plain={!quote && !message.deleted && !message.image}
         textLabel={groupMessageBody(message, t)}
-        timeOverlay={!!quote && !!time && !message.image}
+        seenLabel={isSeen ? t("chatSeenShort") : undefined}
+        timeOverlay={!!quote && (!!time || isSeen) && !message.image}
         actionsLabel={t("chatMessageActions")}
         onOpen={
           enabled
@@ -478,12 +482,14 @@ function Conversation({
         ) : quote ? (
           <Text
             userSelect="text"
-            {...(Platform.OS !== "web" && time
+            {...(Platform.OS !== "web" && (time || isSeen)
               ? { "aria-label": message.text }
               : {})}
           >
             {segments}
-            {time ? <MessageTimeReserve label={time} withIcon={false} /> : null}
+            {time || isSeen ? (
+              <MessageTimeReserve label={time} withIcon={isSeen} />
+            ) : null}
           </Text>
         ) : (
           segments
@@ -558,6 +564,26 @@ function Conversation({
         const canAct = !blocked && !!commands.current;
         return {
           outgoing,
+          details: {
+            id: message.messageId,
+            sentAt: message.sentAt,
+            edited: message.edited,
+            ...(outgoing
+              ? {
+                  recipients: people.map(({ name, uri, pubkey }) => ({
+                    name,
+                    uri,
+                    pubkey,
+                    seen: seenBy(message, pubkey),
+                  })),
+                }
+              : {
+                  sender:
+                    people.find((p) => p.pubkey === message.from)?.name ??
+                    formatShortNpub(encodeNpub(message.from)),
+                  recipients: [],
+                }),
+          },
           preview: () => renderRow(row, true),
           file: message.image,
           rumorId: message.messageId,

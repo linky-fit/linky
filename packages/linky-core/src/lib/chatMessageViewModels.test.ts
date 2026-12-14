@@ -154,6 +154,18 @@ describe("buildChatMessageViewModels sharing", () => {
     expect(next[0]?.isSeen).toBe(true);
   });
 
+  it("keeps check marks on either side of an unseen gap", () => {
+    const rows = buildChatMessageViewModels(
+      inputs({
+        chatMessages: [0, 1, 2].map((n) => message(String(n), NOON + n, "out")),
+        previousSeenWindows: [{ sinceSec: NOON - 1, seenUpToSec: NOON }],
+        peerSeenSinceSec: NOON + 1,
+        peerSeenUpToSec: NOON + 2,
+      }),
+    );
+    expect(rows.map((row) => row.isSeen)).toEqual([true, false, true]);
+  });
+
   it("replaces only the payment request when the wallet turns busy or its balance drops", () => {
     const first = buildChatMessageViewModels(inputs());
     const busy = buildChatMessageViewModels(

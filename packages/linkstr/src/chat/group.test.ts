@@ -78,6 +78,23 @@ describe("NIP-17 groups", () => {
     expect(lookups.every((authors) => authors.length === 1)).toBe(true);
     expect(result.failed).toEqual([carol.pubkey]);
     expect(result.missingRelays).toEqual([]);
+    expect(result.copies).toMatchObject([
+      {
+        recipient: bob.pubkey,
+        delivery: { acceptedBy: [`wss://${bob.pubkey}.test`] },
+      },
+      {
+        recipient: carol.pubkey,
+        delivery: {
+          acceptedBy: [],
+          rejectedBy: [{ relay: `wss://${carol.pubkey}.test` }],
+        },
+      },
+      {
+        recipient: alice.pubkey,
+        delivery: { acceptedBy: [`wss://${alice.pubkey}.test`] },
+      },
+    ]);
     expect(new Set(wraps.map((wrap) => wrap.pubkey)).size).toBe(3);
     for (const member of members) {
       const wrap = wraps.find((copy) => recipientOf(copy) === member.pubkey);
@@ -105,6 +122,9 @@ describe("NIP-17 groups", () => {
         retryOnly: [...result.failed, makeIdentity().pubkey],
       }),
     );
+    expect(retry.result.copies.map((copy) => copy.recipient)).toEqual([
+      carol.pubkey,
+    ]);
     expect(retry.result.rumorId).toBe(result.rumorId);
     expect(retry.lookups).toEqual([[carol.pubkey]]);
     expect(retry.wraps.map(recipientOf)).toEqual([carol.pubkey]);
@@ -156,6 +176,7 @@ describe("NIP-17 groups", () => {
       { ...dmRelay(bob, "wss://forged.test", 12), content: "tampered" },
     ]);
     expect(wraps).toEqual([]);
+    expect(result.copies).toEqual([]);
     expect(result.missingRelays).toEqual([bob.pubkey]);
     expect([...result.failed].sort()).toEqual(
       members.map((member) => member.pubkey).sort(),

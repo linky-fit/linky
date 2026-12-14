@@ -109,7 +109,7 @@ export const sendGroupMessage = (
         failed: targets,
       });
     }
-    const failed = yield* Effect.filter(
+    const copies = yield* Effect.forEach(
       inboxes,
       ({ recipient, writeRelays }) =>
         sendToRecipient(
@@ -123,13 +123,25 @@ export const sendGroupMessage = (
           },
           "chat.sendGroupMessage",
           { recipient, clientId },
-          { recipient, rumor, clientId, sentAt, receipt: () => undefined },
-        ).pipe(Effect.isFailure),
+          {
+            recipient,
+            rumor,
+            clientId,
+            sentAt,
+            receipt: ({ recipientCopy }) => recipientCopy,
+          },
+        ).pipe(
+          Effect.catch(({ recipientCopy }) => Effect.succeed(recipientCopy)),
+          Effect.map((delivery) => ({ recipient, delivery })),
+        ),
       { concurrency: 4 },
     );
     return new GroupMessageReceipt({
       rumorId,
       missingRelays,
-      failed: failed.map(({ recipient }) => recipient),
+      copies,
+      failed: copies
+        .filter(({ delivery }) => !delivery.accepted)
+        .map(({ recipient }) => recipient),
     });
   });

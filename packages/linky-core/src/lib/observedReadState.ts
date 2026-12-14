@@ -19,7 +19,7 @@ export interface SeenWindow {
   readonly seenUpToSec: number;
 }
 
-/** The most windows kept per peer; each device and receipts toggle adds at most one. */
+/** The most windows kept per peer; gaps can split a visit into several windows. */
 const MAX_SEEN_WINDOWS = 8;
 
 /** `windows` with `window` added, overlapping ones merged, the newest few kept. */
@@ -42,7 +42,7 @@ export const mergeSeenWindow = (
   return merged.slice(-MAX_SEEN_WINDOWS);
 };
 
-const isCovered = (windows: ReadonlyArray<SeenWindow>, atSec: number) =>
+export const isCovered = (windows: ReadonlyArray<SeenWindow>, atSec: number) =>
   windows.some(
     ({ sinceSec, seenUpToSec }) => atSec > sinceSec && atSec <= seenUpToSec,
   );
@@ -50,54 +50,43 @@ const isCovered = (windows: ReadonlyArray<SeenWindow>, atSec: number) =>
 const isLiveIncoming = (message: ObservedMessage) =>
   message.direction === "in" && !message.deletedAtSec;
 
-/** The second of the oldest live incoming message after `afterSec` that is not observed and that `isReported` leaves out. */
-const firstUnobservedSec = (
+/** Report the newest observed run without covering a gap or splitting a second. */
+export const observedSeenWindow = (
   messages: ReadonlyArray<ObservedMessage>,
   observedIds: ReadonlySet<string>,
-  afterSec: number,
-  isReported: (atSec: number) => boolean = () => false,
-): number => {
-  let firstSec = Infinity;
+  enabledAtSec: number,
+  confirmed: ReadonlyArray<SeenWindow>,
+): SeenWindow | null => {
+  const floor = Math.max(enabledAtSec, ...confirmed.map((w) => w.seenUpToSec));
+  const unseen = new Set<number>();
   for (const message of messages) {
-    const atSec = atSecOf(message);
+    const at = atSecOf(message);
     if (
       isLiveIncoming(message) &&
-      atSec > afterSec &&
+      at > enabledAtSec &&
       !observedIds.has(message.id) &&
-      !isReported(atSec)
+      !isCovered(confirmed, at)
     )
-      firstSec = Math.min(firstSec, atSec);
+      unseen.add(at);
   }
-  return firstSec;
-};
-
-/**
- * The position to tell the peer in a receipt since `sinceSec`: the newest
- * observed incoming message past every confirmed window such that every
- * live incoming message after `sinceSec` up to its second is observed or
- * inside a confirmed window; null when there is none. Only `observedIds` and
- * the windows count as seen.
- */
-export const seenReceiptUpTo = (
-  messages: ReadonlyArray<ObservedMessage>,
-  observedIds: ReadonlySet<string>,
-  sinceSec: number,
-  confirmed: ReadonlyArray<SeenWindow>,
-): number | null => {
-  const holdSec = firstUnobservedSec(messages, observedIds, sinceSec, (atSec) =>
-    isCovered(confirmed, atSec),
-  );
-  const floorSec = Math.max(
-    sinceSec,
-    ...confirmed.map(({ seenUpToSec }) => seenUpToSec),
-  );
-  let upToSec: number | null = null;
+  let newest = enabledAtSec;
   for (const message of messages) {
-    const atSec = atSecOf(message);
-    if (isLiveIncoming(message) && atSec > floorSec && atSec < holdSec)
-      upToSec = Math.max(upToSec ?? 0, atSec);
+    const at = atSecOf(message);
+    if (
+      isLiveIncoming(message) &&
+      at > newest &&
+      !unseen.has(at) &&
+      !isCovered(confirmed, at)
+    )
+      newest = at;
   }
-  return upToSec;
+  if (newest === enabledAtSec) return null;
+  const seenUpToSec = Math.max(newest, floor);
+  let sinceSec = enabledAtSec;
+  for (const at of unseen)
+    if (at <= seenUpToSec) sinceSec = Math.max(sinceSec, at);
+  if (newest <= sinceSec) return null;
+  return { sinceSec, seenUpToSec };
 };
 
 /**
@@ -116,7 +105,16 @@ export const readCursorUpTo = (
     lastSeenAtSec > 0
       ? lastSeenAtSec
       : summarizeConversationReadTimes(messages).newestOutgoingAtSec;
-  const holdSec = firstUnobservedSec(messages, observedIds, readAtSec);
+  let holdSec = Infinity;
+  for (const message of messages) {
+    const at = atSecOf(message);
+    if (
+      isLiveIncoming(message) &&
+      at > readAtSec &&
+      !observedIds.has(message.id)
+    )
+      holdSec = Math.min(holdSec, at);
+  }
   return resolveChatLastSeenAdvance(
     summarizeConversationReadTimes(
       messages.filter((message) => atSecOf(message) < holdSec),

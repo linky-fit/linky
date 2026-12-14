@@ -34,7 +34,7 @@ export interface SeenReceiptInboxContext {
 
 /**
  * Monotonic by seenUpToSec, so replaying the inbox backfill window is a
- * no-op: only a receipt that moves the cursor forward produces a write.
+ * no-op unless a wider window fills a gap at the same cursor.
  */
 export const resolvePeerSeenAdvance = (
   current: PeerSeenWindow | null,
@@ -46,8 +46,18 @@ export const resolvePeerSeenAdvance = (
     nowSec + PEER_SEEN_FUTURE_MARGIN_SEC,
   );
   if (incoming.sinceSec >= seenUpToSec) return null;
-  if (current !== null && seenUpToSec <= current.seenUpToSec) return null;
-  return { sinceSec: incoming.sinceSec, seenUpToSec };
+  if (
+    current &&
+    (seenUpToSec < current.seenUpToSec ||
+      (seenUpToSec === current.seenUpToSec &&
+        incoming.sinceSec >= current.sinceSec))
+  )
+    return null;
+  const sinceSec =
+    current && incoming.sinceSec <= current.seenUpToSec
+      ? Math.min(current.sinceSec, incoming.sinceSec)
+      : incoming.sinceSec;
+  return { sinceSec, seenUpToSec };
 };
 
 export const applySeenReceiptReceived = (

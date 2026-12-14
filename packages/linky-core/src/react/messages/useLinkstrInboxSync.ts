@@ -1,5 +1,9 @@
 import { reportAppLog } from "../../inspector/appLog";
-import { identityFromNsec, UnixSeconds } from "@linky-fit/linkstr";
+import {
+  groupSeenReceipts,
+  identityFromNsec,
+  UnixSeconds,
+} from "@linky-fit/linkstr";
 import type {
   AppMessageReceived,
   BankOfferInboxEvent,
@@ -354,6 +358,10 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
         case "OwnSeenReceiptConfirmed":
           return applyOwnSeenReceiptConfirmed(event, seenReceiptCtx);
         case "AppMessageReceived":
+          if (event.app === groupSeenReceipts.app) {
+            if (isBlockedPubkey(event.from)) return FOR_NOW;
+            if (cutoff !== null && event.sentAt < cutoff) return NO_WRITE;
+          }
           return paramsRef.current.applyAppMessage(event, delivery);
         case "WrapDropped":
           return NO_WRITE;

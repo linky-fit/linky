@@ -687,6 +687,17 @@ export const cs = {
   chatEmojiGroupObjects: "Předměty",
   chatEmojiGroupSymbols: "Symboly",
   chatEmojiGroupFlags: "Vlajky",
+  chatMessageDetails: "Podrobnosti zprávy",
+  chatRead: "Přečteno",
+  chatNoReceipt: "Bez potvrzení",
+  chatPublishedTo: "Zveřejněno na relé",
+  chatUnconfirmed: "Zveřejnění nepotvrzeno",
+  chatNoRelayHistory: "Historie relé není na tomto zařízení dostupná",
+  chatMessageId: "ID zprávy",
+  chatSenderOnly:
+    "Potvrzení o přečtení a výsledky odeslání na relé vidí jen odesílatel.",
+  chatOriginalDetails:
+    "Potvrzení a výsledky odeslání na relé se týkají původní zprávy.",
   chatMessageActions: "Akce zprávy",
   chatEditAction: "Upravit",
   chatDeleteAction: "Smazat",
@@ -1157,6 +1168,7 @@ export const cs = {
   decimalInput: "Desetinná místa",
   showProfileQrOnTilt: "Naklopením zobrazit profil",
   sendReadReceipts: "Potvrzení o zobrazení",
+  sendReadReceiptsHint: "I ve skupinách dostane potvrzení jen odesílatel.",
   passOnListings: "Předávat nabídky kontaktů dál",
   decimalPoint: ",",
 

@@ -1,4 +1,7 @@
 import {
+  RelayUrl,
+  WrapId,
+  WrapDelivery,
   encodeNsec,
   ClientId,
   RumorId,
@@ -8,6 +11,7 @@ import {
   type ImageMessageDraft,
   type TextMessageDraft,
 } from "@linky-fit/linkstr";
+import { publicationKey } from "@linky-fit/linky-core/lib/messagePublications";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { expect, it, vi } from "vitest";
 import { Schema } from "effect";
@@ -33,6 +37,11 @@ it("rejects a stale extension context before preparing anything", async () => {
 });
 it("retries only unconfirmed messages with the same draft and treats shared links as text", async () => {
   const receipt = {
+    recipientCopy: new WrapDelivery({
+      wrapId: WrapId.make("aa".repeat(32)),
+      acceptedBy: [RelayUrl.make("wss://relay.example")],
+      rejectedBy: [],
+    }),
     clientId: ClientId.make("local"),
     rumorId: RumorId.make("ef".repeat(32)),
     sentAt: UnixSeconds.make(42),
@@ -53,7 +62,15 @@ it("retries only unconfirmed messages with the same draft and treats shared link
   await send();
   await send();
   expect(Schema.decodeUnknownSync(SentShare)(save.mock.calls[1][0])).toEqual({
-    ...receipt,
+    rumorId: receipt.rumorId,
+    clientId: receipt.clientId,
+    sentAt: receipt.sentAt,
+    publications: {
+      [publicationKey(receipt.rumorId, null)]: {
+        accepted: ["wss://relay.example"],
+        rejected: [],
+      },
+    },
     owner: input.owner,
     to: input.to,
     content: "cashu://test",

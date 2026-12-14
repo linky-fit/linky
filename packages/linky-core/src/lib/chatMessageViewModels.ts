@@ -1,3 +1,4 @@
+import { isCovered, type SeenWindow } from "./observedReadState";
 import {
   decodeBankPaymentOffer,
   type BankPaymentOfferInfo,
@@ -304,6 +305,7 @@ export interface ChatMessageViewModelInputs {
   /** Peer's reported seen window; 0 bounds mean no receipt yet. */
   peerSeenSinceSec: number;
   peerSeenUpToSec: number;
+  previousSeenWindows?: readonly SeenWindow[] | undefined;
   reactionsByMessageId: ReadonlyMap<string, LocalNostrReaction[]>;
   receivedSatByRequestId: ReceivedSatByRequestId;
   t: Translate;
@@ -402,6 +404,7 @@ const buildFreshChatMessageViewModels = ({
   lang,
   peerSeenSinceSec,
   peerSeenUpToSec,
+  previousSeenWindows = [],
   reactionsByMessageId,
   receivedSatByRequestId,
   t,
@@ -436,8 +439,8 @@ const buildFreshChatMessageViewModels = ({
     const createdAtSec = message.createdAtSec || 0;
     const isSeen =
       message.direction === "out" &&
-      createdAtSec > peerSeenSinceSec &&
-      createdAtSec <= peerSeenUpToSec;
+      ((createdAtSec > peerSeenSinceSec && createdAtSec <= peerSeenUpToSec) ||
+        isCovered(previousSeenWindows, createdAtSec));
     const paymentRequestStatus: PaymentRequestStatus =
       requestAnswerByRumorId.get(rumorId) ?? "requested";
     const replyToId = (message.replyToId ?? "").trim();

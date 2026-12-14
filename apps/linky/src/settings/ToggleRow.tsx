@@ -3,6 +3,7 @@ import { ListRow, Spinner, Switch, type IconName } from "@linky-fit/ui";
 export function ToggleRow({
   icon,
   title,
+  description,
   value,
   onValueChange,
   disabled,
@@ -10,6 +11,7 @@ export function ToggleRow({
 }: {
   readonly icon: IconName;
   readonly title: string;
+  readonly description?: string;
   /** `undefined` while the stored value is still loading. */
   readonly value: boolean | undefined;
   readonly onValueChange: (value: boolean) => void;
@@ -20,6 +22,7 @@ export function ToggleRow({
     <ListRow
       icon={icon}
       title={title}
+      description={description}
       wrapTitle
       testID={testID}
       trailing={

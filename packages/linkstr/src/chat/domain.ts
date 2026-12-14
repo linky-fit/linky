@@ -1,4 +1,4 @@
-import { Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { WrapDelivery } from "../domain/delivery";
 import {
   ClientId,
@@ -158,6 +158,12 @@ export class GroupMessageReceipt extends Schema.TaggedClass<GroupMessageReceipt>
   "GroupMessageReceipt",
   {
     rumorId: RumorId,
+    copies: Schema.Array(
+      Schema.Struct({ recipient: Pubkey, delivery: WrapDelivery }),
+    ).pipe(
+      Schema.withDecodingDefaultType(Effect.succeed([])),
+      Schema.withConstructorDefault(Effect.succeed([])),
+    ),
     /** No copies were published when a member's DM relay list was unavailable. */
     missingRelays: Schema.Array(Pubkey),
     /** All requested copies without relay acceptance, including unattempted copies. */

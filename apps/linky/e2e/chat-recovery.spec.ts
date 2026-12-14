@@ -78,6 +78,9 @@ test("chat reaches a peer, edit and reaction survive reload with the service wor
           a.page.locator('[data-testid="chat-message"][data-direction="out"]'),
         ),
       ).toHaveAttribute("data-seen", "true");
+      await expect(
+        chatBubbles(a.page).getByRole("img", { name: "seen", exact: true }),
+      ).toBeVisible();
       const originalSecond = Math.floor(Date.now() / 1000);
       await expect
         .poll(() => Math.floor(Date.now() / 1000))
@@ -158,6 +161,27 @@ test("chat reaches a peer, edit and reaction survive reload with the service wor
         ).toHaveCount(0);
       }
       expect(removalErrors).toEqual([]);
+    });
+    await test.step("message details retain the original relay results on the sender's device", async () => {
+      for (const { page } of accounts) {
+        await messageAction(
+          chatMessages(page).filter({ hasText: "Audit smoke edited" }),
+          "Message details",
+        );
+        const details = visible(page, "message-details");
+        await expect(details).toContainText("Message ID");
+        if (page === a.page) {
+          await expect(details).toContainText("Read");
+          await expect(details).toContainText("Published to");
+          await expect(details).toContainText("ws://");
+          await expect(details).toContainText("original message");
+        } else {
+          await expect(details).toContainText("Only the sender");
+          await expect(details.getByTestId("message-recipient")).toHaveCount(0);
+        }
+        await page.keyboard.press("Escape");
+        await expect(details).toBeHidden();
+      }
     });
     await test.step("a long unbroken message wraps and the newest message opens in view, scrolling up to the composer", async () => {
       const unbroken = "x".repeat(300);

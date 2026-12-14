@@ -1,3 +1,4 @@
+import { useRecordPublications } from "@linky-fit/linky-core/react/messages/useMessagePublications";
 import { GroupMessageReceived } from "@linky-fit/linkstr";
 import { storeGroupMessage } from "@linky-fit/linky-core/lib/groupConversations";
 import { groupMessagesRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
@@ -25,6 +26,7 @@ export function IncomingShare({
 }: {
   recipients: readonly Recipient[];
 }) {
+  const record = useRecordPublications();
   const owner = useAtomValue(currentPubkeyAtom);
   const groups = useAtomSuspense(groupMessagesRepositoryAtom).value;
   const writes = useAtomSuspense(chatWritesAtom).value;
@@ -75,6 +77,7 @@ export function IncomingShare({
               failed();
               return;
             }
+            if (sent.publications) record(sent.publications);
             if (file.exists) file.delete();
           })
           .catch(failed);
@@ -82,6 +85,6 @@ export function IncomingShare({
         failed();
       }
     }
-  }, [owner, recipients, writes, groups]);
+  }, [owner, recipients, writes, groups, record]);
   return null;
 }

@@ -66,5 +66,9 @@ export function useLocalReadCursor(
         : { ...current, [digest]: sentAt },
     );
   }, [active, focused, visible, id, keyOf, sentAt, setCursors]);
-  return { observe, seen: id === null ? 0 : seen(id) };
+  return {
+    observe,
+    visibleKeys: active && focused ? onScreen : [],
+    seen: id === null ? 0 : seen(id),
+  };
 }

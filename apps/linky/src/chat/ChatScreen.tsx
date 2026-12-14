@@ -1,3 +1,5 @@
+import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
+import { usePreviousSeenWindows } from "@linky-fit/linky-core/react/messages/usePeerSeenWindows";
 import { decodeNpub } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import {
@@ -271,6 +273,7 @@ function ConversationBody({
   const ln = (contact.lnAddress ?? "").trim();
   const cashuBalance = balance?.cashuBalance ?? 0;
   const cashuIsBusy = balance?.cashuIsBusy ?? false;
+  const previousSeenWindows = usePreviousSeenWindows(chatId);
   const viewModels = useMemo(
     () =>
       buildViewModels({
@@ -281,6 +284,7 @@ function ConversationBody({
         chatOwnPubkeyHex: ownPubkey,
         formatDisplayedAmountText,
         lang,
+        previousSeenWindows,
         peerSeenSinceSec: contact.chatPeerSeenSinceSec ?? 0,
         peerSeenUpToSec: contact.chatPeerSeenAtSec ?? 0,
         reactionsByMessageId,
@@ -293,6 +297,7 @@ function ConversationBody({
       bankPaymentOfferMessages,
       buildViewModels,
       cashuIsBusy,
+      previousSeenWindows,
       contact.chatPeerSeenAtSec,
       contact.chatPeerSeenSinceSec,
       conversation,
@@ -492,6 +497,7 @@ function ConversationBody({
     <ChatMessageMenuHost
       ref={menu}
       lift={lift}
+      peerName={name || (npub ? formatShortNpub(npub) : t("contact"))}
       viewModels={viewModels}
       commands={commands}
       renderPreview={renderPreview}

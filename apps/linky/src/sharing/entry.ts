@@ -1,4 +1,9 @@
 import {
+  directPublication,
+  groupPublications,
+  type MessagePublications,
+} from "@linky-fit/linky-core/lib/messagePublications";
+import {
   Chat,
   type ChatMessageReceipt,
   ClientId,
@@ -51,7 +56,12 @@ export async function prepareShare(
   save: (receipt: string) => Promise<void>,
   deliver?: (
     draft: Draft,
-  ) => Promise<Pick<ChatMessageReceipt, "rumorId" | "sentAt" | "clientId">>,
+  ) => Promise<
+    Pick<
+      ChatMessageReceipt,
+      "rumorId" | "sentAt" | "clientId" | "recipientCopy"
+    >
+  >,
   deliverGroup?: (draft: GroupMessageDraft) => Promise<GroupMessageReceipt>,
 ) {
   const input = Schema.decodeUnknownSync(Input)(value);
@@ -83,15 +93,21 @@ export async function prepareShare(
       recipients: to,
       content: MessageText.make(text),
     });
+    let publications: MessagePublications = {};
     let accepted: string | undefined;
     return async () => {
       if (!accepted) {
-        const { rumorId, failed } = await (deliverGroup
+        const receipt = await (deliverGroup
           ? deliverGroup(draft)
           : runLinkstr(
               config,
               Effect.flatMap(Chat, (chat) => chat.sendGroupMessage(draft)),
             ));
+        const { rumorId, failed } = receipt;
+        publications = {
+          ...publications,
+          ...groupPublications(receipt, owner),
+        };
         if (failed.length) {
           draft = new GroupMessageDraft({ ...draft, retryOnly: failed });
           throw new Error("Group delivery unconfirmed");
@@ -103,6 +119,7 @@ export async function prepareShare(
           sentAt: draft.sentAt,
           clientId: draft.clientId,
           content: text,
+          ...(Object.keys(publications).length ? { publications } : {}),
         });
       }
       await save(accepted);
@@ -145,13 +162,15 @@ export async function prepareShare(
     while (queue.length) {
       const draft = queue[0];
       if (!accepted) {
-        const { rumorId, clientId, sentAt } = await publish(draft);
+        const receipt = await publish(draft);
+        const { rumorId, clientId, sentAt } = receipt;
         accepted = Schema.encodeSync(SentShare)({
           owner: input.owner,
           to: draft.to,
           rumorId,
           clientId,
           sentAt,
+          publications: directPublication(receipt),
           content:
             draft instanceof ImageMessageDraft
               ? privateImageMessageContent(draft.image)
