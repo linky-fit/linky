@@ -36,7 +36,57 @@ export interface KeypadProps {
   decimal?: boolean | undefined;
   disabled?: boolean | undefined;
   labels: { clear: string; decimal: string; delete: string };
+  /** Also takes digits, the decimal point, Backspace and Delete from a physical keyboard on the web, e.g. while its screen is focused. */
+  keyboard?: boolean | undefined;
 }
+
+const digitKeys = [
+  "0",
+  "1",
+  "2",
+  "3",
+  "4",
+  "5",
+  "6",
+  "7",
+  "8",
+  "9",
+] as const satisfies readonly KeypadKey[];
+
+const isEditable = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable ||
+    target.closest("input, textarea, select, [contenteditable=true]") !== null);
+
+const physicalKey = (key: string, decimal: boolean): KeypadKey | null => {
+  const digit = digitKeys.find((d) => d === key);
+  if (digit !== undefined) return digit;
+  if (key === "Backspace") return "⌫";
+  if (decimal) return key === "." || key === "," ? "." : null;
+  return key === "Delete" ? "C" : null;
+};
+
+/** Presses keypad keys from a physical keyboard while `enabled`, unless a field takes the typing. */
+const usePhysicalKeys = (
+  enabled: boolean,
+  decimal: boolean,
+  onKeyPress: (key: KeypadKey) => void,
+) => {
+  useEffect(() => {
+    if (!enabled || !isWeb || typeof window === "undefined") return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (isEditable(event.target)) return;
+      const key = physicalKey(event.key, decimal);
+      if (key === null) return;
+      event.preventDefault();
+      onKeyPress(key);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [enabled, decimal, onKeyPress]);
+};
 
 const digitRows = [
   ["1", "2", "3"],
@@ -50,7 +100,9 @@ export function Keypad({
   decimal = false,
   disabled,
   labels,
+  keyboard = false,
 }: KeypadProps) {
+  usePhysicalKeys(keyboard && disabled !== true, decimal, onKeyPress);
   const rows: readonly (readonly KeypadKey[])[] = [
     ...digitRows,
     [decimal ? "." : "C", "0", "⌫"],
