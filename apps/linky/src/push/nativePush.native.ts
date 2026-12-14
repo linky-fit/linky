@@ -94,7 +94,8 @@ async function callRegistration(nsec: string, dataOnly: boolean) {
   if (!dataOnly && !voipToken) return;
   const context = await readNotificationContext();
   const identity = identityFromNsec(nsec);
-  if (!context || identity?.pubkey !== context.recipientPubkey) return;
+  if (!context?.acceptCalls || identity?.pubkey !== context.recipientPubkey)
+    return;
   const next = new Map<string, string>();
   let computed = 0;
   for (const key of Object.keys(context.contactNames)) {
@@ -206,6 +207,12 @@ export const registerNativePushNotifications = (
   });
   return registering;
 };
+
+// A token or caller change can arrive after subscribe has already read its payload.
+export async function refreshNativePush(currentNsec: string) {
+  await registering;
+  if (mayRegisterOnItsOwn()) await registerNativePushNotifications(currentNsec);
+}
 
 /** Asks the push service to forget the stored token, once a registration still running stored it; true when nothing stays registered. */
 const removeRegistration = async (currentNsec: string): Promise<boolean> => {

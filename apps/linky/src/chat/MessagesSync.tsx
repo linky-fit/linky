@@ -1,5 +1,4 @@
 import { useVoiceCalls } from "../calls/calls";
-import { CallDialog } from "../calls/VoiceCalls";
 import { directPublication } from "@linky-fit/linky-core/lib/messagePublications";
 import { useRecordPublications } from "@linky-fit/linky-core/react/messages/useMessagePublications";
 import { storeGroupMessage } from "@linky-fit/linky-core/lib/groupConversations";
@@ -204,9 +203,7 @@ export function MessagesSync({
   });
   const operator = config.onchainOperator?.pubkey ?? null;
   const applyGroupSeen = useGroupSeenInbox(pubkey);
-  const { receive: receiveVoice, dialog: callDialog } = useVoiceCalls(
-    networkEnabled && muteListSynced,
-  );
+  const receiveVoice = useVoiceCalls(networkEnabled && muteListSynced);
   const applyAppMessage = useCallback(
     (event: AppMessageReceived, delivery: InboxDelivery) =>
       event.app === voiceSignals.app
@@ -291,5 +288,5 @@ export function MessagesSync({
     selectedContact: openContact,
     sentReceipts,
   });
-  return callDialog ? <CallDialog {...callDialog} /> : null;
+  return null;
 }

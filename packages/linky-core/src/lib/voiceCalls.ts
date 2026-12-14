@@ -16,6 +16,7 @@ export type CallPhase =
   | "calling"
   | "ringing"
   | "connecting"
+  | "reconnecting"
   | "connected";
 export type CallFailure =
   | "callFailed"
@@ -27,15 +28,21 @@ export interface CallView {
   incoming: boolean;
   peer: Pubkey;
   phase: CallPhase;
+  connectedAt: number | null;
   muted: boolean;
 }
 interface Call extends CallView {
   device: string | null;
   media: VoiceMedia | null;
   receivedDescription: boolean;
+  revision: number;
 }
 interface VoicePorts {
-  open: (connected: () => void, failed: () => void) => Promise<VoiceMedia>;
+  open: (
+    connected: () => void,
+    failed: () => void,
+    interrupted: () => void,
+  ) => Promise<VoiceMedia>;
   send: (peer: Pubkey, signal: VoiceSignal) => Promise<boolean>;
   changed: (view: CallView | null) => void;
   ended: (reason: CallFailure) => void;
@@ -56,6 +63,7 @@ const MAX_SIGNAL_LEAD_SECONDS = 60;
 export function createVoiceCalls(ports: VoicePorts) {
   let current: Call | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let retry: ReturnType<typeof setTimeout> | undefined;
   // Relays can deliver a cancellation or the winning device's offer before the invite.
   const finished = new Map<string, number>();
   const remember = (peer: Pubkey, id: VoiceCallId) => {
@@ -66,13 +74,18 @@ export function createVoiceCalls(ports: VoicePorts) {
   function show(call: Call, phase: CallPhase) {
     call.phase = phase;
     trace(call, phase);
-    const { peer, muted, callId, incoming } = call;
-    ports.changed({ peer, phase, muted, callId, incoming });
+    const { peer, muted, callId, incoming, connectedAt } = call;
+    ports.changed({ peer, phase, muted, callId, incoming, connectedAt });
   }
   function send(call: Call, signal: VoiceSignal) {
     trace(call, "send " + signal.type);
     void ports.send(call.peer, signal).then((ok) => {
-      if (!ok && current === call && signal.type !== "ringing")
+      if (
+        !ok &&
+        current === call &&
+        call.connectedAt === null &&
+        signal.type !== "ringing"
+      )
         finish(call, "callFailed", true);
     });
   }
@@ -84,6 +97,7 @@ export function createVoiceCalls(ports: VoicePorts) {
     if (current !== call) return;
     current = null;
     clearTimeout(timer);
+    clearTimeout(retry);
     remember(call.peer, call.callId);
     call.media?.close();
     trace(call, reason ?? "ended");
@@ -125,6 +139,8 @@ export function createVoiceCalls(ports: VoicePorts) {
       phase: incoming ? "incoming" : "microphone",
       device: null,
       media: null,
+      connectedAt: null,
+      revision: 0,
       receivedDescription: false,
       muted: false,
     };
@@ -132,15 +148,67 @@ export function createVoiceCalls(ports: VoicePorts) {
     show(call, call.phase);
     return call;
   }
+  async function negotiate(call: Call, offer?: string) {
+    const { media, device, revision } = call;
+    if (!media || !device) return;
+    try {
+      const sdp = await (offer === undefined
+        ? media.offer()
+        : media.answer(offer));
+      if (current !== call || revision !== call.revision) return;
+      send(call, {
+        ...stamp(call),
+        type: offer === undefined ? "offer" : "answer",
+        device,
+        sdp,
+        ...(revision ? { revision } : {}),
+      });
+    } catch {
+      if (!revision) finish(call, "callFailed", true);
+    }
+  }
+
+  // Only the original caller offers, even if both devices lose their routes at once.
+  function recover(call: Call) {
+    if (current !== call || call.phase !== "connected") return;
+    show(call, "reconnecting");
+    deadline(call, 45);
+    async function attempt() {
+      if (current !== call || call.phase !== "reconnecting" || !call.device)
+        return;
+      if (call.incoming) {
+        send(call, {
+          ...stamp(call),
+          type: "restart",
+          device: call.device,
+          revision: call.revision,
+        });
+      } else {
+        call.revision++;
+        call.receivedDescription = false;
+        await negotiate(call);
+      }
+      if (current === call && call.phase === "reconnecting")
+        retry = setTimeout(() => void attempt(), 12000);
+    }
+    void attempt();
+  }
+
   async function start(call: Call) {
     try {
       const media = await ports.open(
         () => {
           if (current !== call) return;
           clearTimeout(timer);
+          clearTimeout(retry);
+          call.connectedAt ??= nowSeconds();
           show(call, "connected");
         },
         () => finish(call, "callFailed", true),
+        () =>
+          call.connectedAt === null
+            ? finish(call, "callFailed", true)
+            : recover(call),
       );
       if (current !== call) {
         media.close();
@@ -203,57 +271,50 @@ export function createVoiceCalls(ports: VoicePorts) {
         call.device = signal.device;
         show(call, "connecting");
         deadline(call, 30);
-        void call.media
-          .offer()
-          .then((sdp) => {
-            if (current === call)
-              send(call, {
-                ...stamp(call),
-                type: "offer",
-                device: signal.device,
-                sdp,
-              });
-          })
-          .catch(() => finish(call, "callFailed", true));
+        void negotiate(call);
+        break;
+      case "restart":
+        if (
+          !call.incoming &&
+          call.device === signal.device &&
+          signal.revision === call.revision
+        )
+          recover(call);
         break;
       case "offer":
         if (!call.incoming) return;
-        if (call.device !== signal.device) {
-          finish(call);
+        if (signal.device !== call.device) {
+          if (call.connectedAt === null && !signal.revision) finish(call);
           return;
         }
-        if (
-          !call.media ||
-          call.phase !== "connecting" ||
-          call.receivedDescription
-        )
+        if (!call.media) return;
+        if (signal.revision) {
+          if (signal.revision <= call.revision || !call.receivedDescription)
+            return;
+          if (call.phase !== "reconnecting") {
+            show(call, "reconnecting");
+            deadline(call, 45);
+          }
+          clearTimeout(retry);
+          call.revision = signal.revision;
+        } else if (call.phase !== "connecting" || call.receivedDescription)
           return;
         call.receivedDescription = true;
-        void call.media
-          .answer(signal.sdp)
-          .then((sdp) => {
-            if (current === call)
-              send(call, {
-                ...stamp(call),
-                type: "answer",
-                device: signal.device,
-                sdp,
-              });
-          })
-          .catch(() => finish(call, "callFailed", true));
+        void negotiate(call, signal.sdp);
         break;
       case "answer":
         if (
           call.incoming ||
           call.device !== signal.device ||
-          call.phase !== "connecting" ||
+          (call.phase !== "connecting" && call.phase !== "reconnecting") ||
+          (signal.revision ?? 0) !== call.revision ||
           call.receivedDescription
         )
           return;
         call.receivedDescription = true;
-        void call.media
-          ?.connect(signal.sdp)
-          .catch(() => finish(call, "callFailed", true));
+        void call.media?.connect(signal.sdp).catch(() => {
+          if (!signal.revision) finish(call, "callFailed", true);
+        });
         break;
     }
   }

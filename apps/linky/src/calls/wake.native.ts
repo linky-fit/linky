@@ -31,7 +31,7 @@ export async function receiveWake(id: string, wrapId: string) {
     return;
   const context = await readNotificationContext();
   const nsec = await deviceSecretStore.read(NOSTR_NSEC_STORAGE_KEY);
-  if (!context || !nsec) return;
+  if (!context?.acceptCalls || !nsec) return;
   const identity = identityFromNsec(nsec);
   if (!identity || identity.pubkey !== context.recipientPubkey) return;
   const relays = context.readRelays.filter(Schema.is(RelayUrl));
@@ -69,8 +69,14 @@ export async function receiveWake(id: string, wrapId: string) {
   });
   let active = false;
   const calls = createVoiceCalls({
-    open: (connected, failed) =>
-      openVoiceMedia(readVoiceMode(deviceKv), nsec, connected, failed),
+    open: (connected, failed, interrupted) =>
+      openVoiceMedia(
+        readVoiceMode(deviceKv),
+        nsec,
+        connected,
+        failed,
+        interrupted,
+      ),
     changed(view) {
       active = !!view;
       showSystemCall(view ? { view, calls } : null, name, true);

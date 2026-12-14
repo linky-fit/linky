@@ -22,6 +22,7 @@ Linky for web, iOS and Android, built with expo-router. App logic that needs no 
 
 ## Screens and navigation
 
+- Keep settings rows and toggles to a short label and the current value or control. Omit explanatory subtitles and helper paragraphs beneath the label.
 - Every signed-in destination is an entry in `src/navigation/routes.ts`, and its screen is the file under `app/(app)` at the entry's pattern (a test pairs them). Paths keep the `#route` shapes of the Vite releases' links, except that a listing takes one segment, so `legacyHash.ts` maps old links by the same table.
 - A reload sends the path to whoever serves the page, so every dynamic path segment is a `SaltedId`, a digest keyed by the device's salt (`deviceSalt.ts`), and no destination puts any other value into a path or query. A destination takes the real value (a contact id, a URL, a listing's author and id); `pathOf` salts it, and `legacyHash.ts` salts every value of an old link and copies none.
 - Build paths with `pathOf` and move with `useNavigate`'s `push` and `replace`, `openTab` and `goBack` from `src/navigation/navigate.ts`. A screen reads its route with `useRoute(kind)`, which holds the `SaltedId`s and is null when they name nothing, and resolves a param with `useRouteItem(kind, name, items, valueOf)` against the device's own list: it shows its loading state while the list is still loading, and opens its `upOf` destination when nothing matches. `upOf` derives the screen above from the route's `SaltedId`s, so it needs nothing resolved.

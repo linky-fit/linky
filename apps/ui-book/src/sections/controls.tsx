@@ -32,6 +32,22 @@ export const controls: Section = {
         />
       </UI.Stack>
     ),
+    CallControl: () => (
+      <UI.Row>
+        <UI.CallControl
+          icon="PhoneOff"
+          variant="danger"
+          label="Decline"
+          onPress={() => {}}
+        />
+        <UI.CallControl
+          icon="Phone"
+          variant="primary"
+          label="Answer"
+          onPress={() => {}}
+        />
+      </UI.Row>
+    ),
     IconButton: () => (
       <UI.Row flexWrap="wrap">
         <UI.IconButton

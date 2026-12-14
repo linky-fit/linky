@@ -1,6 +1,9 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
-import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
+import {
+  contactsAtom,
+  contactsLoadedAtom,
+} from "@linky-fit/linky-core/state/contacts/readModel";
 import {
   relayPreferencesAtom,
   nostrRelayUrlsAtom,
@@ -13,8 +16,11 @@ import { writeNotificationContext } from "./notificationContextFile.native";
 import { contactNamesOf } from "./pushedNotification";
 
 /** Leaves the names, block list, relays and language a push needs for the code that shows it while the app does not run. */
-export const useNotificationContextSync = (): void => {
+export const useNotificationContextSync = (
+  acceptCalls: boolean | undefined,
+): void => {
   const recipientPubkey = useAtomValue(currentPubkeyAtom);
+  const loaded = useAtomValue(contactsLoadedAtom);
   const contacts = useAtomValue(contactsAtom);
   const blockedPubkeys = useAtomValue(blockListAtom);
   const relays = useAtomValue(nostrRelayUrlsAtom);
@@ -25,9 +31,11 @@ export const useNotificationContextSync = (): void => {
   const written = useRef<string | null>(null);
 
   useEffect(() => {
-    if (recipientPubkey === null) return;
+    if (!loaded || acceptCalls === undefined || recipientPubkey === null)
+      return;
     const context = {
       recipientPubkey,
+      acceptCalls,
       readRelays: [...new Set([...(dmRelays ?? []), ...relays])],
       dmRelays,
       language: lang,
@@ -44,6 +52,8 @@ export const useNotificationContextSync = (): void => {
     });
   }, [
     recipientPubkey,
+    loaded,
+    acceptCalls,
     contacts,
     blockedPubkeys,
     dmRelays,

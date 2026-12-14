@@ -23,6 +23,7 @@ export const NotificationContext = Schema.Struct({
   readRelays: Schema.Array(Schema.String),
   dmRelays: Schema.optional(Schema.Array(Schema.String)),
   language: Schema.String,
+  acceptCalls: Schema.optional(Schema.Boolean),
   operatorPubkey: Schema.NullOr(Pubkey),
   /** Display names by contact pubkey, as the contact list shows them. */
   contactNames: Schema.Record(Schema.String, Schema.String),

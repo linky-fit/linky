@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { Pubkey, VoiceCallId, type VoiceSignal } from "@linky-fit/linkstr";
-import { createVoiceCalls, type VoiceMedia } from "./voiceCalls";
+import { createVoiceCalls, type CallView } from "./voiceCalls";
 import { nowSeconds } from "../utils/time";
 
 const peer = Pubkey.make(
@@ -21,7 +21,11 @@ function setup() {
     mute: vi.fn(),
     close: vi.fn(),
   };
-  const open = vi.fn<() => Promise<VoiceMedia>>(async () => media);
+  const open = vi.fn<Parameters<typeof createVoiceCalls>[0]["open"]>(
+    async () => media,
+  );
+  const changed = vi.fn<(view: CallView | null) => void>();
+  const ended = vi.fn();
   const sent: VoiceSignal[] = [];
   const calls = createVoiceCalls({
     open,
@@ -29,10 +33,10 @@ function setup() {
       sent.push(signal);
       return true;
     },
-    changed: vi.fn(),
-    ended: vi.fn(),
+    changed,
+    ended,
   });
-  return { calls, media, open, sent };
+  return { calls, media, open, sent, changed, ended };
 }
 
 describe("voice calls", () => {
@@ -109,6 +113,97 @@ describe("voice calls", () => {
     void calls.answer();
     expect(open).not.toHaveBeenCalled();
     expect(sent.map((s) => s.type)).toEqual(["ringing"]);
+  });
+  it("reconnects only the chosen device without resetting the microphone, mute or duration", async () => {
+    const { calls, media, open, sent, changed } = setup();
+    await calls.dial(peer);
+    const device = crypto.randomUUID();
+    const base = { ...sent[0], device };
+    calls.receive(peer, { ...base, type: "accept" });
+    await Promise.resolve();
+    calls.receive(peer, { ...base, type: "answer", sdp: "first" });
+    const [connected, , interrupted] = open.mock.calls[0];
+    connected();
+    calls.toggleMute();
+    const before = changed.mock.lastCall?.[0];
+    calls.receive(peer, {
+      ...base,
+      type: "restart",
+      revision: 0,
+      device: crypto.randomUUID(),
+    });
+    expect(media.offer).toHaveBeenCalledOnce();
+    calls.receive(peer, { ...base, type: "restart", revision: 0 });
+    interrupted();
+    await Promise.resolve();
+    expect(sent.at(-1)).toMatchObject({ type: "offer", device, revision: 1 });
+    expect(changed).toHaveBeenLastCalledWith({
+      ...before,
+      phase: "reconnecting",
+    });
+    calls.receive(peer, { ...base, type: "answer", sdp: "late" });
+    expect(media.connect).toHaveBeenCalledOnce();
+    calls.receive(peer, { ...base, type: "answer", sdp: "new", revision: 1 });
+    expect(media.connect).toHaveBeenLastCalledWith("new");
+    connected();
+    expect(changed).toHaveBeenLastCalledWith(before);
+    expect(open).toHaveBeenCalledOnce();
+    expect(media.mute).toHaveBeenCalledExactlyOnceWith(true);
+    calls.end();
+  });
+  it("requests a new route as callee and answers each replacement offer once", async () => {
+    const { calls, open, sent, media } = setup();
+    calls.receive(peer, invite);
+    await calls.answer();
+    const accept = sent[1];
+    if (accept.type !== "accept") throw new Error("Missing accept");
+    const offer = { ...accept, type: "offer", sdp: "first" } as const;
+    calls.receive(peer, offer);
+    await Promise.resolve();
+    const [connected, , interrupted] = open.mock.calls[0];
+    connected();
+    interrupted();
+    expect(sent.at(-1)).toMatchObject({
+      type: "restart",
+      device: accept.device,
+      revision: 0,
+    });
+    const next = { ...offer, revision: 2, sdp: "new" };
+    calls.receive(peer, next);
+    calls.receive(peer, next);
+    calls.receive(peer, { ...offer, revision: 1 });
+    await Promise.resolve();
+    expect(media.answer).toHaveBeenCalledTimes(2);
+    expect(sent.at(-1)).toMatchObject({ type: "answer", revision: 2 });
+    connected();
+    calls.end();
+  });
+  it("retries route changes within one deadline and ignores late callbacks", async () => {
+    vi.useFakeTimers();
+    try {
+      const { calls, media, open, sent, ended } = setup();
+      await calls.dial(peer);
+      const base = { ...sent[0], device: crypto.randomUUID() };
+      calls.receive(peer, { ...base, type: "accept" });
+      await Promise.resolve();
+      calls.receive(peer, { ...base, type: "answer", sdp: "first" });
+      const [connected, , interrupted] = open.mock.calls[0];
+      connected();
+      interrupted();
+      await vi.advanceTimersByTimeAsync(24000);
+      expect(media.offer.mock.calls.length).toBeGreaterThan(2);
+      interrupted();
+      await vi.advanceTimersByTimeAsync(21000);
+      expect(ended).toHaveBeenCalledExactlyOnceWith("callFailed");
+      expect(media.close).toHaveBeenCalledOnce();
+      const count = sent.length;
+      connected();
+      interrupted();
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(sent).toHaveLength(count);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("expires without extending the invitation on a repeated ring", () => {
     vi.useFakeTimers();

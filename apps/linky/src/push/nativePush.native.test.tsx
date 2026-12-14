@@ -39,7 +39,7 @@ const phone = vi.hoisted(
 
 const registration = vi.hoisted(() => ({
   token: vi.fn<() => Promise<string | null>>(async () => null),
-  context: vi.fn<() => Promise<Record<string, object | string> | null>>(
+  context: vi.fn<() => Promise<Record<string, unknown> | null>>(
     async () => null,
   ),
 }));
@@ -104,6 +104,7 @@ vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
 
 import {
   nativePushOps,
+  refreshNativePush,
   registerNativePushNotifications,
 } from "./nativePush.native";
 
@@ -160,6 +161,7 @@ describe("registerNativePushNotifications", () => {
     registration.token.mockResolvedValueOnce("a".repeat(64));
     registration.context.mockResolvedValueOnce({
       recipientPubkey: PUBKEY,
+      acceptCalls: true,
       blockedPubkeys: [blocked.pubkey],
       contactNames: { [friend.pubkey]: "Robin", [blocked.pubkey]: "Alex" },
     });
@@ -170,6 +172,38 @@ describe("registerNativePushNotifications", () => {
       digests: [expected.digest],
     });
     expect(JSON.stringify(requests)).not.toContain(expected.key);
+  });
+  it("omits wake registration when incoming calls are off", async () => {
+    registration.context.mockResolvedValueOnce({
+      recipientPubkey: PUBKEY,
+      blockedPubkeys: [],
+      contactNames: { [makeIdentity().pubkey]: "Robin" },
+    });
+    await registerNativePushNotifications(NSEC);
+    expect(
+      asRecord(calls("/native/subscribe")[0]?.device).calls,
+    ).toBeUndefined();
+  });
+  it("refreshes a rotated VoIP token even during registration", async () => {
+    phone.os = "ios";
+    registration.token
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce("b".repeat(64));
+    registration.context.mockResolvedValueOnce({
+      recipientPubkey: PUBKEY,
+      acceptCalls: true,
+      blockedPubkeys: [],
+      contactNames: {},
+    });
+    await Promise.all([
+      registerNativePushNotifications(NSEC),
+      refreshNativePush(NSEC),
+    ]);
+    const requests = calls("/native/subscribe");
+    expect(requests).toHaveLength(2);
+    expect(asRecord(requests[1]?.device).calls).toMatchObject({
+      voipToken: "b".repeat(64),
+    });
   });
   it("creates the Android channel and registers the Expo token for the identity", async () => {
     expect(await registerNativePushNotifications(NSEC)).toEqual({

@@ -1,13 +1,33 @@
 # Voice calls and turn.linky.fit
 
+In Settings → Experimental, enable **Voice calls** on both accounts.
+The experiment starts off. **Accept calls** starts on and can be turned
+off independently to make outgoing calls only. Both switches sync across
+the account's devices. Only the routing choice is device-specific.
+
+With both switches on, Linky adds `linky_calls` with the supported protocol
+`linky.voice.v1` to the public Nostr profile (kind 0). Turning either switch
+off removes that field from the replacement profile, stops local ringing
+and withdraws the phone's call registration. Existing relays and readers
+may retain older profile events. Offline changes sync when online.
+
 Save each other as contacts, open a direct conversation and tap the phone.
+The button requires the local experiment and a peer profile advertising
+this version. Older or unavailable profiles show no button.
 Only a saved, unblocked contact can ring. The first answering device wins.
 The microphone opens on Call or Answer. Invitations expire after 30 seconds.
+Use the down arrow to minimize a call. The banner stays above the app
+while you navigate. Tap its microphone to mute or unmute, or the contact
+name to return to the full screen. The timer starts when the call connects. If a route breaks,
+both sides keep the microphone, mute setting and timer while the caller
+negotiates a new WebRTC connection. After 45 seconds without a working
+route the call ends. Both peers need a build that supports reconnection.
 
 - **Web** needs both apps in the foreground. Hiding the page ends the call.
 - **iOS and Android** use native WebRTC. The system manages audio and
-  call controls while Linky is in the background. Use the system route
-  picker on iOS or Audio output on Android to select a speaker or headset.
+  call controls while Linky is in the background. On iOS, tap Speaker to switch
+  the loudspeaker or use the system route picker for a headset. On Android,
+  use Audio output.
   Allow notifications to receive calls when Linky is closed. Make a first
   call with Linky open to grant microphone permission. Android can require
   unlocking to open the app on Answer. Force-stopping the app can prevent
@@ -20,7 +40,7 @@ does each side gather network addresses and send its description. Media
 travels over WebRTC. A TURN server can observe addresses, timing and volume
 but cannot decrypt the audio.
 
-Choose a mode in Settings → Advanced → Voice call. This choice stays on the device.
+Choose a mode in Settings → Experimental → Call routing. This choice stays on the device.
 
 - **Automatic** gathers direct and relay candidates together. ICE prefers
   direct paths. Even a direct call can allocate TURN capacity during setup.
@@ -71,13 +91,23 @@ SDP or microphone audio. Each device registers up to 800 eligible contacts
 under the service's 64 KiB request limit. Others can still call in the foreground.
 
 On iOS, PushKit reports a generic Linky call to CallKit immediately.
-Android receives a high-priority data push and posts a CallStyle notification.
+Android receives a high-priority data push and posts a ringing CallStyle
+notification. When full-screen alerts are allowed on a locked device,
+its full-screen intent opens only the call controls. Android can show a
+heads-up notification instead when unlocked or when access is restricted.
 The phone fetches the specific gift wrap, checks the identity, contact and
 block list and verifies the invitation before using the caller name or
 acting on Answer. A rejected or unavailable invitation closes the prompt.
 Signaling, including cancellation, stays on Nostr.
 
-Before release, call a signed physical build on each platform with the app
+Check the deployed push service before testing across networks. Empty JSON
+POST requests to both `/turn` and `/call` should return 400. A 404 means
+that route is missing. This checks routing only. Confirm that a signed
+request returns credentials, a Private call passes audio in both directions
+and an incoming call wakes a locked device. See Inspector → voice.call for
+relay credential and wake request failures.
+
+Before release, enable Voice calls and Accept calls on both accounts. Call a signed physical build on each platform with the app
 backgrounded, locked and cold. Check answer, decline, remote hangup, a
 second answering device, blocked callers, permission denial, microphone
 mute, Bluetooth switching, timeouts and a network change. Check that the

@@ -2,7 +2,13 @@ package fit.linky.voice
 
 import android.app.*
 import android.content.*
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.net.Uri
+import android.view.Gravity
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
@@ -20,6 +26,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 
 private const val ID = 1342
+private const val RING_CHANNEL = "linky_incoming_calls"
 private const val CHANNEL = "linky_calls"
 private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
@@ -39,9 +46,13 @@ private class Call(val context: Context, val id: String, val name: String, val i
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   private val manager = context.getSystemService(NotificationManager::class.java)
   private var controls: CallControlScope? = null
+  private var audioPicker: AlertDialog? = null
   private var active = false
   private var answered = false
-  private var ongoing = false
+  private var silenced = false
+  var screen: IncomingCall? = null
+  var ongoing = false
+    private set
   private val service = Intent(context, CallService::class.java).setAction(id)
 
   fun notification(): Notification {
@@ -53,23 +64,33 @@ private class Call(val context: Context, val id: String, val name: String, val i
     val ringing = incoming && !ongoing
     val style = if (ringing) NotificationCompat.CallStyle.forIncomingCall(caller, end, answer)
       else NotificationCompat.CallStyle.forOngoingCall(caller, end)
-    return NotificationCompat.Builder(context, CHANNEL)
+    return NotificationCompat.Builder(context, if (ringing) RING_CHANNEL else CHANNEL)
       .setSmallIcon(context.applicationInfo.icon)
       .setContentIntent(open)
-      .apply { if (ringing) setFullScreenIntent(open, true) }
+      .apply {
+        if (ringing) {
+          val show = Intent(context, IncomingCall::class.java).setAction(id)
+          setFullScreenIntent(PendingIntent.getActivity(context, 0, show, FLAGS), true)
+        }
+      }
       .setStyle(style)
       .setCategory(NotificationCompat.CATEGORY_CALL)
       .setPriority(NotificationCompat.PRIORITY_MAX)
       .setOngoing(true)
       .setOnlyAlertOnce(true)
-      .setSilent(!ringing)
+      .setSilent(!ringing || silenced)
       .setTimeoutAfter(if (ringing) 30000 else 0)
-      .build()
+      .build().apply { if (ringing && !silenced) flags = flags or Notification.FLAG_INSISTENT }
   }
 
   fun start() {
     if (Build.VERSION.SDK_INT >= 26) {
       manager.createNotificationChannel(NotificationChannel(CHANNEL, "Linky", NotificationManager.IMPORTANCE_HIGH))
+      manager.createNotificationChannel(NotificationChannel(RING_CHANNEL, "Linky · ☎", NotificationManager.IMPORTANCE_HIGH).apply {
+        enableVibration(true)
+        setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+          AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build())
+      })
     }
     if (incoming) manager.notify(ID, notification())
     if (Build.VERSION.SDK_INT < 26) return
@@ -86,6 +107,7 @@ private class Call(val context: Context, val id: String, val name: String, val i
         )
         telecom.addCall(attributes, {
           answered = true
+          silence()
           Phone.emit("answer", id)
         }, { Phone.emit("end", id) }, {}, { Phone.emit("end", id) }) {
           controls = this
@@ -100,14 +122,21 @@ private class Call(val context: Context, val id: String, val name: String, val i
     }
   }
 
+  fun silence() {
+    if (!incoming || ongoing || silenced) return
+    silenced = true
+    manager.notify(ID, notification())
+  }
+
   fun chooseAudio(activity: Activity) {
     val control = controls ?: return
     scope.launch {
       val endpoints = control.availableEndpoints.first()
       if (!activity.isFinishing && !activity.isDestroyed) {
-        AlertDialog.Builder(activity).setItems(endpoints.map { it.name }.toTypedArray()) { _, index ->
+        runCatching { audioPicker?.dismiss() }
+        audioPicker = AlertDialog.Builder(activity).setItems(endpoints.map { it.name }.toTypedArray()) { _, index ->
           scope.launch { control.requestEndpointChange(endpoints[index]) }
-        }.show()
+        }.setOnDismissListener { if (audioPicker === it) audioPicker = null }.show()
       }
     }
   }
@@ -123,6 +152,8 @@ private class Call(val context: Context, val id: String, val name: String, val i
   fun show(phase: String) {
     if (!ongoing && phase != "incoming" && phase != "microphone") {
       ongoing = true
+      screen?.finish()
+      if (incoming) manager.cancel(ID)
       context.startService(service)
     }
     if (!active && (phase == "connected" || (incoming && phase == "connecting"))) {
@@ -132,6 +163,8 @@ private class Call(val context: Context, val id: String, val name: String, val i
   }
 
   fun end() {
+    screen?.finish()
+    runCatching { audioPicker?.dismiss() }
     Phone.call = null
     manager.cancel(ID)
     context.stopService(service)
@@ -152,11 +185,58 @@ class CallService : Service() {
   }
 }
 
+// Keep the app and its navigation stack behind the keyguard.
+class IncomingCall : Activity() {
+  override fun onCreate(state: Bundle?) {
+    super.onCreate(state)
+    val call = Phone.call
+    if (call == null || call.id != intent.action || call.ongoing) {
+      finish()
+      return
+    }
+    call.screen = this
+    val notification = call.notification()
+    val content = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL
+      gravity = Gravity.CENTER
+    }
+    content.addView(TextView(this).apply {
+      text = "Linky"
+      textSize = 18f
+      gravity = Gravity.CENTER
+    }, LinearLayout.LayoutParams(-1, 0, 1f))
+    content.addView(TextView(this).apply {
+      text = call.name
+      textSize = 34f
+      maxLines = 3
+      gravity = Gravity.CENTER
+    }, LinearLayout.LayoutParams(-1, 0, 2f))
+    val actions = LinearLayout(this).apply { gravity = Gravity.CENTER }
+    for (action in notification.actions) {
+      actions.addView(Button(this).apply {
+        text = action.title
+        setOnClickListener {
+          if (Phone.call === call && !call.ongoing) action.actionIntent.send()
+          finish()
+        }
+      }, LinearLayout.LayoutParams(0, -2, 1f))
+    }
+    content.addView(actions, LinearLayout.LayoutParams(-1, 0, 1f))
+    setContentView(content)
+  }
+
+  override fun onDestroy() {
+    Phone.call?.takeIf { it.screen === this }?.screen = null
+    super.onDestroy()
+  }
+}
+
 class AnswerCall : Activity() {
   override fun onCreate(state: Bundle?) {
     super.onCreate(state)
     val call = Phone.call
     if (call != null && call.id == intent.action) {
+      call.silence()
       packageManager.getLaunchIntentForPackage(packageName)?.let { startActivity(it) }
       Phone.emit("answer", call.id)
     }

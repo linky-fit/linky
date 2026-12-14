@@ -1,13 +1,13 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { useEffect, useState } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 
 // The port answers whether the device is online but reports no change.
 const ONLINE_POLL_MS = 3000;
 
 export interface NetworkReady {
-  /** The device is online and the app in the foreground (the page visible on the web). */
+  /** Keep signaling alive through a network handoff or a native background call. */
   readonly ready: boolean;
   /** Counts the times the app became ready, so work that failed can retry on each. */
   readonly readyCount: number;
@@ -25,8 +25,9 @@ export const useNetworkReady = (inCall = false): NetworkReady => {
     const update = () =>
       setState((previous) => {
         const ready =
-          (inCall || AppState.currentState === "active") &&
-          lifecycle.isOnline();
+          (inCall && Platform.OS !== "web") ||
+          (AppState.currentState === "active" &&
+            (inCall || lifecycle.isOnline()));
         if (ready === previous.ready) return previous;
         return {
           ready,

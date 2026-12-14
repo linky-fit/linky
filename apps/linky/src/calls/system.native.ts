@@ -22,6 +22,7 @@ export const chooseAudio = () => void voice.chooseAudio();
 
 export const hasSystemCall = () => !!current() || pending !== null;
 export const hasForegroundCall = () => foreground !== null;
+export const useCallSession = () => useSyncExternalStore(subscribe, current);
 export const useCalling = () =>
   useSyncExternalStore(subscribe, hasForegroundCall);
 export const useBackgroundCall = () =>

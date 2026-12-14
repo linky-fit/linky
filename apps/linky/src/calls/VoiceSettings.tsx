@@ -1,3 +1,8 @@
+import { useSyncedValue } from "../settings/useSyncedValue";
+import { useSettingsRepository } from "@linky-fit/linky-core/react/useLinksync";
+import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { useCallPreferences } from "./preferences";
 import { useAtom } from "@linky-fit/linkstr-react";
 import { voiceModeAtom } from "./calls";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
@@ -6,6 +11,7 @@ import {
   Dialog,
   ListRow,
   Section,
+  Switch,
   Text,
   TextField,
 } from "@linky-fit/ui";
@@ -19,6 +25,53 @@ const modes = {
 } as const;
 
 export function VoiceSettings() {
+  const { t } = useTranslation();
+  const repo = useSettingsRepository();
+  const stored = useCallPreferences();
+  const [prefs, set] = useSyncedValue(stored, (next) => {
+    reportAppLog({
+      tag: "voice.call",
+      summary: "Voice call · settings changed",
+      payload: next,
+    });
+    return runWrite(repo.set("voiceCalls", next));
+  });
+  return (
+    <Section grouped>
+      <ListRow
+        icon="Phone"
+        title={t("voiceCalls")}
+        trailing={
+          <Switch
+            accessibilityLabel={t("voiceCalls")}
+            value={!!prefs?.enabled}
+            disabled={!prefs}
+            onValueChange={(enabled) => {
+              if (prefs) set({ ...prefs, enabled });
+            }}
+          />
+        }
+      />
+      {prefs?.enabled ? (
+        <>
+          <ListRow
+            title={t("callAccept")}
+            trailing={
+              <Switch
+                accessibilityLabel={t("callAccept")}
+                value={prefs.accept}
+                onValueChange={(accept) => set({ ...prefs, accept })}
+              />
+            }
+          />
+          <CallRouting />
+        </>
+      ) : null}
+    </Section>
+  );
+}
+
+function CallRouting() {
   const { t } = useTranslation();
   const [savedMode, saveMode] = useAtom(voiceModeAtom);
   const [mode, setMode] = useState(savedMode);
@@ -39,7 +92,7 @@ export function VoiceSettings() {
     <>
       <ListRow
         icon="Phone"
-        title={t("voiceCall")}
+        title={t("callRouting")}
         value={t(modes[savedMode])}
         onPress={() => {
           const custom = sessionTurn();
@@ -53,7 +106,7 @@ export function VoiceSettings() {
       <Dialog
         open={open}
         onOpenChange={setOpen}
-        title={t("voiceCall")}
+        title={t("callRouting")}
         closeLabel={t("close")}
         actions={
           <Button

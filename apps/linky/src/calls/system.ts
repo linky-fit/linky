@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import type {
   CallView,
   createVoiceCalls,
@@ -7,11 +8,23 @@ export type Session = {
   calls: ReturnType<typeof createVoiceCalls>;
   view: CallView;
 };
-export const showSystemCall: (
-  session: Session | null,
-  name: string,
-) => void = () => {};
+let session: Session | null = null;
+const listeners = new Set<() => void>();
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+export const showSystemCall: (session: Session | null, name: string) => void = (
+  next,
+) => {
+  session = next;
+  for (const listener of listeners) listener();
+};
 export const useBackgroundCall = (): Session | null => null;
-export const useCalling = () => false;
-export const hasSystemCall = () => false;
+export const useCallSession = () =>
+  useSyncExternalStore(subscribe, () => session);
+export const hasSystemCall = () => session !== null;
+export const useCalling = () => useSyncExternalStore(subscribe, hasSystemCall);
 export const chooseAudio = () => undefined;

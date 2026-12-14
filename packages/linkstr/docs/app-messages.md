@@ -69,6 +69,13 @@ One recipient copy, no self copy and no push marker ([wire conventions](./concep
 
 ## Voice calls
 
+Use `acceptsVoiceCalls(profile)` on watched kind-0 metadata before offering
+a call. Only `linky_calls: "linky.voice.v1"` advertises this version. Missing
+or unknown values mean unavailable. Publish `withVoiceCalls(latest, true)`
+to opt in and `withVoiceCalls(latest, false)` to remove the field, preserving
+other profile content. This public signal does not grant permission to ring.
+Check the recipient's current preferences and contact list locally.
+
 Use `voiceSignals.draft(peer, signal)` and `voiceSignals.decode(event)` on the
 `linky.voice.v1` channel. Send directly through `AppMessages.send`. Discard
 unrelated backfill, expired signals (Unix seconds), and signals from any other peer.
@@ -83,6 +90,14 @@ A `decline` rejects a pending invitation. A caller's `hangup` has a null device,
 and the selected device ends its call with its own device UUID. Handle these
 idempotently, including a hangup that arrives before the invitation. Close
 the media connection on timeout or failed delivery. Never log descriptions.
+
+After a connected call loses its route, keep the same call and device ids.
+Only the caller sends replacement offers, increasing `revision` from the
+initial zero (omitted) for each attempt. The selected answering device can
+request this with `restart` naming its current revision. Echo the offer's
+revision in the answer and ignore duplicates, older offers and answers
+for another revision. During recovery, retry temporary delivery failures
+within a fixed deadline. Never replay a past invitation to reconnect.
 
 For native ringing, derive `voiceWake(mySecretKey, peer, recipient)` on each
 side with the same recipient pubkey. Register only the digest for permitted

@@ -672,3 +672,42 @@ export function FloatingActionButton({
 
 /** Room a scrolling body keeps free below its content for a `FloatingActionButton`. */
 export const floatingActionButtonClearance = sizes.controlLg + space.xxxl;
+
+export function CallControl({
+  icon,
+  label,
+  onPress,
+  testID,
+  variant = "secondary",
+}: LabeledAction & {
+  icon: IconName;
+  testID?: string;
+  variant?: "primary" | "secondary" | "danger";
+}) {
+  const colors = buttonVariants[variant];
+  return (
+    <Pressable
+      flex={1}
+      flexDirection="column"
+      gap="$sm"
+      aria-label={label}
+      testID={testID}
+      onPress={onPress}
+      pressStyle={{ opacity: opacity.dimmed }}
+    >
+      <Stack
+        width="$row"
+        height="$row"
+        borderRadius="$pill"
+        backgroundColor={colors.background}
+        alignItems="center"
+        justifyContent="center"
+      >
+        <Icon name={icon} size="lg" color={colors.color} />
+      </Stack>
+      <Text variant="label" textAlign="center">
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
