@@ -4,7 +4,7 @@ import { ContactRow, Stack, SwipeRow, Text } from "@linky-fit/ui";
 import { memo } from "react";
 import { useNavigate } from "../navigation/navigate";
 import type { GroupRowEntry } from "./groupRows";
-import { usePinSwipe } from "./pinSwipe";
+import { usePinAction } from "./conversationPin";
 
 /** A group conversation in the contacts list: swiping it right pins or unpins it. */
 export const GroupConversationRow = memo(function GroupConversationRow({
@@ -16,7 +16,7 @@ export const GroupConversationRow = memo(function GroupConversationRow({
 }) {
   const { t } = useTranslation();
   const { push } = useNavigate();
-  const swipeRight = usePinSwipe(entry.peers, pinned);
+  const swipeRight = usePinAction(entry.peers, pinned);
   return (
     <SwipeRow swipeRight={swipeRight}>
       <Stack

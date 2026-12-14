@@ -1,4 +1,4 @@
-import type { Pubkey } from "@linky-fit/linkstr";
+import { encodeNpub, type Pubkey } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
@@ -36,7 +36,7 @@ export interface GroupRowEntry {
 
 /**
  * The group conversations the contacts list shows among the direct ones,
- * newest first; none while a token waits for its contact or a contact
+ * omitted while a token waits for its contact or a contact
  * filter is applied, as neither concerns a group.
  */
 export function useGroupRows(
@@ -45,19 +45,23 @@ export function useGroupRows(
   const paying = useAtomValue(tokenContactPickAtom);
   const filter = useAtomValue(activeContactGroupAtom);
   const salt = useAtomValue(deviceSaltAtom);
-  const { groups, me, nameOf, savedNpubOf } = useGroupConversations();
+  const { groups, me, nameOf, savedNpubOf, blocked } = useGroupConversations();
   const seen = useAtomValue(localSeenAtom);
   const pictures = useNostrPictureByNpub();
   const { t } = useTranslation();
   const search = useAtomValue(contactsSearchAtom).trim().toLowerCase();
   return useMemo(() => {
     if (paying || filter || !groups) return [];
-    const rows = groups.flatMap((group: GroupConversation) => {
+    return groups.flatMap((group: GroupConversation) => {
       const latest = group.messages[0];
       if (!latest) return [];
       const people = group.recipients.map((key) => ({
         name: nameOf(key),
-        uri: contactPictureUrl(savedNpubOf(key), pictures) ?? undefined,
+        uri: blocked.has(key)
+          ? undefined
+          : (contactPictureUrl(savedNpubOf(key), pictures) ??
+            pictures[encodeNpub(key)] ??
+            undefined),
       }));
       const names = people.map((person) => person.name);
       const title = group.subject ?? names.join(", ");
@@ -85,8 +89,8 @@ export function useGroupRows(
         },
       ];
     });
-    return rows.sort((a, b) => b.unreadAt - a.unreadAt || b.lastAt - a.lastAt);
   }, [
+    blocked,
     filter,
     groups,
     me,

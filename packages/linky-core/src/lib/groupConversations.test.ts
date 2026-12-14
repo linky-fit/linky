@@ -49,19 +49,19 @@ describe("group conversations", () => {
     expect(groups[0]?.recipients).toEqual([alice, bob].sort());
   });
 
-  it("marks only the messages that changed the group's name as renames", () => {
+  it("keeps ordinary text visible when a subject changes and recognizes localized rename announcements", () => {
     const [group] = groupConversations(
       [
         row(1, alice, "Friday"),
         row(2, bob, "Friday"),
         row(3, me, null),
-        row(4, me, "Weekend"),
-        row(5, bob, "Weekend"),
+        { ...row(4, me, "Weekend"), text: "Gruppe in „Weekend“ umbenannt" },
+        row(5, bob, "Sunday"),
       ],
       me,
       new Set(),
     );
-    expect(group?.subject).toBe("Weekend");
+    expect(group?.subject).toBe("Sunday");
     expect(group?.messages.map((m) => m.renamedTo)).toEqual([
       null,
       "Weekend",
@@ -69,6 +69,15 @@ describe("group conversations", () => {
       null,
       null,
     ]);
+  });
+
+  it("recognizes a rename even if earlier messages were forgotten", () => {
+    const [group] = groupConversations(
+      [{ ...row(1, bob, "Ride"), text: "Renamed the group to “Ride”" }],
+      me,
+      new Set(),
+    );
+    expect(group?.messages[0]?.renamedTo).toBe("Ride");
   });
 
   it("keeps other identities, partial rows and blocked authors out without changing the audience", () => {

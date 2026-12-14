@@ -17,7 +17,7 @@ import {
 } from "@linky-fit/ui";
 import { memo, useCallback, useMemo, type ReactNode } from "react";
 import { CashuTokenPill, MessageEntityPreview } from "../chat/MessagePills";
-import { usePinSwipe } from "./pinSwipe";
+import { usePinAction } from "./conversationPin";
 
 export interface ContactListRowProps {
   readonly contact: DisplayContact;
@@ -110,7 +110,7 @@ export const ContactListRow = memo(function ContactListRow({
 }: ContactListRowProps) {
   const { t } = useTranslation();
   const peers = useMemo(() => (peer ? [peer] : []), [peer]);
-  const swipeRight = usePinSwipe(peers, pinned);
+  const swipeRight = usePinAction(peers, pinned);
   const cardTarget = useTourTarget("contact-card");
   const handlePress = useCallback(() => onSelect(contact), [contact, onSelect]);
   const directionIcon = direction ? (

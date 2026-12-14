@@ -14,6 +14,7 @@ import {
   type GroupMessagesRepository,
 } from "@linky-fit/linksync";
 import { Effect, Option, Schema } from "effect";
+import { translations } from "../i18n/index";
 import type { ChatReactionChip } from "../types/appTypes";
 import { aggregateReactions } from "./chatReactions";
 import { runWrite } from "./storeWrite";
@@ -32,7 +33,7 @@ export interface GroupText {
   readonly reactions: readonly ChatReactionChip[];
   readonly myReactionId: RumorId | null;
   readonly lastActionAt: number;
-  /** The name this message gave the group, when it changed the one before it. */
+  /** The new name announced by a dedicated rename message. */
   readonly renamedTo: string | null;
 }
 
@@ -114,10 +115,11 @@ const applyChanges = (
     if (author === me)
       result.lastActionAt = Math.max(result.lastActionAt, time);
     if (action.kind === "delete" && author === message.from)
-      return { ...message, text: "", deleted: true };
+      return { ...message, text: "", deleted: true, renamedTo: null };
     if (action.kind === "edit" && author === message.from && !result.edited) {
       result.text = action.text;
       result.edited = true;
+      result.renamedTo = null;
     }
     if (action.kind !== "reaction" || seen.has(author)) continue;
     // A retracted latest reaction must not uncover the one it replaced.
@@ -142,24 +144,10 @@ const applyChanges = (
   return result;
 };
 
-/**
- * Keeps `renamedTo` only on the messages whose subject changed the group's
- * name. The first message names the group as it starts it, and clients that
- * repeat the subject on every message rename nothing.
- */
-const markRenames = (newestFirst: GroupText[]) => {
-  let name: string | null = null;
-  for (let index = newestFirst.length - 1; index >= 0; index--) {
-    const message = newestFirst[index];
-    if (!message) continue;
-    const subject = message.renamedTo;
-    const renamed =
-      subject !== null && subject !== name && index < newestFirst.length - 1;
-    if (subject !== null) name = subject;
-    if (!renamed && subject !== null)
-      newestFirst[index] = { ...message, renamedTo: null };
-  }
-};
+// A NIP-17 subject can accompany ordinary text. Only Linky's announcement replaces the bubble.
+const renameAnnouncements = Object.values(translations).map(
+  ({ groupRenamedMessage }) => groupRenamedMessage,
+);
 
 export const groupConversations = (
   rows: readonly StoredText[],
@@ -231,7 +219,8 @@ export const groupConversations = (
       };
       groups.set(id, group);
     }
-    group.subject ??= subject?.trim() || null;
+    const name = subject?.trim() || null;
+    group.subject ??= name;
     group.messages.push({
       messageId: rumorId,
       from: author,
@@ -244,7 +233,14 @@ export const groupConversations = (
       lastActionAt: 0,
       edited: false,
       deleted: false,
-      renamedTo: subject?.trim() || null,
+      renamedTo:
+        name &&
+        !replyTo &&
+        renameAnnouncements.some(
+          (template) => template.replace("{name}", () => name) === text,
+        )
+          ? name
+          : null,
     });
   }
   for (const group of groups.values()) {
@@ -253,7 +249,6 @@ export const groupConversations = (
       group.messages = group.messages.map((message) =>
         applyChanges(message, byTarget, me),
       );
-    markRenames(group.messages);
   }
   return [...groups.values()];
 };
