@@ -608,7 +608,14 @@ export const cs = {
   groupAudience:
     "Všichni vidí, kdo je v konverzaci. Starší verze Linky zobrazují skupinové zprávy jako zprávy mezi dvěma lidmi.",
   groupParticipants: "Účastníci",
-  groupTo: "Komu {names}",
+  groupName: "Název konverzace",
+  groupRename: "Přejmenovat",
+  groupRenamedBy: "{author} přejmenoval(a) skupinu na „{name}“",
+  groupRenamedMessage: "Skupina přejmenována na „{name}“",
+  groupOpenChat: "Otevřít konverzaci s: {name}",
+  conversationPin: "Připnout",
+  conversationUnpin: "Odepnout",
+  conversationPinned: "Připnuto",
   groupBlocked: "Dokud je některý účastník zablokovaný, nelze odesílat zprávy.",
   groupUnknown: "Některé příjemce nemáte v kontaktech.",
   groupToken:

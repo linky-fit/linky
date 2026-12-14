@@ -1,3 +1,5 @@
+import type { Pubkey } from "@linky-fit/linkstr";
+import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import type { DisplayContact } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { hasMessageEntityPreview } from "@linky-fit/linky-core/lib/messageEntityPreview";
 import type { CashuTokenMessageInfo } from "@linky-fit/linky-core/lib/tokenMessageInfo";
@@ -9,11 +11,13 @@ import {
   Icon,
   Row,
   Stack,
+  SwipeRow,
   Text,
   useTourTarget,
 } from "@linky-fit/ui";
-import { memo, useCallback, type ReactNode } from "react";
+import { memo, useCallback, useMemo, type ReactNode } from "react";
 import { CashuTokenPill, MessageEntityPreview } from "../chat/MessagePills";
+import { usePinSwipe } from "./pinSwipe";
 
 export interface ContactListRowProps {
   readonly contact: DisplayContact;
@@ -30,6 +34,9 @@ export interface ContactListRowProps {
   readonly time: string;
   readonly unread: boolean;
   readonly active: boolean;
+  /** The conversation's peer, which pinning names; null for a contact without a key. */
+  readonly peer: Pubkey | null;
+  readonly pinned: boolean;
   readonly onSelect: (contact: DisplayContact) => void;
 }
 
@@ -83,7 +90,7 @@ function TokenRowPreview({
   );
 }
 
-/** A contact in the list: avatar, name, status and the conversation's last message. */
+/** A contact in the list: avatar, name, status and the conversation's last message; swiping it right pins or unpins it. */
 export const ContactListRow = memo(function ContactListRow({
   contact,
   name,
@@ -97,8 +104,13 @@ export const ContactListRow = memo(function ContactListRow({
   time,
   unread,
   active,
+  peer,
+  pinned,
   onSelect,
 }: ContactListRowProps) {
+  const { t } = useTranslation();
+  const peers = useMemo(() => (peer ? [peer] : []), [peer]);
+  const swipeRight = usePinSwipe(peers, pinned);
   const cardTarget = useTourTarget("contact-card");
   const handlePress = useCallback(() => onSelect(contact), [contact, onSelect]);
   const directionIcon = direction ? (
@@ -136,23 +148,27 @@ export const ContactListRow = memo(function ContactListRow({
       </Row>
     );
   return (
-    <Stack
-      ref={cardTarget}
-      testID={`contact-row-${contact.isUnknownContact ? "unknown" : "saved"}`}
-      data-unread={unread ? "true" : undefined}
-    >
-      <ContactRow
-        name={name}
-        avatarName={avatarName}
-        avatarUri={avatarUrl ?? undefined}
-        status={status ?? undefined}
-        preview={previewContent}
-        time={time || undefined}
-        unread={unread}
-        badge={contact.isUnknownContact ? "?" : undefined}
-        selected={active}
-        onPress={handlePress}
-      />
-    </Stack>
+    <SwipeRow swipeRight={swipeRight}>
+      <Stack
+        ref={cardTarget}
+        testID={`contact-row-${contact.isUnknownContact ? "unknown" : "saved"}`}
+        data-unread={unread ? "true" : undefined}
+      >
+        <ContactRow
+          name={name}
+          avatarName={avatarName}
+          avatarUri={avatarUrl ?? undefined}
+          status={status ?? undefined}
+          preview={previewContent}
+          time={time || undefined}
+          unread={unread}
+          badge={contact.isUnknownContact ? "?" : undefined}
+          pinned={pinned}
+          pinnedLabel={t("conversationPinned")}
+          selected={active}
+          onPress={handlePress}
+        />
+      </Stack>
+    </SwipeRow>
   );
 });

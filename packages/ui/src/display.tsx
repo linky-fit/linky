@@ -166,6 +166,58 @@ export function AvatarGroup({
   );
 }
 
+export interface GroupAvatarProps {
+  /** The first two show; a group conversation has at least two peers. */
+  people: readonly Pick<AvatarProps, "name" | "uri">[];
+  size?: Exclude<AvatarSize, "xs"> | undefined;
+  /** Shows a dot on the edge, e.g. for unread messages. */
+  indicator?: Tone | undefined;
+}
+
+const groupAvatarInner = { sm: "xs", md: "sm", lg: "md" } as const;
+
+/** Two people of a group in the room one `Avatar` of the same size takes, so group and single rows line up. */
+export function GroupAvatar({
+  people,
+  size = "md",
+  indicator,
+}: GroupAvatarProps) {
+  const [first, second] = people;
+  if (!first || !second)
+    return (
+      <Avatar
+        name={first?.name ?? ""}
+        uri={first?.uri}
+        size={size}
+        indicator={indicator}
+      />
+    );
+  const box = avatarSizes[size].box;
+  const inner = groupAvatarInner[size];
+  return (
+    <View
+      position="relative"
+      flexShrink={0}
+      width={box}
+      height={box}
+      role="img"
+      aria-label={people.map((person) => person.name).join(", ")}
+    >
+      <View position="absolute" top={0} left={0}>
+        <Avatar name={first.name} uri={first.uri} size={inner} raised />
+      </View>
+      <AvatarRing
+        position="absolute"
+        bottom={-border.emphasis}
+        right={-border.emphasis}
+      >
+        <Avatar name={second.name} uri={second.uri} size={inner} raised />
+      </AvatarRing>
+      {indicator ? <IndicatorDot tone={indicator} /> : null}
+    </View>
+  );
+}
+
 export interface StatusDotProps {
   tone: Tone;
   accessibilityLabel: string;

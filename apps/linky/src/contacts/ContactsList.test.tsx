@@ -1,3 +1,7 @@
+import { encodeNpub } from "@linky-fit/linkstr";
+import { makeIdentity } from "@linky-fit/linkstr/testing";
+import { pinnedConversationPeers } from "@linky-fit/linksync";
+import type { GroupRowEntry } from "./groupRows";
 import type { DisplayContact } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import { createId, createIdFromString } from "@linky-fit/linksync";
@@ -22,12 +26,51 @@ interface ListView {
     others: DisplayContact[];
     pinned: DisplayContact[];
   };
+  groups: GroupRowEntry[];
+  pinnedKeys: Set<string>;
+  lastAt: Map<string, { createdAtSec: number }>;
 }
 
 const view = vi.hoisted(
   (): ListView => ({
     sections: { conversations: [], others: [], pinned: [] },
+    groups: [],
+    pinnedKeys: new Set(),
+    lastAt: new Map(),
   }),
+);
+
+vi.mock("./groupRows", () => ({
+  useGroupRows: () => view.groups,
+}));
+vi.mock("./GroupConversations", () => ({
+  GroupConversationRow: ({ entry }: { entry: GroupRowEntry }) => (
+    <div data-testid="list-entry">{entry.title}</div>
+  ),
+}));
+vi.mock(
+  "@linky-fit/linky-core/react/contacts/usePinnedConversations",
+  async () => {
+    const { Atom } = await import("effect/reactivity");
+    const { pinnedConversationPeers } = await import("@linky-fit/linksync");
+    return {
+      pinnedConversationKeysAtom: Atom.make(() => view.pinnedKeys),
+      pinnedConversationPeers,
+      useSetConversationPinned: () => vi.fn(),
+    };
+  },
+);
+vi.mock(
+  "@linky-fit/linky-core/state/contacts/displayContacts",
+  async (importOriginal) => {
+    const { Atom } = await import("effect/reactivity");
+    return {
+      ...(await importOriginal<
+        typeof import("@linky-fit/linky-core/state/contacts/displayContacts")
+      >()),
+      lastVisibleMessageByContactIdAtom: Atom.make(() => view.lastAt),
+    };
+  },
 );
 
 // The checklist above the list has tests of its own.
@@ -129,6 +172,9 @@ const renderList = async (
 describe("ContactsList", () => {
   beforeEach(() => {
     view.sections = { conversations: [], others: [], pinned: [] };
+    view.groups = [];
+    view.pinnedKeys = new Set();
+    view.lastAt = new Map();
     tokenSends.length = 0;
     tokenSendsHeld.until = null;
   });
@@ -166,6 +212,51 @@ describe("ContactsList", () => {
     expect(tokenSends).toEqual([
       { contact: "Alice", tokenId },
       { contact: "Bob", tokenId },
+    ]);
+  });
+
+  it("lists group conversations among the direct ones by their newest message, pinned ones first", async () => {
+    const bob = makeIdentity().pubkey;
+    const alice = contact("Alice", { npub: encodeNpub(makeIdentity().pubkey) });
+    const bobContact = contact("Bob", { npub: encodeNpub(bob) });
+    const carol = contact("Carol", { npub: encodeNpub(makeIdentity().pubkey) });
+    view.sections = {
+      pinned: [],
+      conversations: [alice, bobContact],
+      others: [carol],
+    };
+    view.lastAt = new Map([
+      [alice.id, { createdAtSec: 300 }],
+      [bobContact.id, { createdAtSec: 100 }],
+    ]);
+    const group = (title: string, lastAt: number): GroupRowEntry => ({
+      id: title,
+      peers: [makeIdentity().pubkey, makeIdentity().pubkey],
+      title,
+      people: [],
+      preview: "",
+      lastAt,
+      unreadAt: 0,
+      active: false,
+    });
+    view.groups = [group("Ride", 200), group("Book club", 50)];
+    view.pinnedKeys = new Set([pinnedConversationPeers([bob])]);
+    const { container } = await renderList();
+    const order = Array.from(
+      container.querySelectorAll<HTMLElement>(
+        '[data-testid^="contact-row-"] [aria-label], [data-testid="list-entry"], [data-testid="contacts-list"] [role="heading"], [data-testid="contacts-list"] span',
+      ),
+      (element) =>
+        element.getAttribute("aria-label") ?? element.textContent ?? "",
+    ).filter((label) =>
+      ["Alice", "Bob", "Carol", "Ride", "Book club"].includes(label),
+    );
+    expect([...new Set(order)]).toEqual([
+      "Bob",
+      "Alice",
+      "Ride",
+      "Book club",
+      "Carol",
     ]);
   });
 });

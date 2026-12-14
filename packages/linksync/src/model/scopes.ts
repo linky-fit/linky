@@ -37,6 +37,7 @@ export const linkyScopes = {
       "listing",
       "hiddenListing",
       "pinnedListing",
+      "pinnedConversation",
     ],
     rotation: rotation(220),
     forget: "never",

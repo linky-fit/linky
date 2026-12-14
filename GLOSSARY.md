@@ -69,6 +69,14 @@ _Avoid_: group chat, room, channel
 **Participant**:
 One identity in a group conversation, including the user.
 
+**Group name**:
+The name every participant sees for a group conversation: the newest NIP-17 subject its messages carry. Renaming sends a message with the new subject, whose text announces the rename to clients that ignore subjects.
+_Avoid_: group title, room name
+
+**Pinned conversation**:
+A direct or group conversation the user pinned above the others in the contacts tab; the pin syncs to all the user's devices.
+_Avoid_: favorite chat, starred conversation
+
 **Message**:
 One piece of content sent in a conversation: text, a cashu token, a payment request or attachments.
 _Avoid_: post, note, event

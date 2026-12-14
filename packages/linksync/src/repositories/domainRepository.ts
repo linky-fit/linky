@@ -125,6 +125,7 @@ const BOOLEAN_COLUMNS = {
   listing: { priceByAgreement: true },
   hiddenListing: {},
   pinnedListing: {},
+  pinnedConversation: {},
   peerListings: {},
   recurringPayment: {},
   conversation: {},

@@ -32,6 +32,8 @@ export interface GroupText {
   readonly reactions: readonly ChatReactionChip[];
   readonly myReactionId: RumorId | null;
   readonly lastActionAt: number;
+  /** The name this message gave the group, when it changed the one before it. */
+  readonly renamedTo: string | null;
 }
 
 export interface GroupConversation {
@@ -140,6 +142,25 @@ const applyChanges = (
   return result;
 };
 
+/**
+ * Keeps `renamedTo` only on the messages whose subject changed the group's
+ * name. The first message names the group as it starts it, and clients that
+ * repeat the subject on every message rename nothing.
+ */
+const markRenames = (newestFirst: GroupText[]) => {
+  let name: string | null = null;
+  for (let index = newestFirst.length - 1; index >= 0; index--) {
+    const message = newestFirst[index];
+    if (!message) continue;
+    const subject = message.renamedTo;
+    const renamed =
+      subject !== null && subject !== name && index < newestFirst.length - 1;
+    if (subject !== null) name = subject;
+    if (!renamed && subject !== null)
+      newestFirst[index] = { ...message, renamedTo: null };
+  }
+};
+
 export const groupConversations = (
   rows: readonly StoredText[],
   me: Pubkey,
@@ -223,6 +244,7 @@ export const groupConversations = (
       lastActionAt: 0,
       edited: false,
       deleted: false,
+      renamedTo: subject?.trim() || null,
     });
   }
   for (const group of groups.values()) {
@@ -231,6 +253,7 @@ export const groupConversations = (
       group.messages = group.messages.map((message) =>
         applyChanges(message, byTarget, me),
       );
+    markRenames(group.messages);
   }
   return [...groups.values()];
 };

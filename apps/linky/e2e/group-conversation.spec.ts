@@ -39,7 +39,10 @@ test("one private group conversation reaches both peers and survives a reply and
       await expect(visible(page, "group-row")).toContainText("Weekend ride");
       await expect(visible(page, "new-group")).toHaveCount(0);
       await expect(unknownContactRows(page)).toHaveCount(0);
-      await expect(visible(page, "group-unread")).toBeVisible();
+      await expect(visible(page, "group-row")).toHaveAttribute(
+        "data-unread",
+        "true",
+      );
       await visible(page, "group-row").click();
       await expect(visible(page, "group-messages")).toContainText(
         "Meet by the river?",
@@ -47,7 +50,9 @@ test("one private group conversation reaches both peers and survives a reply and
     }
     await visible(ben.page, "topbar-back").click();
     await expect(visible(ben.page, "group-row")).toBeVisible();
-    await expect(visible(ben.page, "group-unread")).toHaveCount(0);
+    await expect(visible(ben.page, "group-row")).not.toHaveAttribute(
+      "data-unread",
+    );
     await visible(ben.page, "group-row").click();
     const openActions = async (page: typeof anna.page, text: string) => {
       await visible(page, "chat-bubble")
@@ -82,6 +87,16 @@ test("one private group conversation reaches both peers and survives a reply and
       );
       await expect(visible(page, "message-reactions")).toContainText("👍");
     }
+    await test.step("a rename reaches every participant", async () => {
+      await visible(ben.page, "group-participants").click();
+      await visible(ben.page, "group-name").fill("Sunday ride");
+      await visible(ben.page, "group-rename").click();
+      for (const { page } of accounts)
+        await expect(visible(page, "group-renamed")).toContainText(
+          "Sunday ride",
+        );
+      await ben.page.keyboard.press("Escape");
+    });
     await ben.page.reload();
     await expect(visible(ben.page, "group-messages")).toContainText(
       "At nine thirty",

@@ -49,6 +49,28 @@ describe("group conversations", () => {
     expect(groups[0]?.recipients).toEqual([alice, bob].sort());
   });
 
+  it("marks only the messages that changed the group's name as renames", () => {
+    const [group] = groupConversations(
+      [
+        row(1, alice, "Friday"),
+        row(2, bob, "Friday"),
+        row(3, me, null),
+        row(4, me, "Weekend"),
+        row(5, bob, "Weekend"),
+      ],
+      me,
+      new Set(),
+    );
+    expect(group?.subject).toBe("Weekend");
+    expect(group?.messages.map((m) => m.renamedTo)).toEqual([
+      null,
+      "Weekend",
+      null,
+      null,
+      null,
+    ]);
+  });
+
   it("keeps other identities, partial rows and blocked authors out without changing the audience", () => {
     const groups = groupConversations(
       [

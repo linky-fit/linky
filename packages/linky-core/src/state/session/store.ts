@@ -9,6 +9,7 @@ import {
   makeOnchainTransfersRepository,
   makeListingsRepository,
   makePeerListingsRepository,
+  makePinnedConversationsRepository,
   makePinnedListingsRepository,
   makeRecurringPaymentsRepository,
   makeSettingsRepository,
@@ -108,6 +109,9 @@ export const hiddenListingsRepositoryAtom = repositoryAtom(
 );
 export const pinnedListingsRepositoryAtom = repositoryAtom(
   makePinnedListingsRepository,
+);
+export const pinnedConversationsRepositoryAtom = repositoryAtom(
+  makePinnedConversationsRepository,
 );
 export const peerListingsRepositoryAtom = repositoryAtom(
   makePeerListingsRepository,

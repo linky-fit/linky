@@ -254,6 +254,7 @@ const REQUIRED_COLUMNS: {
   contact: [],
   hiddenListing: ["authorPubkey", "listingId"],
   pinnedListing: ["authorPubkey", "listingId"],
+  pinnedConversation: ["peers"],
   peerListings: ["readerPubkey", "authorPubkey", "document", "publishedAtSec"],
   conversation: ["kind"],
   groupMessage: ["rumorId", "members", "author", "sentAtSec"],

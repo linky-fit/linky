@@ -20,6 +20,7 @@ import { Cause, Exit, Option } from "effect";
 import { Atom } from "effect/reactivity";
 import { useMemo, useRef, useState } from "react";
 import { reportAppLog } from "../../inspector/appLog";
+import { buildUnknownContactId } from "../../lib/contactIdentity";
 import {
   groupConversations,
   groupId,
@@ -53,13 +54,17 @@ export interface GroupContact {
   npub: string;
 }
 
+interface SavedGroupContact extends GroupContact {
+  id: string;
+}
+
 const newGroupAtom = Atom.keepAlive(Atom.make<GroupConversation | null>(null));
 
 const groupContactsAtom = Atom.make((get) => {
   const saved = get(contactsAtom);
   const me = get(currentPubkeyAtom);
   const blocked = new Set(get(blockListAtom));
-  const byKey = new Map<Pubkey, GroupContact>();
+  const byKey = new Map<Pubkey, SavedGroupContact>();
   const formatName = createContactNameFormatter(saved);
   for (const contact of saved) {
     if (isDeletedContact(contact)) continue;
@@ -68,6 +73,7 @@ const groupContactsAtom = Atom.make((get) => {
     if (!pubkey || pubkey === me || blocked.has(pubkey) || byKey.has(pubkey))
       continue;
     byKey.set(pubkey, {
+      id: contact.id,
       pubkey,
       npub,
       name: formatName(contact) || formatShortNpub(npub),
@@ -76,7 +82,11 @@ const groupContactsAtom = Atom.make((get) => {
   return {
     me,
     blocked,
-    contacts: [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    contacts: [...byKey.values()]
+      .map(({ pubkey, npub, name }): GroupContact => ({ pubkey, npub, name }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    /** The chat to open for a participant: their contact's, or theirs as an unknown sender. */
+    chatIdOf: (key: Pubkey) => byKey.get(key)?.id ?? buildUnknownContactId(key),
     savedNpubOf: (key: Pubkey) => byKey.get(key)?.npub,
     nameOf: (key: Pubkey) =>
       byKey.get(key)?.name ?? formatShortNpub(encodeNpub(key)),
@@ -318,6 +328,30 @@ export function useGroupComposer(group: GroupConversation) {
     );
   };
 
+  /** Gives the group a new name for everyone, as the subject of a message whose text announces it to clients that ignore subjects. */
+  const rename = async (name: string, announcement: string) => {
+    const subject = name.trim();
+    if (!subject || subject === group.subject) return false;
+    if (isGroupPayment(subject)) {
+      setError({ problem: "token", failed: [] });
+      return false;
+    }
+    const renamed = await publish(
+      new GroupMessageDraft({
+        ...delivery(),
+        content: MessageText.make(announcement),
+        subject,
+      }),
+    );
+    if (renamed)
+      reportAppLog({
+        tag: "groupConversations.renamed",
+        summary: "Renamed a group conversation",
+        payload: { length: subject.length },
+      });
+    return renamed;
+  };
+
   const deleteMessage = (message: GroupText) => {
     if (message.from !== me || message.deleted) return;
     void publish(
@@ -334,6 +368,7 @@ export function useGroupComposer(group: GroupConversation) {
     context,
     target,
     react,
+    rename,
     deleteMessage,
     retryAction: retryAction ? () => void publish(retryAction) : null,
     draft,

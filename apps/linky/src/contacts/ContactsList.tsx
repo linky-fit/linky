@@ -1,5 +1,7 @@
 import { unreadDirectAtom } from "../chat/localReadCursor";
-import { GroupConversations } from "./GroupConversations";
+import { GroupConversationRow } from "./GroupConversations";
+import { useGroupRows, type GroupRowEntry } from "./groupRows";
+import { decodeNpub, isPubkey, type Pubkey } from "@linky-fit/linkstr";
 import {
   RegistryContext,
   useAtom,
@@ -35,6 +37,10 @@ import {
   type DisplayContact,
 } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
+import {
+  pinnedConversationKeysAtom,
+  pinnedConversationPeers,
+} from "@linky-fit/linky-core/react/contacts/usePinnedConversations";
 import { useVisibleContactSections } from "@linky-fit/linky-core/react/contacts/useVisibleContactSections";
 import { useActiveBankPaymentOfferContacts } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
@@ -43,6 +49,7 @@ import {
   activeContactGroupAtom,
   contactsFilterOpenAtom,
   contactsSearchAtom,
+  unreadByContactIdAtom,
 } from "@linky-fit/linky-core/state/contacts/contactsList";
 import { lastVisibleMessageByContactIdAtom } from "@linky-fit/linky-core/state/contacts/displayContacts";
 import { tokenContactPickAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
@@ -105,7 +112,21 @@ type ListItem =
       readonly kind: "contact";
       readonly key: string;
       readonly row: ContactListRowProps;
+    }
+  | {
+      readonly kind: "group";
+      readonly key: string;
+      readonly entry: GroupRowEntry;
+      readonly pinned: boolean;
     };
+
+/** The peer a contact's conversation is with, which pinning names. */
+const peerOf = (contact: DisplayContact): Pubkey | null => {
+  const npub = normalizeNpubIdentifier(contact.npub ?? "");
+  if (npub) return decodeNpub(npub);
+  const hex = (contact.unknownPubkeyHex ?? "").trim();
+  return isPubkey(hex) ? hex : null;
+};
 
 const keyOf = (item: ListItem) => item.key;
 
@@ -117,6 +138,7 @@ const useContactRowProps = (openId: SaltedId | null) => {
   const statuses = useNostrStatusByNpub();
   const lastMessages = useAtomValue(lastVisibleMessageByContactIdAtom);
   const unread = useAtomValue(unreadDirectAtom);
+  const pinnedKeys = useAtomValue(pinnedConversationKeysAtom);
   const { displayCurrency, lang } = useAtomValue(displayPrefsAtom);
   const fiatRates = useAtomValue(fiatRatesAtom);
   const salt = useAtomValue(deviceSaltAtom);
@@ -180,6 +202,7 @@ const useContactRowProps = (openId: SaltedId | null) => {
             t,
           })
         : "";
+      const peer = peerOf(contact);
       const name =
         formatName(contact) ||
         formatShortNpub(contact.npub ?? "") ||
@@ -207,6 +230,9 @@ const useContactRowProps = (openId: SaltedId | null) => {
           openId !== null &&
           id !== "" &&
           paramId("chat", "id", id, salt) === openId,
+        peer,
+        pinned:
+          peer !== null && pinnedKeys.has(pinnedConversationPeers([peer])),
         onSelect,
       };
     },
@@ -219,6 +245,7 @@ const useContactRowProps = (openId: SaltedId | null) => {
       onSelect,
       openId,
       pictures,
+      pinnedKeys,
       salt,
       statuses,
       t,
@@ -446,32 +473,72 @@ function ContactsListBody({
       <>
         <OnboardingChecklist />
         <NearbyContactsSection />
-        <GroupConversations openId={openGroupId} />
       </>
     ),
-    [openGroupId],
+    [],
   );
+  const groupRows = useGroupRows(openGroupId);
+  const pinnedKeys = useAtomValue(pinnedConversationKeysAtom);
+  const unreadAt = useAtomValue(unreadByContactIdAtom);
+  const lastMessages = useAtomValue(lastVisibleMessageByContactIdAtom);
   const openNewContactPage = useOpenNewContactPage(
     useContactsNavigate(CONTACTS_ROUTE),
   );
   const items = useMemo(() => {
-    const list: ListItem[] = [];
-    const add = (contacts: ReadonlyArray<ContactRowLike>, title?: string) => {
-      if (contacts.length === 0) return;
-      if (title) list.push({ kind: "section", key: `section-${title}`, title });
-      for (const contact of contacts)
-        list.push({
-          kind: "contact",
-          key: contact.id ?? "",
-          row: rowProps(contact),
-        });
+    const contactItem = (contact: ContactRowLike): ListItem => ({
+      kind: "contact",
+      key: contact.id ?? "",
+      row: rowProps(contact),
+    });
+    const groupItem = (entry: GroupRowEntry): ListItem => ({
+      kind: "group",
+      key: `group-${entry.id}`,
+      entry,
+      pinned: pinnedKeys.has(pinnedConversationPeers(entry.peers)),
+    });
+    // Direct and group conversations in one order: unread first, then the newest message.
+    const orderOf = (item: ListItem) => {
+      if (item.kind === "group")
+        return [item.entry.unreadAt, item.entry.lastAt];
+      const id = item.key.trim();
+      return [unreadAt.get(id) ?? 0, lastMessages.get(id)?.createdAtSec ?? 0];
     };
-    add(sections.pinned);
-    add(sections.proxyPayments, t("proxyPayments"));
-    add(sections.conversations, t("conversations"));
-    add(sections.others, t("otherContacts"));
+    const newestFirst = (a: ListItem, b: ListItem) => {
+      const [aUnread = 0, aLast = 0] = orderOf(a);
+      const [bUnread = 0, bLast = 0] = orderOf(b);
+      return bUnread - aUnread || bLast - aLast;
+    };
+    const isPinned = (item: ListItem) =>
+      item.kind === "group"
+        ? item.pinned
+        : item.kind === "contact" && item.row.pinned;
+    const conversations = [
+      ...sections.conversations.map(contactItem),
+      ...groupRows.map(groupItem),
+    ].sort(newestFirst);
+    const others = sections.others.map(contactItem);
+    const pinned = [...conversations, ...others]
+      .filter(isPinned)
+      .sort(newestFirst);
+    const list: ListItem[] = [];
+    const add = (rows: ReadonlyArray<ListItem>, title?: string) => {
+      if (rows.length === 0) return;
+      if (title) list.push({ kind: "section", key: `section-${title}`, title });
+      list.push(...rows);
+    };
+    add(sections.pinned.map(contactItem));
+    add(pinned);
+    add(sections.proxyPayments.map(contactItem), t("proxyPayments"));
+    add(
+      conversations.filter((item) => !isPinned(item)),
+      t("conversations"),
+    );
+    add(
+      others.filter((item) => !isPinned(item)),
+      t("otherContacts"),
+    );
     return list;
-  }, [rowProps, sections, t]);
+  }, [groupRows, lastMessages, pinnedKeys, rowProps, sections, t, unreadAt]);
   useDiagnosticsState("ui.contactsList", {
     rows: items.length,
     conversations: sections.conversations.length,
@@ -482,6 +549,8 @@ function ContactsListBody({
         <Text eyebrow paddingTop="$md">
           {item.title}
         </Text>
+      ) : item.kind === "group" ? (
+        <GroupConversationRow entry={item.entry} pinned={item.pinned} />
       ) : (
         <ContactListRow {...item.row} />
       ),
@@ -518,8 +587,8 @@ function ContactsListBody({
         bottomInset={floatingActionButtonClearance}
       />
       <FloatingActionButton
-        icon="UserPlus"
-        label={t("addContact")}
+        icon="Plus"
+        label={t("add")}
         onPress={openNewContactPage}
         testID="contact-add-button"
         tourTarget="contact-add-button"

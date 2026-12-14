@@ -22,10 +22,10 @@ import {
 } from "@linky-fit/linky-core/utils/formatting";
 import {
   Avatar,
-  AvatarGroup,
   Button,
   Chip,
   EmptyState,
+  GroupAvatar,
   Icon,
   IconButton,
   ListRow,
@@ -63,6 +63,7 @@ import {
 import { useCopyText } from "../contacts/clipboard";
 import { useComposerText } from "./useComposerText";
 import { useLocalReadCursor } from "./localReadCursor";
+import { groupRenameText } from "./groupMessageText";
 import { ChatBubble, UnreadDivider } from "./ChatBubble";
 import { MessageMenuHost } from "./ChatMessageMenuHost";
 import { useKeyboardRevealSync } from "../navigation/keyboardMotion";
@@ -220,7 +221,8 @@ const idOf = (group: GroupConversation) => group.id;
 export function GroupConversationScreen() {
   const { t } = useTranslation();
   const route = useRoute("groupConversation");
-  const { groups, me, nameOf, savedNpubOf, blocked } = useGroupConversations();
+  const { groups, me, nameOf, savedNpubOf, chatIdOf, blocked } =
+    useGroupConversations();
   const pictures = useNostrPictureByNpub();
   const result = useRouteItem("groupConversation", "id", groups ?? null, idOf);
   if (!route || !me || result._tag === "NotFound")
@@ -241,6 +243,7 @@ export function GroupConversationScreen() {
       uri: contactPictureUrl(savedNpub, pictures) ?? undefined,
       saved: !!savedNpub,
       blocked: blocked.has(pubkey),
+      chatId: chatIdOf(pubkey),
     };
   });
   return (
@@ -261,6 +264,8 @@ interface Participant {
   readonly uri: string | undefined;
   readonly saved: boolean;
   readonly blocked: boolean;
+  /** The participant's own conversation with the user; null for one who cannot have it. */
+  readonly chatId: string | null;
 }
 
 const problemCopy = {
@@ -273,7 +278,7 @@ const problemCopy = {
 
 type GroupCommands = Pick<
   ReturnType<typeof useGroupComposer>,
-  "select" | "react" | "deleteMessage"
+  "select" | "react" | "deleteMessage" | "rename"
 >;
 
 function Conversation({
@@ -304,7 +309,13 @@ function Conversation({
     [group.messages, me, unreadAfterSec],
   );
   const { t, lang } = useTranslation();
+  const { push } = useNavigate();
   const [open, setOpen] = useState(false);
+  const openChat = (person: Participant) => {
+    if (person.blocked || person.chatId === null) return;
+    setOpen(false);
+    push({ kind: "chat", id: person.chatId });
+  };
   const names = people.map((person) => person.name).join(", ");
   const blocked = people.some((person) => person.blocked);
   const commands = useRef<GroupCommands>(null);
@@ -334,6 +345,29 @@ function Conversation({
     preview = false,
   ) => {
     const sender = people.find((person) => person.pubkey === message.from);
+    if (message.renamedTo !== null && !message.deleted && !preview)
+      return (
+        <Stack gap="$none">
+          {startsDay ? (
+            <DaySeparator
+              label={formatChatDayLabel(message.sentAt * 1000, lang, t)}
+            />
+          ) : null}
+          <Text
+            testID="group-renamed"
+            variant="caption"
+            color="$colorMuted"
+            textAlign="center"
+            paddingVertical="$sm"
+          >
+            {groupRenameText(
+              message.renamedTo,
+              sender?.name ?? t("nearbyYou"),
+              t,
+            )}
+          </Text>
+        </Stack>
+      );
     const first = groupPosition === "first" || groupPosition === "single";
     const last = groupPosition === "last" || groupPosition === "single";
     const replied = message.replyTo && byId.get(message.replyTo)?.message;
@@ -425,20 +459,38 @@ function Conversation({
           <Row gap="$xs" alignItems="flex-end">
             <Stack width="$controlSm" gap="$none">
               {last ? (
-                <Avatar size="sm" name={sender.name} uri={sender.uri} />
+                <Pressable
+                  testID="group-sender-avatar"
+                  aria-label={t("groupOpenChat").replace(
+                    "{name}",
+                    () => sender.name,
+                  )}
+                  disabled={sender.blocked || sender.chatId === null}
+                  onPress={() => openChat(sender)}
+                >
+                  <Avatar size="sm" name={sender.name} uri={sender.uri} />
+                </Pressable>
               ) : null}
             </Stack>
             <Stack flex={1} gap="$none" minWidth={0}>
               {first ? (
-                <Text
-                  variant="caption"
-                  bold
-                  color="$colorSubtle"
-                  numberOfLines={1}
-                  paddingTop="$sm"
+                <Pressable
+                  alignSelf="flex-start"
+                  maxWidth="100%"
+                  testID="group-sender-name"
+                  disabled={sender.blocked || sender.chatId === null}
+                  onPress={() => openChat(sender)}
                 >
-                  {sender.name}
-                </Text>
+                  <Text
+                    variant="caption"
+                    bold
+                    color="$colorSubtle"
+                    numberOfLines={1}
+                    paddingTop="$sm"
+                  >
+                    {sender.name}
+                  </Text>
+                </Pressable>
               ) : null}
               {bubble}
             </Stack>
@@ -455,7 +507,8 @@ function Conversation({
       lift={lift}
       resolve={(id) => {
         const row = byId.get(id);
-        if (!row || row.message.deleted) return null;
+        if (!row || row.message.deleted || row.message.renamedTo !== null)
+          return null;
         const { message } = row;
         const outgoing = message.from === me;
         return {
@@ -491,7 +544,7 @@ function Conversation({
             gap="$sm"
             onPress={() => setOpen(true)}
           >
-            <AvatarGroup people={people} max={2} />
+            <GroupAvatar people={people} size="sm" />
             <Text variant="title" flexShrink={1} numberOfLines={1}>
               {group.subject || names}
             </Text>
@@ -513,8 +566,6 @@ function Conversation({
               group={group}
               me={me}
               people={people}
-              names={names}
-              onParticipants={() => setOpen(true)}
               onSent={onSent}
             />
           }
@@ -524,6 +575,17 @@ function Conversation({
           onOpenChange={setOpen}
           title={t("groupParticipants")}
         >
+          <GroupRename
+            name={group.subject ?? ""}
+            placeholder={names}
+            disabled={blocked}
+            onRename={async (name) =>
+              (await commands.current?.rename(
+                name,
+                t("groupRenamedMessage").replace("{name}", () => name),
+              )) ?? false
+            }
+          />
           <Text variant="caption" color="$colorMuted">
             {t("groupAudience")}
           </Text>
@@ -538,6 +600,11 @@ function Conversation({
           {people.map((person) => (
             <ListRow
               key={person.pubkey}
+              testID="group-participant"
+              chevron={!person.blocked && person.chatId !== null}
+              {...(!person.blocked && person.chatId !== null
+                ? { onPress: () => openChat(person) }
+                : {})}
               leading={<Avatar name={person.name} uri={person.uri} />}
               title={person.name}
               description={
@@ -565,16 +632,12 @@ function GroupComposer({
   group,
   me,
   people,
-  names,
-  onParticipants,
   onSent,
 }: {
   ref: Ref<GroupCommands>;
   group: GroupConversation;
   me: Pubkey;
   people: readonly Participant[];
-  names: string;
-  onParticipants: () => void;
   onSent: () => void;
 }) {
   const { t } = useTranslation();
@@ -591,6 +654,7 @@ function GroupComposer({
     cancel,
     react,
     deleteMessage,
+    rename,
     retryAction,
   } = useGroupComposer(group);
   const input = useRef<MessageInputHandle>(null);
@@ -605,6 +669,7 @@ function GroupComposer({
     },
     react,
     deleteMessage,
+    rename,
   }));
   const nameOf = (key: Pubkey) =>
     key === me
@@ -627,22 +692,13 @@ function GroupComposer({
   };
   return (
     <Stack gap="$none" backgroundColor="$background">
-      <Stack gap="$sm" paddingHorizontal="$lg" paddingBottom="$sm">
-        <Pressable onPress={onParticipants} gap="$xs">
-          <Icon name="Users" size="sm" color="$colorMuted" />
-          <Text flexShrink={1} variant="caption" bold numberOfLines={1}>
-            {t("groupTo").replace("{names}", () => names)}
-          </Text>
-          <Text variant="caption" color="$colorMuted">
-            ({people.length})
-          </Text>
-        </Pressable>
-        {blocked || unknown ? (
+      {blocked || unknown ? (
+        <Stack paddingHorizontal="$lg" paddingBottom="$sm">
           <Text variant="caption" color="$warningText">
             {t(blocked ? "groupBlocked" : "groupUnknown")}
           </Text>
-        ) : null}
-      </Stack>
+        </Stack>
+      ) : null}
       <MessageComposerFrame
         headerOpenProgress={progress}
         header={
@@ -711,6 +767,56 @@ function GroupComposer({
           }
         />
       </MessageComposerFrame>
+    </Stack>
+  );
+}
+
+/** The group's name, which a save gives to every participant. */
+function GroupRename({
+  name,
+  placeholder,
+  disabled,
+  onRename,
+}: {
+  name: string;
+  placeholder: string;
+  disabled: boolean;
+  onRename: (name: string) => Promise<boolean>;
+}) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState(name);
+  const [busy, setBusy] = useState(false);
+  const next = draft.trim();
+  const invalid = isGroupPayment(next);
+  const save = async () => {
+    setBusy(true);
+    try {
+      await onRename(next);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Stack gap="$sm">
+      <TextField
+        testID="group-name"
+        label={t("groupName")}
+        value={draft}
+        placeholder={placeholder}
+        onChangeText={setDraft}
+        error={invalid ? t("groupToken") : undefined}
+        maxLength={80}
+        disabled={disabled || busy}
+      />
+      <Button
+        testID="group-rename"
+        size="sm"
+        disabled={disabled || busy || invalid || !next || next === name}
+        loading={busy}
+        onPress={() => void save()}
+      >
+        {t("groupRename")}
+      </Button>
     </Stack>
   );
 }
