@@ -14,7 +14,7 @@ export interface NetworkReady {
 }
 
 /** Whether network catch-up may run now; first render uses local state only. */
-export const useNetworkReady = (): NetworkReady => {
+export const useNetworkReady = (inCall = false): NetworkReady => {
   const { lifecycle } = useAtomValue(platformAtom);
   const [state, setState] = useState<NetworkReady>({
     ready: false,
@@ -25,7 +25,8 @@ export const useNetworkReady = (): NetworkReady => {
     const update = () =>
       setState((previous) => {
         const ready =
-          AppState.currentState === "active" && lifecycle.isOnline();
+          (inCall || AppState.currentState === "active") &&
+          lifecycle.isOnline();
         if (ready === previous.ready) return previous;
         return {
           ready,
@@ -39,7 +40,7 @@ export const useNetworkReady = (): NetworkReady => {
       subscription.remove();
       clearInterval(timer);
     };
-  }, [lifecycle]);
+  }, [lifecycle, inCall]);
 
   return state;
 };

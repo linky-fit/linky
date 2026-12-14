@@ -1,11 +1,18 @@
 # Voice calls and turn.linky.fit
 
-Open Linky in two WebRTC-capable browsers, save each other as contacts and
-keep both apps in the foreground. Tap the phone in a direct conversation
-and confirm. Only live invitations ring, for up to 30 seconds. The first
-answer the caller receives wins. The microphone opens on Call or Answer.
-Leaving the foreground ends the call. There is no push, call history or
-native phone integration.
+Save each other as contacts, open a direct conversation and tap the phone.
+Only a saved, unblocked contact can ring. The first answering device wins.
+The microphone opens on Call or Answer. Invitations expire after 30 seconds.
+
+- **Web** needs both apps in the foreground. Hiding the page ends the call.
+- **iOS and Android** use native WebRTC. The system manages audio and
+  call controls while Linky is in the background. Use the system route
+  picker on iOS or Audio output on Android to select a speaker or headset.
+  Allow notifications to receive calls when Linky is closed. Make a first
+  call with Linky open to grant microphone permission. Android can require
+  unlocking to open the app on Answer. Force-stopping the app can prevent
+  delivery. A background invitation that rings until timeout leaves a
+  missed-call notification. No call history is written to chat.
 
 The [encrypted signaling channel](../packages/linkstr/docs/app-messages.md#voice-calls)
 carries invitations and connection descriptions. Only after acceptance
@@ -28,6 +35,53 @@ For a custom server enter a TURN URI such as `turns:example.org:5349?transport=t
 and a username and password issued by its operator. These replace Linky's
 ICE servers until reload. Never enter a server's shared signing secret.
 Leaving the URI blank uses Linky's service.
+
+## Local development
+
+Run `bun run dev` from the repository root. Compose starts coturn on
+loopback port 3478, UDP and TCP. Bun starts the push credential issuer
+on port 8787 with the matching development-only secret. A loopback push URL
+selects local STUN and TURN without TLS. The Android emulator reaches coturn
+at `10.0.2.2`. Forward the local push, Nostr and Evolu TCP ports with
+`adb reverse` for the emulator. Never reuse the local secret in production.
+
+Use two profiles on the same host, select Private in each, and confirm
+both selected candidates are relay candidates in WebRTC diagnostics.
+Both allocations live inside the same container. This setup publishes no
+relay range for external peers. For real phones on other networks use
+the public deployment below. A local Release build needs the variables
+in `apps/linky/.env.development` exported and `LINKY_NATIVE_SERVICES=local`
+during native prebuild.
+
+## Native ringing
+
+Install a new native build. Deploy the [push service](../apps/push/README.md#native-call-wakes)
+with Expo push delivery for Android and an APNs signing key for iOS.
+Keep the Push Notifications entitlement and audio and VoIP background
+modes. Use the matching application id, APNs environment and Firebase
+configuration. The default local stack does not contain production push
+credentials. The iOS simulator lacks the system call screen and uses
+Linky’s in-app controls. Check CallKit on a physical iPhone.
+
+After publishing the invite, the caller posts a pairwise wake key, call id,
+expiry and encrypted wrap id to the push service. It can correlate calls
+to the same device, network addresses, timing, caller-key digests and
+recipient registrations. It does not need the caller's name, address book,
+SDP or microphone audio. Each device registers up to 800 eligible contacts
+under the service's 64 KiB request limit. Others can still call in the foreground.
+
+On iOS, PushKit reports a generic Linky call to CallKit immediately.
+Android receives a high-priority data push and posts a CallStyle notification.
+The phone fetches the specific gift wrap, checks the identity, contact and
+block list and verifies the invitation before using the caller name or
+acting on Answer. A rejected or unavailable invitation closes the prompt.
+Signaling, including cancellation, stays on Nostr.
+
+Before release, call a signed physical build on each platform with the app
+backgrounded, locked and cold. Check answer, decline, remote hangup, a
+second answering device, blocked callers, permission denial, microphone
+mute, Bluetooth switching, timeouts and a network change. Check that the
+microphone indicator clears after ending a locked call.
 
 ## Host the default relay
 
@@ -62,10 +116,8 @@ Leaving the URI blank uses Linky's service.
    static-auth-secret=<shared secret>
    cert=<full chain path>
    pkey=<private key path>
-   no-cli
    no-multicast-peers
    no-tcp-relay
-   no-dtls
    ```
 
 4. Deny relaying to loopback, private, link-local, metadata and internal
@@ -78,7 +130,7 @@ Leaving the URI blank uses Linky's service.
 5. Deploy the [push service](../apps/push/README.md) with the app origins
    allowed by CORS and its trusted proxy IPs configured. The app requests
    credentials on each side, even with notifications off. Push learns that
-   identity and the time of the request. It receives no call id, peer or SDP.
+   identity and the time of the request. The credential request itself contains no call id, peer or SDP.
 
 At an assumed 50 kbit/s in each direction including overhead, one relayed
 call uses about 100 kbit/s outbound and the same inbound, or **45 MB outbound

@@ -21,6 +21,7 @@ import { Schema } from "effect";
 export const NotificationContext = Schema.Struct({
   recipientPubkey: Pubkey,
   readRelays: Schema.Array(Schema.String),
+  dmRelays: Schema.optional(Schema.Array(Schema.String)),
   language: Schema.String,
   operatorPubkey: Schema.NullOr(Pubkey),
   /** Display names by contact pubkey, as the contact list shows them. */

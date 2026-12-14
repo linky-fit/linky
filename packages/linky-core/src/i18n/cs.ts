@@ -1,4 +1,6 @@
 export const cs = {
+  callMissed: "Zmeškaný hovor",
+  callAudio: "Zvukový výstup",
   voiceCall: "Hlasový hovor",
   callStart: "Volat",
   callForeground: "Během hovoru nechte Linky otevřené na obou zařízeních.",

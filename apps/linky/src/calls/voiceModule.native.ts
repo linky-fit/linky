@@ -1,0 +1,25 @@
+import { requireNativeModule, type NativeModule } from "expo";
+
+export interface Action {
+  kind: string;
+  id: string;
+  wrapId: string;
+}
+declare class LinkyVoice extends NativeModule<{
+  onAction: () => void;
+  onToken: () => void;
+}> {
+  chooseAudio(): Promise<void>;
+  drain(): Promise<Action[]>;
+  token(): Promise<string | null>;
+  show(
+    id: string,
+    name: string,
+    phase: string,
+    incoming: boolean,
+    muted: boolean,
+  ): Promise<void>;
+  end(id: string): Promise<void>;
+}
+
+export const voice = requireNativeModule<LinkyVoice>("LinkyVoice");

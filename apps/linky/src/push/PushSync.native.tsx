@@ -1,3 +1,7 @@
+import { voice } from "../calls/voiceModule.native";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
+import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
+import { contactNamesOf } from "./pushedNotification";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useRecurringPaymentOrders } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentOrders";
 import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
@@ -73,6 +77,35 @@ export function PushSync() {
   }, [currentNsec]);
 
   useNotificationContextSync();
+  const contacts = useAtomValue(contactsAtom);
+  const blocked = useAtomValue(blockListAtom);
+  const callers = Object.keys(contactNamesOf(contacts))
+    .filter((key) => !blocked.some((peer) => peer === key))
+    .sort()
+    .join();
+  const lastCallers = useRef(callers);
+  useEffect(() => {
+    if (!ready || !currentNsec) return;
+    const refresh = async () => {
+      if (
+        mayRegisterOnItsOwn() &&
+        (await hasNotificationPermission()) &&
+        mayRegisterOnItsOwn()
+      )
+        await nativePushOps.registerPushNotifications(currentNsec);
+    };
+    const tokenListener = voice.addListener("onToken", () => void refresh());
+    const timer = setTimeout(() => {
+      if (callers !== lastCallers.current) {
+        lastCallers.current = callers;
+        void refresh();
+      }
+    }, 1000);
+    return () => {
+      clearTimeout(timer);
+      tokenListener.remove();
+    };
+  }, [callers, currentNsec, ready]);
   useRecurringReminderSync({
     currentNsec,
     enabled: useLinkshuCommands() !== null && ready,

@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["LinkyVoiceModule"],
+    "appDelegateSubscribers": ["VoiceAppDelegateSubscriber"]
+  },
+  "android": {
+    "modules": ["fit.linky.voice.LinkyVoiceModule"]
+  }
+}

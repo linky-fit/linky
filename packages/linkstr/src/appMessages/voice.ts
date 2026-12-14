@@ -1,3 +1,8 @@
+import { hmac } from "@noble/hashes/hmac.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
+import type { NostrSecretKey, Pubkey } from "../domain/primitives";
+import { deriveConversationKey } from "../identity/codec";
 import { Schema } from "effect";
 import { appMessageChannel } from "./AppMessages";
 import { AppNamespace } from "./domain";
@@ -32,3 +37,17 @@ export const voiceSignals = appMessageChannel(
   AppNamespace.make("linky.voice.v1"),
   signal,
 );
+
+/** A pairwise, directional wake capability. Only register its digest on the receiving phone. */
+export function voiceWake(
+  secret: NostrSecretKey,
+  peer: Pubkey,
+  recipient: Pubkey,
+) {
+  const key = hmac(
+    sha256,
+    deriveConversationKey(secret, peer),
+    utf8ToBytes(`linky.voice.wake.v1:${recipient}`),
+  );
+  return { key: bytesToHex(key), digest: bytesToHex(sha256(key)) };
+}

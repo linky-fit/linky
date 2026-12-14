@@ -1,6 +1,8 @@
 import type { cs } from "./cs";
 
 export const en = {
+  callMissed: "Missed voice call",
+  callAudio: "Audio output",
   voiceCall: "Voice call",
   callStart: "Call",
   callForeground: "Keep Linky open on both devices during the call.",

@@ -1,0 +1,128 @@
+import { encodeNsec, VoiceCallId, voiceSignals } from "@linky-fit/linkstr";
+import { makeIdentity } from "@linky-fit/linkstr/testing";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
+import { describe, expect, it, vi } from "vitest";
+import type { Action } from "./voiceModule.native";
+
+const phone = vi.hoisted(() => ({
+  show: vi.fn(async () => {}),
+  end: vi.fn(async () => {}),
+  open: vi.fn(),
+  fetch: vi.fn(),
+  context: vi.fn(),
+  read: vi.fn(),
+  notify: () => {},
+  actions: new Array<Action>(),
+}));
+vi.mock("react-native", () => ({
+  Platform: { OS: "ios" },
+  AppState: { currentState: "background" },
+}));
+vi.mock("react-native-webrtc", () => ({ RTCAudioSession: {} }));
+vi.mock("expo-notifications", () => ({}));
+vi.mock("./voiceModule.native", () => ({
+  voice: {
+    show: phone.show,
+    end: phone.end,
+    addListener: (_: string, notify: () => void) => {
+      phone.notify = notify;
+    },
+    drain: async () => phone.actions.splice(0),
+  },
+}));
+vi.mock("./media", () => ({
+  readVoiceMode: () => "private",
+  openVoiceMedia: phone.open,
+}));
+vi.mock("../platform/config", () => ({ appConfig: { nostrRelays: {} } }));
+vi.mock("../platform/deviceStorage.native", () => ({
+  deviceKv: { getItem: () => null },
+}));
+vi.mock("../platform/secretStore.native", () => ({
+  deviceSecretStore: { read: phone.read },
+}));
+vi.mock("../push/notificationContextFile.native", () => ({
+  readNotificationContext: phone.context,
+}));
+vi.mock("@linky-fit/linkstr", async (original) => ({
+  ...(await original<typeof import("@linky-fit/linkstr")>()),
+  runLinkstr: phone.fetch,
+}));
+
+const { listenToCalls, wakeCall } = await import("./system.native");
+const me = makeIdentity();
+const caller = makeIdentity();
+const wrapId = "a".repeat(64);
+const context = {
+  recipientPubkey: me.pubkey,
+  contactNames: { [caller.pubkey]: "Robin" },
+  blockedPubkeys: [],
+  readRelays: [],
+};
+phone.read.mockResolvedValue(encodeNsec(me.secretKey));
+phone.context.mockResolvedValue(context);
+listenToCalls();
+
+function invitation(id: string) {
+  const signal = {
+    type: "invite",
+    callId: VoiceCallId.make(id),
+    expiresAt: nowSeconds() + 30,
+  } as const;
+  return {
+    _tag: "AppMessageReceived",
+    from: caller.pubkey,
+    ...voiceSignals.draft(me.pubkey, signal),
+  };
+}
+
+describe("native calls before the app mounts", () => {
+  it("ends blocked and mismatched wakes without showing a caller or opening the microphone", async () => {
+    const id = crypto.randomUUID();
+    phone.fetch.mockResolvedValueOnce(invitation(id));
+    phone.context.mockResolvedValueOnce({
+      ...context,
+      blockedPubkeys: [caller.pubkey],
+    });
+    await wakeCall(id, wrapId);
+    phone.fetch.mockResolvedValueOnce(invitation(crypto.randomUUID()));
+    await wakeCall(id, wrapId);
+    expect(phone.end).toHaveBeenCalledWith(id);
+    expect(phone.show).not.toHaveBeenCalled();
+    expect(phone.open).not.toHaveBeenCalled();
+  });
+
+  it("waits for the authenticated invitation before honoring a queued answer and ignores late controls", async () => {
+    const id = crypto.randomUUID();
+    const close = vi.fn();
+    phone.open.mockResolvedValue({ close });
+    phone.fetch.mockResolvedValue(invitation(id));
+    phone.actions.push(
+      { kind: "wake", id, wrapId },
+      { kind: "answer", id, wrapId },
+      { kind: "mute", id, wrapId },
+    );
+    phone.notify();
+    expect(phone.open).not.toHaveBeenCalled();
+    await vi.waitFor(() =>
+      expect(phone.show).toHaveBeenCalledWith(
+        id,
+        "Robin",
+        "connecting",
+        true,
+        false,
+      ),
+    );
+    expect(phone.open).toHaveBeenCalledTimes(1);
+    phone.actions.push({ kind: "end", id: crypto.randomUUID(), wrapId });
+    phone.notify();
+    await Promise.resolve();
+    expect(close).not.toHaveBeenCalled();
+    phone.actions.push({ kind: "end", id, wrapId });
+    phone.notify();
+    await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    phone.show.mockClear();
+    await wakeCall(id, wrapId);
+    expect(phone.show).not.toHaveBeenCalled();
+  });
+});

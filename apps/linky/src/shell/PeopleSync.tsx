@@ -1,3 +1,4 @@
+import { useCalling } from "../calls/system";
 import { diagnosticsEnabled } from "@linky-fit/linky-core/diagnostics/diagnosticsLog";
 import {
   linkstrConfigAtom,
@@ -72,7 +73,7 @@ function ProfileSync({ enabled }: { readonly enabled: boolean }) {
  * The signed-in identity's Nostr runtime with the people watchers: the
  * profiles of every contact and the own one, the mute list, the messaging
  * engine and the listings documents. They run once the account is hydrated and its identity settled,
- * while the device is online and the app in the foreground.
+ * while the device is online and the app in the foreground or in a native call.
  */
 export function PeopleSync() {
   const { kv, config } = useAtomValue(platformAtom);
@@ -85,7 +86,7 @@ export function PeopleSync() {
   const inspecting = useInspectorPrefs().emitting || diagnosticsEnabled();
   const hydrated = useAccountHydrated();
   const identityToAdopt = useSyncedNostrIdentityToAdopt(nsec ?? "");
-  const network = useNetworkReady();
+  const network = useNetworkReady(useCalling());
   const enabled =
     Boolean(nsec) && hydrated && identityToAdopt === null && network.ready;
 

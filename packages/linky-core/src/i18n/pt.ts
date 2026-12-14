@@ -2,6 +2,8 @@ import type { cs } from "./cs";
 
 // Brazilian Portuguese.
 export const pt = {
+  callMissed: "Chamada perdida",
+  callAudio: "Saída de áudio",
   voiceCall: "Chamada de voz",
   callStart: "Ligar",
   callForeground:

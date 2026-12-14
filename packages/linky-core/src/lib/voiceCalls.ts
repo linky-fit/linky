@@ -23,13 +23,13 @@ export type CallFailure =
   | "callNoAnswer"
   | "callMicrophoneDenied";
 export interface CallView {
+  callId: VoiceCallId;
+  incoming: boolean;
   peer: Pubkey;
   phase: CallPhase;
   muted: boolean;
 }
 interface Call extends CallView {
-  callId: VoiceCallId;
-  incoming: boolean;
   device: string | null;
   media: VoiceMedia | null;
   receivedDescription: boolean;
@@ -39,6 +39,7 @@ interface VoicePorts {
   send: (peer: Pubkey, signal: VoiceSignal) => Promise<boolean>;
   changed: (view: CallView | null) => void;
   ended: (reason: CallFailure) => void;
+  missed?: () => void;
 }
 
 const trace = (call: Call, action: string) =>
@@ -65,8 +66,8 @@ export function createVoiceCalls(ports: VoicePorts) {
   function show(call: Call, phase: CallPhase) {
     call.phase = phase;
     trace(call, phase);
-    const { peer, muted } = call;
-    ports.changed({ peer, phase, muted });
+    const { peer, muted, callId, incoming } = call;
+    ports.changed({ peer, phase, muted, callId, incoming });
   }
   function send(call: Call, signal: VoiceSignal) {
     trace(call, "send " + signal.type);
@@ -102,11 +103,10 @@ export function createVoiceCalls(ports: VoicePorts) {
   function deadline(call: Call, seconds: number) {
     clearTimeout(timer);
     timer = setTimeout(() => {
-      if (
-        call.phase === "incoming" ||
-        (call.incoming && call.phase === "microphone")
-      )
+      if (call.phase === "incoming") {
+        ports.missed?.();
         finish(call);
+      } else if (call.incoming && call.phase === "microphone") finish(call);
       else
         finish(
           call,

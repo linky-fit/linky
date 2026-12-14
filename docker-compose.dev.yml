@@ -1,6 +1,23 @@
 # Local dev services for `bun run dev` (see apps/linky/.env.development).
 # Run attached in a separate terminal with `bun run dev:services`.
 services:
+  coturn:
+    image: docker.io/coturn/coturn:4.19.2@sha256:ccdbc51e6f072130b0fc9eebda21f8d026d0a25581746c52557e887818011a3f
+    ports:
+      - "127.0.0.1:${LINKY_E2E_TURN_PORT:-3478}:3478/udp"
+      - "127.0.0.1:${LINKY_E2E_TURN_PORT:-3478}:3478/tcp"
+    # Both local peers allocate on the same relay. No public media ports.
+    command:
+      - -n
+      - --realm=localhost
+      - --use-auth-secret
+      - --static-auth-secret=linky-local-development-only
+      - --no-tls
+      - --no-multicast-peers
+      - --no-tcp-relay
+      - --total-quota=64
+      - --log-file=stdout
+
   nostr-relay:
     image: docker.io/scsibug/nostr-rs-relay:0.10.0
     # The image is published amd64-only; declare it so arm64 hosts run it under

@@ -1,4 +1,7 @@
-import { identityFromNsec } from "@linky-fit/linkstr";
+import { sleep } from "@linky-fit/linky-core/utils/time";
+import { voice } from "../calls/voiceModule.native";
+import { readNotificationContext } from "./notificationContextFile.native";
+import { identityFromNsec, parsePubkey, voiceWake } from "@linky-fit/linkstr";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
 import { NonBlankString } from "@linky-fit/linky-core/utils/schema";
@@ -85,6 +88,40 @@ const fetchExpoPushToken = async (): Promise<
   }
 };
 
+let wakeDigests = new Map<string, string>();
+async function callRegistration(nsec: string, dataOnly: boolean) {
+  const voipToken = await voice.token();
+  if (!dataOnly && !voipToken) return;
+  const context = await readNotificationContext();
+  const identity = identityFromNsec(nsec);
+  if (!context || identity?.pubkey !== context.recipientPubkey) return;
+  const next = new Map<string, string>();
+  let computed = 0;
+  for (const key of Object.keys(context.contactNames)) {
+    const peer = parsePubkey(key);
+    if (
+      !peer ||
+      peer === identity.pubkey ||
+      context.blockedPubkeys.includes(peer)
+    )
+      continue;
+    try {
+      const pair = identity.pubkey + peer;
+      let digest = wakeDigests.get(pair);
+      if (!digest) {
+        digest = voiceWake(identity.secretKey, peer, identity.pubkey).digest;
+        if (++computed % 8 === 0) await sleep(0);
+      }
+      next.set(pair, digest);
+    } catch {
+      continue;
+    }
+    if (next.size === 800) break;
+  }
+  wakeDigests = next;
+  return { voipToken, digests: [...next.values()] };
+}
+
 const subscribe = async (
   currentNsec: string,
 ): Promise<PushRegistrationResult> => {
@@ -94,6 +131,10 @@ const subscribe = async (
   const fetched = await fetchExpoPushToken();
   if ("error" in fetched) return { success: false, error: fetched.error };
   const { token } = fetched;
+  const dataOnly = await showsPushesItself();
+  const calls = await callRegistration(currentNsec, dataOnly).catch(
+    () => undefined,
+  );
 
   const { proof } = await pushServer.proveOwnership(
     pushServerUrl,
@@ -109,7 +150,8 @@ const subscribe = async (
       device: {
         platform: "expo",
         token,
-        ...((await showsPushesItself()) ? { dataOnly: true } : {}),
+        ...(dataOnly ? { dataOnly } : {}),
+        calls,
       },
       recipientPubkeys: [pubkey],
       proofs: [proof],

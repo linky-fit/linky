@@ -1,9 +1,11 @@
+import { wakeCall } from "../calls/system.native";
 import {
   identityFromNsec,
   Pubkey,
   RelayUrl,
   runLinkstr,
   WrapId,
+  VoiceCallId,
   WrapInbox,
 } from "@linky-fit/linkstr";
 import { getNewActivityCopyForLanguage } from "@linky-fit/linky-core/lib/cashuNotificationCopy";
@@ -38,6 +40,16 @@ const InboxPush = Schema.Struct({
   outerEventId: WrapId,
   recipientPubkey: Pubkey,
 });
+const decodeWake = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      type: Schema.Literal("voice_call"),
+      callId: VoiceCallId,
+      wrapId: WrapId,
+      expiresAt: Schema.Int,
+    }),
+  ),
+);
 const isInboxPush = Schema.is(InboxPush);
 const isRelayUrl = Schema.is(RelayUrl);
 
@@ -181,6 +193,15 @@ export const startPushedNotificationTask = (): void => {
   TaskManager.defineTask<Notifications.NotificationTaskPayload>(
     PUSHED_NOTIFICATION_TASK,
     async ({ data }) => {
+      if (!("actionIdentifier" in data)) {
+        const wake = decodeWake(data.data.dataString);
+        if (wake._tag === "Some") {
+          await wakeCall(wake.value.callId, wake.value.wrapId).catch(
+            () => undefined,
+          );
+          return;
+        }
+      }
       await showPushedNotification(data).catch(() => undefined);
     },
   );

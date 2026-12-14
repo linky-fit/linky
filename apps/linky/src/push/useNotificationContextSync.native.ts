@@ -29,6 +29,7 @@ export const useNotificationContextSync = (): void => {
     const context = {
       recipientPubkey,
       readRelays: [...new Set([...(dmRelays ?? []), ...relays])],
+      dmRelays,
       language: lang,
       operatorPubkey,
       contactNames: contactNamesOf(contacts),

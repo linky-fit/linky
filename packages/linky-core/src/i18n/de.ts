@@ -1,6 +1,8 @@
 import type { cs } from "./cs";
 
 export const de = {
+  callMissed: "Verpasster Anruf",
+  callAudio: "Audioausgabe",
   voiceCall: "Sprachanruf",
   callStart: "Anrufen",
   callForeground: "Lasst Linky während des Anrufs auf beiden Geräten geöffnet.",

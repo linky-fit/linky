@@ -1,6 +1,8 @@
 import type { cs } from "./cs";
 
 export const sk = {
+  callMissed: "Zmeškaný hovor",
+  callAudio: "Zvukový výstup",
   voiceCall: "Hlasový hovor",
   callStart: "Volať",
   callForeground: "Počas hovoru nechajte Linky otvorené na oboch zariadeniach.",
