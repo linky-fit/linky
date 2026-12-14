@@ -11,7 +11,7 @@ export function NewGroupButton() {
   if (!useAtomValue(showNewGroupConversationAtom)) return null;
   return (
     <IconButton
-      icon="MessageCirclePlus"
+      icon="Users"
       size="sm"
       variant="ghost"
       accessibilityLabel={t("newGroupConversation")}
