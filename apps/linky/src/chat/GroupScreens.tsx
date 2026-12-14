@@ -14,6 +14,7 @@ import {
   useGroupComposer,
   useGroupConversations,
 } from "@linky-fit/linky-core/react/messages/useGroupConversations";
+import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import {
   formatChatDayLabel,
@@ -310,6 +311,10 @@ function Conversation({
   );
   const { t, lang } = useTranslation();
   const { push } = useNavigate();
+  const {
+    effectiveProfileName: profileName,
+    effectiveProfilePicture: profilePicture,
+  } = useEffectiveProfile();
   const [open, setOpen] = useState(false);
   const openChat = (person: Participant) => {
     if (person.blocked || person.chatId === null) return;
@@ -590,12 +595,13 @@ function Conversation({
             {t("groupAudience")}
           </Text>
           <ListRow
-            title={t("nearbyYou")}
-            description={
-              <Text variant="caption" userSelect="text">
-                {encodeNpub(me)}
-              </Text>
+            leading={
+              <Avatar
+                name={profileName ?? t("nearbyYou")}
+                uri={profilePicture ?? undefined}
+              />
             }
+            title={t("nearbyYou")}
           />
           {people.map((person) => (
             <ListRow
@@ -608,16 +614,11 @@ function Conversation({
               leading={<Avatar name={person.name} uri={person.uri} />}
               title={person.name}
               description={
-                <Stack gap="$xs">
-                  {!person.saved ? (
-                    <Text variant="caption" color="$warningText">
-                      {t(person.blocked ? "blocked" : "contactsSearchNotSaved")}
-                    </Text>
-                  ) : null}
-                  <Text variant="caption" color="$colorMuted" userSelect="text">
-                    {person.npub}
+                person.saved ? undefined : (
+                  <Text variant="caption" color="$warningText">
+                    {t(person.blocked ? "blocked" : "contactsSearchNotSaved")}
                   </Text>
-                </Stack>
+                )
               }
             />
           ))}
@@ -784,14 +785,37 @@ function GroupRename({
   onRename: (name: string) => Promise<boolean>;
 }) {
   const { t } = useTranslation();
-  const [draft, setDraft] = useState(name);
+  const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  if (draft === null)
+    return (
+      <Row gap="$sm" alignItems="center" justifyContent="space-between">
+        <Text
+          variant="title"
+          flexShrink={1}
+          numberOfLines={2}
+          color={name ? "$colorStrong" : "$colorMuted"}
+        >
+          {name || placeholder}
+        </Text>
+        {disabled ? null : (
+          <IconButton
+            icon="Pencil"
+            size="sm"
+            variant="ghost"
+            accessibilityLabel={t("groupRename")}
+            testID="group-rename-edit"
+            onPress={() => setDraft(name)}
+          />
+        )}
+      </Row>
+    );
   const next = draft.trim();
   const invalid = isGroupPayment(next);
   const save = async () => {
     setBusy(true);
     try {
-      await onRename(next);
+      if (await onRename(next)) setDraft(null);
     } finally {
       setBusy(false);
     }
@@ -806,17 +830,30 @@ function GroupRename({
         onChangeText={setDraft}
         error={invalid ? t("groupToken") : undefined}
         maxLength={80}
-        disabled={disabled || busy}
+        autoFocus
+        disabled={busy}
       />
-      <Button
-        testID="group-rename"
-        size="sm"
-        disabled={disabled || busy || invalid || !next || next === name}
-        loading={busy}
-        onPress={() => void save()}
-      >
-        {t("groupRename")}
-      </Button>
+      <Row gap="$sm">
+        <Button
+          flex={1}
+          size="sm"
+          variant="secondary"
+          disabled={busy}
+          onPress={() => setDraft(null)}
+        >
+          {t("cancel")}
+        </Button>
+        <Button
+          flex={1}
+          testID="group-rename"
+          size="sm"
+          disabled={busy || invalid || !next || next === name}
+          loading={busy}
+          onPress={() => void save()}
+        >
+          {t("groupRename")}
+        </Button>
+      </Row>
     </Stack>
   );
 }

@@ -278,6 +278,13 @@ it("renames the group for everyone from the participant list", async () => {
   openGroup(registry);
   const container = await render(<GroupConversationScreen />, registry);
   await press(byTestId(container, "group-participants"));
+  expect(document.body.querySelector('[data-testid="group-name"]')).toBeNull();
+  expect(document.body.textContent).not.toContain(ben.npub);
+  await press(
+    document.body.querySelector<HTMLElement>(
+      '[data-testid="group-rename-edit"]',
+    ),
+  );
   const field = document.body.querySelector<HTMLInputElement>(
     '[data-testid="group-name"] input, input[data-testid="group-name"]',
   );
