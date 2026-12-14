@@ -34,6 +34,7 @@ const group = groupConversations(
     members: JSON.stringify([me, ben, carla]),
     sentAtSec: 100 + i,
     text: "Hello",
+    image: null,
     rumorId: String(i).repeat(64),
     subject: null,
     action: null,
