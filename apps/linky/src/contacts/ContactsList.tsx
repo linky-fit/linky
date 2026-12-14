@@ -478,7 +478,7 @@ function ContactsListBody({
   const openNewContactPage = useOpenNewContactPage(
     useContactsNavigate(CONTACTS_ROUTE),
   );
-  const items = useMemo(() => {
+  const items = useMemo((): readonly ListItem[] => {
     const contactItem = (contact: ContactRowLike): ConversationItem => ({
       kind: "contact",
       key: contact.id ?? "",
@@ -527,7 +527,13 @@ function ContactsListBody({
       t("conversations"),
     );
     add(sections.others.map(contactItem), t("otherContacts"));
-    return [...pinned.sort(newestFirst), ...list];
+    if (pinned.length === 0) return list;
+    const title = t("pinnedConversations");
+    return [
+      { kind: "section", key: `section-${title}`, title },
+      ...pinned.sort(newestFirst),
+      ...list,
+    ];
   }, [groupRows, lastMessages, pinnedKeys, rowProps, sections, t, unreadAt]);
   useDiagnosticsState("ui.contactsList", {
     rows: items.length,

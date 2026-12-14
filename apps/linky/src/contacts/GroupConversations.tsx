@@ -1,4 +1,3 @@
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { formatContactMessageTimestamp } from "@linky-fit/linky-core/utils/formatting";
 import { ContactRow, Stack, SwipeRow, Text } from "@linky-fit/ui";
 import { memo } from "react";
@@ -14,7 +13,6 @@ export const GroupConversationRow = memo(function GroupConversationRow({
   readonly entry: GroupRowEntry;
   readonly pinned: boolean;
 }) {
-  const { t } = useTranslation();
   const { push } = useNavigate();
   const swipeRight = usePinAction(entry.peers, pinned);
   return (
@@ -26,8 +24,6 @@ export const GroupConversationRow = memo(function GroupConversationRow({
         <ContactRow
           name={entry.title}
           avatarPeople={entry.people}
-          pinned={pinned}
-          pinnedLabel={t("conversationPinned")}
           preview={
             <Text variant="caption" color="$colorMuted" numberOfLines={1}>
               {entry.preview}

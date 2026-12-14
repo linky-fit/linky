@@ -239,10 +239,6 @@ export interface ContactRowProps {
   avatarIcon?: IconName | undefined;
   /** A group conversation's peers, shown as a `GroupAvatar` instead of the one avatar. */
   avatarPeople?: readonly Pick<AvatarProps, "name" | "uri">[] | undefined;
-  /** Marks a row the user pinned to the top. */
-  pinned?: boolean | undefined;
-  /** Accessible label of the pin mark. */
-  pinnedLabel?: string | undefined;
   /** The contact's own short status, muted after the name. */
   status?: string | undefined;
   preview?: ReactNode;
@@ -261,8 +257,6 @@ export function ContactRow({
   avatarUri,
   avatarIcon,
   avatarPeople,
-  pinned,
-  pinnedLabel,
   status,
   preview,
   time,
@@ -300,11 +294,6 @@ export function ContactRow({
             {name}
           </Text>
           {badge ? <Pill label={badge} tone="warning" size="sm" /> : null}
-          {pinned ? (
-            <View role="img" aria-label={pinnedLabel}>
-              <Icon name="Pin" size="sm" color="$colorMuted" />
-            </View>
-          ) : null}
           {status ? (
             <Text
               variant="caption"

@@ -242,7 +242,7 @@ describe("ContactsList", () => {
     ]);
   });
 
-  it("lists group conversations among the direct ones by their newest message, pinned ones first", async () => {
+  it("lists group conversations among the direct ones by their newest message, pinned ones in their own section first", async () => {
     const bob = makeIdentity().pubkey;
     const alice = contact("Alice", { npub: encodeNpub(makeIdentity().pubkey) });
     const bobContact = contact("Bob", { npub: encodeNpub(bob) });
@@ -276,10 +276,20 @@ describe("ContactsList", () => {
       (element) =>
         element.getAttribute("aria-label") ?? element.textContent ?? "",
     ).filter((label) =>
-      ["Alice", "Bob", "Carol", "Ride", "Book club"].includes(label),
+      [
+        "Pinned",
+        "Conversations",
+        "Alice",
+        "Bob",
+        "Carol",
+        "Ride",
+        "Book club",
+      ].includes(label),
     );
     expect([...new Set(order)]).toEqual([
+      "Pinned",
       "Bob",
+      "Conversations",
       "Alice",
       "Ride",
       "Book club",

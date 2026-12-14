@@ -64,7 +64,6 @@ import {
   messageLayout,
   parseInlineEntities,
 } from "@linky-fit/linky-core/lib/chatMessageViewModels";
-import { ConversationPinButton } from "./ConversationPinButton";
 import { useCopyText } from "../contacts/clipboard";
 import { useComposerText } from "./useComposerText";
 import { useLocalReadCursor } from "./localReadCursor";
@@ -557,9 +556,6 @@ function Conversation({
         route={route}
         fill
         ownsKeyboard
-        trailing={
-          latest ? <ConversationPinButton peers={group.recipients} /> : null
-        }
         content={
           <Pressable
             testID="group-participants"

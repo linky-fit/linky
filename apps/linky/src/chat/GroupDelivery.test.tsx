@@ -6,10 +6,6 @@ import {
   type Pubkey,
 } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
-import {
-  pinnedConversationKeysAtom,
-  pinnedConversationPeers,
-} from "@linky-fit/linky-core/react/contacts/usePinnedConversations";
 import { groupId } from "@linky-fit/linky-core/lib/groupConversations";
 import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";
 import {
@@ -107,21 +103,6 @@ const rename = async () => {
   );
   await press(element("group-rename"));
 };
-
-it("pins and unpins the group from the header without a swipe", async () => {
-  const { registry } = await open();
-  const pin = () => element("conversation-pin");
-  const isPinned = () =>
-    registry
-      .get(pinnedConversationKeysAtom)
-      .has(pinnedConversationPeers([ben, carla]));
-  expect(pin()?.getAttribute("aria-label")).toBe("Pin");
-  await press(pin());
-  expect(isPinned()).toBe(true);
-  expect(pin()?.getAttribute("aria-label")).toBe("Unpin");
-  await press(pin());
-  expect(isPinned()).toBe(false);
-});
 
 it("registers an unsaved participant before opening their first direct conversation", async () => {
   const { registry, salt } = await open();
