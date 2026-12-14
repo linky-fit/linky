@@ -243,6 +243,11 @@ export class PushStorage {
     this.ensureSubscriptionsInstallationIdColumn();
     this.ensureNativeSubscriptionsAllowExpo();
     this.ensureNativeSubscriptionsDataOnlyColumn();
+    this.db.run(`CREATE TABLE IF NOT EXISTS call_devices (
+      digest TEXT NOT NULL, subscription_id INTEGER NOT NULL, pubkey TEXT NOT NULL, voip_token TEXT,
+      PRIMARY KEY (digest, subscription_id),
+      FOREIGN KEY (subscription_id,pubkey) REFERENCES native_subscription_pubkeys(subscription_id,pubkey) ON DELETE CASCADE
+    )`);
     this.db.exec(`
       CREATE UNIQUE INDEX IF NOT EXISTS idx_subscriptions_installation_id
       ON subscriptions (installation_id)
@@ -404,13 +409,37 @@ export class PushStorage {
 
   registerNativeSubscription(params: RegisterNativeSubscriptionParams): void {
     const { device } = params;
-    this.transaction(() =>
-      this.registerAssociations(NATIVE_TABLES, params, [
+    this.transaction(() => {
+      const id = this.registerAssociations(NATIVE_TABLES, params, [
         device.token,
         device.platform,
         device.dataOnly ? 1 : 0,
-      ]),
-    );
+      ]);
+      if (!device.calls || params.recipientPubkeys.length !== 1) return;
+      const add = this.db.query(
+        "INSERT OR IGNORE INTO call_devices VALUES (?,?,?,?)",
+      );
+      for (const digest of device.calls.digests)
+        add.run(
+          digest,
+          id,
+          params.recipientPubkeys[0]!,
+          device.calls.voipToken,
+        );
+    });
+  }
+
+  forgetVoipToken(token: string) {
+    this.db.query("DELETE FROM call_devices WHERE voip_token=?").run(token);
+  }
+
+  callDevices(digest: string) {
+    return this.db
+      .query<
+        { token: string; voipToken: string | null },
+        [string]
+      >("SELECT token, voip_token AS voipToken FROM call_devices JOIN native_subscriptions ON id=subscription_id WHERE digest=? LIMIT 20")
+      .all(digest);
   }
 
   unregisterSubscriptionPubkeys(
@@ -619,7 +648,7 @@ export class PushStorage {
     tables: SubscriptionTables,
     params: SubscriptionAssociationParams,
     columnValues: SQLQueryBindings[],
-  ): void {
+  ): number {
     if (params.recipientPubkeys.length > params.maxPubkeysPerSubscription) {
       throw new StorageLimitError(
         `Subscriptions may track at most ${params.maxPubkeysPerSubscription} pubkeys`,
@@ -685,6 +714,7 @@ export class PushStorage {
         )
         .run(subscriptionId, pubkey, params.nowMs);
     }
+    return subscriptionId;
   }
 
   private unregisterAssociations(
@@ -719,7 +749,7 @@ export class PushStorage {
     return { removedPubkeys, removedSubscription };
   }
 
-  private consumeChallenges(nonces: string[], nowMs: number): void {
+  consumeChallenges(nonces: string[], nowMs: number): void {
     for (const nonce of nonces) {
       const result = this.db
         .query(

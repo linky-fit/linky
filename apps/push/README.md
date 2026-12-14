@@ -43,3 +43,73 @@ docker run --rm -p 8787:8787 --env-file apps/push/.env.production \
 ## Image and deploy
 
 `.github/workflows/release-push.yml`, run by hand on `main`, releases the push service in three steps: it requires `CI` to have passed on the commit, then the `ghcr.io/linky-fit/linky-push` image tagged `:latest` and `sha-...`, then the deploy. The deploy pulls and restarts only the `push` compose service on `push.linky.fit` over SSH and checks that the pulled image and `/` both report the commit it just built and that `/health` answers. The production compose service uses `ghcr.io/linky-fit/linky-push:latest`; keep that package public so the server can pull without registry credentials.
+
+## TURN credentials
+
+Without `PUSH_TURN_SECRET`, `POST /turn` returns 503 (`turn_unavailable`).
+Obtain a fresh `subscribe` challenge from `POST /auth/challenge`, sign it
+with [makePushOwnershipProof](../../packages/linkstr/docs/http-auth.md),
+then send `{ pubkey, proofs: [{ pubkey, event }] }`
+to `POST /turn`. The service verifies and consumes the challenge without
+creating a subscription. It limits requests per client IP and per verified
+pubkey using the auth rate settings. The uncached response contains a
+`username` (expiry in Unix seconds and a random UUID separated by a colon)
+and `credential` (base64 HMAC-SHA1 of that username), valid for one hour.
+
+### Configure coturn
+
+1. Point `turn.linky.fit` directly at the coturn host, bypassing HTTP proxies.
+   Keep both hosts' clocks synchronized. Behind NAT, set
+   `external-ip=PUBLIC/PRIVATE` and preserve port numbers when forwarding.
+2. Allow 3478/UDP and 3478/TCP for TURN, 5349/TCP for TURN over TLS and
+   49152–65535/UDP both ways for relay traffic. Match the relay range to
+   coturn's `min-port` and `max-port`. Set `realm=turn.linky.fit`, `cert` and
+   `pkey` in [turnserver.conf](https://github.com/coturn/coturn/blob/master/examples/etc/turnserver.conf).
+   Use a trusted full certificate chain and automate renewal.
+3. Enable `use-auth-secret` and generate a random secret with
+   `openssl rand -hex 32`. Put the same value in coturn's `static-auth-secret`
+   and push's `PUSH_TURN_SECRET`. Keep it out of clients, logs and git.
+   Restart both services after rotation.
+4. Deny loopback, private, link-local, metadata and multicast destinations
+   for IPv4 and IPv6 with coturn peer rules and the host firewall. Allow
+   public relay-to-relay traffic. Set allocation and bandwidth limits
+   (`user-quota`, `total-quota`, `bps-capacity`) and monitor usage.
+
+## Native call wakes
+
+Android uses the existing Expo delivery path with high-priority, data-only
+pushes and zero TTL. For iOS configure an APNs signing key for the app's team.
+Set `PUSH_APNS_KEY` to the .p8 contents (literal `\n` is accepted),
+`PUSH_APNS_KEY_ID` and `PUSH_APNS_TEAM_ID`. Allow outbound HTTP/2 on TCP 443
+to Apple. `PUSH_APNS_BUNDLE_ID` defaults to `fit.linky.app`. The service
+appends `.voip` for PushKit. A separate development instance can use
+`fit.linky.expo.dev` with `PUSH_APNS_SANDBOX=1`. Never ship the signing key
+in the app. Without this configuration iOS foreground calls can still work.
+
+A signed single-owner Expo `/native/subscribe` can include `device.calls`
+with up to 800 `digests` (SHA-256 of each wake key's bytes) and the iOS
+`voipToken` (null for Android with `dataOnly: true`). Replacing the
+subscription clears the previous set and unsubscribing removes it.
+
+`POST /call` takes `{ key, callId, wrapId, expiresAt }`. The directional
+bearer key and invitation gift wrap id are each 32 bytes in lowercase hex.
+Use a UUID v4 and an expiry in Unix seconds within the next minute. Only
+a key matching a registered digest can wake a device. A valid request
+returns 202 even when no device matches. The service deduplicates by digest
+and call id and rate limits requests. Keep keys and device tokens out of logs.
+
+## Roll out call support
+
+1. Keep the existing SQLite volume and push settings. The service adds the
+   `call_devices` table on startup. Existing subscriptions need no changes.
+   TURN and APNs can be enabled independently. Check `PUSH_CORS_ORIGIN`
+   and `PUSH_TRUSTED_PROXY_IPS` before releasing.
+2. Run the [push release](#image-and-deploy) after CI passes on `main`.
+   Check the commit at `/` and health at `/health`. With TURN enabled,
+   verify a signed request returns 200 and replaying it returns 401.
+   Use fresh credentials to test relay allocations from two networks over
+   UDP, TCP and TLS.
+3. With test devices registered, verify background ringing on Android and
+   iOS, then repeat the same call id and confirm only one wake arrives.
+   Remove the digest and verify a new call no longer rings. Check delivery
+   on the devices because 202 alone does not confirm delivery.

@@ -251,7 +251,32 @@ function readNativePushSubscription(
       "device.dataOnly must be a boolean",
     );
   }
-  return { platform, token, dataOnly: value.dataOnly === true };
+  const device = {
+    platform,
+    token,
+    dataOnly: value.dataOnly === true,
+  } satisfies NativePushSubscriptionData;
+  if (value.calls === undefined) return device;
+  const calls = value.calls;
+  if (
+    platform !== "expo" ||
+    !isRecord(calls) ||
+    !Array.isArray(calls.digests) ||
+    calls.digests.length > 800 ||
+    !calls.digests.every(isHash) ||
+    !(calls.voipToken === null
+      ? device.dataOnly
+      : typeof calls.voipToken === "string" &&
+        /^[0-9a-f]{32,512}$/.test(calls.voipToken))
+  )
+    throw new RequestError(400, "invalid_request", "Invalid call registration");
+  return {
+    ...device,
+    calls: {
+      digests: calls.digests,
+      voipToken: typeof calls.voipToken === "string" ? calls.voipToken : null,
+    },
+  };
 }
 
 function readOwnershipProofs(value: unknown): OwnershipProofInput[] {
@@ -410,13 +435,20 @@ function readNotifyAtSecs(value: unknown): number[] {
   return [...out].sort((a, b) => a - b);
 }
 
+export function readSingleOwner(value: unknown) {
+  const body = readRequestBody(value);
+  return {
+    recipientPubkeys: [readPubkey(body.pubkey)],
+    proofs: readOwnershipProofs(body.proofs),
+  };
+}
+
 /** `{ pubkey, notifyAtSecs, proofs }`: the whole reminder set of one pubkey. */
 export function readRemindersRequest(value: unknown): RemindersRequestBody {
   const body = readRequestBody(value);
   return {
-    recipientPubkeys: [readPubkey(body.pubkey)],
+    ...readSingleOwner(body),
     notifyAtSecs: readNotifyAtSecs(body.notifyAtSecs),
-    proofs: readOwnershipProofs(body.proofs),
   };
 }
 
@@ -435,5 +467,29 @@ export function readNativeUnsubscribeRequest(
   return {
     ...readOwnershipRequest(body),
     token: readStringWithMaxLength(body.token, "token", 4096),
+  };
+}
+
+const isHash = (value: unknown): value is string =>
+  typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+
+export function readCall(value: RequestBody, now: number) {
+  const { key, callId, wrapId, expiresAt } = value;
+  if (
+    !isHash(key) ||
+    !isHash(wrapId) ||
+    typeof callId !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
+      callId,
+    ) ||
+    typeof expiresAt !== "number" ||
+    !Number.isSafeInteger(expiresAt) ||
+    expiresAt <= now ||
+    expiresAt > now + 60
+  )
+    throw new RequestError(400, "invalid_request", "Invalid call wake");
+  return {
+    key,
+    data: { type: "voice_call" as const, callId, wrapId, expiresAt },
   };
 }

@@ -16,6 +16,14 @@ export interface PushServiceConfig {
   vapidPrivateKey: string;
   firebaseServiceAccountJson: string | null;
   expoAccessToken: string | null;
+  turnSecret: string | null;
+  apns?: {
+    team: string;
+    keyId: string;
+    key: string;
+    bundle: string;
+    sandbox: boolean;
+  };
   defaultRelays: string[];
   allowInsecureLocalhostRelays: boolean;
   corsOrigins: string[];
@@ -178,6 +186,18 @@ export function loadConfig(
       env,
       "PUSH_FIREBASE_SERVICE_ACCOUNT_JSON",
     ),
+    turnSecret: readOptionalEnvString(env, "PUSH_TURN_SECRET"),
+    ...(readOptionalEnvString(env, "PUSH_APNS_KEY")
+      ? {
+          apns: {
+            team: readEnvString(env, "PUSH_APNS_TEAM_ID"),
+            keyId: readEnvString(env, "PUSH_APNS_KEY_ID"),
+            key: readEnvString(env, "PUSH_APNS_KEY").replace(/\\n/g, "\n"),
+            bundle: readEnvString(env, "PUSH_APNS_BUNDLE_ID", "fit.linky.app"),
+            sandbox: env.PUSH_APNS_SANDBOX === "1",
+          },
+        }
+      : {}),
     expoAccessToken: readOptionalEnvString(env, "PUSH_EXPO_ACCESS_TOKEN"),
     defaultRelays: readRelayList(env),
     allowInsecureLocalhostRelays:

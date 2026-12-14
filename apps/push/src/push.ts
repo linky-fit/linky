@@ -387,7 +387,7 @@ function expoNotificationData(
       };
 }
 
-async function sendExpoPushMessage(
+export async function sendExpoPushMessage(
   message: object,
   accessToken: string | null,
 ): Promise<ExpoPushTicket> {

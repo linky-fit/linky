@@ -1,11 +1,15 @@
+import { deliverCall, ExpiredVoipToken } from "./calls";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import type { PushServiceConfig } from "./config";
 import {
   isRecord,
+  readCall,
   readNativeSubscribeRequest,
   readNativeUnsubscribeRequest,
   readProofAction,
   readPubkey,
   readRemindersRequest,
+  readSingleOwner,
   readSubscribeRequest,
   readUnsubscribeRequest,
   RequestError,
@@ -317,6 +321,70 @@ export function createHttpHandler({
           recipientPubkeys: body.recipientPubkeys,
           token: body.device.token,
         });
+      }
+
+      if (request.method === "POST" && url.pathname === "/call") {
+        rateLimiter.check(`call:${ip}`, 30, 60000, nowMs);
+        const { key, data } = readCall(
+          await readJsonBody(request),
+          Math.floor(nowMs / 1000),
+        );
+        const digest = createHash("sha256").update(key, "hex").digest("hex");
+        const devices = storage.callDevices(digest);
+        if (
+          devices.length &&
+          storage.recordSeenEvent("call:" + digest + data.callId, nowMs)
+        ) {
+          rateLimiter.check(`ring:${digest}`, 6, 60000, nowMs);
+          for (const device of devices)
+            void deliverCall(config, device, data).then(
+              () => storage.countDelivery("sent"),
+              (error: unknown) => {
+                if (error instanceof ExpiredVoipToken && device.voipToken)
+                  storage.forgetVoipToken(device.voipToken);
+                storage.countDelivery("failed");
+              },
+            );
+        }
+        return jsonResponse(config, request, 202, { ok: true });
+      }
+
+      if (request.method === "POST" && url.pathname === "/turn") {
+        if (!config.turnSecret)
+          return jsonResponse(config, request, 503, {
+            error: "turn_unavailable",
+          });
+        rateLimiter.check(
+          `turn:${ip}`,
+          config.authRateLimitMax,
+          config.authRateLimitWindowMs,
+          nowMs,
+        );
+        const { body, consumedChallengeNonces } =
+          await readVerifiedOwnershipRequest(
+            request,
+            readSingleOwner,
+            "subscribe",
+            ownershipVerifier,
+            nowMs,
+          );
+        rateLimiter.check(
+          `turn-key:${body.recipientPubkeys[0]}`,
+          config.authRateLimitMax,
+          config.authRateLimitWindowMs,
+          nowMs,
+        );
+        storage.consumeChallenges(consumedChallengeNonces, nowMs);
+        const username = `${Math.floor(nowMs / 1000) + 3600}:${randomUUID()}`;
+        const credential = createHmac("sha1", config.turnSecret)
+          .update(username)
+          .digest("base64");
+        const response = jsonResponse(config, request, 200, {
+          username,
+          credential,
+        });
+        response.headers.set("Cache-Control", "no-store");
+        return response;
       }
 
       if (request.method === "POST" && url.pathname === "/reminders") {
