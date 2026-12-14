@@ -275,6 +275,12 @@ it("joins only consecutive messages by the same participant within five minutes 
   const second = { from: "alice", sentAt: NOON + 1 };
   const third = { from: "alice", sentAt: NOON + 2 };
   const other = { from: "bob", sentAt: NOON + 3 };
+  const rename = { ...second, renamedTo: "Weekend" };
+  expect(messageLayout(null, first, rename).groupPosition).toBe("single");
+  expect(messageLayout(rename, third, null)).toMatchObject({
+    startsDay: false,
+    groupPosition: "single",
+  });
   expect(messageLayout(null, first, second).groupPosition).toBe("first");
   expect(messageLayout(first, second, third)).toMatchObject({
     groupPosition: "middle",

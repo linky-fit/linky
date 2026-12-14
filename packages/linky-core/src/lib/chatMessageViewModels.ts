@@ -528,10 +528,14 @@ const RUN_GAP_SEC = 5 * 60;
 
 type TimedMessage =
   | Pick<LocalNostrMessage, "direction" | "createdAtSec">
-  | { from: string; sentAt: number };
+  | { from: string; sentAt: number; renamedTo?: string | null };
 
 const sender = (message: TimedMessage) =>
-  "from" in message ? message.from : message.direction;
+  "from" in message
+    ? message.renamedTo
+      ? null
+      : message.from
+    : message.direction;
 const timestamp = (message: TimedMessage) =>
   "sentAt" in message ? message.sentAt : message.createdAtSec || 0;
 

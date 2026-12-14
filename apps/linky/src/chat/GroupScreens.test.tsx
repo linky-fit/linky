@@ -84,7 +84,8 @@ vi.mock("@linky-fit/linky-core/react/messages/useGroupConversations", () => ({
     nameOf: (pubkey: string) =>
       contacts.find((c) => c.pubkey === pubkey)?.name ?? "Unknown",
   }),
-  useGroupComposer: () => ({ draft: "Ready to send", send, rename }),
+  useGroupComposer: () => ({ draft: "Ready to send", send }),
+  useGroupRename: () => ({ rename }),
 }));
 
 it("offers a new group conversation only while the user turned them on", async () => {

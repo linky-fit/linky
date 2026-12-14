@@ -3,6 +3,8 @@ import {
   MAX_GROUP_RECIPIENTS,
   type Pubkey,
 } from "@linky-fit/linkstr";
+import { useAtomSet } from "@linky-fit/linkstr-react";
+import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";
 import {
   groupId,
   isGroupPayment,
@@ -12,6 +14,7 @@ import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useP
 import {
   type GroupConversation,
   useGroupComposer,
+  useGroupRename,
   useGroupConversations,
 } from "@linky-fit/linky-core/react/messages/useGroupConversations";
 import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
@@ -61,6 +64,7 @@ import {
   messageLayout,
   parseInlineEntities,
 } from "@linky-fit/linky-core/lib/chatMessageViewModels";
+import { ConversationPinButton } from "./ConversationPinButton";
 import { useCopyText } from "../contacts/clipboard";
 import { useComposerText } from "./useComposerText";
 import { useLocalReadCursor } from "./localReadCursor";
@@ -237,11 +241,16 @@ export function GroupConversationScreen() {
   const group = result.value;
   const participants = group.recipients.map((pubkey) => {
     const savedNpub = savedNpubOf(pubkey);
+    const npub = savedNpub ?? encodeNpub(pubkey);
     return {
       pubkey,
       name: nameOf(pubkey),
-      npub: savedNpub ?? encodeNpub(pubkey),
-      uri: contactPictureUrl(savedNpub, pictures) ?? undefined,
+      npub,
+      uri: blocked.has(pubkey)
+        ? undefined
+        : (contactPictureUrl(savedNpub, pictures) ??
+          pictures[npub] ??
+          undefined),
       saved: !!savedNpub,
       blocked: blocked.has(pubkey),
       chatId: chatIdOf(pubkey),
@@ -279,7 +288,7 @@ const problemCopy = {
 
 type GroupCommands = Pick<
   ReturnType<typeof useGroupComposer>,
-  "select" | "react" | "deleteMessage" | "rename"
+  "select" | "react" | "deleteMessage"
 >;
 
 function Conversation({
@@ -316,8 +325,14 @@ function Conversation({
     effectiveProfilePicture: profilePicture,
   } = useEffectiveProfile();
   const [open, setOpen] = useState(false);
+  const setUnknownNames = useAtomSet(unknownNamesAtom);
+  const rename = useGroupRename(group);
   const openChat = (person: Participant) => {
     if (person.blocked || person.chatId === null) return;
+    if (!person.saved)
+      setUnknownNames((names) =>
+        person.npub in names ? names : { ...names, [person.npub]: null },
+      );
     setOpen(false);
     push({ kind: "chat", id: person.chatId });
   };
@@ -358,6 +373,7 @@ function Conversation({
               label={formatChatDayLabel(message.sentAt * 1000, lang, t)}
             />
           ) : null}
+          {message === firstUnread ? <UnreadDivider /> : null}
           <Text
             testID="group-renamed"
             variant="caption"
@@ -541,6 +557,9 @@ function Conversation({
         route={route}
         fill
         ownsKeyboard
+        trailing={
+          latest ? <ConversationPinButton peers={group.recipients} /> : null
+        }
         content={
           <Pressable
             testID="group-participants"
@@ -581,15 +600,14 @@ function Conversation({
           title={t("groupParticipants")}
         >
           <GroupRename
+            delivery={rename}
+            nameOf={(key) =>
+              people.find((person) => person.pubkey === key)?.name ??
+              t("nearbyYou")
+            }
             name={group.subject ?? ""}
             placeholder={names}
             disabled={blocked}
-            onRename={async (name) =>
-              (await commands.current?.rename(
-                name,
-                t("groupRenamedMessage").replace("{name}", () => name),
-              )) ?? false
-            }
           />
           <Text variant="caption" color="$colorMuted">
             {t("groupAudience")}
@@ -601,7 +619,8 @@ function Conversation({
                 uri={profilePicture ?? undefined}
               />
             }
-            title={t("nearbyYou")}
+            title={profileName || t("nearbyYou")}
+            description={profileName ? t("nearbyYou") : undefined}
           />
           {people.map((person) => (
             <ListRow
@@ -655,7 +674,6 @@ function GroupComposer({
     cancel,
     react,
     deleteMessage,
-    rename,
     retryAction,
   } = useGroupComposer(group);
   const input = useRef<MessageInputHandle>(null);
@@ -670,7 +688,6 @@ function GroupComposer({
     },
     react,
     deleteMessage,
-    rename,
   }));
   const nameOf = (key: Pubkey) =>
     key === me
@@ -777,48 +794,66 @@ function GroupRename({
   name,
   placeholder,
   disabled,
-  onRename,
+  delivery,
+  nameOf,
 }: {
   name: string;
   placeholder: string;
   disabled: boolean;
-  onRename: (name: string) => Promise<boolean>;
+  delivery: ReturnType<typeof useGroupRename>;
+  nameOf: (key: Pubkey) => string;
 }) {
   const { t } = useTranslation();
-  const [draft, setDraft] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, error, retryName, rename, clearError } = delivery;
+  const [draft, setDraft] = useState<string | null>(retryName ?? null);
+  const problem = error ? (
+    <Text
+      role="alert"
+      testID="group-rename-error"
+      variant="caption"
+      color="$dangerText"
+    >
+      {t(problemCopy[error.problem]).replace("{names}", () =>
+        error.failed.map(nameOf).join(", "),
+      )}
+    </Text>
+  ) : null;
   if (draft === null)
     return (
-      <Row gap="$sm" alignItems="center" justifyContent="space-between">
-        <Text
-          variant="title"
-          flexShrink={1}
-          numberOfLines={2}
-          color={name ? "$colorStrong" : "$colorMuted"}
-        >
-          {name || placeholder}
-        </Text>
-        {disabled ? null : (
-          <IconButton
-            icon="Pencil"
-            size="sm"
-            variant="ghost"
-            accessibilityLabel={t("groupRename")}
-            testID="group-rename-edit"
-            onPress={() => setDraft(name)}
-          />
-        )}
-      </Row>
+      <Stack gap="$sm">
+        {problem}
+        <Row gap="$sm" alignItems="center" justifyContent="space-between">
+          <Text
+            variant="title"
+            flexShrink={1}
+            numberOfLines={2}
+            color={name ? "$colorStrong" : "$colorMuted"}
+          >
+            {name || placeholder}
+          </Text>
+          {disabled ? null : (
+            <IconButton
+              icon="Pencil"
+              size="sm"
+              variant="ghost"
+              accessibilityLabel={t("groupRename")}
+              testID="group-rename-edit"
+              onPress={() => setDraft(name)}
+            />
+          )}
+        </Row>
+      </Stack>
     );
   const next = draft.trim();
   const invalid = isGroupPayment(next);
   const save = async () => {
-    setBusy(true);
-    try {
-      if (await onRename(next)) setDraft(null);
-    } finally {
-      setBusy(false);
-    }
+    if (
+      await rename(
+        next,
+        t("groupRenamedMessage").replace("{name}", () => next),
+      )
+    )
+      setDraft(null);
   };
   return (
     <Stack gap="$sm">
@@ -833,13 +868,17 @@ function GroupRename({
         autoFocus
         disabled={busy}
       />
+      {problem}
       <Row gap="$sm">
         <Button
           flex={1}
           size="sm"
           variant="secondary"
           disabled={busy}
-          onPress={() => setDraft(null)}
+          onPress={() => {
+            clearError();
+            setDraft(null);
+          }}
         >
           {t("cancel")}
         </Button>
@@ -847,11 +886,17 @@ function GroupRename({
           flex={1}
           testID="group-rename"
           size="sm"
-          disabled={busy || invalid || !next || next === name}
+          disabled={
+            disabled ||
+            busy ||
+            invalid ||
+            !next ||
+            (next === name && retryName !== next)
+          }
           loading={busy}
           onPress={() => void save()}
         >
-          {t("groupRename")}
+          {t(retryName === next ? "onboardingRetry" : "groupRename")}
         </Button>
       </Row>
     </Stack>

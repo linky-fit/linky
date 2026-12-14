@@ -16,11 +16,13 @@ import {
   useAtomValue,
   useLinkstrCommands,
 } from "@linky-fit/linkstr-react";
+import type { ContactId } from "@linky-fit/linksync";
 import { Cause, Exit, Option } from "effect";
 import { Atom } from "effect/reactivity";
 import { useMemo, useRef, useState } from "react";
 import { reportAppLog } from "../../inspector/appLog";
 import { buildUnknownContactId } from "../../lib/contactIdentity";
+import { deriveDefaultProfile } from "../../lib/derivedProfile";
 import {
   groupConversations,
   groupId,
@@ -30,15 +32,16 @@ import {
   type GroupText,
 } from "../../lib/groupConversations";
 import { blockListAtom } from "../../state/contacts/blockList";
+import { unknownNamesAtom } from "../../state/contacts/chatContacts";
 import { contactsAtom } from "../../state/contacts/readModel";
 import { groupMessageRowsAtom } from "../../state/messages/readModel";
 import { currentPubkeyAtom } from "../../state/session/session";
 import { groupMessagesRepositoryAtom } from "../../state/session/store";
+import { displayPrefsAtom } from "../../state/shell/displayPrefs";
 import {
   createContactNameFormatter,
   isDeletedContact,
 } from "../../utils/contactName";
-import { formatShortNpub } from "../../utils/formatting";
 import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
 import { nowSeconds } from "../../utils/time";
 import { makeLocalId } from "../../utils/validation";
@@ -49,13 +52,10 @@ export type {
 } from "../../lib/groupConversations";
 
 export interface GroupContact {
+  id: ContactId;
   pubkey: Pubkey;
   name: string;
   npub: string;
-}
-
-interface SavedGroupContact extends GroupContact {
-  id: string;
 }
 
 const newGroupAtom = Atom.keepAlive(Atom.make<GroupConversation | null>(null));
@@ -64,7 +64,11 @@ const groupContactsAtom = Atom.make((get) => {
   const saved = get(contactsAtom);
   const me = get(currentPubkeyAtom);
   const blocked = new Set(get(blockListAtom));
-  const byKey = new Map<Pubkey, SavedGroupContact>();
+  const byKey = new Map<Pubkey, GroupContact>();
+  const unknownNames = get(unknownNamesAtom);
+  const { lang } = get(displayPrefsAtom);
+  const fallbackName = (npub: string) =>
+    unknownNames[npub] || deriveDefaultProfile(npub, lang).name;
   const formatName = createContactNameFormatter(saved);
   for (const contact of saved) {
     if (isDeletedContact(contact)) continue;
@@ -76,20 +80,18 @@ const groupContactsAtom = Atom.make((get) => {
       id: contact.id,
       pubkey,
       npub,
-      name: formatName(contact) || formatShortNpub(npub),
+      name: formatName(contact) || fallbackName(npub),
     });
   }
   return {
     me,
     blocked,
-    contacts: [...byKey.values()]
-      .map(({ pubkey, npub, name }): GroupContact => ({ pubkey, npub, name }))
-      .sort((a, b) => a.name.localeCompare(b.name)),
+    contacts: [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name)),
     /** The chat to open for a participant: their contact's, or theirs as an unknown sender. */
     chatIdOf: (key: Pubkey) => byKey.get(key)?.id ?? buildUnknownContactId(key),
     savedNpubOf: (key: Pubkey) => byKey.get(key)?.npub,
     nameOf: (key: Pubkey) =>
-      byKey.get(key)?.name ?? formatShortNpub(encodeNpub(key)),
+      byKey.get(key)?.name ?? fallbackName(encodeNpub(key)),
   };
 });
 
@@ -139,53 +141,14 @@ interface SendError {
   retry?: GroupSend;
 }
 
-export function useGroupComposer(group: GroupConversation) {
+function useGroupDelivery(group: GroupConversation) {
   const { sendGroupMessage } = useLinkstrCommands();
   const me = useAtomValue(currentPubkeyAtom);
   const blocked = useAtomValue(blockListAtom);
   const repository = useAtomSuspense(groupMessagesRepositoryAtom).value;
-  const [text, setText] = useState("");
-  const [context, setContext] = useState<
-    | { kind: "reply"; message: GroupText }
-    | { kind: "edit"; message: GroupText; draft: string }
-    | null
-  >(null);
-  const target =
-    context &&
-    group.messages.find(
-      (m) => m.messageId === context.message.messageId && !m.deleted,
-    );
-  const draft = context?.kind === "edit" ? context.draft : text;
   const [error, setError] = useState<SendError | null>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
-
-  const setDraft = (value: string) => {
-    if (sending.current) return;
-    setError(null);
-    if (context?.kind === "edit") setContext({ ...context, draft: value });
-    else setText(value);
-  };
-
-  const select = (kind: "reply" | "edit", message: GroupText) => {
-    if (
-      sending.current ||
-      message.deleted ||
-      (kind === "edit" && message.from !== me)
-    )
-      return;
-    setError(null);
-    setContext(
-      kind === "edit"
-        ? { kind, message, draft: message.text }
-        : { kind, message },
-    );
-  };
-  const cancel = () => {
-    if (sending.current) return;
-    setContext(null);
-    setError(null);
-  };
 
   const delivery = (after = 0) => ({
     recipients: group.recipients,
@@ -268,6 +231,90 @@ export function useGroupComposer(group: GroupConversation) {
       setBusy(false);
     }
   };
+  return { me, sending, busy, error, setError, delivery, publish };
+}
+
+// A rename and a message draft can both be awaiting a retry.
+export function useGroupRename(group: GroupConversation) {
+  const { busy, error, setError, delivery, publish } = useGroupDelivery(group);
+  const pending =
+    error?.retry instanceof GroupMessageDraft ? error.retry : null;
+  const rename = async (name: string, announcement: string) => {
+    const subject = name.trim();
+    const retry = pending?.subject === subject ? pending : null;
+    if (!subject || (!retry && subject === group.subject)) return false;
+    if (isGroupPayment(subject)) {
+      setError({ problem: "token", failed: [] });
+      return false;
+    }
+    const renamed = await publish(
+      retry ??
+        new GroupMessageDraft({
+          ...delivery(group.messages[0]?.sentAt),
+          content: MessageText.make(announcement),
+          subject,
+        }),
+    );
+    if (renamed)
+      reportAppLog({
+        tag: "groupConversations.renamed",
+        summary: "Renamed a group conversation",
+        payload: { length: subject.length },
+      });
+    return renamed;
+  };
+
+  return {
+    rename,
+    busy,
+    error,
+    retryName: pending?.subject,
+    clearError: () => setError(null),
+  };
+}
+
+export function useGroupComposer(group: GroupConversation) {
+  const { me, sending, busy, error, setError, delivery, publish } =
+    useGroupDelivery(group);
+  const [text, setText] = useState("");
+  const [context, setContext] = useState<
+    | { kind: "reply"; message: GroupText }
+    | { kind: "edit"; message: GroupText; draft: string }
+    | null
+  >(null);
+  const target =
+    context &&
+    group.messages.find(
+      (m) => m.messageId === context.message.messageId && !m.deleted,
+    );
+  const draft = context?.kind === "edit" ? context.draft : text;
+  const setDraft = (value: string) => {
+    if (sending.current) return;
+    setError(null);
+    if (context?.kind === "edit") setContext({ ...context, draft: value });
+    else setText(value);
+  };
+
+  const select = (kind: "reply" | "edit", message: GroupText) => {
+    if (
+      sending.current ||
+      message.deleted ||
+      (kind === "edit" && message.from !== me)
+    )
+      return;
+    setError(null);
+    setContext(
+      kind === "edit"
+        ? { kind, message, draft: message.text }
+        : { kind, message },
+    );
+  };
+  const cancel = () => {
+    if (sending.current) return;
+    setContext(null);
+    setError(null);
+  };
+
   const retry = error?.retry;
   const retryAction =
     retry && "action" in retry && retry.action.kind !== "edit" ? retry : null;
@@ -328,30 +375,6 @@ export function useGroupComposer(group: GroupConversation) {
     );
   };
 
-  /** Gives the group a new name for everyone, as the subject of a message whose text announces it to clients that ignore subjects. */
-  const rename = async (name: string, announcement: string) => {
-    const subject = name.trim();
-    if (!subject || subject === group.subject) return false;
-    if (isGroupPayment(subject)) {
-      setError({ problem: "token", failed: [] });
-      return false;
-    }
-    const renamed = await publish(
-      new GroupMessageDraft({
-        ...delivery(),
-        content: MessageText.make(announcement),
-        subject,
-      }),
-    );
-    if (renamed)
-      reportAppLog({
-        tag: "groupConversations.renamed",
-        summary: "Renamed a group conversation",
-        payload: { length: subject.length },
-      });
-    return renamed;
-  };
-
   const deleteMessage = (message: GroupText) => {
     if (message.from !== me || message.deleted) return;
     void publish(
@@ -368,7 +391,6 @@ export function useGroupComposer(group: GroupConversation) {
     context,
     target,
     react,
-    rename,
     deleteMessage,
     retryAction: retryAction ? () => void publish(retryAction) : null,
     draft,

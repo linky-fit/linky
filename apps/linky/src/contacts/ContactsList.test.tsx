@@ -7,7 +7,8 @@ import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import { createId, createIdFromString } from "@linky-fit/linksync";
 import { tokenContactPickAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
 import { router } from "expo-router";
-import { act } from "react";
+import { act, useEffect } from "react";
+import { useLocalReadCursor } from "../chat/localReadCursor";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "../../test/render";
 
@@ -28,6 +29,8 @@ interface ListView {
   };
   groups: GroupRowEntry[];
   pinnedKeys: Set<string>;
+  offers: Set<string>;
+  unread: Map<string, number>;
   lastAt: Map<string, { createdAtSec: number }>;
 }
 
@@ -36,8 +39,29 @@ const view = vi.hoisted(
     sections: { conversations: [], others: [], pinned: [] },
     groups: [],
     pinnedKeys: new Set(),
+    offers: new Set(),
+    unread: new Map(),
     lastAt: new Map(),
   }),
+);
+
+vi.mock("@linky-fit/linky-core/react/messages/useBankPaymentOffers", () => ({
+  useActiveBankPaymentOfferContacts: () => () => ({
+    contactIds: view.offers,
+    nextExpiryAtSec: null,
+  }),
+}));
+vi.mock(
+  "@linky-fit/linky-core/state/contacts/contactsList",
+  async (importOriginal) => {
+    const { Atom } = await import("effect/reactivity");
+    return {
+      ...(await importOriginal<
+        typeof import("@linky-fit/linky-core/state/contacts/contactsList")
+      >()),
+      unreadByContactIdAtom: Atom.make(() => view.unread),
+    };
+  },
 );
 
 vi.mock("./groupRows", () => ({
@@ -57,6 +81,7 @@ vi.mock(
       pinnedConversationKeysAtom: Atom.make(() => view.pinnedKeys),
       pinnedConversationPeers,
       useSetConversationPinned: () => vi.fn(),
+      useConversationPinned: () => false,
     };
   },
 );
@@ -174,6 +199,8 @@ describe("ContactsList", () => {
     view.sections = { conversations: [], others: [], pinned: [] };
     view.groups = [];
     view.pinnedKeys = new Set();
+    view.offers = new Set();
+    view.unread = new Map();
     view.lastAt = new Map();
     tokenSends.length = 0;
     tokenSendsHeld.until = null;
@@ -259,6 +286,57 @@ describe("ContactsList", () => {
       "Carol",
     ]);
   });
+
+  it("sorts a locally read unknown sender below an unread group", async () => {
+    const peer = makeIdentity().pubkey;
+    const id = `unknown:${peer}`;
+    view.sections.conversations = [
+      { id, isUnknownContact: true, name: "Eve", npub: encodeNpub(peer) },
+    ];
+    view.unread.set(id, 200);
+    view.lastAt.set(id, { createdAtSec: 200 });
+    view.groups = [
+      {
+        id: "Ride",
+        title: "Ride",
+        peers: [],
+        people: [],
+        preview: "",
+        active: false,
+        lastAt: 100,
+        unreadAt: 100,
+      },
+    ];
+    function ReadMessage() {
+      const { observe } = useLocalReadCursor(id, "message", 200);
+      useEffect(() => observe(["message"]), [observe]);
+      return null;
+    }
+    const { registry, container } = await renderList();
+    const order = () =>
+      container.textContent!.indexOf("Eve") -
+      container.textContent!.indexOf("Ride");
+    expect(order()).toBeLessThan(0);
+    await render(<ReadMessage />, registry);
+    expect(order()).toBeGreaterThan(0);
+  });
+
+  it.each(["new", "proxy payment"])(
+    "moves a pinned %s contact above the sections without duplicating it",
+    async (section) => {
+      const peer = makeIdentity().pubkey;
+      const eve = contact("Eve", { npub: encodeNpub(peer) });
+      view.sections.pinned = [eve];
+      if (section === "proxy payment") view.offers.add(eve.id);
+      view.pinnedKeys.add(pinnedConversationPeers([peer]));
+      const { container } = await renderList();
+      expect(container.textContent).not.toContain("New contacts");
+      expect(container.textContent).not.toContain("Proxy payments");
+      expect(
+        container.querySelectorAll('[data-testid="contact-row-saved"]'),
+      ).toHaveLength(1);
+    },
+  );
 
   it("titles the contact just added as new", async () => {
     view.sections = {
