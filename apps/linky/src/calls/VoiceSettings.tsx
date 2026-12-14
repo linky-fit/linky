@@ -1,5 +1,5 @@
 import { useAtom } from "@linky-fit/linkstr-react";
-import { voiceModeAtom, customTurnAtom } from "./calls";
+import { voiceModeAtom } from "./calls";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import {
   Button,
@@ -10,7 +10,7 @@ import {
   TextField,
 } from "@linky-fit/ui";
 import { useState } from "react";
-import { voiceAvailable } from "./media";
+import { voiceAvailable, sessionTurn, setSessionTurn } from "./media";
 
 const modes = {
   automatic: "callAutomatic",
@@ -22,7 +22,6 @@ export function VoiceSettings() {
   const { t } = useTranslation();
   const [savedMode, saveMode] = useAtom(voiceModeAtom);
   const [mode, setMode] = useState(savedMode);
-  const [custom, setCustom] = useAtom(customTurnAtom);
   const [open, setOpen] = useState(false);
   const [urls, setUrls] = useState("");
   const [username, setUsername] = useState("");
@@ -43,6 +42,7 @@ export function VoiceSettings() {
         title={t("voiceCall")}
         value={t(modes[savedMode])}
         onPress={() => {
+          const custom = sessionTurn();
           setMode(savedMode);
           setUrls(custom?.urls ?? "");
           setUsername(custom?.username ?? "");
@@ -60,7 +60,7 @@ export function VoiceSettings() {
             disabled={!valid}
             onPress={() => {
               saveMode(mode);
-              setCustom(
+              setSessionTurn(
                 mode !== "direct" && urls
                   ? { urls, username, credential }
                   : null,

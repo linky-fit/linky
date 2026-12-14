@@ -39,6 +39,8 @@ const phone = vi.hoisted(
   }),
 );
 
+const wakeCall = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("../calls/system.native", () => ({ wakeCall }));
 vi.mock("react-native", () => ({
   AppState: {
     get currentState() {
@@ -213,4 +215,16 @@ describe("the Android pushed notification task", () => {
     });
     expect(phone.scheduled).toEqual([]);
   });
+});
+
+it("passes call wakes to the call handler without posting a message notification", async () => {
+  const callId = crypto.randomUUID();
+  await receive({
+    type: "voice_call",
+    callId,
+    wrapId: WRAP_ID,
+    expiresAt: 1_754_000_000,
+  });
+  expect(wakeCall).toHaveBeenCalledWith(callId, WRAP_ID);
+  expect(phone.scheduled).toEqual([]);
 });

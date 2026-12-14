@@ -68,3 +68,12 @@ export const e2eIdentitySwitchPauseMs =
   process.env.EXPO_PUBLIC_E2E === "1"
     ? Number(process.env.EXPO_PUBLIC_E2E_IDENTITY_SWITCH_PAUSE_MS ?? 0) || 0
     : 0;
+
+export const localTurn = ["localhost", "127.0.0.1"].includes(
+  new URL(pushServerUrl).hostname,
+);
+export const turnHost = localTurn
+  ? Platform.OS === "android"
+    ? "10.0.2.2"
+    : "127.0.0.1"
+  : "turn.linky.fit";

@@ -1,4 +1,4 @@
-import { encodeNsec } from "@linky-fit/linkstr";
+import { encodeNsec, voiceWake } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -37,6 +37,18 @@ const phone = vi.hoisted(
   }),
 );
 
+const registration = vi.hoisted(() => ({
+  token: vi.fn<() => Promise<string | null>>(async () => null),
+  context: vi.fn<() => Promise<Record<string, object | string> | null>>(
+    async () => null,
+  ),
+}));
+vi.mock("../calls/voiceModule.native", () => ({
+  voice: { token: registration.token },
+}));
+vi.mock("./notificationContextFile.native", () => ({
+  readNotificationContext: registration.context,
+}));
 vi.mock("react-native", () => ({
   AppState: {
     get currentState() {
@@ -141,6 +153,24 @@ const calls = (path: string) =>
   requests.filter((request) => request.path === path).map(({ body }) => body);
 
 describe("registerNativePushNotifications", () => {
+  it("registers directional wake digests only for saved unblocked peers", async () => {
+    const friend = makeIdentity();
+    const blocked = makeIdentity();
+    phone.os = "ios";
+    registration.token.mockResolvedValueOnce("a".repeat(64));
+    registration.context.mockResolvedValueOnce({
+      recipientPubkey: PUBKEY,
+      blockedPubkeys: [blocked.pubkey],
+      contactNames: { [friend.pubkey]: "Robin", [blocked.pubkey]: "Alex" },
+    });
+    await registerNativePushNotifications(NSEC);
+    const expected = voiceWake(friend.secretKey, PUBKEY, PUBKEY);
+    expect(asRecord(calls("/native/subscribe")[0]?.device).calls).toEqual({
+      voipToken: "a".repeat(64),
+      digests: [expected.digest],
+    });
+    expect(JSON.stringify(requests)).not.toContain(expected.key);
+  });
   it("creates the Android channel and registers the Expo token for the identity", async () => {
     expect(await registerNativePushNotifications(NSEC)).toEqual({
       success: true,

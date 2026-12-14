@@ -1,5 +1,7 @@
 import {
   encodeNpub,
+  identityFromNsec,
+  voiceWake,
   voiceSignals,
   type Pubkey,
   type AppMessageReceived,
@@ -19,7 +21,10 @@ import { useSetStatus } from "@linky-fit/linky-core/react/shell";
 import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
-import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
+import {
+  contactsAtom,
+  contactsLoadedAtom,
+} from "@linky-fit/linky-core/state/contacts/readModel";
 import {
   currentNsecAtom,
   currentPubkeyAtom,
@@ -36,22 +41,19 @@ import { useCallback, useEffect, useState } from "react";
 import { kvSeededAtom } from "@linky-fit/linky-core/state/platform";
 import {
   openVoiceMedia,
+  modeKey,
+  readVoiceMode,
   voiceAvailable,
   type VoiceMode,
-  type TurnServer,
 } from "./media";
 
-const modeKey = "linky.voice.mode";
-export const voiceModeAtom = kvSeededAtom<VoiceMode>(
-  (kv) => {
-    const mode = kv.getItem(modeKey);
-    return mode === "private" || mode === "direct" ? mode : "automatic";
-  },
-  (kv, mode) => kv.setItem(modeKey, mode),
-);
+import { pushServerUrl } from "../platform/config";
+import { postJson } from "../push/pushServer";
+import { useBackgroundCall, showSystemCall, hasSystemCall } from "./system";
 
-export const customTurnAtom = Atom.keepAlive(
-  Atom.make<TurnServer | null>(null),
+export const voiceModeAtom = kvSeededAtom<VoiceMode>(
+  readVoiceMode,
+  (kv, mode) => kv.setItem(modeKey, mode),
 );
 
 export type Calls = ReturnType<typeof createVoiceCalls>;
@@ -80,45 +82,67 @@ export function useVoiceCalls(enabled: boolean) {
   const setStatus = useSetStatus();
   const nsec = useAtomValue(currentNsecAtom);
   const mode = useAtomValue(voiceModeAtom);
-  const custom = useAtomValue(customTurnAtom);
+  const loaded = useAtomValue(contactsLoadedAtom);
   const contact = useCallContact();
   const { sendAppMessage } = useLinkstrCommands();
   const [view, setView] = useState<CallView | null>(null);
   const setDialer = useAtomSet(dialerAtom);
-  const ready = enabled && voiceAvailable() && !!nsec;
+  const background = useBackgroundCall();
+  const ready = !background && enabled && voiceAvailable() && !!nsec;
   const latest = useLatest({
     nsec,
     mode,
-    custom,
     sendAppMessage,
     t,
     setStatus,
     contact,
     ready,
   });
-  const [calls] = useState(() =>
-    createVoiceCalls({
+  const [calls] = useState(() => {
+    const controller = createVoiceCalls({
       open: (connected, failed) => {
-        const { mode, custom, nsec } = latest.current;
+        const { mode, nsec } = latest.current;
         if (!nsec) throw new Error("Missing identity");
-        return openVoiceMedia(mode, custom, nsec, connected, failed);
+        return openVoiceMedia(mode, nsec, connected, failed);
       },
       send: async (peer, signal) => {
         try {
-          return Exit.isSuccess(
-            await latest.current.sendAppMessage(
-              voiceSignals.draft(peer, signal),
-            ),
+          const result = await latest.current.sendAppMessage(
+            voiceSignals.draft(peer, signal),
           );
+          if (Exit.isFailure(result)) return false;
+          const identity =
+            signal.type === "invite" && latest.current.nsec
+              ? identityFromNsec(latest.current.nsec)
+              : null;
+          if (identity) {
+            const { key } = voiceWake(identity.secretKey, peer, peer);
+            void postJson(pushServerUrl + "/call", {
+              key,
+              callId: signal.callId,
+              expiresAt: signal.expiresAt,
+              wrapId: result.value.recipientCopy.wrapId,
+            }).catch(() => undefined);
+          }
+          return true;
         } catch {
           return false;
         }
       },
-      changed: setView,
+      changed(next) {
+        setView(next);
+        showSystemCall(
+          next ? { view: next, calls: controller } : null,
+          next ? (latest.current.contact(next.peer) ?? "Linky") : "",
+        );
+      },
       ended: (reason) => latest.current.setStatus(latest.current.t(reason)),
-    }),
-  );
-  const name = view && contact(view.peer);
+    });
+    return controller;
+  });
+  const active = background?.view ?? view;
+  const controls = background?.calls ?? calls;
+  const name = active && contact(active.peer);
   useEffect(() => {
     if (!ready) return;
     setDialer(calls);
@@ -128,8 +152,8 @@ export function useVoiceCalls(enabled: boolean) {
     };
   }, [ready, calls, setDialer]);
   useEffect(() => {
-    if (view && !name) calls.end();
-  }, [view, name, calls]);
+    if (loaded && active && !name) controls.end();
+  }, [active, name, controls, loaded]);
   const receive = useCallback(
     (event: AppMessageReceived, delivery: InboxDelivery) => {
       if (
@@ -138,11 +162,18 @@ export function useVoiceCalls(enabled: boolean) {
         latest.current.contact(event.from)
       ) {
         const signal = voiceSignals.decode(event);
-        if (Option.isSome(signal)) calls.receive(event.from, signal.value);
+        if (
+          Option.isSome(signal) &&
+          (signal.value.type !== "invite" || !hasSystemCall())
+        )
+          calls.receive(event.from, signal.value);
       }
       return NO_WRITE;
     },
     [calls, latest],
   );
-  return { receive, dialog: view && name ? { name, calls, view } : null };
+  return {
+    receive,
+    dialog: active && name ? { name, calls: controls, view: active } : null,
+  };
 }

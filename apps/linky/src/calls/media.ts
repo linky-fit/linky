@@ -1,7 +1,9 @@
+import { createConnection, microphone, release, playRemote } from "./rtc";
+export { voiceAvailable, ring } from "./rtc";
 import type { VoiceMedia } from "@linky-fit/linky-core/lib/voiceCalls";
 import { NonBlankString } from "@linky-fit/linky-core/utils/schema";
 import { Schema } from "effect";
-import { pushServerUrl } from "../platform/config";
+import { pushServerUrl, turnHost, localTurn } from "../platform/config";
 import { postJson, proveOwnership } from "../push/pushServer";
 
 export type VoiceMode = "automatic" | "private" | "direct";
@@ -11,10 +13,20 @@ export interface TurnServer {
   credential: string;
 }
 
-export const voiceAvailable = () =>
-  typeof RTCPeerConnection !== "undefined" &&
-  typeof navigator.mediaDevices?.getUserMedia === "function";
+let customTurn: TurnServer | null = null;
+export const sessionTurn = () => customTurn;
+export const setSessionTurn = (server: TurnServer | null) => {
+  customTurn = server;
+};
 
+export const modeKey = "linky.voice.mode";
+export function readVoiceMode(kv: {
+  getItem: (key: string) => string | null;
+}): VoiceMode {
+  const mode = kv.getItem(modeKey);
+  return mode === "private" || mode === "direct" ? mode : "automatic";
+}
+type Connection = ReturnType<typeof createConnection>;
 const decodeCredentials = Schema.decodeUnknownSync(
   Schema.Struct({
     username: NonBlankString,
@@ -31,9 +43,9 @@ async function linkyTurn(nsec: string): Promise<RTCIceServer> {
   if (!response.ok) throw new Error("TURN unavailable");
   return {
     urls: [
-      "turn:turn.linky.fit:3478?transport=udp",
-      "turn:turn.linky.fit:3478?transport=tcp",
-      "turns:turn.linky.fit:5349?transport=tcp",
+      `turn:${turnHost}:3478?transport=udp`,
+      `turn:${turnHost}:3478?transport=tcp`,
+      ...(localTurn ? [] : [`turns:${turnHost}:5349?transport=tcp`]),
     ],
     ...decodeCredentials(await response.json()),
   };
@@ -46,17 +58,18 @@ async function configuration(
 ): Promise<RTCConfiguration> {
   const iceServers: RTCIceServer[] = [];
   if (!custom && mode !== "private")
-    iceServers.push({ urls: "stun:turn.linky.fit:3478" });
+    iceServers.push({ urls: `stun:${turnHost}:3478` });
   if (mode !== "direct") {
     try {
       iceServers.push(
-        custom ??
-          (await Promise.race([
-            linkyTurn(nsec),
-            new Promise<never>((_, reject) =>
-              setTimeout(reject, mode === "private" ? 6000 : 3000),
-            ),
-          ])),
+        custom
+          ? { ...custom }
+          : await Promise.race([
+              linkyTurn(nsec),
+              new Promise<never>((_, reject) =>
+                setTimeout(reject, mode === "private" ? 6000 : 3000),
+              ),
+            ]),
       );
     } catch {
       if (mode === "private") throw new Error("TURN unavailable");
@@ -69,7 +82,7 @@ async function configuration(
 }
 
 // Send one encrypted description per side, even when a STUN server never answers.
-async function describeLocal(pc: RTCPeerConnection) {
+async function describeLocal(pc: Connection) {
   await pc.setLocalDescription();
   if (pc.iceGatheringState !== "complete")
     await new Promise<void>((resolve) => {
@@ -90,30 +103,26 @@ async function describeLocal(pc: RTCPeerConnection) {
 
 export async function openVoiceMedia(
   mode: VoiceMode,
-  custom: TurnServer | null,
   nsec: string,
   connected: () => void,
   failed: () => void,
 ): Promise<VoiceMedia> {
-  const audio = new Audio();
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const custom = sessionTurn();
+  let stopAudio: (() => void) | undefined;
+  const stream = await microphone();
   const track = stream.getAudioTracks()[0];
   if (!track) throw new Error("No microphone");
   track.onended = failed;
-  let pc: RTCPeerConnection | undefined;
+  let pc: Connection | undefined;
   let closed = false;
   let disconnected: ReturnType<typeof setTimeout> | undefined;
   async function create() {
     const config = await configuration(mode, custom, nsec);
     if (closed) throw new Error("Call ended");
-    const connection = new RTCPeerConnection(config);
+    const connection = createConnection(config);
     pc = connection;
     connection.addTrack(track, stream);
-    connection.ontrack = ({ track }) => {
-      if (closed) return;
-      audio.srcObject = new MediaStream([track]);
-      void audio.play().catch(failed);
-    };
+    stopAudio = playRemote(connection, failed);
     connection.onconnectionstatechange = () => {
       clearTimeout(disconnected);
       switch (connection.connectionState) {
@@ -147,33 +156,9 @@ export async function openVoiceMedia(
     close() {
       closed = true;
       clearTimeout(disconnected);
-      track.stop();
+      release(stream);
       pc?.close();
-      audio.pause();
-      audio.srcObject = null;
+      stopAudio?.();
     },
-  };
-}
-
-// Browsers may keep audio suspended until the first user gesture.
-export function ring() {
-  if (typeof AudioContext === "undefined") return;
-  const audio = new AudioContext();
-  const tone = audio.createOscillator();
-  const volume = audio.createGain();
-  tone.connect(volume).connect(audio.destination);
-  volume.gain.value = 0;
-  tone.start();
-  function chime() {
-    const now = audio.currentTime;
-    volume.gain.linearRampToValueAtTime(0.06, now + 0.03);
-    volume.gain.linearRampToValueAtTime(0, now + 0.65);
-  }
-  chime();
-  const timer = setInterval(chime, 2500);
-  return () => {
-    clearInterval(timer);
-    tone.stop();
-    void audio.close();
   };
 }

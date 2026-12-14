@@ -71,7 +71,7 @@ One recipient copy, no self copy and no push marker ([wire conventions](./concep
 
 Use `voiceSignals.draft(peer, signal)` and `voiceSignals.decode(event)` on the
 `linky.voice.v1` channel. Send directly through `AppMessages.send`. Discard
-backfill, expired signals (Unix seconds), and signals from any other peer.
+unrelated backfill, expired signals (Unix seconds), and signals from any other peer.
 Choose a fresh UUID v4 with `VoiceCallId.make(crypto.randomUUID())` and give
 each signal at most 30 seconds.
 
@@ -83,3 +83,11 @@ A `decline` rejects a pending invitation. A caller's `hangup` has a null device,
 and the selected device ends its call with its own device UUID. Handle these
 idempotently, including a hangup that arrives before the invitation. Close
 the media connection on timeout or failed delivery. Never log descriptions.
+
+For native ringing, derive `voiceWake(mySecretKey, peer, recipient)` on each
+side with the same recipient pubkey. Register only the digest for permitted
+callers. After publishing an invite, the caller can send the key and
+`receipt.recipientCopy.wrapId` to the wake service. Protect the key like
+a bearer credential. A wake is a hint. Fetch that exact wrap with
+`WrapInbox.fetchWrapEvent`, verify the call id, expiry and contact, and
+process any cancellation for the call during catch-up.

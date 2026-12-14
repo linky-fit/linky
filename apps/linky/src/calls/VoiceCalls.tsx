@@ -1,9 +1,11 @@
+import { Platform } from "react-native";
 import type { Pubkey } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import type { CallView } from "@linky-fit/linky-core/lib/voiceCalls";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useEffect, useState } from "react";
 import { dialerAtom, useCallContact, voiceModeAtom, type Calls } from "./calls";
+import { chooseAudio } from "./system";
 import { ring } from "./media";
 import {
   Avatar,
@@ -44,7 +46,9 @@ export function VoiceCallButton({ peer }: { peer: Pubkey | null }) {
         open={open}
         onOpenChange={setOpen}
         title={name}
-        description={t("callForeground")}
+        description={
+          Platform.OS === "web" ? t("callForeground") : t("voiceCall")
+        }
         actions={
           <Row gap="$sm">
             <Button flex={1} variant="secondary" onPress={() => setOpen(false)}>
@@ -142,6 +146,11 @@ export function CallDialog({
           {name}
         </Text>
         {incoming ? <PrivacyNote /> : null}
+        {Platform.OS === "android" && view.phase === "connected" ? (
+          <Button variant="secondary" onPress={chooseAudio}>
+            {t("callAudio")}
+          </Button>
+        ) : null}
       </Stack>
     </Dialog>
   );
