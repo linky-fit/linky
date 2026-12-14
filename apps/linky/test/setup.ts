@@ -30,7 +30,7 @@ afterEach(() => {
 
 // Screens render outside a navigator; they read their route from `testRoute`.
 vi.mock("expo-router", async () => {
-  const { useSyncExternalStore } = await import("react");
+  const { useEffect, useSyncExternalStore } = await import("react");
   // Lazy so tests that do not load expo-router can mock packages routes.ts imports.
   const { routeOfPath, routes } = await import("../src/navigation/routes");
   return {
@@ -46,7 +46,8 @@ vi.mock("expo-router", async () => {
     },
     useRouter: () => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn() }),
     Redirect: vi.fn(() => null),
-    useFocusEffect: () => {},
+    useFocusEffect: (effect: () => void | (() => void)) =>
+      useEffect(effect, [effect]),
     useIsFocused: () =>
       useSyncExternalStore(subscribeTestRouteFocus, () => testRoute.focused),
     useLocalSearchParams: () => testRoute.params,
