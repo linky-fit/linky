@@ -1,6 +1,36 @@
 import type { cs } from "./cs";
 
 export const de = {
+  voiceCall: "Sprachanruf",
+  callStart: "Anrufen",
+  callForeground: "Lasst Linky während des Anrufs auf beiden Geräten geöffnet.",
+  callIncoming: "Eingehender Anruf",
+  callPrivacy:
+    "Bei direkten Anrufen kann dieser Kontakt deine IP-Adresse sehen.",
+  callPrivateHint:
+    "Nur TURN verwenden, um deine IP-Adresse vor diesem Kontakt zu verbergen.",
+  callAnswer: "Annehmen",
+  callDecline: "Ablehnen",
+  callEnd: "Auflegen",
+  callMute: "Stumm",
+  callUnmute: "Mikro an",
+  callCalling: "Anruf startet…",
+  callRinging: "Klingelt…",
+  callConnecting: "Verbinden…",
+  callConnected: "Im Gespräch",
+  callMicrophone: "Warten auf das Mikrofon…",
+  callFailed: "Verbindung fehlgeschlagen.",
+  callMicrophoneDenied: "Erlaube den Mikrofonzugriff für Anrufe.",
+  callDeclined: "Anruf abgelehnt.",
+  callNoAnswer: "Keine Antwort.",
+  callAutomatic: "Automatisch",
+  callPrivate: "Privat · nur TURN",
+  callDirect: "Nur direkt",
+  callCustom: "Eigene TURN-URL",
+  callCustomHint:
+    "Für Linky leer lassen. Eigene Zugangsdaten gelten bis zum Neuladen.",
+  callUsername: "TURN-Benutzername",
+  callPassword: "TURN-Passwort",
   appTitle: "Linky",
   appCrashed: "Die App ist abgestürzt",
   settings: "Einstellungen",

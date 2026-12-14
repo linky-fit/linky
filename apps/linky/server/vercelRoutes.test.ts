@@ -87,7 +87,7 @@ describe("vercel.json", () => {
         "x-content-type-options": "nosniff",
         "referrer-policy": "no-referrer",
         "permissions-policy":
-          "geolocation=(), microphone=(), payment=(), usb=(), camera=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self)",
+          "geolocation=(), microphone=(self), payment=(), usb=(), camera=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self)",
         "strict-transport-security": "max-age=63072000; includeSubDomains",
       });
     },

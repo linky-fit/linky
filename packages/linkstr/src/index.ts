@@ -5,6 +5,7 @@ export * from "./appMessages/AppMessages";
 export { APP_MESSAGE_KIND, APP_MESSAGE_VALUE } from "./appMessages/codec";
 export * from "./appMessages/domain";
 export * from "./appMessages/events";
+export * from "./appMessages/voice";
 export {
   BANK_OFFER_KIND,
   BANK_OFFER_VALUE,

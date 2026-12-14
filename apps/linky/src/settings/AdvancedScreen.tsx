@@ -1,3 +1,4 @@
+import { VoiceSettings } from "../calls/VoiceSettings";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useDedupeContacts } from "@linky-fit/linky-core/react/contacts/useDedupeContacts";
 import { useAppDataTransfer } from "@linky-fit/linky-core/react/settings/useAppDataTransfer";
@@ -107,6 +108,7 @@ export function AdvancedScreen() {
           />
         </Section>
         <Section grouped>
+          <VoiceSettings />
           <ListRow
             icon="Bug"
             title={t("nostrInspector")}

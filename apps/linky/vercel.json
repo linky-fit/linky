@@ -22,7 +22,7 @@
         { "key": "Referrer-Policy", "value": "no-referrer" },
         {
           "key": "Permissions-Policy",
-          "value": "geolocation=(), microphone=(), payment=(), usb=(), camera=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self)"
+          "value": "geolocation=(), microphone=(self), payment=(), usb=(), camera=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self)"
         },
         {
           "key": "Strict-Transport-Security",

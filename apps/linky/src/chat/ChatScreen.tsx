@@ -1,3 +1,4 @@
+import { VoiceCallButton } from "../calls/VoiceCalls";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { usePreviousSeenWindows } from "@linky-fit/linky-core/react/messages/usePeerSeenWindows";
 import { decodeNpub } from "@linky-fit/linkstr";
@@ -509,7 +510,14 @@ function ConversationBody({
         fill
         ownsKeyboard
         content={<ChatTitle name={name} npub={npub} savedId={savedId} />}
-        trailing={savedId ? <ChatEditContactButton savedId={savedId} /> : null}
+        trailing={
+          savedId ? (
+            <Row>
+              <VoiceCallButton peer={npub ? decodeNpub(npub) : null} />
+              <ChatEditContactButton savedId={savedId} />
+            </Row>
+          ) : null
+        }
       >
         <ConversationPanel
           testID="chat-messages"

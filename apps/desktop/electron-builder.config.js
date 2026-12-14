@@ -22,6 +22,8 @@ export default {
     extendInfo: {
       // Start without an icon until the shell knows whether to show it.
       LSUIElement: true,
+      NSMicrophoneUsageDescription:
+        "Linky uses the microphone for voice calls you start or answer.",
       NSCameraUsageDescription: "Linky scans QR codes with the camera.",
     },
   },

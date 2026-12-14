@@ -66,3 +66,20 @@ The content can carry secrets (tokens, keys). linkstr keeps it out of inspector 
 | 24137 | `p` to, `p` author, `client` clientId, `linky` `app_message`, `app` namespace | the draft's string |
 
 One recipient copy, no self copy and no push marker ([wire conventions](./concepts.md#wire-conventions)). The decoder drops a rumor without the `linky` marker, without a valid `app` tag, authored by you, or not tagging you, as `invalid-app-message`.
+
+## Voice calls
+
+Use `voiceSignals.draft(peer, signal)` and `voiceSignals.decode(event)` on the
+`linky.voice.v1` channel. Send directly through `AppMessages.send`. Discard
+backfill, expired signals (Unix seconds), and signals from any other peer.
+Choose a fresh UUID v4 with `VoiceCallId.make(crypto.randomUUID())` and give
+each signal at most 30 seconds.
+
+An `invite` carries no network addresses. Each ringing device replies
+`ringing`. An answering device sends `accept` with a fresh UUID v4. The caller
+sends an `offer` naming the first device to accept. Only that device sends an
+`answer`, and the others stop ringing. Both descriptions include ICE candidates.
+A `decline` rejects a pending invitation. A caller's `hangup` has a null device,
+and the selected device ends its call with its own device UUID. Handle these
+idempotently, including a hangup that arrives before the invitation. Close
+the media connection on timeout or failed delivery. Never log descriptions.
