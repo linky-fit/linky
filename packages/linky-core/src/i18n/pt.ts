@@ -625,7 +625,7 @@ export const pt = {
   groupOpenChat: "Abrir a conversa com {name}",
   conversationPin: "Fixar",
   conversationUnpin: "Desafixar",
-  conversationPinned: "Fixada",
+  pinnedConversations: "Fixadas",
   groupBlocked:
     "Você não pode enviar mensagens enquanto houver um participante bloqueado.",
   groupUnknown: "Alguns destinatários não estão nos seus contatos.",

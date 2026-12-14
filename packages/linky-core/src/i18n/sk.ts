@@ -617,7 +617,7 @@ export const sk = {
   groupOpenChat: "Otvoriť konverzáciu s: {name}",
   conversationPin: "Pripnúť",
   conversationUnpin: "Odopnúť",
-  conversationPinned: "Pripnuté",
+  pinnedConversations: "Pripnuté",
   groupBlocked:
     "Kým je niektorý účastník zablokovaný, nemožno odosielať správy.",
   groupUnknown: "Niektorých príjemcov nemáte v kontaktoch.",

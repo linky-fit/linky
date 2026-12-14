@@ -17,7 +17,7 @@ export const conversationPeer = (contact: ContactIdentityRowLike) => {
     : normalizePubkeyHex(contact.unknownPubkeyHex);
 };
 
-/** The list swipe and the keyboard-accessible header button share one action. */
+/** Swiping a conversation's row right pins or unpins it. */
 export const usePinAction = (
   peers: readonly Pubkey[],
   pinned: boolean,

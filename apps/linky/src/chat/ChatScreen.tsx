@@ -69,8 +69,6 @@ import {
 } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { conversationPeer } from "../contacts/conversationPin";
-import { ConversationPinButton } from "./ConversationPinButton";
 import { ChatNearbyBanner } from "./ChatNearbyBanner";
 import { AppScreen } from "../navigation/AppScreen";
 import {
@@ -268,7 +266,6 @@ function ConversationBody({
   );
 
   const npub = normalizeNpubIdentifier(contact.npub ?? "");
-  const peer = conversationPeer(contact);
   const hasUnknownPubkey = Boolean((contact.unknownPubkeyHex ?? "").trim());
   const isUnknown = contact.isUnknownContact === true;
   const ln = (contact.lnAddress ?? "").trim();
@@ -504,14 +501,7 @@ function ConversationBody({
         fill
         ownsKeyboard
         content={<ChatTitle name={name} npub={npub} savedId={savedId} />}
-        trailing={
-          <Row gap="$xs">
-            {peer && (savedId || latestMessage) ? (
-              <ConversationPinButton peers={[peer]} />
-            ) : null}
-            {savedId ? <ChatEditContactButton savedId={savedId} /> : null}
-          </Row>
-        }
+        trailing={savedId ? <ChatEditContactButton savedId={savedId} /> : null}
       >
         <ConversationPanel
           testID="chat-messages"

@@ -157,8 +157,6 @@ export const lists: Section = {
               { name: "Alex Rivers" },
               { name: "Bea Stone", uri: sampleImage },
             ]}
-            pinned
-            pinnedLabel="Pinned"
             preview="Bea: I'll bring the map."
             time="09:15"
             onPress={() => setSelected(!selected)}

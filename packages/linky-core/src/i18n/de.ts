@@ -627,7 +627,7 @@ export const de = {
   groupOpenChat: "Unterhaltung mit {name} öffnen",
   conversationPin: "Anheften",
   conversationUnpin: "Lösen",
-  conversationPinned: "Angeheftet",
+  pinnedConversations: "Angeheftet",
   groupBlocked:
     "Solange jemand in der Gruppe blockiert ist, kannst du keine Nachrichten senden.",
   groupUnknown: "Einige Empfänger sind nicht in deinen Kontakten.",

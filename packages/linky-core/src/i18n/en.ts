@@ -611,7 +611,7 @@ export const en = {
   groupOpenChat: "Open the conversation with {name}",
   conversationPin: "Pin",
   conversationUnpin: "Unpin",
-  conversationPinned: "Pinned",
+  pinnedConversations: "Pinned",
   groupBlocked: "You can’t send while a participant is blocked.",
   groupUnknown: "Some recipients aren’t in your contacts.",
   groupToken: "Keep tokens and payment requests in one-to-one conversations.",

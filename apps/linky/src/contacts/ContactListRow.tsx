@@ -1,5 +1,4 @@
 import type { Pubkey } from "@linky-fit/linkstr";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import type { DisplayContact } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { hasMessageEntityPreview } from "@linky-fit/linky-core/lib/messageEntityPreview";
 import type { CashuTokenMessageInfo } from "@linky-fit/linky-core/lib/tokenMessageInfo";
@@ -108,7 +107,6 @@ export const ContactListRow = memo(function ContactListRow({
   pinned,
   onSelect,
 }: ContactListRowProps) {
-  const { t } = useTranslation();
   const peers = useMemo(() => (peer ? [peer] : []), [peer]);
   const swipeRight = usePinAction(peers, pinned);
   const cardTarget = useTourTarget("contact-card");
@@ -163,8 +161,6 @@ export const ContactListRow = memo(function ContactListRow({
           time={time || undefined}
           unread={unread}
           badge={contact.isUnknownContact ? "?" : undefined}
-          pinned={pinned}
-          pinnedLabel={t("conversationPinned")}
           selected={active}
           onPress={handlePress}
         />
