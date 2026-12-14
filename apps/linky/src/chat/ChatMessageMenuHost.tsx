@@ -1,4 +1,5 @@
-import { isRumorId } from "@linky-fit/linkstr";
+import type { LocalNostrReaction } from "@linky-fit/linky-core/types/appTypes";
+import { isRumorId, type Pubkey } from "@linky-fit/linkstr";
 import { MessageDetails, type MessageDetailsData } from "./MessageDetails";
 import type { ChatMessageViewModel } from "@linky-fit/linky-core/lib/chatMessageViewModels";
 import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
@@ -66,6 +67,8 @@ export function ChatMessageMenuHost({
   ref,
   lift,
   peerName,
+  peer,
+  reactions,
   viewModels,
   commands,
   renderPreview,
@@ -74,6 +77,8 @@ export function ChatMessageMenuHost({
   readonly ref: Ref<ChatMessageMenuHandle>;
   readonly lift: MessageLift;
   readonly peerName: string;
+  readonly peer: Pubkey | null;
+  readonly reactions: ReadonlyMap<string, LocalNostrReaction[]>;
   /** The conversation's messages: an open menu follows its message and goes away with it. */
   readonly viewModels: ReadonlyArray<ChatMessageViewModel>;
   readonly commands: RefObject<ChatCommands | null>;
@@ -96,13 +101,19 @@ export function ChatMessageMenuHost({
             sentAt: message.createdAtSec,
             edited: !!message.isEdited,
             pending: message.status === "pending",
-            ...(outgoing
-              ? {
-                  recipients: [
-                    { name: peerName, pubkey: null, seen: row.isSeen },
-                  ],
-                }
-              : { sender: peerName, recipients: [] }),
+            incoming: !outgoing,
+            recipients: [
+              {
+                name: peerName,
+                pubkey: peer,
+                seen: row.isSeen,
+                author: !outgoing,
+              },
+            ],
+            reactions: (reactions.get(message.rumorId ?? "") ?? []).flatMap(
+              ({ wrapId, emoji, reactorPubkey }) =>
+                isRumorId(wrapId) ? [{ id: wrapId, emoji, reactorPubkey }] : [],
+            ),
           },
           preview: () => renderPreview(row),
           actions: messageActionsOf(row, commands, fileActions),

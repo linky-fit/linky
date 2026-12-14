@@ -13,6 +13,8 @@ export class RelayRejection extends Schema.Class<RelayRejection>(
 export class WrapDelivery extends Schema.Class<WrapDelivery>("WrapDelivery")({
   wrapId: WrapId,
   acceptedBy: Schema.Array(RelayUrl),
+  /** Publish to OK in acceptedBy order. Older receipts and custom transports can lack timings. */
+  acceptedInMs: Schema.optional(Schema.Array(Schema.NullOr(Schema.Int))),
   rejectedBy: Schema.Array(RelayRejection),
 }) {
   get accepted(): boolean {

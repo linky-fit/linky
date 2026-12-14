@@ -32,6 +32,7 @@ export interface WrapInboxHandler {
   readonly onEvent: (
     event: WrapInboxEvent,
     delivery: InboxDelivery,
+    relay?: DeliveredInboxEvent["relay"],
   ) => WrapInboxHandled | Promise<WrapInboxHandled>;
 }
 
@@ -113,7 +114,13 @@ export const wrapInboxAtom = linkstrRuntimeAtom.atom((get) => {
       const handle = (delivered: DeliveredInboxEvent) =>
         Effect.sync(() => {
           void new Promise<WrapInboxHandled>((resolve) => {
-            resolve(handler.onEvent(delivered.event, delivered.delivery));
+            resolve(
+              handler.onEvent(
+                delivered.event,
+                delivered.delivery,
+                delivered.relay,
+              ),
+            );
           }).then(
             (handled) =>
               Effect.runFork(

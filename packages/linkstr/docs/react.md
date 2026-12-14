@@ -57,6 +57,8 @@ One-to-one chat sends and reaction adds go through `enqueueOutbox` ([outbox.md](
 
 ## Inbox
 
+The third argument to `onEvent` is the [relay that delivered the wrap](./inbox.md#open-the-feed). Use it to display an incoming route when available.
+
 Register a handler, then keep `wrapInboxAtom` mounted. The inbox opens when both a runtime and a handler exist and closes when either goes away. Every new handler object reopens the relay subscriptions, so register once per identity session and reach per-render state through a ref:
 
 ```tsx

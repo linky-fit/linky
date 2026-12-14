@@ -42,6 +42,11 @@ export interface GroupText {
   readonly edited: boolean;
   readonly deleted: boolean;
   readonly reactions: readonly ChatReactionChip[];
+  readonly reactionEvents: readonly {
+    id: RumorId;
+    reactorPubkey: Pubkey;
+    emoji: string;
+  }[];
   readonly myReactionId: RumorId | null;
   readonly lastActionAt: number;
   /** The new name announced by a dedicated rename message. */
@@ -160,11 +165,13 @@ const applyChanges = (
       continue;
     if (author === me) result.myReactionId = id;
     reactions.push({
+      id,
       reactorPubkey: author,
       emoji: action.emoji,
       createdAtSec: time,
     });
   }
+  result.reactionEvents = reactions;
   result.reactions = aggregateReactions(reactions, me);
   return result;
 };
@@ -258,6 +265,7 @@ export const groupConversations = (
       replyTo: isRumorId(replyTo) ? replyTo : null,
       root: isRumorId(root) ? root : null,
       reactions: [],
+      reactionEvents: [],
       myReactionId: null,
       lastActionAt: 0,
       edited: false,

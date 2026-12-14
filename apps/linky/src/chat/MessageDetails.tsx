@@ -1,7 +1,16 @@
 import type { Pubkey, RumorId } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import { publicationKey } from "@linky-fit/linky-core/lib/messagePublications";
-import { messagePublicationsAtom } from "@linky-fit/linky-core/react/messages/useMessagePublications";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+import {
+  publicationKey,
+  groupReceiptKey,
+  directSeenRoute,
+  type RelayResults,
+} from "@linky-fit/linky-core/lib/messagePublications";
+import {
+  messagePublicationsAtom,
+  messageSourcesAtom,
+} from "@linky-fit/linky-core/react/messages/useMessagePublications";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { formatDateTime } from "@linky-fit/linky-core/utils/formatting";
 import {
@@ -21,6 +30,7 @@ interface Recipient {
   uri?: string | undefined;
   pubkey: Pubkey | null;
   seen: boolean;
+  author?: boolean;
 }
 
 export interface MessageDetailsData {
@@ -28,8 +38,63 @@ export interface MessageDetailsData {
   sentAt: number;
   edited: boolean;
   pending?: boolean;
-  sender?: string;
+  incoming?: boolean;
+  group?: boolean;
+  reactions?: readonly { id: RumorId; emoji: string; reactorPubkey: string }[];
   recipients: readonly Recipient[];
+}
+
+function RelayList({
+  title,
+  result,
+  pending,
+}: {
+  title: string;
+  result: RelayResults | { via: string } | undefined;
+  pending?: boolean | undefined;
+}) {
+  const { t } = useTranslation();
+  const published = result && !("via" in result) ? result : undefined;
+  const relays =
+    result && "via" in result ? [result.via] : (published?.accepted ?? []);
+  const rejected = published?.rejected ?? [];
+  return (
+    <Stack gap="$xs">
+      <Text variant="caption" color="$colorMuted">
+        {title}
+      </Text>
+      {relays.map((relay, i) => {
+        const ms = published?.acceptedInMs?.[i];
+        return (
+          <Row key={relay + i} gap="$sm" alignItems="center">
+            <Text variant="caption" userSelect="text" flex={1} mono>
+              {relay}
+            </Text>
+            {ms != null && (
+              <Text variant="caption" mono>
+                {ms} ms
+              </Text>
+            )}
+          </Row>
+        );
+      })}
+      {rejected.length > 0 && (
+        <Text variant="caption" color="$warningText">
+          {t("chatUnconfirmed")}
+        </Text>
+      )}
+      {rejected.map((relay, i) => (
+        <Text key={relay + i} variant="caption" mono userSelect="text">
+          {relay}
+        </Text>
+      ))}
+      {!relays.length && !rejected.length && (
+        <Text variant="caption" color="$colorMuted">
+          {t(pending ? "chatPendingShort" : "chatNoRelayHistory")}
+        </Text>
+      )}
+    </Stack>
+  );
 }
 
 export function MessageDetails({
@@ -42,7 +107,20 @@ export function MessageDetails({
   const { t, lang } = useTranslation();
   const copy = useCopyText();
   const history = useAtomValue(messagePublicationsAtom);
-  const { id, sentAt, recipients, sender, pending, edited } = data;
+  const sources = useAtomValue(messageSourcesAtom);
+  const me = useAtomValue(currentPubkeyAtom);
+  const {
+    id,
+    sentAt,
+    recipients,
+    incoming,
+    group,
+    reactions = [],
+    pending,
+    edited,
+  } = data;
+  const mine = reactions.find((r) => r.reactorPubkey === me);
+  const you = t("nearbyYou");
   return (
     <Sheet
       open
@@ -56,7 +134,7 @@ export function MessageDetails({
           <Text variant="caption" color="$colorMuted" flexShrink={1}>
             {formatDateTime(sentAt * 1000, lang)}
           </Text>
-          {recipients.length > 1 ? (
+          {!incoming && recipients.length > 1 ? (
             <Text variant="label">
               {t("chatRead")}{" "}
               {recipients.filter((person) => person.seen).length}/
@@ -64,21 +142,31 @@ export function MessageDetails({
             </Text>
           ) : null}
         </Row>
-        {sender ? (
-          <>
-            <Text variant="label">{sender}</Text>
-            <Text variant="caption" color="$colorMuted">
-              {t("chatSenderOnly")}
-            </Text>
-          </>
-        ) : null}
-        {edited && !sender ? (
+        {edited && !incoming && (
           <Text variant="caption" color="$colorMuted">
             {t("chatOriginalDetails")}
           </Text>
-        ) : null}
-        {recipients.map(({ name, uri, pubkey, seen }) => {
-          const result = id && history[publicationKey(id, pubkey)];
+        )}
+        {recipients.map(({ name, uri, pubkey, seen, author }) => {
+          const reaction = reactions.find((r) => r.reactorPubkey === pubkey);
+          if (incoming && !author && !mine && !reaction) return null;
+          const peer = group ? pubkey : null;
+          const sent = (event: RumorId) => history[publicationKey(event, peer)];
+          const received = (event: RumorId) =>
+            me ? sources[publicationKey(event, me)] : undefined;
+          const receipt = () => {
+            if (!id || !me || !pubkey) return;
+            if (incoming)
+              return group
+                ? history[groupReceiptKey(id, me, pubkey)]
+                : directSeenRoute(history, me, pubkey, sentAt);
+            return group
+              ? sources[groupReceiptKey(id, pubkey, me)]
+              : directSeenRoute(sources, pubkey, me, sentAt);
+          };
+          const route = author || seen ? receipt() : undefined;
+          const toPeer = you + " → " + name;
+          const fromPeer = name + " → " + you;
           return (
             <Stack key={pubkey ?? "peer"} gap="$sm" testID="message-recipient">
               <Divider />
@@ -87,49 +175,59 @@ export function MessageDetails({
                 <Text variant="label" flex={1}>
                   {name}
                 </Text>
-                <Row gap="$xs" alignItems="center">
-                  {seen && <Icon name="CheckCheck" size="sm" />}
-                  <Text
-                    variant="caption"
-                    color={seen ? "$color" : "$colorMuted"}
-                  >
-                    {t(seen ? "chatRead" : "chatNoReceipt")}
-                  </Text>
-                </Row>
+                {!incoming && (
+                  <Row gap="$xs" alignItems="center">
+                    {seen && <Icon name="CheckCheck" size="sm" />}
+                    <Text
+                      variant="caption"
+                      color={seen ? "$color" : "$colorMuted"}
+                    >
+                      {t(seen ? "chatRead" : "chatNoReceipt")}
+                    </Text>
+                  </Row>
+                )}
               </Row>
-              {result && (result.accepted.length || result.rejected.length) ? (
-                (["accepted", "rejected"] as const).map((status) =>
-                  result[status].length ? (
-                    <Stack key={status} gap="$xs">
-                      <Text
-                        variant="caption"
-                        color={
-                          status === "accepted" ? "$colorMuted" : "$warningText"
-                        }
-                      >
-                        {t(
-                          status === "accepted"
-                            ? "chatPublishedTo"
-                            : "chatUnconfirmed",
-                        )}
-                      </Text>
-                      {result[status].map((relay) => (
-                        <Text
-                          key={relay}
-                          variant="caption"
-                          userSelect="text"
-                          mono
-                        >
-                          {relay}
-                        </Text>
-                      ))}
-                    </Stack>
-                  ) : null,
-                )
-              ) : (
-                <Text variant="caption" color="$colorMuted">
-                  {t(pending ? "chatPendingShort" : "chatNoRelayHistory")}
-                </Text>
+              {!incoming && (
+                <RelayList
+                  title={t("chatPublishedTo")}
+                  result={id ? sent(id) : undefined}
+                  pending={pending}
+                />
+              )}
+              {author && (
+                <RelayList
+                  title={t("chatReceivedVia")}
+                  result={id ? received(id) : undefined}
+                />
+              )}
+              {(author || seen) &&
+                (route ? (
+                  <RelayList
+                    title={
+                      t("chatSeenReceipt") +
+                      " · " +
+                      (incoming ? toPeer : fromPeer)
+                    }
+                    result={route}
+                  />
+                ) : (
+                  <Text variant="caption" color="$colorMuted">
+                    {t("chatNoReceiptRoute")}
+                  </Text>
+                ))}
+              {mine && (
+                <RelayList
+                  title={mine.emoji + " " + t("chatReaction") + " · " + toPeer}
+                  result={sent(mine.id)}
+                />
+              )}
+              {reaction && (
+                <RelayList
+                  title={
+                    reaction.emoji + " " + t("chatReaction") + " · " + fromPeer
+                  }
+                  result={received(reaction.id)}
+                />
               )}
             </Stack>
           );

@@ -568,21 +568,16 @@ function Conversation({
             id: message.messageId,
             sentAt: message.sentAt,
             edited: message.edited,
-            ...(outgoing
-              ? {
-                  recipients: people.map(({ name, uri, pubkey }) => ({
-                    name,
-                    uri,
-                    pubkey,
-                    seen: seenBy(message, pubkey),
-                  })),
-                }
-              : {
-                  sender:
-                    people.find((p) => p.pubkey === message.from)?.name ??
-                    formatShortNpub(encodeNpub(message.from)),
-                  recipients: [],
-                }),
+            incoming: !outgoing,
+            group: true,
+            reactions: message.reactionEvents,
+            recipients: people.map(({ name, uri, pubkey }) => ({
+              name,
+              uri,
+              pubkey,
+              author: pubkey === message.from,
+              seen: seenBy(message, pubkey),
+            })),
           },
           preview: () => renderRow(row, true),
           file: message.image,

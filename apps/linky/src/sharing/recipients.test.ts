@@ -159,6 +159,7 @@ it("ranks established groups alongside contacts and excludes a whole group when 
         messageId: RumorId.make("ab".repeat(32)),
         edited: false,
         reactions: [],
+        reactionEvents: [],
         myReactionId: null,
         replyTo: null,
         root: null,

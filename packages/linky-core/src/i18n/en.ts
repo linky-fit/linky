@@ -687,7 +687,10 @@ export const en = {
   chatUnconfirmed: "Publication unconfirmed",
   chatNoRelayHistory: "Relay history unavailable on this device",
   chatMessageId: "Message ID",
-  chatSenderOnly: "Only the sender can see read receipts and relay results.",
+  chatReceivedVia: "Received via",
+  chatSeenReceipt: "Seen receipt",
+  chatReaction: "Reaction",
+  chatNoReceiptRoute: "No receipt relay recorded on this device",
   chatOriginalDetails:
     "Receipts and relay results refer to the original message.",
   chatMessageActions: "Message actions",

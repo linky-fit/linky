@@ -2,6 +2,9 @@ import {
   AppMessageReceived,
   groupSeenReceipts,
   RumorId,
+  WrapDelivery,
+  WrapId,
+  RelayUrl,
   UnixSeconds,
   type Pubkey,
 } from "@linky-fit/linkstr";
@@ -17,7 +20,15 @@ import { render } from "../../test/render";
 import { useGroupSeen, useGroupSeenInbox } from "./groupSeenReceipts";
 
 const sendAppMessage = vi.fn(
-  async (): Promise<Exit.Exit<void, string>> => Exit.void,
+  async (): Promise<Exit.Exit<{ recipientCopy: WrapDelivery }, string>> =>
+    Exit.succeed({
+      recipientCopy: new WrapDelivery({
+        wrapId: WrapId.make("ce".repeat(32)),
+        acceptedBy: [RelayUrl.make("wss://reader.test")],
+        acceptedInMs: [12],
+        rejectedBy: [],
+      }),
+    }),
 );
 vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@linky-fit/linkstr-react")>()),

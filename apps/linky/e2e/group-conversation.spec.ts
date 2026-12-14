@@ -93,6 +93,14 @@ test("one private group conversation reaches both peers and survives a reply and
     await openActions(carla.page, "At nine");
     await carla.page.getByRole("button", { name: "👍", exact: true }).click();
     await expect(visible(ben.page, "message-reactions")).toContainText("👍");
+    await openActions(carla.page, "At nine");
+    await choose(carla.page, "Message details");
+    const received = visible(carla.page, "message-details");
+    await expect(received).toContainText("Received via");
+    await expect(received.getByText(/Seen receipt · You →/)).toHaveCount(1);
+    await expect(received.getByText(/Reaction · You →/)).toHaveCount(2);
+    await expect(received.getByText(/^\d+ ms$/)).toHaveCount(3);
+    await carla.page.keyboard.press("Escape");
     await openActions(ben.page, "At nine");
     await choose(ben.page, "Edit");
     await expect(visible(ben.page, "group-input")).toHaveValue("At nine");

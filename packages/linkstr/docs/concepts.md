@@ -25,7 +25,7 @@ Not every vertical has all three shapes: payment notices are single-copy (a peer
 
 ## Honest delivery
 
-[Private group messages](./chat.md#private-group-messages) reports failed copies per member. A two-copy send wraps the same rumor twice, once to yourself (cross-device echo) and once to the peer, and publishes both to every write relay. The receipt carries both as `selfCopy` and `recipientCopy` (`WrapDelivery`: `wrapId`, `acceptedBy`, `rejectedBy`, `accepted`).
+[Private group messages](./chat.md#private-group-messages) reports failed copies per member. A two-copy send wraps the same rumor twice, once to yourself (cross-device echo) and once to the peer, and publishes both to every write relay. The receipt carries both as `selfCopy` and `recipientCopy`. On each copy, match `acceptedBy[i]` with `acceptedInMs?.[i]`. The pool measures each relay separately, from sending the event to receiving its OK. Connection setup and previous attempts before authentication are excluded. Plain publish results carry the same timing per accepted relay. A missing or null duration means the transport or stored receipt supplied no measurement. These device-local timings never go on the wire.
 
 | Outcome                                     | Result                 |
 | ------------------------------------------- | ---------------------- |

@@ -1,3 +1,5 @@
+import { messageSources } from "../../lib/messagePublications";
+import { useRecordSources } from "./useMessagePublications";
 import { reportAppLog } from "../../inspector/appLog";
 import {
   groupSeenReceipts,
@@ -10,6 +12,7 @@ import type {
   GroupMessageReceived,
   InboxDelivery,
   Pubkey,
+  RelayUrl,
   WrapInboxEvent,
 } from "@linky-fit/linkstr";
 import type { AppliedBankPaymentOfferSnapshot } from "@linky-fit/proxy-payment";
@@ -142,6 +145,7 @@ interface UseLinkstrInboxSyncParams {
 export type DispatchInboxEvent = (
   event: WrapInboxEvent,
   delivery: InboxDelivery,
+  relay?: RelayUrl,
 ) => Promise<WriteOutcome>;
 
 /**
@@ -151,6 +155,7 @@ export type DispatchInboxEvent = (
  * (toasts, PWA notifications) for live deliveries only.
  */
 export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
+  const recordSources = useRecordSources();
   const setWrapInboxHandler = useAtomSet(wrapInboxHandlerAtom);
   useAtomMount(wrapInboxAtom);
 
@@ -253,7 +258,7 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
   }, []);
 
   const dispatchInboxEvent = React.useCallback<DispatchInboxEvent>(
-    (event, delivery) => {
+    (event, delivery, relay) => {
       if (!enabled || myPubkey === null) return FOR_NOW;
       const {
         chatCtx,
@@ -263,6 +268,16 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
         seenReceiptCtx,
       } = buildHandlers(myPubkey);
       const cutoff = identitySinceSecRef.current;
+      if (
+        relay &&
+        "from" in event &&
+        !isBlockedPubkey(event.from) &&
+        (cutoff === null || event.sentAt >= cutoff) &&
+        (paramsRef.current.messagesVisibleSinceSec === null ||
+          event.sentAt >= paramsRef.current.messagesVisibleSinceSec)
+      ) {
+        recordSources(messageSources(event, myPubkey, relay));
+      }
       switch (event._tag) {
         case "ReactionAdded":
         case "OwnReactionConfirmed":
@@ -367,7 +382,7 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
           return NO_WRITE;
       }
     },
-    [buildHandlers, enabled, myPubkey],
+    [buildHandlers, enabled, myPubkey, recordSources],
   );
 
   React.useEffect(() => {
@@ -385,8 +400,8 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
     // once it holds a checkpoint.
     setWrapInboxHandler({
       since: UnixSeconds.make(nowSeconds() - INBOX_BACKFILL_SINCE_SEC),
-      onEvent: async (event, delivery) => {
-        const outcome = await dispatchInboxEvent(event, delivery);
+      onEvent: async (event, delivery, relay) => {
+        const outcome = await dispatchInboxEvent(event, delivery, relay);
         if (!outcome.ok) throw new Error(outcome.error);
         return outcome.forNow ? "for-now" : undefined;
       },

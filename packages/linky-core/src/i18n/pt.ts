@@ -704,8 +704,11 @@ export const pt = {
   chatUnconfirmed: "Publicação não confirmada",
   chatNoRelayHistory: "Histórico de relays indisponível neste dispositivo",
   chatMessageId: "ID da mensagem",
-  chatSenderOnly:
-    "Só quem enviou a mensagem pode ver as confirmações de leitura e os resultados dos relays.",
+  chatReceivedVia: "Recebida via",
+  chatSeenReceipt: "Confirmação de leitura",
+  chatReaction: "Reação",
+  chatNoReceiptRoute:
+    "Nenhum relay de confirmação de leitura registrado neste dispositivo",
   chatOriginalDetails:
     "As confirmações e os resultados dos relays se referem à mensagem original.",
   chatMessageActions: "Ações da mensagem",
