@@ -4,8 +4,7 @@ import { ClientId, Pubkey, RumorId, UnixSeconds } from "../domain/primitives";
 
 /**
  * Read-receipt window cursor: "I have seen your messages in (sinceSec,
- * seenUpToSec]". `sinceSec` is the sender's receipts-enabled baseline, so
- * messages older than the feature stay unmarked on the peer's side.
+ * seenUpToSec]". `sinceSec` cannot precede the sender's receipts-enabled baseline.
  */
 export class SeenReceiptDraft extends Schema.Class<SeenReceiptDraft>(
   "SeenReceiptDraft",

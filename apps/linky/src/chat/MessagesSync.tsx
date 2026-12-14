@@ -1,3 +1,5 @@
+import { directPublication } from "@linky-fit/linky-core/lib/messagePublications";
+import { useRecordPublications } from "@linky-fit/linky-core/react/messages/useMessagePublications";
 import { storeGroupMessage } from "@linky-fit/linky-core/lib/groupConversations";
 import { groupMessagesRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
 import {
@@ -42,7 +44,11 @@ import {
 import { kvSentSeenReceipts } from "@linky-fit/linky-core/lib/sentSeenReceipts";
 import { seenReceiptsEnabledAtSecAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
 import { logPayStep } from "@linky-fit/linky-core/state/wallet/paymentLog";
-import type { AppMessageReceived, InboxDelivery } from "@linky-fit/linkstr";
+import {
+  groupSeenReceipts,
+  type AppMessageReceived,
+  type InboxDelivery,
+} from "@linky-fit/linkstr";
 import type { OnchainTransferId } from "@linky-fit/linksync";
 import { useCallback, useMemo } from "react";
 import { useNavigate } from "../navigation/navigate";
@@ -51,6 +57,7 @@ import { useInboxToastRoute } from "../proxy/openOffer";
 import { applyOnchainOperatorUpdate } from "../wallet/onchain/applyOperatorUpdate";
 import { useProxyPaymentOffers } from "../proxy/useProxyPaymentOffers";
 import { useAppActive } from "../shell/useAppActive";
+import { useGroupSeenInbox } from "./groupSeenReceipts";
 import { useOpenChatId, useOpenChatReadSync } from "./openChat";
 import { useLocalNotification } from "../push/useLocalNotification";
 
@@ -149,7 +156,14 @@ export function MessagesSync({
     onSaved: onUnknownContactSaved,
   });
 
+  const record = useRecordPublications();
   useOutboxResults(async (result) => {
+    if (
+      result._tag === "OutboxJobSucceeded" &&
+      result.receipt._tag === "ChatMessageReceipt"
+    ) {
+      record(directPublication(result.receipt));
+    }
     applyOutboxResult(result, {
       updateLocalNostrMessage: inbox.updateLocalNostrMessage,
       updateLocalNostrReaction: inbox.updateLocalNostrReaction,
@@ -185,21 +199,24 @@ export function MessagesSync({
     t,
   });
   const operator = config.onchainOperator?.pubkey ?? null;
+  const applyGroupSeen = useGroupSeenInbox(pubkey);
   const applyAppMessage = useCallback(
     (event: AppMessageReceived, delivery: InboxDelivery) =>
-      applyOnchainOperatorUpdate(event, {
-        operator,
-        transfers: onchainTransfers,
-        onUpdated: (update, transfer) => {
-          if (delivery === "live")
-            notifyOnchainTransferUpdate(
-              update,
-              transfer,
-              onchainNotifications.current,
-            );
-        },
-      }),
-    [onchainNotifications, onchainTransfers, operator],
+      event.app === groupSeenReceipts.app
+        ? applyGroupSeen(event)
+        : applyOnchainOperatorUpdate(event, {
+            operator,
+            transfers: onchainTransfers,
+            onUpdated: (update, transfer) => {
+              if (delivery === "live")
+                notifyOnchainTransferUpdate(
+                  update,
+                  transfer,
+                  onchainNotifications.current,
+                );
+            },
+          }),
+    [applyGroupSeen, onchainNotifications, onchainTransfers, operator],
   );
   const openChat = useCallback(
     ({ contactId }: { contactId: string }) =>

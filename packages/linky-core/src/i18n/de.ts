@@ -700,6 +700,17 @@ export const de = {
   chatEmojiGroupObjects: "Objekte",
   chatEmojiGroupSymbols: "Symbole",
   chatEmojiGroupFlags: "Flaggen",
+  chatMessageDetails: "Nachrichtendetails",
+  chatRead: "Gelesen",
+  chatNoReceipt: "Keine Bestätigung",
+  chatPublishedTo: "Veröffentlicht auf",
+  chatUnconfirmed: "Veröffentlichung unbestätigt",
+  chatNoRelayHistory: "Auf diesem Gerät ist kein Relay-Verlauf verfügbar",
+  chatMessageId: "Nachrichten-ID",
+  chatSenderOnly:
+    "Nur der Absender sieht Lesebestätigungen und Relay-Ergebnisse.",
+  chatOriginalDetails:
+    "Bestätigungen und Relay-Ergebnisse beziehen sich auf die ursprüngliche Nachricht.",
   chatMessageActions: "Nachrichtenaktionen",
   chatEditAction: "Bearbeiten",
   chatDeleteAction: "Löschen",
@@ -1169,6 +1180,8 @@ export const de = {
   decimalInput: "Dezimalstellen",
   showProfileQrOnTilt: "Profil durch Kippen anzeigen",
   sendReadReceipts: "Gesehen-Bestätigungen",
+  sendReadReceiptsHint:
+    "Auch in Gruppen erhält nur der Absender deine Bestätigung.",
   passOnListings: "Angebote von Kontakten weitergeben",
   decimalPoint: ",",
 

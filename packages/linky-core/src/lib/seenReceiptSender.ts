@@ -1,5 +1,5 @@
 import {
-  seenReceiptUpTo,
+  observedSeenWindow,
   type ObservedMessage,
   type SeenWindow,
 } from "./observedReadState";
@@ -8,7 +8,7 @@ import {
 export interface SeenReceiptView {
   readonly messages: ReadonlyArray<ObservedMessage>;
   readonly observedIds: ReadonlySet<string>;
-  /** The receipts-enabled baseline every receipt starts after. */
+  /** No receipt covers messages at or before this baseline. */
   readonly sinceSec: number;
 }
 
@@ -48,15 +48,12 @@ export const makeSeenReceiptSender = (
 
   const windowNow = (): SeenWindow | null => {
     if (view === null) return null;
-    const seenUpToSec = seenReceiptUpTo(
+    return observedSeenWindow(
       view.messages,
       view.observedIds,
       view.sinceSec,
       deps.confirmed(),
     );
-    return seenUpToSec === null
-      ? null
-      : { sinceSec: view.sinceSec, seenUpToSec };
   };
 
   const scheduleRetry = () => {

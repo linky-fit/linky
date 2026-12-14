@@ -93,6 +93,7 @@ export * from "./reactions/events";
 export * from "./reactions/Reactions";
 export * from "./seenReceipts/domain";
 export * from "./seenReceipts/events";
+export * from "./seenReceipts/group";
 export * from "./seenReceipts/SeenReceipts";
 export * from "./relayHealth/observeTransport";
 export * from "./relayHealth/RelayHealth";

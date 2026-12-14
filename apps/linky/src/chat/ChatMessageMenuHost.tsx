@@ -1,3 +1,5 @@
+import { isRumorId } from "@linky-fit/linkstr";
+import { MessageDetails, type MessageDetailsData } from "./MessageDetails";
 import type { ChatMessageViewModel } from "@linky-fit/linky-core/lib/chatMessageViewModels";
 import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
@@ -37,7 +39,7 @@ const messageActionsOf = (
   viewModel: ChatMessageViewModel,
   commands: RefObject<ChatCommands | null>,
   fileActions: AttachmentActions | null,
-): MessageActionsProps => {
+): Omit<MessageActionsProps, "onDetails"> => {
   const { message } = viewModel;
   return {
     canCopy: !viewModel.privateImageInfo,
@@ -63,6 +65,7 @@ const messageActionsOf = (
 export function ChatMessageMenuHost({
   ref,
   lift,
+  peerName,
   viewModels,
   commands,
   renderPreview,
@@ -71,6 +74,7 @@ export function ChatMessageMenuHost({
   readonly ref: Ref<ChatMessageMenuHandle>;
   readonly lift: MessageLift;
   /** The conversation's messages: an open menu follows its message and goes away with it. */
+  readonly peerName: string;
   readonly viewModels: ReadonlyArray<ChatMessageViewModel>;
   readonly commands: RefObject<ChatCommands | null>;
   readonly renderPreview: (viewModel: ChatMessageViewModel) => ReactElement;
@@ -83,8 +87,23 @@ export function ChatMessageMenuHost({
       resolve={(id, fileActions) => {
         const row = viewModels.find(({ message }) => message.id === id);
         if (!row || isDeletedMessage(row.message)) return null;
+        const { message } = row;
+        const outgoing = message.direction === "out";
         return {
-          outgoing: row.message.direction === "out",
+          outgoing,
+          details: {
+            id: isRumorId(message.rumorId) ? message.rumorId : null,
+            sentAt: message.createdAtSec,
+            edited: !!message.isEdited,
+            pending: message.status === "pending",
+            ...(outgoing
+              ? {
+                  recipients: [
+                    { name: peerName, pubkey: null, seen: row.isSeen },
+                  ],
+                }
+              : { sender: peerName, recipients: [] }),
+          },
           preview: () => renderPreview(row),
           actions: messageActionsOf(row, commands, fileActions),
           file: row.privateImageInfo,
@@ -111,13 +130,15 @@ export function MessageMenuHost({
   ) => {
     outgoing: boolean;
     preview: () => ReactElement;
-    actions: MessageActionsProps;
+    actions: Omit<MessageActionsProps, "onDetails">;
+    details: MessageDetailsData;
     file?: ChatMessageViewModel["privateImageInfo"];
     rumorId?: string | null;
   } | null;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
+  const [detailsId, setDetailsId] = useState<string | null>(null);
   const [open, setOpen] = useState<OpenMenu | null>(null);
   const [fileActions, setFileActions] = useState<AttachmentActions | null>(
     null,
@@ -146,10 +167,22 @@ export function MessageMenuHost({
   }, []);
 
   // A screen pushed over the conversation closes the menu, so it no longer takes Android back.
-  useFocusEffect(useCallback(() => close, [close]));
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        close();
+        setDetailsId(null);
+      },
+      [close],
+    ),
+  );
 
   const selected = open && resolve(open.messageId, fileActions);
-  const actions = selected?.actions;
+  const actions =
+    open && selected
+      ? { ...selected.actions, onDetails: () => setDetailsId(open.messageId) }
+      : null;
+  const details = detailsId && resolve(detailsId, null)?.details;
   return (
     <>
       {Platform.OS === "web" ? (
@@ -190,6 +223,9 @@ export function MessageMenuHost({
           onOpenCatalog={openCatalog}
           onClose={close}
         />
+      ) : null}
+      {details ? (
+        <MessageDetails data={details} onClose={() => setDetailsId(null)} />
       ) : null}
     </>
   );

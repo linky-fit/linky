@@ -1,10 +1,36 @@
 import { ContactId, type ConversationsRepository } from "@linky-fit/linksync";
-import { Effect } from "effect";
+import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
+import { Effect, Schema } from "effect";
+import { mergeSeenWindow } from "../../lib/observedReadState";
+import { kvSeededAtom } from "../../state/platform";
+import { currentPubkeyAtom } from "../../state/session/session";
+import { readKvJson, writeKvJson } from "../../utils/storage";
 import React from "react";
 import type { PeerSeenWindow } from "../../lib/seenReceiptInbox";
 import type { SentSeenReceipts } from "../../lib/sentSeenReceipts";
 import { NO_WRITE, runWrite, type WriteOutcome } from "../../lib/storeWrite";
 import { useLatest } from "../useLatest";
+
+// The synced conversation holds one window. Keep earlier, disjoint receipts on this device.
+const historyKey = "linky.previousSeenWindows";
+const History = Schema.Record(
+  Schema.String,
+  Schema.Array(
+    Schema.Struct({
+      sinceSec: Schema.Int,
+      seenUpToSec: Schema.Int,
+    }),
+  ),
+);
+const historyAtom = kvSeededAtom<typeof History.Type>(
+  (kv) => readKvJson(kv, historyKey, History, {}),
+  (kv, history) => writeKvJson(kv, historyKey, history),
+);
+
+export function usePreviousSeenWindows(contactId: string) {
+  const me = useAtomValue(currentPubkeyAtom);
+  return useAtomValue(historyAtom)[me + "/" + contactId];
+}
 
 interface PeerSeenContact {
   readonly id: string;
@@ -29,6 +55,8 @@ export const usePeerSeenWindows = ({
   conversations,
   sentReceipts,
 }: UsePeerSeenWindowsParams) => {
+  const me = useAtomValue(currentPubkeyAtom);
+  const setHistory = useAtomSet(historyAtom);
   const contactsLatestRef = useLatest(contacts);
   const peerSeenWrittenByContactIdRef = React.useRef(
     new Map<string, PeerSeenWindow>(),
@@ -76,6 +104,14 @@ export const usePeerSeenWindows = ({
         Number.isSafeInteger(seenWindow.sinceSec) && seenWindow.sinceSec > 0
           ? seenWindow.sinceSec
           : null;
+      const previous = getPeerSeenWindow(contactId);
+      if (previous && previous.seenUpToSec < seenWindow.sinceSec) {
+        const key = me + "/" + contactId;
+        setHistory((history) => ({
+          ...history,
+          [key]: mergeSeenWindow(history[key] ?? [], previous),
+        }));
+      }
       peerSeenWrittenByContactIdRef.current.set(contactId, seenWindow);
       const written = runWrite(
         Effect.flatMap(conversations.ensureDirect(id.value), (chat) =>
@@ -92,7 +128,7 @@ export const usePeerSeenWindows = ({
       });
       return written;
     },
-    [conversations],
+    [conversations, getPeerSeenWindow, me, setHistory],
   );
 
   return {

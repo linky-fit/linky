@@ -34,6 +34,8 @@ import {
   type GroupConversation,
   type GroupText,
 } from "../../lib/groupConversations";
+import { groupPublications } from "../../lib/messagePublications";
+import { useRecordPublications } from "./useMessagePublications";
 import { blockListAtom } from "../../state/contacts/blockList";
 import { unknownNamesAtom } from "../../state/contacts/chatContacts";
 import { contactsAtom } from "../../state/contacts/readModel";
@@ -144,6 +146,7 @@ interface SendError {
 }
 
 function useGroupDelivery(group: GroupConversation) {
+  const record = useRecordPublications();
   const { sendGroupMessage } = useLinkstrCommands();
   const me = useAtomValue(currentPubkeyAtom);
   const blocked = useAtomValue(blockListAtom);
@@ -196,6 +199,7 @@ function useGroupDelivery(group: GroupConversation) {
       links: { rumor: rumorId, client: message.clientId },
       payload: { missingRelays, failed, retry: !!message.retryOnly },
     });
+    if (!("action" in message)) record(groupPublications(result.value, me));
     if (missingRelays.length) {
       setError({
         problem: "missingRelays",
