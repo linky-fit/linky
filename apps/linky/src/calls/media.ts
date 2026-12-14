@@ -86,22 +86,51 @@ async function configuration(
 }
 
 // Send one encrypted description per side, even when a STUN server never answers.
-async function describeLocal(pc: Connection) {
+async function describeLocal(pc: Connection, relayOnly: boolean) {
   await pc.setLocalDescription();
   if (pc.iceGatheringState !== "complete")
     await new Promise<void>((resolve) => {
+      let grace: ReturnType<typeof setTimeout> | undefined;
       const done = () => {
         clearTimeout(timeout);
+        clearTimeout(grace);
         pc.onicegatheringstatechange = null;
+        pc.onicecandidate = null;
         resolve();
       };
-      const timeout = setTimeout(done, 4000);
-      pc.onicegatheringstatechange = () => {
+      const timeout = setTimeout(done, relayOnly ? 7500 : 4000);
+      // An unreachable interface can keep gathering long after TURN has answered.
+      const check = () => {
         if (pc.iceGatheringState === "complete") done();
+        else if (!grace && pc.localDescription?.sdp.includes(" typ relay"))
+          grace = setTimeout(done, 600);
       };
+      pc.onicegatheringstatechange = check;
+      pc.onicecandidate = check;
+      check();
     });
   const sdp = pc.localDescription?.sdp;
   if (!sdp) throw new Error("No voice description");
+  const count = (type: string) =>
+    sdp
+      .split("\n")
+      .filter(
+        (line) =>
+          line.startsWith("a=candidate:") && line.includes(" typ " + type),
+      ).length;
+  const relay = count("relay");
+  reportAppLog({
+    tag: "voice.call",
+    summary: "Voice call · local ICE candidates",
+    payload: {
+      relayOnly,
+      relay,
+      host: count("host"),
+      srflx: count("srflx"),
+      complete: pc.iceGatheringState === "complete",
+    },
+  });
+  if (relayOnly && !relay) throw new Error("No TURN candidate");
   return sdp;
 }
 
@@ -130,10 +159,11 @@ export async function openVoiceMedia(
     stopAudio?.();
     stopAudio = undefined;
   }
-  async function create() {
+  async function create(relayOnly = false) {
     const attempt = ++generation;
     closeConnection();
-    const config = await configuration(mode, custom, nsec);
+    const routing = relayOnly && mode === "automatic" ? "private" : mode;
+    const config = await configuration(routing, custom, nsec);
     if (closed || generation !== attempt) throw new Error("Call ended");
     const connection = createConnection(config);
     pc = connection;
@@ -156,14 +186,18 @@ export async function openVoiceMedia(
           break;
       }
     };
-    return connection;
+    return { connection, relay: routing === "private" };
   }
   return {
-    offer: async () => describeLocal(await create()),
-    async answer(sdp) {
-      const connection = await create();
+    automatic: mode === "automatic",
+    async offer(relayOnly) {
+      const { connection, relay } = await create(relayOnly);
+      return describeLocal(connection, relay);
+    },
+    async answer(sdp, relayOnly) {
+      const { connection, relay } = await create(relayOnly);
       await connection.setRemoteDescription({ type: "offer", sdp });
-      return describeLocal(connection);
+      return describeLocal(connection, relay);
     },
     async connect(sdp) {
       if (!pc) throw new Error("No offer");

@@ -18,6 +18,13 @@ let pending: string | null = null;
 let queued: Action | undefined;
 const current = () => foreground ?? background;
 const ended = new Map<string, number>();
+export const androidCalls =
+  Platform.OS === "android"
+    ? {
+        canShowFullScreen: () => voice.canShowFullScreen(),
+        settings: (system: boolean) => voice.openCallAccess(system),
+      }
+    : null;
 export const chooseAudio = () => void voice.chooseAudio();
 
 export const hasSystemCall = () => !!current() || pending !== null;
@@ -38,6 +45,7 @@ function handle(action: Action) {
   }
   if (!session || session.view.callId !== id) return;
   const { calls, view } = session;
+  if (kind === "systemAnswer") void calls.answer();
   if (kind === "answer") {
     if (Platform.OS === "android" && AppState.currentState !== "active") {
       const listener = AppState.addEventListener("change", (state) => {
@@ -96,14 +104,21 @@ export async function wakeCall(id: string, wrapId: string) {
   try {
     const { receiveWake } = await import("./wake.native");
     await receiveWake(id, wrapId);
-    if (Platform.OS === "android" && background?.view.phase === "incoming") {
+    if (
+      Platform.OS === "android" &&
+      background &&
+      AppState.currentState !== "active"
+    ) {
       // Expo releases a cold JS runtime when the notification task resolves.
       await new Promise<void>((resolve) => {
-        const stop = subscribe(() => {
-          if (background?.view.phase === "incoming") return;
+        const check = () => {
+          if (background && AppState.currentState !== "active") return;
           stop();
+          listener.remove();
           resolve();
-        });
+        };
+        const stop = subscribe(check);
+        const listener = AppState.addEventListener("change", check);
       });
     }
   } finally {

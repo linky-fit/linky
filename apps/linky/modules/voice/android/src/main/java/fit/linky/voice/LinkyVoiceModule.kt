@@ -12,7 +12,8 @@ import android.widget.TextView
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
-import android.telecom.DisconnectCause
+import android.telecom.*
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.telecom.CallAttributesCompat
@@ -26,7 +27,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 
 private const val ID = 1342
-private const val RING_CHANNEL = "linky_incoming_calls"
+private const val OLD_RING_CHANNEL = "linky_incoming_calls"
+private const val RING_CHANNEL = "linky_ringing_calls"
 private const val CHANNEL = "linky_calls"
 private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
@@ -42,9 +44,85 @@ private object Phone {
   }
 }
 
+private fun account(context: Context) =
+  PhoneAccountHandle(ComponentName(context, LinkyConnectionService::class.java), "linky")
+
+private const val CALL_ID = "fit.linky.voice.callId"
+
+private fun incoming(request: ConnectionRequest): Call? {
+  val extras = request.extras
+  val id = (extras.getBundle(TelecomManager.EXTRA_INCOMING_CALL_EXTRAS) ?: extras).getString(CALL_ID)
+  return Phone.call?.takeIf { it.id == id && it.waitingForSystem }
+}
+
+class LinkyConnectionService : ConnectionService() {
+  override fun onCreateIncomingConnection(handle: PhoneAccountHandle?, request: ConnectionRequest): Connection {
+    val call = incoming(request)
+      ?: return Connection.createFailedConnection(DisconnectCause(DisconnectCause.CANCELED))
+    return SystemConnection(this, call).also { call.attach(it) }
+  }
+
+  override fun onCreateIncomingConnectionFailed(handle: PhoneAccountHandle?, request: ConnectionRequest) {
+    incoming(request)?.fallback()
+  }
+}
+
+private class SystemConnection(val service: LinkyConnectionService, val call: Call) : Connection() {
+  init {
+    setAudioModeIsVoip(true)
+    setCallerDisplayName(call.name, TelecomManager.PRESENTATION_ALLOWED)
+    setAddress(Uri.fromParts("linky", "voice", null), TelecomManager.PRESENTATION_ALLOWED)
+    connectionCapabilities = CAPABILITY_MUTE
+    setRinging()
+  }
+
+  var foreground = false
+    private set
+  private var muted = false
+
+  override fun onAnswer(videoState: Int) = onAnswer()
+  override fun onAnswer() {
+    if (Phone.call !== call || call.ongoing) return
+    try {
+      service.startForeground(ID, call.notification(false))
+      foreground = true
+      Phone.emit("systemAnswer", call.id)
+    } catch (_: RuntimeException) {
+      call.openForAnswer()
+    }
+  }
+
+  override fun onReject() = onDisconnect()
+  override fun onReject(reason: Int) = onDisconnect()
+  override fun onReject(replyMessage: String?) = onDisconnect()
+  override fun onAbort() = onDisconnect()
+  override fun onDisconnect() { Phone.emit("end", call.id) }
+
+  override fun onCallAudioStateChanged(state: CallAudioState) {
+    if (muted == state.isMuted) return
+    muted = state.isMuted
+    Phone.emit(if (muted) "mute" else "unmute", call.id)
+  }
+
+  fun speaker() {
+    setAudioRoute(if (callAudioState?.route == CallAudioState.ROUTE_SPEAKER)
+      CallAudioState.ROUTE_WIRED_OR_EARPIECE else CallAudioState.ROUTE_SPEAKER)
+  }
+
+  fun end() {
+    if (foreground) service.stopForeground(Service.STOP_FOREGROUND_REMOVE)
+    setDisconnected(DisconnectCause(DisconnectCause.LOCAL))
+    destroy()
+  }
+}
+
 private class Call(val context: Context, val id: String, val name: String, val incoming: Boolean) {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   private val manager = context.getSystemService(NotificationManager::class.java)
+  private var ringChannel = RING_CHANNEL
+  private var connection: SystemConnection? = null
+  var waitingForSystem = false
+    private set
   private var controls: CallControlScope? = null
   private var audioPicker: AlertDialog? = null
   private var active = false
@@ -55,16 +133,15 @@ private class Call(val context: Context, val id: String, val name: String, val i
     private set
   private val service = Intent(context, CallService::class.java).setAction(id)
 
-  fun notification(): Notification {
+  fun notification(ringing: Boolean = incoming && !ongoing): Notification {
     val launch = requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
     val open = PendingIntent.getActivity(context, 0, launch, FLAGS)
     val answer = PendingIntent.getActivity(context, 0, Intent(context, AnswerCall::class.java).setAction(id), FLAGS)
     val end = PendingIntent.getBroadcast(context, 0, Intent(context, EndCall::class.java).setAction(id), FLAGS)
     val caller = Person.Builder().setName(name).setImportant(true).build()
-    val ringing = incoming && !ongoing
     val style = if (ringing) NotificationCompat.CallStyle.forIncomingCall(caller, end, answer)
       else NotificationCompat.CallStyle.forOngoingCall(caller, end)
-    return NotificationCompat.Builder(context, if (ringing) RING_CHANNEL else CHANNEL)
+    return NotificationCompat.Builder(context, if (ringing) ringChannel else CHANNEL)
       .setSmallIcon(context.applicationInfo.icon)
       .setContentIntent(open)
       .apply {
@@ -86,13 +163,50 @@ private class Call(val context: Context, val id: String, val name: String, val i
   fun start() {
     if (Build.VERSION.SDK_INT >= 26) {
       manager.createNotificationChannel(NotificationChannel(CHANNEL, "Linky", NotificationManager.IMPORTANCE_HIGH))
-      manager.createNotificationChannel(NotificationChannel(RING_CHANNEL, "Linky · ☎", NotificationManager.IMPORTANCE_HIGH).apply {
+      val previous = manager.getNotificationChannel(OLD_RING_CHANNEL)
+      if (previous != null) {
+        // Preserve disabled vibration, reduced importance and customized ringtones.
+        if (!previous.shouldVibrate() || previous.importance != NotificationManager.IMPORTANCE_HIGH ||
+          previous.sound != RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)) {
+          ringChannel = OLD_RING_CHANNEL
+        } else manager.deleteNotificationChannel(OLD_RING_CHANNEL)
+      }
+      manager.createNotificationChannel(NotificationChannel(ringChannel, "Linky · ☎", NotificationManager.IMPORTANCE_HIGH).apply {
+        vibrationPattern = longArrayOf(0, 800, 700, 800, 1700)
         enableVibration(true)
         setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
           AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build())
       })
     }
-    if (incoming) manager.notify(ID, notification())
+    if (incoming) {
+      waitingForSystem = true
+      try {
+        context.getSystemService(TelecomManager::class.java).addNewIncomingCall(
+          account(context), Bundle().apply { putString(CALL_ID, id) })
+        scope.launch {
+          delay(3500)
+          if (waitingForSystem) fallback()
+        }
+        return
+      } catch (_: RuntimeException) {
+        // A disabled or missing phone account still gets the local call controls.
+      }
+    }
+    fallback()
+  }
+
+  fun attach(system: SystemConnection) {
+    waitingForSystem = false
+    connection = system
+    if (active) system.setActive()
+  }
+
+  fun fallback() {
+    waitingForSystem = false
+    if (incoming && !ongoing) {
+      try { manager.notify(ID, notification()) }
+      catch (_: RuntimeException) { Phone.emit("dismiss", id); return }
+    }
     if (Build.VERSION.SDK_INT < 26) return
     scope.launch {
       try {
@@ -122,13 +236,20 @@ private class Call(val context: Context, val id: String, val name: String, val i
     }
   }
 
+  fun openForAnswer() {
+    silence()
+    context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { context.startActivity(it) }
+    Phone.emit("answer", id)
+  }
+
   fun silence() {
-    if (!incoming || ongoing || silenced) return
+    if (!incoming || ongoing || silenced || connection != null) return
     silenced = true
     manager.notify(ID, notification())
   }
 
   fun chooseAudio(activity: Activity) {
+    connection?.let { it.speaker(); return }
     val control = controls ?: return
     scope.launch {
       val endpoints = control.availableEndpoints.first()
@@ -153,12 +274,14 @@ private class Call(val context: Context, val id: String, val name: String, val i
     if (!ongoing && phase != "incoming" && phase != "microphone") {
       ongoing = true
       screen?.finish()
-      if (incoming) manager.cancel(ID)
-      context.startService(service)
+      if (connection?.foreground != true) {
+        if (incoming) manager.cancel(ID)
+        context.startService(service)
+      }
     }
     if (!active && (phase == "connected" || (incoming && phase == "connecting"))) {
       active = true
-      activate()
+      connection?.setActive() ?: activate()
     }
   }
 
@@ -166,6 +289,7 @@ private class Call(val context: Context, val id: String, val name: String, val i
     screen?.finish()
     runCatching { audioPicker?.dismiss() }
     Phone.call = null
+    connection?.end()
     manager.cancel(ID)
     context.stopService(service)
     scope.launch {
@@ -236,9 +360,7 @@ class AnswerCall : Activity() {
     super.onCreate(state)
     val call = Phone.call
     if (call != null && call.id == intent.action) {
-      call.silence()
-      packageManager.getLaunchIntentForPackage(packageName)?.let { startActivity(it) }
-      Phone.emit("answer", call.id)
+      call.openForAnswer()
     }
     finish()
   }
@@ -256,6 +378,24 @@ class LinkyVoiceModule : Module() {
     Events("onAction", "onToken")
     OnStartObserving { Phone.notify = { sendEvent("onAction") } }
     OnStopObserving { Phone.notify = null }
+    AsyncFunction("canShowFullScreen") {
+      val context = requireNotNull(appContext.reactContext)
+      Build.VERSION.SDK_INT < 34 ||
+        context.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+    }
+    AsyncFunction("openCallAccess") { system: Boolean ->
+      val activity = requireNotNull(appContext.currentActivity)
+      val settings = if (system) {
+        val telecom = activity.getSystemService(TelecomManager::class.java)
+        val handle = account(activity)
+        // Reading account state requires READ_PHONE_NUMBERS. Registration preserves the user's choice.
+        telecom.registerPhoneAccount(PhoneAccount.builder(handle, "Linky")
+          .setCapabilities(PhoneAccount.CAPABILITY_CALL_PROVIDER)
+          .setSupportedUriSchemes(listOf("linky")).build())
+        Intent(TelecomManager.ACTION_CHANGE_PHONE_ACCOUNTS)
+      } else Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + activity.packageName))
+      activity.startActivity(settings)
+    }.runOnQueue(Queues.MAIN)
     AsyncFunction("chooseAudio") {
       appContext.currentActivity?.let { Phone.call?.chooseAudio(it) }
     }.runOnQueue(Queues.MAIN)

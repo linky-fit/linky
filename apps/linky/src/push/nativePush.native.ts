@@ -91,7 +91,15 @@ const fetchExpoPushToken = async (): Promise<
 let wakeDigests = new Map<string, string>();
 async function callRegistration(nsec: string, dataOnly: boolean) {
   const voipToken = await voice.token();
-  if (!dataOnly && !voipToken) return;
+  if (!dataOnly && !voipToken) {
+    if (Platform.OS === "ios")
+      reportAppLog({
+        tag: "voice.call",
+        summary: "Voice call · PushKit token unavailable",
+        payload: {},
+      });
+    return;
+  }
   const context = await readNotificationContext();
   const identity = identityFromNsec(nsec);
   if (!context?.acceptCalls || identity?.pubkey !== context.recipientPubkey)
@@ -120,7 +128,19 @@ async function callRegistration(nsec: string, dataOnly: boolean) {
     if (next.size === 800) break;
   }
   wakeDigests = next;
-  return { voipToken, digests: [...next.values()] };
+  const registration = { voipToken, digests: [...next.values()] };
+  if (!voipToken) return registration;
+  const { applicationId, getIosPushNotificationServiceEnvironmentAsync } =
+    await import("expo-application");
+  if (
+    applicationId !== "fit.linky.app" &&
+    applicationId !== "fit.linky.expo.dev"
+  )
+    return registration;
+  // Store builds have no embedded provisioning profile and always use production.
+  const sandbox =
+    (await getIosPushNotificationServiceEnvironmentAsync()) === "development";
+  return { ...registration, apns: { bundle: applicationId, sandbox } };
 }
 
 const subscribe = async (
@@ -164,6 +184,16 @@ const subscribe = async (
       error: `HTTP ${response.status}: ${await pushServer.readErrorMessage(response)}`,
     };
 
+  if (calls)
+    reportAppLog({
+      tag: "voice.call",
+      summary: "Voice call · wake registration accepted",
+      payload: {
+        callers: calls.digests.length,
+        platform: Platform.OS,
+        ...("apns" in calls ? calls.apns : {}),
+      },
+    });
   registrationStore.write(token, pubkey);
   return { success: true };
 };

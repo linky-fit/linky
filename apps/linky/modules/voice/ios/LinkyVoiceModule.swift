@@ -26,7 +26,16 @@ private final class Voice: NSObject, CXProviderDelegate, PKPushRegistryDelegate 
     return CXProvider(configuration: config)
   }()
   var notify: ((String) -> Void)?
-  var token: String?
+  var token: String? {
+    registry.pushToken(for: .voIP)?.map { String(format: "%02x", $0) }.joined()
+  }
+  var verificationTask: UIBackgroundTaskIdentifier = .invalid
+
+  func finishVerification() {
+    guard verificationTask != .invalid else { return }
+    UIApplication.shared.endBackgroundTask(verificationTask)
+    verificationTask = .invalid
+  }
   var events: [[String: String]] = []
   var current: UUID?
   var pendingAnswer: CXAnswerCallAction?
@@ -47,12 +56,10 @@ private final class Voice: NSObject, CXProviderDelegate, PKPushRegistryDelegate 
   }
 
   func pushRegistry(_ registry: PKPushRegistry, didUpdate credentials: PKPushCredentials, for type: PKPushType) {
-    token = credentials.token.map { String(format: "%02x", $0) }.joined()
     emit("token")
   }
 
   func pushRegistry(_ registry: PKPushRegistry, didInvalidatePushTokenFor type: PKPushType) {
-    token = nil
     emit("token")
   }
 
@@ -75,6 +82,9 @@ private final class Voice: NSObject, CXProviderDelegate, PKPushRegistryDelegate 
         }
         guard self.current == id else { return }
         guard error == nil else { self.reset(); return }
+        self.verificationTask = UIApplication.shared.beginBackgroundTask(withName: "Verify incoming call") {
+          self.finishVerification()
+        }
         self.emit("wake", id, wrap)
         NotificationCenter.default.post(name: .init("LinkyVoiceWake"), object: nil)
         self.expire(id)
@@ -131,6 +141,7 @@ private final class Voice: NSObject, CXProviderDelegate, PKPushRegistryDelegate 
       }
     }
     guard current == id else { return }
+    finishVerification()
     provider.reportCall(with: id, updated: update(name))
     if incoming && phase == "connecting" && !started {
       started = true
@@ -149,6 +160,7 @@ private final class Voice: NSObject, CXProviderDelegate, PKPushRegistryDelegate 
   }
 
   func reset() {
+    finishVerification()
     pendingAnswer?.fail()
     pendingAnswer = nil
     current = nil

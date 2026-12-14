@@ -13,8 +13,9 @@ const invite = {
   expiresAt: nowSeconds() + 30,
 } as const;
 
-function setup() {
+function setup(automatic = false) {
   const media = {
+    automatic,
     offer: vi.fn(async () => "offer"),
     answer: vi.fn(async () => "answer"),
     connect: vi.fn(async () => {}),
@@ -113,6 +114,59 @@ describe("voice calls", () => {
     void calls.answer();
     expect(open).not.toHaveBeenCalled();
     expect(sent.map((s) => s.type)).toEqual(["ringing"]);
+  });
+  it("retries a stalled Automatic setup once using only TURN on both peers", async () => {
+    vi.useFakeTimers();
+    try {
+      const a = setup(true);
+      const b = setup(true);
+      a.media.offer.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => setTimeout(() => resolve("offer"), 9000)),
+      );
+      await a.calls.dial(peer);
+      b.calls.receive(peer, a.sent[0]);
+      await b.calls.answer();
+      a.calls.receive(peer, b.sent[1]);
+      await vi.advanceTimersByTimeAsync(9000);
+      b.calls.receive(peer, a.sent[1]);
+      await vi.advanceTimersByTimeAsync(9000);
+      expect(a.media.offer).toHaveBeenCalledOnce();
+      a.calls.receive(peer, b.sent[2]);
+      await vi.advanceTimersByTimeAsync(5100);
+      expect(a.sent[2]).toMatchObject({
+        type: "offer",
+        revision: 1,
+        relayOnly: true,
+      });
+      expect(a.media.offer).toHaveBeenLastCalledWith(true);
+      b.calls.receive(peer, a.sent[2]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(b.media.answer).toHaveBeenLastCalledWith("offer", true);
+      a.calls.receive(peer, b.sent[2]);
+      expect(a.media.connect).toHaveBeenCalledOnce();
+      a.calls.receive(peer, b.sent[3]);
+      expect(a.media.connect).toHaveBeenCalledTimes(2);
+      a.open.mock.calls[0][0]();
+      b.open.mock.calls[0][0]();
+      await vi.advanceTimersByTimeAsync(40000);
+      expect(a.media.offer).toHaveBeenCalledTimes(2);
+      expect(a.media.close).not.toHaveBeenCalled();
+      expect(b.media.close).not.toHaveBeenCalled();
+      a.calls.end();
+      b.calls.end();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("never changes a direct-only caller to relay on a remote restart", async () => {
+    const { calls, media, sent } = setup();
+    await calls.dial(peer);
+    const device = crypto.randomUUID();
+    calls.receive(peer, { ...sent[0], type: "accept", device });
+    calls.receive(peer, { ...sent[0], type: "restart", device, revision: 0 });
+    expect(media.offer).toHaveBeenCalledExactlyOnceWith(false);
+    calls.end();
   });
   it("reconnects only the chosen device without resetting the microphone, mute or duration", async () => {
     const { calls, media, open, sent, changed } = setup();

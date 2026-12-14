@@ -28,3 +28,8 @@ export const useCallSession = () =>
 export const hasSystemCall = () => session !== null;
 export const useCalling = () => useSyncExternalStore(subscribe, hasSystemCall);
 export const chooseAudio = () => undefined;
+
+export const androidCalls: {
+  canShowFullScreen(): Promise<boolean>;
+  settings(system: boolean): Promise<void>;
+} | null = null;

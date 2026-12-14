@@ -5,6 +5,8 @@ export const pt = {
   callMissed: "Chamada perdida",
   callAudio: "Saída de áudio",
   voiceCalls: "Chamadas de voz",
+  callSystem: "Conta de chamadas do sistema",
+  callFullScreen: "Chamadas em ecrã inteiro",
   callAccept: "Receber chamadas",
   callRouting: "Encaminhamento de chamadas",
   voiceCall: "Chamada de voz",

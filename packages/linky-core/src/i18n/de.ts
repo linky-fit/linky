@@ -4,6 +4,8 @@ export const de = {
   callMissed: "Verpasster Anruf",
   callAudio: "Audioausgabe",
   voiceCalls: "Sprachanrufe",
+  callSystem: "Systemanrufkonto",
+  callFullScreen: "Anrufe im Vollbild",
   callAccept: "Anrufe annehmen",
   callRouting: "Anrufverbindung",
   voiceCall: "Sprachanruf",

@@ -9,6 +9,8 @@ declare class LinkyVoice extends NativeModule<{
   onAction: () => void;
   onToken: () => void;
 }> {
+  canShowFullScreen(): Promise<boolean>;
+  openCallAccess(system: boolean): Promise<void>;
   chooseAudio(): Promise<void>;
   drain(): Promise<Action[]>;
   token(): Promise<string | null>;
