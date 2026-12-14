@@ -32,10 +32,7 @@ export interface SeenReceiptInboxContext {
   ) => boolean;
 }
 
-/**
- * Monotonic by seenUpToSec, so replaying the inbox backfill window is a
- * no-op unless a wider window fills a gap at the same cursor.
- */
+/** Return new coverage, leaving a separate earlier window for local history. */
 export const resolvePeerSeenAdvance = (
   current: PeerSeenWindow | null,
   incoming: PeerSeenWindow,
@@ -46,18 +43,19 @@ export const resolvePeerSeenAdvance = (
     nowSec + PEER_SEEN_FUTURE_MARGIN_SEC,
   );
   if (incoming.sinceSec >= seenUpToSec) return null;
+  const sinceSec = incoming.sinceSec;
   if (
-    current &&
-    (seenUpToSec < current.seenUpToSec ||
-      (seenUpToSec === current.seenUpToSec &&
-        incoming.sinceSec >= current.sinceSec))
+    !current ||
+    sinceSec > current.seenUpToSec ||
+    seenUpToSec < current.sinceSec
   )
+    return { sinceSec, seenUpToSec };
+  if (sinceSec >= current.sinceSec && seenUpToSec <= current.seenUpToSec)
     return null;
-  const sinceSec =
-    current && incoming.sinceSec <= current.seenUpToSec
-      ? Math.min(current.sinceSec, incoming.sinceSec)
-      : incoming.sinceSec;
-  return { sinceSec, seenUpToSec };
+  return {
+    sinceSec: Math.min(current.sinceSec, sinceSec),
+    seenUpToSec: Math.max(current.seenUpToSec, seenUpToSec),
+  };
 };
 
 export const applySeenReceiptReceived = (

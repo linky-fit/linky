@@ -105,12 +105,18 @@ export const usePeerSeenWindows = ({
           ? seenWindow.sinceSec
           : null;
       const previous = getPeerSeenWindow(contactId);
-      if (previous && previous.seenUpToSec < seenWindow.sinceSec) {
+      const backfill = previous && atSec < previous.sinceSec;
+      if (
+        previous &&
+        (backfill || previous.seenUpToSec < seenWindow.sinceSec)
+      ) {
+        const earlier = backfill ? seenWindow : previous;
         const key = me + "/" + contactId;
         setHistory((history) => ({
           ...history,
-          [key]: mergeSeenWindow(history[key] ?? [], previous),
+          [key]: mergeSeenWindow(history[key] ?? [], earlier),
         }));
+        if (backfill) return NO_WRITE;
       }
       peerSeenWrittenByContactIdRef.current.set(contactId, seenWindow);
       const written = runWrite(
