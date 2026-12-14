@@ -89,6 +89,7 @@ test("one private group conversation reaches both peers and survives a reply and
     }
     await test.step("a rename reaches every participant", async () => {
       await visible(ben.page, "group-participants").click();
+      await visible(ben.page, "group-rename-edit").click();
       await visible(ben.page, "group-name").fill("Sunday ride");
       await visible(ben.page, "group-rename").click();
       for (const { page } of accounts)
