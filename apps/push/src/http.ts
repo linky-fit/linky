@@ -1,4 +1,4 @@
-import { deliverCall, ExpiredVoipToken } from "./calls";
+import { deliverCall, ExpiredVoipToken, RefusedCall } from "./calls";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import type { PushServiceConfig } from "./config";
 import {
@@ -338,8 +338,19 @@ export function createHttpHandler({
           rateLimiter.check(`ring:${digest}`, 6, 60000, nowMs);
           for (const device of devices)
             void deliverCall(config, device, data).then(
-              () => storage.countDelivery("sent"),
+              () => {
+                if (device.voipToken) console.info("[push] APNs accepted call");
+                storage.countDelivery("sent");
+              },
               (error: unknown) => {
+                if (device.voipToken && !(error instanceof RefusedCall)) {
+                  const reason = !config.apns
+                    ? "credentials missing"
+                    : error instanceof Error && error.message === "APNs timeout"
+                      ? "timeout"
+                      : "transport or signing error";
+                  console.warn(`[push] APNs call failed: ${reason}`);
+                }
                 if (error instanceof ExpiredVoipToken && device.voipToken)
                   storage.forgetVoipToken(device.voipToken);
                 storage.countDelivery("failed");

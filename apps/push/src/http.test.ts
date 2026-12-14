@@ -75,7 +75,10 @@ describe("push HTTP boundaries", () => {
     const digest = createHash("sha256").update(key, "hex").digest("hex");
     const now = Math.floor(Date.now() / 1000);
     const token = "ExponentPushToken[test]";
-    const register = (digests: string[]) => {
+    const register = (
+      digests: string[],
+      voip?: { voipToken: string; apns?: { bundle: string; sandbox: boolean } },
+    ) => {
       const challenge = storage.createChallenge(
         pubkey,
         "subscribe",
@@ -93,8 +96,8 @@ describe("push HTTP boundaries", () => {
         device: {
           platform: "expo",
           token,
-          dataOnly: true,
-          calls: { digests, voipToken: null },
+          dataOnly: !voip,
+          calls: { digests, voipToken: null, ...voip },
         },
       });
     };
@@ -118,9 +121,56 @@ describe("push HTTP boundaries", () => {
       expect((await post(server, "/call", { ...data, key })).status).toBe(202);
     expect(deliver).toHaveBeenCalledTimes(1);
     expect(deliver.mock.calls[0]?.slice(1)).toEqual([
-      { token, voipToken: null },
+      { token, voipToken: null, bundle: null, sandbox: null },
       { type: "voice_call", ...data },
     ]);
+    const voipToken = "f".repeat(64);
+    const config = {
+      team: "test",
+      keyId: "test",
+      key: "test",
+      bundle: "fit.linky.app",
+      sandbox: false,
+    };
+    const apns = { bundle: "fit.linky.expo.dev", sandbox: true };
+    expect((await register([digest], { voipToken, apns })).status).toBe(200);
+    expect(
+      calls.callDestination(config, storage.callDevices(digest)[0]!),
+    ).toEqual({
+      sandbox: true,
+      host: "https://api.sandbox.push.apple.com",
+      topic: "fit.linky.expo.dev.voip",
+    });
+    expect(
+      (
+        await register([digest], {
+          voipToken,
+          apns: { ...apns, bundle: "other.app" },
+        })
+      ).status,
+    ).toBe(400);
+    expect((await register([digest], { voipToken })).status).toBe(200);
+    expect(
+      calls.callDestination(config, storage.callDevices(digest)[0]!),
+    ).toEqual({
+      sandbox: false,
+      host: "https://api.push.apple.com",
+      topic: "fit.linky.app.voip",
+    });
+    expect(
+      (
+        await register([digest], {
+          voipToken,
+          apns: { ...apns, sandbox: false },
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      calls.callDestination(
+        { ...config, sandbox: true },
+        storage.callDevices(digest)[0]!,
+      ).host,
+    ).toBe("https://api.push.apple.com");
     expect((await register([])).status).toBe(200);
     expect(storage.callDevices(digest)).toEqual([]);
   });

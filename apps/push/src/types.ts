@@ -13,12 +13,17 @@ export interface WebPushSubscriptionData {
   keys: WebPushSubscriptionKeys;
 }
 
+export interface CallRoute {
+  bundle: "fit.linky.app" | "fit.linky.expo.dev";
+  sandbox: boolean;
+}
+
 export interface NativePushSubscriptionData {
   platform: NativePushPlatform;
   token: string;
   /** The app builds each inbox notification itself from the push's data, so an Expo inbox push carries no title or body. */
   dataOnly: boolean;
-  calls?: { digests: string[]; voipToken: string | null };
+  calls?: { digests: string[]; voipToken: string | null; apns?: CallRoute };
 }
 
 export interface OwnershipProofInput {

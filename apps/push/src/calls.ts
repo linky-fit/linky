@@ -4,7 +4,8 @@ import type { PushServiceConfig } from "./config";
 import type { readCall } from "./guards";
 import { sendExpoPushMessage } from "./push";
 
-export class ExpiredVoipToken extends Error {}
+export class RefusedCall extends Error {}
+export class ExpiredVoipToken extends RefusedCall {}
 
 type APNs = NonNullable<PushServiceConfig["apns"]>;
 type Wake = ReturnType<typeof readCall>["data"];
@@ -28,21 +29,39 @@ function bearer(config: APNs) {
   return jwt;
 }
 
-async function voip(config: APNs, token: string, data: Wake) {
-  const authorization = "bearer " + bearer(config);
-  const session = connect(
-    config.sandbox
+export interface CallDevice {
+  token: string;
+  voipToken: string | null;
+  bundle: string | null;
+  sandbox: number | null;
+}
+
+export function callDestination(
+  config: APNs,
+  device: Pick<CallDevice, "bundle" | "sandbox">,
+) {
+  const sandbox = Boolean(device.sandbox ?? config.sandbox);
+  return {
+    sandbox,
+    host: sandbox
       ? "https://api.sandbox.push.apple.com"
       : "https://api.push.apple.com",
-  );
+    topic: (device.bundle ?? config.bundle) + ".voip",
+  };
+}
+
+async function voip(config: APNs, device: CallDevice, data: Wake) {
+  const authorization = "bearer " + bearer(config);
+  const { host, topic, sandbox } = callDestination(config, device);
+  const session = connect(host);
   try {
     await new Promise<void>((resolve, reject) => {
       session.on("error", reject);
       session.setTimeout(5000, () => reject(new Error("APNs timeout")));
       const request = session.request({
         ":method": "POST",
-        ":path": "/3/device/" + token,
-        "apns-topic": config.bundle + ".voip",
+        ":path": "/3/device/" + device.voipToken,
+        "apns-topic": topic,
         "apns-push-type": "voip",
         "apns-priority": "10",
         "apns-expiration": "0",
@@ -50,9 +69,25 @@ async function voip(config: APNs, token: string, data: Wake) {
       });
       request.on("error", reject);
       request.on("response", (headers) => {
-        if (headers[":status"] === 200) resolve();
-        else if (headers[":status"] === 410) reject(new ExpiredVoipToken());
-        else reject(new Error("APNs refused call"));
+        const status = headers[":status"];
+        if (status === 200) return resolve();
+        let body = "";
+        request.setEncoding("utf8");
+        request.on("data", (chunk: string) => {
+          body += chunk;
+        });
+        request.on("end", () => {
+          const reason =
+            /"reason"\s*:\s*"([A-Za-z]{1,48})"/.exec(body)?.[1] ?? "other";
+          console.warn(
+            `[push] APNs call refused status=${status} reason=${reason} topic=${topic} sandbox=${sandbox}`,
+          );
+          reject(
+            status === 410
+              ? new ExpiredVoipToken()
+              : new RefusedCall("APNs refused call"),
+          );
+        });
       });
       request.end(JSON.stringify({ aps: {}, ...data }));
     });
@@ -63,12 +98,12 @@ async function voip(config: APNs, token: string, data: Wake) {
 
 export async function deliverCall(
   config: PushServiceConfig,
-  device: { token: string; voipToken: string | null },
+  device: CallDevice,
   data: Wake,
 ) {
   if (device.voipToken) {
     if (!config.apns) throw new Error("APNs unavailable");
-    return voip(config.apns, device.voipToken, data);
+    return voip(config.apns, device, data);
   }
   const ticket = await sendExpoPushMessage(
     { to: device.token, priority: "high", ttl: 0, data },

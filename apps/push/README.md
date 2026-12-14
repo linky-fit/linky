@@ -81,9 +81,15 @@ Android uses the existing Expo delivery path with high-priority, data-only
 pushes and zero TTL. For iOS configure an APNs signing key for the app's team.
 Set `PUSH_APNS_KEY` to the .p8 contents (literal `\n` is accepted),
 `PUSH_APNS_KEY_ID` and `PUSH_APNS_TEAM_ID`. Allow outbound HTTP/2 on TCP 443
-to Apple. `PUSH_APNS_BUNDLE_ID` defaults to `fit.linky.app`. The service
-appends `.voip` for PushKit. A separate development instance can use
-`fit.linky.expo.dev` with `PUSH_APNS_SANDBOX=1`. Never ship the signing key
+to Apple. Each iOS registration may supply `device.calls.apns` with a
+`bundle` of `fit.linky.app` or `fit.linky.expo.dev` and a boolean `sandbox`
+matching the signed aps-environment entitlement. Omit `apns` on Android and whenever
+there is no VoIP token. The service appends `.voip`.
+Use a signing key authorized for the topics and environments you serve.
+Registrations without a route use `PUSH_APNS_BUNDLE_ID` (default
+`fit.linky.app`) and `PUSH_APNS_SANDBOX` (`1` for development).
+APNs acceptance confirms only Apple's receipt. Check rejection logs for
+topic, environment and provider errors. Never ship the signing key
 in the app. Without this configuration iOS foreground calls can still work.
 
 A signed single-owner Expo `/native/subscribe` can include `device.calls`
@@ -101,7 +107,7 @@ and call id and rate limits requests. Keep keys and device tokens out of logs.
 ## Roll out call support
 
 1. Keep the existing SQLite volume and push settings. The service adds the
-   `call_devices` table on startup. Existing subscriptions need no changes.
+   `call_devices` and `call_apns` tables on startup. Existing subscriptions need no changes.
    TURN and APNs can be enabled independently. Check `PUSH_CORS_ORIGIN`
    and `PUSH_TRUSTED_PROXY_IPS` before releasing.
 2. Run the [push release](#image-and-deploy) after CI passes on `main`.
