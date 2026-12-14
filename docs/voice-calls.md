@@ -44,7 +44,10 @@ Choose a mode in Settings → Experimental → Call routing. This choice stays o
 
 - **Automatic** gathers direct and relay candidates together. ICE prefers
   direct paths. Even a direct call can allocate TURN capacity during setup.
-  If credentials are unavailable the browser can still try a direct path.
+  If the first connection fails or stalls after the answer, the caller
+  makes one relay-only attempt with fresh credentials. An Automatic
+  recipient also uses only TURN for that attempt. Without credentials
+  the first attempt can still use direct paths.
 - **Direct only** skips TURN credentials and relay candidates on this
   device. STUN still helps find a public address. The peer controls their
   own mode. Direct connections can reveal your IP address to the peer.
@@ -69,9 +72,10 @@ Use two profiles on the same host, select Private in each, and confirm
 both selected candidates are relay candidates in WebRTC diagnostics.
 Both allocations live inside the same container. This setup publishes no
 relay range for external peers. For real phones on other networks use
-the public deployment below. A local Release build needs the variables
-in `apps/linky/.env.development` exported and `LINKY_NATIVE_SERVICES=local`
-during native prebuild.
+the public deployment below. Only for loopback testing, export the variables
+in `apps/linky/.env.development` and set `LINKY_NATIVE_SERVICES=local`
+during native prebuild. For physical phones on different networks check
+that both bundles use the public push service, not localhost.
 
 ## Native ringing
 
@@ -91,10 +95,22 @@ SDP or microphone audio. Each device registers up to 800 eligible contacts
 under the service's 64 KiB request limit. Others can still call in the foreground.
 
 On iOS, PushKit reports a generic Linky call to CallKit immediately.
-Android receives a high-priority data push and posts a ringing CallStyle
-notification. When full-screen alerts are allowed on a locked device,
-its full-screen intent opens only the call controls. Android can show a
-heads-up notification instead when unlocked or when access is restricted.
+The registration includes the installed app’s bundle and APNs environment.
+A development profile needs the sandbox and the `fit.linky.expo.dev.voip`
+topic for the local variant. Check the signed app’s `aps-environment`
+entitlement. An Xcode Release configuration can still be development-signed.
+
+On Android, open **Settings → Experimental → System calling account** and
+enable Linky in the phone’s settings to use the system dialer for incoming
+calls. This is a per-phone choice. The dialer receives the caller’s display
+name and may keep call history. No Nostr identifier is used as a phone number.
+The system controls ringing, vibration and how calls appear over other apps.
+
+Without a calling account, Linky posts a high-priority CallStyle notification
+with a ringtone and vibration pattern. If needed, grant **Full-screen calls**
+in Experimental for the locked-screen controls. When unlocked, Android can
+use a heads-up notification. Check the call channel’s sound and vibration
+settings and Do Not Disturb if the phone is silent.
 The phone fetches the specific gift wrap, checks the identity, contact and
 block list and verifies the invitation before using the caller name or
 acting on Answer. A rejected or unavailable invitation closes the prompt.
@@ -105,7 +121,10 @@ POST requests to both `/turn` and `/call` should return 400. A 404 means
 that route is missing. This checks routing only. Confirm that a signed
 request returns credentials, a Private call passes audio in both directions
 and an incoming call wakes a locked device. See Inspector → voice.call for
-relay credential and wake request failures.
+PushKit token availability, registration, local candidate counts and TURN
+retries. On the push host, check the APNs response. HTTP 202 from `/call`
+does not confirm delivery. Keep coturn’s internal and carrier address deny
+rules even if attempted host candidates trigger warnings.
 
 Before release, enable Voice calls and Accept calls on both accounts. Call a signed physical build on each platform with the app
 backgrounded, locked and cold. Check answer, decline, remote hangup, a

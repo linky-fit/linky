@@ -4,6 +4,8 @@ export const sk = {
   callMissed: "Zmeškaný hovor",
   callAudio: "Zvukový výstup",
   voiceCalls: "Hlasové hovory",
+  callSystem: "Účet pre systémové hovory",
+  callFullScreen: "Hovory na celú obrazovku",
   callAccept: "Prijímať hovory",
   callRouting: "Smerovanie hovorov",
   voiceCall: "Hlasový hovor",

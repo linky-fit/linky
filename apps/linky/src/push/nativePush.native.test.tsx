@@ -61,6 +61,10 @@ vi.mock("react-native", () => ({
     },
   },
 }));
+vi.mock("expo-application", () => ({
+  applicationId: "fit.linky.expo.dev",
+  getIosPushNotificationServiceEnvironmentAsync: async () => "development",
+}));
 vi.mock("expo-constants", () => ({
   default: { expoConfig: { extra: { eas: { projectId: "project-1" } } } },
 }));
@@ -169,6 +173,7 @@ describe("registerNativePushNotifications", () => {
     const expected = voiceWake(friend.secretKey, PUBKEY, PUBKEY);
     expect(asRecord(calls("/native/subscribe")[0]?.device).calls).toEqual({
       voipToken: "a".repeat(64),
+      apns: { bundle: "fit.linky.expo.dev", sandbox: true },
       digests: [expected.digest],
     });
     expect(JSON.stringify(requests)).not.toContain(expected.key);

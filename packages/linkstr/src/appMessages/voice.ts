@@ -38,6 +38,7 @@ const signal = Schema.Union([
     type: Schema.Literals(["offer", "answer"]),
     device: uuid,
     revision: Schema.optional(revision),
+    relayOnly: Schema.optional(Schema.Literal(true)),
     sdp: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(32768)),
   }),
 ]);

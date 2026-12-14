@@ -15,7 +15,9 @@ import {
   Text,
   TextField,
 } from "@linky-fit/ui";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { AppState, Linking } from "react-native";
+import { androidCalls } from "./system";
 import { voiceAvailable, sessionTurn, setSessionTurn } from "./media";
 
 const modes = {
@@ -64,10 +66,54 @@ export function VoiceSettings() {
               />
             }
           />
+          {prefs.accept && androidCalls ? (
+            <AndroidCalls controls={androidCalls} />
+          ) : null}
           <CallRouting />
         </>
       ) : null}
     </Section>
+  );
+}
+
+function AndroidCalls({
+  controls,
+}: {
+  controls: NonNullable<typeof androidCalls>;
+}) {
+  const { t } = useTranslation();
+  const [fullScreen, setFullScreen] = useState(true);
+  useEffect(() => {
+    const refresh = () =>
+      void controls.canShowFullScreen().then(setFullScreen, () => undefined);
+    refresh();
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state === "active") refresh();
+    });
+    return () => listener.remove();
+  }, [controls]);
+  const open = (system: boolean) => {
+    reportAppLog({
+      tag: "voice.call",
+      summary: "Voice call · open Android settings",
+      payload: { system },
+    });
+    void controls
+      .settings(system)
+      .catch(() => Linking.openSettings())
+      .catch(() => undefined);
+  };
+  return (
+    <>
+      <ListRow title={t("callSystem")} onPress={() => open(true)} />
+      {!fullScreen ? (
+        <ListRow
+          title={t("callFullScreen")}
+          value={t("enable")}
+          onPress={() => open(false)}
+        />
+      ) : null}
+    </>
   );
 }
 

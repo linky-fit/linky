@@ -2,6 +2,8 @@ export const cs = {
   callMissed: "Zmeškaný hovor",
   callAudio: "Zvukový výstup",
   voiceCalls: "Hlasové hovory",
+  callSystem: "Účet pro systémové hovory",
+  callFullScreen: "Hovory na celou obrazovku",
   callAccept: "Přijímat hovory",
   callRouting: "Směrování hovorů",
   voiceCall: "Hlasový hovor",

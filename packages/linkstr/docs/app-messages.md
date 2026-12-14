@@ -91,7 +91,10 @@ and the selected device ends its call with its own device UUID. Handle these
 idempotently, including a hangup that arrives before the invitation. Close
 the media connection on timeout or failed delivery. Never log descriptions.
 
-After a connected call loses its route, keep the same call and device ids.
+If initial ICE stalls, the caller may replace its offer once with a higher
+revision and `relayOnly: true`. Automatic routing gathers only TURN candidates
+on this retry. Keep an explicit direct-only choice on the receiving device.
+Use the same call and device ids for this and later route changes.
 Only the caller sends replacement offers, increasing `revision` from the
 initial zero (omitted) for each attempt. The selected answering device can
 request this with `restart` naming its current revision. Echo the offer's
