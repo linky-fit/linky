@@ -14,6 +14,7 @@ export const applyOperationPatch = (
 ): StoredOperation =>
   new StoredOperation({
     ...operation,
+    ...(patch.feePaid !== undefined ? { feePaid: patch.feePaid } : {}),
     ...(patch.status !== undefined ? { status: patch.status } : {}),
     ...(patch.keysetId !== undefined ? { keysetId: patch.keysetId } : {}),
     ...(patch.counter !== undefined ? { counter: patch.counter } : {}),

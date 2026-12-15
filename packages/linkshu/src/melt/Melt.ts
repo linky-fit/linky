@@ -19,6 +19,7 @@ import { Amount, NonNegativeAmount, UnixSeconds } from "../domain/primitives";
 import type {
   Bolt11Invoice,
   MintUrl,
+  OperationId,
   QuoteId,
   TokenText,
 } from "../domain/primitives";
@@ -220,8 +221,14 @@ interface MeltExecution {
   readonly pending: PendingMelt;
 }
 
+interface MeltChange {
+  readonly proofs: ReadonlyArray<Proof>;
+  readonly amount: number;
+}
+
 /** Fresh melt inputs swapped out of the balance, not yet booked. */
 interface FundedInputs {
+  readonly swapFee: NonNegativeAmount;
   readonly spendContext: SpendContext;
   readonly spendable: ReadonlyArray<StoredProof>;
   readonly swapped: SendResponse;
@@ -327,7 +334,7 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
     ): Effect.Effect<void, MintRejected> =>
       Effect.gen(function* () {
         yield* returnInputs(pending, yield* heldInputs(pending), reason);
-        yield* records.settle(pending, status, error);
+        yield* records.settle(pending, status, { error: error ?? null });
       });
 
     /** Inputs of a closed melt follow its outcome: spent when it paid, else returned. */
@@ -371,18 +378,18 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
     /**
      * Re-derives the melt's blank range via NUT-09 when the change proofs did
      * not arrive with the response (deferred change, lost response, resume).
-     * Only proofs the mint explicitly reports unspent and that the inventory
-     * does not hold count, so a crash between persisting change and closing
-     * the record cannot import it twice.
+     * All signed change reduces the fee, even if another device already
+     * collected it. Only missing, unspent proofs can enter the balance.
      */
     const reclaimBlankChange = (
       wallet: LoadedWallet,
       pending: PendingMelt,
-    ): Effect.Effect<ReadonlyArray<Proof>, MintUnreachable | MintRejected> =>
+    ): Effect.Effect<MeltChange, MintUnreachable | MintRejected> =>
       Effect.gen(function* () {
         const blanks = blankOutputCount(pending.inputsTotal - pending.amount);
         const blankStart = pending.counter;
-        if (blankStart === null || blanks === 0) return [];
+        if (blankStart === null || blanks === 0)
+          return { proofs: [], amount: 0 };
         const restored = yield* Effect.tryPromise({
           try: () =>
             wallet.restore(blankStart, blanks, { keysetId: pending.keysetId }),
@@ -399,7 +406,10 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
         const known = yield* knownSecretsOf(proofStore, proofs);
         const unstored = proofs.filter((proof) => !known.has(proof.secret));
         const states = yield* checkProofStates(wallet, pending.mint, unstored);
-        return unspentProofs(unstored, states);
+        return {
+          proofs: unspentProofs(unstored, states),
+          amount: totalAmount(proofs),
+        };
       });
 
     /**
@@ -410,10 +420,9 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
      */
     const finishPaid = (
       pending: PendingMelt,
-      change: ReadonlyArray<Proof>,
+      { proofs: change, amount: changeAmount }: MeltChange,
     ): Effect.Effect<MeltReceipt, MintRejected> =>
       Effect.gen(function* () {
-        const changeAmount = totalAmount(change);
         const feePaid = pending.inputsTotal - pending.amount - changeAmount;
         if (feePaid < 0) {
           return yield* new MintRejected({
@@ -436,6 +445,7 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
                 pending.unit,
                 "available",
                 null,
+                pending.sourceOperationId ?? inputs[0]?.sourceOperationId,
               ),
               reason: "melt-change",
             },
@@ -446,13 +456,15 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
         if (envelope !== null) {
           yield* closeIfSpent(ctx, envelope, "melt-paid");
         }
-        yield* records.settle(pending, "paid");
+        const paid = NonNegativeAmount.make(feePaid);
+        yield* records.settle(pending, "paid", { feePaid: paid });
         return new MeltReceipt({
           mint: pending.mint,
           quoteId: pending.quoteId,
           paidAmount: pending.amount,
           feeReserve: pending.feeReserve,
-          feePaid: NonNegativeAmount.make(feePaid),
+          feePaid: paid,
+          swapFee: pending.swapFee ?? NonNegativeAmount.make(0),
           changeAmount: NonNegativeAmount.make(changeAmount),
         });
       });
@@ -548,10 +560,9 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
             : null;
           return yield* finishPaid(
             exec.pending,
-            change ??
-              // Malformed inline change never drops funds: the blank range
-              // is deterministic, so the signed change restores from seed.
-              (yield* reclaimBlankChange(exec.wallet, exec.pending)),
+            change === null
+              ? yield* reclaimBlankChange(exec.wallet, exec.pending)
+              : { proofs: change, amount: totalAmount(change) },
           );
         }
         if (state === "UNPAID") {
@@ -560,23 +571,31 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
         return yield* awaitPendingSettlement(exec);
       });
 
-    /**
-     * The melt response was lost in transit; the payment may have happened.
-     * The quote is asked once: PAID or an aged UNPAID decides, anything else
-     * leaves the inputs `held` under the record.
-     */
-    const resolveLostMeltResponse = (
+    // A concurrent quote check can settle the payment before the mint rejects the POST.
+    const resolveMeltError = (
       exec: MeltExecution,
+      failure: MintRejected | MintUnreachable,
     ): Effect.Effect<MeltReceipt, MeltError> =>
       Effect.gen(function* () {
         const checked = yield* Effect.result(
-          checkQuote(exec.wallet, exec.pending),
+          checkQuote(exec.wallet, exec.pending).pipe(
+            boundedRead(exec.pending.mint),
+          ),
         );
         const state = Result.isSuccess(checked)
           ? quoteStateOf(checked.success)
           : null;
         if (state !== null)
           emitQuoteState(inspector, "melt", exec.pending, state);
+        if (state === "UNPAID" && failure._tag === "MintRejected") {
+          yield* releaseInputs(
+            exec.pending,
+            "failed",
+            "melt-rejected",
+            encodeMeltError(failure),
+          );
+          return yield* Effect.fail(failure);
+        }
         return yield* settleCheckedState(exec.wallet, exec.pending, state);
       });
 
@@ -676,18 +695,10 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
             reservedCounter = retryCounter.success;
             continue;
           }
-          const failure = classifyMintError(scope.mint, raw);
-          if (failure._tag === "MintUnreachable") {
-            return yield* resolveLostMeltResponse(exec);
-          }
-          // A definitive rejection means the mint never executed the melt.
-          yield* releaseInputs(
-            exec.pending,
-            "failed",
-            "melt-rejected",
-            encodeMeltError(failure),
+          return yield* resolveMeltError(
+            exec,
+            classifyMintError(scope.mint, raw),
           );
-          return yield* Effect.fail(failure);
         }
         const failure = classifyMintError(scope.mint, lastCollision);
         yield* releaseInputs(
@@ -903,7 +914,14 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
         if (inputs === null || inputs.length === 0) {
           return yield* malformedSwapProofs(scope.mint);
         }
-        return { spendContext, spendable: offered, swapped, inputs };
+        const kept = swapped.keep.reduce(
+          (sum, p) => sum + p.amount.toNumber(),
+          0,
+        );
+        const swapFee = NonNegativeAmount.make(
+          totalAmount(offered) - totalAmount(inputs) - kept,
+        );
+        return { spendContext, spendable: offered, swapped, inputs, swapFee };
       });
 
     /**
@@ -913,14 +931,20 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
     const holdFunded = (
       funded: FundedInputs,
       pending: PendingMelt,
-    ): Effect.Effect<number, MintRejected> =>
+      scoped?: readonly StoredProof[],
+    ): Effect.Effect<void, MintRejected> =>
       Effect.gen(function* () {
+        const source = scoped && {
+          id: pending.sourceOperationId ?? pending.id,
+          proofs: scoped,
+        };
         const held = toNewProofs(
           funded.swapped.send,
           pending.mint,
           sat,
           "held",
           pending.id,
+          source?.id,
         );
         if (held === null) return yield* malformedSwapProofs(pending.mint);
         const outcome = yield* settleSwap(
@@ -929,14 +953,9 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
           funded.swapped,
           "melt-keep",
           [{ proofs: held, reason: "melt" }],
+          source,
         );
         if (outcome === null) return yield* malformedSwapProofs(pending.mint);
-        // What the swap consumed beyond the inputs and change it minted.
-        return (
-          totalAmount(outcome.consumed) -
-          totalAmount(funded.inputs) -
-          totalAmount(outcome.freshKeep)
-        );
       });
 
     /** The record names the first attempt's blank range, reserved before it lands. */
@@ -947,6 +966,8 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
       quote: MeltQuote,
       inputs: ReadonlyArray<Proof>,
       envelope: TokenText | null,
+      swapFee: NonNegativeAmount,
+      sourceOperationId?: OperationId,
     ) =>
       Effect.gen(function* () {
         const inputsTotal = totalAmount(inputs);
@@ -961,6 +982,7 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
         );
         return yield* records.create({
           quoteId: quote.quoteId,
+          sourceOperationId,
           mint: scope.mint,
           unit: sat,
           keysetId: scope.keysetId,
@@ -968,6 +990,7 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
           amount: quote.amount,
           feeReserve: quote.feeReserve,
           inputsTotal: Amount.make(inputsTotal),
+          swapFee,
           expiresAt: quote.expiresAt,
           createdAt: UnixSeconds.make(yield* nowSeconds),
           counter,
@@ -978,7 +1001,11 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
     const scopeAt = (wallet: LoadedWallet, mint: MintUrl) =>
       Effect.map(
         boundKeysetId(mint, wallet),
-        (keysetId): CounterScope => ({ mint, unit: sat, keysetId }),
+        (keysetId): CounterScope => ({
+          mint,
+          unit: sat,
+          keysetId,
+        }),
       );
 
     const melt = (draft: MeltDraft): Effect.Effect<MeltReceipt, MeltError> =>
@@ -1015,17 +1042,19 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
             quote,
             funded.inputs,
             null,
+            funded.swapFee,
+            draft.sourceProofIds ? draft.sourceOperationId : undefined,
           );
-          const swapFee = yield* holdFunded(funded, pending);
-          const receipt = yield* executeMelt({
+          yield* holdFunded(
+            funded,
+            pending,
+            draft.sourceProofIds ? selection.spendable : undefined,
+          );
+          return yield* executeMelt({
             wallet,
             raw,
             inputs: funded.inputs,
             pending,
-          });
-          return new MeltReceipt({
-            ...receipt,
-            swapFee: NonNegativeAmount.make(swapFee),
           });
         }).pipe(withQuoteLease(draft, quote));
       }).pipe(
@@ -1070,7 +1099,9 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
             [
               payableQuote(wallet, draft),
               Effect.result(
-                selectSpendableProofs(spendContextAt(wallet, scope.mint)),
+                draft.envelopeOnly
+                  ? Effect.succeed({ spendable: [], available: 0 })
+                  : selectSpendableProofs(spendContextAt(wallet, scope.mint)),
               ),
             ],
             { concurrency: 2 },
@@ -1103,19 +1134,15 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
               quote,
               inputs,
               envelope.tokenText,
+              funded?.swapFee ?? NonNegativeAmount.make(0),
             );
             yield* setProofState(ctx, held, "held", "melt", pending.id);
-            const swapFee =
-              funded === null ? 0 : yield* holdFunded(funded, pending);
-            const receipt = yield* executeMelt({
+            if (funded) yield* holdFunded(funded, pending);
+            return yield* executeMelt({
               wallet,
               raw,
               inputs,
               pending,
-            });
-            return new MeltReceipt({
-              ...receipt,
-              swapFee: NonNegativeAmount.make(swapFee),
             });
           }).pipe(withQuoteLease(draft, quote));
         }),

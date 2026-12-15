@@ -23,6 +23,15 @@ const settingSchemas = {
   defaultMint: Schema.NonEmptyString,
   /** Explicitly trusted token issuers, independent of the default mint. */
   trustedMints: Schema.fromJsonString(Schema.Array(Schema.String)),
+  /** Issuers whose new payments should move to the default mint, or a chosen destination in a wallet without one. */
+  mintSwapRules: Schema.fromJsonString(
+    Schema.Array(
+      Schema.Struct({
+        source: Schema.String,
+        target: Schema.optionalKey(Schema.String),
+      }),
+    ),
+  ),
   /** Additional mints explicitly accepted on new payment requests. */
   acceptedMints: Schema.fromJsonString(Schema.Array(Schema.String)),
   /** Whether test mints are visible; absent means the app's build default. */

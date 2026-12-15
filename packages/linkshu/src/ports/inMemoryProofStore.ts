@@ -8,6 +8,15 @@ import type { ProofPatch, ProofStoreService, ProofWrite } from "./ProofStore";
 const applyProofPatch = (proof: StoredProof, patch: ProofPatch): StoredProof =>
   new StoredProof({
     ...proof,
+    ...(patch.sourceOperationId !== undefined
+      ? { sourceOperationId: patch.sourceOperationId }
+      : {}),
+    ...(patch.reviewSwapFailed !== undefined
+      ? { reviewSwapFailed: patch.reviewSwapFailed }
+      : {}),
+    ...(patch.reviewDismissed !== undefined
+      ? { reviewDismissed: patch.reviewDismissed }
+      : {}),
     ...(patch.state !== undefined ? { state: patch.state } : {}),
     ...(patch.operationId !== undefined
       ? { operationId: patch.operationId }
@@ -26,10 +35,14 @@ export const applyProofWrite = (
 ): ReadonlyArray<StoredProof> => {
   const stored = (batch.insert ?? []).map((proof) => {
     const id = ProofId.make(deriveStoreId(proof.secret));
+    const previous = rows.get(id);
     const row = new StoredProof({
       ...proof,
       id,
-      createdAt: rows.get(id)?.createdAt ?? now,
+      createdAt: previous?.createdAt ?? now,
+      reviewSwapFailed: previous?.reviewSwapFailed,
+      reviewDismissed: previous?.reviewDismissed,
+      sourceOperationId: proof.sourceOperationId ?? previous?.sourceOperationId,
     });
     rows.set(id, row);
     return row;

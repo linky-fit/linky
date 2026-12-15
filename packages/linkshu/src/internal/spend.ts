@@ -7,6 +7,7 @@ import type {
   Amount,
   CurrencyUnit,
   MintUrl,
+  OperationId,
   ProofId,
 } from "../domain/primitives";
 import type { P2pkPubkey } from "../domain/p2pk";
@@ -318,8 +319,8 @@ export interface SwapOutcome {
 /**
  * Books a swap in one write: fresh change `available`, the consumed inputs
  * `spent`, and the `alongside` proofs the swap produced for the caller, so
- * the funds are never outside the store. Passthrough inputs (offered but not
- * consumed) are untouched. `null` when the mint handed back malformed change;
+ * the funds are never outside the store. A scoped melt links unused proofs
+ * without changing their state. `null` when the mint handed back malformed change;
  * the `alongside` proofs are then booked alone.
  */
 export const settleSwap = (
@@ -328,6 +329,7 @@ export const settleSwap = (
   swapped: SendResponse,
   reason: string,
   alongside: ReadonlyArray<ProofInsert> = [],
+  source?: { id: OperationId; proofs: readonly StoredProof[] },
 ): Effect.Effect<SwapOutcome | null> =>
   Effect.gen(function* () {
     const offeredSecrets = new Set(offered.map((proof) => proof.secret));
@@ -338,16 +340,22 @@ export const settleSwap = (
       ctx.unit,
       "available",
       null,
+      source?.id,
     );
     if (fresh === null) {
       yield* bookProofs(ctx, alongside);
       return null;
     }
     const consumed = offered.filter((proof) => !keepSecrets.has(proof.secret));
+    const spent = new Set(consumed.map((proof) => proof.id));
+    const retained = source?.proofs
+      .filter((proof) => !spent.has(proof.id))
+      .map(({ id }) => ({ id, patch: { sourceOperationId: source.id } }));
     const booked = yield* bookProofs(
       ctx,
       [...alongside, { proofs: fresh, reason }],
       [{ proofs: consumed, state: "spent", reason, operationId: null }],
+      retained,
     );
     const freshKeep = booked.at(-1) ?? [];
     return {

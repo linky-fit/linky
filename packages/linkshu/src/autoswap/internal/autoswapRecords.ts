@@ -47,6 +47,7 @@ export class PendingAutoswapClaim extends Schema.Class<PendingAutoswapClaim>(
   invoice: Bolt11Invoice,
   /** Mint the funds were melted out of; diagnostics only. */
   sourceMint: MintUrl,
+  sourceOperationId: Schema.optional(OperationId),
   expiresAt: Schema.NullOr(UnixSeconds),
   createdAt: UnixSeconds,
   /** First deterministic slot reserved for the mint attempt; null before one. */
@@ -83,6 +84,7 @@ const codec: QuoteRecordCodec<PendingAutoswapClaim> = {
       quoteId: draft.quoteId,
       invoice: draft.invoice,
       sourceMint: draft.sourceMint,
+      sourceOperationId: draft.sourceOperationId,
       counter: draft.counter,
       locked: null,
       expiresAt: draft.expiresAt,
@@ -100,6 +102,7 @@ const codec: QuoteRecordCodec<PendingAutoswapClaim> = {
       amount: operation.amount,
       invoice: operation.invoice,
       sourceMint: operation.sourceMint,
+      sourceOperationId: operation.sourceOperationId,
       expiresAt: operation.expiresAt,
       createdAt: operation.createdAt,
       counter: operation.counter,

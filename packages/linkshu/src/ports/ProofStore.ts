@@ -43,6 +43,8 @@ const proofFields = {
   /** JSON of the NUT-12 DLEQ proof when the mint supplied one. */
   dleq: Schema.NullOr(Schema.String),
   state: ProofState,
+  /** Originating receive for a scoped melt, or the melt itself for funds without a receipt. */
+  sourceOperationId: Schema.optional(OperationId),
   operationId: Schema.NullOr(OperationId),
 };
 
@@ -55,11 +57,18 @@ export class StoredProof extends Schema.Class<StoredProof>("StoredProof")({
   id: ProofId,
   ...proofFields,
   createdAt: UnixSeconds,
+  /** A swap failed while this payment was awaiting review. */
+  reviewSwapFailed: Schema.optional(Schema.Boolean),
+  /** Hide this proof from payment review without changing its spending state. */
+  reviewDismissed: Schema.optional(Schema.Boolean),
 }) {}
 
 export class NewProof extends Schema.Class<NewProof>("NewProof")(proofFields) {}
 
 export interface ProofPatch {
+  readonly sourceOperationId?: OperationId;
+  readonly reviewSwapFailed?: boolean;
+  readonly reviewDismissed?: boolean;
   readonly state?: ProofState;
   readonly operationId?: OperationId | null;
 }

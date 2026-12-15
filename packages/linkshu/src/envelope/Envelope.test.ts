@@ -280,11 +280,16 @@ const makeDevice = (
   ) => Effect.runPromise(program.pipe(Effect.provide(layer)));
   const fund = (sats: number) =>
     run(seedProofs(mint, [proof(sats, `${args.name}-source`)]));
-  const open = (amount: number) =>
+  const open = (amount: number, adoptOnly = false) =>
     run(
       Effect.flatMap(Envelope, (envelope) =>
         envelope.open(
-          new EnvelopeOpenDraft({ mint, key, amount: Amount.make(amount) }),
+          new EnvelopeOpenDraft({
+            mint,
+            key,
+            amount: Amount.make(amount),
+            adoptOnly,
+          }),
         ),
       ),
     );
@@ -404,8 +409,11 @@ describe("Envelope.open", () => {
     await first.fund(32);
     await second.fund(32);
 
+    await expect(second.open(12, true)).rejects.toMatchObject({
+      _tag: "InsufficientFunds",
+    });
     const created = await first.open(10);
-    const adopted = await second.open(12);
+    const adopted = await second.open(12, true);
 
     expect(adopted).toEqual({
       ...created,
@@ -623,12 +631,13 @@ describe("Melt.meltEnvelope", () => {
   const meltOf = (
     device: ReturnType<typeof makeDevice>,
     payee: Bolt11Invoice = invoice,
+    envelopeOnly = false,
   ) =>
     device.run(
       Effect.result(
         Effect.flatMap(Melt, (melt) =>
           melt.meltEnvelope(
-            new EnvelopeMeltDraft({ mint, key, invoice: payee }),
+            new EnvelopeMeltDraft({ mint, key, invoice: payee, envelopeOnly }),
           ),
         ),
       ),
@@ -649,6 +658,31 @@ describe("Melt.meltEnvelope", () => {
     expect(amountIn(proofs, "available")).toBe(32 - 8 - 2);
     expect(amountIn(proofs, "held")).toBe(0);
     expect(envelopeOperation(operations)?.status).toBe("done");
+  });
+
+  it("keeps other funds untouched when only the envelope may be spent", async () => {
+    const device = makeDevice(makeFakeMint(), { name: "a" });
+    await device.fund(32);
+    await device.open(8);
+    const before = await device.inventory();
+
+    const result = await meltOf(device, invoice, true);
+    assert(result._tag === "Failure");
+    expect(result.failure).toMatchObject({
+      _tag: "InsufficientFunds",
+      required: 2,
+      available: 0,
+    });
+    expect(await device.inventory()).toEqual(before);
+  });
+
+  it("can finish an envelope without drawing any additional funds", async () => {
+    const device = makeDevice(makeFakeMint(), { name: "a", feeReserve: 0 });
+    await device.fund(32);
+    await device.open(8);
+    const result = await meltOf(device, invoice, true);
+    assert(result._tag === "Success");
+    expect(amountIn((await device.inventory()).proofs, "available")).toBe(24);
   });
 
   it("leaves the envelope's proofs in the envelope when the payment fails", async () => {
@@ -760,6 +794,7 @@ describe("Melt.meltEnvelope", () => {
     await loser.open(8);
 
     const paid = await meltOf(winner);
+    fakeMint.quote.state = "UNPAID";
     const rejected = await meltOf(loser, Bolt11Invoice.make("lnbc1other"));
 
     assert(paid._tag === "Success");

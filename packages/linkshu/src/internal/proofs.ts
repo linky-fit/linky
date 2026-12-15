@@ -12,6 +12,7 @@ import type { InspectorService } from "../inspector/Inspector";
 import { NewProof } from "../ports/ProofStore";
 import type {
   ProofState,
+  ProofUpdate,
   ProofStoreService,
   StoredProof,
 } from "../ports/ProofStore";
@@ -51,6 +52,7 @@ export const toNewProofs = (
   unit: CurrencyUnit,
   state: ProofState,
   operationId: OperationId | null,
+  sourceOperationId?: OperationId,
 ): ReadonlyArray<NewProof> | null => {
   const rows: NewProof[] = [];
   for (const proof of proofs) {
@@ -67,6 +69,7 @@ export const toNewProofs = (
         dleq: proof.dleq === undefined ? null : JSON.stringify(proof.dleq),
         state,
         operationId,
+        sourceOperationId,
       }),
     );
   }
@@ -80,6 +83,7 @@ export const domainToNewProofs = (
   unit: CurrencyUnit,
   state: ProofState,
   operationId: OperationId | null,
+  sourceOperationId?: OperationId,
 ): ReadonlyArray<NewProof> =>
   proofs.map(
     (proof) =>
@@ -93,6 +97,7 @@ export const domainToNewProofs = (
         dleq: null,
         state,
         operationId,
+        sourceOperationId,
       }),
   );
 
@@ -218,14 +223,18 @@ export const bookProofs = (
   ctx: ProofContext,
   inserts: ReadonlyArray<ProofInsert>,
   moves: ReadonlyArray<ProofMove> = [],
+  metadata: ReadonlyArray<ProofUpdate> = [],
 ): Effect.Effect<ReadonlyArray<ReadonlyArray<StoredProof>>> =>
   Effect.gen(function* () {
     const insert = inserts.flatMap(({ proofs }) => proofs);
-    const update = moves.flatMap(({ proofs, state, operationId }) => {
-      const patch =
-        operationId === undefined ? { state } : { state, operationId };
-      return proofs.map((proof) => ({ id: proof.id, patch }));
-    });
+    const update: ProofUpdate[] = moves.flatMap(
+      ({ proofs, state, operationId }) => {
+        const patch =
+          operationId === undefined ? { state } : { state, operationId };
+        return proofs.map((proof) => ({ id: proof.id, patch }));
+      },
+    );
+    update.push(...metadata);
     if (insert.length === 0 && update.length === 0)
       return inserts.map(() => []);
     const stored = yield* ctx.proofStore.write({ insert, update });

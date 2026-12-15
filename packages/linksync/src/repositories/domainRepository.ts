@@ -133,7 +133,7 @@ const BOOLEAN_COLUMNS = {
   groupMessage: {},
   reaction: {},
   unknownSenderMessage: {},
-  cashuProof: {},
+  cashuProof: { reviewSwapFailed: true, reviewDismissed: true },
   cashuOperation: { locked: true },
   transaction: {},
   onchainTransfer: { refundToSender: true, isTest: true },

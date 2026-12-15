@@ -296,6 +296,9 @@ export const LinkySchema = {
     // "available" | "held" | "handedOut" | "externalized" | "spent"
     state: NonEmptyString100,
     operationId: nullOr(CashuOperationId),
+    reviewSwapFailed: nullOr(SqliteBoolean),
+    reviewDismissed: nullOr(SqliteBoolean),
+    sourceOperationId: nullOr(CashuOperationId),
   },
   /** Cashu scope: durable links between inputs and outputs (melts, topups, sends, ...). */
   cashuOperation: {
@@ -308,10 +311,13 @@ export const LinkySchema = {
     keysetId: nullOr(NonEmptyString100),
     amount: PositiveInt,
     feeReserve: nullOr(NonNegativeInt),
+    swapFee: nullOr(NonNegativeInt),
+    feePaid: nullOr(NonNegativeInt),
     inputsTotal: nullOr(PositiveInt),
     quoteId: nullOr(NonEmptyString1000),
     invoice: nullOr(NonEmptyString),
     sourceMint: nullOr(NonEmptyString1000),
+    sourceOperationId: nullOr(CashuOperationId),
     // First deterministic output slot of the latest attempt.
     counter: nullOr(NonNegativeInt),
     counterAfterSwap: nullOr(NonNegativeInt),

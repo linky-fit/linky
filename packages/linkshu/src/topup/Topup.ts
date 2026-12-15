@@ -248,7 +248,7 @@ export class Topup extends Context.Service<Topup>()("linkshu/Topup", {
           (error) => error instanceof QuoteIssuedElsewhere,
           (error) =>
             Effect.andThen(
-              records.settle(pending, "failed", error.detail),
+              records.settle(pending, "failed", { error: error.detail }),
               new QuoteAlreadyIssued({
                 quoteId: pending.quoteId,
                 mint: pending.mint,
