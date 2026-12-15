@@ -1,3 +1,4 @@
+import type { ReviewToken } from "../../state/wallet/mintTrust";
 import type { DeferredReceiveResult } from "@linky-fit/linkshu";
 import { transactionIdForOperation } from "@linky-fit/linksync";
 import React from "react";
@@ -24,6 +25,7 @@ const MAX_RETRY_MS = 10 * 60_000;
 export interface UseDeferredReceiveRetryParams extends ReceivingMintBookkeeping {
   /** Pending deferred receives; the backoff timer runs only while there are some. */
   deferredCount: number;
+  reviewToken?: (receipt: ReviewToken) => boolean;
   runQueued: RunQueuedTask;
   formatDisplayedAmountParts: (amountSat: number) => DisplayAmountParts;
   logPaymentEvent: (event: LoggedPaymentEventParams) => void;
@@ -52,6 +54,7 @@ export interface UseDeferredReceiveRetryParams extends ReceivingMintBookkeeping 
  */
 export const useDeferredReceiveRetry = ({
   deferredCount,
+  reviewToken,
   formatDisplayedAmountParts,
   isMintDeleted,
   logPaymentEvent,
@@ -85,7 +88,10 @@ export const useDeferredReceiveRetry = ({
           transactionId: transactionIdForOperation(receipt.operationId),
           amount: receipt.amount,
           contactId: null,
-          details: { acceptedToken: receipt.tokenText },
+          details: {
+            acceptedToken: receipt.tokenText,
+            receivedProofIds: [...(receipt.proofIds ?? [])],
+          },
           fee: null,
           mint: receipt.mint,
           note: readCashuTokenMemo(receipt.tokenText),
@@ -96,7 +102,17 @@ export const useDeferredReceiveRetry = ({
         });
       }
       // The overlay shows sat, like the wallet's other totals.
-      const satReceipts = receipts.filter(({ unit }) => unit === "sat");
+      const satReceipts = receipts.filter(
+        (receipt) =>
+          !reviewToken?.({
+            id: receipt.operationId,
+            mint: receipt.mint,
+            amount: receipt.amount,
+            unit: receipt.unit,
+            proofIds: receipt.proofIds ?? [],
+            contactId: null,
+          }) && receipt.unit === "sat",
+      );
       if (satReceipts.length === 0) return;
       const total = satReceipts.reduce((sum, { amount }) => sum + amount, 0);
       const amount = formatDisplayedAmountParts(total);
@@ -115,6 +131,7 @@ export const useDeferredReceiveRetry = ({
       refreshMintInfo,
       rememberCashuTokenKnown,
       showPaidOverlay,
+      reviewToken,
       t,
       touchMintInfo,
     ],

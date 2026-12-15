@@ -9,7 +9,7 @@ export function ToggleRow({
   disabled,
   testID,
 }: {
-  readonly icon: IconName;
+  readonly icon?: IconName;
   readonly title: string;
   readonly description?: string;
   /** `undefined` while the stored value is still loading. */

@@ -1,10 +1,11 @@
+import type { MintUrl } from "@linky-fit/linkshu";
+import { PaymentBalance } from "./PaymentMint";
 import { getLightningInvoicePreview } from "@linky-fit/linkshu";
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { lnInvoicePayTargetAtom } from "@linky-fit/linky-core/state/wallet/contactPay";
 import { formatMiddleDots } from "@linky-fit/linky-core/utils/formatting";
-import { Button, LoadingState, Stack, Text } from "@linky-fit/ui";
+import { LoadingState, Stack, Text } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
 import { useMemo, useState } from "react";
 import { AppScreen } from "../navigation/AppScreen";
@@ -19,6 +20,7 @@ import { useWalletCommands } from "./useWalletCommands";
 const ROUTE = { kind: "lnInvoicePay" } as const;
 
 interface InvoicePayment {
+  readonly sourceMint: MintUrl | undefined;
   readonly invoice: string;
   readonly amountSat: number;
 }
@@ -28,8 +30,12 @@ export function LnInvoicePayScreen() {
   const commands = useWalletCommands();
   // The payment outlives the amount a link starts over, which waits until it settled.
   const payment = useSingleFlight(
-    async ({ invoice, amountSat }: InvoicePayment) => {
-      await commands?.().payLightningInvoiceWithCashu(invoice, amountSat);
+    async ({ invoice, amountSat, sourceMint }: InvoicePayment) => {
+      await commands?.().payLightningInvoiceWithCashu(
+        invoice,
+        amountSat,
+        sourceMint,
+      );
     },
   );
   const invoice = useHeldWhile(
@@ -63,8 +69,8 @@ function InvoiceAmount({
   readonly pay: (payment: InvoicePayment) => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const { formatDisplayedAmountText } = useDisplayAmounts();
-  const balance = useLoadedBalance();
+  const [sourceMint, setSourceMint] = useState<MintUrl | undefined>();
+  const balance = useLoadedBalance(sourceMint);
   const [amount, setAmount] = useState("");
   const description = useMemo(
     () => getLightningInvoicePreview(invoice)?.description ?? null,
@@ -81,7 +87,9 @@ function InvoiceAmount({
     <PaymentAmountPanel
       amount={amount}
       amountHint={
-        amountSat > 0 ? <LightningFeeHint amountSat={amountSat} /> : null
+        amountSat > 0 ? (
+          <LightningFeeHint sourceMint={sourceMint} amountSat={amountSat} />
+        ) : null
       }
       busy={balance.cashuIsBusy || paying}
       header={
@@ -92,20 +100,18 @@ function InvoiceAmount({
             </Text>
           ) : null}
           <Text color="$colorMuted">{formatMiddleDots(invoice, 36)}</Text>
-          <Button
-            variant="ghost"
-            size="sm"
-            alignSelf="flex-start"
-            disabled={balance.cashuBalance <= 0}
-            onPress={() => setAmount(String(balance.cashuBalance))}
-          >
-            {`${t("availablePrefix")} ${formatDisplayedAmountText(balance.cashuBalance)}`}
-          </Button>
+          <PaymentBalance
+            sourceMint={sourceMint}
+            onSelect={setSourceMint}
+            amount={balance.cashuBalance}
+            onMax={setAmount}
+            disabled={balance.cashuIsBusy || paying}
+          />
         </Stack>
       }
       onAmountChange={setAmount}
       onSubmit={async () => {
-        if (!invalid) await pay({ invoice, amountSat });
+        if (!invalid) await pay({ invoice, amountSat, sourceMint });
       }}
       submitDisabled={invalid || !canPay}
       submitBlockedReason={

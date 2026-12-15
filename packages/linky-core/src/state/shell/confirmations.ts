@@ -1,5 +1,6 @@
 import type {
   LightningInvoicePreview,
+  MintUrl,
   LnurlAuthPreview,
   LnurlWithdrawPreview,
 } from "@linky-fit/linkshu";
@@ -13,12 +14,17 @@ import type {
 } from "../wallet/payments";
 import { ownerCommandsAtom } from "./ownerCommands";
 
+export type PendingLightningInvoice = LightningInvoicePreview & {
+  readonly sourceMint?: MintUrl | undefined;
+};
+
 /** A scanned invoice above the auto-pay limit, waiting for the user to pay it. */
 export const pendingLightningInvoiceAtom = Atom.keepAlive(
-  Atom.make<LightningInvoicePreview | null>(null),
+  Atom.make<PendingLightningInvoice | null>(null),
 );
 
 export interface LightningInvoiceQuoteState {
+  readonly sourceMint?: MintUrl | undefined;
   readonly invoice: string;
   /** `pending` while the mint is asked. */
   readonly outcome: "pending" | QuoteLightningInvoiceOutcome;
@@ -30,8 +36,9 @@ export const lightningInvoiceQuoteAtom = Atom.keepAlive(
 );
 
 export interface PendingCashuPaymentRequest {
+  readonly sourceMint?: MintUrl | undefined;
   readonly request: CashuPaymentRequestMessageInfo;
-  /** Null until the user entered the amount of an amountless request. */
+  /** Null until the wallet has priced this amount at the chosen source. */
   readonly quote: PaymentRequestQuote | null;
   /** The chat message that carried the request and its conversation's contact. */
   readonly chat: {

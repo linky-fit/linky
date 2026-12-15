@@ -100,6 +100,13 @@ test("restored Cashu funds sync to an open second device and survive an owner ro
         timeout: 60_000,
       });
       await openRoute(source.page, "wallet");
+      for (const { page } of devices) {
+        await expect(
+          shown(page.getByTestId("wallet-review-token")),
+        ).toContainText(`${restoredAmount} sat`);
+        expect(await readBalanceSat(page)).toBe(0);
+      }
+      await shown(source.page.getByTestId("mint-quick-trust")).click();
       await expect.poll(() => readBalanceSat(source.page)).toBe(restoredAmount);
       await expect.poll(() => readBalanceSat(second.page)).toBe(restoredAmount);
     });

@@ -47,7 +47,7 @@ export function MintActions({
   const { runExclusive, walletOpRunning } = useWalletOps();
   const commands = useLinkshuCommands();
   const deleteMint = useDeleteMint();
-  const { trusted, setTrusted } = useMintTrust();
+  const { setTrusted } = useMintTrust();
   const { replace } = useNavigate();
   const pushToast = usePushToast();
   const [action, setAction] = useState<Confirmation | null>(null);
@@ -97,7 +97,7 @@ export function MintActions({
         return;
       }
       if (!keepMint) {
-        if (trusted.includes(mint) && !(await setTrusted(mint, false))) return;
+        if (!(await setTrusted(mint, false))) return;
         deleteMint(mint);
       }
       replace({ kind: "mints" });

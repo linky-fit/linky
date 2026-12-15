@@ -165,7 +165,7 @@ export const useMintIcons = () => {
       ),
     [registry],
   );
-  return { getMintIconUrl, markMintIconFailed };
+  return { getMintIconUrl, markMintIconFailed, failedUrls };
 };
 
 /** Deletes a mint from this device's list; its proofs stay in the wallet. */

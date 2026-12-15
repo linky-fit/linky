@@ -1,5 +1,6 @@
-import { MintIdentity } from "./MintParts";
-import { MintDiscovery, MintRatings } from "./MintRatings";
+import { MintInfoDisclosure } from "./MintInformation";
+import { useMintDiscovery } from "@linky-fit/linky-core/react/wallet/useMintDiscovery";
+import { MintDiscovery } from "./MintRatings";
 import { issuerUrl } from "@linky-fit/linky-core/state/wallet/mintTrust";
 import { useSetStatus } from "@linky-fit/linky-core/react/shell";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
@@ -8,11 +9,12 @@ import { useMintTrust } from "@linky-fit/linky-core/react/wallet/useMintTrust";
 import { useWalletOps } from "@linky-fit/linky-core/react/wallet/useWalletOps";
 
 import {
+  formatMintLabel,
   isHiddenTestMint,
   isTestMintUrl,
 } from "@linky-fit/linky-core/utils/mint";
 import { Button, Stack, Text, TextField } from "@linky-fit/ui";
-import { useState } from "react";
+import { useMintPicker } from "./useMintPicker";
 import { AppScreen } from "../../navigation/AppScreen";
 import { useNavigate } from "../../navigation/navigate";
 import { useSingleFlight } from "../useSingleFlight";
@@ -37,41 +39,66 @@ const parseMintUrlInput = (value: string): string | null => {
 /** Trusting a mint leaves the default unchanged. */
 export function MintNewScreen() {
   const { replace } = useNavigate();
+  const picker = useMintPicker();
   return (
-    <AppScreen route={ROUTE}>
-      <MintPicker onTrusted={(id) => replace({ kind: "mint", id })} />
+    <AppScreen route={ROUTE} onBack={picker.backToList}>
+      <MintPicker
+        picker={picker}
+        onTrusted={(id) => replace({ kind: "mint", id })}
+      />
     </AppScreen>
   );
 }
 
-export function MintPicker({
-  exclude,
-  initial = "",
-  makeDefault,
+export function MintPreview({
+  initial,
   onTrusted,
 }: {
-  readonly exclude?: string;
-  readonly initial?: string;
-  readonly makeDefault?: ((mint: string) => Promise<void>) | undefined;
+  readonly initial: string;
   readonly onTrusted: (mint: string) => void;
+}) {
+  const picker = useMintPicker(initial);
+  return <MintPicker picker={picker} onTrusted={onTrusted} />;
+}
+
+type MintPickerAction =
+  | { readonly onTrusted: (mint: string) => void; readonly payment?: never }
+  | {
+      readonly onTrusted?: never;
+      readonly payment: {
+        readonly source: string;
+        readonly firstDefault: boolean;
+        readonly ready: boolean;
+        readonly confirm: (mint: string) => Promise<void>;
+      };
+    };
+
+export function MintPicker({
+  picker,
+  payment,
+  onTrusted,
+}: MintPickerAction & {
+  readonly picker: ReturnType<typeof useMintPicker>;
 }) {
   const { t } = useTranslation();
   const { allowTestMints } = useAllowTestMints();
   const { setTrusted } = useMintTrust();
   const { walletOpRunning } = useWalletOps();
   const setStatus = useSetStatus();
-  const [mintUrl, setMintUrl] = useState(initial);
+  const { ranked } = useMintDiscovery();
+  const { mintUrl, selected } = picker;
   const parsed = parseMintUrlInput(mintUrl);
-  const cleaned = parsed === exclude ? null : parsed;
+  const cleaned = parsed === payment?.source ? null : parsed;
+  const row = ranked.find((entry) => entry.mint === cleaned);
+  const showDetails = selected || !!row;
   const add = useSingleFlight(async () => {
     if (!cleaned) return;
     if (isHiddenTestMint(cleaned, allowTestMints)) {
       setStatus(t("mintTestMintNotAllowed"));
       return;
     }
-    if (!(await setTrusted(cleaned, true))) return;
-    await makeDefault?.(cleaned);
-    onTrusted(cleaned);
+    if (payment) return payment.confirm(cleaned);
+    if (await setTrusted(cleaned, true)) onTrusted(cleaned);
   });
   return (
     <Stack gap="$md">
@@ -79,7 +106,8 @@ export function MintPicker({
         testID="mint-url"
         label={t("mintAddUrl")}
         value={mintUrl}
-        onChangeText={setMintUrl}
+        onChangeText={picker.edit}
+        onSubmitEditing={picker.expand}
         placeholder={t("mintSearch")}
         disabled={add.busy}
         autoCapitalize="none"
@@ -89,25 +117,36 @@ export function MintPicker({
       <MintDiscovery
         query={mintUrl}
         preview={cleaned}
-        onChoose={setMintUrl}
-        exclude={exclude ? [exclude] : []}
-        limit={exclude ? 3 : 10}
+        onChoose={picker.choose}
+        exclude={payment ? [payment.source] : []}
+        limit={payment ? 3 : 10}
       />
       {cleaned ? (
         <>
-          <Stack gap="$sm">
-            <MintIdentity mint={cleaned} />
-            <MintRatings mint={cleaned} />
-          </Stack>
+          <MintInfoDisclosure
+            key={JSON.stringify([cleaned, showDetails])}
+            mint={cleaned}
+            preview={showDetails ? "selected" : "editing"}
+            row={row}
+          />
           <Text color="$colorMuted">{t("mintTrustInfo")}</Text>
-          {makeDefault && <Text variant="label">{t("mintFirstDefault")}</Text>}
+          {payment?.firstDefault && (
+            <Text variant="label">{t("mintFirstDefault")}</Text>
+          )}
+          {payment && (
+            <Text $platform-web={{ wordBreak: "break-word" }}>
+              {t("mintTrustSwapInfo")
+                .replace("{source}", () => formatMintLabel(payment.source))
+                .replace("{target}", () => formatMintLabel(cleaned))}
+            </Text>
+          )}
           <Button
             testID="mint-add-submit"
             loading={add.busy}
             onPress={() => void add.run()}
-            disabled={walletOpRunning || add.busy}
+            disabled={walletOpRunning || add.busy || payment?.ready === false}
           >
-            {t("mintTrust")}
+            {t(payment ? "mintTrustAndSwap" : "mintTrust")}
           </Button>
         </>
       ) : null}

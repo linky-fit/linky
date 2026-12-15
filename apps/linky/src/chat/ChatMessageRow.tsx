@@ -1,3 +1,5 @@
+import type { MintUrl } from "@linky-fit/linkshu";
+import { MintPayButton } from "../wallet/PaymentMint";
 import type { SharedListing } from "@linky-fit/linkstr";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { MessageContactsGroupAssignment } from "@linky-fit/linky-core/react/contacts/useNpubMessageContacts";
@@ -52,19 +54,23 @@ export interface ChatRowActions {
   onReply: (message: LocalNostrMessage) => void;
   onOpenNpubContact: (npub: string) => void;
   onAddNpubContacts: (npubs: ReadonlyArray<string>, messageId: string) => void;
-  onReviewToken?: (message: LocalNostrMessage, text: string) => void;
+  onReviewToken?: (item: NonNullable<CashuTokenMessageInfo["review"]>) => void;
   onCycleDisplayUnit: (() => void) | undefined;
   onMintIconError: (url: string) => void;
   onPayPaymentRequest: (
     message: LocalNostrMessage,
     request: CashuPaymentRequestMessageInfo,
-  ) => void;
+    sourceMint?: MintUrl,
+  ) => Promise<void> | void;
   onDeclinePaymentRequest: (message: LocalNostrMessage) => void;
   onOpenBankPaymentOffer: (
     message: LocalNostrMessage,
     offer: BankPaymentOfferInfo,
   ) => void;
-  onSettleBankPaymentOffer: (message: LocalNostrMessage) => Promise<void>;
+  onSettleBankPaymentOffer: (
+    message: LocalNostrMessage,
+    sourceMint?: MintUrl,
+  ) => Promise<void>;
   onOpenSharedListing: (
     message: LocalNostrMessage,
     shared: SharedListing,
@@ -153,7 +159,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   ) => {
     const amountText = formatDisplayedAmountText(info.amount ?? 0);
     const stateKey = cashuTokenStateKey(info, isOut);
-    const review = !isOut && info.needsReview;
+    const review = !isOut && info.review;
     const hint = review
       ? t("mintReview")
       : info.isHiddenTestMint
@@ -179,7 +185,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
         }
         onPress={
           review
-            ? () => actions.onReviewToken?.(message, info.tokenRaw)
+            ? () => actions.onReviewToken?.(review)
             : actions.onCycleDisplayUnit
         }
         onMintIconError={actions.onMintIconError}
@@ -303,7 +309,9 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           formatDisplayedAmountText={formatDisplayedAmountText}
           t={t}
           onOpenDetails={() => actions.onOpenBankPaymentOffer(message, offer)}
-          onSettle={() => actions.onSettleBankPaymentOffer(message)}
+          onSettle={(sourceMint) =>
+            actions.onSettleBankPaymentOffer(message, sourceMint)
+          }
         />
       );
     const request = viewModel.paymentRequestInfo;
@@ -361,10 +369,11 @@ export const ChatMessageRow = memo(function ChatMessageRow({
             </Text>
           ) : null}
           {viewModel.canActOnPaymentRequest ? (
-            <Row gap="$sm">
-              <Button
-                flex={1}
-                icon="HandCoins"
+            <Row gap="$xs">
+              <MintPayButton
+                key={message.id}
+                amountSat={request.amount}
+                paddingHorizontal="$xs"
                 loading={payPaymentRequestBusy}
                 disabled={viewModel.payPaymentRequestDisabled}
                 tooltip={
@@ -373,13 +382,15 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                     : undefined
                 }
                 testID="chat-payment-request-pay"
-                onPress={() => actions.onPayPaymentRequest(message, request)}
+                onPay={(sourceMint) =>
+                  actions.onPayPaymentRequest(message, request, sourceMint)
+                }
               >
                 {t("pay")}
-              </Button>
+              </MintPayButton>
               <Button
                 flex={1}
-                icon="X"
+                paddingHorizontal="$xs"
                 variant="secondary"
                 onPress={() => actions.onDeclinePaymentRequest(message)}
               >

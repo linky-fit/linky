@@ -8,6 +8,8 @@ import { buildLinkyPaymentRequestDeclineMessage } from "./paymentRequestMessage"
 import {
   buildTransactionHistory,
   deriveDeclinedRequestIds,
+  receiptSwaps,
+  receiptSwapFee,
 } from "./transactionHistory";
 
 const ownerId = OwnerId.orThrow("AAAAAAAAAAAAAAAAAAAAAA");
@@ -62,6 +64,68 @@ const operation = (
   });
 
 const details = (value: object) => JSON.stringify(value);
+
+describe("receiptSwaps", () => {
+  const receive = operation({ kind: "receive", status: "done" });
+  const item = makeRow({
+    direction: "in",
+    mint: receive.mint,
+    id: transactionIdForOperation(receive.id),
+  });
+  const swap = (overrides: Partial<typeof StoredOperation.Encoded> = {}) =>
+    operation({
+      kind: "autoswap",
+      status: "done",
+      id: "swap",
+      sourceMint: receive.mint,
+      mint: "https://target.example",
+      sourceOperationId: receive.id,
+      ...overrides,
+    });
+
+  it("links only the matching receive, even for equal amounts at the same time", () => {
+    const moved = swap();
+    expect(
+      receiptSwaps(item, [
+        swap({ sourceOperationId: "other-receive" }),
+        swap({ sourceOperationId: undefined }),
+        swap({ sourceMint: "https://other.example" }),
+        swap({ status: "failed" }),
+        moved,
+      ]),
+    ).toEqual([moved]);
+    expect(receiptSwaps({ ...item, direction: "out" }, [moved])).toEqual([]);
+  });
+
+  it("counts both actual fees only for the matching paid invoice at the issuer", () => {
+    const moved = swap({ invoice: "lnbc1move" });
+    const melt = operation({
+      status: "paid",
+      invoice: moved.invoice,
+      swapFee: 1,
+      feePaid: 2,
+      feeReserve: 7,
+    });
+    expect(receiptSwapFee(moved, [melt])).toBe(3);
+    expect(
+      receiptSwapFee(moved, [operation({ ...melt, swapFee: 0, feePaid: 0 })]),
+    ).toBe(0);
+    expect(
+      receiptSwapFee(moved, [
+        operation({ ...melt, status: "pending" }),
+        operation({ ...melt, invoice: "lnbc1other" }),
+        operation({ ...melt, mint: moved.mint }),
+        operation({ ...melt, swapFee: undefined }),
+        operation({ ...melt, feePaid: undefined }),
+      ]),
+    ).toBeNull();
+  });
+
+  it("distinguishes a pending claim from one that has settled", () => {
+    const pending = swap({ status: "pending" });
+    expect(receiptSwaps(item, [pending])).toEqual([pending]);
+  });
+});
 
 describe("buildTransactionHistory", () => {
   it("settles a legacy pending melt row by mint and quote", () => {

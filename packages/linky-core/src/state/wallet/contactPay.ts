@@ -1,3 +1,4 @@
+import type { MintUrl } from "@linky-fit/linkshu";
 import type { ContactId } from "@linky-fit/linksync";
 import { Atom } from "effect/reactivity";
 
@@ -13,6 +14,7 @@ export const contactPayMethodAtom = Atom.keepAlive(
 
 /** The lightning address pay screen's draft, and the contact it was opened for. */
 export interface LnAddressPayDraft {
+  readonly sourceMint?: MintUrl | undefined;
   readonly amount: string;
   readonly note: string;
   readonly contactId: ContactId | null;

@@ -71,8 +71,8 @@ export const useProxyPaymentCurrenciesOf = (): ProxyPaymentCurrenciesOf => {
   );
 };
 
-/** A contact's saved name, else a short npub. */
-const useSavedContactName = () => {
+/** A saved or profile name, falling back to a short npub. */
+const useContactDisplayName = () => {
   const { t } = useTranslation();
   return React.useCallback(
     (name: string | null, npub: string | null) => {
@@ -90,22 +90,19 @@ const useSavedContactName = () => {
 export const useDisplayContacts = () => {
   const contacts = useContacts();
   const unknownSenders = useAtomValue(unknownSendersAtom);
-  const { t } = useTranslation();
+  const contactDisplayName = useContactDisplayName();
 
   const unknownContactOf = React.useCallback(
     (sender: UnknownSender): DisplayContact & { id: string } => ({
       id: sender.id,
-      name: `${t("unknownContactNamePrefix")} ${
-        (sender.profileName ?? "").trim() ||
-        (sender.npub ? formatShortNpub(sender.npub) : t("unknownContactTitle"))
-      }`.trim(),
+      name: contactDisplayName(sender.profileName, sender.npub),
       npub: sender.npub,
       lnAddress: null,
       groupName: null,
       isUnknownContact: true,
       unknownPubkeyHex: sender.unknownPubkeyHex,
     }),
-    [t],
+    [contactDisplayName],
   );
   const unknownContacts = React.useMemo(
     () => unknownSenders.map(unknownContactOf),
@@ -145,7 +142,7 @@ export const useNpubMessageContactInfo = () => {
   );
   const currentNpub = useAtomValue(currentNpubAtom);
   const { lang } = useTranslation();
-  const savedContactName = useSavedContactName();
+  const contactDisplayName = useContactDisplayName();
 
   return React.useCallback(
     (rawNpub: string) => {
@@ -157,7 +154,7 @@ export const useNpubMessageContactInfo = () => {
           (contact) => normalizeNpubIdentifier(contact.npub ?? "") === npub,
         ) ?? null;
       const derivedProfile = deriveDefaultProfile(npub, lang);
-      const displayName = savedContactName(
+      const displayName = contactDisplayName(
         (knownContact?.name ?? "").trim() || unknownNames[npub] || null,
         npub,
       );
@@ -172,7 +169,7 @@ export const useNpubMessageContactInfo = () => {
         pictureUrl,
       };
     },
-    [contacts, currentNpub, lang, pictures, savedContactName, unknownNames],
+    [contacts, currentNpub, lang, pictures, contactDisplayName, unknownNames],
   );
 };
 

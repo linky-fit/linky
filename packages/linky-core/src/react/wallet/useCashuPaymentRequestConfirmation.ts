@@ -1,3 +1,4 @@
+import type { MintUrl } from "@linky-fit/linkshu";
 import { useAtom } from "@linky-fit/linkstr-react";
 import { useCallback } from "react";
 import type { CashuPaymentRequestMessageInfo } from "../../lib/paymentRequestMessage";
@@ -56,6 +57,7 @@ interface UseCashuPaymentRequestConfirmationParams {
   quote: (
     request: CashuPaymentRequestMessageInfo,
     amountSat: number,
+    sourceMint?: MintUrl,
   ) => Promise<QuotePaymentRequestOutcome | null>;
   /** Tells the user why a request cannot be paid as quoted. */
   reportUnpayable: (outcome: UnpayableQuote) => void;
@@ -75,6 +77,7 @@ export const useCashuPaymentRequestConfirmation = ({
     async (
       draft: Pick<
         PendingCashuPaymentRequest,
+        | "sourceMint"
         | "chat"
         | "isPaymentAuthorized"
         | "onPaid"
@@ -91,7 +94,7 @@ export const useCashuPaymentRequestConfirmation = ({
         setPending({ ...base, quote: null, insufficientAmount: null });
         return;
       }
-      const outcome = await quote(base.request, amount);
+      const outcome = await quote(base.request, amount, base.sourceMint);
       if (outcome === null) return;
       if (!isQuote(outcome)) {
         reportUnpayable(outcome);
@@ -114,21 +117,36 @@ export const useCashuPaymentRequestConfirmation = ({
     [autoPayLimit, cashuIsBusy, pay, quote, reportUnpayable, setPending],
   );
 
-  /** Prices the amount the user entered for an amountless request. */
+  /** Changing the source invalidates the old quote, even if the new mint cannot cover the amount. */
   const enterCashuPaymentRequestAmount = useCallback(
-    async (amountSat: number) => {
-      if (!pending || pending.quote !== null || cashuIsBusy) return;
-      const outcome = await quote(pending.request, amountSat);
+    async (entered: number, sourceMint?: MintUrl) => {
+      if (!pending || cashuIsBusy) return;
+      const amountSat =
+        pending.request.amount ?? pending.quote?.amount ?? entered;
+      const draft = {
+        ...pending,
+        sourceMint,
+        quote: null,
+        insufficientAmount: null,
+      };
+      setPending(draft);
+      const outcome = await quote(pending.request, amountSat, sourceMint);
       if (outcome === null) return;
       if (isQuote(outcome)) {
-        setPending({ ...pending, quote: outcome, insufficientAmount: null });
+        setPending((current) =>
+          current === draft ? { ...draft, quote: outcome } : current,
+        );
         return;
       }
       if (outcome._tag === "Insufficient") {
-        setPending({ ...pending, insufficientAmount: amountSat });
+        setPending((current) =>
+          current === draft
+            ? { ...draft, insufficientAmount: amountSat }
+            : current,
+        );
         return;
       }
-      setPending(null);
+      setPending((current) => (current === draft ? null : current));
       reportUnpayable(outcome);
     },
     [cashuIsBusy, pending, quote, reportUnpayable, setPending],

@@ -1,3 +1,4 @@
+import type { ReviewToken } from "../state/wallet/mintTrust";
 import { parseTokenText } from "@linky-fit/linkshu";
 import { decodeBankPaymentOffer } from "@linky-fit/proxy-payment";
 import type { I18nKey } from "../i18n/index";
@@ -11,7 +12,7 @@ export interface CashuTokenMessageInfo {
   /** A test-mint token while test mints are off: shown, never accepted. */
   isHiddenTestMint: boolean;
   isValid: boolean;
-  needsReview?: boolean;
+  review?: ReviewToken;
   /** The sender's note carried in the token (NUT-00 memo). */
   memo: string | null;
   mintDisplay: string | null;

@@ -541,6 +541,30 @@ describe("payLightningAddress", () => {
 });
 
 describe("payContact", () => {
+  it("uses the chosen mint even when automatic selection would spend the other one", async () => {
+    const { commands, linkshu } = setup({
+      balances: { [MINT_URL]: 1000, [FOREIGN]: 1000 },
+    });
+    await commands.payContact(
+      alicePayment({ sourceMint: MintUrl.make(MINT_URL) }),
+    );
+    expect(linkshu.sendCashuToken).toHaveBeenCalledWith(
+      expect.objectContaining({ mint: MINT_URL }),
+    );
+  });
+
+  it("does not spend elsewhere if the selected balance has fallen", async () => {
+    const { commands, linkshu } = setup({
+      balances: { [MINT_URL]: 500, [FOREIGN]: 1000 },
+    });
+    expect(
+      await commands.payContact(
+        alicePayment({ sourceMint: MintUrl.make(MINT_URL) }),
+      ),
+    ).toEqual({ _tag: "Insufficient" });
+    expect(linkshu.sendCashuToken).not.toHaveBeenCalled();
+  });
+
   it("uses a funded shared mint even when the foreign balance is larger", async () => {
     const { commands, linkshu, linkstr } = setup({
       balances: { [MINT_URL]: 1000, [FOREIGN]: 2000 },
@@ -1138,6 +1162,19 @@ describe("a mint that does not answer", () => {
       _tag: "Pending",
     });
     expect(linkshu.meltCashuInvoice).toHaveBeenCalledOnce();
+  });
+
+  it("does not fall back when a manually selected mint cannot be reached", async () => {
+    const { commands, linkshu } = setup({
+      balances,
+      meltCashuInvoice: unreachableAt(Result.succeed(meltReceipt(40))),
+    });
+    expect(
+      await commands.payLightningInvoice("lnbc-mock", {
+        sourceMint: MintUrl.make(FOREIGN),
+      }),
+    ).toEqual({ _tag: "NetworkError" });
+    expect(mintsOf(linkshu.meltCashuInvoice)).toEqual([FOREIGN]);
   });
 
   it("pays a confirmed quote only at its mint", async () => {

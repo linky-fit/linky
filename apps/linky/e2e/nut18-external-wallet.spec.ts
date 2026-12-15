@@ -114,7 +114,7 @@ for (const scenario of scenarios) {
           page,
           `advanced/mint/${encodeURIComponent(targetMintUrl)}`,
         );
-        const balance = shown(page.getByLabel("Balance", { exact: true }));
+        const balance = visible(page, "mint-balance");
         await expect(balance).toContainText("63");
         await openRoute(page, `advanced/mint/${encodeURIComponent(mintUrl)}`);
         await expect(visible(page, "mint-detail-badges")).toContainText(
@@ -321,6 +321,12 @@ for (const manual of [false, true])
             request.id,
             targetMintUrl,
           );
+          await expect(
+            dialog.getByText(targetMintUrl, { exact: true }),
+          ).toBeVisible();
+          expect(writes).toEqual(["/v1/swap"]);
+          await page.keyboard.press("Escape");
+          await expect(dialog).toBeHidden();
           await expect(visible(page, "mint-review-token")).toBeVisible();
           await visible(page, "mint-choice")
             .getByRole("button", { name: new RegExp(new URL(mintUrl).host) })
@@ -331,13 +337,14 @@ for (const manual of [false, true])
           );
           await button(page, "Back").click();
           await expectRoute(page, "advanced/mints");
-          await button(page, "Back").click();
-          await expectRoute(page, "wallet/topup/invoice");
+          await visible(page, "mint-review-token")
+            .getByTestId("review-payment")
+            .click();
           await expect(
             dialog.getByText(targetMintUrl, { exact: true }),
           ).toBeVisible();
           await dialog.getByTestId("mint-trust-receive").click();
-          await expectRoute(page, "wallet");
+          await openRoute(page, "wallet");
           await expect.poll(() => readBalanceSat(page)).toBe(incoming);
           expect(writes).toEqual(["/v1/swap"]);
         } else {
@@ -348,20 +355,39 @@ for (const manual of [false, true])
           });
           const paid = await external.pay(request, request.id, mintUrl);
           await expect(
-            dialog.getByText("[Unknown] Dave", { exact: true }),
+            dialog.getByText("Dave sent you", { exact: true }),
           ).toBeVisible();
+          const senderStatus = dialog.getByRole("button", {
+            name: "Not in your contacts",
+          });
+          await expect(senderStatus).toHaveAttribute("aria-expanded", "false");
+          await senderStatus.click();
+          await expect(dialog.getByText("Not in your contacts")).toBeVisible();
           await expect(
-            dialog.getByRole("img", { name: "[Unknown] Dave" }).locator("img"),
+            dialog
+              .getByRole("img", { name: "Dave", exact: true })
+              .locator("img"),
           ).toHaveAttribute("src", picture);
 
           await expect(
             dialog.getByText(mintUrl, { exact: true }),
           ).toBeVisible();
-          await dialog.getByTestId("mint-decline").click();
-          await dialog.getByTestId("mint-later").click();
+          await page.keyboard.press("Escape");
+          await expect(dialog).toBeHidden();
           await expect(visible(page, "topup-invoice-qr")).toHaveCount(0);
-          await visible(page, "topup-review-token").click();
-          expect(writes).toEqual([]);
+          await expectRoute(page, "wallet");
+          expect(await readBalanceSat(page)).toBe(0);
+          const preview = visible(page, "wallet-review-token");
+          await expect(
+            preview.getByText("Dave", { exact: true }),
+          ).toBeVisible();
+          await expect(preview.getByTestId("review-payment")).toHaveAttribute(
+            "aria-label",
+            /Dave · Not in your contacts/,
+          );
+          await expect(preview).toContainText(paid + " sat");
+          await preview.getByTestId("review-payment").click();
+          expect(writes).toEqual(["/v1/swap"]);
           await dialog.getByTestId("mint-trust-receive").click();
           await expectRoute(page, "wallet");
           await expect.poll(() => readBalanceSat(page)).toBe(paid);

@@ -1,7 +1,7 @@
 import { waitingQuoteMintsAtom } from "@linky-fit/linky-core/state/wallet/npubCash";
-import { useWaitingTokens } from "@linky-fit/linky-core/react/wallet/useMintTrust";
-import { reviewTokenAtom } from "@linky-fit/linky-core/state/wallet/mintTrust";
-import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
+
+import { UntrustedPayments } from "./mints/UntrustedPayments";
+import { useAtomValue } from "@linky-fit/linkstr-react";
 import { unfinishedOnchainTransfers } from "@linky-fit/linky-core/lib/onchainTransfers";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
@@ -83,9 +83,7 @@ export function WalletHome() {
   const { push } = useNavigate();
   const scan = useAtomValue(scanCommandsAtom);
   const scanIsOpen = useAtomValue(scanIsOpenAtom);
-  const waiting = useWaitingTokens();
   const blocked = useAtomValue(waitingQuoteMintsAtom);
-  const review = useAtomSet(reviewTokenAtom);
   const { loaded } = useWalletInventory();
   const { cashuTotalBalance } = useWalletBalance();
   return (
@@ -111,21 +109,6 @@ export function WalletHome() {
               {t("mintWaitingPayments")}
             </Button>
           ) : null}
-          {waiting.length ? (
-            <Button
-              testID="wallet-review-token"
-              size="sm"
-              variant="secondary"
-              icon="Bean"
-              onPress={() => {
-                const [only] = waiting;
-                if (only && waiting.length === 1) review(only);
-                else push({ kind: "mints" });
-              }}
-            >
-              {t("mintReview")}
-            </Button>
-          ) : null}
           <WalletPendingReceives />
           <Button
             variant="ghost"
@@ -137,6 +120,7 @@ export function WalletHome() {
             {t("walletHistory")}
           </Button>
         </Stack>
+        <UntrustedPayments preview />
         <PendingOnchainTransfers />
       </Stack>
       <Row gap="$sm">

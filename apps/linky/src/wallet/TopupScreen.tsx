@@ -86,7 +86,7 @@ export function TopupScreen() {
             push({ kind: "topupInvoice" });
           }}
         >
-          {t(defaultMint ? "topupShowInvoice" : "topupShowCashuRequest")}
+          {t("topupShowRequest")}
         </Button>
         <Row flexWrap="wrap" justifyContent="center" gap="$xs">
           {defaultMint ? (

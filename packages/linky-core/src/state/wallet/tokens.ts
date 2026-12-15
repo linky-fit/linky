@@ -32,7 +32,7 @@ import { makeLocalId } from "../../utils/validation";
 import { normalizePubkeyHex } from "../../lib/contactIdentity";
 import { describeTaggedCashuError } from "../../lib/cashuStoredError";
 import { isSpellingOf } from "../../lib/mintSpelling";
-import { visibleWalletBalances } from "../../lib/testMintGate";
+import { paymentBalances, visibleWalletBalances } from "../../lib/testMintGate";
 import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
 import type { ContactIdentityRowLike } from "../../types/appTypes";
 import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";
@@ -118,7 +118,11 @@ interface StartedOptions {
 export interface TokensCommands {
   /** A bearer token for QR or share, claim-watched as `issued`. */
   readonly issueToken: (
-    args: { readonly amountSat: number; readonly memo: string | null },
+    args: {
+      readonly amountSat: number;
+      readonly memo: string | null;
+      readonly sourceMint?: MintUrl | undefined;
+    },
     options?: StartedOptions,
   ) => Promise<IssueTokenOutcome>;
   /** Reserves an issued token until its message reaches the recipient's inbox. */
@@ -262,7 +266,7 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
   const forget = update(lifecycle.forget);
 
   const issueToken: TokensCommands["issueToken"] = async (
-    { amountSat, memo },
+    { amountSat, memo, sourceMint },
     options,
   ) => {
     const issued = await ops.runExclusiveTask(
@@ -274,7 +278,7 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
             deps.allowTestMints,
           );
           const mints = rankSendMints({
-            balances: balances.perMint,
+            balances: paymentBalances(balances, sourceMint).perMint,
             isPreferredMint: isSpellingOf(deps.defaultMint),
             amount: amountSat,
           });

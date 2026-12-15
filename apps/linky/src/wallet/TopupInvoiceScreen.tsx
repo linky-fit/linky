@@ -1,8 +1,6 @@
-import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
+import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useTopupInvoice } from "@linky-fit/linky-core/react/wallet/useTopupFlow";
-import { reviewTokenAtom } from "@linky-fit/linky-core/state/wallet/mintTrust";
-import { waitingTopupTokenAtom } from "@linky-fit/linky-core/state/wallet/topup";
 import { defaultMintAtom } from "@linky-fit/linky-core/state/wallet/defaultMint";
 import { receiveMethodAtom } from "@linky-fit/linky-core/state/wallet/prefs";
 import { optimizeCaseInsensitiveQrPayload } from "@linky-fit/linky-core/utils/qrPayload";
@@ -16,7 +14,7 @@ import {
   useTourTarget,
 } from "@linky-fit/ui";
 import { Redirect, useIsFocused } from "expo-router";
-import { useEffect, useRef } from "react";
+
 import { useNavigate } from "../navigation/navigate";
 import { useCopyText } from "../contacts/clipboard";
 import { AppScreen } from "../navigation/AppScreen";
@@ -71,15 +69,6 @@ export function TopupInvoiceScreen() {
   const requestedSat = useAtomValue(topupInvoiceRequestAtom);
   const { push } = useNavigate();
   const focused = useIsFocused();
-  const [review, setReview] = useAtom(reviewTokenAtom);
-  const waiting = useAtomValue(waitingTopupTokenAtom);
-  const prompted = useRef<string | null>(null);
-  useEffect(() => {
-    if (!focused || review || !waiting || prompted.current === waiting.text)
-      return;
-    prompted.current = waiting.text;
-    setReview(waiting);
-  }, [focused, review, waiting, setReview]);
   const title = t(
     defaultMintUrl && !topup.cashuOnly
       ? "topupInvoiceTitle"
@@ -115,14 +104,7 @@ export function TopupInvoiceScreen() {
               : t("topupQrModeCashu")
           }
         />
-        {waiting ? (
-          <Button
-            testID="topup-review-token"
-            onPress={() => setReview(waiting)}
-          >
-            {t("mintReview")}
-          </Button>
-        ) : topup.topupInvoiceIsBusy ? (
+        {topup.topupInvoiceIsBusy ? (
           <LoadingState label={t("topupFetchingInvoice")} />
         ) : qrValue ? (
           <Stack gap="$lg">

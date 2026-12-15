@@ -1,9 +1,10 @@
+import type { MintUrl } from "@linky-fit/linkshu";
+import { PaymentBalance } from "./PaymentMint";
 import {
   getLnurlPayDisplayText,
   inferLightningAddressFromLnurlTarget,
 } from "@linky-fit/linkshu";
 import { useAtomValue } from "@linky-fit/linkstr-react";
-import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import {
   getLnurlPayAmountRangeError,
@@ -16,9 +17,9 @@ import {
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { lnAddressPayTargetAtom } from "@linky-fit/linky-core/state/wallet/contactPay";
 import { formatMiddleDots } from "@linky-fit/linky-core/utils/formatting";
-import { Avatar, Button, LoadingState, Stack, Text } from "@linky-fit/ui";
+import { Avatar, LoadingState, Stack, Text } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { AppScreen } from "../navigation/AppScreen";
 import { routePath, upOf } from "../navigation/routes";
 import { LightningFeeHint } from "./LightningFeeHint";
@@ -36,22 +37,24 @@ export function LnAddressPayScreen() {
     return <Redirect href={routePath(upOf(ROUTE) ?? { kind: "wallet" })} />;
   return (
     <AppScreen route={ROUTE}>
-      <AddressAmount lnAddress={target} />
+      <AddressAmount key={target} lnAddress={target} />
     </AppScreen>
   );
 }
 
 function AddressAmount({ lnAddress }: { readonly lnAddress: string }) {
   const { t } = useTranslation();
-  const { formatDisplayedAmountText } = useDisplayAmounts();
   const { config } = useAtomValue(platformAtom);
   const commands = useWalletCommands();
-  const balance = useLoadedBalance();
   const {
     knownLnAddressPayContact: knownContact,
     knownLnAddressPayContactPictureUrl,
   } = useKnownLnAddressPayContact("lnAddressPay");
   const draft = useLnAddressPayDraft();
+  const [sourceMint, setSourceMint] = useState<MintUrl | undefined>(
+    draft.sourceMint,
+  );
+  const balance = useLoadedBalance(sourceMint);
   const { setLnAddressPayAmount } = draft;
   const {
     error: previewError,
@@ -96,7 +99,9 @@ function AddressAmount({ lnAddress }: { readonly lnAddress: string }) {
     <PaymentAmountPanel
       amount={draft.lnAddressPayAmount}
       amountHint={
-        amountSat > 0 ? <LightningFeeHint amountSat={amountSat} /> : null
+        amountSat > 0 ? (
+          <LightningFeeHint sourceMint={sourceMint} amountSat={amountSat} />
+        ) : null
       }
       busy={balance.cashuIsBusy || previewLoading}
       header={
@@ -119,14 +124,13 @@ function AddressAmount({ lnAddress }: { readonly lnAddress: string }) {
           >
             {displayAddress}
           </Text>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={balance.cashuBalance <= 0}
-            onPress={() => setLnAddressPayAmount(String(balance.cashuBalance))}
-          >
-            {`${t("availablePrefix")} ${formatDisplayedAmountText(balance.cashuBalance)}`}
-          </Button>
+          <PaymentBalance
+            sourceMint={sourceMint}
+            onSelect={setSourceMint}
+            amount={balance.cashuBalance}
+            onMax={setLnAddressPayAmount}
+            disabled={balance.cashuIsBusy}
+          />
         </Stack>
       }
       note={
@@ -153,6 +157,7 @@ function AddressAmount({ lnAddress }: { readonly lnAddress: string }) {
           amountSat,
           commentAllowed > 0 ? draft.lnAddressPayNote.trim() || null : null,
           preview,
+          sourceMint,
         );
       }}
       submitDisabled={invalid || commands === null}

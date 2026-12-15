@@ -4,6 +4,8 @@ import {
   MintUrl,
   NonNegativeAmount,
   PaymentFailed,
+  OperationId,
+  ProofId,
   QuoteId,
 } from "@linky-fit/linkshu";
 import { Result } from "effect";
@@ -35,6 +37,7 @@ type FakeLinkshu = Pick<
 const setup = ({
   balances = { [TARGET]: 10, [FOREIGN_STORED]: 80 },
   defaultMint = TARGET,
+  trustsMint = () => true,
   autoswapCashu = vi.fn<FakeLinkshu["autoswapCashu"]>(async (move) =>
     Result.succeed(autoswapReceiptOf(move)),
   ),
@@ -45,6 +48,7 @@ const setup = ({
 }: {
   balances?: Record<string, number>;
   defaultMint?: string | null;
+  trustsMint?: (mint: string) => boolean;
   autoswapCashu?: FakeLinkshu["autoswapCashu"];
   resolveAutoswapSource?: FakeLinkshu["resolveAutoswapSource"];
 } = {}) => {
@@ -53,7 +57,9 @@ const setup = ({
     estimateAutoswapCashu: vi.fn<FakeLinkshu["estimateAutoswapCashu"]>(
       async (move) => Result.succeed(autoswapEstimateOf(move)),
     ),
-    readWalletBalances: vi.fn(async () => walletBalancesOf(balances)),
+    readWalletBalances: vi.fn<FakeLinkshu["readWalletBalances"]>(async () =>
+      walletBalancesOf(balances),
+    ),
     resolveAutoswapSource: vi.fn(resolveAutoswapSource),
   };
   const ops = makeWalletOps(() => {});
@@ -61,7 +67,7 @@ const setup = ({
   const commands = makeMoveFundsCommands({
     allowTestMints: true,
     defaultMint,
-    trustsMint: () => true,
+    trustsMint,
     linkshu,
     ops,
     rememberSeenMint,
@@ -75,6 +81,47 @@ const paymentFailedAt = (mint: string) =>
     quoteId: QuoteId.make("quote"),
     detail: null,
   });
+
+describe("swapReceipt", () => {
+  const receipt = {
+    id: OperationId.make("receive-1"),
+    contactId: null,
+    amount: 53,
+    unit: "sat",
+    mint: "https://issuer.example",
+    proofIds: [ProofId.make("payment-proof")],
+  };
+  it("queues behind the receive and spends only its proofs within the received amount", async () => {
+    const { commands, ops, linkshu } = setup({
+      trustsMint: (mint) => mint === TARGET,
+    });
+    let queued: ReturnType<typeof commands.swapReceipt> | undefined;
+    await ops.runQueuedTask(async () => {
+      queued = commands.swapReceipt(receipt, TARGET, async () => true);
+      expect(linkshu.autoswapCashu).not.toHaveBeenCalled();
+    });
+    expect(await queued).toMatchObject({ _tag: "Moved" });
+    expect(linkshu.autoswapCashu).toHaveBeenCalledWith({
+      sourceMint: receipt.mint,
+      targetMint: TARGET,
+      sourceProofIds: receipt.proofIds,
+      sourceOperationId: receipt.id,
+      maxFromSourceSat: receipt.amount,
+    });
+  });
+  it("skips a cancelled rule, a newly trusted source and an unavailable target", async () => {
+    const trusted = new Set([TARGET]);
+    const { commands, linkshu } = setup({
+      trustsMint: (mint) => trusted.has(mint),
+    });
+    await commands.swapReceipt(receipt, TARGET, async () => false);
+    trusted.add(receipt.mint);
+    await commands.swapReceipt(receipt, TARGET, async () => true);
+    trusted.clear();
+    await commands.swapReceipt(receipt, TARGET, async () => true);
+    expect(linkshu.autoswapCashu).not.toHaveBeenCalled();
+  });
+});
 
 describe("estimateMintMove", () => {
   it("claims from the spelling the estimate priced, even after balances shift", async () => {
@@ -233,6 +280,20 @@ describe("moveConfirmedMintFunds", () => {
       _tag: "Changed",
     });
     expect(linkshu.autoswapCashu).not.toHaveBeenCalled();
+  });
+
+  it("rechecks a default-mint offer against trusted balances only", async () => {
+    const { commands, linkshu } = setup();
+    linkshu.readWalletBalances.mockImplementation(async (options) =>
+      walletBalancesOf({
+        [TARGET]: 10,
+        [FOREIGN_STORED]: 80,
+        ...(options?.includeUntrusted ? { "https://new.example": 500 } : {}),
+      }),
+    );
+    expect(await commands.moveConfirmedMintFunds(offer)).toMatchObject({
+      _tag: "Moved",
+    });
   });
 
   it("moves once for a double confirmation", async () => {

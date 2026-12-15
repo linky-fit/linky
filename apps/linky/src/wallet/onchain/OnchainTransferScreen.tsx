@@ -1,3 +1,5 @@
+import type { MintUrl } from "@linky-fit/linkshu";
+import { MintPayButton } from "../PaymentMint";
 import type {
   OnchainTransferId,
   OnchainTransferRecord,
@@ -41,6 +43,7 @@ import {
   Notice,
   Pressable,
   QRCode,
+  Row,
   Section,
   Stack,
   Text,
@@ -96,7 +99,7 @@ export interface OnchainTransferDetailProps {
   readonly onCopy: (text: string) => void;
   /** send: opens the payout address in the explorer; only then does Linky look for the payout itself. */
   readonly onOpenPayoutAddress: () => void;
-  readonly onSend: () => void;
+  readonly onSend: (sourceMint?: MintUrl) => void;
 }
 
 /** What actually moved: what the operator got where it differs from the terms, what came back and, for a completed receive, what reached the balance. */
@@ -276,18 +279,22 @@ function PhaseStatus({
       )}
       {isOnchainSendUnpaid(transfer) ? (
         <Stack gap="$xs">
-          <Button
-            icon="Send"
-            loading={sendBusy}
-            disabled={!canPay || sendBusy}
-            onPress={onSend}
-            testID="onchain-transfer-send"
-          >
-            {t("onchainSendPay").replace(
-              "{amount}",
-              amountText.display(transfer.sendAmount),
-            )}
-          </Button>
+          <Row gap="$xs">
+            <MintPayButton
+              key={transfer.id}
+              amountSat={transfer.sendAmount}
+              icon="Send"
+              loading={sendBusy}
+              disabled={!canPay || sendBusy}
+              onPay={onSend}
+              testID="onchain-transfer-send"
+            >
+              {t("onchainSendPay").replace(
+                "{amount}",
+                amountText.display(transfer.sendAmount),
+              )}
+            </MintPayButton>
+          </Row>
           {canPay ? null : (
             <Text variant="caption" color="$colorMuted" textAlign="center">
               {t("payInsufficient")}
@@ -468,10 +475,10 @@ function OnchainTransfer({
         );
         checkPayout(transfer.payoutAddress, onchainConfig.explorerUrl);
       }}
-      onSend={() => {
+      onSend={(sourceMint) => {
         // A config that has not loaded pays nothing.
         if (onchainConfig !== null && !paidThisRun)
-          sendOnchainTransferPayment(transfer, onchainConfig);
+          sendOnchainTransferPayment(transfer, onchainConfig, sourceMint);
       }}
     />
   );

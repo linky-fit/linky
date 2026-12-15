@@ -86,13 +86,14 @@ import type {
 import { Effect, Result, Schema, Scope } from "effect";
 import {
   trustedMintsAtom,
-  keepForReview,
   issuerUrl,
+  isPublicMint,
   tokenDetails,
-  type WaitingToken,
 } from "../wallet/mintTrust";
+import { activeTopupAtom, claimingRequestAtom } from "../wallet/topup";
 import { allowTestMintsAtom } from "../session/settings";
-import { isHiddenTestMint } from "../../utils/mint";
+import { visibleWalletBalances } from "../../lib/testMintGate";
+import { isHiddenTestMint, isTestMintUrl } from "../../utils/mint";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import { isSpellingOf, storedMintSpelling } from "../../lib/mintSpelling";
 import { normalizeMintUrl } from "../../utils/mint";
@@ -109,18 +110,13 @@ import {
  */
 export type ReceiveCashuToken = (
   text: string,
-  options?: Omit<WaitingToken, "text"> & {
+  options?: {
     readonly automatic?: boolean;
-    readonly approvedMint?: string;
+    readonly requestId?: string;
+
     readonly onStart?: () => void;
   },
-) => Promise<
-  Result.Result<
-    ReceiveReceipt,
-    | ReceiveError
-    | { readonly _tag: "MintApprovalRequired"; readonly saved: boolean }
-  >
->;
+) => Promise<Result.Result<ReceiveReceipt, ReceiveError>>;
 
 interface SendCashuTokenArgs {
   readonly amountSat: number;
@@ -281,6 +277,7 @@ interface AutoswapCashuArgs {
 }
 
 interface AutoswapCashuClaimArgs extends AutoswapCashuArgs {
+  readonly sourceOperationId?: OperationId;
   /** linkshu `AutoswapDraft.maxFromSource`: the most the source may give. */
   readonly maxFromSourceSat?: number;
 }
@@ -316,7 +313,9 @@ export type ResumePendingCashuAutoswapClaims = () => Promise<
 >;
 
 /** The wallet's balances as stored now (`Tokens.balances`), test mints included. */
-export type ReadWalletBalances = () => Promise<WalletBalances>;
+export type ReadWalletBalances = (options?: {
+  includeUntrusted: boolean;
+}) => Promise<WalletBalances>;
 
 /** The stored melts that paid or tried to pay `invoice`, read from the store now. */
 export type ReadCashuMeltOperations = (
@@ -436,8 +435,16 @@ const makeLinkshuCommands = (
   run: LinkshuRun,
   registry: AtomRegistry.AtomRegistry,
 ) => {
-  const allowMint = (mint: string) =>
-    registry.get(trustedMintsAtom).includes(issuerUrl(mint) ?? "");
+  const allowMint = (raw: string) => {
+    const mint = issuerUrl(raw);
+    if (!mint || isHiddenTestMint(mint, registry.get(allowTestMintsAtom)))
+      return false;
+    return (
+      isPublicMint(mint) ||
+      isTestMintUrl(mint) ||
+      registry.get(trustedMintsAtom).includes(mint)
+    );
+  };
   const runResult = <A, E>(
     effect: Effect.Effect<A, E, LinkshuEnv>,
   ): Promise<Result.Result<A, E>> => run(Effect.result(effect));
@@ -469,21 +476,13 @@ const makeLinkshuCommands = (
 
   const receiveCashuToken: ReceiveCashuToken = async (text, options) => {
     const token = tokenDetails(text);
-    if (
-      !token ||
-      isHiddenTestMint(token.mint, registry.get(allowTestMintsAtom))
-    )
+    if (!token || !allowMint(token.mint))
       return Result.fail(
         new TokenParseFailed({ reason: "undecodable", detail: null }),
       );
-    if (options?.approvedMint !== token.mint && !allowMint(token.mint)) {
-      const saved = keepForReview(registry, {
-        text: token.text,
-        ...(options?.contactId ? { contactId: options.contactId } : {}),
-        ...(options?.requestId ? { requestId: options.requestId } : {}),
-      });
-      return Result.fail({ _tag: "MintApprovalRequired" as const, saved });
-    }
+    const active = registry.get(activeTopupAtom);
+    if (active && !active.quote && active.requestId === options?.requestId)
+      registry.set(claimingRequestAtom, active.requestId);
     options?.onStart?.();
     return runResult(
       withUnlockOptions((unlockOptions) =>
@@ -614,6 +613,7 @@ const makeLinkshuCommands = (
     sourceMint,
     targetMint,
     sourceProofIds,
+    sourceOperationId,
     amountSat,
     maxFromSourceSat,
   }) =>
@@ -621,6 +621,7 @@ const makeLinkshuCommands = (
       Effect.suspend(() => {
         const draft = decodeAutoswapDraft({
           sourceProofIds,
+          sourceOperationId,
           sourceMint,
           targetMint,
           ...(amountSat === undefined ? {} : { amount: amountSat }),
@@ -710,8 +711,16 @@ const makeLinkshuCommands = (
     return warming;
   };
 
-  const readWalletBalances: ReadWalletBalances = () =>
-    run(Effect.flatMap(Tokens, (tokens) => tokens.balances));
+  const readWalletBalances: ReadWalletBalances = async (options) => {
+    const balances = await run(
+      Effect.flatMap(Tokens, (tokens) => tokens.balances),
+    );
+    return visibleWalletBalances(
+      balances,
+      registry.get(allowTestMintsAtom),
+      options?.includeUntrusted ? undefined : registry.get(trustedMintsAtom),
+    );
+  };
 
   const readCashuMeltOperations: ReadCashuMeltOperations = (invoice) =>
     run(
@@ -802,6 +811,9 @@ const makeLinkshuCommands = (
       }),
     );
 
+  const canFundEnvelope = (mint: string) =>
+    registry.get(trustedMintsAtom).includes(normalizeMintUrl(mint));
+
   const cashuEnvelopes: CashuEnvelopes = {
     open: ({ mint, key, amountSat }) =>
       runResult(
@@ -810,6 +822,7 @@ const makeLinkshuCommands = (
             mint,
             key,
             amount: amountSat,
+            adoptOnly: !canFundEnvelope(mint),
           });
           return Effect.flatMap(Envelope, (envelope) => envelope.open(draft));
         }),
@@ -830,7 +843,12 @@ const makeLinkshuCommands = (
     melt: ({ mint, key, invoice }) =>
       runResult(
         Effect.suspend(() => {
-          const draft = decodeEnvelopeMeltDraft({ mint, key, invoice });
+          const draft = decodeEnvelopeMeltDraft({
+            mint,
+            key,
+            invoice,
+            envelopeOnly: !canFundEnvelope(mint),
+          });
           return Effect.flatMap(Melt, (melt) => melt.meltEnvelope(draft));
         }),
       ),

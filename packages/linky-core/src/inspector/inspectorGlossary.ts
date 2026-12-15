@@ -387,6 +387,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The one-time upgrade kept every previously configured Evolu relay that is not recommended as one the user added. It runs before database startup; the payload records the old stored list and whether the old built-in defaults applied.",
   "relayList.linkyRelayMigrated":
     "The one-time upgrade published both Nostr relay lists with the Linky relay added. Event links identify the signed list publications; failed attempts remain pending for retry.",
+  "pay.selectMint":
+    "The user picked a source mint for one payment. A null mint restores automatic selection.",
   "pay.step":
     "One step of paying a contact with a cashu token sent as a chat message (start, mint-selected, swap-ok, plan-send-token, publish-pending, publish-ok, publish-failed, payment-notice-publish, message-ack). The client and message links tie the steps to the gift wraps they produced.",
   "profile.ownAddressClaimResumed":
@@ -444,12 +446,20 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "linkshu priced moving an amount between mints: a mint quote at the target and a melt quote for its invoice at the source, plus the source's input fee allowance. Nothing is paid; both quotes expire unused. A following autoswap.claim with the same mints performs the move.",
   "settings.shareTrustedMints":
     "Sharing trusted mint URLs in the encrypted document for saved contacts was turned on or off.",
-  "receive.declineMint":
-    "The user chose other options without trusting the issuer or receiving the token.",
+  "receive.selectMint":
+    "The user opened the destination picker for a payment from a new mint.",
+  "mint.discoveryIcon":
+    "Linky requested a visible mint’s public NUT-06 icon without opening a wallet or trusting the mint.",
+  "settings.mintSwapRules":
+    "The user changed whether future payments from this mint swap automatically.",
+  "receive.swap":
+    "An explicit or remembered swap of a single received payment finished, failed or stayed pending. Only a failed swap allows its reminder to be dismissed.",
   "settings.mintTrust":
-    "The user changed which mints may issue tokens Linky receives automatically.",
+    "The user changed which mints count toward the balance and can fund payments.",
+  "receive.dismissal":
+    "The user dismissed or restored a payment reminder without moving its funds.",
   "receive.review":
-    "A token waits for the user to decide whether to trust its mint or receive once.",
+    "Linky claimed a token at an untrusted mint and kept its funds separate for review.",
   "settings.acceptedMints":
     "Choose additional mints to offer on new payment requests.",
   "settings.allowTestMints":

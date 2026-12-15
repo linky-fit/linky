@@ -1,3 +1,5 @@
+import type { MintUrl } from "@linky-fit/linkshu";
+import { PaymentBalance } from "../PaymentMint";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useAmountInputKeypad } from "@linky-fit/linky-core/react/wallet/useAmountInputKeypad";
@@ -17,13 +19,16 @@ const ROUTE = { kind: "cashuTokenEmit" } as const;
 /** Issues a token of the typed amount from one mint, with an optional note, and opens it. */
 export function CashuTokenEmitScreen() {
   const { t } = useTranslation();
-  const balance = useLoadedBalance();
+  const [sourceMint, setSourceMint] = useState<MintUrl | undefined>();
+  const balance = useLoadedBalance(sourceMint);
   return (
     <AppScreen route={ROUTE}>
       {balance === null ? (
         <LoadingState label={t("loading")} />
       ) : (
         <EmitForm
+          sourceMint={sourceMint}
+          setSourceMint={setSourceMint}
           cashuBalance={balance.cashuBalance}
           cashuBalanceAfterMelt={balance.cashuBalanceAfterMelt}
           cashuHasMultipleAcceptedMints={balance.cashuHasMultipleAcceptedMints}
@@ -36,12 +41,16 @@ export function CashuTokenEmitScreen() {
 }
 
 function EmitForm({
+  sourceMint,
+  setSourceMint,
   cashuBalance,
   cashuBalanceAfterMelt,
   cashuHasMultipleAcceptedMints,
   cashuIsBusy,
   moveLabel,
 }: {
+  readonly sourceMint: MintUrl | undefined;
+  readonly setSourceMint: (mint: MintUrl | undefined) => void;
   readonly cashuBalance: number;
   readonly cashuBalanceAfterMelt: number;
   readonly cashuHasMultipleAcceptedMints: boolean;
@@ -62,7 +71,7 @@ function EmitForm({
     readClipboardText,
   });
   const emit = useSingleFlight(() =>
-    emitCashuToken({ note: note.trim() || null }),
+    emitCashuToken({ sourceMint, note: note.trim() || null }),
   );
   const amountSat = Number.parseInt(cashuEmitAmount.trim(), 10);
   const insufficient = amountSat > cashuBalance;
@@ -94,15 +103,13 @@ function EmitForm({
           }}
         />
       ) : null}
-      <Button
-        variant="ghost"
-        size="sm"
-        alignSelf="flex-start"
-        disabled={cashuBalance <= 0 || cashuIsBusy}
-        onPress={() => setCashuEmitAmount(String(cashuBalance))}
-      >
-        {`${t("availablePrefix")} ${displayAmounts.formatDisplayedAmountText(cashuBalance)}`}
-      </Button>
+      <PaymentBalance
+        sourceMint={sourceMint}
+        onSelect={setSourceMint}
+        amount={cashuBalance}
+        onMax={setCashuEmitAmount}
+        disabled={cashuIsBusy || emit.busy}
+      />
       <AmountKeypad
         amount={cashuEmitAmount}
         input={amountInput}

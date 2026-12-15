@@ -1,3 +1,4 @@
+import type { MintUrl } from "@linky-fit/linkshu";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import { platformAtom } from "../../state/platform";
@@ -62,9 +63,12 @@ export const useOwnLightningAddressPurchase = ({
   const serverBaseUrl = config.npubCash.serverUrl;
   const currentNsec = useAtomValue(currentNsecAtom);
   const walletCommands = useAtomValue(walletCommandsAtom);
-  const { cashuBalance, cashuBalanceAfterMelt, cashuIsBusy } =
+  const [sourceMint, setSourceMint] = React.useState<MintUrl>();
+  const { mintBalances, cashuBalanceAfterMelt, cashuIsBusy } =
     useWalletBalance();
-  const availableBalanceSat = Math.max(cashuBalance, cashuBalanceAfterMelt);
+  const availableBalanceSat = sourceMint
+    ? (mintBalances.find((entry) => entry.mint === sourceMint)?.amount ?? 0)
+    : cashuBalanceAfterMelt;
 
   const [error, setError] = React.useState<string | null>(null);
   const [checking, setChecking] = React.useState(false);
@@ -128,6 +132,7 @@ export const useOwnLightningAddressPurchase = ({
     previewSeqRef.current = seq;
     setError(null);
     setPreview(null);
+    setSourceMint(undefined);
     setChecking(false);
     if (!canCheck || username === null) return;
 
@@ -176,7 +181,7 @@ export const useOwnLightningAddressPurchase = ({
     quotedAmountSat > availableBalanceSat;
   const offered = preview !== null && preview.username === username;
   // Read inside the locks: the draft may change while a purchase waits for them.
-  const latestOffer = useLatest({ preview, username });
+  const latestOffer = useLatest({ preview, username, sourceMint });
   // A purchase outliving the editor pays nothing.
   const editorOpen = React.useRef(false);
   React.useEffect(() => {
@@ -207,6 +212,7 @@ export const useOwnLightningAddressPurchase = ({
           const isStillOffered = () =>
             editorOpen.current &&
             latestOffer.current.preview === claim &&
+            latestOffer.current.sourceMint === sourceMint &&
             latestOffer.current.username === claim.username;
           if (!isStillOffered()) return null;
           return purchaseOwnLightningAddressClaim({
@@ -214,7 +220,13 @@ export const useOwnLightningAddressPurchase = ({
             isStillOffered,
             makeNip98AuthHeader,
             payLightningInvoiceWithCashu: (invoice) =>
-              commands.payLightningInvoiceWithCashu(invoice),
+              sourceMint
+                ? commands.payLightningInvoiceWithCashu(
+                    invoice,
+                    undefined,
+                    sourceMint,
+                  )
+                : commands.payLightningInvoiceWithCashu(invoice),
             preview: claim,
             rememberClaim: claimStore.remember,
             serverBaseUrl,
@@ -261,6 +273,8 @@ export const useOwnLightningAddressPurchase = ({
     ownAddressSuffix: OWN_ADDRESS_SUFFIX,
     ownAddressUsername,
     purchase,
+    sourceMint,
+    setSourceMint,
     /** A claim paid for and not yet in the profile; no other purchase starts meanwhile. */
     purchaseDisabled:
       claimStore.claim !== null ||

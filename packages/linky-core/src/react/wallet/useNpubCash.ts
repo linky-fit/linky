@@ -1,3 +1,4 @@
+import type { ReviewToken } from "../../state/wallet/mintTrust";
 import { RegistryContext, useAtomValue } from "@linky-fit/linkstr-react";
 import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -22,6 +23,7 @@ const CLAIM_POLL_MS = 30_000;
 const TOPUP_CLAIM_POLL_MS = 5_000;
 
 export interface UseNpubCashParams {
+  reviewToken?: (payment: ReviewToken) => boolean;
   copyText: (value: string) => Promise<void>;
   currentNpub: string | null;
   currentNsec: string | null;
@@ -59,6 +61,7 @@ export interface UseNpubCashParams {
  */
 export const useNpubCash = ({
   copyText,
+  reviewToken,
   currentNpub,
   currentNsec,
   defaultMintUrl,
@@ -120,7 +123,7 @@ export const useNpubCash = ({
 
   const claimEvents = React.useMemo<NpubCashClaimEvents>(
     () => ({
-      onReceived: ({ amount, knownTokens, mint }) => {
+      onReceived: ({ amount, knownTokens, mint, receipt }) => {
         rememberCashuTokenKnown(...knownTokens);
         touchReceivingMint(mint, {
           isMintDeleted,
@@ -129,7 +132,10 @@ export const useNpubCash = ({
           touchMintInfo,
         });
         const display = amount > 0 ? formatDisplayedAmountParts(amount) : null;
-        if (routeKind !== "topupInvoice") {
+        if (
+          !(receipt && reviewToken?.(receipt)) &&
+          routeKind !== "topupInvoice"
+        ) {
           showPaidOverlay(
             display === null
               ? t("cashuAccepted")
@@ -159,6 +165,7 @@ export const useNpubCash = ({
     }),
     [
       copyText,
+      reviewToken,
       formatDisplayedAmountParts,
       isMintDeleted,
       maybeShowPwaNotification,

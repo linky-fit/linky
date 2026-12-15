@@ -1,3 +1,4 @@
+import type { ReviewToken } from "./mintTrust";
 import { transactionIdForOperation } from "@linky-fit/linksync";
 import { parseTokenText, type OperationId } from "@linky-fit/linkshu";
 import {
@@ -68,6 +69,7 @@ export interface NpubCashReceived {
   readonly method: PaymentMethod;
   /** Token texts the wallet now knows, to hide them from chat auto-claims. */
   readonly knownTokens: ReadonlyArray<string>;
+  readonly receipt?: ReviewToken;
 }
 
 /** What one claim reports while it runs; the adapter turns it into UI. */
@@ -414,7 +416,6 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
         });
         if (Result.isFailure(outcome)) {
           const error = outcome.failure;
-          if (error._tag === "MintApprovalRequired") return error.saved;
           // A receive that waited out another one's turn wrote nothing.
           if (error._tag === "CounterLockTimeout") return false;
           // A deferred token is kept by linkshu and received on a later retry.
@@ -433,11 +434,20 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
           operationId: receipt.operationId,
           method: "cashu_receive",
           knownTokens: [tokenRaw, receipt.tokenText],
+          receipt: {
+            id: receipt.operationId,
+            mint: receipt.mint,
+            amount: receipt.amount,
+            unit: receipt.unit,
+            proofIds: receipt.proofIds ?? [],
+            contactId: null,
+          },
         } as const;
         logPaymentEvent(
           receivedEvent({
             ...payment,
             unit: receipt.unit,
+            details: { receivedProofIds: [...(receipt.proofIds ?? [])] },
             note: readCashuTokenMemo(receipt.tokenText),
           }),
         );

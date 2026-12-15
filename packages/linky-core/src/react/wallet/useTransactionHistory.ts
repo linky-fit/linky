@@ -12,6 +12,8 @@ import { describeRecurringInterval } from "../../lib/recurringPaymentDisplay";
 import {
   isPaymentRequestTransaction,
   readJsonRecord,
+  receiptSwapFee,
+  receiptSwaps,
   readStringArrayFromJson,
   transactionTitleKey,
   type TransactionItem,
@@ -28,6 +30,7 @@ import {
   receivedSatByRequestIdAtom,
   tokenByReferenceIdAtom,
   transactionsByIdAtom,
+  walletOperationsAtom,
 } from "../../state/wallet/history";
 import { useNostrPictureByNpub } from "../contacts/useProfileCache";
 import { useDisplayAmounts, useTranslation } from "../shell";
@@ -133,6 +136,7 @@ export const useTransactionHistory = (): TransactionHistory => {
   const tokenByReferenceId = useAtomValue(tokenByReferenceIdAtom);
   const contactsById = useAtomValue(historyContactsByIdAtom);
   const allTransactions = useAtomValue(allTransactionsAtom);
+  const operations = useAtomValue(walletOperationsAtom);
   const receivedByRequestId = useAtomValue(receivedSatByRequestIdAtom);
   const transactionsById = useAtomValue(transactionsByIdAtom);
   const onchainTransfers = useOnchainTransfers();
@@ -300,6 +304,34 @@ export const useTransactionHistory = (): TransactionHistory => {
               },
             ]
           : []),
+        ...receiptSwaps(item, operations).flatMap((swap) => {
+          if (swap.status === "pending")
+            return [
+              {
+                label: t("transactionSwapPending"),
+                values: [{ value: swap.mint }],
+              },
+            ];
+          const swapFee = receiptSwapFee(swap, operations);
+          return [
+            {
+              label: t("transactionSwappedTo"),
+              values: [{ value: swap.mint }],
+            },
+            {
+              label: t("transactionSwapAmount"),
+              values: [{ value: formatAmountText(swap.amount, swap.unit) }],
+            },
+            ...(swapFee === null
+              ? []
+              : [
+                  {
+                    label: t("transactionSwapFee"),
+                    values: [{ value: formatAmountText(swapFee, swap.unit) }],
+                  },
+                ]),
+          ];
+        }),
         ...(item.error
           ? [
               {
@@ -389,7 +421,7 @@ export const useTransactionHistory = (): TransactionHistory => {
           : []),
       ];
     },
-    [formatAmountText, t, tokenByReferenceId],
+    [formatAmountText, operations, t, tokenByReferenceId],
   );
 
   return {

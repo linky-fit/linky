@@ -5,10 +5,12 @@ import {
 } from "@linky-fit/linkstr";
 import { Atom, linkstrRuntimeAtom } from "@linky-fit/linkstr-react";
 import { Effect } from "effect";
+import { getMintInfoIconUrl } from "../../lib/mintInfoHelpers";
+import { reportAppLog } from "../../inspector/appLog";
 import { isHiddenTestMint } from "../../utils/mint";
 import { platformAtom } from "../platform";
 import { allowTestMintsAtom } from "../session/settings";
-import { issuerUrl } from "./mintTrust";
+import { issuerUrl, isPublicMint } from "./mintTrust";
 
 export interface MintRating {
   readonly mint: string;
@@ -27,14 +29,10 @@ export const discoverableMint = (
   if (raw.length > 256) return null;
   const mint = issuerUrl(raw);
   if (!mint || isHiddenTestMint(mint, allowTest)) return null;
-  const { hostname, protocol } = new URL(mint);
+  const { hostname } = new URL(mint);
   if (hostname === "localhost" || hostname === "127.0.0.1")
     return local ? mint : null;
-  return protocol === "https:" &&
-    /\.[a-z][a-z0-9-]+$/i.test(hostname) &&
-    !hostname.endsWith(".local")
-    ? mint
-    : null;
+  return isPublicMint(mint) ? mint : null;
 };
 
 export const localMintDiscoveryAtom = Atom.readable((get) => {
@@ -45,6 +43,41 @@ export const localMintDiscoveryAtom = Atom.readable((get) => {
     config.nostrRelays.allowInsecureLocalhostRelays
   );
 });
+
+/** Only rendered discovery results request a logo. Keep it out of the wallet's known mint list. */
+export const discoveryIconAtom = Atom.family((mint: string) =>
+  Atom.make((get) =>
+    Effect.gen(function* () {
+      if (
+        !discoverableMint(
+          mint,
+          get(allowTestMintsAtom),
+          get(localMintDiscoveryAtom),
+        )
+      )
+        return null;
+      const icon = yield* Effect.tryPromise(async (signal) => {
+        const response = await fetch(mint + "/v1/info", {
+          signal,
+          credentials: "omit",
+          referrerPolicy: "no-referrer",
+          redirect: "error",
+        });
+        if (!response.ok) return null;
+        return getMintInfoIconUrl(mint, await response.text());
+      }).pipe(
+        Effect.timeout("5 seconds"),
+        Effect.catch(() => Effect.succeed(null)),
+      );
+      reportAppLog({
+        tag: "mint.discoveryIcon",
+        summary: "Look up a listed mint’s public icon",
+        payload: { mint, found: !!icon },
+      });
+      return icon;
+    }),
+  ).pipe(Atom.setIdleTTL("10 minutes")),
+);
 
 export const summarizeRatings = (
   newestFirst: readonly MintRecommendation[],

@@ -1,3 +1,4 @@
+import { MintPayButton } from "../wallet/PaymentMint";
 import { parsePubkey } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
@@ -256,10 +257,6 @@ function OfferDetail({
     if (entry?.info.status !== "bank_details_sent") return;
     await respond(entry.message, "bank_paid");
   });
-  const settle = useSingleFlight(async () => {
-    if (activeEntry?.info.status !== "bank_paid") return;
-    await walletCommands?.().settleBankPaymentOffer(activeEntry.message);
-  });
   const cancel = useSingleFlight(async () => {
     if (!activeEntry) return;
     await respond(activeEntry.message, "canceled");
@@ -409,15 +406,23 @@ function OfferDetail({
         </Stack>
         <PaymentConfirmationView chatId={chatId} offerId={offerId} />
         {canSettle ? (
-          <Button
-            icon="Check"
-            loading={settle.busy}
-            disabled={settle.busy}
-            testID="bank-payment-offer-settle"
-            onPress={() => void settle.run()}
-          >
-            {t("bankPaymentOfferSettle")}
-          </Button>
+          <Row gap="$xs">
+            <MintPayButton
+              key={offerId}
+              amountSat={activeEntry.info.amountSat ?? null}
+              icon="Check"
+              testID="bank-payment-offer-settle"
+              onPay={async (sourceMint) => {
+                if (activeEntry.info.status === "bank_paid")
+                  await walletCommands?.().settleBankPaymentOffer(
+                    activeEntry.message,
+                    sourceMint,
+                  );
+              }}
+            >
+              {t("bankPaymentOfferSettle")}
+            </MintPayButton>
+          </Row>
         ) : null}
         {canCancel ? (
           <Button

@@ -1,3 +1,4 @@
+import type { MintUrl } from "@linky-fit/linkshu";
 import { PaymentRequestId } from "@linky-fit/linkshu/payment-request";
 import {
   createId,
@@ -223,6 +224,7 @@ export const useOnchainTransferCommands = (
         "id" | "amount" | "sendAmount" | "payoutAddress"
       >,
       config: OnchainConfig,
+      sourceMint?: MintUrl,
     ): void => {
       if (onchainOperator === null || transfer.payoutAddress === null) return;
       const request = parseCashuPaymentRequestMessage(
@@ -244,6 +246,7 @@ export const useOnchainTransferCommands = (
         payload: { amount: transfer.sendAmount },
       });
       void walletCommands?.read().payOnchainTransferPaymentRequest(request, {
+        sourceMint,
         // The operator may deny or the user cancel while the payment is reviewed or in flight; a transfer the atom does not hold yet was just stored.
         isPaymentAuthorized: () => {
           if (
@@ -296,6 +299,7 @@ export const useOnchainTransferCommands = (
     async (
       draft: NewOnchainTransferDraft,
       config: OnchainConfig,
+      sourceMint?: MintUrl,
     ): Promise<boolean> => {
       if (onchainOperator === null) return false;
       if (newOnchainTransferProblem(draft, config) !== null) return false;
@@ -366,6 +370,7 @@ export const useOnchainTransferCommands = (
             payoutAddress: planned.request.payoutAddress ?? null,
           },
           config,
+          sourceMint,
         );
       }
       openTransfer(id);
@@ -416,9 +421,13 @@ export const useOnchainTransferCommands = (
 
   /** Pays an on-chain send the user still owes, e.g. one whose payment did not go through right after requesting. */
   const sendOnchainTransferPayment = React.useCallback(
-    (transfer: OnchainTransferView, config: OnchainConfig): void => {
+    (
+      transfer: OnchainTransferView,
+      config: OnchainConfig,
+      sourceMint?: MintUrl,
+    ): void => {
       if (!isOnchainSendUnpaid(transfer)) return;
-      payOnchainSend(transfer, config);
+      payOnchainSend(transfer, config, sourceMint);
     },
     [payOnchainSend],
   );

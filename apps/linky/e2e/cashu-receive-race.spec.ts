@@ -32,6 +32,8 @@ import { shown } from "./helpers/targets";
 import {
   claimExternally,
   fundToken,
+  mintUrl,
+  targetMintUrl,
 } from "../../../packages/linkshu/tests/integration/helpers";
 
 const TOKEN_SAT = 21;
@@ -92,7 +94,6 @@ test("a token another device of the wallet received first ends in the success ch
 
     await test.step("the second device waits for the sync and confirms without an error", async () => {
       await pasteToken(loser.page, received.token);
-      await loser.page.getByTestId("mint-trust-receive").click();
       await expect(
         shown(loser.page.getByText("Checking your other devices…")),
       ).toBeVisible();
@@ -140,5 +141,89 @@ test("a token another device of the wallet received first ends in the success ch
     await winner.context.close();
     await loser.context.close();
     await relay.close();
+  }
+});
+
+test("two simultaneous receives with a synced swap rule pay just one invoice", async ({
+  browser,
+}) => {
+  const identity = await createSeedIdentity();
+  const devices = await Promise.all(
+    ["first", "second"].map((label) => openDevice(browser, identity, label)),
+  );
+  const [first, second] = devices;
+  const gate = Promise.withResolvers<void>();
+  try {
+    await pasteToken(first.page, await fundToken(96, targetMintUrl));
+    const sheet = first.page.getByRole("dialog");
+    await sheet.getByTestId("mint-select").click();
+    await sheet.getByTestId("mint-url").fill(mintUrl);
+    await sheet.getByTestId("mint-add-submit").click();
+    await expect(sheet).toHaveCount(0, { timeout: 60_000 });
+    await openRoute(first.page, "wallet");
+    await expect.poll(() => readBalanceSat(first.page)).toBeGreaterThan(0);
+    const before = await readBalanceSat(first.page);
+    await expect.poll(() => readBalanceSat(second.page)).toBe(before);
+    await openRoute(
+      second.page,
+      `advanced/mint/${encodeURIComponent(targetMintUrl)}`,
+    );
+    await expect(
+      shown(second.page.getByTestId("mint-auto-swap")).getByRole("switch"),
+    ).toBeChecked();
+
+    const token = await fundToken(48, targetMintUrl);
+    let payments = 0;
+    const submitted = new Set<Page>();
+    for (const { page } of devices) {
+      page.on("request", (request) => {
+        if (
+          request.method() === "POST" &&
+          request.url() === `${targetMintUrl}/v1/melt/bolt11`
+        )
+          payments++;
+      });
+      await page.route(
+        `${targetMintUrl}/v1/swap`,
+        async (route) => {
+          submitted.add(page);
+          await gate.promise;
+          await route.continue();
+        },
+        { times: 1 },
+      );
+    }
+    await Promise.all(devices.map(({ page }) => pasteToken(page, token)));
+    await expect.poll(() => submitted.size).toBe(2);
+    gate.resolve();
+    await expect.poll(() => payments, { timeout: 60_000 }).toBe(1);
+    const balances = [];
+    for (const { page, errors } of devices) {
+      await openRoute(page, "wallet");
+      await expect
+        .poll(() => readBalanceSat(page), { timeout: 60_000 })
+        .toBeGreaterThan(before);
+      balances.push(await readBalanceSat(page));
+      await openRoute(page, "wallet/history");
+      const rows = shown(page.getByTestId("transaction-card"));
+      await expect(rows).toHaveCount(2);
+      await rows.filter({ hasText: "47 sat" }).click();
+      await expect(
+        shown(page.getByText("Swapped to", { exact: true })),
+      ).toBeVisible();
+      await expect(
+        shown(page.getByText("Swap fee", { exact: true })),
+      ).toBeVisible();
+      await expect(
+        shown(page.getByText("3 sat", { exact: true })),
+      ).toBeVisible();
+      await expectNoBootErrorPanel(page);
+      errors.assertClean();
+    }
+    expect(balances[0]).toBe(balances[1]);
+    expect(payments).toBe(1);
+  } finally {
+    gate.resolve();
+    await Promise.all(devices.map(({ context }) => context.close()));
   }
 });

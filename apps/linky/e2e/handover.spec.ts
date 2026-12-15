@@ -31,6 +31,7 @@ import {
   startSwitchableRelay,
 } from "./helpers/handoverOrigin";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
+import { shown } from "./helpers/targets";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 import { EVOLU_RELAY_URL } from "./helpers/stack";
 
@@ -533,6 +534,11 @@ test("a device of the released build switches to this one and back without losin
       // What the released build kept while the payment held its inputs, the change the mint returned for it, and the top-up the mint issued once.
       const change = await meltChangeAt(mintUrl, meltQuote ?? "");
       headBalance = inFlightBalance + change + 50;
+      await expect(
+        shown(page.getByTestId("wallet-review-token")),
+      ).toContainText(`${headBalance} sat`, { timeout: 60_000 });
+      expect(await readBalanceSat(page)).toBe(0);
+      await shown(page.getByTestId("mint-quick-trust")).click();
       await expect
         .poll(() => readBalanceSat(page), { timeout: 60_000 })
         .toBe(headBalance);

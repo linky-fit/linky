@@ -1,3 +1,4 @@
+import { useMintSections } from "./useKnownMints";
 import { MintIdentity } from "./MintParts";
 import { getMintInfoName } from "@linky-fit/linky-core/lib/mintInfoHelpers";
 import { useMintInfoByUrl } from "@linky-fit/linky-core/react/wallet/useMintInfo";
@@ -14,6 +15,8 @@ import {
 import {
   AvatarGroup,
   Button,
+  Icon,
+  Pressable,
   ListRow,
   Row,
   Section,
@@ -24,15 +27,49 @@ import { useState } from "react";
 
 function Stars({ rating }: { readonly rating: MintRating }) {
   const { lang, t } = useTranslation();
+  const [open, setOpen] = useState(false);
   const average = rating.average.toLocaleString(normalizeLocale(lang), {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
   });
   return (
-    <Text variant="caption" color="$colorMuted" testID="mint-stars">
-      ★ {average} / 5 ·{" "}
-      {t("mintRatingCount").replace("{count}", String(rating.count))}
-    </Text>
+    <Stack gap="$xs">
+      <Pressable
+        testID="mint-stars"
+        aria-expanded={open}
+        gap="$xs"
+        minHeight="$controlSm"
+        alignSelf="flex-start"
+        onPress={() => setOpen(!open)}
+      >
+        <Text variant="label" color="$colorSubtle">
+          ★ {average}
+        </Text>
+        <Text variant="caption" color="$colorMuted">
+          · Nostr ({rating.count})
+        </Text>
+        <Icon name="Info" size="sm" color="$colorMuted" />
+      </Pressable>
+      {open && (
+        <Stack gap="$xs">
+          <Text variant="caption" color="$colorMuted">
+            {t("mintRatingCount").replace("{count}", String(rating.count))} ·{" "}
+            {t("mintLatestRating").replace(
+              "{when}",
+              formatTimeAgo(rating.latest, lang),
+            )}
+          </Text>
+          <Text variant="caption" color="$colorMuted">
+            {t("mintRatingsStats")
+              .replace("{five}", String(rating.fiveStars))
+              .replace("{low}", String(rating.low))}
+          </Text>
+          <Text variant="caption" color="$colorMuted">
+            {t("mintRatingsWarning")}
+          </Text>
+        </Stack>
+      )}
+    </Stack>
   );
 }
 
@@ -45,85 +82,55 @@ export function MintSignals({
 }) {
   const { t } = useTranslation();
   const contacts = row?.contacts ?? [];
-  if (!row && !detail) return null;
+  if (!contacts.length) return null;
   const names = (detail ? contacts : contacts.slice(0, 2))
     .map((c) => c.name)
     .join(", ");
   return (
-    <Stack gap="$xs">
-      {contacts.length ? (
-        <Row gap="$sm" alignItems="center" testID="mint-contacts">
-          <AvatarGroup
-            people={contacts.map(({ name, pictureUrl }) => ({
-              name,
-              uri: pictureUrl ?? undefined,
-            }))}
-            max={3}
-            size="sm"
-          />
-          <Text variant="label" flexShrink={1}>
-            {t("mintContactTrust").replace("{count}", String(contacts.length))}{" "}
-            · {names}
-            {!detail && contacts.length > 2 ? " +" + (contacts.length - 2) : ""}
-          </Text>
-        </Row>
-      ) : detail ? (
-        <Text variant="caption" color="$colorMuted">
-          {t("mintNoContactTrust")}
-        </Text>
-      ) : null}
-      {row?.rating ? <Stars rating={row.rating} /> : null}
-    </Stack>
+    <Row gap="$sm" flexShrink={1} testID="mint-contacts">
+      <AvatarGroup
+        people={contacts.map(({ name, pictureUrl }) => ({
+          name,
+          uri: pictureUrl ?? undefined,
+        }))}
+        max={3}
+        size="xs"
+      />
+      <Text
+        variant="caption"
+        color="$colorMuted"
+        flexShrink={1}
+        $platform-web={{ wordBreak: "break-word" }}
+      >
+        {t("mintContactTrust").replace("{count}", String(contacts.length))} ·{" "}
+        {names}
+        {!detail && contacts.length > 2 ? " +" + (contacts.length - 2) : ""}
+      </Text>
+    </Row>
   );
 }
 
-export function MintRatings({
-  mint,
-  compact,
-}: {
-  readonly mint: string;
-  readonly compact?: boolean;
-}) {
-  const { lang, t } = useTranslation();
+export function MintRatings({ mint }: { readonly mint: string }) {
+  const { t } = useTranslation();
   const { ranked, loading, offline, retry } = useMintDiscovery();
   const row = ranked.find((r) => r.mint === mint);
-  const rating = row?.rating;
   return (
-    <Stack gap="$xs">
+    <Row flexWrap="wrap" gap="$sm" justifyContent="space-between">
       <MintSignals row={row} detail />
-      {rating ? (
-        <>
-          {!compact && (
-            <>
-              <Text variant="caption" color="$colorMuted">
-                {t("mintRatingsStats")
-                  .replace("{five}", String(rating.fiveStars))
-                  .replace("{low}", String(rating.low))}
-              </Text>
-              <Text variant="caption" color="$colorMuted">
-                {t("mintLatestRating").replace(
-                  "{when}",
-                  formatTimeAgo(rating.latest, lang),
-                )}
-              </Text>
-            </>
-          )}
-          <Text variant="caption" color="$colorMuted">
-            {t("mintRatingsWarning")}
-          </Text>
-        </>
+      {row?.rating ? (
+        <Stars rating={row.rating} />
       ) : offline ? (
-        <ListRow
-          title={t("mintRatingsOffline")}
-          value={t("mintRatingsRetry")}
-          onPress={retry}
-        />
+        <Pressable onPress={retry} minHeight="$controlSm">
+          <Text variant="caption" color="$colorMuted">
+            {t("mintRatingsOffline")} · {t("mintRatingsRetry")}
+          </Text>
+        </Pressable>
       ) : (
         <Text variant="caption" color="$colorMuted">
           {t(loading ? "mintRatingsLoading" : "mintUnrated")}
         </Text>
       )}
-    </Stack>
+    </Row>
   );
 }
 
@@ -133,32 +140,35 @@ export function MintDiscovery({
   exclude,
   onChoose,
   limit: initialLimit = 10,
-  contactsOnly = false,
 }: {
   readonly query: string;
   readonly preview: string | null;
   readonly exclude: readonly string[];
   readonly onChoose: (mint: string) => void;
   readonly limit?: number;
-  readonly contactsOnly?: boolean;
 }) {
   const { t } = useTranslation();
   const { ranked, loading, offline, retry } = useMintDiscovery();
   const [limit, setLimit] = useState(initialLimit);
   const info = useMintInfoByUrl();
+  const { suggestions } = useMintSections();
   const filter = query.trim().toLowerCase();
+  const matchesQuery = (mint: string) =>
+    !exclude.includes(mint) &&
+    (mint.toLowerCase().includes(filter) ||
+      getMintInfoName(info.get(mint)?.infoJson)
+        ?.toLowerCase()
+        .includes(filter));
+  const presets = suggestions.filter(matchesQuery);
   const matches = ranked.filter(
-    (r) =>
-      (!contactsOnly || r.contacts.length) &&
-      !exclude.includes(r.mint) &&
-      (r.mint.toLowerCase().includes(filter) ||
-        getMintInfoName(info.get(r.mint)?.infoJson)
-          ?.toLowerCase()
-          .includes(filter)),
+    (row) => !presets.includes(row.mint) && matchesQuery(row.mint),
   );
+  const empty = !presets.length && !matches.length;
   if (
-    (preview && (!matches.length || matches.some((r) => r.mint === preview))) ||
-    (contactsOnly && !matches.length)
+    preview &&
+    (empty ||
+      presets.includes(preview) ||
+      matches.some((row) => row.mint === preview))
   )
     return null;
   const visible = matches.slice(0, limit);
@@ -166,7 +176,7 @@ export function MintDiscovery({
     <ListRow
       key={row.mint}
       testID="mint-discovery-row"
-      title={<MintIdentity mint={row.mint} />}
+      title={<MintIdentity mint={row.mint} listed />}
       chevron
       description={<MintSignals row={row} />}
       onPress={() => onChoose(row.mint)}
@@ -174,17 +184,23 @@ export function MintDiscovery({
   );
   return (
     <Stack gap="$md">
+      {presets.length > 0 && (
+        <Section title={t("mintSuggestions")}>
+          {presets.map((mint) =>
+            renderRow(
+              ranked.find((row) => row.mint === mint) ?? { mint, contacts: [] },
+            ),
+          )}
+        </Section>
+      )}
       {visible.some((r) => r.contacts.length) && (
         <Section title={t("mintByContacts")}>
           {visible.filter((r) => r.contacts.length).map(renderRow)}
         </Section>
       )}
-      {!contactsOnly && visible.some((r) => !r.contacts.length) && (
+      {visible.some((r) => !r.contacts.length) && (
         <Section title={t("mintExplore")}>
           {visible.filter((r) => !r.contacts.length).map(renderRow)}
-          <Text variant="caption" color="$colorMuted">
-            {t("mintRatingsWarning")}
-          </Text>
         </Section>
       )}
       {matches.length > limit && (
@@ -192,18 +208,17 @@ export function MintDiscovery({
           {t("loadMore")}
         </Button>
       )}
-      {!contactsOnly &&
-        (offline ? (
-          <ListRow
-            title={t("mintRatingsOffline")}
-            value={t("mintRatingsRetry")}
-            onPress={retry}
-          />
-        ) : loading || !matches.length ? (
-          <Text color="$colorMuted" variant="caption">
-            {t(loading ? "mintRatingsLoading" : "mintNoMatches")}
-          </Text>
-        ) : null)}
+      {offline ? (
+        <ListRow
+          title={t("mintListOffline")}
+          value={t("mintRatingsRetry")}
+          onPress={retry}
+        />
+      ) : loading || empty ? (
+        <Text color="$colorMuted" variant="caption">
+          {t(loading ? "loading" : "mintNoMatches")}
+        </Text>
+      ) : null}
     </Stack>
   );
 }

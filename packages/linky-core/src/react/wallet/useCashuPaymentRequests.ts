@@ -1,3 +1,4 @@
+import type { MintUrl } from "@linky-fit/linkshu";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import type { ContactId } from "@linky-fit/linksync";
 import { decodeNpub, encodeNpub, parsePubkey } from "@linky-fit/linkstr";
@@ -218,9 +219,13 @@ export const useCashuPaymentRequests = ({
   );
 
   const quote = React.useCallback(
-    async (request: CashuPaymentRequestMessageInfo, amountSat: number) => {
+    async (
+      request: CashuPaymentRequestMessageInfo,
+      amountSat: number,
+      sourceMint?: MintUrl,
+    ) => {
       if (commands !== null)
-        return commands.quotePaymentRequest(request, amountSat);
+        return commands.quotePaymentRequest(request, amountSat, sourceMint);
       setStatus(`${t("errorPrefix")}: Cashu storage is not ready`);
       return null;
     },
@@ -403,7 +408,11 @@ export const useCashuPaymentRequests = ({
       approval: PaymentRequestApproval,
       options: Pick<
         PendingCashuPaymentRequest,
-        "isPaymentAuthorized" | "onPaid" | "recipientName" | "summary"
+        | "sourceMint"
+        | "isPaymentAuthorized"
+        | "onPaid"
+        | "recipientName"
+        | "summary"
       > = {},
     ) =>
       runExclusively(async () => {
@@ -481,6 +490,7 @@ export const useCashuPaymentRequests = ({
     async (
       message: LocalNostrMessage,
       request: CashuPaymentRequestMessageInfo,
+      sourceMint?: MintUrl,
     ) => {
       if (!selectedChatContact || selectedChatContact.isUnknownContact) return;
       if (!selectedContact) return;
@@ -499,7 +509,10 @@ export const useCashuPaymentRequests = ({
         setStatus(t("paymentRequestChanged"));
         return;
       }
-      await startPayment({ ...request }, chat, "tap", { isPaymentAuthorized });
+      await startPayment({ ...request }, chat, "tap", {
+        isPaymentAuthorized,
+        sourceMint,
+      });
     },
     [
       contactsRef,
@@ -518,7 +531,8 @@ export const useCashuPaymentRequests = ({
   );
   const { enterCashuPaymentRequestAmount: enterAmount } = confirmation;
   const enterCashuPaymentRequestAmount = React.useCallback(
-    (amountSat: number) => runExclusively(() => enterAmount(amountSat)),
+    (amountSat: number, sourceMint?: MintUrl) =>
+      runExclusively(() => enterAmount(amountSat, sourceMint)),
     [enterAmount, runExclusively],
   );
 

@@ -1,5 +1,6 @@
 import { getMintInfoName } from "@linky-fit/linky-core/lib/mintInfoHelpers";
 import { MintRatings } from "./MintRatings";
+import { MintInformation } from "./MintInformation";
 import { ToggleRow } from "../../settings/ToggleRow";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
@@ -11,28 +12,26 @@ import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useSetStatus } from "@linky-fit/linky-core/react/shell";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { useMintTrust } from "@linky-fit/linky-core/react/wallet/useMintTrust";
+import {
+  useMintTrust,
+  useMintSwapRules,
+} from "@linky-fit/linky-core/react/wallet/useMintTrust";
 import { useApplyDefaultMint } from "@linky-fit/linky-core/react/wallet/useApplyDefaultMint";
 import {
   useIsMintDeleted,
   useMintInfoByUrl,
-  useMintRuntime,
-  useRefreshMintInfo,
 } from "@linky-fit/linky-core/react/wallet/useMintInfo";
 import { useWalletOps } from "@linky-fit/linky-core/react/wallet/useWalletOps";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { formatTimeAgo } from "@linky-fit/linky-core/utils/formatting";
 import {
   formatMintLabel,
   mintKindBadge,
 } from "@linky-fit/linky-core/utils/mint";
 import {
   Button,
-  Divider,
-  ListRow,
+  Card,
   LoadingState,
   Row,
-  Section,
   Sheet,
   Stack,
   Text,
@@ -73,7 +72,7 @@ export function MintScreen() {
 }
 
 function MintDetail({ mint }: { readonly mint: string }) {
-  const { lang, t } = useTranslation();
+  const { t } = useTranslation();
   const { formatDisplayedAmountText } = useDisplayAmounts();
   const { config } = useAtomValue(platformAtom);
   const { trusted, setTrusted } = useMintTrust();
@@ -84,9 +83,18 @@ function MintDetail({ mint }: { readonly mint: string }) {
   const applyDefaultMint = useApplyDefaultMint(config.npubCash.serverUrl);
   const { walletOpRunning } = useWalletOps();
   const { holdings, selectedMint } = useListedMints();
+  const { rules, setRule } = useMintSwapRules();
+  const rule = rules?.find((r) => r.source === mint);
+  const target =
+    selectedMint ?? rule?.target ?? (trusted.length === 1 ? trusted[0] : null);
+  const toggleSwap = useSingleFlight(async (enabled: boolean) => {
+    await setRule(
+      mint,
+      enabled,
+      selectedMint ? undefined : (target ?? undefined),
+    );
+  });
   const row = useMintInfoByUrl().get(mint) ?? null;
-  const runtime = useMintRuntime()(mint);
-  const refreshMintInfo = useRefreshMintInfo();
   const [moveOpen, setMoveOpen] = useState(false);
   const setDefault = useSingleFlight(async () => {
     if (selectedMint && !(await setTrusted(selectedMint, true))) return;
@@ -115,15 +123,21 @@ function MintDetail({ mint }: { readonly mint: string }) {
     if (!result.ok) setStatus(t("errorPrefix") + " " + result.error);
   };
   const kindBadge = mintKindBadge(mint);
-  const lastCheckedAtSec = runtime?.lastCheckedAtSec ?? 0;
-  const latencyMs = runtime?.latencyMs ?? null;
+  const showBalance = isTrusted || balance > 0;
+  const showSwap = !isTrusted && !!(rule || target);
+  const canAccept = isTrusted && !isDefault && !removed;
 
   return (
     <Stack gap="$lg">
       <Stack gap="$md">
         <Row gap="$sm" paddingBottom="$sm">
           <MintIcon mint={mint} size="md" />
-          <Text variant="title" testID="mint-detail-name" flexShrink={1}>
+          <Text
+            variant="title"
+            testID="mint-detail-name"
+            flexShrink={1}
+            $platform-web={{ wordBreak: "break-word" }}
+          >
             {getMintInfoName(row?.infoJson) ?? formatMintLabel(mint)}
           </Text>
           <Row testID="mint-detail-badges" gap="$sm">
@@ -131,10 +145,15 @@ function MintDetail({ mint }: { readonly mint: string }) {
             {kindBadge !== null ? <MintBadge kind={kindBadge} /> : null}
           </Row>
         </Row>
-        <Text variant="caption" color="$colorMuted">
+        <Text
+          variant="caption"
+          color="$colorMuted"
+          $platform-web={{ wordBreak: "break-word" }}
+        >
           {mint}
         </Text>
         <MintRatings mint={mint} />
+        <MintInformation mint={mint} />
         {isDefault ? null : (
           <>
             <Text color="$colorMuted">{t("mintTrustInfo")}</Text>
@@ -162,39 +181,52 @@ function MintDetail({ mint }: { readonly mint: string }) {
         )}
       </Stack>
 
-      <Divider />
-
-      <Section title={t("mintFundsTitle")}>
-        <ListRow
-          icon="Wallet"
-          title={t("mintBalance")}
-          value={formatDisplayedAmountText(balance)}
-          testID="mint-balance"
-        />
-        <ToggleRow
-          icon="Bean"
-          title={t("mintAcceptRequests")}
-          value={
-            accepted === undefined
-              ? undefined
-              : isDefault || (!removed && acceptsMint)
-          }
-          disabled={isDefault || removed || !isTrusted}
-          onValueChange={(enabled) => void setAccepted(enabled)}
-          testID="mint-accept-requests"
-        />
-        {balance > 0 ? (
-          <Button
-            variant="secondary"
-            icon="ArrowRight"
-            testID="mint-move-open"
-            disabled={walletOpRunning}
-            onPress={() => setMoveOpen(true)}
-          >
-            {t("mintMoveTitle")}
-          </Button>
-        ) : null}
-      </Section>
+      {(showBalance || showSwap) && (
+        <Card gap="$sm">
+          {showBalance && (
+            <Row flexWrap="wrap" justifyContent="space-between">
+              <Stack gap="$xxs" testID="mint-balance" flexShrink={1}>
+                <Text variant="caption" color="$colorMuted">
+                  {t("mintBalance")}
+                </Text>
+                <Text variant="heading">
+                  {formatDisplayedAmountText(balance)}
+                </Text>
+              </Stack>
+              {balance > 0 && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon="ArrowRight"
+                  testID="mint-move-open"
+                  disabled={walletOpRunning}
+                  onPress={() => setMoveOpen(true)}
+                >
+                  {t("mintMoveTitle")}
+                </Button>
+              )}
+            </Row>
+          )}
+          {showSwap && (
+            <ToggleRow
+              title={t("mintSwapNew")}
+              {...(target ? { description: formatMintLabel(target) } : {})}
+              value={rules ? !!rule : undefined}
+              disabled={walletOpRunning || toggleSwap.busy}
+              onValueChange={(enabled) => void toggleSwap.run(enabled)}
+              testID="mint-auto-swap"
+            />
+          )}
+          {canAccept && (
+            <ToggleRow
+              title={t("mintAcceptRequests")}
+              value={accepted === undefined ? undefined : acceptsMint}
+              onValueChange={(enabled) => void setAccepted(enabled)}
+              testID="mint-accept-requests"
+            />
+          )}
+        </Card>
+      )}
 
       <MintDeferredReceives mint={mint} />
 
@@ -214,40 +246,7 @@ function MintDetail({ mint }: { readonly mint: string }) {
         </Sheet>
       ) : null}
 
-      <Divider />
-
-      <Section title={t("mintFees")}>
-        <MintFees mint={mint} />
-      </Section>
-
-      {row !== null ? (
-        <>
-          <Divider />
-          <Section title={t("mintInfoTitle")}>
-            <Stack gap="$lg">
-              <ListRow
-                icon="Gauge"
-                title={t("mintLatency")}
-                value={latencyMs !== null ? `${latencyMs} ms` : t("unknown")}
-              />
-              <Button
-                variant="secondary"
-                size="sm"
-                alignSelf="flex-start"
-                onPress={() => void refreshMintInfo(mint)}
-              >
-                {t("mintRefresh")}
-              </Button>
-              {lastCheckedAtSec ? (
-                <Text variant="caption" color="$colorMuted">
-                  {`${t("mintLastChecked")}: ${formatTimeAgo(lastCheckedAtSec, lang)}`}
-                </Text>
-              ) : null}
-            </Stack>
-          </Section>
-        </>
-      ) : null}
-      <Divider />
+      <MintFees mint={mint} />
       <MintActions mint={mint} isDefault={isDefault} hasPending={pending > 0} />
     </Stack>
   );

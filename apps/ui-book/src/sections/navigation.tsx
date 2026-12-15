@@ -4,7 +4,7 @@ import type { Section } from "../section";
 
 const navItems: readonly UI.NavItem[] = [
   { value: "contacts", label: "Contacts", icon: "Users" },
-  { value: "wallet", label: "Wallet", icon: "Wallet" },
+  { value: "wallet", label: "Wallet", icon: "Wallet", indicator: "danger" },
 ];
 
 export const navigation: Section = {
