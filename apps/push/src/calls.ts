@@ -106,7 +106,7 @@ export async function deliverCall(
     return voip(config.apns, device, data);
   }
   const ticket = await sendExpoPushMessage(
-    { to: device.token, priority: "high", ttl: 0, data },
+    { to: device.token, priority: "high", expiration: data.expiresAt, data },
     config.expoAccessToken,
   );
   if (ticket.status !== "ok") throw new Error("Expo refused call");
