@@ -22,6 +22,14 @@ import {
 } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import React from "react";
+import {
+  trustedMintsAtom,
+  mintTrustLoadedAtom,
+} from "../../state/wallet/mintTrust";
+import {
+  discoverableMint,
+  localMintDiscoveryAtom,
+} from "../../state/wallet/mintRatings";
 import { reportAppLog } from "../../inspector/appLog";
 import { usePublishWhenChanged } from "./usePublishWhenChanged";
 import {
@@ -188,6 +196,7 @@ export const useListingsWatch = (
           cash: fact.document.cash,
           listings: fact.document.listings.length,
           proxyPaymentCurrencies: fact.document.proxyPaymentCurrencies ?? null,
+          trustedMints: fact.document.trustedMints?.length ?? 0,
           updatedAt: fact.updatedAt,
           reachesReader: fact.reachesReader,
         },
@@ -259,6 +268,10 @@ export const useListingsPublisher = (
   const loadedCash = useLoadedSetting("cashIntent");
   const proxyPaymentCurrencies = useDocumentProxyPaymentCurrencies();
   const peerDocuments = useAtomValue(peerListingsAtom);
+  const share = useLoadedSetting("shareTrustedMints");
+  const trusted = useAtomValue(trustedMintsAtom);
+  const trustRead = useAtomValue(mintTrustLoadedAtom);
+  const local = useAtomValue(localMintDiscoveryAtom);
   const loadedPassOn = useLoadedSetting("passOnListings");
   const hiddenRows = useLoadedRows(
     useAtomSuspense(hiddenListingsRepositoryAtom).value,
@@ -277,6 +290,12 @@ export const useListingsPublisher = (
       buildListingsDraft({
         records,
         cash,
+        trustedMints: share
+          ? trusted
+              .filter((mint) => discoverableMint(mint, true, local))
+              .sort()
+              .slice(0, 100)
+          : [],
         proxyPaymentCurrencies: proxyPaymentCurrencies.currencies,
         recipients,
         peerDocuments,
@@ -287,6 +306,9 @@ export const useListingsPublisher = (
       cash,
       hidden,
       passOn,
+      share,
+      trusted,
+      local,
       peerDocuments,
       proxyPaymentCurrencies.currencies,
       recipients,
@@ -297,6 +319,8 @@ export const useListingsPublisher = (
     loadedRecords !== undefined &&
     loadedCash !== undefined &&
     proxyPaymentCurrencies.read &&
+    share !== undefined &&
+    (!share || trustRead) &&
     loadedPassOn !== undefined &&
     hiddenRows !== undefined;
   usePublishWhenChanged({

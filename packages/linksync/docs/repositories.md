@@ -140,6 +140,8 @@ Adding a listing is `insert` with every column; editing is `update`; withdrawing
 
 `trustedMints` holds the issuers the user trusted for automatic token receives. The default mint and mints explicitly accepted on payment requests also count as trusted. A balance or a cached mint alone grants no trust.
 
+`shareTrustedMints` opts into sharing trusted mint URLs with saved contacts. An absent value keeps the list private.
+
 `acceptedMints` holds the extra mint URLs the user chose for payment requests. Include the current default separately. An absent value offers only the default.
 
 `voiceCalls` syncs the experimental feature switch and the incoming-call preference together. An absent setting leaves calling off. On first opt-in, allow incoming calls. Keep the incoming preference when turning the feature off.

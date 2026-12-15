@@ -7,6 +7,7 @@
  *
  * Needs the docker stack up — see playwright.config.ts.
  */
+import { newAccount, saveContact, visible } from "./helpers/expoAccounts";
 import { readFile } from "node:fs/promises";
 import { decodeTokenText } from "@linky-fit/linkshu";
 import { expect, test, type Page } from "@playwright/test";
@@ -263,11 +264,15 @@ test("an unknown token waits across reloads and moves only once without trusting
   };
   await page.goto("/#wallet");
   await waitForNetworkReady(page);
-  await openRoute(page, "advanced/mints");
-  await expect(shown(page.getByText("Choose a default mint"))).toBeVisible();
-  await capture("no-default");
   await publishMintRating(targetMintUrl, 4, "announcement");
   await publishMintRating("https://ratings.example/issuer", 3, "url");
+  await openRoute(page, "advanced/mints");
+  await expect(shown(page.getByTestId("mint-share"))).toBeVisible();
+  await expect(
+    shown(page.getByRole("heading", { name: "Trusted mints", exact: true })),
+  ).toHaveCount(0);
+  await capture("no-default");
+
   await shown(page.getByTestId("mint-explore")).click();
   const input = shown(page.getByTestId("mint-url"));
   await input.fill("ratings.ex");
@@ -292,7 +297,15 @@ test("an unknown token waits across reloads and moves only once without trusting
     page.getByRole("dialog").getByTestId("mint-stars"),
   ).toContainText("4.0 / 5");
   await capture("unknown-issuer");
-  await page.getByTestId("mint-later").click();
+  await page.getByTestId("mint-decline").click();
+  const options = page.getByRole("dialog");
+  await expect(options.getByTestId("mint-url")).toBeVisible();
+  await expect(
+    options
+      .getByTestId("mint-discovery-row")
+      .filter({ hasText: targetMintUrl }),
+  ).toHaveCount(0);
+  await options.getByTestId("mint-later").click();
   await openRoute(page, "wallet");
   await page.reload();
   await expect(page.getByTestId("wallet-review-token")).toBeVisible();
@@ -308,6 +321,7 @@ test("an unknown token waits across reloads and moves only once without trusting
   await expect(shown(page.getByText("Choose a default mint"))).toBeVisible();
   await capture("trusted-and-waiting");
   await shown(page.getByTestId("mint-review-token")).click();
+  await page.getByTestId("mint-decline").click();
   await expect(page.getByTestId("mint-receive-once")).toBeVisible();
   await capture("choose-receive");
   await page.getByTestId("mint-receive-once").click();
@@ -327,7 +341,7 @@ test("an unknown token waits across reloads and moves only once without trusting
   await expect(page.getByTestId("mint-once-confirm")).toBeHidden();
   await expect.poll(() => readMintBalanceSat(page, mintUrl)).toBe(arrives);
   await paste(await fundTargetToken(32));
-  await expect(page.getByTestId("mint-receive-once")).toBeVisible();
+  await expect(page.getByTestId("mint-receive-once")).toHaveCount(0);
   await page.getByTestId("mint-trust-receive").click();
   await expectRoute(page, "wallet/tokens");
   await openRoute(page, "wallet/token/new");
@@ -335,4 +349,55 @@ test("an unknown token waits across reloads and moves only once without trusting
     await fundTargetToken(16),
   );
   await expectRoute(page, "wallet/tokens");
+});
+
+test("a contact shares and withdraws a trusted mint, and declining an issuer lets me choose that contact’s mint", async ({
+  browser,
+}) => {
+  const alice = await newAccount(browser, "Alice");
+  const bob = await newAccount(browser, "Bob");
+  try {
+    await saveContact(alice.page, bob.npub);
+    await saveContact(bob.page, alice.npub);
+    await openRoute(alice.page, "advanced/mints/new");
+    await visible(alice.page, "mint-url").fill(mintUrl);
+    await visible(alice.page, "mint-add-submit").click();
+    await expect(visible(alice.page, "mint-set-default")).toBeVisible();
+    await openRoute(alice.page, "advanced/mints");
+    const toggle = visible(alice.page, "mint-share").getByRole("switch");
+    await expect(toggle).not.toBeChecked();
+    const page = bob.page;
+    await openRoute(page, "advanced/mints");
+    const contact = visible(page, "mint-contacts");
+    await expect(contact).toHaveCount(0);
+    await toggle.click();
+    await expect(contact).toContainText("Alice", { timeout: 30000 });
+    await openRoute(page, "wallet/token/new");
+    await visible(page, "token-paste-input").fill(await fundTargetToken(64));
+    const sheet = page.getByRole("dialog");
+    await sheet.getByTestId("mint-decline").click();
+    const first = sheet.getByTestId("mint-discovery-row").first();
+    await expect(first).toContainText("Alice");
+    await first.click();
+    await expect(sheet.getByTestId("mint-url")).toHaveValue(mintUrl);
+    await expect(
+      sheet.getByText("This will be your default mint."),
+    ).toBeVisible();
+    await sheet.getByTestId("mint-add-submit").click();
+    await expect(sheet.getByTestId("mint-receive-once")).toBeVisible();
+    await sheet.getByTestId("mint-later").click();
+    await openRoute(page, "wallet");
+    expect(await readBalanceSat(page)).toBe(0);
+    await openRoute(page, "advanced/mints");
+    await expect(visible(page, "mint-review-token")).toContainText("64 sat");
+    await expect(
+      visible(page, "mint-choice").filter({ hasText: SOURCE_HOST }),
+    ).toContainText("Default");
+    await expect(contact).toContainText("Alice");
+    await toggle.click();
+    await expect(contact).toHaveCount(0, { timeout: 30000 });
+  } finally {
+    await alice.context.close();
+    await bob.context.close();
+  }
 });

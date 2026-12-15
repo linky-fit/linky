@@ -1,14 +1,23 @@
+import { useState } from "react";
+import { useMintDiscovery } from "@linky-fit/linky-core/react/wallet/useMintDiscovery";
+import { ToggleRow } from "../../settings/ToggleRow";
+import { useSyncedValue } from "../../settings/useSyncedValue";
+import { MintPicker } from "./MintNewScreen";
+import { MintDiscovery, MintSignals } from "./MintRatings";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import { reviewTokenAtom } from "@linky-fit/linky-core/state/wallet/mintTrust";
-import { useWaitingTokens } from "@linky-fit/linky-core/react/wallet/useMintTrust";
+import {
+  useMintSharing,
+  useWaitingTokens,
+} from "@linky-fit/linky-core/react/wallet/useMintTrust";
 import {
   Button,
   Section,
   ListRow,
   LoadingState,
-  Progress,
+  Sheet,
   Row,
   Stack,
   Text,
@@ -28,11 +37,16 @@ export function MintsScreen() {
   const { push } = useNavigate();
   const { formatDisplayedAmountText } = useDisplayAmounts();
   const invoiceRequest = useAtomValue(topupInvoiceRequestAtom);
+  const { ranked } = useMintDiscovery();
+  const { sharing, setSharing } = useMintSharing();
+  const [share, changeSharing] = useSyncedValue(sharing, setSharing);
+  const [preview, setPreview] = useState<string | null>(null);
   const waiting = useWaitingTokens();
   const review = useAtomSet(reviewTokenAtom);
   const { holdings, blocked, mints, selectedMint, trusted } = useListedMints();
 
-  const renderMint = (mint: string, listedBalance: number) => {
+  const signals = new Map(ranked.map((row) => [row.mint, row]));
+  const renderMint = (mint: string) => {
     const { balance, pending } = holdingOf(holdings, mint);
     const amountText = formatDisplayedAmountText(balance);
     const isSelected = mint === selectedMint;
@@ -41,6 +55,7 @@ export function MintsScreen() {
         <MintRow
           mint={mint}
           selected={isSelected}
+          description={<MintSignals row={signals.get(mint)} />}
           onPress={() => push({ kind: "mint", id: mint })}
         />
         {balance > 0 || pending > 0 ? (
@@ -55,14 +70,6 @@ export function MintsScreen() {
                 <MintPendingPill amount={pending} size="sm" />
               ) : null}
             </Row>
-            {/* A share of the whole only means something when other mints hold the rest. */}
-            {balance > 0 && balance < listedBalance ? (
-              <Progress
-                value={balance}
-                max={listedBalance}
-                accessibilityLabel={amountText}
-              />
-            ) : null}
           </Stack>
         ) : null}
         {isSelected ? (
@@ -76,26 +83,27 @@ export function MintsScreen() {
 
   const body = () => {
     if (mints === null) return <LoadingState label={t("loading")} />;
-    const listedBalance = mints.reduce(
-      (sum, mint) => sum + holdingOf(holdings, mint).balance,
-      0,
-    );
     const others = mints.filter(
       (mint) => !trusted.includes(mint) && !blocked.includes(mint),
     );
     const funded = others.filter((mint) => holdings.has(mint));
-    const suggestions = others.filter((mint) => !holdings.has(mint));
+    const suggestions = others.filter(
+      (mint) => !holdings.has(mint) && !signals.get(mint)?.contacts.length,
+    );
     return (
       <Stack gap="$lg">
         {waiting.length ? (
           <Section title={t("mintWaiting")}>
+            <Text variant="caption" color="$colorMuted">
+              {t("mintNotInBalance")}
+            </Text>
             {waiting.map((item, index) => (
               <ListRow
                 key={index}
                 icon="Bean"
                 testID="mint-review-token"
-                title={item.mint}
-                value={
+                description={item.mint}
+                title={
                   item.unit === "sat"
                     ? formatDisplayedAmountText(item.amount)
                     : item.amount + " " + item.unit
@@ -108,15 +116,41 @@ export function MintsScreen() {
         ) : null}
         {blocked.length ? (
           <Section title={t("mintWaitingPayments")}>
-            {blocked.map((mint) => renderMint(mint, listedBalance))}
+            {blocked.map((mint) => renderMint(mint))}
           </Section>
         ) : null}
-        <Section title={t("mintTrusted")}>
-          {!selectedMint ? (
-            <Text color="$colorMuted">{t("mintChooseDefault")}</Text>
-          ) : null}
-          {trusted.map((mint) => renderMint(mint, listedBalance))}
-        </Section>
+        {trusted.length > 0 && (
+          <Section title={t("mintTrusted")}>
+            {!selectedMint ? (
+              <Text color="$colorMuted">{t("mintChooseDefault")}</Text>
+            ) : null}
+            {trusted.map(renderMint)}
+          </Section>
+        )}
+        <MintDiscovery
+          contactsOnly
+          query=""
+          preview={null}
+          exclude={[...trusted, ...blocked, ...funded]}
+          onChoose={setPreview}
+        />
+        {preview && (
+          <Sheet
+            open
+            title={t("mintAdd")}
+            onOpenChange={(open) => {
+              if (!open) setPreview(null);
+            }}
+          >
+            <MintPicker
+              initial={preview}
+              onTrusted={(id) => {
+                setPreview(null);
+                push({ kind: "mint", id });
+              }}
+            />
+          </Sheet>
+        )}
         <Button
           testID="mint-explore"
           variant="secondary"
@@ -126,12 +160,19 @@ export function MintsScreen() {
         </Button>
         {funded.length ? (
           <Section title={t("mintOther")}>
-            {funded.map((mint) => renderMint(mint, listedBalance))}
+            {funded.map((mint) => renderMint(mint))}
           </Section>
         ) : null}
+        <ToggleRow
+          icon="Share2"
+          title={t("mintShare")}
+          testID="mint-share"
+          value={share}
+          onValueChange={changeSharing}
+        />
         {suggestions.length ? (
           <Section title={t("mintSuggestions")}>
-            {suggestions.map((mint) => renderMint(mint, listedBalance))}
+            {suggestions.map((mint) => renderMint(mint))}
           </Section>
         ) : null}
       </Stack>

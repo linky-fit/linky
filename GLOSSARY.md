@@ -167,6 +167,9 @@ _Avoid_: payment message, payment receipt
 A Cashu server that issues and redeems ecash for Lightning payments; the wallet holds funds at one or more mints.
 _Avoid_: bank, custodian, server
 
+**Undecided token**:
+A token waiting for the user to decide whether to trust its mint or move its funds. It stays out of the balance until received.
+
 **Trusted mint**:
 A mint the user lets Linky receive tokens from automatically. Choosing a default mint or offering a mint on payment requests also trusts it. Holding a balance alone does not.
 

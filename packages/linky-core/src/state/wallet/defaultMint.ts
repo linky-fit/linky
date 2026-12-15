@@ -37,7 +37,10 @@ export const defaultMintAtom = Atom.readable((get) => {
 
 export interface DefaultMintCommands {
   /** Stores the user's choice on this device and in the synced setting; moves no funds. */
-  readonly setDefaultMint: (mint: string) => Promise<WriteOutcome>;
+  readonly setDefaultMint: (
+    mint: string,
+    options?: { onlyIfUnset: boolean },
+  ) => Promise<WriteOutcome>;
   /** Takes over a choice synced from another device. */
   readonly adoptSyncedDefaultMint: (synced: string | null) => void;
 }
@@ -64,10 +67,13 @@ export const makeDefaultMintCommands = ({
 
   const setDefaultMint: DefaultMintCommands["setDefaultMint"] = async (
     mint,
+    options,
   ) => {
     const cleaned = normalizeMintUrl(mint);
     if (!cleaned) return NO_WRITE;
     const synced = await Effect.runPromise(settings.get("defaultMint"));
+    if (options?.onlyIfUnset && (synced || readOverride(kv, ownerId)))
+      return NO_WRITE;
     const outcome = await (normalizeMintUrl(synced) === cleaned
       ? NO_WRITE
       : runWrite(settings.set("defaultMint", cleaned)));

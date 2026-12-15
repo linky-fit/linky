@@ -87,6 +87,7 @@ export const usePublishWhenChanged = ({
             cash: draft.document.cash,
             listings: draft.document.listings.length,
             passedOn: draft.document.passedOn?.length ?? 0,
+            trustedMints: draft.document.trustedMints?.length ?? 0,
             audiences: draft.audiences.length,
             recipients: draft.recipients.length,
           },

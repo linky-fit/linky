@@ -121,6 +121,7 @@ export const listingsRecipients = (
 interface ListingsDraftInput {
   readonly records: ReadonlyArray<ListingRecord>;
   readonly cash: CashIntent | null;
+  readonly trustedMints?: readonly string[];
   /** The currencies the user pays bank transfers in for their contacts; null leaves the document silent about them. */
   readonly proxyPaymentCurrencies: ReadonlyArray<ProxyPaymentCurrency> | null;
   readonly recipients: ReadonlyArray<ListingsRecipient>;
@@ -186,6 +187,7 @@ export const buildListingsDraft = ({
   records,
   cash,
   proxyPaymentCurrencies,
+  trustedMints,
   recipients,
   peerDocuments,
   passOn,
@@ -217,6 +219,7 @@ export const buildListingsDraft = ({
   return new ListingsDraft({
     document: new ListingsDocument({
       cash,
+      ...(trustedMints?.length ? { trustedMints } : {}),
       listings: everyone,
       ...(passedOn.length > 0 ? { passedOn } : {}),
       ...(proxyPaymentCurrencies === null ? {} : { proxyPaymentCurrencies }),

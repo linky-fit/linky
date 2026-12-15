@@ -31,6 +31,8 @@ const settingSchemas = {
   displayCurrencies: Schema.fromJsonString(Schema.Array(Schema.String)),
   /** Whether the user passes the contacts' network listings on to their own contacts; absent means on. */
   passOnListings: Flag,
+  /** Whether trusted mint URLs are shared with saved contacts; absent means off. */
+  shareTrustedMints: Flag,
   /** Whether the user offers cash for bitcoin or wants cash for it; absent means neither. */
   cashIntent: Schema.Literals(["offer", "want"]),
   /** The currency codes the user pays bank transfers in for their contacts; absent until set or carried over from the profile status. */

@@ -1,7 +1,7 @@
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { UnixSeconds, type MintRecommendation } from "@linky-fit/linkstr";
 import { describe, expect, it } from "vitest";
-import { summarizeRatings } from "./mintRatings";
+import { summarizeRatings, rankMints } from "./mintRatings";
 
 const keys = {
   a: makeIdentity(),
@@ -60,4 +60,30 @@ describe("community mint ratings", () => {
       "https://testnut.cashu.space",
     ]);
   });
+});
+
+it("ranks distinct sharing contacts ahead of stars, keeping issuer paths separate", () => {
+  const base = "https://mint.example";
+  const a = base + "/a",
+    b = base + "/b",
+    c = base + "/c";
+  const alice = {
+    name: "Alice",
+    pictureUrl: null,
+    pubkey: keys.a.pubkey,
+    mints: [a, a + "/", b, c, "http://localhost:3338"],
+  };
+  const bob = { ...alice, name: "Bob", pubkey: keys.b.pubkey, mints: [a] };
+  const ratings = summarizeRatings(
+    [review("d", 5, base), review("a", 2, b), review("b", 4, c)],
+    false,
+    false,
+  );
+  const ranked = rankMints(ratings, [alice, alice, bob], false, false);
+  expect(ranked.map((r) => [r.mint, r.contacts.map((p) => p.name)])).toEqual([
+    [a, ["Alice", "Bob"]],
+    [c, ["Alice"]],
+    [b, ["Alice"]],
+    [base, []],
+  ]);
 });
