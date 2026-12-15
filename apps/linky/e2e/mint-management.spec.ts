@@ -266,8 +266,8 @@ test("an unknown token waits across reloads and moves only once without trusting
   await openRoute(page, "advanced/mints");
   await expect(shown(page.getByText("Choose a default mint"))).toBeVisible();
   await capture("no-default");
-  await publishMintRating(targetMintUrl, 4);
-  await publishMintRating("https://ratings.example/issuer", 3);
+  await publishMintRating(targetMintUrl, 4, "announcement");
+  await publishMintRating("https://ratings.example/issuer", 3, "url");
   await shown(page.getByTestId("mint-explore")).click();
   const input = shown(page.getByTestId("mint-url"));
   await input.fill("ratings.ex");

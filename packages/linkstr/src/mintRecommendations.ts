@@ -2,9 +2,19 @@ import { Context, Effect, Layer } from "effect";
 import { NoReadRelaysConfigured } from "./domain/errors";
 import type { EventId, Pubkey, UnixSeconds } from "./domain/primitives";
 import { Inspector } from "./inspector/Inspector";
+import { AUTHOR_FILTER_LIMIT } from "./internal/authorChunks";
 import { inspectPlainOperation } from "./internal/inspectPlainOperation";
-import { tagValues } from "./internal/nostrEvent";
-import { fetchPlainEvents } from "./internal/plainFetch";
+import {
+  firstTagValue,
+  singleTagValue,
+  tagValues,
+  type SignedPlainEvent,
+} from "./internal/nostrEvent";
+import {
+  fetchPlainEvents,
+  fetchRawEvents,
+  toPlainEvents,
+} from "./internal/plainFetch";
 import { nowSeconds } from "./internal/time";
 import { RelayPolicy } from "./services/RelayPolicy";
 import { NostrTransport } from "./services/NostrTransport";
@@ -17,6 +27,40 @@ export interface MintRecommendation {
   readonly rating: number | null;
 }
 
+const latestByAddress = (
+  events: SignedPlainEvent[],
+  kind: number,
+  now: UnixSeconds,
+) => {
+  const latest = new Map<string, SignedPlainEvent>();
+  for (const event of events.sort(
+    (a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id),
+  )) {
+    if (event.kind !== kind || event.created_at > now) continue;
+    const d = firstTagValue(event.tags, "d");
+    if (d === null) continue;
+    const address = `${kind}:${event.pubkey}:${d}`;
+    if (!latest.has(address)) latest.set(address, event);
+  }
+  // An expired replacement must not bring an older version back from another relay.
+  for (const [address, event] of latest) {
+    const expiry = firstTagValue(event.tags, "expiration");
+    if (expiry !== null && Number(expiry) <= now) latest.delete(address);
+  }
+  return latest;
+};
+
+const mintUrls = (event: SignedPlainEvent) =>
+  tagValues(event.tags, "u").filter(Boolean).slice(0, 10);
+
+const announcementReference = (review: SignedPlainEvent) => {
+  const address = singleTagValue(review.tags, "a");
+  const d = firstTagValue(review.tags, "d");
+  if (!address || !d) return null;
+  const match = /^38172:([0-9a-f]{64}):(.+)$/s.exec(address);
+  return match?.[1] && match[2] === d ? { address, author: match[1] } : null;
+};
+
 export class MintRecommendations extends Context.Service<MintRecommendations>()(
   "linkstr/MintRecommendations",
   {
@@ -28,7 +72,7 @@ export class MintRecommendations extends Context.Service<MintRecommendations>()(
         Effect.gen(function* () {
           if (!relays.length) return yield* new NoReadRelaysConfigured();
           const now = yield* nowSeconds;
-          const events = yield* fetchPlainEvents(
+          const { events, failures } = yield* fetchRawEvents(
             transport,
             relays,
             {
@@ -39,23 +83,52 @@ export class MintRecommendations extends Context.Service<MintRecommendations>()(
             },
             { perRelayTimeout: "6 seconds" },
           );
-          const seen = new Set<string>();
+          const reviews = [
+            ...latestByAddress(toPlainEvents(events), 38000, now).values(),
+          ]
+            .filter((event) => firstTagValue(event.tags, "k") === "38172")
+            .map((event) => {
+              const urls = mintUrls(event);
+              return {
+                event,
+                urls,
+                reference: urls.length ? null : announcementReference(event),
+              };
+            });
+          // A d tag can itself be a mint URL. Only send the public announcement authors.
+          const authors = [
+            ...new Set(
+              reviews.flatMap(({ reference }) => reference?.author ?? []),
+            ),
+          ].slice(0, AUTHOR_FILTER_LIMIT);
+          let announcements: Map<string, SignedPlainEvent> | undefined;
+          if (authors.length) {
+            const answered = relays.filter(
+              (relay) => !failures.some((failure) => failure.relay === relay),
+            );
+            const replies = yield* fetchPlainEvents(
+              transport,
+              answered,
+              { kinds: [38172], authors, limit: 300, until: now },
+              { perRelayTimeout: "6 seconds" },
+            ).pipe(
+              Effect.catch((error) =>
+                reviews.some(({ urls }) => urls.length)
+                  ? Effect.succeed([])
+                  : Effect.fail(error),
+              ),
+            );
+            announcements = latestByAddress(replies, 38172, now);
+          }
           const result: MintRecommendation[] = [];
-          const eventIds: EventId[] = [];
-          for (const event of events.sort(
-            (a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id),
-          )) {
-            if (event.kind !== 38000 || event.created_at > now) continue;
-            if (tagValues(event.tags, "k")[0] !== "38172") continue;
-            const identifier = tagValues(event.tags, "d")[0];
-            if (identifier === undefined) continue;
-            const slot = event.pubkey + ":" + identifier;
-            if (seen.has(slot)) continue;
-            seen.add(slot);
-            const urls = tagValues(event.tags, "u")
-              .filter(Boolean)
-              .slice(0, 10);
+          const eventIds = new Set<EventId>();
+          for (const { event, urls: direct, reference } of reviews) {
+            const announcement = reference
+              ? announcements?.get(reference.address)
+              : undefined;
+            const urls = announcement ? mintUrls(announcement) : direct;
             if (!urls.length) continue;
+            if (announcement) eventIds.add(announcement.id);
             const score = /^\s*\[([1-5])\s*\/\s*5\]/.exec(event.content);
             result.push({
               author: event.pubkey,
@@ -63,9 +136,9 @@ export class MintRecommendations extends Context.Service<MintRecommendations>()(
               urls,
               rating: score ? Number(score[1]) : null,
             });
-            eventIds.push(event.id);
+            eventIds.add(event.id);
           }
-          return { result, eventIds };
+          return { result, eventIds: [...eventIds] };
         }).pipe(
           inspectPlainOperation(inspector, "mintRecommendations.fetch", {
             relays,

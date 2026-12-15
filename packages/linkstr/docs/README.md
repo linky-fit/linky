@@ -59,6 +59,7 @@ Every event kind the package produces. Wrapped kinds travel inside a kind 1059 g
 | 10019 | Nutzap preferences (read only)            | no      | n/a                 | [plain-events.md](./plain-events.md#relay-lists)                             |
 | 10050 | DM relay list                             | no      | n/a                 | [plain-events.md](./plain-events.md#relay-lists)                             |
 | 38000 | Cashu mint recommendation (read only)     | no      | n/a                 | [plain-events.md](./plain-events.md#cashu-mint-recommendations)              |
+| 38172 | Cashu mint announcement (read only)       | no      | n/a                 | [plain-events.md](./plain-events.md#cashu-mint-recommendations)              |
 | 30078 | app data (NIP-78)                         | no      | n/a                 | [plain-events.md](./plain-events.md#app-data-nip-78)                         |
 | 34133 | listings (content readable by contacts)   | no      | n/a                 | [listings.md](./listings.md#wire-format)                                     |
 | 24133 | NIP-46 Nostr Connect message (ephemeral)  | no      | n/a                 | [nostr-connect.md](./nostr-connect.md#wire-format)                           |
