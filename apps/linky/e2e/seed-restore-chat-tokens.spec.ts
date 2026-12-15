@@ -210,8 +210,6 @@ test("a seed restore does not re-accept chat tokens the old device received", as
       received += sat;
       if (sat === TOKEN_SATS[0]) continue;
       if (sat === TOKEN_SATS[1]) {
-        const pills = shown(b.page.getByTestId("cashu-token-pill"));
-        await expect(pills).toHaveCount(2);
         await expect
           .poll(async () =>
             (await operationRows(b.page)).filter(
@@ -221,7 +219,11 @@ test("a seed restore does not re-accept chat tokens the old device received", as
           .toHaveLength(2);
         await b.page.keyboard.press("Escape");
         await expect(b.page.getByTestId("mint-trust-receive")).toBeHidden();
-        await pills.first().click();
+        const reviews = b.page.getByRole("button", {
+          name: / · Review token$/,
+        });
+        await expect(reviews).toHaveCount(2);
+        await reviews.first().click();
         await expect(
           b.page.getByRole("dialog").getByText(mintUrl, { exact: true }),
         ).toBeVisible();
