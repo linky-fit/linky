@@ -442,9 +442,7 @@ function OnchainTransfer({
   const { config } = useAtomValue(platformAtom);
   const configState = useOnchainConfig(config.onchainOperator);
   const copyText = useCopyText();
-  const { cashuBalanceAfterMelt, cashuIsBusy } = useWalletBalance(
-    config.mainMintUrl,
-  );
+  const { cashuBalanceAfterMelt, cashuIsBusy } = useWalletBalance();
   const paidThisRun = useAtomValue(paidOnchainSendIdsAtom).includes(
     transfer.id,
   );

@@ -5,8 +5,8 @@ import { useIsMintDeleted } from "./useMintInfo";
 import { useAllowTestMints } from "./useAllowTestMints";
 import { useDefaultMintUrl } from "./useDefaultMint";
 
-/** The mints a payment request offers; `mainMintUrl` stands in while no default mint is chosen. */
-export const useRequestMintUrls = (mainMintUrl: string): string[] => {
+/** The mints a payment request offers. */
+export const useRequestMintUrls = (): string[] => {
   const { allowTestMints } = useAllowTestMints();
   const defaultMintUrl = useDefaultMintUrl();
   const accepted = useSetting("acceptedMints");
@@ -16,9 +16,8 @@ export const useRequestMintUrls = (mainMintUrl: string): string[] => {
       requestMintUrls({
         allowTestMints,
         defaultMintUrl,
-        mainMintUrl,
         mintUrls: accepted?.filter((url) => !isDeleted(url)) ?? [],
       }),
-    [allowTestMints, defaultMintUrl, mainMintUrl, accepted, isDeleted],
+    [allowTestMints, defaultMintUrl, accepted, isDeleted],
   );
 };

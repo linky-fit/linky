@@ -167,8 +167,11 @@ _Avoid_: payment message, payment receipt
 A Cashu server that issues and redeems ecash for Lightning payments; the wallet holds funds at one or more mints.
 _Avoid_: bank, custodian, server
 
+**Trusted mint**:
+A mint the user lets Linky receive tokens from automatically. Choosing a default mint or offering a mint on payment requests also trusts it. Holding a balance alone does not.
+
 **Default mint**:
-The mint new funds arrive at; changing it never moves existing balances.
+The trusted mint chosen for new funds. A wallet can have none. Changing it never moves existing balances.
 _Avoid_: primary mint, main mint
 
 **Test mint**:

@@ -44,9 +44,9 @@ export const useLnurlWithdraw = ({
   const confirmLnurlWithdraw = React.useCallback(async () => {
     const pending = pendingLnurlWithdrawConfirmation;
     if (!pending || lnurlWithdrawIsBusy) return;
-    const mintUrl = normalizeMintUrl(defaultMintUrl ?? config.mainMintUrl);
+    const mintUrl = normalizeMintUrl(defaultMintUrl);
     if (!mintUrl) {
-      setStatus(t("topupInvoiceFailed"));
+      setStatus(t("mintChooseDefault"));
       return;
     }
     setLnurlWithdrawIsBusy(true);

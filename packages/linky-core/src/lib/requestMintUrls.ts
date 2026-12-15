@@ -4,16 +4,13 @@ import { isHiddenTestMint, normalizeMintUrl } from "../utils/mint";
 export const requestMintUrls = ({
   allowTestMints,
   defaultMintUrl,
-  mainMintUrl,
   mintUrls,
 }: {
   readonly allowTestMints: boolean;
   readonly defaultMintUrl: string | null;
-  readonly mainMintUrl: string;
   readonly mintUrls: ReadonlyArray<string>;
 }): string[] => {
-  const defaultMint =
-    normalizeMintUrl(defaultMintUrl ?? mainMintUrl) || mainMintUrl;
+  const defaultMint = normalizeMintUrl(defaultMintUrl);
   return [
     ...new Set(
       [defaultMint, ...mintUrls.map(normalizeMintUrl)].filter(

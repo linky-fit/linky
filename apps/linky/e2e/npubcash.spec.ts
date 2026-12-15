@@ -1,3 +1,4 @@
+import { chooseDefaultMint } from "./helpers/wallet";
 /**
  * The hosted lightning address against the stack's npubcash-server v3: a
  * payment arrives as a paid mint quote the wallet mints itself, and a new
@@ -36,6 +37,7 @@ test("a payment to the address is minted from its quote, and a new default mint 
   await gotoRoute(page, "wallet");
   await waitForNetworkReady(page);
 
+  await chooseDefaultMint(page);
   await payLightningAddress(identity.npub, RECEIVED_SAT);
   // The claim poll lists the server's quotes every 30 s.
   await expect
@@ -45,7 +47,9 @@ test("a payment to the address is minted from its quote, and a new default mint 
   await gotoRoute(page, "advanced/mints/new");
   // A bare host would get https:// prepended, which the local mint does not serve.
   await page.getByLabel("Mint URL").fill(targetMintUrl);
-  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByTestId("mint-add-submit").click();
+  await page.getByTestId("mint-set-default").click();
+  await expect(page.getByTestId("mint-detail-badges")).toContainText("Default");
   await expect.poll(() => routeOf(page)).toMatch(/^advanced\/mint\//);
   expect((await fetchUserInfo(identity.nsec)).mintUrl).toBe(targetMintUrl);
   errors.assertClean();

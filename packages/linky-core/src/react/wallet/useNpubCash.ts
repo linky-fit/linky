@@ -7,13 +7,10 @@ import type { PushToastOptions } from "../../state/shell/toasts";
 import type { Translate } from "../../i18n/index";
 import type { DisplayAmountParts } from "../../utils/displayAmounts";
 import { normalizeMintUrl } from "../../utils/mint";
-import { parseNpubCashProfileInfo } from "../../utils/npubCashInfo";
 import { useOwnedLightningAddresses } from "../profile/useOwnedLightningAddresses";
 import type { PaidOverlayDetails } from "../../lib/paidOverlay";
 import { touchReceivingMint } from "../../lib/receivingMint";
-import type { DefaultMintChoice } from "../../state/wallet/defaultMint";
 import {
-  fetchNpubCashInfo,
   npubCashCommandsAtom,
   npubCashSyncedMintAtom,
   updateNpubCashMint,
@@ -21,7 +18,6 @@ import {
 } from "../../state/wallet/npubCash";
 import type { LocalMintInfoRow } from "../../types/appTypes";
 
-const INFO_REFRESH_MS = 10 * 60_000;
 const CLAIM_POLL_MS = 30_000;
 const TOPUP_CLAIM_POLL_MS = 5_000;
 
@@ -29,7 +25,7 @@ export interface UseNpubCashParams {
   copyText: (value: string) => Promise<void>;
   currentNpub: string | null;
   currentNsec: string | null;
-  defaultMintChoice: DefaultMintChoice;
+  defaultMintUrl: string | null;
   formatDisplayedAmountParts: (amountSat: number) => DisplayAmountParts;
   isMintDeleted: (mintUrl: string) => boolean;
   maybeShowPwaNotification: (
@@ -40,9 +36,6 @@ export interface UseNpubCashParams {
   mintInfoByUrl: ReadonlyMap<string, LocalMintInfoRow>;
   /** Off until the Nostr bootstrap finished; npub.cash is network catch-up. */
   networkEnabled: boolean;
-  npubCashInfoInFlightRef: React.RefObject<boolean>;
-  npubCashInfoLoadedAtMsRef: React.RefObject<number>;
-  npubCashInfoLoadedForNpubRef: React.RefObject<string | null>;
   /** Off while the default mint and the owned addresses must not reach npub.cash yet; defaults to on. */
   profileNetworkEnabled?: boolean;
   pushToast: (message: string, options?: PushToastOptions) => void;
@@ -55,7 +48,6 @@ export interface UseNpubCashParams {
   setOwnedProfileLightningAddressesLoading: (loading: boolean) => void;
   setStatus: React.Dispatch<React.SetStateAction<string | null>>;
   showPaidOverlay: (title?: string, details?: PaidOverlayDetails) => void;
-  suggestDefaultMint: (mint: string) => void;
   t: Translate;
   touchMintInfo: (mintUrl: string, nowSec: number) => void;
 }
@@ -69,15 +61,12 @@ export const useNpubCash = ({
   copyText,
   currentNpub,
   currentNsec,
-  defaultMintChoice,
+  defaultMintUrl,
   formatDisplayedAmountParts,
   isMintDeleted,
   maybeShowPwaNotification,
   mintInfoByUrl,
   networkEnabled,
-  npubCashInfoInFlightRef,
-  npubCashInfoLoadedAtMsRef,
-  npubCashInfoLoadedForNpubRef,
   profileNetworkEnabled = true,
   pushToast,
   refreshMintInfo,
@@ -88,7 +77,6 @@ export const useNpubCash = ({
   setOwnedProfileLightningAddressesLoading,
   setStatus,
   showPaidOverlay,
-  suggestDefaultMint,
   t,
   touchMintInfo,
 }: UseNpubCashParams) => {
@@ -100,8 +88,8 @@ export const useNpubCash = ({
   // A choice made on another device reaches npub.cash from here.
   React.useEffect(() => {
     if (!profileNetworkEnabled) return;
-    const cleaned = normalizeMintUrl(defaultMintChoice.mint ?? "");
-    if (!cleaned || !defaultMintChoice.chosen) return;
+    const cleaned = normalizeMintUrl(defaultMintUrl);
+    if (!cleaned) return;
     if (registry.get(npubCashSyncedMintAtom) === cleaned) return;
     registry.set(npubCashSyncedMintAtom, cleaned);
     void updateNpubCashMint({
@@ -115,7 +103,7 @@ export const useNpubCash = ({
   }, [
     currentNpub,
     currentNsec,
-    defaultMintChoice,
+    defaultMintUrl,
     profileNetworkEnabled,
     registry,
     serverUrl,
@@ -195,55 +183,15 @@ export const useNpubCash = ({
   React.useEffect(() => {
     if (!networkEnabled) return;
     if (!currentNpub || !currentNsec) return;
-    const controller = new AbortController();
-
-    const loadInfo = async () => {
-      if (npubCashInfoInFlightRef.current) return;
-      if (
-        npubCashInfoLoadedForNpubRef.current === currentNpub &&
-        Date.now() - npubCashInfoLoadedAtMsRef.current < INFO_REFRESH_MS
-      )
-        return;
-      npubCashInfoInFlightRef.current = true;
-      try {
-        const info = await fetchNpubCashInfo(
-          serverUrl,
-          currentNsec,
-          controller.signal,
-        );
-        if (info === null || controller.signal.aborted) return;
-        const { mintUrl } = parseNpubCashProfileInfo(info);
-        if (mintUrl) suggestDefaultMint(mintUrl);
-        npubCashInfoLoadedForNpubRef.current = currentNpub;
-        npubCashInfoLoadedAtMsRef.current = Date.now();
-      } catch {
-        // Unreachable npub.cash keeps the stored default mint.
-      } finally {
-        npubCashInfoInFlightRef.current = false;
-      }
-    };
-
-    void loadInfo();
     void claimLatestRef.current();
     const intervalId = setInterval(
       () => void claimLatestRef.current(),
       CLAIM_POLL_MS,
     );
     return () => {
-      controller.abort();
       clearInterval(intervalId);
     };
-  }, [
-    claimLatestRef,
-    currentNpub,
-    currentNsec,
-    networkEnabled,
-    npubCashInfoInFlightRef,
-    npubCashInfoLoadedAtMsRef,
-    npubCashInfoLoadedForNpubRef,
-    serverUrl,
-    suggestDefaultMint,
-  ]);
+  }, [claimLatestRef, currentNpub, currentNsec, networkEnabled, serverUrl]);
 
   React.useEffect(() => {
     // Poll faster while the topup invoice shows, to see it paid quickly.

@@ -28,7 +28,6 @@ import {
   useRecurringMintUrl,
   useRecurringPaymentsActions,
 } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentsActions";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import {
   recurringPaymentOrdersAtom,
@@ -105,8 +104,6 @@ interface FormInitial {
   /** Set when the form was opened from a completed payment. */
   readonly repeatsPayment: boolean;
 }
-
-const useMainMintUrl = () => useAtomValue(platformAtom).config.mainMintUrl;
 
 const useDateFormat = () => {
   const { lang } = useTranslation();
@@ -298,10 +295,9 @@ function RecurringPaymentForm({
   const { displayCurrency, fiatRates } = displayAmounts;
   const { replace } = useNavigate();
   const walletBusy = useAtomValue(walletOpRunningAtom);
-  const mainMintUrl = useMainMintUrl();
   const { createRecurringPayment, updateRecurringPayment } =
-    useRecurringPaymentsActions(mainMintUrl);
-  const defaultMintUrl = useRecurringMintUrl(mainMintUrl);
+    useRecurringPaymentsActions();
+  const defaultMintUrl = useRecurringMintUrl();
   const mintUrl = order ? order.mintUrl : defaultMintUrl;
   const contacts = useContactSummaries();
   const linky = useLinkyContact();
@@ -535,7 +531,7 @@ function RecurringPaymentDetail({
     pendingRecurringPaymentDeleteId,
     requestDeleteRecurringPayment,
     setRecurringPaymentPaused,
-  } = useRecurringPaymentsActions(useMainMintUrl());
+  } = useRecurringPaymentsActions();
   const contacts = useContactSummaries();
   const formatDate = useDateFormat();
   const state = recurringOrderState(order);

@@ -116,6 +116,7 @@ test("test mints can be hidden and funds move between mints", async ({
     await shown(page.locator("textarea")).fill(
       await fundTargetToken(TARGET_TOKEN_SAT),
     );
+    await shown(page.getByTestId("mint-trust-receive")).click();
     // The import page moves to the token list once the receive settles.
     await expectRoute(page, "wallet/tokens");
     await expect
@@ -233,4 +234,86 @@ test("test mints can be hidden and funds move between mints", async ({
 
   errors.assertClean();
   await context.close();
+});
+
+test("an unknown token waits across reloads and moves only once without trusting its issuer", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize(MOBILE_VIEWPORT);
+  await setBaseStorage(page);
+  await setSeedLoginStorage(page, await createSeedIdentity());
+  await stubFiatRates(page);
+  await stubThirdPartyAssets(page);
+  const swaps: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (request.method() === "POST" && url.pathname === "/v1/swap")
+      swaps.push(url.host);
+  });
+  const capture = async (name: string) =>
+    testInfo.attach(name, {
+      body: await page.screenshot(),
+      contentType: "image/png",
+    });
+  const paste = async (text: string) => {
+    await openRoute(page, "wallet/token/new");
+    await shown(page.getByTestId("token-paste-input")).fill(text);
+    await expect(shown(page.getByTestId("mint-trust-receive"))).toBeVisible();
+  };
+  await page.goto("/#wallet");
+  await waitForNetworkReady(page);
+  await openRoute(page, "wallet/topup");
+  await expect(shown(page.getByTestId("topup-choose-mint"))).toBeVisible();
+  await openRoute(page, "advanced/mints");
+  await expect(shown(page.getByText("Choose a default mint"))).toBeVisible();
+  await capture("no-default");
+  await paste(await fundTargetToken(64));
+  await expect(
+    page.getByRole("dialog").getByText(targetMintUrl, { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByTestId("mint-receive-once")).toHaveCount(0);
+  await capture("unknown-issuer");
+  await page.getByTestId("mint-later").click();
+  await openRoute(page, "wallet");
+  await page.reload();
+  await expect(page.getByTestId("wallet-review-token")).toBeVisible();
+  expect(await readBalanceSat(page)).toBe(0);
+  expect(swaps).toEqual([]);
+  await openRoute(page, "advanced/mints");
+  await shown(page.getByTestId("mint-choice"))
+    .getByRole("button", { name: new RegExp(SOURCE_HOST) })
+    .click();
+  await shown(page.getByTestId("mint-trust")).click();
+  await expect(shown(page.getByTestId("mint-set-default"))).toBeVisible();
+  await openRoute(page, "advanced/mints");
+  await expect(shown(page.getByText("Choose a default mint"))).toBeVisible();
+  await capture("trusted-and-waiting");
+  await shown(page.getByTestId("mint-review-token")).click();
+  await expect(page.getByTestId("mint-receive-once")).toBeVisible();
+  await capture("choose-receive");
+  await page.getByTestId("mint-receive-once").click();
+  await expect(page.getByTestId("mint-once-confirm")).toBeVisible();
+  await capture("review-fees");
+  expect(swaps).toEqual([TARGET_HOST]);
+  const arrives = Number(
+    (
+      await shown(
+        page.getByLabel("Arrives at the target mint", { exact: true }),
+      ).innerText()
+    ).replace(/[^0-9]/g, ""),
+  );
+  expect(arrives).toBeGreaterThan(0);
+  expect(arrives).toBeLessThan(64);
+  await page.getByTestId("mint-once-confirm").click();
+  await expect(page.getByTestId("mint-once-confirm")).toBeHidden();
+  await expect.poll(() => readMintBalanceSat(page, mintUrl)).toBe(arrives);
+  await paste(await fundTargetToken(32));
+  await expect(page.getByTestId("mint-receive-once")).toBeVisible();
+  await page.getByTestId("mint-trust-receive").click();
+  await expectRoute(page, "wallet/tokens");
+  await openRoute(page, "wallet/token/new");
+  await shown(page.getByTestId("token-paste-input")).fill(
+    await fundTargetToken(16),
+  );
+  await expectRoute(page, "wallet/tokens");
 });

@@ -6,7 +6,7 @@ import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates } from "./helpers/network";
 import { openRoute, routeOf } from "./helpers/routes";
 import { shown } from "./helpers/targets";
-import { topUp } from "./helpers/wallet";
+import { chooseDefaultMint, topUp } from "./helpers/wallet";
 import { visible } from "./helpers/expoAccounts";
 
 const expectBalance = async (page: Page, balance: number): Promise<void> => {
@@ -47,6 +47,7 @@ test("an incoming 2-sat chat request is paid and both sides see it paid", async 
       ),
     );
   try {
+    await chooseDefaultMint(requester.page);
     await topUp(payer.page, 50);
     await expect.poll(() => readBalanceSat(payer.page)).toBe(50);
     await addContactByNpub(payer.page, requester.identity.npub);

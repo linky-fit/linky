@@ -11,7 +11,6 @@ import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useAmountInputKeypad } from "@linky-fit/linky-core/react/wallet/useAmountInputKeypad";
 import { useRecurringPaymentsActions } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentsActions";
 import { contactsOnboardingHasSupportedAtom } from "@linky-fit/linky-core/state/contacts/onboarding";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import {
   contactPaymentIntentAtom,
   payAmountAtom,
@@ -56,11 +55,8 @@ export function SupportScreen() {
   const { push } = useNavigate();
   const tabsAtBottom = useTabsAtBottom();
   const walletBusy = useAtomValue(walletOpRunningAtom);
-  const { config } = useAtomValue(platformAtom);
   const linky = useLinkyContact();
-  const { createRecurringPayment } = useRecurringPaymentsActions(
-    config.mainMintUrl,
-  );
+  const { createRecurringPayment } = useRecurringPaymentsActions();
   const setPayAmount = useAtomSet(payAmountAtom);
   const setContactPaymentIntent = useAtomSet(contactPaymentIntentAtom);
   const setHasSupported = useAtomSet(contactsOnboardingHasSupportedAtom);

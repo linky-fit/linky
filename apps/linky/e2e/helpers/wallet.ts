@@ -1,7 +1,23 @@
-import type { Page } from "@playwright/test";
+import { mintUrl } from "../../../../packages/linkshu/tests/integration/helpers";
+import { expect, type Page } from "@playwright/test";
 import { visible } from "./expoAccounts";
 import { openRoute } from "./routes";
 import { shown } from "./targets";
+
+/** Set up an existing wallet that explicitly trusts the local mint. */
+export const chooseDefaultMint = async (page: Page, mint = mintUrl) => {
+  await openRoute(page, "advanced/mints/new");
+  await visible(page, "mint-url").fill(mint);
+  await visible(page, "mint-add-submit").click();
+  const badge = visible(page, "mint-detail-badges").getByText("Default", {
+    exact: true,
+  });
+  const setDefault = visible(page, "mint-set-default");
+  await expect(badge.or(setDefault)).toBeVisible();
+  if (await setDefault.isVisible()) await setDefault.click();
+  await expect(badge).toBeVisible();
+  await openRoute(page, "wallet");
+};
 
 /**
  * Types the amount, opens the invoice, and leaves before the claim completes,
@@ -10,6 +26,7 @@ import { shown } from "./targets";
  * the QR can be replaced by the paid overlay within tens of milliseconds.
  */
 export const topUp = async (page: Page, sats: number): Promise<void> => {
+  await chooseDefaultMint(page);
   await openRoute(page, "wallet/topup");
   for (const digit of String(sats).split("")) {
     await page.getByRole("button", { exact: true, name: digit }).click();

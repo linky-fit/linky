@@ -985,6 +985,32 @@ describe("Receive.resumeDeferred", () => {
     return { ...harness, reachable, stateChecks: () => stateChecks };
   };
 
+  it("leaves a deferred token untouched while its issuer is not trusted", async () => {
+    const { wallet, reachable, stateChecks } = flakyMint();
+    const { run } = makeHarness(wallet);
+    const exit = await run(
+      Effect.gen(function* () {
+        yield* Effect.flip(receiveText(sourceToken));
+        reachable.now = true;
+        const before = stateChecks();
+        const results = yield* (yield* Receive).resumeDeferred({
+          allowMint: () => false,
+        });
+        return {
+          results,
+          checks: stateChecks() - before,
+          ...(yield* inventory),
+        };
+      }),
+    );
+    assert(Exit.isSuccess(exit));
+    expect(exit.value.results).toEqual([]);
+    expect(exit.value.checks).toBe(0);
+    expect(exit.value.operations).toMatchObject([
+      { kind: "deferredReceive", status: "pending" },
+    ]);
+  });
+
   it("receives a deferred token once its mint answers, and closes the deferral", async () => {
     const { wallet, reachable } = flakyMint();
     const { run, events } = makeHarness(wallet);

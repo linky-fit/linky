@@ -82,6 +82,7 @@ test("a token another device of the wallet received first ends in the success ch
         const token = await fundToken(TOKEN_SAT);
         relay.hold();
         await pasteToken(winner.page, token);
+        await winner.page.getByTestId("mint-trust-receive").click();
         await expectRoute(winner.page, "wallet/tokens");
         await openRoute(winner.page, "wallet");
         await expect.poll(() => readBalanceSat(winner.page)).toBeGreaterThan(0);
@@ -91,6 +92,7 @@ test("a token another device of the wallet received first ends in the success ch
 
     await test.step("the second device waits for the sync and confirms without an error", async () => {
       await pasteToken(loser.page, received.token);
+      await loser.page.getByTestId("mint-trust-receive").click();
       await expect(
         shown(loser.page.getByText("Checking your other devices…")),
       ).toBeVisible();

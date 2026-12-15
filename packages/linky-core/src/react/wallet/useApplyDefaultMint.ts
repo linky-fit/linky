@@ -62,7 +62,11 @@ export const useApplyDefaultMint = (serverUrl: string) => {
           rows.filter((row) => normalizeMintUrl(row.url) !== cleaned),
         );
       }
-      await setDefaultMint(cleaned);
+      const saved = await setDefaultMint(cleaned);
+      if (!saved.ok) {
+        setStatus(t("mintUpdateFailed"));
+        return false;
+      }
       setStatus(t("mintSaved"));
       return true;
     },

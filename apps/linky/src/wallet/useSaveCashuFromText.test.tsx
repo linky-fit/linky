@@ -51,6 +51,7 @@ const setup = async (
     const cashu = useCashuDomain({ cashuTransfers, walletLoaded: true });
     const save = useSaveCashuFromText({
       allowTestMints: true,
+      reviewToken: vi.fn(),
       awaitCashuTokenReceived,
       formatDisplayedAmountParts: () => ({
         amountText: "0",
@@ -96,8 +97,10 @@ const receiveTransfer = (status: "pending" | "done") =>
 
 const mint = MintUrl.make("https://x.cz");
 
-const alreadySpent: ReceiveCashuToken = async () =>
-  Result.fail(new TokenAlreadySpent({ mint }));
+const alreadySpent: ReceiveCashuToken = async (_, options) => {
+  options?.onStart?.();
+  return Result.fail(new TokenAlreadySpent({ mint }));
+};
 
 describe("useSaveCashuFromText", () => {
   it("resolves terminally when the mint reports the token already spent", async () => {
@@ -130,6 +133,7 @@ describe("useSaveCashuFromText", () => {
 
     expect(receive).toHaveBeenCalledWith(transfer.tokenText, {
       automatic: false,
+      onStart: expect.any(Function),
     });
     expect(logPaymentEvent).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -154,6 +158,7 @@ describe("useSaveCashuFromText", () => {
 
     expect(receive).toHaveBeenCalledWith("cashuBdiscarded", {
       automatic: true,
+      onStart: expect.any(Function),
     });
     expect(onResolved).toHaveBeenCalledWith("terminal");
     expect(setStatus).not.toHaveBeenCalled();

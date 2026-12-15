@@ -52,6 +52,7 @@ export interface ChatRowActions {
   onReply: (message: LocalNostrMessage) => void;
   onOpenNpubContact: (npub: string) => void;
   onAddNpubContacts: (npubs: ReadonlyArray<string>, messageId: string) => void;
+  onReviewToken?: (message: LocalNostrMessage, text: string) => void;
   onCycleDisplayUnit: (() => void) | undefined;
   onMintIconError: (url: string) => void;
   onPayPaymentRequest: (
@@ -152,24 +153,35 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   ) => {
     const amountText = formatDisplayedAmountText(info.amount ?? 0);
     const stateKey = cashuTokenStateKey(info, isOut);
-    const hint = info.isHiddenTestMint
-      ? t("cashuTestMintHiddenHint")
-      : (info.memo ?? (stateKey ? t(stateKey) : undefined));
+    const review = !isOut && info.needsReview;
+    const hint = review
+      ? t("mintReview")
+      : info.isHiddenTestMint
+        ? t("cashuTestMintHiddenHint")
+        : (info.memo ?? (stateKey ? t(stateKey) : undefined));
     return (
       <Component
         key={key}
-        mintIcon={getMintIconUrl(info.mintUrl)}
+        mintIcon={getMintIconUrl(review ? null : info.mintUrl)}
         label={amountText}
         accessibilityLabel={[
           amountText,
           info.mintDisplay,
-          stateKey && t(stateKey),
+          review ? t("mintReview") : stateKey && t(stateKey),
         ]
           .filter(Boolean)
           .join(" · ")}
         hint={hint}
-        tone={!info.isValid || info.isHiddenTestMint ? "neutral" : "accent"}
-        onPress={actions.onCycleDisplayUnit}
+        tone={
+          review || !info.isValid || info.isHiddenTestMint
+            ? "neutral"
+            : "accent"
+        }
+        onPress={
+          review
+            ? () => actions.onReviewToken?.(message, info.tokenRaw)
+            : actions.onCycleDisplayUnit
+        }
         onMintIconError={actions.onMintIconError}
       />
     );

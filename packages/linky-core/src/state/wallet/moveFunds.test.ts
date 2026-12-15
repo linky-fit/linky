@@ -61,8 +61,8 @@ const setup = ({
   const commands = makeMoveFundsCommands({
     allowTestMints: true,
     defaultMint,
+    trustsMint: () => true,
     linkshu,
-    mainMintUrl: "https://cashu.cz",
     ops,
     rememberSeenMint,
   });

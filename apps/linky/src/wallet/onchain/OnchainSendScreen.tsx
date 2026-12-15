@@ -9,7 +9,6 @@ import {
   useWalletBalance,
   useWalletInventory,
 } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import {
   onchainSendPrefillAtom,
   type OnchainSendPrefill,
@@ -235,9 +234,8 @@ const useSendRequest = (
 /** An on-chain send: the form under the operator's config, paid right away once requested. */
 export function OnchainSendScreen() {
   const { t } = useTranslation();
-  const { config } = useAtomValue(platformAtom);
   const { loaded } = useWalletInventory();
-  const { cashuBalanceAfterMelt } = useWalletBalance(config.mainMintUrl);
+  const { cashuBalanceAfterMelt } = useWalletBalance();
   const { requestOnchainTransfer } = useOnchainCommands();
   const request = useSendRequest(requestOnchainTransfer);
   const prefill = useHeldWhile(

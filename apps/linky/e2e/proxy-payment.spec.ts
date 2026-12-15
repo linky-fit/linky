@@ -53,7 +53,7 @@ import {
 } from "./helpers/network";
 import { expectRoute, expoRoutePath, openRoute } from "./helpers/routes";
 import { shown } from "./helpers/targets";
-import { topUp } from "./helpers/wallet";
+import { chooseDefaultMint, topUp } from "./helpers/wallet";
 import {
   npubToHex,
   publishProfileStatusToRelay,
@@ -201,6 +201,8 @@ test("proxy payment: bank details reach exactly one acceptor, who is paid in sat
 
   try {
     await test.step("A funds a wallet", async () => {
+      await chooseDefaultMint(b.page);
+      await chooseDefaultMint(c.page);
       await topUp(a.page, FUNDING_SAT);
       await expect
         .poll(() => readBalanceSat(a.page), { timeout: 60_000 })

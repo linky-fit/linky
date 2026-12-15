@@ -1,3 +1,4 @@
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { decodeNpub } from "@linky-fit/linkstr";
 import { Exit } from "effect";
 import type { ContactId } from "@linky-fit/linksync";
@@ -19,6 +20,7 @@ import {
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useRememberFirstPayment } from "@linky-fit/linky-core/react/wallet/paymentUi";
 import { useSendChatMessage } from "@linky-fit/linky-core/react/messages/useSendChatMessage";
+import { useRequestMintUrls } from "@linky-fit/linky-core/react/wallet/useRequestMintUrls";
 import { useContactPaymentRequest } from "@linky-fit/linky-core/react/wallet/useContactPaymentRequest";
 import { useContactPayMethod } from "@linky-fit/linky-core/react/wallet/useContactPayMethod";
 import { usePaymentLog } from "@linky-fit/linky-core/react/wallet/useWalletStorage";
@@ -38,7 +40,6 @@ import {
   contactsAtom,
   contactsLoadedAtom,
 } from "@linky-fit/linky-core/state/contacts/readModel";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import {
   contactPayMethodAtom,
   contactPaymentIntentAtom,
@@ -367,7 +368,6 @@ function RequestContact({
   readonly pictureUrl: string | null;
 }) {
   const { t } = useTranslation();
-  const { config } = useAtomValue(platformAtom);
   const { replace } = useNavigate();
   const setStatus = useSetStatus();
   const [payAmount, setPayAmount] = useAtom(payAmountAtom);
@@ -396,14 +396,15 @@ function RequestContact({
   });
   // The screen stays pressable while the stack animates it away, so a request that went out stays sent.
   const requested = useRef(false);
+  const requestMints = useRequestMintUrls();
   const requestContact = useContactPaymentRequest({
+    requestMints,
     currentNpub: useAtomValue(currentNpubAtom),
     leaveTo: (kind, id) => {
       requested.current = true;
       replace({ kind, id });
     },
     logPaymentEvent: usePaymentLog().logPaymentEvent,
-    mainMintUrl: config.mainMintUrl,
     payAmount,
     contactId: contact.id,
     selectedContact: contact,
@@ -411,6 +412,13 @@ function RequestContact({
     setStatus,
     t,
   });
+  const { push } = useNavigate();
+  if (!requestMints.length)
+    return (
+      <Button onPress={() => push({ kind: "mints" })}>
+        {t("mintChooseDefault")}
+      </Button>
+    );
   const npub = normalizeNpubIdentifier(contact.npub ?? "");
   const amountSat = Number.parseInt(payAmount.trim(), 10);
   return (

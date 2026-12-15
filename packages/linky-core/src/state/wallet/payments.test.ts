@@ -331,7 +331,6 @@ const setup = ({
     chat,
     defaultMint: MINT_URL,
     lnurlProxyOrigin: null,
-    mainMintUrl: "https://cashu.cz",
     currentNpub,
     currentNsec: "nsec-test",
     isOnline,

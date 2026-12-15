@@ -234,7 +234,7 @@ export const pt = {
   notificationsDisableError: "Não foi possível desativar as notificações",
   notificationsDenied: "Negadas",
   notificationsError: "Erro",
-  notificationReceivedMoney: "Você recebeu dinheiro",
+  notificationReceivedMoney: "Alguém enviou um pagamento para você",
   notificationReceivedBankPaymentReimbursement:
     "Seus sats pelo pagamento bancário chegaram",
 
@@ -576,6 +576,31 @@ export const pt = {
   mintFeeLightningPayments: "Pagamentos lightning",
   mintAdd: "Adicionar mint",
   mintAddUrl: "URL do mint",
+  mintChooseDefault: "Escolha um mint padrão",
+  mintTrust: "Confiar neste mint",
+  mintUntrust: "Deixar de confiar neste mint",
+  mintTrusted: "Mints de confiança",
+  mintOther: "Fundos em mints sem confiança",
+  mintSuggestions: "Sugestões",
+  mintWaitingPayments: "Pagamentos aguardando aprovação da mint",
+  mintWaiting: "Tokens para analisar",
+  mintReview: "Analisar token",
+  mintTrustInfo:
+    "Este mint guarda seus fundos. Se falhar, você pode perdê-los. Ao confiar nele, o Linky recebe seus tokens automaticamente.",
+  mintWaitRisk:
+    "Até você receber, outra pessoa pode gastar este token. As taxas do mint podem reduzir o valor.",
+  mintTrustReceive: "Confiar no mint e receber",
+  mintTokenUnsaved:
+    "Não foi possível salvar o token neste dispositivo. Copie-o antes de fechar.",
+  mintLater: "Decidir depois",
+  mintOnceInfo:
+    "O Linky recebe este token primeiro no mint de origem sem confiar nele. Confira as taxas antes de mover pela Lightning. Se falhar, os fundos podem ficar no mint de origem.",
+  mintReceiveOnce: "Receber uma vez e ver taxas",
+  mintReceivedHere:
+    "Recebido no mint de origem. Só os fundos deste token podem ser movidos.",
+  mintTooSmall: "O token não cobre as taxas.",
+  mintCheckBalance:
+    "Confira o saldo antes de tentar novamente. Um pagamento pendente ainda pode ser concluído.",
   mintAddButton: "Adicionar",
   mintUrlInvalid: "URL de mint inválida.",
   mintSaved: "Mint salvo.",
@@ -594,7 +619,8 @@ export const pt = {
     "Se o mint {mint} voltar a ficar disponível, qualquer pessoa com este arquivo poderá gastar {amount}. Guarde o arquivo em segurança. A exportação não altera seu saldo.",
   mintRemoveWarning:
     "Isso remove {amount} do mint {mint} da sua carteira em todos os dispositivos sincronizados. Essa ação é irreversível. Exporte as provas antes se puder precisar delas mais tarde.",
-  mintDeleteWarning: "Remover {mint} da lista neste dispositivo?",
+  mintDeleteWarning:
+    "Remover {mint} deste dispositivo e deixar de confiar nela nos dispositivos sincronizados?",
   mintRemoveDefaultHint:
     "Para remover este mint, escolha outro mint padrão primeiro.",
   mintRemovePendingHint:
@@ -628,7 +654,7 @@ export const pt = {
   mintMoveProcessing: "Movendo fundos…",
   mintMoveDone: "{amount} movidos para {mint}, taxa Lightning {fee}.",
   mintMovePending:
-    "O pagamento saiu; o mint de destino credita os fundos em segundo plano.",
+    "Transferência pendente. O Linky verificará o pagamento em segundo plano.",
   mintMoveChanged:
     "Os saldos ou as taxas mudaram desde a sua confirmação. Nada foi movido; confira a movimentação e confirme de novo.",
   mintMoveNoLongerNeeded:

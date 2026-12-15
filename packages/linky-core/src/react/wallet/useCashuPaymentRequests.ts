@@ -51,8 +51,6 @@ interface UseCashuPaymentRequestsParams {
   dismissPaymentSending: () => void;
   formatDisplayedAmountParts: (amountSat: number) => DisplayAmountParts;
   latestMessages: () => readonly LocalNostrMessage[];
-  /** The build's mint, standing in for an unchosen default. */
-  mainMintUrl: string;
   nostrMessagesLocal: readonly LocalNostrMessage[];
   nostrMessagesRecent: readonly LocalNostrMessage[];
   /** Where a payment from a request that names a contact ends. */
@@ -102,7 +100,6 @@ export const useCashuPaymentRequests = ({
   dismissPaymentSending,
   formatDisplayedAmountParts,
   latestMessages,
-  mainMintUrl,
   nostrMessagesLocal,
   nostrMessagesRecent,
   openChat,
@@ -122,7 +119,7 @@ export const useCashuPaymentRequests = ({
   const contactsRef = useLatest(contacts);
   const openSavedContact = useSetNavIntent("openSavedContactNpub");
   const touchMintInfo = useTouchMintInfo();
-  const requestMints = useRequestMintUrls(mainMintUrl);
+  const requestMints = useRequestMintUrls();
   const mintInfoByUrl = useMintInfoByUrl();
   const allowTestMints = useAtomValue(allowTestMintsAtom);
   const defaultMint = useAtomValue(defaultMintAtom);
@@ -208,7 +205,6 @@ export const useCashuPaymentRequests = ({
         allowTestMints,
         balances,
         defaultMint,
-        mainMintUrl,
         userMints: requestMints,
         sendFee: (mint, amount) =>
           sendFeeAllowance(
@@ -218,14 +214,7 @@ export const useCashuPaymentRequests = ({
       });
       return plan._tag === "Direct" || plan._tag === "NeedsMintMove";
     },
-    [
-      allowTestMints,
-      balances,
-      defaultMint,
-      mainMintUrl,
-      mintInfoByUrl,
-      requestMints,
-    ],
+    [allowTestMints, balances, defaultMint, mintInfoByUrl, requestMints],
   );
 
   const quote = React.useCallback(

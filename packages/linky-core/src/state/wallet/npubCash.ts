@@ -52,6 +52,7 @@ import { platformAtom } from "../platform";
 import { allowTestMintsAtom } from "../session/settings";
 import { currentNpubAtom, currentNsecAtom } from "../session/session";
 import { walletOpRunningAtom, walletOpsAtom, type WalletOps } from "./opQueue";
+import { trustedMintsAtom, issuerUrl } from "./mintTrust";
 import { ownerStorageAtom } from "./ownerStorage";
 import { paymentLogAtom, type PaymentLog } from "./paymentLog";
 
@@ -323,9 +324,21 @@ const npubCashSessionAtom = Atom.keepAlive(
   Atom.readable(() => makeNpubCashSession()),
 );
 
+const blockedQuoteMints = Atom.keepAlive(Atom.make<readonly string[]>([]));
+export const waitingQuoteMintsAtom = Atom.readable((get) => {
+  const trusted = get(trustedMintsAtom);
+  const allowTest = get(allowTestMintsAtom);
+  return get(blockedQuoteMints).filter(
+    (mint) => !trusted.includes(mint) && !isHiddenTestMint(mint, allowTest),
+  );
+});
+
 export interface NpubCashDeps {
+  readonly onBlockedQuote?: (mint: string) => void;
+  readonly onSettledQuote?: (mint: string) => void;
   readonly adoptingQuotes: NpubCashAdoptingQuotes;
   readonly allowTestMints: boolean;
+  readonly trustsMint: (mint: string) => boolean;
   readonly currentNpub: string | null;
   readonly currentNsec: string | null;
   readonly isWalletBusy: () => boolean;
@@ -401,6 +414,7 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
         });
         if (Result.isFailure(outcome)) {
           const error = outcome.failure;
+          if (error._tag === "MintApprovalRequired") return error.saved;
           // A receive that waited out another one's turn wrote nothing.
           if (error._tag === "CounterLockTimeout") return false;
           // A deferred token is kept by linkshu and received on a later retry.
@@ -507,6 +521,13 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
   ): Promise<boolean> => {
     // Left in the ledger: turning test mints back on adopts it.
     if (isHiddenTestMint(quote.mint, deps.allowTestMints)) return false;
+    if (
+      !deps.trustsMint(quote.mint) &&
+      !adoptingQuotes.has(quote.mint, quote.quoteId)
+    ) {
+      deps.onBlockedQuote?.(quote.mint);
+      return false;
+    }
     // Reported before the app exited ahead of the ledger write.
     if (adoptingQuotes.isReported(quote.mint, quote.quoteId)) return true;
     return adoptOnce(quote, events);
@@ -625,8 +646,10 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
           ),
         ),
       );
-      for (const quote of settled)
+      for (const quote of settled) {
         adoptingQuotes.remove(quote.mint, quote.quoteId);
+        deps.onSettledQuote?.(quote.mint);
+      }
     };
 
   return {
@@ -708,6 +731,22 @@ export const npubCashCommandsAtom = Atom.readable((get) =>
           storage.key,
         ),
         allowTestMints: get(allowTestMintsAtom),
+        onSettledQuote: (raw) => {
+          const mint = issuerUrl(raw);
+          if (mint)
+            get.registry.update(blockedQuoteMints, (list) =>
+              list.filter((url) => url !== mint),
+            );
+        },
+        onBlockedQuote: (raw) => {
+          const mint = issuerUrl(raw);
+          if (mint)
+            get.registry.update(blockedQuoteMints, (list) =>
+              list.includes(mint) ? list : [...list, mint],
+            );
+        },
+        trustsMint: (mint) =>
+          get.registry.get(trustedMintsAtom).includes(issuerUrl(mint) ?? ""),
         currentNpub: get(currentNpubAtom),
         currentNsec: get(currentNsecAtom),
         isWalletBusy: () => get.registry.get(walletOpRunningAtom),

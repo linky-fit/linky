@@ -1,16 +1,15 @@
-import { useAtomValue } from "@linky-fit/linkstr-react";
+import { issuerUrl } from "@linky-fit/linky-core/state/wallet/mintTrust";
 import { useSetStatus } from "@linky-fit/linky-core/react/shell";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useAllowTestMints } from "@linky-fit/linky-core/react/wallet/useAllowTestMints";
-import { useApplyDefaultMint } from "@linky-fit/linky-core/react/wallet/useApplyDefaultMint";
+import { useMintTrust } from "@linky-fit/linky-core/react/wallet/useMintTrust";
 import { useWalletOps } from "@linky-fit/linky-core/react/wallet/useWalletOps";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
+
 import {
   isHiddenTestMint,
   isTestMintUrl,
-  normalizeMintUrl,
 } from "@linky-fit/linky-core/utils/mint";
-import { Button, Stack, TextField } from "@linky-fit/ui";
+import { Button, Stack, Text, TextField } from "@linky-fit/ui";
 import { useState } from "react";
 import { AppScreen } from "../../navigation/AppScreen";
 import { useNavigate } from "../../navigation/navigate";
@@ -23,7 +22,8 @@ const parseMintUrlInput = (value: string): string | null => {
   const withScheme = /^https?:\/\//i.test(trimmed)
     ? trimmed
     : `https://${trimmed}`;
-  const cleaned = normalizeMintUrl(withScheme);
+  const cleaned = issuerUrl(withScheme);
+  if (!cleaned) return null;
   try {
     const { hostname } = new URL(cleaned);
     return hostname.includes(".") || isTestMintUrl(cleaned) ? cleaned : null;
@@ -32,12 +32,12 @@ const parseMintUrlInput = (value: string): string | null => {
   }
 };
 
-/** Adds a mint by its URL and makes it the default mint, at npub.cash first; moves no funds. */
+/** Trusting a mint leaves the default unchanged. */
 export function MintNewScreen() {
   const { t } = useTranslation();
-  const { config } = useAtomValue(platformAtom);
+
   const { allowTestMints } = useAllowTestMints();
-  const applyDefaultMint = useApplyDefaultMint(config.npubCash.serverUrl);
+  const { setTrusted } = useMintTrust();
   const { walletOpRunning } = useWalletOps();
   const setStatus = useSetStatus();
   const { replace } = useNavigate();
@@ -52,7 +52,7 @@ export function MintNewScreen() {
       setStatus(t("mintTestMintNotAllowed"));
       return;
     }
-    if (await applyDefaultMint(cleaned)) replace({ kind: "mint", id: cleaned });
+    if (await setTrusted(cleaned, true)) replace({ kind: "mint", id: cleaned });
   });
   return (
     <AppScreen route={ROUTE}>
@@ -68,13 +68,14 @@ export function MintNewScreen() {
           autoCorrect={false}
           spellCheck={false}
         />
+        <Text color="$colorMuted">{t("mintTrustInfo")}</Text>
         <Button
           testID="mint-add-submit"
           loading={add.busy}
           onPress={() => void add.run()}
           disabled={!mintUrl.trim() || walletOpRunning || add.busy}
         >
-          {t("mintAddButton")}
+          {t("mintTrust")}
         </Button>
       </Stack>
     </AppScreen>

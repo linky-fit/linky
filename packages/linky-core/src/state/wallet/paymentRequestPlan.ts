@@ -57,7 +57,6 @@ export interface PlanPaymentRequestMintArgs {
   readonly allowTestMints: boolean;
   readonly balances: WalletBalances;
   readonly defaultMint: string | null;
-  readonly mainMintUrl: string;
   /** The user's mint list, default mint first. */
   readonly userMints: ReadonlyArray<string>;
   /** What a send of `amount` at `mint` costs on top of it; none when omitted. */
@@ -74,7 +73,6 @@ export const planPaymentRequestMint = ({
   allowTestMints,
   balances,
   defaultMint,
-  mainMintUrl,
   userMints,
   sendFee = () => 0,
   isUnreachable = () => false,
@@ -119,7 +117,7 @@ export const planPaymentRequestMint = ({
     directs.find((plan) => !isUnreachable(plan.mint)) ?? directs[0];
   if (direct !== undefined) return direct;
 
-  const move = planDefaultMintMove(visible, defaultMint, mainMintUrl);
+  const move = planDefaultMintMove(visible, defaultMint);
   const spendable = Math.max(0, ...visible.map((entry) => entry.amount));
   if (
     move !== null &&

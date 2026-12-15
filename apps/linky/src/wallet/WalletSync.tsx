@@ -105,6 +105,11 @@ import { useLoginSigners } from "../login/useLoginSigners";
 import { useCopyText } from "../contacts/clipboard";
 import { useCurrentRoute, useNavigate } from "../navigation/navigate";
 import { presetMints } from "../platform/config";
+import { useSyncWaitingTokens } from "@linky-fit/linky-core/react/wallet/useMintTrust";
+import {
+  trustedMintsAtom,
+  reviewTokenAtom,
+} from "@linky-fit/linky-core/state/wallet/mintTrust";
 import { contactScanTargetAtom } from "../scan/contactScanTarget";
 import { useScanner } from "../scan/useScanner";
 import { makeOfferSettlement } from "../proxy/offerSettlement";
@@ -143,8 +148,7 @@ export function WalletSync() {
   const { dismissPaymentSending, showPaidOverlay, showPaymentSending } =
     usePaidOverlayCommands();
   const { logPaymentEvent, migrateLegacyPaymentEvents } = usePaymentLog();
-  const { defaultMintChoice, defaultMintUrl, suggestDefaultMint } =
-    useDefaultMint();
+  const { defaultMintUrl } = useDefaultMint();
   const { allowTestMints } = useAllowTestMints();
   const currentNpub = useAtomValue(currentNpubAtom);
   const currentNsec = useAtomValue(currentNsecAtom);
@@ -188,8 +192,7 @@ export function WalletSync() {
     allowTestMints,
     canRunNetworkWork: ready,
     defaultMintUrl,
-    mainMintUrl: config.mainMintUrl,
-    presetMints,
+    trustedMints: useAtomValue(trustedMintsAtom),
     walletProofs: inventory.proofs,
   });
   useFiatRatesSync(ready, kv);
@@ -222,14 +225,13 @@ export function WalletSync() {
     visible: ready,
   });
 
-  const requestMintUrls = useRequestMintUrls(config.mainMintUrl);
+  const requestMintUrls = useRequestMintUrls();
   const receivedSatByRequestId = useReceivedSatByRequestId();
   const { startBackgroundTopup } = useTopupFlow({
     defaultMintUrl,
     formatDisplayedAmountParts,
     leaveInvoice: navigation.leaveToWallet,
     logPaymentEvent,
-    mainMintUrl: config.mainMintUrl,
     receivedSatByRequestId,
     requestMintUrls,
     resumePendingCashuTopups: readyCommands?.resumePendingCashuTopups ?? null,
@@ -246,15 +248,12 @@ export function WalletSync() {
     copyText,
     currentNpub,
     currentNsec,
-    defaultMintChoice,
+    defaultMintUrl,
     formatDisplayedAmountParts,
     isMintDeleted,
     maybeShowPwaNotification: showLocalNotification,
     mintInfoByUrl,
     networkEnabled,
-    npubCashInfoInFlightRef: useRef(false),
-    npubCashInfoLoadedAtMsRef: useRef(0),
-    npubCashInfoLoadedForNpubRef: useRef<string | null>(null),
     profileNetworkEnabled: networkEnabled,
     pushToast,
     refreshMintInfo,
@@ -271,7 +270,6 @@ export function WalletSync() {
     ),
     setStatus,
     showPaidOverlay,
-    suggestDefaultMint,
     t,
     touchMintInfo,
   });
@@ -329,6 +327,7 @@ export function WalletSync() {
     logPaymentEvent,
     mintInfoByUrl,
     navigate: navigation.afterTokenSaved,
+    reviewToken: useAtomSet(reviewTokenAtom),
     receiveCashuToken: commands?.receiveCashuToken ?? null,
     refreshMintInfo,
     rememberCashuTokenKnown,
@@ -342,6 +341,10 @@ export function WalletSync() {
   // Message tokens are left out of the interrupted-receive recovery below; this receives and resumes them.
   const openChatId = useOpenChatId();
   const recentMessages = useAtomValue(messagesByContactAtom).recentMessages;
+  useSyncWaitingTokens(
+    inventory.loaded && networkEnabled && !!commands && !walletOpRunning,
+    saveCashuFromText,
+  );
   useCashuMessageAutoAccept({
     autoAcceptedChatMessageIdsRef: useRef(new Set<string>()),
     cashuIsBusy: walletOpRunning,
@@ -384,7 +387,7 @@ export function WalletSync() {
     ),
     rememberSeenMint,
     walletMints: useMemo(() => {
-      const mints = new Set<string>();
+      const mints = new Set(presetMints);
       for (const proof of proofs) mints.add(proof.mint);
       for (const operation of operations) {
         mints.add(operation.mint);
@@ -394,13 +397,12 @@ export function WalletSync() {
     }, [operations, proofs]),
   });
   useDeferredReceiveRetry({
-    // Hidden test-mint deferrals are retried too, so they keep the backoff running.
     deferredCount: inventory.operations.filter(isPendingDeferredReceive).length,
     formatDisplayedAmountParts,
     isMintDeleted,
     logPaymentEvent,
     mintInfoByUrl,
-    onlineReady: ready,
+    onlineReady: ready && hydrated,
     refreshMintInfo,
     rememberCashuTokenKnown,
     resumeDeferredCashuReceives: commands?.resumeDeferredCashuReceives ?? null,
@@ -431,7 +433,6 @@ export function WalletSync() {
       () => latestLocalMessages.current,
       [latestLocalMessages],
     ),
-    mainMintUrl: config.mainMintUrl,
     nostrMessagesLocal: localMessages,
     nostrMessagesRecent: recentMessages,
     openChat: useCallback(

@@ -22,6 +22,7 @@ import {
   walletReadModelAtom,
 } from "../../state/linkshu/readModel";
 import { allowTestMintsAtom } from "../../state/session/settings";
+import { trustedMintsAtom, issuerUrl } from "../../state/wallet/mintTrust";
 import { defaultMintAtom } from "../../state/wallet/defaultMint";
 import { planDefaultMintMove } from "../../state/wallet/moveFunds";
 import { walletOpRunningAtom } from "../../state/wallet/opQueue";
@@ -90,25 +91,21 @@ export const usePendingSendsSpentProofs = (): ReadonlyArray<StoredProof> =>
 
 /**
  * What the wallet can spend, and whether a move into the default mint would
- * cover more; `mainMintUrl` stands in while no default mint is chosen.
+ * cover more.
  */
-export const useWalletBalance = (mainMintUrl: string) =>
-  useWalletBalanceOf(useWalletInventory(), mainMintUrl);
+export const useWalletBalance = () => useWalletBalanceOf(useWalletInventory());
 
 /** `useWalletBalance` over an inventory the caller already reads. */
-export const useWalletBalanceOf = (
-  { balances }: WalletInventory,
-  mainMintUrl: string,
-) => {
+export const useWalletBalanceOf = ({ balances }: WalletInventory) => {
   const { t } = useTranslation();
   const defaultMintUrl = useAtomValue(defaultMintAtom);
   const walletOpRunning = useAtomValue(walletOpRunningAtom);
 
   const paymentMintMeltPlan = React.useMemo(
-    () => planDefaultMintMove(balances.perMint, defaultMintUrl, mainMintUrl),
-    [balances.perMint, defaultMintUrl, mainMintUrl],
+    () => planDefaultMintMove(balances.perMint, defaultMintUrl),
+    [balances.perMint, defaultMintUrl],
   );
-  const mainMint = normalizeMintUrl(defaultMintUrl ?? mainMintUrl);
+  const mainMint = normalizeMintUrl(defaultMintUrl);
   const cashuBalance: number = balances.spendable;
   const cashuTotalBalance: number = balances.total;
 
@@ -143,6 +140,7 @@ export const useCashuTokenMessageInfoOf = ({
   transfers,
 }: WalletInventory) => {
   const allowTestMints = useAtomValue(allowTestMintsAtom);
+  const trusted = useAtomValue(trustedMintsAtom);
   const takenProofs = React.useMemo(
     () => takenTokenProofs(transfers, operations),
     [operations, transfers],
@@ -156,14 +154,22 @@ export const useCashuTokenMessageInfoOf = ({
     [transfers],
   );
   return React.useCallback(
-    (text: string) =>
-      getCashuTokenMessageInfo(
+    (text: string) => {
+      const info = getCashuTokenMessageInfo(
         text,
         takenProofs,
         allowTestMints,
         sentClaims,
         receivedProofs,
-      ),
-    [allowTestMints, takenProofs, sentClaims, receivedProofs],
+      );
+      return info &&
+        info.isValid &&
+        !info.isHiddenTestMint &&
+        info.mintUrl &&
+        !trusted.includes(issuerUrl(info.mintUrl) ?? "")
+        ? { ...info, needsReview: true }
+        : info;
+    },
+    [allowTestMints, takenProofs, sentClaims, receivedProofs, trusted],
   );
 };

@@ -434,12 +434,16 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "A topup's NUT-17 subscription failed or its socket closed. It will retry with backoff while HTTP polling continues. The quote link connects the retry to settlement; normal cancellation emits no failure.",
   "autoswap.estimate":
     "linkshu priced moving an amount between mints: a mint quote at the target and a melt quote for its invoice at the source, plus the source's input fee allowance. Nothing is paid; both quotes expire unused. A following autoswap.claim with the same mints performs the move.",
+  "settings.mintTrust":
+    "The user changed which mints may issue tokens Linky receives automatically.",
+  "receive.review":
+    "A token waits for the user to decide whether to trust its mint or receive once.",
   "settings.acceptedMints":
     "Choose additional mints to offer on new payment requests.",
   "settings.allowTestMints":
     'The user switched the synced "Allow test mints" setting. Off hides test-mint balances, mint lists and chat tokens and refuses new test-mint tokens; stored test-mint proofs stay untouched.',
   "settings.defaultMint":
-    "The user (or a new account's first launch) chose the default mint, the mint new funds arrive at. It is stored on this device and in the synced setting, so other devices follow it; no funds move.",
+    "The user chose the default mint, the mint new funds arrive at. It is stored on this device and in the synced setting, so other devices follow it; no funds move.",
   "settings.displayCurrencies":
     "The user enabled or disabled a display currency in Settings. The list is a synced setting, so other devices follow it; which enabled currency is shown stays per device.",
   LightningFeeProbed:

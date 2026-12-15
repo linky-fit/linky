@@ -52,8 +52,6 @@ export interface UseTopupFlowParams {
   /** Leaves the invoice screen for the wallet once its topup got paid. */
   leaveInvoice: () => void;
   logPaymentEvent: (event: LoggedPaymentEventParams) => void;
-  /** The build's mint, which tops up while no default mint is chosen. */
-  mainMintUrl: string;
   receivedSatByRequestId: ReceivedSatByRequestId;
   /** The user's mints the QR's cashu request offers after the topup's own. */
   requestMintUrls: readonly string[];
@@ -82,7 +80,6 @@ export const useTopupFlow = ({
   formatDisplayedAmountParts,
   leaveInvoice,
   logPaymentEvent,
-  mainMintUrl,
   receivedSatByRequestId,
   requestMintUrls,
   resumePendingCashuTopups,
@@ -290,7 +287,7 @@ export const useTopupFlow = ({
       return;
     }
 
-    const mint = normalizeMintUrl(defaultMintUrl ?? mainMintUrl);
+    const mint = normalizeMintUrl(defaultMintUrl);
     if (!mint) {
       setTopupInvoiceError(tRef.current("topupInvoiceFailed"));
       setTopupInvoiceIsBusy(false);
@@ -354,7 +351,6 @@ export const useTopupFlow = ({
   }, [
     activeTopup,
     defaultMintUrl,
-    mainMintUrl,
     routeKind,
     setActiveTopup,
     setTopupInvoiceError,

@@ -16,6 +16,7 @@ import {
   CurrencyUnit,
   MintUrl,
   OperationId,
+  ProofId,
   TokenText,
 } from "../domain/primitives";
 
@@ -43,6 +44,8 @@ export class ReceiveReceipt extends Schema.Class<ReceiveReceipt>(
 )({
   /** The transfer this receive settled: the `receive`, or a returned `send`. */
   operationId: OperationId,
+  /** Newly stored proofs. Recovery excludes outputs already known or spent. */
+  proofIds: Schema.optional(Schema.Array(ProofId)),
   /** The re-signed (swapped) encoding of the proofs now in the wallet. */
   tokenText: TokenText,
   mint: MintUrl,

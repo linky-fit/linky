@@ -113,10 +113,7 @@ const useReturnTokenToWallet = () => {
  * checks, claims of issued tokens, reclaims and transfer updates, mapped to
  * statuses, toasts and navigation.
  */
-export const useWalletTokens = (
-  navigation: WalletTokensNavigation,
-  mainMintUrl: string,
-) => {
+export const useWalletTokens = (navigation: WalletTokensNavigation) => {
   const commands = useTokensCommands();
   const { t } = useTranslation();
   const setStatus = useSetStatus();
@@ -124,7 +121,7 @@ export const useWalletTokens = (
   const { notReady, reportUpdateFailure } = useTransferFailureStatus();
   const checkIssuedCashuTokensAndDeleteClaimed = useCheckIssuedTokenClaims();
   const returnCashuTokenToWallet = useReturnTokenToWallet();
-  const { cashuBalance } = useWalletBalance(mainMintUrl);
+  const { cashuBalance } = useWalletBalance();
   const walletTransfers = useWalletInventory().transfers;
   const walletOpRunning = useAtomValue(walletOpRunningAtom);
   const [cashuEmitAmount, setCashuEmitAmount] = useAtom(issueTokenAmountAtom);

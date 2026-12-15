@@ -33,7 +33,7 @@ import { Array as Arr, Exit, Option, Predicate, Result } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { reportAppLog } from "../../inspector/appLog";
 import { getMintFeePpk } from "../../lib/mintInfoHelpers";
-import { requestMintUrls } from "../../lib/requestMintUrls";
+import { trustedMintsAtom } from "./mintTrust";
 import type {
   LnurlPayPreview,
   LnurlPaySuccessAction,
@@ -80,7 +80,7 @@ import { platformAtom } from "../platform";
 import { allowTestMintsAtom } from "../session/settings";
 import { currentNpubAtom, currentNsecAtom } from "../session/session";
 import { defaultMintAtom } from "./defaultMint";
-import { mintInfoByUrlAtom, mintInfoDedupedAtom } from "./mintInfo";
+import { mintInfoByUrlAtom } from "./mintInfo";
 import {
   attemptAtMints,
   mintReachabilityAtom,
@@ -380,7 +380,6 @@ export interface PaymentsDeps {
   readonly logPaymentEvent: PaymentLog["logPaymentEvent"];
   /** See `AppConfig.lnurlProxyOrigin`. */
   readonly lnurlProxyOrigin: string | null;
-  readonly mainMintUrl: string;
   /** The stored NUT-02 input fee of a mint in the user's list; null when unknown. */
   readonly mintFeePpk: (mint: string) => number | null;
   readonly mintReachability: MintReachability;
@@ -423,11 +422,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
     );
 
   const shortfall = (current: WalletBalances, amountSat: number): Shortfall => {
-    const plan = planDefaultMintMove(
-      current.perMint,
-      deps.defaultMint,
-      deps.mainMintUrl,
-    );
+    const plan = planDefaultMintMove(current.perMint, deps.defaultMint);
     return plan !== null &&
       mintMoveCovers({ plan, amount: amountSat, spendable: current.spendable })
       ? {
@@ -889,7 +884,6 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         allowTestMints: deps.allowTestMints,
         balances: current,
         defaultMint: deps.defaultMint,
-        mainMintUrl: deps.mainMintUrl,
         userMints: deps.userMints(),
       });
       if (plan._tag !== "Lightning") return { _tag: "Insufficient" };
@@ -1129,7 +1123,6 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       allowTestMints: deps.allowTestMints,
       balances: await balances(),
       defaultMint: deps.defaultMint,
-      mainMintUrl: deps.mainMintUrl,
       userMints: deps.userMints(),
       sendFee: (mint, amount) =>
         sendFeeAllowance(deps.mintFeePpk(mint), amount),
@@ -1501,7 +1494,6 @@ export const paymentsCommandsAtom = Atom.readable((get) =>
         linkstr: linkstrCommands(get.registry),
         logPaymentEvent: paymentLog.logPaymentEvent,
         lnurlProxyOrigin: get(platformAtom).config.lnurlProxyOrigin,
-        mainMintUrl: get(platformAtom).config.mainMintUrl,
         mintFeePpk: (mint) =>
           getMintFeePpk(
             get.registry.get(mintInfoByUrlAtom).get(normalizeMintUrl(mint))
@@ -1510,15 +1502,7 @@ export const paymentsCommandsAtom = Atom.readable((get) =>
         mintReachability: get(mintReachabilityAtom),
         ops: get(walletOpsAtom),
         // Read when a request is planned, so mint list changes do not rebuild the commands.
-        userMints: () =>
-          requestMintUrls({
-            allowTestMints: get(allowTestMintsAtom),
-            defaultMintUrl: get(defaultMintAtom),
-            mainMintUrl: get(platformAtom).config.mainMintUrl,
-            mintUrls: get.registry
-              .get(mintInfoDedupedAtom)
-              .map((row) => row.canonicalUrl),
-          }),
+        userMints: () => get.registry.get(trustedMintsAtom),
       }),
   ),
 );

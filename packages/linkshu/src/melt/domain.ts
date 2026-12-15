@@ -15,6 +15,7 @@ import {
   MintUrl,
   NonNegativeAmount,
   OperationId,
+  ProofId,
   QuoteId,
   UnixSeconds,
 } from "../domain/primitives";
@@ -23,6 +24,8 @@ export class MeltDraft extends Schema.Class<MeltDraft>("MeltDraft")({
   mint: MintUrl,
   invoice: Bolt11Invoice,
   quoteId: Schema.optional(QuoteId),
+  /** Restrict funding to these proofs, even if other proofs at the mint would cover it. */
+  sourceProofIds: Schema.optional(Schema.Array(ProofId)),
   /**
    * The amount to pay an invoice that names none (NUT-23 amountless);
    * never given for an invoice with its own amount.

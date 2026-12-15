@@ -15,7 +15,7 @@ export {
   GENERIC_MINT_ICON_DATA_URL,
   getMintIconOverride,
 } from "@linky-fit/linkshu";
-/** Where funds go when the configured default mint is a hidden test mint. */
+/** The first production suggestion. */
 export const FALLBACK_PRODUCTION_MINT_URL = "https://cashu.cz";
 
 // An explicit development mint keeps preset discovery and recovery local.
@@ -147,16 +147,8 @@ export const formatMintHost = (mintUrl: string): string => {
   }
 };
 
-/**
- * The default mint the wallet uses. A hidden test mint (or no stored choice
- * while the build's main mint is one) falls back to the first production mint;
- * the stored preference is left as is.
- */
 export const effectiveDefaultMintUrl = (
   storedMintUrl: string | null,
   allowTestMints: boolean,
-  mainMintUrl: string,
 ): string | null =>
-  isHiddenTestMint(storedMintUrl ?? mainMintUrl, allowTestMints)
-    ? FALLBACK_PRODUCTION_MINT_URL
-    : storedMintUrl;
+  isHiddenTestMint(storedMintUrl, allowTestMints) ? null : storedMintUrl;

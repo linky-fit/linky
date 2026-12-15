@@ -1,4 +1,5 @@
 import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
+import { useDefaultMintUrl } from "@linky-fit/linky-core/react/wallet/useDefaultMint";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useAmountInputKeypad } from "@linky-fit/linky-core/react/wallet/useAmountInputKeypad";
@@ -20,6 +21,7 @@ export function TopupScreen() {
   const showInvoiceTarget = useTourTarget("topup-show-invoice");
   const { t } = useTranslation();
   const { push } = useNavigate();
+  const defaultMint = useDefaultMintUrl();
   const currentNpub = useAtomValue(currentNpubAtom);
   const scan = useAtomValue(scanCommandsAtom);
   const onchainShown = useOnchainTransfersShown();
@@ -60,41 +62,54 @@ export function TopupScreen() {
         alignSelf="center"
         $wide={{ justifyContent: "center" }}
       >
-        <AmountKeypad
-          amount={topupAmount}
-          input={input}
-          disabled={topupInvoiceIsBusy}
-          below={
-            <PaymentNoteInput
+        {defaultMint ? (
+          <>
+            <AmountKeypad
+              amount={topupAmount}
+              input={input}
               disabled={topupInvoiceIsBusy}
-              onChange={setTopupNote}
-              value={topupNote}
+              below={
+                <PaymentNoteInput
+                  disabled={topupInvoiceIsBusy}
+                  onChange={setTopupNote}
+                  value={topupNote}
+                />
+              }
             />
-          }
-        />
-        <Button
-          disabled={invalid}
-          ref={showInvoiceTarget}
-          data-guide="topup-show-invoice"
-          testID="topup-show-invoice"
-          onPress={() => {
-            if (invalid) return;
-            setInvoiceRequest(amountSat);
-            push({ kind: "topupInvoice" });
-          }}
-        >
-          {t("topupShowInvoice")}
-        </Button>
-        <Row flexWrap="wrap" justifyContent="center" gap="$xs">
+            <Button
+              disabled={invalid}
+              ref={showInvoiceTarget}
+              data-guide="topup-show-invoice"
+              testID="topup-show-invoice"
+              onPress={() => {
+                if (invalid) return;
+                setInvoiceRequest(amountSat);
+                push({ kind: "topupInvoice" });
+              }}
+            >
+              {t("topupShowInvoice")}
+            </Button>
+          </>
+        ) : (
           <Button
-            variant="ghost"
-            size="sm"
-            icon="CircleEllipsis"
-            testID="topup-no-amount"
-            onPress={() => push({ kind: "topupNoAmount" })}
+            testID="topup-choose-mint"
+            onPress={() => push({ kind: "mints" })}
           >
-            {t("topupNoAmount")}
+            {t("mintChooseDefault")}
           </Button>
+        )}
+        <Row flexWrap="wrap" justifyContent="center" gap="$xs">
+          {defaultMint ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              icon="CircleEllipsis"
+              testID="topup-no-amount"
+              onPress={() => push({ kind: "topupNoAmount" })}
+            >
+              {t("topupNoAmount")}
+            </Button>
+          ) : null}
           <Button
             variant="ghost"
             size="sm"

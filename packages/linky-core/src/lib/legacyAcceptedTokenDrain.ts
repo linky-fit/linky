@@ -39,7 +39,9 @@ export const drainLegacyAcceptedCashuToken = async (
     const outcome = await receiveCashuToken(remembered);
     const transient =
       Result.isFailure(outcome) &&
-      (outcome.failure._tag === "MintUnreachable" ||
+      ((outcome.failure._tag === "MintApprovalRequired" &&
+        !outcome.failure.saved) ||
+        outcome.failure._tag === "MintUnreachable" ||
         outcome.failure._tag === "CounterLockTimeout");
     if (!transient) kv.removeItem(LEGACY_KEY);
   } catch {

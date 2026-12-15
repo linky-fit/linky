@@ -222,6 +222,39 @@ const claimWithin = (maxFromSource: number, amount?: number) =>
   );
 
 describe("Autoswap.claim within maxFromSource", () => {
+  it("prices and funds only the incoming proofs, even with other funds at the same mint", async () => {
+    const storage = freshStorage();
+    await seedSource(storage);
+    const melt = makeMelt([paidReceipt]);
+    const harness = makeHarness(storage, {}, melt);
+    const proofs = await Effect.runPromise(storage.proofs.loadUnspent);
+    const sourceProofIds = proofs
+      .filter((p) => p.amount === 32)
+      .map((p) => p.id);
+    const exit = await harness.run(
+      Effect.gen(function* () {
+        const autoswap = yield* Autoswap;
+        const draft = new AutoswapDraft({
+          sourceMint,
+          targetMint,
+          sourceProofIds,
+        });
+        const estimate = yield* autoswap.estimate(draft, { exact: true });
+        yield* autoswap.claim(
+          new AutoswapDraft({
+            ...draft,
+            amount: estimate.amount,
+            maxFromSource: estimate.totalFromSource,
+          }),
+        );
+        return estimate;
+      }),
+    );
+    assert(Exit.isSuccess(exit));
+    expect(exit.value.amount).toBe(28);
+    expect(melt.drafts[0]?.sourceProofIds).toEqual(sourceProofIds);
+  });
+
   it("counts the melt's input fees against the limit", async () => {
     const storage = freshStorage();
     await seedSource(storage);

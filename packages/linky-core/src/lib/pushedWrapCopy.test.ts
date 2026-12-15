@@ -47,7 +47,7 @@ describe("pushedWrapCopy", () => {
 
   it("names a token by what it is in the device's language, never by its text", () => {
     expect(copyOf(buildCashuToken())).toMatchObject({
-      body: "Přijali jste peníze",
+      body: "Někdo vám poslal platbu",
       isCashu: true,
     });
   });

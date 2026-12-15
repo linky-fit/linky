@@ -9,7 +9,7 @@ import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useSetStatus } from "@linky-fit/linky-core/react/shell";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { useAllowTestMints } from "@linky-fit/linky-core/react/wallet/useAllowTestMints";
+import { useMintTrust } from "@linky-fit/linky-core/react/wallet/useMintTrust";
 import { useApplyDefaultMint } from "@linky-fit/linky-core/react/wallet/useApplyDefaultMint";
 import {
   useIsMintDeleted,
@@ -22,9 +22,7 @@ import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { formatTimeAgo } from "@linky-fit/linky-core/utils/formatting";
 import {
   formatMintLabel,
-  isHiddenTestMint,
   mintKindBadge,
-  normalizeMintUrl,
 } from "@linky-fit/linky-core/utils/mint";
 import {
   Button,
@@ -72,36 +70,24 @@ export function MintScreen() {
   );
 }
 
-/** Other mints funds can move to: the default first, then funded mints and presets. */
-const moveTargets = (
-  sourceMint: string,
-  defaultMint: string,
-  fundedMints: ReadonlyArray<string>,
-  presetMints: ReadonlyArray<string>,
-  allowTestMints: boolean,
-): string[] =>
-  [defaultMint, ...fundedMints, ...presetMints]
-    .map(normalizeMintUrl)
-    .filter(
-      (mint, index, all) =>
-        all.indexOf(mint) === index &&
-        mint !== sourceMint &&
-        !isHiddenTestMint(mint, allowTestMints),
-    );
-
 function MintDetail({ mint }: { readonly mint: string }) {
   const { lang, t } = useTranslation();
   const { formatDisplayedAmountText } = useDisplayAmounts();
   const { config } = useAtomValue(platformAtom);
-  const { allowTestMints } = useAllowTestMints();
+  const { trusted, setTrusted } = useMintTrust();
+  const isTrusted = trusted.includes(mint);
+  const trust = useSingleFlight(async () => {
+    await setTrusted(mint, !isTrusted);
+  });
   const applyDefaultMint = useApplyDefaultMint(config.npubCash.serverUrl);
   const { walletOpRunning } = useWalletOps();
-  const { holdings, presets, selectedMint } = useListedMints();
+  const { holdings, selectedMint } = useListedMints();
   const row = useMintInfoByUrl().get(mint) ?? null;
   const runtime = useMintRuntime()(mint);
   const refreshMintInfo = useRefreshMintInfo();
   const [moveOpen, setMoveOpen] = useState(false);
   const setDefault = useSingleFlight(async () => {
+    if (selectedMint && !(await setTrusted(selectedMint, true))) return;
     await applyDefaultMint(mint);
   });
 
@@ -113,7 +99,8 @@ function MintDetail({ mint }: { readonly mint: string }) {
   const accepted = useLoadedSetting("acceptedMints");
   const acceptsMint = accepted?.includes(mint) ?? false;
   const setAccepted = async (enabled: boolean) => {
-    if (isDefault || removed || accepted === undefined) return;
+    if (isDefault || removed || !isTrusted || accepted === undefined) return;
+    if (!enabled && !(await setTrusted(mint, true))) return;
     const others = (accepted ?? []).filter((url) => url !== mint);
     const result = await runWrite(
       settings.set("acceptedMints", enabled ? [...others, mint] : others),
@@ -126,9 +113,6 @@ function MintDetail({ mint }: { readonly mint: string }) {
     if (!result.ok) setStatus(t("errorPrefix") + " " + result.error);
   };
   const kindBadge = mintKindBadge(mint);
-  const fundedMints = [...holdings]
-    .filter(([, holding]) => holding.balance > 0)
-    .map(([funded]) => funded);
   const lastCheckedAtSec = runtime?.lastCheckedAtSec ?? 0;
   const latencyMs = runtime?.latencyMs ?? null;
 
@@ -137,12 +121,7 @@ function MintDetail({ mint }: { readonly mint: string }) {
       <Stack gap="$md">
         <Row gap="$sm" paddingBottom="$sm">
           <MintIcon mint={mint} size="sm" />
-          <Text
-            variant="title"
-            testID="mint-detail-name"
-            numberOfLines={1}
-            flexShrink={1}
-          >
+          <Text variant="title" testID="mint-detail-name" flexShrink={1}>
             {formatMintLabel(mint)}
           </Text>
           <Row testID="mint-detail-badges" gap="$sm">
@@ -150,12 +129,29 @@ function MintDetail({ mint }: { readonly mint: string }) {
             {kindBadge !== null ? <MintBadge kind={kindBadge} /> : null}
           </Row>
         </Row>
+        <Text variant="caption" color="$colorMuted">
+          {mint}
+        </Text>
         {isDefault ? null : (
+          <>
+            <Text color="$colorMuted">{t("mintTrustInfo")}</Text>
+            <Button
+              testID="mint-trust"
+              variant={isTrusted ? "ghost" : "primary"}
+              loading={trust.busy}
+              disabled={walletOpRunning || trust.busy || setDefault.busy}
+              onPress={() => void trust.run()}
+            >
+              {t(isTrusted ? "mintUntrust" : "mintTrust")}
+            </Button>
+          </>
+        )}
+        {!isTrusted || isDefault ? null : (
           <Button
             variant="secondary"
             testID="mint-set-default"
             loading={setDefault.busy}
-            disabled={walletOpRunning || setDefault.busy}
+            disabled={walletOpRunning || setDefault.busy || trust.busy}
             onPress={() => void setDefault.run()}
           >
             {t("mintSetAsDefault")}
@@ -180,7 +176,7 @@ function MintDetail({ mint }: { readonly mint: string }) {
               ? undefined
               : isDefault || (!removed && acceptsMint)
           }
-          disabled={isDefault || removed}
+          disabled={isDefault || removed || !isTrusted}
           onValueChange={(enabled) => void setAccepted(enabled)}
           testID="mint-accept-requests"
         />
@@ -210,13 +206,7 @@ function MintDetail({ mint }: { readonly mint: string }) {
             busy={walletOpRunning}
             onMoved={() => setMoveOpen(false)}
             sourceMint={mint}
-            targets={moveTargets(
-              mint,
-              selectedMint,
-              fundedMints,
-              presets,
-              allowTestMints,
-            )}
+            targets={trusted.filter((url) => url !== mint)}
           />
         </Sheet>
       ) : null}

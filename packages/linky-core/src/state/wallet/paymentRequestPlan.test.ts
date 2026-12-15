@@ -22,7 +22,6 @@ const plan = (
     allowTestMints: false,
     balances: walletBalancesOf(balances),
     defaultMint: DEFAULT,
-    mainMintUrl: "https://cashu.cz",
     userMints: [DEFAULT, OTHER, THIRD],
     ...overrides,
   });
