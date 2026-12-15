@@ -76,4 +76,4 @@ export const turnHost = localTurn
   ? Platform.OS === "android"
     ? "10.0.2.2"
     : "127.0.0.1"
-  : "turn.linky.fit";
+  : process.env.EXPO_PUBLIC_TURN_HOST || "turn.linky.fit";

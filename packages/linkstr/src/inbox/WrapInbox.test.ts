@@ -156,6 +156,27 @@ const runOpen = <A, E>(
   );
 
 describe("WrapInbox", () => {
+  it("uses the first authentic push wrap even if another relay never answers", async () => {
+    const wrap = reactionWrap("👍");
+    const layer = dependenciesFor(
+      [
+        [relayA, new FakeRelay()],
+        [relayB, new FakeRelay()],
+      ],
+      InboxCursorStore.inMemory,
+      {
+        fetch: (relay) =>
+          relay === relayA
+            ? Effect.never
+            : Effect.succeed([{ ...wrap, sig: "0".repeat(128) }, wrap]),
+      },
+    );
+    const event = await Effect.flatMap(WrapInbox, (inbox) =>
+      inbox.fetchWrapEvent(wrap.id, { timeout: "2 seconds" }),
+    ).pipe(Effect.provide(layer), Effect.runPromise);
+    expect(event?._tag).toBe("ReactionAdded");
+  });
+
   it("routes group text separately and never applies group actions to direct messages", async () => {
     const fake = new FakeRelay();
     const members = [alice.pubkey, bob.pubkey, carol.pubkey].sort();

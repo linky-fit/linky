@@ -1,9 +1,8 @@
 import { Result, Schema } from "effect";
-import { finalizeEvent } from "nostr-tools";
 import type { NostrSecretKey, UnixSeconds } from "../domain/primitives";
 import { SignedPlainEvent } from "./nostrEvent";
 import type { NostrTags } from "./nostrEvent";
-import { verifyNostrEvent } from "./secp256k1";
+import { signNostrEvent, verifyNostrEvent } from "./secp256k1";
 
 export interface PlainEventTemplate {
   readonly kind: number;
@@ -20,7 +19,7 @@ export const signPlainEvent = (
   secretKey: NostrSecretKey,
 ): SignedPlainEvent =>
   decodeSigned(
-    finalizeEvent(
+    signNostrEvent(
       {
         kind: template.kind,
         tags: template.tags,

@@ -6,6 +6,8 @@ import {
   voiceWake,
   voiceSignals,
   type Pubkey,
+  type VoiceCallId,
+  type WrapId,
   type AppMessageReceived,
   type InboxDelivery,
 } from "@linky-fit/linkstr";
@@ -106,6 +108,7 @@ export function useVoiceCalls(enabled: boolean) {
     accept: prefs?.accept,
   });
   const [{ calls, receive }] = useState(() => {
+    let dialing: VoiceCallId | null = null;
     const controller = createVoiceCalls({
       open: (connected, failed, interrupted) => {
         const { mode, nsec } = latest.current;
@@ -114,21 +117,17 @@ export function useVoiceCalls(enabled: boolean) {
       },
       send: async (peer, signal) => {
         try {
-          const result = await latest.current.sendAppMessage(
-            voiceSignals.draft(peer, signal),
-          );
-          if (Exit.isFailure(result)) return false;
-          const identity =
-            signal.type === "invite" && latest.current.nsec
-              ? identityFromNsec(latest.current.nsec)
-              : null;
-          if (identity) {
+          const { nsec, sendAppMessage } = latest.current;
+          const wake = (wrapId: WrapId) => {
+            if (!nsec || dialing !== signal.callId) return;
+            const identity = identityFromNsec(nsec);
+            if (!identity) return;
             const { key } = voiceWake(identity.secretKey, peer, peer);
             void postJson(pushServerUrl + "/call", {
               key,
               callId: signal.callId,
               expiresAt: signal.expiresAt,
-              wrapId: result.value.recipientCopy.wrapId,
+              wrapId,
             })
               .then(
                 (response) => (response.ok ? undefined : response.status),
@@ -143,13 +142,21 @@ export function useVoiceCalls(enabled: boolean) {
                     payload: { status },
                   });
               });
-          }
-          return true;
+          };
+          const result = await sendAppMessage(
+            voiceSignals.draft(peer, signal),
+            signal.type === "invite" ? wake : undefined,
+          );
+          return Exit.isSuccess(result);
         } catch {
           return false;
         }
       },
       changed(next) {
+        dialing =
+          next?.phase === "calling" || next?.phase === "ringing"
+            ? next.callId
+            : null;
         showSystemCall(
           next ? { view: next, calls: controller } : null,
           next ? (latest.current.contact(next.peer) ?? "Linky") : "",

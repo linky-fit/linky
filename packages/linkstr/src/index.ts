@@ -106,3 +106,7 @@ export * from "./services/NostrTransport";
 export * from "./services/RelayPolicy";
 
 export * from "./defaultRelays";
+export {
+  installSchnorrBackend,
+  type SchnorrBackend,
+} from "./internal/secp256k1";

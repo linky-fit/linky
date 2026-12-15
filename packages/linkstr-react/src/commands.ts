@@ -88,8 +88,12 @@ const makeLinkstrCommands = (run: LinkstrRun) => ({
     ),
   sendBankOffer: (draft: BankOfferDraft) =>
     run(Effect.flatMap(BankOffers, (bankOffers) => bankOffers.send(draft))),
-  sendAppMessage: (draft: AppMessageDraft) =>
-    run(Effect.flatMap(AppMessages, (messages) => messages.send(draft))),
+  sendAppMessage: (draft: AppMessageDraft, onAccepted?: (id: WrapId) => void) =>
+    run(
+      Effect.flatMap(AppMessages, (messages) =>
+        messages.send(draft, onAccepted),
+      ),
+    ),
   retractReaction: (draft: RetractionDraft) =>
     run(Effect.flatMap(Reactions, (reactions) => reactions.retract(draft))),
   publishProfile: (metadata: ProfileMetadata) =>

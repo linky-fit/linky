@@ -11,6 +11,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -120,6 +121,7 @@ private class Call(val context: Context, val id: String, val name: String, val i
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   private val manager = context.getSystemService(NotificationManager::class.java)
   private val ringer = IncomingRinger(context)
+  private var ringback: ToneGenerator? = null
   private var controls: CallControlScope? = null
   private var audioPicker: AlertDialog? = null
   private var active = false
@@ -218,7 +220,11 @@ private class Call(val context: Context, val id: String, val name: String, val i
     Phone.emit("answer", id)
   }
 
-  fun silence() = ringer.stop()
+  fun silence() {
+    ringer.stop()
+    ringback?.release()
+    ringback = null
+  }
 
   fun chooseAudio(activity: Activity) {
     val control = controls ?: return
@@ -242,7 +248,12 @@ private class Call(val context: Context, val id: String, val name: String, val i
   }
 
   fun show(phase: String) {
-    if (phase != "incoming") silence()
+    if (!incoming && phase == "ringing") {
+      if (ringback == null) runCatching {
+        ringback = ToneGenerator(AudioManager.STREAM_VOICE_CALL, 60)
+        ringback?.startTone(ToneGenerator.TONE_SUP_RINGTONE)
+      }
+    } else if (phase != "incoming") silence()
     if (!ongoing && phase != "incoming" && phase != "microphone") {
       ongoing = true
       screen?.finish()
@@ -342,7 +353,7 @@ class IncomingCall : Activity() {
         }
         setOnClickListener {
           if (Phone.call === call && !call.ongoing) action.actionIntent.send()
-          finish()
+          if (action.actionIntent != call.answer) finish()
         }
       }, LinearLayout.LayoutParams(0, (60 * unit).toInt(), 1f).apply {
         setMargins(inset / 3, 0, inset / 3, 0)
@@ -371,10 +382,24 @@ class AnswerCall : Activity() {
   override fun onCreate(state: Bundle?) {
     super.onCreate(state)
     val call = Phone.call
-    if (call != null && call.id == intent.action && !call.ongoing) {
-      call.openForAnswer()
+    if (call == null || call.id != intent.action || call.ongoing) {
+      finish()
+      return
     }
-    finish()
+    val keyguard = getSystemService(KeyguardManager::class.java)
+    if (Build.VERSION.SDK_INT >= 26 && keyguard.isKeyguardLocked) {
+      keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+        override fun onDismissSucceeded() {
+          call.openForAnswer()
+          finish()
+        }
+        override fun onDismissCancelled() = finish()
+        override fun onDismissError() = finish()
+      })
+    } else {
+      call.openForAnswer()
+      finish()
+    }
   }
 }
 

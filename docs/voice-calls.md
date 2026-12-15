@@ -15,7 +15,9 @@ Save each other as contacts, open a direct conversation and tap the phone.
 The button requires the local experiment and a peer profile advertising
 this version. Older or unavailable profiles show no button.
 Only a saved, unblocked contact can ring. The first answering device wins.
-The microphone opens on Call or Answer. Invitations expire after 30 seconds.
+The microphone opens on Call or Answer. The caller hears a ringback tone once
+a receiving device confirms it is ringing. The tone stops on answer or when
+the call ends. Invitations expire after 30 seconds.
 Use the down arrow to minimize a call. The banner stays above the app
 while you navigate. Tap its microphone to mute or unmute, or the contact
 name to return to the full screen. The timer starts when the call connects. If a route breaks,
@@ -74,8 +76,11 @@ Both allocations live inside the same container. This setup publishes no
 relay range for external peers. For real phones on other networks use
 the public deployment below. Only for loopback testing, export the variables
 in `apps/linky/.env.development` and set `LINKY_NATIVE_SERVICES=local`
-during native prebuild. For physical phones on different networks check
-that both bundles use the public push service, not localhost.
+during native prebuild. For physical phones use a publicly reachable push service and TURN host.
+For a separate deployment, set both `EXPO_PUBLIC_PUSH_SERVER_URL` (HTTPS
+origin) and `EXPO_PUBLIC_TURN_HOST` (hostname only) when bundling each
+phone. The issuer and coturn must share the same secret. Loopback push
+URLs always select the local stack.
 
 ## Native ringing
 
@@ -87,7 +92,7 @@ configuration. The default local stack does not contain production push
 credentials. The iOS simulator lacks the system call screen and uses
 Linky’s in-app controls. Check CallKit on a physical iPhone.
 
-After publishing the invite, the caller posts a pairwise wake key, call id,
+Once one relay accepts the invite, the caller posts a pairwise wake key, call id,
 expiry and encrypted wrap id to the push service. It can correlate calls
 to the same device, network addresses, timing, caller-key digests and
 recipient registrations. It does not need the caller's name, address book,
@@ -105,7 +110,9 @@ on supported devices. There is no calling account to enable. Linky shows
 Answer and Decline in a heads-up notification while unlocked. Allow
 **Full-screen calls** in Settings → Experimental if that shortcut appears
 to let Linky show its call screen over the lock screen. Android can show
-a notification instead when full-screen access is restricted.
+a notification instead when full-screen access is restricted. Answer asks
+Android to dismiss the lock screen. A secure lock can require authentication.
+Do Not Disturb, silent mode and the system ring volume still apply.
 
 With calling enabled, Android caches thumbnails of avatars displayed in
 Linky. The incoming alert uses the caller's cached picture or an initial
@@ -178,14 +185,17 @@ microphone indicator clears after ending a locked call.
 
 4. Deny relaying to loopback, private, link-local, metadata and internal
    networks for both IP families with peer ACLs and egress rules. Keep
-   public relay-to-relay traffic working. Set allocation and bandwidth caps
+   public relay-to-relay traffic working. When both peers allocate on this host,
+   test a relay pair and explicitly allow the public relay address with
+   `allowed-peer-ip` if coturn rejects it. Set allocation and bandwidth caps
    (`user-quota`, `total-quota`, `bps-capacity`) to the host's budget. Alert
    on allocation failures, saturation, certificate expiry and bandwidth.
    A Nostr key is free to create. The signed challenge and rate limits do
    not establish a paid entitlement. Minimize IP and allocation log retention.
 5. Deploy the [push service](../apps/push/README.md) with the app origins
    allowed by CORS and its trusted proxy IPs configured. The app requests
-   credentials on each side, even with notifications off. Push learns that
+   credentials on Call and Answer, even with notifications off or if nobody
+   answers. Gathering network addresses still waits for acceptance. Push learns that
    identity and the time of the request. The credential request itself contains no call id, peer or SDP.
 
 At an assumed 50 kbit/s in each direction including overhead, one relayed

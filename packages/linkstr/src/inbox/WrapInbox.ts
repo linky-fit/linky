@@ -15,8 +15,8 @@ import type { Cause, Scope } from "effect";
 import type { Filter } from "nostr-tools";
 import type { BankOfferInboxEvent } from "../bankOffers/events";
 import type { ChatInboxEvent } from "../chat/events";
-import type { AllRelaysUnreachable } from "../domain/errors";
-import { NoReadRelaysConfigured } from "../domain/errors";
+import { RelayRejection } from "../domain/delivery";
+import { AllRelaysUnreachable, NoReadRelaysConfigured } from "../domain/errors";
 import { isUnixSeconds, UnixSeconds, WrapId } from "../domain/primitives";
 import type { RelayUrl } from "../domain/primitives";
 import { Inspector } from "../inspector/Inspector";
@@ -29,7 +29,6 @@ import { makeSealKeys } from "../internal/giftWrap";
 import { inspectPlainOperation } from "../internal/inspectPlainOperation";
 import { redactInspectorSecrets } from "../internal/redactInspectorSecrets";
 import type { InspectedPlainResult } from "../internal/inspectPlainOperation";
-import { fetchRawEvents } from "../internal/plainFetch";
 import { resubscribeForever } from "../internal/resubscribe";
 import { acquireStreamQueue } from "../internal/streamQueue";
 import { nowSeconds } from "../internal/time";
@@ -219,24 +218,39 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
             new Set([...inboxRelays, ...(options?.extraRelays ?? [])]),
           );
           if (relays.length === 0) return yield* new NoReadRelaysConfigured();
-          const { events: raws } = yield* fetchRawEvents(transport, relays, {
+          const filter = {
             ids: [wrapId],
             kinds: [GIFT_WRAP_KIND],
             "#p": [identity.pubkey],
             limit: 1,
-          });
-          const candidates = raws.filter((raw) => wrapIdOf(raw) === wrapId);
-          const decoded = candidates.map((raw) =>
-            decodeWrapEvent(raw, identity, sealKey),
-          );
-          const routed =
-            decoded.find(({ event }) => event._tag !== "WrapDropped") ??
-            decoded[0] ??
-            null;
-          return {
-            result: routed?.event ?? null,
-            eventIds: routed === null ? [] : [wrapId],
           };
+          const failures: RelayRejection[] = [];
+          let dropped: WrapDropped | null = null;
+          const fetchOne = (relay: RelayUrl) =>
+            Effect.gen(function* () {
+              const answer = yield* Effect.result(
+                transport.fetch(relay, filter),
+              );
+              if (Result.isFailure(answer)) {
+                failures.push(new RelayRejection(answer.failure));
+              } else {
+                for (const raw of answer.success) {
+                  if (wrapIdOf(raw) !== wrapId) continue;
+                  const { event } = decodeWrapEvent(raw, identity, sealKey);
+                  if (event._tag !== "WrapDropped") return event;
+                  dropped ??= event;
+                }
+              }
+              return yield* Effect.fail(null);
+            });
+          const result = yield* Effect.raceAll(relays.map(fetchOne)).pipe(
+            Effect.catch(() =>
+              failures.length === relays.length
+                ? Effect.fail(new AllRelaysUnreachable({ failures }))
+                : Effect.succeed(dropped),
+            ),
+          );
+          return { result, eventIds: result === null ? [] : [wrapId] };
         });
         const bounded =
           options?.timeout === undefined

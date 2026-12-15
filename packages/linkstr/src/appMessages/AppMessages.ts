@@ -1,6 +1,6 @@
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import type { WrapNotDelivered } from "../domain/errors";
-import type { ClientId, Pubkey } from "../domain/primitives";
+import type { ClientId, Pubkey, WrapId } from "../domain/primitives";
 import { freshClientId } from "../internal/operations";
 import { nowSeconds } from "../internal/time";
 import { makeWrapSendContext, sendToRecipient } from "../internal/wrapSend";
@@ -23,6 +23,7 @@ export class AppMessages extends Context.Service<AppMessages>()(
 
       const send = (
         draft: AppMessageDraft,
+        onAccepted?: (id: WrapId) => void,
       ): Effect.Effect<AppMessageReceipt, WrapNotDelivered> =>
         Effect.gen(function* () {
           const clientId = draft.clientId ?? (yield* freshClientId);
@@ -40,6 +41,7 @@ export class AppMessages extends Context.Service<AppMessages>()(
                 clientId,
               ),
               recipient: draft.to,
+              onAccepted,
               fallbackRelays:
                 appMessageFallback?.app === draft.app &&
                 appMessageFallback.peer === draft.to

@@ -7,6 +7,7 @@ import type {
   Pubkey,
   RelayUrl,
   UnixSeconds,
+  WrapId,
 } from "../domain/primitives";
 import { RumorId } from "../domain/primitives";
 import type { LinkstrIdentityService } from "../services/LinkstrIdentity";
@@ -54,6 +55,7 @@ export const deliverRumorToRecipient = (
     readonly relays?: readonly RelayUrl[];
     readonly pushMark?: boolean;
     readonly senderSecretKey?: NostrSecretKey;
+    readonly onAccepted?: ((id: WrapId) => void) | undefined;
   },
 ): Effect.Effect<WrapDelivery> =>
   Effect.gen(function* () {
@@ -65,10 +67,24 @@ export const deliverRumorToRecipient = (
         params.pushMark === true ? { pushMarker: true } : undefined,
       ),
     );
-    const results = yield* transport.publish(
-      params.relays ?? relayPolicy.writeRelays,
-      wrap,
-    );
+    const relays = params.relays ?? relayPolicy.writeRelays;
+    const { onAccepted } = params;
+    if (!onAccepted)
+      return toWrapDelivery(wrap.id, yield* transport.publish(relays, wrap));
+
+    let notified = false;
+    const publish = (relay: RelayUrl) =>
+      Effect.gen(function* () {
+        const replies = yield* transport.publish([relay], wrap);
+        if (!notified && replies.some((reply) => reply.accepted)) {
+          notified = true;
+          onAccepted(wrap.id);
+        }
+        return replies;
+      });
+    const results = (yield* Effect.forEach(relays, publish, {
+      concurrency: "unbounded",
+    })).flat();
     return toWrapDelivery(wrap.id, results);
   });
 

@@ -48,7 +48,7 @@ Each call runs exactly once, on the runtime that is current when the call is mad
 | `publishMuteList`, `fetchOwnMuteList`      | `MuteList.publishMuteList`, `MuteList.fetchOwnMuteList`                              |
 | `fetchWrapEvent`                           | `WrapInbox.fetchWrapEvent` (`{ wrapId, extraRelays? }`)                              |
 | `nostrConnectLogin`                        | `NostrConnect.login` (a `NostrConnectRequest`)                                       |
-| `sendAppMessage`                           | `AppMessages.send`                                                                   |
+| `sendAppMessage`                           | `AppMessages.send(draft, onAccepted?)`                                               |
 | `publishListings`                          | `Listings.publish`                                                                   |
 | `publishAppData`, `fetchAppData`           | `AppData.publish`, `AppData.fetch`                                                   |
 | `run`                                      | Any effect over the linkstr services, with the same guarantees                       |

@@ -44,6 +44,36 @@ private final class Voice: NSObject, CXProviderDelegate, PKPushRegistryDelegate 
   var started = false
   var muted = false
   var answered = false
+  var ringing = false
+  var audioActive = false
+  var ringback: AVAudioEngine?
+
+  func updateRingback() {
+    guard ringing && audioActive else {
+      ringback?.stop()
+      ringback = nil
+      return
+    }
+    guard ringback == nil,
+          let format = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1),
+          let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 64000),
+          let samples = buffer.floatChannelData?[0] else { return }
+    buffer.frameLength = buffer.frameCapacity
+    // One second of 425 Hz followed by three seconds of silence.
+    for i in 0..<64000 {
+      samples[i] = i < 16000 ? 0.1 * sin(2 * Float.pi * 425 * Float(i) / 16000) : 0
+    }
+    let engine = AVAudioEngine()
+    let player = AVAudioPlayerNode()
+    engine.attach(player)
+    engine.connect(player, to: engine.mainMixerNode, format: format)
+    player.scheduleBuffer(buffer, at: nil, options: .loops)
+    do {
+      try engine.start()
+      player.play()
+      ringback = engine
+    } catch { engine.stop() }
+  }
 
   func register() {
     provider.setDelegate(self, queue: .main)
@@ -143,6 +173,8 @@ private final class Voice: NSObject, CXProviderDelegate, PKPushRegistryDelegate 
       }
     }
     guard current == id else { return }
+    ringing = !incoming && phase == "ringing"
+    updateRingback()
     finishVerification()
     provider.reportCall(with: id, updated: update(name))
     if incoming && phase == "connecting" && !started {
@@ -162,6 +194,8 @@ private final class Voice: NSObject, CXProviderDelegate, PKPushRegistryDelegate 
   }
 
   func reset() {
+    ringing = false
+    updateRingback()
     finishVerification()
     pendingAnswer?.fail()
     pendingAnswer = nil
@@ -212,8 +246,16 @@ private final class Voice: NSObject, CXProviderDelegate, PKPushRegistryDelegate 
     action.fulfill()
   }
 
-  func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) { emit("activate") }
-  func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) { emit("deactivate") }
+  func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
+    audioActive = true
+    updateRingback()
+    emit("activate")
+  }
+  func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {
+    audioActive = false
+    updateRingback()
+    emit("deactivate")
+  }
 }
 
 // PushKit can launch the app before Expo connects its first scene.

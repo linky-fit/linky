@@ -9,6 +9,7 @@ import type {
   Pubkey,
   RelayUrl,
   UnixSeconds,
+  WrapId,
 } from "../domain/primitives";
 import { Inspector } from "../inspector/Inspector";
 import type { InspectorService } from "../inspector/Inspector";
@@ -156,6 +157,7 @@ export interface RecipientSendSpec<Receipt> {
   readonly clientId: ClientId;
   readonly sentAt: UnixSeconds;
   readonly pushMark?: boolean;
+  readonly onAccepted?: ((id: WrapId) => void) | undefined;
   readonly fallbackRelays?: readonly RelayUrl[] | undefined;
   /** Ephemeral author; defaults to the configured identity. */
   readonly senderSecretKey?: NostrSecretKey;
@@ -185,6 +187,7 @@ export const sendToRecipient = <Receipt>(
             fallback: spec.fallbackRelays,
           }).pipe(Effect.catch(() => Effect.succeed([])))
         : context.relayPolicy.writeRelays,
+      onAccepted: spec.onAccepted,
       pushMark: spec.pushMark ?? false,
       senderSecretKey: spec.senderSecretKey ?? context.identity.secretKey,
     });

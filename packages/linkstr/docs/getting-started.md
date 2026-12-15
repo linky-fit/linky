@@ -31,6 +31,8 @@ Both take `secretKey`, `readRelays` and `writeRelays` (arrays of `RelayUrl`) and
 
 **`runLinkstr(config, effect)`** is the one-shot Promise runner: it builds every service over the config, runs the effect, and closes the relay pool. Use it in scripts, service workers and tests. Two calls mean two pools. `writeRelays` defaults to `[]` for read-only consumers; `allowInsecureLocalhost: true` lets the default transport open loopback `ws://` relays.
 
+**`makeLinkstrRuntime(config)`** takes the same options as `runLinkstr`. Use `runtime.runPromise(effect)` for a related series of operations such as a call. They share the relay pool and peer discovery cache. Await the last send before `await runtime.dispose()`, which closes the connections and interrupts pending work.
+
 **`linkstrServices(config)`** is the same composition as a `Layer`, for a runtime that outlives one call (a long-running process, a React app). `writeRelays` and `transport` are required; the usual transport is `NostrTransportSimplePool`, or `makeNostrTransportSimplePool({ allowInsecureLocalhost: true })` for a local relay. Decorate the transport first when you want observability ([diagnostics.md](./diagnostics.md)):
 
 ```ts
