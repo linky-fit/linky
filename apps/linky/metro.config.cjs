@@ -5,6 +5,12 @@ const { getDefaultConfig } = require("expo/metro-config");
 const config = getDefaultConfig(__dirname);
 config.resolver.assetExts.push("wasm");
 
+// Expo's hot-reload client reads dotenv files through Metro even when the CLI skips them.
+if (process.env.EXPO_NO_DOTENV === "1")
+  config.resolver.blockList.push(
+    /[/\\]\.env(?:\.(?:local|development(?:\.local)?))?$/,
+  );
+
 // @evolu/web names its workers `new URL("Db.worker.js", import.meta.url)`, which Metro reads as a package.
 const evoluWorker = /^(Db|Shared)\.worker\.js$/;
 // Metro neither emits the wasm @evolu/sqlite-wasm locates by import.meta.url nor gives workers that URL.
