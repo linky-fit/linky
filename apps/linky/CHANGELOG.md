@@ -12,15 +12,21 @@ používá také v Google Play a musí se vejít do 500 znaků na jazyk.
 
 ## [Unreleased]
 
+## [26.12.3] - 2026-12-15
+
 ### en-US
 
-- Group conversations sit among your other conversations, ordered by their newest message, with an avatar the size of a contact's. Swipe a conversation right to pin it to the top on all your devices.
-- Rename a group for everyone from its participant list, and open any participant's own conversation from their message or the list. Everyone can now start a group from the top bar of the + page. Newly added contacts appear under New contacts.
+- Review Cashu payments from new mints, see which contacts trust them and choose which mint pays. Linky shares trusted mints with contacts by default. Turn it off in Mints.
+- Request Cashu before picking a default mint.
+- Anyone can start a group conversation from +, send photos, reply, react and see who read a message. Swipe right to pin it across devices.
+- Share links, photos and PDFs from other apps. On desktop, press ↑ to edit your last message or Esc to go back.
 
 ### cs-CZ
 
-- Skupinové konverzace jsou mezi ostatními konverzacemi podle nejnovější zprávy a mají avatar stejně velký jako kontakt. Přejetím konverzace doprava ji připnete nahoru na všech svých zařízeních.
-- Skupinu přejmenujete pro všechny v seznamu účastníků a ze zprávy nebo seznamu otevřete konverzaci s konkrétním účastníkem. Novou skupinu teď může založit každý z horní lišty stránky +. Právě přidaný kontakt je v sekci Nové kontakty.
+- Posuďte Cashu platby z nových mintů, uvidíte, kdo jim důvěřuje, a při placení vyberte mint. Sdílení důvěryhodných mintů s kontakty je zapnuté, vypnete ho v sekci Minty.
+- O Cashu požádáte i bez výchozího mintu.
+- Skupinovou konverzaci založí přes + každý. Posílejte fotky, odpovídejte, reagujte a sledujte přečtení. Přejetím doprava ji připnete na všech zařízeních.
+- Sdílejte odkazy, fotky a PDF z jiných aplikací. Na počítači ↑ upraví poslední zprávu, Esc vás vrátí zpět.
 
 ## [26.12.2] - 2026-12-13
 
