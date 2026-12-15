@@ -1,3 +1,4 @@
+import { MintRatings } from "./MintRatings";
 import { ToggleRow } from "../../settings/ToggleRow";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
@@ -132,6 +133,7 @@ function MintDetail({ mint }: { readonly mint: string }) {
         <Text variant="caption" color="$colorMuted">
           {mint}
         </Text>
+        <MintRatings mint={mint} />
         {isDefault ? null : (
           <>
             <Text color="$colorMuted">{t("mintTrustInfo")}</Text>

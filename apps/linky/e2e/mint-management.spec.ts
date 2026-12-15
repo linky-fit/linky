@@ -20,6 +20,7 @@ import {
 import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
+import { publishMintRating } from "./helpers/relay";
 import { expectRoute, openRoute } from "./helpers/routes";
 import { shown } from "./helpers/targets";
 import { topUp } from "./helpers/wallet";
@@ -267,11 +268,31 @@ test("an unknown token waits across reloads and moves only once without trusting
   await openRoute(page, "advanced/mints");
   await expect(shown(page.getByText("Choose a default mint"))).toBeVisible();
   await capture("no-default");
+  await publishMintRating(targetMintUrl, 4);
+  await publishMintRating("https://ratings.example/issuer", 3);
+  await shown(page.getByTestId("mint-explore")).click();
+  const input = shown(page.getByTestId("mint-url"));
+  await input.fill("ratings.ex");
+  await expect(shown(page.getByTestId("mint-discovery-row"))).toContainText(
+    "ratings.example/issuer",
+  );
+  await input.clear();
+  const issuer = shown(page.getByTestId("mint-discovery-row")).filter({
+    hasText: targetMintUrl,
+  });
+  await expect(issuer).toContainText("4.0 / 5");
+  await issuer.click();
+  await expect(input).toHaveValue(targetMintUrl);
+  await expect(shown(page.getByText(/Latest rating/))).toBeVisible();
+  await expect(shown(page.getByTestId("mint-add-submit"))).toBeVisible();
   await paste(await fundTargetToken(64));
   await expect(
     page.getByRole("dialog").getByText(targetMintUrl, { exact: true }),
   ).toBeVisible();
   await expect(page.getByTestId("mint-receive-once")).toHaveCount(0);
+  await expect(
+    page.getByRole("dialog").getByTestId("mint-stars"),
+  ).toContainText("4.0 / 5");
   await capture("unknown-issuer");
   await page.getByTestId("mint-later").click();
   await openRoute(page, "wallet");

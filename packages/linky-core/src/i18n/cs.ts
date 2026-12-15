@@ -572,6 +572,20 @@ export const cs = {
   mintOther: "Prostředky u nedůvěryhodných mintů",
   mintSuggestions: "Návrhy",
   mintWaitingPayments: "Platby čekající na schválení mintu",
+  mintAddExplore: "Přidat nebo prozkoumat minty",
+  mintExplore: "Prozkoumat minty",
+  mintSearch: "Hledat nebo vložit URL mintu",
+  mintRatingCount: "Nedávná hodnocení na Nostru · {count}",
+  mintRatingsStats: "5 hvězdiček · {five}   ·   1–2 hvězdičky · {low}",
+  mintLatestRating: "Poslední hodnocení {when}",
+  mintRatingsWarning:
+    "Veřejná hodnocení na Nostru lze ovlivnit. Jeden člověk může hodnotit z více klíčů.",
+  mintRatingsLoading: "Načítám hodnocení z Nostru…",
+  mintRatingsOffline: "Hodnocení nejsou dostupná",
+  mintRatingsRetry: "Zkusit znovu",
+  mintUnrated: "Na Nostru jsme nenašli žádné hodnocení hvězdičkami",
+  mintNoMatches:
+    "Žádný hodnocený mint nenalezen. Pro přidání zadejte celou URL mintu.",
   mintWaiting: "Tokeny ke kontrole",
   mintReview: "Zkontrolovat token",
   mintTrustInfo:

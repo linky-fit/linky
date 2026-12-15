@@ -582,6 +582,20 @@ export const de = {
   mintOther: "Guthaben bei nicht vertrauten Mints",
   mintSuggestions: "Vorschläge",
   mintWaitingPayments: "Zahlungen warten auf Mint-Freigabe",
+  mintAddExplore: "Mint hinzufügen oder entdecken",
+  mintExplore: "Mints entdecken",
+  mintSearch: "Suchen oder Mint-URL einfügen",
+  mintRatingCount: "Aktuelle Nostr-Bewertungen · {count}",
+  mintRatingsStats: "5 Sterne · {five}   ·   1–2 Sterne · {low}",
+  mintLatestRating: "Zuletzt bewertet {when}",
+  mintRatingsWarning:
+    "Öffentliche Nostr-Bewertungen sind manipulierbar. Eine Person kann mit mehreren Schlüsseln bewerten.",
+  mintRatingsLoading: "Nostr-Bewertungen werden geladen…",
+  mintRatingsOffline: "Bewertungen nicht verfügbar",
+  mintRatingsRetry: "Erneut versuchen",
+  mintUnrated: "Keine Sternebewertungen auf Nostr gefunden",
+  mintNoMatches:
+    "Keine bewerteten Mints gefunden. Gib die vollständige Mint-URL ein, um einen hinzuzufügen.",
   mintWaiting: "Token zur Prüfung",
   mintReview: "Token prüfen",
   mintTrustInfo:

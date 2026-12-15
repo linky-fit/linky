@@ -1,3 +1,4 @@
+import { MintRatings } from "./MintRatings";
 import { issuerUrl } from "@linky-fit/linky-core/state/wallet/mintTrust";
 import { useSetStatus } from "@linky-fit/linky-core/react/shell";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
@@ -42,12 +43,9 @@ export function MintNewScreen() {
   const setStatus = useSetStatus();
   const { replace } = useNavigate();
   const [mintUrl, setMintUrl] = useState("");
+  const cleaned = parseMintUrlInput(mintUrl);
   const add = useSingleFlight(async () => {
-    const cleaned = parseMintUrlInput(mintUrl);
-    if (!cleaned) {
-      setStatus(t("mintUrlInvalid"));
-      return;
-    }
+    if (!cleaned) return;
     if (isHiddenTestMint(cleaned, allowTestMints)) {
       setStatus(t("mintTestMintNotAllowed"));
       return;
@@ -62,21 +60,30 @@ export function MintNewScreen() {
           label={t("mintAddUrl")}
           value={mintUrl}
           onChangeText={setMintUrl}
-          placeholder="https://…"
+          placeholder={t("mintSearch")}
           disabled={add.busy}
           autoCapitalize="none"
           autoCorrect={false}
           spellCheck={false}
         />
-        <Text color="$colorMuted">{t("mintTrustInfo")}</Text>
-        <Button
-          testID="mint-add-submit"
-          loading={add.busy}
-          onPress={() => void add.run()}
-          disabled={!mintUrl.trim() || walletOpRunning || add.busy}
-        >
-          {t("mintTrust")}
-        </Button>
+        <MintRatings query={mintUrl} preview={cleaned} onChoose={setMintUrl} />
+        {cleaned ? (
+          <>
+            <Stack gap="$sm">
+              <Text variant="label">{cleaned}</Text>
+              <MintRatings mint={cleaned} />
+            </Stack>
+            <Text color="$colorMuted">{t("mintTrustInfo")}</Text>
+            <Button
+              testID="mint-add-submit"
+              loading={add.busy}
+              onPress={() => void add.run()}
+              disabled={walletOpRunning || add.busy}
+            >
+              {t("mintTrust")}
+            </Button>
+          </>
+        ) : null}
       </Stack>
     </AppScreen>
   );

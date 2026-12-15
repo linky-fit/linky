@@ -18,11 +18,15 @@ const NOSTR_KIND_EXPLANATIONS: Record<number, string> = {
   10050:
     "NIP-17 DM inbox relay list: tells other clients where to deliver gift-wrapped DMs for this user.",
   30315: "NIP-38 user status.",
+  38000:
+    "NIP-87 mint recommendation. A public review may include a star rating.",
   34133:
     "Linky listings: the author's cash intent and goods or services, encrypted so that only the contacts with a key slot in the event can read it.",
 };
 
 const TAG_DESCRIPTIONS: Record<string, string> = {
+  "mintRecommendations.fetch":
+    "Linky requested recent public Cashu mint reviews from the configured read relays. It matches issuers locally and counts one rating per signing key and mint.",
   "voice.call":
     "Voice call settings, availability updates, call states, signaling and wake or relay service failures. The call id links the steps without recording media, network addresses or credentials.",
   "groupConversations.started":

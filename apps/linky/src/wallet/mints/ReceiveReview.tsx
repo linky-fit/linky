@@ -1,3 +1,4 @@
+import { MintRatings } from "./MintRatings";
 import { RegistryContext } from "@linky-fit/linkstr-react";
 import type { AutoswapEstimate, ReceiveReceipt } from "@linky-fit/linkshu";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
@@ -160,6 +161,7 @@ export function ReceiveReview({
             {item.unsaved ? (
               <Notice tone="danger" title={t("mintTokenUnsaved")} />
             ) : null}
+            {!known ? <MintRatings mint={token.mint} compact /> : null}
             {!known ? <Text>{t("mintTrustInfo")}</Text> : null}
             <Text color="$colorMuted">{t("mintWaitRisk")}</Text>
             <Button

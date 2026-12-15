@@ -110,3 +110,4 @@ export {
   installSchnorrBackend,
   type SchnorrBackend,
 } from "./internal/secp256k1";
+export * from "./mintRecommendations";
