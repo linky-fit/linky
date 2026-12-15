@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, ManagedRuntime } from "effect";
 import type { Layer } from "effect";
 import { linkstrServices } from "./composition";
 import type { LinkstrServices, LinkstrServicesConfig } from "./composition";
@@ -25,6 +25,37 @@ export interface LinkstrHeadlessConfig {
   readonly transport?: Layer.Layer<NostrTransport> | undefined;
 }
 
+const headlessLayer = (config: LinkstrHeadlessConfig) =>
+  linkstrServices({
+    secretKey: config.secretKey,
+    outboxStore: config.outboxStore,
+    inboxCursorStore: config.inboxCursorStore,
+    handledWrapStore: config.handledWrapStore,
+    dmRelays: config.dmRelays,
+    appMessageFallback: config.appMessageFallback,
+    readRelays: config.readRelays,
+    writeRelays: config.writeRelays ?? [],
+    transport:
+      config.transport ??
+      makeNostrTransportSimplePool({
+        allowInsecureLocalhost: config.allowInsecureLocalhost,
+        auth: config.dmRelays
+          ? {
+              secretKey: config.secretKey,
+              relays: [
+                ...config.readRelays,
+                ...(config.writeRelays ?? []),
+                ...config.dmRelays,
+              ],
+            }
+          : undefined,
+      }),
+  });
+
+/** Share relay connections and peer discovery across operations. Dispose after the last send. */
+export const makeLinkstrRuntime = (config: LinkstrHeadlessConfig) =>
+  ManagedRuntime.make(headlessLayer(config));
+
 /**
  * Promise-facing one-shot runner for non-React environments (the service
  * worker): builds the services fresh, runs the effect, and tears everything
@@ -34,33 +65,4 @@ export const runLinkstr = <A, E>(
   config: LinkstrHeadlessConfig,
   effect: Effect.Effect<A, E, LinkstrServices>,
 ): Promise<A> =>
-  Effect.runPromise(
-    Effect.provide(
-      effect,
-      linkstrServices({
-        secretKey: config.secretKey,
-        outboxStore: config.outboxStore,
-        inboxCursorStore: config.inboxCursorStore,
-        handledWrapStore: config.handledWrapStore,
-        dmRelays: config.dmRelays,
-        appMessageFallback: config.appMessageFallback,
-        readRelays: config.readRelays,
-        writeRelays: config.writeRelays ?? [],
-        transport:
-          config.transport ??
-          makeNostrTransportSimplePool({
-            allowInsecureLocalhost: config.allowInsecureLocalhost,
-            auth: config.dmRelays
-              ? {
-                  secretKey: config.secretKey,
-                  relays: [
-                    ...config.readRelays,
-                    ...(config.writeRelays ?? []),
-                    ...config.dmRelays,
-                  ],
-                }
-              : undefined,
-          }),
-      }),
-    ),
-  );
+  Effect.runPromise(Effect.provide(effect, headlessLayer(config)));

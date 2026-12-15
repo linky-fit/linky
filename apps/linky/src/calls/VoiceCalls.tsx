@@ -145,9 +145,10 @@ function CallDialog({
   const avatar =
     contactPictureUrl(encodeNpub(view.peer), pictures) ?? undefined;
   const [minimized, minimize] = useState(false);
+  const ringing = incoming || view.phase === "ringing";
   useEffect(() => {
-    if (incoming) return ring();
-  }, [incoming]);
+    if (ringing) return ring();
+  }, [ringing]);
   if (minimized)
     return (
       <Row

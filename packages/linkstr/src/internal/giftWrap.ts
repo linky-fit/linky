@@ -1,9 +1,13 @@
 import { Effect, Result, Schema } from "effect";
-import { finalizeEvent, generateSecretKey, getEventHash } from "nostr-tools";
+import { generateSecretKey, getEventHash } from "nostr-tools";
 import { decrypt, encrypt } from "nostr-tools/nip44";
 import type { NostrSecretKey, Pubkey } from "../domain/primitives";
 import { Rumor, SignedSealEvent, SignedWrapEvent } from "./nostrEvent";
-import { nip44ConversationKey, verifyNostrEvent } from "./secp256k1";
+import {
+  nip44ConversationKey,
+  signNostrEvent,
+  verifyNostrEvent,
+} from "./secp256k1";
 import { nowSeconds } from "./time";
 
 export type UnwrapFailure =
@@ -37,7 +41,7 @@ const createSeal = (
   senderSecretKey: NostrSecretKey,
   recipient: Pubkey,
 ) =>
-  finalizeEvent(
+  signNostrEvent(
     {
       kind: 13,
       content: encrypt(
@@ -66,7 +70,7 @@ export const wrapRumorFor = (
         ]
       : [["p", recipient]];
   return decodeWrap(
-    finalizeEvent(
+    signNostrEvent(
       {
         kind: 1059,
         content: encrypt(

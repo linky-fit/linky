@@ -4,7 +4,7 @@ import {
   AppMessages,
   identityFromNsec,
   RelayUrl,
-  runLinkstr,
+  makeLinkstrRuntime,
   UnixSeconds,
   voiceSignals,
   WrapId,
@@ -42,90 +42,112 @@ export async function receiveWake(id: string, wrapId: string) {
     dmRelays: context.dmRelays?.filter(Schema.is(RelayUrl)),
     allowInsecureLocalhost: appConfig.nostrRelays.allowInsecureLocalhostRelays,
   };
-  const event = await runLinkstr(
-    options,
-    Effect.flatMap(WrapInbox, (inbox) =>
-      inbox.fetchWrapEvent(wrapId, { timeout: "8 seconds" }),
-    ),
-  );
-  if (
-    event?._tag !== "AppMessageReceived" ||
-    context.blockedPubkeys.includes(event.from)
-  )
-    return;
-  const name = context.contactNames[event.from];
-  const signal = voiceSignals.decode(event);
-  if (
-    !name ||
-    Option.isNone(signal) ||
-    signal.value.type !== "invite" ||
-    signal.value.callId !== id
-  )
-    return;
-
-  let close: () => void = () => {};
-  const closed = new Promise<void>((resolve) => {
-    close = resolve;
-  });
+  const runtime = makeLinkstrRuntime(options);
+  const sending = new Set<Promise<boolean>>();
   let active = false;
-  const calls = createVoiceCalls({
-    open: (connected, failed, interrupted) =>
-      openVoiceMedia(
-        readVoiceMode(deviceKv),
-        nsec,
-        connected,
-        failed,
-        interrupted,
+  try {
+    const event = await runtime.runPromise(
+      Effect.flatMap(WrapInbox, (inbox) =>
+        inbox.fetchWrapEvent(wrapId, { timeout: "8 seconds" }),
       ),
-    changed(view) {
-      active = !!view;
-      showSystemCall(view ? { view, calls } : null, name, true);
-      if (!view) close();
-    },
-    ended: () => {},
-    missed() {
-      const lang = isLang(context.language) ? context.language : "en";
-      void Notifications.scheduleNotificationAsync({
-        content: { title: name, body: translations[lang].callMissed },
-        trigger: null,
-      }).catch(() => undefined);
-    },
-    send: (peer, reply) =>
-      runLinkstr(
-        options,
-        Effect.flatMap(AppMessages, (messages) =>
-          messages.send(voiceSignals.draft(peer, reply)),
+    );
+    if (
+      event?._tag !== "AppMessageReceived" ||
+      context.blockedPubkeys.includes(event.from)
+    )
+      return;
+    const name = context.contactNames[event.from];
+    const signal = voiceSignals.decode(event);
+    if (
+      !name ||
+      Option.isNone(signal) ||
+      signal.value.type !== "invite" ||
+      signal.value.callId !== id
+    )
+      return;
+
+    let close: () => void = () => {};
+    const closed = new Promise<void>((resolve) => {
+      close = resolve;
+    });
+    const calls = createVoiceCalls({
+      open: (connected, failed, interrupted) =>
+        openVoiceMedia(
+          readVoiceMode(deviceKv),
+          nsec,
+          connected,
+          failed,
+          interrupted,
         ),
-      ).then(
-        () => true,
-        () => false,
-      ),
-  });
-  if (hasForegroundCall()) return;
-  calls.receive(event.from, signal.value);
-  if (!active) return;
-  // No UI inbox cursor is advanced by this one call's temporary subscription.
-  void runLinkstr(
-    options,
-    Effect.scoped(
-      Effect.gen(function* () {
-        const inbox = yield* WrapInbox;
-        const feed = yield* inbox.open({
-          since: UnixSeconds.make(nowSeconds() - 3 * 86400),
-        });
-        yield* Stream.runForEach(feed.events, ({ event: next, ackForNow }) => {
-          if (next._tag === "AppMessageReceived" && next.from === event.from) {
-            const decoded = voiceSignals.decode(next);
-            if (
-              Option.isSome(decoded) &&
-              decoded.value.callId === id &&
-              decoded.value.type !== "invite"
-            )
-              calls.receive(next.from, decoded.value);
-          }
-          return ackForNow;
-        });
-      }),
-    ).pipe(Effect.raceFirst(Effect.promise(() => closed))),
-  ).catch(() => calls.end());
+      changed(view) {
+        active = !!view;
+        showSystemCall(view ? { view, calls } : null, name, true);
+        if (!view) close();
+      },
+      ended: () => {},
+      missed() {
+        const lang = isLang(context.language) ? context.language : "en";
+        void Notifications.scheduleNotificationAsync({
+          content: { title: name, body: translations[lang].callMissed },
+          trigger: null,
+        }).catch(() => undefined);
+      },
+      send: (peer, reply) => {
+        const sent = runtime
+          .runPromise(
+            Effect.flatMap(AppMessages, (messages) =>
+              messages.send(voiceSignals.draft(peer, reply)),
+            ),
+          )
+          .then(
+            () => true,
+            () => false,
+          );
+        sending.add(sent);
+        void sent.then(() => sending.delete(sent));
+        return sent;
+      },
+    });
+    if (hasForegroundCall()) return;
+    calls.receive(event.from, signal.value);
+    if (!active) return;
+    // No UI inbox cursor is advanced by this one call's temporary subscription.
+    void runtime
+      .runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const inbox = yield* WrapInbox;
+            const feed = yield* inbox.open({
+              since: UnixSeconds.make(nowSeconds() - 3 * 86400),
+            });
+            yield* Stream.runForEach(
+              feed.events,
+              ({ event: next, ackForNow }) => {
+                if (
+                  next._tag === "AppMessageReceived" &&
+                  next.from === event.from
+                ) {
+                  const decoded = voiceSignals.decode(next);
+                  if (
+                    Option.isSome(decoded) &&
+                    decoded.value.callId === id &&
+                    decoded.value.type !== "invite"
+                  )
+                    calls.receive(next.from, decoded.value);
+                }
+                return ackForNow;
+              },
+            );
+          }),
+        ).pipe(Effect.raceFirst(Effect.promise(() => closed))),
+      )
+      .catch(() => calls.end())
+      .finally(async () => {
+        // Decline and hangup are sent just before the call closes.
+        await Promise.all(sending);
+        await runtime.dispose();
+      });
+  } finally {
+    if (!active) await runtime.dispose();
+  }
 }

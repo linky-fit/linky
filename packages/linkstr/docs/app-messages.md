@@ -51,7 +51,7 @@ const onInbox = (event: WrapInboxEvent): void => {
 };
 ```
 
-`send` resolves with an `AppMessageReceipt` once a relay accepted the wrap and fails with `WrapNotDelivered` when none did. For a message that must survive going offline, enqueue `{ _tag: "appMessage", draft }` on the [outbox](./outbox.md) instead; every retry publishes the same rumor id. Pass your own `clientId` to `draft` to recognise the same message sent twice.
+`send(draft, onAccepted?)` calls the optional callback once with the wrap id as soon as the first relay accepts it. Use this to wake a phone while other relays are still responding. Keep the callback synchronous and nonthrowing. The send continues to all targets and resolves with the complete `AppMessageReceipt`, or fails with `WrapNotDelivered` when none accepted. For a message that must survive going offline, enqueue `{ _tag: "appMessage", draft }` on the [outbox](./outbox.md) instead; every retry publishes the same rumor id. Pass your own `clientId` to `draft` to recognise the same message sent twice.
 
 Some services listen on your write relays without publishing a DM inbox. To reach one with `dmRelays` enabled, set `appMessageFallback` to `{ app: shop.app, peer: servicePubkey }` in the runtime config. Use a trusted key from your configuration. This NIP-17 compatibility exception applies only to that namespace and key, and only after discovery finds no usable inbox. It never authorizes chat messages to the service.
 

@@ -12,6 +12,7 @@ const phone = vi.hoisted(() => ({
   end: vi.fn(async () => {}),
   open: vi.fn(),
   fetch: vi.fn(),
+  dispose: vi.fn(),
   context: vi.fn(),
   read: vi.fn(),
   notify: () => {},
@@ -52,7 +53,10 @@ vi.mock("../push/notificationContextFile.native", () => ({
 }));
 vi.mock("@linky-fit/linkstr", async (original) => ({
   ...(await original<typeof import("@linky-fit/linkstr")>()),
-  runLinkstr: phone.fetch,
+  makeLinkstrRuntime: () => ({
+    runPromise: phone.fetch,
+    dispose: phone.dispose,
+  }),
 }));
 
 const { listenToCalls, showSystemCall, wakeCall } =
@@ -105,6 +109,7 @@ describe("native calls before the app mounts", () => {
     phone.fetch.mockResolvedValueOnce(invitation(crypto.randomUUID()));
     await wakeCall(id, wrapId);
     expect(phone.end).toHaveBeenCalledWith(id);
+    expect(phone.dispose).toHaveBeenCalledTimes(2);
     expect(phone.show).not.toHaveBeenCalled();
     expect(phone.open).not.toHaveBeenCalled();
   });

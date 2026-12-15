@@ -22,6 +22,10 @@ const peerFromInput = (raw: string) => parsePubkey(raw.trim()); // Pubkey | null
 
 The codecs validate cryptographic keys, not just their length: `parsePubkey`, `decodeNpub`, `Pubkey.make` and `Schema.is(Pubkey)` all reject a 64-hex string that is not a point on the curve, and `NostrSecretKey` requires bytes a public key can be derived from. If you keep pubkeys as plain strings in storage, revalidate them with `Schema.is(Pubkey)` before building a draft, so a corrupt value fails at the boundary rather than inside a send or an unwrap.
 
+## Native signatures
+
+On devices where JavaScript signing is slow, install a trusted local BIP-340 implementation with `installSchnorrBackend(backend)` once at startup. The first backend handles gift wraps and plain events. Only install code you trust with the secret key. Keep it on device and never log it. Event ids, signatures and x-only public keys use hex. Linkstr hashes the event before verification and verifies locally generated signatures. Without a backend or if the native library throws, it uses nostr-tools.
+
 ## `LinkstrIdentity`
 
 The service every signing and unwrapping path reads: `{ pubkey, secretKey }`. Build it with `LinkstrIdentity.fromSecretKey(secretKey)`; `linkstrServices`, `runLinkstr` and the React runtime do this for you from `config.secretKey`.

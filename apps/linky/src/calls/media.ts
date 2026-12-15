@@ -90,6 +90,13 @@ async function configuration(
 async function describeLocal(pc: Connection, config: RTCConfiguration) {
   const relayOnly = config.iceTransportPolicy === "relay";
   const hasTurn = config.iceServers?.some((server) => server.username);
+  // Android can deliver candidates before setLocalDescription resolves with an older SDP.
+  let sdp = "";
+  const collect = () => {
+    const local = pc.localDescription?.sdp;
+    if (local && local.length > sdp.length) sdp = local;
+  };
+  pc.onicecandidate = collect;
   await pc.setLocalDescription();
   await new Promise<void>((resolve) => {
     let grace: ReturnType<typeof setTimeout> | undefined;
@@ -102,23 +109,19 @@ async function describeLocal(pc: Connection, config: RTCConfiguration) {
     };
     const timeout = setTimeout(done, relayOnly ? 7500 : 4000);
     const check = () => {
-      // Android can report complete before the first candidate reaches JS.
-      const sdp = pc.localDescription?.sdp;
-      const relay = sdp?.includes(" typ relay");
-      if (
-        pc.iceGatheringState === "complete" &&
-        (Platform.OS !== "android" ||
-          relay ||
-          (!hasTurn && sdp?.includes(" typ srflx")))
-      )
-        done();
-      else if (!grace && relay) grace = setTimeout(done, 600);
+      collect();
+      const complete = pc.iceGatheringState === "complete";
+      const ready =
+        sdp.includes(" typ relay") || (!hasTurn && sdp.includes(" typ srflx"));
+      if (complete && (Platform.OS !== "android" || ready)) done();
+      else if (!grace && ready) grace = setTimeout(done, 150);
+      else if (!grace && complete && !relayOnly && sdp.includes("a=candidate:"))
+        grace = setTimeout(done, 350);
     };
     pc.onicegatheringstatechange = check;
     pc.onicecandidate = check;
     check();
   });
-  const sdp = pc.localDescription?.sdp;
   if (!sdp) throw new Error("No voice description");
   const count = (type: string) =>
     sdp
@@ -156,6 +159,8 @@ export async function openVoiceMedia(
   const track = stream.getAudioTracks()[0];
   if (!track) throw new Error("No microphone");
   track.onended = failed;
+  // Overlap the two credential requests with signaling. ICE still starts only after acceptance.
+  const initial = configuration(mode, custom, nsec).catch(() => null);
   let pc: Connection | undefined;
   let closed = false;
   let disconnected: ReturnType<typeof setTimeout> | undefined;
@@ -172,7 +177,9 @@ export async function openVoiceMedia(
     const attempt = ++generation;
     closeConnection();
     const routing = relayOnly && mode === "automatic" ? "private" : mode;
-    const config = await configuration(routing, custom, nsec);
+    const config =
+      (attempt === 1 && routing === mode ? await initial : null) ??
+      (await configuration(routing, custom, nsec));
     if (closed || generation !== attempt) throw new Error("Call ended");
     const connection = createConnection(config);
     pc = connection;

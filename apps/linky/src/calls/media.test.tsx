@@ -1,9 +1,11 @@
 import { expect, it, vi } from "vitest";
+import { proveOwnership, postJson } from "../push/pushServer";
 import { openVoiceMedia, setSessionTurn } from "./media";
 
 const pc: {
   localDescription: { sdp: string };
   onicecandidate: (() => void) | null;
+  setLocalDescription: ReturnType<typeof vi.fn>;
 } = vi.hoisted(() => ({
   iceGatheringState: "complete",
   localDescription: { sdp: "v=0" },
@@ -14,8 +16,17 @@ const pc: {
   close: vi.fn(),
 }));
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
-vi.mock("../platform/config", () => ({}));
-vi.mock("../push/pushServer", () => ({}));
+vi.mock("../platform/config", () => ({
+  pushServerUrl: "https://push.test",
+  turnHost: "turn.test",
+  localTurn: false,
+}));
+vi.mock("../push/pushServer", () => ({
+  proveOwnership: vi.fn(async () => ({ proof: { pubkey: "test" } })),
+  postJson: vi.fn(async () =>
+    Response.json({ username: "test", credential: "test" }),
+  ),
+}));
 vi.mock("./rtc", () => ({
   createConnection: () => pc,
   microphone: () => ({ getAudioTracks: () => [{}] }),
@@ -51,7 +62,8 @@ it.each(["late relay", "no relay"])(
         pc.onicecandidate?.();
         expect(await answer).toContain("typ relay");
       } else {
-        await vi.advanceTimersByTimeAsync(4000);
+        await vi.advanceTimersByTimeAsync(500);
+        expect(pc.onicecandidate).toBeNull();
         expect(await answer).toContain("typ host");
       }
       expect(pc.onicecandidate).toBeNull();
@@ -62,3 +74,38 @@ it.each(["late relay", "no relay"])(
     }
   },
 );
+
+it("retains a private relay candidate delivered before the Android description resolves", async () => {
+  const gathered = "v=0\na=candidate:1 typ relay";
+  pc.setLocalDescription.mockImplementationOnce(() => {
+    pc.localDescription.sdp = gathered;
+    pc.onicecandidate?.();
+    pc.localDescription.sdp = "v=0";
+  });
+  setSessionTurn({
+    urls: "turn:localhost",
+    username: "test",
+    credential: "test",
+  });
+  const media = await openVoiceMedia("private", "", vi.fn(), vi.fn(), vi.fn());
+  try {
+    expect(await media.offer()).toBe(gathered);
+  } finally {
+    media.close();
+    setSessionTurn(null);
+  }
+});
+
+it("prepares TURN credentials during signaling and refreshes them on retry", async () => {
+  pc.localDescription.sdp = "v=0\na=candidate:1 typ relay";
+  const media = await openVoiceMedia("private", "", vi.fn(), vi.fn(), vi.fn());
+  try {
+    expect(proveOwnership).toHaveBeenCalledOnce();
+    await media.offer();
+    expect(postJson).toHaveBeenCalledOnce();
+    await media.offer(true);
+    expect(postJson).toHaveBeenCalledTimes(2);
+  } finally {
+    media.close();
+  }
+});

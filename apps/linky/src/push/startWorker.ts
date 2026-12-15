@@ -1,3 +1,5 @@
+// Install the web error listeners before boot. Phones load their guard with the UI.
+import "../platform/bootGuard";
 import { isLogoutPending } from "../platform/logoutWipe.web";
 import { holdUpdatesForWalletWorkInEveryTab } from "../platform/pwaUpdate.web";
 import { startServiceWorker } from "../platform/startServiceWorker.web";

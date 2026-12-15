@@ -2,12 +2,13 @@ import { extract as hkdfExtract } from "@noble/hashes/hkdf.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import {
+  finalizeEvent,
   getEventHash,
   getPublicKey as nobleGetPublicKey,
   verifiedSymbol,
   verifyEvent as nobleVerifyEvent,
 } from "nostr-tools";
-import type { Event as NostrToolsEvent } from "nostr-tools";
+import type { Event as NostrToolsEvent, EventTemplate } from "nostr-tools";
 import { getConversationKey as nobleGetConversationKey } from "nostr-tools/nip44";
 
 const NIP44_V2_SALT = utf8ToBytes("nip44-v2");
@@ -96,6 +97,49 @@ export const nip44ConversationKey = (
   return nobleGetConversationKey(secretKey, pubkeyHex);
 };
 
+export interface SchnorrBackend {
+  verify(signature: string, id: string, pubkey: string): boolean;
+  sign(id: string, secretKey: Uint8Array): string;
+}
+
+let native: SchnorrBackend | undefined;
+
+/** Install a trusted local BIP-340 implementation at startup, before opening relays. */
+export function installSchnorrBackend(backend: SchnorrBackend) {
+  native ??= backend;
+}
+
+export function signNostrEvent(
+  template: EventTemplate,
+  secretKey: Uint8Array,
+): NostrToolsEvent {
+  if (native) {
+    const event = { ...template, pubkey: secp256k1PublicKey(secretKey) };
+    const id = getEventHash(event);
+    try {
+      const sig = native.sign(id, secretKey);
+      if (native.verify(sig, id, event.pubkey)) return { ...event, id, sig };
+    } catch {
+      // A missing native library must not disable signing on this device.
+    }
+  }
+  return finalizeEvent(template, secretKey);
+}
+
+function verifySignature(event: NostrToolsEvent) {
+  if (!native) return nobleVerifyEvent(event);
+  try {
+    return (
+      /^[a-f0-9]{128}$/i.test(event.sig) &&
+      /^[a-f0-9]{64}$/.test(event.pubkey) &&
+      getEventHash(event) === event.id &&
+      native.verify(event.sig, event.id, event.pubkey) === true
+    );
+  } catch {
+    return nobleVerifyEvent(event);
+  }
+}
+
 const MAX_VERIFIED_EVENTS = 10_000;
 // Maps verified event.id -> `${pubkey}:${sig}` so cross-relay duplicates and
 // post-resume replays skip repeated BIP-340 Schnorr checks (~100 ms on Hermes).
@@ -114,7 +158,7 @@ const hasVerifiedFlag = (
  */
 export const verifyNostrEvent = (
   event: NostrToolsEvent,
-  verify: (event: NostrToolsEvent) => boolean = nobleVerifyEvent,
+  verify: (event: NostrToolsEvent) => boolean = verifySignature,
 ): boolean => {
   if (hasVerifiedFlag(event) && event[verifiedSymbol] === true) return true;
   const sigKey = `${event.pubkey}:${event.sig}`;

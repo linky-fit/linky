@@ -142,7 +142,7 @@ const decodePushed = (wrapId: WrapId) =>
   );
 ```
 
-- `fetchWrapEvent(wrapId, options?)` fetches `ids: [wrapId]` from the same inbox and read relays plus `options.extraRelays`, authenticates and routes the wrap exactly like the subscription, and returns the `WrapInboxEvent` or `null` when nothing matched. It carries no `delivery` phase.
+- `fetchWrapEvent(wrapId, options?)` fetches `ids: [wrapId]` from the same inbox and read relays plus `options.extraRelays`, authenticates and routes the wrap exactly like the subscription, and returns the `WrapInboxEvent` or `null` when nothing matched. It returns as soon as one relay supplies a valid, routable wrap. Empty replies and invalid copies leave the other reads running. It carries no `delivery` phase.
 - The package never reads relay hints from a push payload; pass only relays you trust as `extraRelays`, or none.
 - `timeout` bounds the whole fan-out and resolves `null` instead of failing; pass one when the caller has its own deadline, as a push event does.
 - Fails with `AllRelaysUnreachable` or `NoReadRelaysConfigured`. On `null` or a failure, show a generic notification; the running app receives the real fact through its inbox once it opens.
