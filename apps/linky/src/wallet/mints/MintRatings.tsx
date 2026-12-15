@@ -1,3 +1,6 @@
+import { MintIdentity } from "./MintParts";
+import { getMintInfoName } from "@linky-fit/linky-core/lib/mintInfoHelpers";
+import { useMintInfoByUrl } from "@linky-fit/linky-core/react/wallet/useMintInfo";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useMintDiscovery } from "@linky-fit/linky-core/react/wallet/useMintDiscovery";
 import type {
@@ -142,12 +145,16 @@ export function MintDiscovery({
   const { t } = useTranslation();
   const { ranked, loading, offline, retry } = useMintDiscovery();
   const [limit, setLimit] = useState(initialLimit);
+  const info = useMintInfoByUrl();
   const filter = query.trim().toLowerCase();
   const matches = ranked.filter(
     (r) =>
       (!contactsOnly || r.contacts.length) &&
       !exclude.includes(r.mint) &&
-      r.mint.toLowerCase().includes(filter),
+      (r.mint.toLowerCase().includes(filter) ||
+        getMintInfoName(info.get(r.mint)?.infoJson)
+          ?.toLowerCase()
+          .includes(filter)),
   );
   if (
     (preview && (!matches.length || matches.some((r) => r.mint === preview))) ||
@@ -159,9 +166,7 @@ export function MintDiscovery({
     <ListRow
       key={row.mint}
       testID="mint-discovery-row"
-      title={row.mint.replace(/^https:\/\//, "")}
-      wrapTitle
-      icon="Bean"
+      title={<MintIdentity mint={row.mint} />}
       chevron
       description={<MintSignals row={row} />}
       onPress={() => onChoose(row.mint)}

@@ -31,6 +31,7 @@ import {
   localMintDiscoveryAtom,
 } from "../../state/wallet/mintRatings";
 import { reportAppLog } from "../../inspector/appLog";
+import { useMintSharing } from "../wallet/useMintTrust";
 import { usePublishWhenChanged } from "./usePublishWhenChanged";
 import {
   useAccountHydrated,
@@ -268,7 +269,7 @@ export const useListingsPublisher = (
   const loadedCash = useLoadedSetting("cashIntent");
   const proxyPaymentCurrencies = useDocumentProxyPaymentCurrencies();
   const peerDocuments = useAtomValue(peerListingsAtom);
-  const share = useLoadedSetting("shareTrustedMints");
+  const { sharing: share } = useMintSharing();
   const trusted = useAtomValue(trustedMintsAtom);
   const trustRead = useAtomValue(mintTrustLoadedAtom);
   const local = useAtomValue(localMintDiscoveryAtom);

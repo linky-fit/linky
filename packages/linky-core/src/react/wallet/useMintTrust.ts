@@ -38,7 +38,7 @@ export function useMintSharing() {
     return result;
   };
   return {
-    sharing: share === undefined ? undefined : share === true,
+    sharing: share === null ? true : share,
     setSharing,
   };
 }

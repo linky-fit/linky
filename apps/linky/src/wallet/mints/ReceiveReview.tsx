@@ -33,7 +33,7 @@ import { useContext, useState } from "react";
 import { useCopyText } from "../../contacts/clipboard";
 import { useWalletCommands } from "../useWalletCommands";
 import { useSingleFlight } from "../useSingleFlight";
-import { MintRow } from "./MintParts";
+import { MintIdentity, MintRow } from "./MintParts";
 
 export function ReceiveReview({
   item,
@@ -193,7 +193,7 @@ export function ReceiveReview({
             unit={token.unit}
           />
           {sender ? <Text color="$colorMuted">{sender}</Text> : null}
-          <Text variant="label">{token.mint}</Text>
+          <MintIdentity mint={token.mint} />
         </Stack>
         {item.unsaved && !receipt ? (
           <Notice tone="danger" title={t("mintTokenUnsaved")} />
