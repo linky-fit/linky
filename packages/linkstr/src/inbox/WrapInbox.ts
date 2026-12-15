@@ -91,6 +91,8 @@ export interface DeliveredInboxEvent {
 export interface WrapInboxOptions {
   /** Backfill start when the `InboxCursorStore` holds no cursor yet. */
   readonly since?: UnixSeconds;
+  /** Let live events and native controls run between stored wraps on a busy JS thread. */
+  readonly yieldDuringBackfill?: boolean;
   /** Base delay of the per-relay resubscribe backoff. */
   readonly resubscribeDelay?: Duration.Duration;
 }
@@ -406,6 +408,8 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
                 for (const raw of fresh) {
                   delivered.add(raw.id);
                   arrive({ relay, delivery: "backfill", raw });
+                  if (options?.yieldDuringBackfill)
+                    yield* Effect.sleep("1 millis");
                 }
                 const times = page
                   .map((raw) => raw.created_at)

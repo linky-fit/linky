@@ -119,6 +119,7 @@ export async function receiveWake(id: string, wrapId: string) {
             const inbox = yield* WrapInbox;
             const feed = yield* inbox.open({
               since: UnixSeconds.make(nowSeconds() - 3 * 86400),
+              yieldDuringBackfill: true,
             });
             yield* Stream.runForEach(
               feed.events,
