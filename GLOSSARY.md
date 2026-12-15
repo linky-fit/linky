@@ -247,7 +247,7 @@ The hosted service that gives each identity a lightning address paying into the 
 _Avoid_: address service, custodial address
 
 **Payment request**:
-A NUT-18 request to be paid at one of the mints it lists, usually a stated amount, sent as a message or shown as a QR code; once received it cannot be changed.
+A NUT-18 request to be paid at one of the mints it lists, or any mint if it lists none, usually for a stated amount, sent as a message or shown as a QR code; once received it cannot be changed.
 _Avoid_: invoice, bill, request for payment
 
 **Request id**:

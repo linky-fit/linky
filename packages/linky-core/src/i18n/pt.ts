@@ -1074,6 +1074,8 @@ export const pt = {
   wallet: "Carteira",
   topup: "Recarga",
   topupTitle: "Recarregar",
+  topupShowCashuRequest: "Mostrar pedido Cashu",
+  topupEnableLightning: "Escolha um mint padrão para receber via Lightning",
   topupShowInvoice: "Mostrar fatura",
   topupNoAmount: "Qualquer valor",
   topupNoAmountTitle: "Receber qualquer valor",

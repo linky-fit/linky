@@ -263,8 +263,6 @@ test("an unknown token waits across reloads and moves only once without trusting
   };
   await page.goto("/#wallet");
   await waitForNetworkReady(page);
-  await openRoute(page, "wallet/topup");
-  await expect(shown(page.getByTestId("topup-choose-mint"))).toBeVisible();
   await openRoute(page, "advanced/mints");
   await expect(shown(page.getByText("Choose a default mint"))).toBeVisible();
   await capture("no-default");

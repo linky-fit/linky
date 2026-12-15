@@ -1065,6 +1065,8 @@ export const cs = {
 
   topup: "Dobít",
   topupTitle: "Dobít účet",
+  topupShowCashuRequest: "Zobrazit žádost Cashu",
+  topupEnableLightning: "Pro příjem přes Lightning zvolte výchozí mint",
   topupShowInvoice: "Zobrazit fakturu",
   topupNoAmount: "Bez částky",
   topupNoAmountTitle: "Přijmout libovolnou částku",

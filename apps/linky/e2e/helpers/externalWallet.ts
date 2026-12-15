@@ -239,8 +239,8 @@ export class ExternalWallet {
     assert.equal(Number(raw.a), expected.amount);
     assert.equal(raw.u, "sat");
     assert.equal(raw.s, true);
-    assert.deepEqual(raw.m, expected.mints);
-    assert.equal(new Set(raw.m).size, raw.m.length);
+    assert.deepEqual(raw.m ?? [], expected.mints);
+    assert.equal(new Set(raw.m).size, expected.mints.length);
     assert.equal(raw.t?.length, 1);
     const transport = request.getTransport(PaymentRequestTransportType.NOSTR);
     assert(transport);
@@ -330,8 +330,12 @@ export class ExternalWallet {
     await Promise.all(this.pool.publish(relays, wrap));
   }
 
-  async pay(request: PaymentRequest, id = request.id): Promise<number> {
-    const mint = request.mints?.[0];
+  async pay(
+    request: PaymentRequest,
+    id = request.id,
+    payerMint?: string,
+  ): Promise<number> {
+    const mint = request.mints?.[0] ?? payerMint;
     assert(mint);
     const wallet = await mintWallet(mint);
     const amount = Number(request.amount);

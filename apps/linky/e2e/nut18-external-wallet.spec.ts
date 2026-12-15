@@ -214,6 +214,114 @@ for (const scenario of scenarios) {
   });
 }
 
+const copyReceiveRequest = async (page: Page) => {
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          sessionStorage.setItem("test.nut18.clipboard", text);
+        },
+      },
+    });
+  });
+  await visible(page, "topup-show-invoice").click();
+  await shown(page.getByTestId("topup-invoice-copy")).click();
+  const copied = await page.evaluate(() =>
+    sessionStorage.getItem("test.nut18.clipboard"),
+  );
+  expect(copied).toMatch(/^creqA/);
+  return copied!;
+};
+
+test("an external wallet can pay a fresh account before it chooses a mint", async ({
+  page,
+}) => {
+  const external = new ExternalWallet();
+  await external.start(NOSTR_RELAY_URL);
+  try {
+    const identity = await createSeedIdentity();
+    const pubkey = nip19.decode(identity.npub);
+    if (pubkey.type !== "npub") throw new Error("expected npub");
+    const ready = watchNostrInbox(page, identity.npub);
+    await setBaseStorage(page);
+    await setSeedLoginStorage(page, identity);
+    await stubFiatRates(page);
+    await stubThirdPartyAssets(page);
+    const writes: string[] = [];
+    page.on("request", (r) => {
+      if (
+        r.method() === "POST" &&
+        ["/v1/swap", "/v1/mint/quote/bolt11"].includes(
+          new URL(r.url()).pathname,
+        )
+      )
+        writes.push(new URL(r.url()).pathname);
+    });
+    await page.goto("/#wallet");
+    await ready();
+    await visible(page, "wallet-receive").click();
+    await enterAmount(page, 21);
+    const encoded = await copyReceiveRequest(page);
+    const request = external.decodeLinkyRequest(encoded, {
+      amount: 21,
+      pubkey: pubkey.data,
+      mints: [],
+      relay: NOSTR_RELAY_URL,
+    });
+    await expect(visible(page, "topup-choose-mint")).toBeVisible();
+    const paid = await external.pay(request, request.id, mintUrl);
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText(mintUrl, { exact: true })).toBeVisible();
+    await dialog.getByTestId("mint-later").click();
+    await expect(visible(page, "topup-invoice-qr")).toHaveCount(0);
+    await visible(page, "topup-review-token").click();
+    expect(writes).toEqual([]);
+    await dialog.getByTestId("mint-trust-receive").click();
+    await expectRoute(page, "wallet");
+    await expect.poll(() => readBalanceSat(page)).toBe(paid);
+    expect(writes).toEqual(["/v1/swap"]);
+    await visible(page, "wallet-receive").click();
+    await enterAmount(page, 21);
+    const next = external.decodeLinkyRequest(await copyReceiveRequest(page), {
+      amount: 21,
+      pubkey: pubkey.data,
+      mints: [],
+      relay: NOSTR_RELAY_URL,
+    });
+    expect(next.id).not.toBe(request.id);
+    await visible(page, "topup-choose-mint").click();
+    await expectRoute(page, "advanced/mints");
+    await expect(shown(page.getByText("Choose a default mint"))).toBeVisible();
+    const incoming = await external.pay(next, next.id, targetMintUrl);
+    await expect(visible(page, "mint-review-token")).toBeVisible();
+    await visible(page, "mint-choice")
+      .getByRole("button", { name: new RegExp(new URL(mintUrl).host) })
+      .click();
+    await visible(page, "mint-set-default").click();
+    await expect(visible(page, "mint-detail-badges")).toContainText("Default");
+    await button(page, "Back").click();
+    await expectRoute(page, "advanced/mints");
+    await button(page, "Back").click();
+    await expectRoute(page, "wallet/topup/invoice");
+    await expect(
+      dialog.getByText(targetMintUrl, { exact: true }),
+    ).toBeVisible();
+    await dialog.getByTestId("mint-trust-receive").click();
+    await expectRoute(page, "wallet");
+    await expect.poll(() => readBalanceSat(page)).toBe(paid + incoming);
+    expect(writes).toEqual(["/v1/swap", "/v1/swap"]);
+    await visible(page, "wallet-receive").click();
+    await enterAmount(page, 21);
+    await visible(page, "topup-show-invoice").click();
+    await expect(visible(page, "topup-invoice-qr")).toBeVisible();
+    await expect(visible(page, "topup-choose-mint")).toHaveCount(0);
+    expect(writes.at(-1)).toBe("/v1/mint/quote/bolt11");
+  } finally {
+    await external.close();
+  }
+});
+
 test("external wallet: 7 Linky QR and conversation requests, 8 bare token, 9 wrong id", async ({
   page,
 }, testInfo) => {
@@ -257,23 +365,7 @@ test("external wallet: 7 Linky QR and conversation requests, 8 bare token, 9 wro
     );
     await openRoute(page, "wallet/topup");
     await enterAmount(page, 8);
-    await page.evaluate(() => {
-      Object.defineProperty(navigator, "clipboard", {
-        configurable: true,
-        value: {
-          writeText: async (text: string) => {
-            sessionStorage.setItem("test.nut18.clipboard", text);
-          },
-        },
-      });
-    });
-    await visible(page, "topup-show-invoice").click();
-    await shown(page.getByTestId("topup-invoice-copy")).click();
-    const copied = await page.evaluate(() =>
-      sessionStorage.getItem("test.nut18.clipboard"),
-    );
-    expect(copied).toMatch(/^creqA/);
-    const encoded = copied!;
+    const encoded = await copyReceiveRequest(page);
     const request = external.decodeLinkyRequest(encoded, {
       amount: 8,
       pubkey: pubkey.data,

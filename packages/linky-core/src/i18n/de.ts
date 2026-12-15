@@ -1070,6 +1070,8 @@ export const de = {
 
   topup: "Aufladen",
   topupTitle: "Konto aufladen",
+  topupShowCashuRequest: "Cashu-Anfrage anzeigen",
+  topupEnableLightning: "Standard-Mint für Lightning-Empfang wählen",
   topupShowInvoice: "Rechnung anzeigen",
   topupNoAmount: "Beliebiger Betrag",
   topupNoAmountTitle: "Beliebigen Betrag empfangen",

@@ -432,8 +432,10 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "linkshu moved a deterministic derivation counter (NUT-13) for one mint/unit/keyset — the audit trail for output derivation and collision recovery.",
   QuoteStateChanged:
     "A mint or melt quote was observed in a new state while a linkshu flow (topup, autoswap, melt) watched it; the quote link ties the sequence together. `via` says which watcher saw it — the poll, or a NUT-17 websocket subscription the mint pushed it over.",
+  "topup.cashuRequestCreated":
+    "The user requested Cashu without a default mint. Follow the paymentRequest link to match the QR with incoming tokens and see when the requested amount was credited.",
   "topup.paidByCashuRequest":
-    "A payment payload naming the request id of the topup QR's cashu request was received, so the invoice screen closed. The receive logged and announced the payment; the unpaid Lightning quote stays pending until the mint retires it. Quote and paymentRequest links tie it to the topup and the receive.",
+    "A payment payload naming the request id of the topup QR's cashu request was received, so the invoice screen closed. The paymentRequest link ties it to the receive. If the QR also offered Lightning, the unpaid quote stays pending until the mint retires it.",
   "topup.subscribe":
     "A topup's NUT-17 subscription failed or its socket closed. It will retry with backoff while HTTP polling continues. The quote link connects the retry to settlement; normal cancellation emits no failure.",
   "autoswap.estimate":

@@ -52,6 +52,7 @@ export function TopupScreen() {
   return (
     <AppScreen
       route={{ kind: "topup" }}
+      title={defaultMint ? t("topupTitle") : t("walletReceive")}
       trailing={<ScanButton entryPoint="receive" />}
     >
       <Stack
@@ -62,42 +63,31 @@ export function TopupScreen() {
         alignSelf="center"
         $wide={{ justifyContent: "center" }}
       >
-        {defaultMint ? (
-          <>
-            <AmountKeypad
-              amount={topupAmount}
-              input={input}
+        <AmountKeypad
+          amount={topupAmount}
+          input={input}
+          disabled={topupInvoiceIsBusy}
+          below={
+            <PaymentNoteInput
               disabled={topupInvoiceIsBusy}
-              below={
-                <PaymentNoteInput
-                  disabled={topupInvoiceIsBusy}
-                  onChange={setTopupNote}
-                  value={topupNote}
-                />
-              }
+              onChange={setTopupNote}
+              value={topupNote}
             />
-            <Button
-              disabled={invalid}
-              ref={showInvoiceTarget}
-              data-guide="topup-show-invoice"
-              testID="topup-show-invoice"
-              onPress={() => {
-                if (invalid) return;
-                setInvoiceRequest(amountSat);
-                push({ kind: "topupInvoice" });
-              }}
-            >
-              {t("topupShowInvoice")}
-            </Button>
-          </>
-        ) : (
-          <Button
-            testID="topup-choose-mint"
-            onPress={() => push({ kind: "mints" })}
-          >
-            {t("mintChooseDefault")}
-          </Button>
-        )}
+          }
+        />
+        <Button
+          disabled={invalid}
+          ref={showInvoiceTarget}
+          data-guide="topup-show-invoice"
+          testID="topup-show-invoice"
+          onPress={() => {
+            if (invalid) return;
+            setInvoiceRequest(amountSat);
+            push({ kind: "topupInvoice" });
+          }}
+        >
+          {t(defaultMint ? "topupShowInvoice" : "topupShowCashuRequest")}
+        </Button>
         <Row flexWrap="wrap" justifyContent="center" gap="$xs">
           {defaultMint ? (
             <Button
