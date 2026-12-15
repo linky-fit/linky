@@ -25,7 +25,7 @@ const consume = Effect.scoped(
 ```
 
 - `open(options?)` returns `WrapInboxFeed` and requires a `Scope`. Leaving the scope closes every relay subscription and ends the stream.
-- Options: `since` (backfill start, used only when the cursor store is empty) and `resubscribeDelay` (base of the per-relay reconnect backoff, default 5 s).
+- Options: `since` (backfill start, used only when the cursor store is empty) and `resubscribeDelay` (base of the per-relay reconnect backoff, default 5 s). For a temporary call subscription set `yieldDuringBackfill: true` so each relay yields the JS thread between stored wraps. Live signals can then reach the consumer while the walk continues.
 - Fails with `NoReadRelaysConfigured` when both `readRelays` and `dmRelays` are empty.
 - `feed.events` is `Stream<DeliveredInboxEvent>`: `{ wrapId, relay, delivery, event, ack, ackForNow }`, where `wrapId` names the gift wrap (null when the outer event was malformed). It is **single-consumer**; if two parts of your app need it, consume once and fan out.
 - Run `ack` once the event is handled and stored for good, drops included. It may run later and out of order; the cursor waits for it ([below](#the-cursor-and-inboxcursorstore)).
