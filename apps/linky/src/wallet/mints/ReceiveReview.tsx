@@ -1,5 +1,6 @@
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { useDisplayContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
+import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useDefaultMint } from "@linky-fit/linky-core/react/wallet/useDefaultMint";
 import { useLoadedSetting } from "@linky-fit/linky-core/react/useLinksync";
 import { useSetStatus } from "@linky-fit/linky-core/react/shell";
@@ -21,9 +22,12 @@ import {
 } from "@linky-fit/linky-core/state/wallet/mintTrust";
 import {
   Amount,
+  Avatar,
   Button,
+  Divider,
   ListRow,
   Notice,
+  Row,
   Section,
   Sheet,
   Stack,
@@ -46,7 +50,8 @@ export function ReceiveReview({
   const registry = useContext(RegistryContext);
   const [declined, setDeclined] = useState(false);
   const { displayContactById } = useDisplayContacts();
-  const sender = item.contactId && displayContactById.get(item.contactId)?.name;
+  const sender = item.contactId ? displayContactById.get(item.contactId) : null;
+  const pictures = useNostrPictureByNpub();
   const { setDefaultMint } = useDefaultMint();
   const savedDefault = useLoadedSetting("defaultMint");
   const setStatus = useSetStatus();
@@ -170,6 +175,7 @@ export function ReceiveReview({
   return (
     <Sheet
       open
+      hideTitle={!options}
       title={t(
         options
           ? move
@@ -177,24 +183,50 @@ export function ReceiveReview({
             : token.unit === "sat"
               ? "mintAddTrusted"
               : "mintReview"
-          : known
-            ? "mintReview"
-            : "mintTrustQuestion",
+          : "mintReview",
       )}
       onOpenChange={(open) => {
         if (!open && !action.busy) close();
       }}
     >
       <Stack gap="$md">
-        <Stack gap="$xs">
+        <Stack gap="$sm" alignItems="center">
+          {!options && (
+            <Text variant="label" color="$colorMuted">
+              {t("mintReceiving")}
+            </Text>
+          )}
           <Amount
             size="md"
             value={String(receipt?.amount ?? token.amount)}
             unit={token.unit}
           />
-          {sender ? <Text color="$colorMuted">{sender}</Text> : null}
-          <MintIdentity mint={token.mint} />
+          {sender?.name && !receipt ? (
+            <Row gap="$sm" alignItems="center" maxWidth="100%">
+              <Text color="$colorMuted">{t("mintFrom")}</Text>
+              <Avatar
+                size="sm"
+                name={sender.name}
+                fallback={sender.isUnknownContact ? "?" : undefined}
+                uri={
+                  sender.npub ? (pictures[sender.npub] ?? undefined) : undefined
+                }
+              />
+              <Text variant="label" flexShrink={1} numberOfLines={2}>
+                {sender.name}
+              </Text>
+            </Row>
+          ) : null}
         </Stack>
+        {!options && !known && (
+          <>
+            <Divider />
+            <Text variant="title" role="heading">
+              {t("mintTrustQuestion")}
+            </Text>
+          </>
+        )}
+        <MintIdentity mint={token.mint} />
         {item.unsaved && !receipt ? (
           <Notice tone="danger" title={t("mintTokenUnsaved")} />
         ) : null}
@@ -233,7 +265,7 @@ export function ReceiveReview({
                   setDeclined(true);
                 }}
               >
-                {t("mintDecline")}
+                {t("mintOtherOptions")}
               </Button>
             )}
           </>

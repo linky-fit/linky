@@ -587,7 +587,9 @@ export const de = {
   mintContactTrust: "Vertrauen von {count}",
   mintNoContactTrust: "Keiner deiner Kontakte hat diesen Mint geteilt",
   mintTrustQuestion: "Diesem Mint vertrauen?",
-  mintDecline: "Nicht vertrauen",
+  mintReceiving: "Du erhältst",
+  mintFrom: "von",
+  mintOtherOptions: "Weitere Optionen",
   mintFirstDefault: "Das wird dein Standard-Mint.",
   mintAddTrusted: "Vertrauenswürdigen Mint hinzufügen",
   mintPickOther:
