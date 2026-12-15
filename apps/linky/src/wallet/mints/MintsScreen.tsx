@@ -1,8 +1,11 @@
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { isTestMintUrl } from "@linky-fit/linky-core/utils/mint";
+import { useAtomSet } from "@linky-fit/linkstr-react";
+import { reviewTokenAtom } from "@linky-fit/linky-core/state/wallet/mintTrust";
+import { useWaitingTokens } from "@linky-fit/linky-core/react/wallet/useMintTrust";
 import {
-  Divider,
+  Section,
+  ListRow,
   FloatingActionButton,
   floatingActionButtonClearance,
   LoadingState,
@@ -15,7 +18,7 @@ import {
 } from "@linky-fit/ui";
 import { AppScreen } from "../../navigation/AppScreen";
 import { useNavigate } from "../../navigation/navigate";
-import { MintFees } from "./MintFees";
+
 import { MintPendingPill, MintRow } from "./MintParts";
 import { holdingOf, useListedMints } from "./useKnownMints";
 
@@ -26,7 +29,9 @@ export function MintsScreen() {
   const { t } = useTranslation();
   const { push } = useNavigate();
   const { formatDisplayedAmountText } = useDisplayAmounts();
-  const { holdings, mints, selectedMint } = useListedMints();
+  const waiting = useWaitingTokens();
+  const review = useAtomSet(reviewTokenAtom);
+  const { holdings, blocked, mints, selectedMint, trusted } = useListedMints();
 
   const renderMint = (mint: string, listedBalance: number) => {
     const { balance, pending } = holdingOf(holdings, mint);
@@ -61,7 +66,11 @@ export function MintsScreen() {
             ) : null}
           </Stack>
         ) : null}
-        {isSelected ? <MintFees mint={mint} /> : null}
+        {isSelected ? (
+          <Text variant="caption" color="$colorMuted">
+            {t("defaultMintBadge")}
+          </Text>
+        ) : null}
       </Stack>
     );
   };
@@ -72,16 +81,52 @@ export function MintsScreen() {
       (sum, mint) => sum + holdingOf(holdings, mint).balance,
       0,
     );
-    const standard = mints.filter((mint) => !isTestMintUrl(mint));
-    const test = mints.filter(isTestMintUrl);
+    const others = mints.filter(
+      (mint) => !trusted.includes(mint) && !blocked.includes(mint),
+    );
+    const funded = others.filter((mint) => holdings.has(mint));
+    const suggestions = others.filter((mint) => !holdings.has(mint));
     return (
-      <Stack gap="$sm" paddingBottom={floatingActionButtonClearance}>
-        {standard.map((mint) => renderMint(mint, listedBalance))}
-        {test.length > 0 ? (
-          <Stack testID="mint-test-group" gap="$sm">
-            {standard.length > 0 ? <Divider /> : null}
-            {test.map((mint) => renderMint(mint, listedBalance))}
-          </Stack>
+      <Stack gap="$lg" paddingBottom={floatingActionButtonClearance}>
+        {waiting.length ? (
+          <Section title={t("mintWaiting")}>
+            {waiting.map((item, index) => (
+              <ListRow
+                key={index}
+                icon="Bean"
+                testID="mint-review-token"
+                title={item.mint}
+                value={
+                  item.unit === "sat"
+                    ? formatDisplayedAmountText(item.amount)
+                    : item.amount + " " + item.unit
+                }
+                chevron
+                onPress={() => review(item)}
+              />
+            ))}
+          </Section>
+        ) : null}
+        {blocked.length ? (
+          <Section title={t("mintWaitingPayments")}>
+            {blocked.map((mint) => renderMint(mint, listedBalance))}
+          </Section>
+        ) : null}
+        <Section title={t("mintTrusted")}>
+          {!selectedMint ? (
+            <Text color="$colorMuted">{t("mintChooseDefault")}</Text>
+          ) : null}
+          {trusted.map((mint) => renderMint(mint, listedBalance))}
+        </Section>
+        {funded.length ? (
+          <Section title={t("mintOther")}>
+            {funded.map((mint) => renderMint(mint, listedBalance))}
+          </Section>
+        ) : null}
+        {suggestions.length ? (
+          <Section title={t("mintSuggestions")}>
+            {suggestions.map((mint) => renderMint(mint, listedBalance))}
+          </Section>
         ) : null}
       </Stack>
     );

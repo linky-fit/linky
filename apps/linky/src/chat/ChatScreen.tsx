@@ -2,6 +2,7 @@ import { VoiceCallButton } from "../calls/VoiceCalls";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { usePreviousSeenWindows } from "@linky-fit/linky-core/react/messages/usePeerSeenWindows";
 import { decodeNpub } from "@linky-fit/linkstr";
+import { paymentRequestIdOfPayment } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import {
   createChatMessageViewModelsBuilder,
@@ -49,7 +50,6 @@ import {
   messagesLoadedAtom,
   reactionsByMessageIdAtom,
 } from "@linky-fit/linky-core/state/messages/readModel";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import { payWithCashuEnabledAtom } from "@linky-fit/linky-core/state/wallet/prefs";
 import type { MintIcon } from "@linky-fit/linky-core/utils/mint";
@@ -201,8 +201,7 @@ function ConversationBody({
     useDisplayCurrencyCycle();
   const { getMintIconUrl, markMintIconFailed } = useMintIcons();
   const inventory = useWalletInventory();
-  const { config } = useAtomValue(platformAtom);
-  const walletBalance = useWalletBalanceOf(inventory, config.mainMintUrl);
+  const walletBalance = useWalletBalanceOf(inventory);
   const balance = inventory.loaded ? walletBalance : null;
   const getCashuTokenMessageInfo = useCashuTokenMessageInfoOf(inventory);
   const getNpubMessageContactInfo = useNpubMessageContactInfo();
@@ -346,6 +345,13 @@ function ConversationBody({
       onCycleDisplayUnit: canCycleUnit
         ? () => latest.current.cycleDisplayCurrency()
         : undefined,
+      onReviewToken: (message, text) => {
+        const requestId = paymentRequestIdOfPayment(message.content);
+        void latest.current.walletCommands?.().saveCashuFromText(text, {
+          contactId: message.contactId,
+          ...(requestId ? { requestId } : {}),
+        });
+      },
       onMintIconError: (url) => latest.current.markMintIconFailed(url),
       onPayPaymentRequest: (message, request) =>
         void latest.current

@@ -190,17 +190,29 @@ describe("linkshu commands", () => {
     const commands = await commandsOf(registry);
     gateMints().release();
 
+    const unknown = await commands.receiveCashuToken(
+      buildCashuToken({
+        mint: "https://mint-a.test",
+        lockedTo: lockTo(identity.pubkey),
+      }),
+      { automatic: true },
+    );
+    expect(unknown).toEqual(
+      Result.fail({ _tag: "MintApprovalRequired", saved: true }),
+    );
     const own = await commands.receiveCashuToken(
       buildCashuToken({
         mint: "https://mint-a.test",
         lockedTo: lockTo(identity.pubkey),
       }),
+      { approvedMint: "https://mint-a.test" },
     );
     const other = await commands.receiveCashuToken(
       buildCashuToken({
         mint: "https://mint-b.test",
         lockedTo: lockTo(makeIdentity().pubkey),
       }),
+      { approvedMint: "https://mint-b.test" },
     );
 
     // Signable, so it reaches the offline mint instead of failing as locked.

@@ -1,3 +1,4 @@
+import { useWalletCommands } from "../useWalletCommands";
 import type { CashuOperationId } from "@linky-fit/linksync";
 import { OperationId, type TokenTransfer } from "@linky-fit/linkshu";
 import { useAtomValue } from "@linky-fit/linkstr-react";
@@ -217,10 +218,14 @@ function TokenDetail({
   const check = useSingleFlight(async () => {
     await tokens.checkAndRefreshCashuToken(id);
   });
+  const wallet = useWalletCommands();
   const takeBack = useSingleFlight(() =>
-    reclaimFromInventory
-      ? tokens.reclaimCashuTransfer(id)
-      : tokens.returnCashuTokenToWallet(id),
+    !isSend
+      ? (wallet?.().saveCashuFromText(transfer.tokenText, {}) ??
+        Promise.resolve())
+      : reclaimFromInventory
+        ? tokens.reclaimCashuTransfer(id)
+        : tokens.returnCashuTokenToWallet(id),
   );
 
   const isClosed = transfer.status === "done" || transfer.status === "returned";

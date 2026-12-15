@@ -13,6 +13,7 @@ import {
   MintUrl,
   NonNegativeAmount,
   OperationId,
+  ProofId,
   QuoteId,
 } from "../domain/primitives";
 
@@ -20,6 +21,8 @@ export class AutoswapDraft extends Schema.Class<AutoswapDraft>("AutoswapDraft")(
   {
     sourceMint: MintUrl,
     targetMint: MintUrl,
+    /** Restrict funding to these proofs, even if other proofs at the mint would cover it. */
+    sourceProofIds: Schema.optional(Schema.Array(ProofId)),
     /**
      * What the target mint issues. The source pays it plus the Lightning fee
      * reserve and its cashu input fee. Omitted: sweep the whole balance.

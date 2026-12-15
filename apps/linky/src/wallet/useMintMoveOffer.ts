@@ -13,7 +13,6 @@ import {
   useMoveMintFunds,
   type ConfirmedMintMove,
 } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { defaultMintAtom } from "@linky-fit/linky-core/state/wallet/defaultMint";
 import { planDefaultMintMove } from "@linky-fit/linky-core/state/wallet/moveFunds";
 import { Atom } from "effect/reactivity";
@@ -51,15 +50,13 @@ export type MintMoveReplan =
 export const replanMintMoveOffer = ({
   balances,
   defaultMint,
-  mainMintUrl,
   paymentSat,
 }: {
   readonly balances: WalletBalances;
   readonly defaultMint: string | null;
-  readonly mainMintUrl: string;
   readonly paymentSat: number | undefined;
 }): MintMoveReplan => {
-  const plan = planDefaultMintMove(balances.perMint, defaultMint, mainMintUrl);
+  const plan = planDefaultMintMove(balances.perMint, defaultMint);
   if (paymentSat === undefined)
     return plan === null
       ? { _tag: "Unavailable" }
@@ -86,7 +83,6 @@ export const pricedOfferCovers = (
  * `payInsufficient`.
  */
 export const useMintMoveOffer = () => {
-  const { config } = useAtomValue(platformAtom);
   const defaultMint = useAtomValue(defaultMintAtom);
   const { balances } = useWalletInventory();
   const setOffer = useAtomSet(mintMoveOfferAtom);
@@ -98,11 +94,7 @@ export const useMintMoveOffer = () => {
       readonly toMint: MintUrl;
       readonly amountSat: number;
     }) => {
-      const plan = planDefaultMintMove(
-        balances.perMint,
-        defaultMint,
-        config.mainMintUrl,
-      );
+      const plan = planDefaultMintMove(balances.perMint, defaultMint);
       if (plan === null) {
         setStatus(t("cashuMeltToMainMintUnavailable"));
         return;
@@ -119,7 +111,7 @@ export const useMintMoveOffer = () => {
         ...(payment === undefined ? {} : { paymentSat: payment.amountSat }),
       });
     },
-    [balances.perMint, config.mainMintUrl, defaultMint, setOffer, setStatus, t],
+    [balances.perMint, defaultMint, setOffer, setStatus, t],
   );
 };
 
@@ -130,7 +122,6 @@ export const useMintMoveOffer = () => {
  * offered again unchanged.
  */
 export const useReplanMintMoveOffer = () => {
-  const { config } = useAtomValue(platformAtom);
   const defaultMint = useAtomValue(defaultMintAtom);
   const setOffer = useAtomSet(mintMoveOfferAtom);
   const setStatus = useSetStatus();
@@ -141,7 +132,6 @@ export const useReplanMintMoveOffer = () => {
       const replan = replanMintMoveOffer({
         balances,
         defaultMint,
-        mainMintUrl: config.mainMintUrl,
         paymentSat,
       });
       switch (replan._tag) {
@@ -182,6 +172,6 @@ export const useReplanMintMoveOffer = () => {
           return;
       }
     },
-    [config.mainMintUrl, defaultMint, priceMintMove, setOffer, setStatus, t],
+    [defaultMint, priceMintMove, setOffer, setStatus, t],
   );
 };

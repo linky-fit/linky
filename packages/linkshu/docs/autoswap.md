@@ -2,6 +2,8 @@
 
 `Autoswap` moves funds from one mint to another: it quotes a topup at the target, pays that invoice by melting at the source, and mints at the target. Without an `amount` it sweeps the source's whole balance; with one it moves exactly that much, and `estimate` prices such a move first. When to trigger it is caller policy; the package never swaps on its own.
 
+To move only a token you just received, pass its receipt’s `proofIds` as `sourceProofIds` on both the estimate and the claim. Only those available proofs count, including for the funding melt. If they no longer cover the confirmed move, other funds stay untouched. An empty list offers nothing.
+
 ## Example
 
 ```ts

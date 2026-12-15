@@ -988,7 +988,10 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
         const [{ raw, quote }, selection] = yield* Effect.all(
           [
             payableQuote(wallet, draft),
-            selectSpendableProofs(spendContextAt(wallet, scope.mint)),
+            selectSpendableProofs(
+              spendContextAt(wallet, scope.mint),
+              draft.sourceProofIds,
+            ),
           ],
           { concurrency: 2 },
         );

@@ -38,13 +38,15 @@ const enterAmount = async (page: Page, amount: number) => {
 const importFunds = async (page: Page, mint: string, amount: number) => {
   await openRoute(page, "wallet/token/new");
   await shown(page.locator("textarea")).fill(await mintToken(mint, amount));
+  await visible(page, "mint-trust-receive").click();
   await expectRoute(page, "wallet/tokens");
 };
 
 const chooseDefaultMint = async (page: Page, mint: string) => {
   await openRoute(page, "advanced/mints/new");
   await shown(page.getByLabel("Mint URL")).fill(mint);
-  await button(page, "Add").click();
+  await visible(page, "mint-add-submit").click();
+  await visible(page, "mint-set-default").click();
   await expect(
     shown(page.getByTestId("mint-detail-badges")).getByText("Default", {
       exact: true,

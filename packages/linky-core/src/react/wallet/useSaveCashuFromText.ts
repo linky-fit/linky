@@ -7,7 +7,8 @@ import { Result } from "effect";
 import React from "react";
 import type { RunQueuedTask } from "../../state/wallet/opQueue";
 import { extractTokenText, parseTokenText } from "@linky-fit/linkshu";
-import type { TokenText } from "@linky-fit/linkshu";
+import type { ReviewToken } from "../../state/wallet/mintTrust";
+import type { ReceiveReceipt, TokenText } from "@linky-fit/linkshu";
 import { reportAppLog } from "../../inspector/appLog";
 import type { DisplayAmountParts } from "../../utils/displayAmounts";
 import { getUnknownErrorMessage } from "../../utils/unknown";
@@ -37,6 +38,10 @@ export interface SaveCashuFromTextOptions {
    * a token whose deferred receive was closed (discarded) stays closed.
    */
   automatic?: boolean;
+  /** Approval for this issuer on this receive only. */
+  approvedMint?: string;
+  onSpent?: () => void;
+  prepareMove?: (receipt: ReceiveReceipt) => void;
   contactId?: string;
   navigateToTokens?: boolean;
   navigateToWallet?: boolean;
@@ -58,6 +63,7 @@ export const SPENT_TOKEN_CONFIRMATION_MS = 3000;
 
 export interface UseSaveCashuFromTextParams {
   allowTestMints: boolean;
+  reviewToken: (token: ReviewToken) => void;
   /** Whether a receive of exactly this text recorded its success in this wallet within `timeoutMs`. */
   awaitCashuTokenReceived: (
     tokenText: TokenText,
@@ -101,6 +107,7 @@ export const useSaveCashuFromText = ({
   mintInfoByUrl,
   navigate,
   receiveCashuToken,
+  reviewToken,
   refreshMintInfo,
   rememberCashuTokenKnown,
   runQueued,
@@ -164,17 +171,41 @@ export const useSaveCashuFromText = ({
       }
 
       if (!automatic) setCashuDraft("");
-      report(t("cashuAccepting"));
       const restoreDraftForRetry = (): void => {
         if (!automatic) setCashuDraft((draft) => draft || tokenRaw);
       };
 
       const spentElsewhere = await runQueued(async () => {
         try {
-          const outcome = await receiveCashuToken(tokenRaw, { automatic });
+          const outcome = await receiveCashuToken(tokenRaw, {
+            automatic,
+            onStart: () => report(t("cashuAccepting")),
+            ...(options?.approvedMint
+              ? { approvedMint: options.approvedMint }
+              : {}),
+            ...(options?.contactId ? { contactId: options.contactId } : {}),
+            ...(options?.requestId ? { requestId: options.requestId } : {}),
+          });
 
           if (Result.isFailure(outcome)) {
             const error = outcome.failure;
+            if (error._tag === "MintApprovalRequired") {
+              if (!automatic) {
+                setStatus(null);
+                if (!error.saved) restoreDraftForRetry();
+                reviewToken({
+                  text: tokenRaw,
+                  unsaved: !error.saved,
+                  ...(optionContactId ? { contactId: optionContactId } : {}),
+                  ...(options?.requestId
+                    ? { requestId: options.requestId }
+                    : {}),
+                  navigateToTokens: options?.navigateToTokens === true,
+                  navigateToWallet: options?.navigateToWallet === true,
+                });
+              }
+              return;
+            }
             // The caller uses this to stop (or keep) auto-retrying the message
             // that carried the token. A deferred token stays open: when
             // linkshu's retry fails at the swap, receiving the text again
@@ -192,7 +223,10 @@ export const useSaveCashuFromText = ({
               report(t("cashuReceiveDeferred"));
               return;
             }
-            if (error._tag === "TokenAlreadySpent" && !automatic) return true;
+            if (error._tag === "TokenAlreadySpent") {
+              options?.onSpent?.();
+              if (!automatic) return true;
+            }
             if (!isTerminal) restoreDraftForRetry();
             const message = describeTaggedCashuError(error) ?? error._tag;
             report(`${t("cashuAcceptFailed")}: ${message}`);
@@ -229,6 +263,11 @@ export const useSaveCashuFromText = ({
             phase: "receive",
           });
 
+          if (options?.prepareMove) {
+            setStatus(null);
+            options.prepareMove(receipt);
+            return;
+          }
           const title =
             receipt.amount > 0
               ? (() => {
@@ -309,6 +348,7 @@ export const useSaveCashuFromText = ({
       mintInfoByUrl,
       navigate,
       receiveCashuToken,
+      reviewToken,
       refreshMintInfo,
       rememberCashuTokenKnown,
       runQueued,

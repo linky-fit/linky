@@ -21,7 +21,6 @@ import {
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import { makeNostrRelays } from "@linky-fit/linky-core/utils/nostrRelays";
 import { loadRecommendedRelays } from "@linky-fit/linky-core/utils/recommendedRelays";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
@@ -140,11 +139,6 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
               updateDraft({ error: secretsUnavailableMessage });
               return;
             }
-            if (adopted._tag === "Adopted")
-              ports().kv.setItem(
-                CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY,
-                "1",
-              );
             inboundLinks.carryAcrossReload();
             ports().lifecycle.reload();
           } catch (error) {

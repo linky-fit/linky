@@ -234,7 +234,7 @@ export const de = {
     "Benachrichtigungen konnten nicht deaktiviert werden",
   notificationsDenied: "Abgelehnt",
   notificationsError: "Fehler",
-  notificationReceivedMoney: "Du hast Geld erhalten",
+  notificationReceivedMoney: "Jemand hat dir eine Zahlung gesendet",
   notificationReceivedBankPaymentReimbursement:
     "Deine Sats für die Bankzahlung sind angekommen",
   onboardingTitle: "Linky",
@@ -575,6 +575,31 @@ export const de = {
   mintFeeLightningPayments: "Lightning-Zahlungen",
   mintAdd: "Mint hinzufügen",
   mintAddUrl: "Mint-URL",
+  mintChooseDefault: "Standard-Mint auswählen",
+  mintTrust: "Diesem Mint vertrauen",
+  mintUntrust: "Mint nicht mehr vertrauen",
+  mintTrusted: "Vertrauenswürdige Mints",
+  mintOther: "Guthaben bei nicht vertrauten Mints",
+  mintSuggestions: "Vorschläge",
+  mintWaitingPayments: "Zahlungen warten auf Mint-Freigabe",
+  mintWaiting: "Token zur Prüfung",
+  mintReview: "Token prüfen",
+  mintTrustInfo:
+    "Dieser Mint verwahrt dein Guthaben. Fällt er aus, kannst du es verlieren. Wenn du ihm vertraust, empfängt Linky seine Token automatisch.",
+  mintWaitRisk:
+    "Bis zum Empfang kann jemand anderes den Token ausgeben. Mint-Gebühren können den Betrag verringern.",
+  mintTrustReceive: "Mint vertrauen und empfangen",
+  mintTokenUnsaved:
+    "Dieses Gerät konnte den Token nicht speichern. Kopiere ihn vor dem Schließen.",
+  mintLater: "Später entscheiden",
+  mintOnceInfo:
+    "Linky empfängt diesen Token zuerst beim ausstellenden Mint, ohne ihm zu vertrauen. Prüfe vor dem Verschieben über Lightning die Gebühren. Bei einem Fehler kann das Guthaben beim ursprünglichen Mint bleiben.",
+  mintReceiveOnce: "Einmal empfangen und Gebühren prüfen",
+  mintReceivedHere:
+    "Beim ursprünglichen Mint empfangen. Nur der Betrag dieses Tokens kann verschoben werden.",
+  mintTooSmall: "Dieser Token deckt die Gebühren nicht.",
+  mintCheckBalance:
+    "Prüfe vor einem neuen Versuch dein Guthaben. Eine offene Zahlung kann noch eingehen.",
   mintAddButton: "Hinzufügen",
   mintUrlInvalid: "Ungültige Mint-URL.",
   mintSaved: "Mint gespeichert.",
@@ -592,7 +617,8 @@ export const de = {
     "Sobald der Mint {mint} wieder erreichbar ist, kann jeder mit dieser Datei {amount} ausgeben. Bewahre sie sicher auf. Der Export ändert dein Guthaben nicht.",
   mintRemoveWarning:
     "Damit entfernst du {amount} bei {mint} auf allen synchronisierten Geräten aus deiner Wallet. Das lässt sich nicht rückgängig machen. Exportiere zuerst die Proofs, falls du sie später brauchst.",
-  mintDeleteWarning: "{mint} auf diesem Gerät aus der Liste entfernen?",
+  mintDeleteWarning:
+    "{mint} von diesem Gerät entfernen und auf synchronisierten Geräten nicht mehr vertrauen?",
   mintRemoveDefaultHint:
     "Wähle zuerst einen anderen Standard-Mint, um diesen Mint zu entfernen.",
   mintRemovePendingHint:
@@ -628,7 +654,7 @@ export const de = {
   mintMoveProcessing: "Verschiebe Guthaben…",
   mintMoveDone: "{amount} zu {mint} verschoben, Lightning-Gebühr {fee}.",
   mintMovePending:
-    "Die Zahlung ist raus; der Ziel-Mint schreibt das Guthaben im Hintergrund gut.",
+    "Übertragung ausstehend. Linky prüft die Zahlung im Hintergrund.",
   mintMoveChanged:
     "Guthaben oder Gebühren haben sich seit deiner Bestätigung geändert. Nichts wurde verschoben; prüfe die Verschiebung und bestätige erneut.",
   mintMoveNoLongerNeeded:

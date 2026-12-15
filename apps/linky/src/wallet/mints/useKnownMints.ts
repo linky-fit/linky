@@ -1,4 +1,5 @@
-import { useSetting } from "@linky-fit/linky-core/react/useLinksync";
+import { waitingQuoteMintsAtom } from "@linky-fit/linky-core/state/wallet/npubCash";
+import { trustedMintsAtom } from "@linky-fit/linky-core/state/wallet/mintTrust";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import {
   holdingOf,
@@ -8,7 +9,7 @@ import { useAllowTestMints } from "@linky-fit/linky-core/react/wallet/useAllowTe
 import { useDefaultMintUrl } from "@linky-fit/linky-core/react/wallet/useDefaultMint";
 import { useIsMintDeleted } from "@linky-fit/linky-core/react/wallet/useMintInfo";
 import { useWalletInventory } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
+
 import { appOwnerIdAtom } from "@linky-fit/linky-core/state/session/store";
 import { mintInfoDedupedAtom } from "@linky-fit/linky-core/state/wallet/mintInfo";
 import {
@@ -27,9 +28,10 @@ import { presetMints } from "../../platform/config";
  * and the mint info are read.
  */
 export const useListedMints = () => {
-  const { config } = useAtomValue(platformAtom);
+  const blocked = useAtomValue(waitingQuoteMintsAtom);
+  const trusted = useAtomValue(trustedMintsAtom);
   const { allowTestMints } = useAllowTestMints();
-  const accepted = useSetting("acceptedMints");
+
   const defaultMintUrl = useDefaultMintUrl();
   const isDeleted = useIsMintDeleted();
   const { deferredReceives, loaded, proofs } = useWalletInventory();
@@ -37,23 +39,23 @@ export const useListedMints = () => {
     () => mintHoldings(proofs, deferredReceives),
     [deferredReceives, proofs],
   );
-  const selectedMint =
-    normalizeMintUrl(defaultMintUrl ?? config.mainMintUrl) ||
-    config.mainMintUrl;
+  const selectedMint = defaultMintUrl;
   const presets = useMemo(
     () => presetMints.map(normalizeMintUrl).filter((mint) => !isDeleted(mint)),
     [isDeleted],
   );
   const mints = useMemo(() => {
-    const set = new Set(presets);
+    const set = new Set([...presets, ...blocked]);
     if (selectedMint) set.add(selectedMint);
-    for (const mint of accepted ?? []) if (!isDeleted(mint)) set.add(mint);
+    for (const mint of trusted) set.add(mint);
     for (const [mint, holding] of holdings)
       if (holding.balance > 0 || holding.pending > 0) set.add(mint);
     return [...set].filter((mint) => !isHiddenTestMint(mint, allowTestMints));
-  }, [accepted, allowTestMints, holdings, isDeleted, presets, selectedMint]);
+  }, [blocked, trusted, allowTestMints, holdings, presets, selectedMint]);
   return {
     holdings,
+    blocked,
+    trusted,
     presets,
     mints: loaded ? mints : null,
     selectedMint,

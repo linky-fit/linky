@@ -37,20 +37,15 @@ import {
   useTopupInvoice,
   type UseTopupFlowParams,
 } from "@linky-fit/linky-core/react/wallet/useTopupFlow";
-import { appConfig } from "../platform/config";
 import { NO_RECONNECT } from "../../test/networkReady";
 
 /** The flow leaving the invoice through `navigateTo`, on the configured main mint, resuming at launch only, as WalletSync wires it. */
 const useTopupFlow = (
-  params: Omit<
-    UseTopupFlowParams,
-    "leaveInvoice" | "mainMintUrl" | "subscribeReconnect"
-  >,
+  params: Omit<UseTopupFlowParams, "leaveInvoice" | "subscribeReconnect">,
 ) =>
   useCoreTopupFlow({
     ...params,
     leaveInvoice: () => navigateToMock({ route: "wallet" }),
-    mainMintUrl: appConfig.mainMintUrl,
     subscribeReconnect: NO_RECONNECT,
   });
 

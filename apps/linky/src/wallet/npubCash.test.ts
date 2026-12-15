@@ -106,6 +106,7 @@ const renderClaim = async (
       makeLocalStorageKey,
     ),
     allowTestMints: true,
+    trustsMint: () => true,
     currentNpub: "npub-test",
     currentNsec: nsec,
     isWalletBusy: () => false,
@@ -326,6 +327,27 @@ describe("npub.cash claim", () => {
     ]);
     expect(pushToast).toHaveBeenCalledTimes(1);
     await unmount();
+  });
+
+  it("keeps a paid quote waiting until its issuer is trusted", async () => {
+    stubUpstreamQuote();
+    const adoptPaidCashuQuote = vi
+      .fn<AdoptPaidCashuQuote>()
+      .mockResolvedValue(quoteInProgress);
+    const blocked = vi.fn();
+    let trusted = false;
+    const { sweep } = makeQuoteSweep({
+      adoptPaidCashuQuote,
+      readCashuTopupOperation: async () => null,
+      trustsMint: () => trusted,
+      onBlockedQuote: blocked,
+    });
+    await sweep();
+    expect(adoptPaidCashuQuote).not.toHaveBeenCalled();
+    expect(blocked).toHaveBeenCalledWith(mint);
+    trusted = true;
+    await sweep();
+    expect(adoptPaidCashuQuote).toHaveBeenCalledTimes(1);
   });
 
   it("leaves a paid quote another call is minting for a later sweep, which records its receipt", async () => {
@@ -589,6 +611,8 @@ const makeQuoteSweep = (
   linkshu: {
     readonly adoptPaidCashuQuote: AdoptPaidCashuQuote;
     readonly readCashuTopupOperation: ReadCashuTopupOperation;
+    readonly trustsMint?: () => boolean;
+    readonly onBlockedQuote?: (mint: string) => void;
   },
   kv: KeyValuePort = localStorageKv,
   rows: Map<string, LoggedPaymentEventParams> = new Map(),
@@ -602,6 +626,10 @@ const makeQuoteSweep = (
   const commands = makeNpubCashCommands({
     adoptingQuotes: makeNpubCashAdoptingQuotes(kv, makeLocalStorageKey),
     allowTestMints: true,
+    trustsMint: linkshu.trustsMint ?? (() => true),
+    ...(linkshu.onBlockedQuote
+      ? { onBlockedQuote: linkshu.onBlockedQuote }
+      : {}),
     currentNpub: "npub-test",
     currentNsec: nsec,
     isWalletBusy: () => false,

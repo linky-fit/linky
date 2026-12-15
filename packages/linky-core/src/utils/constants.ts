@@ -35,8 +35,6 @@ export const CONTACTS_ONBOARDING_HAS_SUPPORTED_STORAGE_KEY =
 // Per pubkey: the reminder set last accepted by the push service, to skip no-op syncs.
 export const RECURRING_REMINDERS_SYNCED_STORAGE_KEY_PREFIX =
   "linky.recurring_reminders_synced.v1.";
-export const CASHU_ONBOARDING_SET_MAIN_MINT_STORAGE_KEY =
-  "linky.cashu_onboarding_set_main_mint.v1";
 export const PAY_WITH_CASHU_STORAGE_KEY = "linky.pay_with_cashu";
 export const RECEIVE_METHOD_STORAGE_KEY = "linky.receive_method.v1";
 // v1 is abandoned: its persist effect wrote "0" for every user before a toggle

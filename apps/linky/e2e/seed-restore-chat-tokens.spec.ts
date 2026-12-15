@@ -1,7 +1,7 @@
 /**
  * Seed restore → chat tokens already received on the old device stay settled.
  *
- * A sends B tokens in chat and B's wallet auto-accepts them. B then logs in
+ * B trusts A’s mint on the first token and auto-accepts later ones. B then logs in
  * with the same seed in a fresh browser, and the Nostr inbox replays the old
  * tokens before Evolu brings back the wallet history that says they were
  * received. The restored device must stay quiet: no receive status and no
@@ -36,7 +36,7 @@ import { openRoute, routeOf } from "./helpers/routes";
 import { shown } from "./helpers/targets";
 import { topUp } from "./helpers/wallet";
 import { mintUrl } from "../../../packages/linkshu/tests/integration/helpers";
-import type { LinkyE2eHooks } from "./helpers/linkyHooks";
+import { appOwnerId, type LinkyE2eHooks } from "./helpers/linkyHooks";
 
 declare global {
   interface Window {
@@ -47,8 +47,6 @@ declare global {
 
 const FUNDING_SAT = 100;
 const TOKEN_SATS = [10, 7, 5] as const;
-/** Lets a status or swap that follows the last mint answer show up. */
-const SETTLE_MS = 2_000;
 const RECEIVE_MINT_PATHS = ["/v1/checkstate", "/v1/swap"];
 
 interface Device {
@@ -199,8 +197,9 @@ test("a seed restore does not re-accept chat tokens the old device received", as
     await waitForNetworkReady(device.page);
   }
 
+  const owner = await appOwnerId(b.page);
   let bBalance = 0;
-  await test.step("A pays B several chat tokens that B auto-accepts", async () => {
+  await test.step("B must trust the first token’s mint before chat auto-receives", async () => {
     await topUp(a.page, FUNDING_SAT);
     await expect.poll(() => readBalanceSat(a.page)).toBe(FUNDING_SAT);
     await addContactByNpub(a.page, bIdentity.npub);
@@ -209,6 +208,17 @@ test("a seed restore does not re-accept chat tokens the old device received", as
     for (const sat of TOKEN_SATS) {
       await sendTokenInChat(a.page, sat);
       received += sat;
+      if (sat === TOKEN_SATS[0]) continue;
+      if (sat === TOKEN_SATS[1]) {
+        const pills = shown(b.page.getByTestId("cashu-token-pill"));
+        await expect(pills).toHaveCount(2);
+        expect(await operationRows(b.page)).toEqual([]);
+        await pills.first().click();
+        await expect(
+          b.page.getByRole("dialog").getByText(mintUrl, { exact: true }),
+        ).toBeVisible();
+        await b.page.getByTestId("mint-trust-receive").click();
+      }
       await openRoute(b.page, "wallet");
       await expect
         .poll(() => readBalanceSat(b.page), { timeout: 60_000 })
@@ -220,6 +230,16 @@ test("a seed restore does not re-accept chat tokens the old device received", as
 
   await test.step("B restores the seed while its mint is unreachable", async () => {
     const restored = await bootRestored(browser, "B mint down", bIdentity);
+    // A previous release's local default is available before settings sync.
+    await restored.page.addInitScript(
+      ({ owner, mintUrl }) => {
+        localStorage.setItem(
+          "linky.cashu.defaultMintOverride.v1." + owner,
+          mintUrl,
+        );
+      },
+      { owner, mintUrl },
+    );
     const mintRoute = `${mintUrl}/**`;
     await restored.context.route(mintRoute, (route) =>
       route.abort("connectionrefused"),
@@ -257,12 +277,11 @@ test("a seed restore does not re-accept chat tokens the old device received", as
   await test.step("B restores the seed before its Evolu history arrives", async () => {
     const restored = await bootRestored(browser, "B restored", bIdentity);
     await openReplayedChat(restored.page);
-    // Every replayed token's receive ends on a mint answer.
-    await expect
-      .poll(() => restored.mintAnswers.length, { timeout: 60_000 })
-      .toBeGreaterThanOrEqual(TOKEN_SATS.length);
-    // eslint-disable-next-line no-restricted-properties -- proves no replayed token is re-accepted after the mint answers
-    await restored.page.waitForTimeout(SETTLE_MS);
+    await openRoute(restored.page, "advanced/mints");
+    await expect(
+      shown(restored.page.getByTestId("mint-review-token")),
+    ).toHaveCount(TOKEN_SATS.length);
+    expect(restored.mintAnswers).toEqual([]);
 
     expect(
       await receiveStatuses(restored.page),
@@ -280,6 +299,10 @@ test("a seed restore does not re-accept chat tokens the old device received", as
     // Once the history arrives, the old device's receives are intact.
     await restored.releaseEvolu();
     await expectOldReceivesIntact(restored.page, bBalance);
+    await openRoute(restored.page, "advanced/mints");
+    await expect(
+      shown(restored.page.getByTestId("mint-review-token")),
+    ).toHaveCount(0);
     await expectNoBootErrorPanel(restored.page, "B restored");
     await restored.context.close();
   });

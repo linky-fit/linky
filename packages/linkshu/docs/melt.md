@@ -2,6 +2,8 @@
 
 `Melt` pays a bolt11 invoice from one mint's balance. Quote first, show the most the payment can cost, then melt with the same invoice, the quote id and that maximum.
 
+To fund a melt from specific proofs only, set `sourceProofIds` on the draft passed to `melt`. A shortage fails with `InsufficientFunds` even if other available proofs could pay. The quote alone carries no selection.
+
 ## Example
 
 ```ts

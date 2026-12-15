@@ -15,7 +15,11 @@ import {
 import type { ClaimedQuote, QuoteClaimContext } from "../internal/quoteClaim";
 import { decodeMintQuote, emitQuoteState } from "../internal/quotes";
 import type { DecodedMintQuote } from "../internal/quotes";
-import { proofsAt, toDomainProof, totalAmount } from "../internal/proofs";
+import {
+  availableProofsAt,
+  toDomainProof,
+  totalAmount,
+} from "../internal/proofs";
 import { selectSpendableProofs } from "../internal/spend";
 import type { SpendSelection } from "../internal/spend";
 import { nowSeconds } from "../internal/time";
@@ -227,15 +231,18 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
         const source = yield* instances.get(draft.sourceMint, sat);
         const target = yield* instances.get(draft.targetMint, sat);
         const keysetId = yield* boundKeysetId(draft.targetMint, target);
-        const selectSource = selectSpendableProofs({
-          kv,
-          proofStore,
-          inspector,
-          wallet: source,
-          mint: draft.sourceMint,
-          unit: sat,
-          reason: "autoswap",
-        });
+        const selectSource = selectSpendableProofs(
+          {
+            kv,
+            proofStore,
+            inspector,
+            wallet: source,
+            mint: draft.sourceMint,
+            unit: sat,
+            reason: "autoswap",
+          },
+          draft.sourceProofIds,
+        );
         return { source, target, keysetId, selectSource };
       });
 
@@ -272,7 +279,11 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
         const record = yield* recordClaim(draft, keysetId, amount, quote);
         const paid = yield* Effect.result(
           melt.melt(
-            new MeltDraft({ mint: draft.sourceMint, invoice: quote.invoice }),
+            new MeltDraft({
+              mint: draft.sourceMint,
+              invoice: quote.invoice,
+              sourceProofIds: draft.sourceProofIds,
+            }),
           ),
         );
         if (Result.isFailure(paid)) {
@@ -420,11 +431,12 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
       Effect.gen(function* () {
         const source = yield* instances.get(draft.sourceMint, sat);
         const target = yield* instances.get(draft.targetMint, sat);
-        const candidates = proofsAt(
+        const candidates = availableProofsAt(
           yield* proofStore.loadUnspent,
           draft.sourceMint,
           sat,
-        ).filter((proof) => proof.state === "available");
+          draft.sourceProofIds,
+        );
         const available = totalAmount(candidates);
         const inputFee = inputFeeAllowance(source, candidates.length);
         const amount = draft.amount ?? available - inputFee;
@@ -460,13 +472,16 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
     // ---------------------------------------------------------------------
 
     /** The stored `available` proofs at `mint` a melt can spend, without a NUT-07 check. */
-    const storedWorthSpending = (wallet: LoadedWallet, mint: MintUrl) =>
+    const storedWorthSpending = (wallet: LoadedWallet, draft: AutoswapDraft) =>
       Effect.map(proofStore.loadUnspent, (proofs) =>
         proofsWorthSpending(
           wallet,
-          proofsAt(proofs, mint, sat)
-            .filter((proof) => proof.state === "available")
-            .map(toDomainProof),
+          availableProofsAt(
+            proofs,
+            draft.sourceMint,
+            sat,
+            draft.sourceProofIds,
+          ).map(toDomainProof),
         ),
       );
 
@@ -476,11 +491,12 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
      * selection can pick for them.
      */
     const sourceCost = (
+      draft: AutoswapDraft,
       quote: MeltQuote,
     ): Effect.Effect<number, MintUnreachable | MintRejected> =>
       Effect.gen(function* () {
         const source = yield* instances.get(quote.mint, sat);
-        const worthy = yield* storedWorthSpending(source, quote.mint);
+        const worthy = yield* storedWorthSpending(source, draft);
         const inputs = feeInclusiveTotal(
           source,
           quote.amount + quote.feeReserve,
@@ -507,10 +523,14 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
       Effect.gen(function* () {
         const meltQuote = yield* melt
           .quote(
-            new MeltDraft({ mint: draft.sourceMint, invoice: quote.invoice }),
+            new MeltDraft({
+              mint: draft.sourceMint,
+              invoice: quote.invoice,
+              sourceProofIds: draft.sourceProofIds,
+            }),
           )
           .pipe(Effect.mapError(asAutoswapError));
-        const maxTotal = yield* sourceCost(meltQuote);
+        const maxTotal = yield* sourceCost(draft, meltQuote);
         return maxTotal > maxFromSource
           ? Result.fail(
               new InsufficientFunds({
@@ -554,6 +574,7 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
               invoice: quote.invoice,
               quoteId: within.success,
               maxTotal: Amount.make(maxFromSource),
+              sourceProofIds: draft.sourceProofIds,
             }),
           ),
         );
@@ -738,7 +759,7 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
           amount,
         );
         const meltQuote = yield* quoteSourceMelt(draft, targetQuote.invoice);
-        const maxTotal = yield* sourceCost(meltQuote);
+        const maxTotal = yield* sourceCost(draft, meltQuote);
         return new AutoswapEstimate({
           sourceMint: draft.sourceMint,
           targetMint: draft.targetMint,
@@ -812,7 +833,7 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
         const source = yield* instances.get(draft.sourceMint, sat);
         const target = yield* instances.get(draft.targetMint, sat);
         const spendable = totalAmount(
-          yield* storedWorthSpending(source, draft.sourceMint),
+          yield* storedWorthSpending(source, draft),
         );
         const amount = draft.amount ?? spendable;
         if (amount <= 0 || amount > spendable) {

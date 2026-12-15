@@ -15,6 +15,12 @@ const entryPrefix = (inboxKey: string): string => `${inboxKey}.`;
 const entryKey = (inboxKey: string, token: string): string =>
   entryPrefix(inboxKey) + bytesToHex(sha256(utf8ToBytes(token)));
 
+export const hasClaimInboxEntry = (
+  kv: KeyValuePort,
+  inboxKey: string,
+  token: string,
+): boolean => kv.getItem(entryKey(inboxKey, token)) === token;
+
 export const readClaimInbox = (
   kv: KeyValuePort,
   inboxKey: string,

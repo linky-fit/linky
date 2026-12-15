@@ -1,7 +1,12 @@
 import type { Proof as CashuProof } from "@cashu/cashu-ts";
 import { Effect, Schema } from "effect";
 import { Amount, NonNegativeAmount } from "../domain/primitives";
-import type { CurrencyUnit, MintUrl, OperationId } from "../domain/primitives";
+import type {
+  CurrencyUnit,
+  MintUrl,
+  OperationId,
+  ProofId,
+} from "../domain/primitives";
 import { ProofsChanged } from "../inspector/events";
 import type { InspectorService } from "../inspector/Inspector";
 import { NewProof } from "../ports/ProofStore";
@@ -106,6 +111,18 @@ export const proofsAt = (
   unit: CurrencyUnit,
 ): ReadonlyArray<StoredProof> =>
   proofs.filter((proof) => proof.mint === mint && proof.unit === unit);
+
+export const availableProofsAt = (
+  proofs: ReadonlyArray<StoredProof>,
+  mint: MintUrl,
+  unit: CurrencyUnit,
+  sourceProofIds?: ReadonlyArray<ProofId>,
+) => {
+  const ids = sourceProofIds && new Set(sourceProofIds);
+  return proofsAt(proofs, mint, unit).filter(
+    (proof) => proof.state === "available" && (!ids || ids.has(proof.id)),
+  );
+};
 
 export const storedSecrets = (
   proofs: ReadonlyArray<StoredProof>,

@@ -5,18 +5,18 @@ export const getReceivedMoneyCopyForLanguage = (
 ): string => {
   const normalized = (language ?? "").trim().toLowerCase();
   if (normalized.startsWith("cs")) {
-    return "Přijali jste peníze";
+    return "Někdo vám poslal platbu";
   }
   if (normalized.startsWith("de")) {
-    return "Du hast Geld erhalten";
+    return "Jemand hat dir eine Zahlung gesendet";
   }
   if (normalized.startsWith("pt")) {
-    return "Você recebeu dinheiro";
+    return "Alguém enviou um pagamento para você";
   }
   if (normalized.startsWith("sk")) {
-    return "Prijali ste peniaze";
+    return "Niekto vám poslal platbu";
   }
-  return "You received money";
+  return "Someone sent you a payment";
 };
 
 export const getChatAttachmentCopyForLanguage = (

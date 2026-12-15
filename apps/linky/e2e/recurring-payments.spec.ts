@@ -23,7 +23,7 @@ import {
 } from "./helpers/recurringPayments";
 import { openRoute } from "./helpers/routes";
 import { shown } from "./helpers/targets";
-import { topUp } from "./helpers/wallet";
+import { chooseDefaultMint, topUp } from "./helpers/wallet";
 
 test.describe.configure({ mode: "parallel" });
 test.use({ actionTimeout: 20_000 });
@@ -35,6 +35,7 @@ test("a run two devices pay at once goes out once", async ({ bootAccount }) => {
   const b = await bootAccount("B");
   const a2 = await bootAccount("A2", { identity: a.identity, hidden: true });
   await test.step("fund and sync both payer devices", async () => {
+    await chooseDefaultMint(b.page);
     await fundAndConnect(a, b);
     await expect
       .poll(() => readBalanceSat(a2.page), { timeout: 60_000 })

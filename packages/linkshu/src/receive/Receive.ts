@@ -145,7 +145,9 @@ export class Receive extends Context.Service<Receive>()("linkshu/Receive", {
      * timeout once per token.
      */
     const resumeDeferred = (
-      options: ReceiveUnlockOptions = {},
+      options: ReceiveUnlockOptions & {
+        readonly allowMint?: (mint: MintUrl) => boolean;
+      } = {},
     ): Effect.Effect<ReadonlyArray<DeferredReceiveResult>> =>
       Effect.gen(function* () {
         const keyedCtx = keyed(options);
@@ -155,6 +157,7 @@ export class Receive extends Context.Service<Receive>()("linkshu/Receive", {
         const unusable = new Set<MintUrl>();
         const results: DeferredReceiveResult[] = [];
         for (const deferred of deferrals) {
+          if (options.allowMint && !options.allowMint(deferred.mint)) continue;
           const result = unusable.has(deferred.mint)
             ? deferredResult(deferred, "pending")
             : yield* resumeOne(keyedCtx, deferred);

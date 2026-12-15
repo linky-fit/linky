@@ -1,4 +1,7 @@
-import { useAtomValue } from "@linky-fit/linkstr-react";
+import { waitingQuoteMintsAtom } from "@linky-fit/linky-core/state/wallet/npubCash";
+import { useWaitingTokens } from "@linky-fit/linky-core/react/wallet/useMintTrust";
+import { reviewTokenAtom } from "@linky-fit/linky-core/state/wallet/mintTrust";
+import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import { unfinishedOnchainTransfers } from "@linky-fit/linky-core/lib/onchainTransfers";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
@@ -7,7 +10,6 @@ import {
   useWalletBalance,
   useWalletInventory,
 } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import {
   scanCommandsAtom,
   scanIsOpenAtom,
@@ -81,9 +83,11 @@ export function WalletHome() {
   const { push } = useNavigate();
   const scan = useAtomValue(scanCommandsAtom);
   const scanIsOpen = useAtomValue(scanIsOpenAtom);
-  const { config } = useAtomValue(platformAtom);
+  const waiting = useWaitingTokens();
+  const blocked = useAtomValue(waitingQuoteMintsAtom);
+  const review = useAtomSet(reviewTokenAtom);
   const { loaded } = useWalletInventory();
-  const { cashuTotalBalance } = useWalletBalance(config.mainMintUrl);
+  const { cashuTotalBalance } = useWalletBalance();
   return (
     <Stack flexGrow={1} gap="$xxl" justifyContent="space-between">
       <Stack gap="$xxl">
@@ -98,6 +102,30 @@ export function WalletHome() {
           ) : (
             <LoadingState label={t("cashuBalance")} />
           )}
+          {blocked.length ? (
+            <Button
+              variant="secondary"
+              icon="Bean"
+              onPress={() => push({ kind: "mints" })}
+            >
+              {t("mintWaitingPayments")}
+            </Button>
+          ) : null}
+          {waiting.length ? (
+            <Button
+              testID="wallet-review-token"
+              size="sm"
+              variant="secondary"
+              icon="Bean"
+              onPress={() => {
+                const [only] = waiting;
+                if (only && waiting.length === 1) review(only);
+                else push({ kind: "mints" });
+              }}
+            >
+              {t("mintReview")}
+            </Button>
+          ) : null}
           <WalletPendingReceives />
           <Button
             variant="ghost"

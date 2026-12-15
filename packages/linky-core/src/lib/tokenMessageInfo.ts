@@ -11,6 +11,7 @@ export interface CashuTokenMessageInfo {
   /** A test-mint token while test mints are off: shown, never accepted. */
   isHiddenTestMint: boolean;
   isValid: boolean;
+  needsReview?: boolean;
   /** The sender's note carried in the token (NUT-00 memo). */
   memo: string | null;
   mintDisplay: string | null;

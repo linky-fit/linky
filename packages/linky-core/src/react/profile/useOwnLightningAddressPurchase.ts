@@ -62,9 +62,8 @@ export const useOwnLightningAddressPurchase = ({
   const serverBaseUrl = config.npubCash.serverUrl;
   const currentNsec = useAtomValue(currentNsecAtom);
   const walletCommands = useAtomValue(walletCommandsAtom);
-  const { cashuBalance, cashuBalanceAfterMelt, cashuIsBusy } = useWalletBalance(
-    config.mainMintUrl,
-  );
+  const { cashuBalance, cashuBalanceAfterMelt, cashuIsBusy } =
+    useWalletBalance();
   const availableBalanceSat = Math.max(cashuBalance, cashuBalanceAfterMelt);
 
   const [error, setError] = React.useState<string | null>(null);

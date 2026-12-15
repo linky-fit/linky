@@ -35,7 +35,7 @@ import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 import { isNostrRelay } from "./helpers/stack";
 import { openRoute, routeOf } from "./helpers/routes";
 import { shown } from "./helpers/targets";
-import { topUp } from "./helpers/wallet";
+import { chooseDefaultMint, topUp } from "./helpers/wallet";
 import {
   fundToken,
   mintUrl,
@@ -113,6 +113,7 @@ test("a token waiting for its mint can be discarded, and another resumes when th
   await page.goto("/#wallet");
   await waitForNetworkReady(page);
 
+  await chooseDefaultMint(page);
   const discardedToken = await fundToken(TOKEN_SAT);
   const resumedToken = await fundToken(RESUMED_TOKEN_SAT);
   await cutOffMint(context);
@@ -247,6 +248,7 @@ test("a token discarded on one device stays discarded when another device replay
   }
 
   await test.step("A pays B a chat token while B cannot reach the mint", async () => {
+    await chooseDefaultMint(b.page);
     await topUp(a.page, FUNDING_SAT);
     await expect.poll(() => readBalanceSat(a.page)).toBe(FUNDING_SAT);
     await addContactByNpub(a.page, bIdentity.npub);

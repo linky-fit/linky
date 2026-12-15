@@ -192,15 +192,13 @@ export interface MintInfoWatchersParams {
   /** Startup network work may begin: online, once the first screen settled. */
   canRunNetworkWork: boolean;
   defaultMintUrl: string | null;
-  /** The build's mint, kept in the list while no default mint is chosen. */
-  mainMintUrl: string;
-  /** The mints the build lists for every wallet. */
-  presetMints: readonly string[];
+  /** The mints the user trusts. */
+  trustedMints: readonly string[];
   walletProofs: readonly StoredProof[];
 }
 
 /**
- * Keeps the default mint, the preset mints and every mint holding funds in
+ * Keeps the default mint, trusted mints and every mint holding funds in
  * the stored list, refreshes their info once a day and merges duplicate rows.
  * Mounted once by the wallet composition.
  */
@@ -208,8 +206,7 @@ export const useMintInfoWatchers = ({
   allowTestMints,
   canRunNetworkWork,
   defaultMintUrl,
-  mainMintUrl,
-  presetMints,
+  trustedMints,
   walletProofs,
 }: MintInfoWatchersParams): void => {
   const registry = React.useContext(RegistryContext);
@@ -234,7 +231,7 @@ export const useMintInfoWatchers = ({
   );
 
   React.useEffect(() => {
-    const cleaned = normalizeMintUrl(defaultMintUrl ?? mainMintUrl);
+    const cleaned = normalizeMintUrl(defaultMintUrl);
     if (!cleaned || isMintDeleted(cleaned)) return;
 
     const existing = mintInfoByUrl.get(cleaned);
@@ -254,7 +251,6 @@ export const useMintInfoWatchers = ({
     defaultMintUrl,
     isMintDeleted,
     isStale,
-    mainMintUrl,
     mintInfoByUrl,
     refreshMintInfo,
     touchMintInfo,
@@ -266,12 +262,12 @@ export const useMintInfoWatchers = ({
   );
 
   React.useEffect(() => {
-    if (encounteredMintUrls.length === 0) return;
+    if (!encounteredMintUrls.length && !trustedMints.length) return;
 
     const nowSec = nowSeconds();
     const candidates = new Set<string>([
       ...encounteredMintUrls,
-      ...presetMints,
+      ...trustedMints,
       ...(defaultMintUrl ? [defaultMintUrl] : []),
       ...mintInfoDeduped.map((row) => row.canonicalUrl.trim()).filter(Boolean),
     ]);
@@ -304,7 +300,7 @@ export const useMintInfoWatchers = ({
     isStale,
     mintInfoByUrl,
     mintInfoDeduped,
-    presetMints,
+    trustedMints,
     refreshMintInfo,
     touchMintInfo,
   ]);

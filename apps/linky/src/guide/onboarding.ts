@@ -15,7 +15,6 @@ import {
   contactsOnboardingHasSentMessageAtom,
 } from "@linky-fit/linky-core/state/contacts/onboarding";
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { contactsOnboardingDismissedAtom } from "@linky-fit/linky-core/state/shell/guide";
 import { useCallback, useMemo } from "react";
 import { useOnboardingBeacon } from "../beacon/useBeacon";
@@ -23,9 +22,8 @@ import { useCurrentRoute } from "../navigation/navigate";
 
 /** What the checklist reads besides its synced extras: the balance, the contacts and this device's flags. */
 export const useOnboardingFlags = () => {
-  const { config } = useAtomValue(platformAtom);
   return {
-    cashuBalance: useWalletBalance(config.mainMintUrl).cashuBalance,
+    cashuBalance: useWalletBalance().cashuBalance,
     contactsCount: useAtomValue(contactsAtom).length,
     contactsOnboardingHasBackedUpKeys: useAtomValue(
       contactsOnboardingHasBackedUpKeysAtom,

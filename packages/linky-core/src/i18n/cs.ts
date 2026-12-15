@@ -227,7 +227,7 @@ export const cs = {
   notificationsDisableError: "Notifikace se nepodařilo vypnout",
   notificationsDenied: "Zamítnuto",
   notificationsError: "Chyba",
-  notificationReceivedMoney: "Přijali jste peníze",
+  notificationReceivedMoney: "Někdo vám poslal platbu",
   notificationReceivedBankPaymentReimbursement:
     "Dorazily ti saty za bankovní platbu",
 
@@ -565,6 +565,31 @@ export const cs = {
   mintFeeLightningPayments: "Lightning platby",
   mintAdd: "Přidat mint",
   mintAddUrl: "URL mintu",
+  mintChooseDefault: "Vyberte výchozí mint",
+  mintTrust: "Důvěřovat mintu",
+  mintUntrust: "Přestat důvěřovat mintu",
+  mintTrusted: "Důvěryhodné minty",
+  mintOther: "Prostředky u nedůvěryhodných mintů",
+  mintSuggestions: "Návrhy",
+  mintWaitingPayments: "Platby čekající na schválení mintu",
+  mintWaiting: "Tokeny ke kontrole",
+  mintReview: "Zkontrolovat token",
+  mintTrustInfo:
+    "Tento mint drží vaše prostředky. Pokud selže, můžete o ně přijít. Když mu budete důvěřovat, Linky bude jeho tokeny přijímat automaticky.",
+  mintWaitRisk:
+    "Dokud token nepřijmete, může ho utratit někdo jiný. Mint může strhnout poplatek.",
+  mintTrustReceive: "Důvěřovat mintu a přijmout",
+  mintTokenUnsaved:
+    "Zařízení nemohlo uložit token. Před zavřením ho zkopírujte.",
+  mintLater: "Rozhodnout později",
+  mintOnceInfo:
+    "Linky nejprve přijme token u jeho mintu bez přidání mezi důvěryhodné. Před přesunem přes Lightning zkontrolujte poplatky. Při neúspěchu mohou prostředky zůstat u původního mintu.",
+  mintReceiveOnce: "Přijmout jednou a ověřit poplatky",
+  mintReceivedHere:
+    "Přijato u původního mintu. Přesun se týká jen tohoto tokenu.",
+  mintTooSmall: "Token nestačí na poplatky.",
+  mintCheckBalance:
+    "Před dalším pokusem zkontrolujte zůstatek. Čekající platba ještě může proběhnout.",
   mintAddButton: "Přidat",
   mintUrlInvalid: "Neplatná URL mintu.",
   mintSaved: "Mint uložen.",
@@ -583,7 +608,8 @@ export const cs = {
     "Pokud bude mint {mint} znovu dostupný, může kdokoli s tímto souborem utratit {amount}. Soubor uchovejte v soukromí. Export zůstatek nezmění.",
   mintRemoveWarning:
     "Z peněženky na všech synchronizovaných zařízeních odstraníte {amount} na mintu {mint}. Tuto akci nelze vrátit. Pokud byste důkazy mohli ještě potřebovat, nejdřív je exportujte.",
-  mintDeleteWarning: "Odstranit mint {mint} ze seznamu na tomto zařízení?",
+  mintDeleteWarning:
+    "Odebrat {mint} z tohoto zařízení a přestat mu důvěřovat na synchronizovaných zařízeních?",
   mintRemoveDefaultHint:
     "Před odstraněním tohoto mintu zvolte jiný výchozí mint.",
   mintRemovePendingHint:
@@ -616,7 +642,8 @@ export const cs = {
   mintMoveEstimateFailed: "Odhad poplatků selhal",
   mintMoveProcessing: "Přesouvám prostředky…",
   mintMoveDone: "Přesunuto {amount} do {mint}, Lightning poplatek {fee}.",
-  mintMovePending: "Platba odešla; cílový mint prostředky připíše na pozadí.",
+  mintMovePending:
+    "Přesun čeká na vyřízení. Linky platbu zkontroluje na pozadí.",
   mintMoveChanged:
     "Od potvrzení se změnily zůstatky nebo poplatky. Nic se nepřesunulo; zkontroluj přesun a potvrď ho znovu.",
   mintMoveNoLongerNeeded: "Platbu teď pokryje jeden mint; potvrď ji znovu.",

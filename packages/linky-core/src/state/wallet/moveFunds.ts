@@ -4,6 +4,7 @@ import {
   type AutoswapReceipt,
   type MintMovePlan,
   type MintUrl,
+  type ProofId,
   type WalletBalances,
 } from "@linky-fit/linkshu";
 import { Option, Result } from "effect";
@@ -14,12 +15,13 @@ import { describeTaggedCashuError } from "../../lib/cashuStoredError";
 import { visibleWalletBalances } from "../../lib/testMintGate";
 import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";
 import { allowTestMintsAtom } from "../session/settings";
-import { platformAtom } from "../platform";
+import { trustedMintsAtom } from "./mintTrust";
 import { defaultMintAtom } from "./defaultMint";
 import { walletOpsAtom, type WalletOps } from "./opQueue";
 import { ownerStorageAtom } from "./ownerStorage";
 
 export interface MintMove {
+  readonly sourceProofIds?: ReadonlyArray<ProofId>;
   readonly sourceMint: string;
   readonly targetMint: string;
   /** What arrives at the target mint; absent sweeps the whole balance. */
@@ -62,7 +64,7 @@ export type EstimateMintMoveOutcome =
 
 export type MoveMintFundsOutcome =
   | { readonly _tag: "Moved"; readonly receipt: AutoswapReceipt }
-  /** The source paid the target's invoice; the persisted claim finishes the move. */
+  /** The move is still settling. Recovery follows the persisted operation. */
   | { readonly _tag: "ClaimPending" }
   | { readonly _tag: "Unavailable" }
   | { readonly _tag: "Busy" }
@@ -129,9 +131,8 @@ const describeError = (error: unknown): string =>
 export const planDefaultMintMove = (
   perMint: ReadonlyArray<{ readonly mint: string; readonly amount: number }>,
   defaultMint: string | null,
-  mainMintUrl: string,
 ): MintMovePlan | null => {
-  const toMint = toMintUrl(defaultMint ?? mainMintUrl);
+  const toMint = toMintUrl(defaultMint);
   if (toMint === null) return null;
   const balances = new Map<MintUrl, number>();
   for (const { amount, mint } of perMint) {
@@ -154,9 +155,12 @@ export const isStillConfirmable = (
   move: ConfirmedMintMove,
   current: WalletBalances,
   defaultMint: string | null,
-  mainMintUrl: string,
 ): boolean => {
   const balance = balanceAt(current, move.sourceMint);
+  if (move.sourceProofIds)
+    return (
+      balance >= move.maxFromSource && move.maxFromSource <= move.sourceBalance
+    );
   const fits =
     move.maxFromSource >= move.sourceBalance
       ? balance === move.sourceBalance
@@ -164,7 +168,7 @@ export const isStillConfirmable = (
         (move.sweep === true ? move.sourceBalance : move.maxFromSource);
   if (!fits) return false;
   if (move.targetBalance === undefined) return true;
-  const plan = planDefaultMintMove(current.perMint, defaultMint, mainMintUrl);
+  const plan = planDefaultMintMove(current.perMint, defaultMint);
   return (
     plan !== null &&
     plan.fromMint === toMintUrl(move.sourceMint) &&
@@ -178,13 +182,13 @@ export const makeMoveFundsCommands = ({
   allowTestMints,
   defaultMint,
   linkshu,
-  mainMintUrl,
   ops,
   rememberSeenMint,
+  trustsMint,
 }: {
+  readonly trustsMint: (mint: string) => boolean;
   readonly allowTestMints: boolean;
   readonly defaultMint: string | null;
-  readonly mainMintUrl: string;
   readonly linkshu: Pick<
     LinkshuCommands,
     | "autoswapCashu"
@@ -214,8 +218,9 @@ export const makeMoveFundsCommands = ({
         return { _tag: "Moved", receipt: outcome.success };
       const error = outcome.failure;
       if (
-        error._tag === "PaymentFailed" &&
-        normalizeMintUrl(error.mint) === normalizeMintUrl(move.targetMint)
+        (move.sourceProofIds && error._tag === "PaymentPending") ||
+        (error._tag === "PaymentFailed" &&
+          normalizeMintUrl(error.mint) === normalizeMintUrl(move.targetMint))
       )
         return { _tag: "ClaimPending" };
       if (
@@ -242,7 +247,9 @@ export const makeMoveFundsCommands = ({
         const outcome = await linkshu.estimateAutoswapCashu({
           ...move,
           ...options,
-          sourceMint: await linkshu.resolveAutoswapSource(move.sourceMint),
+          sourceMint: move.sourceProofIds
+            ? move.sourceMint
+            : await linkshu.resolveAutoswapSource(move.sourceMint),
         });
         if (Result.isSuccess(outcome))
           return { _tag: "Estimated", estimate: outcome.success };
@@ -273,18 +280,25 @@ export const makeMoveFundsCommands = ({
       const moved = await ops.runExclusiveTask(
         async (): Promise<MoveConfirmedMintFundsOutcome> => {
           const current = await visibleBalances();
-          if (!isStillConfirmable(move, current, defaultMint, mainMintUrl))
+          if (move.sourceProofIds && !trustsMint(move.targetMint))
+            return { _tag: "Unavailable" };
+          if (!isStillConfirmable(move, current, defaultMint))
             return { _tag: "Changed", balances: current };
           options?.onStarted?.();
           let sourceMint: string;
           try {
-            sourceMint = await linkshu.resolveAutoswapSource(move.sourceMint);
+            sourceMint = move.sourceProofIds
+              ? move.sourceMint
+              : await linkshu.resolveAutoswapSource(move.sourceMint);
           } catch (error) {
             return { _tag: "Failed", detail: describeError(error) };
           }
           const outcome = await claimAttempt({
             sourceMint,
             targetMint: move.targetMint,
+            ...(move.sourceProofIds
+              ? { sourceProofIds: move.sourceProofIds }
+              : {}),
             maxFromSourceSat: move.maxFromSource,
             ...(move.amountSat === undefined
               ? {}
@@ -298,17 +312,13 @@ export const makeMoveFundsCommands = ({
       return Option.getOrElse(moved, () => ({ _tag: "Busy" }) as const);
     },
     meltToDefaultMint: async (options) => {
-      const targetMint = normalizeMintUrl(defaultMint ?? mainMintUrl);
+      const targetMint = normalizeMintUrl(defaultMint);
       if (!targetMint) return { _tag: "InvalidTarget" };
       const balances = visibleWalletBalances(
         await linkshu.readWalletBalances(),
         allowTestMints,
       );
-      const plan = planDefaultMintMove(
-        balances.perMint,
-        defaultMint,
-        mainMintUrl,
-      );
+      const plan = planDefaultMintMove(balances.perMint, defaultMint);
       if (plan === null) return { _tag: "Unavailable" };
       const melted = await ops.runExclusiveTask(
         async (): Promise<MeltToDefaultMintOutcome> => {
@@ -351,9 +361,9 @@ export const moveFundsCommandsAtom = Atom.readable((get) =>
         allowTestMints: get(allowTestMintsAtom),
         defaultMint: get(defaultMintAtom),
         linkshu,
-        mainMintUrl: get(platformAtom).config.mainMintUrl,
         ops: get(walletOpsAtom),
         rememberSeenMint: storage.rememberSeenMint,
+        trustsMint: (mint) => get.registry.get(trustedMintsAtom).includes(mint),
       }),
   ),
 );

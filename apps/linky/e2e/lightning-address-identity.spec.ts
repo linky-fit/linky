@@ -35,7 +35,7 @@ import {
 } from "./helpers/relay";
 import { expectRoute, openRoute } from "./helpers/routes";
 import { shown } from "./helpers/targets";
-import { topUp } from "./helpers/wallet";
+import { chooseDefaultMint, topUp } from "./helpers/wallet";
 import { visible } from "./helpers/expoAccounts";
 
 const ADDRESS_HOST = "pay.test";
@@ -195,6 +195,7 @@ test("a copied address neither takes over a contact nor receives its payments, a
   const alice = await boot(browser);
   const attacker = await boot(browser);
   try {
+    await chooseDefaultMint(alice.page);
     await publishProfileToRelay(alice.identity.nsec, {
       lud16: aliceAddress,
       name: "Alice",

@@ -1,3 +1,6 @@
+import { reviewTokenAtom } from "@linky-fit/linky-core/state/wallet/mintTrust";
+import { ReceiveReview } from "./mints/ReceiveReview";
+
 import type {
   LightningInvoicePreview,
   LnurlWithdrawPreview,
@@ -515,6 +518,19 @@ function MintMoveConfirm({ offer }: { readonly offer: MintMoveOffer }) {
 }
 
 export function WalletOverlays() {
+  const [review, setReview] = useAtom(reviewTokenAtom);
+  if (review)
+    return (
+      <ReceiveReview
+        key={review.text}
+        item={review}
+        close={() => setReview(null)}
+      />
+    );
+  return <PaymentOverlays />;
+}
+
+function PaymentOverlays() {
   const paidShowing = useAtomValue(paidOverlayAtom) !== null;
   const mintMoveOffer = useAtomValue(mintMoveOfferAtom);
   const pendingInvoice = useAtomValue(pendingLightningInvoiceAtom);

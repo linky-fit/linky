@@ -13,16 +13,14 @@ import { makeLocalId } from "../../utils/validation";
 import type { ChatSendOutcome } from "../messages/useSendChatMessage";
 import { useReadNavIntent } from "../navIntents";
 import { useOwnNprofile } from "./useOwnNprofile";
-import { useRequestMintUrls } from "./useRequestMintUrls";
 
 interface UseContactPaymentRequestParams {
   currentNpub: string | null;
   /** Where the screen goes once the request is on its way: the contact's conversation or detail. */
   leaveTo: (destination: "chat" | "contact", contactId: ContactId) => void;
   logPaymentEvent: (event: LoggedPaymentEventParams) => void;
-  /** The build's mint, standing in for an unchosen default. */
-  mainMintUrl: string;
   payAmount: string;
+  requestMints: string[];
   /** The contact the pay screen asks; null off that screen. */
   contactId: ContactId | null;
   selectedContact: ContactRowLike | null;
@@ -39,8 +37,8 @@ export const useContactPaymentRequest = ({
   currentNpub,
   leaveTo,
   logPaymentEvent,
-  mainMintUrl,
   payAmount,
+  requestMints,
   contactId,
   selectedContact,
   sendChatMessage,
@@ -48,7 +46,6 @@ export const useContactPaymentRequest = ({
   t,
 }: UseContactPaymentRequestParams) => {
   const readContactPayBackToChat = useReadNavIntent("contactPayBackToChat");
-  const requestMints = useRequestMintUrls(mainMintUrl);
   const ownNprofile = useOwnNprofile(currentNpub);
 
   return React.useCallback(

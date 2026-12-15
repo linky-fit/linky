@@ -32,9 +32,9 @@ import { useTranslation } from "../useTranslation";
 
 export type { RecurringPaymentInput } from "../../lib/recurringPaymentStore";
 
-/** The mint a new recurring payment is bound to; `mainMintUrl` stands in for an unchosen default. */
-export const useRecurringMintUrl = (mainMintUrl: string) =>
-  normalizeMintUrl(useAtomValue(defaultMintAtom) ?? mainMintUrl);
+/** The mint a new recurring payment is bound to. */
+export const useRecurringMintUrl = () =>
+  normalizeMintUrl(useAtomValue(defaultMintAtom));
 
 export interface RecurringPaymentsActions {
   createRecurringPayment: (input: RecurringPaymentInput) => Promise<boolean>;
@@ -57,11 +57,9 @@ export interface RecurringPaymentsActions {
  * repository. Deleting is a two-tap armed action; the scheduler's next pass
  * settles the deleted payment's envelope.
  */
-export const useRecurringPaymentsActions = (
-  mainMintUrl: string,
-): RecurringPaymentsActions => {
+export const useRecurringPaymentsActions = (): RecurringPaymentsActions => {
   const contacts = useAtomValue(contactsAtom);
-  const defaultMintUrl = useRecurringMintUrl(mainMintUrl);
+  const defaultMintUrl = useRecurringMintUrl();
   const payWithCashuEnabled = useAtomValue(payWithCashuEnabledAtom);
   const pushToast = usePushToast();
   const { t } = useTranslation();
@@ -91,6 +89,10 @@ export const useRecurringPaymentsActions = (
 
   const createRecurringPayment = React.useCallback(
     async (input: RecurringPaymentInput): Promise<boolean> => {
+      if (!defaultMintUrl) {
+        pushToast(t("mintChooseDefault"));
+        return false;
+      }
       const contactId = readContactId(input.contactId);
       if (contactId === null) return false;
       const rail = pickRecurringRail(
@@ -130,6 +132,8 @@ export const useRecurringPaymentsActions = (
     },
     [
       defaultMintUrl,
+      pushToast,
+      t,
       findContact,
       payWithCashuEnabled,
       refuseRecipient,

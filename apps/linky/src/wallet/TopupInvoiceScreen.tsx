@@ -1,10 +1,8 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useTopupInvoice } from "@linky-fit/linky-core/react/wallet/useTopupFlow";
-import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { defaultMintAtom } from "@linky-fit/linky-core/state/wallet/defaultMint";
 import { receiveMethodAtom } from "@linky-fit/linky-core/state/wallet/prefs";
-import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
 import { optimizeCaseInsensitiveQrPayload } from "@linky-fit/linky-core/utils/qrPayload";
 import type { ReceiveMethod } from "@linky-fit/linky-core/utils/receiveMethod";
 import {
@@ -63,17 +61,13 @@ export function TopupInvoiceScreen() {
   const qrTarget = useTourTarget("topup-invoice-qr");
   const { t } = useTranslation();
   const copyText = useCopyText();
-  const { config } = useAtomValue(platformAtom);
   const receiveMethod = useAtomValue(receiveMethodAtom);
   const defaultMintUrl = useAtomValue(defaultMintAtom);
   const topup = useTopupInvoice();
   const requestedSat = useAtomValue(topupInvoiceRequestAtom);
   if (requestedSat === null)
     return <Redirect href={routePath({ kind: "topup" })} />;
-  const mint =
-    topup.topupMintUrl ??
-    normalizeMintUrl(defaultMintUrl ?? config.mainMintUrl) ??
-    config.mainMintUrl;
+  const mint = topup.topupMintUrl ?? defaultMintUrl ?? "";
   const mintDisplay = mint
     .trim()
     .replace(/^https?:\/\//, "")

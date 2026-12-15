@@ -3,6 +3,7 @@ import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { mintProofBundle } from "@linky-fit/linky-core/lib/mintHoldings";
 import { usePushToast } from "@linky-fit/linky-core/react/shell";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { useMintTrust } from "@linky-fit/linky-core/react/wallet/useMintTrust";
 import { useDeleteMint } from "@linky-fit/linky-core/react/wallet/useMintInfo";
 import { useWalletInventory } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
 import { useWalletOps } from "@linky-fit/linky-core/react/wallet/useWalletOps";
@@ -46,6 +47,7 @@ export function MintActions({
   const { runExclusive, walletOpRunning } = useWalletOps();
   const commands = useLinkshuCommands();
   const deleteMint = useDeleteMint();
+  const { trusted, setTrusted } = useMintTrust();
   const { replace } = useNavigate();
   const pushToast = usePushToast();
   const [action, setAction] = useState<Confirmation | null>(null);
@@ -94,7 +96,10 @@ export function MintActions({
         pushToast(t("mintRemoveFailed"));
         return;
       }
-      if (!keepMint) deleteMint(mint);
+      if (!keepMint) {
+        if (trusted.includes(mint) && !(await setTrusted(mint, false))) return;
+        deleteMint(mint);
+      }
       replace({ kind: "mints" });
     } catch (error) {
       if (!exporting || !isCancelledShareError(error))

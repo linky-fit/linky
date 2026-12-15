@@ -3,7 +3,12 @@ import { Effect, Result } from "effect";
 import { InsufficientFunds, MintRejected } from "../domain/errors";
 import type { MintUnreachable } from "../domain/errors";
 import { NonNegativeAmount } from "../domain/primitives";
-import type { Amount, CurrencyUnit, MintUrl } from "../domain/primitives";
+import type {
+  Amount,
+  CurrencyUnit,
+  MintUrl,
+  ProofId,
+} from "../domain/primitives";
 import type { P2pkPubkey } from "../domain/p2pk";
 import type { InspectorService } from "../inspector/Inspector";
 import {
@@ -36,7 +41,7 @@ import {
 } from "./lostSwap";
 import {
   bookProofs,
-  proofsAt,
+  availableProofsAt,
   setProofState,
   toDomainProof,
   toNewProofs,
@@ -99,6 +104,7 @@ export interface SpendSelection {
  */
 export const selectSpendableProofs = (
   ctx: SpendContext,
+  sourceProofIds?: ReadonlyArray<ProofId>,
 ): Effect.Effect<
   SpendSelection,
   MintUnreachable | MintRejected | CounterLockTimeout
@@ -112,11 +118,12 @@ export const selectSpendableProofs = (
     if (yield* hasSwapAttempt(ctx.kv, scope)) {
       yield* withCounterLock(ctx.kv, scope)(reclaimLostSwap({ ...ctx, scope }));
     }
-    const candidates = proofsAt(
+    const candidates = availableProofsAt(
       yield* ctx.proofStore.loadUnspent,
       ctx.mint,
       ctx.unit,
-    ).filter((proof) => proof.state === "available");
+      sourceProofIds,
+    );
     const domain = candidates.map(toDomainProof);
     const states = yield* checkProofStates(ctx.wallet, ctx.mint, domain);
     const spent = spentSecrets(domain, states);

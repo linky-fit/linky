@@ -2,6 +2,10 @@
 
 `Receive` turns pasted, scanned, or message-borne text into `available` proofs. One call parses, dedups, re-signs the proofs at the mint, and persists the result under a `receive` operation. A token whose mint cannot be used is kept as a deferred receive that `resumeDeferred` finishes later.
 
+The receipt’s `proofIds` name only the newly stored proofs. A recovery can return fewer than the signed outputs. Pass these ids to [Autoswap](./autoswap.md) to move just those funds.
+
+To retry only trusted mints, pass `allowMint` to `resumeDeferred`. A false result skips that mint without contacting it, changing the deferral or returning an outcome for it.
+
 ## Example
 
 ```ts

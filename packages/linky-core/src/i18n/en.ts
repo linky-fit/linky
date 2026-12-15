@@ -227,7 +227,7 @@ export const en = {
   notificationsDisableError: "Notifications could not be disabled",
   notificationsDenied: "Denied",
   notificationsError: "Error",
-  notificationReceivedMoney: "You received money",
+  notificationReceivedMoney: "Someone sent you a payment",
   notificationReceivedBankPaymentReimbursement:
     "Your sats for the bank payment have arrived",
 
@@ -560,6 +560,31 @@ export const en = {
   mintFeeLightningPayments: "Lightning payments",
   mintAdd: "Add mint",
   mintAddUrl: "Mint URL",
+  mintChooseDefault: "Choose a default mint",
+  mintTrust: "Trust this mint",
+  mintUntrust: "Stop trusting this mint",
+  mintTrusted: "Trusted mints",
+  mintOther: "Untrusted mints with funds",
+  mintSuggestions: "Suggestions",
+  mintWaitingPayments: "Payments waiting for mint approval",
+  mintWaiting: "Tokens to review",
+  mintReview: "Review token",
+  mintTrustInfo:
+    "This mint holds your funds. If it fails, you could lose them. Trusting it lets Linky receive its tokens automatically.",
+  mintWaitRisk:
+    "Until you receive, someone else can spend this token. Mint fees may reduce the amount.",
+  mintTrustReceive: "Trust mint and receive",
+  mintTokenUnsaved:
+    "This device could not save the token. Copy it before closing.",
+  mintLater: "Decide later",
+  mintOnceInfo:
+    "Linky first receives this token at its mint without trusting it. Review fees before moving it over Lightning. If the move fails, funds may stay at the original mint.",
+  mintReceiveOnce: "Receive once and review fees",
+  mintReceivedHere:
+    "Received at the original mint. Only this token’s funds can move.",
+  mintTooSmall: "This token cannot cover the fees.",
+  mintCheckBalance:
+    "Check your balance before trying again. A pending payment can still settle.",
   mintAddButton: "Add",
   mintUrlInvalid: "Invalid mint URL.",
   mintSaved: "Mint saved.",
@@ -578,7 +603,8 @@ export const en = {
     "Anyone with this file can spend the {amount} at {mint} if the mint comes back online. Keep it private. Exporting leaves your balance unchanged.",
   mintRemoveWarning:
     "This removes {amount} at {mint} from your wallet on all synced devices. You can’t undo this. Export the proofs first if you might need them later.",
-  mintDeleteWarning: "Remove {mint} from the list on this device?",
+  mintDeleteWarning:
+    "Remove {mint} from this device and stop trusting it on synced devices?",
   mintRemoveDefaultHint:
     "To remove this mint, choose another default mint first.",
   mintRemovePendingHint:
@@ -612,7 +638,7 @@ export const en = {
   mintMoveProcessing: "Moving funds…",
   mintMoveDone: "Moved {amount} to {mint}, Lightning fee {fee}.",
   mintMovePending:
-    "The payment left; the target mint credits the funds in the background.",
+    "Move pending. Linky will check the payment in the background.",
   mintMoveChanged:
     "Balances or fees changed since you confirmed. Nothing moved; check the move and confirm again.",
   mintMoveNoLongerNeeded:

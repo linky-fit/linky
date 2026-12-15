@@ -365,11 +365,16 @@ const keepSigned = (
     if (encoded === null || rows === null) {
       return yield* malformedSwapProofs(parsed.mint);
     }
-    yield* insertProofs(ctx, rows, reason);
-    return { tokenText: encoded.tokenText, amount: encoded.amount };
+    const stored = yield* insertProofs(ctx, rows, reason);
+    return {
+      proofIds: stored.map((proof) => proof.id),
+      tokenText: encoded.tokenText,
+      amount: encoded.amount,
+    };
   });
 
 interface AcceptedToken {
+  readonly proofIds: ReceiveReceipt["proofIds"];
   readonly tokenText: TokenText;
   readonly amount: Amount;
 }
@@ -905,6 +910,7 @@ const receiptOf = (
   new ReceiveReceipt({
     operationId: transfer.id,
     tokenText: accepted.tokenText,
+    proofIds: accepted.proofIds,
     mint: parsed.mint,
     unit: parsed.unit,
     amount: accepted.amount,

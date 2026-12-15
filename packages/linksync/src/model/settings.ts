@@ -21,6 +21,8 @@ const settingSchemas = {
   onboardingTutorial: Schema.Literal("dismissed"),
   /** The mint new payments use by default. */
   defaultMint: Schema.NonEmptyString,
+  /** Explicitly trusted token issuers, independent of the default mint. */
+  trustedMints: Schema.fromJsonString(Schema.Array(Schema.String)),
   /** Additional mints explicitly accepted on new payment requests. */
   acceptedMints: Schema.fromJsonString(Schema.Array(Schema.String)),
   /** Whether test mints are visible; absent means the app's build default. */
