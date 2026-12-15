@@ -77,8 +77,8 @@ and `credential` (base64 HMAC-SHA1 of that username), valid for one hour.
 
 ## Native call wakes
 
-Android uses the existing Expo delivery path with high-priority, data-only
-pushes and zero TTL. For iOS configure an APNs signing key for the app's team.
+Android uses high-priority, data-only Expo pushes that expire with the
+invitation. For iOS configure an APNs signing key for the app's team.
 Set `PUSH_APNS_KEY` to the .p8 contents (literal `\n` is accepted),
 `PUSH_APNS_KEY_ID` and `PUSH_APNS_TEAM_ID`. Allow outbound HTTP/2 on TCP 443
 to Apple. Each iOS registration may supply `device.calls.apns` with a

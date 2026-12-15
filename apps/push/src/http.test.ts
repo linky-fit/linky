@@ -1,4 +1,5 @@
 import * as calls from "./calls";
+import * as push from "./push";
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import {
   derivePubkey,
@@ -101,7 +102,9 @@ describe("push HTTP boundaries", () => {
         },
       });
     };
-    const deliver = spyOn(calls, "deliverCall").mockResolvedValue(undefined);
+    const deliver = spyOn(push, "sendExpoPushMessage").mockResolvedValue({
+      status: "ok",
+    });
     cleanup.push(() => deliver.mockRestore());
     expect((await register([digest])).status).toBe(200);
     const data = {
@@ -120,10 +123,12 @@ describe("push HTTP boundaries", () => {
     for (let i = 0; i < 2; i++)
       expect((await post(server, "/call", { ...data, key })).status).toBe(202);
     expect(deliver).toHaveBeenCalledTimes(1);
-    expect(deliver.mock.calls[0]?.slice(1)).toEqual([
-      { token, voipToken: null, bundle: null, sandbox: null },
-      { type: "voice_call", ...data },
-    ]);
+    expect(deliver.mock.calls[0]?.[0]).toEqual({
+      to: token,
+      priority: "high",
+      expiration: data.expiresAt,
+      data: { type: "voice_call", ...data },
+    });
     const voipToken = "f".repeat(64);
     const config = {
       team: "test",
