@@ -63,6 +63,27 @@ describe("encodeNostrPaymentRequest", () => {
     });
     expect(encoded).toBe(`creqA${base64urlnopad.encode(expected)}`);
   });
+
+  it("omits the mint field when the payer can choose any mint", () => {
+    const encoded = encodeNostrPaymentRequest({
+      amount: 21,
+      mintUrls: [],
+      recipientNprofile: nprofile,
+      requestId: PaymentRequestId.make("open"),
+    });
+    expect(encoded).toBe(
+      "creqA" +
+        base64urlnopad.encode(
+          encode({
+            a: 21,
+            u: "sat",
+            s: true,
+            t: [{ t: "nostr", a: nprofile, g: [["n", "17"]] }],
+            i: "open",
+          }),
+        ),
+    );
+  });
 });
 
 describe("decodePaymentRequest", () => {

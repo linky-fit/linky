@@ -1,6 +1,6 @@
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { useAtomSet } from "@linky-fit/linkstr-react";
+import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import { reviewTokenAtom } from "@linky-fit/linky-core/state/wallet/mintTrust";
 import { useWaitingTokens } from "@linky-fit/linky-core/react/wallet/useMintTrust";
 import {
@@ -16,6 +16,7 @@ import {
 import { AppScreen } from "../../navigation/AppScreen";
 import { useNavigate } from "../../navigation/navigate";
 
+import { topupInvoiceRequestAtom } from "../topupInvoiceRequest";
 import { MintPendingPill, MintRow } from "./MintParts";
 import { holdingOf, useListedMints } from "./useKnownMints";
 
@@ -26,6 +27,7 @@ export function MintsScreen() {
   const { t } = useTranslation();
   const { push } = useNavigate();
   const { formatDisplayedAmountText } = useDisplayAmounts();
+  const invoiceRequest = useAtomValue(topupInvoiceRequestAtom);
   const waiting = useWaitingTokens();
   const review = useAtomSet(reviewTokenAtom);
   const { holdings, blocked, mints, selectedMint, trusted } = useListedMints();
@@ -136,5 +138,12 @@ export function MintsScreen() {
     );
   };
 
-  return <AppScreen route={ROUTE}>{body()}</AppScreen>;
+  return (
+    <AppScreen
+      route={ROUTE}
+      up={invoiceRequest === null ? undefined : { kind: "topupInvoice" }}
+    >
+      {body()}
+    </AppScreen>
+  );
 }

@@ -82,6 +82,7 @@ const paymentRequestIdOrNull = (
 export interface NostrPaymentRequestArgs {
   /** Sats requested; null leaves the amount to the payer. */
   readonly amount: number | null;
+  /** Empty omits the mint restriction so the payer can use any mint. */
   readonly mintUrls: ReadonlyArray<string>;
   /** Where the payer sends the token, as a NIP-17 message. */
   readonly recipientNprofile: string;
@@ -100,11 +101,14 @@ export const encodeNostrPaymentRequest = (
   args: NostrPaymentRequestArgs,
 ): string => {
   const description = trimmedOrNull(args.description);
+  const mints = [
+    ...new Set(args.mintUrls.flatMap((mint) => trimmedOrNull(mint) ?? [])),
+  ];
   const payload: Payload = {
     ...(args.amount === null ? {} : { a: args.amount }),
     u: "sat",
     s: true,
-    m: [...new Set(args.mintUrls.flatMap((mint) => trimmedOrNull(mint) ?? []))],
+    ...(mints.length ? { m: mints } : {}),
     t: [{ t: "nostr", a: args.recipientNprofile, g: [["n", "17"]] }],
     i: args.requestId,
     ...(description === null ? {} : { d: description }),

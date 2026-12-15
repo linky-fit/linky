@@ -1051,6 +1051,8 @@ export const en = {
   wallet: "Wallet",
   topup: "Top-up",
   topupTitle: "Top up",
+  topupShowCashuRequest: "Show Cashu request",
+  topupEnableLightning: "Choose a default mint to receive Lightning",
   topupShowInvoice: "Show invoice",
   topupNoAmount: "Any amount",
   topupNoAmountTitle: "Receive any amount",

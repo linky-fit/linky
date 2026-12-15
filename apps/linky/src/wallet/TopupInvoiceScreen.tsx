@@ -1,6 +1,8 @@
-import { useAtomValue } from "@linky-fit/linkstr-react";
+import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useTopupInvoice } from "@linky-fit/linky-core/react/wallet/useTopupFlow";
+import { reviewTokenAtom } from "@linky-fit/linky-core/state/wallet/mintTrust";
+import { waitingTopupTokenAtom } from "@linky-fit/linky-core/state/wallet/topup";
 import { defaultMintAtom } from "@linky-fit/linky-core/state/wallet/defaultMint";
 import { receiveMethodAtom } from "@linky-fit/linky-core/state/wallet/prefs";
 import { optimizeCaseInsensitiveQrPayload } from "@linky-fit/linky-core/utils/qrPayload";
@@ -13,7 +15,9 @@ import {
   Stack,
   useTourTarget,
 } from "@linky-fit/ui";
-import { Redirect } from "expo-router";
+import { Redirect, useIsFocused } from "expo-router";
+import { useEffect, useRef } from "react";
+import { useNavigate } from "../navigation/navigate";
 import { useCopyText } from "../contacts/clipboard";
 import { AppScreen } from "../navigation/AppScreen";
 import { routePath } from "../navigation/routes";
@@ -65,9 +69,27 @@ export function TopupInvoiceScreen() {
   const defaultMintUrl = useAtomValue(defaultMintAtom);
   const topup = useTopupInvoice();
   const requestedSat = useAtomValue(topupInvoiceRequestAtom);
+  const { push } = useNavigate();
+  const focused = useIsFocused();
+  const [review, setReview] = useAtom(reviewTokenAtom);
+  const waiting = useAtomValue(waitingTopupTokenAtom);
+  const prompted = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focused || review || !waiting || prompted.current === waiting.text)
+      return;
+    prompted.current = waiting.text;
+    setReview(waiting);
+  }, [focused, review, waiting, setReview]);
+  const title = t(
+    defaultMintUrl && !topup.cashuOnly
+      ? "topupInvoiceTitle"
+      : "requestPaymentLabel",
+  );
   if (requestedSat === null)
-    return <Redirect href={routePath({ kind: "topup" })} />;
-  const mint = topup.topupMintUrl ?? defaultMintUrl ?? "";
+    return focused ? <Redirect href={routePath({ kind: "topup" })} /> : null;
+  const mint = topup.cashuOnly
+    ? ""
+    : (topup.topupMintUrl ?? defaultMintUrl ?? "");
   const mintDisplay = mint
     .trim()
     .replace(/^https?:\/\//, "")
@@ -82,18 +104,25 @@ export function TopupInvoiceScreen() {
     if (copyValue) void copyText(copyValue);
   };
   return (
-    <AppScreen route={{ kind: "topupInvoice" }}>
+    <AppScreen route={{ kind: "topupInvoice" }} title={title}>
       <Stack gap="$lg">
         <DisplayAmount
           amount={requestedSat}
-          accessibilityLabel={t("topupInvoiceTitle")}
+          accessibilityLabel={title}
           caption={
             mintDisplay
               ? `${t("transactionDetailMint")}: ${mintDisplay}`
-              : undefined
+              : t("topupQrModeCashu")
           }
         />
-        {topup.topupInvoiceIsBusy ? (
+        {waiting ? (
+          <Button
+            testID="topup-review-token"
+            onPress={() => setReview(waiting)}
+          >
+            {t("mintReview")}
+          </Button>
+        ) : topup.topupInvoiceIsBusy ? (
           <LoadingState label={t("topupFetchingInvoice")} />
         ) : qrValue ? (
           <Stack gap="$lg">
@@ -113,11 +142,23 @@ export function TopupInvoiceScreen() {
             >
               {t("copy")}
             </Button>
+            {!defaultMintUrl && (
+              <Button
+                variant="ghost"
+                size="sm"
+                testID="topup-choose-mint"
+                onPress={() => push({ kind: "mints" })}
+              >
+                {t("topupEnableLightning")}
+              </Button>
+            )}
           </Stack>
         ) : topup.topupInvoiceError ? (
           <Notice tone="danger" title={topup.topupInvoiceError} />
         ) : (
-          <LoadingState label={t("topupFetchingInvoice")} />
+          <LoadingState
+            label={t(defaultMintUrl ? "topupFetchingInvoice" : "loading")}
+          />
         )}
       </Stack>
     </AppScreen>

@@ -30,12 +30,14 @@ import type {
 import type { Translate } from "../../i18n/index";
 import {
   activeTopupAtom,
+  isChoosingTopupMint,
   topupAmountAtom,
   topupInvoiceBusyAtom,
   topupInvoiceCashuRequestAtom,
   topupInvoiceErrorAtom,
   topupInvoiceQrPayloadAtom,
   topupNoteAtom,
+  waitingTopupTokenAtom,
 } from "../../state/wallet/topup";
 import { npubCashAdoptingQuotesAtom } from "../../state/wallet/npubCash";
 import {
@@ -68,9 +70,9 @@ export interface UseTopupFlowParams {
 }
 
 /**
- * The Lightning topup vertical over linkshu Topup: entering the invoice
- * route starts a topup (quote + invoice + QR with an embedded cashu payment
- * request), linkshu's settlement poll completes it in the background even
+ * Entering the invoice route without a default mint shows a Cashu request only.
+ * With a default, linkshu starts a Lightning topup alongside the request.
+ * Its settlement poll completes it in the background even
  * after navigating away, and interrupted topups self-recover through
  * `resumePending` when the runtime comes up and whenever the browser comes
  * back online. Pending quotes are retired only by the mint's own answer.
@@ -127,9 +129,9 @@ export const useTopupFlow = ({
 
   /** Takes the invoice screen down once its topup got paid either way. */
   const closeActiveTopup = React.useCallback(
-    (quote: TopupQuote) => {
+    (quote: TopupQuote | null) => {
       const active = activeTopupRef.current;
-      if (active === null || active.quote.quoteId !== quote.quoteId) return;
+      if (active === null || active.quote?.quoteId !== quote?.quoteId) return;
       setActiveTopup(null);
       setTopupAmount("");
       setTopupNote("");
@@ -214,8 +216,7 @@ export const useTopupFlow = ({
   const failTopup = React.useCallback(
     (quote: TopupQuote, error: TopupError) => {
       const active = activeTopupRef.current;
-      const isActive =
-        active !== null && active.quote.quoteId === quote.quoteId;
+      const isActive = active?.quote?.quoteId === quote.quoteId;
       // The poll gave up while offline; the persisted quote stays claimable
       // and the `online` resume re-attaches it, so the invoice stays up.
       if (error._tag === "MintUnreachable") return;
@@ -277,8 +278,24 @@ export const useTopupFlow = ({
     subscribeReconnect,
   );
 
+  const waiting = useAtomValue(waitingTopupTokenAtom);
+  const reviewedRequestId = React.useRef<PaymentRequestId | null>(null);
+  const paidByCashu =
+    activeTopup !== null &&
+    isRequestPaidInFull(
+      receivedSatByRequestId,
+      activeTopup.requestId,
+      activeTopup.amountSat,
+      activeTopup.mintUrls,
+    );
+
   React.useEffect(() => {
-    if (routeKind !== "topupInvoice" || startCashuTopup === null) return;
+    // Review can finish before the receive appears in history. Keep its QR across a default change.
+    if (waiting && activeTopup)
+      reviewedRequestId.current = activeTopup.requestId;
+    if (routeKind !== "topupInvoice" || paidByCashu) return;
+    if (activeTopup && reviewedRequestId.current === activeTopup.requestId)
+      return;
 
     const amountSat = Number.parseInt(topupAmount.trim(), 10);
     if (!Number.isFinite(amountSat) || amountSat <= 0) {
@@ -287,12 +304,7 @@ export const useTopupFlow = ({
       return;
     }
 
-    const mint = normalizeMintUrl(defaultMintUrl);
-    if (!mint) {
-      setTopupInvoiceError(tRef.current("topupInvoiceFailed"));
-      setTopupInvoiceIsBusy(false);
-      return;
-    }
+    const mint = normalizeMintUrl(defaultMintUrl) || null;
 
     const note = topupNote.trim() || null;
     if (
@@ -304,11 +316,35 @@ export const useTopupFlow = ({
       return;
     }
 
+    if (!mint) {
+      startedKeyRef.current = null;
+      setTopupInvoiceError(null);
+      setTopupInvoiceIsBusy(false);
+      const requestId = PaymentRequestId.make(makeLocalId());
+      reportAppLog({
+        tag: "topup.cashuRequestCreated",
+        summary: "Created a Cashu payment request without a Lightning invoice",
+        links: { paymentRequest: requestId },
+        payload: { amountSat },
+      });
+      setActiveTopup({
+        amountSat,
+        mint: null,
+        note,
+        quote: null,
+        requestId,
+        mintUrls: requestMintUrls,
+      });
+      return;
+    }
+    if (!startCashuTopup) return;
+
     // A failed start keeps its key, so retrying takes a changed amount or a
     // route re-entry — never an effect-rerun loop of fresh quotes.
     const requestKey = `${mint}|${amountSat}|${note ?? ""}`;
     if (startedKeyRef.current === requestKey) return;
     startedKeyRef.current = requestKey;
+    setActiveTopup(null);
     setTopupInvoiceError(null);
     setTopupInvoiceIsBusy(true);
 
@@ -350,6 +386,8 @@ export const useTopupFlow = ({
     );
   }, [
     activeTopup,
+    waiting,
+    paidByCashu,
     defaultMintUrl,
     routeKind,
     setActiveTopup,
@@ -370,7 +408,7 @@ export const useTopupFlow = ({
       return;
     }
 
-    const invoice: string = activeTopup.quote.invoice;
+    const invoice = activeTopup.quote?.invoice ?? null;
     const cashuRequest = topupRecipientNprofile
       ? buildCashuPaymentRequestMessage({
           amount: activeTopup.amountSat,
@@ -380,10 +418,11 @@ export const useTopupFlow = ({
           requestId: activeTopup.requestId,
         })
       : null;
-    const payload = cashuRequest
-      ? (buildBip321PaymentUri({ creq: cashuRequest, lightning: invoice }) ??
-        invoice)
-      : invoice;
+    const payload =
+      invoice && cashuRequest
+        ? (buildBip321PaymentUri({ creq: cashuRequest, lightning: invoice }) ??
+          invoice)
+        : (invoice ?? cashuRequest);
     setTopupInvoiceCashuRequest(cashuRequest);
     setTopupInvoiceQrPayload(payload);
   }, [
@@ -399,13 +438,16 @@ export const useTopupFlow = ({
     startedKeyRef.current = null;
     setTopupInvoiceError(null);
     setTopupInvoiceIsBusy(false);
-    if (routeKind !== "topup" && activeTopupRef.current === null) {
+    if (isChoosingTopupMint(routeKind)) return;
+    if (activeTopupRef.current?.quote === null) setActiveTopup(null);
+    if (routeKind !== "topup" && !activeTopupRef.current?.quote) {
       setTopupAmount("");
       setTopupNote("");
     }
   }, [
     activeTopupRef,
     routeKind,
+    setActiveTopup,
     setTopupAmount,
     setTopupInvoiceError,
     setTopupInvoiceIsBusy,
@@ -416,28 +458,18 @@ export const useTopupFlow = ({
   // brought in its amount; the receive already celebrated it, and the unpaid
   // quote is retired later by linkshu on the mint's own answer.
   React.useEffect(() => {
-    if (activeTopup === null) return;
-    if (
-      !isRequestPaidInFull(
-        receivedSatByRequestId,
-        activeTopup.requestId,
-        activeTopup.amountSat,
-        activeTopup.mintUrls,
-      )
-    ) {
-      return;
-    }
+    if (!activeTopup || !paidByCashu) return;
     reportAppLog({
       tag: "topup.paidByCashuRequest",
       summary: "A cashu payment of the topup QR's request arrived",
       links: {
         paymentRequest: activeTopup.requestId,
-        quote: activeTopup.quote.quoteId,
+        ...(activeTopup.quote ? { quote: activeTopup.quote.quoteId } : {}),
       },
       payload: null,
     });
     closeActiveTopup(activeTopup.quote);
-  }, [activeTopup, closeActiveTopup, receivedSatByRequestId]);
+  }, [activeTopup, closeActiveTopup, paidByCashu]);
 
   /**
    * Starts a topup that never touches the invoice-page state — for flows
@@ -479,7 +511,8 @@ export const useTopupInvoice = () => {
     setTopupNote,
     topupAmount,
     topupNote,
-    topupInvoice: activeTopup?.quote.invoice ?? null,
+    cashuOnly: activeTopup?.quote === null,
+    topupInvoice: activeTopup?.quote?.invoice ?? null,
     topupInvoiceCashuRequest,
     topupInvoiceError,
     topupInvoiceIsBusy,
