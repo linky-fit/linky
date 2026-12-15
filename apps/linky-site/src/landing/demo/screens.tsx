@@ -10,8 +10,10 @@ import { ContactsScreen, WalletScreen } from "./home";
 import { LightningConfirmScreen } from "./lightningConfirm";
 import { MessageActionsScreen } from "./messageActions";
 import { MessageHoldScreen } from "./messageHold";
+import { MintReview } from "./mintReview";
 import { NfcProfileScreen } from "./nfcProfile";
 import { OnchainSendScreen } from "./onchainSend";
+import { PinConversation } from "./pinConversation";
 import { ProfileOpenScreen, ProfileShareScreen } from "./profileShare";
 import { ProxyOfferScreen } from "./proxy";
 import { useInView } from "./playback";
@@ -32,9 +34,11 @@ const demoScreens: Record<Screen, ComponentType> = {
   listings: ListingsScreen,
   "message-actions": MessageActionsScreen,
   "message-hold": MessageHoldScreen,
+  "mint-review": MintReview,
   "nfc-profile": NfcProfileScreen,
   "onchain-send": OnchainSendScreen,
   wallet: WalletScreen,
+  "pin-conversation": PinConversation,
   "profile-open": ProfileOpenScreen,
   "profile-share": ProfileShareScreen,
   "proxy-offer": ProxyOfferScreen,

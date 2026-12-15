@@ -9,6 +9,7 @@ import {
   Text,
 } from "@linky-fit/ui";
 import { useEffect } from "react";
+import { DemoLanguage } from "../landing/demo/language";
 import { SiteLayout } from "../SiteLayout";
 import { useSiteLocale } from "../useSiteLocale";
 import { translateArticle, type Author } from "./article";
@@ -139,7 +140,9 @@ function ArticlePage({ article }: { article: (typeof articles)[number] }) {
           objectFit="cover"
           borderRadius="$card"
         />
-        <Body />
+        <DemoLanguage value={language === "cs" ? "cs" : "en"}>
+          <Body />
+        </DemoLanguage>
         <Divider marginVertical="$xxl" />
         <AuthorProfile
           author={author}
