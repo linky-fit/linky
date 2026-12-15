@@ -41,6 +41,23 @@ function setup(automatic = false) {
 }
 
 describe("voice calls", () => {
+  it("repeats a cancellation once when a sleeping phone starts ringing after hangup", async () => {
+    const { calls, sent } = setup();
+    await calls.dial(peer);
+    const late = { ...sent[0], type: "ringing" } as const;
+    calls.end();
+    await calls.dial(peer);
+    calls.receive(peer, late);
+    calls.receive(peer, late);
+    expect(sent.map((s) => s.type)).toEqual([
+      "invite",
+      "hangup",
+      "invite",
+      "hangup",
+    ]);
+    expect(sent[3]).toMatchObject({ callId: late.callId, device: null });
+    calls.end();
+  });
   it("ignores expired invitations and a cancellation delivered before its invitation", () => {
     const { calls, sent } = setup();
     calls.receive(peer, { ...invite, expiresAt: nowSeconds() });

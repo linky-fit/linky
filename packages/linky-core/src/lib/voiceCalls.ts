@@ -63,6 +63,7 @@ const MAX_SIGNAL_LEAD_SECONDS = 60;
 
 export function createVoiceCalls(ports: VoicePorts) {
   let current: Call | null = null;
+  let cancelled: { peer: Pubkey; hangup: VoiceSignal } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   // Relays can deliver a cancellation or the winning device's offer before the invite.
@@ -105,12 +106,16 @@ export function createVoiceCalls(ports: VoicePorts) {
     if (notify) {
       if (call.incoming && !call.device)
         send(call, { ...stamp(call), type: "decline" });
-      else
-        send(call, {
+      else {
+        const hangup = {
           ...stamp(call),
           type: "hangup",
           device: call.incoming ? call.device : null,
-        });
+        } as const;
+        if (!call.incoming && !call.device)
+          cancelled = { peer: call.peer, hangup };
+        send(call, hangup);
+      }
     }
     ports.changed(null);
     if (reason) ports.ended(reason);
@@ -278,6 +283,17 @@ export function createVoiceCalls(ports: VoicePorts) {
       return;
     }
     if (!call || call.peer !== peer || call.callId !== callId) {
+      // A phone that just woke may still be replaying messages from before it subscribed.
+      if (
+        type === "ringing" &&
+        cancelled?.peer === peer &&
+        cancelled.hangup.callId === callId &&
+        cancelled.hangup.expiresAt > nowSeconds()
+      ) {
+        const { hangup } = cancelled;
+        cancelled = undefined;
+        void ports.send(peer, hangup);
+      }
       if (
         type === "offer" ||
         (signal.type === "hangup" && signal.device === null)
