@@ -577,7 +577,9 @@ export const cs = {
   mintContactTrust: "Důvěřuje {count}",
   mintNoContactTrust: "Tento mint zatím nikdo z kontaktů nesdílel",
   mintTrustQuestion: "Důvěřovat tomuto mintu?",
-  mintDecline: "Nedůvěřovat",
+  mintReceiving: "Přijímáte",
+  mintFrom: "od",
+  mintOtherOptions: "Další možnosti",
   mintFirstDefault: "Bude to váš výchozí mint.",
   mintAddTrusted: "Přidat důvěryhodný mint",
   mintPickOther:

@@ -5,7 +5,11 @@ import { addContactByNpub } from "./helpers/contacts";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 import { NOSTR_RELAY_URL } from "./helpers/stack";
-import { publishDmInboxToRelay, watchNostrInbox } from "./helpers/relay";
+import {
+  publishDmInboxToRelay,
+  publishProfileToRelay,
+  watchNostrInbox,
+} from "./helpers/relay";
 import { shardRows } from "./helpers/linkyHooks";
 import { expectRoute, openRoute } from "./helpers/routes";
 import { shown } from "./helpers/targets";
@@ -337,7 +341,18 @@ for (const manual of [false, true])
           await expect.poll(() => readBalanceSat(page)).toBe(incoming);
           expect(writes).toEqual(["/v1/swap"]);
         } else {
+          const picture = "https://blossom.primal.net/dave.png";
+          await publishProfileToRelay(nip19.nsecEncode(external.secretKey), {
+            name: "Dave",
+            picture,
+          });
           const paid = await external.pay(request, request.id, mintUrl);
+          await expect(
+            dialog.getByText("[Unknown] Dave", { exact: true }),
+          ).toBeVisible();
+          await expect(
+            dialog.getByRole("img", { name: "[Unknown] Dave" }).locator("img"),
+          ).toHaveAttribute("src", picture);
 
           await expect(
             dialog.getByText(mintUrl, { exact: true }),
