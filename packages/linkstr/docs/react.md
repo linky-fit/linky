@@ -46,6 +46,7 @@ Each call runs exactly once, on the runtime that is current when the call is mad
 | `discoverActiveProfiles`, `searchProfiles` | `Profiles.discoverActiveProfiles`, `Profiles.searchProfiles` (`{ query, options? }`) |
 | `publishRelayLists`, `fetchOwnRelayLists`  | `RelayLists.publishRelayLists`, `RelayLists.fetchOwnRelayLists`                      |
 | `publishMuteList`, `fetchOwnMuteList`      | `MuteList.publishMuteList`, `MuteList.fetchOwnMuteList`                              |
+| `fetchMintRecommendations`                 | [`MintRecommendations.fetch`](./plain-events.md#cashu-mint-recommendations)          |
 | `fetchWrapEvent`                           | `WrapInbox.fetchWrapEvent` (`{ wrapId, extraRelays? }`)                              |
 | `nostrConnectLogin`                        | `NostrConnect.login` (a `NostrConnectRequest`)                                       |
 | `sendAppMessage`                           | `AppMessages.send(draft, onAccepted?)`                                               |

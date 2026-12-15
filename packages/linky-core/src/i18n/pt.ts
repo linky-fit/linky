@@ -583,6 +583,20 @@ export const pt = {
   mintOther: "Fundos em mints sem confiança",
   mintSuggestions: "Sugestões",
   mintWaitingPayments: "Pagamentos aguardando aprovação da mint",
+  mintAddExplore: "Adicionar ou explorar mints",
+  mintExplore: "Explorar mints",
+  mintSearch: "Buscar ou colar a URL de um mint",
+  mintRatingCount: "Avaliações recentes no Nostr · {count}",
+  mintRatingsStats: "5 estrelas · {five}   ·   1–2 estrelas · {low}",
+  mintLatestRating: "Última avaliação {when}",
+  mintRatingsWarning:
+    "As avaliações públicas no Nostr podem ser manipuladas. Uma pessoa pode avaliar com várias chaves.",
+  mintRatingsLoading: "Carregando avaliações do Nostr…",
+  mintRatingsOffline: "Avaliações indisponíveis",
+  mintRatingsRetry: "Tentar de novo",
+  mintUnrated: "Nenhuma avaliação com estrelas encontrada no Nostr",
+  mintNoMatches:
+    "Nenhum mint avaliado encontrado. Digite a URL completa para adicionar um mint.",
   mintWaiting: "Tokens para analisar",
   mintReview: "Analisar token",
   mintTrustInfo:

@@ -199,3 +199,11 @@ Kind 30078, plain and addressable: `["d", identifier]` first, then the draft's `
 ### Errors
 
 `NoRelayAcceptedEvent` (publish), `AllRelaysUnreachable` (fetch), `NoReadRelaysConfigured` (fetch, watch).
+
+## Cashu mint recommendations
+
+Call `(yield* MintRecommendations).fetch()` from an Effect generator or `useLinkstrCommands().fetchMintRecommendations()` in React. Each configured read relay gets the same bounded request for recent NIP-87 kind 38000 events tagged for Cashu (38172). No mint URL goes into the request.
+
+Results are signed recommendations, newest first, with one entry per author and addressable identifier. A leading score like `[4/5]` is optional. Match the exact issuer URL locally and count at most the newest recommendation from each author for that issuer. Keys can belong to the same person. Ratings are opinions and grant no permission to use a mint.
+
+An empty list means no matching reviews were found on the responding relays. If none answer, handle `AllRelaysUnreachable` by offering a retry. For `NoReadRelaysConfigured`, configure a read relay first. The result is a sample, and can differ between relays.

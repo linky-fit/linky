@@ -4,15 +4,12 @@ import { useAtomSet } from "@linky-fit/linkstr-react";
 import { reviewTokenAtom } from "@linky-fit/linky-core/state/wallet/mintTrust";
 import { useWaitingTokens } from "@linky-fit/linky-core/react/wallet/useMintTrust";
 import {
+  Button,
   Section,
   ListRow,
-  FloatingActionButton,
-  floatingActionButtonClearance,
   LoadingState,
   Progress,
   Row,
-  Screen,
-  ScrollView,
   Stack,
   Text,
 } from "@linky-fit/ui";
@@ -87,7 +84,7 @@ export function MintsScreen() {
     const funded = others.filter((mint) => holdings.has(mint));
     const suggestions = others.filter((mint) => !holdings.has(mint));
     return (
-      <Stack gap="$lg" paddingBottom={floatingActionButtonClearance}>
+      <Stack gap="$lg">
         {waiting.length ? (
           <Section title={t("mintWaiting")}>
             {waiting.map((item, index) => (
@@ -118,6 +115,13 @@ export function MintsScreen() {
           ) : null}
           {trusted.map((mint) => renderMint(mint, listedBalance))}
         </Section>
+        <Button
+          testID="mint-explore"
+          variant="secondary"
+          onPress={() => push({ kind: "mintNew" })}
+        >
+          {t("mintAddExplore")}
+        </Button>
         {funded.length ? (
           <Section title={t("mintOther")}>
             {funded.map((mint) => renderMint(mint, listedBalance))}
@@ -132,19 +136,5 @@ export function MintsScreen() {
     );
   };
 
-  return (
-    <AppScreen route={ROUTE} fill>
-      <Stack flex={1}>
-        <ScrollView flex={1}>
-          <Screen>{body()}</Screen>
-        </ScrollView>
-        <FloatingActionButton
-          icon="Plus"
-          label={t("mintAdd")}
-          testID="mint-add"
-          onPress={() => push({ kind: "mintNew" })}
-        />
-      </Stack>
-    </AppScreen>
-  );
+  return <AppScreen route={ROUTE}>{body()}</AppScreen>;
 }

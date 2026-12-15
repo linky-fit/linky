@@ -4,7 +4,12 @@ import {
   type WebSocket as PlaywrightWebSocket,
 } from "@playwright/test";
 import { Option, Schema } from "effect";
-import { finalizeEvent, nip19, type NostrEvent } from "nostr-tools";
+import {
+  finalizeEvent,
+  generateSecretKey,
+  nip19,
+  type NostrEvent,
+} from "nostr-tools";
 import { wrapEvent } from "nostr-tools/nip59";
 
 import { isNostrRelay, NOSTR_RELAY_URL } from "./stack";
@@ -215,6 +220,23 @@ export const publishProfileStatusToRelay = (
         tags: [["d", "general"]],
       },
       nsecToSecretKey(nsec),
+    ),
+  );
+
+export const publishMintRating = (mint: string, stars: number) =>
+  publishToRelay(
+    finalizeEvent(
+      {
+        kind: 38000,
+        content: "[" + stars + "/5]",
+        created_at: Math.floor(Date.now() / 1000),
+        tags: [
+          ["d", mint],
+          ["k", "38172"],
+          ["u", mint],
+        ],
+      },
+      generateSecretKey(),
     ),
   );
 

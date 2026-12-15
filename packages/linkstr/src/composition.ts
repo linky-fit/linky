@@ -1,3 +1,4 @@
+import { MintRecommendations } from "./mintRecommendations";
 import { Layer } from "effect";
 import { AppData } from "./appData/AppData";
 import { AppMessages } from "./appMessages/AppMessages";
@@ -70,6 +71,7 @@ export const linkstrServices = (config: LinkstrServicesConfig) =>
     Listings.layer,
     RelayLists.layer,
     MuteList.layer,
+    MintRecommendations.layer,
     NostrConnect.layer,
     NostrConnectClient.layer,
   ).pipe(

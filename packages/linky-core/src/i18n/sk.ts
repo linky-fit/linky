@@ -574,6 +574,20 @@ export const sk = {
   mintOther: "Prostriedky v nedôveryhodných mintoch",
   mintSuggestions: "Návrhy",
   mintWaitingPayments: "Platby čakajúce na schválenie mintu",
+  mintAddExplore: "Pridať alebo preskúmať minty",
+  mintExplore: "Preskúmať minty",
+  mintSearch: "Hľadať alebo vložiť URL mintu",
+  mintRatingCount: "Nedávne hodnotenia na Nostre · {count}",
+  mintRatingsStats: "5 hviezdičiek · {five}   ·   1–2 hviezdičky · {low}",
+  mintLatestRating: "Posledné hodnotenie {when}",
+  mintRatingsWarning:
+    "Verejné hodnotenia na Nostre sa dajú ovplyvniť. Jeden človek môže hodnotiť z viacerých kľúčov.",
+  mintRatingsLoading: "Načítavam hodnotenia z Nostru…",
+  mintRatingsOffline: "Hodnotenia nie sú dostupné",
+  mintRatingsRetry: "Skúsiť znova",
+  mintUnrated: "Na Nostre sme nenašli žiadne hodnotenie hviezdičkami",
+  mintNoMatches:
+    "Nenašiel sa žiadny hodnotený mint. Na pridanie zadajte celú URL mintu.",
   mintWaiting: "Tokeny na kontrolu",
   mintReview: "Skontrolovať token",
   mintTrustInfo:

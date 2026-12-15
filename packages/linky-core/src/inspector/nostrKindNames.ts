@@ -14,6 +14,7 @@ const NOSTR_KIND_NAMES: Record<number, string> = {
   10050: "DM inbox relays",
   30315: "status",
   34133: "listings",
+  38000: "mint recommendation",
 };
 
 export const nostrKindLabel = (kind: number): string => {

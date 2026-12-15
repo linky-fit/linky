@@ -6,6 +6,7 @@ import {
   BankOffers,
   Chat,
   Listings,
+  MintRecommendations,
   MuteList,
   NostrConnect,
   Outbox,
@@ -159,6 +160,8 @@ const makeLinkstrCommands = (run: LinkstrRun) => ({
         muteList.publishMuteList(pubkeys, options),
       ),
     ),
+  fetchMintRecommendations: () =>
+    run(Effect.flatMap(MintRecommendations, (service) => service.fetch())),
   fetchOwnMuteList: () =>
     run(Effect.flatMap(MuteList, (muteList) => muteList.fetchOwnMuteList())),
   fetchWrapEvent: ({ wrapId, extraRelays }: FetchWrapEventParams) =>
