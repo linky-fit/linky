@@ -22,8 +22,26 @@ import {
 import { defaultMintAtom } from "../../state/wallet/defaultMint";
 import { allowTestMintsAtom } from "../../state/session/settings";
 import { isHiddenTestMint, normalizeMintUrl } from "../../utils/mint";
-import { useSettingsRepository } from "../useLinksync";
+import { useLoadedSetting, useSettingsRepository } from "../useLinksync";
 import { useSetStatus, useTranslation } from "../shell";
+
+export function useMintSharing() {
+  const settings = useSettingsRepository();
+  const share = useLoadedSetting("shareTrustedMints");
+  const setSharing = async (enabled: boolean) => {
+    const result = await runWrite(settings.set("shareTrustedMints", enabled));
+    reportAppLog({
+      tag: "settings.shareTrustedMints",
+      summary: enabled ? "Share trusted mints" : "Stop sharing trusted mints",
+      payload: { enabled, ok: result.ok },
+    });
+    return result;
+  };
+  return {
+    sharing: share === undefined ? undefined : share === true,
+    setSharing,
+  };
+}
 
 export const useMintTrust = () => {
   const registry = React.useContext(RegistryContext);

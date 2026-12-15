@@ -1,4 +1,4 @@
-import { MintRatings } from "./MintRatings";
+import { MintDiscovery, MintRatings } from "./MintRatings";
 import { issuerUrl } from "@linky-fit/linky-core/state/wallet/mintTrust";
 import { useSetStatus } from "@linky-fit/linky-core/react/shell";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
@@ -35,56 +35,81 @@ const parseMintUrlInput = (value: string): string | null => {
 
 /** Trusting a mint leaves the default unchanged. */
 export function MintNewScreen() {
-  const { t } = useTranslation();
+  const { replace } = useNavigate();
+  return (
+    <AppScreen route={ROUTE}>
+      <MintPicker onTrusted={(id) => replace({ kind: "mint", id })} />
+    </AppScreen>
+  );
+}
 
+export function MintPicker({
+  exclude,
+  initial = "",
+  makeDefault,
+  onTrusted,
+}: {
+  readonly exclude?: string;
+  readonly initial?: string;
+  readonly makeDefault?: ((mint: string) => Promise<void>) | undefined;
+  readonly onTrusted: (mint: string) => void;
+}) {
+  const { t } = useTranslation();
   const { allowTestMints } = useAllowTestMints();
   const { setTrusted } = useMintTrust();
   const { walletOpRunning } = useWalletOps();
   const setStatus = useSetStatus();
-  const { replace } = useNavigate();
-  const [mintUrl, setMintUrl] = useState("");
-  const cleaned = parseMintUrlInput(mintUrl);
+  const [mintUrl, setMintUrl] = useState(initial);
+  const parsed = parseMintUrlInput(mintUrl);
+  const cleaned = parsed === exclude ? null : parsed;
   const add = useSingleFlight(async () => {
     if (!cleaned) return;
     if (isHiddenTestMint(cleaned, allowTestMints)) {
       setStatus(t("mintTestMintNotAllowed"));
       return;
     }
-    if (await setTrusted(cleaned, true)) replace({ kind: "mint", id: cleaned });
+    if (!(await setTrusted(cleaned, true))) return;
+    await makeDefault?.(cleaned);
+    onTrusted(cleaned);
   });
   return (
-    <AppScreen route={ROUTE}>
-      <Stack gap="$lg">
-        <TextField
-          testID="mint-url"
-          label={t("mintAddUrl")}
-          value={mintUrl}
-          onChangeText={setMintUrl}
-          placeholder={t("mintSearch")}
-          disabled={add.busy}
-          autoCapitalize="none"
-          autoCorrect={false}
-          spellCheck={false}
-        />
-        <MintRatings query={mintUrl} preview={cleaned} onChoose={setMintUrl} />
-        {cleaned ? (
-          <>
-            <Stack gap="$sm">
-              <Text variant="label">{cleaned}</Text>
-              <MintRatings mint={cleaned} />
-            </Stack>
-            <Text color="$colorMuted">{t("mintTrustInfo")}</Text>
-            <Button
-              testID="mint-add-submit"
-              loading={add.busy}
-              onPress={() => void add.run()}
-              disabled={walletOpRunning || add.busy}
-            >
-              {t("mintTrust")}
-            </Button>
-          </>
-        ) : null}
-      </Stack>
-    </AppScreen>
+    <Stack gap="$md">
+      <TextField
+        testID="mint-url"
+        label={t("mintAddUrl")}
+        value={mintUrl}
+        onChangeText={setMintUrl}
+        placeholder={t("mintSearch")}
+        disabled={add.busy}
+        autoCapitalize="none"
+        autoCorrect={false}
+        spellCheck={false}
+      />
+      <MintDiscovery
+        query={mintUrl}
+        preview={cleaned}
+        onChoose={setMintUrl}
+        exclude={exclude ? [exclude] : []}
+        limit={exclude ? 3 : 10}
+      />
+      {cleaned ? (
+        <>
+          <Stack gap="$sm">
+            <Text variant="label">{cleaned}</Text>
+            <MintRatings mint={cleaned} />
+          </Stack>
+          <Text color="$colorMuted">{t("mintTrustInfo")}</Text>
+          {makeDefault && <Text variant="label">{t("mintFirstDefault")}</Text>}
+          <Button
+            testID="mint-add-submit"
+            loading={add.busy}
+            onPress={() => void add.run()}
+            disabled={walletOpRunning || add.busy}
+          >
+            {t("mintTrust")}
+          </Button>
+        </>
+      ) : null}
+    </Stack>
   );
 }

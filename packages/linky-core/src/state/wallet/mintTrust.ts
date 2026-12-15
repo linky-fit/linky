@@ -39,6 +39,12 @@ export const issuerUrl = (raw: string): string | null => {
 const trustSetting = Atom.keepAlive(liveSettingAtom("trustedMints"));
 const requestSetting = Atom.keepAlive(liveSettingAtom("acceptedMints"));
 
+export const mintTrustLoadedAtom = Atom.readable(
+  (get) =>
+    AsyncResult.isSuccess(get(trustSetting)) &&
+    AsyncResult.isSuccess(get(requestSetting)),
+);
+
 export const trustedMintsAtom = Atom.readable((get) => {
   const chosen = get(defaultMintAtom);
   const trusted = Option.getOrNull(AsyncResult.value(get(trustSetting)));

@@ -1,17 +1,26 @@
-import { MintRatings } from "./MintRatings";
-import { RegistryContext } from "@linky-fit/linkstr-react";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { useDisplayContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
+import { useDefaultMint } from "@linky-fit/linky-core/react/wallet/useDefaultMint";
+import { useLoadedSetting } from "@linky-fit/linky-core/react/useLinksync";
+import { useSetStatus } from "@linky-fit/linky-core/react/shell";
+import { MintPicker } from "./MintNewScreen";
+import { useMintDiscovery } from "@linky-fit/linky-core/react/wallet/useMintDiscovery";
+import { MintSignals, MintRatings } from "./MintRatings";
+import { RegistryContext, useAtomValue } from "@linky-fit/linkstr-react";
 import type { AutoswapEstimate, ReceiveReceipt } from "@linky-fit/linkshu";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useMintTrust } from "@linky-fit/linky-core/react/wallet/useMintTrust";
 import { useMoveMintFunds } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
 import { useWalletOps } from "@linky-fit/linky-core/react/wallet/useWalletOps";
 import {
+  mintTrustLoadedAtom,
   removeReviewed,
   tokenDetails,
   waitingTokensAtom,
   type ReviewToken,
 } from "@linky-fit/linky-core/state/wallet/mintTrust";
 import {
+  Amount,
   Button,
   ListRow,
   Notice,
@@ -35,6 +44,12 @@ export function ReceiveReview({
 }) {
   const { t } = useTranslation();
   const registry = useContext(RegistryContext);
+  const [declined, setDeclined] = useState(false);
+  const { displayContactById } = useDisplayContacts();
+  const sender = item.contactId && displayContactById.get(item.contactId)?.name;
+  const { setDefaultMint } = useDefaultMint();
+  const savedDefault = useLoadedSetting("defaultMint");
+  const setStatus = useSetStatus();
   const wallet = useWalletCommands();
   const { trusted, setTrusted } = useMintTrust();
   const { walletOpRunning } = useWalletOps();
@@ -46,9 +61,18 @@ export function ReceiveReview({
   const [receipt, setReceipt] = useState<ReceiveReceipt | null>(null);
   const [estimate, setEstimate] = useState<AutoswapEstimate | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const { ranked } = useMintDiscovery();
   const targets = trusted.filter((mint) => mint !== token?.mint);
   const [choice, choose] = useState<string | null>(null);
-  const target = choice ?? targets[0];
+  const target = choice && targets.includes(choice) ? choice : targets[0];
+  const trustRead = useAtomValue(mintTrustLoadedAtom);
+  const makeDefault =
+    trustRead && trusted.length === 0 && savedDefault === null
+      ? async (mint: string) => {
+          const saved = await setDefaultMint(mint, { onlyIfUnset: true });
+          if (!saved.ok) setStatus(t("mintUpdateFailed"));
+        }
+      : undefined;
   const priced =
     estimate &&
     targets.includes(estimate.targetMint) &&
@@ -109,6 +133,7 @@ export function ReceiveReview({
         !(await setTrusted(token.mint, true))
       )
         return;
+      if (!once) await makeDefault?.(token.mint);
       let prepared: ReceiveReceipt | null = null;
       await wallet().saveCashuFromText(token.text, {
         ...(item.contactId ? { contactId: item.contactId } : {}),
@@ -140,39 +165,91 @@ export function ReceiveReview({
   const busy = action.busy || walletOpRunning || !wallet;
   if (!token) return null;
   const known = trusted.includes(token.mint);
-  const move = token.unit === "sat" && targets.length > 0;
+  const options = declined || !!receipt;
+  const move = options && token.unit === "sat" && targets.length > 0;
   return (
     <Sheet
       open
-      title={receipt ? t("mintMoveTitle") : t("mintReview")}
+      title={t(
+        options
+          ? move
+            ? "mintMoveTitle"
+            : token.unit === "sat"
+              ? "mintAddTrusted"
+              : "mintReview"
+          : known
+            ? "mintReview"
+            : "mintTrustQuestion",
+      )}
       onOpenChange={(open) => {
         if (!open && !action.busy) close();
       }}
     >
       <Stack gap="$md">
         <Stack gap="$xs">
-          <Text variant="title">
-            {receipt?.amount ?? token.amount} {token.unit}
-          </Text>
+          <Amount
+            size="md"
+            value={String(receipt?.amount ?? token.amount)}
+            unit={token.unit}
+          />
+          {sender ? <Text color="$colorMuted">{sender}</Text> : null}
           <Text variant="label">{token.mint}</Text>
         </Stack>
-        {!receipt ? (
+        {item.unsaved && !receipt ? (
+          <Notice tone="danger" title={t("mintTokenUnsaved")} />
+        ) : null}
+        {!options ? (
           <>
-            {item.unsaved ? (
-              <Notice tone="danger" title={t("mintTokenUnsaved")} />
-            ) : null}
-            {!known ? <MintRatings mint={token.mint} compact /> : null}
-            {!known ? <Text>{t("mintTrustInfo")}</Text> : null}
-            <Text color="$colorMuted">{t("mintWaitRisk")}</Text>
+            {!known && (
+              <>
+                <MintRatings mint={token.mint} compact />
+                <Text>{t("mintTrustInfo")}</Text>
+                {makeDefault && (
+                  <Text variant="label">{t("mintFirstDefault")}</Text>
+                )}
+              </>
+            )}
+            <Text variant="caption" color="$colorMuted">
+              {t("mintWaitRisk")}
+            </Text>
             <Button
               testID="mint-trust-receive"
-              disabled={busy}
+              disabled={busy || !trustRead || savedDefault === undefined}
               onPress={() => void action.run("trust")}
             >
               {t(known ? "walletReceive" : "mintTrustReceive")}
             </Button>
+            {!known && (
+              <Button
+                testID="mint-decline"
+                variant="secondary"
+                disabled={busy}
+                onPress={() => {
+                  reportAppLog({
+                    tag: "receive.declineMint",
+                    summary: "Show alternatives to trusting this mint",
+                    payload: { targets: targets.length },
+                  });
+                  setDeclined(true);
+                }}
+              >
+                {t("mintDecline")}
+              </Button>
+            )}
           </>
         ) : null}
+        {options && !receipt && !move && (
+          <Text color="$colorMuted">
+            {t(token.unit === "sat" ? "mintPickOther" : "mintOnlySat")}
+          </Text>
+        )}
+        {options && !receipt && !move && token.unit === "sat" && (
+          <MintPicker
+            exclude={token.mint}
+            onTrusted={choose}
+            makeDefault={makeDefault}
+          />
+        )}
         {move ? (
           <>
             <Section title={t("mintMoveTarget")}>
@@ -180,6 +257,13 @@ export function ReceiveReview({
                 <MintRow
                   key={mint}
                   mint={mint}
+                  description={
+                    receipt ? undefined : (
+                      <MintSignals
+                        row={ranked.find((row) => row.mint === mint)}
+                      />
+                    )
+                  }
                   selected={mint === target}
                   disabled={busy}
                   chevron={false}
@@ -198,7 +282,6 @@ export function ReceiveReview({
                 </Text>
                 <Button
                   testID="mint-receive-once"
-                  variant="secondary"
                   disabled={busy}
                   onPress={() => void action.run("once")}
                 >
@@ -252,15 +335,32 @@ export function ReceiveReview({
             ) : null}
           </>
         ) : null}
-        <Button
-          testID="mint-later"
-          variant="ghost"
-          disabled={action.busy}
-          onPress={close}
-        >
-          {t(receipt ? "close" : "mintLater")}
-        </Button>
-        {!receipt ? (
+        {options && !receipt && (
+          <Text variant="caption" color="$colorMuted">
+            {t("mintWaitRisk")}
+          </Text>
+        )}
+        {(options || known) && (
+          <Button
+            testID="mint-later"
+            variant="ghost"
+            disabled={action.busy}
+            onPress={close}
+          >
+            {t(receipt ? (problem ? "close" : "mintKeepHere") : "mintLater")}
+          </Button>
+        )}
+        {options && !receipt && (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onPress={() => setDeclined(false)}
+          >
+            {t("back")}
+          </Button>
+        )}
+        {!receipt && (options || item.unsaved || known) ? (
           <Button
             variant="ghost"
             size="sm"

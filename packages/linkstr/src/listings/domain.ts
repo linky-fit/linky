@@ -108,6 +108,12 @@ export class ListingsDocument extends Schema.Class<ListingsDocument>(
     Schema.withDecodingDefaultType(Effect.succeed(null)),
     Schema.withConstructorDefault(Effect.succeed(null)),
   ),
+  /** The author's trusted mint URLs, shared only with direct recipients. */
+  trustedMints: Schema.optionalKey(
+    Schema.Array(Schema.String.check(Schema.isMaxLength(256)))
+      .check(Schema.isMaxLength(100))
+      .pipe(Schema.catchDecoding(() => Effect.succeedNone)),
+  ),
   listings: Schema.Array(Listing).pipe(
     Schema.withDecodingDefaultType(Effect.succeed([])),
     Schema.withConstructorDefault(Effect.succeed([])),
@@ -140,6 +146,7 @@ export const emptyListingsDocument = new ListingsDocument({});
 export const isEmptyListingsDocument = (document: ListingsDocument): boolean =>
   document.cash === null &&
   document.listings.length === 0 &&
+  (document.trustedMints ?? []).length === 0 &&
   (document.passedOn ?? []).length === 0 &&
   (document.proxyPaymentCurrencies ?? []).length === 0;
 

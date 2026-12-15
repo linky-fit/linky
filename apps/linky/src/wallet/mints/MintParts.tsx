@@ -51,12 +51,14 @@ export function MintIcon({
 export function MintRow({
   mint,
   selected,
+  description,
   chevron = true,
   disabled = false,
   onPress,
 }: {
   readonly mint: string;
   readonly selected: boolean;
+  readonly description?: React.ReactNode;
   readonly chevron?: boolean;
   readonly disabled?: boolean;
   readonly onPress: () => void;
@@ -66,6 +68,8 @@ export function MintRow({
     <ListRow
       leading={<MintIcon mint={mint} />}
       title={formatMintLabel(mint)}
+      wrapTitle
+      description={description}
       trailing={badge !== null ? <MintBadge kind={badge} /> : undefined}
       chevron={chevron}
       disabled={disabled}

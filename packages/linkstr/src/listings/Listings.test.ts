@@ -24,6 +24,7 @@ import {
 } from "./codec";
 import {
   emptyListingsDocument,
+  isEmptyListingsDocument,
   LISTING_DESCRIPTION_MAX_LENGTH,
   Listing,
   ListingAmount,
@@ -107,6 +108,29 @@ describe("listings codec", () => {
     );
     // The author keeps no slot for themselves.
     expect(documentOf(decodeListingsEvent(event, alice.secretKey))).toEqual(
+      emptyListingsDocument,
+    );
+  });
+
+  it("shares a mint list alone inside the encrypted document and withdraws it on opt-out", () => {
+    const mint = "https://mint.example/issuer";
+    const shared = new ListingsDocument({ trustedMints: [mint] });
+    expect(isEmptyListingsDocument(shared)).toBe(false);
+    const event = listingsEvent(alice, [bob.pubkey], base, shared);
+    expect(JSON.stringify(event)).not.toContain(mint);
+    expect(documentOf(decodeListingsEvent(event, bob.secretKey))).toEqual(
+      shared,
+    );
+    expect(documentOf(decodeListingsEvent(event, carol.secretKey))).toEqual(
+      emptyListingsDocument,
+    );
+    const withdrawn = listingsEvent(
+      alice,
+      [bob.pubkey],
+      base + 1,
+      emptyListingsDocument,
+    );
+    expect(documentOf(decodeListingsEvent(withdrawn, bob.secretKey))).toEqual(
       emptyListingsDocument,
     );
   });

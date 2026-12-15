@@ -88,6 +88,7 @@ describe("buildListingsDraft", () => {
         [bob]: peer(
           10,
           new ListingsDocument({
+            trustedMints: ["https://mint.example"],
             listings: [listing("kolo", "network"), listing("jen-kontakty")],
             passedOn: [
               new SharedListing({ author: dave, listing: listing("dál") }),
@@ -103,6 +104,7 @@ describe("buildListingsDraft", () => {
       passOn: true,
       hidden: new Set(),
     });
+    expect(draft.document.trustedMints).toBeUndefined();
     expect(draft.document.passedOn).toEqual([
       new SharedListing({ author: bob, listing: listing("kolo", "network") }),
     ]);
