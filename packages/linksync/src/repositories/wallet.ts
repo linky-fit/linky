@@ -86,6 +86,9 @@ export const toStoredProof = (row: CashuProofRow): StoredProof | null => {
     dleq: row.dleq,
     state: row.state,
     operationId: row.operationId,
+    reviewSwapFailed: row.reviewSwapFailed === sqliteTrue,
+    reviewDismissed: row.reviewDismissed === sqliteTrue,
+    sourceOperationId: row.sourceOperationId ?? undefined,
     createdAt: isoToUnixSeconds(row.createdAt),
   });
   const value = decoded._tag === "Some" ? decoded.value : null;
@@ -111,10 +114,13 @@ export const toStoredOperation = (
     keysetId: row.keysetId,
     amount: row.amount,
     feeReserve: row.feeReserve,
+    swapFee: row.swapFee ?? undefined,
+    feePaid: row.feePaid ?? undefined,
     inputsTotal: row.inputsTotal,
     quoteId: row.quoteId,
     invoice: row.invoice,
     sourceMint: row.sourceMint,
+    sourceOperationId: row.sourceOperationId ?? undefined,
     counter: row.counter,
     ...(row.counterAfterSwap != null
       ? { counterAfterSwap: row.counterAfterSwap }
@@ -160,6 +166,9 @@ const toProofColumns = (proof: NewProof, id: CashuProofId): ProofColumns => ({
     ? { dleq: NonEmptyString1000.orThrow(proof.dleq) }
     : {}),
   state: NonEmptyString100.orThrow(proof.state),
+  ...(proof.sourceOperationId !== undefined
+    ? { sourceOperationId: toOperationIdOrThrow(proof.sourceOperationId) }
+    : {}),
   ...(proof.operationId !== null
     ? { operationId: toOperationIdOrThrow(proof.operationId) }
     : {}),
@@ -187,6 +196,15 @@ const mergeProofCopies = (copies: ReadonlyArray<CashuProofRow>) =>
 const toProofPatch = (
   patch: ProofPatch,
 ): Patch<LinkyDbSchema["cashuProof"]> => ({
+  ...(patch.sourceOperationId !== undefined
+    ? { sourceOperationId: toOperationIdOrThrow(patch.sourceOperationId) }
+    : {}),
+  ...(patch.reviewSwapFailed !== undefined
+    ? { reviewSwapFailed: patch.reviewSwapFailed ? sqliteTrue : sqliteFalse }
+    : {}),
+  ...(patch.reviewDismissed !== undefined
+    ? { reviewDismissed: patch.reviewDismissed ? sqliteTrue : sqliteFalse }
+    : {}),
   ...(patch.state !== undefined
     ? { state: NonEmptyString100.orThrow(patch.state) }
     : {}),
@@ -221,6 +239,12 @@ const toOperationColumns = (
   ...(operation.feeReserve !== null
     ? { feeReserve: NonNegativeInt.orThrow(operation.feeReserve) }
     : {}),
+  ...(operation.swapFee !== undefined
+    ? { swapFee: NonNegativeInt.orThrow(operation.swapFee) }
+    : {}),
+  ...(operation.feePaid !== undefined
+    ? { feePaid: NonNegativeInt.orThrow(operation.feePaid) }
+    : {}),
   ...(operation.inputsTotal !== null
     ? { inputsTotal: PositiveInt.orThrow(operation.inputsTotal) }
     : {}),
@@ -232,6 +256,9 @@ const toOperationColumns = (
     : {}),
   ...(operation.sourceMint !== null
     ? { sourceMint: NonEmptyString1000.orThrow(operation.sourceMint) }
+    : {}),
+  ...(operation.sourceOperationId !== undefined
+    ? { sourceOperationId: toOperationIdOrThrow(operation.sourceOperationId) }
     : {}),
   ...(operation.counter !== null
     ? { counter: NonNegativeInt.orThrow(operation.counter) }
@@ -254,6 +281,9 @@ const toOperationColumns = (
 const toOperationPatch = (
   patch: OperationPatch,
 ): Patch<LinkyDbSchema["cashuOperation"]> => ({
+  ...(patch.feePaid !== undefined
+    ? { feePaid: NonNegativeInt.orThrow(patch.feePaid) }
+    : {}),
   ...(patch.receivedAt !== undefined
     ? { receivedAtSec: PositiveInt.orThrow(patch.receivedAt) }
     : {}),
@@ -377,6 +407,13 @@ export const makeWalletRepository = (store: LinkyStore): WalletRepository => {
           return new StoredProof({
             ...proof,
             id: ProofId.make(id),
+            reviewSwapFailed: previous?.reviewSwapFailed === sqliteTrue,
+            reviewDismissed: previous?.reviewDismissed === sqliteTrue,
+            sourceOperationId:
+              proof.sourceOperationId ??
+              (previous?.sourceOperationId
+                ? OperationId.make(previous.sourceOperationId)
+                : undefined),
             createdAt: UnixSeconds.make(
               previous === undefined
                 ? now

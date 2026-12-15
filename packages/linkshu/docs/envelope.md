@@ -43,6 +43,8 @@ Every call that finds the envelope stored here first stores the proof rows its o
 
 ### `open`
 
+Set `adoptOnly: true` to recover an existing payment after the user stops trusting its mint. If neither local storage nor the mint has that envelope, opening it returns `InsufficientFunds` with zero available and makes no funding swap.
+
 1. Look locally. An envelope this device already stores is returned as `adopted`, without asking the mint.
 2. Probe the mint (NUT-09 over the key's slots). Whatever it signed is stored `held` under a new `envelope` operation and returned as `adopted`, with the amount its creator chose; the requested `amount` is ignored.
 3. Fund. `amount` has to exceed the input fee whoever spends the envelope pays (else `AmountConsumedByFee`). Confirmed-unspent `available` proofs at `mint` are swapped into the envelope's outputs, change on the deterministic counter; a confirmed total below `amount` fails with `InsufficientFunds` before any mint write. The `envelope` operation and its `held` proofs are stored first, then the change `available`, then the consumed inputs `spent`. The result is `created`.

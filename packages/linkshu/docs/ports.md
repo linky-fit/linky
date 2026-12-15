@@ -78,6 +78,10 @@ The inventory. Spent proofs are never deleted, so the store grows with the walle
 | `findByOperation(operationId)`   | the proofs whose `operationId` is the operation, any state                                  | a melt's inputs, a reclaimed send, one transfer's proofs                   |
 | `findOldestByKeysets(keysetIds)` | per keyset id, its proof with the lowest `createdAt` (ties to the lowest `mint`), any state | binding a keyset to its mint on every wallet load ([mints.md](./mints.md)) |
 
+Keep the optional `sourceOperationId` on reissued proofs, including when a failed melt releases its inputs. For a scoped melt this identifies the originating receive, or the melt itself if it had no receive id. Persist this metadata on returned change and apply source-only patches to untouched proofs without changing their spending state.
+
+A `reviewSwapFailed` patch records that a swap failed for this payment. A separate `reviewDismissed` patch changes whether the user wants a payment reminder. Preserve both across writes of the same proof. Dismissed proofs keep their state and still participate in balances, recovery and spending.
+
 `loadUnspent` runs before every operation, so its cost must follow the working set, not the history: filter by state in the store (an index on it) instead of loading every row and filtering in memory. A store small enough to load whole for every read, such as a file, can build the four reads with `proofReadsOf(loadAll)`.
 
 Every proof write is one `write({ insert, update })` call: the inserts, then the patches (`{ id, patch }`), in order, so a patch may target a proof inserted earlier in the same batch. The package books everything one step decides in one batch; a send's handed-out proofs, its change and its spent inputs are a single call. A batch must land all-or-nothing: a crash or error leaves either every row of it or none. Make it one transaction of your database, not one per row. `write` returns the inserted proofs, in input order, with their ids and `createdAt`; an update of an unknown id is a no-op. The package holds no cache, so every read must reflect your own earlier writes immediately, even when the underlying database commits asynchronously (keep a write overlay if it does).
@@ -92,7 +96,9 @@ The platform never decides states. Do not default, normalize, or "fix" a state o
 
 The same shape for operations, read whole through `loadAll`, with the same read-after-write requirement.
 
-`operationKeyOf` is the natural key: a quote operation is `kind|mint|quoteId`, even a `melt` that carries its envelope's token text; any other operation with token text (a transfer, a `deferredReceive` or an `envelope`) is `kind|tokenText`. Hash it with `deriveStoreId` (or your own scheme); the key contains token text, so it must not become the id as is. Inserting an existing key replaces the operation fields. Inputs are never stored on the operation: they are the proofs whose `operationId` points at it. `StoredOperation.tokenText` carries proof secrets.
+`operationKeyOf` is the natural key: a quote operation is `kind|mint|quoteId`, even a `melt` that carries its envelope's token text; any other operation with token text (a transfer, a `deferredReceive` or an `envelope`) is `kind|tokenText`. Hash it with `deriveStoreId` (or your own scheme); the key contains token text, so it must not become the id as is. Inserting an existing key replaces the operation fields. Preserve an autoswap’s optional `sourceOperationId` so history can identify the originating receive after recovery. Inputs are never stored on the operation: they are the proofs whose `operationId` points at it. `StoredOperation.tokenText` carries proof secrets.
+
+Preserve a melt's `swapFee` when inserting it and its `feePaid` when it settles. A missing fee means the value is unknown. A stored zero is an actual zero.
 
 Persist the optional `counterAfterSwap` on insert when present. It lets another device pick up after a send or envelope funding swap. Keep it separate from `counter`, which a later attempt to return the token needs. Older rows and adapters that omit the hint still work.
 

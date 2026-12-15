@@ -172,9 +172,14 @@ describe("Mints.info", () => {
       getMintInfo: () =>
         new CashuMintInfo({
           ...baseInfo,
+          motd: "Maintenance on Friday",
+          description: "Test description",
+          description_long: "Extended description",
+          contact: [{ method: "email", info: "mint@example.com" }],
           icon_url: "https://mint.example/icon.png",
           nuts: {
             ...baseInfo.nuts,
+            "7": { supported: false },
             "15": { methods: [{ method: "bolt11", unit: "sat" }] },
           },
         }),
@@ -199,6 +204,15 @@ describe("Mints.info", () => {
       new MintInfo({
         url: mint,
         name: "Test mint",
+        profile: {
+          message: "Maintenance on Friday",
+          description: "Test description",
+          longDescription: "Extended description",
+          version: baseInfo.version,
+          contacts: [{ method: "email", info: "mint@example.com" }],
+          nuts: [4, 5, 15],
+          units: ["sat"],
+        },
         inputFeePpk: 120,
         supportsMpp: true,
         supportsP2pk: false,

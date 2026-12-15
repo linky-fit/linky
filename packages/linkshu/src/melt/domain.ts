@@ -26,6 +26,8 @@ export class MeltDraft extends Schema.Class<MeltDraft>("MeltDraft")({
   quoteId: Schema.optional(QuoteId),
   /** Restrict funding to these proofs, even if other proofs at the mint would cover it. */
   sourceProofIds: Schema.optional(Schema.Array(ProofId)),
+  /** Tags replacement proofs only when funding is restricted to that receipt. */
+  sourceOperationId: Schema.optional(OperationId),
   /**
    * The amount to pay an invoice that names none (NUT-23 amountless);
    * never given for an invoice with its own amount.
@@ -53,14 +55,13 @@ export class MeltReceipt extends Schema.Class<MeltReceipt>("MeltReceipt")({
   quoteId: QuoteId,
   paidAmount: Amount,
   feeReserve: NonNegativeAmount,
-  /** Actual Lightning fee charged; may be 0 even when `feeReserve` > 0. */
+  /** Lightning fee plus the melt inputs’ fee after change; may be 0 even when `feeReserve` > 0. */
   feePaid: NonNegativeAmount,
   /** NUT-08 change returned to the wallet as fresh `available` proofs. */
   changeAmount: NonNegativeAmount,
   /**
    * Cashu input fee of the swap that cut the melt inputs out of the balance,
-   * on top of `feePaid`. Zero for a melt `resumePending` settled: the swap
-   * is not recorded.
+   * on top of `feePaid`. Defaults to zero on older records without it.
    */
   swapFee: NonNegativeAmount.pipe(
     Schema.withDecodingDefaultType(Effect.succeed(NonNegativeAmount.make(0))),

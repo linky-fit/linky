@@ -4,6 +4,8 @@
 
 To fund a melt from specific proofs only, set `sourceProofIds` on the draft passed to `melt`. A shortage fails with `InsufficientFunds` even if other available proofs could pay. The quote alone carries no selection.
 
+When `sourceProofIds` restricts funding to a single receive, pass its `sourceOperationId` to keep the receive linked to the melt record, the funding swap's outputs, any untouched spendable proofs in scope and the refunded fee reserve. For a scoped payment without a receive id, the link points to the melt itself. A failed payment returns the replacement proofs to that receive for review. The link never selects proofs.
+
 ## Example
 
 ```ts
@@ -48,7 +50,7 @@ Pick `mint` as for a send: one mint pays the whole invoice, and `planSendMint` (
 
 `cost(quote)` returns a `MeltCost`: `maxTotal = amount + feeReserve + inputFee`, where `inputFee` is the cashu input fee (NUT-02) of the melt inputs plus that of the swap that cuts them out of the balance, counted over every `available` proof at the mint. It reads the stored proofs without a NUT-07 check, so no proof changes state. With `maxTotal` on the draft, `melt` picks the swap's proofs first and fails before anything moves, with no melt operation written and no request sent: with `MaxTotalExceeded` (`total` is what it would take) when that swap and its inputs would cost more, which happens when the balance changed since the cost was read, and with `PaymentFailed` when a proof's keyset is missing from the mint's keysets, so its fee is unknown.
 
-The receipt carries `paidAmount`, `feeReserve`, `feePaid` (what the melt inputs lost beyond invoice and change: the Lightning fee and their input fee, may be 0), `swapFee` (the funding swap's input fee; 0 for a melt `resumePending` settled, which does not record it) and `changeAmount` (returned as fresh `available` proofs). The balance went down by `paidAmount + feePaid + swapFee`. Omitting `quoteId` makes `melt` request a fresh quote. `status(quote)` re-reads a quote's state (`"UNPAID" | "PENDING" | "PAID" | null`) without side effects.
+The receipt carries `paidAmount`, `feeReserve`, `feePaid` (what the melt inputs lost beyond invoice and change: the Lightning fee and their input fee, may be 0), `swapFee` (the funding swap's input fee, preserved on resume and defaulting to zero for older records without it) and `changeAmount` (all signed change, including any already collected by another device). The balance went down by `paidAmount + feePaid + swapFee`. Omitting `quoteId` makes `melt` request a fresh quote. `status(quote)` re-reads a quote's state (`"UNPAID" | "PENDING" | "PAID" | null`) without side effects.
 
 ## How it works
 
@@ -60,13 +62,13 @@ The receipt carries `paidAmount`, `feeReserve`, `feePaid` (what the melt inputs 
 3. Persist before melting. When the counter lock is free, the deterministic counter advances past the full NUT-08 blank range of the first attempt. A `pending` `melt` operation (quote, invoice, amounts, `inputsTotal`, and that range's first slot as `counter`, or null when the lock was busy) is inserted; then one write stores the melt inputs `held` under it and the remainder `available`, and marks the consumed sources `spent`. From here on the payment is reconstructible from the stores alone.
 4. Melt and settle. The first attempt sends the blanks of the slot the operation names, reserving and recording one first if it names none. A retry after a counter collision writes its new slot to the operation's `counter` and advances the counter past its blank range before the request leaves.
 
-| Mint answer             | Result                                                                                                                                                                                                             |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `PAID`                  | change stored `available`, held inputs `spent`, melt `paid`; receipt resolves                                                                                                                                      |
-| `UNPAID`                | held inputs back to `available`, melt `unpaid`; `PaymentFailed`                                                                                                                                                    |
-| `PENDING`               | polled briefly; then `PAID`/`UNPAID` as above, or `PaymentPending` with the inputs still `held` under the `pending` melt                                                                                           |
-| response lost (network) | the quote is checked once; `PAID` as above, `UNPAID` as above only for a melt created 120 s or more ago, else `PaymentPending` with the inputs still `held`, as for no answer. Never surfaces as `MintUnreachable` |
-| definitive rejection    | held inputs back to `available`, melt `failed` with the serialized `MintRejected`; `MintRejected`                                                                                                                  |
+| Mint answer              | Result                                                                                                                                                                                                             |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `PAID`                   | change stored `available`, held inputs `spent`, melt `paid`; receipt resolves                                                                                                                                      |
+| `UNPAID`                 | held inputs back to `available`, melt `unpaid`; `PaymentFailed`                                                                                                                                                    |
+| `PENDING`                | polled briefly; then `PAID`/`UNPAID` as above, or `PaymentPending` with the inputs still `held` under the `pending` melt                                                                                           |
+| response lost (network)  | the quote is checked once; `PAID` as above, `UNPAID` as above only for a melt created 120 s or more ago, else `PaymentPending` with the inputs still `held`, as for no answer. Never surfaces as `MintUnreachable` |
+| mint rejects the request | Check the quote once. A concurrent check may already have settled it. `PAID` restores change, `UNPAID` releases inputs and records `MintRejected`, and an uncertain result keeps inputs held for recovery.         |
 
 ### `resumePending`
 
@@ -98,6 +100,8 @@ Do not pay the invoice again while a melt is pending: `melt` with the same `quot
 ## Paying from an envelope
 
 `meltEnvelope(draft)` pays an invoice with an open envelope's proofs ([envelope.md](./envelope.md)). The invoice must ask for exactly the envelope's amount, else `PaymentFailed` before anything moves. `available` proofs at the same mint cover only the fee reserve and the input fees: that much is swapped out fee-inclusive as for `melt`, nothing when both are zero. As in `melt`, those proofs are NUT-07 filtered while the quote is priced, so spent ones are marked `spent` even when the melt then needs none of them. A failed check fails the melt only when it needs them.
+
+Set `envelopeOnly` when an existing envelope can still be spent but the balance at its mint is off limits. This skips balance selection. If paying requires any extra fees or reserve, the call fails with `InsufficientFunds` and leaves the envelope held.
 
 ```ts
 import { Effect } from "effect";

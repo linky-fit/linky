@@ -41,6 +41,8 @@ export class EnvelopeOpenDraft extends Schema.Class<EnvelopeOpenDraft>(
 )({
   mint: MintUrl,
   key: EnvelopeKey,
+  /** Adopt existing funds without spending from this mint to open a new envelope. */
+  adoptOnly: Schema.optional(Schema.Boolean),
   /** Used only when this call funds the envelope. */
   amount: Amount,
 }) {}
@@ -108,6 +110,8 @@ export class EnvelopeMeltDraft extends Schema.Class<EnvelopeMeltDraft>(
   /** Must ask for exactly the envelope's amount. */
   invoice: Bolt11Invoice,
   quoteId: Schema.optional(QuoteId),
+  /** Refuse any additional funding from the mint balance, including fees. */
+  envelopeOnly: Schema.optional(Schema.Boolean),
 }) {}
 
 export const EnvelopeOpenError = Schema.Union([

@@ -71,12 +71,18 @@ const operationFields = {
   amount: Amount,
   /** `melt` only. */
   feeReserve: Schema.NullOr(NonNegativeAmount),
+  /** Input fee of the swap funding the melt. */
+  swapFee: Schema.optional(NonNegativeAmount),
+  /** The paid melt's Lightning and input fees after change. */
+  feePaid: Schema.optional(NonNegativeAmount),
   /** `melt` only: sum of the held inputs. */
   inputsTotal: Schema.NullOr(Amount),
   quoteId: Schema.NullOr(QuoteId),
   invoice: Schema.NullOr(Bolt11Invoice),
   /** `autoswap` only: where the funds were melted out of. */
   sourceMint: Schema.NullOr(MintUrl),
+  /** The receive that prompted this autoswap or its melt, when known. */
+  sourceOperationId: Schema.optional(OperationId),
   /**
    * Quote kinds: first deterministic output slot of the latest attempt
    * (mint outputs, or NUT-08 blanks); transfers: of the latest swap that
@@ -116,6 +122,7 @@ export class NewOperation extends Schema.Class<NewOperation>("NewOperation")(
 export interface OperationPatch {
   /** Sync stores keep this marker across attempts. Only a successful receive sets it. */
   readonly receivedAt?: UnixSeconds;
+  readonly feePaid?: NonNegativeAmount;
   readonly status?: OperationStatus;
   readonly keysetId?: KeysetId;
   readonly counter?: number;

@@ -16,6 +16,7 @@ import {
   KeysetId,
   MintUrl,
   NonNegativeAmount,
+  OperationId,
   QuoteId,
   UnixSeconds,
 } from "../domain/primitives";
@@ -314,7 +315,12 @@ describe("Autoswap.claim", () => {
     const melt = makeMelt([paidReceipt]);
     const harness = makeHarness(storage, { states: ["PAID"] }, melt);
 
-    const exit = await harness.run(claimDraft);
+    const sourceOperationId = OperationId.make("receive-1");
+    const exit = await harness.run(
+      Effect.flatMap(Autoswap, (autoswap) =>
+        autoswap.claim(new AutoswapDraft({ ...draft, sourceOperationId })),
+      ),
+    );
 
     assert(Exit.isSuccess(exit));
     expect(exit.value.sourceMint).toBe(sourceMint);
@@ -335,6 +341,7 @@ describe("Autoswap.claim", () => {
       id: exit.value.operationId,
       status: "done",
       sourceMint,
+      sourceOperationId,
       counter: 1,
     });
   });

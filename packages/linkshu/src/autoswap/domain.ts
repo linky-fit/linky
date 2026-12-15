@@ -21,6 +21,8 @@ export class AutoswapDraft extends Schema.Class<AutoswapDraft>("AutoswapDraft")(
   {
     sourceMint: MintUrl,
     targetMint: MintUrl,
+    /** Originating receive for history. Only sourceProofIds restrict funding. */
+    sourceOperationId: Schema.optional(OperationId),
     /** Restrict funding to these proofs, even if other proofs at the mint would cover it. */
     sourceProofIds: Schema.optional(Schema.Array(ProofId)),
     /**

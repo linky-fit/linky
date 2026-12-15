@@ -2,6 +2,7 @@ import {
   KeysetId,
   NewOperation,
   NewProof,
+  NonNegativeAmount,
   TokenText,
   UnixSeconds,
 } from "@linky-fit/linkshu";
@@ -87,6 +88,69 @@ describe("wallet repository", () => {
     runNow(operations.update(sent.id, { counter: 50_001 }));
     expect(runNow(operations.loadAll)).toMatchObject([
       { keysetId: "00ab", counterAfterSwap: 50_000, counter: 50_001 },
+    ]);
+  });
+
+  it("keeps a swap linked to its receive across rotation and settlement", () => {
+    const { store } = linkyStore();
+    const { operations } = makeWalletRepository(store);
+    const receive = runNow(
+      operations.insert(
+        new NewOperation({
+          ...operation("cashuBredeemed"),
+          kind: "receive",
+          status: "done",
+        }),
+      ),
+    );
+    const swap = runNow(
+      operations.insert(
+        Schema.decodeUnknownSync(NewOperation)({
+          ...operation("cashuBredeemed"),
+          kind: "autoswap",
+          status: "pending",
+          mint: "https://target.example",
+          sourceMint: receive.mint,
+          tokenText: null,
+          quoteId: "target-quote",
+          sourceOperationId: receive.id,
+        }),
+      ),
+    );
+    runNow(store.rotate("cashu"));
+    runNow(operations.update(swap.id, { status: "done" }));
+    expect(
+      runNow(operations.loadAll).find((row) => row.id === swap.id),
+    ).toMatchObject({
+      status: "done",
+      sourceOperationId: receive.id,
+    });
+  });
+
+  it("preserves both melt fees across rotation, including zero", () => {
+    const { store } = linkyStore();
+    const { operations } = makeWalletRepository(store);
+    const melt = runNow(
+      operations.insert(
+        Schema.decodeUnknownSync(NewOperation)({
+          ...operation("cashuBredeemed"),
+          kind: "melt",
+          status: "pending",
+          tokenText: null,
+          quoteId: "source-quote",
+          swapFee: 1,
+        }),
+      ),
+    );
+    runNow(store.rotate("cashu"));
+    runNow(
+      operations.update(melt.id, {
+        status: "paid",
+        feePaid: NonNegativeAmount.make(0),
+      }),
+    );
+    expect(runNow(operations.loadAll)).toMatchObject([
+      { status: "paid", swapFee: 1, feePaid: 0 },
     ]);
   });
 
@@ -251,6 +315,48 @@ describe("wallet repository", () => {
   });
 
   describe("proof store", () => {
+    it("dismisses only the selected proofs and restores them across rotation without moving funds", () => {
+      const { store } = linkyStore();
+      const { proofs } = makeWalletRepository(store);
+      const [first, second] = runNow(
+        proofs.write({ insert: [proof("s1"), proof("s2")] }),
+      );
+      if (!first || !second) throw new Error("Missing test proofs");
+      runNow(
+        proofs.write({
+          update: [{ id: first.id, patch: { reviewSwapFailed: true } }],
+        }),
+      );
+      const mark = (reviewDismissed: boolean) =>
+        runNow(
+          proofs.write({
+            update: [{ id: first.id, patch: { reviewDismissed } }],
+          }),
+        );
+      mark(true);
+      runNow(store.rotate("cashu"));
+      runNow(proofs.write({ insert: [proof("s1")] }));
+      const rows = runNow(proofs.loadUnspent);
+      expect(rows.find((p) => p.id === first.id)).toMatchObject({
+        reviewDismissed: true,
+        reviewSwapFailed: true,
+        state: "available",
+        amount: 8,
+      });
+      expect(rows.find((p) => p.id === second.id)?.reviewDismissed).toBeFalsy();
+      expect(
+        rows.find((p) => p.id === second.id)?.reviewSwapFailed,
+      ).toBeFalsy();
+      mark(false);
+      expect(
+        runNow(proofs.loadUnspent).find((p) => p.id === first.id)
+          ?.reviewSwapFailed,
+      ).toBe(true);
+      expect(
+        runNow(proofs.loadUnspent).filter((p) => !p.reviewDismissed),
+      ).toHaveLength(2);
+    });
+
     it("derives the id from the secret and upserts onto the same row, keeping its createdAt", () => {
       const { store } = linkyStore();
       tick(1_700_000_000_000);

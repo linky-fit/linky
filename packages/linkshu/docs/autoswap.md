@@ -2,7 +2,9 @@
 
 `Autoswap` moves funds from one mint to another: it quotes a topup at the target, pays that invoice by melting at the source, and mints at the target. Without an `amount` it sweeps the source's whole balance; with one it moves exactly that much, and `estimate` prices such a move first. When to trigger it is caller policy; the package never swaps on its own.
 
-To move only a token you just received, pass its receipt’s `proofIds` as `sourceProofIds` on both the estimate and the claim. Only those available proofs count, including for the funding melt. If they no longer cover the confirmed move, other funds stay untouched. An empty list offers nothing.
+To move only a token you just received, pass its receipt’s `proofIds` as `sourceProofIds` on both the estimate and the claim. Only those available proofs count, including for the funding melt. If they no longer cover the confirmed move, other funds stay untouched. An empty list offers nothing. Pass the receipt’s `operationId` as `sourceOperationId` to link the stored autoswap to its receive for history, including when a pending claim resumes later. The link never selects proofs. When both fields are supplied, replacement proofs from funding keep the receive ID so the wallet can review the returned funds together if the payment is rejected.
+
+For a completed swap, find the paid `melt` at its `sourceMint` with the same invoice. Add the melt's `swapFee` and `feePaid` for the total cost after change. If either is missing, the total is unknown. The fee reserve can include funds returned as change.
 
 ## Example
 

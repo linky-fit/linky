@@ -243,6 +243,12 @@ export class Envelope extends Context.Service<Envelope>()("linkshu/Envelope", {
           const wallet = yield* instances.get(draft.mint, sat);
           const signed = yield* adoptSigned(wallet, draft);
           if (signed !== null) return opened("adopted", signed);
+          if (draft.adoptOnly)
+            return yield* new InsufficientFunds({
+              mint: draft.mint,
+              required: draft.amount,
+              available: NonNegativeAmount.make(0),
+            });
           const funded = yield* Effect.result(fund(wallet, draft));
           if (Result.isSuccess(funded)) return funded.success;
           // Another device funding the key in the meantime makes this swap

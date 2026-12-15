@@ -34,6 +34,7 @@ export const PENDING_MELT_TTL_SECONDS = 24 * 60 * 60;
 
 export class PendingMelt extends Schema.Class<PendingMelt>("PendingMelt")({
   id: OperationId,
+  sourceOperationId: Schema.optional(OperationId),
   quoteId: QuoteId,
   mint: MintUrl,
   unit: CurrencyUnit,
@@ -41,6 +42,7 @@ export class PendingMelt extends Schema.Class<PendingMelt>("PendingMelt")({
   invoice: Bolt11Invoice,
   amount: Amount,
   feeReserve: NonNegativeAmount,
+  swapFee: Schema.optional(NonNegativeAmount),
   /** Sum of the melt inputs held under this record. */
   inputsTotal: Amount,
   expiresAt: Schema.NullOr(UnixSeconds),
@@ -86,10 +88,12 @@ const codec: QuoteRecordCodec<PendingMelt> = {
       keysetId: draft.keysetId,
       amount: draft.amount,
       feeReserve: draft.feeReserve,
+      swapFee: draft.swapFee,
       inputsTotal: draft.inputsTotal,
       quoteId: draft.quoteId,
       invoice: draft.invoice,
       sourceMint: null,
+      sourceOperationId: draft.sourceOperationId,
       counter: draft.counter,
       locked: null,
       expiresAt: draft.expiresAt,
@@ -100,6 +104,7 @@ const codec: QuoteRecordCodec<PendingMelt> = {
   fromOperation: (operation: StoredOperation) => {
     const decoded = decodePendingMelt({
       id: operation.id,
+      sourceOperationId: operation.sourceOperationId,
       quoteId: operation.quoteId,
       mint: operation.mint,
       unit: operation.unit,
@@ -107,6 +112,7 @@ const codec: QuoteRecordCodec<PendingMelt> = {
       invoice: operation.invoice,
       amount: operation.amount,
       feeReserve: operation.feeReserve,
+      swapFee: operation.swapFee,
       inputsTotal: operation.inputsTotal,
       expiresAt: operation.expiresAt,
       createdAt: operation.createdAt,

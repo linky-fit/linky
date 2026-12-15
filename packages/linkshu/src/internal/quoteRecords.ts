@@ -10,6 +10,7 @@ import type { KeyValueStoreService } from "../ports/KeyValueStore";
 import { NewOperation } from "../ports/OperationStore";
 import type {
   OperationKind,
+  OperationPatch,
   OperationStatus,
   OperationStoreService,
   StoredOperation,
@@ -57,7 +58,7 @@ export interface QuoteRecordStore<R extends QuoteRecord> {
   readonly settle: (
     record: R,
     status: OperationStatus,
-    error?: string,
+    details?: Pick<OperationPatch, "error" | "feePaid">,
   ) => Effect.Effect<void>;
   readonly read: (mint: MintUrl, quoteId: QuoteId) => Effect.Effect<R | null>;
   /** Whether a legacy key-value record for the quote awaits carry-over; writes nothing. */
@@ -144,11 +145,11 @@ export const quoteRecordStore = <R extends QuoteRecord>(
         patchOperation(ctx, operationOf(record), { counter }, "attempt"),
         { ...record, counter },
       ),
-    settle: (record, status, error) =>
+    settle: (record, status, details) =>
       patchOperation(
         ctx,
         operationOf(record),
-        { status, error: error ?? null },
+        { status, error: null, ...details },
         `${codec.kind}-${status}`,
       ),
     read: (mint, quoteId) =>

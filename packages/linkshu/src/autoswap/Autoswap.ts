@@ -174,6 +174,7 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
           amount: Amount.make(amount),
           invoice: quote.invoice,
           sourceMint: draft.sourceMint,
+          sourceOperationId: draft.sourceOperationId,
           expiresAt: quote.expiresAt,
           createdAt: UnixSeconds.make(yield* nowSeconds),
           counter: null,
@@ -282,6 +283,7 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
             new MeltDraft({
               mint: draft.sourceMint,
               invoice: quote.invoice,
+              sourceOperationId: draft.sourceOperationId,
               sourceProofIds: draft.sourceProofIds,
             }),
           ),
@@ -574,6 +576,7 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
               invoice: quote.invoice,
               quoteId: within.success,
               maxTotal: Amount.make(maxFromSource),
+              sourceOperationId: draft.sourceOperationId,
               sourceProofIds: draft.sourceProofIds,
             }),
           ),

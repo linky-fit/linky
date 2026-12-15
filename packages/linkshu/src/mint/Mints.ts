@@ -1,4 +1,5 @@
-import { Context, Effect, Layer } from "effect";
+import type { GetInfoResponse } from "@cashu/cashu-ts";
+import { Context, Effect, Layer, Predicate } from "effect";
 import { MintInUse } from "../domain/errors";
 import type { MintRejected, MintUnreachable } from "../domain/errors";
 import type { MintUrl } from "../domain/primitives";
@@ -8,7 +9,7 @@ import { KeyValueStore } from "../ports/KeyValueStore";
 import { OperationStore } from "../ports/OperationStore";
 import { ProofStore } from "../ports/ProofStore";
 import { findMintInfoIconValue, isTestMintUrl } from "./icons";
-import { MintInfo } from "./domain";
+import { MintInfo, type MintProfile } from "./domain";
 import { collectKnownMints } from "./internal/knownMints";
 import { supportsP2pk } from "./internal/nutSupport";
 import { boundKeysetInputFeePpk } from "./internal/keysetFees";
@@ -17,7 +18,52 @@ import type { LoadedWallet } from "./internal/WalletInstances";
 import { sat } from "../internal/units";
 
 const nullableString = (value: unknown): string | null =>
-  typeof value === "string" && value.length > 0 ? value : null;
+  typeof value === "string" ? value.trim() || null : null;
+
+const mintProfile = (
+  wallet: LoadedWallet,
+  raw: GetInfoResponse,
+): MintProfile => {
+  const units = new Set(
+    wallet.keyChain
+      .getKeysets()
+      .filter((k) => k.isActive)
+      .map((k) => k.unit),
+  );
+  const nuts: number[] = [];
+  for (const [key, config] of Object.entries<unknown>(raw.nuts ?? {})) {
+    if (
+      !/^\d+$/.test(key) ||
+      !Number.isSafeInteger(Number(key)) ||
+      !Predicate.isObject(config) ||
+      config.disabled === true ||
+      config.supported === false
+    )
+      continue;
+    nuts.push(Number(key));
+    if (Array.isArray(config.methods)) {
+      for (const method of config.methods) {
+        const unit = Predicate.isObject(method) && nullableString(method.unit);
+        if (unit) units.add(unit);
+      }
+    }
+  }
+  return {
+    message: nullableString(raw.motd),
+    description: nullableString(raw.description),
+    longDescription: nullableString(raw.description_long),
+    version: nullableString(raw.version),
+    contacts: Array.isArray(raw.contact)
+      ? raw.contact.flatMap((contact) => {
+          const method = nullableString(contact?.method);
+          const info = nullableString(contact?.info);
+          return method && info ? [{ method, info }] : [];
+        })
+      : [],
+    nuts: [...new Set(nuts)].sort((a, b) => a - b),
+    units: [...units],
+  };
+};
 
 const buildMintInfo = (mint: MintUrl, wallet: LoadedWallet): MintInfo => {
   const published = wallet.getMintInfo();
@@ -26,6 +72,7 @@ const buildMintInfo = (mint: MintUrl, wallet: LoadedWallet): MintInfo => {
   return new MintInfo({
     url: mint,
     name: nullableString(raw.name),
+    profile: mintProfile(wallet, raw),
     inputFeePpk: boundKeysetInputFeePpk(wallet),
     supportsMpp: published.isSupported(15).supported,
     supportsP2pk: supportsP2pk(wallet),
