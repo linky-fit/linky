@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { repairStoredMintInfoRow } from "./mintInfoHelpers";
+import { getMintInfoName, repairStoredMintInfoRow } from "./mintInfoHelpers";
 
 const bolt11Method = {
   method: "bolt11",
@@ -59,6 +59,13 @@ const nut06Info = {
     "20": { supported: true },
   },
 };
+
+it("uses a saved mint name only when the profile contains a nonempty string", () => {
+  expect(getMintInfoName(JSON.stringify(nut06Info))).toBe(nut06Info.name);
+  expect(getMintInfoName('{"name":"  "}')).toBeNull();
+  expect(getMintInfoName('{"name":42}')).toBeNull();
+  expect(getMintInfoName('{"name":')).toBeNull();
+});
 
 describe("repairStoredMintInfoRow", () => {
   const row = {

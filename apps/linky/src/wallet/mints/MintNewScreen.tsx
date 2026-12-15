@@ -1,3 +1,4 @@
+import { MintIdentity } from "./MintParts";
 import { MintDiscovery, MintRatings } from "./MintRatings";
 import { issuerUrl } from "@linky-fit/linky-core/state/wallet/mintTrust";
 import { useSetStatus } from "@linky-fit/linky-core/react/shell";
@@ -95,7 +96,7 @@ export function MintPicker({
       {cleaned ? (
         <>
           <Stack gap="$sm">
-            <Text variant="label">{cleaned}</Text>
+            <MintIdentity mint={cleaned} />
             <MintRatings mint={cleaned} />
           </Stack>
           <Text color="$colorMuted">{t("mintTrustInfo")}</Text>

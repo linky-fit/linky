@@ -1,3 +1,4 @@
+import { getMintInfoName } from "@linky-fit/linky-core/lib/mintInfoHelpers";
 import { MintRatings } from "./MintRatings";
 import { ToggleRow } from "../../settings/ToggleRow";
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
@@ -121,9 +122,9 @@ function MintDetail({ mint }: { readonly mint: string }) {
     <Stack gap="$lg">
       <Stack gap="$md">
         <Row gap="$sm" paddingBottom="$sm">
-          <MintIcon mint={mint} size="sm" />
+          <MintIcon mint={mint} size="md" />
           <Text variant="title" testID="mint-detail-name" flexShrink={1}>
-            {formatMintLabel(mint)}
+            {getMintInfoName(row?.infoJson) ?? formatMintLabel(mint)}
           </Text>
           <Row testID="mint-detail-badges" gap="$sm">
             {isDefault ? <MintBadge kind="default" /> : null}

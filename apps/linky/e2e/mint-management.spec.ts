@@ -365,12 +365,10 @@ test("a contact shares and withdraws a trusted mint, and declining an issuer let
     await expect(visible(alice.page, "mint-set-default")).toBeVisible();
     await openRoute(alice.page, "advanced/mints");
     const toggle = visible(alice.page, "mint-share").getByRole("switch");
-    await expect(toggle).not.toBeChecked();
+    await expect(toggle).toBeChecked();
     const page = bob.page;
     await openRoute(page, "advanced/mints");
     const contact = visible(page, "mint-contacts");
-    await expect(contact).toHaveCount(0);
-    await toggle.click();
     await expect(contact).toContainText("Alice", { timeout: 30000 });
     await openRoute(page, "wallet/token/new");
     await visible(page, "token-paste-input").fill(await fundTargetToken(64));
@@ -396,6 +394,10 @@ test("a contact shares and withdraws a trusted mint, and declining an issuer let
     await expect(contact).toContainText("Alice");
     await toggle.click();
     await expect(contact).toHaveCount(0, { timeout: 30000 });
+    await alice.page.reload();
+    await expect(toggle).not.toBeChecked();
+    await toggle.click();
+    await expect(contact).toContainText("Alice", { timeout: 30000 });
   } finally {
     await alice.context.close();
     await bob.context.close();

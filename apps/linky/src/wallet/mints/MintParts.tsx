@@ -1,14 +1,30 @@
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { useMintIcons } from "@linky-fit/linky-core/react/wallet/useMintInfo";
+import {
+  getMintInfoName,
+  getMintInfoIconUrl,
+} from "@linky-fit/linky-core/lib/mintInfoHelpers";
+import {
+  useMintIcons,
+  useMintInfoByUrl,
+} from "@linky-fit/linky-core/react/wallet/useMintInfo";
 import {
   fallbackLetterOf,
   formatMintLabel,
   mintKindBadge,
   type MintBadgeKind,
 } from "@linky-fit/linky-core/utils/mint";
-import { Avatar, Icon, ListRow, Pill, type AvatarSize } from "@linky-fit/ui";
+import {
+  Avatar,
+  Icon,
+  ListRow,
+  Pill,
+  Row,
+  Stack,
+  Text,
+  type AvatarSize,
+} from "@linky-fit/ui";
 
 const BADGE_LABEL: Record<MintBadgeKind, I18nKey> = {
   default: "defaultMintBadge",
@@ -47,6 +63,36 @@ export function MintIcon({
   );
 }
 
+/** Never probe a newly suggested issuer for a favicon. Its URL stays visible even when the mint supplies a name. */
+export function MintIdentity({ mint }: { readonly mint: string }) {
+  const info = useMintInfoByUrl().get(mint)?.infoJson;
+  const name = getMintInfoName(info);
+  const icon = getMintInfoIconUrl(mint, info);
+  return (
+    <Row alignItems="center" gap="$sm">
+      <Avatar
+        size="md"
+        name={name ?? formatMintLabel(mint)}
+        uri={icon ?? undefined}
+        fallback={fallbackLetterOf(mint)}
+      />
+      <Stack flex={1} gap="$xxs">
+        {name && (
+          <Text variant="label" numberOfLines={1}>
+            {name}
+          </Text>
+        )}
+        <Text
+          variant={name ? "caption" : "label"}
+          color={name ? "$colorMuted" : "$color"}
+        >
+          {mint}
+        </Text>
+      </Stack>
+    </Row>
+  );
+}
+
 /** A mint as a row: its icon, label and kind badge. */
 export function MintRow({
   mint,
@@ -64,12 +110,24 @@ export function MintRow({
   readonly onPress: () => void;
 }) {
   const badge = mintKindBadge(mint);
+  const name = getMintInfoName(useMintInfoByUrl().get(mint)?.infoJson);
   return (
     <ListRow
-      leading={<MintIcon mint={mint} />}
-      title={formatMintLabel(mint)}
+      leading={<MintIcon mint={mint} size="md" />}
+      title={name ?? formatMintLabel(mint)}
       wrapTitle
-      description={description}
+      description={
+        name ? (
+          <Stack gap="$xs">
+            <Text variant="caption" color="$colorMuted">
+              {mint}
+            </Text>
+            {description}
+          </Stack>
+        ) : (
+          description
+        )
+      }
       trailing={badge !== null ? <MintBadge kind={badge} /> : undefined}
       chevron={chevron}
       disabled={disabled}

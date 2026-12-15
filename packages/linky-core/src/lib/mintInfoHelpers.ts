@@ -163,6 +163,16 @@ export const repairStoredMintInfoRow = (
   };
 };
 
+export const getMintInfoName = (
+  infoJson: string | null | undefined,
+): string | null => {
+  if (!infoJson) return null;
+  const info = Option.getOrNull(parseJsonText(infoJson));
+  return isRecord(info) && typeof info.name === "string"
+    ? info.name.trim() || null
+    : null;
+};
+
 export const getMintInfoIconUrl = (
   mintUrl: string | null | undefined,
   infoJson: string | null | undefined,
@@ -223,7 +233,7 @@ export const resolveMintIcon = (
 
 /**
  * The stored row's fields for linkshu's mint info. `infoJson` keeps only the
- * NUT-06 keys the icon lookup reads; `feesJson` holds the keyset fee.
+ * NUT-06 name and icon; `feesJson` holds the keyset fee.
  */
 export const mintInfoRowFields = (
   info: MintInfo,

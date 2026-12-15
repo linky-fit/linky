@@ -26,7 +26,7 @@ import { AppScreen } from "../../navigation/AppScreen";
 import { useNavigate } from "../../navigation/navigate";
 
 import { topupInvoiceRequestAtom } from "../topupInvoiceRequest";
-import { MintPendingPill, MintRow } from "./MintParts";
+import { MintIdentity, MintPendingPill, MintRow } from "./MintParts";
 import { holdingOf, useListedMints } from "./useKnownMints";
 
 const ROUTE = { kind: "mints" } as const;
@@ -100,9 +100,8 @@ export function MintsScreen() {
             {waiting.map((item, index) => (
               <ListRow
                 key={index}
-                icon="Bean"
                 testID="mint-review-token"
-                description={item.mint}
+                description={<MintIdentity mint={item.mint} />}
                 title={
                   item.unit === "sat"
                     ? formatDisplayedAmountText(item.amount)
