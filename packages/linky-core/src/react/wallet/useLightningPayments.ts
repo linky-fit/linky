@@ -3,6 +3,7 @@ import {
   getLightningInvoicePreview,
   getLnurlPayDisplayText,
   type LnurlPayPreview,
+  type MintUrl,
 } from "@linky-fit/linkshu";
 import { useAtom } from "@linky-fit/linkstr-react";
 import React from "react";
@@ -65,8 +66,10 @@ const NOT_READY = "Cashu storage is not ready";
 const confirmedQuote = (
   state: LightningInvoiceQuoteState | null,
   invoice: string,
+  sourceMint?: MintUrl,
 ): LightningInvoiceQuote | undefined =>
   state?.invoice === invoice &&
+  state.sourceMint === sourceMint &&
   state.outcome !== "pending" &&
   state.outcome._tag === "Quoted"
     ? state.outcome
@@ -113,11 +116,11 @@ export const useLightningPayments = ({
       setInvoiceQuote(null);
       return;
     }
-    const { invoice } = pending;
+    const { invoice, sourceMint } = pending;
     let current = true;
-    setInvoiceQuote({ invoice, outcome: "pending" });
+    setInvoiceQuote({ invoice, sourceMint, outcome: "pending" });
     void commands
-      .quoteLightningInvoice(invoice)
+      .quoteLightningInvoice(invoice, undefined, sourceMint)
       .catch(
         (error: unknown): QuoteLightningInvoiceOutcome => ({
           _tag: "Failed",
@@ -125,7 +128,7 @@ export const useLightningPayments = ({
         }),
       )
       .then((outcome) => {
-        if (current) setInvoiceQuote({ invoice, outcome });
+        if (current) setInvoiceQuote({ invoice, sourceMint, outcome });
       });
     return () => {
       current = false;
@@ -208,13 +211,9 @@ export const useLightningPayments = ({
     async (
       invoice: string,
       amountSat?: number,
+      sourceMint?: MintUrl,
     ): Promise<LightningInvoicePayment> =>
-      INVOICE_PAYMENT[
-        await payInvoice(
-          invoice,
-          amountSat === undefined ? undefined : { amountSat },
-        )
-      ],
+      INVOICE_PAYMENT[await payInvoice(invoice, { amountSat, sourceMint })],
     [payInvoice],
   );
 
@@ -224,6 +223,7 @@ export const useLightningPayments = ({
       amountSat: number,
       comment?: string | null,
       preview?: LnurlPayPreview | null,
+      sourceMint?: MintUrl,
     ): Promise<void> => {
       if (commands === null) {
         setStatus(`${t("errorPrefix")}: ${NOT_READY}`);
@@ -241,6 +241,7 @@ export const useLightningPayments = ({
         contact,
         comment: comment ?? null,
         preview: preview ?? null,
+        sourceMint,
       });
       dismissPaymentSending();
       switch (outcome._tag) {
@@ -331,8 +332,15 @@ export const useLightningPayments = ({
     const pending = pendingLightningInvoiceConfirmation;
     if (!pending) return;
     // Without a confirmed quote yet, the melt asks the mint for its own.
-    const quote = confirmedQuote(invoiceQuote, pending.invoice);
-    const ended = await payInvoice(pending.invoice, { quote });
+    const quote = confirmedQuote(
+      invoiceQuote,
+      pending.invoice,
+      pending.sourceMint,
+    );
+    const ended = await payInvoice(pending.invoice, {
+      quote,
+      sourceMint: pending.sourceMint,
+    });
     if (ended === "Paid" || ended === "Pending")
       setPendingLightningInvoiceConfirmation(null);
     // A failed attempt may have used up, outlived or outdated the estimate; the dialog shows a fresh one.

@@ -1,10 +1,8 @@
+import { untrustedReceiptsAtom } from "@linky-fit/linky-core/state/wallet/untrustedReceipts";
 import { reviewTokenAtom } from "@linky-fit/linky-core/state/wallet/mintTrust";
 import { ReceiveReview } from "./mints/ReceiveReview";
 
-import type {
-  LightningInvoicePreview,
-  LnurlWithdrawPreview,
-} from "@linky-fit/linkshu";
+import type { MintUrl, LnurlWithdrawPreview } from "@linky-fit/linkshu";
 import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import { parseDefaultLightningAddressNpub } from "@linky-fit/linky-core/lib/derivedProfile";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
@@ -20,6 +18,7 @@ import {
   pendingSiteLoginAtom,
   postPaySaveContactAtom,
   type LightningInvoiceQuoteState,
+  type PendingLightningInvoice,
   type PendingCashuPaymentRequest,
 } from "@linky-fit/linky-core/state/shell/confirmations";
 import { paidOverlayAtom } from "@linky-fit/linky-core/state/shell/paidOverlay";
@@ -34,6 +33,7 @@ import { Button, Dialog, Notice, Stack, Text, TextField } from "@linky-fit/ui";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { LoginOverlay } from "../login/LoginOverlays";
 import { useNavigate } from "../navigation/navigate";
+import { PaymentMintPicker } from "./PaymentMint";
 import { DisplayAmount } from "./DisplayAmount";
 import { useLoadedBalance } from "./useBalance";
 import {
@@ -152,7 +152,7 @@ function LightningInvoiceConfirm({
   quote,
 }: {
   readonly balanceAfterMelt: number;
-  readonly confirmation: LightningInvoicePreview;
+  readonly confirmation: PendingLightningInvoice;
   /** The fee estimate for `confirmation`; null before it was asked for. */
   readonly quote: LightningInvoiceQuoteState["outcome"] | null;
 }) {
@@ -160,6 +160,7 @@ function LightningInvoiceConfirm({
   const exact = useExactAmount();
   const commands = useWalletCommands();
   const busy = useAtomValue(walletOpRunningAtom);
+  const setPending = useAtomSet(pendingLightningInvoiceAtom);
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
     if (confirmation.expiresAtSec === null) return;
@@ -198,6 +199,14 @@ function LightningInvoiceConfirm({
         <Stack alignItems="center" gap="$xxs">
           {expires ? <Caption>{expires}</Caption> : null}
           {fee ? <Caption>{fee}</Caption> : null}
+          <PaymentMintPicker
+            sourceMint={confirmation.sourceMint}
+            onSelect={(sourceMint) =>
+              setPending((current) =>
+                current === confirmation ? { ...current, sourceMint } : current,
+              )
+            }
+          />
         </Stack>
       }
       unknownAmountLabel={t("lightningInvoiceConfirmUnknownAmount")}
@@ -284,6 +293,19 @@ function CashuPaymentRequestConfirm({
   const commands = useWalletCommands();
   const busy = useAtomValue(walletOpRunningAtom);
   const [amountText, setAmountText] = useState("");
+  const setPending = useAtomSet(pendingCashuPaymentRequestAtom);
+  const reprice = useSingleFlight(async (sourceMint: MintUrl | undefined) => {
+    const amount = confirmation.quote?.amount ?? confirmation.request.amount;
+    if (amount === null) {
+      setPending((current) =>
+        current === confirmation
+          ? { ...current, sourceMint, insufficientAmount: null }
+          : current,
+      );
+      return;
+    }
+    await commands?.().enterCashuPaymentRequestAmount(amount, sourceMint);
+  });
   const {
     insufficientAmount,
     quote,
@@ -314,7 +336,7 @@ function CashuPaymentRequestConfirm({
 
   const meta = (
     <Stack alignItems="center" gap="$xxs">
-      {quote === null ? (
+      {quote === null && request.amount === null ? (
         <TextField
           label={t("payAmount")}
           inputMode="numeric"
@@ -332,6 +354,20 @@ function CashuPaymentRequestConfirm({
           )}
         </Caption>
       ) : null}
+      {confirmation.insufficientAmount !== null &&
+        confirmation.insufficientAmount ===
+          (request.amount ?? Number.parseInt(amountText, 10)) && (
+          <Text variant="caption" color="$danger">
+            {t("payInsufficient")}
+          </Text>
+        )}
+      {confirmation.onPaid === undefined && (
+        <PaymentMintPicker
+          sourceMint={confirmation.sourceMint}
+          disabled={reprice.busy || commands === null}
+          onSelect={(sourceMint) => void reprice.run(sourceMint)}
+        />
+      )}
       {paymentMint ? (
         <Caption>
           {t("paymentRequestConfirmMint").replace("{mint}", paymentMint)}
@@ -375,25 +411,28 @@ function CashuPaymentRequestConfirm({
   );
 
   if (quote === null) {
-    const enteredAmount = Number.parseInt(amountText, 10);
+    const enteredAmount = request.amount ?? Number.parseInt(amountText, 10);
     const validAmount = Number.isFinite(enteredAmount) && enteredAmount > 0;
     const insufficient = validAmount && enteredAmount === insufficientAmount;
     return (
       <PaymentConfirmDialog
         testID="payment-request-confirm"
-        amountSat={null}
+        amountSat={request.amount}
         unknownAmountLabel={t("paymentRequestEnterAmount")}
         label={t("paymentRequestConfirmTitle")}
         confirmLabel={t("continue")}
         cancelLabel={t("payCancel")}
         description={description}
         meta={meta}
-        busy={busy}
+        busy={busy || reprice.busy}
         disabled={!validAmount || insufficient || commands === null}
         disabledReason={insufficient ? t("payInsufficient") : undefined}
         onClose={close}
         onConfirm={async () => {
-          await commands?.().enterCashuPaymentRequestAmount(enteredAmount);
+          await commands?.().enterCashuPaymentRequestAmount(
+            enteredAmount,
+            confirmation.sourceMint,
+          );
         }}
       />
     );
@@ -408,7 +447,7 @@ function CashuPaymentRequestConfirm({
       cancelLabel={t("payCancel")}
       description={description}
       meta={meta}
-      busy={busy}
+      busy={busy || reprice.busy}
       disabled={commands === null}
       onClose={close}
       onConfirm={async () => {
@@ -519,14 +558,40 @@ function MintMoveConfirm({ offer }: { readonly offer: MintMoveOffer }) {
 
 export function WalletOverlays() {
   const [review, setReview] = useAtom(reviewTokenAtom);
-  if (review)
+  const { receipts, otherFunds, dismissed } = useAtomValue(
+    untrustedReceiptsAtom,
+  );
+  const hidden =
+    review &&
+    dismissed.some((item) =>
+      review.id
+        ? item.id === review.id
+        : review.proofIds.length > 0 &&
+          review.proofIds.every((id) => item.proofIds.includes(id)),
+    );
+  useEffect(() => {
+    if (hidden) setReview(null);
+  }, [hidden, setReview]);
+  if (review && !hidden) {
+    const current = (review.id ? receipts : otherFunds).find((item) =>
+      review.id
+        ? item.id === review.id
+        : item.mint === review.mint &&
+          item.proofIds.length === review.proofIds.length &&
+          item.proofIds.every((id) => review.proofIds.includes(id)),
+    );
     return (
       <ReceiveReview
-        key={review.text}
-        item={review}
+        key={review.id ?? review.mint}
+        item={
+          current
+            ? { ...current, contactId: current.contactId ?? review.contactId }
+            : review
+        }
         close={() => setReview(null)}
       />
     );
+  }
   return <PaymentOverlays />;
 }
 
@@ -540,7 +605,7 @@ function PaymentOverlays() {
   const pendingSiteLogin = useAtomValue(pendingSiteLoginAtom);
   const pendingLnurlAuth = useAtomValue(pendingLnurlAuthAtom);
   const [saveContact, setSaveContact] = useAtom(postPaySaveContactAtom);
-  const balance = useLoadedBalance();
+  const balance = useLoadedBalance(pendingInvoice?.sourceMint);
   if (paidShowing) return null;
   if (pendingInvoice && balance !== null)
     return (
@@ -548,7 +613,8 @@ function PaymentOverlays() {
         balanceAfterMelt={balance.cashuBalanceAfterMelt}
         confirmation={pendingInvoice}
         quote={
-          invoiceQuote?.invoice === pendingInvoice.invoice
+          invoiceQuote?.invoice === pendingInvoice.invoice &&
+          invoiceQuote.sourceMint === pendingInvoice.sourceMint
             ? invoiceQuote.outcome
             : null
         }

@@ -2,8 +2,8 @@ import { VoiceCallButton } from "../calls/VoiceCalls";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { usePreviousSeenWindows } from "@linky-fit/linky-core/react/messages/usePeerSeenWindows";
 import { decodeNpub } from "@linky-fit/linkstr";
-import { paymentRequestIdOfPayment } from "@linky-fit/linky-core/lib/paymentRequestMessage";
-import { useAtomValue } from "@linky-fit/linkstr-react";
+import { reviewTokenAtom } from "@linky-fit/linky-core/state/wallet/mintTrust";
+import { useAtomValue, useAtomSet } from "@linky-fit/linkstr-react";
 import {
   createChatMessageViewModelsBuilder,
   type ChatMessageViewModel,
@@ -64,6 +64,7 @@ import {
   IconButton,
   LoadingState,
   Notice,
+  Pill,
   Pressable,
   Row,
   Stack,
@@ -330,6 +331,7 @@ function ConversationBody({
     addNpubMessageContacts,
     cycleDisplayCurrency,
     markMintIconFailed,
+    reviewToken: useAtomSet(reviewTokenAtom),
     walletCommands,
     push,
   });
@@ -345,18 +347,12 @@ function ConversationBody({
       onCycleDisplayUnit: canCycleUnit
         ? () => latest.current.cycleDisplayCurrency()
         : undefined,
-      onReviewToken: (message, text) => {
-        const requestId = paymentRequestIdOfPayment(message.content);
-        void latest.current.walletCommands?.().saveCashuFromText(text, {
-          contactId: message.contactId,
-          ...(requestId ? { requestId } : {}),
-        });
-      },
+      onReviewToken: (item) => latest.current.reviewToken(item),
       onMintIconError: (url) => latest.current.markMintIconFailed(url),
-      onPayPaymentRequest: (message, request) =>
-        void latest.current
+      onPayPaymentRequest: (message, request, sourceMint) =>
+        latest.current
           .walletCommands?.()
-          .payChatPaymentRequest(message, request),
+          .payChatPaymentRequest(message, request, sourceMint),
       onDeclinePaymentRequest: (message) =>
         void commands.current?.declinePaymentRequest(message),
       onOpenBankPaymentOffer: (message, offer) => {
@@ -371,8 +367,10 @@ function ConversationBody({
           offerId: offer.offerId,
         });
       },
-      onSettleBankPaymentOffer: async (message) => {
-        await latest.current.walletCommands?.().settleBankPaymentOffer(message);
+      onSettleBankPaymentOffer: async (message, sourceMint) => {
+        await latest.current
+          .walletCommands?.()
+          .settleBankPaymentOffer(message, sourceMint);
       },
       onOpenSharedListing: (message, { author, listing }) => {
         const messageId = MessageId.fromUnknown(message.id);
@@ -645,9 +643,15 @@ function ChatTitle({
         uri={contactPictureUrl(npub ?? "", pictures) ?? undefined}
         size="sm"
       />
-      <Text variant="title" color="$colorStrong" numberOfLines={1}>
+      <Text
+        variant="title"
+        color="$colorStrong"
+        numberOfLines={1}
+        flexShrink={1}
+      >
         {name || t("messagesTitle")}
       </Text>
+      {savedId === null ? <Pill label="?" tone="warning" size="sm" /> : null}
     </Pressable>
   );
 }

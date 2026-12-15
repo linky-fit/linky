@@ -9,11 +9,12 @@ export const UnreadBadge = Schema.Struct({
   recipientPubkey: Pubkey,
   peers: Schema.Array(Pubkey),
   groups: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  payments: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
 });
 export type UnreadBadge = typeof UnreadBadge.Type;
 
 export const badgeCount = (badge: UnreadBadge | null) =>
-  badge ? badge.peers.length + badge.groups : 0;
+  badge ? badge.peers.length + badge.groups + (badge.payments ?? 0) : 0;
 
 export function unreadPeers(
   contacts: readonly ContactRowLike[],

@@ -1,43 +1,63 @@
+import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { useDisplayContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
-import { useDefaultMint } from "@linky-fit/linky-core/react/wallet/useDefaultMint";
-import { useLoadedSetting } from "@linky-fit/linky-core/react/useLinksync";
-import { useSetStatus } from "@linky-fit/linky-core/react/shell";
 import { MintPicker } from "./MintNewScreen";
+import { useMintPicker } from "./useMintPicker";
 import { useMintDiscovery } from "@linky-fit/linky-core/react/wallet/useMintDiscovery";
-import { MintSignals, MintRatings } from "./MintRatings";
-import { RegistryContext, useAtomValue } from "@linky-fit/linkstr-react";
-import type { AutoswapEstimate, ReceiveReceipt } from "@linky-fit/linkshu";
-import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { useMintTrust } from "@linky-fit/linky-core/react/wallet/useMintTrust";
-import { useMoveMintFunds } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
-import { useWalletOps } from "@linky-fit/linky-core/react/wallet/useWalletOps";
+import { MintSignals } from "./MintRatings";
+import { MintInfoDisclosure } from "./MintInformation";
 import {
-  mintTrustLoadedAtom,
-  removeReviewed,
-  tokenDetails,
-  waitingTokensAtom,
-  type ReviewToken,
-} from "@linky-fit/linky-core/state/wallet/mintTrust";
+  useMintSwapRules,
+  useReceiptSwap,
+  useSetPaymentDismissed,
+} from "@linky-fit/linky-core/react/wallet/useMintTrust";
+import { usePushToast } from "@linky-fit/linky-core/react/shell";
+import { useDefaultMintUrl } from "@linky-fit/linky-core/react/wallet/useDefaultMint";
+import { formatMintLabel } from "@linky-fit/linky-core/utils/mint";
+import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { type ReviewToken } from "@linky-fit/linky-core/state/wallet/mintTrust";
 import {
   Amount,
   Avatar,
   Button,
   Divider,
-  ListRow,
   Notice,
+  Pill,
+  Pressable,
+  space,
   Row,
-  Section,
+  IconButton,
   Sheet,
   Stack,
   Text,
 } from "@linky-fit/ui";
-import { useContext, useState } from "react";
-import { useCopyText } from "../../contacts/clipboard";
-import { useWalletCommands } from "../useWalletCommands";
+import { useState } from "react";
+
+import { useTrustReceivedMint } from "./useTrustReceivedMint";
 import { useSingleFlight } from "../useSingleFlight";
-import { MintIdentity, MintRow } from "./MintParts";
+import { MintRow } from "./MintParts";
+
+function TrustedChoices({
+  mints,
+  select,
+}: {
+  readonly mints: readonly string[];
+  readonly select: (mint: string) => void;
+}) {
+  const { ranked } = useMintDiscovery();
+  return mints.map((mint) => (
+    <MintRow
+      key={mint}
+      mint={mint}
+      selected={false}
+      description={
+        <MintSignals row={ranked.find((row) => row.mint === mint)} />
+      }
+      onPress={() => select(mint)}
+    />
+  ));
+}
 
 export function ReceiveReview({
   item,
@@ -47,361 +67,235 @@ export function ReceiveReview({
   readonly close: () => void;
 }) {
   const { t } = useTranslation();
-  const registry = useContext(RegistryContext);
-  const [declined, setDeclined] = useState(false);
+
+  const picker = useMintPicker();
+  const [selecting, setSelecting] = useState<"new" | "trusted" | null>(null);
   const { displayContactById } = useDisplayContacts();
   const sender = item.contactId ? displayContactById.get(item.contactId) : null;
+  const [showStatus, setShowStatus] = useState(false);
+  const senderName = sender?.name;
   const pictures = useNostrPictureByNpub();
-  const { setDefaultMint } = useDefaultMint();
-  const savedDefault = useLoadedSetting("defaultMint");
-  const setStatus = useSetStatus();
-  const wallet = useWalletCommands();
-  const { trusted, setTrusted } = useMintTrust();
-  const { walletOpRunning } = useWalletOps();
-  const { priceMintMove, moveConfirmedMintFunds } = useMoveMintFunds({
-    exactEstimates: true,
-  });
-  const copyText = useCopyText();
-  const token = tokenDetails(item.text);
-  const [receipt, setReceipt] = useState<ReceiveReceipt | null>(null);
-  const [estimate, setEstimate] = useState<AutoswapEstimate | null>(null);
+  const photo =
+    sender && senderName ? (
+      <Avatar
+        size="md"
+        name={senderName}
+        uri={contactPictureUrl(sender.npub, pictures) ?? undefined}
+      />
+    ) : null;
+  const { trusted, trust, ready, makeDefault } = useTrustReceivedMint();
+  const { setRule } = useMintSwapRules();
+  const { rules, swap } = useReceiptSwap();
+  const main = useDefaultMintUrl();
+  const setDismissed = useSetPaymentDismissed();
+  const toast = usePushToast();
+  const [chosen, choose] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const { ranked } = useMintDiscovery();
-  const targets = trusted.filter((mint) => mint !== token?.mint);
-  const [choice, choose] = useState<string | null>(null);
-  const target = choice && targets.includes(choice) ? choice : targets[0];
-  const trustRead = useAtomValue(mintTrustLoadedAtom);
-  const makeDefault =
-    trustRead && trusted.length === 0 && savedDefault === null
-      ? async (mint: string) => {
-          const saved = await setDefaultMint(mint, { onlyIfUnset: true });
-          if (!saved.ok) setStatus(t("mintUpdateFailed"));
-        }
-      : undefined;
-  const priced =
-    estimate &&
-    targets.includes(estimate.targetMint) &&
-    estimate.targetMint === target
-      ? estimate
-      : null;
-  const price = async (received: ReceiveReceipt, targetMint: string) => {
-    setProblem(null);
-    const result = await priceMintMove({
-      sourceMint: received.mint,
-      sourceProofIds: received.proofIds ?? [],
-      targetMint,
-    });
-    if (
-      result._tag === "Estimated" &&
-      result.estimate.totalFromSource <= received.amount
-    )
-      setEstimate(result.estimate);
-    else
-      setProblem(
-        t(
-          result._tag === "Insufficient"
-            ? "mintTooSmall"
-            : "mintMoveEstimateFailed",
-        ),
-      );
-  };
+  const known = trusted.includes(item.mint);
+  const saved = rules?.find((rule) => rule.source === item.mint);
+  const fallback = chosen ?? saved?.target;
+  const target =
+    main ??
+    (fallback && trusted.includes(fallback)
+      ? fallback
+      : trusted.length === 1
+        ? trusted[0]
+        : null);
+  const [pending, setPending] = useState<"trust" | "swap" | "dismiss">("trust");
+  const swapReady =
+    ready && !!rules && item.unit === "sat" && item.proofIds.length > 0;
   const action = useSingleFlight(
-    async (mode: "trust" | "once" | "price" | "move") => {
-      if (!token || !wallet) return;
-      if (receipt) {
-        if (mode === "price" && target) await price(receipt, target);
-        if (mode !== "move" || !priced) return;
-        const result = await moveConfirmedMintFunds({
-          sourceMint: receipt.mint,
-          sourceProofIds: receipt.proofIds ?? [],
-          targetMint: priced.targetMint,
-          amountSat: priced.amount,
-          sourceBalance: receipt.amount,
-          maxFromSource: priced.totalFromSource,
-        });
-        setEstimate(null);
-        if (result._tag === "Moved") close();
-        else
-          setProblem(
-            t(
-              result._tag === "Changed"
-                ? "mintMoveChanged"
-                : "mintCheckBalance",
-            ),
-          );
+    async (choice: "trust" | "dismiss" | { swapTo: string }) => {
+      setPending(typeof choice === "string" ? choice : "swap");
+      setProblem(null);
+      if (choice === "dismiss") {
+        if (await setDismissed(item, true)) {
+          close();
+          toast(t("mintPaymentDismissed"));
+        } else setProblem(t("mintUpdateFailed"));
         return;
       }
-      const once = mode === "once";
-      if (
-        !once &&
-        !trusted.includes(token.mint) &&
-        !(await setTrusted(token.mint, true))
-      )
+      if (choice === "trust") {
+        if (await trust(item.mint)) close();
         return;
-      if (!once) await makeDefault?.(token.mint);
-      let prepared: ReceiveReceipt | null = null;
-      await wallet().saveCashuFromText(token.text, {
-        ...(item.contactId ? { contactId: item.contactId } : {}),
-        ...(item.requestId ? { requestId: item.requestId } : {}),
-        navigateToTokens: item.navigateToTokens === true,
-        navigateToWallet: item.navigateToWallet === true,
-        approvedMint: token.mint,
-        ...(once
-          ? {
-              prepareMove: (value: ReceiveReceipt) => {
-                prepared = value;
-                setReceipt(value);
-              },
-            }
-          : {}),
-        onSpent: () => {
-          removeReviewed(
-            registry,
-            registry
-              .get(waitingTokensAtom)
-              .filter((entry) => entry.text === token.text),
-          );
-        },
-      });
-      if (prepared && target) await price(prepared, target);
-      else close();
+      }
+      const destination = choice.swapTo;
+      if (!swapReady || destination === item.mint) return;
+      if (selecting === "new" && !(await trust(destination))) {
+        setSelecting(null);
+        setProblem(t("mintUpdateFailed"));
+        return;
+      }
+      const savedRule = await setRule(
+        item.mint,
+        true,
+        main || makeDefault ? undefined : destination,
+      );
+      const error = savedRule
+        ? await swap(item, destination, false)
+        : t("mintUpdateFailed");
+      if (error) {
+        choose(destination);
+        setSelecting(null);
+        setProblem(error);
+      } else close();
     },
   );
-  const busy = action.busy || walletOpRunning || !wallet;
-  if (!token) return null;
-  const known = trusted.includes(token.mint);
-  const options = declined || !!receipt;
-  const move = options && token.unit === "sat" && targets.length > 0;
+  const selected = (mint: string) => {
+    choose(mint);
+    setSelecting(null);
+  };
   return (
     <Sheet
       open
-      hideTitle={!options}
+      hideTitle
       title={t(
-        options
-          ? move
-            ? "mintMoveTitle"
-            : token.unit === "sat"
-              ? "mintAddTrusted"
-              : "mintReview"
-          : "mintReview",
+        selecting ? "mintSelect" : known ? "mintReview" : "mintTrustQuestion",
       )}
       onOpenChange={(open) => {
         if (!open && !action.busy) close();
       }}
     >
-      <Stack gap="$md">
-        <Stack gap="$sm" alignItems="center">
-          {!options && (
-            <Text variant="label" color="$colorMuted">
-              {t("mintReceiving")}
-            </Text>
-          )}
-          <Amount
-            size="md"
-            value={String(receipt?.amount ?? token.amount)}
-            unit={token.unit}
-          />
-          {sender?.name && !receipt ? (
-            <Row gap="$sm" alignItems="center" maxWidth="100%">
-              <Text color="$colorMuted">{t("mintFrom")}</Text>
-              <Avatar
-                size="sm"
-                name={sender.name}
-                fallback={sender.isUnknownContact ? "?" : undefined}
-                uri={
-                  sender.npub ? (pictures[sender.npub] ?? undefined) : undefined
-                }
-              />
-              <Text variant="label" flexShrink={1} numberOfLines={2}>
-                {sender.name}
-              </Text>
-            </Row>
-          ) : null}
-        </Stack>
-        {!options && !known && (
-          <>
-            <Divider />
+      {selecting ? (
+        <Stack gap="$md">
+          <Row gap="$xs">
+            <IconButton
+              icon="ChevronLeft"
+              size="sm"
+              variant="ghost"
+              testID="mint-select-back"
+              disabled={action.busy}
+              accessibilityLabel={t("back")}
+              onPress={picker.backToList ?? (() => setSelecting(null))}
+            />
             <Text variant="title" role="heading">
-              {t("mintTrustQuestion")}
+              {t("mintSelect")}
             </Text>
-          </>
-        )}
-        <MintIdentity mint={token.mint} />
-        {item.unsaved && !receipt ? (
-          <Notice tone="danger" title={t("mintTokenUnsaved")} />
-        ) : null}
-        {!options ? (
-          <>
-            {!known && (
-              <>
-                <MintRatings mint={token.mint} compact />
-                <Text>{t("mintTrustInfo")}</Text>
-                {makeDefault && (
-                  <Text variant="label">{t("mintFirstDefault")}</Text>
+          </Row>
+          {selecting === "trusted" ? (
+            <TrustedChoices mints={trusted} select={selected} />
+          ) : (
+            <MintPicker
+              picker={picker}
+              payment={{
+                source: item.mint,
+                firstDefault: !!makeDefault,
+                ready: swapReady && !action.busy,
+                confirm: (swapTo) => action.run({ swapTo }),
+              }}
+            />
+          )}
+        </Stack>
+      ) : (
+        <Stack gap="$md">
+          <Stack gap="$sm" alignItems="center">
+            {sender && senderName ? (
+              <Row gap="$md" maxWidth="100%">
+                {sender.isUnknownContact ? (
+                  <Pressable
+                    position="relative"
+                    flexShrink={0}
+                    aria-label={t("contactsSearchNotSaved")}
+                    aria-expanded={showStatus}
+                    tooltip={t("contactsSearchNotSaved")}
+                    onPress={() => setShowStatus(!showStatus)}
+                  >
+                    {photo}
+                    <Stack
+                      position="absolute"
+                      bottom={-space.xxs}
+                      right={-space.xs}
+                      borderRadius="$pill"
+                      backgroundColor="$surfaceRaised"
+                    >
+                      <Pill label="?" size="sm" tone="warning" />
+                    </Stack>
+                  </Pressable>
+                ) : (
+                  photo
                 )}
-              </>
-            )}
-            <Text variant="caption" color="$colorMuted">
-              {t("mintWaitRisk")}
-            </Text>
-            <Button
-              testID="mint-trust-receive"
-              disabled={busy || !trustRead || savedDefault === undefined}
-              onPress={() => void action.run("trust")}
-            >
-              {t(known ? "walletReceive" : "mintTrustReceive")}
-            </Button>
-            {!known && (
-              <Button
-                testID="mint-decline"
-                variant="secondary"
-                disabled={busy}
-                onPress={() => {
-                  reportAppLog({
-                    tag: "receive.declineMint",
-                    summary: "Show alternatives to trusting this mint",
-                    payload: { targets: targets.length },
-                  });
-                  setDeclined(true);
-                }}
-              >
-                {t("mintOtherOptions")}
-              </Button>
-            )}
-          </>
-        ) : null}
-        {options && !receipt && !move && (
-          <Text color="$colorMuted">
-            {t(token.unit === "sat" ? "mintPickOther" : "mintOnlySat")}
-          </Text>
-        )}
-        {options && !receipt && !move && token.unit === "sat" && (
-          <MintPicker
-            exclude={token.mint}
-            onTrusted={choose}
-            makeDefault={makeDefault}
-          />
-        )}
-        {move ? (
-          <>
-            <Section title={t("mintMoveTarget")}>
-              {targets.map((mint) => (
-                <MintRow
-                  key={mint}
-                  mint={mint}
-                  description={
-                    receipt ? undefined : (
-                      <MintSignals
-                        row={ranked.find((row) => row.mint === mint)}
-                      />
-                    )
-                  }
-                  selected={mint === target}
-                  disabled={busy}
-                  chevron={false}
-                  onPress={() => {
-                    choose(mint);
-                    setEstimate(null);
-                    setProblem(null);
-                  }}
-                />
-              ))}
-            </Section>
-            {!receipt ? (
-              <>
-                <Text variant="caption" color="$colorMuted">
-                  {t("mintOnceInfo")}
-                </Text>
-                <Button
-                  testID="mint-receive-once"
-                  disabled={busy}
-                  onPress={() => void action.run("once")}
+                <Text
+                  variant="body"
+                  flexShrink={1}
+                  numberOfLines={2}
+                  $platform-web={{ wordBreak: "break-word" }}
                 >
-                  {t("mintReceiveOnce")}
-                </Button>
-              </>
-            ) : null}
-          </>
-        ) : null}
-        {receipt ? (
-          <>
-            <Text color="$colorMuted">{t("mintReceivedHere")}</Text>
-            {problem ? <Notice tone="danger" title={problem} /> : null}
-            {priced ? (
-              <>
-                <ListRow
-                  title={t("mintMoveArrives")}
-                  value={priced.amount + " sat"}
-                />
-                <ListRow
-                  title={t("mintMoveFeeLightning")}
-                  value={priced.lightningFeeReserve + " sat"}
-                />
-                <ListRow
-                  title={t("mintMoveFeeInput")}
-                  value={priced.inputFee + " sat"}
-                />
-                <ListRow
-                  title={t("mintMoveTotal")}
-                  value={priced.totalFromSource + " sat"}
-                />
-                <Text variant="caption" color="$colorMuted">
-                  {t("mintMoveEstimateNote")}
+                  {t("mintSentYou").replace("{name}", () => senderName)}
                 </Text>
-                <Button
-                  testID="mint-once-confirm"
-                  disabled={busy}
-                  onPress={() => void action.run("move")}
-                >
-                  {t("mintMoveConfirm")}
-                </Button>
-              </>
+              </Row>
+            ) : (
+              <Text variant="label" color="$colorMuted">
+                {t(item.id ? "mintReceiving" : "mintBalance")}
+              </Text>
+            )}
+            {sender?.isUnknownContact && showStatus && (
+              <Text variant="caption" color="$colorMuted">
+                {t("contactsSearchNotSaved")}
+              </Text>
+            )}
+            <Amount size="md" value={String(item.amount)} unit={item.unit} />
+          </Stack>
+          <Divider />
+          <MintInfoDisclosure mint={item.mint} />
+          {problem && <Notice tone="danger" title={problem} />}
+          <Button
+            testID="mint-trust-receive"
+            loading={action.busy && pending === "trust"}
+            disabled={!ready || action.busy}
+            onPress={() => (known ? close() : void action.run("trust"))}
+          >
+            {t(known ? "close" : "mintTrust")}
+          </Button>
+          {!known &&
+            (item.unit !== "sat" ? (
+              <Text variant="caption" color="$colorMuted">
+                {t("mintOnlySat")}
+              </Text>
             ) : target ? (
               <Button
-                disabled={busy}
-                loading={action.busy}
-                onPress={() => void action.run("price")}
+                testID="mint-swap"
+                variant="secondary"
+                loading={action.busy && pending === "swap"}
+                disabled={!swapReady || action.busy}
+                onPress={() => void action.run({ swapTo: target })}
               >
-                {t("mintMoveEstimate")}
+                {main
+                  ? t("mintAlwaysSwap")
+                  : t("mintSwapTo").replace("{mint}", () =>
+                      formatMintLabel(target),
+                    )}
               </Button>
-            ) : null}
-          </>
-        ) : null}
-        {options && !receipt && (
-          <Text variant="caption" color="$colorMuted">
-            {t("mintWaitRisk")}
-          </Text>
-        )}
-        {(options || known) && (
-          <Button
-            testID="mint-later"
-            variant="ghost"
-            disabled={action.busy}
-            onPress={close}
-          >
-            {t(receipt ? (problem ? "close" : "mintKeepHere") : "mintLater")}
-          </Button>
-        )}
-        {options && !receipt && (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy}
-            onPress={() => setDeclined(false)}
-          >
-            {t("back")}
-          </Button>
-        )}
-        {!receipt && (options || item.unsaved || known) ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            onPress={() => void copyText(token.text)}
-          >
-            {t("cashuDeferredCopyToken")}
-          </Button>
-        ) : null}
-      </Stack>
+            ) : (
+              <Button
+                testID="mint-select"
+                variant="secondary"
+                disabled={!ready || action.busy}
+                onPress={() => {
+                  reportAppLog({
+                    tag: "receive.selectMint",
+                    summary: "Choose a destination mint",
+                    payload: { targets: trusted.length },
+                  });
+                  setSelecting(trusted.length ? "trusted" : "new");
+                }}
+              >
+                {t("mintSelect")}
+              </Button>
+            ))}
+          {!known && item.swapFailed && item.proofIds.length > 0 && (
+            <Button
+              variant="ghost"
+              icon="EyeOff"
+              testID="mint-dismiss-payment"
+              disabled={action.busy}
+              loading={action.busy && pending === "dismiss"}
+              onPress={() => void action.run("dismiss")}
+            >
+              {t("mintDismissPayment")}
+            </Button>
+          )}
+        </Stack>
+      )}
     </Sheet>
   );
 }

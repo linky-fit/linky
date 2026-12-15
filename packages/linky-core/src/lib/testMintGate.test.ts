@@ -24,6 +24,18 @@ const balances = new WalletBalances({
 });
 
 describe("visibleWalletBalances", () => {
+  it("keeps an untrusted mint out of totals, spending and payment selection", () => {
+    const visible = visibleWalletBalances(balances, true, ["https://kashu.me"]);
+    expect(visible.perMint).toEqual([balance("https://kashu.me", 50)]);
+    expect(visible.total).toBe(50);
+    expect(visible.spendable).toBe(50);
+    expect(visibleWalletBalances(balances, true, [])).toMatchObject({
+      total: 0,
+      spendable: 0,
+      perMint: [],
+    });
+  });
+
   it("drops test mints and recomputes total and spendable", () => {
     const visible = visibleWalletBalances(balances, false);
     expect(visible.perMint.map((entry) => entry.mint)).toEqual([

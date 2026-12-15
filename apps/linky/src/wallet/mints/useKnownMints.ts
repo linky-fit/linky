@@ -1,5 +1,8 @@
 import { waitingQuoteMintsAtom } from "@linky-fit/linky-core/state/wallet/npubCash";
-import { trustedMintsAtom } from "@linky-fit/linky-core/state/wallet/mintTrust";
+import {
+  trustedMintsAtom,
+  mintSwapRulesAtom,
+} from "@linky-fit/linky-core/state/wallet/mintTrust";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import {
   holdingOf,
@@ -14,6 +17,7 @@ import { appOwnerIdAtom } from "@linky-fit/linky-core/state/session/store";
 import { mintInfoDedupedAtom } from "@linky-fit/linky-core/state/wallet/mintInfo";
 import {
   isHiddenTestMint,
+  isTestMintUrl,
   normalizeMintUrl,
 } from "@linky-fit/linky-core/utils/mint";
 import { Option } from "effect";
@@ -29,6 +33,7 @@ import { presetMints } from "../../platform/config";
  */
 export const useListedMints = () => {
   const blocked = useAtomValue(waitingQuoteMintsAtom);
+  const rules = useAtomValue(mintSwapRulesAtom);
   const trusted = useAtomValue(trustedMintsAtom);
   const { allowTestMints } = useAllowTestMints();
 
@@ -46,14 +51,24 @@ export const useListedMints = () => {
   );
   const mints = useMemo(() => {
     const set = new Set([...presets, ...blocked]);
+    for (const rule of rules ?? []) set.add(rule.source);
     if (selectedMint) set.add(selectedMint);
     for (const mint of trusted) set.add(mint);
     for (const [mint, holding] of holdings)
       if (holding.balance > 0 || holding.pending > 0) set.add(mint);
     return [...set].filter((mint) => !isHiddenTestMint(mint, allowTestMints));
-  }, [blocked, trusted, allowTestMints, holdings, presets, selectedMint]);
+  }, [
+    rules,
+    blocked,
+    trusted,
+    allowTestMints,
+    holdings,
+    presets,
+    selectedMint,
+  ]);
   return {
     holdings,
+    rules,
     blocked,
     trusted,
     presets,
@@ -61,6 +76,26 @@ export const useListedMints = () => {
     selectedMint,
   };
 };
+
+export function useMintSections(contacts: readonly string[] = []) {
+  const listed = useListedMints();
+  const isDeleted = useIsMintDeleted();
+  const { mints, holdings, rules, blocked, trusted } = listed;
+  const automatic = (rules ?? [])
+    .map((rule) => rule.source)
+    .filter((mint) => !trusted.includes(mint) && !blocked.includes(mint));
+  const managed = new Set([...trusted, ...blocked, ...automatic]);
+  const pending =
+    mints?.filter(
+      (mint) => !managed.has(mint) && holdingOf(holdings, mint).pending > 0,
+    ) ?? [];
+  const suggestions = [...new Set([...contacts, ...(mints ?? [])])]
+    .filter(
+      (mint) => !isDeleted(mint) && !managed.has(mint) && !holdings.has(mint),
+    )
+    .sort((a, b) => Number(isTestMintUrl(a)) - Number(isTestMintUrl(b)));
+  return { ...listed, automatic, pending, suggestions };
+}
 
 /**
  * Every mint a mint screen may show: the listed ones and those whose info

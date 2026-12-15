@@ -1,3 +1,5 @@
+import type { MintUrl } from "@linky-fit/linkshu";
+import { PaymentMintPicker } from "../PaymentMint";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import {
   newOnchainTransferProblem,
@@ -45,7 +47,10 @@ interface OnchainSendFormProps {
   readonly payableSat: number;
   readonly prefill: OnchainSendPrefill | null;
   /** Resolves once the request was handled; false keeps the form for another try. */
-  readonly onSubmit: (draft: NewOnchainTransferDraft) => Promise<boolean>;
+  readonly onSubmit: (
+    draft: NewOnchainTransferDraft,
+    sourceMint?: MintUrl,
+  ) => Promise<boolean>;
 }
 
 /** The payout address and one amount: the largest the balance pays with the fee on top, stepped down or up among the operator's amounts. */
@@ -68,6 +73,12 @@ export function OnchainSendForm({
       ? scannedAmount
       : (affordable.at(-1) ?? null),
   );
+  const [sourceMint, setSourceMint] = useState<MintUrl>();
+  const { mintBalances } = useWalletBalance();
+  const available = sourceMint
+    ? (mintBalances.find((entry) => entry.mint === sourceMint)?.amount ?? 0)
+    : payableSat;
+  const insufficient = amount !== null && total(amount) > available;
   const [payoutAddress, setPayoutAddress] = useState(
     prefill?.payoutAddress ?? "",
   );
@@ -85,7 +96,9 @@ export function OnchainSendForm({
   };
   const problem = newOnchainTransferProblem(draft, config);
   const blocked =
-    problem !== null || (unavailableAmount !== null && !differentAmountChecked);
+    insufficient ||
+    problem !== null ||
+    (unavailableAmount !== null && !differentAmountChecked);
   const index = amount === null ? -1 : affordable.indexOf(amount);
   const step = (delta: -1 | 1) => {
     const next = affordable[index + delta];
@@ -94,7 +107,7 @@ export function OnchainSendForm({
   const submit = useSingleFlight(async () => {
     if (blocked || requested.current) return;
     Keyboard.dismiss();
-    if (!(await onSubmit(draft))) return;
+    if (!(await onSubmit(draft, sourceMint))) return;
     requested.current = true;
     setDone(true);
   });
@@ -157,16 +170,29 @@ export function OnchainSendForm({
               testID="onchain-transfer-amount-up"
             />
           </Row>
-          <Text
-            variant="caption"
-            color="$colorMuted"
-            testID="onchain-transfer-fee"
-          >
-            {t("onchainSendFeeCaption").replace(
-              "{fee}",
-              amountText(total(amount) - amount),
-            )}
-          </Text>
+          <Row gap="$xs" flexWrap="wrap" justifyContent="center">
+            <Text
+              variant="caption"
+              color="$colorMuted"
+              testID="onchain-transfer-fee"
+            >
+              {t("onchainSendFeeCaption").replace(
+                "{fee}",
+                amountText(total(amount) - amount),
+              )}
+            </Text>
+            <PaymentMintPicker
+              placement="fee"
+              sourceMint={sourceMint}
+              onSelect={setSourceMint}
+              disabled={submit.busy || done}
+            />
+          </Row>
+          {insufficient && (
+            <Text variant="caption" color="$danger">
+              {t("payInsufficient")}
+            </Text>
+          )}
         </Stack>
       )}
       <TextField
@@ -203,6 +229,7 @@ const useSendRequest = (
   request: (
     draft: NewOnchainTransferDraft,
     config: OnchainConfig,
+    sourceMint?: MintUrl,
   ) => Promise<boolean>,
 ) => {
   const state = useRef<SendRequestState>("idle");
@@ -211,6 +238,7 @@ const useSendRequest = (
     async (
       draft: NewOnchainTransferDraft,
       config: OnchainConfig,
+      sourceMint?: MintUrl,
     ): Promise<boolean> => {
       if (state.current !== "idle") return false;
       const move = (next: SendRequestState) => {
@@ -220,7 +248,7 @@ const useSendRequest = (
       move("running");
       let requested = false;
       try {
-        requested = await request(draft, config);
+        requested = await request(draft, config, sourceMint);
         return requested;
       } finally {
         move(requested ? "requested" : "idle");
@@ -258,7 +286,9 @@ export function OnchainSendScreen() {
               config={onchainConfig}
               payableSat={cashuBalanceAfterMelt}
               prefill={prefill}
-              onSubmit={(draft) => request.submit(draft, onchainConfig)}
+              onSubmit={(draft, sourceMint) =>
+                request.submit(draft, onchainConfig, sourceMint)
+              }
             />
           ) : (
             <LoadingState label={t("loading")} />

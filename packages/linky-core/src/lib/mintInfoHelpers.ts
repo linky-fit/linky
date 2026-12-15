@@ -1,6 +1,6 @@
 import { Option, Schema } from "effect";
 import { JsonValue } from "../types/json";
-import { findMintInfoIconValue } from "@linky-fit/linkshu";
+import { findMintInfoIconValue, MintProfile } from "@linky-fit/linkshu";
 import type { MintInfo, StoredProof } from "@linky-fit/linkshu";
 import {
   GENERIC_MINT_ICON_DATA_URL,
@@ -163,6 +163,13 @@ export const repairStoredMintInfoRow = (
   };
 };
 
+const parseProfile = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ profile: MintProfile })),
+);
+
+export const getMintProfile = (infoJson: string | null | undefined) =>
+  infoJson ? (Option.getOrNull(parseProfile(infoJson))?.profile ?? null) : null;
+
 export const getMintInfoName = (
   infoJson: string | null | undefined,
 ): string | null => {
@@ -183,18 +190,16 @@ export const getMintInfoIconUrl = (
   const normalizedMintUrl = normalizeMintUrl(mintUrl);
   if (!normalizedMintUrl) return null;
 
-  let info: unknown;
-  try {
-    info = JSON.parse(infoText);
-  } catch {
-    return null;
-  }
-
+  const info = Option.getOrNull(parseJsonText(infoText));
+  if (!info) return null;
   const rawIcon = findMintInfoIconValue(info, new Set());
   if (!rawIcon) return null;
 
   try {
-    return new URL(rawIcon, normalizedMintUrl).toString();
+    const url = new URL(rawIcon, normalizedMintUrl).toString();
+    return url.startsWith("https://") || url.startsWith("data:image/")
+      ? url
+      : null;
   } catch {
     return null;
   }
@@ -221,7 +226,7 @@ export const resolveMintIcon = (
   const candidates = [
     getMintInfoIconUrl(mint, infoJson),
     getMintIconOverride(host),
-    `${origin}/favicon.ico`,
+    origin.startsWith("https://") ? `${origin}/favicon.ico` : null,
     GENERIC_MINT_ICON_DATA_URL,
   ];
   const isUsable = (candidate: string | null): candidate is string =>
@@ -231,10 +236,6 @@ export const resolveMintIcon = (
   return { origin, url, host, failed: url === null };
 };
 
-/**
- * The stored row's fields for linkshu's mint info. `infoJson` keeps only the
- * NUT-06 name and icon; `feesJson` holds the keyset fee.
- */
 export const mintInfoRowFields = (
   info: MintInfo,
 ): Pick<LocalMintInfoRow, "feesJson" | "infoJson" | "supportsMpp"> => ({
@@ -243,7 +244,11 @@ export const mintInfoRowFields = (
     info.inputFeePpk === null
       ? null
       : JSON.stringify({ ppk: info.inputFeePpk }),
-  infoJson: JSON.stringify({ name: info.name, icon_url: info.iconUrl }),
+  infoJson: JSON.stringify({
+    name: info.name,
+    icon_url: info.iconUrl,
+    profile: info.profile,
+  }),
 });
 
 interface DuplicateRow extends MintInfoRowLike {

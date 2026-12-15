@@ -60,9 +60,14 @@ it("advances a device-local cursor only when the latest message is on screen in 
 it("updates the Dock through the preload and tolerates older desktop versions", async () => {
   const setBadge = vi.fn();
   window.linkyDesktop = { notify: vi.fn(), setBadge };
-  await setAppBadge({ recipientPubkey: me, peers: [peer, other], groups: 1 });
+  await setAppBadge({
+    recipientPubkey: me,
+    peers: [peer, other],
+    groups: 1,
+    payments: 2,
+  });
   await setAppBadge(null);
-  expect(setBadge.mock.calls).toEqual([[3], [0]]);
+  expect(setBadge.mock.calls).toEqual([[5], [0]]);
   window.linkyDesktop = { notify: vi.fn() };
   await setAppBadge(null);
 });

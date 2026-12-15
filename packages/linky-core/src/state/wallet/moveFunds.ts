@@ -4,6 +4,7 @@ import {
   type AutoswapReceipt,
   type MintMovePlan,
   type MintUrl,
+  type OperationId,
   type ProofId,
   type WalletBalances,
 } from "@linky-fit/linkshu";
@@ -15,12 +16,13 @@ import { describeTaggedCashuError } from "../../lib/cashuStoredError";
 import { visibleWalletBalances } from "../../lib/testMintGate";
 import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";
 import { allowTestMintsAtom } from "../session/settings";
-import { trustedMintsAtom } from "./mintTrust";
+import { trustedMintsAtom, type ReviewToken } from "./mintTrust";
 import { defaultMintAtom } from "./defaultMint";
 import { walletOpsAtom, type WalletOps } from "./opQueue";
 import { ownerStorageAtom } from "./ownerStorage";
 
 export interface MintMove {
+  readonly sourceOperationId?: OperationId;
   readonly sourceProofIds?: ReadonlyArray<ProofId>;
   readonly sourceMint: string;
   readonly targetMint: string;
@@ -96,7 +98,16 @@ interface MoveOptions {
   readonly onStarted?: () => void;
 }
 
+export type ReceiptSwapOutcome =
+  | MoveMintFundsOutcome
+  | { readonly _tag: "Insufficient"; readonly detail: string };
+
 export interface MoveFundsCommands {
+  readonly swapReceipt: (
+    receipt: ReviewToken,
+    targetMint: string,
+    stillAllowed: () => Promise<boolean>,
+  ) => Promise<ReceiptSwapOutcome>;
   /** Prices a move; the estimate's `sourceMint` is the spelling a following move must use. */
   readonly estimateMintMove: (
     move: MintMove,
@@ -196,7 +207,7 @@ export const makeMoveFundsCommands = ({
     | "readWalletBalances"
     | "resolveAutoswapSource"
   >;
-  readonly ops: Pick<WalletOps, "runExclusiveTask">;
+  readonly ops: Pick<WalletOps, "runExclusiveTask" | "runQueuedTask">;
   readonly rememberSeenMint: (mint: string) => void;
 }): MoveFundsCommands => {
   /**
@@ -242,6 +253,26 @@ export const makeMoveFundsCommands = ({
   };
 
   return {
+    swapReceipt: (receipt, targetMint, stillAllowed) =>
+      ops.runQueuedTask(async (): Promise<ReceiptSwapOutcome> => {
+        if (
+          receipt.unit !== "sat" ||
+          receipt.amount <= 0 ||
+          !receipt.proofIds.length ||
+          receipt.mint === targetMint ||
+          !(await stillAllowed()) ||
+          trustsMint(receipt.mint) ||
+          !trustsMint(targetMint)
+        )
+          return { _tag: "Unavailable" };
+        return claimAttempt({
+          sourceMint: receipt.mint,
+          ...(receipt.id ? { sourceOperationId: receipt.id } : {}),
+          sourceProofIds: receipt.proofIds,
+          maxFromSourceSat: receipt.amount,
+          targetMint,
+        });
+      }),
     estimateMintMove: async (move, options) => {
       try {
         const outcome = await linkshu.estimateAutoswapCashu({
@@ -274,7 +305,9 @@ export const makeMoveFundsCommands = ({
     moveConfirmedMintFunds: async (move, options) => {
       const visibleBalances = async () =>
         visibleWalletBalances(
-          await linkshu.readWalletBalances(),
+          await linkshu.readWalletBalances({
+            includeUntrusted: move.targetBalance === undefined,
+          }),
           allowTestMints,
         );
       const moved = await ops.runExclusiveTask(

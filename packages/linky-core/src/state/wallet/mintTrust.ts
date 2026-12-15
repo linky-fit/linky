@@ -1,15 +1,14 @@
 import {
+  type OperationId,
+  type ProofId,
   extractTokenText,
   parseTokenText,
   parseMintUrl,
 } from "@linky-fit/linkshu";
 import { Option, Schema } from "effect";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
-import { reportAppLog } from "../../inspector/appLog";
 import { isHiddenTestMint, normalizeMintUrl } from "../../utils/mint";
 import {
-  addToClaimInbox,
-  hasClaimInboxEntry,
   readClaimInbox,
   removeFromClaimInbox,
 } from "../../utils/npubCashClaimInbox";
@@ -19,7 +18,7 @@ import { defaultMintAtom } from "./defaultMint";
 import { isMintDeleted, mintInfoRowsAtom } from "./mintInfo";
 import { ownerStorageAtom } from "./ownerStorage";
 
-// The consent screen and the wallet must agree on the issuer, including its path.
+// The review screen and the wallet must agree on the issuer, including its path.
 export const issuerUrl = (raw: string): string | null => {
   const mint = parseMintUrl(raw);
   if (!mint) return null;
@@ -34,6 +33,16 @@ export const issuerUrl = (raw: string): string | null => {
   )
     return null;
   return canonical;
+};
+
+export const isPublicMint = (mint: string) => {
+  const { hostname, protocol } = new URL(mint);
+  return (
+    protocol === "https:" &&
+    /\.[a-z][a-z0-9-]+$/i.test(hostname) &&
+    !hostname.endsWith(".local") &&
+    !hostname.endsWith(".localhost")
+  );
 };
 
 const trustSetting = Atom.keepAlive(liveSettingAtom("trustedMints"));
@@ -65,6 +74,18 @@ export const trustedMintsAtom = Atom.readable((get) => {
   return [...mints];
 });
 
+const ruleSetting = Atom.keepAlive(liveSettingAtom("mintSwapRules"));
+
+export const mintSwapRulesAtom = Atom.readable((get) => {
+  const value = get(ruleSetting);
+  if (!AsyncResult.isSuccess(value)) return undefined;
+  const allowTest = get(allowTestMintsAtom);
+  return (value.value ?? []).filter(
+    ({ source }) =>
+      issuerUrl(source) === source && !isHiddenTestMint(source, allowTest),
+  );
+});
+
 const Waiting = Schema.Struct({
   text: Schema.String,
   contactId: Schema.optional(Schema.String),
@@ -82,11 +103,16 @@ export const tokenDetails = (raw: string) => {
     : null;
 };
 
-export type ReviewToken = WaitingToken & {
-  readonly unsaved?: boolean;
-  readonly navigateToTokens?: boolean;
-  readonly navigateToWallet?: boolean;
-};
+export interface ReviewToken {
+  /** Older funds and change can have no matching payment record. */
+  readonly id: OperationId | null;
+  readonly mint: string;
+  readonly amount: number;
+  readonly unit: string;
+  readonly proofIds: readonly ProofId[];
+  readonly swapFailed?: boolean;
+  readonly contactId: string | null;
+}
 export const reviewTokenAtom = Atom.keepAlive(
   Atom.make<ReviewToken | null>(null),
 );
@@ -107,27 +133,6 @@ export const waitingTokensAtom = Atom.readable((get) => {
     return item ? [item] : [];
   });
 });
-
-export const keepForReview = (
-  registry: AtomRegistry.AtomRegistry,
-  item: WaitingToken,
-) => {
-  const key = registry.get(inboxKey);
-  if (!key) return false;
-  const encoded = JSON.stringify(item);
-  const { kv } = registry.get(platformAtom);
-  if (hasClaimInboxEntry(kv, key, encoded)) return true;
-  const refused = addToClaimInbox(kv, key, [encoded]);
-  if (refused.length) return false;
-  registry.update(inboxRevision, (n) => n + 1);
-  const details = tokenDetails(item.text);
-  reportAppLog({
-    tag: "receive.review",
-    summary: "Token awaiting mint approval",
-    payload: { mint: details?.mint, amount: details?.amount },
-  });
-  return true;
-};
 
 export const removeReviewed = (
   registry: AtomRegistry.AtomRegistry,

@@ -51,7 +51,12 @@ export function CashuTokensScreen() {
   const { push } = useNavigate();
   const contacts = useContacts();
   const messages = useAtomValue(localMessagesAtom);
-  const { loaded, proofs, transfers: allTransfers } = useWalletInventory();
+  const {
+    loaded,
+    balances: walletBalances,
+    proofs,
+    transfers: allTransfers,
+  } = useWalletInventory();
   const spentOfListedSends = usePendingSendsSpentProofs();
   const cashuIsBusy = useAtomValue(walletOpRunningAtom);
   const commands = useWalletCommands();
@@ -82,24 +87,19 @@ export function CashuTokensScreen() {
       StoredProof["mint"],
       { available: number; pending: number }
     >();
+    for (const { mint, amount } of walletBalances.perMint) {
+      balances.set(mint, { available: amount, pending: 0 });
+    }
     for (const proof of cashuProofs) {
-      if (
-        proof.state !== "available" &&
-        proof.state !== "handedOut" &&
-        proof.state !== "externalized"
-      )
+      if (proof.state !== "handedOut" && proof.state !== "externalized")
         continue;
       const balance = balances.get(proof.mint) ?? { available: 0, pending: 0 };
-      if (proof.state === "available") balance.available += proof.amount;
-      else balance.pending += proof.amount;
+      balance.pending += proof.amount;
       balances.set(proof.mint, balance);
     }
     return [...balances].sort(([a], [b]) => a.localeCompare(b));
-  }, [cashuProofs]);
-  const availableBalance = balancesByMint.reduce(
-    (total, [, balance]) => total + balance.available,
-    0,
-  );
+  }, [cashuProofs, walletBalances.perMint]);
+  const availableBalance = walletBalances.total;
   const pendingBalance = balancesByMint.reduce(
     (total, [, balance]) => total + balance.pending,
     0,

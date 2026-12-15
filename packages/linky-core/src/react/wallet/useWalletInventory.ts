@@ -22,7 +22,9 @@ import {
   walletReadModelAtom,
 } from "../../state/linkshu/readModel";
 import { allowTestMintsAtom } from "../../state/session/settings";
-import { trustedMintsAtom, issuerUrl } from "../../state/wallet/mintTrust";
+import { trustedMintsAtom } from "../../state/wallet/mintTrust";
+import { untrustedReceiptsAtom } from "../../state/wallet/untrustedReceipts";
+import { tokenProofsKey } from "../../lib/tokenText";
 import { defaultMintAtom } from "../../state/wallet/defaultMint";
 import { planDefaultMintMove } from "../../state/wallet/moveFunds";
 import { walletOpRunningAtom } from "../../state/wallet/opQueue";
@@ -36,9 +38,10 @@ export const useWalletInventory = () => {
   );
   const model = readModel ?? emptyReadModel;
 
+  const trusted = useAtomValue(trustedMintsAtom);
   const balances = React.useMemo(
-    () => visibleWalletBalances(model.balances, allowTestMints),
-    [allowTestMints, model.balances],
+    () => visibleWalletBalances(model.balances, allowTestMints, trusted),
+    [allowTestMints, model.balances, trusted],
   );
   const proofs = React.useMemo(
     () => withoutHiddenTestMints(model.unspentProofs, allowTestMints),
@@ -140,7 +143,7 @@ export const useCashuTokenMessageInfoOf = ({
   transfers,
 }: WalletInventory) => {
   const allowTestMints = useAtomValue(allowTestMintsAtom);
-  const trusted = useAtomValue(trustedMintsAtom);
+  const { byToken } = useAtomValue(untrustedReceiptsAtom);
   const takenProofs = React.useMemo(
     () => takenTokenProofs(transfers, operations),
     [operations, transfers],
@@ -162,14 +165,12 @@ export const useCashuTokenMessageInfoOf = ({
         sentClaims,
         receivedProofs,
       );
-      return info &&
-        info.isValid &&
-        !info.isHiddenTestMint &&
-        info.mintUrl &&
-        !trusted.includes(issuerUrl(info.mintUrl) ?? "")
-        ? { ...info, needsReview: true }
-        : info;
+      const review =
+        info && byToken.size
+          ? byToken.get(tokenProofsKey(info.tokenRaw) ?? "")
+          : undefined;
+      return info && review ? { ...info, review } : info;
     },
-    [allowTestMints, takenProofs, sentClaims, receivedProofs, trusted],
+    [allowTestMints, takenProofs, sentClaims, receivedProofs, byToken],
   );
 };

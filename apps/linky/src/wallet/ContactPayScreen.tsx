@@ -1,3 +1,5 @@
+import type { MintUrl } from "@linky-fit/linkshu";
+import { PaymentBalance } from "./PaymentMint";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { decodeNpub } from "@linky-fit/linkstr";
 import { Exit } from "effect";
@@ -94,7 +96,6 @@ export function ContactPayScreen() {
     loaded ? contacts : null,
     idOf,
   );
-  const balance = useLoadedBalance();
   const conversationOf = useContactConversation();
   if (route === null || contact._tag === "NotFound")
     return (
@@ -111,32 +112,21 @@ export function ContactPayScreen() {
           : undefined
       }
     >
-      {contact._tag === "Loading" || balance === null ? (
+      {contact._tag === "Loading" ? (
         <LoadingState label={t("loading")} />
       ) : (
-        <PayContact
-          key={contact.value.id}
-          contact={contact.value}
-          cashuBalance={balance.cashuBalance}
-          cashuBalanceAfterMelt={balance.cashuBalanceAfterMelt}
-        />
+        <PayContact key={contact.value.id} contact={contact.value} />
       )}
     </AppScreen>
   );
 }
 
-function PayContact({
-  contact,
-  cashuBalance,
-  cashuBalanceAfterMelt,
-}: {
-  readonly contact: Contact;
-  readonly cashuBalance: number;
-  readonly cashuBalanceAfterMelt: number;
-}) {
+function PayContact({ contact }: { readonly contact: Contact }) {
   const { t } = useTranslation();
-  const { formatDisplayedAmountParts, formatDisplayedAmountText } =
-    useDisplayAmounts();
+  const [sourceMint, setSourceMint] = useState<MintUrl | undefined>();
+  const balance = useLoadedBalance(sourceMint);
+  const cashuBalance = balance?.cashuBalance ?? 0;
+  const { formatDisplayedAmountParts } = useDisplayAmounts();
   const { config } = useAtomValue(platformAtom);
   const { push } = useNavigate();
   const pushToast = usePushToast();
@@ -208,22 +198,14 @@ function PayContact({
         ? "cashu"
         : "lightning";
   const { fetchPeerPreferences } = useLinkstrCommands();
-  const [notice, setNotice] = useState<"peerMintsUnknown" | "noDmInbox" | null>(
-    null,
-  );
+  const [noDmInbox, setNoDmInbox] = useState(false);
   useEffect(() => {
     const peer = payMethod === "cashu" && npub ? decodeNpub(npub) : null;
     if (!peer) return;
     let active = true;
     void fetchPeerPreferences(peer).then((exit) => {
       if (!active || Exit.isFailure(exit)) return;
-      setNotice(
-        !exit.value.dmRelays.length
-          ? "noDmInbox"
-          : exit.value.satMints === null
-            ? "peerMintsUnknown"
-            : null,
-      );
+      setNoDmInbox(!exit.value.dmRelays.length);
     });
     return () => {
       active = false;
@@ -241,6 +223,8 @@ function PayContact({
     setPayAmount((current) => (current === next ? current : next));
   }, [fixedAmountSat, setPayAmount]);
 
+  if (!balance) return <LoadingState label={t("loading")} />;
+  const { cashuBalanceAfterMelt } = balance;
   if (intent === "request")
     return (
       <RequestContact
@@ -280,7 +264,7 @@ function PayContact({
       amount={payAmount}
       amountHint={
         lightningActive && validAmount > 0 ? (
-          <LightningFeeHint amountSat={validAmount} />
+          <LightningFeeHint sourceMint={sourceMint} amountSat={validAmount} />
         ) : null
       }
       busy={walletOpRunning}
@@ -312,14 +296,13 @@ function PayContact({
               />
             </Row>
           ) : null}
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={cashuBalance <= 0}
-            onPress={() => setPayAmount(String(cashuBalance))}
-          >
-            {`${t("availablePrefix")} ${formatDisplayedAmountText(cashuBalance)}`}
-          </Button>
+          <PaymentBalance
+            sourceMint={sourceMint}
+            onSelect={setSourceMint}
+            amount={cashuBalance}
+            onMax={setPayAmount}
+            disabled={walletOpRunning}
+          />
         </Stack>
       }
       note={noteInput}
@@ -328,8 +311,8 @@ function PayContact({
           {payMethod === "cashu" && !payWithCashuEnabled ? (
             <Notice tone="danger" title={t("payWithCashuDisabled")} />
           ) : null}
-          {payMethod === "cashu" && notice ? (
-            <Text variant="caption">{t(notice)}</Text>
+          {payMethod === "cashu" && noDmInbox ? (
+            <Text variant="caption">{t("noDmInbox")}</Text>
           ) : null}
           {payMethod === "cashu" && !npub ? (
             <Notice tone="danger" title={t("chatMissingContactNpub")} />
@@ -348,7 +331,10 @@ function PayContact({
       }
       onAmountChange={setPayAmount}
       onSubmit={() =>
-        paySelectedContact({ note: noteInput ? note.trim() || null : null })
+        paySelectedContact({
+          sourceMint,
+          note: noteInput ? note.trim() || null : null,
+        })
       }
       submitDisabled={invalid}
       submitBlockedReason={

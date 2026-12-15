@@ -1,3 +1,4 @@
+import { newMintPaymentCountAtom } from "@linky-fit/linky-core/state/wallet/untrustedReceipts";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
@@ -45,9 +46,14 @@ const SECTION_ITEMS = {
 
 const useSectionItem = () => {
   const { t } = useTranslation();
+  const count = useAtomValue(newMintPaymentCountAtom);
   return (section: Section): NavItem<Section> => ({
     value: section,
-    label: t(SECTION_ITEMS[section].label),
+    label:
+      section === "wallet" && count
+        ? t("wallet") + " · " + t("mintWaiting") + " (" + count + ")"
+        : t(SECTION_ITEMS[section].label),
+    indicator: section === "wallet" && count ? "danger" : undefined,
     icon: SECTION_ITEMS[section].icon,
     testID: SECTION_ITEMS[section].testID,
     tourTarget: SECTION_ITEMS[section].testID,

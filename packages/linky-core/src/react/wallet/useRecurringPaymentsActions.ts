@@ -1,3 +1,5 @@
+import type { MintUrl } from "@linky-fit/linkshu";
+import { trustedMintsAtom } from "../../state/wallet/mintTrust";
 import { createId } from "@linky-fit/linksync";
 import {
   editPatch,
@@ -33,11 +35,17 @@ import { useTranslation } from "../useTranslation";
 export type { RecurringPaymentInput } from "../../lib/recurringPaymentStore";
 
 /** The mint a new recurring payment is bound to. */
-export const useRecurringMintUrl = () =>
-  normalizeMintUrl(useAtomValue(defaultMintAtom));
+export const useRecurringMintUrl = () => {
+  const preferred = normalizeMintUrl(useAtomValue(defaultMintAtom));
+  const trusted = useAtomValue(trustedMintsAtom);
+  return trusted.length === 1 ? trusted[0] : preferred;
+};
 
 export interface RecurringPaymentsActions {
-  createRecurringPayment: (input: RecurringPaymentInput) => Promise<boolean>;
+  createRecurringPayment: (
+    input: RecurringPaymentInput,
+    sourceMint?: MintUrl,
+  ) => Promise<boolean>;
   pendingRecurringPaymentDeleteId: string | null;
   requestDeleteRecurringPayment: (
     order: RecurringPaymentOrder,
@@ -60,6 +68,7 @@ export interface RecurringPaymentsActions {
 export const useRecurringPaymentsActions = (): RecurringPaymentsActions => {
   const contacts = useAtomValue(contactsAtom);
   const defaultMintUrl = useRecurringMintUrl();
+  const trusted = useAtomValue(trustedMintsAtom);
   const payWithCashuEnabled = useAtomValue(payWithCashuEnabledAtom);
   const pushToast = usePushToast();
   const { t } = useTranslation();
@@ -88,8 +97,12 @@ export const useRecurringPaymentsActions = (): RecurringPaymentsActions => {
   }, [pushToast, t]);
 
   const createRecurringPayment = React.useCallback(
-    async (input: RecurringPaymentInput): Promise<boolean> => {
-      if (!defaultMintUrl) {
+    async (
+      input: RecurringPaymentInput,
+      sourceMint?: MintUrl,
+    ): Promise<boolean> => {
+      const mintUrl = sourceMint ?? defaultMintUrl;
+      if (!mintUrl || !trusted.includes(mintUrl)) {
         pushToast(t("mintChooseDefault"));
         return false;
       }
@@ -105,7 +118,7 @@ export const useRecurringPaymentsActions = (): RecurringPaymentsActions => {
         repository.insert({
           id,
           createdAtSec: nowSeconds(),
-          mintUrl: defaultMintUrl,
+          mintUrl,
           rail,
           progress: recurringProgressColumn({
             runCount: 0,
@@ -124,7 +137,7 @@ export const useRecurringPaymentsActions = (): RecurringPaymentsActions => {
           firstDueAtSec: input.firstDueAtSec,
           interval: input.interval,
           note: input.note,
-          mintUrl: defaultMintUrl,
+          mintUrl,
           rail,
         },
       });
@@ -132,6 +145,7 @@ export const useRecurringPaymentsActions = (): RecurringPaymentsActions => {
     },
     [
       defaultMintUrl,
+      trusted,
       pushToast,
       t,
       findContact,

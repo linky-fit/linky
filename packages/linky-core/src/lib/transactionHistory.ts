@@ -231,6 +231,39 @@ const makeOperationLookup = (operations: readonly StoredOperation[]) => {
   };
 };
 
+/** A swap belongs to this receipt only when it names the original operation. */
+export const receiptSwaps = (
+  item: Pick<TransactionItem, "id" | "direction" | "mint">,
+  operations: readonly StoredOperation[],
+) =>
+  item.direction === "in" && item.mint
+    ? operations.filter(
+        (op) =>
+          op.kind === "autoswap" &&
+          (op.status === "done" || op.status === "pending") &&
+          op.sourceOperationId !== undefined &&
+          transactionIdForOperation(op.sourceOperationId) === item.id &&
+          normalizeMintUrl(op.sourceMint) === normalizeMintUrl(item.mint),
+      )
+    : [];
+
+export const receiptSwapFee = (
+  swap: StoredOperation,
+  operations: readonly StoredOperation[],
+): number | null => {
+  if (swap.status !== "done" || !swap.invoice || !swap.sourceMint) return null;
+  const melt = operations.find(
+    (op) =>
+      op.kind === "melt" &&
+      op.status === "paid" &&
+      op.invoice === swap.invoice &&
+      op.mint === swap.sourceMint,
+  );
+  return melt?.feePaid !== undefined && melt.swapFee !== undefined
+    ? melt.feePaid + melt.swapFee
+    : null;
+};
+
 const toTransactionItem = (
   record: TransactionRecord,
   operation: StoredOperation | null,

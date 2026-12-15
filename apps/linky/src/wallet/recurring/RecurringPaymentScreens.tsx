@@ -1,3 +1,5 @@
+import type { MintUrl } from "@linky-fit/linkshu";
+import { RecurringMintRow } from "../PaymentMint";
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
@@ -24,10 +26,7 @@ import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useAmountInputKeypad } from "@linky-fit/linky-core/react/wallet/useAmountInputKeypad";
 import { recurringRecipientLabel } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentOrders";
-import {
-  useRecurringMintUrl,
-  useRecurringPaymentsActions,
-} from "@linky-fit/linky-core/react/wallet/useRecurringPaymentsActions";
+import { useRecurringPaymentsActions } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentsActions";
 import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import {
   recurringPaymentOrdersAtom,
@@ -297,8 +296,7 @@ function RecurringPaymentForm({
   const walletBusy = useAtomValue(walletOpRunningAtom);
   const { createRecurringPayment, updateRecurringPayment } =
     useRecurringPaymentsActions();
-  const defaultMintUrl = useRecurringMintUrl();
-  const mintUrl = order ? order.mintUrl : defaultMintUrl;
+  const [sourceMint, setSourceMint] = useState<MintUrl>();
   const contacts = useContactSummaries();
   const linky = useLinkyContact();
   const formatDate = useDateFormat();
@@ -371,7 +369,7 @@ function RecurringPaymentForm({
     };
     const wrote = order
       ? await updateRecurringPayment(order, input)
-      : await createRecurringPayment(input);
+      : await createRecurringPayment(input, sourceMint);
     if (!wrote) {
       setError(t("recurringInvalidForm"));
       return;
@@ -458,10 +456,18 @@ function RecurringPaymentForm({
               )
         }
       />
-      <ListRow
-        title={t("recurringMintLabel")}
-        value={formatMintHost(mintUrl)}
-      />
+      {order ? (
+        <ListRow
+          title={t("recurringMintLabel")}
+          value={formatMintHost(order.mintUrl)}
+        />
+      ) : (
+        <RecurringMintRow
+          sourceMint={sourceMint}
+          onSelect={setSourceMint}
+          disabled={save.busy || walletBusy}
+        />
+      )}
       {error ? <Notice tone="danger" title={error} /> : null}
       <Text variant="caption" color="$colorMuted">
         {t("recurringOnlyWhileOpen")}

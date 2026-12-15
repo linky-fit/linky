@@ -37,7 +37,7 @@ import {
   topupInvoiceErrorAtom,
   topupInvoiceQrPayloadAtom,
   topupNoteAtom,
-  waitingTopupTokenAtom,
+  claimingRequestAtom,
 } from "../../state/wallet/topup";
 import { npubCashAdoptingQuotesAtom } from "../../state/wallet/npubCash";
 import {
@@ -278,8 +278,7 @@ export const useTopupFlow = ({
     subscribeReconnect,
   );
 
-  const waiting = useAtomValue(waitingTopupTokenAtom);
-  const reviewedRequestId = React.useRef<PaymentRequestId | null>(null);
+  const claimingRequest = useAtomValue(claimingRequestAtom);
   const paidByCashu =
     activeTopup !== null &&
     isRequestPaidInFull(
@@ -290,12 +289,9 @@ export const useTopupFlow = ({
     );
 
   React.useEffect(() => {
-    // Review can finish before the receive appears in history. Keep its QR across a default change.
-    if (waiting && activeTopup)
-      reviewedRequestId.current = activeTopup.requestId;
+    // A claim can finish before history updates. Keep its QR across a default change.
     if (routeKind !== "topupInvoice" || paidByCashu) return;
-    if (activeTopup && reviewedRequestId.current === activeTopup.requestId)
-      return;
+    if (activeTopup && claimingRequest === activeTopup.requestId) return;
 
     const amountSat = Number.parseInt(topupAmount.trim(), 10);
     if (!Number.isFinite(amountSat) || amountSat <= 0) {
@@ -386,7 +382,7 @@ export const useTopupFlow = ({
     );
   }, [
     activeTopup,
-    waiting,
+    claimingRequest,
     paidByCashu,
     defaultMintUrl,
     routeKind,

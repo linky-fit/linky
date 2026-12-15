@@ -1,4 +1,10 @@
-import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { normalizeMintUrl } from "@linky-fit/linky-core/utils/mint";
+import {
+  RegistryContext,
+  useAtomSet,
+  useAtomValue,
+} from "@linky-fit/linkstr-react";
 import { paidOverlayContact } from "@linky-fit/linky-core/lib/paidOverlay";
 import { isPendingDeferredReceive } from "@linky-fit/linky-core/lib/cashuTransfers";
 import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
@@ -96,19 +102,29 @@ import { recurringSchedulerAtom } from "@linky-fit/linky-core/state/wallet/recur
 import { receiveTokenDraftAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
-import type { StoredProof, TokenText, TokenTransfer } from "@linky-fit/linkshu";
+import type {
+  MintUrl,
+  StoredProof,
+  TokenText,
+  TokenTransfer,
+} from "@linky-fit/linkshu";
 import { Effect } from "effect";
 import type { ContactId } from "@linky-fit/linksync";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useContext, useCallback, useEffect, useMemo, useRef } from "react";
 import { useOpenChatId } from "../chat/openChat";
 import { useLoginSigners } from "../login/useLoginSigners";
 import { useCopyText } from "../contacts/clipboard";
 import { useCurrentRoute, useNavigate } from "../navigation/navigate";
 import { presetMints } from "../platform/config";
-import { useSyncWaitingTokens } from "@linky-fit/linky-core/react/wallet/useMintTrust";
+import { defaultMintAtom } from "@linky-fit/linky-core/state/wallet/defaultMint";
+import {
+  useReceiptSwap,
+  useSyncWaitingTokens,
+} from "@linky-fit/linky-core/react/wallet/useMintTrust";
 import {
   trustedMintsAtom,
   reviewTokenAtom,
+  type ReviewToken,
 } from "@linky-fit/linky-core/state/wallet/mintTrust";
 import { contactScanTargetAtom } from "../scan/contactScanTarget";
 import { useScanner } from "../scan/useScanner";
@@ -244,7 +260,44 @@ export function WalletSync() {
   });
 
   const setOwned = useAtomSet(ownedLightningAddressesAtom);
+  const registry = useContext(RegistryContext);
+  const { rules, swap } = useReceiptSwap();
+  const reviewToken = useCallback(
+    (receipt: ReviewToken) => {
+      const mint = normalizeMintUrl(receipt.mint);
+      if (registry.get(trustedMintsAtom).includes(mint)) return false;
+      const item = { ...receipt, mint };
+      const rule = rules?.find((rule) => rule.source === mint);
+      const target = rule && (registry.get(defaultMintAtom) ?? rule.target);
+      const review = () =>
+        registry.update(reviewTokenAtom, (current) => current ?? item);
+      if (
+        target &&
+        receipt.unit === "sat" &&
+        receipt.proofIds.length &&
+        registry.get(trustedMintsAtom).includes(target)
+      ) {
+        // The receive still holds the wallet queue. Let its swap run next.
+        void swap(item, target, true).then((problem) => {
+          if (problem) {
+            setStatus(problem);
+            review();
+          }
+        });
+        return true;
+      }
+      review();
+      reportAppLog({
+        tag: "receive.review",
+        summary: "Received funds at a new mint",
+        payload: { mint, amount: receipt.amount },
+      });
+      return true;
+    },
+    [registry, rules, swap, setStatus],
+  );
   useNpubCash({
+    reviewToken,
     copyText,
     currentNpub,
     currentNsec,
@@ -327,7 +380,7 @@ export function WalletSync() {
     logPaymentEvent,
     mintInfoByUrl,
     navigate: navigation.afterTokenSaved,
-    reviewToken: useAtomSet(reviewTokenAtom),
+    reviewToken,
     receiveCashuToken: commands?.receiveCashuToken ?? null,
     refreshMintInfo,
     rememberCashuTokenKnown,
@@ -397,6 +450,7 @@ export function WalletSync() {
     }, [operations, proofs]),
   });
   useDeferredReceiveRetry({
+    reviewToken,
     deferredCount: inventory.operations.filter(isPendingDeferredReceive).length,
     formatDisplayedAmountParts,
     isMintDeleted,
@@ -493,8 +547,12 @@ export function WalletSync() {
   });
 
   const settleBankPaymentOffer = useCallback(
-    (message: LocalNostrMessage) =>
-      offerSettlement.settle(message, payAndPublishSettled, publishSettled),
+    (message: LocalNostrMessage, sourceMint?: MintUrl) =>
+      offerSettlement.settle(
+        message,
+        (offer) => payAndPublishSettled(offer, sourceMint),
+        publishSettled,
+      ),
     [offerSettlement, payAndPublishSettled, publishSettled],
   );
 

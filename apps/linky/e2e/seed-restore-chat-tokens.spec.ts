@@ -1,7 +1,7 @@
 /**
  * Seed restore → chat tokens already received on the old device stay settled.
  *
- * B trusts A’s mint on the first token and auto-accepts later ones. B then logs in
+ * B claims two tokens before trusting A’s mint. B then logs in
  * with the same seed in a fresh browser, and the Nostr inbox replays the old
  * tokens before Evolu brings back the wallet history that says they were
  * received. The restored device must stay quiet: no receive status and no
@@ -199,7 +199,7 @@ test("a seed restore does not re-accept chat tokens the old device received", as
 
   const owner = await appOwnerId(b.page);
   let bBalance = 0;
-  await test.step("B must trust the first token’s mint before chat auto-receives", async () => {
+  await test.step("B receives both tokens before trusting the mint", async () => {
     await topUp(a.page, FUNDING_SAT);
     await expect.poll(() => readBalanceSat(a.page)).toBe(FUNDING_SAT);
     await addContactByNpub(a.page, bIdentity.npub);
@@ -212,7 +212,15 @@ test("a seed restore does not re-accept chat tokens the old device received", as
       if (sat === TOKEN_SATS[1]) {
         const pills = shown(b.page.getByTestId("cashu-token-pill"));
         await expect(pills).toHaveCount(2);
-        expect(await operationRows(b.page)).toEqual([]);
+        await expect
+          .poll(async () =>
+            (await operationRows(b.page)).filter(
+              ([kind, status]) => kind === "receive" && status === "done",
+            ),
+          )
+          .toHaveLength(2);
+        await b.page.keyboard.press("Escape");
+        await expect(b.page.getByTestId("mint-trust-receive")).toBeHidden();
         await pills.first().click();
         await expect(
           b.page.getByRole("dialog").getByText(mintUrl, { exact: true }),
@@ -277,12 +285,13 @@ test("a seed restore does not re-accept chat tokens the old device received", as
   await test.step("B restores the seed before its Evolu history arrives", async () => {
     const restored = await bootRestored(browser, "B restored", bIdentity);
     await openReplayedChat(restored.page);
-    await openRoute(restored.page, "advanced/mints");
-    await expect(
-      shown(restored.page.getByTestId("mint-review-token")),
-    ).toHaveCount(TOKEN_SATS.length);
-    expect(restored.mintAnswers).toEqual([]);
-
+    await expect
+      .poll(
+        () =>
+          restored.mintAnswers.filter((path) => path === "/v1/checkstate")
+            .length,
+      )
+      .toBeGreaterThanOrEqual(TOKEN_SATS.length);
     expect(
       await receiveStatuses(restored.page),
       "restored device reported receive statuses",

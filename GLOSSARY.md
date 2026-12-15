@@ -167,11 +167,14 @@ _Avoid_: payment message, payment receipt
 A Cashu server that issues and redeems ecash for Lightning payments; the wallet holds funds at one or more mints.
 _Avoid_: bank, custodian, server
 
-**Undecided token**:
-A token waiting for the user to decide whether to trust its mint or move its funds. It stays out of the balance until received.
+**New mint**:
+A mint the user has not chosen to trust. Payments from new mints are claimed immediately and stay outside the balance until the user trusts the mint or moves the funds to a trusted mint.
+
+**Dismissed payment**:
+A payment from a new mint that the user has hidden from review. Its funds stay in the wallet and the user can restore the reminder from Mints.
 
 **Trusted mint**:
-A mint the user lets Linky receive tokens from automatically. Choosing a default mint or offering a mint on payment requests also trusts it. Holding a balance alone does not.
+A mint whose funds the user includes in the balance and can spend on payments. Choosing a default mint or offering a mint on payment requests also trusts it. Holding a balance alone does not.
 
 **Default mint**:
 The trusted mint chosen for new funds. A wallet can have none. Changing it never moves existing balances.
@@ -190,11 +193,11 @@ Proofs encoded as shareable text, which whoever claims it first can redeem.
 _Avoid_: ecash string, cashu link, voucher
 
 **Balance**:
-The sum of the user's available proofs across all mints.
+The sum of the user’s available proofs at trusted mints.
 _Avoid_: funds, total
 
 **Spendable balance**:
-The largest balance at a single mint, because one payment never spans mints.
+The largest balance at a single trusted mint, because one payment never spans mints.
 _Avoid_: available balance
 
 **Topup**:
@@ -206,7 +209,7 @@ Paying a Lightning invoice with proofs the mint redeems.
 _Avoid_: withdrawal, cash out, payout
 
 **Autoswap**:
-Moving funds from one mint to another by melting at the source and topping up at the target; it only happens on the user's action.
+Moving funds from one mint to another by melting at the source and topping up at the target. The user can authorize a single move or choose to always swap new payments from a particular mint.
 _Avoid_: transfer, rebalance, migrate funds
 
 **Send**:

@@ -1,3 +1,4 @@
+import { newMintPaymentCountAtom } from "@linky-fit/linky-core/state/wallet/untrustedReceipts";
 import { Platform } from "react-native";
 import { shareSuggestionsAtom } from "../sharing/preferences";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
@@ -31,6 +32,7 @@ import { getDisplayUnitLabel } from "@linky-fit/linky-core/utils/displayAmounts"
 import { RECEIVE_METHOD_LABEL_KEYS } from "@linky-fit/linky-core/utils/receiveMethod";
 import {
   Icon,
+  Pill,
   ListRow,
   Section,
   Stack,
@@ -116,6 +118,7 @@ function SettingsHomeBody({
   const [payWithCashu, setPayWithCashu] = useAtom(payWithCashuEnabledAtom);
   const { displayCurrency, formatDisplayedAmountParts } = useDisplayAmounts();
   const defaultMint = useDefaultMintDisplay();
+  const paymentCount = useAtomValue(newMintPaymentCountAtom);
   const { sendReadReceiptsEnabled, toggleSendReadReceipts } =
     useSeenReceiptsSetting();
   const { showProfileQrOnTiltEnabled, toggleShowProfileQrOnTilt } =
@@ -307,8 +310,16 @@ function SettingsHomeBody({
           trailing: <EvoluStatus />,
           opens: OPENS.evoluServers,
         })}
-        {linkRow({ kind: "mints" }, "Landmark", "Mint", {
+        {linkRow({ kind: "mints" }, "Landmark", t("mints"), {
           value: defaultMint || undefined,
+          trailing: paymentCount ? (
+            <Pill
+              size="sm"
+              tone="danger"
+              label={String(paymentCount)}
+              accessibilityLabel={t("mintWaiting") + " (" + paymentCount + ")"}
+            />
+          ) : undefined,
           opens: OPENS.mints,
         })}
         <ToggleRow

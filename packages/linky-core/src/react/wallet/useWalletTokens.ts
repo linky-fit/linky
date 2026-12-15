@@ -1,5 +1,6 @@
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import type {
+  MintUrl,
   OperationId,
   StoredProof,
   TokenTransfer,
@@ -313,7 +314,10 @@ export const useWalletTokens = (navigation: WalletTokensNavigation) => {
   );
 
   const emitCashuToken = React.useCallback(
-    async (options?: { note?: string | null }) => {
+    async (options?: {
+      note?: string | null;
+      readonly sourceMint?: MintUrl | undefined;
+    }) => {
       const memo = (options?.note ?? "").trim() || null;
       const amountSat = Number.parseInt(cashuEmitAmount.trim(), 10);
       if (!Number.isFinite(amountSat) || amountSat <= 0) {
@@ -330,7 +334,7 @@ export const useWalletTokens = (navigation: WalletTokensNavigation) => {
         return;
       }
       const outcome = await commands.issueToken(
-        { amountSat, memo },
+        { amountSat, memo, sourceMint: options?.sourceMint },
         { onStarted: () => setStatus(t("cashuEmitting")) },
       );
       switch (outcome._tag) {

@@ -1,3 +1,5 @@
+import type { MintUrl } from "@linky-fit/linkshu";
+import { RecurringMintRow } from "../wallet/PaymentMint";
 import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import type { ContactId } from "@linky-fit/linksync";
 import type { RecurringIntervalUnit } from "@linky-fit/recurring-payment";
@@ -61,6 +63,7 @@ export function SupportScreen() {
   const setContactPaymentIntent = useAtomSet(contactPaymentIntentAtom);
   const setHasSupported = useAtomSet(contactsOnboardingHasSupportedAtom);
 
+  const [sourceMint, setSourceMint] = useState<MintUrl>();
   const [cadence, setCadence] = useState<Cadence>("month");
   const [amount, setAmount] = useState(DEFAULT_SUPPORT_AMOUNT_SAT);
   const [isSaving, setIsSaving] = useState(false);
@@ -98,13 +101,16 @@ export function SupportScreen() {
     if (recurringAmount === null) return;
     setIsSaving(true);
     try {
-      const saved = await createRecurringPayment({
-        amount: recurringAmount,
-        contactId,
-        firstDueAtSec: nextFullHourSec(nowSeconds()),
-        interval: { unit: cadence, count: 1 },
-        note: null,
-      });
+      const saved = await createRecurringPayment(
+        {
+          amount: recurringAmount,
+          contactId,
+          firstDueAtSec: nextFullHourSec(nowSeconds()),
+          interval: { unit: cadence, count: 1 },
+          note: null,
+        },
+        sourceMint,
+      );
       if (!saved) return;
     } finally {
       setIsSaving(false);
@@ -148,6 +154,14 @@ export function SupportScreen() {
             onValueChange={setCadence}
           />
         </Stack>
+        {cadence !== "once" && (
+          <RecurringMintRow
+            sourceMint={sourceMint}
+            onSelect={setSourceMint}
+            disabled={waiting || walletBusy}
+            hideSingle
+          />
+        )}
         <AmountKeypad
           amount={amount}
           input={amountInput}

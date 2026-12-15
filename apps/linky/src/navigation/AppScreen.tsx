@@ -67,7 +67,13 @@ export function AppScreen({
       flex={1}
       gap="$none"
       width="100%"
-      maxWidth={Platform.OS === "web" && wide ? "100%" : "$readable"}
+      maxWidth={
+        Platform.OS === "web" &&
+        wide &&
+        (route.kind === "chat" || route.kind === "groupConversation")
+          ? "100%"
+          : "$readable"
+      }
       alignSelf="center"
     >
       <TopBar

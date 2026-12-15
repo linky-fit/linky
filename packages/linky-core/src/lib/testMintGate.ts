@@ -1,5 +1,13 @@
-import { NonNegativeAmount, WalletBalances } from "@linky-fit/linkshu";
-import { isHiddenTestMint, isTestMintUrl } from "../utils/mint";
+import {
+  type MintUrl,
+  NonNegativeAmount,
+  WalletBalances,
+} from "@linky-fit/linkshu";
+import {
+  isHiddenTestMint,
+  isTestMintUrl,
+  normalizeMintUrl,
+} from "../utils/mint";
 
 /** A build whose own main mint is a test mint would otherwise hide it and fall back to a production mint. */
 export const allowTestMintsByDefault = (
@@ -20,12 +28,35 @@ export const withoutHiddenTestMints = <T extends { readonly mint: string }>(
     ? items
     : items.filter((item) => !isHiddenTestMint(item.mint, allowTestMints));
 
-/** Balances without hidden test mints; `spendable` stays the largest single-mint amount. */
+/** Balances from eligible mints; `spendable` stays the largest single-mint amount. */
 export const visibleWalletBalances = (
   balances: WalletBalances,
   allowTestMints: boolean,
+  trusted?: readonly string[],
 ): WalletBalances => {
-  const perMint = withoutHiddenTestMints(balances.perMint, allowTestMints);
+  const visible = withoutHiddenTestMints(balances.perMint, allowTestMints);
+  const perMint = trusted
+    ? visible.filter(({ mint }) => trusted.includes(normalizeMintUrl(mint)))
+    : visible;
+  return withMints(balances, perMint);
+};
+
+/** A manual source binds both the quote and every payment attempt to that exact proof store. */
+export const paymentBalances = (
+  balances: WalletBalances,
+  sourceMint?: MintUrl,
+): WalletBalances =>
+  sourceMint === undefined
+    ? balances
+    : withMints(
+        balances,
+        balances.perMint.filter(({ mint }) => mint === sourceMint),
+      );
+
+const withMints = (
+  balances: WalletBalances,
+  perMint: WalletBalances["perMint"],
+): WalletBalances => {
   if (perMint === balances.perMint) return balances;
   const amounts = perMint.map((balance) => balance.amount);
   return new WalletBalances({

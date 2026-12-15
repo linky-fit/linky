@@ -61,6 +61,7 @@ private struct UnreadBadge: Codable {
   let recipientPubkey: String
   var peers: Set<String>
   let groups: Int
+  let payments: Int?
 
   private static let lock = NSLock()
 
@@ -78,7 +79,7 @@ private struct UnreadBadge: Codable {
     if badge.peers.insert(peer).inserted {
       try? JSONEncoder().encode(badge).write(to: url, options: .atomic)
     }
-    return NSNumber(value: badge.groups + badge.peers.count)
+    return NSNumber(value: badge.groups + badge.peers.count + (badge.payments ?? 0))
   }
 }
 

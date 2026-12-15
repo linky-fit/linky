@@ -60,7 +60,7 @@ import {
   reportPaymentRequestPlanned,
 } from "../../lib/paymentRequestInspector";
 import type { CashuPaymentRequestMessageInfo } from "../../lib/paymentRequestMessage";
-import { visibleWalletBalances } from "../../lib/testMintGate";
+import { paymentBalances, visibleWalletBalances } from "../../lib/testMintGate";
 import type {
   ContactPayRowLike,
   ContactRowLike,
@@ -169,6 +169,7 @@ export type PayLightningAddressOutcome =
   | NetworkFailure;
 
 export interface ContactPayment {
+  readonly sourceMint?: MintUrl | undefined;
   readonly amountSat: number;
   readonly contact: ContactRowLike;
   /** Records only the completed payment, not failed steps. */
@@ -299,6 +300,7 @@ interface SendingOptions {
 }
 
 export interface PayInvoiceOptions extends SendingOptions {
+  readonly sourceMint?: MintUrl | undefined;
   /** The amount to pay an amountless invoice with; ignored when the invoice names its own. */
   readonly amountSat?: number | undefined;
   /** The quote the user confirmed; the payment uses it and never costs more than its `maxTotal`. */
@@ -319,9 +321,11 @@ export interface PaymentsCommands {
   readonly quoteLightningInvoice: (
     invoice: string,
     amountSat?: number,
+    sourceMint?: MintUrl,
   ) => Promise<QuoteLightningInvoiceOutcome>;
   readonly payLightningAddress: (
     args: {
+      readonly sourceMint?: MintUrl | undefined;
       readonly lnAddress: string;
       readonly amountSat: number;
       readonly contact: ContactPayRowLike | null;
@@ -339,6 +343,7 @@ export interface PaymentsCommands {
   readonly quotePaymentRequest: (
     request: CashuPaymentRequestMessageInfo,
     amountSat: number,
+    sourceMint?: MintUrl,
   ) => Promise<QuotePaymentRequestOutcome>;
   /** Pays a quoted request over its transport; plain-http POST only in development builds. */
   readonly payPaymentRequest: (
@@ -415,10 +420,13 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
     deps.lnurlProxyOrigin,
   );
 
-  const balances = async (): Promise<WalletBalances> =>
-    visibleWalletBalances(
-      await linkshu.readWalletBalances(),
-      deps.allowTestMints,
+  const balances = async (sourceMint?: MintUrl): Promise<WalletBalances> =>
+    paymentBalances(
+      visibleWalletBalances(
+        await linkshu.readWalletBalances(),
+        deps.allowTestMints,
+      ),
+      sourceMint,
     );
 
   const shortfall = (current: WalletBalances, amountSat: number): Shortfall => {
@@ -548,7 +556,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       preview,
       options?.amountSat,
     );
-    const current = await balances();
+    const current = await balances(options?.sourceMint);
     if (amountSat !== null && amountSat > current.spendable)
       return shortfall(current, amountSat);
     if (current.spendable <= 0) return { _tag: "Insufficient" };
@@ -560,7 +568,10 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         // threshold and let the mint answer. A confirmed quote binds its
         // price to its mint, so it never falls back.
         const quote = options?.quote;
-        const mints = quote ? [quote.mint] : sendMints(current, amountSat ?? 1);
+        const eligible = sendMints(current, amountSat ?? 1);
+        const mints = quote
+          ? eligible.filter((mint) => mint === quote.mint)
+          : eligible;
         if (!Arr.isReadonlyArrayNonEmpty(mints))
           return { _tag: "Insufficient" };
         options?.onSending?.();
@@ -616,14 +627,14 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
   };
 
   const payLightningAddress: PaymentsCommands["payLightningAddress"] = async (
-    { lnAddress, amountSat, contact, comment, preview },
+    { lnAddress, amountSat, contact, comment, preview, sourceMint },
     options,
   ) => {
     const paymentTarget = lnAddress.trim();
     // The LUD-12 comment is the note; an invoice description stands in
     // when there is none.
     const commentNote = (comment ?? "").trim() || null;
-    const current = await balances();
+    const current = await balances(sourceMint);
     if (amountSat > current.spendable) return shortfall(current, amountSat);
     if (!paymentTarget) return { _tag: "Invalid" };
     if (!Number.isFinite(amountSat) || amountSat <= 0)
@@ -852,7 +863,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
     const contactId = parsedContactId.value;
     if (!deps.isOnline()) return NETWORK_FAILURE;
 
-    const current = await balances();
+    const current = await balances(payment.sourceMint);
     logPayStep("start", {
       amountSat,
       cashuBalance: current.spendable,
@@ -1072,7 +1083,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
   };
 
   const quoteLightningInvoice: PaymentsCommands["quoteLightningInvoice"] =
-    async (invoice, entered) => {
+    async (invoice, entered, sourceMint) => {
       const normalized = invoice.trim();
       const { amountSat, amountless } = invoiceAmount(
         getLightningInvoicePreview(normalized),
@@ -1080,7 +1091,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       );
       if (amountSat === null) return { _tag: "Invalid" };
       if (!deps.isOnline()) return NETWORK_FAILURE;
-      const mints = sendMints(await balances(), amountSat);
+      const mints = sendMints(await balances(sourceMint), amountSat);
       if (!Arr.isReadonlyArrayNonEmpty(mints)) return { _tag: "Insufficient" };
       const { mint, outcome } = await atMints(
         mints,
@@ -1113,6 +1124,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
   const quotePaymentRequest: PaymentsCommands["quotePaymentRequest"] = async (
     request,
     amountSat,
+    sourceMint,
   ) => {
     if (!deps.isOnline()) return NETWORK_FAILURE;
     const plan = planPaymentRequestMint({
@@ -1121,7 +1133,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       mintsAdvisory: request.mintsAdvisory,
       outsideMintFee: request.outsideMintFee,
       allowTestMints: deps.allowTestMints,
-      balances: await balances(),
+      balances: await balances(sourceMint),
       defaultMint: deps.defaultMint,
       userMints: deps.userMints(),
       sendFee: (mint, amount) =>

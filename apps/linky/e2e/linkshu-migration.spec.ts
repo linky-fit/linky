@@ -32,6 +32,7 @@ import {
 import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
 import { mintUrl } from "../../../packages/linkshu/tests/integration/helpers";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
+import { shown } from "./helpers/targets";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 
 /** EXPO_PUBLIC_MAIN_MINT_URL baked into the e2e image (docker-compose.dev.yml). */
@@ -314,10 +315,16 @@ test("legacy cashu storage migrates and the wallet keeps working", async ({
       );
     });
 
-    await test.step("converted pending records are claimed into balance", async () => {
+    await test.step("converted claims count toward the balance once the mint is trusted", async () => {
+      const recovered = PENDING_TOPUP_SAT + PENDING_AUTOSWAP_SAT;
+      await expect(
+        shown(page.getByTestId("wallet-review-token")),
+      ).toContainText(`${recovered} sat`, { timeout: 60_000 });
+      expect(await readBalanceSat(page)).toBe(0);
+      await shown(page.getByTestId("mint-quick-trust")).click();
       await expect
         .poll(() => readBalanceSat(page), { timeout: 60_000 })
-        .toBeGreaterThanOrEqual(PENDING_TOPUP_SAT + PENDING_AUTOSWAP_SAT);
+        .toBeGreaterThanOrEqual(recovered);
 
       // Claim completion retires the converted linkshu pending records.
       await expect

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Pressable } from "./controls";
+import { IndicatorDot, Pressable } from "./controls";
+import type { Tone } from "./tokens";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
 import { Row, Stack, Text } from "./layout";
@@ -96,6 +97,7 @@ export interface NavItem<T extends string = string> {
   icon?: IconName | undefined;
   /** Replaces the icon, e.g. with the profile avatar. */
   leading?: ReactNode;
+  indicator?: Tone | undefined;
   disabled?: boolean | undefined;
   testID?: string | undefined;
   /** Registers the item as this tour target. */
@@ -169,6 +171,7 @@ function TabBarItem<T extends string>({
       minHeight="$control"
     >
       <Row
+        position="relative"
         justifyContent="center"
         width="$controlLg"
         height="$controlSm"
@@ -183,6 +186,7 @@ function TabBarItem<T extends string>({
               color={active ? "$accentText" : "$colorMuted"}
             />
           ) : null)}
+        {item.indicator && <IndicatorDot tone={item.indicator} />}
       </Row>
     </Pressable>
   );
@@ -245,6 +249,7 @@ function RailItem<T extends string>({
   return (
     <Pressable
       ref={useTourTarget(item.tourTarget)}
+      position="relative"
       aria-current={active ? "page" : undefined}
       aria-label={item.label}
       tooltip={item.label}
@@ -268,6 +273,7 @@ function RailItem<T extends string>({
             color={active ? "$accentText" : "$colorMuted"}
           />
         ) : null)}
+      {item.indicator && <IndicatorDot tone={item.indicator} />}
     </Pressable>
   );
 }

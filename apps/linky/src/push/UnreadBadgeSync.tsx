@@ -1,3 +1,4 @@
+import { newMintPaymentCountAtom } from "@linky-fit/linky-core/state/wallet/untrustedReceipts";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useDisplayContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useGroupConversations } from "@linky-fit/linky-core/react/messages/useGroupConversations";
@@ -13,6 +14,7 @@ import { unreadPeers } from "./unreadBadge";
 export function UnreadBadgeSync() {
   const { displayContacts } = useDisplayContacts();
   const { groups, me } = useGroupConversations();
+  const payments = useAtomValue(newMintPaymentCountAtom);
   const seen = useAtomValue(localSeenAtom);
   const unread = useAtomValue(unreadDirectAtom);
   const blocked = useAtomValue(blockListAtom);
@@ -31,6 +33,7 @@ export function UnreadBadgeSync() {
       recipientPubkey: me,
       peers: unreadPeers(displayContacts, unread, blocked),
       groups: count,
+      payments,
     };
     const update = () => void setAppBadge(badge);
     const serialized = JSON.stringify(badge);
@@ -44,6 +47,7 @@ export function UnreadBadgeSync() {
     contactsLoaded,
     messagesLoaded,
     count,
+    payments,
     displayContacts,
     unread,
     blocked,

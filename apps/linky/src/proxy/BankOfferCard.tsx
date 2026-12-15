@@ -1,3 +1,5 @@
+import type { MintUrl } from "@linky-fit/linkshu";
+import { MintPayButton } from "../wallet/PaymentMint";
 import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 import {
   bankPaymentOfferStatusTones,
@@ -15,7 +17,6 @@ import {
 } from "@linky-fit/proxy-payment";
 import { Amount, Button, Pill, Row, Stack, Text } from "@linky-fit/ui";
 import { useEffect, useState } from "react";
-import { useSingleFlight } from "../wallet/useSingleFlight";
 
 const descriptionKey = (
   status: BankOfferStatus,
@@ -69,7 +70,7 @@ export interface BankOfferCardProps {
   readonly formatDisplayedAmountText: (amountSat: number) => string;
   readonly t: Translate;
   readonly onOpenDetails: () => void;
-  readonly onSettle: () => Promise<void>;
+  readonly onSettle: (sourceMint?: MintUrl) => Promise<void>;
 }
 
 /** A proxy payment offer in its conversation: amount, status, the phase's countdown, and its actions. */
@@ -88,7 +89,6 @@ export function BankOfferCard({
 }: BankOfferCardProps) {
   const timed = hasBankPaymentOfferTimedPhase(info.status);
   const nowSec = useNowSec(timed);
-  const settle = useSingleFlight(onSettle);
   const unmatched = getUnmatchedBankPaymentOfferStatus(info);
   const status = unmatched ?? info.status;
   const amountText = info.amountSat
@@ -158,15 +158,18 @@ export function BankOfferCard({
             {t("details")}
           </Button>
           {canSettle ? (
-            <Button
-              icon="Check"
-              loading={settle.busy}
-              disabled={settleDisabled || settle.busy}
-              testID="chat-bank-payment-offer-settle"
-              onPress={() => void settle.run()}
-            >
-              {t("bankPaymentOfferMarkDone")}
-            </Button>
+            <Row gap="$xs">
+              <MintPayButton
+                key={info.offerId}
+                amountSat={info.amountSat ?? null}
+                icon="Check"
+                disabled={settleDisabled}
+                testID="chat-bank-payment-offer-settle"
+                onPay={onSettle}
+              >
+                {t("bankPaymentOfferMarkDone")}
+              </MintPayButton>
+            </Row>
           ) : null}
         </Stack>
       ) : null}

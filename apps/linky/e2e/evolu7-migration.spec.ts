@@ -16,6 +16,7 @@ import { EVOLU_WORKER_BUNDLE } from "./helpers/bundles";
 import { addContactByNpub, savedContactRows } from "./helpers/contacts";
 import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
+import { shown } from "./helpers/targets";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 import { EVOLU_RELAY_URL } from "./helpers/stack";
 
@@ -230,6 +231,11 @@ test("an account's contacts, messages and wallet move from Evolu 7", async ({
           .filter({ hasText: message }),
       ).toBeVisible();
       await page.goto("/#wallet");
+      await expect(
+        shown(page.getByTestId("wallet-review-token")),
+      ).toContainText(`210 sat`, { timeout: 60_000 });
+      expect(await readBalanceSat(page)).toBe(0);
+      await shown(page.getByTestId("mint-quick-trust")).click();
       await expect.poll(() => readBalanceSat(page)).toBe(210);
       await expectMigrated(page, "seed login");
       await page.reload();
