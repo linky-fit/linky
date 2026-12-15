@@ -49,8 +49,9 @@ export const contactNamesOf = (
     const pubkey = decodeNpub(
       normalizeNpubIdentifier(contact.npub ?? "") ?? "",
     );
-    const name = nameOf(contact);
-    if (pubkey !== null && name) names[pubkey] = name;
+    if (pubkey !== null)
+      names[pubkey] =
+        nameOf(contact) || names[pubkey] || formatShortNpub(encodeNpub(pubkey));
   }
   return names;
 };
