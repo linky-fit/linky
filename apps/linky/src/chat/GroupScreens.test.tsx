@@ -29,6 +29,7 @@ beforeEach(() => {
     },
   );
   return () => {
+    conversation = groupOf(null);
     testRoute.params = {};
     testRoute.pathname = "/contacts";
     vi.unstubAllGlobals();
@@ -47,22 +48,24 @@ const rename = vi.fn(async () => true);
 const [ben, carla] = contacts;
 if (!ben || !carla) throw new Error("Missing test participants");
 const members = [me, ben.pubkey, carla.pubkey];
-const conversation = groupConversations(
-  [ben, ben, ben, carla, ben].map(({ pubkey }, i) => ({
-    members: JSON.stringify(members),
-    author: pubkey,
-    subject: "Ride",
-    sentAtSec: 100 + i,
-    text: "Message " + i,
-    rumorId: RumorId.make(String(i).repeat(64)),
-    image: null,
-    action: null,
-    replyTo: null,
-    root: null,
-  })),
-  me,
-  new Set(),
-)[0]!;
+const groupOf = (replyTo: RumorId | null) =>
+  groupConversations(
+    [ben, ben, ben, carla, ben].map(({ pubkey }, i) => ({
+      members: JSON.stringify(members),
+      author: pubkey,
+      subject: "Ride",
+      sentAtSec: 100 + i,
+      text: "Message " + i,
+      rumorId: RumorId.make(String(i).repeat(64)),
+      image: null,
+      action: null,
+      replyTo: i === 4 ? replyTo : null,
+      root: null,
+    })),
+    me,
+    new Set(),
+  )[0]!;
+let conversation = groupOf(null);
 
 vi.mock("@linky-fit/linky-core/react/messages/useGroupConversations", () => ({
   useGroupConversations: () => ({
@@ -228,6 +231,28 @@ it("returns to the latest group message without animation after sending", async 
   expect(scroll).toHaveBeenLastCalledWith(
     expect.objectContaining({ top: 0, behavior: "auto" }),
   );
+});
+
+it("scrolls to the quoted message and highlights it, without its day separator, for a moment when its quote is pressed", async () => {
+  conversation = groupOf(RumorId.make("0".repeat(64)));
+  const registry = makeTestAppRegistry();
+  openGroup(registry);
+  const container = await render(<GroupConversationScreen />, registry);
+  const list = byTestId(container, "group-messages")!;
+  const scroll = vi.fn();
+  list.scroll = scroll;
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await press(byTestId(container, "chat-reply-quote"));
+  expect(scroll).toHaveBeenCalled();
+  const highlighted = byTestId(container, "list-row-highlight")!.parentElement!;
+  expect(highlighted.textContent).toContain("Message 0");
+  // Message 0 starts the day, so its cell holds the day separator above the highlighted part.
+  expect(highlighted.parentElement!.textContent).not.toBe(
+    highlighted.textContent,
+  );
+  await act(async () => vi.advanceTimersByTime(2000));
+  expect(byTestId(container, "list-row-highlight")).toBeNull();
+  vi.useRealTimers();
 });
 
 it("shows one avatar and name per sender run and keeps every bubble", async () => {

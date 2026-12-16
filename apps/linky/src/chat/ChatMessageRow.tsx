@@ -28,6 +28,7 @@ import {
   space,
   Stack,
   Text,
+  VirtualListHighlight,
 } from "@linky-fit/ui";
 import { memo, useMemo, type ReactNode } from "react";
 import { PrivateAttachment } from "./ChatAttachments";
@@ -52,6 +53,8 @@ export interface ChatRowActions {
   onOpenActions: (message: LocalNostrMessage, lifted: boolean) => void;
   onReact: (message: LocalNostrMessage, emoji: string) => void;
   onReply: (message: LocalNostrMessage) => void;
+  /** Scrolls to the message with this `id`, e.g. the one a reply quotes. */
+  onShowMessage: (messageId: string) => void;
   onOpenNpubContact: (npub: string) => void;
   onAddNpubContacts: (npubs: ReadonlyArray<string>, messageId: string) => void;
   onReviewToken?: (item: NonNullable<CashuTokenMessageInfo["review"]>) => void;
@@ -450,6 +453,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     );
   };
 
+  const { repliedMessageId } = viewModel;
   // An offer row is the offer's state, not a message to reply to or delete.
   const hasActions = !isDeleted && !viewModel.bankPaymentOfferInfo && !preview;
   return (
@@ -458,78 +462,85 @@ export const ChatMessageRow = memo(function ChatMessageRow({
         <DaySeparator label={daySeparatorLabel} />
       ) : null}
       {firstUnread && !preview ? <UnreadDivider /> : null}
-      {isIdentityChange ? (
-        <DaySeparator label={t("chatIdentityChangedNotice")} />
-      ) : (
-        <ChatBubble
-          testID="chat-bubble"
-          data-testid="chat-message"
-          data-direction={isOut ? "out" : "in"}
-          data-seen={viewModel.isSeen ? "true" : undefined}
-          data-pending={isPending ? "true" : undefined}
-          data-message-id={message.id || undefined}
-          data-rumor-id={message.rumorId ?? undefined}
-          data-deleted={isDeleted ? "true" : undefined}
-          direction={isOut ? "outgoing" : "incoming"}
-          groupPosition={groupPosition}
-          pending={isPending}
-          plain={plainSegments !== null}
-          textLabel={plainSegments === null ? undefined : message.content}
-          time={timeText}
-          timeTone={isPending ? "warning" : "muted"}
-          seenLabel={viewModel.isSeen ? t("chatSeenShort") : undefined}
-          timeBelow={useTimeBelow}
-          timeOverlay={useTimeOverlay}
-          messageId={message.id}
-          actionsLabel={t("chatMessageActions")}
-          onOpen={
-            hasActions
-              ? (lifted) => actions.onOpenActions(message, lifted)
-              : undefined
-          }
-          onReply={
-            hasActions && viewModel.canReplyOrReact
-              ? () => actions.onReply(message)
-              : undefined
-          }
-          reactions={isDeleted ? [] : viewModel.reactions}
-          onReact={(emoji) => actions.onReact(message, emoji)}
-          quote={isDeleted ? null : viewModel.replyQuoteText}
-        >
-          {plainSegments ?? (
-            <>
-              {body()}
-              {unsavedNpubs.length > 1 ? (
-                <Button
-                  size="sm"
-                  variant="accent"
-                  icon="Plus"
-                  alignSelf="flex-start"
-                  testID="chat-add-all-contacts"
-                  onPress={() =>
-                    actions.onAddNpubContacts(unsavedNpubs, message.id)
-                  }
-                >
-                  {t("addAllContacts")}
-                </Button>
-              ) : contactsGroupAssignment?.messageId === message.id ? (
-                <MessageContactsGroupPicker
-                  assignment={contactsGroupAssignment}
-                  t={t}
-                />
-              ) : null}
-              {previewUrl ? (
-                <LinkPreviewCard
-                  key={previewUrl}
-                  url={previewUrl}
-                  messageId={message.id}
-                  shownIds={shownIds}
-                />
-              ) : null}
-            </>
-          )}
-        </ChatBubble>
-      )}
+      <VirtualListHighlight>
+        {isIdentityChange ? (
+          <DaySeparator label={t("chatIdentityChangedNotice")} />
+        ) : (
+          <ChatBubble
+            testID="chat-bubble"
+            data-testid="chat-message"
+            data-direction={isOut ? "out" : "in"}
+            data-seen={viewModel.isSeen ? "true" : undefined}
+            data-pending={isPending ? "true" : undefined}
+            data-message-id={message.id || undefined}
+            data-rumor-id={message.rumorId ?? undefined}
+            data-deleted={isDeleted ? "true" : undefined}
+            direction={isOut ? "outgoing" : "incoming"}
+            groupPosition={groupPosition}
+            pending={isPending}
+            plain={plainSegments !== null}
+            textLabel={plainSegments === null ? undefined : message.content}
+            time={timeText}
+            timeTone={isPending ? "warning" : "muted"}
+            seenLabel={viewModel.isSeen ? t("chatSeenShort") : undefined}
+            timeBelow={useTimeBelow}
+            timeOverlay={useTimeOverlay}
+            messageId={message.id}
+            actionsLabel={t("chatMessageActions")}
+            onOpen={
+              hasActions
+                ? (lifted) => actions.onOpenActions(message, lifted)
+                : undefined
+            }
+            onReply={
+              hasActions && viewModel.canReplyOrReact
+                ? () => actions.onReply(message)
+                : undefined
+            }
+            reactions={isDeleted ? [] : viewModel.reactions}
+            onReact={(emoji) => actions.onReact(message, emoji)}
+            quote={isDeleted ? null : viewModel.replyQuoteText}
+            onQuotePress={
+              repliedMessageId && !preview
+                ? () => actions.onShowMessage(repliedMessageId)
+                : undefined
+            }
+          >
+            {plainSegments ?? (
+              <>
+                {body()}
+                {unsavedNpubs.length > 1 ? (
+                  <Button
+                    size="sm"
+                    variant="accent"
+                    icon="Plus"
+                    alignSelf="flex-start"
+                    testID="chat-add-all-contacts"
+                    onPress={() =>
+                      actions.onAddNpubContacts(unsavedNpubs, message.id)
+                    }
+                  >
+                    {t("addAllContacts")}
+                  </Button>
+                ) : contactsGroupAssignment?.messageId === message.id ? (
+                  <MessageContactsGroupPicker
+                    assignment={contactsGroupAssignment}
+                    t={t}
+                  />
+                ) : null}
+                {previewUrl ? (
+                  <LinkPreviewCard
+                    key={previewUrl}
+                    url={previewUrl}
+                    messageId={message.id}
+                    shownIds={shownIds}
+                  />
+                ) : null}
+              </>
+            )}
+          </ChatBubble>
+        )}
+      </VirtualListHighlight>
     </View>
   );
 });

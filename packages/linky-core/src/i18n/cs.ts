@@ -806,6 +806,7 @@ export const cs = {
   chatListingRemove: "Odebrat nabídku ze zprávy",
   chatMentionListings: "Nabídky",
   chatReplyUnavailable: "Původní zpráva není dostupná",
+  chatShowRepliedMessage: "Zobrazit původní zprávu",
   chatEditing: "Upravujete",
   chatEdited: "upraveno",
   chatEditNoLongerPossible:

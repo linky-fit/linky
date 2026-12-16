@@ -212,6 +212,8 @@ export interface ChatMessageViewModel extends ParsedChatMessage {
   paymentRequestStatus: PaymentRequestStatus | null;
   reactions: readonly ChatReactionChip[];
   replyQuoteText: string | null;
+  /** The `id` of the message this one replies to, while the conversation holds it. */
+  repliedMessageId: string | null;
   showTime: boolean;
   /** The time with the edited and pending marks; empty when the time does not show. */
   timeText: string;
@@ -519,6 +521,7 @@ const buildFreshChatMessageViewModels = ({
         ? reactionChipsFor(reactionsByMessageId.get(rumorId), chatOwnPubkeyHex)
         : NO_REACTIONS,
       replyQuoteText,
+      repliedMessageId: repliedMessage?.id ?? null,
       showTime,
       timeText: showTime
         ? `${formatChatTime(locale, createdAtSec)}${message.isEdited ? ` · ${t("chatEdited")}` : ""}${isPending ? ` · ${t("chatPendingShort")}` : ""}`

@@ -62,6 +62,7 @@ import {
   Text,
   TextField,
   VirtualList,
+  VirtualListHighlight,
 } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
 import {
@@ -509,6 +510,14 @@ function Conversation({
             : undefined
         }
         quote={quote}
+        onQuotePress={
+          replied && !preview
+            ? () =>
+                list.current?.scrollToKey(replied.messageId, {
+                  highlight: true,
+                })
+            : undefined
+        }
       >
         {message.deleted ? (
           <Text color="$colorMuted" fontStyle="italic">
@@ -570,49 +579,51 @@ function Conversation({
           />
         ) : null}
         {message === firstUnread ? <UnreadDivider /> : null}
-        {sender ? (
-          <Row gap="$xs" alignItems="flex-end">
-            <Stack width="$controlSm" gap="$none">
-              {last ? (
-                <Pressable
-                  testID="group-sender-avatar"
-                  aria-label={t("groupOpenChat").replace(
-                    "{name}",
-                    () => sender.name,
-                  )}
-                  disabled={sender.blocked || sender.chatId === null}
-                  onPress={() => openChat(sender)}
-                >
-                  <Avatar size="sm" name={sender.name} uri={sender.uri} />
-                </Pressable>
-              ) : null}
-            </Stack>
-            <Stack flex={1} gap="$none" minWidth={0}>
-              {first ? (
-                <Pressable
-                  alignSelf="flex-start"
-                  maxWidth="100%"
-                  testID="group-sender-name"
-                  disabled={sender.blocked || sender.chatId === null}
-                  onPress={() => openChat(sender)}
-                >
-                  <Text
-                    variant="caption"
-                    bold
-                    color="$colorSubtle"
-                    numberOfLines={1}
-                    paddingTop="$sm"
+        <VirtualListHighlight>
+          {sender ? (
+            <Row gap="$xs" alignItems="flex-end">
+              <Stack width="$controlSm" gap="$none">
+                {last ? (
+                  <Pressable
+                    testID="group-sender-avatar"
+                    aria-label={t("groupOpenChat").replace(
+                      "{name}",
+                      () => sender.name,
+                    )}
+                    disabled={sender.blocked || sender.chatId === null}
+                    onPress={() => openChat(sender)}
                   >
-                    {sender.name}
-                  </Text>
-                </Pressable>
-              ) : null}
-              {bubble}
-            </Stack>
-          </Row>
-        ) : (
-          bubble
-        )}
+                    <Avatar size="sm" name={sender.name} uri={sender.uri} />
+                  </Pressable>
+                ) : null}
+              </Stack>
+              <Stack flex={1} gap="$none" minWidth={0}>
+                {first ? (
+                  <Pressable
+                    alignSelf="flex-start"
+                    maxWidth="100%"
+                    testID="group-sender-name"
+                    disabled={sender.blocked || sender.chatId === null}
+                    onPress={() => openChat(sender)}
+                  >
+                    <Text
+                      variant="caption"
+                      bold
+                      color="$colorSubtle"
+                      numberOfLines={1}
+                      paddingTop="$sm"
+                    >
+                      {sender.name}
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {bubble}
+              </Stack>
+            </Row>
+          ) : (
+            bubble
+          )}
+        </VirtualListHighlight>
       </Stack>
     );
   };

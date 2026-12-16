@@ -822,6 +822,7 @@ export const de = {
   chatListingRemove: "Angebot aus der Nachricht entfernen",
   chatMentionListings: "Angebote",
   chatReplyUnavailable: "Ursprüngliche Nachricht nicht verfügbar",
+  chatShowRepliedMessage: "Ursprüngliche Nachricht anzeigen",
   chatEditing: "Wird bearbeitet",
   chatEdited: "bearbeitet",
   chatEditNoLongerPossible:

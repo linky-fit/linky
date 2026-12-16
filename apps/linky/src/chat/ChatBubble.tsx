@@ -6,6 +6,7 @@ import {
   IconButton,
   MessageBubble,
   type MessageBubbleProps,
+  Pressable,
   Row,
   Stack,
   Text,
@@ -22,6 +23,7 @@ export function ChatBubble({
   onReact,
   reactions,
   quote,
+  onQuotePress,
   children,
   ...props
 }: MessageBubbleProps & {
@@ -32,7 +34,11 @@ export function ChatBubble({
   onReact: ((emoji: string) => void) | undefined;
   reactions: readonly ChatReactionChip[];
   quote: string | null;
+  /** Shows the quoted message, e.g. by scrolling to it. */
+  onQuotePress?: (() => void) | undefined;
 }) {
+  const { t } = useTranslation();
+  const Quote = onQuotePress ? Pressable : Stack;
   const [hovered, setHovered] = useState(false);
   const hoverProps =
     onOpen && Platform.OS === "web"
@@ -88,16 +94,22 @@ export function ChatBubble({
     >
       {quote ? (
         <>
-          <Stack
+          <Quote
             testID="chat-reply-quote"
             borderLeftWidth={border.emphasis}
             borderColor="$info"
             paddingLeft="$sm"
+            {...(onQuotePress
+              ? {
+                  onPress: onQuotePress,
+                  "aria-label": `${t("chatShowRepliedMessage")}: ${quote}`,
+                }
+              : {})}
           >
             <Text variant="caption" color="$colorSubtle" numberOfLines={2}>
               {quote}
             </Text>
-          </Stack>
+          </Quote>
 
           {children}
         </>

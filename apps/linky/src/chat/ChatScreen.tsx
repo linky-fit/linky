@@ -324,6 +324,31 @@ function ConversationBody({
   );
   const rows = useMemo(() => [...viewModels].reverse(), [viewModels]);
 
+  // A message older than the loaded pages is scrolled to once the pages reaching it render.
+  const pendingShownId = useRef<string | null>(null);
+  const showMessage = useCallback(
+    (messageId: string) => {
+      const index = conversation.findIndex(
+        (message) => message.id === messageId,
+      );
+      if (index < 0) return;
+      const needed = conversation.length - index;
+      if (needed <= visibleCount) {
+        list.current?.scrollToKey(messageId, { highlight: true });
+        return;
+      }
+      pendingShownId.current = messageId;
+      setVisibleCount(Math.ceil(needed / PAGE_SIZE) * PAGE_SIZE);
+    },
+    [conversation, list, visibleCount],
+  );
+  useEffect(() => {
+    const messageId = pendingShownId.current;
+    if (!messageId || !rows.some((row) => row.message.id === messageId)) return;
+    pendingShownId.current = null;
+    list.current?.scrollToKey(messageId, { highlight: true });
+  }, [list, rows]);
+
   const canCycleUnit = allowedDisplayCurrencies.length > 1;
   // Rows keep one set of actions, so a row re-renders only when what it shows changes.
   const latest = useLatest({
@@ -334,6 +359,7 @@ function ConversationBody({
     reviewToken: useAtomSet(reviewTokenAtom),
     walletCommands,
     push,
+    showMessage,
   });
   const rowActions = useMemo<ChatRowActions>(
     () => ({
@@ -341,6 +367,7 @@ function ConversationBody({
         menu.current?.open(message.id, lifted),
       onReact: (message, emoji) => commands.current?.react(message, emoji),
       onReply: (message) => commands.current?.reply(message),
+      onShowMessage: (messageId) => latest.current.showMessage(messageId),
       onOpenNpubContact: (npub) => latest.current.openNpubContact(npub),
       onAddNpubContacts: (npubs, messageId) =>
         latest.current.addNpubMessageContacts(npubs, messageId),
