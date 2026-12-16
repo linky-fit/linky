@@ -1266,8 +1266,7 @@ export const cs = {
   decimalInput: "Desetinná místa",
   showProfileQrOnTilt: "Naklopením zobrazit profil",
   sendReadReceipts: "Potvrzení o zobrazení",
-  sendReadReceiptsHint: "I ve skupinách dostane potvrzení jen odesílatel.",
-  passOnListings: "Předávat nabídky kontaktů dál",
+  passOnListings: "Předávat nabídky",
   decimalPoint: ",",
 
   cashuBalance: "Dostupný zůstatek",

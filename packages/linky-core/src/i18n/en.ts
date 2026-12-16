@@ -1253,7 +1253,6 @@ export const en = {
   decimalInput: "Decimal places",
   showProfileQrOnTilt: "Tilt to show profile",
   sendReadReceipts: "Seen receipts",
-  sendReadReceiptsHint: "Only the sender gets your receipt, even in groups.",
   passOnListings: "Pass contacts' listings on",
   decimalPoint: ".",
 

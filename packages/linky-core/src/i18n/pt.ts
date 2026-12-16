@@ -1279,8 +1279,6 @@ export const pt = {
   decimalInput: "Casas decimais",
   showProfileQrOnTilt: "Inclinar para mostrar o perfil",
   sendReadReceipts: "Confirmações de visualização",
-  sendReadReceiptsHint:
-    "Mesmo em grupos, só quem enviou a mensagem recebe a confirmação.",
   passOnListings: "Repassar anúncios dos contatos",
   decimalPoint: ",",
 

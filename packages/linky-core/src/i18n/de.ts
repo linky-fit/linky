@@ -1281,8 +1281,6 @@ export const de = {
   decimalInput: "Dezimalstellen",
   showProfileQrOnTilt: "Profil durch Kippen anzeigen",
   sendReadReceipts: "Gesehen-Bestätigungen",
-  sendReadReceiptsHint:
-    "Auch in Gruppen erhält nur der Absender deine Bestätigung.",
   passOnListings: "Angebote von Kontakten weitergeben",
   decimalPoint: ",",
 

@@ -226,7 +226,6 @@ function SettingsHomeBody({
         <ToggleRow
           icon="CheckCheck"
           title={t("sendReadReceipts")}
-          description={t("sendReadReceiptsHint")}
           value={sendReadReceiptsEnabled}
           onValueChange={toggleSendReadReceipts}
           testID="settings-read-receipts"

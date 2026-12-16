@@ -1270,7 +1270,6 @@ export const sk = {
   decimalInput: "Desatinné miesta",
   showProfileQrOnTilt: "Naklonením zobraziť profil",
   sendReadReceipts: "Potvrdenia o zobrazení",
-  sendReadReceiptsHint: "Aj v skupinách dostane potvrdenie iba odosielateľ.",
   passOnListings: "Odovzdávať ponuky kontaktov ďalej",
   decimalPoint: ",",
 
