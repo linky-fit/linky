@@ -819,6 +819,7 @@ export const pt = {
   chatListingRemove: "Remover anúncio da mensagem",
   chatMentionListings: "Anúncios",
   chatReplyUnavailable: "Mensagem original indisponível",
+  chatShowRepliedMessage: "Mostrar mensagem original",
   chatEditing: "Editando",
   chatEdited: "editada",
   chatEditNoLongerPossible:

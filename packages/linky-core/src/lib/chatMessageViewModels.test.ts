@@ -213,6 +213,20 @@ describe("buildChatMessageViewModels precomputed row fields", () => {
     expect(viewModel?.linkPreviewUrl).toBe("https://example.com/a");
   });
 
+  it("points a reply at its quoted message while the conversation holds it, even outside the loaded tail", () => {
+    const viewModels = buildChatMessageViewModels(
+      inputs({
+        chatMessages: [
+          message("a", NOON, "in"),
+          message("b", NOON + 600, "out", "yes", { replyToId: "rumor-a" }),
+          message("c", NOON + 1200, "out", "no", { replyToId: "rumor-gone" }),
+        ],
+        tailCount: 2,
+      }),
+    );
+    expect(viewModels.map((vm) => vm.repliedMessageId)).toEqual(["a", null]);
+  });
+
   it("drops the preview link of a deleted message", () => {
     const [viewModel] = buildChatMessageViewModels(
       inputs({

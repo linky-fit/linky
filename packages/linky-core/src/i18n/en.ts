@@ -797,6 +797,7 @@ export const en = {
   chatListingRemove: "Remove listing from the message",
   chatMentionListings: "Listings",
   chatReplyUnavailable: "Original message unavailable",
+  chatShowRepliedMessage: "Show original message",
   chatEditing: "Editing",
   chatEdited: "edited",
   chatEditNoLongerPossible:

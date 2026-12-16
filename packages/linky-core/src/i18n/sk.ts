@@ -809,6 +809,7 @@ export const sk = {
   chatListingRemove: "Odobrať ponuku zo správy",
   chatMentionListings: "Ponuky",
   chatReplyUnavailable: "Pôvodná správa nie je dostupná",
+  chatShowRepliedMessage: "Zobraziť pôvodnú správu",
   chatEditing: "Upravujete",
   chatEdited: "upravené",
   chatEditNoLongerPossible:
