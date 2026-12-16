@@ -1,4 +1,5 @@
 import {
+  createContext,
   useCallback,
   useContext,
   useEffect,
@@ -6,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import type { ReactElement, ReactNode, Ref } from "react";
 import { FlatList, Platform, View as NativeView } from "react-native";
@@ -25,7 +27,7 @@ import { Row, Stack, Text } from "./layout";
 import { View } from "tamagui";
 import { toneColors } from "./styles";
 import { useTourTarget } from "./tour-hooks";
-import { space } from "./tokens";
+import { duration, space } from "./tokens";
 import type { Tone } from "./tokens";
 
 export interface ListRowProps {
@@ -323,8 +325,11 @@ export function ContactRow({
 export interface VirtualListHandle {
   /** Scrolls to the first row: the top, or the bottom of an inverted list. */
   scrollToStart: (options?: { animated?: boolean }) => void;
-  /** Scrolls the row with `key` to the middle of the list. */
-  scrollToKey: (key: string, options?: { animated?: boolean }) => void;
+  /** Scrolls the row with `key` to the middle of the list; `highlight` tints its `VirtualListHighlight` for a moment. */
+  scrollToKey: (
+    key: string,
+    options?: { animated?: boolean; highlight?: boolean },
+  ) => void;
 }
 
 export interface VirtualListProps<T> {
@@ -367,6 +372,87 @@ export interface VirtualListProps<T> {
   testID?: string | undefined;
 }
 
+/** How long a highlighted row stays tinted before it fades. */
+const HIGHLIGHT_HOLD_MS = 1200;
+
+type HighlightPhase = "on" | "fading";
+
+/** The row a list highlights, which each row reads on its own so only the highlighted one re-renders. */
+const createHighlightStore = () => {
+  let current: { key: string; phase: HighlightPhase } | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    phaseOf: (key: string) => (current?.key === key ? current.phase : null),
+    set: (next: typeof current) => {
+      current = next;
+      for (const listener of listeners) listener();
+    },
+  };
+};
+type HighlightStore = ReturnType<typeof createHighlightStore>;
+
+/** The highlight phase of the `VirtualList` row around it, and how far the tint reaches past the row's sides. */
+const HighlightContext = createContext<{
+  phase: HighlightPhase | null;
+  bleed: number;
+}>({ phase: null, bleed: 0 });
+
+/** A row of a `VirtualList`, which tells its `VirtualListHighlight` once the list highlights it. */
+function HighlightCell({
+  rowKey,
+  store,
+  bleed,
+  children,
+}: {
+  rowKey: string;
+  store: HighlightStore;
+  bleed: number;
+  children: ReactElement | null;
+}) {
+  const phase = useSyncExternalStore(store.subscribe, () =>
+    store.phaseOf(rowKey),
+  );
+  const value = useMemo(() => ({ phase, bleed }), [phase, bleed]);
+  return (
+    <HighlightContext.Provider value={value}>
+      <NativeView>{children}</NativeView>
+    </HighlightContext.Provider>
+  );
+}
+
+/**
+ * The part of a `VirtualList` row that `scrollToKey(key, { highlight: true })`
+ * tints across the list's width, e.g. the message without the day separator
+ * above it. A row without one isn't tinted.
+ */
+export function VirtualListHighlight({ children }: { children: ReactNode }) {
+  const { phase, bleed } = useContext(HighlightContext);
+  return (
+    <NativeView>
+      {phase ? (
+        <View
+          testID="list-row-highlight"
+          pointerEvents="none"
+          position="absolute"
+          top="$none"
+          bottom="$none"
+          left={-bleed}
+          right={-bleed}
+          backgroundColor="$accentSoft"
+          opacity={phase === "on" ? 1 : 0}
+          transition="base"
+          enterStyle={{ opacity: 0 }}
+        />
+      ) : null}
+      {children}
+    </NativeView>
+  );
+}
+
 /** How far from its first row a list counts as scrolled away. */
 const AWAY_FROM_START_PX = 160;
 /** Within this distance of its first row an inverted list follows new rows. */
@@ -405,6 +491,14 @@ export function VirtualList<T>({
   testID,
 }: VirtualListProps<T>) {
   const listRef = useRef<FlatList<T>>(null);
+  const [highlight] = useState(createHighlightStore);
+  const highlightTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(
+    () => () => {
+      for (const timer of highlightTimers.current) clearTimeout(timer);
+    },
+    [],
+  );
   const awayRef = useRef(false);
   const startOffsetRef = useRef(0);
   const fromStartRef = useRef(0);
@@ -460,9 +554,22 @@ export function VirtualList<T>({
           viewPosition: 0.5,
           animated: options?.animated ?? true,
         });
+        if (!options?.highlight) return;
+        for (const timer of highlightTimers.current) clearTimeout(timer);
+        highlight.set({ key, phase: "on" });
+        highlightTimers.current = [
+          setTimeout(
+            () => highlight.set({ key, phase: "fading" }),
+            HIGHLIGHT_HOLD_MS,
+          ),
+          setTimeout(
+            () => highlight.set(null),
+            HIGHLIGHT_HOLD_MS + duration.base,
+          ),
+        ];
       },
     }),
-    [data, keyOf, tracksStart],
+    [data, highlight, keyOf, tracksStart],
   );
 
   const onAwayRef = useRef(onAwayFromStartChange);
@@ -506,9 +613,14 @@ export function VirtualList<T>({
     seekingStartRef.current = false;
   }, []);
 
+  const bleed = space[gutter];
   const renderFlatItem = useCallback(
-    ({ item }: { item: T }) => renderItem(item),
-    [renderItem],
+    ({ item }: { item: T }) => (
+      <HighlightCell rowKey={keyOf(item)} store={highlight} bleed={bleed}>
+        {renderItem(item)}
+      </HighlightCell>
+    ),
+    [bleed, highlight, keyOf, renderItem],
   );
   const emptyComponent = useMemo(
     () => (empty ? <NativeView>{empty}</NativeView> : undefined),

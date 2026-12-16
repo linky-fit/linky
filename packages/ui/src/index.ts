@@ -99,7 +99,12 @@ export type {
   RailPillProps,
   StatusDotProps,
 } from "./display";
-export { ContactRow, ListRow, VirtualList } from "./lists";
+export {
+  ContactRow,
+  ListRow,
+  VirtualList,
+  VirtualListHighlight,
+} from "./lists";
 export type {
   ContactRowProps,
   ListRowProps,

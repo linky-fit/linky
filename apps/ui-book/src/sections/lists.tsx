@@ -240,14 +240,27 @@ export const lists: Section = {
                 </UI.Text>
               }
               renderItem={(index) => (
-                <UI.MessageBubble
-                  direction={index % 3 === 0 ? "outgoing" : "incoming"}
-                  time="10:42"
-                >
-                  {`Message ${MANY_MESSAGES.length - index}`}
-                </UI.MessageBubble>
+                <UI.VirtualListHighlight>
+                  <UI.MessageBubble
+                    direction={index % 3 === 0 ? "outgoing" : "incoming"}
+                    time="10:42"
+                  >
+                    {`Message ${MANY_MESSAGES.length - index}`}
+                  </UI.MessageBubble>
+                </UI.VirtualListHighlight>
               )}
             />
+            <UI.Stack position="absolute" left="$lg" bottom="$md">
+              <UI.Button
+                size="sm"
+                variant="secondary"
+                onPress={() =>
+                  conversation.current?.scrollToKey("40", { highlight: true })
+                }
+              >
+                {`Show message ${MANY_MESSAGES.length - 40}`}
+              </UI.Button>
+            </UI.Stack>
             {away ? (
               <UI.Stack position="absolute" right="$lg" bottom="$md">
                 <UI.IconButton
@@ -266,8 +279,45 @@ export const lists: Section = {
         </UI.Stack>
       );
     },
+    VirtualListHighlight: () => {
+      const list = useRef<UI.VirtualListHandle>(null);
+      return (
+        <UI.Stack gap="$sm">
+          {/* Only the part inside the highlight is tinted, not the day separator above it. */}
+          <UI.Stack height={240} borderRadius="$card" overflow="hidden">
+            <UI.VirtualList
+              ref={list}
+              gap="xxs"
+              gutter="lg"
+              data={FEW_MESSAGES}
+              keyOf={(index) => String(index)}
+              renderItem={(index) => (
+                <UI.Stack gap="$none">
+                  {index === 2 ? <UI.DaySeparator label="Yesterday" /> : null}
+                  <UI.VirtualListHighlight>
+                    <UI.MessageBubble
+                      direction={index % 2 === 0 ? "outgoing" : "incoming"}
+                      time="10:42"
+                    >
+                      {`Message ${index + 1}`}
+                    </UI.MessageBubble>
+                  </UI.VirtualListHighlight>
+                </UI.Stack>
+              )}
+            />
+          </UI.Stack>
+          <UI.Button
+            variant="secondary"
+            onPress={() => list.current?.scrollToKey("2", { highlight: true })}
+          >
+            Show message 3
+          </UI.Button>
+        </UI.Stack>
+      );
+    },
   },
 };
 
+const FEW_MESSAGES = Array.from({ length: 6 }, (_, index) => index);
 const MANY_CONTACTS = Array.from({ length: 2000 }, (_, index) => index);
 const MANY_MESSAGES = Array.from({ length: 3000 }, (_, index) => index);
