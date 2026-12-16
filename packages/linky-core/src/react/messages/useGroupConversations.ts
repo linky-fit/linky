@@ -10,8 +10,10 @@ import {
   type PrivateImage,
   GroupMessageReceived,
   MessageText,
+  sharedListingMessageText,
   UnixSeconds,
   type Pubkey,
+  type SharedListing,
 } from "@linky-fit/linkstr";
 import {
   useAtom,
@@ -304,6 +306,11 @@ export function useGroupComposer<F>(
     upload: (file: F) => Promise<PrivateImage>;
     remove: (file: F) => void;
   },
+  /** The listing the next message carries; sending it clears it. */
+  listing: {
+    attached: SharedListing | null;
+    clear: () => void;
+  },
 ) {
   const {
     me,
@@ -358,12 +365,14 @@ export function useGroupComposer<F>(
   const retryFile = useRef<F | null>(null);
   const editing = context?.kind === "edit";
   const files = editing ? [] : attachments.files;
+  const shared = editing ? null : listing.attached;
   const send = () =>
     run(async () => {
-      const content = draft.trim();
-      if ((!content && !files.length) || (context && !target)) return false;
+      const note = draft.trim();
+      if ((!note && !shared && !files.length) || (context && !target))
+        return false;
       const subject = group.messages.length === 0 ? group.subject : null;
-      if (isGroupPayment(content) || (subject && isGroupPayment(subject))) {
+      if (isGroupPayment(note) || (subject && isGroupPayment(subject))) {
         setError({ ...error, problem: "token", failed: [] });
         return false;
       }
@@ -410,7 +419,8 @@ export function useGroupComposer<F>(
         retryFile.current = null;
         attachments.remove(file);
       }
-      if (!content) return true;
+      if (!note && !shared) return true;
+      const content = shared ? sharedListingMessageText(shared, note) : note;
       if (editing && target) {
         await deliver(
           new GroupActionDraft({
@@ -424,13 +434,26 @@ export function useGroupComposer<F>(
         );
         return false;
       }
-      return deliver(
-        new GroupMessageDraft({
-          ...refs,
-          ...delivery(after),
-          content: MessageText.make(content),
-        }),
-      );
+      // A failed send keeps the listing in the message its retry publishes.
+      if (shared) listing.clear();
+      const message = new GroupMessageDraft({
+        ...refs,
+        ...delivery(after),
+        content: MessageText.make(content),
+      });
+      if (shared)
+        reportAppLog({
+          tag: "listings.sharedSent",
+          summary: `Shared listing sending to a group: ${shared.listing.side}`,
+          links: { client: message.clientId, pubkey: shared.author },
+          payload: {
+            hasImage: shared.listing.image !== undefined,
+            hasNote: note !== "",
+            listingId: shared.listing.id,
+            recipients: group.recipients.length,
+          },
+        });
+      return deliver(message);
     });
 
   const react = (message: GroupText, emoji: string) => {

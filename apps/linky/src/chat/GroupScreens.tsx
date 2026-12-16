@@ -2,9 +2,19 @@ import {
   encodeNpub,
   identityFromNsec,
   MAX_GROUP_RECIPIENTS,
+  parseSharedListingMessage,
   type Pubkey,
 } from "@linky-fit/linkstr";
-import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
+import { chatMessagePlainText } from "@linky-fit/linky-core/lib/chatMessageDisplay";
+import { useOpenNpubMessageContact } from "@linky-fit/linky-core/react/contacts/useContactActions";
+import {
+  currentNpubAtom,
+  currentNsecAtom,
+} from "@linky-fit/linky-core/state/session/session";
+import { useAttachedListing } from "@linky-fit/linky-core/react/collaboration/useSharedListing";
+import { useListingPriceText } from "@linky-fit/linky-core/react/collaboration/useCollaboration";
+import { useNpubMessageContactInfo } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
+import { useMintIcons } from "@linky-fit/linky-core/react/wallet/useMintInfo";
 import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";
 import {
@@ -30,6 +40,7 @@ import {
   Avatar,
   Button,
   Chip,
+  Divider,
   EmptyState,
   GroupAvatar,
   Icon,
@@ -68,7 +79,11 @@ import {
   parseInlineEntities,
 } from "@linky-fit/linky-core/lib/chatMessageViewModels";
 import { useCopyText } from "../contacts/clipboard";
+import { useContactsNavigate } from "../contacts/useContactsNavigate";
+import { SharedListingCard } from "../collaboration/SharedListingCard";
+import { ContactPill, MessageEntityPreview } from "./MessagePills";
 import { useComposerText } from "./useComposerText";
+import { useMentionPicker } from "./MentionPicker";
 import { useGroupSeen } from "./groupSeenReceipts";
 import { useLocalReadCursor } from "./localReadCursor";
 import { useStagedAttachments } from "../files/stagedAttachments";
@@ -88,6 +103,9 @@ import { useNavigate, useRoute, useRouteItem } from "../navigation/navigate";
 import { routePath, type RouteOf } from "../navigation/routes";
 
 const contactsPath = routePath({ kind: "contacts" });
+const NPUB_IN_DRAFT = /npub1/i;
+// A group refuses tokens, so its draft shows none.
+const noToken = () => null;
 
 export function NewGroupScreen() {
   const { t } = useTranslation();
@@ -358,6 +376,8 @@ function Conversation({
   const seenBy = useGroupSeen(group, me, visibleKeys, blocked);
   const commands = useRef<GroupCommands>(null);
   const copy = useCopyText();
+  const getNpubMessageContactInfo = useNpubMessageContactInfo();
+  const openNpubContact = useOpenNpubMessageContact(useContactsNavigate(route));
   const { list, menu, lift, onSent } = useConversationPanel();
   const rows = useMemo(
     () =>
@@ -427,16 +447,35 @@ function Conversation({
           (message.edited ? ` · ${t("chatEdited")}` : "")
         : "";
     const enabled = !preview && !message.deleted;
-    const segments = parseInlineEntities(message.text).map((entity) =>
-      entity.kind === "link"
-        ? [
-            <MessageLink key={entity.start} href={entity.url}>
-              {entity.displayText}
-            </MessageLink>,
-            entity.trailingText,
-          ]
-        : entity.text,
-    );
+    const shared =
+      message.deleted || message.image
+        ? null
+        : parseSharedListingMessage(message.text);
+    let hasPill = false;
+    const segments = parseInlineEntities(
+      shared ? shared.note : message.text,
+    ).map((entity) => {
+      if (entity.kind === "link")
+        return [
+          <MessageLink key={entity.start} href={entity.url}>
+            {entity.displayText}
+          </MessageLink>,
+          entity.trailingText,
+        ];
+      const contact =
+        entity.kind === "npub" && getNpubMessageContactInfo(entity.npub);
+      if (!contact) return entity.text;
+      hasPill = true;
+      return (
+        <ContactPill
+          key={entity.start}
+          info={contact}
+          onOpen={openNpubContact}
+          showAdd={!contact.isSaved}
+        />
+      );
+    });
+    const plain = !quote && !message.deleted && !message.image && !shared;
     const isSeen = group.recipients.every((reader) => seenBy(message, reader));
     const bubble = (
       <ChatBubble
@@ -445,10 +484,13 @@ function Conversation({
         direction={message.from === me ? "outgoing" : "incoming"}
         groupPosition={groupPosition}
         time={time}
-        plain={!quote && !message.deleted && !message.image}
+        plain={plain && !hasPill}
         textLabel={groupMessageBody(message, t)}
+        timeBelow={!!shared || hasPill}
         seenLabel={isSeen ? t("chatSeenShort") : undefined}
-        timeOverlay={!!quote && (!!time || isSeen) && !message.image}
+        timeOverlay={
+          !!quote && (!!time || isSeen) && !message.image && !shared && !hasPill
+        }
         actionsLabel={t("chatMessageActions")}
         onOpen={
           enabled
@@ -479,7 +521,28 @@ function Conversation({
             rumorId={message.messageId}
             shownIds={shownIds}
           />
-        ) : quote ? (
+        ) : shared ? (
+          <Stack width="$qr" maxWidth="100%">
+            <SharedListingCard
+              shared={shared.shared}
+              onOpen={() =>
+                push({
+                  kind: "listing",
+                  id: {
+                    author: shared.shared.author,
+                    listingId: shared.shared.listing.id,
+                  },
+                })
+              }
+            />
+            {shared.note ? (
+              <>
+                <Divider marginVertical="$xs" />
+                <Text userSelect="text">{segments}</Text>
+              </>
+            ) : null}
+          </Stack>
+        ) : quote && !hasPill ? (
           <Text
             userSelect="text"
             {...(Platform.OS !== "web" && (time || isSeen)
@@ -491,6 +554,8 @@ function Conversation({
               <MessageTimeReserve label={time} withIcon={isSeen} />
             ) : null}
           </Text>
+        ) : hasPill ? (
+          <Text userSelect="text">{segments}</Text>
         ) : (
           segments
         )}
@@ -585,12 +650,16 @@ function Conversation({
           actions: {
             canCopy: !message.image,
             canDelete: outgoing && canAct,
-            canEdit: outgoing && canAct && !message.image,
+            canEdit:
+              outgoing &&
+              canAct &&
+              !message.image &&
+              !parseSharedListingMessage(message.text),
             canReplyOrReact: canAct,
             reactedWith: message.reactions
               .filter((r) => r.reactedByMe)
               .map((r) => r.emoji),
-            onCopy: () => void copy(message.text),
+            onCopy: () => void copy(chatMessagePlainText(message.text)),
             onDelete: () => commands.current?.deleteMessage(message),
             onEdit: () => commands.current?.select("edit", message),
             onReply: () => commands.current?.select("reply", message),
@@ -706,7 +775,12 @@ function GroupComposer({
 }) {
   const { t } = useTranslation();
   const nsec = useAtomValue(currentNsecAtom);
+  const blocked = people.some((person) => person.blocked);
+  const ownNpub = useAtomValue(currentNpubAtom);
   const attachments = useStagedAttachments(group.id);
+  const listing = useAttachedListing(group.id);
+  const listingPriceText = useListingPriceText();
+  const getNpubMessageContactInfo = useNpubMessageContactInfo();
   const picker = usePickFiles(
     { title: t("chatImageAttach"), multiple: true, accept: "imagesAndPdf" },
     attachments.add,
@@ -730,16 +804,36 @@ function GroupComposer({
     clearError,
     removeFile,
     files,
-  } = useGroupComposer(group, {
-    ...attachments,
-    upload: async (file) => {
-      const privateKey = nsec && identityFromNsec(nsec)?.secretKey;
-      if (!privateKey) throw new Error("Missing identity");
-      return uploadStagedFile(file, { privateKey });
+  } = useGroupComposer(
+    group,
+    {
+      ...attachments,
+      upload: async (file) => {
+        const privateKey = nsec && identityFromNsec(nsec)?.secretKey;
+        if (!privateKey) throw new Error("Missing identity");
+        return uploadStagedFile(file, { privateKey });
+      },
     },
-  });
+    listing,
+  );
   const input = useRef<MessageInputHandle>(null);
-  const { setCaret, emojiPicker } = useComposerText(draft, setDraft, input);
+  const { caret, setCaret, replace, emojiPicker } = useComposerText(
+    draft,
+    setDraft,
+    input,
+  );
+  const editing = context?.kind === "edit";
+  const draftMentions = NPUB_IN_DRAFT.test(draft);
+  const { getMintIconUrl } = useMintIcons();
+  const attachedListing = editing ? null : listing.attached;
+  const mentionPicker = useMentionPicker({
+    draft,
+    caret,
+    replace,
+    ownNpub,
+    attachListing: editing || blocked ? null : listing.attach,
+    getNpubMessageContactInfo,
+  });
   const { arm, progress } = useKeyboardRevealSync();
   useImperativeHandle(busy || retryText || retryingFile ? null : ref, () => ({
     select: (kind, message) => {
@@ -755,14 +849,17 @@ function GroupComposer({
       ? t("nearbyYou")
       : (people.find((person) => person.pubkey === key)?.name ??
         formatShortNpub(encodeNpub(key)));
-  const blocked = people.some((person) => person.blocked);
   // Group messages come newest first.
   const lastEditable =
     blocked || busy || context?.kind === "edit"
       ? undefined
       : group.messages.find(
           (m) =>
-            m.from === me && !m.deleted && !m.image && m.renamedTo === null,
+            m.from === me &&
+            !m.deleted &&
+            !m.image &&
+            m.renamedTo === null &&
+            !parseSharedListingMessage(m.text),
         );
   const unknown = people.some((person) => !person.saved);
   const failure =
@@ -776,7 +873,7 @@ function GroupComposer({
     !retryText &&
     !blocked &&
     (!context || !!target) &&
-    (draft.trim() !== "" || files.length > 0) &&
+    (draft.trim() !== "" || files.length > 0 || attachedListing !== null) &&
     (context?.kind !== "edit" || draft.trim() !== context.message.text);
   const submit = () => {
     if (!canSend) return;
@@ -796,7 +893,13 @@ function GroupComposer({
       <MessageComposerFrame
         headerOpenProgress={progress}
         header={
-          problem || files.length || context || emojiPicker ? (
+          problem ||
+          files.length ||
+          context ||
+          attachedListing ||
+          draftMentions ||
+          emojiPicker ||
+          mentionPicker ? (
             <>
               {failure && retryText ? (
                 <Stack role="alert" testID="group-error">
@@ -845,6 +948,16 @@ function GroupComposer({
                   }
                 />
               ) : null}
+              {attachedListing ? (
+                <ReplyPreview
+                  author={attachedListing.listing.title}
+                  body={listingPriceText(attachedListing.listing)}
+                  dismiss={{
+                    label: t("chatListingRemove"),
+                    onPress: listing.clear,
+                  }}
+                />
+              ) : null}
               {files.length ? (
                 <StagedAttachments
                   files={files}
@@ -853,13 +966,25 @@ function GroupComposer({
                   disabled={blocked || busy}
                 />
               ) : null}
+              {draftMentions ? (
+                <Stack paddingHorizontal="$sm">
+                  <MessageEntityPreview
+                    content={draft}
+                    direction={null}
+                    getCashuTokenMessageInfo={noToken}
+                    getMintIconUrl={getMintIconUrl}
+                    getNpubMessageContactInfo={getNpubMessageContactInfo}
+                  />
+                </Stack>
+              ) : null}
               {emojiPicker}
+              {mentionPicker}
             </>
           ) : null
         }
       >
         <Row alignItems="flex-end" gap="$sm">
-          {context?.kind !== "edit" && !files.length ? (
+          {!editing && !files.length ? (
             <IconButton
               icon="Images"
               variant="secondary"
