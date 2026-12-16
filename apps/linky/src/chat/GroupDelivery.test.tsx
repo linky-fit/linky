@@ -1,6 +1,15 @@
 import {
+  createId,
+  OwnerId,
+  type ContactId,
+  type ListingRecord,
+} from "@linky-fit/linksync";
+import {
   encodeNpub,
   encodeNsec,
+  parseSharedListingMessage,
+  SharedListing,
+  sharedListingMessageText,
   PrivateImage,
   RumorId,
   GroupMessageReceipt,
@@ -10,6 +19,9 @@ import {
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { groupId } from "@linky-fit/linky-core/lib/groupConversations";
 import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";
+import { listingOfRecord } from "@linky-fit/linky-core/lib/listings";
+import { listingRecordsAtom } from "@linky-fit/linky-core/state/contacts/listingRows";
+import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import {
   myProfileAtom,
   profileCacheAtom,
@@ -63,7 +75,27 @@ afterEach(() => {
   sendGroupMessage.mockReset();
 });
 
-const open = async () => {
+const dana = makeIdentity().pubkey;
+const danaId: ContactId = createId<"Contact">();
+const ownListing: ListingRecord = {
+  id: createId<"Listing">(),
+  createdAtSec: 1,
+  side: "offer",
+  title: "Farm eggs",
+  amount: "90",
+  currency: "CZK",
+  unit: "10 pcs",
+  priceByAgreement: null,
+  description: null,
+  image: null,
+  audience: null,
+  pausedAtSec: null,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+  ownerId: OwnerId.orThrow(createId()),
+};
+
+const open = async (text = "Meet up?") => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -79,6 +111,17 @@ const open = async () => {
       [platformAtom, testPlatformPorts()],
       [currentPubkeyAtom, me],
       [currentNsecAtom, encodeNsec(secretKey)],
+      [
+        contactsAtom,
+        [
+          {
+            id: danaId,
+            name: "Dana",
+            npub: encodeNpub(dana),
+          },
+        ],
+      ],
+      [listingRecordsAtom, [ownListing]],
       [linkyStoreAtom, AsyncResult.success(makeTestLinkyStore().store)],
       [
         groupMessageRowsAtom,
@@ -86,7 +129,7 @@ const open = async () => {
           {
             members,
             author: ben,
-            text: "Meet up?",
+            text,
             subject: "Ride",
             sentAtSec,
             rumorId: RumorId.make("ab".repeat(32)),
@@ -293,4 +336,41 @@ it("keeps a failed file staged and retries only missing copies without another u
     sendGroupMessage.mock.calls[1]![0].sentAt,
   );
   expect(input.value).toBe("");
+});
+
+it("mentions a contact and attaches a listing from the @ suggestions", async () => {
+  await open();
+  sendGroupMessage.mockResolvedValue(receipt([]));
+  await typeDraft("Ask @Da");
+  await press(element("chat-mention-suggestion"));
+  const input = await typeDraft(`Ask ${encodeNpub(dana)} about @eggs`);
+  await press(element("chat-mention-listing"));
+  expect(input.value).toBe(`Ask ${encodeNpub(dana)} about `);
+  await press(element("group-send"));
+  const draft = sendGroupMessage.mock.calls[0]![0];
+  const sent =
+    "content" in draft ? parseSharedListingMessage(draft.content) : null;
+  expect(sent?.note).toBe(`Ask ${encodeNpub(dana)} about`);
+  expect(sent?.shared).toMatchObject({
+    author: me,
+    listing: { title: "Farm eggs" },
+  });
+});
+
+it("shows a mentioned contact as a pill and a shared listing as its card", async () => {
+  const shared = new SharedListing({
+    author: ben,
+    listing: listingOfRecord(ownListing)!,
+  });
+  const { salt } = await open(
+    sharedListingMessageText(shared, `Ask ${encodeNpub(dana)} first`),
+  );
+  const bubble = element("chat-bubble")!;
+  expect(bubble.textContent).toContain("Farm eggs");
+  expect(bubble.textContent).toContain("Ask Dana first");
+  expect(bubble.textContent).not.toContain(encodeNpub(dana));
+  await press(bubble.querySelector<HTMLElement>('[aria-label="Dana"]'));
+  expect(router.push).toHaveBeenLastCalledWith(
+    pathOf({ kind: "contact", id: danaId }, salt),
+  );
 });

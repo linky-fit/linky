@@ -1,49 +1,33 @@
 import { useComposerText } from "./useComposerText";
 import type { SharedListing } from "@linky-fit/linkstr";
-import {
-  applyMessageMentionSuggestion,
-  getListingMentionSuggestions,
-  getMessageMentionQuery,
-  getMessageMentionSuggestions,
-  removeMessageMentionQuery,
-  type MessageMentionListing,
-  type MessageMentionSuggestion,
-} from "@linky-fit/linky-core/lib/messageMentions";
-import {
-  useListingPriceText,
-  useMentionListings,
-} from "@linky-fit/linky-core/react/collaboration/useCollaboration";
-import { useMentionContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
-import { firstName } from "@linky-fit/linky-core/utils/formatting";
 import type {
   EditChatContext,
   ReplyContext,
 } from "@linky-fit/linky-core/state/messages/chat";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import {
-  Avatar,
   Button,
   ComposerMenuItem,
   IconButton,
-  ListRow,
   MessageComposerFrame,
   MessageInput,
   ReplyPreview,
   Reveal,
   Row,
   Stack,
-  Text,
   type MessageInputHandle,
   type RevealProgress,
   useTourTarget,
 } from "@linky-fit/ui";
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
+import { useListingPriceText } from "@linky-fit/linky-core/react/collaboration/useCollaboration";
 import {
   MessageEntityPreview,
   type GetContactInfo,
   type GetMintIcon,
   type GetTokenInfo,
 } from "./MessagePills";
+import { useMentionPicker } from "./MentionPicker";
 import { useComposerSunk } from "../navigation/composerDock";
 import { StagedAttachments } from "./ChatAttachments";
 import type { StagedFile } from "../platform/stagedFile";
@@ -135,47 +119,20 @@ export function ChatComposer({
   );
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const mentionQuery = useMemo(
-    () => getMessageMentionQuery(draft, caret),
-    [caret, draft],
-  );
-  const mentionContacts = useMentionContacts(mentionQuery !== null);
-  const mentionListings = useMentionListings(
-    mentionQuery !== null && !editContext,
-  );
-  const mentionSuggestions = useMemo(
-    () =>
-      mentionQuery
-        ? getMessageMentionSuggestions(
-            [...mentionContacts],
-            mentionQuery.query,
-            ownNpub,
-          )
-        : [],
-    [mentionContacts, mentionQuery, ownNpub],
-  );
-  const listingSuggestions = useMemo(
-    () =>
-      mentionQuery && !editContext
-        ? getListingMentionSuggestions(mentionListings, mentionQuery.query)
-        : [],
-    [editContext, mentionListings, mentionQuery],
-  );
+  const mentionPicker = useMentionPicker({
+    draft,
+    caret,
+    replace,
+    ownNpub,
+    attachListing: editContext ? null : listing.attach,
+    getNpubMessageContactInfo,
+  });
   const listingPriceText = useListingPriceText();
   const attachedListing = editContext ? null : listing.attached;
   useEffect(() => {
     if (attachedListing) inputRef.current?.focus();
   }, [attachedListing, inputRef]);
 
-  const selectMention = (suggestion: MessageMentionSuggestion) => {
-    if (mentionQuery)
-      replace(applyMessageMentionSuggestion(draft, mentionQuery, suggestion));
-  };
-  const selectListing = ({ shared }: MessageMentionListing) => {
-    if (!mentionQuery) return;
-    replace(removeMessageMentionQuery(draft, mentionQuery));
-    listing.attach(shared);
-  };
   const hasDraft = Boolean(draft.trim());
   const stagedFiles = editContext ? [] : attachments.files;
   const actionsSunk = useComposerSunk();
@@ -200,8 +157,7 @@ export function ChatComposer({
     attachedListing ||
     stagedFiles.length > 0 ||
     emojiPicker ||
-    mentionSuggestions.length > 0 ||
-    listingSuggestions.length > 0 ||
+    mentionPicker ||
     ENTITY_IN_DRAFT.test(draft) ? (
       <>
         {replyContext ? (
@@ -245,74 +201,7 @@ export function ChatComposer({
           </Stack>
         ) : null}
         {emojiPicker}
-        {mentionSuggestions.length > 0 || listingSuggestions.length > 0 ? (
-          <Stack
-            role="list"
-            maxHeight="$qr"
-            overflow="scroll"
-            paddingVertical="$xs"
-            paddingHorizontal="$md"
-            borderRadius="$control"
-            backgroundColor="$surfaceRaised"
-          >
-            {mentionSuggestions.map((suggestion) =>
-              suggestion.kind === "group" ? (
-                <ListRow
-                  key={`group-${suggestion.groupName}`}
-                  title={`@${suggestion.groupName}`}
-                  meta={t("chatMentionGroupCount").replace(
-                    "{count}",
-                    String(suggestion.contacts.length),
-                  )}
-                  chevron={false}
-                  onPress={() => selectMention(suggestion)}
-                />
-              ) : (
-                <ListRow
-                  key={`contact-${suggestion.contact.npub}`}
-                  testID="chat-mention-suggestion"
-                  leading={
-                    <Avatar
-                      name={suggestion.contact.name}
-                      uri={
-                        getNpubMessageContactInfo(suggestion.contact.npub)
-                          ?.pictureUrl ?? undefined
-                      }
-                      size="sm"
-                    />
-                  }
-                  title={suggestion.contact.name}
-                  meta={suggestion.contact.groupName ?? undefined}
-                  chevron={false}
-                  onPress={() => selectMention(suggestion)}
-                />
-              ),
-            )}
-            {listingSuggestions.length > 0 ? (
-              <Stack role="group" aria-label={t("chatMentionListings")}>
-                <Text eyebrow paddingTop="$xs">
-                  {t("chatMentionListings")}
-                </Text>
-                {listingSuggestions.map((suggestion) => (
-                  <ListRow
-                    key={`listing-${suggestion.shared.author}-${suggestion.shared.listing.id}`}
-                    icon="Package"
-                    title={suggestion.shared.listing.title}
-                    description={
-                      suggestion.authorName === null
-                        ? t("listingYours")
-                        : firstName(suggestion.authorName)
-                    }
-                    value={listingPriceText(suggestion.shared.listing)}
-                    chevron={false}
-                    onPress={() => selectListing(suggestion)}
-                    testID="chat-mention-listing"
-                  />
-                ))}
-              </Stack>
-            ) : null}
-          </Stack>
-        ) : null}
+        {mentionPicker}
       </>
     ) : null;
 

@@ -41,6 +41,18 @@ export const chatMessagePlainText = (content: string): string => {
     : content;
 };
 
+/** A text message on one line: contacts as short npubs, tokens as amounts, a shared listing as its note or title. */
+export const textMessagePreview = (content: string, t: Translate): string => {
+  const sharedListing = parseSharedListingMessage(content);
+  if (!sharedListing) return formatInlinePreviewEntities(content);
+  return sharedListing.note
+    ? formatInlinePreviewEntities(sharedListing.note)
+    : t("chatListingMessage").replace(
+        "{title}",
+        sharedListing.shared.listing.title,
+      );
+};
+
 interface FormatChatMessagePreviewArgs {
   content: string;
   /** A deleted message previews as its placeholder, whatever `content` holds. */
@@ -58,15 +70,7 @@ export const formatChatMessagePreviewText = ({
   t,
 }: FormatChatMessagePreviewArgs): string => {
   if (deleted) return t("chatMessageDeleted");
-  const sharedListing = parseSharedListingMessage(content);
-  if (sharedListing) {
-    return sharedListing.note
-      ? formatInlinePreviewEntities(sharedListing.note)
-      : t("chatListingMessage").replace(
-          "{title}",
-          sharedListing.shared.listing.title,
-        );
-  }
+  if (parseSharedListingMessage(content)) return textMessagePreview(content, t);
   const privateImage = parsePrivateImageMessage(content);
   if (privateImage) {
     return privateImagePreviewText(t, privateImage);
@@ -108,5 +112,5 @@ export const formatChatMessagePreviewText = ({
       : t("paymentRequestDeclinedPreviewIncoming");
   }
 
-  return formatInlinePreviewEntities(content);
+  return textMessagePreview(content, t);
 };

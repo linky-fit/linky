@@ -1,3 +1,4 @@
+import { textMessagePreview } from "@linky-fit/linky-core/lib/chatMessageDisplay";
 import { privateImagePreviewText } from "@linky-fit/linky-core/lib/privateImageMessage";
 import type { GroupText } from "@linky-fit/linky-core/react/messages/useGroupConversations";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
@@ -13,7 +14,7 @@ export const groupMessageBody = (message: GroupText, t: Translate) =>
     ? t("chatMessageDeleted")
     : message.image
       ? privateImagePreviewText(t, message.image)
-      : message.text;
+      : textMessagePreview(message.text, t);
 
 /** A group message as the last line of its row in the contacts list. */
 export const groupMessagePreview = (
