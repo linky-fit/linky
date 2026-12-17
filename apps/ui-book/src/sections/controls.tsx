@@ -84,33 +84,52 @@ export const controls: Section = {
     OptionTile: () => {
       const [method, setMethod] = useState("lightning");
       return (
-        <UI.Row>
-          <UI.OptionTile
-            flex={1}
-            label="Lightning"
-            icon="Zap"
-            selected={method === "lightning"}
-            onPress={() => setMethod("lightning")}
-          />
-          <UI.OptionTile
-            flex={1}
-            label="Ecash"
-            icon="Wallet"
-            selected={method === "ecash"}
-            onPress={() => setMethod("ecash")}
-          />
-          <UI.OptionTile
-            flex={1}
-            label="Alex Rivers"
-            leading={<UI.Avatar name="Alex Rivers" size="sm" />}
-            selected={method === "contact"}
-            onPress={() => setMethod("contact")}
-          >
-            <UI.Text variant="caption" color="$colorMuted" textAlign="center">
-              Contact
-            </UI.Text>
-          </UI.OptionTile>
-        </UI.Row>
+        <UI.Stack>
+          <UI.Row>
+            <UI.OptionTile
+              flex={1}
+              label="Lightning"
+              icon="Zap"
+              selected={method === "lightning"}
+              onPress={() => setMethod("lightning")}
+            />
+            <UI.OptionTile
+              flex={1}
+              label="Ecash"
+              icon="Wallet"
+              selected={method === "ecash"}
+              onPress={() => setMethod("ecash")}
+            />
+            <UI.OptionTile
+              flex={1}
+              label="Alex Rivers"
+              leading={<UI.Avatar name="Alex Rivers" size="sm" />}
+              selected={method === "contact"}
+              onPress={() => setMethod("contact")}
+            >
+              <UI.Text variant="caption" color="$colorMuted" textAlign="center">
+                Contact
+              </UI.Text>
+            </UI.OptionTile>
+          </UI.Row>
+          <UI.Row>
+            <UI.OptionTile flex={1} size="lg" label="10 %" onPress={() => {}}>
+              <UI.Text color="$colorMuted" textAlign="center">
+                +12 CZK
+              </UI.Text>
+            </UI.OptionTile>
+            <UI.OptionTile
+              flex={1}
+              size="md"
+              label="Custom tip"
+              onPress={() => {}}
+            >
+              <UI.Text color="$colorMuted" textAlign="center">
+                Enter an amount
+              </UI.Text>
+            </UI.OptionTile>
+          </UI.Row>
+        </UI.Stack>
       );
     },
     Pressable: () => {
