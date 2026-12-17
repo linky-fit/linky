@@ -36,6 +36,13 @@ export const numberSeparators: NumberSeparators = {
 export const formatWhole = (value: number): string =>
   new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(value);
 
+/** A share as a percentage, e.g. "15 %" or "0,5 %" for 0.005. */
+export const formatPercent = (share: number): string =>
+  new Intl.NumberFormat(locale, {
+    style: "percent",
+    maximumFractionDigits: 1,
+  }).format(share);
+
 export const formatTime = (sec: number): string =>
   new Intl.DateTimeFormat(locale, {
     hour: "2-digit",

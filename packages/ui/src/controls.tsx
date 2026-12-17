@@ -8,7 +8,7 @@ import { Row, Stack, Text } from "./layout";
 import { Spinner } from "./spinner";
 import { useTourTarget } from "./tour-hooks";
 import { focusRing, toneColors, tooltipProps } from "./styles";
-import type { Tone } from "./tokens";
+import type { TextVariant, Tone } from "./tokens";
 import { border, opacity, shadow, size as sizes, space } from "./tokens";
 
 const PressableFrame = styled(View, {
@@ -393,9 +393,17 @@ export interface OptionTileProps extends Omit<
   leading?: ReactNode;
   /** Makes the tile a toggle announced as pressed or not; leave it out for an action tile. */
   selected?: boolean | undefined;
+  /** How large the label reads: `lg` for a figure the tile stands for, e.g. a tip of "10 %". */
+  size?: "sm" | "md" | "lg" | undefined;
   /** Shown below the label, e.g. a caption. */
   children?: ReactNode;
 }
+
+const optionLabelVariant = {
+  sm: "caption",
+  md: "title",
+  lg: "display",
+} as const satisfies Record<NonNullable<OptionTileProps["size"]>, TextVariant>;
 
 /** A tile with a picture above a short label, for a choice in a row or grid or for an action. */
 export function OptionTile({
@@ -403,6 +411,7 @@ export function OptionTile({
   icon,
   leading,
   selected,
+  size = "sm",
   children,
   ...props
 }: OptionTileProps) {
@@ -420,7 +429,12 @@ export function OptionTile({
       {...props}
     >
       {icon ? <Icon name={icon} size="lg" /> : leading}
-      <Text variant="caption" bold textAlign="center" numberOfLines={2}>
+      <Text
+        variant={optionLabelVariant[size]}
+        bold
+        textAlign="center"
+        numberOfLines={2}
+      >
         {label}
       </Text>
       {children}
