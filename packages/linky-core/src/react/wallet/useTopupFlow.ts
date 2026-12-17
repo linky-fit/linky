@@ -303,11 +303,18 @@ export const useTopupFlow = ({
     const mint = normalizeMintUrl(defaultMintUrl) || null;
 
     const note = topupNote.trim() || null;
+    // A failed start keeps its key, so retrying takes a changed amount or a
+    // route re-entry — never an effect-rerun loop of fresh quotes.
+    const requestKey = `${mint}|${amountSat}|${note ?? ""}`;
     if (
       activeTopup !== null &&
       activeTopup.amountSat === amountSat &&
       activeTopup.mint === mint &&
-      activeTopup.note === note
+      activeTopup.note === note &&
+      // A request still waiting for its quote is done only while that quote is asked for.
+      (activeTopup.quote !== null ||
+        mint === null ||
+        startedKeyRef.current === requestKey)
     ) {
       return;
     }
@@ -335,12 +342,19 @@ export const useTopupFlow = ({
     }
     if (!startCashuTopup) return;
 
-    // A failed start keeps its key, so retrying takes a changed amount or a
-    // route re-entry — never an effect-rerun loop of fresh quotes.
-    const requestKey = `${mint}|${amountSat}|${note ?? ""}`;
     if (startedKeyRef.current === requestKey) return;
     startedKeyRef.current = requestKey;
-    setActiveTopup(null);
+    // The cashu request needs no mint round trip, so its QR shows while the
+    // quote is created; the same request id then rides in the universal QR.
+    const pending = {
+      amountSat,
+      mint,
+      note,
+      quote: null,
+      requestId: PaymentRequestId.make(makeLocalId()),
+      mintUrls: [...new Set([mint, ...requestMintUrls])],
+    };
+    setActiveTopup(pending);
     setTopupInvoiceError(null);
     setTopupInvoiceIsBusy(true);
 
@@ -358,14 +372,7 @@ export const useTopupFlow = ({
         // A newer request supersedes this one; the quote stays watched.
         if (startedKeyRef.current !== requestKey) return;
         if (Result.isSuccess(outcome)) {
-          setActiveTopup({
-            amountSat,
-            mint,
-            note,
-            quote: outcome.success.quote,
-            requestId: PaymentRequestId.make(makeLocalId()),
-            mintUrls: [...new Set([mint, ...requestMintUrls])],
-          });
+          setActiveTopup({ ...pending, quote: outcome.success.quote });
         } else {
           setTopupInvoiceError(
             `${tRef.current("topupInvoiceFailed")}: ${describeTopupError(outcome.failure)}`,
@@ -507,7 +514,7 @@ export const useTopupInvoice = () => {
     setTopupNote,
     topupAmount,
     topupNote,
-    cashuOnly: activeTopup?.quote === null,
+    cashuOnly: activeTopup?.mint === null,
     topupInvoice: activeTopup?.quote?.invoice ?? null,
     topupInvoiceCashuRequest,
     topupInvoiceError,
