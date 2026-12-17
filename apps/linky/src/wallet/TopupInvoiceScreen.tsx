@@ -1,56 +1,54 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
+import { useAnimatedQrFrame } from "@linky-fit/linky-core/react/useAnimatedQrFrame";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useTopupInvoice } from "@linky-fit/linky-core/react/wallet/useTopupFlow";
 import { defaultMintAtom } from "@linky-fit/linky-core/state/wallet/defaultMint";
 import { receiveMethodAtom } from "@linky-fit/linky-core/state/wallet/prefs";
 import { optimizeCaseInsensitiveQrPayload } from "@linky-fit/linky-core/utils/qrPayload";
-import type { ReceiveMethod } from "@linky-fit/linky-core/utils/receiveMethod";
+import {
+  receiveQrModes,
+  type ReceiveQrMode,
+} from "@linky-fit/linky-core/utils/receiveMethod";
 import {
   Button,
   LoadingState,
   Notice,
   QRCode,
+  Row,
+  Spinner,
   Stack,
+  Text,
   useTourTarget,
 } from "@linky-fit/ui";
 import { Redirect, useIsFocused } from "expo-router";
+import { useState } from "react";
 
 import { useNavigate } from "../navigation/navigate";
 import { useCopyText } from "../contacts/clipboard";
 import { AppScreen } from "../navigation/AppScreen";
 import { routePath } from "../navigation/routes";
 import { DisplayAmount } from "./DisplayAmount";
+import { MintIcon } from "./mints/MintParts";
 import { topupInvoiceRequestAtom } from "./topupInvoiceRequest";
 
-/** What the QR shows and what copying takes for the user's receive method. */
-const invoicePayloads = ({
+/** The payload each QR mode shows, without the modes this request cannot fill. */
+const qrPayloads = ({
   cashuRequest,
   invoice,
   qrPayload,
-  receiveMethod,
 }: {
   readonly cashuRequest: string | null;
   readonly invoice: string | null;
   readonly qrPayload: string | null;
-  readonly receiveMethod: ReceiveMethod;
-}) => {
+}): Partial<Record<ReceiveQrMode, string>> => {
   const universal = (qrPayload ?? invoice ?? "").trim() || null;
   const cashu = (cashuRequest ?? "").trim() || null;
   const lightning = (invoice ?? "").trim() || null;
-  const preferred =
-    receiveMethod === "cashu"
-      ? cashu
-      : receiveMethod === "lightning"
-        ? lightning
-        : universal;
-  const selected = preferred ?? universal;
   return {
-    qrValue:
-      selected !== null && selected === lightning
-        ? optimizeCaseInsensitiveQrPayload(selected)
-        : selected,
-    // Paste fields rarely parse the universal BIP-321 URI, so it copies as the bare invoice.
-    copyValue: selected === universal ? (lightning ?? universal) : selected,
+    // A request without a Lightning leg has nothing to add to its Cashu one.
+    ...(universal !== null && universal !== cashu ? { universal } : {}),
+    ...(cashu !== null ? { cashu, "animated-cashu": cashu } : {}),
+    ...(lightning !== null ? { lightning } : {}),
   };
 };
 
@@ -69,6 +67,26 @@ export function TopupInvoiceScreen() {
   const requestedSat = useAtomValue(topupInvoiceRequestAtom);
   const { push } = useNavigate();
   const focused = useIsFocused();
+  const [chosenMode, setChosenMode] = useState<ReceiveQrMode | null>(null);
+  const payloads = qrPayloads({
+    cashuRequest: topup.topupInvoiceCashuRequest,
+    invoice: topup.topupInvoice,
+    qrPayload: topup.topupInvoiceQrPayload,
+  });
+  const modes = receiveQrModes(receiveMethod).filter(
+    (mode) => payloads[mode] !== undefined,
+  );
+  // Until the Lightning invoice arrives, the instant Cashu request stands in for the user's mode.
+  const mode =
+    chosenMode !== null && modes.includes(chosenMode)
+      ? chosenMode
+      : modes.includes(receiveMethod) || payloads.cashu === undefined
+        ? modes[0]
+        : "cashu";
+  const payload = mode === undefined ? null : (payloads[mode] ?? null);
+  const animatedFrame = useAnimatedQrFrame(
+    mode === "animated-cashu" ? payload : null,
+  );
   const title = t(
     defaultMintUrl && !topup.cashuOnly
       ? "topupInvoiceTitle"
@@ -83,47 +101,81 @@ export function TopupInvoiceScreen() {
     .trim()
     .replace(/^https?:\/\//, "")
     .replace(/\/+$/, "");
-  const { qrValue, copyValue } = invoicePayloads({
-    cashuRequest: topup.topupInvoiceCashuRequest,
-    invoice: topup.topupInvoice,
-    qrPayload: topup.topupInvoiceQrPayload,
-    receiveMethod,
-  });
+  const qrValue =
+    mode === "animated-cashu"
+      ? animatedFrame
+      : mode === "lightning" && payload !== null
+        ? optimizeCaseInsensitiveQrPayload(payload)
+        : payload;
+  // Paste fields rarely parse the universal BIP-321 URI, so it copies as the bare invoice.
+  const copyValue =
+    mode === "universal" ? (payloads.lightning ?? payload) : payload;
   const copy = () => {
     if (copyValue) void copyText(copyValue);
   };
+  const nextMode =
+    mode === undefined
+      ? undefined
+      : modes[(modes.indexOf(mode) + 1) % modes.length];
   return (
     <AppScreen route={{ kind: "topupInvoice" }} title={title}>
       <Stack gap="$lg">
-        <DisplayAmount
-          amount={requestedSat}
-          accessibilityLabel={title}
-          caption={
-            mintDisplay
-              ? `${t("transactionDetailMint")}: ${mintDisplay}`
-              : t("topupQrModeCashu")
-          }
-        />
-        {topup.topupInvoiceIsBusy ? (
-          <LoadingState label={t("topupFetchingInvoice")} />
-        ) : qrValue ? (
-          <Stack gap="$lg">
+        <Stack gap="$xs" alignItems="center">
+          <DisplayAmount amount={requestedSat} accessibilityLabel={title} />
+          {mintDisplay ? (
+            <Row gap="$xs" alignItems="center" maxWidth="100%">
+              <MintIcon mint={mint} size="xs" />
+              <Text
+                variant="caption"
+                color="$colorMuted"
+                numberOfLines={1}
+                flexShrink={1}
+              >
+                {mintDisplay}
+              </Text>
+            </Row>
+          ) : (
+            <Text variant="caption" color="$colorMuted">
+              {t("topupQrModeCashu")}
+            </Text>
+          )}
+        </Stack>
+        {payload !== null && mode !== undefined ? (
+          <Stack gap="$md" alignItems="center">
             <Stack ref={qrTarget}>
-              <QRCode
-                testID="topup-invoice-qr"
-                value={qrValue}
-                accessibilityLabel={t("copy")}
-                onPress={copy}
-              />
+              {qrValue === null ? (
+                <Stack
+                  alignItems="center"
+                  justifyContent="center"
+                  minHeight="$device"
+                >
+                  <Spinner size="lg" />
+                </Stack>
+              ) : (
+                <QRCode
+                  testID="topup-invoice-qr"
+                  size="lg"
+                  value={qrValue}
+                  accessibilityLabel={t("copy")}
+                  tooltip={t("copy")}
+                  onPress={copy}
+                />
+              )}
             </Stack>
-            <Button
-              variant="secondary"
-              icon="Copy"
-              testID="topup-invoice-copy"
-              onPress={copy}
-            >
-              {t("copy")}
-            </Button>
+            {modes.length > 1 && nextMode !== undefined ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                icon="Repeat"
+                testID="topup-qr-mode"
+                onPress={() => setChosenMode(nextMode)}
+              >
+                {t("topupQrOther")}
+              </Button>
+            ) : null}
+            {topup.topupInvoiceError ? (
+              <Notice tone="danger" title={topup.topupInvoiceError} />
+            ) : null}
             {!defaultMintUrl && (
               <Button
                 variant="ghost"
@@ -135,6 +187,8 @@ export function TopupInvoiceScreen() {
               </Button>
             )}
           </Stack>
+        ) : topup.topupInvoiceIsBusy ? (
+          <LoadingState label={t("topupFetchingInvoice")} />
         ) : topup.topupInvoiceError ? (
           <Notice tone="danger" title={topup.topupInvoiceError} />
         ) : (

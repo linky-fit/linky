@@ -126,6 +126,8 @@ export const size = {
   device: 300,
   brandHero: 220,
   qr: 240,
+  // A QR a customer scans off the merchant's screen, as large as a narrow phone allows.
+  qrLg: 280,
   // The desktop list column beside an open detail pane.
   sidebar: 360,
   // A single column of controls on wide screens, e.g. an amount keypad.

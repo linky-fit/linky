@@ -254,7 +254,7 @@ const copyReceiveRequest = async (page: Page) => {
     });
   });
   await visible(page, "topup-show-invoice").click();
-  await shown(page.getByTestId("topup-invoice-copy")).click();
+  await shown(page.getByTestId("topup-invoice-qr")).click();
   const copied = await page.evaluate(() =>
     sessionStorage.getItem("test.nut18.clipboard"),
   );

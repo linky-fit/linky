@@ -1,3 +1,8 @@
+import { useAnimatedQrFrame } from "@linky-fit/linky-core/react/useAnimatedQrFrame";
+import {
+  receiveQrModes,
+  type ReceiveQrMode,
+} from "@linky-fit/linky-core/utils/receiveMethod";
 import {
   Amount,
   Button,
@@ -141,13 +146,18 @@ function OpenPayment({
   };
   return (
     <Page testID="payment-screen">
+      <Amount
+        value={formatCzkValue(payment.amountCzk)}
+        unit={copy.czk}
+        size="md"
+      />
       <SegmentedControl
         accessibilityLabel={copy.payment.method}
         value={leg}
         onValueChange={setLeg}
         options={[
-          { value: "bank", label: copy.payment.bank },
-          { value: "bitcoin", label: copy.payment.bitcoin },
+          { value: "bank", label: copy.payment.bank, icon: "Landmark" },
+          { value: "bitcoin", label: copy.payment.bitcoin, icon: "Bitcoin" },
         ]}
       />
       {leg === "bank" ? (
@@ -185,11 +195,11 @@ function BankLeg({
   readonly payment: Payment;
   readonly shop: ShopProfile;
 }) {
+  const { copied, copy: copyPayload } = useCopied();
   const amount = formatCzkValue(payment.amountCzk);
   if (shop.iban === null) {
     return (
       <Stack gap="$lg">
-        <Amount value={amount} unit={copy.czk} size="md" />
         <Notice
           tone="accent"
           icon="Landmark"
@@ -203,21 +213,24 @@ function BankLeg({
       </Stack>
     );
   }
+  const spd = buildSpd({
+    iban: shop.iban,
+    amount: payment.amountCzk,
+    variableSymbol: payment.vs,
+    ...(shop.name === null ? {} : { recipientName: shop.name }),
+  });
   return (
     <>
-      <Stack alignItems="center" gap="$lg">
+      <Stack alignItems="center" gap="$md">
         <QRCode
           testID="payment-bank-qr"
           badge="Landmark"
+          size="lg"
           accessibilityLabel={copy.payment.bankQr(copy.czkAmount(amount))}
-          value={buildSpd({
-            iban: shop.iban,
-            amount: payment.amountCzk,
-            variableSymbol: payment.vs,
-            ...(shop.name === null ? {} : { recipientName: shop.name }),
-          })}
+          value={spd}
+          onPress={() => copyPayload(spd)}
         />
-        <Amount value={amount} unit={copy.czk} size="md" />
+        {copied ? <Copied /> : null}
         <BankStatus payment={payment} iban={shop.iban} />
       </Stack>
       <Card>
@@ -335,15 +348,15 @@ const useBitcoinRequest = (payment: Payment) => {
 
 function BitcoinLeg({ payment }: { readonly payment: Payment }) {
   const { failure, retry } = useBitcoinRequest(payment);
-  const mode = useBitcoinQrMode() ?? "universal";
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), COPIED_MS);
-    return () => clearTimeout(timer);
-  }, [copied]);
-  const amount = formatCzkValue(payment.amountCzk);
+  const modes = receiveQrModes(useBitcoinQrMode() ?? "universal");
+  const [chosen, setChosen] = useState<ReceiveQrMode | null>(null);
+  const mode = chosen ?? modes[0] ?? "universal";
+  const { copied, copy: copyPayload } = useCopied();
   const leg = payment.bitcoin;
+  const animatedFrame = useAnimatedQrFrame(
+    mode === "animated-cashu" ? (leg?.paymentRequest ?? null) : null,
+  );
+  const amount = formatCzkValue(payment.amountCzk);
 
   if (failure?.reason === "below-minimum") {
     return (
@@ -383,48 +396,81 @@ function BitcoinLeg({ payment }: { readonly payment: Payment }) {
   const payload =
     mode === "lightning"
       ? invoice
-      : mode === "cashu"
-        ? leg.paymentRequest
-        : buildBitcoinPaymentUri(invoice, leg.paymentRequest);
-  const copyLink = async () => {
-    if (await copyText(payload)) setCopied(true);
-  };
+      : mode === "universal"
+        ? buildBitcoinPaymentUri(invoice, leg.paymentRequest)
+        : leg.paymentRequest;
+  const qrValue =
+    mode === "animated-cashu"
+      ? animatedFrame
+      : // An uppercase invoice fits QR's alphanumeric mode, a coarser code for weak cameras.
+        mode === "lightning"
+        ? payload.toUpperCase()
+        : payload;
+  const next = modes[(modes.indexOf(mode) + 1) % modes.length] ?? mode;
   return (
-    <>
-      <QRCode
-        testID="payment-bitcoin-qr"
-        accessibilityLabel={copy.payment.bitcoinQr(copy.czkAmount(amount))}
-        // An uppercase invoice fits QR's alphanumeric mode, a coarser code for weak cameras.
-        value={mode === "lightning" ? payload.toUpperCase() : payload}
-      />
-      <Stack alignItems="center" gap="$md">
-        <Amount value={amount} unit={copy.czk} size="md" />
-        <Row justifyContent="center" flexWrap="wrap" gap="$sm">
-          {copied ? (
-            <Pill
-              label={copy.payment.copied}
-              leading={<Icon name="Check" size="sm" color="$accentText" />}
-            />
-          ) : (
-            <Pill
-              testID="payment-waiting"
-              tone="warning"
-              label={copy.payment.waiting}
-              leading={<Spinner color="$warningText" />}
-            />
-          )}
-          <Button
-            testID="payment-copy"
-            size="sm"
-            variant="ghost"
-            icon="Copy"
-            onPress={() => void copyLink()}
-          >
-            {copy.payment.copyLink}
-          </Button>
+    <Stack alignItems="center" gap="$md">
+      {qrValue === null ? (
+        <Stack alignItems="center" justifyContent="center" minHeight="$device">
+          <Spinner size="lg" />
+        </Stack>
+      ) : (
+        <QRCode
+          testID="payment-bitcoin-qr"
+          size="lg"
+          accessibilityLabel={copy.payment.bitcoinQr(copy.czkAmount(amount))}
+          value={qrValue}
+          onPress={() => copyPayload(payload)}
+        />
+      )}
+      {copied ? (
+        <Copied />
+      ) : (
+        <Row gap="$xs" alignItems="center" testID="payment-waiting">
+          <Spinner color="$colorMuted" />
+          <Text variant="caption" color="$colorMuted">
+            {copy.payment.waiting}
+          </Text>
         </Row>
-      </Stack>
-    </>
+      )}
+      <Button
+        testID="payment-qr-mode"
+        size="sm"
+        variant="ghost"
+        icon="Repeat"
+        onPress={() => setChosen(next)}
+      >
+        {copy.payment.otherQr}
+      </Button>
+    </Stack>
+  );
+}
+
+/** Copies a QR's payload and reports it for a moment. */
+const useCopied = () => {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return {
+    copied,
+    copy: (text: string) => {
+      void copyText(text).then((done) => {
+        if (done) setCopied(true);
+      });
+    },
+  };
+};
+
+function Copied() {
+  return (
+    <Row gap="$xs" alignItems="center" testID="payment-copied">
+      <Icon name="Check" size="sm" color="$colorMuted" />
+      <Text variant="caption" color="$colorMuted">
+        {copy.payment.copied}
+      </Text>
+    </Row>
   );
 }
 

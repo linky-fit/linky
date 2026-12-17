@@ -72,6 +72,8 @@ export interface Payments {
   readonly requestBitcoin: (
     paymentId: string,
   ) => Promise<BitcoinRequestFailure | null>;
+  /** Loads the bitcoin rate and the mint, so the next Bitcoin QR waits only for its quote. */
+  readonly warmUpBitcoin: () => Promise<void>;
   /** The merchant saw the bank transfer arrive; `false` when the payment can no longer be paid. */
   readonly markPaid: (paymentId: string) => Promise<boolean>;
   /** A cancelled Bitcoin request can still be paid by a late customer. */
@@ -298,6 +300,7 @@ export const createAppServices = ({
     payments: {
       create: ledger.createPayment,
       requestBitcoin: bitcoinPayments.request,
+      warmUpBitcoin: bitcoinPayments.warmUp,
       markPaid: (id) =>
         settle(id, (payment) => ledger.completePayment(payment, "bank")),
       cancel: (id) => settle(id, ledger.cancelPayment),

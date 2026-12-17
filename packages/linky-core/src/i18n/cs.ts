@@ -1096,6 +1096,7 @@ export const cs = {
   topupQrModeCashu: "Cashu",
   topupQrModeUniversal: "Univerzální",
   topupQrModeLightning: "Lightning",
+  topupQrOther: "Jiné QR",
   manualPayTitle: "Odeslat",
   manualPayOpen: "Zadat příjemce ručně",
   manualPayLabel: "Příjemce",

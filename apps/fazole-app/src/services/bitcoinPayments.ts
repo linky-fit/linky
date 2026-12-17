@@ -49,6 +49,8 @@ export interface BitcoinPayments {
   readonly request: (
     paymentId: string,
   ) => Promise<BitcoinRequestFailure | null>;
+  /** Loads the rate and the mint ahead of a payment, so its request waits only for the quote. */
+  readonly warmUp: () => Promise<void>;
   /** Watches every pending quote, also after a reload; call when the store is hydrated. */
   readonly resume: () => Promise<void>;
   /** Stops watching quotes; the persisted quotes resume on the next start. */
@@ -333,6 +335,11 @@ export const createBitcoinPayments = ({
       );
       requests.set(paymentId, request);
       return request;
+    },
+    warmUp: async () => {
+      const mint = parseMintUrl(await mintUrl());
+      // Both cache what they load: the rate for ten minutes, the mint for the runtime.
+      await Promise.all([czkPerBtc(), mint && wallet.inputFeePpk(mint)]);
     },
     resume,
     stop: async () => {

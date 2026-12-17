@@ -158,6 +158,8 @@ export interface QRCodeProps {
   badge?: IconName | undefined;
   /** A browser tooltip on the web; ignored on native. */
   tooltip?: string | undefined;
+  /** `lg` for a code someone else scans off this screen. */
+  size?: "md" | "lg" | undefined;
 }
 
 /** A QR code on a white tile, scannable in both themes. */
@@ -168,6 +170,7 @@ export function QRCode({
   testID,
   badge,
   tooltip,
+  size = "md",
 }: QRCodeProps) {
   const theme = useTheme();
   const Frame = onPress ? Pressable : View;
@@ -186,7 +189,7 @@ export function QRCode({
     >
       <QRCodeSvg
         value={value}
-        size={sizes.qr}
+        size={size === "lg" ? sizes.qrLg : sizes.qr}
         color={getVariableValue(theme.qrForeground)}
         backgroundColor={getVariableValue(theme.qrBackground)}
         // The badge hides the centre modules; the highest level restores them.

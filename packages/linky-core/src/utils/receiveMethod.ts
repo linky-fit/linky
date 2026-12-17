@@ -27,3 +27,21 @@ export const RECEIVE_METHOD_HINT_KEYS: Record<ReceiveMethod, I18nKey> = {
   universal: "receiveMethodUniversalHint",
   lightning: "receiveMethodLightningHint",
 };
+
+/** What a receive QR shows: a receive method, or the Cashu request as a NUT-16 animation. */
+export type ReceiveQrMode = ReceiveMethod | "animated-cashu";
+
+const RECEIVE_QR_CYCLE: readonly ReceiveQrMode[] = [
+  "universal",
+  "cashu",
+  "lightning",
+  "animated-cashu",
+];
+
+/** The QR modes in the order a tap cycles them, starting at the user's receive method. */
+export const receiveQrModes = (
+  start: ReceiveMethod,
+): readonly ReceiveQrMode[] => {
+  const at = RECEIVE_QR_CYCLE.indexOf(start);
+  return [...RECEIVE_QR_CYCLE.slice(at), ...RECEIVE_QR_CYCLE.slice(0, at)];
+};

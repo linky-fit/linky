@@ -287,6 +287,40 @@ describe("useTopupFlow", () => {
     await harness.unmount();
   });
 
+  it("shows the cashu request before the quote and keeps its id once the invoice arrives", async () => {
+    let answer: (
+      result: Awaited<ReturnType<StartCashuTopup>>,
+    ) => void = () => {};
+    const harness = await setup({
+      startCashuTopup: vi.fn<StartCashuTopup>(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      ),
+      topupRecipientNprofile: RECIPIENT_NPROFILE,
+    });
+    await act(async () => {
+      harness.flow().setTopupAmount("21");
+    });
+    await waitFor(() => {
+      expect(harness.flow().topupInvoiceCashuRequest).not.toBeNull();
+    });
+    const early = harness.flow().topupInvoiceCashuRequest;
+    expect(harness.flow().topupInvoice).toBeNull();
+    expect(harness.flow().cashuOnly).toBe(false);
+
+    await act(async () => {
+      answer(Result.succeed(deferredHandle(topupQuote()).handle));
+    });
+    await waitFor(() => {
+      expect(harness.flow().topupInvoice).toBe(INVOICE);
+    });
+    expect(harness.flow().topupInvoiceCashuRequest).toBe(early);
+    expect(harness.flow().topupInvoiceQrPayload).toContain(early);
+    await harness.unmount();
+  });
+
   it("leaves a resumed quote the npub.cash sweep began adopting to the sweep's receipt", async () => {
     const quote = topupQuote("quote-adopting");
     const adoptingQuotes = makeNpubCashAdoptingQuotes(
