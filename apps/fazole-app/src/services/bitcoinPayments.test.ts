@@ -198,6 +198,22 @@ describe("BitcoinPayments.request", () => {
   });
 });
 
+describe("BitcoinPayments.warmUp", () => {
+  it("loads the rate and the mint a payment's request needs", async () => {
+    const { ledger, wallet } = setup();
+    const czkPerBtc = vi.fn(async () => 2_500_000);
+    const inputFeePpk = vi.fn(async () => 0);
+    const { payments } = paymentsOf(
+      ledger,
+      { ...wallet, inputFeePpk },
+      czkPerBtc,
+    );
+    await payments.warmUp();
+    expect(czkPerBtc).toHaveBeenCalledOnce();
+    expect(inputFeePpk).toHaveBeenCalledWith(mint);
+  });
+});
+
 describe("tokens sent to the account", () => {
   const withHandler = async (
     answer: Parameters<typeof scriptedReceive>[1],

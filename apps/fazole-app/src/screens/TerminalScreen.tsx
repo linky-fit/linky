@@ -41,6 +41,11 @@ export function TerminalScreen() {
   const [tipping, setTipping] = useState(false);
   const [requesting, setRequesting] = useState(false);
   const [failed, setFailed] = useState(false);
+  const typing = input !== "";
+  // On opening and on the first digit, so a rate gone stale while the terminal sat idle is refreshed.
+  useEffect(() => {
+    void payments.warmUpBitcoin();
+  }, [payments, typing]);
 
   const request = async (tip: TipChoice) => {
     setRequesting(true);
