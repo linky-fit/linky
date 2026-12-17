@@ -81,9 +81,7 @@ const WithdrawalDetails = Schema.Struct({
   quoteId: Schema.optionalKey(Schema.String),
   invoice: Schema.optionalKey(Schema.String),
   operationId: Schema.optionalKey(Schema.String),
-  pledge: Schema.optionalKey(
-    Schema.Struct({ czk: CzkAmount, sources: Schema.Array(Schema.String) }),
-  ),
+  requestId: Schema.optionalKey(Schema.String),
 });
 
 const Details = Schema.fromJsonString(
@@ -214,7 +212,7 @@ export const toFazoleRecords = (
             invoice: value.invoice ?? null,
             operationId: value.operationId ?? null,
             error: row.error,
-            pledge: value.pledge ?? null,
+            requestId: value.requestId ?? null,
           });
         }
         break;
@@ -315,7 +313,9 @@ const withdrawalColumns = (withdrawal: Withdrawal) => ({
     ...(withdrawal.operationId === null
       ? {}
       : { operationId: withdrawal.operationId }),
-    ...(withdrawal.pledge === null ? {} : { pledge: withdrawal.pledge }),
+    ...(withdrawal.requestId === null
+      ? {}
+      : { requestId: withdrawal.requestId }),
   }),
 });
 

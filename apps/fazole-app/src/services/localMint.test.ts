@@ -7,6 +7,8 @@
 import {
   Amount,
   Bolt11Invoice,
+  decodePaymentRequestPayload,
+  encodeNostrPaymentRequest,
   encodePaymentRequestPayload,
   MintUrl,
   PaymentRequestId,
@@ -18,6 +20,8 @@ import {
 import {
   ChatMessageReceived,
   ClientId,
+  encodeNprofile,
+  RelayUrl,
   EnqueueReceipt,
   OutboxJobId,
   OutboxRef,
@@ -57,6 +61,21 @@ const succeed = <A, E>(outcome: Result.Result<A, E>): A => {
   return outcome.success;
 };
 
+/** Tops the wallet up over Lightning; the FakeWallet settles the invoice by itself. */
+const fund = async (wallet: Wallet, sats: number) =>
+  succeed(
+    await wallet.run(
+      Effect.scoped(
+        Effect.flatMap(
+          Effect.flatMap(Topup, (topup) =>
+            topup.start(new TopupDraft({ mint, amount: Amount.make(sats) })),
+          ),
+          (handle) => handle.result,
+        ),
+      ),
+    ),
+  );
+
 /** A customer's wallet at the local mint, funded over Lightning. */
 const customerWallet = async (sats: number) => {
   const { wallet } = setup();
@@ -71,18 +90,7 @@ const customerWallet = async (sats: number) => {
         ),
       ),
     );
-  succeed(
-    await wallet.run(
-      Effect.scoped(
-        Effect.flatMap(
-          Effect.flatMap(Topup, (topup) =>
-            topup.start(new TopupDraft({ mint, amount: Amount.make(sats) })),
-          ),
-          (handle) => handle.result,
-        ),
-      ),
-    ),
-  );
+  await fund(wallet, sats);
   /** The NUT-18 payload paying the request `requestId`. */
   const payload = async (requestId: string, amount: number) => {
     const receipt = succeed(
@@ -246,6 +254,66 @@ describe.runIf(mintAnswers)("the terminal at the local mint", () => {
         0,
       );
       await payments.stop();
+    },
+  );
+
+  it(
+    "pays support's payment request with a payload naming its id",
+    { timeout: 60_000 },
+    async () => {
+      const { ledger, wallet } = setup();
+      await fund(wallet, 500);
+      const support = makeIdentity().pubkey;
+      const nprofile = encodeNprofile(support, [
+        RelayUrl.make("ws://localhost:7777"),
+      ]);
+      const sent: { to: string; payload: string; nprofile: string }[] = [];
+      const withdrawals = createWithdrawals({
+        ledger,
+        wallet,
+        nostr: fakeNostr({
+          sendPaymentPayload: async (to, payload, target, ref) => {
+            sent.push({ to, payload, nprofile: target });
+            return new EnqueueReceipt({
+              jobId: OutboxJobId.make(ref),
+              ref: OutboxRef.make(ref),
+              rumorId: RumorId.make("ef".repeat(32)),
+              clientId: ClientId.make(ref),
+              sentAt: UnixSeconds.make(1_700_000_000),
+            });
+          },
+        }).nostr,
+      });
+      const request = encodeNostrPaymentRequest({
+        amount: 100,
+        mintUrls: [mint],
+        recipientNprofile: nprofile,
+        requestId: PaymentRequestId.make("support-1"),
+      });
+
+      // Only the request's own payee can be paid through it.
+      expect(
+        Result.isFailure(
+          await withdrawals.quoteRequest(request, makeIdentity().pubkey),
+        ),
+      ).toBe(true);
+
+      const quote = succeed(await withdrawals.quoteRequest(request, support));
+      expect(quote.amountSats).toBe(100);
+      expect(succeed(await withdrawals.execute(quote)).status).toBe("pending");
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ to: support, nprofile });
+      const payload = decodePaymentRequestPayload(sent[0]?.payload ?? "");
+      expect(payload?.requestId).toBe("support-1");
+      expect(payload?.amount).toBeGreaterThanOrEqual(100);
+      expect((await ledger.records()).withdrawals).toMatchObject([
+        { requestId: "support-1", status: "pending", amountSats: 100 },
+      ]);
+
+      // A request already being paid is not paid twice.
+      expect(await withdrawals.execute(quote)).toEqual(
+        Result.fail("request-unpayable"),
+      );
     },
   );
 });

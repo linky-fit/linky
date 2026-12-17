@@ -1,20 +1,32 @@
 import {
+  parseCashuPaymentRequestMessage,
+  type CashuPaymentRequestMessageInfo,
+} from "@linky-fit/linky-core/lib/paymentRequestMessage";
+import {
   Amount,
+  Autoswap,
+  AutoswapDraft,
   Bolt11Invoice,
   fetchLnurlInvoiceForTarget,
   Melt,
   MeltDraft,
+  MintUrl,
   Send,
   SendDraft,
   type MeltCost,
   type MeltError,
   type MeltReceipt,
-  type MintUrl,
   type SendError,
 } from "@linky-fit/linkshu";
-import { decodeNpub, type Pubkey } from "@linky-fit/linkstr";
-import { Effect, Result } from "effect";
-import type { PledgeRepayment, Withdrawal, WithdrawTarget } from "../domain";
+import { encodePaymentRequestPayload } from "@linky-fit/linkshu/payment-request";
+import { decodeNpub, encodeNpub, type Pubkey } from "@linky-fit/linkstr";
+import { Effect, Result, Schema } from "effect";
+import {
+  planRequestPayment,
+  requestFeeAllowance,
+  type Withdrawal,
+  type WithdrawTarget,
+} from "../domain";
 import type { Ledger } from "../storage/ledger";
 import { nowSeconds } from "../utils/time";
 import type { Nostr } from "./nostr";
@@ -29,7 +41,9 @@ export type WithdrawFailure =
   /** Fees would take the whole amount. */
   | "amount-too-small"
   | "mint-unreachable"
-  | "payment-failed";
+  | "payment-failed"
+  /** The payment request cannot be paid from here, or was paid already. */
+  | "request-unpayable";
 
 /**
  * A priced withdrawal, shown for confirmation before it runs: what reaches
@@ -53,8 +67,39 @@ export interface WithdrawalQuote {
         readonly invoice: Bolt11Invoice;
         readonly cost: MeltCost;
       }
-    | { readonly kind: "send"; readonly to: Pubkey };
+    | { readonly kind: "send"; readonly to: Pubkey }
+    | {
+        readonly kind: "request";
+        readonly to: Pubkey;
+        readonly request: PayableRequest;
+        /** The sats sent: the request's amount and the fee owed for paying from outside its mints. */
+        readonly sendSats: number;
+        /** Moves the sats over Lightning into a mint the request accepts first. */
+        readonly move: {
+          readonly sourceMint: MintUrl;
+          readonly moveSats: number;
+        } | null;
+      };
 }
+
+/** A payment request Fazole pays: a fixed amount with an id, delivered to its nprofile over Nostr. */
+type PayableRequest = CashuPaymentRequestMessageInfo & {
+  readonly amount: number;
+  readonly requestId: NonNullable<CashuPaymentRequestMessageInfo["requestId"]>;
+  readonly transportNprofile: string;
+};
+
+const payableRequest = (text: string, payee: Pubkey): PayableRequest | null => {
+  const request = parseCashuPaymentRequestMessage(text);
+  const { amount, requestId, transportNprofile } = request ?? {};
+  return request !== null &&
+    amount != null &&
+    requestId != null &&
+    transportNprofile != null &&
+    request.transportPubkeyHex === payee
+    ? { ...request, amount, requestId, transportNprofile }
+    : null;
+};
 
 /** Where an executed withdrawal stands: paid, or still with the mint or the outbox. */
 export interface WithdrawalOutcome {
@@ -71,13 +116,17 @@ export interface Withdrawals {
     target: WithdrawTarget,
     options?: { readonly amountSats?: number | undefined },
   ) => Promise<Result.Result<WithdrawalQuote, WithdrawFailure>>;
+  /**
+   * Prices paying a NUT-18 request `payee` sent and asks to be paid back
+   * over Nostr, from a held mint it accepts or over Lightning into one.
+   */
+  readonly quoteRequest: (
+    text: string,
+    payee: Pubkey,
+  ) => Promise<Result.Result<WithdrawalQuote, WithdrawFailure>>;
   /** Runs a confirmed quote and records it as an `out` transaction with its fee. */
   readonly execute: (
     quote: WithdrawalQuote,
-    options?: {
-      /** Marks the withdrawal as repaying a pledge. */
-      readonly pledge?: PledgeRepayment | undefined;
-    },
   ) => Promise<Result.Result<WithdrawalOutcome, WithdrawFailure>>;
   /** Settles withdrawals a reload interrupted; call when the store is hydrated. */
   readonly resume: () => Promise<void>;
@@ -254,7 +303,6 @@ export const createWithdrawals = ({
   const executeMelt = async (
     quote: WithdrawalQuote,
     plan: Extract<WithdrawalQuote["plan"], { kind: "melt" }>,
-    pledge: PledgeRepayment | undefined,
   ) => {
     const { cost, invoice } = plan;
     const withdrawal = await ledger.createWithdrawal({
@@ -268,7 +316,6 @@ export const createWithdrawals = ({
       mintUrl: cost.quote.mint,
       quoteId: cost.quote.quoteId,
       invoice,
-      pledge,
     });
     const paid = await wallet.run(
       Effect.flatMap(Melt, (melt) =>
@@ -314,11 +361,7 @@ export const createWithdrawals = ({
     return sent;
   };
 
-  const executeSend = (
-    quote: WithdrawalQuote,
-    to: Pubkey,
-    pledge: PledgeRepayment | undefined,
-  ) =>
+  const executeSend = (quote: WithdrawalQuote, to: Pubkey) =>
     serially(
       async (): Promise<Result.Result<WithdrawalOutcome, WithdrawFailure>> => {
         // Stored first, so a reload at any later step leaves a row `resume` settles.
@@ -328,7 +371,6 @@ export const createWithdrawals = ({
           amountSats: quote.amountSats,
           feeSats: null,
           mintUrl: quote.mint,
-          pledge,
         });
         const sent = await sendSized(quote);
         if (Result.isFailure(sent)) {
@@ -350,6 +392,199 @@ export const createWithdrawals = ({
           console.warn("[fazole] Linky withdrawal not queued", error);
           // Still pending if the token stays out; the next start queues it.
           if (await wallet.returnSend(operationId)) {
+            await ledger.finishWithdrawal(withdrawal.id, {
+              status: "failed",
+              error: "NotQueued",
+            });
+          }
+          return Result.fail("payment-failed");
+        }
+        return Result.succeed({ status: "pending", withdrawal });
+      },
+    ).then((outcome) => outcome ?? Result.fail("payment-failed"));
+
+  const quoteRequest = async (
+    request: PayableRequest,
+    payee: Pubkey,
+  ): Promise<Result.Result<WithdrawalQuote, WithdrawFailure>> => {
+    const { perMint } = await wallet.balances();
+    const held = await Promise.all(
+      perMint
+        .filter((entry) => entry.amount > 0)
+        .map(async (entry) => ({
+          mint: entry.mint,
+          sats: entry.amount,
+          inputFeePpk: await wallet.inputFeePpk(entry.mint),
+        })),
+    );
+    const plan = planRequestPayment({
+      amount: request.amount,
+      acceptedMints: request.mintUrls,
+      mintsAdvisory: request.mintsAdvisory,
+      outsideMintFee: request.outsideMintFee,
+      held,
+      targetMint:
+        request.mintUrls
+          .map((mint) => mint.trim().replace(/\/+$/, ""))
+          .find(Schema.is(MintUrl)) ?? null,
+    });
+    const target: WithdrawTarget = {
+      kind: "cashu_chat",
+      pubkey: payee,
+      npub: encodeNpub(payee),
+    };
+    const quoted = (
+      mint: MintUrl,
+      totalSats: number,
+      sendSats: number,
+      move: Extract<WithdrawalQuote["plan"], { kind: "request" }>["move"],
+    ): Result.Result<WithdrawalQuote, WithdrawFailure> =>
+      Result.succeed({
+        target,
+        mint,
+        amountSats: request.amount,
+        feeSats: totalSats - request.amount,
+        totalSats,
+        wholeBalance: false,
+        plan: { kind: "request", to: payee, request, sendSats, move },
+      });
+    switch (plan.kind) {
+      case "insufficient":
+        return Result.fail("insufficient-funds");
+      case "direct":
+        return quoted(
+          plan.mint,
+          request.amount + plan.feeSats,
+          request.amount + plan.methodFee,
+          null,
+        );
+      case "lightning": {
+        const moveSats =
+          request.amount +
+          requestFeeAllowance(
+            await wallet.inputFeePpk(plan.targetMint),
+            request.amount,
+          );
+        for (const source of plan.sources) {
+          const estimate = await wallet.run(
+            Effect.flatMap(Autoswap, (autoswap) =>
+              autoswap.estimate(
+                new AutoswapDraft({
+                  sourceMint: source.mint,
+                  targetMint: plan.targetMint,
+                  amount: Amount.make(moveSats),
+                }),
+              ),
+            ),
+          );
+          if (Result.isFailure(estimate)) {
+            if (estimate.failure._tag === "MintUnreachable")
+              return Result.fail("mint-unreachable");
+            continue;
+          }
+          const { totalFromSource } = estimate.success;
+          if (totalFromSource <= source.sats) {
+            return quoted(plan.targetMint, totalFromSource, request.amount, {
+              sourceMint: source.mint,
+              moveSats,
+            });
+          }
+        }
+        return Result.fail("insufficient-funds");
+      }
+    }
+  };
+
+  const executeRequest = (
+    quote: WithdrawalQuote,
+    plan: Extract<WithdrawalQuote["plan"], { kind: "request" }>,
+  ) =>
+    serially(
+      async (): Promise<Result.Result<WithdrawalOutcome, WithdrawFailure>> => {
+        const { request } = plan;
+        const { withdrawals } = await ledger.records();
+        if (
+          withdrawals.some(
+            (withdrawal) =>
+              withdrawal.requestId === request.requestId &&
+              withdrawal.status !== "failed",
+          )
+        )
+          return Result.fail("request-unpayable");
+        let moveFee = 0;
+        const { move } = plan;
+        if (move !== null) {
+          const moved = await wallet.run(
+            Effect.flatMap(Autoswap, (autoswap) =>
+              autoswap.claim(
+                new AutoswapDraft({
+                  sourceMint: move.sourceMint,
+                  targetMint: quote.mint,
+                  amount: Amount.make(move.moveSats),
+                }),
+              ),
+            ),
+          );
+          if (Result.isFailure(moved)) {
+            return Result.fail(
+              moved.failure._tag === "MintUnreachable"
+                ? "mint-unreachable"
+                : "payment-failed",
+            );
+          }
+          moveFee = moved.success.feePaid;
+        }
+        // Stored first, so a reload at any later step leaves a row `resume` settles.
+        const created = await ledger.createWithdrawal({
+          kind: "cashu_chat",
+          target: encodeNpub(plan.to),
+          amountSats: request.amount,
+          feeSats: null,
+          mintUrl: quote.mint,
+          requestId: request.requestId,
+        });
+        const sent = await wallet.run(
+          Effect.flatMap(Send, (send) =>
+            send.send(
+              new SendDraft({
+                mint: quote.mint,
+                amount: Amount.make(plan.sendSats),
+                produceAs: "pending",
+                includeRecipientFee: true,
+                ...(request.lockTo === null ? {} : { lockTo: request.lockTo }),
+              }),
+            ),
+          ),
+        );
+        if (Result.isFailure(sent)) {
+          await ledger.finishWithdrawal(created.id, {
+            status: "failed",
+            error: sent.failure._tag,
+          });
+          return Result.fail(failureOf(sent.failure));
+        }
+        const receipt = sent.success;
+        const withdrawal = await ledger.updateWithdrawal(created.id, {
+          operationId: receipt.operationId,
+          // The sats beyond the request are fees: the payee's redemption, `mf` and the move.
+          feeSats: moveFee + receipt.feePaid + receipt.amount - request.amount,
+        });
+        try {
+          await nostr.sendPaymentPayload(
+            plan.to,
+            encodePaymentRequestPayload({
+              id: request.requestId,
+              memo: request.description,
+              mint: receipt.mint,
+              unit: receipt.unit,
+              proofs: receipt.proofs,
+            }),
+            request.transportNprofile,
+            refOf(withdrawal.id),
+          );
+        } catch (error) {
+          console.warn("[fazole] request payment not queued", error);
+          if (await wallet.returnSend(receipt.operationId)) {
             await ledger.finishWithdrawal(withdrawal.id, {
               status: "failed",
               error: "NotQueued",
@@ -407,9 +642,18 @@ export const createWithdrawals = ({
         }
         const send = sends.find(({ id }) => id === withdrawal.operationId);
         const to = decodeNpub(withdrawal.target);
-        if (send && to && !queued.has(refOf(withdrawal.id))) {
-          await nostr.sendToken(to, send.tokenText, refOf(withdrawal.id));
+        if (!send || !to || queued.has(refOf(withdrawal.id))) continue;
+        if (withdrawal.requestId !== null) {
+          // A bare token would not pay the request: take the sats back instead.
+          if (await wallet.returnSend(send.id)) {
+            await ledger.finishWithdrawal(withdrawal.id, {
+              status: "failed",
+              error: "Interrupted",
+            });
+          }
+          continue;
         }
+        await nostr.sendToken(to, send.tokenText, refOf(withdrawal.id));
       }
       const live = new Set(
         withdrawals.flatMap(({ status, operationId }) =>
@@ -463,10 +707,21 @@ export const createWithdrawals = ({
           return quoteSend(target, source, requested);
       }
     },
-    execute: (quote, options) =>
-      quote.plan.kind === "melt"
-        ? executeMelt(quote, quote.plan, options?.pledge)
-        : executeSend(quote, quote.plan.to, options?.pledge),
+    quoteRequest: async (text, payee) => {
+      const request = payableRequest(text, payee);
+      if (request === null) return Result.fail("request-unpayable");
+      return quoteRequest(request, payee);
+    },
+    execute: (quote) => {
+      switch (quote.plan.kind) {
+        case "melt":
+          return executeMelt(quote, quote.plan);
+        case "send":
+          return executeSend(quote, quote.plan.to);
+        case "request":
+          return executeRequest(quote, quote.plan);
+      }
+    },
     resume: async () => {
       await Promise.all([resumeSends(), resumeMelts()]);
     },

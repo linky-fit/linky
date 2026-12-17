@@ -7,11 +7,15 @@ import {
   type MessageRecord,
   type ShardDbError,
 } from "@linky-fit/linksync";
+import { parseCashuPaymentRequestMessage } from "@linky-fit/linky-core/lib/paymentRequestMessage";
+import { decodePaymentRequestPayload } from "@linky-fit/linkshu/payment-request";
 import { Effect } from "effect";
 import type {
   SupportChat,
   SupportMessage,
   SupportMessageStatus,
+  SupportPayment,
+  SupportRequest,
 } from "../domain";
 
 // Support is no contact of the merchant's; the id only anchors its direct conversation.
@@ -40,17 +44,45 @@ const statusOf = (row: MessageRecord): SupportMessageStatus =>
       ? "failed"
       : "sent";
 
+/** A request support sent; payable only when its payment goes back to support itself. */
+const requestOf = (
+  text: string,
+  author: string | null,
+): SupportRequest | null => {
+  const request = parseCashuPaymentRequestMessage(text);
+  if (request === null) return null;
+  return {
+    requestId: request.requestId,
+    amountSats: request.amount,
+    description: request.description,
+    payable:
+      request.amount !== null &&
+      request.requestId !== null &&
+      request.transportPubkeyHex !== null &&
+      request.transportPubkeyHex === author,
+  };
+};
+
+const paymentOf = (text: string): SupportPayment | null => {
+  const payload = decodePaymentRequestPayload(text);
+  return payload === null
+    ? null
+    : { requestId: payload.requestId, sats: payload.amount };
+};
+
 const toSupportMessage = (row: MessageRecord): SupportMessage | null => {
   const direction = directionOf(row);
-  return direction !== null && row.content !== null && row.createdAtSec !== null
-    ? {
-        id: row.id,
-        direction,
-        text: row.content,
-        createdAtSec: row.createdAtSec,
-        status: statusOf(row),
-      }
-    : null;
+  if (direction === null || row.content === null || row.createdAtSec === null)
+    return null;
+  return {
+    id: row.id,
+    direction,
+    text: row.content,
+    createdAtSec: row.createdAtSec,
+    status: statusOf(row),
+    request: direction === "in" ? requestOf(row.content, row.pubkey) : null,
+    payment: direction === "out" ? paymentOf(row.content) : null,
+  };
 };
 
 export const readSupportChat = (

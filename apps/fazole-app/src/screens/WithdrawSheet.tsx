@@ -28,6 +28,7 @@ import {
   acceptsTarget,
   needsContactLookup,
   readWithdrawForm,
+  type AmountEntry,
 } from "./withdrawForm";
 
 type Step =
@@ -68,6 +69,8 @@ export function WithdrawSheet({
   const [step, setStep] = useState<Step>({ kind: "form" });
   const [targetText, setTargetText] = useState("");
   const [amountText, setAmountText] = useState("");
+  // Crowns by default, like the wallet balance; sats while the rate is unknown.
+  const [inSats, setInSats] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -81,6 +84,7 @@ export function WithdrawSheet({
     setStep({ kind: "form" });
     setTargetText("");
     setAmountText("");
+    setInSats(false);
     setSubmitted(false);
     setScanning(false);
     setFailure(null);
@@ -110,11 +114,16 @@ export function WithdrawSheet({
   const body = () => {
     switch (step.kind) {
       case "form": {
+        const entry: AmountEntry =
+          inSats || czkPerBtc === null
+            ? { unit: "sat" }
+            : { unit: "czk", czkPerBtc };
         const form = readWithdrawForm(
           targetText,
           lookup,
           amountText,
           submitted,
+          entry,
         );
         // A key named outright gets its profile shown like a looked-up one.
         const fieldState: ContactState =
@@ -187,21 +196,49 @@ export function WithdrawSheet({
               <TextField
                 testID="withdraw-amount"
                 label={copy.withdraw.amount}
-                placeholder={formatWhole(spendable)}
+                placeholder={
+                  entry.unit === "czk"
+                    ? formatCzkValue(satsToCzk(spendable, entry.czkPerBtc))
+                    : formatWhole(spendable)
+                }
                 value={amountText}
                 onChangeText={setAmountText}
-                inputMode="numeric"
-                trailing={copy.sat}
+                inputMode={entry.unit === "czk" ? "decimal" : "numeric"}
+                trailing={
+                  czkPerBtc === null ? (
+                    copy.sat
+                  ) : (
+                    <Button
+                      testID="withdraw-amount-unit"
+                      size="sm"
+                      variant="ghost"
+                      tooltip={copy.withdraw.switchUnit}
+                      onPress={() => {
+                        setInSats((current) => !current);
+                        setAmountText("");
+                      }}
+                    >
+                      {entry.unit === "czk" ? copy.czk : copy.sat}
+                    </Button>
+                  )
+                }
                 error={form.amountError}
                 hint={
                   form.amountSats === undefined
                     ? `${copy.withdraw.amountWhole} · ${available}`
                     : czkPerBtc === null
                       ? available
-                      : copy.withdraw.amountHint(
-                          formatCzkValue(satsToCzk(form.amountSats, czkPerBtc)),
-                          formatWhole(spendable),
-                        )
+                      : entry.unit === "czk"
+                        ? copy.withdraw.amountSatsHint(
+                            formatWhole(form.amountSats),
+                            formatWhole(spendable),
+                          )
+                        : copy.withdraw.amountHint(
+                            formatCzkValue(
+                              satsToCzk(form.amountSats, czkPerBtc),
+                            ),
+                            formatWhole(spendable),
+                          )
                 }
               />
             ) : null}

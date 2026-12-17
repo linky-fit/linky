@@ -197,10 +197,8 @@ export const en: Copy = {
   wallet: {
     rateUnavailable: "Rate unavailable",
     switchUnit: "Switch between CZK and sat",
-    withdraw: "Withdraw",
-    cash: "Cash",
-    pledgeButton: (name: string, amount: string) =>
-      `Pledge · ${name} · ${amount} CZK left`,
+    withdraw: "Send",
+    cash: "Request cash",
   },
 
   contact: {
@@ -212,35 +210,17 @@ export const en: Copy = {
   },
 
   cash: {
-    title: "Cash",
+    title: "Request cash",
     amount: "Amount",
     amountInvalid: "Enter an amount in CZK.",
-    continue: "Continue",
-    requested: "Exchange request sent.",
+    submit: "Request",
+    requested:
+      "The request went to support. They will reply in the support chat.",
     requestFailed: "The request could not be sent. Try again.",
-    offerTitle: (amount: string, name: string) =>
-      `${amount} pledge from ${name}`,
-    offerDetail: (name: string, available: string | null) =>
-      `${available === null ? "The wallet does not hold that much." : `The wallet holds only ${available}.`} ${name} hands you the cash and every bitcoin payment goes to them until the amount is repaid.`,
-    createPledge: "Create the pledge",
-  },
-
-  pledge: {
-    title: "Pledge",
-    failed: "The pledge could not be recorded. Try again.",
-    openedTitle: (amount: string, name: string) =>
-      `${amount} taken as a pledge from ${name}`,
-    openedDetail:
-      "Every bitcoin payment now goes to this contact until the pledge is repaid.",
-    to: "To",
-    taken: "Pledge",
-    repaid: "Repaid",
-    remaining: "Left to repay",
-    settling: "The last repayment is on its way.",
   },
 
   withdraw: {
-    title: "Withdraw from wallet",
+    title: "Send from wallet",
     target: "Recipient",
     targetPlaceholder: "name, npub or Lightning address",
     targetInvalid:
@@ -253,6 +233,10 @@ export const en: Copy = {
     amount: "Amount",
     amountWhole: "Whole balance, fees deducted",
     amountInvalid: "Enter a whole number of sats.",
+    amountInvalidCzk: "Enter an amount in CZK.",
+    switchUnit: "Switch between CZK and sat",
+    amountSatsHint: (sats: string, available: string) =>
+      `≈ ${sats} sat · ${available} sat available`,
     amountHint: (czk: string, sats: string) =>
       `≈ ${czk} CZK · ${sats} sat available`,
     available: (sats: string) => `${sats} sat available`,
@@ -276,6 +260,7 @@ export const en: Copy = {
       "amount-too-small": "Fees would eat the whole amount.",
       "mint-unreachable": "The mint is not responding. Try again.",
       "payment-failed": "The payment failed. The money stayed in the wallet.",
+      "request-unpayable": "This payment request cannot be paid.",
     },
   },
 
@@ -336,6 +321,19 @@ export const en: Copy = {
     sending: "Sending",
     failed: "Not sent",
     sendFailed: "The message could not be sent. Try again.",
+    request: "Payment request",
+    anyAmount: "Any amount",
+    pay: "Pay",
+    requestStatuses: {
+      requested: "Awaiting payment",
+      pending: "Sending",
+      paid: "Paid",
+    },
+    payTitle: "Pay support?",
+    payDescription: (amount: string, fee: string) =>
+      `${amount} leaves the wallet for support. Fee at most ${fee}.`,
+    payFailed: "The payment failed.",
+    paid: (sats: string) => `Paid ${sats} sat`,
   },
 
   shopPicture: {

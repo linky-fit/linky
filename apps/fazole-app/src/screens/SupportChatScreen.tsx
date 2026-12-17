@@ -12,11 +12,12 @@ import {
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { copy } from "../copy";
 import { relativeDay, supportChatDays, type SupportMessage } from "../domain";
-import { formatDay, formatTime } from "../format";
+import { formatDay, formatTime, formatWhole } from "../format";
 import { navigateTo } from "../platform/hashRoute";
 import { useAppServices, useSupportChat } from "../services/react";
 import { nowSeconds } from "../utils/time";
 import { WithTopBar } from "./Page";
+import { SupportRequestCard } from "./SupportRequestCard";
 
 const toSettings = () => navigateTo("settings");
 
@@ -123,8 +124,19 @@ export function SupportChatScreen() {
                     message.direction === "in" ? "incoming" : "outgoing"
                   }
                   time={timeLabel(message)}
+                  timeBelow={message.request !== null}
                 >
-                  {message.text}
+                  {message.request ? (
+                    <SupportRequestCard
+                      message={message}
+                      request={message.request}
+                      messages={chat?.messages ?? []}
+                    />
+                  ) : message.payment ? (
+                    copy.support.paid(formatWhole(message.payment.sats))
+                  ) : (
+                    message.text
+                  )}
                 </MessageBubble>
               ))}
             </Stack>
