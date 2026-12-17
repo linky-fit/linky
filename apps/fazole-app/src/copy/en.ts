@@ -103,9 +103,8 @@ export const en: Copy = {
 
   tips: {
     title: "Would you like to add a tip?",
-    base: (amount: string) => `Amount ${amount}`,
-    percent: (percent: number) => `${percent} %`,
-    fixed: (amount: string) => `+${amount} CZK`,
+    base: "Order total",
+    added: (amount: string) => `+${amount}`,
     custom: "Custom tip",
     customHint: "Enter an amount",
     none: "No tip",

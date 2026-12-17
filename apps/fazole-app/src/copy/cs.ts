@@ -101,9 +101,8 @@ export const cs = {
 
   tips: {
     title: "Chcete přidat spropitné?",
-    base: (amount: string) => `Částka ${amount}`,
-    percent: (percent: number) => `${percent} %`,
-    fixed: (amount: string) => `+${amount} Kč`,
+    base: "Cena objednávky",
+    added: (amount: string) => `+${amount}`,
     custom: "Vlastní spropitné",
     customHint: "Zadat částku",
     none: "Bez spropitného",

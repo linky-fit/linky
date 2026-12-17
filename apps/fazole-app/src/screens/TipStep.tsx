@@ -17,23 +17,18 @@ import {
   keypadAmount,
   pressKeypadKey,
   TIP_PRESETS,
+  tipAmount,
   withTip,
   type CzkAmount,
   type TipChoice,
 } from "../domain";
-import { formatCzk, numberSeparators } from "../format";
+import {
+  formatCzk,
+  formatCzkValue,
+  formatPercent,
+  numberSeparators,
+} from "../format";
 import { Page, WithTopBar } from "./Page";
-
-const presetLabel = (choice: TipChoice): string => {
-  switch (choice.kind) {
-    case "percent":
-      return copy.tips.percent(choice.percent);
-    case "fixed":
-      return copy.tips.fixed(String(choice.tipCzk / 100));
-    case "none":
-      return copy.tips.none;
-  }
-};
 
 type Tile =
   | { readonly kind: "choice"; readonly choice: TipChoice }
@@ -48,6 +43,31 @@ const tiles: readonly Tile[] = [
 const tileRows = tiles.flatMap((_tile, index) =>
   index % 2 === 0 ? [tiles.slice(index, index + 2)] : [],
 );
+
+/** A preset reads as its tip, large, over what it adds: the crowns of a percentage, the share of a fixed tip. */
+const tileText = (
+  base: CzkAmount,
+  tile: Tile,
+): { readonly label: string; readonly detail: string } => {
+  if (tile.kind === "custom")
+    return { label: copy.tips.custom, detail: copy.tips.customHint };
+  const { choice } = tile;
+  const tip = tipAmount(base, choice);
+  switch (choice.kind) {
+    case "percent":
+      return {
+        label: formatPercent(choice.percent / 100),
+        detail: copy.tips.added(formatCzk(tip)),
+      };
+    case "fixed":
+      return {
+        label: copy.tips.added(formatCzk(tip)),
+        detail: formatPercent(tip / base),
+      };
+    case "none":
+      return { label: copy.tips.none, detail: copy.tips.added(formatCzk(tip)) };
+  }
+};
 
 /** The customer picks a tip before the payment QR: a preset, their own amount, or none. */
 export function TipStep({
@@ -143,48 +163,45 @@ export function TipStep({
       }
     >
       <Page centered testID="tip-step">
-        <Stack alignItems="center" gap="$sm">
+        <Stack alignItems="center" gap="$xs">
+          <Text color="$colorMuted" textAlign="center">
+            {copy.tips.base}
+          </Text>
+          <Amount value={formatCzkValue(base)} unit={copy.czk} />
+        </Stack>
+        <Stack gap="$md">
           <Text variant="heading" textAlign="center" role="heading">
             {copy.tips.title}
           </Text>
-          <Text color="$colorMuted" textAlign="center">
-            {copy.tips.base(formatCzk(base))}
-          </Text>
-        </Stack>
-        <Stack gap="$md">
           {tileRows.map((row) => (
             <Row key={row.map(tileKey).join()} gap="$md" alignItems="stretch">
-              {row.map((tile) => (
-                <OptionTile
-                  key={tileKey(tile)}
-                  testID={`tip-${tileKey(tile)}`}
-                  flex={1}
-                  minHeight="$row"
-                  disabled={busy}
-                  label={
-                    tile.kind === "custom"
-                      ? copy.tips.custom
-                      : presetLabel(tile.choice)
-                  }
-                  onPress={() =>
-                    tile.kind === "custom"
-                      ? setCustom("")
-                      : onChoose(tile.choice)
-                  }
-                >
-                  <Text
-                    variant="title"
-                    textAlign="center"
-                    color={
-                      tile.kind === "custom" ? "$colorMuted" : "$colorStrong"
+              {row.map((tile) => {
+                const { label, detail } = tileText(base, tile);
+                return (
+                  <OptionTile
+                    key={tileKey(tile)}
+                    testID={`tip-${tileKey(tile)}`}
+                    flex={1}
+                    minHeight="$row"
+                    size={
+                      tile.kind === "choice" && tile.choice.kind !== "none"
+                        ? "lg"
+                        : "md"
+                    }
+                    disabled={busy}
+                    label={label}
+                    onPress={() =>
+                      tile.kind === "custom"
+                        ? setCustom("")
+                        : onChoose(tile.choice)
                     }
                   >
-                    {tile.kind === "custom"
-                      ? copy.tips.customHint
-                      : total(tile.choice)}
-                  </Text>
-                </OptionTile>
-              ))}
+                    <Text color="$colorMuted" textAlign="center">
+                      {detail}
+                    </Text>
+                  </OptionTile>
+                );
+              })}
             </Row>
           ))}
         </Stack>

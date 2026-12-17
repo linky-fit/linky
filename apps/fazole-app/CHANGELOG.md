@@ -10,6 +10,14 @@ Každá vydaná verze musí obsahovat nejprve `en-US` a potom `cs-CZ`.
 
 ## [Unreleased]
 
+### en-US
+
+- The tip step shows the order total on top; a percentage tip reads as its percentage with the crowns it adds, a fixed tip as its crowns with the share of the order it makes.
+
+### cs-CZ
+
+- Krok spropitného ukazuje nahoře cenu objednávky; procentuální spropitné ukazuje procento a kolik korun přidá, spropitné v korunách částku a kolik procent z objednávky dělá.
+
 ## [26.12.1] - 2026-12-01
 
 ### en-US
