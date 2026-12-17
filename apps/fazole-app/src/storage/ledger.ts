@@ -7,7 +7,6 @@ import {
   type TransactionsRepository,
 } from "@linky-fit/linksync";
 import { MintUrl, QuoteId } from "@linky-fit/linkshu";
-import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
 import { Effect } from "effect";
 import {
   canChangePaymentStatus,
@@ -18,13 +17,11 @@ import {
   type CzkAmount,
   type DirectTransfer,
   type Payment,
-  type PledgeRepayment,
   type Receipt,
   type Withdrawal,
   type WithdrawalKind,
 } from "../domain";
 import { nowSeconds } from "../utils/time";
-import { addOwnedInflow, readOwnedInflows } from "./ownedInflows";
 import {
   insertDirectTransfer,
   insertPayment,
@@ -53,11 +50,6 @@ export type PaidBy =
 /** Payments, receipts, direct transfers and withdrawals over the transactions repository, as promises. */
 export interface Ledger {
   readonly records: () => Promise<FazoleRecords>;
-  /**
-   * The payments this device created: every device sharing the account sees
-   * them, one owns each.
-   */
-  readonly ownedHere: () => ReadonlySet<TransactionId>;
   readonly payment: (id: string) => Promise<Payment | null>;
   /**
    * A new pending payment of `amountCzk`, the tip included; its method is
@@ -99,8 +91,8 @@ export interface Ledger {
     readonly mintUrl: string;
     readonly quoteId?: string | undefined;
     readonly invoice?: string | undefined;
-    /** What it repays of a pledge, when it forwards inflows to the pledger. */
-    readonly pledge?: PledgeRepayment | undefined;
+    /** The NUT-18 request it pays. */
+    readonly requestId?: string | undefined;
   }) => Promise<Withdrawal>;
   /** Patches the stored row, which another tab may have changed since it was read. */
   readonly updateWithdrawal: (
@@ -125,11 +117,7 @@ const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
 export const receiptIdFor = (operationId: string): TransactionId =>
   transactionIdForOperation(OperationId.make(operationId));
 
-export const makeLedger = (
-  transactions: TransactionsRepository,
-  /** Device-local storage that never syncs. */
-  kv: KeyValueStorage,
-): Ledger => {
+export const makeLedger = (transactions: TransactionsRepository): Ledger => {
   const records = () => run(readFazoleRecords(transactions));
   const payment = async (id: string) =>
     (await records()).payments.find((candidate) => candidate.id === id) ?? null;
@@ -147,7 +135,6 @@ export const makeLedger = (
 
   return {
     records,
-    ownedHere: () => new Set(readOwnedInflows(kv)),
     payment,
     createPayment: async (amountCzk, tipCzk = null) => {
       const created: Payment = {
@@ -164,7 +151,6 @@ export const makeLedger = (
         payerPubkey: null,
         hiddenAtSec: null,
       };
-      addOwnedInflow(kv, created.id);
       await run(insertPayment(transactions, created));
       return created;
     },
@@ -246,7 +232,7 @@ export const makeLedger = (
         }),
       );
     },
-    createWithdrawal: async ({ quoteId, invoice, pledge, ...fields }) => {
+    createWithdrawal: async ({ quoteId, invoice, requestId, ...fields }) => {
       const mint = MintUrl.make(fields.mintUrl);
       const created: Withdrawal = {
         ...fields,
@@ -261,7 +247,7 @@ export const makeLedger = (
         invoice: invoice ?? null,
         operationId: null,
         error: null,
-        pledge: pledge ?? null,
+        requestId: requestId ?? null,
       };
       await run(insertWithdrawal(transactions, created));
       return created;

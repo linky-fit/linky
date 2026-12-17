@@ -13,10 +13,18 @@ Každá vydaná verze musí obsahovat nejprve `en-US` a potom `cs-CZ`.
 ### en-US
 
 - The tip step shows the order total on top; a percentage tip reads as its percentage with the crowns it adds, a fixed tip as its crowns with the share of the order it makes.
+- Support writes from a new Nostr account; earlier messages stay in the chat.
+- A payment request support sends in its chat shows as a card with the amount and its status, and Pay sends that amount to support once you confirm it and the fee.
+- The wallet's Withdraw is now Send, and its amount can be typed in CZK as well as in sats.
+- Cash is now Request cash: you enter the crowns and support gets a message in its chat. Pledges are gone, and the balance no longer subtracts what a pledge owed.
 
 ### cs-CZ
 
 - Krok spropitného ukazuje nahoře cenu objednávky; procentuální spropitné ukazuje procento a kolik korun přidá, spropitné v korunách částku a kolik procent z objednávky dělá.
+- Podpora píše z nového Nostr účtu; dřívější zprávy v chatu zůstanou.
+- Žádost o platbu, kterou podpora pošle do chatu, se ukáže jako karta s částkou a stavem; tlačítko Zaplatit pošle podpoře danou částku, jakmile ji i s poplatkem potvrdíte.
+- Vybrat v peněžence je teď Odeslat a částku lze zadat v korunách i v satech.
+- Hotovost je teď Požádat o hotovost: zadáte částku v korunách a podpora dostane zprávu do chatu. Zástava zmizela a zůstatek už neodečítá, co se zástavou dlužilo.
 
 ## [26.12.1] - 2026-12-01
 

@@ -7,7 +7,7 @@ import {
 } from "@linky-fit/linkstr";
 import { createId, type ConversationsRepository } from "@linky-fit/linksync";
 import type { LiveSource } from "@linky-fit/linksync/react";
-import { Effect } from "effect";
+import { Effect, type Result } from "effect";
 import type { SupportChat as SupportChatView } from "../domain";
 import {
   markSupportChatSeen,
@@ -18,9 +18,14 @@ import {
 } from "../storage/supportChat";
 import type { Nostr } from "./nostr";
 import { exclusive } from "./serial";
+import type {
+  WithdrawalQuote,
+  WithdrawFailure,
+  Withdrawals,
+} from "./withdrawals";
 
 const SUPPORT_NPUB =
-  "npub1wfxgaznkc7xz9t7zk6mwrn665twz6ghqdgmx0l3lumus2hhjs0yquvld92";
+  "npub1lz8xv2dnyryrk4vswkcgf52vqqzruqwuyp53s7pvusx4fef9fh2s7hh86s";
 
 const decodeSupportPubkey = (): Pubkey => {
   const pubkey = decodeNpub(SUPPORT_NPUB);
@@ -64,6 +69,10 @@ export const supportMessageOf = (
 export interface SupportChat {
   /** Queues the text to support and stores it as pending; rejects when the outbox did not take it. */
   readonly send: (text: string) => Promise<void>;
+  /** Prices paying a payment request support sent; `execute` it on `Withdrawals` once confirmed. */
+  readonly quoteRequest: (
+    text: string,
+  ) => Promise<Result.Result<WithdrawalQuote, WithdrawFailure>>;
   /** The merchant read support's messages up to `atSec`. */
   readonly markSeen: (atSec: number) => Promise<void>;
   readonly live: LiveSource<SupportChatView>;
@@ -72,10 +81,12 @@ export interface SupportChat {
 export const createSupportChat = ({
   conversations,
   nostr,
+  withdrawals,
   whenHydrated,
 }: {
   readonly conversations: ConversationsRepository;
   readonly nostr: Nostr;
+  readonly withdrawals: Withdrawals;
   readonly whenHydrated: () => Promise<void>;
 }): SupportChat => {
   // A send stores its row before its outbox result or echo can update it.
@@ -145,6 +156,7 @@ export const createSupportChat = ({
           console.warn("[fazole] support message not stored", error),
         );
       }),
+    quoteRequest: (text) => withdrawals.quoteRequest(text, supportPubkey),
     markSeen: (atSec) =>
       serially(() => run(markSupportChatSeen(conversations, atSec))),
     live: {

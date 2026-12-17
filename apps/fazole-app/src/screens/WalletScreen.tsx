@@ -1,28 +1,16 @@
 import { Amount, Button, Pressable, Stack } from "@linky-fit/ui";
 import { useState } from "react";
 import { copy } from "../copy";
-import { CzkAmount, satsToCzk, type Pledge, type ShopProfile } from "../domain";
+import { satsToCzk, type ShopProfile } from "../domain";
 import { formatCzkWholeValue, formatWhole } from "../format";
-import {
-  useCzkRate,
-  usePledgerName,
-  usePledgeStatus,
-  useWalletBalance,
-} from "../services/react";
+import { useCzkRate, useWalletBalance } from "../services/react";
 import { CashSheet } from "./CashSheet";
 import { Page } from "./Page";
 import { WithdrawSheet } from "./WithdrawSheet";
 
-/** Whole crowns with the pledge still owed taken off, e.g. "-100" while nothing came in yet. */
-const netCzkValue = (czk: CzkAmount, owedCzk: CzkAmount): string => {
-  const whole = Math.round((czk - owedCzk) / 100);
-  return whole < 0 ? `-${formatWhole(-whole)}` : formatWhole(whole);
-};
-
 export function WalletScreen({ shop }: { readonly shop: ShopProfile }) {
   const balances = useWalletBalance();
   const rate = useCzkRate();
-  const pledge = usePledgeStatus();
   const [withdrawing, setWithdrawing] = useState(false);
   const [cash, setCash] = useState(false);
   const total = balances?.total ?? 0;
@@ -35,10 +23,7 @@ export function WalletScreen({ shop }: { readonly shop: ShopProfile }) {
       value={
         czk === null
           ? formatWhole(total)
-          : netCzkValue(
-              satsToCzk(total, czk),
-              pledge?.remainingCzk ?? CzkAmount.make(0),
-            )
+          : formatCzkWholeValue(satsToCzk(total, czk))
       }
       unit={czk === null ? copy.sat : copy.czk}
       caption={
@@ -65,68 +50,29 @@ export function WalletScreen({ shop }: { readonly shop: ShopProfile }) {
       </Stack>
       <Button
         testID="wallet-withdraw"
-        icon="ArrowUpRight"
+        icon="Send"
         minHeight="$controlLg"
         disabled={(balances?.spendable ?? 0) === 0}
         onPress={() => setWithdrawing(true)}
       >
         {copy.wallet.withdraw}
       </Button>
-      {pledge ? (
-        <PledgeButton
-          pledge={pledge.pledge}
-          remainingCzk={pledge.remainingCzk}
-          onPress={() => setCash(true)}
-        />
-      ) : (
-        <Button
-          testID="wallet-cash"
-          variant="secondary"
-          icon="Banknote"
-          minHeight="$controlLg"
-          onPress={() => setCash(true)}
-        >
-          {copy.wallet.cash}
-        </Button>
-      )}
+      <Button
+        testID="wallet-cash"
+        variant="secondary"
+        icon="Banknote"
+        minHeight="$controlLg"
+        onPress={() => setCash(true)}
+      >
+        {copy.wallet.cash}
+      </Button>
       <WithdrawSheet
         open={withdrawing}
         onOpenChange={setWithdrawing}
         spendable={balances?.spendable ?? 0}
         czkPerBtc={czkPerBtc}
       />
-      <CashSheet
-        open={cash}
-        onOpenChange={setCash}
-        shopName={shop.name}
-        sats={total}
-        czkPerBtc={czkPerBtc}
-        current={pledge}
-      />
+      <CashSheet open={cash} onOpenChange={setCash} shopName={shop.name} />
     </Page>
-  );
-}
-
-/** The pledge button names who the shop owes and how much. */
-function PledgeButton({
-  pledge,
-  remainingCzk,
-  onPress,
-}: {
-  readonly pledge: Pledge;
-  readonly remainingCzk: CzkAmount;
-  readonly onPress: () => void;
-}) {
-  const name = usePledgerName(pledge);
-  return (
-    <Button
-      testID="wallet-cash"
-      variant="secondary"
-      icon="HandCoins"
-      minHeight="$controlLg"
-      onPress={onPress}
-    >
-      {copy.wallet.pledgeButton(name, formatCzkWholeValue(remainingCzk))}
-    </Button>
   );
 }

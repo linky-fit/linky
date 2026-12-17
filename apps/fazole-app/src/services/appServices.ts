@@ -4,19 +4,17 @@ import type {
   KeyValueStore,
   WalletBalances,
 } from "@linky-fit/linkshu";
-import { ClientId, MessageText } from "@linky-fit/linkstr";
 import type {
   InboxCursorStore,
   NostrTransport,
   OutboxStore,
   Pubkey,
 } from "@linky-fit/linkstr";
-import { createId, type LinkyStore } from "@linky-fit/linksync";
-import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
+import type { LinkyStore } from "@linky-fit/linksync";
 import type { LiveSource } from "@linky-fit/linksync/react";
 import { Effect, type Layer } from "effect";
 import type { AppConfig } from "../config";
-import type { CzkAmount, Payment, Pledge, ShopProfile } from "../domain";
+import type { CzkAmount, Payment, ShopProfile } from "../domain";
 import type { Account } from "../storage/account";
 import { makeLedger, type Ledger } from "../storage/ledger";
 import {
@@ -24,7 +22,6 @@ import {
   whenHydrated,
   type Repositories,
 } from "../storage/repositories";
-import { readPledge } from "../storage/pledgeSetting";
 import {
   readMonetaConnection,
   saveMonetaConnection,
@@ -46,14 +43,9 @@ import {
 } from "./bitcoinPayments";
 import { createMonetaApi } from "./monetaApi";
 import { createNostr, type Nostr, type PayerProfile } from "./nostr";
-import { createPledges, type Pledges } from "./pledges";
 import { uploadToBlossom, type ImageFile } from "./blossom";
 import { createRates, type Rates } from "./rates";
-import {
-  createSupportChat,
-  supportPubkey,
-  type SupportChat,
-} from "./supportChat";
+import { createSupportChat, type SupportChat } from "./supportChat";
 import { makeLinkshuRuntime, makeLinkstrRuntime } from "./runtimes";
 import { createWallet, type Wallet } from "./wallet";
 import { createWithdrawals, type Withdrawals } from "./withdrawals";
@@ -94,12 +86,6 @@ export interface Shop {
   readonly setPicture: (image: ImageFile | null) => Promise<void>;
 }
 
-/** Asking someone for a cash payout of the wallet. */
-export interface CashRequests {
-  /** Sends the request as a chat message; one to support lands in the support chat. */
-  readonly send: (to: Pubkey, text: string) => Promise<void>;
-}
-
 /** Who paid with a Cashu token, as their Nostr profile names them. */
 export interface Payers {
   /** Fetched once per launch; `null` when they have no profile or no relay answered in time. */
@@ -118,8 +104,6 @@ export interface LiveSources {
   readonly mintUrl: LiveSource<string>;
   readonly records: LiveSource<FazoleRecords>;
   readonly balances: LiveSource<WalletBalances>;
-  /** The open pledge; `null` while the merchant owes nobody. */
-  readonly pledge: LiveSource<Pledge | null>;
 }
 
 /** Everything a signed-in screen uses: one linkstr and one linkshu runtime per launch. */
@@ -143,9 +127,7 @@ export interface AppServices {
   readonly history: History;
   readonly payers: Payers;
   readonly withdrawals: Withdrawals;
-  readonly pledges: Pledges;
   readonly supportChat: SupportChat;
-  readonly cashRequests: CashRequests;
   readonly live: LiveSources;
   /** Opens the inbox and, once the store is hydrated, resumes interrupted payments and withdrawals; once. */
   readonly start: () => void;
@@ -154,8 +136,6 @@ export interface AppServices {
 
 /** Device-local and network pieces the browser supplies; tests pass in-memory ones. */
 export interface ServicePorts {
-  /** Device-local storage that never syncs. */
-  readonly kv: KeyValueStorage;
   readonly outboxStore: Layer.Layer<OutboxStore>;
   readonly inboxCursorStore?: Layer.Layer<InboxCursorStore> | undefined;
   readonly keyValueStore?: Layer.Layer<KeyValueStore> | undefined;
@@ -183,7 +163,7 @@ export const createAppServices = ({
   readonly ports: ServicePorts;
 }): AppServices => {
   const repositories = makeRepositories(store);
-  const ledger = makeLedger(repositories.transactions, ports.kv);
+  const ledger = makeLedger(repositories.transactions);
   const hydrated = () => whenHydrated(store);
   const linkstr = makeLinkstrRuntime({
     secretKey: account.secretKey,
@@ -233,17 +213,10 @@ export const createAppServices = ({
       ),
     shopIban: async () => (await loadShop())?.iban ?? null,
   });
-  const pledges = createPledges({
-    ledger,
-    settings: repositories.settings,
-    nostr,
-    withdrawals,
-    czkPerBtc: rates.czkPerBtc,
-    whenHydrated: hydrated,
-  });
   const supportChat = createSupportChat({
     conversations: repositories.conversations,
     nostr,
+    withdrawals,
     whenHydrated: hydrated,
   });
 
@@ -321,23 +294,7 @@ export const createAppServices = ({
       },
     },
     withdrawals,
-    pledges,
     supportChat,
-    cashRequests: {
-      send: async (to, text) => {
-        if (to === supportPubkey) {
-          await supportChat.send(text);
-          return;
-        }
-        const clientId = ClientId.make(createId());
-        await nostr.sendText(
-          to,
-          MessageText.make(text.trim()),
-          clientId,
-          `fazole.cash-request:${clientId}`,
-        );
-      },
-    },
     live: {
       shop: {
         all: readShop(repositories.settings),
@@ -364,17 +321,13 @@ export const createAppServices = ({
         all: Effect.promise(wallet.balances),
         subscribe: repositories.wallet.subscribe,
       },
-      pledge: {
-        all: readPledge(repositories.settings),
-        subscribe: repositories.settings.subscribe,
-      },
     },
     start: () => {
       if (started) return;
       started = true;
       nostr.start();
       void hydrated().then(() => {
-        // The shop is what the pledger and support see as the sender: keep it on the relays this launch uses.
+        // The shop is what support sees as the sender: keep it on the relays this launch uses.
         void loadShop().then((shop) => {
           if (shop && (shop.name !== null || shop.picture !== null)) {
             void nostr.publishProfile(shop);
@@ -382,23 +335,14 @@ export const createAppServices = ({
         });
         void bitcoinPayments.resume();
         void withdrawals.resume();
-        // Inflows, settled withdrawals and a pledge opened on another device all ask for a forward.
-        const reconcile = () => void pledges.reconcile();
-        reconcile();
-        stops.push(
-          repositories.transactions.subscribe(reconcile),
-          repositories.settings.subscribe(reconcile),
-        );
         const online = ports.onOnline?.(() => {
           void bitcoinPayments.resume();
-          reconcile();
         });
         if (online) stops.push(online);
       });
     },
     dispose: async () => {
       for (const stop of stops.splice(0)) stop();
-      pledges.stop();
       bankPayments.stop();
       await bitcoinPayments.stop();
       await Promise.all([linkstr.dispose(), linkshu.dispose()]);

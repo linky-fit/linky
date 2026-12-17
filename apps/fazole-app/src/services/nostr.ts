@@ -6,6 +6,7 @@ import {
   OutboxStore,
   PaymentNoticeDraft,
   PaymentNotices,
+  PaymentRequestPayloadText,
   ProfileMetadata,
   Profiles,
   RelayLists,
@@ -64,6 +65,13 @@ export interface Nostr {
   readonly sendToken: (
     to: Pubkey,
     token: string,
+    ref: string,
+  ) => Promise<EnqueueReceipt>;
+  /** Queues a NUT-18 payment payload to the payee of a request whose Nostr transport is `nprofile`. */
+  readonly sendPaymentPayload: (
+    to: Pubkey,
+    payload: string,
+    nprofile: string,
     ref: string,
   ) => Promise<EnqueueReceipt>;
   /** Queues a NIP-17 text message, the way Linky sends chat text. */
@@ -189,6 +197,22 @@ export const createNostr = ({
               draft: new TokenMessageDraft({
                 to,
                 token: CashuTokenText.make(token),
+              }),
+            },
+            OutboxRef.make(ref),
+          ),
+        ),
+      ),
+    sendPaymentPayload: (to, payload, nprofile, ref) =>
+      runtime.runPromise(
+        Effect.flatMap(Outbox, (outbox) =>
+          outbox.enqueue(
+            {
+              _tag: "chat.token",
+              draft: new TokenMessageDraft({
+                to,
+                token: PaymentRequestPayloadText.make(payload),
+                paymentRequestNprofile: nprofile,
               }),
             },
             OutboxRef.make(ref),

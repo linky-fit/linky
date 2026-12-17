@@ -76,7 +76,7 @@ export const setup = () => {
   const account = testAccount();
   const store = testStore();
   const repositories = makeRepositories(store);
-  const ledger = makeLedger(repositories.transactions, memoryKv());
+  const ledger = makeLedger(repositories.transactions);
   const wallet = createWallet(
     makeLinkshuRuntime({
       cashuSeed: account.cashuSeed,
@@ -96,6 +96,7 @@ export const fakeNostr = (overrides: Partial<Nostr> = {}) => {
     pubkey,
     nprofile: "nprofile1test",
     sendToken: () => Promise.reject(new Error("fake nostr")),
+    sendPaymentPayload: () => Promise.reject(new Error("fake nostr")),
     sendText: () => Promise.reject(new Error("fake nostr")),
     sendPaymentNotice: () => Promise.resolve(),
     queuedRefs: () => Promise.resolve(new Set()),

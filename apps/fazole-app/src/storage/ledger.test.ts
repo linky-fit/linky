@@ -4,8 +4,7 @@ import { Effect } from "effect";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { describe, expect, it } from "vitest";
 import { CzkAmount, Sats } from "../domain";
-import { memoryKv, setup, testMint } from "../services/testing/fakes";
-import { makeLedger } from "./ledger";
+import { setup, testMint } from "../services/testing/fakes";
 
 const leg = {
   sats: Sats.make(1_000),
@@ -182,35 +181,6 @@ describe("records", () => {
     expect((await ledger.records()).directTransfers).toMatchObject([
       { ...transfer, id: row?.id },
     ]);
-  });
-});
-
-describe("inflows owned here", () => {
-  it("are the payments this device created, kept across restarts", async () => {
-    const { repositories } = setup();
-    const kv = memoryKv();
-    const ledger = makeLedger(repositories.transactions, kv);
-    const created = await ledger.createPayment(CzkAmount.make(25_000));
-    await ledger.recordReceipt({
-      operationId: "receive-1",
-      method: "cashu",
-      sats: 10,
-      paymentId: null,
-    });
-    await ledger.recordDirectTransfer({
-      operationId: "receive-2",
-      sats: 20,
-      czkPerBtc: null,
-      mintUrl: testMint,
-      payerPubkey: makeIdentity().pubkey,
-      note: null,
-    });
-    expect(makeLedger(repositories.transactions, kv).ownedHere()).toEqual(
-      new Set([created.id]),
-    );
-    const otherDevice = makeLedger(repositories.transactions, memoryKv());
-    await otherDevice.completePayment(created, "lightning");
-    expect(otherDevice.ownedHere()).toEqual(new Set());
   });
 });
 

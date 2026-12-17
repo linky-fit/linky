@@ -195,10 +195,8 @@ export const cs = {
   wallet: {
     rateUnavailable: "Kurz není dostupný",
     switchUnit: "Přepnout mezi Kč a sat",
-    withdraw: "Vybrat",
-    cash: "Hotovost",
-    pledgeButton: (name: string, amount: string) =>
-      `Zástava · ${name} · zbývá ${amount} Kč`,
+    withdraw: "Odeslat",
+    cash: "Požádat o hotovost",
   },
 
   contact: {
@@ -210,35 +208,16 @@ export const cs = {
   },
 
   cash: {
-    title: "Hotovost",
+    title: "Požádat o hotovost",
     amount: "Částka",
     amountInvalid: "Zadejte částku v korunách.",
-    continue: "Pokračovat",
-    requested: "Žádost o směnu odeslána.",
+    submit: "Požádat",
+    requested: "Žádost odešla podpoře. Ozve se vám v chatu podpory.",
     requestFailed: "Žádost se nepodařilo odeslat. Zkuste to znovu.",
-    offerTitle: (amount: string, name: string) =>
-      `Zástava ${amount} od ${name}`,
-    offerDetail: (name: string, available: string | null) =>
-      `${available === null ? "V peněžence na to není dost." : `V peněžence je jen ${available}.`} ${name} vám dá hotovost a přijaté bitcoiny se mu budou automaticky posílat, dokud se částka nesplatí.`,
-    createPledge: "Vytvořit zástavu",
-  },
-
-  pledge: {
-    title: "Zástava",
-    failed: "Zástavu se nepodařilo zapsat. Zkuste to znovu.",
-    openedTitle: (amount: string, name: string) =>
-      `Přijato do zástavy ${amount} od ${name}`,
-    openedDetail:
-      "Každá bitcoinová platba teď putuje tomuto kontaktu, dokud se zástava nesplatí.",
-    to: "Komu",
-    taken: "Zástava",
-    repaid: "Splaceno",
-    remaining: "Zbývá doplatit",
-    settling: "Poslední splátka se doručuje.",
   },
 
   withdraw: {
-    title: "Vybrat z peněženky",
+    title: "Odeslat z peněženky",
     target: "Příjemce",
     targetPlaceholder: "jmeno, npub nebo Lightning adresa",
     targetInvalid:
@@ -251,6 +230,10 @@ export const cs = {
     amount: "Částka",
     amountWhole: "Celý zůstatek, poplatky se odečtou",
     amountInvalid: "Zadejte celé číslo satoshi.",
+    amountInvalidCzk: "Zadejte částku v korunách.",
+    switchUnit: "Přepnout mezi Kč a sat",
+    amountSatsHint: (sats: string, available: string) =>
+      `≈ ${sats} sat · k dispozici ${available} sat`,
     amountHint: (czk: string, sats: string) =>
       `≈ ${czk} Kč · k dispozici ${sats} sat`,
     available: (sats: string) => `K dispozici ${sats} sat`,
@@ -272,6 +255,7 @@ export const cs = {
       "amount-too-small": "Poplatky by spotřebovaly celou částku.",
       "mint-unreachable": "Mincovna neodpovídá. Zkuste to znovu.",
       "payment-failed": "Platba se nepovedla. Peníze zůstaly v peněžence.",
+      "request-unpayable": "Tuto žádost o platbu nejde zaplatit.",
     },
   },
 
@@ -332,6 +316,19 @@ export const cs = {
     sending: "Odesílá se",
     failed: "Neodesláno",
     sendFailed: "Zprávu se nepodařilo odeslat. Zkuste to znovu.",
+    request: "Žádost o platbu",
+    anyAmount: "Libovolná částka",
+    pay: "Zaplatit",
+    requestStatuses: {
+      requested: "Čeká na zaplacení",
+      pending: "Odesílá se",
+      paid: "Zaplaceno",
+    },
+    payTitle: "Zaplatit podpoře?",
+    payDescription: (amount: string, fee: string) =>
+      `Z peněženky odejde ${amount} podpoře. Poplatek nejvýš ${fee}.`,
+    payFailed: "Platba se nepovedla.",
+    paid: (sats: string) => `Zaplaceno ${sats} sat`,
   },
 
   shopPicture: {

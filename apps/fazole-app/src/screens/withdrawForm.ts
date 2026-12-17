@@ -1,8 +1,10 @@
 import { encodeNpub } from "@linky-fit/linkstr";
 import { copy } from "../copy";
 import {
+  czkToSats,
   DEFAULT_CONTACT_DOMAIN,
   parseContactInput,
+  parseCzkInput,
   parseSats,
   parseWithdrawTarget,
   type WithdrawTarget,
@@ -43,6 +45,17 @@ export const needsContactLookup = (text: string): boolean => {
 export const acceptsTarget = (text: string): boolean =>
   parseContactInput(text) !== null || parseWithdrawTarget(text) !== null;
 
+/** The unit the amount is typed in; crowns are priced in sats at the current rate. */
+export type AmountEntry =
+  | { readonly unit: "sat" }
+  | { readonly unit: "czk"; readonly czkPerBtc: number };
+
+const typedSats = (text: string, entry: AmountEntry): number | null => {
+  if (entry.unit === "sat") return parseSats(text);
+  const czk = parseCzkInput(text);
+  return czk === null ? null : czkToSats(czk, entry.czkPerBtc);
+};
+
 /**
  * Reads the withdraw form as typed: a key, a Linky name (looked up, `lookup`
  * is where that stands), a Lightning address or an invoice. Lookup failures
@@ -54,6 +67,7 @@ export const readWithdrawForm = (
   lookup: ContactState,
   amountText: string,
   submitted: boolean,
+  entry: AmountEntry = { unit: "sat" },
 ): WithdrawForm => {
   const text = targetText.trim();
   const contact = parseContactInput(text);
@@ -87,7 +101,7 @@ export const readWithdrawForm = (
   }
   const amountEditable = target?.kind !== "lightning_invoice";
   const typedAmount =
-    amountText.trim() === "" ? undefined : parseSats(amountText);
+    amountText.trim() === "" ? undefined : typedSats(amountText, entry);
   const amountSats =
     target?.kind === "lightning_invoice"
       ? target.amountSats
@@ -107,7 +121,11 @@ export const readWithdrawForm = (
         : undefined,
     amountEditable,
     amountSats,
-    amountError: amountInvalid ? copy.withdraw.amountInvalid : undefined,
+    amountError: !amountInvalid
+      ? undefined
+      : entry.unit === "czk"
+        ? copy.withdraw.amountInvalidCzk
+        : copy.withdraw.amountInvalid,
     ready: target !== null && !amountInvalid,
   };
 };
