@@ -23,7 +23,7 @@
     },
     "apps/fazole-app": {
       "name": "@linky-fit/fazole-app",
-      "version": "26.12.1",
+      "version": "26.12.2",
       "dependencies": {
         "@evolu/common": "8.29.0",
         "@evolu/web": "3.9.0",
