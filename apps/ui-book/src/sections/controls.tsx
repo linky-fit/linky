@@ -172,13 +172,25 @@ export const controls: Section = {
     },
     SegmentedControl: () => {
       const [segment, setSegment] = useState("sats");
+      const [method, setMethod] = useState("bank");
       return (
-        <UI.SegmentedControl
-          accessibilityLabel="Unit segments"
-          options={options}
-          value={segment}
-          onValueChange={setSegment}
-        />
+        <UI.Stack gap="$md">
+          <UI.SegmentedControl
+            accessibilityLabel="Unit segments"
+            options={options}
+            value={segment}
+            onValueChange={setSegment}
+          />
+          <UI.SegmentedControl
+            accessibilityLabel="Payment method"
+            options={[
+              { value: "bank", label: "Bank transfer", icon: "Landmark" },
+              { value: "bitcoin", label: "Bitcoin", icon: "Bitcoin" },
+            ]}
+            value={method}
+            onValueChange={setMethod}
+          />
+        </UI.Stack>
       );
     },
     Stepper: () => {

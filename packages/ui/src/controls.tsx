@@ -431,6 +431,7 @@ export function OptionTile({
 export interface SegmentedOption<T extends string> {
   value: T;
   label: string;
+  icon?: IconName | undefined;
   disabled?: boolean | undefined;
 }
 
@@ -472,8 +473,16 @@ export function SegmentedControl<T extends string>({
             paddingHorizontal="$md"
             paddingVertical="$xs"
             borderRadius="$pill"
+            gap="$xs"
             backgroundColor={selected ? "$accent" : "$transparent"}
           >
+            {option.icon ? (
+              <Icon
+                name={option.icon}
+                size="sm"
+                color={selected ? "$onAccent" : "$colorSubtle"}
+              />
+            ) : null}
             <Text
               variant="caption"
               bold

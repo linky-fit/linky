@@ -49,6 +49,11 @@ export const payments: Section = {
           tooltip="Copy"
           onPress={() => {}}
         />
+        <UI.QRCode
+          value="https://example.com/ui-book"
+          accessibilityLabel="Large example QR code"
+          size="lg"
+        />
       </UI.Row>
     ),
   },

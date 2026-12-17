@@ -22,6 +22,7 @@
     "@linky-fit/linkshu": "workspace:*",
     "@linky-fit/linkstr": "workspace:*",
     "@linky-fit/linksync": "workspace:*",
+    "@linky-fit/linky-core": "workspace:*",
     "@linky-fit/linky-site": "workspace:*",
     "@linky-fit/ui": "workspace:*",
     "@noble/hashes": "^2.0.1",

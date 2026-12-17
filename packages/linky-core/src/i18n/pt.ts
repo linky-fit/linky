@@ -1105,6 +1105,7 @@ export const pt = {
   topupQrModeCashu: "Cashu",
   topupQrModeUniversal: "Universal",
   topupQrModeLightning: "Lightning",
+  topupQrOther: "Outro QR",
   walletReceive: "Receber",
   walletHistory: "Histórico",
   walletSend: "Enviar",

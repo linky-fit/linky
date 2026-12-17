@@ -1098,6 +1098,7 @@ export const sk = {
   topupQrModeCashu: "Cashu",
   topupQrModeUniversal: "Univerzálny",
   topupQrModeLightning: "Lightning",
+  topupQrOther: "Iné QR",
   manualPayTitle: "Odoslať",
   manualPayOpen: "Zadať príjemcu ručne",
   manualPayLabel: "Príjemca",
