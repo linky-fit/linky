@@ -24,7 +24,13 @@ export function PdfRenderer({
       onPages={pagesRendered}
       onFailed={failed}
       dom={{
-        style: { position: "absolute", width: 1, height: 1, opacity: 0 },
+        // Expo's outer flex container can push messages out of the inverted list's scroll range.
+        containerStyle: {
+          position: "absolute",
+          width: 1,
+          height: 1,
+          opacity: 0,
+        },
         scrollEnabled: false,
       }}
     />
