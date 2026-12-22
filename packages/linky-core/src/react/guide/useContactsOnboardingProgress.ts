@@ -162,11 +162,15 @@ export const contactsOnboardingTasksOf = ({
       label: t("contactsOnboardingTaskGroups"),
       done: hasContactGroups,
     },
-    {
-      key: "proxy_payment",
-      label: t("contactsOnboardingTaskProxyPayment"),
-      done: hasProxyPaymentSetup,
-    },
+    ...(isFeatureEnabled("proxyPayments")
+      ? [
+          {
+            key: "proxy_payment" as const,
+            label: t("contactsOnboardingTaskProxyPayment"),
+            done: hasProxyPaymentSetup,
+          },
+        ]
+      : []),
     {
       key: "listings",
       label: t("contactsOnboardingTaskListings"),

@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from "../../platform/features";
 import { StatusDraft } from "@linky-fit/linkstr";
 import {
   useAtom,
@@ -64,7 +65,7 @@ export const useProfileStatusEditor = (): UseProfileStatusEditorResult => {
 
   const toggleProfileStatusCurrency = React.useCallback(
     async (currency: ProfileStatusCurrency) => {
-      if (profileStatusIsSaving) return;
+      if (!isFeatureEnabled("proxyPayments") || profileStatusIsSaving) return;
       if (!currentNpub || !currentNsec) {
         setStatus(t("profileMissingNpub"));
         return;

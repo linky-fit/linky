@@ -1,3 +1,5 @@
+import { readOnlyBankPaymentOfferLabel } from "@linky-fit/linky-core/lib/bankPaymentOfferLabels";
+import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
 import type { MintUrl } from "@linky-fit/linkshu";
 import { MintPayButton } from "../wallet/PaymentMint";
 import type { SharedListing } from "@linky-fit/linkstr";
@@ -299,6 +301,8 @@ export const ChatMessageRow = memo(function ChatMessageRow({
         </Row>
       );
     const offer = viewModel.bankPaymentOfferInfo;
+    if (offer && !isFeatureEnabled("proxyPayments"))
+      return <Text>{readOnlyBankPaymentOfferLabel(offer, !isOut, t)}</Text>;
     if (offer)
       return (
         <BankOfferCard

@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
 import { VoiceCallButton } from "../calls/VoiceCalls";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { usePreviousSeenWindows } from "@linky-fit/linky-core/react/messages/usePeerSeenWindows";
@@ -418,7 +419,7 @@ function ConversationBody({
   // A payer's chat opens the newest live offer still waiting for an answer, unless they closed it this run.
   const onTop = useCurrentRoute()?.kind === "chat";
   useEffect(() => {
-    if (isUnknown || !onTop) return;
+    if (isUnknown || !onTop || !isFeatureEnabled("proxyPayments")) return;
     const offerId = bankPaymentOfferToOpen(
       bankPaymentOfferMessages,
       chatId,

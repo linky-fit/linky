@@ -1,3 +1,5 @@
+import { isFeatureEnabled } from "../platform/features";
+import { readOnlyBankPaymentOfferLabel } from "./bankPaymentOfferLabels";
 import type { PaymentNoticeReceived } from "@linky-fit/linkstr";
 import { encodeNpub, parsePubkey } from "@linky-fit/linkstr";
 import type { PushToastOptions } from "../state/shell/toasts";
@@ -210,6 +212,13 @@ export const notifyBankOfferSnapshot = (
       offer.snapshotId,
     );
   };
+  if (!isFeatureEnabled("proxyPayments")) {
+    if (!scope.isSelfAuthored && !activeChat)
+      notifyOffer(
+        readOnlyBankPaymentOfferLabel(offer, !scope.isOutgoing, ctx.t),
+      );
+    return;
+  }
   if (isTerminalBankPaymentOfferStatus(offer.status)) {
     if (
       offer.status === "accepted_by_other" &&

@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from "../../platform/features";
 import type { WalletCommands } from "../../state/wallet/walletCommands";
 import { isLinkauthLink } from "@linky-fit/linkauth/signer";
 import {
@@ -200,7 +201,7 @@ export const useScannedTextHandler = <TContact extends ContactRowLike>({
           return;
         }
 
-        if (!scanAcceptsBankPayment) {
+        if (!scanAcceptsBankPayment || !isFeatureEnabled("proxyPayments")) {
           setStatus(`${t("errorPrefix")}: ${t("scanUnsupported")}`);
           closeScan();
           return;

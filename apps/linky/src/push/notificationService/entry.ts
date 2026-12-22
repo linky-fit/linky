@@ -1,5 +1,7 @@
 // The text codec goes first: linkstr's crypto dependencies build their codecs while they load.
 import "./textCodec";
+import { proxyPaymentNotice } from "@linky-fit/linky-core/lib/proxyPaymentNotice";
+import { getDefaultLang } from "@linky-fit/linky-core/utils/browserPreferences";
 import {
   decodeWrapForIdentity,
   identityFromNsec,
@@ -38,13 +40,15 @@ const linkyNotification = (input: string): string | null => {
     context.recipientPubkey !== recipientPubkey
   )
     return null;
-  const notification = pushedNotificationOf(
-    decodeWrapForIdentity(wrap, identity.secretKey),
-    context,
-  );
-  return notification === null || notification === "blocked"
-    ? null
-    : JSON.stringify(notification);
+  const event = decodeWrapForIdentity(wrap, identity.secretKey);
+  const notification = pushedNotificationOf(event, context);
+  if (notification === null || notification === "blocked") return null;
+  if (event._tag === "BankOfferSnapshotReceived" && !context.proxyPayments) {
+    const notice = proxyPaymentNotice[getDefaultLang(context.language)];
+    const body = event.status === "offered" ? notice.request : notice.update;
+    return JSON.stringify({ ...notification, body });
+  }
+  return JSON.stringify(notification);
 };
 
 Object.assign(globalThis, { linkyNotification });
