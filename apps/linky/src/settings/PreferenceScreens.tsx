@@ -1,3 +1,6 @@
+import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
+import { Redirect } from "expo-router";
+import { routePath } from "../navigation/routes";
 import { VoiceSettings } from "../calls/VoiceSettings";
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import { LANGUAGES } from "@linky-fit/linky-core/i18n/languageLabels";
@@ -171,6 +174,8 @@ function UnitsBody({ stored }: { readonly stored: DisplayCurrency[] }) {
 }
 
 export function ExperimentalScreen() {
+  if (!isFeatureEnabled("voiceCalls"))
+    return <Redirect href={routePath({ kind: "settings" })} />;
   return (
     <AppScreen route={{ kind: "settingsExperimental" }}>
       <VoiceSettings />

@@ -38,7 +38,9 @@ export const installDistribution = (source: Distribution): Distribution => {
   return source;
 };
 
-export const isFeatureEnabled = (feature: Feature): boolean => {
-  const allowed: readonly Distribution[] = catalog[feature];
-  return allowed.includes(distribution);
-};
+/** Native launch handlers need the same catalog before JS starts. */
+export const distributionsFor = (feature: Feature): readonly Distribution[] =>
+  catalog[feature];
+
+export const isFeatureEnabled = (feature: Feature): boolean =>
+  distributionsFor(feature).includes(distribution);

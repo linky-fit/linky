@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
 import { callAvatar } from "./callAvatar.native";
 import { AppState, Platform } from "react-native";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
@@ -123,6 +124,7 @@ function waitForAndroidCall(id: string) {
 }
 
 export async function wakeCall(id: string, wrapId: string) {
+  if (!isFeatureEnabled("voiceCalls")) return voice.end(id);
   if (hasSystemCall()) return waitForAndroidCall(id);
   if ((ended.get(id) ?? 0) > nowSeconds()) return voice.end(id);
   pending = id;
@@ -138,6 +140,11 @@ export async function wakeCall(id: string, wrapId: string) {
 }
 
 export function listenToCalls() {
+  if (!isFeatureEnabled("voiceCalls")) {
+    // A JS lookup timeout must also close any call already reported by PushKit.
+    if (Platform.OS === "ios") void voice.disable();
+    return;
+  }
   const drain = async () => {
     for (const action of await voice.drain()) {
       switch (action.kind) {
