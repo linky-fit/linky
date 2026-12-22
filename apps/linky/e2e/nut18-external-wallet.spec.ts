@@ -408,6 +408,7 @@ for (const manual of [false, true])
         await expect(visible(page, "topup-invoice-qr")).toBeVisible();
         await expect(visible(page, "topup-choose-mint")).toHaveCount(0);
         expect(writes.at(-1)).toBe("/v1/mint/quote/bolt11");
+        await page.unrouteAll({ behavior: "wait" });
       } finally {
         await external.close();
       }
