@@ -364,6 +364,8 @@ export const en = {
   claimOwnLightningAddressInvoiceInvalid: "Invalid or expired payment invoice",
   claimOwnLightningAddressPurchase: "Purchase",
   claimOwnLightningAddressPurchaseFor: "Purchase for {amount}",
+  claimOwnLightningAddressUnavailable:
+    "You can’t buy a Lightning address on this platform.",
   claimOwnLightningAddressTaken: "This address is already taken.",
   claimOwnLightningAddressAlreadySet:
     "A custom lightning address is already set for this account.",

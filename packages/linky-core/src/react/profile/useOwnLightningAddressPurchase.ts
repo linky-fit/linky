@@ -1,6 +1,7 @@
 import type { MintUrl } from "@linky-fit/linkshu";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
+import { isFeatureEnabled } from "../../platform/features";
 import { platformAtom } from "../../state/platform";
 import { currentNsecAtom } from "../../state/session/session";
 import { makeNpubCashAuthHeader } from "../../state/wallet/npubCash";
@@ -121,7 +122,9 @@ export const useOwnLightningAddressPurchase = ({
     [setProfileEditLnAddress],
   );
 
+  const purchaseEnabled = isFeatureEnabled("purchaseLightningAddress");
   const canCheck =
+    purchaseEnabled &&
     isProfileEditing &&
     unregisteredOwnLightningAddress !== null &&
     !unregisteredOwnLightningAddress.issue;
@@ -238,7 +241,13 @@ export const useOwnLightningAddressPurchase = ({
   };
 
   const purchase = async () => {
-    if (preview === null || !offered || claimStore.claim !== null) return;
+    if (
+      !purchaseEnabled ||
+      preview === null ||
+      !offered ||
+      claimStore.claim !== null
+    )
+      return;
     if (cashuIsBusy || purchasingRef.current) return;
     if (insufficientBalance) {
       setError(t("payInsufficient"));
@@ -273,6 +282,7 @@ export const useOwnLightningAddressPurchase = ({
     ownAddressSuffix: OWN_ADDRESS_SUFFIX,
     ownAddressUsername,
     purchase,
+    purchaseEnabled,
     sourceMint,
     setSourceMint,
     /** A claim paid for and not yet in the profile; no other purchase starts meanwhile. */

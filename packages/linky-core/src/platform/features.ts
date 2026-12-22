@@ -17,7 +17,7 @@ const outsideAppStore = [
   "development",
 ] as const;
 const catalog = {
-  purchaseLightningAddress: everywhere,
+  purchaseLightningAddress: outsideAppStore,
   supportLinky: everywhere,
   recurringSupportLinky: everywhere,
   proxyPayments: everywhere,

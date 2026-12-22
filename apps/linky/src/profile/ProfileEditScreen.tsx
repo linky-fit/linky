@@ -215,7 +215,13 @@ export function ProfileEditScreen() {
             }
           />
           <OwnAddressClaimNote />
-          {ownAddress.ownAddressMode || ownAddress.isOwnAddressDraft ? (
+          {!ownAddress.purchaseEnabled ? (
+            editor.unregisteredOwnLightningAddress?.issue === null && (
+              <Text variant="caption" color="$colorMuted">
+                {t("claimOwnLightningAddressUnavailable")}
+              </Text>
+            )
+          ) : ownAddress.ownAddressMode || ownAddress.isOwnAddressDraft ? (
             <Row gap="$xs" flexWrap="wrap">
               <Button
                 alignSelf="flex-start"

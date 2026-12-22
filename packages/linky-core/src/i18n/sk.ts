@@ -368,6 +368,8 @@ export const sk = {
     "Neplatná alebo expirovaná platobná faktúra",
   claimOwnLightningAddressPurchase: "Kúpiť",
   claimOwnLightningAddressPurchaseFor: "Kúpiť za {amount}",
+  claimOwnLightningAddressUnavailable:
+    "Na tejto platforme si Lightning adresu nemôžete kúpiť.",
   claimOwnLightningAddressTaken: "Táto adresa je už obsadená.",
   claimOwnLightningAddressAlreadySet:
     "Vlastná lightning adresa už je pre tento účet nastavená.",

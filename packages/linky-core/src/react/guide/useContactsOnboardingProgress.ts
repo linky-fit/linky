@@ -1,6 +1,7 @@
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import { Effect } from "effect";
 import React from "react";
+import { isFeatureEnabled } from "../../platform/features";
 import type { Translate } from "../../i18n/index";
 import { runWrite } from "../../lib/storeWrite";
 import { useSettingsRepository } from "../useLinksync";
@@ -147,11 +148,15 @@ export const contactsOnboardingTasksOf = ({
       label: t("contactsOnboardingTaskPay"),
       done: contactsOnboardingHasPaid,
     },
-    {
-      key: "linky_name",
-      label: t("contactsOnboardingTaskLinkyName"),
-      done: hasLinkyName,
-    },
+    ...(isFeatureEnabled("purchaseLightningAddress")
+      ? [
+          {
+            key: "linky_name" as const,
+            label: t("contactsOnboardingTaskLinkyName"),
+            done: hasLinkyName,
+          },
+        ]
+      : []),
     {
       key: "groups",
       label: t("contactsOnboardingTaskGroups"),
