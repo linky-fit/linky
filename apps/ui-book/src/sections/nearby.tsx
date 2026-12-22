@@ -3,8 +3,16 @@ import * as UI from "@linky-fit/ui";
 import type { Section } from "../section";
 import { sampleImage } from "../sample-image";
 
-const sells: UI.NearbyBadge = { label: "Sells BTC", tone: "info" };
-const buys: UI.NearbyBadge = { label: "Buys BTC", tone: "accent" };
+const sells: UI.NearbyBadge = {
+  label: "Has bitcoin to spare",
+  tone: "info",
+  fitContent: true,
+};
+const buys: UI.NearbyBadge = {
+  label: "Wants more bitcoin",
+  tone: "accent",
+  fitContent: true,
+};
 
 const people: readonly {
   name: string;
@@ -90,7 +98,7 @@ export const nearby: Section = {
         <UI.Stack marginHorizontal={-UI.space.xl}>
           <UI.NearbyBanner label="Nearby" />
           <UI.NearbyBanner
-            label={pressed ? "Pressed" : "Nearby, buys BTC"}
+            label={pressed ? "Pressed" : "Nearby · Wants more bitcoin"}
             onPress={() => setPressed(!pressed)}
           />
         </UI.Stack>

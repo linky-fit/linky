@@ -18,14 +18,15 @@ import { beaconStatusText } from "./beaconStatusText";
 import { useBeacon } from "./useBeacon";
 
 /** Where the beacon is offered; the intro leads with what it does there. */
-export type BeaconContext = "cash" | "contacts";
+type BeaconContext = "cash" | "contacts";
 
 const beaconIntroPoints = (
   context: BeaconContext,
 ): ReadonlyArray<{ icon: IconName; key: I18nKey }> => [
-  context === "contacts"
-    ? { icon: "UserPlus", key: "beaconIntroAddContacts" }
-    : { icon: "Users", key: "beaconIntroContacts" },
+  ...(context === "contacts"
+    ? [{ icon: "UserPlus", key: "beaconIntroAddContacts" } as const]
+    : []),
+  { icon: "Users", key: "beaconIntroContacts" },
   { icon: "ShieldCheck", key: "beaconIntroNpub" },
   {
     icon: "Bell",
@@ -92,24 +93,8 @@ function BeaconIntro({
   );
 }
 
-// Each place offers to turn the beacon on once per app session, not on every visit.
-const beaconOffered = new Set<BeaconContext>();
-
-/** The intro's state: open when the screen offers the beacon, or before the first switch-on. */
-const useBeaconIntro = (
-  beacon: UseBeacon,
-  context: BeaconContext,
-  offerOnMount: boolean,
-) => {
-  const [introOpen, setIntroOpen] = useState(false);
-
-  useEffect(() => {
-    if (!offerOnMount || beacon.enabled || beaconOffered.has(context)) return;
-    beaconOffered.add(context);
-    setIntroOpen(true);
-    // Only the first render decides; the switch itself reacts to later changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+const useBeaconIntro = (beacon: UseBeacon, initiallyOpen = false) => {
+  const [introOpen, setIntroOpen] = useState(initiallyOpen);
 
   const setEnabled = (enabled: boolean) => {
     if (enabled && !beacon.introSeen) {
@@ -127,36 +112,33 @@ const useBeaconIntro = (
   return { introOpen, setEnabled, turnOn, close };
 };
 
-/** Offers the beacon once per session when the screen opens with it off; renders nothing besides the intro. */
-export function BeaconOffer({ context }: { readonly context: BeaconContext }) {
-  const intro = useBeaconIntro(useBeacon(), context, true);
+let offeredOnAddContact = false;
+
+export function BeaconOffer() {
+  const beacon = useBeacon();
+  const { introOpen, close, turnOn } = useBeaconIntro(
+    beacon,
+    !beacon.enabled && !offeredOnAddContact,
+  );
+
+  useEffect(() => {
+    if (introOpen) offeredOnAddContact = true;
+  }, [introOpen]);
+
   return (
     <BeaconIntro
-      context={context}
-      open={intro.introOpen}
-      onClose={intro.close}
-      onTurnOn={intro.turnOn}
+      context="contacts"
+      open={introOpen}
+      onClose={close}
+      onTurnOn={turnOn}
     />
   );
 }
 
-/**
- * The beacon switch; the intro shows before the first switch-on, and with
- * `offerOnMount` also once per session when the screen opens with it off.
- * Permissions are asked only when the user turns it on.
- */
-export function BeaconSwitchSection({
-  offerOnMount = false,
-}: {
-  readonly offerOnMount?: boolean;
-}) {
+export function BeaconSwitchSection() {
   const { t } = useTranslation();
   const beacon = useBeacon();
-  const { introOpen, setEnabled, turnOn, close } = useBeaconIntro(
-    beacon,
-    "cash",
-    offerOnMount,
-  );
+  const { introOpen, setEnabled, turnOn, close } = useBeaconIntro(beacon);
   return (
     <Stack gap="$sm">
       <Text variant="title" role="heading">

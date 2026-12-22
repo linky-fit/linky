@@ -43,7 +43,11 @@ function NearbyContacts() {
   const badge = (state: BeaconState): NearbyBadge | undefined =>
     state === "nearby"
       ? undefined
-      : { label: t(TRADE_BADGES[state].key), tone: TRADE_BADGES[state].tone };
+      : {
+          label: t(TRADE_BADGES[state].key),
+          tone: TRADE_BADGES[state].tone,
+          fitContent: true,
+        };
 
   return (
     <Section title={t("nearby")}>
