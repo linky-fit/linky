@@ -5,7 +5,7 @@ import {
   type OnchainTransfersRepository,
   type OnchainTransferId,
 } from "@linky-fit/linksync";
-import { encodeNpub } from "@linky-fit/linkstr";
+import { encodeNprofile, encodeNpub } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { RegistryContext } from "@linky-fit/linkstr-react";
 import { encodeTransferUpdateColumn } from "@linky-fit/onchain-transfer";
@@ -17,6 +17,7 @@ import {
   onchainConfigFixture,
   onchainTransferUpdateFixture,
   REGTEST_ADDRESS,
+  TXID,
 } from "@linky-fit/linky-core/testing/onchainTransfers";
 import { renderIntoDocument } from "../../../test/renderIntoDocument";
 import type { OnchainOperator } from "@linky-fit/linky-core/lib/onchainOperator";
@@ -103,7 +104,11 @@ vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
 }));
 
 import { useOnchainTransferCommands } from "@linky-fit/linky-core/react/wallet/useOnchainTransferCommands";
-import { useOnchainTransfers } from "@linky-fit/linky-core/react/wallet/useOnchainTransfers";
+import { installDistribution } from "@linky-fit/linky-core/platform/features";
+import {
+  useOnchainTransfers,
+  useOnchainTransfersShown,
+} from "@linky-fit/linky-core/react/wallet/useOnchainTransfers";
 import {
   makeTestAppRegistry,
   testPlatformPorts,
@@ -121,6 +126,12 @@ const sendDraft = {
   direction: "send",
   amount: 100_000,
   payoutAddress: REGTEST_ADDRESS,
+} as const;
+
+const receiveDraft = {
+  direction: "receive",
+  amount: null,
+  payoutAddress: "",
 } as const;
 
 /** The rows of an on-chain send the operator answered with `status`; none for a send still waiting. */
@@ -154,6 +165,7 @@ const storedOnchainSend = (
 };
 
 interface Hook {
+  shown: boolean;
   transfers: readonly OnchainTransferView[];
   commands: ReturnType<typeof useOnchainCommands>;
 }
@@ -170,11 +182,12 @@ const renderHook = async ({ rememberPaidSends = true } = {}) => {
   const hook: { current: Hook | null } = { current: null };
   const Page = (): null => {
     const transfers = useOnchainTransfers();
+    const shown = useOnchainTransfersShown();
     const app = useOnchainCommands();
     const forgetting = useCommandsForgettingPaidSends();
     const commands = rememberPaidSends ? app : forgetting;
     React.useEffect(() => {
-      hook.current = { transfers, commands };
+      hook.current = { shown, transfers, commands };
     });
     return null;
   };
@@ -197,6 +210,7 @@ const renderHook = async ({ rememberPaidSends = true } = {}) => {
 
 describe("useOnchainTransferCommands", () => {
   afterEach(() => {
+    installDistribution("unknown");
     payOnchainTransferPaymentRequest.mockReset();
     navigation.push.mockReset();
     navigation.replace.mockReset();
@@ -205,7 +219,80 @@ describe("useOnchainTransferCommands", () => {
     state.ownNprofile = null;
   });
 
+  it.each([
+    ["appStore", false],
+    ["testFlight", false],
+    ["unknown", false],
+    ["iosMarketplace", true],
+  ] as const)(
+    "checks %s before offering or requesting either direction",
+    async (source, enabled) => {
+      installDistribution(source);
+      state.repository = makeOnchainTransfersRepository(
+        makeTestLinkyStore().store,
+      );
+      state.ownNprofile = encodeNprofile(makeIdentity().pubkey, []);
+      const { hook, rendered } = await renderHook();
+      expect(hook.current?.shown).toBe(enabled);
+      for (const draft of [sendDraft, receiveDraft]) {
+        expect(
+          await hook.current?.commands.requestOnchainTransfer(
+            draft,
+            onchainConfigFixture(),
+          ),
+        ).toBe(enabled);
+      }
+      expect(Effect.runSync(state.repository.all)).toHaveLength(
+        enabled ? 2 : 0,
+      );
+      expect(navigation.replace).toHaveBeenCalledTimes(enabled ? 2 : 0);
+      expect(payOnchainTransferPaymentRequest).toHaveBeenCalledTimes(
+        enabled ? 1 : 0,
+      );
+      await rendered.unmount();
+    },
+  );
+
+  it("follows a receive started on the web through a refund on TestFlight", async () => {
+    installDistribution("web");
+    const repository = makeOnchainTransfersRepository(
+      makeTestLinkyStore().store,
+    );
+    state.repository = repository;
+    state.ownNprofile = encodeNprofile(makeIdentity().pubkey, []);
+    const web = await renderHook();
+    await web.hook.current?.commands.requestOnchainTransfer(
+      receiveDraft,
+      onchainConfigFixture(),
+    );
+    await web.rendered.unmount();
+
+    installDistribution("testFlight");
+    state.rows = Effect.runSync(repository.all);
+    const { hook, rendered, tree } = await renderHook();
+    const [receive] = state.rows;
+    expect(hook.current?.transfers[0]?.phase).toBe("waitingForDetails");
+    const refund = onchainTransferUpdateFixture(receive.id, {
+      status: "refunded",
+      refundTxid: TXID,
+    });
+    Effect.runSync(
+      repository.update(receive.id, {
+        updateJson: encodeTransferUpdateColumn(refund),
+      }),
+    );
+    state.rows = Effect.runSync(repository.all);
+    await rendered.rerender(tree(true));
+    expect(hook.current?.transfers[0]).toMatchObject({
+      id: receive.id,
+      phase: "refunded",
+      update: { refundTxid: TXID },
+    });
+    await rendered.unmount();
+  });
+
   it("stops the payment once the operator denied or the user cancelled the transfer, even once its page closed", async () => {
+    installDistribution("appStore");
     const id = createId<"OnchainTransfer">();
     state.rows = storedOnchainSend(id, "accepted");
     const { hook, rendered, tree } = await renderHook();

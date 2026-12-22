@@ -45,6 +45,7 @@ import {
   receivedSatByRequestId,
 } from "../../lib/paymentRequestStatus";
 import { runWrite } from "../../lib/storeWrite";
+import { isFeatureEnabled } from "../../platform/features";
 import { currentNpubAtom } from "../../state/session/session";
 import {
   onchainConfigAtom,
@@ -66,7 +67,7 @@ import {
 } from "../useLinksync";
 import { useOwnNprofile } from "./useOwnNprofile";
 
-/** Derives the transfers' phases from their rows and the payment history into `onchainTransfersAtom`; `OnchainTransfersSync` runs it while the feature shows. */
+/** Derives the transfers' phases from their rows and the payment history into `onchainTransfersAtom`. */
 export const useOnchainTransfersSync = (
   onchainOperator: OnchainOperator | null,
 ): void => {
@@ -301,7 +302,8 @@ export const useOnchainTransferCommands = (
       config: OnchainConfig,
       sourceMint?: MintUrl,
     ): Promise<boolean> => {
-      if (onchainOperator === null) return false;
+      if (onchainOperator === null || !isFeatureEnabled("onchainTransfers"))
+        return false;
       if (newOnchainTransferProblem(draft, config) !== null) return false;
       const operator = onchainOperator.pubkey;
       const id = createId<"OnchainTransfer">();

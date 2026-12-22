@@ -146,22 +146,29 @@ function OnchainUnavailable() {
   );
 }
 
+interface OnchainConfigGateProps {
+  readonly children: (config: OnchainConfig) => ReactNode;
+}
+
 /**
  * Renders `children` with the operator's config once it loaded and allows a
  * new transfer; until then the screen shows why not, so nothing acts on a
  * config, limits or fee that are not known.
  */
-export function OnchainConfigGate({
-  children,
-}: {
-  readonly children: (config: OnchainConfig) => ReactNode;
-}) {
+export function OnchainConfigGate(props: OnchainConfigGateProps) {
+  return useOnchainTransfersShown() ? (
+    <NewTransferConfig {...props} />
+  ) : (
+    <OnchainUnavailable />
+  );
+}
+
+function NewTransferConfig({ children }: OnchainConfigGateProps) {
   const { t } = useTranslation();
   const { config: appConfig, lifecycle } = useAtomValue(platformAtom);
-  const shown = useOnchainTransfersShown();
   const state = useOnchainConfig(appConfig.onchainOperator);
   const { contactSupport } = useOnchainCommands();
-  if (!shown || state.status === "unavailable") return <OnchainUnavailable />;
+  if (state.status === "unavailable") return <OnchainUnavailable />;
   if (state.status === "loading") return <LoadingState label={t("loading")} />;
   const { config } = state;
   const supportAction = {
