@@ -2,10 +2,7 @@ import type { OnchainTransferId } from "@linky-fit/linksync";
 import { Atom } from "effect/reactivity";
 import type { OnchainTransferView } from "../../lib/onchainTransfers";
 
-/**
- * The user's on-chain transfers while the feature shows, which needs a
- * configured on-chain operator; null while hidden.
- */
+/** Existing transfers on every install, null until sync starts with a configured operator. */
 export const onchainTransfersAtom = Atom.keepAlive(
   Atom.make<readonly OnchainTransferView[] | null>(null),
 );

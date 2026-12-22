@@ -14,6 +14,7 @@ import {
   type UseScannedTextHandlerParams,
 } from "@linky-fit/linky-core/react/wallet/useScannedTextHandler";
 import type { ContactRowLike } from "@linky-fit/linky-core/types/appTypes";
+import { MAINNET_ADDRESS } from "@linky-fit/linky-core/testing/onchainTransfers";
 import { appConfig } from "../platform/config";
 
 /** The handler on the app's LNURL proxy, as WalletSync wires it; `walletNavigation`'s tests cover the screens its destinations open. */
@@ -50,10 +51,12 @@ type ScanParams = Parameters<typeof useScannedTextHandler>[0];
 const setup = async ({
   autoPayLimit = 0,
   canPayFromHeldMint = true,
+  onchainSendEnabled = true,
   scanEntryPoint = null,
 }: {
   autoPayLimit?: number;
   canPayFromHeldMint?: boolean;
+  onchainSendEnabled?: boolean;
   scanEntryPoint?: ScanParams["scanEntryPoint"];
 } = {}) => {
   const requestLnurlAuthConfirmation = vi.fn<(p: LnurlAuthPreview) => void>();
@@ -95,7 +98,7 @@ const setup = async ({
         text.startsWith("cashu") ? text : null,
       lightningInvoiceAutoPayLimit: autoPayLimit,
       navigate,
-      onchainSendEnabled: true,
+      onchainSendEnabled,
       onContactIdentifierScanned: null,
       openSavedContact: () => {},
       payCashuPaymentRequest,
@@ -164,6 +167,39 @@ const cashuRequest = (amount: number) =>
       t: [{ t: "post", a: "https://pay.example/request" }],
     }),
   )}`;
+
+describe("scanned bitcoin addresses", () => {
+  it("only opens a send when new transfers are available", async () => {
+    const uri = `bitcoin:${MAINNET_ADDRESS}?amount=0.001`;
+    const disabled = await setup({ onchainSendEnabled: false });
+    await disabled.handle(MAINNET_ADDRESS);
+    await disabled.handle(uri);
+    expect(disabled.navigate).not.toHaveBeenCalled();
+    expect(disabled.setStatus).toHaveBeenCalledWith(
+      "scanUnsupportedBitcoinUri",
+    );
+
+    const enabled = await setup();
+    await enabled.handle(uri);
+    expect(enabled.navigate).toHaveBeenCalledWith({
+      route: "onchainSend",
+      payoutAddress: MAINNET_ADDRESS,
+      amount: 100_000,
+    });
+  });
+
+  it("still handles Lightning and Cashu options when new transfers are unavailable", async () => {
+    const scan = await setup({ onchainSendEnabled: false, autoPayLimit: 100 });
+    const invoice = lightningInvoice(50);
+    await scan.handle(`bitcoin:${MAINNET_ADDRESS}?lightning=${invoice}`);
+    await scan.handle(`bitcoin:${MAINNET_ADDRESS}?creq=${cashuRequest(50)}`);
+    expect(scan.payLightningInvoiceWithCashu).toHaveBeenCalledExactlyOnceWith(
+      invoice,
+    );
+    expect(scan.payCashuPaymentRequest).toHaveBeenCalledTimes(1);
+    expect(scan.navigate).not.toHaveBeenCalled();
+  });
+});
 
 describe("scanned LNURL-auth targets", () => {
   it("confirms a login without probing it as a withdraw target", async () => {
