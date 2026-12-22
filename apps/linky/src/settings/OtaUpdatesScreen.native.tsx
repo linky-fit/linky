@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { usePushToast } from "@linky-fit/linky-core/react/shell";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
@@ -14,10 +15,12 @@ import {
   Text,
 } from "@linky-fit/ui";
 import Constants from "expo-constants";
+import { Redirect } from "expo-router";
 import * as Updates from "expo-updates";
 import { useState } from "react";
 import { useCopyText } from "../contacts/clipboard";
 import { AppScreen } from "../navigation/AppScreen";
+import { routePath } from "../navigation/routes";
 import { isCancelledShareError, shareFile } from "../platform/fileExport";
 import { appCommit, runningChannel } from "../platform/buildInfo.native";
 import {
@@ -29,6 +32,7 @@ import {
 import {
   fetchOtaUpdate,
   otaUpdatesEnabled,
+  useOtaUpdates,
 } from "../platform/otaUpdate.native";
 import { useTakeOtaUpdate } from "../push/useTakeOtaUpdate.native";
 
@@ -55,6 +59,8 @@ const readUpdatesLog = async (): Promise<Updates.UpdatesLogEntry[]> => {
 
 export function OtaUpdatesScreen() {
   const { t } = useTranslation();
+  if (!isFeatureEnabled("otaUpdateSettings"))
+    return <Redirect href={routePath({ kind: "advanced" })} />;
   return (
     <AppScreen route={{ kind: "advancedOtaUpdates" }}>
       {otaUpdatesEnabled() ? (
@@ -72,7 +78,7 @@ export function OtaUpdatesScreen() {
 function OtaUpdatesStatus() {
   const { t, lang } = useTranslation();
   const copyText = useCopyText();
-  const updates = Updates.useUpdates();
+  const updates = useOtaUpdates();
   const pushToast = usePushToast();
   const [channel, setChannel] = useState(followedOtaChannel);
   const [confirming, setConfirming] = useState(false);
@@ -188,59 +194,65 @@ function OtaUpdatesStatus() {
           onPress={appCommit ? () => void copyText(appCommit) : undefined}
         />
       </Section>
-      <Stack gap="$sm">
-        <Section grouped title={t("otaChannel")}>
-          {OTA_CHANNELS.map((option) => (
-            <ListRow
-              key={option}
-              title={channelLabel(option)}
-              description={t(
-                option === "nightly" ? "otaNightlyHint" : "otaProductionHint",
-              )}
-              selected={channel === option}
-              disabled={busy || takeUpdate.applying}
-              chevron={false}
-              testID={`ota-channel-${option}`}
-              onPress={() => {
-                if (option === channel) return;
-                if (option === "nightly") setConfirming(true);
-                else follow(option);
-              }}
-            />
-          ))}
-        </Section>
-        <Text variant="caption" color="$colorMuted">
-          {t("otaChannelHint")}
-        </Text>
-      </Stack>
-      <Dialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        title={t("otaNightlyTitle")}
-        description={t("otaNightlyWarning")}
-        actions={
-          <>
-            <Button
-              variant="danger"
-              testID="ota-nightly-confirm"
-              disabled={busy || takeUpdate.applying}
-              onPress={() => {
-                setConfirming(false);
-                follow("nightly");
-              }}
-            >
-              {t("otaNightlyConfirm")}
-            </Button>
-            <Button
-              variant="secondary"
-              testID="ota-nightly-cancel"
-              onPress={() => setConfirming(false)}
-            >
-              {t("cancel")}
-            </Button>
-          </>
-        }
-      />
+      {isFeatureEnabled("nightlyUpdates") ? (
+        <>
+          <Stack gap="$sm">
+            <Section grouped title={t("otaChannel")}>
+              {OTA_CHANNELS.map((option) => (
+                <ListRow
+                  key={option}
+                  title={channelLabel(option)}
+                  description={t(
+                    option === "nightly"
+                      ? "otaNightlyHint"
+                      : "otaProductionHint",
+                  )}
+                  selected={channel === option}
+                  disabled={busy || takeUpdate.applying}
+                  chevron={false}
+                  testID={`ota-channel-${option}`}
+                  onPress={() => {
+                    if (option === channel) return;
+                    if (option === "nightly") setConfirming(true);
+                    else follow(option);
+                  }}
+                />
+              ))}
+            </Section>
+            <Text variant="caption" color="$colorMuted">
+              {t("otaChannelHint")}
+            </Text>
+          </Stack>
+          <Dialog
+            open={confirming}
+            onOpenChange={setConfirming}
+            title={t("otaNightlyTitle")}
+            description={t("otaNightlyWarning")}
+            actions={
+              <>
+                <Button
+                  variant="danger"
+                  testID="ota-nightly-confirm"
+                  disabled={busy || takeUpdate.applying}
+                  onPress={() => {
+                    setConfirming(false);
+                    follow("nightly");
+                  }}
+                >
+                  {t("otaNightlyConfirm")}
+                </Button>
+                <Button
+                  variant="secondary"
+                  testID="ota-nightly-cancel"
+                  onPress={() => setConfirming(false)}
+                >
+                  {t("cancel")}
+                </Button>
+              </>
+            }
+          />
+        </>
+      ) : null}
       <Section grouped>
         <ListRow
           title={t("otaLastCheck")}

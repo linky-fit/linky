@@ -5,11 +5,17 @@ import {
 import { sleep } from "@linky-fit/linky-core/utils/time";
 import { requireOptionalNativeModule } from "expo";
 import { Platform } from "react-native";
+import { restoreOtaChannel } from "./otaChannel.native";
+
+const installer =
+  Platform.OS === "ios"
+    ? requireOptionalNativeModule<{
+        current(): Promise<string>;
+        embeddedChannel?: string;
+      }>("LinkyDistribution")
+    : null;
 
 const readIOSDistribution = async (): Promise<Distribution> => {
-  const installer = requireOptionalNativeModule<{ current(): Promise<string> }>(
-    "LinkyDistribution",
-  );
   if (!installer) return "unknown";
   const source = await Promise.race([
     installer.current().catch(() => null),
@@ -30,4 +36,8 @@ const readIOSDistribution = async (): Promise<Distribution> => {
 export const distributionReady =
   Platform.OS === "android"
     ? Promise.resolve(installDistribution("android"))
-    : readIOSDistribution().then(installDistribution);
+    : readIOSDistribution().then((source) => {
+        installDistribution(source);
+        restoreOtaChannel(installer?.embeddedChannel);
+        return source;
+      });

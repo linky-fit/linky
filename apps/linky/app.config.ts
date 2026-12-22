@@ -8,6 +8,7 @@ import {
   withAndroidManifest,
   withDangerousMod,
   withEntitlementsPlist,
+  withExpoPlist,
   withInfoPlist,
   withXcodeProject,
   type ConfigPlugin,
@@ -595,7 +596,9 @@ const shortCommit = (value: string | undefined): string | null => {
 /** The commit the build is made from: Vercel's, CI's, or this checkout's. */
 const buildCommit = (projectRoot: string): string => {
   const fromEnv = shortCommit(
-    process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GIT_COMMIT_SHA,
+    process.env.VERCEL_GIT_COMMIT_SHA ??
+      process.env.GIT_COMMIT_SHA ??
+      process.env.EAS_BUILD_GIT_COMMIT_HASH,
   );
   if (fromEnv !== null) return fromEnv;
   try {
@@ -648,6 +651,14 @@ export default ({ projectRoot }: ConfigContext): ExpoConfig => {
       ),
     ),
   );
+  // Expo selects cached bundles by scope before JS runs, even after a channel override is removed.
+  if (isProductionVariant)
+    withExpoPlist(released, (mod) => {
+      Object.assign(mod.modResults, {
+        EXUpdatesScopeKey: "fit.linky.app.production",
+      });
+      return mod;
+    });
   return process.env.LINKY_NATIVE_SERVICES === "local"
     ? withCleartextTraffic(released)
     : released;

@@ -1,12 +1,12 @@
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { Notice, Stack } from "@linky-fit/ui";
-import * as Updates from "expo-updates";
 import { useEffect } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   checkOtaUpdateOnForeground,
   otaUpdatesEnabled,
+  useOtaUpdates,
 } from "../platform/otaUpdate.native";
 import { useTakeOtaUpdate } from "./useTakeOtaUpdate.native";
 
@@ -18,7 +18,7 @@ export function UpdateBanner() {
 function OtaUpdateBanner() {
   const { t } = useTranslation();
   const { top } = useSafeAreaInsets();
-  const { isUpdatePending, downloadedUpdate } = Updates.useUpdates();
+  const { isUpdatePending, downloadedUpdate } = useOtaUpdates();
   const pending = isUpdatePending ? downloadedUpdate : undefined;
   const pendingUpdateId = pending?.updateId;
   const { applying, take, pendingChannel } = useTakeOtaUpdate(pending);

@@ -25,6 +25,7 @@ const catalog = {
   listings: everywhere,
   voiceCalls: outsideAppStore,
   onchainTransfers: outsideAppStore,
+  otaUpdateSettings: outsideAppStore,
   nightlyUpdates: ["android", "development"],
 } satisfies Record<string, readonly Distribution[]>;
 
