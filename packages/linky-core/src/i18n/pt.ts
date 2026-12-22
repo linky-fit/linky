@@ -376,6 +376,8 @@ export const pt = {
     "Fatura de pagamento inválida ou expirada",
   claimOwnLightningAddressPurchase: "Comprar",
   claimOwnLightningAddressPurchaseFor: "Comprar por {amount}",
+  claimOwnLightningAddressUnavailable:
+    "Não é possível comprar um endereço Lightning nesta plataforma.",
   claimOwnLightningAddressTaken: "Este endereço já está em uso.",
   claimOwnLightningAddressAlreadySet:
     "Esta conta já tem um endereço lightning personalizado.",

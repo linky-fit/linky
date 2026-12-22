@@ -367,6 +367,8 @@ export const cs = {
     "Neplatná nebo vypršená platební faktura",
   claimOwnLightningAddressPurchase: "Koupit",
   claimOwnLightningAddressPurchaseFor: "Koupit za {amount}",
+  claimOwnLightningAddressUnavailable:
+    "Na této platformě si Lightning adresu nemůžete koupit.",
   claimOwnLightningAddressTaken: "Tato adresa je už zabraná.",
   claimOwnLightningAddressAlreadySet:
     "Vlastní lightning adresa už je pro tento účet nastavená.",

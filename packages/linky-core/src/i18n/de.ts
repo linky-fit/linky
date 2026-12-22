@@ -375,6 +375,8 @@ export const de = {
     "Ungültige oder abgelaufene Zahlungsrechnung",
   claimOwnLightningAddressPurchase: "Kaufen",
   claimOwnLightningAddressPurchaseFor: "Für {amount} kaufen",
+  claimOwnLightningAddressUnavailable:
+    "Auf dieser Plattform kannst du keine Lightning-Adresse kaufen.",
   claimOwnLightningAddressTaken: "Diese Adresse ist bereits vergeben.",
   claimOwnLightningAddressAlreadySet:
     "Für dieses Konto ist bereits eine eigene Lightning-Adresse festgelegt.",
