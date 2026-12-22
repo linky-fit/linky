@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { installDistribution } from "../../platform/features";
 import { contactsOnboardingTasksOf } from "./useContactsOnboardingProgress";
 
-it("can finish onboarding without buying a Linky name on the App Store", () => {
+it("can finish onboarding without buying a name or supporting Linky on the App Store", () => {
   const tasks = () =>
     contactsOnboardingTasksOf({
       beaconEnabled: false,
@@ -16,7 +16,7 @@ it("can finish onboarding without buying a Linky name on the App Store", () => {
       hasLinkyName: false,
       hasListings: true,
       hasProxyPaymentSetup: true,
-      hasSupportedLinky: true,
+      hasSupportedLinky: false,
       t: (key) => key,
     });
   installDistribution("appStore");
@@ -26,5 +26,5 @@ it("can finish onboarding without buying a Linky name on the App Store", () => {
     tasks()
       .tasks.filter((task) => !task.done)
       .map((task) => task.key),
-  ).toEqual(["linky_name"]);
+  ).toEqual(["linky_name", "support"]);
 });

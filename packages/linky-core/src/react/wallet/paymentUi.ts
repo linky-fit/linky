@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from "../../platform/features";
 import {
   RegistryContext,
   useAtom,
@@ -46,7 +47,11 @@ export const useRememberLinkySupport = () => {
   const registry = React.useContext(RegistryContext);
   return React.useCallback(
     (contact: { readonly npub?: string | null | undefined } | null) => {
-      if (contact && isLinkyContact(contact))
+      if (
+        contact &&
+        isFeatureEnabled("supportLinky") &&
+        isLinkyContact(contact)
+      )
         registry.set(contactsOnboardingHasSupportedAtom, true);
     },
     [registry],

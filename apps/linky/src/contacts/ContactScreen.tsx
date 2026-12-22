@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 import { loadCachedProfile } from "@linky-fit/linky-core/lib/profileCache";
@@ -123,6 +124,7 @@ function ContactDetail({
   const canStartPay =
     balance !== null && balance.cashuBalance > 0 && !balance.cashuIsBusy;
   const isFeedbackContact = npub === FEEDBACK_CONTACT_NPUB;
+  const showDonate = isFeedbackContact && isFeatureEnabled("supportLinky");
   const status = formatDisplayGeneralStatus({
     status: npub ? (statuses[npub] ?? null) : null,
     currencies: npub ? currenciesOf(npub) : [],
@@ -189,8 +191,8 @@ function ContactDetail({
           {canPay ? (
             <OptionTile
               flex={1}
-              icon={isFeedbackContact ? "HeartHandshake" : "HandCoins"}
-              label={isFeedbackContact ? t("donate") : t("pay")}
+              icon={showDonate ? "HeartHandshake" : "HandCoins"}
+              label={showDonate ? t("donate") : t("pay")}
               backgroundColor="$accentSoft"
               testID="contact-pay"
               disabled={!canStartPay}

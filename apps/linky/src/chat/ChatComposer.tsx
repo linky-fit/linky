@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
 import { useComposerText } from "./useComposerText";
 import type { SharedListing } from "@linky-fit/linkstr";
 import type {
@@ -144,8 +145,10 @@ export function ChatComposer({
     setMenuOpen(false);
     action();
   };
-  const payIcon = payment.isFeedbackContact ? "HeartHandshake" : "HandCoins";
-  const payLabel = payment.isFeedbackContact ? t("donate") : t("pay");
+  const showDonate =
+    payment.isFeedbackContact && isFeatureEnabled("supportLinky");
+  const payIcon = showDonate ? "HeartHandshake" : "HandCoins";
+  const payLabel = showDonate ? t("donate") : t("pay");
   const payDisabled = payment.busy || !payment.canStartPay;
   const submit = () => {
     if (canSend) void onSend();

@@ -17,8 +17,8 @@ it.each([
     expect(isFeatureEnabled("onchainTransfers")).toBe(outsideAppStore);
     expect(isFeatureEnabled("nightlyUpdates")).toBe(nightly);
     expect(isFeatureEnabled("purchaseLightningAddress")).toBe(outsideAppStore);
-    expect(isFeatureEnabled("supportLinky")).toBe(true);
-    expect(isFeatureEnabled("recurringSupportLinky")).toBe(true);
+    expect(isFeatureEnabled("supportLinky")).toBe(outsideAppStore);
+    expect(isFeatureEnabled("recurringSupportLinky")).toBe(outsideAppStore);
     expect(isFeatureEnabled("proxyPayments")).toBe(true);
     expect(isFeatureEnabled("cashIntent")).toBe(true);
     expect(isFeatureEnabled("listings")).toBe(true);
