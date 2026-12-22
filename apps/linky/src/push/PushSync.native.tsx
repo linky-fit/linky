@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
 import { observeAvatarPhotos } from "@linky-fit/ui";
 import { Platform } from "react-native";
 import { avatarKey } from "../calls/callAvatar.native";
@@ -105,7 +106,7 @@ export function PushSync() {
         .join();
   const lastCallers = useRef(callers);
   useEffect(() => {
-    if (!currentNsec) return;
+    if (!currentNsec || !isFeatureEnabled("voiceCalls")) return;
     const tokenListener = voice.addListener(
       "onToken",
       () => void refreshNativePush(currentNsec),

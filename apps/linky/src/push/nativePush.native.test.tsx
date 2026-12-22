@@ -1,3 +1,4 @@
+import { installDistribution } from "@linky-fit/linky-core/platform/features";
 import { encodeNsec, voiceWake } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -124,6 +125,7 @@ const items = phone.items;
 let requests: Array<{ path: string; body: Record<string, unknown> }>;
 
 beforeEach(() => {
+  installDistribution("android");
   items.clear();
   phone.os = "android";
   phone.appState = "active";
@@ -158,7 +160,22 @@ const calls = (path: string) =>
   requests.filter((request) => request.path === path).map(({ body }) => body);
 
 describe("registerNativePushNotifications", () => {
+  it("replaces a stale call registration with ordinary notifications on TestFlight", async () => {
+    phone.os = "ios";
+    installDistribution("testFlight");
+    registration.token.mockClear();
+    registration.context.mockClear();
+    await registerNativePushNotifications(NSEC);
+    expect(calls("/native/subscribe")[0]?.device).toEqual({
+      platform: "expo",
+      token: "ExponentPushToken[first]@project-1",
+    });
+    expect(registration.token).not.toHaveBeenCalled();
+    expect(registration.context).not.toHaveBeenCalled();
+  });
+
   it("registers directional wake digests only for saved unblocked peers", async () => {
+    installDistribution("iosMarketplace");
     const friend = makeIdentity();
     const blocked = makeIdentity();
     phone.os = "ios";

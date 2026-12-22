@@ -4,13 +4,19 @@ import Expo
 import EXUpdates
 import React
 import PushKit
+import LinkyDistribution
 
 public class VoiceAppDelegateSubscriber: ExpoAppDelegateSubscriber {
   public func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
-    Voice.shared.register()
+    Task { @MainActor in
+      let source = await LinkyDistributionModule.current.value
+      let allowed = Bundle.main.object(forInfoDictionaryKey: "LinkyVoiceDistributions") as? [String]
+      if allowed?.contains(source) == true { Voice.shared.register() }
+      else { Voice.shared.disable() }
+    }
     return true
   }
 }
@@ -18,8 +24,8 @@ public class VoiceAppDelegateSubscriber: ExpoAppDelegateSubscriber {
 private final class Voice: NSObject, CXProviderDelegate, PKPushRegistryDelegate {
   static let shared = Voice()
   let registry = PKPushRegistry(queue: .main)
-  let controller = CXCallController()
-  let provider: CXProvider = {
+  lazy var controller = CXCallController()
+  lazy var provider: CXProvider = {
     let config = CXProviderConfiguration()
     config.maximumCallGroups = 1
     config.maximumCallsPerCallGroup = 1
@@ -75,7 +81,19 @@ private final class Voice: NSObject, CXProviderDelegate, PKPushRegistryDelegate 
     } catch { engine.stop() }
   }
 
+  private var disabled = false
+
+  func disable() {
+    guard !disabled else { return }
+    disabled = true
+    registry.delegate = self
+    registry.desiredPushTypes = []
+    if let id = current { end(id, .failed) }
+    events.removeAll()
+  }
+
   func register() {
+    guard !disabled else { return }
     provider.setDelegate(self, queue: .main)
     registry.delegate = self
     registry.desiredPushTypes = [.voIP]
@@ -95,13 +113,22 @@ private final class Voice: NSObject, CXProviderDelegate, PKPushRegistryDelegate 
     emit("token")
   }
 
+  #if compiler(>=6.3)
+  @available(iOS 26.4, *)
+  func pushRegistry(_ registry: PKPushRegistry, didReceiveIncomingVoIPPushWith payload: PKPushPayload,
+                    metadata: PKVoIPPushMetadata, withCompletionHandler completion: @escaping () -> Void) {
+    if disabled && !metadata.mustReport { completion(); return }
+    pushRegistry(registry, didReceiveIncomingPushWith: payload, for: .voIP, completion: completion)
+  }
+  #endif
+
   func pushRegistry(_ registry: PKPushRegistry, didReceiveIncomingPushWith payload: PKPushPayload,
                     for type: PKPushType, completion: @escaping () -> Void) {
     let body = payload.dictionaryPayload
     let id = UUID(uuidString: body["callId"] as? String ?? "") ?? UUID()
     let wrap = body["wrapId"] as? String ?? ""
-    // Every VoIP push must reach CallKit before returning, even on a scene-less launch.
-    let available = current == nil
+    // Report required stale pushes to CallKit immediately and end them without waking JS.
+    let available = !disabled && current == nil
     if available { current = id }
     provider.reportNewIncomingCall(with: id, update: update("Linky")) { error in
       DispatchQueue.main.async {
@@ -157,6 +184,7 @@ private final class Voice: NSObject, CXProviderDelegate, PKPushRegistryDelegate 
   }
 
   func show(_ id: UUID, _ name: String, _ phase: String, _ incoming: Bool, _ mute: Bool) {
+    guard !disabled else { return }
     if current == nil {
       current = id
       if incoming {
@@ -299,6 +327,7 @@ public class LinkyVoiceModule: Module {
     Events("onAction", "onToken")
     OnStartObserving { Voice.shared.notify = { [weak self] in self?.sendEvent($0) } }
     OnStopObserving { Voice.shared.notify = nil }
+    AsyncFunction("disable") { Voice.shared.disable() }.runOnQueue(.main)
     AsyncFunction("drain") { () -> [[String:String]] in
       defer { Voice.shared.events.removeAll() }
       return Voice.shared.events

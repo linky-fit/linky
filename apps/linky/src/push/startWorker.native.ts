@@ -1,5 +1,6 @@
 import { installSchnorrBackend, type SchnorrBackend } from "@linky-fit/linkstr";
 import { requireOptionalNativeModule } from "expo";
+import { distributionReady } from "../platform/distribution";
 import { listenToCalls } from "../calls/system.native";
 import { startPushedNotificationTask } from "./pushedNotificationTask.native";
 
@@ -9,4 +10,4 @@ if (schnorr) installSchnorrBackend(schnorr);
 // Phones run no service worker; on Android a background task shows the pushes instead.
 startPushedNotificationTask();
 
-listenToCalls();
+void distributionReady.then(listenToCalls);

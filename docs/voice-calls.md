@@ -1,5 +1,9 @@
 # Voice calls and turn.linky.fit
 
+Calls are available on web, Android, iOS marketplace installs and supported
+development builds. App Store, TestFlight and unidentified installs ignore
+call invitations and leave the synced preference and public profile alone.
+
 In Settings → Experimental, enable **Voice calls** on both accounts.
 The experiment starts off. **Accept calls** starts on and can be turned
 off independently to make outgoing calls only. Both switches sync across
@@ -99,7 +103,13 @@ recipient registrations. It does not need the caller's name, address book,
 SDP or microphone audio. Each device registers up to 800 eligible contacts
 under the service's 64 KiB request limit. Others can still call in the foreground.
 
-On iOS, PushKit reports a generic Linky call to CallKit immediately.
+iOS reads the installer before registering for VoIP pushes. The native
+build embeds the catalog's allowed sources, so changing them needs a new
+binary. A normal notification registration replaces any old call registration.
+If a stale VoIP push still requires a CallKit report, Linky ends it immediately
+on a disabled install. The system may briefly show the call.
+
+On supported iOS installs, PushKit reports a generic Linky call to CallKit immediately.
 The registration includes the installed app’s bundle and APNs environment.
 A development profile needs the sandbox and the `fit.linky.expo.dev.voip`
 topic for the local variant. Check the signed app’s `aps-environment`

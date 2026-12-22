@@ -13,6 +13,7 @@ declare class LinkyVoice extends NativeModule<{
   openCallAccess(): Promise<void>;
   cacheAvatar(tag: number, key: string): Promise<void>;
   chooseAudio(): Promise<void>;
+  disable(): Promise<void>;
   drain(): Promise<Action[]>;
   token(): Promise<string | null>;
   show(

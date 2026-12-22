@@ -1,3 +1,4 @@
+import { installDistribution } from "@linky-fit/linky-core/platform/features";
 import { encodeNsec, VoiceCallId, voiceSignals } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { createVoiceCalls } from "@linky-fit/linky-core/lib/voiceCalls";
@@ -7,6 +8,7 @@ import type { Action } from "./voiceModule.native";
 
 const phone = vi.hoisted(() => ({
   platform: { OS: "ios" },
+  disable: vi.fn(),
   remove: vi.fn(),
   show: vi.fn(async () => {}),
   end: vi.fn(async () => {}),
@@ -29,6 +31,7 @@ vi.mock("react-native-webrtc", () => ({ RTCAudioSession: {} }));
 vi.mock("expo-notifications", () => ({}));
 vi.mock("./voiceModule.native", () => ({
   voice: {
+    disable: phone.disable,
     show: phone.show,
     end: phone.end,
     addListener: (_: string, notify: () => void) => {
@@ -73,6 +76,7 @@ const context = {
 };
 phone.read.mockResolvedValue(encodeNsec(me.secretKey));
 phone.context.mockResolvedValue(context);
+installDistribution("iosMarketplace");
 listenToCalls();
 
 function invitation(id: string) {
@@ -89,6 +93,28 @@ function invitation(id: string) {
 }
 
 describe("native calls before the app mounts", () => {
+  it.each(["appStore", "testFlight", "unknown"] as const)(
+    "skips the system listener and rejects a cached wake before reading credentials on %s",
+    async (source) => {
+      installDistribution(source);
+      const id = crypto.randomUUID();
+      const notify = phone.notify;
+      phone.disable.mockClear();
+      try {
+        listenToCalls();
+        expect(phone.notify).toBe(notify);
+        expect(phone.disable).toHaveBeenCalled();
+        await wakeCall(id, wrapId);
+        expect(phone.end).toHaveBeenCalledWith(id);
+        expect(phone.context).not.toHaveBeenCalled();
+        expect(phone.read).not.toHaveBeenCalled();
+        expect(phone.open).not.toHaveBeenCalled();
+      } finally {
+        installDistribution("iosMarketplace");
+      }
+    },
+  );
+
   it("drops a late push after the user stops accepting calls", async () => {
     const id = crypto.randomUUID();
     phone.context.mockResolvedValueOnce({ ...context, acceptCalls: false });
@@ -149,6 +175,7 @@ describe("native calls before the app mounts", () => {
   });
 
   it("keeps the Android push task alive when a relay invite arrives first", async () => {
+    installDistribution("android");
     phone.platform.OS = "android";
     const callId = VoiceCallId.make(crypto.randomUUID());
     const calls = createVoiceCalls({
@@ -173,6 +200,7 @@ describe("native calls before the app mounts", () => {
     } finally {
       calls.end();
       phone.platform.OS = "ios";
+      installDistribution("iosMarketplace");
     }
   });
 });

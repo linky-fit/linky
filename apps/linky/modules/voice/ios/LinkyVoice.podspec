@@ -8,6 +8,7 @@ Pod::Spec.new do |s|
   s.platforms      = { :ios => '16.4' }
   s.source         = { git: '' }
   s.static_framework = true
+  s.dependency 'LinkyDistribution'
   s.dependency 'Expo'
   s.dependency 'EXUpdates'
   s.frameworks     = 'CallKit', 'PushKit', 'AVFoundation'

@@ -357,11 +357,13 @@ function SettingsHomeBody({
       </Section>
 
       <Section grouped>
-        {linkRow(
-          { kind: "settingsExperimental" },
-          "FlaskConical",
-          t("experimental"),
-        )}
+        {isFeatureEnabled("voiceCalls")
+          ? linkRow(
+              { kind: "settingsExperimental" },
+              "FlaskConical",
+              t("experimental"),
+            )
+          : null}
         {linkRow({ kind: "advanced" }, "Bug", t("settingsAdvanced"), {
           opens: OPENS.advanced,
         })}

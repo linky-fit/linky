@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
 import { acceptsVoiceCalls, withVoiceCalls } from "@linky-fit/linkstr";
 import {
   useAtomSet,
@@ -23,7 +24,10 @@ import { useEffect, useRef } from "react";
 
 const setting = liveSettingAtom("voiceCalls");
 const preference = Atom.readable((get) =>
-  Option.getOrUndefined(AsyncResult.value(get(setting))),
+  // An unavailable install neither uses nor changes the identity's call advertisement.
+  isFeatureEnabled("voiceCalls")
+    ? Option.getOrUndefined(AsyncResult.value(get(setting)))
+    : null,
 );
 const defaults = { enabled: false, accept: true };
 export function useCallPreferences() {

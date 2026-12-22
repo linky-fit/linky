@@ -1,3 +1,4 @@
+import { distributionsFor } from "@linky-fit/linky-core/platform/features";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -504,6 +505,7 @@ const config: ExpoConfig = {
     // As the Capacitor shell: `orientation: "portrait"` alone also allows upside down on iOS.
     infoPlist: {
       UISupportedInterfaceOrientations: ["UIInterfaceOrientationPortrait"],
+      LinkyVoiceDistributions: [...distributionsFor("voiceCalls")],
       UIBackgroundModes: ["audio", "voip"],
     },
   },

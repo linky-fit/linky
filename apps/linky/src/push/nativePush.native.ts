@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
 import { sleep } from "@linky-fit/linky-core/utils/time";
 import { voice } from "../calls/voiceModule.native";
 import { readNotificationContext } from "./notificationContextFile.native";
@@ -90,6 +91,7 @@ const fetchExpoPushToken = async (): Promise<
 
 let wakeDigests = new Map<string, string>();
 async function callRegistration(nsec: string, dataOnly: boolean) {
+  if (!isFeatureEnabled("voiceCalls")) return;
   const voipToken = await voice.token();
   if (!dataOnly && !voipToken) {
     if (Platform.OS === "ios")
