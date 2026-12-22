@@ -118,7 +118,9 @@ Two plain replaceable events with empty content: kind 10002 (NIP-65) with one `[
 
 ## Mute list
 
-`MuteList.publishMuteList(pubkeys, { changes, replaces })` publishes your NIP-51 mute list: a kind 10000 event with one `p` tag per blocked pubkey, replacing the previous list on relays. There is no draft class; pass the complete list every time, since the newest event is the list. Publish whenever the local block list changes so other clients on the same key honour it.
+`MuteList.publishMuteList(pubkeys, { changes, replaces })` publishes your NIP-51 mute list: a kind 10000 event with one public `p` tag per blocked pubkey by default, replacing the previous list on relays. There is no draft class; pass the complete list every time, since the newest event is the list. Publish whenever the local block list changes so other clients on the same key honour it.
+
+Set `private: true` to put the `p` tags inside the content encrypted to yourself. Fetch and watch read both forms. Only clients that read private tags can follow private blocks. Replacing a public list cannot recall copies already seen.
 
 `changes` are `MuteListChange`s, one per pubkey you blocked or unblocked, with the time of the change. They go into the list's content, NIP-44 encrypted to yourself, so an unblock is not published in the clear. A replaceable event has no merge, so with them each device can merge a list another device published concurrently: per pubkey, the later change wins. `replaces` is the `createdAt` of the newest list you know; the event is dated at least a second after it, because of two lists from the same second a relay keeps the one with the lower id.
 

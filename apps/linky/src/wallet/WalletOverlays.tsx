@@ -1,3 +1,4 @@
+import { ReportWarning } from "../contacts/Moderation";
 import { untrustedReceiptsAtom } from "@linky-fit/linky-core/state/wallet/untrustedReceipts";
 import { reviewTokenAtom } from "@linky-fit/linky-core/state/wallet/mintTrust";
 import { ReceiveReview } from "./mints/ReceiveReview";
@@ -336,6 +337,9 @@ function CashuPaymentRequestConfirm({
 
   const meta = (
     <Stack alignItems="center" gap="$xxs">
+      {postUrl === null && request.transportPubkeyHex ? (
+        <ReportWarning peer={request.transportPubkeyHex} onBlock={close} />
+      ) : null}
       {quote === null && request.amount === null ? (
         <TextField
           label={t("payAmount")}

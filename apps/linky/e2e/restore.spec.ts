@@ -222,7 +222,7 @@ test("a seed restore keeps the account's deleted contact, blocks and history int
         .getByRole("button", { name: "Block", exact: true })
         .click();
       await expect(card(a.page, unknownId(w))).toHaveCount(0);
-      await waitForMuteListOnRelay(account.npub, npubToHex(w.npub));
+      await waitForMuteListOnRelay(account.nsec, npubToHex(w.npub));
     });
 
     const listedIds = [yId, unknownId(z)];

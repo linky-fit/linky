@@ -5,6 +5,7 @@ import {
   ListingsDocument,
   ListingsDraft,
   SharedListing,
+  type ContactReport,
   type CashIntent,
   type ProxyPaymentCurrency,
   type Pubkey,
@@ -119,6 +120,7 @@ export const listingsRecipients = (
 };
 
 interface ListingsDraftInput {
+  readonly reports?: readonly ContactReport[];
   readonly records: ReadonlyArray<ListingRecord>;
   readonly cash: CashIntent | null;
   readonly trustedMints?: readonly string[];
@@ -186,6 +188,7 @@ const passedOnListings = (
 export const buildListingsDraft = ({
   records,
   cash,
+  reports,
   proxyPaymentCurrencies,
   trustedMints,
   recipients,
@@ -219,6 +222,7 @@ export const buildListingsDraft = ({
   return new ListingsDraft({
     document: new ListingsDocument({
       cash,
+      ...(reports?.length ? { reports } : {}),
       ...(trustedMints?.length ? { trustedMints } : {}),
       listings: everyone,
       ...(passedOn.length > 0 ? { passedOn } : {}),

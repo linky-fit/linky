@@ -53,7 +53,7 @@ const openDevice = async (
 
 const openBlockedPage = async (page: Page) => {
   await openRoute(page, "settings");
-  await page.getByText("Blocked", { exact: true }).click();
+  await page.getByText("Privacy & safety", { exact: true }).click();
 };
 
 test("blocks a deleted contact from the toast and unblocks it in Settings, on both devices of the seed", async ({
@@ -90,7 +90,7 @@ test("blocks a deleted contact from the toast and unblocks it in Settings, on bo
       await expectRoute(page, "contacts");
       await page.getByRole("button", { name: "Block", exact: true }).click();
       await expect(page.getByText("Contact blocked.")).toBeVisible();
-      await waitForMuteListOnRelay(dave.npub, hynekPubkey);
+      await waitForMuteListOnRelay(dave.nsec, hynekPubkey);
     });
 
     // Only a message newer than the deletion restores the contact, and the steps above take under a second.
@@ -113,7 +113,7 @@ test("blocks a deleted contact from the toast and unblocks it in Settings, on bo
         .getByRole("button", { name: "Unblock", exact: true })
         .click();
       await expect(blockedRow(secondPage)).toHaveCount(0);
-      await waitForMuteListOnRelay(dave.npub, hynekPubkey, false);
+      await waitForMuteListOnRelay(dave.nsec, hynekPubkey, false);
       await expect(blockedRow(page)).toHaveCount(0);
       await expect(page.getByText("You haven't blocked anyone.")).toBeVisible();
     });

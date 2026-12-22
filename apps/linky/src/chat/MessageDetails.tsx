@@ -1,3 +1,4 @@
+import { SafetyButton } from "../contacts/Moderation";
 import type { Pubkey, RumorId } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
@@ -175,6 +176,7 @@ export function MessageDetails({
                 <Text variant="label" flex={1}>
                   {name}
                 </Text>
+                <SafetyButton compact peer={pubkey} onOpen={onClose} />
                 {!incoming && (
                   <Row gap="$xs" alignItems="center">
                     {seen && <Icon name="CheckCheck" size="sm" />}

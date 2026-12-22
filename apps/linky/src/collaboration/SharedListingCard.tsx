@@ -1,3 +1,9 @@
+import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
+import { listingKey } from "@linky-fit/linksync";
+import {
+  useHiddenListingKeys,
+  useSetListingHidden,
+} from "@linky-fit/linky-core/react/collaboration/useListingMarks";
 import { encodeNpub, type SharedListing } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useListingPriceText } from "@linky-fit/linky-core/react/collaboration/useCollaboration";
@@ -5,7 +11,7 @@ import { useNpubMessageContactInfo } from "@linky-fit/linky-core/react/contacts/
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import { firstName } from "@linky-fit/linky-core/utils/formatting";
-import { Icon, Pill, Pressable, Row, Stack, Text } from "@linky-fit/ui";
+import { Button, Icon, Pill, Pressable, Row, Stack, Text } from "@linky-fit/ui";
 import { ListingImage } from "./ListingImage";
 
 /** The listing a chat message carries: photo, whose it is, side, title, price and the start of its description; a tap opens the copy. */
@@ -21,6 +27,20 @@ export function SharedListingCard({
   const ownPubkey = useAtomValue(currentPubkeyAtom);
   const authorName =
     useNpubMessageContactInfo()(encodeNpub(author))?.displayName ?? "";
+  const hidden = useHiddenListingKeys().has(listingKey(author, listing.id));
+  const show = useSetListingHidden();
+  if (useAtomValue(blockListAtom).includes(author))
+    return <Text>{t("listingNotFound")}</Text>;
+  if (hidden)
+    return (
+      <Button
+        icon="Eye"
+        variant="secondary"
+        onPress={() => void show(author, listing.id, false)}
+      >
+        {t("listingShow")}
+      </Button>
+    );
   return (
     <Pressable
       onPress={onOpen}

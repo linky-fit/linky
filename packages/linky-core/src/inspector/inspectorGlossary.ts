@@ -107,6 +107,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "A message carrying a shared listing was enqueued. Message, rumor and contact links tie it to the send; the pubkey link is the listing's author. The payload says whether it had a note or a photo, never the photo's url or key.",
   "listings.storeFailed":
     "Contacts' listings documents newer than their stored copies could not be written to the synced `peerListings` table. They still show on this device; the next document or sync tries again. The payload lists the authors.",
+  "moderation.changed":
+    "The user reported a person or listing to direct contacts, withdrew a report or dismissed a warning. Only the action and subject type are recorded.",
   "listings.hidden":
     "The user hid someone's listing, a contact's or a stranger's: a `hiddenListing` row now keeps it out of Goods & services on every device, any `pinnedListing` row for it was removed, and it is never passed on. The payload has the author pubkey and listing id.",
   "listings.shown":

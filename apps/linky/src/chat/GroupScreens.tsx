@@ -1,3 +1,4 @@
+import { SafetyButton, ReportWarning } from "../contacts/Moderation";
 import {
   encodeNpub,
   identityFromNsec,
@@ -413,19 +414,23 @@ function Conversation({
             />
           ) : null}
           {message === firstUnread ? <UnreadDivider /> : null}
-          <Text
-            testID="group-renamed"
-            variant="caption"
-            color="$colorMuted"
-            textAlign="center"
-            paddingVertical="$sm"
-          >
-            {groupRenameText(
-              message.renamedTo,
-              sender?.name ?? t("nearbyYou"),
-              t,
-            )}
-          </Text>
+          <Row alignItems="center" justifyContent="center">
+            <Text
+              flexShrink={1}
+              testID="group-renamed"
+              variant="caption"
+              color="$colorMuted"
+              textAlign="center"
+              paddingVertical="$sm"
+            >
+              {groupRenameText(
+                message.renamedTo,
+                sender?.name ?? t("nearbyYou"),
+                t,
+              )}
+            </Text>
+            {sender ? <SafetyButton compact peer={sender.pubkey} /> : null}
+          </Row>
         </Stack>
       );
     const first = groupPosition === "first" || groupPosition === "single";
@@ -747,23 +752,37 @@ function Conversation({
             description={profileName ? t("nearbyYou") : undefined}
           />
           {people.map((person) => (
-            <ListRow
-              key={person.pubkey}
-              testID="group-participant"
-              chevron={!person.blocked && person.chatId !== null}
-              {...(!person.blocked && person.chatId !== null
-                ? { onPress: () => openChat(person) }
-                : {})}
-              leading={<Avatar name={person.name} uri={person.uri} />}
-              title={person.name}
-              description={
-                person.saved ? undefined : (
-                  <Text variant="caption" color="$warningText">
-                    {t(person.blocked ? "blocked" : "contactsSearchNotSaved")}
-                  </Text>
-                )
-              }
-            />
+            <Stack key={person.pubkey}>
+              <ListRow
+                testID="group-participant"
+                action={
+                  <SafetyButton
+                    compact
+                    peer={person.pubkey}
+                    onOpen={() => setOpen(false)}
+                  />
+                }
+                chevron={!person.blocked && person.chatId !== null}
+                {...(!person.blocked && person.chatId !== null
+                  ? { onPress: () => openChat(person) }
+                  : {})}
+                leading={<Avatar name={person.name} uri={person.uri} />}
+                title={person.name}
+                description={
+                  person.saved ? undefined : (
+                    <Text variant="caption" color="$warningText">
+                      {t(person.blocked ? "blocked" : "contactsSearchNotSaved")}
+                    </Text>
+                  )
+                }
+              />
+              {!person.blocked ? (
+                <ReportWarning
+                  peer={person.pubkey}
+                  onBlock={() => setOpen(false)}
+                />
+              ) : null}
+            </Stack>
           ))}
         </Sheet>
       </AppScreen>

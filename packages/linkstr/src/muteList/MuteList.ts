@@ -54,7 +54,7 @@ export class MuteListChange extends Schema.Class<MuteListChange>(
 }) {}
 
 /**
- * Your newest mute list: its public `p` entries, the timed changes it carries
+ * Your newest mute list: its public and private `p` entries, the timed changes it carries
  * privately (empty when it has none Linky can read) and when it was signed.
  */
 export class FetchedMuteList extends Schema.Class<FetchedMuteList>(
@@ -67,6 +67,8 @@ export class FetchedMuteList extends Schema.Class<FetchedMuteList>(
 }) {}
 
 export interface PublishMuteListOptions {
+  /** Keep the p tags inside the self-encrypted content. */
+  readonly private?: boolean;
   /** Timed blocks and unblocks, published encrypted to yourself. */
   readonly changes?: ReadonlyArray<MuteListChange>;
   /** The `createdAt` of the newest list you know; the new one is dated after it. */
@@ -85,19 +87,17 @@ const decodeChangeTags = Schema.decodeUnknownOption(
 const encodeChanges = (
   changes: ReadonlyArray<MuteListChange>,
   conversationKey: Uint8Array,
-): string =>
-  changes.length === 0
-    ? ""
-    : encrypt(
-        JSON.stringify(
-          changes.map((change) => [
-            change.muted ? "muted" : "unmuted",
-            change.pubkey,
-            String(change.at),
-          ]),
-        ),
-        conversationKey,
-      );
+  privateKeys: ReadonlyArray<Pubkey>,
+): string => {
+  const times = new Map(changes.map((c) => [c.pubkey, c.at]));
+  const tags = [
+    ...privateKeys.map((key) => ["p", key, String(times.get(key) ?? 0)]),
+    ...changes
+      .filter((c) => !privateKeys.includes(c.pubkey))
+      .map((c) => [c.muted ? "muted" : "unmuted", c.pubkey, String(c.at)]),
+  ];
+  return tags.length ? encrypt(JSON.stringify(tags), conversationKey) : "";
+};
 
 const decryptOrNull = (
   content: string,
@@ -111,18 +111,18 @@ const decryptOrNull = (
 };
 
 // Content another client encrypted differently, or none, holds no changes.
-const decodeChanges = (
-  content: string,
-  conversationKey: Uint8Array,
-): ReadonlyArray<MuteListChange> => {
+const decodeChanges = (content: string, conversationKey: Uint8Array) => {
   const plaintext = content ? decryptOrNull(content, conversationKey) : null;
   const tags =
     plaintext === null
       ? []
       : Option.getOrElse(decodeChangeTags(plaintext), () => []);
-  return tags.flatMap(([kind, pubkey, at]) => {
+  const privateKeys = tags.flatMap(([kind, key]) =>
+    kind === "p" && key && isPubkey(key) ? [key] : [],
+  );
+  const changes = tags.flatMap(([kind, pubkey, at]) => {
     const seconds = Number(at);
-    return (kind === "muted" || kind === "unmuted") &&
+    return (kind === "p" || kind === "muted" || kind === "unmuted") &&
       pubkey !== undefined &&
       isPubkey(pubkey) &&
       Number.isSafeInteger(seconds) &&
@@ -130,12 +130,13 @@ const decodeChanges = (
       ? [
           new MuteListChange({
             pubkey,
-            muted: kind === "muted",
+            muted: kind !== "unmuted",
             at: UnixSeconds.make(seconds),
           }),
         ]
       : [];
   });
+  return { privateKeys, changes };
 };
 
 export class MuteList extends Context.Service<MuteList>()("linkstr/MuteList", {
@@ -175,13 +176,17 @@ export class MuteList extends Context.Service<MuteList>()("linkstr/MuteList", {
     const isOwnMuteList = (event: SignedPlainEvent): boolean =>
       event.pubkey === context.identity.pubkey && event.kind === MUTE_LIST_KIND;
 
-    const decodeMuteList = (event: SignedPlainEvent): FetchedMuteList =>
-      new FetchedMuteList({
+    const decodeMuteList = (event: SignedPlainEvent): FetchedMuteList => {
+      const { privateKeys, changes } = decodeChanges(event.content, ownKey);
+      return new FetchedMuteList({
         eventId: event.id,
-        pubkeys: [...new Set(tagValues(event.tags, "p"))].filter(isPubkey),
-        changes: decodeChanges(event.content, ownKey),
+        pubkeys: [
+          ...new Set([...tagValues(event.tags, "p"), ...privateKeys]),
+        ].filter(isPubkey),
+        changes,
         createdAt: UnixSeconds.make(event.created_at),
       });
+    };
 
     const publishMuteList = (
       pubkeys: ReadonlyArray<Pubkey>,
@@ -191,8 +196,14 @@ export class MuteList extends Context.Service<MuteList>()("linkstr/MuteList", {
         context,
         {
           kind: MUTE_LIST_KIND,
-          tags: pubkeys.map((pubkey): Array<string> => ["p", pubkey]),
-          content: encodeChanges(options.changes ?? [], ownKey),
+          tags: options.private
+            ? []
+            : pubkeys.map((pubkey): Array<string> => ["p", pubkey]),
+          content: encodeChanges(
+            options.changes ?? [],
+            ownKey,
+            options.private ? pubkeys : [],
+          ),
         },
         options.replaces,
       ).pipe(

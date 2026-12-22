@@ -1,3 +1,4 @@
+import { SafetyButton } from "./Moderation";
 import type { ContactSearchCandidate } from "@linky-fit/linky-core/react/contacts/useContactCandidates";
 import { useVerifiedNip05 } from "@linky-fit/linky-core/react/contacts/useVerifiedNip05";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
@@ -53,7 +54,10 @@ export function ContactSearchCandidateRow({
       onPress={() => onOpen(candidate)}
       chevron={false}
       leading={
-        <Avatar name={displayName} uri={candidate.pictureUrl ?? undefined} />
+        <Avatar
+          name={displayName}
+          uri={opens ? (candidate.pictureUrl ?? undefined) : undefined}
+        />
       }
       title={
         <Text fontWeight="$semibold" numberOfLines={1}>
@@ -89,6 +93,7 @@ export function ContactSearchCandidateRow({
       }
       action={
         <Row gap="$sm" alignItems="center">
+          <SafetyButton compact peer={candidate.npub} />
           {candidate.usesLinky ? (
             <BrandMark size="icon" accessibilityLabel={t("contactUsesLinky")} />
           ) : (

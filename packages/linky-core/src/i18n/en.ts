@@ -733,6 +733,34 @@ export const en = {
   chatMissingContactNpub: "Missing contact npub.",
   chatUnknownContactWarning:
     "This contact is not saved yet. You can add it, block it, or clear this chat.",
+  safetyTitle: "Privacy & safety",
+  reportAuthor: "Block or report author",
+  revealAttachment: "Show attachment",
+  blockOrReport: "Block or report",
+  blockAndReport: "Block and report",
+  blockOnly: "Block privately",
+  reportListing: "Report listing",
+  withdrawReport: "Withdraw report",
+  reportSaved: "Report saved",
+  reportWithdrawn: "Report withdrawn",
+  chatReportedBy: "Reported by {name}",
+  showReporters: "Show who reported this person",
+  reportedPeer: "Your contacts reported this person",
+  reportedListing: "Your contacts reported this listing",
+  reportedCaution: "Take care before you reply or pay.",
+  dismissWarning: "Dismiss warning",
+  reportPeerHint:
+    "Blocking removes this person from your contacts and stops their messages. Block privately to keep this to yourself.",
+  reportListingHint:
+    "Reporting hides this listing and stops passing it on. The author stays unblocked.",
+  reportAudience:
+    "If you report, your current and future direct contacts can see who or what you reported and that it was you. The person concerned is excluded. No messages or files are shared. Reports are encrypted and never sent to the Linky team.",
+  withdrawHint:
+    "Your contacts will stop seeing your report when they sync. Your block or hide stays in place.",
+  myReports: "My reports",
+  communityRules: "Community guidelines",
+  communityBody:
+    "No scams, threats, harassment, exploitation or illegal content. Report only what you experienced. Linky never forwards reports beyond direct contacts. Three contacts reporting a listing hide it for you. You can show it again.",
   blockContact: "Block",
   chatUnknownContactBlockConfirm:
     "Block this contact? The conversation will be removed.",

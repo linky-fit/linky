@@ -1,3 +1,4 @@
+import { SafetyButton, ReportWarning } from "../contacts/Moderation";
 import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
@@ -132,6 +133,7 @@ function ContactDetail({
   });
   return (
     <Stack gap="$md" testID="contact-detail">
+      <ReportWarning peer={npub} />
       <Stack alignItems="center" gap="$sm">
         <Avatar
           name={name}
@@ -201,6 +203,7 @@ function ContactDetail({
           ) : null}
         </Row>
       ) : null}
+      <SafetyButton peer={npub} />
     </Stack>
   );
 }

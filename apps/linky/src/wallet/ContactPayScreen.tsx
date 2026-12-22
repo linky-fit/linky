@@ -1,3 +1,4 @@
+import { ReportWarning } from "../contacts/Moderation";
 import type { MintUrl } from "@linky-fit/linkshu";
 import { PaymentBalance } from "./PaymentMint";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
@@ -270,6 +271,7 @@ function PayContact({ contact }: { readonly contact: Contact }) {
       busy={walletOpRunning}
       header={
         <Stack alignItems="center" gap="$xs">
+          <ReportWarning peer={npub} />
           <Avatar
             name={contact.name ?? ""}
             uri={contactPictureUrl(npub, pictureByNpub) ?? undefined}

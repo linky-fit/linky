@@ -56,6 +56,12 @@ _Avoid_: counterparty, remote user, other side
 A peer with a conversation who is not a contact, because they wrote to the user or the user opened them from a search or a listing; they stay outside contacts until the user adds them, and their messages move into the conversation once the sender becomes a contact.
 _Avoid_: stranger, anonymous contact
 
+**Block**:
+A private decision to stop communication from a peer and hide listings they author or pass on. Blocking a saved contact removes it from the contact list. The block syncs to other devices using the same identity.
+
+**Report**:
+A signed warning about a person or one listing, shared encrypted with direct contacts except the person concerned. Contacts see who reported it. Withdrawing a report leaves the block or hide in place.
+
 ## Messaging
 
 **Conversation**:
@@ -363,7 +369,7 @@ A contact's network listing that the user's listings document carries on to the 
 _Avoid_: relayed listing (relay is a Nostr server), forwarded listing, shared listing (that is the chat copy)
 
 **Hidden listing**:
-Someone else's listing the user hid from Goods & services, whether or not its author is a contact; the hide syncs to all the user's devices, and a hidden listing is never passed on. A blocked contact's listings, and what they pass on, are not shown at all.
+Someone else's listing the user hid from Goods & services, whether or not its author is a contact; the hide syncs to all the user's devices, and a hidden listing is never passed on. Three distinct direct contacts reporting the same listing also hide it until the user restores it or the count drops below three. A blocked contact's listings, and what they pass on, are not shown at all.
 _Avoid_: muted listing, blocked listing (blocking is for people)
 
 **Pinned listing**:
@@ -375,7 +381,7 @@ One of the user's own listings they paused: it stays on their devices but leaves
 _Avoid_: inactive listing, draft, archived listing
 
 **Listings document**:
-The one addressable Nostr event (kind 34133) in which a user shares their cash intent, listings and passed-on listings; its content is readable only by the contacts the user chose, each through their own key slot, and a group's listings only by its members. A contact's document reaching the user proves the contact saved them.
+The one addressable Nostr event (kind 34133) in which a user shares their cash intent, listings and passed-on listings; its content is readable only by the contacts the user chose, each through their own key slot that may also carry reports, and a group's listings only by its members. A contact's document reaching the user proves the contact saved them.
 _Avoid_: listings event, catalog, shop
 
 **Shared listing**:

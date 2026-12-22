@@ -49,6 +49,10 @@ import {
   listingsRecipients,
   type ListingsRecipient,
 } from "../../lib/listingAudience";
+import {
+  automaticallyHiddenAtom,
+  ownReportsAtom,
+} from "../../state/contacts/reports";
 import { blockListAtom } from "../../state/contacts/blockList";
 import {
   forgetLegacyPeerListings,
@@ -282,13 +286,16 @@ export const useListingsPublisher = (
   const cash = loadedCash ?? null;
   // Unset is on.
   const passOn = loadedPassOn ?? true;
+  const reports = useAtomValue(ownReportsAtom);
+  const autoHidden = useAtomValue(automaticallyHiddenAtom);
   const hidden = React.useMemo(
-    () => listingKeysOf(hiddenRows ?? NO_ROWS),
-    [hiddenRows],
+    () => new Set([...listingKeysOf(hiddenRows ?? NO_ROWS), ...autoHidden]),
+    [hiddenRows, autoHidden],
   );
   const draft = React.useMemo(
     () =>
       buildListingsDraft({
+        ...(reports ? { reports } : {}),
         records,
         cash,
         trustedMints: share
@@ -305,6 +312,7 @@ export const useListingsPublisher = (
       }),
     [
       cash,
+      reports,
       hidden,
       passOn,
       share,
@@ -323,6 +331,7 @@ export const useListingsPublisher = (
     share !== undefined &&
     (!share || trustRead) &&
     loadedPassOn !== undefined &&
+    reports !== undefined &&
     hiddenRows !== undefined;
   usePublishWhenChanged({
     kv: useAtomValue(platformAtom).kv,

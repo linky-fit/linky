@@ -1,3 +1,4 @@
+import { ReportWarning, SafetyButton } from "../contacts/Moderation";
 import { MintPayButton } from "../wallet/PaymentMint";
 import { parsePubkey } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
@@ -292,8 +293,19 @@ function OfferDetail({
   );
 
   const frame = (children: ReactNode) => (
-    <AppScreen route={route} onBack={close}>
+    <AppScreen
+      route={route}
+      onBack={close}
+      trailing={
+        entry?.message.direction === "in" ? (
+          <SafetyButton compact peer={entry.message.pubkey} />
+        ) : null
+      }
+    >
       <Stack gap="$lg" width="100%" maxWidth="$sheetWidth" alignSelf="center">
+        {entry?.message.direction === "in" ? (
+          <ReportWarning peer={entry.message.pubkey} />
+        ) : null}
         {children}
       </Stack>
     </AppScreen>

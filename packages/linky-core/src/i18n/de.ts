@@ -755,6 +755,34 @@ export const de = {
   chatMissingContactNpub: "npub des Kontakts fehlt.",
   chatUnknownContactWarning:
     "Dieser Kontakt ist noch nicht gespeichert. Du kannst ihn hinzufügen, blockieren oder den Chat löschen.",
+  safetyTitle: "Datenschutz und Sicherheit",
+  reportAuthor: "Autor blockieren oder melden",
+  revealAttachment: "Anhang anzeigen",
+  blockOrReport: "Blockieren oder melden",
+  blockAndReport: "Blockieren und melden",
+  blockOnly: "Nur blockieren",
+  reportListing: "Inserat melden",
+  withdrawReport: "Meldung zurückziehen",
+  reportSaved: "Meldung gespeichert",
+  reportWithdrawn: "Meldung zurückgezogen",
+  chatReportedBy: "Gemeldet von {name}",
+  showReporters: "Alle Meldenden anzeigen",
+  reportedPeer: "Deine Kontakte haben diese Person gemeldet",
+  reportedListing: "Deine Kontakte haben dieses Inserat gemeldet",
+  reportedCaution: "Sei vorsichtig, bevor du antwortest oder Geld sendest.",
+  dismissWarning: "Warnung schließen",
+  reportPeerHint:
+    "Blockieren entfernt diese Person aus deinen Kontakten und stoppt ihre Nachrichten. Mit „Nur blockieren“ bleibt das privat.",
+  reportListingHint:
+    "Eine Meldung verbirgt das Inserat und beendet die Weitergabe. Der Autor bleibt unversperrt.",
+  reportAudience:
+    "Bei einer Meldung sehen deine heutigen und künftigen direkten Kontakte, wen oder was du gemeldet hast und dass du es warst. Die betroffene Person ist ausgenommen. Nachrichten und Dateien bleiben privat. Meldungen sind verschlüsselt und gehen nie an das Linky-Team.",
+  withdrawHint:
+    "Nach der Synchronisierung sehen deine Kontakte die Meldung nicht mehr. Die Blockierung oder das Ausblenden bleibt bestehen.",
+  myReports: "Meine Meldungen",
+  communityRules: "Community-Regeln",
+  communityBody:
+    "Kein Betrug, keine Drohungen, Belästigung, Ausbeutung oder illegalen Inhalte. Melde nur eigene Erfahrungen. Nur direkte Kontakte sehen Meldungen. Bei drei Meldungen wird ein Inserat ausgeblendet. Du kannst es wieder anzeigen.",
   blockContact: "Blockieren",
   chatUnknownContactBlockConfirm:
     "Diesen Kontakt blockieren? Die Unterhaltung wird gelöscht.",

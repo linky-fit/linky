@@ -1,3 +1,5 @@
+import { moderationTargetAtom } from "@linky-fit/linky-core/react/contacts/useModeration";
+import { useAtomSet } from "@linky-fit/linkstr-react";
 import type { LocalNostrReaction } from "@linky-fit/linky-core/types/appTypes";
 import { isRumorId, type Pubkey } from "@linky-fit/linkstr";
 import { MessageDetails, type MessageDetailsData } from "./MessageDetails";
@@ -71,6 +73,7 @@ export function ChatMessageMenuHost({
   reactions,
   viewModels,
   commands,
+  conceal,
   renderPreview,
   children,
 }: {
@@ -82,6 +85,7 @@ export function ChatMessageMenuHost({
   /** The conversation's messages: an open menu follows its message and goes away with it. */
   readonly viewModels: ReadonlyArray<ChatMessageViewModel>;
   readonly commands: RefObject<ChatCommands | null>;
+  readonly conceal: (row: ChatMessageViewModel) => boolean;
   readonly renderPreview: (viewModel: ChatMessageViewModel) => ReactElement;
   readonly children: ReactNode;
 }) {
@@ -117,7 +121,7 @@ export function ChatMessageMenuHost({
           },
           preview: () => renderPreview(row),
           actions: messageActionsOf(row, commands, fileActions),
-          file: row.privateImageInfo,
+          file: conceal(row) ? null : row.privateImageInfo,
           rumorId: (row.message.rumorId ?? "").trim() || null,
         };
       }}
@@ -149,6 +153,7 @@ export function MessageMenuHost({
   children: ReactNode;
 }) {
   const { t } = useTranslation();
+  const showSafety = useAtomSet(moderationTargetAtom);
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const [open, setOpen] = useState<OpenMenu | null>(null);
   const [fileActions, setFileActions] = useState<AttachmentActions | null>(
@@ -189,9 +194,14 @@ export function MessageMenuHost({
   );
 
   const selected = open && resolve(open.messageId, fileActions);
+  const author = selected?.details.recipients.find((r) => r.author)?.pubkey;
   const actions =
     open && selected
-      ? { ...selected.actions, onDetails: () => setDetailsId(open.messageId) }
+      ? {
+          ...selected.actions,
+          ...(author ? { onSafety: () => showSafety({ author }) } : {}),
+          onDetails: () => setDetailsId(open.messageId),
+        }
       : null;
   const details = detailsId && resolve(detailsId, null)?.details;
   return (

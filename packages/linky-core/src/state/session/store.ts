@@ -1,5 +1,6 @@
 import {
   linkyScopes,
+  makeContactReportsRepository,
   makeContactsRepository,
   makeConversationsRepository,
   makeGroupMessagesRepository,
@@ -102,6 +103,9 @@ export const onchainTransfersRepositoryAtom = repositoryAtom(
 );
 export const recurringPaymentsRepositoryAtom = repositoryAtom(
   makeRecurringPaymentsRepository,
+);
+export const contactReportsRepositoryAtom = repositoryAtom(
+  makeContactReportsRepository,
 );
 export const listingsRepositoryAtom = repositoryAtom(makeListingsRepository);
 export const hiddenListingsRepositoryAtom = repositoryAtom(

@@ -287,8 +287,9 @@ it("opens a participant's own conversation from their message or the participant
     '[data-testid="group-participant"]',
   );
   await press(
-    Array.from(rows).find((row) => row.textContent?.includes(carla.name)) ??
-      null,
+    Array.from(rows)
+      .find((row) => row.textContent?.includes(carla.name))
+      ?.querySelector<HTMLElement>('[role="button"]') ?? null,
   );
   expect(router.push).toHaveBeenLastCalledWith(
     pathOf(

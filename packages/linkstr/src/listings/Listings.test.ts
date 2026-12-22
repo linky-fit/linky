@@ -87,6 +87,29 @@ const chunkEvents = (
   );
 
 describe("listings codec", () => {
+  it("only lets the other contacts read reports, even with access to the shared document", () => {
+    const reports = [
+      { author: bob.pubkey, at: 1 },
+      { author: bob.pubkey, listingId: "eggs", at: 2 },
+    ];
+    const event = listingsEvent(
+      alice,
+      [bob.pubkey, carol.pubkey],
+      base,
+      new ListingsDocument({ reports }),
+    );
+    expect(JSON.stringify(event)).not.toContain(bob.pubkey);
+    expect(documentOf(decodeListingsEvent(event, bob.secretKey))).toEqual(
+      emptyListingsDocument,
+    );
+    expect(
+      documentOf(decodeListingsEvent(event, carol.secretKey))?.reports,
+    ).toEqual(reports);
+    expect(
+      documentOf(decodeListingsEvent(event, makeIdentity().secretKey)),
+    ).toEqual(emptyListingsDocument);
+  });
+
   it("lets every recipient, and nobody else, read the document", () => {
     const event = listingsEvent(alice, [bob.pubkey, carol.pubkey], base);
     expect(event.kind).toBe(LISTINGS_KIND);

@@ -1,3 +1,4 @@
+import { SafetyButton } from "../contacts/Moderation";
 import { Platform } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { profileCacheAtom } from "@linky-fit/linky-core/state/contacts/profiles";
@@ -216,6 +217,13 @@ function CallDialog({
         testID="voice-dialog"
       >
         <Row justifyContent="center" height="$control">
+          <Stack position="absolute" right="$none">
+            <SafetyButton
+              compact
+              peer={view.peer}
+              onOpen={() => (incoming ? calls.dismiss() : minimize(true))}
+            />
+          </Stack>
           {!incoming ? (
             <Stack position="absolute" left="$none">
               <IconButton

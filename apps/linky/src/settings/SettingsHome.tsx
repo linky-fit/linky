@@ -239,7 +239,7 @@ function SettingsHomeBody({
           onValueChange={changePassOnListings}
           testID="settings-pass-on-listings"
         />
-        {linkRow({ kind: "settingsBlocked" }, "Ban", t("blocked"), {
+        {linkRow({ kind: "settingsBlocked" }, "ShieldCheck", t("safetyTitle"), {
           testID: "settings-blocked",
         })}
         {supportsDeviceMotion() ? (

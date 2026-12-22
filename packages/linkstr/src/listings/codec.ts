@@ -9,7 +9,12 @@ import { chunkAuthors } from "../internal/authorChunks";
 import { firstTagValue, tagsNamed } from "../internal/nostrEvent";
 import type { NostrTags, SignedPlainEvent } from "../internal/nostrEvent";
 import type { PlainEventTemplate } from "../internal/plainEvent";
-import { emptyListingsDocument, Listing, ListingsDocument } from "./domain";
+import {
+  ContactReport,
+  emptyListingsDocument,
+  Listing,
+  ListingsDocument,
+} from "./domain";
 import type { ListingsDraft } from "./domain";
 import type { ListingsDropReason } from "./events";
 
@@ -50,6 +55,10 @@ const decodeDocument = Schema.decodeUnknownOption(
 const encodeDocument = Schema.encodeSync(
   Schema.fromJsonString(ListingsDocument),
 );
+
+const Reports = Schema.fromJsonString(Schema.Array(ContactReport));
+const decodeReports = Schema.decodeUnknownOption(Reports);
+const encodeReports = Schema.encodeSync(Reports);
 
 const PartListings = Schema.fromJsonString(Schema.Array(Listing));
 const encodePart = Schema.encodeSync(PartListings);
@@ -210,16 +219,32 @@ export const encodeListingsEvents = (
   );
   // Padded to one length, so the slots of an audience's members look like everyone else's.
   const readableLength = Math.max(0, ...readable.map((json) => json.length));
+  // The shared content key also belongs to the subject of a report. Keep reports in pairwise slots.
+  const reports = draft.document.reports ?? [];
+  const allReports = encodeReports(reports);
+  const subjects = new Set(reports.map((r) => r.author));
   const slots: NostrTags = recipients.map((recipient, index) => {
     const conversationKey = nip44ConversationKey(secretKey, recipient);
     return [
       LISTINGS_SLOT_TAG,
       listingsSlotId(conversationKey),
       encrypt(contentKeyHex, conversationKey),
-      ...(parts.length > 0
+      ...(parts.length > 0 || reports.length > 0
         ? [
             encrypt(
               (readable[index] ?? "").padEnd(readableLength),
+              conversationKey,
+            ),
+          ]
+        : []),
+      ...(reports.length
+        ? [
+            encrypt(
+              subjects.has(recipient)
+                ? encodeReports(
+                    reports.filter((r) => r.author !== recipient),
+                  ).padEnd(allReports.length)
+                : allReports,
               conversationKey,
             ),
           ]
@@ -237,7 +262,13 @@ export const encodeListingsEvents = (
     JSON.stringify(parts).length +
     Math.max(SLOTS_ROOM_BYTES, lightestSplitSlotsBytes(slots));
   const content = encrypt(
-    encodeDocument(withinBudget(draft.document, reservedBytes, contentKey)),
+    encodeDocument(
+      withinBudget(
+        new ListingsDocument(Struct.omit(draft.document, ["reports"])),
+        reservedBytes,
+        contentKey,
+      ),
+    ),
     contentKey,
   );
   let templates = chunkTemplates(slots, parts, content, 1);
@@ -352,13 +383,20 @@ export const decodeListingsEvent = (
   return Option.match(decodeDocument(json), {
     onNone: () => Result.fail("malformed-document"),
     onSome: (document) => {
+      const reports = slot[4]
+        ? Option.getOrElse(
+            decodeReports(tryDecrypt(slot[4], conversationKey) ?? ""),
+            () => [],
+          )
+        : [];
       const extra = audienceListings(event, slot[3], conversationKey);
       return Result.succeed({
         document:
-          extra.length === 0
+          !document.reports && extra.length === 0 && reports.length === 0
             ? document
             : new ListingsDocument({
-                ...document,
+                ...Struct.omit(document, ["reports"]),
+                ...(reports.length ? { reports } : {}),
                 listings: [...document.listings, ...extra],
               }),
         reachesReader: true,

@@ -103,6 +103,7 @@ export interface ChatMessageRowProps {
   /** The messages that have been on screen, after which their attachment and link preview load. */
   readonly shownIds: MessageIdSet;
   /** Drawn alone as the lifted copy of a long-pressed message: no day or unread line, no gestures. */
+  readonly reveal?: ((id: string) => void) | undefined;
   readonly preview?: boolean | undefined;
 }
 
@@ -121,6 +122,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   actions,
   contactsGroupAssignment,
   shownIds,
+  reveal,
   preview = false,
 }: ChatMessageRowProps) {
   const {
@@ -411,6 +413,17 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     if (viewModel.declineInfo)
       return <Pill label={t("paymentRequestDeclinedMessage")} tone="neutral" />;
     const file = viewModel.privateImageInfo;
+    if (reveal && (file || sharedListing?.shared.listing.image))
+      return (
+        <Button
+          size="sm"
+          icon="Eye"
+          variant="secondary"
+          onPress={() => reveal(message.id)}
+        >
+          {t("revealAttachment")}
+        </Button>
+      );
     if (file)
       return (
         <PrivateAttachment
@@ -532,7 +545,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                     t={t}
                   />
                 ) : null}
-                {previewUrl ? (
+                {previewUrl && !reveal ? (
                   <LinkPreviewCard
                     key={previewUrl}
                     url={previewUrl}

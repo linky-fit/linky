@@ -1,3 +1,4 @@
+import { SafetyButton } from "../contacts/Moderation";
 import type { CashIntent } from "@linky-fit/linkstr";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import { useCashIntent } from "@linky-fit/linky-core/react/collaboration/useCashIntent";
@@ -56,6 +57,7 @@ function CashSection({
           ({ contact: { id: chatId }, name, pictureUrl, pubkey }) => (
             <ListRow
               key={pubkey}
+              action={<SafetyButton compact peer={pubkey} />}
               leading={
                 <Avatar name={name} uri={pictureUrl ?? undefined} size="md" />
               }

@@ -754,6 +754,34 @@ export const pt = {
   chatMissingContactNpub: "npub do contato ausente.",
   chatUnknownContactWarning:
     "Este contato ainda não foi salvo. Você pode adicioná-lo, bloqueá-lo ou limpar este chat.",
+  safetyTitle: "Privacidade e segurança",
+  reportAuthor: "Bloquear ou denunciar autor",
+  revealAttachment: "Mostrar anexo",
+  blockOrReport: "Bloquear ou denunciar",
+  blockAndReport: "Bloquear e denunciar",
+  blockOnly: "Bloquear em privado",
+  reportListing: "Denunciar anúncio",
+  withdrawReport: "Retirar denúncia",
+  reportSaved: "Denúncia guardada",
+  reportWithdrawn: "Denúncia retirada",
+  chatReportedBy: "Denúncia de {name}",
+  showReporters: "Mostrar quem denunciou esta pessoa",
+  reportedPeer: "Os seus contactos denunciaram esta pessoa",
+  reportedListing: "Os seus contactos denunciaram este anúncio",
+  reportedCaution: "Tenha cuidado antes de responder ou enviar dinheiro.",
+  dismissWarning: "Dispensar aviso",
+  reportPeerHint:
+    "O bloqueio remove esta pessoa dos contactos e impede mensagens. Escolha bloquear em privado para não avisar ninguém.",
+  reportListingHint:
+    "A denúncia oculta o anúncio e impede a sua partilha. O autor não é bloqueado.",
+  reportAudience:
+    "Ao denunciar, os seus contactos diretos atuais e futuros podem ver quem ou o que denunciou e que foi você. A pessoa em causa fica excluída. Não são partilhadas mensagens ou ficheiros. As denúncias são encriptadas e nunca chegam à equipa Linky.",
+  withdrawHint:
+    "Após a sincronização os seus contactos deixam de ver a denúncia. O bloqueio ou a ocultação mantém-se.",
+  myReports: "As minhas denúncias",
+  communityRules: "Regras da comunidade",
+  communityBody:
+    "Não são permitidos fraudes, ameaças, assédio, exploração ou conteúdo ilegal. Denuncie apenas o que viveu. Só os contactos diretos veem denúncias. Com três denúncias o anúncio fica oculto. Pode voltar a mostrá-lo.",
   blockContact: "Bloquear",
   chatUnknownContactBlockConfirm:
     "Bloquear este contato? A conversa será removida.",

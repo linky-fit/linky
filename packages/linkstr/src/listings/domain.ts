@@ -100,10 +100,22 @@ export class SharedListing extends Schema.Class<SharedListing>("SharedListing")(
   { author: Pubkey, listing: Listing },
 ) {}
 
+/** An active warning from the signer about one person or one of their listings. */
+export const ContactReport = Schema.Struct({
+  author: Pubkey,
+  listingId: Schema.optionalKey(
+    Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64)),
+  ),
+  at: Schema.Int.check(Schema.isGreaterThan(0)),
+});
+export type ContactReport = typeof ContactReport.Type;
+
 /** Everything one author shares with the contacts that can read it; the newest replaces the whole document. */
 export class ListingsDocument extends Schema.Class<ListingsDocument>(
   "ListingsDocument",
 )({
+  /** Only the reader's own slot carries these. Never copy a contact's reports into your own draft. */
+  reports: Schema.optionalKey(Schema.Array(ContactReport)),
   cash: Schema.NullOr(CashIntent).pipe(
     Schema.withDecodingDefaultType(Effect.succeed(null)),
     Schema.withConstructorDefault(Effect.succeed(null)),
@@ -145,6 +157,7 @@ export const emptyListingsDocument = new ListingsDocument({});
 
 export const isEmptyListingsDocument = (document: ListingsDocument): boolean =>
   document.cash === null &&
+  !document.reports?.length &&
   document.listings.length === 0 &&
   (document.trustedMints ?? []).length === 0 &&
   (document.passedOn ?? []).length === 0 &&
