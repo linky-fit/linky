@@ -2,12 +2,34 @@ import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import * as Updates from "expo-updates";
 import { AppState } from "react-native";
-import { followedOtaChannel } from "./otaChannel.native";
+import { manifestChannel } from "./buildInfo.native";
+import { canLoadNightly, followedOtaChannel } from "./otaChannel.native";
 
 type UpdateCheck = Updates.UpdateCheckResult;
 
 /** A release build that takes over-the-air updates; expo-updates is off in every build that loads its bundle from Metro. */
 export const otaUpdatesEnabled = (): boolean => Updates.isEnabled;
+
+const canUseFollowedChannel = () =>
+  followedOtaChannel() !== "nightly" || canLoadNightly();
+
+const canTake = (update: Updates.UpdateInfo | undefined) =>
+  canUseFollowedChannel() &&
+  (canLoadNightly() ||
+    update?.type === "rollback" ||
+    manifestChannel(update?.manifest) === "production");
+
+/** A previous launch may have downloaded a bundle we can no longer install. */
+export const useOtaUpdates = () => {
+  const updates = Updates.useUpdates();
+  return {
+    ...updates,
+    isUpdatePending:
+      updates.isUpdatePending && canTake(updates.downloadedUpdate),
+    isUpdateAvailable:
+      updates.isUpdateAvailable && canTake(updates.availableUpdate),
+  };
+};
 
 const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -28,7 +50,7 @@ export const reportOtaFailure = (
 
 /** Asks the update server for a newer update on the selected channel and downloads it; it applies on the next reload. Null when the check failed or updates are off. */
 export const fetchOtaUpdate = async (): Promise<UpdateCheck | null> => {
-  if (!otaUpdatesEnabled()) return null;
+  if (!otaUpdatesEnabled() || !canUseFollowedChannel()) return null;
   let stage: "check" | "download" = "check";
   try {
     const check = await Updates.checkForUpdateAsync();
@@ -50,6 +72,12 @@ export const fetchOtaUpdate = async (): Promise<UpdateCheck | null> => {
       },
     });
     if (!check.isAvailable && !check.isRollBackToEmbedded) return check;
+    if (
+      check.isAvailable &&
+      !canLoadNightly() &&
+      manifestChannel(check.manifest) !== "production"
+    )
+      return null;
     stage = "download";
     const fetched = await Updates.fetchUpdateAsync();
     if (!fetched.isNew && !fetched.isRollBackToEmbedded) return check;
@@ -90,7 +118,7 @@ export const checkOtaUpdateOnForeground = (): (() => void) => {
 export const reloadIntoNewestUpdate = async (
   reloadApp: () => Promise<void>,
 ): Promise<void> => {
-  if (!otaUpdatesEnabled()) return reloadApp();
+  if (!otaUpdatesEnabled() || !canUseFollowedChannel()) return reloadApp();
   try {
     await Updates.reloadAsync();
   } catch (error) {

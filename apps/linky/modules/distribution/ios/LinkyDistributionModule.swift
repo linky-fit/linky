@@ -17,6 +17,15 @@ public final class LinkyDistributionModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("LinkyDistribution")
+
+    // Constants.expoConfig can belong to a downloaded bundle.
+    Constant("embeddedChannel") { () -> String? in
+      guard let url = Bundle.main.url(forResource: "Expo", withExtension: "plist"),
+            let config = try? NSDictionary(contentsOf: url, error: ()),
+            let headers = config["EXUpdatesRequestHeaders"] as? [String: String] else { return nil }
+      return headers["expo-channel-name"]
+    }
+
     AsyncFunction("current") { () async -> String in
       await Self.current.value
     }

@@ -1,6 +1,7 @@
 {
   "platforms": ["apple"],
   "apple": {
+    "appDelegateSubscribers": ["LinkyUpdatesSubscriber"],
     "modules": ["LinkyDistributionModule"]
   }
 }

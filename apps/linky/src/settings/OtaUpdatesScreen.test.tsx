@@ -1,15 +1,17 @@
+import { installDistribution } from "@linky-fit/linky-core/platform/features";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { toastsAtom } from "@linky-fit/linky-core/state/shell/toasts";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import { setStringAsync } from "expo-clipboard";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { byTestId, press } from "../../test/dom";
 import { render } from "../../test/render";
+import { followOtaChannel } from "../platform/otaChannel.native";
 import { shareFile } from "../platform/fileExport";
 import { UpdateBanner } from "../push/UpdateBanner.native";
 import { OtaUpdatesScreen } from "./OtaUpdatesScreen.native";
 
-const { override, check, useUpdates, readLog } = vi.hoisted(() => ({
+const { override, check, download, useUpdates, readLog } = vi.hoisted(() => ({
   readLog: vi.fn(async () => [
     {
       timestamp: 0,
@@ -20,9 +22,13 @@ const { override, check, useUpdates, readLog } = vi.hoisted(() => ({
   ]),
   override: vi.fn(),
   useUpdates: vi.fn(() => ({})),
+  download: vi.fn(async () => ({
+    isNew: true,
+    manifest: { id: "new-update" },
+  })),
   check: vi.fn(async () => ({
     isAvailable: true,
-    manifest: { id: "new-update" },
+    manifest: { id: "new-update", metadata: { branch: "production" } },
   })),
 }));
 
@@ -49,10 +55,7 @@ vi.mock("expo-updates", () => ({
   readLogEntriesAsync: readLog,
   setUpdateRequestHeadersOverride: override,
   checkForUpdateAsync: check,
-  fetchUpdateAsync: async () => ({
-    isNew: true,
-    manifest: { id: "new-update" },
-  }),
+  fetchUpdateAsync: download,
 }));
 vi.mock("expo-constants", () => ({
   default: {
@@ -71,6 +74,12 @@ vi.mock("expo-constants", () => ({
 vi.mock("../platform/restart.native", () => ({
   takeUpdateOnNextRestart: vi.fn(),
 }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  useUpdates.mockReturnValue({});
+  installDistribution("android");
+});
 
 it("asks before following Nightly and keeps the running Production version until restart", async () => {
   const screen = await render(<OtaUpdatesScreen />);
@@ -178,4 +187,64 @@ it("identifies a pending Nightly download even when following Production", async
       payload: { channel: "nightly" },
     }),
   );
+});
+
+it.each(["appStore", "testFlight", "iosMarketplace", "unknown"] as const)(
+  "keeps Production checks but offers no switch or pending Nightly on %s",
+  async (source) => {
+    installDistribution(source);
+    useUpdates.mockReturnValue({
+      isUpdatePending: true,
+      downloadedUpdate: {
+        updateId: "cached",
+        manifest: { extra: { branch: "nightly" } },
+      },
+    });
+    const screen = await render(
+      <>
+        <UpdateBanner />
+        <OtaUpdatesScreen />
+      </>,
+    );
+    expect(screen.textContent).not.toContain("Nightly");
+    expect(screen.textContent).not.toContain("Changing channels");
+    expect(byTestId(screen, "ota-channel-nightly")).toBeNull();
+    expect(byTestId(screen, "ota-install")).toBeNull();
+    followOtaChannel("nightly");
+    expect(override).not.toHaveBeenCalled();
+    await press(byTestId(screen, "ota-check"));
+    expect(check).toHaveBeenCalledOnce();
+    expect(download).toHaveBeenCalledOnce();
+  },
+);
+
+it.each([
+  { type: "new", manifest: { metadata: { branch: "production" } } },
+  { type: "rollback" },
+])(
+  "still offers a Production $type update on iOS",
+  async (downloadedUpdate) => {
+    installDistribution("appStore");
+    useUpdates.mockReturnValue({ isUpdatePending: true, downloadedUpdate });
+    const screen = await render(
+      <>
+        <UpdateBanner />
+        <OtaUpdatesScreen />
+      </>,
+    );
+    expect(byTestId(screen, "ota-install")).not.toBeNull();
+    expect(screen.textContent).not.toContain("Nightly");
+  },
+);
+
+it("skips a Nightly manifest returned by a Production check", async () => {
+  installDistribution("iosMarketplace");
+  check.mockResolvedValueOnce({
+    isAvailable: true,
+    manifest: { id: "nightly-update", metadata: { branch: "nightly" } },
+  });
+  const screen = await render(<OtaUpdatesScreen />);
+  await press(byTestId(screen, "ota-check"));
+  expect(check).toHaveBeenCalledOnce();
+  expect(download).not.toHaveBeenCalled();
 });
