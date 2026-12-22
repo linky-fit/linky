@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
 import { newMintPaymentCountAtom } from "@linky-fit/linky-core/state/wallet/untrustedReceipts";
 import { Platform } from "react-native";
 import { shareSuggestionsAtom } from "../sharing/preferences";
@@ -259,18 +260,22 @@ function SettingsHomeBody({
           testID="settings-feedback"
           onPress={openFeedback}
         />
-        <ListRow
-          leading={<Icon name="HeartHandshake" size="sm" color="$accentText" />}
-          title={
-            <Text bold color="$accentText">
-              {t("supportLinky")}
-            </Text>
-          }
-          testID="open-support-linky"
-          tourTarget="open-support-linky"
-          active={routeKind === "settingsSupport"}
-          onPress={() => push({ kind: "settingsSupport" })}
-        />
+        {isFeatureEnabled("supportLinky") && (
+          <ListRow
+            leading={
+              <Icon name="HeartHandshake" size="sm" color="$accentText" />
+            }
+            title={
+              <Text bold color="$accentText">
+                {t("supportLinky")}
+              </Text>
+            }
+            testID="open-support-linky"
+            tourTarget="open-support-linky"
+            active={routeKind === "settingsSupport"}
+            onPress={() => push({ kind: "settingsSupport" })}
+          />
+        )}
         {linkRow({ kind: "settingsWhatsNew" }, "Newspaper", t("whatsNew"), {
           value: config.appVersion,
         })}

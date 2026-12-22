@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
 import type { MintUrl } from "@linky-fit/linkshu";
 import { RecurringMintRow } from "../PaymentMint";
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
@@ -139,14 +140,14 @@ export function ContactSummaryAvatar({
   );
 }
 
-/** A searchable list of the payable contacts, the Linky team pinned on top, that picks one. */
+/** A searchable list of the payable contacts, optionally pinning the Linky team on top, that picks one. */
 function ContactPicker({
   contacts,
   linky,
   onPick,
 }: {
   readonly contacts: ReadonlyArray<ContactSummary>;
-  readonly linky: ContactSummary;
+  readonly linky: ContactSummary | null;
   readonly onPick: (contact: ContactSummary) => void;
 }) {
   const { t } = useTranslation();
@@ -155,7 +156,7 @@ function ContactPicker({
   const shown = contacts
     .filter(
       (candidate) =>
-        candidate.id !== linky.id &&
+        candidate.id !== linky?.id &&
         (!query ||
           [candidate.name, candidate.lnAddress, candidate.npub].some((value) =>
             value?.toLowerCase().includes(query),
@@ -175,7 +176,7 @@ function ContactPicker({
         autoCorrect={false}
         spellCheck={false}
       />
-      {query ? null : (
+      {query || !linky ? null : (
         <ListRow
           testID="recurring-picker-linky"
           leading={<ContactSummaryAvatar contact={linky} />}
@@ -185,7 +186,7 @@ function ContactPicker({
         />
       )}
       {shown.length === 0 ? (
-        query ? (
+        query || !linky ? (
           <EmptyState title={t("recurringNoPayableContacts")} />
         ) : null
       ) : (
@@ -388,7 +389,7 @@ function RecurringPaymentForm({
     return (
       <ContactPicker
         contacts={[...contacts.values()].filter(isPayableContact)}
-        linky={linky.contact}
+        linky={isFeatureEnabled("recurringSupportLinky") ? linky.contact : null}
         onPick={(picked) => {
           if (picked.id !== linky.contact.id) return setContactId(picked.id);
           const id = linky.ensure();

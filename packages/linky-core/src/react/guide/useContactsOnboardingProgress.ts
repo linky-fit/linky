@@ -181,11 +181,15 @@ export const contactsOnboardingTasksOf = ({
           },
         ]
       : []),
-    {
-      key: "support",
-      label: t("contactsOnboardingTaskSupport"),
-      done: hasSupportedLinky,
-    },
+    ...(isFeatureEnabled("recurringSupportLinky")
+      ? [
+          {
+            key: "support" as const,
+            label: t("contactsOnboardingTaskSupport"),
+            done: hasSupportedLinky,
+          },
+        ]
+      : []),
   ];
 
   const done = tasks.reduce((sum, task) => sum + (task.done ? 1 : 0), 0);
