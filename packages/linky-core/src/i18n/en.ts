@@ -1596,8 +1596,7 @@ export const en = {
   beaconNotNow: "Not now",
   // Collaboration
   collaboration: "Collaboration",
-  collaborationBody:
-    "Everyone is good at something. Bitcoin pays for all of it.",
+  collaborationBody: "Build a network of people you can count on.",
   collaborationProxy: "Bank transfer",
   collaborationProxyHint: "A contact pays your bank transfer",
   collaborationCashHint: "Bitcoin and cash with mutual contacts",

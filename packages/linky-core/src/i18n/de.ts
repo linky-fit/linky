@@ -1623,7 +1623,8 @@ export const de = {
   beaconNotNow: "Nicht jetzt",
   // Collaboration
   collaboration: "Zusammenarbeit",
-  collaborationBody: "Jeder kann etwas. Mit Bitcoin lässt sich alles bezahlen.",
+  collaborationBody:
+    "Knüpfe ein Netzwerk aus Menschen, auf die du dich verlassen kannst.",
   collaborationProxy: "Banküberweisung",
   collaborationProxyHint: "Ein Kontakt zahlt deine Überweisung",
   collaborationCashHint: "Bitcoin und Bargeld unter gegenseitigen Kontakten",

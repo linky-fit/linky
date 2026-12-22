@@ -1616,8 +1616,7 @@ export const sk = {
   beaconNotNow: "Teraz nie",
   // Collaboration
   collaboration: "Spolupráca",
-  collaborationBody:
-    "Ten vie toto a tá zas tamto. Na všetko sa dá použiť bitcoin.",
+  collaborationBody: "Vybuduj si sieť ľudí, na ktorých sa môžeš spoľahnúť.",
   collaborationProxy: "Platobný prevod",
   collaborationProxyHint: "Kontakt zaplatí tvoj prevod",
   collaborationCashHint: "Bitcoin a hotovosť medzi vzájomnými kontaktmi",
