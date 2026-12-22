@@ -20,7 +20,7 @@ const catalog = {
   purchaseLightningAddress: outsideAppStore,
   supportLinky: outsideAppStore,
   recurringSupportLinky: outsideAppStore,
-  proxyPayments: everywhere,
+  proxyPayments: outsideAppStore,
   cashIntent: everywhere,
   listings: everywhere,
   voiceCalls: outsideAppStore,

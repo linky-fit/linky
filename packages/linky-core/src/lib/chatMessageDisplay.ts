@@ -1,9 +1,11 @@
+import { isFeatureEnabled } from "../platform/features";
 import type { Translate } from "../i18n/index";
 import { formatShortNpub, previewTokenText } from "../utils/formatting";
 import { normalizeNpubIdentifier } from "../utils/nostrNpub";
 import { parseSharedListingMessage } from "@linky-fit/linkstr";
 import { decodeBankPaymentOffer } from "@linky-fit/proxy-payment";
 import {
+  readOnlyBankPaymentOfferLabel,
   getBankPaymentOfferStatusLabel,
   getUnmatchedBankPaymentOfferStatus,
 } from "./bankPaymentOfferLabels";
@@ -78,6 +80,12 @@ export const formatChatMessagePreviewText = ({
 
   const bankPaymentOffer = decodeBankPaymentOffer(content);
   if (bankPaymentOffer) {
+    if (!isFeatureEnabled("proxyPayments"))
+      return readOnlyBankPaymentOfferLabel(
+        bankPaymentOffer,
+        direction !== "out",
+        t,
+      );
     if (bankPaymentOffer.status === "offered") {
       const key =
         direction === "out"

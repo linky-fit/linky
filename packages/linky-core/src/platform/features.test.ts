@@ -20,7 +20,7 @@ it.each([
     expect(isFeatureEnabled("purchaseLightningAddress")).toBe(outsideAppStore);
     expect(isFeatureEnabled("supportLinky")).toBe(outsideAppStore);
     expect(isFeatureEnabled("recurringSupportLinky")).toBe(outsideAppStore);
-    expect(isFeatureEnabled("proxyPayments")).toBe(true);
+    expect(isFeatureEnabled("proxyPayments")).toBe(outsideAppStore);
     expect(isFeatureEnabled("cashIntent")).toBe(true);
     expect(isFeatureEnabled("listings")).toBe(true);
   },

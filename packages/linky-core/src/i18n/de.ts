@@ -1,3 +1,4 @@
+import { proxyPaymentNotice } from "../lib/proxyPaymentNotice";
 import type { cs } from "./cs";
 
 export const de = {
@@ -1571,6 +1572,7 @@ export const de = {
   cashuTokenClaimedWithAmount: "Dein Token über {amount} wurde eingelöst",
   conversations: "Unterhaltungen",
   newContacts: "Neue Kontakte",
+  proxyPaymentUnavailable: proxyPaymentNotice.de.request,
   proxyPayments: "Proxy-Zahlungen",
   proxyPaymentsHeroTitle:
     "Ein Freund zahlt die Überweisung. Du zahlst ihm in Bitcoin.",

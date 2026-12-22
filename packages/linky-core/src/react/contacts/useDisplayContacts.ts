@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from "../../platform/features";
 import { decodeNpub } from "@linky-fit/linkstr";
 import { advertisedProxyPaymentCurrencies } from "@linky-fit/proxy-payment";
 import { useAtomValue } from "@linky-fit/linkstr-react";
@@ -61,6 +62,7 @@ export const useProxyPaymentCurrenciesOf = (): ProxyPaymentCurrenciesOf => {
   const peers = useAtomValue(peerListingsAtom);
   return React.useCallback(
     (npub) => {
+      if (!isFeatureEnabled("proxyPayments")) return [];
       const pubkey = decodeNpub(npub);
       return advertisedProxyPaymentCurrencies(
         pubkey === null ? null : (peers[pubkey]?.document ?? null),

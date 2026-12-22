@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
 import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 import {
   useCashContacts,
@@ -73,20 +74,22 @@ function CollaborationHomeBody({
     <Stack gap="$xl">
       <Text color="$colorSubtle">{t("collaborationBody")}</Text>
       <Section grouped>
-        <ListRow
-          icon="QrCode"
-          iconTone="accent"
-          title={t("collaborationProxy")}
-          description={caption(
-            payers.length,
-            CONTACTS_PAY,
-            "collaborationProxyHint",
-          )}
-          active={routeKind === "proxyPayments"}
-          onPress={() => push({ kind: "proxyPayments" })}
-          testID="open-proxy"
-          tourTarget="collaboration-proxy"
-        />
+        {isFeatureEnabled("proxyPayments") ? (
+          <ListRow
+            icon="QrCode"
+            iconTone="accent"
+            title={t("collaborationProxy")}
+            description={caption(
+              payers.length,
+              CONTACTS_PAY,
+              "collaborationProxyHint",
+            )}
+            active={routeKind === "proxyPayments"}
+            onPress={() => push({ kind: "proxyPayments" })}
+            testID="open-proxy"
+            tourTarget="collaboration-proxy"
+          />
+        ) : null}
         <ListRow
           icon="Banknote"
           iconTone="warning"

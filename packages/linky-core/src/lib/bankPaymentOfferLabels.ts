@@ -59,6 +59,17 @@ export const getBankPaymentOfferStatusLabel = (
   }
 };
 
+export const readOnlyBankPaymentOfferLabel = (
+  info: Pick<BankPaymentOfferInfo, "status" | "bankPaidAtSec">,
+  incoming: boolean,
+  t: Translate,
+): string => {
+  if (incoming && info.status === "offered")
+    return t("proxyPaymentUnavailable");
+  const status = getUnmatchedBankPaymentOfferStatus(info) ?? info.status;
+  return `${t("proxyPayments")} · ${getBankPaymentOfferStatusLabel(status, incoming, t)}`;
+};
+
 export const bankPaymentOfferStatusTones: Record<
   BankOfferStatus,
   "accent" | "info" | "neutral" | "warning"

@@ -1,3 +1,4 @@
+import { proxyPaymentNotice } from "../lib/proxyPaymentNotice";
 export const cs = {
   callMissed: "Zmeškaný hovor",
   callAudio: "Zvukový výstup",
@@ -1560,6 +1561,7 @@ export const cs = {
   cashuTokenClaimedWithAmount: "Tvůj token za {amount} byl využit",
   conversations: "Konverzace",
   newContacts: "Nové kontakty",
+  proxyPaymentUnavailable: proxyPaymentNotice.cs.request,
   proxyPayments: "Proxy platby",
   proxyPaymentsHeroTitle: "Převod zaplatí kamarád. Vy mu pošlete bitcoin.",
   proxyPaymentsHeroBody:

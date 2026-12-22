@@ -1,3 +1,4 @@
+import { installDistribution } from "@linky-fit/linky-core/platform/features";
 import type { LightningInvoicePayment } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
 import { encode } from "cbor-x";
@@ -41,6 +42,7 @@ type ScannedTextHandler = ReturnType<typeof useScannedTextHandler>;
 const unmounts: Array<() => Promise<void>> = [];
 afterEach(async () => {
   for (const unmount of unmounts.splice(0)) await unmount();
+  installDistribution("unknown");
   vi.restoreAllMocks();
 });
 
@@ -109,7 +111,7 @@ const setup = async ({
       requestLinkauthLogin,
       requestSiteLoginConfirmation,
       saveCashuFromText,
-      scanAcceptsBankPayment: false,
+      scanAcceptsBankPayment: scanEntryPoint === "send",
       scanEntryPoint,
       setStatus,
       t: translateToKey,
@@ -200,6 +202,27 @@ describe("scanned bitcoin addresses", () => {
     expect(scan.navigate).not.toHaveBeenCalled();
   });
 });
+
+it.each(["appStore", "testFlight", "unknown", "iosMarketplace"] as const)(
+  "handles a bank QR on %s",
+  async (source) => {
+    installDistribution(source);
+    const scan = await setup({ scanEntryPoint: "send" });
+    const spdPayload = "SPD*1.0*ACC:CZ6508000000192000145399*AM:250*CC:CZK";
+    await scan.handle(spdPayload);
+    if (source === "iosMarketplace") {
+      expect(scan.navigate).toHaveBeenCalledWith({
+        route: "bankPayment",
+        spdPayload,
+      });
+    } else {
+      expect(scan.navigate).not.toHaveBeenCalled();
+      expect(scan.setStatus).toHaveBeenCalledWith(
+        "errorPrefix: scanUnsupported",
+      );
+    }
+  },
+);
 
 describe("scanned LNURL-auth targets", () => {
   it("confirms a login without probing it as a withdraw target", async () => {

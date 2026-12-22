@@ -1,3 +1,4 @@
+import { createLinkyBankPaymentOfferEvent } from "@linky-fit/linky-core/testing/bankPaymentOfferEvent";
 import { encodeNpub, encodeNsec, type Pubkey } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
@@ -62,6 +63,27 @@ const notify = (input: {
 };
 
 describe("the notification service extension's script", () => {
+  it("shows a read-only notice without the amount unless proxy payments are supported", () => {
+    const event = createLinkyBankPaymentOfferEvent({
+      amountText: "250 CZK",
+      clientId: "offer",
+      createdAt: 1_754_000_000,
+      recipientPublicKey: me.pubkey,
+      senderPublicKey: peer.pubkey,
+    });
+    const wrap = wrapEvent(event, peer.secretKey, me.pubkey);
+    const input = { ...context(), language: "en" };
+    expect(notify({ wrap, context: input })).toMatchObject({
+      body: "Someone requested a proxy payment. This platform doesn’t support proxy payments.",
+      senderPubkey: peer.pubkey,
+    });
+    expect(
+      notify({ wrap, context: { ...input, proxyPayments: true } }),
+    ).toMatchObject({
+      body: expect.stringContaining("250 CZK"),
+    });
+  });
+
   it("titles the decrypted message with the sender's contact name", () => {
     expect(notify({ context: context({ [peer.pubkey]: "Jana" }) })).toEqual({
       title: "Jana",

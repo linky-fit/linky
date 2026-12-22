@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
 import { useAtomSet } from "@linky-fit/linkstr-react";
 import type { SaveCashuDestination } from "@linky-fit/linky-core/react/wallet/useSaveCashuFromText";
 import type { ScanDestination } from "@linky-fit/linky-core/react/wallet/useScannedTextHandler";
@@ -58,6 +59,7 @@ export const useWalletNavigation = () => {
             openTab("profile");
             return;
           case "bankPayment":
+            if (!isFeatureEnabled("proxyPayments")) return;
             setBankPaymentEdits(null);
             setBankPaymentPayload(destination.spdPayload);
             push({ kind: "bankPayment" });

@@ -1,3 +1,4 @@
+import { installDistribution } from "@linky-fit/linky-core/platform/features";
 import {
   BankOfferId,
   BankOfferReceipt,
@@ -214,6 +215,7 @@ const statusOf = (row: LocalNostrMessage | undefined) =>
 
 describe("useBankPaymentOffers", () => {
   beforeEach(() => {
+    installDistribution("web");
     vi.useFakeTimers({
       toFake: [
         "Date",
@@ -244,6 +246,47 @@ describe("useBankPaymentOffers", () => {
     vi.unstubAllGlobals();
     sendBankOfferMock.mockReset();
     window.localStorage.clear();
+  });
+
+  it("keeps offers readable without sending, settling or expiring them on App Store", async () => {
+    installDistribution("appStore");
+    await rememberBankPaymentOfferSpdPayload({
+      offerId: BankOfferId.make("offer-1"),
+      ownerPubkey: owner.pubkey,
+      spdPayload: SPD,
+    });
+    const current = await setup();
+    expect(
+      await current().requestBankPaymentOffer({
+        contacts,
+        amountText: "250 Kč",
+        amountSat: 100,
+        spdPayload: SPD,
+      }),
+    ).toBeNull();
+    await act(async () => {
+      current().applyBankPaymentOfferSnapshot(snapshot("offered"));
+      current().applyBankPaymentOfferSnapshot(snapshot("accepted"));
+    });
+    await settle();
+    expect(current().bankPaymentOfferMessages.map(statusOf)).toEqual([
+      "accepted",
+    ]);
+    await act(async () => {
+      current().applyBankPaymentOfferSnapshot(snapshot("bank_details_sent"));
+      current().applyBankPaymentOfferSnapshot(snapshot("bank_paid"));
+    });
+    const [paid] = current().bankPaymentOfferMessages;
+    if (!paid) throw new Error("missing paid offer");
+    expect(current().getBankPaymentOfferForSettlement(paid)).toBeNull();
+    expect(
+      await current().respondToBankPaymentOfferWithGroupState(paid, "canceled"),
+    ).toBe(false);
+    await act(async () => vi.advanceTimersByTimeAsync(310_000));
+    expect(sendBankOfferMock).not.toHaveBeenCalled();
+    expect(current().bankPaymentOfferMessages.map(statusOf)).toEqual([
+      "bank_paid",
+    ]);
   });
 
   it("does not authorize persisted chat snapshots after reload or act on them", async () => {

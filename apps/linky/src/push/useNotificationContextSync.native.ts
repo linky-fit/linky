@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
 import {
@@ -35,6 +36,7 @@ export const useNotificationContextSync = (
       return;
     const context = {
       recipientPubkey,
+      proxyPayments: isFeatureEnabled("proxyPayments"),
       acceptCalls,
       readRelays: [...new Set([...(dmRelays ?? []), ...relays])],
       dmRelays,

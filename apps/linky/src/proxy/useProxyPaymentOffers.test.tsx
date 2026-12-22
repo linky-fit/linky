@@ -1,3 +1,6 @@
+import { formatChatMessagePreviewText } from "@linky-fit/linky-core/lib/chatMessageDisplay";
+import { en } from "@linky-fit/linky-core/i18n/en";
+import { installDistribution } from "@linky-fit/linky-core/platform/features";
 import {
   BankOfferDraft,
   BankOfferId,
@@ -25,7 +28,11 @@ import type {
 } from "@linky-fit/linkstr-react/testing";
 import { NO_WRITE } from "@linky-fit/linky-core/lib/storeWrite";
 import { useLinkstrInboxSync } from "@linky-fit/linky-core/react/messages/useLinkstrInboxSync";
-import { bankPaymentOfferStateAtom } from "@linky-fit/linky-core/state/messages/bankOffers";
+import {
+  bankOfferCommandsAtom,
+  bankPaymentOfferMessagesAtom,
+  bankPaymentOfferStateAtom,
+} from "@linky-fit/linky-core/state/messages/bankOffers";
 import {
   makeTestAppRegistry,
   memoryKvPorts,
@@ -36,7 +43,7 @@ import type { BankOfferStatus } from "@linky-fit/proxy-payment";
 import { Effect } from "effect";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeKvBankPaymentOfferStorage } from "../platform/kvBankPaymentOfferStorage";
 import { useProxyPaymentOffers } from "./useProxyPaymentOffers";
 
@@ -45,6 +52,10 @@ const firstPayer = makeIdentity();
 const secondPayer = makeIdentity();
 const offerId = BankOfferId.make("offer-while-away");
 const NOW = Math.floor(Date.now() / 1000);
+
+beforeEach(() => {
+  installDistribution("web");
+});
 
 afterEach(() => {
   vi.useRealTimers();
@@ -109,13 +120,14 @@ const offerAndAcceptance = async (offeredAt: number, acceptedAt: number) => ({
 });
 
 interface ProbeProps {
+  readonly identity: LinkstrIdentityService;
   readonly networkEnabled: boolean;
   readonly storage: ReturnType<typeof makeKvBankPaymentOfferStorage>;
 }
 
-/** The offerer's inbox consumer and offer watchers, wired as `MessagesSync` wires them. */
-const Probe = ({ networkEnabled, storage }: ProbeProps) => {
-  const nsec = encodeNsec(offerer.secretKey);
+/** The inbox consumer and offer watchers, wired as `MessagesSync` wires them. */
+const Probe = ({ identity, networkEnabled, storage }: ProbeProps) => {
+  const nsec = encodeNsec(identity.secretKey);
   const offers = useProxyPaymentOffers({
     networkEnabled,
     currentNsec: nsec,
@@ -159,20 +171,21 @@ const Probe = ({ networkEnabled, storage }: ProbeProps) => {
   return null;
 };
 
-/** The offerer's app on one device; each open of the inbox replays what the relay holds then. */
-const startOfferer = async (
+/** The app on one device; each open of the inbox replays what the relay holds then. */
+const startDevice = async (
   storage: ReturnType<typeof makeKvBankPaymentOfferStorage>,
+  identity = offerer,
 ) => {
   const published: Array<PublishedEvent> = [];
   const subscriptions: Array<FakeSubscription> = [];
   const { ports } = memoryKvPorts();
   const registry = makeTestAppRegistry({
     ports,
-    session: signedInSession({ nsec: encodeNsec(offerer.secretKey) }),
+    session: signedInSession({ nsec: encodeNsec(identity.secretKey) }),
   });
   registry.set(
     linkstrConfigAtom,
-    configWith(offerer, fakeTransportLayer(published, subscriptions)),
+    configWith(identity, fakeTransportLayer(published, subscriptions)),
   );
   const root = createRoot(
     document.body.appendChild(document.createElement("div")),
@@ -181,11 +194,16 @@ const startOfferer = async (
     act(async () =>
       root.render(
         <RegistryContext.Provider value={registry}>
-          <Probe networkEnabled={networkEnabled} storage={storage} />
+          <Probe
+            identity={identity}
+            networkEnabled={networkEnabled}
+            storage={storage}
+          />
         </RegistryContext.Provider>,
       ),
     );
   return {
+    registry,
     sentTo: (pubkey: Pubkey) =>
       published.filter((event) => recipientOf(event) === pubkey),
     statuses: () =>
@@ -229,7 +247,49 @@ const startOfferer = async (
 };
 
 describe("the proxy payment offer watchers after the app was away", () => {
-  it("sends nothing to the next payer on a cold start when the first payer accepted while the stagger came due", async () => {
+  it("keeps the same incoming offer actionable on another device after TestFlight displays it", async () => {
+    const wrap = await snapshotWrap(
+      offerer,
+      firstPayer.pubkey,
+      firstPayer.pubkey,
+      "offered",
+      NOW,
+      NOW,
+    );
+    for (const source of ["testFlight", "android"] as const) {
+      installDistribution(source);
+      const app = await startDevice(
+        makeKvBankPaymentOfferStorage(memoryKvPorts().ports.kv),
+        firstPayer,
+      );
+      await app.open([wrap]);
+      const [row] = app.registry.get(bankPaymentOfferMessagesAtom);
+      if (!row) throw new Error("missing offer");
+      expect(app.statuses()).toEqual(["offered"]);
+      const preview = formatChatMessagePreviewText({
+        content: row.content,
+        direction: row.direction,
+        formatDisplayedAmountText: String,
+        t: (key) => en[key],
+      });
+      if (source === "testFlight")
+        expect(preview).toBe(en.proxyPaymentUnavailable);
+      else expect(preview).toContain("250 CZK");
+      await act(async () => {
+        const accepted = await app.registry
+          .get(bankOfferCommandsAtom)
+          ?.read()
+          .respondToBankPaymentOffer(row, "accepted");
+        expect(accepted).toBe(source === "android");
+      });
+      expect(app.sentTo(offerer.pubkey)).toHaveLength(
+        source === "android" ? 1 : 0,
+      );
+      await app.stop();
+    }
+  });
+
+  const withQueuedInvitation = () => {
     const storage = makeKvBankPaymentOfferStorage(memoryKvPorts().ports.kv);
     const offeredAt = NOW - 60;
     const queue = bankPaymentOfferStaggerQueue({
@@ -242,11 +302,30 @@ describe("the proxy payment offer watchers after the app was away", () => {
       ownerPubkey: offerer.pubkey,
       peers: [secondPayer.pubkey],
     });
-    if (queue === null) throw new Error("no stagger queue");
+    if (!queue) throw new Error("missing queue");
     storage.rememberBankPaymentOfferStaggerQueue(queue);
+    return { storage, offeredAt, queue };
+  };
+
+  it("leaves a queued invitation for a supported installation", async () => {
+    const { storage, offeredAt, queue } = withQueuedInvitation();
+    const { offered } = await offerAndAcceptance(offeredAt, NOW - 30);
+    installDistribution("testFlight");
+    const app = await startDevice(storage);
+    await app.open([offered]);
+    expect(app.statuses()).toEqual(["offered"]);
+    expect(app.sentTo(secondPayer.pubkey)).toEqual([]);
+    expect(storage.readBankPaymentOfferStaggerRecords(offerer.pubkey)).toEqual([
+      queue,
+    ]);
+    await app.stop();
+  });
+
+  it("sends nothing to the next payer on a cold start when the first payer accepted while the stagger came due", async () => {
+    const { storage, offeredAt } = withQueuedInvitation();
     const { offered, accepted } = await offerAndAcceptance(offeredAt, NOW - 30);
 
-    const app = await startOfferer(storage);
+    const app = await startDevice(storage);
     await app.open([offered, accepted]);
 
     expect(app.statuses()).toEqual(["accepted"]);
@@ -272,7 +351,7 @@ describe("the proxy payment offer watchers after the app was away", () => {
       NOW - 250,
     );
 
-    const app = await startOfferer(storage);
+    const app = await startDevice(storage);
     await app.open([offered, accepted], () =>
       vi.setSystemTime((NOW + 60) * 1000),
     );

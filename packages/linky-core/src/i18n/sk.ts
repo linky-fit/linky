@@ -1,3 +1,4 @@
+import { proxyPaymentNotice } from "../lib/proxyPaymentNotice";
 import type { cs } from "./cs";
 
 export const sk = {
@@ -1565,6 +1566,7 @@ export const sk = {
   cashuTokenClaimedWithAmount: "Tvoj token za {amount} bol využitý",
   conversations: "Konverzácie",
   newContacts: "Nové kontakty",
+  proxyPaymentUnavailable: proxyPaymentNotice.sk.request,
   proxyPayments: "Proxy platby",
   proxyPaymentsHeroTitle: "Prevod zaplatí kamarát. Vy mu pošlete bitcoin.",
   proxyPaymentsHeroBody:

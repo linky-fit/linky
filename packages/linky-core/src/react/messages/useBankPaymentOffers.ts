@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from "../../platform/features";
 import {
   BankOfferId,
   identityFromNsec,
@@ -131,7 +132,10 @@ const useSerialPasses = <Owner>(
 
 /** The payer paid the bank transfer of `me`'s offer, so `me` owes them the sats. */
 const isSettleableBy = (offer: BankPaymentOffer, me: string | null) =>
-  me !== null && offer.offererPublicKey === me && offer.status === "bank_paid";
+  isFeatureEnabled("proxyPayments") &&
+  me !== null &&
+  offer.offererPublicKey === me &&
+  offer.status === "bank_paid";
 
 /** The expiry is about to cancel the offer: the deadline of its most advanced phase has passed. */
 const isOwnOfferDue = (
@@ -172,7 +176,8 @@ export const useBankPaymentOffers = ({
       currentNsec ? (identityFromNsec(currentNsec)?.pubkey ?? null) : null,
     [currentNsec],
   );
-  const watcherPubHex = active ? myPubHex : null;
+  const watcherPubHex =
+    active && isFeatureEnabled("proxyPayments") ? myPubHex : null;
   const { contactIdFor, pubkeyFor } = useAtomValue(contactPubkeysAtom);
 
   const setOfferDefaults = useAtomSet(bankOfferDefaultsAtom);
@@ -233,6 +238,7 @@ export const useBankPaymentOffers = ({
 
   const resolveOffer = React.useCallback(
     (message: LocalNostrMessage): BankPaymentOffer | null => {
+      if (!isFeatureEnabled("proxyPayments")) return null;
       const offerId = decodeBankPaymentOffer(message.content)?.offerId;
       const peer = pubkeyFor(message.contactId);
       return offerId && peer
@@ -669,6 +675,7 @@ export const useBankPaymentOffers = ({
       args: BankPaymentOfferRequest,
       spdPayload: string,
     ): Promise<RequestedBankPaymentOffer | null> => {
+      if (!isFeatureEnabled("proxyPayments")) return null;
       const live = await findLiveOfferForSpdPayload(spdPayload);
       if (!live) return sendNewBankPaymentOffer(args, spdPayload);
       if (getInspectorEmissionEnabled()) {
@@ -885,6 +892,8 @@ export const useActiveBankPaymentOfferContacts = () => {
   const { contactIdFor } = useAtomValue(contactPubkeysAtom);
   return React.useCallback(
     (nowSec: number) => {
+      if (!isFeatureEnabled("proxyPayments"))
+        return { contactIds: new Set<string>(), nextExpiryAtSec: null };
       const active = activeBankPaymentOffers(offers, nowSec);
       const contactIds = new Set<string>();
       for (const peer of active.peers) {

@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
 import { ActiveCall } from "../../src/calls/VoiceCalls";
 import { ShareSync } from "../../src/sharing/ShareSync";
 import { Row, Stack, themes, TourTargets, useMedia } from "@linky-fit/ui";
@@ -67,7 +68,16 @@ export default function AppShell() {
           <Stack flex={1} minWidth={0}>
             <ActiveCall />
             <UpdateBanner />
-            <RouterStack screenOptions={stackScreenOptions} />
+            <RouterStack screenOptions={stackScreenOptions}>
+              <RouterStack.Screen name="(tabs)" />
+              <RouterStack.Protected guard={isFeatureEnabled("proxyPayments")}>
+                <RouterStack.Screen name="proxy" />
+                <RouterStack.Screen name="wallet/bank-payment" />
+                <RouterStack.Screen name="wallet/bank-payment/new" />
+                <RouterStack.Screen name="wallet/bank-payment/edit" />
+                <RouterStack.Screen name="chat/[id]/bank-payment-offer/[offerId]" />
+              </RouterStack.Protected>
+            </RouterStack>
           </Stack>
           <PaidOverlayHost />
           <ToastHost />
