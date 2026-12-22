@@ -109,6 +109,7 @@ function SettingsHomeBody({
   const { lang, t } = useTranslation();
   const { push } = useNavigate();
   const { config } = useAtomValue(platformAtom);
+  const version = versionLabel(config.appVersion);
   const nsec = useAtomValue(currentNsecAtom);
   const [suggestions, setSuggestions] = useAtom(shareSuggestionsAtom);
   const notifications = useNotificationsSwitch();
@@ -277,7 +278,9 @@ function SettingsHomeBody({
           />
         )}
         {linkRow({ kind: "settingsWhatsNew" }, "Newspaper", t("whatsNew"), {
-          value: config.appVersion,
+          value: isFeatureEnabled("otaUpdateSettings")
+            ? config.appVersion
+            : version,
         })}
       </Section>
 
@@ -375,7 +378,7 @@ function SettingsHomeBody({
         textAlign="center"
         paddingTop="$lg"
       >
-        {versionLabel(config.appVersion)}
+        {version}
       </Text>
     </Stack>
   );

@@ -1,4 +1,5 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
+import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
 import { useDedupeContacts } from "@linky-fit/linky-core/react/contacts/useDedupeContacts";
 import { useAppDataTransfer } from "@linky-fit/linky-core/react/settings/useAppDataTransfer";
 import { usePushToast } from "@linky-fit/linky-core/react/shell";
@@ -114,7 +115,7 @@ export function AdvancedScreen() {
             active={routeKind === "advancedInspector"}
             onPress={() => push({ kind: "advancedInspector" })}
           />
-          {Platform.OS === "web" ? null : (
+          {Platform.OS !== "web" && isFeatureEnabled("otaUpdateSettings") && (
             <ListRow
               icon="Smartphone"
               title={t("otaUpdates")}

@@ -596,7 +596,9 @@ const shortCommit = (value: string | undefined): string | null => {
 /** The commit the build is made from: Vercel's, CI's, or this checkout's. */
 const buildCommit = (projectRoot: string): string => {
   const fromEnv = shortCommit(
-    process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GIT_COMMIT_SHA,
+    process.env.VERCEL_GIT_COMMIT_SHA ??
+      process.env.GIT_COMMIT_SHA ??
+      process.env.EAS_BUILD_GIT_COMMIT_HASH,
   );
   if (fromEnv !== null) return fromEnv;
   try {

@@ -15,10 +15,12 @@ import {
   Text,
 } from "@linky-fit/ui";
 import Constants from "expo-constants";
+import { Redirect } from "expo-router";
 import * as Updates from "expo-updates";
 import { useState } from "react";
 import { useCopyText } from "../contacts/clipboard";
 import { AppScreen } from "../navigation/AppScreen";
+import { routePath } from "../navigation/routes";
 import { isCancelledShareError, shareFile } from "../platform/fileExport";
 import { appCommit, runningChannel } from "../platform/buildInfo.native";
 import {
@@ -57,6 +59,8 @@ const readUpdatesLog = async (): Promise<Updates.UpdatesLogEntry[]> => {
 
 export function OtaUpdatesScreen() {
   const { t } = useTranslation();
+  if (!isFeatureEnabled("otaUpdateSettings"))
+    return <Redirect href={routePath({ kind: "advanced" })} />;
   return (
     <AppScreen route={{ kind: "advancedOtaUpdates" }}>
       {otaUpdatesEnabled() ? (

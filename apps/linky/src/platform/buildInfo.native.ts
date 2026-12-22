@@ -1,4 +1,6 @@
+import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
 import { Schema } from "effect";
+import { requireOptionalNativeModule } from "expo";
 import Constants from "expo-constants";
 import * as Updates from "expo-updates";
 import { OTA_CHANNELS } from "./otaChannel.native";
@@ -35,11 +37,21 @@ export const manifestChannel = (
 
 export const isNightlyBuild = (): boolean => runningChannel() === "nightly";
 
+const showCommit = (): boolean => {
+  if (isFeatureEnabled("otaUpdateSettings")) return true;
+  if (Updates.isEmbeddedLaunch) return false;
+  // On iOS the native manifest stays bundled even when expoConfig follows an OTA.
+  const bundled = requireOptionalNativeModule<{
+    manifest?: typeof Constants.expoConfig;
+  }>("ExponentConstants")?.manifest?.extra?.commit;
+  return typeof bundled === "string" && bundled !== "" && bundled !== appCommit;
+};
+
 export const versionLabel = (version: string): string =>
   [
     version,
     isNightlyBuild() ? "Nightly" : "",
-    appCommit ? `(${appCommit})` : "",
+    appCommit && showCommit() ? `(${appCommit})` : "",
   ]
     .filter(Boolean)
     .join(" ");

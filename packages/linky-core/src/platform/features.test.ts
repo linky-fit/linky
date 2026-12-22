@@ -15,6 +15,7 @@ it.each([
     installDistribution(distribution);
     expect(isFeatureEnabled("voiceCalls")).toBe(outsideAppStore);
     expect(isFeatureEnabled("onchainTransfers")).toBe(outsideAppStore);
+    expect(isFeatureEnabled("otaUpdateSettings")).toBe(outsideAppStore);
     expect(isFeatureEnabled("nightlyUpdates")).toBe(nightly);
     expect(isFeatureEnabled("purchaseLightningAddress")).toBe(outsideAppStore);
     expect(isFeatureEnabled("supportLinky")).toBe(outsideAppStore);

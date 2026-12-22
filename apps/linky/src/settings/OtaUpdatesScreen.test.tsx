@@ -3,10 +3,12 @@ import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { toastsAtom } from "@linky-fit/linky-core/state/shell/toasts";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import { setStringAsync } from "expo-clipboard";
+import { Redirect } from "expo-router";
 import { beforeEach, expect, it, vi } from "vitest";
 import { byTestId, press } from "../../test/dom";
 import { render } from "../../test/render";
 import { followOtaChannel } from "../platform/otaChannel.native";
+import { fetchOtaUpdate } from "../platform/otaUpdate.native";
 import { shareFile } from "../platform/fileExport";
 import { UpdateBanner } from "../push/UpdateBanner.native";
 import { OtaUpdatesScreen } from "./OtaUpdatesScreen.native";
@@ -39,6 +41,7 @@ vi.mock(import("../platform/fileExport"), async (original) => ({
 vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
   reportAppLog: vi.fn(),
 }));
+vi.mock("expo", () => ({ requireOptionalNativeModule: () => null }));
 vi.mock("expo-updates", () => ({
   channel: "production",
   isEnabled: true,
@@ -212,7 +215,13 @@ it.each(["appStore", "testFlight", "iosMarketplace", "unknown"] as const)(
     expect(byTestId(screen, "ota-install")).toBeNull();
     followOtaChannel("nightly");
     expect(override).not.toHaveBeenCalled();
-    await press(byTestId(screen, "ota-check"));
+    if (source === "iosMarketplace") {
+      await press(byTestId(screen, "ota-check"));
+    } else {
+      expect(byTestId(screen, "ota-check")).toBeNull();
+      expect(vi.mocked(Redirect).mock.calls[0]?.[0].href).toBe("/advanced");
+      await fetchOtaUpdate();
+    }
     expect(check).toHaveBeenCalledOnce();
     expect(download).toHaveBeenCalledOnce();
   },
@@ -232,7 +241,8 @@ it.each([
         <OtaUpdatesScreen />
       </>,
     );
-    expect(byTestId(screen, "ota-install")).not.toBeNull();
+    expect(byTestId(screen, "ota-install")).toBeNull();
+    expect(screen.textContent).toContain("A new version of Linky is available");
     expect(screen.textContent).not.toContain("Nightly");
   },
 );
