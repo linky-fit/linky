@@ -7,6 +7,7 @@ import { encodeNpub, identityFromNsec } from "@linky-fit/linkstr";
 import { appOwnerFromMnemonic } from "@linky-fit/linksync";
 import { isAwaitingFirstHydration } from "@linky-fit/linksync/evolu";
 import type { PlatformPorts } from "@linky-fit/linky-core/platform/ports";
+import type { Distribution } from "@linky-fit/linky-core/platform/features";
 import {
   loadSession,
   type SessionState,
@@ -39,6 +40,7 @@ import {
   reloadWhenAnotherTabWipes,
 } from "./platform/bootGuard";
 import { makePlatformPorts } from "./platform/ports";
+import { distributionReady } from "./platform/distribution";
 import { setAppBadge } from "./push/appBadge";
 import { mirrorPushNsec } from "./platform/pushNsecMirror";
 import { deviceSecretStore } from "./platform/secretStore";
@@ -69,7 +71,7 @@ const pubkeyOf = (session: SessionState) =>
     : null;
 
 /** Times boot's stages, each from the end of the one before, for its `perf.boot` row. */
-const bootClock = (startedAt: number) => {
+const bootClock = (startedAt: number, distribution: Distribution) => {
   let lapStartedAt = performance.now();
   const stagesMs: Record<string, number> = {};
   return {
@@ -90,7 +92,13 @@ const bootClock = (startedAt: number) => {
       reportAppLog({
         tag: "perf.boot",
         summary: `Boot finished in ${totalMs} ms (${session._tag})`,
-        payload: { totalMs, ...stagesMs, memoryOnly, sessionTag: session._tag },
+        payload: {
+          totalMs,
+          ...stagesMs,
+          memoryOnly,
+          sessionTag: session._tag,
+          distribution,
+        },
       });
     },
   };
@@ -100,11 +108,12 @@ const bootClock = (startedAt: number) => {
 export const boot = async (): Promise<Booted | null> => {
   const startedAt = performance.now();
   beginBoot();
+  const distribution = await distributionReady;
   const ports = makePlatformPorts();
   discardLinkCachedBeforeSignOut(isSignOutPending());
   appInspector.configure({ kv: ports.kv, isDev: ports.config.isDev });
   recordBootStage("logout-wipe");
-  const clock = bootClock(startedAt);
+  const clock = bootClock(startedAt, distribution);
   const pendingSignOut = await finishPendingSignOut(ports);
   clock.lap("logoutWipeMs");
   // A sign-out and an identity switch both restart into this, so no copy of a file outlives the identity it belonged to.
