@@ -744,6 +744,34 @@ export const sk = {
   chatMissingContactNpub: "Kontaktu chýba npub.",
   chatUnknownContactWarning:
     "Tento kontakt zatiaľ nemáte uložený. Môžete ho pridať, zablokovať alebo zmazať tento chat.",
+  safetyTitle: "Súkromie a bezpečnosť",
+  reportAuthor: "Zablokovať alebo nahlásiť autora",
+  revealAttachment: "Zobraziť prílohu",
+  blockOrReport: "Zablokovať alebo nahlásiť",
+  blockAndReport: "Zablokovať a nahlásiť",
+  blockOnly: "Len zablokovať",
+  reportListing: "Nahlásiť inzerát",
+  withdrawReport: "Odvolať hlásenie",
+  reportSaved: "Hlásenie uložené",
+  reportWithdrawn: "Hlásenie odvolané",
+  chatReportedBy: "Hlásenie od {name}",
+  showReporters: "Zobraziť, kto túto osobu nahlásil",
+  reportedPeer: "Túto osobu nahlásili vaše kontakty",
+  reportedListing: "Tento inzerát nahlásili vaše kontakty",
+  reportedCaution: "Pred odpoveďou alebo odoslaním peňazí buďte opatrní.",
+  dismissWarning: "Skryť upozornenie",
+  reportPeerHint:
+    "Blokovanie odoberie osobu z kontaktov a zastaví jej správy. Ak to nechcete zdieľať, vyberte Len zablokovať.",
+  reportListingHint:
+    "Nahlásením inzerát skryjete a prestanete ho posúvať ďalej. Autora tým nezablokujete.",
+  reportAudience:
+    "Pri nahlásení vaše súčasné aj budúce priame kontakty uvidia, koho alebo čo ste nahlásili a že ste to boli vy. Dotyčný hlásenie nedostane. Správy ani súbory sa nezdieľajú. Hlásenie je šifrované a tím Linky ho nedostane.",
+  withdrawHint:
+    "Po synchronizácii vaše kontakty hlásenie prestanú vidieť. Blokovanie alebo skrytie zostane.",
+  myReports: "Moje hlásenia",
+  communityRules: "Pravidlá komunity",
+  communityBody:
+    "Podvody, vyhrážky, obťažovanie, zneužívanie a nezákonný obsah sú zakázané. Hlás len vlastnú skúsenosť. Hlásenia vidia iba priame kontakty. Po troch hláseniach sa inzerát skryje. Môžete ho opäť zobraziť.",
   blockContact: "Blokovať",
   chatUnknownContactBlockConfirm:
     "Naozaj chcete tento kontakt zablokovať? Konverzácia zmizne.",

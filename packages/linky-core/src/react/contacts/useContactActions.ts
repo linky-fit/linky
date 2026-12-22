@@ -117,7 +117,9 @@ export const useSetPubkeyBlocked = () => {
   );
 };
 
-const contactPubkey = (npub: string | null | undefined): Pubkey | null => {
+export const contactPubkey = (
+  npub: string | null | undefined,
+): Pubkey | null => {
   const normalized = normalizeNpubIdentifier(npub ?? "");
   return normalized ? decodeNpub(normalized) : null;
 };

@@ -40,6 +40,7 @@ export const syncMuteListAtom = Atom.keepAlive(
       });
       if (!merge.publish || !mayPublish) return "merged";
       const published = await publishMuteList(merge.blockList, {
+        private: true,
         changes: toMuteListChanges(merge.changes),
         ...(remote === null ? {} : { replaces: remote.createdAt }),
       });

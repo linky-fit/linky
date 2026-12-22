@@ -1,3 +1,4 @@
+export { makeContactReportsRepository } from "./contactReports";
 export { makeContactsRepository } from "./contacts";
 export type {
   ContactInsert,

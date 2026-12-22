@@ -28,6 +28,10 @@ const all = await Effect.runPromise(contacts.all);
 
 The repository returns one row per id; deduplicating unsaved peers by npub is the consumer's.
 
+## Contact reports
+
+`makeContactReportsRepository(store)` stores your outgoing reports as private settings. Read `all` after subscribing and select rows for the current identity. Call `save(owner, report)` to replace the report for the same person or listing and `withdraw(owner, report)` to remove it. Syncing these rows does not publish to contacts or change blocks and hides. Incoming reports travel with peer listings.
+
 ## Hidden and pinned listings
 
 `makeHiddenListingsRepository(store)` and `makePinnedListingsRepository(store)` are `DomainTableRepository`s over `hiddenListing` and `pinnedListing`, in the `contacts` scope: someone else's listings the user hid or pinned to the top, whether or not the author is a contact. `setHidden(author, listingId, hidden)` hides a listing or shows it again, `setPinned(author, listingId, pinned)` pins or unpins it; either writes nothing when the listing is already in that state. Each listing has one row per table, `hiddenListingIdFor(author, listingId)` or `pinnedListingIdFor(author, listingId)`, so marking it on two devices lands on one row, and unmarking removes the row. The two tables are independent; keeping a listing out of both at once is the consumer's. `listingKeysOf(rows)` turns either table's rows into a set to test with `listingKey(author, listingId)`.

@@ -116,9 +116,9 @@ The first is the listing as plain text on one line (`sat` for `SAT`, `free` or `
 
 ## Wire format
 
-| Kind  | Tags, in order                                                                                                                        | Content                                                                   |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| 34133 | `d` `listings`, `linky` `listings`, one `part` `<payload>` per audience, then one `slot` `<id>` `<key>` [`<part keys>`] per recipient | the document JSON, NIP-44 v2 encrypted under a random 32-byte content key |
+| Kind  | Tags, in order                                                                                                                                      | Content                                                                   |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| 34133 | `d` `listings`, `linky` `listings`, one `part` `<payload>` per audience, then one `slot` `<id>` `<key>` [`<part keys>` [`<reports>`]] per recipient | the document JSON, NIP-44 v2 encrypted under a random 32-byte content key |
 
 The event is signed by the author and dated at the real publish time. Below the size cap the `d` tag is always `listings`, so an author has one listings event per relay and publishing replaces it.
 
@@ -127,6 +127,10 @@ An event with every slot would pass the 64 KiB message cap common relays set at 
 Every recipient gets one `slot` tag. Its `<id>` is the first 32 hex characters of `sha256("linky/listings/slot/v1:" ‖ conversationKey)`, and `<key>` is the content key, as 64 hex characters, NIP-44 v2 encrypted under the same `conversationKey`: the NIP-44 conversation key of the author and that recipient (`getConversationKey(authorSecret, recipientPubkey)`, equal from either side). A reader derives the conversation key with the author's pubkey, computes the id, takes the tag that carries it, decrypts the content key and then the content. `listingsSlotId(conversationKey)` is exported for other implementations. Slot order carries no meaning. The author needs no slot: the document is theirs to keep locally.
 
 Each audience gets a `part` tag, in audience order: the JSON array of its listings, NIP-44 v2 encrypted under a random 32-byte key of its own. When the event has parts, every slot has a fourth element: the JSON `[[<part index>, "<part key as 64 hex>"], …]` of the parts that recipient may open, `[]` for none, padded with trailing spaces to one length across the publish and NIP-44 v2 encrypted under the same `conversationKey`, so the slots do not tell an audience's members from the others. A reader opens the parts their slot names and appends their listings; a part that does not open or decode is left out. Readers that know no parts ignore both.
+
+To warn direct contacts, include only your own active `reports` in the draft document. Identify the subject by author pubkey and, for one listing, its id. Use the same `at` time in milliseconds until withdrawal. Publish the remaining set to withdraw a report. A recipient can retain earlier copies.
+
+Reports never enter the shared body or parts. When present, each slot has a fifth element containing the JSON report array, excluding reports about that recipient or their listings, padded to the same length across recipients and encrypted with their conversation key. The fourth element carries encrypted `[]` when there are no parts. A reader gets only the reports in their slot. Attribute them to the signer, filter for saved contacts and never pass them on. Older readers ignore this element. Slots grow with the number of active reports and a publish still has to fit the relay limits.
 
 The content key and the part keys are drawn fresh for every publish, so a recipient who is no longer listed, or no longer in an audience, cannot read any later version of it, and the content is one NIP-44 v2 payload of the JSON document, `priceByAgreement`, `description`, `image`, `reach` and `passedOn` left out when there are none, and `proxyPaymentCurrencies` when the author does not set it:
 

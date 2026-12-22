@@ -1,3 +1,5 @@
+import { useReporterNames } from "@linky-fit/linky-core/react/contacts/useReports";
+import { SafetyButton, ChatReportWarning } from "../contacts/Moderation";
 import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
 import { VoiceCallButton } from "../calls/VoiceCalls";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
@@ -270,6 +272,8 @@ function ConversationBody({
   );
 
   const npub = normalizeNpubIdentifier(contact.npub ?? "");
+  const peer = npub ? decodeNpub(npub) : null;
+  const reporters = useReporterNames(peer ? { author: peer } : null);
   const hasUnknownPubkey = Boolean((contact.unknownPubkeyHex ?? "").trim());
   const isUnknown = contact.isUnknownContact === true;
   const ln = (contact.lnAddress ?? "").trim();
@@ -466,6 +470,20 @@ function ConversationBody({
     [conversationLength],
   );
   const settleBankPaymentOfferDisabled = balance?.cashuIsBusy ?? true;
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const conceal = useCallback(
+    (row: ChatMessageViewModel) =>
+      isUnknown &&
+      row.message.direction === "in" &&
+      !revealed.has(row.message.id),
+    [isUnknown, revealed],
+  );
+  const reveal = useCallback(
+    (id: string) => setRevealed((ids) => new Set(ids).add(id)),
+    [],
+  );
   const renderMessageRow = useCallback(
     (viewModel: ChatMessageViewModel, preview = false) => {
       const showsAmounts =
@@ -475,6 +493,7 @@ function ConversationBody({
       return (
         <ChatMessageRow
           viewModel={viewModel}
+          reveal={conceal(viewModel) ? reveal : undefined}
           firstUnread={viewModel.message.id === firstUnreadId}
           t={t}
           formatDisplayedAmountText={
@@ -507,6 +526,8 @@ function ConversationBody({
       );
     },
     [
+      conceal,
+      reveal,
       cashuIsBusy,
       contactsGroupAssignment,
       firstUnreadId,
@@ -530,11 +551,12 @@ function ConversationBody({
     <ChatMessageMenuHost
       ref={menu}
       lift={lift}
-      peer={npub ? decodeNpub(npub) : null}
+      peer={peer}
       reactions={reactionsByMessageId}
       peerName={name || (npub ? formatShortNpub(npub) : t("contact"))}
       viewModels={viewModels}
       commands={commands}
+      conceal={conceal}
       renderPreview={renderPreview}
     >
       <AppScreen
@@ -543,16 +565,20 @@ function ConversationBody({
         ownsKeyboard
         content={<ChatTitle name={name} npub={npub} savedId={savedId} />}
         trailing={
-          savedId ? (
-            <Row>
-              <VoiceCallButton peer={npub ? decodeNpub(npub) : null} />
-              <ChatEditContactButton savedId={savedId} />
-            </Row>
-          ) : null
+          <Row>
+            {!reporters ? <SafetyButton compact peer={npub} /> : null}
+            {savedId ? (
+              <Row>
+                <VoiceCallButton peer={peer} />
+                <ChatEditContactButton savedId={savedId} />
+              </Row>
+            ) : null}
+          </Row>
         }
       >
         <ConversationPanel
           testID="chat-messages"
+          quietEmpty
           data={rows}
           keyOf={keyOfRow}
           renderItem={renderMessageRow}
@@ -576,6 +602,9 @@ function ConversationBody({
             />
           }
         >
+          {peer && reporters ? (
+            <ChatReportWarning author={peer} names={reporters} />
+          ) : null}
           <ChatNearbyBanner npub={npub || null} />
           {isUnknown ? (
             <Stack paddingHorizontal="$xl" paddingTop="$sm">
@@ -592,14 +621,16 @@ function ConversationBody({
                     >
                       {t("addContact")}
                     </Button>
-                    <Button
-                      flex={1}
-                      variant="secondary"
-                      testID="chat-unknown-block"
-                      onPress={() => setConfirmBlock(true)}
-                    >
-                      {t("blockContact")}
-                    </Button>
+                    {!reporters ? (
+                      <Button
+                        flex={1}
+                        variant="secondary"
+                        testID="chat-unknown-block"
+                        onPress={() => setConfirmBlock(true)}
+                      >
+                        {t("blockContact")}
+                      </Button>
+                    ) : null}
                   </Row>
                 }
               />
@@ -668,7 +699,11 @@ function ChatTitle({
     >
       <Avatar
         name={name}
-        uri={contactPictureUrl(npub ?? "", pictures) ?? undefined}
+        uri={
+          savedId
+            ? (contactPictureUrl(npub ?? "", pictures) ?? undefined)
+            : undefined
+        }
         size="sm"
       />
       <Text

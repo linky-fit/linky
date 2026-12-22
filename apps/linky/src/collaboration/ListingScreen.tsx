@@ -1,4 +1,9 @@
 import {
+  SafetyButton,
+  ReportWarning,
+  ListingReportButton,
+} from "../contacts/Moderation";
+import {
   encodeNpub,
   parseSharedListingMessage,
   SharedListing,
@@ -310,7 +315,7 @@ function ListingDetail({
     }, [own, setListingPaused]),
   );
 
-  if (!shared) {
+  if (!shared || blocked) {
     return <EmptyState icon="Package" title={t("listingNotFound")} />;
   }
 
@@ -326,6 +331,12 @@ function ListingDetail({
 
   return (
     <Stack gap="$lg" width="100%" maxWidth="$contentWidth" alignSelf="center">
+      {!isOwn ? (
+        <>
+          <ReportWarning peer={author} listingId={listingId} />
+          <ReportWarning peer={author} />
+        </>
+      ) : null}
       {listing.image ? (
         <ListingImage source={listing.image} label={listing.title} />
       ) : null}
@@ -444,6 +455,8 @@ function ListingDetail({
             >
               {t(hidden ? "listingShow" : "listingHide")}
             </Button>
+            <ListingReportButton author={author} listingId={listingId} />
+            <SafetyButton peer={author} label={t("reportAuthor")} />
             {askVia ? (
               <Stack gap="$xs" paddingTop="$sm" testID="listing-via-contacts">
                 <Text variant="caption" color="$colorMuted">

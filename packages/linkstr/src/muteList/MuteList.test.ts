@@ -82,19 +82,21 @@ describe("MuteList.publishMuteList", () => {
     await runWith(
       transport,
       Effect.flatMap(MuteList, (muteList) =>
-        muteList.publishMuteList([bob.pubkey], { changes }),
+        muteList.publishMuteList([bob.pubkey], { changes, private: true }),
       ),
     );
 
     const event = published[0];
     assert(event !== undefined);
-    expect(tagValues(event.tags, "p")).toEqual([bob.pubkey]);
+    expect(event.tags).toEqual([]);
+    expect(event.content).not.toContain(bob.pubkey);
     expect(event.content).not.toContain(carol.pubkey);
     const exit = await runWith(
       transport,
       Effect.flatMap(MuteList, (muteList) => muteList.fetchOwnMuteList()),
     );
     assert(Exit.isSuccess(exit));
+    expect(exit.value?.pubkeys).toEqual([bob.pubkey]);
     expect(exit.value?.changes).toEqual(changes);
   });
 });

@@ -251,7 +251,7 @@ export const routes = {
     "settings",
   ),
   settingsWhatsNew: route("/settings/whats-new", {}, "whatsNew", "settings"),
-  settingsBlocked: route("/settings/blocked", {}, "blocked", "settings"),
+  settingsBlocked: route("/settings/blocked", {}, "safetyTitle", "settings"),
   settingsReceiveMethod: route(
     "/settings/receive-method",
     {},

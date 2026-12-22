@@ -9,6 +9,7 @@ import {
   generateSecretKey,
   getPublicKey,
   nip19,
+  nip44,
   type NostrEvent,
 } from "nostr-tools";
 import { wrapEvent } from "nostr-tools/nip59";
@@ -309,11 +310,13 @@ export const sendDirectMessage = (
 
 /** Block until the account's newest mute list on the relay lists the pubkey, or no longer does. */
 export const waitForMuteListOnRelay = async (
-  npub: string,
+  nsec: string,
   mutedPubkey: string,
   listed = true,
 ): Promise<void> => {
-  const author = npubToHex(npub);
+  const secret = nsecToSecretKey(nsec);
+  const author = getPublicKey(secret);
+  const key = nip44.v2.utils.getConversationKey(secret, author);
   await expect
     .poll(
       async () => {
@@ -323,9 +326,12 @@ export const waitForMuteListOnRelay = async (
         ).catch(() => []);
         // A failed query or a missing list proves neither way.
         if (lists.length === 0) return !listed;
-        return lists.some((list) =>
-          list.tags.some((tag) => tag[0] === "p" && tag[1] === mutedPubkey),
-        );
+        const list = lists[0];
+        if (!list || list.tags.length || !list.content) return !listed;
+        const tags = Schema.decodeUnknownSync(
+          Schema.fromJsonString(Schema.Array(Schema.Array(Schema.String))),
+        )(nip44.v2.decrypt(list.content, key));
+        return tags.some((tag) => tag[0] === "p" && tag[1] === mutedPubkey);
       },
       {
         message: `the mute list on the relay ${listed ? "lists" : "no longer lists"} the pubkey`,

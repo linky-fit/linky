@@ -1,6 +1,7 @@
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import {
   EmptyState,
+  Text,
   IconButton,
   type MessageLift,
   shadow,
@@ -36,6 +37,7 @@ type ConversationPanelProps<T> = Pick<
   readonly list: RefObject<VirtualListHandle | null>;
   readonly composer: ReactNode;
   readonly children?: ReactNode;
+  readonly quietEmpty?: boolean;
 };
 
 /** Banners above a newest-first list, with the composer and jump button docked below. */
@@ -44,6 +46,7 @@ export function ConversationPanel<T>({
   list,
   composer,
   children,
+  quietEmpty,
   testID,
   data,
   keyOf,
@@ -89,8 +92,21 @@ export function ConversationPanel<T>({
           onEndReached={onEndReached}
           onViewableKeysChange={onViewableKeysChange}
           onAwayFromStartChange={setAway}
-          empty={<EmptyState title={t("chatEmpty")} />}
+          empty={quietEmpty ? undefined : <EmptyState title={t("chatEmpty")} />}
         />
+        {quietEmpty && data.length === 0 ? (
+          <Stack
+            position="absolute"
+            inset={0}
+            alignItems="center"
+            justifyContent="center"
+            pointerEvents="none"
+          >
+            <Text color="$colorMuted" variant="label" fontWeight="$regular">
+              {t("chatEmpty")}
+            </Text>
+          </Stack>
+        ) : null}
       </Stack>
     ),
     [
@@ -100,6 +116,7 @@ export function ConversationPanel<T>({
       keyOf,
       renderItem,
       renderScrollView,
+      quietEmpty,
       onEndReached,
       onViewableKeysChange,
       t,

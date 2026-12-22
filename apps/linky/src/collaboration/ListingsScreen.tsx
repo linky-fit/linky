@@ -1,3 +1,4 @@
+import { useWarningReporters } from "@linky-fit/linky-core/react/contacts/useReports";
 import type { Listing } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
@@ -191,6 +192,7 @@ const PeerListingRow = memo(function PeerListingRow({
   const { t } = useTranslation();
   const { push } = useNavigate();
   const { author, listing, seller, via } = entry;
+  const reported = useWarningReporters({ author, listingId: listing.id });
   const swipes = usePeerListingSwipes(entry, place, t);
   return (
     <SwipeRow {...swipes} testID={`peer-listing-swipe-${place}`}>
@@ -201,7 +203,20 @@ const PeerListingRow = memo(function PeerListingRow({
             label={listing.title}
           />
         }
-        title={listing.title}
+        title={
+          reported ? (
+            <Stack>
+              <Text numberOfLines={1} variant="label">
+                {listing.title}
+              </Text>
+              <Text variant="caption" color="$warningText">
+                {t("reportedListing")}
+              </Text>
+            </Stack>
+          ) : (
+            listing.title
+          )
+        }
         description={
           seller ? (
             <ListingByline

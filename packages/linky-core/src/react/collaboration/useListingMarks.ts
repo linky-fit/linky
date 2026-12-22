@@ -5,6 +5,8 @@ import {
   type PinnedListingsRepository,
 } from "@linky-fit/linksync";
 import type { Pubkey } from "@linky-fit/linkstr";
+import { automaticallyHiddenAtom } from "../../state/contacts/reports";
+import { useDismissReport } from "../contacts/useReports";
 import { useAtomSuspense, useAtomValue } from "@linky-fit/linkstr-react";
 import { Effect } from "effect";
 import React from "react";
@@ -30,7 +32,11 @@ const usePinnedListingsRepository = (): PinnedListingsRepository =>
 /** Others' listings the user hid, as `listingKey(author, listingId)`s. */
 export const useHiddenListingKeys = (): ReadonlySet<string> => {
   const rows = useAtomValue(hiddenListingRecordsAtom);
-  return React.useMemo(() => listingKeysOf(rows), [rows]);
+  const auto = useAtomValue(automaticallyHiddenAtom);
+  return React.useMemo(
+    () => new Set([...listingKeysOf(rows), ...auto]),
+    [rows, auto],
+  );
 };
 
 /** Others' listings the user pinned to the top, as `listingKey(author, listingId)`s. */
@@ -45,6 +51,7 @@ export const useSetListingHidden = (): ((
   listingId: string,
   hidden: boolean,
 ) => Promise<WriteOutcome>) => {
+  const dismiss = useDismissReport();
   const hiddenListings = useHiddenListingsRepository();
   const pinnedListings = usePinnedListingsRepository();
   return React.useCallback(
@@ -57,6 +64,7 @@ export const useSetListingHidden = (): ((
           hiddenListings.setHidden(author, listingId, hidden),
         ),
       );
+      if (outcome.ok && !hidden) dismiss({ author, listingId }, true);
       if (outcome.ok)
         reportAppLog({
           tag: hidden ? "listings.hidden" : "listings.shown",
@@ -67,7 +75,7 @@ export const useSetListingHidden = (): ((
         });
       return outcome;
     },
-    [hiddenListings, pinnedListings],
+    [hiddenListings, pinnedListings, dismiss],
   );
 };
 
@@ -77,6 +85,7 @@ export const useSetListingPinned = (): ((
   listingId: string,
   pinned: boolean,
 ) => Promise<WriteOutcome>) => {
+  const dismiss = useDismissReport();
   const hiddenListings = useHiddenListingsRepository();
   const pinnedListings = usePinnedListingsRepository();
   return React.useCallback(
@@ -89,6 +98,7 @@ export const useSetListingPinned = (): ((
           pinnedListings.setPinned(author, listingId, pinned),
         ),
       );
+      if (outcome.ok && pinned) dismiss({ author, listingId }, true);
       if (outcome.ok)
         reportAppLog({
           tag: pinned ? "listings.pinned" : "listings.unpinned",
@@ -99,7 +109,7 @@ export const useSetListingPinned = (): ((
         });
       return outcome;
     },
-    [hiddenListings, pinnedListings],
+    [hiddenListings, pinnedListings, dismiss],
   );
 };
 

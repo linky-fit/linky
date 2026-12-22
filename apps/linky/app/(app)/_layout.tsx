@@ -15,6 +15,7 @@ import { PaidOverlayHost } from "../../src/shell/PaidOverlayHost";
 import { ProfileShareOverlay } from "../../src/profile/ProfileShareOverlay";
 import { TiltShareWatcher } from "../../src/shell/TiltShareWatcher";
 import { InboundLinks } from "../../src/links/InboundLinks";
+import { ModerationHost } from "../../src/contacts/Moderation";
 import { PeopleSync } from "../../src/shell/PeopleSync";
 import { UnreadBadgeSync } from "../../src/push/UnreadBadgeSync";
 import { PushSync } from "../../src/push/PushSync";
@@ -85,6 +86,7 @@ export default function AppShell() {
           <Suspense fallback={null}>
             <SyncedIdentityAdoption />
             <PeopleSync />
+            <ModerationHost />
             <SettingsSync />
             <EvoluSync />
             <MigrationsSync />
