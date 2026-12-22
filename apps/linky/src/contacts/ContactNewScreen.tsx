@@ -243,7 +243,7 @@ export function ContactNewScreen() {
           {search.showSearchLoader ? (
             <LoadingState label={t("contactSearching")} />
           ) : null}
-          {beaconSupported ? <BeaconOffer context="contacts" /> : null}
+          {beaconSupported ? <BeaconOffer /> : null}
           {!search.searchQuery && suggestedPeople.length > 0 ? (
             <Stack paddingTop="$xxl">
               <Section title={t("contactSuggestionsTitle")}>

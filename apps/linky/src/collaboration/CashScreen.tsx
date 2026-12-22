@@ -8,11 +8,11 @@ import {
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import {
   Avatar,
-  EmptyState,
   ListRow,
   SegmentedControl,
   Stack,
   Text,
+  useTourTarget,
 } from "@linky-fit/ui";
 import { BeaconSwitchSection } from "../beacon/BeaconSwitch";
 import { useBeaconSupport } from "../beacon/useBeacon";
@@ -72,38 +72,49 @@ function CashSection({
   );
 }
 
-/** The user's cash intent, shared with mutual contacts, and the contacts who exchange cash. */
 export function CashScreen() {
   const { t } = useTranslation();
   const { cashIntent, setCashIntent } = useCashIntent();
   const { offering, wanting } = useCashContacts();
   const beaconSupported = useBeaconSupport();
+  const intentTarget = useTourTarget("cash-intent");
   const choice: CashChoice = cashIntent ?? "none";
   const hint = CHOICES.find((option) => option.value === choice)?.hint;
   return (
     <AppScreen route={ROUTE}>
       <Stack gap="$xxxl" width="100%" maxWidth="$form" alignSelf="center">
-        <Text color="$colorMuted">{t("cashLead")}</Text>
-        <Stack gap="$sm">
-          <SegmentedControl
-            accessibilityLabel={t("cash")}
-            value={choice}
-            options={CHOICES.map(({ value, label }) => ({
-              value,
-              label: t(label),
-            }))}
-            onValueChange={(next) =>
-              void setCashIntent(next === "none" ? null : next)
-            }
-          />
-          {hint ? (
-            <Text variant="caption" color="$colorMuted">
-              {t(hint)}
+        <Stack gap="$lg">
+          <Stack gap="$sm">
+            <Text variant="heading" role="heading">
+              {t("cashMutualContacts")}
             </Text>
-          ) : null}
+            <Text color="$colorSubtle">{t("cashLead")}</Text>
+          </Stack>
+          <Stack gap="$sm" ref={intentTarget}>
+            <SegmentedControl
+              accessibilityLabel={t("cash")}
+              value={choice}
+              options={CHOICES.map(({ value, label }) => ({
+                value,
+                label: t(label),
+              }))}
+              onValueChange={(next) =>
+                void setCashIntent(next === "none" ? null : next)
+              }
+            />
+            {hint ? (
+              <Text variant="caption" color="$colorMuted">
+                {t(hint)}
+              </Text>
+            ) : null}
+          </Stack>
         </Stack>
         {offering.length === 0 && wanting.length === 0 ? (
-          <EmptyState icon="Banknote" title={t("cashNobodyYet")} />
+          <CashSection
+            contacts={[]}
+            titleKey="contactsTitle"
+            emptyKey="cashNobodyYet"
+          />
         ) : (
           <>
             <CashSection
@@ -118,13 +129,7 @@ export function CashScreen() {
             />
           </>
         )}
-        {beaconSupported ? (
-          <BeaconSwitchSection offerOnMount />
-        ) : (
-          <Text variant="label" fontWeight="$regular" color="$colorMuted">
-            {t("listingsMutualOnly")}
-          </Text>
-        )}
+        {beaconSupported ? <BeaconSwitchSection /> : null}
       </Stack>
     </AppScreen>
   );

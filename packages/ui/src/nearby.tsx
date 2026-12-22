@@ -14,6 +14,8 @@ export type NearbyBadgeTone = "accent" | "info" | "neutral";
 export interface NearbyBadge {
   label: string;
   tone: NearbyBadgeTone;
+  /** Let the badge widen its avatar slot in a scrolling row. */
+  fitContent?: boolean;
 }
 
 const badgeHeight = typography.lineHeight.caption + 2 * border.emphasis;
@@ -48,7 +50,8 @@ export function NearbyAvatar({
         accessibilityLabel ?? (badge ? `${name}, ${badge.label}` : name)
       }
       flexDirection="column"
-      width="$row"
+      width={badge?.fitContent ? "auto" : "$row"}
+      minWidth="$row"
       flexShrink={0}
       pressStyle={{ opacity: opacity.dimmed }}
     >
@@ -60,11 +63,11 @@ export function NearbyAvatar({
       >
         <Avatar name={name} uri={imageUrl} />
       </View>
-      {/* Pulled over the ring's bottom and into half of each row gap; kept without a badge so labels line up. */}
+      {/* Keep the space even without a badge so names line up. */}
       <View
         height={badgeHeight}
         marginTop={-space.sm}
-        marginHorizontal={-rowGap / 2}
+        marginHorizontal={badge?.fitContent ? 0 : -rowGap / 2}
         alignSelf="stretch"
         alignItems="center"
       >
@@ -73,10 +76,10 @@ export function NearbyAvatar({
             padding={border.emphasis}
             borderRadius="$pill"
             backgroundColor="$background"
-            maxWidth="100%"
+            maxWidth={badge.fitContent ? undefined : "100%"}
           >
             <View
-              paddingHorizontal="$xxs"
+              paddingHorizontal={badge.fitContent ? "$sm" : "$xxs"}
               borderRadius="$pill"
               backgroundColor={toneColors[badge.tone].background}
             >
@@ -98,7 +101,7 @@ export function NearbyAvatar({
           color="$colorSubtle"
           numberOfLines={1}
           textAlign="center"
-          alignSelf="stretch"
+          width="$row"
           marginTop="$xxs"
         >
           {label}
@@ -135,7 +138,7 @@ export function NearbyRow({ children, accessibilityLabel }: NearbyRowProps) {
 }
 
 export interface NearbyBannerProps {
-  /** E.g. "Nearby" or "Nearby, buys BTC". */
+  /** E.g. "Nearby" or "Nearby · Wants more bitcoin". */
   label: string;
   onPress?: (() => void) | undefined;
 }

@@ -985,7 +985,7 @@ export const pt = {
     "Ligue o farol. Os contatos que também salvaram você passam a ver que você está por perto.",
   guideBeaconStep4Title: "Dinheiro",
   guideBeaconStep4Body:
-    "Escolha se você oferece dinheiro ou procura. Os contatos por perto e sua intenção aparecem no topo de Contatos e na conversa deles, assim você vê quem procura dinheiro quando você oferece.",
+    "Escolha se tem ou precisa de dinheiro. Vocês só verão as preferências um do outro em Contatos e na conversa depois de se salvarem como contatos.",
   addContact: "Adicionar contato",
   addAllContacts: "Adicionar todos",
   contactLoadQr: "Ler QR do contato",
@@ -1598,8 +1598,8 @@ export const pt = {
   proxyPaymentsNotificationsRequired: "Ative as notificações primeiro.",
   // Nearby (beacon)
   nearby: "Por perto",
-  nearbyBuys: "Por perto, compra BTC",
-  nearbySells: "Por perto, vende BTC",
+  nearbyBuys: "Por perto · Quer mais bitcoin",
+  nearbySells: "Por perto · Tem bitcoin de sobra",
   nearbyYou: "Você",
   beacon: "Beacon",
   beaconStatusOff: "Desligado",
@@ -1608,12 +1608,12 @@ export const pt = {
   beaconStatusBluetoothOff: "Bluetooth desligado",
   beaconStatusNotBroadcasting: "Não está transmitindo",
   beaconStatusPermissionNeeded: "Permissão necessária",
-  beaconTradeBuy: "Compra BTC",
-  beaconTradeSell: "Vende BTC",
+  beaconTradeBuy: "Quer mais bitcoin",
+  beaconTradeSell: "Tem bitcoin de sobra",
   beaconMutualOnly:
-    "Só contatos que também salvaram você podem ver que você está por perto.",
+    "O Bluetooth mostra quais contatos mútuos estão por perto e as preferências que compartilharam.",
   beaconIntroContacts:
-    "Contatos que também salvaram você veem que você está por perto e o que quer negociar.",
+    "O Linky só mostra a preferência por bitcoin de alguém por perto se você salvou essa pessoa como contato e ela também salvou você.",
   beaconIntroAddContacts:
     "Pessoas por perto com o Linky aberto aparecem aqui, e você no celular delas, para que se adicionem com um toque.",
   beaconIntroNpub:
@@ -1630,32 +1630,36 @@ export const pt = {
   collaborationProxy: "Transferência bancária",
   collaborationProxyHint:
     "Um contato paga sua transferência bancária em troca de sats",
-  collaborationCashHint: "Bitcoin por dinheiro, em pessoa",
+  collaborationCashHint: "Bitcoin e dinheiro entre contatos mútuos",
   collaborationListingsHint: "O que amigos oferecem e querem",
   collaborationContactsPayOne: "{count} contato paga",
   collaborationContactsPayFew: "{count} contatos pagam",
   collaborationContactsPayOther: "{count} contatos pagam",
-  collaborationContactsExchangeOne: "{count} contato troca",
-  collaborationContactsExchangeFew: "{count} contatos trocam",
-  collaborationContactsExchangeOther: "{count} contatos trocam",
+  collaborationContactsExchangeOne: "{count} contato compartilha sua escolha",
+  collaborationContactsExchangeFew:
+    "{count} contatos compartilham suas escolhas",
+  collaborationContactsExchangeOther:
+    "{count} contatos compartilham suas escolhas",
   collaborationListingsOne: "{count} anúncio",
   collaborationListingsFew: "{count} anúncios",
   collaborationListingsOther: "{count} anúncios",
   cash: "Dinheiro",
-  cashLead: "Bitcoin se troca melhor diretamente com amigos.",
+  cashMutualContacts: "Só contatos mútuos",
+  cashLead:
+    "Para verem as preferências de bitcoin um do outro, salvem um ao outro como contatos no Linky.",
   cashIntentOffer: "Tenho dinheiro",
   cashIntentWant: "Preciso de dinheiro",
   cashIntentNone: "Nada",
   cashIntentOfferHint:
-    "Os contatos veem que você tem dinheiro e quer bitcoin por ele.",
+    "Você oferece dinheiro em troca de bitcoin.\nContatos mútuos veem “Quer mais bitcoin”.",
   cashIntentWantHint:
-    "Os contatos veem que você procura dinheiro em troca de bitcoin.",
-  cashIntentNoneHint: "Por enquanto você não mostra nada aos contatos.",
-  cashOffering: "Oferecem dinheiro",
+    "Você quer dinheiro em troca de bitcoin.\nContatos mútuos veem “Tem bitcoin de sobra”.",
+  cashIntentNoneHint: "Você não está compartilhando uma preferência.",
+  cashOffering: "Querem mais bitcoin",
   cashOfferingEmpty: "Nenhum dos seus contatos ainda.",
-  cashWanting: "Procuram dinheiro",
+  cashWanting: "Têm bitcoin de sobra",
   cashWantingEmpty: "Nenhum dos seus contatos ainda.",
-  cashNobodyYet: "Nenhum dos seus contatos oferece ou procura dinheiro ainda.",
+  cashNobodyYet: "Nenhuma preferência compartilhada ainda.",
   listings: "Produtos e serviços",
   listingsLead: "O que seus contatos oferecem e procuram.",
   listingsEmpty:

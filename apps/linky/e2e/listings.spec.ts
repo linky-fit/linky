@@ -151,12 +151,51 @@ test("a listing and the cash intent reach a contact who saved the author back", 
   const b = await bootAccount(browser, "B");
 
   try {
-    await test.step("A and B save each other", async () => {
+    await test.step("A saves B and shares a cash preference", async () => {
       await saveContact(a.page, b.identity.npub);
-      await saveContact(b.page, a.identity.npub);
+      await a.page.evaluate(() => {
+        localStorage.setItem("linky.inspector_enabled", "true");
+      });
+      await gotoRoute(a.page, "collaboration/cash");
+      await a.page.getByRole("radio", { name: "I have cash" }).click();
+      await expect(
+        a.page.getByRole("radio", { name: "I have cash" }),
+      ).toHaveAttribute("aria-checked", "true");
+      await expect
+        .poll(() =>
+          a.page.evaluate(() =>
+            window.__linkyE2E?.inspectorRows({ tag: "listings.published" }),
+          ),
+        )
+        .toContainEqual(
+          expect.objectContaining({
+            payload: expect.objectContaining({ cash: "offer", recipients: 1 }),
+          }),
+        );
     });
 
-    await test.step("B has nothing from contacts yet", async () => {
+    await test.step("B sees the requirement before saving A back", async () => {
+      await gotoRoute(b.page, "collaboration");
+      await b.page.getByTestId("open-cash").click();
+      await expect(
+        b.page.getByRole("heading", { name: "Mutual contacts only" }),
+      ).toBeInViewport();
+      await expect(
+        b.page.getByText(/save each other as contacts in Linky/i),
+      ).toBeInViewport();
+      await expect(b.page.getByTestId("cash-contact")).toHaveCount(0);
+    });
+
+    await test.step("B sees A's preference after saving A back", async () => {
+      await gotoRoute(b.page, "wallet");
+      await saveContact(b.page, a.identity.npub);
+      await gotoRoute(b.page, "collaboration/cash");
+      await expect(b.page.getByTestId("cash-contact")).toHaveCount(1, {
+        timeout: 60_000,
+      });
+      await expect(
+        b.page.getByRole("heading", { name: "Mutual contacts only" }),
+      ).toBeInViewport();
       await gotoRoute(b.page, "collaboration/listings");
       await expect(b.page.getByTestId("peer-listing")).toHaveCount(0);
     });
@@ -178,14 +217,6 @@ test("a listing and the cash intent reach a contact who saved the author back", 
       await expect(own).toContainText("90 sat");
     });
 
-    await test.step("A offers cash", async () => {
-      await gotoRoute(a.page, "collaboration/cash");
-      await a.page.getByRole("radio", { name: "I have cash" }).click();
-      await expect(
-        a.page.getByRole("radio", { name: "I have cash" }),
-      ).toHaveAttribute("aria-checked", "true");
-    });
-
     await test.step("B sees A's listing and cash intent", async () => {
       await gotoRoute(b.page, "collaboration/listings");
       const peer = b.page.getByTestId("peer-listing");
@@ -203,15 +234,18 @@ test("a listing and the cash intent reach a contact who saved the author back", 
 
       await gotoRoute(b.page, "collaboration/cash");
       await expect(
-        b.page.getByRole("heading", { name: "Offer cash" }).locator(".."),
-      ).not.toContainText("None of your contacts yet", { timeout: 60_000 });
+        b.page
+          .getByRole("heading", { name: "Wants more bitcoin" })
+          .locator("..")
+          .getByTestId("cash-contact"),
+      ).toBeVisible();
 
       await gotoRoute(b.page, "collaboration");
       await expect(b.page.getByTestId("open-listings")).toContainText(
         "1 listing",
       );
       await expect(b.page.getByTestId("open-cash")).toContainText(
-        "1 contact exchanges",
+        "1 mutual contact sharing",
       );
     });
 
