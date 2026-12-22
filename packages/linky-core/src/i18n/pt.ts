@@ -1626,7 +1626,7 @@ export const pt = {
   beaconNotNow: "Agora não",
   // Collaboration
   collaboration: "Colaboração",
-  collaborationBody: "Cada um sabe fazer algo. Bitcoin paga por tudo.",
+  collaborationBody: "Crie uma rede de pessoas com quem você pode contar.",
   collaborationProxy: "Transferência bancária",
   collaborationProxyHint:
     "Um contato paga sua transferência bancária em troca de sats",
