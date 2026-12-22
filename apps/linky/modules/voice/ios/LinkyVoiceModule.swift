@@ -133,13 +133,13 @@ private final class Voice: NSObject, CXProviderDelegate, PKPushRegistryDelegate 
     provider.reportNewIncomingCall(with: id, update: update("Linky")) { error in
       DispatchQueue.main.async {
         defer { completion() }
-        guard available else {
-          if error == nil && self.current != id {
+        guard self.current == id else {
+          if error == nil {
             self.provider.reportCall(with: id, endedAt: Date(), reason: .failed)
           }
           return
         }
-        guard self.current == id else { return }
+        guard available else { return }
         guard error == nil else { self.reset(); return }
         self.verificationTask = UIApplication.shared.beginBackgroundTask(withName: "Verify incoming call") {
           self.finishVerification()
