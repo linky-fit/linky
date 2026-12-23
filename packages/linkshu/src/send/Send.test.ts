@@ -4,6 +4,7 @@ import type {
   SendResponse,
 } from "@cashu/cashu-ts";
 import {
+  getP2PKExpectedWitnessPubkeys,
   MintInfo as CashuMintInfo,
   Keyset,
   MintOperationError,
@@ -481,6 +482,7 @@ describe("Send.send with lockTo", () => {
   const lockingWallet = (nut11: boolean) => {
     const outputConfigs: Array<OutputConfig | undefined> = [];
     const wallet = fakeWallet({
+      keyChain: fakeKeyChain([feeKeyset(0)]),
       getMintInfo: () =>
         new CashuMintInfo({
           ...fakeMintInfo().cache,
@@ -512,12 +514,14 @@ describe("Send.send with lockTo", () => {
 
     assert(receipt._tag === "Success");
     expect(receipt.success.lockTo).toBe(lockTo);
-    expect(outputConfigs).toEqual([
-      {
-        send: { type: "p2pk", options: { pubkey: lockTo } },
-        keep: { type: "deterministic", counter: 1 },
-      },
-    ]);
+    const [config] = outputConfigs;
+    assert(config?.send.type === "custom");
+    expect(
+      config.send.data.map((output) =>
+        getP2PKExpectedWitnessPubkeys(new TextDecoder().decode(output.secret)),
+      ),
+    ).toEqual(config.send.data.map(() => [lockTo]));
+    expect(config.keep).toEqual({ type: "deterministic", counter: 1 });
     // Only the one fresh change output used a counter slot.
     expect(counter).toBe("2");
     expect(exit.value.operations[0]?.counterAfterSwap).toBe(2);

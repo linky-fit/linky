@@ -6,7 +6,7 @@ import {
   MintRejected,
 } from "../domain/errors";
 import { Amount, NonNegativeAmount, UnixSeconds } from "../domain/primitives";
-import type { MintUrl } from "../domain/primitives";
+import type { KeysetId, MintUrl, TokenText } from "../domain/primitives";
 import type { CounterLockTimeout, MintUnreachable } from "../domain/errors";
 import { Inspector } from "../inspector/Inspector";
 import type { CounterScope } from "../internal/counters";
@@ -16,7 +16,14 @@ import {
   inspectOperationWith,
   redactReceipt,
 } from "../internal/operations";
-import { toDomainProof, toNewProofs, totalAmount } from "../internal/proofs";
+import {
+  domainToNewProofs,
+  insertProofs,
+  toDomainProof,
+  toNewProofs,
+  totalAmount,
+} from "../internal/proofs";
+import { restoreOutputs } from "../internal/restoreOutputs";
 import {
   malformedSwapProofs,
   offerWithin,
@@ -42,9 +49,46 @@ import { KeyValueStore } from "../ports/KeyValueStore";
 import { NewOperation, OperationStore } from "../ports/OperationStore";
 import { ProofStore } from "../ports/ProofStore";
 import { supportsP2pk } from "../mint/internal/nutSupport";
-import { encodeCashuProofs } from "../token/internal/cashuProofs";
+import type { Proof } from "../token/domain";
+import { tokenProofSecrets } from "../token/codec";
+import { encodeCashuProofs, encodeProofs } from "../token/internal/cashuProofs";
 import { SendCost, SendReceipt } from "./domain";
 import type { SendDraft, SendError } from "./domain";
+import {
+  earlierLockedSend,
+  forgetLockedSend,
+  storeLockedOutputs,
+  withLockedSendTurn,
+} from "./internal/lockedSend";
+import type { LockedSendRef } from "./internal/lockedSend";
+
+const sendOperation = (
+  draft: SendDraft,
+  token: { readonly tokenText: TokenText; readonly amount: Amount },
+  createdAt: number,
+  keysetId: KeysetId | null = null,
+  counterAfterSwap?: number,
+): NewOperation =>
+  new NewOperation({
+    kind: "send",
+    status: draft.produceAs,
+    mint: draft.mint,
+    unit: sat,
+    keysetId,
+    ...(counterAfterSwap === undefined ? {} : { counterAfterSwap }),
+    amount: token.amount,
+    feeReserve: null,
+    inputsTotal: null,
+    quoteId: null,
+    invoice: null,
+    sourceMint: null,
+    counter: null,
+    locked: null,
+    expiresAt: null,
+    createdAt: UnixSeconds.make(createdAt),
+    tokenText: token.tokenText,
+    error: null,
+  });
 
 /**
  * Sending is one call: select confirmed-unspent `available` proofs, swap the
@@ -81,6 +125,67 @@ export class Send extends Context.Service<Send>()("linkshu/Send", {
       reason: "send",
     });
 
+    const lockedRefOf = (draft: SendDraft): LockedSendRef | null =>
+      draft.lockTo === undefined
+        ? null
+        : {
+            mint: draft.mint,
+            lockTo: draft.lockTo,
+            amount: draft.amount,
+            includeRecipientFee: draft.includeRecipientFee === true,
+          };
+
+    /** An earlier locked send, unless its token is already in the wallet. */
+    const earlierUnbooked = (wallet: LoadedWallet, draft: SendDraft) =>
+      Effect.gen(function* () {
+        const ref = lockedRefOf(draft);
+        if (ref === null) return null;
+        const keysetId = yield* boundKeysetId(draft.mint, wallet);
+        const earlier = yield* earlierLockedSend(kv, wallet, ref, keysetId);
+        if (earlier._tag !== "Signed") return earlier;
+        const [{ secret }] = earlier.proofs;
+        const booked = (yield* operationStore.loadAll).some(
+          ({ kind, tokenText }) =>
+            kind === "send" &&
+            tokenText !== null &&
+            tokenProofSecrets(tokenText)?.has(secret) === true,
+        );
+        return booked ? null : earlier;
+      });
+
+    /** Hands over the token of an earlier locked send whose answer was lost. */
+    const handOver = (
+      draft: SendDraft,
+      memo: string | null,
+      proofs: ReadonlyArray<Proof>,
+    ): Effect.Effect<SendReceipt, MintRejected> =>
+      Effect.gen(function* () {
+        const { mint } = draft;
+        const encoded = encodeProofs({ mint, unit: sat, memo, proofs });
+        if (encoded === null) return yield* malformedSwapProofs(mint);
+        const transfer = yield* insertOperation(
+          { operationStore, inspector },
+          sendOperation(draft, encoded, yield* nowSeconds),
+          "send-recovered",
+        );
+        yield* insertProofs(
+          { proofStore, inspector },
+          domainToNewProofs(proofs, mint, sat, "handedOut", transfer.id),
+          "send-recovered",
+        );
+        return new SendReceipt({
+          operationId: transfer.id,
+          tokenText: encoded.tokenText,
+          proofs,
+          mint,
+          unit: sat,
+          amount: encoded.amount,
+          lockTo: draft.lockTo ?? null,
+          changeAmount: NonNegativeAmount.make(0),
+          feePaid: NonNegativeAmount.make(0),
+        });
+      });
+
     /**
      * The most sending `draft` can take from the balance: what the swap
      * mints plus its input fee, counted over every proof it could pick. Asks
@@ -99,7 +204,18 @@ export class Send extends Context.Service<Send>()("linkshu/Send", {
           spendContextAt(wallet, draft.mint),
         );
         const proofs = spendable.map(toDomainProof);
-        const required = requiredFor(wallet, draft);
+        const earlier = yield* earlierUnbooked(wallet, draft);
+        if (earlier?._tag === "Signed") {
+          const amount = totalAmount(earlier.proofs);
+          return new SendCost({
+            maxTotal: Amount.make(amount),
+            spendable: NonNegativeAmount.make(amount),
+          });
+        }
+        const required =
+          earlier?._tag === "Unsigned"
+            ? earlier.amount
+            : requiredFor(wallet, draft);
         return new SendCost({
           maxTotal: Amount.make(
             required + selectionInputFee(wallet, proofs, required),
@@ -110,12 +226,12 @@ export class Send extends Context.Service<Send>()("linkshu/Send", {
         });
       }).pipe(inspectOperation(inspector, "send.cost", { mint: draft.mint }));
 
-    const send = (draft: SendDraft): Effect.Effect<SendReceipt, SendError> =>
+    const sendFrom = (
+      wallet: LoadedWallet,
+      draft: SendDraft,
+      lockedRef: LockedSendRef | null,
+    ): Effect.Effect<SendReceipt, SendError> =>
       Effect.gen(function* () {
-        const wallet = yield* instances.get(draft.mint, sat);
-        if (draft.lockTo !== undefined && !supportsP2pk(wallet)) {
-          return yield* new LockingUnsupported({ mint: draft.mint });
-        }
         const keysetId = yield* boundKeysetId(draft.mint, wallet);
         const scope: CounterScope = { mint: draft.mint, unit: sat, keysetId };
         // Whoever redeems the token pays the mint's input fee on its proofs;
@@ -135,7 +251,14 @@ export class Send extends Context.Service<Send>()("linkshu/Send", {
 
         const { spendable, available } =
           yield* selectSpendableProofs(spendContext);
-        const required = requiredFor(wallet, draft);
+        const earlier = yield* earlierUnbooked(wallet, draft);
+        if (earlier?._tag === "Signed") {
+          return yield* handOver(draft, earlier.memo, earlier.proofs);
+        }
+        const required =
+          earlier?._tag === "Unsigned"
+            ? earlier.amount
+            : requiredFor(wallet, draft);
         if (available < required) {
           return yield* new InsufficientFunds({
             mint: draft.mint,
@@ -158,16 +281,46 @@ export class Send extends Context.Service<Send>()("linkshu/Send", {
               );
         const offeredTotal = totalAmount(offered);
 
+        const lockedOutputs =
+          lockedRef === null
+            ? null
+            : yield* storeLockedOutputs(
+                kv,
+                wallet,
+                lockedRef,
+                keysetId,
+                required,
+                draft.memo ?? null,
+                earlier?._tag === "Unsigned" ? earlier.outputs : null,
+              );
+
         const swapped = yield* swapProofsForAmount(
           { kv, proofStore, operationStore, inspector, wallet, scope },
           {
-            amount: draft.amount,
             proofs: offered.map(toDomainProof),
             available: offeredTotal,
-            ...(draft.lockTo === undefined ? {} : { lockSendTo: draft.lockTo }),
-            ...(draft.includeRecipientFee === true
-              ? { includeFees: true }
-              : {}),
+            ...(lockedOutputs !== null
+              ? {
+                  // The outputs cover the recipient's fee already.
+                  amount: Amount.make(required),
+                  fixedSend: {
+                    outputs: lockedOutputs,
+                    alreadySigned: restoreOutputs(
+                      wallet,
+                      draft.mint,
+                      lockedOutputs,
+                    ).pipe(
+                      Effect.map((signed) => signed.length > 0),
+                      Effect.orElseSucceed(() => false),
+                    ),
+                  },
+                }
+              : {
+                  amount: draft.amount,
+                  ...(draft.includeRecipientFee === true
+                    ? { includeFees: true }
+                    : {}),
+                }),
           },
         );
         const sendEncoded = encodeCashuProofs({
@@ -185,28 +338,13 @@ export class Send extends Context.Service<Send>()("linkshu/Send", {
         // leaves every sat accounted for.
         const transfer = yield* insertOperation(
           { operationStore, inspector },
-          new NewOperation({
-            kind: "send",
-            status: draft.produceAs,
-            mint: draft.mint,
-            unit: sat,
+          sendOperation(
+            draft,
+            sendEncoded,
+            yield* nowSeconds,
             keysetId,
-            ...(swapped.counterAfterSwap !== undefined
-              ? { counterAfterSwap: swapped.counterAfterSwap }
-              : {}),
-            amount: sendEncoded.amount,
-            feeReserve: null,
-            inputsTotal: null,
-            quoteId: null,
-            invoice: null,
-            sourceMint: null,
-            counter: null,
-            locked: null,
-            expiresAt: null,
-            createdAt: UnixSeconds.make(yield* nowSeconds),
-            tokenText: sendEncoded.tokenText,
-            error: null,
-          }),
+            swapped.counterAfterSwap,
+          ),
           "send",
         );
         const handedOut = toNewProofs(
@@ -239,6 +377,23 @@ export class Send extends Context.Service<Send>()("linkshu/Send", {
           changeAmount: NonNegativeAmount.make(outcome.keepAmount),
           feePaid: NonNegativeAmount.make(feePaid),
         });
+      });
+
+    const send = (draft: SendDraft): Effect.Effect<SendReceipt, SendError> =>
+      Effect.gen(function* () {
+        const wallet = yield* instances.get(draft.mint, sat);
+        if (draft.lockTo !== undefined && !supportsP2pk(wallet)) {
+          return yield* new LockingUnsupported({ mint: draft.mint });
+        }
+        const lockedRef = lockedRefOf(draft);
+        const sent = sendFrom(wallet, draft, lockedRef);
+        return lockedRef === null
+          ? yield* sent
+          : yield* sent.pipe(
+              // Booked, so the record has nothing left to recover.
+              Effect.tap(() => forgetLockedSend(kv, lockedRef)),
+              withLockedSendTurn(kv, lockedRef),
+            );
       }).pipe(
         inspectOperationWith(
           inspector,

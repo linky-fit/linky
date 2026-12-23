@@ -20,6 +20,7 @@ import {
   type MeltCost,
   type MeltReceipt,
   type MintUrl,
+  type P2pkPubkey,
   type PaymentPending,
   type PostPaymentRequestPayloadOutcome,
   type QuoteId,
@@ -1100,6 +1101,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
   const quoteDirect = async (
     { mint, methodFee }: Extract<PaymentRequestMintPlan, { _tag: "Direct" }>,
     amountSat: number,
+    lockTo: P2pkPubkey | null,
   ): Promise<PricedDirect> => {
     const { outcome } = await atMints(
       [mint],
@@ -1107,6 +1109,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         linkshu
           .quoteCashuSend({
             amountSat: amountSat + methodFee,
+            lockTo,
             mint,
             produceAs: "pending",
             includeRecipientFee: true,
@@ -1301,7 +1304,11 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       ) {
         const { mint } = plan;
         if (request.lockTo !== null && (await lacksLocking(mint))) continue;
-        const { covered, quote } = await quoteDirect(plan, amountSat);
+        const { covered, quote } = await quoteDirect(
+          plan,
+          amountSat,
+          request.lockTo,
+        );
         if (covered) return quote;
         if (fallback?._tag !== "Direct") fallback = quote;
         if (quote._tag === "NetworkError") break;
