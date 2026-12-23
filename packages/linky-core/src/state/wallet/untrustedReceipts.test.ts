@@ -112,11 +112,10 @@ it("keeps change from completed swaps in mint settings without another review or
   expect(review([original, replacement], [paying]).count).toBe(0);
 });
 
-it("reads a payment request payment's sender, request id and memo off its message", () => {
-  const requestId = PaymentRequestId.make("request-1");
-  const payload = encodePaymentRequestPayload({
-    id: requestId,
-    memo: "Tickets",
+const requestPayment = (requestId: string, memo?: string) =>
+  encodePaymentRequestPayload({
+    id: PaymentRequestId.make(requestId),
+    ...(memo ? { memo } : {}),
     mint: "https://mint.example",
     unit: "sat",
     proofs: [
@@ -128,10 +127,27 @@ it("reads a payment request payment's sender, request id and memo off its messag
       },
     ],
   });
-  const token = extractCashuTokenFromText(payload) ?? "";
+
+const sourceOf = (...payloads: readonly [string, ...string[]]) =>
+  tokenSourcesOf(payloads.map((payload) => incoming("alice", payload))).get(
+    createCashuTokenId(extractCashuTokenFromText(payloads[0]) ?? ""),
+  );
+
+it("reads a payment request payment's sender, request id and memo off its message", () => {
+  expect(sourceOf(requestPayment("request-1", "Tickets"))).toEqual({
+    contactId: "alice",
+    note: "Tickets",
+    requestId: "request-1",
+  });
+});
+
+it("names no request or note for a token sent for two requests", () => {
   expect(
-    tokenSourcesOf([incoming("alice", payload)]).get(createCashuTokenId(token)),
-  ).toEqual({ contactId: "alice", note: "Tickets", requestId });
+    sourceOf(
+      requestPayment("request-1"),
+      requestPayment("request-2", "Tickets"),
+    ),
+  ).toEqual({ contactId: "alice", note: null, requestId: null });
 });
 
 it("names no sender for a token several contacts sent", () => {

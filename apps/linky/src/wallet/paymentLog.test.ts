@@ -84,6 +84,7 @@ describe("buildTransactionInsertPayload", () => {
       createdAtSec: 123,
       detailsJson: JSON.stringify({
         requestId: "request-1",
+        unknownContactId: "unknown:pubkey",
         lightningInvoice: "lnbc1invoice",
         usedTokenIds: [createCashuTokenId(usedToken)],
         gainedTokenIds: [createCashuTokenId(gainedToken)],

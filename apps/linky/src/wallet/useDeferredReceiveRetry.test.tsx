@@ -8,12 +8,13 @@ import {
   TokenText,
 } from "@linky-fit/linkshu";
 import { useDeferredReceiveRetry } from "@linky-fit/linky-core/react/wallet/useDeferredReceiveRetry";
+import type { ResumeDeferredCashuReceives } from "@linky-fit/linky-core/state/linkshu/commands";
 import { makeWalletOps } from "@linky-fit/linky-core/state/wallet/opQueue";
 import { expect, it, vi } from "vitest";
 import { NO_RECONNECT } from "../../test/networkReady";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 
-it("records a late token under the sender and request of its message", async () => {
+it("records a late token under the sender and request of its message while the pass goes on", async () => {
   const token = TokenText.make("cashuBfromAlice");
   const fields = {
     mint: MintUrl.make("https://mint.example"),
@@ -33,7 +34,10 @@ it("records a late token under the sender and request of its message", async () 
   });
   const logPaymentEvent = vi.fn();
   const { runQueuedTask } = makeWalletOps(() => {});
-  const resume = async () => [result];
+  const resume: ResumeDeferredCashuReceives = (onResult) => {
+    onResult(result);
+    return new Promise(() => {});
+  };
 
   const Probe = (): null => {
     useDeferredReceiveRetry({

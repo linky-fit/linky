@@ -40,7 +40,7 @@ const decode = Schema.decodeUnknownOption(
   ),
 );
 
-/** By `createCashuTokenId` of the token's text. */
+/** By `createCashuTokenId` of the token's text. What messages with the same token disagree on is unknown. */
 export const tokenSourcesOf = (
   messages: readonly LocalNostrMessage[],
 ): ReadonlyMap<string, TokenSource> => {
@@ -52,13 +52,19 @@ export const tokenSourcesOf = (
     const key = createCashuTokenId(token);
     const previous = sources.get(key);
     const payload = decodePaymentRequestPayload(message.content);
+    const source = {
+      contactId: message.contactId,
+      note: payload?.memo ?? null,
+      requestId: payload?.requestId ?? null,
+    };
+    const agreed = (field: keyof TokenSource): string | null =>
+      previous === undefined || previous[field] === source[field]
+        ? source[field]
+        : null;
     sources.set(key, {
-      contactId:
-        previous === undefined || previous.contactId === message.contactId
-          ? message.contactId
-          : null,
-      note: previous?.note ?? payload?.memo ?? null,
-      requestId: previous?.requestId ?? payload?.requestId ?? null,
+      contactId: agreed("contactId"),
+      note: agreed("note"),
+      requestId: agreed("requestId"),
     });
   }
   return sources;

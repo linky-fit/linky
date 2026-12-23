@@ -188,9 +188,10 @@ export interface CashuEnvelopes {
 }
 
 /** Retries tokens kept for an unreachable mint (linkshu `Receive.resumeDeferred`). */
-export type ResumeDeferredCashuReceives = () => Promise<
-  ReadonlyArray<DeferredReceiveResult>
->;
+export type ResumeDeferredCashuReceives = (
+  /** Called as each token settles, before the next one is tried. */
+  onResult: (result: DeferredReceiveResult) => void,
+) => Promise<ReadonlyArray<DeferredReceiveResult>>;
 
 /** Settles persisted unsettled melts (linkshu `Melt.resumePending`). */
 export type ResumePendingCashuMelts = () => Promise<
@@ -499,11 +500,15 @@ const makeLinkshuCommands = (
     );
   };
 
-  const resumeDeferredCashuReceives: ResumeDeferredCashuReceives = () =>
+  const resumeDeferredCashuReceives: ResumeDeferredCashuReceives = (onResult) =>
     run(
       withUnlockOptions((unlockOptions) =>
         Effect.flatMap(Receive, (receive) =>
-          receive.resumeDeferred({ ...unlockOptions, allowMint }),
+          receive.resumeDeferred({
+            ...unlockOptions,
+            allowMint,
+            onResult: (result) => Effect.sync(() => onResult(result)),
+          }),
         ),
       ),
     );

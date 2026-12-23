@@ -46,9 +46,9 @@ export interface UseDeferredReceiveRetryParams extends ReceivingMintBookkeeping 
  * `Receive.resumeDeferred` runs once startup network work may begin
  * (`useDeferredOnlineReady`), whenever the browser comes back online, and on
  * a backoff (30 s doubling to 10 min) while deferrals stay pending. One pass
- * runs at a time, in the wallet queue like every other receive. Tokens that
- * land are announced like a live receive, with one overlay for the pass's sat
- * total; any other outcome reaches only the inspector (a swap that failed
+ * runs at a time, in the wallet queue like every other receive. Each token that
+ * lands enters the history at once, before the pass waits on the next mint; one
+ * overlay announces the pass's sat total; any other outcome reaches only the inspector (a swap that failed
  * transiently leaves a failed receive, which the next launch resumes as
  * quietly: chat auto-accept when a message carries the token, and
  * `useInterruptedReceiveRecovery` otherwise).
@@ -71,6 +71,29 @@ export const useDeferredReceiveRetry = ({
   t,
   touchMintInfo,
 }: UseDeferredReceiveRetryParams): void => {
+  const recordReceived = React.useCallback(
+    ({ receipt, tokenText }: DeferredReceiveResult) => {
+      if (receipt === null) return;
+      logPaymentEvent(cashuReceiveEvent(receipt, findTokenSource(tokenText)));
+      rememberCashuTokenKnown(receipt.tokenText);
+      touchReceivingMint(receipt.mint, {
+        isMintDeleted,
+        mintInfoByUrl,
+        refreshMintInfo,
+        touchMintInfo,
+      });
+    },
+    [
+      findTokenSource,
+      isMintDeleted,
+      logPaymentEvent,
+      mintInfoByUrl,
+      refreshMintInfo,
+      rememberCashuTokenKnown,
+      touchMintInfo,
+    ],
+  );
+
   const announceReceived = React.useCallback(
     (results: ReadonlyArray<DeferredReceiveResult>) => {
       const received = results.flatMap(({ receipt, tokenText }) =>
@@ -78,16 +101,6 @@ export const useDeferredReceiveRetry = ({
           ? []
           : [{ receipt, source: findTokenSource(tokenText) }],
       );
-      for (const { receipt, source } of received) {
-        rememberCashuTokenKnown(receipt.tokenText);
-        touchReceivingMint(receipt.mint, {
-          isMintDeleted,
-          mintInfoByUrl,
-          refreshMintInfo,
-          touchMintInfo,
-        });
-        logPaymentEvent(cashuReceiveEvent(receipt, source));
-      }
       // The overlay shows sat, like the wallet's other totals.
       const satReceipts = received.filter(
         ({ receipt, source }) =>
@@ -116,28 +129,27 @@ export const useDeferredReceiveRetry = ({
     [
       findTokenSource,
       formatDisplayedAmountParts,
-      isMintDeleted,
-      logPaymentEvent,
-      mintInfoByUrl,
-      refreshMintInfo,
-      rememberCashuTokenKnown,
       showPaidOverlay,
       reviewToken,
       t,
-      touchMintInfo,
     ],
   );
 
   // Read through a ref so a new translation or amount format does not start
   // another pass.
   const announceReceivedRef = useLatest(announceReceived);
+  const recordReceivedRef = useLatest(recordReceived);
   const passRef = React.useRef<Promise<void> | null>(null);
   const resume = React.useMemo(() => {
     if (!onlineReady || resumeDeferredCashuReceives === null) return null;
     return (): Promise<void> => {
-      passRef.current ??= runQueued(resumeDeferredCashuReceives, {
-        background: true,
-      })
+      passRef.current ??= runQueued(
+        () =>
+          resumeDeferredCashuReceives((result) =>
+            recordReceivedRef.current(result),
+          ),
+        { background: true },
+      )
         .then((results) => announceReceivedRef.current(results))
         .catch((error: unknown) => {
           reportAppLog({
@@ -156,6 +168,7 @@ export const useDeferredReceiveRetry = ({
   }, [
     announceReceivedRef,
     onlineReady,
+    recordReceivedRef,
     resumeDeferredCashuReceives,
     runQueued,
   ]);

@@ -113,6 +113,8 @@ const retryDeferred = Effect.gen(function* () {
 });
 ```
 
+A pass can wait out an unreachable mint after another token already landed. Pass `onResult` to act on each result as it settles, such as writing a history entry that must survive the app closing mid-pass; the pass waits for the returned effect, and a defect in it does not end the pass.
+
 It never fails. Run it when the runtime comes up, when connectivity returns, and on a backoff while deferrals stay `pending`. Once one deferral at a mint stays `pending`, the rest at that mint wait for the next pass instead of each waiting out the timeout.
 
 `Tokens.forget(operationId)` discards a `pending` deferral (`done`) when the user gives up on its mint ([tokens.md](./tokens.md#send-transitions)). It takes the mint's receive lease, so a discard issued while a receive at that mint runs waits for it to end. If that receive handed the deferral to its `receive`, the discard fails with `InvalidTransferTransition`, because the token is already being received; otherwise it closes the deferral, and no later pass brings it back. Nothing else holds the token, so keep its `tokenText` first; receiving that text again defers it once more while the mint is still down, or receives it once the mint answers. An `automatic` receive of the text fails with `TokenAlreadyKnown` instead, on this device and on every device that has synced the discard. `Mints.removeKnownMint` refuses a mint with a `pending` deferral ([mints.md](./mints.md#the-known-mint-set)).
