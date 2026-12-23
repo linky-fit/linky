@@ -154,10 +154,21 @@ test("chat reaches a peer, edit and reaction survive reload with the service wor
         contentType: "image/png",
       });
     });
-    await test.step("removing a reaction tolerates its self-echo and stays removed after reload", async () => {
+    await test.step("a reaction removed offline goes from both sides after a restart and stays removed", async () => {
+      await b.context.setOffline(true);
       await shown(b.page.getByTestId("message-reactions"))
         .getByRole("button", { name: "👍" })
         .click();
+      await expect(
+        shown(b.page.getByTestId("message-reactions")).getByRole("button"),
+      ).toHaveCount(0);
+      await expect
+        .poll(() =>
+          b.page.evaluate(() => localStorage.getItem("linky.outbox") ?? ""),
+        )
+        .toContain('"reaction.retract"');
+      await b.page.reload();
+      await b.context.setOffline(false);
       for (const account of accounts)
         await expect(
           shown(account.page.getByTestId("message-reactions")).getByRole(
