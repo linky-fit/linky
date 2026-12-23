@@ -1,15 +1,14 @@
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
-import React from "react";
 import { useEvoluServers } from "./evolu";
 import {
-  evoluClearArm,
   evoluDatabaseInfoAtom,
   evoluLastErrorAtom,
   evoluStorageCommandsAtom,
   evoluWipeBusyAtom,
   newEvoluServerUrlAtom,
 } from "../../state/session/evoluSettings";
-import { usePushToast, useSetStatus, useTranslation } from "../shell";
+import { useSetStatus, useTranslation } from "../shell";
+import { useArmedAction } from "../useArmedAction";
 import {
   useAppOwnerId,
   useShardRotation,
@@ -25,30 +24,20 @@ export const useEvoluReloadRequired = () => useEvoluServers().reloadRequired;
 
 /** The user's two-tap reset of the local database. */
 export const useClearEvoluDatabase = () => {
-  const armed = useAtomValue(evoluClearArm.valueAtom) !== null;
-  const arm = useAtomValue(evoluClearArm.commandsAtom);
   const commands = useAtomValue(evoluStorageCommandsAtom);
   const { configuredUrls, isOffline } = useEvoluServers();
   const hasNoBackup = configuredUrls.every(isOffline);
-  const pushToast = usePushToast();
   const { t } = useTranslation();
-  const requestClearDatabase = React.useCallback(() => {
-    if (!armed) {
-      arm.arm(true);
-      pushToast(
-        hasNoBackup
-          ? `${t("evoluNoBackupWarning")} ${t("deleteArmedHint")}`
-          : t("deleteArmedHint"),
-      );
-      return;
-    }
-    arm.disarm();
-    void commands?.read().wipeEvoluStorage();
-  }, [arm, armed, commands, hasNoBackup, pushToast, t]);
+  const { armed, confirm } = useArmedAction(
+    hasNoBackup
+      ? `${t("evoluNoBackupWarning")} ${t("deleteArmedHint")}`
+      : t("deleteArmedHint"),
+  );
   return {
     clearDatabaseArmed: armed,
     evoluWipeStorageIsBusy: useAtomValue(evoluWipeBusyAtom),
-    requestClearDatabase,
+    requestClearDatabase: () =>
+      confirm(() => void commands?.read().wipeEvoluStorage()),
   };
 };
 

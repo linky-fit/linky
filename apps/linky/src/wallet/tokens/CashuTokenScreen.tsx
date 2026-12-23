@@ -9,10 +9,7 @@ import { tokenChatMessages } from "@linky-fit/linky-core/lib/pendingTokenTransfe
 import { getMintDisplay } from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import { useContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
-import {
-  usePaidOverlayCommands,
-  useSetStatus,
-} from "@linky-fit/linky-core/react/shell";
+import { usePaidOverlayCommands } from "@linky-fit/linky-core/react/shell";
 import { useArmedAction } from "@linky-fit/linky-core/react/useArmedAction";
 import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
@@ -118,7 +115,6 @@ function TokenDetail({
 }) {
   const { lang, t } = useTranslation();
   const { formatDisplayedAmountText } = useDisplayAmounts();
-  const setStatus = useSetStatus();
   const { showPaidOverlay } = usePaidOverlayCommands();
   const copyText = useCopyText();
   const shareText = useShareText();
@@ -129,7 +125,7 @@ function TokenDetail({
   const inspect = useInspectCashuProofStates();
   const tokens = useWalletTokens();
   const nfc = useWriteTokenToNfc(tokens.markCashuTokenExternalized);
-  const deleteAction = useArmedAction(() => setStatus(t("deleteArmedHint")));
+  const deleteAction = useArmedAction(t("deleteArmedHint"));
   const busy = tokens.tokenWorkIsBusy;
 
   const tokenText = transfer.tokenText;

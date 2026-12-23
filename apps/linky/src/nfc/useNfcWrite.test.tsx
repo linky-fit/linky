@@ -5,13 +5,14 @@ import { testTokenText } from "../../test/cashuToken";
 import { buttonNamed, press } from "../../test/dom";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 import { writeNfcUri, type NfcWriteResult } from "./nfc";
+import type { PushToast } from "@linky-fit/linky-core/state/shell/toasts";
 import { useWriteProfileToNfc, useWriteTokenToNfc } from "./useNfcWrite";
 
 interface NfcModule {
   armed: (() => void) | null;
   settle: ((result: NfcWriteResult) => void) | null;
   readonly cancelNfcWrite: () => void;
-  readonly pushToast: () => void;
+  readonly pushToast: PushToast;
 }
 
 /** The NFC module: one write at a time, settled by the test. */
@@ -20,7 +21,7 @@ const nfc = vi.hoisted(
     armed: null,
     settle: null,
     cancelNfcWrite: vi.fn(),
-    pushToast: vi.fn(),
+    pushToast: vi.fn(() => () => {}),
   }),
 );
 vi.mock("./nfc", () => ({

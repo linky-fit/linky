@@ -873,7 +873,6 @@ export const sk = {
   appearanceLight: "Svetlý",
   appearanceDark: "Tmavý",
 
-  list: "Zoznam",
   contactsTitle: "Kontakty",
   contactsSelectHint: "Vyber kontakt, s ktorým chceš písať alebo platiť",
   collaborationSelectHint: "Vyber, ako chceš obchodovať s priateľmi",

@@ -138,13 +138,9 @@ export function NostrIdentityScreen() {
   const profile = useEffectiveProfile();
   const identity = useIdentitySwitch();
   const isCustom = identity.source === "custom";
-  const nsecAction = useArmedAction(() =>
-    pushToast(t("sensitiveActionArmedHint")),
-  );
-  const derivedAction = useArmedAction(() =>
-    pushToast(t("defaultIdentityArmedHint")),
-  );
-  const removeAction = useArmedAction(() => pushToast(t("deleteArmedHint")));
+  const nsecAction = useArmedAction(t("sensitiveActionArmedHint"));
+  const derivedAction = useArmedAction(t("defaultIdentityArmedHint"));
+  const removeAction = useArmedAction(t("deleteArmedHint"));
   const other = isCustom ? identity.derived : identity.attached;
   const otherPreview = useIdentityPreview(other?.npub ?? null);
   const copyNsec = async () => {

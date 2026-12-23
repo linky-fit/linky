@@ -1,3 +1,4 @@
+import type { PushToast } from "@linky-fit/linky-core/state/shell/toasts";
 import { en } from "@linky-fit/linky-core/i18n/en";
 import { act, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,7 +10,7 @@ import {
   type PushSettingPlatform,
 } from "./usePushNotificationsSetting";
 
-const pushToast = vi.hoisted(() => vi.fn<(message: string) => void>());
+const pushToast = vi.hoisted(() => vi.fn<PushToast>(() => () => {}));
 vi.mock("@linky-fit/linky-core/react/shell", async () => {
   const { shellHooksMock } = await import("../../test/shellHooks");
   return shellHooksMock({ pushToast });

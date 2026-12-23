@@ -3,7 +3,6 @@ import { Atom } from "effect/reactivity";
 import type * as Evolu from "@evolu/common";
 import type { ProtocolQuotaError } from "@evolu/common/local-first";
 import { lazyStateAtom } from "../platform";
-import { armAtoms } from "../shell/arm";
 import { ownerCommandsAtom } from "../shell/ownerCommands";
 import { evoluAtom, evoluRelaySettingsAtom } from "./evolu";
 
@@ -62,9 +61,6 @@ export const evoluDatabaseInfoAtom = Atom.keepAlive(
 export const newEvoluServerUrlAtom = Atom.keepAlive(Atom.make(""));
 
 export const evoluWipeBusyAtom = Atom.keepAlive(Atom.make(false));
-
-/** Clearing the local database was tapped once; a second tap within 5 s clears it. */
-export const evoluClearArm = armAtoms<true>(5000);
 
 /** The scope whose shard a manual rotation is starting. */
 export const rotatingShardScopeAtom = Atom.keepAlive(
