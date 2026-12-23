@@ -395,18 +395,19 @@ describe("Send.send", () => {
       }),
     );
     assert(Exit.isSuccess(cost));
+    expect(cost.value.spendable).toBe(32);
 
-    const over = await run(within(cost.value - 1));
+    const over = await run(within(cost.value.maxTotal - 1));
     assert(Exit.isSuccess(over));
     assert(over.value.receipt._tag === "Failure");
     expect(over.value.receipt.failure).toMatchObject({
       _tag: "MaxTotalExceeded",
-      total: cost.value,
+      total: cost.value.maxTotal,
     });
     expect(allAvailable(over.value.proofs)).toBe(true);
     expect(sendCalls).toEqual([]);
 
-    await run(within(cost.value));
+    await run(within(cost.value.maxTotal));
     expect(sendCalls).toHaveLength(1);
   });
 

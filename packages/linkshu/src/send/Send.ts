@@ -30,6 +30,7 @@ import { sat } from "../internal/units";
 import {
   feeInclusiveTotal,
   inputFeeForAmount,
+  proofsWorthSpending,
   selectionInputFee,
 } from "../mint/internal/keysetFees";
 import {
@@ -42,7 +43,7 @@ import { NewOperation, OperationStore } from "../ports/OperationStore";
 import { ProofStore } from "../ports/ProofStore";
 import { supportsP2pk } from "../mint/internal/nutSupport";
 import { encodeCashuProofs } from "../token/internal/cashuProofs";
-import { SendReceipt } from "./domain";
+import { SendCost, SendReceipt } from "./domain";
 import type { SendDraft, SendError } from "./domain";
 
 /**
@@ -84,12 +85,12 @@ export class Send extends Context.Service<Send>()("linkshu/Send", {
      * The most sending `draft` can take from the balance: what the swap
      * mints plus its input fee, counted over every proof it could pick. Asks
      * the mint which proofs are unspent, as `send` does: a price over one the
-     * mint holds back would be refused on every try. Pass it as `maxTotal`.
+     * mint holds back would be refused on every try. Pass its `maxTotal` to `send`.
      */
     const cost = (
       draft: SendDraft,
     ): Effect.Effect<
-      Amount,
+      SendCost,
       MintUnreachable | MintRejected | CounterLockTimeout
     > =>
       Effect.gen(function* () {
@@ -97,11 +98,16 @@ export class Send extends Context.Service<Send>()("linkshu/Send", {
         const { spendable } = yield* selectSpendableProofs(
           spendContextAt(wallet, draft.mint),
         );
+        const proofs = spendable.map(toDomainProof);
         const required = requiredFor(wallet, draft);
-        return Amount.make(
-          required +
-            selectionInputFee(wallet, spendable.map(toDomainProof), required),
-        );
+        return new SendCost({
+          maxTotal: Amount.make(
+            required + selectionInputFee(wallet, proofs, required),
+          ),
+          spendable: NonNegativeAmount.make(
+            totalAmount(proofsWorthSpending(wallet, proofs)),
+          ),
+        });
       }).pipe(inspectOperation(inspector, "send.cost", { mint: draft.mint }));
 
     const send = (draft: SendDraft): Effect.Effect<SendReceipt, SendError> =>

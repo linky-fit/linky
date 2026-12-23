@@ -19,6 +19,7 @@ import {
   Proof,
   QuoteId,
   ReceiveReceipt,
+  SendCost,
   SendReceipt,
   TokenText,
 } from "@linky-fit/linkshu";
@@ -110,6 +111,12 @@ const meltCost = (amount: number, feeReserve: number, inputFee: number) =>
     inputFee: NonNegativeAmount.make(inputFee),
     maxTotal: Amount.make(amount + feeReserve + inputFee),
     spendable: NonNegativeAmount.make(1_000),
+  });
+
+const sendCost = (maxTotal: number, spendable: number) =>
+  new SendCost({
+    maxTotal: Amount.make(maxTotal),
+    spendable: NonNegativeAmount.make(spendable),
   });
 
 const pending = (amount: number) =>
@@ -287,7 +294,8 @@ const setup = ({
     ),
     quoteCashuSend: vi.fn<PaymentsDeps["linkshu"]["quoteCashuSend"]>(
       overrides.quoteCashuSend ??
-        (async ({ amountSat }) => Result.succeed(Amount.make(amountSat + 5))),
+        (async ({ amountSat }) =>
+          Result.succeed(sendCost(amountSat + 5, 10_000))),
     ),
     readWalletBalances: vi.fn(async () => walletBalancesOf(balances)),
     sendCashuToken: vi.fn<PaymentsDeps["linkshu"]["sendCashuToken"]>(
@@ -832,6 +840,40 @@ describe("payment requests", () => {
       locking.clear();
       expect(await quoteFor(contactNpub)).toEqual({
         _tag: "LockingUnsupported",
+      });
+    });
+
+    it("quotes the first mint that covers its own price, past one that refuses", async () => {
+      const quoteAt = (balances: Record<string, number>) =>
+        setup({
+          balances,
+          quoteCashuSend: async ({ mint }) => {
+            if (mint === TARGET)
+              return Result.fail(
+                new MintRejected({
+                  mint: MintUrl.make(mint),
+                  code: null,
+                  detail: "refused",
+                }),
+              );
+            // The first mint's balance includes a coin it cannot spend.
+            return Result.succeed(
+              mint === FOREIGN ? sendCost(129, 128) : sendCost(127, 500),
+            );
+          },
+        }).commands.quotePaymentRequest(
+          request({ amount: 126, mintUrls: [MINT_URL, FOREIGN, TARGET] }),
+          126,
+        );
+
+      const short = { [FOREIGN]: 129, [TARGET]: 300 };
+      expect(await quoteAt({ ...short, [MINT_URL]: 500 })).toMatchObject({
+        _tag: "Direct",
+        mint: MINT_URL,
+      });
+      expect(await quoteAt(short)).toMatchObject({
+        _tag: "Direct",
+        mint: FOREIGN,
       });
     });
 

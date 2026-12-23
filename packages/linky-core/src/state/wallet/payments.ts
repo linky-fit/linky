@@ -1050,11 +1050,17 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
     return Option.getOrElse(paid, () => BUSY);
   };
 
+  interface PricedDirect {
+    /** Whether the mint can surely pay the quoted total. */
+    readonly covered: boolean;
+    readonly quote: QuotePaymentRequestOutcome;
+  }
+
   /** The most paying from `plan.mint` can take, priced over the coins it holds. */
   const quoteDirect = async (
     { mint, methodFee }: Extract<PaymentRequestMintPlan, { _tag: "Direct" }>,
     amountSat: number,
-  ): Promise<QuotePaymentRequestOutcome> => {
+  ): Promise<PricedDirect> => {
     const { outcome } = await atMints(
       [mint],
       () =>
@@ -1069,18 +1075,25 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       failureRefusal,
     );
     if (Result.isFailure(outcome))
-      return isNetworkFailure(outcome.failure)
-        ? NETWORK_FAILURE
-        : {
-            _tag: "Failed",
-            error: walletError(outcome.failure, "payPricingFailed"),
-          };
+      return {
+        covered: false,
+        quote: isNetworkFailure(outcome.failure)
+          ? NETWORK_FAILURE
+          : {
+              _tag: "Failed",
+              error: walletError(outcome.failure, "payPricingFailed"),
+            },
+      };
+    const { maxTotal, spendable } = outcome.success;
     return {
-      _tag: "Direct",
-      amount: amountSat,
-      fee: outcome.success - amountSat,
-      mint,
-      methodFee,
+      covered: maxTotal <= spendable,
+      quote: {
+        _tag: "Direct",
+        amount: amountSat,
+        fee: maxTotal - amountSat,
+        mint,
+        methodFee,
+      },
     };
   };
 
@@ -1229,24 +1242,36 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
           sendFeeAllowance(deps.mintFeePpk(mint), amount),
         isUnreachable: deps.mintReachability.isUnreachable,
       });
-    let plan: PaymentRequestMintPlan | { readonly _tag: "LockingUnsupported" } =
-      planMint();
-    while (
-      request.lockTo !== null &&
-      plan._tag === "Direct" &&
-      (await lacksLocking(plan.mint))
-    ) {
-      const { mint } = plan;
+    const planWithout = (mint: MintUrl) => {
       payable = {
         ...payable,
         perMint: payable.perMint.filter((entry) => entry.mint !== mint),
       };
-      const next = planMint();
-      plan = next._tag === "Direct" ? next : { _tag: "LockingUnsupported" };
-    }
+      return planMint();
+    };
+    /** The first mint in the planner's order that takes the lock and covers its price; else one that may still pay. */
+    const quoteDirectFrom = async (
+      first: PaymentRequestMintPlan,
+    ): Promise<QuotePaymentRequestOutcome> => {
+      let fallback: QuotePaymentRequestOutcome | null = null;
+      for (
+        let plan = first;
+        plan._tag === "Direct";
+        plan = planWithout(plan.mint)
+      ) {
+        const { mint } = plan;
+        if (request.lockTo !== null && (await lacksLocking(mint))) continue;
+        const { covered, quote } = await quoteDirect(plan, amountSat);
+        if (covered) return quote;
+        if (fallback?._tag !== "Direct") fallback = quote;
+        if (quote._tag === "NetworkError") break;
+      }
+      return fallback ?? { _tag: "LockingUnsupported" };
+    };
+    const plan = planMint();
     const quote: QuotePaymentRequestOutcome =
       plan._tag === "Direct"
-        ? await quoteDirect(plan, amountSat)
+        ? await quoteDirectFrom(plan)
         : plan._tag === "Lightning"
           ? await quoteLightning(plan, request, amountSat)
           : plan;

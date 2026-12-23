@@ -70,6 +70,7 @@ import type {
   ReclaimReport,
   RestoreReport,
   RestoreProgress,
+  SendCost,
   SendError,
   StoredOperation,
   SendReceipt,
@@ -133,10 +134,10 @@ interface SendCashuTokenArgs {
   readonly maxTotalSat?: number;
 }
 
-/** linkshu `Send.cost`: the most the send can take from the balance, after asking the mint which proofs are unspent; nothing moves. */
+/** linkshu `Send.cost`: the most the send can take and what the mint can put towards it, after asking the mint which proofs are unspent; nothing moves. */
 export type QuoteCashuSend = (
   args: SendCashuTokenArgs,
-) => Promise<Result.Result<Amount, SendError>>;
+) => Promise<Result.Result<SendCost, SendError>>;
 
 /** linkshu Send; invalid mint/amount input and defects reject. */
 export type SendCashuToken = (
