@@ -250,6 +250,7 @@ export const routes = {
     "supportLinkyTitle",
     "settings",
   ),
+  settingsLegal: route("/settings/legal", {}, "settingsLegal", "settings"),
   settingsWhatsNew: route("/settings/whats-new", {}, "whatsNew", "settings"),
   settingsBlocked: route("/settings/blocked", {}, "safetyTitle", "settings"),
   settingsReceiveMethod: route(
@@ -569,6 +570,7 @@ const upKindOf = (kind: DestinationKind): DestinationKind | null => {
     case "settingsUnits":
     case "settingsTutorial":
     case "settingsSupport":
+    case "settingsLegal":
     case "settingsWhatsNew":
     case "settingsBlocked":
     case "settingsReceiveMethod":

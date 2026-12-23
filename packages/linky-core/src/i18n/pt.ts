@@ -194,6 +194,7 @@ export const pt = {
   feedback: "Feedback",
   privacyPolicy: "Política de Privacidade",
   settingsAbout: "Sobre o Linky",
+  settingsLegal: "Informações legais",
   settingsTermsOfService: "Termos de Serviço",
   settingsChildSafety: "Segurança Infantil",
   supportLinky: "Apoiar o Linky",
