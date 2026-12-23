@@ -32,27 +32,31 @@ const reportMoved = ({ moves, contactsToClear }: HiddenListingsMigration) => {
   ]);
 };
 
-/** Moves the listings hidden on this device or on contact rows into `hiddenListing` once the account is hydrated; see `hiddenListingsMigration.ts`. */
+/** Moves the listings hidden on this device or on contact rows into `hiddenListing` once the contacts scope is complete, since a retired shard can still bring the removal of a hide; see `hiddenListingsMigration.ts`. */
 export const useHiddenListingsMigration = ({
   contactRows,
   contactsRepository,
   hiddenListingsRepository,
-  hydrated,
+  complete,
+  stillComplete,
   kv,
 }: {
+  /** Read once the contacts scope was complete, when `complete` says so. */
   readonly contactRows: ReadonlyArray<ContactRecord>;
   readonly contactsRepository: Pick<ContactsRepository, "update">;
   readonly hiddenListingsRepository: Pick<
     HiddenListingsRepository,
     "insertIfAbsent"
   >;
-  readonly hydrated: boolean;
+  readonly complete: boolean;
+  /** Asked before each write, as a new shard can appear between two and bring a newer change; the rest then waits for it. */
+  readonly stillComplete: Effect.Effect<boolean>;
   /** Where releases before the table kept this device's hides. */
   readonly kv: KeyValuePort;
 }): void => {
   const runningRef = React.useRef(false);
   React.useEffect(() => {
-    if (!hydrated || runningRef.current) return;
+    if (!complete || runningRef.current) return;
     const migration = hiddenListingsToMove(
       readLocalHiddenListings(kv),
       contactRows,
@@ -60,17 +64,25 @@ export const useHiddenListingsMigration = ({
     if (migration.moves.length === 0 && migration.contactsToClear.length === 0)
       return;
     runningRef.current = true;
+    const whileComplete = (write: Effect.Effect<unknown, unknown>) =>
+      Effect.flatMap(stillComplete, (complete) =>
+        complete ? write : Effect.fail("contacts are syncing again"),
+      );
     void runWrite(
       Effect.gen(function* () {
         // A row another device already removed stays removed, so a listing shown again is not hidden back.
         for (const { author, listingId } of migration.moves)
-          yield* hiddenListingsRepository.insertIfAbsent({
-            id: hiddenListingIdFor(author, listingId),
-            authorPubkey: author,
-            listingId,
-          });
+          yield* whileComplete(
+            hiddenListingsRepository.insertIfAbsent({
+              id: hiddenListingIdFor(author, listingId),
+              authorPubkey: author,
+              listingId,
+            }),
+          );
         for (const id of migration.contactsToClear)
-          yield* contactsRepository.update(id, { hiddenListingIdsJson: null });
+          yield* whileComplete(
+            contactsRepository.update(id, { hiddenListingIdsJson: null }),
+          );
       }),
     ).then((outcome) => {
       runningRef.current = false;
@@ -78,5 +90,12 @@ export const useHiddenListingsMigration = ({
       forgetLocalHiddenListings(kv);
       reportMoved(migration);
     });
-  }, [contactRows, contactsRepository, hiddenListingsRepository, hydrated, kv]);
+  }, [
+    complete,
+    contactRows,
+    contactsRepository,
+    hiddenListingsRepository,
+    kv,
+    stillComplete,
+  ]);
 };

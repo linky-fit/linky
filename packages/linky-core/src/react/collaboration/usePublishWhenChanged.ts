@@ -9,6 +9,7 @@ import { reportAppLog } from "../../inspector/appLog";
 import type { KeyValuePort } from "../../platform/ports";
 import { nowSeconds } from "../../utils/time";
 import { listingsPublishFingerprint } from "../../lib/listings";
+import { SYNC_WAIT_NOTICE_MS } from "../useLinksync";
 
 /** Edits settle before the relays hear about them. */
 const PUBLISH_DEBOUNCE_MS = 1_500;
@@ -22,7 +23,18 @@ const UNSETTLED = "unsettled";
 interface PublishWhenChangedInput {
   readonly kv: KeyValuePort;
   readonly storageKey: string;
-  readonly hydrated: boolean;
+  /** Everything the draft is built from was read from the device. */
+  readonly read: boolean;
+  /** The network is there and nothing else holds publishing back. */
+  readonly active: boolean;
+  /** The draft was built from complete scopes; a published key cannot be taken back, so nothing is published before. */
+  readonly complete: boolean;
+  /** Whether the draft's rows are still the stored ones; asked right before sending, since a draft follows a change only a read later. */
+  readonly isCurrent: () => Promise<boolean>;
+  /** A listing is for a group no known contact is in: the draft leaves it out, so while incomplete it counts as a change. */
+  readonly groupWithoutMembers: boolean;
+  /** Hears once of a changed draft still held back after `SYNC_WAIT_NOTICE_MS` because the scopes are not complete, offline too. */
+  readonly onHeld: () => void;
   readonly draft: ListingsDraft;
   readonly relays: ReadonlyArray<RelayUrl>;
   readonly publish: (
@@ -42,25 +54,46 @@ interface PublishWhenChangedInput {
 export const usePublishWhenChanged = ({
   kv,
   storageKey,
-  hydrated,
+  read,
+  active,
+  complete,
+  isCurrent,
+  groupWithoutMembers,
+  onHeld,
   draft,
   relays,
   publish,
   subscribeAppHidden,
 }: PublishWhenChangedInput): void => {
   const inFlight = React.useRef(false);
-  // Bumped when a superseded publish settles, so the newest state is compared with what it left on the relays.
+  // Bumped when a publish settles superseded or was not sent, so the newest state is compared with what it left on the relays.
   const [settled, setSettled] = React.useState(0);
+  const newestDraft = React.useRef(draft);
+  React.useEffect(() => {
+    newestDraft.current = draft;
+  }, [draft]);
+  const [held, setHeld] = React.useState(false);
 
   React.useEffect(() => {
-    // Before hydration the rows are empty, which must not look like a withdrawal.
-    if (!hydrated || inFlight.current) return;
+    if (!held) return;
+    const notice = setTimeout(onHeld, SYNC_WAIT_NOTICE_MS);
+    return () => clearTimeout(notice);
+  }, [held, onHeld]);
+
+  React.useEffect(() => {
+    // Unread rows are empty, which must not look like a withdrawal.
+    if (!read || inFlight.current) return;
     const fingerprint = listingsPublishFingerprint({
       draft,
       relays,
       refreshPeriod: Math.floor(nowSeconds() / REFRESH_SECONDS),
     });
     const published = kv.getItem(storageKey);
+    if (!complete && groupWithoutMembers) {
+      setHeld(true);
+      return;
+    }
+    setHeld(false);
     if (published === fingerprint) return;
     // Nothing to share and nothing shared before: stay silent on the relays.
     if (
@@ -70,11 +103,22 @@ export const usePublishWhenChanged = ({
     ) {
       return;
     }
+    if (!complete) {
+      setHeld(true);
+      return;
+    }
+    if (!active) return;
     let timeout: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
     const attempt = async () => {
       timeout = null;
       inFlight.current = true;
+      // Not `cancelled`: going to the background also ends `active`, and this send is for that moment.
+      if (!(await isCurrent()) || newestDraft.current !== draft) {
+        inFlight.current = false;
+        setSettled((count) => count + 1);
+        return;
+      }
       kv.setItem(storageKey, UNSETTLED);
       const exit = await publish(draft);
       inFlight.current = false;
@@ -116,10 +160,14 @@ export const usePublishWhenChanged = ({
       if (timeout !== null) clearTimeout(timeout);
     };
   }, [
+    active,
+    complete,
+    isCurrent,
     draft,
-    hydrated,
+    groupWithoutMembers,
     kv,
     publish,
+    read,
     relays,
     settled,
     storageKey,
