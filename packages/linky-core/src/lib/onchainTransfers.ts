@@ -63,6 +63,8 @@ export interface OnchainTransferView {
   readonly foundPayoutTxid: string | null;
   /** receive: for whatever the user deposits within the operator's limits; the deposit sets the amounts, which mean nothing before it. */
   readonly anyAmount: boolean;
+  /** The user's private label. */
+  readonly label: string | null;
 }
 
 const isOnchainTransferDirection = Schema.is(OnchainTransferDirection);
@@ -162,6 +164,7 @@ export const onchainTransferView = (
     operatorPaymentRequest: record.operatorPaymentRequest,
     foundPayoutTxid: record.payoutTxid,
     anyAmount: isAnyAmountReceive(direction, record.userPaymentRequest),
+    label: record.label,
   };
 };
 

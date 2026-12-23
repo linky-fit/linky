@@ -162,6 +162,19 @@ test("restored Cashu funds sync to an open second device and survive an owner ro
       }
     });
 
+    await test.step("a label given on one device shows in the open history of the other", async () => {
+      await openRoute(second.page, "wallet/history");
+      await openRoute(source.page, "wallet/history");
+      await shown(source.page.getByTestId("transaction-card")).first().click();
+      await shown(source.page.getByTestId("payment-label")).click();
+      await source.page.getByTestId("payment-label-input").fill("Savings");
+      await source.page.getByTestId("payment-label-save").click();
+      await expect(
+        shown(second.page.getByTestId("payment-label-text")),
+      ).toHaveText("Savings");
+      for (const { page } of devices) await openRoute(page, "wallet");
+    });
+
     await test.step("both devices retain their combined balance after reloading", async () => {
       for (const device of devices) {
         await device.page.reload();

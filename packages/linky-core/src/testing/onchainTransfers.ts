@@ -86,5 +86,6 @@ export const onchainTransferViewFixture = (
   operatorPaymentRequest: null,
   foundPayoutTxid: null,
   anyAmount: false,
+  label: null,
   ...overrides,
 });

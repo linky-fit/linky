@@ -123,6 +123,7 @@ const pendingRow = (
   unit: null,
   error: null,
   pendingLabel: null,
+  label: null,
 });
 
 let visibility: DocumentVisibilityState = "visible";

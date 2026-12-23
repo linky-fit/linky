@@ -350,6 +350,8 @@ export const LinkySchema = {
     unit: nullOr(NonEmptyString100),
     error: nullOr(NonEmptyString1000),
     pendingLabel: nullOr(NonEmptyString100),
+    // The user's private label, apart from `note`; only the user's own edit writes it.
+    label: nullOr(NonEmptyString1000),
   },
   /** Onchain scope: one on-chain transfer, on the user's or the operator's account. */
   onchainTransfer: {
@@ -389,6 +391,8 @@ export const LinkySchema = {
     closedByHand: nullOr(NonEmptyString100),
     // Operator only: "1" when the operator marked it a test transfer, which the console hides and leaves out of the stats.
     isTest: nullOr(SqliteBoolean),
+    // User only: the user's private label; the operator never gets it.
+    label: nullOr(NonEmptyString1000),
   },
   /** Onchain scope, operator only: an on-chain transfer message a user sent, exactly as it arrived, the record to settle a dispute by. */
   onchainTransferMessage: {

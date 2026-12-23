@@ -138,6 +138,7 @@ const transaction = (
   unit: null,
   error: null,
   pendingLabel: null,
+  label: null,
   ...system(owner, 130),
   ...overrides,
 });
