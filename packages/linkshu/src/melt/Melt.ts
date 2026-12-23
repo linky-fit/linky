@@ -3,7 +3,16 @@ import type {
   MeltQuoteBolt11Response,
   SendResponse,
 } from "@cashu/cashu-ts";
-import { Context, Duration, Effect, Layer, Result, Schema } from "effect";
+import {
+  Context,
+  Duration,
+  Effect,
+  Layer,
+  Option,
+  Result,
+  Schema,
+  Struct,
+} from "effect";
 import {
   EnvelopeNotFound,
   InsufficientFunds,
@@ -15,7 +24,12 @@ import {
   QuoteExpired,
 } from "../domain/errors";
 import type { CounterLockTimeout } from "../domain/errors";
-import { Amount, NonNegativeAmount, UnixSeconds } from "../domain/primitives";
+import {
+  Amount,
+  NonNegativeAmount,
+  PaymentPreimage,
+  UnixSeconds,
+} from "../domain/primitives";
 import type {
   Bolt11Invoice,
   MintUrl,
@@ -47,7 +61,7 @@ import {
 import type { CounterScope } from "../internal/counters";
 import type { KeyLeaseOptions } from "../internal/lease";
 import { LeaseLockTimeout, withKeyLease } from "../internal/lease";
-import { inspectOperation } from "../internal/operations";
+import { inspectOperation, inspectOperationWith } from "../internal/operations";
 import { isRecoverableOutputCollision } from "../internal/outputCollisions";
 import {
   domainToNewProofs,
@@ -118,6 +132,7 @@ const MELT_LOCK_KEY_PREFIX = "linkshu.meltLock.";
 const decodeAmount = Schema.decodeUnknownOption(Amount);
 const decodeReserve = Schema.decodeUnknownOption(NonNegativeAmount);
 const decodeExpiry = Schema.decodeUnknownOption(UnixSeconds);
+const decodePreimage = Schema.decodeUnknownOption(PaymentPreimage);
 const decodeQuoteState = Schema.decodeUnknownOption(
   Schema.Literals(["UNPAID", "PENDING", "PAID"]),
 );
@@ -168,6 +183,15 @@ const quoteStateOf = (raw: MeltQuoteBolt11Response): QuoteState => {
   );
   return decoded._tag === "Some" ? decoded.value : null;
 };
+
+const withoutPreimage = (receipt: MeltReceipt) =>
+  Struct.omit(receipt, ["preimage"]);
+
+const redactResumeResult = (result: MeltResumeResult | null) =>
+  result && {
+    ...result,
+    receipt: result.receipt && withoutPreimage(result.receipt),
+  };
 
 /** Held while this context pays or resumes the quote, so no other does it at once. */
 const meltLockKey = (quote: {
@@ -421,6 +445,7 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
     const finishPaid = (
       pending: PendingMelt,
       { proofs: change, amount: changeAmount }: MeltChange,
+      paidQuote: MeltQuoteBolt11Response,
     ): Effect.Effect<MeltReceipt, MintRejected> =>
       Effect.gen(function* () {
         const feePaid = pending.inputsTotal - pending.amount - changeAmount;
@@ -466,6 +491,9 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
           feePaid: paid,
           swapFee: pending.swapFee ?? NonNegativeAmount.make(0),
           changeAmount: NonNegativeAmount.make(changeAmount),
+          preimage: Option.getOrNull(
+            decodePreimage(paidQuote.payment_preimage),
+          ),
         });
       });
 
@@ -477,15 +505,16 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
     const settleQuoteState = (
       wallet: LoadedWallet,
       pending: PendingMelt,
-      state: QuoteState,
+      answer: MeltQuoteBolt11Response | null,
     ): Effect.Effect<MeltReceipt, MeltError> =>
       Effect.gen(function* () {
+        const state = answer && quoteStateOf(answer);
         if (state === "PAID" && !changeSlotKnown(pending)) {
           return yield* Effect.fail(paymentPendingOf(pending));
         }
-        if (state === "PAID") {
+        if (answer !== null && state === "PAID") {
           const change = yield* reclaimBlankChange(wallet, pending);
-          return yield* finishPaid(pending, change);
+          return yield* finishPaid(pending, change, answer);
         }
         if (state === "UNPAID") {
           yield* releaseInputs(pending, "unpaid", "melt-unpaid");
@@ -505,15 +534,15 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
     const settleCheckedState = (
       wallet: LoadedWallet,
       pending: PendingMelt,
-      state: QuoteState,
+      answer: MeltQuoteBolt11Response | null,
     ): Effect.Effect<MeltReceipt, MeltError> =>
       Effect.gen(function* () {
         const young =
           (yield* nowSeconds) - pending.createdAt < UNPAID_GRACE_SECONDS;
-        if (state === "UNPAID" && young) {
+        if (answer && quoteStateOf(answer) === "UNPAID" && young) {
           return yield* Effect.fail(paymentPendingOf(pending));
         }
-        return yield* settleQuoteState(wallet, pending, state);
+        return yield* settleQuoteState(wallet, pending, answer);
       });
 
     /** Bounded wait on a PENDING payment; the record outlives the wait. */
@@ -523,27 +552,30 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
       Effect.gen(function* () {
         let lastState: QuoteState = "PENDING";
         // A missed poll is no information; the bounded poll decides.
-        const pollState = Effect.map(
+        const pollAnswer = Effect.map(
           Effect.result(checkQuote(exec.wallet, exec.pending)),
           Result.match({
-            onFailure: (): QuoteState => null,
+            onFailure: () => null,
             onSuccess: (checked) => {
               const state = quoteStateOf(checked);
               if (state !== null && state !== lastState) {
                 lastState = state;
                 emitQuoteState(inspector, "melt", exec.pending, state);
               }
-              return state;
+              return checked;
             },
           }),
         );
         yield* Effect.sleep(PENDING_POLL_INTERVAL);
-        const state = yield* pollUntil(pollState, {
+        const answer = yield* pollUntil(pollAnswer, {
           attempts: PENDING_POLL_ATTEMPTS,
           interval: PENDING_POLL_INTERVAL,
-          settled: (state) => state === "PAID" || state === "UNPAID",
+          settled: (answer) => {
+            const state = answer && quoteStateOf(answer);
+            return state === "PAID" || state === "UNPAID";
+          },
         });
-        return yield* settleQuoteState(exec.wallet, exec.pending, state);
+        return yield* settleQuoteState(exec.wallet, exec.pending, answer);
       });
 
     const settleMeltResponse = (
@@ -563,10 +595,15 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
             change === null
               ? yield* reclaimBlankChange(exec.wallet, exec.pending)
               : { proofs: change, amount: totalAmount(change) },
+            response.quote,
           );
         }
         if (state === "UNPAID") {
-          return yield* settleQuoteState(exec.wallet, exec.pending, state);
+          return yield* settleQuoteState(
+            exec.wallet,
+            exec.pending,
+            response.quote,
+          );
         }
         return yield* awaitPendingSettlement(exec);
       });
@@ -582,9 +619,8 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
             boundedRead(exec.pending.mint),
           ),
         );
-        const state = Result.isSuccess(checked)
-          ? quoteStateOf(checked.success)
-          : null;
+        const answer = Result.isSuccess(checked) ? checked.success : null;
+        const state = answer && quoteStateOf(answer);
         if (state !== null)
           emitQuoteState(inspector, "melt", exec.pending, state);
         if (state === "UNPAID" && failure._tag === "MintRejected") {
@@ -596,7 +632,7 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
           );
           return yield* Effect.fail(failure);
         }
-        return yield* settleCheckedState(exec.wallet, exec.pending, state);
+        return yield* settleCheckedState(exec.wallet, exec.pending, answer);
       });
 
     /**
@@ -1058,8 +1094,13 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
           });
         }).pipe(withQuoteLease(draft, quote));
       }).pipe(
-        // The invoice never reaches the inspector; the receipt holds no secrets.
-        inspectOperation(inspector, "melt.melt", { mint: draft.mint }),
+        // Neither the invoice nor the preimage reaches the inspector.
+        inspectOperationWith(
+          inspector,
+          "melt.melt",
+          { mint: draft.mint },
+          withoutPreimage,
+        ),
       );
 
     /**
@@ -1147,10 +1188,12 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
           }).pipe(withQuoteLease(draft, quote));
         }),
       ).pipe(
-        inspectOperation(inspector, "melt.meltEnvelope", {
-          mint: draft.mint,
-          key: draft.key,
-        }),
+        inspectOperationWith(
+          inspector,
+          "melt.meltEnvelope",
+          { mint: draft.mint, key: draft.key },
+          withoutPreimage,
+        ),
       );
 
     /**
@@ -1216,18 +1259,23 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
         const pending = yield* records.read(listed.mint, listed.quoteId);
         if (pending === null) return null;
         const wallet = yield* instances.get(pending.mint, pending.unit);
-        const state = quoteStateOf(
-          yield* checkQuote(wallet, pending).pipe(boundedRead(pending.mint)),
+        const answer = yield* checkQuote(wallet, pending).pipe(
+          boundedRead(pending.mint),
         );
+        const state = quoteStateOf(answer);
         if (state !== null) emitQuoteState(inspector, "melt", pending, state);
         if (state === "PAID" && changeSlotKnown(pending)) {
           const change = yield* reclaimBlankChange(wallet, pending).pipe(
             boundedRead(pending.mint),
           );
-          return resultOf(pending, "paid", yield* finishPaid(pending, change));
+          return resultOf(
+            pending,
+            "paid",
+            yield* finishPaid(pending, change, answer),
+          );
         }
         const settled = yield* Effect.result(
-          settleCheckedState(wallet, pending, state),
+          settleCheckedState(wallet, pending, answer),
         );
         if (Result.isSuccess(settled)) {
           return resultOf(pending, "paid", settled.success);
@@ -1241,11 +1289,16 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
             return yield* Effect.fail(settled.failure);
         }
       }).pipe(
-        inspectOperation(inspector, "melt.resume", {
-          mint: listed.mint,
-          quoteId: listed.quoteId,
-          operationId: listed.id,
-        }),
+        inspectOperationWith(
+          inspector,
+          "melt.resume",
+          {
+            mint: listed.mint,
+            quoteId: listed.quoteId,
+            operationId: listed.id,
+          },
+          redactResumeResult,
+        ),
         Effect.catch(() =>
           Effect.succeed(resultOf(listed, "unresolved", null)),
         ),
@@ -1267,7 +1320,11 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
           yield* Effect.ignore(settleClosedInputs(melt, inputs));
         }
         return results;
-      }).pipe(inspectOperation(inspector, "melt.resumePending", {}));
+      }).pipe(
+        inspectOperationWith(inspector, "melt.resumePending", {}, (results) =>
+          results.map(redactResumeResult),
+        ),
+      );
 
     return {
       quote,
