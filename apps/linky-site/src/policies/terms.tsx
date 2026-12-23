@@ -14,7 +14,7 @@ const copy = {
       {
         title: "Before you pay",
         paragraphs: [
-          "You choose which Cashu mints to trust. Each mint holds the bitcoin backing its ecash and can fail or refuse redemption. Linky normally holds neither that bitcoin nor your spendable ecash. Linky’s hosted Lightning address service can hold incoming ecash for you to claim. On-chain transfers entrust funds to an operator.",
+          "You choose which Cashu mints to trust. Each mint holds the bitcoin backing its ecash and can fail or refuse redemption. Linky normally holds neither that bitcoin nor your spendable ecash. Linky’s hosted Lightning address service can hold incoming ecash for you to claim.",
           "Check the recipient, amount, fees and automatic payment settings. Payments can be irreversible. Anyone with a transferable token may spend it first. You are responsible for your agreements with other people. Nothing here limits your mandatory legal rights.",
         ],
       },
@@ -39,7 +39,7 @@ const copy = {
       {
         title: "Než zaplatíš",
         paragraphs: [
-          "Sám vybíráš, kterým Cashu mintům důvěřuješ. Každý mint drží bitcoiny, které kryjí jeho elektronickou hotovost, a může selhat nebo odmítnout výplatu. Linky tyto bitcoiny ani tvou elektronickou hotovost běžně nedrží. Služba lightningových adres Linky může držet příchozí prostředky, než si je vyzvedneš. Při on-chain převodech svěřuješ prostředky operátorovi.",
+          "Sám vybíráš, kterým Cashu mintům důvěřuješ. Každý mint drží bitcoiny, které kryjí jeho elektronickou hotovost, a může selhat nebo odmítnout výplatu. Linky tyto bitcoiny ani tvou elektronickou hotovost běžně nedrží. Služba lightningových adres Linky může držet příchozí prostředky, než si je vyzvedneš.",
           "Ověř příjemce, částku, poplatky i nastavení automatických plateb. Platby mohou být nevratné. Přenosný token může utratit kdokoli, kdo ho získá jako první. Za své dohody s ostatními odpovídáš ty. Tvá zákonná práva, kterých se nelze vzdát, zůstávají zachována.",
         ],
       },
@@ -64,7 +64,7 @@ const copy = {
       {
         title: "Vor der Zahlung",
         paragraphs: [
-          "Du entscheidest, welchen Cashu-Mints du vertraust. Jede Mint hält die Bitcoin, die ihr digitales Bargeld decken, und kann ausfallen oder die Einlösung verweigern. Linky hält normalerweise weder diese Bitcoin noch dein digitales Bargeld. Der Lightning-Adressdienst von Linky kann eingehendes digitales Bargeld bis zum Abruf verwahren. Bei On-Chain-Überweisungen vertraust du einem Betreiber Geld an.",
+          "Du entscheidest, welchen Cashu-Mints du vertraust. Jede Mint hält die Bitcoin, die ihr digitales Bargeld decken, und kann ausfallen oder die Einlösung verweigern. Linky hält normalerweise weder diese Bitcoin noch dein digitales Bargeld. Der Lightning-Adressdienst von Linky kann eingehendes digitales Bargeld bis zum Abruf verwahren.",
           "Prüfe Empfänger, Betrag, Gebühren und automatische Zahlungen. Zahlungen können unwiderruflich sein. Wer einen übertragbaren Token hat, kann ihn zuerst ausgeben. Für deine Vereinbarungen mit anderen bist du verantwortlich. Zwingende gesetzliche Rechte bleiben unberührt.",
         ],
       },
@@ -89,7 +89,7 @@ const copy = {
       {
         title: "Pred platbou",
         paragraphs: [
-          "Vyberáš si, ktorým Cashu mintom dôveruješ. Každý mint drží bitcoiny, ktoré kryjú jeho elektronickú hotovosť, a môže zlyhať alebo odmietnuť výplatu. Linky tieto bitcoiny ani tvoju elektronickú hotovosť bežne nedrží. Služba lightningových adries Linky môže držať prichádzajúce prostriedky, kým si ich vyzdvihneš. Pri on-chain prevodoch zveruješ prostriedky operátorovi.",
+          "Vyberáš si, ktorým Cashu mintom dôveruješ. Každý mint drží bitcoiny, ktoré kryjú jeho elektronickú hotovosť, a môže zlyhať alebo odmietnuť výplatu. Linky tieto bitcoiny ani tvoju elektronickú hotovosť bežne nedrží. Služba lightningových adries Linky môže držať prichádzajúce prostriedky, kým si ich vyzdvihneš.",
           "Over príjemcu, sumu, poplatky a nastavenia automatických platieb. Platby môžu byť nevratné. Prenosný token môže minúť každý, kto ho získa ako prvý. Za dohody s ostatnými zodpovedáš ty. Tvoje zákonné práva, ktorých sa nemožno vzdať, zostávajú zachované.",
         ],
       },

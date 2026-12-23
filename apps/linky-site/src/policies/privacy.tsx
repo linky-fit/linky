@@ -29,7 +29,7 @@ const copy = {
         title: "Payments",
         paragraphs: [
           "Independent Cashu mints issue and redeem ecash. Mints and Lightning services process amounts and invoices. Linky can forward Lightning requests. Its @linky.fit address service records public keys, names, mint choices and payment quotes. Its service for older app versions can hold spendable ecash until claimed. The app also checks npub.cash for payments.",
-          "Bank payment offers share transfer details with selected peers. An on-chain operator sees addresses and amounts and handles funds. Bitcoin transactions are public.",
+          "Bank payment offers share transfer details with selected peers.",
         ],
       },
       {
@@ -76,7 +76,7 @@ const copy = {
         title: "Platby",
         paragraphs: [
           "Nezávislé Cashu minty vydávají a proplácejí elektronickou hotovost. Minty a služby Lightning zpracovávají částky a faktury. Požadavky sítě Lightning mohou jít přes Linky. Služba adres @linky.fit eviduje veřejné klíče, jména, vybrané minty a platební požadavky. Kvůli podpoře starších verzí může držet elektronickou hotovost do vyzvednutí. Aplikace kontroluje příchozí platby také na npub.cash.",
-          "U nabídek bankovních plateb sdílíš údaje o převodu s vybranými lidmi. Operátor on-chain převodů vidí adresy a částky a nakládá s prostředky. Bitcoinové transakce jsou veřejné.",
+          "U nabídek bankovních plateb sdílíš údaje o převodu s vybranými lidmi.",
         ],
       },
       {
@@ -123,7 +123,7 @@ const copy = {
         title: "Zahlungen",
         paragraphs: [
           "Unabhängige Cashu-Mints geben digitales Bargeld aus und lösen es ein. Mints und Lightning-Dienste verarbeiten Beträge und Rechnungen. Linky kann Lightning-Anfragen weiterleiten. Der Adressdienst für @linky.fit speichert öffentliche Schlüssel, Namen, die gewählte Mint und Zahlungsanfragen. Der Dienst für ältere App-Versionen kann digitales Bargeld bis zum Abruf verwahren. Die App fragt auch npub.cash nach Zahlungen ab.",
-          "Bei Angeboten für Banküberweisungen sehen ausgewählte Personen die Überweisungsdaten. Bei On-Chain-Überweisungen sieht der Betreiber Adressen und Beträge und nimmt Gelder entgegen. Bitcoin-Transaktionen sind öffentlich.",
+          "Bei Angeboten für Banküberweisungen sehen ausgewählte Personen die Überweisungsdaten.",
         ],
       },
       {
@@ -170,7 +170,7 @@ const copy = {
         title: "Platby",
         paragraphs: [
           "Nezávislé Cashu minty vydávajú a vyplácajú elektronickú hotovosť. Minty a služby Lightning spracúvajú sumy a faktúry. Požiadavky siete Lightning môžu ísť cez Linky. Služba adries @linky.fit eviduje verejné kľúče, mená, vybrané minty a platobné požiadavky. Pre podporu starších verzií môže držať elektronickú hotovosť do vyzdvihnutia. Aplikácia kontroluje prichádzajúce platby aj na npub.cash.",
-          "Pri ponukách bankových platieb zdieľaš údaje o prevode s vybranými ľuďmi. Operátor on-chain prevodov vidí adresy a sumy a nakladá s prostriedkami. Bitcoinové transakcie sú verejné.",
+          "Pri ponukách bankových platieb zdieľaš údaje o prevode s vybranými ľuďmi.",
         ],
       },
       {
