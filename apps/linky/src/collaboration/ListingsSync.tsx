@@ -40,12 +40,8 @@ function Sync({
   // A new watch reads every document again, as after a return to the foreground.
   useListingsWatch(networkEnabled ? recipients : NO_RECIPIENTS);
   useListingsPublisher(ownPubkey, recipients, {
-    active:
-      networkEnabled &&
-      muteListSettled &&
-      contacts.rows !== undefined &&
-      peerDocuments.read,
-    holdUntilRead: true,
+    active: networkEnabled && muteListSettled,
+    read: contacts.rows !== undefined && peerDocuments.read,
     complete: contacts.complete && peerDocuments.complete,
     subscribeAppHidden,
   });

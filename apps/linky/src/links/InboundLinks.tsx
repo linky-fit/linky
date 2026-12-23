@@ -118,6 +118,15 @@ const sharedProfileSource = (
   readPending: () => null,
   savePending: () => {},
   clearPending: () => {},
+  // A newer link that waits meanwhile replaces it, as it would have in the store.
+  defer: (npub) => {
+    endSharedProfileTurn(canonicalNpub(npub));
+    if (!inboundLinks.waiting())
+      inboundLinks.offer({
+        link: { _tag: "SharedProfile", npub },
+        source: "fragment",
+      });
+  },
   subscribe: (accept) => {
     const take = () => {
       const entry = inboundLinks.take(

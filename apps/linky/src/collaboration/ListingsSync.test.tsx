@@ -50,6 +50,7 @@ const advance = (ms: number) =>
 const renderSync = async (
   device: ReturnType<typeof makeReturningLinkyStore>,
   stored: Record<string, string> = {},
+  networkEnabled = true,
 ) => {
   const { kv } = memoryKv(stored);
   const registry = AtomRegistry.make({
@@ -59,7 +60,10 @@ const renderSync = async (
       [linkyStoreAtom, AsyncResult.success(device.store)],
     ],
   });
-  await render(<ListingsSync networkEnabled muteListSettled />, registry);
+  await render(
+    <ListingsSync networkEnabled={networkEnabled} muteListSettled />,
+    registry,
+  );
   await advance(0);
   return { kv, registry };
 };
@@ -134,6 +138,17 @@ it("tells the user when a retired shard holds a listing back for long, and publi
   await advance(2_000);
   expect(registry.get(toastsAtom)).toHaveLength(1);
   await advance(10 * 60_000);
+  expect(publishListings).not.toHaveBeenCalled();
+});
+
+it("tells the user so while the device is offline too", async () => {
+  const device = deviceWithGroupListing();
+  const { registry } = await renderSync(device, {}, false);
+  await act(async () => device.hydrate());
+  await advance(SYNC_WAIT_NOTICE_MS + 1_000);
+  expect(registry.get(toastsAtom)).toHaveLength(1);
+  await act(async () => device.syncRetired());
+  await advance(10_000);
   expect(publishListings).not.toHaveBeenCalled();
 });
 

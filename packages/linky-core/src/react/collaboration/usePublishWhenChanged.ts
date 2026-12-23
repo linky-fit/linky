@@ -23,10 +23,13 @@ const UNSETTLED = "unsettled";
 interface PublishWhenChangedInput {
   readonly kv: KeyValuePort;
   readonly storageKey: string;
-  readonly hydrated: boolean;
+  /** Everything the draft is built from was read from the device. */
+  readonly read: boolean;
+  /** The network is there and nothing else holds publishing back. */
+  readonly active: boolean;
   /** The draft was built from complete scopes; a published key cannot be taken back, so nothing is published before. */
   readonly complete: boolean;
-  /** Hears of a changed draft still held back after `SYNC_WAIT_NOTICE_MS` because the scopes are not complete. */
+  /** Hears of a changed draft still held back after `SYNC_WAIT_NOTICE_MS` because the scopes are not complete, offline too. */
   readonly onHeld: () => void;
   readonly draft: ListingsDraft;
   readonly relays: ReadonlyArray<RelayUrl>;
@@ -47,7 +50,8 @@ interface PublishWhenChangedInput {
 export const usePublishWhenChanged = ({
   kv,
   storageKey,
-  hydrated,
+  read,
+  active,
   complete,
   onHeld,
   draft,
@@ -60,8 +64,8 @@ export const usePublishWhenChanged = ({
   const [settled, setSettled] = React.useState(0);
 
   React.useEffect(() => {
-    // Before hydration the rows are empty, which must not look like a withdrawal.
-    if (!hydrated || inFlight.current) return;
+    // Unread rows are empty, which must not look like a withdrawal.
+    if (!read || inFlight.current) return;
     const fingerprint = listingsPublishFingerprint({
       draft,
       relays,
@@ -81,6 +85,7 @@ export const usePublishWhenChanged = ({
       const notice = setTimeout(onHeld, SYNC_WAIT_NOTICE_MS);
       return () => clearTimeout(notice);
     }
+    if (!active) return;
     let timeout: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
     const attempt = async () => {
@@ -127,12 +132,13 @@ export const usePublishWhenChanged = ({
       if (timeout !== null) clearTimeout(timeout);
     };
   }, [
+    active,
     complete,
     draft,
-    hydrated,
     kv,
     onHeld,
     publish,
+    read,
     relays,
     settled,
     storageKey,

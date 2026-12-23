@@ -1422,7 +1422,7 @@ export const cs = {
   profileLinkWaitsForContacts:
     "Kontakty se ještě synchronizují. Odkaz na profil se otevře, až budou hotové. Pokud to trvá dlouho, zkontrolujte připojení a Evolu servery.",
   listingsWaitForContacts:
-    "Kontakty se ještě synchronizují. Vaše změny v části Zboží a služby ostatní uvidí, až budou hotové. Pokud to trvá dlouho, zkontrolujte připojení a Evolu servery.",
+    "Kontakty a jejich nabídky se ještě synchronizují. Vaše změny v části Zboží a služby ostatní uvidí, až bude hotovo. Pokud to trvá dlouho, zkontrolujte připojení a Evolu servery.",
   nfcWriteUnsupported: "NFC zápis není na tomto zařízení dostupný.",
   nfcWriteDisabled: "NFC je v telefonu vypnuté.",
   nfcWriteBusy: "Jiný NFC zápis právě probíhá.",

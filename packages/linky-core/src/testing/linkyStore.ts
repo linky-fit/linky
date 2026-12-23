@@ -6,6 +6,8 @@ import {
   makeInMemoryShardDb,
   shardPointerId,
   type LinkyDbSchema,
+  type Mutation,
+  type Owner,
 } from "@linky-fit/linksync";
 
 /** A linksync store over the in-memory port, for hooks and helpers that take a repository. */
@@ -21,20 +23,26 @@ export const makeTestLinkyStore = (
 };
 
 /**
- * A returning device whose contacts pointer is at shard 3, so shards 0 and 1
+ * A returning device whose pointer of the scope is at shard 3, so shards 0 and 1
  * are retired: `hydrate` ends the sync rounds hydration waits for,
  * `syncRetired` those of the retired shards. `retired` is shard 0's owner, to
- * write what another device changed there.
+ * write what another device changed there; `localRows` are those it already
+ * held, which a forgettable scope needs to keep the shard.
  */
-export const makeReturningLinkyStore = () => {
+export const makeReturningLinkyStore = (
+  scope: "contacts" | "peerListings" = "contacts",
+  localRows: (retired: Owner) => ReadonlyArray<Mutation> = () => [],
+) => {
   const { appOwner, db, store } = makeTestLinkyStore(1, { holdSync: true });
+  const retired = store.shardOwner(scope, 0);
   Effect.runSync(
     db.mutate([
+      ...localRows(retired),
       {
         kind: "upsert",
         table: "shardPointer",
         owner: appOwner,
-        row: { id: shardPointerId("contacts"), scope: "contacts", index: 3 },
+        row: { id: shardPointerId(scope), scope, index: 3 },
       },
     ]),
   );
@@ -44,7 +52,7 @@ export const makeReturningLinkyStore = () => {
   return {
     db,
     store,
-    retired: store.shardOwner("contacts", 0),
+    retired,
     hydrate: () => finish(Effect.runSync(store.hydrationOwners())),
     syncRetired: () => finish(Effect.runSync(store.syncOwners())),
   };

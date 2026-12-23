@@ -108,7 +108,7 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
   "listings.storeFailed":
     "Contacts' listings documents newer than their stored copies could not be written to the synced `peerListings` table. They still show on this device; the next document or sync tries again. The payload lists the authors.",
   "listings.publishHeld":
-    "The user's listings document changed, but contacts data in an older shard has not synced for 15 s, so it is not published yet: that shard could still remove a contact from a group. The user got a toast; the publish follows once the shard synced.",
+    "The user's listings document changed, but an older contacts or peer listings shard has not synced for 15 s, so it is not published yet: that shard could still remove a contact from a group or a listing to pass on. The user got a toast; the publish follows once the shards synced and the device is online.",
   "moderation.changed":
     "The user reported a person or listing to direct contacts, withdrew a report or dismissed a warning. Only the action and subject type are recorded.",
   "listings.hidden":

@@ -95,7 +95,8 @@ const usePeerListingsRepository = (): PeerListingsRepository =>
  * Keeps the contacts' documents in the synced `peerListings` table, so every
  * device shows the last one any of them read while relays do not: stored
  * documents seed the atom and documents newer than their stored copy are
- * written once the account is hydrated. Returns whether the atom holds the
+ * written once the scope is complete: written earlier, one could end up above
+ * a newer document a retired shard still brings. Returns whether the atom holds the
  * stored documents, so what reads the atom sees them, and whether those are
  * the complete scope's.
  */
@@ -121,7 +122,6 @@ export const usePeerListingsStore = (
     () => peerListingsOfRecords(records, ownPubkey),
     [ownPubkey, records],
   );
-  const hydrated = useAccountHydrated();
   const peerListings = useAtomValue(peerListingsAtom);
   const setPeerListings = useAtomSet(peerListingsAtom);
   const setStoredRead = useAtomSet(peerListingsStoredReadAtom);
@@ -151,8 +151,7 @@ export const usePeerListingsStore = (
 
   const writingRef = React.useRef(false);
   React.useEffect(() => {
-    // Before hydration the stored rows are not the account's yet.
-    if (!hydrated || writingRef.current) return;
+    if (!complete || writingRef.current) return;
     const writes = peerListingsToStore(peerListings, records, ownPubkey);
     if (writes.length === 0) {
       // Migration bridge; removal gate in linky-core/src/react/migrations/AGENTS.md
@@ -171,7 +170,7 @@ export const usePeerListingsStore = (
         payload: { authors: writes.map(({ author }) => author) },
       });
     });
-  }, [hydrated, kv, ownPubkey, peerListings, records, repository]);
+  }, [complete, kv, ownPubkey, peerListings, records, repository]);
   return { read: holdsStored, complete };
 };
 
@@ -259,24 +258,23 @@ const useDocumentProxyPaymentCurrencies = () => {
 
 /**
  * Publishes the user's listings document whenever its content or recipients
- * change; `active: false` holds publishing back, like an unhydrated account,
- * and `holdUntilRead` until the listings, settings and hides it reads have
- * answered. It also waits until the contacts scope is complete, and
- * `complete` says the same of what the caller passes in: a retired shard can
- * still bring a contact's removal from a group. A change held back for long
- * is told to the user.
+ * change, while `active`. It waits until the listings, settings and hides it
+ * reads have answered and the contacts scope is complete, since a retired
+ * shard can still bring a contact's removal from a group; `read` and
+ * `complete` say the same of what the caller passes in. A change that waits
+ * long for a scope is told to the user.
  */
 export const useListingsPublisher = (
   ownPubkey: Pubkey,
   recipients: ReadonlyArray<ListingsRecipient>,
   {
-    active = true,
-    holdUntilRead = false,
+    active,
+    read,
     complete,
     subscribeAppHidden,
   }: {
-    readonly active?: boolean;
-    readonly holdUntilRead?: boolean;
+    readonly active: boolean;
+    readonly read: boolean;
     readonly complete: boolean;
     readonly subscribeAppHidden: (listener: () => void) => () => void;
   },
@@ -342,7 +340,8 @@ export const useListingsPublisher = (
       records,
     ],
   );
-  const read =
+  const inputsRead =
+    read &&
     loadedRecords !== undefined &&
     loadedCash !== undefined &&
     proxyPaymentCurrencies.read &&
@@ -354,7 +353,8 @@ export const useListingsPublisher = (
   usePublishWhenChanged({
     kv: useAtomValue(platformAtom).kv,
     storageKey: PUBLISHED_STORAGE_PREFIX + ownPubkey,
-    hydrated: useAccountHydrated() && active && (read || !holdUntilRead),
+    read: inputsRead,
+    active,
     complete: complete && recordsComplete && hiddenComplete,
     onHeld: React.useCallback(() => {
       pushToast(t("listingsWaitForContacts"));

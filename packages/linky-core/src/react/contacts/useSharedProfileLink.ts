@@ -12,6 +12,8 @@ export interface SharedProfileLinkSource {
   readonly readPending: () => string | null;
   readonly savePending: (npub: string) => void;
   readonly clearPending: () => void;
+  /** Takes back a link whose peer is not saved while the contacts are not complete, to hand it over again later. */
+  readonly defer: (npub: string) => void;
   /** Hands each link that arrives to `accept`, one already there first; returns the unsubscribe. */
   readonly subscribe: (accept: (npub: string) => void) => () => void;
 }
@@ -87,8 +89,11 @@ export const useSharedProfileLink = ({
         (contact) =>
           normalizeNpubIdentifier(contact.npub ?? "") === pendingNpub,
       );
-      if (existing === undefined && !contactsComplete) return;
       settle();
+      if (existing === undefined && !contactsComplete) {
+        source.defer(pendingNpub);
+        return;
+      }
       const saved = existing
         ? {
             contact: existing,

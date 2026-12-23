@@ -25,6 +25,7 @@ vi.mock("./systemLinks", () => ({ listenForSystemLinks: () => () => {} }));
 
 const me = makeIdentity();
 const alice = encodeNpub(makeIdentity().pubkey);
+const other = encodeNpub(makeIdentity().pubkey);
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -36,7 +37,13 @@ afterEach(() => vi.useRealTimers());
 const advance = (ms: number) =>
   act(() => vi.advanceTimersByTimeAsync(ms).then(() => {}));
 
-const openProfileLink = async () => {
+const offerLink = () =>
+  inboundLinks.offer({
+    link: { _tag: "SharedProfile", npub: alice },
+    source: "fragment",
+  });
+
+const openApp = async () => {
   const device = makeReturningLinkyStore();
   const registry = AtomRegistry.make({
     initialValues: [
@@ -46,12 +53,6 @@ const openProfileLink = async () => {
     ],
   });
   await render(<InboundLinks />, registry);
-  await act(async () => {
-    inboundLinks.offer({
-      link: { _tag: "SharedProfile", npub: alice },
-      source: "fragment",
-    });
-  });
   const id = createId<"Contact">();
   return {
     ...device,
@@ -74,6 +75,12 @@ const openProfileLink = async () => {
         ]),
       ),
   };
+};
+
+const openProfileLink = async () => {
+  const device = await openApp();
+  await act(async () => offerLink());
+  return device;
 };
 
 it("finds a contact a retired shard brings instead of saving it twice", async () => {
@@ -107,6 +114,36 @@ it("opens a contact the device already has without waiting for retired shards", 
   });
   await advance(1_000);
   expect(device.saved()).toEqual([device.id]);
+  expect(router.push).toHaveBeenCalledOnce();
+});
+
+it("keeps waiting when the known contact's npub changes before the link opens", async () => {
+  const device = await openApp();
+  await act(async () => {
+    device.receiveAlice();
+    device.hydrate();
+  });
+  await advance(0);
+  await act(async () => {
+    offerLink();
+    expect(inboundLinks.waiting()).toBe(false);
+    Effect.runSync(
+      device.db.mutate([
+        {
+          kind: "update",
+          table: "contact",
+          owner: device.retired,
+          row: { id: device.id, npub: other },
+        },
+      ]),
+    );
+  });
+  await advance(SYNC_WAIT_NOTICE_MS + 1_000);
+  expect(device.saved()).toEqual([device.id]);
+  expect(device.registry.get(toastsAtom)).toHaveLength(1);
+  await act(async () => device.syncRetired());
+  await advance(1_000);
+  expect(device.saved()).toHaveLength(2);
   expect(router.push).toHaveBeenCalledOnce();
 });
 
