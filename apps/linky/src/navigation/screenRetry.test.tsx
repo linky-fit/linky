@@ -93,6 +93,22 @@ describe("withScreenRetry", () => {
     expect(load).not.toHaveBeenCalled();
   });
 
+  it("shows on a retry what another copy of the screen downloaded meanwhile", async () => {
+    const { files } = routeFiles(screen);
+    const Screen = lazyScreen(files);
+    const first = await render(<Screen />);
+    await settle();
+
+    online = true;
+    const second = await render(<Screen />);
+    await settle();
+    expect(second.textContent).toBe("The units screen");
+
+    await press(buttonNamed(first, "Try again"));
+    await settle();
+    expect(first.textContent).toBe("The units screen");
+  });
+
   it("loads by itself once the device is back online", async () => {
     vi.useFakeTimers();
     vi.spyOn(AppState, "currentState", "get").mockReturnValue("active");

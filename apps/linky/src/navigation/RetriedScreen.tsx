@@ -68,7 +68,7 @@ export function RetriedScreen({
     };
   }, [attempt, screen]);
   const retry = () => {
-    setState({ _tag: "Loading" });
+    setState(initialState(screen.loaded()));
     setAttempt(attempt + 1);
   };
 
