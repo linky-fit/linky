@@ -43,13 +43,23 @@ const offerLink = () =>
     source: "fragment",
   });
 
-const openApp = async () => {
+const openApp = async (completenessDelayMs = 0) => {
   const device = makeReturningLinkyStore();
+  const { subscribeComplete } = device.store;
+  const store: typeof device.store = {
+    ...device.store,
+    subscribeComplete: (scope, listener) =>
+      subscribeComplete(scope, () =>
+        completenessDelayMs === 0
+          ? listener()
+          : void setTimeout(listener, completenessDelayMs),
+      ),
+  };
   const registry = AtomRegistry.make({
     initialValues: [
       [platformAtom, testPlatformPorts()],
       [sessionAtom, signedInSession({ nsec: encodeNsec(me.secretKey) })],
-      [linkyStoreAtom, AsyncResult.success(device.store)],
+      [linkyStoreAtom, AsyncResult.success(store)],
     ],
   });
   await render(<InboundLinks />, registry);
@@ -103,6 +113,28 @@ it("saves a peer no shard holds once every shard synced", async () => {
   await act(async () => device.syncRetired());
   await advance(1_000);
   expect(device.saved()).toHaveLength(1);
+  expect(router.push).toHaveBeenCalledOnce();
+});
+
+it("does not save a peer twice when a new shard appears just before the link arrives", async () => {
+  const device = await openApp(200);
+  await act(async () => {
+    device.hydrate();
+    device.syncRetired();
+  });
+  await advance(300);
+  await act(async () => {
+    Effect.runSync(device.store.rotate("contacts"));
+    offerLink();
+  });
+  await advance(1_000);
+  expect(device.saved()).toEqual([]);
+  await act(async () => {
+    device.receiveAlice();
+    device.syncRetired();
+  });
+  await advance(1_000);
+  expect(device.saved()).toEqual([device.id]);
   expect(router.push).toHaveBeenCalledOnce();
 });
 

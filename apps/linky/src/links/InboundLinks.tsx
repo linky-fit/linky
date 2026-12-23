@@ -19,6 +19,7 @@ import {
   useAccountHydrated,
   useAwaitingFirstHydration,
   useContactsRepository,
+  useLinkyStore,
   useScopeComplete,
 } from "@linky-fit/linky-core/react/useLinksync";
 import { useSyncedNostrIdentityToAdopt } from "@linky-fit/linky-core/react/useSyncedNostrIdentity";
@@ -206,6 +207,7 @@ export function InboundLinks() {
   const siteLoginReady =
     (accountHydrated || !awaitingFirstHydration) && identityToAdopt === null;
   const contactsLoaded = useAtomValue(contactsLoadedAtom);
+  const store = useLinkyStore();
   const contactsRepository = useContactsRepository();
   const currentNpub = useAtomValue(currentNpubAtom);
   const setStatus = useSetStatus();
@@ -332,7 +334,7 @@ export function InboundLinks() {
   // Intake can close while the shared-profile handling reads the stored contacts; a closed one saves and opens nothing.
   useSharedProfileLink({
     accountHydrated,
-    contactsComplete,
+    contactsComplete: useMemo(() => store.complete("contacts"), [store]),
     contacts,
     contactsRepository,
     currentNpub,

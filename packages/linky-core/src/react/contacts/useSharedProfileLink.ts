@@ -20,8 +20,8 @@ export interface SharedProfileLinkSource {
 
 interface UseSharedProfileLinkParams {
   accountHydrated: boolean;
-  /** Every shard of the contacts scope has synced, so a peer the stored contacts lack is not saved yet. */
-  contactsComplete: boolean;
+  /** Whether every shard of the contacts scope has synced, so a peer the stored contacts lack is not saved yet; asked right before they are read. */
+  contactsComplete: Effect.Effect<boolean>;
   contacts: readonly { id: ContactId }[];
   contactsRepository: {
     all: Effect.Effect<readonly { id: ContactId; npub: string | null }[]>;
@@ -83,14 +83,16 @@ export const useSharedProfileLink = ({
     }
     let superseded = false;
     // Rendered contacts arrive a read after hydration, so a fresh load would miss the stored peer.
-    void Effect.runPromise(contactsRepository.all).then((storedContacts) => {
+    void Effect.runPromise(
+      Effect.all([contactsComplete, contactsRepository.all]),
+    ).then(([complete, storedContacts]) => {
       if (superseded) return;
       const existing = storedContacts.find(
         (contact) =>
           normalizeNpubIdentifier(contact.npub ?? "") === pendingNpub,
       );
       settle();
-      if (existing === undefined && !contactsComplete) {
+      if (existing === undefined && !complete) {
         source.defer(pendingNpub);
         return;
       }
