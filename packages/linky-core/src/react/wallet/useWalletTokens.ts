@@ -69,11 +69,11 @@ const useTransferFailureStatus = () => {
   const setStatus = useSetStatus();
   const reportUpdateFailure = React.useCallback(
     (outcome: Exclude<TransferUpdateOutcome, { _tag: "Done" }>) =>
-      setStatus(`${t("errorPrefix")}: ${outcome.detail}`),
+      setStatus(t(outcome.error.key)),
     [setStatus, t],
   );
   const notReady = React.useCallback(
-    () => setStatus(`${t("errorPrefix")}: Cashu storage is not ready`),
+    () => setStatus(t("walletNotReady")),
     [setStatus, t],
   );
   return { notReady, reportUpdateFailure };
@@ -187,7 +187,7 @@ export const useWalletTokens = (navigation: WalletTokensNavigation) => {
   const deleteCashuToken = React.useCallback(
     async (id: CashuOperationId) => {
       if (commands === null) {
-        pushToast(t("errorPrefix"));
+        pushToast(t("walletNotReady"));
         return;
       }
       const outcome = await commands.forget(id);
@@ -206,7 +206,7 @@ export const useWalletTokens = (navigation: WalletTokensNavigation) => {
       id: CashuOperationId,
     ): Promise<"ok" | "invalid" | "transient" | "skipped"> => {
       if (commands === null) {
-        pushToast(t("errorPrefix"));
+        pushToast(t("walletNotReady"));
         return "skipped";
       }
       const outcome = await commands.checkToken(id, {
@@ -232,7 +232,7 @@ export const useWalletTokens = (navigation: WalletTokensNavigation) => {
           pushToast(t("cashuCheckFailed"));
           return "transient";
         case "Unknown":
-          pushToast(t("errorPrefix"));
+          pushToast(t("cashuTokenChanged"));
           return "skipped";
         case "Busy":
           return "skipped";
@@ -289,7 +289,7 @@ export const useWalletTokens = (navigation: WalletTokensNavigation) => {
       try {
         const outcome = await commands.reclaimTransfer(id);
         if (outcome._tag === "Failed") {
-          pushToast(`${t("errorPrefix")}: ${outcome.detail}`);
+          pushToast(t(outcome.error.key));
           return;
         }
         const { report } = outcome;
@@ -352,9 +352,7 @@ export const useWalletTokens = (navigation: WalletTokensNavigation) => {
           return;
         case "Failed":
           setStatus(
-            outcome.insufficient
-              ? t("payInsufficient")
-              : `${t("payFailed")}: ${outcome.detail}`,
+            t(outcome.insufficient ? "payInsufficient" : outcome.error.key),
           );
           return;
         case "Busy":
@@ -569,7 +567,7 @@ export const useTokenRecovery = ({
             );
             return;
           case "Failed":
-            pushToast(`${t("restoreFailed")}: ${outcome.detail}`);
+            pushToast(t(outcome.error.key));
             return;
         }
       } finally {
@@ -649,7 +647,7 @@ export const useTokenContactSend = (openChat: (contactId: string) => void) => {
     async (contact: ContactIdentityRowLike, tokenId: CashuOperationId) => {
       setPendingCashuTokenContactPickId(null);
       if (commands === null) {
-        setStatus(`${t("errorPrefix")}: Cashu storage is not ready`);
+        setStatus(t("walletNotReady"));
         return;
       }
       const transfer =
@@ -689,7 +687,7 @@ export const useTokenContactSend = (openChat: (contactId: string) => void) => {
           setStatus(t("chatMissingContactNpub"));
           return;
         case "Failed":
-          setStatus(`${t("errorPrefix")}: ${outcome.detail}`);
+          setStatus(t(outcome.error.key));
           return;
       }
     },

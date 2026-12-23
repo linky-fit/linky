@@ -255,7 +255,7 @@ export const useCashuPaymentRequests = ({
     ) => {
       if (commands !== null)
         return commands.quotePaymentRequest(request, amountSat, sourceMint);
-      setStatus(`${t("errorPrefix")}: Cashu storage is not ready`);
+      setStatus(t("walletNotReady"));
       return null;
     },
     [commands, setStatus, t],
@@ -272,7 +272,7 @@ export const useCashuPaymentRequests = ({
           setStatus(t("paymentRequestLockUnsupported"));
           return;
         case "Failed":
-          setStatus(`${t("payFailed")}: ${outcome.detail}`);
+          setStatus(t(outcome.error.key));
           return;
       }
     },
@@ -289,7 +289,7 @@ export const useCashuPaymentRequests = ({
       request,
     }: ReviewedCashuPaymentRequest) => {
       if (commands === null) {
-        setStatus(`${t("errorPrefix")}: Cashu storage is not ready`);
+        setStatus(t("walletNotReady"));
         return;
       }
       // Another operation can have started while the request was priced.
@@ -369,9 +369,7 @@ export const useCashuPaymentRequests = ({
                   ),
                   formatMintHost(outcome.movedTo),
                 )
-              : outcome.insufficient
-                ? t("payInsufficient")
-                : `${t("payFailed")}: ${outcome.detail}`,
+              : t(outcome.insufficient ? "payInsufficient" : outcome.error.key),
           );
           return;
         case "NetworkError":

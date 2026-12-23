@@ -100,7 +100,7 @@ export const useContactPayments = ({
   const sendTokenMessage = React.useCallback(
     async (args: ContactPayment): Promise<TokenMessageSent> => {
       if (commands === null) {
-        setStatus(`${t("errorPrefix")}: Cashu storage is not ready`);
+        setStatus(t("walletNotReady"));
         return null;
       }
       const { amountSat, contact } = args;
@@ -171,9 +171,7 @@ export const useContactPayments = ({
           return null;
         case "Failed":
           setStatus(
-            outcome.insufficient
-              ? t("payInsufficient")
-              : `${t("payFailed")}: ${outcome.detail}`,
+            t(outcome.insufficient ? "payInsufficient" : outcome.error.key),
           );
           return null;
         case "Busy":

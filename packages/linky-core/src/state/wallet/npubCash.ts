@@ -41,8 +41,8 @@ import {
   type UpstreamPaidQuotesListing,
 } from "../../utils/npubCashUpstreamQuotes";
 import { nowSeconds } from "../../utils/time";
-import { getUnknownErrorMessage } from "../../utils/unknown";
-import { describeTaggedCashuError } from "../../lib/cashuStoredError";
+import type { LocalizedError } from "../../utils/localizedError";
+import { walletError } from "../../lib/walletError";
 import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
 import type {
   LoggedPaymentEventParams,
@@ -75,7 +75,7 @@ export interface NpubCashReceived {
 /** What one claim reports while it runs; the adapter turns it into UI. */
 export interface NpubCashClaimEvents {
   readonly onReceived: (payment: NpubCashReceived) => void;
-  readonly onReceiveFailed: (detail: string) => void;
+  readonly onReceiveFailed: (error: LocalizedError) => void;
   /** A token storage refused and the wallet could not receive yet; offered once per token. */
   readonly onUnsaved: (token: string) => void;
 }
@@ -424,7 +424,7 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
             error._tag === "ReceiveDeferred"
           )
             return true;
-          events.onReceiveFailed(describeTaggedCashuError(error) ?? error._tag);
+          events.onReceiveFailed(walletError(error, "cashuReceiveFailed"));
           return true;
         }
         const receipt = outcome.success;
@@ -454,7 +454,7 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
         events.onReceived(payment);
         return true;
       } catch (error) {
-        events.onReceiveFailed(getUnknownErrorMessage(error, "Accept failed"));
+        events.onReceiveFailed(walletError(error, "cashuReceiveFailed"));
         return false;
       }
     });

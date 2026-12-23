@@ -96,7 +96,7 @@ const watchReceiveStatuses = (page: Page) =>
     new MutationObserver(() => {
       for (const line of (document.body?.innerText ?? "").split("\n")) {
         if (
-          /Accepting token|Failed to accept token|already have this Cashu token|mint is unreachable/.test(
+          /Accepting token|couldn't receive this token|already have this Cashu token|mint is unreachable/.test(
             line,
           )
         ) {

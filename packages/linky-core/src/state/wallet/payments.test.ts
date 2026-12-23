@@ -568,13 +568,26 @@ describe("payLightningAddress", () => {
         amountSat: 40,
         contact: null,
       }),
-    ).toEqual({
-      _tag: "Failed",
-      detail: "Mint rejected the token: melt disabled",
-    });
+    ).toMatchObject({ _tag: "Failed", error: { key: "payNotCompleted" } });
     expect(linkshu.meltCashuInvoice).toHaveBeenCalledTimes(1);
     expect(logPaymentEvent).not.toHaveBeenCalled();
   });
+});
+
+it("says the recipient gave no invoice when their service refuses the amount", async () => {
+  fetchLnurlInvoiceForTarget.mockRejectedValue(
+    new Error("Amount out of LNURL range"),
+  );
+  const { commands, linkshu } = setup();
+
+  expect(
+    await commands.payLightningAddress({
+      lnAddress: "alice@example.com",
+      amountSat: 40,
+      contact: null,
+    }),
+  ).toMatchObject({ _tag: "Failed", error: { key: "payRecipientNoInvoice" } });
+  expect(linkshu.meltCashuInvoice).not.toHaveBeenCalled();
 });
 
 describe("payContact", () => {
@@ -1080,7 +1093,7 @@ describe("payment requests", () => {
         }),
       ).toEqual({
         _tag: "Failed",
-        detail: "Insufficient funds (need 600, have 10)",
+        error: expect.objectContaining({ key: "mintBalanceTooLow" }),
         insufficient: true,
         movedTo: TARGET,
       });
@@ -1136,7 +1149,7 @@ describe("payment requests", () => {
         }),
       ).toEqual({
         _tag: "Failed",
-        detail: "Payment request POST 500",
+        error: expect.objectContaining({ key: "payNotDelivered" }),
         insufficient: false,
         movedTo: null,
       });
@@ -1264,6 +1277,7 @@ describe("a mint that covers the amount but not its fee", () => {
   const chargingFees = (
     balances: Record<string, number>,
     overrides: Parameters<typeof setup>[0] = {},
+    fee = FEE,
   ) => {
     fetchLnurlInvoiceForTarget.mockImplementation(async (_target, amount) => ({
       lightningAddress: "alice@example.com",
@@ -1272,7 +1286,7 @@ describe("a mint that covers the amount but not its fee", () => {
     }));
     const shortfallAt = (mint: string, amount: number) => {
       const held = balances[mint] ?? 0;
-      return held < amount + FEE ? insufficientFunds(amount + FEE, held) : null;
+      return held < amount + fee ? insufficientFunds(amount + fee, held) : null;
     };
     return setup({
       balances,
@@ -1319,6 +1333,15 @@ describe("a mint that covers the amount but not its fee", () => {
     expect(fetchLnurlInvoiceForTarget).toHaveBeenCalledOnce();
   });
 
+  it("sizes the next attempt by the shortage when the fee outgrows the fixed steps down", async () => {
+    const wallet = chargingFees({ [DEFAULT]: 100 }, {}, 30);
+
+    expect(await payAddress(wallet, 100, true)).toMatchObject({
+      _tag: "Paid",
+      receipt: { paidAmount: 70 },
+    });
+  });
+
   it("asks no second mint when the first covers the fee", async () => {
     const wallet = chargingFees({ [DEFAULT]: 200, [OTHER]: 103 });
 
@@ -1329,9 +1352,9 @@ describe("a mint that covers the amount but not its fee", () => {
   it("fails instead of sending less than asked when no mint covers the fee", async () => {
     const wallet = chargingFees({ [DEFAULT]: 102, [OTHER]: 100 });
 
-    expect(await payAddress(wallet, 100)).toEqual({
+    expect(await payAddress(wallet, 100)).toMatchObject({
       _tag: "Failed",
-      detail: "Insufficient funds (need 103, have 100)",
+      error: { key: "mintBalanceTooLow" },
     });
     expect(meltsOf(wallet)).toEqual([
       [OTHER, "lnbc-mock-100"],
@@ -1453,10 +1476,7 @@ describe("a mint that covers the amount but not its fee", () => {
       await wallet.commands.payLightningInvoice("lnbc-mock-100", {
         sourceMint: OTHER,
       }),
-    ).toEqual({
-      _tag: "Failed",
-      detail: "Insufficient funds (need 103, have 100)",
-    });
+    ).toMatchObject({ _tag: "Failed", error: { key: "mintBalanceTooLow" } });
     expect(meltsOf(wallet).map(([mint]) => mint)).toEqual([OTHER]);
   });
 

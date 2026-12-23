@@ -119,7 +119,7 @@ export function useReceiptSwap() {
       const commands = Option.getOrNull(
         AsyncResult.value(registry.get(moveFundsCommandsAtom)),
       );
-      if (!commands) return t("mintMoveUnavailable");
+      if (!commands) return t("walletNotReady");
       const result = await commands
         .swapReceipt(receipt, target, async () => {
           const current = await Effect.runPromise(
@@ -174,7 +174,7 @@ export function useReceiptSwap() {
         case "Failed":
           return t("mintSwapFailed");
         default:
-          return t("mintMoveUnavailable");
+          return t("walletNotReady");
       }
     },
     [proofs, registry, settings, setStatus, t],

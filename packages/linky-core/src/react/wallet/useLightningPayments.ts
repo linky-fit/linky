@@ -8,7 +8,7 @@ import {
 import { useAtom } from "@linky-fit/linkstr-react";
 import React from "react";
 import type { Translate } from "../../i18n/index";
-import { getUnknownErrorMessage } from "../../utils/unknown";
+import { walletError } from "../../lib/walletError";
 import type {
   LightningInvoiceQuote,
   PayInvoiceOptions,
@@ -61,8 +61,6 @@ export interface UseLightningPaymentsParams {
   showPaymentSending: (details: PaidOverlayDetails) => number;
   t: Translate;
 }
-
-const NOT_READY = "Cashu storage is not ready";
 
 /** The quote the confirm dialog showed for `invoice`, if it showed one. */
 const confirmedQuote = (
@@ -124,12 +122,10 @@ export const useLightningPayments = ({
     setInvoiceQuote({ invoice, sourceMint, outcome: "pending" });
     void commands
       .quoteLightningInvoice(invoice, undefined, sourceMint)
-      .catch(
-        (error: unknown): QuoteLightningInvoiceOutcome => ({
-          _tag: "Failed",
-          detail: getUnknownErrorMessage(error, "quote failed"),
-        }),
-      )
+      .catch((error: unknown): QuoteLightningInvoiceOutcome => ({
+        _tag: "Failed",
+        error: walletError(error, "payPricingFailed"),
+      }))
       .then((outcome) => {
         if (current) setInvoiceQuote({ invoice, sourceMint, outcome });
       });
@@ -149,7 +145,7 @@ export const useLightningPayments = ({
       options?: PayInvoiceOptions,
     ): Promise<PayInvoiceOutcome["_tag"]> => {
       if (commands === null) {
-        setStatus(`${t("errorPrefix")}: ${NOT_READY}`);
+        setStatus(t("walletNotReady"));
         return "Invalid";
       }
       const preview = getLightningInvoicePreview(invoice);
@@ -185,7 +181,7 @@ export const useLightningPayments = ({
           reportShortfall(outcome);
           return outcome._tag;
         case "Failed":
-          setStatus(`${t("payFailed")}: ${outcome.detail}`);
+          setStatus(t(outcome.error.key));
           return outcome._tag;
         case "NetworkError":
           setStatus(t("payNetworkError"));
@@ -235,7 +231,7 @@ export const useLightningPayments = ({
       sendsAll = false,
     ): Promise<void> => {
       if (commands === null) {
-        setStatus(`${t("errorPrefix")}: ${NOT_READY}`);
+        setStatus(t("walletNotReady"));
         return;
       }
       if (refuseWhileBusy()) return;
@@ -307,7 +303,7 @@ export const useLightningPayments = ({
           setStatus(`${t("errorPrefix")}: ${t("payInvalidAmount")}`);
           return;
         case "Failed":
-          setStatus(`${t("payFailed")}: ${outcome.detail}`);
+          setStatus(t(outcome.error.key));
           return;
         case "NetworkError":
           setStatus(t("payNetworkError"));
