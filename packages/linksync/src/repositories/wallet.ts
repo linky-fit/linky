@@ -587,11 +587,13 @@ export const makeWalletRepository = (store: LinkyStore): WalletRepository => {
         const copies = yield* store.copiesOfIds("cashu", "cashuOperation", [
           operationId,
         ]);
-        // `loadAll` prefers a copy with the marker, so the labelled one needs it too.
+        // `loadAll` prefers a copy with the marker, so the labelled one takes over its outcome.
         const marked = copies.find(received);
         yield* operationTable.update(operationId, {
           label: toTextColumn(label),
-          ...(marked ? { receivedAtSec: marked.receivedAtSec } : {}),
+          ...(marked
+            ? { receivedAtSec: marked.receivedAtSec, feePaid: marked.feePaid }
+            : {}),
         });
       }),
     awaitReceived,

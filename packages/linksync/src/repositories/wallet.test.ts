@@ -338,17 +338,17 @@ describe("wallet repository", () => {
             kind: "update",
             table: "cashuOperation",
             owner: store.shardOwner("cashu", 0),
-            row: { id, receivedAtSec: success.receivedAt },
+            row: { id, receivedAtSec: success.receivedAt, feePaid: 1 },
           },
         ]),
       );
       expect(runNow(operations.loadAll)).toMatchObject([
-        { id, status: "done", error: null },
+        { id, status: "done", error: null, feePaid: 1 },
       ]);
 
       runNow(repository.labelOperation(id, "Rent"));
       expect(runNow(operations.loadAll)).toMatchObject([
-        { id, status: "done", label: "Rent" },
+        { id, status: "done", label: "Rent", feePaid: 1 },
       ]);
     });
   });
