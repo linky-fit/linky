@@ -99,8 +99,15 @@ function PaymentConfirmDialog({
   readonly testID: string;
   readonly unknownAmountLabel: string;
 }) {
+  const { t } = useTranslation();
   const confirm = useSingleFlight(onConfirm);
   const working = busy || confirm.busy;
+  const walletOpRunning = useAtomValue(walletOpRunningAtom);
+  const notice = disabled
+    ? disabledReason
+    : walletOpRunning && busy && !confirm.busy
+      ? t("walletBusy")
+      : undefined;
   return (
     <Dialog
       open
@@ -115,7 +122,7 @@ function PaymentConfirmDialog({
           <Button
             loading={working}
             disabled={disabled || working}
-            tooltip={disabledReason}
+            tooltip={notice}
             testID="payment-confirm"
             onPress={() => void confirm.run()}
           >
@@ -137,8 +144,8 @@ function PaymentConfirmDialog({
         )}
         {description ? <Caption>{description}</Caption> : null}
         {meta}
-        {disabled && disabledReason ? (
-          <Notice tone="accent" icon="CircleAlert" title={disabledReason} />
+        {notice ? (
+          <Notice tone="accent" icon="CircleAlert" title={notice} />
         ) : null}
       </Stack>
     </Dialog>

@@ -15,6 +15,7 @@ import type {
   PayInvoiceOutcome,
   PaymentsCommands,
 } from "@linky-fit/linky-core/state/wallet/payments";
+import { lnInvoicePayTargetAtom } from "@linky-fit/linky-core/state/wallet/contactPay";
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import {
@@ -29,6 +30,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { byTestId } from "../../test/dom";
 import { render, settle } from "../../test/render";
 import { fakeWalletCommands } from "../../test/walletCommands";
+import { LnInvoicePayScreen } from "./LnInvoicePayScreen";
 import { WalletOverlays } from "./WalletOverlays";
 
 const payments = vi.hoisted(() => ({
@@ -90,6 +92,7 @@ vi.mock("@linky-fit/linky-core/react/wallet/useMintInfo", () => ({
   useTouchMintInfo: () => vi.fn(),
 }));
 
+const BUSY = "Your wallet is finishing something else. Try again in a moment.";
 const MINT = MintUrl.make("https://mint.example");
 const invoice = makeLightningInvoice();
 const contact: ContactWithChatState = {
@@ -306,6 +309,95 @@ describe("a payment started while a token is being received", () => {
   });
 });
 
+/** Holds the wallet queue as a receive does until `release`. */
+const holdWallet = async (
+  registry: Awaited<ReturnType<typeof setup>>["registry"],
+) => {
+  let release = () => {};
+  await act(async () => {
+    void registry
+      .get(walletOpsAtom)
+      .runQueuedTask(() => new Promise<void>((resolve) => (release = resolve)));
+  });
+  return () => act(async () => release());
+};
+
+it("refuses another payment request while one is paid, and ignores a second tap on that one", async () => {
+  const { latest, statuses } = await setup();
+  let fail = () => {};
+  payments.payPaymentRequest.mockReturnValue(
+    new Promise((resolve) => {
+      fail = () => resolve({ _tag: "NetworkError" });
+    }),
+  );
+  const pay = (encodedRequest: string) =>
+    latest().requests.payCashuPaymentRequest({ ...request, encodedRequest });
+  let first = Promise.resolve();
+  await act(async () => {
+    first = pay("creqA");
+  });
+  await act(() => pay("creqA"));
+  expect(statuses).toEqual([]);
+  await act(() => pay("creqB"));
+  expect(statuses).toEqual(["walletBusy"]);
+  await act(async () => {
+    fail();
+    await first;
+  });
+  expect(payments.payPaymentRequest).toHaveBeenCalledOnce();
+});
+
+it("leaves the banner of a payment that started while a request was priced", async () => {
+  const { dismissPaymentSending, latest, registry, showPaymentSending, statuses } =
+    await setup();
+  let price = () => {};
+  payments.quotePaymentRequest.mockReturnValue(
+    new Promise((resolve) => {
+      price = () =>
+        resolve({ _tag: "Direct", amount: 10, fee: 0, mint: MINT, methodFee: 0 });
+    }),
+  );
+  let paying = Promise.resolve();
+  await act(async () => {
+    paying = latest().requests.payCashuPaymentRequest(request);
+  });
+  const release = await holdWallet(registry);
+  await act(async () => {
+    price();
+    await paying;
+  });
+  expect(statuses).toEqual(["walletBusy"]);
+  expect(showPaymentSending).not.toHaveBeenCalled();
+  expect(dismissPaymentSending).not.toHaveBeenCalled();
+  expect(payments.payPaymentRequest).not.toHaveBeenCalled();
+  await release();
+});
+
+it("explains on the pay screens why Send waits for the wallet", async () => {
+  const { registry } = await setup();
+  await act(async () =>
+    registry.set(
+      pendingLightningInvoiceAtom,
+      getLightningInvoicePreview(invoice),
+    ),
+  );
+  registry.set(lnInvoicePayTargetAtom, makeLightningInvoice(""));
+  const screen = await render(<LnInvoicePayScreen />, registry);
+  const dialog = () =>
+    byTestId(document.body, "lightning-invoice-confirm")?.textContent;
+  expect(dialog()).not.toContain(BUSY);
+  expect(screen.textContent).not.toContain(BUSY);
+
+  const release = await holdWallet(registry);
+  expect(dialog()).toContain(BUSY);
+  expect(screen.textContent).toContain(BUSY);
+
+  await release();
+  await settle();
+  expect(dialog()).not.toContain(BUSY);
+  expect(screen.textContent).not.toContain(BUSY);
+});
+
 it("tells the user when another operation started first", async () => {
   const { dismissPaymentSending, latest, statuses } = await setup();
   payments.payLightningInvoice.mockResolvedValue({ _tag: "Busy" });
@@ -320,9 +412,7 @@ it.each<[string, (hooks: Hooks) => Promise<unknown>]>([
 ])("tells the user when %s has to wait", async (_name, start) => {
   const { latest, statuses } = await setup();
   await act(() => start(latest()));
-  expect(statuses).toEqual([
-    "Your wallet is finishing something else. Try again in a moment.",
-  ]);
+  expect(statuses).toEqual([BUSY]);
 });
 
 it("pays once and stays quiet on a double tap", async () => {
@@ -356,6 +446,7 @@ it("pays once and stays quiet on a double tap", async () => {
   await tap();
   expect(payments.payLightningInvoice).toHaveBeenCalledOnce();
   expect(statuses).toEqual([]);
+  expect(document.body.textContent).not.toContain(BUSY);
   await act(async () => failMelt());
   await settle();
   expect(statuses).toEqual(["payNetworkError"]);
