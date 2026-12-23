@@ -1,5 +1,7 @@
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
+import { reportAppLog } from "../../inspector/appLog";
+import { walletError } from "../../lib/walletError";
 import { isFeatureEnabled } from "../../platform/features";
 import { platformAtom } from "../../state/platform";
 import { currentNsecAtom } from "../../state/session/session";
@@ -14,7 +16,6 @@ import {
   type OwnLightningClaimAvailableResult,
 } from "../../utils/npubCashUsernameClaim";
 import { nowSeconds } from "../../utils/time";
-import { getUnknownErrorMessage } from "../../utils/unknown";
 import type { I18nKey } from "../../i18n/index";
 import { useDisplayAmounts } from "../displayAmounts";
 import { useLatest } from "../useLatest";
@@ -32,7 +33,7 @@ const REFUSAL_MESSAGES = {
   alreadySet: "claimOwnLightningAddressAlreadySet",
   invoice: "claimOwnLightningAddressInvoiceInvalid",
   balance: "payInsufficient",
-  storage: "payFailed",
+  storage: "claimOwnLightningAddressNotSaved",
 } as const satisfies Record<string, I18nKey>;
 const OWN_ADDRESS_SUFFIX = `@${OWN_LIGHTNING_ADDRESS_DOMAIN}`;
 
@@ -155,7 +156,12 @@ export const useOwnLightningAddressPurchase = ({
               setError(t("claimOwnLightningAddressAlreadySet"));
               return;
             case "error":
-              setError(result.message);
+              setError(t("claimOwnLightningAddressCheckFailed"));
+              reportAppLog({
+                tag: "profile.ownAddressCheckFailed",
+                summary: "npub.cash did not say whether an address is for sale",
+                payload: { failure: result.failure },
+              });
               return;
             case "invalid":
               return;
@@ -254,7 +260,7 @@ export const useOwnLightningAddressPurchase = ({
     try {
       await runPurchase(preview);
     } catch (failure) {
-      setError(getUnknownErrorMessage(failure, t("payFailed")));
+      setError(t(walletError(failure, "payNotCompleted").key));
     } finally {
       purchasingRef.current = false;
       setConfirming(false);

@@ -113,7 +113,7 @@ export const de = {
   recurringInsufficientFundsHint: "geringes Guthaben",
   recurringSentBody: "{amount} {unit} an {name} gesendet.",
   recurringFailedBody:
-    "Senden von {amount} {unit} an {name} ist fehlgeschlagen. Es wird erneut versucht.",
+    "Linky konnte nicht bestätigen, dass {amount} {unit} an {name} gesendet wurden. Linky versucht es eventuell erneut, zahle also vorerst nicht separat.",
   recurringWaitingForFundsBody:
     "Das Guthaben bei {mint} reicht nicht, um {amount} {unit} an {name} zu senden. Lade {mint} vor der nächsten Fälligkeit auf, sonst wird diese Zahlung übersprungen.",
   recurringSkippedNoFundsBody:
@@ -129,7 +129,7 @@ export const de = {
   recurringRecipientUnavailable:
     "Die wiederkehrende Zahlung kann nicht gesendet werden: Der Kontakt hat weder npub noch Lightning-Adresse.",
   recurringRunFailedToast:
-    "Die wiederkehrende Zahlung ist fehlgeschlagen. Es wird erneut versucht.",
+    "Linky konnte eine wiederkehrende Zahlung nicht bestätigen. Linky versucht es eventuell erneut, zahle also vorerst nicht separat.",
   recurringNeedsAttention:
     "Ein Teil des bei {mint} für eine wiederkehrende Zahlung zurückgelegten Guthabens wurde anderweitig ausgegeben. Lösche die wiederkehrende Zahlung, um den Rest deinem Guthaben zurückzugeben.",
   recurringNeedsAttentionCashu:
@@ -383,7 +383,7 @@ export const de = {
     "Vielen Dank für deine Unterstützung. Deine Freunde auf Linky finden dich unter diesem Namen, und du kannst darauf Bitcoin aus jeder Lightning-Wallet empfangen.",
   claimOwnLightningAddressCongratsAction: "Fertig",
   claimOwnLightningAddressInvoiceInvalid:
-    "Ungültige oder abgelaufene Zahlungsrechnung",
+    "Dieses Preisangebot gilt nicht mehr, und es wurde nichts bezahlt. Gib den Namen erneut ein, um ein neues zu erhalten.",
   claimOwnLightningAddressPurchase: "Kaufen",
   claimOwnLightningAddressPurchaseFor: "Für {amount} kaufen",
   claimOwnLightningAddressUnavailable:
@@ -392,7 +392,11 @@ export const de = {
   claimOwnLightningAddressAlreadySet:
     "Für dieses Konto ist bereits eine eigene Lightning-Adresse festgelegt.",
   claimOwnLightningAddressCheckFailed:
-    "Verfügbarkeit konnte nicht geprüft werden.",
+    "Linky konnte diese Adresse nicht prüfen, und es wurde nichts bezahlt. Prüfe deine Verbindung und gib den Namen erneut ein.",
+  claimOwnLightningAddressRefused:
+    "Der Adressdienst hat die Anfrage abgelehnt.",
+  claimOwnLightningAddressNotSaved:
+    "Linky konnte den Kauf nicht auf diesem Gerät speichern, daher gab es keine neue Zahlung. Gib Speicherplatz frei und versuche es erneut.",
   claimOwnLightningAddressUnpaid: "Die Zahlung ist noch nicht eingegangen.",
   claimOwnLightningAddressProfilePending:
     "Die Adresse gehört dir. Dein Profil zeigt sie, sobald es gespeichert werden kann.",
@@ -1620,9 +1624,13 @@ export const de = {
     "Nutze stattdessen den Button „Mit Linky anmelden“ auf {site}. Einen solchen Anmeldecode kann jede Seite anzeigen, deshalb genehmigt Linky ihn für {site} nicht.",
   lnurlWithdrawPreparing: "Auszahlung wird vorbereitet…",
   lnurlWithdrawPending: "Die Auszahlung wartet auf den Eingang in der Wallet.",
-  lnurlWithdrawFailed: "LNURLw-Auszahlung fehlgeschlagen",
+  lnurlWithdrawFailed:
+    "Linky konnte die Auszahlung nicht bestätigen. Prüfe gleich dein Guthaben. Kommt nichts an, versuche es erneut oder bitte um einen neuen Auszahlungscode.",
   lnurlWithdrawVariableAmount: "Linky empfängt den maximal verfügbaren Betrag.",
-  lnurlLookupTimeout: "Der Server hat nicht rechtzeitig geantwortet.",
+  lnurlLookupTimeout:
+    "Der Server hat nicht rechtzeitig geantwortet. Versuche es gleich noch einmal.",
+  lnurlLookupFailed:
+    "Linky konnte diesen Code oder diese Adresse nicht laden. Prüfe deine Verbindung und versuche es erneut oder bitte um einen neuen Code.",
   lnurlPayLoading: "Zahlungsdetails werden geladen…",
   lnurlPayLoadFailed: "Zahlungsdetails konnten nicht geladen werden",
   lnurlPayAmountTooLow: "Der Betrag liegt unter dem Minimum von {min} sat.",
@@ -1902,7 +1910,11 @@ export const de = {
   onchainTransferUpdateRequired:
     "Aktualisiere Linky auf Version {version} oder neuer, um On-Chain-Transaktionen zu nutzen.",
   onchainTransferRequestFailed:
-    "Die Transaktion konnte nicht gestartet werden.",
+    "Die Transaktion konnte nicht gestartet werden, und es wurde nichts gesendet. Versuche es erneut oder kontaktiere den Support.",
+  onchainSendPaidNotSaved:
+    "Deine Zahlung wurde gesendet, aber Linky konnte das nicht auf diesem Gerät speichern. Zahle nicht noch einmal. Kontaktiere den Support, wenn es mit dieser Transaktion nicht weitergeht.",
+  onchainTransferCancelUnconfirmed:
+    "Linky konnte den Abbruch nicht bestätigen. Prüfe diese Transaktion gleich noch einmal. Ist sie nicht abgebrochen, versuche es erneut oder kontaktiere den Support.",
   onchainTransferNotFound: "Transaktion nicht gefunden",
   onchainTransferPhaseWaitingForDetails: "Warte auf Details",
   onchainTransferPhaseReadyToSend: "Bereit zum Senden",
@@ -1926,8 +1938,11 @@ export const de = {
     "Deine Einzahlung ist bestätigt. {amount} kommt innerhalb von 24 Stunden in deinem Guthaben an.",
   onchainSendCompletedHint: "{amount} wurde an deine On-Chain-Wallet gesendet.",
   onchainReceiveCompletedHint: "{amount} ist in deinem Guthaben.",
+  onchainSendDeniedHint:
+    "Diese Transaktion war nicht möglich. Sende keine weitere Zahlung. Kontaktiere den Support, der prüfen kann, ob deine schon rausgegangen ist.",
   onchainTransferDeniedHint:
-    "Diese Transaktion war nicht möglich. Es wurde nichts berechnet.",
+    "Diese Transaktion war nicht möglich. Es wurde nichts berechnet. Fordere sie erneut an oder kontaktiere den Support.",
+  onchainTransferSupportNote: "Hinweis vom Support: {reason}",
   onchainTransferCancelledHint: "Diese Transaktion wurde abgebrochen.",
   onchainTransferRefundedHint: "Dein Geld wurde zurückgesendet.",
   onchainReceiveDepositQr: "QR-Code der Bitcoin-Zahlung",

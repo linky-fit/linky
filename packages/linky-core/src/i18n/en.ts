@@ -110,7 +110,7 @@ export const en = {
   recurringInsufficientFundsHint: "low balance",
   recurringSentBody: "Sent {amount} {unit} to {name}.",
   recurringFailedBody:
-    "Sending {amount} {unit} to {name} failed. It will be retried.",
+    "Linky couldn't confirm that {amount} {unit} went to {name}. It may try again, so don't pay it separately yet.",
   recurringWaitingForFundsBody:
     "Not enough funds at {mint} to send {amount} {unit} to {name}. Top up {mint} before the next payment is due, or this one is skipped.",
   recurringSkippedNoFundsBody:
@@ -125,7 +125,8 @@ export const en = {
     "No exchange rate to convert the recurring payment to sats. It will be retried.",
   recurringRecipientUnavailable:
     "The recurring payment cannot be sent: the contact has no npub or Lightning address.",
-  recurringRunFailedToast: "The recurring payment failed. It will be retried.",
+  recurringRunFailedToast:
+    "Linky couldn't confirm a recurring payment. It may try again, so don't pay it separately yet.",
   recurringNeedsAttention:
     "Part of the funds set aside at {mint} for a recurring payment were spent elsewhere. Delete the recurring payment to return the rest to your balance.",
   recurringNeedsAttentionCashu:
@@ -372,7 +373,8 @@ export const en = {
   claimOwnLightningAddressCongratsBody:
     "Thank you for your support. Your friends on Linky can find you by this name, and you can receive bitcoin on it from any Lightning wallet.",
   claimOwnLightningAddressCongratsAction: "Done",
-  claimOwnLightningAddressInvoiceInvalid: "Invalid or expired payment invoice",
+  claimOwnLightningAddressInvoiceInvalid:
+    "This price offer is no longer valid, and nothing was paid. Enter the name again to get a new one.",
   claimOwnLightningAddressPurchase: "Purchase",
   claimOwnLightningAddressPurchaseFor: "Purchase for {amount}",
   claimOwnLightningAddressUnavailable:
@@ -380,7 +382,11 @@ export const en = {
   claimOwnLightningAddressTaken: "This address is already taken.",
   claimOwnLightningAddressAlreadySet:
     "A custom lightning address is already set for this account.",
-  claimOwnLightningAddressCheckFailed: "Couldn't check availability.",
+  claimOwnLightningAddressCheckFailed:
+    "Linky couldn't check this address, and nothing was paid. Check your connection, then enter the name again.",
+  claimOwnLightningAddressRefused: "The address service refused the claim.",
+  claimOwnLightningAddressNotSaved:
+    "Linky couldn't save the purchase on this device, so no new payment was made. Free up some storage and try again.",
   claimOwnLightningAddressUnpaid: "Payment has not settled yet.",
   claimOwnLightningAddressProfilePending:
     "The address is yours. Your profile will show it as soon as it can be saved.",
@@ -1585,10 +1591,14 @@ export const en = {
     "Use the Log in with Linky button on {site} instead. Any page can show a login code like this one, so Linky won't approve it for {site}.",
   lnurlWithdrawPreparing: "Preparing withdrawal…",
   lnurlWithdrawPending: "Withdrawal is waiting to settle into the wallet.",
-  lnurlWithdrawFailed: "LNURLw withdrawal failed",
+  lnurlWithdrawFailed:
+    "Linky couldn't confirm the withdrawal. Check your balance in a moment. If nothing arrives, try again or ask for a new withdrawal code.",
   lnurlWithdrawVariableAmount:
     "Linky will receive the maximum available amount.",
-  lnurlLookupTimeout: "The server didn't answer in time.",
+  lnurlLookupTimeout:
+    "The server didn't answer in time. Try again in a moment.",
+  lnurlLookupFailed:
+    "Linky couldn't load this code or address. Check your connection and try again, or ask for a new one.",
   lnurlPayLoading: "Loading payment details…",
   lnurlPayLoadFailed: "Couldn't load payment details",
   lnurlPayAmountTooLow: "Amount is below the {min} sat minimum.",
@@ -1865,7 +1875,12 @@ export const en = {
   onchainTransferPaused: "Not available right now. Please try again later.",
   onchainTransferUpdateRequired:
     "Update Linky to version {version} or newer to use on-chain transactions.",
-  onchainTransferRequestFailed: "The transaction couldn't be started.",
+  onchainTransferRequestFailed:
+    "The transaction couldn't be started, and nothing was sent. Try again, or contact support.",
+  onchainSendPaidNotSaved:
+    "Your payment was sent, but Linky couldn't save that on this device. Don't pay again. Contact support if this transaction doesn't move on.",
+  onchainTransferCancelUnconfirmed:
+    "Linky couldn't confirm the cancellation. Check this transaction in a moment. If it isn't cancelled, try again or contact support.",
   onchainTransferNotFound: "Transaction not found",
   onchainTransferPhaseWaitingForDetails: "Waiting for details",
   onchainTransferPhaseReadyToSend: "Ready to send",
@@ -1889,8 +1904,11 @@ export const en = {
     "Your deposit is confirmed. {amount} arrives in your balance within 24 hours.",
   onchainSendCompletedHint: "{amount} was sent to your on-chain wallet.",
   onchainReceiveCompletedHint: "{amount} is in your balance.",
+  onchainSendDeniedHint:
+    "This transaction couldn't be made. Don't send another payment. Contact support, who can check whether yours already went out.",
   onchainTransferDeniedHint:
-    "This transaction couldn't be made. Nothing was charged.",
+    "This transaction couldn't be made. Nothing was charged. Request it again, or contact support.",
+  onchainTransferSupportNote: "Note from support: {reason}",
   onchainTransferCancelledHint: "This transaction was cancelled.",
   onchainTransferRefundedHint: "Your money was sent back.",
   onchainReceiveDepositQr: "Bitcoin payment QR code",

@@ -111,7 +111,7 @@ export const cs = {
   recurringInsufficientFundsHint: "nízký zůstatek",
   recurringSentBody: "{amount} {unit} pro {name} odesláno.",
   recurringFailedBody:
-    "Odeslání {amount} {unit} pro {name} se nezdařilo. Zkusím to znovu.",
+    "Nepodařilo se potvrdit odeslání {amount} {unit} pro {name}. Linky to možná zkusí znovu, zatím to proto neplaťte zvlášť.",
   recurringWaitingForFundsBody:
     "Na odeslání {amount} {unit} pro {name} nemáte na {mint} dost prostředků. Doplňte {mint} do další splatnosti, jinak se tato platba přeskočí.",
   recurringSkippedNoFundsBody:
@@ -126,7 +126,8 @@ export const cs = {
     "Chybí kurz pro přepočet pravidelné platby na saty. Zkusím to znovu.",
   recurringRecipientUnavailable:
     "Pravidelnou platbu nelze odeslat: kontakt nemá npub ani Lightning adresu.",
-  recurringRunFailedToast: "Pravidelná platba se nezdařila. Zkusím to znovu.",
+  recurringRunFailedToast:
+    "Pravidelnou platbu se nepodařilo potvrdit. Linky to možná zkusí znovu, zatím ji proto neplaťte zvlášť.",
   recurringNeedsAttention:
     "Část prostředků vyhrazených na {mint} pro pravidelnou platbu byla utracena jinde. Smažte pravidelnou platbu a zbytek se vrátí do zůstatku.",
   recurringNeedsAttentionCashu:
@@ -375,7 +376,7 @@ export const cs = {
     "Moc díky za vaši podporu. Podle tohoto jména vás přátelé na Linky snadno najdou a můžete na něj přijímat bitcoin z kterékoliv lightning peněženky.",
   claimOwnLightningAddressCongratsAction: "Hotovo",
   claimOwnLightningAddressInvoiceInvalid:
-    "Neplatná nebo vypršená platební faktura",
+    "Tato cenová nabídka už neplatí a nic se nezaplatilo. Zadejte jméno znovu a dostanete novou.",
   claimOwnLightningAddressPurchase: "Koupit",
   claimOwnLightningAddressPurchaseFor: "Koupit za {amount}",
   claimOwnLightningAddressUnavailable:
@@ -383,7 +384,11 @@ export const cs = {
   claimOwnLightningAddressTaken: "Tato adresa je už zabraná.",
   claimOwnLightningAddressAlreadySet:
     "Vlastní lightning adresa už je pro tento účet nastavená.",
-  claimOwnLightningAddressCheckFailed: "Nepodařilo se ověřit dostupnost.",
+  claimOwnLightningAddressCheckFailed:
+    "Adresu se nepodařilo ověřit a nic se nezaplatilo. Zkontrolujte připojení a zadejte jméno znovu.",
+  claimOwnLightningAddressRefused: "Služba pro adresy žádost odmítla.",
+  claimOwnLightningAddressNotSaved:
+    "Nákup se nepodařilo uložit do tohoto zařízení, takže žádná nová platba neproběhla. Uvolněte místo v úložišti a zkuste to znovu.",
   claimOwnLightningAddressUnpaid: "Platba ještě nebyla potvrzena.",
   claimOwnLightningAddressProfilePending:
     "Adresa je vaše. Profil ji ukáže, jakmile ho půjde uložit.",
@@ -1600,9 +1605,12 @@ export const cs = {
     "Použij místo toho tlačítko pro přihlášení přes Linky přímo na {site}. Takový přihlašovací kód může ukázat jakákoli stránka, proto ho Linky pro {site} neschválí.",
   lnurlWithdrawPreparing: "Připravuji výběr…",
   lnurlWithdrawPending: "Výběr čeká na připsání do peněženky.",
-  lnurlWithdrawFailed: "Výběr přes LNURLw selhal",
+  lnurlWithdrawFailed:
+    "Výběr se nepodařilo potvrdit. Za chvíli zkontrolujte zůstatek. Pokud nic nepřijde, zkuste to znovu nebo si vyžádejte nový kód pro výběr.",
   lnurlWithdrawVariableAmount: "Linky vyzvedne maximální dostupnou částku.",
-  lnurlLookupTimeout: "Server neodpověděl včas.",
+  lnurlLookupTimeout: "Server neodpověděl včas. Zkuste to za chvíli znovu.",
+  lnurlLookupFailed:
+    "Tento kód nebo adresu se nepodařilo načíst. Zkontrolujte připojení a zkuste to znovu, nebo požádejte o nový.",
   lnurlPayLoading: "Načítám platební údaje…",
   lnurlPayLoadFailed: "Nepodařilo se načíst platební údaje",
   lnurlPayAmountTooLow: "Částka je pod minimum {min} sat.",
@@ -1879,7 +1887,12 @@ export const cs = {
   onchainTransferPaused: "Teď to nejde. Zkuste to prosím později.",
   onchainTransferUpdateRequired:
     "Pro on-chain transakce aktualizujte Linky na verzi {version} nebo novější.",
-  onchainTransferRequestFailed: "Transakci se nepodařilo zahájit.",
+  onchainTransferRequestFailed:
+    "Transakci se nepodařilo zahájit a nic se neodeslalo. Zkuste to znovu, nebo se obraťte na podporu.",
+  onchainSendPaidNotSaved:
+    "Platba byla odeslána, ale Linky to nedokázalo uložit do tohoto zařízení. Neplaťte znovu. Pokud se transakce neposune dál, obraťte se na podporu.",
+  onchainTransferCancelUnconfirmed:
+    "Zrušení se nepodařilo potvrdit. Za chvíli transakci zkontrolujte. Pokud není zrušená, zkuste to znovu nebo se obraťte na podporu.",
   onchainTransferNotFound: "Transakce nenalezena",
   onchainTransferPhaseWaitingForDetails: "Čeká na podrobnosti",
   onchainTransferPhaseReadyToSend: "Připraveno k odeslání",
@@ -1902,8 +1915,11 @@ export const cs = {
     "Vaše platba je potvrzená. {amount} vám připíšeme na zůstatek do 24 hodin.",
   onchainSendCompletedHint: "{amount} jsme poslali do vaší on-chain peněženky.",
   onchainReceiveCompletedHint: "{amount} máte na zůstatku.",
+  onchainSendDeniedHint:
+    "Tuto transakci nešlo provést. Neposílejte další platbu. Obraťte se na podporu, která ověří, jestli ta vaše už odešla.",
   onchainTransferDeniedHint:
-    "Tuto transakci nešlo provést. Nic jsme vám nestrhli.",
+    "Tuto transakci nešlo provést. Nic jsme vám nestrhli. Požádejte o ni znovu, nebo se obraťte na podporu.",
+  onchainTransferSupportNote: "Poznámka od podpory: {reason}",
   onchainTransferCancelledHint: "Tato transakce byla zrušena.",
   onchainTransferRefundedHint: "Peníze jsme vám vrátili.",
   onchainReceiveDepositQr: "QR kód bitcoinové platby",

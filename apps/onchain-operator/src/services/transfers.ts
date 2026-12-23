@@ -19,6 +19,7 @@ import type {
   OnchainTransfersRepository,
 } from "@linky-fit/linksync";
 import {
+  CANCELLED_BY_USER_REASON,
   DEFAULT_MIN_RECEIVE_AMOUNT,
   depositStatus,
   deriveDepositAddress,
@@ -421,7 +422,7 @@ export const createTransfers = ({
     const update =
       status === null || status === "accepted"
         ? nextUpdate(transfer, "cancelled", {
-            reason: "Cancelled by the user.",
+            reason: CANCELLED_BY_USER_REASON,
           })
         : null;
     if (update !== null) await publish(transfer, update);

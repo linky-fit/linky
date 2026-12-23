@@ -155,6 +155,31 @@ it("sells an address for its price without asking which mint pays", async () => 
   );
 });
 
+it("says what to do when the address check gets no usable answer", async () => {
+  installDistribution("web");
+  vi.useFakeTimers();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({}, { status: 500 })),
+  );
+  const registry = makeTestAppRegistry({
+    session: signedInSession({
+      nsec: encodeNsec(NostrSecretKey.make(createSecretKey(11))),
+    }),
+  });
+  registry.set(ownedLightningAddressesAtom, { addresses: [], loading: false });
+  const screen = await render(<ProfileEditScreen />, registry);
+  await typeInto(
+    byTestId<HTMLInputElement>(screen, "profile-edit-ln-address"),
+    "newname@linky.fit",
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1500);
+  });
+  expect(screen.textContent).toContain("then enter the name again");
+  expect(screen.textContent).not.toContain("HTTP 500");
+});
+
 it("saves on Enter only while the save button shows", async () => {
   installDistribution("web");
   publishStatus.mockResolvedValue(Exit.void);

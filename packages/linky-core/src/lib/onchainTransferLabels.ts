@@ -1,6 +1,7 @@
-import type {
-  OnchainTransferDirection,
-  OnchainTransferPhase,
+import {
+  CANCELLED_BY_USER_REASON,
+  type OnchainTransferDirection,
+  type OnchainTransferPhase,
 } from "@linky-fit/onchain-transfer";
 import type { Tone } from "../react/wallet/useTransactionHistory";
 import type { I18nKey, Translate } from "../i18n/index";
@@ -106,7 +107,7 @@ export type AmountText = Pick<
   readonly display: (amountSat: number) => string;
 };
 
-/** What the phase means for the user, if the label alone does not say; the operator's reason replaces the hint of an ending it explains. */
+/** What the phase means for the user, if the label alone does not say; an ending adds the reason the operator gave. */
 export const phaseHint = (
   transfer: OnchainTransferView,
   sendBusy: boolean,
@@ -115,6 +116,10 @@ export const phaseHint = (
 ): string | null => {
   const amount = display(transfer.amount);
   const reason = transfer.update?.reason?.trim() || null;
+  const ending = (key: I18nKey) =>
+    reason === null || reason === CANCELLED_BY_USER_REASON
+      ? t(key)
+      : `${t(key)} ${t("onchainTransferSupportNote").replace("{reason}", () => reason)}`;
   switch (transfer.phase) {
     case "waitingForDetails":
       return transfer.direction === "send"
@@ -149,11 +154,16 @@ export const phaseHint = (
           : "onchainReceiveCompletedHint",
       ).replace("{amount}", amount);
     case "denied":
-      return reason ?? t("onchainTransferDeniedHint");
+      // A send can be denied after its payment went out.
+      return ending(
+        transfer.direction === "send"
+          ? "onchainSendDeniedHint"
+          : "onchainTransferDeniedHint",
+      );
     case "cancelled":
-      return reason ?? t("onchainTransferCancelledHint");
+      return ending("onchainTransferCancelledHint");
     case "refunded":
-      return reason ?? t("onchainTransferRefundedHint");
+      return ending("onchainTransferRefundedHint");
   }
 };
 

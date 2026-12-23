@@ -116,7 +116,7 @@ export const pt = {
   recurringInsufficientFundsHint: "saldo baixo",
   recurringSentBody: "{amount} {unit} enviados a {name}.",
   recurringFailedBody:
-    "O envio de {amount} {unit} a {name} falhou. Vamos tentar de novo.",
+    "O Linky não conseguiu confirmar o envio de {amount} {unit} a {name}. Ele pode tentar de novo, então não pague separadamente por enquanto.",
   recurringWaitingForFundsBody:
     "Fundos insuficientes em {mint} para enviar {amount} {unit} a {name}. Recarregue {mint} antes do próximo vencimento, senão este pagamento será pulado.",
   recurringSkippedNoFundsBody:
@@ -132,7 +132,7 @@ export const pt = {
   recurringRecipientUnavailable:
     "O pagamento recorrente não pode ser enviado: o contato não tem npub nem endereço Lightning.",
   recurringRunFailedToast:
-    "O pagamento recorrente falhou. Vamos tentar de novo.",
+    "O Linky não conseguiu confirmar um pagamento recorrente. Ele pode tentar de novo, então não pague separadamente por enquanto.",
   recurringNeedsAttention:
     "Parte dos fundos reservados em {mint} para um pagamento recorrente foi gasta em outro lugar. Exclua o pagamento recorrente para devolver o restante ao seu saldo.",
   recurringNeedsAttentionCashu:
@@ -384,7 +384,7 @@ export const pt = {
     "Obrigado pelo seu apoio. Seus amigos no Linky encontram você por este nome, e você pode receber bitcoin nele de qualquer carteira Lightning.",
   claimOwnLightningAddressCongratsAction: "Concluído",
   claimOwnLightningAddressInvoiceInvalid:
-    "Fatura de pagamento inválida ou expirada",
+    "Esta oferta de preço não vale mais, e nada foi pago. Digite o nome de novo para receber outra.",
   claimOwnLightningAddressPurchase: "Comprar",
   claimOwnLightningAddressPurchaseFor: "Comprar por {amount}",
   claimOwnLightningAddressUnavailable:
@@ -393,7 +393,10 @@ export const pt = {
   claimOwnLightningAddressAlreadySet:
     "Esta conta já tem um endereço lightning personalizado.",
   claimOwnLightningAddressCheckFailed:
-    "Não foi possível verificar a disponibilidade.",
+    "O Linky não conseguiu verificar este endereço, e nada foi pago. Confira sua conexão e digite o nome de novo.",
+  claimOwnLightningAddressRefused: "O serviço de endereços recusou o pedido.",
+  claimOwnLightningAddressNotSaved:
+    "O Linky não conseguiu salvar a compra neste aparelho, então nenhum novo pagamento foi feito. Libere espaço e tente de novo.",
   claimOwnLightningAddressUnpaid: "O pagamento ainda não foi liquidado.",
   claimOwnLightningAddressProfilePending:
     "O endereço é seu. Seu perfil vai mostrá-lo assim que puder ser salvo.",
@@ -1613,9 +1616,13 @@ export const pt = {
     "Use o botão Entrar com Linky em {site}. Qualquer página pode mostrar um código de login como este, então o Linky não o aprova para {site}.",
   lnurlWithdrawPreparing: "Preparando saque…",
   lnurlWithdrawPending: "O saque está aguardando liquidação na carteira.",
-  lnurlWithdrawFailed: "O saque LNURLw falhou",
+  lnurlWithdrawFailed:
+    "O Linky não conseguiu confirmar o saque. Confira seu saldo em instantes. Se nada chegar, tente de novo ou peça um novo código de saque.",
   lnurlWithdrawVariableAmount: "O Linky vai receber o valor máximo disponível.",
-  lnurlLookupTimeout: "O servidor não respondeu a tempo.",
+  lnurlLookupTimeout:
+    "O servidor não respondeu a tempo. Tente de novo em instantes.",
+  lnurlLookupFailed:
+    "O Linky não conseguiu carregar este código ou endereço. Confira sua conexão e tente de novo, ou peça um novo.",
   lnurlPayLoading: "Carregando dados do pagamento…",
   lnurlPayLoadFailed: "Não foi possível carregar os dados do pagamento",
   lnurlPayAmountTooLow: "O valor está abaixo do mínimo de {min} sat.",
@@ -1897,7 +1904,12 @@ export const pt = {
   onchainTransferPaused: "Indisponível no momento. Tente novamente mais tarde.",
   onchainTransferUpdateRequired:
     "Atualize o Linky para a versão {version} ou mais recente para usar transações on-chain.",
-  onchainTransferRequestFailed: "Não foi possível iniciar a transação.",
+  onchainTransferRequestFailed:
+    "Não foi possível iniciar a transação, e nada foi enviado. Tente de novo ou fale com o suporte.",
+  onchainSendPaidNotSaved:
+    "Seu pagamento foi enviado, mas o Linky não conseguiu salvar isso neste aparelho. Não pague de novo. Fale com o suporte se esta transação não avançar.",
+  onchainTransferCancelUnconfirmed:
+    "O Linky não conseguiu confirmar o cancelamento. Confira esta transação em instantes. Se ela não estiver cancelada, tente de novo ou fale com o suporte.",
   onchainTransferNotFound: "Transação não encontrada",
   onchainTransferPhaseWaitingForDetails: "Aguardando detalhes",
   onchainTransferPhaseReadyToSend: "Pronto para enviar",
@@ -1921,8 +1933,11 @@ export const pt = {
     "Seu depósito foi confirmado. {amount} chega ao seu saldo em até 24 horas.",
   onchainSendCompletedHint: "{amount} foi enviado para sua carteira on-chain.",
   onchainReceiveCompletedHint: "{amount} está no seu saldo.",
+  onchainSendDeniedHint:
+    "Não foi possível fazer esta transação. Não envie outro pagamento. Fale com o suporte, que pode verificar se o seu já saiu.",
   onchainTransferDeniedHint:
-    "Não foi possível fazer esta transação. Nada foi cobrado.",
+    "Não foi possível fazer esta transação. Nada foi cobrado. Solicite-a de novo ou fale com o suporte.",
+  onchainTransferSupportNote: "Observação do suporte: {reason}",
   onchainTransferCancelledHint: "Esta transação foi cancelada.",
   onchainTransferRefundedHint: "Seu dinheiro foi devolvido.",
   onchainReceiveDepositQr: "QR code do pagamento bitcoin",
