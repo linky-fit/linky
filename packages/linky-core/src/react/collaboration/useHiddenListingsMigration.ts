@@ -49,7 +49,7 @@ export const useHiddenListingsMigration = ({
     "insertIfAbsent"
   >;
   readonly complete: boolean;
-  /** Asked before each move, as a new shard can appear between two and bring a removal; the rest then waits for it. */
+  /** Asked before each write, as a new shard can appear between two and bring a newer change; the rest then waits for it. */
   readonly stillComplete: Effect.Effect<boolean>;
   /** Where releases before the table kept this device's hides. */
   readonly kv: KeyValuePort;
@@ -64,20 +64,25 @@ export const useHiddenListingsMigration = ({
     if (migration.moves.length === 0 && migration.contactsToClear.length === 0)
       return;
     runningRef.current = true;
+    const whileComplete = (write: Effect.Effect<unknown, unknown>) =>
+      Effect.flatMap(stillComplete, (complete) =>
+        complete ? write : Effect.fail("contacts are syncing again"),
+      );
     void runWrite(
       Effect.gen(function* () {
         // A row another device already removed stays removed, so a listing shown again is not hidden back.
-        for (const { author, listingId } of migration.moves) {
-          if (!(yield* stillComplete))
-            return yield* Effect.fail("contacts are syncing again");
-          yield* hiddenListingsRepository.insertIfAbsent({
-            id: hiddenListingIdFor(author, listingId),
-            authorPubkey: author,
-            listingId,
-          });
-        }
+        for (const { author, listingId } of migration.moves)
+          yield* whileComplete(
+            hiddenListingsRepository.insertIfAbsent({
+              id: hiddenListingIdFor(author, listingId),
+              authorPubkey: author,
+              listingId,
+            }),
+          );
         for (const id of migration.contactsToClear)
-          yield* contactsRepository.update(id, { hiddenListingIdsJson: null });
+          yield* whileComplete(
+            contactsRepository.update(id, { hiddenListingIdsJson: null }),
+          );
       }),
     ).then((outcome) => {
       runningRef.current = false;
