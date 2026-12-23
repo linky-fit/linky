@@ -363,7 +363,8 @@ export function useGroupComposer<F>(
     );
   const draft = context?.kind === "edit" ? context.draft : text;
   const setDraft = (value: string) => {
-    if (!error?.retry) setError(null);
+    // While a send runs, its warnings outlive typing the next draft.
+    if (!busy && !error?.retry) setError(null);
     if (context?.kind === "edit") setContext({ ...context, draft: value });
     else setText(value);
   };

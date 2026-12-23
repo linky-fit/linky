@@ -485,18 +485,28 @@ const typeDraftAndPastePhoto = async () => {
 };
 
 it("keeps saying a sent file was not saved while the text after it is", async () => {
-  await open();
+  const group = await open();
   await typeDraftAndPastePhoto();
   upload.mockResolvedValue(image);
-  sendGroupMessage.mockResolvedValue(receipt([]));
+  sendGroupMessage.mockResolvedValueOnce(receipt([]));
+  const finishText = holdDelivery();
   vi.mocked(storeGroupMessage).mockResolvedValueOnce({
     ok: false,
     error: "disk full",
   });
   await press(element("group-send"));
+  await typeDraft("Next");
+  await finishText([]);
+  // The composer animates its old header out; a remounted one shows only what holds now.
+  await leaveAndReturn(group);
 
   expect(sendGroupMessage).toHaveBeenCalledTimes(2);
   expect(element("group-error")?.textContent).toContain("Sent, but");
+
+  sendGroupMessage.mockResolvedValueOnce(receipt([]));
+  await press(element("group-send"));
+  await leaveAndReturn(group);
+  expect(element("group-error")).toBeNull();
 });
 
 it("says why a file could not be sent, and keeps it with the draft", async () => {

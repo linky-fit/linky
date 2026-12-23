@@ -192,6 +192,14 @@ describe("useSendChatMessage", () => {
     expect(setStatus.mock.calls).toEqual([["chatSendLeftPending"]]);
   });
 
+  it("claims no pending copy when the message was never stored", async () => {
+    const { finish, setStatus, takeBackMessage } = await setup();
+    takeBackMessage.mockResolvedValueOnce({ ok: false, error: "disk full" });
+
+    await finish({ ok: false, error: "disk full" });
+    expect(setStatus.mock.calls).toEqual([["chatSendFailed"]]);
+  });
+
   it("says why a file could not be sent and keeps the draft beside it", async () => {
     const { appendLocalNostrMessage, composer, finish, setStatus } =
       await setup(

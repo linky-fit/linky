@@ -191,6 +191,7 @@ export const useSendChatMessage = <
             replyTaken && previous === null ? activeReplyContext : previous,
           );
       };
+      let stored = false;
       let enqueued = false;
       let appendedRumorId: RumorId | null = null;
 
@@ -287,6 +288,7 @@ export const useSendChatMessage = <
         const written = await appended.written;
         sendStage("localWritten", { ok: written.ok });
         if (!written.ok) throw new Error(written.error);
+        stored = true;
         // The outbox gift-wraps on this thread; the emptied composer and the new message paint first.
         await nextFrame();
         const enqueueStartedAt = performance.now();
@@ -340,7 +342,8 @@ export const useSendChatMessage = <
         const takenBack =
           appendedRumorId === null ||
           (await takeBackMessage(appendedRumorId)).ok;
-        const fallback = takenBack ? "chatSendFailed" : "chatSendLeftPending";
+        const fallback =
+          stored && !takenBack ? "chatSendLeftPending" : "chatSendFailed";
         setStatus(
           t(
             reportChatFailure("send", e, fallback, {
