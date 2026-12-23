@@ -358,6 +358,79 @@ describe("shard store", () => {
       expect(after).toContain(store.shardOwner("notes", 2).id);
     });
 
+    it("completes a scope once its retired shards synced, and again after a new shard did", async () => {
+      const toy = toyStore(testAppOwner(), { holdSync: true });
+      const { db, store, appOwner } = toy;
+      const pointTo = (index: number) =>
+        run(
+          db.mutate([
+            {
+              kind: "upsert",
+              table: "shardPointer",
+              owner: appOwner,
+              row: { id: shardPointerId("notes"), scope: "notes", index },
+            },
+          ]),
+        );
+      const complete = (scope: "notes" | "chats") =>
+        Effect.runPromise(store.complete(scope));
+      pointTo(3);
+      run(store.reconcileSync());
+      const answers: boolean[] = [];
+      const stop = store.subscribeComplete("notes", () => {
+        void complete("notes").then((answer) => answers.push(answer));
+      });
+
+      for (const index of [0, 1])
+        db.finishSync(store.shardOwner("notes", index).id);
+      await settle();
+      expect(await complete("notes")).toBe(false);
+      expect(answers).toEqual([]);
+
+      for (const owner of run(store.hydrationOwners())) db.finishSync(owner.id);
+      await settle();
+      expect(await hydrated(store)).toBe(true);
+      expect(answers).toEqual([true]);
+
+      pointTo(5);
+      await settle();
+      expect(answers).toEqual([true, false]);
+      db.finishSync(store.shardOwner("notes", 5).id);
+      await settle();
+      expect(await complete("chats")).toBe(true);
+      expect(answers).toEqual([true, false]);
+      db.finishSync(store.shardOwner("notes", 4).id);
+      await settle();
+      expect(answers).toEqual([true, false, true]);
+
+      stop();
+      pointTo(6);
+      await settle();
+      expect(answers).toEqual([true, false, true]);
+    });
+
+    it("keeps a hydrated scope incomplete while a retired shard has not synced", async () => {
+      const toy = toyStore(testAppOwner(), { holdSync: true });
+      const { db, store, appOwner } = toy;
+      run(
+        db.mutate([
+          {
+            kind: "upsert",
+            table: "shardPointer",
+            owner: appOwner,
+            row: { id: shardPointerId("notes"), scope: "notes", index: 3 },
+          },
+        ]),
+      );
+      run(store.reconcileSync());
+      for (const owner of run(store.hydrationOwners())) db.finishSync(owner.id);
+      db.finishSync(store.shardOwner("notes", 1).id);
+      expect(await hydrated(store)).toBe(true);
+      expect(await Effect.runPromise(store.complete("notes"))).toBe(false);
+      db.finishSync(store.shardOwner("notes", 0).id);
+      expect(await Effect.runPromise(store.complete("notes"))).toBe(true);
+    });
+
     it("does not hydrate from a pointer snapshot read before the app owner finished syncing", async () => {
       const appOwner = testAppOwner();
       const { db } = toyStore(appOwner, { holdSync: true });

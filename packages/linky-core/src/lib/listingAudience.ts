@@ -242,6 +242,20 @@ export const buildListingsDraft = ({
   });
 };
 
+/** Whether an active listing is for a group none of the recipients is in, which `buildListingsDraft` leaves out. */
+export const hasGroupWithoutMembers = (
+  records: ReadonlyArray<ListingRecord>,
+  recipients: ReadonlyArray<ListingsRecipient>,
+): boolean =>
+  records.some((record) => {
+    const audience = listingAudienceOfRecord(record);
+    return (
+      record.pausedAtSec === null &&
+      audience?.kind === "group" &&
+      !recipients.some(({ groups }) => groups.includes(audience.group))
+    );
+  });
+
 /** A contact the listings reached the user through. */
 export interface ListingSource {
   readonly pubkey: Pubkey;

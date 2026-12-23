@@ -8,10 +8,16 @@ import type {
 type ParsedOutboxRef =
   | { id: string; kind: "deletion" }
   | { id: string; kind: "message" }
-  | { id: string; kind: "reaction" };
+  | { id: string; kind: "reaction" }
+  | { id: string; kind: "retraction" };
 
 const parseOutboxRef = (ref: OutboxRef): ParsedOutboxRef | null => {
-  for (const kind of ["deletion", "message", "reaction"] as const) {
+  for (const kind of [
+    "deletion",
+    "message",
+    "reaction",
+    "retraction",
+  ] as const) {
     const prefix = `${kind}:`;
     if (!ref.startsWith(prefix)) continue;
     const id = ref.slice(prefix.length).trim();
@@ -87,7 +93,8 @@ export const applyOutboxResult = (
       });
       return;
     case "MessageDeletionReceipt":
-      // The row became a placeholder when the deletion was enqueued.
+    case "RetractionReceipt":
+      // The row changed when the job was enqueued.
       return;
     case "ReactionReceipt":
       if (parsedRef.kind !== "reaction") return;
