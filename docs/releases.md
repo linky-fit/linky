@@ -9,9 +9,10 @@ How each Linky and Fazole target ships, what you do for it, and how to recover w
 | Fazole nightly                                                        | every push to `main`                   | nothing                               |
 | Linky app: `app.linky.fit`, macOS DMG                                 | a new version merged to `main`         | [release PR](#linky-app)              |
 | Fazole app                                                            | a new version merged to `main`         | [release PR](#fazole-app)             |
-| Linky production OTA, Play open testing, TestFlight, APK and Zapstore  | a new version merged to `main`         | [release PR](#linky-app)              |
+| Linky Play open testing, TestFlight, APK and Zapstore                  | a new version merged to `main`         | [release PR](#linky-app)              |
+| Linky production OTA                                                  | manual dispatch on `main`              | [run workflow](#phone-app-updates)     |
 | Linky phone nightly OTA                                               | compatible pushes to `main` after CI   | [enable once](#nightly-phone-updates) |
-| Linky phone manual OTA                                                | a manual run                           | [`bun run ota`](#phone-app-updates)   |
+| Linky local phone OTA                                                 | a manual run                           | [`bun run ota`](#phone-app-updates)   |
 | Site `linky.fit`, site `fazole.fit`                                   | every push to `main`, after its checks | nothing                               |
 | Push server `push.linky.fit`                                          | a manual run                           | [run Release · push](#push-server)    |
 | npm `@linky-fit/linkshu`, `@linky-fit/linkstr`, `@linky-fit/linkauth` | a `packages-v*` tag                    | [version PR and tag](#npm-packages)   |
@@ -30,19 +31,18 @@ No workflow clicks through the apps the way a user does. Before a Linky or Fazol
 
 ## Linky app
 
-A new Linky version on `main` releases the web app, macOS DMG, signed production OTA, Android APK, Zapstore listing, Google Play open testing build and iOS TestFlight build. It never submits to App Review. Versions are CalVer `YY.M.MICRO`, with MICRO starting at 1 each month.
+A new Linky version on `main` releases the web app, macOS DMG, Android APK, Zapstore listing, Google Play open testing build and iOS TestFlight build. It never submits to App Review. Versions are CalVer `YY.M.MICRO`, with MICRO starting at 1 each month.
 
 ### Release
 
 1. On a branch from `main`, summarize `[Unreleased]` in `apps/linky/CHANGELOG.md` under `## [<version>] - <date>`. Leave an empty `## [Unreleased]` above. Include `### en-US` then `### cs-CZ`, each at most 500 characters including line breaks.
 2. Set `version` in `apps/linky/package.json` and the `apps/linky` entry of `bun.lock`, which `bun install` leaves alone. CI checks the two versions and the release notes.
-3. Run the journey tests, open a PR and merge once checks pass. Google Play releases go only to open testing. Production OTA, GitHub and Zapstore still publish independently.
+3. Run the journey tests, open a PR and merge once checks pass. Google Play releases go only to open testing. Publishing a [production phone OTA](#phone-app-updates) takes a separate manual run.
 
 After CI passes on the merged commit, **Release · linky** creates the `linky-v<version>` tag and latest GitHub release with the version's notes. The web job moves `linky-production` to the tag for Vercel to deploy to `app.linky.fit`. The desktop job uploads the macOS DMG. An already tagged version starts no new release.
 
-Only an automatic release from `main` starts the following jobs. Each uses the commit CI tested. A newer release blocks late submissions and OTA publication.
+Only an automatic release from `main` starts the following jobs. Each uses the commit CI tested. A newer release blocks late submissions.
 
-- **Production OTA** exports each platform whose fingerprint matches its latest finished EAS store submission. A mismatch skips that platform. Its new native build already contains the release. A compatible production OTA can reach existing phones before either store finishes processing.
 - **TestFlight** builds the iOS production profile on EAS and submits that build ID to App Store Connect without a changelog. A separate job waits for Apple to process that exact build, then sets English and Czech What to Test notes through the App Store Connect API. Manage tester groups and external beta review in App Store Connect.
 - **Android** runs both Gradle tasks in one EAS production build so the AAB and APK use the same version code and signing key. The workflow verifies the APK's signature, package, version and code before uploading `linky.apk` to the GitHub release. Zapstore uses the same file, localized notes and six screenshots rendered from the site's demos.
 - **Google Play** uses the dedicated `play-release` submission profile to stage the AAB as an open testing draft on the `beta` track. A separate job adds both translations and publishes to open testers on that same track. It stops on a conflicting draft, staged rollout or higher version code. Google may still review an open testing release. Local `eas submit --profile production` retains its existing default track.
@@ -61,7 +61,11 @@ Store builds fetch signed updates from [xprem](https://github.com/kaladivo/xprem
 
 App Store, TestFlight and alternative iOS marketplace installs stay on Production. App Store and TestFlight hide the over-the-air updates screen. Settings shows the running commit next to the version only when it differs from the bundled commit. Ship a new iOS binary to move existing installs off Nightly. The production app clears Expo’s saved channel override and uses a separate update cache scope before launch. An OTA alone cannot stop an older binary from loading a cached bundle or starting its launch check before JavaScript runs.
 
-For a manual update or rollback, use `eoas` built from the fork, log in with `eas login` and set `EOO_TOKEN` to a Linky API token from xprem. From a clean checkout in `apps/linky` with `keys/private-key.pem` matching `certs/certificate.pem`, run the command for the desired branch and platform.
+To publish a production OTA, open **Actions → Publish Linky production OTA → Run workflow**. Select `main` and enter the latest GitHub release tag (`linky-vYY.M.MICRO`). The workflow checks that the tag matches the app version and the commit is on `main` and passed CI. It exports that commit only for platforms whose fingerprints match their latest finished EAS store submission. A mismatch skips that platform.
+
+Review any pending `production-ota` environment approvals. Before signing, the publisher checks that the release is still latest and the tag still points to the same commit. A compatible update can reach existing phones before either store finishes processing. To retry, rerun failed jobs in the OTA workflow.
+
+For a local update or rollback, use `eoas` built from the fork, log in with `eas login` and set `EOO_TOKEN` to a Linky API token from xprem. From a clean checkout in `apps/linky` with `keys/private-key.pem` matching `certs/certificate.pem`, run the command for the desired branch and platform.
 
 ```bash
 bun run ota publish production -m "<what changed>"
@@ -103,7 +107,7 @@ To pause publishing, set `LINKY_NIGHTLY_OTA` to `false` and cancel pending and a
 - A job fails before `publish` creates the tag: re-run the failed jobs.
 - A job fails after the tag exists: fix the cause outside the code (a secret, an environment, a store setting) and re-run the failed jobs. The tag can't move, so a code fix ships as a new version, through a [hotfix](#hotfix) if `main` isn't ready.
 - If **Publish TestFlight notes** fails, check the key and the build’s processing status in App Store Connect, then rerun the failed job. It updates only changed translations and never resubmits the build.
-- For mobile jobs, use **Re-run failed jobs** on the original release run. The workflow reuses finished EAS builds for the release commit and skips completed submissions. A failed Play rollout can leave a draft. Resolve any conflicting rollout in Play Console before retrying.
+- For native builds and submissions, use **Re-run failed jobs** on the original release run. The workflow reuses finished EAS builds for the release commit and skips completed submissions. A failed Play rollout can leave a draft. Resolve any conflicting rollout in Play Console before retrying.
 - To republish the web and desktop builds after the run is gone, run `Release · linky` from the tag (Run workflow → Use workflow from → `linky-v<version>`). A run started from a branch never republishes an existing tag.
 
 ### Hotfix
