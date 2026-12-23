@@ -1033,6 +1033,7 @@ describe("Receive.resumeDeferred", () => {
     const [result] = results;
     expect(result).toMatchObject({
       operationId: deferred.operationId,
+      tokenText: sourceToken,
       status: "received",
       amount: 6,
     });

@@ -225,7 +225,7 @@ export type WarmCashuMint = (mint: string) => Promise<void>;
 
 interface StartCashuTopupArgs {
   readonly amountSat: number;
-  /** The invoice's bolt11 description, when the mint supports one. */
+  /** Kept as the quote's `note`; the invoice's description too, when the mint supports one. */
   readonly description?: string | null;
   readonly mint: string;
 }

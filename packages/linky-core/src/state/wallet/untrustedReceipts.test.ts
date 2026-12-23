@@ -4,6 +4,10 @@ import {
   TokenTransfer,
   type StoredProof,
 } from "@linky-fit/linkshu";
+import {
+  encodePaymentRequestPayload,
+  PaymentRequestId,
+} from "@linky-fit/linkshu/payment-request";
 import { Schema } from "effect";
 
 import { expect, it } from "vitest";
@@ -11,8 +15,23 @@ import {
   createStoredProofFixture,
   createTransferFixture,
 } from "../../testing/cashuInventory";
+import { buildCashuToken } from "../../testing/cashuToken";
+import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
+import { extractCashuTokenFromText } from "../../lib/tokenText";
+import type { LocalNostrMessage } from "../../types/appTypes";
 import { emptyReadModel } from "../linkshu/readModel";
-import { collectReceipts } from "./untrustedReceipts";
+import { collectReceipts, tokenSourcesOf } from "./untrustedReceipts";
+
+const incoming = (contactId: string, content: string): LocalNostrMessage => ({
+  contactId,
+  content,
+  createdAtSec: 1,
+  direction: "in",
+  id: contactId,
+  pubkey: "pubkey",
+  rumorId: null,
+  wrapId: "wrap",
+});
 
 const original = createStoredProofFixture();
 const transfer = Schema.decodeUnknownSync(TokenTransfer)(
@@ -91,4 +110,34 @@ it("keeps change from completed swaps in mint settings without another review or
     sourceOperationId: transfer.id,
   });
   expect(review([original, replacement], [paying]).count).toBe(0);
+});
+
+it("reads a payment request payment's sender, request id and memo off its message", () => {
+  const requestId = PaymentRequestId.make("request-1");
+  const payload = encodePaymentRequestPayload({
+    id: requestId,
+    memo: "Tickets",
+    mint: "https://mint.example",
+    unit: "sat",
+    proofs: [
+      {
+        id: "009a1f293253e41e",
+        amount: 8,
+        secret: "secret",
+        C: "02" + "ab".repeat(32),
+      },
+    ],
+  });
+  const token = extractCashuTokenFromText(payload) ?? "";
+  expect(
+    tokenSourcesOf([incoming("alice", payload)]).get(createCashuTokenId(token)),
+  ).toEqual({ contactId: "alice", note: "Tickets", requestId });
+});
+
+it("names no sender for a token several contacts sent", () => {
+  const tokenText = buildCashuToken();
+  const sources = tokenSourcesOf(
+    ["alice", "bob", "alice"].map((id) => incoming(id, tokenText)),
+  );
+  expect(sources.get(createCashuTokenId(tokenText))?.contactId).toBeNull();
 });

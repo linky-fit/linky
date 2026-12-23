@@ -86,7 +86,7 @@ A fresh token whose mint cannot be loaded or refreshed (step 2), or cannot be as
 
 Receiving a deferred text again is a full receive: while the mint still cannot be used it returns the same `operationId`, and once the mint answers the `receive` it writes closes the deferral `done`. An unfinished receive of the text that finishes from its restored outputs closes the deferral too.
 
-`resumeDeferred(options?)` receives the text of every `pending` deferral again, under the same steps and with the same `unlockingKey` option as `receive`, and returns one `DeferredReceiveResult` per deferral; the doc comment on its `status` says what each outcome means. The deferral ends as follows:
+`resumeDeferred(options?)` receives the text of every `pending` deferral again, under the same steps and with the same `unlockingKey` option as `receive`, and returns one `DeferredReceiveResult` per deferral; the doc comment on its `status` says what each outcome means, and its `tokenText` is the deferred text (it carries proof secrets, so keep it out of logs). The deferral ends as follows:
 
 | `status`   | Deferral                                                                                                                                                                     |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

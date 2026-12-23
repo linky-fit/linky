@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Ref, Result, Schema } from "effect";
+import { Context, Effect, Layer, Ref, Result, Schema, Struct } from "effect";
 import type { MintUrl } from "../domain/primitives";
 import { Inspector } from "../inspector/Inspector";
 import { inspectOperationWith, redactReceipt } from "../internal/operations";
@@ -35,12 +35,13 @@ const deferredResult = (
     mint: deferred.mint,
     unit: deferred.unit,
     amount: deferred.amount,
+    tokenText: deferred.tokenText,
     status,
     receipt,
   });
 
 const redactDeferredResult = (result: DeferredReceiveResult) => ({
-  ...result,
+  ...Struct.omit(result, ["tokenText"]),
   receipt: result.receipt === null ? null : redactReceipt(result.receipt),
 });
 

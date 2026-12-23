@@ -50,6 +50,7 @@ export class PendingTopup extends Schema.Class<PendingTopup>("PendingTopup")({
   counter: Schema.NullOr(Schema.Int),
   /** NUT-20 locked quote: minting needs the owner's key. */
   locked: Schema.Boolean,
+  note: Schema.optional(Schema.String),
 }) {}
 
 const decodePendingTopup = Schema.decodeUnknownOption(PendingTopup);
@@ -84,6 +85,7 @@ const codec: QuoteRecordCodec<PendingTopup> = {
       inputsTotal: null,
       quoteId: draft.quoteId,
       invoice: draft.invoice,
+      note: draft.note,
       sourceMint: null,
       counter: draft.counter,
       locked: draft.locked,
@@ -105,6 +107,7 @@ const codec: QuoteRecordCodec<PendingTopup> = {
       createdAt: operation.createdAt,
       counter: operation.counter,
       locked: operation.locked ?? false,
+      note: operation.note,
     });
     return decoded._tag === "Some" ? decoded.value : null;
   },

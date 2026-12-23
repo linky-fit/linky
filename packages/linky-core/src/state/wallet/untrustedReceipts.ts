@@ -13,10 +13,14 @@ import {
   type StoredProof,
   type TokenTransfer,
 } from "@linky-fit/linkshu";
+import { decodePaymentRequestPayload } from "@linky-fit/linkshu/payment-request";
 import { Option, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { isHiddenTestMint, normalizeMintUrl } from "../../utils/mint";
 import { localMessagesAtom } from "../messages/readModel";
+import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
+import type { TokenSource } from "../../lib/cashuReceiveEvent";
+import type { LocalNostrMessage } from "../../types/appTypes";
 import { extractCashuTokenFromText, tokenProofsKey } from "../../lib/tokenText";
 import {
   type LinkshuReadModel,
@@ -36,23 +40,33 @@ const decode = Schema.decodeUnknownOption(
   ),
 );
 
-const senderByTokenAtom = Atom.readable((get) => {
-  const senders = new Map<string, string | null>();
-  for (const message of get(localMessagesAtom)) {
+/** By `createCashuTokenId` of the token's text. */
+export const tokenSourcesOf = (
+  messages: readonly LocalNostrMessage[],
+): ReadonlyMap<string, TokenSource> => {
+  const sources = new Map<string, TokenSource>();
+  for (const message of messages) {
     if (message.direction !== "in" || !message.contactId) continue;
     const token = extractCashuTokenFromText(message.content);
     if (!token) continue;
-    const key = createIdFromString<"CashuToken">(token);
-    const previous = senders.get(key);
-    senders.set(
-      key,
-      previous === undefined || previous === message.contactId
-        ? message.contactId
-        : null,
-    );
+    const key = createCashuTokenId(token);
+    const previous = sources.get(key);
+    const payload = decodePaymentRequestPayload(message.content);
+    sources.set(key, {
+      contactId:
+        previous === undefined || previous.contactId === message.contactId
+          ? message.contactId
+          : null,
+      note: previous?.note ?? payload?.memo ?? null,
+      requestId: previous?.requestId ?? payload?.requestId ?? null,
+    });
   }
-  return senders;
-});
+  return sources;
+};
+
+export const tokenSourcesAtom = Atom.readable((get) =>
+  tokenSourcesOf(get(localMessagesAtom)),
+);
 
 // Older receipts saved only the hash of the re-signed token. A batch is a match only when that hash agrees.
 const legacyProofIds = (
@@ -105,7 +119,7 @@ export const collectReceipts = (
     TransactionRecord,
     "id" | "contactId" | "detailsJson"
   >[],
-  senders: () => ReadonlyMap<string, string | null>,
+  sources: () => ReadonlyMap<string, TokenSource>,
 ) => {
   const available = new Map<string, StoredProof>();
   const replacements = new Map<OperationId, ProofId[]>();
@@ -182,7 +196,7 @@ export const collectReceipts = (
       swapFailed: proofs.some((p) => p.reviewSwapFailed),
       contactId:
         record.contactId ??
-        senders().get(createIdFromString<"CashuToken">(transfer.tokenText)) ??
+        sources().get(createCashuTokenId(transfer.tokenText))?.contactId ??
         details.unknownContactId ??
         null,
     };
@@ -234,7 +248,7 @@ export const untrustedReceiptsAtom = Atom.readable((get) =>
     get(trustedMintsAtom),
     get(allowTestMintsAtom),
     () => get(transactionRecordsAtom),
-    () => get(senderByTokenAtom),
+    () => get(tokenSourcesAtom),
   ),
 );
 

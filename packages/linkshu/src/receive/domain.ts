@@ -84,6 +84,8 @@ export class DeferredReceiveResult extends Schema.Class<DeferredReceiveResult>(
   unit: CurrencyUnit,
   /** The token's face value, before the mint's input fee. */
   amount: Amount,
+  /** The deferred token's own text, which names the message or link it came from. */
+  tokenText: TokenText,
   /**
    * `received` — the proofs are in the wallet and the deferral is `done`;
    * `closed` — no `receive` recorded and no proofs received: the deferral

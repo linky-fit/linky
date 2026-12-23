@@ -54,6 +54,7 @@ import type { SubscribeReconnect } from "@linky-fit/linky-core/react/wallet/useR
 import { useRouteAmountResetEffects } from "@linky-fit/linky-core/react/wallet/useRouteAmountResetEffects";
 import { useSaveCashuFromText } from "@linky-fit/linky-core/react/wallet/useSaveCashuFromText";
 import { useScannedTextHandler } from "@linky-fit/linky-core/react/wallet/useScannedTextHandler";
+import { useTokenSource } from "@linky-fit/linky-core/react/wallet/useTokenSource";
 import { useTopupFlow } from "@linky-fit/linky-core/react/wallet/useTopupFlow";
 import {
   useConfirmChatPayments,
@@ -370,10 +371,12 @@ export function WalletSync() {
       Effect.runPromise(walletRepository.awaitReceived(tokenText, timeoutMs)),
     [walletRepository],
   );
+  const findTokenSource = useTokenSource();
   const saveCashuFromText = useSaveCashuFromText({
     allowTestMints,
     awaitCashuTokenReceived,
     findContact,
+    findTokenSource,
     formatDisplayedAmountParts,
     isCashuTokenStored,
     isMintDeleted,
@@ -450,6 +453,7 @@ export function WalletSync() {
     }, [operations, proofs]),
   });
   useDeferredReceiveRetry({
+    findTokenSource,
     reviewToken,
     deferredCount: inventory.operations.filter(isPendingDeferredReceive).length,
     formatDisplayedAmountParts,

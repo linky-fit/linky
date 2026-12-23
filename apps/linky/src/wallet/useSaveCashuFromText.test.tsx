@@ -39,6 +39,7 @@ const setup = async (
   receiveCashuToken: ReceiveCashuToken,
   cashuTransfers: readonly TokenTransfer[] = [],
   awaitCashuTokenReceived: AwaitReceived = async () => false,
+  findTokenSource: UseSaveCashuFromTextParams["findTokenSource"] = () => null,
 ) => {
   const ref: { current: SaveCashuFromText | null } = { current: null };
   const setStatus = vi.fn();
@@ -53,6 +54,7 @@ const setup = async (
       allowTestMints: true,
       reviewToken: vi.fn(),
       awaitCashuTokenReceived,
+      findTokenSource,
       formatDisplayedAmountParts: () => ({
         amountText: "0",
         approxPrefix: "",
@@ -113,6 +115,49 @@ describe("useSaveCashuFromText", () => {
     // in-session dedup resets on reload.
     expect(onResolved).toHaveBeenCalledWith("terminal");
   });
+
+  it.each([
+    [{ automatic: true }, "alice", "Tickets"],
+    [{ contactId: "bob", note: "Lunch" }, "bob", "Lunch"],
+  ])(
+    "records a token saved with %o as sent by %s",
+    async (options, contactId, note) => {
+      const transfer = receiveTransfer("pending");
+      const { save, logPaymentEvent } = await setup(
+        async () =>
+          Result.succeed(
+            new ReceiveReceipt({
+              operationId: transfer.id,
+              tokenText: transfer.tokenText,
+              mint: transfer.mint,
+              unit: transfer.unit,
+              amount: transfer.amount,
+            }),
+          ),
+        [],
+        undefined,
+        () => ({
+          contactId: "alice",
+          note: "Tickets",
+          requestId: "request-1",
+        }),
+      );
+
+      await save(transfer.tokenText, options);
+
+      expect(logPaymentEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          contactId,
+          note,
+          details: {
+            acceptedToken: transfer.tokenText,
+            receivedProofIds: [],
+            ...(contactId === "alice" ? { requestId: "request-1" } : {}),
+          },
+        }),
+      );
+    },
+  );
 
   it("resumes a receive a reload left pending and records it in history", async () => {
     const transfer = receiveTransfer("pending");
