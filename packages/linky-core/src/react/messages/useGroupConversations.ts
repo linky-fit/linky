@@ -16,6 +16,7 @@ import {
   type SharedListing,
 } from "@linky-fit/linkstr";
 import {
+  RegistryContext,
   useAtom,
   useAtomSuspense,
   useAtomValue,
@@ -24,7 +25,7 @@ import {
 import type { ContactId } from "@linky-fit/linksync";
 import { Cause, Exit, Option } from "effect";
 import { Atom } from "effect/reactivity";
-import { useMemo, useRef, useState } from "react";
+import { useContext, useMemo } from "react";
 import { reportAppLog } from "../../inspector/appLog";
 import { buildUnknownContactId } from "../../lib/contactIdentity";
 import { deriveDefaultProfile } from "../../lib/derivedProfile";
@@ -37,6 +38,7 @@ import {
   type GroupText,
 } from "../../lib/groupConversations";
 import { groupPublications } from "../../lib/messagePublications";
+import { useChatDraft } from "./useChatComposer";
 import { useRecordPublications } from "./useMessagePublications";
 import { blockListAtom } from "../../state/contacts/blockList";
 import { unknownNamesAtom } from "../../state/contacts/chatContacts";
@@ -145,17 +147,40 @@ interface SendError {
   problem: Problem;
   failed: readonly Pubkey[];
   retry?: GroupSendDraft;
+  /** The staged file `retry` carries. */
+  file?: unknown;
 }
 
-function useGroupDelivery(group: GroupConversation) {
+type GroupContext =
+  | { kind: "reply"; message: GroupText }
+  | { kind: "edit"; message: GroupText; draft: string };
+
+// Kept by group id, so leaving a group neither drops a failed send nor allows a second one beside the send under way.
+const makeDeliveryAtoms = () => ({
+  busy: Atom.family((_groupId: string) => Atom.keepAlive(Atom.make(false))),
+  error: Atom.family((_groupId: string) =>
+    Atom.keepAlive(Atom.make<SendError | null>(null)),
+  ),
+});
+// A rename and a message can both be awaiting a retry.
+const messageDelivery = makeDeliveryAtoms();
+const renameDelivery = makeDeliveryAtoms();
+const groupContextAtom = Atom.family((_groupId: string) =>
+  Atom.keepAlive(Atom.make<GroupContext | null>(null)),
+);
+
+function useGroupDelivery(
+  group: GroupConversation,
+  atoms: ReturnType<typeof makeDeliveryAtoms>,
+) {
   const record = useRecordPublications();
   const { sendGroupMessage } = useLinkstrCommands();
   const me = useAtomValue(currentPubkeyAtom);
   const blocked = useAtomValue(blockListAtom);
   const repository = useAtomSuspense(groupMessagesRepositoryAtom).value;
-  const [error, setError] = useState<SendError | null>(null);
-  const [busy, setBusy] = useState(false);
-  const sending = useRef(false);
+  const registry = useContext(RegistryContext);
+  const [error, setError] = useAtom(atoms.error(group.id));
+  const [busy, setBusy] = useAtom(atoms.busy(group.id));
 
   const delivery = (after = 0) => ({
     recipients: group.recipients,
@@ -165,22 +190,20 @@ function useGroupDelivery(group: GroupConversation) {
 
   const run = async (send: () => Promise<boolean>) => {
     if (
-      sending.current ||
+      registry.get(atoms.busy(group.id)) ||
       !me ||
       group.recipients.some((key) => blocked.includes(key))
     )
       return false;
-    sending.current = true;
     setBusy(true);
     try {
       return await send();
     } finally {
-      sending.current = false;
       setBusy(false);
     }
   };
 
-  const deliver = async (message: GroupSendDraft) => {
+  const deliver = async (message: GroupSendDraft, file?: unknown) => {
     if (!me) return false;
     const result = await sendGroupMessage(message);
     if (Exit.isFailure(result)) {
@@ -191,7 +214,7 @@ function useGroupDelivery(group: GroupConversation) {
         links: { client: message.clientId },
         payload: { reason: failure?._tag, retry: !!message.retryOnly },
       });
-      setError({ problem: "failed", failed: [], retry: message });
+      setError({ problem: "failed", failed: [], retry: message, file });
       return false;
     }
     const { rumorId, missingRelays, failed } = result.value;
@@ -208,6 +231,7 @@ function useGroupDelivery(group: GroupConversation) {
         problem: "missingRelays",
         failed: missingRelays,
         retry: message,
+        file,
       });
       return false;
     }
@@ -222,6 +246,7 @@ function useGroupDelivery(group: GroupConversation) {
             : "image" in message
               ? new GroupImageDraft({ ...message, retryOnly: failed })
               : new GroupMessageDraft({ ...message, retryOnly: failed }),
+        file,
       });
       return false;
     }
@@ -249,7 +274,6 @@ function useGroupDelivery(group: GroupConversation) {
   const publish = (message: GroupSendDraft) => run(() => deliver(message));
   return {
     me,
-    sending,
     busy,
     error,
     setError,
@@ -260,9 +284,11 @@ function useGroupDelivery(group: GroupConversation) {
   };
 }
 
-// A rename and a message draft can both be awaiting a retry.
 export function useGroupRename(group: GroupConversation) {
-  const { busy, error, setError, delivery, publish } = useGroupDelivery(group);
+  const { busy, error, setError, delivery, publish } = useGroupDelivery(
+    group,
+    renameDelivery,
+  );
   const pending =
     error?.retry instanceof GroupMessageDraft ? error.retry : null;
   const rename = async (name: string, announcement: string) => {
@@ -312,23 +338,10 @@ export function useGroupComposer<F>(
     clear: () => void;
   },
 ) {
-  const {
-    me,
-    sending,
-    busy,
-    error,
-    setError,
-    delivery,
-    publish,
-    run,
-    deliver,
-  } = useGroupDelivery(group);
-  const [text, setText] = useState("");
-  const [context, setContext] = useState<
-    | { kind: "reply"; message: GroupText }
-    | { kind: "edit"; message: GroupText; draft: string }
-    | null
-  >(null);
+  const { me, busy, error, setError, delivery, publish, run, deliver } =
+    useGroupDelivery(group, messageDelivery);
+  const [text, setText] = useChatDraft(group.id);
+  const [context, setContext] = useAtom(groupContextAtom(group.id));
   const target =
     context &&
     group.messages.find(
@@ -343,7 +356,7 @@ export function useGroupComposer<F>(
 
   const select = (kind: "reply" | "edit", message: GroupText) => {
     if (
-      sending.current ||
+      busy ||
       message.deleted ||
       (kind === "edit" && (message.from !== me || message.image))
     )
@@ -356,13 +369,12 @@ export function useGroupComposer<F>(
     );
   };
   const cancel = () => {
-    if (sending.current) return;
+    if (busy) return;
     setContext(null);
     if (!error?.retry) setError(null);
   };
 
   const retry = error?.retry;
-  const retryFile = useRef<F | null>(null);
   const editing = context?.kind === "edit";
   const files = editing ? [] : attachments.files;
   const shared = editing ? null : listing.attached;
@@ -393,7 +405,7 @@ export function useGroupComposer<F>(
         let message: GroupImageDraft;
         try {
           message =
-            retry instanceof GroupImageDraft && file === retryFile.current
+            retry instanceof GroupImageDraft && file === error?.file
               ? retry
               : new GroupImageDraft({
                   ...refs,
@@ -410,13 +422,11 @@ export function useGroupComposer<F>(
           restoreDraft();
           return false;
         }
-        if (!(await deliver(message))) {
-          retryFile.current = file;
+        if (!(await deliver(message, file))) {
           restoreDraft();
           return false;
         }
         after = message.sentAt;
-        retryFile.current = null;
         attachments.remove(file);
       }
       if (!note && !shared) return true;
@@ -506,10 +516,7 @@ export function useGroupComposer<F>(
           : null,
     clearError: () => setError(null),
     removeFile: (file: F) => {
-      if (retryFile.current === file) {
-        retryFile.current = null;
-        setError(null);
-      }
+      if (error?.file === file) setError(null);
       attachments.remove(file);
     },
     files,

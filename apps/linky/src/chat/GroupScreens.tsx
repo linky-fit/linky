@@ -865,7 +865,9 @@ function GroupComposer({
     getNpubMessageContactInfo,
   });
   const { arm, progress } = useKeyboardRevealSync();
-  useImperativeHandle(busy || retryText || retryingFile ? null : ref, () => ({
+  // A failed send stays until it is retried or dropped, so nothing may replace it.
+  const locked = busy || !!retryText || retryingFile;
+  useImperativeHandle(locked ? null : ref, () => ({
     select: (kind, message) => {
       arm();
       input.current?.focus();
@@ -881,7 +883,7 @@ function GroupComposer({
         formatShortNpub(encodeNpub(key)));
   // Group messages come newest first.
   const lastEditable =
-    blocked || busy || context?.kind === "edit"
+    blocked || locked || context?.kind === "edit"
       ? undefined
       : group.messages.find(
           (m) =>

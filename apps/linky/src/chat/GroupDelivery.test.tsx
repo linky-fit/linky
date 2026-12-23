@@ -1,5 +1,6 @@
 import {
   createId,
+  makeGroupMessagesRepository,
   OwnerId,
   type ContactId,
   type ListingRecord,
@@ -13,11 +14,16 @@ import {
   PrivateImage,
   RumorId,
   GroupMessageReceipt,
+  GroupMessageReceived,
+  UnixSeconds,
   type GroupSendDraft,
   type Pubkey,
 } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
-import { groupId } from "@linky-fit/linky-core/lib/groupConversations";
+import {
+  groupId,
+  storeGroupMessage,
+} from "@linky-fit/linky-core/lib/groupConversations";
 import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";
 import { listingOfRecord } from "@linky-fit/linky-core/lib/listings";
 import { listingRecordsAtom } from "@linky-fit/linky-core/state/contacts/listingRows";
@@ -26,7 +32,6 @@ import {
   myProfileAtom,
   profileCacheAtom,
 } from "@linky-fit/linky-core/state/contacts/profiles";
-import { groupMessageRowsAtom } from "@linky-fit/linky-core/state/messages/readModel";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import {
   currentNsecAtom,
@@ -42,7 +47,7 @@ import { act } from "react";
 import { router } from "expo-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { byTestId, press, typeInto } from "../../test/dom";
-import { render } from "../../test/render";
+import { render, settle, unmountAll } from "../../test/render";
 import { testRoute } from "../../test/route";
 import { deviceSaltAtom } from "../navigation/deviceSalt";
 import { paramId, pathOf } from "../navigation/routes";
@@ -76,6 +81,7 @@ afterEach(() => {
 });
 
 const dana = makeIdentity().pubkey;
+const otherMembers = groupId([me, ben, dana]);
 const danaId: ContactId = createId<"Contact">();
 const ownListing: ListingRecord = {
   id: createId<"Listing">(),
@@ -95,7 +101,7 @@ const ownListing: ListingRecord = {
   ownerId: OwnerId.orThrow(createId()),
 };
 
-const open = async (text = "Meet up?") => {
+const open = async (text = "Meet up?", author = ben) => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -106,6 +112,23 @@ const open = async (text = "Meet up?") => {
   );
   vi.setSystemTime(new Date("2026-01-03T12:00:00Z"));
   const sentAtSec = nowSeconds();
+  const { store } = makeTestLinkyStore();
+  const groupMessages = makeGroupMessagesRepository(store);
+  for (const [messageId, from, content, subject, others] of [
+    [RumorId.make("ab".repeat(32)), author, text, "Ride", [ben, carla]],
+    [RumorId.make("ef".repeat(32)), ben, "Lunch?", "Lunch", [ben, dana]],
+  ] as const)
+    await storeGroupMessage(
+      groupMessages,
+      new GroupMessageReceived({
+        messageId,
+        from,
+        text: content,
+        subject,
+        members: [me, ...others],
+        sentAt: UnixSeconds.make(sentAtSec),
+      }),
+    );
   const registry = AtomRegistry.make({
     initialValues: [
       [platformAtom, testPlatformPorts()],
@@ -122,29 +145,18 @@ const open = async (text = "Meet up?") => {
         ],
       ],
       [listingRecordsAtom, [ownListing]],
-      [linkyStoreAtom, AsyncResult.success(makeTestLinkyStore().store)],
-      [
-        groupMessageRowsAtom,
-        [
-          {
-            members,
-            author: ben,
-            text,
-            subject: "Ride",
-            sentAtSec,
-            rumorId: RumorId.make("ab".repeat(32)),
-            image: null,
-            action: null,
-            replyTo: null,
-            root: null,
-          },
-        ],
-      ],
+      [linkyStoreAtom, AsyncResult.success(store)],
     ],
   });
+  // Mounted so these seeds outlive the screen, as the app shell keeps them.
+  registry.mount(contactsAtom);
+  registry.mount(currentPubkeyAtom);
+  registry.mount(currentNsecAtom);
+  registry.mount(linkyStoreAtom);
   const salt = registry.get(deviceSaltAtom);
   testRoute.params = { id: paramId("groupConversation", "id", members, salt) };
   await render(<GroupConversationScreen />, registry);
+  await settle();
   return { registry, salt, sentAtSec };
 };
 
@@ -235,6 +247,19 @@ it("does not substitute a failed rename for the user's draft", async () => {
   });
 });
 
+const openActions = () =>
+  act(async () => {
+    element("chat-bubble")?.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+    );
+  });
+const actionNamed = (name: string) =>
+  [
+    ...document.body.querySelectorAll<HTMLElement>(
+      '[data-testid="message-action"]',
+    ),
+  ].find((action) => action.textContent?.includes(name)) ?? null;
+
 const holdDelivery = () => {
   let finish!: (result: ReturnType<typeof receipt>) => void;
   sendGroupMessage.mockReturnValueOnce(
@@ -292,8 +317,112 @@ it("retries a partial send separately from the next draft", async () => {
   expect(input.value).toBe("Second");
 });
 
+const leaveAndReturn = async (
+  {
+    registry,
+    salt,
+  }: Pick<Awaited<ReturnType<typeof open>>, "registry" | "salt">,
+  returnTo = members,
+) => {
+  await unmountAll();
+  testRoute.params = { id: paramId("groupConversation", "id", returnTo, salt) };
+  await render(<GroupConversationScreen />, registry);
+  await settle();
+};
+const draftText = () => document.body.querySelector("textarea")?.value;
+
+it("keeps each group's draft while the user is elsewhere", async () => {
+  const group = await open();
+  await typeDraft("See you there");
+  await leaveAndReturn(group, otherMembers);
+  expect(draftText()).toBe("");
+  await typeDraft("Other plans");
+  await leaveAndReturn(group);
+  expect(draftText()).toBe("See you there");
+  await leaveAndReturn(group, otherMembers);
+  expect(draftText()).toBe("Other plans");
+});
+
+it("keeps a reply's target with its draft", async () => {
+  const group = await open();
+  await openActions();
+  await press(actionNamed("Reply"));
+  await typeDraft("At nine");
+  await leaveAndReturn(group);
+  sendGroupMessage.mockResolvedValue(receipt([]));
+  await press(element("group-send"));
+  expect(sendGroupMessage.mock.calls[0]?.[0]).toMatchObject({
+    content: "At nine",
+    replyTo: RumorId.make("ab".repeat(32)),
+  });
+  await leaveAndReturn(group);
+  expect(draftText()).toBe("");
+});
+
+it("keeps the draft apart from an edit", async () => {
+  const group = await open("My plan", me);
+  await typeDraft("See you there");
+  await openActions();
+  await press(actionNamed("Edit"));
+  await typeDraft("My new plan");
+  await leaveAndReturn(group);
+  expect(draftText()).toBe("My new plan");
+  sendGroupMessage.mockResolvedValue(receipt([]));
+  await press(element("group-send"));
+  expect(sendGroupMessage.mock.calls[0]?.[0]).toMatchObject({
+    action: { kind: "edit", text: "My new plan" },
+  });
+  expect(draftText()).toBe("See you there");
+});
+
+it("keeps a message that failed while the user was elsewhere and retries it once", async () => {
+  const group = await open();
+  const failFirst = holdDelivery();
+  await typeDraft("First");
+  await press(element("group-send"));
+  await leaveAndReturn(group);
+  await typeDraft("Second");
+  await press(element("group-send"));
+  expect(sendGroupMessage).toHaveBeenCalledTimes(1);
+  await unmountAll();
+  await failFirst([carla]);
+  await leaveAndReturn(group);
+  expect(element("group-error")?.textContent).toContain("First");
+  expect(draftText()).toBe("Second");
+
+  const finishRetry = holdDelivery();
+  await press(element("group-retry"));
+  await leaveAndReturn(group);
+  await press(element("group-retry"));
+  expect(sendGroupMessage).toHaveBeenCalledTimes(2);
+  expect(sendGroupMessage.mock.calls[1]?.[0]).toMatchObject({
+    ...sendGroupMessage.mock.calls[0]![0],
+    retryOnly: [carla],
+  });
+  await finishRetry([]);
+  sendGroupMessage.mockResolvedValueOnce(receipt([]));
+  await press(element("group-send"));
+  expect(sendGroupMessage.mock.calls[2]?.[0]).toMatchObject({
+    content: "Second",
+  });
+});
+
+it("keeps a failed message when ArrowUp would edit the last one", async () => {
+  await open("My plan", me);
+  sendGroupMessage.mockResolvedValueOnce(receipt([carla]));
+  const input = await typeDraft("First");
+  await press(element("group-send"));
+  await act(async () => {
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }),
+    );
+  });
+  expect(input.value).toBe("");
+  expect(element("group-error")?.textContent).toContain("First");
+});
+
 it("keeps a failed file staged and retries only missing copies without another upload", async () => {
-  await open();
+  const group = await open();
   vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
   vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
   const input = await typeDraft("Our route");
@@ -323,6 +452,8 @@ it("keeps a failed file staged and retries only missing copies without another u
   expect(sendGroupMessage).toHaveBeenCalledTimes(1);
   expect(sendGroupMessage.mock.calls[0]?.[0]).toMatchObject({ image });
   expect(input.value).toBe("Our route");
+  await leaveAndReturn(group);
+  expect(draftText()).toBe("Our route");
   await press(element("group-send"));
   expect(upload).toHaveBeenCalledTimes(1);
   expect(sendGroupMessage.mock.calls[1]?.[0]).toMatchObject({
@@ -335,7 +466,7 @@ it("keeps a failed file staged and retries only missing copies without another u
   expect(sendGroupMessage.mock.calls[2]![0].sentAt).toBeGreaterThan(
     sendGroupMessage.mock.calls[1]![0].sentAt,
   );
-  expect(input.value).toBe("");
+  expect(draftText()).toBe("");
 });
 
 it("mentions a contact and attaches a listing from the @ suggestions", async () => {
