@@ -1,4 +1,5 @@
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { LocalizedError } from "@linky-fit/linky-core/utils/localizedError";
 import { Button, Dialog, MediaFrame, Row } from "@linky-fit/ui";
 import { Camera, CameraView } from "expo-camera";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
@@ -35,12 +36,14 @@ export function SelfieCapture({
           : await Camera.requestCameraPermissionsAsync();
       if (active) setState(answer.granted ? "granted" : "denied");
     })().catch((error: unknown) => {
-      if (active) onError(error);
+      if (!active) return;
+      onError(new LocalizedError("scanCameraError", error));
+      onCancel();
     });
     return () => {
       active = false;
     };
-  }, [onError]);
+  }, [onCancel, onError]);
 
   const capture = async () => {
     if (!ready || capturing || camera.current === null) return;

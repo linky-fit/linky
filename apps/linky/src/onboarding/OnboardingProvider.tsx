@@ -6,6 +6,7 @@ import {
   useLinkstrCommands,
 } from "@linky-fit/linkstr-react";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { reportProfilePhotoFailed } from "@linky-fit/linky-core/lib/profilePicture";
 import {
   draftNewAccount,
   identitySecretsFromSlip39,
@@ -18,11 +19,16 @@ import {
   saveCachedProfile,
   saveCachedStatus,
 } from "@linky-fit/linky-core/lib/profileCache";
+import { publishFailureName } from "@linky-fit/linky-core/lib/publishFailure";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { makeNostrRelays } from "@linky-fit/linky-core/utils/nostrRelays";
 import { loadRecommendedRelays } from "@linky-fit/linky-core/utils/recommendedRelays";
+import {
+  LocalizedError,
+  localizedErrorKey,
+} from "@linky-fit/linky-core/utils/localizedError";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { Exit } from "effect";
 import { useContext, useMemo, useState, type ReactNode } from "react";
@@ -65,7 +71,9 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       const picture = await uploadProfilePicture(
         account.pictureUrl,
         account.nsec,
-      );
+      ).catch((error: unknown) => {
+        throw new LocalizedError("listingImageUploadFailed", error);
+      });
       const { kv, config } = ports();
       const relays = makeNostrRelays(config.nostrRelays).recommendedNostrRelays(
         loadRecommendedRelays(kv, config.recommendedRelays),
@@ -79,7 +87,8 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         inspector: false,
         handledWraps: kv,
       });
-      if (linkstrConfig === null) throw new Error(t("onboardingCreateFailed"));
+      if (linkstrConfig === null)
+        throw new LocalizedError("onboardingCreateFailed");
       setLinkstrConfig(linkstrConfig);
       const metadata = newAccountProfile({
         name: account.name,
@@ -88,7 +97,10 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       });
       const published = await publishProfile(metadata);
       if (Exit.isFailure(published))
-        throw new Error(t("onboardingPublishFailed"));
+        throw new LocalizedError(
+          "onboardingPublishFailed",
+          publishFailureName(published.cause),
+        );
       saveCachedProfile(kv, account.npub, metadata, nowSeconds());
       // Contact suggestions find new users by their status; without it only discovery suffers.
       const status = await publishStatus(new StatusDraft({ content: "" }));
@@ -107,10 +119,12 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         }),
       setName: (name) => updateDraft({ name, error: null }),
       setPhoto: (pictureUrl) => updateDraft({ pictureUrl, error: null }),
-      photoFailed: (error) =>
+      photoFailed: (error) => {
+        reportProfilePhotoFailed(error);
         updateDraft({
-          error: `${t("errorPrefix")}: ${String(error ?? "unknown")}`,
-        }),
+          error: t(localizedErrorKey(error, "chatImageLoadFailed")),
+        });
+      },
       shuffleAvatar: () =>
         updateDraft({
           pictureUrl: buildLoreleiAvatarUrl(crypto.randomUUID()),
@@ -133,7 +147,8 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
               draft.nsec,
               draft.slip39Seed,
             );
-            if (secrets === null) throw new Error(t("onboardingCreateFailed"));
+            if (secrets === null)
+              throw new LocalizedError("onboardingCreateFailed");
             const adopted = await adoptAccountAlone(ports(), secrets, false);
             if (adopted._tag === "SecretsUnavailable") {
               updateDraft({ error: secretsUnavailableMessage });
@@ -148,7 +163,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
               payload: { error: getUnknownErrorMessage(error, "unknown") },
             });
             updateDraft({
-              error: `${t("errorPrefix")}: ${getUnknownErrorMessage(error, "unknown")}`,
+              error: t(localizedErrorKey(error, "onboardingCreateFailed")),
             });
           }
         }),

@@ -3,6 +3,7 @@ import {
   sessionAtom,
   sessionSecrets,
 } from "@linky-fit/linky-core/state/session/session";
+import { LocalizedError } from "@linky-fit/linky-core/utils/localizedError";
 import type { AtomRegistry } from "effect/reactivity";
 import { holdWalletWorkForSignOut } from "./bootGuard";
 import {
@@ -59,7 +60,5 @@ export const wipeDeviceData = async (
   if (markLogoutPending()) return;
   const nsec = sessionSecrets(registry.get(sessionAtom))?.nsec;
   if (nsec) await mirrorPushNsecBestEffort(nsec);
-  throw new Error(
-    "The browser's storage refused the logout. It did not begin.",
-  );
+  throw new LocalizedError("logoutStorageRefused");
 };

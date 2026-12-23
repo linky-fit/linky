@@ -299,6 +299,10 @@ export const cs = {
     "Toto zařízení není synchronizované. Odhlášení smaže změny a peníze, které se nedostaly na server. Zpátky se přihlásíte jen se zálohovanými klíči. Máte klíče uložené?",
   logoutConfirmBackedUp: "Mám zálohu, odhlásit",
   logoutConfirmBackUpFirst: "Nejdřív zálohovat klíče",
+  logoutStorageRefused:
+    "Úložiště tohoto prohlížeče odhlášení odmítlo. Jste stále přihlášeni.",
+  logoutNotStarted:
+    "Odhlášení nezačalo a jste stále přihlášeni. Zkuste to znovu.",
   logoutPendingAddressClaim:
     "Zaplacená adresa linky.fit ({address}) se pro {identity} ještě získává. Odhlášením teď o ni přijdete. Nejdřív to zkuste znovu, nebo se přesto odhlaste.",
 
@@ -422,6 +426,8 @@ export const cs = {
   defaultIdentityArmedHint:
     "Tímto se přepnete zpět na identitu odvozenou z vašich hlavních klíčů. Klikněte ještě jednou pro potvrzení.",
   nostrPasteInvalid: "Neplatný Nostr klíč (očekávám nsec…).",
+  nostrIdentitySwitchFailed:
+    "Identitu se nepodařilo přepnout. Zkuste to znovu.",
   nostrKeySwitchProfilePublishFailed:
     "Profil se nepodařilo publikovat pod novým klíčem. Klíče nebyly změněny — zkuste to znovu.",
   identityProfileChoiceTitle: "Jaký profil má tato identita používat?",
@@ -1628,6 +1634,7 @@ export const cs = {
   nearbySells: "V okolí · Má bitcoin navíc",
   nearbyYou: "Vy",
   beacon: "Maják",
+  beaconNotStopped: "Maják se nepodařilo vypnout. Zkuste to znovu.",
   beaconStatusOff: "Vypnuto",
   beaconStatusBroadcastingOne: "Vysílá 1 kontaktu",
   beaconStatusBroadcastingOther: "Vysílá kontaktům: {count}",
