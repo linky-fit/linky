@@ -17,8 +17,12 @@ const inline = (attribute: string, script: string) =>
 const hashSource = (script: string) =>
   `'sha256-${createHash("sha256").update(script).digest("base64")}'`;
 
+// A font is fetched in CORS mode even from its own origin; without `crossorigin` the preload would not match and the browser would download it twice.
+const preloadFont = (url: string) =>
+  `<link rel="preload" href="${url}" as="font" type="font/ttf" crossorigin="" />`;
+
 /**
- * The exported index.html as it ships: the browser check and the boot shell
+ * The exported index.html as it ships: the fonts preloaded, the browser check and the boot shell
  * inlined at the end of the head, the browser check loading the bundles in
  * place of their script tags, and a Content-Security-Policy meta tag leading
  * the head that admits those two inline scripts by hash.
@@ -26,6 +30,7 @@ const hashSource = (script: string) =>
 export const finishIndexHtml = (
   html: string,
   scripts: { readonly browserCheck: string; readonly bootShell: string },
+  fonts: ReadonlyArray<string>,
   allowLocalhost: boolean,
 ): string => {
   if (html.includes("data-linky-boot-shell"))
@@ -36,7 +41,7 @@ export const finishIndexHtml = (
     .replaceAll(BUNDLE_TAG, "")
     .replace(
       "</head>",
-      `${inline("data-linky-browser-check", scripts.browserCheck)}${inline("data-linky-boot-shell", scripts.bootShell)}</head>`,
+      `${fonts.map(preloadFont).join("")}${inline("data-linky-browser-check", scripts.browserCheck)}${inline("data-linky-boot-shell", scripts.bootShell)}</head>`,
     );
   const policy = contentSecurityPolicy({
     scriptHashes: Array.from(page.matchAll(INLINE_SCRIPT), ([, script = ""]) =>

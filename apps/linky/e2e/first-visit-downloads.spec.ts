@@ -2,6 +2,22 @@ import { expect, test } from "@playwright/test";
 
 test.use({ serviceWorkers: "allow" });
 
+test("the page downloads each font it uses once, from its preload", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.waitForFunction(() => document.fonts.size > 0);
+  const fonts = await page.evaluate(() => ({
+    used: document.fonts.size,
+    downloads: performance
+      .getEntriesByType("resource")
+      .filter((entry) => entry instanceof PerformanceResourceTiming)
+      .filter(({ name }) => name.endsWith(".ttf"))
+      .map(({ initiatorType }) => initiatorType),
+  }));
+  expect(fonts).toEqual({ used: 3, downloads: ["link", "link", "link"] });
+});
+
 test("the service worker reuses the scripts the first visit already downloaded", async ({
   context,
   page,

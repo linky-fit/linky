@@ -357,6 +357,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "Web boot: the browser's device storage (OPFS) is unavailable or did not answer within 3 seconds, so the app asks whether to continue in a temporary session. The payload's issue is unavailable or stalled. A stalled probe that answers later lets boot go on with device storage.",
   "boot.temporarySession":
     "Web boot: this page load keeps the database in memory, because the user chose a temporary session. Synced data loads, nothing is saved on the device, and the choice lasts for the browser tab.",
+  "boot.fontsMissing":
+    "Web boot: Manrope failed to load or was still loading a second after the scripts ran, so this page load opened without the weights in the payload and shows a fallback font for them. The next start tries again.",
   "boot.evolu7Moving":
     "Web boot: the browser still holds an Evolu 7 database, which Evolu moves into the new storage before the app starts. The boot's watchdogs wait meanwhile, since a reload would roll the move back.",
   "boot.evolu7Moved":

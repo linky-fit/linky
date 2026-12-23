@@ -23,13 +23,17 @@ const SCRIPTS = {
   bootShell: "(function(){window.shell=1})();",
 };
 
+const FONTS = ["/assets/@fonts+a@1/A.1.ttf", "/assets/@fonts+a@1/B.2.ttf"];
+
 const parse = (html: string) =>
   new DOMParser().parseFromString(html, "text/html");
 
 it.each([false, true])(
   "leads with a policy that admits exactly its inline scripts, local services %s",
   (allowLocalhost) => {
-    const document = parse(finishIndexHtml(EXPORTED, SCRIPTS, allowLocalhost));
+    const document = parse(
+      finishIndexHtml(EXPORTED, SCRIPTS, FONTS, allowLocalhost),
+    );
     const meta = document.head.firstElementChild;
     expect(meta?.getAttribute("http-equiv")).toBe("Content-Security-Policy");
     const policy = meta?.getAttribute("content") ?? "";
@@ -63,10 +67,25 @@ it.each([false, true])(
 );
 
 it("keeps an inline script from closing its element early", () => {
-  const document = parse(finishIndexHtml(EXPORTED, SCRIPTS, false));
+  const document = parse(finishIndexHtml(EXPORTED, SCRIPTS, FONTS, false));
   expect(
     document.querySelector("[data-linky-browser-check]")?.textContent,
   ).toBe("(function(){var a='<\\/script>';})();");
+});
+
+it("preloads each font the way FontFace requests it, before the scripts", () => {
+  const document = parse(finishIndexHtml(EXPORTED, SCRIPTS, FONTS, false));
+  const preloads = Array.from(
+    document.querySelectorAll<HTMLLinkElement>('link[rel="preload"]'),
+  );
+  expect(
+    preloads.map((link) => [
+      link.getAttribute("href"),
+      link.getAttribute("as"),
+      link.getAttribute("crossorigin"),
+    ]),
+  ).toEqual(FONTS.map((font) => [font, "font", ""]));
+  expect(preloads.at(-1)?.nextElementSibling?.tagName).toBe("SCRIPT");
 });
 
 /** public/index.html as `expo export` writes it, with its placeholders filled and the bundles appended. */
@@ -80,7 +99,8 @@ const exportedPage = () =>
     );
 
 describe("the shipped page", () => {
-  const document = () => parse(finishIndexHtml(exportedPage(), SCRIPTS, false));
+  const document = () =>
+    parse(finishIndexHtml(exportedPage(), SCRIPTS, FONTS, false));
 
   it("admits its color mode script by hash, with no unsafe inline scripts", () => {
     const page = document();
