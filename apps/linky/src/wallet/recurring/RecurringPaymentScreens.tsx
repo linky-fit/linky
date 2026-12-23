@@ -16,6 +16,7 @@ import {
   nextFullHourSec,
   recurringLastRunLabel,
 } from "@linky-fit/linky-core/lib/recurringPaymentDisplay";
+import { keepsRecurringSchedule } from "@linky-fit/linky-core/lib/recurringPaymentStore";
 import {
   contactSummaryLabel,
   isPayableContact,
@@ -41,16 +42,21 @@ import {
   formatTimeAgo,
   normalizeLocale,
 } from "@linky-fit/linky-core/utils/formatting";
-import { isFiatDisplayCurrency } from "@linky-fit/linky-core/utils/displayAmounts";
+import {
+  isFiatDisplayCurrency,
+  type DisplayCurrency,
+} from "@linky-fit/linky-core/utils/displayAmounts";
 import { formatMintHost } from "@linky-fit/linky-core/utils/mint";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
   currentTimeZone,
   isFiatRecurringAmount,
+  nextDueAfter,
   recurringAmountSat,
   recurringDueAt,
   recurringFiatValue,
   recurringOrderState,
+  type RecurringAmount,
   type RecurringInterval,
   type RecurringIntervalUnit,
   type RecurringPaymentOrder,
@@ -105,12 +111,17 @@ interface FormInitial {
   /** Exact fiat text for the keypad when the payment is fixed in a fiat currency. */
   readonly amountDisplay: AmountDisplay | null;
   readonly contactId: string;
-  readonly firstRunSec: number | null;
   readonly frequency: Frequency;
   readonly note: string;
   /** Set when the form was opened from a completed payment. */
   readonly repeatsPayment: boolean;
 }
+
+/** Whether the app shows the amount converted from the unit it is fixed in. */
+const isConverted = (amount: RecurringAmount, shownIn: DisplayCurrency) =>
+  shownIn !== "hidden" &&
+  amount.unit !== shownIn &&
+  (isFiatRecurringAmount(amount) || isFiatDisplayCurrency(shownIn));
 
 const useDateFormat = () => {
   const { lang } = useTranslation();
@@ -228,7 +239,6 @@ export function RecurringPaymentNewScreen() {
       amountSat: prefill?.amountSat == null ? "" : String(prefill.amountSat),
       amountDisplay: null,
       contactId: prefill?.contactId ?? "",
-      firstRunSec: null,
       frequency: "month",
       note: "",
       repeatsPayment: prefill !== null && prefill.amountSat !== null,
@@ -280,7 +290,6 @@ function EditForm({ order }: { readonly order: RecurringPaymentOrder }) {
           }
         : null,
       contactId: order.contactId,
-      firstRunSec: order.schedule.nextDueAtSec,
       frequency: isFrequency(order.schedule.interval.unit)
         ? order.schedule.interval.unit
         : "month",
@@ -317,11 +326,8 @@ function RecurringPaymentForm({
   const [amountEdited, setAmountEdited] = useState(false);
   const [note, setNote] = useState(initial.note);
   const [frequency, setFrequency] = useState<Frequency>(initial.frequency);
-  const [firstRunText, setFirstRunText] = useState<string | null>(
-    initial.firstRunSec === null
-      ? null
-      : epochToDateTimeLocal(initial.firstRunSec),
-  );
+  /** Null until the user picks another time than the default one. */
+  const [firstRunText, setFirstRunText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const amountInput = useAmountInputKeypad({
     amount,
@@ -339,21 +345,32 @@ function RecurringPaymentForm({
   const timeZone = currentTimeZone();
   // Repeating a finished payment starts one period later; a fresh one at the next full hour.
   const [openedAtSec] = useState(nowSeconds);
-  const defaultFirstRunSec = initial.repeatsPayment
+  const newFirstRunSec = initial.repeatsPayment
     ? recurringDueAt(openedAtSec, interval, 1, timeZone)
     : nextFullHourSec(openedAtSec);
+  const defaultFirstRunSec = order?.schedule.nextDueAtSec ?? newFirstRunSec;
   const firstRunSec =
     firstRunText === null
       ? defaultFirstRunSec
       : dateTimeLocalToEpoch(firstRunText);
   // The picker has minute precision, so the current minute still counts.
   const earliestFirstRunSec = Math.floor(nowSeconds() / 60) * 60;
+  const keptSchedule =
+    order &&
+    firstRunSec !== null &&
+    keepsRecurringSchedule(order, { firstDueAtSec: firstRunSec, interval })
+      ? order.schedule
+      : null;
   const firstRunInPast =
-    firstRunSec !== null && firstRunSec < earliestFirstRunSec;
+    keptSchedule === null &&
+    firstRunSec !== null &&
+    firstRunSec < earliestFirstRunSec;
   const secondRunSec =
     firstRunSec === null
       ? null
-      : recurringDueAt(firstRunSec, interval, 1, timeZone);
+      : keptSchedule
+        ? nextDueAfter(keptSchedule, Math.max(firstRunSec, nowSeconds()))
+        : recurringDueAt(firstRunSec, interval, 1, timeZone);
 
   const recurringAmount =
     order && !amountEdited
@@ -478,7 +495,11 @@ function RecurringPaymentForm({
         confirmLabel={t("done")}
         min={epochToDateTimeLocal(earliestFirstRunSec)}
         value={firstRunText ?? epochToDateTimeLocal(defaultFirstRunSec)}
-        onChangeText={setFirstRunText}
+        onChangeText={(text) =>
+          setFirstRunText(
+            text === epochToDateTimeLocal(defaultFirstRunSec) ? null : text,
+          )
+        }
         error={firstRunInPast ? t("recurringFirstRunInPast") : undefined}
         hint={
           secondRunSec === null
@@ -615,7 +636,18 @@ function RecurringPaymentDetail({
         </Row>
       </Stack>
       <UnitCyclePressable testID="recurring-detail-amount">
-        <Amount value={amountText} size="md" />
+        <Amount
+          value={amountText}
+          caption={
+            isConverted(order.amount, displayCurrency)
+              ? t("recurringAmountFixed").replace(
+                  "{amount}",
+                  formatFixedRecurringAmountText(order.amount, lang),
+                )
+              : undefined
+          }
+          size="md"
+        />
       </UnitCyclePressable>
       <Stack gap="$none">
         {order.note ? (
