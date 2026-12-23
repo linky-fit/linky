@@ -103,8 +103,10 @@ describe("NfcWriteButton", () => {
     const { container } = await renderIntoDocument(
       <NfcWriteButton>Write</NfcWriteButton>,
     );
-    expect(buttonNamed(container, "Write")).not.toBeNull();
-    expect(container.textContent).toContain("nfcWriteReplacesAll");
+    expect(container.textContent).toBe("nfcWriteReplacesAllWrite");
+    expect(
+      buttonNamed(container, "Write")?.getAttribute("accessibilityhint"),
+    ).toBe("nfcWriteReplacesAll");
   });
 
   it("shows nothing where the device cannot write tags", async () => {

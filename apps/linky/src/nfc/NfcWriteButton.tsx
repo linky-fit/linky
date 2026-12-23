@@ -12,10 +12,15 @@ export function NfcWriteButton(props: Omit<ButtonProps, "icon" | "variant">) {
   if (!canWriteNfc()) return null;
   return (
     <>
-      <Button variant="secondary" icon="Radio" {...props} />
       <Text variant="caption" color="$colorMuted" textAlign="center">
         {t("nfcWriteReplacesAll")}
       </Text>
+      <Button
+        variant="secondary"
+        icon="Radio"
+        accessibilityHint={t("nfcWriteReplacesAll")}
+        {...props}
+      />
     </>
   );
 }
