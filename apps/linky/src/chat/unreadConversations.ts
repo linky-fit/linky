@@ -4,16 +4,20 @@ import { unknownSendersAtom } from "@linky-fit/linky-core/state/contacts/display
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import { Atom } from "effect/reactivity";
-import { unreadPeers } from "../push/unreadBadge";
+import { contactPeers, unreadContacts } from "../push/unreadBadge";
 import { localSeenAtom, unreadDirectAtom } from "./localReadCursor";
 
-/** The peers whose direct conversation has an unread incoming message. */
-export const unreadPeersAtom = Atom.make((get) =>
-  unreadPeers(
+const unreadContactsAtom = Atom.make((get) =>
+  unreadContacts(
     [...get(contactsAtom), ...get(unknownSendersAtom)],
     get(unreadDirectAtom),
     get(blockListAtom),
   ),
+);
+
+/** The keys of the peers whose direct conversation has an unread incoming message. */
+export const unreadPeersAtom = Atom.make((get) =>
+  contactPeers(get(unreadContactsAtom)),
 );
 
 /** How many group conversations end with an unread incoming message; undefined until they are read. */
@@ -28,5 +32,5 @@ export const unreadGroupCountAtom = Atom.make((get) => {
 
 export const hasUnreadConversationsAtom = Atom.make(
   (get) =>
-    get(unreadPeersAtom).length > 0 || (get(unreadGroupCountAtom) ?? 0) > 0,
+    get(unreadContactsAtom).length > 0 || (get(unreadGroupCountAtom) ?? 0) > 0,
 );

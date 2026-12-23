@@ -16,18 +16,24 @@ export type UnreadBadge = typeof UnreadBadge.Type;
 export const badgeCount = (badge: UnreadBadge | null) =>
   badge ? badge.peers.length + badge.groups + (badge.payments ?? 0) : 0;
 
-export function unreadPeers(
+const contactPubkey = (contact: ContactRowLike) =>
+  decodeNpubOnce(normalizeNpubIdentifier(contact.npub ?? "") ?? "");
+
+/** The contacts with an unread conversation, without deleted and blocked ones. A contact may have lost its key. */
+export const unreadContacts = (
   contacts: readonly ContactRowLike[],
   unread: ReadonlyMap<string, number>,
   blocked: readonly Pubkey[],
-): Pubkey[] {
-  const peers = new Set<Pubkey>();
-  for (const contact of contacts) {
-    if (!unread.has(contact.id ?? "") || isDeletedContact(contact)) continue;
-    const pubkey = decodeNpubOnce(
-      normalizeNpubIdentifier(contact.npub ?? "") ?? "",
-    );
-    if (pubkey && !blocked.includes(pubkey)) peers.add(pubkey);
-  }
-  return [...peers].sort();
-}
+) =>
+  contacts.filter((contact) => {
+    if (!unread.has(contact.id ?? "") || isDeletedContact(contact))
+      return false;
+    const pubkey = contactPubkey(contact);
+    return pubkey === null || !blocked.includes(pubkey);
+  });
+
+/** The distinct keys of `contacts`, sorted. */
+export const contactPeers = (contacts: readonly ContactRowLike[]): Pubkey[] =>
+  [
+    ...new Set(contacts.flatMap((contact) => contactPubkey(contact) ?? [])),
+  ].sort();

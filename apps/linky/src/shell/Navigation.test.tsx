@@ -85,10 +85,12 @@ const registryWith = ({
   payments = 0,
   directUnread = false,
   groupAuthor,
+  npub = encodeNpub(peer),
 }: {
   payments?: number;
   directUnread?: boolean;
   groupAuthor?: Pubkey;
+  npub?: string | null;
 }) =>
   AtomRegistry.make({
     initialValues: [
@@ -96,7 +98,7 @@ const registryWith = ({
       [sessionAtom, signedInSession({ nsec: encodeNsec(secretKey) })],
       [linkyStoreAtom, AsyncResult.success(makeTestLinkyStore().store)],
       [newMintPaymentCountAtom, payments],
-      [contactsAtom, [{ id: contactId, name: "Peer", npub: encodeNpub(peer) }]],
+      [contactsAtom, [{ id: contactId, name: "Peer", npub }]],
       [unreadByContactIdAtom, new Map(directUnread ? [[contactId, 20]] : [])],
       [
         groupMessageRowsAtom,
@@ -140,6 +142,10 @@ it.each(navigations)(
       labels(await render(navigation, registryWith(state)));
     expect(await shown({})).toEqual(["Contacts", "Wallet"]);
     expect(await shown({ directUnread: true })).toEqual([CONTACTS, "Wallet"]);
+    expect(await shown({ directUnread: true, npub: null })).toEqual([
+      CONTACTS,
+      "Wallet",
+    ]);
     expect(await shown({ payments: 2 })).toEqual(["Contacts", WALLET]);
     expect(await shown({ directUnread: true, payments: 2 })).toEqual([
       CONTACTS,
