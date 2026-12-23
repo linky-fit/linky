@@ -132,14 +132,6 @@ const applyReaction = (
     }
   }
 
-  const isDuplicate = ctx.reactions.some(
-    (row) =>
-      trimString(row.messageId) === event.target &&
-      trimString(row.reactorPubkey) === reactorPubkey &&
-      trimString(row.emoji) === event.emoji,
-  );
-  if (isDuplicate) return NO_WRITE;
-
   const target = ctx.messages.find(
     (message) => trimString(message.rumorId) === event.target,
   );
