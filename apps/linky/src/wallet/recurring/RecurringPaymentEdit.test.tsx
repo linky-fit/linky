@@ -1,0 +1,157 @@
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import { contactRowsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
+import { linkyStoreAtom } from "@linky-fit/linky-core/state/session/store";
+import {
+  displayPrefsAtom,
+  fiatRatesAtom,
+} from "@linky-fit/linky-core/state/shell/displayPrefs";
+import { recurringPaymentOrdersAtom } from "@linky-fit/linky-core/state/wallet/recurring";
+import { testPlatformPorts } from "@linky-fit/linky-core/testing/appRegistry";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
+import type { DisplayCurrency } from "@linky-fit/linky-core/utils/displayAmounts";
+import { nowSeconds } from "@linky-fit/linky-core/utils/time";
+import { makeRecurringPaymentsRepository } from "@linky-fit/linksync";
+import {
+  recurringProgressColumn,
+  type RecurringAmount,
+} from "@linky-fit/recurring-payment";
+import {
+  contactIdFor,
+  recurringPaymentIdFor,
+} from "@linky-fit/recurring-payment/testing";
+import { Effect } from "effect";
+import { AsyncResult, AtomRegistry } from "effect/reactivity";
+import { act } from "react";
+import { afterEach, expect, it } from "vitest";
+import { byTestId, press } from "../../../test/dom";
+import { render, settle } from "../../../test/render";
+import { testRoute } from "../../../test/route";
+import { deviceSaltAtom } from "../../navigation/deviceSalt";
+import { paramId } from "../../navigation/routes";
+import { RecurringPaymentEditScreen } from "./RecurringPaymentScreens";
+
+const ID = recurringPaymentIdFor("rp-1");
+const CONTACT_ID = contactIdFor("contact-1");
+const EUR: RecurringAmount = { amount: 1050, unit: "eur" };
+const SAT: RecurringAmount = { amount: 25_000, unit: "sat" };
+const RATES = {
+  brlPerBtc: 450_000,
+  chfPerBtc: 75_000,
+  czkPerBtc: 2_000_000,
+  eurPerBtc: 80_000,
+  usdPerBtc: 90_000,
+  fetchedAtMs: 1,
+};
+
+afterEach(() => {
+  testRoute.params = {};
+});
+
+/** The edit screen of a payment fixed at `amount`, with the app showing `displayCurrency`. */
+const openEdit = async (
+  amount: RecurringAmount,
+  displayCurrency: DisplayCurrency,
+  fiatRates: typeof RATES | null = RATES,
+) => {
+  const { store } = makeTestLinkyStore();
+  const firstDueAtSec = nowSeconds() + 86_400;
+  await Effect.runPromise(
+    makeRecurringPaymentsRepository(store).insert({
+      id: ID,
+      createdAtSec: nowSeconds(),
+      contactId: CONTACT_ID,
+      mintUrl: "https://mint.example",
+      rail: "lightning",
+      amount: amount.amount,
+      unit: amount.unit,
+      intervalUnit: "month",
+      intervalCount: 1,
+      anchorAtSec: firstDueAtSec,
+      timeZone: "UTC",
+      progress: recurringProgressColumn({
+        runCount: 0,
+        nextDueAtSec: firstDueAtSec,
+      }),
+    }),
+  );
+  const registry = AtomRegistry.make({
+    initialValues: [
+      [platformAtom, testPlatformPorts()],
+      [linkyStoreAtom, AsyncResult.success(store)],
+      [
+        contactRowsAtom,
+        [{ id: CONTACT_ID, name: "Carol", lnAddress: "carol@example.com" }],
+      ],
+      [fiatRatesAtom, fiatRates],
+      [
+        displayPrefsAtom,
+        { lang: "en", displayCurrency, decimalAmountInputEnabled: true },
+      ],
+    ],
+  });
+  testRoute.params = {
+    id: paramId("recurringPaymentEdit", "id", ID, registry.get(deviceSaltAtom)),
+  };
+  const screen = await render(<RecurringPaymentEditScreen />, registry);
+  await settle();
+  return {
+    shownAmount: () => byTestId(screen, "amount-display")?.textContent,
+    type: (key: string) =>
+      act(async () => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key }));
+      }),
+    showIn: (displayCurrency: DisplayCurrency) =>
+      act(async () =>
+        registry.update(displayPrefsAtom, (prefs) => ({
+          ...prefs,
+          displayCurrency,
+        })),
+      ),
+    save: async () => {
+      await press(byTestId(screen, "recurring-save"));
+      await settle();
+      return registry.get(recurringPaymentOrdersAtom)?.[0]?.amount;
+    },
+  };
+};
+
+it.each([
+  [EUR, "sat", "13,125 satFixed at 10.5 EUR"],
+  [EUR, "czk", "~263 CZKFixed at 10.5 EUR"],
+  [EUR, "eur", "~10.5 EURFixed at 10.5 EUR"],
+  [SAT, "eur", "~20 EURFixed at 25,000 sat"],
+  [SAT, "sat", "25,000 sat"],
+] as const)(
+  "keeps an untouched %o while the app shows %s",
+  async (amount, displayCurrency, shown) => {
+    const edit = await openEdit(amount, displayCurrency);
+    expect(edit.shownAmount()).toBe(shown);
+    expect(await edit.save()).toEqual(amount);
+  },
+);
+
+it("keeps an untouched fiat amount while there is no exchange rate", async () => {
+  const edit = await openEdit(EUR, "sat", null);
+  expect(edit.shownAmount()).toContain("Fixed at 10.5 EUR");
+  expect(await edit.save()).toEqual(EUR);
+});
+
+it("fixes a typed amount in the unit the app shows and names the old one", async () => {
+  const edit = await openEdit(EUR, "sat");
+  await edit.type("Backspace");
+  expect(edit.shownAmount()).toBe("1,312 satWas fixed at 10.5 EUR");
+  expect(await edit.save()).toEqual({ amount: 1312, unit: "sat" });
+});
+
+it("edits the exact fiat amount after switching to its currency", async () => {
+  const edit = await openEdit(EUR, "sat");
+  await edit.showIn("eur");
+  await edit.type("5");
+  expect(await edit.save()).toEqual({ amount: 1055, unit: "eur" });
+});
+
+it("hides the fixed amount along with every other amount", async () => {
+  const edit = await openEdit(EUR, "hidden");
+  expect(edit.shownAmount()).toBe("*****");
+  expect(await edit.save()).toEqual(EUR);
+});

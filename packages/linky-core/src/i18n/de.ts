@@ -147,6 +147,8 @@ export const de = {
   recurringChooseContact: "An wen zahlen",
   recurringNoPayableContacts: "Kein Kontakt mit npub oder Lightning-Adresse.",
   recurringChangeRecipient: "Empfänger ändern",
+  recurringAmountFixed: "Fester Betrag: {amount}",
+  recurringAmountWasFixed: "Bisheriger fester Betrag: {amount}",
   recurringFrequencyLabel: "Wie oft",
   recurringPresetDaily: "Täglich",
   recurringPresetWeekly: "Wöchentlich",

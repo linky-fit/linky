@@ -7,6 +7,7 @@ import {
 } from "@linky-fit/recurring-payment";
 import {
   convertSatToFiat,
+  formatDisplayAmountParts,
   getDisplayUnitLabel,
   isFiatDisplayCurrency,
   type DisplayAmountParts,
@@ -116,4 +117,16 @@ export const formatRecurringAmountText = (
   return [`${parts.approxPrefix}${parts.amountText}`, parts.unitLabel.trim()]
     .filter(Boolean)
     .join(" ");
+};
+
+/** The amount in the unit it is fixed in, whatever unit the app displays. */
+export const formatFixedRecurringAmountText = (
+  amount: RecurringAmount,
+  lang: string,
+): string => {
+  const options = { displayCurrency: amount.unit, fiatRates: null, lang };
+  return formatRecurringAmountText(amount, {
+    ...options,
+    formatSat: (amountSat) => formatDisplayAmountParts(amountSat, options),
+  });
 };
