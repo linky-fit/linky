@@ -69,19 +69,24 @@ export default function AppShell() {
           <Stack flex={1} minWidth={0}>
             <ActiveCall />
             <UpdateBanner />
-            <RouterStack screenOptions={stackScreenOptions}>
-              <RouterStack.Screen name="(tabs)" />
-              <RouterStack.Protected guard={isFeatureEnabled("proxyPayments")}>
-                <RouterStack.Screen name="proxy" />
-                <RouterStack.Screen name="wallet/bank-payment" />
-                <RouterStack.Screen name="wallet/bank-payment/new" />
-                <RouterStack.Screen name="wallet/bank-payment/edit" />
-                <RouterStack.Screen name="chat/[id]/bank-payment-offer/[offerId]" />
-              </RouterStack.Protected>
-            </RouterStack>
+            {/* Toasts start at the screen's own top edge, below any banner, so they never cover its top bar. */}
+            <Stack position="relative" flex={1} minHeight={0} gap="$none">
+              <RouterStack screenOptions={stackScreenOptions}>
+                <RouterStack.Screen name="(tabs)" />
+                <RouterStack.Protected
+                  guard={isFeatureEnabled("proxyPayments")}
+                >
+                  <RouterStack.Screen name="proxy" />
+                  <RouterStack.Screen name="wallet/bank-payment" />
+                  <RouterStack.Screen name="wallet/bank-payment/new" />
+                  <RouterStack.Screen name="wallet/bank-payment/edit" />
+                  <RouterStack.Screen name="chat/[id]/bank-payment-offer/[offerId]" />
+                </RouterStack.Protected>
+              </RouterStack>
+              <ToastHost />
+            </Stack>
           </Stack>
           <PaidOverlayHost />
-          <ToastHost />
           <InstallBanner />
           <Suspense fallback={null}>
             <SyncedIdentityAdoption />

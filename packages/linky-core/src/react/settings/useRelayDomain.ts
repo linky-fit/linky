@@ -15,7 +15,6 @@ import { platformAtom } from "../../state/platform";
 import {
   newRelayUrlAtom,
   nostrRelayUrlsAtom,
-  pendingRelayDeleteUrlAtom,
   relayCommandsAtom,
   relayPreferencesAtom,
 } from "../../state/messages/relays";
@@ -43,9 +42,8 @@ interface UseRelayDomainResult {
   canSaveNewRelay: boolean;
   isRecommendedRelay: (url: string) => boolean;
   newRelayUrl: string;
-  pendingRelayDeleteUrl: string | null;
   relayUrls: string[];
-  requestDeleteSelectedRelay: () => void;
+  deleteSelectedRelay: () => void;
   saveNewRelay: () => void;
   selectedRelayUrl: string | null;
   setNewRelayUrl: React.Dispatch<React.SetStateAction<string>>;
@@ -144,16 +142,6 @@ export const useRelayDomain = ({
     },
     [cachePubkey, kv, relays, preferences],
   );
-  const [pendingRelayDeleteUrl, setPendingRelayDeleteUrl] = useAtom(
-    pendingRelayDeleteUrlAtom,
-  );
-  React.useEffect(() => {
-    if (!pendingRelayDeleteUrl) return;
-    const timeoutId = setTimeout(() => {
-      setPendingRelayDeleteUrl(null);
-    }, 5000);
-    return () => clearTimeout(timeoutId);
-  }, [pendingRelayDeleteUrl, setPendingRelayDeleteUrl]);
 
   const { publishRelayLists, fetchOwnRelayLists } = useLinkstrCommands();
 
@@ -409,7 +397,7 @@ export const useRelayDomain = ({
     unretireNostrRelay,
   ]);
 
-  const requestDeleteSelectedRelay = React.useCallback(() => {
+  const deleteSelectedRelay = React.useCallback(() => {
     if (!selectedRelayUrl) return;
     if (isRecommendedRelay(selectedRelayUrl)) return;
     if (relayUrls.length <= 1) {
@@ -417,40 +405,31 @@ export const useRelayDomain = ({
       return;
     }
 
-    if (pendingRelayDeleteUrl === selectedRelayUrl) {
-      const nextUrls = relayUrls.filter((u) => u !== selectedRelayUrl);
-      if (currentNpub) {
-        relayProfileSyncForNpubRef.current = relayProfileSyncKey(
-          currentNpub,
-          nextUrls,
-        );
-      }
-      setRelayUrls(nextUrls);
-      persistLocalRelayUrls(nextUrls);
-      setPendingRelayDeleteUrl(null);
-      void publishNostrRelayLists(nextUrls).catch((e) => {
-        reportAppLog({
-          tag: "relayList.publishFailed",
-          summary: "Publishing the relay list failed",
-          payload: { error: e, relayCount: nextUrls.length },
-        });
-      });
-      openRelays();
-      return;
+    const nextUrls = relayUrls.filter((u) => u !== selectedRelayUrl);
+    if (currentNpub) {
+      relayProfileSyncForNpubRef.current = relayProfileSyncKey(
+        currentNpub,
+        nextUrls,
+      );
     }
-
-    setPendingRelayDeleteUrl(selectedRelayUrl);
-    setStatus(t("deleteArmedHint"));
+    setRelayUrls(nextUrls);
+    persistLocalRelayUrls(nextUrls);
+    void publishNostrRelayLists(nextUrls).catch((e) => {
+      reportAppLog({
+        tag: "relayList.publishFailed",
+        summary: "Publishing the relay list failed",
+        payload: { error: e, relayCount: nextUrls.length },
+      });
+    });
+    openRelays();
   }, [
     currentNpub,
     isRecommendedRelay,
     openRelays,
-    pendingRelayDeleteUrl,
     persistLocalRelayUrls,
     publishNostrRelayLists,
     relayUrls,
     selectedRelayUrl,
-    setPendingRelayDeleteUrl,
     setRelayUrls,
     setStatus,
     t,
@@ -458,7 +437,7 @@ export const useRelayDomain = ({
 
   const canSaveNewRelay = isRelayUrl(newRelayUrl.trim());
   useProvideOwnerCommands(relayCommandsAtom, {
-    requestDeleteSelectedRelay,
+    deleteSelectedRelay,
     saveNewRelay,
   });
 
@@ -466,9 +445,8 @@ export const useRelayDomain = ({
     canSaveNewRelay,
     isRecommendedRelay,
     newRelayUrl,
-    pendingRelayDeleteUrl,
     relayUrls,
-    requestDeleteSelectedRelay,
+    deleteSelectedRelay,
     saveNewRelay,
     selectedRelayUrl,
     setNewRelayUrl,

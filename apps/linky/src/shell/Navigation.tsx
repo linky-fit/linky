@@ -106,7 +106,7 @@ export const AppTabBar = memo(function AppTabBar({
     <TourTargetScope active={useIsFocused()}>
       <Stack backgroundColor="$surface" paddingBottom={insets.bottom}>
         <TabBar
-          accessibilityLabel={t("list")}
+          accessibilityLabel={t("menu")}
           items={items}
           value={active}
           onValueChange={(tab) => {

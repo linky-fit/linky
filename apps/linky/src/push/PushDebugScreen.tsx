@@ -45,10 +45,8 @@ export function PushDebugScreen() {
   const [report, setReport] = useState<PushDebugReport>(INITIAL_REPORT);
   const [messages, setMessages] = useState<PushDebugMessage[]>([]);
   const [busyAction, setBusyAction] = useState<PushDebugAction | null>(null);
-  const resetAction = useArmedAction(() =>
-    pushToast(t("sensitiveActionArmedHint")),
-  );
-  const clearLogsAction = useArmedAction(() => pushToast(t("deleteArmedHint")));
+  const resetAction = useArmedAction(t("sensitiveActionArmedHint"));
+  const clearLogsAction = useArmedAction(t("deleteArmedHint"));
   const refreshReport = useCallback(async () => {
     setReport(await loadPushDebugReport());
   }, []);
