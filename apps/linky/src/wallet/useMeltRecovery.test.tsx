@@ -18,15 +18,7 @@ import {
 import { Effect, Schema } from "effect";
 import { RegistryContext } from "@linky-fit/linkstr-react";
 import { act } from "react";
-import {
-  afterEach,
-  assert,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 import {
   useMeltRecovery as useCoreMeltRecovery,
@@ -58,6 +50,7 @@ const updateMock = vi.fn<Params["transactions"]["update"]>(() => Effect.void);
 const result = (
   status: MeltResumeResult["status"],
   quoteId = "quote-1",
+  preimage: PaymentPreimage | null = null,
 ): MeltResumeResult =>
   new MeltResumeResult({
     quoteId: QuoteId.make(quoteId),
@@ -74,6 +67,7 @@ const result = (
             feeReserve: NonNegativeAmount.make(2),
             feePaid: NonNegativeAmount.make(1),
             changeAmount: NonNegativeAmount.make(1),
+            preimage,
           })
         : null,
   });
@@ -342,15 +336,8 @@ describe("useMeltRecovery history", () => {
 describe("useMeltRecovery of a row that syncs late", () => {
   it("still adds the preimage of the pass that settled its melt", async () => {
     const preimage = PaymentPreimage.make("5e".repeat(32));
-    const paid = result("paid");
-    assert(paid.receipt !== null);
     const view = await mount({
-      results: [
-        new MeltResumeResult({
-          ...paid,
-          receipt: new MeltReceipt({ ...paid.receipt, preimage }),
-        }),
-      ],
+      results: [result("paid", "quote-1", preimage)],
     });
     view.resumePendingCashuMelts.mockResolvedValue([]);
 
