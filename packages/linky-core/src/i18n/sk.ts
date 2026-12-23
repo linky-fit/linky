@@ -189,6 +189,8 @@ export const sk = {
   feedback: "Spätná väzba",
   privacyPolicy: "Ochrana súkromia",
   settingsAbout: "O aplikácii",
+  settingsTermsOfService: "Podmienky používania",
+  settingsChildSafety: "Bezpečnosť detí",
   supportLinky: "Podporiť Linky",
   supportLinkyTitle: "Podporte vývoj",
   supportLinkyIntro:
