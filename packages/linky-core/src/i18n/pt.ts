@@ -116,7 +116,7 @@ export const pt = {
   recurringInsufficientFundsHint: "saldo baixo",
   recurringSentBody: "{amount} {unit} enviados a {name}.",
   recurringFailedBody:
-    "O Linky não conseguiu confirmar o envio de {amount} {unit} a {name}. Ele vai tentar de novo, então não pague separadamente.",
+    "O Linky não conseguiu confirmar o envio de {amount} {unit} a {name}. Ele pode tentar de novo, então não pague separadamente por enquanto.",
   recurringWaitingForFundsBody:
     "Fundos insuficientes em {mint} para enviar {amount} {unit} a {name}. Recarregue {mint} antes do próximo vencimento, senão este pagamento será pulado.",
   recurringSkippedNoFundsBody:
@@ -132,7 +132,7 @@ export const pt = {
   recurringRecipientUnavailable:
     "O pagamento recorrente não pode ser enviado: o contato não tem npub nem endereço Lightning.",
   recurringRunFailedToast:
-    "O Linky não conseguiu confirmar um pagamento recorrente. Ele vai tentar de novo, então não pague separadamente.",
+    "O Linky não conseguiu confirmar um pagamento recorrente. Ele pode tentar de novo, então não pague separadamente por enquanto.",
   recurringNeedsAttention:
     "Parte dos fundos reservados em {mint} para um pagamento recorrente foi gasta em outro lugar. Exclua o pagamento recorrente para devolver o restante ao seu saldo.",
   recurringNeedsAttentionCashu:

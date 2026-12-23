@@ -111,7 +111,7 @@ export const cs = {
   recurringInsufficientFundsHint: "nízký zůstatek",
   recurringSentBody: "{amount} {unit} pro {name} odesláno.",
   recurringFailedBody:
-    "Nepodařilo se potvrdit odeslání {amount} {unit} pro {name}. Linky to zkusí znovu, neplaťte to proto zvlášť.",
+    "Nepodařilo se potvrdit odeslání {amount} {unit} pro {name}. Linky to možná zkusí znovu, zatím to proto neplaťte zvlášť.",
   recurringWaitingForFundsBody:
     "Na odeslání {amount} {unit} pro {name} nemáte na {mint} dost prostředků. Doplňte {mint} do další splatnosti, jinak se tato platba přeskočí.",
   recurringSkippedNoFundsBody:
@@ -127,7 +127,7 @@ export const cs = {
   recurringRecipientUnavailable:
     "Pravidelnou platbu nelze odeslat: kontakt nemá npub ani Lightning adresu.",
   recurringRunFailedToast:
-    "Pravidelnou platbu se nepodařilo potvrdit. Linky to zkusí znovu, neplaťte ji proto zvlášť.",
+    "Pravidelnou platbu se nepodařilo potvrdit. Linky to možná zkusí znovu, zatím ji proto neplaťte zvlášť.",
   recurringNeedsAttention:
     "Část prostředků vyhrazených na {mint} pro pravidelnou platbu byla utracena jinde. Smažte pravidelnou platbu a zbytek se vrátí do zůstatku.",
   recurringNeedsAttentionCashu:

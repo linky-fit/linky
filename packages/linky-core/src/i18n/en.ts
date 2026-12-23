@@ -110,7 +110,7 @@ export const en = {
   recurringInsufficientFundsHint: "low balance",
   recurringSentBody: "Sent {amount} {unit} to {name}.",
   recurringFailedBody:
-    "Linky couldn't confirm that {amount} {unit} went to {name}. It will try again, so don't pay it separately.",
+    "Linky couldn't confirm that {amount} {unit} went to {name}. It may try again, so don't pay it separately yet.",
   recurringWaitingForFundsBody:
     "Not enough funds at {mint} to send {amount} {unit} to {name}. Top up {mint} before the next payment is due, or this one is skipped.",
   recurringSkippedNoFundsBody:
@@ -126,7 +126,7 @@ export const en = {
   recurringRecipientUnavailable:
     "The recurring payment cannot be sent: the contact has no npub or Lightning address.",
   recurringRunFailedToast:
-    "Linky couldn't confirm a recurring payment. It will try again, so don't pay it separately.",
+    "Linky couldn't confirm a recurring payment. It may try again, so don't pay it separately yet.",
   recurringNeedsAttention:
     "Part of the funds set aside at {mint} for a recurring payment were spent elsewhere. Delete the recurring payment to return the rest to your balance.",
   recurringNeedsAttentionCashu:

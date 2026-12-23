@@ -113,7 +113,7 @@ export const de = {
   recurringInsufficientFundsHint: "geringes Guthaben",
   recurringSentBody: "{amount} {unit} an {name} gesendet.",
   recurringFailedBody:
-    "Linky konnte nicht bestätigen, dass {amount} {unit} an {name} gesendet wurden. Es wird erneut versucht, zahle also nicht separat.",
+    "Linky konnte nicht bestätigen, dass {amount} {unit} an {name} gesendet wurden. Linky versucht es eventuell erneut, zahle also vorerst nicht separat.",
   recurringWaitingForFundsBody:
     "Das Guthaben bei {mint} reicht nicht, um {amount} {unit} an {name} zu senden. Lade {mint} vor der nächsten Fälligkeit auf, sonst wird diese Zahlung übersprungen.",
   recurringSkippedNoFundsBody:
@@ -129,7 +129,7 @@ export const de = {
   recurringRecipientUnavailable:
     "Die wiederkehrende Zahlung kann nicht gesendet werden: Der Kontakt hat weder npub noch Lightning-Adresse.",
   recurringRunFailedToast:
-    "Linky konnte eine wiederkehrende Zahlung nicht bestätigen. Es wird erneut versucht, zahle also nicht separat.",
+    "Linky konnte eine wiederkehrende Zahlung nicht bestätigen. Linky versucht es eventuell erneut, zahle also vorerst nicht separat.",
   recurringNeedsAttention:
     "Ein Teil des bei {mint} für eine wiederkehrende Zahlung zurückgelegten Guthabens wurde anderweitig ausgegeben. Lösche die wiederkehrende Zahlung, um den Rest deinem Guthaben zurückzugeben.",
   recurringNeedsAttentionCashu:
