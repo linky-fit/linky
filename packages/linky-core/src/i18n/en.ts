@@ -796,6 +796,8 @@ export const en = {
   chatDeleteNotSaved:
     "The request to delete it for the other person is queued, but this device couldn't delete its own copy. Try again.",
   chatReactionFailed: "Couldn't change your reaction. Try again.",
+  chatReactionLeftShown:
+    "Your reaction wasn't sent, though it still shows here. Tap it to remove it, then add it again.",
   chatReactionNotRemoved:
     "The request to remove your reaction for the other person is queued, but this device couldn't remove it. Try again.",
   chatAttachmentUploadFailed:

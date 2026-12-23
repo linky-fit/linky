@@ -86,8 +86,7 @@ interface UseSendChatMessageParams<
   privateImages: ChatPrivateImages<F> | null;
   /** Records a message the outbox took, e.g. in the push debug log. */
   reportEnqueued?:
-    | ((enqueued: { clientId: ClientId; rumorId: RumorId }) => void)
-    | undefined;
+    ((enqueued: { clientId: ClientId; rumorId: RumorId }) => void) | undefined;
 }
 
 /** `failed`: nothing is on its way, and the draft and the reply are back in the composer. */

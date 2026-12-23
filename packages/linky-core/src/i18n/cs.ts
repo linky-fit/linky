@@ -806,6 +806,8 @@ export const cs = {
   chatDeleteNotSaved:
     "Žádost o smazání u druhé strany čeká na odeslání, ale na tomto zařízení se zprávu smazat nepodařilo. Zkuste to znovu.",
   chatReactionFailed: "Reakci se nepodařilo změnit. Zkuste to znovu.",
+  chatReactionLeftShown:
+    "Reakce se neodeslala, i když tu je stále vidět. Klepnutím ji odeberte a pak ji přidejte znovu.",
   chatReactionNotRemoved:
     "Žádost o odebrání reakce u druhé strany čeká na odeslání, ale na tomto zařízení se ji odebrat nepodařilo. Zkuste to znovu.",
   chatAttachmentUploadFailed:

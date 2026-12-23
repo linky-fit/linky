@@ -198,6 +198,9 @@ function useGroupDelivery(
     )
       return false;
     setBusy(true);
+    setError((current) =>
+      current?.problem === "groupStorage" ? null : current,
+    );
     try {
       return await send();
     } finally {
@@ -272,7 +275,14 @@ function useGroupDelivery(
         sentAt: message.sentAt,
       }),
     );
-    setError(written.ok ? null : { problem: "groupStorage", failed: [] });
+    // A message this device could not save stays reported while the rest of the send succeeds.
+    setError((current) =>
+      !written.ok
+        ? { problem: "groupStorage", failed: [] }
+        : current?.problem === "groupStorage"
+          ? current
+          : null,
+    );
     return true;
   };
   const publish = (message: GroupSendDraft) => run(() => deliver(message));

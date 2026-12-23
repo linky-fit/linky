@@ -822,6 +822,8 @@ export const de = {
     "Die Löschanfrage an die andere Person wartet auf den Versand, auf diesem Gerät konnte die Nachricht aber nicht gelöscht werden. Versuche es erneut.",
   chatReactionFailed:
     "Deine Reaktion konnte nicht geändert werden. Versuche es erneut.",
+  chatReactionLeftShown:
+    "Deine Reaktion wurde nicht gesendet, auch wenn sie hier noch zu sehen ist. Tippe darauf, um sie zu entfernen, und füge sie dann erneut hinzu.",
   chatReactionNotRemoved:
     "Die Anfrage, deine Reaktion bei der anderen Person zu entfernen, wartet auf den Versand. Auf diesem Gerät konnte sie nicht entfernt werden. Versuche es erneut.",
   chatAttachmentUploadFailed:

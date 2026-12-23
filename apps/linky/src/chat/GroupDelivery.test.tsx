@@ -67,6 +67,20 @@ vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
   useLinkstrCommands: () => ({ sendGroupMessage }),
 }));
 
+vi.mock(
+  "@linky-fit/linky-core/lib/groupConversations",
+  async (importOriginal) => {
+    const original =
+      await importOriginal<
+        typeof import("@linky-fit/linky-core/lib/groupConversations")
+      >();
+    return {
+      ...original,
+      storeGroupMessage: vi.fn(original.storeGroupMessage),
+    };
+  },
+);
+
 const upload = vi.fn<() => Promise<PrivateImage>>();
 vi.mock("../files/privateFileUpload", () => ({
   uploadStagedFile: () => upload(),
@@ -444,6 +458,18 @@ it("keeps a failed message when ArrowUp would edit the last one", async () => {
   expect(element("group-error")?.textContent).toContain("First");
 });
 
+const image = new PrivateImage({
+  url: "https://blossom.test/ride",
+  fileType: "image/jpeg",
+  encryptionAlgorithm: "aes-gcm",
+  key: "01".repeat(32),
+  nonce: "02".repeat(12),
+  encryptedSha256: "03".repeat(32),
+  originalSha256: "04".repeat(32),
+  encryptedSize: 1234,
+  storageEncoding: "raw",
+});
+
 const typeDraftAndPastePhoto = async () => {
   vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
   vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
@@ -457,6 +483,21 @@ const typeDraftAndPastePhoto = async () => {
   });
   return input;
 };
+
+it("keeps saying a sent file was not saved while the text after it is", async () => {
+  await open();
+  await typeDraftAndPastePhoto();
+  upload.mockResolvedValue(image);
+  sendGroupMessage.mockResolvedValue(receipt([]));
+  vi.mocked(storeGroupMessage).mockResolvedValueOnce({
+    ok: false,
+    error: "disk full",
+  });
+  await press(element("group-send"));
+
+  expect(sendGroupMessage).toHaveBeenCalledTimes(2);
+  expect(element("group-error")?.textContent).toContain("Sent, but");
+});
 
 it("says why a file could not be sent, and keeps it with the draft", async () => {
   await open();
@@ -479,17 +520,6 @@ it("says why a file could not be sent, and keeps it with the draft", async () =>
 it("keeps a failed file staged and retries only missing copies without another upload", async () => {
   const group = await open();
   const input = await typeDraftAndPastePhoto();
-  const image = new PrivateImage({
-    url: "https://blossom.test/ride",
-    fileType: "image/jpeg",
-    encryptionAlgorithm: "aes-gcm",
-    key: "01".repeat(32),
-    nonce: "02".repeat(12),
-    encryptedSha256: "03".repeat(32),
-    originalSha256: "04".repeat(32),
-    encryptedSize: 1234,
-    storageEncoding: "raw",
-  });
   upload.mockResolvedValue(image);
   sendGroupMessage
     .mockResolvedValueOnce(receipt([carla]))

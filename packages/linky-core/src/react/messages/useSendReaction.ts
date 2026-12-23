@@ -189,8 +189,10 @@ export const useSendReaction = <
           try {
             await enqueue({ op, ref: OutboxRef.make(`reaction:${id}`) });
           } catch (error) {
-            await removeNostrReaction(id);
-            throw error;
+            const takenBack = await removeNostrReaction(id);
+            throw takenBack.ok
+              ? error
+              : new LocalizedError("chatReactionLeftShown", error);
           }
         };
         const enqueueRetraction = async (

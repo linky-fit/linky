@@ -807,6 +807,8 @@ export const sk = {
   chatDeleteNotSaved:
     "Žiadosť o vymazanie u druhej strany čaká na odoslanie, ale na tomto zariadení sa správu vymazať nepodarilo. Skúste to znova.",
   chatReactionFailed: "Reakciu sa nepodarilo zmeniť. Skúste to znova.",
+  chatReactionLeftShown:
+    "Reakcia sa neodoslala, aj keď ju tu stále vidno. Ťuknutím ju odoberte a potom ju pridajte znova.",
   chatReactionNotRemoved:
     "Žiadosť o odobratie reakcie u druhej strany čaká na odoslanie, ale na tomto zariadení sa ju odobrať nepodarilo. Skúste to znova.",
   chatAttachmentUploadFailed:

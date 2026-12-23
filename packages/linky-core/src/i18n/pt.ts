@@ -818,6 +818,8 @@ export const pt = {
   chatDeleteNotSaved:
     "O pedido para apagar a mensagem para a outra pessoa está na fila de envio, mas não foi possível apagá-la neste aparelho. Tente de novo.",
   chatReactionFailed: "Não foi possível mudar sua reação. Tente de novo.",
+  chatReactionLeftShown:
+    "Sua reação não foi enviada, embora ainda apareça aqui. Toque nela para removê-la e depois adicione-a de novo.",
   chatReactionNotRemoved:
     "O pedido para remover sua reação para a outra pessoa está na fila de envio, mas não foi possível removê-la deste aparelho. Tente de novo.",
   chatAttachmentUploadFailed:

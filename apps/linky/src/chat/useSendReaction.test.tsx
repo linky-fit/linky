@@ -335,6 +335,19 @@ describe("useSendReaction", () => {
     expect(retractedIds()).toEqual([]);
   });
 
+  it("says a new emoji still shows when it could be neither queued nor removed again", async () => {
+    enqueueOutbox.mockResolvedValueOnce(Exit.die("storage full"));
+    const { pick, removeFailure, setStatus } = await setup();
+    removeFailure.mockReturnValueOnce({ ok: false, error: "disk full" });
+
+    await pick("❤️");
+
+    await vi.waitFor(() =>
+      expect(setStatus.mock.calls).toEqual([["chatReactionLeftShown"]]),
+    );
+    expect(retractedIds()).toEqual([]);
+  });
+
   it("retracts the old emoji with the next pick when only its retraction could not be stored", async () => {
     const { pick, setStatus, storedEmojis } = await setup();
     const enqueue = enqueueOutbox.getMockImplementation();
