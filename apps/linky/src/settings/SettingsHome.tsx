@@ -1,6 +1,6 @@
 import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
 import { newMintPaymentCountAtom } from "@linky-fit/linky-core/state/wallet/untrustedReceipts";
-import { Linking, Platform } from "react-native";
+import { Platform } from "react-native";
 import { shareSuggestionsAtom } from "../sharing/preferences";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { useTiltSetting } from "@linky-fit/linky-core/react/settings/useTiltSetting";
@@ -56,27 +56,6 @@ import { EvoluStatus, NostrRelaysStatus } from "./NetworkStatus";
 import { ToggleRow } from "./ToggleRow";
 import { DeleteAccountRow } from "../AccountDeletionGate";
 import { SignOutRow } from "./SignOutRow";
-
-const ABOUT_POLICIES = [
-  {
-    label: "privacyPolicy",
-    url: "https://linky.fit/privacy.html",
-    tag: "settings.privacyPolicy",
-    summary: "Requested the privacy policy",
-  },
-  {
-    label: "settingsTermsOfService",
-    url: "https://linky.fit/terms",
-    tag: "settings.termsOfService",
-    summary: "Requested the terms of service",
-  },
-  {
-    label: "settingsChildSafety",
-    url: "https://linky.fit/child-safety",
-    tag: "settings.childSafety",
-    summary: "Requested the child safety policy",
-  },
-] as const;
 
 /** The destinations each settings row stands for, so the row stays highlighted while one is open beside the list. */
 const OPENS = {
@@ -283,19 +262,7 @@ function SettingsHomeBody({
           testID="settings-feedback"
           onPress={openFeedback}
         />
-        {ABOUT_POLICIES.map(({ label, url, tag, summary }) => (
-          <ListRow
-            key={label}
-            icon="FileText"
-            title={t(label)}
-            accessibilityLabel={t(label)}
-            wrapTitle
-            onPress={() => {
-              reportAppLog({ tag, summary, payload: {} });
-              void Linking.openURL(url).catch(() => {});
-            }}
-          />
-        ))}
+        {linkRow({ kind: "settingsLegal" }, "FileText", t("settingsLegal"))}
         {isFeatureEnabled("supportLinky") && (
           <ListRow
             leading={
