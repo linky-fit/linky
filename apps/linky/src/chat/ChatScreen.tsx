@@ -602,9 +602,9 @@ function ConversationBody({
                 icon="Info"
                 title={t("chatUnknownContactWarning")}
                 description={
-                  <Row gap="$sm" paddingTop="$xs">
+                  <Row flexWrap="wrap" gap="$sm" paddingTop="$xs">
                     <Button
-                      flex={1}
+                      flexGrow={1}
                       testID="chat-unknown-add"
                       onPress={() => void addUnknownContactFromChat()}
                     >
@@ -612,7 +612,7 @@ function ConversationBody({
                     </Button>
                     {!reporters ? (
                       <Button
-                        flex={1}
+                        flexGrow={1}
                         variant="secondary"
                         testID="chat-unknown-block"
                         onPress={() => setConfirmBlock(true)}
