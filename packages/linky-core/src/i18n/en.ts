@@ -298,8 +298,6 @@ export const en = {
     "This device isn't synced. Logging out deletes changes and funds that haven't reached a server. You can only log back in with your backed-up keys. Do you have your keys saved?",
   logoutConfirmBackedUp: "I have a backup, log out",
   logoutConfirmBackUpFirst: "Back up keys first",
-  logoutPaymentRunning:
-    "A payment is still running. Try again once it has finished.",
   logoutStorageRefused:
     "This browser's storage refused the logout. You are still logged in.",
   logoutNotStarted:
@@ -1613,6 +1611,8 @@ export const en = {
   nearbySells: "Nearby · Has bitcoin to spare",
   nearbyYou: "You",
   beacon: "Beacon",
+  beaconNotStopped:
+    "The beacon could not be turned off, so nothing changed. Try again.",
   beaconStatusOff: "Off",
   beaconStatusBroadcastingOne: "Broadcasting to 1 contact",
   beaconStatusBroadcastingOther: "Broadcasting to {count} contacts",

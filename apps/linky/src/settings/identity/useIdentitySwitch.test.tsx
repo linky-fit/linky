@@ -15,8 +15,9 @@ import { useIdentitySwitch } from "./useIdentitySwitch";
 const nsecOf = (seed: number) =>
   encodeNsec(NostrSecretKey.make(createSecretKey(seed)));
 
-const { switchStoredIdentity } = vi.hoisted(() => ({
+const { switchStoredIdentity, stopBeacon } = vi.hoisted(() => ({
   switchStoredIdentity: vi.fn(),
+  stopBeacon: vi.fn(),
 }));
 vi.mock("./storedIdentitySwitch", () => ({ switchStoredIdentity }));
 vi.mock("./publishCandidateProfile", () => ({
@@ -24,7 +25,7 @@ vi.mock("./publishCandidateProfile", () => ({
 }));
 vi.mock("../../beacon/identityChange", () => ({
   identityChangeAbandoned: () => {},
-  stopBeaconBeforeIdentityChange: async () => false,
+  stopBeaconBeforeIdentityChange: stopBeacon,
 }));
 vi.mock("../../contacts/clipboard", () => ({
   readClipboardText: async () => nsecOf(12),
@@ -50,7 +51,12 @@ const Paste = () => {
   return <button onClick={() => void pasteCustomIdentity()}>paste</button>;
 };
 
-it("keeps the identity and says so in the user's language when the beacon does not stop", async () => {
+it.each([
+  ["the beacon does not stop", false, "beaconNotStopped"],
+  ["the device does not save it", true, "nostrIdentitySwitchFailed"],
+] as const)("says why the identity stays when %s", async (_, stops, key) => {
+  stopBeacon.mockResolvedValue(stops);
+  switchStoredIdentity.mockRejectedValue(new Error("not saved"));
   const reload = vi.fn();
   const { ports } = memoryKvPorts({ "linky.lang": "de" });
   const registry = makeTestAppRegistry({
@@ -63,9 +69,9 @@ it("keeps the identity and says so in the user's language when the beacon does n
 
   await vi.waitFor(() =>
     expect(registry.get(toastsAtom).map((toast) => toast.message)).toEqual([
-      translations.de.nostrIdentitySwitchFailed,
+      translations.de[key],
     ]),
   );
-  expect(switchStoredIdentity).not.toHaveBeenCalled();
+  expect(switchStoredIdentity).toHaveBeenCalledTimes(stops ? 1 : 0);
   expect(reload).not.toHaveBeenCalled();
 });

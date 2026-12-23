@@ -301,7 +301,6 @@ export const sk = {
     "Toto zariadenie nie je synchronizované. Odhlásenie zmaže zmeny a peniaze, ktoré sa nedostali na server. Späť sa prihlásite len so zálohovanými kľúčmi. Máte kľúče uložené?",
   logoutConfirmBackedUp: "Mám zálohu, odhlásiť",
   logoutConfirmBackUpFirst: "Najprv zálohovať kľúče",
-  logoutPaymentRunning: "Platba ešte prebieha. Skúste to znova, keď sa skončí.",
   logoutStorageRefused:
     "Úložisko tohto prehliadača odhlásenie odmietlo. Stále ste prihlásení.",
   logoutNotStarted:
@@ -1632,6 +1631,8 @@ export const sk = {
   nearbySells: "V okolí · Má bitcoin navyše",
   nearbyYou: "Vy",
   beacon: "Maják",
+  beaconNotStopped:
+    "Maják sa nepodarilo vypnúť, takže sa nič nezmenilo. Skúste to znova.",
   beaconStatusOff: "Vypnuté",
   beaconStatusBroadcastingOne: "Vysiela 1 kontaktu",
   beaconStatusBroadcastingOther: "Vysiela kontaktom: {count}",

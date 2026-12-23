@@ -36,7 +36,7 @@ export const signOut = async (
       summary: "Wallet work was still running, so the logout did not begin",
       payload: { waitedMs: SIGN_OUT_WALLET_WORK_WAIT_MS },
     });
-    throw new LocalizedError("logoutPaymentRunning");
+    throw new LocalizedError("walletBusy");
   }
   reportAppLog({
     tag: "auth.loggedOut",
@@ -44,7 +44,7 @@ export const signOut = async (
     payload: {},
   });
   if (!(await stopBeaconBeforeIdentityChange(kv)))
-    throw new LocalizedError("logoutNotStarted");
+    throw new LocalizedError("beaconNotStopped");
   clearBeaconDeviceState();
   const nsec = registry.get(currentNsecAtom);
   if (nsec !== null) await forgetPushRegistration(nsec);

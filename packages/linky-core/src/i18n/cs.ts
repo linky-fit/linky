@@ -299,7 +299,6 @@ export const cs = {
     "Toto zařízení není synchronizované. Odhlášení smaže změny a peníze, které se nedostaly na server. Zpátky se přihlásíte jen se zálohovanými klíči. Máte klíče uložené?",
   logoutConfirmBackedUp: "Mám zálohu, odhlásit",
   logoutConfirmBackUpFirst: "Nejdřív zálohovat klíče",
-  logoutPaymentRunning: "Platba ještě probíhá. Zkuste to znovu, až skončí.",
   logoutStorageRefused:
     "Úložiště tohoto prohlížeče odhlášení odmítlo. Jste stále přihlášeni.",
   logoutNotStarted:
@@ -1627,6 +1626,8 @@ export const cs = {
   nearbySells: "V okolí · Má bitcoin navíc",
   nearbyYou: "Vy",
   beacon: "Maják",
+  beaconNotStopped:
+    "Maják se nepodařilo vypnout, takže se nic nezměnilo. Zkuste to znovu.",
   beaconStatusOff: "Vypnuto",
   beaconStatusBroadcastingOne: "Vysílá 1 kontaktu",
   beaconStatusBroadcastingOther: "Vysílá kontaktům: {count}",

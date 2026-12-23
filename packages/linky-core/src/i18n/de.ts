@@ -306,8 +306,6 @@ export const de = {
     "Dieses Gerät ist nicht synchronisiert. Beim Abmelden werden Änderungen und Guthaben gelöscht, die keinen Server erreicht haben. Anmelden kannst du dich danach nur mit deinen gesicherten Schlüsseln. Hast du deine Schlüssel gesichert?",
   logoutConfirmBackedUp: "Ich habe ein Backup, abmelden",
   logoutConfirmBackUpFirst: "Zuerst Schlüssel sichern",
-  logoutPaymentRunning:
-    "Eine Zahlung läuft noch. Versuche es erneut, sobald sie abgeschlossen ist.",
   logoutStorageRefused:
     "Der Speicher dieses Browsers hat die Abmeldung abgelehnt. Du bist weiterhin angemeldet.",
   logoutNotStarted:
@@ -1642,6 +1640,8 @@ export const de = {
   nearbySells: "In der Nähe · Hat Bitcoin übrig",
   nearbyYou: "Du",
   beacon: "Beacon",
+  beaconNotStopped:
+    "Der Beacon konnte nicht ausgeschaltet werden, daher wurde nichts geändert. Versuche es erneut.",
   beaconStatusOff: "Aus",
   beaconStatusBroadcastingOne: "Sendet an 1 Kontakt",
   beaconStatusBroadcastingOther: "Sendet an {count} Kontakte",

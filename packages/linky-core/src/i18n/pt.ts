@@ -307,8 +307,6 @@ export const pt = {
     "Este aparelho não está sincronizado. Sair apaga alterações e fundos que ainda não chegaram a um servidor. Você só consegue entrar de novo com suas chaves salvas. Você salvou suas chaves?",
   logoutConfirmBackedUp: "Tenho um backup, sair",
   logoutConfirmBackUpFirst: "Salvar as chaves primeiro",
-  logoutPaymentRunning:
-    "Um pagamento ainda está em andamento. Tente de novo quando ele terminar.",
   logoutStorageRefused:
     "O armazenamento deste navegador recusou a saída. Você continua conectado.",
   logoutNotStarted:
@@ -1644,6 +1642,8 @@ export const pt = {
   nearbySells: "Por perto · Tem bitcoin de sobra",
   nearbyYou: "Você",
   beacon: "Beacon",
+  beaconNotStopped:
+    "Não foi possível desligar o beacon, então nada mudou. Tente de novo.",
   beaconStatusOff: "Desligado",
   beaconStatusBroadcastingOne: "Transmitindo para 1 contato",
   beaconStatusBroadcastingOther: "Transmitindo para {count} contatos",

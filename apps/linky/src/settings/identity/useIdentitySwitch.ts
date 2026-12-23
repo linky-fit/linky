@@ -49,6 +49,10 @@ import {
   NOSTR_ATTACHED_NSEC_STORAGE_KEY,
   NOSTR_NSEC_STORAGE_KEY,
 } from "@linky-fit/linky-core/utils/constants";
+import {
+  LocalizedError,
+  localizedErrorKey,
+} from "@linky-fit/linky-core/utils/localizedError";
 import { makeNostrRelays } from "@linky-fit/linky-core/utils/nostrRelays";
 import { fetchOwnedLightningAddress } from "@linky-fit/linky-core/utils/npubCashOwnedAddress";
 import { deriveNostrKeysFromSlip39 } from "@linky-fit/linky-core/utils/slip39Nostr";
@@ -191,7 +195,7 @@ export const useIdentitySwitch = () => {
         }
         beaconStopBegan = true;
         if (!(await stopBeaconBeforeIdentityChange(kv)))
-          throw new Error("The beacon did not stop, so the identity stays.");
+          throw new LocalizedError("beaconNotStopped");
         await switchStoredIdentity(
           deviceSecretStore,
           kv,
@@ -207,7 +211,7 @@ export const useIdentitySwitch = () => {
             "The device did not keep the new identity; it stays on the old one",
           payload: { error },
         });
-        pushToast(t("nostrIdentitySwitchFailed"));
+        pushToast(t(localizedErrorKey(error, "nostrIdentitySwitchFailed")));
         return false;
       });
       if (!stored) {

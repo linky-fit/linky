@@ -19,7 +19,8 @@ const germanRegistry = () =>
   makeTestAppRegistry({ ports: memoryKvPorts({ "linky.lang": "de" }).ports });
 
 const failures = [
-  [new LocalizedError("logoutPaymentRunning"), de.logoutPaymentRunning],
+  [new LocalizedError("walletBusy"), de.walletBusy],
+  [new LocalizedError("beaconNotStopped"), de.beaconNotStopped],
   [new Error("The operation is insecure."), de.logoutNotStarted],
 ] as const;
 

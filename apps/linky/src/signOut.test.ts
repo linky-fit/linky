@@ -76,7 +76,7 @@ describe("a sign-out while a move between mints runs", () => {
 
     const signingOut = signOutDuringMove(wallet);
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(await signingOut).toBe("logoutPaymentRunning");
+    expect(await signingOut).toBe("walletBusy");
     expect(marker.steps).toEqual([]);
     expect(wallet.restart).not.toHaveBeenCalled();
     wallet.answerMelt();
@@ -92,13 +92,15 @@ describe("a sign-out the device does not take", () => {
       "the beacon keeps running",
       { beaconStops: false, refused: false },
       ["stopBeacon"],
+      "beaconNotStopped",
     ],
     [
       "the storage refuses it",
       { beaconStops: true, refused: true },
       ["stopBeacon", "clearBeacon", "wipe", "beaconBack"],
+      "logoutNotStarted",
     ],
-  ])("rejects without a restart when %s", async (_, device, steps) => {
+  ])("rejects without a restart when %s", async (_, device, steps, key) => {
     Object.assign(marker, device, { steps: [] });
     const reload = vi.fn();
     const base = testPlatformPorts();
@@ -106,7 +108,8 @@ describe("a sign-out the device does not take", () => {
       ports: { ...base, lifecycle: { ...base.lifecycle, reload } },
     });
 
-    await expect(signOut(registry)).rejects.toThrow();
+    const failure = await signOut(registry).catch((error: unknown) => error);
+    expect(localizedErrorKey(failure, "logoutNotStarted")).toBe(key);
     expect(marker.steps).toEqual(steps);
     expect(reload).not.toHaveBeenCalled();
   });
