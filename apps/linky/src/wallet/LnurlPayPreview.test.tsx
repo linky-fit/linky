@@ -100,3 +100,21 @@ it("opens the second pay screen ready, without looking the address up again", as
   expect(canPay(addressPay)).toBe(true);
   expect(fetchMock).toHaveBeenCalledOnce();
 });
+
+it("lets people load the payment details again after a failure", async () => {
+  fetchMock.mockImplementationOnce(async () =>
+    Response.json({ status: "ERROR", reason: "Service is busy" }),
+  );
+  const registry = walletRegistry();
+  registry.set(lnAddressPayTargetAtom, "bob@example.com");
+  const screen = await render(<LnAddressPayScreen />, registry);
+  await settle();
+  await press(buttonNamed(screen, "1"));
+  expect(screen.textContent).toContain("Service is busy");
+  expect(canPay(screen)).toBe(false);
+
+  await press(buttonNamed(screen, "Try again"));
+  await settle();
+  expect(screen.textContent).not.toContain("Service is busy");
+  expect(canPay(screen)).toBe(true);
+});

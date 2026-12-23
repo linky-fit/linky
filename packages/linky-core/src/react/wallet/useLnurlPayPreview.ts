@@ -19,6 +19,8 @@ export interface LnurlPayPreviewResult {
   fixedAmountSat: number | null;
   loading: boolean;
   preview: LnurlPayPreview | null;
+  /** Looks the target up again after an error. */
+  retry: () => void;
 }
 
 /**
@@ -37,6 +39,7 @@ export const useLnurlPayPreview = (
     const preview = recentLnurlPayPreview(target, proxyOrigin);
     return { error: null, preview, target: preview ? target : "" };
   });
+  const [attempt, setAttempt] = useState(0);
 
   const loaded = state.target === target;
   const loading = target !== "" && !loaded;
@@ -67,11 +70,16 @@ export const useLnurlPayPreview = (
     return () => {
       cancelled = true;
     };
-  }, [proxyOrigin, target]);
+  }, [attempt, proxyOrigin, target]);
+
+  const retry = () => {
+    setState({ error: null, preview: null, target: "" });
+    setAttempt((current) => current + 1);
+  };
 
   const fixedAmountSat = preview && lnurlPayFixedAmountSat(preview);
 
-  return { error, fixedAmountSat, loading, preview };
+  return { error, fixedAmountSat, loading, preview, retry };
 };
 
 export const getLnurlPayAmountRangeError = (
