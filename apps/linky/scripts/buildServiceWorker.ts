@@ -39,8 +39,10 @@ const built = await Bun.build({
   target: "browser",
   format: "iife",
   minify: true,
+  // NODE_ENV on its own too, or Bun keeps Workbox's development checks and logging.
   // The whole object, so a variable the build lacks reads as undefined instead of throwing on `process`.
   define: {
+    "process.env.NODE_ENV": JSON.stringify("production"),
     "process.env": JSON.stringify({
       ...expoPublicEnv,
       NODE_ENV: "production",
