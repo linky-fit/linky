@@ -11,7 +11,12 @@ import {
   TokenMessageDraft,
 } from "../chat/domain";
 import { ClientId, Pubkey, RumorId, UnixSeconds } from "../domain/primitives";
-import { ReactionDraft, ReactionReceipt } from "../reactions/domain";
+import {
+  ReactionDraft,
+  ReactionReceipt,
+  RetractionDraft,
+  RetractionReceipt,
+} from "../reactions/domain";
 
 export const OutboxJobId = Schema.Trimmed.check(Schema.isNonEmpty()).pipe(
   Schema.brand("OutboxJobId"),
@@ -54,6 +59,12 @@ export const ReactionOperation = Schema.TaggedStruct("reaction", {
 });
 export type ReactionOperation = typeof ReactionOperation.Type;
 
+export const ReactionRetractOperation = Schema.TaggedStruct(
+  "reaction.retract",
+  { draft: RetractionDraft },
+);
+export type ReactionRetractOperation = typeof ReactionRetractOperation.Type;
+
 export const AppMessageOperation = Schema.TaggedStruct("appMessage", {
   draft: AppMessageDraft,
 });
@@ -67,6 +78,7 @@ export const OutboxOperation = Schema.Union([
   ChatEditOperation,
   ChatDeleteOperation,
   ReactionOperation,
+  ReactionRetractOperation,
   AppMessageOperation,
 ]);
 export type OutboxOperation = typeof OutboxOperation.Type;
@@ -88,6 +100,7 @@ export const OutboxReceipt = Schema.Union([
   MessageEditReceipt,
   MessageDeletionReceipt,
   ReactionReceipt,
+  RetractionReceipt,
   AppMessageReceipt,
 ]);
 export type OutboxReceipt = typeof OutboxReceipt.Type;
@@ -153,6 +166,8 @@ const receiptTagOf = (
       return "MessageDeletionReceipt";
     case "reaction":
       return "ReactionReceipt";
+    case "reaction.retract":
+      return "RetractionReceipt";
     case "appMessage":
       return "AppMessageReceipt";
   }

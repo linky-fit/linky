@@ -19,7 +19,13 @@ import {
   UnixSeconds,
   WrapId,
 } from "../domain/primitives";
-import { Emoji, ReactionDraft, ReactionReceipt } from "../reactions/domain";
+import {
+  Emoji,
+  ReactionDraft,
+  ReactionReceipt,
+  RetractionDraft,
+  RetractionReceipt,
+} from "../reactions/domain";
 import {
   OutboxJobId,
   OutboxJobSucceeded,
@@ -183,7 +189,8 @@ interface ReceiptCase {
     | typeof ChatMessageReceipt
     | typeof MessageEditReceipt
     | typeof MessageDeletionReceipt
-    | typeof ReactionReceipt;
+    | typeof ReactionReceipt
+    | typeof RetractionReceipt;
   /** Pre-#319 shape: per-vertical id key, no `_tag`. Absent when it equals `untaggedJson`. */
   readonly preRenameJson?: Record<string, unknown>;
   /** #319 shape: `rumorId`, no `_tag`. */
@@ -257,6 +264,21 @@ const receiptCases: ReadonlyArray<ReceiptCase> = [
     receipt: new ReactionReceipt(peerReceipt),
     receiptClass: ReactionReceipt,
     preRenameJson: { reactionId: rumorId, ...wirePeerCopies },
+    untaggedJson: { rumorId, ...wirePeerCopies },
+  },
+  {
+    name: "reaction.retract",
+    operation: {
+      _tag: "reaction.retract",
+      draft: new RetractionDraft({
+        to: pubkey,
+        reactionIds: [editOf],
+        clientId,
+        sentAt,
+      }),
+    },
+    receipt: new RetractionReceipt(peerReceipt),
+    receiptClass: RetractionReceipt,
     untaggedJson: { rumorId, ...wirePeerCopies },
   },
 ];

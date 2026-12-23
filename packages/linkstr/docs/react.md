@@ -21,9 +21,9 @@ Build the config from `identityFromNsec(nsec)` and relay strings filtered throug
 `useLinkstrCommands()` returns the commands over the nearest atom registry; the object and its functions are stable across renders, so they are safe in hook dependency lists. Outside React, `linkstrCommands(registry)` returns the same commands. Every command resolves with an `Exit` and never rejects, so failures are typed values:
 
 ```tsx
-const { retractReaction } = useLinkstrCommands();
-const exit = await retractReaction(
-  new RetractionDraft({ to: peer, reactionIds: [id] }),
+const { sendSeenReceipt } = useLinkstrCommands();
+const exit = await sendSeenReceipt(
+  new SeenReceiptDraft({ to: peer, sinceSec, seenUpToSec }),
 );
 if (Exit.isFailure(exit)) console.warn(Cause.pretty(exit.cause)); // e.g. LinkstrNotConfigured
 ```
@@ -33,7 +33,6 @@ Each call runs exactly once, on the runtime that is current when the call is mad
 | Command                                    | Operation                                                                            |
 | ------------------------------------------ | ------------------------------------------------------------------------------------ |
 | `enqueueOutbox`                            | `Outbox.enqueue` (`{ op, ref }`)                                                     |
-| `retractReaction`                          | `Reactions.retract`                                                                  |
 | `sendSeenReceipt`                          | `SeenReceipts.send`                                                                  |
 | `sendLatestSeenReceipt`                    | `SeenReceipts.sendLatest`                                                            |
 | `sendGroupMessage`                         | `Chat.sendGroupMessage` ([group text and files](./chat.md#private-group-messages))   |
