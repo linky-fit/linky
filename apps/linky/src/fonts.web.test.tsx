@@ -49,8 +49,8 @@ beforeEach(() => {
         this.weight = weight;
       }
       load() {
-        return new Promise<void>((resolve, reject) => {
-          requests.set(this.weight, { resolve, reject });
+        return new Promise((resolve, reject) => {
+          requests.set(this.weight, { resolve: () => resolve(this), reject });
         });
       }
     },
@@ -78,7 +78,7 @@ it("opens the app once the three weights are in", async () => {
   expect(added).toEqual(["400", "600", "700"]);
 });
 
-it("opens the app with the weights that loaded when one fails", async () => {
+it("opens the app in the fallback font alone when one weight fails", async () => {
   const container = await render(<App />);
   await act(async () => {
     request("400").resolve();
@@ -86,16 +86,19 @@ it("opens the app with the weights that loaded when one fails", async () => {
     request("700").resolve();
   });
   expect(container.textContent).toBe("open");
-  expect(added).toEqual(["400", "700"]);
+  expect(added).toEqual([]);
 });
 
-it("stops waiting for a stuck font and leaves it out when it arrives late", async () => {
+it("stops waiting for a stuck font and keeps the fallback font when it arrives late", async () => {
   const container = await render(<App />);
-  await act(async () => request("400").resolve());
+  await act(async () => {
+    request("400").resolve();
+    request("600").resolve();
+  });
   await act(async () => vi.advanceTimersByTimeAsync(FONT_WAIT_MS - 1));
   expect(container.textContent).toBe("starting");
   await act(async () => vi.advanceTimersByTimeAsync(1));
   expect(container.textContent).toBe("open");
   await act(async () => request("700").resolve());
-  expect(added).toEqual(["400"]);
+  expect(added).toEqual([]);
 });

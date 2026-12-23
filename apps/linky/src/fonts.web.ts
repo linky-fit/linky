@@ -3,38 +3,43 @@ import { Manrope_600SemiBold } from "@expo-google-fonts/manrope/600SemiBold";
 import { Manrope_700Bold } from "@expo-google-fonts/manrope/700Bold";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { sleep } from "@linky-fit/linky-core/utils/time";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { Asset } from "expo-asset";
 import { useEffect, useState } from "react";
 
 /** The page preloads the fonts (scripts/indexHtml.ts), so one still missing this long after the scripts ran is stuck. */
 export const FONT_WAIT_MS = 1_000;
 
-const faces = Object.entries({
-  400: Manrope_400Regular,
-  600: Manrope_600SemiBold,
-  700: Manrope_700Bold,
-});
+const requestFonts = () =>
+  Promise.all(
+    Object.entries({
+      400: Manrope_400Regular,
+      600: Manrope_600SemiBold,
+      700: Manrope_700Bold,
+    }).map(([weight, source]) =>
+      new FontFace("Manrope", `url("${Asset.fromModule(source).uri}")`, {
+        weight,
+      }).load(),
+    ),
+  );
 
+const giveUp = async (): Promise<never> => {
+  await sleep(FONT_WAIT_MS);
+  throw new Error(`Still loading after ${FONT_WAIT_MS} ms`);
+};
+
+/** All weights or none: a missing one would show its text in another weight, and one added late would move a screen already in use. */
 const loadManrope = async (): Promise<void> => {
-  const missing = new Set(faces.map(([weight]) => weight));
-  let opened = false;
-  const loads = faces.map(async ([weight, source]) => {
-    const { uri } = Asset.fromModule(source);
-    const face = new FontFace("Manrope", `url("${uri}")`, { weight });
-    await face.load();
-    // Swapping the font under a screen already in use would move its buttons.
-    if (opened) return;
-    document.fonts.add(face);
-    missing.delete(weight);
-  });
-  await Promise.race([Promise.allSettled(loads), sleep(FONT_WAIT_MS)]);
-  opened = true;
-  if (missing.size > 0)
+  try {
+    const fonts = await Promise.race([requestFonts(), giveUp()]);
+    fonts.forEach((font) => document.fonts.add(font));
+  } catch (error) {
     reportAppLog({
       tag: "boot.fontsMissing",
-      summary: `Opened with a fallback font: Manrope ${[...missing].join(", ")} did not load`,
-      payload: { weights: [...missing] },
+      summary: "Opened in the fallback font because Manrope did not load",
+      payload: { error: getUnknownErrorMessage(error, "unknown") },
     });
+  }
 };
 
 /** Never reports an error: without Manrope the app opens in the fallback font. */
