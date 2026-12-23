@@ -23,6 +23,7 @@ import {
 } from "@linky-fit/onchain-transfer";
 import { Cause, Exit } from "effect";
 import React from "react";
+import type { I18nKey } from "../../i18n/index";
 import { reportAppLog } from "../../inspector/appLog";
 import { formatMiddleDots } from "../../utils/formatting";
 import { nowSeconds } from "../../utils/time";
@@ -176,7 +177,15 @@ export const useOnchainTransferCommands = (
   const { formatDisplayedAmountText } = useDisplayAmounts();
 
   const fail = React.useCallback(
-    (detail: string) => setStatus(`${t("errorPrefix")}: ${detail}`),
+    (key: I18nKey, id: string, detail: string) => {
+      setStatus(t(key));
+      reportAppLog({
+        tag: "onchainTransfer.failed",
+        summary: "A step of an on-chain transfer failed on this device",
+        links: { onchainTransfer: id },
+        payload: { error: detail, shown: key },
+      });
+    },
     [setStatus, t],
   );
 
@@ -190,7 +199,13 @@ export const useOnchainTransferCommands = (
         ref: outboxRef(message),
       });
       if (Exit.isSuccess(exit)) return exit.value.rumorId;
-      fail(Cause.pretty(exit.cause));
+      fail(
+        message.type === "cancel"
+          ? "onchainTransferCancelUnconfirmed"
+          : "onchainTransferRequestFailed",
+        message.transferId,
+        Cause.pretty(exit.cause),
+      );
       return null;
     },
     [enqueueOutbox, fail],
@@ -277,7 +292,8 @@ export const useOnchainTransferCommands = (
               sentAtSec: nowSeconds(),
             }),
           ).then((outcome) => {
-            if (!outcome.ok) fail(outcome.error);
+            if (!outcome.ok)
+              fail("payNotCompleted", transfer.id, outcome.error);
           });
         },
       });
@@ -335,7 +351,7 @@ export const useOnchainTransferCommands = (
       }
       const stored = await runWrite(transfers.insert(planned.row));
       if (!stored.ok) {
-        fail(stored.error);
+        fail("onchainTransferRequestFailed", id, stored.error);
         return false;
       }
       const rumorId = await send(operator, planned.request);
@@ -406,7 +422,8 @@ export const useOnchainTransferCommands = (
           cancelledAtSec: nowSeconds(),
         }),
       );
-      if (!written.ok) fail(written.error);
+      if (!written.ok)
+        fail("onchainTransferCancelUnconfirmed", transfer.id, written.error);
       reportAppLog({
         tag: "onchainTransfer.cancelSent",
         summary: `Asked the on-chain operator to cancel the transfer (${transfer.phase})`,

@@ -360,4 +360,4 @@ export const claimRefusalText = (
     ? t("claimOwnLightningAddressTaken")
     : reason === "Username already set"
       ? t("claimOwnLightningAddressAlreadySet")
-      : reason;
+      : t("claimOwnLightningAddressRefused");

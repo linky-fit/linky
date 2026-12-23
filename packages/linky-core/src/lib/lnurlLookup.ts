@@ -6,7 +6,6 @@ import {
 } from "@linky-fit/linkshu";
 import type { Translate } from "../i18n/index";
 import { sleep } from "../utils/time";
-import { getUnknownErrorMessage } from "../utils/unknown";
 import { lnurlProxyFallback } from "./lnurlPay";
 
 const LOOKUP_LIMIT_MS = 10_000;
@@ -24,13 +23,12 @@ const withinLookupLimit = <A>(lookup: Promise<A>): Promise<A> =>
   ]);
 
 /** Why a lookup failed, for the user. */
-export const lnurlLookupErrorMessage = (
-  error: unknown,
-  t: Translate,
-): string =>
-  error instanceof LnurlLookupTimeoutError
-    ? t("lnurlLookupTimeout")
-    : getUnknownErrorMessage(error, "LNURL error");
+export const lnurlLookupErrorMessage = (error: unknown, t: Translate): string =>
+  t(
+    error instanceof LnurlLookupTimeoutError
+      ? "lnurlLookupTimeout"
+      : "lnurlLookupFailed",
+  );
 
 export const loadLnurlWithdrawPreview = (
   target: string,

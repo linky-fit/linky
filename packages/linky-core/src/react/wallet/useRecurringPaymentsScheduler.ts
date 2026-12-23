@@ -413,19 +413,16 @@ export const useRecurringPaymentsScheduler = ({
   const announceFailed = React.useCallback(
     (action: RecurringRunAction, needsAttention: boolean): void => {
       const { order } = action;
+      const attention = needsAttention ? NEEDS_ATTENTION[order.rail] : null;
       latest.current.pushToast(
         latest.current
-          .t(
-            needsAttention
-              ? NEEDS_ATTENTION[order.rail]
-              : "recurringRunFailedToast",
-          )
+          .t(attention ?? "recurringRunFailedToast")
           .replace("{mint}", formatMintHost(order.mintUrl)),
       );
       notifyOrder(
         order,
         action.amountSat,
-        latest.current.t("recurringFailedBody"),
+        latest.current.t(attention ?? "recurringFailedBody"),
         `recurring-failed:${order.id}:${action.dueAtSec}`,
       );
     },

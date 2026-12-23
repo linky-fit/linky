@@ -416,6 +416,34 @@ describe("useRecurringPaymentsScheduler", () => {
     expect(view.params.pushToast).toHaveBeenCalledWith(
       "recurringNeedsAttentionCashu",
     );
+    expect(view.params.maybeShowPwaNotification).toHaveBeenCalledWith(
+      "recurringPaymentTitle",
+      "recurringNeedsAttentionCashu",
+      expect.any(String),
+    );
+    await view.unmount();
+  });
+
+  it("tells the user a failed run is unconfirmed, without the raw error", async () => {
+    const view = await mount(
+      {},
+      {
+        sendTokenMessage: vi.fn(async () => ({
+          status: "failed" as const,
+          error: "outbox job failed",
+        })),
+      },
+    );
+
+    expect(view.row()).toMatchObject({ lastRunStatus: "failed", runCount: 0 });
+    expect(view.params.pushToast).toHaveBeenCalledExactlyOnceWith(
+      "recurringRunFailedToast",
+    );
+    expect(view.params.maybeShowPwaNotification).toHaveBeenCalledWith(
+      "recurringPaymentTitle",
+      "recurringFailedBody",
+      expect.any(String),
+    );
     await view.unmount();
   });
 

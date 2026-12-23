@@ -281,6 +281,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The user requested an on-chain transfer from the on-chain operator: the transfer row was stored and the OnchainTransferRequest app message queued on the outbox (rumor link). The onchainTransfer link is also the paymentRequest link, because the transfer id is the NUT-18 request id both sides use. The payload has the direction, amount, the service fee in basis points the user saw and the bitcoin network; addresses stay out.",
   "onchainTransfer.cancelSent":
     "The user cancelled a transfer before any funds moved: OnchainTransferCancel was queued for the on-chain operator and the transfer shows as cancelled from now on. The payload names the phase it was cancelled in.",
+  "onchainTransfer.failed":
+    "The device could not queue an on-chain transfer's request or cancel for the operator, or could not store the transfer, its payment time or its cancel. The payload has the error and the i18n key of the text the user saw.",
   "onchainTransfer.updateReceived":
     "An update from the on-chain operator moved one of the user's transfers to a newer revision and was stored. Only updates from the configured operator's pubkey, for a transfer held with that operator, and with a higher revision than the stored one are applied; inbox replays and older revisions write nothing and emit no row. A live update that makes the transfer ready, completed, declined or refunded also shows the user a toast or a PWA notification, unless that transfer is open.",
   "onchainTransfer.supportOpened":
@@ -421,6 +423,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The user picked a source mint for one payment. A null mint restores automatic selection.",
   "pay.step":
     "One step of paying a contact with a cashu token sent as a chat message (start, mint-selected, swap-ok, plan-send-token, publish-pending, publish-ok, publish-failed, payment-notice-publish, message-ack). The client and message links tie the steps to the gift wraps they produced.",
+  "profile.ownAddressCheckFailed":
+    "npub.cash did not say whether a linky.fit address typed in the profile editor is for sale, so nothing is offered. The payload names the username and the error: its answer, the HTTP status or a network failure.",
   "profile.ownAddressClaimResumed":
     "One pass over a linky.fit address purchase the profile does not name yet, never paying again. outcome keep: npub.cash did not set the name yet or did not answer, refused it while the wallet does not show the invoice paid (the refusal is kept and shown), or the profile could not be read or saved, so it runs again with a backoff while the app is open; done: the profile names the address; lost: the wallet shows the invoice paid and npub.cash will never set the name for it (taken meanwhile, another name already set, or the payment token refused). The payload names the username.",
   "profile.ownAddressClaimGivenUp":

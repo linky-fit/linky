@@ -282,7 +282,7 @@ export const useWalletTokens = (navigation: WalletTokensNavigation) => {
     async (id: CashuOperationId) => {
       if (busy || guards.reclaim.isRunning()) return;
       if (commands === null) {
-        pushToast(t("seedMissing"));
+        pushToast(t("walletNotReady"));
         return;
       }
       guards.reclaim.enter();
@@ -497,7 +497,7 @@ export const useTokenRecovery = ({
       if (guards.recover.isRunning() || recovery.busy || walletOpRunning)
         return;
       if (commands === null) {
-        pushToast(t("seedMissing"));
+        pushToast(t("walletNotReady"));
         return;
       }
       guards.recover.enter();

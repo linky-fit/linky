@@ -103,3 +103,13 @@ it("starts over after a pay lookup timed out", async () => {
     maxSendableSat: 100,
   });
 });
+
+it("keeps a server's own error text off the screen", async () => {
+  fetchMock.mockImplementation(async () =>
+    Response.json({ status: "ERROR", reason: "wallet k1 mismatch" }),
+  );
+  const message = loadLnurlWithdrawPreview("https://example.com/w", null).catch(
+    (error: unknown) => lnurlLookupErrorMessage(error, (key) => key),
+  );
+  await expect(message).resolves.toBe("lnurlLookupFailed");
+});
