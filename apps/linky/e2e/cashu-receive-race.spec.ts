@@ -176,6 +176,7 @@ test("two simultaneous receives with a synced swap rule pay just one invoice", a
 
     const token = await fundToken(48, targetMintUrl);
     let payments = 0;
+    let meltAnswered: Promise<void> = Promise.resolve();
     const submitted = new Set<Page>();
     for (const { page } of devices) {
       page.on("request", (request) => {
@@ -184,6 +185,17 @@ test("two simultaneous receives with a synced swap rule pay just one invoice", a
           request.url() === `${targetMintUrl}/v1/melt/bolt11`
         )
           payments++;
+      });
+      // One melt request at a time: asked about a payment it is still making, the FakeWallet mint calls it settled without its 1 sat Lightning fee and returns that as extra change.
+      await page.route(`${targetMintUrl}/v1/melt/**`, async (route) => {
+        meltAnswered = meltAnswered
+          .then(async () => {
+            await route.continue();
+            await route.request().response();
+          })
+          // The test ends with a request still open.
+          .catch(() => {});
+        await meltAnswered;
       });
       await page.route(
         `${targetMintUrl}/v1/swap`,
