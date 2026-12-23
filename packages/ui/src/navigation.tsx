@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { IndicatorDot, Pressable } from "./controls";
+import { focusRingInset } from "./styles";
 import type { Tone } from "./tokens";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
@@ -169,6 +170,7 @@ function TabBarItem<T extends string>({
       flex={1}
       justifyContent="center"
       minHeight="$control"
+      focusVisibleStyle={focusRingInset}
     >
       <Row
         position="relative"
