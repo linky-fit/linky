@@ -326,8 +326,9 @@ describe("transactionRequestStatus", () => {
     direction: "in",
     error: null,
     fee: null,
+    hiddenLabelIds: [],
     hiddenReason: null,
-    id: "request-row",
+    id: createIdFromString<"Transaction">("request-row"),
     isReturned: false,
     method: "cashu_chat",
     mint: null,
@@ -378,12 +379,14 @@ describe("foldPaidRequests", () => {
     unit: "sat",
     error: null,
     pendingLabel: null,
+    label: null,
     ...overrides,
   });
   const request = record("request", {
     amount: 100,
     contactId,
     method: "cashu_chat",
+    label: "Birthday",
     note: "Dinner",
     detailsJson: JSON.stringify({
       requestId: REQUEST_ID,
@@ -400,7 +403,7 @@ describe("foldPaidRequests", () => {
       hiddenReason === null ? [[createdAtSec, amount]] : [],
     );
 
-  it("lists the payment of a paid request at its own time, with the request's note and contact", () => {
+  it("lists the payment of a paid request at its own time, with the request's note, contact and label", () => {
     const transactions = history([
       request,
       record("receive", { amount: 100, createdAtSec: 5 }),
@@ -411,6 +414,8 @@ describe("foldPaidRequests", () => {
         contactId,
         createdAtSec: 5,
         hiddenReason: null,
+        hiddenLabelIds: [request.id],
+        label: "Birthday",
         method: "cashu_receive",
         note: "Dinner",
       },

@@ -12,6 +12,7 @@ import {
 } from "./paymentRequestMessage";
 import { extractCashuTokenFromText } from "./tokenText";
 import {
+  fillFrom,
   isPaymentRequestTransaction,
   parseJsonValue,
   readRequestIdFromDetails,
@@ -156,39 +157,29 @@ const NONE_DECLINED: ReadonlySet<string> = new Set();
 
 /**
  * Hides each paid request behind the receives that paid it, which are the
- * payments and carry their time. A receive takes the note and contact it
- * lacks from the request it names.
+ * payments and carry their time. They take what they lack from the request.
  */
 export const foldPaidRequests = (
   transactions: readonly TransactionItem[],
   received: ReceivedSatByRequestId,
 ): TransactionItem[] => {
-  const requestById = new Map<string, TransactionItem>();
+  const paidById = new Map<string, TransactionItem>();
   for (const item of transactions) {
     const requestId = readRequestIdFromDetails(item.details);
     if (
       requestId !== null &&
       item.hiddenReason === null &&
-      isPaymentRequestTransaction(item)
+      transactionRequestStatus(item, received, NONE_DECLINED) === "paid"
     )
-      requestById.set(requestId, item);
+      paidById.set(requestId, item);
   }
   return transactions.map((item) => {
-    if (item.direction !== "in" || item.hiddenReason !== null) return item;
-    if (isPaymentRequestTransaction(item))
-      return transactionRequestStatus(item, received, NONE_DECLINED) === "paid"
-        ? { ...item, hiddenReason: "paidRequest" }
-        : item;
-    const request = requestById.get(
-      readRequestIdFromDetails(item.details) ?? "",
-    );
-    return request
-      ? {
-          ...item,
-          contactId: item.contactId ?? request.contactId,
-          note: item.note ?? request.note,
-        }
-      : item;
+    const request = paidById.get(readRequestIdFromDetails(item.details) ?? "");
+    if (!request || item.direction !== "in" || item.hiddenReason !== null)
+      return item;
+    return item === request
+      ? { ...item, hiddenReason: "paidRequest" }
+      : fillFrom(item, request);
   });
 };
 

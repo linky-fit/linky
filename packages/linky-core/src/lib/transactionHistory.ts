@@ -5,6 +5,7 @@ import {
 import {
   transactionIdForOperation,
   type MessageRecord,
+  type TransactionId,
   type TransactionCategory,
   type TransactionDirection,
   type TransactionRecord,
@@ -36,7 +37,9 @@ export interface TransactionItem {
   error: string | null;
   fee: number | null;
   hiddenReason: TransactionHiddenReason | null;
-  id: string;
+  /** The labelled rows this one stands for; removing the label clears theirs too. */
+  hiddenLabelIds: readonly TransactionId[];
+  id: TransactionId;
   /** Its send was taken back, wholly or in part; linkshu does not record which. */
   isReturned: boolean;
   /** The user's private label. */
@@ -279,6 +282,7 @@ const toTransactionItem = (
   direction: record.direction,
   error: asNonEmptyString(record.error),
   fee: record.fee,
+  hiddenLabelIds: [],
   hiddenReason: null,
   id: record.id,
   isReturned: operation?.kind === "send" && operation.status === "returned",
@@ -322,7 +326,7 @@ const isBetterRecord = (
  * The row with what it lacks from a row it stands for. In the details the
  * other row wins: the issue of a token names the inputs it was made from.
  */
-const fillFrom = (
+export const fillFrom = (
   item: TransactionItem,
   other: TransactionItem,
 ): TransactionItem => ({
@@ -332,6 +336,12 @@ const fillFrom = (
   contactId: item.contactId ?? other.contactId,
   details: mergeDetailRecords(item.details, other.details),
   fee: item.fee ?? other.fee,
+  hiddenLabelIds: [
+    ...item.hiddenLabelIds,
+    ...other.hiddenLabelIds,
+    ...(other.label === null ? [] : [other.id]),
+  ],
+  label: item.label ?? other.label,
   method: item.method ?? other.method,
   mint: item.mint ?? other.mint,
   note: item.note ?? other.note,
