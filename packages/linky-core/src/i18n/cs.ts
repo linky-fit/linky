@@ -1326,7 +1326,7 @@ export const cs = {
   npubCashClaimUnsaved:
     "Platbu na vaši lightning adresu se na tomto zařízení nepodařilo uložit. Zkopírujte si její token, ať o ni nepřijdete.",
   cashuReceiveDeferred:
-    "Mint je nedostupný. Token je uložený a přijme se, jakmile bude mint zase dostupný.",
+    "Token zatím není přijatý. Je uložený a Linky to zkusí znovu.",
   mintPendingAmount: "{amount} čeká",
   mintPendingTitle: "Čeká na mint",
   cashuDeferredCopyToken: "Kopírovat token",
@@ -1583,7 +1583,7 @@ export const cs = {
   walletNotReady:
     "Peněženka ještě není připravena. Zkuste to za chvíli znovu, a pokud to nepomůže, restartujte Linky.",
   mintNotResponding:
-    "Mint neodpovídá. Zkontrolujte připojení a zkuste to za chvíli znovu.",
+    "Od mintu se nepodařilo získat jasnou odpověď. Zkontrolujte připojení a zkuste to za chvíli znovu.",
   mintBalanceTooLow:
     "Zůstatek u mintu nepokryje částku a poplatky. Zkuste menší částku nebo jiný mint.",
   amountBelowMintFee:

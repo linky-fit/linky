@@ -1313,7 +1313,7 @@ export const en = {
   npubCashClaimUnsaved:
     "This device could not save a payment to your lightning address. Copy its token to keep it.",
   cashuReceiveDeferred:
-    "The mint is unreachable. The token is saved and will be received once the mint is back.",
+    "The token hasn't been received yet. It's saved, and Linky will try again.",
   mintPendingAmount: "{amount} pending",
   mintPendingTitle: "Waiting for the mint",
   cashuDeferredCopyToken: "Copy token",
@@ -1569,7 +1569,7 @@ export const en = {
   walletNotReady:
     "Your wallet isn't ready yet. Try again in a moment, or restart Linky if this keeps happening.",
   mintNotResponding:
-    "The mint isn't responding. Check your connection and try again in a moment.",
+    "Linky couldn't get a clear answer from the mint. Check your connection and try again in a moment.",
   mintBalanceTooLow:
     "The balance at the mint doesn't cover the amount and the fees. Try a smaller amount or another mint.",
   amountBelowMintFee:

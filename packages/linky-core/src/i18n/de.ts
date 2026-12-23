@@ -1341,7 +1341,7 @@ export const de = {
   npubCashClaimUnsaved:
     "Eine Zahlung an deine Lightning-Adresse konnte auf diesem Gerät nicht gespeichert werden. Kopiere ihren Token, um sie zu behalten.",
   cashuReceiveDeferred:
-    "Die Mint ist nicht erreichbar. Der Token ist gespeichert und wird empfangen, sobald die Mint wieder erreichbar ist.",
+    "Der Token wurde noch nicht empfangen. Er ist gespeichert und Linky versucht es erneut.",
   mintPendingAmount: "{amount} ausstehend",
   mintPendingTitle: "Wartet auf die Mint",
   cashuDeferredCopyToken: "Token kopieren",
@@ -1599,7 +1599,7 @@ export const de = {
   walletNotReady:
     "Deine Wallet ist noch nicht bereit. Versuche es gleich noch einmal oder starte Linky neu, falls das nicht hilft.",
   mintNotResponding:
-    "Die Mint antwortet nicht. Prüfe deine Verbindung und versuche es gleich noch einmal.",
+    "Linky hat von der Mint keine eindeutige Antwort erhalten. Prüfe deine Verbindung und versuche es gleich noch einmal.",
   mintBalanceTooLow:
     "Das Guthaben bei der Mint reicht nicht für Betrag und Gebühren. Versuche einen kleineren Betrag oder eine andere Mint.",
   amountBelowMintFee:
