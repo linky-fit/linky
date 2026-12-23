@@ -5,6 +5,7 @@ import {
   MintUrl,
   NonNegativeAmount,
   OperationId,
+  PaymentPreimage,
   QuoteId,
   StoredOperation,
 } from "@linky-fit/linkshu";
@@ -17,7 +18,15 @@ import {
 import { Effect, Schema } from "effect";
 import { RegistryContext } from "@linky-fit/linkstr-react";
 import { act } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  assert,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 import {
   useMeltRecovery as useCoreMeltRecovery,
@@ -326,6 +335,45 @@ describe("useMeltRecovery history", () => {
       error: "Lightning payment failed",
     });
     expect(view.pushToast).not.toHaveBeenCalled();
+    await view.unmount();
+  });
+});
+
+describe("useMeltRecovery of a row that syncs late", () => {
+  it("still adds the preimage of the pass that settled its melt", async () => {
+    const preimage = PaymentPreimage.make("5e".repeat(32));
+    const paid = result("paid");
+    assert(paid.receipt !== null);
+    const view = await mount({
+      results: [
+        new MeltResumeResult({
+          ...paid,
+          receipt: new MeltReceipt({ ...paid.receipt, preimage }),
+        }),
+      ],
+    });
+    view.resumePendingCashuMelts.mockResolvedValue([]);
+
+    const paidOperation = meltOperation("op-1", "paid");
+    const id = transactionIdForOperation(paidOperation.id);
+    await view.rerenderWith(
+      [paidOperation],
+      [{ ...pendingRow("tx-1", "quote-1"), id }],
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(updateMock).toHaveBeenCalledExactlyOnceWith(id, {
+      status: "ok",
+      amount: 40,
+      fee: 1,
+      detailsJson: JSON.stringify({
+        meltQuoteId: "quote-1",
+        lightningPreimage: preimage,
+      }),
+    });
+    expect(view.pushToast).toHaveBeenCalledOnce();
     await view.unmount();
   });
 });
