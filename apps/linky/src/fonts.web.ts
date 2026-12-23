@@ -7,8 +7,8 @@ import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { Asset } from "expo-asset";
 import { useEffect, useState } from "react";
 
-/** The page preloads the fonts (scripts/indexHtml.ts), so one still missing this long after the scripts ran is stuck. */
-export const FONT_WAIT_MS = 1_000;
+/** Room for a slow connection (1.6 Mbps takes 0.8 s), well before the boot's 15 s watchdog reports a stuck font as a failed start. */
+export const FONT_WAIT_MS = 3_000;
 
 const requestFonts = () =>
   Promise.all(
