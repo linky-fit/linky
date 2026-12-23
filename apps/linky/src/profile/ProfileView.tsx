@@ -27,8 +27,7 @@ import {
 import { useState } from "react";
 import { OwnLightningAddressClaimedDialog } from "./OwnLightningAddressClaimedDialog";
 import { canShareText, useCopyText, useShareText } from "../contacts/clipboard";
-import { canWriteNfc } from "../nfc/nfc";
-import { NfcReplacesAllNote } from "../nfc/NfcWriteDialog";
+import { NfcWriteButton } from "../nfc/NfcWriteButton";
 import { useWriteProfileToNfc } from "../nfc/useNfcWrite";
 
 /** The user's own profile: picture, name, the npub as a QR code, the lightning address and sharing. */
@@ -109,20 +108,13 @@ export function ProfileView() {
       >
         {t("shareProfile")}
       </Button>
-      {canWriteNfc() ? (
-        <>
-          <Button
-            variant="secondary"
-            size="sm"
-            icon="Radio"
-            testID="profile-nfc"
-            onPress={() => void nfc.writeProfile(npub)}
-          >
-            {t("uploadProfileToNfc")}
-          </Button>
-          <NfcReplacesAllNote />
-        </>
-      ) : null}
+      <NfcWriteButton
+        size="sm"
+        testID="profile-nfc"
+        onPress={() => void nfc.writeProfile(npub)}
+      >
+        {t("uploadProfileToNfc")}
+      </NfcWriteButton>
       {nfc.dialog}
       {statusText ? (
         <Text color="$colorMuted" textAlign="center" testID="profile-status">

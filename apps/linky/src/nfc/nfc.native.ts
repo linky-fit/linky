@@ -19,8 +19,6 @@ const androidNfc = Platform.OS === "android" ? nfc : null;
 
 export const canWriteNfc = (): boolean => nfc?.isSupported() ?? false;
 
-export const hasNfcWriteDialog = (): boolean => androidNfc !== null;
-
 export const writeNfcUri = (url: string): Promise<NfcWriteResult> =>
   nfc === null
     ? Promise.resolve({ status: "unsupported" })
