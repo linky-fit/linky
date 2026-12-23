@@ -311,7 +311,10 @@ export const useTransactionHistory = (): TransactionHistory => {
               ]
             : []),
           ...text("transactionDetailPaidTo", host),
-          ...(item.category === "lightning" && item.direction === "in"
+          // An operation does not tell an invoice from the Lightning address.
+          ...(item.category === "lightning" &&
+          item.direction === "in" &&
+          !details?.fromOperation
             ? text(
                 "transactionDetailReceivedVia",
                 t(

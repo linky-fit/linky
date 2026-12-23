@@ -11,6 +11,7 @@ import {
 import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
 import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
 import {
+  paidMeltFee,
   parseJsonValue,
   readIssuedTokenReferenceId,
   readJsonRecord,
@@ -107,7 +108,7 @@ const recordedKeys = (records: readonly TransactionRecord[]) => {
 };
 
 const eventOf = (operation: StoredOperation) => {
-  const { amount, feePaid = 0, invoice, kind, swapFee = 0 } = operation;
+  const { amount, feePaid = 0, invoice, kind } = operation;
   const tokenText = operation.tokenText ?? "";
   switch (kind) {
     case "topup":
@@ -123,7 +124,7 @@ const eventOf = (operation: StoredOperation) => {
         direction: "out",
         method: "lightning_invoice",
         amount,
-        fee: feePaid + swapFee,
+        fee: paidMeltFee(operation),
         note: invoice && invoiceNote(invoice),
         details: { lightningInvoice: invoice, meltQuoteId: operation.quoteId },
       } as const;

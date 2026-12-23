@@ -188,6 +188,11 @@ describe("missingTransactions", () => {
     );
   });
 
+  it("names no fee for a melt that recorded only a part of it", () => {
+    const melt = operation({ kind: "melt", status: "paid", swapFee: 1 });
+    expect(missing([melt])).toMatchObject([{ amount: 21, fee: null }]);
+  });
+
   it("leaves out what the wallet paid to itself", () => {
     const melt = operation({ kind: "melt", status: "paid" });
     const topup = operation({ kind: "topup" });
