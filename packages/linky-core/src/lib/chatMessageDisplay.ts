@@ -22,8 +22,8 @@ import { extractCashuTokenFromText } from "./tokenText";
 
 const PREVIEW_NPUB_PATTERN =
   /(?:nostr:)?npub1[023456789acdefghjklmnpqrstuvwxyz]+(?:@npub\.cash)?/gi;
-const PREVIEW_CASHU_PATTERN = /cashu[0-9A-Za-z_-]+={0,2}/gi;
-const PREVIEW_REQUEST_PATTERN = /creq[ab][0-9A-Za-z_-]{20,}={0,2}/gi;
+const PREVIEW_CASHU_PATTERN = /cashu[0-9A-Za-z+/_-]+={0,2}/gi;
+const PREVIEW_REQUEST_PATTERN = /creq[ab][0-9A-Za-z+/_-]+={0,2}/gi;
 
 /** Words an npub, a token or a payment request inside a message; null leaves it to the default form. */
 export type DescribeEntity = (entity: string) => string | null;
