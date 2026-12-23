@@ -5,7 +5,7 @@ import {
   useAtomValue,
   useLinkstrCommands,
 } from "@linky-fit/linkstr-react";
-import { Cause, Exit, Struct } from "effect";
+import { Exit, Struct } from "effect";
 import React from "react";
 import { reportAppLog } from "../../inspector/appLog";
 import { buildLoreleiAvatarUrl } from "../../lib/derivedProfile";
@@ -20,6 +20,7 @@ import {
   type AvatarCache,
 } from "../../lib/profileCache";
 import { reportProfilePhotoFailed } from "../../lib/profilePicture";
+import { publishFailureName } from "../../lib/publishFailure";
 import { platformAtom } from "../../state/platform";
 import type { ContactsNavigate } from "../contacts/contactsDestination";
 import { getBestNostrName } from "../../utils/formatting";
@@ -319,11 +320,12 @@ export const useProfileEditor = ({
           new StatusDraft({ content: nextStatus ?? "" }),
         );
         if (Exit.isFailure(statusExit)) {
-          throw Cause.squash(statusExit.cause);
+          throw new Error(publishFailureName(statusExit.cause));
         }
 
         const profileExit = await publishProfile(nextMetadata);
-        if (Exit.isFailure(profileExit)) throw Cause.squash(profileExit.cause);
+        if (Exit.isFailure(profileExit))
+          throw new Error(publishFailureName(profileExit.cause));
 
         const nowSec = nowSeconds();
         saveCachedProfile(kv, currentNpub, nextMetadata, nowSec);

@@ -1,4 +1,11 @@
-import { encodeNsec, NostrSecretKey } from "@linky-fit/linkstr";
+import {
+  EventId,
+  RelayUrl,
+  UnixSeconds,
+  encodeNsec,
+  NoRelayAcceptedEvent,
+  NostrSecretKey,
+} from "@linky-fit/linkstr";
 import { translations } from "@linky-fit/linky-core/i18n/index";
 import { statusAtom } from "@linky-fit/linky-core/state/shell/status";
 import {
@@ -48,6 +55,19 @@ vi.mock("./useOwnProfileRead", () => ({
   useOwnProfileRead: () => ({ read: "read" }),
 }));
 
+const refusedByRelay = new NoRelayAcceptedEvent({
+  eventId: EventId.make("0".repeat(64)),
+  kind: 0,
+  sentAt: UnixSeconds.make(1_754_000_000),
+  results: [
+    {
+      relay: RelayUrl.make("wss://relay.example/?token=secret"),
+      accepted: false,
+      detail: "blocked",
+    },
+  ],
+});
+
 const germanRegistry = () =>
   makeTestAppRegistry({
     ports: memoryKvPorts({ "linky.lang": "de" }).ports,
@@ -82,9 +102,9 @@ describe("the profile editor", () => {
   };
 
   it("says that no relay took the profile", async () => {
-    publishProfile.mockResolvedValue(Exit.fail(new Error("relay refused")));
+    publishProfile.mockResolvedValue(Exit.fail(refusedByRelay));
     expect(await editAndSave()).toBe(de.onboardingPublishFailed);
-    expect(loggedError("profile.saveFailed")).toBe("relay refused");
+    expect(loggedError("profile.saveFailed")).toBe("NoRelayAcceptedEvent");
   });
 
   it("says that the photo did not upload", async () => {
@@ -132,10 +152,10 @@ describe("creating a profile", () => {
   };
 
   it("says that no relay took the profile", async () => {
-    publishProfile.mockResolvedValue(Exit.fail(new Error("relay refused")));
+    publishProfile.mockResolvedValue(Exit.fail(refusedByRelay));
     await draftProfile();
     expect(await confirmedError()).toBe(de.onboardingPublishFailed);
-    expect(loggedError("onboarding.createFailed")).toBe("relay refused");
+    expect(loggedError("onboarding.createFailed")).toBe("NoRelayAcceptedEvent");
   });
 
   it("says that the photo did not upload", async () => {

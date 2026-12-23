@@ -19,6 +19,7 @@ import {
   saveCachedProfile,
   saveCachedStatus,
 } from "@linky-fit/linky-core/lib/profileCache";
+import { publishFailureName } from "@linky-fit/linky-core/lib/publishFailure";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
@@ -29,7 +30,7 @@ import {
   localizedErrorKey,
 } from "@linky-fit/linky-core/utils/localizedError";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
-import { Cause, Exit } from "effect";
+import { Exit } from "effect";
 import { useContext, useMemo, useState, type ReactNode } from "react";
 import { inboundLinks } from "../links/pendingLinks";
 import { uploadProfilePicture } from "../files/privateFileUpload";
@@ -98,7 +99,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       if (Exit.isFailure(published))
         throw new LocalizedError(
           "onboardingPublishFailed",
-          Cause.squash(published.cause),
+          publishFailureName(published.cause),
         );
       saveCachedProfile(kv, account.npub, metadata, nowSeconds());
       // Contact suggestions find new users by their status; without it only discovery suffers.
