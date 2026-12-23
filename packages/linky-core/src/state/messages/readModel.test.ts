@@ -16,7 +16,12 @@ import { platformAtom } from "../platform";
 import { sessionAtom } from "../session/session";
 import { linkyStoreAtom } from "../session/store";
 import { walletOperationsAtom } from "../wallet/history";
-import { contactMessagesAtom, isShownInChatAtom } from "./readModel";
+import {
+  contactMessagesAtom,
+  isShownInChatAtom,
+  localMessagesAtom,
+  localMessagesSettledAtom,
+} from "./readModel";
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 10));
 
@@ -55,9 +60,19 @@ describe("read-model referential stability", () => {
         Atom.initialValue(linkyStoreAtom, AsyncResult.success(store)),
       ],
     });
+    const storedWhenSettled: number[] = [];
+    registry.subscribe(
+      localMessagesSettledAtom,
+      (settled) => {
+        if (settled)
+          storedWhenSettled.push(registry.get(localMessagesAtom).length);
+      },
+      { immediate: true },
+    );
     const stopMessages = registry.mount(contactMessagesAtom);
     const stopShown = registry.mount(isShownInChatAtom);
     await flush();
+    expect(storedWhenSettled).toEqual([1]);
 
     const beforeMessages = registry.get(contactMessagesAtom);
     const beforeShown = registry.get(isShownInChatAtom);

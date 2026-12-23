@@ -316,6 +316,8 @@ export const LinkySchema = {
     inputsTotal: nullOr(PositiveInt),
     quoteId: nullOr(NonEmptyString1000),
     invoice: nullOr(NonEmptyString),
+    // "topup" only: becomes the transaction's note once paid.
+    note: nullOr(NonEmptyString1000),
     sourceMint: nullOr(NonEmptyString1000),
     sourceOperationId: nullOr(CashuOperationId),
     // First deterministic output slot of the latest attempt.

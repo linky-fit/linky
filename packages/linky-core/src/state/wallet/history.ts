@@ -22,7 +22,7 @@ import { keepUnchangedSet, sameItems } from "../../utils/structuralSharing";
 import { contactRowsAtom, liveRowsAtom } from "../contacts/readModel";
 import { walletReadModelAtom } from "../linkshu/readModel";
 import { messageRowsAtom } from "../messages/readModel";
-import { senderByTokenAtom } from "../messages/tokenSenders";
+import { tokenSourcesAtom } from "../messages/tokenSources";
 import { liveAtom } from "../session/live";
 import {
   onchainTransfersRepositoryAtom,
@@ -108,11 +108,11 @@ const missingTransactionsAtom = Atom.keepAlive(
     // Mounted only once loaded: a debounce passes its first value at once.
     if (!get(historyLoadedAtom)) return NO_MISSING;
     const pastGrace = get(pastGraceIdsAtom);
-    const senders = get(senderByTokenAtom);
+    const sources = get(tokenSourcesAtom);
     return missingTransactions(
       get(transactionRecordsAtom),
       get(walletOperationsAtom),
-      (tokenId) => senders.get(tokenId) ?? null,
+      (tokenId) => sources.get(tokenId) ?? null,
     ).filter(({ id }) => pastGrace.has(id));
   }),
 );

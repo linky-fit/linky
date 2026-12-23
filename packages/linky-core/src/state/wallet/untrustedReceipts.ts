@@ -16,7 +16,9 @@ import {
 import { Option, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { isHiddenTestMint, normalizeMintUrl } from "../../utils/mint";
-import { senderByTokenAtom } from "../messages/tokenSenders";
+import { tokenSourcesAtom } from "../messages/tokenSources";
+import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
+import type { TokenSource } from "../../lib/cashuReceiveEvent";
 import { tokenProofsKey } from "../../lib/tokenText";
 import {
   type LinkshuReadModel,
@@ -87,7 +89,7 @@ export const collectReceipts = (
     TransactionRecord,
     "id" | "contactId" | "detailsJson"
   >[],
-  senders: () => ReadonlyMap<string, string | null>,
+  sources: () => ReadonlyMap<string, TokenSource>,
 ) => {
   const available = new Map<string, StoredProof>();
   const replacements = new Map<OperationId, ProofId[]>();
@@ -164,7 +166,7 @@ export const collectReceipts = (
       swapFailed: proofs.some((p) => p.reviewSwapFailed),
       contactId:
         record.contactId ??
-        senders().get(createIdFromString<"CashuToken">(transfer.tokenText)) ??
+        sources().get(createCashuTokenId(transfer.tokenText))?.contactId ??
         details.unknownContactId ??
         null,
     };
@@ -216,7 +218,7 @@ export const untrustedReceiptsAtom = Atom.readable((get) =>
     get(trustedMintsAtom),
     get(allowTestMintsAtom),
     () => get(transactionRecordsAtom),
-    () => get(senderByTokenAtom),
+    () => get(tokenSourcesAtom),
   ),
 );
 

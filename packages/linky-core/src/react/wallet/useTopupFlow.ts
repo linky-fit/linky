@@ -124,8 +124,6 @@ export const useTopupFlow = ({
   const watchedQuoteIdsRef = React.useRef<Set<string>>(new Set());
   /** `mint|amount|note` of the start request currently being applied. */
   const startedKeyRef = React.useRef<string | null>(null);
-  /** The note typed for each quote; a resumed quote has only its invoice. */
-  const noteByQuoteIdRef = React.useRef<Map<string, string>>(new Map());
 
   /** Takes the invoice screen down once its topup got paid either way. */
   const closeActiveTopup = React.useCallback(
@@ -178,10 +176,7 @@ export const useTopupFlow = ({
         direction: "in",
         method: "lightning_invoice",
         mint: quote.mint,
-        note:
-          noteByQuoteIdRef.current.get(quote.quoteId) ??
-          invoicePreview?.description ??
-          null,
+        note: quote.note ?? invoicePreview?.description ?? null,
         status: "ok",
         transactionId: transactionIdForQuote(
           "topup",
@@ -364,11 +359,7 @@ export const useTopupFlow = ({
       ...(note ? { description: note } : {}),
     }).then(
       (outcome) => {
-        if (Result.isSuccess(outcome)) {
-          if (note)
-            noteByQuoteIdRef.current.set(outcome.success.quote.quoteId, note);
-          watchTopup(outcome.success);
-        }
+        if (Result.isSuccess(outcome)) watchTopup(outcome.success);
         // A newer request supersedes this one; the quote stays watched.
         if (startedKeyRef.current !== requestKey) return;
         if (Result.isSuccess(outcome)) {
@@ -482,6 +473,7 @@ export const useTopupFlow = ({
   const startBackgroundTopup = React.useCallback(
     async (args: {
       amountSat: number;
+      description: string | null;
       mint: string;
     }): Promise<Result.Result<TopupQuote, string>> => {
       if (startCashuTopup === null) {

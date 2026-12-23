@@ -119,6 +119,7 @@ export const toStoredOperation = (
     inputsTotal: row.inputsTotal,
     quoteId: row.quoteId,
     invoice: row.invoice,
+    note: row.note ?? undefined,
     sourceMint: row.sourceMint,
     sourceOperationId: row.sourceOperationId ?? undefined,
     counter: row.counter,
@@ -214,21 +215,25 @@ const toProofPatch = (
     : {}),
 });
 
-// The error column caps at 1000 chars; a longer serialized error is cut.
-const toErrorColumn = (error: string | null) => {
-  const text = (error ?? "").trim().slice(0, 1000);
+/** The text columns cap at 1000 chars; a longer error or note is cut. */
+const toTextColumn = (value: string | null | undefined) => {
+  const text = (value ?? "").trim().slice(0, 1000);
   return text ? NonEmptyString1000.orThrow(text) : null;
 };
 
-const withError = (error: ReturnType<typeof toErrorColumn>) =>
+const withError = (error: ReturnType<typeof toTextColumn>) =>
   error === null ? {} : { error };
+
+const withNote = (note: ReturnType<typeof toTextColumn>) =>
+  note === null ? {} : { note };
 
 const toOperationColumns = (
   operation: NewOperation,
   id: CashuOperationId,
 ): OperationColumns => ({
   id,
-  ...withError(toErrorColumn(operation.error)),
+  ...withError(toTextColumn(operation.error)),
+  ...withNote(toTextColumn(operation.note)),
   kind: NonEmptyString100.orThrow(operation.kind),
   status: NonEmptyString100.orThrow(operation.status),
   mint: NonEmptyString1000.orThrow(operation.mint),
@@ -297,7 +302,7 @@ const toOperationPatch = (
   ...(patch.counter !== undefined
     ? { counter: NonNegativeInt.orThrow(patch.counter) }
     : {}),
-  ...(patch.error !== undefined ? { error: toErrorColumn(patch.error) } : {}),
+  ...(patch.error !== undefined ? { error: toTextColumn(patch.error) } : {}),
 });
 
 /** The ports say "unknown id: no-op"; an id that is not even an Evolu id cannot be stored, so it is unknown too. */

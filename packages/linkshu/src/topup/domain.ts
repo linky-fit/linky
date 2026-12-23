@@ -22,7 +22,8 @@ export class TopupDraft extends Schema.Class<TopupDraft>("TopupDraft")({
   amount: Amount,
   /**
    * The invoice's bolt11 description (NUT-04 `description`). Sent only to a
-   * mint that advertises support for it; other mints get a plain quote.
+   * mint that advertises support for it; other mints get a plain quote. Kept
+   * as the quote's `note` either way.
    */
   description: Schema.optional(Schema.NonEmptyString),
 }) {}
@@ -36,6 +37,8 @@ export class TopupQuote extends Schema.Class<TopupQuote>("TopupQuote")({
   expiresAt: Schema.NullOr(UnixSeconds),
   /** NUT-20: only the wallet that holds the locking key can mint it. */
   locked: Schema.Boolean,
+  /** The draft's `description`, also on a quote resumed after a restart. */
+  note: Schema.optional(Schema.String),
 }) {}
 
 export class TopupReceipt extends Schema.Class<TopupReceipt>("TopupReceipt")({

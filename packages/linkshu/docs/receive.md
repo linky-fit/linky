@@ -86,7 +86,7 @@ A fresh token whose mint cannot be loaded or refreshed (step 2), or cannot be as
 
 Receiving a deferred text again is a full receive: while the mint still cannot be used it returns the same `operationId`, and once the mint answers the `receive` it writes closes the deferral `done`. An unfinished receive of the text that finishes from its restored outputs closes the deferral too.
 
-`resumeDeferred(options?)` receives the text of every `pending` deferral again, under the same steps and with the same `unlockingKey` option as `receive`, and returns one `DeferredReceiveResult` per deferral; the doc comment on its `status` says what each outcome means. The deferral ends as follows:
+`resumeDeferred(options?)` receives the text of every `pending` deferral again, under the same steps and with the same `unlockingKey` option as `receive`, and returns one `DeferredReceiveResult` per deferral; the doc comment on its `status` says what each outcome means, and its `tokenText` is the deferred text (it carries proof secrets, so keep it out of logs). The deferral ends as follows:
 
 | `status`   | Deferral                                                                                                                                                                     |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -112,6 +112,8 @@ const retryDeferred = Effect.gen(function* () {
   }
 });
 ```
+
+A pass can wait out an unreachable mint after another token already landed. Pass `onResult` to act on each result as it settles, such as writing a history entry that must survive the app closing mid-pass; the pass waits for the returned effect, and a defect in it does not end the pass.
 
 It never fails. Run it when the runtime comes up, when connectivity returns, and on a backoff while deferrals stay `pending`. Once one deferral at a mint stays `pending`, the rest at that mint wait for the next pass instead of each waiting out the timeout.
 

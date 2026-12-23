@@ -131,8 +131,8 @@ const compactTransactionDetails = (
   const receivedProofIds = readDetailStrings(value, "receivedProofIds");
   if (receivedProofIds.length) {
     compact.receivedProofIds = receivedProofIds;
-    copyString("unknownContactId");
   }
+  copyString("unknownContactId");
   copyString("deliveryClientId");
   copyString("postUrl");
   const mintUrls = readDetailStrings(value, "mintUrls");

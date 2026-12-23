@@ -131,7 +131,10 @@ describe("missingTransactions", () => {
             tokenText: buildCashuToken({ memo: "Gift", secretPrefix: "gift" }),
           }),
         ],
-        (tokenId) => (tokenId === createCashuTokenId(TOKEN) ? contactId : null),
+        (tokenId) =>
+          tokenId === createCashuTokenId(TOKEN)
+            ? { contactId, note: null, requestId: null }
+            : null,
       ),
       [],
     ).transactions;
@@ -186,6 +189,15 @@ describe("missingTransactions", () => {
     expect(items.every(({ id, missingRow }) => missingRow?.id === id)).toBe(
       true,
     );
+  });
+
+  it("takes the note a topup kept and the one the message gave a received token", () => {
+    const topup = operation({ kind: "topup", note: "Salary" });
+    const received = receive({ tokenText: buildCashuToken() });
+    const source = { contactId: null, note: "Tickets", requestId: null };
+    expect(
+      missingTransactions([], [topup, received], () => source),
+    ).toMatchObject([{ note: "Salary" }, { note: "Tickets" }]);
   });
 
   it("names no fee for a melt that recorded only a part of it", () => {

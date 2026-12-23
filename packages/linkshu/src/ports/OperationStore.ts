@@ -82,6 +82,8 @@ const operationFields = {
   inputsTotal: Schema.NullOr(Amount),
   quoteId: Schema.NullOr(QuoteId),
   invoice: Schema.NullOr(Bolt11Invoice),
+  /** `topup` only: the draft's `description`, so any device can name the payment. */
+  note: Schema.optional(Schema.String),
   /** `autoswap` only: where the funds were melted out of. */
   sourceMint: Schema.NullOr(MintUrl),
   /** The receive that prompted this autoswap or its melt, when known. */

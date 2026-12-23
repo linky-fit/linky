@@ -53,6 +53,7 @@ import {
 } from "../testing/inventory";
 import { parseTokenText } from "../token/codec";
 import { ReceiveDraft } from "./domain";
+import type { DeferredReceiveResult } from "./domain";
 import { Receive } from "./Receive";
 
 const mint = MintUrl.make("https://mint.example");
@@ -1013,6 +1014,28 @@ describe("Receive.resumeDeferred", () => {
     ]);
   });
 
+  it("reports each result as it settles, and a defect in the report ends nothing", async () => {
+    const { wallet, reachable } = flakyMint();
+    const { run } = makeHarness(wallet);
+    const exit = await run(
+      Effect.gen(function* () {
+        yield* Effect.flip(receiveText(sourceToken));
+        reachable.now = true;
+        const reported: DeferredReceiveResult[] = [];
+        const results = yield* (yield* Receive).resumeDeferred({
+          onResult: (result) => {
+            reported.push(result);
+            throw new Error("history is down");
+          },
+        });
+        return { reported, results };
+      }),
+    );
+    assert(Exit.isSuccess(exit));
+    expect(exit.value.results).toMatchObject([{ status: "received" }]);
+    expect(exit.value.reported).toEqual(exit.value.results);
+  });
+
   it("receives a deferred token once its mint answers, and closes the deferral", async () => {
     const { wallet, reachable } = flakyMint();
     const { run, events } = makeHarness(wallet);
@@ -1035,6 +1058,7 @@ describe("Receive.resumeDeferred", () => {
     const [result] = results;
     expect(result).toMatchObject({
       operationId: deferred.operationId,
+      tokenText: sourceToken,
       status: "received",
       amount: 6,
     });

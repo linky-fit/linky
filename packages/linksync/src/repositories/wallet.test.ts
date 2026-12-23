@@ -127,6 +127,38 @@ describe("wallet repository", () => {
     });
   });
 
+  it("keeps a topup's note across rotation, cut to what the column holds", () => {
+    const { store } = linkyStore();
+    const { operations } = makeWalletRepository(store);
+    const topup = (quoteId: string, note?: string) =>
+      runNow(
+        operations.insert(
+          Schema.decodeUnknownSync(NewOperation)({
+            ...operation("cashuBunused"),
+            kind: "topup",
+            status: "pending",
+            tokenText: null,
+            quoteId,
+            note,
+          }),
+        ),
+      );
+    const lunch = topup("quote-lunch", "Lunch");
+    topup("quote-long", "x".repeat(1001));
+    topup("quote-plain");
+    runNow(store.rotate("cashu"));
+    runNow(operations.update(lunch.id, { counter: 1 }));
+    expect(
+      new Map(runNow(operations.loadAll).map((row) => [row.quoteId, row.note])),
+    ).toEqual(
+      new Map([
+        ["quote-lunch", "Lunch"],
+        ["quote-long", "x".repeat(1000)],
+        ["quote-plain", undefined],
+      ]),
+    );
+  });
+
   it("preserves both melt fees across rotation, including zero", () => {
     const { store } = linkyStore();
     const { operations } = makeWalletRepository(store);

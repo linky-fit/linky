@@ -274,8 +274,6 @@ export function useSyncWaitingTokens(
       attempted.current.add(item.text);
       void save(item.text, {
         automatic: true,
-        ...(item.contactId ? { contactId: item.contactId } : {}),
-        ...(item.requestId ? { requestId: item.requestId } : {}),
         onSpent: () => removeReviewed(registry, [item]),
       });
     }

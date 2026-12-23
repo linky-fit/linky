@@ -8,6 +8,7 @@ import {
   transactionIdForOperation,
   type TransactionRecord,
 } from "@linky-fit/linksync";
+import type { TokenSource } from "../../lib/cashuReceiveEvent";
 import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
 import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
 import {
@@ -107,7 +108,7 @@ const recordedKeys = (records: readonly TransactionRecord[]) => {
   return keys;
 };
 
-const eventOf = (operation: StoredOperation) => {
+const eventOf = (operation: StoredOperation, source: TokenSource | null) => {
   const { amount, feePaid = 0, invoice, kind } = operation;
   const tokenText = operation.tokenText ?? "";
   switch (kind) {
@@ -116,7 +117,7 @@ const eventOf = (operation: StoredOperation) => {
         direction: "in",
         method: "lightning_invoice",
         amount,
-        note: invoice && invoiceNote(invoice),
+        note: operation.note ?? (invoice && invoiceNote(invoice)),
         details: { lightningInvoice: invoice },
       } as const;
     case "melt":
@@ -133,7 +134,8 @@ const eventOf = (operation: StoredOperation) => {
         direction: "in",
         method: "cashu_receive",
         amount: amount - feePaid,
-        note: tokenNote(tokenText),
+        contactId: source?.contactId ?? null,
+        note: tokenNote(tokenText) ?? source?.note ?? null,
       } as const;
     default:
       return {
@@ -154,7 +156,7 @@ const eventOf = (operation: StoredOperation) => {
 export const missingTransactions = (
   records: readonly TransactionRecord[],
   operations: readonly StoredOperation[],
-  senderOf: (tokenId: string) => string | null,
+  sourceOf: (tokenId: string) => TokenSource | null,
 ): HistoryRecord[] => {
   const recorded = recordedKeys(records);
   const own = ownInvoices(operations);
@@ -183,9 +185,7 @@ export const missingTransactions = (
     const payload = buildTransactionInsertPayload({
       createdAtSec,
       event: {
-        ...eventOf(operation),
-        contactId:
-          kind === "receive" && tokenId !== null ? senderOf(tokenId) : null,
+        ...eventOf(operation, tokenId === null ? null : sourceOf(tokenId)),
         mint: operation.mint,
         status: "ok",
         unit: operation.unit,

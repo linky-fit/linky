@@ -59,7 +59,7 @@ const RECIPIENT_NPROFILE = nip19.nprofileEncode({
   relays: ["wss://relay.example"],
 });
 
-const topupQuote = (quoteId = "quote-1"): TopupQuote =>
+const topupQuote = (quoteId = "quote-1", note?: string): TopupQuote =>
   new TopupQuote({
     quoteId: QuoteId.make(quoteId),
     mint: MintUrl.make(MINT_URL),
@@ -67,6 +67,7 @@ const topupQuote = (quoteId = "quote-1"): TopupQuote =>
     invoice: Bolt11Invoice.make(INVOICE),
     expiresAt: null,
     locked: false,
+    note,
   });
 
 const topupReceipt = (quote: TopupQuote): TopupReceipt =>
@@ -318,6 +319,22 @@ describe("useTopupFlow", () => {
     });
     expect(harness.flow().topupInvoiceCashuRequest).toBe(early);
     expect(harness.flow().topupInvoiceQrPayload).toContain(early);
+    await harness.unmount();
+  });
+
+  it("records a resumed topup under the note it was started with", async () => {
+    const quote = topupQuote("quote-resumed", "Lunch");
+    const deferred = deferredHandle(quote);
+    const harness = await setup({
+      resumePendingCashuTopups: async () => [deferred.handle],
+      routeKind: "wallet",
+    });
+
+    await deferred.settle(Result.succeed(topupReceipt(quote)));
+
+    expect(harness.logPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ note: "Lunch" }),
+    );
     await harness.unmount();
   });
 

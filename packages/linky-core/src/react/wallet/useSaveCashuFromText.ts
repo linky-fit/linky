@@ -1,4 +1,3 @@
-import { transactionIdForOperation } from "@linky-fit/linksync";
 import type {
   PaidOverlayContact,
   PaidOverlayDetails,
@@ -17,12 +16,12 @@ import {
   describeTaggedCashuError,
   isTransientCashuErrorTag,
 } from "../../lib/cashuStoredError";
-import { isUnknownContactId } from "../../lib/contactIdentity";
+import { cashuReceiveEvent } from "../../lib/cashuReceiveEvent";
 import type { ReceiveCashuToken } from "../../state/linkshu/commands";
 import { touchReceivingMint } from "../../lib/receivingMint";
-import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
 import { isHiddenTestMint } from "../../utils/mint";
 import type { Translate } from "../../i18n/index";
+import type { FindTokenSource } from "./useTokenSource";
 
 interface CashuTokenMetaRow {
   id: string;
@@ -39,11 +38,8 @@ export interface SaveCashuFromTextOptions {
    */
   automatic?: boolean;
   onSpent?: () => void;
-
-  contactId?: string;
   navigateToTokens?: boolean;
   navigateToWallet?: boolean;
-  requestId?: string;
   /**
    * Reports whether the attempt ended terminally (received, already known, or
    * permanently spent — never worth retrying) or transiently (mint offline,
@@ -69,6 +65,7 @@ export interface UseSaveCashuFromTextParams {
   ) => Promise<boolean>;
   /** Names the sender on the paid overlay when the token came from a saved contact. */
   findContact?: (contactId: string) => PaidOverlayContact | null;
+  findTokenSource: FindTokenSource;
   formatDisplayedAmountParts: (amountSat: number) => DisplayAmountParts;
   isCashuTokenStored: (tokenRaw: string) => boolean;
   isMintDeleted: (mintUrl: string) => boolean;
@@ -98,6 +95,7 @@ export const useSaveCashuFromText = ({
   allowTestMints,
   awaitCashuTokenReceived,
   findContact,
+  findTokenSource,
   formatDisplayedAmountParts,
   isCashuTokenStored,
   isMintDeleted,
@@ -147,18 +145,9 @@ export const useSaveCashuFromText = ({
         options?.onResolved?.("transient");
         return;
       }
-      const optionContactId = (options?.contactId ?? "").trim();
-      const unknownContactId = isUnknownContactId(optionContactId)
-        ? optionContactId
-        : null;
-      const paymentContactId = unknownContactId
-        ? null
-        : optionContactId || null;
-
-      const eventDetails = {
-        rawToken: tokenRaw,
-        ...(unknownContactId ? { unknownContactId } : {}),
-        ...(options?.requestId ? { requestId: options.requestId } : {}),
+      const findSender = (): PaidOverlayContact | null => {
+        const contactId = findTokenSource(tokenRaw)?.contactId;
+        return contactId && findContact ? findContact(contactId) : null;
       };
       if (
         isHiddenTestMint(parseTokenText(tokenRaw)?.mint ?? null, allowTestMints)
@@ -175,10 +164,11 @@ export const useSaveCashuFromText = ({
 
       const spentElsewhere = await runQueued(async () => {
         try {
+          const requestId = findTokenSource(tokenRaw)?.requestId;
           const outcome = await receiveCashuToken(tokenRaw, {
             automatic,
             onStart: () => report(t("cashuAccepting")),
-            ...(options?.requestId ? { requestId: options.requestId } : {}),
+            ...(requestId ? { requestId } : {}),
           });
 
           if (Result.isFailure(outcome)) {
@@ -221,25 +211,9 @@ export const useSaveCashuFromText = ({
             touchMintInfo,
           });
 
-          logPaymentEvent({
-            direction: "in",
-            status: "ok",
-            transactionId: transactionIdForOperation(receipt.operationId),
-            amount: receipt.amount,
-            contactId: paymentContactId,
-            details: {
-              acceptedToken: receipt.tokenText,
-              receivedProofIds: [...(receipt.proofIds ?? [])],
-              ...eventDetails,
-            },
-            fee: null,
-            mint: receipt.mint,
-            note: readCashuTokenMemo(receipt.tokenText),
-            unit: receipt.unit,
-            error: null,
-            method: "cashu_receive",
-            phase: "receive",
-          });
+          // Read only now: the message may have loaded while the mint answered.
+          const source = findTokenSource(tokenRaw);
+          logPaymentEvent(cashuReceiveEvent(receipt, source));
 
           if (
             reviewToken({
@@ -248,7 +222,7 @@ export const useSaveCashuFromText = ({
               amount: receipt.amount,
               unit: receipt.unit,
               proofIds: receipt.proofIds ?? [],
-              contactId: optionContactId || null,
+              contactId: source?.contactId ?? null,
             })
           ) {
             if (!automatic) setStatus(null);
@@ -272,10 +246,7 @@ export const useSaveCashuFromText = ({
           showPaidOverlay(title, {
             direction: "in",
             amountSat: receipt.amount > 0 ? receipt.amount : null,
-            contact:
-              options?.contactId && findContact
-                ? findContact(options.contactId)
-                : null,
+            contact: findSender(),
           });
 
           navigateAfterSave(options);
@@ -318,16 +289,14 @@ export const useSaveCashuFromText = ({
       showPaidOverlay(t("cashuAccepted"), {
         direction: "in",
         amountSat: null,
-        contact:
-          options?.contactId && findContact
-            ? findContact(options.contactId)
-            : null,
+        contact: findSender(),
       });
     },
     [
       allowTestMints,
       awaitCashuTokenReceived,
       findContact,
+      findTokenSource,
       formatDisplayedAmountParts,
       isCashuTokenStored,
       isMintDeleted,
