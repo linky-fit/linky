@@ -3,6 +3,7 @@ import {
   Amount,
   AmountConsumedByFee,
   InsufficientFunds,
+  KeysetId,
   CurrencyUnit,
   IssuedClaimReport,
   MintUrl,
@@ -12,6 +13,7 @@ import {
   ProofId,
   ReclaimReport,
   RestoreReport,
+  SkippedKeyset,
   SendReceipt,
   TokenText,
   ValidationReport,
@@ -71,6 +73,7 @@ const restoreReport = (
     restoredProofs: 0,
     scannedMints: [],
     unavailableMints: [],
+    skippedKeysets: [],
     ...fields,
   });
 
@@ -244,8 +247,49 @@ describe("recoverTokens", () => {
         onProgress: () => {},
         recoverEnvelopes: async () => {},
       }),
-    ).toMatchObject({ _tag: "Restored", incomplete: true });
+    ).toMatchObject({
+      _tag: "Restored",
+      incomplete: true,
+      keysetsSkipped: false,
+    });
   });
+
+  it.each([
+    { mode: "missing", tag: "Restored" },
+    { mode: "all", tag: "Reclaimed" },
+  ] as const)(
+    "tells skipped keysets apart from an incomplete scan in mode $mode",
+    async ({ mode, tag }) => {
+      const recovered = {
+        restore: restoreReport({
+          scannedMints: mints,
+          skippedKeysets: [
+            new SkippedKeyset({
+              mint: MintUrl.make("https://mint-a.example"),
+              keysetId: KeysetId.make("009a1f293253e41f"),
+              detail: "Keyset verification failed",
+            }),
+          ],
+        }),
+        reclaim: reclaimReport(),
+      };
+      const { commands } = setup({
+        linkshu: {
+          reclaimCashuTokens: async () => recovered,
+          restoreCashuTokens: async () => recovered,
+        },
+      });
+
+      expect(
+        await commands.recoverTokens({
+          mode,
+          mints,
+          onProgress: () => {},
+          recoverEnvelopes: async () => {},
+        }),
+      ).toMatchObject({ _tag: tag, incomplete: false, keysetsSkipped: true });
+    },
+  );
 });
 
 describe("sendIssuedToken", () => {

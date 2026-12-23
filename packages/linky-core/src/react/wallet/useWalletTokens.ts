@@ -534,6 +534,10 @@ export const useTokenRecovery = ({
               })),
           },
         );
+        const skippedNote =
+          "keysetsSkipped" in outcome && outcome.keysetsSkipped
+            ? ` ${t("cashuKeysetsSkipped")}`
+            : "";
         switch (outcome._tag) {
           case "NothingToScan":
             pushToast(t("restoreNothing"));
@@ -549,7 +553,7 @@ export const useTokenRecovery = ({
                 .replace(
                   "{proofs}",
                   String(outcome.report.reclaimedProofs.length),
-                ),
+                ) + skippedNote,
             );
             return;
           case "Restored":
@@ -560,7 +564,8 @@ export const useTokenRecovery = ({
                   : outcome.restore.restoredProofs === 0
                     ? "restoreNothing"
                     : "cashuMissingRestoreDone",
-              ).replace("{amount}", String(outcome.reclaim.reclaimedAmount)),
+              ).replace("{amount}", String(outcome.reclaim.reclaimedAmount)) +
+                skippedNote,
             );
             return;
           case "Failed":
