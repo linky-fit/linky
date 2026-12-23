@@ -1,4 +1,3 @@
-import { formatContactMessageTimestamp } from "@linky-fit/linky-core/utils/formatting";
 import { ContactRow, Stack, SwipeRow, Text } from "@linky-fit/ui";
 import { memo } from "react";
 import { useNavigate } from "../navigation/navigate";
@@ -29,10 +28,11 @@ export const GroupConversationRow = memo(function GroupConversationRow({
               {entry.preview}
             </Text>
           }
-          time={formatContactMessageTimestamp(entry.lastAt)}
+          time={entry.time}
           unread={entry.unreadAt > 0}
           selected={entry.active}
           onPress={() => push({ kind: "groupConversation", id: entry.id })}
+          accessibilityLabel={entry.label}
         />
       </Stack>
     </SwipeRow>

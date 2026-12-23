@@ -6,10 +6,16 @@ import { border, space, typography } from "./tokens";
 
 /** Keyboard focus: a ring set off from the control, so it never reads as the control's own edge. */
 export const focusRing = {
-  outlineColor: "$outlineColor",
+  outlineColor: "$accent",
   outlineWidth: border.focus,
   outlineStyle: "solid",
   outlineOffset: border.emphasis,
+} as const;
+
+/** The focus ring for a control that fills a frame clipping it, e.g. a list row or a tab at the screen's edge. */
+export const focusRingInset = {
+  ...focusRing,
+  outlineOffset: -border.focus,
 } as const;
 
 /** A browser tooltip; native has no hover, so it gets nothing. */

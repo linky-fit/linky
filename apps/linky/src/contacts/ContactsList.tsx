@@ -3,6 +3,11 @@ import { GroupConversationRow } from "./GroupConversations";
 import { useGroupRows, type GroupRowEntry } from "./groupRows";
 import { conversationPeer } from "./conversationPin";
 import {
+  conversationLabel,
+  cutPreview,
+  useDescribeEntity,
+} from "./conversationLabel";
+import {
   RegistryContext,
   useAtom,
   useAtomValue,
@@ -165,6 +170,7 @@ const useContactRowProps = (openId: SaltedId | null) => {
       sendCashuTokenToContact,
     ],
   );
+  const describeEntity = useDescribeEntity();
   const getCashuTokenMessageInfo = useCashuTokenMessageInfo();
   // One info object per preview text, so token rows keep their props until the wallet changes.
   const tokenInfoFor = useMemo(
@@ -183,10 +189,13 @@ const useContactRowProps = (openId: SaltedId | null) => {
       const rawDirection = (last?.direction ?? "").trim();
       const direction =
         rawDirection === "in" || rawDirection === "out" ? rawDirection : null;
+      const content = (last?.content ?? "").trim();
+      const tokenInfo = last ? tokenInfoFor(content) : null;
       const previewText = last
         ? formatChatMessagePreviewText({
-            content: (last.content ?? "").trim(),
+            content,
             deleted: isDeletedMessage(last),
+            describeEntity,
             direction,
             formatDisplayedAmountText: (amountSat) =>
               formatDisplayAmountText(amountSat, {
@@ -197,6 +206,8 @@ const useContactRowProps = (openId: SaltedId | null) => {
             t,
           })
         : "";
+      const time = last ? formatContactMessageTimestamp(last.createdAtSec) : "";
+      const isUnread = unread.has(id);
       const peer = conversationPeer(contact);
       const name =
         formatName(contact) ||
@@ -210,17 +221,16 @@ const useContactRowProps = (openId: SaltedId | null) => {
         status: npub
           ? parseProfileGeneralStatus(statuses[npub] ?? null).text
           : null,
-        preview:
-          previewText.length > 40
-            ? `${previewText.slice(0, 40)}…`
-            : previewText,
+        label: conversationLabel(
+          { name, unread: isUnread, preview: previewText, time },
+          t,
+        ),
+        preview: cutPreview(previewText),
         direction: previewText ? direction : null,
-        entityText: last
-          ? chatMessagePlainText((last.content ?? "").trim())
-          : "",
-        tokenInfo: last ? tokenInfoFor((last.content ?? "").trim()) : null,
-        time: last ? formatContactMessageTimestamp(last.createdAtSec) : "",
-        unread: unread.has(id),
+        entityText: chatMessagePlainText(content),
+        tokenInfo,
+        time,
+        unread: isUnread,
         active:
           openId !== null &&
           id !== "" &&
@@ -232,6 +242,7 @@ const useContactRowProps = (openId: SaltedId | null) => {
       };
     },
     [
+      describeEntity,
       displayCurrency,
       fiatRates,
       formatName,

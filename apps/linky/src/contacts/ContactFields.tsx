@@ -14,6 +14,7 @@ import {
   useTourTarget,
 } from "@linky-fit/ui";
 import type { ReactNode } from "react";
+import { Platform } from "react-native";
 
 /** The profile's own value beside the field's action, shown while the typed value differs. */
 const publicValueAndAction = (
@@ -37,6 +38,14 @@ const publicValueAndAction = (
   ) : (
     publicValue
   );
+
+/** Enter confirms a group instead of submitting the form; native has no form, and its key events no `preventDefault`. */
+const keepEnterFromSubmitting =
+  Platform.OS === "web"
+    ? (event: { key: string; preventDefault: () => void }) => {
+        if (event.key === "Enter") event.preventDefault();
+      }
+    : undefined;
 
 /** A contact's name, npub, lightning address and groups. */
 export function ContactFields({
@@ -145,6 +154,7 @@ export function ContactFields({
           }}
           onBlur={() => commitGroupInput(form.groupInput)}
           onSubmitEditing={() => commitGroupInput(form.groupInput)}
+          onKeyDown={keepEnterFromSubmitting}
           submitBehavior="submit"
           placeholder={t("groupPlaceholder")}
           testID="contact-group"
