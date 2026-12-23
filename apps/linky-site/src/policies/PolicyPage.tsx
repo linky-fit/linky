@@ -1,4 +1,4 @@
-import { Stack, Text } from "@linky-fit/ui";
+import { Button, Stack, Text } from "@linky-fit/ui";
 import { useEffect } from "react";
 import { SiteLayout } from "../SiteLayout";
 import type { SiteLocale } from "../sitePreferences";
@@ -12,28 +12,45 @@ type Policy = Record<
   }
 >;
 
+const translation = {
+  en: null,
+  cs: {
+    notice:
+      "Toto je překlad. Při rozdílech má přednost anglický originál, pokud to zákon dovoluje.",
+    action: "Přepnout na angličtinu",
+  },
+  de: {
+    notice:
+      "Dies ist eine Übersetzung. Bei Abweichungen gilt das englische Original, soweit gesetzlich zulässig.",
+    action: "Auf Englisch wechseln",
+  },
+  sk: {
+    notice:
+      "Toto je preklad. Pri rozdieloch má prednosť anglický originál, ak to zákon dovoľuje.",
+    action: "Prepnúť na angličtinu",
+  },
+};
+
 const contact = {
   cs: [
     "Kontakt",
-    "V Linky otevři Nastavení → Zpětná vazba nebo napiš vývojáři uvedenému na Google Play.",
+    "V Linky otevři Nastavení → Zpětná vazba nebo nám napiš e-mail.",
   ],
   de: [
     "Kontakt",
-    "Öffne in Linky Einstellungen → Feedback oder schreib dem bei Google Play genannten Entwickler.",
+    "Öffne in Linky Einstellungen → Feedback oder schreib uns eine E-Mail.",
   ],
-  en: [
-    "Contact",
-    "Open Settings → Feedback in Linky or email the developer listed on Google Play.",
-  ],
+  en: ["Contact", "Use Settings → Feedback in Linky or email us."],
   sk: [
     "Kontakt",
-    "V Linky otvor Nastavenia → Spätná väzba alebo napíš vývojárovi uvedenému na Google Play.",
+    "V Linky otvor Nastavenia → Spätná väzba alebo nám napíš e-mail.",
   ],
 } as const;
 
 export function PolicyPage({ copy }: { copy: Policy }) {
   const [locale, setLocale] = useSiteLocale();
   const { title, sections } = copy[locale];
+  const translationInfo = translation[locale];
   const [contactTitle, instructions] = contact[locale];
 
   useEffect(() => {
@@ -52,15 +69,33 @@ export function PolicyPage({ copy }: { copy: Policy }) {
         gap="$xxl"
         paddingVertical="$xxl"
       >
-        <Text
-          variant="display"
-          color="$colorStrong"
-          role="heading"
-          aria-level={1}
-          wordWrap="break-word"
-        >
-          {title}
-        </Text>
+        <Stack gap="$sm">
+          <Text
+            variant="display"
+            color="$colorStrong"
+            role="heading"
+            aria-level={1}
+            wordWrap="break-word"
+          >
+            {title}
+          </Text>
+          {translationInfo && (
+            <>
+              <Text variant="body" color="$colorMuted">
+                {translationInfo.notice}
+              </Text>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="Languages"
+                alignSelf="flex-start"
+                onPress={() => setLocale("en")}
+              >
+                {translationInfo.action}
+              </Button>
+            </>
+          )}
+        </Stack>
         {sections.map(({ title, paragraphs, ...anchor }) => (
           <Stack key={title} {...anchor} gap="$md">
             <Text

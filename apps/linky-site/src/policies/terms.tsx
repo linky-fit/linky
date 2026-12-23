@@ -6,23 +6,23 @@ const copy = {
     title: "Terms of Service",
     sections: [
       {
-        title: "Your keys and data",
+        title: "Protect your keys",
         paragraphs: [
-          "Linky combines contacts, Nostr messaging and a decentralised bitcoin wallet. You control your keys. Protect your devices, recovery seed and any separate identity key. Back up before clearing data. Linky cannot replace lost keys. You could lose messages and money.",
+          "You control the keys to your decentralised wallet. Back up your recovery seed and any separate identity key. Linky cannot recover them. Losing them can cost you messages and money.",
         ],
       },
       {
         title: "Before you pay",
         paragraphs: [
-          "You choose which Cashu mints to trust. Each mint holds the bitcoin backing its ecash and can fail or refuse redemption. Linky normally holds neither that bitcoin nor your spendable ecash. Linky’s hosted Lightning address service can hold incoming ecash for you to claim.",
-          "Check the recipient, amount, fees and automatic payment settings. Payments can be irreversible. Anyone with a transferable token may spend it first. You are responsible for your agreements with other people. Nothing here limits your mandatory legal rights.",
+          "You choose your Cashu mints. These independent services hold the bitcoin behind your ecash. They can fail or refuse to pay. Linky normally holds no funds, but its Lightning address service can temporarily hold incoming ecash.",
+          "Check the recipient, amount, fees and automatic payments. Payments can be irreversible. Anyone with a transferable token can spend it.",
         ],
       },
       {
-        title: "Content and conduct",
+        title: "What you share",
         paragraphs: [
-          "Share only what you have the right to share. Respect others’ privacy. No scams, spam, harassment, hate, threats, sexually explicit content, violence, child sexual abuse or exploitation, or illegal content, goods or payments. The child safety policy applies across Linky.",
-          "You can block people and hide listings. Reports warn your contacts. Send complaints about content or services directly to the contact below. Independent relays and mints set their own rules. Linky cannot remove every copy they or recipients keep.",
+          "You’re responsible for what you share. Respect others’ rights and privacy. Linky bans scams, spam, harassment, hate, threats, violence, explicit sexual content, child abuse or exploitation and illegal activity.",
+          "You can block people and hide listings. Reports warn your contacts. Send complaints to Linky below. Your statutory rights still apply.",
         ],
       },
     ],
@@ -31,48 +31,48 @@ const copy = {
     title: "Podmínky použití",
     sections: [
       {
-        title: "Tvé klíče a data",
+        title: "Chraň své klíče",
         paragraphs: [
-          "Linky spojuje kontakty, zprávy přes Nostr a decentralizovanou bitcoinovou peněženku. Klíče ovládáš ty. Chraň svá zařízení, obnovovací seed a případný samostatný klíč identity. Před vymazáním dat si vše zálohuj. Linky ztracené klíče nenahradí. Můžeš přijít o zprávy i peníze.",
+          "Klíče k decentralizované peněžence ovládáš ty. Zálohuj si obnovovací seed a případný samostatný klíč identity. Linky je nedokáže obnovit. Při ztrátě můžeš přijít o zprávy i peníze.",
         ],
       },
       {
         title: "Než zaplatíš",
         paragraphs: [
-          "Sám vybíráš, kterým Cashu mintům důvěřuješ. Každý mint drží bitcoiny, které kryjí jeho elektronickou hotovost, a může selhat nebo odmítnout výplatu. Linky tyto bitcoiny ani tvou elektronickou hotovost běžně nedrží. Služba lightningových adres Linky může držet příchozí prostředky, než si je vyzvedneš.",
-          "Ověř příjemce, částku, poplatky i nastavení automatických plateb. Platby mohou být nevratné. Přenosný token může utratit kdokoli, kdo ho získá jako první. Za své dohody s ostatními odpovídáš ty. Tvá zákonná práva, kterých se nelze vzdát, zůstávají zachována.",
+          "Vybíráš si, kterým nezávislým Cashu mintům důvěřuješ. Drží bitcoin, který kryje tvůj ecash. Mohou selhat nebo odmítnout výplatu. Linky běžně nedrží tvé peníze, ale služba Lightning adres může dočasně držet příchozí ecash.",
+          "Zkontroluj příjemce, částku, poplatky a automatické platby. Platby mohou být nevratné. Přenosný token může utratit každý, kdo ho má.",
         ],
       },
       {
-        title: "Obsah a chování",
+        title: "Co sdílíš",
         paragraphs: [
-          "Sdílej jen to, na co máš právo. Respektuj soukromí ostatních. Zakázány jsou podvody, spam, obtěžování, nenávistné projevy, výhrůžky, sexuálně explicitní obsah, násilí, sexuální zneužívání či vykořisťování dětí a nezákonný obsah, zboží či platby. Pravidla bezpečnosti dětí platí v celé aplikaci.",
-          "Můžeš blokovat lidi a skrývat inzeráty. Nahlášením varuješ své kontakty. Stížnosti na obsah nebo služby pošli přímo na kontakt níže. Nezávislé relaye a minty mají vlastní pravidla. Linky nemůže odstranit všechny kopie, které si uloží ony nebo příjemci.",
+          "Odpovídáš za to, co sdílíš. Respektuj práva a soukromí ostatních. Linky zakazuje podvody, spam, obtěžování, nenávistné projevy, výhrůžky, násilí, sexuálně explicitní obsah, zneužívání či vykořisťování dětí a nezákonné jednání.",
+          "Můžeš blokovat lidi a skrývat nabídky. Nahlášení varuje tvé kontakty. Stížnosti posílej týmu Linky na kontakt níže. Tvá zákonná práva zůstávají zachována.",
         ],
       },
     ],
   },
   de: {
-    title: "Nutzungsbedingungen",
+    title: "Nutzungs\u00adbedingungen",
     sections: [
       {
-        title: "Deine Schlüssel und Daten",
+        title: "Schütze deine Schlüssel",
         paragraphs: [
-          "Linky verbindet Kontakte, Nostr-Nachrichten und eine dezentrale Bitcoin-Wallet. Du kontrollierst deine Schlüssel. Schütze deine Geräte, deinen Wiederherstellungs-Seed und etwaige separate Identitätsschlüssel. Sichere deine Daten vor dem Löschen. Linky kann verlorene Schlüssel nicht ersetzen. Du kannst Nachrichten und Geld verlieren.",
+          "Du kontrollierst die Schlüssel deiner dezentralen Wallet. Sichere deinen Wiederherstellungsseed und jeden separaten Identitätsschlüssel. Linky kann sie nicht wiederherstellen. Gehen sie verloren, kannst du Nachrichten und Geld verlieren.",
         ],
       },
       {
         title: "Vor der Zahlung",
         paragraphs: [
-          "Du entscheidest, welchen Cashu-Mints du vertraust. Jede Mint hält die Bitcoin, die ihr digitales Bargeld decken, und kann ausfallen oder die Einlösung verweigern. Linky hält normalerweise weder diese Bitcoin noch dein digitales Bargeld. Der Lightning-Adressdienst von Linky kann eingehendes digitales Bargeld bis zum Abruf verwahren.",
-          "Prüfe Empfänger, Betrag, Gebühren und automatische Zahlungen. Zahlungen können unwiderruflich sein. Wer einen übertragbaren Token hat, kann ihn zuerst ausgeben. Für deine Vereinbarungen mit anderen bist du verantwortlich. Zwingende gesetzliche Rechte bleiben unberührt.",
+          "Du entscheidest, welchen unabhängigen Cashu-Mints du vertraust. Sie halten die Bitcoin, die dein Ecash decken, und können ausfallen oder die Auszahlung verweigern. Linky verwahrt normalerweise kein Geld für dich. Der Dienst für Lightning-Adressen kann eingehendes Ecash vorübergehend halten.",
+          "Prüfe Empfänger, Betrag, Gebühren und automatische Zahlungen. Zahlungen können endgültig sein. Wer einen übertragbaren Token hat, kann ihn ausgeben.",
         ],
       },
       {
-        title: "Inhalte und Verhalten",
+        title: "Was du teilst",
         paragraphs: [
-          "Teile nur, was du teilen darfst. Respektiere die Privatsphäre anderer. Verboten sind Betrug, Spam, Belästigung, Hassrede, Drohungen, sexuell explizite Inhalte, Gewalt, sexueller Missbrauch oder sexuelle Ausbeutung von Kindern sowie rechtswidrige Inhalte, Waren und Zahlungen. Die Kinderschutzregeln gelten überall in Linky.",
-          "Du kannst Personen blockieren und Inserate ausblenden. Meldungen warnen deine Kontakte. Schick Beschwerden über Inhalte oder Dienste direkt an den Kontakt unten. Unabhängige Relays und Mints haben eigene Regeln. Linky kann nicht alle Kopien bei ihnen oder bei Empfängern löschen.",
+          "Du bist für deine Inhalte verantwortlich. Achte die Rechte und Privatsphäre anderer. Linky verbietet Betrug, Spam, Belästigung, Hassrede, Drohungen, Gewalt, sexuell explizite Inhalte, Missbrauch oder Ausbeutung von Kindern und rechtswidriges Verhalten.",
+          "Du kannst Personen blockieren und Angebote ausblenden. Meldungen warnen deine Kontakte. Sende Beschwerden direkt an Linky über den Kontakt unten. Deine gesetzlichen Rechte bleiben bestehen.",
         ],
       },
     ],
@@ -81,23 +81,23 @@ const copy = {
     title: "Podmienky používania",
     sections: [
       {
-        title: "Tvoje kľúče a údaje",
+        title: "Chráň svoje kľúče",
         paragraphs: [
-          "Linky spája kontakty, správy cez Nostr a decentralizovanú bitcoinovú peňaženku. Kľúče ovládaš ty. Chráň svoje zariadenia, obnovovací seed a prípadný samostatný kľúč identity. Pred vymazaním údajov si všetko zálohuj. Linky stratené kľúče nenahradí. Môžeš prísť o správy aj peniaze.",
+          "Kľúče k decentralizovanej peňaženke ovládaš ty. Zálohuj si obnovovací seed a prípadný samostatný kľúč identity. Linky ich nedokáže obnoviť. Pri strate môžeš prísť o správy aj peniaze.",
         ],
       },
       {
         title: "Pred platbou",
         paragraphs: [
-          "Vyberáš si, ktorým Cashu mintom dôveruješ. Každý mint drží bitcoiny, ktoré kryjú jeho elektronickú hotovosť, a môže zlyhať alebo odmietnuť výplatu. Linky tieto bitcoiny ani tvoju elektronickú hotovosť bežne nedrží. Služba lightningových adries Linky môže držať prichádzajúce prostriedky, kým si ich vyzdvihneš.",
-          "Over príjemcu, sumu, poplatky a nastavenia automatických platieb. Platby môžu byť nevratné. Prenosný token môže minúť každý, kto ho získa ako prvý. Za dohody s ostatnými zodpovedáš ty. Tvoje zákonné práva, ktorých sa nemožno vzdať, zostávajú zachované.",
+          "Vyberáš si, ktorým nezávislým Cashu mintom dôveruješ. Držia bitcoin, ktorý kryje tvoj ecash. Môžu zlyhať alebo odmietnuť výplatu. Linky bežne nedrží tvoje peniaze, ale služba Lightning adries môže dočasne držať prichádzajúci ecash.",
+          "Skontroluj príjemcu, sumu, poplatky a automatické platby. Platby môžu byť nevratné. Prenosný token môže minúť každý, kto ho má.",
         ],
       },
       {
-        title: "Obsah a správanie",
+        title: "Čo zdieľaš",
         paragraphs: [
-          "Zdieľaj len to, na čo máš právo. Rešpektuj súkromie ostatných. Zakázané sú podvody, spam, obťažovanie, nenávistné prejavy, vyhrážky, sexuálne explicitný obsah, násilie, sexuálne zneužívanie či vykorisťovanie detí a nezákonný obsah, tovar či platby. Pravidlá bezpečnosti detí platia v celej aplikácii.",
-          "Môžeš blokovať ľudí a skrývať inzeráty. Nahlásením varuješ svoje kontakty. Sťažnosti na obsah alebo služby pošli priamo na kontakt nižšie. Nezávislé relaye a minty majú vlastné pravidlá. Linky nemôže odstrániť všetky kópie, ktoré si uložia ony alebo príjemcovia.",
+          "Zodpovedáš za to, čo zdieľaš. Rešpektuj práva a súkromie ostatných. Linky zakazuje podvody, spam, obťažovanie, nenávistné prejavy, vyhrážky, násilie, sexuálne explicitný obsah, zneužívanie či vykorisťovanie detí a nezákonné konanie.",
+          "Môžeš blokovať ľudí a skrývať ponuky. Nahlásenie varuje tvoje kontakty. Sťažnosti posielaj tímu Linky na kontakt nižšie. Tvoje zákonné práva zostávajú zachované.",
         ],
       },
     ],

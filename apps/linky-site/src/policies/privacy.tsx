@@ -8,44 +8,64 @@ const copy = {
       {
         title: "On your device",
         paragraphs: [
-          "Linky stores keys, contacts, messages and wallet history on your device. Local diagnostics can contain readable messages. Your browser may offer to save your recovery seed in its password manager. The site remembers your preferences. Its login demo uses a five-minute cookie and verifies your public key.",
+          "Linky stores keys, contacts, messages and wallet history on your device. Local diagnostics can show message text. Your browser may offer to save your recovery seed.",
+          "The site remembers preferences. The login demo checks your public key and uses a five-minute cookie.",
         ],
       },
       {
-        title: "Messages and sync",
+        title: "Private messages",
         paragraphs: [
-          "Nostr relays store and forward messages encrypted for participants. Linky’s servers do not keep a readable chat history. Recipients can save copies. Evolu relays sync encrypted data between devices. Recommended relays include Linky’s nostr.linky.fit and evolu.linky.fit as well as independent services. You can add others. Servers can see IP addresses, timing and identifiers such as the recipient’s public key on Nostr.",
-          "Primal’s Blossom service hosts encrypted attachments, encrypted listing photos and public profile photos. Uploads can pass through Linky. When a message appears, a preview can automatically send its full link to Linky, which fetches the page and can cache the result. Even a private link can reveal sensitive details.",
+          "Nostr relays store and deliver encrypted messages. Evolu relays sync encrypted data. You can use Linky’s relays or independent ones. Relays see IP addresses and connection times. Nostr relays can see recipients’ public keys.",
+          "Linky’s servers don’t store readable chats. For link previews, the app may automatically send Linky the full URL, even from a private message. Linky may cache the preview.",
         ],
       },
       {
-        title: "What others see",
+        title: "Photos and public information",
         paragraphs: [
-          "Your public key, profile, Lightning address and relay lists can be public on Nostr. Linky displays public profiles on the web. For default avatars, DiceBear receives a public key or a random identifier. Listings can reach contacts of contacts. Trusted mints are shared with contacts by default. You can change sharing in Settings and Mints.",
-          "Reports are signed, encrypted warnings visible to current and future direct contacts except the person concerned. They identify you and the person or listing. They include no messages or files. Reporting does not notify Linky’s team. Feedback goes to the team.",
+          "Primal’s Blossom service hosts encrypted attachments and encrypted listing photos. Profile photos are public on the same service. Uploads may pass through Linky. DiceBear gets a public key or random ID for default avatars.",
+          "Your profile, public key, Lightning address and relay lists may be public on Nostr. Linky displays public profiles online.",
+        ],
+      },
+      {
+        title: "Your contacts",
+        paragraphs: [
+          "Listings can reach contacts of contacts. By default, contacts see your trusted mints. Adjust sharing in Settings and Mints.",
+          "Your current and future contacts can see who filed a report and which person or listing it concerns. The reported person doesn’t receive it. Reports are encrypted and include no messages or files. Use Feedback to reach Linky.",
         ],
       },
       {
         title: "Payments",
         paragraphs: [
-          "Independent Cashu mints issue and redeem ecash. Mints and Lightning services process amounts and invoices. Linky can forward Lightning requests. Its @linky.fit address service records public keys, names, mint choices and payment quotes. Its service for older app versions can hold spendable ecash until claimed. The app also checks npub.cash for payments.",
-          "Bank payment offers share transfer details with selected peers.",
+          "Independent Cashu mints issue and redeem ecash. Mints and Lightning services see amounts and invoices. The app checks npub.cash for payments. Lightning requests may pass through Linky.",
+          "The @linky.fit Lightning address service records names, public keys, mint choices and payment quotes. It can hold incoming ecash until claimed. Bank offers share transfer details with people you select.",
         ],
       },
       {
-        title: "Optional features",
+        title: "Notifications",
         paragraphs: [
-          "Linky stores public keys with push subscriptions or device tokens and reminder times. Browser providers, Expo, Apple or Google deliver notifications. Native push data can include your public key. Relays can see which keys receive notifications. Your device may show decrypted previews. Turn off notifications in Linky to unsubscribe. Registrations are removed on successful unsubscribe or when providers report them invalid.",
-          "The camera scans QR codes and takes photos. Sharing suggestions give your system contact details. Bluetooth can reveal your presence to nearby contacts. Calls use the microphone and can route through Linky. Manage permissions on your device.",
+          "Linky stores your public key, reminder times and push subscription or device token. Browser providers, Expo, Apple or Google deliver alerts. Mobile alerts may include your public key. Your device may display message text.",
+          "Turn off alerts in Linky to unsubscribe. Linky removes registrations when you successfully unsubscribe or the provider marks them invalid.",
+        ],
+      },
+      {
+        title: "Device permissions",
+        paragraphs: [
+          "Linky uses the camera for QR codes and photos. Calls use the microphone and may pass through Linky. For sharing suggestions, your device’s operating system gets contact details. Bluetooth can reveal your presence to nearby contacts. Manage permissions on your device.",
         ],
       },
       {
         title: "How to delete your data",
         paragraphs: [
-          "Back up your keys and secure your funds first. Settings → Log out clears local data. Unsynced changes can be lost. This does not erase relay history, hosted payment records or recipients’ copies. Restoring can bring synced data back. Providers may operate outside the EEA and apply their own retention rules.",
-          "Contact us below about data held by Linky, including support correspondence and hosting logs. You can request access, correction, erasure, restriction or portability, object to processing or withdraw consent where applicable. You can complain to your data protection authority, including the Czech ÚOOÚ. Never send keys or tokens.",
+          "Secure your funds and back up your keys first. Settings → Log out clears local data. Unsynced changes may be lost. Synced data can return when restored.",
+          "Relays, payment services and recipients may keep copies. Providers may operate outside the EEA and set their own retention periods.",
         ],
         id: "how-to-delete-your-data",
+      },
+      {
+        title: "Your rights",
+        paragraphs: [
+          "Contact us about your personal data. Where applicable, you can request access, correction, deletion, restriction or portability, object to processing or withdraw consent. You can complain to a data protection authority. Never send private keys or tokens.",
+        ],
       },
     ],
   },
@@ -55,91 +75,131 @@ const copy = {
       {
         title: "Na tvém zařízení",
         paragraphs: [
-          "Linky ukládá klíče, kontakty, zprávy a historii peněženky na tvém zařízení. Místní diagnostika může obsahovat čitelný text zpráv. Prohlížeč může nabídnout uložení obnovovacího seedu do správce hesel. Web si pamatuje tvá nastavení. Ukázka přihlášení používá pětiminutovou cookie a ověřuje tvůj veřejný klíč.",
+          "Linky ukládá klíče, kontakty, zprávy a historii peněženky na tvém zařízení. Místní diagnostika může zobrazit text zpráv. Prohlížeč může nabídnout uložení obnovovacího seedu.",
+          "Web si pamatuje tvá nastavení. Ukázka přihlášení ověřuje veřejný klíč a používá cookie na pět minut.",
         ],
       },
       {
-        title: "Zprávy a synchronizace",
+        title: "Soukromé zprávy",
         paragraphs: [
-          "Nostr relaye ukládají a předávají zprávy zašifrované pro účastníky. Servery Linky neuchovávají čitelnou historii konverzací. Příjemci si mohou uložit kopie. Evolu relaye synchronizují šifrovaná data mezi zařízeními. Mezi doporučené relaye patří nostr.linky.fit a evolu.linky.fit od Linky i nezávislé služby. Další můžeš přidat. Servery mohou vidět IP adresy, časy spojení a identifikátory, například veřejný klíč příjemce na Nostru.",
-          "Služba Blossom od Primalu ukládá šifrované přílohy, šifrované fotky inzerátů a veřejné profilové fotky. Nahrávání může probíhat přes Linky. Při zobrazení zprávy se kvůli náhledu může celý odkaz automaticky odeslat službě Linky, která stránku načte a výsledek si může dočasně uložit. I soukromý odkaz může prozradit citlivé údaje.",
+          "Nostr relaye ukládají a doručují šifrované zprávy. Evolu relaye synchronizují šifrovaná data. Některé relaye provozuje Linky, jiné jsou nezávislé. Vidí IP adresy a časy připojení. Nostr relaye mohou vidět veřejné klíče příjemců.",
+          "Servery Linky neukládají čitelný obsah konverzací. Kvůli náhledu se ale může celý odkaz ze soukromé zprávy automaticky odeslat službě Linky, která náhled načte a může ho dočasně uložit.",
         ],
       },
       {
-        title: "Co vidí ostatní",
+        title: "Fotky a veřejné údaje",
         paragraphs: [
-          "Veřejný klíč, profil, lightningová adresa a seznamy relayů mohou být na Nostru veřejné. Linky zobrazuje veřejné profily na webu. Pro vytvoření výchozího avataru dostane DiceBear veřejný klíč nebo náhodný identifikátor. Inzeráty se mohou dostat až ke kontaktům tvých kontaktů. Seznam důvěryhodných mintů ve výchozím nastavení sdílíš s kontakty. Sdílení upravíš v Nastavení a v sekci Minty.",
-          "Nahlášením pošleš podepsané šifrované varování. Tvé současné i budoucí přímé kontakty kromě dotčené osoby uvidí, koho nebo co jsi nahlásil a že jsi to byl ty. Zprávy ani soubory se nepřikládají. Tým Linky tím neupozorníš. Tomu napiš přes Zpětnou vazbu.",
+          "Služba Blossom od Primalu ukládá šifrované přílohy a šifrované fotky inzerátů i veřejné profilové fotky. Nahrávání může probíhat přes Linky. Pro výchozí avatar dostane DiceBear veřejný klíč nebo náhodný identifikátor.",
+          "Profil, veřejný klíč, lightningová adresa a seznamy relayů mohou být na Nostru veřejné. Linky zobrazuje veřejné profily na webu.",
+        ],
+      },
+      {
+        title: "Tvé kontakty",
+        paragraphs: [
+          "Inzeráty se mohou dostat až ke kontaktům tvých kontaktů. Ve výchozím nastavení kontakty vidí tvé důvěryhodné minty. Sdílení upravíš v Nastavení a v sekci Minty.",
+          "Ze šifrovaného nahlášení se tvé současné i budoucí kontakty dozvědí, kdo nahlásil koho nebo který inzerát. Nahlášená osoba ho nedostane. Zprávy ani soubory se nepřikládají. Týmu Linky napiš přes Zpětnou vazbu.",
         ],
       },
       {
         title: "Platby",
         paragraphs: [
-          "Nezávislé Cashu minty vydávají a proplácejí elektronickou hotovost. Minty a služby Lightning zpracovávají částky a faktury. Požadavky sítě Lightning mohou jít přes Linky. Služba adres @linky.fit eviduje veřejné klíče, jména, vybrané minty a platební požadavky. Kvůli podpoře starších verzí může držet elektronickou hotovost do vyzvednutí. Aplikace kontroluje příchozí platby také na npub.cash.",
-          "U nabídek bankovních plateb sdílíš údaje o převodu s vybranými lidmi.",
+          "Nezávislé Cashu minty vydávají a proplácejí elektronickou hotovost. Minty a služby Lightning vidí částky a faktury. Linky může předávat požadavky sítě Lightning a kontroluje příchozí platby na npub.cash.",
+          "Služba @linky.fit eviduje jména, veřejné klíče, vybrané minty a platební požadavky. Příchozí elektronickou hotovost může držet do vyzvednutí. U nabídek bankovních plateb sdílíš údaje o převodu s vybranými lidmi.",
         ],
       },
       {
-        title: "Volitelné funkce",
+        title: "Oznámení",
         paragraphs: [
-          "Linky ukládá veřejné klíče s odběry oznámení nebo tokeny zařízení a časy připomínek. Oznámení doručují poskytovatelé prohlížečů, Expo, Apple nebo Google. V mobilní aplikaci mohou obsahovat tvůj veřejný klíč. Relaye mohou vidět, které klíče odebírají oznámení. Zařízení může zobrazit dešifrované náhledy. Oznámení vypni v Linky. Registrace se smaže po úspěšném odhlášení odběru nebo když ji poskytovatel označí za neplatnou.",
-          "Fotoaparát slouží ke skenování QR kódů a focení. Návrhy při sdílení předávají systému údaje o kontaktech. Přes Bluetooth mohou kontakty zjistit, že jsi poblíž. Hovory využívají mikrofon a mohou procházet přes Linky. Oprávnění spravuješ v zařízení.",
+          "Linky ukládá veřejný klíč, časy připomínek a odběr oznámení nebo token zařízení. Oznámení doručují poskytovatelé prohlížečů, Expo, Apple nebo Google. Mobilní oznámení mohou obsahovat veřejný klíč. Zařízení může zobrazit text zprávy.",
+          "Oznámení vypneš v Linky. Registrace se smaže po úspěšném odhlášení odběru nebo když ji poskytovatel označí za neplatnou.",
+        ],
+      },
+      {
+        title: "Oprávnění zařízení",
+        paragraphs: [
+          "Fotoaparát slouží ke skenování QR kódů a focení. Hovory využívají mikrofon a mohou procházet přes Linky. Návrhy při sdílení předávají systému údaje o kontaktech. Přes Bluetooth mohou kontakty zjistit, že jsi poblíž. Oprávnění spravuješ v zařízení.",
         ],
       },
       {
         title: "Jak smazat svá data",
         paragraphs: [
-          "Nejdřív zálohuj klíče a zajisti své prostředky. Nastavení → Odhlásit se vymaže místní data. Nesynchronizované změny můžeš ztratit. Historie na relayích, záznamy plateb u služeb a kopie u příjemců zůstanou. Při obnovení se synchronizovaná data mohou vrátit. Poskytovatelé mohou působit mimo EHP a mít vlastní pravidla uchovávání.",
-          "Ohledně údajů u Linky včetně komunikace s podporou a provozních záznamů hostingu nám napiš na kontakt níže. Podle okolností můžeš žádat o přístup, opravu, výmaz, omezení zpracování či přenositelnost údajů, vznést námitku nebo odvolat souhlas. Stížnost můžeš podat u dozorového úřadu, například u českého ÚOOÚ. Nikdy neposílej klíče ani tokeny.",
+          "Nejdřív zajisti své peníze a zálohuj klíče. Nastavení → Odhlásit se vymaže místní data. Nesynchronizované změny můžeš ztratit. Při obnově se synchronizovaná data mohou vrátit.",
+          "Relaye, platební služby a příjemci si mohou ponechat kopie. Poskytovatelé mohou působit mimo EHP a určovat si vlastní dobu uchovávání údajů.",
         ],
         id: "how-to-delete-your-data",
+      },
+      {
+        title: "Tvá práva",
+        paragraphs: [
+          "Ohledně osobních údajů nám napiš. Podle okolností můžeš žádat o přístup, opravu, výmaz, omezení zpracování či přenositelnost údajů, vznést námitku nebo odvolat souhlas. Stížnost můžeš podat u dozorového úřadu. Nikdy neposílej soukromé klíče ani tokeny.",
+        ],
       },
     ],
   },
   de: {
-    title: "Datenschutzerklärung",
+    title: "Datenschutz\u00aderklärung",
     sections: [
       {
         title: "Auf deinem Gerät",
         paragraphs: [
-          "Linky speichert Schlüssel, Kontakte, Nachrichten und Wallet-Verlauf auf deinem Gerät. Lokale Diagnosedaten können lesbare Nachrichten enthalten. Dein Browser kann anbieten, den Wiederherstellungs-Seed im Passwortmanager zu speichern. Die Website merkt sich deine Einstellungen. Die Anmeldedemo nutzt ein fünf Minuten gültiges Cookie und prüft deinen öffentlichen Schlüssel.",
+          "Linky speichert Schlüssel, Kontakte, Nachrichten und den Zahlungsverlauf auf deinem Gerät. Lokale Diagnoseprotokolle können Nachrichtentexte enthalten. Dein Browser kann anbieten, deinen Wiederherstellungsseed zu speichern.",
+          "Die Website merkt sich deine Einstellungen. Die Anmeldedemo prüft deinen öffentlichen Schlüssel und nutzt ein Cookie für fünf Minuten.",
         ],
       },
       {
-        title: "Nachrichten und Abgleich",
+        title: "Private Nachrichten",
         paragraphs: [
-          "Nostr-Relays speichern und übermitteln Nachrichten, die für die Beteiligten verschlüsselt sind. Linkys Server speichern keinen lesbaren Gesprächsverlauf. Empfänger können Kopien behalten. Evolu-Relays gleichen verschlüsselte Daten zwischen Geräten ab. Zu den empfohlenen Relays gehören nostr.linky.fit und evolu.linky.fit von Linky sowie unabhängige Dienste. Du kannst weitere hinzufügen. Server können IP-Adressen, Zeitpunkte und Kennungen wie den öffentlichen Schlüssel des Empfängers auf Nostr sehen.",
-          "Primals Blossom-Dienst speichert verschlüsselte Anhänge, verschlüsselte Inseratsbilder und öffentliche Profilbilder. Uploads können über Linky laufen. Für eine Vorschau kann beim Anzeigen einer Nachricht der vollständige Link automatisch an Linky gehen. Linky ruft die Seite ab und kann das Ergebnis zwischenspeichern. Auch ein privater Link kann sensible Daten verraten.",
+          "Nostr-Relays speichern und übermitteln verschlüsselte Nachrichten. Evolu-Relays gleichen verschlüsselte Daten ab. Einige Relays betreibt Linky, andere sind unabhängig. Sie sehen IP-Adressen und Verbindungszeiten. Nostr-Relays können öffentliche Schlüssel der Empfänger sehen.",
+          "Linkys Server speichern keine lesbaren Chats. Für eine Vorschau kann die App die vollständige URL aus einer privaten Nachricht automatisch an Linky senden. Linky kann die Vorschau abrufen und zwischenspeichern.",
         ],
       },
       {
-        title: "Was andere sehen",
+        title: "Fotos und öffentliche Daten",
         paragraphs: [
-          "Dein öffentlicher Schlüssel, dein Profil, deine Lightning-Adresse und deine Relay-Listen können auf Nostr öffentlich sein. Linky zeigt öffentliche Profile im Web. Für Standardavatare erhält DiceBear einen öffentlichen Schlüssel oder eine zufällige Kennung. Inserate können Kontakte deiner Kontakte erreichen. Deine Kontakte sehen standardmäßig, welchen Mints du vertraust. Das Teilen kannst du in den Einstellungen und unter Mints ändern.",
-          "Meldungen sind signierte, verschlüsselte Warnungen. Deine jetzigen und künftigen direkten Kontakte außer der betroffenen Person sehen, wen oder was du gemeldet hast und dass die Meldung von dir stammt. Nachrichten und Dateien werden nicht mitgeschickt. Das Linky-Team erreichst du über Feedback. Die Meldefunktion benachrichtigt es nicht.",
+          "Primals Blossom-Dienst speichert verschlüsselte Anhänge und verschlüsselte Angebotsfotos sowie öffentliche Profilbilder. Uploads können über Linky laufen. Für Standardbilder erhält DiceBear einen öffentlichen Schlüssel oder eine zufällige Kennung.",
+          "Profil, öffentlicher Schlüssel, Lightning-Adresse und Relay-Listen können auf Nostr öffentlich sein. Linky zeigt öffentliche Profile im Web.",
+        ],
+      },
+      {
+        title: "Deine Kontakte",
+        paragraphs: [
+          "Angebote können auch Kontakte deiner Kontakte erreichen. Deine Kontakte sehen standardmäßig, welchen Mints du vertraust. Die Freigabe änderst du unter Einstellungen und Mints.",
+          "Verschlüsselte Meldungen zeigen deinen heutigen und künftigen Kontakten, wer wen oder welches Angebot gemeldet hat. Die gemeldete Person erhält keine Meldung. Nachrichten und Dateien werden nicht mitgeschickt. Linky erreichst du über Feedback.",
         ],
       },
       {
         title: "Zahlungen",
         paragraphs: [
-          "Unabhängige Cashu-Mints geben digitales Bargeld aus und lösen es ein. Mints und Lightning-Dienste verarbeiten Beträge und Rechnungen. Linky kann Lightning-Anfragen weiterleiten. Der Adressdienst für @linky.fit speichert öffentliche Schlüssel, Namen, die gewählte Mint und Zahlungsanfragen. Der Dienst für ältere App-Versionen kann digitales Bargeld bis zum Abruf verwahren. Die App fragt auch npub.cash nach Zahlungen ab.",
-          "Bei Angeboten für Banküberweisungen sehen ausgewählte Personen die Überweisungsdaten.",
+          "Unabhängige Cashu-Mints geben Ecash aus und lösen es ein. Mints und Lightning-Dienste sehen Beträge und Rechnungen. Linky kann Lightning-Anfragen weiterleiten und prüft Zahlungseingänge bei npub.cash.",
+          "Der Dienst @linky.fit speichert Namen, öffentliche Schlüssel, gewählte Mints und Zahlungsanfragen. Er kann eingehendes Ecash bis zur Abholung halten. Bei Angeboten für Banküberweisungen teilst du Überweisungsdaten mit ausgewählten Personen.",
         ],
       },
       {
-        title: "Optionale Funktionen",
+        title: "Benachrichtigungen",
         paragraphs: [
-          "Linky speichert öffentliche Schlüssel mit Push-Abos oder Gerätetokens und Erinnerungszeiten. Browseranbieter, Expo, Apple oder Google stellen Benachrichtigungen zu. Auf dem Handy können diese deinen öffentlichen Schlüssel enthalten. Relays können erkennen, welche Schlüssel Benachrichtigungen erhalten. Dein Gerät kann entschlüsselte Vorschauen anzeigen. Schalte Benachrichtigungen in Linky aus. Nach erfolgreicher Abmeldung oder einer Ungültigkeitsmeldung des Anbieters wird die Registrierung gelöscht.",
-          "Die Kamera dient zum Scannen von QR-Codes und für Fotos. Das System erhält Kontaktdaten für Vorschläge beim Teilen. Über Bluetooth können Kontakte in der Nähe deine Anwesenheit erkennen. Anrufe nutzen das Mikrofon und können über Linky laufen. Berechtigungen verwaltest du auf deinem Gerät.",
+          "Linky speichert deinen öffentlichen Schlüssel, Erinnerungszeiten und dein Push-Abo oder Gerätetoken. Browseranbieter, Expo, Apple oder Google stellen Benachrichtigungen zu. Auf Mobilgeräten können sie deinen öffentlichen Schlüssel enthalten. Dein Gerät kann Nachrichtentexte anzeigen.",
+          "Schalte Benachrichtigungen in Linky aus. Die Registrierung wird bei erfolgreicher Abmeldung gelöscht oder wenn der Anbieter sie für ungültig erklärt.",
+        ],
+      },
+      {
+        title: "Geräteberechtigungen",
+        paragraphs: [
+          "Die Kamera scannt QR-Codes und macht Fotos. Anrufe nutzen das Mikrofon und können über Linky laufen. Für Vorschläge beim Teilen erhält dein System Kontaktdaten. Über Bluetooth können Kontakte in der Nähe deine Anwesenheit erkennen. Berechtigungen verwaltest du auf deinem Gerät.",
         ],
       },
       {
         title: "So löschst du deine Daten",
         paragraphs: [
-          "Sichere zuerst Schlüssel und Guthaben. Einstellungen → Abmelden löscht lokale Daten. Nicht synchronisierte Änderungen können verloren gehen. Relay-Verläufe, Zahlungsdaten bei Diensten und Kopien bei Empfängern bleiben davon unberührt. Synchronisierte Daten können bei einer Wiederherstellung zurückkehren. Anbieter können außerhalb des EWR tätig sein und eigene Speicherfristen haben.",
-          "Schreib uns über den Kontakt unten zu Daten bei Linky, etwa Supportanfragen und Hosting-Protokollen. Je nach Fall kannst du Auskunft, Berichtigung, Löschung, Einschränkung oder Datenübertragbarkeit verlangen, widersprechen oder eine Einwilligung widerrufen. Du kannst dich bei einer Datenschutzaufsicht beschweren, etwa beim tschechischen ÚOOÚ. Schicke keine Schlüssel oder Tokens.",
+          "Sichere zuerst dein Guthaben und deine Schlüssel. Einstellungen → Abmelden löscht lokale Daten. Nicht synchronisierte Änderungen können verloren gehen. Synchronisierte Daten können bei einer Wiederherstellung zurückkehren.",
+          "Relays, Zahlungsdienste und Empfänger können Kopien behalten. Anbieter können außerhalb des EWR tätig sein und eigene Speicherfristen festlegen.",
         ],
         id: "how-to-delete-your-data",
+      },
+      {
+        title: "Deine Rechte",
+        paragraphs: [
+          "Schreib uns zu deinen personenbezogenen Daten. Je nach Fall kannst du Auskunft, Berichtigung, Löschung, Einschränkung oder Datenübertragbarkeit verlangen, der Verarbeitung widersprechen oder deine Einwilligung widerrufen. Du kannst dich bei einer Datenschutzaufsichtsbehörde beschweren. Sende niemals private Schlüssel oder Token.",
+        ],
       },
     ],
   },
@@ -149,44 +209,64 @@ const copy = {
       {
         title: "Na tvojom zariadení",
         paragraphs: [
-          "Linky ukladá kľúče, kontakty, správy a históriu peňaženky na tvojom zariadení. Miestna diagnostika môže obsahovať čitateľné správy. Prehliadač môže ponúknuť uloženie obnovovacieho seedu do správcu hesiel. Web si pamätá tvoje nastavenia. Ukážka prihlásenia používa päťminútovú cookie a overuje tvoj verejný kľúč.",
+          "Linky ukladá kľúče, kontakty, správy a históriu peňaženky na tvojom zariadení. Miestna diagnostika môže zobraziť text správ. Prehliadač môže ponúknuť uloženie obnovovacieho seedu.",
+          "Web si pamätá tvoje nastavenia. Ukážka prihlásenia overuje verejný kľúč a používa cookie na päť minút.",
         ],
       },
       {
-        title: "Správy a synchronizácia",
+        title: "Súkromné správy",
         paragraphs: [
-          "Nostr relaye ukladajú a odovzdávajú správy zašifrované pre účastníkov. Servery Linky neuchovávajú čitateľnú históriu konverzácií. Príjemcovia si môžu uložiť kópie. Evolu relaye synchronizujú šifrované údaje medzi zariadeniami. Medzi odporúčané relaye patria nostr.linky.fit a evolu.linky.fit od Linky aj nezávislé služby. Ďalšie môžeš pridať. Servery môžu vidieť IP adresy, časy spojení a identifikátory, napríklad verejný kľúč príjemcu na Nostre.",
-          "Služba Blossom od Primalu ukladá šifrované prílohy, šifrované fotky inzerátov a verejné profilové fotky. Nahrávanie môže prebiehať cez Linky. Pri zobrazení správy sa kvôli náhľadu môže celý odkaz automaticky odoslať službe Linky, ktorá stránku načíta a výsledok môže dočasne uložiť. Aj súkromný odkaz môže prezradiť citlivé údaje.",
+          "Nostr relaye ukladajú a doručujú šifrované správy. Evolu relaye synchronizujú šifrované údaje. Niektoré relaye prevádzkuje Linky, iné sú nezávislé. Vidia IP adresy a časy pripojenia. Nostr relaye môžu vidieť verejné kľúče príjemcov.",
+          "Servery Linky neukladajú čitateľný obsah rozhovorov. Kvôli náhľadu sa však môže celý odkaz zo súkromnej správy automaticky odoslať službe Linky, ktorá náhľad načíta a môže ho dočasne uložiť.",
         ],
       },
       {
-        title: "Čo vidia ostatní",
+        title: "Fotky a verejné údaje",
         paragraphs: [
-          "Verejný kľúč, profil, lightningová adresa a zoznamy relayov môžu byť na Nostre verejné. Linky zobrazuje verejné profily na webe. Na vytvorenie predvoleného avatara dostane DiceBear verejný kľúč alebo náhodný identifikátor. Inzeráty sa môžu dostať ku kontaktom tvojich kontaktov. Zoznam dôveryhodných mintov predvolene zdieľaš s kontaktmi. Zdieľanie upravíš v Nastaveniach a v sekcii Minty.",
-          "Nahlásením odošleš podpísané šifrované varovanie. Tvoje súčasné aj budúce priame kontakty okrem dotknutej osoby uvidia, koho alebo čo si nahlásil a že si to bol ty. Správy ani súbory sa neprikladajú. Tím Linky tým neupozorníš. Tomu napíš cez Spätnú väzbu.",
+          "Služba Blossom od Primalu ukladá šifrované prílohy a šifrované fotky inzerátov aj verejné profilové fotky. Nahrávanie môže prebiehať cez Linky. Pre predvolený avatar dostane DiceBear verejný kľúč alebo náhodný identifikátor.",
+          "Profil, verejný kľúč, lightningová adresa a zoznamy relayov môžu byť na Nostre verejné. Linky zobrazuje verejné profily na webe.",
+        ],
+      },
+      {
+        title: "Tvoje kontakty",
+        paragraphs: [
+          "Inzeráty sa môžu dostať až ku kontaktom tvojich kontaktov. Tvoje kontakty predvolene vidia minty, ktorým dôveruješ. Zdieľanie upravíš v Nastaveniach a v časti Minty.",
+          "Zo šifrovaného nahlásenia sa tvoje súčasné aj budúce kontakty dozvedia, kto nahlásil koho alebo ktorý inzerát. Nahlásená osoba ho nedostane. Správy ani súbory sa neprikladajú. Tímu Linky napíš cez Spätnú väzbu.",
         ],
       },
       {
         title: "Platby",
         paragraphs: [
-          "Nezávislé Cashu minty vydávajú a vyplácajú elektronickú hotovosť. Minty a služby Lightning spracúvajú sumy a faktúry. Požiadavky siete Lightning môžu ísť cez Linky. Služba adries @linky.fit eviduje verejné kľúče, mená, vybrané minty a platobné požiadavky. Pre podporu starších verzií môže držať elektronickú hotovosť do vyzdvihnutia. Aplikácia kontroluje prichádzajúce platby aj na npub.cash.",
-          "Pri ponukách bankových platieb zdieľaš údaje o prevode s vybranými ľuďmi.",
+          "Nezávislé Cashu minty vydávajú a vyplácajú elektronickú hotovosť. Minty a služby Lightning vidia sumy a faktúry. Linky môže preposielať požiadavky siete Lightning a kontroluje prichádzajúce platby na npub.cash.",
+          "Služba @linky.fit eviduje mená, verejné kľúče, vybrané minty a platobné požiadavky. Prichádzajúcu elektronickú hotovosť môže držať do vyzdvihnutia. Pri ponukách bankových platieb zdieľaš údaje o prevode s vybranými ľuďmi.",
         ],
       },
       {
-        title: "Voliteľné funkcie",
+        title: "Oznámenia",
         paragraphs: [
-          "Linky ukladá verejné kľúče s odbermi oznámení alebo tokenmi zariadení a časy pripomienok. Oznámenia doručujú poskytovatelia prehliadačov, Expo, Apple alebo Google. V mobilnej aplikácii môžu obsahovať tvoj verejný kľúč. Relaye môžu vidieť, ktoré kľúče odoberajú oznámenia. Zariadenie môže zobraziť dešifrované náhľady. Oznámenia vypni v Linky. Registrácia sa vymaže po úspešnom odhlásení odberu alebo keď ju poskytovateľ označí za neplatnú.",
-          "Fotoaparát slúži na skenovanie QR kódov a fotenie. Návrhy pri zdieľaní odovzdávajú systému údaje o kontaktoch. Cez Bluetooth môžu kontakty zistiť, že si nablízku. Hovory využívajú mikrofón a môžu prechádzať cez Linky. Oprávnenia spravuješ v zariadení.",
+          "Linky ukladá verejný kľúč, časy pripomienok a odber oznámení alebo token zariadenia. Oznámenia doručujú poskytovatelia prehliadačov, Expo, Apple alebo Google. Mobilné oznámenia môžu obsahovať verejný kľúč. Zariadenie môže zobraziť text správy.",
+          "Oznámenia vypneš v Linky. Registrácia sa vymaže po úspešnom odhlásení odberu alebo keď ju poskytovateľ označí za neplatnú.",
+        ],
+      },
+      {
+        title: "Povolenia zariadenia",
+        paragraphs: [
+          "Fotoaparát slúži na skenovanie QR kódov a fotenie. Hovory využívajú mikrofón a môžu prechádzať cez Linky. Návrhy pri zdieľaní odovzdávajú systému údaje o kontaktoch. Cez Bluetooth môžu kontakty zistiť, že si nablízku. Povolenia spravuješ v zariadení.",
         ],
       },
       {
         title: "Ako zmazať svoje dáta",
         paragraphs: [
-          "Najprv zálohuj kľúče a zaisti svoje prostriedky. Nastavenia → Odhlásiť sa vymaže miestne údaje. Nesynchronizované zmeny môžeš stratiť. História na relayoch, záznamy platieb u služieb a kópie u príjemcov zostanú. Pri obnove sa synchronizované údaje môžu vrátiť. Poskytovatelia môžu pôsobiť mimo EHP a mať vlastné pravidlá uchovávania.",
-          "O údajoch v Linky vrátane komunikácie s podporou a prevádzkových záznamov hostingu nám napíš na kontakt nižšie. Podľa okolností môžeš žiadať o prístup, opravu, vymazanie, obmedzenie spracovania či prenosnosť údajov, namietať alebo odvolať súhlas. Sťažnosť môžeš podať dozornému orgánu, napríklad českému ÚOOÚ. Nikdy neposielaj kľúče ani tokeny.",
+          "Najprv zaisti svoje peniaze a zálohuj kľúče. Nastavenia → Odhlásiť sa vymaže miestne údaje. Nesynchronizované zmeny môžeš stratiť. Pri obnove sa synchronizované údaje môžu vrátiť.",
+          "Relaye, platobné služby a príjemcovia si môžu ponechať kópie. Poskytovatelia môžu pôsobiť mimo EHP a určovať si vlastnú dobu uchovávania údajov.",
         ],
         id: "how-to-delete-your-data",
+      },
+      {
+        title: "Tvoje práva",
+        paragraphs: [
+          "Ohľadom osobných údajov nám napíš. Podľa okolností môžeš žiadať o prístup, opravu, výmaz, obmedzenie spracúvania či prenosnosť údajov, namietať proti spracúvaniu alebo odvolať súhlas. Sťažnosť môžeš podať dozornému orgánu. Nikdy neposielaj súkromné kľúče ani tokeny.",
+        ],
       },
     ],
   },
