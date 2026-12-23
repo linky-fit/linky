@@ -12,7 +12,12 @@ import {
   createTransferFixture,
 } from "../../testing/cashuInventory";
 import { emptyReadModel } from "../linkshu/readModel";
-import { collectReceipts } from "./untrustedReceipts";
+import type { ReviewToken } from "./mintTrust";
+import {
+  collectReceipts,
+  currentPayments,
+  groupByMint,
+} from "./untrustedReceipts";
 
 const original = createStoredProofFixture();
 const transfer = Schema.decodeUnknownSync(TokenTransfer)(
@@ -91,4 +96,45 @@ it("keeps change from completed swaps in mint settings without another review or
     sourceOperationId: transfer.id,
   });
   expect(review([original, replacement], [paying]).count).toBe(0);
+});
+
+const payment = (id: string, mint: string, amount: number): ReviewToken => ({
+  id: null,
+  mint,
+  amount,
+  unit: "sat",
+  proofIds: [createStoredProofFixture({ id }).id],
+  contactId: null,
+});
+const large = payment("large", "https://new.example", 62);
+const small = payment("small", "https://new.example", 1);
+const elsewhere = payment("elsewhere", "https://other.example", 5);
+
+it("reviews all payments of a mint together and keeps mints apart", () => {
+  expect(groupByMint([large, elsewhere, small])).toEqual([
+    { mint: "https://new.example", payments: [large, small] },
+    { mint: "https://other.example", payments: [elsewhere] },
+  ]);
+});
+
+it("follows a mint's waiting payments until every reviewed one is dismissed", () => {
+  const review = { mint: large.mint, payments: [large, small] };
+  const later = payment("later", large.mint, 8);
+  const current = (waiting: ReviewToken[], dismissed: ReviewToken[] = []) =>
+    currentPayments(review, { waiting, dismissed });
+  expect(current([large, small, later, elsewhere])).toEqual([
+    large,
+    small,
+    later,
+  ]);
+  expect(current([small, elsewhere], [large])).toEqual([small]);
+  // Proofs leave the waiting list while a swap spends them.
+  expect(current([elsewhere])).toEqual([large, small]);
+  expect(current([], [large, small])).toBeNull();
+});
+
+it("keeps a single payment's review to that payment", () => {
+  expect(
+    currentPayments(small, { waiting: [large, small], dismissed: [] }),
+  ).toEqual([small]);
 });

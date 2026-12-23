@@ -24,7 +24,11 @@ import {
 } from "../linkshu/readModel";
 import { allowTestMintsAtom } from "../session/settings";
 import { transactionRecordsAtom } from "./history";
-import { trustedMintsAtom, type ReviewToken } from "./mintTrust";
+import {
+  trustedMintsAtom,
+  type MintReview,
+  type ReviewToken,
+} from "./mintTrust";
 
 const decode = Schema.decodeUnknownOption(
   Schema.fromJsonString(
@@ -226,6 +230,57 @@ export const collectReceipts = (
     });
   }
   return { ...result, count: receipts.length + otherFunds.length };
+};
+
+export const groupByMint = (payments: readonly ReviewToken[]): MintReview[] => {
+  const groups = new Map<string, ReviewToken[]>();
+  for (const payment of payments) {
+    const group = groups.get(payment.mint) ?? [];
+    group.push(payment);
+    groups.set(payment.mint, group);
+  }
+  return Array.from(groups, ([mint, group]) => ({ mint, payments: group }));
+};
+
+export const amountsByUnit = (payments: readonly ReviewToken[]) => {
+  const amounts = new Map<string, number>();
+  for (const { unit, amount } of payments)
+    amounts.set(unit, (amounts.get(unit) ?? 0) + amount);
+  return amounts;
+};
+
+const isPayment = (a: ReviewToken, b: ReviewToken) =>
+  b.id
+    ? a.id === b.id
+    : b.proofIds.length > 0 &&
+      b.proofIds.every((id) => a.proofIds.includes(id));
+
+/** What an open review shows now: a mint's review follows all its waiting payments, null once every payment it opened with is dismissed. */
+export const currentPayments = (
+  review: ReviewToken | MintReview,
+  { waiting, dismissed }: Record<"waiting" | "dismissed", ReviewToken[]>,
+): readonly ReviewToken[] | null => {
+  const opened = "payments" in review ? review.payments : [review];
+  if (
+    opened.every((payment) =>
+      dismissed.some((item) => isPayment(item, payment)),
+    )
+  )
+    return null;
+  if ("payments" in review) {
+    const current = waiting.filter(({ mint }) => mint === review.mint);
+    return current.length ? current : opened;
+  }
+  const current = waiting.find(
+    (item) =>
+      isPayment(item, review) &&
+      (review.id || item.proofIds.length === review.proofIds.length),
+  );
+  return [
+    current
+      ? { ...current, contactId: current.contactId ?? review.contactId }
+      : review,
+  ];
 };
 
 export const untrustedReceiptsAtom = Atom.readable((get) =>
