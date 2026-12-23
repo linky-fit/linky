@@ -150,8 +150,8 @@ const sendReceipt = new SendReceipt({
   unit: CurrencyUnit.make("sat"),
   amount: Amount.make(600),
   lockTo: null,
-  changeAmount: NonNegativeAmount.make(400),
-  feePaid: NonNegativeAmount.make(0),
+  changeAmount: NonNegativeAmount.make(399),
+  feePaid: NonNegativeAmount.make(1),
 });
 
 const mintInfo = (overrides: Partial<MintInfo> = {}) =>
@@ -695,6 +695,7 @@ describe("payContact", () => {
     );
     expect(harness.logPaymentEvent).toHaveBeenCalledWith(
       expect.objectContaining({
+        fee: 1,
         note: "lunch",
         phase: "publish",
       }),
@@ -1029,7 +1030,7 @@ describe("payment requests", () => {
         `send:${TARGET}:600`,
       ]);
       expect(logPaymentEvent).toHaveBeenCalledWith(
-        expect.objectContaining({ fee: 6, status: "ok" }),
+        expect.objectContaining({ fee: 7, status: "ok" }),
       );
     });
 

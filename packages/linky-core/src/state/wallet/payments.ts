@@ -999,7 +999,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         },
         direction: "out",
         error: null,
-        fee: null,
+        fee: receipt.feePaid,
         method: "cashu_chat",
         mint: receipt.mint,
         note,
