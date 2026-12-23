@@ -23,6 +23,7 @@ import React from "react";
 import { ContactId } from "../../lib/evoluIds";
 import { loadCachedProfile, saveCachedProfile } from "../../lib/profileCache";
 import {
+  getContactFormGroups,
   getContactGroups,
   serializeContactGroups,
 } from "../../utils/contactGroups";
@@ -242,6 +243,7 @@ export const useContactEditorWatchers = ({
           name: contactNewPrefill.suggestedName ?? "",
           npub: contactNewPrefill.npub ?? "",
           lnAddress: contactNewPrefill.lnAddress,
+          groupInput: "",
           groups: [],
         });
         setContactNewPrefill(null);
@@ -286,6 +288,7 @@ export const useContactEditorWatchers = ({
       name: resolvedProfile.localName,
       npub: selectedContact.npub ?? "",
       lnAddress: resolvedProfile.localLnAddress,
+      groupInput: "",
       groups: getContactGroups(selectedContact),
     });
   }, [
@@ -411,7 +414,7 @@ export const useContactEditor = ({
     const name = form.name.trim();
     const rawNpub = form.npub.trim();
     const lnAddressInput = form.lnAddress.trim();
-    const groups = form.groups;
+    const groups = getContactFormGroups(form);
     const group = groups[0] ?? "";
     const groupNamesJson = serializeContactGroups(groups);
 
@@ -425,7 +428,7 @@ export const useContactEditor = ({
     let npub = rawNpub ? (normalizeNpubIdentifier(rawNpub) ?? rawNpub) : "";
     let lnAddress = lnAddressInput;
 
-    if (rawNpub) {
+    if (rawNpub && rawNpub !== contactEditInitial?.npub.trim()) {
       const nip05Result = await resolveNip05Input(rawNpub, {
         proxyOrigin: config.lnurlProxyOrigin,
       });
@@ -456,6 +459,10 @@ export const useContactEditor = ({
             nip05Result.identifier.identifier,
           ),
         );
+        setIsSavingContact(false);
+        return;
+      } else if (editingId && !decodeNpub(npub)) {
+        setStatus(t("contactIdentifierInvalid"));
         setIsSavingContact(false);
         return;
       }
@@ -645,10 +652,7 @@ export const useContactEditor = ({
     contactsRepository,
     currentNpub,
     editingId,
-    form.groups,
-    form.lnAddress,
-    form.name,
-    form.npub,
+    form,
     isSavingContact,
     kv,
     navigate,
@@ -910,7 +914,7 @@ export const useContactEditor = ({
     const name = form.name.trim();
     const npub = form.npub.trim();
     const lnAddress = form.lnAddress.trim();
-    const groups = serializeContactGroups(form.groups);
+    const groups = serializeContactGroups(getContactFormGroups(form));
 
     const hasRequired = Boolean(name || npub || lnAddress);
     if (!hasRequired) return false;
@@ -922,15 +926,7 @@ export const useContactEditor = ({
       groups !== serializeContactGroups(initial.groups);
 
     return dirty;
-  }, [
-    contactEditInitial,
-    editingId,
-    form.groups,
-    form.lnAddress,
-    form.name,
-    form.npub,
-    screen,
-  ]);
+  }, [contactEditInitial, editingId, form, screen]);
 
   return {
     addNewContactFromIdentifier,

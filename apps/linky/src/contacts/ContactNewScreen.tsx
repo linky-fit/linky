@@ -97,6 +97,7 @@ export function ContactNewScreen() {
   const createManualFromSearch = () => {
     const prefill = getContactQueryPrefill(search.searchQuery);
     setForm({
+      groupInput: "",
       groups: [],
       lnAddress: prefill.lnAddress,
       name: prefill.name,
