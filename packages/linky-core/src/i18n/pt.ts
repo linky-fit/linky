@@ -187,6 +187,7 @@ export const pt = {
     "Qualquer aparelho seu com o Linky em execução envia o pagamento, também em segundo plano. Se nenhum o enviar até um minuto após o vencimento, você recebe um lembrete para abrir o Linky; com o aplicativo aberto, vê o pagamento sair.",
   recurringRepeatAction: "Repetir regularmente",
   feedback: "Feedback",
+  privacyPolicy: "Política de Privacidade",
   settingsAbout: "Sobre o Linky",
   supportLinky: "Apoiar o Linky",
   supportLinkyTitle: "Apoiar o desenvolvimento",

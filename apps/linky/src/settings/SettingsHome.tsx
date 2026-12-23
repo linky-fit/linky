@@ -1,6 +1,6 @@
 import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
 import { newMintPaymentCountAtom } from "@linky-fit/linky-core/state/wallet/untrustedReceipts";
-import { Platform } from "react-native";
+import { Linking, Platform } from "react-native";
 import { shareSuggestionsAtom } from "../sharing/preferences";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { useTiltSetting } from "@linky-fit/linky-core/react/settings/useTiltSetting";
@@ -260,6 +260,21 @@ function SettingsHomeBody({
           title={t("feedback")}
           testID="settings-feedback"
           onPress={openFeedback}
+        />
+        <ListRow
+          icon="FileText"
+          title={t("privacyPolicy")}
+          wrapTitle
+          onPress={() => {
+            reportAppLog({
+              tag: "settings.privacyPolicy",
+              summary: "Requested the privacy policy",
+              payload: {},
+            });
+            void Linking.openURL("https://linky.fit/privacy.html").catch(
+              () => {},
+            );
+          }}
         />
         {isFeatureEnabled("supportLinky") && (
           <ListRow

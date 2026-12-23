@@ -181,6 +181,7 @@ export const en = {
     "Any of your devices running Linky sends the payment, also in the background. If none has sent it a minute after it is due, you get a reminder to open Linky; with the app open you see the payment go out.",
   recurringRepeatAction: "Repeat regularly",
   feedback: "Feedback",
+  privacyPolicy: "Privacy Policy",
   settingsAbout: "About Linky",
   supportLinky: "Support Linky",
   supportLinkyTitle: "Support development",

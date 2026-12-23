@@ -35,6 +35,8 @@ const copy = {
     blogLabel: "Blog",
     followUsLabel: "Sledujte nás",
     privacyLabel: "Ochrana soukromí",
+    termsLabel: "Podmínky použití",
+    childSafetyLabel: "Bezpečnost dětí",
     downloadLabel: "Stáhnout aplikaci",
     appearanceLabel: "Vzhled",
     appearanceAuto: "Automaticky",
@@ -47,6 +49,8 @@ const copy = {
     blogLabel: "Blog",
     followUsLabel: "Follow us",
     privacyLabel: "Privacy Policy",
+    termsLabel: "Terms of Service",
+    childSafetyLabel: "Child Safety",
     downloadLabel: "Download the app",
     appearanceLabel: "Appearance",
     appearanceAuto: "Automatic",
@@ -59,6 +63,8 @@ const copy = {
     blogLabel: "Blog",
     followUsLabel: "Folge uns",
     privacyLabel: "Datenschutz",
+    termsLabel: "Nutzungsbedingungen",
+    childSafetyLabel: "Kinderschutz",
     downloadLabel: "App herunterladen",
     appearanceLabel: "Darstellung",
     appearanceAuto: "Automatisch",
@@ -71,6 +77,8 @@ const copy = {
     blogLabel: "Blog",
     followUsLabel: "Sledujte nás",
     privacyLabel: "Ochrana súkromia",
+    termsLabel: "Podmienky používania",
+    childSafetyLabel: "Bezpečnosť detí",
     downloadLabel: "Stiahnuť aplikáciu",
     appearanceLabel: "Vzhľad",
     appearanceAuto: "Automaticky",
@@ -213,6 +221,10 @@ export function SiteLayout({
           <FooterLink href="/follow-us/">{activeCopy.followUsLabel}</FooterLink>
           <FooterLink href="/privacy.html">
             {activeCopy.privacyLabel}
+          </FooterLink>
+          <FooterLink href="/terms/">{activeCopy.termsLabel}</FooterLink>
+          <FooterLink href="/child-safety/">
+            {activeCopy.childSafetyLabel}
           </FooterLink>
         </Row>
       </Stack>
