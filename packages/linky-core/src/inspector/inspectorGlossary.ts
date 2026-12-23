@@ -225,14 +225,20 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The app's inbox handler failed on an event, so the event stays unconfirmed and holds the inbox cursor until the inbox reopens; the next session fetches it again. The wrap link ties it to the event's InboxRouted row.",
   InboxRouted:
     "The inbox decrypted an incoming gift wrap and routed it to an app-level fact (e.g. ReactionAdded) — or dropped it (WrapDropped) when the rumor could not be used, for example an unsupported kind.",
+  AttachmentLoadFailed:
+    "A chat photo, PDF or listing photo could not be downloaded or decrypted. `attempt` counts this view's tries: above 1, the user pressed Try again or the device came back online.",
   ChatImageShared:
     "User exported a decrypted chat image through the system share sheet; the rumor link ties it to the message it came from.",
   ChatImageSaved:
     "User saved a decrypted chat image as a file download; the rumor link ties it to the message it came from.",
+  ChatImageSaveFailed:
+    "A decrypted chat image could not be saved for a reason other than the user cancelling; the app told the user.",
   ChatFileShared:
     "User exported a decrypted chat PDF through the system share sheet; the rumor link ties it to the message it came from.",
   ChatFileSaved:
     "User saved a decrypted chat PDF as a file download; the rumor link ties it to the message it came from.",
+  ChatFileSaveFailed:
+    "A decrypted chat PDF could not be saved for a reason other than the user cancelling; the app told the user.",
   ChatFileShareFailed:
     "System share of a chat PDF failed for a reason other than the user cancelling; the app fell back to a file download when triggered from the message menu.",
   AppDataExported:

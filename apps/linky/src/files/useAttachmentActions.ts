@@ -2,6 +2,7 @@ import {
   isPrivatePdfPayload,
   type PrivateImageMessagePayload,
 } from "@linky-fit/linky-core/lib/privateImageMessage";
+import { usePushToast } from "@linky-fit/linky-core/react/shell";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { canShareFiles, isCancelledShareError } from "../platform/fileExport";
 import { saveAttachment, shareAttachment } from "./attachmentExport";
@@ -16,6 +17,7 @@ export const useAttachmentActions = (
   rumorId: string | null,
 ) => {
   const { t } = useTranslation();
+  const pushToast = usePushToast();
   const decrypted = useDecryptedUri(payload);
   if (decrypted === null || !("uri" in decrypted)) return null;
   const pdf = isPrivatePdfPayload(payload);
@@ -26,13 +28,17 @@ export const useAttachmentActions = (
     rumorId,
     title: pdf ? t("chatPdfMessage") : t("chatImageMessage"),
   };
+  const save = () =>
+    void saveAttachment(exported).catch(() =>
+      pushToast(t("chatAttachmentSaveFailed")),
+    );
   return {
     canShare: canShareFiles(),
     saveLabel: pdf ? t("chatPdfSave") : t("chatImageSave"),
-    onSave: () => void saveAttachment(exported),
+    onSave: save,
     onShare: () =>
       void shareAttachment(exported).catch((error: unknown) => {
-        if (!isCancelledShareError(error)) void saveAttachment(exported);
+        if (!isCancelledShareError(error)) save();
       }),
   };
 };

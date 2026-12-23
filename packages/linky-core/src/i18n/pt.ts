@@ -816,6 +816,7 @@ export const pt = {
   chatAttachmentRemove: "Remover anexo",
   chatAttachments: "Anexos",
   chatAttachmentUnsupported: "Só é possível enviar imagens e arquivos PDF.",
+  chatAttachmentSaveFailed: "Não foi possível salvar o arquivo.",
   chatImageDecrypting: "Descriptografando imagem…",
   chatImageLoadFailed: "Não foi possível carregar a imagem.",
   chatImageMessage: "Imagem",

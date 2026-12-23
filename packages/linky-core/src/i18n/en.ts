@@ -794,6 +794,7 @@ export const en = {
   chatAttachmentRemove: "Remove attachment",
   chatAttachments: "Attachments",
   chatAttachmentUnsupported: "Only images and PDF files can be sent.",
+  chatAttachmentSaveFailed: "Could not save the file.",
   chatImageDecrypting: "Decrypting image…",
   chatImageLoadFailed: "Could not load image.",
   chatImageMessage: "Image",
