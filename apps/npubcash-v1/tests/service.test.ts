@@ -307,6 +307,69 @@ describe("info", () => {
   });
 });
 
+describe("username fee recovery", () => {
+  test("checks one old fee per tick and retires unpaid invoices even without quote expiry", async () => {
+    const invoice =
+      "lnbc2500u1pvjluezsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygspp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdq5xysxxatsyp3k7enxv4jsxqzpu9qrsgquk0rl77nj30yxdy8j9vdx85fkpmdla2087ne0xh8nhedh8w27kyke0lp53ut353s06fv3qfegext0eh0ymjpf39tuven09sam30g4vgpfna3rh";
+    const checks: string[] = [];
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch(request) {
+        const quote = new URL(request.url).pathname.split("/").at(-1) ?? "";
+        checks.push(quote);
+        return Response.json({
+          quote,
+          request: invoice,
+          amount: 5000,
+          unit: "sat",
+          state: "UNPAID",
+        });
+      },
+    });
+    const url = server.url.origin;
+    try {
+      await db.sql`
+        INSERT INTO v1_claims (mint_url, quote_id, pubkey, amount, status, created_at)
+        VALUES (${url}, 'first', ${config.operatorPubkey}, 5000, 'unpaid', NOW() - interval '3 days'),
+               (${url}, 'second', ${config.operatorPubkey}, 5000, 'unpaid', NOW() - interval '2 days'),
+               (${url}, 'fresh', ${config.operatorPubkey}, 5000, 'unpaid', NOW())`;
+      await tick();
+      expect(checks).toEqual(["first"]);
+      await tick();
+      await db.migrate();
+      await tick();
+      expect(checks).toEqual(["first", "second"]);
+    } finally {
+      await db.sql`DELETE FROM v1_claims WHERE mint_url = ${url}`;
+      await server.stop();
+    }
+  });
+
+  test("defers interrupted checks and keeps future invoices scheduled", async () => {
+    const key = { mint_url: mintUrl, quote_id: "retry" };
+    await db.sql`
+      INSERT INTO v1_claims (mint_url, quote_id, pubkey, amount, status, created_at)
+      VALUES (${mintUrl}, ${key.quote_id}, ${config.operatorPubkey}, 5000, 'unpaid', NOW() - interval '2 days')`;
+    expect((await db.takeDueFee())?.quote_id).toBe(key.quote_id);
+    expect(await db.takeDueFee()).toBeUndefined();
+    await db.scheduleFeeCheck(key, new Date(Date.now() + 86_400_000));
+    const [row] =
+      await db.sql`SELECT next_fee_check_at > NOW() + interval '23 hours' AS deferred
+      FROM v1_claims WHERE quote_id = ${key.quote_id}`;
+    expect(row?.deferred).toBe(true);
+  });
+
+  test("recovers a paid fee even when the buyer never confirms", async () => {
+    const { quote } = await paidQuote(5000);
+    await db.sql`
+      INSERT INTO v1_claims (mint_url, quote_id, pubkey, amount, status, created_at)
+      VALUES (${mintUrl}, ${quote}, ${config.operatorPubkey}, 5000, 'unpaid', NOW() - interval '2 days')`;
+    await tick();
+    expect((await claimOf(quote))?.status).toBe("ready");
+  });
+});
+
 describe("username purchase", () => {
   const offer = async (userKey: Uint8Array, username: string) => {
     const response = await call(userKey, "PUT", "/api/v1/info/username", {

@@ -10,7 +10,9 @@ Every `NPUBCASH_V1_WORKER_INTERVAL_MS` (5 s) it:
 
 1. resumes every `minting` claim: restores its outputs with NUT-09, and mints again only while the mint reports the quote `PAID`;
 2. takes up to 20 of v3's `PAID`, unlocked `sat` quotes with no claim, soonest expiry first, inserts a `minting` claim and mints it on the quote's own mint;
-3. mints `unpaid` username fee claims whose quote the mint now reports `PAID`, and drops those whose unpaid quote expired.
+3. checks at most one outstanding username fee older than a day, oldest due first. The buyer's confirmation checks immediately, even when background checks have stopped.
+
+The worker reserves each fee for an hour before contacting the mint, so a failed request or restart cannot cause an immediate retry. A paid fee is minted. For an unpaid fee, it reads the quote expiry or falls back to the BOLT11 invoice expiry. A future expiry schedules one more check an hour after expiry. Otherwise the worker clears `next_fee_check_at` and keeps the claim available for confirmation.
 
 Each output's secret and blinding factor come from `NPUBCASH_V1_SEED` with separate HMAC domains over `mint_url`, `quote_id` and the output index, with no keyset id, so a keyset rotation cannot strand them. A crash between the mint call and the database write therefore loses nothing: the next tick restores the same outputs. The proofs and v3's `ISSUED` state are written in one transaction.
 

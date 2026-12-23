@@ -11,6 +11,7 @@ import type {
   SerializedBlindedSignature,
 } from "@cashu/cashu-ts";
 import type { ClaimRow, Database, PaidQuote, StoredProof } from "./db";
+import { readInvoice } from "./invoice";
 import { deriveOutputs } from "./outputs";
 
 const QUOTE_EXPIRED_CODE = 20007;
@@ -69,8 +70,17 @@ export class Minter {
       if (await this.db.moveClaim(row, "unpaid", "minting")) {
         await this.finishMinting({ ...row, status: "minting" });
       }
-    } else if (quote.expiry !== null && quote.expiry * 1000 < Date.now()) {
-      await this.db.deleteUnpaidClaim(row);
+    } else if (quote.state === MintQuoteState.UNPAID) {
+      const expiresAt =
+        quote.expiry == null
+          ? readInvoice(quote.request)?.expiresAtMs
+          : quote.expiry * 1000;
+      await this.db.scheduleFeeCheck(
+        row,
+        expiresAt && expiresAt > Date.now()
+          ? new Date(expiresAt + 60 * 60 * 1000)
+          : null,
+      );
     }
   }
 

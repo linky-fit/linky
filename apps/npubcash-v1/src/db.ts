@@ -71,6 +71,8 @@ export class Database {
         PRIMARY KEY (mint_url, quote_id)
       )`;
     await installRetirementGuards(this.sql);
+    await this.sql`
+      ALTER TABLE v1_claims ADD COLUMN IF NOT EXISTS next_fee_check_at TIMESTAMPTZ DEFAULT NOW()`;
   }
 
   close(): Promise<void> {
@@ -145,10 +147,26 @@ export class Database {
     return row.output_amounts;
   }
 
-  async deleteUnpaidClaim(key: ClaimKey): Promise<void> {
+  /** Reserve before contacting the mint so a failure or restart defers the retry. */
+  async takeDueFee(): Promise<ClaimRow | undefined> {
+    const [row] = decodeClaimRows(
+      await this.sql`
+      UPDATE v1_claims SET next_fee_check_at = NOW() + interval '1 hour'
+      WHERE (mint_url, quote_id) = (
+        SELECT mint_url, quote_id FROM v1_claims
+        WHERE status = 'unpaid' AND created_at <= NOW() - interval '1 day'
+          AND next_fee_check_at <= NOW()
+        ORDER BY next_fee_check_at, created_at LIMIT 1 FOR UPDATE SKIP LOCKED
+      ) RETURNING *`,
+    );
+    return row;
+  }
+
+  async scheduleFeeCheck(key: ClaimKey, next: Date | null): Promise<void> {
     await this.sql`
-      DELETE FROM v1_claims
-      WHERE mint_url = ${key.mint_url} AND quote_id = ${key.quote_id} AND status = 'unpaid'`;
+      UPDATE v1_claims SET next_fee_check_at = ${next}
+      WHERE mint_url = ${key.mint_url} AND quote_id = ${key.quote_id} AND status = 'unpaid'
+        AND created_at <= NOW() - interval '1 day'`;
   }
 
   /**

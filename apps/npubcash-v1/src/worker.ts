@@ -28,7 +28,8 @@ export async function runWorkerTick(db: Database, minter: Minter) {
     }
   }
 
-  for (const row of await db.claimsWithStatus("unpaid")) await advance(row);
+  const fee = await db.takeDueFee();
+  if (fee) await advance(fee);
 }
 
 export function startWorker(
