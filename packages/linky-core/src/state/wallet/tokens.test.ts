@@ -1,6 +1,8 @@
 import { createIdFromString } from "@linky-fit/linksync";
 import {
   Amount,
+  AmountConsumedByFee,
+  InsufficientFunds,
   CurrencyUnit,
   IssuedClaimReport,
   MintUrl,
@@ -329,5 +331,40 @@ describe("sendIssuedToken", () => {
       { _tag: "Failed" },
     );
     expect(linkstr.enqueueOutbox).not.toHaveBeenCalled();
+  });
+});
+
+describe("issueToken", () => {
+  const other = MintUrl.make("https://other.example");
+
+  it.each([
+    new InsufficientFunds({
+      mint: other,
+      required: Amount.make(21),
+      available: NonNegativeAmount.make(21),
+    }),
+    new AmountConsumedByFee({
+      mint: other,
+      amount: Amount.make(21),
+      fee: Amount.make(21),
+    }),
+  ])("issues from the next mint after $_tag at the first", async (failure) => {
+    const { commands, linkshu } = setup({
+      balances: { [MINT_URL]: 100, [other]: 21 },
+      linkshu: {
+        sendCashuToken: vi.fn<TokensDeps["linkshu"]["sendCashuToken"]>(
+          async ({ mint }) =>
+            mint === other ? Result.fail(failure) : Result.succeed(sendReceipt),
+        ),
+      },
+    });
+
+    // The default mint is spent from last, so the other one is tried first.
+    expect(
+      await commands.issueToken({ amountSat: 21, memo: null }),
+    ).toMatchObject({ _tag: "Issued" });
+    expect(
+      vi.mocked(linkshu.sendCashuToken).mock.calls.map(([{ mint }]) => mint),
+    ).toEqual([other, MINT_URL]);
   });
 });
