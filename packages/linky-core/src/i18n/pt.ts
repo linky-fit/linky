@@ -116,7 +116,7 @@ export const pt = {
   recurringInsufficientFundsHint: "saldo baixo",
   recurringSentBody: "{amount} {unit} enviados a {name}.",
   recurringFailedBody:
-    "O envio de {amount} {unit} a {name} falhou. Vamos tentar de novo.",
+    "O Linky não conseguiu confirmar o envio de {amount} {unit} a {name}. Ele pode tentar de novo, então não pague separadamente por enquanto.",
   recurringWaitingForFundsBody:
     "Fundos insuficientes em {mint} para enviar {amount} {unit} a {name}. Recarregue {mint} antes do próximo vencimento, senão este pagamento será pulado.",
   recurringSkippedNoFundsBody:
@@ -132,7 +132,7 @@ export const pt = {
   recurringRecipientUnavailable:
     "O pagamento recorrente não pode ser enviado: o contato não tem npub nem endereço Lightning.",
   recurringRunFailedToast:
-    "O pagamento recorrente falhou. Vamos tentar de novo.",
+    "O Linky não conseguiu confirmar um pagamento recorrente. Ele pode tentar de novo, então não pague separadamente por enquanto.",
   recurringNeedsAttention:
     "Parte dos fundos reservados em {mint} para um pagamento recorrente foi gasta em outro lugar. Exclua o pagamento recorrente para devolver o restante ao seu saldo.",
   recurringNeedsAttentionCashu:
@@ -149,6 +149,8 @@ export const pt = {
   recurringChooseContact: "Para quem pagar",
   recurringNoPayableContacts: "Nenhum contato com npub ou endereço Lightning.",
   recurringChangeRecipient: "Trocar destinatário",
+  recurringAmountFixed: "Valor fixo: {amount}",
+  recurringAmountWasFixed: "Valor fixo anterior: {amount}",
   recurringFrequencyLabel: "Com que frequência",
   recurringPresetDaily: "Diário",
   recurringPresetWeekly: "Semanal",
@@ -213,6 +215,8 @@ export const pt = {
   dedupeContactsNone: "Nenhum duplicado encontrado.",
   dedupeContactsResult:
     "{groups} grupos mesclados, {removed} contatos removidos, {moved} mensagens movidas.",
+  dedupeContactsGroupsTooLong:
+    "Alguns duplicados não foram mesclados porque seus grupos são longos demais para salvar juntos. Remova alguns grupos deles e tente de novo.",
   dedupeContactsFailed: "A remoção de duplicados falhou.",
   exportDone: "Exportação concluída.",
   exportFailed: "A exportação falhou.",
@@ -228,14 +232,16 @@ export const pt = {
   notifications: "Notificações",
   notificationsRegistering: "Registrando...",
   notificationsUnsupported: "Notificações não são suportadas",
-  notificationsNoPushDistributor:
-    "Este telefone não tem os Serviços do Google Play. Instale um app UnifiedPush, como o ntfy, para receber notificações.",
+  notificationsUnavailable:
+    "As notificações push não estão disponíveis neste telefone. Elas precisam dos Serviços do Google Play.",
   notificationsNotLoggedIn: "Você não está conectado",
   notificationsRegistered: "Registradas",
   notificationsDisabled: "Notificações desativadas",
   notificationsDisableError: "Não foi possível desativar as notificações",
-  notificationsDenied: "Negadas",
-  notificationsError: "Erro",
+  notificationsDenied:
+    "O Linky não tem permissão para enviar notificações. Permita nas configurações do navegador ou do telefone.",
+  notificationsEnableError:
+    "Não foi possível ativar as notificações. Verifique a conexão e tente novamente.",
   notificationReceivedMoney: "Alguém enviou um pagamento para você",
   notificationReceivedBankPaymentReimbursement:
     "Seus sats pelo pagamento bancário chegaram",
@@ -323,6 +329,10 @@ export const pt = {
     "Este aparelho não está sincronizado. Sair apaga alterações e fundos que ainda não chegaram a um servidor. Você só consegue entrar de novo com suas chaves salvas. Você salvou suas chaves?",
   logoutConfirmBackedUp: "Tenho um backup, sair",
   logoutConfirmBackUpFirst: "Salvar as chaves primeiro",
+  logoutStorageRefused:
+    "O armazenamento deste navegador recusou a saída. Você continua conectado.",
+  logoutNotStarted:
+    "A saída não começou e você continua conectado. Tente de novo.",
   logoutPendingAddressClaim:
     "Um endereço linky.fit pago ({address}) ainda está sendo obtido para {identity}. Sair agora faz você perdê-lo. Tente de novo primeiro ou saia mesmo assim.",
 
@@ -394,7 +404,7 @@ export const pt = {
     "Obrigado pelo seu apoio. Seus amigos no Linky encontram você por este nome, e você pode receber bitcoin nele de qualquer carteira Lightning.",
   claimOwnLightningAddressCongratsAction: "Concluído",
   claimOwnLightningAddressInvoiceInvalid:
-    "Fatura de pagamento inválida ou expirada",
+    "Esta oferta de preço não vale mais, e nada foi pago. Digite o nome de novo para receber outra.",
   claimOwnLightningAddressPurchase: "Comprar",
   claimOwnLightningAddressPurchaseFor: "Comprar por {amount}",
   claimOwnLightningAddressUnavailable:
@@ -403,7 +413,10 @@ export const pt = {
   claimOwnLightningAddressAlreadySet:
     "Esta conta já tem um endereço lightning personalizado.",
   claimOwnLightningAddressCheckFailed:
-    "Não foi possível verificar a disponibilidade.",
+    "O Linky não conseguiu verificar este endereço, e nada foi pago. Confira sua conexão e digite o nome de novo.",
+  claimOwnLightningAddressRefused: "O serviço de endereços recusou o pedido.",
+  claimOwnLightningAddressNotSaved:
+    "O Linky não conseguiu salvar a compra neste aparelho, então nenhum novo pagamento foi feito. Libere espaço e tente de novo.",
   claimOwnLightningAddressUnpaid: "O pagamento ainda não foi liquidado.",
   claimOwnLightningAddressProfilePending:
     "O endereço é seu. Seu perfil vai mostrá-lo assim que puder ser salvo.",
@@ -422,6 +435,8 @@ export const pt = {
   cashuReclaimDone: "{amount} sat retomados de {proofs} provas.",
   cashuReclaimIncomplete:
     "{amount} sat retomados de {proofs} provas. Alguns tokens ou mints não puderam ser recuperados; tente de novo mais tarde.",
+  cashuKeysetsSkipped:
+    "Alguns keysets do mint não puderam ser usados; se houver dinheiro neles, ele não foi recuperado.",
   cashuRestorePreparing: "Carregando keysets do mint…",
   cashuRestoreScanProgress:
     "{completed} de {total} keysets verificados em {mints} mints.",
@@ -437,7 +452,6 @@ export const pt = {
     "Convertendo {amount} {unit} para o mint principal em segundo plano.",
   cashuMeltToMainMintDone:
     "{amount} {unit} convertidos para o mint principal {mint}.",
-  cashuMeltToMainMintFailed: "A conversão para o mint principal falhou",
   cashuPaymentMeltTitle: "Mover fundos para este pagamento?",
   cashuPaymentMeltBody:
     "Nenhum mint sozinho cobre este pagamento. Mover todos os tokens de {fromMint} para o mint principal {toMint}? Você pode confirmar o pagamento original de novo depois da conversão.",
@@ -448,6 +462,8 @@ export const pt = {
   defaultIdentityArmedHint:
     "Isto volta para a identidade derivada da sua seed de recuperação. Toque mais uma vez para confirmar.",
   nostrPasteInvalid: "Chave Nostr inválida (esperado nsec…).",
+  nostrIdentitySwitchFailed:
+    "Não foi possível trocar a identidade. Tente de novo.",
   nostrKeySwitchProfilePublishFailed:
     "Não foi possível publicar seu perfil com a nova chave. As chaves não foram trocadas — tente de novo.",
   identityProfileChoiceTitle: "Qual perfil esta identidade deve usar?",
@@ -704,8 +720,8 @@ export const pt = {
     "Move o saldo inteiro; as taxas saem dele e a reserva Lightning não usada volta como troco.",
   mintMoveExceedsBalance: "O valor mais as taxas excede o saldo deste mint.",
   mintMoveNoTarget: "Não há outro mint para onde mover os fundos.",
-  mintMoveUnavailable: "A carteira ainda não está pronta.",
-  mintMoveEstimateFailed: "A estimativa de taxas falhou",
+  mintMoveEstimateFailed:
+    "O Linky não conseguiu calcular as taxas. Tente de novo em instantes.",
   mintMoveProcessing: "Movendo fundos…",
   mintMoveDone: "{amount} movidos para {mint}, taxa Lightning {fee}.",
   mintMovePending:
@@ -714,7 +730,8 @@ export const pt = {
     "Os saldos ou as taxas mudaram desde a sua confirmação. Nada foi movido; confira a movimentação e confirme de novo.",
   mintMoveNoLongerNeeded:
     "Um único mint já cobre este pagamento; confirme o pagamento de novo.",
-  mintMoveFailed: "A movimentação de fundos falhou",
+  mintMoveFailed:
+    "A transferência para o outro mint não terminou. Confira os saldos dos seus mints antes de tentar de novo.",
   allowTestMints: "Permitir mints de teste",
   mintTestMintNotAllowed:
     "Mints de teste estão desativados nas configurações avançadas.",
@@ -755,7 +772,8 @@ export const pt = {
   groupMissingRelays:
     "Nenhum relay de mensagens privadas encontrado para {names}. Tente novamente.",
   groupPartial: "Entrega não confirmada para {names}. Tente enviar novamente.",
-  groupStorage: "Não foi possível salvar a mensagem neste dispositivo.",
+  groupStorage:
+    "Enviado, mas não foi possível salvar neste aparelho. Não é preciso enviar de novo.",
   scanAnimatedQrNeedsCamera:
     "Esta é uma parte de um QR code animado. Escaneie com a câmera e fique parado por um momento.",
   scanDiagnosticsReads: "códigos lidos: {reads}",
@@ -773,7 +791,7 @@ export const pt = {
   chatDoesNotAcceptMessages: "Este perfil não aceita mensagens.",
   chatMissingContactNpub: "npub do contato ausente.",
   chatUnknownContactWarning:
-    "Este contato ainda não foi salvo. Você pode adicioná-lo, bloqueá-lo ou limpar este chat.",
+    "Este contato ainda não foi salvo. Você pode adicioná-lo ou bloqueá-lo.",
   safetyTitle: "Privacidade e segurança",
   reportAuthor: "Bloquear ou denunciar autor",
   revealAttachment: "Mostrar anexo",
@@ -783,6 +801,7 @@ export const pt = {
   reportListing: "Denunciar anúncio",
   withdrawReport: "Retirar denúncia",
   reportSaved: "Denúncia guardada",
+  reportUpdateFailed: "Não foi possível atualizar a denúncia. Tente de novo.",
   reportWithdrawn: "Denúncia retirada",
   chatReportedBy: "Denúncia de {name}",
   showReporters: "Mostrar quem denunciou esta pessoa",
@@ -808,6 +827,28 @@ export const pt = {
   chatUnknownContactBlocked: "Contato bloqueado.",
   chatUnknownContactAddFailed: "Ainda não é possível adicionar este contato.",
   chatQueued: "Na fila para entrega.",
+  chatSendFailed:
+    "Mensagem não enviada. Tente de novo. Se continuar falhando, verifique se há espaço livre no aparelho.",
+  chatSendLeftPending:
+    "Mensagem não enviada, embora uma cópia aqui ainda apareça como pendente. Tente de novo e depois apague essa cópia.",
+  chatDeleteNoRecipient:
+    "Mensagem não apagada. Adicione o npub deste contato e tente de novo.",
+  chatEditFailed:
+    "Edição não enviada. Seu texto continua no campo de mensagem. Tente de novo.",
+  chatEditNotSaved:
+    "Sua edição está na fila de envio, mas não foi possível salvá-la neste aparelho, que ainda pode mostrar o texto antigo. Não é preciso enviar de novo.",
+  chatDeleteFailed: "Mensagem não apagada. Tente de novo.",
+  chatDeleteNotSaved:
+    "O pedido para apagar a mensagem para a outra pessoa está na fila de envio, mas não foi possível apagá-la neste aparelho. Tente de novo.",
+  chatReactionFailed: "Não foi possível mudar sua reação. Tente de novo.",
+  chatReactionLeftShown:
+    "Sua reação não foi enviada, embora ainda apareça aqui. Toque nela para removê-la e depois adicione-a de novo.",
+  chatReactionNotRemoved:
+    "O pedido para remover sua reação para a outra pessoa está na fila de envio, mas não foi possível removê-la deste aparelho. Tente de novo.",
+  chatAttachmentUploadFailed:
+    "Arquivo não enviado porque o upload falhou. Verifique sua conexão e tente de novo.",
+  chatAttachmentUnreadable:
+    "Arquivo não enviado porque o Linky não consegue abri-lo. Escolha-o de novo ou tente outro.",
   chatPendingShort: "pendente",
   chatSeenShort: "visto",
   chatScrollToLatest: "Ir para a mensagem mais recente",
@@ -824,6 +865,7 @@ export const pt = {
   chatAttachmentRemove: "Remover anexo",
   chatAttachments: "Anexos",
   chatAttachmentUnsupported: "Só é possível enviar imagens e arquivos PDF.",
+  chatAttachmentSaveFailed: "Não foi possível salvar o arquivo.",
   chatImageDecrypting: "Descriptografando imagem…",
   chatImageLoadFailed: "Não foi possível carregar a imagem.",
   chatImageMessage: "Imagem",
@@ -899,7 +941,6 @@ export const pt = {
   appearanceLight: "Claro",
   appearanceDark: "Escuro",
 
-  list: "Lista",
   contactsTitle: "Contatos",
   contactsSelectHint: "Escolha um contato para conversar ou pagar",
   collaborationSelectHint: "Escolha como negociar com amigos",
@@ -1081,6 +1122,10 @@ export const pt = {
   continue: "Continuar",
   done: "Concluído",
 
+  screenLoadFailedTitle: "Esta tela não carregou",
+  screenLoadFailedBody: "Verifique sua conexão e tente de novo.",
+  screenOutdatedBody:
+    "O Linky foi atualizado nesse meio-tempo. Recarregue o aplicativo para abrir esta tela.",
   pageNotFoundTitle: "Esta página não existe",
   pageNotFoundBody:
     "O link pode estar digitado errado ou vir de uma versão mais antiga do Linky.",
@@ -1120,6 +1165,14 @@ export const pt = {
   nip05NotFound: "O nome NIP-05 {identifier} não foi encontrado.",
   nip05ResolveFailed: "Não foi possível verificar o nome NIP-05 {identifier}.",
   verifiedNip05: "Nome NIP-05 verificado",
+  contactFieldTooLong:
+    "{field}: o texto é longo demais. Reduza para no máximo {max} caracteres.",
+  contactGroupsTooLong:
+    "Os grupos deste contato são longos demais para salvar juntos. Remova um grupo ou encurte o nome dele.",
+  contactSaveFailed: "Não foi possível salvar o contato. Tente de novo.",
+  contactDeleteFailed: "Não foi possível excluir o contato. Tente de novo.",
+  contactBlockFailed: "Não foi possível bloquear o contato. Tente de novo.",
+  contactRestoreFailed: "Não foi possível restaurar o contato. Tente de novo.",
   contactDeleted: "Contato excluído.",
   contactRestored: "Contato restaurado.",
 
@@ -1147,12 +1200,13 @@ export const pt = {
   topupEnableLightning: "Escolha um mint padrão para receber via Lightning",
   topupNoAmount: "Qualquer valor",
   topupNoAmountTitle: "Receber qualquer valor",
-  topupNoAmountMissingAddress:
-    "Defina primeiro seu endereço lightning no perfil.",
+  topupNoAmountNeedsMint:
+    "Você ainda não tem um mint padrão. É nele que chegam os pagamentos ao seu endereço lightning. Escolha um para receber seu endereço.",
   topupSetAmount: "Definir valor",
   topupInvoiceTitle: "Fatura de recarga",
   topupFetchingInvoice: "Buscando fatura…",
-  topupInvoiceFailed: "Falha ao buscar a fatura",
+  topupInvoiceFailed:
+    "O Linky não conseguiu obter uma fatura para esta recarga. Tente de novo ou escolha outro mint.",
   topupQrModeCashu: "Cashu",
   topupQrModeUniversal: "Universal",
   topupQrModeLightning: "Lightning",
@@ -1338,14 +1392,15 @@ export const pt = {
   cashuBalance: "Saldo disponível",
   cashuAccepting: "Aceitando token…",
   cashuAccepted: "Token aceito.",
-  cashuAcceptFailed: "Falha ao aceitar o token",
+  cashuAcceptFailed:
+    "O Linky não conseguiu receber este token. Guarde-o e tente de novo mais tarde.",
   cashuCheckingOtherDevices: "Verificando seus outros aparelhos…",
   cashuAlreadySpent:
     "Este token já foi resgatado. Se um dos seus aparelhos o recebeu, ele aparecerá aqui após a sincronização.",
   npubCashClaimUnsaved:
     "Este aparelho não conseguiu salvar um pagamento ao seu endereço lightning. Copie o token para não perdê-lo.",
   cashuReceiveDeferred:
-    "O mint está inacessível. O token foi salvo e será recebido quando o mint voltar.",
+    "O token ainda não foi recebido. Ele está salvo e o Linky vai tentar de novo.",
   mintPendingAmount: "{amount} pendente",
   mintPendingTitle: "Aguardando o mint",
   cashuDeferredCopyToken: "Copiar token",
@@ -1449,6 +1504,10 @@ export const pt = {
   copyProfileLink: "Copiar link do perfil",
   copyNpub: "Copiar npub",
   sharedProfileGreeting: "Oi 👋",
+  profileLinkWaitsForContacts:
+    "Seus contatos ainda estão sincronizando. O link do perfil abre quando terminarem. Se demorar, verifique sua conexão e os servidores Evolu.",
+  listingsWaitForContacts:
+    "Seus contatos e os anúncios deles ainda estão sincronizando. Os outros verão suas mudanças em Produtos e serviços quando terminarem. Se demorar, verifique sua conexão e os servidores Evolu.",
   nfcWriteUnsupported: "Gravação NFC não está disponível neste aparelho.",
   nfcWriteDisabled: "O NFC está desligado neste aparelho.",
   nfcWriteBusy: "Outra gravação NFC já está em andamento.",
@@ -1461,6 +1520,7 @@ export const pt = {
   nfcWriteReadyProfileBody:
     "O link do seu perfil em linky.fit será gravado na etiqueta.",
   nfcWriteReadyTokenBody: "O token será gravado como cashu://cashu...",
+  nfcWriteReplacesAll: "Tudo o que já está na etiqueta será substituído.",
   nfcWriteTokenSuccess: "Token gravado em NFC.",
   nfcWriteProfileSuccess: "Link do perfil gravado em NFC.",
 
@@ -1496,16 +1556,21 @@ export const pt = {
   paySend: "Pagar",
   paymentRequestConfirmTitle: "Confirmar pagamento",
   paymentRequestConfirmRecipient: "Destinatário: {recipient}",
-  paymentRequestConfirmMint: "Mint: {mint}",
   paymentRequestInsecureTransport:
     "O pedido de pagamento usa um transporte inseguro (http). Rejeitado.",
   paymentRequestInsecureTransportWarning:
     "Aviso: este pedido envia os tokens por uma conexão insegura (http).",
-  paymentRequestAddMint:
-    "Pagar através de {mint}? Ela será adicionada às suas mints.",
+  paymentRequestPricingFailed:
+    "Nada foi pago: a rede falhou antes de o Linky calcular o custo.",
+  paymentRequestPriceAgain: "Tentar de novo",
+  paymentRequestMintMoveTitle: "Pagar através de {mint}?",
+  paymentRequestMintMove:
+    "O destinatário aceita esta mint. O Linky primeiro move o dinheiro de {source} para lá.",
+  paymentRequestMintMoveAddsMint:
+    "O destinatário aceita esta mint. O Linky primeiro move o dinheiro de {source} para lá e a adiciona às suas mints.",
   paymentRequestFees: "Mais até {fee} em taxas",
   paymentRequestMaxTotal:
-    "No máximo {total} no total; taxas não usadas voltam para você",
+    "No máximo {total}, incluindo até {fee} em taxas. Taxas não usadas voltam para você.",
   paymentRequestOtherRecipient:
     "Este pagamento vai para {recipient}, não para a pessoa desta conversa.",
   paymentRequestEnterAmount: "Digite o valor",
@@ -1571,8 +1636,13 @@ export const pt = {
     "Use o botão Entrar com Linky em {site}. Qualquer página pode mostrar um código de login como este, então o Linky não o aprova para {site}.",
   lnurlWithdrawPreparing: "Preparando saque…",
   lnurlWithdrawPending: "O saque está aguardando liquidação na carteira.",
-  lnurlWithdrawFailed: "O saque LNURLw falhou",
+  lnurlWithdrawFailed:
+    "O Linky não conseguiu confirmar o saque. Confira seu saldo em instantes. Se nada chegar, tente de novo ou peça um novo código de saque.",
   lnurlWithdrawVariableAmount: "O Linky vai receber o valor máximo disponível.",
+  lnurlLookupTimeout:
+    "O servidor não respondeu a tempo. Tente de novo em instantes.",
+  lnurlLookupFailed:
+    "O Linky não conseguiu carregar este código ou endereço. Confira sua conexão e tente de novo, ou peça um novo.",
   lnurlPayLoading: "Carregando dados do pagamento…",
   lnurlPayLoadFailed: "Não foi possível carregar os dados do pagamento",
   lnurlPayAmountTooLow: "O valor está abaixo do mínimo de {min} sat.",
@@ -1582,10 +1652,53 @@ export const pt = {
   payMissingLn: "Endereço lightning ausente.",
   payInvalidAmount: "Valor inválido",
   payInsufficient: "Saldo insuficiente.",
+  lightningInvoiceExpired: "Esta fatura expirou. Peça uma nova.",
+  walletBusy:
+    "Sua carteira está terminando outra operação. Tente de novo em instantes.",
   payFeeEstimating: "Estimando a taxa…",
   payLightningFeeHint: "Taxa Lightning de cerca de {fee}",
   lightningInvoiceConfirmUnknownAmount: "Valor desconhecido",
   payNetworkError: "Não foi possível enviar devido a um erro de rede.",
+  walletNotReady:
+    "Sua carteira ainda não está pronta. Tente de novo em instantes ou reinicie o Linky se isso continuar.",
+  mintNotResponding:
+    "O Linky não conseguiu uma resposta clara do mint. Verifique sua conexão e tente de novo em instantes.",
+  mintBalanceTooLow:
+    "O saldo no mint não cobre o valor e as taxas. Tente um valor menor ou outro mint.",
+  amountBelowMintFee:
+    "O valor é pequeno demais para cobrir a taxa do mint. Só funciona com um valor maior.",
+  mintAmountLimit:
+    "O mint não permite este valor. Tente outro valor ou outro mint.",
+  invoiceAlreadyPaid:
+    "Esta fatura já foi paga. Peça uma nova se precisar pagar de novo.",
+  payCostIncreased:
+    "Isto agora custa mais do que você confirmou, então nada foi enviado. Confira o novo preço e confirme de novo.",
+  payQuoteExpired:
+    "O preço do mint expirou antes de algo ser enviado. Tente de novo para obter um novo.",
+  payNotCompleted:
+    "O Linky não conseguiu confirmar este pagamento. Confira o histórico e tente de novo somente se ele não tiver sido pago.",
+  payPricingFailed:
+    "Nada foi pago porque o Linky não conseguiu calcular o custo. Tente de novo em instantes.",
+  payRecipientNoInvoice:
+    "Nada foi enviado porque o Linky não conseguiu obter do destinatário uma fatura válida para este valor. Tente mais tarde ou peça uma fatura a ele.",
+  payNotDelivered:
+    "O Linky não conseguiu confirmar que o pagamento foi entregue. Confira o histórico antes de pagar de novo.",
+  npubCashReceiveFailed:
+    "Não foi possível receber um pagamento para o seu endereço Lightning. Veja nos tokens da carteira se dá para tentar de novo.",
+  mintMoveNotAllowed:
+    "O dinheiro não foi movido porque este pagamento ou suas configurações de mint mudaram. Confira e tente de novo.",
+  cashuEmitFailed:
+    "O Linky não conseguiu criar o token. Confira seu saldo e tente de novo.",
+  cashuTokenUnreadable:
+    "O Linky não consegue ler este token. Copie o token inteiro de novo ou peça um novo a quem enviou.",
+  cashuTokenLocked:
+    "Este token está bloqueado para uma chave que sua carteira não tem. Peça a quem enviou um token sem bloqueio.",
+  cashuTokenChanged:
+    "Este token mudou ou não está mais na sua carteira. Volte aos seus tokens e confira-o lá.",
+  cashuTokenUpdateFailed:
+    "Algo deu errado com este token. Confira o status dele antes de tentar de novo.",
+  cashuRecoveryFailed:
+    "A busca pelos seus tokens não terminou. Verifique sua conexão e tente de novo.",
   mintAcceptRequests: "Aceitar em pedidos de pagamento",
   noDmInbox:
     "Este contato não publicou uma caixa de mensagens. Peça para configurar uma.",
@@ -1650,6 +1763,7 @@ export const pt = {
   nearbySells: "Por perto · Tem bitcoin de sobra",
   nearbyYou: "Você",
   beacon: "Beacon",
+  beaconNotStopped: "Não foi possível desligar o beacon. Tente de novo.",
   beaconStatusOff: "Desligado",
   beaconStatusBroadcastingOne: "Transmitindo para 1 contato",
   beaconStatusBroadcastingOther: "Transmitindo para {count} contatos",
@@ -1810,7 +1924,12 @@ export const pt = {
   onchainTransferPaused: "Indisponível no momento. Tente novamente mais tarde.",
   onchainTransferUpdateRequired:
     "Atualize o Linky para a versão {version} ou mais recente para usar transações on-chain.",
-  onchainTransferRequestFailed: "Não foi possível iniciar a transação.",
+  onchainTransferRequestFailed:
+    "Não foi possível iniciar a transação, e nada foi enviado. Tente de novo ou fale com o suporte.",
+  onchainSendPaidNotSaved:
+    "Seu pagamento foi enviado, mas o Linky não conseguiu salvar isso neste aparelho. Não pague de novo. Fale com o suporte se esta transação não avançar.",
+  onchainTransferCancelUnconfirmed:
+    "O Linky não conseguiu confirmar o cancelamento. Confira esta transação em instantes. Se ela não estiver cancelada, tente de novo ou fale com o suporte.",
   onchainTransferNotFound: "Transação não encontrada",
   onchainTransferPhaseWaitingForDetails: "Aguardando detalhes",
   onchainTransferPhaseReadyToSend: "Pronto para enviar",
@@ -1834,8 +1953,11 @@ export const pt = {
     "Seu depósito foi confirmado. {amount} chega ao seu saldo em até 24 horas.",
   onchainSendCompletedHint: "{amount} foi enviado para sua carteira on-chain.",
   onchainReceiveCompletedHint: "{amount} está no seu saldo.",
+  onchainSendDeniedHint:
+    "Não foi possível fazer esta transação. Não envie outro pagamento. Fale com o suporte, que pode verificar se o seu já saiu.",
   onchainTransferDeniedHint:
-    "Não foi possível fazer esta transação. Nada foi cobrado.",
+    "Não foi possível fazer esta transação. Nada foi cobrado. Solicite-a de novo ou fale com o suporte.",
+  onchainTransferSupportNote: "Observação do suporte: {reason}",
   onchainTransferCancelledHint: "Esta transação foi cancelada.",
   onchainTransferRefundedHint: "Seu dinheiro foi devolvido.",
   onchainReceiveDepositQr: "QR code do pagamento bitcoin",

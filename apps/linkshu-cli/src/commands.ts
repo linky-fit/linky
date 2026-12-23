@@ -214,6 +214,8 @@ const restore = (mint: MintUrl): Command =>
     print(`scanned  ${report.scannedMints.join(", ") || "nothing"}`);
     if (report.unavailableMints.length > 0)
       print(`offline  ${report.unavailableMints.join(", ")}`);
+    for (const { keysetId, detail } of report.skippedKeysets)
+      print(`skipped  ${keysetId} (${detail})`);
     yield* summarize;
   });
 

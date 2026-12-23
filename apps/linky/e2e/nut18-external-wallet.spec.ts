@@ -5,11 +5,7 @@ import { addContactByNpub } from "./helpers/contacts";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 import { NOSTR_RELAY_URL } from "./helpers/stack";
-import {
-  publishDmInboxToRelay,
-  publishProfileToRelay,
-  watchNostrInbox,
-} from "./helpers/relay";
+import { publishDmInboxToRelay, watchNostrInbox } from "./helpers/relay";
 import { shardRows } from "./helpers/linkyHooks";
 import { expectRoute, openRoute } from "./helpers/routes";
 import { shown } from "./helpers/targets";
@@ -150,10 +146,9 @@ for (const scenario of scenarios) {
       if ("lightning" in scenario) {
         await expect(
           shown(
-            page.getByText(
-              `Pay through ${new URL(targetMintUrl).host}? It will be added to your mints.`,
-              { exact: true },
-            ),
+            page.getByText(`Pay through ${new URL(targetMintUrl).host}?`, {
+              exact: true,
+            }),
           ),
         ).toBeVisible();
       }
@@ -232,7 +227,8 @@ const prepareCashuRequestCopy = async (page: Page) => {
     (socket) => socket.close(),
   );
   await page.route("**/v1/mint/quote/bolt11/*", async (route) => {
-    const response = await route.fetch();
+    // The mint can close an idle connection just as a poll reuses it (ECONNRESET).
+    const response = await route.fetch({ maxRetries: 2 });
     const body = await response.json();
     await route.fulfill({
       response,
@@ -262,158 +258,94 @@ const copyReceiveRequest = async (page: Page) => {
   return copied!;
 };
 
-for (const manual of [false, true])
-  test(
-    manual
-      ? "a waiting Cashu payment survives choosing a default during a request"
-      : "the first mint trusted on receive becomes the default for the next request",
-    async ({ page }) => {
-      const external = new ExternalWallet();
-      await external.start(NOSTR_RELAY_URL);
-      try {
-        const identity = await createSeedIdentity();
-        const pubkey = nip19.decode(identity.npub);
-        if (pubkey.type !== "npub") throw new Error("expected npub");
-        const ready = watchNostrInbox(page, identity.npub);
-        await setBaseStorage(page);
-        await setSeedLoginStorage(page, identity);
-        await stubFiatRates(page);
-        await stubThirdPartyAssets(page);
-        await prepareCashuRequestCopy(page);
-        const writes: string[] = [];
-        page.on("request", (r) => {
-          if (
-            r.method() === "POST" &&
-            ["/v1/swap", "/v1/mint/quote/bolt11"].includes(
-              new URL(r.url()).pathname,
-            )
-          )
-            writes.push(new URL(r.url()).pathname);
-        });
-        await page.goto("/#wallet");
-        await ready();
-        if (manual) {
-          await openRoute(page, "advanced/mints/new");
-          await visible(page, "mint-url").fill(mintUrl);
-          await visible(page, "mint-add-submit").click();
-          await expect(visible(page, "mint-set-default")).toBeVisible();
-          await openRoute(page, "wallet");
-        }
-        await visible(page, "wallet-receive").click();
-        await enterAmount(page, 21);
-        const encoded = await copyReceiveRequest(page);
-        const request = external.decodeLinkyRequest(encoded, {
-          amount: 21,
-          pubkey: pubkey.data,
-          mints: [],
-          relay: NOSTR_RELAY_URL,
-        });
-        await expect(visible(page, "topup-choose-mint")).toBeVisible();
-        const dialog = page.getByRole("dialog");
-        if (manual) {
-          await visible(page, "topup-choose-mint").click();
-          await expectRoute(page, "advanced/mints");
-          await expect(
-            shown(page.getByText("Choose a default mint")),
-          ).toBeVisible();
-          const incoming = await external.pay(
-            request,
-            request.id,
-            targetMintUrl,
-          );
-          await expect(
-            dialog.getByText(targetMintUrl, { exact: true }),
-          ).toBeVisible();
-          expect(writes).toEqual(["/v1/swap"]);
-          await page.keyboard.press("Escape");
-          await expect(dialog).toBeHidden();
-          await expect(visible(page, "mint-review-token")).toBeVisible();
-          await visible(page, "mint-choice")
-            .getByRole("button", { name: new RegExp(new URL(mintUrl).host) })
-            .click();
-          await visible(page, "mint-set-default").click();
-          await expect(visible(page, "mint-detail-badges")).toContainText(
-            "Default",
-          );
-          await button(page, "Back").click();
-          await expectRoute(page, "advanced/mints");
-          await visible(page, "mint-review-token")
-            .getByTestId("review-payment")
-            .click();
-          await expect(
-            dialog.getByText(targetMintUrl, { exact: true }),
-          ).toBeVisible();
-          await dialog.getByTestId("mint-trust-receive").click();
-          await openRoute(page, "wallet");
-          await expect.poll(() => readBalanceSat(page)).toBe(incoming);
-          expect(writes).toEqual(["/v1/swap"]);
-        } else {
-          const picture = "https://blossom.primal.net/dave.png";
-          await publishProfileToRelay(nip19.nsecEncode(external.secretKey), {
-            name: "Dave",
-            picture,
-          });
-          const paid = await external.pay(request, request.id, mintUrl);
-          await expect(
-            dialog.getByText("Dave sent you", { exact: true }),
-          ).toBeVisible();
-          const senderStatus = dialog.getByRole("button", {
-            name: "Not in your contacts",
-          });
-          await expect(senderStatus).toHaveAttribute("aria-expanded", "false");
-          await senderStatus.click();
-          await expect(dialog.getByText("Not in your contacts")).toBeVisible();
-          await expect(
-            dialog
-              .getByRole("img", { name: "Dave", exact: true })
-              .locator("img"),
-          ).toHaveAttribute("src", picture);
-
-          await expect(
-            dialog.getByText(mintUrl, { exact: true }),
-          ).toBeVisible();
-          await page.keyboard.press("Escape");
-          await expect(dialog).toBeHidden();
-          await expect(visible(page, "topup-invoice-qr")).toHaveCount(0);
-          await expectRoute(page, "wallet");
-          expect(await readBalanceSat(page)).toBe(0);
-          const preview = visible(page, "wallet-review-token");
-          await expect(
-            preview.getByText("Dave", { exact: true }),
-          ).toBeVisible();
-          await expect(preview.getByTestId("review-payment")).toHaveAttribute(
-            "aria-label",
-            /Dave · Not in your contacts/,
-          );
-          await expect(preview).toContainText(paid + " sat");
-          await preview.getByTestId("review-payment").click();
-          expect(writes).toEqual(["/v1/swap"]);
-          await dialog.getByTestId("mint-trust-receive").click();
-          await expectRoute(page, "wallet");
-          await expect.poll(() => readBalanceSat(page)).toBe(paid);
-          expect(writes).toEqual(["/v1/swap"]);
-        }
-        await visible(page, "wallet-receive").click();
-        await enterAmount(page, 21);
-        const next = external.decodeLinkyRequest(
-          await copyReceiveRequest(page),
-          {
-            amount: 21,
-            pubkey: pubkey.data,
-            mints: [mintUrl],
-            relay: NOSTR_RELAY_URL,
-          },
-        );
-        expect(next.id).not.toBe(request.id);
-        await expect(visible(page, "topup-invoice-qr")).toBeVisible();
-        await expect(visible(page, "topup-choose-mint")).toHaveCount(0);
-        expect(writes.at(-1)).toBe("/v1/mint/quote/bolt11");
-        await page.unrouteAll({ behavior: "wait" });
-      } finally {
-        await external.close();
-      }
-    },
-  );
+test("a waiting Cashu payment survives choosing a default during a request", async ({
+  page,
+}) => {
+  const external = new ExternalWallet();
+  await external.start(NOSTR_RELAY_URL);
+  try {
+    const identity = await createSeedIdentity();
+    const pubkey = nip19.decode(identity.npub);
+    if (pubkey.type !== "npub") throw new Error("expected npub");
+    const ready = watchNostrInbox(page, identity.npub);
+    await setBaseStorage(page);
+    await setSeedLoginStorage(page, identity);
+    await stubFiatRates(page);
+    await stubThirdPartyAssets(page);
+    await prepareCashuRequestCopy(page);
+    const writes: string[] = [];
+    page.on("request", (r) => {
+      if (
+        r.method() === "POST" &&
+        ["/v1/swap", "/v1/mint/quote/bolt11"].includes(
+          new URL(r.url()).pathname,
+        )
+      )
+        writes.push(new URL(r.url()).pathname);
+    });
+    await page.goto("/#wallet");
+    await ready();
+    await openRoute(page, "advanced/mints/new");
+    await visible(page, "mint-url").fill(mintUrl);
+    await visible(page, "mint-add-submit").click();
+    await expect(visible(page, "mint-set-default")).toBeVisible();
+    await openRoute(page, "wallet");
+    await visible(page, "wallet-receive").click();
+    await enterAmount(page, 21);
+    const encoded = await copyReceiveRequest(page);
+    const request = external.decodeLinkyRequest(encoded, {
+      amount: 21,
+      pubkey: pubkey.data,
+      mints: [],
+      relay: NOSTR_RELAY_URL,
+    });
+    await expect(visible(page, "topup-choose-mint")).toBeVisible();
+    const dialog = page.getByRole("dialog");
+    await visible(page, "topup-choose-mint").click();
+    await expectRoute(page, "advanced/mints");
+    await expect(shown(page.getByText("Choose a default mint"))).toBeVisible();
+    const incoming = await external.pay(request, request.id, targetMintUrl);
+    await expect(
+      dialog.getByText(targetMintUrl, { exact: true }),
+    ).toBeVisible();
+    expect(writes).toEqual(["/v1/swap"]);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(visible(page, "mint-review-token")).toBeVisible();
+    await visible(page, "mint-choice")
+      .getByRole("button", { name: new RegExp(new URL(mintUrl).host) })
+      .click();
+    await visible(page, "mint-set-default").click();
+    await expect(visible(page, "mint-detail-badges")).toContainText("Default");
+    await button(page, "Back").click();
+    await expectRoute(page, "advanced/mints");
+    await visible(page, "mint-review-token")
+      .getByTestId("review-payment")
+      .click();
+    await expect(
+      dialog.getByText(targetMintUrl, { exact: true }),
+    ).toBeVisible();
+    await dialog.getByTestId("mint-trust-receive").click();
+    await openRoute(page, "wallet");
+    await expect.poll(() => readBalanceSat(page)).toBe(incoming);
+    expect(writes).toEqual(["/v1/swap"]);
+    await visible(page, "wallet-receive").click();
+    await enterAmount(page, 21);
+    const next = external.decodeLinkyRequest(await copyReceiveRequest(page), {
+      amount: 21,
+      pubkey: pubkey.data,
+      mints: [mintUrl],
+      relay: NOSTR_RELAY_URL,
+    });
+    expect(next.id).not.toBe(request.id);
+    await expect(visible(page, "topup-invoice-qr")).toBeVisible();
+    await expect(visible(page, "topup-choose-mint")).toHaveCount(0);
+    expect(writes.at(-1)).toBe("/v1/mint/quote/bolt11");
+    await page.unrouteAll({ behavior: "wait" });
+  } finally {
+    await external.close();
+  }
+});
 
 test("external wallet: 7 Linky QR and conversation requests, 8 bare token, 9 wrong id", async ({
   page,

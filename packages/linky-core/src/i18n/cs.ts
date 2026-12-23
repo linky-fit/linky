@@ -111,7 +111,7 @@ export const cs = {
   recurringInsufficientFundsHint: "nízký zůstatek",
   recurringSentBody: "{amount} {unit} pro {name} odesláno.",
   recurringFailedBody:
-    "Odeslání {amount} {unit} pro {name} se nezdařilo. Zkusím to znovu.",
+    "Nepodařilo se potvrdit odeslání {amount} {unit} pro {name}. Linky to možná zkusí znovu, zatím to proto neplaťte zvlášť.",
   recurringWaitingForFundsBody:
     "Na odeslání {amount} {unit} pro {name} nemáte na {mint} dost prostředků. Doplňte {mint} do další splatnosti, jinak se tato platba přeskočí.",
   recurringSkippedNoFundsBody:
@@ -126,7 +126,8 @@ export const cs = {
     "Chybí kurz pro přepočet pravidelné platby na saty. Zkusím to znovu.",
   recurringRecipientUnavailable:
     "Pravidelnou platbu nelze odeslat: kontakt nemá npub ani Lightning adresu.",
-  recurringRunFailedToast: "Pravidelná platba se nezdařila. Zkusím to znovu.",
+  recurringRunFailedToast:
+    "Pravidelnou platbu se nepodařilo potvrdit. Linky to možná zkusí znovu, zatím ji proto neplaťte zvlášť.",
   recurringNeedsAttention:
     "Část prostředků vyhrazených na {mint} pro pravidelnou platbu byla utracena jinde. Smažte pravidelnou platbu a zbytek se vrátí do zůstatku.",
   recurringNeedsAttentionCashu:
@@ -143,6 +144,8 @@ export const cs = {
   recurringChooseContact: "Komu platit",
   recurringNoPayableContacts: "Žádný kontakt s npub nebo Lightning adresou.",
   recurringChangeRecipient: "Změnit příjemce",
+  recurringAmountFixed: "Pevná částka: {amount}",
+  recurringAmountWasFixed: "Původní pevná částka: {amount}",
   recurringFrequencyLabel: "Jak často",
   recurringPresetDaily: "Denně",
   recurringPresetWeekly: "Týdně",
@@ -206,6 +209,8 @@ export const cs = {
   dedupeContactsNone: "Žádné duplicity nenalezeny.",
   dedupeContactsResult:
     "Sloučeno {groups} skupin, odstraněno {removed} kontaktů, přesunuto {moved} zpráv.",
+  dedupeContactsGroupsTooLong:
+    "Některé duplicitní kontakty se nesloučily, protože jejich skupiny jsou dohromady příliš dlouhé. Odeberte některé jejich skupiny a zkuste to znovu.",
   dedupeContactsFailed: "Deduplikace se nepovedla.",
   exportDone: "Export hotov.",
   exportFailed: "Export se nepovedl.",
@@ -221,14 +226,16 @@ export const cs = {
   notifications: "Notifikace",
   notificationsRegistering: "Registruji...",
   notificationsUnsupported: "Notifikace nejsou podporovány",
-  notificationsNoPushDistributor:
-    "Tento telefon nemá Google Play Services. Pro notifikace nainstaluj UnifiedPush aplikaci, třeba ntfy.",
+  notificationsUnavailable:
+    "Push notifikace na tomto telefonu nefungují. Potřebují služby Google Play.",
   notificationsNotLoggedIn: "Nejste přihlášeni",
   notificationsRegistered: "Zaregistrováno",
   notificationsDisabled: "Notifikace vypnuty",
   notificationsDisableError: "Notifikace se nepodařilo vypnout",
-  notificationsDenied: "Zamítnuto",
-  notificationsError: "Chyba",
+  notificationsDenied:
+    "Linky nemá povolené notifikace. Povol je v nastavení prohlížeče nebo telefonu.",
+  notificationsEnableError:
+    "Notifikace se nepodařilo zapnout. Zkontroluj připojení a zkus to znovu.",
   notificationReceivedMoney: "Někdo vám poslal platbu",
   notificationReceivedBankPaymentReimbursement:
     "Dorazily ti saty za bankovní platbu",
@@ -315,6 +322,10 @@ export const cs = {
     "Toto zařízení není synchronizované. Odhlášení smaže změny a peníze, které se nedostaly na server. Zpátky se přihlásíte jen se zálohovanými klíči. Máte klíče uložené?",
   logoutConfirmBackedUp: "Mám zálohu, odhlásit",
   logoutConfirmBackUpFirst: "Nejdřív zálohovat klíče",
+  logoutStorageRefused:
+    "Úložiště tohoto prohlížeče odhlášení odmítlo. Jste stále přihlášeni.",
+  logoutNotStarted:
+    "Odhlášení nezačalo a jste stále přihlášeni. Zkuste to znovu.",
   logoutPendingAddressClaim:
     "Zaplacená adresa linky.fit ({address}) se pro {identity} ještě získává. Odhlášením teď o ni přijdete. Nejdřív to zkuste znovu, nebo se přesto odhlaste.",
 
@@ -385,7 +396,7 @@ export const cs = {
     "Moc díky za vaši podporu. Podle tohoto jména vás přátelé na Linky snadno najdou a můžete na něj přijímat bitcoin z kterékoliv lightning peněženky.",
   claimOwnLightningAddressCongratsAction: "Hotovo",
   claimOwnLightningAddressInvoiceInvalid:
-    "Neplatná nebo vypršená platební faktura",
+    "Tato cenová nabídka už neplatí a nic se nezaplatilo. Zadejte jméno znovu a dostanete novou.",
   claimOwnLightningAddressPurchase: "Koupit",
   claimOwnLightningAddressPurchaseFor: "Koupit za {amount}",
   claimOwnLightningAddressUnavailable:
@@ -393,7 +404,11 @@ export const cs = {
   claimOwnLightningAddressTaken: "Tato adresa je už zabraná.",
   claimOwnLightningAddressAlreadySet:
     "Vlastní lightning adresa už je pro tento účet nastavená.",
-  claimOwnLightningAddressCheckFailed: "Nepodařilo se ověřit dostupnost.",
+  claimOwnLightningAddressCheckFailed:
+    "Adresu se nepodařilo ověřit a nic se nezaplatilo. Zkontrolujte připojení a zadejte jméno znovu.",
+  claimOwnLightningAddressRefused: "Služba pro adresy žádost odmítla.",
+  claimOwnLightningAddressNotSaved:
+    "Nákup se nepodařilo uložit do tohoto zařízení, takže žádná nová platba neproběhla. Uvolněte místo v úložišti a zkuste to znovu.",
   claimOwnLightningAddressUnpaid: "Platba ještě nebyla potvrzena.",
   claimOwnLightningAddressProfilePending:
     "Adresa je vaše. Profil ji ukáže, jakmile ho půjde uložit.",
@@ -412,6 +427,8 @@ export const cs = {
   cashuReclaimDone: "Vráceno {amount} sat z {proofs} důkazů.",
   cashuReclaimIncomplete:
     "Vráceno {amount} sat z {proofs} důkazů. Některé tokeny nebo minty se nepodařilo obnovit; zkuste to později.",
+  cashuKeysetsSkipped:
+    "Některé sady klíčů mincoven nešlo použít, takže případné peníze v nich nebyly obnoveny.",
   cashuRestorePreparing: "Načítání sad klíčů mincoven…",
   cashuRestoreScanProgress:
     "Prohledáno {completed} z {total} sad klíčů v {mints} mincovnách.",
@@ -427,7 +444,6 @@ export const cs = {
     "Převod {amount} {unit} do hlavního mintu běží na pozadí.",
   cashuMeltToMainMintDone:
     "Převedeno {amount} {unit} do hlavního mintu {mint}.",
-  cashuMeltToMainMintFailed: "Převod do hlavního mintu selhal",
   cashuPaymentMeltTitle: "Převést prostředky pro platbu?",
   cashuPaymentMeltBody:
     "V žádném mintu není dost pro tuto platbu. Převést všechny tokeny z {fromMint} do hlavního mintu {toMint}? Po převodu můžete původní platbu znovu potvrdit.",
@@ -438,6 +454,8 @@ export const cs = {
   defaultIdentityArmedHint:
     "Tímto se přepnete zpět na identitu odvozenou z vašich hlavních klíčů. Klikněte ještě jednou pro potvrzení.",
   nostrPasteInvalid: "Neplatný Nostr klíč (očekávám nsec…).",
+  nostrIdentitySwitchFailed:
+    "Identitu se nepodařilo přepnout. Zkuste to znovu.",
   nostrKeySwitchProfilePublishFailed:
     "Profil se nepodařilo publikovat pod novým klíčem. Klíče nebyly změněny — zkuste to znovu.",
   identityProfileChoiceTitle: "Jaký profil má tato identita používat?",
@@ -693,8 +711,8 @@ export const cs = {
     "Přesune celý zůstatek; poplatky se z něj odečtou a nevyužitá Lightning rezerva se vrátí jako drobné.",
   mintMoveExceedsBalance: "Částka s poplatky přesahuje zůstatek tohoto mintu.",
   mintMoveNoTarget: "Není žádný jiný mint, kam prostředky přesunout.",
-  mintMoveUnavailable: "Peněženka ještě není připravena.",
-  mintMoveEstimateFailed: "Odhad poplatků selhal",
+  mintMoveEstimateFailed:
+    "Nepodařilo se zjistit poplatky. Zkuste to za chvíli znovu.",
   mintMoveProcessing: "Přesouvám prostředky…",
   mintMoveDone: "Přesunuto {amount} do {mint}, Lightning poplatek {fee}.",
   mintMovePending:
@@ -702,7 +720,8 @@ export const cs = {
   mintMoveChanged:
     "Od potvrzení se změnily zůstatky nebo poplatky. Nic se nepřesunulo; zkontroluj přesun a potvrď ho znovu.",
   mintMoveNoLongerNeeded: "Platbu teď pokryje jeden mint; potvrď ji znovu.",
-  mintMoveFailed: "Přesun prostředků selhal",
+  mintMoveFailed:
+    "Přesun do druhého mintu se nedokončil. Než to zkusíte znovu, zkontrolujte zůstatky u mintů.",
   allowTestMints: "Povolit testovací minty",
   mintTestMintNotAllowed:
     "Testovací minty jsou vypnuté v Pokročilém nastavení.",
@@ -743,7 +762,8 @@ export const cs = {
     "Pro {names} se nenašly relaye pro soukromé zprávy. Zkuste to znovu.",
   groupPartial:
     "Doručení se nepodařilo potvrdit pro {names}. Zkuste zprávu odeslat znovu.",
-  groupStorage: "Zprávu se nepodařilo uložit na tomto zařízení.",
+  groupStorage:
+    "Odesláno, ale na tomto zařízení se to nepodařilo uložit. Znovu to posílat nemusíte.",
   scanAnimatedQrNeedsCamera:
     "Tohle je jen část animovaného QR kódu. Naskenuj ho kamerou a chvíli na něm podrž.",
   scanDiagnosticsReads: "přečteno kódů: {reads}",
@@ -761,7 +781,7 @@ export const cs = {
   chatDoesNotAcceptMessages: "Tento profil nepřijímá zprávy.",
   chatMissingContactNpub: "Chybí npub u kontaktu.",
   chatUnknownContactWarning:
-    "Tento kontakt zatím nemáte uložený. Můžete ho přidat, zablokovat nebo smazat tento chat.",
+    "Tento kontakt zatím nemáte uložený. Můžete ho přidat nebo zablokovat.",
   safetyTitle: "Soukromí a bezpečnost",
   reportAuthor: "Zablokovat nebo nahlásit autora",
   revealAttachment: "Zobrazit přílohu",
@@ -771,6 +791,7 @@ export const cs = {
   reportListing: "Nahlásit inzerát",
   withdrawReport: "Odvolat hlášení",
   reportSaved: "Hlášení uloženo",
+  reportUpdateFailed: "Hlášení se nepodařilo upravit. Zkuste to znovu.",
   reportWithdrawn: "Hlášení odvoláno",
   chatReportedBy: "Hlášení od {name}",
   showReporters: "Zobrazit, kdo tuto osobu nahlásil",
@@ -796,6 +817,28 @@ export const cs = {
   chatUnknownContactBlocked: "Kontakt byl zablokován.",
   chatUnknownContactAddFailed: "Tento kontakt se zatím nepodařilo přidat.",
   chatQueued: "Zpráva zařazena do fronty.",
+  chatSendFailed:
+    "Zpráva se neodeslala. Zkuste to znovu. Pokud to nepomůže, zkontrolujte volné místo v zařízení.",
+  chatSendLeftPending:
+    "Zpráva se neodeslala, i když tu její kopie stále čeká. Zkuste to znovu a pak tuto kopii smažte.",
+  chatDeleteNoRecipient:
+    "Zpráva se nesmazala. Doplňte npub tohoto kontaktu a zkuste to znovu.",
+  chatEditFailed:
+    "Úprava se neodeslala. Váš text zůstal v poli pro zprávu. Zkuste to znovu.",
+  chatEditNotSaved:
+    "Úprava čeká na odeslání, ale na tomto zařízení se ji nepodařilo uložit, takže tu může zůstat původní text. Znovu ji posílat nemusíte.",
+  chatDeleteFailed: "Zpráva se nesmazala. Zkuste to znovu.",
+  chatDeleteNotSaved:
+    "Žádost o smazání u druhé strany čeká na odeslání, ale na tomto zařízení se zprávu smazat nepodařilo. Zkuste to znovu.",
+  chatReactionFailed: "Reakci se nepodařilo změnit. Zkuste to znovu.",
+  chatReactionLeftShown:
+    "Reakce se neodeslala, i když tu je stále vidět. Klepnutím ji odeberte a pak ji přidejte znovu.",
+  chatReactionNotRemoved:
+    "Žádost o odebrání reakce u druhé strany čeká na odeslání, ale na tomto zařízení se ji odebrat nepodařilo. Zkuste to znovu.",
+  chatAttachmentUploadFailed:
+    "Soubor se neodeslal, protože ho nešlo nahrát. Zkontrolujte připojení a zkuste to znovu.",
+  chatAttachmentUnreadable:
+    "Soubor se neodeslal, protože ho Linky neumí otevřít. Vyberte ho znovu nebo zkuste jiný.",
   chatPendingShort: "čeká",
   chatSeenShort: "přečteno",
   chatScrollToLatest: "Přejít na nejnovější zprávu",
@@ -812,6 +855,7 @@ export const cs = {
   chatAttachmentRemove: "Odebrat přílohu",
   chatAttachments: "Přílohy",
   chatAttachmentUnsupported: "Odeslat lze jen obrázky a PDF soubory.",
+  chatAttachmentSaveFailed: "Soubor se nepodařilo uložit.",
   chatImageDecrypting: "Dešifruji obrázek…",
   chatImageLoadFailed: "Obrázek se nepodařilo načíst.",
   chatImageMessage: "Obrázek",
@@ -886,7 +930,6 @@ export const cs = {
   appearanceLight: "Světlý",
   appearanceDark: "Tmavý",
 
-  list: "Seznam",
   contactsTitle: "Kontakty",
   contactsSelectHint: "Vyber kontakt, se kterým chceš psát nebo platit",
   collaborationSelectHint: "Vyber, jak chceš obchodovat s přáteli",
@@ -1068,6 +1111,10 @@ export const cs = {
   continue: "Pokračovat",
   done: "Hotovo",
 
+  screenLoadFailedTitle: "Obrazovka se nenačetla",
+  screenLoadFailedBody: "Zkontrolujte připojení a zkuste to znovu.",
+  screenOutdatedBody:
+    "Linky se mezitím aktualizovala. Obrazovku otevřete po obnovení aplikace.",
   pageNotFoundTitle: "Tato stránka neexistuje",
   pageNotFoundBody: "Odkaz může být překlepnutý nebo ze starší verze Linky.",
   pageNotFoundOpenApp: "Otevřít Linky",
@@ -1106,6 +1153,14 @@ export const cs = {
   nip05NotFound: "NIP-05 jméno {identifier} nebylo nalezeno.",
   nip05ResolveFailed: "NIP-05 jméno {identifier} se nepodařilo ověřit.",
   verifiedNip05: "Ověřené NIP-05 jméno",
+  contactFieldTooLong:
+    "{field}: text je příliš dlouhý. Zkraťte ho na nejvýše {max} znaků.",
+  contactGroupsTooLong:
+    "Skupiny tohoto kontaktu jsou dohromady příliš dlouhé a nejdou uložit. Odeberte některou skupinu nebo zkraťte její název.",
+  contactSaveFailed: "Kontakt se nepodařilo uložit. Zkuste to znovu.",
+  contactDeleteFailed: "Kontakt se nepodařilo smazat. Zkuste to znovu.",
+  contactBlockFailed: "Kontakt se nepodařilo zablokovat. Zkuste to znovu.",
+  contactRestoreFailed: "Kontakt se nepodařilo obnovit. Zkuste to znovu.",
   contactDeleted: "Kontakt byl smazán.",
   contactRestored: "Kontakt byl vrácen mezi kontakty.",
 
@@ -1138,12 +1193,13 @@ export const cs = {
   topupEnableLightning: "Pro příjem přes Lightning zvolte výchozí mint",
   topupNoAmount: "Bez částky",
   topupNoAmountTitle: "Přijmout libovolnou částku",
-  topupNoAmountMissingAddress:
-    "Nejdřív si v profilu nastavte lightning adresu.",
+  topupNoAmountNeedsMint:
+    "Zatím nemáte výchozí mint. Chodí na něj platby na vaši lightning adresu, takže si ho vyberte a adresu získáte.",
   topupSetAmount: "Nastavit částku",
   topupInvoiceTitle: "Faktura pro dobití",
   topupFetchingInvoice: "Načítám fakturu…",
-  topupInvoiceFailed: "Nepodařilo se načíst fakturu",
+  topupInvoiceFailed:
+    "Fakturu k dobití se nepodařilo získat. Zkuste to znovu nebo zvolte jiný mint.",
   topupQrModeCashu: "Cashu",
   topupQrModeUniversal: "Univerzální",
   topupQrModeLightning: "Lightning",
@@ -1325,14 +1381,15 @@ export const cs = {
   cashuBalance: "Dostupný zůstatek",
   cashuAccepting: "Přijímám token…",
   cashuAccepted: "Token přijat.",
-  cashuAcceptFailed: "Nepodařilo se přijmout token",
+  cashuAcceptFailed:
+    "Tento token se nepodařilo přijmout. Uschovejte ho a zkuste to později.",
   cashuCheckingOtherDevices: "Ověřuji vaše další zařízení…",
   cashuAlreadySpent:
     "Tento token už byl uplatněn. Pokud ho přijalo některé z vašich zařízení, objeví se tady po synchronizaci.",
   npubCashClaimUnsaved:
     "Platbu na vaši lightning adresu se na tomto zařízení nepodařilo uložit. Zkopírujte si její token, ať o ni nepřijdete.",
   cashuReceiveDeferred:
-    "Mint je nedostupný. Token je uložený a přijme se, jakmile bude mint zase dostupný.",
+    "Token zatím není přijatý. Je uložený a Linky to zkusí znovu.",
   mintPendingAmount: "{amount} čeká",
   mintPendingTitle: "Čeká na mint",
   cashuDeferredCopyToken: "Kopírovat token",
@@ -1436,6 +1493,10 @@ export const cs = {
   copyProfileLink: "Kopírovat odkaz na profil",
   copyNpub: "Kopírovat npub",
   sharedProfileGreeting: "Ahoj 👋",
+  profileLinkWaitsForContacts:
+    "Kontakty se ještě synchronizují. Odkaz na profil se otevře, až budou hotové. Pokud to trvá dlouho, zkontrolujte připojení a Evolu servery.",
+  listingsWaitForContacts:
+    "Kontakty a jejich nabídky se ještě synchronizují. Vaše změny v části Zboží a služby ostatní uvidí, až bude hotovo. Pokud to trvá dlouho, zkontrolujte připojení a Evolu servery.",
   nfcWriteUnsupported: "NFC zápis není na tomto zařízení dostupný.",
   nfcWriteDisabled: "NFC je v telefonu vypnuté.",
   nfcWriteBusy: "Jiný NFC zápis právě probíhá.",
@@ -1448,6 +1509,7 @@ export const cs = {
   nfcWriteReadyProfileBody:
     "Na tag se zapíše odkaz na váš profil na linky.fit.",
   nfcWriteReadyTokenBody: "Na tag se zapíše token jako cashu://cashu...",
+  nfcWriteReplacesAll: "Vše, co už na tagu je, se přepíše.",
   nfcWriteTokenSuccess: "Token byl nahrán na NFC.",
   nfcWriteProfileSuccess: "Odkaz na profil byl zapsán na NFC tag.",
 
@@ -1483,15 +1545,21 @@ export const cs = {
   paySend: "Zaplatit",
   paymentRequestConfirmTitle: "Potvrdit platbu",
   paymentRequestConfirmRecipient: "Příjemce: {recipient}",
-  paymentRequestConfirmMint: "Mint: {mint}",
   paymentRequestInsecureTransport:
     "Platební požadavek používá nezabezpečený přenos (http). Odmítnuto.",
   paymentRequestInsecureTransportWarning:
     "Pozor: tento požadavek posílá tokeny přes nezabezpečené spojení (http).",
-  paymentRequestAddMint:
-    "Zaplatit přes {mint}? Mincovna se přidá mezi tvoje mincovny.",
+  paymentRequestPricingFailed:
+    "Nic se nezaplatilo: síť selhala dřív, než Linky zjistilo cenu platby.",
+  paymentRequestPriceAgain: "Zkusit znovu",
+  paymentRequestMintMoveTitle: "Zaplatit přes {mint}?",
+  paymentRequestMintMove:
+    "Příjemce tuto mincovnu přijímá. Linky tam nejdřív přesune peníze z {source}.",
+  paymentRequestMintMoveAddsMint:
+    "Příjemce tuto mincovnu přijímá. Linky tam nejdřív přesune peníze z {source} a přidá ji mezi tvoje mincovny.",
   paymentRequestFees: "Plus poplatky až {fee}",
-  paymentRequestMaxTotal: "Celkem nejvýš {total}; nevyužité poplatky se vrátí",
+  paymentRequestMaxTotal:
+    "Nejvýš {total} včetně poplatků až {fee}. Nevyužité poplatky se vrátí.",
   paymentRequestOtherRecipient:
     "Tato platba půjde na {recipient}, ne osobě z tohoto chatu.",
   paymentRequestEnterAmount: "Zadej částku",
@@ -1557,8 +1625,12 @@ export const cs = {
     "Použij místo toho tlačítko pro přihlášení přes Linky přímo na {site}. Takový přihlašovací kód může ukázat jakákoli stránka, proto ho Linky pro {site} neschválí.",
   lnurlWithdrawPreparing: "Připravuji výběr…",
   lnurlWithdrawPending: "Výběr čeká na připsání do peněženky.",
-  lnurlWithdrawFailed: "Výběr přes LNURLw selhal",
+  lnurlWithdrawFailed:
+    "Výběr se nepodařilo potvrdit. Za chvíli zkontrolujte zůstatek. Pokud nic nepřijde, zkuste to znovu nebo si vyžádejte nový kód pro výběr.",
   lnurlWithdrawVariableAmount: "Linky vyzvedne maximální dostupnou částku.",
+  lnurlLookupTimeout: "Server neodpověděl včas. Zkuste to za chvíli znovu.",
+  lnurlLookupFailed:
+    "Tento kód nebo adresu se nepodařilo načíst. Zkontrolujte připojení a zkuste to znovu, nebo požádejte o nový.",
   lnurlPayLoading: "Načítám platební údaje…",
   lnurlPayLoadFailed: "Nepodařilo se načíst platební údaje",
   lnurlPayAmountTooLow: "Částka je pod minimum {min} sat.",
@@ -1568,10 +1640,52 @@ export const cs = {
   payMissingLn: "Chybí lightning adresa.",
   payInvalidAmount: "Neplatná částka",
   payInsufficient: "Nemáš dost peněz.",
+  lightningInvoiceExpired: "Platnost faktury vypršela. Požádejte o novou.",
+  walletBusy: "Peněženka ještě něco dokončuje. Zkuste to za chvíli znovu.",
   payFeeEstimating: "Odhadujeme poplatek…",
   payLightningFeeHint: "Poplatek za Lightning asi {fee}",
   lightningInvoiceConfirmUnknownAmount: "Neznámá částka",
   payNetworkError: "Platbu nelze odeslat kvůli chybě sítě.",
+  walletNotReady:
+    "Peněženka ještě není připravena. Zkuste to za chvíli znovu, a pokud to nepomůže, restartujte Linky.",
+  mintNotResponding:
+    "Od mintu se nepodařilo získat jasnou odpověď. Zkontrolujte připojení a zkuste to za chvíli znovu.",
+  mintBalanceTooLow:
+    "Zůstatek u mintu nepokryje částku a poplatky. Zkuste menší částku nebo jiný mint.",
+  amountBelowMintFee:
+    "Částka je příliš malá na to, aby pokryla poplatek mintu. Je potřeba větší částka.",
+  mintAmountLimit:
+    "Mint tuto částku nepovoluje. Zkuste jinou částku nebo jiný mint.",
+  invoiceAlreadyPaid:
+    "Tato faktura už je zaplacená. Pokud potřebujete platit znovu, požádejte o novou.",
+  payCostIncreased:
+    "Cena je teď vyšší, než jste potvrdili, takže se nic neodeslalo. Zkontrolujte novou cenu a potvrďte ji znovu.",
+  payQuoteExpired:
+    "Platnost ceny od mintu vypršela dřív, než se něco odeslalo. Zkuste to znovu a získáte novou.",
+  payNotCompleted:
+    "Tuto platbu se nepodařilo potvrdit. Zkontrolujte historii a zkuste to znovu, jen pokud není zaplaceno.",
+  payPricingFailed:
+    "Nic se nezaplatilo, protože se nepodařilo zjistit cenu. Zkuste to za chvíli znovu.",
+  payRecipientNoInvoice:
+    "Nic se neodeslalo, protože se od příjemce nepodařilo získat použitelnou fakturu na tuto částku. Zkuste to později nebo příjemce o fakturu požádejte.",
+  payNotDelivered:
+    "Nepodařilo se ověřit, že platba dorazila. Než zaplatíte znovu, zkontrolujte historii.",
+  npubCashReceiveFailed:
+    "Platbu na vaši Lightning adresu se nepodařilo přijmout. Podívejte se do tokenů v peněžence, jestli ji můžete zkusit přijmout znovu.",
+  mintMoveNotAllowed:
+    "Peníze se nepřesunuly, protože se změnila tato platba nebo nastavení mintů. Zkontrolujte je a zkuste to znovu.",
+  cashuEmitFailed:
+    "Token se nepodařilo vytvořit. Zkontrolujte zůstatek a zkuste to znovu.",
+  cashuTokenUnreadable:
+    "Tento token nejde přečíst. Zkopírujte ho znovu celý nebo požádejte odesílatele o nový.",
+  cashuTokenLocked:
+    "Tento token je zamčený na klíč, který vaše peněženka nemá. Požádejte odesílatele o nezamčený.",
+  cashuTokenChanged:
+    "Tento token se změnil nebo už není ve vaší peněžence. Vraťte se k tokenům a zkontrolujte ho tam.",
+  cashuTokenUpdateFailed:
+    "S tímto tokenem se něco nepovedlo. Než to zkusíte znovu, zkontrolujte jeho stav.",
+  cashuRecoveryFailed:
+    "Hledání vašich tokenů se nedokončilo. Zkontrolujte připojení a zkuste to znovu.",
   mintAcceptRequests: "Přijímat v žádostech o platbu",
   noDmInbox:
     "Kontakt nemá zveřejněnou schránku na zprávy. Požádejte ho o její nastavení.",
@@ -1635,6 +1749,7 @@ export const cs = {
   nearbySells: "V okolí · Má bitcoin navíc",
   nearbyYou: "Vy",
   beacon: "Maják",
+  beaconNotStopped: "Maják se nepodařilo vypnout. Zkuste to znovu.",
   beaconStatusOff: "Vypnuto",
   beaconStatusBroadcastingOne: "Vysílá 1 kontaktu",
   beaconStatusBroadcastingOther: "Vysílá kontaktům: {count}",
@@ -1792,7 +1907,12 @@ export const cs = {
   onchainTransferPaused: "Teď to nejde. Zkuste to prosím později.",
   onchainTransferUpdateRequired:
     "Pro on-chain transakce aktualizujte Linky na verzi {version} nebo novější.",
-  onchainTransferRequestFailed: "Transakci se nepodařilo zahájit.",
+  onchainTransferRequestFailed:
+    "Transakci se nepodařilo zahájit a nic se neodeslalo. Zkuste to znovu, nebo se obraťte na podporu.",
+  onchainSendPaidNotSaved:
+    "Platba byla odeslána, ale Linky to nedokázalo uložit do tohoto zařízení. Neplaťte znovu. Pokud se transakce neposune dál, obraťte se na podporu.",
+  onchainTransferCancelUnconfirmed:
+    "Zrušení se nepodařilo potvrdit. Za chvíli transakci zkontrolujte. Pokud není zrušená, zkuste to znovu nebo se obraťte na podporu.",
   onchainTransferNotFound: "Transakce nenalezena",
   onchainTransferPhaseWaitingForDetails: "Čeká na podrobnosti",
   onchainTransferPhaseReadyToSend: "Připraveno k odeslání",
@@ -1815,8 +1935,11 @@ export const cs = {
     "Vaše platba je potvrzená. {amount} vám připíšeme na zůstatek do 24 hodin.",
   onchainSendCompletedHint: "{amount} jsme poslali do vaší on-chain peněženky.",
   onchainReceiveCompletedHint: "{amount} máte na zůstatku.",
+  onchainSendDeniedHint:
+    "Tuto transakci nešlo provést. Neposílejte další platbu. Obraťte se na podporu, která ověří, jestli ta vaše už odešla.",
   onchainTransferDeniedHint:
-    "Tuto transakci nešlo provést. Nic jsme vám nestrhli.",
+    "Tuto transakci nešlo provést. Nic jsme vám nestrhli. Požádejte o ni znovu, nebo se obraťte na podporu.",
+  onchainTransferSupportNote: "Poznámka od podpory: {reason}",
   onchainTransferCancelledHint: "Tato transakce byla zrušena.",
   onchainTransferRefundedHint: "Peníze jsme vám vrátili.",
   onchainReceiveDepositQr: "QR kód bitcoinové platby",

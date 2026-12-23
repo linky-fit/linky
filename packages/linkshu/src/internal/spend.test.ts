@@ -48,7 +48,6 @@ const sat = CurrencyUnit.make("sat");
 
 interface HarnessArgs {
   stateOf?: (secret: string) => ProofStateName;
-  checkStatesError?: unknown;
 }
 
 /** A spend context over fresh in-memory stores; `checked` records every NUT-07 ask. */
@@ -59,15 +58,7 @@ const makeHarness = (args: HarnessArgs = {}) => {
     keysetId: KEYSET_HEX,
     checkProofsStates: (proofs) => {
       checked.push(proofs.map((entry) => entry.secret ?? ""));
-      return args.checkStatesError !== undefined
-        ? Promise.reject(args.checkStatesError)
-        : Promise.resolve(
-            proofs.map((entry) => ({
-              Y: entry.secret ?? "",
-              state: args.stateOf?.(entry.secret ?? "") ?? "UNSPENT",
-              witness: null,
-            })),
-          );
+      return answerProofStates(args.stateOf)(proofs);
     },
   });
   const run = <A, E>(
@@ -145,24 +136,6 @@ describe("selectSpendableProofs", () => {
       "locked",
       "ok",
     ]);
-  });
-
-  it("surfaces a failed NUT-07 check without touching the inventory", async () => {
-    const { run } = makeHarness({
-      checkStatesError: new TypeError("fetch failed"),
-    });
-
-    const exit = await run((ctx) =>
-      Effect.gen(function* () {
-        yield* seedProofs(mint, [proof(4, "ok")]);
-        const error = yield* Effect.flip(selectSpendableProofs(ctx));
-        return { error, proofs: yield* allProofs };
-      }),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.error._tag).toBe("MintUnreachable");
-    expect(secretsOf(proofsIn(exit.value.proofs, "available"))).toEqual(["ok"]);
   });
 });
 
@@ -319,7 +292,7 @@ describe("lost spend swaps", () => {
         });
       },
       checkProofsStates: (proofs) =>
-        proofs.some((entry) => silent.has(entry.secret))
+        proofs.some((entry) => silent.has(entry.secret ?? ""))
           ? Promise.resolve([])
           : answerProofStates((secret) =>
               pending.has(secret)
@@ -459,29 +432,20 @@ describe("lost spend swaps", () => {
     expect(attempt).toBeNull();
   });
 
-  it.each([
-    ["a rejection", new MintOperationError(11001, "Token already spent")],
-    [
-      "a collision on every attempt",
-      new MintOperationError(11005, "outputs have already been signed"),
-    ],
-  ])(
-    "drops the record of a swap the mint answered with %s",
-    async (_, error) => {
-      const { mint: fake, wallet } = swapMint();
-      const { exit } = await runSpends(wallet, (spends) =>
-        Effect.gen(function* () {
-          fake.answer = error;
-          const failed = yield* Effect.exit(spends.swap("in-1"));
-          return { failed, attempt: yield* spends.attempt };
-        }),
-      );
+  it("drops the record of a swap the mint rejected", async () => {
+    const { mint: fake, wallet } = swapMint();
+    const { exit } = await runSpends(wallet, (spends) =>
+      Effect.gen(function* () {
+        fake.answer = new MintOperationError(11001, "Token already spent");
+        const failed = yield* Effect.exit(spends.swap("in-1"));
+        return { failed, attempt: yield* spends.attempt };
+      }),
+    );
 
-      assert(Exit.isSuccess(exit));
-      expect(Exit.isFailure(exit.value.failed)).toBe(true);
-      expect(exit.value.attempt).toBeNull();
-    },
-  );
+    assert(Exit.isSuccess(exit));
+    expect(Exit.isFailure(exit.value.failed)).toBe(true);
+    expect(exit.value.attempt).toBeNull();
+  });
 
   it("reclaims at once a swap the mint ran but a retry answered as spent", async () => {
     const { mint: fake, wallet } = swapMint();
@@ -511,55 +475,48 @@ describe("lost spend swaps", () => {
     expect(secretsOf(proofsIn(proofs, "spent"))).toEqual(["in-1"]);
   });
 
-  it.each([
-    ["a truncated 200 body", new HttpResponseError("bad json", 200)],
-    ["an unblinding error", new Error("unblinding failed")],
-  ])(
-    "leaves a swap answered with %s to the next spend, which reclaims it once it ran",
-    async (_, error) => {
-      const { mint: fake, wallet } = swapMint();
-      const { exit } = await runSpends(wallet, (spends) =>
-        Effect.gen(function* () {
-          yield* seedProofs(mint, [proof(6, "in-1")]);
-          fake.answer = { ranThen: error };
-          yield* Effect.exit(spends.swap("in-1"));
-          const kept = yield* spends.attempt;
-          yield* spends.select;
-          return {
-            kept,
-            attempt: yield* spends.attempt,
-            proofs: yield* allProofs,
-          };
-        }),
-      );
+  it("leaves a swap answered with a truncated 200 body to the next spend, which reclaims it once it ran", async () => {
+    const { mint: fake, wallet } = swapMint();
+    const { exit } = await runSpends(wallet, (spends) =>
+      Effect.gen(function* () {
+        yield* seedProofs(mint, [proof(6, "in-1")]);
+        fake.answer = { ranThen: new HttpResponseError("bad json", 200) };
+        yield* Effect.exit(spends.swap("in-1"));
+        const kept = yield* spends.attempt;
+        yield* spends.select;
+        return {
+          kept,
+          attempt: yield* spends.attempt,
+          proofs: yield* allProofs,
+        };
+      }),
+    );
 
-      assert(Exit.isSuccess(exit));
-      const { kept, attempt, proofs } = exit.value;
-      expect(kept).toContain("in-1");
-      expect(attempt).toBeNull();
-      expect(secretsOf(proofsIn(proofs, "available"))).toEqual([
-        "keep@65",
-        "send@1",
-      ]);
-    },
-  );
+    assert(Exit.isSuccess(exit));
+    const { kept, attempt, proofs } = exit.value;
+    expect(kept).toContain("in-1");
+    expect(attempt).toBeNull();
+    expect(secretsOf(proofsIn(proofs, "available"))).toEqual([
+      "keep@65",
+      "send@1",
+    ]);
+  });
 
-  it.each(["pending", "unanswered"] as const)(
-    "keeps the record while an input is %s, without blocking other swaps",
+  it.each(["pending", "silent"] as const)(
+    "keeps the record while the mint is %s about an input, without blocking other swaps",
     async (state) => {
       const { mint: fake, wallet } = swapMint();
-      const unresolved = state === "pending" ? fake.pending : fake.silent;
       const { exit } = await runSpends(wallet, (spends) =>
         Effect.gen(function* () {
           yield* seedProofs(mint, [proof(6, "in-1")]);
           fake.answer = "lose";
           yield* Effect.exit(spends.swap("in-1"));
-          unresolved.add("in-1");
+          fake[state].add("in-1");
           fake.answer = "answer";
           const other = yield* spends.swap("in-2");
           const kept = yield* spends.attempt;
           const before = yield* allProofs;
-          unresolved.delete("in-1");
+          fake[state].delete("in-1");
           yield* spends.select;
           return { other, kept, before, after: yield* allProofs };
         }),

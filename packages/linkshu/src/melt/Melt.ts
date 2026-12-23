@@ -9,7 +9,6 @@ import {
   InsufficientFunds,
   MintRejected,
   MintUnreachable,
-  MaxTotalExceeded,
   PaymentFailed,
   PaymentPending,
   QuoteExpired,
@@ -38,7 +37,6 @@ import type { MeltOfEnvelope } from "../envelope/internal/envelopes";
 import { Inspector } from "../inspector/Inspector";
 import { cashuAmountToNumber } from "../internal/cashuAmounts";
 import { recoverFromCollision } from "../internal/collisionRecovery";
-import { errorMessage } from "../internal/errorMessage";
 import {
   advanceCounterTo,
   nextCounter,
@@ -64,6 +62,7 @@ import { pollUntil } from "../internal/poll";
 import { decodeQuoteId, emitQuoteState } from "../internal/quotes";
 import {
   malformedSwapProofs,
+  offerWithin,
   selectSpendableProofs,
   settleSwap,
   swapProofsForAmount,
@@ -74,6 +73,8 @@ import { sat } from "../internal/units";
 import {
   feeInclusiveTotal,
   inputFeeForProofs,
+  proofsWorthSpending,
+  selectionInputFee,
 } from "../mint/internal/keysetFees";
 import {
   boundKeysetId,
@@ -412,6 +413,15 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
         };
       });
 
+    /** Change of a melt the mint already paid: failing to fetch it must not read as a payment that never left. */
+    const paidChange = (
+      wallet: LoadedWallet,
+      pending: PendingMelt,
+    ): Effect.Effect<MeltChange, PaymentPending> =>
+      Effect.mapError(reclaimBlankChange(wallet, pending), () =>
+        paymentPendingOf(pending),
+      );
+
     /**
      * The payment settled: NUT-08 change becomes `available` in the same
      * write that marks the held inputs `spent`, then the record closes, so
@@ -484,7 +494,7 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
           return yield* Effect.fail(paymentPendingOf(pending));
         }
         if (state === "PAID") {
-          const change = yield* reclaimBlankChange(wallet, pending);
+          const change = yield* paidChange(wallet, pending);
           return yield* finishPaid(pending, change);
         }
         if (state === "UNPAID") {
@@ -561,7 +571,7 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
           return yield* finishPaid(
             exec.pending,
             change === null
-              ? yield* reclaimBlankChange(exec.wallet, exec.pending)
+              ? yield* paidChange(exec.wallet, exec.pending)
               : { proofs: change, amount: totalAmount(change) },
           );
         }
@@ -571,11 +581,8 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
         return yield* awaitPendingSettlement(exec);
       });
 
-    // A concurrent quote check can settle the payment before the mint rejects the POST.
-    const resolveMeltError = (
-      exec: MeltExecution,
-      failure: MintRejected | MintUnreachable,
-    ): Effect.Effect<MeltReceipt, MeltError> =>
+    /** The quote's state after a melt request that got no usable answer; null when the mint does not say. */
+    const stateAfterError = (exec: MeltExecution): Effect.Effect<QuoteState> =>
       Effect.gen(function* () {
         const checked = yield* Effect.result(
           checkQuote(exec.wallet, exec.pending).pipe(
@@ -587,6 +594,16 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
           : null;
         if (state !== null)
           emitQuoteState(inspector, "melt", exec.pending, state);
+        return state;
+      });
+
+    /** An error answer does not prove the invoice unpaid; only the quote's state settles the melt. */
+    const resolveMeltError = (
+      exec: MeltExecution,
+      failure: MintRejected | MintUnreachable,
+      state: QuoteState,
+    ): Effect.Effect<MeltReceipt, MeltError> =>
+      Effect.gen(function* () {
         if (state === "UNPAID" && failure._tag === "MintRejected") {
           yield* releaseInputs(
             exec.pending,
@@ -624,7 +641,9 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
      * Each attempt's blank slot is in the record and its full blank range
      * burnt before the request reaches the mint, so a restore after the
      * melt reproduces exactly this accounting. `createRecord` reserved the
-     * first attempt's range; a collision retry reserves past it.
+     * first attempt's range; a collision retry reserves past it, and only
+     * while the quote is UNPAID: replacing the slot of an attempt that paid
+     * would lose its change.
      */
     const executeMelt = (
       started: MeltExecution,
@@ -636,8 +655,7 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
         );
         let exec = started;
         let reservedCounter: number | null = exec.pending.counter;
-        let lastCollision: unknown = null;
-        for (let attempt = 0; attempt < MAX_MELT_ATTEMPTS; attempt += 1) {
+        for (let attempt = 1; ; attempt += 1) {
           const counter =
             reservedCounter ??
             (yield* reserveBlanks(
@@ -667,9 +685,12 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
             return yield* settleMeltResponse(exec, outcome.success);
           }
           const raw = outcome.failure;
-          if (isRecoverableOutputCollision(raw)) {
-            lastCollision = raw;
-            if (attempt + 1 === MAX_MELT_ATTEMPTS) break;
+          const state = yield* stateAfterError(exec);
+          if (
+            state === "UNPAID" &&
+            isRecoverableOutputCollision(raw) &&
+            attempt < MAX_MELT_ATTEMPTS
+          ) {
             const retryCounter = yield* Effect.result(
               reserveBlanks(
                 scope,
@@ -688,7 +709,6 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
               ),
             );
             if (Result.isFailure(retryCounter)) {
-              // The last attempt was definitively rejected by the mint.
               yield* releaseInputs(exec.pending, "failed", "melt-rejected");
               return yield* Effect.fail(retryCounter.failure);
             }
@@ -698,16 +718,9 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
           return yield* resolveMeltError(
             exec,
             classifyMintError(scope.mint, raw),
+            state,
           );
         }
-        const failure = classifyMintError(scope.mint, lastCollision);
-        yield* releaseInputs(
-          exec.pending,
-          "failed",
-          "melt-rejected",
-          encodeMeltError(failure),
-        );
-        return yield* Effect.fail(failure);
       });
 
     /** A melt this store sent for the quote, which paying again would overwrite. */
@@ -814,53 +827,6 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
         return priced;
       });
 
-    /**
-     * The proofs a swap of `amount` spends, chosen up front so its input fee
-     * is known: the swap picks among these alone, so it pays at most their
-     * fee. Fails before anything moves: with `MaxTotalExceeded` when the
-     * inputs it mints plus that fee exceed `limit.maxTotal`, with
-     * `PaymentFailed` when a proof's keyset fee is unknown.
-     */
-    const offerWithin = (
-      wallet: LoadedWallet,
-      spendable: ReadonlyArray<StoredProof>,
-      amount: number,
-      limit: { readonly maxTotal: number; readonly quoteId: QuoteId },
-      mint: MintUrl,
-    ): Effect.Effect<
-      ReadonlyArray<StoredProof>,
-      PaymentFailed | MaxTotalExceeded
-    > =>
-      Effect.gen(function* () {
-        const notSent = (detail: string) =>
-          new PaymentFailed({ mint, quoteId: limit.quoteId, detail });
-        const required = feeInclusiveTotal(wallet, amount);
-        const { send } = yield* Effect.try({
-          try: () =>
-            wallet.selectProofsToSend(
-              spendable.map(toDomainProof),
-              required,
-              true,
-            ),
-          catch: (error) =>
-            notSent(
-              `the melt inputs could not be priced (${errorMessage(error, "unknown keyset")}); nothing was sent`,
-            ),
-        });
-        const chosen = new Set(send.map((proof) => proof.secret));
-        const offered = spendable.filter((proof) => chosen.has(proof.secret));
-        if (offered.length === 0) return spendable;
-        const total = required + inputFeeForProofs(wallet, send);
-        if (total > limit.maxTotal) {
-          return yield* new MaxTotalExceeded({
-            mint,
-            total: Amount.make(total),
-            maxTotal: Amount.make(limit.maxTotal),
-          });
-        }
-        return offered;
-      });
-
     const spendContextAt = (
       wallet: LoadedWallet,
       mint: MintUrl,
@@ -883,7 +849,7 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
       wallet: LoadedWallet,
       scope: CounterScope,
       amount: number,
-      limit?: { readonly maxTotal: number; readonly quoteId: QuoteId },
+      limit?: { readonly maxTotal: Amount; readonly quoteId: QuoteId },
       selection?: SpendSelection,
     ): Effect.Effect<FundedInputs, MeltError> =>
       Effect.gen(function* () {
@@ -900,7 +866,19 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
         const offered =
           limit === undefined
             ? spendable
-            : yield* offerWithin(wallet, spendable, amount, limit, scope.mint);
+            : yield* offerWithin(
+                wallet,
+                scope.mint,
+                spendable,
+                feeInclusiveTotal(wallet, amount),
+                limit.maxTotal,
+                (detail) =>
+                  new PaymentFailed({
+                    mint: scope.mint,
+                    quoteId: limit.quoteId,
+                    detail,
+                  }),
+              );
         const swapped = yield* swapProofsForAmount(
           { ...ctx, wallet, scope },
           {
@@ -1166,15 +1144,19 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
           yield* proofStore.loadUnspent,
           priced.mint,
           sat,
-        ).filter((proof) => proof.state === "available");
+        )
+          .filter((proof) => proof.state === "available")
+          .map(toDomainProof);
         const invoiceTotal = priced.amount + priced.feeReserve;
-        const maxTotal =
-          feeInclusiveTotal(wallet, invoiceTotal) +
-          inputFeeForProofs(wallet, available.map(toDomainProof));
+        const inputs = feeInclusiveTotal(wallet, invoiceTotal);
+        const maxTotal = inputs + selectionInputFee(wallet, available, inputs);
         return new MeltCost({
           quote: priced,
           inputFee: NonNegativeAmount.make(maxTotal - invoiceTotal),
           maxTotal: Amount.make(maxTotal),
+          spendable: NonNegativeAmount.make(
+            totalAmount(proofsWorthSpending(wallet, available)),
+          ),
         });
       }).pipe(inspectOperation(inspector, "melt.cost", { mint: priced.mint }));
 

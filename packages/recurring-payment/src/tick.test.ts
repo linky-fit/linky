@@ -29,11 +29,8 @@ const plan = (
 
 describe("planRecurringPaymentTick", () => {
   describe("sending", () => {
-    it("does nothing before the due time", () => {
+    it("pays at the due time and not before", () => {
       expect(plan([order()], DUE - 1)).toEqual([]);
-    });
-
-    it("pays at the due time", () => {
       expect(plan([order()], DUE)).toMatchObject([
         {
           kind: "run",

@@ -278,14 +278,12 @@ function ConversationBody({
   const isUnknown = contact.isUnknownContact === true;
   const ln = (contact.lnAddress ?? "").trim();
   const cashuBalance = balance?.cashuBalance ?? 0;
-  const cashuIsBusy = balance?.cashuIsBusy ?? false;
   const previousSeenWindows = usePreviousSeenWindows(chatId);
   const viewModels = useMemo(
     () =>
       buildViewModels({
         bankPaymentOfferMessages,
         cashuBalanceAfterMelt: balance?.cashuBalanceAfterMelt ?? 0,
-        cashuIsBusy,
         chatMessages: conversation,
         chatOwnPubkeyHex: ownPubkey,
         formatDisplayedAmountText,
@@ -302,7 +300,6 @@ function ConversationBody({
       balance?.cashuBalanceAfterMelt,
       bankPaymentOfferMessages,
       buildViewModels,
-      cashuIsBusy,
       previousSeenWindows,
       contact.chatPeerSeenAtSec,
       contact.chatPeerSeenSinceSec,
@@ -381,10 +378,10 @@ function ConversationBody({
         : undefined,
       onReviewToken: (item) => latest.current.reviewToken(item),
       onMintIconError: (url) => latest.current.markMintIconFailed(url),
-      onPayPaymentRequest: (message, request, sourceMint) =>
+      onPayPaymentRequest: (message, request) =>
         latest.current
           .walletCommands?.()
-          .payChatPaymentRequest(message, request, sourceMint),
+          .payChatPaymentRequest(message, request),
       onDeclinePaymentRequest: (message) =>
         void commands.current?.declinePaymentRequest(message),
       onOpenBankPaymentOffer: (message, offer) => {
@@ -399,10 +396,8 @@ function ConversationBody({
           offerId: offer.offerId,
         });
       },
-      onSettleBankPaymentOffer: async (message, sourceMint) => {
-        await latest.current
-          .walletCommands?.()
-          .settleBankPaymentOffer(message, sourceMint);
+      onSettleBankPaymentOffer: async (message) => {
+        await latest.current.walletCommands?.().settleBankPaymentOffer(message);
       },
       onOpenSharedListing: (message, { author, listing }) => {
         const messageId = MessageId.fromUnknown(message.id);
@@ -444,7 +439,6 @@ function ConversationBody({
       canPay,
       canRequest: !isUnknown && hasRecipient,
       canStartPay,
-      busy: cashuIsBusy,
       isFeedbackContact: npub === FEEDBACK_CONTACT_NPUB,
       pay: () => openContactPay(chatId, true),
       request: () => openContactPay(chatId, true, "request"),
@@ -452,7 +446,6 @@ function ConversationBody({
     [
       canPay,
       canStartPay,
-      cashuIsBusy,
       chatId,
       hasRecipient,
       isUnknown,
@@ -469,7 +462,7 @@ function ConversationBody({
       ),
     [conversationLength],
   );
-  const settleBankPaymentOfferDisabled = balance?.cashuIsBusy ?? true;
+  const settleBankPaymentOfferDisabled = balance === null;
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -511,9 +504,6 @@ function ConversationBody({
             viewModel.bankPaymentOfferInfo !== null &&
             settleBankPaymentOfferDisabled
           }
-          payPaymentRequestBusy={
-            viewModel.paymentRequestInfo !== null && cashuIsBusy
-          }
           actions={rowActions}
           contactsGroupAssignment={
             contactsGroupAssignment?.messageId === viewModel.message.id
@@ -528,7 +518,6 @@ function ConversationBody({
     [
       conceal,
       reveal,
-      cashuIsBusy,
       contactsGroupAssignment,
       firstUnreadId,
       formatDisplayedAmountText,
@@ -613,9 +602,9 @@ function ConversationBody({
                 icon="Info"
                 title={t("chatUnknownContactWarning")}
                 description={
-                  <Row gap="$sm" paddingTop="$xs">
+                  <Row flexWrap="wrap" gap="$sm" paddingTop="$xs">
                     <Button
-                      flex={1}
+                      flexGrow={1}
                       testID="chat-unknown-add"
                       onPress={() => void addUnknownContactFromChat()}
                     >
@@ -623,7 +612,7 @@ function ConversationBody({
                     </Button>
                     {!reporters ? (
                       <Button
-                        flex={1}
+                        flexGrow={1}
                         variant="secondary"
                         testID="chat-unknown-block"
                         onPress={() => setConfirmBlock(true)}

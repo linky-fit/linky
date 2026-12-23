@@ -1,8 +1,13 @@
 import { Atom, type AtomRegistry } from "effect/reactivity";
 
 const MAX_VISIBLE_TOASTS = 2;
-const TOAST_DURATION_MS = 2500;
-const ACTION_TOAST_DURATION_MS = 6000;
+const MS_PER_CHARACTER = 60;
+const MIN_DURATION_MS = 2_500;
+const MIN_ACTION_DURATION_MS = 6_000;
+const MAX_DURATION_MS = 8_000;
+
+const readingTimeMs = (text: string, minMs: number) =>
+  Math.min(MAX_DURATION_MS, Math.max(minMs, text.length * MS_PER_CHARACTER));
 
 export interface ToastAction {
   label: string;
@@ -19,9 +24,15 @@ export interface Toast {
 export interface PushToastOptions {
   onClick?: () => void;
   actions?: ReadonlyArray<ToastAction>;
+  /** How long the toast stays; by default long enough to read its text. */
+  durationMs?: number;
 }
 
-export type PushToast = (message: string, options?: PushToastOptions) => void;
+/** Shows a toast and returns a function that dismisses it early. */
+export type PushToast = (
+  message: string,
+  options?: PushToastOptions,
+) => () => void;
 
 export interface ToastCommands {
   readonly pushToast: PushToast;
@@ -46,14 +57,16 @@ const makeToastCommands = (
       toasts.filter((toast) => toast.id !== id),
     );
 
+  const dismissToast = (id: string) => {
+    remove(id);
+    clearTimer(id);
+  };
+
   return {
-    dismissToast: (id) => {
-      remove(id);
-      clearTimer(id);
-    },
+    dismissToast,
     pushToast: (message, options) => {
       const text = message.trim();
-      if (!text) return;
+      if (!text) return () => {};
 
       const id = `${Date.now()}_${Math.random().toString(16).slice(2)}`;
       const next = [
@@ -73,13 +86,15 @@ const makeToastCommands = (
       timers.set(
         id,
         setTimeout(
-          () => {
-            remove(id);
-            timers.delete(id);
-          },
-          options?.actions ? ACTION_TOAST_DURATION_MS : TOAST_DURATION_MS,
+          () => dismissToast(id),
+          options?.durationMs ??
+            readingTimeMs(
+              text,
+              options?.actions ? MIN_ACTION_DURATION_MS : MIN_DURATION_MS,
+            ),
         ),
       );
+      return () => dismissToast(id);
     },
     clearTimers: () => {
       for (const timer of timers.values()) clearTimeout(timer);

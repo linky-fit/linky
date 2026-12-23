@@ -35,42 +35,25 @@ class Book {
 }
 
 describe("applyBankPaymentOfferSnapshot", () => {
-  it.each([false, true])(
-    "closes a losing acceptance even when its timestamp is newer than the offerer's decision (self: %s)",
-    (self) => {
-      const viewer = self ? me : payer;
-      const offered = applyBankPaymentOfferSnapshot(
-        emptyBankPaymentOfferState,
-        snapshot("offered", self, self ? {} : { from: me }),
-        viewer,
-        NOW,
-      ).state;
-      const accepted = applyBankPaymentOfferSnapshot(
-        offered,
-        snapshot("accepted", !self, {
-          from: self ? payer : me,
-          sentAt: UnixSeconds.make(START + 2),
-        }),
-        viewer,
-        NOW,
-      ).state;
-      expect(accepted.offers[0]?.status).toBe("accepted");
-      const result = applyBankPaymentOfferSnapshot(
-        accepted,
-        snapshot("accepted_by_other", self, {
-          ...(self ? {} : { from: me }),
+  it("closes a losing acceptance even when its timestamp is newer than the offerer's decision", () => {
+    const book = new Book();
+    book.apply(snapshot("offered", true));
+    book.apply(
+      snapshot("accepted", false, { sentAt: UnixSeconds.make(START + 2) }),
+    );
+    expect(book.state.offers[0]?.status).toBe("accepted");
+    expect(
+      book.apply(
+        snapshot("accepted_by_other", true, {
           sentAt: UnixSeconds.make(START + 1),
         }),
-        viewer,
-        NOW,
-      );
-      expect(result.accepted).toHaveLength(1);
-      expect(result.state.offers[0]).toMatchObject({
-        status: "accepted_by_other",
-        spdPayload: null,
-      });
-    },
-  );
+      ),
+    ).toHaveLength(1);
+    expect(book.state.offers[0]).toMatchObject({
+      status: "accepted_by_other",
+      spdPayload: null,
+    });
+  });
 
   it("does not create a fabricated outgoing paid offer", () => {
     const book = new Book();
@@ -207,29 +190,26 @@ describe("applyBankPaymentOfferSnapshot", () => {
 });
 
 describe("applyBankPaymentOfferReceipt", () => {
-  it.each<"canceled">(["canceled"])(
-    "does not reopen a %s thread even when the receipt has a later timestamp",
-    (status) => {
-      const book = new Book();
-      book.authorizePayer();
-      const details = book.state.offers[0];
-      if (!details) throw new Error("Missing bank details");
-      const draft = bankPaymentOfferResponseDraft(
-        details,
-        "bank_details_sent",
-        me,
-        START,
-      );
-      if (!draft) throw new Error("Missing bank-details draft");
-      book.apply(snapshot(status, true));
+  it("does not reopen a canceled thread even when the receipt has a later timestamp", () => {
+    const book = new Book();
+    book.authorizePayer();
+    const details = book.state.offers[0];
+    if (!details) throw new Error("Missing bank details");
+    const draft = bankPaymentOfferResponseDraft(
+      details,
+      "bank_details_sent",
+      me,
+      START,
+    );
+    if (!draft) throw new Error("Missing bank-details draft");
+    book.apply(snapshot("canceled", true));
 
-      const result = applyBankPaymentOfferReceipt(
-        book.state,
-        payer,
-        receiptFor(draft, UnixSeconds.make(START + 1)),
-      );
-      expect(result.state).toBe(book.state);
-      expect(result.offer?.status).toBe(status);
-    },
-  );
+    const result = applyBankPaymentOfferReceipt(
+      book.state,
+      payer,
+      receiptFor(draft, UnixSeconds.make(START + 1)),
+    );
+    expect(result.state).toBe(book.state);
+    expect(result.offer?.status).toBe("canceled");
+  });
 });

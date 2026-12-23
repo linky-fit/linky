@@ -26,7 +26,9 @@ export class AppErrorBoundary extends Component<
       tag: "app.renderFailed",
       summary: "A render failed; the app shows its error",
       payload: {
-        name: error instanceof Error ? error.name : typeof error,
+        name: redactDiagnosticText(
+          error instanceof Error ? error.name : typeof error,
+        ),
         message: redactDiagnosticText(
           error instanceof Error ? error.message : String(error),
         ),

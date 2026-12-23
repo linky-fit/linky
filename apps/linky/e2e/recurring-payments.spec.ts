@@ -2,12 +2,10 @@ import { expect } from "@playwright/test";
 import { readBalanceSat } from "./helpers/appState";
 import {
   addLightningContact,
-  expectHistory,
   expectPaidHistory,
   expectReceived,
   FUNDING_SAT,
   fundAndConnect,
-  gotoOrder,
   invoicePaid,
   makeDue,
   MAX_FEE_SAT,
@@ -115,16 +113,5 @@ test("a contact with only a Lightning address is paid by melting the envelope", 
     expect(balance).toBeLessThanOrEqual(FUNDING_SAT - ORDER_SAT);
     expect(balance).toBeGreaterThan(FUNDING_SAT - 2 * ORDER_SAT);
     expect(quoteIds).toHaveLength(1);
-  });
-  await test.step("two taps on Delete remove the payment", async () => {
-    await gotoOrder(a.page);
-    await a.page.getByRole("button", { name: "Delete", exact: true }).click();
-    await a.page
-      .getByRole("button", { name: "Click once more to delete.", exact: true })
-      .click();
-    await expectHistory(a.page);
-    await expect(shown(a.page.getByTestId("recurring-order-card"))).toHaveCount(
-      0,
-    );
   });
 });

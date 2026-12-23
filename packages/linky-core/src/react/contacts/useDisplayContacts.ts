@@ -2,6 +2,7 @@ import { isFeatureEnabled } from "../../platform/features";
 import { decodeNpub } from "@linky-fit/linkstr";
 import { advertisedProxyPaymentCurrencies } from "@linky-fit/proxy-payment";
 import { useAtomValue } from "@linky-fit/linkstr-react";
+import { Atom } from "effect/reactivity";
 import React from "react";
 import {
   contactPictureUrl,
@@ -134,9 +135,18 @@ export const useDisplayContacts = () => {
   };
 };
 
+const contactByNpubAtom = Atom.make((get) => {
+  const byNpub = new Map<string, ContactRowLike>();
+  for (const contact of get(contactsAtom)) {
+    const npub = normalizeNpubIdentifier(contact.npub ?? "");
+    if (npub && !byNpub.has(npub)) byNpub.set(npub, contact);
+  }
+  return byNpub;
+});
+
 /** The name and picture a message shows for an npub it mentions. */
 export const useNpubMessageContactInfo = () => {
-  const contacts = useContacts();
+  const contactByNpub = useAtomValue(contactByNpubAtom);
   const unknownNames = useAtomValue(unknownNamesAtom);
   const pictures = useAtomValue(
     profileCacheAtom,
@@ -151,10 +161,7 @@ export const useNpubMessageContactInfo = () => {
       const npub = normalizeNpubIdentifier(rawNpub);
       if (!npub) return null;
 
-      const knownContact =
-        contacts.find(
-          (contact) => normalizeNpubIdentifier(contact.npub ?? "") === npub,
-        ) ?? null;
+      const knownContact = contactByNpub.get(npub);
       const derivedProfile = deriveDefaultProfile(npub, lang);
       const displayName = contactDisplayName(
         (knownContact?.name ?? "").trim() || unknownNames[npub] || null,
@@ -171,7 +178,14 @@ export const useNpubMessageContactInfo = () => {
         pictureUrl,
       };
     },
-    [contacts, currentNpub, lang, pictures, contactDisplayName, unknownNames],
+    [
+      contactByNpub,
+      currentNpub,
+      lang,
+      pictures,
+      contactDisplayName,
+      unknownNames,
+    ],
   );
 };
 

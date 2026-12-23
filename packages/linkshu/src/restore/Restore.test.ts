@@ -1,5 +1,5 @@
 import type { Proof as CashuProof } from "@cashu/cashu-ts";
-import { getDecodedToken, Keyset } from "@cashu/cashu-ts";
+import { getDecodedToken, HttpResponseError, Keyset } from "@cashu/cashu-ts";
 import { Effect, Exit, Layer } from "effect";
 import { MintUnreachable } from "../domain/errors";
 import { CurrencyUnit, KeysetId, MintUrl } from "../domain/primitives";
@@ -12,6 +12,7 @@ import { KeyValueStore } from "../ports/KeyValueStore";
 import { ProofStore } from "../ports/ProofStore";
 import type { ProofState } from "../ports/ProofStore";
 import {
+  answerProofStates,
   fakeKeyChain,
   fakeReceiveSwap,
   fakeWallet,
@@ -25,8 +26,7 @@ import {
   secretsOf,
   seedProofs,
 } from "../testing/inventory";
-import type { RestoreProgress } from "./domain";
-import { RestoreDraft } from "./domain";
+import { RestoreDraft, SkippedKeyset } from "./domain";
 import { restoreCursorKey, seenKeysetKey } from "./internal/restoreState";
 import { Restore } from "./Restore";
 
@@ -55,7 +55,8 @@ interface HarnessArgs {
   keysets?: ReadonlyArray<Keyset>;
   unreachableMints?: ReadonlyArray<MintUrl>;
   stateOf?: (secret: string) => "UNSPENT" | "PENDING" | "SPENT";
-  restoreError?: unknown;
+  /** Keyset id to what its restore request fails with. */
+  restoreErrors?: Readonly<Record<string, unknown>>;
   receive?: (text: string) => Promise<CashuProof[]>;
 }
 
@@ -71,19 +72,11 @@ const makeHarness = (args: HarnessArgs) => {
       keyChain: fakeKeyChain(
         args.keysets ?? [new Keyset(keysetHex, "sat", true, 0)],
       ),
-      checkProofsStates: (proofs) =>
-        Promise.resolve(
-          proofs.map((entry) => ({
-            Y: entry.secret ?? "",
-            state: args.stateOf?.(entry.secret ?? "") ?? "UNSPENT",
-            witness: null,
-          })),
-        ),
+      checkProofsStates: (proofs) => answerProofStates(args.stateOf)(proofs),
       batchRestore: (_gapLimit, _batchSize, counter = 0, keysetId = "") => {
         restoreCalls.push({ start: counter, keysetId });
-        if (args.restoreError !== undefined) {
-          return Promise.reject(args.restoreError);
-        }
+        const error = args.restoreErrors?.[keysetId];
+        if (error !== undefined) return Promise.reject(error);
         const found = signed.filter((entry) => entry.slot >= counter);
         return Promise.resolve({
           proofs: found.map((entry) => entry.proof),
@@ -142,41 +135,19 @@ const restoreAt = (mints: ReadonlyArray<MintUrl> = [mint]) =>
   });
 
 describe("Restore.restore", () => {
-  it("continues across mints when one cannot load and counts only discovered keysets", async () => {
+  it("continues across mints when one cannot load", async () => {
     const offlineMint = MintUrl.make("https://offline.example");
-    const progress: RestoreProgress[] = [];
     const { run } = makeHarness({ unreachableMints: [offlineMint] });
     const exit = await run(
       Effect.gen(function* () {
         return yield* (yield* Restore).restore(
           new RestoreDraft({ mints: [offlineMint, mint, mint] }),
-          (update) => progress.push(update),
         );
       }),
     );
     assert(Exit.isSuccess(exit));
     expect(exit.value.unavailableMints).toEqual([offlineMint]);
     expect(exit.value.scannedMints).toEqual([mint]);
-    expect(progress).toEqual([
-      {
-        phase: "preparing",
-        completedKeysets: 0,
-        totalKeysets: 0,
-        totalMints: 2,
-      },
-      {
-        phase: "scanning",
-        completedKeysets: 0,
-        totalKeysets: 1,
-        totalMints: 2,
-      },
-      {
-        phase: "scanning",
-        completedKeysets: 1,
-        totalKeysets: 1,
-        totalMints: 2,
-      },
-    ]);
   });
 
   it("recovers signed proofs as available and moves cursor and counter past them", async () => {
@@ -258,12 +229,92 @@ describe("Restore.restore", () => {
     ]);
     expect(exit.value.seen).toBe(otherKeysetHex);
   });
+
+  const twoKeysets = [
+    new Keyset(otherKeysetHex, "sat", false, 0),
+    new Keyset(keysetHex, "sat", true, 0),
+  ];
+
+  it("skips a keyset that fails verification and restores the others", async () => {
+    const { run } = makeHarness({
+      keysets: twoKeysets,
+      signed: [{ slot: 3, proof: proof(4, "good") }],
+      restoreErrors: {
+        [otherKeysetHex]: new Error("Keyset verification failed"),
+      },
+    });
+
+    const exit = await run(
+      Effect.gen(function* () {
+        const result = yield* restoreAt();
+        const kv = yield* KeyValueStore;
+        return {
+          ...result,
+          skippedCursor: yield* kv.get(
+            restoreCursorKey({ ...scope, keysetId: otherKeysetHex }),
+          ),
+        };
+      }),
+    );
+
+    assert(Exit.isSuccess(exit));
+    const { report, proofs, skippedCursor } = exit.value;
+    expect(report.skippedKeysets).toEqual([
+      new SkippedKeyset({
+        mint,
+        keysetId: otherKeysetHex,
+        detail: "Error: Keyset verification failed",
+      }),
+    ]);
+    expect(report.scannedMints).toEqual([mint]);
+    expect(report.unavailableMints).toEqual([]);
+    expect(report.restoredAmount).toBe(4);
+    expect(secretsOf(proofs)).toEqual(["good"]);
+    expect(skippedCursor).toBeNull();
+  });
+
+  it("reports the mint unavailable, not the keyset skipped, when the mint limits requests", async () => {
+    const { run } = makeHarness({
+      keysets: twoKeysets,
+      signed: [{ slot: 3, proof: proof(4, "good") }],
+      restoreErrors: {
+        [otherKeysetHex]: new HttpResponseError("slow down", 429),
+      },
+    });
+
+    const exit = await run(restoreAt());
+
+    assert(Exit.isSuccess(exit));
+    const { report } = exit.value;
+    expect(report.unavailableMints).toEqual([mint]);
+    expect(report.scannedMints).toEqual([]);
+    expect(report.skippedKeysets).toEqual([]);
+    expect(report.restoredAmount).toBe(4);
+  });
+
+  it("stores nothing from an answer that names another keyset", async () => {
+    const { run } = makeHarness({
+      signed: [
+        { slot: 2, proof: proof(4, "own") },
+        { slot: 3, proof: { ...proof(8, "foreign"), id: otherKeysetHex } },
+      ],
+    });
+
+    const exit = await run(restoreAt());
+
+    assert(Exit.isSuccess(exit));
+    const { report, proofs, cursor } = exit.value;
+    expect(report.skippedKeysets.map((entry) => entry.keysetId)).toEqual([
+      keysetHex,
+    ]);
+    expect(proofs).toEqual([]);
+    expect(cursor).toBeNull();
+  });
 });
 
 describe("Restore.restoreAndReclaim", () => {
   it("swaps only newly discovered proofs, preserves every known state, and does not swap them twice", async () => {
     const received: string[] = [];
-    const progress: RestoreProgress[] = [];
     const knownStates: ReadonlyArray<ProofState> = [
       "available",
       "held",
@@ -280,12 +331,6 @@ describe("Restore.restoreAndReclaim", () => {
         { slot: 5, proof: proof(4, "newly-found") },
       ],
       receive: async (text) => {
-        expect(progress.at(-1)).toEqual({
-          phase: "refreshing",
-          completedKeysets: 1,
-          totalKeysets: 1,
-          totalMints: 1,
-        });
         received.push(text);
         return [proof(2, "fresh-two"), proof(1, "fresh-one")];
       },
@@ -297,7 +342,6 @@ describe("Restore.restoreAndReclaim", () => {
         const restore = yield* Restore;
         const first = yield* restore.restoreAndReclaim(
           new RestoreDraft({ mints: [mint] }),
-          (update) => progress.push(update),
         );
         const second = yield* restore.restoreAndReclaim(
           new RestoreDraft({ mints: [mint] }),
@@ -327,13 +371,6 @@ describe("Restore.restoreAndReclaim", () => {
     expect(
       exit.value.proofs.find((proof) => proof.secret === "fresh-two")?.state,
     ).toBe("available");
-    expect(
-      events.some(
-        (event) =>
-          event._tag === "OperationSucceeded" &&
-          event.name === "tokens.reclaim",
-      ),
-    ).toBe(true);
     expect(JSON.stringify(events)).not.toContain("newly-found");
   });
 

@@ -11,12 +11,9 @@ import type { ReviewToken } from "../../state/wallet/mintTrust";
 import type { TokenText } from "@linky-fit/linkshu";
 import { reportAppLog } from "../../inspector/appLog";
 import type { DisplayAmountParts } from "../../utils/displayAmounts";
-import { getUnknownErrorMessage } from "../../utils/unknown";
 import type { LoggedPaymentEventParams } from "../../types/appTypes";
-import {
-  describeTaggedCashuError,
-  isTransientCashuErrorTag,
-} from "../../lib/cashuStoredError";
+import { isTransientCashuErrorTag } from "../../lib/cashuStoredError";
+import { walletError } from "../../lib/walletError";
 import { isUnknownContactId } from "../../lib/contactIdentity";
 import type { ReceiveCashuToken } from "../../state/linkshu/commands";
 import { touchReceivingMint } from "../../lib/receivingMint";
@@ -143,7 +140,7 @@ export const useSaveCashuFromText = ({
         return;
       }
       if (receiveCashuToken === null) {
-        report(`${t("errorPrefix")}: Cashu storage is not ready`);
+        report(t("walletNotReady"));
         options?.onResolved?.("transient");
         return;
       }
@@ -205,8 +202,7 @@ export const useSaveCashuFromText = ({
               if (!automatic) return true;
             }
             if (!isTerminal) restoreDraftForRetry();
-            const message = describeTaggedCashuError(error) ?? error._tag;
-            report(`${t("cashuAcceptFailed")}: ${message}`);
+            report(t(walletError(error, "cashuAcceptFailed").key));
             return;
           }
 
@@ -280,8 +276,7 @@ export const useSaveCashuFromText = ({
 
           navigateAfterSave(options);
         } catch (error) {
-          const message = getUnknownErrorMessage(error, "Accept failed");
-          report(`${t("cashuAcceptFailed")}: ${message}`);
+          report(t(walletError(error, "cashuAcceptFailed").key));
           restoreDraftForRetry();
           options?.onResolved?.("transient");
         }

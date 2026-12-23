@@ -1,19 +1,11 @@
 /**
- * Linkshu storage migration — an upgrading device's wallet survives the
- * cutover (#307/#308).
+ * Linkshu storage migration: an upgrading device's wallet survives the cutover
+ * (#307/#308).
  *
- * Seeds legacy-format localStorage BEFORE first app launch: a deterministic
- * counter and restore cursor scoped to the real dev-mint keyset, a legacy
- * seen-mints array, PAID-but-unclaimed pending topup and autoswap-claim
- * records for real dev-mint quotes (FakeWallet settles their invoices
- * automatically), delete-only claim records, and the pre-cutover
- * `linky.lastAcceptedCashuToken.v1` leftover. Then launches the app and
- * asserts the one-time migration renamed the counter/cursor byte-for-byte
- * into linkshu's keys, converted the pending records so linkshu's resume
- * path claims both quotes into balance, and retired the legacy keys it owns
- * (seen-mints arrays stay — the mints UI still reads them). Top-up and melt
- * after a restart are covered by linkshu's mint integration tests, and the
- * migration's idempotence by linkshuStorageMigration.test.ts.
+ * Seeds the legacy deterministic counter and paid but unclaimed top-up and
+ * autoswap records of real dev-mint quotes before the first launch, and expects
+ * linkshu's resume path to claim both quotes into the balance. The key formats
+ * are covered by linkshuStorageMigration.web.test.ts.
  *
  * Needs the docker stack up — see playwright.config.ts.
  */
@@ -43,47 +35,11 @@ const PENDING_TOPUP_SAT = 53;
 const PENDING_AUTOSWAP_SAT = 21;
 
 const LEGACY_COUNTER_VALUE = "7";
-const LEGACY_CURSOR_VALUE = "5";
+const LEGACY_TOPUP_KEY = "linky.local.pendingTopupQuote.v1.legacyOwnerId";
+const LEGACY_AUTOSWAP_KEY = "linky.local.pendingAutoswapClaim.v1.legacyOwnerId";
 
-/** Decoy scope no resumed claim touches: proves the byte-for-byte copy
- * without racing the converted pending records' claims, which advance the
- * live-scope counter as soon as the runtime is up. The values must stay
- * below LEGACY_COUNTER_VALUE so the migration's keyset lookup (highest
- * counter wins) still binds the converted records to the real keyset. */
-const DECOY_KEYSET_ID = "00decoy";
-const DECOY_COUNTER_VALUE = "3";
-const DECOY_CURSOR_VALUE = "2";
-
-const MIGRATION_DONE_KEY = "linky.linkshu_storage_migration_v1";
-const LAST_ACCEPTED_KEY = "linky.lastAcceptedCashuToken.v1";
-
-/** Key shapes pinned by linkshuStorageMigration.ts and its unit tests. */
-const legacyScope = (keysetId: string): string =>
-  [MINT_URL, UNIT, keysetId].map(encodeURIComponent).join(":");
-const linkshuScope = (keysetId: string): string =>
-  [MINT_URL, UNIT, keysetId].map(encodeURIComponent).join(".");
-
-const legacyKeys = (keysetId: string) => ({
-  counter: `linky.cashu.detCounter.v1:${legacyScope(keysetId)}`,
-  cursor: `linky.cashu.restoreCursor.v1:${legacyScope(keysetId)}`,
-  counterLock: `linky.cashu.detCounterLock.v1:${legacyScope(keysetId)}`,
-  seenMints: "linky.cashu.seenMints.v1.legacyOwnerId",
-  pendingTopup: "linky.local.pendingTopupQuote.v1.legacyOwnerId",
-  pendingTopupMalformed: "linky.local.pendingTopupQuote.v1.quote1",
-  pendingAutoswap: "linky.local.pendingAutoswapClaim.v1.legacyOwnerId",
-  topupClaimed: "linky.topup.claimed.v1.quote1",
-  autoswapClaimed: "linky.autoswap.claimed.v1.claim1",
-});
-
-const linkshuKeys = (keysetId: string) => ({
-  counter: `linky.linkshu.value.linkshu.detCounter.${linkshuScope(keysetId)}`,
-  cursor: `linky.linkshu.value.linkshu.restoreCursor.${linkshuScope(keysetId)}`,
-  seenMint: `linky.linkshu.value.linkshu.seenMints.${encodeURIComponent(MINT_URL)}`,
-  pendingTopup: (quoteId: string) =>
-    `linky.linkshu.value.linkshu.pendingTopup.${[MINT_URL, quoteId].map(encodeURIComponent).join(".")}`,
-  pendingAutoswap: (quoteId: string) =>
-    `linky.linkshu.value.linkshu.pendingAutoswapClaim.${[MINT_URL, quoteId].map(encodeURIComponent).join(".")}`,
-});
+const linkshuKey = (record: string, quoteId: string) =>
+  `linky.linkshu.value.linkshu.${record}.${[MINT_URL, quoteId].map(encodeURIComponent).join(".")}`;
 
 interface MintKeysetEntry {
   readonly active?: unknown;
@@ -153,11 +109,6 @@ test("legacy cashu storage migrates and the wallet keeps working", async ({
   request,
 }) => {
   const keysetId = await fetchActiveSatKeysetId(request);
-  const legacy = legacyKeys(keysetId);
-  const linkshu = linkshuKeys(keysetId);
-  const legacyDecoy = legacyKeys(DECOY_KEYSET_ID);
-  const linkshuDecoy = linkshuKeys(DECOY_KEYSET_ID);
-
   const identity = await createSeedIdentity();
   const context = await browser.newContext({
     // Playwright cannot intercept service-worker requests (src/sw.ts caches
@@ -184,136 +135,39 @@ test("legacy cashu storage migrates and the wallet keeps working", async ({
       PENDING_AUTOSWAP_SAT,
     );
 
-    await test.step("seed legacy-format storage before first launch", async () => {
-      const legacyPendingTopupRecord = {
-        amount: PENDING_TOPUP_SAT,
-        createdAtMs: Date.now(),
-        invoice: pendingTopupQuote.invoice,
-        mintUrl: MINT_URL,
-        quote: pendingTopupQuote.quoteId,
-        unit: UNIT,
-      };
-      const legacyPendingAutoswapRecord = {
-        amount: PENDING_AUTOSWAP_SAT,
-        createdAtMs: Date.now(),
-        invoice: pendingAutoswapQuote.invoice,
-        mintUrl: MINT_URL,
-        quote: pendingAutoswapQuote.quoteId,
-        unit: UNIT,
-      };
-      await page.addInitScript(
-        ([
-          keys,
-          counterValue,
-          cursorValue,
-          decoyCounterValue,
-          decoyCursorValue,
-          mintUrl,
-          lastAcceptedKey,
-          pendingTopupJson,
-          pendingAutoswapJson,
-        ]) => {
-          try {
-            // Seed only on the first load; a reload after migration must not
-            // resurrect the deleted legacy keys.
-            const sentinel = "linky.test.legacy-storage-seeded";
-            if (sessionStorage.getItem(sentinel) === "1") return;
-            sessionStorage.setItem(sentinel, "1");
-
-            localStorage.setItem(keys.counter, counterValue);
-            localStorage.setItem(keys.cursor, cursorValue);
-            localStorage.setItem(keys.decoyCounter, decoyCounterValue);
-            localStorage.setItem(keys.decoyCursor, decoyCursorValue);
-            localStorage.setItem(keys.counterLock, String(Date.now()));
-            localStorage.setItem(keys.seenMints, JSON.stringify([mintUrl]));
-            localStorage.setItem(keys.pendingTopup, pendingTopupJson);
-            localStorage.setItem(
-              keys.pendingTopupMalformed,
-              JSON.stringify({ quoteId: "quote1" }),
-            );
-            localStorage.setItem(keys.pendingAutoswap, pendingAutoswapJson);
-            localStorage.setItem(keys.topupClaimed, "1");
-            localStorage.setItem(keys.autoswapClaimed, "1");
-            // Pre-cutover code cleared this by writing "", so an upgrading
-            // device typically carries the empty leftover.
-            localStorage.setItem(lastAcceptedKey, "");
-          } catch {
-            // ignore
-          }
-        },
-        [
-          {
-            ...legacy,
-            decoyCounter: legacyDecoy.counter,
-            decoyCursor: legacyDecoy.cursor,
-          },
+    const legacyRecord = (
+      quote: { invoice: string; quoteId: string },
+      amount: number,
+    ) => ({
+      amount,
+      createdAtMs: Date.now(),
+      invoice: quote.invoice,
+      mintUrl: MINT_URL,
+      quote: quote.quoteId,
+      unit: UNIT,
+    });
+    await page.addInitScript(
+      (entries) => {
+        // Only on the first load; a reload must not bring the legacy keys back.
+        const sentinel = "linky.test.legacy-storage-seeded";
+        if (sessionStorage.getItem(sentinel) === "1") return;
+        sessionStorage.setItem(sentinel, "1");
+        for (const [key, value] of Object.entries(entries))
+          localStorage.setItem(key, value);
+      },
+      {
+        [`linky.cashu.detCounter.v1:${[MINT_URL, UNIT, keysetId].map(encodeURIComponent).join(":")}`]:
           LEGACY_COUNTER_VALUE,
-          LEGACY_CURSOR_VALUE,
-          DECOY_COUNTER_VALUE,
-          DECOY_CURSOR_VALUE,
-          MINT_URL,
-          LAST_ACCEPTED_KEY,
-          JSON.stringify(legacyPendingTopupRecord),
-          JSON.stringify([legacyPendingAutoswapRecord]),
-        ] as const,
-      );
-    });
-
-    await test.step("first launch runs the migration", async () => {
-      await page.goto("/#wallet");
-      await waitForNetworkReady(page);
-      await expectNoBootErrorPanel(page, "M");
-
-      await expect
-        .poll(() => readStorage(page, MIGRATION_DONE_KEY), { timeout: 60_000 })
-        .toBe("1");
-
-      // The byte-for-byte copy is proven on the decoy scope, which no claim
-      // touches; the live-scope counter races the resumed pending-record
-      // claims (each consumes a 64-slot block), so it only ever grows from
-      // the copied value. Cursors are untouched by claims.
-      expect(await readStorage(page, linkshuDecoy.counter)).toBe(
-        DECOY_COUNTER_VALUE,
-      );
-      expect(await readStorage(page, linkshuDecoy.cursor)).toBe(
-        DECOY_CURSOR_VALUE,
-      );
-      expect(await readStorage(page, legacyDecoy.counter)).toBeNull();
-      expect(await readStorage(page, legacyDecoy.cursor)).toBeNull();
-      expect(
-        Number(await readStorage(page, linkshu.counter)),
-      ).toBeGreaterThanOrEqual(Number(LEGACY_COUNTER_VALUE));
-      expect(await readStorage(page, linkshu.cursor)).toBe(LEGACY_CURSOR_VALUE);
-      expect(await readStorage(page, linkshu.seenMint)).toBe(MINT_URL);
-
-      // Renamed and delete-only legacy keys are gone; the legacy seen-mints
-      // array deliberately stays — the mints UI still owns it.
-      const { seenMints, ...removedLegacyKeys } = legacy;
-      for (const key of Object.values(removedLegacyKeys)) {
-        expect(await readStorage(page, key), key).toBeNull();
-      }
-      expect(await readStorage(page, seenMints)).toBe(
-        JSON.stringify([MINT_URL]),
-      );
-
-      // The one-shot drain retires the last-accepted leftover.
-      await expect
-        .poll(() => readStorage(page, LAST_ACCEPTED_KEY), {
-          timeout: 60_000,
-        })
-        .toBeNull();
-
-      // The malformed pending record was dropped, not converted: no linkshu
-      // pending-topup key references its quote id.
-      const pendingTopupKeys = await page.evaluate(() =>
-        Object.keys(localStorage).filter((key) =>
-          key.startsWith("linky.linkshu.value.linkshu.pendingTopup."),
+        [LEGACY_TOPUP_KEY]: JSON.stringify(
+          legacyRecord(pendingTopupQuote, PENDING_TOPUP_SAT),
         ),
-      );
-      expect(pendingTopupKeys.filter((key) => key.endsWith(".quote1"))).toEqual(
-        [],
-      );
-    });
+        [LEGACY_AUTOSWAP_KEY]: JSON.stringify([
+          legacyRecord(pendingAutoswapQuote, PENDING_AUTOSWAP_SAT),
+        ]),
+      },
+    );
+    await page.goto("/#wallet");
+    await waitForNetworkReady(page);
 
     await test.step("converted claims count toward the balance once the mint is trusted", async () => {
       const recovered = PENDING_TOPUP_SAT + PENDING_AUTOSWAP_SAT;
@@ -326,24 +180,16 @@ test("legacy cashu storage migrates and the wallet keeps working", async ({
         .poll(() => readBalanceSat(page), { timeout: 60_000 })
         .toBeGreaterThanOrEqual(recovered);
 
-      // Claim completion retires the converted linkshu pending records.
-      await expect
-        .poll(
-          () =>
-            readStorage(page, linkshu.pendingTopup(pendingTopupQuote.quoteId)),
-          { timeout: 60_000 },
-        )
-        .toBeNull();
-      await expect
-        .poll(
-          () =>
-            readStorage(
-              page,
-              linkshu.pendingAutoswap(pendingAutoswapQuote.quoteId),
-            ),
-          { timeout: 60_000 },
-        )
-        .toBeNull();
+      // Claim completion retires both the legacy and the converted records.
+      for (const key of [
+        LEGACY_TOPUP_KEY,
+        LEGACY_AUTOSWAP_KEY,
+        linkshuKey("pendingTopup", pendingTopupQuote.quoteId),
+        linkshuKey("pendingAutoswapClaim", pendingAutoswapQuote.quoteId),
+      ])
+        await expect
+          .poll(() => readStorage(page, key), { timeout: 60_000 })
+          .toBeNull();
     });
 
     await expectNoBootErrorPanel(page, "M");

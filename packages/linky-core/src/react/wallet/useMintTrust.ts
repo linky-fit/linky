@@ -119,7 +119,7 @@ export function useReceiptSwap() {
       const commands = Option.getOrNull(
         AsyncResult.value(registry.get(moveFundsCommandsAtom)),
       );
-      if (!commands) return t("mintMoveUnavailable");
+      if (!commands) return t("walletNotReady");
       const result = await commands
         .swapReceipt(receipt, target, async () => {
           const current = await Effect.runPromise(
@@ -130,7 +130,7 @@ export function useReceiptSwap() {
             !!rule && (registry.get(defaultMintAtom) ?? rule.target) === target
           );
         })
-        .catch(() => ({ _tag: "Unavailable" }) as const);
+        .catch(() => ({ _tag: "Errored" }) as const);
       const failed = result._tag === "Insufficient" || result._tag === "Failed";
       const recorded =
         failed &&
@@ -172,9 +172,10 @@ export function useReceiptSwap() {
         case "Insufficient":
           return t("mintTooSmall");
         case "Failed":
+        case "Errored":
           return t("mintSwapFailed");
         default:
-          return t("mintMoveUnavailable");
+          return t("mintMoveNotAllowed");
       }
     },
     [proofs, registry, settings, setStatus, t],

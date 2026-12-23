@@ -5,13 +5,11 @@ import type {
 import { Amount as CashuAmount } from "@cashu/cashu-ts";
 import { Effect, Exit, Layer } from "effect";
 import { MintUrl } from "../domain/primitives";
+import { Inspector } from "../inspector/Inspector";
 import { WalletInstances } from "../mint/internal/WalletInstances";
 import type { LoadedWallet } from "../mint/internal/WalletInstances";
-import { makeInMemoryKeyValueStore } from "../ports/inMemoryKeyValueStore";
-import { KeyValueStore } from "../ports/KeyValueStore";
-import type { KeyValueStoreService } from "../ports/KeyValueStore";
+import { inMemoryKeyValueStore } from "../ports/inMemoryKeyValueStore";
 import { fakeWallet } from "../testing/fakeWallet";
-import { recordingInspector } from "../testing/inspector";
 import { FeeProbeDraft } from "./domain";
 import { FeeProbe } from "./FeeProbe";
 
@@ -30,9 +28,7 @@ const mintQuote = (): MintQuoteBolt11Response => ({
   expiry: null,
 });
 
-const meltQuote = (
-  over?: Partial<MeltQuoteBolt11Response>,
-): MeltQuoteBolt11Response => ({
+const meltQuote = (): MeltQuoteBolt11Response => ({
   quote: "melt-quote-1",
   amount: CashuAmount.from(10_000),
   unit: "sat",
@@ -41,36 +37,26 @@ const meltQuote = (
   request: invoice,
   fee_reserve: CashuAmount.from(101),
   payment_preimage: null,
-  ...over,
 });
 
-interface FakeMintsArgs {
-  readonly createMintQuote?: () => Promise<MintQuoteBolt11Response>;
-  readonly createMeltQuote?: () => Promise<MeltQuoteBolt11Response>;
-}
-
-const makeWallets = (args: FakeMintsArgs) => {
+const makeWallets = () => {
   const calls: string[] = [];
   const wallet = (url: MintUrl): LoadedWallet =>
     fakeWallet({
       createMintQuoteBolt11: () => {
         calls.push(`mintQuote:${url}`);
-        return args.createMintQuote?.() ?? Promise.resolve(mintQuote());
+        return Promise.resolve(mintQuote());
       },
       createMeltQuoteBolt11: () => {
         calls.push(`meltQuote:${url}`);
-        return args.createMeltQuote?.() ?? Promise.resolve(meltQuote());
+        return Promise.resolve(meltQuote());
       },
     });
   return { calls, wallet };
 };
 
-const makeHarness = (
-  args: FakeMintsArgs,
-  kv: KeyValueStoreService = makeInMemoryKeyValueStore(),
-) => {
-  const inspector = recordingInspector();
-  const { calls, wallet } = makeWallets(args);
+const makeHarness = () => {
+  const { calls, wallet } = makeWallets();
   const layer = FeeProbe.layerWithoutDependencies.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
@@ -81,24 +67,25 @@ const makeHarness = (
             get: (url) => Effect.succeed(wallet(url)),
           }),
         ),
-        Layer.succeed(KeyValueStore, kv),
-        inspector.layer,
+        inMemoryKeyValueStore,
+        Inspector.disabled,
       ),
     ),
   );
   const run = <A, E>(program: Effect.Effect<A, E, FeeProbe>) =>
     Effect.runPromiseExit(program.pipe(Effect.provide(layer)));
-  return { run, events: inspector.events, calls, kv };
+  return { run, calls };
 };
 
-const probe = (input: FeeProbeDraft = draft) =>
-  Effect.flatMap(FeeProbe, (service) => service.probeLightningFee(input));
+const probe = Effect.flatMap(FeeProbe, (service) =>
+  service.probeLightningFee(draft),
+);
 
 describe("FeeProbe", () => {
   it("prices a melt quote against another mint's invoice", async () => {
-    const { run, calls } = makeHarness({});
+    const { run, calls } = makeHarness();
 
-    const exit = await run(probe());
+    const exit = await run(probe);
 
     assert(Exit.isSuccess(exit));
     expect(exit.value.amount).toBe(10_000);

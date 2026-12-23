@@ -3,6 +3,10 @@ import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { CameraPreview } from "@linky-fit/ui";
 import { useEffect, useRef, useState } from "react";
 import {
+  cameraFailureKey,
+  isCameraNotAllowed,
+} from "../platform/cameraFailure.web";
+import {
   buildQrCameraConstraintCandidates,
   configureQrCameraTrack,
 } from "../platform/qrCamera.web";
@@ -19,19 +23,6 @@ const stopStream = (stream: MediaStream | null) => {
   for (const track of stream?.getTracks() ?? []) track.stop();
 };
 
-const errorName = (error: unknown): string =>
-  typeof error === "object" && error !== null
-    ? String(Reflect.get(error, "name") ?? "")
-    : "";
-
-const failureOf = (error: unknown): I18nKey => {
-  const message = error instanceof Error ? error.message : String(error ?? "");
-  return errorName(error) === "NotAllowedError" ||
-    /permission|denied/i.test(message)
-    ? "scanPermissionDenied"
-    : "scanCameraError";
-};
-
 /** Tries the Vite app's camera choices in order; a refused permission ends the search. */
 const openCamera = async (
   media: MediaDevices,
@@ -44,7 +35,7 @@ const openCamera = async (
       return { stream, strategy: candidate.strategy };
     } catch (error) {
       lastError = error;
-      if (errorName(error) === "NotAllowedError") throw error;
+      if (isCameraNotAllowed(error)) throw error;
     }
   }
   throw lastError ?? new Error("No camera matched the constraints");
@@ -84,6 +75,9 @@ export function ScanCamera({
         setFailure("scanRequiresHttps");
         return;
       }
+      const decoderLoading = createQrDecoder(MAX_QR_DECODE_SIDE);
+      // Awaited only once the camera plays, so a camera failure first would leave its rejection unhandled.
+      decoderLoading.catch(() => undefined);
       try {
         const opened = await openCamera(media, deviceId);
         stream = opened.stream;
@@ -104,7 +98,7 @@ export function ScanCamera({
         if (video === null) return stopStream(stream);
         video.srcObject = stream;
         await video.play().catch(() => undefined);
-        const decode = await createQrDecoder(MAX_QR_DECODE_SIDE);
+        const decode = await decoderLoading;
         const tick = async () => {
           if (cancelled) return;
           if (video.readyState >= 2) {
@@ -126,7 +120,7 @@ export function ScanCamera({
         };
         void tick();
       } catch (error) {
-        if (!cancelled) setFailure(failureOf(error));
+        if (!cancelled) setFailure(cameraFailureKey(error));
       }
     };
 

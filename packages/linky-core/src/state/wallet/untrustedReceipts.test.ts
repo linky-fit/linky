@@ -12,7 +12,12 @@ import {
   createTransferFixture,
 } from "../../testing/cashuInventory";
 import { emptyReadModel } from "../linkshu/readModel";
-import { collectReceipts } from "./untrustedReceipts";
+import type { ReviewToken } from "./mintTrust";
+import {
+  collectReceipts,
+  currentPayments,
+  groupByMint,
+} from "./untrustedReceipts";
 
 const original = createStoredProofFixture();
 const transfer = Schema.decodeUnknownSync(TokenTransfer)(
@@ -91,4 +96,83 @@ it("keeps change from completed swaps in mint settings without another review or
     sourceOperationId: transfer.id,
   });
   expect(review([original, replacement], [paying]).count).toBe(0);
+});
+
+const payment = (id: string, mint: string, amount: number): ReviewToken => ({
+  id: null,
+  mint,
+  amount,
+  unit: "sat",
+  proofIds: [createStoredProofFixture({ id }).id],
+  contactId: null,
+});
+const large = payment("large", "https://new.example", 62);
+const small = payment("small", "https://new.example", 1);
+const elsewhere = payment("elsewhere", "https://other.example", 5);
+
+it("ends the review of a trusted mint's payments, with the count reaching zero with the last review", () => {
+  const receives = [large, small, elsewhere].map((item) => ({
+    item,
+    transfer: Schema.decodeUnknownSync(TokenTransfer)(
+      createTransferFixture({
+        id: `receive-${item.amount}`,
+        kind: "receive",
+        status: "done",
+        mint: item.mint,
+        amount: item.amount,
+      }),
+    ),
+  }));
+  const waiting = (trusted: string[]) => {
+    const { receipts, otherFunds, count } = collectReceipts(
+      {
+        ...emptyReadModel,
+        unspentProofs: receives.map(({ item }) =>
+          createStoredProofFixture({
+            id: `proof-${item.amount}`,
+            mint: item.mint,
+            amount: item.amount,
+          }),
+        ),
+        transfers: receives.map(({ transfer }) => transfer),
+      },
+      trusted,
+      true,
+      () =>
+        receives.map(({ item, transfer }) => ({
+          id: transactionIdForOperation(transfer.id),
+          contactId: null,
+          detailsJson: JSON.stringify({
+            receivedProofIds: [`proof-${item.amount}`],
+          }),
+        })),
+      () => new Map(),
+    );
+    const reviews = groupByMint([...receipts, ...otherFunds]);
+    return { count, mints: reviews.map(({ mint }) => mint) };
+  };
+  expect(waiting([])).toEqual({
+    count: 3,
+    mints: [large.mint, elsewhere.mint],
+  });
+  expect(waiting([large.mint])).toEqual({ count: 1, mints: [elsewhere.mint] });
+  expect(waiting([large.mint, elsewhere.mint])).toEqual({
+    count: 0,
+    mints: [],
+  });
+});
+
+it("follows a mint's waiting payments until none is left", () => {
+  const review = { mint: large.mint, payments: [large, small] };
+  const later = payment("later", large.mint, 8);
+  const current = (waiting: ReviewToken[], dismissed: ReviewToken[] = []) =>
+    currentPayments(review, { waiting, dismissed });
+  expect(current([large, small, later, elsewhere])).toEqual([
+    large,
+    small,
+    later,
+  ]);
+  expect(current([small, elsewhere], [large])).toEqual([small]);
+  // One payment was swapped and the other dismissed on another device.
+  expect(current([elsewhere], [small])).toEqual([]);
 });

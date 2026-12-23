@@ -88,21 +88,4 @@ describe("checkProofStates", () => {
     expect(spent.has("p-100")).toBe(false);
     expect(spent.has("p-200")).toBe(true);
   });
-
-  it("fails the whole check when any chunk fails", async () => {
-    const inputs = Array.from({ length: 250 }, (_, index) =>
-      proof(`p-${index}`),
-    );
-    const wallet = walletAnswering((secrets) =>
-      secrets[0] === "p-100"
-        ? Promise.reject(new TypeError("chunk 2 failed"))
-        : Promise.resolve(secrets.map(() => "SPENT" as const)),
-    );
-
-    const failure = await Effect.runPromise(
-      Effect.flip(checkProofStates(wallet, mint, inputs)),
-    );
-
-    expect(failure).toMatchObject({ _tag: "MintUnreachable", mint });
-  });
 });

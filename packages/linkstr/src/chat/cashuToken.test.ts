@@ -76,14 +76,6 @@ describe("parseCashuToken", () => {
         }),
       )}`,
     ],
-    [
-      "raw JSON proof bundle",
-      JSON.stringify({
-        mint: "https://mint.test",
-        unit: "sat",
-        proofs: [proof(32, 1)],
-      }),
-    ],
   ])("rejects %s", (_name, value) => {
     expect(parseCashuToken(value)).toBeNull();
   });

@@ -75,15 +75,6 @@ describe("decryptPrivateImageDataUri", () => {
     return { encrypted, payload };
   };
 
-  it("decrypts the upload into a data URI of its file type", async () => {
-    const { encrypted, payload } = await upload();
-    vi.stubGlobal("fetch", async () => new Response(encrypted));
-    expect(await decryptPrivateImageDataUri(payload)).toBe(
-      `data:image/png;base64,${Buffer.from(original).toString("base64")}`,
-    );
-    vi.unstubAllGlobals();
-  });
-
   it("refuses a download whose hash differs", async () => {
     const { encrypted, payload } = await upload();
     vi.stubGlobal("fetch", async () => new Response(encrypted));

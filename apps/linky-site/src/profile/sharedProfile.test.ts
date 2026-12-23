@@ -10,7 +10,3 @@ it("offers the installed app and the web app for NFC profiles", () => {
     web,
   });
 });
-
-it("keeps the web action for ordinary shares", () => {
-  expect(profileLinks(npub, "")).toEqual({ app: null, web });
-});

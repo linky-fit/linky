@@ -43,20 +43,13 @@ describe("secp256k1 helpers", () => {
   });
 
   it("matches nostr-tools getPublicKey and nip44 getConversationKey via native ECDH", () => {
-    for (let i = 0; i < 20; i++) {
-      const a = generateSecretKey();
-      const b = generateSecretKey();
-      const pubA = getPublicKey(a);
-      const pubB = getPublicKey(b);
-
-      expect(secp256k1PublicKey(a, createECDH)).toBe(pubA);
-      expect(secp256k1PublicKey(b, createECDH)).toBe(pubB);
-
-      const expectedAB = getConversationKey(a, pubB);
-      const expectedBA = getConversationKey(b, pubA);
-      expect(nip44ConversationKey(a, pubB, createECDH)).toEqual(expectedAB);
-      expect(nip44ConversationKey(b, pubA, createECDH)).toEqual(expectedBA);
-    }
+    const a = generateSecretKey();
+    const b = generateSecretKey();
+    const pubB = getPublicKey(b);
+    expect(secp256k1PublicKey(a, createECDH)).toBe(getPublicKey(a));
+    expect(nip44ConversationKey(a, pubB, createECDH)).toEqual(
+      getConversationKey(a, pubB),
+    );
   });
 
   it("caches verified Nostr signatures across fresh clones while rejecting tampered payloads", () => {

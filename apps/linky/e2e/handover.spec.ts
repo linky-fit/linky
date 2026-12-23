@@ -146,19 +146,27 @@ const expectThisBuild = (page: Page) =>
     )
     .toBeGreaterThan(0);
 
-/** The released build switches to this one on its own within 5 s of a load, or else offers an update banner a user taps. */
-const releaseSwitchesToThisBuild = async (page: Page) => {
+/** Either build switches to the other on its own within 5 s of a load, or else offers an update banner a user taps. */
+const takeUpdate = async (
+  page: Page,
+  switched: () => Promise<boolean>,
+): Promise<void> => {
   const update = page.getByRole("button", { exact: true, name: "Update" });
+  let tapped = false;
   await expect
     .poll(
-      async () => (await runsThisBuild(page)) || (await update.isVisible()),
-      {
-        timeout: 90_000,
+      async () => {
+        if (await switched()) return true;
+        if (!tapped && (await update.isVisible())) {
+          // One tap has to be enough; it rejects when the page reloads into the update meanwhile.
+          tapped = true;
+          await update.click({ timeout: 1_000 }).catch(() => {});
+        }
+        return switched();
       },
+      { timeout: 90_000 },
     )
     .toBe(true);
-  if (!(await runsThisBuild(page))) await update.click();
-  await expectThisBuild(page);
 };
 
 const hook = (page: Page, name: string) =>
@@ -355,7 +363,8 @@ test("a device of the released build switches to this one and back without losin
     );
     const mintSockets = new Set<WebSocketRoute>();
     const heldForRelease = async () => !(await runsThisBuild(page));
-    await context.route(`${mintUrl}/v1/mint/quote/bolt11/*`, async (route) => {
+    // Routes on the page, not the context: those also intercept the workers' own requests, and Chrome then can hang the reload into a new worker.
+    await page.route(`${mintUrl}/v1/mint/quote/bolt11/*`, async (route) => {
       if (
         route.request().method() !== "GET" ||
         !holdTopUp ||
@@ -370,10 +379,10 @@ test("a device of the released build switches to this one and back without losin
         json: { ...Object(body), state: "UNPAID", paid: false },
       });
     });
-    await context.route(`${mintUrl}/v1/melt/quote/bolt11/*`, async (route) =>
+    await page.route(`${mintUrl}/v1/melt/quote/bolt11/*`, async (route) =>
       holdMelt && (await heldForRelease()) ? route.abort() : route.continue(),
     );
-    await context.route(`${mintUrl}/v1/swap`, async (route) => {
+    await page.route(`${mintUrl}/v1/swap`, async (route) => {
       if (paymentSwapFees !== null) {
         const swap = Schema.decodeUnknownSync(SwapRequest)(
           route.request().postDataJSON(),
@@ -382,7 +391,7 @@ test("a device of the released build switches to this one and back without losin
       }
       await route.continue();
     });
-    await context.route(`${mintUrl}/v1/melt/bolt11`, async (route: Route) => {
+    await page.route(`${mintUrl}/v1/melt/bolt11`, async (route: Route) => {
       if (meltQuote !== null) return route.continue();
       const melt = Schema.decodeUnknownSync(MeltRequest)(
         route.request().postDataJSON(),
@@ -454,10 +463,6 @@ test("a device of the released build switches to this one and back without losin
         `[handover] released build: ${releaseBalance} sat before the payment, ${inFlightBalance} sat shown while it is in flight (melt inputs ${meltInputs} sat, swap fees ${paymentSwapFees ?? 0} sat)`,
       );
       expect(origin.notFound).toEqual([]);
-      await testInfo.attach("the released build before the switch", {
-        body: await page.screenshot(),
-        contentType: "image/png",
-      });
     });
 
     let headBalance = 0;
@@ -470,7 +475,8 @@ test("a device of the released build switches to this one and back without losin
         RELEASE_DOCUMENT,
         "the first load after the deploy",
       );
-      await releaseSwitchesToThisBuild(page);
+      await takeUpdate(page, () => runsThisBuild(page));
+      await expectThisBuild(page);
       await expectWorkerDocument(
         page.goto("/"),
         THIS_DOCUMENT,
@@ -597,16 +603,11 @@ test("a device of the released build switches to this one and back without losin
         THIS_DOCUMENT,
         "the first load after the rollback",
       );
-      await expect
-        .poll(
-          async () =>
-            (await runsThisBuild(page)) === false &&
-            new URL(page.url()).pathname === "/",
-          {
-            timeout: 90_000,
-          },
-        )
-        .toBe(true);
+      await takeUpdate(
+        page,
+        async () =>
+          !(await runsThisBuild(page)) && new URL(page.url()).pathname === "/",
+      );
       await expect(page.getByLabel("Available balance")).toBeVisible({
         timeout: 60_000,
       });

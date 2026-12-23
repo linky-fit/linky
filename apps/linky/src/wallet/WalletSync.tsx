@@ -101,12 +101,7 @@ import { recurringSchedulerAtom } from "@linky-fit/linky-core/state/wallet/recur
 import { receiveTokenDraftAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
-import type {
-  MintUrl,
-  StoredProof,
-  TokenText,
-  TokenTransfer,
-} from "@linky-fit/linkshu";
+import type { StoredProof, TokenText, TokenTransfer } from "@linky-fit/linkshu";
 import { Effect } from "effect";
 import type { ContactId } from "@linky-fit/linksync";
 import { useContext, useCallback, useEffect, useMemo, useRef } from "react";
@@ -543,16 +538,11 @@ export function WalletSync({ active }: { readonly active: boolean }) {
     showPaidOverlay,
     showPaymentSending,
     t,
-    walletOpRunning,
   });
 
   const settleBankPaymentOffer = useCallback(
-    (message: LocalNostrMessage, sourceMint?: MintUrl) =>
-      offerSettlement.settle(
-        message,
-        (offer) => payAndPublishSettled(offer, sourceMint),
-        publishSettled,
-      ),
+    (message: LocalNostrMessage) =>
+      offerSettlement.settle(message, payAndPublishSettled, publishSettled),
     [offerSettlement, payAndPublishSettled, publishSettled],
   );
 
@@ -566,12 +556,16 @@ export function WalletSync({ active }: { readonly active: boolean }) {
   const notBuilt = async () => setStatus(t("screenNotBuilt"));
   // The scanner hands its text to the handler, which closes the scanner.
   const scannedTextRef = useRef<
-    (text: string, entryPoint?: ScanEntryPoint) => Promise<void>
+    (
+      text: string,
+      entryPoint?: ScanEntryPoint,
+      isClosed?: () => boolean,
+    ) => Promise<void>
   >(async () => {});
   const scanner = useScanner({
     handleScannedText: useCallback(
-      (text: string, entryPoint?: ScanEntryPoint) =>
-        scannedTextRef.current(text, entryPoint),
+      (text: string, entryPoint?: ScanEntryPoint, isClosed?: () => boolean) =>
+        scannedTextRef.current(text, entryPoint, isClosed),
       [],
     ),
     pushToast,

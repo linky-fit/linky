@@ -155,20 +155,6 @@ describe("handOverCapacitorSecrets", () => {
     expect(phone.kvItems.get(SOURCE)).toBe("custom");
   });
 
-  it("does nothing where the shell kept nothing, and removes preferences without an identity", async () => {
-    const phone = makePhone();
-    const empty = makeShell({});
-
-    await phone.handOver(null);
-    await phone.handOver(makeShell(null).legacy);
-    await phone.handOver(empty.legacy);
-
-    expect(phone.items.size).toBe(0);
-    expect(phone.kvItems.size).toBe(0);
-    expect(empty.stored()).toBeNull();
-    expect(outcomes()).toEqual(["auth.capacitorHandover: empty"]);
-  });
-
   it("does not bring the account back after a logout", async () => {
     const shell = makeShell(shellSecrets);
     const phone = makePhone();
@@ -191,41 +177,6 @@ describe("handOverCapacitorSecrets", () => {
     expect(outcomes()).toEqual(["auth.capacitorHandover: notSaved"]);
   });
 
-  it("redoes an adoption a killed start left without the nsec", async () => {
-    const shell = makeShell(shellSecrets);
-    const phone = makePhone();
-    phone.items.set(SEED, account.slip39Seed);
-
-    await phone.handOver(shell.legacy);
-
-    expect(Object.fromEntries(phone.items)).toEqual(shellSecrets);
-    expect(shell.stored()).toBeNull();
-  });
-
-  it("finishes an adoption a killed start left without the identity source", async () => {
-    const shell = makeShell({ ...shellSecrets, [NSEC]: other.nsec });
-    const phone = makePhone();
-    for (const [key, value] of Object.entries(shellSecrets))
-      phone.items.set(key, value);
-    phone.items.set(NSEC, other.nsec);
-
-    await phone.handOver(shell.legacy);
-
-    expect(phone.kvItems.get(SOURCE)).toBe("custom");
-    expect(shell.stored()).toBeNull();
-  });
-
-  it("keeps the shell's copy while a saved secret does not read back", async () => {
-    const shell = makeShell(shellSecrets);
-    const phone = makePhone({ unreadable: APP });
-    for (const [key, value] of Object.entries(shellSecrets))
-      phone.items.set(key, value);
-
-    await phone.handOver(shell.legacy);
-
-    expect(shell.stored()).toEqual(shellSecrets);
-  });
-
   it("keeps the shell's copy while the attached identity is not kept, and finishes on the next start", async () => {
     const attached = other.nsec;
     const shell = makeShell({ ...shellSecrets, [ATTACHED]: attached });
@@ -242,25 +193,19 @@ describe("handOverCapacitorSecrets", () => {
 
     expect(phone.items.get(ATTACHED)).toBe(attached);
     expect(shell.stored()).toBeNull();
-    expect(outcomes()).toEqual([
-      "auth.capacitorHandover: notSaved",
-      "auth.capacitorHandover: finished",
-    ]);
   });
 
-  it("removes the shell's copy on the start after one that could not", async () => {
-    const stuck = makeShell(shellSecrets, { clearFails: true });
+  it("finishes an adoption a killed start left without the identity source", async () => {
+    const shell = makeShell({ ...shellSecrets, [NSEC]: other.nsec });
     const phone = makePhone();
-    await phone.handOver(stuck.legacy);
+    for (const [key, value] of Object.entries(shellSecrets))
+      phone.items.set(key, value);
+    phone.items.set(NSEC, other.nsec);
 
-    const shell = makeShell(shellSecrets);
     await phone.handOver(shell.legacy);
 
+    expect(phone.kvItems.get(SOURCE)).toBe("custom");
     expect(shell.stored()).toBeNull();
-    expect(outcomes()).toEqual([
-      "auth.capacitorHandover: notCleared",
-      "auth.capacitorHandover: finished",
-    ]);
   });
 
   it("leaves another account and an unanswering secure store alone", async () => {

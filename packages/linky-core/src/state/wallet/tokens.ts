@@ -22,15 +22,15 @@ import {
   encodeNpub,
   Pubkey,
 } from "@linky-fit/linkstr";
-import { Array as Arr, Exit, Option, Predicate, Result, Schema } from "effect";
+import { Array as Arr, Exit, Option, Result, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { publishCashuMessagePayment } from "../../lib/publishCashuMessagePayment";
 import { normalizeMintUrl, isHiddenTestMint } from "../../utils/mint";
 import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
-import { getUnknownErrorMessage } from "../../utils/unknown";
+import { LocalizedError } from "../../utils/localizedError";
 import { makeLocalId } from "../../utils/validation";
 import { normalizePubkeyHex } from "../../lib/contactIdentity";
-import { describeTaggedCashuError } from "../../lib/cashuStoredError";
+import { walletError } from "../../lib/walletError";
 import { isSpellingOf } from "../../lib/mintSpelling";
 import { paymentBalances, visibleWalletBalances } from "../../lib/testMintGate";
 import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
@@ -47,6 +47,7 @@ import { defaultMintAtom } from "./defaultMint";
 import { walletOpsAtom, type WalletOps } from "./opQueue";
 import {
   attemptAtMints,
+  mintRefusalOf,
   mintReachabilityAtom,
   type MintReachability,
 } from "./mintReachability";
@@ -58,17 +59,13 @@ interface Busy {
 }
 interface Failed {
   readonly _tag: "Failed";
-  readonly detail: string;
+  readonly error: LocalizedError;
 }
 
 export type IssueTokenOutcome =
   | { readonly _tag: "Issued"; readonly receipt: SendReceipt }
   | { readonly _tag: "Insufficient" }
-  | {
-      readonly _tag: "Failed";
-      readonly detail: string;
-      readonly insufficient: boolean;
-    }
+  | Failed
   | Busy;
 
 export type SendIssuedTokenOutcome =
@@ -90,7 +87,7 @@ export type CheckTokenOutcome =
 export type TransferUpdateOutcome =
   | { readonly _tag: "Done" }
   /** The transfer is no longer in a state this update applies to (a retry pass took a deferred receive over). */
-  | { readonly _tag: "InvalidTransition"; readonly detail: string }
+  | { readonly _tag: "InvalidTransition"; readonly error: LocalizedError }
   | Failed;
 
 export type RecoverTokensOutcome =
@@ -99,12 +96,16 @@ export type RecoverTokensOutcome =
       readonly _tag: "Reclaimed";
       readonly report: ReclaimReport;
       readonly incomplete: boolean;
+      /** Keysets no scan could use; money in them is not in the report. */
+      readonly keysetsSkipped: boolean;
     }
   | {
       readonly _tag: "Restored";
       readonly restore: RestoreReport;
       readonly reclaim: ReclaimReport;
       readonly incomplete: boolean;
+      /** Keysets no scan could use; money in them is not in the report. */
+      readonly keysetsSkipped: boolean;
     }
   | Failed;
 
@@ -207,9 +208,6 @@ const DONE = { _tag: "Done" } as const;
 const isPubkey = Schema.is(Pubkey);
 const decodeCashuTokenText = Schema.decodeUnknownResult(CashuTokenText);
 
-const describeError = (error: unknown): string =>
-  describeTaggedCashuError(error) ?? getUnknownErrorMessage(error, "unknown");
-
 /**
  * The mints a recovery scans: every mint the wallet, the mint list or this
  * device ever knew, minus deleted and hidden test mints; the production and
@@ -255,12 +253,15 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
       try {
         const outcome = await run(operationId);
         if (Result.isSuccess(outcome)) return DONE;
-        const detail = describeError(outcome.failure);
+        const error = walletError(outcome.failure, "cashuTokenUpdateFailed");
         return outcome.failure._tag === "InvalidTransferTransition"
-          ? { _tag: "InvalidTransition", detail }
-          : { _tag: "Failed", detail };
+          ? { _tag: "InvalidTransition", error }
+          : { _tag: "Failed", error };
       } catch (error) {
-        return { _tag: "Failed", detail: describeError(error) };
+        return {
+          _tag: "Failed",
+          error: walletError(error, "cashuTokenUpdateFailed"),
+        };
       }
     };
   const forget = update(lifecycle.forget);
@@ -293,17 +294,15 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
                 mint,
                 produceAs: "issued",
               }),
-            unreachable: (outcome) =>
-              Result.isFailure(outcome) &&
-              Predicate.isTagged(outcome.failure, "MintUnreachable"),
+            refusal: (outcome) =>
+              Result.isFailure(outcome) ? mintRefusalOf(outcome.failure) : null,
             reachability: deps.mintReachability,
             isOnline: deps.isOnline,
           });
           if (Result.isFailure(outcome)) {
             return {
               _tag: "Failed",
-              detail: describeError(outcome.failure),
-              insufficient: outcome.failure._tag === "InsufficientFunds",
+              error: walletError(outcome.failure, "cashuEmitFailed"),
             };
           }
           const receipt = outcome.success;
@@ -326,8 +325,7 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
         } catch (error) {
           return {
             _tag: "Failed",
-            detail: getUnknownErrorMessage(error, "unknown"),
-            insufficient: false,
+            error: walletError(error, "cashuEmitFailed"),
           };
         }
       },
@@ -388,7 +386,7 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
         return { _tag: "NoSharedMint" };
       const reserved = await update(lifecycle.markPending)(transfer.id);
       if (reserved._tag !== "Done")
-        return { _tag: "Failed", detail: reserved.detail };
+        return { _tag: "Failed", error: reserved.error };
       const clientId = ClientId.make(makeLocalId());
       const queued = await publishCashuMessagePayment({
         appendLocalNostrMessage: chat.appendLocalNostrMessage,
@@ -418,13 +416,16 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
         await lifecycle.markIssued(transfer.id);
         return {
           _tag: "Failed",
-          detail: queued.publishErrors[0]?.error ?? "outbox unavailable",
+          error: new LocalizedError(
+            "payNotDelivered",
+            queued.publishErrors[0]?.error ?? "outbox unavailable",
+          ),
         };
       }
       logSent(clientId);
       return { _tag: "Queued" };
     } catch (error) {
-      return { _tag: "Failed", detail: String(error ?? "unknown") };
+      return { _tag: "Failed", error: walletError(error, "payNotDelivered") };
     }
   };
 
@@ -485,6 +486,7 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
             incomplete:
               result.reclaim.unresolvedProofs.length > 0 ||
               (result.restore?.unavailableMints.length ?? 0) > 0,
+            keysetsSkipped: (result.restore?.skippedKeysets.length ?? 0) > 0,
           };
         }
         const { restore, reclaim } = await linkshu.restoreCashuTokens(
@@ -515,9 +517,13 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
           incomplete:
             restore.unavailableMints.length > 0 ||
             reclaim.unresolvedProofs.length > 0,
+          keysetsSkipped: restore.skippedKeysets.length > 0,
         };
       } catch (error) {
-        return { _tag: "Failed", detail: String(error ?? "unknown") };
+        return {
+          _tag: "Failed",
+          error: walletError(error, "cashuRecoveryFailed"),
+        };
       }
     });
 
@@ -548,7 +554,7 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
         } catch (error) {
           return {
             _tag: "Failed",
-            detail: getUnknownErrorMessage(error, "unknown"),
+            error: walletError(error, "cashuTokenUpdateFailed"),
           } as const;
         }
       }),

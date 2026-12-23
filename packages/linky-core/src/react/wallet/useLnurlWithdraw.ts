@@ -4,8 +4,8 @@ import { Result } from "effect";
 import React from "react";
 import type { Translate } from "../../i18n/index";
 import { lnurlProxyFallback } from "../../lib/lnurlPay";
+import { walletError } from "../../lib/walletError";
 import { normalizeMintUrl } from "../../utils/mint";
-import { getUnknownErrorMessage } from "../../utils/unknown";
 import { platformAtom } from "../../state/platform";
 import {
   lnurlWithdrawBusyAtom,
@@ -57,9 +57,7 @@ export const useLnurlWithdraw = ({
         mint: mintUrl,
       });
       if (Result.isFailure(started)) {
-        setStatus(
-          `${t("errorPrefix")}: ${getUnknownErrorMessage(started.failure, "unknown")}`,
-        );
+        setStatus(t(started.failure.key));
         return;
       }
       await redeemLnurlWithdraw(
@@ -73,9 +71,7 @@ export const useLnurlWithdraw = ({
       setPendingLnurlWithdrawConfirmation(null);
       setStatus(t("lnurlWithdrawPending"));
     } catch (error) {
-      setStatus(
-        `${t("errorPrefix")}: ${getUnknownErrorMessage(error, t("lnurlWithdrawFailed"))}`,
-      );
+      setStatus(t(walletError(error, "lnurlWithdrawFailed").key));
     } finally {
       setLnurlWithdrawIsBusy(false);
     }

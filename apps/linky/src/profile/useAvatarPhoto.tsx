@@ -119,12 +119,16 @@ export const useAvatarPhoto = ({
           title={t("avatarCropTitle")}
           description={t("avatarCropHelp")}
           actions={
-            <Row gap="$sm">
-              <Button flex={1} loading={saving} onPress={() => void saveCrop()}>
+            <Row flexWrap="wrap" gap="$sm">
+              <Button
+                flexGrow={1}
+                loading={saving}
+                onPress={() => void saveCrop()}
+              >
                 {t("avatarCropConfirm")}
               </Button>
               <Button
-                flex={1}
+                flexGrow={1}
                 variant="secondary"
                 disabled={saving}
                 onPress={close}

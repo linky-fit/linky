@@ -1,10 +1,10 @@
 import { decodeNpub } from "@linky-fit/linkstr";
-import { toContactText, toContactTextFields } from "../../lib/contactFields";
 import {
   encodeNpub,
   type ProfileMetadata,
   type ProfileSearchHit,
 } from "@linky-fit/linkstr";
+import { isLightningAddress } from "@linky-fit/linkshu";
 import {
   useAtom,
   useAtomSet,
@@ -23,6 +23,7 @@ import React from "react";
 import { ContactId } from "../../lib/evoluIds";
 import { loadCachedProfile, saveCachedProfile } from "../../lib/profileCache";
 import {
+  getContactFormGroups,
   getContactGroups,
   serializeContactGroups,
 } from "../../utils/contactGroups";
@@ -38,7 +39,15 @@ import {
   getContactPublicProfile,
   resolveContactProfile,
 } from "../../lib/contactProfile";
-import { runWrite, type WriteOutcome } from "../../lib/storeWrite";
+import { parseDefaultLightningAddressNpub } from "../../lib/derivedProfile";
+import {
+  fitsContactText,
+  MAX_CONTACT_TEXT_LENGTH,
+  toContactText,
+  toContactTextFields,
+} from "../../lib/contactFields";
+import { runContactWrite } from "../../lib/contactWrite";
+import type { WriteOutcome } from "../../lib/storeWrite";
 import { contactsCommandsAtom } from "../../state/contacts/commands";
 import {
   contactFormAtom,
@@ -242,6 +251,7 @@ export const useContactEditorWatchers = ({
           name: contactNewPrefill.suggestedName ?? "",
           npub: contactNewPrefill.npub ?? "",
           lnAddress: contactNewPrefill.lnAddress,
+          groupInput: "",
           groups: [],
         });
         setContactNewPrefill(null);
@@ -286,6 +296,7 @@ export const useContactEditorWatchers = ({
       name: resolvedProfile.localName,
       npub: selectedContact.npub ?? "",
       lnAddress: resolvedProfile.localLnAddress,
+      groupInput: "",
       groups: getContactGroups(selectedContact),
     });
   }, [
@@ -363,7 +374,7 @@ export const useContactEditor = ({
         clearContactForm();
         navigate({ kind: "contacts" });
       } else {
-        setStatus(`${t("errorPrefix")}: ${result.error}`);
+        setStatus(t("contactRestoreFailed"));
       }
       setIsSavingContact(false);
     },
@@ -380,7 +391,7 @@ export const useContactEditor = ({
 
   const updateContactFields = React.useCallback(
     ({ id, ...patch }: ContactFieldsPatch) =>
-      runWrite(contactsRepository.update(id, patch)),
+      runContactWrite("save", id, contactsRepository.update(id, patch)),
     [contactsRepository],
   );
 
@@ -409,9 +420,13 @@ export const useContactEditor = ({
     if (isSavingContact) return; // Prevent double-click
 
     const name = form.name.trim();
-    const rawNpub = form.npub.trim();
     const lnAddressInput = form.lnAddress.trim();
-    const groups = form.groups;
+    // A new contact's npub comes from the paid address and is not shown, so it follows the address as edited.
+    const paidNpub = isLightningAddress(lnAddressInput)
+      ? (parseDefaultLightningAddressNpub(lnAddressInput) ?? "")
+      : "";
+    const rawNpub = editingId || !form.npub ? form.npub.trim() : paidNpub;
+    const groups = getContactFormGroups(form);
     const group = groups[0] ?? "";
     const groupNamesJson = serializeContactGroups(groups);
 
@@ -420,12 +435,32 @@ export const useContactEditor = ({
       return;
     }
 
+    const tooLong = (
+      [
+        ["name", name],
+        ["npub", rawNpub],
+        ["lightningAddress", lnAddressInput],
+      ] as const
+    ).find(([, value]) => !fitsContactText(value));
+    if (tooLong) {
+      setStatus(
+        t("contactFieldTooLong")
+          .replace("{field}", t(tooLong[0]))
+          .replace("{max}", String(MAX_CONTACT_TEXT_LENGTH)),
+      );
+      return;
+    }
+    if (!fitsContactText(groupNamesJson)) {
+      setStatus(t("contactGroupsTooLong"));
+      return;
+    }
+
     setIsSavingContact(true);
 
     let npub = rawNpub ? (normalizeNpubIdentifier(rawNpub) ?? rawNpub) : "";
     let lnAddress = lnAddressInput;
 
-    if (rawNpub) {
+    if (rawNpub && rawNpub !== contactEditInitial?.npub.trim()) {
       const nip05Result = await resolveNip05Input(rawNpub, {
         proxyOrigin: config.lnurlProxyOrigin,
       });
@@ -440,6 +475,8 @@ export const useContactEditor = ({
         ) {
           lnAddress = nip05Result.identifier.identifier;
         }
+      } else if (!editingId && !decodeNpub(npub)) {
+        npub = "";
       } else if (nip05Result.kind === "not_found") {
         setStatus(
           t("nip05NotFound").replace(
@@ -456,6 +493,10 @@ export const useContactEditor = ({
             nip05Result.identifier.identifier,
           ),
         );
+        setIsSavingContact(false);
+        return;
+      } else if (!decodeNpub(npub)) {
+        setStatus(t("contactIdentifierInvalid"));
         setIsSavingContact(false);
         return;
       }
@@ -604,7 +645,7 @@ export const useContactEditor = ({
         if (result.ok) {
           setStatus(t("contactUpdated"));
         } else {
-          setStatus(`${t("errorPrefix")}: ${result.error}`);
+          setStatus(t("contactSaveFailed"));
           setIsSavingContact(false);
           return;
         }
@@ -613,14 +654,16 @@ export const useContactEditor = ({
       }
     } else {
       const id = createId<"Contact">();
-      const result = await runWrite(
+      const result = await runContactWrite(
+        "save",
+        id,
         contactsRepository.insert({ id, ...createPayload }),
       );
       if (result.ok) {
         setRecentlyAddedContactId(id);
         setStatus(t("contactSaved"));
       } else {
-        setStatus(`${t("errorPrefix")}: ${result.error}`);
+        setStatus(t("contactSaveFailed"));
         setIsSavingContact(false);
         return;
       }
@@ -645,10 +688,7 @@ export const useContactEditor = ({
     contactsRepository,
     currentNpub,
     editingId,
-    form.groups,
-    form.lnAddress,
-    form.name,
-    form.npub,
+    form,
     isSavingContact,
     kv,
     navigate,
@@ -802,12 +842,14 @@ export const useContactEditor = ({
 
       setIsSavingContact(true);
       const id = createId<"Contact">();
-      const result = await runWrite(
+      const result = await runContactWrite(
+        "save",
+        id,
         contactsRepository.insert({ id, ...createPayload }),
       );
 
       if (!result.ok) {
-        setStatus(`${t("errorPrefix")}: ${result.error}`);
+        setStatus(t("contactSaveFailed"));
         setIsSavingContact(false);
         return;
       }
@@ -864,6 +906,10 @@ export const useContactEditor = ({
       if (screen !== "contactEdit") return;
       if (!editingId) return;
 
+      setForm((prev) => ({ ...prev, [field]: "" }));
+      // The row belongs to another npub; saving writes the typed one with its public value.
+      if (form.npub.trim() !== (selectedContact?.npub ?? "").trim()) return;
+
       const npub = normalizeNpubIdentifier(form.npub);
       const metadata = npub
         ? (loadCachedProfile(kv, npub)?.metadata ?? null)
@@ -885,7 +931,6 @@ export const useContactEditor = ({
         });
       }
 
-      setForm((prev) => ({ ...prev, [field]: "" }));
       setContactEditInitial((prev) =>
         prev && prev.id === editingId ? { ...prev, [field]: "" } : prev,
       );
@@ -895,6 +940,7 @@ export const useContactEditor = ({
       form.npub,
       kv,
       screen,
+      selectedContact?.npub,
       setContactEditInitial,
       setForm,
       updateContactFields,
@@ -910,7 +956,7 @@ export const useContactEditor = ({
     const name = form.name.trim();
     const npub = form.npub.trim();
     const lnAddress = form.lnAddress.trim();
-    const groups = serializeContactGroups(form.groups);
+    const groups = serializeContactGroups(getContactFormGroups(form));
 
     const hasRequired = Boolean(name || npub || lnAddress);
     if (!hasRequired) return false;
@@ -922,15 +968,7 @@ export const useContactEditor = ({
       groups !== serializeContactGroups(initial.groups);
 
     return dirty;
-  }, [
-    contactEditInitial,
-    editingId,
-    form.groups,
-    form.lnAddress,
-    form.name,
-    form.npub,
-    screen,
-  ]);
+  }, [contactEditInitial, editingId, form, screen]);
 
   return {
     addNewContactFromIdentifier,

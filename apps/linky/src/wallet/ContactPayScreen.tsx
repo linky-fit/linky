@@ -1,5 +1,4 @@
 import { ReportWarning } from "../contacts/Moderation";
-import type { MintUrl } from "@linky-fit/linkshu";
 import { PaymentBalance } from "./PaymentMint";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { decodeNpub } from "@linky-fit/linkstr";
@@ -124,8 +123,7 @@ export function ContactPayScreen() {
 
 function PayContact({ contact }: { readonly contact: Contact }) {
   const { t } = useTranslation();
-  const [sourceMint, setSourceMint] = useState<MintUrl | undefined>();
-  const balance = useLoadedBalance(sourceMint);
+  const balance = useLoadedBalance();
   const cashuBalance = balance?.cashuBalance ?? 0;
   const { formatDisplayedAmountParts } = useDisplayAmounts();
   const { config } = useAtomValue(platformAtom);
@@ -146,6 +144,7 @@ function PayContact({ contact }: { readonly contact: Contact }) {
   const { setLnAddressPay } = useLnAddressPayDraft();
   const pictureByNpub = useNostrPictureByNpub();
   const [note, setNote] = useState("");
+  const [sendsAll, setSendsAll] = useState(false);
 
   const ln = (contact.lnAddress ?? "").trim();
   const npub = normalizeNpubIdentifier(contact.npub ?? "");
@@ -181,12 +180,11 @@ function PayContact({ contact }: { readonly contact: Contact }) {
     respondToBankPaymentOfferWithGroupState: NO_BANK_RESPONSE,
     routeKind: "contactPay",
     selectedContact: contact,
-    setLnAddressPay,
+    setLnAddressPay: (pay) => setLnAddressPay({ ...pay, sendsAll }),
     setStatus,
     showPaidOverlay,
     showPaymentSending,
     t,
-    walletOpRunning,
   });
 
   const canUseCashu = payWithCashuEnabled && Boolean(npub);
@@ -265,7 +263,7 @@ function PayContact({ contact }: { readonly contact: Contact }) {
       amount={payAmount}
       amountHint={
         lightningActive && validAmount > 0 ? (
-          <LightningFeeHint sourceMint={sourceMint} amountSat={validAmount} />
+          <LightningFeeHint amountSat={validAmount} />
         ) : null
       }
       busy={walletOpRunning}
@@ -299,10 +297,11 @@ function PayContact({ contact }: { readonly contact: Contact }) {
             </Row>
           ) : null}
           <PaymentBalance
-            sourceMint={sourceMint}
-            onSelect={setSourceMint}
             amount={cashuBalance}
-            onMax={setPayAmount}
+            onMax={(amount) => {
+              setPayAmount(amount);
+              setSendsAll(true);
+            }}
             disabled={walletOpRunning}
           />
         </Stack>
@@ -326,17 +325,18 @@ function PayContact({ contact }: { readonly contact: Contact }) {
             <LnurlPayPreviewNotices
               error={lnurlPreview.error}
               loading={lnurlPreview.loading}
+              onRetry={lnurlPreview.retry}
               preview={lnurlPreview.preview}
             />
           ) : null}
         </>
       }
-      onAmountChange={setPayAmount}
+      onAmountChange={(amount) => {
+        setPayAmount(amount);
+        setSendsAll(false);
+      }}
       onSubmit={() =>
-        paySelectedContact({
-          sourceMint,
-          note: noteInput ? note.trim() || null : null,
-        })
+        paySelectedContact({ note: noteInput ? note.trim() || null : null })
       }
       submitDisabled={invalid}
       submitBlockedReason={
@@ -378,6 +378,7 @@ function RequestContact({
     setChatSendIsBusy,
     setStatus,
     t,
+    takeBackMessage: chatWrites.takeBackMessage,
     triggerChatScrollToBottom: NOTHING,
     updateLocalNostrMessage: chatWrites.updateLocalNostrMessage,
     privateImages: null,

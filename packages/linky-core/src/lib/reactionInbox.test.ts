@@ -2,6 +2,7 @@ import {
   Emoji,
   OwnReactionConfirmed,
   Pubkey,
+  ReactionAdded,
   ReactionRetracted,
   RumorId,
   UnixSeconds,
@@ -10,6 +11,7 @@ import { getPublicKey } from "nostr-tools";
 import { describe, expect, it, vi } from "vitest";
 import { createSecretKey } from "../testing/nostrKeys";
 import { NO_WRITE } from "./storeWrite";
+import { aggregateReactions } from "./chatReactions";
 import type {
   LocalNostrMessage,
   LocalNostrReaction,
@@ -60,8 +62,6 @@ const ownReactionConfirmed = (
   });
 
 interface HarnessOptions {
-  blockedPubkeys?: readonly string[];
-  identitySinceSec?: number | null;
   messages?: LocalNostrMessage[];
   reactions?: LocalNostrReaction[];
 }
@@ -77,7 +77,6 @@ const createHarness = (options: HarnessOptions = {}) => {
   );
   const softDeleted: string[][] = [];
   const storedRetractions: Array<[string, string]> = [];
-  const blockedPubkeys = new Set(options.blockedPubkeys ?? []);
 
   const appendLocalNostrReaction = vi.fn((reaction: NewLocalNostrReaction) => {
     const id = `reaction-${reactions.length + 1}`;
@@ -113,8 +112,8 @@ const createHarness = (options: HarnessOptions = {}) => {
 
   const ctx: ReactionInboxContext = {
     appendLocalNostrReaction,
-    identitySinceSec: options.identitySinceSec ?? null,
-    isBlockedPubkey: (pubkey) => blockedPubkeys.has(pubkey),
+    identitySinceSec: null,
+    isBlockedPubkey: () => false,
     knownReactionKeys,
     messages,
     myPubkey,
@@ -193,5 +192,46 @@ describe("processReactionInboxEvent", () => {
 
     expect(harness.appendLocalNostrReaction).toHaveBeenCalledTimes(1);
     expect(harness.reactions[0]?.reactorPubkey).toBe(myPubkey);
+  });
+
+  // A peer going 👍 → ❤️ → 👍, whose retractions travel apart from the reactions.
+  const [first, second, third] = ["1", "2", "3"].map((digit) =>
+    RumorId.make(digit.repeat(64)),
+  );
+  const added = (reactionId: RumorId, emoji: string, sentAt: number) =>
+    new ReactionAdded({
+      reactionId,
+      target: TARGET_RUMOR_ID,
+      emoji: Emoji.make(emoji),
+      from: peerPubkey,
+      sentAt: UnixSeconds.make(sentAt),
+    });
+  const retracted = (reactionId: RumorId) =>
+    new ReactionRetracted({
+      reactionIds: [reactionId],
+      from: peerPubkey,
+      sentAt: UnixSeconds.make(SENT_AT),
+    });
+  const reactions = [
+    added(first, "👍", SENT_AT),
+    added(second, "❤️", SENT_AT + 1),
+    added(third, "👍", SENT_AT + 2),
+  ];
+  const retractions = [retracted(first), retracted(second)];
+
+  it.each([
+    ["retractions first", [...retractions, ...reactions]],
+    ["no retraction at all", reactions],
+  ])("shows a peer's latest emoji with %s", (_order, events) => {
+    const harness = createHarness({ messages: [createStoredMessage()] });
+
+    for (const event of events) processReactionInboxEvent(event, harness.ctx);
+
+    expect(aggregateReactions(harness.reactions, myPubkey)).toEqual([
+      { emoji: "👍", count: 1, reactedByMe: false },
+    ]);
+    expect(harness.reactions.map((reaction) => reaction.wrapId)).toContain(
+      third,
+    );
   });
 });

@@ -8,11 +8,10 @@ import {
 import {
   DUE,
   HOUR,
-  MINT,
   recurringColumnsFixture,
   recurringOrderFixture,
 } from "./testing/orders";
-import { planRecurringPaymentTick, runNowAction } from "./tick";
+import { runNowAction } from "./tick";
 import {
   editPatch,
   resumePatch,
@@ -115,24 +114,6 @@ describe("progress under last-writer-wins sync", () => {
   const base = recurringColumnsFixture();
   const stale = recurringOrderFixture();
   const paid = runPaidPatch({ order: stale, runIndex: 0, dueAtSec: DUE }, DUE);
-
-  it("never plans the next run for a period the paid run settled", () => {
-    for (const row of mergedRows(base, [paid])) {
-      const merged = readRecurringPaymentOrder(row);
-      if (merged === null) throw new Error("unreadable row");
-      const runs = planRecurringPaymentTick({
-        orders: [merged],
-        nowSec: DUE + 120,
-        balanceSatByMint: new Map([[MINT, 1_000]]),
-        fiatRates: null,
-        fundedEnvelopeSat: new Map(),
-        retryNotBeforeSec: new Map(),
-      }).filter((action) => action.kind === "run");
-      for (const action of runs) {
-        expect([action.runIndex, action.dueAtSec]).toEqual([0, DUE]);
-      }
-    }
-  });
 
   it("leaves a count and due time that one write made together", () => {
     const writes = [

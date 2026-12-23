@@ -44,10 +44,8 @@ import { useStrangerProfile } from "@linky-fit/linky-core/react/profile/useStran
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
 import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";
-import {
-  listingRecordsAtom,
-  peerListingsStoredReadAtom,
-} from "@linky-fit/linky-core/state/contacts/listingRows";
+import { listingRecordsAtom } from "@linky-fit/linky-core/state/contacts/listingRows";
+import { peerListingsStoredReadAtom } from "@linky-fit/linky-core/state/contacts/listings";
 import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import {
   localMessagesAtom,
@@ -363,18 +361,20 @@ function ListingDetail({
             }
           />
         </Row>
-        <UnitCyclePressable cycles={listingPriceFollowsDisplayUnit(listing)}>
-          <Row gap="$sm" alignItems="baseline" flexWrap="wrap">
-            <Text variant="title" bold testID="listing-price">
-              {formatListingPrice(
-                listing,
-                { displayCurrency, fiatRates, lang },
-                t,
-              )}
-            </Text>
-            <Text color="$colorMuted">{listing.unit}</Text>
-          </Row>
-        </UnitCyclePressable>
+        <Row maxWidth="100%">
+          <UnitCyclePressable cycles={listingPriceFollowsDisplayUnit(listing)}>
+            <Row gap="$sm" alignItems="baseline" flexWrap="wrap">
+              <Text variant="title" bold testID="listing-price">
+                {formatListingPrice(
+                  listing,
+                  { displayCurrency, fiatRates, lang },
+                  t,
+                )}
+              </Text>
+              <Text color="$colorMuted">{listing.unit}</Text>
+            </Row>
+          </UnitCyclePressable>
+        </Row>
         {isOwn && liveEntry ? (
           <Row gap="$xs" alignItems="center" testID="listing-audience">
             <Icon name="Eye" size="sm" color="$colorMuted" />

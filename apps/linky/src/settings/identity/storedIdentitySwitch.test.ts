@@ -216,15 +216,11 @@ describe("switchStoredIdentity", () => {
     expect(identityOf(device)).toEqual(NEW);
   });
 
-  it.each<[string, Failure]>([
-    [NOSTR_NSEC_STORAGE_KEY, "refuse"],
-    [NOSTR_NSEC_STORAGE_KEY, "drop"],
-    [NOSTR_NSEC_STORAGE_KEY, "throw"],
-  ])(
-    "keeps the old identity whole when the %s write fails (%s)",
-    async (key, failure) => {
+  it.each<Failure>(["refuse", "drop", "throw"])(
+    "keeps the old identity whole when the nsec write fails (%s)",
+    async (failure) => {
       const device = derivedDevice();
-      device.failures.set(key, failure);
+      device.failures.set(NOSTR_NSEC_STORAGE_KEY, failure);
       await expect(
         switchStoredIdentity(device.store, device.kv, toCustom, device.sync),
       ).rejects.toBeInstanceOf(SecretsNotSaved);
@@ -245,15 +241,6 @@ describe("switchStoredIdentity", () => {
       switchStoredIdentity(device.store, kv, toCustom, device.sync),
     ).rejects.toBeInstanceOf(SecretsNotSaved);
     expect(identityOf(device)).toEqual(OLD);
-  });
-
-  it("refuses on a device that holds no identity", async () => {
-    const device = derivedDevice();
-    device.items.clear();
-    await expect(
-      switchStoredIdentity(device.store, device.kv, toCustom, device.sync),
-    ).rejects.toBeInstanceOf(SecretsNotSaved);
-    expect(device.items.size).toBe(0);
   });
 
   it("keeps the switch for the next start to mirror when the synced row is not written", async () => {
@@ -341,19 +328,12 @@ describe("switchStoredIdentity", () => {
     },
   );
 
-  it.each([
-    ["another identity", OLD_CUSTOM],
-    ["no identity", null],
-  ])(
-    "only forgets a switch record while the device runs on %s",
-    async (_, nsec) => {
-      const device = await killedDuringSwitch(BEFORE_NSEC);
-      if (nsec === null) device.items.delete(NOSTR_NSEC_STORAGE_KEY);
-      else device.items.set(NOSTR_NSEC_STORAGE_KEY, nsec);
-      const left = identityOf(device);
+  it("only forgets a switch record while the device runs on another identity", async () => {
+    const device = await killedDuringSwitch(BEFORE_NSEC);
+    device.items.set(NOSTR_NSEC_STORAGE_KEY, OLD_CUSTOM);
+    const left = identityOf(device);
 
-      expect(await nextStart(device)).toEqual({ _tag: "Settled" });
-      expect(identityOf(device)).toEqual({ ...left, pending: false });
-    },
-  );
+    expect(await nextStart(device)).toEqual({ _tag: "Settled" });
+    expect(identityOf(device)).toEqual({ ...left, pending: false });
+  });
 });

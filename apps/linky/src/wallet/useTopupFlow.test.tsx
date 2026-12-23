@@ -1,7 +1,9 @@
 import {
   Amount,
   Bolt11Invoice,
+  MintUnreachable,
   MintUrl,
+  QuoteAlreadyIssued,
   QuoteId,
   OperationId,
   TokenText,
@@ -169,20 +171,14 @@ const setup = async ({
     return null;
   };
 
+  const registry = AtomRegistry.make({
+    initialValues:
+      adoptingQuotes === undefined
+        ? []
+        : [[npubCashAdoptingQuotesAtom, AsyncResult.success(adoptingQuotes)]],
+  });
   const { unmount } = await renderIntoDocument(
-    <RegistryContext.Provider
-      value={AtomRegistry.make({
-        initialValues:
-          adoptingQuotes === undefined
-            ? []
-            : [
-                [
-                  npubCashAdoptingQuotesAtom,
-                  AsyncResult.success(adoptingQuotes),
-                ],
-              ],
-      })}
-    >
+    <RegistryContext.Provider value={registry}>
       <Harness />
     </RegistryContext.Provider>,
   );
@@ -349,5 +345,87 @@ describe("useTopupFlow", () => {
     expect(harness.showPaidOverlay).not.toHaveBeenCalled();
     await harness.unmount();
     localStorage.clear();
+  });
+
+  describe("after a watcher ends without minting", () => {
+    const mint = MintUrl.make(MINT_URL);
+
+    const showInvoice = async (
+      quote: TopupQuote,
+      resumePendingCashuTopups: ResumePendingCashuTopups = async () => [],
+    ) => {
+      const started = deferredHandle(quote);
+      const startCashuTopup = vi.fn<StartCashuTopup>(async () =>
+        Result.succeed(started.handle),
+      );
+      const harness = await setup({
+        resumePendingCashuTopups,
+        startCashuTopup,
+      });
+      await act(async () => {
+        harness.flow().setTopupAmount("21");
+      });
+      await waitFor(() => {
+        expect(harness.flow().topupInvoice).toBe(INVOICE);
+      });
+      return { harness, startCashuTopup, started };
+    };
+
+    const advance = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+
+    it("resumes watching after growing pauses and completes the invoice once paid", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const quote = topupQuote();
+      const down = Result.fail(new MintUnreachable({ mint, detail: null }));
+      const resumed = [deferredHandle(quote), deferredHandle(quote)] as const;
+      const resume = vi
+        .fn<ResumePendingCashuTopups>()
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([resumed[0].handle])
+        .mockResolvedValueOnce([resumed[1].handle]);
+      const { harness, startCashuTopup, started } = await showInvoice(
+        quote,
+        resume,
+      );
+      vi.useFakeTimers();
+
+      await started.settle(down);
+      await advance(29_999);
+      expect(resume).toHaveBeenCalledTimes(1);
+      await advance(1);
+      expect(resume).toHaveBeenCalledTimes(2);
+
+      await resumed[0].settle(down);
+      await advance(59_999);
+      expect(resume).toHaveBeenCalledTimes(2);
+      await advance(1);
+      expect(resume).toHaveBeenCalledTimes(3);
+      expect(harness.flow().topupInvoice).toBe(INVOICE);
+
+      await resumed[1].settle(Result.succeed(topupReceipt(quote)));
+      expect(harness.showPaidOverlay).toHaveBeenCalledTimes(1);
+      expect(harness.flow().topupInvoice).toBeNull();
+      expect(startCashuTopup).toHaveBeenCalledTimes(1);
+      await harness.unmount();
+    });
+
+    it("closes an invoice another device already minted instead of replacing it", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const quote = topupQuote();
+      const { harness, startCashuTopup, started } = await showInvoice(quote);
+
+      await started.settle(
+        Result.fail(new QuoteAlreadyIssued({ mint, quoteId: quote.quoteId })),
+      );
+
+      expect(harness.flow().topupInvoice).toBeNull();
+      expect(harness.flow().topupAmount).toBe("");
+      expect(startCashuTopup).toHaveBeenCalledTimes(1);
+      expect(harness.logPaymentEvent).not.toHaveBeenCalled();
+      await harness.unmount();
+    });
   });
 });

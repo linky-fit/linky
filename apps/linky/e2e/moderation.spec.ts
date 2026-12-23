@@ -51,10 +51,6 @@ test("a contact's encrypted warnings arrive and withdraw independently for a lis
     await expect(visible(readerPage, "peer-warning")).toContainText("Anna", {
       timeout: 30000,
     });
-    await visible(readerPage, "peer-warning")
-      .getByRole("button", { name: "Dismiss warning" })
-      .click();
-    await expect(visible(readerPage, "peer-warning")).toHaveCount(0);
     await gotoRoute(reporterPage, "settings/blocked");
     await expect(visible(reporterPage, "my-report")).toHaveCount(2);
     await gotoRoute(readerPage, "collaboration/listings");

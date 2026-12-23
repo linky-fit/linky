@@ -151,9 +151,9 @@ export const useReplanMintMoveOffer = () => {
           setOffer(null);
           setStatus(
             priced._tag === "Failed"
-              ? `${t("mintMoveEstimateFailed")}: ${priced.detail}`
+              ? t(priced.error.key)
               : priced._tag === "Unavailable"
-                ? t("mintMoveUnavailable")
+                ? t("walletNotReady")
                 : t("payInsufficient"),
           );
           return;

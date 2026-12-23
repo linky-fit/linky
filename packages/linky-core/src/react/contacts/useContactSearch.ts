@@ -11,7 +11,7 @@ interface ContactSearchResults {
 }
 
 /** Typing pauses this long before the query is looked up. */
-const SEARCH_DELAY_MS = 900;
+const SEARCH_DELAY_MS = 400;
 
 /**
  * The new-contact search over `query`: looked up once typing pauses, or at
@@ -118,6 +118,8 @@ export const useContactSearch = ({
     if (lastSearchedQueryRef.current === searchQuery) return;
 
     const timer = setTimeout(() => {
+      // Enter looked it up meanwhile.
+      if (lastSearchedQueryRef.current === searchQuery) return;
       void runSearch(searchQuery, { silentEmpty: true });
     }, SEARCH_DELAY_MS);
 

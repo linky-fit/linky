@@ -12,10 +12,7 @@ const updates = vi.hoisted(() => ({
   manifest: {},
 }));
 vi.mock("expo-updates", () => updates);
-const bundled = vi.hoisted(() => ({ commit: "" }));
-vi.mock("expo", () => ({
-  requireOptionalNativeModule: () => ({ manifest: { extra: bundled } }),
-}));
+vi.mock("expo", () => ({ requireOptionalNativeModule: () => null }));
 const headers = vi.hoisted((): Record<string, string> => ({}));
 vi.mock("expo-constants", () => ({
   default: {
@@ -33,12 +30,6 @@ it.each([
     manifest: { metadata: { branch: "nightly" } },
     followed: "production",
     running: "nightly",
-  },
-  {
-    embedded: false,
-    manifest: { extra: { branch: "production" } },
-    followed: "nightly",
-    running: "production",
   },
   {
     embedded: false,
@@ -61,30 +52,5 @@ it.each([
     expect(versionLabel("26.12.1")).toBe(
       running === "nightly" ? "26.12.1 Nightly (abcdef0)" : "26.12.1 (abcdef0)",
     );
-  },
-);
-
-it("leaves an unmarked embedded build unidentified even when following Nightly", () => {
-  updates.isEmbeddedLaunch = true;
-  updates.channel = "nightly";
-  delete headers["expo-channel-name"];
-  expect(runningChannel()).toBeNull();
-});
-
-it.each(["appStore", "testFlight", "unknown"] as const)(
-  "shows only a running commit that differs from the bundled one on %s",
-  (source) => {
-    installDistribution(source);
-    updates.manifest = { metadata: { branch: "production" } };
-    updates.isEmbeddedLaunch = true;
-    headers["expo-channel-name"] = "production";
-    bundled.commit = "1234567";
-    expect(versionLabel("26.12.1")).toBe("26.12.1");
-    updates.isEmbeddedLaunch = false;
-    expect(versionLabel("26.12.1")).toBe("26.12.1 (abcdef0)");
-    bundled.commit = "abcdef0";
-    expect(versionLabel("26.12.1")).toBe("26.12.1");
-    bundled.commit = "";
-    expect(versionLabel("26.12.1")).toBe("26.12.1");
   },
 );

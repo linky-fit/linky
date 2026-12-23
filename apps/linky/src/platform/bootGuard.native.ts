@@ -21,6 +21,8 @@ export const signalAppMounted = (): void => {};
 export const failBootstrap = (error: unknown): void =>
   setBootStatus({ _tag: "Failed", error });
 
+export const reportRenderError = (): void => {};
+
 export const prepareBootStorage = (): Promise<boolean> =>
   Promise.resolve(false);
 

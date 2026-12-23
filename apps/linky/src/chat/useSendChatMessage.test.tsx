@@ -10,6 +10,8 @@ import type { WriteOutcome } from "@linky-fit/linky-core/lib/storeWrite";
 import type { ReplyContext } from "@linky-fit/linky-core/state/messages/chat";
 import type { AppendLocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import type { ChatSendOutcome } from "@linky-fit/linky-core/react/messages/useSendChatMessage";
+import type { ChatWrites } from "@linky-fit/linky-core/state/messages/chatWrites";
+import type { PickedFile } from "@linky-fit/linky-core/lib/privateImageUpload";
 import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { Exit } from "effect";
 import { getPublicKey, nip19 } from "nostr-tools";
@@ -59,6 +61,10 @@ const setup = async () => {
     id: "pending-message",
     written,
   }));
+  const setStatus = vi.fn();
+  const takeBackMessage = vi.fn<ChatWrites["takeBackMessage"]>(async () => ({
+    ok: true,
+  }));
   const composer: {
     draft: string;
     reply: ReplyContext | null;
@@ -75,7 +81,11 @@ const setup = async () => {
     const [draft, setDraft] = useState("hello");
     const [reply, setReply] = useState<ReplyContext | null>(REPLY);
     const [busy, setBusy] = useState(false);
-    const send = useSendChatMessage({
+    const send = useSendChatMessage<
+      { kind: "chat" },
+      { id: string; npub: string },
+      PickedFile
+    >({
       appendLocalNostrMessage,
       attachedListing: null,
       chatDraft: draft,
@@ -89,11 +99,12 @@ const setup = async () => {
       setReplyContext: setReply,
       setChatDraft: setDraft,
       setChatSendIsBusy: setBusy,
-      setStatus: () => {},
+      setStatus,
       t: (key) => key,
+      takeBackMessage,
       triggerChatScrollToBottom: () => {},
       updateLocalNostrMessage: () => Promise.resolve({ ok: true }),
-      privateImages: null,
+      privateImages: { rejectionOf: () => null, upload: vi.fn() },
     });
     useEffect(() => {
       Object.assign(composer, { draft, reply, setDraft, send });
@@ -117,34 +128,45 @@ const setup = async () => {
   const type = async (text: string) => {
     await act(async () => composer.setDraft(text));
   };
-  return { composer, finish, type };
+  return {
+    appendLocalNostrMessage,
+    composer,
+    finish,
+    setStatus,
+    takeBackMessage,
+    type,
+  };
 };
 
 describe("useSendChatMessage", () => {
-  it("empties the composer as the send starts", async () => {
-    const { composer, finish } = await setup();
-
-    expect(composer.draft).toBe("");
-    expect(composer.reply).toBeNull();
-    expect(await finish({ ok: true })).toBe("enqueued");
-    expect(composer.draft).toBe("");
-    expect(composer.reply).toBeNull();
-  });
-
   it("puts the draft and the reply back when the message cannot be stored", async () => {
-    const { composer, finish } = await setup();
+    const { composer, finish, setStatus } = await setup();
 
     expect(await finish({ ok: false, error: "storage full" })).toBe("failed");
     expect(composer.draft).toBe("hello");
     expect(composer.reply).toEqual(REPLY);
+    expect(setStatus.mock.calls).toEqual([["chatSendFailed"]]);
   });
 
-  it("keeps text typed during a send that succeeds", async () => {
-    const { composer, finish, type } = await setup();
-    await type("next");
+  it("takes the message back into the composer when the outbox cannot store it", async () => {
+    const {
+      appendLocalNostrMessage,
+      composer,
+      finish,
+      setStatus,
+      takeBackMessage,
+    } = await setup();
+    enqueueOutboxMock.mockResolvedValueOnce(
+      Exit.die(new Error("QuotaExceededError")),
+    );
 
-    await finish({ ok: true });
-    expect(composer.draft).toBe("next");
+    expect(await finish({ ok: true })).toBe("failed");
+    expect(composer.draft).toBe("hello");
+    expect(composer.reply).toEqual(REPLY);
+    expect(takeBackMessage.mock.calls).toEqual([
+      [appendLocalNostrMessage.mock.calls[0]?.[0].rumorId],
+    ]);
+    expect(setStatus.mock.calls).toEqual([["chatSendFailed"]]);
   });
 
   it("keeps text typed during a send that fails, after the restored draft", async () => {

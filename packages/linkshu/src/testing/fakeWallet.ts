@@ -59,17 +59,9 @@ export type FakeSwap = (
   outputConfig?: OutputConfig,
 ) => Promise<SendResponse>;
 
-/** Output amounts a prepared swap plans in its send and keep blocks. */
-export interface SwapPlan {
-  readonly send: ReadonlyArray<number>;
-  readonly keep: ReadonlyArray<number>;
-}
-
 export type FakeWalletOverrides = Partial<LoadedWallet> & {
   /** Answers the prepared swap unless `prepareSwapToSend` is overridden. */
   readonly send?: FakeSwap;
-  /** What each prepared swap plans; nothing by default. */
-  readonly swapPlan?: SwapPlan;
 };
 
 /**
@@ -78,7 +70,6 @@ export type FakeWalletOverrides = Partial<LoadedWallet> & {
  */
 const preparedSwaps = (
   send: FakeSwap,
-  plan: SwapPlan,
   completeOther: LoadedWallet["completeSwap"],
 ): Pick<LoadedWallet, "prepareSwapToSend" | "completeSwap"> => {
   const requests = new WeakMap<SwapPreview, Parameters<FakeSwap>>();
@@ -92,8 +83,8 @@ const preparedSwaps = (
           ...input,
           amount: CashuAmount.from(input.amount),
         })),
-        sendOutputs: plan.send.map(plannedOutput),
-        keepOutputs: plan.keep.map(plannedOutput),
+        sendOutputs: [],
+        keepOutputs: [],
       };
       requests.set(preview, request);
       return Promise.resolve(preview);
@@ -110,13 +101,12 @@ const preparedSwaps = (
 /** A wallet whose every call fails; tests override only what they exercise. */
 export const fakeWallet = ({
   send,
-  swapPlan = { send: [], keep: [] },
   ...overrides
 }: FakeWalletOverrides = {}): LoadedWallet => {
   const wallet = baseWallet(overrides);
   return send === undefined || overrides.prepareSwapToSend !== undefined
     ? wallet
-    : { ...wallet, ...preparedSwaps(send, swapPlan, wallet.completeSwap) };
+    : { ...wallet, ...preparedSwaps(send, wallet.completeSwap) };
 };
 
 const baseWallet = (overrides: Partial<LoadedWallet>): LoadedWallet => ({

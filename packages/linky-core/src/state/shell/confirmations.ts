@@ -45,10 +45,12 @@ export interface PendingCashuPaymentRequest {
     readonly message: LocalNostrMessage;
     readonly contact: ContactRowLike;
   } | null;
-  /** The request pays someone other than the chat's contact. */
+  /** The request pays someone other than the chat's contact, or a web address. */
   readonly recipientDiffers: boolean;
   /** The last entered amount no mint covers. */
   readonly insufficientAmount: number | null;
+  /** The network failed while the request was priced, so nothing was paid and pricing can be tried again. */
+  readonly pricingFailed: boolean;
   /** Shown instead of the payee's npub: a name the caller knows, else the saved contact's name. */
   readonly recipientName?: string | undefined;
   /** Shown instead of the request's description, e.g. what an on-chain send pays out and where. */
@@ -62,6 +64,11 @@ export interface PendingCashuPaymentRequest {
 /** A payment request the user has to review, enter the amount of or agree to a new mint for. */
 export const pendingCashuPaymentRequestAtom = Atom.keepAlive(
   Atom.make<PendingCashuPaymentRequest | null>(null),
+);
+
+/** The payment request being priced or paid. */
+export const paymentRequestInFlightAtom = Atom.keepAlive(
+  Atom.make<CashuPaymentRequestMessageInfo | null>(null),
 );
 
 export interface MintMoveConfirmation {

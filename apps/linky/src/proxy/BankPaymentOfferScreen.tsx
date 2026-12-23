@@ -1,5 +1,5 @@
 import { ReportWarning, SafetyButton } from "../contacts/Moderation";
-import { MintPayButton } from "../wallet/PaymentMint";
+import { PayButton } from "../wallet/PayButton";
 import { parsePubkey } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
@@ -418,23 +418,19 @@ function OfferDetail({
         </Stack>
         <PaymentConfirmationView chatId={chatId} offerId={offerId} />
         {canSettle ? (
-          <Row gap="$xs">
-            <MintPayButton
-              key={offerId}
-              amountSat={activeEntry.info.amountSat ?? null}
-              icon="Check"
-              testID="bank-payment-offer-settle"
-              onPay={async (sourceMint) => {
-                if (activeEntry.info.status === "bank_paid")
-                  await walletCommands?.().settleBankPaymentOffer(
-                    activeEntry.message,
-                    sourceMint,
-                  );
-              }}
-            >
-              {t("bankPaymentOfferSettle")}
-            </MintPayButton>
-          </Row>
+          <PayButton
+            key={offerId}
+            icon="Check"
+            testID="bank-payment-offer-settle"
+            onPay={async () => {
+              if (activeEntry.info.status === "bank_paid")
+                await walletCommands?.().settleBankPaymentOffer(
+                  activeEntry.message,
+                );
+            }}
+          >
+            {t("bankPaymentOfferSettle")}
+          </PayButton>
         ) : null}
         {canCancel ? (
           <Button

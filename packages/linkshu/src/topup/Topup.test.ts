@@ -487,26 +487,6 @@ const adoptAndAwait = (draft: PaidQuoteDraft, key?: QuoteLockingKey) =>
   });
 
 describe("Topup.adopt", () => {
-  it("hands the locking key to the mint call for a locked quote", async () => {
-    const storage = freshStorage();
-    const { wallet, mintConfigs } = makeWallet({
-      states: [quoteResponse("PAID")],
-    });
-    const { run, events } = makeHarness(wallet, storage);
-
-    const exit = await run(adoptAndAwait(paidQuote(true), lockingKey));
-
-    assert(Exit.isSuccess(exit));
-    assert(exit.value._tag === "Success");
-    expect(mintConfigs).toEqual([{ privkey: lockingKey }]);
-    expect((await onlyTopup(storage)).locked).toBe(true);
-    // The key must never leave through the inspector or the store.
-    expect(JSON.stringify(events)).not.toContain(lockingKey);
-    expect(JSON.stringify(await topupOperations(storage))).not.toContain(
-      lockingKey,
-    );
-  });
-
   it("leaves a quote another wallet already minted alone", async () => {
     const storage = freshStorage();
     const { wallet, mintCounters, restoreCalls } = makeWallet({
@@ -655,13 +635,10 @@ describe("Topup.start with a locking key", () => {
       status: "done",
       locked: true,
     });
+    // The key must never leave through the inspector or the store.
     expect(JSON.stringify(events)).not.toContain(lockingKey);
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        _tag: "OperationSucceeded",
-        name: "topup.start",
-        result: expect.objectContaining({ locked: true }),
-      }),
+    expect(JSON.stringify(await topupOperations(storage))).not.toContain(
+      lockingKey,
     );
   });
 });

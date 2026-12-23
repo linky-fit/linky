@@ -1,9 +1,12 @@
 import { ReportWarning } from "../contacts/Moderation";
-import { untrustedReceiptsAtom } from "@linky-fit/linky-core/state/wallet/untrustedReceipts";
+import {
+  currentPayments,
+  untrustedReceiptsAtom,
+} from "@linky-fit/linky-core/state/wallet/untrustedReceipts";
 import { reviewTokenAtom } from "@linky-fit/linky-core/state/wallet/mintTrust";
 import { ReceiveReview } from "./mints/ReceiveReview";
 
-import type { MintUrl, LnurlWithdrawPreview } from "@linky-fit/linkshu";
+import type { LnurlWithdrawPreview } from "@linky-fit/linkshu";
 import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import { parseDefaultLightningAddressNpub } from "@linky-fit/linky-core/lib/derivedProfile";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
@@ -31,7 +34,7 @@ import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { formatMintHost } from "@linky-fit/linky-core/utils/mint";
 import { encodeNpub } from "@linky-fit/linkstr";
 import { Button, Dialog, Notice, Stack, Text, TextField } from "@linky-fit/ui";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { LoginOverlay } from "../login/LoginOverlays";
 import { useNavigate } from "../navigation/navigate";
 import { PaymentMintPicker } from "./PaymentMint";
@@ -42,23 +45,18 @@ import {
   useReplanMintMoveOffer,
   type MintMoveOffer,
 } from "./useMintMoveOffer";
+import { useInvoiceExpiry } from "./useInvoiceExpiry";
 import { useSingleFlight } from "./useSingleFlight";
 import { useWalletCommands } from "./useWalletCommands";
 
 /** An invoice with more time left than this expires nobody's attention; the countdown shows under it. */
 const EXPIRY_SHOWN_UNDER_SEC = 5 * 60;
 
-const remainingLifetime = (remainingSeconds: number | null): string | null => {
-  if (
-    remainingSeconds === null ||
-    !Number.isFinite(remainingSeconds) ||
-    remainingSeconds < 0 ||
-    remainingSeconds >= EXPIRY_SHOWN_UNDER_SEC
-  )
+const remainingLifetime = (remainingSec: number | null): string | null => {
+  if (remainingSec === null || remainingSec >= EXPIRY_SHOWN_UNDER_SEC)
     return null;
-  const total = Math.floor(remainingSeconds);
-  const minutes = Math.floor(total / 60);
-  const seconds = total % 60;
+  const minutes = Math.floor(remainingSec / 60);
+  const seconds = remainingSec % 60;
   return minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
 };
 
@@ -82,6 +80,7 @@ function PaymentConfirmDialog({
   disabled = false,
   label,
   meta,
+  note,
   onClose,
   onConfirm,
   testID,
@@ -96,13 +95,22 @@ function PaymentConfirmDialog({
   readonly disabled?: boolean;
   readonly label: string;
   readonly meta?: ReactNode;
+  /** Text of the payee's, last so a long one hides nothing Linky says. */
+  readonly note?: string | null;
   readonly onClose: () => void;
   readonly onConfirm: () => Promise<void>;
   readonly testID: string;
   readonly unknownAmountLabel: string;
 }) {
+  const { t } = useTranslation();
   const confirm = useSingleFlight(onConfirm);
   const working = busy || confirm.busy;
+  const walletOpRunning = useAtomValue(walletOpRunningAtom);
+  const notice = disabled
+    ? disabledReason
+    : walletOpRunning && busy && !confirm.busy
+      ? t("walletBusy")
+      : undefined;
   return (
     <Dialog
       open
@@ -117,7 +125,7 @@ function PaymentConfirmDialog({
           <Button
             loading={working}
             disabled={disabled || working}
-            tooltip={disabledReason}
+            tooltip={notice}
             testID="payment-confirm"
             onPress={() => void confirm.run()}
           >
@@ -139,9 +147,10 @@ function PaymentConfirmDialog({
         )}
         {description ? <Caption>{description}</Caption> : null}
         {meta}
-        {disabled && disabledReason ? (
-          <Notice tone="accent" icon="CircleAlert" title={disabledReason} />
+        {notice ? (
+          <Notice tone="accent" icon="CircleAlert" title={notice} />
         ) : null}
+        {note ? <Text textAlign="center">{note}</Text> : null}
       </Stack>
     </Dialog>
   );
@@ -162,24 +171,19 @@ function LightningInvoiceConfirm({
   const commands = useWalletCommands();
   const busy = useAtomValue(walletOpRunningAtom);
   const setPending = useAtomSet(pendingLightningInvoiceAtom);
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  useEffect(() => {
-    if (confirmation.expiresAtSec === null) return;
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [confirmation.expiresAtSec]);
-
-  const expires = remainingLifetime(
-    confirmation.expiresAtSec === null
-      ? null
-      : confirmation.expiresAtSec - nowMs / 1000,
-  );
+  const { expired, remainingSec } = useInvoiceExpiry(confirmation.expiresAtSec);
+  const expires = expired ? null : remainingLifetime(remainingSec);
   const insufficient =
     (confirmation.amountSat !== null &&
       confirmation.amountSat > balanceAfterMelt) ||
     (quote !== null && quote !== "pending" && quote._tag === "Insufficient");
+  const blockedReason = expired
+    ? t("lightningInvoiceExpired")
+    : insufficient
+      ? t("payInsufficient")
+      : undefined;
   const fee =
-    quote === null
+    quote === null || expired
       ? null
       : quote === "pending"
         ? t("payFeeEstimating")
@@ -212,8 +216,8 @@ function LightningInvoiceConfirm({
       }
       unknownAmountLabel={t("lightningInvoiceConfirmUnknownAmount")}
       busy={busy}
-      disabled={insufficient || commands === null}
-      disabledReason={insufficient ? t("payInsufficient") : undefined}
+      disabled={blockedReason !== undefined || commands === null}
+      disabledReason={blockedReason}
       onClose={() => commands?.().closeLightningInvoiceConfirmation()}
       onConfirm={async () => {
         await commands?.().confirmLightningInvoicePayment();
@@ -281,8 +285,9 @@ const useExactAmount = () => {
 
 /**
  * A NUT-18 payment request held for review: its amount (or a field for it),
- * where the proofs go, paying mint and fees, and warnings for a mint it adds,
- * a destination other than the conversation's contact and a plain-HTTP one.
+ * where the proofs go, the most it can cost, a move to a mint the recipient
+ * accepts, and warnings for a destination other than the conversation's
+ * contact and a plain-HTTP one.
  */
 function CashuPaymentRequestConfirm({
   confirmation,
@@ -294,28 +299,16 @@ function CashuPaymentRequestConfirm({
   const commands = useWalletCommands();
   const busy = useAtomValue(walletOpRunningAtom);
   const [amountText, setAmountText] = useState("");
-  const setPending = useAtomSet(pendingCashuPaymentRequestAtom);
-  const reprice = useSingleFlight(async (sourceMint: MintUrl | undefined) => {
-    const amount = confirmation.quote?.amount ?? confirmation.request.amount;
-    if (amount === null) {
-      setPending((current) =>
-        current === confirmation
-          ? { ...current, sourceMint, insufficientAmount: null }
-          : current,
-      );
-      return;
-    }
-    await commands?.().enterCashuPaymentRequestAmount(amount, sourceMint);
-  });
   const {
     insufficientAmount,
+    pricingFailed,
     quote,
     recipientDiffers,
     recipientName,
     request,
     summary,
   } = confirmation;
-  const description = summary ?? request.description;
+  const note = summary ?? request.description;
   // The wallet sends the proofs over the request's first usable transport.
   const postUrl =
     request.preferredTransport === "post" ? request.transportPostUrl : null;
@@ -326,19 +319,18 @@ function CashuPaymentRequestConfirm({
         (request.transportPubkeyHex !== null
           ? formatShortNpub(encodeNpub(request.transportPubkeyHex))
           : null);
-  const notTheChatContact =
-    postUrl !== null ? confirmation.chat !== null : recipientDiffers;
-  const paymentMint =
-    quote === null
-      ? null
-      : formatMintHost(quote._tag === "Direct" ? quote.mint : quote.targetMint);
   const insecureTransport = (postUrl ?? "").toLowerCase().startsWith("http://");
   const close = () => commands?.().closeCashuPaymentRequestConfirmation();
 
-  const meta = (
-    <Stack alignItems="center" gap="$xxs">
-      {postUrl === null && request.transportPubkeyHex ? (
-        <ReportWarning peer={request.transportPubkeyHex} onBlock={close} />
+  const details = (
+    <Stack alignSelf="stretch" gap="$sm">
+      {recipient ? (
+        <Text bold textAlign="center">
+          {t("paymentRequestConfirmRecipient").replace(
+            "{recipient}",
+            recipient,
+          )}
+        </Text>
       ) : null}
       {quote === null && request.amount === null ? (
         <TextField
@@ -350,53 +342,35 @@ function CashuPaymentRequestConfirm({
           onChangeText={(text) => setAmountText(text.replace(/\D/g, ""))}
         />
       ) : null}
-      {recipient ? (
-        <Caption>
-          {t("paymentRequestConfirmRecipient").replace(
-            "{recipient}",
-            recipient,
-          )}
-        </Caption>
-      ) : null}
-      {confirmation.insufficientAmount !== null &&
-        confirmation.insufficientAmount ===
-          (request.amount ?? Number.parseInt(amountText, 10)) && (
-          <Text variant="caption" color="$danger">
-            {t("payInsufficient")}
-          </Text>
-        )}
-      {confirmation.onPaid === undefined && (
-        <PaymentMintPicker
-          sourceMint={confirmation.sourceMint}
-          disabled={reprice.busy || commands === null}
-          onSelect={(sourceMint) => void reprice.run(sourceMint)}
-        />
-      )}
-      {paymentMint ? (
-        <Caption>
-          {t("paymentRequestConfirmMint").replace("{mint}", paymentMint)}
-        </Caption>
+      {pricingFailed ? (
+        <Notice tone="danger" title={t("paymentRequestPricingFailed")} />
       ) : null}
       {quote !== null && quote.fee > 0 ? (
-        <>
-          <Caption>
-            {t("paymentRequestFees").replace("{fee}", exact(quote.fee))}
-          </Caption>
-          <Caption>
-            {t("paymentRequestMaxTotal").replace(
-              "{total}",
-              exact(quote.amount + quote.fee),
-            )}
-          </Caption>
-        </>
+        <Text variant="label" textAlign="center">
+          {t("paymentRequestMaxTotal")
+            .replace("{total}", exact(quote.amount + quote.fee))
+            .replace("{fee}", exact(quote.fee))}
+        </Text>
       ) : null}
-      {quote?._tag === "Lightning" && quote.addsMint && paymentMint ? (
+      {postUrl === null && request.transportPubkeyHex ? (
+        <ReportWarning peer={request.transportPubkeyHex} onBlock={close} />
+      ) : null}
+      {quote?._tag === "Lightning" ? (
         <Notice
           tone="accent"
-          title={t("paymentRequestAddMint").replace("{mint}", paymentMint)}
+          icon="CircleAlert"
+          title={t("paymentRequestMintMoveTitle").replace(
+            "{mint}",
+            formatMintHost(quote.targetMint),
+          )}
+          description={t(
+            quote.addsMint
+              ? "paymentRequestMintMoveAddsMint"
+              : "paymentRequestMintMove",
+          ).replace("{source}", formatMintHost(quote.sourceMint))}
         />
       ) : null}
-      {notTheChatContact && recipient ? (
+      {recipientDiffers && recipient ? (
         <Notice
           tone="danger"
           title={t("paymentRequestOtherRecipient").replace(
@@ -424,19 +398,22 @@ function CashuPaymentRequestConfirm({
         amountSat={request.amount}
         unknownAmountLabel={t("paymentRequestEnterAmount")}
         label={t("paymentRequestConfirmTitle")}
-        confirmLabel={t("continue")}
+        confirmLabel={
+          // A request with its own amount is unpriced only after a network error.
+          pricingFailed || request.amount !== null
+            ? t("paymentRequestPriceAgain")
+            : t("continue")
+        }
         cancelLabel={t("payCancel")}
-        description={description}
-        meta={meta}
-        busy={busy || reprice.busy}
+        description={null}
+        meta={details}
+        note={note}
+        busy={busy}
         disabled={!validAmount || insufficient || commands === null}
         disabledReason={insufficient ? t("payInsufficient") : undefined}
         onClose={close}
         onConfirm={async () => {
-          await commands?.().enterCashuPaymentRequestAmount(
-            enteredAmount,
-            confirmation.sourceMint,
-          );
+          await commands?.().enterCashuPaymentRequestAmount(enteredAmount);
         }}
       />
     );
@@ -449,9 +426,10 @@ function CashuPaymentRequestConfirm({
       label={t("paymentRequestConfirmTitle")}
       confirmLabel={t("paySend")}
       cancelLabel={t("payCancel")}
-      description={description}
-      meta={meta}
-      busy={busy || reprice.busy}
+      description={null}
+      meta={details}
+      note={note}
+      busy={busy}
       disabled={commands === null}
       onClose={close}
       onConfirm={async () => {
@@ -565,37 +543,24 @@ export function WalletOverlays() {
   const { receipts, otherFunds, dismissed } = useAtomValue(
     untrustedReceiptsAtom,
   );
-  const hidden =
-    review &&
-    dismissed.some((item) =>
-      review.id
-        ? item.id === review.id
-        : review.proofIds.length > 0 &&
-          review.proofIds.every((id) => item.proofIds.includes(id)),
-    );
-  useEffect(() => {
-    if (hidden) setReview(null);
-  }, [hidden, setReview]);
-  if (review && !hidden) {
-    const current = (review.id ? receipts : otherFunds).find((item) =>
-      review.id
-        ? item.id === review.id
-        : item.mint === review.mint &&
-          item.proofIds.length === review.proofIds.length &&
-          item.proofIds.every((id) => review.proofIds.includes(id)),
-    );
+  const payments = useMemo(
+    () =>
+      review &&
+      currentPayments(review, {
+        waiting: [...receipts, ...otherFunds],
+        dismissed,
+      }),
+    [review, receipts, otherFunds, dismissed],
+  );
+  if (review && payments)
     return (
       <ReceiveReview
-        key={review.id ?? review.mint}
-        item={
-          current
-            ? { ...current, contactId: current.contactId ?? review.contactId }
-            : review
-        }
+        key={"payments" in review ? review.mint : (review.id ?? review.mint)}
+        mint={review.mint}
+        payments={payments}
         close={() => setReview(null)}
       />
     );
-  }
   return <PaymentOverlays />;
 }
 

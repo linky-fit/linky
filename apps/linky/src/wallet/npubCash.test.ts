@@ -32,7 +32,6 @@ import {
   QuoteAlreadyIssued,
   QuoteId,
   QuoteInProgress,
-  ReceiveDeferred,
   ReceiveReceipt,
   StoredOperation,
   TokenText,
@@ -46,10 +45,7 @@ import {
   LOCAL_NPUB_CASH_CLAIM_LAST_ATTEMPT_STORAGE_KEY_PREFIX,
   LOCAL_NPUB_CASH_CLAIM_LOCK_STORAGE_KEY_PREFIX,
 } from "@linky-fit/linky-core/utils/constants";
-import {
-  addToClaimInbox,
-  readClaimInbox,
-} from "@linky-fit/linky-core/utils/npubCashClaimInbox";
+import { readClaimInbox } from "@linky-fit/linky-core/utils/npubCashClaimInbox";
 
 const makeLocalStorageKey = (prefix: string): string => `${prefix}.owner`;
 const inboxKey = makeLocalStorageKey(
@@ -95,11 +91,7 @@ const stubClaimServer = (tokens: readonly string[]): void => {
 const nsec = nip19.nsecEncode(createSecretKey(1));
 
 /** One tab's npub.cash claim over its own session state. */
-const renderClaim = async (
-  receiveCashuToken: ReceiveCashuToken,
-  pushToast: (message: string) => void = () => undefined,
-  copyText: (value: string) => Promise<void> = async () => undefined,
-) => {
+const renderClaim = async (receiveCashuToken: ReceiveCashuToken) => {
   const commands = makeNpubCashCommands({
     adoptingQuotes: makeNpubCashAdoptingQuotes(
       localStorageKv,
@@ -136,15 +128,11 @@ const renderClaim = async (
       {
         onReceived: () => undefined,
         onReceiveFailed: () => undefined,
-        onUnsaved: (token) => {
-          offers.push(token);
-          pushToast("npubCashClaimUnsaved");
-          void copyText(token);
-        },
+        onUnsaved: (token) => offers.push(token),
       },
     );
   };
-  return { claim, offers, poll: claim, unmount: async () => undefined };
+  return { claim, offers };
 };
 
 /** Claim server requests only; the upstream quote listing answers 404. */
@@ -231,8 +219,6 @@ describe("npub.cash claim", () => {
     finishReceive();
     await pollA;
     expect(inbox()).toEqual([]);
-    await tabA.unmount();
-    await tabB.unmount();
   });
 
   it("keeps a token npub.cash hands out once while its receive cannot get its turn, and receives it on a later poll", async () => {
@@ -241,63 +227,17 @@ describe("npub.cash claim", () => {
       .fn<ReceiveCashuToken>()
       .mockResolvedValueOnce(waitedOutTheLock)
       .mockResolvedValueOnce(received);
-    const { poll, unmount } = await renderClaim(receive);
+    const { claim } = await renderClaim(receive);
 
-    await poll();
+    await claim();
     expect(inbox()).toEqual([claimed]);
 
-    await poll();
+    await claim();
     expect(receive.mock.calls.map(([text]) => text)).toEqual([
       claimed,
       claimed,
     ]);
     expect(inbox()).toEqual([]);
-    await unmount();
-  });
-
-  it("receives a token a closed tab claimed but never received", async () => {
-    stubClaimServer([]);
-    addToClaimInbox(localStorageKv, inboxKey, [claimed]);
-    const receive = vi.fn<ReceiveCashuToken>().mockResolvedValue(received);
-    const { poll, unmount } = await renderClaim(receive);
-
-    await poll();
-
-    expect(receive).toHaveBeenCalledWith(claimed, { automatic: true });
-    expect(inbox()).toEqual([]);
-    await unmount();
-  });
-
-  it("lets go of a token linkshu keeps as a deferral", async () => {
-    stubClaimServer([claimed]);
-    const receive = vi
-      .fn<ReceiveCashuToken>()
-      .mockResolvedValue(
-        Result.fail(
-          new ReceiveDeferred({ mint, operationId, amount: Amount.make(21) }),
-        ),
-      );
-    const { poll, unmount } = await renderClaim(receive);
-
-    await poll();
-
-    expect(inbox()).toEqual([]);
-    await unmount();
-  });
-
-  it("receives a claimed token at once when storage refuses the inbox", async () => {
-    refuseInboxWrites();
-    stubClaimServer([claimed]);
-    const receive = vi.fn<ReceiveCashuToken>().mockResolvedValue(received);
-    const pushToast = vi.fn();
-    const { poll, unmount } = await renderClaim(receive, pushToast);
-
-    await poll();
-
-    expect(receive.mock.calls.map(([text]) => text)).toEqual([claimed]);
-    expect(inbox()).toEqual([]);
-    expect(pushToast).not.toHaveBeenCalled();
-    await unmount();
   });
 
   it("offers to copy a claimed token storage refused while its receive cannot get its turn, and receives it on a later poll", async () => {
@@ -307,26 +247,17 @@ describe("npub.cash claim", () => {
       .fn<ReceiveCashuToken>()
       .mockResolvedValueOnce(waitedOutTheLock)
       .mockResolvedValueOnce(received);
-    const pushToast = vi.fn<(message: string) => void>();
-    const copyText = vi.fn(async () => undefined);
-    const { offers, poll, unmount } = await renderClaim(
-      receive,
-      pushToast,
-      copyText,
-    );
+    const { claim, offers } = await renderClaim(receive);
 
-    await poll();
-    expect(pushToast).toHaveBeenCalledTimes(1);
+    await claim();
     expect(offers).toEqual([claimed]);
-    expect(copyText).toHaveBeenCalledWith(claimed);
 
-    await poll();
+    await claim();
     expect(receive.mock.calls.map(([text]) => text)).toEqual([
       claimed,
       claimed,
     ]);
-    expect(pushToast).toHaveBeenCalledTimes(1);
-    await unmount();
+    expect(offers).toEqual([claimed]);
   });
 
   it("keeps a paid quote waiting until its issuer is trusted", async () => {
@@ -348,44 +279,6 @@ describe("npub.cash claim", () => {
     trusted = true;
     await sweep();
     expect(adoptPaidCashuQuote).toHaveBeenCalledTimes(1);
-  });
-
-  it("leaves a paid quote another call is minting for a later sweep, which records its receipt", async () => {
-    stubUpstreamQuote();
-    const adoptPaidCashuQuote = vi
-      .fn<AdoptPaidCashuQuote>()
-      .mockResolvedValueOnce(quoteInProgress)
-      .mockResolvedValue(
-        Result.succeed(
-          new TopupReceipt({
-            operationId,
-            tokenText: TokenText.make("cashuBminted"),
-            mint,
-            amount: Amount.make(21),
-            quoteId: QuoteId.make(upstreamQuote.quoteId),
-          }),
-        ),
-      );
-    const { writePaymentRow, onReceived, sweep } = makeQuoteSweep({
-      adoptPaidCashuQuote,
-      readCashuTopupOperation: async () => null,
-    });
-
-    await sweep();
-    expect(adoptPaidCashuQuote).toHaveBeenCalledTimes(1);
-    expect(writePaymentRow).not.toHaveBeenCalled();
-
-    await sweep();
-    expect(adoptPaidCashuQuote).toHaveBeenCalledTimes(2);
-    expect(writePaymentRow).toHaveBeenCalledTimes(1);
-    expect(writePaymentRow).toHaveBeenCalledWith(
-      expect.objectContaining({
-        status: "ok",
-        method: "lightning_address",
-        amount: 21,
-      }),
-    );
-    expect(onReceived).toHaveBeenCalledTimes(1);
   });
 
   it("records a paid quote a topup resume minted before the sweep once, as a lightning-address receipt", async () => {

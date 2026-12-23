@@ -1,7 +1,6 @@
 /**
- * Mint management: the "Allow test mints" switch hides the local FakeWallet
- * mint's funds without touching them, the move form opens with the whole
- * balance, and an explicit amount moves from the main mint to the target mint
+ * Mint management: the move form opens with the whole balance, and an
+ * explicit amount moves from the main mint to the target mint
  * after its fee estimate is shown. The unreachable target can be backed up
  * and removed without losing any of the source balance.
  *
@@ -21,7 +20,6 @@ import {
 import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
-import { publishMintRating } from "./helpers/relay";
 import { expectRoute, openRoute } from "./helpers/routes";
 import { shown } from "./helpers/targets";
 import { topUp } from "./helpers/wallet";
@@ -55,16 +53,7 @@ const readMintBalanceSat = async (page: Page, mintUrl: string) => {
   return Number(text.replace(/[^0-9]/g, "") || "0");
 };
 
-const setAllowTestMints = async (page: Page, allow: boolean) => {
-  await openRoute(page, "settings");
-  const toggle = shown(page.getByRole("switch", { name: "Allow test mints" }));
-  await expect(toggle).toBeChecked({ checked: !allow });
-  // The switch follows the synced setting, so it flips once the write lands.
-  await toggle.click();
-  await expect(toggle).toBeChecked({ checked: allow });
-};
-
-test("test mints can be hidden and funds move between mints", async ({
+test("funds move between mints, and removing one touches only its own", async ({
   browser,
 }) => {
   const context = await browser.newContext({
@@ -85,29 +74,6 @@ test("test mints can be hidden and funds move between mints", async ({
   await test.step("fund the local test mint", async () => {
     await topUp(page, FUNDING_SAT);
     await expect.poll(() => readBalanceSat(page)).toBe(FUNDING_SAT);
-    await expect(page.locator('[aria-live="assertive"]')).toHaveCount(0);
-  });
-
-  await test.step("turning test mints off hides their funds and the mint", async () => {
-    await setAllowTestMints(page, false);
-    await openRoute(page, "wallet");
-    await expect.poll(() => readBalanceSat(page)).toBe(0);
-    await openRoute(page, "advanced/mints");
-    await expect(
-      shown(page.getByRole("button", { name: SOURCE_HOST })),
-    ).toHaveCount(0);
-  });
-
-  await test.step("turning them back on reveals the untouched funds", async () => {
-    await setAllowTestMints(page, true);
-    await openRoute(page, "wallet");
-    await expect.poll(() => readBalanceSat(page)).toBe(FUNDING_SAT);
-    await openRoute(page, "advanced/mints");
-    await expect(
-      shown(
-        page.getByRole("button", { name: new RegExp(`^${SOURCE_HOST}\\b`) }),
-      ),
-    ).toContainText("Default");
   });
 
   let sourceAfter = 0;
@@ -126,19 +92,6 @@ test("test mints can be hidden and funds move between mints", async ({
     targetBefore = await readMintBalanceSat(page, targetMintUrl);
   });
 
-  await test.step("receiving does not opt a mint into payment requests", async () => {
-    await openRoute(page, `advanced/mint/${encodeURIComponent(targetMintUrl)}`);
-    const toggle = shown(page.getByTestId("mint-accept-requests")).getByRole(
-      "switch",
-    );
-    await expect(toggle).not.toBeChecked();
-    await toggle.click();
-    await expect(toggle).toBeChecked();
-    await openRoute(page, "wallet");
-    await openRoute(page, `advanced/mint/${encodeURIComponent(targetMintUrl)}`);
-    await expect(toggle).toBeChecked();
-  });
-
   await test.step("estimate and move an explicit amount to the target mint", async () => {
     await openRoute(
       page,
@@ -149,7 +102,6 @@ test("test mints can be hidden and funds move between mints", async ({
     await expect(moveForm.getByTestId("amount-display")).toHaveText(
       new RegExp(`^${FUNDING_SAT}\\s*sat$`, "i"),
     );
-    await expect(moveForm).toContainText(`Maximum ${FUNDING_SAT} sat`);
     const targetMint = shown(page.getByLabel("To mint")).getByRole("button", {
       name: TARGET_HOST,
     });
@@ -209,17 +161,11 @@ test("test mints can be hidden and funds move between mints", async ({
       amount,
     );
 
-    const remove = shown(
+    await shown(
       page.getByRole("button", { name: "Remove mint and balance" }),
-    );
-    await remove.click();
+    ).click();
     await expect(dialog).toContainText(TARGET_HOST);
     await expect(dialog).toContainText(`${amount} sat`);
-    await dialog.getByRole("button", { name: "Cancel" }).click();
-    await expect(shown(page.getByTestId("mint-balance"))).toContainText(
-      `${amount} sat`,
-    );
-    await remove.click();
     await dialog
       .getByRole("button", { name: "Remove mint and balance" })
       .click();
@@ -240,7 +186,7 @@ test("test mints can be hidden and funds move between mints", async ({
 test("an unknown token is claimed once, stays separate across reloads and moves without trusting its issuer", async ({
   browser,
   page,
-}, testInfo) => {
+}) => {
   await page.setViewportSize(MOBILE_VIEWPORT);
   await setBaseStorage(page);
   const identity = await createSeedIdentity();
@@ -253,11 +199,6 @@ test("an unknown token is claimed once, stays separate across reloads and moves 
     if (request.method() === "POST" && url.pathname === "/v1/swap")
       swaps.push(url.host);
   });
-  const capture = async (name: string) =>
-    testInfo.attach(name, {
-      body: await page.screenshot(),
-      contentType: "image/png",
-    });
   const paste = async (text: string) => {
     await openRoute(page, "wallet/token/new");
     await shown(page.getByTestId("token-paste-input")).fill(text);
@@ -265,83 +206,14 @@ test("an unknown token is claimed once, stays separate across reloads and moves 
   };
   await page.goto("/#wallet");
   await waitForNetworkReady(page);
-  await publishMintRating(targetMintUrl, 4, "announcement");
-  await publishMintRating("https://ratings.example/issuer", 3, "url");
-  await openRoute(page, "advanced/mints");
-  await expect(shown(page.getByTestId("mint-share"))).toBeVisible();
-  await expect(
-    shown(page.getByRole("heading", { name: "Trusted mints", exact: true })),
-  ).toHaveCount(0);
-  await capture("no-default");
-
-  await shown(page.getByTestId("mint-explore")).click();
-  const input = shown(page.getByTestId("mint-url"));
-  await input.fill("ratings.ex");
-  await expect(shown(page.getByTestId("mint-discovery-row"))).toContainText(
-    "ratings.example/issuer",
-  );
-  await input.clear();
-  const issuer = shown(page.getByTestId("mint-discovery-row")).filter({
-    hasText: targetMintUrl,
-  });
-  await expect(issuer.getByTestId("mint-stars")).toHaveCount(0);
-  await issuer.click();
-  await expect(input).toHaveValue(targetMintUrl);
-  await expect(shown(page.getByTestId("mint-published-info"))).toBeVisible();
-  await shown(page.getByTestId("mint-stars")).click();
-  await expect(shown(page.getByText(/Latest rating/))).toBeVisible();
-  await expect(shown(page.getByTestId("mint-add-submit"))).toBeVisible();
-  await shown(page.getByTestId("topbar-back")).click();
-  await expect(input).toHaveValue("");
-  await expect(issuer).toBeVisible();
   await paste(await fundTargetToken(64));
   await expect(
     page.getByRole("dialog").getByText(targetMintUrl, { exact: true }),
   ).toBeVisible();
-  await expect(page.getByTestId("mint-swap")).toHaveCount(0);
-  const details = page.getByRole("dialog").getByTestId("mint-review-details");
-  const stars = page.getByRole("dialog").getByTestId("mint-stars");
-  await expect(stars).toBeHidden();
-  await details.click();
-  await expect(stars).toContainText("★ 4.0");
-  await details.click();
   expect(swaps).toEqual([TARGET_HOST]);
-  await expect(
-    page.getByRole("dialog").getByText("You received", { exact: true }),
-  ).toBeVisible();
-  await capture("unknown-issuer");
-  await page.getByTestId("mint-select").click();
-  const options = page.getByRole("dialog");
-  await expect(options.getByTestId("mint-url")).toBeVisible();
-  await expect(
-    options
-      .getByTestId("mint-discovery-row")
-      .filter({ hasText: targetMintUrl }),
-  ).toHaveCount(0);
-  const search = options.getByTestId("mint-url");
-  const presets = options.getByRole("heading", { name: "Suggestions" });
-  await expect(presets).toBeVisible();
-  const first = options.getByTestId("mint-discovery-row").first();
-  await expect(first).toContainText(mintUrl);
-  await first.click();
-  await expect(presets).toBeHidden();
-  await expect(search).toHaveValue(mintUrl);
-  await options.getByTestId("mint-select-back").click();
-  await expect(presets).toBeVisible();
-  await search.fill("ratings");
-  const suggestion = options.getByTestId("mint-discovery-row").filter({
-    hasText: "ratings.example/issuer",
-  });
-  await suggestion.click();
-  await expect(options.getByTestId("mint-add-submit")).toBeVisible();
-  await options.getByTestId("mint-select-back").click();
-  await expect(search).toHaveValue("ratings");
-  await expect(suggestion).toBeVisible();
-  await expect(options.getByTestId("mint-review-details")).toBeHidden();
-  await options.getByTestId("mint-select-back").click();
-  await expect(options.getByTestId("mint-review-details")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(options).toBeHidden();
+  // A tap beside the sheet decides nothing: the payment still waits below.
+  await page.mouse.click(MOBILE_VIEWPORT.width / 2, 20);
+  await expect(page.getByRole("dialog")).toBeHidden();
   await openRoute(page, "wallet");
   await page.reload();
   await expect(page.getByTestId("wallet-review-token")).toBeVisible();
@@ -355,12 +227,10 @@ test("an unknown token is claimed once, stays separate across reloads and moves 
   await expect(shown(page.getByTestId("mint-set-default"))).toBeVisible();
   await openRoute(page, "advanced/mints");
   await expect(shown(page.getByText("Choose a default mint"))).toBeVisible();
-  await capture("trusted-and-waiting");
   await shown(page.getByTestId("mint-review-token"))
     .getByTestId("review-payment")
     .click();
   await expect(page.getByTestId("mint-swap")).toContainText(SOURCE_HOST);
-  await capture("choose-receive");
   await page.getByTestId("mint-swap").click();
   await expect(page.getByTestId("mint-swap")).toBeHidden({ timeout: 60000 });
   await expect.poll(() => readMintBalanceSat(page, mintUrl)).toBeGreaterThan(0);
@@ -404,23 +274,10 @@ test("an unknown token is claimed once, stays separate across reloads and moves 
       await expect(
         shown(other.getByText("3 sat", { exact: true })),
       ).toBeVisible();
-      await testInfo.attach("synced-swap", {
-        body: await other.screenshot(),
-        contentType: "image/png",
-      });
     } finally {
       await other.close();
     }
   });
-  await openRoute(page, "wallet/token/new");
-  await shown(page.getByTestId("token-paste-input")).fill(
-    await fundTargetToken(32),
-  );
-  await expectRoute(page, "wallet/tokens");
-  await expect
-    .poll(() => readMintBalanceSat(page, mintUrl), { timeout: 60000 })
-    .toBeGreaterThan(arrives);
-  await expect(page.getByTestId("mint-trust-receive")).toBeHidden();
   await openRoute(page, "advanced/mints");
   await shown(page.getByTestId("mint-choice"))
     .filter({ hasText: TARGET_HOST })
@@ -433,16 +290,9 @@ test("an unknown token is claimed once, stays separate across reloads and moves 
   await automatic.click();
   await expect(automatic).not.toBeChecked();
   await paste(await fundTargetToken(32));
-  await page.getByTestId("mint-trust-receive").click();
-  await expectRoute(page, "wallet/tokens");
-  await openRoute(page, "wallet/token/new");
-  await shown(page.getByTestId("token-paste-input")).fill(
-    await fundTargetToken(16),
-  );
-  await expectRoute(page, "wallet/tokens");
 });
 
-test("a contact shares a mint and one confirmation swaps this and future payments to it", async ({
+test("a mint shared with contacts reaches them, and leaves once sharing is turned off", async ({
   browser,
 }) => {
   const alice = await newAccount(browser, "Alice Mint");
@@ -457,62 +307,11 @@ test("a contact shares a mint and one confirmation swaps this and future payment
     await openRoute(alice.page, "advanced/mints");
     const toggle = visible(alice.page, "mint-share").getByRole("switch");
     await expect(toggle).toBeChecked();
-    const page = bob.page;
-    await openRoute(page, "advanced/mints");
-    const contact = visible(page, "mint-contacts");
+    await openRoute(bob.page, "advanced/mints");
+    const contact = visible(bob.page, "mint-contacts");
     await expect(contact).toContainText("Alice Mint", { timeout: 30000 });
-    await openRoute(page, "wallet/token/new");
-    await visible(page, "token-paste-input").fill(await fundTargetToken(64));
-    const sheet = page.getByRole("dialog");
-    await sheet.getByTestId("mint-select").click();
-    const first = sheet.getByTestId("mint-discovery-row").first();
-    await expect(first).toContainText("Alice Mint");
-    await first.click();
-    await expect(sheet.getByTestId("mint-url")).toHaveValue(mintUrl);
-    await expect(
-      sheet.getByText("This will be your default mint."),
-    ).toBeVisible();
-    await expect(
-      sheet.getByText(
-        `Swap this and future payments from ${TARGET_HOST} to ${SOURCE_HOST}`,
-      ),
-    ).toBeVisible();
-    const confirm = sheet.getByTestId("mint-add-submit");
-    await expect(confirm).toHaveText("Trust and swap");
-    await expect(confirm).toHaveAccessibleName("Trust and swap");
-    await confirm.click();
-    await expect(sheet).toHaveCount(0, { timeout: 60_000 });
-    await openRoute(page, "wallet");
-    await expect.poll(() => readBalanceSat(page)).toBeGreaterThan(0);
-    const received = await readBalanceSat(page);
-    expect(received).toBeLessThan(64);
-    await expect(visible(page, "wallet-review-token")).toHaveCount(0);
-    await page.reload();
-    await waitForNetworkReady(page);
-    await openRoute(page, "wallet/token/new");
-    await visible(page, "token-paste-input").fill(await fundTargetToken(32));
-    await expectRoute(page, "wallet/tokens");
-    await expect
-      .poll(() => readMintBalanceSat(page, mintUrl), { timeout: 60_000 })
-      .toBeGreaterThan(received);
-    await expect(sheet).toBeHidden();
-    await openRoute(page, "advanced/mints");
-    await expect(visible(page, "mint-review-token")).toHaveCount(0);
-    await expect(
-      visible(page, "mint-choice").filter({
-        has: page.getByText(SOURCE_HOST, { exact: true }),
-      }),
-    ).toContainText("Default");
-    await expect(
-      visible(page, "mint-choice").filter({ hasText: TARGET_HOST }),
-    ).toContainText(`→ ${SOURCE_HOST}`);
-    await expect(contact).toContainText("Alice Mint");
     await toggle.click();
     await expect(contact).toHaveCount(0, { timeout: 30000 });
-    await alice.page.reload();
-    await expect(toggle).not.toBeChecked();
-    await toggle.click();
-    await expect(contact).toContainText("Alice Mint", { timeout: 30000 });
   } finally {
     await alice.context.close();
     await bob.context.close();

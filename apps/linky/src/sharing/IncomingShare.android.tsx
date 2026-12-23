@@ -12,6 +12,7 @@ import { chatSendBusyAtom } from "@linky-fit/linky-core/state/messages/chat";
 import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
 import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
+import { normalizeSearchText } from "@linky-fit/linky-core/utils/searchText";
 import {
   AttachmentTray,
   Avatar,
@@ -127,6 +128,7 @@ function Preview({
     setChatSendIsBusy: setBusy,
     setStatus: useSetStatus(),
     t,
+    takeBackMessage: writes.takeBackMessage,
     triggerChatScrollToBottom: () => {},
     privateImages: {
       rejectionOf: getChatAttachmentRejection,
@@ -151,8 +153,9 @@ function Preview({
       setSending(false);
     }
   };
+  const search = normalizeSearchText(query);
   const visible = recipients.filter(({ name, npub }) =>
-    (name + " " + npub).toLowerCase().includes(query.trim().toLowerCase()),
+    normalizeSearchText(name + " " + npub).includes(search),
   );
   return (
     <Sheet

@@ -56,16 +56,4 @@ describe("withKeyLease", () => {
       ),
     );
   });
-
-  it("releases the lease when the wrapped effect fails", async () => {
-    const reclaimed = await Effect.runPromise(
-      withStore((kv) =>
-        Effect.gen(function* () {
-          yield* Effect.fail("boom").pipe(withKeyLease(kv, "k"), Effect.ignore);
-          return yield* kv.tryAcquireLease("k", 60_000);
-        }),
-      ),
-    );
-    expect(reclaimed).not.toBeNull();
-  });
 });

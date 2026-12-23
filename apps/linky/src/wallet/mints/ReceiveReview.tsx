@@ -1,11 +1,6 @@
-import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
-import { useDisplayContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
-import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { MintPicker } from "./MintNewScreen";
 import { useMintPicker } from "./useMintPicker";
-import { useMintDiscovery } from "@linky-fit/linky-core/react/wallet/useMintDiscovery";
-import { MintSignals } from "./MintRatings";
 import { MintInfoDisclosure } from "./MintInformation";
 import {
   useMintSwapRules,
@@ -17,6 +12,7 @@ import { useDefaultMintUrl } from "@linky-fit/linky-core/react/wallet/useDefault
 import { formatMintLabel } from "@linky-fit/linky-core/utils/mint";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { type ReviewToken } from "@linky-fit/linky-core/state/wallet/mintTrust";
+import { amountsByUnit } from "@linky-fit/linky-core/state/wallet/untrustedReceipts";
 import {
   Amount,
   Avatar,
@@ -32,57 +28,34 @@ import {
   Stack,
   Text,
 } from "@linky-fit/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useTrustReceivedMint } from "./useTrustReceivedMint";
+import { useHeldWhile } from "../useHeldWhile";
 import { useSingleFlight } from "../useSingleFlight";
-import { MintRow } from "./MintParts";
+import { TrustedChoices } from "./TrustedChoices";
+import { usePaymentSenders } from "./usePaymentSenders";
 
-function TrustedChoices({
-  mints,
-  select,
-}: {
-  readonly mints: readonly string[];
-  readonly select: (mint: string) => void;
-}) {
-  const { ranked } = useMintDiscovery();
-  return mints.map((mint) => (
-    <MintRow
-      key={mint}
-      mint={mint}
-      selected={false}
-      description={
-        <MintSignals row={ranked.find((row) => row.mint === mint)} />
-      }
-      onPress={() => select(mint)}
-    />
-  ));
-}
+const formatAmounts = (payments: readonly ReviewToken[]) =>
+  Array.from(
+    amountsByUnit(payments),
+    ([unit, amount]) => amount + " " + unit,
+  ).join(" · ");
 
 export function ReceiveReview({
-  item,
+  mint,
+  payments,
   close,
 }: {
-  readonly item: ReviewToken;
+  readonly mint: string;
+  readonly payments: readonly ReviewToken[];
   readonly close: () => void;
 }) {
   const { t } = useTranslation();
 
   const picker = useMintPicker();
   const [selecting, setSelecting] = useState<"new" | "trusted" | null>(null);
-  const { displayContactById } = useDisplayContacts();
-  const sender = item.contactId ? displayContactById.get(item.contactId) : null;
   const [showStatus, setShowStatus] = useState(false);
-  const senderName = sender?.name;
-  const pictures = useNostrPictureByNpub();
-  const photo =
-    sender && senderName ? (
-      <Avatar
-        size="md"
-        name={senderName}
-        uri={contactPictureUrl(sender.npub, pictures) ?? undefined}
-      />
-    ) : null;
   const { trusted, trust, ready, makeDefault } = useTrustReceivedMint();
   const { setRule } = useMintSwapRules();
   const { rules, swap } = useReceiptSwap();
@@ -91,8 +64,8 @@ export function ReceiveReview({
   const toast = usePushToast();
   const [chosen, choose] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const known = trusted.includes(item.mint);
-  const saved = rules?.find((rule) => rule.source === item.mint);
+  const known = trusted.includes(mint);
+  const saved = rules?.find((rule) => rule.source === mint);
   const fallback = chosen ?? saved?.target;
   const target =
     main ??
@@ -101,39 +74,49 @@ export function ReceiveReview({
       : trusted.length === 1
         ? trusted[0]
         : null);
+  const swappable = payments.filter(({ unit }) => unit === "sat");
+  const failed = payments.filter(({ swapFailed }) => swapFailed);
   const [pending, setPending] = useState<"trust" | "swap" | "dismiss">("trust");
   const swapReady =
-    ready && !!rules && item.unit === "sat" && item.proofIds.length > 0;
+    ready &&
+    !!rules &&
+    swappable.length > 0 &&
+    swappable.every(({ proofIds }) => proofIds.length > 0);
   const action = useSingleFlight(
     async (choice: "trust" | "dismiss" | { swapTo: string }) => {
       setPending(typeof choice === "string" ? choice : "swap");
       setProblem(null);
       if (choice === "dismiss") {
-        if (await setDismissed(item, true)) {
-          close();
-          toast(t("mintPaymentDismissed"));
-        } else setProblem(t("mintUpdateFailed"));
+        for (const payment of failed)
+          if (!(await setDismissed(payment, true))) {
+            setProblem(t("mintUpdateFailed"));
+            return;
+          }
+        close();
+        toast(t("mintPaymentDismissed"));
         return;
       }
       if (choice === "trust") {
-        if (await trust(item.mint)) close();
+        if (await trust(mint)) close();
         return;
       }
       const destination = choice.swapTo;
-      if (!swapReady || destination === item.mint) return;
+      if (!swapReady || destination === mint) return;
       if (selecting === "new" && !(await trust(destination))) {
         setSelecting(null);
         setProblem(t("mintUpdateFailed"));
         return;
       }
       const savedRule = await setRule(
-        item.mint,
+        mint,
         true,
         main || makeDefault ? undefined : destination,
       );
-      const error = savedRule
-        ? await swap(item, destination, false)
-        : t("mintUpdateFailed");
+      let error = savedRule ? null : t("mintUpdateFailed");
+      // Swapped one by one, so each payment keeps its own swap in History and its sender if it fails.
+      if (savedRule)
+        for (const payment of swappable)
+          error = (await swap(payment, destination, false)) ?? error;
       if (error) {
         choose(destination);
         setSelecting(null);
@@ -141,6 +124,16 @@ export function ReceiveReview({
       } else close();
     },
   );
+  const settled = payments.length === 0;
+  // A swap takes its payments off the waiting list before it reports how it ended.
+  const held = action.busy || (settled && problem !== null);
+  const shown = useHeldWhile(payments, held);
+  useEffect(() => {
+    if (settled && !held) close();
+  }, [settled, held, close]);
+  const senders = usePaymentSenders()(shown);
+  const sender = senders.length === 1 ? senders[0] : undefined;
+  const photo = sender && <Avatar name={sender.name} uri={sender.uri} />;
   const selected = (mint: string) => {
     choose(mint);
     setSelecting(null);
@@ -178,7 +171,7 @@ export function ReceiveReview({
             <MintPicker
               picker={picker}
               payment={{
-                source: item.mint,
+                source: mint,
                 firstDefault: !!makeDefault,
                 ready: swapReady && !action.busy,
                 confirm: (swapTo) => action.run({ swapTo }),
@@ -189,9 +182,9 @@ export function ReceiveReview({
       ) : (
         <Stack gap="$md">
           <Stack gap="$sm" alignItems="center">
-            {sender && senderName ? (
+            {sender ? (
               <Row gap="$md" maxWidth="100%">
-                {sender.isUnknownContact ? (
+                {sender.notSaved ? (
                   <Pressable
                     position="relative"
                     flexShrink={0}
@@ -220,23 +213,52 @@ export function ReceiveReview({
                   numberOfLines={2}
                   $platform-web={{ wordBreak: "break-word" }}
                 >
-                  {t("mintSentYou").replace("{name}", () => senderName)}
+                  {t("mintSentYou").replace("{name}", () => sender.name)}
                 </Text>
               </Row>
             ) : (
               <Text variant="label" color="$colorMuted">
-                {t(item.id ? "mintReceiving" : "mintBalance")}
+                {t(
+                  shown.some(({ id }) => id) ? "mintReceiving" : "mintBalance",
+                )}
               </Text>
             )}
-            {sender?.isUnknownContact && showStatus && (
+            {sender?.notSaved && showStatus && (
               <Text variant="caption" color="$colorMuted">
                 {t("contactsSearchNotSaved")}
               </Text>
             )}
-            <Amount size="md" value={String(item.amount)} unit={item.unit} />
+            {Array.from(amountsByUnit(shown), ([unit, amount]) => (
+              <Amount key={unit} size="md" value={String(amount)} unit={unit} />
+            ))}
+            {senders.length > 1 &&
+              senders.map((sender) => (
+                <Row
+                  key={sender.id}
+                  testID="mint-review-sender"
+                  gap="$sm"
+                  width="100%"
+                >
+                  <Avatar size="sm" name={sender.name} uri={sender.uri} />
+                  <Text flexShrink={1} minWidth={0} numberOfLines={1}>
+                    {sender.name}
+                  </Text>
+                  {sender.notSaved && (
+                    <Pill
+                      label="?"
+                      size="sm"
+                      tone="warning"
+                      accessibilityLabel={t("contactsSearchNotSaved")}
+                    />
+                  )}
+                  <Text variant="label" flex={1} textAlign="right">
+                    {formatAmounts(sender.payments)}
+                  </Text>
+                </Row>
+              ))}
           </Stack>
           <Divider />
-          <MintInfoDisclosure mint={item.mint} />
+          <MintInfoDisclosure mint={mint} />
           {problem && <Notice tone="danger" title={problem} />}
           <Button
             testID="mint-trust-receive"
@@ -246,12 +268,14 @@ export function ReceiveReview({
           >
             {t(known ? "close" : "mintTrust")}
           </Button>
+          {!known && shown.some(({ unit }) => unit !== "sat") && (
+            <Text variant="caption" color="$colorMuted">
+              {t("mintOnlySat")}
+            </Text>
+          )}
           {!known &&
-            (item.unit !== "sat" ? (
-              <Text variant="caption" color="$colorMuted">
-                {t("mintOnlySat")}
-              </Text>
-            ) : target ? (
+            shown.some(({ unit }) => unit === "sat") &&
+            (target ? (
               <Button
                 testID="mint-swap"
                 variant="secondary"
@@ -282,7 +306,7 @@ export function ReceiveReview({
                 {t("mintSelect")}
               </Button>
             ))}
-          {!known && item.swapFailed && item.proofIds.length > 0 && (
+          {!known && failed.length > 0 && (
             <Button
               variant="ghost"
               icon="EyeOff"
@@ -291,7 +315,12 @@ export function ReceiveReview({
               loading={action.busy && pending === "dismiss"}
               onPress={() => void action.run("dismiss")}
             >
-              {t("mintDismissPayment")}
+              {[
+                t("mintDismissPayment"),
+                failed.length < payments.length && formatAmounts(failed),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </Button>
           )}
         </Stack>

@@ -162,23 +162,23 @@ export class PaymentFailed extends Schema.TaggedError<PaymentFailed>()(
 ) {}
 
 /**
- * A melt held to `maxTotal` priced its inputs above it and sent nothing: no
- * proof moved and the invoice was not paid.
+ * A melt or send held to `maxTotal` priced its inputs above it and sent
+ * nothing: no proof moved, no invoice was paid and no token was made.
  */
 export class MaxTotalExceeded extends Schema.TaggedError<MaxTotalExceeded>()(
   "MaxTotalExceeded",
   {
     mint: MintUrl,
-    /** What the melt would take from the balance. */
+    /** What the melt or send would take from the balance. */
     total: Amount,
     maxTotal: Amount,
   },
 ) {}
 
 /**
- * The melt request was sent and the mint has not settled it either way: the
- * inputs stay `held` by the melt operation `operationId`, which
- * `Melt.resumePending` settles once the mint answers PAID or UNPAID.
+ * The melt request was sent and is not settled: the mint gave no final answer,
+ * or it paid and the change is not restored yet. The inputs stay `held` by
+ * the melt operation `operationId`, which `Melt.resumePending` settles.
  */
 export class PaymentPending extends Schema.TaggedError<PaymentPending>()(
   "PaymentPending",

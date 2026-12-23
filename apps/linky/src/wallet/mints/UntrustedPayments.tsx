@@ -1,7 +1,5 @@
 import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
-import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 import { useDisplayContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
-import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useSetPaymentDismissed } from "@linky-fit/linky-core/react/wallet/useMintTrust";
 import { usePushToast } from "@linky-fit/linky-core/react/shell";
@@ -11,12 +9,17 @@ import {
   reviewTokenAtom,
   type ReviewToken,
 } from "@linky-fit/linky-core/state/wallet/mintTrust";
-import { untrustedReceiptsAtom } from "@linky-fit/linky-core/state/wallet/untrustedReceipts";
+import {
+  amountsByUnit,
+  groupByMint,
+  untrustedReceiptsAtom,
+} from "@linky-fit/linky-core/state/wallet/untrustedReceipts";
 import { formatMintLabel } from "@linky-fit/linky-core/utils/mint";
 import { UnitCyclePressable } from "../DisplayAmount";
 import {
   Avatar,
   Button,
+  GroupAvatar,
   IconButton,
   ListRow,
   Pill,
@@ -30,6 +33,7 @@ import {
 import { useState } from "react";
 import { useNavigate } from "../../navigation/navigate";
 import { useSingleFlight } from "../useSingleFlight";
+import { usePaymentSenders } from "./usePaymentSenders";
 import { useTrustReceivedMint } from "./useTrustReceivedMint";
 import { MintIcon } from "./MintParts";
 
@@ -47,51 +51,49 @@ export function UntrustedPayments({
   const [expanded, setExpanded] = useState(false);
   const { receipts, otherFunds } = useAtomValue(untrustedReceiptsAtom);
   const review = useAtomSet(reviewTokenAtom);
-  const { displayContactById } = useDisplayContacts();
-  const pictures = useNostrPictureByNpub();
+  const sendersOf = usePaymentSenders();
   const { formatDisplayedAmountText } = useDisplayAmounts();
-  const items = [...receipts, ...otherFunds];
+  const payments = [...receipts, ...otherFunds];
+  const items = groupByMint(payments);
   if (!items.length) return null;
   const rows = preview && !expanded ? items.slice(0, 3) : items;
-  const totals = new Map<string, number>();
-  for (const item of items)
-    totals.set(item.unit, (totals.get(item.unit) ?? 0) + item.amount);
-  const format = (amount: number, unit: string) =>
-    unit === "sat" ? formatDisplayedAmountText(amount) : amount + " " + unit;
+  const format = (payments: readonly ReviewToken[]) =>
+    Array.from(amountsByUnit(payments), ([unit, amount]) =>
+      unit === "sat" ? formatDisplayedAmountText(amount) : amount + " " + unit,
+    ).join(" · ");
   return (
     <Stack gap="$xs">
-      <Row
-        paddingHorizontal="$md"
-        paddingVertical="$sm"
-        justifyContent="space-between"
-        gap="$sm"
-        flexWrap="wrap"
-      >
-        <Text eyebrow role="heading">
-          {t("mintWaiting")}
-        </Text>
-        {items.length > 1 && (
-          <UnitCyclePressable
-            cycles={totals.has("sat")}
-            testID="new-mints-total"
-          >
-            <Text variant="label">
-              {Array.from(totals, ([unit, amount]) =>
-                format(amount, unit),
-              ).join(" · ")}
-            </Text>
-          </UnitCyclePressable>
-        )}
-      </Row>
+      {!preview && (
+        <Row
+          paddingHorizontal="$md"
+          paddingVertical="$sm"
+          justifyContent="space-between"
+          gap="$sm"
+          flexWrap="wrap"
+        >
+          <Text eyebrow role="heading">
+            {t("mintWaiting")}
+          </Text>
+          {items.length > 1 && (
+            <UnitCyclePressable
+              cycles={payments.some(({ unit }) => unit === "sat")}
+              testID="new-mints-total"
+            >
+              <Text variant="label">{format(payments)}</Text>
+            </UnitCyclePressable>
+          )}
+        </Row>
+      )}
       <Section grouped>
         {rows.map((item, index) => {
-          const sender = item.contactId
-            ? displayContactById.get(item.contactId)
-            : null;
-          const senderName = sender?.name;
+          const senders = sendersOf(item.payments);
+          const [sender] = senders;
+          const senderNames = senders.map(({ name }) => name).join(", ");
+          const notSaved = senders.length === 1 && sender?.notSaved;
           const issuer = formatMintLabel(item.mint);
+          const amount = format(item.payments);
           return (
-            <Stack key={item.id ?? item.proofIds[0]} gap="$none">
+            <Stack key={item.mint} gap="$none">
               {index > 0 && <Divider />}
               <Row
                 gap="$sm"
@@ -101,10 +103,10 @@ export function UntrustedPayments({
                 <Pressable
                   testID="review-payment"
                   aria-label={[
-                    senderName,
-                    sender?.isUnknownContact && t("contactsSearchNotSaved"),
+                    senderNames,
+                    notSaved && t("contactsSearchNotSaved"),
                     issuer,
-                    format(item.amount, item.unit),
+                    amount,
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -114,14 +116,13 @@ export function UntrustedPayments({
                   alignItems="center"
                   gap="$sm"
                 >
-                  {sender && senderName ? (
+                  {senders.length > 1 ? (
+                    <GroupAvatar people={senders} />
+                  ) : sender ? (
                     <Avatar
-                      size="md"
-                      name={senderName}
-                      uri={
-                        contactPictureUrl(sender.npub, pictures) ?? undefined
-                      }
-                      fallback={sender.isUnknownContact ? "?" : undefined}
+                      name={sender.name}
+                      uri={sender.uri}
+                      fallback={notSaved ? "?" : undefined}
                     />
                   ) : (
                     <MintIcon mint={item.mint} size="md" />
@@ -132,12 +133,12 @@ export function UntrustedPayments({
                       flexWrap="wrap"
                       justifyContent="space-between"
                     >
-                      {!!senderName && (
+                      {!!sender && (
                         <Row gap="$xs" maxWidth="100%" flexShrink={1}>
                           <Text numberOfLines={1} flexShrink={1} minWidth={0}>
-                            {senderName}
+                            {senderNames}
                           </Text>
-                          {sender?.isUnknownContact && (
+                          {notSaved && (
                             <Pill
                               label="?"
                               size="sm"
@@ -148,11 +149,11 @@ export function UntrustedPayments({
                         </Row>
                       )}
                       <Text variant="label" flexShrink={1}>
-                        {format(item.amount, item.unit)}
+                        {amount}
                       </Text>
                     </Row>
                     <Row gap="$xs">
-                      {!!senderName && <MintIcon mint={item.mint} size="xs" />}
+                      {!!sender && <MintIcon mint={item.mint} size="xs" />}
                       <Text
                         variant="caption"
                         color="$colorMuted"

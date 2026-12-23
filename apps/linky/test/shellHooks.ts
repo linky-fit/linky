@@ -59,11 +59,11 @@ export const shellHooksMock = (
         }));
   const cycleDisplayCurrency = options.cycleDisplayCurrency ?? vi.fn();
   const setStatus = options.setStatus ?? vi.fn();
-  const pushToast = options.pushToast ?? vi.fn();
+  const pushToast = options.pushToast ?? vi.fn(() => () => {});
   const paidOverlayCommands = {
     dismissPaymentSending: vi.fn(),
     showPaidOverlay: options.showPaidOverlay ?? vi.fn(),
-    showPaymentSending: vi.fn(),
+    showPaymentSending: vi.fn(() => 1),
   };
   const displayAmounts = {
     applyAmountInputKey: (currentAmount: string, key: string) =>

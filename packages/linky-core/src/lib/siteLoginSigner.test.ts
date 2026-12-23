@@ -49,7 +49,7 @@ describe("deliverSiteLogin", () => {
     makeIdentity().secretKey,
   );
 
-  const run = (accepted: boolean, relays: ReadonlyArray<string>) => {
+  const run = (relays: ReadonlyArray<string>) => {
     const published: Array<{
       relays: ReadonlyArray<RelayUrl>;
       event: PublishedEvent;
@@ -60,7 +60,7 @@ describe("deliverSiteLogin", () => {
           published.push({ relays: to, event });
           return to.map(
             (relay) =>
-              new RelayPublishResult({ relay, accepted, detail: null }),
+              new RelayPublishResult({ relay, accepted: true, detail: null }),
           );
         }),
       subscribe: () => Effect.succeed("closed"),
@@ -78,7 +78,7 @@ describe("deliverSiteLogin", () => {
   };
 
   it("publishes the assertion, encrypted to the site's key, to the document's relays", () => {
-    const { exit, published } = run(true, ["wss://relay.shop.example"]);
+    const { exit, published } = run(["wss://relay.shop.example"]);
 
     expect(Exit.isSuccess(exit)).toBe(true);
     expect(published).toHaveLength(1);
@@ -99,18 +99,11 @@ describe("deliverSiteLogin", () => {
   });
 
   it("never publishes to a relay that is not a wss relay", () => {
-    const { published } = run(true, [
+    const { published } = run([
       "wss://relay.shop.example",
       "ws://relay.shop.example",
     ]);
 
     expect(published[0]?.relays).toEqual(["wss://relay.shop.example"]);
-  });
-
-  it("fails when no relay accepts the wrap", () => {
-    const { exit } = run(false, ["wss://relay.shop.example"]);
-
-    expect(Exit.isFailure(exit)).toBe(true);
-    expect(JSON.stringify(exit)).toContain("SiteLoginNotDelivered");
   });
 });

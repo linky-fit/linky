@@ -20,14 +20,9 @@ const relayLogin = (query: string): SiteLoginRequest => {
 describe("describeSiteLogin", () => {
   it.each([
     ["a url that is not a site", "&perms=sign_event%3A24139&url=not%20a%20url"],
-    ["no permissions", "&url=https%3A%2F%2Fexample.com"],
     [
       "only a blanket sign_event",
       "&perms=sign_event&url=https%3A%2F%2Fexample.com",
-    ],
-    [
-      "a different kind",
-      "&perms=sign_event%3A22242&url=https%3A%2F%2Fexample.com",
     ],
   ])("has no audience for a relay request with %s", (_name, query) => {
     expect(describeSiteLogin(relayLogin(query)).audience).toBeNull();

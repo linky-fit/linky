@@ -7,6 +7,7 @@ type Listener = (needRefresh: boolean) => void;
 
 const STARTUP_AUTO_UPDATE_WINDOW_MS = 5_000;
 const CLIENT_COUNT_TIMEOUT_MS = 1_000;
+const TAKEOVER_TIMEOUT_MS = 1_500;
 const WORKER_PROBE_INTERVAL_MS = 5_000;
 const WORKER_PROBE_TIMEOUT_MS = 10_000;
 
@@ -81,11 +82,42 @@ const reloadPage = () => {
   if (typeof location !== "undefined") void reloadWhereServed();
 };
 
-const scheduleReloadFallback = () => {
-  if (typeof window === "undefined") return;
-  window.setTimeout(() => {
-    if (applyingUpdate) reloadAfterWalletWork();
-  }, 1_500);
+const updateStillWaits = async (): Promise<boolean> => {
+  if (!("serviceWorker" in navigator)) return false;
+  const registration = await navigator.serviceWorker
+    .getRegistration()
+    .catch(() => undefined);
+  return Boolean(registration?.waiting);
+};
+
+/**
+ * Finishes an accepted update no worker takeover reloaded within 1.5 s. The
+ * new worker takes over only once the old one has no request in flight, such
+ * as an image from a slow host. A reload before that lands on the old build
+ * again or loses its files midway, so the page stays usable, with the update
+ * still on offer, until the takeover.
+ */
+const finishUnreloadedUpdate = async (
+  releaseWalletWork: () => void,
+): Promise<void> => {
+  await sleep(TAKEOVER_TIMEOUT_MS);
+  if (!(await updateStillWaits())) {
+    reloadAfterWalletWork();
+    return;
+  }
+  reportAppLog({
+    tag: "pwa.updateWaitsForWorker",
+    summary: "The update waits until the previous service worker is idle",
+    payload: {},
+  });
+  navigator.serviceWorker.addEventListener(
+    "controllerchange",
+    reloadAfterWalletWork,
+    { once: true },
+  );
+  releaseWalletWork();
+  applyingUpdate = false;
+  markPwaNeedRefresh(true);
 };
 
 export const recordPwaRegistered = (
@@ -451,7 +483,7 @@ export const applyPwaUpdate = async () => {
   }
   try {
     await updateSW(true);
-    scheduleReloadFallback();
+    void finishUnreloadedUpdate(releaseWalletWork);
   } catch (error) {
     releaseWalletWork();
     applyingUpdate = false;

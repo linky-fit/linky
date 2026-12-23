@@ -30,8 +30,8 @@ export const useSaveNpubContact = () => {
         setStatus(t("contactIsYou"));
         return null;
       }
-      return save(rawNpub, (error) => {
-        setStatus(`${t("errorPrefix")}: ${error}`);
+      return save(rawNpub, () => {
+        setStatus(t("contactSaveFailed"));
         onWriteFailed?.();
       });
     },

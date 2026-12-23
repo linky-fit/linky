@@ -8,6 +8,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { Schema } from "effect";
 import { encodeBase64Url } from "../utils/base64";
 import type { I18nKey } from "../i18n/index";
+import { LocalizedError } from "../utils/localizedError";
 import { asNonEmptyString } from "../utils/validation";
 import { isRecord } from "../utils/unknown";
 import { nowSeconds } from "../utils/time";
@@ -124,7 +125,7 @@ export const getChatAttachmentRejection = (file: FileFacts): I18nKey | null => {
 const readPdfBytes = async (
   file: PickedFile,
 ): Promise<PreparedPrivateFileBytes> => {
-  if (file.size > MAX_PDF_BYTES) throw new Error("chat-file-too-large");
+  if (file.size > MAX_PDF_BYTES) throw new LocalizedError("chatPdfTooLarge");
   const bytes = new Uint8Array(await file.arrayBuffer());
   const fileName = file.name.trim();
   return {
@@ -139,10 +140,10 @@ const resizeImageToJpegBytes = async <F extends PickedFile>(
   decodeImage: PrivateFileUploadPlatform<F>["decodeImage"],
 ): Promise<PreparedPrivateFileBytes> => {
   if (!file.type.startsWith("image/")) {
-    throw new Error("chat-image-unsupported");
+    throw new LocalizedError("chatAttachmentUnsupported");
   }
   if (file.size > MAX_IMAGE_SOURCE_BYTES) {
-    throw new Error("chat-image-too-large");
+    throw new LocalizedError("chatImageTooLarge");
   }
 
   const image = await decodeImage(file);
@@ -169,7 +170,7 @@ const resizeImageToJpegBytes = async <F extends PickedFile>(
     quality = Math.max(MIN_IMAGE_JPEG_QUALITY, quality - IMAGE_QUALITY_STEP);
   }
 
-  throw new Error("chat-image-too-large");
+  throw new LocalizedError("chatImageTooLarge");
 };
 
 const encryptImageBytes = async <F extends PickedFile>(
@@ -281,18 +282,32 @@ const uploadToBlossom = async (
   throw lastError instanceof Error ? lastError : new Error("upload-failed");
 };
 
-/** Encrypts and uploads a file, resized when it is an image; resolves with the reference anyone holding it decrypts the file with. */
+/** Rethrows a failure with the copy that explains it, `key` unless it brought its own. */
+const explainedBy =
+  (key: I18nKey) =>
+  (error: unknown): never => {
+    throw error instanceof LocalizedError
+      ? error
+      : new LocalizedError(key, error);
+  };
+
+/**
+ * Encrypts and uploads a file, resized when it is an image; resolves with the
+ * reference anyone holding it decrypts the file with, and rejects with a
+ * `LocalizedError`.
+ */
 export const makePrivateFileUpload =
   <F extends PickedFile>({
     decodeImage,
     blossom,
   }: PrivateFileUploadPlatform<F>) =>
   async (file: F, auth: BlossomUploadAuth): Promise<PrivateImage> => {
-    const prepared = await encryptImageBytes(file, decodeImage);
-    const upload = await uploadToBlossom(prepared, auth, blossom);
-    if (upload.sha256 !== prepared.encryptedSha256) {
-      throw new Error("upload-hash-mismatch");
-    }
+    const prepared = await encryptImageBytes(file, decodeImage).catch(
+      explainedBy("chatAttachmentUnreadable"),
+    );
+    const upload = await uploadToBlossom(prepared, auth, blossom).catch(
+      explainedBy("chatAttachmentUploadFailed"),
+    );
     return new PrivateImage({
       encryptedSha256: prepared.encryptedSha256,
       encryptedSize: prepared.encryptedSize,

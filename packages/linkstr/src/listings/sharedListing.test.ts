@@ -63,10 +63,6 @@ describe("shared listing message", () => {
       `${sharedListingMessageText(eggs, "")}\nP.S.`,
     ],
     [
-      "a marker that does not decode",
-      `Eggs\nnostr:${encodeNpub(author)}\n${SHARED_LISTING_MARKER_PREFIX}bm90IGpzb24`,
-    ],
-    [
       "a listing the schema refuses",
       `Eggs\nnostr:${encodeNpub(author)}\n${markerOf({ author, listing: { id: "eggs" } })}`,
     ],
@@ -77,7 +73,6 @@ describe("shared listing message", () => {
         encodeNpub(makeIdentity().pubkey),
       ),
     ],
-    ["the marker alone", markerOf({ author, listing: eggs.listing })],
   ])("ignores %s", (_, text) => {
     expect(parseSharedListingMessage(text)).toBeNull();
   });

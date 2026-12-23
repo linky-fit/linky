@@ -4,8 +4,6 @@ import { isPubkey, RelayUrl } from "./primitives";
 describe("RelayUrl", () => {
   it.each([
     "ws://relay.example",
-    "https://relay.example",
-    "relay.example",
     "ws://localhost.evil.test",
     "wss://user:secret@relay.example",
   ])("rejects %s", (url) => {

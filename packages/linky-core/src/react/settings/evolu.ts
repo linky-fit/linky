@@ -31,6 +31,7 @@ import {
 } from "../../state/session/evoluSettings";
 import type { JsonValue } from "../../types/json";
 import { decodeBase64Url } from "../../utils/base64";
+import { normalizeLocale } from "../../utils/formatting";
 import { isRecord } from "../../utils/unknown";
 
 const createQuery = Evolu.createQueryBuilder(LinkyEvoluSchema);
@@ -357,13 +358,13 @@ const timestampToMs = (timestampBytes: unknown): number | null => {
 // Evolu timestamp format: 16 bytes, hybrid logical clock (HLC)
 // First 8 bytes: [millis (48 bits) + counter (16 bits)] in big-endian
 // Reference: https://evolu.dev/docs/how-evolu-works
-const timestampToDate = (timestampBytes: unknown): string => {
+export const timestampToDate = (timestampBytes: unknown): string => {
   const millis = timestampToMs(timestampBytes);
   if (millis === null) return "";
   try {
     const date = new Date(millis);
     if (isNaN(date.getTime())) return "Invalid timestamp";
-    return date.toLocaleString("cs-CZ");
+    return date.toLocaleString(normalizeLocale());
   } catch (err) {
     console.error("Timestamp conversion error:", err);
     return "Invalid timestamp";

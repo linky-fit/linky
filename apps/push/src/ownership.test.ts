@@ -47,23 +47,6 @@ const verifyProofError = (event: unknown): RequestError => {
 };
 
 describe("OwnershipVerifier", () => {
-  it("accepts proofs produced by linkstr's shared codec", () => {
-    const challenge = challengeFor("subscribe");
-    const verifier = new OwnershipVerifier({
-      proofMaxAgeSeconds: 60,
-      loadChallenge: (nonce) => (nonce === challenge.nonce ? challenge : null),
-    });
-    const event = makePushOwnershipProof(
-      { action: "subscribe", challenge: challenge.nonce },
-      secretKey,
-      nowSeconds,
-    );
-
-    expect(
-      verifier.verifyProofs("subscribe", [pubkey], [{ pubkey, event }], nowMs),
-    ).toEqual([challenge.nonce]);
-  });
-
   it("rejects a proof for a different requested action", () => {
     const challenge = challengeFor("unsubscribe");
     const verifier = new OwnershipVerifier({

@@ -1,7 +1,9 @@
 import { encodeNpub, type Pubkey } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
+import { formatChatMessagePreviewText } from "@linky-fit/linky-core/lib/chatMessageDisplay";
 import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
+import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import {
   type GroupConversation,
   useGroupConversations,
@@ -12,6 +14,8 @@ import {
   contactsSearchAtom,
 } from "@linky-fit/linky-core/state/contacts/contactsList";
 import { tokenContactPickAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
+import { formatContactMessageTimestamp } from "@linky-fit/linky-core/utils/formatting";
+import { normalizeSearchText } from "@linky-fit/linky-core/utils/searchText";
 import type { AvatarProps } from "@linky-fit/ui";
 import { useMemo } from "react";
 import { localSeenAtom } from "../chat/localReadCursor";
@@ -19,14 +23,18 @@ import { groupMessagePreview } from "../chat/groupMessageText";
 import { deviceSaltAtom } from "../navigation/deviceSalt";
 import { paramId } from "../navigation/routes";
 import type { SaltedId } from "../navigation/saltedId";
+import { conversationLabel, useDescribeEntity } from "./conversationLabel";
 
 /** A group conversation as a row of the contacts list. */
 export interface GroupRowEntry {
   readonly id: string;
   readonly peers: readonly Pubkey[];
   readonly title: string;
+  /** What a screen reader says for the row. */
+  readonly label: string;
   readonly people: readonly Pick<AvatarProps, "name" | "uri">[];
   readonly preview: string;
+  readonly time: string;
   /** When its newest message came; it sorts the row among the direct conversations. */
   readonly lastAt: number;
   /** When its newest unread message came, or 0. */
@@ -49,7 +57,9 @@ export function useGroupRows(
   const seen = useAtomValue(localSeenAtom);
   const pictures = useNostrPictureByNpub();
   const { t } = useTranslation();
-  const search = useAtomValue(contactsSearchAtom).trim().toLowerCase();
+  const describeEntity = useDescribeEntity();
+  const { formatDisplayedAmountText } = useDisplayAmounts();
+  const search = normalizeSearchText(useAtomValue(contactsSearchAtom));
   return useMemo(() => {
     if (paying || filter || !groups) return [];
     return groups.flatMap((group: GroupConversation) => {
@@ -67,22 +77,41 @@ export function useGroupRows(
       const title = group.subject ?? names.join(", ");
       if (
         search &&
-        ![title, ...names].some((name) => name.toLowerCase().includes(search))
+        ![title, ...names].some((name) =>
+          normalizeSearchText(name).includes(search),
+        )
       )
         return [];
       const author = latest.from === me ? t("nearbyYou") : nameOf(latest.from);
+      const unread = latest.from !== me && latest.sentAt > seen(group.id);
+      const time = formatContactMessageTimestamp(latest.sentAt);
       return [
         {
           id: group.id,
           peers: group.recipients,
           title,
+          label: conversationLabel(
+            {
+              name: title,
+              unread,
+              preview: groupMessagePreview(latest, author, t, (content) =>
+                formatChatMessagePreviewText({
+                  content,
+                  describeEntity,
+                  direction: latest.from === me ? "out" : "in",
+                  formatDisplayedAmountText,
+                  t,
+                }),
+              ),
+              time,
+            },
+            t,
+          ),
           people,
           preview: groupMessagePreview(latest, author, t),
+          time,
           lastAt: latest.sentAt,
-          unreadAt:
-            latest.from !== me && latest.sentAt > seen(group.id)
-              ? latest.sentAt
-              : 0,
+          unreadAt: unread ? latest.sentAt : 0,
           active:
             openId !== null &&
             paramId("groupConversation", "id", group.id, salt) === openId,
@@ -91,7 +120,9 @@ export function useGroupRows(
     });
   }, [
     blocked,
+    describeEntity,
     filter,
+    formatDisplayedAmountText,
     groups,
     me,
     nameOf,

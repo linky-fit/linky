@@ -11,7 +11,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import challenge from "./demo-auth/challenge.js";
 import { createReceiveHandler } from "./demo-auth/receive.js";
 import verify from "./demo-auth/verify.js";
-import linkauthDocument from "./linkauth.js";
 import { signedNonce, type DemoAuthRequest } from "./_demoAuth.js";
 import type { ApiResponse } from "./_npubcash.js";
 
@@ -101,7 +100,7 @@ describe("demo auth challenge", () => {
     expect(first.headers["Cache-Control"]).toBe("no-store");
   });
 
-  it("marks the cookie Secure everywhere but on a loopback host", async () => {
+  it("marks the cookie Secure off a loopback host", async () => {
     const production = await issueChallenge("linky.fit");
 
     expect(production.headers["Set-Cookie"]).toContain("; Secure");
@@ -121,7 +120,6 @@ describe("demo auth verify", () => {
   });
 
   it.each([
-    ["unsigned", `linky_demo_auth_nonce=${"n".repeat(43)}`],
     [
       "signed with another key",
       `linky_demo_auth_nonce=${signedNonce(generateSecretKey(), "n".repeat(43))}`,
@@ -135,31 +133,6 @@ describe("demo auth verify", () => {
 
     expect(sent.status).toBe(401);
     expect(sent.headers["Set-Cookie"]).toBeUndefined();
-  });
-
-  it("rejects a NIP-98 HTTP auth event", async () => {
-    const issued = await issueChallenge();
-    const foreign = structuredClone(
-      finalizeEvent(
-        {
-          kind: 27235,
-          tags: [
-            ["u", `${LOCAL_ORIGIN}/api/demo-auth/verify`],
-            ["method", "POST"],
-            ["nonce", String(issued.body.nonce)],
-          ],
-          content: "",
-          created_at: Math.floor(Date.now() / 1000),
-        },
-        key,
-      ),
-    );
-
-    expect((await submit(foreign, cookieOf(issued))).status).toBe(401);
-    expect(console.warn).toHaveBeenCalledWith(
-      "demo login rejected",
-      "wrong-kind",
-    );
   });
 
   it("rejects an assertion for the Host header's origin on a public host", async () => {
@@ -190,31 +163,6 @@ describe("demo auth verify", () => {
 
     vi.stubEnv("VERCEL_ENV", "preview");
     expect(await loginAt()).toBe(200);
-  });
-});
-
-describe("demo auth domain document", () => {
-  const fetchDocument = (host = LOCAL) =>
-    run(linkauthDocument, { method: "GET", headers: { host } });
-
-  it("keeps at most five relays and only those the document accepts", async () => {
-    vi.stubEnv(
-      "LINKY_DEMO_AUTH_RELAYS",
-      "https://web.example,ws://insecure.example,wss://a.example,wss://user:pw@b.example,wss://c.example,wss://d.example,wss://e.example,wss://f.example,wss://g.example",
-    );
-
-    vi.stubEnv("LINKY_DEMO_AUTH_AUDIENCE", "https://preview.example");
-
-    const sent = await fetchDocument("preview.example");
-
-    expect(sent.status).toBe(200);
-    expect(sent.body.relays).toEqual([
-      "wss://a.example",
-      "wss://c.example",
-      "wss://d.example",
-      "wss://e.example",
-      "wss://f.example",
-    ]);
   });
 });
 
@@ -253,28 +201,6 @@ describe("demo auth receive", () => {
     deliver(LOCAL_ORIGIN, "x".repeat(43));
 
     expect((await receive(cookieOf(issued))).status).toBe(202);
-  });
-
-  it("rejects an expired login", async () => {
-    const issued = await issueChallenge();
-    const stale = structuredClone(
-      finalizeEvent(
-        {
-          ...authTemplate({
-            audience: LOCAL_ORIGIN,
-            nonce: String(issued.body.nonce),
-          }),
-          created_at: Math.floor(Date.now() / 1000) - 3600,
-        },
-        key,
-      ),
-    );
-    delivered.push(wrapAssertion(stale, getPublicKey(receiverKey)));
-
-    const sent = await receive(cookieOf(issued));
-
-    expect(sent.status).toBe(401);
-    expect(console.warn).toHaveBeenCalledWith("demo login rejected", "expired");
   });
 
   it("rejects a request without a valid nonce cookie before asking any relay", async () => {

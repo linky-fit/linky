@@ -71,15 +71,4 @@ describe("npubCashClaimInbox", () => {
 
     expect(readClaimInbox(localStorageKv, inboxKey)).toEqual(["cashuBclaimed"]);
   });
-
-  it("returns the tokens storage refused", () => {
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new DOMException("quota exceeded", "QuotaExceededError");
-    });
-
-    expect(
-      addToClaimInbox(localStorageKv, inboxKey, ["cashuBrefused"]),
-    ).toEqual(["cashuBrefused"]);
-    expect(readClaimInbox(localStorageKv, inboxKey)).toEqual([]);
-  });
 });

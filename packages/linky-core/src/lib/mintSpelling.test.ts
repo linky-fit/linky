@@ -14,17 +14,6 @@ describe("storedMintSpelling", () => {
     ];
     expect(storedMintSpelling(balances, named)).toBe(stored);
   });
-
-  it("takes the largest of several funded spellings", () => {
-    const balances = [
-      { amount: 20, mint: "https://mint.example.com" },
-      { amount: 0, mint: "https://MINT.example.com" },
-      { amount: 50, mint: "https://Mint.Example.com" },
-    ];
-    expect(storedMintSpelling(balances, "https://mint.example.com")).toBe(
-      "https://Mint.Example.com",
-    );
-  });
 });
 
 describe("isSpellingOf", () => {

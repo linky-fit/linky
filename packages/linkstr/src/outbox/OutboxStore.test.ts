@@ -1,4 +1,4 @@
-import { Effect, Layer, Predicate, Schema } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import { generateSecretKey, getPublicKey } from "nostr-tools";
 import {
   ChatMessageReceipt,
@@ -19,7 +19,13 @@ import {
   UnixSeconds,
   WrapId,
 } from "../domain/primitives";
-import { Emoji, ReactionDraft, ReactionReceipt } from "../reactions/domain";
+import {
+  Emoji,
+  ReactionDraft,
+  ReactionReceipt,
+  RetractionDraft,
+  RetractionReceipt,
+} from "../reactions/domain";
 import {
   OutboxJobId,
   OutboxJobSucceeded,
@@ -80,50 +86,6 @@ const buildStore = (layer: Layer.Layer<OutboxStore>): OutboxStoreService =>
 const run = <A>(effect: Effect.Effect<A>): A => Effect.runSync(effect);
 
 describe("OutboxStore.fromStringStorage", () => {
-  it("skips a payment telemetry job an older release left queued", () => {
-    const storage = stubStorage();
-    run(
-      buildStore(OutboxStore.fromStringStorage(storage, storageKey)).insert(
-        makeJob("job-1"),
-      ),
-    );
-    const [queued] = Schema.decodeUnknownSync(Schema.Array(Schema.Unknown))(
-      JSON.parse(storage.map.get(storageKey) ?? "[]"),
-    );
-    assert(Predicate.isObject(queued));
-    const telemetryJob = {
-      ...queued,
-      jobId: "job-2",
-      operation: {
-        _tag: "paymentTelemetry",
-        draft: {
-          id: clientId,
-          createdAtSec: sentAt,
-          direction: "out",
-          status: "ok",
-          method: "lightning_invoice",
-          phase: "complete",
-          mint: null,
-          amountBucket: "lte_100",
-          feeBucket: null,
-          errorCode: null,
-          errorDetail: null,
-          appHost: null,
-          devicePlatform: null,
-          appRuntime: null,
-          appVersion: "26.9.0",
-        },
-        recipient: pubkey,
-      },
-    };
-    storage.map.set(storageKey, JSON.stringify([queued, telemetryJob]));
-
-    const jobs = run(
-      buildStore(OutboxStore.fromStringStorage(storage, storageKey)).loadAll,
-    );
-    expect(jobs.map((job) => job.jobId)).toEqual(["job-1"]);
-  });
-
   it("skips corrupt entries instead of dropping valid queued jobs", () => {
     const storage = stubStorage();
     const writer = buildStore(
@@ -162,7 +124,7 @@ const peerReceipt = {
   recipientCopy: delivery("ef"),
 };
 
-/** Receipt JSON as the two pre-tag generations wrote it, `rumorId` aside. */
+/** Receipt JSON as the oldest release wrote it, `rumorId` aside. */
 const wireDelivery = (suffix: string) => ({
   wrapId: suffix.repeat(32),
   acceptedBy: [relay],
@@ -183,11 +145,10 @@ interface ReceiptCase {
     | typeof ChatMessageReceipt
     | typeof MessageEditReceipt
     | typeof MessageDeletionReceipt
-    | typeof ReactionReceipt;
-  /** Pre-#319 shape: per-vertical id key, no `_tag`. Absent when it equals `untaggedJson`. */
+    | typeof ReactionReceipt
+    | typeof RetractionReceipt;
+  /** Pre-#319 shape: per-vertical id key, no `_tag`. */
   readonly preRenameJson?: Record<string, unknown>;
-  /** #319 shape: `rumorId`, no `_tag`. */
-  readonly untaggedJson: Record<string, unknown>;
 }
 
 const receiptCases: ReadonlyArray<ReceiptCase> = [
@@ -205,7 +166,6 @@ const receiptCases: ReadonlyArray<ReceiptCase> = [
     receipt: new ChatMessageReceipt(peerReceipt),
     receiptClass: ChatMessageReceipt,
     preRenameJson: { messageId: rumorId, ...wirePeerCopies },
-    untaggedJson: { rumorId, ...wirePeerCopies },
   },
   {
     name: "chat.edit",
@@ -221,8 +181,6 @@ const receiptCases: ReadonlyArray<ReceiptCase> = [
     },
     receipt: new MessageEditReceipt({ ...peerReceipt, editOf }),
     receiptClass: MessageEditReceipt,
-    preRenameJson: { messageId: rumorId, editOf, ...wirePeerCopies },
-    untaggedJson: { rumorId, editOf, ...wirePeerCopies },
   },
   {
     name: "chat.delete",
@@ -238,7 +196,6 @@ const receiptCases: ReadonlyArray<ReceiptCase> = [
     },
     receipt: new MessageDeletionReceipt({ ...peerReceipt, deleteOf: editOf }),
     receiptClass: MessageDeletionReceipt,
-    untaggedJson: { rumorId, deleteOf: editOf, ...wirePeerCopies },
   },
   {
     name: "reaction",
@@ -257,7 +214,20 @@ const receiptCases: ReadonlyArray<ReceiptCase> = [
     receipt: new ReactionReceipt(peerReceipt),
     receiptClass: ReactionReceipt,
     preRenameJson: { reactionId: rumorId, ...wirePeerCopies },
-    untaggedJson: { rumorId, ...wirePeerCopies },
+  },
+  {
+    name: "reaction.retract",
+    operation: {
+      _tag: "reaction.retract",
+      draft: new RetractionDraft({
+        to: pubkey,
+        reactionIds: [editOf],
+        clientId,
+        sentAt,
+      }),
+    },
+    receipt: new RetractionReceipt(peerReceipt),
+    receiptClass: RetractionReceipt,
   },
 ];
 

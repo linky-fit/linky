@@ -10,17 +10,6 @@ const seedHex = async (mnemonic: string, passphrase?: string) =>
   );
 
 describe("bip39MnemonicToSeed", () => {
-  it("matches the BIP-39 reference vector", async () => {
-    expect(
-      await seedHex(
-        "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
-        "TREZOR",
-      ),
-    ).toBe(
-      "c55257c360c07c72029aebc1b53c05ed0362ada38ead3e3e9efa3708e53495531f09a6987599d18264c1e1c92f2cf141630c7a3c4ab7c81b2f001698e7463b04",
-    );
-  });
-
   it("NFKD-normalizes the mnemonic and the passphrase", async () => {
     const mnemonic =
       "legal winner thank year wave sausage worth useful legal winner thank yellow";

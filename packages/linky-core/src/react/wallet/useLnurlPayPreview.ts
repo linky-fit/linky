@@ -1,10 +1,16 @@
 import { useEffect, useState } from "react";
-import { fetchLnurlPayPreview, type LnurlPayPreview } from "@linky-fit/linkshu";
-import { lnurlProxyFallback } from "../../lib/lnurlPay";
+import type { LnurlPayPreview } from "@linky-fit/linkshu";
+import {
+  lnurlLookupErrorMessage,
+  lnurlPayFixedAmountSat,
+  loadLnurlPayPreview,
+  recentLnurlPayPreview,
+} from "../../lib/lnurlLookup";
 import type { Translate } from "../../i18n/index";
+import { useTranslation } from "../useTranslation";
 
 interface PreviewState {
-  error: string | null;
+  error: unknown;
   preview: LnurlPayPreview | null;
   target: string;
 }
@@ -15,62 +21,63 @@ export interface LnurlPayPreviewResult {
   fixedAmountSat: number | null;
   loading: boolean;
   preview: LnurlPayPreview | null;
+  /** Looks the target up again after an error. */
+  retry: () => void;
 }
 
 /**
  * Loads the LNURL-pay request for a lightning address or LNURL target so the
  * payment form can prefill a fixed amount and validate against min/max before
- * the user submits. Pass an empty target to keep the preview idle. Requests
+ * the user submits. A preview another screen just loaded is there from the
+ * first render. Pass an empty target to keep the preview idle. Requests
  * the device cannot make directly go through the LNURL proxy at `proxyOrigin`.
  */
 export const useLnurlPayPreview = (
   paymentTarget: string,
   proxyOrigin: string | null,
 ): LnurlPayPreviewResult => {
-  const [state, setState] = useState<PreviewState>({
-    error: null,
-    preview: null,
-    target: "",
-  });
-
+  const { t } = useTranslation();
   const target = paymentTarget.trim();
+  const [state, setState] = useState<PreviewState>(() => {
+    const preview = recentLnurlPayPreview(target, proxyOrigin);
+    return { error: null, preview, target: preview ? target : "" };
+  });
+  const [attempt, setAttempt] = useState(0);
+
   const loaded = state.target === target;
   const loading = target !== "" && !loaded;
   const preview = target !== "" && loaded ? state.preview : null;
-  const error = target !== "" && loaded ? state.error : null;
+  const error =
+    target !== "" && loaded && state.error !== null
+      ? lnurlLookupErrorMessage(state.error, t)
+      : null;
 
   useEffect(() => {
     if (!target) return;
     let cancelled = false;
-    fetchLnurlPayPreview(target, lnurlProxyFallback(proxyOrigin))
+    loadLnurlPayPreview(target, proxyOrigin)
       .then((next) => {
         if (cancelled) return;
         setState({ error: null, preview: next, target });
       })
       .catch((unknownError: unknown) => {
         if (cancelled) return;
-        const message =
-          unknownError instanceof Error
-            ? unknownError.message
-            : String(unknownError ?? "");
-        setState({
-          error: message || "LNURL error",
-          preview: null,
-          target,
-        });
+        setState({ error: unknownError, preview: null, target });
       });
 
     return () => {
       cancelled = true;
     };
-  }, [proxyOrigin, target]);
+  }, [attempt, proxyOrigin, target]);
 
-  const fixedAmountSat =
-    preview !== null && preview.minSendableSat === preview.maxSendableSat
-      ? preview.minSendableSat
-      : null;
+  const retry = () => {
+    setState({ error: null, preview: null, target: "" });
+    setAttempt((current) => current + 1);
+  };
 
-  return { error, fixedAmountSat, loading, preview };
+  const fixedAmountSat = preview && lnurlPayFixedAmountSat(preview);
+
+  return { error, fixedAmountSat, loading, preview, retry };
 };
 
 export const getLnurlPayAmountRangeError = (

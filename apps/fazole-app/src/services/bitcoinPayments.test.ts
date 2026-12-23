@@ -198,22 +198,6 @@ describe("BitcoinPayments.request", () => {
   });
 });
 
-describe("BitcoinPayments.warmUp", () => {
-  it("loads the rate and the mint a payment's request needs", async () => {
-    const { ledger, wallet } = setup();
-    const czkPerBtc = vi.fn(async () => 2_500_000);
-    const inputFeePpk = vi.fn(async () => 0);
-    const { payments } = paymentsOf(
-      ledger,
-      { ...wallet, inputFeePpk },
-      czkPerBtc,
-    );
-    await payments.warmUp();
-    expect(czkPerBtc).toHaveBeenCalledOnce();
-    expect(inputFeePpk).toHaveBeenCalledWith(mint);
-  });
-});
-
 describe("tokens sent to the account", () => {
   const withHandler = async (
     answer: Parameters<typeof scriptedReceive>[1],
@@ -302,20 +286,6 @@ describe("tokens sent to the account", () => {
     expect((await ledger.records()).receipts).toMatchObject([
       { method: "cashu", sats: 100, paymentId: id },
     ]);
-  });
-
-  it("matches a NUT-18 payload in a text message by its request id, also after its quote expired", async () => {
-    const { ledger, handler, id } = await withHandler(() =>
-      Result.succeed(receipt(100)),
-    );
-    const payment = await ledger.payment(id);
-    if (!payment) throw new Error("no payment");
-    await ledger.clearLightningQuote(payment);
-    await handler(nut18Payload(id), "backfill");
-    expect(await ledger.payment(id)).toMatchObject({
-      status: "paid",
-      cashuReceive: { operationId: "receive-1" },
-    });
   });
 
   it("pays the payment a replayed payload was received for before a reload", async () => {

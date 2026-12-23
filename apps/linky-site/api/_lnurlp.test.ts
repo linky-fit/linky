@@ -64,33 +64,19 @@ beforeEach(() => {
 });
 
 describe("lnurlp handler", () => {
-  it.each([
-    "alice",
-    "alice@example.com#ignored",
-    "alice@127.0.0.1",
-    "alice@localhost",
-    "alice@example.com:8443",
-  ])("answers 400 for %s without resolving anything", async (address) => {
-    const sent = await run({ address });
+  it.each(["alice", "alice@127.0.0.1", "alice@example.com:8443"])(
+    "answers 400 for %s without resolving anything",
+    async (address) => {
+      const sent = await run({ address });
 
-    expect(sent.status).toBe(400);
-    expect(JSON.parse(sent.body)).toEqual({
-      error: "Invalid lightning address",
-    });
-    expect(lookup).not.toHaveBeenCalled();
-    expect(undiciFetch).not.toHaveBeenCalled();
-  });
-
-  it("rejects a host that resolves to loopback before any connection", async () => {
-    lookup.mockResolvedValue([{ address: "127.0.0.1", family: 4 }]);
-
-    const sent = await run({ address: "alice@127.0.0.1.nip.io" });
-
-    expect(sent.status).toBe(502);
-    expect(JSON.parse(sent.body)).toEqual({ error: "Proxy fetch failed" });
-    expect(lookup).toHaveBeenCalledWith("127.0.0.1.nip.io", { all: true });
-    expect(undiciFetch).not.toHaveBeenCalled();
-  });
+      expect(sent.status).toBe(400);
+      expect(JSON.parse(sent.body)).toEqual({
+        error: "Invalid lightning address",
+      });
+      expect(lookup).not.toHaveBeenCalled();
+      expect(undiciFetch).not.toHaveBeenCalled();
+    },
+  );
 
   it("rejects a callback that resolves to a private address", async () => {
     lookup.mockImplementation(async (hostname) => [

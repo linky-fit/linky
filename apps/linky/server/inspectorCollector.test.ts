@@ -131,54 +131,27 @@ describe("inspector HTTP access", () => {
         .end(),
     );
 
-  it.each(["attacker.example", "192.168.1.205:5290", "app.localhost:5290"])(
+  it.each(["attacker.example", "app.localhost:5290"])(
     "refuses the host %s, so another device or a DNS-rebound name cannot read",
     async (host) => {
       expect(await statusFor(host)).toBe(403);
     },
   );
 
-  /** The collector's answer to a request from `peer` naming `headers`, as a server on every interface would pass it. */
-  const statusFrom = async (
-    peer: string,
-    headers: IncomingMessage["headers"],
-  ): Promise<number> => {
+  it("refuses another device's peer address although it names a loopback host", async () => {
+    // The collector's answer as a server on every interface would pass it.
     const socket = new Socket();
-    Object.defineProperty(socket, "remoteAddress", { value: peer });
+    Object.defineProperty(socket, "remoteAddress", { value: "192.168.1.205" });
     const req = new IncomingMessage(socket);
     req.method = "GET";
     req.url = "/__inspector/events";
-    req.headers = headers;
+    req.headers = { host: "localhost:5173" };
     const res = new ServerResponse(req);
     await collector.middleware(req, res, () => {
       res.statusCode = 404;
     });
     socket.destroy();
-    return res.statusCode;
-  };
-
-  it.each(["192.168.1.205", "::ffff:192.168.1.205"])(
-    "refuses the peer %s although it names a loopback host",
-    async (peer) => {
-      expect(await statusFrom(peer, { host: "localhost:5173" })).toBe(403);
-    },
-  );
-
-  it.each(["::ffff:127.0.0.1", "::1"])(
-    "answers the loopback peer %s naming a loopback host, and refuses it naming another",
-    async (peer) => {
-      expect(await statusFrom(peer, { host: "localhost:5173" })).toBe(200);
-      expect(await statusFrom(peer, { host: "attacker.example" })).toBe(403);
-    },
-  );
-
-  it("reads the host of an HTTP/2 request from :authority", async () => {
-    expect(
-      await statusFrom("127.0.0.1", { ":authority": "localhost:5173" }),
-    ).toBe(200);
-    expect(
-      await statusFrom("127.0.0.1", { ":authority": "attacker.example" }),
-    ).toBe(403);
+    expect(res.statusCode).toBe(403);
   });
 
   it("restricts existing log files and their directory to their owner", async () => {

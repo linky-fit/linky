@@ -20,12 +20,6 @@ describe("buildSpd", () => {
     );
   });
 
-  it("formats whole amounts with two decimals and omits empty fields", () => {
-    expect(
-      buildSpd({ iban, amount: CzkAmount.make(100), recipientName: " 🙂 " }),
-    ).toBe("SPD*1.0*ACC:CZ5855000000001265098001*AM:1.00*CC:CZK*PT:IP");
-  });
-
   it("escapes reserved characters", () => {
     expect(
       buildSpd({

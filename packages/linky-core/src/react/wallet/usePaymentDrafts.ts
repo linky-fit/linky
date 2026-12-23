@@ -1,10 +1,12 @@
-import type { MintUrl } from "@linky-fit/linkshu";
 import type { ContactId } from "@linky-fit/linksync";
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
 import { contactsAtom } from "../../state/contacts/readModel";
-import { lnAddressPayAtom } from "../../state/wallet/contactPay";
+import {
+  lnAddressPayAtom,
+  type LnAddressPayDraft,
+} from "../../state/wallet/contactPay";
 import { useNostrPictureByNpub } from "../contacts/useProfileCache";
 import { contactPictureUrl } from "../../lib/derivedProfile";
 
@@ -18,29 +20,26 @@ export const useLnAddressPayDraft = () => {
           ...current,
           amount:
             typeof action === "function" ? action(current.amount) : action,
+          sendsAll: false,
         })),
+      setLnAddressPayAll: (amount: string) =>
+        setDraft((current) => ({ ...current, amount, sendsAll: true })),
       setLnAddressPayNote: (note: string) =>
         setDraft((current) => ({ ...current, note })),
       setLnAddressPayContactId: (contactId: ContactId | null) =>
         setDraft((current) => ({
           ...current,
           contactId,
-          sourceMint: undefined,
         })),
-      setLnAddressPay: (pay: {
-        readonly sourceMint?: MintUrl | undefined;
-        amount: string;
-        note: string;
-        contactId: ContactId;
-      }) => setDraft(pay),
+      setLnAddressPay: (pay: LnAddressPayDraft) => setDraft(pay),
     }),
     [setDraft],
   );
   return {
-    sourceMint: draft.sourceMint,
     lnAddressPayAmount: draft.amount,
     lnAddressPayContactId: draft.contactId,
     lnAddressPayNote: draft.note,
+    lnAddressPaySendsAll: draft.sendsAll,
     ...setters,
   };
 };

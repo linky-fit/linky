@@ -69,11 +69,11 @@ const useTransferFailureStatus = () => {
   const setStatus = useSetStatus();
   const reportUpdateFailure = React.useCallback(
     (outcome: Exclude<TransferUpdateOutcome, { _tag: "Done" }>) =>
-      setStatus(`${t("errorPrefix")}: ${outcome.detail}`),
+      setStatus(t(outcome.error.key)),
     [setStatus, t],
   );
   const notReady = React.useCallback(
-    () => setStatus(`${t("errorPrefix")}: Cashu storage is not ready`),
+    () => setStatus(t("walletNotReady")),
     [setStatus, t],
   );
   return { notReady, reportUpdateFailure };
@@ -187,7 +187,7 @@ export const useWalletTokens = (navigation: WalletTokensNavigation) => {
   const deleteCashuToken = React.useCallback(
     async (id: CashuOperationId) => {
       if (commands === null) {
-        pushToast(t("errorPrefix"));
+        pushToast(t("walletNotReady"));
         return;
       }
       const outcome = await commands.forget(id);
@@ -206,7 +206,7 @@ export const useWalletTokens = (navigation: WalletTokensNavigation) => {
       id: CashuOperationId,
     ): Promise<"ok" | "invalid" | "transient" | "skipped"> => {
       if (commands === null) {
-        pushToast(t("errorPrefix"));
+        pushToast(t("walletNotReady"));
         return "skipped";
       }
       const outcome = await commands.checkToken(id, {
@@ -232,7 +232,7 @@ export const useWalletTokens = (navigation: WalletTokensNavigation) => {
           pushToast(t("cashuCheckFailed"));
           return "transient";
         case "Unknown":
-          pushToast(t("errorPrefix"));
+          pushToast(t("cashuTokenChanged"));
           return "skipped";
         case "Busy":
           return "skipped";
@@ -282,14 +282,14 @@ export const useWalletTokens = (navigation: WalletTokensNavigation) => {
     async (id: CashuOperationId) => {
       if (busy || guards.reclaim.isRunning()) return;
       if (commands === null) {
-        pushToast(t("seedMissing"));
+        pushToast(t("walletNotReady"));
         return;
       }
       guards.reclaim.enter();
       try {
         const outcome = await commands.reclaimTransfer(id);
         if (outcome._tag === "Failed") {
-          pushToast(`${t("errorPrefix")}: ${outcome.detail}`);
+          pushToast(t(outcome.error.key));
           return;
         }
         const { report } = outcome;
@@ -351,11 +351,7 @@ export const useWalletTokens = (navigation: WalletTokensNavigation) => {
           setStatus(t("payInsufficient"));
           return;
         case "Failed":
-          setStatus(
-            outcome.insufficient
-              ? t("payInsufficient")
-              : `${t("payFailed")}: ${outcome.detail}`,
-          );
+          setStatus(t(outcome.error.key));
           return;
         case "Busy":
           return;
@@ -501,7 +497,7 @@ export const useTokenRecovery = ({
       if (guards.recover.isRunning() || recovery.busy || walletOpRunning)
         return;
       if (commands === null) {
-        pushToast(t("seedMissing"));
+        pushToast(t("walletNotReady"));
         return;
       }
       guards.recover.enter();
@@ -534,6 +530,10 @@ export const useTokenRecovery = ({
               })),
           },
         );
+        const skippedNote =
+          "keysetsSkipped" in outcome && outcome.keysetsSkipped
+            ? ` ${t("cashuKeysetsSkipped")}`
+            : "";
         switch (outcome._tag) {
           case "NothingToScan":
             pushToast(t("restoreNothing"));
@@ -549,7 +549,7 @@ export const useTokenRecovery = ({
                 .replace(
                   "{proofs}",
                   String(outcome.report.reclaimedProofs.length),
-                ),
+                ) + skippedNote,
             );
             return;
           case "Restored":
@@ -560,11 +560,12 @@ export const useTokenRecovery = ({
                   : outcome.restore.restoredProofs === 0
                     ? "restoreNothing"
                     : "cashuMissingRestoreDone",
-              ).replace("{amount}", String(outcome.reclaim.reclaimedAmount)),
+              ).replace("{amount}", String(outcome.reclaim.reclaimedAmount)) +
+                skippedNote,
             );
             return;
           case "Failed":
-            pushToast(`${t("restoreFailed")}: ${outcome.detail}`);
+            pushToast(t(outcome.error.key));
             return;
         }
       } finally {
@@ -644,7 +645,7 @@ export const useTokenContactSend = (openChat: (contactId: string) => void) => {
     async (contact: ContactIdentityRowLike, tokenId: CashuOperationId) => {
       setPendingCashuTokenContactPickId(null);
       if (commands === null) {
-        setStatus(`${t("errorPrefix")}: Cashu storage is not ready`);
+        setStatus(t("walletNotReady"));
         return;
       }
       const transfer =
@@ -684,7 +685,7 @@ export const useTokenContactSend = (openChat: (contactId: string) => void) => {
           setStatus(t("chatMissingContactNpub"));
           return;
         case "Failed":
-          setStatus(`${t("errorPrefix")}: ${outcome.detail}`);
+          setStatus(t(outcome.error.key));
           return;
       }
     },

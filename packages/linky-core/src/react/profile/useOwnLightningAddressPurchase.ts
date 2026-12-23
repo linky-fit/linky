@@ -1,6 +1,7 @@
-import type { MintUrl } from "@linky-fit/linkshu";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
+import { reportAppLog } from "../../inspector/appLog";
+import { walletError } from "../../lib/walletError";
 import { isFeatureEnabled } from "../../platform/features";
 import { platformAtom } from "../../state/platform";
 import { currentNsecAtom } from "../../state/session/session";
@@ -15,7 +16,6 @@ import {
   type OwnLightningClaimAvailableResult,
 } from "../../utils/npubCashUsernameClaim";
 import { nowSeconds } from "../../utils/time";
-import { getUnknownErrorMessage } from "../../utils/unknown";
 import type { I18nKey } from "../../i18n/index";
 import { useDisplayAmounts } from "../displayAmounts";
 import { useLatest } from "../useLatest";
@@ -33,7 +33,7 @@ const REFUSAL_MESSAGES = {
   alreadySet: "claimOwnLightningAddressAlreadySet",
   invoice: "claimOwnLightningAddressInvoiceInvalid",
   balance: "payInsufficient",
-  storage: "payFailed",
+  storage: "claimOwnLightningAddressNotSaved",
 } as const satisfies Record<string, I18nKey>;
 const OWN_ADDRESS_SUFFIX = `@${OWN_LIGHTNING_ADDRESS_DOMAIN}`;
 
@@ -64,12 +64,8 @@ export const useOwnLightningAddressPurchase = ({
   const serverBaseUrl = config.npubCash.serverUrl;
   const currentNsec = useAtomValue(currentNsecAtom);
   const walletCommands = useAtomValue(walletCommandsAtom);
-  const [sourceMint, setSourceMint] = React.useState<MintUrl>();
-  const { mintBalances, cashuBalanceAfterMelt, cashuIsBusy } =
+  const { cashuBalanceAfterMelt: availableBalanceSat, cashuIsBusy } =
     useWalletBalance();
-  const availableBalanceSat = sourceMint
-    ? (mintBalances.find((entry) => entry.mint === sourceMint)?.amount ?? 0)
-    : cashuBalanceAfterMelt;
 
   const [error, setError] = React.useState<string | null>(null);
   const [checking, setChecking] = React.useState(false);
@@ -135,7 +131,6 @@ export const useOwnLightningAddressPurchase = ({
     previewSeqRef.current = seq;
     setError(null);
     setPreview(null);
-    setSourceMint(undefined);
     setChecking(false);
     if (!canCheck || username === null) return;
 
@@ -161,7 +156,12 @@ export const useOwnLightningAddressPurchase = ({
               setError(t("claimOwnLightningAddressAlreadySet"));
               return;
             case "error":
-              setError(result.message);
+              setError(t("claimOwnLightningAddressCheckFailed"));
+              reportAppLog({
+                tag: "profile.ownAddressCheckFailed",
+                summary: "npub.cash did not say whether an address is for sale",
+                payload: { failure: result.failure },
+              });
               return;
             case "invalid":
               return;
@@ -184,7 +184,7 @@ export const useOwnLightningAddressPurchase = ({
     quotedAmountSat > availableBalanceSat;
   const offered = preview !== null && preview.username === username;
   // Read inside the locks: the draft may change while a purchase waits for them.
-  const latestOffer = useLatest({ preview, username, sourceMint });
+  const latestOffer = useLatest({ preview, username });
   // A purchase outliving the editor pays nothing.
   const editorOpen = React.useRef(false);
   React.useEffect(() => {
@@ -215,7 +215,6 @@ export const useOwnLightningAddressPurchase = ({
           const isStillOffered = () =>
             editorOpen.current &&
             latestOffer.current.preview === claim &&
-            latestOffer.current.sourceMint === sourceMint &&
             latestOffer.current.username === claim.username;
           if (!isStillOffered()) return null;
           return purchaseOwnLightningAddressClaim({
@@ -223,13 +222,7 @@ export const useOwnLightningAddressPurchase = ({
             isStillOffered,
             makeNip98AuthHeader,
             payLightningInvoiceWithCashu: (invoice) =>
-              sourceMint
-                ? commands.payLightningInvoiceWithCashu(
-                    invoice,
-                    undefined,
-                    sourceMint,
-                  )
-                : commands.payLightningInvoiceWithCashu(invoice),
+              commands.payLightningInvoiceWithCashu(invoice),
             preview: claim,
             rememberClaim: claimStore.remember,
             serverBaseUrl,
@@ -248,7 +241,11 @@ export const useOwnLightningAddressPurchase = ({
       claimStore.claim !== null
     )
       return;
-    if (cashuIsBusy || purchasingRef.current) return;
+    if (purchasingRef.current) return;
+    if (cashuIsBusy) {
+      setError(t("walletBusy"));
+      return;
+    }
     if (insufficientBalance) {
       setError(t("payInsufficient"));
       return;
@@ -263,7 +260,7 @@ export const useOwnLightningAddressPurchase = ({
     try {
       await runPurchase(preview);
     } catch (failure) {
-      setError(getUnknownErrorMessage(failure, t("payFailed")));
+      setError(t(walletError(failure, "payNotCompleted").key));
     } finally {
       purchasingRef.current = false;
       setConfirming(false);
@@ -277,19 +274,15 @@ export const useOwnLightningAddressPurchase = ({
     error,
     insufficientBalance,
     isOwnAddressDraft,
-    offered,
     ownAddressMode,
     ownAddressSuffix: OWN_ADDRESS_SUFFIX,
     ownAddressUsername,
     purchase,
     purchaseEnabled,
-    sourceMint,
-    setSourceMint,
     /** A claim paid for and not yet in the profile; no other purchase starts meanwhile. */
     purchaseDisabled:
       claimStore.claim !== null ||
       !offered ||
-      cashuIsBusy ||
       insufficientBalance ||
       checking ||
       walletCommands === null,

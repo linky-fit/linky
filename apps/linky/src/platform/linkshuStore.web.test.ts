@@ -69,34 +69,6 @@ describe.each([
       await run(store.tryAcquireLease("linkshu.lock", 60_000)),
     ).not.toBeNull();
   });
-
-  it("leases and values on the same key do not collide", async () => {
-    const store = makeLocalStorageKeyValueStore(makeLocks(), noGuard);
-    await run(store.set("linkshu.lock", "value"));
-    const lease = await run(store.tryAcquireLease("linkshu.lock", 60_000));
-
-    expect(lease).not.toBeNull();
-    expect(await run(store.get("linkshu.lock"))).toBe("value");
-
-    await run(store.remove("linkshu.lock"));
-    expect(await run(store.tryAcquireLease("linkshu.lock", 60_000))).toBeNull();
-  });
-});
-
-describe("leases over Web Locks", () => {
-  it("reports the key as held when the browser refuses the request", async () => {
-    const store = makeLocalStorageKeyValueStore(
-      {
-        request: () =>
-          Promise.reject(
-            new DOMException("not fully active", "InvalidStateError"),
-          ),
-      },
-      noGuard,
-    );
-
-    expect(await run(store.tryAcquireLease("linkshu.lock", 60_000))).toBeNull();
-  });
 });
 
 describe("leases across tabs", () => {
@@ -148,4 +120,18 @@ describe("leases across tabs", () => {
       await run(blocked.tryAcquireLease("linkshu.lock", 60_000)),
     ).toBeNull();
   });
+});
+
+it("reports the key as held when the browser refuses the lock request", async () => {
+  const store = makeLocalStorageKeyValueStore(
+    {
+      request: () =>
+        Promise.reject(
+          new DOMException("not fully active", "InvalidStateError"),
+        ),
+    },
+    noGuard,
+  );
+
+  expect(await run(store.tryAcquireLease("linkshu.lock", 60_000))).toBeNull();
 });

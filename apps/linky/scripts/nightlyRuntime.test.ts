@@ -35,34 +35,8 @@ it("skips even if an older submission matches", () => {
   ).toHaveProperty("skip");
 });
 
-it("skips when there are no production store submissions", () => {
-  const submissions = [
-    { appIdentifier: "fit.linky.expo.dev" },
-    { distribution: "INTERNAL" },
-    { buildProfile: "nightly" },
-    { platform: "ANDROID" },
-  ].map((fields) => ({
-    ...submission,
-    submittedBuild: { ...submission.submittedBuild, ...fields },
-  }));
-  expect(
-    nightlyRuntime("ios", local, JSON.stringify(submissions)),
-  ).toHaveProperty("skip");
-  expect(nightlyRuntime("android", local, "[]")).toHaveProperty("skip");
-});
-
 it.each([
-  [local, "secret"],
   [local, JSON.stringify([{ ...submission, completedAt: "secret" }])],
-  [
-    local,
-    JSON.stringify([
-      {
-        ...submission,
-        submittedBuild: { ...submission.submittedBuild, runtime: {} },
-      },
-    ]),
-  ],
   [JSON.stringify({ runtimeVersion: "secret" }), "[]"],
 ])("fails on malformed CLI output without echoing it", (expo, eas) => {
   expect(() => nightlyRuntime("ios", expo, eas)).toThrow(

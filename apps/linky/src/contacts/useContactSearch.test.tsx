@@ -1,0 +1,79 @@
+import type { ContactSearchResult } from "@linky-fit/linky-core/react/contacts/useContactEditor";
+import { useContactSearch } from "@linky-fit/linky-core/react/contacts/useContactSearch";
+import { act, useEffect, useState } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { render } from "../../test/render";
+
+const found = (query: string): ContactSearchResult => ({
+  kind: "found",
+  contacts: [
+    {
+      isExactMatch: true,
+      lnAddress: "",
+      name: `Result for ${query}`,
+      nip05: "",
+      nip05Verified: false,
+      npub: `npub1${query}`,
+      pictureUrl: null,
+      query,
+      usesLinky: true,
+    },
+  ],
+});
+
+/** Lookups in the order they started; each settles when the test answers it. */
+let lookups: Array<{ query: string; answer: () => Promise<void> }> = [];
+let type: (text: string) => Promise<void>;
+
+const searchNewContact = (query = "") =>
+  new Promise<ContactSearchResult>((resolve) => {
+    lookups.push({
+      query,
+      answer: () => act(async () => resolve(found(query))),
+    });
+  });
+const t = (key: string) => key;
+
+function Search() {
+  const [query, setQuery] = useState("");
+  const search = useContactSearch({
+    query,
+    searchNewContact,
+    step: "search",
+    t,
+  });
+  useEffect(() => {
+    type = (text) =>
+      act(async () => {
+        search.queryTyped();
+        setQuery(text);
+      });
+  });
+  return search.searchResults?.contacts.map(({ name }) => name).join();
+}
+
+const pass = (ms: number) =>
+  act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+const queries = () => lookups.map(({ query }) => query);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  lookups = [];
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+it("keeps the newer query's result when an older lookup answers last", async () => {
+  const container = await render(<Search />);
+  await type("jan");
+  await pass(400);
+  await type("jana");
+  await pass(400);
+  expect(queries()).toEqual(["jan", "jana"]);
+
+  await lookups[1]?.answer();
+  expect(container.textContent).toBe("Result for jana");
+  await lookups[0]?.answer();
+  expect(container.textContent).toBe("Result for jana");
+});

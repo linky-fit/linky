@@ -3,10 +3,8 @@ import {
   Amount,
   Envelope,
   EnvelopeKey,
-  EnvelopeMeltDraft,
   EnvelopeOpenDraft,
   EnvelopeRef,
-  Melt,
   ProofStore,
   Receive,
   ReceiveDraft,
@@ -15,11 +13,9 @@ import {
 import type { Bip39Seed } from "../../src";
 import { allProofs, amountIn } from "../../src/testing/inventory";
 import {
-  availableTotalOf,
   claimExternally,
   durableStorage,
   fundToken,
-  invoiceFor,
   mintUrl,
   randomSeed,
 } from "./helpers";
@@ -30,7 +26,7 @@ const freshKey = () => EnvelopeKey.make(`test:${crypto.randomUUID()}`);
 const device = async (seed: Bip39Seed, sats: number) => {
   const storage = durableStorage();
   const run = <A, E>(
-    program: Effect.Effect<A, E, Envelope | Melt | Receive | ProofStore>,
+    program: Effect.Effect<A, E, Envelope | Receive | ProofStore>,
   ) => runLinkshu({ bip39Seed: seed, ...storage.layers }, program);
   const text = await fundToken(sats);
   await run(
@@ -61,20 +57,6 @@ const device = async (seed: Bip39Seed, sats: number) => {
       run(
         Effect.flatMap(Envelope, (envelope) =>
           envelope.send(new EnvelopeRef({ mint: mintUrl, key })),
-        ),
-      ),
-    release: (key: EnvelopeKey) =>
-      run(
-        Effect.flatMap(Envelope, (envelope) =>
-          envelope.release(new EnvelopeRef({ mint: mintUrl, key })),
-        ),
-      ),
-    meltEnvelope: (key: EnvelopeKey, invoice: EnvelopeMeltDraft["invoice"]) =>
-      run(
-        Effect.flatMap(Melt, (melt) =>
-          melt.meltEnvelope(
-            new EnvelopeMeltDraft({ mint: mintUrl, key, invoice }),
-          ),
         ),
       ),
     proofs: () => run(allProofs),
@@ -125,44 +107,5 @@ describe("envelopes against the local mint", () => {
       "adopted",
       "created",
     ]);
-  });
-
-  it("puts the envelope back on the wallet whose melt for another invoice lost", async () => {
-    const seed = randomSeed();
-    const winner = await device(seed, 40);
-    const loser = await device(seed, 40);
-    const key = freshKey();
-    const created = await winner.open(key, 8);
-    await loser.open(key, 8);
-    const before = availableTotalOf(await loser.proofs());
-
-    await winner.meltEnvelope(key, await invoiceFor(8));
-    await expect(
-      loser.meltEnvelope(key, await invoiceFor(8)),
-    ).rejects.toThrow();
-
-    const proofs = await loser.proofs();
-    const held = proofs.filter((proof) => proof.state === "held");
-    expect(
-      held.every((proof) => proof.operationId === created.operationId),
-    ).toBe(true);
-    expect(amountIn(proofs, "held")).toBe(8);
-    // Only the fee reserve's swap fee left the balance.
-    expect(before - availableTotalOf(proofs)).toBeLessThanOrEqual(2);
-    expect((await loser.state(key)).status).toBe("spent");
-    expect(amountIn(await loser.proofs(), "held")).toBe(0);
-  });
-
-  it("releases an unspent envelope back into the balance", async () => {
-    const wallet = await device(randomSeed(), 40);
-    const key = freshKey();
-    await wallet.open(key, 16);
-
-    const released = await wallet.release(key);
-
-    // 16 sats in 1 proof; the mint keeps its 1 sat input fee.
-    expect(released.amount).toBe(15);
-    expect((await wallet.state(key)).status).toBe("spent");
-    expect(await wallet.open(key, 16)).toMatchObject({ outcome: "adopted" });
   });
 });

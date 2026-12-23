@@ -286,6 +286,17 @@ export interface ShardStore<
   /** Fires once, when the store becomes hydrated. */
   readonly subscribeHydration: (listener: () => void) => () => void;
   /**
+   * Whether the scope is complete: the store is hydrated and every visible
+   * shard of the scope finished a sync round, retired ones included. A shard
+   * that becomes visible later makes it false again until that shard synced.
+   */
+  readonly complete: (scope: keyof R & string) => Effect.Effect<boolean>;
+  /** Fires after `complete` of the scope changed. */
+  readonly subscribeComplete: (
+    scope: keyof R & string,
+    listener: () => void,
+  ) => () => void;
+  /**
    * Once hydrated, moves each rotating scope's pointer up to the store's
    * active index and then while the shard above it holds rows, tombstones
    * included: a pointer written back to a lower index hides the shards above
@@ -1430,6 +1441,39 @@ export const createShardStore = <
     };
   };
 
+  const complete = (scope: string): Effect.Effect<boolean> =>
+    Effect.gen(function* () {
+      if (!(yield* checkHydration)) return false;
+      const shards = yield* visibleShards(scope);
+      return shards.every((shard) => db.isOwnerSynced(shard.owner.id));
+    });
+
+  const subscribeComplete = (
+    scope: string,
+    listener: () => void,
+  ): (() => void) => {
+    // Shards of every scope report here, so only a changed answer is passed on.
+    let known: boolean | null = null;
+    let latest = 0;
+    const check = () => {
+      const sequence = ++latest;
+      void Effect.runPromise(complete(scope)).then((now) => {
+        if (sequence !== latest || now === known) return;
+        const first = known === null;
+        known = now;
+        if (!first || now) listener();
+      });
+    };
+    check();
+    const unsubscribeSync = db.subscribeOwnerSync(check);
+    const unsubscribeVisibility = addScopeVisibilityListener(scope, check);
+    return () => {
+      latest += 1;
+      unsubscribeSync();
+      unsubscribeVisibility();
+    };
+  };
+
   const whenHydrated: Effect.Effect<void> = Effect.flatMap(
     checkHydration,
     (done) =>
@@ -1798,6 +1842,8 @@ export const createShardStore = <
     reconcileSync,
     hydrated: checkHydration,
     subscribeHydration,
+    complete,
+    subscribeComplete,
     repairPointers,
     forget,
     subscribe: (scope, listener) => subscribeWhere(scope, null, listener),

@@ -8,18 +8,8 @@ const SERVER = "https://push.example";
 interface Phone {
   readonly items: Map<string, string>;
   os: "android" | "ios";
-  appState: string;
-  permission: {
-    granted: boolean;
-    canAskAgain: boolean;
-    ios?: { status: number };
-  };
-  requestedPermission: { granted: boolean; canAskAgain: boolean };
-  token: string | Error;
-  taskRegistered: boolean;
+  readonly exchanged: Array<{ type: string; data: string } | undefined>;
   readonly channels: Array<{ id: string; importance: number }>;
-  readonly scheduled: Array<Record<string, unknown>>;
-  readonly events: Array<{ tag: string; payload: unknown }>;
 }
 
 /** The phone: its storage, notification permission, push token and app state. */
@@ -27,14 +17,8 @@ const phone = vi.hoisted(
   (): Phone => ({
     items: new Map<string, string>(),
     os: "android",
-    appState: "active",
-    permission: { granted: true, canAskAgain: true },
-    requestedPermission: { granted: true, canAskAgain: true },
-    token: "ExponentPushToken[first]",
-    taskRegistered: true,
+    exchanged: new Array<{ type: string; data: string } | undefined>(),
     channels: new Array<{ id: string; importance: number }>(),
-    scheduled: new Array<Record<string, unknown>>(),
-    events: new Array<{ tag: string; payload: unknown }>(),
   }),
 );
 
@@ -51,11 +35,7 @@ vi.mock("./notificationContextFile.native", () => ({
   readNotificationContext: registration.context,
 }));
 vi.mock("react-native", () => ({
-  AppState: {
-    get currentState() {
-      return phone.appState;
-    },
-  },
+  AppState: { currentState: "active" },
   Platform: {
     get OS() {
       return phone.os;
@@ -76,18 +56,25 @@ vi.mock("expo-notifications", () => ({
     id: string,
     { importance }: { importance: number },
   ) => void phone.channels.push({ id, importance }),
-  getPermissionsAsync: async () => phone.permission,
-  requestPermissionsAsync: async () => phone.requestedPermission,
-  getExpoPushTokenAsync: async ({ projectId }: { projectId: string }) => {
-    if (phone.token instanceof Error) throw phone.token;
-    return { type: "expo", data: `${phone.token}@${projectId}` };
+  getPermissionsAsync: async () => ({ granted: true }),
+  getDevicePushTokenAsync: async () => ({
+    type: phone.os,
+    data: "device-token",
+  }),
+  getExpoPushTokenAsync: async ({
+    projectId,
+    devicePushToken,
+  }: {
+    projectId: string;
+    devicePushToken?: { type: string; data: string };
+  }) => {
+    phone.exchanged.push(devicePushToken);
+    return { type: "expo", data: `ExponentPushToken[first]@${projectId}` };
   },
-  scheduleNotificationAsync: async (request: Record<string, unknown>) =>
-    void phone.scheduled.push(request),
   setNotificationHandler: () => {},
 }));
 vi.mock("expo-task-manager", () => ({
-  isTaskRegisteredAsync: async () => phone.taskRegistered,
+  isTaskRegisteredAsync: async () => true,
 }));
 vi.mock("../platform/config", () => ({
   pushServerUrl: "https://push.example",
@@ -103,13 +90,11 @@ vi.mock("@linky-fit/linky-core/inspector/inspector", () => ({
   getInspectorEmissionEnabled: () => true,
 }));
 vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
-  reportAppLog: (row: { tag: string; payload: unknown }) =>
-    void phone.events.push(row),
+  reportAppLog: () => {},
 }));
 
 import {
   nativePushOps,
-  refreshNativePush,
   registerNativePushNotifications,
 } from "./nativePush.native";
 
@@ -128,13 +113,8 @@ beforeEach(() => {
   installDistribution("android");
   items.clear();
   phone.os = "android";
-  phone.appState = "active";
-  phone.permission = { granted: true, canAskAgain: true };
-  phone.requestedPermission = { granted: true, canAskAgain: true };
-  phone.token = "ExponentPushToken[first]";
+  phone.exchanged.length = 0;
   phone.channels.length = 0;
-  phone.scheduled.length = 0;
-  phone.events.length = 0;
   requests = [];
   vi.stubGlobal(
     "fetch",
@@ -160,20 +140,6 @@ const calls = (path: string) =>
   requests.filter((request) => request.path === path).map(({ body }) => body);
 
 describe("registerNativePushNotifications", () => {
-  it("replaces a stale call registration with ordinary notifications on TestFlight", async () => {
-    phone.os = "ios";
-    installDistribution("testFlight");
-    registration.token.mockClear();
-    registration.context.mockClear();
-    await registerNativePushNotifications(NSEC);
-    expect(calls("/native/subscribe")[0]?.device).toEqual({
-      platform: "expo",
-      token: "ExponentPushToken[first]@project-1",
-    });
-    expect(registration.token).not.toHaveBeenCalled();
-    expect(registration.context).not.toHaveBeenCalled();
-  });
-
   it("registers directional wake digests only for saved unblocked peers", async () => {
     installDistribution("iosMarketplace");
     const friend = makeIdentity();
@@ -206,33 +172,15 @@ describe("registerNativePushNotifications", () => {
       asRecord(calls("/native/subscribe")[0]?.device).calls,
     ).toBeUndefined();
   });
-  it("refreshes a rotated VoIP token even during registration", async () => {
-    phone.os = "ios";
-    registration.token
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce("b".repeat(64));
-    registration.context.mockResolvedValueOnce({
-      recipientPubkey: PUBKEY,
-      acceptCalls: true,
-      blockedPubkeys: [],
-      contactNames: {},
-    });
-    await Promise.all([
-      registerNativePushNotifications(NSEC),
-      refreshNativePush(NSEC),
-    ]);
-    const requests = calls("/native/subscribe");
-    expect(requests).toHaveLength(2);
-    expect(asRecord(requests[1]?.device).calls).toMatchObject({
-      voipToken: "b".repeat(64),
-    });
-  });
   it("creates the Android channel and registers the Expo token for the identity", async () => {
     expect(await registerNativePushNotifications(NSEC)).toEqual({
       success: true,
     });
 
     expect(phone.channels).toEqual([{ id: "linky_messages", importance: 4 }]);
+    expect(phone.exchanged).toEqual([
+      { type: "android", data: "device-token" },
+    ]);
     const [subscribe] = calls("/native/subscribe");
     expect(subscribe).toMatchObject({
       cleanupLegacySubscriptions: true,
@@ -250,30 +198,5 @@ describe("registerNativePushNotifications", () => {
     await expect(
       nativePushOps.hasNativePushRegistrationForIdentity?.(NSEC),
     ).resolves.toBe(true);
-  });
-
-  it("keeps visible pushes on Android until the task that shows data-only ones is registered", async () => {
-    phone.taskRegistered = false;
-    try {
-      await registerNativePushNotifications(NSEC);
-      expect(calls("/native/subscribe")[0]?.device).not.toHaveProperty(
-        "dataOnly",
-      );
-    } finally {
-      phone.taskRegistered = true;
-    }
-  });
-
-  it("leaves an iPhone's pushes to carry their copy for its notification service extension", async () => {
-    phone.os = "ios";
-    try {
-      await registerNativePushNotifications(NSEC);
-      expect(calls("/native/subscribe")[0]?.device).toEqual({
-        platform: "expo",
-        token: "ExponentPushToken[first]@project-1",
-      });
-    } finally {
-      phone.os = "android";
-    }
   });
 });

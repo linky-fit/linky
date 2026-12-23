@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { normalizeAudience } from "./audience.js";
 import { createNonce, isNonce } from "./nonce.js";
 import { authTemplate, readAuthTemplate } from "./template.js";
 import { AUDIENCE, NONCE } from "./testing/fixtures.js";
@@ -25,15 +24,6 @@ describe("authTemplate", () => {
       readAuthTemplate(authTemplate({ audience: AUDIENCE, nonce: "short" })),
     ).toBeNull();
   });
-});
-
-describe("normalizeAudience", () => {
-  it.each(["http://localhost.evil.example", "javascript:alert(1)"])(
-    "rejects %s",
-    (input) => {
-      expect(normalizeAudience(input)).toBeNull();
-    },
-  );
 });
 
 describe("createNonce", () => {

@@ -24,11 +24,7 @@ import {
 } from "@linky-fit/linkstr";
 import type { RelayUrl, WrapInboxEvent } from "@linky-fit/linkstr";
 import { Effect, Schema } from "effect";
-import {
-  createHandlerBoundToURL,
-  precacheAndRoute,
-  type PrecacheEntry,
-} from "workbox-precaching";
+import type { PrecacheEntry } from "workbox-precaching";
 import { ExpirationPlugin } from "workbox-expiration";
 import { NavigationRoute, registerRoute } from "workbox-routing";
 import { CacheFirst } from "workbox-strategies";
@@ -41,6 +37,7 @@ import {
   type PushedWrapCopy,
 } from "@linky-fit/linky-core/lib/pushedWrapCopy";
 import { getStoredPushContactName } from "./pushContactNamesStorage.web";
+import { servePrecache } from "./precache.web";
 import { appendPushDebugLog, flushPushDebugLog } from "./pushDebugLog.web";
 import { getStoredPushNsec } from "./pushNsecStorage.web";
 import { readRecurringReminderNotes } from "./recurringReminderNotes.web";
@@ -409,7 +406,7 @@ const servesNativeShell = self.location.origin === "https://localhost";
 
 /** The routes, registered once the entry hands over the precache list its build injected. */
 function registerRoutes(precacheManifest: Array<PrecacheEntry | string>): void {
-  if (!servesNativeShell) precacheAndRoute(precacheManifest);
+  const precache = servesNativeShell ? null : servePrecache(precacheManifest);
 
   registerRoute(
     ({ request }: { request: Request }) => request.destination === "image",
@@ -432,9 +429,9 @@ function registerRoutes(precacheManifest: Array<PrecacheEntry | string>): void {
     async ({ url }) => createSpaydResponse(url),
   );
 
-  if (!servesNativeShell) {
+  if (precache !== null) {
     registerRoute(
-      new NavigationRoute(createHandlerBoundToURL("index.html"), {
+      new NavigationRoute(precache.createHandlerBoundToURL("index.html"), {
         // Dev inspector page and collector endpoints must reach the dev server.
         denylist: [/^\/inspector\.html/, /^\/__inspector\//],
       }),

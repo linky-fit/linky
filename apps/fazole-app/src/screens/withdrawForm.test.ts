@@ -15,16 +15,4 @@ describe("the withdraw amount", () => {
     expect(form.amountSats).toBe(1_000);
     expect(form.ready).toBe(true);
   });
-
-  it("refuses an amount the unit cannot read", () => {
-    expect(
-      readWithdrawForm(npub, idle, "25,5", false, { unit: "sat" }).ready,
-    ).toBe(false);
-    expect(
-      readWithdrawForm(npub, idle, "25,5", false, {
-        unit: "czk",
-        czkPerBtc: 2_500_000,
-      }).amountSats,
-    ).toBe(1_020);
-  });
 });

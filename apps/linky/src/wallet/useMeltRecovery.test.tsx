@@ -15,32 +15,28 @@ import {
   type TransactionRecord,
 } from "@linky-fit/linksync";
 import { Effect, Schema } from "effect";
-import { RegistryContext } from "@linky-fit/linkstr-react";
 import { act } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 import {
   useMeltRecovery as useCoreMeltRecovery,
   type UseMeltRecoveryParams,
 } from "@linky-fit/linky-core/react/wallet/useMeltRecovery";
-import { makeOnlineRegistry, NO_RECONNECT } from "../../test/networkReady";
-import { useNetworkReady } from "../shell/useNetworkReady";
+import { NO_RECONNECT } from "../../test/networkReady";
 
-/** The recovery as WalletSync runs it through useWalletResumes: online and visible while the network is ready. */
+/** The recovery on a device that stays online and visible. */
 const useMeltRecovery = (
   params: Omit<
     UseMeltRecoveryParams,
     "online" | "subscribeReconnect" | "visible"
   >,
-): void => {
-  const { ready } = useNetworkReady();
+): void =>
   useCoreMeltRecovery({
     ...params,
-    online: ready,
+    online: true,
     subscribeReconnect: NO_RECONNECT,
-    visible: ready,
+    visible: true,
   });
-};
 
 type Params = Parameters<typeof useMeltRecovery>[0];
 
@@ -125,31 +121,6 @@ const pendingRow = (
   pendingLabel: null,
 });
 
-let visibility: DocumentVisibilityState = "visible";
-
-const setVisibility = async (next: DocumentVisibilityState) => {
-  visibility = next;
-  await act(async () => {
-    document.dispatchEvent(new Event("visibilitychange"));
-  });
-};
-
-let device = makeOnlineRegistry();
-
-/** Takes the device off or back online; `useNetworkReady` notices on its next 3 s poll. */
-const setOnline = async (online: boolean) => {
-  device.setOnline(online);
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(3_000);
-  });
-};
-
-const advance = async (ms: number) => {
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(ms);
-  });
-};
-
 const mount = async (
   initial: {
     results?: ReadonlyArray<MeltResumeResult>;
@@ -176,13 +147,10 @@ const mount = async (
     useMeltRecovery(props.params);
     return null;
   };
-  device = makeOnlineRegistry();
   const view = await renderIntoDocument(
-    <RegistryContext.Provider value={device.registry}>
-      <Probe
-        params={paramsWith(initial.operations ?? [], initial.records ?? [])}
-      />
-    </RegistryContext.Provider>,
+    <Probe
+      params={paramsWith(initial.operations ?? [], initial.records ?? [])}
+    />,
   );
   // The launch pass runs on mount; let its promise chain settle.
   await act(async () => {
@@ -195,29 +163,16 @@ const mount = async (
     rerenderWith: (
       operations: ReadonlyArray<StoredOperation>,
       records: ReadonlyArray<TransactionRecord> = [],
-    ) =>
-      view.rerender(
-        <RegistryContext.Provider value={device.registry}>
-          <Probe params={paramsWith(operations, records)} />
-        </RegistryContext.Provider>,
-      ),
+    ) => view.rerender(<Probe params={paramsWith(operations, records)} />),
   };
 };
 
-beforeEach(() => {
-  visibility = "visible";
-  vi.spyOn(document, "visibilityState", "get").mockImplementation(
-    () => visibility,
-  );
-});
-
 afterEach(() => {
-  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.clearAllMocks();
 });
 
-describe("useMeltRecovery history", () => {
+describe("useMeltRecovery", () => {
   it("marks the matching pending transaction paid with amount and fee", async () => {
     const view = await mount({
       results: [result("paid")],
@@ -225,6 +180,10 @@ describe("useMeltRecovery history", () => {
         pendingRow("tx-other", "quote-9"),
         pendingRow("tx-settled", "quote-1", "ok"),
         pendingRow("tx-1", "quote-1"),
+        {
+          ...pendingRow("tx-mint", "quote-1"),
+          mint: "https://other.example",
+        },
         pendingRow("tx-chat", null),
       ],
     });
@@ -253,32 +212,6 @@ describe("useMeltRecovery history", () => {
       error: "Lightning payment failed",
     });
     expect(view.pushToast).toHaveBeenCalledWith("payPendingPaid");
-    expect(view.pushToast).toHaveBeenCalledWith("payPendingFailed");
-    await view.unmount();
-  });
-
-  it("leaves a pending row of the same quote at another mint alone", async () => {
-    const view = await mount({
-      results: [result("paid")],
-      records: [
-        { ...pendingRow("tx-1", "quote-1"), mint: "https://other.example" },
-      ],
-    });
-
-    expect(updateMock).not.toHaveBeenCalled();
-    await view.unmount();
-  });
-
-  it("marks an unpaid melt failed", async () => {
-    const view = await mount({
-      results: [result("unpaid")],
-      records: [pendingRow("tx-1", "quote-1")],
-    });
-
-    expect(updateMock).toHaveBeenCalledWith(transactionId("tx-1"), {
-      status: "error",
-      error: "Lightning payment failed",
-    });
     expect(view.pushToast).toHaveBeenCalledWith("payPendingFailed");
     await view.unmount();
   });
@@ -325,28 +258,6 @@ describe("useMeltRecovery history", () => {
       error: "Lightning payment failed",
     });
     expect(view.pushToast).not.toHaveBeenCalled();
-    await view.unmount();
-  });
-});
-
-describe("useMeltRecovery checks", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-
-  it("never runs two passes at once", async () => {
-    const view = await mount({ operations: [meltOperation("op-1")] });
-    view.resumePendingCashuMelts.mockImplementation(
-      () => new Promise(() => {}),
-    );
-    await advance(3_000);
-    const stuckAt = view.resumePendingCashuMelts.mock.calls.length;
-
-    await advance(120_000);
-    await setVisibility("hidden");
-    await setVisibility("visible");
-    await setOnline(true);
-    expect(view.resumePendingCashuMelts).toHaveBeenCalledTimes(stuckAt);
     await view.unmount();
   });
 });

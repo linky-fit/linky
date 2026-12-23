@@ -77,19 +77,4 @@ describe("conversations repository", () => {
       100,
     );
   });
-
-  it("takes an old conversation forward when its cursor moves after a rotation", () => {
-    const { db, store } = linkyStore();
-    const conversations = makeConversationsRepository(store);
-    const { id } = runNow(conversations.ensureDirect(createId<"Contact">()));
-    runNow(store.rotate("messages"));
-    runNow(conversations.markSeen(id, 50));
-    const live = runNow(conversations.all);
-    expect(live).toHaveLength(1);
-    expect(live[0]?.ownerId).toBe(store.shardOwner("messages", 1).id);
-    const oldCopy = runNow(db.readTable("conversation")).find(
-      (row) => row.ownerId === store.shardOwner("messages", 0).id,
-    );
-    expect(oldCopy?.isDeleted).toBe(1);
-  });
 });

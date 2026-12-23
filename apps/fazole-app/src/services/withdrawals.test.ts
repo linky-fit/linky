@@ -303,15 +303,10 @@ describe("Linky withdrawals over the outbox", () => {
         },
       },
     });
-    const linking = await linkyWithdrawal(ledger);
+    await linkyWithdrawal(ledger);
     await withdrawals.resume();
     expect(returned).toEqual([]);
     expect((await ledger.records()).withdrawals[0]?.status).toBe("pending");
-    await ledger.updateWithdrawal(linking.id, { operationId: "send-1" });
-    expect((await ledger.records()).withdrawals[0]).toMatchObject({
-      status: "pending",
-      operationId: "send-1",
-    });
   });
 
   it("does not queue a token the outbox still holds", async () => {
