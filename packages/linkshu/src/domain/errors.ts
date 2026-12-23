@@ -176,9 +176,9 @@ export class MaxTotalExceeded extends Schema.TaggedError<MaxTotalExceeded>()(
 ) {}
 
 /**
- * The melt request was sent and the mint has not settled it either way: the
- * inputs stay `held` by the melt operation `operationId`, which
- * `Melt.resumePending` settles once the mint answers PAID or UNPAID.
+ * The melt request was sent and is not settled: the mint gave no final answer,
+ * or it paid and the change is not restored yet. The inputs stay `held` by
+ * the melt operation `operationId`, which `Melt.resumePending` settles.
  */
 export class PaymentPending extends Schema.TaggedError<PaymentPending>()(
   "PaymentPending",

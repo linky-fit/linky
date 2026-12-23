@@ -17,8 +17,10 @@ import {
   availableTotalOf,
   fundToken,
   invoiceFor,
+  loadMintWallet,
   mintUrl,
   randomSeed,
+  toCashuProofs,
 } from "./helpers";
 
 describe("melt vertical against the local mint", () => {
@@ -104,4 +106,56 @@ describe("melt vertical against the local mint", () => {
     expect(restored.report.restoredAmount).toBe(availableTotal);
     expect(restored.sent.amount).toBe(2);
   });
+
+  it.each([
+    ["an unreadable reply", 200, "<html>"],
+    [
+      "an output collision",
+      400,
+      '{"code":11003,"detail":"outputs have already been signed before"}',
+    ],
+  ])(
+    "finishes as paid with its change when the mint paid but answered with %s",
+    async (_, status, body) => {
+      const funded = await fundToken(64);
+      const invoice = await invoiceFor(21);
+      const realFetch = globalThis.fetch;
+      let meltRequests = 0;
+      let mintAnswer: unknown;
+      const fetchSpy = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(async (input, init) => {
+          const response = await realFetch(input, init);
+          const url = input instanceof Request ? input.url : String(input);
+          if (init?.method !== "POST" || !url.endsWith("/v1/melt/bolt11"))
+            return response;
+          meltRequests += 1;
+          if (meltRequests > 1) return response;
+          mintAnswer = await response.json();
+          return new Response(body, { status });
+        });
+
+      const { receipt, proofs } = await runLinkshu(
+        { bip39Seed: randomSeed() },
+        Effect.gen(function* () {
+          yield* (yield* Receive).receive(new ReceiveDraft({ text: funded }));
+          const receipt = yield* (yield* Melt).melt(
+            new MeltDraft({ mint: mintUrl, invoice }),
+          );
+          return { receipt, proofs: yield* allProofs };
+        }),
+      ).finally(() => fetchSpy.mockRestore());
+
+      expect(mintAnswer).toMatchObject({ state: "PAID" });
+      expect(meltRequests).toBe(1);
+      expect(receipt.paidAmount).toBe(21);
+      expect(receipt.changeAmount).toBeGreaterThan(0);
+      expect(proofs.some((proof) => proof.state === "held")).toBe(false);
+      const wallet = await loadMintWallet();
+      const states = await wallet.checkProofsStates(
+        toCashuProofs(proofs.filter((proof) => proof.state === "available")),
+      );
+      expect(states.every(({ state }) => state === "UNSPENT")).toBe(true);
+    },
+  );
 });
