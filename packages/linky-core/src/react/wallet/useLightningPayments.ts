@@ -163,8 +163,9 @@ export const useLightningPayments = ({
         direction: "out",
         amountSat: preview?.amountSat ?? options?.amountSat ?? null,
       });
-      const outcome = await commands.payLightningInvoice(invoice, options);
-      dismissPaymentSending(sendingId);
+      const outcome = await commands
+        .payLightningInvoice(invoice, options)
+        .finally(() => dismissPaymentSending(sendingId));
       switch (outcome._tag) {
         case "Paid": {
           const amount = outcome.receipt.paidAmount;
@@ -243,14 +244,15 @@ export const useLightningPayments = ({
         amountSat,
         contact: paidOverlayContact(contact),
       });
-      const outcome = await commands.payLightningAddress({
-        lnAddress,
-        amountSat,
-        contact,
-        comment: comment ?? null,
-        preview: preview ?? null,
-      });
-      dismissPaymentSending(sendingId);
+      const outcome = await commands
+        .payLightningAddress({
+          lnAddress,
+          amountSat,
+          contact,
+          comment: comment ?? null,
+          preview: preview ?? null,
+        })
+        .finally(() => dismissPaymentSending(sendingId));
       switch (outcome._tag) {
         case "Paid": {
           const { receipt, lightningAddress, successAction } = outcome;

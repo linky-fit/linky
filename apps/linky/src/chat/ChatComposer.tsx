@@ -59,7 +59,6 @@ export interface ChatComposerProps {
     readonly canPay: boolean;
     readonly canRequest: boolean;
     readonly canStartPay: boolean;
-    readonly busy: boolean;
     readonly isFeedbackContact: boolean;
     readonly pay: () => void;
     readonly request: () => void;
@@ -149,7 +148,7 @@ export function ChatComposer({
     payment.isFeedbackContact && isFeatureEnabled("supportLinky");
   const payIcon = showDonate ? "HeartHandshake" : "HandCoins";
   const payLabel = showDonate ? t("donate") : t("pay");
-  const payDisabled = payment.busy || !payment.canStartPay;
+  const payDisabled = !payment.canStartPay;
   const submit = () => {
     if (canSend) void onSend();
   };
@@ -225,7 +224,6 @@ export function ChatComposer({
                   borderRadius="$pill"
                   $compact={{ flex: 1 }}
                   onPress={payment.request}
-                  disabled={payment.busy}
                   testID="chat-request"
                   ref={requestTarget}
                 >
@@ -267,7 +265,6 @@ export function ChatComposer({
                         tone="neutral"
                         label={t("requestPayment")}
                         onPress={pick(payment.request)}
-                        disabled={payment.busy}
                       />
                     ) : null}
                     {payment.canPay ? (

@@ -115,8 +115,9 @@ export const useContactPayments = ({
         amountSat,
         contact: overlayContact,
       });
-      const outcome = await commands.payContact(args);
-      dismissPaymentSending(sendingId);
+      const outcome = await commands
+        .payContact(args)
+        .finally(() => dismissPaymentSending(sendingId));
       switch (outcome._tag) {
         case "Sent":
           for (const error of outcome.publishErrors)

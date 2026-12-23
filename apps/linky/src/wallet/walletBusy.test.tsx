@@ -414,6 +414,24 @@ it("explains on the pay screens why Send waits for the wallet", async () => {
   expect(screen.textContent).not.toContain(BUSY);
 });
 
+it("takes the banner down when the wallet fails to answer", async () => {
+  const { dismissPaymentSending, latest } = await setup();
+  const failure = new Error("the page was frozen");
+  payments.payLightningInvoice.mockRejectedValue(failure);
+  payments.payLightningAddress.mockRejectedValue(failure);
+  payments.payContact.mockRejectedValue(failure);
+  payments.payPaymentRequest.mockRejectedValue(failure);
+  const { contacts, lightning, requests } = latest();
+  for (const pay of [
+    () => lightning.payLightningInvoiceWithCashu(invoice),
+    () => lightning.payLightningAddressWithCashu("a@b.cz", 10),
+    () => contacts.paySelectedContact(),
+    () => requests.payCashuPaymentRequest(request),
+  ])
+    await expect(pay()).rejects.toBe(failure);
+  expect(dismissPaymentSending).toHaveBeenCalledTimes(4);
+});
+
 it("tells the user when another operation started first", async () => {
   const { dismissPaymentSending, latest, statuses } = await setup();
   payments.payLightningInvoice.mockResolvedValue({ _tag: "Busy" });

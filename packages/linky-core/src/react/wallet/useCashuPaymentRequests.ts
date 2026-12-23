@@ -321,14 +321,15 @@ export const useCashuPaymentRequests = ({
         amountSat: reviewedQuote.amount,
         contact: overlayContact,
       });
-      const outcome = await commands.payPaymentRequest({
-        request,
-        quote: reviewedQuote,
-        recipient,
-        replyContext: requestMessage ? replyContextOf(requestMessage) : null,
-        ...(isPaymentAuthorized ? { isPaymentAuthorized } : {}),
-      });
-      dismissPaymentSending(sendingId);
+      const outcome = await commands
+        .payPaymentRequest({
+          request,
+          quote: reviewedQuote,
+          recipient,
+          replyContext: requestMessage ? replyContextOf(requestMessage) : null,
+          ...(isPaymentAuthorized ? { isPaymentAuthorized } : {}),
+        })
+        .finally(() => dismissPaymentSending(sendingId));
 
       switch (outcome._tag) {
         case "Paid": {

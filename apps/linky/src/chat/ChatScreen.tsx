@@ -278,7 +278,6 @@ function ConversationBody({
   const isUnknown = contact.isUnknownContact === true;
   const ln = (contact.lnAddress ?? "").trim();
   const cashuBalance = balance?.cashuBalance ?? 0;
-  const cashuIsBusy = balance?.cashuIsBusy ?? false;
   const previousSeenWindows = usePreviousSeenWindows(chatId);
   const viewModels = useMemo(
     () =>
@@ -440,7 +439,6 @@ function ConversationBody({
       canPay,
       canRequest: !isUnknown && hasRecipient,
       canStartPay,
-      busy: cashuIsBusy,
       isFeedbackContact: npub === FEEDBACK_CONTACT_NPUB,
       pay: () => openContactPay(chatId, true),
       request: () => openContactPay(chatId, true, "request"),
@@ -448,7 +446,6 @@ function ConversationBody({
     [
       canPay,
       canStartPay,
-      cashuIsBusy,
       chatId,
       hasRecipient,
       isUnknown,
