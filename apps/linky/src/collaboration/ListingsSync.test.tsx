@@ -15,6 +15,7 @@ import {
   makeListingsRepository,
   type Mutation,
 } from "@linky-fit/linksync";
+import { blockPubkey } from "@linky-fit/linky-core/lib/blockList";
 import { LOCAL_HIDDEN_LISTINGS_KEY } from "@linky-fit/linky-core/lib/hiddenListingsMigration";
 import { SYNC_WAIT_NOTICE_MS } from "@linky-fit/linky-core/react/useLinksync";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
@@ -224,6 +225,39 @@ it("sends a queued listing at once when the app goes to the background", async (
   await advance(100);
   await act(async () => goToBackground(registry));
   expect(publishListings).toHaveBeenCalledOnce();
+});
+
+it("sends no queued listing to a contact blocked while the app goes to the background", async () => {
+  const device = deviceWithGroupListing();
+  const { complete } = device.store;
+  let slowCheck = false;
+  const store: typeof device.store = {
+    ...device.store,
+    complete: (scope) =>
+      Effect.andThen(
+        Effect.promise(async () => {
+          if (slowCheck) await new Promise((done) => setTimeout(done, 100));
+        }),
+        complete(scope),
+      ),
+  };
+  const { kv, registry } = await renderSync({ ...device, store });
+  await act(async () => {
+    device.hydrate();
+    device.syncRetired();
+  });
+  await advance(100);
+  slowCheck = true;
+  await act(async () => goToBackground(registry));
+  await act(async () => blockPubkey(kv, alice));
+  await advance(1_000);
+  expect(publishListings).not.toHaveBeenCalled();
+  await returnToApp(registry);
+  await advance(2_000);
+  await advance(1_000);
+  expect(publishListings.mock.calls.map(([draft]) => draft.recipients)).toEqual(
+    [[bob]],
+  );
 });
 
 it("sends no queued listing when a rotation arrives just before the app goes to the background", async () => {

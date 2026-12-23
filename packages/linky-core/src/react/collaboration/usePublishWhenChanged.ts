@@ -68,6 +68,10 @@ export const usePublishWhenChanged = ({
   const inFlight = React.useRef(false);
   // Bumped when a publish settles superseded or was not sent, so the newest state is compared with what it left on the relays.
   const [settled, setSettled] = React.useState(0);
+  const newestDraft = React.useRef(draft);
+  React.useEffect(() => {
+    newestDraft.current = draft;
+  }, [draft]);
   const [held, setHeld] = React.useState(false);
 
   React.useEffect(() => {
@@ -110,7 +114,7 @@ export const usePublishWhenChanged = ({
       timeout = null;
       inFlight.current = true;
       // Not `cancelled`: going to the background also ends `active`, and this send is for that moment.
-      if (!(await isCurrent())) {
+      if (!(await isCurrent()) || newestDraft.current !== draft) {
         inFlight.current = false;
         setSettled((count) => count + 1);
         return;
