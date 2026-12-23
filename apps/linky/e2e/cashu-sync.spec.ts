@@ -1,11 +1,6 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { mnemonicToSeedSync } from "@scure/bip39";
-import {
-  createRowId,
-  shardOwnerId,
-  upsertRow,
-  type LinkyE2eHooks,
-} from "./helpers/linkyHooks";
+import { createRowId, shardOwnerId, upsertRow } from "./helpers/linkyHooks";
 import {
   Bip39Seed,
   Receive,
