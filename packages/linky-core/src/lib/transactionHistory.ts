@@ -325,9 +325,11 @@ const fillFrom = (
 ): TransactionItem => ({
   ...item,
   amount: item.amount ?? other.amount,
+  category: item.method === null ? other.category : item.category,
   contactId: item.contactId ?? other.contactId,
   details: mergeDetailRecords(item.details, other.details),
   fee: item.fee ?? other.fee,
+  method: item.method ?? other.method,
   mint: item.mint ?? other.mint,
   note: item.note ?? other.note,
   unit: item.unit ?? other.unit,

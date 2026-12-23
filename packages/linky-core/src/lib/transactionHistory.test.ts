@@ -204,6 +204,8 @@ describe("buildTransactionHistory", () => {
     const duplicate = makeRow({
       id: createIdFromString<"Transaction">("duplicate"),
       status: "pending",
+      category: "contacts",
+      method: "cashu_chat",
       contactId,
       fee: 2,
       note: "Dinner",
@@ -221,6 +223,8 @@ describe("buildTransactionHistory", () => {
       hiddenReason: null,
       status: "ok",
       amount: 50,
+      category: "contacts",
+      method: "cashu_chat",
       contactId,
       fee: 2,
       note: "Dinner",

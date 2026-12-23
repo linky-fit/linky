@@ -80,16 +80,12 @@ describe("withOnchainTransfers", () => {
       createdAtSec: 10,
       phase: "completed",
     });
-    const entries = withOnchainTransfers(
-      [
-        transaction("second", 30, transfer.id),
-        transaction("first", 20, transfer.id),
-      ],
-      [transfer],
-    );
-    expect(entries.map((entry) => entry.kind)).toEqual([
-      "transaction",
-      "onchainTransfer",
+    const second = transaction("second", 30, transfer.id);
+    const first = transaction("first", 20, transfer.id);
+
+    expect(withOnchainTransfers([second, first], [transfer])).toEqual([
+      { kind: "transaction", item: second },
+      { kind: "onchainTransfer", transfer },
     ]);
   });
 });
