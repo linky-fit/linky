@@ -1,11 +1,7 @@
 import { useEffect, useState } from "react";
-import {
-  AccessibilityInfo,
-  Keyboard,
-  Platform,
-  useWindowDimensions,
-} from "react-native";
+import { Keyboard, useWindowDimensions } from "react-native";
 import { Portal, ScrollView, View } from "tamagui";
+import { useIosAnnouncement } from "./announce";
 import { Button } from "./controls";
 import type { LabeledAction } from "./controls";
 import { Card, Row, Stack, Text } from "./layout";
@@ -74,11 +70,7 @@ export function GuidedTour({
     height,
     adaptive ? keyboardHeight : 0,
   );
-  useEffect(() => {
-    // Android reads the live region; VoiceOver needs the announcement.
-    if (Platform.OS === "ios")
-      AccessibilityInfo.announceForAccessibility(`${title}. ${description}`);
-  }, [title, description]);
+  useIosAnnouncement(`${title}. ${description}`);
   const explanation = (
     <>
       <Row justifyContent="space-between">

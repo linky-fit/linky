@@ -20,9 +20,7 @@ export function ChatStorageScreen() {
   const messages = summaries.find((shard) => shard.scope === "messages");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const forgetAction = useArmedAction(() =>
-    pushToast(t("sensitiveActionArmedHint")),
-  );
+  const forgetAction = useArmedAction(t("sensitiveActionArmedHint"));
   const keep = keepNewest(linkyScopes.messages);
   const forgettable = summaries.some(
     (shard) =>

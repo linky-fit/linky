@@ -11,7 +11,7 @@ import {
   useEvoluReloadRequired,
   useEvoluSettings,
 } from "@linky-fit/linky-core/react/settings/useEvoluSettings";
-import { usePushToast, useSetStatus } from "@linky-fit/linky-core/react/shell";
+import { usePushToast } from "@linky-fit/linky-core/react/shell";
 import { useArmedAction } from "@linky-fit/linky-core/react/useArmedAction";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
@@ -266,8 +266,7 @@ function EvoluServerBody({
 }) {
   const { t } = useTranslation();
   const settings = useEvoluSettings();
-  const setStatus = useSetStatus();
-  const removeAction = useArmedAction(() => setStatus(t("deleteArmedHint")));
+  const removeAction = useArmedAction(t("deleteArmedHint"));
   const offline = settings.isEvoluServerOffline(url);
   const status = serverStatus(settings, url);
   const remove = () => {
