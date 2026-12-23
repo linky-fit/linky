@@ -865,7 +865,9 @@ function GroupComposer({
     getNpubMessageContactInfo,
   });
   const { arm, progress } = useKeyboardRevealSync();
-  useImperativeHandle(busy || retryText || retryingFile ? null : ref, () => ({
+  // A failed send stays until it is retried or dropped, so nothing may replace it.
+  const locked = busy || !!retryText || retryingFile;
+  useImperativeHandle(locked ? null : ref, () => ({
     select: (kind, message) => {
       arm();
       input.current?.focus();
@@ -881,7 +883,7 @@ function GroupComposer({
         formatShortNpub(encodeNpub(key)));
   // Group messages come newest first.
   const lastEditable =
-    blocked || busy || context?.kind === "edit"
+    blocked || locked || context?.kind === "edit"
       ? undefined
       : group.messages.find(
           (m) =>
@@ -1127,12 +1129,19 @@ function GroupRename({
     );
   const next = draft.trim();
   const invalid = isGroupPayment(next);
+  const canSave =
+    !disabled &&
+    !busy &&
+    !invalid &&
+    !!next &&
+    (next !== name || retryName === next);
   const save = async () => {
     if (
-      await rename(
+      canSave &&
+      (await rename(
         next,
         t("groupRenamedMessage").replace("{name}", () => next),
-      )
+      ))
     )
       setDraft(null);
   };
@@ -1144,6 +1153,7 @@ function GroupRename({
         value={draft}
         placeholder={placeholder}
         onChangeText={setDraft}
+        onSubmitEditing={() => void save()}
         error={invalid ? t("groupToken") : undefined}
         maxLength={80}
         autoFocus
@@ -1167,13 +1177,7 @@ function GroupRename({
           flex={1}
           testID="group-rename"
           size="sm"
-          disabled={
-            disabled ||
-            busy ||
-            invalid ||
-            !next ||
-            (next === name && retryName !== next)
-          }
+          disabled={!canSave}
           loading={busy}
           onPress={() => void save()}
         >
