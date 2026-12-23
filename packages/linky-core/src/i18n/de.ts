@@ -206,7 +206,7 @@ export const de = {
   data: "Daten",
   exportData: "Daten exportieren",
   importData: "Daten importieren",
-  dedupeContacts: "Doppelte Kontakte zusammenführen",
+  dedupeContacts: "Duplikate zusammenführen",
   reloadApp: "App neu laden",
   add: "Hinzufügen",
   cancel: "Abbrechen",
@@ -619,7 +619,7 @@ export const de = {
   mintSwapFailed:
     "Wechsel fehlgeschlagen. Prüfe die Zahlung vor einem neuen Versuch.",
   mintOnlySat: "Nur Token in Sats lassen sich zwischen Mints verschieben.",
-  mintAddExplore: "Mint hinzufügen oder entdecken",
+  mintAddExplore: "Mint hinzufügen oder finden",
   mintExplore: "Weitere Mints",
   mintListOffline: "Mint-Liste nicht verfügbar",
   mintSearch: "Suchen oder Mint-URL einfügen",
