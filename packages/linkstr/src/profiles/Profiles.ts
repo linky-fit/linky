@@ -29,6 +29,7 @@ import {
 import { ProfileMetadata } from "./domain";
 import type { StatusDraft } from "./domain";
 import { ProfileUpdated, StatusUpdated } from "./events";
+import { withdrawProfileAndListings } from "./withdraw";
 import { profileFilters } from "./filters";
 import { createProfileSearchCollector, prefixSearchQuery } from "./search";
 import type { ProfileSearchHit } from "./search";
@@ -478,6 +479,14 @@ export class Profiles extends Context.Service<Profiles>()("linkstr/Profiles", {
 
     return {
       publishProfile,
+      withdrawProfileAndListings: () =>
+        withdrawProfileAndListings(context).pipe(
+          inspectPlainOperation(
+            inspector,
+            "profiles.withdrawProfileAndListings",
+            null,
+          ),
+        ),
       republishOwnProfile,
       publishStatus,
       fetchProfile,

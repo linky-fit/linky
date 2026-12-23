@@ -99,6 +99,12 @@ const makeLinkstrCommands = (run: LinkstrRun) => ({
     ),
   publishStatus: (draft: StatusDraft) =>
     run(Effect.flatMap(Profiles, (profiles) => profiles.publishStatus(draft))),
+  withdrawProfileAndListings: () =>
+    run(
+      Effect.flatMap(Profiles, (profiles) =>
+        profiles.withdrawProfileAndListings(),
+      ),
+    ),
   republishOwnProfile: () =>
     run(Effect.flatMap(Profiles, (profiles) => profiles.republishOwnProfile())),
   fetchProfile: (pubkey: Pubkey, options?: FetchProfileOptions) =>

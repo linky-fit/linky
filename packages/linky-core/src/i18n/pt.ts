@@ -316,7 +316,7 @@ export const pt = {
     "Seus contatos, mensagens e ajustes serão apagados para sempre. Esta semente não abrirá o Linky de novo.\n\nSincronize e feche o Linky nos outros dispositivos, conclua os pagamentos e esvazie todas as casas da moeda.",
   deleteDetails: "O que permanece",
   deleteRetention:
-    "Guarde a semente para o Fazole. Os registros compartilhados da carteira, conversas com o suporte do Fazole, endereços Lightning e valores a receber permanecem. O Linky remove os registros de notificações desta identidade.\n\nOs relays podem apagar o histórico criptografado depois, sem prazo garantido. Apps antigos, relays Nostr, casas da moeda e destinatários podem manter cópias.",
+    "O Linky pede aos relays Nostr que removam seu perfil público, anúncios (inclusive os que você repassou) e preferência por dinheiro em espécie. Relays offline podem não receber o pedido e apps antigos podem publicar os dados novamente.\n\nGuarde a semente para o Fazole. Os registros compartilhados da carteira, conversas com o suporte do Fazole, endereços Lightning e valores a receber permanecem. O Linky remove os registros de notificações desta identidade.\n\nOs relays podem apagar o histórico criptografado depois, sem prazo garantido. Apps antigos, relays Nostr, casas da moeda e destinatários podem manter cópias.",
   deleteType: "Digite DELETE para confirmar",
   deleteSync:
     "Aguarde a sincronização de todos os relays Evolu. Ative os relays desativados e tente novamente com armazenamento persistente.",

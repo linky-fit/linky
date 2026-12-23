@@ -54,6 +54,7 @@ Every event kind the package produces. Wrapped kinds travel inside a kind 1059 g
 | 24137 | app message                               | yes     | no                  | [app-messages.md](./app-messages.md#wire-format)                             |
 | 0     | profile metadata                          | no      | n/a                 | [plain-events.md](./plain-events.md#profiles-and-status)                     |
 | 30315 | status                                    | no      | n/a                 | [plain-events.md](./plain-events.md#profiles-and-status)                     |
+| 5     | profile and listings deletion request     | no      | n/a                 | [plain-events.md](./plain-events.md#withdrawing-a-profile-and-listings)      |
 | 10000 | mute list                                 | no      | n/a                 | [plain-events.md](./plain-events.md#mute-list)                               |
 | 10002 | relay list                                | no      | n/a                 | [plain-events.md](./plain-events.md#relay-lists)                             |
 | 10019 | Nutzap preferences (read only)            | no      | n/a                 | [plain-events.md](./plain-events.md#relay-lists)                             |

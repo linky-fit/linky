@@ -81,8 +81,29 @@ const SIGNED_EVENT_OVERHEAD_BYTES = 500;
 export const listingsChunkOf = (slotId: string, chunks: number): number =>
   Number.parseInt(slotId.slice(0, 8), 16) % chunks;
 
-const chunkDTag = (chunk: number): string =>
+export const chunkDTag = (chunk: number): string =>
   chunk === 0 ? LISTINGS_D_TAG : `${LISTINGS_D_TAG}:${chunk}`;
+
+const chunkTags = (chunk: number, chunks: number): NostrTags => [
+  ["d", chunkDTag(chunk)],
+  ["linky", LISTINGS_VALUE],
+  ...(chunks > 1 ? [[LISTINGS_CHUNKS_TAG, String(chunks)]] : []),
+];
+
+// The base document alone must withdraw every slot, even if a higher chunk never arrives.
+export const emptyListingsChunks = (
+  chunks: ReadonlySet<number>,
+): PlainEventTemplate[] => {
+  const content = encrypt(
+    encodeDocument(emptyListingsDocument),
+    randomBytes(32),
+  );
+  return Array.from(chunks, (chunk) => ({
+    kind: LISTINGS_KIND,
+    tags: chunkTags(chunk, chunk + 1),
+    content,
+  }));
+};
 
 const chunkTemplates = (
   slots: ReadonlyArray<NostrTags[number]>,
@@ -93,9 +114,7 @@ const chunkTemplates = (
   Array.from({ length: chunks }, (_, chunk) => ({
     kind: LISTINGS_KIND,
     tags: [
-      ["d", chunkDTag(chunk)],
-      ["linky", LISTINGS_VALUE],
-      ...(chunks > 1 ? [[LISTINGS_CHUNKS_TAG, String(chunks)]] : []),
+      ...chunkTags(chunk, chunks),
       ...parts,
       ...slots.filter(
         (slot) => listingsChunkOf(slot[1] ?? "", chunks) === chunk,
@@ -302,6 +321,11 @@ const tryDecrypt = (payload: string, key: Uint8Array): string | null => {
   }
 };
 
+export const listingsChunk = (event: SignedPlainEvent): number | null => {
+  const match = CHUNK_D_TAG.exec(firstTagValue(event.tags, "d") ?? "");
+  return match ? Number(match[1] ?? "0") : null;
+};
+
 /** Which chunk of how many an event is. */
 const chunkPosition = (
   event: SignedPlainEvent,
@@ -309,10 +333,9 @@ const chunkPosition = (
   { readonly chunk: number; readonly chunks: number },
   ListingsDropReason
 > => {
-  const match = CHUNK_D_TAG.exec(firstTagValue(event.tags, "d") ?? "");
-  if (match === null) return Result.fail("other-d-tag");
+  const chunk = listingsChunk(event);
+  if (chunk === null) return Result.fail("other-d-tag");
   const count = firstTagValue(event.tags, LISTINGS_CHUNKS_TAG) ?? "1";
-  const chunk = Number(match[1] ?? "0");
   const chunks = Number(count);
   return CHUNK_COUNT.test(count) && chunk < chunks
     ? Result.succeed({ chunk, chunks })

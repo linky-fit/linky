@@ -307,7 +307,7 @@ export const en = {
     "This permanently deletes your contacts, messages and settings. This seed won’t open Linky again.\n\nSync and close other devices, settle payments and empty every mint first.",
   deleteDetails: "What stays",
   deleteRetention:
-    "Keep your recovery seed for Fazole. Shared wallet records, Fazole support chats, Lightning addresses and claims remain. Linky removes push registrations for this identity.\n\nRelays may purge encrypted history later, with no guaranteed deadline. Older apps, Nostr relays, mints and recipients may keep copies.",
+    "Linky asks Nostr relays to remove your public profile, listings (including those you passed on) and cash preference. Offline relays may miss the request and older apps may publish them again.\n\nKeep your recovery seed for Fazole. Shared wallet records, Fazole support chats, Lightning addresses and claims remain. Linky removes push registrations for this identity.\n\nRelays may purge encrypted history later, with no guaranteed deadline. Older apps, Nostr relays, mints and recipients may keep copies.",
   deleteType: "Type DELETE to confirm",
   deleteSync:
     "Wait for all Evolu relays to sync. Enable disabled relays and try again with persistent storage.",
