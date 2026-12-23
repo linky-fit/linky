@@ -365,6 +365,7 @@ export interface PaymentsDeps {
     | "fetchMintInfo"
     | "meltCashuInvoice"
     | "quoteCashuMelt"
+    | "quoteCashuSend"
     | "readWalletBalances"
     | "sendCashuToken"
   >;
@@ -1049,6 +1050,40 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
     return Option.getOrElse(paid, () => BUSY);
   };
 
+  /** The most paying from `plan.mint` can take, priced over the coins it holds. */
+  const quoteDirect = async (
+    { mint, methodFee }: Extract<PaymentRequestMintPlan, { _tag: "Direct" }>,
+    amountSat: number,
+  ): Promise<QuotePaymentRequestOutcome> => {
+    const { outcome } = await atMints(
+      [mint],
+      () =>
+        linkshu
+          .quoteCashuSend({
+            amountSat: amountSat + methodFee,
+            mint,
+            produceAs: "pending",
+            includeRecipientFee: true,
+          })
+          .catch((error: unknown) => Result.fail(error)),
+      failureRefusal,
+    );
+    if (Result.isFailure(outcome))
+      return isNetworkFailure(outcome.failure)
+        ? NETWORK_FAILURE
+        : {
+            _tag: "Failed",
+            error: walletError(outcome.failure, "payPricingFailed"),
+          };
+    return {
+      _tag: "Direct",
+      amount: amountSat,
+      fee: outcome.success - amountSat,
+      mint,
+      methodFee,
+    };
+  };
+
   const quoteLightning = async (
     plan: Extract<PaymentRequestMintPlan, { _tag: "Lightning" }>,
     request: CashuPaymentRequestMessageInfo | null,
@@ -1211,15 +1246,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
     }
     const quote: QuotePaymentRequestOutcome =
       plan._tag === "Direct"
-        ? {
-            _tag: "Direct",
-            amount: amountSat,
-            fee:
-              sendFeeAllowance(deps.mintFeePpk(plan.mint), amountSat) +
-              plan.methodFee,
-            mint: plan.mint,
-            methodFee: plan.methodFee,
-          }
+        ? await quoteDirect(plan, amountSat)
         : plan._tag === "Lightning"
           ? await quoteLightning(plan, request, amountSat)
           : plan;
@@ -1404,6 +1431,9 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
                 produceAs: "pending",
                 lockTo: request.lockTo,
                 includeRecipientFee: true,
+                ...(quote._tag === "Direct"
+                  ? { maxTotalSat: amountSat + quote.fee }
+                  : {}),
               })
               .catch((error: unknown) => Result.fail(error)),
           failureRefusal,

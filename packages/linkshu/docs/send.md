@@ -65,6 +65,8 @@ The mint must list NUT-11 in its info (`Mints.info(mint).supportsP2pk`); otherwi
 
 Sends are exact-amount: the recipient receives `amount`. The mint's input fee comes out of the change, so `feePaid = offered - amount - changeAmount`. With `includeRecipientFee: true` the send also carries the input fee its recipient pays to redeem the proofs, so the recipient nets `amount`; the receipt's `amount` is then the larger face value. A NUT-18 payment needs it, because request amounts are net of that fee. If the offered proofs cannot cover `amount` plus the fee, the mint's rejection is reported as `InsufficientFunds`. There is no amount step-down in the package; the caller decides whether to retry lower.
 
+To show the user the most a send can cost, price the draft with `Send.cost(draft)` and pass the result back as `maxTotal`. The cost is `amount`, the recipient's fee when `includeRecipientFee` is set, and the swap's input fee counted over every `available` proof at the mint it could pick. It reads the stored proofs without a NUT-07 check and changes nothing. With `maxTotal`, `send` picks the swap's proofs first and fails with `MaxTotalExceeded` before anything moves when they would cost more, which happens when the balance changed since it was priced. When a proof's keyset is missing from the mint's keysets, so its fee is unknown, it fails with `MintRejected`.
+
 ## Errors
 
 On every failure the unspent sources stay `available`; proofs the pre-check found spent are already `spent`.
@@ -74,6 +76,7 @@ On every failure the unspent sources stay `available`; proofs the pre-check foun
 | `InsufficientFunds`   | confirmed-unspent balance at `mint` is below `amount`, or the swap could not cover fees |
 | `AmountConsumedByFee` | `amount` does not exceed the input fee the recipient pays to redeem the token           |
 | `LockingUnsupported`  | `lockTo` is set and the mint does not advertise NUT-11                                  |
+| `MaxTotalExceeded`    | with `maxTotal`: the proofs the send picked would cost more; nothing sent               |
 
 `MintUnreachable`, `MintRejected`, and `CounterLockTimeout` are in [errors.md](./errors.md).
 

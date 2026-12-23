@@ -358,6 +358,49 @@ describe("Send.send", () => {
     expect(sendCalls).toEqual([]);
   });
 
+  it("holds a send to its maximum, refusing coins that cost more before anything moves", async () => {
+    // At 500 ppk the three stored coins cost 2 sats to spend, more than the recipient's share alone.
+    const { wallet, sendCalls } = makeWallet({
+      keysets: [feeKeyset(500)],
+      send: () => Promise.reject(new Error("mint down")),
+    });
+    const { run } = makeHarness({
+      ...wallet,
+      selectProofsToSend: () => ({ send: sourceProofs, keep: [] }),
+    });
+    const fields = {
+      mint,
+      amount: SendAmount.make(9),
+      produceAs: "pending",
+      includeRecipientFee: true,
+    } as const;
+    const within = (maxTotal: number) =>
+      sendAndInspect(
+        new SendDraft({ ...fields, maxTotal: SendAmount.make(maxTotal) }),
+      );
+
+    const cost = await run(
+      Effect.gen(function* () {
+        yield* seedProofs(mint, sourceProofs);
+        return yield* (yield* Send).cost(new SendDraft(fields));
+      }),
+    );
+    assert(Exit.isSuccess(cost));
+
+    const over = await run(within(cost.value - 1));
+    assert(Exit.isSuccess(over));
+    assert(over.value.receipt._tag === "Failure");
+    expect(over.value.receipt.failure).toMatchObject({
+      _tag: "MaxTotalExceeded",
+      total: cost.value,
+    });
+    expect(allAvailable(over.value.proofs)).toBe(true);
+    expect(sendCalls).toEqual([]);
+
+    await run(within(cost.value));
+    expect(sendCalls).toHaveLength(1);
+  });
+
   it("recovers a stale counter via NUT-09 restore and retries", async () => {
     const { wallet, sendCalls, restoreCalls } = makeWallet({
       send: (call) =>

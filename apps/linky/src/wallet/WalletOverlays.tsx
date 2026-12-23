@@ -319,8 +319,6 @@ function CashuPaymentRequestConfirm({
         (request.transportPubkeyHex !== null
           ? formatShortNpub(encodeNpub(request.transportPubkeyHex))
           : null);
-  const notTheChatContact =
-    postUrl !== null ? confirmation.chat !== null : recipientDiffers;
   const insecureTransport = (postUrl ?? "").toLowerCase().startsWith("http://");
   const close = () => commands?.().closeCashuPaymentRequestConfirmation();
 
@@ -372,7 +370,7 @@ function CashuPaymentRequestConfirm({
           ).replace("{source}", formatMintHost(quote.sourceMint))}
         />
       ) : null}
-      {notTheChatContact && recipient ? (
+      {recipientDiffers && recipient ? (
         <Notice
           tone="danger"
           title={t("paymentRequestOtherRecipient").replace(

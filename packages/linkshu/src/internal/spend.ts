@@ -1,10 +1,13 @@
 import type { OutputDataLike, OutputType, SendResponse } from "@cashu/cashu-ts";
 import { Effect, Result } from "effect";
-import { InsufficientFunds, MintRejected } from "../domain/errors";
+import {
+  InsufficientFunds,
+  MaxTotalExceeded,
+  MintRejected,
+} from "../domain/errors";
 import type { MintUnreachable } from "../domain/errors";
-import { NonNegativeAmount } from "../domain/primitives";
+import { Amount, NonNegativeAmount } from "../domain/primitives";
 import type {
-  Amount,
   CurrencyUnit,
   MintUrl,
   OperationId,
@@ -17,6 +20,7 @@ import {
   classifyMintError,
 } from "../mint/internal/WalletInstances";
 import type { LoadedWallet } from "../mint/internal/WalletInstances";
+import { inputFeeForProofs } from "../mint/internal/keysetFees";
 import type { KeyValueStoreService } from "../ports/KeyValueStore";
 import type { OperationStoreService } from "../ports/OperationStore";
 import type { ProofStoreService, StoredProof } from "../ports/ProofStore";
@@ -30,6 +34,7 @@ import {
 } from "./counters";
 import type { CounterScope } from "./counters";
 import type { CounterLockTimeout } from "../domain/errors";
+import { errorMessage } from "./errorMessage";
 import {
   isInsufficientBalanceError,
   isRecoverableOutputCollision,
@@ -140,6 +145,44 @@ export const selectSpendableProofs = (
     );
     const spendable = candidates.filter((proof) => unspent.has(proof.secret));
     return { spendable, available: totalAmount(spendable) };
+  });
+
+/**
+ * The proofs a swap minting `required` spends, chosen up front so its input
+ * fee is known: the swap picks among these alone, so it pays at most their
+ * fee. Fails before anything moves: with `MaxTotalExceeded` when `required`
+ * plus that fee exceeds `maxTotal`, with `unpriceable` when a proof's keyset
+ * fee is unknown.
+ */
+export const offerWithin = <E>(
+  wallet: LoadedWallet,
+  mint: MintUrl,
+  spendable: ReadonlyArray<StoredProof>,
+  required: number,
+  maxTotal: Amount,
+  unpriceable: (detail: string) => E,
+): Effect.Effect<ReadonlyArray<StoredProof>, E | MaxTotalExceeded> =>
+  Effect.gen(function* () {
+    const { send } = yield* Effect.try({
+      try: () =>
+        wallet.selectProofsToSend(spendable.map(toDomainProof), required, true),
+      catch: (error) =>
+        unpriceable(
+          `the inputs could not be priced (${errorMessage(error, "unknown keyset")}); nothing was sent`,
+        ),
+    });
+    const chosen = new Set(send.map((proof) => proof.secret));
+    const offered = spendable.filter((proof) => chosen.has(proof.secret));
+    if (offered.length === 0) return spendable;
+    const total = required + inputFeeForProofs(wallet, send);
+    if (total > maxTotal) {
+      return yield* new MaxTotalExceeded({
+        mint,
+        total: Amount.make(total),
+        maxTotal,
+      });
+    }
+    return offered;
   });
 
 export interface SwapRequest {

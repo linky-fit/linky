@@ -45,7 +45,7 @@ export interface PendingCashuPaymentRequest {
     readonly message: LocalNostrMessage;
     readonly contact: ContactRowLike;
   } | null;
-  /** The request pays someone other than the chat's contact. */
+  /** The request pays someone other than the chat's contact, or a web address. */
   readonly recipientDiffers: boolean;
   /** The last entered amount no mint covers. */
   readonly insufficientAmount: number | null;

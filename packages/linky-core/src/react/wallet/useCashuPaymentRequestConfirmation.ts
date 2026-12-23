@@ -28,7 +28,7 @@ const UNPRICED = {
 
 /**
  * How the user started a payment: a tap on a request's Pay is the approval
- * itself, a scan is held to the auto-pay limit over everything that leaves
+ * itself unless the request adds its own fee to the amount shown there, a scan is held to the auto-pay limit over everything that leaves
  * the wallet and never approves a move between mints.
  */
 export type PaymentRequestApproval = "tap" | "scan";
@@ -48,6 +48,7 @@ export const needsPaymentRequestConfirmation = ({
   quote === null ||
   recipientDiffers ||
   (quote._tag === "Lightning" && (quote.addsMint || approval === "scan")) ||
+  (approval === "tap" && quote._tag === "Direct" && quote.methodFee > 0) ||
   (approval === "scan" && quote.amount + quote.fee > autoPayLimit);
 
 const isQuote = (
