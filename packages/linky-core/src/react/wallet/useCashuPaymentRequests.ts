@@ -1,9 +1,8 @@
 import type { MintUrl } from "@linky-fit/linkshu";
-import { useAtomValue } from "@linky-fit/linkstr-react";
+import { RegistryContext, useAtomValue } from "@linky-fit/linkstr-react";
 import type { ContactId } from "@linky-fit/linksync";
 import { decodeNpub, encodeNpub, parsePubkey } from "@linky-fit/linkstr";
 import React from "react";
-import { useExclusiveRun } from "../useExclusiveRun";
 import { useLatest } from "../useLatest";
 import type { Translate } from "../../i18n/index";
 import type { DisplayAmountParts } from "../../utils/displayAmounts";
@@ -21,7 +20,10 @@ import {
 } from "../../lib/paymentRequestMessage";
 import type { ReplyContext } from "../../state/messages/chat";
 import { allowTestMintsAtom } from "../../state/session/settings";
-import type { PendingCashuPaymentRequest } from "../../state/shell/confirmations";
+import {
+  paymentRequestInFlightAtom,
+  type PendingCashuPaymentRequest,
+} from "../../state/shell/confirmations";
 import { defaultMintAtom } from "../../state/wallet/defaultMint";
 import type { OnchainTransferPaymentOptions } from "../../state/wallet/walletCommands";
 import {
@@ -41,7 +43,12 @@ import {
   type UnpayableQuote,
 } from "./useCashuPaymentRequestConfirmation";
 import { useSetNavIntent } from "../navIntents";
-import { paymentCopy, usePaymentsCommands, type Shortfall } from "./paymentUi";
+import {
+  paymentCopy,
+  usePaymentsCommands,
+  useRefuseWhileBusy,
+  type Shortfall,
+} from "./paymentUi";
 import { useWalletInventory } from "./useWalletInventory";
 
 interface UseCashuPaymentRequestsParams {
@@ -49,7 +56,7 @@ interface UseCashuPaymentRequestsParams {
   chatMessages: readonly LocalNostrMessage[];
   contacts: readonly ContactRowLike[];
   currentNpub: string | null;
-  dismissPaymentSending: () => void;
+  dismissPaymentSending: (sendingId: number) => void;
   formatDisplayedAmountParts: (amountSat: number) => DisplayAmountParts;
   latestMessages: () => readonly LocalNostrMessage[];
   nostrMessagesLocal: readonly LocalNostrMessage[];
@@ -65,7 +72,7 @@ interface UseCashuPaymentRequestsParams {
   selectedContact: ContactRowLike | null;
   setStatus: React.Dispatch<React.SetStateAction<string | null>>;
   showPaidOverlay: (title?: string, details?: PaidOverlayDetails) => void;
-  showPaymentSending: (details: PaidOverlayDetails) => void;
+  showPaymentSending: (details: PaidOverlayDetails) => number;
   t: Translate;
   walletOpRunning: boolean;
 }
@@ -91,7 +98,8 @@ const hostOf = (url: string | null): string | null => {
 /**
  * NUT-18 cashu payment requests: paying one from a scan or a chat message
  * (the NUT-18 payload over its nostr or POST transport). A request is paid
- * once at a time; another tap meanwhile is dropped.
+ * once at a time; another tap on it meanwhile is dropped, and another request
+ * is refused with a status.
  */
 export const useCashuPaymentRequests = ({
   autoPayLimit,
@@ -116,7 +124,28 @@ export const useCashuPaymentRequests = ({
   walletOpRunning,
 }: UseCashuPaymentRequestsParams) => {
   const commands = usePaymentsCommands();
-  const runExclusively = useExclusiveRun();
+  const refuseWhileBusy = useRefuseWhileBusy(setStatus, t);
+  const registry = React.useContext(RegistryContext);
+  const runForRequest = React.useCallback(
+    async (
+      request: CashuPaymentRequestMessageInfo,
+      task: () => Promise<void>,
+    ): Promise<void> => {
+      const inFlight = registry.get(paymentRequestInFlightAtom);
+      if (inFlight !== null) {
+        if (inFlight.encodedRequest !== request.encodedRequest)
+          setStatus(t("walletBusy"));
+        return;
+      }
+      registry.set(paymentRequestInFlightAtom, request);
+      try {
+        await task();
+      } finally {
+        registry.set(paymentRequestInFlightAtom, null);
+      }
+    },
+    [registry, setStatus, t],
+  );
   const contactsRef = useLatest(contacts);
   const openSavedContact = useSetNavIntent("openSavedContactNpub");
   const touchMintInfo = useTouchMintInfo();
@@ -266,6 +295,8 @@ export const useCashuPaymentRequests = ({
         setStatus(`${t("errorPrefix")}: Cashu storage is not ready`);
         return;
       }
+      // Another operation can have started while the request was priced.
+      if (refuseWhileBusy()) return;
       if (reviewedQuote._tag === "Lightning" && reviewedQuote.addsMint)
         touchMintInfo(reviewedQuote.targetMint, nowSeconds());
 
@@ -289,19 +320,20 @@ export const useCashuPaymentRequests = ({
       const overlayContact = paidOverlayContact(recipient);
 
       // On screen before the wallet is even asked, so the user sees the payment start at once.
-      showPaymentSending({
+      const sendingId = showPaymentSending({
         direction: "out",
         amountSat: reviewedQuote.amount,
         contact: overlayContact,
       });
-      const outcome = await commands.payPaymentRequest({
-        request,
-        quote: reviewedQuote,
-        recipient,
-        replyContext: requestMessage ? replyContextOf(requestMessage) : null,
-        ...(isPaymentAuthorized ? { isPaymentAuthorized } : {}),
-      });
-      dismissPaymentSending();
+      const outcome = await commands
+        .payPaymentRequest({
+          request,
+          quote: reviewedQuote,
+          recipient,
+          replyContext: requestMessage ? replyContextOf(requestMessage) : null,
+          ...(isPaymentAuthorized ? { isPaymentAuthorized } : {}),
+        })
+        .finally(() => dismissPaymentSending(sendingId));
 
       switch (outcome._tag) {
         case "Paid": {
@@ -373,6 +405,7 @@ export const useCashuPaymentRequests = ({
           setStatus(t("paymentRequestLockUnsupported"));
           return;
         case "Busy":
+          setStatus(t("walletBusy"));
           return;
       }
     },
@@ -383,6 +416,7 @@ export const useCashuPaymentRequests = ({
       findRequestMessage,
       formatDisplayedAmountParts,
       openChat,
+      refuseWhileBusy,
       rememberFirstPayment,
       setStatus,
       showPaidOverlay,
@@ -415,8 +449,8 @@ export const useCashuPaymentRequests = ({
         | "summary"
       > = {},
     ) =>
-      runExclusively(async () => {
-        if (walletOpRunning) return;
+      runForRequest(request, async () => {
+        if (refuseWhileBusy()) return;
 
         // A request addressed to our own key is already satisfied by the funds in
         // this wallet. Complete it locally as a success instead of gift-wrapping a
@@ -461,12 +495,12 @@ export const useCashuPaymentRequests = ({
       currentNpub,
       findContactFor,
       formatDisplayedAmountParts,
+      refuseWhileBusy,
       reviewCashuPaymentRequest,
-      runExclusively,
+      runForRequest,
       setStatus,
       showPaidOverlay,
       t,
-      walletOpRunning,
     ],
   );
 
@@ -521,15 +555,22 @@ export const useCashuPaymentRequests = ({
     ],
   );
 
-  const confirmCashuPaymentRequest = React.useCallback(
-    () => runExclusively(confirmation.confirmCashuPaymentRequest),
-    [confirmation.confirmCashuPaymentRequest, runExclusively],
-  );
-  const { enterCashuPaymentRequestAmount: enterAmount } = confirmation;
+  const {
+    confirmCashuPaymentRequest: confirmPending,
+    enterCashuPaymentRequestAmount: enterAmount,
+    pendingCashuPaymentRequestConfirmation: pending,
+  } = confirmation;
+  const confirmCashuPaymentRequest = React.useCallback(async () => {
+    if (pending) await runForRequest(pending.request, confirmPending);
+  }, [confirmPending, pending, runForRequest]);
   const enterCashuPaymentRequestAmount = React.useCallback(
-    (amountSat: number, sourceMint?: MintUrl) =>
-      runExclusively(() => enterAmount(amountSat, sourceMint)),
-    [enterAmount, runExclusively],
+    async (amountSat: number, sourceMint?: MintUrl) => {
+      if (pending)
+        await runForRequest(pending.request, () =>
+          enterAmount(amountSat, sourceMint),
+        );
+    },
+    [enterAmount, pending, runForRequest],
   );
 
   return {
@@ -541,7 +582,6 @@ export const useCashuPaymentRequests = ({
     onPayChatPaymentRequest,
     payCashuPaymentRequest,
     payOnchainTransferPaymentRequest,
-    pendingCashuPaymentRequestConfirmation:
-      confirmation.pendingCashuPaymentRequestConfirmation,
+    pendingCashuPaymentRequestConfirmation: pending,
   };
 };
