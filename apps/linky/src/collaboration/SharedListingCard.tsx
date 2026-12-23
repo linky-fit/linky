@@ -42,51 +42,58 @@ export function SharedListingCard({
       </Button>
     );
   return (
-    <Pressable
-      onPress={onOpen}
-      alignItems="stretch"
-      width="100%"
-      aria-label={`${listing.title}, ${priceText(listing)}`}
-      testID="chat-shared-listing"
-    >
-      <Stack flex={1} gap="$sm">
-        {listing.image ? (
-          <ListingImage source={listing.image} label={listing.title} />
-        ) : null}
-        <Row justifyContent="space-between" alignItems="center" gap="$sm">
-          <Text eyebrow numberOfLines={1} flexShrink={1}>
-            {author === ownPubkey
-              ? t("listingYours")
-              : t("chatListingOf").replace("{name}", firstName(authorName))}
-          </Text>
-          <Pill
-            size="sm"
-            tone={listing.side === "offer" ? "accent" : "info"}
-            label={t(
-              listing.side === "offer" ? "listingSideOffer" : "listingSideWant",
-            )}
-          />
-        </Row>
-        <Row alignItems="center" gap="$sm">
-          <Stack flex={1} gap="$xs">
-            <Text bold>{listing.title}</Text>
-            <Text variant="caption" color="$colorSubtle">
-              {priceText(listing)}
+    <Stack width="100%" gap="$sm" testID="chat-shared-listing">
+      {listing.image ? (
+        <ListingImage
+          source={listing.image}
+          label={listing.title}
+          onPress={onOpen}
+        />
+      ) : null}
+      <Pressable
+        onPress={onOpen}
+        alignItems="stretch"
+        width="100%"
+        aria-label={`${listing.title}, ${priceText(listing)}`}
+      >
+        <Stack flex={1} gap="$sm">
+          <Row justifyContent="space-between" alignItems="center" gap="$sm">
+            <Text eyebrow numberOfLines={1} flexShrink={1}>
+              {author === ownPubkey
+                ? t("listingYours")
+                : t("chatListingOf").replace("{name}", firstName(authorName))}
             </Text>
-            {listing.description ? (
-              <Text
-                variant="caption"
-                color="$colorMuted"
-                numberOfLines={2}
-                testID="chat-shared-listing-description"
-              >
-                {listing.description}
+            <Pill
+              size="sm"
+              tone={listing.side === "offer" ? "accent" : "info"}
+              label={t(
+                listing.side === "offer"
+                  ? "listingSideOffer"
+                  : "listingSideWant",
+              )}
+            />
+          </Row>
+          <Row alignItems="center" gap="$sm">
+            <Stack flex={1} gap="$xs">
+              <Text bold>{listing.title}</Text>
+              <Text variant="caption" color="$colorSubtle">
+                {priceText(listing)}
               </Text>
-            ) : null}
-          </Stack>
-          <Icon name="ChevronRight" size="sm" color="$colorMuted" />
-        </Row>
-      </Stack>
-    </Pressable>
+              {listing.description ? (
+                <Text
+                  variant="caption"
+                  color="$colorMuted"
+                  numberOfLines={2}
+                  testID="chat-shared-listing-description"
+                >
+                  {listing.description}
+                </Text>
+              ) : null}
+            </Stack>
+            <Icon name="ChevronRight" size="sm" color="$colorMuted" />
+          </Row>
+        </Stack>
+      </Pressable>
+    </Stack>
   );
 }
