@@ -119,11 +119,14 @@ export class Restore extends Context.Service<Restore>()("linkshu/Restore", {
       }).pipe(
         Effect.flatMap((batch) => {
           const proofs = toDomainProofs(batch.proofs);
-          return proofs === null
+          // cashu-ts takes a proof's id from the mint's answer, not the request.
+          return proofs === null ||
+            proofs.some((proof) => proof.id !== keysetId)
             ? new MintRejected({
                 mint,
                 code: null,
-                detail: "mint returned malformed proofs from restore",
+                detail:
+                  "mint returned malformed or foreign proofs from restore",
               })
             : Effect.succeed({
                 proofs,
@@ -170,7 +173,13 @@ export class Restore extends Context.Service<Restore>()("linkshu/Restore", {
           const scan = yield* scanKeyset({
             restoreFrom: (start) =>
               batchRestoreAt(wallet, mint, keysetId, start),
-            proofStates: (proofs) => checkProofStates(wallet, mint, proofs),
+            // The keyset did answer, so a failed state check is worth a retry.
+            proofStates: (proofs) =>
+              checkProofStates(wallet, mint, proofs).pipe(
+                Effect.mapError(
+                  ({ detail }) => new MintUnreachable({ mint, detail }),
+                ),
+              ),
             // Read inside the lock: a restore that just released it may have
             // stored proofs this one must not import again. Any state
             // counts — a spent proof restored again would be balance the

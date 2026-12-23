@@ -9,7 +9,7 @@ import type { KeysetScanInput, RestoreBatch } from "./scan";
 /**
  * Behavior pinned from the web app's
  * `hooks/cashu/cashuRestoreScanner.test.ts`: where the window starts, how the
- * cursor is derived, when the deep pass runs, and that a failed first request
+ * cursor is derived, when the deep pass runs, and that a failed request
  * leaves the keyset untouched.
  */
 
@@ -129,7 +129,7 @@ describe("scanKeyset", () => {
     expect(checked).toEqual([]);
   });
 
-  it("keeps the windowed result when the deep pass fails", async () => {
+  it("fails when the deep pass fails, so an unfinished scan never reads as complete", async () => {
     const { input, restoreStarts } = harness({
       cursor: 9000,
       counter: 0,
@@ -139,13 +139,15 @@ describe("scanKeyset", () => {
           : Effect.succeed(batch([], 4900)),
     });
 
-    const scan = await Effect.runPromise(scanKeyset(input));
+    const exit = await Effect.runPromiseExit(scanKeyset(input));
 
     expect(restoreStarts).toEqual([5000, 0]);
-    expect(scan).toEqual({ nextCursor: 4901, proofs: [] });
+    expect(exit).toEqual(
+      Exit.fail(new MintUnreachable({ mint, detail: null })),
+    );
   });
 
-  it("imports nothing when the state check is unavailable", async () => {
+  it("fails when the found proofs' states cannot be checked", async () => {
     const { input } = harness({
       cursor: 0,
       counter: 0,
@@ -155,6 +157,8 @@ describe("scanKeyset", () => {
 
     const exit = await Effect.runPromiseExit(scanKeyset(input));
 
-    expect(exit).toEqual(Exit.succeed({ nextCursor: 11, proofs: [] }));
+    expect(exit).toEqual(
+      Exit.fail(new MintUnreachable({ mint, detail: null })),
+    );
   });
 });

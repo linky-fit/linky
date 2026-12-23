@@ -64,6 +64,7 @@ interface HarnessArgs {
   signed?: ReadonlyArray<SignedSlot>;
   keysets?: ReadonlyArray<Keyset>;
   unreachableMints?: ReadonlyArray<MintUrl>;
+  stateError?: unknown;
   stateOf?: (secret: string) => "UNSPENT" | "PENDING" | "SPENT";
   /** Keyset id to what its restore request fails with. */
   restoreErrors?: Readonly<Record<string, unknown>>;
@@ -83,13 +84,15 @@ const makeHarness = (args: HarnessArgs) => {
         args.keysets ?? [new Keyset(keysetHex, "sat", true, 0)],
       ),
       checkProofsStates: (proofs) =>
-        Promise.resolve(
-          proofs.map((entry) => ({
-            Y: entry.secret ?? "",
-            state: args.stateOf?.(entry.secret ?? "") ?? "UNSPENT",
-            witness: null,
-          })),
-        ),
+        args.stateError !== undefined
+          ? Promise.reject(args.stateError)
+          : Promise.resolve(
+              proofs.map((entry) => ({
+                Y: entry.secret ?? "",
+                state: args.stateOf?.(entry.secret ?? "") ?? "UNSPENT",
+                witness: null,
+              })),
+            ),
       batchRestore: (_gapLimit, _batchSize, counter = 0, keysetId = "") => {
         restoreCalls.push({ start: counter, keysetId });
         const error = args.restoreErrors?.[keysetId];
@@ -342,6 +345,41 @@ describe("Restore.restore", () => {
       expect(report.restoredAmount).toBe(4);
     },
   );
+
+  it("stores nothing from an answer that names another keyset", async () => {
+    const { run } = makeHarness({
+      signed: [
+        { slot: 2, proof: proof(4, "own") },
+        { slot: 3, proof: { ...proof(8, "foreign"), id: otherKeysetHex } },
+      ],
+    });
+
+    const exit = await run(restoreAt());
+
+    assert(Exit.isSuccess(exit));
+    const { report, proofs, cursor } = exit.value;
+    expect(report.skippedKeysets.map((entry) => entry.keysetId)).toEqual([
+      keysetHex,
+    ]);
+    expect(proofs).toEqual([]);
+    expect(cursor).toBeNull();
+  });
+
+  it("reports the mint unavailable when it refuses to check the found proofs", async () => {
+    const { run } = makeHarness({
+      signed: [{ slot: 3, proof: proof(4, "found") }],
+      stateError: new MintOperationError(10000, "refused"),
+    });
+
+    const exit = await run(restoreAt());
+
+    assert(Exit.isSuccess(exit));
+    const { report, proofs, cursor } = exit.value;
+    expect(report.unavailableMints).toEqual([mint]);
+    expect(report.skippedKeysets).toEqual([]);
+    expect(proofs).toEqual([]);
+    expect(cursor).toBeNull();
+  });
 
   it("reports the mint unavailable when another context holds a keyset's lock", async () => {
     vi.useFakeTimers();
