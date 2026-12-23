@@ -1017,11 +1017,14 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
       });
 
     const scopeAt = (wallet: LoadedWallet, mint: MintUrl) =>
-      Effect.map(boundKeysetId(mint, wallet), (keysetId): CounterScope => ({
-        mint,
-        unit: sat,
-        keysetId,
-      }));
+      Effect.map(
+        boundKeysetId(mint, wallet),
+        (keysetId): CounterScope => ({
+          mint,
+          unit: sat,
+          keysetId,
+        }),
+      );
 
     const melt = (draft: MeltDraft): Effect.Effect<MeltReceipt, MeltError> =>
       Effect.gen(function* () {
