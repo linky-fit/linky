@@ -397,6 +397,8 @@ export const en = {
   cashuReclaimDone: "Reclaimed {amount} sat from {proofs} proofs.",
   cashuReclaimIncomplete:
     "Reclaimed {amount} sat from {proofs} proofs. Some tokens or mints could not be recovered; try again later.",
+  cashuKeysetsSkipped:
+    "Some mint keysets could not be used, so any money in them was not recovered.",
   cashuRestorePreparing: "Loading mint keysets…",
   cashuRestoreScanProgress:
     "Scanned {completed} of {total} keysets across {mints} mints.",

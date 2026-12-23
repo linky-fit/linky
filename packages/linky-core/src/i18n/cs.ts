@@ -400,6 +400,8 @@ export const cs = {
   cashuReclaimDone: "Vráceno {amount} sat z {proofs} důkazů.",
   cashuReclaimIncomplete:
     "Vráceno {amount} sat z {proofs} důkazů. Některé tokeny nebo minty se nepodařilo obnovit; zkuste to později.",
+  cashuKeysetsSkipped:
+    "Některé sady klíčů mincoven nešlo použít, takže případné peníze v nich nebyly obnoveny.",
   cashuRestorePreparing: "Načítání sad klíčů mincoven…",
   cashuRestoreScanProgress:
     "Prohledáno {completed} z {total} sad klíčů v {mints} mincovnách.",
