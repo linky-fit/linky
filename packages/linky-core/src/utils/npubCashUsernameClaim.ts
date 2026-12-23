@@ -38,7 +38,8 @@ export interface OwnLightningAddressInputCandidate {
 type OwnLightningClaimPreviewResult =
   | OwnLightningClaimAvailableResult
   | { kind: "already_set"; message: string }
-  | { kind: "error"; message: string }
+  /** `failure` is a fixed text or an HTTP status, never what the service or a thrown error said. */
+  | { kind: "error"; failure: string }
   | { kind: "invalid"; issue: OwnLightningUsernameValidationIssue }
   | { kind: "taken"; message: string };
 
@@ -156,12 +157,12 @@ export const requestOwnLightningAddressClaimPreview = async (args: {
       const paymentToken = asNonEmptyString(data?.paymentToken);
       const paymentRequest = asNonEmptyString(data?.paymentRequest);
       if (!paymentToken || !paymentRequest) {
-        return { kind: "error", message };
+        return { kind: "error", failure: `HTTP ${response.status}` };
       }
 
       const invoice = getPayableLightningInvoice(paymentRequest);
       if (!invoice || invoice.expiresAtSec <= nowSeconds()) {
-        return { kind: "error", message: "Invalid or expired payment invoice" };
+        return { kind: "error", failure: "invalid invoice" };
       }
 
       return {
@@ -185,12 +186,9 @@ export const requestOwnLightningAddressClaimPreview = async (args: {
       return { kind: "invalid", issue: "invalid_format" };
     }
 
-    return { kind: "error", message };
-  } catch (error) {
-    return {
-      kind: "error",
-      message: getUnknownErrorMessage(error, "Username check failed"),
-    };
+    return { kind: "error", failure: `HTTP ${response.status}` };
+  } catch {
+    return { kind: "error", failure: "no answer" };
   }
 };
 

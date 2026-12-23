@@ -386,7 +386,7 @@ export const en = {
     "Linky couldn't check this address, and nothing was paid. Check your connection, then enter the name again.",
   claimOwnLightningAddressRefused: "The address service refused the claim.",
   claimOwnLightningAddressNotSaved:
-    "Linky couldn't save the purchase on this device, so nothing was paid. Free up some storage and try again.",
+    "Linky couldn't save the purchase on this device, so no new payment was made. Free up some storage and try again.",
   claimOwnLightningAddressUnpaid: "Payment has not settled yet.",
   claimOwnLightningAddressProfilePending:
     "The address is yours. Your profile will show it as soon as it can be saved.",
@@ -1568,7 +1568,8 @@ export const en = {
     "Linky couldn't confirm the withdrawal. Check your balance in a moment. If nothing arrives, try again or ask for a new withdrawal code.",
   lnurlWithdrawVariableAmount:
     "Linky will receive the maximum available amount.",
-  lnurlLookupTimeout: "The server didn't answer in time.",
+  lnurlLookupTimeout:
+    "The server didn't answer in time. Try again in a moment.",
   lnurlLookupFailed:
     "Linky couldn't load this code or address. Check your connection and try again, or ask for a new one.",
   lnurlPayLoading: "Loading payment details…",
@@ -1849,6 +1850,8 @@ export const en = {
     "Update Linky to version {version} or newer to use on-chain transactions.",
   onchainTransferRequestFailed:
     "The transaction couldn't be started, and nothing was sent. Try again, or contact support.",
+  onchainSendPaidNotSaved:
+    "Your payment was sent, but Linky couldn't save that on this device. Don't pay again. Contact support if this transaction doesn't move on.",
   onchainTransferCancelUnconfirmed:
     "Linky couldn't confirm the cancellation. Check this transaction in a moment. If it isn't cancelled, try again or contact support.",
   onchainTransferNotFound: "Transaction not found",

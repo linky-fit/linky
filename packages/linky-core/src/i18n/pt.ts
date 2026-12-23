@@ -396,7 +396,7 @@ export const pt = {
     "O Linky não conseguiu verificar este endereço, e nada foi pago. Confira sua conexão e digite o nome de novo.",
   claimOwnLightningAddressRefused: "O serviço de endereços recusou o pedido.",
   claimOwnLightningAddressNotSaved:
-    "O Linky não conseguiu salvar a compra neste aparelho, então nada foi pago. Libere espaço e tente de novo.",
+    "O Linky não conseguiu salvar a compra neste aparelho, então nenhum novo pagamento foi feito. Libere espaço e tente de novo.",
   claimOwnLightningAddressUnpaid: "O pagamento ainda não foi liquidado.",
   claimOwnLightningAddressProfilePending:
     "O endereço é seu. Seu perfil vai mostrá-lo assim que puder ser salvo.",
@@ -1592,7 +1592,8 @@ export const pt = {
   lnurlWithdrawFailed:
     "O Linky não conseguiu confirmar o saque. Confira seu saldo em instantes. Se nada chegar, tente de novo ou peça um novo código de saque.",
   lnurlWithdrawVariableAmount: "O Linky vai receber o valor máximo disponível.",
-  lnurlLookupTimeout: "O servidor não respondeu a tempo.",
+  lnurlLookupTimeout:
+    "O servidor não respondeu a tempo. Tente de novo em instantes.",
   lnurlLookupFailed:
     "O Linky não conseguiu carregar este código ou endereço. Confira sua conexão e tente de novo, ou peça um novo.",
   lnurlPayLoading: "Carregando dados do pagamento…",
@@ -1878,6 +1879,8 @@ export const pt = {
     "Atualize o Linky para a versão {version} ou mais recente para usar transações on-chain.",
   onchainTransferRequestFailed:
     "Não foi possível iniciar a transação, e nada foi enviado. Tente de novo ou fale com o suporte.",
+  onchainSendPaidNotSaved:
+    "Seu pagamento foi enviado, mas o Linky não conseguiu salvar isso neste aparelho. Não pague de novo. Fale com o suporte se esta transação não avançar.",
   onchainTransferCancelUnconfirmed:
     "O Linky não conseguiu confirmar o cancelamento. Confira esta transação em instantes. Se ela não estiver cancelada, tente de novo ou fale com o suporte.",
   onchainTransferNotFound: "Transação não encontrada",

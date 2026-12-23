@@ -388,7 +388,7 @@ export const cs = {
     "Adresu se nepodařilo ověřit a nic se nezaplatilo. Zkontrolujte připojení a zadejte jméno znovu.",
   claimOwnLightningAddressRefused: "Služba pro adresy žádost odmítla.",
   claimOwnLightningAddressNotSaved:
-    "Nákup se nepodařilo uložit do tohoto zařízení, takže se nic nezaplatilo. Uvolněte místo v úložišti a zkuste to znovu.",
+    "Nákup se nepodařilo uložit do tohoto zařízení, takže žádná nová platba neproběhla. Uvolněte místo v úložišti a zkuste to znovu.",
   claimOwnLightningAddressUnpaid: "Platba ještě nebyla potvrzena.",
   claimOwnLightningAddressProfilePending:
     "Adresa je vaše. Profil ji ukáže, jakmile ho půjde uložit.",
@@ -1581,7 +1581,7 @@ export const cs = {
   lnurlWithdrawFailed:
     "Výběr se nepodařilo potvrdit. Za chvíli zkontrolujte zůstatek. Pokud nic nepřijde, zkuste to znovu nebo si vyžádejte nový kód pro výběr.",
   lnurlWithdrawVariableAmount: "Linky vyzvedne maximální dostupnou částku.",
-  lnurlLookupTimeout: "Server neodpověděl včas.",
+  lnurlLookupTimeout: "Server neodpověděl včas. Zkuste to za chvíli znovu.",
   lnurlLookupFailed:
     "Tento kód nebo adresu se nepodařilo načíst. Zkontrolujte připojení a zkuste to znovu, nebo požádejte o nový.",
   lnurlPayLoading: "Načítám platební údaje…",
@@ -1862,6 +1862,8 @@ export const cs = {
     "Pro on-chain transakce aktualizujte Linky na verzi {version} nebo novější.",
   onchainTransferRequestFailed:
     "Transakci se nepodařilo zahájit a nic se neodeslalo. Zkuste to znovu, nebo se obraťte na podporu.",
+  onchainSendPaidNotSaved:
+    "Platba byla odeslána, ale Linky to nedokázalo uložit do tohoto zařízení. Neplaťte znovu. Pokud se transakce neposune dál, obraťte se na podporu.",
   onchainTransferCancelUnconfirmed:
     "Zrušení se nepodařilo potvrdit. Za chvíli transakci zkontrolujte. Pokud není zrušená, zkuste to znovu nebo se obraťte na podporu.",
   onchainTransferNotFound: "Transakce nenalezena",

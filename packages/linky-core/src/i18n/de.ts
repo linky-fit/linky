@@ -396,7 +396,7 @@ export const de = {
   claimOwnLightningAddressRefused:
     "Der Adressdienst hat die Anfrage abgelehnt.",
   claimOwnLightningAddressNotSaved:
-    "Linky konnte den Kauf nicht auf diesem Gerät speichern, daher wurde nichts bezahlt. Gib Speicherplatz frei und versuche es erneut.",
+    "Linky konnte den Kauf nicht auf diesem Gerät speichern, daher gab es keine neue Zahlung. Gib Speicherplatz frei und versuche es erneut.",
   claimOwnLightningAddressUnpaid: "Die Zahlung ist noch nicht eingegangen.",
   claimOwnLightningAddressProfilePending:
     "Die Adresse gehört dir. Dein Profil zeigt sie, sobald es gespeichert werden kann.",
@@ -1599,7 +1599,8 @@ export const de = {
   lnurlWithdrawFailed:
     "Linky konnte die Auszahlung nicht bestätigen. Prüfe gleich dein Guthaben. Kommt nichts an, versuche es erneut oder bitte um einen neuen Auszahlungscode.",
   lnurlWithdrawVariableAmount: "Linky empfängt den maximal verfügbaren Betrag.",
-  lnurlLookupTimeout: "Der Server hat nicht rechtzeitig geantwortet.",
+  lnurlLookupTimeout:
+    "Der Server hat nicht rechtzeitig geantwortet. Versuche es gleich noch einmal.",
   lnurlLookupFailed:
     "Linky konnte diesen Code oder diese Adresse nicht laden. Prüfe deine Verbindung und versuche es erneut oder bitte um einen neuen Code.",
   lnurlPayLoading: "Zahlungsdetails werden geladen…",
@@ -1882,6 +1883,8 @@ export const de = {
     "Aktualisiere Linky auf Version {version} oder neuer, um On-Chain-Transaktionen zu nutzen.",
   onchainTransferRequestFailed:
     "Die Transaktion konnte nicht gestartet werden, und es wurde nichts gesendet. Versuche es erneut oder kontaktiere den Support.",
+  onchainSendPaidNotSaved:
+    "Deine Zahlung wurde gesendet, aber Linky konnte das nicht auf diesem Gerät speichern. Zahle nicht noch einmal. Kontaktiere den Support, wenn es mit dieser Transaktion nicht weitergeht.",
   onchainTransferCancelUnconfirmed:
     "Linky konnte den Abbruch nicht bestätigen. Prüfe diese Transaktion gleich noch einmal. Ist sie nicht abgebrochen, versuche es erneut oder kontaktiere den Support.",
   onchainTransferNotFound: "Transaktion nicht gefunden",

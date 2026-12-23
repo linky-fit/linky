@@ -346,6 +346,30 @@ describe("useOnchainTransferCommands", () => {
     await rendered.unmount();
   });
 
+  it("tells the user not to pay again when a sent payment could not be saved", async () => {
+    state.rows = storedOnchainSend(createId<"OnchainTransfer">(), "accepted");
+    state.repository = makeOnchainTransfersRepository(
+      makeTestLinkyStore().store,
+    );
+    vi.spyOn(state.repository, "update").mockReturnValue(
+      Effect.die(new Error("SQLITE_FULL")),
+    );
+    const { hook, rendered } = await renderHook();
+    const [transfer] = hook.current?.transfers ?? [];
+    act(() =>
+      hook.current?.commands.sendOnchainTransferPayment(
+        transfer,
+        onchainConfigFixture(),
+      ),
+    );
+    const [, callbacks] = payOnchainTransferPaymentRequest.mock.calls[0] ?? [];
+    act(() => callbacks?.onPaid());
+    await vi.waitFor(() =>
+      expect(setStatus).toHaveBeenLastCalledWith("onchainSendPaidNotSaved"),
+    );
+    await rendered.unmount();
+  });
+
   it("refuses a second payment of a send paid in this run before the history shows it, where the caller opts in", async () => {
     const id = createId<"OnchainTransfer">();
     state.rows = storedOnchainSend(id, "accepted");

@@ -272,6 +272,13 @@ describe("purchaseOwnLightningAddressClaim", () => {
     expect(pay).not.toHaveBeenCalled();
   });
 
+  it("pays nothing when the device refuses to store a name bought earlier", async () => {
+    serve({ info: ownName("alice") });
+    const { result, pay } = buy({ store: false });
+    expect(await result).toEqual({ kind: "refused", reason: "storage" });
+    expect(pay).not.toHaveBeenCalled();
+  });
+
   it("keeps the claim when the payment may have reached the mint, even when it threw", async () => {
     serve({});
     const unknown = buy({

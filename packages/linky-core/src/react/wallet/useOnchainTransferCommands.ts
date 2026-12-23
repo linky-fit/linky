@@ -293,7 +293,7 @@ export const useOnchainTransferCommands = (
             }),
           ).then((outcome) => {
             if (!outcome.ok)
-              fail("payNotCompleted", transfer.id, outcome.error);
+              fail("onchainSendPaidNotSaved", transfer.id, outcome.error);
           });
         },
       });
