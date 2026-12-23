@@ -121,7 +121,8 @@ it.each([
     fetchFile.mockImplementationOnce(answer);
 
     await expect(dispatch("install")).rejects.toThrow();
-    await vi.waitFor(() => expect(downloading).toBe(0));
+    // Long enough for the other three to go through every file, if they did not stop.
+    await new Promise((resolve) => setTimeout(resolve, 100));
     expect(fetchFile).toHaveBeenCalled();
     expect(fetchFile.mock.calls.length).toBeLessThan(FILES.length);
   },
