@@ -13,7 +13,6 @@ import type {
   OperationId,
   ProofId,
 } from "../domain/primitives";
-import type { P2pkPubkey } from "../domain/p2pk";
 import type { InspectorService } from "../inspector/Inspector";
 import {
   boundKeysetId,
@@ -193,7 +192,7 @@ export interface SwapRequest {
   /** Make the send outputs also cover their own input fee at the mint. */
   readonly includeFees?: boolean;
   /**
-   * Send outputs the caller derived itself (an envelope) instead of counter
+   * Send outputs the caller derived itself (an envelope, a locked send) instead of counter
    * ones. A collision on them, once the mint has signed them, is not the
    * counter's, so the swap stops instead of moving the counter.
    */
@@ -201,19 +200,11 @@ export interface SwapRequest {
     readonly outputs: ReadonlyArray<OutputDataLike>;
     readonly alreadySigned: Effect.Effect<boolean>;
   };
-  /**
-   * Locks the send outputs to this key (NUT-11). Their secrets are random,
-   * so they consume no counter slots and no restore finds them.
-   */
-  readonly lockSendTo?: P2pkPubkey;
 }
 
 const sendOutputType = (request: SwapRequest, counter: number): OutputType => {
   if (request.fixedSend !== undefined) {
     return { type: "custom", data: [...request.fixedSend.outputs] };
-  }
-  if (request.lockSendTo !== undefined) {
-    return { type: "p2pk", options: { pubkey: request.lockSendTo } };
   }
   return { type: "deterministic", counter };
 };

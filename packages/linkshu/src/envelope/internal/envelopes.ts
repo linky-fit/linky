@@ -12,9 +12,9 @@ import {
   setProofState,
   storedSecrets,
 } from "../../internal/proofs";
+import { restoreOutputs } from "../../internal/restoreOutputs";
 import { nowSeconds } from "../../internal/time";
 import { sat } from "../../internal/units";
-import { classifyMintError } from "../../mint/internal/WalletInstances";
 import type { LoadedWallet } from "../../mint/internal/WalletInstances";
 import type { KeyValueStoreService } from "../../ports/KeyValueStore";
 import { NewOperation } from "../../ports/OperationStore";
@@ -30,7 +30,7 @@ import type {
 } from "../../ports/ProofStore";
 import { decodeTokenText } from "../../token/codec";
 import type { Proof } from "../../token/domain";
-import { encodeProofs, toDomainProofs } from "../../token/internal/cashuProofs";
+import { encodeProofs } from "../../token/internal/cashuProofs";
 import { envelopeProbeOutputs } from "./derivation";
 
 // The envelope bookkeeping the `Envelope` and `Melt` services share. An
@@ -214,39 +214,11 @@ export const probeEnvelope = (
   seed: Uint8Array,
   ref: EnvelopeRefLike,
 ): Effect.Effect<ReadonlyArray<Proof>, MintUnreachable | MintRejected> =>
-  Effect.gen(function* () {
-    const outputs = envelopeProbeOutputs(seed, ref.key, wallet.keysetId);
-    const restored = yield* Effect.tryPromise({
-      try: () =>
-        wallet.mint.restore({
-          outputs: outputs.map((output) => output.blindedMessage),
-        }),
-      catch: (error) => classifyMintError(ref.mint, error),
-    });
-    const signatureOf = new Map(
-      restored.outputs.map((output, index) => [
-        output.B_,
-        restored.signatures[index],
-      ]),
-    );
-    const signed = yield* Effect.tryPromise({
-      try: async () => {
-        const proofs = [];
-        for (const output of outputs) {
-          const signature = signatureOf.get(output.blindedMessage.B_);
-          if (signature === undefined) continue;
-          const keyset = await wallet.keyChain.ensureKeysetKeys(signature.id);
-          proofs.push(output.toProof(signature, keyset));
-        }
-        return proofs;
-      },
-      catch: (error) => classifyMintError(ref.mint, error),
-    });
-    const proofs = toDomainProofs(signed);
-    return proofs === null
-      ? yield* malformed(ref.mint, "mint returned malformed envelope proofs")
-      : proofs;
-  });
+  restoreOutputs(
+    wallet,
+    ref.mint,
+    envelopeProbeOutputs(seed, ref.key, wallet.keysetId),
+  );
 
 const bySlot = Order.mapInput(Order.Number, (proof: Proof) => proof.amount);
 

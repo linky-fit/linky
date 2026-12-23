@@ -47,16 +47,18 @@ import {
 } from "./internal/scan";
 import { LOST_SWAP_KEY_PREFIX } from "../internal/lostSwap";
 import { sat } from "../internal/units";
+import { LOCKED_SEND_KEY_PREFIX } from "../send/internal/lockedSend";
 import { reclaimProofs } from "../token/internal/reclaim";
 
 const isKeysetId = Schema.is(KeysetId);
 
-/** Every key describing a position only the current seed can reproduce. */
+/** Every key describing a position or payment of the current seed's wallet. */
 const SEED_BOUND_KEY_PREFIXES = [
   DETERMINISTIC_COUNTER_KEY_PREFIX,
   COUNTER_LOCK_KEY_PREFIX,
   RESTORE_CURSOR_KEY_PREFIX,
   LOST_SWAP_KEY_PREFIX,
+  LOCKED_SEND_KEY_PREFIX,
 ];
 
 const finitePosition = (value: number | undefined): number | null =>

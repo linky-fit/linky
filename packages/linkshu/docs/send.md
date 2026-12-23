@@ -59,7 +59,7 @@ const lockedFor = (mint: MintUrl, amount: Amount, ownerNpub: string) =>
   });
 ```
 
-The mint must list NUT-11 in its info (`Mints.info(mint).supportsP2pk`); otherwise the send fails with `LockingUnsupported` before anything changes. The locked outputs carry random secrets, so they use no counter slots and `Restore` cannot find them: a swap whose response is lost loses the sent amount, as any non-deterministic output would. The send is still a `send` transfer with its proofs `handedOut`, so `Validation.checkIssued` closes it once the key holder claims it; `Tokens.returnToWallet` cannot take it back without the key and fails with `TokenLocked`.
+The mint must list NUT-11 in its info (`Mints.info(mint).supportsP2pk`); otherwise the send fails with `LockingUnsupported` before anything changes. The locked outputs carry random secrets, so they use no counter slots and `Restore` cannot find them; this device stores them in the `KeyValueStore` before the swap leaves and removes them once the token is booked. When the answer is lost the send fails with `MintUnreachable` and the sent amount is gone from the balance, or will be: send again from this device with the same `mint`, `lockTo`, amount, and `includeRecipientFee`, and do not pay the recipient another way. If the mint ran the swap, `send` hands over that token with `feePaid` and `changeAmount` 0, and `cost` prices it at its face amount; if not, it swaps for the same outputs, which the mint signs only once, so a first request that arrives late cannot pay twice. The send is still a `send` transfer with its proofs `handedOut`, so `Validation.checkIssued` closes it once the key holder claims it; `Tokens.returnToWallet` cannot take it back without the key and fails with `TokenLocked`.
 
 ### Fees
 
