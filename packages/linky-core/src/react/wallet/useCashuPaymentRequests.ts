@@ -53,7 +53,7 @@ interface UseCashuPaymentRequestsParams {
   chatMessages: readonly LocalNostrMessage[];
   contacts: readonly ContactRowLike[];
   currentNpub: string | null;
-  dismissPaymentSending: () => void;
+  dismissPaymentSending: (sendingId: number) => void;
   formatDisplayedAmountParts: (amountSat: number) => DisplayAmountParts;
   latestMessages: () => readonly LocalNostrMessage[];
   nostrMessagesLocal: readonly LocalNostrMessage[];
@@ -69,7 +69,7 @@ interface UseCashuPaymentRequestsParams {
   selectedContact: ContactRowLike | null;
   setStatus: React.Dispatch<React.SetStateAction<string | null>>;
   showPaidOverlay: (title?: string, details?: PaidOverlayDetails) => void;
-  showPaymentSending: (details: PaidOverlayDetails) => void;
+  showPaymentSending: (details: PaidOverlayDetails) => number;
   t: Translate;
   walletOpRunning: boolean;
 }
@@ -316,7 +316,7 @@ export const useCashuPaymentRequests = ({
       const overlayContact = paidOverlayContact(recipient);
 
       // On screen before the wallet is even asked, so the user sees the payment start at once.
-      showPaymentSending({
+      const sendingId = showPaymentSending({
         direction: "out",
         amountSat: reviewedQuote.amount,
         contact: overlayContact,
@@ -328,7 +328,7 @@ export const useCashuPaymentRequests = ({
         replyContext: requestMessage ? replyContextOf(requestMessage) : null,
         ...(isPaymentAuthorized ? { isPaymentAuthorized } : {}),
       });
-      dismissPaymentSending();
+      dismissPaymentSending(sendingId);
 
       switch (outcome._tag) {
         case "Paid": {

@@ -30,7 +30,7 @@ export interface UseContactPaymentsParams {
   cashuBalance: number;
   contactPayMethod: "cashu" | "lightning" | null;
   contacts: readonly ContactRowLike[];
-  dismissPaymentSending: () => void;
+  dismissPaymentSending: (sendingId: number) => void;
   formatDisplayedAmountParts: (amountSat: number) => DisplayAmountParts;
   getBankPaymentOfferForSettlement: (
     message: LocalNostrMessage,
@@ -60,7 +60,7 @@ export interface UseContactPaymentsParams {
   }) => void;
   setStatus: React.Dispatch<React.SetStateAction<string | null>>;
   showPaidOverlay: (title?: string, details?: PaidOverlayDetails) => void;
-  showPaymentSending: (details: PaidOverlayDetails) => void;
+  showPaymentSending: (details: PaidOverlayDetails) => number;
   t: Translate;
 }
 
@@ -110,13 +110,13 @@ export const useContactPayments = ({
         t("appTitle");
       const overlayContact = paidOverlayContact(contact);
       // On screen before the wallet is even asked, so the user sees the payment start at once.
-      showPaymentSending({
+      const sendingId = showPaymentSending({
         direction: "out",
         amountSat,
         contact: overlayContact,
       });
       const outcome = await commands.payContact(args);
-      dismissPaymentSending();
+      dismissPaymentSending(sendingId);
       switch (outcome._tag) {
         case "Sent":
           for (const error of outcome.publishErrors)

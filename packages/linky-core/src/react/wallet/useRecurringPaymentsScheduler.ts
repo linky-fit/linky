@@ -83,7 +83,7 @@ interface UseRecurringPaymentsSchedulerParams {
   cashuRouteAvailable: (npub: string, mint: string) => Promise<boolean>;
   contacts: readonly ContactRowLike[];
   /** Closes the sending banner of a run that ended without a confirmation. */
-  dismissPaymentSending: () => void;
+  dismissPaymentSending: (sendingId: number) => void;
   /** Null until the linkshu runtime is composed; the scheduler waits for it. */
   envelopes: CashuEnvelopes | null;
   fetchLnurlInvoice: ReturnType<typeof makeLnurlInvoiceFetcher>;
@@ -106,7 +106,7 @@ interface UseRecurringPaymentsSchedulerParams {
   sendTokenMessage: SendTokenMessage;
   showPaidOverlay: (title: string, details: PaidOverlayDetails) => void;
   /** Shows a run going out while it is delivered. */
-  showPaymentSending: (details: PaidOverlayDetails) => void;
+  showPaymentSending: (details: PaidOverlayDetails) => number;
   /** Runs `wake` whenever a pass should run besides its interval, e.g. back online or in the foreground; returns its unsubscribe. */
   subscribeWakeups: (wake: () => void) => () => void;
   t: Translate;
@@ -852,7 +852,7 @@ export const useRecurringPaymentsScheduler = ({
             break;
           case "run": {
             // The banner shows the run going out; a paid run replaces it with the confirmation.
-            latest.current.showPaymentSending({
+            const sendingId = latest.current.showPaymentSending({
               direction: "out",
               amountSat: action.amountSat,
               contact: paidOverlayContact(findContact(action.order.contactId)),
@@ -860,7 +860,7 @@ export const useRecurringPaymentsScheduler = ({
             try {
               await executeRun(action);
             } finally {
-              latest.current.dismissPaymentSending();
+              latest.current.dismissPaymentSending(sendingId);
             }
             break;
           }

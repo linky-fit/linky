@@ -12,10 +12,10 @@ export interface PaidOverlay {
 }
 
 export interface PaidOverlayCommands {
-  /** Opens the overlay in the `sending` phase as soon as a payment starts. */
-  readonly showPaymentSending: (details: PaidOverlayDetails) => void;
-  /** Closes a `sending` overlay when the payment ends without a confirmation. */
-  readonly dismissPaymentSending: () => void;
+  /** Opens the overlay in the `sending` phase as soon as a payment starts; returns its id. */
+  readonly showPaymentSending: (details: PaidOverlayDetails) => number;
+  /** Closes the `sending` overlay `sendingId` when its payment ends without a confirmation; another payment's stays. */
+  readonly dismissPaymentSending: (sendingId: number) => void;
   /** Turns the overlay into the `done` confirmation, which closes itself. */
   readonly showPaid: (
     title: string,
@@ -51,10 +51,13 @@ const makePaidOverlayCommands = (
         phase: "sending",
         title: null,
       });
+      return nextId;
     },
-    dismissPaymentSending: () =>
+    dismissPaymentSending: (sendingId) =>
       registry.update(paidOverlayAtom, (current) =>
-        current?.phase === "sending" ? null : current,
+        current?.phase === "sending" && current.id === sendingId
+          ? null
+          : current,
       ),
     dismissPaid: () => {
       if (registry.get(paidOverlayAtom)?.phase !== "done") return;

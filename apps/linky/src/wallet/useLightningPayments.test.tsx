@@ -30,7 +30,7 @@ afterEach(() => vi.useRealTimers());
 
 const setup = async () => {
   const setStatus = vi.fn();
-  const showPaymentSending = vi.fn();
+  const showPaymentSending = vi.fn(() => 1);
   const hookRef: { current: ReturnType<typeof useLightningPayments> | null } = {
     current: null,
   };

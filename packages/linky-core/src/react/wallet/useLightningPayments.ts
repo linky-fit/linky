@@ -49,7 +49,7 @@ const INVOICE_PAYMENT = {
 } as const satisfies Record<PayInvoiceOutcome["_tag"], LightningInvoicePayment>;
 
 export interface UseLightningPaymentsParams {
-  dismissPaymentSending: () => void;
+  dismissPaymentSending: (sendingId: number) => void;
   formatDisplayedAmountParts: (amountSat: number) => DisplayAmountParts;
   /** Opens the wallet once a payment from a pay screen went through. */
   leaveToWallet: () => void;
@@ -58,7 +58,7 @@ export interface UseLightningPaymentsParams {
   routeKind: string;
   setStatus: React.Dispatch<React.SetStateAction<string | null>>;
   showPaidOverlay: (title?: string, details?: PaidOverlayDetails) => void;
-  showPaymentSending: (details: PaidOverlayDetails) => void;
+  showPaymentSending: (details: PaidOverlayDetails) => number;
   t: Translate;
 }
 
@@ -124,10 +124,12 @@ export const useLightningPayments = ({
     setInvoiceQuote({ invoice, sourceMint, outcome: "pending" });
     void commands
       .quoteLightningInvoice(invoice, undefined, sourceMint)
-      .catch((error: unknown): QuoteLightningInvoiceOutcome => ({
-        _tag: "Failed",
-        detail: getUnknownErrorMessage(error, "quote failed"),
-      }))
+      .catch(
+        (error: unknown): QuoteLightningInvoiceOutcome => ({
+          _tag: "Failed",
+          detail: getUnknownErrorMessage(error, "quote failed"),
+        }),
+      )
       .then((outcome) => {
         if (current) setInvoiceQuote({ invoice, sourceMint, outcome });
       });
@@ -157,12 +159,12 @@ export const useLightningPayments = ({
       }
       if (refuseWhileBusy()) return "Busy";
       // On screen before the wallet is even asked, so the user sees the payment start at once.
-      showPaymentSending({
+      const sendingId = showPaymentSending({
         direction: "out",
         amountSat: preview?.amountSat ?? options?.amountSat ?? null,
       });
       const outcome = await commands.payLightningInvoice(invoice, options);
-      dismissPaymentSending();
+      dismissPaymentSending(sendingId);
       switch (outcome._tag) {
         case "Paid": {
           const amount = outcome.receipt.paidAmount;
@@ -236,7 +238,7 @@ export const useLightningPayments = ({
       }
       if (refuseWhileBusy()) return;
       const contact = knownLnAddressPayContact;
-      showPaymentSending({
+      const sendingId = showPaymentSending({
         direction: "out",
         amountSat,
         contact: paidOverlayContact(contact),
@@ -248,7 +250,7 @@ export const useLightningPayments = ({
         comment: comment ?? null,
         preview: preview ?? null,
       });
-      dismissPaymentSending();
+      dismissPaymentSending(sendingId);
       switch (outcome._tag) {
         case "Paid": {
           const { receipt, lightningAddress, successAction } = outcome;

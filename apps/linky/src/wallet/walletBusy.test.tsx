@@ -170,7 +170,7 @@ const setup = async () => {
     if (typeof next === "string") statuses.push(next);
   };
   registry.subscribe(statusAtom, setStatus);
-  const showPaymentSending = vi.fn();
+  const showPaymentSending = vi.fn(() => 7);
   const dismissPaymentSending = vi.fn();
   const shared = {
     dismissPaymentSending,
@@ -418,7 +418,7 @@ it("tells the user when another operation started first", async () => {
   const { dismissPaymentSending, latest, statuses } = await setup();
   payments.payLightningInvoice.mockResolvedValue({ _tag: "Busy" });
   await act(() => latest().lightning.payLightningInvoiceWithCashu(invoice));
-  expect(dismissPaymentSending).toHaveBeenCalledOnce();
+  expect(dismissPaymentSending).toHaveBeenCalledExactlyOnceWith(7);
   expect(statuses).toEqual(["walletBusy"]);
 });
 
