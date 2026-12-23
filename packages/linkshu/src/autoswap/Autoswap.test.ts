@@ -413,8 +413,8 @@ describe("Autoswap.resumePendingClaims", () => {
         states: ["ISSUED"],
         restore: () =>
           Promise.resolve({
-            proofs: mintedProofs,
-            lastCounterWithSignature: 2,
+            proofs: [...mintedProofs, proof(4, "tgt-c")],
+            lastCounterWithSignature: 3,
           }),
       },
       makeMelt([paidReceipt]),
@@ -423,11 +423,11 @@ describe("Autoswap.resumePendingClaims", () => {
 
     assert(Exit.isSuccess(exit));
     expect(exit.value).toHaveLength(1);
-    expect(exit.value[0]).toMatchObject({ status: "claimed", amount: 96 });
+    expect(exit.value[0]).toMatchObject({ status: "claimed", amount: 100 });
     expect(second.mintCounters).toEqual([]);
     expect(second.restoreCalls).toEqual([{ start: 1, count: 64 }]);
 
-    expect(await targetProofs(storage)).toHaveLength(2);
+    expect(await targetProofs(storage)).toHaveLength(3);
     expect(await onlyClaim(storage)).toMatchObject({
       id: exit.value[0]?.operationId,
       status: "done",
@@ -438,7 +438,7 @@ describe("Autoswap.resumePendingClaims", () => {
     const again = await third.run(resume);
     assert(Exit.isSuccess(again));
     expect(again.value).toEqual([]);
-    expect(await targetProofs(storage)).toHaveLength(2);
+    expect(await targetProofs(storage)).toHaveLength(3);
   });
 
   it("keeps a claim past its deadline while the mint is unreachable", async () => {
@@ -506,6 +506,50 @@ describe("Autoswap.resumePendingClaims", () => {
     assert(Exit.isSuccess(exit));
     expect(exit.value[0]).toMatchObject({ status: "dropped", amount: null });
     expect((await onlyClaim(aged)).status).toBe("failed");
+  });
+
+  it("keeps a claim another device already minted past its deadline", async () => {
+    const storage = freshStorage();
+    await writePendingClaim(storage, null, 1);
+    const harness = makeHarness(
+      storage,
+      { states: ["ISSUED"] },
+      makeMelt([paidReceipt]),
+    );
+
+    const exit = await harness.run(resume);
+
+    assert(Exit.isSuccess(exit));
+    expect(exit.value).toMatchObject([{ status: "not-claimable-yet" }]);
+    expect(harness.mintCounters).toEqual([]);
+    expect(await pendingClaims(storage)).toHaveLength(1);
+  });
+
+  it("keeps an issued claim past its deadline when the mint rejects the restore", async () => {
+    const storage = freshStorage();
+    await writePendingClaim(storage, 1, 1);
+    const melt = makeMelt([paidReceipt]);
+    const rejected = await makeHarness(
+      storage,
+      {
+        states: ["ISSUED"],
+        restore: () => Promise.reject(new MintOperationError(0, "try later")),
+      },
+      melt,
+    ).run(resume);
+    assert(Exit.isSuccess(rejected));
+    expect(rejected.value).toMatchObject([{ status: "not-claimable-yet" }]);
+
+    const claimed = await makeHarness(
+      storage,
+      {
+        states: ["ISSUED"],
+        restore: () => Promise.resolve({ proofs: mintedProofs }),
+      },
+      melt,
+    ).run(resume);
+    assert(Exit.isSuccess(claimed));
+    expect(claimed.value).toMatchObject([{ status: "claimed", amount: 96 }]);
   });
 
   it("carries a legacy key-value record over into an autoswap operation", async () => {

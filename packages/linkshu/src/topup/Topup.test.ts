@@ -10,7 +10,7 @@ import {
   MintOperationError,
   RateLimitError,
 } from "@cashu/cashu-ts";
-import { Effect, Exit, Layer, Scope } from "effect";
+import { Effect, Exit, Fiber, Layer, Scope } from "effect";
 import { TestClock } from "effect/testing";
 import {
   Amount,
@@ -324,7 +324,7 @@ describe("Topup", () => {
     expect((await onlyTopup(storage)).status).toBe("done");
   });
 
-  it("closes an operation whose issued quote holds none of its outputs", async () => {
+  it("keeps an operation whose issued quote holds none of its outputs open for the device that minted it", async () => {
     const storage = freshStorage();
     await writePendingTopup(storage, { counter: 1 });
     const resuming = makeWallet({
@@ -334,14 +334,17 @@ describe("Topup", () => {
     });
 
     const resumed = await makeHarness(resuming.wallet, storage).run(
-      Effect.result(resumeAndAwait),
+      runOnTestClock(Effect.result(resumeAndAwait), "5 seconds").pipe(
+        Effect.provide(TestClock.layer()),
+      ),
     );
 
     assert(Exit.isSuccess(resumed));
     assert(resumed.value._tag === "Failure");
     expect(resumed.value.failure._tag).toBe("QuoteAlreadyIssued");
     expect(resuming.mintCounters).toEqual([]);
-    expect((await onlyTopup(storage)).status).toBe("failed");
+    expect(resuming.restoreCalls).toHaveLength(7);
+    expect((await onlyTopup(storage)).status).toBe("pending");
   });
 
   it("keeps the operation when the mint has not confirmed its restored outputs spent", async () => {
@@ -415,6 +418,48 @@ describe("Topup", () => {
     expect(exit.value.failure._tag).toBe("QuoteExpired");
     expect(await storedProofs(storage)).toEqual([]);
     expect((await onlyTopup(storage)).status).toBe("failed");
+  });
+
+  it("mints a quote paid while an unpaid answer was late past the deadline", async () => {
+    const storage = freshStorage();
+    let checks = 0;
+    const { wallet, mintCounters } = makeWallet({
+      created: quoteResponse("UNPAID", 1010),
+      states: [],
+      check: () => {
+        checks += 1;
+        return Promise.resolve(
+          quoteResponse(checks === 1 ? "UNPAID" : "PAID", 1010),
+        );
+      },
+    });
+    const slowCheck = async (id: string) => {
+      const answer = await wallet.checkMintQuoteBolt11(id);
+      if (checks === 1) await lateAnswer;
+      return answer;
+    };
+    let answerNow = () => {};
+    const lateAnswer = new Promise<void>((resolve) => {
+      answerNow = resolve;
+    });
+
+    const exit = await makeHarness(
+      { ...wallet, checkMintQuoteBolt11: slowCheck },
+      storage,
+    ).run(
+      Effect.gen(function* () {
+        yield* TestClock.adjust("1000 seconds");
+        const fiber = yield* Effect.forkChild(startAndAwait);
+        yield* settlePromises;
+        yield* TestClock.adjust("20 seconds");
+        answerNow();
+        return yield* runOnTestClock(Fiber.join(fiber), "5 seconds");
+      }).pipe(Effect.provide(TestClock.layer())),
+    );
+
+    assert(Exit.isSuccess(exit));
+    expect(mintCounters).toEqual([1]);
+    expect((await onlyTopup(storage)).status).toBe("done");
   });
 
   it("keeps the operation when the mint is unreachable across the deadline", async () => {

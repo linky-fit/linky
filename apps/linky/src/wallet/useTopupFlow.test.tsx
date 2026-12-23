@@ -4,9 +4,12 @@ import {
   MintRejected,
   MintUnreachable,
   MintUrl,
+  CurrencyUnit,
   QuoteAlreadyIssued,
   QuoteId,
   OperationId,
+  StoredOperation,
+  UnixSeconds,
   TokenText,
   TopupQuote,
   TopupReceipt,
@@ -115,6 +118,31 @@ interface SetupOptions {
   topupRecipientNprofile?: string | null;
 }
 
+const pendingTopup = (
+  quoteId: string,
+  counter: number | null = null,
+): StoredOperation =>
+  new StoredOperation({
+    id: OperationId.make(`op-${quoteId}`),
+    kind: "topup",
+    status: "pending",
+    mint: MintUrl.make(MINT_URL),
+    unit: CurrencyUnit.make("sat"),
+    keysetId: null,
+    amount: Amount.make(21),
+    feeReserve: null,
+    inputsTotal: null,
+    quoteId: QuoteId.make(quoteId),
+    invoice: Bolt11Invoice.make(INVOICE),
+    sourceMint: null,
+    counter,
+    locked: false,
+    expiresAt: null,
+    createdAt: UnixSeconds.make(1),
+    tokenText: null,
+    error: null,
+  });
+
 const setup = async ({
   adoptingQuotes,
   resumePendingCashuTopups,
@@ -126,12 +154,18 @@ const setup = async ({
   const receivePaymentRef: {
     current: (requestId: PaymentRequestId, sat: number) => void;
   } = { current: () => {} };
+  const syncOperationsRef: {
+    current: (operations: ReadonlyArray<StoredOperation>) => void;
+  } = { current: () => {} };
   const logPaymentEvent = vi.fn();
   const showPaidOverlay = vi.fn();
 
   const Harness = ({ ready }: { ready: boolean }) => {
     const [receivedSatByRequestId, setReceivedSatByRequestId] =
       React.useState<ReceivedSatByRequestId>(new Map());
+    const [operations, setOperations] = React.useState<
+      ReadonlyArray<StoredOperation>
+    >([]);
     const flow = useTopupFlow({
       defaultMintUrl: MINT_URL,
       formatDisplayedAmountParts: (amountSat) => ({
@@ -140,6 +174,7 @@ const setup = async ({
         unitLabel: "sat",
       }),
       logPaymentEvent,
+      operations,
       receivedSatByRequestId,
       requestMintUrls: [OTHER_MINT_URL, MINT_URL],
       resumePendingCashuTopups:
@@ -153,6 +188,7 @@ const setup = async ({
     const invoice = useTopupInvoice();
     React.useEffect(() => {
       flowRef.current = { ...flow, ...invoice };
+      syncOperationsRef.current = setOperations;
       receivePaymentRef.current = (requestId, sat) =>
         setReceivedSatByRequestId(
           (received) =>
@@ -200,6 +236,8 @@ const setup = async ({
     /** As WalletSync hands the resume command out: only online and in the foreground. */
     setReady: (ready: boolean) => rerender(tree(ready)),
     showPaidOverlay,
+    syncOperations: (operations: ReadonlyArray<StoredOperation>) =>
+      act(async () => syncOperationsRef.current(operations)),
     unmount,
   };
 };
@@ -350,6 +388,87 @@ describe("useTopupFlow", () => {
     expect(harness.showPaidOverlay).not.toHaveBeenCalled();
     await harness.unmount();
     localStorage.clear();
+  });
+
+  describe("when a pending topup syncs in from another device", () => {
+    const advance = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+
+    const openDevice = async (
+      resumePendingCashuTopups: ResumePendingCashuTopups,
+    ) => {
+      vi.useFakeTimers();
+      return setup({ resumePendingCashuTopups, routeKind: "wallet" });
+    };
+
+    it("resumes it once and celebrates its payment", async () => {
+      const quote = topupQuote("quote-synced");
+      const synced = deferredHandle(quote);
+      const resume = vi
+        .fn<ResumePendingCashuTopups>(async () => [])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([synced.handle]);
+      const harness = await openDevice(resume);
+      expect(resume).toHaveBeenCalledTimes(1);
+
+      await harness.syncOperations([pendingTopup("quote-synced")]);
+      await advance(5_000);
+      expect(resume).toHaveBeenCalledTimes(2);
+
+      // Later writes to the same operation, and its end, ask for nothing.
+      await harness.syncOperations([pendingTopup("quote-synced")]);
+      await advance(60_000);
+      await synced.settle(Result.succeed(topupReceipt(quote)));
+      await harness.syncOperations([]);
+      await advance(60_000);
+      expect(resume).toHaveBeenCalledTimes(2);
+      expect(harness.showPaidOverlay).toHaveBeenCalledTimes(1);
+      await harness.unmount();
+    });
+
+    it("resumes it again when its output slot syncs in later", async () => {
+      const resume = vi.fn<ResumePendingCashuTopups>(async () => []);
+      const harness = await openDevice(resume);
+      await harness.syncOperations([pendingTopup("quote-synced")]);
+      await advance(5_000);
+      expect(resume).toHaveBeenCalledTimes(2);
+
+      await harness.syncOperations([pendingTopup("quote-synced", 101)]);
+      await advance(5_000);
+      expect(resume).toHaveBeenCalledTimes(3);
+      await harness.unmount();
+    });
+
+    it("resumes it on time while other topups keep coming and going", async () => {
+      const resume = vi.fn<ResumePendingCashuTopups>(async () => []);
+      const harness = await openDevice(resume);
+
+      await harness.syncOperations([pendingTopup("quote-synced")]);
+      await advance(3_000);
+      await harness.syncOperations([
+        pendingTopup("quote-synced"),
+        pendingTopup("quote-other"),
+      ]);
+      await advance(2_000);
+
+      expect(resume).toHaveBeenCalledTimes(2);
+      await harness.unmount();
+    });
+
+    it("leaves a topup its own device finishes at once alone", async () => {
+      const resume = vi.fn<ResumePendingCashuTopups>(async () => []);
+      const harness = await openDevice(resume);
+
+      await harness.syncOperations([pendingTopup("quote-adopted")]);
+      await advance(4_999);
+      await harness.syncOperations([]);
+      await advance(60_000);
+
+      expect(resume).toHaveBeenCalledTimes(1);
+      await harness.unmount();
+    });
   });
 
   describe("after a watcher ends without minting", () => {

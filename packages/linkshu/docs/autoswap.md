@@ -106,6 +106,7 @@ For every `pending` autoswap, ask the target mint once. The results can omit pen
 | --------------------------------------------- | ------------------------ | ---------------------------------------------- |
 | `PAID`/`ISSUED`, mint succeeds or reclaims    | `claimed` (`amount` set) | `done`                                         |
 | `UNPAID` before the 24 h deadline             | `not-claimable-yet`      | kept `pending`; the melt may still be settling |
+| `ISSUED`, proofs not recovered yet            | `not-claimable-yet`      | kept `pending`, also past the deadline         |
 | `UNPAID` or `MintRejected` after the deadline | `dropped`                | `failed`                                       |
 | unreachable / any other failure               | `not-claimable-yet`      | kept `pending`                                 |
 

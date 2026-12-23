@@ -243,6 +243,7 @@ export function WalletSync() {
     formatDisplayedAmountParts,
     leaveInvoice: navigation.leaveToWallet,
     logPaymentEvent,
+    operations: inventory.operations,
     receivedSatByRequestId,
     requestMintUrls,
     resumePendingCashuTopups: readyCommands?.resumePendingCashuTopups ?? null,

@@ -49,6 +49,15 @@ export const isRecoverableOutputCollision = (error: unknown): boolean =>
   isOutputsPendingError(error) ||
   isDuplicateOutputsError(error);
 
+/**
+ * The mint is issuing the quote to another request right now: NUT-04 code
+ * 20005, or nutshell's uncoded "Mint quote already pending."
+ */
+export const isQuotePendingError = (error: unknown): boolean =>
+  mintErrorCode(error) === 20005 ||
+  lowercaseMessage(error).includes("quote already pending") ||
+  lowercaseMessage(error).includes("quote is pending");
+
 /** cashu-ts's own throw when the offered proofs cannot cover amount + fees. */
 export const isInsufficientBalanceError = (error: unknown): boolean =>
   lowercaseMessage(error).includes("not enough funds");

@@ -162,6 +162,21 @@ test("restored Cashu funds sync to an open second device and survive an owner ro
       }
     });
 
+    await test.step("the open second device claims a topup its own device cannot finish", async () => {
+      const isMintCall = (url: URL) => url.pathname === "/v1/mint/bolt11";
+      await source.page.route(isMintCall, (route) =>
+        route.fulfill({ status: 503, body: "" }),
+      );
+      await topUp(source.page, 8);
+      expectedBalance += 8;
+      for (const device of devices) {
+        await expect
+          .poll(() => readBalanceSat(device.page))
+          .toBe(expectedBalance);
+      }
+      await source.page.unroute(isMintCall);
+    });
+
     await test.step("both devices retain their combined balance after reloading", async () => {
       for (const device of devices) {
         await device.page.reload();
