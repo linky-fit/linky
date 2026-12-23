@@ -122,10 +122,12 @@ export const useLightningPayments = ({
     setInvoiceQuote({ invoice, sourceMint, outcome: "pending" });
     void commands
       .quoteLightningInvoice(invoice, undefined, sourceMint)
-      .catch((error: unknown): QuoteLightningInvoiceOutcome => ({
-        _tag: "Failed",
-        error: walletError(error, "payPricingFailed"),
-      }))
+      .catch(
+        (error: unknown): QuoteLightningInvoiceOutcome => ({
+          _tag: "Failed",
+          error: walletError(error, "payPricingFailed"),
+        }),
+      )
       .then((outcome) => {
         if (current) setInvoiceQuote({ invoice, sourceMint, outcome });
       });
