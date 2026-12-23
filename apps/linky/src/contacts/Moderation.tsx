@@ -1,3 +1,4 @@
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { encodeNpub, parsePubkey, type Pubkey } from "@linky-fit/linkstr";
 import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import { type ReportTarget } from "@linky-fit/linky-core/lib/contactReports";
@@ -269,7 +270,18 @@ function ModerationDialog({ target }: { target: ReportTarget }) {
     setBusy(false);
     if (!result) return;
     if (!result.ok) {
-      status(t("errorPrefix") + " " + result.error);
+      reportAppLog({
+        tag: "moderation.failed",
+        summary: `${action} · ${listing ? "listing" : "person"} failed`,
+        payload: { action, error: result.error },
+      });
+      status(
+        t(
+          action === "block" && !listing
+            ? "contactBlockFailed"
+            : "reportUpdateFailed",
+        ),
+      );
       return;
     }
     open(null);

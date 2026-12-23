@@ -207,6 +207,8 @@ export const en = {
   dedupeContactsNone: "No duplicates found.",
   dedupeContactsResult:
     "Merged {groups} groups, removed {removed} contacts, moved {moved} messages.",
+  dedupeContactsGroupsTooLong:
+    "Some duplicates were not merged because their groups are too long to save together. Remove some of their groups and try again.",
   dedupeContactsFailed: "Deduplication failed.",
   exportDone: "Export complete.",
   exportFailed: "Export failed.",
@@ -753,6 +755,7 @@ export const en = {
   reportListing: "Report listing",
   withdrawReport: "Withdraw report",
   reportSaved: "Report saved",
+  reportUpdateFailed: "Your report could not be updated. Try again.",
   reportWithdrawn: "Report withdrawn",
   chatReportedBy: "Reported by {name}",
   showReporters: "Show who reported this person",
@@ -1092,6 +1095,14 @@ export const en = {
   nip05NotFound: "NIP-05 name {identifier} was not found.",
   nip05ResolveFailed: "NIP-05 name {identifier} could not be checked.",
   verifiedNip05: "Verified NIP-05 name",
+  contactFieldTooLong:
+    "{field} is too long. Shorten it to {max} characters or fewer.",
+  contactGroupsTooLong:
+    "This contact's groups are too long to save together. Remove a group or shorten its name.",
+  contactSaveFailed: "The contact could not be saved. Try again.",
+  contactDeleteFailed: "The contact could not be deleted. Try again.",
+  contactBlockFailed: "The contact could not be blocked. Try again.",
+  contactRestoreFailed: "The contact could not be restored. Try again.",
   contactDeleted: "Contact deleted.",
   contactRestored: "Contact restored.",
 

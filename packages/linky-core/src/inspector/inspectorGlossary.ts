@@ -119,6 +119,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "A message carrying a shared listing was enqueued. Message, rumor and contact links tie it to the send; the pubkey link is the listing's author. The payload says whether it had a note or a photo, never the photo's url or key.",
   "listings.storeFailed":
     "Contacts' listings documents newer than their stored copies could not be written to the synced `peerListings` table. They still show on this device; the next document or sync tries again. The payload lists the authors.",
+  "moderation.failed":
+    "The device did not store a block, a report, a withdrawal or the hiding of a reported listing; the user saw a message without the reason. The payload names the action and the raw error. It never names the person or listing.",
   "listings.publishHeld":
     "The user's listings document changed, but an older contacts or peer listings shard has not synced for 15 s, so it is not published yet: that shard could still remove a contact from a group or a listing to pass on. The user got a toast; the publish follows once the shards synced and the device is online.",
   "moderation.changed":
@@ -145,6 +147,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "A profile link has waited 15 s because the account's contacts have not all synced, so opening it could save a contact twice. The user got a toast; the link opens once they synced.",
   "links.inboundOpened":
     "A link from outside the app was handled once a signed-in, hydrated session was there: a web link's fragment or a nostr, cashu, nostrconnect or linky URL. The payload names its kind and where it came from; never the link, which can carry a token or a login secret.",
+  "contacts.writeFailed":
+    "The device did not store a contact change the user or Linky made; the user saw a message without the reason and a form kept its input. The payload names the action (save, delete or restore) and the raw error. The contact link identifies the row, which a failed first save never created.",
   "contacts.deleted":
     "User deleted a contact: the contact row (contacts scope) records the deletion time in archivedAtSec and the conversation's read cursor moves there; the row and its messages stay. The contact and conversation links identify both rows.",
   "unknownSenders.messageStored":
