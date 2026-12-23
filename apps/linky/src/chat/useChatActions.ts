@@ -98,6 +98,7 @@ export const useChatActions = (
     setChatSendIsBusy,
     setStatus,
     t,
+    takeBackMessage: chatWrites.takeBackMessage,
     triggerChatScrollToBottom: onSent,
     updateLocalNostrMessage: chatWrites.updateLocalNostrMessage,
     privateImages,
@@ -246,7 +247,7 @@ export const useChatActions = (
 
   const deleteMessage = useDeleteChatMessage({
     currentNsec,
-    markLocalNostrMessageDeleted: writes.markLocalNostrMessageDeleted,
+    markLocalNostrMessageDeleted: writes.showMessageDeleted,
     selectedContact: contact,
     setStatus,
     t,

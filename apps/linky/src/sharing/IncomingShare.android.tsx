@@ -128,6 +128,7 @@ function Preview({
     setChatSendIsBusy: setBusy,
     setStatus: useSetStatus(),
     t,
+    takeBackMessage: writes.takeBackMessage,
     triggerChatScrollToBottom: () => {},
     privateImages: {
       rejectionOf: getChatAttachmentRejection,

@@ -63,4 +63,45 @@ describe("the private file upload", () => {
     expect(uploaded && sha256Hex(uploaded)).toBe(image.encryptedSha256);
     expect(uploaded?.includes(251)).toBe(false);
   });
+
+  const pdf = picked(new Uint8Array(10), "plan.pdf", "application/pdf");
+  const uploadWith = (decodeError = "image-load-failed") =>
+    makePrivateFileUpload({
+      decodeImage: () => Promise.reject(new Error(decodeError)),
+      blossom: { url: "https://blossom.test", proxyUrl: () => null },
+    });
+
+  it("says a file it cannot open is unreadable, and uploads nothing", async () => {
+    const fetchMock = blossom(new Map());
+    const failure = await uploadWith()(
+      picked(new Uint8Array(10), "photo.heic", "image/heic"),
+      { privateKey: secretKey },
+    ).catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({
+      key: "chatAttachmentUnreadable",
+      message: "image-load-failed",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["offline", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["refused", async () => new Response(null, { status: 503 })],
+  ])("says the upload failed when the server is %s", async (_, answer) => {
+    vi.stubGlobal("fetch", vi.fn(answer));
+
+    await expect(
+      uploadWith()(pdf, { privateKey: secretKey }),
+    ).rejects.toMatchObject({ key: "chatAttachmentUploadFailed" });
+  });
+
+  it("keeps the reason a file is too large", async () => {
+    await expect(
+      uploadWith()(
+        { ...pdf, size: 3 * 1024 * 1024 },
+        { privateKey: secretKey },
+      ),
+    ).rejects.toMatchObject({ key: "chatPdfTooLarge" });
+  });
 });

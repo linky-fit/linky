@@ -18,6 +18,8 @@ import {
 import { Cause, Exit, Schema } from "effect";
 import React from "react";
 import { nowSeconds } from "../../utils/time";
+import { reportAppLog } from "../../inspector/appLog";
+import { LocalizedError } from "../../utils/localizedError";
 import { getUnknownErrorMessage } from "../../utils/unknown";
 import { makeLocalId } from "../../utils/validation";
 import type {
@@ -27,7 +29,8 @@ import type {
 } from "../../types/appTypes";
 import { latestReactionByReactor } from "../../lib/chatReactions";
 import { resolveNostrChatIdentity } from "../../lib/contactIdentity";
-import type { WriteOutcome } from "../../lib/storeWrite";
+import { reportChatFailure } from "../../lib/chatFailure";
+import { allWrites, type WriteOutcome } from "../../lib/storeWrite";
 import type { Translate } from "../../i18n/index";
 import { browserReportsOffline } from "../../utils/browserState";
 import type { ReactionsByAuthor } from "./useMessageWrites";
@@ -122,18 +125,36 @@ export const useSendReaction = <
             messageRumorId,
             myPubHex,
           );
-          if (latestOfMine(standing)?.emoji.trim() !== emoji) {
+          const replaces = latestOfMine(standing)?.emoji.trim() !== emoji;
+          if (replaces)
             await addReaction(latestOfMine([...standing, ...removed]));
+          try {
+            await removeReactions(standing);
+          } catch (error) {
+            if (!replaces) throw error;
+            // Both sides show the new one, and the next change removes what stayed behind it.
+            reportAppLog({
+              tag: "reactions.oldKept",
+              summary: "A replaced reaction could not be removed yet",
+              links: { rumor: messageRumorId },
+              payload: { reason: getUnknownErrorMessage(error, "unknown") },
+            });
           }
+        };
+        const removeReactions = async (
+          reactions: readonly LocalNostrReaction[],
+        ) => {
           // Before the rows go: only they name the reactions a failed retraction still has to retract.
-          await enqueueRetraction(standing);
-          await Promise.all(
-            standing.map((reaction) => removeNostrReaction(reaction.id)),
+          await enqueueRetraction(reactions);
+          const removed = await allWrites(
+            reactions.map((reaction) => removeNostrReaction(reaction.id)),
           );
+          if (!removed.ok)
+            throw new LocalizedError("chatReactionNotRemoved", removed.error);
         };
         const enqueue = async (job: EnqueueOutboxInput) => {
           const exit = await enqueueOutbox(job);
-          if (Exit.isFailure(exit)) throw new Error(Cause.pretty(exit.cause));
+          if (Exit.isFailure(exit)) throw Cause.squash(exit.cause);
         };
         const addReaction = async (previous: LocalNostrReaction | null) => {
           const clientId = ClientId.make(makeLocalId());
@@ -168,8 +189,10 @@ export const useSendReaction = <
           try {
             await enqueue({ op, ref: OutboxRef.make(`reaction:${id}`) });
           } catch (error) {
-            await removeNostrReaction(id);
-            throw error;
+            const takenBack = await removeNostrReaction(id);
+            throw takenBack.ok
+              ? error
+              : new LocalizedError("chatReactionLeftShown", error);
           }
         };
         const enqueueRetraction = async (
@@ -197,7 +220,11 @@ export const useSendReaction = <
         if (browserReportsOffline()) setStatus(t("chatQueued"));
       } catch (e) {
         setStatus(
-          `${t("errorPrefix")}: ${getUnknownErrorMessage(e, "unknown")}`,
+          t(
+            reportChatFailure("reaction", e, "chatReactionFailed", {
+              rumor: messageRumorId,
+            }),
+          ),
         );
       }
     },
