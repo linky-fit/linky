@@ -219,3 +219,13 @@ it.each([
     expect(contact?.npub).toBe(stored);
   },
 );
+
+it("adds no empty contact when only an unusable prefilled npub is left", async () => {
+  const form = await openForm(null, brokenNpub);
+
+  await form.type("ln-address", "");
+  await form.pressButton("Save");
+
+  expect(form.setStatus).toHaveBeenCalledExactlyOnceWith("fillAtLeastOne");
+  expect(form.insert).not.toHaveBeenCalled();
+});
