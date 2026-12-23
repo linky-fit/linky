@@ -84,7 +84,7 @@ export const useSendReaction = <
     useLinkstrCommands();
 
   // One change at a time, so each reads what the one before it stored.
-  const lastChange = React.useRef<Promise<unknown>>(Promise.resolve());
+  const lastChange = React.useRef<Promise<void>>(Promise.resolve());
 
   return React.useCallback(
     async (args: SendReactionArgs) => {
@@ -186,7 +186,10 @@ export const useSendReaction = <
         };
 
         const change = lastChange.current.then(storeChange);
-        lastChange.current = change.catch(() => {});
+        lastChange.current = change.then(
+          () => {},
+          () => {},
+        );
         const { added, replaced } = await change;
         void retract(replaced);
         if (!added) return;
