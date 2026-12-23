@@ -140,18 +140,20 @@ export const useMessageWrites = ({
     (messageId: string, reactorPubkey: string): Promise<ReactionsByAuthor> =>
       Effect.runPromise(
         Effect.gen(function* () {
-          const by = (rows: readonly ReactionRecord[]) =>
+          const byAuthor = (rows: readonly ReactionRecord[]) =>
+            rows.filter((row) => row.reactorPubkey === reactorPubkey);
+          const onMessage = (rows: readonly ReactionRecord[]) =>
             rows
-              .filter(
-                (row) =>
-                  row.messageId === messageId &&
-                  row.reactorPubkey === reactorPubkey,
-              )
+              .filter((row) => row.messageId === messageId)
               .flatMap((row) => toLocalNostrReaction(row) ?? []);
-          const removed = by(yield* conversations.removedReactions);
-          const removedWraps = new Set(removed.map((row) => row.wrapId));
-          const standing = by(yield* conversations.reactions.all).filter(
-            (row) => !removedWraps.has(row.wrapId),
+          const removedRows = byAuthor(yield* conversations.removedReactions);
+          // A removal stored before its reaction arrived names only the wrap, not the message.
+          const removedWraps = new Set(removedRows.map((row) => row.wrapId));
+          const removed = onMessage(removedRows);
+          const standing = onMessage(
+            byAuthor(yield* conversations.reactions.all).filter(
+              (row) => !removedWraps.has(row.wrapId),
+            ),
           );
           return { removed, standing };
         }),

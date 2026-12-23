@@ -14,9 +14,11 @@ import {
 } from "@linky-fit/linkstr-react";
 import {
   createId,
+  directConversationIdFor,
   makeContactsRepository,
   makeConversationsRepository,
   makeUnknownSendersRepository,
+  nostrReactionIdFor,
 } from "@linky-fit/linksync";
 import { useMessageWrites } from "@linky-fit/linky-core/react/messages/useMessageWrites";
 import { useSendReaction } from "@linky-fit/linky-core/react/messages/useSendReaction";
@@ -138,7 +140,7 @@ const setup = async () => {
     act(async () => {
       for (const emoji of emojis) void chat.react(emoji);
     });
-  return { pick, setStatus, stored, storedEmojis };
+  return { contact, conversations, pick, setStatus, stored, storedEmojis };
 };
 
 const enqueued = () =>
@@ -213,6 +215,36 @@ describe("useSendReaction", () => {
       NOW + 1,
       NOW + 2,
     ]);
+  });
+
+  it("adds an emoji again although a removed copy of it lingers in an older row", async () => {
+    const { contact, conversations, pick } = await setup();
+    const wrapId = RumorId.make("66".repeat(32));
+    await Effect.runPromise(
+      Effect.andThen(
+        conversations.reactions.insert({
+          id: createId<"Reaction">(),
+          conversationId: directConversationIdFor(contact.id),
+          messageId: MESSAGE,
+          reactorPubkey: ME,
+          emoji: "🔥",
+          createdAtSec: NOW + 5,
+          status: "sent",
+          wrapId,
+        }),
+        // Another device stored the removal before it had the reaction.
+        conversations.reactions.removeIfAbsent({
+          id: nostrReactionIdFor(wrapId, ME),
+          reactorPubkey: ME,
+          wrapId,
+        }),
+      ),
+    );
+
+    await pick("🔥");
+
+    await vi.waitFor(() => expect(enqueued()).toHaveLength(1));
+    expect(retractedIds()).toEqual([OLD_REACTION]);
   });
 
   it("says the change is queued when the retraction fails, and keeps the new emoji", async () => {
