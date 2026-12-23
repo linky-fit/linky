@@ -227,10 +227,16 @@ const backgroundWithNewShard = async (
   device: ReturnType<typeof deviceWithGroupListing>,
   table: string,
   row: Mutation["row"],
+  moment: "before the check" | "during the check" = "before the check",
 ) => {
-  const { subscribeTable } = device.store;
+  const { complete, subscribeTable } = device.store;
+  let duringCheck = () => {};
   const store: typeof device.store = {
     ...device.store,
+    complete: (scope) =>
+      scope === "peerListings"
+        ? Effect.tap(complete(scope), () => Effect.sync(() => duringCheck()))
+        : complete(scope),
     subscribeTable: (scope, name, listener) =>
       subscribeTable(scope, name, () => void setTimeout(listener, 1_000)),
   };
@@ -241,13 +247,18 @@ const backgroundWithNewShard = async (
     device.syncRetired();
   });
   await advance(1_100);
-  await act(async () => {
+  const showShard = () => {
+    duringCheck = () => {};
     const above = device.store.shardOwner("contacts", 4);
     device.db.finishSync(above.id);
     Effect.runSync(
       device.db.mutate([{ kind: "upsert", table, owner: above, row }]),
     );
     Effect.runSync(device.store.rotate("contacts"));
+  };
+  await act(async () => {
+    if (moment === "during the check") duringCheck = showShard;
+    else showShard();
     hideApp();
   });
   expect(publishListings).not.toHaveBeenCalled();
@@ -257,14 +268,19 @@ const backgroundWithNewShard = async (
   return publishListings.mock.calls[0]?.[0];
 };
 
-it("sends no queued listing to a contact whose removal just became visible", async () => {
-  const device = deviceWithGroupListing();
-  const draft = await backgroundWithNewShard(device, "contact", {
-    id: device.aliceId,
-    npub: encodeNpub(alice),
-  });
-  expect(draft?.audiences.map((a) => a.recipients)).toEqual([[bob]]);
-});
+it.each(["before the check", "during the check"] as const)(
+  "sends no queued listing to a contact whose removal became visible %s",
+  async (moment) => {
+    const device = deviceWithGroupListing();
+    const draft = await backgroundWithNewShard(
+      device,
+      "contact",
+      { id: device.aliceId, npub: encodeNpub(alice) },
+      moment,
+    );
+    expect(draft?.audiences.map((a) => a.recipients)).toEqual([[bob]]);
+  },
+);
 
 it("sends no queued listing whose narrower audience just became visible", async () => {
   const device = deviceWithGroupListing();

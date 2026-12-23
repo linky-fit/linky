@@ -266,8 +266,9 @@ const useDocumentProxyPaymentCurrencies = () => {
  * Publishes the user's listings document whenever its content or recipients
  * change, while `active`. It waits until the listings, settings and hides it
  * reads have answered and the contacts scope is complete, since a retired
- * shard can still bring a contact's removal from a group; `read`, `complete`
- * and `isCurrent` say the same of what the caller passes in. A change that waits
+ * shard can still bring a contact's removal from a group; `read` and
+ * `complete` say the same of what the caller passes in, and `contactsCurrent`
+ * and `peersCurrent` whether its rows are still the stored ones. A change that waits
  * long for a scope is told to the user.
  */
 export const useListingsPublisher = (
@@ -277,13 +278,15 @@ export const useListingsPublisher = (
     active,
     read,
     complete,
-    isCurrent,
+    contactsCurrent,
+    peersCurrent,
     subscribeAppHidden,
   }: {
     readonly active: boolean;
     readonly read: boolean;
     readonly complete: boolean;
-    readonly isCurrent: () => Promise<boolean>;
+    readonly contactsCurrent: () => Promise<boolean>;
+    readonly peersCurrent: () => Promise<boolean>;
     readonly subscribeAppHidden: (listener: () => void) => () => void;
   },
 ): void => {
@@ -375,10 +378,16 @@ export const useListingsPublisher = (
     complete: complete && recordsComplete && hiddenComplete,
     isCurrent: React.useCallback(
       async () =>
+        // Contacts last: a removal that arrives during the other read still counts.
+        (await peersCurrent()) &&
         (
-          await Promise.all([isCurrent(), recordsCurrent(), hiddenCurrent()])
+          await Promise.all([
+            contactsCurrent(),
+            recordsCurrent(),
+            hiddenCurrent(),
+          ])
         ).every(Boolean),
-      [hiddenCurrent, isCurrent, recordsCurrent],
+      [contactsCurrent, hiddenCurrent, peersCurrent, recordsCurrent],
     ),
     groupWithoutMembers,
     onHeld: React.useCallback(() => {

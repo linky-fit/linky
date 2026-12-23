@@ -16,7 +16,6 @@ import type { ContactRecord } from "@linky-fit/linksync";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import { hiddenListingsRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
-import { useCallback } from "react";
 import { subscribeAppHidden } from "../platform/appHidden";
 
 const NO_RECIPIENTS: ReadonlyArray<ListingsRecipient> = [];
@@ -38,19 +37,14 @@ function Sync({
   const contacts = useScopeRows("contacts", contactsRepository);
   const recipients = useRecipientsOf(contacts.rows, ownPubkey);
   const peerDocuments = usePeerListingsStore(ownPubkey);
-  const { isCurrent: contactsCurrent } = contacts;
-  const { isCurrent: peersCurrent } = peerDocuments;
-  const isCurrent = useCallback(
-    async () => (await contactsCurrent()) && (await peersCurrent()),
-    [contactsCurrent, peersCurrent],
-  );
   // A new watch reads every document again, as after a return to the foreground.
   useListingsWatch(networkEnabled ? recipients : NO_RECIPIENTS);
   useListingsPublisher(ownPubkey, recipients, {
     active: networkEnabled && muteListSettled,
     read: contacts.rows !== undefined && peerDocuments.read,
     complete: contacts.complete && peerDocuments.complete,
-    isCurrent,
+    contactsCurrent: contacts.isCurrent,
+    peersCurrent: peerDocuments.isCurrent,
     subscribeAppHidden,
   });
   useHiddenListingsMigration({
