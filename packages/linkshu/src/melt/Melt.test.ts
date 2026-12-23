@@ -1048,9 +1048,9 @@ describe("Melt.melt", () => {
   });
 });
 
-/** The bound keyset at 100 ppk, publishing keys for powers of two. */
-const feeKeyset = (): Keyset => {
-  const keyset = new Keyset(KEYSET_HEX, "sat", true, 100);
+/** A keyset, by default the bound one at 100 ppk, publishing keys for powers of two. */
+const feeKeyset = (id = KEYSET_HEX, ppk = 100): Keyset => {
+  const keyset = new Keyset(id, "sat", true, ppk);
   const keys: Record<number, string> = {};
   for (let amount = 1; amount <= 512; amount *= 2) {
     keys[amount] = "02" + "ab".repeat(32);
@@ -1081,6 +1081,25 @@ describe("Melt.cost", () => {
     // to all three stored proofs: 1 more.
     expect(exit.value).toMatchObject({ inputFee: 2, maxTotal: 14 });
     expect(sendCalls).toEqual([]);
+  });
+
+  it("leaves out proofs worth no more than their own fee, which the swap never picks", async () => {
+    const oldKeysetId = "00" + "cd".repeat(7);
+    const dust = ["old-1", "old-2"].map((secret) => ({
+      ...proof(1, secret),
+      id: oldKeysetId,
+    }));
+    const { wallet } = makeWallet({
+      keysets: [feeKeyset(), feeKeyset(oldKeysetId, 2_000)],
+    });
+    const exit = await makeHarness(wallet).run(
+      Effect.gen(function* () {
+        yield* seedProofs(mint, [...proofsA, ...proofsB, ...dust]);
+        return yield* (yield* Melt).cost(quoted);
+      }),
+    );
+    assert(Exit.isSuccess(exit));
+    expect(exit.value).toMatchObject({ inputFee: 2, maxTotal: 14 });
   });
 });
 

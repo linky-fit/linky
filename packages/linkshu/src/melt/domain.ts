@@ -72,7 +72,7 @@ export class MeltReceipt extends Schema.Class<MeltReceipt>("MeltReceipt")({
 /**
  * The most paying `quote` can take from the balance: the invoice, the
  * Lightning fee reserve, and the cashu input fees of the swap that funds the
- * melt (counted over every available proof at the mint) and of the melt
+ * melt (counted over every available proof it could pick) and of the melt
  * inputs. Pass `maxTotal` to `melt` so the payment never costs more.
  */
 export class MeltCost extends Schema.Class<MeltCost>("MeltCost")({
