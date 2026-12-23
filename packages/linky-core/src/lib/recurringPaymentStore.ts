@@ -6,23 +6,30 @@ import {
   currentTimeZone,
   type RecurringAmount,
   type RecurringInterval,
+  type RecurringPaymentOrder,
   type RecurringPaymentPatch,
 } from "@linky-fit/recurring-payment";
 
 export interface RecurringPaymentInput {
   amount: RecurringAmount;
   contactId: string;
-  /** The next due time; also the anchor every later due time is counted from. */
+  /** The next due time; a new or changed schedule counts every later one from it. */
   firstDueAtSec: number;
   interval: RecurringInterval;
   /** Trimmed; null without one. */
   note: string | null;
 }
 
-/**
- * The schedule, amount and note columns a form writes, without an empty
- * note; the due time goes into `progress` through a patch.
- */
+/** Whether an edit leaves the payment's next due time and interval as they are. */
+export const keepsRecurringSchedule = (
+  { schedule }: RecurringPaymentOrder,
+  input: Pick<RecurringPaymentInput, "firstDueAtSec" | "interval">,
+): boolean =>
+  input.firstDueAtSec === schedule.nextDueAtSec &&
+  input.interval.unit === schedule.interval.unit &&
+  input.interval.count === schedule.interval.count;
+
+/** The contact, amount and note columns a form writes, without an empty note. */
 export const recurringPaymentColumns = (
   input: RecurringPaymentInput,
   contactId: ContactId,
@@ -31,6 +38,12 @@ export const recurringPaymentColumns = (
   contactId,
   amount: input.amount.amount,
   unit: input.amount.unit,
+});
+
+/** The columns of a new schedule; its due time goes into `progress` through a patch. */
+export const recurringScheduleColumns = (
+  input: Pick<RecurringPaymentInput, "firstDueAtSec" | "interval">,
+) => ({
   intervalUnit: input.interval.unit,
   intervalCount: input.interval.count,
   anchorAtSec: input.firstDueAtSec,

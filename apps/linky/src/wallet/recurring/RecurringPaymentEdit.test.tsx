@@ -1,3 +1,7 @@
+import {
+  dateTimeLocalToEpoch,
+  epochToDateTimeLocal,
+} from "@linky-fit/linky-core/lib/recurringPaymentDisplay";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { contactRowsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { linkyStoreAtom } from "@linky-fit/linky-core/state/session/store";
@@ -10,10 +14,14 @@ import { testPlatformPorts } from "@linky-fit/linky-core/testing/appRegistry";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import type { DisplayCurrency } from "@linky-fit/linky-core/utils/displayAmounts";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
+import { recurringPaymentUpdate } from "@linky-fit/linky-core/lib/recurringPaymentStore";
 import { makeRecurringPaymentsRepository } from "@linky-fit/linksync";
 import {
   recurringProgressColumn,
+  runPaidPatch,
   type RecurringAmount,
+  type RecurringInterval,
+  type RecurringScheduleState,
 } from "@linky-fit/recurring-payment";
 import {
   contactIdFor,
@@ -21,14 +29,17 @@ import {
 } from "@linky-fit/recurring-payment/testing";
 import { Effect } from "effect";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
-import { act } from "react";
-import { afterEach, expect, it } from "vitest";
+import { act, type ComponentType } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { byTestId, press, typeInto } from "../../../test/dom";
 import { render, settle } from "../../../test/render";
 import { testRoute } from "../../../test/route";
 import { deviceSaltAtom } from "../../navigation/deviceSalt";
 import { paramId } from "../../navigation/routes";
-import { RecurringPaymentEditScreen } from "./RecurringPaymentScreens";
+import {
+  RecurringPaymentEditScreen,
+  RecurringPaymentScreen,
+} from "./RecurringPaymentScreens";
 
 const ID = recurringPaymentIdFor("rp-1");
 const CONTACT_ID = contactIdFor("contact-1");
@@ -44,8 +55,21 @@ const RATES = {
 };
 
 afterEach(() => {
+  vi.useRealTimers();
   testRoute.params = {};
 });
+
+const epoch = (iso: string) => Date.parse(iso) / 1000;
+
+/** A payment on the last day of each month, started in January and next due in February. */
+const MONTH_END: RecurringScheduleState = {
+  anchorAtSec: epoch("2027-01-31T17:00:00Z"),
+  interval: { unit: "month", count: 1 },
+  timeZone: "America/New_York",
+  nextDueAtSec: epoch("2027-02-28T17:00:00Z"),
+  runCount: 1,
+  pausedAtSec: null,
+};
 
 /** The edit screen of a payment fixed at `amount`, with the app showing `displayCurrency`. */
 const openEdit = async (
@@ -54,15 +78,35 @@ const openEdit = async (
   {
     fiatRates = RATES,
     decimalAmountInputEnabled = true,
+    schedule,
+    screen: Screen = RecurringPaymentEditScreen,
   }: {
     readonly fiatRates?: typeof RATES | null;
     readonly decimalAmountInputEnabled?: boolean;
+    readonly schedule?: RecurringScheduleState;
+    readonly screen?: ComponentType;
   } = {},
 ) => {
   const { store } = makeTestLinkyStore();
+  const repository = makeRecurringPaymentsRepository(store);
   const firstDueAtSec = nowSeconds() + 86_400;
+  const {
+    anchorAtSec,
+    interval,
+    timeZone,
+    nextDueAtSec,
+    runCount,
+    pausedAtSec,
+  } = schedule ?? {
+    anchorAtSec: firstDueAtSec,
+    interval: { unit: "month", count: 1 },
+    timeZone: "UTC",
+    nextDueAtSec: firstDueAtSec,
+    runCount: 0,
+    pausedAtSec: null,
+  };
   await Effect.runPromise(
-    makeRecurringPaymentsRepository(store).insert({
+    repository.insert({
       id: ID,
       createdAtSec: nowSeconds(),
       contactId: CONTACT_ID,
@@ -70,14 +114,12 @@ const openEdit = async (
       rail: "lightning",
       amount: amount.amount,
       unit: amount.unit,
-      intervalUnit: "month",
-      intervalCount: 1,
-      anchorAtSec: firstDueAtSec,
-      timeZone: "UTC",
-      progress: recurringProgressColumn({
-        runCount: 0,
-        nextDueAtSec: firstDueAtSec,
-      }),
+      intervalUnit: interval.unit,
+      intervalCount: interval.count,
+      anchorAtSec,
+      timeZone,
+      progress: recurringProgressColumn({ runCount, nextDueAtSec }),
+      ...(pausedAtSec === null ? {} : { pausedAtSec }),
     }),
   );
   const registry = AtomRegistry.make({
@@ -98,9 +140,48 @@ const openEdit = async (
   testRoute.params = {
     id: paramId("recurringPaymentEdit", "id", ID, registry.get(deviceSaltAtom)),
   };
-  const screen = await render(<RecurringPaymentEditScreen />, registry);
+  const screen = await render(<Screen />, registry);
   await settle();
+  const order = () => registry.get(recurringPaymentOrdersAtom)?.[0];
   return {
+    screen,
+    order,
+    /** Marks the due run paid, as the scheduler does while the form is open. */
+    payDueRun: () =>
+      act(async () => {
+        const due = order();
+        if (!due) throw new Error("no recurring payment");
+        const { nextDueAtSec, runCount } = due.schedule;
+        const patch = runPaidPatch(
+          {
+            order: due,
+            dueAtSec: nextDueAtSec,
+            runIndex: runCount,
+          },
+          nowSeconds(),
+        );
+        await Effect.runPromise(
+          repository.update(ID, recurringPaymentUpdate(patch)),
+        );
+      }),
+    /** Another device changes how often the payment repeats. */
+    syncInterval: (interval: RecurringInterval) =>
+      act(async () => {
+        await Effect.runPromise(
+          repository.update(ID, {
+            intervalUnit: interval.unit,
+            intervalCount: interval.count,
+          }),
+        );
+      }),
+    pickFrequency: (name: string) =>
+      press(
+        [...screen.querySelectorAll<HTMLElement>('[role="radio"]')].find(
+          (radio) => radio.textContent === name,
+        ) ?? null,
+      ),
+    pickNextRun: (value: string) =>
+      typeInto(screen.querySelector('input[type="datetime-local"]'), value),
     shownAmount: () => byTestId(screen, "amount-display")?.textContent,
     type: (key: string) =>
       act(async () => {
@@ -125,9 +206,8 @@ const openEdit = async (
       );
       await press(byTestId(screen, "recurring-save"));
       await settle();
-      const order = registry.get(recurringPaymentOrdersAtom)?.[0];
-      expect(order?.note).toBe("rent");
-      return order?.amount;
+      expect(order()?.note).toBe("rent");
+      return order()?.amount;
     },
   };
 };
@@ -201,3 +281,110 @@ it("hides the fixed amount along with every other amount", async () => {
   expect(edit.shownAmount()).toBe("*****");
   expect(await edit.save()).toEqual(EUR);
 });
+
+describe("the schedule", () => {
+  // New York moved to daylight saving time since the February run.
+  const marchRunSec = epoch("2027-03-31T16:00:00Z");
+  const marchHint = `Next payment ${new Date(marchRunSec * 1000).toLocaleDateString("en-US", { year: "numeric", month: "2-digit", day: "2-digit" })}`;
+
+  const openMonthEnd = (
+    nowIso = "2027-02-10T12:00:00Z",
+    schedule = MONTH_END,
+  ) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(nowIso) });
+    return openEdit(SAT, "sat", { schedule });
+  };
+
+  it("stays on the last day of each month when only the note changes", async () => {
+    const edit = await openMonthEnd();
+    expect(edit.screen.textContent).toContain(marchHint);
+    await edit.save();
+    expect(edit.order()?.schedule).toEqual(MONTH_END);
+  });
+
+  it("stays when another frequency and time are picked and put back", async () => {
+    const edit = await openMonthEnd();
+    await edit.pickFrequency("Weekly");
+    await edit.pickFrequency("Monthly");
+    await edit.pickNextRun("2027-03-05T10:00");
+    await edit.pickNextRun(epochToDateTimeLocal(MONTH_END.nextDueAtSec));
+    await edit.save();
+    expect(edit.order()?.schedule).toEqual(MONTH_END);
+  });
+
+  it.each([
+    ["overdue", null],
+    ["paused overdue", epoch("2027-02-20T12:00:00Z")],
+  ])(
+    "stays when the note of an %s payment changes",
+    async (_state, pausedAtSec) => {
+      const schedule = { ...MONTH_END, pausedAtSec };
+      const edit = await openMonthEnd("2027-03-02T12:00:00Z", schedule);
+      expect(edit.screen.textContent).toContain(marchHint);
+      await edit.save();
+      expect(edit.order()?.schedule).toEqual(schedule);
+    },
+  );
+
+  it("keeps a frequency another device picked while the form was open", async () => {
+    const edit = await openMonthEnd();
+    const interval: RecurringInterval = { unit: "week", count: 1 };
+    await edit.syncInterval(interval);
+    await edit.save();
+    expect(edit.order()?.schedule).toEqual({ ...MONTH_END, interval });
+  });
+
+  it("keeps a run that went out while the form was open", async () => {
+    const edit = await openMonthEnd("2027-02-28T17:00:00Z");
+    await edit.payDueRun();
+    await edit.save();
+    expect(edit.order()?.schedule).toEqual({
+      ...MONTH_END,
+      runCount: 2,
+      nextDueAtSec: marchRunSec,
+    });
+  });
+
+  it("restarts from the next payment on a newly picked frequency", async () => {
+    const edit = await openMonthEnd();
+    await edit.pickFrequency("Weekly");
+    await edit.save();
+    expect(edit.order()?.schedule).toMatchObject({
+      anchorAtSec: MONTH_END.nextDueAtSec,
+      interval: { unit: "week", count: 1 },
+      nextDueAtSec: MONTH_END.nextDueAtSec,
+      runCount: 1,
+    });
+  });
+
+  it("restarts from a newly picked time", async () => {
+    const edit = await openMonthEnd();
+    await edit.pickNextRun("2027-03-05T10:00");
+    await edit.save();
+    const picked = dateTimeLocalToEpoch("2027-03-05T10:00");
+    expect(edit.order()?.schedule).toMatchObject({
+      anchorAtSec: picked,
+      interval: MONTH_END.interval,
+      nextDueAtSec: picked,
+      runCount: 1,
+    });
+  });
+});
+
+it.each([
+  [EUR, "sat", "~13,125 satFixed at 10.5 EUR"],
+  [EUR, "eur", "10.5 EUR"],
+  [SAT, "eur", "~20 EURFixed at 25,000 sat"],
+  [SAT, "btc", "0.00025 ₿"],
+  [EUR, "hidden", "*****"],
+] as const)(
+  "shows on its page what %o is fixed at while the app shows %s",
+  async (amount, displayCurrency, shown) => {
+    const { screen } = await openEdit(amount, displayCurrency, {
+      screen: RecurringPaymentScreen,
+    });
+    expect(byTestId(screen, "recurring-detail-amount")?.textContent).toBe(
+      shown,
+    );
+  },
+);
