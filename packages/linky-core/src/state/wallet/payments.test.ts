@@ -1080,6 +1080,25 @@ describe("payment requests", () => {
       );
     });
 
+    it("sends the user to their balances when the target goes silent during the move", async () => {
+      const { commands, linkshu } = setup({
+        autoswapCashu: async () => Result.fail(unreachable(TARGET)),
+      });
+
+      expect(
+        await commands.payPaymentRequest({
+          request: request({ mintUrls: [TARGET] }),
+          quote: overLightning,
+          recipient: alice,
+        }),
+      ).toEqual({
+        _tag: "Failed",
+        error: expect.objectContaining({ key: "mintMoveFailed" }),
+        movedTo: null,
+      });
+      expect(linkshu.sendCashuToken).not.toHaveBeenCalled();
+    });
+
     it("leaves the moved sats at the target when the send after the move fails", async () => {
       const { commands, linkstr } = setup({
         sendCashuToken: async () => Result.fail(insufficientFunds(600, 10)),

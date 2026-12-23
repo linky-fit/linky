@@ -139,7 +139,7 @@ export const useMoveMintFunds = ({
   /** "Move to default mint": sweeps the largest other mint, once the user confirmed. */
   const meltToDefaultMint = React.useCallback(async (): Promise<void> => {
     if (commands === null) {
-      setStatus(t("cashuMeltToMainMintUnavailable"));
+      setStatus(t("walletNotReady"));
       return;
     }
     const outcome = await commands.meltToDefaultMint({

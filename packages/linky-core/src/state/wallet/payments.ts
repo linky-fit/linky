@@ -1293,9 +1293,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
   const moveForRequest = async (
     quote: Extract<PaymentRequestQuote, { _tag: "Lightning" }>,
     request: CashuPaymentRequestMessageInfo,
-  ): Promise<
-    Result.Result<AutoswapReceipt, { error: LocalizedError; network: boolean }>
-  > => {
+  ): Promise<Result.Result<AutoswapReceipt, LocalizedError>> => {
     const report = (
       outcome: "moved" | "failed",
       receipt: AutoswapReceipt | null,
@@ -1321,17 +1319,14 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       if (Result.isFailure(moved)) {
         const error = mintMoveError(moved.failure);
         report("failed", null, error.message);
-        return Result.fail({
-          error,
-          network: isNetworkFailure(moved.failure),
-        });
+        return Result.fail(error);
       }
       report("moved", moved.success, null);
       return Result.succeed(moved.success);
     } catch (cause) {
       const error = mintMoveError(cause);
       report("failed", null, error.message);
-      return Result.fail({ error, network: isNetworkFailure(cause) });
+      return Result.fail(error);
     }
   };
 
@@ -1381,10 +1376,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         let moveFee = 0;
         if (quote._tag === "Lightning") {
           const moved = await moveForRequest(quote, request);
-          if (Result.isFailure(moved))
-            return failed(moved.failure.error, {
-              network: moved.failure.network,
-            });
+          if (Result.isFailure(moved)) return failed(moved.failure);
           mint = moved.success.targetMint;
           moveFee = moved.success.feePaid;
           movedTo = mint;

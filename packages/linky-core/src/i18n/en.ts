@@ -1583,7 +1583,7 @@ export const en = {
   payQuoteExpired:
     "The mint's price expired before anything was sent. Try again to get a new one.",
   payNotCompleted:
-    "This payment didn't go through. Check your history in case it was already paid, then try again.",
+    "Linky couldn't confirm this payment. Check your history and try again only if it wasn't paid.",
   payPricingFailed:
     "Nothing was paid because Linky couldn't work out the cost. Try again in a moment.",
   payRecipientNoInvoice:

@@ -130,7 +130,7 @@ export function useReceiptSwap() {
             !!rule && (registry.get(defaultMintAtom) ?? rule.target) === target
           );
         })
-        .catch(() => ({ _tag: "Unavailable" }) as const);
+        .catch(() => ({ _tag: "Errored" }) as const);
       const failed = result._tag === "Insufficient" || result._tag === "Failed";
       const recorded =
         failed &&
@@ -172,6 +172,7 @@ export function useReceiptSwap() {
         case "Insufficient":
           return t("mintTooSmall");
         case "Failed":
+        case "Errored":
           return t("mintSwapFailed");
         default:
           return t("mintMoveNotAllowed");

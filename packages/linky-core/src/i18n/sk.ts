@@ -1600,7 +1600,7 @@ export const sk = {
   payQuoteExpired:
     "Platnosť ceny od mintu vypršala skôr, než sa niečo odoslalo. Skúste to znova a získate novú.",
   payNotCompleted:
-    "Táto platba neprešla. Skontrolujte v histórii, či už nie je zaplatené, a potom to skúste znova.",
+    "Túto platbu sa nepodarilo potvrdiť. Skontrolujte históriu a skúste to znova, len ak nie je zaplatené.",
   payPricingFailed:
     "Nič sa nezaplatilo, pretože sa nepodarilo zistiť cenu. Skúste to o chvíľu znova.",
   payRecipientNoInvoice:

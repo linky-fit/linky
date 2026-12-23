@@ -1613,7 +1613,7 @@ export const de = {
   payQuoteExpired:
     "Der Preis der Mint ist abgelaufen, bevor etwas gesendet wurde. Versuche es erneut, um einen neuen zu erhalten.",
   payNotCompleted:
-    "Diese Zahlung ging nicht durch. Prüfe im Verlauf, ob schon bezahlt wurde, und versuche es dann erneut.",
+    "Linky konnte diese Zahlung nicht bestätigen. Prüfe den Verlauf und versuche es nur dann erneut, wenn noch nicht bezahlt wurde.",
   payPricingFailed:
     "Es wurde nichts bezahlt, weil Linky die Kosten nicht ermitteln konnte. Versuche es gleich noch einmal.",
   payRecipientNoInvoice:
