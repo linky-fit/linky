@@ -12,7 +12,6 @@ import {
   Outbox,
   PaymentNotices,
   Profiles,
-  Reactions,
   RelayLists,
   SeenReceipts,
   WrapInbox,
@@ -33,7 +32,6 @@ import type {
   Pubkey,
   RelayListsDraft,
   RelayUrl,
-  RetractionDraft,
   OutboxOperation,
   SearchProfilesOptions,
   SeenReceiptDraft,
@@ -95,8 +93,6 @@ const makeLinkstrCommands = (run: LinkstrRun) => ({
         messages.send(draft, onAccepted),
       ),
     ),
-  retractReaction: (draft: RetractionDraft) =>
-    run(Effect.flatMap(Reactions, (reactions) => reactions.retract(draft))),
   publishProfile: (metadata: ProfileMetadata) =>
     run(
       Effect.flatMap(Profiles, (profiles) => profiles.publishProfile(metadata)),

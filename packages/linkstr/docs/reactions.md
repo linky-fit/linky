@@ -1,6 +1,6 @@
 # Reactions
 
-`Reactions` adds an emoji to a chat message and takes it back. A reaction is a NIP-25 kind 7 rumor; a retraction is a NIP-09 kind 5 rumor listing the reaction ids. Both are gift-wrapped (kind 1059) to the peer and to yourself. `react` is also an outbox operation (`reaction`); `retract` is direct only.
+`Reactions` adds an emoji to a chat message and takes it back. A reaction is a NIP-25 kind 7 rumor; a retraction is a NIP-09 kind 5 rumor listing the reaction ids. Both are gift-wrapped (kind 1059) to the peer and to yourself. Both are also outbox operations (`reaction` and `reaction.retract`).
 
 ## Quick example
 
@@ -44,7 +44,7 @@ const reactThenRetract = (
   );
 ```
 
-`react` resolves with a `ReactionReceipt` once a relay accepted the peer's copy; `receipt.rumorId` is the reaction id a retraction refers to. To queue a reaction instead, enqueue `{ _tag: "reaction", draft }` ([outbox.md](./outbox.md)) and read the rumor id from the `EnqueueReceipt`. In React, the `retractReaction` command is the direct operation ([react.md](./react.md)).
+`react` resolves with a `ReactionReceipt` once a relay accepted the peer's copy; `receipt.rumorId` is the reaction id a retraction refers to. To queue a reaction instead, enqueue `{ _tag: "reaction", draft }` ([outbox.md](./outbox.md)) and read the rumor id from the `EnqueueReceipt`. To queue a retraction, enqueue `{ _tag: "reaction.retract", draft }`.
 
 ## Sending
 
@@ -52,7 +52,7 @@ const reactThenRetract = (
 - `to` is always the conversation peer. `targetAuthor` is p-tagged so foreign clients attribute the reaction: the peer for their message, your own pubkey for yours.
 - One reaction per user per message is your policy, not linkstr's: retract the previous reaction before sending a new one if that is what you want.
 
-Neither wrap is push-marked: reactions never wake a push server. Retractions are direct because a failed undo is cheap to repeat: remove the local row at once, and if the send fails the next tap sends a fresh retraction.
+Neither wrap is push-marked: reactions never wake a push server. Queue the retraction when you remove the local row at once: a direct one that fails leaves the peer with a reaction you no longer show. The queue delivers per peer in order, so a reaction still waiting goes out before its retraction.
 
 ## Wire format
 
@@ -110,4 +110,4 @@ Drop reasons this codec adds ([the full table](./inbox.md#authentication-and-dro
 
 ## Errors
 
-Direct sends fail with `RecipientNotReached` or `NoRelayReachable`; a queued reaction surfaces only `OutboxJobFailed` on the results stream. See [the error table](./concepts.md#errors).
+Direct sends fail with `RecipientNotReached` or `NoRelayReachable`; a queued reaction or retraction surfaces only `OutboxJobFailed` on the results stream. See [the error table](./concepts.md#errors).

@@ -13,11 +13,14 @@ import {
 } from "@linky-fit/linky-core/react/contacts/useSharedProfileLink";
 import { useSaveNpubContact } from "@linky-fit/linky-core/react/contacts/useSaveNpubContact";
 import { useSetChatDraftOf } from "@linky-fit/linky-core/react/messages/useChatComposer";
-import { useSetStatus } from "@linky-fit/linky-core/react/shell";
+import { usePushToast, useSetStatus } from "@linky-fit/linky-core/react/shell";
 import {
+  SYNC_WAIT_NOTICE_MS,
   useAccountHydrated,
   useAwaitingFirstHydration,
   useContactsRepository,
+  useLinkyStore,
+  useScopeComplete,
 } from "@linky-fit/linky-core/react/useLinksync";
 import { useSyncedNostrIdentityToAdopt } from "@linky-fit/linky-core/react/useSyncedNostrIdentity";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
@@ -105,20 +108,31 @@ const endSharedProfileTurn = (npub: string | null): void => {
 
 /**
  * A shared profile link reaches the shared-profile handling from the inbound
- * links in its turn, staying there until the account hydrated. Its turn ends
+ * links in its turn, staying there until `opensNow` accepts its npub, so a
+ * link that waits long holds back no other. Its turn ends
  * when it opens the chat or the profile, when its contact save stored the row
  * or failed, or when it saves nothing.
  */
 const sharedProfileSource = (
-  accountHydrated: boolean,
+  opensNow: (npub: string) => boolean,
 ): SharedProfileLinkSource => ({
   readPending: () => null,
   savePending: () => {},
   clearPending: () => {},
+  // A newer link that waits meanwhile replaces it, as it would have in the store.
+  defer: (npub) => {
+    endSharedProfileTurn(canonicalNpub(npub));
+    if (!inboundLinks.waiting())
+      inboundLinks.offer({
+        link: { _tag: "SharedProfile", npub },
+        source: "fragment",
+      });
+  },
   subscribe: (accept) => {
-    if (!accountHydrated) return () => {};
     const take = () => {
-      const entry = inboundLinks.take(isSharedProfile);
+      const entry = inboundLinks.take(
+        (link) => link._tag === "SharedProfile" && opensNow(link.npub),
+      );
       if (entry?.link._tag !== "SharedProfile") return;
       const { npub } = entry.link;
       const key = canonicalNpub(npub);
@@ -137,6 +151,35 @@ const sharedProfileSource = (
     return inboundLinks.subscribe(take);
   },
 });
+
+/** Tells the user why a shared profile link has not opened when it waits long for the contacts to sync. */
+const useSharedProfileWaitNotice = (contactsComplete: boolean): void => {
+  const { t } = useTranslation();
+  const pushToast = usePushToast();
+  useEffect(() => {
+    if (contactsComplete) return;
+    let notice: ReturnType<typeof setTimeout> | undefined;
+    const watch = () => {
+      clearTimeout(notice);
+      if (!inboundLinks.waiting(isSharedProfile)) return;
+      notice = setTimeout(() => {
+        if (!inboundLinks.waiting(isSharedProfile)) return;
+        pushToast(t("profileLinkWaitsForContacts"));
+        reportAppLog({
+          tag: "links.sharedProfileHeld",
+          summary: "A profile link waits for contacts data to sync",
+          payload: { waitedMs: SYNC_WAIT_NOTICE_MS },
+        });
+      }, SYNC_WAIT_NOTICE_MS);
+    };
+    watch();
+    const unsubscribe = inboundLinks.subscribe(watch);
+    return () => {
+      clearTimeout(notice);
+      unsubscribe();
+    };
+  }, [contactsComplete, pushToast, t]);
+};
 
 /**
  * Opens the links from outside the app once a signed-in session has its data,
@@ -164,6 +207,7 @@ export function InboundLinks() {
   const siteLoginReady =
     (accountHydrated || !awaitingFirstHydration) && identityToAdopt === null;
   const contactsLoaded = useAtomValue(contactsLoadedAtom);
+  const store = useLinkyStore();
   const contactsRepository = useContactsRepository();
   const currentNpub = useAtomValue(currentNpubAtom);
   const setStatus = useSetStatus();
@@ -263,6 +307,21 @@ export function InboundLinks() {
   ]);
 
   const contacts = useAtomValue(contactsAtom);
+  const contactsComplete = useScopeComplete("contacts");
+  // Until every contacts shard synced, a peer the device lacks may be a saved contact.
+  const opensNow = useCallback(
+    (npub: string) => {
+      if (!accountHydrated) return false;
+      const key = canonicalNpub(npub);
+      return (
+        contactsComplete ||
+        key === canonicalNpub(currentNpub ?? "") ||
+        contacts.some((contact) => canonicalNpub(contact.npub ?? "") === key)
+      );
+    },
+    [accountHydrated, contacts, contactsComplete, currentNpub],
+  );
+  useSharedProfileWaitNotice(contactsComplete);
   const savingNpubs = useRef(new Set<string>());
   useEffect(() => {
     for (const contact of contacts) {
@@ -275,6 +334,7 @@ export function InboundLinks() {
   // Intake can close while the shared-profile handling reads the stored contacts; a closed one saves and opens nothing.
   useSharedProfileLink({
     accountHydrated,
+    contactsComplete: useMemo(() => store.complete("contacts"), [store]),
     contacts,
     contactsRepository,
     currentNpub,
@@ -306,10 +366,7 @@ export function InboundLinks() {
       [saveNpubContact],
     ),
     setChatDraftOf: useSetChatDraftOf(),
-    source: useMemo(
-      () => sharedProfileSource(accountHydrated),
-      [accountHydrated],
-    ),
+    source: useMemo(() => sharedProfileSource(opensNow), [opensNow]),
     t,
   });
   return null;

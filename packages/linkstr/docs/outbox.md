@@ -83,19 +83,20 @@ In React the runtime is `linkstrRuntimeAtom`, the consumer is `useOutboxResults`
 
 `enqueue(operation, ref)` returns an `EnqueueReceipt` at once. The rumor is encoded at enqueue time, so its `rumorId` is the exact id every retry publishes; write it to your local row now. A draft that names its `clientId` and `sentAt` fixes that id before enqueueing: `outboxRumorId(operation, author)` returns it (or `null` while either is missing), so the row can be stored with its rumor id in one write before you enqueue; compare it with the receipt's when the enqueueing identity could differ from `author`. Enqueue success means the job is stored, not that any relay accepted it.
 
-| Operation `_tag` | `draft`              | Delivered by         |
-| ---------------- | -------------------- | -------------------- |
-| `chat.text`      | `TextMessageDraft`   | `Chat.sendText`      |
-| `chat.token`     | `TokenMessageDraft`  | `Chat.sendToken`     |
-| `chat.image`     | `ImageMessageDraft`  | `Chat.sendImage`     |
-| `chat.edit`      | `EditMessageDraft`   | `Chat.edit`          |
-| `chat.delete`    | `DeleteMessageDraft` | `Chat.deleteMessage` |
-| `reaction`       | `ReactionDraft`      | `Reactions.react`    |
-| `appMessage`     | `AppMessageDraft`    | `AppMessages.send`   |
+| Operation `_tag`   | `draft`              | Delivered by         |
+| ------------------ | -------------------- | -------------------- |
+| `chat.text`        | `TextMessageDraft`   | `Chat.sendText`      |
+| `chat.token`       | `TokenMessageDraft`  | `Chat.sendToken`     |
+| `chat.image`       | `ImageMessageDraft`  | `Chat.sendImage`     |
+| `chat.edit`        | `EditMessageDraft`   | `Chat.edit`          |
+| `chat.delete`      | `DeleteMessageDraft` | `Chat.deleteMessage` |
+| `reaction`         | `ReactionDraft`      | `Reactions.react`    |
+| `reaction.retract` | `RetractionDraft`    | `Reactions.retract`  |
+| `appMessage`       | `AppMessageDraft`    | `AppMessages.send`   |
 
 `ref` is an opaque `OutboxRef` you choose (for example `message:<rowId>`). It comes back unchanged on the result and is the only link between a completed result and your row.
 
-Everything else (retractions, seen receipts, payment notices, bank offers, plain events) is sent directly and fails at once with the error its guide names; a queued send never fails on a delivery error, it retries. Seen receipts in particular must stay direct: a retried stale cursor would move the peer's marker backwards.
+Everything else (seen receipts, payment notices, bank offers, plain events) is sent directly and fails at once with the error its guide names; a queued send never fails on a delivery error, it retries. Seen receipts in particular must stay direct: a retried stale cursor would move the peer's marker backwards.
 
 ## Retry and ordering
 
@@ -111,4 +112,4 @@ Everything else (retractions, seen receipts, payment notices, bank offers, plain
 
 In React, use `useOutboxResults(handler)`, or set `outboxResultsHandlerAtom` to `{ onResult }` and mount `outboxResultsAtom` once. Both ack only after the async handler resolves; a rejection leaves the result for the next runtime build. Clear a manually registered handler to `null` on cleanup.
 
-Persist the outcome, then ack. `OutboxJobSucceeded` means a relay accepted the recipient copy ([honest delivery](./concepts.md#honest-delivery)); the peer's own inbox still has to receive it. Match the row by `ref`, mark it sent with `receipt.rumorId` (or `receipt.editOf` for edits; a deletion's `receipt.deleteOf` names a row you already removed) and, if you track wraps, `receipt.selfCopy.wrapId`.
+Persist the outcome, then ack. `OutboxJobSucceeded` means a relay accepted the recipient copy ([honest delivery](./concepts.md#honest-delivery)); the peer's own inbox still has to receive it. Match the row by `ref`, mark it sent with `receipt.rumorId` (or `receipt.editOf` for edits; a deletion's `receipt.deleteOf` names a row you already removed, and a retraction leaves nothing to update) and, if you track wraps, `receipt.selfCopy.wrapId`.

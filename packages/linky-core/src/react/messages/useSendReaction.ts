@@ -11,16 +11,21 @@ import {
   UnixSeconds,
   type OutboxOperation,
 } from "@linky-fit/linkstr";
-import { useLinkstrCommands } from "@linky-fit/linkstr-react";
+import {
+  useLinkstrCommands,
+  type EnqueueOutboxInput,
+} from "@linky-fit/linkstr-react";
 import { Cause, Exit, Schema } from "effect";
 import React from "react";
 import { nowSeconds } from "../../utils/time";
+import { getUnknownErrorMessage } from "../../utils/unknown";
 import { makeLocalId } from "../../utils/validation";
 import type {
   AppendLocalNostrReaction,
   ContactIdentityRowLike,
   LocalNostrReaction,
 } from "../../types/appTypes";
+import { latestReactionByReactor } from "../../lib/chatReactions";
 import { resolveNostrChatIdentity } from "../../lib/contactIdentity";
 import type { WriteOutcome } from "../../lib/storeWrite";
 import type { Translate } from "../../i18n/index";
@@ -30,18 +35,6 @@ import type { ReactionsByAuthor } from "./useMessageWrites";
 const isPubkey = Schema.is(Pubkey);
 const isRumorId = Schema.is(RumorId);
 const isEmoji = Schema.is(Emoji);
-
-/** The one a chat shows for its author; the first of equally late ones, as in `aggregateReactions`. */
-const latestReaction = (
-  reactions: readonly LocalNostrReaction[],
-): LocalNostrReaction | null =>
-  reactions.reduce<LocalNostrReaction | null>(
-    (latest, reaction) =>
-      latest && latest.createdAtSec >= reaction.createdAtSec
-        ? latest
-        : reaction,
-    null,
-  );
 
 interface SendReactionArgs {
   emoji: string;
@@ -80,8 +73,7 @@ export const useSendReaction = <
   setStatus,
   t,
 }: UseSendReactionParams<TRoute, TContact>) => {
-  const { enqueueOutbox, retractReaction: linkstrRetract } =
-    useLinkstrCommands();
+  const { enqueueOutbox } = useLinkstrCommands();
 
   // One change at a time, so each reads what the one before it stored.
   const lastChange = React.useRef<Promise<void>>(Promise.resolve());
@@ -120,26 +112,30 @@ export const useSendReaction = <
           return;
         }
         const { contactPubHex, myPubHex } = identity;
-        const isOffline = browserReportsOffline();
+        const latestOfMine = (reactions: readonly LocalNostrReaction[]) =>
+          latestReactionByReactor(reactions).get(myPubHex) ?? null;
 
         // One reaction per user per message: replace mine, or toggle off on
         // the same emoji. UX policy lives here, not in linkstr.
-        const storeChange = async () => {
+        const applyChange = async () => {
           const { removed, standing } = await readStoredReactions(
             messageRumorId,
             myPubHex,
           );
-          const shown = latestReaction(standing);
-          const added =
-            shown?.emoji.trim() === emoji
-              ? null
-              : await storeReaction(latestReaction([...standing, ...removed]));
+          if (latestOfMine(standing)?.emoji.trim() !== emoji) {
+            await addReaction(latestOfMine([...standing, ...removed]));
+          }
+          // Before the rows go: only they name the reactions a failed retraction still has to retract.
+          await enqueueRetraction(standing);
           await Promise.all(
             standing.map((reaction) => removeNostrReaction(reaction.id)),
           );
-          return { added, replaced: standing };
         };
-        const storeReaction = async (previous: LocalNostrReaction | null) => {
+        const enqueue = async (job: EnqueueOutboxInput) => {
+          const exit = await enqueueOutbox(job);
+          if (Exit.isFailure(exit)) throw new Error(Cause.pretty(exit.cause));
+        };
+        const addReaction = async (previous: LocalNostrReaction | null) => {
           const clientId = ClientId.make(makeLocalId());
           // The peer shows the latest reaction, so this one wins even while an older one's retraction is missing.
           const sentAt = UnixSeconds.make(
@@ -169,46 +165,46 @@ export const useSendReaction = <
           });
           const outcome = await written;
           if (!id || !outcome.ok) throw new Error("failed to persist reaction");
-          return { op, ref: OutboxRef.make(`reaction:${id}`) };
+          try {
+            await enqueue({ op, ref: OutboxRef.make(`reaction:${id}`) });
+          } catch (error) {
+            await removeNostrReaction(id);
+            throw error;
+          }
         };
-        const retract = async (reactions: readonly LocalNostrReaction[]) => {
+        const enqueueRetraction = async (
+          reactions: readonly LocalNostrReaction[],
+        ) => {
           const [head, ...tail] = reactions
             .map((reaction) => reaction.wrapId.trim())
             .filter(isRumorId);
-          if (head === undefined || isOffline) return;
-          const exit = await linkstrRetract(
-            new RetractionDraft({
-              to: contactPubHex,
-              reactionIds: [head, ...tail],
-            }),
-          );
-          if (Exit.isFailure(exit)) setStatus(t("chatQueued"));
+          if (head === undefined) return;
+          await enqueue({
+            op: {
+              _tag: "reaction.retract",
+              draft: new RetractionDraft({
+                to: contactPubHex,
+                reactionIds: [head, ...tail],
+              }),
+            },
+            ref: OutboxRef.make(`retraction:${head}`),
+          });
         };
 
-        const change = lastChange.current.then(storeChange);
-        lastChange.current = change.then(
-          () => {},
-          () => {},
-        );
-        const { added, replaced } = await change;
-        void retract(replaced);
-        if (!added) return;
-
-        const exit = await enqueueOutbox(added);
-        if (Exit.isFailure(exit)) {
-          setStatus(`${t("errorPrefix")}: ${Cause.pretty(exit.cause)}`);
-          return;
-        }
-        if (isOffline) setStatus(t("chatQueued"));
+        const change = lastChange.current.then(applyChange);
+        lastChange.current = change.catch(() => {});
+        await change;
+        if (browserReportsOffline()) setStatus(t("chatQueued"));
       } catch (e) {
-        setStatus(`${t("errorPrefix")}: ${String(e ?? "unknown")}`);
+        setStatus(
+          `${t("errorPrefix")}: ${getUnknownErrorMessage(e, "unknown")}`,
+        );
       }
     },
     [
       appendLocalNostrReaction,
       currentNsec,
       enqueueOutbox,
-      linkstrRetract,
       readStoredReactions,
       removeNostrReaction,
       route.kind,

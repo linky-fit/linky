@@ -33,6 +33,7 @@ export class RetractionDraft extends Schema.Class<RetractionDraft>(
   to: Pubkey,
   reactionIds: Schema.NonEmptyArray(RumorId),
   clientId: Schema.optional(ClientId),
+  sentAt: Schema.optional(UnixSeconds),
 }) {}
 
 export class ReactionReceipt extends Schema.TaggedClass<ReactionReceipt>()(
