@@ -307,13 +307,15 @@ export const sk = {
 
   deleteAccount: "Odstrániť účet",
   deleteConsequences:
-    "Kontakty, správy a nastavenia sa natrvalo odstránia. Týmto seedom už Linky neotvoríte.\n\nNajprv synchronizujte a zavrite ostatné zariadenia, dokončite platby a vyberte peniaze zo všetkých mincovní.",
+    "Kontakty, správy a nastavenia sa natrvalo odstránia. Týmto seedom už Linky neotvoríte. Vaše adresy @linky.fit prestanú prijímať nové platby. Meno už nebude možné znova použiť.\n\nNajprv synchronizujte a zavrite ostatné zariadenia, dokončite platby a vyberte peniaze zo všetkých mincovní.",
   deleteDetails: "Čo zostane",
   deleteRetention:
-    "Linky požiada servery Nostr o odstránenie verejného profilu, inzerátov (vrátane tých odovzdaných ďalej) a predvoľby hotovosti. Nedostupné servery nemusia žiadosť dostať a staršie aplikácie môžu údaje znova zverejniť.\n\nSeed si nechajte pre Fazole. Zdieľané záznamy peňaženky, chat s podporou Fazole, lightningové adresy a nároky na platby zostanú. Linky odhlási upozornenia tejto identity.\n\nServery môžu šifrovanú históriu odstrániť neskôr, bez zaručeného termínu. Staršie aplikácie, servery Nostr, mincovne a príjemcovia si môžu ponechať kópie.",
+    "Linky požiada servery Nostr o odstránenie verejného profilu, inzerátov (vrátane tých odovzdaných ďalej) a predvoľby hotovosti. Nedostupné servery nemusia žiadosť dostať a staršie aplikácie môžu údaje znova zverejniť.\n\nSeed si nechajte pre Fazole. Zdieľané záznamy peňaženky a chat s podporou Fazole zostanú. Linky uchová odtlačky proti opätovnému použitiu a záznamy na overenie a vyzdvihnutie oneskorených platieb. Adries u iných služieb sa odstránenie netýka. Linky odhlási upozornenia tejto identity.\n\nServery môžu šifrovanú históriu odstrániť neskôr, bez zaručeného termínu. Staršie aplikácie, servery Nostr, mincovne a príjemcovia si môžu ponechať kópie.",
   deleteType: "Na potvrdenie napíšte DELETE",
   deleteSync:
     "Počkajte na synchronizáciu všetkých serverov Evolu. Zapnite vypnuté servery a skúste to znova s trvalým úložiskom.",
+  deleteAddressPending:
+    "Počkajte, kým vypršia otvorené faktúry, vyzdvihnite prichádzajúce platby a skúste to znova.",
   deleteFunds:
     "Skontrolujte všetky mincovne, čakajúce platby, prevody, pravidelné platby a registrácie adries. Žiadne peniaze sa nepresunuli.",
   deleteIdentity:

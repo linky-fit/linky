@@ -1,3 +1,4 @@
+import { retireAddress } from "./retirement";
 import { Schema } from "effect";
 import { nip19, nip98 } from "nostr-tools";
 import { getClaim } from "./claim";
@@ -23,9 +24,27 @@ type Handler = (
   deps: HttpDeps,
   pubkey: string,
   request: Request,
+  eventId: string,
 ) => Promise<Response>;
 
 const routes: Record<string, Handler> = {
+  "DELETE /api/v1/address": async (
+    { db, config },
+    pubkey,
+    request,
+    eventId,
+  ) => {
+    if (
+      new URL(request.url).search ||
+      request.body ||
+      pubkey === config.operatorPubkey
+    )
+      return failure(400, "Invalid deletion");
+    const result = await retireAddress(db.sql, pubkey, eventId);
+    if (result === "replay") return failure(401, "Replayed deletion");
+    if (result === "pending") return failure(409, "Pending payment");
+    return json(200, { ok: true });
+  },
   "GET /api/v1/claim": ({ db, minter }, pubkey) => getClaim(db, minter, pubkey),
   "GET /api/v1/info": async ({ config, db }, pubkey) => {
     const user = await db.user(pubkey);
@@ -73,7 +92,7 @@ async function readBody<T>(
 async function authenticate(
   request: Request,
   path: string,
-): Promise<string | Response> {
+): Promise<{ pubkey: string; id: string } | Response> {
   const host = request.headers.get("host");
   if (!host) return failure(400, "Missing host header");
   const header = request.headers.get("authorization");
@@ -88,7 +107,7 @@ async function authenticate(
       `${protocol}://${host}${path}`,
       request.method,
     );
-    return event.pubkey;
+    return event;
   } catch {
     return failure(401, "Invalid Authorization Header");
   }
@@ -117,14 +136,15 @@ export function createHttpHandler(deps: HttpDeps) {
 
     const handler = routes[`${request.method} ${path}`];
     if (!handler) return failure(404, "Not found");
-    const pubkey = await authenticate(request, path);
-    if (pubkey instanceof Response) return pubkey;
+    const event = await authenticate(request, path);
+    if (event instanceof Response) return event;
     try {
-      return await handler(deps, pubkey, request);
+      return await handler(deps, event.pubkey, request, event.id);
     } catch (error) {
-      console.error(
-        `[npubcash-v1] ${request.method} ${path}: ${describeError(error)}`,
-      );
+      if (request.method !== "DELETE")
+        console.error(
+          `[npubcash-v1] ${request.method} ${path}: ${describeError(error)}`,
+        );
       return failure(500, "Something went wrong...");
     }
   };

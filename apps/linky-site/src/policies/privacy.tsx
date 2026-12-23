@@ -48,7 +48,8 @@ const copy = {
         title: "Payments",
         paragraphs: [
           "Independent Cashu mints issue and redeem ecash. Mints and Lightning services see amounts and invoices. The app checks npub.cash for payments. Lightning requests may pass through Linky.",
-          "The @linky.fit Lightning address service records names, public keys, mint choices and payment quotes. It can hold incoming ecash until claimed. Bank offers share transfer details with people you select.",
+          "To route payments, Linky links your registered @linky.fit name and mint choice to your public key. Anyone can look up the key by name. Your npub address uses the key directly. Linky records invoices, amounts and payment status and may hold ecash until claimed. Bank offers share transfer details with people you select.",
+          "Deletion removes the name and settings. To prevent reuse, Linky permanently keeps separate hashes of the name and key. It deletes spent claims and removes the recipient key and zap data from issued quotes. Invoice verification records and key-linked records for possible late payments and claim recovery have no fixed deletion date.",
         ],
       },
       {
@@ -69,13 +70,14 @@ const copy = {
         paragraphs: [
           "Back up your keys. Settings → Log out clears only this device’s Linky data. Unsynced changes may be lost. Synced data can return when you restore.",
           <span key="delete-account">
-            Account deletion requires an updated app and push service. Where
-            available, go to Settings → Security → Delete account or follow the
-            web instructions at {deletionLink}.
+            Account deletion requires an updated app and updated push and
+            Lightning address services. Where available, go to Settings →
+            Security → Delete account or follow the web instructions at{" "}
+            {deletionLink}.
           </span>,
           "First sync and close Linky on other devices, settle payments and empty every mint. Stop using your Lightning address. Deletion moves no funds.",
           "Linky syncs deletion of contacts, messages and settings to updated devices on the same Evolu relays, removes push registrations for your identity and clears local Linky data. A permanent deletion record prevents reopening Linky with the same seed.",
-          "Keep your seed for Fazole. Shared wallet and transaction records, Fazole settings and support chats remain. The @linky.fit Lightning address service keeps names and payment records to handle outstanding claims.",
+          "Keep your seed for Fazole. Shared wallet and transaction records, Fazole settings and support chats remain. Your device signs a request to stop new payments to your @linky.fit name and npub. Other providers’ addresses are unaffected.",
           "Encrypted relay history has no guaranteed deletion date. Older or offline devices, Nostr relays, payment services and recipients may keep copies, including profiles and files. Providers may operate outside the EEA and set their own retention periods.",
         ],
         id: "how-to-delete-your-data",
@@ -123,7 +125,8 @@ const copy = {
         title: "Platby",
         paragraphs: [
           "Nezávislé Cashu minty vydávají a proplácejí elektronickou hotovost. Minty a služby Lightning vidí částky a faktury. Linky může předávat požadavky sítě Lightning a kontroluje příchozí platby na npub.cash.",
-          "Služba @linky.fit eviduje jména, veřejné klíče, vybrané minty a platební požadavky. Příchozí elektronickou hotovost může držet do vyzvednutí. U nabídek bankovních plateb sdílíš údaje o převodu s vybranými lidmi.",
+          "Pro směrování plateb Linky propojí registrované jméno u @linky.fit a volbu mintu s tvým veřejným klíčem. Podle jména ho může kdokoli vyhledat. Adresa npub používá klíč přímo. Linky eviduje faktury, částky a stav plateb a může držet ecash do vyzvednutí. U nabídek bankovních plateb sdílíš údaje o převodu s vybranými lidmi.",
+          "Při smazání účtu Linky odstraní jméno a nastavení. Aby nešlo adresy znovu použít, trvale uchová oddělené otisky jména a klíče. Smaže utracené nároky a z dokladů o vydání ecash odstraní klíč příjemce a údaje o zapech. Záznamy pro ověření faktur a záznamy spojené s klíčem pro pozdní platby a obnovu nároků nemají pevnou lhůtu smazání.",
         ],
       },
       {
@@ -144,13 +147,14 @@ const copy = {
         paragraphs: [
           "Zálohuj si klíče. Nastavení → Odhlásit se smaže data Linky jen na tomto zařízení. Nesynchronizované změny můžeš ztratit. Při obnově se synchronizovaná data mohou vrátit.",
           <span key="delete-account">
-            Smazání účtu vyžaduje aktualizovanou aplikaci i službu oznámení.
-            Pokud je dostupné, otevři Nastavení → Zabezpečení → Smazat účet nebo
-            postupuj podle návodu na {deletionLink}.
+            Smazání účtu vyžaduje aktualizovanou aplikaci i služby oznámení a
+            lightningových adres. Pokud je dostupné, otevři Nastavení →
+            Zabezpečení → Smazat účet nebo postupuj podle návodu na{" "}
+            {deletionLink}.
           </span>,
           "Nejdřív synchronizuj a zavři Linky na ostatních zařízeních, dokonči platby a vyber peníze ze všech mintů. Přestaň používat svou lightningovou adresu. Smazáním se peníze nepřesunou.",
           "Linky synchronizuje smazání kontaktů, zpráv a nastavení s aktualizovanými aplikacemi na stejných relayích Evolu, odstraní registrace oznámení pro tvou identitu a smaže místní data. Trvalý záznam o smazání zabrání opětovnému přihlášení do Linky se stejným seedem.",
-          "Seed si nech pro Fazole. Zůstanou sdílené záznamy peněženky a transakcí, nastavení Fazole a konverzace s podporou Fazole. Služba lightningových adres @linky.fit uchovává jména a záznamy o platbách kvůli dosud nevyzvednutým platbám.",
+          "Seed si nech pro Fazole. Zůstanou sdílené záznamy peněženky a transakcí, nastavení Fazole a konverzace s podporou Fazole. Zařízení podepíše žádost o zastavení nových plateb na tvé jméno i npub u @linky.fit. Adres u jiných služeb se to netýká.",
           "Termín smazání šifrované historie na relayích není zaručen. Starší nebo odpojená zařízení, relaye Nostr, platební služby a příjemci si mohou ponechat kopie včetně profilů a souborů. Poskytovatelé mohou působit mimo EHP a určovat si vlastní dobu uchovávání údajů.",
         ],
         id: "how-to-delete-your-data",
@@ -198,7 +202,8 @@ const copy = {
         title: "Zahlungen",
         paragraphs: [
           "Unabhängige Cashu-Mints geben Ecash aus und lösen es ein. Mints und Lightning-Dienste sehen Beträge und Rechnungen. Linky kann Lightning-Anfragen weiterleiten und prüft Zahlungseingänge bei npub.cash.",
-          "Der Dienst @linky.fit speichert Namen, öffentliche Schlüssel, gewählte Mints und Zahlungsanfragen. Er kann eingehendes Ecash bis zur Abholung halten. Bei Angeboten für Banküberweisungen teilst du Überweisungsdaten mit ausgewählten Personen.",
+          "Für die Zustellung von Zahlungen verknüpft Linky deinen registrierten Namen bei @linky.fit und die Mint-Auswahl mit deinem öffentlichen Schlüssel. Jeder kann ihn über den Namen abfragen. Die npub-Adresse verwendet ihn direkt. Linky speichert Rechnungen, Beträge und Zahlungsstatus und kann Ecash bis zur Abholung halten. Bei Angeboten für Banküberweisungen teilst du Überweisungsdaten mit ausgewählten Personen.",
+          "Linky löscht Namen und Einstellungen bei der Kontolöschung. Getrennte Hashwerte von Name und Schlüssel verhindern dauerhaft die Wiederverwendung. Linky löscht eingelöste Ansprüche und entfernt Empfängerschlüssel und Zap-Daten aus Einträgen für ausgegebenes Ecash. Für Rechnungsprüfungen und für schlüsselgebundene Daten zu verspäteten Zahlungen und zur Wiederherstellung von Ansprüchen gibt es keine feste Löschfrist.",
         ],
       },
       {
@@ -219,14 +224,14 @@ const copy = {
         paragraphs: [
           "Sichere deine Schlüssel. Einstellungen → Abmelden löscht die Linky-Daten nur auf diesem Gerät. Nicht synchronisierte Änderungen können verloren gehen. Synchronisierte Daten können bei einer Wiederherstellung zurückkehren.",
           <span key="delete-account">
-            Die Kontolöschung setzt eine aktualisierte App und einen
-            aktualisierten Push-Dienst voraus. Wenn sie verfügbar ist, öffne
-            Einstellungen → Sicherheit → Konto löschen oder folge der Anleitung
-            auf {deletionLink}.
+            Die Kontolöschung setzt eine aktualisierte App sowie aktualisierte
+            Dienste für Push und Lightning-Adressen voraus. Wenn sie verfügbar
+            ist, öffne Einstellungen → Sicherheit → Konto löschen oder folge der
+            Anleitung auf {deletionLink}.
           </span>,
           "Synchronisiere und schließe Linky zuerst auf anderen Geräten, schließe Zahlungen ab und leere alle Mints. Nutze deine Lightning-Adresse nicht mehr. Die Löschung überträgt kein Geld.",
           "Linky synchronisiert die Löschung von Kontakten, Nachrichten und Einstellungen mit aktuellen Apps auf denselben Evolu-Relays, entfernt die Push-Registrierungen deiner Identität und löscht die lokalen Daten. Ein dauerhafter Löschvermerk verhindert die erneute Anmeldung bei Linky mit demselben Seed.",
-          "Behalte deinen Seed für Fazole. Gemeinsame Wallet- und Transaktionsdaten sowie Einstellungen und Supportchats von Fazole bleiben erhalten. Der Lightning-Adressdienst von @linky.fit speichert Namen und Zahlungsdaten für offene Zahlungsansprüche.",
+          "Behalte deinen Seed für Fazole. Gemeinsame Wallet- und Transaktionsdaten sowie Einstellungen und Supportchats von Fazole bleiben erhalten. Dein Gerät signiert die Anfrage, neue Zahlungen an deinen Namen und deinen npub bei @linky.fit zu stoppen. Andere Anbieter bleiben unberührt.",
           "Für die Löschung des verschlüsselten Verlaufs auf Relays gibt es keine garantierte Frist. Alte oder nicht verbundene Geräte, Nostr-Relays, Zahlungsdienste und Empfänger können Kopien von Profilen, Dateien und anderen Daten behalten. Anbieter können außerhalb des EWR tätig sein und eigene Speicherfristen festlegen.",
         ],
         id: "how-to-delete-your-data",
@@ -274,7 +279,8 @@ const copy = {
         title: "Platby",
         paragraphs: [
           "Nezávislé Cashu minty vydávajú a vyplácajú elektronickú hotovosť. Minty a služby Lightning vidia sumy a faktúry. Linky môže preposielať požiadavky siete Lightning a kontroluje prichádzajúce platby na npub.cash.",
-          "Služba @linky.fit eviduje mená, verejné kľúče, vybrané minty a platobné požiadavky. Prichádzajúcu elektronickú hotovosť môže držať do vyzdvihnutia. Pri ponukách bankových platieb zdieľaš údaje o prevode s vybranými ľuďmi.",
+          "Na smerovanie platieb Linky prepojí registrované meno u @linky.fit a voľbu mintu s tvojím verejným kľúčom. Podľa mena ho môže ktokoľvek vyhľadať. Adresa npub používa kľúč priamo. Linky eviduje faktúry, sumy a stav platieb a môže držať ecash do vyzdvihnutia. Pri ponukách bankových platieb zdieľaš údaje o prevode s vybranými ľuďmi.",
+          "Pri odstránení účtu Linky odstráni meno a nastavenia. Aby sa adresy nedali znova použiť, natrvalo uchová oddelené odtlačky mena a kľúča. Vymaže minuté nároky a z dokladov o vydaní ecash odstráni kľúč príjemcu a údaje o zapoch. Záznamy na overenie faktúr a záznamy prepojené s kľúčom na oneskorené platby a obnovu nárokov nemajú pevnú lehotu odstránenia.",
         ],
       },
       {
@@ -295,13 +301,14 @@ const copy = {
         paragraphs: [
           "Zálohuj si kľúče. Nastavenia → Odhlásiť sa vymaže údaje Linky iba na tomto zariadení. Nesynchronizované zmeny môžeš stratiť. Pri obnove sa synchronizované údaje môžu vrátiť.",
           <span key="delete-account">
-            Odstránenie účtu vyžaduje aktualizovanú aplikáciu aj službu
-            oznámení. Ak je dostupné, otvor Nastavenia → Zabezpečenie →
-            Odstrániť účet alebo postupuj podľa návodu na {deletionLink}.
+            Odstránenie účtu vyžaduje aktualizovanú aplikáciu aj služby oznámení
+            a lightningových adries. Ak je dostupné, otvor Nastavenia →
+            Zabezpečenie → Odstrániť účet alebo postupuj podľa návodu na{" "}
+            {deletionLink}.
           </span>,
           "Najprv synchronizuj a zavri Linky na ostatných zariadeniach, dokonči platby a vyber peniaze zo všetkých mintov. Prestaň používať svoju lightningovú adresu. Odstránením sa peniaze nepresunú.",
           "Linky synchronizuje odstránenie kontaktov, správ a nastavení s aktualizovanými aplikáciami na rovnakých relayoch Evolu, odstráni registrácie oznámení pre tvoju identitu a vymaže miestne údaje. Trvalý záznam o odstránení zabráni opätovnému prihláseniu do Linky s rovnakým seedom.",
-          "Seed si nechaj pre Fazole. Zostanú zdieľané záznamy peňaženky a transakcií, nastavenia Fazole a konverzácie s podporou Fazole. Služba lightningových adries @linky.fit uchováva mená a záznamy o platbách pre zatiaľ nevyzdvihnuté platby.",
+          "Seed si nechaj pre Fazole. Zostanú zdieľané záznamy peňaženky a transakcií, nastavenia Fazole a konverzácie s podporou Fazole. Zariadenie podpíše žiadosť o zastavenie nových platieb na tvoje meno aj npub u @linky.fit. Adries u iných služieb sa to netýka.",
           "Termín vymazania šifrovanej histórie na relayoch nie je zaručený. Staršie alebo odpojené zariadenia, relaye Nostr, platobné služby a príjemcovia si môžu ponechať kópie vrátane profilov a súborov. Poskytovatelia môžu pôsobiť mimo EHP a určovať si vlastnú dobu uchovávania údajov.",
         ],
         id: "how-to-delete-your-data",

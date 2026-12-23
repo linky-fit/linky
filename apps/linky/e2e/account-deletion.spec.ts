@@ -23,6 +23,7 @@ test("web deletion reaches a closed device and a fresh seed restore despite rela
   const peer = await createSeedIdentity();
   const contexts: BrowserContext[] = [];
   let leaked = false;
+  let pending = true;
   const restore = async (web = false) => {
     const context = await browser.newContext({
       viewport: MOBILE_VIEWPORT,
@@ -49,6 +50,13 @@ test("web deletion reaches a closed device and a fresh seed restore despite rela
           expiresAt: Date.now() + 60000,
         },
       }),
+    );
+    await page.route("**/api/v1/address", (route) =>
+      route.fulfill(
+        pending
+          ? { status: 409, json: { error: true } }
+          : { json: { ok: true } },
+      ),
     );
     await page.route("**/unsubscribe-all", (route) =>
       route.fulfill({ json: { ok: true } }),
@@ -90,6 +98,12 @@ test("web deletion reaches a closed device and a fresh seed restore despite rela
     await page.goto("about:blank");
     await expect(web.getByTestId("delete-confirm")).toBeDisabled();
     await web.getByRole("textbox").fill("DELETE");
+    await web.getByTestId("delete-confirm").click();
+    await expect(web.getByText(/Wait for open invoices/)).toBeVisible();
+    await expect
+      .poll(() => shardRows(web, "contacts", "contact"))
+      .toHaveLength(1);
+    pending = false;
     await web.getByTestId("delete-confirm").click();
     await expect(web.getByLabel("Word 1", { exact: true })).toBeVisible();
     expect(

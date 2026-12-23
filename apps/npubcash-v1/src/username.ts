@@ -57,7 +57,7 @@ export async function putUsername(
   if ((await deps.db.user(pubkey))?.name) {
     return failure(400, "Username already set");
   }
-  if (await deps.db.nameTaken(name)) {
+  if (await deps.db.nameTaken(name, pubkey)) {
     return failure(400, "This username is already taken");
   }
   return paymentToken

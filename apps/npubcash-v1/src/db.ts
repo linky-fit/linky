@@ -1,3 +1,4 @@
+import { installRetirementGuards } from "./retirement";
 import { SQL } from "bun";
 import { Schema } from "effect";
 
@@ -49,7 +50,6 @@ export interface V3User {
 
 export type ClaimKey = Pick<ClaimRow, "mint_url" | "quote_id">;
 
-/** `v1_claims` is this service's only table; everything else belongs to v3. */
 export class Database {
   readonly sql: SQL;
 
@@ -70,6 +70,7 @@ export class Database {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         PRIMARY KEY (mint_url, quote_id)
       )`;
+    await installRetirementGuards(this.sql);
   }
 
   close(): Promise<void> {
@@ -191,9 +192,11 @@ export class Database {
     return user;
   }
 
-  async nameTaken(name: string): Promise<boolean> {
+  async nameTaken(name: string, pubkey: string): Promise<boolean> {
     const [row]: { taken: boolean }[] = await this.sql`
-      SELECT EXISTS (SELECT 1 FROM l_users WHERE lower(name) = ${name}) AS taken`;
+      SELECT EXISTS (SELECT 1 FROM l_users WHERE lower(name) = ${name})
+        OR EXISTS (SELECT FROM linky_retired
+          WHERE digest IN (sha256(('name:' || ${name}::text)::bytea), sha256(('key:' || ${pubkey}::text)::bytea))) AS taken`;
     return row?.taken === true;
   }
 

@@ -313,13 +313,15 @@ export const pt = {
 
   deleteAccount: "Excluir conta",
   deleteConsequences:
-    "Seus contatos, mensagens e ajustes serão apagados para sempre. Esta semente não abrirá o Linky de novo.\n\nSincronize e feche o Linky nos outros dispositivos, conclua os pagamentos e esvazie todas as casas da moeda.",
+    "Seus contatos, mensagens e ajustes serão apagados para sempre. Esta semente não abrirá o Linky de novo. Seus endereços @linky.fit deixam de receber novos pagamentos. O nome não poderá ser reutilizado.\n\nSincronize e feche o Linky nos outros dispositivos, conclua os pagamentos e esvazie todas as casas da moeda.",
   deleteDetails: "O que permanece",
   deleteRetention:
-    "O Linky pede aos relays Nostr que removam seu perfil público, anúncios (inclusive os que você repassou) e preferência por dinheiro em espécie. Relays offline podem não receber o pedido e apps antigos podem publicar os dados novamente.\n\nGuarde a semente para o Fazole. Os registros compartilhados da carteira, conversas com o suporte do Fazole, endereços Lightning e valores a receber permanecem. O Linky remove os registros de notificações desta identidade.\n\nOs relays podem apagar o histórico criptografado depois, sem prazo garantido. Apps antigos, relays Nostr, casas da moeda e destinatários podem manter cópias.",
+    "O Linky pede aos relays Nostr que removam seu perfil público, anúncios (inclusive os que você repassou) e preferência por dinheiro em espécie. Relays offline podem não receber o pedido e apps antigos podem publicar os dados novamente.\n\nGuarde a semente para o Fazole. Os registros compartilhados da carteira e as conversas com o suporte do Fazole permanecem. O Linky guarda hashes para impedir a reutilização e registros para verificar e resgatar pagamentos atrasados. Endereços de outros serviços não mudam. O Linky remove os registros de notificações desta identidade.\n\nOs relays podem apagar o histórico criptografado depois, sem prazo garantido. Apps antigos, relays Nostr, casas da moeda e destinatários podem manter cópias.",
   deleteType: "Digite DELETE para confirmar",
   deleteSync:
     "Aguarde a sincronização de todos os relays Evolu. Ative os relays desativados e tente novamente com armazenamento persistente.",
+  deleteAddressPending:
+    "Aguarde as faturas em aberto expirarem, resgate os pagamentos recebidos e tente de novo.",
   deleteFunds:
     "Confira todas as casas da moeda, pagamentos pendentes, transferências, agendamentos e pedidos de endereço. Nenhum dinheiro foi movido.",
   deleteIdentity:
