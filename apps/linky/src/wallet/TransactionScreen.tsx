@@ -1,13 +1,14 @@
-import type { TransactionRecord } from "@linky-fit/linksync";
-import { useLiveValue } from "@linky-fit/linksync/react";
 import { readRecurringRunRef } from "@linky-fit/recurring-payment";
-import { useAtomSet } from "@linky-fit/linkstr-react";
+import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import {
   readRepeatablePayment,
   type TransactionItem,
 } from "@linky-fit/linky-core/lib/transactionHistory";
 import { recurringPaymentPrefillAtom } from "@linky-fit/linky-core/state/wallet/recurring";
-import { useTransactionsRepository } from "@linky-fit/linky-core/react/useLinksync";
+import {
+  allTransactionsAtom,
+  historyLoadedAtom,
+} from "@linky-fit/linky-core/state/wallet/history";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import {
   signedAmountText,
@@ -36,28 +37,22 @@ import { PaymentLabelRow } from "./PaymentLabel";
 import { TransactionAvatar } from "./TransactionRow";
 
 const withoutScheme = (value: string) => value.replace(/^https?:\/\//u, "");
-const idOf = (record: TransactionRecord) => record.id;
+const idOf = (item: TransactionItem) => item.id;
 
 /** One transaction of the payment history: its row, then what is known about it. */
 export function TransactionScreen() {
   const { t } = useTranslation();
   const route = useRoute("transaction");
-  const records = useLiveValue<ReadonlyArray<TransactionRecord> | null>(
-    useTransactionsRepository(),
-    null,
-  );
-  const resolved = useRouteItem("transaction", "id", records, idOf);
+  const loaded = useAtomValue(historyLoadedAtom);
+  const transactions = useAtomValue(allTransactionsAtom);
+  const resolved = useRouteItem("transaction", "id", transactions, idOf);
   const history = useTransactionHistory();
   const up = routePath(
     upOf(route ?? { kind: "walletHistory" }) ?? { kind: "wallet" },
   );
-  if (route === null || resolved._tag === "NotFound")
+  if (route === null || (resolved._tag === "NotFound" && loaded))
     return <Redirect href={up} />;
-  // The history reads the same records itself and may answer a moment later.
-  const item =
-    resolved._tag === "Found"
-      ? (history.transactionsById.get(resolved.value.id) ?? null)
-      : null;
+  const item = resolved._tag === "Found" ? resolved.value : null;
   return (
     <AppScreen route={route}>
       {item === null ? (

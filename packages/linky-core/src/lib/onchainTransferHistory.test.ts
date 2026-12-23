@@ -92,6 +92,37 @@ describe("withOnchainTransfers", () => {
     ]);
   });
 
+  it("takes the first payment without a row that covers a send for its ecash", () => {
+    const transfer = onchainTransferViewFixture({
+      createdAtSec: 10,
+      phase: "completed",
+    });
+    const unrecorded = (id: string, createdAtSec: number, amount: number) => ({
+      ...transaction(id, createdAtSec),
+      amount,
+      method: "cashu_emit",
+      missingRow: {
+        id: createIdFromString<"Transaction">(id),
+        createdAtSec,
+        direction: "out",
+        status: "ok",
+      } as const,
+    });
+    const later = unrecorded("later", 30, 101_000);
+    const small = unrecorded("small", 11, 21);
+    const earlier = unrecorded("earlier", 5, 101_000);
+    const payment = unrecorded("payment", 12, 101_001);
+    const others = [later, small, earlier];
+    const shown = (ecash: readonly TransactionItem[]) =>
+      withOnchainTransfers(ecash, [transfer]).flatMap((entry) =>
+        entry.kind === "transaction" ? [entry.item] : [],
+      );
+
+    expect(shown([later, payment, small, earlier])).toEqual(others);
+    const recorded = transaction("recorded", 12, transfer.id);
+    expect(shown([later, recorded, small, earlier])).toEqual(others);
+  });
+
   it.each([
     [null, "Payment label"],
     ["Transfer label", "Transfer label"],

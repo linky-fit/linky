@@ -20,22 +20,40 @@ export const historyEntryTime = (entry: HistoryEntry): number =>
     : entry.transfer.createdAtSec;
 
 /**
+ * A send's payment that has no row names no transfer: the first one made
+ * after the request that covers its amount, as a request is paid right away.
+ */
+const missingSendEcash = (
+  { createdAtSec, direction, sendAmount }: OnchainTransferView,
+  transactions: readonly TransactionItem[],
+): TransactionItem | undefined =>
+  direction === "send"
+    ? transactions.findLast(
+        (item) =>
+          item.missingRow !== undefined &&
+          item.method === "cashu_emit" &&
+          item.createdAtSec >= createdAtSec &&
+          (item.amount ?? 0) >= sendAmount,
+      )
+    : undefined;
+
+/**
  * The transaction a completed transfer's row stands for: the first settled one
  * in its direction naming the transfer's id as its NUT-18 request id, which is
  * its ecash paid to or received from the on-chain operator.
  */
 export const onchainTransferEcash = (
-  { direction, id, phase }: OnchainTransferView,
+  transfer: OnchainTransferView,
   transactions: readonly TransactionItem[],
 ): TransactionItem | undefined =>
-  phase === "completed"
-    ? transactions.findLast(
+  transfer.phase === "completed"
+    ? (transactions.findLast(
         (item) =>
           item.status === "ok" &&
           item.hiddenReason === null &&
-          item.direction === (direction === "send" ? "out" : "in") &&
-          readRequestIdFromDetails(item.details) === id,
-      )
+          item.direction === (transfer.direction === "send" ? "out" : "in") &&
+          readRequestIdFromDetails(item.details) === transfer.id,
+      ) ?? missingSendEcash(transfer, transactions))
     : undefined;
 
 /**

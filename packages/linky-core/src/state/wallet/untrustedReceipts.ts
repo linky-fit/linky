@@ -16,8 +16,8 @@ import {
 import { Option, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { isHiddenTestMint, normalizeMintUrl } from "../../utils/mint";
-import { localMessagesAtom } from "../messages/readModel";
-import { extractCashuTokenFromText, tokenProofsKey } from "../../lib/tokenText";
+import { senderByTokenAtom } from "../messages/tokenSenders";
+import { tokenProofsKey } from "../../lib/tokenText";
 import {
   type LinkshuReadModel,
   walletReadModelAtom,
@@ -35,24 +35,6 @@ const decode = Schema.decodeUnknownOption(
     }),
   ),
 );
-
-const senderByTokenAtom = Atom.readable((get) => {
-  const senders = new Map<string, string | null>();
-  for (const message of get(localMessagesAtom)) {
-    if (message.direction !== "in" || !message.contactId) continue;
-    const token = extractCashuTokenFromText(message.content);
-    if (!token) continue;
-    const key = createIdFromString<"CashuToken">(token);
-    const previous = senders.get(key);
-    senders.set(
-      key,
-      previous === undefined || previous === message.contactId
-        ? message.contactId
-        : null,
-    );
-  }
-  return senders;
-});
 
 // Older receipts saved only the hash of the re-signed token. A batch is a match only when that hash agrees.
 const legacyProofIds = (

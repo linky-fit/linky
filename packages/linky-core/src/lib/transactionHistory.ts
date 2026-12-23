@@ -8,6 +8,7 @@ import {
   type TransactionId,
   type TransactionCategory,
   type TransactionDirection,
+  type TransactionInsert,
   type TransactionRecord,
   type TransactionStatus,
 } from "@linky-fit/linksync";
@@ -44,6 +45,8 @@ export interface TransactionItem {
   isReturned: boolean;
   /** The user's private label. */
   label: string | null;
+  /** The row to store once the user labels a payment that has none. */
+  missingRow?: TransactionInsert;
   method: string | null;
   mint: string | null;
   note: string | null;
@@ -269,8 +272,15 @@ export const receiptSwapFee = (
     : null;
 };
 
+/** A stored row, or one made up for a payment that has none, which then names what to store. */
+export type HistoryRecord = Omit<
+  TransactionRecord,
+  "createdAt" | "iconKind" | "ownerId" | "updatedAt"
+> &
+  Pick<TransactionItem, "missingRow">;
+
 const toTransactionItem = (
-  record: TransactionRecord,
+  record: HistoryRecord,
   operation: StoredOperation | null,
   details: JsonValue | null,
 ): TransactionItem => ({
@@ -287,6 +297,7 @@ const toTransactionItem = (
   id: record.id,
   isReturned: operation?.kind === "send" && operation.status === "returned",
   label: record.label,
+  ...(record.missingRow ? { missingRow: record.missingRow } : {}),
   method: asNonEmptyString(record.method),
   mint: asNonEmptyString(record.mint),
   note:
@@ -430,7 +441,7 @@ const eventKeyOf = (
  * record is in it; one that another stands for has a `hiddenReason`.
  */
 export const buildTransactionHistory = (
-  records: readonly TransactionRecord[],
+  records: readonly HistoryRecord[],
   operations: readonly StoredOperation[],
 ): {
   transactions: TransactionItem[];
