@@ -85,7 +85,10 @@ const MAX_SWAP_ATTEMPTS = 5;
 const COLLISION_FALLBACK_BUMP = 64;
 
 type AcceptFailure =
-  MintUnreachable | MintRejected | TokenAlreadySpent | CounterLockTimeout;
+  | MintUnreachable
+  | MintRejected
+  | TokenAlreadySpent
+  | CounterLockTimeout;
 
 const isTransient = (error: AcceptFailure): boolean =>
   error._tag === "MintUnreachable" || error._tag === "CounterLockTimeout";

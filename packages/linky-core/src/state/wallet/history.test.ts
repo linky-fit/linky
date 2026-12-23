@@ -1,10 +1,10 @@
-import { StoredOperation } from "@linky-fit/linkshu";
+import { NewOperation } from "@linky-fit/linkshu";
 import {
   makeTransactionsRepository,
   makeWalletRepository,
   transactionIdForOperation,
 } from "@linky-fit/linksync";
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { afterEach, expect, it, vi } from "vitest";
 import { signedInSession, testPlatformPorts } from "../../testing/appRegistry";
@@ -17,17 +17,8 @@ import { allTransactionsAtom, historyLoadedAtom } from "./history";
 
 afterEach(() => void vi.useRealTimers());
 
-const send = (tokenText: string) => {
-  const { id: _, ...operation } = Schema.encodeSync(StoredOperation)(
-    createTransferFixture({ status: "done", tokenText }),
-  );
-  return Schema.decodeUnknownSync(
-    Schema.Struct({
-      ...StoredOperation.fields,
-      id: Schema.optional(Schema.String),
-    }),
-  )(operation);
-};
+const send = (tokenText: string) =>
+  new NewOperation(createTransferFixture({ status: "done", tokenText }));
 
 it("lists a payment without a row once loaded, and a new one only when its row stays away", async () => {
   const { store } = makeTestLinkyStore();

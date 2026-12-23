@@ -126,7 +126,7 @@ it("adds a trimmed label beside the note, changes it and removes it", async () =
 it("stores the row of a payment that has none only with its label, which a later write keeps", async () => {
   const { store } = makeTestLinkyStore();
   const transactions = makeTransactionsRepository(store);
-  const { id: _, ...send } = createTransferFixture({ status: "done" });
+  const send = createTransferFixture({ status: "done" });
   const operation = await Effect.runPromise(
     makeWalletRepository(store).operations.insert(new NewOperation(send)),
   );
