@@ -308,7 +308,7 @@ export const cs = {
     "Kontakty, zprávy a nastavení se trvale smažou. Tímto seedem už Linky neotevřete.\n\nNejdřív synchronizujte a zavřete ostatní zařízení, dokončete platby a vyberte peníze ze všech mincoven.",
   deleteDetails: "Co zůstane",
   deleteRetention:
-    "Seed si nechte pro Fazole. Sdílené záznamy peněženky, chat s podporou Fazole, lightningové adresy a nároky na platby zůstanou. Linky odhlásí oznámení této identity.\n\nServery mohou šifrovanou historii smazat později, bez zaručeného termínu. Starší aplikace, servery Nostr, mincovny a příjemci si mohou nechat kopie.",
+    "Linky požádá servery Nostr o smazání veřejného profilu, inzerátů (včetně těch předaných dál) a předvolby hotovosti. Nedostupné servery nemusí žádost dostat a starší aplikace mohou údaje znovu zveřejnit.\n\nSeed si nechte pro Fazole. Sdílené záznamy peněženky, chat s podporou Fazole, lightningové adresy a nároky na platby zůstanou. Linky odhlásí oznámení této identity.\n\nServery mohou šifrovanou historii smazat později, bez zaručeného termínu. Starší aplikace, servery Nostr, mincovny a příjemci si mohou nechat kopie.",
   deleteType: "Pro potvrzení napište DELETE",
   deleteSync:
     "Počkejte na synchronizaci všech serverů Evolu. Zapněte vypnuté servery a zkuste to znovu s trvalým úložištěm.",

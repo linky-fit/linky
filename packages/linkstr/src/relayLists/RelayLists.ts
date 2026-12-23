@@ -112,7 +112,7 @@ export class RelayLists extends Context.Service<RelayLists>()(
           };
         }).pipe(inspectPlainOperation(inspector, "relayLists.publish", draft));
 
-      const fetchOwnRelayLists = (): Effect.Effect<
+      const fetchOwnRelayLists = ({ generalOnly = false } = {}): Effect.Effect<
         FetchedRelayLists,
         AllRelaysUnreachable | NoReadRelaysConfigured
       > =>
@@ -128,7 +128,9 @@ export class RelayLists extends Context.Service<RelayLists>()(
             context.transport,
             relays,
             {
-              kinds: [RELAY_LIST_KIND, DM_RELAY_LIST_KIND],
+              kinds: generalOnly
+                ? [RELAY_LIST_KIND]
+                : [RELAY_LIST_KIND, DM_RELAY_LIST_KIND],
               authors: [context.identity.pubkey],
             },
             { perRelayTimeout: FETCH_PER_RELAY_TIMEOUT },
@@ -138,7 +140,7 @@ export class RelayLists extends Context.Service<RelayLists>()(
           );
           const relayList = newest(own, RELAY_LIST_KIND) ?? null;
           const writes = additionalWriteRelays(relayList ?? undefined, relays);
-          if (writes.length) {
+          if (!generalOnly && writes.length) {
             const more = yield* fetchPlainEvents(
               context.transport,
               writes,
@@ -161,7 +163,9 @@ export class RelayLists extends Context.Service<RelayLists>()(
               ),
             );
           }
-          const dmRelayList = newest(own, DM_RELAY_LIST_KIND) ?? null;
+          const dmRelayList = generalOnly
+            ? null
+            : (newest(own, DM_RELAY_LIST_KIND) ?? null);
           return {
             result: new FetchedRelayLists({
               relays:

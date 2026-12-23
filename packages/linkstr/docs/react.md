@@ -41,6 +41,7 @@ Each call runs exactly once, on the runtime that is current when the call is mad
 | `sendBankOffer`                            | `BankOffers.send`                                                                    |
 | `publishProfile`, `publishStatus`          | `Profiles.publishProfile`, `Profiles.publishStatus`                                  |
 | `fetchProfile`, `fetchProfiles`            | `Profiles.fetchProfile`, `Profiles.fetchProfiles`                                    |
+| `withdrawProfileAndListings`               | `Profiles.withdrawProfileAndListings`                                                |
 | `republishOwnProfile`                      | `Profiles.republishOwnProfile`                                                       |
 | `discoverActiveProfiles`, `searchProfiles` | `Profiles.discoverActiveProfiles`, `Profiles.searchProfiles` (`{ query, options? }`) |
 | `publishRelayLists`, `fetchOwnRelayLists`  | `RelayLists.publishRelayLists`, `RelayLists.fetchOwnRelayLists`                      |

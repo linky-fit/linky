@@ -22,6 +22,34 @@ import {
 
 export const OUTBOX_STORAGE_KEY = "linky.outbox";
 
+interface RelayPreferences {
+  readonly dmRelays: readonly string[] | undefined;
+  readonly markers: Readonly<Record<string, "read" | "write">> | undefined;
+}
+
+export const linkstrRelayPolicy = (
+  nostrRelays: NostrRelayConfig,
+  fetchRelays: readonly string[],
+  preferences?: RelayPreferences,
+) => {
+  const relays = fetchRelays.filter(makeNostrRelays(nostrRelays).isRelayUrl);
+  const directed = (exclude: "read" | "write") => {
+    const filtered = relays.filter(
+      (url) => preferences?.markers?.[relayIdentity(url)] !== exclude,
+    );
+    return filtered.length ? filtered : relays;
+  };
+  const inbox = preferences?.dmRelays?.filter(
+    makeNostrRelays(nostrRelays).isRelayUrl,
+  );
+  return {
+    allowInsecureLocalhost: nostrRelays.allowInsecureLocalhostRelays,
+    readRelays: directed("write"),
+    writeRelays: directed("read"),
+    dmRelays: inbox?.length ? inbox : relays,
+  };
+};
+
 /**
  * The linkstr runtime's config for `nsec`, with its outbox and inbox cursor
  * in `storage`; null without a valid nsec. `inboxCursors` is null before
@@ -41,10 +69,7 @@ export const buildLinkstrConfig = ({
 }: {
   readonly onchainOperator?: OnchainOperator | null;
   readonly nsec: string | null;
-  readonly preferences?: {
-    readonly dmRelays: readonly string[] | undefined;
-    readonly markers: Readonly<Record<string, "read" | "write">> | undefined;
-  };
+  readonly preferences?: RelayPreferences;
   readonly fetchRelays: ReadonlyArray<string>;
   readonly inboxCursors: InboxCursorsRepository | null;
   readonly storage: StringStorage;
@@ -55,22 +80,9 @@ export const buildLinkstrConfig = ({
   if (!nsec) return null;
   const identity = identityFromNsec(nsec.trim());
   if (!identity) return null;
-  const relays = fetchRelays.filter(makeNostrRelays(nostrRelays).isRelayUrl);
-  const directed = (exclude: "read" | "write") => {
-    const filtered = relays.filter(
-      (url) => preferences?.markers?.[relayIdentity(url)] !== exclude,
-    );
-    return filtered.length ? filtered : relays;
-  };
-  const inbox = preferences?.dmRelays?.filter(
-    makeNostrRelays(nostrRelays).isRelayUrl,
-  );
   return {
     secretKey: identity.secretKey,
-    allowInsecureLocalhost: nostrRelays.allowInsecureLocalhostRelays,
-    readRelays: directed("write"),
-    writeRelays: directed("read"),
-    dmRelays: inbox?.length ? inbox : relays,
+    ...linkstrRelayPolicy(nostrRelays, fetchRelays, preferences),
     appMessageFallback: onchainOperator
       ? { app: onchainTransferChannel.app, peer: onchainOperator.pubkey }
       : undefined,

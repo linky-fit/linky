@@ -4,7 +4,14 @@ import { createSeedIdentity } from "./helpers/identity";
 import { isHydrated, shardRows } from "./helpers/linkyHooks";
 import { saveContact } from "./helpers/expoAccounts";
 import { savedContactId } from "./helpers/contacts";
-import { sendDirectMessage, watchNostrInbox } from "./helpers/relay";
+import { openRoute } from "./helpers/routes";
+import {
+  npubToHex,
+  publishProfileToRelay,
+  queryRelay,
+  sendDirectMessage,
+  watchNostrInbox,
+} from "./helpers/relay";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 
 test.use({ trace: "off", screenshot: "off", serviceWorkers: "block" });
@@ -58,9 +65,19 @@ test("web deletion reaches a closed device and a fresh seed restore despite rela
     await expect.poll(() => shardRows(page, "messages", "message")).toEqual([]);
   };
   try {
+    const ownEvents = (kind: number) =>
+      queryRelay({ authors: [npubToHex(account.npub)], kinds: [kind] }, 5000);
+    const hasSlots = async () =>
+      (await ownEvents(34133)).some((event) =>
+        event.tags.some(([tag]) => tag === "slot"),
+      );
+    await publishProfileToRelay(account.nsec, { name: "Garden Club" });
     const { page, ready } = await restore();
     await ready();
     await saveContact(page, peer.npub);
+    await openRoute(page, "collaboration/cash");
+    await page.getByRole("radio", { name: "I have cash" }).click();
+    await expect.poll(hasSlots).toBe(true);
     await sendDirectMessage(peer.nsec, account.npub, "Old message");
     await expect
       .poll(() => shardRows(page, "messages", "message"))
@@ -83,6 +100,8 @@ test("web deletion reaches a closed device and a fresh seed restore despite rela
     await page.goto("/contacts");
     await empty(page);
     await empty((await restore()).page);
+    expect((await ownEvents(0)).map((event) => event.content)).toEqual(["{}"]);
+    expect(await hasSlots()).toBe(false);
     expect(leaked).toBe(false);
   } finally {
     for (const context of contexts) await context.close();

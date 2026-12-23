@@ -7,7 +7,13 @@ import {
   makeOnchainTransfersRepository,
   type LinkyStore,
 } from "@linky-fit/linksync";
-import { isPubkey } from "@linky-fit/linkstr";
+import {
+  identityFromNsec,
+  isPubkey,
+  Profiles,
+  RelayLists,
+  runLinkstr,
+} from "@linky-fit/linkstr";
 import {
   onchainTransferView,
   isFinishedOnchainTransferPhase,
@@ -35,6 +41,12 @@ import {
   LOCAL_PENDING_PAYMENTS_STORAGE_KEY_PREFIX,
   NOSTR_ATTACHED_NSEC_STORAGE_KEY,
 } from "@linky-fit/linky-core/utils/constants";
+import { linkstrRelayPolicy } from "@linky-fit/linky-core/lib/linkstrConfig";
+import {
+  makeNostrRelays,
+  relayIdentity,
+} from "@linky-fit/linky-core/utils/nostrRelays";
+import { recommendedRelaysAtom } from "@linky-fit/linky-core/state/messages/relays";
 import { sleep } from "@linky-fit/linky-core/utils/time";
 import { Effect, Schema } from "effect";
 import type { AtomRegistry } from "effect/reactivity";
@@ -156,6 +168,59 @@ async function forgetPush(nsec: string) {
     throw new Error("Push removal failed");
 }
 
+// The deletion screen runs without the signed-in shell, including on a fresh browser restore.
+async function withdrawNostr(registry: Registry, nsec: string) {
+  const identity = identityFromNsec(nsec);
+  if (!identity) throw new Error("Missing identity");
+  const { config, kv } = registry.get(platformAtom);
+  const relays = makeNostrRelays(config.nostrRelays);
+  const cached = relays.loadCachedRelayLists(kv, identity.pubkey);
+  const recommended = registry.get(recommendedRelaysAtom);
+  const policy = (
+    urls: readonly string[],
+    markers: Readonly<Record<string, "read" | "write">> | undefined,
+  ) => ({
+    secretKey: identity.secretKey,
+    ...linkstrRelayPolicy(
+      config.nostrRelays,
+      relays.withRecommendedNostrRelays(urls, recommended),
+      { markers, dmRelays: undefined },
+    ),
+  });
+  const bootstrap = policy(cached?.relayUrls ?? [], cached?.markers);
+  const lists = await runLinkstr(
+    bootstrap,
+    Effect.flatMap(RelayLists, (service) =>
+      service.fetchOwnRelayLists({ generalOnly: true }),
+    ),
+  ).catch(() => null);
+  const target =
+    lists?.relays?.length &&
+    (lists.relaysUpdatedAt ?? 0) >= (cached?.relaysUpdatedAt ?? 0)
+      ? policy(
+          lists.relays.map((entry) => entry.relay),
+          Object.fromEntries(
+            lists.relays.flatMap(({ relay, marker }) =>
+              marker ? [[relayIdentity(relay), marker] as const] : [],
+            ),
+          ),
+        )
+      : bootstrap;
+  const receipts = await runLinkstr(
+    target,
+    Effect.flatMap(Profiles, (profiles) =>
+      profiles.withdrawProfileAndListings(),
+    ),
+  );
+  report(
+    receipts.every(
+      (r) => r.results.length && r.results.every((result) => result.accepted),
+    )
+      ? "Nostr withdrawal accepted"
+      : "Nostr withdrawal incomplete",
+  );
+}
+
 const pendingPaymentPrefixes = [
   LOCAL_PENDING_PAYMENTS_STORAGE_KEY_PREFIX,
   LOCAL_NPUB_CASH_CLAIM_INBOX_STORAGE_KEY_PREFIX,
@@ -226,6 +291,11 @@ export async function deleteAccount(registry: Registry) {
       await Effect.runPromise(settings.set("linkyAccountDeleted", "deleted"));
       report("marked");
       await syncAll(store, opened, count);
+      const beforeWithdrawal = await check();
+      if (beforeWithdrawal) return beforeWithdrawal;
+      await withdrawNostr(registry, session.secrets.nsec).catch(() =>
+        report("Nostr withdrawal failed"),
+      );
       await Effect.runPromise(deleteLinkyRows(store));
       await syncAll(store, opened, count);
       report("delivered");

@@ -1,5 +1,5 @@
 import { Effect, Exit, Layer, Option } from "effect";
-import { verifyEvent } from "nostr-tools";
+import { finalizeEvent, verifyEvent } from "nostr-tools";
 import type { Event as NostrToolsEvent } from "nostr-tools";
 import { RelayUrl } from "../domain/primitives";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
@@ -100,4 +100,57 @@ describe("Profiles.publishProfile", () => {
       lud16: "alice@pay.test",
     });
   });
+});
+
+it("withdraws only our profile and listings, superseding even old extra chunks when a relay rejects deletion", async () => {
+  const prior = Math.floor(Date.now() / 1000) + 10;
+  const signed = (kind: number, d: string, signer = alice) =>
+    finalizeEvent(
+      { kind, tags: [["d", d]], content: "prior", created_at: prior },
+      signer.secretKey,
+    );
+  const chunk = signed(34133, "listings:2");
+  const published: SignedPlainEvent[] = [];
+  const exit = await runWith(
+    stubPlainTransport(published, (event) => event.kind !== 5, {
+      fetch: () =>
+        Effect.succeed([
+          chunk,
+          signed(34133, "other"),
+          signed(34133, "listings:1", makeIdentity()),
+        ]),
+    }),
+    Effect.flatMap(Profiles, (profiles) =>
+      profiles.withdrawProfileAndListings(),
+    ),
+  );
+  assert(Exit.isSuccess(exit));
+  const request = published.find((event) => event.kind === 5);
+  assert(request);
+  expect(request.tags.filter(([tag]) => tag === "e")).toEqual([
+    ["e", chunk.id],
+  ]);
+  expect(request.tags).toEqual(
+    expect.arrayContaining([
+      ["a", `0:${alice.pubkey}:`],
+      ["a", `34133:${alice.pubkey}:listings`],
+      ["a", `34133:${alice.pubkey}:listings:2`],
+    ]),
+  );
+  expect(request.created_at).toBeGreaterThanOrEqual(prior);
+  expect(published).toHaveLength(4);
+  for (const event of published) {
+    expect(verifyEvent(event)).toBe(true);
+    expect(event.pubkey).toBe(alice.pubkey);
+    if (event.kind !== 5)
+      expect(event.created_at).toBeGreaterThan(request.created_at);
+  }
+  expect(
+    published
+      .filter((event) => event.kind === 34133)
+      .map((event) => event.tags[0]),
+  ).toEqual([
+    ["d", "listings"],
+    ["d", "listings:2"],
+  ]);
 });

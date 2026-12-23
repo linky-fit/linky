@@ -30,6 +30,12 @@ The result is a `ProfileFetchResult`: `result.profile?.metadata.displayName`, `r
 
 `publishProfile` reaches only the write relays configured at the time. After the relay set changes, `republishOwnProfile()` finds the newest own kind 0 on any read or write relay and publishes that signed event, unchanged, to every write relay that answered without it or with an older one. It returns one `RelayPublishResult` per relay it published to, an empty list when nothing was missing, and never fails: a relay that does not answer is neither a source nor a target.
 
+### Withdrawing a profile and listings
+
+After confirming the identity and stopping its publishers, call `Profiles.withdrawProfileAndListings()`. It checks the configured write relays for signed events of that identity, then sends a [NIP-09](https://github.com/nostr-protocol/nips/blob/master/09.md) request for the profile, the [listings document](./listings.md) and any extra chunks it found, with their known event IDs. It also publishes newer empty replacements so readers can drop cached data even on relays that ignore kind 5. Status, relay lists and messages are untouched.
+
+Every publish runs independently. Inspect each returned receipt and its per-relay results. Retry the whole call if needed. Acceptance cannot guarantee erasure. Offline relays, caches and copies held by recipients can retain content, and another client with the key can publish again.
+
 ### Wire format
 
 | Event   | Kind  | Tags                                                     | Content                                                                                                                        |
@@ -104,7 +110,7 @@ const publishThenFetch = Effect.gen(function* () {
 
 Both publishes always run to completion; if either was accepted by no relay the operation fails with that event's `NoRelayAcceptedEvent`, and the other may still have landed.
 
-`fetchOwnRelayLists()` queries configured read and write relays and checks up to four additional advertised write relays for the inbox and returns `FetchedRelayLists`; a `null` list means no event of that kind was found anywhere. There is no watch: relay lists are read on demand. Apply kind 10002 read and write markers separately from the kind 10050 DM inbox and compare each timestamp with its own cached value. A dedicated service account can call `ensureDmInbox(relays)` to announce a missing inbox without replacing an existing list or publishing a general relay list.
+`fetchOwnRelayLists()` queries configured read and write relays and checks up to four additional advertised write relays for the inbox and returns `FetchedRelayLists`; a `null` list means no event of that kind was found anywhere. Pass `{ generalOnly: true }` to fetch only the signed NIP-65 list and skip inbox discovery. The DM fields then stay null. There is no watch: relay lists are read on demand. Apply kind 10002 read and write markers separately from the kind 10050 DM inbox and compare each timestamp with its own cached value. A dedicated service account can call `ensureDmInbox(relays)` to announce a missing inbox without replacing an existing list or publishing a general relay list.
 
 `fetchPeerPreferences(pubkey, hints?)` looks up signed kinds 10002, 10050 and 10019 on read relays and up to four discovery hints, then follows up to four new write relays. Each round waits up to two seconds. A runtime shares concurrent lookups, caches a resolved inbox for five minutes and retries missing inboxes after ten seconds. An empty inbox blocks ordinary messages and unsolicited tokens. Ask the peer to publish an inbox. For a [NUT-18 payment](./chat.md#cashu-tokens), check the request’s transport with `Chat.resolvePaymentRequestRelays`. A null sat mint list means unknown preferences. An empty list offers no sat mint. Only use these as preferences for unsolicited payments. An explicit Cashu request supplies its own terms.
 
