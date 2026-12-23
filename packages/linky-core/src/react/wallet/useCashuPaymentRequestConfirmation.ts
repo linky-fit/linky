@@ -116,20 +116,16 @@ export const useCashuPaymentRequestConfirmation = ({
     [autoPayLimit, pay, quote, reportUnpayable, setPending],
   );
 
-  /** Changing the source invalidates the old quote, even if the new mint cannot cover the amount. */
   const enterCashuPaymentRequestAmount = useCallback(
-    async (entered: number, sourceMint?: MintUrl) => {
+    async (amountSat: number) => {
       if (!pending || cashuIsBusy) return;
-      const amountSat =
-        pending.request.amount ?? pending.quote?.amount ?? entered;
-      const draft = {
-        ...pending,
-        sourceMint,
-        quote: null,
-        insufficientAmount: null,
-      };
+      const draft = { ...pending, insufficientAmount: null };
       setPending(draft);
-      const outcome = await quote(pending.request, amountSat, sourceMint);
+      const outcome = await quote(
+        pending.request,
+        amountSat,
+        pending.sourceMint,
+      );
       if (outcome === null) return;
       if (isQuote(outcome)) {
         setPending((current) =>

@@ -1453,14 +1453,18 @@ export const en = {
   paySend: "Pay",
   paymentRequestConfirmTitle: "Confirm payment",
   paymentRequestConfirmRecipient: "Recipient: {recipient}",
-  paymentRequestConfirmMint: "Mint: {mint}",
   paymentRequestInsecureTransport:
     "The payment request uses an insecure (http) transport. Rejected.",
   paymentRequestInsecureTransportWarning:
     "Warning: this request sends the tokens over an insecure (http) connection.",
-  paymentRequestAddMint: "Pay through {mint}? It will be added to your mints.",
+  paymentRequestMintMoveTitle: "Pay through {mint}?",
+  paymentRequestMintMove:
+    "The recipient accepts this mint. Linky first moves the money there from {source}.",
+  paymentRequestMintMoveAddsMint:
+    "The recipient accepts this mint. Linky first moves the money there from {source} and adds it to your mints.",
   paymentRequestFees: "Plus up to {fee} in fees",
-  paymentRequestMaxTotal: "At most {total} in total; unused fees come back",
+  paymentRequestMaxTotal:
+    "At most {total}, including up to {fee} in fees. Unused fees come back.",
   paymentRequestOtherRecipient:
     "This payment goes to {recipient}, not to the person in this chat.",
   paymentRequestEnterAmount: "Enter the amount",

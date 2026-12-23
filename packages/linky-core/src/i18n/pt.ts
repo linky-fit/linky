@@ -1480,16 +1480,18 @@ export const pt = {
   paySend: "Pagar",
   paymentRequestConfirmTitle: "Confirmar pagamento",
   paymentRequestConfirmRecipient: "Destinatário: {recipient}",
-  paymentRequestConfirmMint: "Mint: {mint}",
   paymentRequestInsecureTransport:
     "O pedido de pagamento usa um transporte inseguro (http). Rejeitado.",
   paymentRequestInsecureTransportWarning:
     "Aviso: este pedido envia os tokens por uma conexão insegura (http).",
-  paymentRequestAddMint:
-    "Pagar através de {mint}? Ela será adicionada às suas mints.",
+  paymentRequestMintMoveTitle: "Pagar através de {mint}?",
+  paymentRequestMintMove:
+    "O destinatário aceita esta mint. O Linky primeiro move o dinheiro de {source} para lá.",
+  paymentRequestMintMoveAddsMint:
+    "O destinatário aceita esta mint. O Linky primeiro move o dinheiro de {source} para lá e a adiciona às suas mints.",
   paymentRequestFees: "Mais até {fee} em taxas",
   paymentRequestMaxTotal:
-    "No máximo {total} no total; taxas não usadas voltam para você",
+    "No máximo {total}, incluindo até {fee} em taxas. Taxas não usadas voltam para você.",
   paymentRequestOtherRecipient:
     "Este pagamento vai para {recipient}, não para a pessoa desta conversa.",
   paymentRequestEnterAmount: "Digite o valor",

@@ -6,7 +6,7 @@ import {
 import { reviewTokenAtom } from "@linky-fit/linky-core/state/wallet/mintTrust";
 import { ReceiveReview } from "./mints/ReceiveReview";
 
-import type { MintUrl, LnurlWithdrawPreview } from "@linky-fit/linkshu";
+import type { LnurlWithdrawPreview } from "@linky-fit/linkshu";
 import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import { parseDefaultLightningAddressNpub } from "@linky-fit/linky-core/lib/derivedProfile";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
@@ -281,8 +281,10 @@ const useExactAmount = () => {
 
 /**
  * A NUT-18 payment request held for review: its amount (or a field for it),
- * where the proofs go, paying mint and fees, and warnings for a mint it adds,
- * a destination other than the conversation's contact and a plain-HTTP one.
+ * where the proofs go, the most it can cost, a move to a mint the recipient
+ * accepts, and warnings for a destination other than the conversation's
+ * contact and a plain-HTTP one. The payee's note comes last, so a long one
+ * pushes nothing of that out of view.
  */
 function CashuPaymentRequestConfirm({
   confirmation,
@@ -294,19 +296,6 @@ function CashuPaymentRequestConfirm({
   const commands = useWalletCommands();
   const busy = useAtomValue(walletOpRunningAtom);
   const [amountText, setAmountText] = useState("");
-  const setPending = useAtomSet(pendingCashuPaymentRequestAtom);
-  const reprice = useSingleFlight(async (sourceMint: MintUrl | undefined) => {
-    const amount = confirmation.quote?.amount ?? confirmation.request.amount;
-    if (amount === null) {
-      setPending((current) =>
-        current === confirmation
-          ? { ...current, sourceMint, insufficientAmount: null }
-          : current,
-      );
-      return;
-    }
-    await commands?.().enterCashuPaymentRequestAmount(amount, sourceMint);
-  });
   const {
     insufficientAmount,
     quote,
@@ -315,7 +304,7 @@ function CashuPaymentRequestConfirm({
     request,
     summary,
   } = confirmation;
-  const description = summary ?? request.description;
+  const note = summary ?? request.description;
   // The wallet sends the proofs over the request's first usable transport.
   const postUrl =
     request.preferredTransport === "post" ? request.transportPostUrl : null;
@@ -328,17 +317,18 @@ function CashuPaymentRequestConfirm({
           : null);
   const notTheChatContact =
     postUrl !== null ? confirmation.chat !== null : recipientDiffers;
-  const paymentMint =
-    quote === null
-      ? null
-      : formatMintHost(quote._tag === "Direct" ? quote.mint : quote.targetMint);
   const insecureTransport = (postUrl ?? "").toLowerCase().startsWith("http://");
   const close = () => commands?.().closeCashuPaymentRequestConfirmation();
 
-  const meta = (
-    <Stack alignItems="center" gap="$xxs">
-      {postUrl === null && request.transportPubkeyHex ? (
-        <ReportWarning peer={request.transportPubkeyHex} onBlock={close} />
+  const details = (
+    <Stack alignSelf="stretch" gap="$sm">
+      {recipient ? (
+        <Text bold textAlign="center">
+          {t("paymentRequestConfirmRecipient").replace(
+            "{recipient}",
+            recipient,
+          )}
+        </Text>
       ) : null}
       {quote === null && request.amount === null ? (
         <TextField
@@ -350,50 +340,29 @@ function CashuPaymentRequestConfirm({
           onChangeText={(text) => setAmountText(text.replace(/\D/g, ""))}
         />
       ) : null}
-      {recipient ? (
-        <Caption>
-          {t("paymentRequestConfirmRecipient").replace(
-            "{recipient}",
-            recipient,
-          )}
-        </Caption>
-      ) : null}
-      {confirmation.insufficientAmount !== null &&
-        confirmation.insufficientAmount ===
-          (request.amount ?? Number.parseInt(amountText, 10)) && (
-          <Text variant="caption" color="$danger">
-            {t("payInsufficient")}
-          </Text>
-        )}
-      {confirmation.onPaid === undefined && (
-        <PaymentMintPicker
-          sourceMint={confirmation.sourceMint}
-          disabled={reprice.busy || commands === null}
-          onSelect={(sourceMint) => void reprice.run(sourceMint)}
-        />
-      )}
-      {paymentMint ? (
-        <Caption>
-          {t("paymentRequestConfirmMint").replace("{mint}", paymentMint)}
-        </Caption>
-      ) : null}
       {quote !== null && quote.fee > 0 ? (
-        <>
-          <Caption>
-            {t("paymentRequestFees").replace("{fee}", exact(quote.fee))}
-          </Caption>
-          <Caption>
-            {t("paymentRequestMaxTotal").replace(
-              "{total}",
-              exact(quote.amount + quote.fee),
-            )}
-          </Caption>
-        </>
+        <Text variant="label" textAlign="center">
+          {t("paymentRequestMaxTotal")
+            .replace("{total}", exact(quote.amount + quote.fee))
+            .replace("{fee}", exact(quote.fee))}
+        </Text>
       ) : null}
-      {quote?._tag === "Lightning" && quote.addsMint && paymentMint ? (
+      {postUrl === null && request.transportPubkeyHex ? (
+        <ReportWarning peer={request.transportPubkeyHex} onBlock={close} />
+      ) : null}
+      {quote?._tag === "Lightning" ? (
         <Notice
           tone="accent"
-          title={t("paymentRequestAddMint").replace("{mint}", paymentMint)}
+          icon="CircleAlert"
+          title={t("paymentRequestMintMoveTitle").replace(
+            "{mint}",
+            formatMintHost(quote.targetMint),
+          )}
+          description={t(
+            quote.addsMint
+              ? "paymentRequestMintMoveAddsMint"
+              : "paymentRequestMintMove",
+          ).replace("{source}", formatMintHost(quote.sourceMint))}
         />
       ) : null}
       {notTheChatContact && recipient ? (
@@ -411,6 +380,7 @@ function CashuPaymentRequestConfirm({
           title={t("paymentRequestInsecureTransportWarning")}
         />
       ) : null}
+      {note ? <Text textAlign="center">{note}</Text> : null}
     </Stack>
   );
 
@@ -426,17 +396,14 @@ function CashuPaymentRequestConfirm({
         label={t("paymentRequestConfirmTitle")}
         confirmLabel={t("continue")}
         cancelLabel={t("payCancel")}
-        description={description}
-        meta={meta}
-        busy={busy || reprice.busy}
+        description={null}
+        meta={details}
+        busy={busy}
         disabled={!validAmount || insufficient || commands === null}
         disabledReason={insufficient ? t("payInsufficient") : undefined}
         onClose={close}
         onConfirm={async () => {
-          await commands?.().enterCashuPaymentRequestAmount(
-            enteredAmount,
-            confirmation.sourceMint,
-          );
+          await commands?.().enterCashuPaymentRequestAmount(enteredAmount);
         }}
       />
     );
@@ -449,9 +416,9 @@ function CashuPaymentRequestConfirm({
       label={t("paymentRequestConfirmTitle")}
       confirmLabel={t("paySend")}
       cancelLabel={t("payCancel")}
-      description={description}
-      meta={meta}
-      busy={busy || reprice.busy}
+      description={null}
+      meta={details}
+      busy={busy}
       disabled={commands === null}
       onClose={close}
       onConfirm={async () => {

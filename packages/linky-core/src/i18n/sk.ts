@@ -1472,16 +1472,18 @@ export const sk = {
   paySend: "Zaplatiť",
   paymentRequestConfirmTitle: "Potvrdiť platbu",
   paymentRequestConfirmRecipient: "Príjemca: {recipient}",
-  paymentRequestConfirmMint: "Mint: {mint}",
   paymentRequestInsecureTransport:
     "Platobná požiadavka používa nezabezpečený prenos (http). Odmietnuté.",
   paymentRequestInsecureTransportWarning:
     "Pozor: táto požiadavka posiela tokeny cez nezabezpečené spojenie (http).",
-  paymentRequestAddMint:
-    "Zaplatiť cez {mint}? Mincovňa sa pridá medzi tvoje mincovne.",
+  paymentRequestMintMoveTitle: "Zaplatiť cez {mint}?",
+  paymentRequestMintMove:
+    "Príjemca túto mincovňu prijíma. Linky tam najprv presunie peniaze z {source}.",
+  paymentRequestMintMoveAddsMint:
+    "Príjemca túto mincovňu prijíma. Linky tam najprv presunie peniaze z {source} a pridá ju medzi tvoje mincovne.",
   paymentRequestFees: "Plus poplatky až {fee}",
   paymentRequestMaxTotal:
-    "Celkom najviac {total}; nevyužité poplatky sa vrátia",
+    "Najviac {total} vrátane poplatkov až {fee}. Nevyužité poplatky sa vrátia.",
   paymentRequestOtherRecipient:
     "Táto platba pôjde na {recipient}, nie osobe z tohto chatu.",
   paymentRequestEnterAmount: "Zadaj sumu",

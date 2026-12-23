@@ -68,10 +68,7 @@ export interface WalletCommands {
   readonly closeLightningInvoiceConfirmation: () => void;
   readonly confirmCashuPaymentRequest: () => Promise<void>;
   /** Prices the amount the user entered for an amountless payment request. */
-  readonly enterCashuPaymentRequestAmount: (
-    amountSat: number,
-    sourceMint?: MintUrl,
-  ) => Promise<void>;
+  readonly enterCashuPaymentRequestAmount: (amountSat: number) => Promise<void>;
   readonly closeCashuPaymentRequestConfirmation: () => void;
   readonly confirmPaymentMintMelt: () => Promise<void>;
   readonly closePaymentMintMeltConfirmation: () => void;

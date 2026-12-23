@@ -564,11 +564,9 @@ export const useCashuPaymentRequests = ({
     if (pending) await runForRequest(pending.request, confirmPending);
   }, [confirmPending, pending, runForRequest]);
   const enterCashuPaymentRequestAmount = React.useCallback(
-    async (amountSat: number, sourceMint?: MintUrl) => {
+    async (amountSat: number) => {
       if (pending)
-        await runForRequest(pending.request, () =>
-          enterAmount(amountSat, sourceMint),
-        );
+        await runForRequest(pending.request, () => enterAmount(amountSat));
     },
     [enterAmount, pending, runForRequest],
   );
