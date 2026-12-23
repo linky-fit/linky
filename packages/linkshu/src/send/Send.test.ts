@@ -9,6 +9,7 @@ import {
   MintOperationError,
 } from "@cashu/cashu-ts";
 import { Effect, Exit, Layer } from "effect";
+import { TestClock } from "effect/testing";
 import {
   Amount as SendAmount,
   CurrencyUnit,
@@ -34,6 +35,7 @@ import {
   KEYSET_HEX,
   proof,
 } from "../testing/fakeWallet";
+import { runOnTestClock } from "../testing/clock";
 import { recordingInspector } from "../testing/inspector";
 import {
   allProofs,
@@ -406,6 +408,24 @@ describe("Send.send", () => {
 
     await run(within(cost.value));
     expect(sendCalls).toHaveLength(1);
+  });
+
+  it("gives up pricing at a mint that never answers", async () => {
+    const { wallet } = makeWallet({});
+    const { run } = makeHarness({
+      ...wallet,
+      checkProofsStates: () => new Promise(() => {}),
+    });
+    const exit = await run(
+      Effect.gen(function* () {
+        yield* TestClock.adjust("1 second");
+        yield* seedProofs(mint, sourceProofs);
+        const cost = (yield* Send).cost(draft(4));
+        return yield* runOnTestClock(Effect.flip(cost), "5 seconds");
+      }).pipe(Effect.provide(TestClock.layer())),
+    );
+    assert(Exit.isSuccess(exit));
+    expect(exit.value._tag).toBe("MintUnreachable");
   });
 
   it("recovers a stale counter via NUT-09 restore and retries", async () => {
