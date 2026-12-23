@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeWebLocks } from "../../test/webLocks";
+// Transforms the module graph before the first test's timeout starts; each test still loads its own copy.
+import "./pwaUpdate.web";
 
 const loadPwaUpdate = async () => {
   vi.resetModules();
