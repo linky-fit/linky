@@ -6,6 +6,8 @@ import type { DisplayContact } from "@linky-fit/linky-core/react/contacts/useDis
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import { createId, createIdFromString } from "@linky-fit/linksync";
 import { tokenContactPickAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
+import { en } from "@linky-fit/linky-core/i18n/en";
+import { contactsSearchAtom } from "@linky-fit/linky-core/state/contacts/contactsList";
 import { router } from "expo-router";
 import { act, useEffect } from "react";
 import { useLocalReadCursor } from "../chat/localReadCursor";
@@ -360,4 +362,18 @@ describe("ContactsList", () => {
     expect(text.indexOf("New contacts")).toBeLessThan(text.indexOf("Eve"));
     expect(text.indexOf("Eve")).toBeLessThan(text.indexOf("Other contacts"));
   });
+
+  it.each([
+    ["", "noContactsYet"],
+    ["  ", "noContactsYet"],
+    ["Jana Nováková", "contactSearchNoResult"],
+  ] as const)(
+    "says for the search %j over an empty list: %s",
+    async (search, key) => {
+      const { container } = await renderList((registry) =>
+        registry.set(contactsSearchAtom, search),
+      );
+      expect(container.textContent).toContain(en[key]);
+    },
+  );
 });

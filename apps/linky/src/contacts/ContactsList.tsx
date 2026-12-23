@@ -557,7 +557,9 @@ function ContactsListBody({
       isContactsSearchExact(search) ? (
         <SearchPeer search={search} />
       ) : (
-        <EmptyState title={t("noContactsYet")} />
+        <EmptyState
+          title={t(search.trim() ? "contactSearchNoResult" : "noContactsYet")}
+        />
       ),
     [search, t],
   );
