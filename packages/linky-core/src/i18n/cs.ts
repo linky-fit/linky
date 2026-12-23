@@ -143,6 +143,8 @@ export const cs = {
   recurringChooseContact: "Komu platit",
   recurringNoPayableContacts: "Žádný kontakt s npub nebo Lightning adresou.",
   recurringChangeRecipient: "Změnit příjemce",
+  recurringAmountFixed: "Pevná částka: {amount}",
+  recurringAmountWasFixed: "Původní pevná částka: {amount}",
   recurringFrequencyLabel: "Jak často",
   recurringPresetDaily: "Denně",
   recurringPresetWeekly: "Týdně",

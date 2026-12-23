@@ -1,6 +1,9 @@
 import React from "react";
 import type { useDisplayAmounts } from "../displayAmounts";
-import { getDisplayFractionDigits } from "../../utils/displayAmounts";
+import {
+  getDisplayFractionDigits,
+  type DisplayCurrency,
+} from "../../utils/displayAmounts";
 
 interface AmountInputDraft {
   amountSat: string;
@@ -17,8 +20,8 @@ export interface UseAmountInputKeypadParams {
     | "decimalAmountInputKeyVisible"
     | "displayCurrency"
   >;
-  /** What the keypad shows for the initial `amount` in the current display unit, when known exactly. */
-  initialDisplayValue?: string | null;
+  /** What the keypad shows for the initial `amount` while the app displays `currency`, when known exactly. */
+  initialDisplay?: { currency: DisplayCurrency; value: string } | null;
   onAmountChange: (amount: string) => void;
   /** The clipboard's text, or null when it may not be read. */
   readClipboardText: () => Promise<string | null>;
@@ -51,21 +54,24 @@ export const useAmountInputKeypad = ({
     decimalAmountInputKeyVisible,
     displayCurrency,
   },
-  initialDisplayValue = null,
+  initialDisplay = null,
   onAmountChange,
   readClipboardText,
 }: UseAmountInputKeypadParams): AmountInput => {
   const [draft, setDraft] = React.useState<AmountInputDraft | null>(() =>
-    initialDisplayValue === null
+    initialDisplay === null
       ? null
       : {
           amountSat: amount,
-          displayCurrency,
-          displayValue: initialDisplayValue,
+          displayCurrency: initialDisplay.currency,
+          displayValue: initialDisplay.value,
         },
   );
+  // Without decimals the amount shows converted from sats, so the keys edit that number.
   const currentDisplayValue =
-    draft?.amountSat === amount && draft.displayCurrency === displayCurrency
+    decimalAmountInputKeyVisible &&
+    draft?.amountSat === amount &&
+    draft.displayCurrency === displayCurrency
       ? draft.displayValue
       : null;
 
@@ -76,6 +82,7 @@ export const useAmountInputKeypad = ({
         currentDisplayValue,
         key,
       );
+      if (!result.accepted) return;
       setDraft({
         amountSat: result.amountSat,
         displayCurrency,
@@ -104,7 +111,7 @@ export const useAmountInputKeypad = ({
     );
     if (pastedAmount === null) return false;
 
-    let result = { amountSat: "", displayValue: "" };
+    let result = { accepted: true, amountSat: "", displayValue: "" };
     for (const key of pastedAmount) {
       result = applyAmountInputKeyWithDraft(
         result.amountSat,
@@ -130,9 +137,7 @@ export const useAmountInputKeypad = ({
 
   return {
     decimalKeyEnabled: decimalAmountInputKeyVisible,
-    inputDisplayValue: decimalAmountInputKeyVisible
-      ? currentDisplayValue
-      : null,
+    inputDisplayValue: currentDisplayValue,
     onKeyPress,
     pasteFromClipboard,
   };
