@@ -114,6 +114,10 @@ function App({ booted }: { readonly booted: Booted }) {
           screenOptions={{
             headerShown: false,
             contentStyle: { backgroundColor: themes[mode].background },
+            // iOS takes the status bar from the open screen and ignores StatusBar.
+            ...(Platform.OS === "ios" && {
+              statusBarStyle: mode === "dark" ? "light" : "dark",
+            }),
           }}
         >
           <Stack.Protected guard={signedIn}>
