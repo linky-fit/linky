@@ -383,6 +383,21 @@ it.each([
   },
 );
 
+it("links no npub to an address typed by hand", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch");
+  const form = await openForm(null);
+
+  await form.type("ln-address", "carol@linky.fit");
+  await form.pressButton("Save");
+
+  expect(form.insert).toHaveBeenCalledExactlyOnceWith({
+    id: expect.any(String),
+    lnAddress: "carol@linky.fit",
+    lnAddressSetByUser: true,
+  });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it("keeps an address and npub the user combined by hand", async () => {
   const form = await openForm({ name: "Alice", npub });
 
