@@ -42,6 +42,7 @@ export function PrivateFileBubble({
   const [viewerOpen, setViewerOpen] = useState(false);
   const [viewerPages, setViewerPages] =
     useState<ReadonlyArray<RenderedPdfPage> | null>(null);
+  const [pagesFailed, setPagesFailed] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
   const fileName = payload.fileName ?? `${t("chatPdfMessage")}.pdf`;
   const showPreview = useCallback(
@@ -53,10 +54,7 @@ export function PrivateFileBubble({
     (pages: ReadonlyArray<RenderedPdfPage>) => setViewerPages(pages),
     [],
   );
-  const pagesFailed = useCallback(
-    () => setErrorText(t("chatPdfLoadFailed")),
-    [t],
-  );
+  const noPages = useCallback(() => setPagesFailed(true), []);
 
   if (decrypted !== null && !("uri" in decrypted))
     return (
@@ -71,6 +69,7 @@ export function PrivateFileBubble({
   const open = () => {
     setErrorText(null);
     setViewerPages(null);
+    setPagesFailed(false);
     setViewerOpen(true);
   };
   const close = () => {
@@ -147,7 +146,7 @@ export function PrivateFileBubble({
           onClose={close}
           title={fileName}
           backLabel={t("chatImageBackToChat")}
-          errorText={errorText}
+          errorText={errorText ?? (pagesFailed ? t("chatPdfLoadFailed") : null)}
           actions={[
             {
               icon: "Download",
@@ -177,7 +176,7 @@ export function PrivateFileBubble({
               dataUri={exported.dataUri}
               targetWidth={VIEWER_WIDTH_PX}
               onRendered={showPages}
-              onFailed={pagesFailed}
+              onFailed={noPages}
             />
           ) : null}
           {viewerPages ? (
@@ -191,7 +190,7 @@ export function PrivateFileBubble({
                 }))}
               />
             </Stack>
-          ) : errorText ? null : (
+          ) : pagesFailed ? null : (
             <Spinner accessibilityLabel={t("chatPdfDecrypting")} />
           )}
         </AttachmentViewer>

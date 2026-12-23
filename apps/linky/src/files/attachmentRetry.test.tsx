@@ -4,6 +4,7 @@ import {
   type SharedListing,
 } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr-react/testing";
+import * as appLog from "@linky-fit/linky-core/inspector/appLog";
 import { decryptPrivateImageDataUri } from "@linky-fit/linky-core/lib/privateImageMessage";
 import { act } from "react";
 import { AppState } from "react-native";
@@ -152,6 +153,29 @@ describe("an attachment that did not load", () => {
     setOnline(true);
     await pass(60_000);
     expect(decrypt).toHaveBeenCalledTimes(3);
+  });
+
+  it("reports why without the message of a foreign error, which may quote the URL", async () => {
+    const report = vi.spyOn(appLog, "reportAppLog");
+    decrypt
+      .mockReset()
+      .mockRejectedValueOnce(
+        new TypeError("Invalid URL https://user:hunter2@blossom.example"),
+      )
+      .mockRejectedValueOnce(new Error("chat-image-download-failed"));
+    const screen = await render(<ListingImage source={photo} label="Eggs" />);
+    await pass(0);
+    await press(buttonNamed(screen, "Try again"));
+    await pass(0);
+    expect(report.mock.calls.map(([row]) => row.payload)).toEqual([
+      { attempt: 1, fileType: "image/jpeg", reason: "TypeError" },
+      {
+        attempt: 2,
+        fileType: "image/jpeg",
+        reason: "chat-image-download-failed",
+      },
+    ]);
+    report.mockRestore();
   });
 
   it("does not try again by itself while the device stays online, also after a return to the foreground", async () => {

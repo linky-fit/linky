@@ -9,6 +9,12 @@ type Loaded =
   | { readonly key: string; readonly uri: string }
   | { readonly key: string; readonly retry: () => void };
 
+/** The decryptor's own error code, else the error's type: a browser's message may quote the whole URL, credentials included. */
+const failureReason = (error: unknown): string => {
+  if (!(error instanceof Error)) return "unknown";
+  return /^chat-[a-z-]+$/.test(error.message) ? error.message : error.name;
+};
+
 /** The file decrypted as a `data:` URI, from the session's in-memory cache, once `load`; null until then and while it loads. A failed one stays failed until its `retry`. */
 export const useDecryptedUri = (source: PrivateImageSource, load = true) => {
   const key = imageReferenceKey(source);
@@ -29,7 +35,7 @@ export const useDecryptedUri = (source: PrivateImageSource, load = true) => {
           payload: {
             attempt,
             fileType: latest.current.fileType,
-            reason: error instanceof Error ? error.message : String(error),
+            reason: failureReason(error),
           },
         });
         setLoaded({

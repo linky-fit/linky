@@ -1,11 +1,12 @@
 import type { PrivateImageMessagePayload } from "@linky-fit/linky-core/lib/privateImageMessage";
 import { toastsAtom } from "@linky-fit/linky-core/state/shell/toasts";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
-import { act } from "react";
+import { act, useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buttonNamed, press } from "../../test/dom";
 import { render, settle } from "../../test/render";
 import { saveFile, shareFile } from "../platform/fileExport";
+import { PrivateFileBubble } from "./PrivateFileBubble";
 import { PrivateImageBubble } from "./PrivateImageBubble";
 import { useAttachmentActions } from "./useAttachmentActions";
 
@@ -23,6 +24,12 @@ vi.mock("../platform/fileExport", async (importOriginal) => ({
   canShareFiles: () => true,
   saveFile: vi.fn(),
   shareFile: vi.fn(),
+}));
+vi.mock("./PdfRenderer", () => ({
+  PdfRenderer: ({ onFailed }: { readonly onFailed: () => void }) => {
+    useEffect(onFailed, [onFailed]);
+    return null;
+  },
 }));
 vi.mock("./ZoomableImage", () => ({ ZoomableImage: () => null }));
 
@@ -72,6 +79,25 @@ describe("saving from the full-screen viewer", () => {
     await save();
     expect(document.body.textContent).not.toContain(FAILED);
   });
+});
+
+it("keeps saying a PDF cannot be shown after saving it", async () => {
+  const screen = await render(
+    <PrivateFileBubble
+      payload={{ ...photo, fileType: "application/pdf", fileName: "bill.pdf" }}
+      rumorId={null}
+      shown
+    />,
+  );
+  await settle();
+  await press(screen.querySelector("button"));
+  await press(buttonNamed(document.body, "Save"));
+  await settle();
+  expect(saveFile).toHaveBeenCalledTimes(1);
+  expect(document.body.textContent).toContain("Could not load PDF.");
+  expect(
+    document.body.querySelector("[aria-label='Decrypting PDF…']"),
+  ).toBeNull();
 });
 
 describe("saving from a message's actions", () => {
