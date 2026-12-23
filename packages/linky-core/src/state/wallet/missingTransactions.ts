@@ -14,6 +14,7 @@ import {
   parseJsonValue,
   readIssuedTokenReferenceId,
   readJsonRecord,
+  readStringArrayFromJson,
   readTokenReferenceIds,
   type HistoryRecord,
 } from "../../lib/transactionHistory";
@@ -96,9 +97,11 @@ const recordedKeys = (records: readonly TransactionRecord[]) => {
     add(readIssuedTokenReferenceId(details) ?? undefined);
     for (const tokenId of [
       ...readTokenReferenceIds(details, "usedTokenIds", "usedInputTokens"),
-      ...readTokenReferenceIds(details, "gainedTokenIds", "gainedToken"),
+      ...readStringArrayFromJson(record.gainedTokenIds),
     ])
       keys.add(tokenId);
+    for (const token of [record.gainedToken, record.acceptedToken])
+      if (typeof token === "string") keys.add(createCashuTokenId(token));
   }
   return keys;
 };
@@ -188,6 +191,11 @@ export const missingTransactions = (
       },
     });
     const method = payload.method ?? null;
+    // Kept on a row stored with a label, which a completed on-chain send may still stand for.
+    const detailsJson = JSON.stringify({
+      ...readJsonRecord(parseJsonValue(payload.detailsJson ?? null)),
+      fromOperation: true,
+    });
     return [
       {
         id,
@@ -197,7 +205,7 @@ export const missingTransactions = (
         category: deriveTransactionCategory(method),
         amount: payload.amount ?? null,
         contactId: payload.contactId ?? null,
-        detailsJson: payload.detailsJson ?? null,
+        detailsJson,
         error: null,
         fee: payload.fee ?? null,
         label: null,
@@ -206,7 +214,7 @@ export const missingTransactions = (
         note: payload.note ?? null,
         pendingLabel: null,
         unit: payload.unit ?? null,
-        missingRow: { id, ...payload },
+        missingRow: { id, ...payload, detailsJson },
       },
     ];
   });

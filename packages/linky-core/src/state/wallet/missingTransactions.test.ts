@@ -203,6 +203,7 @@ describe("missingTransactions", () => {
       send,
       { details: { usedTokenIds: ["x", createCashuTokenId(TOKEN)] } },
     ],
+    ["older gained token", receive(), { details: { acceptedToken: TOKEN } }],
     ["older issued token", send, { details: { issuedToken: TOKEN } }],
     ["older spent token", send, { details: { usedInputTokens: [TOKEN] } }],
     [
@@ -239,6 +240,23 @@ describe("missingTransactions", () => {
     });
     expect(missing([op], [recorded])).toEqual([]);
     expect(missing([op], [record()])).toHaveLength(1);
+  });
+
+  it("folds a payment stored with its label into the row Fazole writes for it later", () => {
+    const [stored] = missing([send]);
+    const { transactions } = buildTransactionHistory(
+      [
+        record({ ...stored, label: "Rent" }),
+        record({
+          method: "cashu",
+          detailsJson: JSON.stringify({ app: "fazole", operationId: send.id }),
+        }),
+      ],
+      [send],
+    );
+    expect(
+      transactions.filter(({ hiddenReason }) => hiddenReason === null),
+    ).toMatchObject([{ amount: 21, label: "Rent" }]);
   });
 
   it("leaves out every payment one row names, not only the first", () => {

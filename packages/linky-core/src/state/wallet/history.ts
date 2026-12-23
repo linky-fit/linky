@@ -128,12 +128,6 @@ export const allTransactionsAtom = Atom.keepAlive(
   ),
 );
 
-export const transactionsByIdAtom = Atom.keepAlive(
-  Atom.readable(
-    (get) => new Map(get(allTransactionsAtom).map((item) => [item.id, item])),
-  ),
-);
-
 export const tokenByReferenceIdAtom = Atom.keepAlive(
   Atom.readable((get) => {
     const tokens = new Map<string, string>();

@@ -189,12 +189,13 @@ const settledQuoteStatus = (
   return null;
 };
 
-/** Finds the operation a row records: by its id, or for rows written before ids were derived, by quote, token or invoice. */
+/** Finds the operation a row records: by its id, or for rows written before ids were derived, by quote, token or invoice; a Fazole row may name it by id. */
 const makeOperationLookup = (operations: readonly StoredOperation[]) => {
   const byTransactionId = new Map<string, StoredOperation>();
   const byLegacyKey = new Map<string, StoredOperation>();
   for (const operation of operations) {
     byTransactionId.set(transactionIdForOperation(operation.id), operation);
+    byLegacyKey.set(`operation:${operation.id}`, operation);
     if (operation.kind === "melt" && operation.quoteId !== null)
       byLegacyKey.set(
         `quote:${operation.mint}|${operation.quoteId}`,
@@ -225,8 +226,16 @@ const makeOperationLookup = (operations: readonly StoredOperation[]) => {
       readIssuedTokenReferenceId(details),
       ...readTokenReferenceIds(details, "usedTokenIds", "usedInputTokens"),
     ];
-    const invoice = asNonEmptyString(record?.lightningInvoice);
+    const bitcoin = readJsonRecord(record?.bitcoin ?? null);
+    const cashuReceive = readJsonRecord(record?.cashuReceive ?? null);
+    const operationId = asNonEmptyString(
+      record?.operationId ?? cashuReceive?.operationId,
+    );
+    const invoice = asNonEmptyString(
+      record?.lightningInvoice ?? record?.invoice ?? bitcoin?.invoice,
+    );
     const keys = [
+      operationId ? `operation:${operationId}` : null,
       meltQuoteId && mint ? `quote:${mint}|${meltQuoteId}` : null,
       ...tokenIds.map((tokenId) => (tokenId ? `token:${tokenId}` : null)),
       invoice ? `invoice:${direction}:${invoice}` : null,

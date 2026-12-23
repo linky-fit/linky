@@ -3,6 +3,7 @@ import {
   type OnchainTransferView,
 } from "./onchainTransfers";
 import {
+  readJsonRecord,
   readRequestIdFromDetails,
   type TransactionItem,
 } from "./transactionHistory";
@@ -22,15 +23,18 @@ export const historyEntryTime = (entry: HistoryEntry): number =>
 /**
  * A send's payment that has no row names no transfer: the first one made
  * after the request that covers its amount, as a request is paid right away.
+ * A label may have stored its row since.
  */
 const missingSendEcash = (
   { createdAtSec, direction, sendAmount }: OnchainTransferView,
   transactions: readonly TransactionItem[],
+  taken: ReadonlySet<TransactionItem>,
 ): TransactionItem | undefined =>
   direction === "send"
     ? transactions.findLast(
         (item) =>
-          item.missingRow !== undefined &&
+          readJsonRecord(item.details)?.fromOperation === true &&
+          !taken.has(item) &&
           item.method === "cashu_emit" &&
           item.createdAtSec >= createdAtSec &&
           (item.amount ?? 0) >= sendAmount,
@@ -40,11 +44,13 @@ const missingSendEcash = (
 /**
  * The transaction a completed transfer's row stands for: the first settled one
  * in its direction naming the transfer's id as its NUT-18 request id, which is
- * its ecash paid to or received from the on-chain operator.
+ * its ecash paid to or received from the on-chain operator. A payment in
+ * `taken` belongs to an earlier transfer.
  */
 export const onchainTransferEcash = (
   transfer: OnchainTransferView,
   transactions: readonly TransactionItem[],
+  taken: ReadonlySet<TransactionItem> = new Set(),
 ): TransactionItem | undefined =>
   transfer.phase === "completed"
     ? (transactions.findLast(
@@ -53,7 +59,7 @@ export const onchainTransferEcash = (
           item.hiddenReason === null &&
           item.direction === (transfer.direction === "send" ? "out" : "in") &&
           readRequestIdFromDetails(item.details) === transfer.id,
-      ) ?? missingSendEcash(transfer, transactions))
+      ) ?? missingSendEcash(transfer, transactions, taken))
     : undefined;
 
 /**
@@ -68,9 +74,11 @@ export const withOnchainTransfers = (
 ): readonly HistoryEntry[] => {
   const replaced = new Set<TransactionItem>();
   const entries: HistoryEntry[] = [];
-  for (const transfer of transfers) {
+  for (const transfer of [...transfers].sort(
+    (a, b) => a.createdAtSec - b.createdAtSec,
+  )) {
     if (!isFinishedOnchainTransferPhase(transfer.phase)) continue;
-    const ecash = onchainTransferEcash(transfer, transactions);
+    const ecash = onchainTransferEcash(transfer, transactions, replaced);
     if (ecash) replaced.add(ecash);
     entries.push({
       kind: "onchainTransfer",
