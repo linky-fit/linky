@@ -157,12 +157,11 @@ const takeUpdate = async (
     .poll(
       async () => {
         if (await switched()) return true;
-        // One tap has to be enough; it fails only when the page reloads into the update before it.
-        if (!tapped && (await update.isVisible()))
-          tapped = await update.click({ timeout: 1_000 }).then(
-            () => true,
-            () => false,
-          );
+        if (!tapped && (await update.isVisible())) {
+          // One tap has to be enough; it rejects when the page reloads into the update meanwhile.
+          tapped = true;
+          await update.click({ timeout: 1_000 }).catch(() => {});
+        }
         return switched();
       },
       { timeout: 90_000 },
