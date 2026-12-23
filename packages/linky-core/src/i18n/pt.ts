@@ -149,6 +149,8 @@ export const pt = {
   recurringChooseContact: "Para quem pagar",
   recurringNoPayableContacts: "Nenhum contato com npub ou endereço Lightning.",
   recurringChangeRecipient: "Trocar destinatário",
+  recurringAmountFixed: "Valor fixo: {amount}",
+  recurringAmountWasFixed: "Valor fixo anterior: {amount}",
   recurringFrequencyLabel: "Com que frequência",
   recurringPresetDaily: "Diário",
   recurringPresetWeekly: "Semanal",
