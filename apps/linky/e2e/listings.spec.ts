@@ -306,7 +306,9 @@ test("a listing and the cash intent reach a contact who saved the author back", 
       await expect
         .poll(() => routeOf(a.page))
         .toMatch(/^collaboration\/listings\/[^/]+$/);
-      await a.page.getByRole("button", { name: "Remove listing" }).click();
+      const remove = a.page.getByRole("button", { name: "Remove listing" });
+      await remove.click();
+      await remove.click();
       await expectRoute(a.page, "collaboration/listings");
       await expect(a.page.getByTestId("own-listing")).toHaveCount(0);
 

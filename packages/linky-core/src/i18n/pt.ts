@@ -1457,6 +1457,7 @@ export const pt = {
   nfcWriteReadyProfileBody:
     "O link do seu perfil em linky.fit será gravado na etiqueta.",
   nfcWriteReadyTokenBody: "O token será gravado como cashu://cashu...",
+  nfcWriteReplacesAll: "Tudo o que já está na etiqueta será substituído.",
   nfcWriteTokenSuccess: "Token gravado em NFC.",
   nfcWriteProfileSuccess: "Link do perfil gravado em NFC.",
 
