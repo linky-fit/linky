@@ -226,13 +226,12 @@ const makeOperationLookup = (operations: readonly StoredOperation[]) => {
       readIssuedTokenReferenceId(details),
       ...readTokenReferenceIds(details, "usedTokenIds", "usedInputTokens"),
     ];
-    const bitcoin = readJsonRecord(record?.bitcoin ?? null);
     const cashuReceive = readJsonRecord(record?.cashuReceive ?? null);
     const operationId = asNonEmptyString(
       record?.operationId ?? cashuReceive?.operationId,
     );
     const invoice = asNonEmptyString(
-      record?.lightningInvoice ?? record?.invoice ?? bitcoin?.invoice,
+      record?.lightningInvoice ?? record?.invoice,
     );
     const keys = [
       operationId ? `operation:${operationId}` : null,

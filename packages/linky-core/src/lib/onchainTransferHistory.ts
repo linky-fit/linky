@@ -1,3 +1,4 @@
+import type { OnchainTransferId } from "@linky-fit/linksync";
 import {
   isFinishedOnchainTransferPhase,
   type OnchainTransferView,
@@ -21,46 +22,54 @@ export const historyEntryTime = (entry: HistoryEntry): number =>
     : entry.transfer.createdAtSec;
 
 /**
- * A send's payment that has no row names no transfer: the first one made
- * after the request that covers its amount, as a request is paid right away.
- * A label may have stored its row since.
- */
-const missingSendEcash = (
-  { createdAtSec, direction, sendAmount }: OnchainTransferView,
-  transactions: readonly TransactionItem[],
-  taken: ReadonlySet<TransactionItem>,
-): TransactionItem | undefined =>
-  direction === "send"
-    ? transactions.findLast(
-        (item) =>
-          readJsonRecord(item.details)?.fromOperation === true &&
-          !taken.has(item) &&
-          item.method === "cashu_emit" &&
-          item.createdAtSec >= createdAtSec &&
-          (item.amount ?? 0) >= sendAmount,
-      )
-    : undefined;
-
-/**
- * The transaction a completed transfer's row stands for: the first settled one
- * in its direction naming the transfer's id as its NUT-18 request id, which is
- * its ecash paid to or received from the on-chain operator. A payment in
- * `taken` belongs to an earlier transfer.
+ * The transactions the completed transfers' rows stand for, by transfer id: the
+ * first settled one in the transfer's direction naming its id as the NUT-18
+ * request id, which is its ecash paid to or received from the on-chain
+ * operator. A send's payment made up from its operation names no transfer, so
+ * it is the first one after the request that covers its amount and that no
+ * earlier send took.
  */
 export const onchainTransferEcash = (
-  transfer: OnchainTransferView,
+  transfers: readonly OnchainTransferView[],
   transactions: readonly TransactionItem[],
-  taken: ReadonlySet<TransactionItem> = new Set(),
-): TransactionItem | undefined =>
-  transfer.phase === "completed"
-    ? (transactions.findLast(
-        (item) =>
-          item.status === "ok" &&
-          item.hiddenReason === null &&
-          item.direction === (transfer.direction === "send" ? "out" : "in") &&
-          readRequestIdFromDetails(item.details) === transfer.id,
-      ) ?? missingSendEcash(transfer, transactions, taken))
-    : undefined;
+): ReadonlyMap<OnchainTransferId, TransactionItem> => {
+  const byRequest = new Map<string, TransactionItem>();
+  const unnamedSends = new Set<TransactionItem>();
+  for (const item of [...transactions].reverse()) {
+    if (item.status !== "ok" || item.hiddenReason !== null) continue;
+    const requestId = readRequestIdFromDetails(item.details);
+    const key = `${item.direction}:${requestId}`;
+    if (requestId !== null) {
+      if (!byRequest.has(key)) byRequest.set(key, item);
+    } else if (
+      item.method === "cashu_emit" &&
+      !item.isReturned &&
+      readJsonRecord(item.details)?.fromOperation === true
+    )
+      unnamedSends.add(item);
+  }
+  const ecash = new Map<OnchainTransferId, TransactionItem>();
+  const completed = transfers
+    .filter(({ phase }) => phase === "completed")
+    .sort((a, b) => a.createdAtSec - b.createdAtSec);
+  for (const { createdAtSec, direction, id, sendAmount } of completed) {
+    const sends = direction === "send";
+    const named = byRequest.get(`${sends ? "out" : "in"}:${id}`);
+    const item =
+      named ??
+      (sends
+        ? [...unnamedSends].find(
+            (send) =>
+              send.createdAtSec >= createdAtSec &&
+              (send.amount ?? 0) >= sendAmount,
+          )
+        : undefined);
+    if (!item) continue;
+    unnamedSends.delete(item);
+    ecash.set(id, item);
+  }
+  return ecash;
+};
 
 /**
  * The payment history with the user's finished on-chain transfers among the
@@ -72,18 +81,13 @@ export const withOnchainTransfers = (
   transactions: readonly TransactionItem[],
   transfers: readonly OnchainTransferView[],
 ): readonly HistoryEntry[] => {
-  const replaced = new Set<TransactionItem>();
+  const ecash = onchainTransferEcash(transfers, transactions);
+  const replaced = new Set(ecash.values());
   const entries: HistoryEntry[] = [];
-  for (const transfer of [...transfers].sort(
-    (a, b) => a.createdAtSec - b.createdAtSec,
-  )) {
+  for (const transfer of transfers) {
     if (!isFinishedOnchainTransferPhase(transfer.phase)) continue;
-    const ecash = onchainTransferEcash(transfer, transactions, replaced);
-    if (ecash) replaced.add(ecash);
-    entries.push({
-      kind: "onchainTransfer",
-      transfer: { ...transfer, label: transfer.label ?? ecash?.label ?? null },
-    });
+    const label = transfer.label ?? ecash.get(transfer.id)?.label ?? null;
+    entries.push({ kind: "onchainTransfer", transfer: { ...transfer, label } });
   }
   for (const item of transactions)
     if (item.hiddenReason === null && !replaced.has(item))
