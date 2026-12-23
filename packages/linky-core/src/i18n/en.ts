@@ -251,6 +251,7 @@ export const en = {
   onboardingSubtitle: "Start building your bitcoin network.",
   onboardingCreate: "Create a profile",
   onboardingCreateHint: "No phone number or e-mail needed.",
+  onboardingTermsOfService: "Terms of Service",
   onboardingReturn: "I already have a profile",
   onboardingInvalidSeed: "Invalid SLIP-39 keys.",
   onboardingPublishFailed:

@@ -1,16 +1,23 @@
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import {
   BrandHero,
   Button,
   LoadingState,
   Notice,
+  Row,
   Stack,
   Text,
 } from "@linky-fit/ui";
-import { useRouter } from "expo-router";
+import { Link, useRouter } from "expo-router";
 import { useState } from "react";
 import { OnboardingStep } from "../../src/onboarding/OnboardingChrome";
 import { useOnboarding } from "../../src/onboarding/onboarding";
+
+const legalLinks = [
+  { label: "onboardingTermsOfService", href: "https://linky.fit/terms/" },
+  { label: "privacyPolicy", href: "https://linky.fit/privacy.html" },
+] as const;
 
 export default function Welcome() {
   const { t } = useTranslation();
@@ -45,6 +52,34 @@ export default function Welcome() {
             <Text variant="caption" color="$colorMuted" textAlign="center">
               {t("onboardingCreateHint")}
             </Text>
+            <Row justifyContent="center" flexWrap="wrap" rowGap="$none">
+              {legalLinks.map(({ label, href }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  asChild
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <Text
+                    render="a"
+                    onPress={() =>
+                      reportAppLog({
+                        tag: "onboarding.legalLink",
+                        summary: "Requested a legal document",
+                        payload: { href },
+                      })
+                    }
+                    variant="caption"
+                    color="$colorMuted"
+                    textDecorationLine="underline"
+                    paddingVertical="$xs"
+                  >
+                    {t(label)}
+                  </Text>
+                </Link>
+              ))}
+            </Row>
           </>
         )
       }

@@ -258,6 +258,7 @@ export const pt = {
   onboardingSubtitle: "Comece a construir sua rede bitcoin.",
   onboardingCreate: "Criar um perfil",
   onboardingCreateHint: "Sem telefone nem e-mail.",
+  onboardingTermsOfService: "Termos de Serviço",
   onboardingReturn: "Já tenho um perfil",
   onboardingInvalidSeed: "Chaves SLIP-39 inválidas.",
   onboardingPublishFailed:

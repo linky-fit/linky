@@ -251,6 +251,7 @@ export const cs = {
   onboardingSubtitle: "Začni budovat svoji bitcoinovou síť.",
   onboardingCreate: "Vytvořit profil",
   onboardingCreateHint: "Nepotřebuješ telefon ani e-mail.",
+  onboardingTermsOfService: "Podmínky použití",
   onboardingReturn: "Už mám profil",
   onboardingInvalidSeed: "Neplatné SLIP-39 klíče.",
   onboardingPublishFailed:
