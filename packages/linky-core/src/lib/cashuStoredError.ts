@@ -1,8 +1,8 @@
 /**
  * Linkshu persists failures on token rows as serialized tagged errors
  * (`{"_tag":"TokenAlreadySpent",...}`); legacy rows carry plain text. These
- * helpers translate both shapes for display and classification without the
- * UI string-matching raw JSON.
+ * helpers classify both shapes and describe an error in English for the log;
+ * `walletError` picks what the user reads.
  */
 
 const readStringField = (error: object, key: string): string | null => {
@@ -90,7 +90,8 @@ export const describeTaggedCashuError = (error: unknown): string | null => {
   }
 };
 
-const parseTaggedErrorJson = (text: string): object | null => {
+/** The tagged error a stored `cashuToken.error` holds; null for the plain text of legacy rows. */
+export const parseTaggedErrorJson = (text: string): object | null => {
   if (!text.startsWith("{")) return null;
   try {
     const parsed: unknown = JSON.parse(text);
@@ -102,18 +103,6 @@ const parseTaggedErrorJson = (text: string): object | null => {
   } catch {
     return null;
   }
-};
-
-/**
- * Display text for a stored `cashuToken.error` value: tagged JSON becomes
- * readable text, legacy plain text passes through, empty becomes null.
- */
-export const formatStoredCashuError = (stored: unknown): string | null => {
-  if (typeof stored !== "string") return null;
-  const text = stored.trim();
-  if (text === "") return null;
-  const tagged = parseTaggedErrorJson(text);
-  return (tagged !== null ? describeTaggedCashuError(tagged) : null) ?? text;
 };
 
 const storedErrorTag = (stored: unknown): unknown => {

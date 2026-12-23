@@ -419,7 +419,6 @@ export const cs = {
     "Převod {amount} {unit} do hlavního mintu běží na pozadí.",
   cashuMeltToMainMintDone:
     "Převedeno {amount} {unit} do hlavního mintu {mint}.",
-  cashuMeltToMainMintFailed: "Převod do hlavního mintu selhal",
   cashuPaymentMeltTitle: "Převést prostředky pro platbu?",
   cashuPaymentMeltBody:
     "V žádném mintu není dost pro tuto platbu. Převést všechny tokeny z {fromMint} do hlavního mintu {toMint}? Po převodu můžete původní platbu znovu potvrdit.",
@@ -687,8 +686,8 @@ export const cs = {
     "Přesune celý zůstatek; poplatky se z něj odečtou a nevyužitá Lightning rezerva se vrátí jako drobné.",
   mintMoveExceedsBalance: "Částka s poplatky přesahuje zůstatek tohoto mintu.",
   mintMoveNoTarget: "Není žádný jiný mint, kam prostředky přesunout.",
-  mintMoveUnavailable: "Peněženka ještě není připravena.",
-  mintMoveEstimateFailed: "Odhad poplatků selhal",
+  mintMoveEstimateFailed:
+    "Nepodařilo se zjistit poplatky. Zkuste to za chvíli znovu.",
   mintMoveProcessing: "Přesouvám prostředky…",
   mintMoveDone: "Přesunuto {amount} do {mint}, Lightning poplatek {fee}.",
   mintMovePending:
@@ -696,7 +695,8 @@ export const cs = {
   mintMoveChanged:
     "Od potvrzení se změnily zůstatky nebo poplatky. Nic se nepřesunulo; zkontroluj přesun a potvrď ho znovu.",
   mintMoveNoLongerNeeded: "Platbu teď pokryje jeden mint; potvrď ji znovu.",
-  mintMoveFailed: "Přesun prostředků selhal",
+  mintMoveFailed:
+    "Přesun do druhého mintu se nedokončil. Než to zkusíte znovu, zkontrolujte zůstatky u mintů.",
   allowTestMints: "Povolit testovací minty",
   mintTestMintNotAllowed:
     "Testovací minty jsou vypnuté v Pokročilém nastavení.",
@@ -1146,7 +1146,8 @@ export const cs = {
   topupSetAmount: "Nastavit částku",
   topupInvoiceTitle: "Faktura pro dobití",
   topupFetchingInvoice: "Načítám fakturu…",
-  topupInvoiceFailed: "Nepodařilo se načíst fakturu",
+  topupInvoiceFailed:
+    "Fakturu k dobití se nepodařilo získat. Zkuste to znovu nebo zvolte jiný mint.",
   topupQrModeCashu: "Cashu",
   topupQrModeUniversal: "Univerzální",
   topupQrModeLightning: "Lightning",
@@ -1328,14 +1329,15 @@ export const cs = {
   cashuBalance: "Dostupný zůstatek",
   cashuAccepting: "Přijímám token…",
   cashuAccepted: "Token přijat.",
-  cashuAcceptFailed: "Nepodařilo se přijmout token",
+  cashuAcceptFailed:
+    "Tento token se nepodařilo přijmout. Uschovejte ho a zkuste to později.",
   cashuCheckingOtherDevices: "Ověřuji vaše další zařízení…",
   cashuAlreadySpent:
     "Tento token už byl uplatněn. Pokud ho přijalo některé z vašich zařízení, objeví se tady po synchronizaci.",
   npubCashClaimUnsaved:
     "Platbu na vaši lightning adresu se na tomto zařízení nepodařilo uložit. Zkopírujte si její token, ať o ni nepřijdete.",
   cashuReceiveDeferred:
-    "Mint je nedostupný. Token je uložený a přijme se, jakmile bude mint zase dostupný.",
+    "Token zatím není přijatý. Je uložený a Linky to zkusí znovu.",
   mintPendingAmount: "{amount} čeká",
   mintPendingTitle: "Čeká na mint",
   cashuDeferredCopyToken: "Kopírovat token",
@@ -1589,6 +1591,46 @@ export const cs = {
   payLightningFeeHint: "Poplatek za Lightning asi {fee}",
   lightningInvoiceConfirmUnknownAmount: "Neznámá částka",
   payNetworkError: "Platbu nelze odeslat kvůli chybě sítě.",
+  walletNotReady:
+    "Peněženka ještě není připravena. Zkuste to za chvíli znovu, a pokud to nepomůže, restartujte Linky.",
+  mintNotResponding:
+    "Od mintu se nepodařilo získat jasnou odpověď. Zkontrolujte připojení a zkuste to za chvíli znovu.",
+  mintBalanceTooLow:
+    "Zůstatek u mintu nepokryje částku a poplatky. Zkuste menší částku nebo jiný mint.",
+  amountBelowMintFee:
+    "Částka je příliš malá na to, aby pokryla poplatek mintu. Je potřeba větší částka.",
+  mintAmountLimit:
+    "Mint tuto částku nepovoluje. Zkuste jinou částku nebo jiný mint.",
+  invoiceAlreadyPaid:
+    "Tato faktura už je zaplacená. Pokud potřebujete platit znovu, požádejte o novou.",
+  payCostIncreased:
+    "Cena je teď vyšší, než jste potvrdili, takže se nic neodeslalo. Zkontrolujte novou cenu a potvrďte ji znovu.",
+  payQuoteExpired:
+    "Platnost ceny od mintu vypršela dřív, než se něco odeslalo. Zkuste to znovu a získáte novou.",
+  payNotCompleted:
+    "Tuto platbu se nepodařilo potvrdit. Zkontrolujte historii a zkuste to znovu, jen pokud není zaplaceno.",
+  payPricingFailed:
+    "Nic se nezaplatilo, protože se nepodařilo zjistit cenu. Zkuste to za chvíli znovu.",
+  payRecipientNoInvoice:
+    "Nic se neodeslalo, protože se od příjemce nepodařilo získat použitelnou fakturu na tuto částku. Zkuste to později nebo příjemce o fakturu požádejte.",
+  payNotDelivered:
+    "Nepodařilo se ověřit, že platba dorazila. Než zaplatíte znovu, zkontrolujte historii.",
+  npubCashReceiveFailed:
+    "Platbu na vaši Lightning adresu se nepodařilo přijmout. Podívejte se do tokenů v peněžence, jestli ji můžete zkusit přijmout znovu.",
+  mintMoveNotAllowed:
+    "Peníze se nepřesunuly, protože se změnila tato platba nebo nastavení mintů. Zkontrolujte je a zkuste to znovu.",
+  cashuEmitFailed:
+    "Token se nepodařilo vytvořit. Zkontrolujte zůstatek a zkuste to znovu.",
+  cashuTokenUnreadable:
+    "Tento token nejde přečíst. Zkopírujte ho znovu celý nebo požádejte odesílatele o nový.",
+  cashuTokenLocked:
+    "Tento token je zamčený na klíč, který vaše peněženka nemá. Požádejte odesílatele o nezamčený.",
+  cashuTokenChanged:
+    "Tento token se změnil nebo už není ve vaší peněžence. Vraťte se k tokenům a zkontrolujte ho tam.",
+  cashuTokenUpdateFailed:
+    "S tímto tokenem se něco nepovedlo. Než to zkusíte znovu, zkontrolujte jeho stav.",
+  cashuRecoveryFailed:
+    "Hledání vašich tokenů se nedokončilo. Zkontrolujte připojení a zkuste to znovu.",
   mintAcceptRequests: "Přijímat v žádostech o platbu",
   noDmInbox:
     "Kontakt nemá zveřejněnou schránku na zprávy. Požádejte ho o její nastavení.",

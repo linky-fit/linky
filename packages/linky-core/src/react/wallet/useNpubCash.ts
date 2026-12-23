@@ -156,8 +156,7 @@ export const useNpubCash = ({
           "cashu_claim",
         );
       },
-      onReceiveFailed: (detail) =>
-        setStatus(`${t("cashuAcceptFailed")}: ${detail}`),
+      onReceiveFailed: (error) => setStatus(t(error.key)),
       onUnsaved: (token) =>
         pushToast(t("npubCashClaimUnsaved"), {
           actions: [{ label: t("copy"), onClick: () => void copyText(token) }],
