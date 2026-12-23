@@ -1060,6 +1060,10 @@ export const cs = {
   continue: "Pokračovat",
   done: "Hotovo",
 
+  screenLoadFailedTitle: "Obrazovka se nenačetla",
+  screenLoadFailedBody: "Zkontrolujte připojení a zkuste to znovu.",
+  screenOutdatedBody:
+    "Linky se mezitím aktualizovala. Obrazovku otevřete po obnovení aplikace.",
   pageNotFoundTitle: "Tato stránka neexistuje",
   pageNotFoundBody: "Odkaz může být překlepnutý nebo ze starší verze Linky.",
   pageNotFoundOpenApp: "Otevřít Linky",

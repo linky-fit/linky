@@ -57,6 +57,12 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "Checking for, downloading or settling a live update failed (network, a rejected signature, a SHA-256 mismatch, storage). The app keeps its current bundle and checks again later.",
   "app.renderFailed":
     "A screen failed to render and the app replaced itself with the crash screen, which offers the diagnostics download and a reload. The payload names the error with secrets redacted; the diagnostics hold its stack.",
+  "navigation.screenLoadFailed":
+    "The web app could not download a screen's script, for example while offline. The screen says so and tries again when opened, on a tap and once the device is back online. attempt counts the tries since the screen opened.",
+  "navigation.screenLoadRecovered":
+    "A screen whose script had failed to download has loaded and shows.",
+  "navigation.screenOutdated":
+    "The server no longer has a screen's script because another version of the app was deployed. The screen offers to reload the app; nothing reloads by itself.",
   "navigation.unknownPath":
     "The web app opened on a path no screen has. linkWaiting: a link came along in the address's fragment, so the app opens its home, where the link is handled; otherwise it shows the not-found screen. The path itself is not logged.",
   "nfc.written":

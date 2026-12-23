@@ -1073,6 +1073,10 @@ export const pt = {
   continue: "Continuar",
   done: "Concluído",
 
+  screenLoadFailedTitle: "Esta tela não carregou",
+  screenLoadFailedBody: "Verifique sua conexão e tente de novo.",
+  screenOutdatedBody:
+    "O Linky foi atualizado nesse meio-tempo. Recarregue o aplicativo para abrir esta tela.",
   pageNotFoundTitle: "Esta página não existe",
   pageNotFoundBody:
     "O link pode estar digitado errado ou vir de uma versão mais antiga do Linky.",
