@@ -6,7 +6,7 @@ import {
   ListingsDocument,
   type ListingsDraft,
 } from "@linky-fit/linkstr";
-import { AtomRegistry } from "@linky-fit/linkstr-react";
+import { AtomRegistry, useAtomValue } from "@linky-fit/linkstr-react";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import {
   createId,
@@ -29,8 +29,8 @@ import {
 } from "@linky-fit/linky-core/testing/appRegistry";
 import { makeReturningLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { Effect, Exit } from "effect";
-import { AsyncResult } from "effect/reactivity";
-import { act, useState } from "react";
+import { AsyncResult, Atom } from "effect/reactivity";
+import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { render } from "../../test/render";
 import { ListingsSync } from "./ListingsSync";
@@ -66,18 +66,22 @@ afterEach(() => vi.useRealTimers());
 const advance = (ms: number) =>
   act(() => vi.advanceTimersByTimeAsync(ms).then(() => {}));
 
-let setNetworkEnabled = (_enabled: boolean) => {};
-function Sync(props: { readonly networkEnabled: boolean }) {
-  const [networkEnabled, setEnabled] = useState(props.networkEnabled);
-  setNetworkEnabled = setEnabled;
-  return <ListingsSync networkEnabled={networkEnabled} muteListSettled />;
+const networkEnabledAtom = Atom.make(true).pipe(Atom.keepAlive);
+function Sync() {
+  return (
+    <ListingsSync
+      networkEnabled={useAtomValue(networkEnabledAtom)}
+      muteListSettled
+    />
+  );
 }
 /** Going to the background tells the listeners and turns the network off at once. */
-const goToBackground = () => {
+const goToBackground = (registry: AtomRegistry.AtomRegistry) => {
   hideApp();
-  setNetworkEnabled(false);
+  registry.set(networkEnabledAtom, false);
 };
-const returnToApp = () => act(async () => setNetworkEnabled(true));
+const returnToApp = (registry: AtomRegistry.AtomRegistry) =>
+  act(async () => registry.set(networkEnabledAtom, true));
 
 const renderSync = async (
   device: ReturnType<typeof makeReturningLinkyStore>,
@@ -90,13 +94,14 @@ const renderSync = async (
       [platformAtom, testPlatformPorts({ kv })],
       [sessionAtom, signedInSession({ nsec: encodeNsec(me.secretKey) })],
       [linkyStoreAtom, AsyncResult.success(device.store)],
+      [networkEnabledAtom, networkEnabled],
     ],
   });
   const toastIds = new Set<string>();
   registry.subscribe(toastsAtom, (toasts) =>
     toasts.forEach(({ id }) => toastIds.add(id)),
   );
-  await render(<Sync networkEnabled={networkEnabled} />, registry);
+  await render(<Sync />, registry);
   await advance(0);
   return { kv, registry, toastIds };
 };
@@ -211,19 +216,19 @@ it("tells the user of one long wait although contacts' listings keep changing an
 
 it("sends a queued listing at once when the app goes to the background", async () => {
   const device = deviceWithGroupListing();
-  await renderSync(device);
+  const { registry } = await renderSync(device);
   await act(async () => {
     device.hydrate();
     device.syncRetired();
   });
   await advance(100);
-  await act(async () => goToBackground());
+  await act(async () => goToBackground(registry));
   expect(publishListings).toHaveBeenCalledOnce();
 });
 
 it("sends no queued listing when a rotation arrives just before the app goes to the background", async () => {
   const device = deviceWithGroupListing();
-  await renderSync(device);
+  const { registry } = await renderSync(device);
   await act(async () => {
     device.hydrate();
     device.syncRetired();
@@ -231,10 +236,10 @@ it("sends no queued listing when a rotation arrives just before the app goes to 
   await advance(100);
   await act(async () => {
     Effect.runSync(device.store.rotate("contacts"));
-    goToBackground();
+    goToBackground(registry);
   });
   await advance(5_000);
-  await returnToApp();
+  await returnToApp(registry);
   await advance(5_000);
   expect(publishListings).not.toHaveBeenCalled();
   await act(async () => device.syncRetired());
@@ -283,11 +288,11 @@ const backgroundWithNewShard = async (
   await act(async () => {
     if (moment === "during the check") duringCheck = showShard;
     else showShard();
-    goToBackground();
+    goToBackground(registry);
   });
   expect(publishListings).not.toHaveBeenCalled();
   await advance(1_100);
-  await returnToApp();
+  await returnToApp(registry);
   await advance(2_000);
   expect(publishListings).toHaveBeenCalledOnce();
   return publishListings.mock.calls[0]?.[0];
