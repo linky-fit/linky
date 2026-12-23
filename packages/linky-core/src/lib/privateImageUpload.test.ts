@@ -98,7 +98,10 @@ describe("the private file upload", () => {
 
   it("keeps the reason a file is too large", async () => {
     await expect(
-      uploadWith()({ ...pdf, size: 3 * 1024 * 1024 }, { privateKey: secretKey }),
+      uploadWith()(
+        { ...pdf, size: 3 * 1024 * 1024 },
+        { privateKey: secretKey },
+      ),
     ).rejects.toMatchObject({ key: "chatPdfTooLarge" });
   });
 });
