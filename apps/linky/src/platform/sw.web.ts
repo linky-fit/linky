@@ -414,8 +414,8 @@ function registerRoutes(precacheManifest: Array<PrecacheEntry | string>): void {
     addPlugins([
       {
         // Workbox precaches with `reload`, which downloads again what the page just loaded; `no-cache` asks the server whether that copy is current.
-        requestWillFetch: async ({ request }) =>
-          request.cache === "reload"
+        requestWillFetch: async ({ request, event }) =>
+          event.type === "install"
             ? new Request(request, { cache: "no-cache" })
             : request,
       },

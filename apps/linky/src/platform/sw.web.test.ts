@@ -41,7 +41,10 @@ vi.mock("./pushDebugLog.web", () => ({
   flushPushDebugLog: async () => {},
 }));
 interface PrecachePlugin {
-  requestWillFetch: (options: { request: Request }) => Promise<Request>;
+  requestWillFetch: (options: {
+    request: Request;
+    event: Event;
+  }) => Promise<Request>;
 }
 const workbox = vi.hoisted(() => ({
   addPlugins: vi.fn<(plugins: PrecachePlugin[]) => void>(),
@@ -131,12 +134,13 @@ beforeEach(async () => {
 
 describe("precache downloads", () => {
   it.each([
-    ["reload", "no-cache"],
-    ["default", "default"],
-  ] as const)("fetches a %s request with %s", async (cache, expected) => {
+    ["install", "no-cache"],
+    ["fetch", "reload"],
+  ])("sends a reload request during %s as %s", async (type, expected) => {
     const plugin = workbox.addPlugins.mock.calls[0]?.[0][0];
     const request = await plugin?.requestWillFetch({
-      request: new Request("https://app.linky.fit/app.js", { cache }),
+      request: new Request("https://app.linky.fit/app.js", { cache: "reload" }),
+      event: new Event(type),
     });
     expect(request?.url).toBe("https://app.linky.fit/app.js");
     expect(request?.cache).toBe(expected);
