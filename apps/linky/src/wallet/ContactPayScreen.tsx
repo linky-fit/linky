@@ -184,7 +184,6 @@ function PayContact({ contact }: { readonly contact: Contact }) {
     showPaidOverlay,
     showPaymentSending,
     t,
-    walletOpRunning,
   });
 
   const canUseCashu = payWithCashuEnabled && Boolean(npub);

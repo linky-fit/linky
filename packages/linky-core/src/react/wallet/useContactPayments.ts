@@ -15,6 +15,7 @@ import type { useContacts } from "../contacts/useDisplayContacts";
 import {
   paymentCopy,
   usePaymentsCommands,
+  useRefuseWhileBusy,
   useRememberLinkySupport,
   type Shortfall,
 } from "./paymentUi";
@@ -61,7 +62,6 @@ export interface UseContactPaymentsParams {
   showPaidOverlay: (title?: string, details?: PaidOverlayDetails) => void;
   showPaymentSending: (details: PaidOverlayDetails) => void;
   t: Translate;
-  walletOpRunning: boolean;
 }
 
 /**
@@ -92,9 +92,9 @@ export const useContactPayments = ({
   showPaidOverlay,
   showPaymentSending,
   t,
-  walletOpRunning,
 }: UseContactPaymentsParams) => {
   const commands = usePaymentsCommands();
+  const refuseWhileBusy = useRefuseWhileBusy(setStatus, t);
   const rememberLinkySupport = useRememberLinkySupport();
 
   const sendTokenMessage = React.useCallback(
@@ -176,6 +176,7 @@ export const useContactPayments = ({
           );
           return null;
         case "Busy":
+          setStatus(t("walletBusy"));
           return null;
       }
     },
@@ -215,9 +216,9 @@ export const useContactPayments = ({
 
   const paySelectedContact = React.useCallback(
     async (options?: { note?: string | null }) => {
-      if (walletOpRunning) return;
       if (routeKind !== "contactPay") return;
       if (!selectedContact) return;
+      if (refuseWhileBusy()) return;
 
       const note = (options?.note ?? "").trim() || null;
       const amountSat = Number.parseInt(payAmount.trim(), 10);
@@ -256,18 +257,18 @@ export const useContactPayments = ({
       openLnAddressPay,
       payAmount,
       payContactWithCashuMessage,
+      refuseWhileBusy,
       routeKind,
       selectedContact,
       setLnAddressPay,
       setStatus,
       t,
-      walletOpRunning,
     ],
   );
 
   const settleBankPaymentOffer = React.useCallback(
     async (message: LocalNostrMessage) => {
-      if (walletOpRunning) return;
+      if (refuseWhileBusy()) return;
       const offer = getBankPaymentOfferForSettlement(message);
       if (!offer) {
         setStatus(t("spdPaymentOfferFailed"));
@@ -309,12 +310,12 @@ export const useContactPayments = ({
       contacts,
       getBankPaymentOfferForSettlement,
       isBankPaymentOfferCanceled,
+      refuseWhileBusy,
       respondToBankPaymentOfferWithGroupState,
       sendTokenMessage,
       setStatus,
       settleOnlyEnqueuedTokens,
       t,
-      walletOpRunning,
     ],
   );
 

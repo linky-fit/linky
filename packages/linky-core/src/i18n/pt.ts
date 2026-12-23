@@ -1563,6 +1563,8 @@ export const pt = {
   payInvalidAmount: "Valor inválido",
   payInsufficient: "Saldo insuficiente.",
   lightningInvoiceExpired: "Esta fatura expirou. Peça uma nova.",
+  walletBusy:
+    "Sua carteira está terminando outra operação. Tente de novo em instantes.",
   payFeeEstimating: "Estimando a taxa…",
   payLightningFeeHint: "Taxa Lightning de cerca de {fee}",
   lightningInvoiceConfirmUnknownAmount: "Valor desconhecido",

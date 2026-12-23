@@ -16,6 +16,7 @@ import {
 } from "../../state/contacts/onboarding";
 import { isLinkyContact } from "../../lib/feedbackContact";
 import { pendingPaymentMintMoveAtom } from "../../state/shell/confirmations";
+import { walletOpRunningAtom } from "../../state/wallet/opQueue";
 import type { FundsCheck } from "../../state/wallet/payments";
 import { paymentsCommandsAtom } from "../../state/wallet/payments";
 
@@ -33,6 +34,20 @@ export const paymentCopy = (
 /** The payment commands, null until the linkshu runtime is up. */
 export const usePaymentsCommands = () =>
   Option.getOrNull(AsyncResult.value(useAtomValue(paymentsCommandsAtom)));
+
+/** Whether another wallet operation keeps a payment from starting; if so, says so and leaves the retry to the user. */
+export const useRefuseWhileBusy = (
+  setStatus: (status: string) => void,
+  t: Translate,
+) => {
+  // Read when a payment starts, so a render that is behind neither lets one through nor refuses one.
+  const registry = React.useContext(RegistryContext);
+  return React.useCallback((): boolean => {
+    if (!registry.get(walletOpRunningAtom)) return false;
+    setStatus(t("walletBusy"));
+    return true;
+  }, [registry, setStatus, t]);
+};
 
 /** Remembers that the user paid once, which ends the contacts onboarding. */
 export const useRememberFirstPayment = () => {

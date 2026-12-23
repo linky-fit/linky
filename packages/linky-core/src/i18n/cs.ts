@@ -1549,6 +1549,7 @@ export const cs = {
   payInvalidAmount: "Neplatná částka",
   payInsufficient: "Nemáš dost peněz.",
   lightningInvoiceExpired: "Platnost faktury vypršela. Požádejte o novou.",
+  walletBusy: "Peněženka ještě něco dokončuje. Zkuste to za chvíli znovu.",
   payFeeEstimating: "Odhadujeme poplatek…",
   payLightningFeeHint: "Poplatek za Lightning asi {fee}",
   lightningInvoiceConfirmUnknownAmount: "Neznámá částka",

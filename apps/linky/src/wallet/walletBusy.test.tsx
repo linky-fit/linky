@@ -1,0 +1,362 @@
+import { getLightningInvoicePreview, MintUrl } from "@linky-fit/linkshu";
+import { createId } from "@linky-fit/linksync";
+import type { ContactWithChatState } from "@linky-fit/linky-core/lib/contactChatState";
+import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
+import type * as PaymentUi from "@linky-fit/linky-core/react/wallet/paymentUi";
+import { useCashuPaymentRequests } from "@linky-fit/linky-core/react/wallet/useCashuPaymentRequests";
+import { useContactPayments } from "@linky-fit/linky-core/react/wallet/useContactPayments";
+import { useLightningPayments } from "@linky-fit/linky-core/react/wallet/useLightningPayments";
+import { useMoveMintFunds } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
+import { pendingLightningInvoiceAtom } from "@linky-fit/linky-core/state/shell/confirmations";
+import { statusAtom } from "@linky-fit/linky-core/state/shell/status";
+import type * as MoveFunds from "@linky-fit/linky-core/state/wallet/moveFunds";
+import { walletOpsAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
+import type {
+  PayInvoiceOutcome,
+  PaymentsCommands,
+} from "@linky-fit/linky-core/state/wallet/payments";
+import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
+import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
+import {
+  invoiceTimestamp,
+  makeLightningInvoice,
+} from "@linky-fit/linky-core/testing/lightningInvoice";
+import { walletBalancesOf } from "@linky-fit/linky-core/testing/walletFakes";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import { Option } from "effect";
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { byTestId } from "../../test/dom";
+import { render, settle } from "../../test/render";
+import { fakeWalletCommands } from "../../test/walletCommands";
+import { WalletOverlays } from "./WalletOverlays";
+
+const payments = vi.hoisted(() => ({
+  fundsFor: vi.fn<PaymentsCommands["fundsFor"]>(),
+  payContact: vi.fn<PaymentsCommands["payContact"]>(),
+  payLightningAddress: vi.fn<PaymentsCommands["payLightningAddress"]>(),
+  payLightningInvoice: vi.fn<PaymentsCommands["payLightningInvoice"]>(),
+  payPaymentRequest: vi.fn<PaymentsCommands["payPaymentRequest"]>(),
+  quoteLightningInvoice: vi.fn<PaymentsCommands["quoteLightningInvoice"]>(),
+  quotePaymentRequest: vi.fn<PaymentsCommands["quotePaymentRequest"]>(),
+}));
+vi.mock(
+  "@linky-fit/linky-core/react/wallet/paymentUi",
+  async (importOriginal) => ({
+    ...(await importOriginal<typeof PaymentUi>()),
+    usePaymentsCommands: () => payments,
+  }),
+);
+vi.mock(
+  "@linky-fit/linky-core/state/wallet/moveFunds",
+  async (importOriginal) => {
+    const { Atom, AsyncResult } = await import("effect/reactivity");
+    const busy = async () => ({ _tag: "Busy" });
+    return {
+      ...(await importOriginal<typeof MoveFunds>()),
+      moveFundsCommandsAtom: Atom.make(
+        AsyncResult.success({
+          meltToDefaultMint: busy,
+          moveConfirmedMintFunds: busy,
+          moveMintFunds: busy,
+        }),
+      ),
+    };
+  },
+);
+vi.mock(
+  "@linky-fit/linky-core/react/wallet/useWalletInventory",
+  async (importOriginal) => {
+    const original =
+      await importOriginal<
+        typeof import("@linky-fit/linky-core/react/wallet/useWalletInventory")
+      >();
+    return {
+      ...original,
+      useWalletInventory: () => ({
+        ...original.useWalletInventory(),
+        balances: walletBalancesOf({ "https://mint.example": 5_000 }),
+        loaded: true,
+      }),
+    };
+  },
+);
+
+vi.mock("@linky-fit/linky-core/react/wallet/useRequestMintUrls", () => ({
+  useRequestMintUrls: () => [],
+}));
+vi.mock("@linky-fit/linky-core/react/wallet/useMintInfo", () => ({
+  useMintInfoByUrl: () => new Map(),
+  useTouchMintInfo: () => vi.fn(),
+}));
+
+const MINT = MintUrl.make("https://mint.example");
+const invoice = makeLightningInvoice();
+const contact: ContactWithChatState = {
+  id: createId<"Contact">(),
+  ownerId: createId(),
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+  archivedAtSec: null,
+  chatLastSeenAtSec: null,
+  chatPeerSeenAtSec: null,
+  chatPeerSeenSinceSec: null,
+  groupName: null,
+  groupNamesJson: null,
+  hiddenListingIdsJson: null,
+  lnAddress: null,
+  lnAddressSetByUser: null,
+  name: "Alice",
+  nameSetByUser: null,
+  npub: null,
+};
+const offerMessage: LocalNostrMessage = {
+  id: "offer",
+  contactId: contact.id,
+  content: "",
+  createdAtSec: invoiceTimestamp,
+  direction: "in",
+  pubkey: "",
+  rumorId: null,
+  wrapId: "wrap",
+};
+const request: CashuPaymentRequestMessageInfo = {
+  amount: 10,
+  description: null,
+  encodedRequest: "creqA",
+  mintUrls: [],
+  mintsAdvisory: false,
+  outsideMintFee: 0,
+  preferredTransport: "post",
+  lockTo: null,
+  requestId: null,
+  transportNprofile: null,
+  transportPostUrl: "https://shop.example/pay",
+  transportPubkeyHex: null,
+  transportRelays: [],
+  unit: "sat",
+};
+const move = {
+  sourceMint: MINT,
+  targetMint: "https://other.example",
+  amountSat: 5,
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(invoiceTimestamp * 1000);
+  for (const command of Object.values(payments)) command.mockReset();
+  payments.quoteLightningInvoice.mockResolvedValue({
+    _tag: "Failed",
+    detail: "",
+  });
+  payments.quotePaymentRequest.mockResolvedValue({
+    _tag: "Direct",
+    amount: 10,
+    fee: 0,
+    mint: MINT,
+    methodFee: 0,
+  });
+});
+afterEach(() => vi.useRealTimers());
+
+const setup = async () => {
+  const registry = makeTestAppRegistry();
+  const statuses: string[] = [];
+  const setStatus = (next: React.SetStateAction<string | null>) => {
+    if (typeof next === "string") statuses.push(next);
+  };
+  registry.subscribe(statusAtom, setStatus);
+  const showPaymentSending = vi.fn();
+  const dismissPaymentSending = vi.fn();
+  const shared = {
+    dismissPaymentSending,
+    formatDisplayedAmountParts: (amountSat: number) => ({
+      approxPrefix: "",
+      amountText: String(amountSat),
+      unitLabel: "sat",
+    }),
+    rememberFirstPayment: vi.fn(),
+    reportShortfall: vi.fn(),
+    setStatus,
+    showPaidOverlay: vi.fn(),
+    showPaymentSending,
+    t: (key: string) => key,
+  };
+  const useAll = () => ({
+    lightning: useLightningPayments({
+      ...shared,
+      leaveToWallet: vi.fn(),
+      routeKind: "wallet",
+    }),
+    contacts: useContactPayments({
+      ...shared,
+      cashuBalance: 5_000,
+      contactPayMethod: "cashu",
+      contacts: [],
+      getBankPaymentOfferForSettlement: () => null,
+      isBankPaymentOfferCanceled: () => false,
+      offerPeerMove: vi.fn(),
+      openChat: vi.fn(),
+      openLnAddressPay: vi.fn(),
+      payAmount: "10",
+      pushToast: vi.fn(),
+      respondToBankPaymentOfferWithGroupState: async () => true,
+      routeKind: "contactPay",
+      selectedContact: contact,
+      setLnAddressPay: vi.fn(),
+    }),
+    requests: useCashuPaymentRequests({
+      ...shared,
+      autoPayLimit: 100,
+      chatMessages: [],
+      contacts: [],
+      currentNpub: null,
+      latestMessages: () => [],
+      nostrMessagesLocal: [],
+      nostrMessagesRecent: [],
+      openChat: vi.fn(),
+      saveNpubContact: () => null,
+      selectedChatContact: null,
+      selectedContact: null,
+      walletOpRunning: false,
+    }),
+    moves: useMoveMintFunds(),
+  });
+  const hooks: { current: ReturnType<typeof useAll> | null } = {
+    current: null,
+  };
+  const latest = () => {
+    if (hooks.current === null) throw new Error("the hooks did not mount");
+    return hooks.current;
+  };
+  registry.set(walletCommandsAtom, {
+    read: () => ({
+      ...fakeWalletCommands().commands,
+      confirmLightningInvoicePayment:
+        latest().lightning.confirmLightningInvoicePayment,
+    }),
+  });
+  function Probe() {
+    hooks.current = useAll();
+    return <WalletOverlays />;
+  }
+  await render(<Probe />, registry);
+  return {
+    dismissPaymentSending,
+    latest,
+    registry,
+    showPaymentSending,
+    statuses,
+  };
+};
+
+type Hooks = ReturnType<Awaited<ReturnType<typeof setup>>["latest"]>;
+
+const payingCommands = [
+  payments.payContact,
+  payments.payLightningAddress,
+  payments.payLightningInvoice,
+  payments.payPaymentRequest,
+];
+
+describe("a payment started while a token is being received", () => {
+  it.each<[string, (hooks: Hooks) => Promise<unknown>]>([
+    [
+      "an invoice",
+      ({ lightning }) => lightning.payLightningInvoiceWithCashu(invoice),
+    ],
+    [
+      "a lightning address",
+      ({ lightning }) => lightning.payLightningAddressWithCashu("a@b.cz", 10),
+    ],
+    [
+      "a payment request",
+      ({ requests }) => requests.payCashuPaymentRequest(request),
+    ],
+    ["a contact", ({ contacts }) => contacts.paySelectedContact()],
+    [
+      "an offer's settlement",
+      ({ contacts }) => contacts.settleBankPaymentOffer(offerMessage),
+    ],
+  ])("tells the user and never sends %s later", async (_name, pay) => {
+    const { latest, registry, showPaymentSending, statuses } = await setup();
+    let received = () => {};
+    let receive = Promise.resolve();
+    await act(async () => {
+      receive = registry
+        .get(walletOpsAtom)
+        .runQueuedTask(
+          () => new Promise<void>((resolve) => (received = resolve)),
+        );
+    });
+
+    await act(() => pay(latest()));
+    expect(statuses).toEqual(["walletBusy"]);
+    expect(showPaymentSending).not.toHaveBeenCalled();
+
+    await act(async () => {
+      received();
+      await receive;
+    });
+    await settle();
+    for (const command of payingCommands)
+      expect(command).not.toHaveBeenCalled();
+    expect(statuses).toEqual(["walletBusy"]);
+  });
+});
+
+it("tells the user when another operation started first", async () => {
+  const { dismissPaymentSending, latest, statuses } = await setup();
+  payments.payLightningInvoice.mockResolvedValue({ _tag: "Busy" });
+  await act(() => latest().lightning.payLightningInvoiceWithCashu(invoice));
+  expect(dismissPaymentSending).toHaveBeenCalledOnce();
+  expect(statuses).toEqual(["walletBusy"]);
+});
+
+it.each<[string, (hooks: Hooks) => Promise<unknown>]>([
+  ["a move between mints", ({ moves }) => moves.moveMintFunds(move)],
+  ["a move to the default mint", ({ moves }) => moves.meltToDefaultMint()],
+])("tells the user when %s has to wait", async (_name, start) => {
+  const { latest, statuses } = await setup();
+  await act(() => start(latest()));
+  expect(statuses).toEqual([
+    "Your wallet is finishing something else. Try again in a moment.",
+  ]);
+});
+
+it("pays once and stays quiet on a double tap", async () => {
+  const { registry, statuses } = await setup();
+  const ops = registry.get(walletOpsAtom);
+  let failMelt = () => {};
+  payments.payLightningInvoice.mockImplementation(async () =>
+    Option.getOrElse(
+      await ops.runExclusiveTask(
+        () =>
+          new Promise<PayInvoiceOutcome>((resolve) => {
+            failMelt = () => resolve({ _tag: "NetworkError" });
+          }),
+      ),
+      (): PayInvoiceOutcome => ({ _tag: "Busy" }),
+    ),
+  );
+  await act(async () =>
+    registry.set(
+      pendingLightningInvoiceAtom,
+      getLightningInvoicePreview(invoice),
+    ),
+  );
+  const tap = () =>
+    act(async () => byTestId(document.body, "payment-confirm")?.click());
+  await act(async () => {
+    const send = byTestId(document.body, "payment-confirm");
+    send?.click();
+    send?.click();
+  });
+  await tap();
+  expect(payments.payLightningInvoice).toHaveBeenCalledOnce();
+  expect(statuses).toEqual([]);
+  await act(async () => failMelt());
+  await settle();
+  expect(statuses).toEqual(["payNetworkError"]);
+});

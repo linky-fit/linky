@@ -1535,6 +1535,7 @@ export const en = {
   payInvalidAmount: "Invalid amount",
   payInsufficient: "Not enough funds.",
   lightningInvoiceExpired: "This invoice has expired. Ask for a new one.",
+  walletBusy: "Your wallet is finishing something else. Try again in a moment.",
   payFeeEstimating: "Estimating the fee…",
   payLightningFeeHint: "Lightning fee about {fee}",
   lightningInvoiceConfirmUnknownAmount: "Unknown amount",

@@ -1564,6 +1564,8 @@ export const de = {
   payInvalidAmount: "Ungültiger Betrag",
   payInsufficient: "Nicht genügend Guthaben.",
   lightningInvoiceExpired: "Diese Rechnung ist abgelaufen. Bitte um eine neue.",
+  walletBusy:
+    "Deine Wallet schließt gerade noch etwas anderes ab. Versuche es gleich noch einmal.",
   payFeeEstimating: "Gebühr wird geschätzt…",
   payLightningFeeHint: "Lightning-Gebühr etwa {fee}",
   lightningInvoiceConfirmUnknownAmount: "Unbekannter Betrag",

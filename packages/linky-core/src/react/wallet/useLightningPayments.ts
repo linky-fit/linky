@@ -31,6 +31,7 @@ import { useKnownLnAddressPayContact } from "./usePaymentDrafts";
 import {
   paymentCopy,
   usePaymentsCommands,
+  useRefuseWhileBusy,
   useRememberLinkySupport,
   type Shortfall,
 } from "./paymentUi";
@@ -94,6 +95,7 @@ export const useLightningPayments = ({
   t,
 }: UseLightningPaymentsParams) => {
   const commands = usePaymentsCommands();
+  const refuseWhileBusy = useRefuseWhileBusy(setStatus, t);
   const rememberLinkySupport = useRememberLinkySupport();
   const [
     pendingLightningInvoiceConfirmation,
@@ -153,6 +155,7 @@ export const useLightningPayments = ({
         setStatus(t("lightningInvoiceExpired"));
         return "Invalid";
       }
+      if (refuseWhileBusy()) return "Busy";
       // On screen before the wallet is even asked, so the user sees the payment start at once.
       showPaymentSending({
         direction: "out",
@@ -185,6 +188,8 @@ export const useLightningPayments = ({
           setStatus(t("payNetworkError"));
           return outcome._tag;
         case "Busy":
+          setStatus(t("walletBusy"));
+          return outcome._tag;
         case "Invalid":
           return outcome._tag;
       }
@@ -197,6 +202,7 @@ export const useLightningPayments = ({
       dismissPaymentSending,
       formatDisplayedAmountParts,
       leaveToWallet,
+      refuseWhileBusy,
       rememberFirstPayment,
       reportShortfall,
       routeKind,
@@ -228,6 +234,7 @@ export const useLightningPayments = ({
         setStatus(`${t("errorPrefix")}: ${NOT_READY}`);
         return;
       }
+      if (refuseWhileBusy()) return;
       const contact = knownLnAddressPayContact;
       showPaymentSending({
         direction: "out",
@@ -300,6 +307,8 @@ export const useLightningPayments = ({
           setStatus(t("payNetworkError"));
           return;
         case "Busy":
+          setStatus(t("walletBusy"));
+          return;
         case "Invalid":
           return;
       }
@@ -311,6 +320,7 @@ export const useLightningPayments = ({
       formatDisplayedAmountParts,
       knownLnAddressPayContact,
       leaveToWallet,
+      refuseWhileBusy,
       rememberFirstPayment,
       rememberLinkySupport,
       reportShortfall,

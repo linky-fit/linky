@@ -41,7 +41,12 @@ import {
   type UnpayableQuote,
 } from "./useCashuPaymentRequestConfirmation";
 import { useSetNavIntent } from "../navIntents";
-import { paymentCopy, usePaymentsCommands, type Shortfall } from "./paymentUi";
+import {
+  paymentCopy,
+  usePaymentsCommands,
+  useRefuseWhileBusy,
+  type Shortfall,
+} from "./paymentUi";
 import { useWalletInventory } from "./useWalletInventory";
 
 interface UseCashuPaymentRequestsParams {
@@ -116,6 +121,7 @@ export const useCashuPaymentRequests = ({
   walletOpRunning,
 }: UseCashuPaymentRequestsParams) => {
   const commands = usePaymentsCommands();
+  const refuseWhileBusy = useRefuseWhileBusy(setStatus, t);
   const runExclusively = useExclusiveRun();
   const contactsRef = useLatest(contacts);
   const openSavedContact = useSetNavIntent("openSavedContactNpub");
@@ -373,6 +379,7 @@ export const useCashuPaymentRequests = ({
           setStatus(t("paymentRequestLockUnsupported"));
           return;
         case "Busy":
+          setStatus(t("walletBusy"));
           return;
       }
     },
@@ -416,7 +423,7 @@ export const useCashuPaymentRequests = ({
       > = {},
     ) =>
       runExclusively(async () => {
-        if (walletOpRunning) return;
+        if (refuseWhileBusy()) return;
 
         // A request addressed to our own key is already satisfied by the funds in
         // this wallet. Complete it locally as a success instead of gift-wrapping a
@@ -461,12 +468,12 @@ export const useCashuPaymentRequests = ({
       currentNpub,
       findContactFor,
       formatDisplayedAmountParts,
+      refuseWhileBusy,
       reviewCashuPaymentRequest,
       runExclusively,
       setStatus,
       showPaidOverlay,
       t,
-      walletOpRunning,
     ],
   );
 
