@@ -20,29 +20,48 @@ export const historyEntryTime = (entry: HistoryEntry): number =>
     : entry.transfer.createdAtSec;
 
 /**
+ * The transaction a completed transfer's row stands for: the first settled one
+ * in its direction naming the transfer's id as its NUT-18 request id, which is
+ * its ecash paid to or received from the on-chain operator.
+ */
+export const onchainTransferEcash = (
+  { direction, id, phase }: OnchainTransferView,
+  transactions: readonly TransactionItem[],
+): TransactionItem | undefined =>
+  phase === "completed"
+    ? transactions.findLast(
+        (item) =>
+          item.status === "ok" &&
+          item.hiddenReason === null &&
+          item.direction === (direction === "send" ? "out" : "in") &&
+          readRequestIdFromDetails(item.details) === id,
+      )
+    : undefined;
+
+/**
  * The payment history with the user's finished on-chain transfers among the
  * transactions at their time, newest first; the unfinished ones are listed
- * apart. A settled transaction naming a transfer's id as its NUT-18 request id
- * is that transfer's ecash, paid to or received from the on-chain operator, so
- * the transfer's row stands for it; a pending or failed one stays visible.
+ * apart. A transfer takes the place of its ecash, whose label it shows when it
+ * has none. Any other transaction naming a transfer stays visible.
  */
 export const withOnchainTransfers = (
   transactions: readonly TransactionItem[],
   transfers: readonly OnchainTransferView[],
 ): readonly HistoryEntry[] => {
-  const transferIds = new Set<string>(transfers.map(({ id }) => id));
-  const entries: HistoryEntry[] = [
-    ...transactions
-      .filter(
-        (item) =>
-          item.status !== "ok" ||
-          !transferIds.has(readRequestIdFromDetails(item.details) ?? ""),
-      )
-      .map((item) => ({ kind: "transaction" as const, item })),
-    ...transfers
-      .filter((transfer) => isFinishedOnchainTransferPhase(transfer.phase))
-      .map((transfer) => ({ kind: "onchainTransfer" as const, transfer })),
-  ];
+  const replaced = new Set<TransactionItem>();
+  const entries: HistoryEntry[] = [];
+  for (const transfer of transfers) {
+    if (!isFinishedOnchainTransferPhase(transfer.phase)) continue;
+    const ecash = onchainTransferEcash(transfer, transactions);
+    if (ecash) replaced.add(ecash);
+    entries.push({
+      kind: "onchainTransfer",
+      transfer: { ...transfer, label: transfer.label ?? ecash?.label ?? null },
+    });
+  }
+  for (const item of transactions)
+    if (item.hiddenReason === null && !replaced.has(item))
+      entries.push({ kind: "transaction", item });
   // Stable, so transactions of one second keep their order.
   entries.sort((a, b) => historyEntryTime(b) - historyEntryTime(a));
   return entries;

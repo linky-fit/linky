@@ -389,6 +389,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The one-time upgrade kept every previously configured Evolu relay that is not recommended as one the user added. It runs before database startup; the payload records the old stored list and whether the old built-in defaults applied.",
   "relayList.linkyRelayMigrated":
     "The one-time upgrade published both Nostr relay lists with the Linky relay added. Event links identify the signed list publications; failed attempts remain pending for retry.",
+  "history.labelSaved":
+    "The user set, changed (both `set`) or removed their private label on an entry of the payment history. The link names the transaction or on-chain transfer; the text stays out.",
   "pay.selectMint":
     "The user picked a source mint for one payment. A null mint restores automatic selection.",
   "pay.step":

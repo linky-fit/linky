@@ -16,6 +16,7 @@ import {
   Text,
 } from "@linky-fit/ui";
 import { memo, useCallback } from "react";
+import { PaymentLabelText } from "./PaymentLabel";
 
 /** Whether the transaction did not go, or does not count, so its row fades. */
 const isUnsuccessful = (
@@ -85,6 +86,7 @@ export const TransactionRow = memo(function TransactionRow({
         title={title}
         description={
           <Stack gap="$xxs">
+            <PaymentLabelText label={item.label} />
             {item.note && item.note !== title ? (
               <Text variant="caption" color="$colorSubtle" numberOfLines={2}>
                 {item.note}

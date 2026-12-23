@@ -103,6 +103,11 @@ export const de = {
   menu: "Menü",
   transactionsTitle: "Transaktionen",
   transactionWhen: "Wann",
+  paymentLabel: "Bezeichnung",
+  paymentLabelAdd: "Bezeichnung hinzufügen",
+  paymentLabelHint: "Nur du siehst sie, auf allen deinen Geräten.",
+  paymentLabelSaveFailed:
+    "Die Bezeichnung konnte nicht gespeichert werden. Versuche es erneut.",
   transactionTitle: "Zahlung",
   recurringPaymentsTitle: "Wiederkehrende Zahlungen",
   recurringEmptyHint:

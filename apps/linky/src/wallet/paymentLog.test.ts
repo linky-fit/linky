@@ -141,7 +141,7 @@ describe("buildTransactionInsertPayload", () => {
 describe("makePaymentLog", () => {
   const appOwnerId = parseOwnerId("AAAAAAAAAAAAAAAAAAAAAA");
 
-  it("merges a repeated write into the existing row", async () => {
+  it("merges a repeated write into the existing row, leaving the user's label out", async () => {
     const insert = vi.fn<TransactionInsert>(() => Effect.void);
     const update = vi.fn<Transactions["update"]>(() => Effect.void);
     const transactionId = transactionIdForRequest("request-1");
@@ -164,6 +164,7 @@ describe("makePaymentLog", () => {
       unit: null,
       error: null,
       pendingLabel: null,
+      label: "Birthday",
     };
     const storage = paymentLogOver(appOwnerId, insert, {
       byId: () => Effect.succeed(existing),

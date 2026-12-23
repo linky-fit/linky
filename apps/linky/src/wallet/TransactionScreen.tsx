@@ -24,6 +24,7 @@ import {
   Stack,
   Text,
 } from "@linky-fit/ui";
+import { useSaveTransactionLabel } from "@linky-fit/linky-core/react/wallet/useSaveLabel";
 import { Redirect } from "expo-router";
 import { useMemo } from "react";
 import { useCopyText } from "../contacts/clipboard";
@@ -31,6 +32,7 @@ import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate, useRoute, useRouteItem } from "../navigation/navigate";
 import { routePath, upOf } from "../navigation/routes";
 import { UnitCyclePressable } from "./DisplayAmount";
+import { PaymentLabelRow } from "./PaymentLabel";
 import { TransactionAvatar } from "./TransactionRow";
 
 const withoutScheme = (value: string) => value.replace(/^https?:\/\//u, "");
@@ -76,6 +78,7 @@ function TransactionDetail({
 }) {
   const { lang, t } = useTranslation();
   const copyText = useCopyText();
+  const saveLabel = useSaveTransactionLabel();
   const { push } = useNavigate();
   const setRecurringPrefill = useAtomSet(recurringPaymentPrefillAtom);
   const detailEntries = useMemo(
@@ -110,13 +113,20 @@ function TransactionDetail({
           </Text>
         </UnitCyclePressable>
         {problem ? <Pill label={problem.label} tone={problem.tone} /> : null}
-        {item.note ? (
-          <Text color="$colorSubtle" textAlign="center">
-            {item.note}
-          </Text>
-        ) : null}
       </Stack>
       <Section grouped>
+        <PaymentLabelRow
+          label={item.label}
+          onSave={(label) => saveLabel(item, label)}
+        />
+        {item.note ? (
+          <ListRow
+            title={item.note}
+            wrapTitle
+            description={t("paymentNoteLabel")}
+            testID="transaction-note"
+          />
+        ) : null}
         <ListRow
           title={t("transactionWhen")}
           value={formatDateTime(item.createdAtSec * 1000, lang)}

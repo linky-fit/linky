@@ -42,6 +42,7 @@ import {
   useNavigate,
   useTabsAtBottom,
 } from "../../navigation/navigate";
+import { PaymentLabelText } from "../PaymentLabel";
 import { useOnchainCommands } from "./useOnchainCommands";
 
 export function OnchainTransferPhasePill({
@@ -84,22 +85,25 @@ export function OnchainTransferRow({
         leading={<Avatar name={title} icon="Bitcoin" />}
         title={title}
         description={
-          <Row gap="$sm" flexWrap="wrap" alignItems="center">
-            <Text variant="caption" color="$colorMuted">
-              {/* A finished transfer sits under its day's heading; an unfinished one is listed apart. */}
-              {finished
-                ? formatClockTime(transfer.createdAtSec, lang)
-                : formatTimeAgo(transfer.createdAtSec, lang)}
-            </Text>
-            {phase === "completed" ? null : (
-              <OnchainTransferPhasePill transfer={transfer} />
-            )}
-            {noMoneyMoved ? (
+          <Stack gap="$xxs">
+            <PaymentLabelText label={transfer.label} />
+            <Row gap="$sm" flexWrap="wrap" alignItems="center">
               <Text variant="caption" color="$colorMuted">
-                {t("onchainTransferNoMoneyMoved")}
+                {/* A finished transfer sits under its day's heading; an unfinished one is listed apart. */}
+                {finished
+                  ? formatClockTime(transfer.createdAtSec, lang)
+                  : formatTimeAgo(transfer.createdAtSec, lang)}
               </Text>
-            ) : null}
-          </Row>
+              {phase === "completed" ? null : (
+                <OnchainTransferPhasePill transfer={transfer} />
+              )}
+              {noMoneyMoved ? (
+                <Text variant="caption" color="$colorMuted">
+                  {t("onchainTransferNoMoneyMoved")}
+                </Text>
+              ) : null}
+            </Row>
+          </Stack>
         }
         trailing={
           amount === null ? null : (
