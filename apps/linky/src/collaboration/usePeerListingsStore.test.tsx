@@ -13,7 +13,7 @@ import { testPlatformPorts } from "@linky-fit/linky-core/testing/appRegistry";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { Effect } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { act, useState } from "react";
+import { act, useEffect, useState } from "react";
 import { expect, it } from "vitest";
 import { render, settle, unmountAll } from "../../test/render";
 
@@ -24,7 +24,9 @@ const alice = makeIdentity().pubkey;
 let switchTo: (pubkey: Pubkey) => void;
 function Sync() {
   const [pubkey, setPubkey] = useState(me);
-  switchTo = setPubkey;
+  useEffect(() => {
+    switchTo = setPubkey;
+  }, []);
   usePeerListingsStore(pubkey);
   return null;
 }
