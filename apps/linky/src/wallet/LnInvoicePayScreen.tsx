@@ -1,4 +1,3 @@
-import type { MintUrl } from "@linky-fit/linkshu";
 import { PaymentBalance } from "./PaymentMint";
 import { getLightningInvoicePreview } from "@linky-fit/linkshu";
 import { useAtomValue } from "@linky-fit/linkstr-react";
@@ -20,7 +19,6 @@ import { useWalletCommands } from "./useWalletCommands";
 const ROUTE = { kind: "lnInvoicePay" } as const;
 
 interface InvoicePayment {
-  readonly sourceMint: MintUrl | undefined;
   readonly invoice: string;
   readonly amountSat: number;
 }
@@ -30,12 +28,8 @@ export function LnInvoicePayScreen() {
   const commands = useWalletCommands();
   // The payment outlives the amount a link starts over, which waits until it settled.
   const payment = useSingleFlight(
-    async ({ invoice, amountSat, sourceMint }: InvoicePayment) => {
-      await commands?.().payLightningInvoiceWithCashu(
-        invoice,
-        amountSat,
-        sourceMint,
-      );
+    async ({ invoice, amountSat }: InvoicePayment) => {
+      await commands?.().payLightningInvoiceWithCashu(invoice, amountSat);
     },
   );
   const invoice = useHeldWhile(
@@ -69,8 +63,7 @@ function InvoiceAmount({
   readonly pay: (payment: InvoicePayment) => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const [sourceMint, setSourceMint] = useState<MintUrl | undefined>();
-  const balance = useLoadedBalance(sourceMint);
+  const balance = useLoadedBalance();
   const [amount, setAmount] = useState("");
   const description = useMemo(
     () => getLightningInvoicePreview(invoice)?.description ?? null,
@@ -87,9 +80,7 @@ function InvoiceAmount({
     <PaymentAmountPanel
       amount={amount}
       amountHint={
-        amountSat > 0 ? (
-          <LightningFeeHint sourceMint={sourceMint} amountSat={amountSat} />
-        ) : null
+        amountSat > 0 ? <LightningFeeHint amountSat={amountSat} /> : null
       }
       busy={balance.cashuIsBusy || paying}
       header={
@@ -101,8 +92,6 @@ function InvoiceAmount({
           ) : null}
           <Text color="$colorMuted">{formatMiddleDots(invoice, 36)}</Text>
           <PaymentBalance
-            sourceMint={sourceMint}
-            onSelect={setSourceMint}
             amount={balance.cashuBalance}
             onMax={setAmount}
             disabled={balance.cashuIsBusy || paying}
@@ -111,7 +100,7 @@ function InvoiceAmount({
       }
       onAmountChange={setAmount}
       onSubmit={async () => {
-        if (!invalid) await pay({ invoice, amountSat, sourceMint });
+        if (!invalid) await pay({ invoice, amountSat });
       }}
       submitDisabled={invalid || !canPay}
       submitBlockedReason={

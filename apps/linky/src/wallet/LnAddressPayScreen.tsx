@@ -1,4 +1,3 @@
-import type { MintUrl } from "@linky-fit/linkshu";
 import { PaymentBalance } from "./PaymentMint";
 import {
   getLnurlPayDisplayText,
@@ -19,7 +18,7 @@ import { lnAddressPayTargetAtom } from "@linky-fit/linky-core/state/wallet/conta
 import { formatMiddleDots } from "@linky-fit/linky-core/utils/formatting";
 import { Avatar, LoadingState, Stack, Text } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { AppScreen } from "../navigation/AppScreen";
 import { routePath, upOf } from "../navigation/routes";
 import { LightningFeeHint } from "./LightningFeeHint";
@@ -51,10 +50,7 @@ function AddressAmount({ lnAddress }: { readonly lnAddress: string }) {
     knownLnAddressPayContactPictureUrl,
   } = useKnownLnAddressPayContact("lnAddressPay");
   const draft = useLnAddressPayDraft();
-  const [sourceMint, setSourceMint] = useState<MintUrl | undefined>(
-    draft.sourceMint,
-  );
-  const balance = useLoadedBalance(sourceMint);
+  const balance = useLoadedBalance();
   const { setLnAddressPayAmount } = draft;
   const {
     error: previewError,
@@ -99,9 +95,7 @@ function AddressAmount({ lnAddress }: { readonly lnAddress: string }) {
     <PaymentAmountPanel
       amount={draft.lnAddressPayAmount}
       amountHint={
-        amountSat > 0 ? (
-          <LightningFeeHint sourceMint={sourceMint} amountSat={amountSat} />
-        ) : null
+        amountSat > 0 ? <LightningFeeHint amountSat={amountSat} /> : null
       }
       busy={balance.cashuIsBusy || previewLoading}
       header={
@@ -125,8 +119,6 @@ function AddressAmount({ lnAddress }: { readonly lnAddress: string }) {
             {displayAddress}
           </Text>
           <PaymentBalance
-            sourceMint={sourceMint}
-            onSelect={setSourceMint}
             amount={balance.cashuBalance}
             onMax={setLnAddressPayAmount}
             disabled={balance.cashuIsBusy}
@@ -157,7 +149,6 @@ function AddressAmount({ lnAddress }: { readonly lnAddress: string }) {
           amountSat,
           commentAllowed > 0 ? draft.lnAddressPayNote.trim() || null : null,
           preview,
-          sourceMint,
         );
       }}
       submitDisabled={invalid || commands === null}

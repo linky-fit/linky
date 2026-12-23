@@ -1,5 +1,4 @@
 import { ReportWarning } from "../contacts/Moderation";
-import type { MintUrl } from "@linky-fit/linkshu";
 import { PaymentBalance } from "./PaymentMint";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { decodeNpub } from "@linky-fit/linkstr";
@@ -124,8 +123,7 @@ export function ContactPayScreen() {
 
 function PayContact({ contact }: { readonly contact: Contact }) {
   const { t } = useTranslation();
-  const [sourceMint, setSourceMint] = useState<MintUrl | undefined>();
-  const balance = useLoadedBalance(sourceMint);
+  const balance = useLoadedBalance();
   const cashuBalance = balance?.cashuBalance ?? 0;
   const { formatDisplayedAmountParts } = useDisplayAmounts();
   const { config } = useAtomValue(platformAtom);
@@ -265,7 +263,7 @@ function PayContact({ contact }: { readonly contact: Contact }) {
       amount={payAmount}
       amountHint={
         lightningActive && validAmount > 0 ? (
-          <LightningFeeHint sourceMint={sourceMint} amountSat={validAmount} />
+          <LightningFeeHint amountSat={validAmount} />
         ) : null
       }
       busy={walletOpRunning}
@@ -299,8 +297,6 @@ function PayContact({ contact }: { readonly contact: Contact }) {
             </Row>
           ) : null}
           <PaymentBalance
-            sourceMint={sourceMint}
-            onSelect={setSourceMint}
             amount={cashuBalance}
             onMax={setPayAmount}
             disabled={walletOpRunning}
@@ -333,10 +329,7 @@ function PayContact({ contact }: { readonly contact: Contact }) {
       }
       onAmountChange={setPayAmount}
       onSubmit={() =>
-        paySelectedContact({
-          sourceMint,
-          note: noteInput ? note.trim() || null : null,
-        })
+        paySelectedContact({ note: noteInput ? note.trim() || null : null })
       }
       submitDisabled={invalid}
       submitBlockedReason={

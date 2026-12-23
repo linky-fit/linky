@@ -381,10 +381,10 @@ function ConversationBody({
         : undefined,
       onReviewToken: (item) => latest.current.reviewToken(item),
       onMintIconError: (url) => latest.current.markMintIconFailed(url),
-      onPayPaymentRequest: (message, request, sourceMint) =>
+      onPayPaymentRequest: (message, request) =>
         latest.current
           .walletCommands?.()
-          .payChatPaymentRequest(message, request, sourceMint),
+          .payChatPaymentRequest(message, request),
       onDeclinePaymentRequest: (message) =>
         void commands.current?.declinePaymentRequest(message),
       onOpenBankPaymentOffer: (message, offer) => {
@@ -399,10 +399,8 @@ function ConversationBody({
           offerId: offer.offerId,
         });
       },
-      onSettleBankPaymentOffer: async (message, sourceMint) => {
-        await latest.current
-          .walletCommands?.()
-          .settleBankPaymentOffer(message, sourceMint);
+      onSettleBankPaymentOffer: async (message) => {
+        await latest.current.walletCommands?.().settleBankPaymentOffer(message);
       },
       onOpenSharedListing: (message, { author, listing }) => {
         const messageId = MessageId.fromUnknown(message.id);

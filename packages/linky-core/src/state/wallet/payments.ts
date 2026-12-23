@@ -169,7 +169,6 @@ export type PayLightningAddressOutcome =
   | NetworkFailure;
 
 export interface ContactPayment {
-  readonly sourceMint?: MintUrl | undefined;
   readonly amountSat: number;
   readonly contact: ContactRowLike;
   /** Records only the completed payment, not failed steps. */
@@ -325,7 +324,6 @@ export interface PaymentsCommands {
   ) => Promise<QuoteLightningInvoiceOutcome>;
   readonly payLightningAddress: (
     args: {
-      readonly sourceMint?: MintUrl | undefined;
       readonly lnAddress: string;
       readonly amountSat: number;
       readonly contact: ContactPayRowLike | null;
@@ -627,14 +625,14 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
   };
 
   const payLightningAddress: PaymentsCommands["payLightningAddress"] = async (
-    { lnAddress, amountSat, contact, comment, preview, sourceMint },
+    { lnAddress, amountSat, contact, comment, preview },
     options,
   ) => {
     const paymentTarget = lnAddress.trim();
     // The LUD-12 comment is the note; an invoice description stands in
     // when there is none.
     const commentNote = (comment ?? "").trim() || null;
-    const current = await balances(sourceMint);
+    const current = await balances();
     if (amountSat > current.spendable) return shortfall(current, amountSat);
     if (!paymentTarget) return { _tag: "Invalid" };
     if (!Number.isFinite(amountSat) || amountSat <= 0)
@@ -863,7 +861,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
     const contactId = parsedContactId.value;
     if (!deps.isOnline()) return NETWORK_FAILURE;
 
-    const current = await balances(payment.sourceMint);
+    const current = await balances();
     logPayStep("start", {
       amountSat,
       cashuBalance: current.spendable,

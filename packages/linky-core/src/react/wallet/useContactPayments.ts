@@ -1,4 +1,3 @@
-import type { MintUrl } from "@linky-fit/linkshu";
 import type { BankOfferId } from "@linky-fit/linkstr";
 import type { ContactId } from "@linky-fit/linksync";
 import type { BankPaymentOffer } from "@linky-fit/proxy-payment";
@@ -54,7 +53,6 @@ export interface UseContactPaymentsParams {
   /** The lightning address payment, its draft set first. */
   openLnAddressPay: (lnAddress: string) => void;
   setLnAddressPay: (pay: {
-    readonly sourceMint?: MintUrl | undefined;
     amount: string;
     note: string;
     contactId: ContactId;
@@ -216,10 +214,7 @@ export const useContactPayments = ({
   );
 
   const paySelectedContact = React.useCallback(
-    async (options?: {
-      note?: string | null;
-      readonly sourceMint?: MintUrl | undefined;
-    }) => {
+    async (options?: { note?: string | null }) => {
       if (walletOpRunning) return;
       if (routeKind !== "contactPay") return;
       if (!selectedContact) return;
@@ -228,11 +223,6 @@ export const useContactPayments = ({
       const amountSat = Number.parseInt(payAmount.trim(), 10);
       if (!Number.isFinite(amountSat) || amountSat <= 0) {
         setStatus(t("payInvalidAmount"));
-        return;
-      }
-      const sourceMint = options?.sourceMint;
-      if (amountSat > cashuBalance && sourceMint) {
-        setStatus(t("payInsufficient"));
         return;
       }
       if (amountSat > cashuBalance && !(await ensureFunds(amountSat))) return;
@@ -245,7 +235,6 @@ export const useContactPayments = ({
           return;
         }
         setLnAddressPay({
-          sourceMint,
           amount: String(amountSat),
           note: note ?? "",
           contactId,
@@ -255,7 +244,6 @@ export const useContactPayments = ({
       }
 
       await payContactWithCashuMessage({
-        sourceMint,
         contact: selectedContact,
         amountSat,
         memo: note,
@@ -278,7 +266,7 @@ export const useContactPayments = ({
   );
 
   const settleBankPaymentOffer = React.useCallback(
-    async (message: LocalNostrMessage, sourceMint?: MintUrl) => {
+    async (message: LocalNostrMessage) => {
       if (walletOpRunning) return;
       const offer = getBankPaymentOfferForSettlement(message);
       if (!offer) {
@@ -304,7 +292,6 @@ export const useContactPayments = ({
       }
 
       const sent = await sendTokenMessage({
-        sourceMint,
         contact,
         amountSat: offer.amountSat,
         logCompletedOnly: true,

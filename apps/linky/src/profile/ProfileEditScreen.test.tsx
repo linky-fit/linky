@@ -5,13 +5,40 @@ import {
   makeTestAppRegistry,
   signedInSession,
 } from "@linky-fit/linky-core/testing/appRegistry";
+import {
+  invoiceTimestamp,
+  makeLightningInvoice,
+} from "@linky-fit/linky-core/testing/lightningInvoice";
 import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
+import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
+import { walletBalancesOf } from "@linky-fit/linky-core/testing/walletFakes";
 import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { byTestId, press, typeInto } from "../../test/dom";
 import { render } from "../../test/render";
+import { fakeWalletCommands } from "../../test/walletCommands";
 import { ProfileEditScreen } from "./ProfileEditScreen";
 
+vi.mock(
+  "@linky-fit/linky-core/react/wallet/useWalletInventory",
+  async (importOriginal) => {
+    const original =
+      await importOriginal<
+        typeof import("@linky-fit/linky-core/react/wallet/useWalletInventory")
+      >();
+    return {
+      ...original,
+      useWalletBalance: () =>
+        original.useWalletBalanceOf({
+          ...original.useWalletInventory(),
+          balances: walletBalancesOf({
+            "https://one.example": 5_000,
+            "https://two.example": 3_000,
+          }),
+        }),
+    };
+  },
+);
 vi.mock("./useOwnProfileRead", () => ({
   useOwnProfileRead: () => ({ read: "read" }),
 }));
@@ -60,4 +87,47 @@ it("allows existing addresses on the App Store without requesting a purchase inv
   expect(field?.value).toBe("alice@linky.fit");
   expect(screen.textContent).not.toContain("on this platform");
   expect(byTestId(screen, "profile-save")).not.toBeNull();
+});
+
+it("sells an address for its price without asking which mint pays", async () => {
+  installDistribution("web");
+  vi.useFakeTimers({ now: invoiceTimestamp * 1000 });
+  const invoice = makeLightningInvoice("21u");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === "PUT"
+        ? Response.json(
+            { data: { paymentToken: "token", paymentRequest: invoice } },
+            { status: 402 },
+          )
+        : Response.json({ username: null }),
+    ),
+  );
+  const registry = makeTestAppRegistry({
+    session: signedInSession({
+      nsec: encodeNsec(NostrSecretKey.make(createSecretKey(11))),
+    }),
+  });
+  registry.set(ownedLightningAddressesAtom, { addresses: [], loading: false });
+  const { commands, owner } = fakeWalletCommands();
+  registry.set(walletCommandsAtom, owner);
+  const screen = await render(<ProfileEditScreen />, registry);
+  await typeInto(
+    byTestId<HTMLInputElement>(screen, "profile-edit-ln-address"),
+    "newname@linky.fit",
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1500);
+  });
+  const purchase = byTestId(screen, "profile-own-ln-address-purchase");
+  await vi.waitFor(() => expect(purchase?.textContent).toMatch(/2,100 sat/));
+  expect(byTestId(screen, "pay-mint-picker")).toBeNull();
+
+  await press(purchase);
+  await vi.waitFor(() =>
+    expect(
+      commands.payLightningInvoiceWithCashu,
+    ).toHaveBeenCalledExactlyOnceWith(invoice),
+  );
 });

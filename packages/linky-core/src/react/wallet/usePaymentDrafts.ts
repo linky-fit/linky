@@ -1,4 +1,3 @@
-import type { MintUrl } from "@linky-fit/linkshu";
 import type { ContactId } from "@linky-fit/linksync";
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
@@ -25,10 +24,8 @@ export const useLnAddressPayDraft = () => {
         setDraft((current) => ({
           ...current,
           contactId,
-          sourceMint: undefined,
         })),
       setLnAddressPay: (pay: {
-        readonly sourceMint?: MintUrl | undefined;
         amount: string;
         note: string;
         contactId: ContactId;
@@ -37,7 +34,6 @@ export const useLnAddressPayDraft = () => {
     [setDraft],
   );
   return {
-    sourceMint: draft.sourceMint,
     lnAddressPayAmount: draft.amount,
     lnAddressPayContactId: draft.contactId,
     lnAddressPayNote: draft.note,
