@@ -161,15 +161,14 @@ const open = async (text = "Meet up?", author = ben) => {
 };
 
 const element = (id: string) => byTestId(document.body, id);
+const nameInput = () =>
+  document.body.querySelector<HTMLInputElement>(
+    '[data-testid="group-name"] input, input[data-testid="group-name"]',
+  );
 const rename = async () => {
   await press(element("group-participants"));
   await press(element("group-rename-edit"));
-  await typeInto(
-    document.body.querySelector(
-      '[data-testid="group-name"] input, input[data-testid="group-name"]',
-    ),
-    "Weekend",
-  );
+  await typeInto(nameInput(), "Weekend");
   await press(element("group-rename"));
 };
 
@@ -231,6 +230,29 @@ it("retries a partial rename only for the missing peer", async () => {
   expect(sendGroupMessage.mock.calls[1]?.[0]).toMatchObject({
     ...first,
     retryOnly: [carla],
+  });
+});
+
+it("renames on Enter only when the Rename button would", async () => {
+  await open();
+  sendGroupMessage.mockResolvedValue(receipt([]));
+  await press(element("group-participants"));
+  await press(element("group-rename-edit"));
+  const pressEnter = () =>
+    act(async () => {
+      nameInput()?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+    });
+  await pressEnter();
+  await typeInto(nameInput(), " ");
+  await pressEnter();
+  expect(sendGroupMessage).not.toHaveBeenCalled();
+  await typeInto(nameInput(), "Weekend");
+  await pressEnter();
+  expect(sendGroupMessage).toHaveBeenCalledTimes(1);
+  expect(sendGroupMessage.mock.calls[0]?.[0]).toMatchObject({
+    subject: "Weekend",
   });
 });
 
