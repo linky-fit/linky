@@ -1457,14 +1457,21 @@ export const en = {
   paySend: "Pay",
   paymentRequestConfirmTitle: "Confirm payment",
   paymentRequestConfirmRecipient: "Recipient: {recipient}",
-  paymentRequestConfirmMint: "Mint: {mint}",
   paymentRequestInsecureTransport:
     "The payment request uses an insecure (http) transport. Rejected.",
   paymentRequestInsecureTransportWarning:
     "Warning: this request sends the tokens over an insecure (http) connection.",
-  paymentRequestAddMint: "Pay through {mint}? It will be added to your mints.",
+  paymentRequestPricingFailed:
+    "Nothing was paid: the network failed before Linky could work out the cost.",
+  paymentRequestPriceAgain: "Try again",
+  paymentRequestMintMoveTitle: "Pay through {mint}?",
+  paymentRequestMintMove:
+    "The recipient accepts this mint. Linky first moves the money there from {source}.",
+  paymentRequestMintMoveAddsMint:
+    "The recipient accepts this mint. Linky first moves the money there from {source} and adds it to your mints.",
   paymentRequestFees: "Plus up to {fee} in fees",
-  paymentRequestMaxTotal: "At most {total} in total; unused fees come back",
+  paymentRequestMaxTotal:
+    "At most {total}, including up to {fee} in fees. Unused fees come back.",
   paymentRequestOtherRecipient:
     "This payment goes to {recipient}, not to the person in this chat.",
   paymentRequestEnterAmount: "Enter the amount",
@@ -1533,6 +1540,7 @@ export const en = {
   lnurlWithdrawFailed: "LNURLw withdrawal failed",
   lnurlWithdrawVariableAmount:
     "Linky will receive the maximum available amount.",
+  lnurlLookupTimeout: "The server didn't answer in time.",
   lnurlPayLoading: "Loading payment details…",
   lnurlPayLoadFailed: "Couldn't load payment details",
   lnurlPayAmountTooLow: "Amount is below the {min} sat minimum.",

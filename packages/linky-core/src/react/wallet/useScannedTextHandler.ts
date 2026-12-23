@@ -9,9 +9,11 @@ import {
 import { createId, type ContactsRepository } from "@linky-fit/linksync";
 import React from "react";
 import { ContactId } from "../../lib/evoluIds";
-import { lnurlProxyFallback } from "../../lib/lnurlPay";
 import {
-  fetchLnurlWithdrawPreview,
+  lnurlLookupErrorMessage,
+  loadLnurlWithdrawPreview,
+} from "../../lib/lnurlLookup";
+import {
   isLightningAddress,
   isLnurlPayTarget,
   isLnurlWithdrawTarget,
@@ -25,7 +27,6 @@ import {
   pickBip321PayableLeg,
 } from "@linky-fit/linkshu/payment-request";
 import { parseNativeDeepLinkUrl } from "../../utils/deepLinks";
-import { getUnknownErrorMessage } from "../../utils/unknown";
 import {
   getLightningInvoicePreview,
   type LightningInvoicePreview,
@@ -129,7 +130,12 @@ export const useScannedTextHandler = <TContact extends ContactRowLike>({
   t,
 }: UseScannedTextHandlerParams<TContact>) => {
   return React.useCallback(
-    async (rawValue: string, entryPoint?: ScanEntryPoint) => {
+    async (
+      rawValue: string,
+      entryPoint?: ScanEntryPoint,
+      /** Whether the user closed the scanner that read the text, which drops a lookup's late answer. */
+      isClosed: () => boolean = () => false,
+    ) => {
       const raw = rawValue.trim();
       if (!raw) return;
       const activeEntryPoint = entryPoint ?? scanEntryPoint;
@@ -338,17 +344,19 @@ export const useScannedTextHandler = <TContact extends ContactRowLike>({
 
       if (isLnurlWithdrawTarget(maybeLnAddress)) {
         try {
-          const withdrawPreview = await fetchLnurlWithdrawPreview(
+          const withdrawPreview = await loadLnurlWithdrawPreview(
             maybeLnAddress,
-            lnurlProxyFallback(lnurlProxyOrigin),
+            lnurlProxyOrigin,
           );
+          if (isClosed()) return;
           closeScan();
           requestLnurlWithdrawConfirmation(withdrawPreview);
           return;
         } catch (error) {
+          if (isClosed()) return;
           if (!(error instanceof LnurlTagMismatchError)) {
             setStatus(
-              `${t("errorPrefix")}: ${getUnknownErrorMessage(error, "unknown")}`,
+              `${t("errorPrefix")}: ${lnurlLookupErrorMessage(error, t)}`,
             );
             closeScan();
             return;

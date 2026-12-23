@@ -56,6 +56,7 @@ vi.mock("@linky-fit/linky-core/react/wallet/useLnurlPayPreview", () => ({
     fixedAmountSat: null,
     loading: false,
     preview: null,
+    retry: () => {},
   }),
   getLnurlPayAmountRangeError: () => null,
 }));

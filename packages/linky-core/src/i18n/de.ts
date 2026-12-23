@@ -1486,16 +1486,21 @@ export const de = {
   paySend: "Bezahlen",
   paymentRequestConfirmTitle: "Zahlung bestätigen",
   paymentRequestConfirmRecipient: "Empfänger: {recipient}",
-  paymentRequestConfirmMint: "Mint: {mint}",
   paymentRequestInsecureTransport:
     "Die Zahlungsanforderung nutzt einen unsicheren (http) Transport. Abgelehnt.",
   paymentRequestInsecureTransportWarning:
     "Achtung: Diese Anforderung sendet die Token über eine unsichere (http) Verbindung.",
-  paymentRequestAddMint:
-    "Über {mint} bezahlen? Die Mint wird zu deinen Mints hinzugefügt.",
+  paymentRequestPricingFailed:
+    "Es wurde nichts bezahlt: Das Netzwerk ist ausgefallen, bevor Linky die Kosten berechnen konnte.",
+  paymentRequestPriceAgain: "Erneut versuchen",
+  paymentRequestMintMoveTitle: "Über {mint} bezahlen?",
+  paymentRequestMintMove:
+    "Der Empfänger akzeptiert diese Mint. Linky überträgt das Geld zuerst von {source} dorthin.",
+  paymentRequestMintMoveAddsMint:
+    "Der Empfänger akzeptiert diese Mint. Linky überträgt das Geld zuerst von {source} dorthin und fügt sie zu deinen Mints hinzu.",
   paymentRequestFees: "Zzgl. bis zu {fee} Gebühren",
   paymentRequestMaxTotal:
-    "Insgesamt höchstens {total}; ungenutzte Gebühren kommen zurück",
+    "Höchstens {total}, darin bis zu {fee} Gebühren. Ungenutzte Gebühren kommen zurück.",
   paymentRequestOtherRecipient:
     "Diese Zahlung geht an {recipient}, nicht an die Person in diesem Chat.",
   paymentRequestEnterAmount: "Betrag eingeben",
@@ -1563,6 +1568,7 @@ export const de = {
   lnurlWithdrawPending: "Die Auszahlung wartet auf den Eingang in der Wallet.",
   lnurlWithdrawFailed: "LNURLw-Auszahlung fehlgeschlagen",
   lnurlWithdrawVariableAmount: "Linky empfängt den maximal verfügbaren Betrag.",
+  lnurlLookupTimeout: "Der Server hat nicht rechtzeitig geantwortet.",
   lnurlPayLoading: "Zahlungsdetails werden geladen…",
   lnurlPayLoadFailed: "Zahlungsdetails konnten nicht geladen werden",
   lnurlPayAmountTooLow: "Der Betrag liegt unter dem Minimum von {min} sat.",

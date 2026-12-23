@@ -1476,16 +1476,21 @@ export const sk = {
   paySend: "Zaplatiť",
   paymentRequestConfirmTitle: "Potvrdiť platbu",
   paymentRequestConfirmRecipient: "Príjemca: {recipient}",
-  paymentRequestConfirmMint: "Mint: {mint}",
   paymentRequestInsecureTransport:
     "Platobná požiadavka používa nezabezpečený prenos (http). Odmietnuté.",
   paymentRequestInsecureTransportWarning:
     "Pozor: táto požiadavka posiela tokeny cez nezabezpečené spojenie (http).",
-  paymentRequestAddMint:
-    "Zaplatiť cez {mint}? Mincovňa sa pridá medzi tvoje mincovne.",
+  paymentRequestPricingFailed:
+    "Nič sa nezaplatilo: sieť zlyhala skôr, než Linky zistilo cenu platby.",
+  paymentRequestPriceAgain: "Skúsiť znova",
+  paymentRequestMintMoveTitle: "Zaplatiť cez {mint}?",
+  paymentRequestMintMove:
+    "Príjemca túto mincovňu prijíma. Linky tam najprv presunie peniaze z {source}.",
+  paymentRequestMintMoveAddsMint:
+    "Príjemca túto mincovňu prijíma. Linky tam najprv presunie peniaze z {source} a pridá ju medzi tvoje mincovne.",
   paymentRequestFees: "Plus poplatky až {fee}",
   paymentRequestMaxTotal:
-    "Celkom najviac {total}; nevyužité poplatky sa vrátia",
+    "Najviac {total} vrátane poplatkov až {fee}. Nevyužité poplatky sa vrátia.",
   paymentRequestOtherRecipient:
     "Táto platba pôjde na {recipient}, nie osobe z tohto chatu.",
   paymentRequestEnterAmount: "Zadaj sumu",
@@ -1553,6 +1558,7 @@ export const sk = {
   lnurlWithdrawPending: "Výber čaká na pripísanie do peňaženky.",
   lnurlWithdrawFailed: "Výber cez LNURLw zlyhal",
   lnurlWithdrawVariableAmount: "Linky vyzdvihne maximálnu dostupnú sumu.",
+  lnurlLookupTimeout: "Server neodpovedal včas.",
   lnurlPayLoading: "Načítavam platobné údaje…",
   lnurlPayLoadFailed: "Nepodarilo sa načítať platobné údaje",
   lnurlPayAmountTooLow: "Suma je pod minimom {min} sat.",
