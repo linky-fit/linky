@@ -51,6 +51,7 @@ import {
   contactsSearchAtom,
 } from "@linky-fit/linky-core/state/contacts/contactsList";
 import { lastVisibleMessageByContactIdAtom } from "@linky-fit/linky-core/state/contacts/displayContacts";
+import { contactsLoadedAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { tokenContactPickAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
 import {
   displayPrefsAtom,
@@ -552,16 +553,19 @@ function ContactsListBody({
       ),
     [],
   );
+  const contactsLoaded = useAtomValue(contactsLoadedAtom);
   const emptyElement = useMemo(
     () =>
-      isContactsSearchExact(search) ? (
+      !contactsLoaded ? (
+        <LoadingState label={t("loading")} />
+      ) : isContactsSearchExact(search) ? (
         <SearchPeer search={search} />
       ) : (
         <EmptyState
           title={t(search.trim() ? "contactSearchNoResult" : "noContactsYet")}
         />
       ),
-    [search, t],
+    [contactsLoaded, search, t],
   );
   return (
     <Stack flex={1} gap="$none" position="relative">

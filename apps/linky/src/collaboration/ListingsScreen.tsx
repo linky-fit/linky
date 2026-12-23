@@ -22,7 +22,14 @@ import {
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useListingRecords } from "@linky-fit/linky-core/react/useLinksync";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
+import {
+  listingRecordsAtom,
+  peerListingsStoredReadAtom,
+} from "@linky-fit/linky-core/state/contacts/listingRows";
+import {
+  contactGroupsAtom,
+  contactsLoadedAtom,
+} from "@linky-fit/linky-core/state/contacts/readModel";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import type { DisplayAmountOptions } from "@linky-fit/linky-core/utils/displayAmounts";
 import type { ListingId } from "@linky-fit/linksync";
@@ -34,6 +41,7 @@ import {
   floatingActionButtonClearance,
   Icon,
   ListRow,
+  LoadingState,
   Row,
   Stack,
   SwipeRow,
@@ -360,6 +368,14 @@ const useOwnListings = (t: Translate): ReadonlyArray<OwnListing> => {
   );
 };
 
+/** Whether the own listings, the contacts and their stored listings were all read once, so an empty list means there are none. */
+const useListingsLoaded = (): boolean => {
+  const ownRead = useAtomValue(listingRecordsAtom) !== null;
+  const peersRead = useAtomValue(peerListingsStoredReadAtom);
+  const contactsRead = useAtomValue(contactsLoadedAtom);
+  return ownRead && peersRead && contactsRead;
+};
+
 /** Goods & services: others' listings by where they are listed, what the user shares, and the way to add more. */
 export function ListingsScreen() {
   const { lang, t } = useTranslation();
@@ -371,6 +387,7 @@ export function ListingsScreen() {
   );
   const peers = usePeerListings();
   const mine = useOwnListings(t);
+  const loaded = useListingsLoaded();
   const [hiddenOpen, setHiddenOpen] = useState(false);
   const [pausedOpen, setPausedOpen] = useState(false);
 
@@ -491,11 +508,15 @@ export function ListingsScreen() {
             ) : undefined
           }
           empty={
-            <EmptyState
-              icon="Package"
-              title={t("listingsEmpty")}
-              description={t("listingsMutualOnly")}
-            />
+            loaded ? (
+              <EmptyState
+                icon="Package"
+                title={t("listingsEmpty")}
+                description={t("listingsMutualOnly")}
+              />
+            ) : (
+              <LoadingState label={t("loading")} />
+            )
           }
           bottomInset={floatingActionButtonClearance}
         />

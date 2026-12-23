@@ -34,6 +34,7 @@ interface ListView {
   offers: Set<string>;
   unread: Map<string, number>;
   lastAt: Map<string, { createdAtSec: number }>;
+  contactsLoaded: boolean;
 }
 
 const view = vi.hoisted(
@@ -44,6 +45,7 @@ const view = vi.hoisted(
     offers: new Set(),
     unread: new Map(),
     lastAt: new Map(),
+    contactsLoaded: true,
   }),
 );
 
@@ -136,6 +138,7 @@ vi.mock(
       ...(await importOriginal<
         typeof import("@linky-fit/linky-core/state/contacts/readModel")
       >()),
+      contactsLoadedAtom: Atom.make(() => view.contactsLoaded),
       contactsAtom: Atom.make(() => [
         ...view.sections.pinned,
         ...view.sections.conversations,
@@ -204,6 +207,7 @@ describe("ContactsList", () => {
     view.offers = new Set();
     view.unread = new Map();
     view.lastAt = new Map();
+    view.contactsLoaded = true;
     tokenSends.length = 0;
     tokenSendsHeld.until = null;
   });
@@ -362,6 +366,19 @@ describe("ContactsList", () => {
     expect(text.indexOf("New contacts")).toBeLessThan(text.indexOf("Eve"));
     expect(text.indexOf("Eve")).toBeLessThan(text.indexOf("Other contacts"));
   });
+
+  it.each(["", "alice", "Jana Nováková"])(
+    "shows loading for the search %j until the contacts were read",
+    async (search) => {
+      view.contactsLoaded = false;
+      const { container } = await renderList((registry) =>
+        registry.set(contactsSearchAtom, search),
+      );
+      expect(container.textContent).toContain(en.loading);
+      expect(container.textContent).not.toContain(en.noContactsYet);
+      expect(container.textContent).not.toContain(en.contactSearchNoResult);
+    },
+  );
 
   it.each([
     ["", "noContactsYet"],
