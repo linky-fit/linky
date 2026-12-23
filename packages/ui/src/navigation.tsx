@@ -16,9 +16,6 @@ export interface TopBarProps {
   large?: boolean | undefined;
 }
 
-const sentenceCase = (text: string) =>
-  text.slice(0, 1).toUpperCase() + text.slice(1).toLowerCase();
-
 export function TopBar({
   title,
   content,
@@ -48,7 +45,7 @@ export function TopBar({
                 aria-label={title}
                 numberOfLines={1}
               >
-                {sentenceCase(title)}
+                {title}
               </Text>
             ) : null)}
         </Row>
@@ -80,7 +77,7 @@ export function TopBar({
               aria-label={title}
               numberOfLines={1}
             >
-              {sentenceCase(title)}
+              {title}
             </Text>
           ) : null)}
       </Row>
