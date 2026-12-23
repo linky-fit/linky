@@ -1,9 +1,14 @@
 import { derivePubkey, encodeNpub, NostrSecretKey } from "@linky-fit/linkstr";
-import { createId } from "@linky-fit/linksync";
+import { createId, ShardDbError } from "@linky-fit/linksync";
 import {
   useContactEditor,
   useContactEditorWatchers,
 } from "@linky-fit/linky-core/react/contacts/useContactEditor";
+import { parseDefaultLightningAddressNpub } from "@linky-fit/linky-core/lib/derivedProfile";
+import {
+  contactNewPrefillAtom,
+  type ContactNewPrefill,
+} from "@linky-fit/linky-core/state/contacts/contactForm";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import { Form, SubmitButton } from "@linky-fit/ui";
 import { Effect } from "effect";
@@ -49,7 +54,10 @@ function ContactForm({ params }: { readonly params: Params }) {
   );
 }
 
-const openForm = async (contact: Omit<Contact, "id"> | null) => {
+const openForm = async (
+  contact: Omit<Contact, "id"> | null,
+  prefill: ContactNewPrefill | null = null,
+) => {
   const selectedContact = contact && { ...contact, id: createId<"Contact">() };
   const insert = vi.fn<Params["contactsRepository"]["insert"]>(
     () => Effect.void,
@@ -70,10 +78,9 @@ const openForm = async (contact: Omit<Contact, "id"> | null) => {
     setStatus,
     t: (key) => key,
   };
-  const view = await render(
-    <ContactForm params={params} />,
-    makeTestAppRegistry(),
-  );
+  const registry = makeTestAppRegistry();
+  registry.set(contactNewPrefillAtom, prefill);
+  const view = await render(<ContactForm params={params} />, registry);
   const field = (name: string) =>
     byTestId<HTMLInputElement>(view, `contact-${name}`);
   return {
@@ -224,3 +231,130 @@ it("confirms the typed group on Enter without saving the contact", async () => {
     expect.objectContaining({ groupNamesJson: '["Family"]' }),
   );
 });
+
+const groupOf = (length: number, letter: string) => letter.repeat(length);
+
+it.each([null, { name: "Alice", groupName: "Work" }])(
+  "refuses groups that together do not fit, keeping what was typed (%o)",
+  async (contact) => {
+    const form = await openForm(contact);
+    const [first, second] = [groupOf(600, "a"), groupOf(600, "b")];
+
+    await form.type("name", "Alice B");
+    await form.type("group", `${first},`);
+    await form.type("group", second);
+    await form.pressButton("Save");
+
+    expect(form.setStatus).toHaveBeenCalledExactlyOnceWith(
+      "contactGroupsTooLong",
+    );
+    expect(form.insert).not.toHaveBeenCalled();
+    expect(form.update).not.toHaveBeenCalled();
+    expect(form.field("name")?.value).toBe("Alice B");
+
+    await form.pressButton(first);
+    await form.pressButton("Save");
+
+    const saved = contact ? form.update : form.insert;
+    expect(JSON.stringify(saved.mock.calls)).toContain(second);
+  },
+);
+
+it.each(["name", "npub", "ln-address"])(
+  "refuses a %s that does not fit instead of clearing it",
+  async (name) => {
+    const form = await openForm({ name: "Alice", npub });
+    const tooLong = "a".repeat(1001);
+
+    await form.type(name, tooLong);
+    await form.pressButton("Save");
+
+    expect(form.setStatus).toHaveBeenCalledExactlyOnceWith(
+      "contactFieldTooLong",
+    );
+    expect(form.update).not.toHaveBeenCalled();
+    expect(form.field(name)?.value).toBe(tooLong);
+  },
+);
+
+const paidAddress = (lnAddress: string): ContactNewPrefill => ({
+  lnAddress,
+  npub: parseDefaultLightningAddressNpub(lnAddress),
+  suggestedName: null,
+});
+
+it.each([
+  ["is not registered", async () => new Response(null, { status: 404 })],
+  [
+    "cannot be looked up",
+    async () => {
+      throw new TypeError("Failed to fetch");
+    },
+  ],
+])("saves a paid linky.fit address whose name %s", async (_case, respond) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(respond);
+  const form = await openForm(null, paidAddress("bob@linky.fit"));
+
+  await form.pressButton("Save");
+
+  await vi.waitFor(() =>
+    expect(form.setStatus).toHaveBeenCalledExactlyOnceWith("contactSaved"),
+  );
+  expect(form.insert).toHaveBeenCalledExactlyOnceWith({
+    id: expect.any(String),
+    lnAddress: "bob@linky.fit",
+    lnAddressSetByUser: true,
+  });
+});
+
+it("links a paid linky.fit address to the npub its name belongs to", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ names: { bob: pubkeyOf(10) } })),
+  );
+  const form = await openForm(null, paidAddress("bob@linky.fit"));
+
+  await form.pressButton("Save");
+
+  await vi.waitFor(() =>
+    expect(form.insert).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        lnAddress: "bob@linky.fit",
+        npub: npubOf(10),
+      }),
+    ),
+  );
+});
+
+it("saves nothing when an unknown paid address is cleared", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(null, { status: 404 }),
+  );
+  const form = await openForm(null, paidAddress("bob@linky.fit"));
+
+  await form.type("ln-address", "");
+  await form.pressButton("Save");
+
+  await vi.waitFor(() =>
+    expect(form.setStatus).toHaveBeenCalledExactlyOnceWith("fillAtLeastOne"),
+  );
+  expect(form.insert).not.toHaveBeenCalled();
+});
+
+it.each([null, { name: "Alice" }])(
+  "explains a failed write without its raw error and keeps the form (%o)",
+  async (contact) => {
+    const form = await openForm(contact);
+    const failure = Effect.fail(
+      new ShardDbError({ table: "contact", message: "invalid name" }),
+    );
+    form.insert.mockReturnValue(failure);
+    form.update.mockReturnValue(failure);
+
+    await form.type("name", "Alice B");
+    await form.pressButton("Save");
+
+    expect(form.setStatus).toHaveBeenCalledExactlyOnceWith("contactSaveFailed");
+    expect(form.field("name")?.value).toBe("Alice B");
+    expect(form.saveButton()).not.toBeNull();
+  },
+);

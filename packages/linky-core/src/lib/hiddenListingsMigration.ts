@@ -2,8 +2,8 @@
 //
 // Hidden listings were kept in this device's localStorage (26.11.2), then on
 // the author's contact row (`hiddenListingIdsJson`, nightly only), where a
-// listing whose author is no contact had nowhere to live. Once the account is
-// hydrated, both move into the `hiddenListing` table; the stored keys are
+// listing whose author is no contact had nowhere to live. Once the contacts
+// scope is complete, both move into the `hiddenListing` table; the stored keys are
 // dropped and the contact column cleared.
 
 import { parsePubkey, type Pubkey } from "@linky-fit/linkstr";

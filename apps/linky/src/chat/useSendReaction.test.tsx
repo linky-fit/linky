@@ -6,7 +6,6 @@ import {
   Pubkey,
   RumorId,
   UnixSeconds,
-  type RetractionDraft,
 } from "@linky-fit/linkstr";
 import {
   RegistryContext,
@@ -29,21 +28,27 @@ import { Effect, Exit } from "effect";
 import { AtomRegistry } from "effect/reactivity";
 import { getPublicKey, nip19 } from "nostr-tools";
 import { act, useEffect } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  assert,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 import { makeTestAppRegistry, openTestEvolu } from "../../test/webAppRegistry";
 
-const { enqueueOutbox, openLinkyStore, retractReaction } = vi.hoisted(() => ({
+const { enqueueOutbox, openLinkyStore } = vi.hoisted(() => ({
   enqueueOutbox:
     vi.fn<(input: EnqueueOutboxInput) => Promise<Exit.Exit<EnqueueReceipt>>>(),
   openLinkyStore: vi.fn(),
-  retractReaction:
-    vi.fn<(draft: RetractionDraft) => Promise<Exit.Exit<void, string>>>(),
 }));
 
 vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@linky-fit/linkstr-react")>()),
-  useLinkstrCommands: () => ({ enqueueOutbox, retractReaction }),
+  useLinkstrCommands: () => ({ enqueueOutbox }),
 }));
 vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@linky-fit/linksync/evolu")>()),
@@ -135,7 +140,7 @@ const setup = async () => {
 
   const stored = () => Effect.runPromise(conversations.reactions.all);
   const storedEmojis = async () => (await stored()).map((row) => row.emoji);
-  /** Picks the emojis without a pause; a retraction or enqueue among them may never settle. */
+  /** Picks the emojis without a pause; each waits for the one before. */
   const pick = (...emojis: string[]) =>
     act(async () => {
       for (const emoji of emojis) void chat.react(emoji);
@@ -149,12 +154,13 @@ const enqueued = () =>
   );
 const enqueuedIds = () => enqueued().map((op) => outboxRumorId(op, ME));
 const retractedIds = () =>
-  retractReaction.mock.calls.flatMap(([draft]) => draft.reactionIds);
+  enqueueOutbox.mock.calls.flatMap(([{ op }]) =>
+    op._tag === "reaction.retract" ? op.draft.reactionIds : [],
+  );
 
 describe("useSendReaction", () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: NOW * 1000, toFake: ["Date"] });
-    retractReaction.mockReset().mockReturnValue(new Promise(() => {}));
     enqueueOutbox.mockReset().mockImplementation(async ({ op, ref }) =>
       Exit.succeed(
         new EnqueueReceipt({
@@ -169,14 +175,19 @@ describe("useSendReaction", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
-  it("shows and enqueues the new emoji while the old one's retraction never settles", async () => {
+  it("shows the new emoji and enqueues it before the old one's retraction", async () => {
     const { pick, setStatus, stored } = await setup();
 
     await pick("❤️");
 
-    await vi.waitFor(() => expect(enqueued()).toHaveLength(1));
+    await vi.waitFor(() => expect(enqueueOutbox).toHaveBeenCalledTimes(2));
+    expect(enqueueOutbox.mock.calls.map(([{ op }]) => op._tag)).toEqual([
+      "reaction",
+      "reaction.retract",
+    ]);
     expect(await stored()).toMatchObject([
       { emoji: "❤️", status: "pending", wrapId: enqueuedIds()[0] },
     ]);
@@ -185,14 +196,12 @@ describe("useSendReaction", () => {
   });
 
   it("keeps only the last of several quick picks and retracts the others", async () => {
-    // Even an enqueue under way leaves its reaction retractable.
-    enqueueOutbox.mockReturnValue(new Promise(() => {}));
     const { pick, storedEmojis } = await setup();
 
     await pick("❤️", "🔥", "👍");
 
-    await vi.waitFor(() => expect(enqueued()).toHaveLength(3));
-    expect(await storedEmojis()).toEqual(["👍"]);
+    await vi.waitFor(async () => expect(await storedEmojis()).toEqual(["👍"]));
+    expect(enqueued()).toHaveLength(3);
     expect(retractedIds()).toEqual([
       OLD_REACTION,
       ...enqueuedIds().slice(0, 2),
@@ -247,16 +256,63 @@ describe("useSendReaction", () => {
     expect(retractedIds()).toEqual([OLD_REACTION]);
   });
 
-  it("says the change is queued when the retraction fails, and keeps the new emoji", async () => {
-    retractReaction.mockResolvedValue(Exit.fail("no relay reachable"));
+  it("queues the retraction and says so when a reaction is removed offline", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     const { pick, setStatus, storedEmojis } = await setup();
 
-    await pick("❤️");
+    await pick("👍");
 
     await vi.waitFor(() =>
       expect(setStatus.mock.calls).toEqual([["chatQueued"]]),
     );
-    expect(await storedEmojis()).toEqual(["❤️"]);
+    expect(await storedEmojis()).toEqual([]);
+    expect(retractedIds()).toEqual([OLD_REACTION]);
+  });
+
+  it("keeps a reaction whose retraction the outbox could not store, so the next pick retracts it", async () => {
+    enqueueOutbox.mockResolvedValueOnce(Exit.die("storage full"));
+    const { pick, setStatus, storedEmojis } = await setup();
+
+    await pick("👍");
+
+    await vi.waitFor(() => expect(setStatus).toHaveBeenCalledOnce());
+    expect(setStatus.mock.calls[0]?.[0]).toContain("storage full");
+    expect(await storedEmojis()).toEqual(["👍"]);
+
+    enqueueOutbox.mockClear();
+    await pick("👍");
+
+    await vi.waitFor(async () => expect(await storedEmojis()).toEqual([]));
+    expect(retractedIds()).toEqual([OLD_REACTION]);
+  });
+
+  it("keeps the old emoji when the outbox could not store the new one", async () => {
+    enqueueOutbox.mockResolvedValueOnce(Exit.die("storage full"));
+    const { pick, setStatus, storedEmojis } = await setup();
+
+    await pick("❤️");
+
+    await vi.waitFor(() => expect(setStatus).toHaveBeenCalledOnce());
+    expect(await storedEmojis()).toEqual(["👍"]);
+    expect(retractedIds()).toEqual([]);
+  });
+
+  it("retracts the old emoji with the next pick when only its retraction could not be stored", async () => {
+    const { pick, setStatus, storedEmojis } = await setup();
+    const enqueue = enqueueOutbox.getMockImplementation();
+    assert(enqueue);
+    enqueueOutbox.mockImplementationOnce(enqueue);
+    enqueueOutbox.mockResolvedValueOnce(Exit.die("storage full"));
+
+    await pick("❤️");
+
+    await vi.waitFor(() => expect(setStatus).toHaveBeenCalledOnce());
+    enqueueOutbox.mockClear();
+    await pick("❤️");
+
+    await vi.waitFor(async () => expect(await storedEmojis()).toEqual([]));
+    expect(retractedIds()).toHaveLength(2);
+    expect(retractedIds()).toContain(OLD_REACTION);
   });
 
   it("only removes the reaction when the same emoji is picked again", async () => {
@@ -266,6 +322,6 @@ describe("useSendReaction", () => {
 
     await vi.waitFor(() => expect(retractedIds()).toEqual([OLD_REACTION]));
     expect(await storedEmojis()).toEqual([]);
-    expect(enqueueOutbox).not.toHaveBeenCalled();
+    expect(enqueued()).toEqual([]);
   });
 });

@@ -5,9 +5,10 @@ import {
   MessageText,
   TextMessageDraft,
 } from "../chat/domain";
-import { ClientId, RelayUrl, UnixSeconds } from "../domain/primitives";
+import { ClientId, RelayUrl, RumorId, UnixSeconds } from "../domain/primitives";
 import { unwrapToRumor } from "../internal/giftWrap";
 import type { SignedWrapEvent } from "../internal/nostrEvent";
+import { Emoji, ReactionDraft, RetractionDraft } from "../reactions/domain";
 import { Reactions } from "../reactions/Reactions";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
 import type { LinkstrIdentityService } from "../services/LinkstrIdentity";
@@ -195,6 +196,63 @@ describe("Outbox", () => {
       }),
     );
     expect(Option.isNone(afterAck)).toBe(true);
+  });
+
+  it("sends a retraction left unsent by an earlier run, once and after its reaction", async () => {
+    const published: Array<SignedWrapEvent> = [];
+    const store = makeStore();
+
+    const [reaction, retraction] = await runOutbox(
+      outboxLayer(alice, store, stubTransport([], { accept: false })),
+      Effect.gen(function* () {
+        const outbox = yield* Outbox;
+        const reaction = yield* outbox.enqueue(
+          {
+            _tag: "reaction",
+            draft: new ReactionDraft({
+              to: bob.pubkey,
+              target: RumorId.make("ab".repeat(32)),
+              targetKind: "text",
+              targetAuthor: bob.pubkey,
+              emoji: Emoji.make("👍"),
+            }),
+          },
+          OutboxRef.make("reaction"),
+        );
+        const retraction = yield* outbox.enqueue(
+          {
+            _tag: "reaction.retract",
+            draft: new RetractionDraft({
+              to: bob.pubkey,
+              reactionIds: [reaction.rumorId],
+            }),
+          },
+          OutboxRef.make("retraction"),
+        );
+        return [reaction, retraction];
+      }),
+    );
+
+    await runOutbox(
+      outboxLayer(alice, store, stubTransport(published, { accept: true })),
+      Effect.gen(function* () {
+        const outbox = yield* Outbox;
+        yield* outbox.results.pipe(
+          Stream.take(2),
+          Stream.runForEach((result) => outbox.ack(result.jobId)),
+        );
+      }),
+    );
+
+    const rumors = rumorsForBob(published);
+    expect(rumors.map((rumor) => rumor.id)).toEqual([
+      reaction.rumorId,
+      retraction.rumorId,
+    ]);
+    expect(rumors[1]?.tags.filter(([name]) => name === "e")).toEqual([
+      ["e", reaction.rumorId],
+    ]);
+    expect(await Effect.runPromise(store.loadAll)).toEqual([]);
   });
 
   it("fails jobs enqueued under a different identity", async () => {

@@ -1,6 +1,7 @@
 import { SafetyButton } from "../contacts/Moderation";
 import type { Pubkey, RumorId } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
+import { latestReactionByReactor } from "@linky-fit/linky-core/lib/chatReactions";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import {
   publicationKey,
@@ -41,7 +42,13 @@ export interface MessageDetailsData {
   pending?: boolean;
   incoming?: boolean;
   group?: boolean;
-  reactions?: readonly { id: RumorId; emoji: string; reactorPubkey: string }[];
+  reactions?: readonly {
+    /** Null until a reaction an older release stored gets its final id. */
+    id: RumorId | null;
+    emoji: string;
+    reactorPubkey: string;
+    createdAtSec: number;
+  }[];
   recipients: readonly Recipient[];
 }
 
@@ -120,7 +127,8 @@ export function MessageDetails({
     pending,
     edited,
   } = data;
-  const mine = reactions.find((r) => r.reactorPubkey === me);
+  const reactionBy = latestReactionByReactor(reactions);
+  const mine = me ? reactionBy.get(me) : undefined;
   const you = t("nearbyYou");
   return (
     <Sheet
@@ -149,7 +157,7 @@ export function MessageDetails({
           </Text>
         )}
         {recipients.map(({ name, uri, pubkey, seen, author }) => {
-          const reaction = reactions.find((r) => r.reactorPubkey === pubkey);
+          const reaction = pubkey ? reactionBy.get(pubkey) : undefined;
           if (incoming && !author && !mine && !reaction) return null;
           const peer = group ? pubkey : null;
           const sent = (event: RumorId) => history[publicationKey(event, peer)];
@@ -220,7 +228,7 @@ export function MessageDetails({
               {mine && (
                 <RelayList
                   title={mine.emoji + " " + t("chatReaction") + " · " + toPeer}
-                  result={sent(mine.id)}
+                  result={mine.id ? sent(mine.id) : undefined}
                 />
               )}
               {reaction && (
@@ -228,7 +236,7 @@ export function MessageDetails({
                   title={
                     reaction.emoji + " " + t("chatReaction") + " · " + fromPeer
                   }
-                  result={received(reaction.id)}
+                  result={reaction.id ? received(reaction.id) : undefined}
                 />
               )}
             </Stack>
