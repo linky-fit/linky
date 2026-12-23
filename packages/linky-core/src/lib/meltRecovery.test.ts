@@ -126,19 +126,14 @@ describe("settledRowPatch", () => {
     });
   });
 
-  it.each([null, "{"])(
-    "never replaces details that have not fully synced (%s)",
-    (detailsJson) => {
-      const melt = settledMeltOfResult(
-        result("paid", 0, { preimage: PREIMAGE }),
-      );
-      assert(melt !== null);
-      expect(settledRowPatch({ detailsJson }, melt)).toEqual({
-        status: "ok",
-        amount: 40,
-      });
-    },
-  );
+  it("never replaces details it cannot read", () => {
+    const melt = settledMeltOfResult(result("paid", 0, { preimage: PREIMAGE }));
+    assert(melt !== null);
+    expect(settledRowPatch({ detailsJson: "{" }, melt)).toEqual({
+      status: "ok",
+      amount: 40,
+    });
+  });
 
   it("leaves the details alone when the mint named no preimage", () => {
     expect(patchFor(result("paid"))).toEqual({ status: "ok", amount: 40 });

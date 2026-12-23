@@ -122,7 +122,7 @@ export const settledMeltOfOperation = (
   };
 };
 
-/** The update of one pending row. Details that have not synced yet are never replaced. */
+/** The update of one pending row, its stored details kept. */
 export const settledRowPatch = (
   row: Pick<TransactionRecord, "detailsJson">,
   { patch, preimage }: SettledMelt,
@@ -139,11 +139,16 @@ export const settledRowPatch = (
       };
 };
 
+/**
+ * A row without details is still syncing: an update could move it to a newer
+ * shard, and its details would then arrive on the copy left behind.
+ */
 export const isPendingTransactionOf = (
   row: TransactionRecord,
   melt: Pick<SettledMelt, "operationId" | "mint" | "quoteId">,
 ): boolean =>
   row.status === "pending" &&
+  row.detailsJson !== null &&
   (row.id === transactionIdForOperation(melt.operationId) ||
     (row.mint === melt.mint &&
       readMeltQuoteIdFromDetailsJson(row.detailsJson) === melt.quoteId));
