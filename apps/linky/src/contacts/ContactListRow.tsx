@@ -21,6 +21,8 @@ import { usePinAction } from "./conversationPin";
 export interface ContactListRowProps {
   readonly contact: DisplayContact;
   readonly name: string;
+  /** What a screen reader says for the row. */
+  readonly label: string;
   readonly avatarName: string;
   readonly avatarUrl: string | null;
   readonly status: string | null;
@@ -93,6 +95,7 @@ function TokenRowPreview({
 export const ContactListRow = memo(function ContactListRow({
   contact,
   name,
+  label,
   avatarName,
   avatarUrl,
   status,
@@ -163,6 +166,7 @@ export const ContactListRow = memo(function ContactListRow({
           badge={contact.isUnknownContact ? "?" : undefined}
           selected={active}
           onPress={handlePress}
+          accessibilityLabel={label}
         />
       </Stack>
     </SwipeRow>

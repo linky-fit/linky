@@ -4,7 +4,7 @@ import { Pressable } from "./controls";
 import { Avatar } from "./display";
 import { Icon } from "./icons";
 import { Row, ScrollView, Text } from "./layout";
-import { toneColors } from "./styles";
+import { focusRing, focusRingInset, toneColors } from "./styles";
 import { nearbyRowGap as rowGap } from "./nearby-layout";
 import { border, opacity, space, typography } from "./tokens";
 
@@ -54,6 +54,8 @@ export function NearbyAvatar({
       minWidth="$row"
       flexShrink={0}
       pressStyle={{ opacity: opacity.dimmed }}
+      // Closer than usual, to fit in the row's padding.
+      focusVisibleStyle={{ ...focusRing, outlineOffset: border.hairline }}
     >
       <View
         padding="$xxs"
@@ -164,6 +166,7 @@ export function NearbyBanner({ label, onPress }: NearbyBannerProps) {
     <Pressable
       onPress={onPress}
       pressStyle={{ opacity: opacity.dimmed }}
+      focusVisibleStyle={focusRingInset}
       {...bannerFrame}
     >
       {content}
