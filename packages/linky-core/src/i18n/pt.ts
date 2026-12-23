@@ -881,7 +881,6 @@ export const pt = {
   appearanceLight: "Claro",
   appearanceDark: "Escuro",
 
-  list: "Lista",
   contactsTitle: "Contatos",
   contactsSelectHint: "Escolha um contato para conversar ou pagar",
   collaborationSelectHint: "Escolha como negociar com amigos",

@@ -883,7 +883,6 @@ export const de = {
   appearanceLight: "Hell",
   appearanceDark: "Dunkel",
 
-  list: "Liste",
   contactsTitle: "Kontakte",
   contactsSelectHint: "Wähle einen Kontakt zum Schreiben oder Bezahlen",
   collaborationSelectHint: "Wähle, wie du mit Freunden handeln möchtest",

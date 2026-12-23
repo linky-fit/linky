@@ -868,7 +868,6 @@ export const cs = {
   appearanceLight: "Světlý",
   appearanceDark: "Tmavý",
 
-  list: "Seznam",
   contactsTitle: "Kontakty",
   contactsSelectHint: "Vyber kontakt, se kterým chceš psát nebo platit",
   collaborationSelectHint: "Vyber, jak chceš obchodovat s přáteli",

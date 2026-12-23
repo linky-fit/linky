@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { View } from "tamagui";
 import type { TransitionName } from "./animations";
+import { useIosAnnouncement } from "./announce";
 import { Button, IconButton, Pressable } from "./controls";
 import type { LabeledAction } from "./controls";
 import { Icon } from "./icons";
@@ -99,6 +100,7 @@ export type ToastProps =
     };
 
 export function Toast({ title, actions, onDismiss, onPress }: ToastProps) {
+  useIosAnnouncement(title);
   const Frame = onPress ? Pressable : Row;
   return (
     <Frame
@@ -129,7 +131,7 @@ export function Toast({ title, actions, onDismiss, onPress }: ToastProps) {
   );
 }
 
-/** Positions toasts at the top edge, above every overlay. */
+/** Positions toasts at the top edge, above every overlay. Keep it mounted while empty: screen readers announce only what is added to a live region they already know. */
 export function ToastStack({ children }: { children: ReactNode }) {
   return (
     <Stack

@@ -8,6 +8,16 @@ import { ToastHost } from "./ToastHost";
 
 afterEach(() => void vi.useRealTimers());
 
+it("adds a toast to the live region that was there before it", async () => {
+  const registry = makeTestAppRegistry();
+  const screen = await render(<ToastHost />, registry);
+  const region = screen.querySelector("[aria-live=polite]");
+  await act(async () => {
+    registry.get(toastCommandsAtom).pushToast("Saved");
+  });
+  expect(region?.textContent).toBe("Saved");
+});
+
 it("closes a plain toast on a tap", async () => {
   const registry = makeTestAppRegistry();
   const screen = await render(<ToastHost />, registry);
