@@ -1567,6 +1567,10 @@ export const de = {
   payMissingLn: "Lightning-Adresse fehlt.",
   payInvalidAmount: "Ungültiger Betrag",
   payInsufficient: "Nicht genügend Guthaben.",
+  lightningInvoiceExpired:
+    "Diese Rechnung ist abgelaufen. Fordere eine neue an.",
+  walletBusy:
+    "Deine Wallet schließt gerade noch etwas anderes ab. Versuche es gleich noch einmal.",
   payFeeEstimating: "Gebühr wird geschätzt…",
   payLightningFeeHint: "Lightning-Gebühr etwa {fee}",
   lightningInvoiceConfirmUnknownAmount: "Unbekannter Betrag",

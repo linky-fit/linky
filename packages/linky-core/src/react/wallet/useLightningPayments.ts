@@ -16,6 +16,7 @@ import type {
   QuoteLightningInvoiceOutcome,
 } from "../../state/wallet/payments";
 import type { DisplayAmountParts } from "../../utils/displayAmounts";
+import { isInvoiceExpired } from "../../lib/invoiceExpiry";
 import {
   paidOverlayContact,
   type PaidOverlayDetails,
@@ -30,6 +31,7 @@ import { useKnownLnAddressPayContact } from "./usePaymentDrafts";
 import {
   paymentCopy,
   usePaymentsCommands,
+  useRefuseWhileBusy,
   useRememberLinkySupport,
   type Shortfall,
 } from "./paymentUi";
@@ -47,7 +49,7 @@ const INVOICE_PAYMENT = {
 } as const satisfies Record<PayInvoiceOutcome["_tag"], LightningInvoicePayment>;
 
 export interface UseLightningPaymentsParams {
-  dismissPaymentSending: () => void;
+  dismissPaymentSending: (sendingId: number) => void;
   formatDisplayedAmountParts: (amountSat: number) => DisplayAmountParts;
   /** Opens the wallet once a payment from a pay screen went through. */
   leaveToWallet: () => void;
@@ -56,7 +58,7 @@ export interface UseLightningPaymentsParams {
   routeKind: string;
   setStatus: React.Dispatch<React.SetStateAction<string | null>>;
   showPaidOverlay: (title?: string, details?: PaidOverlayDetails) => void;
-  showPaymentSending: (details: PaidOverlayDetails) => void;
+  showPaymentSending: (details: PaidOverlayDetails) => number;
   t: Translate;
 }
 
@@ -93,6 +95,7 @@ export const useLightningPayments = ({
   t,
 }: UseLightningPaymentsParams) => {
   const commands = usePaymentsCommands();
+  const refuseWhileBusy = useRefuseWhileBusy(setStatus, t);
   const rememberLinkySupport = useRememberLinkySupport();
   const [
     pendingLightningInvoiceConfirmation,
@@ -149,16 +152,20 @@ export const useLightningPayments = ({
         setStatus(`${t("errorPrefix")}: ${NOT_READY}`);
         return "Invalid";
       }
+      const preview = getLightningInvoicePreview(invoice);
+      if (isInvoiceExpired(preview?.expiresAtSec ?? null)) {
+        setStatus(t("lightningInvoiceExpired"));
+        return "Invalid";
+      }
+      if (refuseWhileBusy()) return "Busy";
       // On screen before the wallet is even asked, so the user sees the payment start at once.
-      showPaymentSending({
+      const sendingId = showPaymentSending({
         direction: "out",
-        amountSat:
-          getLightningInvoicePreview(invoice.trim())?.amountSat ??
-          options?.amountSat ??
-          null,
+        amountSat: preview?.amountSat ?? options?.amountSat ?? null,
       });
-      const outcome = await commands.payLightningInvoice(invoice, options);
-      dismissPaymentSending();
+      const outcome = await commands
+        .payLightningInvoice(invoice, options)
+        .finally(() => dismissPaymentSending(sendingId));
       switch (outcome._tag) {
         case "Paid": {
           const amount = outcome.receipt.paidAmount;
@@ -184,6 +191,8 @@ export const useLightningPayments = ({
           setStatus(t("payNetworkError"));
           return outcome._tag;
         case "Busy":
+          setStatus(t("walletBusy"));
+          return outcome._tag;
         case "Invalid":
           return outcome._tag;
       }
@@ -196,6 +205,7 @@ export const useLightningPayments = ({
       dismissPaymentSending,
       formatDisplayedAmountParts,
       leaveToWallet,
+      refuseWhileBusy,
       rememberFirstPayment,
       reportShortfall,
       routeKind,
@@ -228,21 +238,23 @@ export const useLightningPayments = ({
         setStatus(`${t("errorPrefix")}: ${NOT_READY}`);
         return;
       }
+      if (refuseWhileBusy()) return;
       const contact = knownLnAddressPayContact;
-      showPaymentSending({
+      const sendingId = showPaymentSending({
         direction: "out",
         amountSat,
         contact: paidOverlayContact(contact),
       });
-      const outcome = await commands.payLightningAddress({
-        lnAddress,
-        amountSat,
-        contact,
-        comment: comment ?? null,
-        preview: preview ?? null,
-        sendsAll,
-      });
-      dismissPaymentSending();
+      const outcome = await commands
+        .payLightningAddress({
+          lnAddress,
+          amountSat,
+          contact,
+          comment: comment ?? null,
+          preview: preview ?? null,
+          sendsAll,
+        })
+        .finally(() => dismissPaymentSending(sendingId));
       switch (outcome._tag) {
         case "Paid": {
           const { receipt, lightningAddress, successAction } = outcome;
@@ -301,6 +313,8 @@ export const useLightningPayments = ({
           setStatus(t("payNetworkError"));
           return;
         case "Busy":
+          setStatus(t("walletBusy"));
+          return;
         case "Invalid":
           return;
       }
@@ -312,6 +326,7 @@ export const useLightningPayments = ({
       formatDisplayedAmountParts,
       knownLnAddressPayContact,
       leaveToWallet,
+      refuseWhileBusy,
       rememberFirstPayment,
       rememberLinkySupport,
       reportShortfall,

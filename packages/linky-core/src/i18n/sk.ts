@@ -1558,6 +1558,8 @@ export const sk = {
   payMissingLn: "Chýba lightning adresa.",
   payInvalidAmount: "Neplatná suma",
   payInsufficient: "Nemáš dosť peňazí.",
+  lightningInvoiceExpired: "Platnosť faktúry vypršala. Požiadajte o novú.",
+  walletBusy: "Peňaženka ešte niečo dokončuje. Skúste to o chvíľu znova.",
   payFeeEstimating: "Odhadujeme poplatok…",
   payLightningFeeHint: "Poplatok za Lightning asi {fee}",
   lightningInvoiceConfirmUnknownAmount: "Neznáma suma",
