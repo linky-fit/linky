@@ -92,6 +92,7 @@ export const useMoveMintFunds = ({
           setStatus(t("mintMoveUnavailable"));
           return false;
         case "Busy":
+          setStatus(t("walletBusy"));
           return false;
         case "Failed":
           setStatus(`${t("mintMoveFailed")}: ${outcome.detail}`);
@@ -170,6 +171,7 @@ export const useMoveMintFunds = ({
         setStatus(t("cashuMeltToMainMintUnavailable"));
         return;
       case "Busy":
+        setStatus(t("walletBusy"));
         return;
       case "Failed":
         setStatus(`${t("cashuMeltToMainMintFailed")}: ${outcome.detail}`);

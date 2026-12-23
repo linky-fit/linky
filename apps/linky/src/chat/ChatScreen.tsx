@@ -278,14 +278,12 @@ function ConversationBody({
   const isUnknown = contact.isUnknownContact === true;
   const ln = (contact.lnAddress ?? "").trim();
   const cashuBalance = balance?.cashuBalance ?? 0;
-  const cashuIsBusy = balance?.cashuIsBusy ?? false;
   const previousSeenWindows = usePreviousSeenWindows(chatId);
   const viewModels = useMemo(
     () =>
       buildViewModels({
         bankPaymentOfferMessages,
         cashuBalanceAfterMelt: balance?.cashuBalanceAfterMelt ?? 0,
-        cashuIsBusy,
         chatMessages: conversation,
         chatOwnPubkeyHex: ownPubkey,
         formatDisplayedAmountText,
@@ -302,7 +300,6 @@ function ConversationBody({
       balance?.cashuBalanceAfterMelt,
       bankPaymentOfferMessages,
       buildViewModels,
-      cashuIsBusy,
       previousSeenWindows,
       contact.chatPeerSeenAtSec,
       contact.chatPeerSeenSinceSec,
@@ -442,7 +439,6 @@ function ConversationBody({
       canPay,
       canRequest: !isUnknown && hasRecipient,
       canStartPay,
-      busy: cashuIsBusy,
       isFeedbackContact: npub === FEEDBACK_CONTACT_NPUB,
       pay: () => openContactPay(chatId, true),
       request: () => openContactPay(chatId, true, "request"),
@@ -450,7 +446,6 @@ function ConversationBody({
     [
       canPay,
       canStartPay,
-      cashuIsBusy,
       chatId,
       hasRecipient,
       isUnknown,
@@ -467,7 +462,7 @@ function ConversationBody({
       ),
     [conversationLength],
   );
-  const settleBankPaymentOfferDisabled = balance?.cashuIsBusy ?? true;
+  const settleBankPaymentOfferDisabled = balance === null;
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -509,9 +504,6 @@ function ConversationBody({
             viewModel.bankPaymentOfferInfo !== null &&
             settleBankPaymentOfferDisabled
           }
-          payPaymentRequestBusy={
-            viewModel.paymentRequestInfo !== null && cashuIsBusy
-          }
           actions={rowActions}
           contactsGroupAssignment={
             contactsGroupAssignment?.messageId === viewModel.message.id
@@ -526,7 +518,6 @@ function ConversationBody({
     [
       conceal,
       reveal,
-      cashuIsBusy,
       contactsGroupAssignment,
       firstUnreadId,
       formatDisplayedAmountText,

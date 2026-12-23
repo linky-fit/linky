@@ -122,8 +122,7 @@ function ContactDetail({
   const verified =
     Boolean(verifiedNip05) && verifiedNip05?.toLowerCase() === ln.toLowerCase();
   const canPay = ln.length > 0 || (payWithCashuEnabled && canMessage);
-  const canStartPay =
-    balance !== null && balance.cashuBalance > 0 && !balance.cashuIsBusy;
+  const canStartPay = balance !== null && balance.cashuBalance > 0;
   const isFeedbackContact = npub === FEEDBACK_CONTACT_NPUB;
   const showDonate = isFeedbackContact && isFeatureEnabled("supportLinky");
   const status = formatDisplayGeneralStatus({

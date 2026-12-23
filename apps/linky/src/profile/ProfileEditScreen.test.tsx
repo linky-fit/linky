@@ -10,6 +10,7 @@ import {
   makeLightningInvoice,
 } from "@linky-fit/linky-core/testing/lightningInvoice";
 import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
+import { walletOpsAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import { walletBalancesOf } from "@linky-fit/linky-core/testing/walletFakes";
 import { act } from "react";
@@ -123,6 +124,19 @@ it("sells an address for its price without asking which mint pays", async () => 
   const purchase = byTestId(screen, "profile-own-ln-address-purchase");
   await vi.waitFor(() => expect(purchase?.textContent).toMatch(/2,100 sat/));
   expect(byTestId(screen, "pay-mint-picker")).toBeNull();
+
+  let received = () => {};
+  await act(async () => {
+    void registry
+      .get(walletOpsAtom)
+      .runQueuedTask(
+        () => new Promise<void>((resolve) => (received = resolve)),
+      );
+  });
+  await press(purchase);
+  expect(screen.textContent).toContain("Your wallet is finishing");
+  await act(async () => received());
+  expect(commands.payLightningInvoiceWithCashu).not.toHaveBeenCalled();
 
   await press(purchase);
   await vi.waitFor(() =>

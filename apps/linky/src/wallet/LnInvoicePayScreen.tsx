@@ -13,6 +13,7 @@ import { LightningFeeHint } from "./LightningFeeHint";
 import { PaymentAmountPanel } from "./PaymentAmountPanel";
 import { useLoadedBalance } from "./useBalance";
 import { useHeldWhile } from "./useHeldWhile";
+import { useInvoiceExpiry } from "./useInvoiceExpiry";
 import { useSingleFlight } from "./useSingleFlight";
 import { useWalletCommands } from "./useWalletCommands";
 
@@ -65,13 +66,13 @@ function InvoiceAmount({
   const { t } = useTranslation();
   const balance = useLoadedBalance();
   const [amount, setAmount] = useState("");
-  const description = useMemo(
-    () => getLightningInvoicePreview(invoice)?.description ?? null,
-    [invoice],
-  );
+  const preview = useMemo(() => getLightningInvoicePreview(invoice), [invoice]);
+  const description = preview?.description ?? null;
+  const { expired } = useInvoiceExpiry(preview?.expiresAtSec ?? null);
   if (balance === null) return <LoadingState label={t("loading")} />;
   const amountSat = Number.parseInt(amount.trim(), 10);
   const invalid =
+    expired ||
     !balance.canPayWithCashu ||
     !Number.isFinite(amountSat) ||
     amountSat <= 0 ||
@@ -104,9 +105,11 @@ function InvoiceAmount({
       }}
       submitDisabled={invalid || !canPay}
       submitBlockedReason={
-        amountSat > balance.cashuBalanceAfterMelt
-          ? t("payInsufficient")
-          : undefined
+        expired
+          ? t("lightningInvoiceExpired")
+          : amountSat > balance.cashuBalanceAfterMelt
+            ? t("payInsufficient")
+            : undefined
       }
     />
   );
