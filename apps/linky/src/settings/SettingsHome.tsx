@@ -57,6 +57,27 @@ import { ToggleRow } from "./ToggleRow";
 import { DeleteAccountRow } from "../AccountDeletionGate";
 import { SignOutRow } from "./SignOutRow";
 
+const ABOUT_POLICIES = [
+  {
+    label: "privacyPolicy",
+    url: "https://linky.fit/privacy.html",
+    tag: "settings.privacyPolicy",
+    summary: "Requested the privacy policy",
+  },
+  {
+    label: "settingsTermsOfService",
+    url: "https://linky.fit/terms",
+    tag: "settings.termsOfService",
+    summary: "Requested the terms of service",
+  },
+  {
+    label: "settingsChildSafety",
+    url: "https://linky.fit/child-safety",
+    tag: "settings.childSafety",
+    summary: "Requested the child safety policy",
+  },
+] as const;
+
 /** The destinations each settings row stands for, so the row stays highlighted while one is open beside the list. */
 const OPENS = {
   nostrRelays: ["nostrRelays", "nostrRelay", "nostrRelayNew"],
@@ -262,21 +283,19 @@ function SettingsHomeBody({
           testID="settings-feedback"
           onPress={openFeedback}
         />
-        <ListRow
-          icon="FileText"
-          title={t("privacyPolicy")}
-          wrapTitle
-          onPress={() => {
-            reportAppLog({
-              tag: "settings.privacyPolicy",
-              summary: "Requested the privacy policy",
-              payload: {},
-            });
-            void Linking.openURL("https://linky.fit/privacy.html").catch(
-              () => {},
-            );
-          }}
-        />
+        {ABOUT_POLICIES.map(({ label, url, tag, summary }) => (
+          <ListRow
+            key={label}
+            icon="FileText"
+            title={t(label)}
+            accessibilityLabel={t(label)}
+            wrapTitle
+            onPress={() => {
+              reportAppLog({ tag, summary, payload: {} });
+              void Linking.openURL(url).catch(() => {});
+            }}
+          />
+        ))}
         {isFeatureEnabled("supportLinky") && (
           <ListRow
             leading={

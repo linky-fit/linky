@@ -187,6 +187,8 @@ export const en = {
   feedback: "Feedback",
   privacyPolicy: "Privacy Policy",
   settingsAbout: "About Linky",
+  settingsTermsOfService: "Terms of Service",
+  settingsChildSafety: "Child Safety",
   supportLinky: "Support Linky",
   supportLinkyTitle: "Support development",
   supportLinkyIntro:

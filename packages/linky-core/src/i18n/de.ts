@@ -193,6 +193,8 @@ export const de = {
   feedback: "Feedback",
   privacyPolicy: "Datenschutzerklärung",
   settingsAbout: "Über Linky",
+  settingsTermsOfService: "Nutzungsbedingungen",
+  settingsChildSafety: "Kinderschutz",
   supportLinky: "Linky unterstützen",
   supportLinkyTitle: "Entwicklung unterstützen",
   supportLinkyIntro:

@@ -187,6 +187,8 @@ export const cs = {
   feedback: "Zpětná vazba",
   privacyPolicy: "Ochrana soukromí",
   settingsAbout: "O aplikaci",
+  settingsTermsOfService: "Podmínky použití",
+  settingsChildSafety: "Bezpečnost dětí",
   supportLinky: "Podpořit Linky",
   supportLinkyTitle: "Podpořte vývoj",
   supportLinkyIntro:
