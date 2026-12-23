@@ -20,6 +20,7 @@ import {
   recurringProgressColumn,
   runPaidPatch,
   type RecurringAmount,
+  type RecurringInterval,
   type RecurringScheduleState,
 } from "@linky-fit/recurring-payment";
 import {
@@ -89,14 +90,21 @@ const openEdit = async (
   const { store } = makeTestLinkyStore();
   const repository = makeRecurringPaymentsRepository(store);
   const firstDueAtSec = nowSeconds() + 86_400;
-  const { anchorAtSec, interval, timeZone, nextDueAtSec, runCount } =
-    schedule ?? {
-      anchorAtSec: firstDueAtSec,
-      interval: { unit: "month", count: 1 },
-      timeZone: "UTC",
-      nextDueAtSec: firstDueAtSec,
-      runCount: 0,
-    };
+  const {
+    anchorAtSec,
+    interval,
+    timeZone,
+    nextDueAtSec,
+    runCount,
+    pausedAtSec,
+  } = schedule ?? {
+    anchorAtSec: firstDueAtSec,
+    interval: { unit: "month", count: 1 },
+    timeZone: "UTC",
+    nextDueAtSec: firstDueAtSec,
+    runCount: 0,
+    pausedAtSec: null,
+  };
   await Effect.runPromise(
     repository.insert({
       id: ID,
@@ -111,6 +119,7 @@ const openEdit = async (
       anchorAtSec,
       timeZone,
       progress: recurringProgressColumn({ runCount, nextDueAtSec }),
+      ...(pausedAtSec === null ? {} : { pausedAtSec }),
     }),
   );
   const registry = AtomRegistry.make({
@@ -153,6 +162,16 @@ const openEdit = async (
         );
         await Effect.runPromise(
           repository.update(ID, recurringPaymentUpdate(patch)),
+        );
+      }),
+    /** Another device changes how often the payment repeats. */
+    syncInterval: (interval: RecurringInterval) =>
+      act(async () => {
+        await Effect.runPromise(
+          repository.update(ID, {
+            intervalUnit: interval.unit,
+            intervalCount: interval.count,
+          }),
         );
       }),
     pickFrequency: (name: string) =>
@@ -264,14 +283,21 @@ it("hides the fixed amount along with every other amount", async () => {
 });
 
 describe("the schedule", () => {
-  const openMonthEnd = (nowIso = "2027-02-10T12:00:00Z") => {
+  // New York moved to daylight saving time since the February run.
+  const marchRunSec = epoch("2027-03-31T16:00:00Z");
+  const marchHint = `Next payment ${new Date(marchRunSec * 1000).toLocaleDateString("en-US", { year: "numeric", month: "2-digit", day: "2-digit" })}`;
+
+  const openMonthEnd = (
+    nowIso = "2027-02-10T12:00:00Z",
+    schedule = MONTH_END,
+  ) => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date(nowIso) });
-    return openEdit(SAT, "sat", { schedule: MONTH_END });
+    return openEdit(SAT, "sat", { schedule });
   };
 
   it("stays on the last day of each month when only the note changes", async () => {
     const edit = await openMonthEnd();
-    expect(edit.screen.textContent).toContain("Next payment 03/31/2027");
+    expect(edit.screen.textContent).toContain(marchHint);
     await edit.save();
     expect(edit.order()?.schedule).toEqual(MONTH_END);
   });
@@ -286,11 +312,26 @@ describe("the schedule", () => {
     expect(edit.order()?.schedule).toEqual(MONTH_END);
   });
 
-  it("stays when the note of an overdue payment changes", async () => {
-    const edit = await openMonthEnd("2027-03-02T12:00:00Z");
-    expect(edit.screen.textContent).toContain("Next payment 03/31/2027");
+  it.each([
+    ["overdue", null],
+    ["paused overdue", epoch("2027-02-20T12:00:00Z")],
+  ])(
+    "stays when the note of an %s payment changes",
+    async (_state, pausedAtSec) => {
+      const schedule = { ...MONTH_END, pausedAtSec };
+      const edit = await openMonthEnd("2027-03-02T12:00:00Z", schedule);
+      expect(edit.screen.textContent).toContain(marchHint);
+      await edit.save();
+      expect(edit.order()?.schedule).toEqual(schedule);
+    },
+  );
+
+  it("keeps a frequency another device picked while the form was open", async () => {
+    const edit = await openMonthEnd();
+    const interval: RecurringInterval = { unit: "week", count: 1 };
+    await edit.syncInterval(interval);
     await edit.save();
-    expect(edit.order()?.schedule).toEqual(MONTH_END);
+    expect(edit.order()?.schedule).toEqual({ ...MONTH_END, interval });
   });
 
   it("keeps a run that went out while the form was open", async () => {
@@ -300,8 +341,7 @@ describe("the schedule", () => {
     expect(edit.order()?.schedule).toEqual({
       ...MONTH_END,
       runCount: 2,
-      // New York moved to daylight saving time in between.
-      nextDueAtSec: epoch("2027-03-31T16:00:00Z"),
+      nextDueAtSec: marchRunSec,
     });
   });
 

@@ -101,6 +101,8 @@ const FREQUENCIES: ReadonlyArray<{ key: Frequency; label: I18nKey }> = [
 const isFrequency = (unit: RecurringIntervalUnit): unit is Frequency =>
   unit === "day" || unit === "week" || unit === "month";
 
+const MONTHLY: RecurringInterval = { unit: "month", count: 1 };
+
 const idOf = (order: RecurringPaymentOrder) => order.id;
 
 type AmountDisplay = NonNullable<UseAmountInputKeypadParams["initialDisplay"]>;
@@ -111,7 +113,6 @@ interface FormInitial {
   /** Exact fiat text for the keypad when the payment is fixed in a fiat currency. */
   readonly amountDisplay: AmountDisplay | null;
   readonly contactId: string;
-  readonly frequency: Frequency;
   readonly note: string;
   /** Set when the form was opened from a completed payment. */
   readonly repeatsPayment: boolean;
@@ -234,16 +235,13 @@ export function RecurringPaymentNewScreen() {
   const route = useRoute("recurringPaymentNew");
   const [prefill, setPrefill] = useAtom(recurringPaymentPrefillAtom);
   // The prefill is read once, so leaving and opening the form again starts fresh.
-  const [initial] = useState(
-    (): FormInitial => ({
-      amountSat: prefill?.amountSat == null ? "" : String(prefill.amountSat),
-      amountDisplay: null,
-      contactId: prefill?.contactId ?? "",
-      frequency: "month",
-      note: "",
-      repeatsPayment: prefill !== null && prefill.amountSat !== null,
-    }),
-  );
+  const [initial] = useState((): FormInitial => ({
+    amountSat: prefill?.amountSat == null ? "" : String(prefill.amountSat),
+    amountDisplay: null,
+    contactId: prefill?.contactId ?? "",
+    note: "",
+    repeatsPayment: prefill !== null && prefill.amountSat !== null,
+  }));
   useEffect(() => setPrefill(null), [setPrefill]);
   if (route === null) return null;
   return (
@@ -290,9 +288,6 @@ function EditForm({ order }: { readonly order: RecurringPaymentOrder }) {
           }
         : null,
       contactId: order.contactId,
-      frequency: isFrequency(order.schedule.interval.unit)
-        ? order.schedule.interval.unit
-        : "month",
       note: order.note ?? "",
       repeatsPayment: false,
     };
@@ -325,8 +320,10 @@ function RecurringPaymentForm({
   const [amount, setAmount] = useState(initial.amountSat);
   const [amountEdited, setAmountEdited] = useState(false);
   const [note, setNote] = useState(initial.note);
-  const [frequency, setFrequency] = useState<Frequency>(initial.frequency);
-  /** Null until the user picks another time than the default one. */
+  // Both null until picked, so an edit follows a schedule that changes meanwhile.
+  const [pickedFrequency, setPickedFrequency] = useState<Frequency | null>(
+    null,
+  );
   const [firstRunText, setFirstRunText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const amountInput = useAmountInputKeypad({
@@ -341,7 +338,9 @@ function RecurringPaymentForm({
   });
 
   const contact = contactId ? contacts.get(contactId) : undefined;
-  const interval: RecurringInterval = { unit: frequency, count: 1 };
+  const interval: RecurringInterval = pickedFrequency
+    ? { unit: pickedFrequency, count: 1 }
+    : (order?.schedule.interval ?? MONTHLY);
   const timeZone = currentTimeZone();
   // Repeating a finished payment starts one period later; a fresh one at the next full hour.
   const [openedAtSec] = useState(nowSeconds);
@@ -481,12 +480,12 @@ function RecurringPaymentForm({
         <Text variant="label">{t("recurringFrequencyLabel")}</Text>
         <SegmentedControl
           accessibilityLabel={t("recurringFrequencyLabel")}
-          value={frequency}
+          value={isFrequency(interval.unit) ? interval.unit : "month"}
           options={FREQUENCIES.map((option) => ({
             value: option.key,
             label: t(option.label),
           }))}
-          onValueChange={setFrequency}
+          onValueChange={setPickedFrequency}
         />
       </Stack>
       <DateTimeField
