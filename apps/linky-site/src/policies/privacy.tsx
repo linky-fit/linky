@@ -1,5 +1,16 @@
+import { Text } from "@linky-fit/ui";
 import { renderSitePage } from "../renderSitePage";
 import { PolicyPage } from "./PolicyPage";
+
+const deletionLink = (
+  <Text
+    render={<a href="https://linky.fit/delete-account" />}
+    color="$accentText"
+    bold
+  >
+    linky.fit/delete-account
+  </Text>
+);
 
 const copy = {
   en: {
@@ -56,8 +67,16 @@ const copy = {
       {
         title: "How to delete your data",
         paragraphs: [
-          "Secure your funds and back up your keys first. Settings → Log out clears local data. Unsynced changes may be lost. Synced data can return when restored.",
-          "Relays, payment services and recipients may keep copies. Providers may operate outside the EEA and set their own retention periods.",
+          "Back up your keys. Settings → Log out clears only this device’s Linky data. Unsynced changes may be lost. Synced data can return when you restore.",
+          <span key="delete-account">
+            Account deletion requires an updated app and push service. Where
+            available, go to Settings → Security → Delete account or follow the
+            web instructions at {deletionLink}.
+          </span>,
+          "First sync and close Linky on other devices, settle payments and empty every mint. Stop using your Lightning address. Deletion moves no funds.",
+          "Linky syncs deletion of contacts, messages and settings to updated devices on the same Evolu relays, removes push registrations for your identity and clears local Linky data. A permanent deletion record prevents reopening Linky with the same seed.",
+          "Keep your seed for Fazole. Shared wallet and transaction records, Fazole settings and support chats remain. The @linky.fit Lightning address service keeps names and payment records to handle outstanding claims.",
+          "Encrypted relay history has no guaranteed deletion date. Older or offline devices, Nostr relays, payment services and recipients may keep copies, including profiles and files. Providers may operate outside the EEA and set their own retention periods.",
         ],
         id: "how-to-delete-your-data",
       },
@@ -123,8 +142,16 @@ const copy = {
       {
         title: "Jak smazat svá data",
         paragraphs: [
-          "Nejdřív zajisti své peníze a zálohuj klíče. Nastavení → Odhlásit se vymaže místní data. Nesynchronizované změny můžeš ztratit. Při obnově se synchronizovaná data mohou vrátit.",
-          "Relaye, platební služby a příjemci si mohou ponechat kopie. Poskytovatelé mohou působit mimo EHP a určovat si vlastní dobu uchovávání údajů.",
+          "Zálohuj si klíče. Nastavení → Odhlásit se smaže data Linky jen na tomto zařízení. Nesynchronizované změny můžeš ztratit. Při obnově se synchronizovaná data mohou vrátit.",
+          <span key="delete-account">
+            Smazání účtu vyžaduje aktualizovanou aplikaci i službu oznámení.
+            Pokud je dostupné, otevři Nastavení → Zabezpečení → Smazat účet nebo
+            postupuj podle návodu na {deletionLink}.
+          </span>,
+          "Nejdřív synchronizuj a zavři Linky na ostatních zařízeních, dokonči platby a vyber peníze ze všech mintů. Přestaň používat svou lightningovou adresu. Smazáním se peníze nepřesunou.",
+          "Linky synchronizuje smazání kontaktů, zpráv a nastavení s aktualizovanými aplikacemi na stejných relayích Evolu, odstraní registrace oznámení pro tvou identitu a smaže místní data. Trvalý záznam o smazání zabrání opětovnému přihlášení do Linky se stejným seedem.",
+          "Seed si nech pro Fazole. Zůstanou sdílené záznamy peněženky a transakcí, nastavení Fazole a konverzace s podporou Fazole. Služba lightningových adres @linky.fit uchovává jména a záznamy o platbách kvůli dosud nevyzvednutým platbám.",
+          "Termín smazání šifrované historie na relayích není zaručen. Starší nebo odpojená zařízení, relaye Nostr, platební služby a příjemci si mohou ponechat kopie včetně profilů a souborů. Poskytovatelé mohou působit mimo EHP a určovat si vlastní dobu uchovávání údajů.",
         ],
         id: "how-to-delete-your-data",
       },
@@ -190,8 +217,17 @@ const copy = {
       {
         title: "So löschst du deine Daten",
         paragraphs: [
-          "Sichere zuerst dein Guthaben und deine Schlüssel. Einstellungen → Abmelden löscht lokale Daten. Nicht synchronisierte Änderungen können verloren gehen. Synchronisierte Daten können bei einer Wiederherstellung zurückkehren.",
-          "Relays, Zahlungsdienste und Empfänger können Kopien behalten. Anbieter können außerhalb des EWR tätig sein und eigene Speicherfristen festlegen.",
+          "Sichere deine Schlüssel. Einstellungen → Abmelden löscht die Linky-Daten nur auf diesem Gerät. Nicht synchronisierte Änderungen können verloren gehen. Synchronisierte Daten können bei einer Wiederherstellung zurückkehren.",
+          <span key="delete-account">
+            Die Kontolöschung setzt eine aktualisierte App und einen
+            aktualisierten Push-Dienst voraus. Wenn sie verfügbar ist, öffne
+            Einstellungen → Sicherheit → Konto löschen oder folge der Anleitung
+            auf {deletionLink}.
+          </span>,
+          "Synchronisiere und schließe Linky zuerst auf anderen Geräten, schließe Zahlungen ab und leere alle Mints. Nutze deine Lightning-Adresse nicht mehr. Die Löschung überträgt kein Geld.",
+          "Linky synchronisiert die Löschung von Kontakten, Nachrichten und Einstellungen mit aktuellen Apps auf denselben Evolu-Relays, entfernt die Push-Registrierungen deiner Identität und löscht die lokalen Daten. Ein dauerhafter Löschvermerk verhindert die erneute Anmeldung bei Linky mit demselben Seed.",
+          "Behalte deinen Seed für Fazole. Gemeinsame Wallet- und Transaktionsdaten sowie Einstellungen und Supportchats von Fazole bleiben erhalten. Der Lightning-Adressdienst von @linky.fit speichert Namen und Zahlungsdaten für offene Zahlungsansprüche.",
+          "Für die Löschung des verschlüsselten Verlaufs auf Relays gibt es keine garantierte Frist. Alte oder nicht verbundene Geräte, Nostr-Relays, Zahlungsdienste und Empfänger können Kopien von Profilen, Dateien und anderen Daten behalten. Anbieter können außerhalb des EWR tätig sein und eigene Speicherfristen festlegen.",
         ],
         id: "how-to-delete-your-data",
       },
@@ -257,8 +293,16 @@ const copy = {
       {
         title: "Ako zmazať svoje dáta",
         paragraphs: [
-          "Najprv zaisti svoje peniaze a zálohuj kľúče. Nastavenia → Odhlásiť sa vymaže miestne údaje. Nesynchronizované zmeny môžeš stratiť. Pri obnove sa synchronizované údaje môžu vrátiť.",
-          "Relaye, platobné služby a príjemcovia si môžu ponechať kópie. Poskytovatelia môžu pôsobiť mimo EHP a určovať si vlastnú dobu uchovávania údajov.",
+          "Zálohuj si kľúče. Nastavenia → Odhlásiť sa vymaže údaje Linky iba na tomto zariadení. Nesynchronizované zmeny môžeš stratiť. Pri obnove sa synchronizované údaje môžu vrátiť.",
+          <span key="delete-account">
+            Odstránenie účtu vyžaduje aktualizovanú aplikáciu aj službu
+            oznámení. Ak je dostupné, otvor Nastavenia → Zabezpečenie →
+            Odstrániť účet alebo postupuj podľa návodu na {deletionLink}.
+          </span>,
+          "Najprv synchronizuj a zavri Linky na ostatných zariadeniach, dokonči platby a vyber peniaze zo všetkých mintov. Prestaň používať svoju lightningovú adresu. Odstránením sa peniaze nepresunú.",
+          "Linky synchronizuje odstránenie kontaktov, správ a nastavení s aktualizovanými aplikáciami na rovnakých relayoch Evolu, odstráni registrácie oznámení pre tvoju identitu a vymaže miestne údaje. Trvalý záznam o odstránení zabráni opätovnému prihláseniu do Linky s rovnakým seedom.",
+          "Seed si nechaj pre Fazole. Zostanú zdieľané záznamy peňaženky a transakcií, nastavenia Fazole a konverzácie s podporou Fazole. Služba lightningových adries @linky.fit uchováva mená a záznamy o platbách pre zatiaľ nevyzdvihnuté platby.",
+          "Termín vymazania šifrovanej histórie na relayoch nie je zaručený. Staršie alebo odpojené zariadenia, relaye Nostr, platobné služby a príjemcovia si môžu ponechať kópie vrátane profilov a súborov. Poskytovatelia môžu pôsobiť mimo EHP a určovať si vlastnú dobu uchovávania údajov.",
         ],
         id: "how-to-delete-your-data",
       },

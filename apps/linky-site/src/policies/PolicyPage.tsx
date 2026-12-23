@@ -1,5 +1,5 @@
 import { Button, Stack, Text } from "@linky-fit/ui";
-import { useEffect } from "react";
+import { useEffect, type ReactElement } from "react";
 import { SiteLayout } from "../SiteLayout";
 import type { SiteLocale } from "../sitePreferences";
 import { useSiteLocale } from "../useSiteLocale";
@@ -8,7 +8,11 @@ type Policy = Record<
   SiteLocale,
   {
     title: string;
-    sections: { title: string; paragraphs: string[]; id?: string }[];
+    sections: {
+      title: string;
+      paragraphs: (string | ReactElement)[];
+      id?: string;
+    }[];
   }
 >;
 
@@ -110,7 +114,10 @@ export function PolicyPage({ copy }: { copy: Policy }) {
               {title}
             </Text>
             {paragraphs.map((paragraph) => (
-              <Text key={paragraph} variant="body">
+              <Text
+                key={typeof paragraph === "string" ? paragraph : paragraph.key}
+                variant="body"
+              >
                 {paragraph}
               </Text>
             ))}
