@@ -76,7 +76,9 @@ test("a token another device of the wallet received first ends in the success ch
   const winner = await openDevice(browser, identity, "winner");
   const relay = await startDelayableEvoluRelay();
   const loser = await openDevice(browser, identity, "loser", relay);
-  const failure = shown(loser.page.getByText("Failed to accept token"));
+  const failure = shown(
+    loser.page.getByText("Linky couldn't receive this token"),
+  );
 
   try {
     const received =

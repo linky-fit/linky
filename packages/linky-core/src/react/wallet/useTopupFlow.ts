@@ -15,7 +15,8 @@ import { makeLocalId } from "../../utils/validation";
 import type { DisplayAmountParts } from "../../utils/displayAmounts";
 import { getLightningInvoicePreview } from "@linky-fit/linkshu";
 import { normalizeMintUrl } from "../../utils/mint";
-import { describeTaggedCashuError } from "../../lib/cashuStoredError";
+import { walletError } from "../../lib/walletError";
+import { LocalizedError } from "../../utils/localizedError";
 import { buildCashuPaymentRequestMessage } from "../../lib/paymentRequestMessage";
 import type { LoggedPaymentEventParams } from "../../types/appTypes";
 import {
@@ -49,9 +50,6 @@ import {
 /** A watcher that gave up is resumed after a pause, doubled while its mint stays down. */
 const FIRST_RESUME_DELAY_MS = 30_000;
 const MAX_RESUME_DELAY_MS = 5 * 60_000;
-
-const describeTopupError = (error: TopupError): string =>
-  describeTaggedCashuError(error) ?? error._tag;
 
 export interface UseTopupFlowParams {
   defaultMintUrl: string | null;
@@ -426,7 +424,9 @@ export const useTopupFlow = ({
           setActiveTopup({ ...pending, quote: outcome.success.quote });
         } else {
           setTopupInvoiceError(
-            `${tRef.current("topupInvoiceFailed")}: ${describeTopupError(outcome.failure)}`,
+            tRef.current(
+              walletError(outcome.failure, "topupInvoiceFailed").key,
+            ),
           );
         }
         setTopupInvoiceIsBusy(false);
@@ -536,18 +536,18 @@ export const useTopupFlow = ({
     async (args: {
       amountSat: number;
       mint: string;
-    }): Promise<Result.Result<TopupQuote, string>> => {
+    }): Promise<Result.Result<TopupQuote, LocalizedError>> => {
       if (startCashuTopup === null) {
-        return Result.fail(t("topupInvoiceFailed"));
+        return Result.fail(new LocalizedError("walletNotReady"));
       }
       const outcome = await startCashuTopup(args);
       if (Result.isFailure(outcome)) {
-        return Result.fail(describeTopupError(outcome.failure));
+        return Result.fail(walletError(outcome.failure, "topupInvoiceFailed"));
       }
       watchTopup(outcome.success);
       return Result.succeed(outcome.success.quote);
     },
-    [startCashuTopup, t, watchTopup],
+    [startCashuTopup, watchTopup],
   );
 
   return { startBackgroundTopup };

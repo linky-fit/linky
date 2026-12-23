@@ -414,7 +414,6 @@ export const en = {
   cashuMeltToMainMintPending:
     "Converting {amount} {unit} to the main mint in the background.",
   cashuMeltToMainMintDone: "Converted {amount} {unit} to the main mint {mint}.",
-  cashuMeltToMainMintFailed: "Main mint conversion failed",
   cashuPaymentMeltTitle: "Move funds for this payment?",
   cashuPaymentMeltBody:
     "No single mint can cover this payment. Move all tokens from {fromMint} to the main mint {toMint}? You can confirm the original payment again after the melt.",
@@ -680,8 +679,8 @@ export const en = {
     "Moves the whole balance; the fees come out of it and unused Lightning reserve comes back as change.",
   mintMoveExceedsBalance: "The amount plus fees exceeds this mint's balance.",
   mintMoveNoTarget: "There is no other mint to move funds to.",
-  mintMoveUnavailable: "The wallet is not ready yet.",
-  mintMoveEstimateFailed: "Fee estimate failed",
+  mintMoveEstimateFailed:
+    "Linky couldn't work out the fees. Try again in a moment.",
   mintMoveProcessing: "Moving funds…",
   mintMoveDone: "Moved {amount} to {mint}, Lightning fee {fee}.",
   mintMovePending:
@@ -690,7 +689,8 @@ export const en = {
     "Balances or fees changed since you confirmed. Nothing moved; check the move and confirm again.",
   mintMoveNoLongerNeeded:
     "One mint can pay this now; confirm the payment again.",
-  mintMoveFailed: "Moving funds failed",
+  mintMoveFailed:
+    "The move to the other mint didn't finish. Check your mint balances before you try again.",
   allowTestMints: "Allow test mints",
   mintTestMintNotAllowed: "Test mints are turned off in Advanced settings.",
   cashuTestMintRejected:
@@ -1135,7 +1135,8 @@ export const en = {
   topupSetAmount: "Set amount",
   topupInvoiceTitle: "Top-up invoice",
   topupFetchingInvoice: "Fetching invoice…",
-  topupInvoiceFailed: "Failed to fetch invoice",
+  topupInvoiceFailed:
+    "Linky couldn't get an invoice for this top-up. Try again or choose another mint.",
   topupQrModeCashu: "Cashu",
   topupQrModeUniversal: "Universal",
   topupQrModeLightning: "Lightning",
@@ -1319,14 +1320,15 @@ export const en = {
   cashuBalance: "Available balance",
   cashuAccepting: "Accepting token…",
   cashuAccepted: "Token accepted.",
-  cashuAcceptFailed: "Failed to accept token",
+  cashuAcceptFailed:
+    "Linky couldn't receive this token. Keep it and try again later.",
   cashuCheckingOtherDevices: "Checking your other devices…",
   cashuAlreadySpent:
     "This token was already redeemed. If one of your devices received it, it will show up here after syncing.",
   npubCashClaimUnsaved:
     "This device could not save a payment to your lightning address. Copy its token to keep it.",
   cashuReceiveDeferred:
-    "The mint is unreachable. The token is saved and will be received once the mint is back.",
+    "The token hasn't been received yet. It's saved, and Linky will try again.",
   mintPendingAmount: "{amount} pending",
   mintPendingTitle: "Waiting for the mint",
   cashuDeferredCopyToken: "Copy token",
@@ -1579,6 +1581,46 @@ export const en = {
   payLightningFeeHint: "Lightning fee about {fee}",
   lightningInvoiceConfirmUnknownAmount: "Unknown amount",
   payNetworkError: "Unable to send due to a network error.",
+  walletNotReady:
+    "Your wallet isn't ready yet. Try again in a moment, or restart Linky if this keeps happening.",
+  mintNotResponding:
+    "Linky couldn't get a clear answer from the mint. Check your connection and try again in a moment.",
+  mintBalanceTooLow:
+    "The balance at the mint doesn't cover the amount and the fees. Try a smaller amount or another mint.",
+  amountBelowMintFee:
+    "The amount is too small to cover the mint's fee. It only works with a larger amount.",
+  mintAmountLimit:
+    "The mint doesn't allow this amount. Try a different amount or another mint.",
+  invoiceAlreadyPaid:
+    "This invoice has already been paid. Ask for a new one if you need to pay again.",
+  payCostIncreased:
+    "This now costs more than you confirmed, so nothing was sent. Check the new price and confirm again.",
+  payQuoteExpired:
+    "The mint's price expired before anything was sent. Try again to get a new one.",
+  payNotCompleted:
+    "Linky couldn't confirm this payment. Check your history and try again only if it wasn't paid.",
+  payPricingFailed:
+    "Nothing was paid because Linky couldn't work out the cost. Try again in a moment.",
+  payRecipientNoInvoice:
+    "Nothing was sent because Linky couldn't get a usable invoice from the recipient for this amount. Try again later or ask them for an invoice.",
+  payNotDelivered:
+    "Linky couldn't confirm that the payment was delivered. Check your history before you pay again.",
+  npubCashReceiveFailed:
+    "A payment to your Lightning address couldn't be received. Check your tokens in the wallet to see if you can try it again.",
+  mintMoveNotAllowed:
+    "The money wasn't moved because this payment or your mint settings changed. Check them and try again.",
+  cashuEmitFailed:
+    "Linky couldn't create the token. Check your balance and try again.",
+  cashuTokenUnreadable:
+    "Linky can't read this token. Copy the whole token again or ask the sender for a new one.",
+  cashuTokenLocked:
+    "This token is locked to a key your wallet doesn't have. Ask the sender for one that isn't locked.",
+  cashuTokenChanged:
+    "This token has changed or is no longer in your wallet. Go back to your tokens and check it there.",
+  cashuTokenUpdateFailed:
+    "Something went wrong with this token. Check its status before you try again.",
+  cashuRecoveryFailed:
+    "The search for your tokens didn't finish. Check your connection and try again.",
   mintAcceptRequests: "Accept on payment requests",
   noDmInbox: "This contact has no published DM inbox. Ask them to set one up.",
   noSharedMint:

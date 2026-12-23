@@ -59,11 +59,11 @@ export const useMoveMintFunds = ({
         case "Estimated":
           return outcome.estimate;
         case "Unavailable":
-          setStatus(t("mintMoveUnavailable"));
+          setStatus(t("walletNotReady"));
           return null;
         case "Insufficient":
         case "Failed":
-          setStatus(`${t("mintMoveEstimateFailed")}: ${outcome.detail}`);
+          setStatus(t(outcome.error.key));
           return null;
       }
     },
@@ -89,13 +89,13 @@ export const useMoveMintFunds = ({
           setStatus(t("mintMovePending"));
           return true;
         case "Unavailable":
-          setStatus(t("mintMoveUnavailable"));
+          setStatus(t("mintMoveNotAllowed"));
           return false;
         case "Busy":
           setStatus(t("walletBusy"));
           return false;
         case "Failed":
-          setStatus(`${t("mintMoveFailed")}: ${outcome.detail}`);
+          setStatus(t(outcome.error.key));
           return false;
       }
     },
@@ -106,7 +106,7 @@ export const useMoveMintFunds = ({
   const moveMintFunds = React.useCallback(
     async (move: MintMove): Promise<boolean> => {
       if (commands === null) {
-        setStatus(t("mintMoveUnavailable"));
+        setStatus(t("walletNotReady"));
         return false;
       }
       const outcome = await commands.moveMintFunds(move, {
@@ -121,7 +121,7 @@ export const useMoveMintFunds = ({
   const moveConfirmedMintFunds = React.useCallback(
     async (move: ConfirmedMintMove): Promise<ConfirmedMoveResult> => {
       if (commands === null) {
-        setStatus(t("mintMoveUnavailable"));
+        setStatus(t("walletNotReady"));
         return { _tag: "NotMoved" };
       }
       const outcome = await commands.moveConfirmedMintFunds(move, {
@@ -139,7 +139,7 @@ export const useMoveMintFunds = ({
   /** "Move to default mint": sweeps the largest other mint, once the user confirmed. */
   const meltToDefaultMint = React.useCallback(async (): Promise<void> => {
     if (commands === null) {
-      setStatus(t("cashuMeltToMainMintUnavailable"));
+      setStatus(t("walletNotReady"));
       return;
     }
     const outcome = await commands.meltToDefaultMint({
@@ -174,7 +174,7 @@ export const useMoveMintFunds = ({
         setStatus(t("walletBusy"));
         return;
       case "Failed":
-        setStatus(`${t("cashuMeltToMainMintFailed")}: ${outcome.detail}`);
+        setStatus(t(outcome.error.key));
         return;
     }
   }, [commands, formatDisplayedAmountParts, setStatus, t]);

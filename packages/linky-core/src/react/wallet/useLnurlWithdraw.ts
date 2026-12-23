@@ -57,9 +57,7 @@ export const useLnurlWithdraw = ({
         mint: mintUrl,
       });
       if (Result.isFailure(started)) {
-        setStatus(
-          `${t("errorPrefix")}: ${getUnknownErrorMessage(started.failure, "unknown")}`,
-        );
+        setStatus(t(started.failure.key));
         return;
       }
       await redeemLnurlWithdraw(
