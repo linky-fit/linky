@@ -9,19 +9,24 @@ export const groupRenameText = (name: string, author: string, t: Translate) =>
     .replace("{author}", () => author)
     .replace("{name}", () => name);
 
-export const groupMessageBody = (message: GroupText, t: Translate) =>
+export const groupMessageBody = (
+  message: GroupText,
+  t: Translate,
+  previewText = (text: string) => textMessagePreview(text, t),
+) =>
   message.deleted
     ? t("chatMessageDeleted")
     : message.image
       ? privateImagePreviewText(t, message.image)
-      : textMessagePreview(message.text, t);
+      : previewText(message.text);
 
 /** A group message as the last line of its row in the contacts list. */
 export const groupMessagePreview = (
   message: GroupText,
   author: string,
   t: Translate,
+  previewText?: (text: string) => string,
 ) =>
   message.renamedTo !== null
     ? groupRenameText(message.renamedTo, author, t)
-    : `${author}: ${groupMessageBody(message, t)}`;
+    : `${author}: ${groupMessageBody(message, t, previewText)}`;
