@@ -378,6 +378,7 @@ function RequestContact({
     setChatSendIsBusy,
     setStatus,
     t,
+    takeBackMessage: chatWrites.takeBackMessage,
     triggerChatScrollToBottom: NOTHING,
     updateLocalNostrMessage: chatWrites.updateLocalNostrMessage,
     privateImages: null,

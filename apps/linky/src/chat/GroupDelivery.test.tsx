@@ -40,6 +40,7 @@ import {
 import { linkyStoreAtom } from "@linky-fit/linky-core/state/session/store";
 import { testPlatformPorts } from "@linky-fit/linky-core/testing/appRegistry";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
+import { LocalizedError } from "@linky-fit/linky-core/utils/localizedError";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { Exit } from "effect";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
@@ -65,6 +66,20 @@ vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@linky-fit/linkstr-react")>()),
   useLinkstrCommands: () => ({ sendGroupMessage }),
 }));
+
+vi.mock(
+  "@linky-fit/linky-core/lib/groupConversations",
+  async (importOriginal) => {
+    const original =
+      await importOriginal<
+        typeof import("@linky-fit/linky-core/lib/groupConversations")
+      >();
+    return {
+      ...original,
+      storeGroupMessage: vi.fn(original.storeGroupMessage),
+    };
+  },
+);
 
 const upload = vi.fn<() => Promise<PrivateImage>>();
 vi.mock("../files/privateFileUpload", () => ({
@@ -443,8 +458,19 @@ it("keeps a failed message when ArrowUp would edit the last one", async () => {
   expect(element("group-error")?.textContent).toContain("First");
 });
 
-it("keeps a failed file staged and retries only missing copies without another upload", async () => {
-  const group = await open();
+const image = new PrivateImage({
+  url: "https://blossom.test/ride",
+  fileType: "image/jpeg",
+  encryptionAlgorithm: "aes-gcm",
+  key: "01".repeat(32),
+  nonce: "02".repeat(12),
+  encryptedSha256: "03".repeat(32),
+  originalSha256: "04".repeat(32),
+  encryptedSize: 1234,
+  storageEncoding: "raw",
+});
+
+const typeDraftAndPastePhoto = async () => {
   vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
   vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
   const input = await typeDraft("Our route");
@@ -455,17 +481,55 @@ it("keeps a failed file staged and retries only missing copies without another u
   await act(async () => {
     input.dispatchEvent(paste);
   });
-  const image = new PrivateImage({
-    url: "https://blossom.test/ride",
-    fileType: "image/jpeg",
-    encryptionAlgorithm: "aes-gcm",
-    key: "01".repeat(32),
-    nonce: "02".repeat(12),
-    encryptedSha256: "03".repeat(32),
-    originalSha256: "04".repeat(32),
-    encryptedSize: 1234,
-    storageEncoding: "raw",
+  return input;
+};
+
+it("keeps saying a sent file was not saved while the text after it is", async () => {
+  const group = await open();
+  await typeDraftAndPastePhoto();
+  upload.mockResolvedValue(image);
+  sendGroupMessage.mockResolvedValueOnce(receipt([]));
+  const finishText = holdDelivery();
+  vi.mocked(storeGroupMessage).mockResolvedValueOnce({
+    ok: false,
+    error: "disk full",
   });
+  await press(element("group-send"));
+  await typeDraft("Next");
+  await finishText([]);
+  // The composer animates its old header out; a remounted one shows only what holds now.
+  await leaveAndReturn(group);
+
+  expect(sendGroupMessage).toHaveBeenCalledTimes(2);
+  expect(element("group-error")?.textContent).toContain("Sent, but");
+
+  sendGroupMessage.mockResolvedValueOnce(receipt([]));
+  await press(element("group-send"));
+  await leaveAndReturn(group);
+  expect(element("group-error")).toBeNull();
+});
+
+it("says why a file could not be sent, and keeps it with the draft", async () => {
+  await open();
+  const input = await typeDraftAndPastePhoto();
+  upload.mockRejectedValueOnce(
+    new LocalizedError("chatAttachmentUnreadable", "image-load-failed"),
+  );
+  await press(element("group-send"));
+
+  expect(element("group-error")?.textContent).toBe(
+    "File not sent because Linky can't open it. Choose it again or try a different one.",
+  );
+  expect(sendGroupMessage).not.toHaveBeenCalled();
+  expect(input.value).toBe("Our route");
+  expect(
+    document.body.querySelector('[aria-label^="Remove attachment"]'),
+  ).not.toBeNull();
+});
+
+it("keeps a failed file staged and retries only missing copies without another upload", async () => {
+  const group = await open();
+  const input = await typeDraftAndPastePhoto();
   upload.mockResolvedValue(image);
   sendGroupMessage
     .mockResolvedValueOnce(receipt([carla]))

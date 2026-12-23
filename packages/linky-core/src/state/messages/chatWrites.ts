@@ -1,4 +1,4 @@
-import { isRumorId } from "@linky-fit/linkstr";
+import { isRumorId, type RumorId } from "@linky-fit/linkstr";
 import {
   ContactId,
   createId,
@@ -65,6 +65,8 @@ export interface ChatWrites {
    */
   readonly writtenOf: (messageId: string) => Promise<WriteOutcome>;
   readonly updateLocalNostrMessage: UpdateLocalNostrMessage;
+  /** Takes back a message that never got on its way, so sending it again starts afresh. */
+  readonly takeBackMessage: (rumorId: RumorId) => Promise<WriteOutcome>;
   /** Stores a message as it is, without checking for a stored copy; null when it is not storable. */
   readonly storeMessage: (
     message: NewLocalNostrMessage,
@@ -354,6 +356,21 @@ export const makeChatWrites = ({
     );
   };
 
+  const takeBackMessage: ChatWrites["takeBackMessage"] = (rumorId) => {
+    const messageId = nostrMessageIdFor(rumorId);
+    latest = latest.filter((current) => current.id !== messageId);
+    return queueWrite(
+      "message taken back",
+      Effect.gen(function* () {
+        const unknownSenderRow = yield* unknownSenders.byId(messageId);
+        if (unknownSenderRow !== null)
+          return yield* unknownSenders.remove(messageId);
+        if ((yield* conversations.messages.byId(messageId)) !== null)
+          yield* conversations.messages.remove(messageId);
+      }),
+    );
+  };
+
   return {
     appendLocalNostrMessage,
     latestMessages: () => latest,
@@ -368,6 +385,7 @@ export const makeChatWrites = ({
     syncLatestMessages: (messages) => {
       latest = messages;
     },
+    takeBackMessage,
     updateLocalNostrMessage,
     writtenOf,
   };
