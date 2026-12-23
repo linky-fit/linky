@@ -271,13 +271,18 @@ export interface ScopeRows<Row> {
   readonly complete: boolean;
 }
 
+interface CurrentScopeRows<Row> extends ScopeRows<Row> {
+  /** Whether a read right now would answer the same; a change reaches `rows` only a read and a render later. */
+  readonly isCurrent: () => Promise<boolean>;
+}
+
 const UNREAD: ScopeRows<never> = { rows: undefined, complete: false };
 
 /** A repository's rows for a write that needs all of them; `scope` is the one the repository stores in. */
 export const useScopeRows = <Row>(
   scope: LinkyScope,
   repository: LiveSource<ReadonlyArray<Row>>,
-): ScopeRows<Row> => {
+): CurrentScopeRows<Row> => {
   const store = useLinkyStore();
   const source = React.useMemo(
     () => ({
@@ -302,7 +307,16 @@ export const useScopeRows = <Row>(
     }),
     [repository, scope, store],
   );
-  return useLiveValue<ScopeRows<Row>>(source, UNREAD);
+  const read = useLiveValue<ScopeRows<Row>>(source, UNREAD);
+  return React.useMemo(
+    () => ({
+      ...read,
+      isCurrent: async () =>
+        JSON.stringify(await Effect.runPromise(source.all)) ===
+        JSON.stringify(read),
+    }),
+    [read, source],
+  );
 };
 
 /** Whether this device restored the account and its data has not arrived yet; read once per render. */

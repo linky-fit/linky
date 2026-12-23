@@ -29,8 +29,10 @@ interface PublishWhenChangedInput {
   readonly active: boolean;
   /** The draft was built from complete scopes; a published key cannot be taken back, so nothing is published before. */
   readonly complete: boolean;
-  /** Whether the draft's recipients and own listings are still the stored ones; asked right before sending, since the draft follows a change only a read later. */
-  readonly confirmStored: () => Promise<boolean>;
+  /** Whether the draft's rows are still the stored ones; asked right before sending, since a draft follows a change only a read later. */
+  readonly isCurrent: () => Promise<boolean>;
+  /** A listing is for a group no known contact is in: the draft leaves it out, so while incomplete it counts as a change. */
+  readonly groupWithoutMembers: boolean;
   /** Hears once of a changed draft still held back after `SYNC_WAIT_NOTICE_MS` because the scopes are not complete, offline too. */
   readonly onHeld: () => void;
   readonly draft: ListingsDraft;
@@ -55,7 +57,8 @@ export const usePublishWhenChanged = ({
   read,
   active,
   complete,
-  confirmStored,
+  isCurrent,
+  groupWithoutMembers,
   onHeld,
   draft,
   relays,
@@ -82,6 +85,10 @@ export const usePublishWhenChanged = ({
       refreshPeriod: Math.floor(nowSeconds() / REFRESH_SECONDS),
     });
     const published = kv.getItem(storageKey);
+    if (!complete && groupWithoutMembers) {
+      setHeld(true);
+      return;
+    }
     setHeld(false);
     if (published === fingerprint) return;
     // Nothing to share and nothing shared before: stay silent on the relays.
@@ -102,7 +109,7 @@ export const usePublishWhenChanged = ({
     const attempt = async () => {
       timeout = null;
       inFlight.current = true;
-      if (!(await confirmStored()) || cancelled) {
+      if (!(await isCurrent()) || cancelled) {
         inFlight.current = false;
         setSettled((count) => count + 1);
         return;
@@ -150,8 +157,9 @@ export const usePublishWhenChanged = ({
   }, [
     active,
     complete,
-    confirmStored,
+    isCurrent,
     draft,
+    groupWithoutMembers,
     kv,
     publish,
     read,

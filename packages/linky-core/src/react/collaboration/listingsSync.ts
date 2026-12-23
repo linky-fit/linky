@@ -37,8 +37,6 @@ import { usePublishWhenChanged } from "./usePublishWhenChanged";
 import {
   SYNC_WAIT_NOTICE_MS,
   useAccountHydrated,
-  useContactsRepository,
-  useLinkyStore,
   useListingsRepository,
   useLoadedSetting,
   useScopeRows,
@@ -50,6 +48,7 @@ import { runWrite } from "../../lib/storeWrite";
 import { useProxyPaymentCurrenciesMigration } from "../profile/useProxyPaymentCurrenciesMigration";
 import {
   buildListingsDraft,
+  hasGroupWithoutMembers,
   listingsRecipients,
   type ListingsRecipient,
 } from "../../lib/listingAudience";
@@ -104,13 +103,18 @@ const usePeerListingsRepository = (): PeerListingsRepository =>
  */
 export const usePeerListingsStore = (
   ownPubkey: Pubkey,
-): { readonly read: boolean; readonly complete: boolean } => {
+): {
+  readonly read: boolean;
+  readonly complete: boolean;
+  readonly isCurrent: () => Promise<boolean>;
+} => {
   const kv = useAtomValue(platformAtom).kv;
   const repository = usePeerListingsRepository();
-  const { rows: loadedRows, complete } = useScopeRows(
-    "peerListings",
-    repository,
-  );
+  const {
+    rows: loadedRows,
+    complete,
+    isCurrent,
+  } = useScopeRows("peerListings", repository);
   const rows = loadedRows ?? NO_ROWS;
   const records = React.useMemo(
     () =>
@@ -173,7 +177,7 @@ export const usePeerListingsStore = (
       });
     });
   }, [complete, kv, ownPubkey, peerListings, records, repository]);
-  return { read: holdsStored, complete };
+  return { read: holdsStored, complete, isCurrent };
 };
 
 /** Follows the recipients' listings events into the atom, newest per author. */
@@ -262,8 +266,8 @@ const useDocumentProxyPaymentCurrencies = () => {
  * Publishes the user's listings document whenever its content or recipients
  * change, while `active`. It waits until the listings, settings and hides it
  * reads have answered and the contacts scope is complete, since a retired
- * shard can still bring a contact's removal from a group; `read` and
- * `complete` say the same of what the caller passes in. A change that waits
+ * shard can still bring a contact's removal from a group; `read`, `complete`
+ * and `isCurrent` say the same of what the caller passes in. A change that waits
  * long for a scope is told to the user.
  */
 export const useListingsPublisher = (
@@ -273,24 +277,23 @@ export const useListingsPublisher = (
     active,
     read,
     complete,
+    isCurrent,
     subscribeAppHidden,
   }: {
     readonly active: boolean;
     readonly read: boolean;
     readonly complete: boolean;
+    readonly isCurrent: () => Promise<boolean>;
     readonly subscribeAppHidden: (listener: () => void) => () => void;
   },
 ): void => {
-  const store = useLinkyStore();
-  const contactsRepository = useContactsRepository();
-  const listingsRepository = useListingsRepository();
-  const blockList = useAtomValue(blockListAtom);
   const { t } = useTranslation();
   const pushToast = usePushToast();
-  const { rows: loadedRecords, complete: recordsComplete } = useScopeRows(
-    "contacts",
-    listingsRepository,
-  );
+  const {
+    rows: loadedRecords,
+    complete: recordsComplete,
+    isCurrent: recordsCurrent,
+  } = useScopeRows("contacts", useListingsRepository());
   const loadedCash = useLoadedSetting("cashIntent");
   const proxyPaymentCurrencies = useDocumentProxyPaymentCurrencies();
   const peerDocuments = useAtomValue(peerListingsAtom);
@@ -299,7 +302,11 @@ export const useListingsPublisher = (
   const trustRead = useAtomValue(mintTrustLoadedAtom);
   const local = useAtomValue(localMintDiscoveryAtom);
   const loadedPassOn = useLoadedSetting("passOnListings");
-  const { rows: hiddenRows, complete: hiddenComplete } = useScopeRows(
+  const {
+    rows: hiddenRows,
+    complete: hiddenComplete,
+    isCurrent: hiddenCurrent,
+  } = useScopeRows(
     "contacts",
     useAtomSuspense(hiddenListingsRepositoryAtom).value,
   );
@@ -346,6 +353,10 @@ export const useListingsPublisher = (
       records,
     ],
   );
+  const groupWithoutMembers = React.useMemo(
+    () => hasGroupWithoutMembers(records, recipients),
+    [recipients, records],
+  );
   const inputsRead =
     read &&
     loadedRecords !== undefined &&
@@ -362,34 +373,14 @@ export const useListingsPublisher = (
     read: inputsRead,
     active,
     complete: complete && recordsComplete && hiddenComplete,
-    confirmStored: React.useCallback(
-      () =>
-        Effect.runPromise(
-          Effect.gen(function* () {
-            if (!(yield* store.complete("contacts"))) return false;
-            const stored = [
-              listingsRecipients(
-                yield* contactsRepository.all,
-                blockList,
-                ownPubkey,
-              ),
-              yield* listingsRepository.all,
-            ];
-            return (
-              JSON.stringify(stored) === JSON.stringify([recipients, records])
-            );
-          }),
-        ),
-      [
-        blockList,
-        contactsRepository,
-        listingsRepository,
-        ownPubkey,
-        recipients,
-        records,
-        store,
-      ],
+    isCurrent: React.useCallback(
+      async () =>
+        (
+          await Promise.all([isCurrent(), recordsCurrent(), hiddenCurrent()])
+        ).every(Boolean),
+      [hiddenCurrent, isCurrent, recordsCurrent],
     ),
+    groupWithoutMembers,
     onHeld: React.useCallback(() => {
       pushToast(t("listingsWaitForContacts"));
       reportAppLog({

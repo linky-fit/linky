@@ -13,6 +13,7 @@ import {
   hiddenListingIdFor,
   makeHiddenListingsRepository,
   makeListingsRepository,
+  type Mutation,
 } from "@linky-fit/linksync";
 import { LOCAL_HIDDEN_LISTINGS_KEY } from "@linky-fit/linky-core/lib/hiddenListingsMigration";
 import { SYNC_WAIT_NOTICE_MS } from "@linky-fit/linky-core/react/useLinksync";
@@ -90,6 +91,37 @@ const renderSync = async (
   return { kv, registry, toastIds };
 };
 
+const familyListing = () => ({
+  id: createId<"Listing">(),
+  createdAtSec: 1,
+  side: "offer" as const,
+  title: "Spare room",
+  amount: "0",
+  currency: "SAT",
+  unit: "night",
+  audience: JSON.stringify({ kind: "group", group: "family" }),
+});
+
+const bobsBread = (updatedAt: number) => ({
+  [bob]: {
+    document: ListingsDocument.make({
+      cash: null,
+      listings: [
+        {
+          id: `bread-${updatedAt}`,
+          side: "offer",
+          title: "Bread",
+          amount: ListingAmount.make("1"),
+          currency: ListingCurrency.make("SAT"),
+          unit: "piece",
+          reach: "network",
+        },
+      ],
+    }),
+    updatedAt,
+  },
+});
+
 /** Alice and Bob in the group, their rows in the retired shard, and a new listing for the group in the newest one. */
 const deviceWithGroupListing = () => {
   const device = makeReturningLinkyStore();
@@ -106,16 +138,7 @@ const deviceWithGroupListing = () => {
       contact(createId<"Contact">(), encodeNpub(bob)),
     ]),
   );
-  const listing = {
-    id: createId<"Listing">(),
-    createdAtSec: 1,
-    side: "offer",
-    title: "Spare room",
-    amount: "0",
-    currency: "SAT",
-    unit: "night",
-    audience: JSON.stringify({ kind: "group", group: "family" }),
-  } as const;
+  const listing = familyListing();
   Effect.runSync(makeListingsRepository(device.store).insert(listing));
   /** What another device wrote into the retired shard: Alice left the group. */
   const removeAlice = () =>
@@ -167,27 +190,7 @@ it("tells the user of one long wait although contacts' listings keep changing an
   const { registry, toastIds } = await renderSync(device);
   await act(async () => device.hydrate());
   for (let updatedAt = 1; updatedAt <= 6; updatedAt += 1) {
-    await act(async () =>
-      registry.set(peerListingsAtom, {
-        [bob]: {
-          document: ListingsDocument.make({
-            cash: null,
-            listings: [
-              {
-                id: `bread-${updatedAt}`,
-                side: "offer",
-                title: "Bread",
-                amount: ListingAmount.make("1"),
-                currency: ListingCurrency.make("SAT"),
-                unit: "piece",
-                reach: "network",
-              },
-            ],
-          }),
-          updatedAt,
-        },
-      }),
-    );
+    await act(async () => registry.set(peerListingsAtom, bobsBread(updatedAt)));
     await act(async () =>
       device.db.finishSync(device.store.shardOwner("messages", updatedAt).id),
     );
@@ -215,67 +218,81 @@ it("sends no queued listing when a rotation arrives just before the app goes to 
   expect(publishListings).toHaveBeenCalledOnce();
 });
 
-it.each([
-  {
-    change: "a contact's removal from the group",
-    write: ({ aliceId }: ReturnType<typeof deviceWithGroupListing>) => ({
-      table: "contact",
-      row: { id: aliceId, npub: encodeNpub(alice) },
-    }),
-    recipients: [[bob]],
-  },
-  {
-    change: "a listing's narrower audience",
-    write: ({ listing }: ReturnType<typeof deviceWithGroupListing>) => ({
-      table: "listing",
-      row: {
-        ...listing,
-        audience: JSON.stringify({ kind: "group", group: "work" }),
-      },
-    }),
-    recipients: null,
-  },
-])(
-  "sends no queued listing when an already synced shard just made visible $change",
-  async ({ write, recipients }) => {
-    const device = deviceWithGroupListing();
-    // Evolu reports changed rows later than the pointer that brought them.
-    const { subscribeTable } = device.store;
-    const store: typeof device.store = {
-      ...device.store,
-      subscribeTable: (scope, table, listener) =>
-        subscribeTable(scope, table, () => void setTimeout(listener, 1_000)),
-    };
-    await renderSync({ ...device, store });
-    await act(async () => {
-      device.hydrate();
-      device.syncRetired();
-    });
-    await advance(1_100);
-    await act(async () => {
-      const above = device.store.shardOwner("contacts", 4);
-      device.db.finishSync(above.id);
-      Effect.runSync(
-        device.db.mutate([
-          {
-            kind: "upsert",
-            owner: above,
-            ...write(device),
-          },
-        ]),
-      );
-      Effect.runSync(device.store.rotate("contacts"));
-      hideApp();
-    });
-    expect(publishListings).not.toHaveBeenCalled();
-    await advance(1_100);
-    await advance(2_000);
-    expect(
-      publishListings.mock.calls[0]?.[0].audiences.map((a) => a.recipients) ??
-        null,
-    ).toEqual(recipients);
-  },
-);
+/**
+ * A listing queued on a complete device, when an already synced shard with
+ * `row` becomes visible just before the app goes to the background; Evolu
+ * reports the changed rows later than the pointer that brought them.
+ */
+const backgroundWithNewShard = async (
+  device: ReturnType<typeof deviceWithGroupListing>,
+  table: string,
+  row: Mutation["row"],
+) => {
+  const { subscribeTable } = device.store;
+  const store: typeof device.store = {
+    ...device.store,
+    subscribeTable: (scope, name, listener) =>
+      subscribeTable(scope, name, () => void setTimeout(listener, 1_000)),
+  };
+  const { registry } = await renderSync({ ...device, store });
+  await act(async () => {
+    registry.set(peerListingsAtom, bobsBread(1));
+    device.hydrate();
+    device.syncRetired();
+  });
+  await advance(1_100);
+  await act(async () => {
+    const above = device.store.shardOwner("contacts", 4);
+    device.db.finishSync(above.id);
+    Effect.runSync(
+      device.db.mutate([{ kind: "upsert", table, owner: above, row }]),
+    );
+    Effect.runSync(device.store.rotate("contacts"));
+    hideApp();
+  });
+  expect(publishListings).not.toHaveBeenCalled();
+  await advance(1_100);
+  await advance(2_000);
+  expect(publishListings).toHaveBeenCalledOnce();
+  return publishListings.mock.calls[0]?.[0];
+};
+
+it("sends no queued listing to a contact whose removal just became visible", async () => {
+  const device = deviceWithGroupListing();
+  const draft = await backgroundWithNewShard(device, "contact", {
+    id: device.aliceId,
+    npub: encodeNpub(alice),
+  });
+  expect(draft?.audiences.map((a) => a.recipients)).toEqual([[bob]]);
+});
+
+it("sends no queued listing whose narrower audience just became visible", async () => {
+  const device = deviceWithGroupListing();
+  const draft = await backgroundWithNewShard(device, "listing", {
+    ...device.listing,
+    audience: JSON.stringify({ kind: "group", group: "work" }),
+  });
+  expect(draft?.audiences).toEqual([]);
+});
+
+it("passes on no contact's listing whose hide just became visible", async () => {
+  const device = deviceWithGroupListing();
+  const draft = await backgroundWithNewShard(device, "hiddenListing", {
+    id: hiddenListingIdFor(bob, "bread-1"),
+    authorPubkey: bob,
+    listingId: "bread-1",
+  });
+  expect(draft?.document.passedOn).toBeUndefined();
+});
+
+it("tells the user of a held listing for a group whose members have not arrived", async () => {
+  const device = makeReturningLinkyStore();
+  Effect.runSync(makeListingsRepository(device.store).insert(familyListing()));
+  const { registry } = await renderSync(device);
+  await act(async () => device.hydrate());
+  await advance(SYNC_WAIT_NOTICE_MS + 1_000);
+  expect(registry.get(toastsAtom)).toHaveLength(1);
+});
 
 it("tells the user so while the device is offline too", async () => {
   const device = deviceWithGroupListing();
