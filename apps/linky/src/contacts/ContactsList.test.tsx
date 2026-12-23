@@ -43,15 +43,17 @@ interface ListView {
   contactsLoaded: boolean;
 }
 
-const view = vi.hoisted((): ListView => ({
-  sections: { conversations: [], others: [], pinned: [] },
-  groups: [],
-  pinnedKeys: new Set(),
-  offers: new Set(),
-  unread: new Map(),
-  lastAt: new Map(),
-  contactsLoaded: true,
-}));
+const view = vi.hoisted(
+  (): ListView => ({
+    sections: { conversations: [], others: [], pinned: [] },
+    groups: [],
+    pinnedKeys: new Set(),
+    offers: new Set(),
+    unread: new Map(),
+    lastAt: new Map(),
+    contactsLoaded: true,
+  }),
+);
 
 vi.mock("@linky-fit/linky-core/react/messages/useBankPaymentOffers", () => ({
   useActiveBankPaymentOfferContacts: () => () => ({
