@@ -1,8 +1,9 @@
-import type { ComponentType } from "react";
+import { createContext, type ComponentType } from "react";
 
 /** A screen that failed to download, kept for as long as the page lives. */
 export interface MissedScreen {
-  readonly pattern: string;
+  /** Its file under `app/`. */
+  readonly file: string;
   /** Downloads it again; rejects like the first time while it cannot. */
   readonly load: () => Promise<ComponentType<object>>;
   /** The screen, once a load succeeded. */
@@ -24,3 +25,13 @@ export const isGone = (url: string): Promise<boolean> =>
     ({ status }) => status === 404,
     () => false,
   );
+
+/** Shows a screen that failed to download. */
+export type RetriedScreenComponent = ComponentType<{
+  readonly screen: MissedScreen;
+  readonly props: object;
+}>;
+
+/** The root layout provides it, so the entry script stays small: UI imported there would push it over the 6.5 MB a private window's HTTP cache keeps, and the service worker would download it again. */
+export const RetriedScreenContext =
+  createContext<RetriedScreenComponent | null>(null);

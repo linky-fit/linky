@@ -13,7 +13,12 @@ import {
 import { useRetryOnReconnect } from "../files/useRetryOnReconnect";
 import { applyPwaUpdate } from "../platform/pwaUpdate.web";
 import { AppScreen } from "./AppScreen";
-import { destinationKinds, routeFromParams, routes } from "./routes";
+import {
+  destinationKinds,
+  patternOfRouteFile,
+  routeFromParams,
+  routes,
+} from "./routes";
 import { failedScriptUrl, isGone, type MissedScreen } from "./screenDownload";
 
 type LoaderState =
@@ -49,12 +54,13 @@ function ScreenLoader({
   const { t } = useTranslation();
   const [state, setState] = useState<LoaderState>({ _tag: "Loading" });
   const [attempt, setAttempt] = useState(1);
+  const pattern = patternOfRouteFile(screen.file);
   useEffect(() => {
     let cancelled = false;
     const update = (next: LoaderState) => {
       if (!cancelled) setState(next);
     };
-    const payload = { screen: screen.pattern, attempt };
+    const payload = { screen: pattern, attempt };
     const onFailure = async (error: unknown) => {
       const url = failedScriptUrl(error);
       if (url === null) {
@@ -63,14 +69,14 @@ function ScreenLoader({
       }
       reportAppLog({
         tag: "navigation.screenLoadFailed",
-        summary: `${screen.pattern} could not be downloaded`,
+        summary: `${pattern} could not be downloaded`,
         payload,
       });
       update({ _tag: "Failed" });
       if (!(await isGone(url))) return;
       reportAppLog({
         tag: "navigation.screenOutdated",
-        summary: `${screen.pattern} is no longer on the server`,
+        summary: `${pattern} is no longer on the server`,
         payload,
       });
       update({ _tag: "Outdated" });
@@ -78,7 +84,7 @@ function ScreenLoader({
     void screen.load().then((Loaded) => {
       reportAppLog({
         tag: "navigation.screenLoadRecovered",
-        summary: `${screen.pattern} loaded after its download had failed`,
+        summary: `${pattern} loaded after its download had failed`,
         payload,
       });
       setLoaded(() => Loaded);
@@ -86,7 +92,7 @@ function ScreenLoader({
     return () => {
       cancelled = true;
     };
-  }, [attempt, screen, setLoaded]);
+  }, [attempt, pattern, screen, setLoaded]);
   const retry = () => {
     setState({ _tag: "Loading" });
     setAttempt(attempt + 1);
@@ -94,7 +100,7 @@ function ScreenLoader({
 
   if (state._tag === "Broken") throw state.error;
   return (
-    <ScreenFrame pattern={screen.pattern}>
+    <ScreenFrame pattern={pattern}>
       {state._tag === "Loading" ? (
         <LoadingState label={t("loading")} />
       ) : (

@@ -1,7 +1,9 @@
-import { createElement, type ComponentType } from "react";
-import { RetriedScreen } from "./RetriedScreen";
-import { patternOfRouteFile } from "./routes";
-import { failedScriptUrl, type MissedScreen } from "./screenDownload";
+import { createElement, use, type ComponentType } from "react";
+import {
+  failedScriptUrl,
+  RetriedScreenContext,
+  type MissedScreen,
+} from "./screenDownload";
 
 interface RouteModule {
   readonly default: ComponentType<object>;
@@ -14,7 +16,7 @@ interface RouteFiles {
   keys(): string[];
 }
 
-/** It holds the providers the notice needs, and nothing of the app shows before it. */
+/** It provides the retry and what the retry needs, and nothing of the app shows before it. */
 const ROOT_LAYOUT = "./_layout.tsx";
 
 /**
@@ -33,13 +35,17 @@ export const withScreenRetry = <F extends RouteFiles>(files: F) =>
       if (failedScriptUrl(error) === null) throw error;
       let loaded: ComponentType<object> | null = null;
       const screen: MissedScreen = {
-        pattern: patternOfRouteFile(file),
+        file,
         load: async () => (loaded = (await load()).default),
         loaded: () => loaded,
       };
       return {
-        default: (props: object) =>
-          createElement(RetriedScreen, { screen, props }),
+        default: function MissedRoute(props: object) {
+          const RetriedScreen = use(RetriedScreenContext);
+          return (
+            RetriedScreen && createElement(RetriedScreen, { screen, props })
+          );
+        },
       };
     });
   }, files);

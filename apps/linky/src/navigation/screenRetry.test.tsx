@@ -6,6 +6,7 @@ import { makeOnlineRegistry } from "../../test/networkReady";
 import { render, settle, unmountAll } from "../../test/render";
 import { applyPwaUpdate } from "../platform/pwaUpdate.web";
 import { RetriedScreen } from "./RetriedScreen";
+import { ScreenRetryProvider } from "./ScreenRetryProvider";
 import { withScreenRetry } from "./screenRetry";
 
 vi.mock("../platform/pwaUpdate.web", async (importOriginal) => ({
@@ -36,7 +37,14 @@ const routeFiles = (next: () => { default: typeof Units }) => {
 const lazyScreen = (
   files: ReturnType<typeof routeFiles>["files"],
   file = FILE,
-) => lazy(async () => withScreenRetry(files)(file));
+) => {
+  const Screen = lazy(async () => withScreenRetry(files)(file));
+  return () => (
+    <ScreenRetryProvider>
+      <Screen />
+    </ScreenRetryProvider>
+  );
+};
 
 describe("withScreenRetry", () => {
   let online = true;
@@ -115,7 +123,7 @@ describe("withScreenRetry", () => {
     loaded.mockReturnValueOnce(null);
     const container = await render(
       <RetriedScreen
-        screen={{ pattern: "/settings/units", load: async () => Units, loaded }}
+        screen={{ file: FILE, load: async () => Units, loaded }}
         props={{}}
       />,
     );
