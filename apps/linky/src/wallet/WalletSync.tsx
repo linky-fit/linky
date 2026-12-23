@@ -171,6 +171,7 @@ export function WalletSync({ active }: { readonly active: boolean }) {
   const commands = useLinkshuCommands();
   // Network work gets its command only while ready; a resumer handed it again runs again.
   const readyCommands = ready ? commands : null;
+  const recoveryCommands = network.ready ? commands : null;
   const inventory = useWalletInventory();
   const { runQueued, walletOpRunning } = useWalletOps();
   const routeKind = useCurrentRoute()?.kind ?? "";
@@ -227,16 +228,16 @@ export function WalletSync({ active }: { readonly active: boolean }) {
     walletTransfers: inventory.transfers,
   });
   useWalletResumes({
-    online: ready,
+    online: network.ready,
     operations: inventory.operations,
     pushToast,
     resumePendingCashuAutoswapClaims:
-      readyCommands?.resumePendingCashuAutoswapClaims ?? null,
-    resumePendingCashuMelts: readyCommands?.resumePendingCashuMelts ?? null,
+      recoveryCommands?.resumePendingCashuAutoswapClaims ?? null,
+    resumePendingCashuMelts: recoveryCommands?.resumePendingCashuMelts ?? null,
     subscribeReconnect: NO_RECONNECT,
     t,
     transactions,
-    visible: ready,
+    visible: network.ready,
   });
 
   const requestMintUrls = useRequestMintUrls();
@@ -248,7 +249,8 @@ export function WalletSync({ active }: { readonly active: boolean }) {
     logPaymentEvent,
     receivedSatByRequestId,
     requestMintUrls,
-    resumePendingCashuTopups: readyCommands?.resumePendingCashuTopups ?? null,
+    resumePendingCashuTopups:
+      recoveryCommands?.resumePendingCashuTopups ?? null,
     routeKind,
     showPaidOverlay,
     startCashuTopup: commands?.startCashuTopup ?? null,

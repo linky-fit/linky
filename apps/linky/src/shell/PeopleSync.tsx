@@ -1,3 +1,5 @@
+import { OutboxStore } from "@linky-fit/linkstr";
+import { Deferred, Effect, Layer } from "effect";
 import { useCallAdvertisement } from "../calls/preferences";
 import { useCalling } from "../calls/system";
 import { diagnosticsEnabled } from "@linky-fit/linky-core/diagnostics/diagnosticsLog";
@@ -13,7 +15,6 @@ import { useOwnLightningAddressClaimDriver } from "@linky-fit/linky-core/react/p
 import { useOwnProfileFromWatch } from "@linky-fit/linky-core/react/profile/useOwnProfileFromWatch";
 import { useLinkstrProfileSync } from "@linky-fit/linky-core/react/useLinkstrProfileSync";
 import {
-  useAccountHydrated,
   useContactsRepository,
   useInboxCursorsRepository,
 } from "@linky-fit/linky-core/react/useLinksync";
@@ -77,7 +78,7 @@ function ProfileSync({ enabled }: { readonly enabled: boolean }) {
  * engine and the listings documents. They run once the account is hydrated and its identity settled,
  * while the device is online and the app in the foreground or in a native call.
  */
-export function PeopleSync() {
+export function PeopleSync({ active }: { readonly active: boolean }) {
   const { kv, config } = useAtomValue(platformAtom);
   const nsec = useAtomValue(currentNsecAtom);
   const pubkey = useAtomValue(currentPubkeyAtom);
@@ -86,11 +87,10 @@ export function PeopleSync() {
   const inboxCursors = useInboxCursorsRepository();
   const setLinkstrConfig = useAtomSet(linkstrConfigAtom);
   const inspecting = useInspectorPrefs().emitting || diagnosticsEnabled();
-  const hydrated = useAccountHydrated();
   const identityToAdopt = useSyncedNostrIdentityToAdopt(nsec ?? "");
   const network = useNetworkReady(useCalling());
-  const enabled =
-    Boolean(nsec) && hydrated && identityToAdopt === null && network.ready;
+  const canDeliver = active && identityToAdopt === null;
+  const enabled = Boolean(nsec) && canDeliver && network.ready;
 
   const memoryOnly = useAtomValue(evoluAtom)?.memoryOnly === true;
   const handledWraps = useMemo(
@@ -98,21 +98,42 @@ export function PeopleSync() {
     [kv, memoryOnly],
   );
 
+  // Signing a login also starts the outbox. Let it queue writes, then release delivery without interrupting the login.
+  const outboxReady = useMemo(
+    () => (nsec ? Deferred.makeUnsafe<void>() : null),
+    [nsec],
+  );
   useEffect(() => {
-    setLinkstrConfig(
-      buildLinkstrConfig({
-        nsec,
-        fetchRelays: relayUrls,
-        preferences,
-        inboxCursors,
-        storage: linkstrStorage,
-        nostrRelays: config.nostrRelays,
-        onchainOperator: config.onchainOperator,
-        inspector: inspecting,
-        handledWraps,
-      }),
-    );
+    if (outboxReady && canDeliver)
+      Deferred.doneUnsafe(outboxReady, Effect.void);
+  }, [canDeliver, outboxReady]);
+  useEffect(() => () => setLinkstrConfig(null), [setLinkstrConfig]);
+  useEffect(() => {
+    const runtime = buildLinkstrConfig({
+      nsec,
+      fetchRelays: relayUrls,
+      preferences,
+      inboxCursors,
+      storage: linkstrStorage,
+      nostrRelays: config.nostrRelays,
+      onchainOperator: config.onchainOperator,
+      inspector: inspecting,
+      handledWraps,
+    });
+    if (!outboxReady || !runtime?.outboxStore) {
+      setLinkstrConfig(runtime);
+      return;
+    }
+    const outboxStore = Layer.effect(
+      OutboxStore,
+      Effect.map(OutboxStore, (store) => ({
+        ...store,
+        loadAll: Effect.andThen(Deferred.await(outboxReady), store.loadAll),
+      })),
+    ).pipe(Layer.provide(runtime.outboxStore));
+    setLinkstrConfig({ ...runtime, outboxStore });
   }, [
+    outboxReady,
     config.nostrRelays,
     config.onchainOperator,
     handledWraps,
@@ -131,6 +152,7 @@ export function PeopleSync() {
   });
 
   useOwnLightningAddressClaimDriver(enabled);
+  if (!active) return null;
   return (
     // The stores open after the people watchers; waiting for one must not hold back the rest.
     <>

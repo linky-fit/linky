@@ -114,7 +114,7 @@ export default function AppShell() {
   );
 }
 
-// Keep manual wallet and scan commands available offline. Automatic work waits for a fresh marker read.
+// Manual commands and in-flight payments can run without Evolu. New sync work waits for the marker.
 function AccountSync() {
   const hydrated = useAccountHydrated();
   const settings = useSettingsRepository();
@@ -134,10 +134,10 @@ function AccountSync() {
   return (
     <>
       <WalletSync active={active} />
+      <PeopleSync active={active} />
       {active && (
         <>
           <SyncedIdentityAdoption />
-          <PeopleSync />
           <PushSync />
           <MigrationsSync />
           <RecurringPaymentsSync />
