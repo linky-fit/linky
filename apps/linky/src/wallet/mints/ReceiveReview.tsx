@@ -4,8 +4,6 @@ import { useDisplayContacts } from "@linky-fit/linky-core/react/contacts/useDisp
 import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { MintPicker } from "./MintNewScreen";
 import { useMintPicker } from "./useMintPicker";
-import { useMintDiscovery } from "@linky-fit/linky-core/react/wallet/useMintDiscovery";
-import { MintSignals } from "./MintRatings";
 import { MintInfoDisclosure } from "./MintInformation";
 import {
   useMintSwapRules,
@@ -36,28 +34,7 @@ import { useState } from "react";
 
 import { useTrustReceivedMint } from "./useTrustReceivedMint";
 import { useSingleFlight } from "../useSingleFlight";
-import { MintRow } from "./MintParts";
-
-function TrustedChoices({
-  mints,
-  select,
-}: {
-  readonly mints: readonly string[];
-  readonly select: (mint: string) => void;
-}) {
-  const { ranked } = useMintDiscovery();
-  return mints.map((mint) => (
-    <MintRow
-      key={mint}
-      mint={mint}
-      selected={false}
-      description={
-        <MintSignals row={ranked.find((row) => row.mint === mint)} />
-      }
-      onPress={() => select(mint)}
-    />
-  ));
-}
+import { TrustedChoices } from "./TrustedChoices";
 
 export function ReceiveReview({
   item,

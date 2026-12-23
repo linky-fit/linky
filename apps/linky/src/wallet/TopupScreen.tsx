@@ -89,17 +89,15 @@ export function TopupScreen() {
           {t("topupShowRequest")}
         </Button>
         <Row flexWrap="wrap" justifyContent="center" gap="$xs">
-          {defaultMint ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              icon="CircleEllipsis"
-              testID="topup-no-amount"
-              onPress={() => push({ kind: "topupNoAmount" })}
-            >
-              {t("topupNoAmount")}
-            </Button>
-          ) : null}
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="CircleEllipsis"
+            testID="topup-no-amount"
+            onPress={() => push({ kind: "topupNoAmount" })}
+          >
+            {t("topupNoAmount")}
+          </Button>
           <Button
             variant="ghost"
             size="sm"
