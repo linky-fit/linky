@@ -1070,6 +1070,10 @@ export const sk = {
   continue: "Pokračovať",
   done: "Hotovo",
 
+  screenLoadFailedTitle: "Obrazovka sa nenačítala",
+  screenLoadFailedBody: "Skontrolujte pripojenie a skúste to znova.",
+  screenOutdatedBody:
+    "Linky sa medzitým aktualizovala. Obrazovku otvoríte po obnovení aplikácie.",
   pageNotFoundTitle: "Táto stránka neexistuje",
   pageNotFoundBody: "Odkaz môže byť preklepnutý alebo zo staršej verzie Linky.",
   pageNotFoundOpenApp: "Otvoriť Linky",

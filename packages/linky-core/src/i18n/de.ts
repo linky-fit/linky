@@ -1083,6 +1083,10 @@ export const de = {
   close: "Schließen",
   continue: "Weiter",
   done: "Fertig",
+  screenLoadFailedTitle: "Diese Ansicht wurde nicht geladen",
+  screenLoadFailedBody: "Prüfe deine Verbindung und versuche es erneut.",
+  screenOutdatedBody:
+    "Linky wurde inzwischen aktualisiert. Lade die App neu, um diese Ansicht zu öffnen.",
   pageNotFoundTitle: "Diese Seite gibt es nicht",
   pageNotFoundBody:
     "Der Link ist vielleicht vertippt oder stammt aus einer älteren Version von Linky.",
