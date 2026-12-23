@@ -214,6 +214,8 @@ export const pt = {
   dedupeContactsNone: "Nenhum duplicado encontrado.",
   dedupeContactsResult:
     "{groups} grupos mesclados, {removed} contatos removidos, {moved} mensagens movidas.",
+  dedupeContactsGroupsTooLong:
+    "Alguns duplicados não foram mesclados porque seus grupos são longos demais para salvar juntos. Remova alguns grupos deles e tente de novo.",
   dedupeContactsFailed: "A remoção de duplicados falhou.",
   exportDone: "Exportação concluída.",
   exportFailed: "A exportação falhou.",
@@ -427,7 +429,6 @@ export const pt = {
     "Convertendo {amount} {unit} para o mint principal em segundo plano.",
   cashuMeltToMainMintDone:
     "{amount} {unit} convertidos para o mint principal {mint}.",
-  cashuMeltToMainMintFailed: "A conversão para o mint principal falhou",
   cashuPaymentMeltTitle: "Mover fundos para este pagamento?",
   cashuPaymentMeltBody:
     "Nenhum mint sozinho cobre este pagamento. Mover todos os tokens de {fromMint} para o mint principal {toMint}? Você pode confirmar o pagamento original de novo depois da conversão.",
@@ -696,8 +697,8 @@ export const pt = {
     "Move o saldo inteiro; as taxas saem dele e a reserva Lightning não usada volta como troco.",
   mintMoveExceedsBalance: "O valor mais as taxas excede o saldo deste mint.",
   mintMoveNoTarget: "Não há outro mint para onde mover os fundos.",
-  mintMoveUnavailable: "A carteira ainda não está pronta.",
-  mintMoveEstimateFailed: "A estimativa de taxas falhou",
+  mintMoveEstimateFailed:
+    "O Linky não conseguiu calcular as taxas. Tente de novo em instantes.",
   mintMoveProcessing: "Movendo fundos…",
   mintMoveDone: "{amount} movidos para {mint}, taxa Lightning {fee}.",
   mintMovePending:
@@ -706,7 +707,8 @@ export const pt = {
     "Os saldos ou as taxas mudaram desde a sua confirmação. Nada foi movido; confira a movimentação e confirme de novo.",
   mintMoveNoLongerNeeded:
     "Um único mint já cobre este pagamento; confirme o pagamento de novo.",
-  mintMoveFailed: "A movimentação de fundos falhou",
+  mintMoveFailed:
+    "A transferência para o outro mint não terminou. Confira os saldos dos seus mints antes de tentar de novo.",
   allowTestMints: "Permitir mints de teste",
   mintTestMintNotAllowed:
     "Mints de teste estão desativados nas configurações avançadas.",
@@ -775,6 +777,7 @@ export const pt = {
   reportListing: "Denunciar anúncio",
   withdrawReport: "Retirar denúncia",
   reportSaved: "Denúncia guardada",
+  reportUpdateFailed: "Não foi possível atualizar a denúncia. Tente de novo.",
   reportWithdrawn: "Denúncia retirada",
   chatReportedBy: "Denúncia de {name}",
   showReporters: "Mostrar quem denunciou esta pessoa",
@@ -1112,6 +1115,14 @@ export const pt = {
   nip05NotFound: "O nome NIP-05 {identifier} não foi encontrado.",
   nip05ResolveFailed: "Não foi possível verificar o nome NIP-05 {identifier}.",
   verifiedNip05: "Nome NIP-05 verificado",
+  contactFieldTooLong:
+    "{field}: o texto é longo demais. Reduza para no máximo {max} caracteres.",
+  contactGroupsTooLong:
+    "Os grupos deste contato são longos demais para salvar juntos. Remova um grupo ou encurte o nome dele.",
+  contactSaveFailed: "Não foi possível salvar o contato. Tente de novo.",
+  contactDeleteFailed: "Não foi possível excluir o contato. Tente de novo.",
+  contactBlockFailed: "Não foi possível bloquear o contato. Tente de novo.",
+  contactRestoreFailed: "Não foi possível restaurar o contato. Tente de novo.",
   contactDeleted: "Contato excluído.",
   contactRestored: "Contato restaurado.",
 
@@ -1144,7 +1155,8 @@ export const pt = {
   topupSetAmount: "Definir valor",
   topupInvoiceTitle: "Fatura de recarga",
   topupFetchingInvoice: "Buscando fatura…",
-  topupInvoiceFailed: "Falha ao buscar a fatura",
+  topupInvoiceFailed:
+    "O Linky não conseguiu obter uma fatura para esta recarga. Tente de novo ou escolha outro mint.",
   topupQrModeCashu: "Cashu",
   topupQrModeUniversal: "Universal",
   topupQrModeLightning: "Lightning",
@@ -1330,14 +1342,15 @@ export const pt = {
   cashuBalance: "Saldo disponível",
   cashuAccepting: "Aceitando token…",
   cashuAccepted: "Token aceito.",
-  cashuAcceptFailed: "Falha ao aceitar o token",
+  cashuAcceptFailed:
+    "O Linky não conseguiu receber este token. Guarde-o e tente de novo mais tarde.",
   cashuCheckingOtherDevices: "Verificando seus outros aparelhos…",
   cashuAlreadySpent:
     "Este token já foi resgatado. Se um dos seus aparelhos o recebeu, ele aparecerá aqui após a sincronização.",
   npubCashClaimUnsaved:
     "Este aparelho não conseguiu salvar um pagamento ao seu endereço lightning. Copie o token para não perdê-lo.",
   cashuReceiveDeferred:
-    "O mint está inacessível. O token foi salvo e será recebido quando o mint voltar.",
+    "O token ainda não foi recebido. Ele está salvo e o Linky vai tentar de novo.",
   mintPendingAmount: "{amount} pendente",
   mintPendingTitle: "Aguardando o mint",
   cashuDeferredCopyToken: "Copiar token",
@@ -1592,6 +1605,46 @@ export const pt = {
   payLightningFeeHint: "Taxa Lightning de cerca de {fee}",
   lightningInvoiceConfirmUnknownAmount: "Valor desconhecido",
   payNetworkError: "Não foi possível enviar devido a um erro de rede.",
+  walletNotReady:
+    "Sua carteira ainda não está pronta. Tente de novo em instantes ou reinicie o Linky se isso continuar.",
+  mintNotResponding:
+    "O Linky não conseguiu uma resposta clara do mint. Verifique sua conexão e tente de novo em instantes.",
+  mintBalanceTooLow:
+    "O saldo no mint não cobre o valor e as taxas. Tente um valor menor ou outro mint.",
+  amountBelowMintFee:
+    "O valor é pequeno demais para cobrir a taxa do mint. Só funciona com um valor maior.",
+  mintAmountLimit:
+    "O mint não permite este valor. Tente outro valor ou outro mint.",
+  invoiceAlreadyPaid:
+    "Esta fatura já foi paga. Peça uma nova se precisar pagar de novo.",
+  payCostIncreased:
+    "Isto agora custa mais do que você confirmou, então nada foi enviado. Confira o novo preço e confirme de novo.",
+  payQuoteExpired:
+    "O preço do mint expirou antes de algo ser enviado. Tente de novo para obter um novo.",
+  payNotCompleted:
+    "O Linky não conseguiu confirmar este pagamento. Confira o histórico e tente de novo somente se ele não tiver sido pago.",
+  payPricingFailed:
+    "Nada foi pago porque o Linky não conseguiu calcular o custo. Tente de novo em instantes.",
+  payRecipientNoInvoice:
+    "Nada foi enviado porque o Linky não conseguiu obter do destinatário uma fatura válida para este valor. Tente mais tarde ou peça uma fatura a ele.",
+  payNotDelivered:
+    "O Linky não conseguiu confirmar que o pagamento foi entregue. Confira o histórico antes de pagar de novo.",
+  npubCashReceiveFailed:
+    "Não foi possível receber um pagamento para o seu endereço Lightning. Veja nos tokens da carteira se dá para tentar de novo.",
+  mintMoveNotAllowed:
+    "O dinheiro não foi movido porque este pagamento ou suas configurações de mint mudaram. Confira e tente de novo.",
+  cashuEmitFailed:
+    "O Linky não conseguiu criar o token. Confira seu saldo e tente de novo.",
+  cashuTokenUnreadable:
+    "O Linky não consegue ler este token. Copie o token inteiro de novo ou peça um novo a quem enviou.",
+  cashuTokenLocked:
+    "Este token está bloqueado para uma chave que sua carteira não tem. Peça a quem enviou um token sem bloqueio.",
+  cashuTokenChanged:
+    "Este token mudou ou não está mais na sua carteira. Volte aos seus tokens e confira-o lá.",
+  cashuTokenUpdateFailed:
+    "Algo deu errado com este token. Confira o status dele antes de tentar de novo.",
+  cashuRecoveryFailed:
+    "A busca pelos seus tokens não terminou. Verifique sua conexão e tente de novo.",
   mintAcceptRequests: "Aceitar em pedidos de pagamento",
   noDmInbox:
     "Este contato não publicou uma caixa de mensagens. Peça para configurar uma.",

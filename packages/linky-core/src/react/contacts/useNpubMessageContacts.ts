@@ -2,7 +2,8 @@ import type { ContactId } from "@linky-fit/linksync";
 import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import React from "react";
 import { reportAppLog } from "../../inspector/appLog";
-import { runWrite } from "../../lib/storeWrite";
+import { fitsContactText } from "../../lib/contactFields";
+import { runContactWrite } from "../../lib/contactWrite";
 import {
   pendingContactsGroupAssignmentAtom,
   type PendingContactsGroupAssignment,
@@ -113,21 +114,19 @@ export const useNpubMessageContacts = () => {
       const groupName = groups[0] ?? "";
       const groupNamesJson = serializeContactGroups(groups);
       if (!groupName) return;
-      if (
-        groupName.length > 1000 ||
-        !groupNamesJson ||
-        groupNamesJson.length > 1000
-      ) {
-        setStatus(`${t("errorPrefix")}: ${t("group")}`);
+      if (!fitsContactText(groupNamesJson)) {
+        setStatus(t("contactGroupsTooLong"));
         return;
       }
 
       for (const id of pending.savedContactIds) {
-        const result = await runWrite(
+        const result = await runContactWrite(
+          "save",
+          id,
           contactsRepository.update(id, { groupName, groupNamesJson }),
         );
         if (!result.ok) {
-          setStatus(`${t("errorPrefix")}: ${result.error}`);
+          setStatus(t("contactSaveFailed"));
           return;
         }
       }

@@ -3,7 +3,7 @@ import type { CashuOperationId } from "@linky-fit/linksync";
 import { OperationId, type TokenTransfer } from "@linky-fit/linkshu";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
-import { formatStoredCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
+import { storedWalletErrorKey } from "@linky-fit/linky-core/lib/walletError";
 import { canReturnTransfer } from "@linky-fit/linky-core/lib/cashuTransfers";
 import { tokenChatMessages } from "@linky-fit/linky-core/lib/pendingTokenTransfers";
 import { getMintDisplay } from "@linky-fit/linky-core/lib/tokenMessageInfo";
@@ -225,9 +225,10 @@ function TokenDetail({
   );
 
   const isClosed = transfer.status === "done" || transfer.status === "returned";
-  const errorText = isFailedReceive
-    ? (formatStoredCashuError(transfer.error) ?? t("cashuReceiveFailed"))
-    : formatStoredCashuError(transfer.error);
+  const errorKey = isFailedReceive
+    ? (storedWalletErrorKey(transfer.error, "cashuAcceptFailed") ??
+      "cashuAcceptFailed")
+    : storedWalletErrorKey(transfer.error, "cashuTokenUpdateFailed");
 
   return (
     <Stack gap="$lg">
@@ -256,7 +257,7 @@ function TokenDetail({
             {t(statusKey)}
           </Text>
         ) : null}
-        {errorText ? <Notice tone="danger" title={errorText} /> : null}
+        {errorKey ? <Notice tone="danger" title={t(errorKey)} /> : null}
       </Stack>
       {isSend && transferProofs.length > 0 ? (
         <TokenProofStatus

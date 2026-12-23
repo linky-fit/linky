@@ -62,7 +62,7 @@ const pasteUnreachableToken = async (page: Page, token: string) => {
   await openRoute(page, "wallet/token/new");
   await shown(page.locator("textarea")).fill(token);
   await expect(
-    shown(page.getByText("The mint is unreachable. The token is saved")),
+    shown(page.getByText("The token hasn't been received yet. It's saved")),
   ).toBeVisible();
 };
 
