@@ -15,7 +15,6 @@ import {
   useSetStatus,
 } from "@linky-fit/linky-core/react/shell";
 import {
-  useAccountHydrated,
   useContactsRepository,
   useTransactionsRepository,
   useWalletRepository,
@@ -151,10 +150,10 @@ const NO_RECONNECT: SubscribeReconnect = () => () => {};
  * the app in the foreground; each time it becomes so, the resumers run again,
  * as a page load and the `online` event run them on the web.
  */
-export function WalletSync() {
+export function WalletSync({ active }: { readonly active: boolean }) {
   const showLocalNotification = useLocalNotification();
   const network = useNetworkReady();
-  const ready = network.ready;
+  const ready = network.ready && active;
   const { config, kv } = useAtomValue(platformAtom);
   const { t } = useTranslation();
   const pushToast = usePushToast();
@@ -168,11 +167,11 @@ export function WalletSync() {
   const { allowTestMints } = useAllowTestMints();
   const currentNpub = useAtomValue(currentNpubAtom);
   const currentNsec = useAtomValue(currentNsecAtom);
-  const hydrated = useAccountHydrated();
-  const networkEnabled = Boolean(currentNsec) && hydrated && ready;
+  const networkEnabled = Boolean(currentNsec) && ready;
   const commands = useLinkshuCommands();
   // Network work gets its command only while ready; a resumer handed it again runs again.
   const readyCommands = ready ? commands : null;
+  const recoveryCommands = network.ready ? commands : null;
   const inventory = useWalletInventory();
   const { runQueued, walletOpRunning } = useWalletOps();
   const routeKind = useCurrentRoute()?.kind ?? "";
@@ -229,16 +228,16 @@ export function WalletSync() {
     walletTransfers: inventory.transfers,
   });
   useWalletResumes({
-    online: ready,
+    online: network.ready,
     operations: inventory.operations,
     pushToast,
     resumePendingCashuAutoswapClaims:
-      readyCommands?.resumePendingCashuAutoswapClaims ?? null,
-    resumePendingCashuMelts: readyCommands?.resumePendingCashuMelts ?? null,
+      recoveryCommands?.resumePendingCashuAutoswapClaims ?? null,
+    resumePendingCashuMelts: recoveryCommands?.resumePendingCashuMelts ?? null,
     subscribeReconnect: NO_RECONNECT,
     t,
     transactions,
-    visible: ready,
+    visible: network.ready,
   });
 
   const requestMintUrls = useRequestMintUrls();
@@ -250,7 +249,8 @@ export function WalletSync() {
     logPaymentEvent,
     receivedSatByRequestId,
     requestMintUrls,
-    resumePendingCashuTopups: readyCommands?.resumePendingCashuTopups ?? null,
+    resumePendingCashuTopups:
+      recoveryCommands?.resumePendingCashuTopups ?? null,
     routeKind,
     showPaidOverlay,
     startCashuTopup: commands?.startCashuTopup ?? null,
@@ -456,7 +456,7 @@ export function WalletSync() {
     isMintDeleted,
     logPaymentEvent,
     mintInfoByUrl,
-    onlineReady: ready && hydrated,
+    onlineReady: ready,
     refreshMintInfo,
     rememberCashuTokenKnown,
     resumeDeferredCashuReceives: commands?.resumeDeferredCashuReceives ?? null,

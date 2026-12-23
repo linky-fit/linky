@@ -119,3 +119,5 @@ and call id and rate limits requests. Keep keys and device tokens out of logs.
    iOS, then repeat the same call id and confirm only one wake arrives.
    Remove the digest and verify a new call no longer rings. Check delivery
    on the devices because 202 alone does not confirm delivery.
+
+For Linky account deletion, POST `{ pubkey, proofs: [proof] }` to `/unsubscribe-all` with a fresh `unsubscribe` challenge. This removes that identity's web and native registrations, reminders and challenges together. Shared endpoints keep their other identities. A subsequent registration can subscribe again.

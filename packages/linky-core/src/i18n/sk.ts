@@ -290,6 +290,25 @@ export const sk = {
   paymentsHistoryEmpty: "Tu sa zobrazia platby, ktoré pošlete a prijmete.",
   paymentsHistoryFee: "Poplatok",
 
+  deleteAccount: "Odstrániť účet",
+  deleteConsequences:
+    "Kontakty, správy a nastavenia sa natrvalo odstránia. Týmto seedom už Linky neotvoríte.\n\nNajprv synchronizujte a zavrite ostatné zariadenia, dokončite platby a vyberte peniaze zo všetkých mincovní.",
+  deleteDetails: "Čo zostane",
+  deleteRetention:
+    "Seed si nechajte pre Fazole. Zdieľané záznamy peňaženky, chat s podporou Fazole, lightningové adresy a nároky na platby zostanú. Linky odhlási upozornenia tejto identity.\n\nServery môžu šifrovanú históriu odstrániť neskôr, bez zaručeného termínu. Staršie aplikácie, servery Nostr, mincovne a príjemcovia si môžu ponechať kópie.",
+  deleteType: "Na potvrdenie napíšte DELETE",
+  deleteSync:
+    "Počkajte na synchronizáciu všetkých serverov Evolu. Zapnite vypnuté servery a skúste to znova s trvalým úložiskom.",
+  deleteFunds:
+    "Skontrolujte všetky mincovne, čakajúce platby, prevody, pravidelné platby a registrácie adries. Žiadne peniaze sa nepresunuli.",
+  deleteIdentity:
+    "Overte účet a najprv zálohujte a odstráňte vlastnú identitu.",
+  deleteRetry:
+    "Odstránenie nie je dokončené. Nechajte Linky otvorené, pripojte sa a skúste to znova. Odstránenie už môže platiť.",
+  deleteMarked: "Účet čaká na odstránenie",
+  deletePending:
+    "Na vymazanie zariadenia dokončite synchronizáciu odstránenia a odhlásenie upozornení. Seed si ponechajte.",
+  deleteFinish: "Dokončiť odstránenie",
   logout: "Odhlásiť sa",
   logoutConfirmTitle: "Naozaj sa odhlásiť?",
   logoutConfirmBody:

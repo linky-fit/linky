@@ -1,7 +1,7 @@
 import type { ClientId, Pubkey, RumorId } from "@linky-fit/linkstr";
 import {
-  createIdFromString,
-  directConversationIdFor,
+  fazoleSupportContactId as supportContactId,
+  fazoleSupportConversationId as supportConversationId,
   nostrMessageIdFor,
   type ConversationsRepository,
   type MessageRecord,
@@ -17,10 +17,6 @@ import type {
   SupportPayment,
   SupportRequest,
 } from "../domain";
-
-// Support is no contact of the merchant's; the id only anchors its direct conversation.
-const supportContactId = createIdFromString<"Contact">("fazole/support");
-const supportConversationId = directConversationIdFor(supportContactId);
 
 /** A message of the support chat as it travelled over Nostr. */
 export interface SupportMessageRecord {

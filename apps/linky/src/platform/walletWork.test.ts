@@ -5,6 +5,18 @@ import { makeWebLocks } from "../../test/webLocks";
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("makeWalletWork", () => {
+  it("pauses only an idle wallet and refuses new leases through deletion", async () => {
+    const work = makeWalletWork(vi.fn());
+    const release = await work.acquireWalletWorkGuard();
+    expect(work.pauseWalletWork).toThrow();
+    release();
+    await work.walletWorkSettled();
+    const resume = work.pauseWalletWork();
+    await expect(work.acquireWalletWorkGuard()).rejects.toThrow();
+    resume();
+    (await work.acquireWalletWorkGuard())();
+  });
+
   it("restarts once the running wallet work settles", async () => {
     const restart = vi.fn();
     const work = makeWalletWork(restart);
