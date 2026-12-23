@@ -409,6 +409,8 @@ export const de = {
   cashuReclaimDone: "{amount} sat aus {proofs} Proofs zurückgeholt.",
   cashuReclaimIncomplete:
     "{amount} sat aus {proofs} Proofs zurückgeholt. Einige Tokens oder Mints konnten nicht wiederhergestellt werden; später erneut versuchen.",
+  cashuKeysetsSkipped:
+    "Einige Schlüsselsätze der Mints waren nicht nutzbar; eventuell darin enthaltenes Geld wurde nicht wiederhergestellt.",
   cashuRestorePreparing: "Schlüsselsätze der Mints werden geladen…",
   cashuRestoreScanProgress:
     "{completed} von {total} Schlüsselsätzen in {mints} Mints geprüft.",
@@ -817,6 +819,7 @@ export const de = {
   chatAttachments: "Anhänge",
   chatAttachmentUnsupported:
     "Es können nur Bilder und PDF-Dateien gesendet werden.",
+  chatAttachmentSaveFailed: "Datei konnte nicht gespeichert werden.",
   chatImageDecrypting: "Bild wird entschlüsselt…",
   chatImageLoadFailed: "Bild konnte nicht geladen werden.",
   chatImageMessage: "Bild",
