@@ -114,11 +114,13 @@ export function ChatMessageMenuHost({
                 author: !outgoing,
               },
             ],
-            reactions: (reactions.get(message.rumorId ?? "") ?? []).flatMap(
-              ({ wrapId, emoji, reactorPubkey, createdAtSec }) =>
-                isRumorId(wrapId)
-                  ? [{ id: wrapId, emoji, reactorPubkey, createdAtSec }]
-                  : [],
+            reactions: (reactions.get(message.rumorId ?? "") ?? []).map(
+              ({ wrapId, emoji, reactorPubkey, createdAtSec }) => ({
+                id: isRumorId(wrapId) ? wrapId : null,
+                emoji,
+                reactorPubkey,
+                createdAtSec,
+              }),
             ),
           },
           preview: () => renderPreview(row),

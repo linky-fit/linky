@@ -19,12 +19,12 @@ it("shows each person's latest reaction while an older one's retraction is missi
     signedInSession({ nsec: nip19.nsecEncode(secretKey) }),
   );
   const reaction = (
-    id: string,
+    id: string | null,
     emoji: string,
     reactorPubkey: string,
     createdAtSec: number,
   ) => ({
-    id: RumorId.make(id.repeat(32)),
+    id: id === null ? null : RumorId.make(id.repeat(32)),
     emoji,
     reactorPubkey,
     createdAtSec,
@@ -40,7 +40,7 @@ it("shows each person's latest reaction while an older one's retraction is missi
           reaction("01", "👍", ben, 1),
           reaction("02", "❤️", ben, 2),
           reaction("03", "😂", me, 1),
-          reaction("04", "🔥", me, 2),
+          reaction(null, "🔥", me, 2),
         ],
         recipients: [{ name: "Ben", pubkey: ben, seen: true }],
       }}

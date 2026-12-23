@@ -11,10 +11,14 @@ import {
   UnixSeconds,
   type OutboxOperation,
 } from "@linky-fit/linkstr";
-import { useLinkstrCommands } from "@linky-fit/linkstr-react";
+import {
+  useLinkstrCommands,
+  type EnqueueOutboxInput,
+} from "@linky-fit/linkstr-react";
 import { Cause, Exit, Schema } from "effect";
 import React from "react";
 import { nowSeconds } from "../../utils/time";
+import { getUnknownErrorMessage } from "../../utils/unknown";
 import { makeLocalId } from "../../utils/validation";
 import type {
   AppendLocalNostrReaction,
@@ -113,22 +117,25 @@ export const useSendReaction = <
 
         // One reaction per user per message: replace mine, or toggle off on
         // the same emoji. UX policy lives here, not in linkstr.
-        const storeChange = async () => {
+        const applyChange = async () => {
           const { removed, standing } = await readStoredReactions(
             messageRumorId,
             myPubHex,
           );
-          const shown = latestOfMine(standing);
-          const added =
-            shown?.emoji.trim() === emoji
-              ? null
-              : await storeReaction(latestOfMine([...standing, ...removed]));
+          if (latestOfMine(standing)?.emoji.trim() !== emoji) {
+            await addReaction(latestOfMine([...standing, ...removed]));
+          }
+          // Before the rows go: only they name the reactions a failed retraction still has to retract.
+          await enqueueRetraction(standing);
           await Promise.all(
             standing.map((reaction) => removeNostrReaction(reaction.id)),
           );
-          return { added, replaced: standing };
         };
-        const storeReaction = async (previous: LocalNostrReaction | null) => {
+        const enqueue = async (job: EnqueueOutboxInput) => {
+          const exit = await enqueueOutbox(job);
+          if (Exit.isFailure(exit)) throw new Error(Cause.pretty(exit.cause));
+        };
+        const addReaction = async (previous: LocalNostrReaction | null) => {
           const clientId = ClientId.make(makeLocalId());
           // The peer shows the latest reaction, so this one wins even while an older one's retraction is missing.
           const sentAt = UnixSeconds.make(
@@ -158,43 +165,40 @@ export const useSendReaction = <
           });
           const outcome = await written;
           if (!id || !outcome.ok) throw new Error("failed to persist reaction");
-          return { op, ref: OutboxRef.make(`reaction:${id}`) };
+          try {
+            await enqueue({ op, ref: OutboxRef.make(`reaction:${id}`) });
+          } catch (error) {
+            await removeNostrReaction(id);
+            throw error;
+          }
         };
-        const retractionOf = (reactions: readonly LocalNostrReaction[]) => {
+        const enqueueRetraction = async (
+          reactions: readonly LocalNostrReaction[],
+        ) => {
           const [head, ...tail] = reactions
             .map((reaction) => reaction.wrapId.trim())
             .filter(isRumorId);
-          if (head === undefined) return null;
-          const op: OutboxOperation = {
-            _tag: "reaction.retract",
-            draft: new RetractionDraft({
-              to: contactPubHex,
-              reactionIds: [head, ...tail],
-            }),
-          };
-          return { op, ref: OutboxRef.make(`retraction:${head}`) };
+          if (head === undefined) return;
+          await enqueue({
+            op: {
+              _tag: "reaction.retract",
+              draft: new RetractionDraft({
+                to: contactPubHex,
+                reactionIds: [head, ...tail],
+              }),
+            },
+            ref: OutboxRef.make(`retraction:${head}`),
+          });
         };
 
-        const change = lastChange.current.then(storeChange);
-        lastChange.current = change.then(
-          () => {},
-          () => {},
-        );
-        const { added, replaced } = await change;
-        const exits = await Promise.all(
-          [added, retractionOf(replaced)]
-            .filter((job) => job !== null)
-            .map(enqueueOutbox),
-        );
-        const failed = exits.find(Exit.isFailure);
-        if (failed) {
-          setStatus(`${t("errorPrefix")}: ${Cause.pretty(failed.cause)}`);
-          return;
-        }
-        if (exits.length > 0 && browserReportsOffline())
-          setStatus(t("chatQueued"));
+        const change = lastChange.current.then(applyChange);
+        lastChange.current = change.catch(() => {});
+        await change;
+        if (browserReportsOffline()) setStatus(t("chatQueued"));
       } catch (e) {
-        setStatus(`${t("errorPrefix")}: ${String(e ?? "unknown")}`);
+        setStatus(
+          `${t("errorPrefix")}: ${getUnknownErrorMessage(e, "unknown")}`,
+        );
       }
     },
     [

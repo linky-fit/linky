@@ -43,7 +43,8 @@ export interface MessageDetailsData {
   incoming?: boolean;
   group?: boolean;
   reactions?: readonly {
-    id: RumorId;
+    /** Null until a reaction an older release stored gets its final id. */
+    id: RumorId | null;
     emoji: string;
     reactorPubkey: string;
     createdAtSec: number;
@@ -227,7 +228,7 @@ export function MessageDetails({
               {mine && (
                 <RelayList
                   title={mine.emoji + " " + t("chatReaction") + " · " + toPeer}
-                  result={sent(mine.id)}
+                  result={mine.id ? sent(mine.id) : undefined}
                 />
               )}
               {reaction && (
@@ -235,7 +236,7 @@ export function MessageDetails({
                   title={
                     reaction.emoji + " " + t("chatReaction") + " · " + fromPeer
                   }
-                  result={received(reaction.id)}
+                  result={reaction.id ? received(reaction.id) : undefined}
                 />
               )}
             </Stack>
