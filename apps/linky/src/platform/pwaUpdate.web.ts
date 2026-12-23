@@ -82,12 +82,12 @@ const reloadPage = () => {
   if (typeof location !== "undefined") void reloadWhereServed();
 };
 
-const updateStillWaits = async (): Promise<boolean> => {
-  if (!("serviceWorker" in navigator)) return false;
+const waitingWorker = async (): Promise<ServiceWorker | null> => {
+  if (!("serviceWorker" in navigator)) return null;
   const registration = await navigator.serviceWorker
     .getRegistration()
     .catch(() => undefined);
-  return Boolean(registration?.waiting);
+  return registration?.waiting ?? null;
 };
 
 /**
@@ -99,8 +99,10 @@ const updateStillWaits = async (): Promise<boolean> => {
 const finishUnreloadedUpdate = async (
   releaseWalletWork: () => void,
 ): Promise<void> => {
+  const accepted = await waitingWorker();
   await sleep(TAKEOVER_TIMEOUT_MS);
-  if (!(await updateStillWaits())) {
+  const waiting = await waitingWorker();
+  if (waiting === null) {
     reloadAfterWalletWork();
     return;
   }
@@ -116,6 +118,8 @@ const finishUnreloadedUpdate = async (
   );
   applyingUpdate = false;
   releaseWalletWork();
+  // A newer update replaced the accepted one and was not offered meanwhile.
+  if (waiting !== accepted) markPwaNeedRefresh(true);
 };
 
 export const recordPwaRegistered = (
