@@ -126,7 +126,7 @@ it("adds a trimmed label beside the note, changes it and removes it", async () =
   expect(byTestId(screen, "transaction-note")?.textContent).toBe("DinnerNote");
 });
 
-it("stores the row of a payment that has none only with its label, which a later write keeps", async () => {
+it("keeps the label of a payment without a row once its row arrives", async () => {
   const { store } = makeTestLinkyStore();
   const transactions = makeTransactionsRepository(store);
   const send = createTransferFixture({ status: "done" });
@@ -140,9 +140,7 @@ it("stores the row of a payment that has none only with its label, which a later
 
   await save("Lunch");
   expect(row()).toBe("LunchLabel");
-  expect(await Effect.runPromise(transactions.all)).toMatchObject([
-    { id, label: "Lunch", method: null, detailsJson: null },
-  ]);
+  expect(await Effect.runPromise(transactions.all)).toEqual([]);
   await makePaymentLog({
     kv: testPlatformPorts().kv,
     ownerId: "owner",
@@ -154,14 +152,12 @@ it("stores the row of a payment that has none only with its label, which a later
     method: "cashu_chat",
     amount: 100,
   });
-  expect(await Effect.runPromise(transactions.all)).toMatchObject([
-    {
-      id,
-      label: "Lunch",
-      method: "cashu_chat",
-      createdAtSec: operation.createdAt,
-    },
-  ]);
+  await settle();
+  expect(await Effect.runPromise(transactions.all)).toMatchObject([{ id }]);
+  expect(row()).toBe("LunchLabel");
+
+  await save("");
+  expect(row()).toBe("Add label");
 });
 
 it("removes a label the row shows for a duplicate it hides", async () => {

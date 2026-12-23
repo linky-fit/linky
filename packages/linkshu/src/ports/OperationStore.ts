@@ -120,6 +120,8 @@ export class StoredOperation extends Schema.Class<StoredOperation>(
   ...operationFields,
   /** `receive` only: when it succeeded. A `done` receive without it may have been discarded. */
   receivedAt: Schema.optionalKey(UnixSeconds),
+  /** The user's text on the payment, kept by the app's store; linkshu never sets it. */
+  label: Schema.optional(Schema.String),
 }) {}
 
 export class NewOperation extends Schema.Class<NewOperation>("NewOperation")(

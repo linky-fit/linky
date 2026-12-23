@@ -318,6 +318,8 @@ export const LinkySchema = {
     invoice: nullOr(NonEmptyString),
     // "topup" only: becomes the transaction's note once paid.
     note: nullOr(NonEmptyString1000),
+    // The user's private label of a payment that had no transaction row when it was set.
+    label: nullOr(NonEmptyString1000),
     sourceMint: nullOr(NonEmptyString1000),
     sourceOperationId: nullOr(CashuOperationId),
     // First deterministic output slot of the latest attempt.

@@ -25,7 +25,13 @@ import type {
   ProofStoreService,
 } from "@linky-fit/linkshu";
 import { Clock, Duration, Effect, Layer, Option, Schema } from "effect";
-import type { Patch, RowWrite, WriteRow } from "../core";
+import type {
+  Patch,
+  RowNotFound,
+  RowWrite,
+  ShardDbError,
+  WriteRow,
+} from "../core";
 import { oldestPerValue } from "../core/ShardDb";
 import {
   CashuOperationId,
@@ -120,6 +126,7 @@ export const toStoredOperation = (
     quoteId: row.quoteId,
     invoice: row.invoice,
     note: row.note ?? undefined,
+    label: row.label ?? undefined,
     sourceMint: row.sourceMint,
     sourceOperationId: row.sourceOperationId ?? undefined,
     counter: row.counter,
@@ -323,6 +330,11 @@ const patchKnownRow = <Id, E extends { readonly _tag: string }>(
 export interface WalletRepository {
   readonly proofs: ProofStoreService;
   readonly operations: OperationStoreService;
+  /** Sets the user's label on an operation, or removes it with null. */
+  readonly labelOperation: (
+    id: OperationId,
+    label: string | null,
+  ) => Effect.Effect<void, ShardDbError | RowNotFound>;
   readonly proofStore: Layer.Layer<ProofStore>;
   readonly operationStore: Layer.Layer<OperationStore>;
   /** Every proof in any state, spent included: a full read for backups, never for wallet decisions. */
@@ -569,6 +581,10 @@ export const makeWalletRepository = (store: LinkyStore): WalletRepository => {
   return {
     proofs,
     operations,
+    labelOperation: (id, label) =>
+      operationTable.update(toOperationIdOrThrow(id), {
+        label: toTextColumn(label),
+      }),
     awaitReceived,
     proofStore: Layer.succeed(ProofStore, proofs),
     operationStore: Layer.succeed(OperationStore, operations),

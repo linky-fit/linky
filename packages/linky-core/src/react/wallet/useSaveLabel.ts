@@ -1,4 +1,4 @@
-import type { OnchainTransferId, TransactionId } from "@linky-fit/linksync";
+import type { OnchainTransferId } from "@linky-fit/linksync";
 import { Effect } from "effect";
 import React from "react";
 import { reportAppLog } from "../../inspector/appLog";
@@ -7,6 +7,7 @@ import { runWrite, type WriteOutcome } from "../../lib/storeWrite";
 import {
   useOnchainTransfersRepository,
   useTransactionsRepository,
+  useWalletRepository,
 } from "../useLinksync";
 
 const saveLabel = async (
@@ -27,46 +28,45 @@ const saveLabel = async (
   return outcome;
 };
 
-type LabelledTransaction = Pick<TransactionItem, "id" | "hiddenLabelIds">;
+type LabelledTransaction = Pick<
+  TransactionItem,
+  "id" | "hiddenLabelIds" | "labelOperationId"
+>;
 
-/** Clears the labels a row shows for the hidden ones, or a removed label would come back from them. */
-const clearLabels = (
-  transactions: ReturnType<typeof useTransactionsRepository>,
-  ids: readonly TransactionId[],
-) => Effect.forEach(ids, (id) => transactions.update(id, { label: null }));
-
-/** Stores the user's label on a transaction, with the row it lacks; null removes it. */
-export const useSaveTransactionLabel = () => {
+/** Writes a transaction's label where it is held. Removing it clears the ones it hides too, or they would come back. */
+const useWriteLabel = () => {
   const transactions = useTransactionsRepository();
+  const { labelOperation } = useWalletRepository();
   return React.useCallback(
     (
-      {
-        id,
-        hiddenLabelIds,
-        missingRow,
-      }: LabelledTransaction & Pick<TransactionItem, "missingRow">,
+      { id, hiddenLabelIds, labelOperationId }: LabelledTransaction,
       label: string | null,
     ) =>
-      saveLabel(
-        Effect.gen(function* () {
-          yield* clearLabels(
-            transactions,
-            label === null ? hiddenLabelIds : [],
-          );
-          if (missingRow) yield* transactions.insertIfAbsent(missingRow);
-          yield* transactions.update(id, { label });
-        }),
-        { transaction: id },
-        label,
-      ),
-    [transactions],
+      Effect.gen(function* () {
+        for (const hidden of label === null ? hiddenLabelIds : [])
+          yield* transactions.update(hidden, { label });
+        yield* labelOperationId === null
+          ? transactions.update(id, { label })
+          : labelOperation(labelOperationId, label);
+      }),
+    [labelOperation, transactions],
+  );
+};
+
+/** Stores the user's label on a transaction; null removes it. */
+export const useSaveTransactionLabel = () => {
+  const writeLabel = useWriteLabel();
+  return React.useCallback(
+    (item: LabelledTransaction, label: string | null) =>
+      saveLabel(writeLabel(item, label), { transaction: item.id }, label),
+    [writeLabel],
   );
 };
 
 /** Stores the user's label on an on-chain transfer; null removes it, also from its `ecash`. */
 export const useSaveOnchainTransferLabel = () => {
   const transfers = useOnchainTransfersRepository();
-  const transactions = useTransactionsRepository();
+  const writeLabel = useWriteLabel();
   return React.useCallback(
     (
       id: OnchainTransferId,
@@ -75,15 +75,12 @@ export const useSaveOnchainTransferLabel = () => {
     ) =>
       saveLabel(
         Effect.andThen(
-          clearLabels(
-            transactions,
-            label === null && ecash ? [ecash.id, ...ecash.hiddenLabelIds] : [],
-          ),
+          label === null && ecash ? writeLabel(ecash, null) : Effect.void,
           transfers.update(id, { label }),
         ),
         { onchainTransfer: id },
         label,
       ),
-    [transactions, transfers],
+    [transfers, writeLabel],
   );
 };

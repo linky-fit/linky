@@ -348,6 +348,7 @@ describe("transactionRequestStatus", () => {
     error: null,
     fee: null,
     hiddenLabelIds: [],
+    labelOperationId: null,
     hiddenReason: null,
     id: createIdFromString<"Transaction">("request-row"),
     isReturned: false,

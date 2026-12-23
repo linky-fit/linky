@@ -92,6 +92,7 @@ const COUNTED = new Set([
   "melt paid",
   "send done",
   "send externalized",
+  "envelope done",
 ]);
 
 describe("missingTransactions", () => {
@@ -186,9 +187,6 @@ describe("missingTransactions", () => {
         details: items[0]?.details ?? null,
       }),
     ).toBe("transactionCashuReceived");
-    expect(items.every(({ id, missingRow }) => missingRow?.id === id)).toBe(
-      true,
-    );
   });
 
   it("takes the note a topup kept and the one the message gave a received token", () => {
@@ -275,24 +273,18 @@ describe("missingTransactions", () => {
     ["withdrawal", send, "cashu", { operationId: send.id }],
     ["payment", topup, "lightning", { bitcoin: { invoice: INVOICE } }],
   ])(
-    "folds a payment stored with its label into the %s row Fazole writes for it later",
+    "keeps the label of a payment on the %s row Fazole writes for it later",
     (_, op, method, details) => {
-      const [stored] = missing([op]);
-      const direction = stored?.direction ?? "out";
-      const { transactions } = buildTransactionHistory(
-        [
-          record({ ...stored, label: "Rent" }),
-          record({
-            direction,
-            method,
-            detailsJson: JSON.stringify({ app: "fazole", ...details }),
-          }),
-        ],
-        [op],
-      );
-      expect(
-        transactions.filter(({ hiddenReason }) => hiddenReason === null),
-      ).toMatchObject([{ amount: 21, label: "Rent" }]);
+      const labelled = operation({ kind: op.kind, label: "Rent" });
+      const row = record({
+        direction: op.kind === "topup" ? "in" : "out",
+        method,
+        detailsJson: JSON.stringify({ app: "fazole", ...details }),
+      });
+      for (const records of [missing([labelled]), [row]])
+        expect(
+          buildTransactionHistory(records, [labelled]).transactions,
+        ).toMatchObject([{ label: "Rent", labelOperationId: op.id }]);
     },
   );
 
@@ -328,35 +320,25 @@ describe("missingTransactions", () => {
     ).toEqual([]);
   });
 
-  it("replaces a row with only a label, which stores nothing the payment's own row knows better", () => {
-    const [unlabelled] = missing([send]);
-    expect(unlabelled?.missingRow).toEqual({
-      id: transactionIdForOperation(send.id),
-      createdAtSec: AT,
-      direction: "out",
-      status: "ok",
-      amount: 21,
-      mint: MINT,
-      unit: "sat",
-    });
-    const labelRow = record({
-      id: transactionIdForOperation(send.id),
-      method: null,
-      label: "Rent",
-    });
-    expect(missing([send], [labelRow])).toEqual([
-      { ...unlabelled, label: "Rent" },
-    ]);
-  });
+  it.each([
+    [{ lightningInvoice: INVOICE, meltQuoteId: "quote-failed" }],
+    [{ app: "fazole", quoteId: "quote-failed", invoice: INVOICE }],
+  ])(
+    "lists a payment whose invoice failed under another quote (%j)",
+    (details) => {
+      const failed = record({ detailsJson: JSON.stringify(details) });
+      expect(missing([melt], [failed])).toHaveLength(1);
+    },
+  );
 
-  it("lists a payment whose invoice failed under another quote", () => {
-    const failed = record({
-      detailsJson: JSON.stringify({
-        lightningInvoice: INVOICE,
-        meltQuoteId: "quote-failed",
-      }),
-    });
-    expect(missing([melt], [failed])).toHaveLength(1);
+  it("lists a claimed envelope once, whatever else spent its token", () => {
+    const envelope = operation({ kind: "envelope" });
+    expect(missing([envelope])).toHaveLength(1);
+    expect(missing([envelope, send])).toHaveLength(1);
+    const paid = operation({ kind: "melt", status: "paid", tokenText: TOKEN });
+    expect(missing([envelope, paid])).toMatchObject([
+      { id: transactionIdForOperation(paid.id) },
+    ]);
   });
 
   it("leaves out the send of a recurring run's recorded envelope", () => {

@@ -19,6 +19,7 @@ const transaction = (
   error: null,
   fee: null,
   hiddenLabelIds: [],
+  labelOperationId: null,
   hiddenReason: null,
   id: createIdFromString<"Transaction">(id),
   isReturned: false,
@@ -94,7 +95,12 @@ describe("withOnchainTransfers", () => {
 
   it("lists a large payment that names no transfer", () => {
     const transfer = onchainTransferViewFixture({ phase: "completed" });
-    const payment = { ...transaction("payment", 30), amount: 200_000 };
+    const payment = {
+      ...transaction("payment", transfer.createdAtSec + 1),
+      amount: transfer.sendAmount,
+      details: { fromOperation: true },
+      method: "cashu_emit",
+    };
     expect(withOnchainTransfers([payment], [transfer])).toHaveLength(2);
   });
 

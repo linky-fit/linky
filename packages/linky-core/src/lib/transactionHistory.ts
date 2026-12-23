@@ -1,5 +1,6 @@
 import {
   formatLightningDescription,
+  type OperationId,
   type StoredOperation,
 } from "@linky-fit/linkshu";
 import {
@@ -8,7 +9,6 @@ import {
   type TransactionId,
   type TransactionCategory,
   type TransactionDirection,
-  type TransactionInsert,
   type TransactionRecord,
   type TransactionStatus,
 } from "@linky-fit/linksync";
@@ -45,8 +45,8 @@ export interface TransactionItem {
   isReturned: boolean;
   /** The user's private label. */
   label: string | null;
-  /** The row to store once the user labels a payment that has none. */
-  missingRow?: TransactionInsert;
+  /** The operation that holds the label, for a payment labelled before it had a row. */
+  labelOperationId: OperationId | null;
   method: string | null;
   mint: string | null;
   note: string | null;
@@ -340,12 +340,11 @@ export const receiptSwapFee = (
   return melt ? paidMeltFee(melt) : null;
 };
 
-/** A stored row, or one made up for a payment that has none, which then names what to store. */
+/** A stored row, or one made up from its operation for a payment that has none. */
 export type HistoryRecord = Omit<
   TransactionRecord,
   "createdAt" | "iconKind" | "ownerId" | "updatedAt"
-> &
-  Pick<TransactionItem, "missingRow">;
+>;
 
 const toTransactionItem = (
   record: HistoryRecord,
@@ -361,12 +360,18 @@ const toTransactionItem = (
   error: asNonEmptyString(record.error),
   // Rows settled after a wait were stored without the fee, or a part of it.
   fee: (operation && paidMeltFee(operation)) ?? record.fee,
-  hiddenLabelIds: [],
+  hiddenLabelIds:
+    operation?.label !== undefined && record.label !== null ? [record.id] : [],
   hiddenReason: null,
   id: record.id,
   isReturned: operation?.kind === "send" && operation.status === "returned",
-  label: record.label,
-  ...(record.missingRow ? { missingRow: record.missingRow } : {}),
+  label: operation?.label ?? record.label,
+  labelOperationId:
+    operation &&
+    (operation.label !== undefined ||
+      readJsonRecord(details)?.fromOperation === true)
+      ? operation.id
+      : null,
   method: asNonEmptyString(record.method),
   mint: asNonEmptyString(record.mint),
   note:

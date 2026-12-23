@@ -6,7 +6,7 @@ import {
 import {
   deriveTransactionCategory,
   transactionIdForOperation,
-  type TransactionId,
+  type TransactionRecord,
 } from "@linky-fit/linksync";
 import type { TokenSource } from "../../lib/cashuReceiveEvent";
 import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
@@ -39,8 +39,8 @@ const tokenNote = boundedMemo(readCashuTokenMemo, NOTE_CACHE_SIZE);
 
 /**
  * Whether the operation proves money entered or left the wallet. An `issued`
- * send may still be taken back, a `done` receive or deferral may have been
- * discarded, and an envelope's payment is its recurring run's or its melt's.
+ * send may still be taken back, and a `done` receive or deferral may have been
+ * discarded.
  */
 export const movedMoney = (operation: StoredOperation): boolean => {
   switch (operation.kind) {
@@ -48,13 +48,14 @@ export const movedMoney = (operation: StoredOperation): boolean => {
       return operation.status === "done";
     case "melt":
       return operation.status === "paid";
+    case "envelope":
+      return operation.status === "done";
     case "send":
       return operation.status === "done" || operation.status === "externalized";
     case "receive":
       return operation.receivedAt !== undefined;
     case "autoswap":
     case "deferredReceive":
-    case "envelope":
       return false;
   }
 };
@@ -74,7 +75,7 @@ const ownInvoices = (operations: readonly StoredOperation[]) => {
 };
 
 /** Every id, quote, token and invoice the rows name, those of Fazole's rows included. */
-const recordedKeys = (records: readonly HistoryRecord[]) => {
+const recordedKeys = (records: readonly TransactionRecord[]) => {
   const keys = new Set<string>();
   const add = (value: JsonValue | undefined) => {
     const key = asNonEmptyString(value);
@@ -92,7 +93,7 @@ const recordedKeys = (records: readonly HistoryRecord[]) => {
     ]) {
       add(source?.operationId);
       add(source?.quoteId);
-      add(source?.invoice);
+      if (!source?.quoteId) add(source?.invoice);
     }
     add(record.meltQuoteId);
     // Another quote may have paid the invoice after this one failed.
@@ -149,28 +150,17 @@ const eventOf = (operation: StoredOperation, source: TokenSource | null) => {
   }
 };
 
-/** Whether the row holds a label and nothing about how the payment was made. */
-const isLabelRow = ({ detailsJson, method }: HistoryRecord): boolean =>
-  method === null && detailsJson === null;
-
 /**
  * The payments among `operations` that no row records: the device never wrote
  * it, or the transactions scope has forgotten its shard. When a row may record
- * one it is left out, as a doubled payment is worse than a missing one. One
- * with only a label row takes that row's id and label, so it replaces it.
+ * one it is left out, as a doubled payment is worse than a missing one.
  */
 export const missingTransactions = (
-  records: readonly HistoryRecord[],
+  records: readonly TransactionRecord[],
   operations: readonly StoredOperation[],
   sourceOf: (tokenId: string) => TokenSource | null,
 ): HistoryRecord[] => {
-  const labelById = new Map<TransactionId, string | null>();
-  const recorded = recordedKeys(
-    records.filter((record) => {
-      if (isLabelRow(record)) labelById.set(record.id, record.label);
-      return !isLabelRow(record);
-    }),
-  );
+  const recorded = recordedKeys(records);
   const own = ownInvoices(operations);
   // The token of a recorded envelope may also be known as a send.
   for (const { id, kind, tokenText } of operations)
@@ -181,12 +171,22 @@ export const missingTransactions = (
     )
       recorded.add(createCashuTokenId(tokenText));
 
+  const spentElsewhere = new Set(
+    operations.flatMap((operation) =>
+      (operation.kind === "melt" || operation.kind === "send") &&
+      movedMoney(operation)
+        ? [operation.tokenText]
+        : [],
+    ),
+  );
+
   return operations.flatMap((operation) => {
     const { invoice, kind, quoteId, tokenText } = operation;
     const tokenId = tokenText === null ? null : createCashuTokenId(tokenText);
     const id = transactionIdForOperation(operation.id);
     if (
       !movedMoney(operation) ||
+      (kind === "envelope" && spentElsewhere.has(tokenText)) ||
       (invoice !== null && own.has(invoice)) ||
       [id, operation.id, quoteId, invoice, tokenId].some(
         (key) => key !== null && recorded.has(key),
@@ -221,22 +221,12 @@ export const missingTransactions = (
         detailsJson,
         error: null,
         fee: payload.fee ?? null,
-        label: labelById.get(id) ?? null,
+        label: null,
         method,
         mint: payload.mint ?? null,
         note: payload.note ?? null,
         pendingLabel: null,
         unit: payload.unit ?? null,
-        // Only what the operation proves: the payment's own row may still sync, and this one must not overwrite it.
-        missingRow: {
-          id,
-          createdAtSec,
-          direction,
-          status: "ok",
-          ...(payload.amount ? { amount: payload.amount } : {}),
-          ...(payload.mint ? { mint: payload.mint } : {}),
-          ...(payload.unit ? { unit: payload.unit } : {}),
-        },
       },
     ];
   });
