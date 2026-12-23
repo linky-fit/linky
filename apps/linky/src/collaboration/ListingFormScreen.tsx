@@ -30,6 +30,7 @@ import {
 import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useSetStatus } from "@linky-fit/linky-core/react/shell";
+import { useArmedAction } from "@linky-fit/linky-core/react/useArmedAction";
 import { useListingsRepository } from "@linky-fit/linky-core/react/useLinksync";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { listingRecordsAtom } from "@linky-fit/linky-core/state/contacts/listingRows";
@@ -386,6 +387,7 @@ function ListingForm({
     });
     leave({ kind: "listings" });
   });
+  const removeAction = useArmedAction(t("deleteArmedHint"));
   const busy = save.busy || remove.busy;
 
   return (
@@ -579,11 +581,11 @@ function ListingForm({
       </Button>
       {existing ? (
         <Button
-          variant="ghost"
+          variant={removeAction.armed ? "danger" : "ghost"}
           icon="Trash2"
           disabled={busy}
           loading={remove.busy}
-          onPress={() => void remove.run()}
+          onPress={() => removeAction.confirm(() => void remove.run())}
           testID="listing-remove"
         >
           {t("listingRemove")}
