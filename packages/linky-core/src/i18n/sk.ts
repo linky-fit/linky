@@ -145,6 +145,8 @@ export const sk = {
   recurringChooseContact: "Komu platiť",
   recurringNoPayableContacts: "Žiadny kontakt s npub alebo Lightning adresou.",
   recurringChangeRecipient: "Zmeniť príjemcu",
+  recurringAmountFixed: "Pevná suma: {amount}",
+  recurringAmountWasFixed: "Pôvodná pevná suma: {amount}",
   recurringFrequencyLabel: "Ako často",
   recurringPresetDaily: "Denne",
   recurringPresetWeekly: "Týždenne",

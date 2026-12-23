@@ -11,11 +11,13 @@ export function AmountKeypad({
   amount,
   input,
   disabled,
+  caption,
   below,
 }: {
   readonly amount: string;
   readonly input: AmountInput;
   readonly disabled?: boolean | undefined;
+  readonly caption?: string | undefined;
   /** Sits between the amount and the keys, e.g. the payment note. */
   readonly below?: ReactNode;
 }) {
@@ -37,6 +39,7 @@ export function AmountKeypad({
           <DisplayAmount
             amount={Number.isFinite(amountSat) && amountSat > 0 ? amountSat : 0}
             typedValue={input.inputDisplayValue}
+            caption={caption}
             size="lg"
           />
         </Stack>
