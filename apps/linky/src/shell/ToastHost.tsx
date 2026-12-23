@@ -11,7 +11,6 @@ export function ToastHost() {
   useStatusToasts();
   const toasts = useAtomValue(toastsAtom);
   const { dismissToast } = useAtomValue(toastCommandsAtom);
-  if (toasts.length === 0) return null;
   const pressed = (id: string, run: () => void) => () => {
     dismissToast(id);
     run();
@@ -31,7 +30,7 @@ export function ToastHost() {
         ) : onClick ? (
           <Toast key={id} title={message} onPress={pressed(id, onClick)} />
         ) : (
-          <Toast key={id} title={message} />
+          <Toast key={id} title={message} onDismiss={() => dismissToast(id)} />
         ),
       )}
     </ToastStack>

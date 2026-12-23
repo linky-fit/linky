@@ -3,11 +3,11 @@ import {
   relayDotState,
   useRelayHealth,
 } from "@linky-fit/linky-core/react/settings/useRelayHealth";
+import { useArmedAction } from "@linky-fit/linky-core/react/useArmedAction";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import {
   newRelayUrlAtom,
   nostrRelayUrlsAtom,
-  pendingRelayDeleteUrlAtom,
   recommendedRelaysAtom,
   relayCommandsAtom,
 } from "@linky-fit/linky-core/state/messages/relays";
@@ -146,7 +146,7 @@ function NostrRelayBody({ url }: { readonly url: string }) {
   const health = useRelayHealth().get(url);
   const isRecommended = useIsRecommendedRelay();
   const commands = useAtomValue(relayCommandsAtom);
-  const pendingDelete = useAtomValue(pendingRelayDeleteUrlAtom);
+  const deleteAction = useArmedAction(t("deleteArmedHint"));
   const state = relayDotState(health);
   const stateLabel = t(connectionStatus[state].labelKey);
   const lastPublish = health?.lastPublish ?? null;
@@ -187,8 +187,10 @@ function NostrRelayBody({ url }: { readonly url: string }) {
       ) : (
         <Button
           testID="nostr-relay-delete"
-          variant={pendingDelete === url ? "danger" : "secondary"}
-          onPress={() => commands?.read().requestDeleteSelectedRelay()}
+          variant={deleteAction.armed ? "danger" : "secondary"}
+          onPress={() =>
+            deleteAction.confirm(() => commands?.read().deleteSelectedRelay())
+          }
         >
           {t("delete")}
         </Button>

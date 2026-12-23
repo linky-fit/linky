@@ -861,7 +861,6 @@ export const en = {
   appearanceLight: "Light",
   appearanceDark: "Dark",
 
-  list: "List",
   contactsTitle: "Contacts",
   contactsSelectHint: "Pick a contact to chat or pay",
   collaborationSelectHint: "Pick a way to trade with friends",

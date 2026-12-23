@@ -156,6 +156,11 @@ it.each(navigations)(
   },
 );
 
+it.each(navigations)("calls the %s the menu", async (_, navigation) => {
+  const screen = await render(navigation, registryWith({}));
+  expect(screen.querySelector("[aria-label=Menu]")).not.toBeNull();
+});
+
 it("clears Contacts once the last unread conversation is read and leaves Wallet alone", async () => {
   const observers = new Map<string, (keys: readonly string[]) => void>();
   function Conversation({ id }: { readonly id: string }) {
