@@ -110,11 +110,11 @@ it("lets people load the payment details again after a failure", async () => {
   const screen = await render(<LnAddressPayScreen />, registry);
   await settle();
   await press(buttonNamed(screen, "1"));
-  expect(screen.textContent).toContain("Service is busy");
+  expect(screen.textContent).toContain("Linky couldn't load this code or address");
   expect(canPay(screen)).toBe(false);
 
   await press(buttonNamed(screen, "Try again"));
   await settle();
-  expect(screen.textContent).not.toContain("Service is busy");
+  expect(screen.textContent).not.toContain("Linky couldn't load this code or address");
   expect(canPay(screen)).toBe(true);
 });
