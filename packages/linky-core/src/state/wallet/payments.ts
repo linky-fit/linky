@@ -1317,7 +1317,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
               network: moved.failure.network,
             });
           mint = moved.success.targetMint;
-          moveFee = moved.success.feePaid;
+          moveFee = moved.success.feePaid + moved.success.swapFee;
           movedTo = mint;
         } else mint = quote.mint;
 

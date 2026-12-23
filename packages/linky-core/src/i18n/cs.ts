@@ -565,10 +565,10 @@ export const cs = {
   transactionDetailLnurlSuccessUrl: "Odkaz od příjemce",
   transactionCompleted: "dokončeno",
   transactionPendingLightningHint:
-    "Mint platbu ještě odesílá. Když se nepovede, peníze se vrátí do vaší peněženky.",
+    "Mint platbu ještě odesílá, může projít i selhat.",
   transactionPendingDeliveryHint: "Platba čeká na doručení příjemci.",
   transactionPendingRequestHint: "Žádost ještě není zaplacená celá.",
-  transactionFailedHint: "Platba neprošla. Peníze máte ve své peněžence.",
+  transactionFailedHint: "Platba neprošla. Příjemce nic nedostal.",
   transactionPaidRequest: "Zaplacená žádost o platbu",
   transactionReceivedForRequest: "Přijato na žádost o platbu",
   transactionReceivedFromUnknown: "Přijato od neznámého odesílatele",

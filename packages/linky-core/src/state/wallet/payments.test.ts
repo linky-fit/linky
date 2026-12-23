@@ -189,6 +189,7 @@ const autoswapReceipt = (move: {
     targetMint: MintUrl.make(move.targetMint),
     movedAmount: Amount.make(move.amountSat ?? 1),
     feePaid: NonNegativeAmount.make(4),
+    swapFee: NonNegativeAmount.make(2),
     operationId: OperationId.make("move-op"),
   });
 
@@ -1028,7 +1029,7 @@ describe("payment requests", () => {
         `send:${TARGET}:600`,
       ]);
       expect(logPaymentEvent).toHaveBeenCalledWith(
-        expect.objectContaining({ fee: 4, status: "ok" }),
+        expect.objectContaining({ fee: 6, status: "ok" }),
       );
     });
 

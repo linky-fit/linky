@@ -560,12 +560,12 @@ export const en = {
   transactionDetailLnurlSuccessUrl: "Link from recipient",
   transactionCompleted: "completed",
   transactionPendingLightningHint:
-    "The mint is still sending this payment. If it fails, the money returns to your wallet.",
+    "The mint is still sending this payment, so it can still go through or fail.",
   transactionPendingDeliveryHint:
     "The payment is waiting to be delivered to the recipient.",
   transactionPendingRequestHint: "The request hasn't been paid in full yet.",
   transactionFailedHint:
-    "The payment didn't go through. The money is in your wallet.",
+    "The payment didn't go through. The recipient got nothing.",
   transactionPaidRequest: "Paid payment request",
   transactionReceivedForRequest: "Received for a payment request",
   transactionReceivedFromUnknown: "Received from an unknown sender",

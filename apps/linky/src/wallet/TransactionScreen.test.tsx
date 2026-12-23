@@ -155,7 +155,7 @@ it("explains a payment in flight and one that failed", async () => {
     method: "lightning_invoice",
   } as const;
   expect((await open({ ...lightning, status: "pending" })).text).toContain(
-    "If it fails, the money returns to your wallet.",
+    "it can still go through or fail",
   );
   expect((await open({ ...lightning, status: "error" })).text).toContain(
     "The payment didn't go through.",

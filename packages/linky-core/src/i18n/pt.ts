@@ -577,12 +577,12 @@ export const pt = {
   transactionDetailLnurlSuccessUrl: "Link do destinatário",
   transactionCompleted: "concluída",
   transactionPendingLightningHint:
-    "O mint ainda está enviando este pagamento. Se falhar, o dinheiro volta para a sua carteira.",
+    "O mint ainda está enviando este pagamento, que pode ser concluído ou falhar.",
   transactionPendingDeliveryHint:
     "O pagamento está aguardando a entrega ao destinatário.",
   transactionPendingRequestHint: "O pedido ainda não foi pago por completo.",
   transactionFailedHint:
-    "O pagamento não foi concluído. O dinheiro está na sua carteira.",
+    "O pagamento não foi concluído. O destinatário não recebeu nada.",
   transactionPaidRequest: "Pedido de pagamento pago",
   transactionReceivedForRequest: "Recebido por um pedido de pagamento",
   transactionReceivedFromUnknown: "Recebido de remetente desconhecido",

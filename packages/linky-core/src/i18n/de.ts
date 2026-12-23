@@ -577,13 +577,13 @@ export const de = {
   transactionDetailLnurlSuccessUrl: "Link des Empfängers",
   transactionCompleted: "abgeschlossen",
   transactionPendingLightningHint:
-    "Der Mint sendet diese Zahlung noch. Schlägt sie fehl, kommt das Geld in deine Wallet zurück.",
+    "Der Mint sendet diese Zahlung noch. Sie kann noch gelingen oder fehlschlagen.",
   transactionPendingDeliveryHint:
     "Die Zahlung wartet auf die Zustellung an den Empfänger.",
   transactionPendingRequestHint:
     "Die Anforderung ist noch nicht vollständig bezahlt.",
   transactionFailedHint:
-    "Die Zahlung ist nicht durchgegangen. Das Geld ist in deiner Wallet.",
+    "Die Zahlung ist nicht durchgegangen. Der Empfänger hat nichts erhalten.",
   transactionPaidRequest: "Zahlungsanforderung bezahlt",
   transactionReceivedForRequest: "Für eine Zahlungsanforderung erhalten",
   transactionReceivedFromUnknown: "Von unbekanntem Absender erhalten",
