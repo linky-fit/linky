@@ -152,6 +152,44 @@ describe("pwaUpdate", () => {
     localStorage.clear();
   });
 
+  describe("an accepted update no worker takeover reloads within 1.5 s", () => {
+    const setup = async (waiting: boolean) => {
+      const locks = makeWebLocks();
+      const serviceWorker = Object.assign(new EventTarget(), {
+        getRegistration: async () => ({ waiting: waiting ? {} : null }),
+      });
+      vi.stubGlobal("navigator", { locks, serviceWorker });
+      const pwaUpdate = await loadPwaUpdate();
+      pwaUpdate.recordPwaRegistered(() => Promise.resolve());
+      pwaUpdate.holdUpdatesForWalletWorkInEveryTab();
+      await pwaUpdate.applyPwaUpdate();
+      await vi.advanceTimersByTimeAsync(1_500);
+      return { pwaUpdate, serviceWorker };
+    };
+
+    it("keeps the page usable while the old worker is busy, and reloads once the new one takes over", async () => {
+      const { pwaUpdate, serviceWorker } = await setup(true);
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(location.reload).not.toHaveBeenCalled();
+      const release = await pwaUpdate.acquireWalletWorkGuardUnlessReloading();
+
+      serviceWorker.dispatchEvent(new Event("controllerchange"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(location.reload).not.toHaveBeenCalled();
+
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(location.reload).toHaveBeenCalledTimes(1);
+    });
+
+    it("reloads when no worker is waiting to take over", async () => {
+      await setup(false);
+
+      expect(location.reload).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe("with wallet work running in another tab", () => {
     const setup = async () => {
       const locks = makeWebLocks();
