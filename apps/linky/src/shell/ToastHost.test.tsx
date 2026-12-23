@@ -27,9 +27,12 @@ it("closes a plain toast on a tap", async () => {
   const region = screen.querySelector("[aria-live=polite]");
   expect(region?.querySelector("[role=button]")).toBeNull();
   await act(async () => {
-    region?.firstElementChild?.dispatchEvent(
-      new MouseEvent("click", { bubbles: true }),
-    );
+    [...(region?.querySelectorAll("*") ?? [])]
+      .find(
+        (element) =>
+          element.textContent === "Saved" && !element.children.length,
+      )
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   });
   expect(screen.textContent).not.toContain("Saved");
 });

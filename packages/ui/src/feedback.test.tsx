@@ -1,7 +1,7 @@
 import { AccessibilityInfo, Platform } from "react-native";
 import { afterEach, expect, it, vi } from "vitest";
 import { render } from "../test/render";
-import { Toast } from "./feedback";
+import { Toast, ToastStack } from "./feedback";
 
 afterEach(() => void vi.restoreAllMocks());
 
@@ -15,4 +15,15 @@ it.each([
     .mockReturnValue(undefined);
   await render(<Toast title="Saved" />);
   expect(announce.mock.calls).toEqual(calls);
+});
+
+it("keeps toasts clear of the status bar, so they do not cover the top bar", async () => {
+  const container = await render(
+    <ToastStack>
+      <Toast title="Saved" />
+    </ToastStack>,
+  );
+  expect(container.querySelector("[data-safe-area=top]")?.textContent).toBe(
+    "Saved",
+  );
 });

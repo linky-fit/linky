@@ -7,6 +7,7 @@ import type { LabeledAction } from "./controls";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
 import { Row, Stack, Text } from "./layout";
+import { SafeAreaTop } from "./safe-area-edges";
 import { Spinner } from "./spinner";
 import { toneColors, toneIcons } from "./styles";
 import type { Tone } from "./tokens";
@@ -131,21 +132,28 @@ export function Toast({ title, actions, onDismiss, onPress }: ToastProps) {
   );
 }
 
-/** Positions toasts at the top edge, above every overlay. Keep it mounted while empty: screen readers announce only what is added to a live region they already know. */
+/** Positions toasts under the top bar, above every overlay. Keep it mounted while empty: screen readers announce only what is added to a live region they already know. */
 export function ToastStack({ children }: { children: ReactNode }) {
   return (
     <Stack
       position="absolute"
-      top="$huge"
+      top={0}
       right="$md"
       left="$md"
-      alignItems="flex-end"
-      gap="$sm"
       zIndex="$toast"
       pointerEvents="box-none"
       aria-live="polite"
     >
-      {children}
+      <SafeAreaTop>
+        <Stack
+          marginTop="$huge"
+          alignItems="flex-end"
+          gap="$sm"
+          pointerEvents="box-none"
+        >
+          {children}
+        </Stack>
+      </SafeAreaTop>
     </Stack>
   );
 }
