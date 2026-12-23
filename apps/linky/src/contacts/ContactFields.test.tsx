@@ -112,6 +112,7 @@ const openForm = async (
     update,
     pressEnter: (name: string) => pressEnter(field(name)),
     pressButton: (name: string) => press(buttonNamed(view, name)),
+    button: (name: string) => buttonNamed(view, name),
     saveButton: () => buttonNamed(view, "Save"),
     /** Another device changes the open contact; the next render shows it. */
     syncContact: (changes: Partial<Contact>) => {
@@ -207,6 +208,14 @@ it("keeps a group still being typed when another group is tapped", async () => {
     expect.anything(),
     expect.objectContaining({ groupNamesJson: '["Work","Family"]' }),
   );
+});
+
+it("keeps the groups below the field, where adding one does not move it", async () => {
+  const form = await openForm({ name: "Alice" });
+  const position = form
+    .field("group")
+    ?.compareDocumentPosition(form.button("Work") ?? document);
+  expect(position).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
 it("adds a new contact with the group still being typed", async () => {

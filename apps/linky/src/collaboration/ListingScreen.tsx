@@ -361,18 +361,20 @@ function ListingDetail({
             }
           />
         </Row>
-        <UnitCyclePressable cycles={listingPriceFollowsDisplayUnit(listing)}>
-          <Row gap="$sm" alignItems="baseline" flexWrap="wrap">
-            <Text variant="title" bold testID="listing-price">
-              {formatListingPrice(
-                listing,
-                { displayCurrency, fiatRates, lang },
-                t,
-              )}
-            </Text>
-            <Text color="$colorMuted">{listing.unit}</Text>
-          </Row>
-        </UnitCyclePressable>
+        <Row maxWidth="100%">
+          <UnitCyclePressable cycles={listingPriceFollowsDisplayUnit(listing)}>
+            <Row gap="$sm" alignItems="baseline" flexWrap="wrap">
+              <Text variant="title" bold testID="listing-price">
+                {formatListingPrice(
+                  listing,
+                  { displayCurrency, fiatRates, lang },
+                  t,
+                )}
+              </Text>
+              <Text color="$colorMuted">{listing.unit}</Text>
+            </Row>
+          </UnitCyclePressable>
+        </Row>
         {isOwn && liveEntry ? (
           <Row gap="$xs" alignItems="center" testID="listing-audience">
             <Icon name="Eye" size="sm" color="$colorMuted" />

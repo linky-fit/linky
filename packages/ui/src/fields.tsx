@@ -132,7 +132,7 @@ export function TextField({
           }
           {...props}
           // Tamagui's native input reads this name and drops `autoFocus`.
-          autoFocusNative={props.autoFocus}
+          autoFocusNative={props.autoFocus ?? false}
         />
         {trailing ? (
           <Row
