@@ -24,6 +24,7 @@ const transaction = (
   mint: null,
   note: null,
   pendingLabel: null,
+  label: null,
   status,
   unit: "sat",
 });

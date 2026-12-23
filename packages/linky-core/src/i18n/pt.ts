@@ -106,6 +106,11 @@ export const pt = {
   menu: "Menu",
   transactionsTitle: "Transações",
   transactionWhen: "Quando",
+  paymentLabel: "Etiqueta",
+  paymentLabelAdd: "Adicionar etiqueta",
+  paymentLabelHint: "Só você vê, em todos os seus dispositivos.",
+  paymentLabelSaveFailed:
+    "Não foi possível salvar a etiqueta. Tente novamente.",
   transactionTitle: "Pagamento",
   recurringPaymentsTitle: "Pagamentos recorrentes",
   recurringEmptyHint:

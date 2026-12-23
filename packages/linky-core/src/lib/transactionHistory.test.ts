@@ -39,6 +39,7 @@ const makeRow = (
   unit: null,
   error: null,
   pendingLabel: null,
+  label: null,
   ...overrides,
 });
 

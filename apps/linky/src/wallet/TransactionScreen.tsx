@@ -1,4 +1,4 @@
-import type { TransactionRecord } from "@linky-fit/linksync";
+import type { TransactionId, TransactionRecord } from "@linky-fit/linksync";
 import { useLiveValue } from "@linky-fit/linksync/react";
 import { readRecurringRunRef } from "@linky-fit/recurring-payment";
 import { useAtomSet } from "@linky-fit/linkstr-react";
@@ -24,6 +24,7 @@ import {
   Stack,
   Text,
 } from "@linky-fit/ui";
+import { useSaveTransactionLabel } from "@linky-fit/linky-core/react/wallet/useSaveLabel";
 import { Redirect } from "expo-router";
 import { useMemo } from "react";
 import { useCopyText } from "../contacts/clipboard";
@@ -31,6 +32,7 @@ import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate, useRoute, useRouteItem } from "../navigation/navigate";
 import { routePath, upOf } from "../navigation/routes";
 import { UnitCyclePressable } from "./DisplayAmount";
+import { PaymentLabelRow } from "./PaymentLabel";
 import { TransactionAvatar } from "./TransactionRow";
 
 const withoutScheme = (value: string) => value.replace(/^https?:\/\//u, "");
@@ -52,16 +54,14 @@ export function TransactionScreen() {
   if (route === null || resolved._tag === "NotFound")
     return <Redirect href={up} />;
   // The history reads the same records itself and may answer a moment later.
-  const item =
-    resolved._tag === "Found"
-      ? (history.transactionsById.get(resolved.value.id) ?? null)
-      : null;
+  const id = resolved._tag === "Found" ? resolved.value.id : null;
+  const item = id === null ? null : (history.transactionsById.get(id) ?? null);
   return (
     <AppScreen route={route}>
-      {item === null ? (
+      {id === null || item === null ? (
         <LoadingState label={t("loading")} />
       ) : (
-        <TransactionDetail history={history} item={item} />
+        <TransactionDetail history={history} id={id} item={item} />
       )}
     </AppScreen>
   );
@@ -69,13 +69,16 @@ export function TransactionScreen() {
 
 function TransactionDetail({
   history,
+  id,
   item,
 }: {
   readonly history: TransactionHistory;
+  readonly id: TransactionId;
   readonly item: TransactionItem;
 }) {
   const { lang, t } = useTranslation();
   const copyText = useCopyText();
+  const saveLabel = useSaveTransactionLabel();
   const { push } = useNavigate();
   const setRecurringPrefill = useAtomSet(recurringPaymentPrefillAtom);
   const detailEntries = useMemo(
@@ -110,13 +113,20 @@ function TransactionDetail({
           </Text>
         </UnitCyclePressable>
         {problem ? <Pill label={problem.label} tone={problem.tone} /> : null}
-        {item.note ? (
-          <Text color="$colorSubtle" textAlign="center">
-            {item.note}
-          </Text>
-        ) : null}
       </Stack>
       <Section grouped>
+        <PaymentLabelRow
+          label={item.label}
+          onSave={(label) => saveLabel(id, label)}
+        />
+        {item.note ? (
+          <ListRow
+            title={item.note}
+            wrapTitle
+            description={t("paymentNoteLabel")}
+            testID="transaction-note"
+          />
+        ) : null}
         <ListRow
           title={t("transactionWhen")}
           value={formatDateTime(item.createdAtSec * 1000, lang)}

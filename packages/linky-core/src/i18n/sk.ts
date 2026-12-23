@@ -103,6 +103,10 @@ export const sk = {
   menu: "Menu",
   transactionsTitle: "Transakcie",
   transactionWhen: "Kedy",
+  paymentLabel: "Označenie",
+  paymentLabelAdd: "Pridať označenie",
+  paymentLabelHint: "Vidíte ho len vy, na všetkých svojich zariadeniach.",
+  paymentLabelSaveFailed: "Označenie sa nepodarilo uložiť. Skúste to znova.",
   transactionTitle: "Platba",
   recurringPaymentsTitle: "Pravidelné platby",
   recurringEmptyHint:
