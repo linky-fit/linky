@@ -17,7 +17,7 @@ import { describe, expect, it } from "vitest";
 import { applyChatMessageReceived } from "../../lib/chatInbox";
 import { createSecretKey } from "../../testing/nostrKeys";
 import { makeTestLinkyStore } from "../../testing/linkyStore";
-import { makeChatWrites } from "./chatWrites";
+import { makeChatWrites, type ChatWrites } from "./chatWrites";
 
 const contactId = createId<"Contact">();
 const peerPubkey = getPublicKey(createSecretKey(2));
@@ -66,18 +66,7 @@ const chatWritesFailing = (failures: number) => {
       writtenOf: writes.writtenOf,
     });
   const stored = () => Effect.runPromise(real.messages.all);
-  const send = (content: string) =>
-    writes.appendLocalNostrMessage({
-      contactId,
-      content,
-      createdAtSec: 1_700_000_200,
-      direction: "out",
-      pubkey: peerPubkey,
-      rumorId: null,
-      status: "pending",
-      wrapId: "",
-    });
-  return { deliver, send, stored, writes };
+  return { deliver, stored, writes };
 };
 
 describe("a message delivered again", () => {
@@ -89,6 +78,43 @@ describe("a message delivered again", () => {
 
     expect(await again.written).toEqual({ ok: true });
     expect(await stored()).toHaveLength(1);
+  });
+});
+
+describe("a message taken back", () => {
+  const send = (writes: ChatWrites, rumorId: RumorId) =>
+    writes.appendLocalNostrMessage({
+      contactId,
+      content: "hello",
+      createdAtSec: 1_700_000_200,
+      direction: "out",
+      pubkey: peerPubkey,
+      rumorId,
+      status: "pending",
+      wrapId: `pending:${rumorId}`,
+    });
+  const first = RumorId.make("b".repeat(64));
+  const second = RumorId.make("c".repeat(64));
+
+  it("is gone, and the same text sent within the same second is stored again", async () => {
+    const { stored, writes } = chatWritesFailing(0);
+    await send(writes, first).written;
+
+    expect(await writes.takeBackMessage(first)).toEqual({ ok: true });
+    expect(await stored()).toEqual([]);
+
+    expect(await send(writes, second).written).toEqual({ ok: true });
+    expect(await stored()).toMatchObject([{ rumorId: second }]);
+  });
+
+  it("leaves an earlier message with the same text alone", async () => {
+    const { stored, writes } = chatWritesFailing(0);
+    await send(writes, first).written;
+    await send(writes, second).written;
+
+    await writes.takeBackMessage(second);
+
+    expect(await stored()).toMatchObject([{ rumorId: first }]);
   });
 });
 

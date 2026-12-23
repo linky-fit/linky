@@ -1,3 +1,5 @@
+import { useAtomValue } from "@linky-fit/linkstr-react";
+import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useAmountInputKeypad } from "@linky-fit/linky-core/react/wallet/useAmountInputKeypad";
@@ -65,6 +67,10 @@ export function PaymentAmountPanel({
     readClipboardText,
   });
   const send = useSingleFlight(onSubmit);
+  const walletOpRunning = useAtomValue(walletOpRunningAtom);
+  const blockedReason =
+    submitBlockedReason ??
+    (walletOpRunning && busy && !send.busy ? t("walletBusy") : undefined);
   const target = useTourTarget(tourTarget);
   return (
     <Stack
@@ -86,7 +92,7 @@ export function PaymentAmountPanel({
             <>
               {/* Fixed height, so a blocked reason never moves the keys under a typing thumb. */}
               <Stack minHeight={32} justifyContent="center" alignItems="center">
-                {submitBlockedReason ? (
+                {blockedReason ? (
                   <Text
                     variant="caption"
                     bold
@@ -95,7 +101,7 @@ export function PaymentAmountPanel({
                     numberOfLines={2}
                     testID="payment-blocked-reason"
                   >
-                    {submitBlockedReason}
+                    {blockedReason}
                   </Text>
                 ) : (
                   amountHint
@@ -109,7 +115,7 @@ export function PaymentAmountPanel({
           icon={submitIcon}
           loading={busy || send.busy}
           disabled={busy || send.busy || submitDisabled}
-          tooltip={submitBlockedReason}
+          tooltip={blockedReason}
           testID="pay-send"
           onPress={() => void send.run()}
         >

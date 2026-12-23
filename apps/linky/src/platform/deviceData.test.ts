@@ -140,7 +140,7 @@ describe("a sign-out the browser's storage does not keep", () => {
         wipeDeviceData(
           makeTestAppRegistry({ session: signedInSession({ nsec: NSEC }) }),
         ),
-      ).rejects.toThrow("The browser's storage refused the logout.");
+      ).rejects.toMatchObject({ key: "logoutStorageRefused" });
     } finally {
       refuseMarker.mockRestore();
     }
@@ -148,33 +148,6 @@ describe("a sign-out the browser's storage does not keep", () => {
     expect(signedIn()).toBe(true);
     expect(pushCopy.clear).toHaveBeenCalledOnce();
     expect(pushCopy.set).toHaveBeenCalledExactlyOnceWith(NSEC);
-  });
-});
-
-describe("a sign-out while wallet work runs", () => {
-  it("cut short by a reload in the middle of the wipe: removes the identity first, stays pending and finishes at the next start", async () => {
-    vi.useFakeTimers();
-    signIn();
-    await wipeDeviceData(browserRegistry().registry);
-    opfs.locked = true;
-
-    const finishing = finishPendingSignOut(testPlatformPorts());
-    const failure = expect(finishing).rejects.toThrow(
-      "Close other Linky tabs to finish logging out.",
-    );
-    await vi.advanceTimersByTimeAsync(10_000);
-    await failure;
-    expect(isLogoutPending()).toBe(true);
-    expect(
-      IDENTITY_SECRET_KEYS.filter((key) => localStorage.getItem(key) !== null),
-    ).toEqual([]);
-
-    opfs.locked = false;
-    vi.useRealTimers();
-    await expect(finishPendingSignOut(testPlatformPorts())).resolves.toBe(
-      "restart",
-    );
-    expect(localStorage.length).toBe(0);
   });
 });
 

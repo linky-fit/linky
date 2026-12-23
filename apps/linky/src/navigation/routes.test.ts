@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readdirSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { createId } from "@linky-fit/linksync";
 import { parsePubkey } from "@linky-fit/linkstr";
 import { describe, expect, it } from "vitest";
@@ -8,8 +8,8 @@ import {
   destinationKinds,
   paramId,
   pathOf,
+  patternOfRouteFile,
   routes,
-  upOf,
   type Destination,
   type DestinationKind,
 } from "./routes";
@@ -168,22 +168,6 @@ describe("routes", () => {
     },
   );
 
-  it.each([
-    ["topupInvoice", "wallet"],
-    ["topupNoAmount", "wallet"],
-    ["onchainReceive", "wallet"],
-    ["lnAddressPay", "wallet"],
-    ["recurringPaymentNew", "wallet"],
-    ["bankPayment", "proxyPayments"],
-    ["cashuTokens", "advanced"],
-    ["cashuTokenEmit", "cashuTokens"],
-  ] as const)(
-    "%s goes back to %s, not to the form or section it did not come from",
-    (kind, up) => {
-      expect(upOf({ kind })?.kind).toBe(up);
-    },
-  );
-
   it("keys a param's id by the device's salt, so a known value's digest does not name it", () => {
     const relay = "wss://relay.damus.io";
     const idUnder = (deviceSalt: string) =>
@@ -200,12 +184,7 @@ describe("routes", () => {
 const appRoutePaths = (dir: string): string[] =>
   readdirSync(dir, { recursive: true, encoding: "utf8" })
     .filter((file) => file.endsWith(".tsx") && !file.includes("_layout"))
-    .map((file) =>
-      `/${relative(dir, join(dir, file))}`
-        .replace(/\.tsx$/, "")
-        .replace(/\/\([^)]+\)/g, "")
-        .replace(/\/index$/, ""),
-    );
+    .map((file) => patternOfRouteFile(`./${file}`));
 
 it("has one screen file per destination under app/(app)", () => {
   const files = appRoutePaths(join(import.meta.dirname, "../../app/(app)"));

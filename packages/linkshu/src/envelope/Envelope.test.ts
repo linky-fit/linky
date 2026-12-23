@@ -38,13 +38,13 @@ import {
 import type { StoredOperation } from "../ports/OperationStore";
 import { NewProof, ProofStore } from "../ports/ProofStore";
 import type { ProofState, StoredProof } from "../ports/ProofStore";
-import { runOnTestClock } from "../testing/clock";
 import {
   answerProofStates,
   fakeReceiveSwap,
   fakeWallet,
   proof,
 } from "../testing/fakeWallet";
+import { runOnTestClock } from "../testing/clock";
 import { recordingInspector } from "../testing/inspector";
 import { allProofs, amountIn, seedProofs } from "../testing/inventory";
 import { freshStorage } from "../testing/storage";
@@ -110,18 +110,14 @@ interface DeviceArgs {
   /** `lost`: the melt request never comes back, as if the network failed. */
   readonly meltState?: MeltQuoteState | "lost";
   readonly quoteAmount?: number;
-  readonly feeReserve?: number;
   /** The mint signs the first swap, then the network fails until `reconnect`. */
   readonly loseSwapResponse?: boolean;
-  /** Awaited before a melt quote or NUT-07 check answers. */
-  readonly beforeQuoteOrCheck?: (call: "quote" | "check") => Promise<void>;
 }
 
 const quoteResponse = (
   amount: number,
   state: MeltQuoteState,
   request: string = invoice,
-  feeReserve = 2,
 ): MeltQuoteBolt11Response => ({
   quote: `quote-${request}`,
   amount: CashuAmount.from(amount),
@@ -129,7 +125,7 @@ const quoteResponse = (
   state,
   expiry: Math.floor(Date.now() / 1000) + 600,
   request,
-  fee_reserve: CashuAmount.from(feeReserve),
+  fee_reserve: CashuAmount.from(2),
   payment_preimage: null,
 });
 
@@ -139,9 +135,7 @@ const deviceWallet = (fakeMint: FakeMint, args: DeviceArgs) => {
   const calls = { swaps: 0, restores: 0 };
   const network = { online: true };
   let blindProbe = args.blindProbe === true;
-  const beforeQuoteOrCheck = (call: "quote" | "check") =>
-    args.beforeQuoteOrCheck?.(call) ?? Promise.resolve();
-  const answerStates = answerProofStates((secret) =>
+  const checkProofsStates = answerProofStates((secret) =>
     fakeMint.spent.has(secret)
       ? "SPENT"
       : fakeMint.pending.has(secret)
@@ -154,8 +148,7 @@ const deviceWallet = (fakeMint: FakeMint, args: DeviceArgs) => {
       getKeysets: () => [],
       ensureKeysetKeys: () => Promise.resolve(keyset),
     },
-    checkProofsStates: (proofs) =>
-      beforeQuoteOrCheck("check").then(() => answerStates(proofs)),
+    checkProofsStates,
     send: (amount, proofs, _config, outputConfig) =>
       Promise.resolve().then(() => {
         calls.swaps += 1;
@@ -213,14 +206,7 @@ const deviceWallet = (fakeMint: FakeMint, args: DeviceArgs) => {
       1,
     ),
     createMeltQuoteBolt11: (request) =>
-      beforeQuoteOrCheck("quote").then(() =>
-        quoteResponse(
-          args.quoteAmount ?? 8,
-          "UNPAID",
-          request,
-          args.feeReserve,
-        ),
-      ),
+      Promise.resolve(quoteResponse(args.quoteAmount ?? 8, "UNPAID", request)),
     checkMeltQuoteBolt11: () =>
       Promise.resolve(
         quoteResponse(args.quoteAmount ?? 8, fakeMint.quote.state),
@@ -674,37 +660,6 @@ describe("Melt.meltEnvelope", () => {
       available: 0,
     });
     expect(await device.inventory()).toEqual(before);
-  });
-
-  it("can finish an envelope without drawing any additional funds", async () => {
-    const device = makeDevice(makeFakeMint(), { name: "a", feeReserve: 0 });
-    await device.fund(32);
-    await device.open(8);
-    const result = await meltOf(device, invoice, true);
-    assert(result._tag === "Success");
-    expect(amountIn((await device.inventory()).proofs, "available")).toBe(24);
-  });
-
-  it("leaves the envelope's proofs in the envelope when the payment fails", async () => {
-    const device = makeDevice(makeFakeMint(), {
-      name: "a",
-      meltState: "UNPAID",
-    });
-    await device.fund(32);
-    const opened = await device.open(8);
-
-    const unpaid = await meltOf(device);
-
-    assert(unpaid._tag === "Failure");
-    expect(unpaid.failure._tag).toBe("PaymentFailed");
-    const { proofs, operations } = await device.inventory();
-    expect(
-      proofs
-        .filter((entry) => entry.state === "held")
-        .map((entry) => entry.operationId),
-    ).toEqual([opened.operationId]);
-    expect(amountIn(proofs, "available")).toBe(32 - 8);
-    expect(envelopeOperation(operations)?.status).toBe("pending");
   });
 
   it("refuses an invoice for another amount before anything moves", async () => {

@@ -13,6 +13,9 @@ export const ONCHAIN_CONFIG_IDENTIFIER: AppDataIdentifier =
 /** A deposit counts as received once it has this many confirmations. */
 export const REQUIRED_CONFIRMATIONS = 2;
 
+/** The `reason` of the `cancelled` update that answers the user's own cancel. */
+export const CANCELLED_BY_USER_REASON = "Cancelled by the user.";
+
 /** The amounts in sats an on-chain send can be made for when the config names none. */
 export const DEFAULT_TRANSFER_AMOUNTS: readonly [number, ...number[]] = [
   100_000, 250_000, 500_000, 1_000_000,

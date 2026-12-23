@@ -1,11 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { View } from "tamagui";
 import type { TransitionName } from "./animations";
+import { useIosAnnouncement } from "./announce";
 import { Button, IconButton, Pressable } from "./controls";
 import type { LabeledAction } from "./controls";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
 import { Row, Stack, Text } from "./layout";
+import { SafeAreaTop } from "./safe-area-edges";
 import { Spinner } from "./spinner";
 import { toneColors, toneIcons } from "./styles";
 import type { Tone } from "./tokens";
@@ -87,15 +89,23 @@ export type ToastProps =
   | {
       title: string;
       actions?: ReadonlyArray<LabeledAction> | undefined;
+      /** Runs on a tap anywhere on the toast, which screen readers still meet as plain text. */
+      onDismiss?: (() => void) | undefined;
       onPress?: never;
     }
-  | { title: string; onPress: () => void; actions?: never };
+  | {
+      title: string;
+      onPress: () => void;
+      actions?: never;
+      onDismiss?: never;
+    };
 
-export function Toast({ title, actions, onPress }: ToastProps) {
+export function Toast({ title, actions, onDismiss, onPress }: ToastProps) {
+  useIosAnnouncement(title);
   const Frame = onPress ? Pressable : Row;
   return (
     <Frame
-      onPress={onPress}
+      onPress={onPress ?? onDismiss}
       gap="$md"
       paddingHorizontal="$md"
       paddingVertical="$sm"
@@ -122,21 +132,28 @@ export function Toast({ title, actions, onPress }: ToastProps) {
   );
 }
 
-/** Positions toasts at the top edge, above every overlay. */
+/** Positions toasts under the top bar, above every overlay. Keep it mounted while empty: screen readers announce only what is added to a live region they already know. */
 export function ToastStack({ children }: { children: ReactNode }) {
   return (
     <Stack
       position="absolute"
-      top="$huge"
+      top={0}
       right="$md"
       left="$md"
-      alignItems="flex-end"
-      gap="$sm"
       zIndex="$toast"
       pointerEvents="box-none"
       aria-live="polite"
     >
-      {children}
+      <SafeAreaTop>
+        <Stack
+          marginTop="$huge"
+          alignItems="flex-end"
+          gap="$sm"
+          pointerEvents="box-none"
+        >
+          {children}
+        </Stack>
+      </SafeAreaTop>
     </Stack>
   );
 }

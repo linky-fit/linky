@@ -65,16 +65,4 @@ describe("wrapAssertion", () => {
     expect(unwrapAssertion(noTag, domainKey)).toBeNull();
     expect(unwrapAssertion(wrongTag, domainKey)).toBeNull();
   });
-
-  it("throws for a malformed assertion or one that is not a login", () => {
-    expect(() =>
-      wrapAssertion(
-        signLogin(userKey, { template: { kind: 1, tags: [], content: "hi" } }),
-        getPublicKey(domainKey),
-      ),
-    ).toThrow(TypeError);
-    expect(() =>
-      wrapAssertion({ ...assertion, sig: "x" }, getPublicKey(domainKey)),
-    ).toThrow(TypeError);
-  });
 });

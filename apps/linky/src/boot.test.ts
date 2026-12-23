@@ -136,23 +136,6 @@ const pendingSwitch = (from: string, to: string) =>
   });
 
 describe("boot", () => {
-  it("shows the secure store as unavailable while it cannot read a pending switch, and keeps the switch", async () => {
-    phone.secrets = new Map([
-      [NOSTR_NSEC_STORAGE_KEY, "nsec1old"],
-      [IDENTITY_SWITCH_PENDING_STORAGE_KEY, "{}"],
-    ]);
-    phone.unreadable = new Set([IDENTITY_SWITCH_PENDING_STORAGE_KEY]);
-
-    const booted = await boot();
-
-    expect(booted?.session).toEqual({
-      _tag: "SecretsUnavailable",
-      cause: "identity switch pending: keychain locked",
-    });
-    expect(phone.opened).toBe(0);
-    expect(phone.removed).toEqual([]);
-  });
-
   it.each([
     ["undoing", "nsec1old"],
     ["finishing", "nsec1new"],

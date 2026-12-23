@@ -113,8 +113,13 @@ export interface ReviewToken {
   readonly swapFailed?: boolean;
   readonly contactId: string | null;
 }
+/** Every payment waiting at one new mint, reviewed as one decision. */
+export interface MintReview {
+  readonly mint: string;
+  readonly payments: readonly ReviewToken[];
+}
 export const reviewTokenAtom = Atom.keepAlive(
-  Atom.make<ReviewToken | null>(null),
+  Atom.make<ReviewToken | MintReview | null>(null),
 );
 
 const inboxRevision = Atom.keepAlive(Atom.make(0));

@@ -1,5 +1,5 @@
 import type { Proof as CashuProof, SwapPreview } from "@cashu/cashu-ts";
-import { Duration, Effect, Ref, Result, Schema } from "effect";
+import { Effect, Ref, Result, Schema } from "effect";
 import {
   AmountConsumedByFee,
   CounterLockTimeout,
@@ -19,6 +19,7 @@ import {
 import { sat } from "../../internal/units";
 import type { KeysetId, MintUrl, TokenText } from "../../domain/primitives";
 import type { InspectorService } from "../../inspector/Inspector";
+import { answerWithin } from "../../internal/answerWithin";
 import { recoverFromCollision } from "../../internal/collisionRecovery";
 import {
   advanceCounterTo,
@@ -500,23 +501,6 @@ export const acceptAtMint = (
     )(swapAndKeep(ctx, wallet, scope, parsed, null, reason)),
   );
 
-/** cashu-ts sets no HTTP timeout; a mint that never answers is unreachable after this. */
-const MINT_ANSWER_TIMEOUT = Duration.seconds(15);
-
-const answerWithin =
-  (mint: MintUrl, step: string) =>
-  <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A, E | MintUnreachable> =>
-    Effect.timeoutOrElse(effect, {
-      duration: MINT_ANSWER_TIMEOUT,
-      orElse: () =>
-        Effect.fail(
-          new MintUnreachable({
-            mint,
-            detail: `${step} did not finish in time`,
-          }),
-        ),
-    });
-
 const decodeAgainst = (
   wallet: LoadedWallet,
   tokenText: TokenText,
@@ -598,9 +582,7 @@ const inputStates = (
 > =>
   !advertisesStateCheck(wallet)
     ? Effect.succeed(null)
-    : answeredStates(wallet, mint, decoded.proofs).pipe(
-        answerWithin(mint, "the proof state check"),
-      );
+    : answeredStates(wallet, mint, decoded.proofs);
 
 /** Proofs a transfer handed out and still accounts for. */
 const proofsOf = (

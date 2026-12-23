@@ -1,8 +1,6 @@
 import { afterEach, vi } from "vitest";
 import {
-  setTestRouteFocused,
   setTestStack,
-  subscribeTestRouteFocus,
   subscribeTestStack,
   TABS_ONLY,
   testRoute,
@@ -24,7 +22,6 @@ window.matchMedia = (media: string): MediaQueryList => ({
 });
 
 afterEach(() => {
-  setTestRouteFocused(true);
   setTestStack(TABS_ONLY);
 });
 
@@ -48,8 +45,7 @@ vi.mock("expo-router", async () => {
     Redirect: vi.fn(() => null),
     useFocusEffect: (effect: () => void | (() => void)) =>
       useEffect(effect, [effect]),
-    useIsFocused: () =>
-      useSyncExternalStore(subscribeTestRouteFocus, () => testRoute.focused),
+    useIsFocused: () => true,
     useLocalSearchParams: () => testRoute.params,
     usePathname: () => testRoute.pathname,
     useNavigationContainerRef: () => {

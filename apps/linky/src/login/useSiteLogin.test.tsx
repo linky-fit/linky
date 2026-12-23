@@ -250,7 +250,6 @@ describe("useSiteLogin", () => {
         "callback-not-listed",
         { ok: false, reason: "callback-not-listed" } as const,
       ],
-      ["malformed-link", { ok: false, reason: "malformed-link" } as const],
     ])("refuses %s without any way to approve", async (reason, result) => {
       resolve.mockResolvedValue(result);
       const rendered = await renderInRegistry(<Harness />);

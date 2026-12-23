@@ -1,4 +1,4 @@
-import { planSendMint, type MintUrl } from "@linky-fit/linkshu";
+import { planSendMint } from "@linky-fit/linkshu";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { isSpellingOf } from "@linky-fit/linky-core/lib/mintSpelling";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
@@ -15,22 +15,18 @@ import { useLinkshuCommands } from "./useLinkshuCommands";
  */
 export function LightningFeeHint({
   amountSat,
-  sourceMint,
 }: {
-  readonly sourceMint?: MintUrl | undefined;
   readonly amountSat: number;
 }) {
   const { lang, t } = useTranslation();
   const probeLightningFee = useLinkshuCommands()?.probeLightningFee ?? null;
   const { balances } = useWalletInventory();
   const defaultMint = useAtomValue(defaultMintAtom);
-  const mint =
-    sourceMint ??
-    planSendMint({
-      balances: balances.perMint,
-      amount: amountSat,
-      isPreferredMint: isSpellingOf(defaultMint),
-    });
+  const mint = planSendMint({
+    balances: balances.perMint,
+    amount: amountSat,
+    isPreferredMint: isSpellingOf(defaultMint),
+  });
   const lightningFee = useLightningFeeProbe(probeLightningFee, mint);
   if (typeof lightningFee === "string") return null;
   // Fees are a few sats, which a fiat display unit would round to zero.

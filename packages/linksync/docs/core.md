@@ -1,6 +1,6 @@
 # Core
 
-The generic shard store: no Linky in it. The repositories are its everyday surface; call the store directly to boot it, to add a scope or a port, and for what the repositories do not wrap (`forget`, `rotate`, `ingest`, `copies`, `copiesOf`, `copiesOfIds`, `copiesWhere`, `oldestWhere`, `highest`, hydration, pointer repair). `copiesWhere`, `oldestWhere` and `highest` narrow a read through the port's `readCopiesWhere`, `readOldest` and `readHighest` ([ports](./ports.md#sharddb)), over the visible shards.
+The generic shard store: no Linky in it. The repositories are its everyday surface; call the store directly to boot it, to add a scope or a port, and for what the repositories do not wrap (`forget`, `rotate`, `ingest`, `copies`, `copiesOf`, `copiesOfIds`, `copiesWhere`, `oldestWhere`, `highest`, hydration, completeness, pointer repair). `copiesWhere`, `oldestWhere` and `highest` narrow a read through the port's `readCopiesWhere`, `readOldest` and `readHighest` ([ports](./ports.md#sharddb)), over the visible shards.
 
 ## Scopes
 
@@ -27,7 +27,7 @@ Set `omitNullOnCopy(table, column)` to return true for columns where an absent v
 
 1. `reconcileSync()` right after creating the store. Before [hydration](#hydration) completes on a returning device, sync subscribes only the app owner and the priority shards required to hydrate; once hydrated, it subscribes every visible shard of every scope in the background, and nothing else is subscribed. For an explicit full sync after hydration, call `prepareFullSync()` to refresh committed changes and subscribe every visible owner immediately. Request sync for those owners, await the routes, then call it again before reading rows. If the owner set changed, repeat the round. After reading pointers and tables, `syncOwners()`, `hydrationOwners()` and `reconcileSync()` revalidate synchronously against persisted retention so a sibling tab's confirmed `forget` cannot be undone by a mid-pass reconciliation re-subscribing a deleted shard.
 2. `followPointers(onRotated)` once, kept for the store's lifetime. It reconciles subscriptions on its first read, on every pointer change, and after forgetting, so restored pointers already present when it starts subscribe their shards too. Later pointer changes report local and remote rotations through `onRotated`.
-3. Hold every write the user did not ask for until the store is [hydrated](#hydration), and every write on a device that has never been hydrated with the account (`holdWritesUntilHydrated`).
+3. Hold every write the user did not ask for until the store is [hydrated](#hydration), and every write on a device that has never been hydrated with the account (`holdWritesUntilHydrated`). A background write that is wrong when a row is missing or outdated waits until its scope is [complete](#completeness).
 4. `repairPointers()` once, in the background: it waits for hydration and then for the Evolu relay ([pointer repair](#pointer-repair)).
 5. `forget(scope?)` only on an explicit user action. It narrows one scope, or every forgettable scope, to its newest window by collecting every shard outside that window that is either still visible or still holds local rows (cleaning up shards left below an existing retention boundary, such as rows migrated from an Evolu 7 database). It unsubscribes and deletes each forgotten shard owner locally in ascending order through `deleteOwner`, advancing persisted retention only after each confirmed deletion. If a deletion fails, previously deleted shards stay forgotten, `reconcileSync()` runs and readers are notified, later shards remain visible, and `forget` fails with `ShardDbError`.
 
@@ -47,6 +47,17 @@ The store is hydrated once the app owner has finished a sync round with an Evolu
   - `markAwaitingFirstHydration(kv, mnemonic)` writes a fresh unique token to `linky.shards.awaitingFirstHydration.<appOwnerId>` when the device adopts an account (a restore, or before clearing local data); invalid mnemonics write nothing. A persistent store opened over that marker holds writes until it hydrates, then removes the marker only if `kv` still holds the exact token it read at open, so an already-open tab hydrating an older database cannot clear a newer restore or wipe marker. `isAwaitingFirstHydration(kv, appOwnerId)` reads whether that marker is set, so an app can show a restored account as hydrating instead of empty.
   - A `memoryOnly` store starts from an empty database: when an Evolu relay is configured (`memoryOnly && hasEvoluRelay`), it holds writes until hydrated without reading or writing retention or removing the marker in `kv`.
   - When no Evolu relay is configured (`hasEvoluRelay: false`), an existing local device (no marker) hydrates immediately; a device with the marker set stays unhydrated so it never hydrates from an empty database.
+
+## Completeness
+
+Hydration lets a returning device show and use the account before its retired shards have synced, so a read right after it can miss rows, edits and removals another device wrote there. A scope is complete once the store is hydrated and every visible shard of it finished a sync round.
+
+- `complete(scope)` checks now; `subscribeComplete(scope, listener)` fires after the answer changed. The pair is a `LiveSource`.
+- Wait for it before a write that is wrong on partial data: deciding that a row does not exist, or publishing who may read something. What only shows data or applies the user's edit needs hydration alone.
+- Read the rows after `complete` answered true. Rows read before it can predate the last shard, so a check and a read that run side by side prove nothing.
+- It does not latch: a shard that becomes visible later, as after a rotation, makes it false until that shard synced.
+- It says what arrived since the database opened. A device that loses its connection afterwards stays complete and does not learn what others change meanwhile.
+- Nothing times out. A shard whose relays all fail, because they are unreachable or its storage is full, keeps the scope incomplete, so tell the user when something they asked for waits on it.
 
 ## Rotation
 

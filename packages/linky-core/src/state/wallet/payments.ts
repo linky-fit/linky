@@ -9,6 +9,7 @@ import {
   buildPaymentFailureAmountAttempts,
   encodePaymentRequestPayload,
   getLightningInvoicePreview,
+  parseBolt11AmountMsat,
   isAllowedPaymentRequestPostUrl,
   isRetryablePaymentAmountFailure,
   mintMoveCovers,
@@ -16,6 +17,7 @@ import {
   rankSendMints,
   type Amount,
   type AutoswapReceipt,
+  type MeltCost,
   type MeltReceipt,
   type MintUrl,
   type PaymentPending,
@@ -42,17 +44,18 @@ import {
   inferLightningAddressFromLnurlTarget,
   makeLnurlInvoiceFetcher,
 } from "../../lib/lnurlPay";
+import { lnurlPayFixedAmountSat } from "../../lib/lnurlLookup";
 import {
   normalizeMintUrl,
   toMintUrl,
   isHiddenTestMint,
 } from "../../utils/mint";
-import { getUnknownErrorMessage } from "../../utils/unknown";
+import { LocalizedError } from "../../utils/localizedError";
 import type { ReplyContext } from "../messages/chat";
 import { hasPendingPaymentFor } from "../../lib/paymentRequestStatus";
 import { publishCashuMessagePayment } from "../../lib/publishCashuMessagePayment";
 import { reportCashuSendForgotten } from "../../lib/cashuSendInspector";
-import { describeTaggedCashuError } from "../../lib/cashuStoredError";
+import { mintMoveError, walletError } from "../../lib/walletError";
 import { isSpellingOf } from "../../lib/mintSpelling";
 import {
   reportPaymentRequestDelivery,
@@ -83,8 +86,10 @@ import { defaultMintAtom } from "./defaultMint";
 import { mintInfoByUrlAtom } from "./mintInfo";
 import {
   attemptAtMints,
+  mintRefusalOf,
   mintReachabilityAtom,
   type MintReachability,
+  type MintRefusal,
 } from "./mintReachability";
 import { planDefaultMintMove, type ConfirmedMintMove } from "./moveFunds";
 import {
@@ -114,7 +119,7 @@ interface Busy {
 }
 interface Failed {
   readonly _tag: "Failed";
-  readonly detail: string;
+  readonly error: LocalizedError;
 }
 interface Invalid {
   readonly _tag: "Invalid";
@@ -134,24 +139,14 @@ export type PayInvoiceOutcome =
   | Invalid
   | NetworkFailure;
 
-/** Where the LNURL amount ladder at one mint stopped. */
-interface LadderFailure {
-  readonly _tag: "LadderFailed";
-  readonly detail: string;
+/** Why an LNURL payment of one amount failed; nothing was sent. */
+interface AddressAttemptFailure {
+  readonly _tag: "AttemptFailed";
+  readonly error: LocalizedError;
   readonly network: boolean;
-  readonly unreachable: boolean;
+  /** The mints a lower amount may be paid from; empty unless nothing was sent for want of funds. */
+  readonly lowerAt: ReadonlyArray<MintUrl>;
 }
-
-const ladderFailure = (
-  detail: string,
-  network: boolean,
-  unreachable = false,
-): LadderFailure => ({
-  _tag: "LadderFailed",
-  detail,
-  network,
-  unreachable,
-});
 
 export type PayLightningAddressOutcome =
   | {
@@ -169,7 +164,6 @@ export type PayLightningAddressOutcome =
   | NetworkFailure;
 
 export interface ContactPayment {
-  readonly sourceMint?: MintUrl | undefined;
   readonly amountSat: number;
   readonly contact: ContactRowLike;
   /** Records only the completed payment, not failed steps. */
@@ -202,8 +196,7 @@ export type PayContactOutcome =
   | { readonly _tag: "Insufficient" }
   | {
       readonly _tag: "Failed";
-      readonly detail: string;
-      readonly insufficient: boolean;
+      readonly error: LocalizedError;
     }
   | NetworkFailure
   | Busy;
@@ -267,8 +260,7 @@ export type PayPaymentRequestOutcome =
   | { readonly _tag: "LockingUnsupported" }
   | {
       readonly _tag: "Failed";
-      readonly detail: string;
-      readonly insufficient: boolean;
+      readonly error: LocalizedError;
       /** The Lightning move already put the sats at this mint, where they stay. */
       readonly movedTo: string | null;
     }
@@ -325,13 +317,14 @@ export interface PaymentsCommands {
   ) => Promise<QuoteLightningInvoiceOutcome>;
   readonly payLightningAddress: (
     args: {
-      readonly sourceMint?: MintUrl | undefined;
       readonly lnAddress: string;
       readonly amountSat: number;
       readonly contact: ContactPayRowLike | null;
       readonly comment?: string | null;
       /** The pay request the user confirmed, reused for the invoice request. */
       readonly preview?: LnurlPayPreview | null;
+      /** `amountSat` is the whole balance, to be lowered until the fee fits; any other amount is paid in full or not at all. */
+      readonly sendsAll?: boolean;
     },
     options?: SendingOptions,
   ) => Promise<PayLightningAddressOutcome>;
@@ -372,6 +365,7 @@ export interface PaymentsDeps {
     | "fetchMintInfo"
     | "meltCashuInvoice"
     | "quoteCashuMelt"
+    | "quoteCashuSend"
     | "readWalletBalances"
     | "sendCashuToken"
   >;
@@ -397,9 +391,6 @@ const BUSY: Busy = { _tag: "Busy" };
 const isMintUnreachable = (error: unknown): boolean =>
   Predicate.isTagged(error, "MintUnreachable");
 const NETWORK_FAILURE: NetworkFailure = { _tag: "NetworkError" };
-
-const describeError = (error: unknown): string =>
-  describeTaggedCashuError(error) ?? getUnknownErrorMessage(error, "unknown");
 
 const describePostFailure = (
   outcome: Exclude<PostPaymentRequestPayloadOutcome, { _tag: "Delivered" }>,
@@ -453,16 +444,16 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       amount: amountSat,
     });
 
-  /** Runs `attempt` at the first of `mints` that answers; see `attemptAtMints`. */
+  /** Runs `attempt` at the first of `mints` that can pay; see `attemptAtMints`. */
   const atMints = <A>(
     mints: Arr.NonEmptyReadonlyArray<MintUrl>,
     attempt: (mint: MintUrl) => Promise<A>,
-    unreachable: (outcome: A) => boolean,
+    refusal: (outcome: A) => MintRefusal | null,
   ) =>
     attemptAtMints({
       mints,
       attempt,
-      unreachable,
+      refusal,
       reachability: deps.mintReachability,
       isOnline: deps.isOnline,
     });
@@ -488,10 +479,10 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
     Result.Result<
       MeltReceipt,
       {
-        detail: string;
+        error: LocalizedError;
         pending: PaymentPending | null;
         network: boolean;
-        unreachable: boolean;
+        refusal: MintRefusal | null;
       }
     >
   > => {
@@ -499,21 +490,27 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       const outcome = await linkshu.meltCashuInvoice(args);
       if (Result.isSuccess(outcome)) return Result.succeed(outcome.success);
       return Result.fail({
-        detail: describeError(outcome.failure),
+        error: walletError(outcome.failure, "payNotCompleted"),
         pending:
           outcome.failure._tag === "PaymentPending" ? outcome.failure : null,
         network: isNetworkFailure(outcome.failure),
-        unreachable: isMintUnreachable(outcome.failure),
+        refusal: mintRefusalOf(outcome.failure),
       });
     } catch (error) {
       return Result.fail({
-        detail: describeError(error),
+        error: walletError(error, "payNotCompleted"),
         pending: null,
         network: isNetworkFailure(error),
-        unreachable: isMintUnreachable(error),
+        refusal: mintRefusalOf(error),
       });
     }
   };
+
+  const meltRefusal = (outcome: Awaited<ReturnType<typeof melt>>) =>
+    Result.isFailure(outcome) ? outcome.failure.refusal : null;
+
+  const failureRefusal = <A>(outcome: Result.Result<A, unknown>) =>
+    Result.isFailure(outcome) ? mintRefusalOf(outcome.failure) : null;
 
   const logPendingMelt = (
     pending: PaymentPending,
@@ -590,15 +587,15 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
                 maxTotal: quote.maxTotal,
               },
             }),
-          (outcome) => Result.isFailure(outcome) && outcome.failure.unreachable,
+          meltRefusal,
         );
         if (Result.isFailure(outcome)) {
-          const { detail, pending, network } = outcome.failure;
+          const { error, pending, network } = outcome.failure;
           if (pending !== null) {
             logPendingMelt(pending, "lightning_invoice", details, null, note);
             return { _tag: "Pending", pending };
           }
-          return network ? NETWORK_FAILURE : { _tag: "Failed", detail };
+          return network ? NETWORK_FAILURE : { _tag: "Failed", error };
         }
         const receipt = outcome.success;
         logPaymentEvent({
@@ -627,14 +624,14 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
   };
 
   const payLightningAddress: PaymentsCommands["payLightningAddress"] = async (
-    { lnAddress, amountSat, contact, comment, preview, sourceMint },
+    { lnAddress, amountSat, contact, comment, preview, sendsAll = false },
     options,
   ) => {
     const paymentTarget = lnAddress.trim();
     // The LUD-12 comment is the note; an invoice description stands in
     // when there is none.
     const commentNote = (comment ?? "").trim() || null;
-    const current = await balances(sourceMint);
+    const current = await balances();
     if (amountSat > current.spendable) return shortfall(current, amountSat);
     if (!paymentTarget) return { _tag: "Invalid" };
     if (!Number.isFinite(amountSat) || amountSat <= 0)
@@ -651,130 +648,158 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
           return { _tag: "Insufficient" };
         options?.onSending?.();
 
-        const payFrom = async (
-          mint: MintUrl,
-        ): Promise<PayLightningAddressOutcome | LadderFailure> => {
-          const mintBalance =
-            current.perMint.find((entry) => entry.mint === mint)?.amount ?? 0;
-          // Paying the full balance leaves no headroom for fees; the ladder
-          // degrades the requested LNURL amount until amount + fees fit.
-          const attempts = buildPaymentAmountAttempts(amountSat, mintBalance);
-          const seenAttempts = new Set(attempts);
-          for (let index = 0; index < attempts.length; index += 1) {
-            const attemptedAmount = attempts[index];
-            const canRetryLower = (errorMessage: string): boolean => {
-              if (!isRetryablePaymentAmountFailure(errorMessage)) return false;
-              for (const retryAmount of buildPaymentFailureAmountAttempts(
-                attemptedAmount,
-                errorMessage,
-              )) {
-                if (seenAttempts.has(retryAmount)) continue;
-                seenAttempts.add(retryAmount);
-                attempts.push(retryAmount);
-              }
-              return index < attempts.length - 1;
-            };
-
-            let invoice: string;
-            let successAction: LnurlPaySuccessAction | null;
-            try {
-              const fetched = await fetchLnurlInvoiceForTarget(
-                paymentTarget,
-                attemptedAmount,
-                commentNote ?? undefined,
-                preview,
-              );
-              if (fetched.lightningAddress)
-                resolvedLightningAddress = fetched.lightningAddress;
-              invoice = fetched.pr;
-              successAction = fetched.successAction;
-            } catch (error) {
-              const errorMessage = getUnknownErrorMessage(error, "unknown");
-              const network = !deps.isOnline();
-              if (!network && canRetryLower(errorMessage)) continue;
-              return ladderFailure(errorMessage, network);
-            }
-            const note =
-              commentNote ??
-              getLightningInvoicePreview(invoice)?.description ??
-              null;
-
-            const outcome = await melt({ invoice, mint });
-            if (Result.isFailure(outcome)) {
-              const { detail, pending, network, unreachable } = outcome.failure;
-              if (pending !== null) {
-                logPendingMelt(
-                  pending,
-                  "lightning_address",
-                  {
-                    lightningAddress: resolvedLightningAddress,
-                    lightningInvoice: invoice,
-                  },
-                  contact?.id ?? null,
-                  note,
-                );
-                return { _tag: "Pending", pending };
-              }
-              if (!network && canRetryLower(detail)) continue;
-              return ladderFailure(detail, network, unreachable);
-            }
-
-            const receipt = outcome.success;
-            logPaymentEvent({
-              direction: "out",
-              status: "ok",
-              transactionId: transactionIdForQuote(
-                "melt",
-                receipt.mint,
-                receipt.quoteId,
-              ),
-              amount: receipt.paidAmount,
-              details: {
-                lightningAddress: resolvedLightningAddress,
-                lightningInvoice: invoice,
-                lightningPreimage: receipt.preimage,
-                ...(successAction?.tag === "message"
-                  ? { lnurlSuccessMessage: successAction.message }
-                  : {}),
-                ...(successAction?.tag === "url"
-                  ? {
-                      lnurlSuccessUrl: successAction.url,
-                      ...(successAction.description
-                        ? {
-                            lnurlSuccessUrlDescription:
-                              successAction.description,
-                          }
-                        : {}),
-                    }
-                  : {}),
-              },
-              fee: receipt.feePaid + receipt.swapFee,
-              mint: receipt.mint,
-              note,
-              unit: "sat",
-              error: null,
-              contactId: contact?.id ?? null,
-              method: "lightning_address",
-              phase: "complete",
-            });
+        /** One invoice for every mint, so at most one of them can pay it. */
+        const payAmount = async (
+          attemptedAmount: number,
+          candidates: Arr.NonEmptyReadonlyArray<MintUrl>,
+        ): Promise<PayLightningAddressOutcome | AddressAttemptFailure> => {
+          let invoice: string;
+          let successAction: LnurlPaySuccessAction | null;
+          try {
+            const fetched = await fetchLnurlInvoiceForTarget(
+              paymentTarget,
+              attemptedAmount,
+              commentNote ?? undefined,
+              preview,
+            );
+            // An open-amount target can turn into a fixed price after the user confirmed, and a fresh quote is followed within 2 %.
+            if (
+              preview &&
+              lnurlPayFixedAmountSat(preview) === null &&
+              parseBolt11AmountMsat(fetched.pr) !== attemptedAmount * 1000
+            )
+              throw new Error("LNURL invoice amount changed");
+            if (fetched.lightningAddress)
+              resolvedLightningAddress = fetched.lightningAddress;
+            invoice = fetched.pr;
+            successAction = fetched.successAction;
+          } catch (cause) {
+            const error = walletError(cause, "payRecipientNoInvoice");
             return {
-              _tag: "Paid",
-              receipt,
-              lightningAddress: resolvedLightningAddress,
-              successAction,
+              _tag: "AttemptFailed",
+              error,
+              network: !deps.isOnline(),
+              lowerAt: isRetryablePaymentAmountFailure(error.message)
+                ? candidates
+                : [],
             };
           }
-          return ladderFailure("unknown", false);
+          const note =
+            commentNote ??
+            getLightningInvoicePreview(invoice)?.description ??
+            null;
+
+          const shortMints: MintUrl[] = [];
+          const { outcome } = await atMints(
+            candidates,
+            async (mint) => {
+              const attempt = await melt({ invoice, mint });
+              if (meltRefusal(attempt) === "short") shortMints.push(mint);
+              return attempt;
+            },
+            meltRefusal,
+          );
+          if (Result.isFailure(outcome)) {
+            const { error, pending, network, refusal } = outcome.failure;
+            if (pending === null)
+              return {
+                _tag: "AttemptFailed",
+                error,
+                network,
+                lowerAt: refusal === null ? [] : shortMints,
+              };
+            logPendingMelt(
+              pending,
+              "lightning_address",
+              {
+                lightningAddress: resolvedLightningAddress,
+                lightningInvoice: invoice,
+              },
+              contact?.id ?? null,
+              note,
+            );
+            return { _tag: "Pending", pending };
+          }
+
+          const receipt = outcome.success;
+          logPaymentEvent({
+            direction: "out",
+            status: "ok",
+            transactionId: transactionIdForQuote(
+              "melt",
+              receipt.mint,
+              receipt.quoteId,
+            ),
+            amount: receipt.paidAmount,
+            details: {
+              lightningAddress: resolvedLightningAddress,
+              lightningInvoice: invoice,
+              lightningPreimage: receipt.preimage,
+              ...(successAction?.tag === "message"
+                ? { lnurlSuccessMessage: successAction.message }
+                : {}),
+              ...(successAction?.tag === "url"
+                ? {
+                    lnurlSuccessUrl: successAction.url,
+                    ...(successAction.description
+                      ? {
+                          lnurlSuccessUrlDescription: successAction.description,
+                        }
+                      : {}),
+                  }
+                : {}),
+            },
+            fee: receipt.feePaid + receipt.swapFee,
+            mint: receipt.mint,
+            note,
+            unit: "sat",
+            error: null,
+            contactId: contact?.id ?? null,
+            method: "lightning_address",
+            phase: "complete",
+          });
+          return {
+            _tag: "Paid",
+            receipt,
+            lightningAddress: resolvedLightningAddress,
+            successAction,
+          };
         };
 
-        const { outcome } = await atMints(
-          mints,
-          payFrom,
-          (outcome) => outcome._tag === "LadderFailed" && outcome.unreachable,
-        );
-        if (outcome._tag !== "LadderFailed") return outcome;
-        const { detail, network } = outcome;
-        return network ? NETWORK_FAILURE : { _tag: "Failed", detail };
+        // The balance may have grown since the user chose to send all of it.
+        const stepsDown = sendsAll && amountSat === current.spendable;
+        const attempts = stepsDown
+          ? buildPaymentAmountAttempts(amountSat, current.spendable)
+          : [amountSat];
+        const seenAttempts = new Set(attempts);
+        let candidates: Arr.NonEmptyReadonlyArray<MintUrl> = mints;
+        let failure: AddressAttemptFailure | null = null;
+        for (const attemptedAmount of attempts) {
+          const outcome = await payAmount(attemptedAmount, candidates);
+          if (outcome._tag !== "AttemptFailed") return outcome;
+          failure = outcome;
+          const { error, lowerAt } = outcome;
+          if (
+            !stepsDown ||
+            !deps.isOnline() ||
+            !Arr.isReadonlyArrayNonEmpty(lowerAt)
+          )
+            break;
+          candidates = lowerAt;
+          for (const lower of buildPaymentFailureAmountAttempts(
+            attemptedAmount,
+            error.message,
+          )) {
+            if (seenAttempts.has(lower)) continue;
+            seenAttempts.add(lower);
+            attempts.push(lower);
+          }
+        }
+        if (failure?.network) return NETWORK_FAILURE;
+        return {
+          _tag: "Failed",
+          error: failure?.error ?? walletError(null, "payNotCompleted"),
+        };
       },
     );
     return Option.getOrElse(paid, () => BUSY);
@@ -864,7 +889,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
     const contactId = parsedContactId.value;
     if (!deps.isOnline()) return NETWORK_FAILURE;
 
-    const current = await balances(payment.sourceMint);
+    const current = await balances();
     logPayStep("start", {
       amountSat,
       cashuBalance: current.spendable,
@@ -936,14 +961,13 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
           })
           .catch((error: unknown) => Result.fail(error));
       },
-      (sent) => Result.isFailure(sent) && isMintUnreachable(sent.failure),
+      failureRefusal,
     );
     if (Result.isFailure(sent)) {
       if (isNetworkFailure(sent.failure)) return NETWORK_FAILURE;
       return {
         _tag: "Failed",
-        detail: describeError(sent.failure),
-        insufficient: Predicate.isTagged(sent.failure, "InsufficientFunds"),
+        error: walletError(sent.failure, "payNotCompleted"),
       };
     }
     const receipt = sent.success;
@@ -984,8 +1008,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       // cover both outcomes.
       return {
         _tag: "Failed",
-        detail: getUnknownErrorMessage(error, "unknown"),
-        insufficient: false,
+        error: walletError(error, "payNotDelivered"),
       };
     }
 
@@ -1028,6 +1051,53 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
     return Option.getOrElse(paid, () => BUSY);
   };
 
+  interface PricedDirect {
+    /** Whether the mint can surely pay the quoted total. */
+    readonly covered: boolean;
+    readonly quote: QuotePaymentRequestOutcome;
+  }
+
+  /** The most paying from `plan.mint` can take, priced over the coins it holds. */
+  const quoteDirect = async (
+    { mint, methodFee }: Extract<PaymentRequestMintPlan, { _tag: "Direct" }>,
+    amountSat: number,
+  ): Promise<PricedDirect> => {
+    const { outcome } = await atMints(
+      [mint],
+      () =>
+        linkshu
+          .quoteCashuSend({
+            amountSat: amountSat + methodFee,
+            mint,
+            produceAs: "pending",
+            includeRecipientFee: true,
+          })
+          .catch((error: unknown) => Result.fail(error)),
+      failureRefusal,
+    );
+    if (Result.isFailure(outcome))
+      return {
+        covered: false,
+        quote: isNetworkFailure(outcome.failure)
+          ? NETWORK_FAILURE
+          : {
+              _tag: "Failed",
+              error: walletError(outcome.failure, "payPricingFailed"),
+            },
+      };
+    const { maxTotal, spendable } = outcome.success;
+    return {
+      covered: maxTotal <= spendable,
+      quote: {
+        _tag: "Direct",
+        amount: amountSat,
+        fee: maxTotal - amountSat,
+        mint,
+        methodFee,
+      },
+    };
+  };
+
   const quoteLightning = async (
     plan: Extract<PaymentRequestMintPlan, { _tag: "Lightning" }>,
     request: CashuPaymentRequestMessageInfo | null,
@@ -1036,7 +1106,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
     const quoteFailed = (error: unknown): QuotePaymentRequestOutcome =>
       isNetworkFailure(error)
         ? NETWORK_FAILURE
-        : { _tag: "Failed", detail: describeError(error) };
+        : { _tag: "Failed", error: walletError(error, "payPricingFailed") };
     let info;
     try {
       const fetched = await linkshu.fetchMintInfo(plan.targetMint);
@@ -1056,7 +1126,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
           sourceMint: source.mint,
           targetMint: plan.targetMint,
           amountSat: moveAmount,
-          ...(request === null ? { exact: true } : {}),
+          exact: true,
         });
         if (Result.isFailure(estimated)) {
           if (estimated.failure._tag !== "InsufficientFunds")
@@ -1092,35 +1162,65 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       );
       if (amountSat === null) return { _tag: "Invalid" };
       if (!deps.isOnline()) return NETWORK_FAILURE;
-      const mints = sendMints(await balances(sourceMint), amountSat);
+      const current = await balances(sourceMint);
+      const mints = sendMints(current, amountSat);
       if (!Arr.isReadonlyArrayNonEmpty(mints)) return { _tag: "Insufficient" };
-      const { mint, outcome } = await atMints(
+      /** What the mint can spend beyond the most the payment can cost. */
+      const headroom = ({ spendable, maxTotal }: MeltCost): number =>
+        spendable - maxTotal;
+      const priced: MeltCost[] = [];
+      const { outcome } = await atMints(
         mints,
-        (mint) =>
-          linkshu
+        async (mint) => {
+          const attempt = await linkshu
             .quoteCashuMelt({
               invoice: normalized,
               mint,
               ...(amountless ? { amountSat } : {}),
             })
-            .catch((error: unknown) => Result.fail(error)),
+            .catch((error: unknown) => Result.fail(error));
+          if (Result.isSuccess(attempt)) priced.push(attempt.success);
+          return attempt;
+        },
         (outcome) =>
-          Result.isFailure(outcome) && isMintUnreachable(outcome.failure),
+          Result.isSuccess(outcome)
+            ? headroom(outcome.success) < 0
+              ? "short"
+              : null
+            : failureRefusal(outcome),
       );
       if (Result.isFailure(outcome))
         return isNetworkFailure(outcome.failure)
           ? NETWORK_FAILURE
-          : { _tag: "Failed", detail: describeError(outcome.failure) };
-      const { maxTotal, quote } = outcome.success;
+          : {
+              _tag: "Failed",
+              error: walletError(outcome.failure, "payPricingFailed"),
+            };
+      // `maxTotal` is an upper bound, so when every mint falls short of it the
+      // one missing the least may still pay.
+      const { maxTotal, quote } = priced.reduce(
+        (best, cost) => (headroom(cost) > headroom(best) ? cost : best),
+        outcome.success,
+      );
       return {
         _tag: "Quoted",
         amount: quote.amount,
         fee: maxTotal - quote.amount,
-        mint,
+        mint: quote.mint,
         quoteId: quote.quoteId,
         maxTotal,
       };
     };
+
+  /** False also while the mint does not say, which leaves the answer to the send. */
+  const lacksLocking = async (mint: MintUrl): Promise<boolean> => {
+    try {
+      const info = await linkshu.fetchMintInfo(mint);
+      return Result.isSuccess(info) && !info.success.supportsP2pk;
+    } catch {
+      return false;
+    }
+  };
 
   const quotePaymentRequest: PaymentsCommands["quotePaymentRequest"] = async (
     request,
@@ -1128,30 +1228,51 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
     sourceMint,
   ) => {
     if (!deps.isOnline()) return NETWORK_FAILURE;
-    const plan = planPaymentRequestMint({
-      amount: amountSat,
-      acceptedMints: request.mintUrls,
-      mintsAdvisory: request.mintsAdvisory,
-      outsideMintFee: request.outsideMintFee,
-      allowTestMints: deps.allowTestMints,
-      balances: await balances(sourceMint),
-      defaultMint: deps.defaultMint,
-      userMints: deps.userMints(),
-      sendFee: (mint, amount) =>
-        sendFeeAllowance(deps.mintFeePpk(mint), amount),
-      isUnreachable: deps.mintReachability.isUnreachable,
-    });
+    let payable = await balances(sourceMint);
+    const planMint = () =>
+      planPaymentRequestMint({
+        amount: amountSat,
+        acceptedMints: request.mintUrls,
+        mintsAdvisory: request.mintsAdvisory,
+        outsideMintFee: request.outsideMintFee,
+        allowTestMints: deps.allowTestMints,
+        balances: payable,
+        defaultMint: deps.defaultMint,
+        userMints: deps.userMints(),
+        sendFee: (mint, amount) =>
+          sendFeeAllowance(deps.mintFeePpk(mint), amount),
+        isUnreachable: deps.mintReachability.isUnreachable,
+      });
+    const planWithout = (mint: MintUrl) => {
+      payable = {
+        ...payable,
+        perMint: payable.perMint.filter((entry) => entry.mint !== mint),
+      };
+      return planMint();
+    };
+    /** The first mint in the planner's order that takes the lock and covers its price; else one that may still pay. */
+    const quoteDirectFrom = async (
+      first: PaymentRequestMintPlan,
+    ): Promise<QuotePaymentRequestOutcome> => {
+      let fallback: QuotePaymentRequestOutcome | null = null;
+      for (
+        let plan = first;
+        plan._tag === "Direct";
+        plan = planWithout(plan.mint)
+      ) {
+        const { mint } = plan;
+        if (request.lockTo !== null && (await lacksLocking(mint))) continue;
+        const { covered, quote } = await quoteDirect(plan, amountSat);
+        if (covered) return quote;
+        if (fallback?._tag !== "Direct") fallback = quote;
+        if (quote._tag === "NetworkError") break;
+      }
+      return fallback ?? { _tag: "LockingUnsupported" };
+    };
+    const plan = planMint();
     const quote: QuotePaymentRequestOutcome =
       plan._tag === "Direct"
-        ? {
-            _tag: "Direct",
-            amount: amountSat,
-            fee:
-              sendFeeAllowance(deps.mintFeePpk(plan.mint), amountSat) +
-              plan.methodFee,
-            mint: plan.mint,
-            methodFee: plan.methodFee,
-          }
+        ? await quoteDirectFrom(plan)
         : plan._tag === "Lightning"
           ? await quoteLightning(plan, request, amountSat)
           : plan;
@@ -1225,9 +1346,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
   const moveForRequest = async (
     quote: Extract<PaymentRequestQuote, { _tag: "Lightning" }>,
     request: CashuPaymentRequestMessageInfo,
-  ): Promise<
-    Result.Result<AutoswapReceipt, { detail: string; network: boolean }>
-  > => {
+  ): Promise<Result.Result<AutoswapReceipt, LocalizedError>> => {
     const report = (
       outcome: "moved" | "failed",
       receipt: AutoswapReceipt | null,
@@ -1243,26 +1362,31 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         feePaid: receipt?.feePaid ?? null,
         detail,
       });
+    const confirmedTotal = quote.amount + quote.fee;
     try {
       const moved = await linkshu.autoswapCashu({
         sourceMint: quote.sourceMint,
         targetMint: quote.targetMint,
         amountSat: quote.moveAmount,
+        maxFromSourceSat: confirmedTotal,
       });
       if (Result.isFailure(moved)) {
-        const detail = describeError(moved.failure);
-        report("failed", null, detail);
-        return Result.fail({
-          detail,
-          network: isNetworkFailure(moved.failure),
-        });
+        const { failure } = moved;
+        // linkshu reports a price above the confirmed total as a shortage of that total.
+        const error =
+          failure._tag === "InsufficientFunds" &&
+          failure.available === confirmedTotal
+            ? new LocalizedError("payCostIncreased", failure)
+            : mintMoveError(failure);
+        report("failed", null, error.message);
+        return Result.fail(error);
       }
       report("moved", moved.success, null);
       return Result.succeed(moved.success);
-    } catch (error) {
-      const detail = describeError(error);
-      report("failed", null, detail);
-      return Result.fail({ detail, network: isNetworkFailure(error) });
+    } catch (cause) {
+      const error = mintMoveError(cause);
+      report("failed", null, error.message);
+      return Result.fail(error);
     }
   };
 
@@ -1301,21 +1425,18 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         options?.onSending?.();
         let movedTo: string | null = null;
         const failed = (
-          detail: string,
-          { insufficient = false, network = false } = {},
+          error: LocalizedError,
+          { network = false } = {},
         ): PayPaymentRequestOutcome => {
           if (network && movedTo === null) return NETWORK_FAILURE;
-          return { _tag: "Failed", detail, insufficient, movedTo };
+          return { _tag: "Failed", error, movedTo };
         };
 
         let mint: MintUrl;
         let moveFee = 0;
         if (quote._tag === "Lightning") {
           const moved = await moveForRequest(quote, request);
-          if (Result.isFailure(moved))
-            return failed(moved.failure.detail, {
-              network: moved.failure.network,
-            });
+          if (Result.isFailure(moved)) return failed(moved.failure);
           mint = moved.success.targetMint;
           moveFee = moved.success.feePaid + moved.success.swapFee;
           movedTo = mint;
@@ -1336,9 +1457,12 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
                 produceAs: "pending",
                 lockTo: request.lockTo,
                 includeRecipientFee: true,
+                ...(quote._tag === "Direct"
+                  ? { maxTotalSat: amountSat + quote.fee }
+                  : {}),
               })
               .catch((error: unknown) => Result.fail(error)),
-          (sent) => Result.isFailure(sent) && isMintUnreachable(sent.failure),
+          failureRefusal,
         );
         if (Result.isFailure(sent)) {
           if (
@@ -1346,8 +1470,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
             movedTo === null
           )
             return { _tag: "LockingUnsupported" };
-          return failed(describeError(sent.failure), {
-            insufficient: Predicate.isTagged(sent.failure, "InsufficientFunds"),
+          return failed(walletError(sent.failure, "payNotCompleted"), {
             network: isNetworkFailure(sent.failure),
           });
         }
@@ -1363,7 +1486,8 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
           });
           await returnSend(receipt.operationId);
           // The sats already moved over Lightning; the user has to learn where they are.
-          if (movedTo !== null) return failed("authorization changed");
+          if (movedTo !== null)
+            return failed(new LocalizedError("payApprovalChanged"));
           return { _tag: "AuthorizationChanged" };
         }
 
@@ -1405,14 +1529,14 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
                 publishing.publishErrors[0]?.error ?? "outbox unavailable";
               reportDelivery("failed", detail);
               await returnSend(receipt.operationId);
-              return failed(detail);
+              return failed(new LocalizedError("payNotDelivered", detail));
             }
             deliveryClientId = publishing.deliveryClientId;
-          } catch (error) {
+          } catch (cause) {
             // The send stays pending; return-to-wallet takes it back.
-            const detail = getUnknownErrorMessage(error, "unknown");
-            reportDelivery("failed", detail);
-            return failed(detail);
+            const error = walletError(cause, "payNotDelivered");
+            reportDelivery("failed", error.message);
+            return failed(error);
           }
         } else {
           const delivery = await postPaymentRequestPayload({
@@ -1432,7 +1556,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
             // The POST recipient may hold the proofs now; re-receiving kills
             // that copy at the mint before the funds return to balance.
             await returnSend(receipt.operationId);
-            return failed(detail, {
+            return failed(new LocalizedError("payNotDelivered", detail), {
               network: delivery._tag === "NetworkError" || !deps.isOnline(),
             });
           }

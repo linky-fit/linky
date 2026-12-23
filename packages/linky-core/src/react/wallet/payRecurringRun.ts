@@ -334,7 +334,11 @@ const releaseEnvelope = async (
  * token was spent elsewhere, so the rest can be neither sent nor reclaimed.
  */
 export type DeletedRunSettlement =
-  "settled" | "delivered" | "later" | "noRecipient" | "partlySpent";
+  | "settled"
+  | "delivered"
+  | "later"
+  | "noRecipient"
+  | "partlySpent";
 
 /**
  * Settles one envelope of a deleted order, found in `state`. A

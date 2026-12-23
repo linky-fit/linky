@@ -78,7 +78,7 @@ export function InspectorSettingsScreen() {
   const { live, logs } = useInspectorPrefs();
   const stats = useLogStats(logs);
   const [busy, setBusy] = useState<"download" | "clear" | null>(null);
-  const clearAction = useArmedAction(() => pushToast(t("deleteArmedHint")));
+  const clearAction = useArmedAction(t("deleteArmedHint"));
   const statsLabel = stats
     ? t("nostrInspectorLogsStats")
         .replace("{count}", String(stats.rowCount))
@@ -244,7 +244,7 @@ export function InspectorTimelineScreen() {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<CollectedInspectorRow | null>(null);
   const [relatedTo, setRelatedTo] = useState<ReadonlySet<string> | null>(null);
-  const clearAction = useArmedAction(() => pushToast(t("deleteArmedHint")));
+  const clearAction = useArmedAction(t("deleteArmedHint"));
   const channels = useMemo(
     () => [...new Set(rows.map((row) => row.channel))].sort(),
     [rows],

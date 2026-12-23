@@ -1,5 +1,5 @@
 import { expect, type Browser, type Page } from "@playwright/test";
-import { MOBILE_VIEWPORT, readBalanceSat, setBaseStorage } from "./appState";
+import { MOBILE_VIEWPORT, setBaseStorage } from "./appState";
 import { stubFiatRates, stubThirdPartyAssets } from "./network";
 import { expectRoute, gotoRoute } from "./routes";
 
@@ -54,33 +54,4 @@ export const saveContact = async (page: Page, npub: string) => {
   await visible(page, "contact-search-input").press("Enter");
   await visible(page, "contact-candidate-save").click({ timeout: 30_000 });
   await expectRoute(page, "contacts");
-};
-
-/** Types `sats` on the amount keypad. */
-export const typeAmount = async (page: Page, sats: number) => {
-  for (const digit of String(sats))
-    await page.getByRole("button", { exact: true, name: digit }).click();
-};
-
-/** Tops the wallet up by `sats` from the local mint, whose FakeWallet pays the invoice on its own, and waits for the balance. */
-export const topUpExpo = async (page: Page, sats: number) => {
-  await page.goto("/");
-  await expectRoute(page, "wallet");
-  const before = await readBalanceSat(page);
-  await visible(page, "wallet-receive").click();
-  await expectRoute(page, "wallet/topup");
-  await typeAmount(page, sats);
-  const quoteCreated = page.waitForResponse(
-    (response) =>
-      response.request().method() === "POST" &&
-      new URL(response.url()).pathname === "/v1/mint/quote/bolt11",
-    { timeout: 60_000 },
-  );
-  await visible(page, "topup-show-invoice").click();
-  await expectRoute(page, "wallet/topup/invoice");
-  await quoteCreated;
-  await page.goto("/");
-  await expect
-    .poll(() => readBalanceSat(page), { timeout: 60_000 })
-    .toBeGreaterThanOrEqual(before + sats);
 };

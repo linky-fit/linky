@@ -5,10 +5,6 @@ import { RelayUrl } from "../domain/primitives";
 import type { Pubkey } from "../domain/primitives";
 import { Inspector } from "../inspector/Inspector";
 import type { InspectorEvent } from "../inspector/events";
-import {
-  AUTHOR_FILTER_LIMIT,
-  REQUEST_FILTER_LIMIT,
-} from "../internal/authorChunks";
 import { NostrTransport } from "../services/NostrTransport";
 import type { NostrTransportService } from "../services/NostrTransport";
 import { RelayPolicy } from "../services/RelayPolicy";
@@ -79,12 +75,7 @@ const withWatch = <A>(
     yield* Effect.forkScoped(
       Stream.runForEach(stream, (fact) => Effect.sync(() => facts.push(fact))),
     );
-    const requestsPerKind = Math.ceil(
-      Math.ceil(new Set(pubkeys).size / AUTHOR_FILTER_LIMIT) /
-        REQUEST_FILTER_LIMIT,
-    );
-    const expectedSubscriptions = requestsPerKind * 2 * 2;
-    yield* eventually(() => subscriptions.length === expectedSubscriptions);
+    yield* eventually(() => subscriptions.length === 4);
     return yield* body({ subscriptions, facts, inspected });
   }).pipe(
     Effect.scoped,

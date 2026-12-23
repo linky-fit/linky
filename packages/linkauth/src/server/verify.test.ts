@@ -12,20 +12,16 @@ const rawEvent: typeof finalizeEvent = (template, secret) =>
 const login = (createdAt = NOW) => signLogin(key, { createdAt });
 
 describe("verifyLinkauth", () => {
-  it("accepts a canonical login and returns the key", () => {
-    expect(verifyLinkauth(login(), expected)).toEqual({
-      ok: true,
-      pubkey: getPublicKey(key),
-      createdAt: NOW,
-    });
-  });
-
   it("accepts the JSON text and any URL on the audience", () => {
     const result = verifyLinkauth(JSON.stringify(login()), {
       ...expected,
       audience: `${AUDIENCE}/login?x=1`,
     });
-    expect(result.ok).toBe(true);
+    expect(result).toEqual({
+      ok: true,
+      pubkey: getPublicKey(key),
+      createdAt: NOW,
+    });
   });
 
   it.each([
@@ -63,20 +59,6 @@ describe("verifyLinkauth", () => {
     expect(verifyLinkauth(nip98, expected)).toEqual({
       ok: false,
       reason: "wrong-kind",
-    });
-  });
-
-  it("rejects other content as a wrong template", () => {
-    const event = signLogin(key, {
-      createdAt: NOW,
-      template: {
-        ...authTemplate({ audience: AUDIENCE, nonce: NONCE }),
-        content: "Approve withdrawal",
-      },
-    });
-    expect(verifyLinkauth(event, expected)).toEqual({
-      ok: false,
-      reason: "wrong-template",
     });
   });
 

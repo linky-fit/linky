@@ -118,7 +118,7 @@ export const de = {
   recurringInsufficientFundsHint: "geringes Guthaben",
   recurringSentBody: "{amount} {unit} an {name} gesendet.",
   recurringFailedBody:
-    "Senden von {amount} {unit} an {name} ist fehlgeschlagen. Es wird erneut versucht.",
+    "Linky konnte nicht bestätigen, dass {amount} {unit} an {name} gesendet wurden. Linky versucht es eventuell erneut, zahle also vorerst nicht separat.",
   recurringWaitingForFundsBody:
     "Das Guthaben bei {mint} reicht nicht, um {amount} {unit} an {name} zu senden. Lade {mint} vor der nächsten Fälligkeit auf, sonst wird diese Zahlung übersprungen.",
   recurringSkippedNoFundsBody:
@@ -134,7 +134,7 @@ export const de = {
   recurringRecipientUnavailable:
     "Die wiederkehrende Zahlung kann nicht gesendet werden: Der Kontakt hat weder npub noch Lightning-Adresse.",
   recurringRunFailedToast:
-    "Die wiederkehrende Zahlung ist fehlgeschlagen. Es wird erneut versucht.",
+    "Linky konnte eine wiederkehrende Zahlung nicht bestätigen. Linky versucht es eventuell erneut, zahle also vorerst nicht separat.",
   recurringNeedsAttention:
     "Ein Teil des bei {mint} für eine wiederkehrende Zahlung zurückgelegten Guthabens wurde anderweitig ausgegeben. Lösche die wiederkehrende Zahlung, um den Rest deinem Guthaben zurückzugeben.",
   recurringNeedsAttentionCashu:
@@ -152,6 +152,8 @@ export const de = {
   recurringChooseContact: "An wen zahlen",
   recurringNoPayableContacts: "Kein Kontakt mit npub oder Lightning-Adresse.",
   recurringChangeRecipient: "Empfänger ändern",
+  recurringAmountFixed: "Fester Betrag: {amount}",
+  recurringAmountWasFixed: "Bisheriger fester Betrag: {amount}",
   recurringFrequencyLabel: "Wie oft",
   recurringPresetDaily: "Täglich",
   recurringPresetWeekly: "Wöchentlich",
@@ -210,13 +212,15 @@ export const de = {
   data: "Daten",
   exportData: "Daten exportieren",
   importData: "Daten importieren",
-  dedupeContacts: "Doppelte Kontakte zusammenführen",
+  dedupeContacts: "Kontakte zusammenführen",
   reloadApp: "App neu laden",
   add: "Hinzufügen",
   cancel: "Abbrechen",
   dedupeContactsNone: "Keine Duplikate gefunden.",
   dedupeContactsResult:
     "{groups} Gruppen zusammengeführt, {removed} Kontakte entfernt und {moved} Nachrichten verschoben.",
+  dedupeContactsGroupsTooLong:
+    "Einige Duplikate wurden nicht zusammengeführt, weil ihre Gruppen zusammen zu lang zum Speichern sind. Entferne einige ihrer Gruppen und versuche es erneut.",
   dedupeContactsFailed: "Zusammenführen fehlgeschlagen.",
   exportDone: "Export abgeschlossen.",
   exportFailed: "Export fehlgeschlagen.",
@@ -232,15 +236,17 @@ export const de = {
   notifications: "Benachrichtigungen",
   notificationsRegistering: "Wird registriert…",
   notificationsUnsupported: "Benachrichtigungen werden nicht unterstützt",
-  notificationsNoPushDistributor:
-    "Dieses Telefon hat keine Google Play-Dienste. Installiere für Benachrichtigungen eine UnifiedPush-App wie ntfy.",
+  notificationsUnavailable:
+    "Push-Benachrichtigungen sind auf diesem Telefon nicht verfügbar. Sie benötigen die Google Play-Dienste.",
   notificationsNotLoggedIn: "Du bist nicht angemeldet",
   notificationsRegistered: "Registriert",
   notificationsDisabled: "Benachrichtigungen deaktiviert",
   notificationsDisableError:
     "Benachrichtigungen konnten nicht deaktiviert werden",
-  notificationsDenied: "Abgelehnt",
-  notificationsError: "Fehler",
+  notificationsDenied:
+    "Linky darf keine Benachrichtigungen senden. Erlaube sie in den Browser- oder Telefoneinstellungen.",
+  notificationsEnableError:
+    "Benachrichtigungen konnten nicht aktiviert werden. Prüfe deine Verbindung und versuche es erneut.",
   notificationReceivedMoney: "Jemand hat dir eine Zahlung gesendet",
   notificationReceivedBankPaymentReimbursement:
     "Deine Sats für die Bankzahlung sind angekommen",
@@ -327,6 +333,10 @@ export const de = {
     "Dieses Gerät ist nicht synchronisiert. Beim Abmelden werden Änderungen und Guthaben gelöscht, die keinen Server erreicht haben. Anmelden kannst du dich danach nur mit deinen gesicherten Schlüsseln. Hast du deine Schlüssel gesichert?",
   logoutConfirmBackedUp: "Ich habe ein Backup, abmelden",
   logoutConfirmBackUpFirst: "Zuerst Schlüssel sichern",
+  logoutStorageRefused:
+    "Der Speicher dieses Browsers hat die Abmeldung abgelehnt. Du bist weiterhin angemeldet.",
+  logoutNotStarted:
+    "Die Abmeldung wurde nicht gestartet und du bist weiterhin angemeldet. Versuche es erneut.",
   logoutPendingAddressClaim:
     "Eine bezahlte linky.fit-Adresse ({address}) wird für {identity} noch beansprucht. Wenn du dich jetzt abmeldest, geht sie verloren. Versuche es zuerst erneut oder melde dich trotzdem ab.",
 
@@ -398,7 +408,7 @@ export const de = {
     "Vielen Dank für deine Unterstützung. Deine Freunde auf Linky finden dich unter diesem Namen, und du kannst darauf Bitcoin aus jeder Lightning-Wallet empfangen.",
   claimOwnLightningAddressCongratsAction: "Fertig",
   claimOwnLightningAddressInvoiceInvalid:
-    "Ungültige oder abgelaufene Zahlungsrechnung",
+    "Dieses Preisangebot gilt nicht mehr, und es wurde nichts bezahlt. Gib den Namen erneut ein, um ein neues zu erhalten.",
   claimOwnLightningAddressPurchase: "Kaufen",
   claimOwnLightningAddressPurchaseFor: "Für {amount} kaufen",
   claimOwnLightningAddressUnavailable:
@@ -407,7 +417,11 @@ export const de = {
   claimOwnLightningAddressAlreadySet:
     "Für dieses Konto ist bereits eine eigene Lightning-Adresse festgelegt.",
   claimOwnLightningAddressCheckFailed:
-    "Verfügbarkeit konnte nicht geprüft werden.",
+    "Linky konnte diese Adresse nicht prüfen, und es wurde nichts bezahlt. Prüfe deine Verbindung und gib den Namen erneut ein.",
+  claimOwnLightningAddressRefused:
+    "Der Adressdienst hat die Anfrage abgelehnt.",
+  claimOwnLightningAddressNotSaved:
+    "Linky konnte den Kauf nicht auf diesem Gerät speichern, daher gab es keine neue Zahlung. Gib Speicherplatz frei und versuche es erneut.",
   claimOwnLightningAddressUnpaid: "Die Zahlung ist noch nicht eingegangen.",
   claimOwnLightningAddressProfilePending:
     "Die Adresse gehört dir. Dein Profil zeigt sie, sobald es gespeichert werden kann.",
@@ -426,6 +440,8 @@ export const de = {
   cashuReclaimDone: "{amount} sat aus {proofs} Proofs zurückgeholt.",
   cashuReclaimIncomplete:
     "{amount} sat aus {proofs} Proofs zurückgeholt. Einige Tokens oder Mints konnten nicht wiederhergestellt werden; später erneut versuchen.",
+  cashuKeysetsSkipped:
+    "Einige Schlüsselsätze der Mints waren nicht nutzbar; eventuell darin enthaltenes Geld wurde nicht wiederhergestellt.",
   cashuRestorePreparing: "Schlüsselsätze der Mints werden geladen…",
   cashuRestoreScanProgress:
     "{completed} von {total} Schlüsselsätzen in {mints} Mints geprüft.",
@@ -441,7 +457,6 @@ export const de = {
     "{amount} {unit} werden im Hintergrund zum Haupt-Mint übertragen.",
   cashuMeltToMainMintDone:
     "{amount} {unit} wurden zum Haupt-Mint {mint} übertragen.",
-  cashuMeltToMainMintFailed: "Übertragung zum Haupt-Mint fehlgeschlagen",
   cashuPaymentMeltTitle: "Guthaben für diese Zahlung übertragen?",
   cashuPaymentMeltBody:
     "Kein einzelner Mint kann diese Zahlung decken. Alle Token von {fromMint} zum Haupt-Mint {toMint} übertragen? Danach kannst du die ursprüngliche Zahlung erneut bestätigen.",
@@ -452,6 +467,8 @@ export const de = {
   defaultIdentityArmedHint:
     "Damit wechselst du zurück zur Identität, die aus deinem Wiederherstellungs-Seed abgeleitet wird. Klicke zum Bestätigen noch einmal.",
   nostrPasteInvalid: "Ungültiger Nostr-Schlüssel (nsec… erwartet).",
+  nostrIdentitySwitchFailed:
+    "Die Identität konnte nicht gewechselt werden. Versuche es erneut.",
   nostrKeySwitchProfilePublishFailed:
     "Profil konnte nicht unter dem neuen Schlüssel veröffentlicht werden. Schlüssel wurden nicht gewechselt — bitte erneut versuchen.",
   identityProfileChoiceTitle: "Welches Profil soll diese Identität nutzen?",
@@ -655,7 +672,7 @@ export const de = {
   mintSwapFailed:
     "Wechsel fehlgeschlagen. Prüfe die Zahlung vor einem neuen Versuch.",
   mintOnlySat: "Nur Token in Sats lassen sich zwischen Mints verschieben.",
-  mintAddExplore: "Mint hinzufügen oder entdecken",
+  mintAddExplore: "Mint hinzufügen oder finden",
   mintExplore: "Weitere Mints",
   mintListOffline: "Mint-Liste nicht verfügbar",
   mintSearch: "Suchen oder Mint-URL einfügen",
@@ -731,8 +748,8 @@ export const de = {
     "Betrag plus Gebühren übersteigt das Guthaben dieses Mints.",
   mintMoveNoTarget:
     "Es gibt keinen anderen Mint, auf den verschoben werden kann.",
-  mintMoveUnavailable: "Die Wallet ist noch nicht bereit.",
-  mintMoveEstimateFailed: "Gebührenschätzung fehlgeschlagen",
+  mintMoveEstimateFailed:
+    "Linky konnte die Gebühren nicht ermitteln. Versuche es gleich noch einmal.",
   mintMoveProcessing: "Verschiebe Guthaben…",
   mintMoveDone: "{amount} zu {mint} verschoben, Lightning-Gebühr {fee}.",
   mintMovePending:
@@ -741,7 +758,8 @@ export const de = {
     "Guthaben oder Gebühren haben sich seit deiner Bestätigung geändert. Nichts wurde verschoben; prüfe die Verschiebung und bestätige erneut.",
   mintMoveNoLongerNeeded:
     "Ein einzelner Mint kann diese Zahlung jetzt decken; bestätige sie erneut.",
-  mintMoveFailed: "Verschieben fehlgeschlagen",
+  mintMoveFailed:
+    "Die Übertragung zur anderen Mint wurde nicht abgeschlossen. Prüfe die Guthaben deiner Mints, bevor du es erneut versuchst.",
   allowTestMints: "Test-Mints erlauben",
   mintTestMintNotAllowed:
     "Test-Mints sind in den erweiterten Einstellungen ausgeschaltet.",
@@ -782,7 +800,8 @@ export const de = {
   groupMissingRelays:
     "Keine Relays für private Nachrichten für {names} gefunden. Versuche es erneut.",
   groupPartial: "Zustellung für {names} nicht bestätigt. Versuche es erneut.",
-  groupStorage: "Nachricht konnte auf diesem Gerät nicht gespeichert werden.",
+  groupStorage:
+    "Gesendet, aber auf diesem Gerät nicht gespeichert. Du musst nichts erneut senden.",
   scanAnimatedQrNeedsCamera:
     "Das ist nur ein Teil eines animierten QR-Codes. Scanne ihn mit der Kamera und halte kurz still.",
   scanDiagnosticsReads: "gelesene Codes: {reads}",
@@ -800,7 +819,7 @@ export const de = {
   chatDoesNotAcceptMessages: "Dieses Profil nimmt keine Nachrichten an.",
   chatMissingContactNpub: "npub des Kontakts fehlt.",
   chatUnknownContactWarning:
-    "Dieser Kontakt ist noch nicht gespeichert. Du kannst ihn hinzufügen, blockieren oder den Chat löschen.",
+    "Dieser Kontakt ist noch nicht gespeichert. Du kannst ihn hinzufügen oder blockieren.",
   safetyTitle: "Datenschutz und Sicherheit",
   reportAuthor: "Autor blockieren oder melden",
   revealAttachment: "Anhang anzeigen",
@@ -810,6 +829,8 @@ export const de = {
   reportListing: "Inserat melden",
   withdrawReport: "Meldung zurückziehen",
   reportSaved: "Meldung gespeichert",
+  reportUpdateFailed:
+    "Die Meldung konnte nicht aktualisiert werden. Versuche es erneut.",
   reportWithdrawn: "Meldung zurückgezogen",
   chatReportedBy: "Gemeldet von {name}",
   showReporters: "Alle Meldenden anzeigen",
@@ -836,6 +857,29 @@ export const de = {
   chatUnknownContactAddFailed:
     "Dieser Kontakt kann noch nicht hinzugefügt werden.",
   chatQueued: "Zum Senden vorgemerkt.",
+  chatSendFailed:
+    "Nachricht nicht gesendet. Versuche es erneut. Wenn es weiterhin nicht klappt, prüfe den freien Speicherplatz auf deinem Gerät.",
+  chatSendLeftPending:
+    "Nachricht nicht gesendet, auch wenn hier eine Kopie noch als ausstehend erscheint. Versuche es erneut und lösche dann diese Kopie.",
+  chatDeleteNoRecipient:
+    "Nachricht nicht gelöscht. Trage den npub dieses Kontakts ein und versuche es erneut.",
+  chatEditFailed:
+    "Änderung nicht gesendet. Dein Text steht noch im Nachrichtenfeld. Versuche es erneut.",
+  chatEditNotSaved:
+    "Deine Änderung wartet auf den Versand, konnte aber auf diesem Gerät nicht gespeichert werden. Hier steht vielleicht noch der alte Text. Du musst sie nicht erneut senden.",
+  chatDeleteFailed: "Nachricht nicht gelöscht. Versuche es erneut.",
+  chatDeleteNotSaved:
+    "Die Löschanfrage an die andere Person wartet auf den Versand, auf diesem Gerät konnte die Nachricht aber nicht gelöscht werden. Versuche es erneut.",
+  chatReactionFailed:
+    "Deine Reaktion konnte nicht geändert werden. Versuche es erneut.",
+  chatReactionLeftShown:
+    "Deine Reaktion wurde nicht gesendet, auch wenn sie hier noch zu sehen ist. Tippe darauf, um sie zu entfernen, und füge sie dann erneut hinzu.",
+  chatReactionNotRemoved:
+    "Die Anfrage, deine Reaktion bei der anderen Person zu entfernen, wartet auf den Versand. Auf diesem Gerät konnte sie nicht entfernt werden. Versuche es erneut.",
+  chatAttachmentUploadFailed:
+    "Datei nicht gesendet, weil sie nicht hochgeladen werden konnte. Prüfe deine Verbindung und versuche es erneut.",
+  chatAttachmentUnreadable:
+    "Datei nicht gesendet, weil Linky sie nicht öffnen kann. Wähle sie noch einmal aus oder nimm eine andere.",
   chatPendingShort: "ausstehend",
   chatSeenShort: "gelesen",
   chatScrollToLatest: "Zur neuesten Nachricht",
@@ -853,6 +897,7 @@ export const de = {
   chatAttachments: "Anhänge",
   chatAttachmentUnsupported:
     "Es können nur Bilder und PDF-Dateien gesendet werden.",
+  chatAttachmentSaveFailed: "Datei konnte nicht gespeichert werden.",
   chatImageDecrypting: "Bild wird entschlüsselt…",
   chatImageLoadFailed: "Bild konnte nicht geladen werden.",
   chatImageMessage: "Bild",
@@ -927,7 +972,6 @@ export const de = {
   appearanceLight: "Hell",
   appearanceDark: "Dunkel",
 
-  list: "Liste",
   contactsTitle: "Kontakte",
   contactsSelectHint: "Wähle einen Kontakt zum Schreiben oder Bezahlen",
   collaborationSelectHint: "Wähle, wie du mit Freunden handeln möchtest",
@@ -1099,7 +1143,7 @@ export const de = {
   avatarCropHelp:
     "Verschiebe und vergrößere das Foto, um einen quadratischen Ausschnitt zu wählen.",
   avatarCropZoom: "Zoom",
-  avatarCropConfirm: "Ausschnitt verwenden",
+  avatarCropConfirm: "Verwenden",
   contact: "Kontakt",
   editContact: "Kontakt bearbeiten",
   contactEditTitle: "Kontakt bearbeiten",
@@ -1109,6 +1153,10 @@ export const de = {
   close: "Schließen",
   continue: "Weiter",
   done: "Fertig",
+  screenLoadFailedTitle: "Diese Ansicht wurde nicht geladen",
+  screenLoadFailedBody: "Prüfe deine Verbindung und versuche es erneut.",
+  screenOutdatedBody:
+    "Linky wurde inzwischen aktualisiert. Lade die App neu, um diese Ansicht zu öffnen.",
   pageNotFoundTitle: "Diese Seite gibt es nicht",
   pageNotFoundBody:
     "Der Link ist vielleicht vertippt oder stammt aus einer älteren Version von Linky.",
@@ -1144,6 +1192,18 @@ export const de = {
   nip05NotFound: "NIP-05-Name {identifier} wurde nicht gefunden.",
   nip05ResolveFailed: "NIP-05-Name {identifier} konnte nicht geprüft werden.",
   verifiedNip05: "Verifizierter NIP-05-Name",
+  contactFieldTooLong:
+    "{field}: Der Text ist zu lang. Kürze ihn auf höchstens {max} Zeichen.",
+  contactGroupsTooLong:
+    "Die Gruppen dieses Kontakts sind zusammen zu lang zum Speichern. Entferne eine Gruppe oder kürze ihren Namen.",
+  contactSaveFailed:
+    "Der Kontakt konnte nicht gespeichert werden. Versuche es erneut.",
+  contactDeleteFailed:
+    "Der Kontakt konnte nicht gelöscht werden. Versuche es erneut.",
+  contactBlockFailed:
+    "Der Kontakt konnte nicht blockiert werden. Versuche es erneut.",
+  contactRestoreFailed:
+    "Der Kontakt konnte nicht wiederhergestellt werden. Versuche es erneut.",
   contactDeleted: "Kontakt gelöscht.",
   contactRestored: "Kontakt wiederhergestellt.",
   copiedToClipboard: "In die Zwischenablage kopiert.",
@@ -1170,12 +1230,13 @@ export const de = {
   topupEnableLightning: "Standard-Mint für Lightning-Empfang wählen",
   topupNoAmount: "Beliebiger Betrag",
   topupNoAmountTitle: "Beliebigen Betrag empfangen",
-  topupNoAmountMissingAddress:
-    "Lege zuerst deine Lightning-Adresse im Profil fest.",
+  topupNoAmountNeedsMint:
+    "Du hast noch keinen Standard-Mint. Dort kommen Zahlungen an deine Lightning-Adresse an. Wähle einen aus, um deine Adresse zu erhalten.",
   topupSetAmount: "Betrag festlegen",
   topupInvoiceTitle: "Aufladerechnung",
   topupFetchingInvoice: "Rechnung wird abgerufen…",
-  topupInvoiceFailed: "Rechnung konnte nicht abgerufen werden",
+  topupInvoiceFailed:
+    "Linky konnte keine Rechnung für diese Aufladung erhalten. Versuche es erneut oder wähle eine andere Mint.",
   topupQrModeCashu: "Cashu",
   topupQrModeUniversal: "Universell",
   topupQrModeLightning: "Lightning",
@@ -1366,14 +1427,15 @@ export const de = {
   cashuBalance: "Verfügbares Guthaben",
   cashuAccepting: "Token wird angenommen…",
   cashuAccepted: "Token angenommen.",
-  cashuAcceptFailed: "Token konnte nicht angenommen werden",
+  cashuAcceptFailed:
+    "Linky konnte diesen Token nicht empfangen. Bewahre ihn auf und versuche es später erneut.",
   cashuCheckingOtherDevices: "Deine anderen Geräte werden geprüft…",
   cashuAlreadySpent:
     "Dieser Token wurde bereits eingelöst. Falls eines deiner Geräte ihn empfangen hat, erscheint er hier nach der Synchronisierung.",
   npubCashClaimUnsaved:
     "Eine Zahlung an deine Lightning-Adresse konnte auf diesem Gerät nicht gespeichert werden. Kopiere ihren Token, um sie zu behalten.",
   cashuReceiveDeferred:
-    "Die Mint ist nicht erreichbar. Der Token ist gespeichert und wird empfangen, sobald die Mint wieder erreichbar ist.",
+    "Der Token wurde noch nicht empfangen. Er ist gespeichert und Linky versucht es erneut.",
   mintPendingAmount: "{amount} ausstehend",
   mintPendingTitle: "Wartet auf die Mint",
   cashuDeferredCopyToken: "Token kopieren",
@@ -1475,6 +1537,10 @@ export const de = {
   copyProfileLink: "Profillink kopieren",
   copyNpub: "npub kopieren",
   sharedProfileGreeting: "Hallo 👋",
+  profileLinkWaitsForContacts:
+    "Deine Kontakte werden noch synchronisiert. Der Profil-Link öffnet sich, sobald sie fertig sind. Falls es lange dauert, prüfe deine Verbindung und die Evolu-Server.",
+  listingsWaitForContacts:
+    "Deine Kontakte und ihre Angebote werden noch synchronisiert. Andere sehen deine Änderungen in Waren und Dienste, sobald sie fertig sind. Falls es lange dauert, prüfe deine Verbindung und die Evolu-Server.",
   nfcWriteUnsupported: "NFC-Schreiben ist auf diesem Gerät nicht verfügbar.",
   nfcWriteDisabled: "NFC ist auf diesem Gerät ausgeschaltet.",
   nfcWriteBusy: "Ein anderer NFC-Schreibvorgang läuft bereits.",
@@ -1487,6 +1553,7 @@ export const de = {
   nfcWriteReadyProfileBody:
     "Der Link zu deinem Profil auf linky.fit wird auf den Tag geschrieben.",
   nfcWriteReadyTokenBody: "Der Token wird als cashu://cashu… geschrieben.",
+  nfcWriteReplacesAll: "Alles, was schon auf dem Tag ist, wird ersetzt.",
   nfcWriteTokenSuccess: "Token auf NFC geschrieben.",
   nfcWriteProfileSuccess: "Profillink auf NFC-Tag geschrieben.",
 
@@ -1523,16 +1590,21 @@ export const de = {
   paySend: "Bezahlen",
   paymentRequestConfirmTitle: "Zahlung bestätigen",
   paymentRequestConfirmRecipient: "Empfänger: {recipient}",
-  paymentRequestConfirmMint: "Mint: {mint}",
   paymentRequestInsecureTransport:
     "Die Zahlungsanforderung nutzt einen unsicheren (http) Transport. Abgelehnt.",
   paymentRequestInsecureTransportWarning:
     "Achtung: Diese Anforderung sendet die Token über eine unsichere (http) Verbindung.",
-  paymentRequestAddMint:
-    "Über {mint} bezahlen? Die Mint wird zu deinen Mints hinzugefügt.",
+  paymentRequestPricingFailed:
+    "Es wurde nichts bezahlt: Das Netzwerk ist ausgefallen, bevor Linky die Kosten berechnen konnte.",
+  paymentRequestPriceAgain: "Erneut versuchen",
+  paymentRequestMintMoveTitle: "Über {mint} bezahlen?",
+  paymentRequestMintMove:
+    "Der Empfänger akzeptiert diese Mint. Linky überträgt das Geld zuerst von {source} dorthin.",
+  paymentRequestMintMoveAddsMint:
+    "Der Empfänger akzeptiert diese Mint. Linky überträgt das Geld zuerst von {source} dorthin und fügt sie zu deinen Mints hinzu.",
   paymentRequestFees: "Zzgl. bis zu {fee} Gebühren",
   paymentRequestMaxTotal:
-    "Insgesamt höchstens {total}; ungenutzte Gebühren kommen zurück",
+    "Höchstens {total}, darin bis zu {fee} Gebühren. Ungenutzte Gebühren kommen zurück.",
   paymentRequestOtherRecipient:
     "Diese Zahlung geht an {recipient}, nicht an die Person in diesem Chat.",
   paymentRequestEnterAmount: "Betrag eingeben",
@@ -1598,8 +1670,13 @@ export const de = {
     "Nutze stattdessen den Button „Mit Linky anmelden“ auf {site}. Einen solchen Anmeldecode kann jede Seite anzeigen, deshalb genehmigt Linky ihn für {site} nicht.",
   lnurlWithdrawPreparing: "Auszahlung wird vorbereitet…",
   lnurlWithdrawPending: "Die Auszahlung wartet auf den Eingang in der Wallet.",
-  lnurlWithdrawFailed: "LNURLw-Auszahlung fehlgeschlagen",
+  lnurlWithdrawFailed:
+    "Linky konnte die Auszahlung nicht bestätigen. Prüfe gleich dein Guthaben. Kommt nichts an, versuche es erneut oder bitte um einen neuen Auszahlungscode.",
   lnurlWithdrawVariableAmount: "Linky empfängt den maximal verfügbaren Betrag.",
+  lnurlLookupTimeout:
+    "Der Server hat nicht rechtzeitig geantwortet. Versuche es gleich noch einmal.",
+  lnurlLookupFailed:
+    "Linky konnte diesen Code oder diese Adresse nicht laden. Prüfe deine Verbindung und versuche es erneut oder bitte um einen neuen Code.",
   lnurlPayLoading: "Zahlungsdetails werden geladen…",
   lnurlPayLoadFailed: "Zahlungsdetails konnten nicht geladen werden",
   lnurlPayAmountTooLow: "Der Betrag liegt unter dem Minimum von {min} sat.",
@@ -1609,10 +1686,54 @@ export const de = {
   payMissingLn: "Lightning-Adresse fehlt.",
   payInvalidAmount: "Ungültiger Betrag",
   payInsufficient: "Nicht genügend Guthaben.",
+  lightningInvoiceExpired:
+    "Diese Rechnung ist abgelaufen. Fordere eine neue an.",
+  walletBusy:
+    "Deine Wallet schließt gerade noch etwas anderes ab. Versuche es gleich noch einmal.",
   payFeeEstimating: "Gebühr wird geschätzt…",
   payLightningFeeHint: "Lightning-Gebühr etwa {fee}",
   lightningInvoiceConfirmUnknownAmount: "Unbekannter Betrag",
   payNetworkError: "Senden wegen eines Netzwerkfehlers nicht möglich.",
+  walletNotReady:
+    "Deine Wallet ist noch nicht bereit. Versuche es gleich noch einmal oder starte Linky neu, falls das nicht hilft.",
+  mintNotResponding:
+    "Linky hat von der Mint keine eindeutige Antwort erhalten. Prüfe deine Verbindung und versuche es gleich noch einmal.",
+  mintBalanceTooLow:
+    "Das Guthaben bei der Mint reicht nicht für Betrag und Gebühren. Versuche einen kleineren Betrag oder eine andere Mint.",
+  amountBelowMintFee:
+    "Der Betrag ist zu klein, um die Gebühr der Mint zu decken. Es geht nur mit einem größeren Betrag.",
+  mintAmountLimit:
+    "Die Mint erlaubt diesen Betrag nicht. Versuche einen anderen Betrag oder eine andere Mint.",
+  invoiceAlreadyPaid:
+    "Diese Rechnung ist bereits bezahlt. Fordere eine neue an, wenn du noch einmal zahlen musst.",
+  payCostIncreased:
+    "Das kostet jetzt mehr, als du bestätigt hast, deshalb wurde nichts gesendet. Prüfe den neuen Preis und bestätige erneut.",
+  payQuoteExpired:
+    "Der Preis der Mint ist abgelaufen, bevor etwas gesendet wurde. Versuche es erneut, um einen neuen zu erhalten.",
+  payNotCompleted:
+    "Linky konnte diese Zahlung nicht bestätigen. Prüfe den Verlauf und versuche es nur dann erneut, wenn noch nicht bezahlt wurde.",
+  payPricingFailed:
+    "Es wurde nichts bezahlt, weil Linky die Kosten nicht ermitteln konnte. Versuche es gleich noch einmal.",
+  payRecipientNoInvoice:
+    "Es wurde nichts gesendet, weil Linky vom Empfänger keine gültige Rechnung über diesen Betrag erhalten konnte. Versuche es später erneut oder bitte um eine Rechnung.",
+  payNotDelivered:
+    "Linky konnte nicht bestätigen, dass die Zahlung angekommen ist. Prüfe den Verlauf, bevor du erneut zahlst.",
+  npubCashReceiveFailed:
+    "Eine Zahlung an deine Lightning-Adresse konnte nicht empfangen werden. Sieh bei den Token in deiner Wallet nach, ob du es erneut versuchen kannst.",
+  mintMoveNotAllowed:
+    "Das Guthaben wurde nicht verschoben, weil sich diese Zahlung oder deine Mint-Einstellungen geändert haben. Prüfe sie und versuche es erneut.",
+  cashuEmitFailed:
+    "Der Token konnte nicht erstellt werden. Prüfe dein Guthaben und versuche es erneut.",
+  cashuTokenUnreadable:
+    "Linky kann diesen Token nicht lesen. Kopiere ihn noch einmal vollständig oder bitte den Absender um einen neuen.",
+  cashuTokenLocked:
+    "Dieser Token ist an einen Schlüssel gebunden, den deine Wallet nicht hat. Bitte den Absender um einen ohne Sperre.",
+  cashuTokenChanged:
+    "Dieser Token hat sich geändert oder ist nicht mehr in deiner Wallet. Geh zurück zu deinen Token und prüfe ihn dort.",
+  cashuTokenUpdateFailed:
+    "Mit diesem Token ist etwas schiefgelaufen. Prüfe seinen Status, bevor du es erneut versuchst.",
+  cashuRecoveryFailed:
+    "Die Suche nach deinen Token wurde nicht abgeschlossen. Prüfe deine Verbindung und versuche es erneut.",
   mintAcceptRequests: "Für Zahlungsanfragen akzeptieren",
   noDmInbox:
     "Dieser Kontakt hat kein Postfach veröffentlicht. Bitte ihn, eines einzurichten.",
@@ -1673,6 +1794,8 @@ export const de = {
   nearbySells: "In der Nähe · Hat Bitcoin übrig",
   nearbyYou: "Du",
   beacon: "Beacon",
+  beaconNotStopped:
+    "Der Beacon konnte nicht ausgeschaltet werden. Versuche es erneut.",
   beaconStatusOff: "Aus",
   beaconStatusBroadcastingOne: "Sendet an 1 Kontakt",
   beaconStatusBroadcastingOther: "Sendet an {count} Kontakte",
@@ -1833,7 +1956,11 @@ export const de = {
   onchainTransferUpdateRequired:
     "Aktualisiere Linky auf Version {version} oder neuer, um On-Chain-Transaktionen zu nutzen.",
   onchainTransferRequestFailed:
-    "Die Transaktion konnte nicht gestartet werden.",
+    "Die Transaktion konnte nicht gestartet werden, und es wurde nichts gesendet. Versuche es erneut oder kontaktiere den Support.",
+  onchainSendPaidNotSaved:
+    "Deine Zahlung wurde gesendet, aber Linky konnte das nicht auf diesem Gerät speichern. Zahle nicht noch einmal. Kontaktiere den Support, wenn es mit dieser Transaktion nicht weitergeht.",
+  onchainTransferCancelUnconfirmed:
+    "Linky konnte den Abbruch nicht bestätigen. Prüfe diese Transaktion gleich noch einmal. Ist sie nicht abgebrochen, versuche es erneut oder kontaktiere den Support.",
   onchainTransferNotFound: "Transaktion nicht gefunden",
   onchainTransferPhaseWaitingForDetails: "Warte auf Details",
   onchainTransferPhaseReadyToSend: "Bereit zum Senden",
@@ -1857,8 +1984,11 @@ export const de = {
     "Deine Einzahlung ist bestätigt. {amount} kommt innerhalb von 24 Stunden in deinem Guthaben an.",
   onchainSendCompletedHint: "{amount} wurde an deine On-Chain-Wallet gesendet.",
   onchainReceiveCompletedHint: "{amount} ist in deinem Guthaben.",
+  onchainSendDeniedHint:
+    "Diese Transaktion war nicht möglich. Sende keine weitere Zahlung. Kontaktiere den Support, der prüfen kann, ob deine schon rausgegangen ist.",
   onchainTransferDeniedHint:
-    "Diese Transaktion war nicht möglich. Es wurde nichts berechnet.",
+    "Diese Transaktion war nicht möglich. Es wurde nichts berechnet. Fordere sie erneut an oder kontaktiere den Support.",
+  onchainTransferSupportNote: "Hinweis vom Support: {reason}",
   onchainTransferCancelledHint: "Diese Transaktion wurde abgebrochen.",
   onchainTransferRefundedHint: "Dein Geld wurde zurückgesendet.",
   onchainReceiveDepositQr: "QR-Code der Bitcoin-Zahlung",

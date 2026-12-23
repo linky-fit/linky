@@ -3,8 +3,8 @@
  *
  * The browser cannot reach the local mint, so a pasted token is kept as a
  * deferred receive, shown as pending on the wallet and mints pages and kept
- * across a reload. Its mint's page copies the token text and, after a
- * warning, discards it; a token that is not discarded lands in the balance
+ * across a reload. Its mint's page discards it
+ * after a warning; a token that is not discarded lands in the balance
  * once the mint answers again. Another device of the same wallet that has
  * synced a discard and then replays the chat message carrying the token
  * leaves it discarded, whether its mint is down or up.
@@ -62,7 +62,7 @@ const pasteUnreachableToken = async (page: Page, token: string) => {
   await openRoute(page, "wallet/token/new");
   await shown(page.locator("textarea")).fill(token);
   await expect(
-    shown(page.getByText("The mint is unreachable. The token is saved")),
+    shown(page.getByText("The token hasn't been received yet. It's saved")),
   ).toBeVisible();
 };
 
@@ -80,22 +80,6 @@ const mintChoice = (page: Page) =>
 
 const pendingLine = (page: Page) => shown(page.getByTestId("wallet-pending"));
 
-/** Replaces setBaseStorage's no-op clipboard with one that keeps the text. */
-const recordClipboard = (page: Page) =>
-  page.addInitScript(() => {
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: {
-        writeText: async (text: string) => {
-          Reflect.set(window, "e2eClipboard", text);
-        },
-      },
-    });
-  });
-
-const copiedText = (page: Page) =>
-  page.evaluate(() => Reflect.get(window, "e2eClipboard"));
-
 test("a token waiting for its mint can be discarded, and another resumes when the mint answers", async ({
   browser,
 }) => {
@@ -106,7 +90,6 @@ test("a token waiting for its mint can be discarded, and another resumes when th
   const page = await context.newPage();
   const errors = watchAppErrors(page, "A");
   await setBaseStorage(page);
-  await recordClipboard(page);
   await setSeedLoginStorage(page, await createSeedIdentity());
   await stubFiatRates(page);
   await stubThirdPartyAssets(page);
@@ -133,14 +116,8 @@ test("a token waiting for its mint can be discarded, and another resumes when th
     expect(await readBalanceSat(page)).toBe(0);
   });
 
-  await test.step("the pending line opens the mint, which copies the token text", async () => {
-    await pendingLine(page).click();
-    await expect(shown(page.getByText("Waiting for the mint"))).toBeVisible();
-    await shown(page.getByRole("button", { name: "Copy token" })).click();
-    await expect.poll(() => copiedText(page)).toBe(discardedToken);
-  });
-
   await test.step("discarding asks first, then closes the deferral", async () => {
+    await pendingLine(page).click();
     await shown(page.getByRole("button", { name: "Discard" })).click();
     const warning = page.getByRole("dialog", { name: "Discard this token?" });
     await expect(warning).toContainText(`${TOKEN_SAT} sat was never received`);

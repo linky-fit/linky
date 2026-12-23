@@ -26,7 +26,11 @@ import {
 } from "../linkshu/readModel";
 import { allowTestMintsAtom } from "../session/settings";
 import { transactionRecordsAtom } from "./history";
-import { trustedMintsAtom, type ReviewToken } from "./mintTrust";
+import {
+  trustedMintsAtom,
+  type MintReview,
+  type ReviewToken,
+} from "./mintTrust";
 
 const decode = Schema.decodeUnknownOption(
   Schema.fromJsonString(
@@ -210,6 +214,49 @@ export const collectReceipts = (
     });
   }
   return { ...result, count: receipts.length + otherFunds.length };
+};
+
+export const groupByMint = (payments: readonly ReviewToken[]): MintReview[] => {
+  const groups = new Map<string, ReviewToken[]>();
+  for (const payment of payments) {
+    const group = groups.get(payment.mint) ?? [];
+    group.push(payment);
+    groups.set(payment.mint, group);
+  }
+  return Array.from(groups, ([mint, group]) => ({ mint, payments: group }));
+};
+
+export const amountsByUnit = (payments: readonly ReviewToken[]) => {
+  const amounts = new Map<string, number>();
+  for (const { unit, amount } of payments)
+    amounts.set(unit, (amounts.get(unit) ?? 0) + amount);
+  return amounts;
+};
+
+const isPayment = (a: ReviewToken, b: ReviewToken) =>
+  b.id
+    ? a.id === b.id
+    : b.proofIds.length > 0 &&
+      b.proofIds.every((id) => a.proofIds.includes(id));
+
+/** What an open review still decides: every waiting payment of its mint, or its single payment; empty once nothing is left. */
+export const currentPayments = (
+  review: ReviewToken | MintReview,
+  { waiting, dismissed }: Record<"waiting" | "dismissed", ReviewToken[]>,
+): readonly ReviewToken[] => {
+  if ("payments" in review)
+    return waiting.filter(({ mint }) => mint === review.mint);
+  if (dismissed.some((item) => isPayment(item, review))) return [];
+  const current = waiting.find(
+    (item) =>
+      isPayment(item, review) &&
+      (review.id || item.proofIds.length === review.proofIds.length),
+  );
+  return [
+    current
+      ? { ...current, contactId: current.contactId ?? review.contactId }
+      : review,
+  ];
 };
 
 export const untrustedReceiptsAtom = Atom.readable((get) =>

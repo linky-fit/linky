@@ -135,53 +135,18 @@ describe("paymentRequestAnswersByRumorId", () => {
     },
   );
 
-  describe("a request I sent, with receives naming its id", () => {
-    const answeredWith = (
-      received: ReceivedSatByRequestId,
-      amount: number | null = 21,
-    ) =>
+  it("counts my request without an amount paid by any amount that reached the wallet", () => {
+    const rows = [
+      row("req", "out", request(REQUEST_ID, null), 1),
+      row("pay", "in", payload(REQUEST_ID), 2),
+    ];
+    expect(statusOf(rows, new Map())).toBe("requested");
+    expect(
       statusOf(
-        [
-          row("req", "out", request(REQUEST_ID, amount), 1),
-          row("pay", "in", payload(REQUEST_ID), 2),
-        ],
-        received,
-      );
-
-    it.each([
-      [
-        "less than asked reached the wallet",
-        new Map([[REQUEST_ID, new Map([["https://mint.example", 20]])]]),
-        "requested",
-      ],
-      [
-        "the asked amount reached the wallet",
-        new Map([[REQUEST_ID, new Map([["https://mint.example", 21]])]]),
-        "paid",
-      ],
-      [
-        "only another request's payment reached the wallet",
-        new Map([
-          [
-            PaymentRequestId.make("other"),
-            new Map([["https://mint.example", 21]]),
-          ],
-        ]),
-        "requested",
-      ],
-    ] as const)("when %s it is %s", (_, received, status) => {
-      expect(answeredWith(received)).toBe(status);
-    });
-
-    it("without an amount is paid by any amount that reached the wallet", () => {
-      expect(answeredWith(new Map(), null)).toBe("requested");
-      expect(
-        answeredWith(
-          new Map([[REQUEST_ID, new Map([["https://mint.example", 1]])]]),
-          null,
-        ),
-      ).toBe("paid");
-    });
+        rows,
+        new Map([[REQUEST_ID, new Map([["https://mint.example", 1]])]]),
+      ),
+    ).toBe("paid");
   });
 
   it("ignores an incoming payload naming another request id, even as a reply", () => {
@@ -191,7 +156,12 @@ describe("paymentRequestAnswersByRumorId", () => {
           row("req", "out", request(REQUEST_ID), 1),
           row("pay", "in", payload(PaymentRequestId.make("other")), 2, "req"),
         ],
-        new Map(),
+        new Map([
+          [
+            PaymentRequestId.make("other"),
+            new Map([["https://mint.example", 21]]),
+          ],
+        ]),
       ),
     ).toBe("requested");
   });
@@ -236,7 +206,6 @@ describe("requestIdFulfilledBy", () => {
       { ...incoming, direction: "out" as const },
       "out",
     ],
-    ["it is a bare token", { ...incoming, content: "cashuBfaketoken" }, "out"],
   ] as const)("links nothing when %s", (_, payment, requestDirection) => {
     expect(
       requestIdFulfilledBy(payment, [
@@ -363,13 +332,10 @@ describe("transactionRequestStatus", () => {
   const receivedSat = (sat: number): ReceivedSatByRequestId =>
     new Map([[REQUEST_ID, new Map([["https://mint.example", sat]])]]);
 
-  it("keeps a request pending while its receives fall short of its amount", () => {
+  it("is paid only once its receives brought in its amount", () => {
     expect(
       transactionRequestStatus(requestRow, receivedSat(19), new Set()),
     ).toBe("pending");
-  });
-
-  it("is paid once its receives brought in its amount", () => {
     expect(
       transactionRequestStatus(requestRow, receivedSat(70), new Set()),
     ).toBe("paid");

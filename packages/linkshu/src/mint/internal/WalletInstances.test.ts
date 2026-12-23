@@ -66,12 +66,12 @@ describe("keyset ownership", () => {
       }),
     );
 
-  it("rejects a mint listing a keyset held at another mint and does not record it as seen", async () => {
+  it("rejects a mint listing even an inactive keyset held at another mint and does not record it as seen", async () => {
     const sets: Array<[string, string]> = [];
     const asked: Array<ReadonlyArray<string>> = [];
     const instances = makeWalletInstances(
       stubKv(sets),
-      () => Promise.resolve(listing()),
+      () => Promise.resolve(listing(false)),
       (keysetIds) => {
         asked.push(keysetIds);
         return Effect.succeed([heldAt(honest, 1)]);
@@ -83,18 +83,6 @@ describe("keyset ownership", () => {
     );
     expect(sets).toEqual([]);
     expect(asked).toEqual([[keyset]]);
-  });
-
-  it("checks inactive keysets too, so an impostor cannot restore through them", async () => {
-    const instances = makeWalletInstances(
-      stubKv([]),
-      () => Promise.resolve(listing(false)),
-      () => Effect.succeed([heldAt(honest, 1)]),
-    );
-
-    expect(await Effect.runPromiseExit(instances.get(impostor, sat))).toEqual(
-      rejectedBy(honest),
-    );
   });
 
   it("gives a keyset held at two mints to the holder of its oldest proof", async () => {

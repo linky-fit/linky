@@ -12,12 +12,16 @@ export interface SharedProfileLinkSource {
   readonly readPending: () => string | null;
   readonly savePending: (npub: string) => void;
   readonly clearPending: () => void;
+  /** Takes back a link whose peer is not saved while the contacts are not complete, to hand it over again later. */
+  readonly defer: (npub: string) => void;
   /** Hands each link that arrives to `accept`, one already there first; returns the unsubscribe. */
   readonly subscribe: (accept: (npub: string) => void) => () => void;
 }
 
 interface UseSharedProfileLinkParams {
   accountHydrated: boolean;
+  /** Whether every shard of the contacts scope has synced, so a peer the stored contacts lack is not saved yet; asked right before they are read. */
+  contactsComplete: Effect.Effect<boolean>;
   contacts: readonly { id: ContactId }[];
   contactsRepository: {
     all: Effect.Effect<readonly { id: ContactId; npub: string | null }[]>;
@@ -35,11 +39,13 @@ interface UseSharedProfileLinkParams {
  * Opens a linky.fit profile link (`#add/<npub>`): saves the peer as a contact
  * and opens the conversation with a greeting drafted. A link opened before
  * onboarding waits in the app's source; every link waits for hydration and
- * then looks the peer up in the stored contacts, so an account finds the
- * contact it already has instead of adding a duplicate.
+ * then looks the peer up in the stored contacts. A peer they lack is saved
+ * only once the contacts are complete, so an account finds the contact it
+ * already has instead of adding a duplicate.
  */
 export const useSharedProfileLink = ({
   accountHydrated,
+  contactsComplete,
   contacts,
   contactsRepository,
   currentNpub,
@@ -65,19 +71,31 @@ export const useSharedProfileLink = ({
 
   React.useEffect(() => {
     if (!pendingNpub || !accountHydrated) return;
-    source.clearPending();
-    setPendingNpub(null);
+    const settle = () => {
+      source.clearPending();
+      setPendingNpub(null);
+    };
 
     if (pendingNpub === normalizeNpubIdentifier(currentNpub ?? "")) {
+      settle();
       openProfile();
       return;
     }
+    let superseded = false;
     // Rendered contacts arrive a read after hydration, so a fresh load would miss the stored peer.
-    void Effect.runPromise(contactsRepository.all).then((storedContacts) => {
+    void Effect.runPromise(
+      Effect.all([contactsComplete, contactsRepository.all]),
+    ).then(([complete, storedContacts]) => {
+      if (superseded) return;
       const existing = storedContacts.find(
         (contact) =>
           normalizeNpubIdentifier(contact.npub ?? "") === pendingNpub,
       );
+      settle();
+      if (existing === undefined && !complete) {
+        source.defer(pendingNpub);
+        return;
+      }
       const saved = existing
         ? {
             contact: existing,
@@ -100,8 +118,12 @@ export const useSharedProfileLink = ({
       });
       setOpeningContactId(saved.contact.id);
     });
+    return () => {
+      superseded = true;
+    };
   }, [
     accountHydrated,
+    contactsComplete,
     contactsRepository,
     currentNpub,
     openProfile,

@@ -10,7 +10,8 @@ const answers =
   async (mint: MintUrl): Promise<"unreachable" | "answered"> =>
     unreachableMints.includes(mint) ? "unreachable" : "answered";
 
-const isUnreachable = (outcome: string) => outcome === "unreachable";
+const refusalOf = (outcome: string) =>
+  outcome === "unreachable" ? "unreachable" : null;
 
 describe("attemptAtMints", () => {
   it("moves on from a mint that does not answer and tries it last next time", async () => {
@@ -19,7 +20,7 @@ describe("attemptAtMints", () => {
     const args = {
       mints: [dead, live] as const,
       attempt,
-      unreachable: isUnreachable,
+      refusal: refusalOf,
       reachability,
       isOnline: () => true,
     };
@@ -42,7 +43,7 @@ describe("attemptAtMints", () => {
       await attemptAtMints({
         mints: [dead, live] as const,
         attempt,
-        unreachable: isUnreachable,
+        refusal: refusalOf,
         reachability,
         isOnline: () => false,
       }),

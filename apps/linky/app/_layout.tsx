@@ -19,8 +19,10 @@ import { HydrationGate } from "../src/HydrationGate";
 import { diag } from "@linky-fit/linky-core/diagnostics/diagnosticsLog";
 import { failBootstrap, signalAppMounted } from "../src/platform/bootGuard";
 import { KeyboardRoot } from "../src/navigation/keyboard";
+import { ScreenRetryProvider } from "../src/navigation/ScreenRetryProvider";
 import { DesktopSafeArea } from "../src/platform/DesktopSafeArea";
 import { GestureRoot } from "../src/platform/GestureRoot";
+import { useSystemAppearance } from "../src/useSystemAppearance";
 import { SecretsUnavailableScreen } from "../src/SecretsUnavailableScreen";
 import { TopEdgeColor } from "../src/shell/TopEdgeColor";
 
@@ -34,7 +36,9 @@ export default function RootLayout() {
     <GestureRoot>
       <KeyboardRoot>
         <DesktopSafeArea>
-          <Root />
+          <ScreenRetryProvider>
+            <Root />
+          </ScreenRetryProvider>
         </DesktopSafeArea>
       </KeyboardRoot>
     </GestureRoot>
@@ -95,6 +99,7 @@ function App({ booted }: { readonly booted: Booted }) {
   }, []);
   const systemMode = useColorScheme() === "dark" ? "dark" : "light";
   const preference = useAtomValue(colorModePreferenceAtom);
+  useSystemAppearance(preference);
   const mode = preference === "auto" ? systemMode : preference;
   const signedIn = booted.session._tag === "SignedIn";
   if (booted.session._tag === "SecretsUnavailable")
@@ -110,6 +115,10 @@ function App({ booted }: { readonly booted: Booted }) {
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: themes[mode].background },
+        // iOS takes the status bar from the open screen and ignores StatusBar.
+        ...(Platform.OS === "ios" && {
+          statusBarStyle: mode === "dark" ? "light" : "dark",
+        }),
       }}
     >
       <Stack.Protected guard={signedIn}>

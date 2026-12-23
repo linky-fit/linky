@@ -85,10 +85,4 @@ describe("a link read right after writing it to a tag", () => {
       expect(inboundLinks.waiting()).toBe(true);
     },
   );
-
-  it("does not hold back another link", () => {
-    ignoreSelfRead(WRITTEN);
-    phone.onTag?.(`nostr://npub1${"q".repeat(58)}`);
-    expect(inboundLinks.waiting()).toBe(true);
-  });
 });

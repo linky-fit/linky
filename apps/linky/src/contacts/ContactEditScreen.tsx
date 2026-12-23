@@ -10,7 +10,13 @@ import {
 } from "@linky-fit/linky-core/react/contacts/useContactEditor";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { contactGroupsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
-import { Button, IconButton, LoadingState } from "@linky-fit/ui";
+import {
+  Button,
+  Form,
+  IconButton,
+  LoadingState,
+  SubmitButton,
+} from "@linky-fit/ui";
 import { Redirect } from "expo-router";
 import { AppScreen } from "../navigation/AppScreen";
 import { useRoute } from "../navigation/navigate";
@@ -77,64 +83,65 @@ function ContactEditor({
     />
   );
   return (
-    <AppScreen
-      route={route}
-      up={up}
-      trailing={
-        <IconButton
-          icon="Trash2"
-          size="sm"
-          variant="ghost"
-          accessibilityLabel={t("deleteContact")}
-          testID="contact-delete"
-          onPress={() => void deleteContact(contact.id)}
+    <Form flex={1} gap="$none" onSubmit={() => void editor.handleSaveContact()}>
+      <AppScreen
+        route={route}
+        up={up}
+        trailing={
+          <IconButton
+            icon="Trash2"
+            size="sm"
+            variant="ghost"
+            accessibilityLabel={t("deleteContact")}
+            testID="contact-delete"
+            onPress={() => void deleteContact(contact.id)}
+          />
+        }
+        footer={
+          <>
+            {editor.contactEditsSavable ? (
+              <SubmitButton
+                icon="Save"
+                loading={editor.isSavingContact}
+                testID="contact-save"
+              >
+                {t("saveChanges")}
+              </SubmitButton>
+            ) : null}
+            {blockContact ? (
+              <Button
+                variant="secondary"
+                icon="Ban"
+                onPress={blockContact}
+                testID="contact-block"
+              >
+                {t("blockContact")}
+              </Button>
+            ) : null}
+          </>
+        }
+      >
+        <ContactFields
+          form={form}
+          groupNames={groupNames}
+          includeNpub
+          lightningPublicValue={showPublicLnAddress ? publicLnAddress : ""}
+          nameAction={
+            form.npub.trim() && form.name.trim() ? restoreButton("name") : null
+          }
+          namePlaceholder={publicName || t("namePlaceholder")}
+          namePublicValue={showPublicName ? publicName : ""}
+          lightningAction={
+            form.npub.trim() && form.lnAddress.trim()
+              ? restoreButton("lnAddress")
+              : null
+          }
+          lightningPlaceholder={
+            publicLnAddress || t("lightningAddressPlaceholder")
+          }
+          setForm={editor.setForm}
         />
-      }
-      footer={
-        <>
-          {editor.contactEditsSavable ? (
-            <Button
-              icon="Save"
-              onPress={() => void editor.handleSaveContact()}
-              loading={editor.isSavingContact}
-              testID="contact-save"
-            >
-              {t("saveChanges")}
-            </Button>
-          ) : null}
-          {blockContact ? (
-            <Button
-              variant="secondary"
-              icon="Ban"
-              onPress={blockContact}
-              testID="contact-block"
-            >
-              {t("blockContact")}
-            </Button>
-          ) : null}
-        </>
-      }
-    >
-      <ContactFields
-        form={form}
-        groupNames={groupNames}
-        includeNpub
-        lightningPublicValue={showPublicLnAddress ? publicLnAddress : ""}
-        nameAction={
-          form.npub.trim() && form.name.trim() ? restoreButton("name") : null
-        }
-        namePlaceholder={publicName || t("namePlaceholder")}
-        namePublicValue={showPublicName ? publicName : ""}
-        lightningAction={
-          form.npub.trim() && form.lnAddress.trim()
-            ? restoreButton("lnAddress")
-            : null
-        }
-        lightningPlaceholder={
-          publicLnAddress || t("lightningAddressPlaceholder")
-        }
-        setForm={editor.setForm}
-      />
-    </AppScreen>
+      </AppScreen>
+    </Form>
   );
 }

@@ -2,7 +2,6 @@ import { Effect } from "effect";
 import {
   depositStatus,
   makeEsploraClient,
-  paysAddress,
   type EsploraFetch,
   type EsploraTransaction,
 } from "./esplora";
@@ -25,34 +24,22 @@ const tx = (
       : { confirmed: true, block_height: blockHeight },
 });
 
-describe("paysAddress", () => {
-  it("sums the outputs paying the address", () => {
-    expect(
-      paysAddress(
-        tx(
-          "a",
-          [
-            [address, 1_000],
-            [other, 5_000],
-            [null, 7],
-            [address, 500],
-          ],
-          null,
-        ),
-        address,
-      ),
-    ).toBe(1_500);
-    expect(paysAddress(tx("b", [[other, 5_000]], null), address)).toBe(0);
-  });
-});
-
 describe("depositStatus", () => {
   it("sums several deposits and takes the least confirmed", () => {
     expect(
       depositStatus({
         address,
         transactions: [
-          tx("a", [[address, 60_000]], 100),
+          tx(
+            "a",
+            [
+              [address, 50_000],
+              [other, 5_000],
+              [null, 7],
+              [address, 10_000],
+            ],
+            100,
+          ),
           tx("b", [[address, 40_000]], 104),
           tx("c", [[other, 9]], 90),
         ],

@@ -7,9 +7,7 @@ import {
   UnixSeconds,
 } from "@linky-fit/linkshu";
 import { Effect, Schema } from "effect";
-import type { ShardDb } from "../core";
 import { cashuProofIdFor } from "@linky-fit/domain";
-import type { LinkyDbSchema } from "../model/schema";
 import { createLinkyStore } from "../model/store";
 import { linkyStore, runNow } from "../testing/linky";
 import { run, tick } from "../testing/toy";
@@ -73,26 +71,7 @@ const statesOf = (proofs: ReadonlyArray<{ readonly state: string }>) =>
   proofs.map((p) => p.state);
 
 describe("wallet repository", () => {
-  it("keeps a send's last output separate from a later return attempt across rotation", () => {
-    const { store } = linkyStore();
-    const { operations } = makeWalletRepository(store);
-    const sent = runNow(
-      operations.insert(
-        new NewOperation({
-          ...operation("cashuBsend"),
-          keysetId: KeysetId.make("00ab"),
-          counterAfterSwap: 50_000,
-        }),
-      ),
-    );
-    runNow(store.rotate("cashu"));
-    runNow(operations.update(sent.id, { counter: 50_001 }));
-    expect(runNow(operations.loadAll)).toMatchObject([
-      { keysetId: "00ab", counterAfterSwap: 50_000, counter: 50_001 },
-    ]);
-  });
-
-  it("keeps a swap linked to its receive across rotation and settlement", () => {
+  it("keeps an operation's counters, fees and source across rotation and update", () => {
     const { store } = linkyStore();
     const { operations } = makeWalletRepository(store);
     const receive = runNow(
@@ -104,26 +83,34 @@ describe("wallet repository", () => {
         }),
       ),
     );
-    const swap = runNow(
+    const { id } = runNow(
       operations.insert(
-        Schema.decodeUnknownSync(NewOperation)({
-          ...operation("cashuBredeemed"),
-          kind: "autoswap",
-          status: "pending",
-          mint: "https://target.example",
-          sourceMint: receive.mint,
-          tokenText: null,
-          quoteId: "target-quote",
+        new NewOperation({
+          ...operation("cashuBsend"),
+          keysetId: KeysetId.make("00ab"),
+          counterAfterSwap: 50_000,
+          swapFee: NonNegativeAmount.make(1),
           sourceOperationId: receive.id,
         }),
       ),
     );
     runNow(store.rotate("cashu"));
-    runNow(operations.update(swap.id, { status: "done" }));
+    runNow(
+      operations.update(id, {
+        status: "paid",
+        counter: 50_001,
+        feePaid: NonNegativeAmount.make(0),
+      }),
+    );
     expect(
-      runNow(operations.loadAll).find((row) => row.id === swap.id),
+      runNow(operations.loadAll).find((row) => row.id === id),
     ).toMatchObject({
-      status: "done",
+      status: "paid",
+      keysetId: "00ab",
+      counterAfterSwap: 50_000,
+      counter: 50_001,
+      swapFee: 1,
+      feePaid: 0,
       sourceOperationId: receive.id,
     });
   });
@@ -158,33 +145,6 @@ describe("wallet repository", () => {
         ["quote-plain", undefined],
       ]),
     );
-  });
-
-  it("preserves both melt fees across rotation, including zero", () => {
-    const { store } = linkyStore();
-    const { operations } = makeWalletRepository(store);
-    const melt = runNow(
-      operations.insert(
-        Schema.decodeUnknownSync(NewOperation)({
-          ...operation("cashuBredeemed"),
-          kind: "melt",
-          status: "pending",
-          tokenText: null,
-          quoteId: "source-quote",
-          swapFee: 1,
-        }),
-      ),
-    );
-    runNow(store.rotate("cashu"));
-    runNow(
-      operations.update(melt.id, {
-        status: "paid",
-        feePaid: NonNegativeAmount.make(0),
-      }),
-    );
-    expect(runNow(operations.loadAll)).toMatchObject([
-      { status: "paid", swapFee: 1, feePaid: 0 },
-    ]);
   });
 
   describe("receive operations", () => {
@@ -253,49 +213,33 @@ describe("wallet repository", () => {
           makeWalletRepository(store).awaitReceived(tokenText, timeoutMs),
         );
 
-      const race = () => {
+      it("confirms when the winning receive syncs during the wait, even after this device's failed swap", async () => {
         const first = linkyStore();
         const second = linkyStore(first.appOwner);
         const winner = makeWalletRepository(first.store).operations;
         const loser = makeWalletRepository(second.store).operations;
         const won = vi.spyOn(first.db, "mutate");
         const { id } = runNow(winner.insert(receive));
-        const sync = () =>
-          runNow(second.db.mutate(won.mock.calls.flatMap(([batch]) => batch)));
-        return { second, winner, loser, id, sync };
-      };
-
-      it("confirms when the winning receive syncs during the wait, even after this device's failed swap", async () => {
-        const { second, winner, loser, id, sync } = race();
         runNow(loser.insert(receive));
         runNow(loser.update(id, lost));
         runNow(winner.update(id, success));
 
         const confirmed = awaitReceived(second.store, 5_000);
-        setTimeout(sync, 10);
+        setTimeout(
+          () =>
+            runNow(
+              second.db.mutate(won.mock.calls.flatMap(([batch]) => batch)),
+            ),
+          10,
+        );
 
         expect(await confirmed).toBe(true);
+        expect(await awaitReceived(second.store)).toBe(true);
       });
 
-      it("confirms at once when the winning receive already synced", async () => {
-        const { second, winner, id, sync } = race();
-        runNow(winner.update(id, success));
-        sync();
-
-        expect(await awaitReceived(second.store, 5_000)).toBe(true);
-      });
-
-      it("times out when no device recorded a receive of the token", async () => {
-        const { second, loser, id } = race();
-        runNow(loser.insert(receive));
-        runNow(loser.update(id, lost));
-
-        expect(await awaitReceived(second.store)).toBe(false);
-      });
-
-      it("ignores a successful receive of a different token", async () => {
-        const { store } = linkyStore();
-        const { operations } = makeWalletRepository(store);
+      it("ignores a failed, dismissed or other-token receive, and a send of the token", async () => {
+        const dismissed = linkyStore();
+        const { operations } = makeWalletRepository(dismissed.store);
         const other = runNow(
           operations.insert(
             new NewOperation({
@@ -305,15 +249,9 @@ describe("wallet repository", () => {
           ),
         );
         runNow(operations.update(other.id, success));
-
-        expect(await awaitReceived(store)).toBe(false);
-      });
-
-      it("ignores a receive that was dismissed, and a send of the token", async () => {
-        const dismissed = linkyStore();
-        const { operations } = makeWalletRepository(dismissed.store);
         const { id } = runNow(operations.insert(receive));
         runNow(operations.update(id, lost));
+        expect(await awaitReceived(dismissed.store)).toBe(false);
         runNow(operations.update(id, { status: "done" }));
         expect(await awaitReceived(dismissed.store)).toBe(false);
 
@@ -516,48 +454,6 @@ describe("wallet repository", () => {
       ).toEqual(["spent", "spent"]);
     });
 
-    it("finds the oldest proof of each keyset, spent ones and old shards included", () => {
-      const { db, appOwner } = linkyStore();
-      tick(1_700_000_000_000);
-      const ticking: ShardDb<LinkyDbSchema> = {
-        ...db,
-        mutate: (mutations) =>
-          Effect.sync(() => tick(1_000)).pipe(
-            Effect.flatMap(() => db.mutate(mutations)),
-          ),
-      };
-      const store = createLinkyStore(ticking, appOwner);
-      const { proofs } = makeWalletRepository(store);
-      const [first] = run(
-        proofs.write({
-          insert: [proof("first", "available", { keysetId: "00aa" })],
-        }),
-      );
-      if (first === undefined) throw new Error("no proof stored");
-      run(
-        proofs.write({ update: [{ id: first.id, patch: { state: "spent" } }] }),
-      );
-      run(store.rotate("cashu"));
-      run(
-        proofs.write({
-          insert: [
-            proof("later", "available", {
-              keysetId: "00aa",
-              mint: "https://other.example",
-            }),
-            proof("unasked", "available", { keysetId: "00cc" }),
-          ],
-        }),
-      );
-      expect(
-        run(
-          proofs.findOldestByKeysets(
-            ["00aa", "00bb"].map((id) => KeysetId.make(id)),
-          ),
-        ).map((p) => [p.secret, p.mint]),
-      ).toEqual([["first", "https://mint.example"]]);
-    });
-
     it("binds a keyset by its oldest valid proof when the oldest row does not validate", () => {
       const { db, store } = linkyStore();
       const { proofs } = makeWalletRepository(store);
@@ -582,6 +478,7 @@ describe("wallet repository", () => {
           insert: [proof("first", "spent", { mint: "https://first.example" })],
         }),
       );
+      run(store.rotate("cashu"));
       tick(1_000);
       run(
         proofs.write({

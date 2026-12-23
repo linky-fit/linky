@@ -2,13 +2,9 @@ import type {
   MintQuoteBolt11Response,
   Proof as CashuProof,
 } from "@cashu/cashu-ts";
-import {
-  Amount as CashuAmount,
-  Keyset,
-  MintOperationError,
-} from "@cashu/cashu-ts";
+import { Amount as CashuAmount, MintOperationError } from "@cashu/cashu-ts";
 import { Effect, Exit, Layer } from "effect";
-import { InsufficientFunds } from "../domain/errors";
+import { InsufficientFunds, MaxTotalExceeded } from "../domain/errors";
 import {
   Amount,
   Bolt11Invoice,
@@ -21,7 +17,7 @@ import {
   UnixSeconds,
 } from "../domain/primitives";
 import { MeltQuote, MeltReceipt } from "../melt/domain";
-import type { MeltDraft } from "../melt/domain";
+import type { MeltDraft, MeltError } from "../melt/domain";
 import { Melt } from "../melt/Melt";
 import { WalletInstances } from "../mint/internal/WalletInstances";
 import type { LoadedWallet } from "../mint/internal/WalletInstances";
@@ -31,7 +27,6 @@ import type { StoredOperation } from "../ports/OperationStore";
 import { ProofStore } from "../ports/ProofStore";
 import {
   answerProofStates,
-  fakeKeyChain,
   fakeWallet,
   KEYSET_HEX,
   proof,
@@ -85,38 +80,28 @@ interface FakeWalletArgs {
     proofs: CashuProof[];
     lastCounterWithSignature?: number;
   }>;
-  /** Input fee of the bound keyset at both mints; none published when unset. */
-  readonly inputFeePpk?: number;
-  /** Awaited before a mint quote or NUT-07 check answers. */
-  readonly beforeQuoteOrCheck?: () => Promise<void>;
 }
 
-const makeWallets = (args: FakeWalletArgs) => {
+const makeWallets = (
+  args: FakeWalletArgs,
+  onMintQuote: (amount: number) => void,
+) => {
   const quotedAmounts: number[] = [];
   const mintCounters: number[] = [];
   const restoreCalls: Array<{ start: number; count: number }> = [];
   let checks = 0;
-  const beforeQuoteOrCheck = () =>
-    args.beforeQuoteOrCheck?.() ?? Promise.resolve();
-  const answerStates = answerProofStates();
   const wallet = (): LoadedWallet =>
     fakeWallet({
       keysetId: KEYSET_HEX,
-      keyChain: fakeKeyChain(
-        args.inputFeePpk === undefined
-          ? []
-          : [new Keyset(KEYSET_HEX, "sat", true, args.inputFeePpk)],
-      ),
-      checkProofsStates: (proofs) =>
-        beforeQuoteOrCheck().then(() => answerStates(proofs)),
+      checkProofsStates: answerProofStates(),
       // Every quote gets its own id, so each sizing attempt is its own
       // operation: target-quote-1, target-quote-2, ...
       createMintQuoteBolt11: (amount) => {
-        quotedAmounts.push(typeof amount === "number" ? amount : -1);
+        const sats = CashuAmount.from(amount).toNumber();
+        quotedAmounts.push(sats);
+        onMintQuote(sats);
         const quoteId = `target-quote-${quotedAmounts.length}`;
-        return beforeQuoteOrCheck().then(() =>
-          mintQuoteResponse("UNPAID", quoteId),
-        );
+        return Promise.resolve(mintQuoteResponse("UNPAID", quoteId));
       },
       checkMintQuoteBolt11: (quote) => {
         if (args.check !== undefined) return args.check(quote);
@@ -143,40 +128,46 @@ const makeWallets = (args: FakeWalletArgs) => {
   return { wallet, quotedAmounts, mintCounters, restoreCalls };
 };
 
-/** The melt vertical stands in for the source-side payment under test. */
+/**
+ * The melt vertical stands in for the source-side payment under test. A melt
+ * quote asks for the last mint quote's amount and reserves 4 sat.
+ */
 const makeMelt = (
   outcomes: ReadonlyArray<
-    (amountPaid: number) => Effect.Effect<MeltReceipt, InsufficientFunds>
+    (amountPaid: number) => Effect.Effect<MeltReceipt, MeltError>
   >,
 ) => {
   const invoices: string[] = [];
-  const quotedInvoices: string[] = [];
+  const drafts: MeltDraft[] = [];
+  let quotedAmount = 0;
   const service = Melt.of({
     status: () => Effect.succeed("UNPAID"),
     cost: () => Effect.die("not under test"),
-    quote: (draft: MeltDraft) => {
-      quotedInvoices.push(draft.invoice);
-      return Effect.succeed(
+    quote: (draft: MeltDraft) =>
+      Effect.succeed(
         new MeltQuote({
           quoteId: QuoteId.make("melt-quote-1"),
           mint: draft.mint,
-          amount: Amount.make(50),
+          amount: Amount.make(quotedAmount),
           feeReserve: NonNegativeAmount.make(4),
           expiresAt: null,
         }),
-      );
-    },
+      ),
     resumePending: Effect.succeed([]),
     meltEnvelope: () => Effect.die("not under test"),
     melt: (draft: MeltDraft) => {
       const index = invoices.length;
       invoices.push(draft.invoice);
+      drafts.push(draft);
       const outcome = outcomes[Math.min(index, outcomes.length - 1)];
       if (outcome === undefined) return Effect.die("no melt outcome");
       return outcome(index);
     },
   });
-  return { service, invoices, quotedInvoices };
+  const onMintQuote = (amount: number) => {
+    quotedAmount = amount;
+  };
+  return { service, invoices, drafts, onMintQuote };
 };
 
 const paidReceipt = (): Effect.Effect<MeltReceipt, InsufficientFunds> =>
@@ -211,7 +202,7 @@ const makeHarness = (
   melt: ReturnType<typeof makeMelt>,
 ) => {
   const inspector = recordingInspector();
-  const wallets = makeWallets(walletArgs);
+  const wallets = makeWallets(walletArgs, melt.onMintQuote);
   const layer = Autoswap.layerWithoutDependencies.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
@@ -389,6 +380,88 @@ describe("Autoswap.claim with an explicit amount", () => {
   });
 });
 
+describe("Autoswap.claim within maxFromSource", () => {
+  it("prices and funds only the incoming proofs, even with other funds at the same mint", async () => {
+    const storage = freshStorage();
+    await seedSource(storage);
+    const melt = makeMelt([paidReceipt]);
+    const harness = makeHarness(storage, {}, melt);
+    const proofs = await Effect.runPromise(storage.proofs.loadUnspent);
+    const sourceProofIds = proofs
+      .filter((p) => p.amount === 32)
+      .map((p) => p.id);
+    const exit = await harness.run(
+      Effect.gen(function* () {
+        const autoswap = yield* Autoswap;
+        const draft = new AutoswapDraft({
+          sourceMint,
+          targetMint,
+          sourceProofIds,
+        });
+        const estimate = yield* autoswap.estimate(draft, { exact: true });
+        yield* autoswap.claim(
+          new AutoswapDraft({
+            ...draft,
+            amount: estimate.amount,
+            maxFromSource: estimate.totalFromSource,
+          }),
+        );
+        return estimate;
+      }),
+    );
+    assert(Exit.isSuccess(exit));
+    expect(exit.value.amount).toBe(28);
+    // The melt pays the quote checked here and is held to the limit itself.
+    expect(melt.drafts).toMatchObject([
+      {
+        sourceProofIds,
+        quoteId: "melt-quote-1",
+        maxTotal: exit.value.totalFromSource,
+      },
+    ]);
+  });
+
+  it("closes the claim when the melt refuses its maximum total before sending", async () => {
+    const storage = freshStorage();
+    await seedSource(storage);
+    // The source's proofs changed after the limit check, so the melt's own
+    // selection prices its inputs above the limit and sends nothing.
+    const melt = makeMelt([
+      () =>
+        Effect.fail(
+          new MaxTotalExceeded({
+            mint: sourceMint,
+            total: Amount.make(55),
+            maxTotal: Amount.make(54),
+          }),
+        ),
+    ]);
+    const harness = makeHarness(storage, { states: ["UNPAID"] }, melt);
+
+    const exit = await harness.run(
+      Effect.result(
+        Effect.flatMap(Autoswap, (autoswap) =>
+          autoswap.claim(
+            new AutoswapDraft({
+              ...draft,
+              amount: Amount.make(50),
+              maxFromSource: Amount.make(54),
+            }),
+          ),
+        ),
+      ),
+    );
+
+    assert(Exit.isSuccess(exit));
+    assert(exit.value._tag === "Failure");
+    expect(exit.value.failure._tag).toBe("MaxTotalExceeded");
+    expect(await onlyClaim(storage)).toMatchObject({ status: "failed" });
+    const resumed = await harness.run(resume);
+    assert(Exit.isSuccess(resumed));
+    expect(resumed.value).toEqual([]);
+  });
+});
+
 describe("Autoswap.resumePendingClaims", () => {
   it("finishes an interrupted claim on a fresh runtime without minting twice", async () => {
     const storage = freshStorage();
@@ -434,13 +507,6 @@ describe("Autoswap.resumePendingClaims", () => {
       id: exit.value[0]?.operationId,
       status: "done",
     });
-
-    // Run three: the operation is closed, so there is nothing left to claim.
-    const third = makeHarness(storage, { states: ["ISSUED"] }, makeMelt([]));
-    const again = await third.run(resume);
-    assert(Exit.isSuccess(again));
-    expect(again.value).toEqual([]);
-    expect(await targetProofs(storage)).toHaveLength(2);
   });
 
   it("keeps a claim past its deadline while the mint is unreachable", async () => {
@@ -460,20 +526,6 @@ describe("Autoswap.resumePendingClaims", () => {
     // No answer from the mint says nothing about the quote; only a
     // mint-confirmed UNPAID may retire an operation on the local clock.
     expect(await pendingClaims(storage)).toHaveLength(1);
-  });
-
-  it("retires an unpaid claim once it outlives its deadline", async () => {
-    const storage = freshStorage();
-    const dayOld = Math.floor(Date.now() / 1000) - 25 * 3600;
-    await writePendingClaim(storage, null, dayOld);
-
-    const harness = makeHarness(storage, { states: ["UNPAID"] }, makeMelt([]));
-    const exit = await harness.run(resume);
-
-    assert(Exit.isSuccess(exit));
-    // The melt that should have paid this invoice never happened.
-    expect(exit.value[0]?.status).toBe("dropped");
-    expect((await onlyClaim(storage)).status).toBe("failed");
   });
 
   it("keeps a fresh claim through a rejection, drops it past the deadline", async () => {

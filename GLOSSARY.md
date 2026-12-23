@@ -494,6 +494,10 @@ _Avoid_: default relay, built-in relay
 A device is hydrated once the account's synced data, its shard pointers included, has arrived from an Evolu relay since the app opened. Until then it makes no write the user did not ask for, and a device that restored the account, or cleared its local data, holds the user's writes too.
 _Avoid_: synced, bootstrapped, ready
 
+**Complete**:
+A scope is complete once the device is hydrated and every shard of the scope it shows, older ones included, has synced since the app opened. A write that would be wrong with a contact, edit or removal still missing waits for it.
+_Avoid_: fully hydrated, fully synced
+
 **Device-local**:
 State that stays on one device and never syncs, such as wallet counters.
 _Avoid_: local-only, cached

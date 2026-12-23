@@ -11,13 +11,12 @@ import { RegistryContext } from "@linky-fit/linkstr-react";
 import { encodeTransferUpdateColumn } from "@linky-fit/onchain-transfer";
 import { Effect, Exit } from "effect";
 import React, { act } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import {
   onchainConfigFixture,
   onchainTransferUpdateFixture,
   REGTEST_ADDRESS,
-  TXID,
 } from "@linky-fit/linky-core/testing/onchainTransfers";
 import { renderIntoDocument } from "../../../test/renderIntoDocument";
 import type { OnchainOperator } from "@linky-fit/linky-core/lib/onchainOperator";
@@ -53,11 +52,10 @@ const { navigation, payOnchainTransferPaymentRequest, saveNpubContact, state } =
     };
   });
 
+const enqueueOutbox = vi.hoisted(() => vi.fn());
 const { shellHooks } = vi.hoisted(() => ({
   shellHooks: async () =>
-    (await import("../../../test/shellHooks")).shellHooksMock({
-      t: (key) => (key === "onchainSendConfirmSummary" ? "Send {amount}" : key),
-    }),
+    (await import("../../../test/shellHooks")).shellHooksMock(),
 }));
 vi.mock("@linky-fit/linky-core/react/useTranslation", async () => ({
   useTranslation: (await shellHooks()).useTranslation,
@@ -66,7 +64,7 @@ vi.mock("@linky-fit/linky-core/react/displayAmounts", async () => ({
   useDisplayAmounts: (await shellHooks()).useDisplayAmounts,
 }));
 vi.mock("@linky-fit/linky-core/react/shell", async () => ({
-  useSetStatus: (await shellHooks()).useSetStatus,
+  useSetStatus: () => vi.fn(),
 }));
 vi.mock("@linky-fit/linky-core/react/useLinksync", () => ({
   useOnchainTransferRecords: () => state.rows,
@@ -98,9 +96,7 @@ vi.mock("../../navigation/navigate", () => ({
 }));
 vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@linky-fit/linkstr-react")>()),
-  useLinkstrCommands: () => ({
-    enqueueOutbox: async () => Exit.succeed({ rumorId: "ab".repeat(32) }),
-  }),
+  useLinkstrCommands: () => ({ enqueueOutbox }),
 }));
 
 import { useOnchainTransferCommands } from "@linky-fit/linky-core/react/wallet/useOnchainTransferCommands";
@@ -134,10 +130,10 @@ const receiveDraft = {
   payoutAddress: "",
 } as const;
 
-/** The rows of an on-chain send the operator answered with `status`; none for a send still waiting. */
+/** The rows of an on-chain send the operator answered with `status`. */
 const storedOnchainSend = (
   id: OnchainTransferId,
-  status: "accepted" | "cancelled" | "denied" | null,
+  status: "accepted" | "cancelled" | "denied",
 ): readonly OnchainTransferRecord[] => {
   const transfers = makeOnchainTransfersRepository(makeTestLinkyStore().store);
   const planned = planOnchainTransfer({
@@ -150,17 +146,16 @@ const storedOnchainSend = (
   });
   if (planned === null) throw new Error("unplannable draft");
   Effect.runSync(transfers.insert(planned.row));
-  if (status !== null)
-    Effect.runSync(
-      transfers.update(id, {
-        updateJson: encodeTransferUpdateColumn(
-          onchainTransferUpdateFixture(id, {
-            status,
-            revision: status === "accepted" ? 1 : 2,
-          }),
-        ),
-      }),
-    );
+  Effect.runSync(
+    transfers.update(id, {
+      updateJson: encodeTransferUpdateColumn(
+        onchainTransferUpdateFixture(id, {
+          status,
+          revision: status === "accepted" ? 1 : 2,
+        }),
+      ),
+    }),
+  );
   return Effect.runSync(transfers.all);
 };
 
@@ -209,6 +204,10 @@ const renderHook = async ({ rememberPaidSends = true } = {}) => {
 };
 
 describe("useOnchainTransferCommands", () => {
+  beforeEach(() => {
+    enqueueOutbox.mockReset();
+    enqueueOutbox.mockResolvedValue(Exit.succeed({ rumorId: "ab".repeat(32) }));
+  });
   afterEach(() => {
     installDistribution("unknown");
     payOnchainTransferPaymentRequest.mockReset();
@@ -221,8 +220,6 @@ describe("useOnchainTransferCommands", () => {
 
   it.each([
     ["appStore", false],
-    ["testFlight", false],
-    ["unknown", false],
     ["iosMarketplace", true],
   ] as const)(
     "checks %s before offering or requesting either direction",
@@ -253,44 +250,6 @@ describe("useOnchainTransferCommands", () => {
     },
   );
 
-  it("follows a receive started on the web through a refund on TestFlight", async () => {
-    installDistribution("web");
-    const repository = makeOnchainTransfersRepository(
-      makeTestLinkyStore().store,
-    );
-    state.repository = repository;
-    state.ownNprofile = encodeNprofile(makeIdentity().pubkey, []);
-    const web = await renderHook();
-    await web.hook.current?.commands.requestOnchainTransfer(
-      receiveDraft,
-      onchainConfigFixture(),
-    );
-    await web.rendered.unmount();
-
-    installDistribution("testFlight");
-    state.rows = Effect.runSync(repository.all);
-    const { hook, rendered, tree } = await renderHook();
-    const [receive] = state.rows;
-    expect(hook.current?.transfers[0]?.phase).toBe("waitingForDetails");
-    const refund = onchainTransferUpdateFixture(receive.id, {
-      status: "refunded",
-      refundTxid: TXID,
-    });
-    Effect.runSync(
-      repository.update(receive.id, {
-        updateJson: encodeTransferUpdateColumn(refund),
-      }),
-    );
-    state.rows = Effect.runSync(repository.all);
-    await rendered.rerender(tree(true));
-    expect(hook.current?.transfers[0]).toMatchObject({
-      id: receive.id,
-      phase: "refunded",
-      update: { refundTxid: TXID },
-    });
-    await rendered.unmount();
-  });
-
   it("stops the payment once the operator denied or the user cancelled the transfer, even once its page closed", async () => {
     installDistribution("appStore");
     const id = createId<"OnchainTransfer">();
@@ -313,6 +272,22 @@ describe("useOnchainTransferCommands", () => {
       await rendered.rerender(tree(false));
       expect(callbacks?.isPaymentAuthorized()).toBe(false);
     }
+    await rendered.unmount();
+  });
+
+  it("pays nothing for a request that could not be queued to the operator", async () => {
+    installDistribution("web");
+    enqueueOutbox.mockResolvedValue(Exit.die(new Error("SQLITE_FULL")));
+    state.repository = makeOnchainTransfersRepository(
+      makeTestLinkyStore().store,
+    );
+    const { hook, rendered } = await renderHook();
+    await hook.current?.commands.requestOnchainTransfer(
+      sendDraft,
+      onchainConfigFixture(),
+    );
+    expect(enqueueOutbox).toHaveBeenCalledOnce();
+    expect(payOnchainTransferPaymentRequest).not.toHaveBeenCalled();
     await rendered.unmount();
   });
 

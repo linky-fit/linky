@@ -11,7 +11,7 @@ const { privateKey, publicKey } = generateKeyPairSync("rsa", {
 });
 const runtime = "a".repeat(40);
 const sha = "b".repeat(40);
-const branches = ["nightly", "production"] as const;
+const branch = "production";
 
 for (const scenario of [
   "publish",
@@ -22,7 +22,7 @@ for (const scenario of [
   "wrong runtime",
   "unsigned",
 ]) {
-  test.each(branches)(`%s: ${scenario}`, async (branch) => {
+  test(scenario, async () => {
     const dir = await mkdtemp(join(tmpdir(), "ota-"));
     await writeFile(
       join(dir, "metadata.json"),

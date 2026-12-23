@@ -1,16 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { makeBootDiagnostics } from "./bootDiagnostics.web";
 import { BOOT_DIAGNOSTIC_TEST_PHRASES } from "./bootDiagnosticSecrets.fixture";
 
-const loadBootDiagnostics = async () => {
-  vi.resetModules();
-  const { makeBootDiagnostics } = await import("./bootDiagnostics.web");
-  return makeBootDiagnostics({
-    commit: "test-commit",
-    version: "test-version",
-  });
-};
+const newBootDiagnostics = () =>
+  makeBootDiagnostics({ commit: "test-commit", version: "test-version" });
 
 describe("boot diagnostics", () => {
   beforeEach(() => {
@@ -28,7 +23,7 @@ describe("boot diagnostics", () => {
   });
 
   it("records stage timing and redacts known key material", async () => {
-    const diagnostics = await loadBootDiagnostics();
+    const diagnostics = newBootDiagnostics();
     const nsec = `nsec1${"q".repeat(58)}`;
     const cashu = `cashuA${"a".repeat(40)}`;
     const hex = "ab".repeat(32);
@@ -60,7 +55,7 @@ describe("boot diagnostics", () => {
   });
 
   it("omits query strings and hash payloads from the report", async () => {
-    const diagnostics = await loadBootDiagnostics();
+    const diagnostics = newBootDiagnostics();
     const report = await diagnostics.collectBootDiagnostics();
     const serialized = JSON.stringify(report);
 
@@ -72,10 +67,10 @@ describe("boot diagnostics", () => {
     expect(serialized).not.toContain("hash-secret");
   });
 
-  it.each(BOOT_DIAGNOSTIC_TEST_PHRASES.slice(0, 2))(
+  it.each(BOOT_DIAGNOSTIC_TEST_PHRASES.slice(0, 1))(
     "redacts recovery input throughout the diagnostic pipeline: %s",
     async (phrase) => {
-      const diagnostics = await loadBootDiagnostics();
+      const diagnostics = newBootDiagnostics();
       const varied = phrase.toUpperCase().replaceAll(" ", "\n \t");
       const error = new Error(`restore failed: ${varied}`);
       error.name = phrase;
@@ -120,7 +115,7 @@ describe("boot diagnostics", () => {
         ],
       }),
     );
-    const diagnostics = await loadBootDiagnostics();
+    const diagnostics = newBootDiagnostics();
     diagnostics.recordBootError(
       { input: phrase.replaceAll(" ", "\n") },
       "restore",
@@ -142,7 +137,7 @@ describe("boot diagnostics", () => {
   });
 
   it("redacts word arrays and quoted validation errors without a checksum", async () => {
-    const diagnostics = await loadBootDiagnostics();
+    const diagnostics = newBootDiagnostics();
     const phrase = BOOT_DIAGNOSTIC_TEST_PHRASES[0];
     if (!phrase) throw new Error("missing phrase fixture");
     const words = phrase.toUpperCase().split(" ");

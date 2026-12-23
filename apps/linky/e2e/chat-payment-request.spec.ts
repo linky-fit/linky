@@ -72,10 +72,12 @@ test("an incoming 2-sat chat request is paid and both sides see it paid", async 
       await expect(incoming).toHaveCount(1);
       await expect(incoming).toContainText(/2\s*sat/);
       await incoming.getByRole("button", { name: "Pay", exact: true }).click();
+      // The card turns paid before the send finishes and navigates back to chat; the banner follows it.
+      await expect(
+        shown(payer.page.getByText("Sent", { exact: true })),
+      ).toBeVisible();
       await expect(paidCards(payer.page)).toHaveCount(1);
       await expect(paidCards(requester.page)).toHaveCount(1);
-      // Paid renders before the send finishes and navigates back to chat.
-      await expect(visible(payer.page, "chat-pay")).toBeEnabled();
       // The dev mint takes one sat per swap; NUT-18 has the payer cover the requester's too, so it nets 2.
       await expectBalance(payer.page, 46);
       await expectBalance(requester.page, 2);

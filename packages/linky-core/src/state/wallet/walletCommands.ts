@@ -26,7 +26,6 @@ export interface WalletCommands {
     invoice: string,
     /** What an amountless invoice is paid with. */
     amountSat?: number,
-    sourceMint?: MintUrl,
   ) => Promise<LightningInvoicePayment>;
   readonly payLightningAddressWithCashu: (
     lnAddress: string,
@@ -34,7 +33,8 @@ export interface WalletCommands {
     comment: string | null,
     /** The pay request the user confirmed; skips refetching it. */
     preview: LnurlPayPreview | null,
-    sourceMint?: MintUrl,
+    /** See `payLightningAddress`. */
+    sendsAll: boolean,
   ) => Promise<void>;
   /** Pays the contact the pay screen shows, the amount its draft holds. */
   readonly paySelectedContact: (options: {
@@ -47,7 +47,6 @@ export interface WalletCommands {
   readonly payChatPaymentRequest: (
     message: LocalNostrMessage,
     request: CashuPaymentRequestMessageInfo,
-    sourceMint?: MintUrl,
   ) => Promise<void>;
   /** Pays the operator for an on-chain send while `isPaymentAuthorized` holds; `onPaid` reports whether delivery is queued. */
   readonly payOnchainTransferPaymentRequest: (
@@ -57,7 +56,6 @@ export interface WalletCommands {
   /** Pays the payer of a proxy offer whose bank transfer arrived. */
   readonly settleBankPaymentOffer: (
     message: LocalNostrMessage,
-    sourceMint?: MintUrl,
   ) => Promise<void>;
   readonly saveCashuFromText: (
     text: string,
@@ -69,11 +67,8 @@ export interface WalletCommands {
   readonly confirmLightningInvoicePayment: () => Promise<void>;
   readonly closeLightningInvoiceConfirmation: () => void;
   readonly confirmCashuPaymentRequest: () => Promise<void>;
-  /** Prices the amount the user entered for an amountless payment request. */
-  readonly enterCashuPaymentRequestAmount: (
-    amountSat: number,
-    sourceMint?: MintUrl,
-  ) => Promise<void>;
+  /** Prices the amount the user entered for an amountless payment request, or a request's own amount again after a network error. */
+  readonly enterCashuPaymentRequestAmount: (amountSat: number) => Promise<void>;
   readonly closeCashuPaymentRequestConfirmation: () => void;
   readonly confirmPaymentMintMelt: () => Promise<void>;
   readonly closePaymentMintMeltConfirmation: () => void;

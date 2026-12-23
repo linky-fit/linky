@@ -4,10 +4,6 @@ import { PrivateImage } from "../chat/domain";
 import { Pubkey, RelayUrl, UnixSeconds } from "../domain/primitives";
 import { Inspector } from "../inspector/Inspector";
 import type { InspectorEvent } from "../inspector/events";
-import {
-  AUTHOR_FILTER_LIMIT,
-  REQUEST_FILTER_LIMIT,
-} from "../internal/authorChunks";
 import { signPlainEvent } from "../internal/plainEvent";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
 import { NostrTransport } from "../services/NostrTransport";
@@ -24,7 +20,6 @@ import {
 } from "./codec";
 import {
   emptyListingsDocument,
-  isEmptyListingsDocument,
   LISTING_DESCRIPTION_MAX_LENGTH,
   Listing,
   ListingAmount,
@@ -53,7 +48,11 @@ const eggs = new Listing({
   unit: "za 10 ks",
 });
 
-const document = new ListingsDocument({ cash: "offer", listings: [eggs] });
+const document = new ListingsDocument({
+  cash: "offer",
+  trustedMints: ["https://mint.example/issuer"],
+  listings: [eggs],
+});
 
 const dropReason = <A, E>(result: Result.Result<A, E>): E | null =>
   Result.isFailure(result) ? result.failure : null;
@@ -119,6 +118,7 @@ describe("listings codec", () => {
     ]);
     expect(event.tags.filter((tag) => tag[0] === "slot")).toHaveLength(2);
     expect(event.content).not.toContain("vajíčka");
+    expect(event.content).not.toContain("mint.example");
 
     for (const reader of [bob, carol]) {
       expect(documentOf(decodeListingsEvent(event, reader.secretKey))).toEqual(
@@ -131,29 +131,6 @@ describe("listings codec", () => {
     );
     // The author keeps no slot for themselves.
     expect(documentOf(decodeListingsEvent(event, alice.secretKey))).toEqual(
-      emptyListingsDocument,
-    );
-  });
-
-  it("shares a mint list alone inside the encrypted document and withdraws it on opt-out", () => {
-    const mint = "https://mint.example/issuer";
-    const shared = new ListingsDocument({ trustedMints: [mint] });
-    expect(isEmptyListingsDocument(shared)).toBe(false);
-    const event = listingsEvent(alice, [bob.pubkey], base, shared);
-    expect(JSON.stringify(event)).not.toContain(mint);
-    expect(documentOf(decodeListingsEvent(event, bob.secretKey))).toEqual(
-      shared,
-    );
-    expect(documentOf(decodeListingsEvent(event, carol.secretKey))).toEqual(
-      emptyListingsDocument,
-    );
-    const withdrawn = listingsEvent(
-      alice,
-      [bob.pubkey],
-      base + 1,
-      emptyListingsDocument,
-    );
-    expect(documentOf(decodeListingsEvent(withdrawn, bob.secretKey))).toEqual(
       emptyListingsDocument,
     );
   });
@@ -186,7 +163,7 @@ const listingImage = new PrivateImage({
 });
 
 describe("listing audiences", () => {
-  const honey = new Listing({ ...eggs, id: "honey", title: "Med" });
+  const honey = new Listing({ ...eggs, id: "honey", title: "Med z lesa" });
   const audienceEvents = (recipients: ReadonlyArray<Pubkey>) =>
     encodeListingsEvents(
       new ListingsDraft({
@@ -204,7 +181,7 @@ describe("listing audiences", () => {
   it("lets only the audience read its listings, after the document's", () => {
     const [event] = audienceEvents([bob.pubkey, carol.pubkey]);
     if (event === undefined) throw new Error("a publish has a chunk");
-    expect(event.content).not.toContain("Med");
+    expect(event.content).not.toContain(honey.title);
     expect(
       documentOf(decodeListingsEvent(event, bob.secretKey))?.listings,
     ).toEqual([eggs, honey]);
@@ -342,12 +319,7 @@ const withWatch = <A>(
     yield* Effect.forkScoped(
       Stream.runForEach(stream, (fact) => Effect.sync(() => facts.push(fact))),
     );
-    const expected =
-      Math.ceil(
-        Math.ceil(new Set(pubkeys).size / AUTHOR_FILTER_LIMIT) /
-          REQUEST_FILTER_LIMIT,
-      ) * 2;
-    yield* eventually(() => subscriptions.length === expected);
+    yield* eventually(() => subscriptions.length === 2);
     return yield* body({ subscriptions, facts, inspected });
   }).pipe(
     Effect.scoped,

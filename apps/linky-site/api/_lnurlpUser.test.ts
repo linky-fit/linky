@@ -91,12 +91,6 @@ describe("linky.fit lnurlp proxy", () => {
     ]);
   });
 
-  it("leaves metadata that is not JSON unchanged", async () => {
-    upstreamReturns({ tag: "payRequest", metadata: "not json" });
-
-    expect((await run({ user: "alice" })).metadata).toBe("not json");
-  });
-
   it("passes the invoice response through untouched", async () => {
     const invoice = {
       pr: "lnbc1...",

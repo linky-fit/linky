@@ -78,7 +78,7 @@ export class MeltReceipt extends Schema.Class<MeltReceipt>("MeltReceipt")({
 /**
  * The most paying `quote` can take from the balance: the invoice, the
  * Lightning fee reserve, and the cashu input fees of the swap that funds the
- * melt (counted over every available proof at the mint) and of the melt
+ * melt (counted over every available proof it could pick) and of the melt
  * inputs. Pass `maxTotal` to `melt` so the payment never costs more.
  */
 export class MeltCost extends Schema.Class<MeltCost>("MeltCost")({
@@ -86,6 +86,11 @@ export class MeltCost extends Schema.Class<MeltCost>("MeltCost")({
   /** Cashu input fees on top of the invoice and the fee reserve. */
   inputFee: NonNegativeAmount,
   maxTotal: Amount,
+  /**
+   * What the balance at the mint can put towards the payment: its proofs worth
+   * more than their own input fee. Below `maxTotal`, the payment may fail.
+   */
+  spendable: NonNegativeAmount,
 }) {}
 
 /** What `resumePending` did with one persisted melt record. */

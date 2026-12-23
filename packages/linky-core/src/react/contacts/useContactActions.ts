@@ -145,7 +145,7 @@ const useBlockContact = (navigate: ContactsNavigate) => {
       if (deletes) {
         const result = await contactsCommands.deleteContact(id);
         if (!result.ok) {
-          setStatus(`${t("errorPrefix")}: ${result.error}`);
+          setStatus(t("contactBlockFailed"));
           return;
         }
       }
@@ -167,7 +167,7 @@ const useBlockContact = (navigate: ContactsNavigate) => {
                   setStatus(
                     result.ok
                       ? t("contactUnblocked")
-                      : `${t("errorPrefix")}: ${result.error}`,
+                      : t("contactRestoreFailed"),
                   ),
                 );
             },
@@ -214,11 +214,7 @@ export const useDeleteContact = (navigate: ContactsNavigate) => {
   const undoDelete = React.useCallback(
     async (id: ContactId) => {
       const result = await contactsCommands.restoreContact(id);
-      setStatus(
-        result.ok
-          ? t("contactRestored")
-          : `${t("errorPrefix")}: ${result.error}`,
-      );
+      setStatus(result.ok ? t("contactRestored") : t("contactRestoreFailed"));
     },
     [contactsCommands, setStatus, t],
   );
@@ -228,7 +224,7 @@ export const useDeleteContact = (navigate: ContactsNavigate) => {
       const pubkey = contactPubkey(contacts.find((row) => row.id === id)?.npub);
       const result = await contactsCommands.deleteContact(id);
       if (!result.ok) {
-        setStatus(`${t("errorPrefix")}: ${result.error}`);
+        setStatus(t("contactDeleteFailed"));
         return;
       }
       closeContactDetail();
@@ -274,6 +270,7 @@ export const useOpenNewContactPage = (navigate: ContactsNavigate) => {
             name: prefill.suggestedName ?? "",
             npub: prefill.npub ?? "",
             lnAddress: prefill.lnAddress,
+            groupInput: "",
             groups: [],
           }
         : makeEmptyContactForm(),

@@ -1,3 +1,5 @@
+import type { ContactFormState } from "../types/appTypes";
+
 export const normalizeContactGroups = (groups: readonly string[]): string[] => {
   const result: string[] = [];
   const seen = new Set<string>();
@@ -12,6 +14,13 @@ export const normalizeContactGroups = (groups: readonly string[]): string[] => {
 
   return result;
 };
+
+/** The form's groups, with the name still being typed. */
+export const getContactFormGroups = ({
+  groupInput,
+  groups,
+}: Pick<ContactFormState, "groupInput" | "groups">): string[] =>
+  normalizeContactGroups([...groups, groupInput]);
 
 export const getContactGroups = (contact: {
   groupName?: unknown;

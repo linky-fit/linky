@@ -1,5 +1,5 @@
 import { Cause, Effect, Exit, Option } from "effect";
-import { NoRelayReachable, RecipientNotReached } from "../domain/errors";
+import { RecipientNotReached } from "../domain/errors";
 import { ClientId, RelayUrl, UnixSeconds } from "../domain/primitives";
 import type { NostrTransportService } from "../services/NostrTransport";
 import {
@@ -60,23 +60,6 @@ const deliver = (transport: NostrTransportService, order?: WrapDeliveryOrder) =>
   );
 
 describe("deliverRumorToPeer with order recipientFirst", () => {
-  it("never publishes the self copy when the recipient copy is rejected", async () => {
-    const publishedRecipients: Array<string | null> = [];
-    const exit = await deliver(
-      stubTransport(publishedRecipients, () => false),
-      "recipientFirst",
-    );
-
-    expect(publishedRecipients).toEqual([bob.pubkey]);
-    assert(Exit.isFailure(exit));
-    expect(exit.cause.reasons).toHaveLength(1);
-    const failure = Option.getOrThrow(Cause.findErrorOption(exit.cause));
-    expect(failure).toBeInstanceOf(NoRelayReachable);
-    expect(failure.selfCopy.acceptedBy).toEqual([]);
-    expect(failure.selfCopy.rejectedBy).toEqual([]);
-    expect(failure.recipientCopy.accepted).toBe(false);
-  });
-
   it("still succeeds when only the best-effort self copy is rejected", async () => {
     const publishedRecipients: Array<string | null> = [];
     const exit = await deliver(

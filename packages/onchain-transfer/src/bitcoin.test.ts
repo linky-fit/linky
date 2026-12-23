@@ -29,16 +29,13 @@ const bip86Tpub = (() => {
 })();
 
 describe("deriveDepositAddress", () => {
-  it("matches the BIP86 receive addresses", () => {
+  it("matches the BIP86 receive and change addresses", () => {
     expect(
       deriveDepositAddress({ xpub: BIP86_XPUB, index: 0, network: "mainnet" }),
     ).toBe("bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr");
     expect(
       deriveDepositAddress({ xpub: BIP86_XPUB, index: 1, network: "mainnet" }),
     ).toBe("bc1p4qhjn9zdvkux4e44uhx8tc55attvtyu358kutcqkudyccelu0was9fqzwh");
-  });
-
-  it("matches the BIP86 change address on chain 1", () => {
     expect(
       deriveAccountAddress({
         xpub: BIP86_XPUB,
@@ -103,7 +100,7 @@ describe("parseDepositXpub", () => {
     ).toBe(bip86Tpub);
   });
 
-  it("rejects descriptors of another type or coin", () => {
+  it("rejects other descriptors, private keys, other depths and garbage", () => {
     expect(
       parseDepositXpub(
         `wpkh([73c5da0a/84'/0'/0']${BIP86_XPUB}/<0;1>/*)`,
@@ -116,9 +113,6 @@ describe("parseDepositXpub", () => {
         "mainnet",
       ),
     ).toBeNull();
-  });
-
-  it("rejects private keys, other depths and garbage", () => {
     expect(parseDepositXpub(BIP86_ROOT_XPRV, "mainnet")).toBeNull();
     const root = HDKey.fromExtendedKey(BIP86_ROOT_XPRV);
     expect(parseDepositXpub(root.publicExtendedKey, "mainnet")).toBeNull();
@@ -161,10 +155,12 @@ describe("isValidBitcoinAddress", () => {
     }),
   };
 
-  it.each(Object.entries(mainnet))("accepts mainnet %s", (_, address) => {
-    expect(isValidBitcoinAddress(address, "mainnet")).toBe(true);
-    expect(isValidBitcoinAddress(address, "testnet")).toBe(false);
-    expect(isValidBitcoinAddress(address, "regtest")).toBe(false);
+  it("accepts every mainnet address type on mainnet only", () => {
+    for (const address of Object.values(mainnet)) {
+      expect(isValidBitcoinAddress(address, "mainnet")).toBe(true);
+      expect(isValidBitcoinAddress(address, "testnet")).toBe(false);
+      expect(isValidBitcoinAddress(address, "regtest")).toBe(false);
+    }
   });
 
   it("accepts regtest bech32 and the test networks' base58 on regtest", () => {
@@ -188,17 +184,8 @@ describe("isValidBitcoinAddress", () => {
 describe("canonicalBitcoinAddress", () => {
   const p2tr = "bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr";
 
-  it("lowercases an uppercase bech32 address", () => {
+  it("lowercases bech32, keeps base58 as written and rejects what does not validate", () => {
     expect(canonicalBitcoinAddress(p2tr.toUpperCase(), "mainnet")).toBe(p2tr);
-    expect(
-      canonicalBitcoinAddress(
-        "BCRT1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KYGT080",
-        "regtest",
-      ),
-    ).toBe("bcrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080");
-  });
-
-  it("keeps base58 as written and rejects what does not validate", () => {
     const p2pkh = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa";
     expect(canonicalBitcoinAddress(p2pkh, "mainnet")).toBe(p2pkh);
     expect(canonicalBitcoinAddress(p2pkh.toLowerCase(), "mainnet")).toBeNull();

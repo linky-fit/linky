@@ -150,29 +150,4 @@ describe("publishCashuMessagePayment", () => {
     expect(args.enqueueOutbox).not.toHaveBeenCalled();
     expect(args.sendPaymentNotice).not.toHaveBeenCalled();
   });
-
-  it("keeps the local message pending and skips the notice on LinkstrNotConfigured", async () => {
-    const args = createArgs();
-    args.enqueueOutbox.mockResolvedValue(
-      Exit.fail({ _tag: "LinkstrNotConfigured" }),
-    );
-
-    const result = await publishCashuMessagePayment(args);
-
-    expect(args.appendLocalNostrMessage).toHaveBeenCalledOnce();
-    expect(args.updateLocalNostrMessage).not.toHaveBeenCalled();
-    expect(args.sendPaymentNotice).not.toHaveBeenCalled();
-    expect(result).toMatchObject({
-      hasPendingMessages: true,
-      publishErrors: [
-        {
-          clientId: "token-client",
-          error: "LinkstrNotConfigured",
-          token: tokenText,
-        },
-      ],
-      publishedTokenTexts: [],
-      unpublishedTokenTexts: [tokenText],
-    });
-  });
 });

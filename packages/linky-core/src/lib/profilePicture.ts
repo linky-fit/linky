@@ -9,6 +9,7 @@ import { Schema } from "effect";
 import { reportAppLog } from "../inspector/appLog";
 import { decodeBase64Url } from "../utils/base64";
 import { nowSeconds } from "../utils/time";
+import { getUnknownErrorMessage } from "../utils/unknown";
 import { isHttpUrl } from "../utils/validation";
 import type { BlossomServer } from "./privateImageUpload";
 
@@ -20,6 +21,14 @@ const decodeUpload = Schema.decodeUnknownSync(
     ),
   }),
 );
+
+/** Logs why a picked photo or a selfie did not become the profile photo. */
+export const reportProfilePhotoFailed = (error: unknown): void =>
+  reportAppLog({
+    tag: "profile.photoFailed",
+    summary: "Taking or loading a profile photo failed",
+    payload: { error: getUnknownErrorMessage(error, "unknown") },
+  });
 
 /** Uploads a picked photo (a `data:` URL) as the public profile picture and resolves with its URL; a URL or nothing passes through. */
 export const makeProfilePictureUpload =

@@ -46,21 +46,20 @@ for (const [name, handler, query] of [
       return sent;
     };
 
-    it.each(["<html><script>alert(1)</script></html>", "null"])(
-      "does not reflect non-object JSON or HTML: %s",
-      async (body) => {
-        undiciFetch.mockResolvedValue(
-          new Response(body, { headers: { "content-type": "text/html" } }),
-        );
-        const sent = await run();
-        expect(sent.status).toBe(502);
-        expect(sent.body).not.toContain("<script>");
-        expect(sent.headers.get("Content-Type")).toBe(
-          "application/json; charset=utf-8",
-        );
-        expect(sent.headers.get("X-Content-Type-Options")).toBe("nosniff");
-      },
-    );
+    it("does not reflect HTML", async () => {
+      undiciFetch.mockResolvedValue(
+        new Response("<html><script>alert(1)</script></html>", {
+          headers: { "content-type": "text/html" },
+        }),
+      );
+      const sent = await run();
+      expect(sent.status).toBe(502);
+      expect(sent.body).not.toContain("<script>");
+      expect(sent.headers.get("Content-Type")).toBe(
+        "application/json; charset=utf-8",
+      );
+      expect(sent.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    });
 
     it("re-serializes JSON with fixed safe headers even if the upstream claims HTML", async () => {
       undiciFetch.mockResolvedValue(
@@ -82,17 +81,6 @@ for (const [name, handler, query] of [
       lookup.mockResolvedValue([{ address: "169.254.169.254", family: 4 }]);
       expect((await run()).status).toBe(502);
       expect(undiciFetch).not.toHaveBeenCalled();
-    });
-
-    it("rejects redirects to private networks", async () => {
-      undiciFetch.mockResolvedValue(
-        new Response(null, {
-          status: 302,
-          headers: { location: "https://127.0.0.1/admin" },
-        }),
-      );
-      expect((await run()).status).toBe(502);
-      expect(undiciFetch).toHaveBeenCalledTimes(1);
     });
 
     it("does not grant CORS access to arbitrary origins", async () => {

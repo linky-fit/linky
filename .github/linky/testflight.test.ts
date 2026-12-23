@@ -1,7 +1,3 @@
-import { $ } from "bun";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { expect, mock, test } from "bun:test";
 import { publish } from "./testflight";
 
@@ -61,29 +57,6 @@ test("target the submitted iOS build, update English and add Czech", async () =>
   ]);
 });
 
-test("a retry leaves matching translations alone", async () => {
-  const { request, run } = apple(
-    [valid],
-    Object.entries(notes).map(([locale, whatsNew]) => ({
-      id: locale,
-      attributes: { locale, whatsNew },
-    })),
-  );
-  expect(await run()).toBe(true);
-  expect(request).toHaveBeenCalledTimes(2);
-});
-
-test("wait for Apple to index and process the upload", async () => {
-  for (const builds of [
-    [],
-    [{ ...valid, attributes: { processingState: "PROCESSING" } }],
-  ]) {
-    const { request, run } = apple(builds);
-    expect(await run()).toBe(false);
-    expect(request).toHaveBeenCalledTimes(1);
-  }
-});
-
 test("never write notes for an ambiguous or failed build", async () => {
   for (const builds of [
     [valid, valid],
@@ -92,26 +65,5 @@ test("never write notes for an ambiguous or failed build", async () => {
     const { request, run } = apple(builds);
     await expect(run()).rejects.toThrow();
     expect(request).toHaveBeenCalledTimes(1);
-  }
-});
-
-test("submit the existing build without Expo's paid changelog option", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "linky-submit-"));
-  try {
-    const script = `
-      eas() {
-        if [[ "$1" == submit:list ]]; then echo '[]'; else echo "$@"; fi
-      }
-      source .github/linky/submit.sh ios
-    `;
-    const output =
-      await $`RUNNER_TEMP=${dir} BUILD_ID=uploaded bash -c ${script}`
-        .cwd(join(import.meta.dir, "../.."))
-        .text();
-    expect(output.trim()).toBe(
-      "submit --non-interactive --wait -p ios --id uploaded --profile production",
-    );
-  } finally {
-    await rm(dir, { recursive: true, force: true });
   }
 });

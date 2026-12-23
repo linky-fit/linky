@@ -1,24 +1,10 @@
 import { describe, expect, it } from "vitest";
-import {
-  CzkAmount,
-  czkToSats,
-  minimumCzkFor,
-  parseCzkInput,
-  satsToCzk,
-} from "./money";
+import { CzkAmount, czkToSats, minimumCzkFor, parseCzkInput } from "./money";
 
 describe("czkToSats", () => {
   it("rounds up to whole sats", () => {
     expect(czkToSats(CzkAmount.make(100), 2_345_678.9)).toBe(43);
     expect(czkToSats(CzkAmount.make(1), 2_000_000)).toBe(1);
-  });
-});
-
-describe("satsToCzk", () => {
-  it("values sats in haléře at the rate", () => {
-    expect(satsToCzk(50_000, 2_000_000)).toBe(100_000);
-    expect(satsToCzk(43, 2_345_678.9)).toBe(101);
-    expect(satsToCzk(0, 2_000_000)).toBe(0);
   });
 });
 

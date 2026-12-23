@@ -1,4 +1,5 @@
 import type { MintUrl } from "@linky-fit/linkshu";
+import { PaymentRequestId } from "@linky-fit/linkshu/payment-request";
 import { MintPayButton } from "../PaymentMint";
 import type {
   OnchainTransferId,
@@ -31,6 +32,7 @@ import { useOnchainTransfers } from "@linky-fit/linky-core/react/wallet/useOncha
 import { useWalletBalance } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
 import { allTransactionsAtom } from "@linky-fit/linky-core/state/wallet/history";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import { paymentRequestInFlightAtom } from "@linky-fit/linky-core/state/shell/confirmations";
 import { paidOnchainSendIdsAtom } from "@linky-fit/linky-core/state/wallet/onchainTransfers";
 import { makeExactAmountText } from "@linky-fit/linky-core/utils/exactAmountText";
 import { groupAddress } from "@linky-fit/linky-core/utils/formatting";
@@ -98,7 +100,7 @@ export interface OnchainTransferDetailProps {
   readonly explorerUrl: string | null;
   /** Whether the wallet can pay an on-chain send's total, moving funds between mints included. */
   readonly canPay: boolean;
-  /** send: a payment is going out, or went out in this run before the history shows it. */
+  /** send: its payment is going out, or went out in this run before the history shows it. */
   readonly sendBusy: boolean;
   readonly onCancel: () => void;
   readonly onContactSupport: () => void;
@@ -463,7 +465,10 @@ function OnchainTransfer({
   const { config } = useAtomValue(platformAtom);
   const configState = useOnchainConfig(config.onchainOperator);
   const copyText = useCopyText();
-  const { cashuBalanceAfterMelt, cashuIsBusy } = useWalletBalance();
+  const { cashuBalanceAfterMelt } = useWalletBalance();
+  const paying =
+    useAtomValue(paymentRequestInFlightAtom)?.requestId ===
+    PaymentRequestId.make(transfer.id);
   const paidThisRun = useAtomValue(paidOnchainSendIdsAtom).includes(
     transfer.id,
   );
@@ -483,7 +488,7 @@ function OnchainTransfer({
       transfer={{ ...transfer, label: transfer.label ?? ecash?.label ?? null }}
       explorerUrl={onchainConfig?.explorerUrl ?? null}
       canPay={transfer.sendAmount <= cashuBalanceAfterMelt}
-      sendBusy={cashuIsBusy || paidThisRun}
+      sendBusy={paying || paidThisRun}
       onCancel={() => void cancel.run()}
       onContactSupport={() => contactSupport(transfer.id)}
       onCopy={(text) => void copyText(text)}

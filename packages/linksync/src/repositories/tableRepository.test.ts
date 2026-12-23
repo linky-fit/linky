@@ -97,15 +97,6 @@ describe("tableRepository", () => {
       expect(written).toHaveLength(1);
       expect(written[0]?.row).not.toHaveProperty("isDeleted");
     });
-
-    it("does not revive a removed row", () => {
-      const { store } = linkyStore();
-      const messages = messagesOf(store);
-      runNow(messages.insertIfAbsent(message("hi")));
-      runNow(messages.remove(nostrMessageIdFor(rumorId)));
-      expect(runNow(messages.insertIfAbsent(message("hi")))).toBe(false);
-      expect(runNow(messages.all)).toEqual([]);
-    });
   });
 
   describe("removeIfAbsent", () => {

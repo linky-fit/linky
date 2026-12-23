@@ -5,16 +5,11 @@
  * both reach B through A's kind 34133 event on the relay, decrypted through
  * B's key slot, and B's detail page shows the description and decrypts the
  * photo from the stubbed Blossom server. B's own page stays empty until then,
- * which proves the content came from the relay. B replies to the listing in
- * A's chat; A gets the copy, description included, as their own listing and
- * opens it from the message, and back returns to the chat. A network listing
- * travels one hop further: B passes it on in their own event, and C, who knows
- * only B, sees it listed through B, sees A on its detail and can write to A
- * without adding them.
+ * which proves the content came from the relay. A withdraws it and B stops
+ * seeing it.
  *
  * Needs the docker stack up — see playwright.config.ts.
  */
-import { createHash } from "node:crypto";
 import {
   expect,
   test,
@@ -28,7 +23,6 @@ import {
   setBaseStorage,
   waitForNetworkReady,
 } from "./helpers/appState";
-import { savedContactRows } from "./helpers/contacts";
 import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
 import {
   createSeedIdentity,
@@ -37,8 +31,13 @@ import {
 } from "./helpers/identity";
 import { saveContact } from "./helpers/expoAccounts";
 import { shown } from "./helpers/targets";
-import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
-import { expectRoute, gotoRoute, routeOf } from "./helpers/routes";
+import {
+  stubBlossom,
+  stubFiatRates,
+  stubThirdPartyAssets,
+  testPng,
+} from "./helpers/network";
+import { expectRoute, gotoRoute } from "./helpers/routes";
 
 interface Account {
   context: BrowserContext;
@@ -48,50 +47,11 @@ interface Account {
   page: Page;
 }
 
-/** A `SaltedId`, which names every dynamic segment of an Expo path. */
-const SALTED = "[0-9a-f]{16}";
-
-/** The field a chat message is typed into. */
-const chatInput = (page: Page) =>
-  page.locator('[data-testid="chat-input"]:visible');
-
-/** Sends the message being written. */
-const sendButton = (page: Page) =>
-  page.getByRole("button", { name: "Send", exact: true });
-
 /** Encrypted uploads by url, served back to either browser. */
 const blobs = new Map<string, Buffer>();
 
-const stubBlossom = (page: Page) =>
-  page.route("https://blossom.primal.net/**", async (route) => {
-    const request = route.request();
-    const headers = { "Access-Control-Allow-Origin": "*" };
-    if (request.method() === "PUT") {
-      const body = request.postDataBuffer();
-      if (!body) throw new Error("Empty upload");
-      const sha256 = createHash("sha256").update(body).digest("hex");
-      const url = `https://blossom.primal.net/${sha256}`;
-      blobs.set(url, body);
-      await route.fulfill({ headers, json: { url, sha256 } });
-      return;
-    }
-    const body = blobs.get(request.url());
-    if (!body) return route.fallback();
-    await route.fulfill({ headers, body, contentType: "text/plain" });
-  });
-
 /** Picks a small generated PNG as the listing's photo and waits for its preview. */
 const addPhoto = async (page: Page) => {
-  const png = await page.evaluate(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 64;
-    canvas.height = 48;
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("No canvas context");
-    context.fillStyle = "#e0a030";
-    context.fillRect(0, 0, 64, 48);
-    return canvas.toDataURL("image/png").split(",")[1];
-  });
   const fileChooser = page.waitForEvent("filechooser");
   await page.getByTestId("listing-image-add").click();
   await (
@@ -99,7 +59,7 @@ const addPhoto = async (page: Page) => {
   ).setFiles({
     name: "eggs.png",
     mimeType: "image/png",
-    buffer: Buffer.from(png ?? "", "base64"),
+    buffer: Buffer.from(await testPng(page), "base64"),
   });
   await expect(page.getByTestId("listing-image").locator("img")).toBeVisible();
 };
@@ -136,7 +96,7 @@ const bootAccount = async (
   await setSeedLoginStorage(page, identity);
   await stubFiatRates(page);
   await stubThirdPartyAssets(page);
-  await stubBlossom(page);
+  await stubBlossom(page, blobs);
   await gotoRoute(page, "wallet");
   await waitForNetworkReady(page);
   await expectNoBootErrorPanel(page, label);
@@ -174,15 +134,9 @@ test("a listing and the cash intent reach a contact who saved the author back", 
         );
     });
 
-    await test.step("B sees the requirement before saving A back", async () => {
+    await test.step("B sees nothing before saving A back", async () => {
       await gotoRoute(b.page, "collaboration");
       await b.page.getByTestId("open-cash").click();
-      await expect(
-        b.page.getByRole("heading", { name: "Mutual contacts only" }),
-      ).toBeInViewport();
-      await expect(
-        b.page.getByText(/save each other as contacts in Linky/i),
-      ).toBeInViewport();
       await expect(b.page.getByTestId("cash-contact")).toHaveCount(0);
     });
 
@@ -193,9 +147,6 @@ test("a listing and the cash intent reach a contact who saved the author back", 
       await expect(b.page.getByTestId("cash-contact")).toHaveCount(1, {
         timeout: 60_000,
       });
-      await expect(
-        b.page.getByRole("heading", { name: "Mutual contacts only" }),
-      ).toBeInViewport();
       await gotoRoute(b.page, "collaboration/listings");
       await expect(b.page.getByTestId("peer-listing")).toHaveCount(0);
     });
@@ -230,7 +181,6 @@ test("a listing and the cash intent reach a contact who saved the author back", 
       await expect(b.page.getByTestId("listing-description")).toHaveText(
         "Free range.\nPick up in Brno.",
       );
-      await expect(b.page.getByTestId("listing-reply")).toBeVisible();
 
       await gotoRoute(b.page, "collaboration/cash");
       await expect(
@@ -239,74 +189,15 @@ test("a listing and the cash intent reach a contact who saved the author back", 
           .locator("..")
           .getByTestId("cash-contact"),
       ).toBeVisible();
-
-      await gotoRoute(b.page, "collaboration");
-      await expect(b.page.getByTestId("open-listings")).toContainText(
-        "1 listing",
-      );
-      await expect(b.page.getByTestId("open-cash")).toContainText(
-        "1 mutual contact sharing",
-      );
-    });
-
-    await test.step("B replies to the listing in A's chat", async () => {
-      await gotoRoute(b.page, "collaboration/listings");
-      await b.page.getByTestId("peer-listing").click();
-      await b.page.getByTestId("listing-reply").click();
-      await expect.poll(() => routeOf(b.page)).toMatch(/^chat\/[^/]+$/);
-      await expect(b.page.getByTestId("chat-compose")).toContainText(
-        "Eggs from the garden",
-      );
-      await chatInput(b.page).fill("Are there any left?");
-      await sendButton(b.page).click();
-      const sent = b.page.locator(
-        '[data-testid="chat-message"][data-direction="out"]',
-      );
-      await expect(sent.getByTestId("chat-shared-listing")).toContainText(
-        "Eggs from the garden",
-      );
-      await expect(sent).toContainText("Are there any left?");
-      await expect(b.page.getByTestId("chat-compose")).not.toContainText(
-        "Eggs from the garden",
-      );
-    });
-
-    await test.step("A opens the copy from the message as their own listing", async () => {
-      await gotoRoute(a.page, "contacts");
-      await savedContactRows(a.page).first().click();
-      await expect.poll(() => routeOf(a.page)).toMatch(/^chat\/[^/]+$/);
-      const chatUrl = a.page.url();
-      const received = a.page.locator(
-        '[data-testid="chat-message"][data-direction="in"]',
-      );
-      await expect(received).toContainText("Are there any left?", {
-        timeout: 60_000,
-      });
-      await expect(received).not.toContainText("linky:listing:v1:");
-      const card = received.getByTestId("chat-shared-listing");
-      await expect(card).toContainText("Your listing");
-      await expect(card).toContainText("Free range.");
-
-      await card.click();
-      await expect
-        .poll(() => routeOf(a.page))
-        .toMatch(new RegExp(`^collaboration/listing/${SALTED}/m/${SALTED}$`));
-      await expect(
-        a.page.getByRole("heading", { name: "Eggs from the garden" }),
-      ).toBeVisible();
-      await expectDecodedPhoto(a.page, "Eggs from the garden");
-      await a.page.getByRole("button", { name: "Back" }).click();
-      await expect(a.page).toHaveURL(chatUrl);
     });
 
     await test.step("A withdraws the listing and B stops seeing it", async () => {
       await gotoRoute(a.page, "collaboration/listings");
       await a.page.getByTestId("own-listing").click();
       await a.page.getByTestId("listing-edit").click();
-      await expect
-        .poll(() => routeOf(a.page))
-        .toMatch(/^collaboration\/listings\/[^/]+$/);
-      await a.page.getByRole("button", { name: "Remove listing" }).click();
+      const remove = a.page.getByRole("button", { name: "Remove listing" });
+      await remove.click();
+      await remove.click();
       await expectRoute(a.page, "collaboration/listings");
       await expect(a.page.getByTestId("own-listing")).toHaveCount(0);
 

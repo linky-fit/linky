@@ -1,8 +1,6 @@
 import { Result } from "effect";
 import { getEventHash } from "nostr-tools";
-import { ClientId, Pubkey, UnixSeconds } from "../domain/primitives";
-import { Rumor } from "../internal/nostrEvent";
-import type { NostrTags } from "../internal/nostrEvent";
+import { ClientId, UnixSeconds } from "../domain/primitives";
 import { decodeBankOfferRumor, encodeBankOfferRumor } from "./codec";
 import { makeIdentity } from "../testing";
 import { BankOfferDraft, BankOfferId } from "./domain";
@@ -26,37 +24,6 @@ const draft = new BankOfferDraft({
   extensionSec: 60,
   spdPayload: "SPD*1.0*ACC:CZ123",
 });
-
-const withHash = (fields: {
-  readonly pubkey: Pubkey;
-  readonly created_at: UnixSeconds;
-  readonly kind: number;
-  readonly tags: NostrTags;
-  readonly content: string;
-}): Rumor => new Rumor({ ...fields, id: getEventHash(fields) });
-
-const legacyRumor = (overrides?: {
-  readonly tags?: NostrTags;
-  readonly content?: string;
-  readonly pubkey?: Pubkey;
-}): Rumor =>
-  withHash({
-    pubkey: overrides?.pubkey ?? alice.pubkey,
-    created_at: sentAt,
-    kind: 24135,
-    tags: overrides?.tags ?? [
-      ["p", bob.pubkey],
-      ["p", alice.pubkey],
-      ["client", clientId],
-      ["offer", offerId],
-      ["offerer", alice.pubkey],
-      ["linky", "bank_payment_offer"],
-      ["status", "offered"],
-    ],
-    content:
-      overrides?.content ??
-      `{"amountText":"1 000 Kč","offerId":"offer-1","offererPublicKey":"${alice.pubkey}","status":"offered","statusUpdatedAtSec":1754000000,"text":"Zaplatíš za mě bankovní platbu?","type":"linky.bank_payment_offer","version":1,"initiatedAtSec":1754000000,"expiresAtSec":1754000300,"amountSat":50000,"spdPayload":"SPD*1.0*ACC:CZ123"}`,
-  });
 
 describe("bank offer rumor encoding", () => {
   it("preserves the legacy tag and content key order exactly", () => {
@@ -130,28 +97,10 @@ describe("bank offer rumor decoding", () => {
       ),
     );
   });
-
-  it("decodes a legacy-built fixture", () => {
-    const rumor = legacyRumor();
-
-    expect(decodeBankOfferRumor(rumor, bob.pubkey)).toEqual(
-      Result.succeed(
-        expect.objectContaining({
-          snapshotId: rumor.id,
-          offerId: "offer-1",
-          status: "offered",
-          amountText: "1 000 Kč",
-          initiatedAtSec: sentAt,
-          expiresAtSec: sentAt + 300,
-          amountSat: 50_000,
-        }),
-      ),
-    );
-  });
 });
 
 describe("bank offer author roles", () => {
-  it("rejects a recipient claiming the offerer's status", () => {
+  it("rejects a recipient claiming the offerer's status and an outsider paying", () => {
     const rumor = encodeBankOfferRumor(
       new BankOfferDraft({ ...draft, to: alice.pubkey, status: "offered" }),
       bob.pubkey,
@@ -161,17 +110,13 @@ describe("bank offer author roles", () => {
     expect(decodeBankOfferRumor(rumor, alice.pubkey)).toEqual(
       Result.fail("invalid-bank-offer"),
     );
-  });
-
-  it("rejects an outsider claiming to pay someone else's offer", () => {
-    const outsider = makeIdentity();
-    const rumor = encodeBankOfferRumor(
-      new BankOfferDraft({ ...draft, offerer: outsider.pubkey }),
+    const outsiderRumor = encodeBankOfferRumor(
+      new BankOfferDraft({ ...draft, offerer: makeIdentity().pubkey }),
       alice.pubkey,
       sentAt,
       clientId,
     );
-    expect(decodeBankOfferRumor(rumor, bob.pubkey)).toEqual(
+    expect(decodeBankOfferRumor(outsiderRumor, bob.pubkey)).toEqual(
       Result.fail("invalid-bank-offer"),
     );
   });

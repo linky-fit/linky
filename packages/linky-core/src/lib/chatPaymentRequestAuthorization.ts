@@ -40,3 +40,15 @@ export const isCurrentChatPaymentRequest = (
     parsed.requestId === request.requestId
   );
 };
+
+/** Whether a request from a contact's chat pays someone else, or a web address nobody saw in the chat. */
+export const paysOutsideChat = (
+  request: Pick<
+    CashuPaymentRequestMessageInfo,
+    "preferredTransport" | "transportPubkeyHex"
+  >,
+  contact: ContactRowLike,
+): boolean =>
+  request.preferredTransport === "post" ||
+  (request.transportPubkeyHex !== null &&
+    request.transportPubkeyHex !== decodeNpub(contact.npub ?? ""));

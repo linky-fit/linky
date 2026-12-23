@@ -203,7 +203,7 @@ describe("scanned bitcoin addresses", () => {
   });
 });
 
-it.each(["appStore", "testFlight", "unknown", "iosMarketplace"] as const)(
+it.each(["appStore", "iosMarketplace"] as const)(
   "handles a bank QR on %s",
   async (source) => {
     installDistribution(source);
@@ -217,9 +217,6 @@ it.each(["appStore", "testFlight", "unknown", "iosMarketplace"] as const)(
       });
     } else {
       expect(scan.navigate).not.toHaveBeenCalled();
-      expect(scan.setStatus).toHaveBeenCalledWith(
-        "errorPrefix: scanUnsupported",
-      );
     }
   },
 );

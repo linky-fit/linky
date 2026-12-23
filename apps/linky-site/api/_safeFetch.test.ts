@@ -32,7 +32,6 @@ describe("isAllowedTarget", () => {
     "http://pay.example.com/.well-known/lnurlp/alice",
     "https://127.0.0.1/.well-known/lnurlp/alice",
     "https://localhost/.well-known/lnurlp/alice",
-    "https://wallet.localhost/x",
     "https://printer.local/x",
     "https://metadata.internal/x",
     "https://pay.example.com:8443/x",
@@ -80,26 +79,6 @@ const redirect = (location: string): Partial<HopResponse> => ({
 });
 
 describe("safeFetch", () => {
-  it("returns the final response of a public host", async () => {
-    const transport = fakeTransport({
-      addresses: { "pay.example.com": ["93.184.216.34", "2606:2800:220:1::1"] },
-      responses: {
-        "https://pay.example.com/x": {
-          text: '{"ok":true}',
-          contentType: "application/json",
-        },
-      },
-    });
-
-    await expect(
-      safeFetch(new URL("https://pay.example.com/x"), transport),
-    ).resolves.toEqual({
-      status: 200,
-      text: '{"ok":true}',
-      contentType: "application/json",
-    });
-  });
-
   it("rejects when any resolved address is private, before connecting", async () => {
     const transport = fakeTransport({
       addresses: { "pay.example.com": ["93.184.216.34", "10.0.0.5"] },

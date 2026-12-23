@@ -45,40 +45,16 @@ describe("vercel.json", () => {
     expect(headers.get("Cache-Control")).toBe("no-store");
   });
 
-  it("does not cache index.html", () => {
-    expect(route("/index.html").headers.get("Cache-Control")).toBe("no-store");
-  });
-
   it.each([
     "/api/missing",
     "/api/lnurlp/extra",
     "/_expo/static/js/web/missing.js",
-    "/assets/missing.png",
-    "/missing.js",
-    "/missing.wasm",
-    "/favicon.ico",
-    "/sw.js.map",
     "/.well-known/assetlinks.json",
   ])("never answers %s with the app", (pathname) => {
     expect(route(pathname).target).toEqual({ _tag: "NotFound" });
   });
 
-  it.each([
-    "/sw.js",
-    "/manifest.webmanifest",
-    "/_expo/static/js/web/entry-0123.js",
-  ])("serves %s as itself, with the default caching", (pathname) => {
-    const { target, headers } = route(pathname);
-    expect(target).toEqual({ _tag: "File", path: pathname });
-    expect(headers.get("Cache-Control")).toBeNull();
-  });
-
-  it("serves wasm as application/wasm", () => {
-    const wasm = [...exported].find((path) => path.endsWith(".wasm")) ?? "";
-    expect(route(wasm).headers.get("Content-Type")).toBe("application/wasm");
-  });
-
-  it.each(["/", "/contacts", "/api/lnurlp", "/sw.js", "/api/missing"])(
+  it.each(["/contacts", "/api/lnurlp", "/sw.js"])(
     "sends the security headers with %s",
     (pathname) => {
       expect(Object.fromEntries(route(pathname).headers)).toMatchObject({

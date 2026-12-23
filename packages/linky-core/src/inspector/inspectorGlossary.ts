@@ -57,6 +57,12 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "Checking for, downloading or settling a live update failed (network, a rejected signature, a SHA-256 mismatch, storage). The app keeps its current bundle and checks again later.",
   "app.renderFailed":
     "A screen failed to render and the app replaced itself with the crash screen, which offers the diagnostics download and a reload. The payload names the error with secrets redacted; the diagnostics hold its stack.",
+  "navigation.screenLoadFailed":
+    "The web app could not download a screen's script, for example while offline. The screen says so and tries again when opened, on a tap and once the device is back online. attempt counts the tries since the screen opened.",
+  "navigation.screenLoadRecovered":
+    "A screen whose script had failed to download has loaded and shows.",
+  "navigation.screenOutdated":
+    "The server no longer has a screen's script because another version of the app was deployed. The screen offers to reload the app; nothing reloads by itself.",
   "navigation.unknownPath":
     "The web app opened on a path no screen has. linkWaiting: a link came along in the address's fragment, so the app opens its home, where the link is handled; otherwise it shows the not-found screen. The path itself is not logged.",
   "nfc.written":
@@ -71,6 +77,10 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The public photo upload returned an HTTPS URL and a matching SHA-256. The profile can now publish that URL.",
   "profile.pictureUploadFailed":
     "The public photo upload failed. The profile save stops before replacing the previously published photo.",
+  "profile.photoFailed":
+    "The user picked a profile photo or opened the selfie camera and got no photo: the image could not be read, or the camera was denied or missing. The payload has the raw error.",
+  "profile.saveFailed":
+    "Saving the own profile stopped: the photo upload failed, or no relay took the status or the profile. The form keeps the edits. The payload has the upload error or the name of the publish failure; the relays' answers are in the wire rows.",
   "identitySwitch.profileChecked":
     "Before switching identity (target custom: a pasted custom identity; default: back to the identity the recovery seed derives), Linky fetched that identity's profile from the current relays and looked up its bought linky.fit name on npub.linky.fit. profile none: relays answered with no profile, so the switch publishes the Linky profile right away. found: the user picks the Linky or the Nostr profile. unchecked: no relay answered, so the user may only publish the Linky profile or cancel. boughtName found makes the name the identity's address and handle; none or lookup-failed use its npub address. The pubkey link is the identity to switch to.",
   "identitySwitch.profileChosen":
@@ -81,6 +91,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The user confirmed account deletion, the app wrote the terminal marker, synchronized row removals or removed push registrations. Only the stage is recorded.",
   "auth.loggedOut":
     "User confirmed logout. Every open tab reloads and the first one to boot deletes everything the site stored on this device: the Evolu databases, IndexedDB (including this inspector buffer), localStorage, caches and the service worker. The payload says whether Evolu was connected, i.e. whether unsynced data may have been lost.",
+  "auth.logoutNotStarted":
+    "The user confirmed a logout, but the device did not take it: the browser's storage or service worker refused. Erasing the device did not start and the user stays logged in. The payload has the raw error.",
   "push.nativeRegistered":
     "The iOS or Android app registered this phone's Expo push token for the identity with the push service, or failed to (no permission, no token on a simulator or a phone without Google Play Services, or a server error); the payload has the platform and the error, never the token. Fires on enabling notifications, on the first start online, on each revalidation when the app comes to the foreground and when the OS rotates the token. Earlier Android builds logged `transport` `fcm` or `unifiedpush` here.",
   "push.nativeUnregistered":
@@ -109,6 +121,10 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "A message carrying a shared listing was enqueued. Message, rumor and contact links tie it to the send; the pubkey link is the listing's author. The payload says whether it had a note or a photo, never the photo's url or key.",
   "listings.storeFailed":
     "Contacts' listings documents newer than their stored copies could not be written to the synced `peerListings` table. They still show on this device; the next document or sync tries again. The payload lists the authors.",
+  "moderation.failed":
+    "The device did not store a block, a report, a withdrawal or the hiding of a reported listing; the user saw a message without the reason. The payload names the action and the raw error. It never names the person or listing.",
+  "listings.publishHeld":
+    "The user's listings document changed, but an older contacts or peer listings shard has not synced for 15 s, so it is not published yet: that shard could still remove a contact from a group or a listing to pass on. The user got a toast; the publish follows once the shards synced and the device is online.",
   "moderation.changed":
     "The user reported a person or listing to direct contacts, withdrew a report or dismissed a warning. Only the action and subject type are recorded.",
   "listings.hidden":
@@ -129,8 +145,12 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "A profile link (`#add/<npub>` from a linky.fit profile page) was opened once the account hydrated. The contact link identifies the saved or already existing contact whose conversation opens next; created tells which.",
   "scan.read":
     "The scanner handed on a code read by the camera, from a picked picture, or pasted into it, before the text is handled as if typed. The payload names its kind (npub, token, invoice, bank payment, login and so on), where it came from and the scanner's entry point; never the text, which can be a token or a login secret.",
+  "links.sharedProfileHeld":
+    "A profile link has waited 15 s because the account's contacts have not all synced, so opening it could save a contact twice. The user got a toast; the link opens once they synced.",
   "links.inboundOpened":
     "A link from outside the app was handled once a signed-in, hydrated session was there: a web link's fragment or a nostr, cashu, nostrconnect or linky URL. The payload names its kind and where it came from; never the link, which can carry a token or a login secret.",
+  "contacts.writeFailed":
+    "The device did not store a contact change the user or Linky made; the user saw a message without the reason and a form kept its input. The payload names the action (save, delete or restore) and the raw error. The contact link identifies the row, which a failed first save never created.",
   "contacts.deleted":
     "User deleted a contact: the contact row (contacts scope) records the deletion time in archivedAtSec and the conversation's read cursor moves there; the row and its messages stay. The contact and conversation links identify both rows.",
   "unknownSenders.messageStored":
@@ -189,8 +209,12 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "A terminal proof state could not be mirrored to legacy storage. An older device may show stale funds until its mint check corrects them; the next proof change retries.",
   "cashu.sendForgetFailed":
     "A send whose token message went out could not be closed afterwards. It stays pending, where the transfer cleanup closes it once the message shows as sent, and return-to-wallet still works on it. The operation link names the send.",
+  "wallet.operationFailed":
+    "A payment, receive, topup, move between mints or token update threw instead of answering with one of linkshu's own errors, for example because a recipient's Lightning address gave no invoice. The payload has the error's name and the key of the text the user saw; its message is left out, as it can repeat a payment service's answer. Failures linkshu names are in the cashu rows.",
   "cashu.mintUnreachableSkipped":
     "A payment's mint did not answer, so it tried the next mint that covers the amount. Nothing moved at the skipped mint; payments try it last for five minutes or until it answers. The payload names both mints.",
+  "cashu.mintShortSkipped":
+    "A payment's mint holds the amount but not the fee on top, or charges a fee that would consume the whole token, so it tried the next mint that covers the amount. Nothing was sent from the skipped mint. The payload names both mints.",
   "evolu.shardPointerRepairFailed":
     "Writing a repaired shard pointer failed; the pointer stays where it was and the next launch checks again.",
   "evolu.laneMigrationScreenReleased":
@@ -215,14 +239,20 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The app's inbox handler failed on an event, so the event stays unconfirmed and holds the inbox cursor until the inbox reopens; the next session fetches it again. The wrap link ties it to the event's InboxRouted row.",
   InboxRouted:
     "The inbox decrypted an incoming gift wrap and routed it to an app-level fact (e.g. ReactionAdded) — or dropped it (WrapDropped) when the rumor could not be used, for example an unsupported kind.",
+  AttachmentLoadFailed:
+    "A chat photo, PDF or listing photo could not be downloaded or decrypted. `attempt` counts this view's tries: above 1, the user pressed Try again or the device came back online.",
   ChatImageShared:
     "User exported a decrypted chat image through the system share sheet; the rumor link ties it to the message it came from.",
   ChatImageSaved:
     "User saved a decrypted chat image as a file download; the rumor link ties it to the message it came from.",
+  ChatImageSaveFailed:
+    "A decrypted chat image could not be saved for a reason other than the user cancelling; the app told the user.",
   ChatFileShared:
     "User exported a decrypted chat PDF through the system share sheet; the rumor link ties it to the message it came from.",
   ChatFileSaved:
     "User saved a decrypted chat PDF as a file download; the rumor link ties it to the message it came from.",
+  ChatFileSaveFailed:
+    "A decrypted chat PDF could not be saved for a reason other than the user cancelling; the app told the user.",
   ChatFileShareFailed:
     "System share of a chat PDF failed for a reason other than the user cancelling; the app fell back to a file download when triggered from the message menu.",
   AppDataExported:
@@ -247,6 +277,10 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The NUT-18 payment payload left over the request's transport: a NIP-17 message to the request's nprofile and its relays, or a POST to its URL. queued means the message is stored but no relay took it yet; failed POSTs are taken back into the wallet.",
   "messages.deleted":
     "The user deleted a message for both sides: the local row became a placeholder (deletedAtSec set, text replaced), its reactions went, and a NIP-09 deletion request (kind 5 with a k tag naming the message kind) was queued for the peer. The rumor link is the deletion, the message link the deleted rumor id.",
+  "reactions.oldKept":
+    "The user changed their reaction and the new one was queued, but the old one could not be removed from this device or its removal could not be queued. The new one is shown, and the next change to it removes the old one too. The rumor link is the message.",
+  "messages.actionFailed":
+    "Sending, editing, deleting or reacting to a message in a direct conversation failed on this device. The payload names the action, the copy the user saw and the technical reason. Nothing is retried on its own unless the copy says the change will still be sent.",
   "messages.deletedByPeer":
     "The peer deleted a message of the conversation; the matching local row became a placeholder and its reactions were removed. A deletion is honoured only for messages of the chat with that peer.",
   "messages.deletionConfirmed":
@@ -259,6 +293,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The user requested an on-chain transfer from the on-chain operator: the transfer row was stored and the OnchainTransferRequest app message queued on the outbox (rumor link). The onchainTransfer link is also the paymentRequest link, because the transfer id is the NUT-18 request id both sides use. The payload has the direction, amount, the service fee in basis points the user saw and the bitcoin network; addresses stay out.",
   "onchainTransfer.cancelSent":
     "The user cancelled a transfer before any funds moved: OnchainTransferCancel was queued for the on-chain operator and the transfer shows as cancelled from now on. The payload names the phase it was cancelled in.",
+  "onchainTransfer.failed":
+    "The device could not queue an on-chain transfer's request or cancel for the operator, or could not store the transfer, its payment time or its cancel. The payload has the error and the i18n key of the text the user saw.",
   "onchainTransfer.updateReceived":
     "An update from the on-chain operator moved one of the user's transfers to a newer revision and was stored. Only updates from the configured operator's pubkey, for a transfer held with that operator, and with a higher revision than the stored one are applied; inbox replays and older revisions write nothing and emit no row. A live update that makes the transfer ready, completed, declined or refunded also shows the user a toast or a PWA notification, unless that transfer is open.",
   "onchainTransfer.supportOpened":
@@ -357,6 +393,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "Web boot: the browser's device storage (OPFS) is unavailable or did not answer within 3 seconds, so the app asks whether to continue in a temporary session. The payload's issue is unavailable or stalled. A stalled probe that answers later lets boot go on with device storage.",
   "boot.temporarySession":
     "Web boot: this page load keeps the database in memory, because the user chose a temporary session. Synced data loads, nothing is saved on the device, and the choice lasts for the browser tab.",
+  "boot.fontsMissing":
+    "Web boot: a Manrope weight failed to load, or was still loading three seconds after the app asked for it, so this page load shows the fallback font throughout. The payload has the error. The next start tries again.",
   "boot.evolu7Moving":
     "Web boot: the browser still holds an Evolu 7 database, which Evolu moves into the new storage before the app starts. The boot's watchdogs wait meanwhile, since a reload would roll the move back.",
   "boot.evolu7Moved":
@@ -375,6 +413,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The user tapped Share report in Over-the-air updates. The event records the selected channel and links to the running update. The user can still cancel the share dialog.",
   "otaUpdate.failed":
     "Checking for, downloading or reloading into an over-the-air update failed (network, signature, storage). The payload's stage says which. A failed reload falls back to reloading the running bundle; the app keeps its current bundle and checks again later.",
+  "pwa.updateWaitsForWorker":
+    "An accepted app update has not taken over after 1.5 s because the previous service worker still answers a request, such as an image from a slow host. The page stays usable, keeps the update banner and reloads into the update once that worker is idle.",
   "pwa.updateWaitsForWalletWork":
     "Applying an app update waits until no other tab runs wallet work (payments, receives, moves); the update applies once they finish.",
   "evolu.serversChanged":
@@ -397,6 +437,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The user picked a source mint for one payment. A null mint restores automatic selection.",
   "pay.step":
     "One step of paying a contact with a cashu token sent as a chat message (start, mint-selected, swap-ok, plan-send-token, publish-pending, publish-ok, publish-failed, payment-notice-publish, message-ack). The client and message links tie the steps to the gift wraps they produced.",
+  "profile.ownAddressCheckFailed":
+    "npub.cash did not say whether a linky.fit address typed in the profile editor is for sale, so nothing is offered. The payload names only the failure, the HTTP status, an invalid invoice or no answer, as what was typed can be a pasted secret.",
   "profile.ownAddressClaimResumed":
     "One pass over a linky.fit address purchase the profile does not name yet, never paying again. outcome keep: npub.cash did not set the name yet or did not answer, refused it while the wallet does not show the invoice paid (the refusal is kept and shown), or the profile could not be read or saved, so it runs again with a backoff while the app is open; done: the profile names the address; lost: the wallet shows the invoice paid and npub.cash will never set the name for it (taken meanwhile, another name already set, or the payment token refused). The payload names the username.",
   "profile.ownAddressClaimGivenUp":

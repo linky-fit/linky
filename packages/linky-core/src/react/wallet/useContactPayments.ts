@@ -1,4 +1,3 @@
-import type { MintUrl } from "@linky-fit/linkshu";
 import type { BankOfferId } from "@linky-fit/linkstr";
 import type { ContactId } from "@linky-fit/linksync";
 import type { BankPaymentOffer } from "@linky-fit/proxy-payment";
@@ -16,6 +15,7 @@ import type { useContacts } from "../contacts/useDisplayContacts";
 import {
   paymentCopy,
   usePaymentsCommands,
+  useRefuseWhileBusy,
   useRememberLinkySupport,
   type Shortfall,
 } from "./paymentUi";
@@ -30,7 +30,7 @@ export interface UseContactPaymentsParams {
   cashuBalance: number;
   contactPayMethod: "cashu" | "lightning" | null;
   contacts: readonly ContactRowLike[];
-  dismissPaymentSending: () => void;
+  dismissPaymentSending: (sendingId: number) => void;
   formatDisplayedAmountParts: (amountSat: number) => DisplayAmountParts;
   getBankPaymentOfferForSettlement: (
     message: LocalNostrMessage,
@@ -54,16 +54,14 @@ export interface UseContactPaymentsParams {
   /** The lightning address payment, its draft set first. */
   openLnAddressPay: (lnAddress: string) => void;
   setLnAddressPay: (pay: {
-    readonly sourceMint?: MintUrl | undefined;
     amount: string;
     note: string;
     contactId: ContactId;
   }) => void;
   setStatus: React.Dispatch<React.SetStateAction<string | null>>;
   showPaidOverlay: (title?: string, details?: PaidOverlayDetails) => void;
-  showPaymentSending: (details: PaidOverlayDetails) => void;
+  showPaymentSending: (details: PaidOverlayDetails) => number;
   t: Translate;
-  walletOpRunning: boolean;
 }
 
 /**
@@ -94,15 +92,15 @@ export const useContactPayments = ({
   showPaidOverlay,
   showPaymentSending,
   t,
-  walletOpRunning,
 }: UseContactPaymentsParams) => {
   const commands = usePaymentsCommands();
+  const refuseWhileBusy = useRefuseWhileBusy(setStatus, t);
   const rememberLinkySupport = useRememberLinkySupport();
 
   const sendTokenMessage = React.useCallback(
     async (args: ContactPayment): Promise<TokenMessageSent> => {
       if (commands === null) {
-        setStatus(`${t("errorPrefix")}: Cashu storage is not ready`);
+        setStatus(t("walletNotReady"));
         return null;
       }
       const { amountSat, contact } = args;
@@ -112,13 +110,14 @@ export const useContactPayments = ({
         t("appTitle");
       const overlayContact = paidOverlayContact(contact);
       // On screen before the wallet is even asked, so the user sees the payment start at once.
-      showPaymentSending({
+      const sendingId = showPaymentSending({
         direction: "out",
         amountSat,
         contact: overlayContact,
       });
-      const outcome = await commands.payContact(args);
-      dismissPaymentSending();
+      const outcome = await commands
+        .payContact(args)
+        .finally(() => dismissPaymentSending(sendingId));
       switch (outcome._tag) {
         case "Sent":
           for (const error of outcome.publishErrors)
@@ -171,13 +170,10 @@ export const useContactPayments = ({
           setStatus(t("payNetworkError"));
           return null;
         case "Failed":
-          setStatus(
-            outcome.insufficient
-              ? t("payInsufficient")
-              : `${t("payFailed")}: ${outcome.detail}`,
-          );
+          setStatus(t(outcome.error.key));
           return null;
         case "Busy":
+          setStatus(t("walletBusy"));
           return null;
       }
     },
@@ -216,23 +212,15 @@ export const useContactPayments = ({
   );
 
   const paySelectedContact = React.useCallback(
-    async (options?: {
-      note?: string | null;
-      readonly sourceMint?: MintUrl | undefined;
-    }) => {
-      if (walletOpRunning) return;
+    async (options?: { note?: string | null }) => {
       if (routeKind !== "contactPay") return;
       if (!selectedContact) return;
+      if (refuseWhileBusy()) return;
 
       const note = (options?.note ?? "").trim() || null;
       const amountSat = Number.parseInt(payAmount.trim(), 10);
       if (!Number.isFinite(amountSat) || amountSat <= 0) {
         setStatus(t("payInvalidAmount"));
-        return;
-      }
-      const sourceMint = options?.sourceMint;
-      if (amountSat > cashuBalance && sourceMint) {
-        setStatus(t("payInsufficient"));
         return;
       }
       if (amountSat > cashuBalance && !(await ensureFunds(amountSat))) return;
@@ -245,7 +233,6 @@ export const useContactPayments = ({
           return;
         }
         setLnAddressPay({
-          sourceMint,
           amount: String(amountSat),
           note: note ?? "",
           contactId,
@@ -255,7 +242,6 @@ export const useContactPayments = ({
       }
 
       await payContactWithCashuMessage({
-        sourceMint,
         contact: selectedContact,
         amountSat,
         memo: note,
@@ -268,18 +254,18 @@ export const useContactPayments = ({
       openLnAddressPay,
       payAmount,
       payContactWithCashuMessage,
+      refuseWhileBusy,
       routeKind,
       selectedContact,
       setLnAddressPay,
       setStatus,
       t,
-      walletOpRunning,
     ],
   );
 
   const settleBankPaymentOffer = React.useCallback(
-    async (message: LocalNostrMessage, sourceMint?: MintUrl) => {
-      if (walletOpRunning) return;
+    async (message: LocalNostrMessage) => {
+      if (refuseWhileBusy()) return;
       const offer = getBankPaymentOfferForSettlement(message);
       if (!offer) {
         setStatus(t("spdPaymentOfferFailed"));
@@ -304,7 +290,6 @@ export const useContactPayments = ({
       }
 
       const sent = await sendTokenMessage({
-        sourceMint,
         contact,
         amountSat: offer.amountSat,
         logCompletedOnly: true,
@@ -322,12 +307,12 @@ export const useContactPayments = ({
       contacts,
       getBankPaymentOfferForSettlement,
       isBankPaymentOfferCanceled,
+      refuseWhileBusy,
       respondToBankPaymentOfferWithGroupState,
       sendTokenMessage,
       setStatus,
       settleOnlyEnqueuedTokens,
       t,
-      walletOpRunning,
     ],
   );
 

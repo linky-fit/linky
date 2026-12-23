@@ -18,6 +18,7 @@ import {
 import {
   listingKeysOf,
   normalizePeerListings,
+  type ContactRecord,
   type PeerListingsRepository,
 } from "@linky-fit/linksync";
 import { Effect } from "effect";
@@ -34,18 +35,21 @@ import { reportAppLog } from "../../inspector/appLog";
 import { useMintSharing } from "../wallet/useMintTrust";
 import { usePublishWhenChanged } from "./usePublishWhenChanged";
 import {
+  SYNC_WAIT_NOTICE_MS,
   useAccountHydrated,
-  useContactsRepository,
+  useLinkyStore,
   useListingsRepository,
-  useLoadedRows,
   useLoadedSetting,
+  useScopeRows,
   useSettingsRepository,
 } from "../useLinksync";
 import { ownProxyPaymentCurrencies } from "../profile/useProxyPaymentCurrencies";
+import { usePushToast, useTranslation } from "../shell";
 import { runWrite } from "../../lib/storeWrite";
 import { useProxyPaymentCurrenciesMigration } from "../profile/useProxyPaymentCurrenciesMigration";
 import {
   buildListingsDraft,
+  hasGroupWithoutMembers,
   listingsRecipients,
   type ListingsRecipient,
 } from "../../lib/listingAudience";
@@ -59,6 +63,7 @@ import {
   loadLegacyPeerListings,
   peerListingsAtom,
   peerListingsOfRecords,
+  peerListingsStoredReadAtom,
   peerListingsToStore,
   withNewerPeerListings,
 } from "../../state/contacts/listings";
@@ -73,28 +78,17 @@ export const PUBLISHED_STORAGE_PREFIX = "linky.listings.published.v1.";
 const noRelays: ReadonlyArray<RelayUrl> = [];
 const NO_ROWS: ReadonlyArray<never> = [];
 
-const useRecipientsRead = (ownPubkey: Pubkey | null) => {
-  const rows = useLoadedRows(useContactsRepository());
+/** Those of the contact rows who get a key slot in the user's listings document. */
+export const useRecipientsOf = (
+  rows: ReadonlyArray<ContactRecord> | undefined,
+  ownPubkey: Pubkey | null,
+): ReadonlyArray<ListingsRecipient> => {
   const blockList = useAtomValue(blockListAtom);
-  const recipients = React.useMemo(
+  return React.useMemo(
     () => listingsRecipients(rows ?? NO_ROWS, blockList, ownPubkey),
     [blockList, ownPubkey, rows],
   );
-  return { recipients, read: rows !== undefined };
 };
-
-/** The saved contacts who get a key slot in the user's listings document; `undefined` until the contacts were read. */
-export const useLoadedListingsRecipients = (
-  ownPubkey: Pubkey | null,
-): ReadonlyArray<ListingsRecipient> | undefined => {
-  const { recipients, read } = useRecipientsRead(ownPubkey);
-  return read ? recipients : undefined;
-};
-
-/** The saved contacts who get a key slot in the user's listings document. */
-export const useListingsRecipients = (
-  ownPubkey: Pubkey | null,
-): ReadonlyArray<ListingsRecipient> => useRecipientsRead(ownPubkey).recipients;
 
 const usePeerListingsRepository = (): PeerListingsRepository =>
   useAtomSuspense(peerListingsRepositoryAtom).value;
@@ -103,13 +97,26 @@ const usePeerListingsRepository = (): PeerListingsRepository =>
  * Keeps the contacts' documents in the synced `peerListings` table, so every
  * device shows the last one any of them read while relays do not: stored
  * documents seed the atom and documents newer than their stored copy are
- * written once the account is hydrated. Returns whether the atom holds the
- * stored documents, so what reads the atom sees them.
+ * written once the scope is complete: written earlier, one could end up above
+ * a newer document a retired shard still brings. Returns whether the atom holds the
+ * stored documents, so what reads the atom sees them, and whether those are
+ * the complete scope's.
  */
-export const usePeerListingsStore = (ownPubkey: Pubkey): boolean => {
+export const usePeerListingsStore = (
+  ownPubkey: Pubkey,
+): {
+  readonly read: boolean;
+  readonly complete: boolean;
+  readonly isCurrent: () => Promise<boolean>;
+} => {
   const kv = useAtomValue(platformAtom).kv;
+  const store = useLinkyStore();
   const repository = usePeerListingsRepository();
-  const loadedRows = useLoadedRows(repository);
+  const {
+    rows: loadedRows,
+    complete,
+    isCurrent,
+  } = useScopeRows("peerListings", repository);
   const rows = loadedRows ?? NO_ROWS;
   const records = React.useMemo(
     () =>
@@ -123,14 +130,17 @@ export const usePeerListingsStore = (ownPubkey: Pubkey): boolean => {
     () => peerListingsOfRecords(records, ownPubkey),
     [ownPubkey, records],
   );
-  const hydrated = useAccountHydrated();
   const peerListings = useAtomValue(peerListingsAtom);
   const setPeerListings = useAtomSet(peerListingsAtom);
+  const setStoredRead = useAtomSet(peerListingsStoredReadAtom);
 
   React.useEffect(() => {
     setPeerListings(loadLegacyPeerListings(kv, ownPubkey) ?? {});
-    return () => setPeerListings({});
-  }, [kv, ownPubkey, setPeerListings]);
+    return () => {
+      setPeerListings({});
+      setStoredRead(false);
+    };
+  }, [kv, ownPubkey, setPeerListings, setStoredRead]);
 
   React.useEffect(() => {
     setPeerListings((current) =>
@@ -138,10 +148,18 @@ export const usePeerListingsStore = (ownPubkey: Pubkey): boolean => {
     );
   }, [setPeerListings, stored]);
 
+  const holdsStored =
+    loadedRows !== undefined &&
+    withNewerPeerListings(peerListings, stored, { takeEqual: false }) ===
+      peerListings;
+  // Stays set while a newer stored document is merged, so an open listing does not fall back to loading.
+  React.useEffect(() => {
+    if (holdsStored) setStoredRead(true);
+  }, [holdsStored, kv, ownPubkey, setStoredRead]);
+
   const writingRef = React.useRef(false);
   React.useEffect(() => {
-    // Before hydration the stored rows are not the account's yet.
-    if (!hydrated || writingRef.current) return;
+    if (!complete || writingRef.current) return;
     const writes = peerListingsToStore(peerListings, records, ownPubkey);
     if (writes.length === 0) {
       // Migration bridge; removal gate in linky-core/src/react/migrations/AGENTS.md
@@ -150,7 +168,15 @@ export const usePeerListingsStore = (ownPubkey: Pubkey): boolean => {
     }
     writingRef.current = true;
     void runWrite(
-      Effect.forEach(writes, repository.record, { discard: true }),
+      Effect.forEach(
+        writes,
+        // One skipped because a new shard appeared is written once the scope is complete again.
+        (write) =>
+          Effect.flatMap(store.complete("peerListings"), (stillComplete) =>
+            stillComplete ? repository.record(write) : Effect.void,
+          ),
+        { discard: true },
+      ),
     ).then((outcome) => {
       writingRef.current = false;
       if (outcome.ok) return;
@@ -160,12 +186,8 @@ export const usePeerListingsStore = (ownPubkey: Pubkey): boolean => {
         payload: { authors: writes.map(({ author }) => author) },
       });
     });
-  }, [hydrated, kv, ownPubkey, peerListings, records, repository]);
-  return (
-    loadedRows !== undefined &&
-    withNewerPeerListings(peerListings, stored, { takeEqual: false }) ===
-      peerListings
-  );
+  }, [complete, kv, ownPubkey, peerListings, records, repository, store]);
+  return { read: holdsStored, complete, isCurrent };
 };
 
 /** Follows the recipients' listings events into the atom, newest per author. */
@@ -252,24 +274,39 @@ const useDocumentProxyPaymentCurrencies = () => {
 
 /**
  * Publishes the user's listings document whenever its content or recipients
- * change; `active: false` holds publishing back, like an unhydrated account,
- * and `holdUntilRead` until the listings, settings and hides it reads have
- * answered.
+ * change, while `active`. It waits until the listings, settings and hides it
+ * reads have answered and the contacts scope is complete, since a retired
+ * shard can still bring a contact's removal from a group; `read` and
+ * `complete` say the same of what the caller passes in, and `contactsCurrent`
+ * and `peersCurrent` whether its rows are still the stored ones. A change that waits
+ * long for a scope is told to the user.
  */
 export const useListingsPublisher = (
   ownPubkey: Pubkey,
   recipients: ReadonlyArray<ListingsRecipient>,
   {
-    active = true,
-    holdUntilRead = false,
+    active,
+    read,
+    complete,
+    contactsCurrent,
+    peersCurrent,
     subscribeAppHidden,
   }: {
-    readonly active?: boolean;
-    readonly holdUntilRead?: boolean;
+    readonly active: boolean;
+    readonly read: boolean;
+    readonly complete: boolean;
+    readonly contactsCurrent: () => Promise<boolean>;
+    readonly peersCurrent: () => Promise<boolean>;
     readonly subscribeAppHidden: (listener: () => void) => () => void;
   },
 ): void => {
-  const loadedRecords = useLoadedRows(useListingsRepository());
+  const { t } = useTranslation();
+  const pushToast = usePushToast();
+  const {
+    rows: loadedRecords,
+    complete: recordsComplete,
+    isCurrent: recordsCurrent,
+  } = useScopeRows("contacts", useListingsRepository());
   const loadedCash = useLoadedSetting("cashIntent");
   const proxyPaymentCurrencies = useDocumentProxyPaymentCurrencies();
   const peerDocuments = useAtomValue(peerListingsAtom);
@@ -278,7 +315,12 @@ export const useListingsPublisher = (
   const trustRead = useAtomValue(mintTrustLoadedAtom);
   const local = useAtomValue(localMintDiscoveryAtom);
   const loadedPassOn = useLoadedSetting("passOnListings");
-  const hiddenRows = useLoadedRows(
+  const {
+    rows: hiddenRows,
+    complete: hiddenComplete,
+    isCurrent: hiddenCurrent,
+  } = useScopeRows(
+    "contacts",
     useAtomSuspense(hiddenListingsRepositoryAtom).value,
   );
   // The draft takes the values an absent setting means, so a read that finds it absent leaves the draft as it was.
@@ -324,7 +366,12 @@ export const useListingsPublisher = (
       records,
     ],
   );
-  const read =
+  const groupWithoutMembers = React.useMemo(
+    () => hasGroupWithoutMembers(records, recipients),
+    [recipients, records],
+  );
+  const inputsRead =
+    read &&
     loadedRecords !== undefined &&
     loadedCash !== undefined &&
     proxyPaymentCurrencies.read &&
@@ -336,7 +383,31 @@ export const useListingsPublisher = (
   usePublishWhenChanged({
     kv: useAtomValue(platformAtom).kv,
     storageKey: PUBLISHED_STORAGE_PREFIX + ownPubkey,
-    hydrated: useAccountHydrated() && active && (read || !holdUntilRead),
+    read: inputsRead,
+    active,
+    complete: complete && recordsComplete && hiddenComplete,
+    isCurrent: React.useCallback(
+      async () =>
+        // Contacts last: a removal that arrives during the other read still counts.
+        (await peersCurrent()) &&
+        (
+          await Promise.all([
+            contactsCurrent(),
+            recordsCurrent(),
+            hiddenCurrent(),
+          ])
+        ).every(Boolean),
+      [contactsCurrent, hiddenCurrent, peersCurrent, recordsCurrent],
+    ),
+    groupWithoutMembers,
+    onHeld: React.useCallback(() => {
+      pushToast(t("listingsWaitForContacts"));
+      reportAppLog({
+        tag: "listings.publishHeld",
+        summary: "Listings wait for contacts data that has not synced yet",
+        payload: { waitedMs: SYNC_WAIT_NOTICE_MS },
+      });
+    }, [pushToast, t]),
     draft,
     relays: useAtomValue(linkstrConfigAtom)?.writeRelays ?? noRelays,
     publish: useLinkstrCommands().publishListings,

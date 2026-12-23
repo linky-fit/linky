@@ -27,7 +27,6 @@ import {
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { chatSendBusyAtom } from "@linky-fit/linky-core/state/messages/chat";
 import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
-import { reactionsByMessageIdAtom } from "@linky-fit/linky-core/state/messages/readModel";
 import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { useCallback, useRef } from "react";
@@ -77,7 +76,6 @@ export const useChatActions = (
   const listing = useAttachedListing(chatId);
   const { draft: chatDraft, editContext, setDraft: setChatDraft } = composer;
   const [chatSendIsBusy, setChatSendIsBusy] = useAtom(chatSendBusyAtom);
-  const reactionsByMessageId = useAtomValue(reactionsByMessageIdAtom);
   const writes = useMessageWrites({
     conversations: useConversationsRepository(),
     unknownSenders: useUnknownSendersRepository(),
@@ -100,6 +98,7 @@ export const useChatActions = (
     setChatSendIsBusy,
     setStatus,
     t,
+    takeBackMessage: chatWrites.takeBackMessage,
     triggerChatScrollToBottom: onSent,
     updateLocalNostrMessage: chatWrites.updateLocalNostrMessage,
     privateImages,
@@ -222,13 +221,12 @@ export const useChatActions = (
   const sendReaction = useSendReaction({
     appendLocalNostrReaction: writes.appendLocalNostrReaction,
     currentNsec,
-    reactionsByMessageId,
+    readStoredReactions: writes.readStoredReactions,
+    removeNostrReaction: writes.removeNostrReaction,
     route: CHAT_ROUTE,
     selectedContact: contact,
     setStatus,
-    softDeleteLocalNostrReaction: writes.softDeleteLocalNostrReaction,
     t,
-    updateLocalNostrReaction: writes.updateLocalNostrReaction,
   });
   const react = useCallback(
     (message: LocalNostrMessage, emoji: string) => {
@@ -249,7 +247,7 @@ export const useChatActions = (
 
   const deleteMessage = useDeleteChatMessage({
     currentNsec,
-    markLocalNostrMessageDeleted: writes.markLocalNostrMessageDeleted,
+    markLocalNostrMessageDeleted: writes.showMessageDeleted,
     selectedContact: contact,
     setStatus,
     t,

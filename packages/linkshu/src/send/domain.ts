@@ -4,6 +4,7 @@ import {
   CounterLockTimeout,
   InsufficientFunds,
   LockingUnsupported,
+  MaxTotalExceeded,
   MintRejected,
   MintUnreachable,
 } from "../domain/errors";
@@ -38,6 +39,23 @@ export class SendDraft extends Schema.Class<SendDraft>("SendDraft")({
    * nets `amount`; NUT-18 request amounts are net of that fee.
    */
   includeRecipientFee: Schema.optional(Schema.Boolean),
+  /**
+   * The most the send may take from the balance, such as the
+   * `SendCost.maxTotal` the user confirmed. A send that would cost more fails with
+   * `MaxTotalExceeded` before any proof moves.
+   */
+  maxTotal: Schema.optional(Amount),
+}) {}
+
+/** What sending a draft can take from the balance, over the proofs the mint confirms unspent. */
+export class SendCost extends Schema.Class<SendCost>("SendCost")({
+  /** The most the send costs: what the swap mints plus its input fee. */
+  maxTotal: Amount,
+  /**
+   * What the balance at the mint can put towards the send: its proofs worth
+   * more than their own input fee. Below `maxTotal`, the send may fail.
+   */
+  spendable: NonNegativeAmount,
 }) {}
 
 export class SendReceipt extends Schema.Class<SendReceipt>("SendReceipt")({
@@ -64,6 +82,7 @@ export const SendError = Schema.Union([
   InsufficientFunds,
   AmountConsumedByFee,
   LockingUnsupported,
+  MaxTotalExceeded,
   MintUnreachable,
   MintRejected,
   CounterLockTimeout,

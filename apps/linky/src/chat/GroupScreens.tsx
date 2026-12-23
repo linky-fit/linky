@@ -37,6 +37,7 @@ import {
   normalizeLocale,
   formatShortNpub,
 } from "@linky-fit/linky-core/utils/formatting";
+import { normalizeSearchText } from "@linky-fit/linky-core/utils/searchText";
 import {
   Avatar,
   Button,
@@ -117,10 +118,10 @@ export function NewGroupScreen() {
   const [subject, setSubject] = useState("");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Pubkey[]>([]);
-  const query = search.trim().toLowerCase();
+  const query = normalizeSearchText(search);
   const visible = contacts.filter(
     ({ name, npub }) =>
-      name.toLowerCase().includes(query) || npub.includes(query),
+      normalizeSearchText(name).includes(query) || npub.includes(query),
   );
   const id = me && groupId([...selected, me]);
   const existing = groups?.find(
@@ -306,14 +307,6 @@ interface Participant {
   /** The participant's own conversation with the user; null for one who cannot have it. */
   readonly chatId: string | null;
 }
-
-const problemCopy = {
-  token: "groupToken",
-  failed: "groupFailed",
-  missingRelays: "groupMissingRelays",
-  partial: "groupPartial",
-  storage: "groupStorage",
-} as const;
 
 type GroupCommands = Pick<
   ReturnType<typeof useGroupComposer>,
@@ -865,7 +858,9 @@ function GroupComposer({
     getNpubMessageContactInfo,
   });
   const { arm, progress } = useKeyboardRevealSync();
-  useImperativeHandle(busy || retryText || retryingFile ? null : ref, () => ({
+  // A failed send stays until it is retried or dropped, so nothing may replace it.
+  const locked = busy || !!retryText || retryingFile;
+  useImperativeHandle(locked ? null : ref, () => ({
     select: (kind, message) => {
       arm();
       input.current?.focus();
@@ -881,7 +876,7 @@ function GroupComposer({
         formatShortNpub(encodeNpub(key)));
   // Group messages come newest first.
   const lastEditable =
-    blocked || busy || context?.kind === "edit"
+    blocked || locked || context?.kind === "edit"
       ? undefined
       : group.messages.find(
           (m) =>
@@ -894,9 +889,7 @@ function GroupComposer({
   const unknown = people.some((person) => !person.saved);
   const failure =
     problem &&
-    t(problemCopy[problem]).replace("{names}", () =>
-      failed.map(nameOf).join(", "),
-    );
+    t(problem).replace("{names}", () => failed.map(nameOf).join(", "));
   const canAttach = !blocked && !busy && context?.kind !== "edit";
   const canSend =
     !busy &&
@@ -1094,7 +1087,7 @@ function GroupRename({
       variant="caption"
       color="$dangerText"
     >
-      {t(problemCopy[error.problem]).replace("{names}", () =>
+      {t(error.problem).replace("{names}", () =>
         error.failed.map(nameOf).join(", "),
       )}
     </Text>
@@ -1127,12 +1120,19 @@ function GroupRename({
     );
   const next = draft.trim();
   const invalid = isGroupPayment(next);
+  const canSave =
+    !disabled &&
+    !busy &&
+    !invalid &&
+    !!next &&
+    (next !== name || retryName === next);
   const save = async () => {
     if (
-      await rename(
+      canSave &&
+      (await rename(
         next,
         t("groupRenamedMessage").replace("{name}", () => next),
-      )
+      ))
     )
       setDraft(null);
   };
@@ -1144,6 +1144,7 @@ function GroupRename({
         value={draft}
         placeholder={placeholder}
         onChangeText={setDraft}
+        onSubmitEditing={() => void save()}
         error={invalid ? t("groupToken") : undefined}
         maxLength={80}
         autoFocus
@@ -1167,13 +1168,7 @@ function GroupRename({
           flex={1}
           testID="group-rename"
           size="sm"
-          disabled={
-            disabled ||
-            busy ||
-            invalid ||
-            !next ||
-            (next === name && retryName !== next)
-          }
+          disabled={!canSave}
           loading={busy}
           onPress={() => void save()}
         >

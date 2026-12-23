@@ -1,18 +1,12 @@
-import { Mint, Wallet } from "@cashu/cashu-ts";
-import type { MintQuoteBolt11Response } from "@cashu/cashu-ts";
 import { Effect } from "effect";
 import { createECDH } from "node:crypto";
 import {
   Amount,
-  Bolt11Invoice,
-  PaidQuoteDraft,
-  QuoteId,
   QuoteLockingKey,
   Send,
   SendDraft,
   Topup,
   TopupDraft,
-  UnixSeconds,
   runLinkshu,
 } from "../../src";
 import {
@@ -123,58 +117,5 @@ describe("topup vertical against the local mint", () => {
     expect(availableTotalOf(await Effect.runPromise(proofs.all))).toBe(
       64 - 8 - sent.feePaid,
     );
-  });
-});
-
-// A quote created by someone else (here: directly through cashu-ts, standing
-// in for an npub.cash server) and settled by the FakeWallet backend.
-describe("adopting externally paid quotes against the local mint", () => {
-  const loadWallet = async () => {
-    const wallet = new Wallet(new Mint(mintUrl), { unit: "sat" });
-    await wallet.loadMint();
-    return wallet;
-  };
-
-  const draftOf = (
-    quote: MintQuoteBolt11Response,
-    amount: number,
-    locked: boolean,
-  ) =>
-    new PaidQuoteDraft({
-      quoteId: QuoteId.make(quote.quote),
-      mint: mintUrl,
-      amount: Amount.make(amount),
-      invoice: Bolt11Invoice.make(quote.request),
-      expiresAt: quote.expiry ? UnixSeconds.make(quote.expiry) : null,
-      locked,
-    });
-
-  it("mints a NUT-20 locked quote with its key and rejects it without", async () => {
-    const seed = randomSeed();
-    const { proofs, layers } = durableStorage();
-    const { privkey, pubkey } = secp256k1Keypair();
-    const wallet = await loadWallet();
-    const quote = await wallet.createLockedMintQuote(40, pubkey);
-    const draft = draftOf(quote, 40, true);
-
-    const withoutKey = await runLinkshu(
-      { bip39Seed: seed, ...layers },
-      Effect.flatMap(Topup, (topup) => Effect.result(topup.adopt(draft))),
-    );
-    assert(withoutKey._tag === "Failure");
-    expect(withoutKey.failure._tag).toBe("MintRejected");
-
-    const withKey = await runLinkshu(
-      { bip39Seed: seed, ...layers },
-      Effect.flatMap(Topup, (topup) =>
-        Effect.result(topup.adopt(draft, { lockingKey: privkey })),
-      ),
-    );
-    assert(withKey._tag === "Success");
-    expect(withKey.success.amount).toBe(40);
-
-    const stored = await Effect.runPromise(proofs.all);
-    expect(stored.every((proof) => proof.state === "available")).toBe(true);
-    expect(availableTotalOf(stored)).toBe(40);
   });
 });

@@ -215,31 +215,14 @@ describe("decodePaymentRequest", () => {
     expect(decodePaymentRequest(creqB)).toMatchObject({ nutroot: true });
   });
 
-  it("reads an advisory mint list and the payee's melt methods with their fees", () => {
-    const encoded = `creqA${base64urlnopad.encode(
-      encode({
-        a: 10,
-        u: "sat",
-        m: ["https://mint.example"],
-        mp: true,
-        sm: [{ mn: "BOLT11", mf: 2 }, { mn: "onchain" }],
-      }),
-    )}`;
-    expect(decodePaymentRequest(encoded)).toMatchObject({
-      mintsAdvisory: true,
-      methods: [
-        { method: "bolt11", fee: 2 },
-        { method: "onchain", fee: 0 },
-      ],
-    });
-  });
-
-  it("reads an amountless request without an id, and its NUT-10 lock", () => {
+  it("reads an amountless creqA request without an id, its lock, advisory mints and melt methods", () => {
     const pubkey = `02${"ab".repeat(32)}`;
     const encoded = `creqA${base64urlnopad.encode(
       encode({
         u: "sat",
         m: ["https://mint.example"],
+        mp: true,
+        sm: [{ mn: "BOLT11", mf: 2 }, { mn: "onchain" }],
         nut10: { k: "P2PK", d: pubkey, t: [["locktime", "1"]] },
       }),
     )}`;
@@ -248,6 +231,11 @@ describe("decodePaymentRequest", () => {
       id: null,
       transports: [],
       lock: { kind: "P2PK", data: pubkey, tags: [["locktime", "1"]] },
+      mintsAdvisory: true,
+      methods: [
+        { method: "bolt11", fee: 2 },
+        { method: "onchain", fee: 0 },
+      ],
     });
   });
 

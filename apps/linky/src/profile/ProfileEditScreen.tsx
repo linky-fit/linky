@@ -1,4 +1,3 @@
-import { PaymentMintPicker } from "../wallet/PaymentMint";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import {
   useProfileEditor,
@@ -14,12 +13,14 @@ import {
   Avatar,
   Button,
   EmptyState,
+  Form,
   Icon,
   IconButton,
   LoadingState,
   OptionTile,
   Row,
   Stack,
+  SubmitButton,
   Text,
   TextField,
   useTourTarget,
@@ -110,119 +111,119 @@ export function ProfileEditScreen() {
       </AppScreen>
     );
   return (
-    <AppScreen
-      route={ROUTE}
-      footer={
-        canSave ? (
-          <Button
-            icon="Save"
-            loading={editor.profileIsSaving}
-            onPress={() => void editor.saveProfileEdits()}
-            testID="profile-save"
-          >
-            {t("saveChanges")}
-          </Button>
-        ) : undefined
-      }
-    >
-      <Stack gap="$md" testID="profile-edit">
-        <Stack alignItems="center">
-          <Avatar
-            name={previewName}
-            uri={
-              (editor.profileEditPicture || profile.effectiveProfilePicture) ??
-              undefined
-            }
-            size="lg"
-          />
-        </Stack>
-        {photo.ui}
-        <Row gap="$sm" alignItems="stretch">
-          <OptionTile
-            flex={1}
-            icon="RefreshCcw"
-            label={t("shuffleAvatar")}
-            selected={editor.profileSelectedPictureKind === "generated"}
-            onPress={editor.shuffleProfileAvatar}
-          />
-          <OptionTile
-            flex={1}
-            label={t("profileUploadPhoto")}
-            leading={
-              editor.profileCustomPictureUrl ? (
-                <Avatar
-                  name={t("profileUploadPhoto")}
-                  uri={editor.profileCustomPictureUrl}
-                  size="sm"
-                />
-              ) : (
-                <Icon name="Plus" size="lg" />
-              )
-            }
-            selected={editor.profileSelectedPictureKind === "custom"}
-            onPress={photo.pick}
-          />
-        </Row>
-        <TextField
-          label={t("name")}
-          value={editor.profileEditName}
-          onChangeText={editor.setProfileEditName}
-          placeholder={t("name")}
-          testID="profile-edit-name"
-        />
-        <Stack ref={lnAddressTarget} gap="$sm">
-          <TextField
-            ref={lnInputRef}
-            label={t("lightningAddress")}
-            value={
-              ownAddress.ownAddressMode
-                ? ownAddress.ownAddressUsername
-                : editor.profileEditLnAddress
-            }
-            onChangeText={ownAddress.changeLnAddress}
-            placeholder={
-              ownAddress.ownAddressMode ? t("name") : t("lightningAddress")
-            }
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="email-address"
-            error={ownAddress.error ?? undefined}
-            testID="profile-edit-ln-address"
-            trailing={
-              <Row alignItems="center" gap="$xs">
-                {ownAddress.ownAddressMode ? (
-                  <Text
-                    variant="caption"
-                    color="$colorMuted"
-                    numberOfLines={1}
-                    testID="profile-own-ln-address-suffix"
-                  >
-                    {ownAddress.ownAddressSuffix}
-                  </Text>
-                ) : null}
-                {canRestore ? (
-                  <IconButton
-                    icon="RefreshCcw"
+    <Form flex={1} gap="$none" onSubmit={() => void editor.saveProfileEdits()}>
+      <AppScreen
+        route={ROUTE}
+        footer={
+          canSave ? (
+            <SubmitButton
+              icon="Save"
+              loading={editor.profileIsSaving}
+              testID="profile-save"
+            >
+              {t("saveChanges")}
+            </SubmitButton>
+          ) : undefined
+        }
+      >
+        <Stack gap="$md" testID="profile-edit">
+          <Stack alignItems="center">
+            <Avatar
+              name={previewName}
+              uri={
+                (editor.profileEditPicture ||
+                  profile.effectiveProfilePicture) ??
+                undefined
+              }
+              size="lg"
+            />
+          </Stack>
+          {photo.ui}
+          <Row gap="$sm" alignItems="stretch">
+            <OptionTile
+              flex={1}
+              icon="RefreshCcw"
+              label={t("shuffleAvatar")}
+              selected={editor.profileSelectedPictureKind === "generated"}
+              onPress={editor.shuffleProfileAvatar}
+            />
+            <OptionTile
+              flex={1}
+              label={t("profileUploadPhoto")}
+              leading={
+                editor.profileCustomPictureUrl ? (
+                  <Avatar
+                    name={t("profileUploadPhoto")}
+                    uri={editor.profileCustomPictureUrl}
                     size="sm"
-                    fullTouchTarget
-                    accessibilityLabel={t("restore")}
-                    onPress={() =>
-                      ownAddress.restoreLnAddress(restoreLightningAddress)
-                    }
                   />
-                ) : null}
-              </Row>
-            }
+                ) : (
+                  <Icon name="Plus" size="lg" />
+                )
+              }
+              selected={editor.profileSelectedPictureKind === "custom"}
+              onPress={photo.pick}
+            />
+          </Row>
+          <TextField
+            label={t("name")}
+            value={editor.profileEditName}
+            onChangeText={editor.setProfileEditName}
+            placeholder={t("name")}
+            testID="profile-edit-name"
           />
-          <OwnAddressClaimNote />
-          {!ownAddress.purchaseEnabled ? (
-            editor.unregisteredOwnLightningAddress?.issue === null && (
-              <Text variant="caption" color="$colorMuted">
-                {t("claimOwnLightningAddressUnavailable")}
-              </Text>
-            )
-          ) : ownAddress.ownAddressMode || ownAddress.isOwnAddressDraft ? (
-            <Row gap="$xs" flexWrap="wrap">
+          <Stack ref={lnAddressTarget} gap="$sm">
+            <TextField
+              ref={lnInputRef}
+              label={t("lightningAddress")}
+              value={
+                ownAddress.ownAddressMode
+                  ? ownAddress.ownAddressUsername
+                  : editor.profileEditLnAddress
+              }
+              onChangeText={ownAddress.changeLnAddress}
+              placeholder={
+                ownAddress.ownAddressMode ? t("name") : t("lightningAddress")
+              }
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="email-address"
+              error={ownAddress.error ?? undefined}
+              testID="profile-edit-ln-address"
+              trailing={
+                <Row alignItems="center" gap="$xs">
+                  {ownAddress.ownAddressMode ? (
+                    <Text
+                      variant="caption"
+                      color="$colorMuted"
+                      numberOfLines={1}
+                      testID="profile-own-ln-address-suffix"
+                    >
+                      {ownAddress.ownAddressSuffix}
+                    </Text>
+                  ) : null}
+                  {canRestore ? (
+                    <IconButton
+                      icon="RefreshCcw"
+                      size="sm"
+                      fullTouchTarget
+                      accessibilityLabel={t("restore")}
+                      onPress={() =>
+                        ownAddress.restoreLnAddress(restoreLightningAddress)
+                      }
+                    />
+                  ) : null}
+                </Row>
+              }
+            />
+            <OwnAddressClaimNote />
+            {!ownAddress.purchaseEnabled ? (
+              editor.unregisteredOwnLightningAddress?.issue === null && (
+                <Text variant="caption" color="$colorMuted">
+                  {t("claimOwnLightningAddressUnavailable")}
+                </Text>
+              )
+            ) : ownAddress.ownAddressMode || ownAddress.isOwnAddressDraft ? (
               <Button
                 alignSelf="flex-start"
                 loading={ownAddress.confirming}
@@ -237,39 +238,31 @@ export function ProfileEditScreen() {
               >
                 {ownAddress.purchaseLabel}
               </Button>
-              {ownAddress.offered && (
-                <PaymentMintPicker
-                  placement="fee"
-                  sourceMint={ownAddress.sourceMint}
-                  onSelect={ownAddress.setSourceMint}
-                  disabled={ownAddress.confirming}
-                />
-              )}
-            </Row>
-          ) : (
-            <Button
-              alignSelf="flex-start"
-              variant="secondary"
-              icon="Zap"
-              testID="profile-own-ln-address"
-              onPress={() => {
-                ownAddress.startOwnAddress();
-                const input = lnInputRef.current;
-                if (input !== null && "focus" in input) input.focus();
-              }}
-            >
-              {t("claimOwnLightningAddressStart")}
-            </Button>
-          )}
+            ) : (
+              <Button
+                alignSelf="flex-start"
+                variant="secondary"
+                icon="Zap"
+                testID="profile-own-ln-address"
+                onPress={() => {
+                  ownAddress.startOwnAddress();
+                  const input = lnInputRef.current;
+                  if (input !== null && "focus" in input) input.focus();
+                }}
+              >
+                {t("claimOwnLightningAddressStart")}
+              </Button>
+            )}
+          </Stack>
+          <TextField
+            label={t("status")}
+            value={editor.profileEditStatus}
+            onChangeText={editor.setProfileEditStatus}
+            testID="profile-edit-status"
+          />
         </Stack>
-        <TextField
-          label={t("status")}
-          value={editor.profileEditStatus}
-          onChangeText={editor.setProfileEditStatus}
-          testID="profile-edit-status"
-        />
-      </Stack>
-      <OwnLightningAddressClaimedDialog />
-    </AppScreen>
+        <OwnLightningAddressClaimedDialog />
+      </AppScreen>
+    </Form>
   );
 }

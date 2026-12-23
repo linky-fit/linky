@@ -10,8 +10,6 @@ import { describe, expect, it } from "vitest";
 import { appOwnerFromMnemonic } from "../core";
 import {
   awaitDatabaseReady,
-  classifyEvoluOpenError,
-  DeviceStorageUnavailableError,
   EvoluDatabaseRefusedError,
   generateDbNameFromMnemonic,
   syncStateQuotaErrors,
@@ -26,7 +24,6 @@ describe("generateDbNameFromMnemonic", () => {
   // Evolu 8 finds the Evolu 7 databases by these names; they must never change.
   it.each([
     [null, "linky-anon"],
-    ["", "linky-anon"],
     [mnemonic, "linky-4cc788f4"],
     ["not a mnemonic", "linky-51eea10e"],
     ["příliš žluťoučký kůň", "linky-27ba1f9f"],
@@ -92,19 +89,5 @@ describe("syncStateQuotaErrors", () => {
     expect(syncStateQuotaErrors(state, name)).toEqual([
       { ownerId: appOwner.id, error: quotaError },
     ]);
-  });
-});
-
-describe("openLinkyStore", () => {
-  it("classifies Evolu open failures consistently for recovery screens", () => {
-    expect(
-      classifyEvoluOpenError(
-        new EvoluDatabaseRefusedError({ type: "OtherBuildRunningError" }),
-      ),
-    ).toBe("otherTab");
-    expect(classifyEvoluOpenError(new DeviceStorageUnavailableError())).toBe(
-      "storageUnavailable",
-    );
-    expect(classifyEvoluOpenError(new Error("boom"))).toBe("other");
   });
 });

@@ -36,16 +36,6 @@ const receive = (pool: FakeQueryPool) =>
   });
 
 describe("receiveLinkauth", () => {
-  it("returns the verified login for a delivered assertion", async () => {
-    const pool = new FakeQueryPool();
-    deliver(pool);
-    expect(await receive(pool)).toEqual({
-      ok: true,
-      pubkey: getPublicKey(userKey),
-      createdAt: NOW,
-    });
-  });
-
   it("reports expired for an assertion older than the window that still reached the relay", async () => {
     const pool = new FakeQueryPool();
     const assertion = signLogin(userKey, { createdAt: NOW - 1000 });
@@ -58,6 +48,10 @@ describe("receiveLinkauth", () => {
     const stale = signLogin(newKey(), { createdAt: NOW - 1000 });
     pool.events.push(wrapAt(stale, domainPubkey, NOW));
     deliver(pool);
-    expect(await receive(pool)).toMatchObject({ ok: true });
+    expect(await receive(pool)).toEqual({
+      ok: true,
+      pubkey: getPublicKey(userKey),
+      createdAt: NOW,
+    });
   });
 });

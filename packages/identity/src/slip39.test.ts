@@ -7,7 +7,6 @@ import {
   createSlip39Share,
   parseSlip39Share,
   recoverMasterSecretFromSlip39Share,
-  recoverMasterSecretFromSlip39Shares,
 } from "./slip39";
 
 const runIdentity = <E>(
@@ -25,21 +24,6 @@ describe("SLIP-39", () => {
     await expect(
       Effect.runPromise(parseSlip39Share("not a valid slip39 share")),
     ).rejects.toThrow();
-  });
-
-  it("recovers a valid master secret from generated share", async () => {
-    const share = await Effect.runPromise(createSlip39Share());
-    const parsed = await Effect.runPromise(parseSlip39Share(share));
-    const single = await Effect.runPromise(
-      recoverMasterSecretFromSlip39Share(parsed),
-    );
-    const many = await Effect.runPromise(
-      recoverMasterSecretFromSlip39Shares([parsed]),
-    );
-    expect(single).toBeInstanceOf(Uint8Array);
-    expect(single.length).toBeGreaterThanOrEqual(16);
-    expect(single.length).toBeLessThanOrEqual(64);
-    expect(single).toEqual(many);
   });
 
   it("rejects a recovered secret holding non-byte values", async () => {

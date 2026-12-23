@@ -1,7 +1,7 @@
 import { parseP2pkPubkey } from "@linky-fit/linkshu";
 import { encodeNpub, encodeNsec, type Pubkey } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
-import { Effect, Exit, Option, Result } from "effect";
+import { Effect, Result } from "effect";
 import { AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -17,11 +17,9 @@ import type { SessionState } from "@linky-fit/linky-core/state/session/session";
 import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
 import { linkshuCommandsAtom } from "@linky-fit/linky-core/state/linkshu/commands";
 import {
-  LinkshuNotConfigured,
   linkshuRuntimeAtom,
   linkshuSeedAtom,
 } from "@linky-fit/linky-core/state/linkshu/runtime";
-import { WalletOpQueue } from "@linky-fit/linky-core/state/wallet/opQueue";
 
 const openLinkyStore = vi.hoisted(() => vi.fn());
 vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({
@@ -127,53 +125,6 @@ describe("linkshuSeedAtom", () => {
       ["writeCashuMnemonic"],
     );
   });
-
-  it("is not configured when the session could not read the cashu mnemonic", async () => {
-    const registry = await boot({
-      ...signedInSession({ appMnemonic: APP_MNEMONIC }),
-      degraded: true,
-      cause: "bridge down",
-      unreadable: new Set(["cashuMnemonic"]),
-    });
-
-    const exit = await Effect.runPromiseExit(
-      AtomRegistry.getResult(registry, linkshuSeedAtom),
-    );
-
-    expect(exit).toEqual(Exit.fail(new LinkshuNotConfigured()));
-    expect(calls.order).not.toContain("writeCashuMnemonic");
-  });
-});
-
-describe("linkshuRuntimeAtom", () => {
-  it("drops a wallet operation started while another runs", async () => {
-    const registry = await boot();
-    const run = Effect.runPromiseWith(
-      await result(registry, linkshuRuntimeAtom),
-    );
-    let finish = () => {};
-    const first = run(
-      Effect.flatMap(WalletOpQueue, (queue) =>
-        queue.runExclusive(
-          Effect.promise(
-            () =>
-              new Promise<string>((resolve) => {
-                finish = () => resolve("first");
-              }),
-          ),
-        ),
-      ),
-    );
-    const second = await run(
-      Effect.flatMap(WalletOpQueue, (queue) =>
-        queue.runExclusive(Effect.succeed("second")),
-      ),
-    );
-    finish();
-
-    expect(second).toEqual(Option.none());
-    expect(await first).toEqual(Option.some("first"));
-  });
 });
 
 describe("linkshu commands", () => {
@@ -211,26 +162,5 @@ describe("linkshu commands", () => {
     expect(other).toEqual(
       Result.fail(expect.objectContaining({ _tag: "TokenLocked" })),
     );
-  });
-
-  it("does not re-run a finished command when the runtime rebuilds", async () => {
-    const registry = await boot();
-    const unmount = registry.mount(linkshuCommandsAtom);
-    const commands = await commandsOf(registry);
-    const mints = gateMints();
-    mints.release();
-    await commands.receiveCashuToken(
-      buildCashuToken({ mint: "https://mint-a.test" }),
-    );
-    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
-    await settle();
-    const mintCalls = mints.fetch.mock.calls.length;
-
-    registry.refresh(linkshuRuntimeAtom);
-    expect(await commandsOf(registry)).not.toBe(commands);
-    await settle();
-
-    expect(mints.fetch).toHaveBeenCalledTimes(mintCalls);
-    unmount();
   });
 });

@@ -3,16 +3,13 @@ import type { CashuOperationId } from "@linky-fit/linksync";
 import { OperationId, type TokenTransfer } from "@linky-fit/linkshu";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
-import { formatStoredCashuError } from "@linky-fit/linky-core/lib/cashuStoredError";
+import { storedWalletErrorKey } from "@linky-fit/linky-core/lib/walletError";
 import { canReturnTransfer } from "@linky-fit/linky-core/lib/cashuTransfers";
 import { tokenChatMessages } from "@linky-fit/linky-core/lib/pendingTokenTransfers";
 import { getMintDisplay } from "@linky-fit/linky-core/lib/tokenMessageInfo";
 import { useContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
-import {
-  usePaidOverlayCommands,
-  useSetStatus,
-} from "@linky-fit/linky-core/react/shell";
+import { usePaidOverlayCommands } from "@linky-fit/linky-core/react/shell";
 import { useArmedAction } from "@linky-fit/linky-core/react/useArmedAction";
 import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
@@ -39,7 +36,7 @@ import {
 } from "../../contacts/clipboard";
 import { ShareOptionsSheet } from "../../contacts/ShareOptionsSheet";
 import { AppScreen } from "../../navigation/AppScreen";
-import { canWriteNfc } from "../../nfc/nfc";
+import { NfcWriteButton } from "../../nfc/NfcWriteButton";
 import { useWriteTokenToNfc } from "../../nfc/useNfcWrite";
 import { useNavigate, useRoute } from "../../navigation/navigate";
 import { routePath, upOf } from "../../navigation/routes";
@@ -118,7 +115,6 @@ function TokenDetail({
 }) {
   const { lang, t } = useTranslation();
   const { formatDisplayedAmountText } = useDisplayAmounts();
-  const setStatus = useSetStatus();
   const { showPaidOverlay } = usePaidOverlayCommands();
   const copyText = useCopyText();
   const shareText = useShareText();
@@ -129,7 +125,7 @@ function TokenDetail({
   const inspect = useInspectCashuProofStates();
   const tokens = useWalletTokens();
   const nfc = useWriteTokenToNfc(tokens.markCashuTokenExternalized);
-  const deleteAction = useArmedAction(() => setStatus(t("deleteArmedHint")));
+  const deleteAction = useArmedAction(t("deleteArmedHint"));
   const busy = tokens.tokenWorkIsBusy;
 
   const tokenText = transfer.tokenText;
@@ -229,9 +225,10 @@ function TokenDetail({
   );
 
   const isClosed = transfer.status === "done" || transfer.status === "returned";
-  const errorText = isFailedReceive
-    ? (formatStoredCashuError(transfer.error) ?? t("cashuReceiveFailed"))
-    : formatStoredCashuError(transfer.error);
+  const errorKey = isFailedReceive
+    ? (storedWalletErrorKey(transfer.error, "cashuAcceptFailed") ??
+      "cashuAcceptFailed")
+    : storedWalletErrorKey(transfer.error, "cashuTokenUpdateFailed");
 
   return (
     <Stack gap="$lg">
@@ -260,7 +257,7 @@ function TokenDetail({
             {t(statusKey)}
           </Text>
         ) : null}
-        {errorText ? <Notice tone="danger" title={errorText} /> : null}
+        {errorKey ? <Notice tone="danger" title={t(errorKey)} /> : null}
       </Stack>
       {isSend && transferProofs.length > 0 ? (
         <TokenProofStatus
@@ -302,16 +299,14 @@ function TokenDetail({
             {t("copy")}
           </Button>
         )}
-        {isOpenSend && canWriteNfc() ? (
-          <Button
-            variant="secondary"
-            icon="Radio"
+        {isOpenSend ? (
+          <NfcWriteButton
             testID="token-nfc"
             onPress={() => void nfc.writeToken(id, tokenText)}
             disabled={!tokenText.trim()}
           >
             {t("uploadToNfc")}
-          </Button>
+          </NfcWriteButton>
         ) : null}
       </Stack>
       {nfc.dialog}

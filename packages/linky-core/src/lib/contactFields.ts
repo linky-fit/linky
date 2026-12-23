@@ -1,12 +1,14 @@
-const MAX_TEXT_LENGTH = 1000;
+/** The length of a contact's text columns; the group list is stored as one JSON text. */
+export const MAX_CONTACT_TEXT_LENGTH = 1000;
+
+export const fitsContactText = (value: string): boolean =>
+  value.trim().length <= MAX_CONTACT_TEXT_LENGTH;
 
 export const toContactText = (
   value: string | null | undefined,
 ): string | null => {
   const trimmed = (value ?? "").trim();
-  return trimmed.length > 0 && trimmed.length <= MAX_TEXT_LENGTH
-    ? trimmed
-    : null;
+  return trimmed.length > 0 && fitsContactText(trimmed) ? trimmed : null;
 };
 
 interface ContactTextFields {

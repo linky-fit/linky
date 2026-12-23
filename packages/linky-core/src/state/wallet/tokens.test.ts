@@ -1,6 +1,9 @@
 import { createIdFromString } from "@linky-fit/linksync";
 import {
   Amount,
+  AmountConsumedByFee,
+  InsufficientFunds,
+  KeysetId,
   CurrencyUnit,
   IssuedClaimReport,
   MintUrl,
@@ -10,6 +13,7 @@ import {
   ProofId,
   ReclaimReport,
   RestoreReport,
+  SkippedKeyset,
   SendReceipt,
   TokenText,
   ValidationReport,
@@ -69,6 +73,7 @@ const restoreReport = (
     restoredProofs: 0,
     scannedMints: [],
     unavailableMints: [],
+    skippedKeysets: [],
     ...fields,
   });
 
@@ -242,7 +247,44 @@ describe("recoverTokens", () => {
         onProgress: () => {},
         recoverEnvelopes: async () => {},
       }),
-    ).toMatchObject({ _tag: "Restored", incomplete: true });
+    ).toMatchObject({
+      _tag: "Restored",
+      incomplete: true,
+      keysetsSkipped: false,
+    });
+  });
+
+  it("tells skipped keysets apart from an incomplete scan", async () => {
+    const { commands } = setup({
+      linkshu: {
+        restoreCashuTokens: async () => ({
+          restore: restoreReport({
+            scannedMints: mints,
+            skippedKeysets: [
+              new SkippedKeyset({
+                mint: MintUrl.make("https://mint-a.example"),
+                keysetId: KeysetId.make("009a1f293253e41f"),
+                detail: "Keyset verification failed",
+              }),
+            ],
+          }),
+          reclaim: reclaimReport(),
+        }),
+      },
+    });
+
+    expect(
+      await commands.recoverTokens({
+        mode: "missing",
+        mints,
+        onProgress: () => {},
+        recoverEnvelopes: async () => {},
+      }),
+    ).toMatchObject({
+      _tag: "Restored",
+      incomplete: false,
+      keysetsSkipped: true,
+    });
   });
 });
 
@@ -341,5 +383,40 @@ describe("sendIssuedToken", () => {
       { _tag: "Failed" },
     );
     expect(linkstr.enqueueOutbox).not.toHaveBeenCalled();
+  });
+});
+
+describe("issueToken", () => {
+  const other = MintUrl.make("https://other.example");
+
+  it.each([
+    new InsufficientFunds({
+      mint: other,
+      required: Amount.make(21),
+      available: NonNegativeAmount.make(21),
+    }),
+    new AmountConsumedByFee({
+      mint: other,
+      amount: Amount.make(21),
+      fee: Amount.make(21),
+    }),
+  ])("issues from the next mint after $_tag at the first", async (failure) => {
+    const { commands, linkshu } = setup({
+      balances: { [MINT_URL]: 100, [other]: 21 },
+      linkshu: {
+        sendCashuToken: vi.fn<TokensDeps["linkshu"]["sendCashuToken"]>(
+          async ({ mint }) =>
+            mint === other ? Result.fail(failure) : Result.succeed(sendReceipt),
+        ),
+      },
+    });
+
+    // The default mint is spent from last, so the other one is tried first.
+    expect(
+      await commands.issueToken({ amountSat: 21, memo: null }),
+    ).toMatchObject({ _tag: "Issued" });
+    expect(
+      vi.mocked(linkshu.sendCashuToken).mock.calls.map(([{ mint }]) => mint),
+    ).toEqual([other, MINT_URL]);
   });
 });

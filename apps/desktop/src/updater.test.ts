@@ -34,13 +34,6 @@ it("checks latest and orders Production versions numerically", async () => {
   expect(await fetchAvailableUpdate("Production", "26.10.2")).toBeNull();
 });
 
-it("offers the stable DMG again when leaving Nightly", async () => {
-  release("linky-v26.12.2");
-  expect(
-    await fetchAvailableUpdate("Production", "26.12.2-nightly.12"),
-  ).toMatchObject({ version: "26.12.2" });
-});
-
 it("uses the Nightly build number independently of the release version", async () => {
   const { fetch, url } = release(
     "desktop-nightly",

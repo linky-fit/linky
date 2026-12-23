@@ -25,7 +25,7 @@ import type { IconName } from "./icons";
 import { GroupedSectionContext } from "./grouped-section";
 import { Row, Stack, Text } from "./layout";
 import { View } from "tamagui";
-import { toneColors } from "./styles";
+import { focusRingInset, toneColors } from "./styles";
 import { useTourTarget } from "./tour-hooks";
 import { duration, space } from "./tokens";
 import type { Tone } from "./tokens";
@@ -167,6 +167,7 @@ function ListRowFrame({
       backgroundColor={background}
       hoverStyle={{ backgroundColor: highlight }}
       pressStyle={{ backgroundColor: highlight }}
+      focusVisibleStyle={focusRingInset}
     >
       {icon && iconTone ? (
         <View

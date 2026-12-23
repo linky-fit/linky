@@ -324,6 +324,8 @@ export const copy = {
         case "MintRejected":
         case "LockingUnsupported":
           return "The mint refused to create the token.";
+        case "MaxTotalExceeded":
+          return "The fees went up; try again.";
       }
     },
     sentTokens: "Sent tokens",

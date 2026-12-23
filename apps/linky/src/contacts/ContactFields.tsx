@@ -1,6 +1,9 @@
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import type { ContactFormState } from "@linky-fit/linky-core/types/appTypes";
-import { normalizeContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
+import {
+  getContactFormGroups,
+  normalizeContactGroups,
+} from "@linky-fit/linky-core/utils/contactGroups";
 import {
   Chip,
   Row,
@@ -10,7 +13,8 @@ import {
   TextField,
   useTourTarget,
 } from "@linky-fit/ui";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { Platform } from "react-native";
 
 /** The profile's own value beside the field's action, shown while the typed value differs. */
 const publicValueAndAction = (
@@ -34,6 +38,14 @@ const publicValueAndAction = (
   ) : (
     publicValue
   );
+
+/** Enter confirms a group instead of submitting the form; native has no form, and its key events no `preventDefault`. */
+const keepEnterFromSubmitting =
+  Platform.OS === "web"
+    ? (event: { key: string; preventDefault: () => void }) => {
+        if (event.key === "Enter") event.preventDefault();
+      }
+    : undefined;
 
 /** A contact's name, npub, lightning address and groups. */
 export function ContactFields({
@@ -62,19 +74,24 @@ export function ContactFields({
 }) {
   const groupTarget = useTourTarget("contact-group");
   const { t } = useTranslation();
-  const [groupInput, setGroupInput] = useState("");
   const allGroups = normalizeContactGroups([...form.groups, ...groupNames]);
-  const addGroup = (value: string) => {
-    const groups = normalizeContactGroups([...form.groups, value]);
-    if (groups.length === form.groups.length) return;
-    setForm({ ...form, groups });
-    setGroupInput("");
-  };
-  const removeGroup = (value: string) =>
+  const commitGroupInput = (groupInput: string) =>
     setForm({
       ...form,
-      groups: form.groups.filter((group) => group !== value),
+      groupInput: "",
+      groups: getContactFormGroups({ ...form, groupInput }),
     });
+  const toggleGroup = (group: string) => {
+    const isTyped =
+      normalizeContactGroups([group, form.groupInput]).length === 1;
+    setForm({
+      ...form,
+      groupInput: isTyped ? "" : form.groupInput,
+      groups: form.groups.includes(group)
+        ? form.groups.filter((selected) => selected !== group)
+        : normalizeContactGroups([...form.groups, group]),
+    });
+  };
 
   return (
     <Stack gap="$md">
@@ -112,40 +129,37 @@ export function ContactFields({
         <Text variant="label" color="$colorSubtle">
           {t("group")}
         </Text>
-        {allGroups.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <Row gap="$sm" role="group" aria-label={t("group")}>
-              {allGroups.map((group) => {
-                const isSelected = form.groups.includes(group);
-                return (
-                  <Chip
-                    key={group}
-                    label={group}
-                    selected={isSelected}
-                    onPress={() =>
-                      isSelected ? removeGroup(group) : addGroup(group)
-                    }
-                  />
-                );
-              })}
-            </Row>
-          </ScrollView>
-        ) : null}
         <TextField
           label={t("group")}
           hideLabel
-          value={groupInput}
+          value={form.groupInput}
           onChangeText={(text) => {
             // A comma closes the group typed before it, as Enter does.
-            if (text.endsWith(",")) addGroup(text.slice(0, -1));
-            else setGroupInput(text);
+            if (text.endsWith(",")) commitGroupInput(text.slice(0, -1));
+            else setForm({ ...form, groupInput: text });
           }}
-          onBlur={() => addGroup(groupInput)}
-          onSubmitEditing={() => addGroup(groupInput)}
+          onBlur={() => commitGroupInput(form.groupInput)}
+          onSubmitEditing={() => commitGroupInput(form.groupInput)}
+          onKeyDown={keepEnterFromSubmitting}
           submitBehavior="submit"
           placeholder={t("groupPlaceholder")}
           testID="contact-group"
         />
+        {/* Below the field, so a group added there never pushes it under the keyboard. */}
+        {allGroups.length > 0 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <Row gap="$sm" role="group" aria-label={t("group")}>
+              {allGroups.map((group) => (
+                <Chip
+                  key={group}
+                  label={group}
+                  selected={form.groups.includes(group)}
+                  onPress={() => toggleGroup(group)}
+                />
+              ))}
+            </Row>
+          </ScrollView>
+        ) : null}
       </Stack>
     </Stack>
   );

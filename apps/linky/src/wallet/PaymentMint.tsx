@@ -18,7 +18,7 @@ import {
   Stack,
   Text,
 } from "@linky-fit/ui";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useSingleFlight } from "./useSingleFlight";
 import { MintIcon } from "./mints/MintParts";
 
@@ -31,10 +31,13 @@ interface SourceProps {
 export function PaymentBalance({
   amount,
   onMax,
-  ...source
-}: SourceProps & {
+  disabled,
+  picker,
+}: {
   readonly amount: number;
   readonly onMax: (amount: string) => void;
+  readonly disabled?: boolean;
+  readonly picker?: ReactNode;
 }) {
   const { t } = useTranslation();
   const { formatDisplayedAmountText } = useDisplayAmounts();
@@ -43,12 +46,12 @@ export function PaymentBalance({
       <Button
         variant="ghost"
         size="sm"
-        disabled={amount <= 0 || source.disabled}
+        disabled={amount <= 0 || disabled}
         onPress={() => onMax(String(amount))}
       >
         {`${t("availablePrefix")} ${formatDisplayedAmountText(amount)}`}
       </Button>
-      <PaymentMintPicker {...source} placement="balance" />
+      {picker}
     </Row>
   );
 }

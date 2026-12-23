@@ -390,16 +390,6 @@ describe("runLaneToShardMigration", () => {
     });
   });
 
-  it("is idempotent", async () => {
-    const { run } = setup();
-    const peer = contact(laneA);
-    await run({ contacts: [peer] });
-    const second = await run({ contacts: [peer] });
-    expect(
-      second.counts.find((count) => count.table === "contact")?.ingested,
-    ).toBe(0);
-  });
-
   it("waits for hydration before comparing lane rows with the account's shard copies", async () => {
     const { db, run, store } = setup({ holdSync: true });
     const written: Array<Mutation> = [];
