@@ -446,6 +446,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "A topup's NUT-17 subscription failed or its socket closed. It will retry with backoff while HTTP polling continues. The quote link connects the retry to settlement; normal cancellation emits no failure.",
   "autoswap.estimate":
     "linkshu priced moving an amount between mints: a mint quote at the target and a melt quote for its invoice at the source, plus the source's input fee allowance. Nothing is paid; both quotes expire unused. A following autoswap.claim with the same mints performs the move.",
+  "settings.privacyPolicy":
+    "The user tapped Privacy Policy in Settings to open linky.fit in a browser.",
   "settings.shareTrustedMints":
     "Sharing trusted mint URLs in the encrypted document for saved contacts was turned on or off.",
   "receive.selectMint":
