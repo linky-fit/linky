@@ -21,7 +21,7 @@ const copy = {
       {
         title: "How to alert Linky",
         paragraphs: [
-          "The report button warns your contacts. Contact Linky directly using the details below.",
+          "The report button warns your contacts. It doesn’t alert Linky. Use Feedback or email us below.",
           "Tell us what happened, where and when. Leave out the child’s personal details. Never download, screenshot or forward abusive material.",
         ],
       },
@@ -46,7 +46,7 @@ const copy = {
       {
         title: "Jak upozornit Linky",
         paragraphs: [
-          "Tlačítko pro nahlášení varuje tvé kontakty. Týmu Linky napiš přes Zpětnou vazbu nebo na e-mail níže.",
+          "Tlačítko pro nahlášení varuje tvé kontakty. Tým Linky nahlášení nedostane. Týmu Linky napiš přes Zpětnou vazbu nebo na e-mail níže.",
           "Popiš, co se stalo, kde a kdy. Vynech osobní údaje dítěte. Materiály nestahuj, nepřeposílej ani nepořizuj snímky obrazovky.",
         ],
       },
@@ -71,7 +71,7 @@ const copy = {
       {
         title: "So informierst du Linky",
         paragraphs: [
-          "Die Meldefunktion warnt deine Kontakte. Du erreichst Linky über Feedback oder die E-Mail-Adresse unten.",
+          "Die Meldefunktion warnt deine Kontakte. Das Linky-Team erhält keine Meldung. Du erreichst Linky über Feedback oder die E-Mail-Adresse unten.",
           "Beschreibe, was wann und wo passiert ist. Lass persönliche Angaben zum Kind weg. Lade das Material niemals herunter, mach keine Screenshots und leite es nicht weiter.",
         ],
       },
@@ -96,7 +96,7 @@ const copy = {
       {
         title: "Ako upozorniť Linky",
         paragraphs: [
-          "Tlačidlo na nahlásenie varuje tvoje kontakty. Tímu Linky napíš cez Spätnú väzbu alebo na e-mail nižšie.",
+          "Tlačidlo na nahlásenie varuje tvoje kontakty. Tím Linky nahlásenie nedostane. Tímu Linky napíš cez Spätnú väzbu alebo na e-mail nižšie.",
           "Opíš, čo sa stalo, kde a kedy. Vynechaj osobné údaje dieťaťa. Materiály nesťahuj, nepreposielaj ani nerob snímky obrazovky.",
         ],
       },

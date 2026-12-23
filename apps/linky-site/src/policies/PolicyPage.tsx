@@ -54,11 +54,14 @@ export function PolicyPage({ copy }: { copy: Policy }) {
   const [contactTitle, instructions] = contact[locale];
 
   useEffect(() => {
-    document.title = `Linky · ${title}`;
+    document.title = `Linky · ${title.replaceAll("\u00ad", "")}`;
+  }, [title]);
+
+  useEffect(() => {
     if (location.hash === "#how-to-delete-your-data") {
       document.getElementById("how-to-delete-your-data")?.scrollIntoView();
     }
-  }, [title]);
+  }, []);
 
   return (
     <SiteLayout locale={locale} onLocaleChange={setLocale}>

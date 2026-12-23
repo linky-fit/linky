@@ -22,7 +22,8 @@ const copy = {
         title: "What you share",
         paragraphs: [
           "You’re responsible for what you share. Respect others’ rights and privacy. Linky bans scams, spam, harassment, hate, threats, violence, explicit sexual content, child abuse or exploitation and illegal activity.",
-          "You can block people and hide listings. Reports warn your contacts. Send complaints to Linky below. Your statutory rights still apply.",
+          "You can block people and hide listings. Reports warn your contacts. They don’t alert Linky. Send complaints to the contact below.",
+          "Independent relays and mints set their own rules. Linky can’t erase copies they or recipients keep. Your statutory rights still apply.",
         ],
       },
     ],
@@ -47,7 +48,8 @@ const copy = {
         title: "Co sdílíš",
         paragraphs: [
           "Odpovídáš za to, co sdílíš. Respektuj práva a soukromí ostatních. Linky zakazuje podvody, spam, obtěžování, nenávistné projevy, výhrůžky, násilí, sexuálně explicitní obsah, zneužívání či vykořisťování dětí a nezákonné jednání.",
-          "Můžeš blokovat lidi a skrývat nabídky. Nahlášení varuje tvé kontakty. Stížnosti posílej týmu Linky na kontakt níže. Tvá zákonná práva zůstávají zachována.",
+          "Můžeš blokovat lidi a skrývat nabídky. Nahlášení varuje tvé kontakty. Tým Linky nahlášení nedostane. Stížnosti posílej týmu Linky na kontakt níže.",
+          "Nezávislé relaye a minty mají vlastní pravidla. Linky nemůže smazat kopie, které si ponechají tyto služby nebo příjemci. Tvá zákonná práva zůstávají zachována.",
         ],
       },
     ],
@@ -72,7 +74,8 @@ const copy = {
         title: "Was du teilst",
         paragraphs: [
           "Du bist für deine Inhalte verantwortlich. Achte die Rechte und Privatsphäre anderer. Linky verbietet Betrug, Spam, Belästigung, Hassrede, Drohungen, Gewalt, sexuell explizite Inhalte, Missbrauch oder Ausbeutung von Kindern und rechtswidriges Verhalten.",
-          "Du kannst Personen blockieren und Angebote ausblenden. Meldungen warnen deine Kontakte. Sende Beschwerden direkt an Linky über den Kontakt unten. Deine gesetzlichen Rechte bleiben bestehen.",
+          "Du kannst Personen blockieren und Angebote ausblenden. Meldungen warnen deine Kontakte. Das Linky-Team erhält sie nicht. Sende Beschwerden direkt an Linky über den Kontakt unten.",
+          "Unabhängige Relays und Mints haben eigene Regeln. Linky kann Kopien bei diesen Diensten oder bei Empfängern nicht löschen. Deine gesetzlichen Rechte bleiben bestehen.",
         ],
       },
     ],
@@ -97,7 +100,8 @@ const copy = {
         title: "Čo zdieľaš",
         paragraphs: [
           "Zodpovedáš za to, čo zdieľaš. Rešpektuj práva a súkromie ostatných. Linky zakazuje podvody, spam, obťažovanie, nenávistné prejavy, vyhrážky, násilie, sexuálne explicitný obsah, zneužívanie či vykorisťovanie detí a nezákonné konanie.",
-          "Môžeš blokovať ľudí a skrývať ponuky. Nahlásenie varuje tvoje kontakty. Sťažnosti posielaj tímu Linky na kontakt nižšie. Tvoje zákonné práva zostávajú zachované.",
+          "Môžeš blokovať ľudí a skrývať ponuky. Nahlásenie varuje tvoje kontakty. Tím Linky nahlásenie nedostane. Sťažnosti posielaj tímu Linky na kontakt nižšie.",
+          "Nezávislé relaye a minty majú vlastné pravidlá. Linky nemôže vymazať kópie, ktoré si ponechajú tieto služby alebo príjemcovia. Tvoje zákonné práva zostávajú zachované.",
         ],
       },
     ],

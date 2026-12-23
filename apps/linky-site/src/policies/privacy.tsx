@@ -15,7 +15,7 @@ const copy = {
       {
         title: "Private messages",
         paragraphs: [
-          "Nostr relays store and deliver encrypted messages. Evolu relays sync encrypted data. You can use Linky’s relays or independent ones. Relays see IP addresses and connection times. Nostr relays can see recipients’ public keys.",
+          "Nostr relays store and deliver encrypted messages. Evolu relays sync encrypted data. Linky runs some relays. Others are independent. Relays see IP addresses and connection times. Nostr relays can see recipients’ public keys.",
           "Linky’s servers don’t store readable chats. For link previews, the app may automatically send Linky the full URL, even from a private message. Linky may cache the preview.",
         ],
       },
@@ -30,7 +30,7 @@ const copy = {
         title: "Your contacts",
         paragraphs: [
           "Listings can reach contacts of contacts. By default, contacts see your trusted mints. Adjust sharing in Settings and Mints.",
-          "Your current and future contacts can see who filed a report and which person or listing it concerns. The reported person doesn’t receive it. Reports are encrypted and include no messages or files. Use Feedback to reach Linky.",
+          "Your current and future contacts can see who filed a report and which person or listing it concerns. Neither the reported person nor the Linky team receives it. Reports are encrypted and include no messages or files. Use Feedback to reach Linky.",
         ],
       },
       {
@@ -97,7 +97,7 @@ const copy = {
         title: "Tvé kontakty",
         paragraphs: [
           "Inzeráty se mohou dostat až ke kontaktům tvých kontaktů. Ve výchozím nastavení kontakty vidí tvé důvěryhodné minty. Sdílení upravíš v Nastavení a v sekci Minty.",
-          "Ze šifrovaného nahlášení se tvé současné i budoucí kontakty dozvědí, kdo nahlásil koho nebo který inzerát. Nahlášená osoba ho nedostane. Zprávy ani soubory se nepřikládají. Týmu Linky napiš přes Zpětnou vazbu.",
+          "Ze šifrovaného nahlášení se tvé současné i budoucí kontakty dozvědí, kdo nahlásil koho nebo který inzerát. Nahlášená osoba ani tým Linky ho nedostanou. Zprávy ani soubory se nepřikládají. Týmu Linky napiš přes Zpětnou vazbu.",
         ],
       },
       {
@@ -164,7 +164,7 @@ const copy = {
         title: "Deine Kontakte",
         paragraphs: [
           "Angebote können auch Kontakte deiner Kontakte erreichen. Deine Kontakte sehen standardmäßig, welchen Mints du vertraust. Die Freigabe änderst du unter Einstellungen und Mints.",
-          "Verschlüsselte Meldungen zeigen deinen heutigen und künftigen Kontakten, wer wen oder welches Angebot gemeldet hat. Die gemeldete Person erhält keine Meldung. Nachrichten und Dateien werden nicht mitgeschickt. Linky erreichst du über Feedback.",
+          "Verschlüsselte Meldungen zeigen deinen heutigen und künftigen Kontakten, wer wen oder welches Angebot gemeldet hat. Weder die gemeldete Person noch das Linky-Team erhält die Meldung. Nachrichten und Dateien werden nicht mitgeschickt. Linky erreichst du über Feedback.",
         ],
       },
       {
@@ -231,7 +231,7 @@ const copy = {
         title: "Tvoje kontakty",
         paragraphs: [
           "Inzeráty sa môžu dostať až ku kontaktom tvojich kontaktov. Tvoje kontakty predvolene vidia minty, ktorým dôveruješ. Zdieľanie upravíš v Nastaveniach a v časti Minty.",
-          "Zo šifrovaného nahlásenia sa tvoje súčasné aj budúce kontakty dozvedia, kto nahlásil koho alebo ktorý inzerát. Nahlásená osoba ho nedostane. Správy ani súbory sa neprikladajú. Tímu Linky napíš cez Spätnú väzbu.",
+          "Zo šifrovaného nahlásenia sa tvoje súčasné aj budúce kontakty dozvedia, kto nahlásil koho alebo ktorý inzerát. Nahlásená osoba ani tím Linky ho nedostanú. Správy ani súbory sa neprikladajú. Tímu Linky napíš cez Spätnú väzbu.",
         ],
       },
       {
