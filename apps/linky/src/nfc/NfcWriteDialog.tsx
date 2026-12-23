@@ -1,5 +1,5 @@
 import { useTranslation } from "@linky-fit/linky-core/react/shell";
-import { Button, Dialog, Icon, Stack, Text } from "@linky-fit/ui";
+import { Button, Dialog, Icon, Notice, Stack, Text } from "@linky-fit/ui";
 
 export type NfcWriteKind = "profile" | "token";
 
@@ -56,6 +56,7 @@ export function NfcWriteDialog({
         </Button>
       }
     >
+      <Notice tone="warning" title={t("nfcWriteReplacesAll")} />
       <Stack paddingVertical="$xxl">
         <NfcWriteIllustration />
       </Stack>

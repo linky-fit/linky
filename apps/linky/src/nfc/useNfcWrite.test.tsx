@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { testTokenText } from "../../test/cashuToken";
 import { buttonNamed, press } from "../../test/dom";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
-import { writeNfcUri, type NfcWriteResult } from "./nfc";
+import { canWriteNfc, writeNfcUri, type NfcWriteResult } from "./nfc";
+import { NfcWriteButton } from "./NfcWriteButton";
 import type { PushToast } from "@linky-fit/linky-core/state/shell/toasts";
 import { useWriteProfileToNfc, useWriteTokenToNfc } from "./useNfcWrite";
 
@@ -25,6 +26,7 @@ const nfc = vi.hoisted(
   }),
 );
 vi.mock("./nfc", () => ({
+  canWriteNfc: vi.fn(() => true),
   writeNfcUri: vi.fn(
     () =>
       new Promise<NfcWriteResult>((resolve) => {
@@ -96,6 +98,26 @@ it("writes a Linky profile link tied to the npub", async () => {
   );
 });
 
+describe("NfcWriteButton", () => {
+  it("warns that a write replaces the whole tag before it is pressed", async () => {
+    const { container } = await renderIntoDocument(
+      <NfcWriteButton>Write</NfcWriteButton>,
+    );
+    expect(container.textContent).toBe("nfcWriteReplacesAllWrite");
+    expect(
+      buttonNamed(container, "Write")?.getAttribute("accessibilityhint"),
+    ).toBe("nfcWriteReplacesAll");
+  });
+
+  it("shows nothing where the device cannot write tags", async () => {
+    vi.mocked(canWriteNfc).mockReturnValueOnce(false);
+    const { container } = await renderIntoDocument(
+      <NfcWriteButton>Write</NfcWriteButton>,
+    );
+    expect(container.textContent).toBe("");
+  });
+});
+
 describe("useWriteTokenToNfc", () => {
   it.each<[NfcWriteResult, string]>([
     [{ status: "success" }, "nfcWriteTokenSuccess"],
@@ -132,6 +154,7 @@ describe("useWriteTokenToNfc", () => {
     const write = await renderTokenWrite();
     await act(async () => nfc.armed?.());
     expect(document.body.textContent).toContain("nfcWriteReadyTitle");
+    expect(document.body.textContent).toContain("nfcWriteReplacesAll");
     await cancel(write);
     expect(nfc.cancelNfcWrite).toHaveBeenCalledOnce();
     await write.settle({ status: "cancelled" });

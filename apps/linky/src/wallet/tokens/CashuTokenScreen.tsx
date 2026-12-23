@@ -36,7 +36,7 @@ import {
 } from "../../contacts/clipboard";
 import { ShareOptionsSheet } from "../../contacts/ShareOptionsSheet";
 import { AppScreen } from "../../navigation/AppScreen";
-import { canWriteNfc } from "../../nfc/nfc";
+import { NfcWriteButton } from "../../nfc/NfcWriteButton";
 import { useWriteTokenToNfc } from "../../nfc/useNfcWrite";
 import { useNavigate, useRoute } from "../../navigation/navigate";
 import { routePath, upOf } from "../../navigation/routes";
@@ -298,16 +298,14 @@ function TokenDetail({
             {t("copy")}
           </Button>
         )}
-        {isOpenSend && canWriteNfc() ? (
-          <Button
-            variant="secondary"
-            icon="Radio"
+        {isOpenSend ? (
+          <NfcWriteButton
             testID="token-nfc"
             onPress={() => void nfc.writeToken(id, tokenText)}
             disabled={!tokenText.trim()}
           >
             {t("uploadToNfc")}
-          </Button>
+          </NfcWriteButton>
         ) : null}
       </Stack>
       {nfc.dialog}
