@@ -227,14 +227,16 @@ export const pt = {
   notifications: "Notificações",
   notificationsRegistering: "Registrando...",
   notificationsUnsupported: "Notificações não são suportadas",
-  notificationsNoPushDistributor:
-    "Este telefone não tem os Serviços do Google Play. Instale um app UnifiedPush, como o ntfy, para receber notificações.",
+  notificationsUnavailable:
+    "As notificações push não estão disponíveis neste telefone. Elas precisam dos Serviços do Google Play.",
   notificationsNotLoggedIn: "Você não está conectado",
   notificationsRegistered: "Registradas",
   notificationsDisabled: "Notificações desativadas",
   notificationsDisableError: "Não foi possível desativar as notificações",
-  notificationsDenied: "Negadas",
-  notificationsError: "Erro",
+  notificationsDenied:
+    "O Linky não tem permissão para enviar notificações. Permita nas configurações do navegador ou do telefone.",
+  notificationsEnableError:
+    "Não foi possível ativar as notificações. Verifique a conexão e tente novamente.",
   notificationReceivedMoney: "Alguém enviou um pagamento para você",
   notificationReceivedBankPaymentReimbursement:
     "Seus sats pelo pagamento bancário chegaram",

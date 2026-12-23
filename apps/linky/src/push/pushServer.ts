@@ -19,9 +19,10 @@ export type PushRegistrationResult =
   | { success: true }
   | {
       success: false;
+      /** English detail for logs and the push debug screen, never for the user. */
       error?: string;
-      /** The device has no Google Play Services and no UnifiedPush distributor. */
-      reason?: "no_push_distributor";
+      /** The Android phone got no push token from Google Play services. */
+      reason?: "push_unavailable";
     };
 
 /** Writes the push debug log on the web; phones keep none. */

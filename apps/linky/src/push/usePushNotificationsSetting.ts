@@ -34,6 +34,11 @@ export interface PushNotificationsSetting {
   setEnabled: (enabled: boolean) => Promise<boolean>;
 }
 
+const isWebPushSupported = (): boolean =>
+  "Notification" in window &&
+  "serviceWorker" in navigator &&
+  "PushManager" in window;
+
 const readPushNotificationsEnabled = async (
   platform: PushSettingPlatform,
   currentNsec: string | null,
@@ -54,13 +59,8 @@ const readPushNotificationsEnabled = async (
     return permissionGranted && registrationStored;
   }
 
-  if (
-    !("Notification" in window) ||
-    Notification.permission !== "granted" ||
-    !("serviceWorker" in navigator)
-  ) {
+  if (!isWebPushSupported() || Notification.permission !== "granted")
     return false;
-  }
 
   const registration = await navigator.serviceWorker.getRegistration();
   const subscription = registration
@@ -108,19 +108,15 @@ export const usePushNotificationsSetting = (
         } = await platform.load();
 
         if (nextEnabled) {
+          if (!platform.nativePermissionState && !isWebPushSupported()) {
+            pushToast(t("notificationsUnsupported"));
+            return false;
+          }
           pushToast(t("notificationsRegistering"));
           const permissionGranted = await requestNotificationPermission();
           if (!permissionGranted) {
             setPushNotificationsDisabledByUser(true);
-            const isUnsupported =
-              (await platform.nativePermissionState?.()) === "unsupported";
-            pushToast(
-              t(
-                isUnsupported
-                  ? "notificationsUnsupported"
-                  : "notificationsDenied",
-              ),
-            );
+            pushToast(t("notificationsDenied"));
             return false;
           }
 
@@ -128,9 +124,11 @@ export const usePushNotificationsSetting = (
           if (!result.success) {
             setPushNotificationsDisabledByUser(true);
             pushToast(
-              result.reason === "no_push_distributor"
-                ? t("notificationsNoPushDistributor")
-                : (result.error ?? t("notificationsError")),
+              t(
+                result.reason === "push_unavailable"
+                  ? "notificationsUnavailable"
+                  : "notificationsEnableError",
+              ),
             );
             return false;
           }
@@ -149,7 +147,13 @@ export const usePushNotificationsSetting = (
         pushToast(t("notificationsDisabled"));
         return false;
       } catch {
-        pushToast(t("notificationsError"));
+        pushToast(
+          t(
+            nextEnabled
+              ? "notificationsEnableError"
+              : "notificationsDisableError",
+          ),
+        );
         return enabled;
       } finally {
         setIsBusy(false);

@@ -29,12 +29,7 @@ const {
 } = webPushOps;
 
 type PushDebugAction =
-  | "refresh"
-  | "permission"
-  | "register"
-  | "unregister"
-  | "reset"
-  | "clearLogs";
+  "refresh" | "permission" | "register" | "unregister" | "reset" | "clearLogs";
 
 /** The Vite app's push debug page: the worker, the subscription and the push debug log, with the calls to retry each step. */
 export function PushDebugScreen() {
@@ -110,7 +105,7 @@ export function PushDebugScreen() {
     pushToast(
       result.success
         ? t("notificationsRegistered")
-        : (result.error ?? t("notificationsError")),
+        : (result.error ?? t("notificationsEnableError")),
     );
   };
   const unregister = async () => {

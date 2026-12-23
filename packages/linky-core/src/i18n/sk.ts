@@ -222,14 +222,16 @@ export const sk = {
   notifications: "Notifikácie",
   notificationsRegistering: "Registrujem...",
   notificationsUnsupported: "Notifikácie nie sú podporované",
-  notificationsNoPushDistributor:
-    "Tento telefón nemá Google Play Services. Pre notifikácie si nainštaluj UnifiedPush aplikáciu, napríklad ntfy.",
+  notificationsUnavailable:
+    "Push notifikácie na tomto telefóne nefungujú. Potrebujú služby Google Play.",
   notificationsNotLoggedIn: "Nie ste prihlásení",
   notificationsRegistered: "Zaregistrované",
   notificationsDisabled: "Notifikácie vypnuté",
   notificationsDisableError: "Notifikácie sa nepodarilo vypnúť",
-  notificationsDenied: "Zamietnuté",
-  notificationsError: "Chyba",
+  notificationsDenied:
+    "Linky nemá povolené notifikácie. Povoľ ich v nastaveniach prehliadača alebo telefónu.",
+  notificationsEnableError:
+    "Notifikácie sa nepodarilo zapnúť. Skontroluj pripojenie a skús to znova.",
   notificationReceivedMoney: "Niekto vám poslal platbu",
   notificationReceivedBankPaymentReimbursement:
     "Prišli ti saty za bankovú platbu",

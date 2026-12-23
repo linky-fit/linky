@@ -220,14 +220,16 @@ export const cs = {
   notifications: "Notifikace",
   notificationsRegistering: "Registruji...",
   notificationsUnsupported: "Notifikace nejsou podporovány",
-  notificationsNoPushDistributor:
-    "Tento telefon nemá Google Play Services. Pro notifikace nainstaluj UnifiedPush aplikaci, třeba ntfy.",
+  notificationsUnavailable:
+    "Push notifikace na tomto telefonu nefungují. Potřebují služby Google Play.",
   notificationsNotLoggedIn: "Nejste přihlášeni",
   notificationsRegistered: "Zaregistrováno",
   notificationsDisabled: "Notifikace vypnuty",
   notificationsDisableError: "Notifikace se nepodařilo vypnout",
-  notificationsDenied: "Zamítnuto",
-  notificationsError: "Chyba",
+  notificationsDenied:
+    "Linky nemá povolené notifikace. Povol je v nastavení prohlížeče nebo telefonu.",
+  notificationsEnableError:
+    "Notifikace se nepodařilo zapnout. Zkontroluj připojení a zkus to znovu.",
   notificationReceivedMoney: "Někdo vám poslal platbu",
   notificationReceivedBankPaymentReimbursement:
     "Dorazily ti saty za bankovní platbu",

@@ -220,14 +220,16 @@ export const en = {
   notifications: "Notifications",
   notificationsRegistering: "Registering...",
   notificationsUnsupported: "Notifications are not supported",
-  notificationsNoPushDistributor:
-    "This phone has no Google Play Services. Install a UnifiedPush app such as ntfy to get notifications.",
+  notificationsUnavailable:
+    "Push notifications aren't available on this phone. They need Google Play services.",
   notificationsNotLoggedIn: "You are not logged in",
   notificationsRegistered: "Registered",
   notificationsDisabled: "Notifications disabled",
   notificationsDisableError: "Notifications could not be disabled",
-  notificationsDenied: "Denied",
-  notificationsError: "Error",
+  notificationsDenied:
+    "Linky isn't allowed to send notifications. Allow them in your browser or phone settings.",
+  notificationsEnableError:
+    "Notifications couldn't be turned on. Check your connection and try again.",
   notificationReceivedMoney: "Someone sent you a payment",
   notificationReceivedBankPaymentReimbursement:
     "Your sats for the bank payment have arrived",

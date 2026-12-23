@@ -226,15 +226,17 @@ export const de = {
   notifications: "Benachrichtigungen",
   notificationsRegistering: "Wird registriert…",
   notificationsUnsupported: "Benachrichtigungen werden nicht unterstützt",
-  notificationsNoPushDistributor:
-    "Dieses Telefon hat keine Google Play-Dienste. Installiere für Benachrichtigungen eine UnifiedPush-App wie ntfy.",
+  notificationsUnavailable:
+    "Push-Benachrichtigungen sind auf diesem Telefon nicht verfügbar. Sie benötigen die Google Play-Dienste.",
   notificationsNotLoggedIn: "Du bist nicht angemeldet",
   notificationsRegistered: "Registriert",
   notificationsDisabled: "Benachrichtigungen deaktiviert",
   notificationsDisableError:
     "Benachrichtigungen konnten nicht deaktiviert werden",
-  notificationsDenied: "Abgelehnt",
-  notificationsError: "Fehler",
+  notificationsDenied:
+    "Linky darf keine Benachrichtigungen senden. Erlaube sie in den Browser- oder Telefoneinstellungen.",
+  notificationsEnableError:
+    "Benachrichtigungen konnten nicht aktiviert werden. Prüfe deine Verbindung und versuche es erneut.",
   notificationReceivedMoney: "Jemand hat dir eine Zahlung gesendet",
   notificationReceivedBankPaymentReimbursement:
     "Deine Sats für die Bankzahlung sind angekommen",
