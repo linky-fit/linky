@@ -17,7 +17,11 @@ vi.mock("./ScanCamera", () => ({ ScanCamera: () => null }));
 it("shows that a pasted code is being looked up until the scanner closes", async () => {
   vi.mocked(getStringAsync).mockResolvedValue("lnurl1slow");
   const handleScannedText = vi.fn<
-    (text: string, entryPoint?: ScanEntryPoint) => Promise<void>
+    (
+      text: string,
+      entryPoint?: ScanEntryPoint,
+      isClosed?: () => boolean,
+    ) => Promise<void>
   >(() => new Promise(() => {}));
   const registry = makeTestAppRegistry();
   const commands = provideScanCommands(registry);
@@ -40,12 +44,16 @@ it("shows that a pasted code is being looked up until the scanner closes", async
   expect(handleScannedText).toHaveBeenCalledExactlyOnceWith(
     "lnurl1slow",
     "send",
+    expect.any(Function),
   );
+  const isClosed = handleScannedText.mock.calls[0]?.[2];
+  expect(isClosed?.()).toBe(false);
   expect(document.body.textContent).toContain("Loading");
   expect(buttonNamed(document.body, "Paste")).toBeNull();
 
   await act(async () => scan()?.closeScan());
   await act(async () => scan()?.openWalletScan());
+  expect(isClosed?.()).toBe(true);
   expect(document.body.textContent).not.toContain("Loading");
   expect(buttonNamed(document.body, "Paste")).not.toBeNull();
 });

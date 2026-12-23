@@ -455,6 +455,39 @@ describe("payLightningAddress", () => {
     successAction: null,
   });
 
+  it.each([
+    { min: 1, max: 1_000, invoiced: "1010n", melts: 0 },
+    { min: 1, max: 1_000, invoiced: "1u", melts: 1 },
+    { min: 100, max: 100, invoiced: "1010n", melts: 1 },
+  ])(
+    "melts $melts times for an invoice over $invoiced after 100 sat were confirmed of $min to $max",
+    async ({ min, max, invoiced, melts }) => {
+      fetchLnurlInvoiceForTarget.mockResolvedValue({
+        ...invoiceFor(100),
+        pr: makeLightningInvoice(invoiced),
+      });
+      const { commands, linkshu } = setup();
+      await commands.payLightningAddress({
+        lnAddress: "alice@example.com",
+        amountSat: 100,
+        contact: null,
+        preview: {
+          callback: "https://example.com/callback",
+          commentAllowed: 0,
+          description: null,
+          lightningAddress: null,
+          maxSendableMsat: max * 1000,
+          maxSendableSat: max,
+          metadataRaw: null,
+          minSendableMsat: min * 1000,
+          minSendableSat: min,
+          target: "alice@example.com",
+        },
+      });
+      expect(linkshu.meltCashuInvoice).toHaveBeenCalledTimes(melts);
+    },
+  );
+
   it("stops the amount ladder on an unsettled melt and records it pending", async () => {
     fetchLnurlInvoiceForTarget.mockImplementation(async (_target, amount) =>
       invoiceFor(amount),

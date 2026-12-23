@@ -51,13 +51,12 @@ const lookups = new Map<string, PreviewLookup>();
 const lookupKey = (target: string, proxyOrigin: string | null): string =>
   JSON.stringify([target, proxyOrigin]);
 
-const reusableLookup = (key: string): PreviewLookup | null => {
-  const lookup = lookups.get(key);
-  if (!lookup) return null;
-  const expired =
-    lookup.loaded !== null &&
-    Date.now() - lookup.loaded.atMs >= PREVIEW_REUSE_MS;
-  return expired ? null : lookup;
+const reusableLookup = (key: string): PreviewLookup | undefined => {
+  const oldestMs = Date.now() - PREVIEW_REUSE_MS;
+  for (const [stored, { loaded }] of lookups) {
+    if (loaded !== null && loaded.atMs <= oldestMs) lookups.delete(stored);
+  }
+  return lookups.get(key);
 };
 
 /** The one amount the target accepts, or null when the payer chooses it. */

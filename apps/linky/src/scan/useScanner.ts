@@ -29,6 +29,7 @@ interface UseScannerParams {
   readonly handleScannedText: (
     text: string,
     entryPoint?: ScanEntryPoint,
+    isClosed?: () => boolean,
   ) => Promise<void>;
   readonly pushToast: (message: string) => void;
   readonly t: Translate;
@@ -63,9 +64,9 @@ export const useScanner = ({
       reset();
       registry.set(
         scanOpeningAtom,
-        createScanOpening(next, (text, entryPoint) => {
+        createScanOpening(next, (text, entryPoint, isClosed) => {
           setWorking(true);
-          return handleScannedText(text, entryPoint);
+          return handleScannedText(text, entryPoint, isClosed);
         }),
       );
       setEntryPoint(next);
