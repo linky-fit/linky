@@ -17,8 +17,18 @@ const cameraStream = () => {
   return { getTracks: () => [track], getVideoTracks: () => [track] };
 };
 
-let camera = Promise.withResolvers<unknown>();
-let decoder = Promise.withResolvers<QrDecoder>();
+const pending = <T,>() => {
+  let resolve: (value: T) => void = () => {};
+  let reject: (cause: Error) => void = () => {};
+  const promise = new Promise<T>((onResolve, onReject) => {
+    resolve = onResolve;
+    reject = onReject;
+  });
+  return { promise, resolve, reject };
+};
+
+let camera = pending<unknown>();
+let decoder = pending<QrDecoder>();
 const getUserMedia = vi.fn(() => camera.promise);
 
 const openScanner = async (onCode = vi.fn(async () => true)) => ({
@@ -30,8 +40,8 @@ const openScanner = async (onCode = vi.fn(async () => true)) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  camera = Promise.withResolvers();
-  decoder = Promise.withResolvers();
+  camera = pending();
+  decoder = pending();
   vi.mocked(createQrDecoder).mockImplementation(() => decoder.promise);
   vi.stubGlobal("isSecureContext", true);
   Object.defineProperty(navigator, "mediaDevices", {
