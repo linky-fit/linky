@@ -25,19 +25,21 @@ interface Phone {
 }
 
 /** The phone: its storage, notification permission, push token and app state. */
-const phone = vi.hoisted((): Phone => ({
-  items: new Map<string, string>(),
-  os: "android",
-  appState: "active",
-  permission: { granted: true, canAskAgain: true },
-  requestedPermission: { granted: true, canAskAgain: true },
-  token: "ExponentPushToken[first]",
-  deviceToken: async () => "device-token",
-  taskRegistered: true,
-  channels: new Array<{ id: string; importance: number }>(),
-  scheduled: new Array<Record<string, unknown>>(),
-  events: new Array<{ tag: string; payload: unknown }>(),
-}));
+const phone = vi.hoisted(
+  (): Phone => ({
+    items: new Map<string, string>(),
+    os: "android",
+    appState: "active",
+    permission: { granted: true, canAskAgain: true },
+    requestedPermission: { granted: true, canAskAgain: true },
+    token: "ExponentPushToken[first]",
+    deviceToken: async () => "device-token",
+    taskRegistered: true,
+    channels: new Array<{ id: string; importance: number }>(),
+    scheduled: new Array<Record<string, unknown>>(),
+    events: new Array<{ tag: string; payload: unknown }>(),
+  }),
+);
 
 const registration = vi.hoisted(() => ({
   token: vi.fn<() => Promise<string | null>>(async () => null),
@@ -295,7 +297,7 @@ describe("registerNativePushNotifications", () => {
       vi.useFakeTimers();
       try {
         phone.os = os;
-        let answer = (_token: string) => {};
+        let answer: (token: string) => void = () => {};
         phone.deviceToken = () =>
           new Promise((resolve) => {
             answer = resolve;

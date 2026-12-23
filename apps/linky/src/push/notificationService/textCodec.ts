@@ -39,7 +39,7 @@ const decode = (input?: ArrayBuffer | ArrayBufferView): string => {
         ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
         : new Uint8Array(input);
   let text = "";
-  for (let index = 0; index < bytes.length;) {
+  for (let index = 0; index < bytes.length; ) {
     const lead = bytes[index] ?? 0;
     const length = sequenceLength(lead);
     if (length === 0 || index + length > bytes.length) {
