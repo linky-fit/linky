@@ -158,15 +158,13 @@ type GroupContext =
 
 // Kept by group id, so leaving a group neither drops a failed send nor allows a second one beside the send under way.
 const makeDeliveryAtoms = () => ({
-  busy: Atom.family((_groupId: string) => Atom.keepAlive(Atom.make(false))),
-  error: Atom.family((_groupId: string) =>
-    Atom.keepAlive(Atom.make<SendError | null>(null)),
-  ),
+  busy: Atom.family(() => Atom.keepAlive(Atom.make(false))),
+  error: Atom.family(() => Atom.keepAlive(Atom.make<SendError | null>(null))),
 });
 // A rename and a message can both be awaiting a retry.
 const messageDelivery = makeDeliveryAtoms();
 const renameDelivery = makeDeliveryAtoms();
-const groupContextAtom = Atom.family((_groupId: string) =>
+const groupContextAtom = Atom.family(() =>
   Atom.keepAlive(Atom.make<GroupContext | null>(null)),
 );
 
