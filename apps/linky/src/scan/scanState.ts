@@ -21,6 +21,9 @@ export const scanCameraAtom = Atom.keepAlive(
   Atom.make<ScanCameraChoice>(NO_SCAN_CAMERA),
 );
 
+/** Whether the open scanner took its result and is working on it, e.g. looking an LNURL up. */
+export const scanWorkingAtom = Atom.keepAlive(Atom.make(false));
+
 /** The next camera after the one in use, as the Vite app cycles them. */
 export const nextScanCamera = (choice: ScanCameraChoice): ScanCameraChoice => {
   if (choice.ids.length < 2) return choice;

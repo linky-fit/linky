@@ -1,7 +1,9 @@
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { LocalizedError } from "@linky-fit/linky-core/utils/localizedError";
 import { Button, CameraPreview, Dialog, MediaFrame, Row } from "@linky-fit/ui";
 import React from "react";
 import { AVATAR_SIZE_PX } from "../platform/avatarCrop";
+import { cameraFailureKey } from "../platform/cameraFailure.web";
 
 const stopStream = (stream: MediaStream) => {
   stream.getTracks().forEach((track) => track.stop());
@@ -30,15 +32,19 @@ export function SelfieCapture({
     const start = async () => {
       const media = navigator.mediaDevices;
       if (!media?.getUserMedia) {
-        onError(new Error(t("scanCameraError")));
+        onError(new LocalizedError("scanCameraError"));
         onCancel();
         return;
       }
       try {
-        const stream = await media.getUserMedia({
-          audio: false,
-          video: { facingMode: { ideal: "user" } },
-        });
+        const stream = await media
+          .getUserMedia({
+            audio: false,
+            video: { facingMode: { ideal: "user" } },
+          })
+          .catch((error: unknown) => {
+            throw new LocalizedError(cameraFailureKey(error), error);
+          });
         if (cancelled) {
           stopStream(stream);
           return;
@@ -47,7 +53,9 @@ export function SelfieCapture({
         const video = videoRef.current;
         if (video) {
           video.srcObject = stream;
-          await video.play();
+          await video.play().catch((error: unknown) => {
+            throw new LocalizedError("scanCameraError", error);
+          });
         }
         setIsReady(true);
       } catch (error) {
@@ -64,7 +72,7 @@ export function SelfieCapture({
       if (streamRef.current) stopStream(streamRef.current);
       streamRef.current = null;
     };
-  }, [onCancel, onError, t]);
+  }, [onCancel, onError]);
 
   const capture = () => {
     const video = videoRef.current;

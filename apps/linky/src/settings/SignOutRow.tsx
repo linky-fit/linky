@@ -14,7 +14,7 @@ import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { usePushToast } from "@linky-fit/linky-core/react/shell";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
+import { localizedErrorKey } from "@linky-fit/linky-core/utils/localizedError";
 import { Button, Dialog, ListRow, Spinner } from "@linky-fit/ui";
 import { useContext, useState } from "react";
 import { signOut } from "../signOut";
@@ -89,9 +89,7 @@ export function SignOutRow({
                 setSigningOut(true);
                 signOut(registry).catch((cause: unknown) => {
                   setSigningOut(false);
-                  pushToast(
-                    `${t("errorPrefix")}: ${getUnknownErrorMessage(cause, "unknown")}`,
-                  );
+                  pushToast(t(localizedErrorKey(cause, "logoutNotStarted")));
                 });
               }}
             >

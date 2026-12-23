@@ -1,4 +1,5 @@
 import type { Lang } from "../utils/lang";
+import { normalizeSearchText } from "../utils/searchText";
 import { REACTION_EMOJIS } from "./reactionEmojis";
 
 /** Emoji → its `|`-joined name, shortcodes and keywords. */
@@ -24,9 +25,6 @@ export interface EmojiSearchEntry {
 /** The searchable emojis in catalog order. */
 export type EmojiSearchIndex = readonly EmojiSearchEntry[];
 
-const normalizeEmojiSearchText = (value: string): string =>
-  value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase().trim();
-
 export const buildEmojiSearchIndex = (
   keywordSets: readonly EmojiKeywords[],
 ): EmojiSearchIndex =>
@@ -35,7 +33,7 @@ export const buildEmojiSearchIndex = (
     terms: [
       ...new Set(
         keywordSets.flatMap((keywords) =>
-          (keywords[emoji] ?? "").split("|").map(normalizeEmojiSearchText),
+          (keywords[emoji] ?? "").split("|").map(normalizeSearchText),
         ),
       ),
     ].filter(Boolean),
@@ -74,7 +72,7 @@ export const searchEmojis = (
   query: string,
   limit = Number.POSITIVE_INFINITY,
 ): string[] => {
-  const normalizedQuery = normalizeEmojiSearchText(query);
+  const normalizedQuery = normalizeSearchText(query);
   if (!normalizedQuery) return [];
   return index
     .map((entry, order) => ({

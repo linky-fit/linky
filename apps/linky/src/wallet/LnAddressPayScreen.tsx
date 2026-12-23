@@ -57,6 +57,7 @@ function AddressAmount({ lnAddress }: { readonly lnAddress: string }) {
     fixedAmountSat,
     loading: previewLoading,
     preview,
+    retry: retryPreview,
   } = useLnurlPayPreview(lnAddress, config.lnurlProxyOrigin);
 
   useEffect(() => {
@@ -138,6 +139,7 @@ function AddressAmount({ lnAddress }: { readonly lnAddress: string }) {
         <LnurlPayPreviewNotices
           error={previewError}
           loading={previewLoading}
+          onRetry={retryPreview}
           preview={preview}
         />
       }

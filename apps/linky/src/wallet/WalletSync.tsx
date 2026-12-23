@@ -556,12 +556,16 @@ export function WalletSync() {
   const notBuilt = async () => setStatus(t("screenNotBuilt"));
   // The scanner hands its text to the handler, which closes the scanner.
   const scannedTextRef = useRef<
-    (text: string, entryPoint?: ScanEntryPoint) => Promise<void>
+    (
+      text: string,
+      entryPoint?: ScanEntryPoint,
+      isClosed?: () => boolean,
+    ) => Promise<void>
   >(async () => {});
   const scanner = useScanner({
     handleScannedText: useCallback(
-      (text: string, entryPoint?: ScanEntryPoint) =>
-        scannedTextRef.current(text, entryPoint),
+      (text: string, entryPoint?: ScanEntryPoint, isClosed?: () => boolean) =>
+        scannedTextRef.current(text, entryPoint, isClosed),
       [],
     ),
     pushToast,

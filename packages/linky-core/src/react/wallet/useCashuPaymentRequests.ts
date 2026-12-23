@@ -274,9 +274,6 @@ export const useCashuPaymentRequests = ({
         case "Failed":
           setStatus(`${t("payFailed")}: ${outcome.detail}`);
           return;
-        case "NetworkError":
-          setStatus(t("payNetworkError"));
-          return;
       }
     },
     [reportShortfall, setStatus, t],
@@ -564,11 +561,9 @@ export const useCashuPaymentRequests = ({
     if (pending) await runForRequest(pending.request, confirmPending);
   }, [confirmPending, pending, runForRequest]);
   const enterCashuPaymentRequestAmount = React.useCallback(
-    async (amountSat: number, sourceMint?: MintUrl) => {
+    async (amountSat: number) => {
       if (pending)
-        await runForRequest(pending.request, () =>
-          enterAmount(amountSat, sourceMint),
-        );
+        await runForRequest(pending.request, () => enterAmount(amountSat));
     },
     [enterAmount, pending, runForRequest],
   );

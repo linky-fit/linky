@@ -455,6 +455,40 @@ describe("payLightningAddress", () => {
     successAction: null,
   });
 
+  it.each([
+    { min: 1, max: 1_000, invoiced: "1010n", melts: 0 },
+    { min: 1, max: 1_000, invoiced: "995n", melts: 0 },
+    { min: 1, max: 1_000, invoiced: "1u", melts: 1 },
+    { min: 100, max: 100, invoiced: "1010n", melts: 1 },
+  ])(
+    "melts $melts times for an invoice over $invoiced after 100 sat were confirmed of $min to $max",
+    async ({ min, max, invoiced, melts }) => {
+      fetchLnurlInvoiceForTarget.mockResolvedValue({
+        ...invoiceFor(100),
+        pr: makeLightningInvoice(invoiced),
+      });
+      const { commands, linkshu } = setup();
+      await commands.payLightningAddress({
+        lnAddress: "alice@example.com",
+        amountSat: 100,
+        contact: null,
+        preview: {
+          callback: "https://example.com/callback",
+          commentAllowed: 0,
+          description: null,
+          lightningAddress: null,
+          maxSendableMsat: max * 1000,
+          maxSendableSat: max,
+          metadataRaw: null,
+          minSendableMsat: min * 1000,
+          minSendableSat: min,
+          target: "alice@example.com",
+        },
+      });
+      expect(linkshu.meltCashuInvoice).toHaveBeenCalledTimes(melts);
+    },
+  );
+
   it("stops the amount ladder on an unsettled melt and records it pending", async () => {
     fetchLnurlInvoiceForTarget.mockImplementation(async (_target, amount) =>
       invoiceFor(amount),
@@ -823,9 +857,52 @@ describe("payment requests", () => {
       expect(
         linkshu.estimateAutoswapCashu.mock.calls.map(([move]) => move),
       ).toEqual([
-        { sourceMint: FOREIGN, targetMint: TARGET, amountSat: 604 },
-        { sourceMint: MINT_URL, targetMint: TARGET, amountSat: 604 },
+        {
+          sourceMint: FOREIGN,
+          targetMint: TARGET,
+          amountSat: 604,
+          exact: true,
+        },
+        {
+          sourceMint: MINT_URL,
+          targetMint: TARGET,
+          amountSat: 604,
+          exact: true,
+        },
       ]);
+    });
+
+    it("prices a locked request at the next mint when the first lacks NUT-11", async () => {
+      const locking = new Set<string>([FOREIGN]);
+      const { commands, linkshu } = setup({
+        balances: { [MINT_URL]: 1_000, [FOREIGN]: 1_000 },
+        fetchMintInfo: async (mint) =>
+          Result.succeed(mintInfo({ supportsP2pk: locking.has(mint) })),
+      });
+      const quoteFor = (lockTo: string | null) =>
+        commands.quotePaymentRequest(
+          request({
+            mintUrls: [MINT_URL, FOREIGN],
+            lockTo: lockTo === null ? null : parseP2pkPubkey(lockTo),
+          }),
+          600,
+        );
+
+      const first = await quoteFor(null);
+      assert(first._tag === "Direct");
+      expect(linkshu.fetchMintInfo).not.toHaveBeenCalled();
+
+      locking.clear();
+      locking.add(first.mint === FOREIGN ? MINT_URL : FOREIGN);
+      expect(await quoteFor(contactNpub)).toMatchObject({
+        _tag: "Direct",
+        mint: [...locking][0],
+      });
+
+      locking.clear();
+      expect(await quoteFor(contactNpub)).toEqual({
+        _tag: "LockingUnsupported",
+      });
     });
 
     it("refuses a locked request when the Lightning target lacks NUT-11", async () => {
@@ -964,7 +1041,7 @@ describe("payment requests", () => {
       const { commands, logPaymentEvent } = setup({
         autoswapCashu: async (move) => {
           operations.push(
-            `move:${move.sourceMint}>${move.targetMint}:${move.amountSat}`,
+            `move:${move.sourceMint}>${move.targetMint}:${move.amountSat}, at most ${move.maxFromSourceSat}`,
           );
           return Result.succeed(autoswapReceipt(move));
         },
@@ -982,7 +1059,7 @@ describe("payment requests", () => {
         }),
       ).toMatchObject({ _tag: "Paid" });
       expect(operations).toEqual([
-        `move:${FOREIGN}>${TARGET}:602`,
+        `move:${FOREIGN}>${TARGET}:602, at most 610`,
         `send:${TARGET}:600`,
       ]);
       expect(logPaymentEvent).toHaveBeenCalledWith(
