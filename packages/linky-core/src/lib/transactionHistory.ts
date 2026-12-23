@@ -8,6 +8,7 @@ import {
   type TransactionId,
   type TransactionCategory,
   type TransactionDirection,
+  type TransactionInsert,
   type TransactionRecord,
   type TransactionStatus,
 } from "@linky-fit/linksync";
@@ -44,6 +45,8 @@ export interface TransactionItem {
   isReturned: boolean;
   /** The user's private label. */
   label: string | null;
+  /** The row to store once the user labels a payment that has none. */
+  missingRow?: TransactionInsert;
   method: string | null;
   mint: string | null;
   note: string | null;
@@ -168,8 +171,11 @@ const receivedTokenTitleKey = ({
   if (asNonEmptyString(record?.unknownContactId))
     return "transactionReceivedFromUnknown";
   // A claim from the user's Lightning address is the one receive stored
-  // without the token it gained.
-  return record?.gainedTokenIds || record?.gainedToken || record?.acceptedToken
+  // without the token it gained; one made up from its operation can't tell.
+  return record?.fromOperation ||
+    record?.gainedTokenIds ||
+    record?.gainedToken ||
+    record?.acceptedToken
     ? "transactionCashuReceived"
     : "transactionCashuInserted";
 };
@@ -228,12 +234,13 @@ const settledQuoteStatus = (
   return null;
 };
 
-/** Finds the operation a row records: by its id, or for rows written before ids were derived, by quote, token or invoice. */
+/** Finds the operation a row records: by its id, or for rows written before ids were derived, by quote, token or invoice; a Fazole row may name it by id. */
 const makeOperationLookup = (operations: readonly StoredOperation[]) => {
   const byTransactionId = new Map<string, StoredOperation>();
   const byLegacyKey = new Map<string, StoredOperation>();
   for (const operation of operations) {
     byTransactionId.set(transactionIdForOperation(operation.id), operation);
+    byLegacyKey.set(`operation:${operation.id}`, operation);
     if (operation.kind === "melt" && operation.quoteId !== null)
       byLegacyKey.set(
         `quote:${operation.mint}|${operation.quoteId}`,
@@ -251,9 +258,7 @@ const makeOperationLookup = (operations: readonly StoredOperation[]) => {
   }
 
   return (
-    id: string,
-    direction: TransactionDirection,
-    mint: string | null,
+    { direction, id, method, mint }: HistoryRecord,
     details: JsonValue | null,
   ) => {
     const direct = byTransactionId.get(id);
@@ -264,8 +269,20 @@ const makeOperationLookup = (operations: readonly StoredOperation[]) => {
       readIssuedTokenReferenceId(details),
       ...readTokenReferenceIds(details, "usedTokenIds", "usedInputTokens"),
     ];
-    const invoice = asNonEmptyString(record?.lightningInvoice);
+    const cashuReceive = readJsonRecord(record?.cashuReceive ?? null);
+    const operationId = asNonEmptyString(
+      record?.operationId ?? cashuReceive?.operationId,
+    );
+    // A Fazole payment settled another way keeps its unpaid Lightning invoice.
+    const settledInvoice =
+      method === "lightning"
+        ? readJsonRecord(record?.bitcoin ?? null)?.invoice
+        : undefined;
+    const invoice = asNonEmptyString(
+      record?.lightningInvoice ?? record?.invoice ?? settledInvoice,
+    );
     const keys = [
+      operationId ? `operation:${operationId}` : null,
       meltQuoteId && mint ? `quote:${mint}|${meltQuoteId}` : null,
       ...tokenIds.map((tokenId) => (tokenId ? `token:${tokenId}` : null)),
       invoice ? `invoice:${direction}:${invoice}` : null,
@@ -318,8 +335,15 @@ export const receiptSwapFee = (
   return melt ? paidMeltFee(melt) : null;
 };
 
+/** A stored row, or one made up for a payment that has none, which then names what to store. */
+export type HistoryRecord = Omit<
+  TransactionRecord,
+  "createdAt" | "iconKind" | "ownerId" | "updatedAt"
+> &
+  Pick<TransactionItem, "missingRow">;
+
 const toTransactionItem = (
-  record: TransactionRecord,
+  record: HistoryRecord,
   operation: StoredOperation | null,
   details: JsonValue | null,
 ): TransactionItem => ({
@@ -337,6 +361,7 @@ const toTransactionItem = (
   id: record.id,
   isReturned: operation?.kind === "send" && operation.status === "returned",
   label: record.label,
+  ...(record.missingRow ? { missingRow: record.missingRow } : {}),
   method: asNonEmptyString(record.method),
   mint: asNonEmptyString(record.mint),
   note:
@@ -480,7 +505,7 @@ const eventKeyOf = (
  * record is in it; one that another stands for has a `hiddenReason`.
  */
 export const buildTransactionHistory = (
-  records: readonly TransactionRecord[],
+  records: readonly HistoryRecord[],
   operations: readonly StoredOperation[],
 ): {
   transactions: TransactionItem[];
@@ -489,12 +514,7 @@ export const buildTransactionHistory = (
   const eventKeyById = new Map<string, string>();
   const items = records.map((record) => {
     const details = parseJsonValue(record.detailsJson);
-    const operation = operationFor(
-      record.id,
-      record.direction,
-      record.mint,
-      details,
-    );
+    const operation = operationFor(record, details);
     const item = toTransactionItem(record, operation, details);
     const eventKey = eventKeyOf(item, operation);
     if (eventKey !== undefined) eventKeyById.set(item.id, eventKey);

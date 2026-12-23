@@ -43,7 +43,6 @@ import {
   historyContactsByIdAtom,
   receivedSatByRequestIdAtom,
   tokenByReferenceIdAtom,
-  transactionsByIdAtom,
   walletOperationsAtom,
 } from "../../state/wallet/history";
 import { useNostrPictureByNpub } from "../contacts/useProfileCache";
@@ -110,8 +109,6 @@ export const readLnurlSuccessMessage = (
 export interface TransactionHistory {
   /** The history as listed, newest first, hidden transactions included only when shown. */
   readonly entries: readonly HistoryEntry[];
-  /** Every transaction by id, the hidden ones too, so a detail page finds its own. */
-  readonly transactionsById: ReadonlyMap<string, TransactionItem>;
   readonly contactsById: ReadonlyMap<string, ContactSummary>;
   readonly nostrPictureByNpub: Readonly<Record<string, string | null>>;
   /** Interval label of each live recurring payment, e.g. "monthly"; a deleted one has none. */
@@ -154,7 +151,6 @@ export const useTransactionHistory = (): TransactionHistory => {
   const allTransactions = useAtomValue(allTransactionsAtom);
   const operations = useAtomValue(walletOperationsAtom);
   const receivedByRequestId = useAtomValue(receivedSatByRequestIdAtom);
-  const transactionsById = useAtomValue(transactionsByIdAtom);
   const onchainTransfers = useOnchainTransfers();
   const entries = React.useMemo(
     () => withOnchainTransfers(allTransactions, onchainTransfers),
@@ -315,7 +311,10 @@ export const useTransactionHistory = (): TransactionHistory => {
               ]
             : []),
           ...text("transactionDetailPaidTo", host),
-          ...(item.category === "lightning" && item.direction === "in"
+          // An operation does not tell an invoice from the Lightning address.
+          ...(item.category === "lightning" &&
+          item.direction === "in" &&
+          !details?.fromOperation
             ? text(
                 "transactionDetailReceivedVia",
                 t(
@@ -407,7 +406,6 @@ export const useTransactionHistory = (): TransactionHistory => {
 
   return {
     entries,
-    transactionsById,
     contactsById,
     nostrPictureByNpub,
     recurringIntervalById,

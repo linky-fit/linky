@@ -4,7 +4,7 @@ import { boundedMemo } from "../utils/boundedMemo";
 
 const tokenIdMemo = boundedMemo(
   (trimmed: string): CashuTokenId => createIdFromString<"CashuToken">(trimmed),
-  5_000,
+  20_000,
 );
 
 /** The id a token text maps to; transaction details reference tokens by it. */
