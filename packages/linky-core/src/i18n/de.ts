@@ -1641,7 +1641,7 @@ export const de = {
   nearbyYou: "Du",
   beacon: "Beacon",
   beaconNotStopped:
-    "Der Beacon konnte nicht ausgeschaltet werden, daher wurde nichts geändert. Versuche es erneut.",
+    "Der Beacon konnte nicht ausgeschaltet werden. Versuche es erneut.",
   beaconStatusOff: "Aus",
   beaconStatusBroadcastingOne: "Sendet an 1 Kontakt",
   beaconStatusBroadcastingOther: "Sendet an {count} Kontakte",

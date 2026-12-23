@@ -1626,8 +1626,7 @@ export const cs = {
   nearbySells: "V okolí · Má bitcoin navíc",
   nearbyYou: "Vy",
   beacon: "Maják",
-  beaconNotStopped:
-    "Maják se nepodařilo vypnout, takže se nic nezměnilo. Zkuste to znovu.",
+  beaconNotStopped: "Maják se nepodařilo vypnout. Zkuste to znovu.",
   beaconStatusOff: "Vypnuto",
   beaconStatusBroadcastingOne: "Vysílá 1 kontaktu",
   beaconStatusBroadcastingOther: "Vysílá kontaktům: {count}",

@@ -1611,8 +1611,7 @@ export const en = {
   nearbySells: "Nearby · Has bitcoin to spare",
   nearbyYou: "You",
   beacon: "Beacon",
-  beaconNotStopped:
-    "The beacon could not be turned off, so nothing changed. Try again.",
+  beaconNotStopped: "The beacon could not be turned off. Try again.",
   beaconStatusOff: "Off",
   beaconStatusBroadcastingOne: "Broadcasting to 1 contact",
   beaconStatusBroadcastingOther: "Broadcasting to {count} contacts",

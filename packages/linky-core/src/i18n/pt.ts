@@ -1642,8 +1642,7 @@ export const pt = {
   nearbySells: "Por perto · Tem bitcoin de sobra",
   nearbyYou: "Você",
   beacon: "Beacon",
-  beaconNotStopped:
-    "Não foi possível desligar o beacon, então nada mudou. Tente de novo.",
+  beaconNotStopped: "Não foi possível desligar o beacon. Tente de novo.",
   beaconStatusOff: "Desligado",
   beaconStatusBroadcastingOne: "Transmitindo para 1 contato",
   beaconStatusBroadcastingOther: "Transmitindo para {count} contatos",
