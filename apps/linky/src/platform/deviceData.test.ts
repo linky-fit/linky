@@ -140,7 +140,7 @@ describe("a sign-out the browser's storage does not keep", () => {
         wipeDeviceData(
           makeTestAppRegistry({ session: signedInSession({ nsec: NSEC }) }),
         ),
-      ).rejects.toThrow("The browser's storage refused the logout.");
+      ).rejects.toMatchObject({ key: "logoutStorageRefused" });
     } finally {
       refuseMarker.mockRestore();
     }
