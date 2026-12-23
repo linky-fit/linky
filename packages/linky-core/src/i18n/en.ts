@@ -1121,7 +1121,7 @@ export const en = {
   topupInvoiceTitle: "Top-up invoice",
   topupFetchingInvoice: "Fetching invoice…",
   topupInvoiceFailed:
-    "The mint didn't provide an invoice. Try again or choose another mint.",
+    "Linky couldn't get an invoice for this top-up. Try again or choose another mint.",
   topupQrModeCashu: "Cashu",
   topupQrModeUniversal: "Universal",
   topupQrModeLightning: "Lightning",
@@ -1583,11 +1583,15 @@ export const en = {
   payPricingFailed:
     "Nothing was paid because Linky couldn't work out the cost. Try again in a moment.",
   payRecipientNoInvoice:
-    "Nothing was sent because the recipient's service didn't provide an invoice for this amount. Try again later or ask them for an invoice.",
+    "Nothing was sent because Linky couldn't get a usable invoice from the recipient for this amount. Try again later or ask them for an invoice.",
   payNotDelivered:
     "Linky couldn't confirm that the payment was delivered. Check your history before you pay again.",
   mintMoveStillPending:
     "The move between your mints is still waiting for confirmation. Linky will finish it in the background, so don't start it again.",
+  npubCashReceiveFailed:
+    "A payment to your Lightning address couldn't be received. Check your tokens in the wallet to see if you can try it again.",
+  mintMoveNotAllowed:
+    "The money wasn't moved because this payment or your mint settings changed. Check them and try again.",
   cashuEmitFailed:
     "Linky couldn't create the token. Check your balance and try again.",
   cashuTokenUnreadable:

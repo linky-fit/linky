@@ -351,9 +351,7 @@ export const useWalletTokens = (navigation: WalletTokensNavigation) => {
           setStatus(t("payInsufficient"));
           return;
         case "Failed":
-          setStatus(
-            t(outcome.insufficient ? "payInsufficient" : outcome.error.key),
-          );
+          setStatus(t(outcome.error.key));
           return;
         case "Busy":
           return;

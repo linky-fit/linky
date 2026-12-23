@@ -2,7 +2,10 @@ import { Predicate } from "effect";
 import type { I18nKey } from "../i18n/index";
 import { reportAppLog } from "../inspector/appLog";
 import { LocalizedError } from "../utils/localizedError";
-import { parseTaggedErrorJson } from "./cashuStoredError";
+import {
+  isTransientCashuErrorTag,
+  parseTaggedErrorJson,
+} from "./cashuStoredError";
 
 /**
  * Linkshu failures whose tag alone says what happened. `MintRejected` is not
@@ -44,8 +47,9 @@ const copyOf = (error: unknown, fallback: I18nKey): I18nKey => {
 
 /**
  * A wallet failure as the user reads it; `fallback` says what did not happen
- * when the failure itself does not explain why. A thrown error goes to the
- * log, as linkshu's own rows hold only the tagged ones.
+ * when the failure itself does not explain why. A thrown error is logged, as
+ * linkshu's own rows hold only the tagged ones; by name alone, since its
+ * message can repeat a payment service's answer with a note or a callback key.
  */
 export const walletError = (
   error: unknown,
@@ -56,10 +60,19 @@ export const walletError = (
     reportAppLog({
       tag: "wallet.operationFailed",
       summary: "A wallet operation failed outside the mint protocol",
-      payload: { error: localized.message, shown: localized.key },
+      payload: {
+        error: error instanceof Error ? error.name : typeof error,
+        shown: localized.key,
+      },
     });
   return localized;
 };
+
+/** A failed move between mints. The mint can stop answering after the source paid, so that is no reason to just try again. */
+export const mintMoveError = (error: unknown): LocalizedError =>
+  Predicate.hasProperty(error, "_tag") && isTransientCashuErrorTag(error._tag)
+    ? new LocalizedError("mintMoveFailed", error)
+    : walletError(error, "mintMoveFailed");
 
 /** The copy for a stored `cashuToken.error`; null while the row has none. */
 export const storedWalletErrorKey = (

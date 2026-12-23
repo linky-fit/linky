@@ -1094,7 +1094,6 @@ describe("payment requests", () => {
       ).toEqual({
         _tag: "Failed",
         error: expect.objectContaining({ key: "mintBalanceTooLow" }),
-        insufficient: true,
         movedTo: TARGET,
       });
       expect(linkstr.enqueueOutbox).not.toHaveBeenCalled();
@@ -1150,7 +1149,6 @@ describe("payment requests", () => {
       ).toEqual({
         _tag: "Failed",
         error: expect.objectContaining({ key: "payNotDelivered" }),
-        insufficient: false,
         movedTo: null,
       });
       expect(
@@ -1592,7 +1590,6 @@ describe("a mint that covers the amount but not its fee", () => {
     const short = chargingFees({ [DEFAULT]: 600, [OTHER]: 600 });
     expect(await short.commands.payContact(alicePayment())).toMatchObject({
       _tag: "Failed",
-      insufficient: true,
     });
     expect(short.linkstr.enqueueOutbox).not.toHaveBeenCalled();
   });

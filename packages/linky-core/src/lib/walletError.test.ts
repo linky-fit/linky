@@ -10,7 +10,15 @@ import {
   TokenParseFailed,
 } from "@linky-fit/linkshu";
 import { describe, expect, it } from "vitest";
-import { storedWalletErrorKey, walletError } from "./walletError";
+import {
+  installInspectorSink,
+  type InspectorRow,
+} from "../inspector/inspector";
+import {
+  mintMoveError,
+  storedWalletErrorKey,
+  walletError,
+} from "./walletError";
 
 const mint = MintUrl.make("https://mint.example");
 const rejected = (code: number | null) =>
@@ -54,6 +62,29 @@ describe("walletError", () => {
       "Insufficient funds (need 103, have 100)",
     );
   });
+});
+
+it("logs a thrown error without its message, which can repeat a service's answer", () => {
+  const rows: InspectorRow[] = [];
+  installInspectorSink({
+    enabled: () => true,
+    report: (reported) => void rows.push(...reported),
+  });
+
+  walletError(new TypeError("refused k1=sentinel"), "payNotCompleted");
+
+  expect(rows).toHaveLength(1);
+  expect(rows[0]?.payload).toEqual({
+    error: "TypeError",
+    shown: "payNotCompleted",
+  });
+  expect(JSON.stringify(rows)).not.toContain("sentinel");
+});
+
+it("sends the user to their balances when a mint goes silent during a move", () => {
+  expect(mintMoveError(new MintUnreachable({ mint, detail: null })).key).toBe(
+    "mintMoveFailed",
+  );
 });
 
 describe("storedWalletErrorKey", () => {

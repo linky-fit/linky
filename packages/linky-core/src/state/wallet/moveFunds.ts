@@ -12,7 +12,7 @@ import { Option, Result } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { normalizeMintUrl, toMintUrl } from "../../utils/mint";
 import type { LocalizedError } from "../../utils/localizedError";
-import { walletError } from "../../lib/walletError";
+import { mintMoveError, walletError } from "../../lib/walletError";
 import { visibleWalletBalances } from "../../lib/testMintGate";
 import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";
 import { allowTestMintsAtom } from "../session/settings";
@@ -237,11 +237,11 @@ export const makeMoveFundsCommands = ({
       )
         return {
           _tag: "Insufficient",
-          error: walletError(error, "mintMoveFailed"),
+          error: mintMoveError(error),
         };
-      return { _tag: "Failed", error: walletError(error, "mintMoveFailed") };
+      return { _tag: "Failed", error: mintMoveError(error) };
     } catch (error) {
-      return { _tag: "Failed", error: walletError(error, "mintMoveFailed") };
+      return { _tag: "Failed", error: mintMoveError(error) };
     }
   };
 
@@ -329,7 +329,7 @@ export const makeMoveFundsCommands = ({
           } catch (error) {
             return {
               _tag: "Failed",
-              error: walletError(error, "mintMoveFailed"),
+              error: mintMoveError(error),
             };
           }
           const outcome = await claimAttempt({
@@ -368,7 +368,7 @@ export const makeMoveFundsCommands = ({
           } catch (error) {
             return {
               _tag: "Failed",
-              error: walletError(error, "mintMoveFailed"),
+              error: mintMoveError(error),
             };
           }
           const outcome = await claim({ sourceMint, targetMint });

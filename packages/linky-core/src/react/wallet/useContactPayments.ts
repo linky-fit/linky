@@ -170,9 +170,7 @@ export const useContactPayments = ({
           setStatus(t("payNetworkError"));
           return null;
         case "Failed":
-          setStatus(
-            t(outcome.insufficient ? "payInsufficient" : outcome.error.key),
-          );
+          setStatus(t(outcome.error.key));
           return null;
         case "Busy":
           setStatus(t("walletBusy"));

@@ -55,7 +55,7 @@ import type { ReplyContext } from "../messages/chat";
 import { hasPendingPaymentFor } from "../../lib/paymentRequestStatus";
 import { publishCashuMessagePayment } from "../../lib/publishCashuMessagePayment";
 import { reportCashuSendForgotten } from "../../lib/cashuSendInspector";
-import { walletError } from "../../lib/walletError";
+import { mintMoveError, walletError } from "../../lib/walletError";
 import { isSpellingOf } from "../../lib/mintSpelling";
 import {
   reportPaymentRequestDelivery,
@@ -197,7 +197,6 @@ export type PayContactOutcome =
   | {
       readonly _tag: "Failed";
       readonly error: LocalizedError;
-      readonly insufficient: boolean;
     }
   | NetworkFailure
   | Busy;
@@ -262,7 +261,6 @@ export type PayPaymentRequestOutcome =
   | {
       readonly _tag: "Failed";
       readonly error: LocalizedError;
-      readonly insufficient: boolean;
       /** The Lightning move already put the sats at this mint, where they stay. */
       readonly movedTo: string | null;
     }
@@ -968,7 +966,6 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       return {
         _tag: "Failed",
         error: walletError(sent.failure, "payNotCompleted"),
-        insufficient: Predicate.isTagged(sent.failure, "InsufficientFunds"),
       };
     }
     const receipt = sent.success;
@@ -1010,7 +1007,6 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       return {
         _tag: "Failed",
         error: walletError(error, "payNotDelivered"),
-        insufficient: false,
       };
     }
 
@@ -1323,7 +1319,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         maxFromSourceSat: quote.amount + quote.fee,
       });
       if (Result.isFailure(moved)) {
-        const error = walletError(moved.failure, "mintMoveFailed");
+        const error = mintMoveError(moved.failure);
         report("failed", null, error.message);
         return Result.fail({
           error,
@@ -1333,7 +1329,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       report("moved", moved.success, null);
       return Result.succeed(moved.success);
     } catch (cause) {
-      const error = walletError(cause, "mintMoveFailed");
+      const error = mintMoveError(cause);
       report("failed", null, error.message);
       return Result.fail({ error, network: isNetworkFailure(cause) });
     }
@@ -1375,10 +1371,10 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         let movedTo: string | null = null;
         const failed = (
           error: LocalizedError,
-          { insufficient = false, network = false } = {},
+          { network = false } = {},
         ): PayPaymentRequestOutcome => {
           if (network && movedTo === null) return NETWORK_FAILURE;
-          return { _tag: "Failed", error, insufficient, movedTo };
+          return { _tag: "Failed", error, movedTo };
         };
 
         let mint: MintUrl;
@@ -1420,7 +1416,6 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
           )
             return { _tag: "LockingUnsupported" };
           return failed(walletError(sent.failure, "payNotCompleted"), {
-            insufficient: Predicate.isTagged(sent.failure, "InsufficientFunds"),
             network: isNetworkFailure(sent.failure),
           });
         }

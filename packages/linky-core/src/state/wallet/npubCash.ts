@@ -424,7 +424,7 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
             error._tag === "ReceiveDeferred"
           )
             return true;
-          events.onReceiveFailed(walletError(error, "cashuReceiveFailed"));
+          events.onReceiveFailed(walletError(error, "npubCashReceiveFailed"));
           return true;
         }
         const receipt = outcome.success;
@@ -454,7 +454,7 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
         events.onReceived(payment);
         return true;
       } catch (error) {
-        events.onReceiveFailed(walletError(error, "cashuReceiveFailed"));
+        events.onReceiveFailed(walletError(error, "npubCashReceiveFailed"));
         return false;
       }
     });

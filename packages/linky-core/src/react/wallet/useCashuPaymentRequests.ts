@@ -369,7 +369,7 @@ export const useCashuPaymentRequests = ({
                   ),
                   formatMintHost(outcome.movedTo),
                 )
-              : t(outcome.insufficient ? "payInsufficient" : outcome.error.key),
+              : t(outcome.error.key),
           );
           return;
         case "NetworkError":

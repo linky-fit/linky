@@ -174,7 +174,7 @@ export function useReceiptSwap() {
         case "Failed":
           return t("mintSwapFailed");
         default:
-          return t("walletNotReady");
+          return t("mintMoveNotAllowed");
       }
     },
     [proofs, registry, settings, setStatus, t],

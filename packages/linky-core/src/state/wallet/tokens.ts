@@ -65,11 +65,7 @@ interface Failed {
 export type IssueTokenOutcome =
   | { readonly _tag: "Issued"; readonly receipt: SendReceipt }
   | { readonly _tag: "Insufficient" }
-  | {
-      readonly _tag: "Failed";
-      readonly error: LocalizedError;
-      readonly insufficient: boolean;
-    }
+  | Failed
   | Busy;
 
 export type SendIssuedTokenOutcome =
@@ -307,7 +303,6 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
             return {
               _tag: "Failed",
               error: walletError(outcome.failure, "cashuEmitFailed"),
-              insufficient: outcome.failure._tag === "InsufficientFunds",
             };
           }
           const receipt = outcome.success;
@@ -331,7 +326,6 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
           return {
             _tag: "Failed",
             error: walletError(error, "cashuEmitFailed"),
-            insufficient: false,
           };
         }
       },

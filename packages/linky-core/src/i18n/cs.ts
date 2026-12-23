@@ -1136,7 +1136,7 @@ export const cs = {
   topupInvoiceTitle: "Faktura pro dobití",
   topupFetchingInvoice: "Načítám fakturu…",
   topupInvoiceFailed:
-    "Mint nevystavil fakturu. Zkuste to znovu nebo zvolte jiný mint.",
+    "Fakturu k dobití se nepodařilo získat. Zkuste to znovu nebo zvolte jiný mint.",
   topupQrModeCashu: "Cashu",
   topupQrModeUniversal: "Univerzální",
   topupQrModeLightning: "Lightning",
@@ -1597,11 +1597,15 @@ export const cs = {
   payPricingFailed:
     "Nic se nezaplatilo, protože se nepodařilo zjistit cenu. Zkuste to za chvíli znovu.",
   payRecipientNoInvoice:
-    "Nic se neodeslalo, protože služba příjemce nevystavila fakturu na tuto částku. Zkuste to později nebo příjemce o fakturu požádejte.",
+    "Nic se neodeslalo, protože se od příjemce nepodařilo získat použitelnou fakturu na tuto částku. Zkuste to později nebo příjemce o fakturu požádejte.",
   payNotDelivered:
     "Nepodařilo se ověřit, že platba dorazila. Než zaplatíte znovu, zkontrolujte historii.",
   mintMoveStillPending:
     "Přesun mezi vašimi minty ještě čeká na potvrzení. Linky ho dokončí na pozadí, nespouštějte ho znovu.",
+  npubCashReceiveFailed:
+    "Platbu na vaši Lightning adresu se nepodařilo přijmout. Podívejte se do tokenů v peněžence, jestli ji můžete zkusit přijmout znovu.",
+  mintMoveNotAllowed:
+    "Peníze se nepřesunuly, protože se změnila tato platba nebo nastavení mintů. Zkontrolujte je a zkuste to znovu.",
   cashuEmitFailed:
     "Token se nepodařilo vytvořit. Zkontrolujte zůstatek a zkuste to znovu.",
   cashuTokenUnreadable:

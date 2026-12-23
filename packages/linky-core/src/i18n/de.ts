@@ -1142,7 +1142,7 @@ export const de = {
   topupInvoiceTitle: "Aufladerechnung",
   topupFetchingInvoice: "Rechnung wird abgerufen…",
   topupInvoiceFailed:
-    "Die Mint hat keine Rechnung ausgestellt. Versuche es erneut oder wähle eine andere Mint.",
+    "Linky konnte keine Rechnung für diese Aufladung erhalten. Versuche es erneut oder wähle eine andere Mint.",
   topupQrModeCashu: "Cashu",
   topupQrModeUniversal: "Universell",
   topupQrModeLightning: "Lightning",
@@ -1613,11 +1613,15 @@ export const de = {
   payPricingFailed:
     "Es wurde nichts bezahlt, weil Linky die Kosten nicht ermitteln konnte. Versuche es gleich noch einmal.",
   payRecipientNoInvoice:
-    "Es wurde nichts gesendet, weil der Dienst des Empfängers keine Rechnung über diesen Betrag ausgestellt hat. Versuche es später erneut oder bitte um eine Rechnung.",
+    "Es wurde nichts gesendet, weil Linky vom Empfänger keine gültige Rechnung über diesen Betrag erhalten konnte. Versuche es später erneut oder bitte um eine Rechnung.",
   payNotDelivered:
     "Linky konnte nicht bestätigen, dass die Zahlung angekommen ist. Prüfe den Verlauf, bevor du erneut zahlst.",
   mintMoveStillPending:
     "Die Übertragung zwischen deinen Mints wartet noch auf Bestätigung. Linky schließt sie im Hintergrund ab, starte sie nicht erneut.",
+  npubCashReceiveFailed:
+    "Eine Zahlung an deine Lightning-Adresse konnte nicht empfangen werden. Sieh bei den Token in deiner Wallet nach, ob du es erneut versuchen kannst.",
+  mintMoveNotAllowed:
+    "Das Guthaben wurde nicht verschoben, weil sich diese Zahlung oder deine Mint-Einstellungen geändert haben. Prüfe sie und versuche es erneut.",
   cashuEmitFailed:
     "Der Token konnte nicht erstellt werden. Prüfe dein Guthaben und versuche es erneut.",
   cashuTokenUnreadable:

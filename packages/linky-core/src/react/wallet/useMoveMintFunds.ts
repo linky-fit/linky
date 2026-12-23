@@ -89,7 +89,7 @@ export const useMoveMintFunds = ({
           setStatus(t("mintMovePending"));
           return true;
         case "Unavailable":
-          setStatus(t("walletNotReady"));
+          setStatus(t("mintMoveNotAllowed"));
           return false;
         case "Busy":
           setStatus(t("walletBusy"));

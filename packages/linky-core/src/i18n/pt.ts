@@ -1145,7 +1145,7 @@ export const pt = {
   topupInvoiceTitle: "Fatura de recarga",
   topupFetchingInvoice: "Buscando fatura…",
   topupInvoiceFailed:
-    "O mint não forneceu uma fatura. Tente de novo ou escolha outro mint.",
+    "O Linky não conseguiu obter uma fatura para esta recarga. Tente de novo ou escolha outro mint.",
   topupQrModeCashu: "Cashu",
   topupQrModeUniversal: "Universal",
   topupQrModeLightning: "Lightning",
@@ -1611,11 +1611,15 @@ export const pt = {
   payPricingFailed:
     "Nada foi pago porque o Linky não conseguiu calcular o custo. Tente de novo em instantes.",
   payRecipientNoInvoice:
-    "Nada foi enviado porque o serviço do destinatário não forneceu uma fatura para este valor. Tente mais tarde ou peça uma fatura a ele.",
+    "Nada foi enviado porque o Linky não conseguiu obter do destinatário uma fatura válida para este valor. Tente mais tarde ou peça uma fatura a ele.",
   payNotDelivered:
     "O Linky não conseguiu confirmar que o pagamento foi entregue. Confira o histórico antes de pagar de novo.",
   mintMoveStillPending:
     "A transferência entre seus mints ainda aguarda confirmação. O Linky vai concluí-la em segundo plano, então não a inicie de novo.",
+  npubCashReceiveFailed:
+    "Não foi possível receber um pagamento para o seu endereço Lightning. Veja nos tokens da carteira se dá para tentar de novo.",
+  mintMoveNotAllowed:
+    "O dinheiro não foi movido porque este pagamento ou suas configurações de mint mudaram. Confira e tente de novo.",
   cashuEmitFailed:
     "O Linky não conseguiu criar o token. Confira seu saldo e tente de novo.",
   cashuTokenUnreadable:

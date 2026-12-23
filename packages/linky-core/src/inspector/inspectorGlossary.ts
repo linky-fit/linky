@@ -194,7 +194,7 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
   "cashu.sendForgetFailed":
     "A send whose token message went out could not be closed afterwards. It stays pending, where the transfer cleanup closes it once the message shows as sent, and return-to-wallet still works on it. The operation link names the send.",
   "wallet.operationFailed":
-    "A payment, receive, topup, move between mints or token update threw instead of answering with one of linkshu's own errors, for example because a recipient's Lightning address gave no invoice. The payload has the raw error and the key of the text the user saw. Failures linkshu names are in the cashu rows.",
+    "A payment, receive, topup, move between mints or token update threw instead of answering with one of linkshu's own errors, for example because a recipient's Lightning address gave no invoice. The payload has the error's name and the key of the text the user saw; its message is left out, as it can repeat a payment service's answer. Failures linkshu names are in the cashu rows.",
   "cashu.mintUnreachableSkipped":
     "A payment's mint did not answer, so it tried the next mint that covers the amount. Nothing moved at the skipped mint; payments try it last for five minutes or until it answers. The payload names both mints.",
   "cashu.mintShortSkipped":
