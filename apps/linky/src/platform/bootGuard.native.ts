@@ -48,3 +48,5 @@ export const holdWalletWorkForWipe = <T>(
 ): Promise<T> => wipe();
 
 export const reloadWhenAnotherTabWipes = (): void => {};
+
+export const withWalletPaused = <T>(task: () => Promise<T>) => task();

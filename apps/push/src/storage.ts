@@ -769,6 +769,26 @@ export class PushStorage {
     return { removedPubkeys, removedSubscription };
   }
 
+  forgetIdentity(pubkey: string, nonces: string[], nowMs: number): void {
+    this.db.transaction(() => {
+      this.consumeChallenges(nonces, nowMs);
+      for (const tables of [WEB_TABLES, NATIVE_TABLES]) {
+        const removed = this.db
+          .query<
+            { id: number },
+            [string]
+          >(`DELETE FROM ${tables.association} WHERE pubkey = ? RETURNING subscription_id AS id`)
+          .all(pubkey);
+        for (const { id } of removed)
+          this.removeSubscriptionIfOrphaned(tables, id);
+      }
+      this.db
+        .query("DELETE FROM recurring_reminders WHERE pubkey = ?")
+        .run(pubkey);
+      this.db.query("DELETE FROM challenges WHERE pubkey = ?").run(pubkey);
+    })();
+  }
+
   consumeChallenges(nonces: string[], nowMs: number): void {
     for (const nonce of nonces) {
       const result = this.db

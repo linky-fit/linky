@@ -301,6 +301,25 @@ export const de = {
   paymentsHistoryEmpty:
     "Hier erscheinen Zahlungen, die du sendest und empfängst.",
   paymentsHistoryFee: "Gebühr",
+  deleteAccount: "Konto löschen",
+  deleteConsequences:
+    "Kontakte, Nachrichten und Einstellungen werden endgültig gelöscht. Dieser Seed öffnet Linky nie wieder.\n\nSynchronisiere und schließe Linky auf anderen Geräten, schließe Zahlungen ab und leere alle Mints.",
+  deleteDetails: "Was bleibt",
+  deleteRetention:
+    "Bewahre den Seed für Fazole auf. Gemeinsame Wallet-Daten, Fazole-Supportchats, Lightning-Adressen und Zahlungsansprüche bleiben. Linky entfernt die Push-Registrierungen dieser Identität.\n\nRelays löschen den verschlüsselten Verlauf möglicherweise später, ohne garantierte Frist. Ältere Apps, Nostr-Relays, Mints und Empfänger können Kopien behalten.",
+  deleteType: "Zur Bestätigung DELETE eingeben",
+  deleteSync:
+    "Warte, bis alle Evolu-Relays synchronisiert sind. Aktiviere deaktivierte Relays und versuche es mit dauerhaftem Speicher erneut.",
+  deleteFunds:
+    "Prüfe alle Mints, offenen Zahlungen, Überweisungen, Daueraufträge und Adressanfragen. Es wurde kein Geld bewegt.",
+  deleteIdentity:
+    "Prüfe das Konto und sichere und entferne zuerst eigene Identitäten.",
+  deleteRetry:
+    "Löschung unvollständig. Lass Linky offen, stelle die Verbindung wieder her und versuche es erneut. Die Löschung kann bereits wirksam sein.",
+  deleteMarked: "Konto zur Löschung vorgemerkt",
+  deletePending:
+    "Schließe die Synchronisierung der Löschung und die Push-Abmeldung ab, um dieses Gerät zu leeren. Behalte deinen Seed.",
+  deleteFinish: "Löschung abschließen",
   logout: "Abmelden",
   logoutConfirmTitle: "Abmelden?",
   logoutConfirmBody:

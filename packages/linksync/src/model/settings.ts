@@ -11,6 +11,7 @@ const Flag = Schema.Literals(["1", "0"]).pipe(
 );
 
 const settingSchemas = {
+  linkyAccountDeleted: Schema.Literal("deleted"),
   voiceCalls: Schema.fromJsonString(
     Schema.Struct({
       enabled: Schema.Boolean,

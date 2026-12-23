@@ -269,6 +269,8 @@ export interface ShardStore<
   ) => Effect.Effect<RotationOutcome, ShardDbError | UnknownScope>;
   /** The app owner plus every visible shard of every scope. */
   readonly syncOwners: () => Effect.Effect<ReadonlyArray<Owner>>;
+  /** Refresh stored changes and immediately subscribe every visible owner for a full sync. */
+  readonly prepareFullSync: () => Effect.Effect<ReadonlyArray<Owner>>;
   /** The owners required to finish a sync round before `hydrated` turns true. */
   readonly hydrationOwners: () => Effect.Effect<ReadonlyArray<Owner>>;
   /** The owner ids currently subscribed for sync. */
@@ -1828,6 +1830,13 @@ export const createShardStore = <
     rotate,
     maybeRotate,
     syncOwners,
+    prepareFullSync: () =>
+      Effect.gen(function* () {
+        if (db.refresh) yield* db.refresh;
+        const owners = yield* syncOwners();
+        applyUsedOwners(owners, owners);
+        return owners;
+      }),
     hydrationOwners,
     subscribedOwners,
     reconcileSync,

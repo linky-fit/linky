@@ -1,8 +1,8 @@
 import { RegistryContext, useAtomValue } from "@linky-fit/linkstr-react";
-import { UIProvider, breakpoint, themes } from "@linky-fit/ui";
+import { Spinner, UIProvider, breakpoint, themes } from "@linky-fit/ui";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useLayoutEffect } from "react";
+import { Suspense, useLayoutEffect } from "react";
 import { Platform, useColorScheme } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AppErrorBoundary } from "../src/AppErrorBoundary";
@@ -14,6 +14,7 @@ import { useE2eRegistry } from "../src/e2e/hooks";
 import { colorModePreferenceAtom } from "../src/colorMode";
 import { AppLanguage } from "../src/settings/AppLanguage";
 import { useManrope } from "../src/fonts";
+import { AccountDeletionGate } from "../src/AccountDeletionGate";
 import { HydrationGate } from "../src/HydrationGate";
 import { diag } from "@linky-fit/linky-core/diagnostics/diagnosticsLog";
 import { failBootstrap, signalAppMounted } from "../src/platform/bootGuard";
@@ -109,29 +110,38 @@ function App({ booted }: { readonly booted: Booted }) {
         <SecretsUnavailableScreen />
       </UIProvider>
     );
+  const navigation = (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: themes[mode].background },
+        // iOS takes the status bar from the open screen and ignores StatusBar.
+        ...(Platform.OS === "ios" && {
+          statusBarStyle: mode === "dark" ? "light" : "dark",
+        }),
+      }}
+    >
+      <Stack.Protected guard={signedIn}>
+        <Stack.Screen name="(app)" />
+      </Stack.Protected>
+      <Stack.Protected guard={!signedIn}>
+        <Stack.Screen name="(onboarding)" />
+      </Stack.Protected>
+    </Stack>
+  );
   return (
     <UIProvider mode={mode}>
       <StatusBar style={mode === "dark" ? "light" : "dark"} />
       <TopEdgeColor color={themes[mode].background} />
       <AppLanguage />
       <HydrationGate active={booted.awaitingHydration}>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: themes[mode].background },
-            // iOS takes the status bar from the open screen and ignores StatusBar.
-            ...(Platform.OS === "ios" && {
-              statusBarStyle: mode === "dark" ? "light" : "dark",
-            }),
-          }}
-        >
-          <Stack.Protected guard={signedIn}>
-            <Stack.Screen name="(app)" />
-          </Stack.Protected>
-          <Stack.Protected guard={!signedIn}>
-            <Stack.Screen name="(onboarding)" />
-          </Stack.Protected>
-        </Stack>
+        {signedIn ? (
+          <Suspense fallback={<Spinner />}>
+            <AccountDeletionGate>{navigation}</AccountDeletionGate>
+          </Suspense>
+        ) : (
+          navigation
+        )}
       </HydrationGate>
     </UIProvider>
   );
