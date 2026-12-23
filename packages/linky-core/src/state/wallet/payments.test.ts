@@ -866,7 +866,7 @@ describe("payment requests", () => {
           126,
         );
 
-      const short = { [FOREIGN]: 129, [TARGET]: 300 };
+      const short = { [FOREIGN]: 129, [TARGET]: 128 };
       expect(await quoteAt({ ...short, [MINT_URL]: 500 })).toMatchObject({
         _tag: "Direct",
         mint: MINT_URL,
