@@ -1155,25 +1155,52 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       };
     };
 
+  /** False also while the mint does not say, which leaves the answer to the send. */
+  const lacksLocking = async (mint: MintUrl): Promise<boolean> => {
+    try {
+      const info = await linkshu.fetchMintInfo(mint);
+      return Result.isSuccess(info) && !info.success.supportsP2pk;
+    } catch {
+      return false;
+    }
+  };
+
   const quotePaymentRequest: PaymentsCommands["quotePaymentRequest"] = async (
     request,
     amountSat,
     sourceMint,
   ) => {
     if (!deps.isOnline()) return NETWORK_FAILURE;
-    const plan = planPaymentRequestMint({
-      amount: amountSat,
-      acceptedMints: request.mintUrls,
-      mintsAdvisory: request.mintsAdvisory,
-      outsideMintFee: request.outsideMintFee,
-      allowTestMints: deps.allowTestMints,
-      balances: await balances(sourceMint),
-      defaultMint: deps.defaultMint,
-      userMints: deps.userMints(),
-      sendFee: (mint, amount) =>
-        sendFeeAllowance(deps.mintFeePpk(mint), amount),
-      isUnreachable: deps.mintReachability.isUnreachable,
-    });
+    let payable = await balances(sourceMint);
+    const planMint = () =>
+      planPaymentRequestMint({
+        amount: amountSat,
+        acceptedMints: request.mintUrls,
+        mintsAdvisory: request.mintsAdvisory,
+        outsideMintFee: request.outsideMintFee,
+        allowTestMints: deps.allowTestMints,
+        balances: payable,
+        defaultMint: deps.defaultMint,
+        userMints: deps.userMints(),
+        sendFee: (mint, amount) =>
+          sendFeeAllowance(deps.mintFeePpk(mint), amount),
+        isUnreachable: deps.mintReachability.isUnreachable,
+      });
+    let plan: PaymentRequestMintPlan | { readonly _tag: "LockingUnsupported" } =
+      planMint();
+    while (
+      request.lockTo !== null &&
+      plan._tag === "Direct" &&
+      (await lacksLocking(plan.mint))
+    ) {
+      const { mint } = plan;
+      payable = {
+        ...payable,
+        perMint: payable.perMint.filter((entry) => entry.mint !== mint),
+      };
+      const next = planMint();
+      plan = next._tag === "Direct" ? next : { _tag: "LockingUnsupported" };
+    }
     const quote: QuotePaymentRequestOutcome =
       plan._tag === "Direct"
         ? {
