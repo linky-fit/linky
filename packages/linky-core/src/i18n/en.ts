@@ -1052,6 +1052,10 @@ export const en = {
   continue: "Continue",
   done: "Done",
 
+  screenLoadFailedTitle: "This screen didn't load",
+  screenLoadFailedBody: "Check your connection and try again.",
+  screenOutdatedBody:
+    "Linky was updated in the meantime. Reload the app to open this screen.",
   pageNotFoundTitle: "This page does not exist",
   pageNotFoundBody:
     "The link may be mistyped or come from an older version of Linky.",

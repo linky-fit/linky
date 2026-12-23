@@ -18,6 +18,7 @@ import { HydrationGate } from "../src/HydrationGate";
 import { diag } from "@linky-fit/linky-core/diagnostics/diagnosticsLog";
 import { failBootstrap, signalAppMounted } from "../src/platform/bootGuard";
 import { KeyboardRoot } from "../src/navigation/keyboard";
+import { ScreenRetryProvider } from "../src/navigation/ScreenRetryProvider";
 import { DesktopSafeArea } from "../src/platform/DesktopSafeArea";
 import { GestureRoot } from "../src/platform/GestureRoot";
 import { useSystemAppearance } from "../src/useSystemAppearance";
@@ -34,7 +35,9 @@ export default function RootLayout() {
     <GestureRoot>
       <KeyboardRoot>
         <DesktopSafeArea>
-          <Root />
+          <ScreenRetryProvider>
+            <Root />
+          </ScreenRetryProvider>
         </DesktopSafeArea>
       </KeyboardRoot>
     </GestureRoot>
