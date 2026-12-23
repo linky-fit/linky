@@ -21,6 +21,8 @@ const restoreFrom = (mints: ReadonlyArray<MintUrl>) =>
       report.restoredProofs,
       "proofs",
     );
+    for (const { mint, keysetId, detail } of report.skippedKeysets)
+      console.warn("not restored:", mint, keysetId, detail);
     return report.unavailableMints; // scan these again later
   });
 ```
@@ -33,10 +35,15 @@ Every candidate mint's wallet and keyset list is loaded first (failure → `unav
 
 1. The secrets of every stored proof (any state, `spent` included) are read, so nothing is imported twice.
 2. The positions just behind the counter are scanned first. If that finds nothing and the wallet has scanned this keyset before, the whole derivation tree is rescanned from zero.
-3. Only proofs that are not stored and that the mint explicitly reports `UNSPENT` are kept. A failed state check imports nothing.
+3. Only proofs that are not stored and that the mint explicitly reports `UNSPENT` are kept. A failed state check imports nothing and counts the mint as unavailable.
 4. The proofs are stored `available`, then the restore cursor and the deterministic counter advance past the last signature. A crash between the two costs a rescan, never the funds.
 
-A mint is either fully scanned (`scannedMints`) or reported as not scanned (`unavailableMints`); one unreachable keyset puts the mint in the second list even if other keysets restored proofs. A report can carry both `restoredProofs` and `unavailableMints`: the proofs are kept, scan the listed mints again later.
+Every mint lands in one of two lists, and the proofs its other keysets restored are kept either way:
+
+- `unavailableMints`: the mint's wallet did not load, a keyset's scan got no protocol answer (network failure, timeout, or an HTTP error without a NUT error code, such as 429), the states of the proofs it found could not be checked, or another context held the counter lock. Scan the mint again later.
+- `scannedMints`: every keyset was scanned or skipped.
+
+A keyset is skipped when the mint rejects its scan with a NUT error code, no longer serves its keys, serves keys that do not match its id, or answers with proofs that are malformed or name another keyset. Nothing from it is stored and its cursor stays put, so every later restore tries it again. `skippedKeysets` names it with its `mint`, `keysetId` and the reason in `detail`. It may still hold money, so do not tell the user that everything was restored while the list is not empty.
 
 Restore knows nothing about operations: proofs it finds land as balance with no `operationId`, even if a pending melt or send once held them. Run the resumers and `Validation.checkIssued` afterwards when that matters.
 
@@ -46,7 +53,7 @@ A seed-only recovery has no cursor, so it walks the full derivation tree of ever
 
 ### `restoreAndReclaim`
 
-`restoreAndReclaim(draft, onProgress?)` scans with the same rules, then swaps only the proofs that scan inserted through `Tokens.reclaim`, so older copies of them die at the mint. It returns `{ restore: RestoreReport, reclaim: ReclaimReport }`; `reclaim.reclaimedAmount` is the amount refreshed after fees, and `restore.unavailableMints` plus `reclaim.unresolvedProofs` show what is incomplete. If the swap fails after discovery, the discovered proofs stay stored and a later scan skips them as known; retry their swap with `Tokens.reclaim`.
+`restoreAndReclaim(draft, onProgress?)` scans with the same rules, then swaps only the proofs that scan inserted through `Tokens.reclaim`, so older copies of them die at the mint. It returns `{ restore: RestoreReport, reclaim: ReclaimReport }`; `reclaim.reclaimedAmount` is the amount refreshed after fees, and `restore.unavailableMints`, `restore.skippedKeysets` and `reclaim.unresolvedProofs` show what is incomplete. If the swap fails after discovery, the discovered proofs stay stored and a later scan skips them as known; retry their swap with `Tokens.reclaim`.
 
 ### Progress
 
@@ -72,7 +79,7 @@ The wipe removes the deterministic counters, their leases, the restore cursors, 
 
 ## Errors
 
-`restore`, `restoreAndReclaim`, and `wipeSeedBoundState` never fail. Unreachable mints, lock timeouts, and rejected scans land in `unavailableMints`; a failed reclaim swap in `unresolvedProofs`.
+`restore`, `restoreAndReclaim`, and `wipeSeedBoundState` never fail. Unreachable mints and lock timeouts land in `unavailableMints`; keysets that were rejected or failed verification in `skippedKeysets`; a failed reclaim swap in `unresolvedProofs`.
 
 ## Related
 

@@ -9,7 +9,7 @@ import type { KeysetScanInput, RestoreBatch } from "./scan";
 /**
  * Behavior pinned from the web app's
  * `hooks/cashu/cashuRestoreScanner.test.ts`: where the window starts, how the
- * cursor is derived, when the deep pass runs, and that a failed first request
+ * cursor is derived, when the deep pass runs, and that a failed request
  * leaves the keyset untouched.
  */
 
@@ -93,10 +93,8 @@ describe("scanKeyset", () => {
     // The already-stored proof is dropped before the states are requested, so
     // the answer stays aligned to what was asked.
     expect(checked).toEqual([["fresh", "spent"]]);
-    expect(scan).toMatchObject({ status: "ok", nextCursor: 4501 });
-    expect(scan.status === "ok" && scan.proofs.map((p) => p.secret)).toEqual([
-      "fresh",
-    ]);
+    expect(scan).toMatchObject({ nextCursor: 4501 });
+    expect(scan.proofs.map((p) => p.secret)).toEqual(["fresh"]);
   });
 
   it("deep scans from zero when the recent window has no spendable proofs", async () => {
@@ -112,10 +110,8 @@ describe("scanKeyset", () => {
     const scan = await Effect.runPromise(scanKeyset(input));
 
     expect(restoreStarts).toEqual([200, 0]);
-    expect(scan).toMatchObject({ status: "ok", nextCursor: 4701 });
-    expect(scan.status === "ok" && scan.proofs.map((p) => p.secret)).toEqual([
-      "deep",
-    ]);
+    expect(scan).toMatchObject({ nextCursor: 4701 });
+    expect(scan.proofs.map((p) => p.secret)).toEqual(["deep"]);
   });
 
   it("leaves the keyset untouched when its first restore request fails", async () => {
@@ -125,13 +121,15 @@ describe("scanKeyset", () => {
       restore: () => new MintUnreachable({ mint, detail: null }),
     });
 
-    const scan = await Effect.runPromise(scanKeyset(input));
+    const exit = await Effect.runPromiseExit(scanKeyset(input));
 
-    expect(scan).toEqual({ status: "unavailable" });
+    expect(exit).toEqual(
+      Exit.fail(new MintUnreachable({ mint, detail: null })),
+    );
     expect(checked).toEqual([]);
   });
 
-  it("keeps the windowed result when the deep pass fails", async () => {
+  it("fails when the deep pass fails, so an unfinished scan never reads as complete", async () => {
     const { input, restoreStarts } = harness({
       cursor: 9000,
       counter: 0,
@@ -141,13 +139,15 @@ describe("scanKeyset", () => {
           : Effect.succeed(batch([], 4900)),
     });
 
-    const scan = await Effect.runPromise(scanKeyset(input));
+    const exit = await Effect.runPromiseExit(scanKeyset(input));
 
     expect(restoreStarts).toEqual([5000, 0]);
-    expect(scan).toEqual({ status: "ok", nextCursor: 4901, proofs: [] });
+    expect(exit).toEqual(
+      Exit.fail(new MintUnreachable({ mint, detail: null })),
+    );
   });
 
-  it("imports nothing when the state check is unavailable", async () => {
+  it("fails when the found proofs' states cannot be checked", async () => {
     const { input } = harness({
       cursor: 0,
       counter: 0,
@@ -158,7 +158,7 @@ describe("scanKeyset", () => {
     const exit = await Effect.runPromiseExit(scanKeyset(input));
 
     expect(exit).toEqual(
-      Exit.succeed({ status: "ok", nextCursor: 11, proofs: [] }),
+      Exit.fail(new MintUnreachable({ mint, detail: null })),
     );
   });
 });

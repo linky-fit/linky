@@ -254,7 +254,11 @@ export const redeemToken = (
       const validated = await run(
         Effect.flatMap(Validation, (validation) => validation.checkAll),
       );
-      if (restored.unavailableMints.length || validated.unavailableMints.length)
+      if (
+        restored.unavailableMints.length ||
+        restored.skippedKeysets.length ||
+        validated.unavailableMints.length
+      )
         throw new Error(
           "Could not recover payment change from the mint. Try again.",
         );
