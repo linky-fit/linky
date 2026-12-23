@@ -157,11 +157,7 @@ export const useTransactionHistory = (): TransactionHistory => {
   const transactionsById = useAtomValue(transactionsByIdAtom);
   const onchainTransfers = useOnchainTransfers();
   const entries = React.useMemo(
-    () =>
-      withOnchainTransfers(
-        allTransactions.filter((item) => item.hiddenReason === null),
-        onchainTransfers,
-      ),
+    () => withOnchainTransfers(allTransactions, onchainTransfers),
     [allTransactions, onchainTransfers],
   );
   const declinedRequestIds = useAtomValue(declinedRequestIdsAtom);

@@ -29,22 +29,35 @@ afterEach(() => {
   testRoute.params = {};
 });
 
-const openTransaction = async (label?: string) => {
+const openTransaction = async (label?: string, duplicateLabel?: string) => {
   const { db, store } = makeTestLinkyStore();
   const transactions = makeTransactionsRepository(store);
   const id = createId<"Transaction">();
+  const payment = {
+    createdAtSec: 1_700_000_000,
+    direction: "out",
+    amount: 21,
+    method: "cashu_chat",
+    note: "Dinner",
+    detailsJson: JSON.stringify({ gainedTokenIds: ["change"] }),
+  } as const;
   await Effect.runPromise(
     transactions.insert({
+      ...payment,
       id,
-      createdAtSec: 1_700_000_000,
-      direction: "out",
       status: "ok",
-      amount: 21,
-      method: "cashu_chat",
-      note: "Dinner",
       ...(label === undefined ? {} : { label }),
     }),
   );
+  if (duplicateLabel !== undefined)
+    await Effect.runPromise(
+      transactions.insert({
+        ...payment,
+        id: createId<"Transaction">(),
+        status: "pending",
+        label: duplicateLabel,
+      }),
+    );
   const registry = AtomRegistry.make({
     initialValues: [
       [platformAtom, testPlatformPorts()],
@@ -88,6 +101,13 @@ it("adds a trimmed label beside the note, changes it and removes it", async () =
   expect(await stored()).toBeNull();
   expect(row()).toBe("Add label");
   expect(byTestId(screen, "transaction-note")?.textContent).toBe("DinnerNote");
+});
+
+it("removes a label the row shows for a duplicate it hides", async () => {
+  const { row, save } = await openTransaction(undefined, "Birthday");
+  expect(row()).toBe("BirthdayLabel");
+  await save("");
+  expect(row()).toBe("Add label");
 });
 
 it("says a save failed and keeps the typed text", async () => {

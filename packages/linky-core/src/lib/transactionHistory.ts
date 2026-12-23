@@ -5,6 +5,7 @@ import {
 import {
   transactionIdForOperation,
   type MessageRecord,
+  type TransactionId,
   type TransactionCategory,
   type TransactionDirection,
   type TransactionRecord,
@@ -23,8 +24,8 @@ import {
 } from "./paymentRequestMessage";
 import { createCashuTokenId } from "./cashuTokenIdentity";
 
-/** Why a row stays out of the history: another row records the same event. */
-export type TransactionHiddenReason = "duplicate";
+/** Why a row stays out of the history: another row records the same event, or it is a request whose payments are listed. */
+export type TransactionHiddenReason = "duplicate" | "paidRequest";
 
 export interface TransactionItem {
   amount: number | null;
@@ -36,7 +37,9 @@ export interface TransactionItem {
   error: string | null;
   fee: number | null;
   hiddenReason: TransactionHiddenReason | null;
-  id: string;
+  /** The labelled rows this one stands for; removing the label clears theirs too. */
+  hiddenLabelIds: readonly TransactionId[];
+  id: TransactionId;
   /** Its send was taken back, wholly or in part; linkshu does not record which. */
   isReturned: boolean;
   /** The user's private label. */
@@ -329,6 +332,7 @@ const toTransactionItem = (
   error: asNonEmptyString(record.error),
   // Rows settled after a wait were stored without the fee, or a part of it.
   fee: (operation && paidMeltFee(operation)) ?? record.fee,
+  hiddenLabelIds: [],
   hiddenReason: null,
   id: record.id,
   isReturned: operation?.kind === "send" && operation.status === "returned",
@@ -368,32 +372,112 @@ const isBetterRecord = (
   return candidate.createdAtSec < current.createdAtSec;
 };
 
-const markHidden = (
+/**
+ * The row with what it lacks from a row it stands for. In the details the
+ * other row wins: the issue of a token names the inputs it was made from.
+ */
+export const fillFrom = (
+  item: TransactionItem,
+  other: TransactionItem,
+): TransactionItem => ({
+  ...item,
+  amount: item.amount ?? other.amount,
+  category: item.method === null ? other.category : item.category,
+  contactId: item.contactId ?? other.contactId,
+  details: mergeDetailRecords(item.details, other.details),
+  fee: item.fee ?? other.fee,
+  hiddenLabelIds: [
+    ...item.hiddenLabelIds,
+    ...other.hiddenLabelIds,
+    ...(other.label === null ? [] : [other.id]),
+  ],
+  label: item.label ?? other.label,
+  method: item.method ?? other.method,
+  mint: item.mint ?? other.mint,
+  note: item.note ?? other.note,
+  unit: item.unit ?? other.unit,
+});
+
+/** Hides each row that `keptFor` names another row for, which takes over what it knew. */
+const foldDuplicates = (
+  items: readonly TransactionItem[],
+  keptFor: (item: TransactionItem) => TransactionItem | undefined,
+): TransactionItem[] => {
+  const filledById = new Map<string, TransactionItem>();
+  const hiddenIds = new Set<string>();
+  for (const item of items) {
+    const kept = item.hiddenReason === null ? keptFor(item) : undefined;
+    if (!kept || kept.id === item.id) continue;
+    hiddenIds.add(item.id);
+    filledById.set(kept.id, fillFrom(filledById.get(kept.id) ?? kept, item));
+  }
+  return items.map((item) =>
+    hiddenIds.has(item.id)
+      ? { ...item, hiddenReason: "duplicate" }
+      : (filledById.get(item.id) ?? item),
+  );
+};
+
+/** Folds the row that issued a token into the settled one that spent it. */
+const foldIssuedTokens = (
+  items: readonly TransactionItem[],
+): TransactionItem[] => {
+  const spendByTokenId = new Map<string, TransactionItem>();
+  for (const item of items) {
+    if (item.status !== "ok") continue;
+    // Up to linky-v26.12.2, sending an issued token wrote both into one row.
+    const issuedTokenId = readIssuedTokenReferenceId(item.details);
+    for (const tokenId of readTokenReferenceIds(
+      item.details,
+      "usedTokenIds",
+      "usedInputTokens",
+    )) {
+      if (tokenId !== issuedTokenId && !spendByTokenId.has(tokenId))
+        spendByTokenId.set(tokenId, item);
+    }
+  }
+  return foldDuplicates(items, (item) =>
+    spendByTokenId.get(readIssuedTokenReferenceId(item.details) ?? ""),
+  );
+};
+
+/** Folds the rows of one event into the one that best records it. */
+const foldEvents = (
   items: readonly TransactionItem[],
   eventKeyById: ReadonlyMap<string, string>,
 ): TransactionItem[] => {
-  const recordByEventKey = new Map<string, TransactionItem>();
+  const bestByEventKey = new Map<string, TransactionItem>();
   for (const item of items) {
     const eventKey = eventKeyById.get(item.id);
-    if (eventKey === undefined) continue;
-    const current = recordByEventKey.get(eventKey);
-    if (!current || isBetterRecord(item, current))
-      recordByEventKey.set(eventKey, item);
+    if (eventKey === undefined || item.hiddenReason !== null) continue;
+    const best = bestByEventKey.get(eventKey);
+    if (!best || isBetterRecord(item, best)) bestByEventKey.set(eventKey, item);
   }
+  return foldDuplicates(items, (item) =>
+    bestByEventKey.get(eventKeyById.get(item.id) ?? ""),
+  );
+};
 
-  return items.map((item): TransactionItem => {
-    const eventKey = eventKeyById.get(item.id);
-    if (eventKey !== undefined && recordByEventKey.get(eventKey) !== item)
-      return { ...item, hiddenReason: "duplicate" };
-    return item;
-  });
+/** Names the event a row records, so that rows of one event are listed once. */
+const eventKeyOf = (
+  item: TransactionItem,
+  operation: StoredOperation | null,
+): string | undefined => {
+  if (isPaymentRequestTransaction(item))
+    return `request:${readRequestIdFromDetails(item.details)}`;
+  // The gained token names one receipt across writers that derived
+  // different ids for it (an older app version used random ids).
+  const gainedTokenId = readStringArrayFromJson(
+    readJsonRecord(item.details)?.gainedTokenIds,
+  )[0];
+  if (gainedTokenId) return `gained:${gainedTokenId}`;
+  return operation ? `operation:${operation.id}` : undefined;
 };
 
 /**
  * The history view over the repository's records and the wallet's
- * operations: sorted, pending rows settled by their operation, requests
- * paired with their fulfillment, emitted tokens folded into their spend.
- * Duplicate rows keep a `hiddenReason` instead of being dropped.
+ * operations: sorted, with pending rows settled by their operation. Every
+ * record is in it; one that another stands for has a `hiddenReason`.
  */
 export const buildTransactionHistory = (
   records: readonly TransactionRecord[],
@@ -412,16 +496,7 @@ export const buildTransactionHistory = (
       details,
     );
     const item = toTransactionItem(record, operation, details);
-    const gainedTokenId = readStringArrayFromJson(
-      readJsonRecord(item.details)?.gainedTokenIds,
-    )[0];
-    // The gained token names one receipt across writers that derived
-    // different ids for it (an older app version used random ids).
-    const eventKey = gainedTokenId
-      ? `gained:${gainedTokenId}`
-      : operation
-        ? `operation:${operation.id}`
-        : undefined;
+    const eventKey = eventKeyOf(item, operation);
     if (eventKey !== undefined) eventKeyById.set(item.id, eventKey);
     return item;
   });
@@ -431,118 +506,7 @@ export const buildTransactionHistory = (
     return right.id < left.id ? -1 : right.id > left.id ? 1 : 0;
   });
 
-  const requestByRequestId = new Map<string, TransactionItem>();
-  const fulfillmentByRequestId = new Map<string, TransactionItem>();
-  const emittedByToken = new Map<string, TransactionItem>();
-  const spendByUsedToken = new Map<string, TransactionItem>();
-
-  for (const item of items) {
-    const requestId = readRequestIdFromDetails(item.details);
-    if (!requestId) continue;
-
-    if (isPaymentRequestTransaction(item)) {
-      if (!requestByRequestId.has(requestId)) {
-        requestByRequestId.set(requestId, item);
-      }
-      continue;
-    }
-  }
-  const matchingRequestId = (item: TransactionItem) => {
-    const id = readRequestIdFromDetails(item.details);
-    if (!id || item.method !== "cashu_receive") return id;
-    const mints = requestMintsFromDetails(
-      requestByRequestId.get(id)?.details ?? null,
-    );
-    return !mints.length ||
-      mints.some(
-        (mint) => normalizeMintUrl(mint) === normalizeMintUrl(item.mint),
-      )
-      ? id
-      : null;
-  };
-  for (const item of items) {
-    if (item.status !== "ok" || isPaymentRequestTransaction(item)) continue;
-    const requestId = matchingRequestId(item);
-    if (!requestId) continue;
-    if (!fulfillmentByRequestId.has(requestId)) {
-      fulfillmentByRequestId.set(requestId, item);
-    }
-  }
-
-  for (const item of items) {
-    if (item.status !== "ok") continue;
-
-    const issuedTokenId = readIssuedTokenReferenceId(item.details);
-    if (issuedTokenId && !emittedByToken.has(issuedTokenId)) {
-      emittedByToken.set(issuedTokenId, item);
-    }
-
-    const usedTokenIds = readTokenReferenceIds(
-      item.details,
-      "usedTokenIds",
-      "usedInputTokens",
-    );
-    for (const tokenId of usedTokenIds) {
-      if (spendByUsedToken.has(tokenId)) continue;
-      spendByUsedToken.set(tokenId, item);
-    }
-  }
-
-  const folded = items.filter((item) => {
-    const requestId = matchingRequestId(item);
-    if (requestId) {
-      if (isPaymentRequestTransaction(item)) {
-        return requestByRequestId.get(requestId)?.id === item.id;
-      }
-      if (requestByRequestId.has(requestId)) return false;
-      if (item.status === "ok") {
-        return fulfillmentByRequestId.get(requestId)?.id === item.id;
-      }
-    }
-
-    const issuedTokenId = readIssuedTokenReferenceId(item.details);
-    if (!issuedTokenId) return true;
-    return !spendByUsedToken.has(issuedTokenId);
-  });
-
-  const transactions = markHidden(folded, eventKeyById).map((item) => {
-    let mergedItem = item;
-
-    const usedTokenIds = readTokenReferenceIds(
-      mergedItem.details,
-      "usedTokenIds",
-      "usedInputTokens",
-    );
-    for (const tokenId of usedTokenIds) {
-      const emittedTransaction = emittedByToken.get(tokenId);
-      if (!emittedTransaction || emittedTransaction.id === mergedItem.id) {
-        continue;
-      }
-      mergedItem = {
-        ...mergedItem,
-        details: mergeDetailRecords(
-          mergedItem.details,
-          emittedTransaction.details,
-        ),
-      };
-      break;
-    }
-
-    const requestId = readRequestIdFromDetails(item.details);
-    if (!requestId || !isPaymentRequestTransaction(item)) {
-      return mergedItem;
-    }
-
-    const fulfillment = fulfillmentByRequestId.get(requestId);
-    if (!fulfillment) return mergedItem;
-
-    return {
-      ...mergedItem,
-      details: mergeDetailRecords(mergedItem.details, fulfillment.details),
-    };
-  });
-
-  return { transactions };
+  return { transactions: foldEvents(foldIssuedTokens(items), eventKeyById) };
 };
 
 export const deriveDeclinedRequestIds = (

@@ -12,6 +12,7 @@ import {
 } from "./paymentRequestMessage";
 import { extractCashuTokenFromText } from "./tokenText";
 import {
+  fillFrom,
   isPaymentRequestTransaction,
   parseJsonValue,
   readRequestIdFromDetails,
@@ -158,6 +159,36 @@ export const transactionRequestStatus = (
     return "paid";
   if (declinedRequestIds.has(requestId)) return "declined";
   return "pending";
+};
+
+const NONE_DECLINED: ReadonlySet<string> = new Set();
+
+/**
+ * Hides each paid request behind the receives that paid it, which are the
+ * payments and carry their time. They take what they lack from the request.
+ */
+export const foldPaidRequests = (
+  transactions: readonly TransactionItem[],
+  received: ReceivedSatByRequestId,
+): TransactionItem[] => {
+  const paidById = new Map<string, TransactionItem>();
+  for (const item of transactions) {
+    const requestId = readRequestIdFromDetails(item.details);
+    if (
+      requestId !== null &&
+      item.hiddenReason === null &&
+      transactionRequestStatus(item, received, NONE_DECLINED) === "paid"
+    )
+      paidById.set(requestId, item);
+  }
+  return transactions.map((item) => {
+    const request = paidById.get(readRequestIdFromDetails(item.details) ?? "");
+    if (!request || item.direction !== "in" || item.hiddenReason !== null)
+      return item;
+    return item === request
+      ? { ...item, hiddenReason: "paidRequest" }
+      : fillFrom(item, request);
+  });
 };
 
 interface RequestParts {
