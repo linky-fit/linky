@@ -214,6 +214,8 @@ export const pt = {
   dedupeContactsNone: "Nenhum duplicado encontrado.",
   dedupeContactsResult:
     "{groups} grupos mesclados, {removed} contatos removidos, {moved} mensagens movidas.",
+  dedupeContactsGroupsTooLong:
+    "Alguns duplicados não foram mesclados porque seus grupos são longos demais para salvar juntos. Remova alguns grupos deles e tente de novo.",
   dedupeContactsFailed: "A remoção de duplicados falhou.",
   exportDone: "Exportação concluída.",
   exportFailed: "A exportação falhou.",
@@ -776,6 +778,7 @@ export const pt = {
   reportListing: "Denunciar anúncio",
   withdrawReport: "Retirar denúncia",
   reportSaved: "Denúncia guardada",
+  reportUpdateFailed: "Não foi possível atualizar a denúncia. Tente de novo.",
   reportWithdrawn: "Denúncia retirada",
   chatReportedBy: "Denúncia de {name}",
   showReporters: "Mostrar quem denunciou esta pessoa",
@@ -1133,6 +1136,14 @@ export const pt = {
   nip05NotFound: "O nome NIP-05 {identifier} não foi encontrado.",
   nip05ResolveFailed: "Não foi possível verificar o nome NIP-05 {identifier}.",
   verifiedNip05: "Nome NIP-05 verificado",
+  contactFieldTooLong:
+    "{field}: o texto é longo demais. Reduza para no máximo {max} caracteres.",
+  contactGroupsTooLong:
+    "Os grupos deste contato são longos demais para salvar juntos. Remova um grupo ou encurte o nome dele.",
+  contactSaveFailed: "Não foi possível salvar o contato. Tente de novo.",
+  contactDeleteFailed: "Não foi possível excluir o contato. Tente de novo.",
+  contactBlockFailed: "Não foi possível bloquear o contato. Tente de novo.",
+  contactRestoreFailed: "Não foi possível restaurar o contato. Tente de novo.",
   contactDeleted: "Contato excluído.",
   contactRestored: "Contato restaurado.",
 

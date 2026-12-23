@@ -1,5 +1,4 @@
 import { decodeNpub } from "@linky-fit/linkstr";
-import { toContactText, toContactTextFields } from "../../lib/contactFields";
 import {
   encodeNpub,
   type ProfileMetadata,
@@ -39,7 +38,14 @@ import {
   getContactPublicProfile,
   resolveContactProfile,
 } from "../../lib/contactProfile";
-import { runWrite, type WriteOutcome } from "../../lib/storeWrite";
+import {
+  fitsContactText,
+  MAX_CONTACT_TEXT_LENGTH,
+  toContactText,
+  toContactTextFields,
+} from "../../lib/contactFields";
+import { runContactWrite } from "../../lib/contactWrite";
+import type { WriteOutcome } from "../../lib/storeWrite";
 import { contactsCommandsAtom } from "../../state/contacts/commands";
 import {
   contactFormAtom,
@@ -366,7 +372,7 @@ export const useContactEditor = ({
         clearContactForm();
         navigate({ kind: "contacts" });
       } else {
-        setStatus(`${t("errorPrefix")}: ${result.error}`);
+        setStatus(t("contactRestoreFailed"));
       }
       setIsSavingContact(false);
     },
@@ -383,7 +389,7 @@ export const useContactEditor = ({
 
   const updateContactFields = React.useCallback(
     ({ id, ...patch }: ContactFieldsPatch) =>
-      runWrite(contactsRepository.update(id, patch)),
+      runContactWrite("save", id, contactsRepository.update(id, patch)),
     [contactsRepository],
   );
 
@@ -423,6 +429,26 @@ export const useContactEditor = ({
       return;
     }
 
+    const tooLong = (
+      [
+        ["name", name],
+        ["npub", rawNpub],
+        ["lightningAddress", lnAddressInput],
+      ] as const
+    ).find(([, value]) => !fitsContactText(value));
+    if (tooLong) {
+      setStatus(
+        t("contactFieldTooLong")
+          .replace("{field}", t(tooLong[0]))
+          .replace("{max}", String(MAX_CONTACT_TEXT_LENGTH)),
+      );
+      return;
+    }
+    if (!fitsContactText(groupNamesJson)) {
+      setStatus(t("contactGroupsTooLong"));
+      return;
+    }
+
     setIsSavingContact(true);
 
     let npub = rawNpub ? (normalizeNpubIdentifier(rawNpub) ?? rawNpub) : "";
@@ -443,6 +469,14 @@ export const useContactEditor = ({
         ) {
           lnAddress = nip05Result.identifier.identifier;
         }
+      } else if (!editingId && !decodeNpub(npub)) {
+        // A new contact's npub comes from the paid address and has no field to correct it in.
+        npub = "";
+        if (!name && !lnAddress) {
+          setStatus(t("fillAtLeastOne"));
+          setIsSavingContact(false);
+          return;
+        }
       } else if (nip05Result.kind === "not_found") {
         setStatus(
           t("nip05NotFound").replace(
@@ -461,7 +495,7 @@ export const useContactEditor = ({
         );
         setIsSavingContact(false);
         return;
-      } else if (editingId && !decodeNpub(npub)) {
+      } else if (!decodeNpub(npub)) {
         setStatus(t("contactIdentifierInvalid"));
         setIsSavingContact(false);
         return;
@@ -611,7 +645,7 @@ export const useContactEditor = ({
         if (result.ok) {
           setStatus(t("contactUpdated"));
         } else {
-          setStatus(`${t("errorPrefix")}: ${result.error}`);
+          setStatus(t("contactSaveFailed"));
           setIsSavingContact(false);
           return;
         }
@@ -620,14 +654,16 @@ export const useContactEditor = ({
       }
     } else {
       const id = createId<"Contact">();
-      const result = await runWrite(
+      const result = await runContactWrite(
+        "save",
+        id,
         contactsRepository.insert({ id, ...createPayload }),
       );
       if (result.ok) {
         setRecentlyAddedContactId(id);
         setStatus(t("contactSaved"));
       } else {
-        setStatus(`${t("errorPrefix")}: ${result.error}`);
+        setStatus(t("contactSaveFailed"));
         setIsSavingContact(false);
         return;
       }
@@ -806,12 +842,14 @@ export const useContactEditor = ({
 
       setIsSavingContact(true);
       const id = createId<"Contact">();
-      const result = await runWrite(
+      const result = await runContactWrite(
+        "save",
+        id,
         contactsRepository.insert({ id, ...createPayload }),
       );
 
       if (!result.ok) {
-        setStatus(`${t("errorPrefix")}: ${result.error}`);
+        setStatus(t("contactSaveFailed"));
         setIsSavingContact(false);
         return;
       }
