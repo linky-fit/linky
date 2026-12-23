@@ -213,6 +213,8 @@ export const de = {
   dedupeContactsNone: "Keine Duplikate gefunden.",
   dedupeContactsResult:
     "{groups} Gruppen zusammengeführt, {removed} Kontakte entfernt und {moved} Nachrichten verschoben.",
+  dedupeContactsGroupsTooLong:
+    "Einige Duplikate wurden nicht zusammengeführt, weil ihre Gruppen zusammen zu lang zum Speichern sind. Entferne einige ihrer Gruppen und versuche es erneut.",
   dedupeContactsFailed: "Zusammenführen fehlgeschlagen.",
   exportDone: "Export abgeschlossen.",
   exportFailed: "Export fehlgeschlagen.",
@@ -776,6 +778,8 @@ export const de = {
   reportListing: "Inserat melden",
   withdrawReport: "Meldung zurückziehen",
   reportSaved: "Meldung gespeichert",
+  reportUpdateFailed:
+    "Die Meldung konnte nicht aktualisiert werden. Versuche es erneut.",
   reportWithdrawn: "Meldung zurückgezogen",
   chatReportedBy: "Gemeldet von {name}",
   showReporters: "Alle Meldenden anzeigen",
@@ -1110,6 +1114,18 @@ export const de = {
   nip05NotFound: "NIP-05-Name {identifier} wurde nicht gefunden.",
   nip05ResolveFailed: "NIP-05-Name {identifier} konnte nicht geprüft werden.",
   verifiedNip05: "Verifizierter NIP-05-Name",
+  contactFieldTooLong:
+    "{field}: Der Text ist zu lang. Kürze ihn auf höchstens {max} Zeichen.",
+  contactGroupsTooLong:
+    "Die Gruppen dieses Kontakts sind zusammen zu lang zum Speichern. Entferne eine Gruppe oder kürze ihren Namen.",
+  contactSaveFailed:
+    "Der Kontakt konnte nicht gespeichert werden. Versuche es erneut.",
+  contactDeleteFailed:
+    "Der Kontakt konnte nicht gelöscht werden. Versuche es erneut.",
+  contactBlockFailed:
+    "Der Kontakt konnte nicht blockiert werden. Versuche es erneut.",
+  contactRestoreFailed:
+    "Der Kontakt konnte nicht wiederhergestellt werden. Versuche es erneut.",
   contactDeleted: "Kontakt gelöscht.",
   contactRestored: "Kontakt wiederhergestellt.",
   copiedToClipboard: "In die Zwischenablage kopiert.",

@@ -7,7 +7,7 @@ import {
   normalizeContactGroups,
   serializeContactGroups,
 } from "../../utils/contactGroups";
-import { toContactTextFields } from "../../lib/contactFields";
+import { fitsContactText, toContactTextFields } from "../../lib/contactFields";
 import { runWrite } from "../../lib/storeWrite";
 import { dedupeContactsBusyAtom } from "../../state/contacts/contactForm";
 import { contactsAtom } from "../../state/contacts/readModel";
@@ -77,6 +77,7 @@ export const useDedupeContacts = () => {
 
       let removedContacts = 0;
       let movedMessages = 0;
+      let mergedContacts = 0;
 
       for (const group of dupGroups) {
         let keep = group[0];
@@ -116,6 +117,8 @@ export const useDedupeContacts = () => {
         const mergedGroupsJson = mergedGroups.length
           ? serializeContactGroups(mergedGroups)
           : null;
+        // Dropping groups to make the list fit would lose them with the duplicate.
+        if (mergedGroupsJson && !fitsContactText(mergedGroupsJson)) continue;
 
         for (const contact of group) {
           if (!mergedName && normalize(contact.name)) mergedName = contact.name;
@@ -159,17 +162,22 @@ export const useDedupeContacts = () => {
           const removed = await runWrite(
             contactsRepository.remove(duplicateId),
           );
-          if (removed.ok) removedContacts += 1;
+          if (!removed.ok) throw new Error(removed.error);
+          removedContacts += 1;
         }
+        mergedContacts += 1;
       }
 
-      pushToast(
-        format(t("dedupeContactsResult"), {
-          groups: dupGroups.length,
-          removed: removedContacts,
-          moved: movedMessages,
-        }),
-      );
+      if (mergedContacts > 0)
+        pushToast(
+          format(t("dedupeContactsResult"), {
+            groups: mergedContacts,
+            removed: removedContacts,
+            moved: movedMessages,
+          }),
+        );
+      if (mergedContacts < dupGroups.length)
+        pushToast(t("dedupeContactsGroupsTooLong"));
     } catch (e) {
       reportAppLog({
         tag: "contacts.dedupeFailed",

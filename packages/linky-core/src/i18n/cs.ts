@@ -207,6 +207,8 @@ export const cs = {
   dedupeContactsNone: "Žádné duplicity nenalezeny.",
   dedupeContactsResult:
     "Sloučeno {groups} skupin, odstraněno {removed} kontaktů, přesunuto {moved} zpráv.",
+  dedupeContactsGroupsTooLong:
+    "Některé duplicitní kontakty se nesloučily, protože jejich skupiny jsou dohromady příliš dlouhé. Odeberte některé jejich skupiny a zkuste to znovu.",
   dedupeContactsFailed: "Deduplikace se nepovedla.",
   exportDone: "Export hotov.",
   exportFailed: "Export se nepovedl.",
@@ -763,6 +765,7 @@ export const cs = {
   reportListing: "Nahlásit inzerát",
   withdrawReport: "Odvolat hlášení",
   reportSaved: "Hlášení uloženo",
+  reportUpdateFailed: "Hlášení se nepodařilo upravit. Zkuste to znovu.",
   reportWithdrawn: "Hlášení odvoláno",
   chatReportedBy: "Hlášení od {name}",
   showReporters: "Zobrazit, kdo tuto osobu nahlásil",
@@ -1098,6 +1101,14 @@ export const cs = {
   nip05NotFound: "NIP-05 jméno {identifier} nebylo nalezeno.",
   nip05ResolveFailed: "NIP-05 jméno {identifier} se nepodařilo ověřit.",
   verifiedNip05: "Ověřené NIP-05 jméno",
+  contactFieldTooLong:
+    "{field}: text je příliš dlouhý. Zkraťte ho na nejvýše {max} znaků.",
+  contactGroupsTooLong:
+    "Skupiny tohoto kontaktu jsou dohromady příliš dlouhé a nejdou uložit. Odeberte některou skupinu nebo zkraťte její název.",
+  contactSaveFailed: "Kontakt se nepodařilo uložit. Zkuste to znovu.",
+  contactDeleteFailed: "Kontakt se nepodařilo smazat. Zkuste to znovu.",
+  contactBlockFailed: "Kontakt se nepodařilo zablokovat. Zkuste to znovu.",
+  contactRestoreFailed: "Kontakt se nepodařilo obnovit. Zkuste to znovu.",
   contactDeleted: "Kontakt byl smazán.",
   contactRestored: "Kontakt byl vrácen mezi kontakty.",
 
