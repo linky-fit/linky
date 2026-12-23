@@ -1543,6 +1543,7 @@ export const cs = {
   lnurlWithdrawPending: "Výběr čeká na připsání do peněženky.",
   lnurlWithdrawFailed: "Výběr přes LNURLw selhal",
   lnurlWithdrawVariableAmount: "Linky vyzvedne maximální dostupnou částku.",
+  lnurlLookupTimeout: "Server neodpověděl včas.",
   lnurlPayLoading: "Načítám platební údaje…",
   lnurlPayLoadFailed: "Nepodařilo se načíst platební údaje",
   lnurlPayAmountTooLow: "Částka je pod minimum {min} sat.",

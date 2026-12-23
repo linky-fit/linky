@@ -1,7 +1,44 @@
-import { fetchLnurlPayPreview, type LnurlPayPreview } from "@linky-fit/linkshu";
+import {
+  fetchLnurlPayPreview,
+  fetchLnurlWithdrawPreview,
+  type LnurlPayPreview,
+  type LnurlWithdrawPreview,
+} from "@linky-fit/linkshu";
+import type { Translate } from "../i18n/index";
+import { sleep } from "../utils/time";
+import { getUnknownErrorMessage } from "../utils/unknown";
 import { lnurlProxyFallback } from "./lnurlPay";
 
+const LOOKUP_LIMIT_MS = 10_000;
 const PREVIEW_REUSE_MS = 60_000;
+
+class LnurlLookupTimeoutError extends Error {}
+
+/** For lookups only: a payment or withdraw callback that is slow may still have gone through. */
+const withinLookupLimit = <A>(lookup: Promise<A>): Promise<A> =>
+  Promise.race([
+    lookup,
+    sleep(LOOKUP_LIMIT_MS).then((): never => {
+      throw new LnurlLookupTimeoutError();
+    }),
+  ]);
+
+/** Why a lookup failed, for the user. */
+export const lnurlLookupErrorMessage = (
+  error: unknown,
+  t: Translate,
+): string =>
+  error instanceof LnurlLookupTimeoutError
+    ? t("lnurlLookupTimeout")
+    : getUnknownErrorMessage(error, "LNURL error");
+
+export const loadLnurlWithdrawPreview = (
+  target: string,
+  proxyOrigin: string | null,
+): Promise<LnurlWithdrawPreview> =>
+  withinLookupLimit(
+    fetchLnurlWithdrawPreview(target, lnurlProxyFallback(proxyOrigin)),
+  );
 
 interface PreviewLookup {
   readonly request: Promise<LnurlPayPreview>;
@@ -52,7 +89,9 @@ export const loadLnurlPayPreview = (
   if (reusable) return reusable.request;
 
   const lookup: PreviewLookup = {
-    request: fetchLnurlPayPreview(target, lnurlProxyFallback(proxyOrigin)),
+    request: withinLookupLimit(
+      fetchLnurlPayPreview(target, lnurlProxyFallback(proxyOrigin)),
+    ),
     loaded: null,
   };
   lookups.set(key, lookup);

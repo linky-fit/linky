@@ -243,6 +243,23 @@ describe("scanned LNURL-auth targets", () => {
   });
 });
 
+it("stops waiting for a withdraw lookup that never answers", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.spyOn(globalThis, "fetch").mockReturnValue(new Promise(() => {}));
+    const scan = await setup();
+    const handled = scan.handle(encodeLnurl("https://example.com/withdraw"));
+    await vi.advanceTimersByTimeAsync(10_000);
+    await handled;
+    expect(scan.setStatus).toHaveBeenCalledExactlyOnceWith(
+      "errorPrefix: lnurlLookupTimeout",
+    );
+    expect(scan.requestLnurlWithdrawConfirmation).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 describe("scanned Cashu requests", () => {
   it.each([
     ["a Cashu payment request", cashuRequest(50)],

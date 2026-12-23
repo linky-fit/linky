@@ -1557,6 +1557,7 @@ export const pt = {
   lnurlWithdrawPending: "O saque está aguardando liquidação na carteira.",
   lnurlWithdrawFailed: "O saque LNURLw falhou",
   lnurlWithdrawVariableAmount: "O Linky vai receber o valor máximo disponível.",
+  lnurlLookupTimeout: "O servidor não respondeu a tempo.",
   lnurlPayLoading: "Carregando dados do pagamento…",
   lnurlPayLoadFailed: "Não foi possível carregar os dados do pagamento",
   lnurlPayAmountTooLow: "O valor está abaixo do mínimo de {min} sat.",

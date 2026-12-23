@@ -21,6 +21,7 @@ import {
   nextScanCamera,
   reportScannedText,
   scanCameraAtom,
+  scanWorkingAtom,
 } from "./scanState";
 
 interface UseScannerParams {
@@ -44,12 +45,14 @@ export const useScanner = ({
   const setEntryPoint = useAtomSet(scanEntryPointAtom);
   const setDiagnostics = useAtomSet(scanDiagnosticsAtom);
   const setCamera = useAtomSet(scanCameraAtom);
+  const setWorking = useAtomSet(scanWorkingAtom);
   const picking = useRef(false);
 
   return useMemo(() => {
     const reset = () => {
       setDiagnostics(SCAN_DIAGNOSTICS_START);
       setCamera(NO_SCAN_CAMERA);
+      setWorking(false);
     };
     const endOpening = () => {
       registry.get(scanOpeningAtom)?.close();
@@ -58,7 +61,13 @@ export const useScanner = ({
     const open = (next: ScanEntryPoint) => {
       endOpening();
       reset();
-      registry.set(scanOpeningAtom, createScanOpening(next, handleScannedText));
+      registry.set(
+        scanOpeningAtom,
+        createScanOpening(next, (text, entryPoint) => {
+          setWorking(true);
+          return handleScannedText(text, entryPoint);
+        }),
+      );
       setEntryPoint(next);
       setOpen(true);
     };
@@ -122,6 +131,7 @@ export const useScanner = ({
     setDiagnostics,
     setEntryPoint,
     setOpen,
+    setWorking,
     t,
   ]);
 };

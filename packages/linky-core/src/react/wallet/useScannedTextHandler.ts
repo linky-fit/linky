@@ -9,9 +9,11 @@ import {
 import { createId, type ContactsRepository } from "@linky-fit/linksync";
 import React from "react";
 import { ContactId } from "../../lib/evoluIds";
-import { lnurlProxyFallback } from "../../lib/lnurlPay";
 import {
-  fetchLnurlWithdrawPreview,
+  lnurlLookupErrorMessage,
+  loadLnurlWithdrawPreview,
+} from "../../lib/lnurlLookup";
+import {
   isLightningAddress,
   isLnurlPayTarget,
   isLnurlWithdrawTarget,
@@ -25,7 +27,6 @@ import {
   pickBip321PayableLeg,
 } from "@linky-fit/linkshu/payment-request";
 import { parseNativeDeepLinkUrl } from "../../utils/deepLinks";
-import { getUnknownErrorMessage } from "../../utils/unknown";
 import {
   getLightningInvoicePreview,
   type LightningInvoicePreview,
@@ -338,9 +339,9 @@ export const useScannedTextHandler = <TContact extends ContactRowLike>({
 
       if (isLnurlWithdrawTarget(maybeLnAddress)) {
         try {
-          const withdrawPreview = await fetchLnurlWithdrawPreview(
+          const withdrawPreview = await loadLnurlWithdrawPreview(
             maybeLnAddress,
-            lnurlProxyFallback(lnurlProxyOrigin),
+            lnurlProxyOrigin,
           );
           closeScan();
           requestLnurlWithdrawConfirmation(withdrawPreview);
@@ -348,7 +349,7 @@ export const useScannedTextHandler = <TContact extends ContactRowLike>({
         } catch (error) {
           if (!(error instanceof LnurlTagMismatchError)) {
             setStatus(
-              `${t("errorPrefix")}: ${getUnknownErrorMessage(error, "unknown")}`,
+              `${t("errorPrefix")}: ${lnurlLookupErrorMessage(error, t)}`,
             );
             closeScan();
             return;

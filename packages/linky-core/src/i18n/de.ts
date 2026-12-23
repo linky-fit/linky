@@ -1558,6 +1558,7 @@ export const de = {
   lnurlWithdrawPending: "Die Auszahlung wartet auf den Eingang in der Wallet.",
   lnurlWithdrawFailed: "LNURLw-Auszahlung fehlgeschlagen",
   lnurlWithdrawVariableAmount: "Linky empfängt den maximal verfügbaren Betrag.",
+  lnurlLookupTimeout: "Der Server hat nicht rechtzeitig geantwortet.",
   lnurlPayLoading: "Zahlungsdetails werden geladen…",
   lnurlPayLoadFailed: "Zahlungsdetails konnten nicht geladen werden",
   lnurlPayAmountTooLow: "Der Betrag liegt unter dem Minimum von {min} sat.",

@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { loadLnurlPayPreview, recentLnurlPayPreview } from "./lnurlPayPreview";
+import {
+  lnurlLookupErrorMessage,
+  loadLnurlPayPreview,
+  loadLnurlWithdrawPreview,
+  recentLnurlPayPreview,
+} from "./lnurlLookup";
 
 const payRequest = (minSendable = 1_000, maxSendable = 100_000) =>
   Response.json({
@@ -71,5 +76,30 @@ it("asks for a fixed amount each time, since its price can change", async () => 
   expect(recentLnurlPayPreview(target, null)).toBeNull();
   await expect(loadLnurlPayPreview(target, null)).resolves.toMatchObject({
     minSendableSat: 51,
+  });
+});
+
+it.each([
+  ["pay", loadLnurlPayPreview],
+  ["withdraw", loadLnurlWithdrawPreview],
+])("gives up on a %s lookup after ten seconds", async (_, load) => {
+  fetchMock.mockImplementationOnce(() => new Promise(() => {}));
+  const message = load(target, null).then(
+    () => "loaded",
+    (error: unknown) => lnurlLookupErrorMessage(error, (key) => key),
+  );
+  await vi.advanceTimersByTimeAsync(9_999);
+  await expect(Promise.race([message, "waiting"])).resolves.toBe("waiting");
+  await vi.advanceTimersByTimeAsync(1);
+  await expect(message).resolves.toBe("lnurlLookupTimeout");
+});
+
+it("starts over after a pay lookup timed out", async () => {
+  fetchMock.mockImplementationOnce(() => new Promise(() => {}));
+  const slow = expect(loadLnurlPayPreview(target, null)).rejects.toThrow();
+  await vi.advanceTimersByTimeAsync(10_000);
+  await slow;
+  await expect(loadLnurlPayPreview(target, null)).resolves.toMatchObject({
+    maxSendableSat: 100,
   });
 });

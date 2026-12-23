@@ -1549,6 +1549,7 @@ export const sk = {
   lnurlWithdrawPending: "Výber čaká na pripísanie do peňaženky.",
   lnurlWithdrawFailed: "Výber cez LNURLw zlyhal",
   lnurlWithdrawVariableAmount: "Linky vyzdvihne maximálnu dostupnú sumu.",
+  lnurlLookupTimeout: "Server neodpovedal včas.",
   lnurlPayLoading: "Načítavam platobné údaje…",
   lnurlPayLoadFailed: "Nepodarilo sa načítať platobné údaje",
   lnurlPayAmountTooLow: "Suma je pod minimom {min} sat.",

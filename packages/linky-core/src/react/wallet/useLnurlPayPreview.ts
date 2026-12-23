@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
 import type { LnurlPayPreview } from "@linky-fit/linkshu";
 import {
+  lnurlLookupErrorMessage,
   lnurlPayFixedAmountSat,
   loadLnurlPayPreview,
   recentLnurlPayPreview,
-} from "../../lib/lnurlPayPreview";
+} from "../../lib/lnurlLookup";
 import type { Translate } from "../../i18n/index";
+import { useTranslation } from "../useTranslation";
 
 interface PreviewState {
-  error: string | null;
+  error: unknown;
   preview: LnurlPayPreview | null;
   target: string;
 }
@@ -34,6 +36,7 @@ export const useLnurlPayPreview = (
   paymentTarget: string,
   proxyOrigin: string | null,
 ): LnurlPayPreviewResult => {
+  const { t } = useTranslation();
   const target = paymentTarget.trim();
   const [state, setState] = useState<PreviewState>(() => {
     const preview = recentLnurlPayPreview(target, proxyOrigin);
@@ -44,7 +47,10 @@ export const useLnurlPayPreview = (
   const loaded = state.target === target;
   const loading = target !== "" && !loaded;
   const preview = target !== "" && loaded ? state.preview : null;
-  const error = target !== "" && loaded ? state.error : null;
+  const error =
+    target !== "" && loaded && state.error !== null
+      ? lnurlLookupErrorMessage(state.error, t)
+      : null;
 
   useEffect(() => {
     if (!target) return;
@@ -56,15 +62,7 @@ export const useLnurlPayPreview = (
       })
       .catch((unknownError: unknown) => {
         if (cancelled) return;
-        const message =
-          unknownError instanceof Error
-            ? unknownError.message
-            : String(unknownError ?? "");
-        setState({
-          error: message || "LNURL error",
-          preview: null,
-          target,
-        });
+        setState({ error: unknownError, preview: null, target });
       });
 
     return () => {
