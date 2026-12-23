@@ -32,6 +32,7 @@ export const makeEmptyContactForm = (): ContactFormState => ({
   name: "",
   npub: "",
   lnAddress: "",
+  groupInput: "",
   groups: [],
 });
 

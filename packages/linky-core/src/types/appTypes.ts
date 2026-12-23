@@ -184,6 +184,8 @@ export type ContactsGuideKey =
 export type ContactNewStep = "search" | "details";
 
 export interface ContactFormState {
+  /** The group name being typed, saved as one of the groups. */
+  groupInput: string;
   groups: string[];
   lnAddress: string;
   name: string;
