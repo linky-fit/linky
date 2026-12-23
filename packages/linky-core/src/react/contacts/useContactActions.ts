@@ -274,6 +274,7 @@ export const useOpenNewContactPage = (navigate: ContactsNavigate) => {
             name: prefill.suggestedName ?? "",
             npub: prefill.npub ?? "",
             lnAddress: prefill.lnAddress,
+            groupInput: "",
             groups: [],
           }
         : makeEmptyContactForm(),

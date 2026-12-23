@@ -19,6 +19,7 @@ import { useNavigate } from "../navigation/navigate";
 
 const EMPTY_LN_ADDRESS_PAY_DRAFT: LnAddressPayDraft = {
   amount: "",
+  sendsAll: false,
   note: "",
   contactId: null,
 };

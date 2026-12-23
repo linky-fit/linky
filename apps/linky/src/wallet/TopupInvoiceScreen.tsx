@@ -117,6 +117,13 @@ export function TopupInvoiceScreen() {
     mode === undefined
       ? undefined
       : modes[(modes.indexOf(mode) + 1) % modes.length];
+  const failure = topup.topupInvoiceError ? (
+    <Notice
+      tone="danger"
+      title={topup.topupInvoiceError}
+      action={{ label: t("onboardingRetry"), onPress: topup.retryInvoice }}
+    />
+  ) : null;
   return (
     <AppScreen route={{ kind: "topupInvoice" }} title={title}>
       <Stack gap="$lg">
@@ -173,9 +180,7 @@ export function TopupInvoiceScreen() {
                 {t("topupQrOther")}
               </Button>
             ) : null}
-            {topup.topupInvoiceError ? (
-              <Notice tone="danger" title={topup.topupInvoiceError} />
-            ) : null}
+            {failure}
             {!defaultMintUrl && (
               <Button
                 variant="ghost"
@@ -189,8 +194,8 @@ export function TopupInvoiceScreen() {
           </Stack>
         ) : topup.topupInvoiceIsBusy ? (
           <LoadingState label={t("topupFetchingInvoice")} />
-        ) : topup.topupInvoiceError ? (
-          <Notice tone="danger" title={topup.topupInvoiceError} />
+        ) : failure !== null ? (
+          failure
         ) : (
           <LoadingState
             label={t(defaultMintUrl ? "topupFetchingInvoice" : "loading")}

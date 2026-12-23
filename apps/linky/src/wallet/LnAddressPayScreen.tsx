@@ -120,7 +120,7 @@ function AddressAmount({ lnAddress }: { readonly lnAddress: string }) {
           </Text>
           <PaymentBalance
             amount={balance.cashuBalance}
-            onMax={setLnAddressPayAmount}
+            onMax={draft.setLnAddressPayAll}
             disabled={balance.cashuIsBusy}
           />
         </Stack>
@@ -149,6 +149,7 @@ function AddressAmount({ lnAddress }: { readonly lnAddress: string }) {
           amountSat,
           commentAllowed > 0 ? draft.lnAddressPayNote.trim() || null : null,
           preview,
+          draft.lnAddressPaySendsAll,
         );
       }}
       submitDisabled={invalid || commands === null}
