@@ -68,7 +68,9 @@ export const useAmountInputKeypad = ({
         },
   );
   const currentDisplayValue =
-    draft?.amountSat === amount && draft.displayCurrency === displayCurrency
+    draft?.amountSat === amount &&
+    draft.displayCurrency === displayCurrency &&
+    (decimalAmountInputKeyVisible || !draft.displayValue.includes("."))
       ? draft.displayValue
       : null;
 

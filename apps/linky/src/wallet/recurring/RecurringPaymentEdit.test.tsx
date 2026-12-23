@@ -23,7 +23,7 @@ import { Effect } from "effect";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import { act } from "react";
 import { afterEach, expect, it } from "vitest";
-import { byTestId, press } from "../../../test/dom";
+import { byTestId, press, typeInto } from "../../../test/dom";
 import { render, settle } from "../../../test/render";
 import { testRoute } from "../../../test/route";
 import { deviceSaltAtom } from "../../navigation/deviceSalt";
@@ -51,7 +51,13 @@ afterEach(() => {
 const openEdit = async (
   amount: RecurringAmount,
   displayCurrency: DisplayCurrency,
-  fiatRates: typeof RATES | null = RATES,
+  {
+    fiatRates = RATES,
+    decimalAmountInputEnabled = true,
+  }: {
+    readonly fiatRates?: typeof RATES | null;
+    readonly decimalAmountInputEnabled?: boolean;
+  } = {},
 ) => {
   const { store } = makeTestLinkyStore();
   const firstDueAtSec = nowSeconds() + 86_400;
@@ -85,7 +91,7 @@ const openEdit = async (
       [fiatRatesAtom, fiatRates],
       [
         displayPrefsAtom,
-        { lang: "en", displayCurrency, decimalAmountInputEnabled: true },
+        { lang: "en", displayCurrency, decimalAmountInputEnabled },
       ],
     ],
   });
@@ -107,10 +113,19 @@ const openEdit = async (
           displayCurrency,
         })),
       ),
+    /** Saves with a changed note and returns the stored amount. */
     save: async () => {
+      await typeInto(
+        screen.querySelector(
+          'input[data-testid="payment-note"], [data-testid="payment-note"] input',
+        ),
+        "rent",
+      );
       await press(byTestId(screen, "recurring-save"));
       await settle();
-      return registry.get(recurringPaymentOrdersAtom)?.[0]?.amount;
+      const order = registry.get(recurringPaymentOrdersAtom)?.[0];
+      expect(order?.note).toBe("rent");
+      return order?.amount;
     },
   };
 };
@@ -131,7 +146,7 @@ it.each([
 );
 
 it("keeps an untouched fiat amount while there is no exchange rate", async () => {
-  const edit = await openEdit(EUR, "sat", null);
+  const edit = await openEdit(EUR, "sat", { fiatRates: null });
   expect(edit.shownAmount()).toContain("Fixed at 10.5 EUR");
   expect(await edit.save()).toEqual(EUR);
 });
@@ -148,6 +163,17 @@ it("edits the exact fiat amount after switching to its currency", async () => {
   await edit.showIn("eur");
   await edit.type("5");
   expect(await edit.save()).toEqual({ amount: 1055, unit: "eur" });
+});
+
+it("edits the rounded fiat amount it shows while decimals are off", async () => {
+  const edit = await openEdit({ amount: 1010, unit: "eur" }, "sat", {
+    decimalAmountInputEnabled: false,
+  });
+  await edit.showIn("eur");
+  expect(edit.shownAmount()).toBe("~10 EURFixed at 10.1 EUR");
+  await edit.type("5");
+  expect(edit.shownAmount()).toBe("~105 EURWas fixed at 10.1 EUR");
+  expect(await edit.save()).toEqual({ amount: 10_500, unit: "eur" });
 });
 
 it("hides the fixed amount along with every other amount", async () => {
