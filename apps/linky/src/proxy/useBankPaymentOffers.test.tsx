@@ -62,7 +62,7 @@ const second = makeIdentity();
 const NOW = 1_730_000_000;
 const SPD = "SPD*1.0*ACC:CZ6508000000192000145399*AM:250*CC:CZK";
 const contacts: ContactRowLike[] = [
-  { id: "contact-1", npub: encodeNpub(recipient.pubkey) },
+  { id: "contact-1", npub: `nostr:${encodeNpub(recipient.pubkey)}` },
   { id: "contact-2", npub: encodeNpub(second.pubkey) },
 ];
 
@@ -165,6 +165,11 @@ const receipt = (draft: BankOfferDraft): BankOfferReceipt => {
 };
 
 const unmounts: (() => Promise<void>)[] = [];
+const shared = {
+  document: emptyListingsDocument,
+  updatedAt: NOW,
+  reachesReader: true,
+};
 const setup = async (mutual = true) => {
   let value: ReturnType<typeof useBankPaymentOffers> | undefined;
   const currentNsec = nip19.nsecEncode(owner.secretKey);
@@ -179,16 +184,7 @@ const setup = async (mutual = true) => {
       [contactsAtom, contacts],
       [
         peerListingsAtom,
-        Object.fromEntries(
-          [recipient, second].map((peer) => [
-            peer.pubkey,
-            {
-              document: emptyListingsDocument,
-              updatedAt: NOW,
-              reachesReader: mutual,
-            },
-          ]),
-        ),
+        mutual ? { [recipient.pubkey]: shared, [second.pubkey]: shared } : {},
       ],
       [sessionAtom, signedInSession({ nsec: currentNsec })],
       [platformAtom, testPlatformPorts()],
@@ -211,6 +207,7 @@ const setup = async (mutual = true) => {
     if (!value) throw new Error("hook did not render");
     return {
       ...value,
+      registry,
       bankPaymentOfferMessages: registry.get(bankPaymentOfferMessagesAtom),
     };
   };
@@ -404,19 +401,29 @@ describe("useBankPaymentOffers", () => {
     ).toBe(true);
   });
 
-  it("sends bank details once after an acceptance and tells the other recipient", async () => {
+  it("sends details once as soon as a mutual payer syncs, skipping an earlier non-mutual acceptance", async () => {
     await rememberBankPaymentOfferSpdPayload({
       offerId: BankOfferId.make("offer-1"),
       ownerPubkey: owner.pubkey,
       spdPayload: SPD,
     });
-    const current = await setup();
+    const current = await setup(false);
     await act(async () => {
       current().applyBankPaymentOfferSnapshot(snapshot("offered"));
       current().applyBankPaymentOfferSnapshot(
         snapshot("offered", second.pubkey),
       );
-      current().applyBankPaymentOfferSnapshot(snapshot("accepted"));
+      current().applyBankPaymentOfferSnapshot(
+        snapshot("accepted", second.pubkey),
+      );
+      current().applyBankPaymentOfferSnapshot(
+        snapshot("accepted", recipient.pubkey, NOW + 1),
+      );
+    });
+    await settle();
+    expect(sendBankOfferMock).not.toHaveBeenCalled();
+    await act(async () => {
+      current().registry.set(peerListingsAtom, { [recipient.pubkey]: shared });
     });
     await settle();
     const statuses = sendBankOfferMock.mock.calls.map(([draft]) => [

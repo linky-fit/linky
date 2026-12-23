@@ -26,7 +26,10 @@ import {
 import { useState } from "react";
 import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate } from "../navigation/navigate";
-import { useNotificationsSwitch } from "../push/useNotificationsSwitch";
+import {
+  isNotificationsSwitchHidden,
+  useNotificationsSwitch,
+} from "../push/useNotificationsSwitch";
 import { ScanButton } from "../scan/ScanButton";
 
 const CURRENCY_LABEL_KEYS: Record<ProfileStatusCurrency, I18nKey> = {
@@ -87,7 +90,13 @@ export function ProxyPaymentsScreen() {
   const setCurrencyEnabled = async (currency: ProfileStatusCurrency) => {
     const first = selectedProfileStatusCurrencies.length === 0;
     const saved = await toggleProfileStatusCurrency(currency);
-    if (saved && first && notifications && !notifications.enabled)
+    if (
+      saved &&
+      first &&
+      notifications &&
+      !notifications.enabled &&
+      !isNotificationsSwitchHidden()
+    )
       setSuggestPush(true);
   };
   const payersByCurrency = PROFILE_STATUS_CURRENCIES.map((currency) => ({

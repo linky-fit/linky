@@ -180,6 +180,7 @@ export const useBankPaymentOffers = ({
   const watcherPubHex =
     active && isFeatureEnabled("proxyPayments") ? myPubHex : null;
   const { contactIdFor, pubkeyFor } = useAtomValue(contactPubkeysAtom);
+  const mutualContacts = useAtomValue(proxyContactsAtom);
 
   const setOfferDefaults = useAtomSet(bankOfferDefaultsAtom);
 
@@ -585,15 +586,17 @@ export const useBankPaymentOffers = ({
       }
 
       try {
-        const recipients = args.contacts.flatMap((contact) => {
+        const known = args.contacts.flatMap((contact) => {
           const contactId = (contact.id ?? "").trim();
           const peer = contactId ? pubkeyFor(contactId) : null;
-          return contactId && peer && isMutual(peer)
-            ? [{ contactId, peer }]
-            : [];
+          return contactId && peer ? [{ contactId, peer }] : [];
         });
+        const recipients = known.filter(({ peer }) => isMutual(peer));
         if (recipients.length === 0) {
-          setStatus(t("chatMissingContactNpub"));
+          const reason = known.length
+            ? "spdPaymentNoOfferContact"
+            : "chatMissingContactNpub";
+          setStatus(t(reason));
           return null;
         }
 
@@ -760,15 +763,23 @@ export const useBankPaymentOffers = ({
           offerId,
           ownerPubkey: me,
         });
-        const step = bankPaymentOfferResponderSteps(
-          readState().offers,
-          me,
-        ).find((current) => current.offerId === offerId);
-        const recipient =
-          record && step
-            ? bankPaymentOfferDetailsRecipient(step, record.pin ?? null)
-            : null;
-        if (!record || !recipient) return false;
+        if (!record) return false;
+        const group = bankPaymentOffersOf(readState().offers, offerId);
+        // A pin or a previous delivery always takes priority over a new acceptance.
+        const eligible = group.filter(
+          (offer) =>
+            record.pin ||
+            offer.status !== "accepted" ||
+            offer.bankDetailsSentAtSec !== null ||
+            isMutual(offer.peer),
+        );
+        const [step] = bankPaymentOfferResponderSteps(eligible, me);
+        if (!step) return false;
+        const recipient = bankPaymentOfferDetailsRecipient(
+          step,
+          record.pin ?? null,
+        );
+        if (!recipient) return false;
         const sent = await respondToOffer(recipient, "bank_details_sent", {
           spdPayload: record.spdPayload,
         });
@@ -829,7 +840,7 @@ export const useBankPaymentOffers = ({
   React.useEffect(() => {
     kickResponder();
     kickStaggeredOffers();
-  }, [kickResponder, kickStaggeredOffers, offers]);
+  }, [kickResponder, kickStaggeredOffers, mutualContacts, offers]);
 
   const expiryGroups = React.useMemo(
     () =>

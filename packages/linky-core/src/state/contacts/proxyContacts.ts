@@ -1,6 +1,7 @@
 import { parsePubkey, type Pubkey } from "@linky-fit/linkstr";
 import { Atom } from "effect/reactivity";
 import { isDeletedContact } from "../../utils/contactName";
+import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
 import { blockListAtom } from "./blockList";
 import {
   peerListingsAtom,
@@ -16,7 +17,8 @@ export const proxyContactsAtom = Atom.readable((get) => {
   const mutual = new Map<Pubkey, PeerListings>();
   for (const contact of get(contactsAtom)) {
     if (isDeletedContact(contact)) continue;
-    const peer = parsePubkey(contact.npub ?? "");
+    const npub = normalizeNpubIdentifier(contact.npub ?? "");
+    const peer = npub ? parsePubkey(npub) : null;
     if (!peer || blocked.has(peer)) continue;
     const listings = peers[peer];
     if (listings && peerListingsReachReader(listings))
