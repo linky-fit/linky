@@ -9,6 +9,7 @@ import {
   buildPaymentFailureAmountAttempts,
   encodePaymentRequestPayload,
   getLightningInvoicePreview,
+  parseBolt11AmountMsat,
   isAllowedPaymentRequestPostUrl,
   isRetryablePaymentAmountFailure,
   mintMoveCovers,
@@ -43,6 +44,7 @@ import {
   inferLightningAddressFromLnurlTarget,
   makeLnurlInvoiceFetcher,
 } from "../../lib/lnurlPay";
+import { lnurlPayFixedAmountSat } from "../../lib/lnurlLookup";
 import {
   normalizeMintUrl,
   toMintUrl,
@@ -664,6 +666,13 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
               commentNote ?? undefined,
               preview,
             );
+            // An open-amount target can turn into a fixed price after the user confirmed, and a fresh quote is followed within 2 %.
+            if (
+              preview &&
+              lnurlPayFixedAmountSat(preview) === null &&
+              parseBolt11AmountMsat(fetched.pr) !== attemptedAmount * 1000
+            )
+              throw new Error("LNURL invoice amount changed");
             if (fetched.lightningAddress)
               resolvedLightningAddress = fetched.lightningAddress;
             invoice = fetched.pr;
@@ -1072,7 +1081,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
           sourceMint: source.mint,
           targetMint: plan.targetMint,
           amountSat: moveAmount,
-          ...(request === null ? { exact: true } : {}),
+          exact: true,
         });
         if (Result.isFailure(estimated)) {
           if (estimated.failure._tag !== "InsufficientFunds")
@@ -1155,25 +1164,52 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       };
     };
 
+  /** False also while the mint does not say, which leaves the answer to the send. */
+  const lacksLocking = async (mint: MintUrl): Promise<boolean> => {
+    try {
+      const info = await linkshu.fetchMintInfo(mint);
+      return Result.isSuccess(info) && !info.success.supportsP2pk;
+    } catch {
+      return false;
+    }
+  };
+
   const quotePaymentRequest: PaymentsCommands["quotePaymentRequest"] = async (
     request,
     amountSat,
     sourceMint,
   ) => {
     if (!deps.isOnline()) return NETWORK_FAILURE;
-    const plan = planPaymentRequestMint({
-      amount: amountSat,
-      acceptedMints: request.mintUrls,
-      mintsAdvisory: request.mintsAdvisory,
-      outsideMintFee: request.outsideMintFee,
-      allowTestMints: deps.allowTestMints,
-      balances: await balances(sourceMint),
-      defaultMint: deps.defaultMint,
-      userMints: deps.userMints(),
-      sendFee: (mint, amount) =>
-        sendFeeAllowance(deps.mintFeePpk(mint), amount),
-      isUnreachable: deps.mintReachability.isUnreachable,
-    });
+    let payable = await balances(sourceMint);
+    const planMint = () =>
+      planPaymentRequestMint({
+        amount: amountSat,
+        acceptedMints: request.mintUrls,
+        mintsAdvisory: request.mintsAdvisory,
+        outsideMintFee: request.outsideMintFee,
+        allowTestMints: deps.allowTestMints,
+        balances: payable,
+        defaultMint: deps.defaultMint,
+        userMints: deps.userMints(),
+        sendFee: (mint, amount) =>
+          sendFeeAllowance(deps.mintFeePpk(mint), amount),
+        isUnreachable: deps.mintReachability.isUnreachable,
+      });
+    let plan: PaymentRequestMintPlan | { readonly _tag: "LockingUnsupported" } =
+      planMint();
+    while (
+      request.lockTo !== null &&
+      plan._tag === "Direct" &&
+      (await lacksLocking(plan.mint))
+    ) {
+      const { mint } = plan;
+      payable = {
+        ...payable,
+        perMint: payable.perMint.filter((entry) => entry.mint !== mint),
+      };
+      const next = planMint();
+      plan = next._tag === "Direct" ? next : { _tag: "LockingUnsupported" };
+    }
     const quote: QuotePaymentRequestOutcome =
       plan._tag === "Direct"
         ? {
@@ -1281,6 +1317,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         sourceMint: quote.sourceMint,
         targetMint: quote.targetMint,
         amountSat: quote.moveAmount,
+        maxFromSourceSat: quote.amount + quote.fee,
       });
       if (Result.isFailure(moved)) {
         const detail = describeError(moved.failure);

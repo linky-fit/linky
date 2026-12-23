@@ -49,6 +49,8 @@ export interface PendingCashuPaymentRequest {
   readonly recipientDiffers: boolean;
   /** The last entered amount no mint covers. */
   readonly insufficientAmount: number | null;
+  /** The network failed while the request was priced, so nothing was paid and pricing can be tried again. */
+  readonly pricingFailed: boolean;
   /** Shown instead of the payee's npub: a name the caller knows, else the saved contact's name. */
   readonly recipientName?: string | undefined;
   /** Shown instead of the request's description, e.g. what an on-chain send pays out and where. */

@@ -42,8 +42,11 @@ describe("needsPaymentRequestConfirmation", () => {
     expect(needs({ quote: null, approval: "tap" })).toBe(true);
     expect(needs({ recipientDiffers: true, approval: "tap" })).toBe(true);
     expect(needs({ quote: overLightning(true), approval: "tap" })).toBe(true);
-    expect(needs({ quote: overLightning(false), autoPayLimit: 1_000 })).toBe(
-      false,
-    );
+  });
+
+  it("asks before a scan moves funds between mints the user already has", () => {
+    const quote = overLightning(false);
+    expect(needs({ quote, autoPayLimit: 1_000 })).toBe(true);
+    expect(needs({ quote, approval: "tap" })).toBe(false);
   });
 });

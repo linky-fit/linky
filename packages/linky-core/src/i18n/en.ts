@@ -298,6 +298,10 @@ export const en = {
     "This device isn't synced. Logging out deletes changes and funds that haven't reached a server. You can only log back in with your backed-up keys. Do you have your keys saved?",
   logoutConfirmBackedUp: "I have a backup, log out",
   logoutConfirmBackUpFirst: "Back up keys first",
+  logoutStorageRefused:
+    "This browser's storage refused the logout. You are still logged in.",
+  logoutNotStarted:
+    "The logout didn't start and you are still logged in. Try again.",
   logoutPendingAddressClaim:
     "A paid linky.fit address ({address}) is still being claimed for {identity}. Logging out now loses it. Try the claim again first, or log out anyway.",
 
@@ -417,6 +421,7 @@ export const en = {
   defaultIdentityArmedHint:
     "This switches back to the identity derived from your recovery seed. Click once more to confirm.",
   nostrPasteInvalid: "Invalid Nostr key (expected nsec…).",
+  nostrIdentitySwitchFailed: "The identity could not be switched. Try again.",
   nostrKeySwitchProfilePublishFailed:
     "Could not publish your profile under the new key. Keys were not switched — try again.",
   identityProfileChoiceTitle: "Which profile should this identity use?",
@@ -1456,14 +1461,21 @@ export const en = {
   paySend: "Pay",
   paymentRequestConfirmTitle: "Confirm payment",
   paymentRequestConfirmRecipient: "Recipient: {recipient}",
-  paymentRequestConfirmMint: "Mint: {mint}",
   paymentRequestInsecureTransport:
     "The payment request uses an insecure (http) transport. Rejected.",
   paymentRequestInsecureTransportWarning:
     "Warning: this request sends the tokens over an insecure (http) connection.",
-  paymentRequestAddMint: "Pay through {mint}? It will be added to your mints.",
+  paymentRequestPricingFailed:
+    "Nothing was paid: the network failed before Linky could work out the cost.",
+  paymentRequestPriceAgain: "Try again",
+  paymentRequestMintMoveTitle: "Pay through {mint}?",
+  paymentRequestMintMove:
+    "The recipient accepts this mint. Linky first moves the money there from {source}.",
+  paymentRequestMintMoveAddsMint:
+    "The recipient accepts this mint. Linky first moves the money there from {source} and adds it to your mints.",
   paymentRequestFees: "Plus up to {fee} in fees",
-  paymentRequestMaxTotal: "At most {total} in total; unused fees come back",
+  paymentRequestMaxTotal:
+    "At most {total}, including up to {fee} in fees. Unused fees come back.",
   paymentRequestOtherRecipient:
     "This payment goes to {recipient}, not to the person in this chat.",
   paymentRequestEnterAmount: "Enter the amount",
@@ -1532,6 +1544,7 @@ export const en = {
   lnurlWithdrawFailed: "LNURLw withdrawal failed",
   lnurlWithdrawVariableAmount:
     "Linky will receive the maximum available amount.",
+  lnurlLookupTimeout: "The server didn't answer in time.",
   lnurlPayLoading: "Loading payment details…",
   lnurlPayLoadFailed: "Couldn't load payment details",
   lnurlPayAmountTooLow: "Amount is below the {min} sat minimum.",
@@ -1610,6 +1623,7 @@ export const en = {
   nearbySells: "Nearby · Has bitcoin to spare",
   nearbyYou: "You",
   beacon: "Beacon",
+  beaconNotStopped: "The beacon could not be turned off. Try again.",
   beaconStatusOff: "Off",
   beaconStatusBroadcastingOne: "Broadcasting to 1 contact",
   beaconStatusBroadcastingOther: "Broadcasting to {count} contacts",

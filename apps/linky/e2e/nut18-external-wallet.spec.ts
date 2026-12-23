@@ -150,10 +150,9 @@ for (const scenario of scenarios) {
       if ("lightning" in scenario) {
         await expect(
           shown(
-            page.getByText(
-              `Pay through ${new URL(targetMintUrl).host}? It will be added to your mints.`,
-              { exact: true },
-            ),
+            page.getByText(`Pay through ${new URL(targetMintUrl).host}?`, {
+              exact: true,
+            }),
           ),
         ).toBeVisible();
       }

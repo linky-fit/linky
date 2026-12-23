@@ -299,6 +299,10 @@ export const cs = {
     "Toto zařízení není synchronizované. Odhlášení smaže změny a peníze, které se nedostaly na server. Zpátky se přihlásíte jen se zálohovanými klíči. Máte klíče uložené?",
   logoutConfirmBackedUp: "Mám zálohu, odhlásit",
   logoutConfirmBackUpFirst: "Nejdřív zálohovat klíče",
+  logoutStorageRefused:
+    "Úložiště tohoto prohlížeče odhlášení odmítlo. Jste stále přihlášeni.",
+  logoutNotStarted:
+    "Odhlášení nezačalo a jste stále přihlášeni. Zkuste to znovu.",
   logoutPendingAddressClaim:
     "Zaplacená adresa linky.fit ({address}) se pro {identity} ještě získává. Odhlášením teď o ni přijdete. Nejdřív to zkuste znovu, nebo se přesto odhlaste.",
 
@@ -422,6 +426,8 @@ export const cs = {
   defaultIdentityArmedHint:
     "Tímto se přepnete zpět na identitu odvozenou z vašich hlavních klíčů. Klikněte ještě jednou pro potvrzení.",
   nostrPasteInvalid: "Neplatný Nostr klíč (očekávám nsec…).",
+  nostrIdentitySwitchFailed:
+    "Identitu se nepodařilo přepnout. Zkuste to znovu.",
   nostrKeySwitchProfilePublishFailed:
     "Profil se nepodařilo publikovat pod novým klíčem. Klíče nebyly změněny — zkuste to znovu.",
   identityProfileChoiceTitle: "Jaký profil má tato identita používat?",
@@ -1470,15 +1476,21 @@ export const cs = {
   paySend: "Zaplatit",
   paymentRequestConfirmTitle: "Potvrdit platbu",
   paymentRequestConfirmRecipient: "Příjemce: {recipient}",
-  paymentRequestConfirmMint: "Mint: {mint}",
   paymentRequestInsecureTransport:
     "Platební požadavek používá nezabezpečený přenos (http). Odmítnuto.",
   paymentRequestInsecureTransportWarning:
     "Pozor: tento požadavek posílá tokeny přes nezabezpečené spojení (http).",
-  paymentRequestAddMint:
-    "Zaplatit přes {mint}? Mincovna se přidá mezi tvoje mincovny.",
+  paymentRequestPricingFailed:
+    "Nic se nezaplatilo: síť selhala dřív, než Linky zjistilo cenu platby.",
+  paymentRequestPriceAgain: "Zkusit znovu",
+  paymentRequestMintMoveTitle: "Zaplatit přes {mint}?",
+  paymentRequestMintMove:
+    "Příjemce tuto mincovnu přijímá. Linky tam nejdřív přesune peníze z {source}.",
+  paymentRequestMintMoveAddsMint:
+    "Příjemce tuto mincovnu přijímá. Linky tam nejdřív přesune peníze z {source} a přidá ji mezi tvoje mincovny.",
   paymentRequestFees: "Plus poplatky až {fee}",
-  paymentRequestMaxTotal: "Celkem nejvýš {total}; nevyužité poplatky se vrátí",
+  paymentRequestMaxTotal:
+    "Nejvýš {total} včetně poplatků až {fee}. Nevyužité poplatky se vrátí.",
   paymentRequestOtherRecipient:
     "Tato platba půjde na {recipient}, ne osobě z tohoto chatu.",
   paymentRequestEnterAmount: "Zadej částku",
@@ -1546,6 +1558,7 @@ export const cs = {
   lnurlWithdrawPending: "Výběr čeká na připsání do peněženky.",
   lnurlWithdrawFailed: "Výběr přes LNURLw selhal",
   lnurlWithdrawVariableAmount: "Linky vyzvedne maximální dostupnou částku.",
+  lnurlLookupTimeout: "Server neodpověděl včas.",
   lnurlPayLoading: "Načítám platební údaje…",
   lnurlPayLoadFailed: "Nepodařilo se načíst platební údaje",
   lnurlPayAmountTooLow: "Částka je pod minimum {min} sat.",
@@ -1624,6 +1637,7 @@ export const cs = {
   nearbySells: "V okolí · Má bitcoin navíc",
   nearbyYou: "Vy",
   beacon: "Maják",
+  beaconNotStopped: "Maják se nepodařilo vypnout. Zkuste to znovu.",
   beaconStatusOff: "Vypnuto",
   beaconStatusBroadcastingOne: "Vysílá 1 kontaktu",
   beaconStatusBroadcastingOther: "Vysílá kontaktům: {count}",

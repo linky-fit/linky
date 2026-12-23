@@ -71,6 +71,10 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The public photo upload returned an HTTPS URL and a matching SHA-256. The profile can now publish that URL.",
   "profile.pictureUploadFailed":
     "The public photo upload failed. The profile save stops before replacing the previously published photo.",
+  "profile.photoFailed":
+    "The user picked a profile photo or opened the selfie camera and got no photo: the image could not be read, or the camera was denied or missing. The payload has the raw error.",
+  "profile.saveFailed":
+    "Saving the own profile stopped: the photo upload failed, or no relay took the status or the profile. The form keeps the edits. The payload has the upload error or the name of the publish failure; the relays' answers are in the wire rows.",
   "identitySwitch.profileChecked":
     "Before switching identity (target custom: a pasted custom identity; default: back to the identity the recovery seed derives), Linky fetched that identity's profile from the current relays and looked up its bought linky.fit name on npub.linky.fit. profile none: relays answered with no profile, so the switch publishes the Linky profile right away. found: the user picks the Linky or the Nostr profile. unchecked: no relay answered, so the user may only publish the Linky profile or cancel. boughtName found makes the name the identity's address and handle; none or lookup-failed use its npub address. The pubkey link is the identity to switch to.",
   "identitySwitch.profileChosen":
@@ -79,6 +83,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "An Android start found the encrypted preferences the Capacitor shell (fit.linky.app up to 26.12.1) kept the identity in, and moved it into the secure store before reading the session. migrated: the device signed into that account, with its stored secrets and what its recovery seed derives for the ones it lacked, and waits for the account's data from the Evolu relays; identitySource custom means its active nsec is not the seed's. finished: an earlier start saved the account and every secret of it reads back; this one restored a missing identity source marker, copied its attached identity and removed the shell's copy. empty: the shell's preferences held no identity and were removed. The shell's copy stays for the next start on every other outcome: unreadable (it could not be decrypted), noSeed (it holds no recovery seed), invalidSeed (its seed derives nothing), signedIn (the device holds another account, or not all of this one), secretsUnavailable (the secure store could not answer), notSaved (the app could not save the secrets or the identity source marker) and notCleared (the account moved, but the shell's copy was not removed; a later start or a logout removes it). Values are never logged.",
   "auth.loggedOut":
     "User confirmed logout. Every open tab reloads and the first one to boot deletes everything the site stored on this device: the Evolu databases, IndexedDB (including this inspector buffer), localStorage, caches and the service worker. The payload says whether Evolu was connected, i.e. whether unsynced data may have been lost.",
+  "auth.logoutNotStarted":
+    "The user confirmed a logout, but the device did not take it: the browser's storage or service worker refused. Erasing the device did not start and the user stays logged in. The payload has the raw error.",
   "push.nativeRegistered":
     "The iOS or Android app registered this phone's Expo push token for the identity with the push service, or failed to (no permission, no token on a simulator or a phone without Google Play Services, or a server error); the payload has the platform and the error, never the token. Fires on enabling notifications, on the first start online, on each revalidation when the app comes to the foreground and when the OS rotates the token. Earlier Android builds logged `transport` `fcm` or `unifiedpush` here.",
   "push.nativeUnregistered":

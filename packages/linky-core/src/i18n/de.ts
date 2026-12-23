@@ -306,6 +306,10 @@ export const de = {
     "Dieses Gerät ist nicht synchronisiert. Beim Abmelden werden Änderungen und Guthaben gelöscht, die keinen Server erreicht haben. Anmelden kannst du dich danach nur mit deinen gesicherten Schlüsseln. Hast du deine Schlüssel gesichert?",
   logoutConfirmBackedUp: "Ich habe ein Backup, abmelden",
   logoutConfirmBackUpFirst: "Zuerst Schlüssel sichern",
+  logoutStorageRefused:
+    "Der Speicher dieses Browsers hat die Abmeldung abgelehnt. Du bist weiterhin angemeldet.",
+  logoutNotStarted:
+    "Die Abmeldung wurde nicht gestartet und du bist weiterhin angemeldet. Versuche es erneut.",
   logoutPendingAddressClaim:
     "Eine bezahlte linky.fit-Adresse ({address}) wird für {identity} noch beansprucht. Wenn du dich jetzt abmeldest, geht sie verloren. Versuche es zuerst erneut oder melde dich trotzdem ab.",
 
@@ -431,6 +435,8 @@ export const de = {
   defaultIdentityArmedHint:
     "Damit wechselst du zurück zur Identität, die aus deinem Wiederherstellungs-Seed abgeleitet wird. Klicke zum Bestätigen noch einmal.",
   nostrPasteInvalid: "Ungültiger Nostr-Schlüssel (nsec… erwartet).",
+  nostrIdentitySwitchFailed:
+    "Die Identität konnte nicht gewechselt werden. Versuche es erneut.",
   nostrKeySwitchProfilePublishFailed:
     "Profil konnte nicht unter dem neuen Schlüssel veröffentlicht werden. Schlüssel wurden nicht gewechselt — bitte erneut versuchen.",
   identityProfileChoiceTitle: "Welches Profil soll diese Identität nutzen?",
@@ -1484,16 +1490,21 @@ export const de = {
   paySend: "Bezahlen",
   paymentRequestConfirmTitle: "Zahlung bestätigen",
   paymentRequestConfirmRecipient: "Empfänger: {recipient}",
-  paymentRequestConfirmMint: "Mint: {mint}",
   paymentRequestInsecureTransport:
     "Die Zahlungsanforderung nutzt einen unsicheren (http) Transport. Abgelehnt.",
   paymentRequestInsecureTransportWarning:
     "Achtung: Diese Anforderung sendet die Token über eine unsichere (http) Verbindung.",
-  paymentRequestAddMint:
-    "Über {mint} bezahlen? Die Mint wird zu deinen Mints hinzugefügt.",
+  paymentRequestPricingFailed:
+    "Es wurde nichts bezahlt: Das Netzwerk ist ausgefallen, bevor Linky die Kosten berechnen konnte.",
+  paymentRequestPriceAgain: "Erneut versuchen",
+  paymentRequestMintMoveTitle: "Über {mint} bezahlen?",
+  paymentRequestMintMove:
+    "Der Empfänger akzeptiert diese Mint. Linky überträgt das Geld zuerst von {source} dorthin.",
+  paymentRequestMintMoveAddsMint:
+    "Der Empfänger akzeptiert diese Mint. Linky überträgt das Geld zuerst von {source} dorthin und fügt sie zu deinen Mints hinzu.",
   paymentRequestFees: "Zzgl. bis zu {fee} Gebühren",
   paymentRequestMaxTotal:
-    "Insgesamt höchstens {total}; ungenutzte Gebühren kommen zurück",
+    "Höchstens {total}, darin bis zu {fee} Gebühren. Ungenutzte Gebühren kommen zurück.",
   paymentRequestOtherRecipient:
     "Diese Zahlung geht an {recipient}, nicht an die Person in diesem Chat.",
   paymentRequestEnterAmount: "Betrag eingeben",
@@ -1561,6 +1572,7 @@ export const de = {
   lnurlWithdrawPending: "Die Auszahlung wartet auf den Eingang in der Wallet.",
   lnurlWithdrawFailed: "LNURLw-Auszahlung fehlgeschlagen",
   lnurlWithdrawVariableAmount: "Linky empfängt den maximal verfügbaren Betrag.",
+  lnurlLookupTimeout: "Der Server hat nicht rechtzeitig geantwortet.",
   lnurlPayLoading: "Zahlungsdetails werden geladen…",
   lnurlPayLoadFailed: "Zahlungsdetails konnten nicht geladen werden",
   lnurlPayAmountTooLow: "Der Betrag liegt unter dem Minimum von {min} sat.",
@@ -1638,6 +1650,8 @@ export const de = {
   nearbySells: "In der Nähe · Hat Bitcoin übrig",
   nearbyYou: "Du",
   beacon: "Beacon",
+  beaconNotStopped:
+    "Der Beacon konnte nicht ausgeschaltet werden. Versuche es erneut.",
   beaconStatusOff: "Aus",
   beaconStatusBroadcastingOne: "Sendet an 1 Kontakt",
   beaconStatusBroadcastingOther: "Sendet an {count} Kontakte",

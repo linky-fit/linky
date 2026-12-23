@@ -307,6 +307,10 @@ export const pt = {
     "Este aparelho não está sincronizado. Sair apaga alterações e fundos que ainda não chegaram a um servidor. Você só consegue entrar de novo com suas chaves salvas. Você salvou suas chaves?",
   logoutConfirmBackedUp: "Tenho um backup, sair",
   logoutConfirmBackUpFirst: "Salvar as chaves primeiro",
+  logoutStorageRefused:
+    "O armazenamento deste navegador recusou a saída. Você continua conectado.",
+  logoutNotStarted:
+    "A saída não começou e você continua conectado. Tente de novo.",
   logoutPendingAddressClaim:
     "Um endereço linky.fit pago ({address}) ainda está sendo obtido para {identity}. Sair agora faz você perdê-lo. Tente de novo primeiro ou saia mesmo assim.",
 
@@ -432,6 +436,8 @@ export const pt = {
   defaultIdentityArmedHint:
     "Isto volta para a identidade derivada da sua seed de recuperação. Toque mais uma vez para confirmar.",
   nostrPasteInvalid: "Chave Nostr inválida (esperado nsec…).",
+  nostrIdentitySwitchFailed:
+    "Não foi possível trocar a identidade. Tente de novo.",
   nostrKeySwitchProfilePublishFailed:
     "Não foi possível publicar seu perfil com a nova chave. As chaves não foram trocadas — tente de novo.",
   identityProfileChoiceTitle: "Qual perfil esta identidade deve usar?",
@@ -1483,16 +1489,21 @@ export const pt = {
   paySend: "Pagar",
   paymentRequestConfirmTitle: "Confirmar pagamento",
   paymentRequestConfirmRecipient: "Destinatário: {recipient}",
-  paymentRequestConfirmMint: "Mint: {mint}",
   paymentRequestInsecureTransport:
     "O pedido de pagamento usa um transporte inseguro (http). Rejeitado.",
   paymentRequestInsecureTransportWarning:
     "Aviso: este pedido envia os tokens por uma conexão insegura (http).",
-  paymentRequestAddMint:
-    "Pagar através de {mint}? Ela será adicionada às suas mints.",
+  paymentRequestPricingFailed:
+    "Nada foi pago: a rede falhou antes de o Linky calcular o custo.",
+  paymentRequestPriceAgain: "Tentar de novo",
+  paymentRequestMintMoveTitle: "Pagar através de {mint}?",
+  paymentRequestMintMove:
+    "O destinatário aceita esta mint. O Linky primeiro move o dinheiro de {source} para lá.",
+  paymentRequestMintMoveAddsMint:
+    "O destinatário aceita esta mint. O Linky primeiro move o dinheiro de {source} para lá e a adiciona às suas mints.",
   paymentRequestFees: "Mais até {fee} em taxas",
   paymentRequestMaxTotal:
-    "No máximo {total} no total; taxas não usadas voltam para você",
+    "No máximo {total}, incluindo até {fee} em taxas. Taxas não usadas voltam para você.",
   paymentRequestOtherRecipient:
     "Este pagamento vai para {recipient}, não para a pessoa desta conversa.",
   paymentRequestEnterAmount: "Digite o valor",
@@ -1560,6 +1571,7 @@ export const pt = {
   lnurlWithdrawPending: "O saque está aguardando liquidação na carteira.",
   lnurlWithdrawFailed: "O saque LNURLw falhou",
   lnurlWithdrawVariableAmount: "O Linky vai receber o valor máximo disponível.",
+  lnurlLookupTimeout: "O servidor não respondeu a tempo.",
   lnurlPayLoading: "Carregando dados do pagamento…",
   lnurlPayLoadFailed: "Não foi possível carregar os dados do pagamento",
   lnurlPayAmountTooLow: "O valor está abaixo do mínimo de {min} sat.",
@@ -1640,6 +1652,7 @@ export const pt = {
   nearbySells: "Por perto · Tem bitcoin de sobra",
   nearbyYou: "Você",
   beacon: "Beacon",
+  beaconNotStopped: "Não foi possível desligar o beacon. Tente de novo.",
   beaconStatusOff: "Desligado",
   beaconStatusBroadcastingOne: "Transmitindo para 1 contato",
   beaconStatusBroadcastingOther: "Transmitindo para {count} contatos",
