@@ -184,6 +184,7 @@ export const de = {
     "Jedes deiner Geräte, auf dem Linky läuft, sendet die Zahlung, auch im Hintergrund. Hat es eine Minute nach Fälligkeit keines gesendet, erinnern wir dich, Linky zu öffnen; bei geöffneter App siehst du, wie die Zahlung rausgeht.",
   recurringRepeatAction: "Regelmäßig wiederholen",
   feedback: "Feedback",
+  privacyPolicy: "Datenschutzerklärung",
   settingsAbout: "Über Linky",
   supportLinky: "Linky unterstützen",
   supportLinkyTitle: "Entwicklung unterstützen",

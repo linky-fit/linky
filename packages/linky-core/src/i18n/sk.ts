@@ -180,6 +180,7 @@ export const sk = {
     "Platbu odošle ktorékoľvek vaše zariadenie, na ktorom beží Linky, aj na pozadí. Ak ju žiadne neodošle do minúty po splatnosti, dostanete pripomienku, aby ste Linky otvorili; pri otvorenej aplikácii uvidíte, ako platba odchádza.",
   recurringRepeatAction: "Opakovať pravidelne",
   feedback: "Spätná väzba",
+  privacyPolicy: "Ochrana súkromia",
   settingsAbout: "O aplikácii",
   supportLinky: "Podporiť Linky",
   supportLinkyTitle: "Podporte vývoj",

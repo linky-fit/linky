@@ -35,7 +35,11 @@ const trailingSlashRedirect = (): Plugin => ({
     server.middlewares.use(
       (req: IncomingMessage, res: ServerResponse, next: NextFunction) => {
         const url = req.url ?? "";
-        if (/^\/(cashu|follow-us|demo\/auth|blog(\/[\w-]+)?)$/u.test(url)) {
+        if (
+          /^\/(cashu|child-safety|terms|follow-us|demo\/auth|blog(\/[\w-]+)?)$/u.test(
+            url,
+          )
+        ) {
           res.statusCode = 302;
           res.setHeader("Location", `${url}/`);
           res.end();
@@ -197,11 +201,13 @@ export default defineConfig(({ mode }) => {
           ...blogArticleInputs,
           blog: path.resolve(__dirname, "blog/index.html"),
           cashu: path.resolve(__dirname, "cashu/index.html"),
+          childSafety: path.resolve(__dirname, "child-safety/index.html"),
           demoAuth: path.resolve(__dirname, "demo/auth/index.html"),
           followUs: path.resolve(__dirname, "follow-us/index.html"),
           main: path.resolve(__dirname, "index.html"),
           privacy: path.resolve(__dirname, "privacy.html"),
           profile: path.resolve(__dirname, "p/index.html"),
+          terms: path.resolve(__dirname, "terms/index.html"),
         },
       },
     },
