@@ -23,13 +23,23 @@ const PREVIEW_NPUB_PATTERN =
   /(?:nostr:)?npub1[023456789acdefghjklmnpqrstuvwxyz]+(?:@npub\.cash)?/gi;
 const PREVIEW_CASHU_PATTERN = /cashu[0-9A-Za-z_-]+={0,2}/gi;
 
-const formatInlinePreviewEntities = (content: string): string => {
+/** Words an npub or a token inside a message; null keeps its shortened form. */
+export type DescribeEntity = (entity: string) => string | null;
+
+const formatInlinePreviewEntities = (
+  content: string,
+  describeEntity: DescribeEntity = () => null,
+): string => {
   const withShortNpubs = content.replace(PREVIEW_NPUB_PATTERN, (match) => {
+    const description = describeEntity(match);
+    if (description !== null) return description;
     const normalized = normalizeNpubIdentifier(match);
     return normalized ? formatShortNpub(normalized) : match;
   });
 
   return withShortNpubs.replace(PREVIEW_CASHU_PATTERN, (match) => {
+    const description = describeEntity(match);
+    if (description !== null) return description;
     const token = extractCashuTokenFromText(match);
     return previewTokenText(token) ?? match;
   });
@@ -43,12 +53,17 @@ export const chatMessagePlainText = (content: string): string => {
     : content;
 };
 
-/** A text message on one line: contacts as short npubs, tokens as amounts, a shared listing as its note or title. */
-export const textMessagePreview = (content: string, t: Translate): string => {
+/** A text message on one line: contacts and tokens shortened or as `describeEntity` words them, a shared listing as its note or title. */
+export const textMessagePreview = (
+  content: string,
+  t: Translate,
+  describeEntity?: DescribeEntity,
+): string => {
   const sharedListing = parseSharedListingMessage(content);
-  if (!sharedListing) return formatInlinePreviewEntities(content);
+  if (!sharedListing)
+    return formatInlinePreviewEntities(content, describeEntity);
   return sharedListing.note
-    ? formatInlinePreviewEntities(sharedListing.note)
+    ? formatInlinePreviewEntities(sharedListing.note, describeEntity)
     : t("chatListingMessage").replace(
         "{title}",
         sharedListing.shared.listing.title,
@@ -59,6 +74,7 @@ interface FormatChatMessagePreviewArgs {
   content: string;
   /** A deleted message previews as its placeholder, whatever `content` holds. */
   deleted?: boolean | undefined;
+  describeEntity?: DescribeEntity | undefined;
   direction?: "in" | "out" | null;
   formatDisplayedAmountText: (amountSat: number) => string;
   t: Translate;
@@ -67,12 +83,14 @@ interface FormatChatMessagePreviewArgs {
 export const formatChatMessagePreviewText = ({
   content,
   deleted = false,
+  describeEntity,
   direction,
   formatDisplayedAmountText,
   t,
 }: FormatChatMessagePreviewArgs): string => {
   if (deleted) return t("chatMessageDeleted");
-  if (parseSharedListingMessage(content)) return textMessagePreview(content, t);
+  if (parseSharedListingMessage(content))
+    return textMessagePreview(content, t, describeEntity);
   const privateImage = parsePrivateImageMessage(content);
   if (privateImage) {
     return privateImagePreviewText(t, privateImage);
@@ -120,5 +138,5 @@ export const formatChatMessagePreviewText = ({
       : t("paymentRequestDeclinedPreviewIncoming");
   }
 
-  return textMessagePreview(content, t);
+  return textMessagePreview(content, t, describeEntity);
 };

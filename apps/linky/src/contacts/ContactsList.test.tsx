@@ -8,10 +8,12 @@ import { createId, createIdFromString } from "@linky-fit/linksync";
 import { tokenContactPickAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
 import { en } from "@linky-fit/linky-core/i18n/en";
 import { contactsSearchAtom } from "@linky-fit/linky-core/state/contacts/contactsList";
+import { formatContactMessageTimestamp } from "@linky-fit/linky-core/utils/formatting";
 import { router } from "expo-router";
 import { act, useEffect } from "react";
 import { useLocalReadCursor } from "../chat/localReadCursor";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { testTokenText } from "../../test/cashuToken";
 import { render } from "../../test/render";
 
 const contact = (
@@ -33,7 +35,10 @@ interface ListView {
   pinnedKeys: Set<string>;
   offers: Set<string>;
   unread: Map<string, number>;
-  lastAt: Map<string, { createdAtSec: number }>;
+  lastAt: Map<
+    string,
+    { createdAtSec: number; content?: string; direction?: string }
+  >;
   contactsLoaded: boolean;
 }
 
@@ -266,8 +271,10 @@ describe("ContactsList", () => {
       id: title,
       peers: [makeIdentity().pubkey, makeIdentity().pubkey],
       title,
+      label: title,
       people: [],
       preview: "",
+      time: "",
       lastAt,
       unreadAt: 0,
       active: false,
@@ -315,9 +322,11 @@ describe("ContactsList", () => {
       {
         id: "Ride",
         title: "Ride",
+        label: "Ride",
         peers: [],
         people: [],
         preview: "",
+        time: "",
         active: false,
         lastAt: 100,
         unreadAt: 100,
@@ -365,6 +374,49 @@ describe("ContactsList", () => {
     expect(text.indexOf("New contacts")).toBeGreaterThan(-1);
     expect(text.indexOf("New contacts")).toBeLessThan(text.indexOf("Eve"));
     expect(text.indexOf("Eve")).toBeLessThan(text.indexOf("Other contacts"));
+  });
+
+  it("tells a screen reader the unread state, the last message in words and its time", async () => {
+    const bob = contact("Bob", { npub: encodeNpub(makeIdentity().pubkey) });
+    const stranger = encodeNpub(makeIdentity().pubkey);
+    const messages: Record<string, string> = {
+      Text: "See you at five",
+      Long: "a".repeat(50),
+      Token: testTokenText,
+      "Token in text": `Thanks! ${testTokenText}`,
+      "Broken token": `${testTokenText.slice(0, 60)} oops`,
+      Mention: `Ask nostr:${bob.npub} about cashu`,
+      Stranger: `Ask ${stranger}`,
+    };
+    const contacts = Object.keys(messages).map((name) => contact(name));
+    view.sections.conversations = [...contacts, bob];
+    const createdAtSec = new Date(2020, 4, 6).getTime() / 1000;
+    for (const { id, name } of contacts)
+      view.lastAt.set(id, {
+        createdAtSec,
+        content: messages[name ?? ""] ?? "",
+        direction: "in",
+      });
+    view.unread.set(contacts[0]?.id ?? "", createdAtSec);
+    const { container } = await renderList();
+    const time = formatContactMessageTimestamp(createdAtSec);
+    expect(
+      Array.from(
+        container.querySelectorAll('[data-testid="contact-row-saved"] button'),
+        (row) => row.getAttribute("aria-label"),
+      ).sort(),
+    ).toEqual(
+      [
+        `Text, New messages, See you at five, ${time}`,
+        `Long, ${"a".repeat(40)}…, ${time}`,
+        `Token, 21 sat, ${time}`,
+        `Token in text, Thanks! 21 sat, ${time}`,
+        `Broken token, Token oops, ${time}`,
+        `Mention, Ask Bob about cashu, ${time}`,
+        `Stranger, Ask Unknown contact, ${time}`,
+        "Bob",
+      ].sort(),
+    );
   });
 
   it.each(["", "alice", "Jana Nováková"])(
