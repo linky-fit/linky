@@ -1906,6 +1906,8 @@ export const pt = {
     "Seu depósito foi confirmado. {amount} chega ao seu saldo em até 24 horas.",
   onchainSendCompletedHint: "{amount} foi enviado para sua carteira on-chain.",
   onchainReceiveCompletedHint: "{amount} está no seu saldo.",
+  onchainSendDeniedHint:
+    "Não foi possível fazer esta transação. Não envie outro pagamento. Fale com o suporte, que pode verificar se o seu já saiu.",
   onchainTransferDeniedHint:
     "Não foi possível fazer esta transação. Nada foi cobrado. Solicite-a de novo ou fale com o suporte.",
   onchainTransferSupportNote: "Observação do suporte: {reason}",

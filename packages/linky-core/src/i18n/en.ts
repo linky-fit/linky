@@ -1877,6 +1877,8 @@ export const en = {
     "Your deposit is confirmed. {amount} arrives in your balance within 24 hours.",
   onchainSendCompletedHint: "{amount} was sent to your on-chain wallet.",
   onchainReceiveCompletedHint: "{amount} is in your balance.",
+  onchainSendDeniedHint:
+    "This transaction couldn't be made. Don't send another payment. Contact support, who can check whether yours already went out.",
   onchainTransferDeniedHint:
     "This transaction couldn't be made. Nothing was charged. Request it again, or contact support.",
   onchainTransferSupportNote: "Note from support: {reason}",

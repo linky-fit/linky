@@ -1,5 +1,6 @@
 import {
   CANCELLED_BY_USER_REASON,
+  type OnchainTransferDirection,
   type OnchainTransferPhase,
 } from "@linky-fit/onchain-transfer";
 import { expect, it } from "vitest";
@@ -11,8 +12,12 @@ import {
 import { phaseHint } from "./onchainTransferLabels";
 
 const amount = (sat: number) => `${sat} sat`;
-const hintOf = (phase: OnchainTransferPhase, reason?: string) => {
-  const transfer = onchainTransferViewFixture({ phase });
+const hintOf = (
+  phase: OnchainTransferPhase,
+  reason?: string,
+  direction: OnchainTransferDirection = "receive",
+) => {
+  const transfer = onchainTransferViewFixture({ direction, phase });
   return phaseHint(
     {
       ...transfer,
@@ -46,3 +51,7 @@ it.each([
     );
   },
 );
+
+it("claims nothing about the payment of a denied send", () => {
+  expect(hintOf("denied", undefined, "send")).toBe(en.onchainSendDeniedHint);
+});

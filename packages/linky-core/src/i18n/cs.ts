@@ -1888,6 +1888,8 @@ export const cs = {
     "Vaše platba je potvrzená. {amount} vám připíšeme na zůstatek do 24 hodin.",
   onchainSendCompletedHint: "{amount} jsme poslali do vaší on-chain peněženky.",
   onchainReceiveCompletedHint: "{amount} máte na zůstatku.",
+  onchainSendDeniedHint:
+    "Tuto transakci nešlo provést. Neposílejte další platbu. Obraťte se na podporu, která ověří, jestli ta vaše už odešla.",
   onchainTransferDeniedHint:
     "Tuto transakci nešlo provést. Nic jsme vám nestrhli. Požádejte o ni znovu, nebo se obraťte na podporu.",
   onchainTransferSupportNote: "Poznámka od podpory: {reason}",

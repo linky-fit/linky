@@ -154,7 +154,12 @@ export const phaseHint = (
           : "onchainReceiveCompletedHint",
       ).replace("{amount}", amount);
     case "denied":
-      return ending("onchainTransferDeniedHint");
+      // A send can be denied after its payment went out.
+      return ending(
+        transfer.direction === "send"
+          ? "onchainSendDeniedHint"
+          : "onchainTransferDeniedHint",
+      );
     case "cancelled":
       return ending("onchainTransferCancelledHint");
     case "refunded":

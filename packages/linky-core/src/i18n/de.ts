@@ -1910,6 +1910,8 @@ export const de = {
     "Deine Einzahlung ist bestätigt. {amount} kommt innerhalb von 24 Stunden in deinem Guthaben an.",
   onchainSendCompletedHint: "{amount} wurde an deine On-Chain-Wallet gesendet.",
   onchainReceiveCompletedHint: "{amount} ist in deinem Guthaben.",
+  onchainSendDeniedHint:
+    "Diese Transaktion war nicht möglich. Sende keine weitere Zahlung. Kontaktiere den Support, der prüfen kann, ob deine schon rausgegangen ist.",
   onchainTransferDeniedHint:
     "Diese Transaktion war nicht möglich. Es wurde nichts berechnet. Fordere sie erneut an oder kontaktiere den Support.",
   onchainTransferSupportNote: "Hinweis vom Support: {reason}",
