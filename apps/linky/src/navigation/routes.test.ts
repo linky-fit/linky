@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readdirSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { createId } from "@linky-fit/linksync";
 import { parsePubkey } from "@linky-fit/linkstr";
 import { describe, expect, it } from "vitest";
@@ -8,6 +8,7 @@ import {
   destinationKinds,
   paramId,
   pathOf,
+  patternOfRouteFile,
   routes,
   upOf,
   type Destination,
@@ -200,12 +201,7 @@ describe("routes", () => {
 const appRoutePaths = (dir: string): string[] =>
   readdirSync(dir, { recursive: true, encoding: "utf8" })
     .filter((file) => file.endsWith(".tsx") && !file.includes("_layout"))
-    .map((file) =>
-      `/${relative(dir, join(dir, file))}`
-        .replace(/\.tsx$/, "")
-        .replace(/\/\([^)]+\)/g, "")
-        .replace(/\/index$/, ""),
-    );
+    .map((file) => patternOfRouteFile(`./${file}`));
 
 it("has one screen file per destination under app/(app)", () => {
   const files = appRoutePaths(join(import.meta.dirname, "../../app/(app)"));
