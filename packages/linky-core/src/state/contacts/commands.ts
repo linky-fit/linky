@@ -14,7 +14,8 @@ import { isDeletedContact } from "../../utils/contactName";
 import { formatShortNpub } from "../../utils/formatting";
 import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
 import { buildUnknownContactId } from "../../lib/contactIdentity";
-import { runWrite, type WriteOutcome } from "../../lib/storeWrite";
+import { runContactWrite } from "../../lib/contactWrite";
+import type { WriteOutcome } from "../../lib/storeWrite";
 import {
   messagesCommandsAtom,
   type MessagesCommands,
@@ -50,7 +51,9 @@ const makeContactsCommands = ({
 }): ContactsCommands => ({
   deleteContact: async (id) => {
     const deletedAtSec = Math.ceil(Date.now() / 1e3);
-    const outcome = await runWrite(
+    const outcome = await runContactWrite(
+      "delete",
+      id,
       Effect.andThen(
         contacts.archive(id, deletedAtSec),
         Effect.flatMap(conversations.ensureDirect(id), (chat) =>
@@ -68,7 +71,11 @@ const makeContactsCommands = ({
     return outcome;
   },
   restoreContact: async (id) => {
-    const outcome = await runWrite(contacts.unarchive(id));
+    const outcome = await runContactWrite(
+      "restore",
+      id,
+      contacts.unarchive(id),
+    );
     if (!outcome.ok) return outcome;
     reportAppLog({
       tag: "contacts.restored",
@@ -126,7 +133,7 @@ export interface SavedNpubContact {
  */
 export type SaveNpubContact = (
   rawNpub: string,
-  onWriteFailed: (error: string) => void,
+  onWriteFailed: () => void,
 ) => SavedNpubContact | null;
 
 /**
@@ -176,10 +183,14 @@ export const saveNpubContactAtom = Atom.keepAlive(
           };
           const saved = { contact: row, created: true, restored: false, npub };
           pending.set(npub, saved);
-          void runWrite(contactsRepository.insert(row)).then((outcome) => {
+          void runContactWrite(
+            "save",
+            row.id,
+            contactsRepository.insert(row),
+          ).then((outcome) => {
             if (outcome.ok) return;
             pending.delete(npub);
-            onWriteFailed(outcome.error);
+            onWriteFailed();
           });
           reportAppLog({
             tag: "contacts.npubSaved",
