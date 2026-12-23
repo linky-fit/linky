@@ -418,6 +418,11 @@ export const useContactEditor = ({
     const group = groups[0] ?? "";
     const groupNamesJson = serializeContactGroups(groups);
 
+    if (!name && !rawNpub && !lnAddressInput) {
+      setStatus(t("fillAtLeastOne"));
+      return;
+    }
+
     setIsSavingContact(true);
 
     let npub = rawNpub ? (normalizeNpubIdentifier(rawNpub) ?? rawNpub) : "";
@@ -456,21 +461,11 @@ export const useContactEditor = ({
         );
         setIsSavingContact(false);
         return;
-      } else if (!decodeNpub(npub)) {
-        if (editingId) {
-          setStatus(t("contactIdentifierInvalid"));
-          setIsSavingContact(false);
-          return;
-        }
-        // The new-contact form hides its prefilled npub, so nobody could correct it.
-        npub = "";
+      } else if (editingId && !decodeNpub(npub)) {
+        setStatus(t("contactIdentifierInvalid"));
+        setIsSavingContact(false);
+        return;
       }
-    }
-
-    if (!name && !npub && !lnAddress) {
-      setStatus(t("fillAtLeastOne"));
-      setIsSavingContact(false);
-      return;
     }
 
     const currentProfileNpub = normalizeNpubIdentifier(currentNpub ?? "");

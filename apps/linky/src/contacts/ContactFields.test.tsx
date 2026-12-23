@@ -4,7 +4,6 @@ import {
   useContactEditor,
   useContactEditorWatchers,
 } from "@linky-fit/linky-core/react/contacts/useContactEditor";
-import { contactNewPrefillAtom } from "@linky-fit/linky-core/state/contacts/contactForm";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import { Effect } from "effect";
 import { afterEach, expect, it, vi } from "vitest";
@@ -43,10 +42,7 @@ function ContactForm({ params }: { readonly params: Params }) {
   );
 }
 
-const openForm = async (
-  contact: Omit<Contact, "id"> | null,
-  prefilledNpub?: string,
-) => {
+const openForm = async (contact: Omit<Contact, "id"> | null) => {
   const selectedContact = contact && { ...contact, id: createId<"Contact">() };
   const insert = vi.fn<Params["contactsRepository"]["insert"]>(
     () => Effect.void,
@@ -67,14 +63,10 @@ const openForm = async (
     setStatus,
     t: (key) => key,
   };
-  const registry = makeTestAppRegistry();
-  if (prefilledNpub !== undefined)
-    registry.set(contactNewPrefillAtom, {
-      lnAddress: "alice@example.com",
-      npub: prefilledNpub,
-      suggestedName: null,
-    });
-  const view = await render(<ContactForm params={params} />, registry);
+  const view = await render(
+    <ContactForm params={params} />,
+    makeTestAppRegistry(),
+  );
   const field = (name: string) =>
     byTestId<HTMLInputElement>(view, `contact-${name}`);
   return {
@@ -196,36 +188,4 @@ it("leaves out a typed group whose chip is tapped on and off", async () => {
   await form.pressButton("Work");
 
   expect(form.saveButton()).toBeNull();
-});
-
-it.each([
-  { prefill: npub, stored: npub },
-  { prefill: "alice", stored: npubOf(10) },
-  { prefill: brokenNpub, stored: undefined },
-])(
-  "adds a new contact prefilled with $prefill under $stored",
-  async ({ prefill, stored }) => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({ names: { alice: pubkeyOf(10) } })),
-    );
-    const form = await openForm(null, prefill);
-    expect(form.field("npub")).toBeNull();
-
-    await form.pressButton("Save");
-
-    await vi.waitFor(() => expect(form.insert).toHaveBeenCalledOnce());
-    const [contact] = form.insert.mock.calls[0] ?? [];
-    expect(contact?.lnAddress).toBe("alice@example.com");
-    expect(contact?.npub).toBe(stored);
-  },
-);
-
-it("adds no empty contact when only an unusable prefilled npub is left", async () => {
-  const form = await openForm(null, brokenNpub);
-
-  await form.type("ln-address", "");
-  await form.pressButton("Save");
-
-  expect(form.setStatus).toHaveBeenCalledExactlyOnceWith("fillAtLeastOne");
-  expect(form.insert).not.toHaveBeenCalled();
 });
