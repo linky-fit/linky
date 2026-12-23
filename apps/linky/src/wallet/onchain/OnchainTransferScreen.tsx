@@ -16,16 +16,21 @@ import {
   type AmountText,
 } from "@linky-fit/linky-core/lib/onchainTransferLabels";
 import {
+  isFinishedOnchainTransferPhase,
   isOnchainSendUnpaid,
   type OnchainTransferView,
 } from "@linky-fit/linky-core/lib/onchainTransfers";
+import { onchainTransferEcash } from "@linky-fit/linky-core/lib/onchainTransferHistory";
+import type { WriteOutcome } from "@linky-fit/linky-core/lib/storeWrite";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useOnchainTransfersRepository } from "@linky-fit/linky-core/react/useLinksync";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useOnchainPayoutCheck } from "@linky-fit/linky-core/react/wallet/useOnchainPayoutCheck";
 import { useOnchainConfig } from "@linky-fit/linky-core/react/wallet/useOnchainTransferCommands";
+import { useSaveOnchainTransferLabel } from "@linky-fit/linky-core/react/wallet/useSaveLabel";
 import { useOnchainTransfers } from "@linky-fit/linky-core/react/wallet/useOnchainTransfers";
 import { useWalletBalance } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
+import { allTransactionsAtom } from "@linky-fit/linky-core/state/wallet/history";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { paymentRequestInFlightAtom } from "@linky-fit/linky-core/state/shell/confirmations";
 import { paidOnchainSendIdsAtom } from "@linky-fit/linky-core/state/wallet/onchainTransfers";
@@ -61,6 +66,7 @@ import {
 import { AppScreen } from "../../navigation/AppScreen";
 import { useRoute, useRouteItem } from "../../navigation/navigate";
 import { routePath, upOf } from "../../navigation/routes";
+import { PaymentLabelRow } from "../PaymentLabel";
 import { useSingleFlight } from "../useSingleFlight";
 import { useObserveOpenTransfer } from "./openTransfer";
 import { useOnchainCommands } from "./useOnchainCommands";
@@ -101,6 +107,7 @@ export interface OnchainTransferDetailProps {
   readonly onCopy: (text: string) => void;
   /** send: opens the payout address in the explorer; only then does Linky look for the payout itself. */
   readonly onOpenPayoutAddress: () => void;
+  readonly onSaveLabel: (label: string | null) => Promise<WriteOutcome>;
   readonly onSend: (sourceMint?: MintUrl) => void;
 }
 
@@ -325,6 +332,7 @@ export function OnchainTransferDetail(props: OnchainTransferDetailProps) {
     onContactSupport,
     onCopy,
     onOpenPayoutAddress,
+    onSaveLabel,
   } = props;
   const { t } = useTranslation();
   const amountText = useAmountText();
@@ -342,6 +350,12 @@ export function OnchainTransferDetail(props: OnchainTransferDetailProps) {
   return (
     <Stack gap="$lg">
       <PhaseStatus {...props} amountText={amountText} />
+      {/* Only a finished transfer is an entry of the history. */}
+      {isFinishedOnchainTransferPhase(phase) ? (
+        <Section grouped>
+          <PaymentLabelRow label={transfer.label} onSave={onSaveLabel} />
+        </Section>
+      ) : null}
       <MovedAmounts transfer={transfer} amountText={amountText} />
       {termsKnown ? (
         // The fee was explained before the transfer; only what arrives matters now.
@@ -461,12 +475,17 @@ function OnchainTransfer({
   const { cancelOnchainTransfer, contactSupport, sendOnchainTransferPayment } =
     useOnchainCommands();
   const checkPayout = useOnchainPayoutCheck();
+  const saveLabel = useSaveOnchainTransferLabel();
+  const ecash = onchainTransferEcash(
+    useOnchainTransfers(),
+    useAtomValue(allTransactionsAtom),
+  ).get(transfer.id);
   const cancel = useSingleFlight(() => cancelOnchainTransfer(transfer));
   const onchainConfig =
     configState.status === "ready" ? configState.config : null;
   return (
     <OnchainTransferDetail
-      transfer={transfer}
+      transfer={{ ...transfer, label: transfer.label ?? ecash?.label ?? null }}
       explorerUrl={onchainConfig?.explorerUrl ?? null}
       canPay={transfer.sendAmount <= cashuBalanceAfterMelt}
       sendBusy={paying || paidThisRun}
@@ -480,6 +499,7 @@ function OnchainTransfer({
         );
         checkPayout(transfer.payoutAddress, onchainConfig.explorerUrl);
       }}
+      onSaveLabel={(label) => saveLabel(transfer.id, ecash, label)}
       onSend={(sourceMint) => {
         // A config that has not loaded pays nothing.
         if (onchainConfig !== null && !paidThisRun)

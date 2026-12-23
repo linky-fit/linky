@@ -33,7 +33,9 @@ import type {
 } from "../../types/appTypes";
 import {
   contactRowsAtom,
+  contactRowsResultAtom,
   conversationRowsAtom,
+  conversationRowsResultAtom,
   liveRowsAtom,
 } from "../contacts/readModel";
 import { liveAtom } from "../session/live";
@@ -148,11 +150,22 @@ const removedReactionRowsAtom = liveRowsAtom(
   ),
 );
 
-const unknownSenderRowsAtom = liveRowsAtom(
-  liveAtom(
-    unknownSendersRepositoryAtom,
-    (unknownSenders) => unknownSenders,
-    "unknownSenders",
+const unknownSenderRowsResultAtom = liveAtom(
+  unknownSendersRepositoryAtom,
+  (unknownSenders) => unknownSenders,
+  "unknownSenders",
+);
+
+const unknownSenderRowsAtom = liveRowsAtom(unknownSenderRowsResultAtom);
+
+/** Whether every read behind `localMessagesAtom` answered or failed, so a message missing there is not merely unread. */
+export const localMessagesSettledAtom = Atom.keepAlive(
+  Atom.readable(
+    (get): boolean =>
+      !AsyncResult.isInitial(get(messageRowsResultAtom)) &&
+      !AsyncResult.isInitial(get(contactRowsResultAtom)) &&
+      !AsyncResult.isInitial(get(conversationRowsResultAtom)) &&
+      !AsyncResult.isInitial(get(unknownSenderRowsResultAtom)),
   ),
 );
 

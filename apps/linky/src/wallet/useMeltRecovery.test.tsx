@@ -5,6 +5,7 @@ import {
   MintUrl,
   NonNegativeAmount,
   OperationId,
+  PaymentPreimage,
   QuoteId,
   StoredOperation,
 } from "@linky-fit/linkshu";
@@ -45,6 +46,7 @@ const updateMock = vi.fn<Params["transactions"]["update"]>(() => Effect.void);
 const result = (
   status: MeltResumeResult["status"],
   quoteId = "quote-1",
+  preimage: PaymentPreimage | null = null,
 ): MeltResumeResult =>
   new MeltResumeResult({
     quoteId: QuoteId.make(quoteId),
@@ -61,6 +63,7 @@ const result = (
             feeReserve: NonNegativeAmount.make(2),
             feePaid: NonNegativeAmount.make(1),
             changeAmount: NonNegativeAmount.make(1),
+            preimage,
           })
         : null,
   });
@@ -119,6 +122,7 @@ const pendingRow = (
   unit: null,
   error: null,
   pendingLabel: null,
+  label: null,
 });
 
 const mount = async (
@@ -238,7 +242,7 @@ describe("useMeltRecovery", () => {
       [paid, unpaid],
       [
         {
-          ...pendingRow("ignored", null),
+          ...pendingRow("ignored", "another-quote"),
           id: transactionIdForOperation(paid.id),
         },
         pendingRow("tx-unpaid", "quote-op-unpaid"),
@@ -258,6 +262,44 @@ describe("useMeltRecovery", () => {
       error: "Lightning payment failed",
     });
     expect(view.pushToast).not.toHaveBeenCalled();
+    await view.unmount();
+  });
+});
+
+describe("useMeltRecovery of a row that syncs late", () => {
+  it("waits for its details, then adds the preimage of the pass that settled its melt", async () => {
+    const preimage = PaymentPreimage.make("5e".repeat(32));
+    const view = await mount({
+      results: [result("paid", "quote-1", preimage)],
+    });
+    view.resumePendingCashuMelts.mockResolvedValue([]);
+
+    const paidOperation = meltOperation("op-1", "paid");
+    const id = transactionIdForOperation(paidOperation.id);
+    const rerenderWithQuote = async (quoteId: string | null) => {
+      await view.rerenderWith(
+        [paidOperation],
+        [{ ...pendingRow("tx-1", quoteId), id }],
+      );
+      await act(async () => {
+        await Promise.resolve();
+      });
+    };
+
+    await rerenderWithQuote(null);
+    expect(updateMock).not.toHaveBeenCalled();
+    await rerenderWithQuote("quote-1");
+
+    expect(updateMock).toHaveBeenCalledExactlyOnceWith(id, {
+      status: "ok",
+      amount: 40,
+      fee: 1,
+      detailsJson: JSON.stringify({
+        meltQuoteId: "quote-1",
+        lightningPreimage: preimage,
+      }),
+    });
+    expect(view.pushToast).toHaveBeenCalledOnce();
     await view.unmount();
   });
 });

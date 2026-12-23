@@ -178,6 +178,7 @@ const paidReceipt = (): Effect.Effect<MeltReceipt, InsufficientFunds> =>
       paidAmount: Amount.make(96),
       feeReserve: NonNegativeAmount.make(4),
       feePaid: NonNegativeAmount.make(2),
+      swapFee: NonNegativeAmount.make(1),
       changeAmount: NonNegativeAmount.make(0),
     }),
   );
@@ -318,6 +319,7 @@ describe("Autoswap.claim", () => {
     expect(exit.value.targetMint).toBe(targetMint);
     expect(exit.value.movedAmount).toBe(96);
     expect(exit.value.feePaid).toBe(2);
+    expect(exit.value.swapFee).toBe(1);
 
     // The whole spendable balance was quoted at the target, and the invoice
     // it produced is the one the melt paid.

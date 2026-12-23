@@ -1,3 +1,4 @@
+import type { OnchainTransferId } from "@linky-fit/linksync";
 import {
   isFinishedOnchainTransferPhase,
   type OnchainTransferView,
@@ -20,29 +21,52 @@ export const historyEntryTime = (entry: HistoryEntry): number =>
     : entry.transfer.createdAtSec;
 
 /**
+ * The transactions the completed transfers' rows stand for, by transfer id: the
+ * first settled one in the transfer's direction naming its id as the NUT-18
+ * request id, which is its ecash paid to or received from the on-chain
+ * operator.
+ */
+export const onchainTransferEcash = (
+  transfers: readonly OnchainTransferView[],
+  transactions: readonly TransactionItem[],
+): ReadonlyMap<OnchainTransferId, TransactionItem> => {
+  const byRequest = new Map<string, TransactionItem>();
+  for (const item of [...transactions].reverse()) {
+    if (item.status !== "ok" || item.hiddenReason !== null || item.isReturned)
+      continue;
+    const requestId = readRequestIdFromDetails(item.details);
+    const key = `${item.direction}:${requestId}`;
+    if (requestId !== null && !byRequest.has(key)) byRequest.set(key, item);
+  }
+  const ecash = new Map<OnchainTransferId, TransactionItem>();
+  for (const { direction, id, phase } of transfers) {
+    const item = byRequest.get(`${direction === "send" ? "out" : "in"}:${id}`);
+    if (item && phase === "completed") ecash.set(id, item);
+  }
+  return ecash;
+};
+
+/**
  * The payment history with the user's finished on-chain transfers among the
  * transactions at their time, newest first; the unfinished ones are listed
- * apart. A settled transaction naming a transfer's id as its NUT-18 request id
- * is that transfer's ecash, paid to or received from the on-chain operator, so
- * the transfer's row stands for it; a pending or failed one stays visible.
+ * apart. A transfer takes the place of its ecash, whose label it shows when it
+ * has none. Any other transaction naming a transfer stays visible.
  */
 export const withOnchainTransfers = (
   transactions: readonly TransactionItem[],
   transfers: readonly OnchainTransferView[],
 ): readonly HistoryEntry[] => {
-  const transferIds = new Set<string>(transfers.map(({ id }) => id));
-  const entries: HistoryEntry[] = [
-    ...transactions
-      .filter(
-        (item) =>
-          item.status !== "ok" ||
-          !transferIds.has(readRequestIdFromDetails(item.details) ?? ""),
-      )
-      .map((item) => ({ kind: "transaction" as const, item })),
-    ...transfers
-      .filter((transfer) => isFinishedOnchainTransferPhase(transfer.phase))
-      .map((transfer) => ({ kind: "onchainTransfer" as const, transfer })),
-  ];
+  const ecash = onchainTransferEcash(transfers, transactions);
+  const replaced = new Set(ecash.values());
+  const entries: HistoryEntry[] = [];
+  for (const transfer of transfers) {
+    if (!isFinishedOnchainTransferPhase(transfer.phase)) continue;
+    const label = transfer.label ?? ecash.get(transfer.id)?.label ?? null;
+    entries.push({ kind: "onchainTransfer", transfer: { ...transfer, label } });
+  }
+  for (const item of transactions)
+    if (item.hiddenReason === null && !replaced.has(item))
+      entries.push({ kind: "transaction", item });
   // Stable, so transactions of one second keep their order.
   entries.sort((a, b) => historyEntryTime(b) - historyEntryTime(a));
   return entries;

@@ -2,6 +2,12 @@ import {
   encodePaymentRequestPayload,
   PaymentRequestId,
 } from "@linky-fit/linkshu/payment-request";
+import {
+  createId,
+  createIdFromString,
+  OwnerId,
+  type TransactionRecord,
+} from "@linky-fit/linksync";
 import { encode } from "cbor-x";
 import { nip19 } from "nostr-tools";
 import { describe, expect, it } from "vitest";
@@ -9,6 +15,7 @@ import type { LocalNostrMessage } from "../types/appTypes";
 import { encodeBase64Url } from "../utils/base64";
 import { buildCashuPaymentRequestMessage } from "./paymentRequestMessage";
 import {
+  foldPaidRequests,
   hasPendingPaymentFor,
   paymentRequestAnswersByRumorId,
   receivedSatByRequestId,
@@ -16,7 +23,11 @@ import {
   transactionRequestStatus,
   type ReceivedSatByRequestId,
 } from "./paymentRequestStatus";
-import type { TransactionItem } from "./transactionHistory";
+import {
+  buildTransactionHistory,
+  type HistoryRecord,
+  type TransactionItem,
+} from "./transactionHistory";
 
 const REQUEST_ID = PaymentRequestId.make("request-1");
 // getPublicKey of the all-ones secret key; the parser checks it is on-curve.
@@ -204,24 +215,43 @@ describe("requestIdFulfilledBy", () => {
   });
 });
 
-type ReceiveRecord = Parameters<typeof receivedSatByRequestId>[0][number];
-
 describe("receivedSatByRequestId", () => {
-  const detailsJson = (requestId: string | null) =>
-    requestId === null ? null : JSON.stringify({ requestId });
   const receive = (
     requestId: string | null,
     amount: number | null,
-    overrides: Partial<ReceiveRecord> = {},
-  ): ReceiveRecord => ({
+    overrides: Partial<HistoryRecord> = {},
+    gainedTokenIds?: string[],
+  ): HistoryRecord => ({
+    id: createId<"Transaction">(),
     amount,
-    detailsJson: detailsJson(requestId),
+    category: "cashu",
+    contactId: null,
+    createdAtSec: 1,
+    detailsJson: JSON.stringify({
+      ...(requestId === null ? {} : { requestId }),
+      ...(gainedTokenIds ? { gainedTokenIds } : {}),
+    }),
     direction: "in",
+    error: null,
+    fee: null,
+    label: null,
     mint: "https://mint.example",
     method: "cashu_receive",
+    note: null,
+    pendingLabel: null,
     status: "ok",
     unit: "sat",
     ...overrides,
+  });
+
+  it("counts a receive two rows record once", () => {
+    expect(
+      receivedSatByRequestId([
+        receive(REQUEST_ID, 21, {}, ["token-1"]),
+        receive(REQUEST_ID, 21, {}, ["token-1"]),
+        receive(REQUEST_ID, 21, {}, ["token-2"]),
+      ]),
+    ).toEqual(new Map([[REQUEST_ID, new Map([["https://mint.example", 42]])]]));
   });
 
   it("counts only receipts from the original strict list, including partial payments", () => {
@@ -286,13 +316,16 @@ describe("transactionRequestStatus", () => {
     direction: "in",
     error: null,
     fee: null,
+    hiddenLabelIds: [],
+    labelOperationId: null,
     hiddenReason: null,
-    id: "request-row",
+    id: createIdFromString<"Transaction">("request-row"),
     isReturned: false,
     method: "cashu_chat",
     mint: null,
     note: null,
     pendingLabel: null,
+    label: null,
     status: "ok",
     unit: "sat",
   };
@@ -306,5 +339,151 @@ describe("transactionRequestStatus", () => {
     expect(
       transactionRequestStatus(requestRow, receivedSat(70), new Set()),
     ).toBe("paid");
+  });
+});
+
+describe("foldPaidRequests", () => {
+  const contactId = createIdFromString<"Contact">("payer");
+  const record = (
+    id: string,
+    overrides: Partial<TransactionRecord>,
+  ): TransactionRecord => ({
+    id: createIdFromString<"Transaction">(id),
+    ownerId: OwnerId.orThrow("AAAAAAAAAAAAAAAAAAAAAA"),
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    createdAtSec: 1,
+    direction: "in",
+    status: "ok",
+    category: "cashu",
+    amount: null,
+    fee: null,
+    method: "cashu_receive",
+    note: null,
+    detailsJson: JSON.stringify({ requestId: REQUEST_ID }),
+    iconKind: null,
+    contactId: null,
+    mint: "https://mint.example",
+    unit: "sat",
+    error: null,
+    pendingLabel: null,
+    label: null,
+    ...overrides,
+  });
+  const request = record("request", {
+    amount: 100,
+    contactId,
+    method: "cashu_chat",
+    label: "Birthday",
+    note: "Dinner",
+    detailsJson: JSON.stringify({
+      requestId: REQUEST_ID,
+      mintUrls: ["https://mint.example"],
+    }),
+  });
+  const history = (records: readonly TransactionRecord[]) =>
+    foldPaidRequests(
+      buildTransactionHistory(records, []).transactions,
+      receivedSatByRequestId(records),
+    );
+  const listed = (records: readonly TransactionRecord[]) =>
+    history(records).flatMap(({ amount, createdAtSec, hiddenReason }) =>
+      hiddenReason === null ? [[createdAtSec, amount]] : [],
+    );
+
+  it("lists the payment of a paid request at its own time, with the request's note, contact and label", () => {
+    const transactions = history([
+      request,
+      record("receive", { amount: 100, createdAtSec: 5 }),
+    ]);
+    expect(transactions).toMatchObject([
+      {
+        amount: 100,
+        contactId,
+        createdAtSec: 5,
+        hiddenReason: null,
+        hiddenLabelIds: [request.id],
+        label: "Birthday",
+        method: "cashu_receive",
+        note: "Dinner",
+      },
+      { method: "cashu_chat", hiddenReason: "paidRequest" },
+    ]);
+  });
+
+  it("lists part payments beside the request until they bring in its amount", () => {
+    const parts = [
+      record("part-1", { amount: 30, createdAtSec: 2 }),
+      record("part-2", { amount: 40, createdAtSec: 3 }),
+    ];
+    expect(listed([request, ...parts])).toEqual([
+      [3, 40],
+      [2, 30],
+      [1, 100],
+    ]);
+    expect(
+      listed([
+        request,
+        ...parts,
+        record("part-3", { amount: 30, createdAtSec: 4 }),
+      ]),
+    ).toEqual([
+      [4, 30],
+      [3, 40],
+      [2, 30],
+    ]);
+  });
+
+  it("gives the request's label to its first payment, and its contact to none from an unknown sender", () => {
+    const stranger = JSON.stringify({
+      requestId: REQUEST_ID,
+      unknownContactId: "unknown:stranger",
+    });
+    expect(
+      history([
+        request,
+        record("part-1", { amount: 40, createdAtSec: 2 }),
+        record("part-2", {
+          amount: 60,
+          createdAtSec: 3,
+          detailsJson: stranger,
+        }),
+        record("elsewhere", {
+          amount: 5,
+          createdAtSec: 4,
+          mint: "https://other.example",
+        }),
+      ]).slice(0, 3),
+    ).toMatchObject([
+      { amount: 5, contactId: null, label: null, note: null },
+      { amount: 60, contactId: null, label: null, hiddenLabelIds: [] },
+      { amount: 40, contactId, label: "Birthday" },
+    ]);
+  });
+
+  it("lists an extra payment, and one at a mint the request did not list beside the open request", () => {
+    expect(
+      listed([
+        request,
+        record("receive", { amount: 100, createdAtSec: 2 }),
+        record("extra", { amount: 100, createdAtSec: 3 }),
+      ]),
+    ).toEqual([
+      [3, 100],
+      [2, 100],
+    ]);
+    expect(
+      listed([
+        request,
+        record("elsewhere", {
+          amount: 100,
+          createdAtSec: 2,
+          mint: "https://other.example",
+        }),
+      ]),
+    ).toEqual([
+      [2, 100],
+      [1, 100],
+    ]);
   });
 });

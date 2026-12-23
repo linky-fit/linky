@@ -1,6 +1,6 @@
 import type { MintProofsConfig } from "@cashu/cashu-ts";
 import { getPubKeyFromPrivKey } from "@cashu/cashu-ts";
-import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
+import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { Context, Duration, Effect, Fiber, Layer, Result } from "effect";
 import type { Scope } from "effect";
 import {
@@ -68,6 +68,8 @@ const pollIntervalFor = (ageSeconds: number): Duration.Duration =>
     : ageSeconds < 60 * 60
       ? Duration.minutes(1)
       : Duration.minutes(5);
+/** A bolt11 description field holds at most this many bytes. */
+const MAX_DESCRIPTION_BYTES = 639;
 /** Transient poll failures are expected offline; a run of them is not. */
 const MAX_CONSECUTIVE_POLL_FAILURES = 10;
 
@@ -79,6 +81,7 @@ const quoteOf = (pending: PendingTopup): TopupQuote =>
     invoice: pending.invoice,
     expiresAt: pending.expiresAt,
     locked: pending.locked,
+    note: pending.note,
   });
 
 const supportsLockedMintQuotes = (wallet: LoadedWallet): boolean => {
@@ -337,9 +340,11 @@ export class Topup extends Context.Service<Topup>()("linkshu/Topup", {
         const wallet = yield* instances.get(draft.mint, sat);
         const keysetId = yield* boundKeysetId(draft.mint, wallet);
         // cashu-ts rejects a description the mint does not advertise
-        // (NUT-04); the quote is still worth creating without it.
+        // (NUT-04), and no invoice holds an overlong one; the quote is still
+        // worth creating without it.
         const description =
           draft.description !== undefined &&
+          utf8ToBytes(draft.description).length <= MAX_DESCRIPTION_BYTES &&
           wallet.getMintInfo().supportsNut04Description("bolt11", sat)
             ? draft.description
             : undefined;
@@ -377,6 +382,7 @@ export class Topup extends Context.Service<Topup>()("linkshu/Topup", {
                 createdAt,
                 counter: null,
                 locked: lockingPubkey !== null,
+                note: draft.description,
               }),
             ).pipe(Effect.onError(() => watched.release(held)));
             emitQuoteState(inspector, "topup", pending, quote.state);

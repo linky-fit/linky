@@ -1,5 +1,11 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { mnemonicToSeedSync } from "@scure/bip39";
+import {
+  createRowId,
+  shardIndexes,
+  shardOwnerId,
+  upsertRow,
+} from "./helpers/linkyHooks";
 import {
   Bip39Seed,
   Receive,
@@ -7,7 +13,11 @@ import {
   runLinkshu,
 } from "@linky-fit/linkshu";
 import { Effect } from "effect";
-import { fundToken } from "../../../packages/linkshu/tests/integration/helpers";
+import {
+  fundToken,
+  mintUrl,
+} from "../../../packages/linkshu/tests/integration/helpers";
+import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
 import {
   MOBILE_VIEWPORT,
   readBalanceSat,
@@ -100,6 +110,59 @@ test("restored Cashu funds sync to an open second device without probing the min
       await topUp(source.page, 64);
       for (const { page } of devices)
         await expect.poll(() => readBalanceSat(page)).toBe(expectedBalance);
+    });
+
+    await test.step("a label given on one device shows in the open history of the other", async () => {
+      await openRoute(second.page, "wallet/history");
+      await openRoute(source.page, "wallet/history");
+      await shown(source.page.getByTestId("transaction-card")).first().click();
+      await shown(source.page.getByTestId("payment-label")).click();
+      await source.page.getByTestId("payment-label-input").fill("Savings");
+      await source.page.getByTestId("payment-label-save").click();
+      await expect(
+        shown(second.page.getByTestId("payment-label-text")),
+      ).toHaveText("Savings");
+      for (const { page } of devices) await openRoute(page, "wallet");
+    });
+
+    await test.step("a receive whose row was never written shows once in the history of both", async () => {
+      for (const { page } of devices) await openRoute(page, "wallet/history");
+      const cards = (page: Page) =>
+        page.getByTestId("transaction-card").filter({ visible: true });
+      const listed = await cards(source.page).count();
+      const now = Math.floor(Date.now() / 1000);
+      await upsertRow(
+        source.page,
+        "cashuOperation",
+        {
+          id: await createRowId(source.page),
+          kind: "receive",
+          status: "done",
+          mint: mintUrl,
+          unit: "sat",
+          amount: 4321,
+          feePaid: 1,
+          createdAtSec: now,
+          receivedAtSec: now,
+          tokenText: buildCashuToken({ amounts: [4321], memo: "Lunch" }),
+        },
+        await shardOwnerId(
+          source.page,
+          "cashu",
+          Number((await shardIndexes(source.page)).cashu ?? 0),
+        ),
+      );
+      for (const { page } of devices) {
+        const row = cards(page).filter({ hasText: "Lunch" });
+        await expect(row).toHaveCount(1);
+        await expect(row).toContainText("4,320");
+        await expect(cards(page)).toHaveCount(listed + 1);
+      }
+      await cards(second.page).filter({ hasText: "Lunch" }).click();
+      await expect(
+        shown(second.page.getByTestId("transaction-amount")),
+      ).toContainText("4,320");
+      for (const { page } of devices) await openRoute(page, "wallet");
     });
 
     await test.step("the other device receives after the synced topup without probing the mint", async () => {

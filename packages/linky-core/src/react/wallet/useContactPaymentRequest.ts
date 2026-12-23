@@ -87,9 +87,7 @@ export const useContactPaymentRequest = ({
         contactId,
         details: {
           mintUrls: requestMints,
-          recipientNprofile,
           requestId,
-          requestText,
         },
         direction: "in",
         method: "cashu_chat",

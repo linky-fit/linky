@@ -38,6 +38,7 @@ const setup = async (
   receiveCashuToken: ReceiveCashuToken,
   cashuTransfers: readonly TokenTransfer[] = [],
   awaitCashuTokenReceived: AwaitReceived = async () => false,
+  findTokenSource: UseSaveCashuFromTextParams["findTokenSource"] = () => null,
 ) => {
   const ref: { current: SaveCashuFromText | null } = { current: null };
   const setStatus = vi.fn();
@@ -52,6 +53,7 @@ const setup = async (
       allowTestMints: true,
       reviewToken: vi.fn(),
       awaitCashuTokenReceived,
+      findTokenSource,
       formatDisplayedAmountParts: () => ({
         amountText: "0",
         approxPrefix: "",
@@ -111,6 +113,47 @@ describe("useSaveCashuFromText", () => {
     // Lets the message-driven auto-accept stop retrying the dead token; its
     // in-session dedup resets on reload.
     expect(onResolved).toHaveBeenCalledWith("terminal");
+  });
+
+  it("records a token under its message, even one that loads during the receive", async () => {
+    const transfer = receiveTransfer("pending");
+    let source: ReturnType<UseSaveCashuFromTextParams["findTokenSource"]> =
+      null;
+    const { save, logPaymentEvent } = await setup(
+      async () => {
+        source = {
+          contactId: "alice",
+          note: "Tickets",
+          requestId: "request-1",
+        };
+        return Result.succeed(
+          new ReceiveReceipt({
+            operationId: transfer.id,
+            tokenText: transfer.tokenText,
+            mint: transfer.mint,
+            unit: transfer.unit,
+            amount: transfer.amount,
+          }),
+        );
+      },
+      [],
+      undefined,
+      () => source,
+    );
+
+    await save(transfer.tokenText, { automatic: true });
+
+    expect(logPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        contactId: "alice",
+        note: "Tickets",
+        details: {
+          acceptedToken: transfer.tokenText,
+          receivedProofIds: [],
+          requestId: "request-1",
+        },
+      }),
+    );
   });
 
   it("resumes a receive a reload left pending and records it in history", async () => {

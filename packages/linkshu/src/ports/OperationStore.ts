@@ -73,12 +73,17 @@ const operationFields = {
   feeReserve: Schema.NullOr(NonNegativeAmount),
   /** Input fee of the swap funding the melt. */
   swapFee: Schema.optional(NonNegativeAmount),
-  /** The paid melt's Lightning and input fees after change. */
+  /**
+   * The paid melt's Lightning and input fees after change; what the mint kept
+   * of a received token's `amount`.
+   */
   feePaid: Schema.optional(NonNegativeAmount),
   /** `melt` only: sum of the held inputs. */
   inputsTotal: Schema.NullOr(Amount),
   quoteId: Schema.NullOr(QuoteId),
   invoice: Schema.NullOr(Bolt11Invoice),
+  /** `topup` only: the draft's `description`, so any device can name the payment. */
+  note: Schema.optional(Schema.String),
   /** `autoswap` only: where the funds were melted out of. */
   sourceMint: Schema.NullOr(MintUrl),
   /** The receive that prompted this autoswap or its melt, when known. */
@@ -113,6 +118,10 @@ export class StoredOperation extends Schema.Class<StoredOperation>(
 )({
   id: OperationId,
   ...operationFields,
+  /** `receive` only: when it succeeded. A `done` receive without it may have been discarded. */
+  receivedAt: Schema.optionalKey(UnixSeconds),
+  /** The user's text on the payment, kept by the app's store; linkshu never sets it. */
+  label: Schema.optional(Schema.String),
 }) {}
 
 export class NewOperation extends Schema.Class<NewOperation>("NewOperation")(

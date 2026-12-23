@@ -70,6 +70,8 @@ const proofsB = [proof(8, "src-b1")];
 
 const LEGACY_PENDING_MELT_KEY_PREFIX = "linkshu.pendingMelt.";
 
+const PREIMAGE = "5e".repeat(32);
+
 const futureExpiry = () => Math.floor(Date.now() / 1000) + 600;
 
 const quoteResponse = (
@@ -92,7 +94,7 @@ const meltResponse = (
 ): MeltProofsResponse<MeltQuoteBolt11Response> => ({
   quote: quoteResponse({
     state,
-    payment_preimage: state === "PAID" ? "00" : null,
+    payment_preimage: state === "PAID" ? PREIMAGE : null,
   }),
   change,
   outputData: [],
@@ -413,6 +415,7 @@ describe("Melt.melt", () => {
       // 13 melt inputs - 10 paid - 1 change.
       feePaid: 2,
       changeAmount: 1,
+      preimage: PREIMAGE,
     });
 
     // The swap requested amount + feeReserve, fee-inclusive, with disjoint
@@ -445,11 +448,12 @@ describe("Melt.melt", () => {
     ]);
     expect(proofsIn(proofs, "held")).toHaveLength(0);
 
-    // No key material: no token text, proof secrets, or invoice in events.
+    // No key material: no token text, proof secrets, invoice or preimage in events.
     const serialized = JSON.stringify(events);
     expect(serialized).not.toContain("cashu");
     expect(serialized).not.toContain("src-a1");
     expect(serialized).not.toContain("lnbc");
+    expect(serialized).not.toContain(PREIMAGE);
   });
 
   it("fails with InsufficientFunds against amount + feeReserve before swapping", async () => {
@@ -758,7 +762,10 @@ describe("Melt.melt", () => {
     const { wallet, restoreCalls } = makeWallet({
       send: () => Promise.resolve(swappedThirteen()),
       melt: () => Promise.resolve(meltResponse("PENDING", [])),
-      checkQuote: () => Promise.resolve(quoteResponse({ state: "PAID" })),
+      checkQuote: () =>
+        Promise.resolve(
+          quoteResponse({ state: "PAID", payment_preimage: PREIMAGE }),
+        ),
       restore: () => Promise.resolve({ proofs: [proof(1, "chg")] }),
     });
     const { run } = makeHarness(wallet);
@@ -767,7 +774,11 @@ describe("Melt.melt", () => {
     assert(Exit.isSuccess(exit));
     const { receipt, proofs, operations } = exit.value;
     assert(receipt._tag === "Success");
-    expect(receipt.success).toMatchObject({ feePaid: 2, changeAmount: 1 });
+    expect(receipt.success).toMatchObject({
+      feePaid: 2,
+      changeAmount: 1,
+      preimage: PREIMAGE,
+    });
     // The change came from re-deriving the melt's own blank range.
     expect(restoreCalls).toEqual([{ start: 66, count: 2 }]);
     expect(proofsIn(proofs, "held")).toHaveLength(0);
@@ -980,7 +991,10 @@ describe("Melt.resumePending", () => {
     await interruptMelt(storage);
 
     const resuming = makeWallet({
-      checkQuote: () => Promise.resolve(quoteResponse({ state: "PAID" })),
+      checkQuote: () =>
+        Promise.resolve(
+          quoteResponse({ state: "PAID", payment_preimage: PREIMAGE }),
+        ),
       restore: () => Promise.resolve({ proofs: [proof(1, "chg")] }),
     });
     const { run, events } = makeHarness(resuming.wallet, storage);
@@ -996,7 +1010,12 @@ describe("Melt.resumePending", () => {
       operationId: operation.id,
       amount: 10,
       status: "paid",
-      receipt: { paidAmount: 10, feePaid: 2, changeAmount: 1 },
+      receipt: {
+        paidAmount: 10,
+        feePaid: 2,
+        changeAmount: 1,
+        preimage: PREIMAGE,
+      },
     });
     expect(resuming.restoreCalls).toEqual([{ start: 66, count: 2 }]);
     expect(resuming.meltCalls).toEqual([]);
@@ -1008,6 +1027,7 @@ describe("Melt.resumePending", () => {
     const serialized = JSON.stringify(events);
     expect(serialized).not.toContain("cashu");
     expect(serialized).not.toContain("lnbc");
+    expect(serialized).not.toContain(PREIMAGE);
   });
 
   it("keeps the funding fee and counts previously stored change only once on resume", async () => {
@@ -1034,6 +1054,8 @@ describe("Melt.resumePending", () => {
       swapFee: 1,
       feePaid: 2,
       changeAmount: 1,
+      // This mint's answer named none.
+      preimage: null,
     });
     expect(availableAmounts(exit.value.proofs)).toEqual([1]);
   });

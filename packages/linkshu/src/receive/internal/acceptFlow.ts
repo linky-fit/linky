@@ -10,7 +10,12 @@ import {
   TokenAlreadySpent,
   TokenParseFailed,
 } from "../../domain/errors";
-import { Amount, CurrencyUnit, UnixSeconds } from "../../domain/primitives";
+import {
+  Amount,
+  CurrencyUnit,
+  NonNegativeAmount,
+  UnixSeconds,
+} from "../../domain/primitives";
 import { sat } from "../../internal/units";
 import type { KeysetId, MintUrl, TokenText } from "../../domain/primitives";
 import type { InspectorService } from "../../inspector/Inspector";
@@ -999,13 +1004,21 @@ const recordReceive = (
 const completeReceive = (
   ctx: ReceiveContext,
   transfer: StoredOperation,
+  accepted: AcceptedToken,
   reason: string,
 ) =>
   Effect.flatMap(nowSeconds, (now) =>
     patchOperation(
       ctx,
       transfer,
-      { status: "done", error: null, receivedAt: UnixSeconds.make(now) },
+      {
+        status: "done",
+        error: null,
+        receivedAt: UnixSeconds.make(now),
+        feePaid: NonNegativeAmount.make(
+          Math.max(0, transfer.amount - accepted.amount),
+        ),
+      },
       reason,
     ),
   );
@@ -1126,7 +1139,7 @@ const receiveParsed = (
           if (finished === null || reopened === null) {
             return yield* new TokenAlreadySpent({ mint: parsed.mint });
           }
-          yield* completeReceive(ctx, reopened, reason);
+          yield* completeReceive(ctx, reopened, finished, reason);
           yield* closeDeferralsOf(ctx, parsed.tokenText);
           return receiptOf(reopened, parsed, finished);
         }
@@ -1188,7 +1201,7 @@ const receiveParsed = (
         }
 
         if (transfer.kind === "receive") {
-          yield* completeReceive(ctx, transfer, reason);
+          yield* completeReceive(ctx, transfer, accepted.success, reason);
         } else {
           yield* setProofState(
             ctx,

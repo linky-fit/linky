@@ -250,6 +250,69 @@ const resumeAndAwait = Effect.gen(function* () {
 });
 
 describe("Topup", () => {
+  it("keeps the draft's description for a restart, though the mint takes none", async () => {
+    const storage = freshStorage();
+    const before = makeHarness(makeWallet({ states: [] }).wallet, storage);
+    await before.run(
+      Effect.flatMap(Topup, (topup) =>
+        topup.start(
+          new TopupDraft({
+            mint,
+            amount: Amount.make(16),
+            description: "Lunch",
+          }),
+        ),
+      ),
+    );
+
+    const after = makeHarness(makeWallet({ states: [] }).wallet, storage);
+    const resumed = await after.run(
+      Effect.flatMap(Topup, (topup) => topup.resumePending()),
+    );
+    assert(Exit.isSuccess(resumed));
+    expect(resumed.value.map((handle) => handle.quote.note)).toEqual(["Lunch"]);
+  });
+
+  it("asks for a plain quote when the description does not fit an invoice", async () => {
+    const descriptions: Array<string | undefined> = [];
+    const wallet: LoadedWallet = {
+      ...makeWallet({
+        states: [],
+        mintInfo: {
+          ...mintInfoWithNut20(false),
+          nuts: {
+            "4": {
+              methods: [
+                {
+                  method: "bolt11",
+                  unit: "sat",
+                  min_amount: null,
+                  max_amount: null,
+                  options: { description: true },
+                },
+              ],
+              disabled: false,
+            },
+            "5": { methods: [], disabled: false },
+          },
+        },
+      }).wallet,
+      createMintQuoteBolt11: (_amount, description) => {
+        descriptions.push(description);
+        return Promise.resolve(quoteResponse("UNPAID"));
+      },
+    };
+    for (const description of ["é".repeat(319), "é".repeat(320)])
+      await makeHarness(wallet, freshStorage()).run(
+        Effect.flatMap(Topup, (topup) =>
+          topup.start(
+            new TopupDraft({ mint, amount: Amount.make(16), description }),
+          ),
+        ),
+      );
+    expect(descriptions).toEqual(["é".repeat(319), undefined]);
+  });
+
   it("mints available proofs once the quote reports paid", async () => {
     const storage = freshStorage();
     const { wallet, mintCounters } = makeWallet({

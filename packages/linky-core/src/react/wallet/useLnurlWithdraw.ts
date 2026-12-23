@@ -54,6 +54,7 @@ export const useLnurlWithdraw = ({
       setStatus(t("lnurlWithdrawPreparing"));
       const started = await startBackgroundTopup({
         amountSat: pending.amountSat,
+        description: pending.description,
         mint: mintUrl,
       });
       if (Result.isFailure(started)) {

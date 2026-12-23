@@ -86,7 +86,7 @@ const sendReceipt = new SendReceipt({
   amount: Amount.make(21),
   lockTo: null,
   changeAmount: NonNegativeAmount.make(0),
-  feePaid: NonNegativeAmount.make(0),
+  feePaid: NonNegativeAmount.make(1),
 });
 
 const issuedTransfer = Schema.decodeUnknownSync(TokenTransfer)({
@@ -285,6 +285,18 @@ describe("recoverTokens", () => {
       incomplete: false,
       keysetsSkipped: true,
     });
+  });
+});
+
+describe("issueToken", () => {
+  it("records the fee the mint took for the token", async () => {
+    const { commands, logPaymentEvent } = setup();
+
+    await commands.issueToken({ amountSat: 21, memo: null });
+
+    expect(logPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 21, fee: 1 }),
+    );
   });
 });
 

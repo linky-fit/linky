@@ -1,8 +1,12 @@
 import { StoredOperation } from "@linky-fit/linkshu";
-import { OwnerId, transactionIdForOperation } from "@linky-fit/linksync";
+import {
+  createIdFromString,
+  OwnerId,
+  transactionIdForOperation,
+} from "@linky-fit/linksync";
 import type { TransactionRecord } from "@linky-fit/linksync";
 import { Schema } from "effect";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { TransactionId } from "./evoluIds";
 import { buildLinkyPaymentRequestDeclineMessage } from "./paymentRequestMessage";
 import {
@@ -10,6 +14,7 @@ import {
   deriveDeclinedRequestIds,
   receiptSwaps,
   receiptSwapFee,
+  transactionTitleKey,
 } from "./transactionHistory";
 
 const ownerId = OwnerId.orThrow("AAAAAAAAAAAAAAAAAAAAAA");
@@ -35,6 +40,7 @@ const makeRow = (
   unit: null,
   error: null,
   pendingLabel: null,
+  label: null,
   ...overrides,
 });
 
@@ -123,6 +129,32 @@ describe("receiptSwaps", () => {
 });
 
 describe("buildTransactionHistory", () => {
+  it.each(["meltQuoteId", "quoteId"])(
+    "keeps a withdrawal naming its %s apart from the retry that paid the invoice",
+    (quoteKey) => {
+      const { transactions } = buildTransactionHistory(
+        [
+          makeRow({
+            status: "pending",
+            mint: "https://mint.example",
+            detailsJson: details({
+              [quoteKey]: "quote-1",
+              invoice: "lnbc1retried",
+            }),
+          }),
+        ],
+        [
+          operation({
+            quoteId: "quote-2",
+            status: "paid",
+            invoice: "lnbc1retried",
+          }),
+        ],
+      );
+      expect(transactions[0]?.status).toBe("pending");
+    },
+  );
+
   it("settles a legacy pending melt row by mint and quote", () => {
     const { transactions } = buildTransactionHistory(
       [
@@ -138,6 +170,21 @@ describe("buildTransactionHistory", () => {
       status: "error",
       hiddenReason: null,
     });
+  });
+
+  it("takes the whole fee of a melt settled later from its operation", () => {
+    const row = makeRow({
+      fee: 2,
+      id: transactionIdForOperation(operation().id),
+    });
+    const feeOf = (overrides: Partial<typeof StoredOperation.Encoded>) =>
+      buildTransactionHistory(
+        [row],
+        [operation({ status: "paid", ...overrides })],
+      ).transactions[0]?.fee;
+
+    expect(feeOf({ feePaid: 2, swapFee: 1 })).toBe(3);
+    expect(feeOf({})).toBe(2);
   });
 
   it("never downgrades a row a receipt confirmed", () => {
@@ -167,6 +214,107 @@ describe("buildTransactionHistory", () => {
     );
     expect(transactions[0]).toMatchObject({ status: "pending" });
   });
+
+  it.each(["in", "out"] as const)(
+    "lists every payment %s that names one request id",
+    (direction) => {
+      const method = direction === "in" ? "cashu_receive" : "cashu_chat";
+      const { transactions } = buildTransactionHistory(
+        ["first", "second"].map((name) =>
+          makeRow({
+            id: createIdFromString<"Transaction">(name),
+            direction,
+            method,
+            detailsJson: details({ requestId: "reusable" }),
+          }),
+        ),
+        [],
+      );
+      expect(transactions.map(({ hiddenReason }) => hiddenReason)).toEqual([
+        null,
+        null,
+      ]);
+    },
+  );
+
+  it("fills the empty fields of the kept row from its duplicate", () => {
+    const contactId = createIdFromString<"Contact">("payer");
+    const duplicate = makeRow({
+      id: createIdFromString<"Transaction">("duplicate"),
+      status: "pending",
+      category: "contacts",
+      method: "cashu_chat",
+      contactId,
+      fee: 2,
+      label: "Birthday",
+      note: "Dinner",
+      error: "timed out",
+      pendingLabel: "pending",
+      detailsJson: details({ gainedTokenIds: ["change"], requestId: "r" }),
+    });
+    const kept = makeRow({
+      amount: 50,
+      detailsJson: details({ gainedTokenIds: ["change"] }),
+    });
+    const { transactions } = buildTransactionHistory([duplicate, kept], []);
+    expect(transactions).toHaveLength(2);
+    expect(transactions.find(({ id }) => id === kept.id)).toMatchObject({
+      hiddenReason: null,
+      status: "ok",
+      amount: 50,
+      category: "contacts",
+      method: "cashu_chat",
+      contactId,
+      fee: 2,
+      hiddenLabelIds: [duplicate.id],
+      label: "Birthday",
+      note: "Dinner",
+      details: { requestId: "r" },
+      error: null,
+      pendingLabel: null,
+    });
+    expect(transactions.find(({ id }) => id === duplicate.id)).toMatchObject({
+      hiddenReason: "duplicate",
+    });
+  });
+
+  it("folds an issued token into the payment that spent it, still found by its id", () => {
+    const issued = makeRow({
+      id: createIdFromString<"Transaction">("issue"),
+      note: "Dinner",
+      detailsJson: details({ issuedTokenId: "token", usedTokenIds: ["input"] }),
+    });
+    const spend = makeRow({
+      createdAtSec: issued.createdAtSec + 60,
+      method: "cashu_chat",
+      detailsJson: details({ usedTokenIds: ["token"] }),
+    });
+    const { transactions } = buildTransactionHistory([issued, spend], []);
+    expect(transactions).toMatchObject([
+      {
+        id: spend.id,
+        hiddenReason: null,
+        note: "Dinner",
+        details: { usedTokenIds: ["input"] },
+      },
+      { id: issued.id, hiddenReason: "duplicate" },
+    ]);
+  });
+
+  it("lists a row that both issued and sent its token, as linky-v26.12.1 wrote it", () => {
+    const { transactions } = buildTransactionHistory(
+      [
+        makeRow({
+          detailsJson: details({
+            issuedTokenId: "token",
+            usedTokenIds: ["token"],
+          }),
+        }),
+      ],
+      [],
+    );
+    expect(transactions).toMatchObject([{ hiddenReason: null }]);
+  });
 });
 
 describe("deriveDeclinedRequestIds", () => {
@@ -184,5 +332,49 @@ describe("deriveDeclinedRequestIds", () => {
         },
       ]),
     ).toEqual(new Set(["6feeecaf"]));
+  });
+});
+
+describe("transactionTitleKey", () => {
+  const titleOf = (overrides: Partial<TransactionRecord>) => {
+    const [item] = buildTransactionHistory(
+      [makeRow(overrides)],
+      [],
+    ).transactions;
+    assert(item !== undefined);
+    return transactionTitleKey(item);
+  };
+  const received = (stored: object | null) =>
+    titleOf({
+      direction: "in",
+      method: "cashu_receive",
+      detailsJson: stored && details(stored),
+    });
+
+  it("says how a token without a contact came, for rows of earlier releases too", () => {
+    const gainedTokenIds = ["token-1"];
+    expect(received({ gainedTokenIds })).toBe("transactionCashuReceived");
+    expect(received({ gainedToken: "cashuA" })).toBe(
+      "transactionCashuReceived",
+    );
+    expect(received({ gainedTokenIds, requestId: "topup-qr" })).toBe(
+      "transactionReceivedForRequest",
+    );
+    expect(received({ gainedTokenIds, unknownContactId: "unknown:ab" })).toBe(
+      "transactionReceivedFromUnknown",
+    );
+    // Claims from the user's address: linky-v26.12.2 and older, then newer.
+    expect(received(null)).toBe("transactionCashuInserted");
+    expect(received({ receivedProofIds: ["proof-1"] })).toBe(
+      "transactionCashuInserted",
+    );
+  });
+
+  it("names no contact for a request paid to someone else", () => {
+    const paid = { category: "contacts", method: "cashu_chat" } as const;
+    expect(titleOf({ ...paid, detailsJson: details({ requestId: "r" }) })).toBe(
+      "transactionPaidRequest",
+    );
+    expect(titleOf(paid)).toBe("transactionSentToContact");
   });
 });

@@ -12,10 +12,14 @@ import {
 } from "./paymentRequestMessage";
 import { extractCashuTokenFromText } from "./tokenText";
 import {
+  buildTransactionHistory,
+  fillFrom,
+  hasUnknownSender,
   isPaymentRequestTransaction,
   parseJsonValue,
   readRequestIdFromDetails,
   requestMintsFromDetails,
+  type HistoryRecord,
   type TransactionItem,
 } from "./transactionHistory";
 
@@ -39,40 +43,37 @@ export type ReceivedSatByRequestId = ReadonlyMap<
   ReadonlyMap<string, number>
 >;
 
-/** The columns of a payment history row that tell what a receive brought in. */
-interface ReceiveRecord {
-  readonly mint: string | null;
-  readonly amount: number | null;
-  readonly detailsJson: string | null;
-  readonly direction: string;
-  readonly method: string | null;
-  readonly status: string;
-  readonly unit: string | null;
-}
+const isSatReceive = (record: HistoryRecord): boolean =>
+  record.direction === "in" &&
+  record.status === "ok" &&
+  record.method === "cashu_receive" &&
+  record.unit === "sat";
 
-/** Sums the successful sat receives of the payment history by the request id their payload named. */
+/**
+ * Sums the successful sat receives of the payment history by the request id
+ * their payload named, a receive that several rows record once.
+ */
 export const receivedSatByRequestId = (
-  records: readonly ReceiveRecord[],
+  records: readonly HistoryRecord[],
 ): ReceivedSatByRequestId => {
   const received = new Map<PaymentRequestId, Map<string, number>>();
-  for (const record of records) {
-    if (
-      record.direction !== "in" ||
-      record.status !== "ok" ||
-      record.method !== "cashu_receive" ||
-      record.unit !== "sat" ||
-      record.amount === null
-    ) {
+  const { transactions } = buildTransactionHistory(
+    records.filter(isSatReceive),
+    [],
+  );
+  for (const {
+    amount,
+    details,
+    hiddenReason,
+    mint: receiveMint,
+  } of transactions) {
+    const requestId = readRequestIdFromDetails(details);
+    if (requestId === null || amount === null || hiddenReason !== null)
       continue;
-    }
-    const requestId = readRequestIdFromDetails(
-      parseJsonValue(record.detailsJson),
-    );
-    if (requestId === null) continue;
     const id = PaymentRequestId.make(requestId);
     const amounts = received.get(id) ?? new Map<string, number>();
-    const mint = normalizeMintUrl(record.mint);
-    amounts.set(mint, (amounts.get(mint) ?? 0) + record.amount);
+    const mint = normalizeMintUrl(receiveMint);
+    amounts.set(mint, (amounts.get(mint) ?? 0) + amount);
     received.set(id, amounts);
   }
   return received;
@@ -110,6 +111,19 @@ export const paidAtSecByRequestId = (
   return paid;
 };
 
+/** What the wallet received for a request at the mints it accepts; no mints means any. */
+export const receivedSatForRequest = (
+  received: ReceivedSatByRequestId,
+  requestId: PaymentRequestId,
+  mints: readonly string[],
+): number => {
+  const accepted = mints.map(normalizeMintUrl);
+  let sat = 0;
+  for (const [mint, receivedSat] of received.get(requestId) ?? [])
+    if (!accepted.length || accepted.includes(mint)) sat += receivedSat;
+  return sat;
+};
+
 /** Whether the wallet received at least the requested amount for a request, or anything for an amountless one. */
 export const isRequestPaidInFull = (
   received: ReceivedSatByRequestId,
@@ -117,12 +131,7 @@ export const isRequestPaidInFull = (
   amount: number | null,
   mints: readonly string[],
 ): boolean => {
-  const amounts = received.get(requestId);
-  if (!amounts) return false;
-  const accepted = mints.map(normalizeMintUrl);
-  let sat = 0;
-  for (const [mint, receivedSat] of amounts)
-    if (!accepted.length || accepted.includes(mint)) sat += receivedSat;
+  const sat = receivedSatForRequest(received, requestId, mints);
   return sat > 0 && sat >= (amount ?? 0);
 };
 
@@ -150,6 +159,60 @@ export const transactionRequestStatus = (
     return "paid";
   if (declinedRequestIds.has(requestId)) return "declined";
   return "pending";
+};
+
+const NONE_DECLINED: ReadonlySet<string> = new Set();
+
+/**
+ * Hides each paid request behind the receives that paid it, which are the
+ * payments and carry their time. They take what they lack from the request,
+ * its label only the first, so removing one label leaves the others alone.
+ */
+export const foldPaidRequests = (
+  transactions: readonly TransactionItem[],
+  received: ReceivedSatByRequestId,
+): TransactionItem[] => {
+  const paidById = new Map<string, TransactionItem>();
+  const firstPaymentById = new Map<string, TransactionItem>();
+  for (const item of transactions) {
+    const requestId = readRequestIdFromDetails(item.details);
+    if (
+      requestId !== null &&
+      item.hiddenReason === null &&
+      transactionRequestStatus(item, received, NONE_DECLINED) === "paid"
+    )
+      paidById.set(requestId, item);
+  }
+  const paidBy = (item: TransactionItem): TransactionItem | undefined => {
+    const request = paidById.get(readRequestIdFromDetails(item.details) ?? "");
+    if (!request || item.direction !== "in" || item.hiddenReason !== null)
+      return undefined;
+    const mints = requestMintsFromDetails(request.details).map(
+      normalizeMintUrl,
+    );
+    return item === request ||
+      !mints.length ||
+      mints.includes(normalizeMintUrl(item.mint))
+      ? request
+      : undefined;
+  };
+  // Newest first, so the last one set is the first payment.
+  for (const item of transactions) {
+    const request = paidBy(item);
+    if (request && item !== request) firstPaymentById.set(request.id, item);
+  }
+  return transactions.map((item) => {
+    const request = paidBy(item);
+    if (!request) return item;
+    if (item === request) return { ...item, hiddenReason: "paidRequest" };
+    return fillFrom(item, {
+      ...request,
+      contactId: hasUnknownSender(item) ? null : request.contactId,
+      ...(firstPaymentById.get(request.id) === item
+        ? {}
+        : { label: null, hiddenLabelIds: [] }),
+    });
+  });
 };
 
 interface RequestParts {

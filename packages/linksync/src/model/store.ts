@@ -26,7 +26,8 @@ export const createLinkyStore = (
   createShardStore<LinkyDbSchema, LinkyScopes>({
     db,
     omitNullOnCopy: (table, column) =>
-      table === "cashuOperation" && column === "receivedAtSec",
+      (table === "cashuOperation" && column === "receivedAtSec") ||
+      column === "label",
     appOwner,
     scopes: options.scopes ?? linkyScopes,
     ...(options.retention ? { retention: options.retention } : {}),

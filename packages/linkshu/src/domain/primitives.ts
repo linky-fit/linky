@@ -65,6 +65,13 @@ export const Bolt11Invoice = NonEmptyTrimmedString.pipe(
 );
 export type Bolt11Invoice = typeof Bolt11Invoice.Type;
 
+/** The secret a Lightning recipient reveals on being paid, 32 bytes in hex: proof of the payment. */
+export const PaymentPreimage = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^[0-9a-f]{64}$/i)),
+  Schema.brand("PaymentPreimage"),
+);
+export type PaymentPreimage = typeof PaymentPreimage.Type;
+
 /** A token amount in the wallet unit; always positive. */
 export const Amount = Schema.Int.pipe(
   Schema.check(Schema.isGreaterThan(0)),

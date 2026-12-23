@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Ref, Result, Schema } from "effect";
+import { Context, Effect, Layer, Ref, Result, Schema, Struct } from "effect";
 import type { MintUrl } from "../domain/primitives";
 import { Inspector } from "../inspector/Inspector";
 import { inspectOperationWith, redactReceipt } from "../internal/operations";
@@ -35,12 +35,13 @@ const deferredResult = (
     mint: deferred.mint,
     unit: deferred.unit,
     amount: deferred.amount,
+    tokenText: deferred.tokenText,
     status,
     receipt,
   });
 
 const redactDeferredResult = (result: DeferredReceiveResult) => ({
-  ...result,
+  ...Struct.omit(result, ["tokenText"]),
   receipt: result.receipt === null ? null : redactReceipt(result.receipt),
 });
 
@@ -147,6 +148,10 @@ export class Receive extends Context.Service<Receive>()("linkshu/Receive", {
     const resumeDeferred = (
       options: ReceiveUnlockOptions & {
         readonly allowMint?: (mint: MintUrl) => boolean;
+        /** Runs after each deferral, before the next; a defect in it does not end the pass. */
+        readonly onResult?: (
+          result: DeferredReceiveResult,
+        ) => Effect.Effect<void>;
       } = {},
     ): Effect.Effect<ReadonlyArray<DeferredReceiveResult>> =>
       Effect.gen(function* () {
@@ -163,6 +168,9 @@ export class Receive extends Context.Service<Receive>()("linkshu/Receive", {
             : yield* resumeOne(keyedCtx, deferred);
           if (result.status === "pending") unusable.add(deferred.mint);
           results.push(result);
+          yield* Effect.suspend(
+            () => options.onResult?.(result) ?? Effect.void,
+          ).pipe(Effect.ignoreCause);
         }
         return results;
       }).pipe(

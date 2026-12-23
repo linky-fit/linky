@@ -1,4 +1,7 @@
-import type { PaymentRequestId } from "@linky-fit/linkshu/payment-request";
+import {
+  decodePaymentRequestPayload,
+  type PaymentRequestId,
+} from "@linky-fit/linkshu/payment-request";
 import type { KeyValueStorage } from "@linky-fit/linksync/evolu";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { decodeBankPaymentOffer } from "@linky-fit/proxy-payment";
@@ -9,7 +12,6 @@ import {
   markCashuAutoAcceptResolved,
   readResolvedCashuAutoAcceptKeys,
 } from "../../lib/autoAcceptedCashuMessages";
-import { paymentRequestIdOfPayment } from "../../lib/paymentRequestMessage";
 import { requestIdFulfilledBy } from "../../lib/paymentRequestStatus";
 import { parsePrivateImageMessage } from "../../lib/privateImageMessage";
 import { messagesByContactAtom } from "../../state/messages/readModel";
@@ -111,8 +113,8 @@ export const useCashuMessageAutoAccept = ({
         if (isCashuTokenStored(info.tokenRaw)) continue;
 
         const contactId = message.contactId.trim();
-        // Recorded even when unlinked: the topup QR's request is no chat message.
-        const requestId = paymentRequestIdOfPayment(content);
+        const requestId =
+          decodePaymentRequestPayload(content)?.requestId ?? null;
         if (requestId) {
           const conversation = messagesByContactId.get(contactId) ?? [];
           reportPaymentRequestLink(
@@ -123,8 +125,6 @@ export const useCashuMessageAutoAccept = ({
         }
         void saveCashuFromText(info.tokenRaw, {
           automatic: true,
-          ...(contactId ? { contactId } : {}),
-          ...(requestId ? { requestId } : {}),
           onResolved: (resolution) => {
             if (resolution === "terminal")
               markCashuAutoAcceptResolved(kv, message);

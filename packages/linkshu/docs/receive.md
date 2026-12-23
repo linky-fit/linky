@@ -60,7 +60,7 @@ A locked token deferred while its mint was down needs the key again to finish: p
 7. Dedup again over freshly loaded operations and proofs: a receive of the text may have synced in from another device while the mint answered.
 8. Persist `pending`. A `receive` operation with the text is inserted, or the unfinished one reopened, before the swap. A `pending` deferral of the text closes `done` with it.
 9. Swap. Each attempt writes its first output slot and keyset onto the receive (`counter`, `keysetId`) and advances the counter past its whole output range before the request leaves, so whatever the mint signs in that range belongs to this receive alone. Counter collisions are retried by the package (up to five attempts); if recovery fails, the last rejection surfaces as `MintRejected`.
-10. Persist the proofs `available`, then close the receive `done`. Only now does the receipt resolve.
+10. Persist the proofs `available`, then close the receive `done` with the fee the mint kept as its `feePaid`. Only now does the receipt resolve.
 
 Any failure of the swap leaves the receive `failed` with the serialized error, transient or definitive. Failures before step 8 write nothing but a deferral. `Tokens.forget` closes a failed receive once it is not worth retrying. `Tokens.returnToWallet` on a `send` runs this same flow over the handed-out text.
 
@@ -86,7 +86,7 @@ A fresh token whose mint cannot be loaded or refreshed (step 2), or cannot be as
 
 Receiving a deferred text again is a full receive: while the mint still cannot be used it returns the same `operationId`, and once the mint answers the `receive` it writes closes the deferral `done`. An unfinished receive of the text that finishes from its restored outputs closes the deferral too.
 
-`resumeDeferred(options?)` receives the text of every `pending` deferral again, under the same steps and with the same `unlockingKey` option as `receive`, and returns one `DeferredReceiveResult` per deferral; the doc comment on its `status` says what each outcome means. The deferral ends as follows:
+`resumeDeferred(options?)` receives the text of every `pending` deferral again, under the same steps and with the same `unlockingKey` option as `receive`, and returns one `DeferredReceiveResult` per deferral; the doc comment on its `status` says what each outcome means, and its `tokenText` is the deferred text (it carries proof secrets, so keep it out of logs). The deferral ends as follows:
 
 | `status`   | Deferral                                                                                                                                                                     |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -112,6 +112,8 @@ const retryDeferred = Effect.gen(function* () {
   }
 });
 ```
+
+A pass can wait out an unreachable mint after another token already landed. Pass `onResult` to act on each result as it settles, such as writing a history entry that must survive the app closing mid-pass; the pass waits for the returned effect, and a defect in it does not end the pass.
 
 It never fails. Run it when the runtime comes up, when connectivity returns, and on a backoff while deferrals stay `pending`. Once one deferral at a mint stays `pending`, the rest at that mint wait for the next pass instead of each waiting out the timeout.
 

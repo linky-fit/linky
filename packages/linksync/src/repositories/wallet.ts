@@ -25,7 +25,13 @@ import type {
   ProofStoreService,
 } from "@linky-fit/linkshu";
 import { Clock, Duration, Effect, Layer, Option, Schema } from "effect";
-import type { Patch, RowWrite, WriteRow } from "../core";
+import type {
+  Patch,
+  RowNotFound,
+  RowWrite,
+  ShardDbError,
+  WriteRow,
+} from "../core";
 import { oldestPerValue } from "../core/ShardDb";
 import {
   CashuOperationId,
@@ -119,6 +125,8 @@ export const toStoredOperation = (
     inputsTotal: row.inputsTotal,
     quoteId: row.quoteId,
     invoice: row.invoice,
+    note: row.note ?? undefined,
+    label: row.label ?? undefined,
     sourceMint: row.sourceMint,
     sourceOperationId: row.sourceOperationId ?? undefined,
     counter: row.counter,
@@ -130,6 +138,7 @@ export const toStoredOperation = (
     createdAt: row.createdAtSec,
     tokenText: row.tokenText,
     error: done ? null : row.error,
+    ...(done ? { receivedAt: row.receivedAtSec } : {}),
   });
   const value = decoded._tag === "Some" ? decoded.value : null;
   storedOperationCache.set(row, value);
@@ -213,21 +222,25 @@ const toProofPatch = (
     : {}),
 });
 
-// The error column caps at 1000 chars; a longer serialized error is cut.
-const toErrorColumn = (error: string | null) => {
-  const text = (error ?? "").trim().slice(0, 1000);
+/** The text columns cap at 1000 chars; a longer error or note is cut. */
+const toTextColumn = (value: string | null | undefined) => {
+  const text = (value ?? "").trim().slice(0, 1000);
   return text ? NonEmptyString1000.orThrow(text) : null;
 };
 
-const withError = (error: ReturnType<typeof toErrorColumn>) =>
+const withError = (error: ReturnType<typeof toTextColumn>) =>
   error === null ? {} : { error };
+
+const withNote = (note: ReturnType<typeof toTextColumn>) =>
+  note === null ? {} : { note };
 
 const toOperationColumns = (
   operation: NewOperation,
   id: CashuOperationId,
 ): OperationColumns => ({
   id,
-  ...withError(toErrorColumn(operation.error)),
+  ...withError(toTextColumn(operation.error)),
+  ...withNote(toTextColumn(operation.note)),
   kind: NonEmptyString100.orThrow(operation.kind),
   status: NonEmptyString100.orThrow(operation.status),
   mint: NonEmptyString1000.orThrow(operation.mint),
@@ -296,7 +309,7 @@ const toOperationPatch = (
   ...(patch.counter !== undefined
     ? { counter: NonNegativeInt.orThrow(patch.counter) }
     : {}),
-  ...(patch.error !== undefined ? { error: toErrorColumn(patch.error) } : {}),
+  ...(patch.error !== undefined ? { error: toTextColumn(patch.error) } : {}),
 });
 
 /** The ports say "unknown id: no-op"; an id that is not even an Evolu id cannot be stored, so it is unknown too. */
@@ -317,6 +330,11 @@ const patchKnownRow = <Id, E extends { readonly _tag: string }>(
 export interface WalletRepository {
   readonly proofs: ProofStoreService;
   readonly operations: OperationStoreService;
+  /** Sets the user's label on an operation, or removes it with null. */
+  readonly labelOperation: (
+    id: OperationId,
+    label: string | null,
+  ) => Effect.Effect<void, ShardDbError | RowNotFound>;
   readonly proofStore: Layer.Layer<ProofStore>;
   readonly operationStore: Layer.Layer<OperationStore>;
   /** Every proof in any state, spent included: a full read for backups, never for wallet decisions. */
@@ -563,6 +581,21 @@ export const makeWalletRepository = (store: LinkyStore): WalletRepository => {
   return {
     proofs,
     operations,
+    labelOperation: (id, label) =>
+      Effect.gen(function* () {
+        const operationId = toOperationIdOrThrow(id);
+        const copies = yield* store.copiesOfIds("cashu", "cashuOperation", [
+          operationId,
+        ]);
+        // `loadAll` prefers a copy with the marker, so the labelled one takes over its outcome.
+        const marked = copies.find(received);
+        yield* operationTable.update(operationId, {
+          label: toTextColumn(label),
+          ...(marked
+            ? { receivedAtSec: marked.receivedAtSec, feePaid: marked.feePaid }
+            : {}),
+        });
+      }),
     awaitReceived,
     proofStore: Layer.succeed(ProofStore, proofs),
     operationStore: Layer.succeed(OperationStore, operations),

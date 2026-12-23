@@ -607,7 +607,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
             receipt.quoteId,
           ),
           amount: receipt.paidAmount,
-          details,
+          details: { ...details, lightningPreimage: receipt.preimage },
           fee: receipt.feePaid + receipt.swapFee,
           mint: receipt.mint,
           note,
@@ -734,6 +734,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
             details: {
               lightningAddress: resolvedLightningAddress,
               lightningInvoice: invoice,
+              lightningPreimage: receipt.preimage,
               ...(successAction?.tag === "message"
                 ? { lnurlSuccessMessage: successAction.message }
                 : {}),
@@ -1021,7 +1022,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         },
         direction: "out",
         error: null,
-        fee: null,
+        fee: receipt.feePaid,
         method: "cashu_chat",
         mint: receipt.mint,
         note,
@@ -1437,7 +1438,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
           const moved = await moveForRequest(quote, request);
           if (Result.isFailure(moved)) return failed(moved.failure);
           mint = moved.success.targetMint;
-          moveFee = moved.success.feePaid;
+          moveFee = moved.success.feePaid + moved.success.swapFee;
           movedTo = mint;
         } else mint = quote.mint;
 

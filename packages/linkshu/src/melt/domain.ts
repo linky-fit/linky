@@ -15,6 +15,7 @@ import {
   MintUrl,
   NonNegativeAmount,
   OperationId,
+  PaymentPreimage,
   ProofId,
   QuoteId,
   UnixSeconds,
@@ -66,6 +67,11 @@ export class MeltReceipt extends Schema.Class<MeltReceipt>("MeltReceipt")({
   swapFee: NonNegativeAmount.pipe(
     Schema.withDecodingDefaultType(Effect.succeed(NonNegativeAmount.make(0))),
     Schema.withConstructorDefault(Effect.succeed(NonNegativeAmount.make(0))),
+  ),
+  /** Proof of the payment, null when the mint named none. Never log it. */
+  preimage: Schema.NullOr(PaymentPreimage).pipe(
+    Schema.withDecodingDefaultType(Effect.succeed(null)),
+    Schema.withConstructorDefault(Effect.succeed(null)),
   ),
 }) {}
 

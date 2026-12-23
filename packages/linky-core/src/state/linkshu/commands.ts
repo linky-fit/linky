@@ -196,9 +196,10 @@ export interface CashuEnvelopes {
 }
 
 /** Retries tokens kept for an unreachable mint (linkshu `Receive.resumeDeferred`). */
-export type ResumeDeferredCashuReceives = () => Promise<
-  ReadonlyArray<DeferredReceiveResult>
->;
+export type ResumeDeferredCashuReceives = (
+  /** Called as each token settles, before the next one is tried. */
+  onResult: (result: DeferredReceiveResult) => void,
+) => Promise<ReadonlyArray<DeferredReceiveResult>>;
 
 /** Settles persisted unsettled melts (linkshu `Melt.resumePending`). */
 export type ResumePendingCashuMelts = () => Promise<
@@ -233,7 +234,7 @@ export type WarmCashuMint = (mint: string) => Promise<void>;
 
 interface StartCashuTopupArgs {
   readonly amountSat: number;
-  /** The invoice's bolt11 description, when the mint supports one. */
+  /** Kept as the quote's `note`; the invoice's description too, when the mint supports one. */
   readonly description?: string | null;
   readonly mint: string;
 }
@@ -507,11 +508,15 @@ const makeLinkshuCommands = (
     );
   };
 
-  const resumeDeferredCashuReceives: ResumeDeferredCashuReceives = () =>
+  const resumeDeferredCashuReceives: ResumeDeferredCashuReceives = (onResult) =>
     run(
       withUnlockOptions((unlockOptions) =>
         Effect.flatMap(Receive, (receive) =>
-          receive.resumeDeferred({ ...unlockOptions, allowMint }),
+          receive.resumeDeferred({
+            ...unlockOptions,
+            allowMint,
+            onResult: (result) => Effect.sync(() => onResult(result)),
+          }),
         ),
       ),
     );

@@ -53,6 +53,7 @@ import type { SubscribeReconnect } from "@linky-fit/linky-core/react/wallet/useR
 import { useRouteAmountResetEffects } from "@linky-fit/linky-core/react/wallet/useRouteAmountResetEffects";
 import { useSaveCashuFromText } from "@linky-fit/linky-core/react/wallet/useSaveCashuFromText";
 import { useScannedTextHandler } from "@linky-fit/linky-core/react/wallet/useScannedTextHandler";
+import { useTokenSource } from "@linky-fit/linky-core/react/wallet/useTokenSource";
 import { useTopupFlow } from "@linky-fit/linky-core/react/wallet/useTopupFlow";
 import {
   useConfirmChatPayments,
@@ -73,6 +74,7 @@ import { ownedLightningAddressesAtom } from "@linky-fit/linky-core/state/contact
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import {
   chatMessagesAtom,
+  localMessagesSettledAtom,
   localMessagesAtom,
   messagesByContactAtom,
 } from "@linky-fit/linky-core/state/messages/readModel";
@@ -365,10 +367,12 @@ export function WalletSync({ active }: { readonly active: boolean }) {
       Effect.runPromise(walletRepository.awaitReceived(tokenText, timeoutMs)),
     [walletRepository],
   );
+  const findTokenSource = useTokenSource();
   const saveCashuFromText = useSaveCashuFromText({
     allowTestMints,
     awaitCashuTokenReceived,
     findContact,
+    findTokenSource,
     formatDisplayedAmountParts,
     isCashuTokenStored,
     isMintDeleted,
@@ -386,11 +390,17 @@ export function WalletSync({ active }: { readonly active: boolean }) {
     t,
     touchMintInfo,
   });
+  // A receive the app starts takes its sender, note and request from the stored messages, so it waits for their first read.
+  const messagesSettled = useAtomValue(localMessagesSettledAtom);
   // Message tokens are left out of the interrupted-receive recovery below; this receives and resumes them.
   const openChatId = useOpenChatId();
   const recentMessages = useAtomValue(messagesByContactAtom).recentMessages;
   useSyncWaitingTokens(
-    inventory.loaded && networkEnabled && !!commands && !walletOpRunning,
+    inventory.loaded &&
+      networkEnabled &&
+      messagesSettled &&
+      !!commands &&
+      !walletOpRunning,
     saveCashuFromText,
   );
   useCashuMessageAutoAccept({
@@ -403,7 +413,7 @@ export function WalletSync({ active }: { readonly active: boolean }) {
     isCashuTokenKnownAny,
     isCashuTokenStored,
     kv,
-    nostrBootstrapReady: networkEnabled,
+    nostrBootstrapReady: networkEnabled && messagesSettled,
     nostrMessagesRecent: recentMessages,
     saveCashuFromText,
   });
@@ -411,7 +421,10 @@ export function WalletSync({ active }: { readonly active: boolean }) {
     cashuTransfers: inventory.transfers,
     messages: recentMessages,
     ready:
-      inventory.loaded && networkEnabled && commands?.receiveCashuToken != null,
+      inventory.loaded &&
+      networkEnabled &&
+      messagesSettled &&
+      commands?.receiveCashuToken != null,
     saveCashuFromText,
   });
   // Claims of issued tokens elsewhere: checked when ready and every minute while any token is out.
@@ -445,13 +458,14 @@ export function WalletSync({ active }: { readonly active: boolean }) {
     }, [operations, proofs]),
   });
   useDeferredReceiveRetry({
+    findTokenSource,
     reviewToken,
     deferredCount: inventory.operations.filter(isPendingDeferredReceive).length,
     formatDisplayedAmountParts,
     isMintDeleted,
     logPaymentEvent,
     mintInfoByUrl,
-    onlineReady: ready,
+    onlineReady: ready && messagesSettled,
     refreshMintInfo,
     rememberCashuTokenKnown,
     resumeDeferredCashuReceives: commands?.resumeDeferredCashuReceives ?? null,

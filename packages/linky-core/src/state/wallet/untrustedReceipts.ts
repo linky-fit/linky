@@ -16,8 +16,10 @@ import {
 import { Option, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { isHiddenTestMint, normalizeMintUrl } from "../../utils/mint";
-import { localMessagesAtom } from "../messages/readModel";
-import { extractCashuTokenFromText, tokenProofsKey } from "../../lib/tokenText";
+import { tokenSourcesAtom } from "../messages/tokenSources";
+import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
+import type { TokenSource } from "../../lib/cashuReceiveEvent";
+import { tokenProofsKey } from "../../lib/tokenText";
 import {
   type LinkshuReadModel,
   walletReadModelAtom,
@@ -39,24 +41,6 @@ const decode = Schema.decodeUnknownOption(
     }),
   ),
 );
-
-const senderByTokenAtom = Atom.readable((get) => {
-  const senders = new Map<string, string | null>();
-  for (const message of get(localMessagesAtom)) {
-    if (message.direction !== "in" || !message.contactId) continue;
-    const token = extractCashuTokenFromText(message.content);
-    if (!token) continue;
-    const key = createIdFromString<"CashuToken">(token);
-    const previous = senders.get(key);
-    senders.set(
-      key,
-      previous === undefined || previous === message.contactId
-        ? message.contactId
-        : null,
-    );
-  }
-  return senders;
-});
 
 // Older receipts saved only the hash of the re-signed token. A batch is a match only when that hash agrees.
 const legacyProofIds = (
@@ -109,7 +93,7 @@ export const collectReceipts = (
     TransactionRecord,
     "id" | "contactId" | "detailsJson"
   >[],
-  senders: () => ReadonlyMap<string, string | null>,
+  sources: () => ReadonlyMap<string, TokenSource>,
 ) => {
   const available = new Map<string, StoredProof>();
   const replacements = new Map<OperationId, ProofId[]>();
@@ -186,7 +170,7 @@ export const collectReceipts = (
       swapFailed: proofs.some((p) => p.reviewSwapFailed),
       contactId:
         record.contactId ??
-        senders().get(createIdFromString<"CashuToken">(transfer.tokenText)) ??
+        sources().get(createCashuTokenId(transfer.tokenText))?.contactId ??
         details.unknownContactId ??
         null,
     };
@@ -281,7 +265,7 @@ export const untrustedReceiptsAtom = Atom.readable((get) =>
     get(trustedMintsAtom),
     get(allowTestMintsAtom),
     () => get(transactionRecordsAtom),
-    () => get(senderByTokenAtom),
+    () => get(tokenSourcesAtom),
   ),
 );
 

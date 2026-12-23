@@ -115,6 +115,38 @@ describe("wallet repository", () => {
     });
   });
 
+  it("keeps a topup's note across rotation, cut to what the column holds", () => {
+    const { store } = linkyStore();
+    const { operations } = makeWalletRepository(store);
+    const topup = (quoteId: string, note?: string) =>
+      runNow(
+        operations.insert(
+          Schema.decodeUnknownSync(NewOperation)({
+            ...operation("cashuBunused"),
+            kind: "topup",
+            status: "pending",
+            tokenText: null,
+            quoteId,
+            note,
+          }),
+        ),
+      );
+    const lunch = topup("quote-lunch", "Lunch");
+    topup("quote-long", "x".repeat(1001));
+    topup("quote-plain");
+    runNow(store.rotate("cashu"));
+    runNow(operations.update(lunch.id, { counter: 1 }));
+    expect(
+      new Map(runNow(operations.loadAll).map((row) => [row.quoteId, row.note])),
+    ).toEqual(
+      new Map([
+        ["quote-lunch", "Lunch"],
+        ["quote-long", "x".repeat(1000)],
+        ["quote-plain", undefined],
+      ]),
+    );
+  });
+
   describe("receive operations", () => {
     const receive = new NewOperation({
       ...operation("cashuBreceive"),
@@ -134,7 +166,7 @@ describe("wallet repository", () => {
       runNow(operations.update(id, success));
       expect(runNow(operations.insert(receive)).id).toBe(id);
       expect(runNow(operations.loadAll)).toMatchObject([
-        { id, status: "done" },
+        { id, status: "done", receivedAt: success.receivedAt },
       ]);
       runNow(operations.update(id, { status: "failed", error: "spent" }));
       expect(runNow(operations.loadAll)).toMatchObject([
@@ -233,7 +265,8 @@ describe("wallet repository", () => {
 
     it("honors a success that syncs to a tombstoned copy after a failed retry", () => {
       const { db, store } = linkyStore();
-      const { operations } = makeWalletRepository(store);
+      const repository = makeWalletRepository(store);
+      const { operations } = repository;
       const { id } = runNow(operations.insert(receive));
       runNow(store.rotate("cashu"));
       runNow(operations.update(id, { status: "failed", error: "spent" }));
@@ -243,12 +276,17 @@ describe("wallet repository", () => {
             kind: "update",
             table: "cashuOperation",
             owner: store.shardOwner("cashu", 0),
-            row: { id, receivedAtSec: success.receivedAt },
+            row: { id, receivedAtSec: success.receivedAt, feePaid: 1 },
           },
         ]),
       );
       expect(runNow(operations.loadAll)).toMatchObject([
-        { id, status: "done", error: null },
+        { id, status: "done", error: null, feePaid: 1 },
+      ]);
+
+      runNow(repository.labelOperation(id, "Rent"));
+      expect(runNow(operations.loadAll)).toMatchObject([
+        { id, status: "done", label: "Rent", feePaid: 1 },
       ]);
     });
   });

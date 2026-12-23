@@ -14,6 +14,7 @@ import {
   MintUrl,
   NonNegativeAmount,
   OperationId,
+  PaymentPreimage,
   parseP2pkPubkey,
   PaymentPending,
   Proof,
@@ -88,6 +89,8 @@ const contactNpub = nip19.npubEncode(contactPubkey);
 const sentAt = UnixSeconds.make(1_730_000_000);
 const fallbackClientId = ClientId.make("fallback-client");
 
+const PREIMAGE = PaymentPreimage.make("5e".repeat(32));
+
 const meltReceipt = (paidAmount: number) =>
   new MeltReceipt({
     mint: MintUrl.make(MINT_URL),
@@ -97,6 +100,7 @@ const meltReceipt = (paidAmount: number) =>
     feePaid: NonNegativeAmount.make(1),
     changeAmount: NonNegativeAmount.make(1),
     swapFee: NonNegativeAmount.make(1),
+    preimage: PREIMAGE,
   });
 
 const meltCost = (amount: number, feeReserve: number, inputFee: number) =>
@@ -154,8 +158,8 @@ const sendReceipt = new SendReceipt({
   unit: CurrencyUnit.make("sat"),
   amount: Amount.make(600),
   lockTo: null,
-  changeAmount: NonNegativeAmount.make(400),
-  feePaid: NonNegativeAmount.make(0),
+  changeAmount: NonNegativeAmount.make(399),
+  feePaid: NonNegativeAmount.make(1),
 });
 
 const mintInfo = (overrides: Partial<MintInfo> = {}) =>
@@ -193,6 +197,7 @@ const autoswapReceipt = (move: {
     targetMint: MintUrl.make(move.targetMint),
     movedAmount: Amount.make(move.amountSat ?? 1),
     feePaid: NonNegativeAmount.make(4),
+    swapFee: NonNegativeAmount.make(2),
     operationId: OperationId.make("move-op"),
   });
 
@@ -400,6 +405,37 @@ describe("quoteLightningInvoice", () => {
 });
 
 describe("payLightningInvoice", () => {
+  it("pays the confirmed quote from its mint, never above its maximum total", async () => {
+    const { commands, linkshu, logPaymentEvent } = setup({
+      balances: { [MINT_URL]: 1_000, [FOREIGN]: 1_000 },
+    });
+
+    await commands.payLightningInvoice("lnbc-mock-invoice", {
+      quote: {
+        _tag: "Quoted",
+        amount: 40,
+        fee: 3,
+        mint: MintUrl.make(FOREIGN),
+        quoteId: QuoteId.make("quote-1"),
+        maxTotal: Amount.make(43),
+      },
+    });
+
+    expect(linkshu.meltCashuInvoice).toHaveBeenCalledWith({
+      invoice: "lnbc-mock-invoice",
+      mint: FOREIGN,
+      confirmed: { quoteId: "quote-1", maxTotal: 43 },
+    });
+    expect(logPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        details: {
+          lightningInvoice: "lnbc-mock-invoice",
+          lightningPreimage: PREIMAGE,
+        },
+      }),
+    );
+  });
+
   it("asks for a mint move when the invoice needs more than one mint holds", async () => {
     const { commands, linkshu } = setup({
       balances: { [MINT_URL]: 1_500, [FOREIGN]: 1_000 },
@@ -620,6 +656,7 @@ describe("payContact", () => {
     );
     expect(harness.logPaymentEvent).toHaveBeenCalledWith(
       expect.objectContaining({
+        fee: 1,
         note: "lunch",
         phase: "publish",
       }),
@@ -1036,7 +1073,7 @@ describe("payment requests", () => {
         `send:${TARGET}:600`,
       ]);
       expect(logPaymentEvent).toHaveBeenCalledWith(
-        expect.objectContaining({ fee: 4, status: "ok" }),
+        expect.objectContaining({ fee: 7, status: "ok" }),
       );
     });
 

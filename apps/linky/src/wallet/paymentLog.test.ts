@@ -84,6 +84,7 @@ describe("buildTransactionInsertPayload", () => {
       createdAtSec: 123,
       detailsJson: JSON.stringify({
         requestId: "request-1",
+        unknownContactId: "unknown:pubkey",
         lightningInvoice: "lnbc1invoice",
         usedTokenIds: [createCashuTokenId(usedToken)],
         gainedTokenIds: [createCashuTokenId(gainedToken)],
@@ -94,6 +95,18 @@ describe("buildTransactionInsertPayload", () => {
       note: "coffee",
       status: "ok",
     });
+  });
+
+  it("keeps the preimage and the address a request was posted to", () => {
+    const details = {
+      postUrl: "https://shop.example/pay/7",
+      lightningPreimage: "5e".repeat(32),
+    };
+    const { detailsJson } = buildTransactionInsertPayload({
+      createdAtSec: 123,
+      event: { details, direction: "out", status: "ok" },
+    });
+    expect(JSON.parse(detailsJson ?? "")).toEqual(details);
   });
 
   it("stores an ok melt step as pending and keeps the melt quote id", () => {
@@ -128,7 +141,7 @@ describe("buildTransactionInsertPayload", () => {
 describe("makePaymentLog", () => {
   const appOwnerId = parseOwnerId("AAAAAAAAAAAAAAAAAAAAAA");
 
-  it("merges a repeated write into the existing row", async () => {
+  it("merges a repeated write into the existing row, leaving the user's label out", async () => {
     const insert = vi.fn<TransactionInsert>(() => Effect.void);
     const update = vi.fn<Transactions["update"]>(() => Effect.void);
     const transactionId = transactionIdForRequest("request-1");
@@ -151,6 +164,7 @@ describe("makePaymentLog", () => {
       unit: null,
       error: null,
       pendingLabel: null,
+      label: "Birthday",
     };
     const storage = paymentLogOver(appOwnerId, insert, {
       byId: () => Effect.succeed(existing),

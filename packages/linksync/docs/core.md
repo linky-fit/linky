@@ -19,7 +19,7 @@ const store = createShardStore<Schema, typeof scopes>({ db, appOwner, scopes });
 
 Reads and writes are `Effect`s. Errors are `ShardDbError` (the port rejected or never confirmed a write), `RowNotFound` (an id no visible shard holds) and `UnknownScope`. Time comes from Effect's `Clock`, so tests drive the cooldown with a manual clock.
 
-Set `omitNullOnCopy(table, column)` to return true for columns where an absent value must never clear a concurrent write. This applies when copying a row into another shard or ingesting it. Explicit patches still apply. `createLinkyStore` uses it for the receive success marker.
+Set `omitNullOnCopy(table, column)` to return true for columns where an absent value must never clear a concurrent write. This applies when copying a row into another shard or ingesting it. Explicit patches still apply. `createLinkyStore` uses it for the receive success marker and the user's payment labels.
 
 `onTrace` in the store options hears a `StoreTrace` for diagnostics: each sync reconciliation with its trigger (`start` for `reconcileSync()`, `pointers`, `rotation`, `forget`) and the owners it left in use, each `rows` read with the rows the port returned, the copies left after the merge and the live ones and its merge time, each pointer-repair probe and the repair's start and end, how long a write waited for hydration, and each usage read of the rotation check. A store created without it builds none of them.
 

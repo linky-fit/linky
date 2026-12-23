@@ -1,6 +1,5 @@
 import type { ReviewToken } from "../../state/wallet/mintTrust";
 import type { DeferredReceiveResult } from "@linky-fit/linkshu";
-import { transactionIdForOperation } from "@linky-fit/linksync";
 import React from "react";
 import type { RunQueuedTask } from "../../state/wallet/opQueue";
 import { reportAppLog } from "../../inspector/appLog";
@@ -11,7 +10,8 @@ import { getUnknownErrorMessage } from "../../utils/unknown";
 import type { PaidOverlayDetails } from "../../lib/paidOverlay";
 import { touchReceivingMint } from "../../lib/receivingMint";
 import type { ReceivingMintBookkeeping } from "../../lib/receivingMint";
-import { readCashuTokenMemo } from "../../lib/tokenMessageInfo";
+import { cashuReceiveEvent } from "../../lib/cashuReceiveEvent";
+import type { FindTokenSource } from "./useTokenSource";
 import type { LoggedPaymentEventParams } from "../../types/appTypes";
 import type { ResumeDeferredCashuReceives } from "../../state/linkshu/commands";
 import {
@@ -25,6 +25,7 @@ const MAX_RETRY_MS = 10 * 60_000;
 export interface UseDeferredReceiveRetryParams extends ReceivingMintBookkeeping {
   /** Pending deferred receives; the backoff timer runs only while there are some. */
   deferredCount: number;
+  findTokenSource: FindTokenSource;
   reviewToken?: (receipt: ReviewToken) => boolean;
   runQueued: RunQueuedTask;
   formatDisplayedAmountParts: (amountSat: number) => DisplayAmountParts;
@@ -45,15 +46,16 @@ export interface UseDeferredReceiveRetryParams extends ReceivingMintBookkeeping 
  * `Receive.resumeDeferred` runs once startup network work may begin
  * (`useDeferredOnlineReady`), whenever the browser comes back online, and on
  * a backoff (30 s doubling to 10 min) while deferrals stay pending. One pass
- * runs at a time, in the wallet queue like every other receive. Tokens that
- * land are announced like a live receive, with one overlay for the pass's sat
- * total; any other outcome reaches only the inspector (a swap that failed
+ * runs at a time, in the wallet queue like every other receive. Each token that
+ * lands enters the history at once, before the pass waits on the next mint; one
+ * overlay announces the pass's sat total; any other outcome reaches only the inspector (a swap that failed
  * transiently leaves a failed receive, which the next launch resumes as
  * quietly: chat auto-accept when a message carries the token, and
  * `useInterruptedReceiveRecovery` otherwise).
  */
 export const useDeferredReceiveRetry = ({
   deferredCount,
+  findTokenSource,
   reviewToken,
   formatDisplayedAmountParts,
   isMintDeleted,
@@ -69,52 +71,53 @@ export const useDeferredReceiveRetry = ({
   t,
   touchMintInfo,
 }: UseDeferredReceiveRetryParams): void => {
+  const recordReceived = React.useCallback(
+    ({ receipt, tokenText }: DeferredReceiveResult) => {
+      if (receipt === null) return;
+      logPaymentEvent(cashuReceiveEvent(receipt, findTokenSource(tokenText)));
+      rememberCashuTokenKnown(receipt.tokenText);
+      touchReceivingMint(receipt.mint, {
+        isMintDeleted,
+        mintInfoByUrl,
+        refreshMintInfo,
+        touchMintInfo,
+      });
+    },
+    [
+      findTokenSource,
+      isMintDeleted,
+      logPaymentEvent,
+      mintInfoByUrl,
+      refreshMintInfo,
+      rememberCashuTokenKnown,
+      touchMintInfo,
+    ],
+  );
+
   const announceReceived = React.useCallback(
     (results: ReadonlyArray<DeferredReceiveResult>) => {
-      const receipts = results.flatMap(({ receipt }) =>
-        receipt === null ? [] : [receipt],
+      const received = results.flatMap(({ receipt, tokenText }) =>
+        receipt === null
+          ? []
+          : [{ receipt, source: findTokenSource(tokenText) }],
       );
-      for (const receipt of receipts) {
-        rememberCashuTokenKnown(receipt.tokenText);
-        touchReceivingMint(receipt.mint, {
-          isMintDeleted,
-          mintInfoByUrl,
-          refreshMintInfo,
-          touchMintInfo,
-        });
-        logPaymentEvent({
-          direction: "in",
-          status: "ok",
-          transactionId: transactionIdForOperation(receipt.operationId),
-          amount: receipt.amount,
-          contactId: null,
-          details: {
-            acceptedToken: receipt.tokenText,
-            receivedProofIds: [...(receipt.proofIds ?? [])],
-          },
-          fee: null,
-          mint: receipt.mint,
-          note: readCashuTokenMemo(receipt.tokenText),
-          unit: receipt.unit,
-          error: null,
-          method: "cashu_receive",
-          phase: "receive",
-        });
-      }
       // The overlay shows sat, like the wallet's other totals.
-      const satReceipts = receipts.filter(
-        (receipt) =>
+      const satReceipts = received.filter(
+        ({ receipt, source }) =>
           !reviewToken?.({
             id: receipt.operationId,
             mint: receipt.mint,
             amount: receipt.amount,
             unit: receipt.unit,
             proofIds: receipt.proofIds ?? [],
-            contactId: null,
+            contactId: source?.contactId ?? null,
           }) && receipt.unit === "sat",
       );
       if (satReceipts.length === 0) return;
-      const total = satReceipts.reduce((sum, { amount }) => sum + amount, 0);
+      const total = satReceipts.reduce(
+        (sum, { receipt }) => sum + receipt.amount,
+        0,
+      );
       const amount = formatDisplayedAmountParts(total);
       showPaidOverlay(
         t("paidReceived")
@@ -124,29 +127,29 @@ export const useDeferredReceiveRetry = ({
       );
     },
     [
+      findTokenSource,
       formatDisplayedAmountParts,
-      isMintDeleted,
-      logPaymentEvent,
-      mintInfoByUrl,
-      refreshMintInfo,
-      rememberCashuTokenKnown,
       showPaidOverlay,
       reviewToken,
       t,
-      touchMintInfo,
     ],
   );
 
   // Read through a ref so a new translation or amount format does not start
   // another pass.
   const announceReceivedRef = useLatest(announceReceived);
+  const recordReceivedRef = useLatest(recordReceived);
   const passRef = React.useRef<Promise<void> | null>(null);
   const resume = React.useMemo(() => {
     if (!onlineReady || resumeDeferredCashuReceives === null) return null;
     return (): Promise<void> => {
-      passRef.current ??= runQueued(resumeDeferredCashuReceives, {
-        background: true,
-      })
+      passRef.current ??= runQueued(
+        () =>
+          resumeDeferredCashuReceives((result) =>
+            recordReceivedRef.current(result),
+          ),
+        { background: true },
+      )
         .then((results) => announceReceivedRef.current(results))
         .catch((error: unknown) => {
           reportAppLog({
@@ -165,6 +168,7 @@ export const useDeferredReceiveRetry = ({
   }, [
     announceReceivedRef,
     onlineReady,
+    recordReceivedRef,
     resumeDeferredCashuReceives,
     runQueued,
   ]);
