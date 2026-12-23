@@ -796,6 +796,7 @@ export const cs = {
   chatAttachmentRemove: "Odebrat přílohu",
   chatAttachments: "Přílohy",
   chatAttachmentUnsupported: "Odeslat lze jen obrázky a PDF soubory.",
+  chatAttachmentSaveFailed: "Soubor se nepodařilo uložit.",
   chatImageDecrypting: "Dešifruji obrázek…",
   chatImageLoadFailed: "Obrázek se nepodařilo načíst.",
   chatImageMessage: "Obrázek",

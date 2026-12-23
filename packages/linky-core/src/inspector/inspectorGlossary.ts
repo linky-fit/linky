@@ -221,10 +221,14 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "User exported a decrypted chat image through the system share sheet; the rumor link ties it to the message it came from.",
   ChatImageSaved:
     "User saved a decrypted chat image as a file download; the rumor link ties it to the message it came from.",
+  ChatImageSaveFailed:
+    "A decrypted chat image could not be saved for a reason other than the user cancelling; the app told the user.",
   ChatFileShared:
     "User exported a decrypted chat PDF through the system share sheet; the rumor link ties it to the message it came from.",
   ChatFileSaved:
     "User saved a decrypted chat PDF as a file download; the rumor link ties it to the message it came from.",
+  ChatFileSaveFailed:
+    "A decrypted chat PDF could not be saved for a reason other than the user cancelling; the app told the user.",
   ChatFileShareFailed:
     "System share of a chat PDF failed for a reason other than the user cancelling; the app fell back to a file download when triggered from the message menu.",
   AppDataExported:

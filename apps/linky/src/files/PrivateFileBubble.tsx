@@ -152,7 +152,12 @@ export function PrivateFileBubble({
             {
               icon: "Download",
               label: t("chatPdfSave"),
-              onPress: () => void saveAttachment(exported),
+              onPress: () => {
+                setErrorText(null);
+                void saveAttachment(exported).catch(() =>
+                  setErrorText(t("chatAttachmentSaveFailed")),
+                );
+              },
             },
             {
               icon: "Share2",

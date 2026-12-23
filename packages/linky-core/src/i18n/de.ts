@@ -811,6 +811,7 @@ export const de = {
   chatAttachments: "Anhänge",
   chatAttachmentUnsupported:
     "Es können nur Bilder und PDF-Dateien gesendet werden.",
+  chatAttachmentSaveFailed: "Datei konnte nicht gespeichert werden.",
   chatImageDecrypting: "Bild wird entschlüsselt…",
   chatImageLoadFailed: "Bild konnte nicht geladen werden.",
   chatImageMessage: "Bild",

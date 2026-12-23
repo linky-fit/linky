@@ -798,6 +798,7 @@ export const sk = {
   chatAttachmentRemove: "Odobrať prílohu",
   chatAttachments: "Prílohy",
   chatAttachmentUnsupported: "Odoslať je možné len obrázky a PDF súbory.",
+  chatAttachmentSaveFailed: "Súbor sa nepodarilo uložiť.",
   chatImageDecrypting: "Dešifrujem obrázok…",
   chatImageLoadFailed: "Obrázok sa nepodarilo načítať.",
   chatImageMessage: "Obrázok",

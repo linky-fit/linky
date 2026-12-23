@@ -85,7 +85,12 @@ export function PrivateImageBubble({
           {
             icon: "Download",
             label: t("chatImageSave"),
-            onPress: () => void saveAttachment(exported),
+            onPress: () => {
+              setErrorText(null);
+              void saveAttachment(exported).catch(() =>
+                setErrorText(t("chatAttachmentSaveFailed")),
+              );
+            },
           },
           {
             icon: "Share2",
