@@ -117,7 +117,25 @@ it("reviews all payments of a mint together and keeps mints apart", () => {
   ]);
 });
 
-it("follows a mint's waiting payments until every reviewed one is dismissed", () => {
+it("ends the review of a trusted mint's payments and leaves other mints waiting", () => {
+  const unspentProofs = [large, small, elsewhere].map(({ mint, amount }) =>
+    createStoredProofFixture({ id: `${mint}-${amount}`, mint, amount }),
+  );
+  const waitingMints = (trusted: string[]) =>
+    groupByMint(
+      collectReceipts(
+        { ...emptyReadModel, unspentProofs },
+        trusted,
+        true,
+        () => [],
+        () => new Map(),
+      ).otherFunds,
+    ).map(({ mint }) => mint);
+  expect(waitingMints([])).toEqual([large.mint, elsewhere.mint]);
+  expect(waitingMints([large.mint])).toEqual([elsewhere.mint]);
+});
+
+it("follows a mint's waiting payments until none is left", () => {
   const review = { mint: large.mint, payments: [large, small] };
   const later = payment("later", large.mint, 8);
   const current = (waiting: ReviewToken[], dismissed: ReviewToken[] = []) =>
@@ -128,13 +146,15 @@ it("follows a mint's waiting payments until every reviewed one is dismissed", ()
     later,
   ]);
   expect(current([small, elsewhere], [large])).toEqual([small]);
-  // Proofs leave the waiting list while a swap spends them.
-  expect(current([elsewhere])).toEqual([large, small]);
-  expect(current([], [large, small])).toBeNull();
+  // One payment was swapped and the other dismissed on another device.
+  expect(current([elsewhere], [small])).toEqual([]);
 });
 
 it("keeps a single payment's review to that payment", () => {
   expect(
     currentPayments(small, { waiting: [large, small], dismissed: [] }),
   ).toEqual([small]);
+  expect(
+    currentPayments(small, { waiting: [large], dismissed: [small] }),
+  ).toEqual([]);
 });

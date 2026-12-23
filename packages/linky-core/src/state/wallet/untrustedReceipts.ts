@@ -255,22 +255,14 @@ const isPayment = (a: ReviewToken, b: ReviewToken) =>
     : b.proofIds.length > 0 &&
       b.proofIds.every((id) => a.proofIds.includes(id));
 
-/** What an open review shows now: a mint's review follows all its waiting payments, null once every payment it opened with is dismissed. */
+/** What an open review still decides: every waiting payment of its mint, or its single payment; empty once nothing is left. */
 export const currentPayments = (
   review: ReviewToken | MintReview,
   { waiting, dismissed }: Record<"waiting" | "dismissed", ReviewToken[]>,
-): readonly ReviewToken[] | null => {
-  const opened = "payments" in review ? review.payments : [review];
-  if (
-    opened.every((payment) =>
-      dismissed.some((item) => isPayment(item, payment)),
-    )
-  )
-    return null;
-  if ("payments" in review) {
-    const current = waiting.filter(({ mint }) => mint === review.mint);
-    return current.length ? current : opened;
-  }
+): readonly ReviewToken[] => {
+  if ("payments" in review)
+    return waiting.filter(({ mint }) => mint === review.mint);
+  if (dismissed.some((item) => isPayment(item, review))) return [];
   const current = waiting.find(
     (item) =>
       isPayment(item, review) &&

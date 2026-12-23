@@ -2,9 +2,9 @@ import type { ReviewToken } from "@linky-fit/linky-core/state/wallet/mintTrust";
 import { reviewTokenAtom } from "@linky-fit/linky-core/state/wallet/mintTrust";
 import { createStoredProofFixture } from "@linky-fit/linky-core/testing/cashuInventory";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
-import { act } from "react";
+import { act, useState } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { render } from "../../../test/render";
+import { render, unmountAll } from "../../../test/render";
 import { ReceiveReview } from "./ReceiveReview";
 import { UntrustedPayments } from "./UntrustedPayments";
 
@@ -177,5 +177,55 @@ it("dismisses only the payments whose swap failed and says how much that is", as
   );
   await tap("mint-dismiss-payment");
   expect(mocks.setDismissed.mock.calls).toEqual([[failed, true]]);
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it("explains that a mixed review swaps only its sats", async () => {
+  const sat = payment("a", 62);
+  await render(
+    <ReceiveReview
+      mint={NEW}
+      payments={[sat, payment("b", 5, { unit: "usd" })]}
+      close={vi.fn()}
+    />,
+  );
+  expect(document.body.textContent).toContain(
+    "Only sat tokens can move between mints.",
+  );
+  await tap("mint-swap");
+  expect(mocks.swap.mock.calls).toEqual([[sat, MAIN, false]]);
+});
+
+it("closes once nothing waits, but shows how its own swap failed first", async () => {
+  let fail: (problem: string) => void = () => {};
+  mocks.swap.mockReturnValue(
+    new Promise<string>((resolve) => {
+      fail = resolve;
+    }),
+  );
+  const close = vi.fn();
+  const waiting = [payment("a", 62)];
+  const settled: ReviewToken[] = [];
+  function Review() {
+    const [payments, setPayments] = useState(waiting);
+    return (
+      <>
+        <button data-testid="settle" onClick={() => setPayments(settled)} />
+        <ReceiveReview mint={NEW} payments={payments} close={close} />
+      </>
+    );
+  }
+  await render(<Review />);
+  await tap("mint-swap");
+  await tap("settle");
+  expect(close).not.toHaveBeenCalled();
+  expect(document.body.textContent).toContain("62 sat");
+  await act(async () => fail("Swap failed."));
+  expect(close).not.toHaveBeenCalled();
+  expect(document.body.textContent).toContain("Swap failed.");
+
+  await unmountAll();
+  await render(<Review />);
+  await tap("settle");
   expect(close).toHaveBeenCalledOnce();
 });

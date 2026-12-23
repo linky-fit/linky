@@ -30,7 +30,7 @@ import {
   Stack,
   Text,
 } from "@linky-fit/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useTrustReceivedMint } from "./useTrustReceivedMint";
 import { useHeldWhile } from "../useHeldWhile";
@@ -147,7 +147,13 @@ export function ReceiveReview({
       } else close();
     },
   );
-  const shown = useHeldWhile(payments, action.busy);
+  const settled = payments.length === 0;
+  // A swap takes its payments off the waiting list before it reports how it ended.
+  const held = action.busy || (settled && problem !== null);
+  const shown = useHeldWhile(payments, held);
+  useEffect(() => {
+    if (settled && !held) close();
+  }, [settled, held, close]);
   const senders = usePaymentSenders()(shown);
   const sender = senders.length === 1 ? senders[0] : undefined;
   const photo = sender && <Avatar name={sender.name} uri={sender.uri} />;
@@ -285,12 +291,14 @@ export function ReceiveReview({
           >
             {t(known ? "close" : "mintTrust")}
           </Button>
+          {!known && shown.some(({ unit }) => unit !== "sat") && (
+            <Text variant="caption" color="$colorMuted">
+              {t("mintOnlySat")}
+            </Text>
+          )}
           {!known &&
-            (!swappable.length ? (
-              <Text variant="caption" color="$colorMuted">
-                {t("mintOnlySat")}
-              </Text>
-            ) : target ? (
+            shown.some(({ unit }) => unit === "sat") &&
+            (target ? (
               <Button
                 testID="mint-swap"
                 variant="secondary"

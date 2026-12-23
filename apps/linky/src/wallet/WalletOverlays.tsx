@@ -577,10 +577,6 @@ export function WalletOverlays() {
       }),
     [review, receipts, otherFunds, dismissed],
   );
-  const hidden = review !== null && payments === null;
-  useEffect(() => {
-    if (hidden) setReview(null);
-  }, [hidden, setReview]);
   if (review && payments)
     return (
       <ReceiveReview
