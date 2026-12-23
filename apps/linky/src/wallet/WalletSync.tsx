@@ -75,6 +75,7 @@ import { ownedLightningAddressesAtom } from "@linky-fit/linky-core/state/contact
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import {
   chatMessagesAtom,
+  localMessagesSettledAtom,
   localMessagesAtom,
   messagesByContactAtom,
 } from "@linky-fit/linky-core/state/messages/readModel";
@@ -394,11 +395,17 @@ export function WalletSync() {
     t,
     touchMintInfo,
   });
+  // A resumed receive takes its sender, note and request from the stored messages, so it waits for their first read.
+  const messagesSettled = useAtomValue(localMessagesSettledAtom);
   // Message tokens are left out of the interrupted-receive recovery below; this receives and resumes them.
   const openChatId = useOpenChatId();
   const recentMessages = useAtomValue(messagesByContactAtom).recentMessages;
   useSyncWaitingTokens(
-    inventory.loaded && networkEnabled && !!commands && !walletOpRunning,
+    inventory.loaded &&
+      networkEnabled &&
+      messagesSettled &&
+      !!commands &&
+      !walletOpRunning,
     saveCashuFromText,
   );
   useCashuMessageAutoAccept({
@@ -419,7 +426,10 @@ export function WalletSync() {
     cashuTransfers: inventory.transfers,
     messages: recentMessages,
     ready:
-      inventory.loaded && networkEnabled && commands?.receiveCashuToken != null,
+      inventory.loaded &&
+      networkEnabled &&
+      messagesSettled &&
+      commands?.receiveCashuToken != null,
     saveCashuFromText,
   });
   // Claims of issued tokens elsewhere: checked when ready and every minute while any token is out.
@@ -460,7 +470,7 @@ export function WalletSync() {
     isMintDeleted,
     logPaymentEvent,
     mintInfoByUrl,
-    onlineReady: ready && hydrated,
+    onlineReady: ready && hydrated && messagesSettled,
     refreshMintInfo,
     rememberCashuTokenKnown,
     resumeDeferredCashuReceives: commands?.resumeDeferredCashuReceives ?? null,
