@@ -133,7 +133,7 @@ interface SendCashuTokenArgs {
   readonly maxTotalSat?: number;
 }
 
-/** linkshu `Send.cost`: the most the send can take from the balance; nothing moves. */
+/** linkshu `Send.cost`: the most the send can take from the balance, after asking the mint which proofs are unspent; nothing moves. */
 export type QuoteCashuSend = (
   args: SendCashuTokenArgs,
 ) => Promise<Result.Result<Amount, SendError>>;

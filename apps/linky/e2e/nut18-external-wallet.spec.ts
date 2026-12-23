@@ -227,7 +227,8 @@ const prepareCashuRequestCopy = async (page: Page) => {
     (socket) => socket.close(),
   );
   await page.route("**/v1/mint/quote/bolt11/*", async (route) => {
-    const response = await route.fetch();
+    // The mint can close an idle connection just as a poll reuses it (ECONNRESET).
+    const response = await route.fetch({ maxRetries: 2 });
     const body = await response.json();
     await route.fulfill({
       response,

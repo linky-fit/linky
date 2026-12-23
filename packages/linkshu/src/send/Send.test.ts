@@ -359,14 +359,20 @@ describe("Send.send", () => {
   });
 
   it("holds a send to its maximum, refusing coins that cost more before anything moves", async () => {
-    // At 500 ppk the three stored coins cost 2 sats to spend, more than the recipient's share alone.
     const { wallet, sendCalls } = makeWallet({
       keysets: [feeKeyset(500)],
       send: () => Promise.reject(new Error("mint down")),
     });
+    const coin = proof(32, "coin");
+    // Covers the send alone and free of fees, but the mint holds it back.
+    const heldBack = { ...proof(16, "held-back"), id: "00ffffffffffffff" };
+    const stored = [coin, heldBack];
     const { run } = makeHarness({
       ...wallet,
-      selectProofsToSend: () => ({ send: sourceProofs, keep: [] }),
+      selectProofsToSend: () => ({ send: [coin], keep: [] }),
+      checkProofsStates: answerProofStates((secret) =>
+        secret === "held-back" ? "PENDING" : "UNSPENT",
+      ),
     });
     const fields = {
       mint,
@@ -377,11 +383,12 @@ describe("Send.send", () => {
     const within = (maxTotal: number) =>
       sendAndInspect(
         new SendDraft({ ...fields, maxTotal: SendAmount.make(maxTotal) }),
+        [{ mint, proofs: stored }],
       );
 
     const cost = await run(
       Effect.gen(function* () {
-        yield* seedProofs(mint, sourceProofs);
+        yield* seedProofs(mint, stored);
         return yield* (yield* Send).cost(new SendDraft(fields));
       }),
     );

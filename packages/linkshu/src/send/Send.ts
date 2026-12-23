@@ -6,7 +6,8 @@ import {
   MintRejected,
 } from "../domain/errors";
 import { Amount, NonNegativeAmount, UnixSeconds } from "../domain/primitives";
-import type { MintUnreachable } from "../domain/errors";
+import type { MintUrl } from "../domain/primitives";
+import type { CounterLockTimeout, MintUnreachable } from "../domain/errors";
 import { Inspector } from "../inspector/Inspector";
 import type { CounterScope } from "../internal/counters";
 import {
@@ -15,12 +16,7 @@ import {
   inspectOperationWith,
   redactReceipt,
 } from "../internal/operations";
-import {
-  proofsAt,
-  toDomainProof,
-  toNewProofs,
-  totalAmount,
-} from "../internal/proofs";
+import { toDomainProof, toNewProofs, totalAmount } from "../internal/proofs";
 import {
   malformedSwapProofs,
   offerWithin,
@@ -28,6 +24,7 @@ import {
   settleSwap,
   swapProofsForAmount,
 } from "../internal/spend";
+import type { SpendContext } from "../internal/spend";
 import { nowSeconds } from "../internal/time";
 import { sat } from "../internal/units";
 import {
@@ -70,26 +67,40 @@ export class Send extends Context.Service<Send>()("linkshu/Send", {
         ? feeInclusiveTotal(wallet, draft.amount)
         : draft.amount;
 
+    const spendContextAt = (
+      wallet: LoadedWallet,
+      mint: MintUrl,
+    ): SpendContext => ({
+      kv,
+      proofStore,
+      inspector,
+      wallet,
+      mint,
+      unit: sat,
+      reason: "send",
+    });
+
     /**
      * The most sending `draft` can take from the balance: what the swap
-     * mints plus its input fee, counted over every available proof it could
-     * pick. Touches no proof; pass it as `maxTotal` to hold the send to it.
+     * mints plus its input fee, counted over every proof it could pick. Asks
+     * the mint which proofs are unspent, as `send` does: a price over one the
+     * mint holds back would be refused on every try. Pass it as `maxTotal`.
      */
     const cost = (
       draft: SendDraft,
-    ): Effect.Effect<Amount, MintUnreachable | MintRejected> =>
+    ): Effect.Effect<
+      Amount,
+      MintUnreachable | MintRejected | CounterLockTimeout
+    > =>
       Effect.gen(function* () {
         const wallet = yield* instances.get(draft.mint, sat);
-        const available = proofsAt(
-          yield* proofStore.loadUnspent,
-          draft.mint,
-          sat,
-        )
-          .filter((proof) => proof.state === "available")
-          .map(toDomainProof);
+        const { spendable } = yield* selectSpendableProofs(
+          spendContextAt(wallet, draft.mint),
+        );
         const required = requiredFor(wallet, draft);
         return Amount.make(
-          required + selectionInputFee(wallet, available, required),
+          required +
+            selectionInputFee(wallet, spendable.map(toDomainProof), required),
         );
       }).pipe(inspectOperation(inspector, "send.cost", { mint: draft.mint }));
 
@@ -114,15 +125,7 @@ export class Send extends Context.Service<Send>()("linkshu/Send", {
             fee: Amount.make(recipientFee),
           });
         }
-        const spendContext = {
-          kv,
-          proofStore,
-          inspector,
-          wallet,
-          mint: draft.mint,
-          unit: sat,
-          reason: "send",
-        };
+        const spendContext = spendContextAt(wallet, draft.mint);
 
         const { spendable, available } =
           yield* selectSpendableProofs(spendContext);
