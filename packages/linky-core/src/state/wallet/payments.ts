@@ -9,6 +9,7 @@ import {
   buildPaymentFailureAmountAttempts,
   encodePaymentRequestPayload,
   getLightningInvoicePreview,
+  parseBolt11AmountMsat,
   isAllowedPaymentRequestPostUrl,
   isRetryablePaymentAmountFailure,
   mintMoveCovers,
@@ -669,8 +670,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
             if (
               preview &&
               lnurlPayFixedAmountSat(preview) === null &&
-              getLightningInvoicePreview(fetched.pr)?.amountSat !==
-                attemptedAmount
+              parseBolt11AmountMsat(fetched.pr) !== attemptedAmount * 1000
             )
               throw new Error("LNURL invoice amount changed");
             if (fetched.lightningAddress)

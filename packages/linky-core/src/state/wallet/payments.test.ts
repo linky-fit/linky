@@ -457,6 +457,7 @@ describe("payLightningAddress", () => {
 
   it.each([
     { min: 1, max: 1_000, invoiced: "1010n", melts: 0 },
+    { min: 1, max: 1_000, invoiced: "995n", melts: 0 },
     { min: 1, max: 1_000, invoiced: "1u", melts: 1 },
     { min: 100, max: 100, invoiced: "1010n", melts: 1 },
   ])(
