@@ -113,9 +113,8 @@ export const useCashuMessageAutoAccept = ({
         if (isCashuTokenStored(info.tokenRaw)) continue;
 
         const contactId = message.contactId.trim();
-        // Recorded even when unlinked: the topup QR's request is no chat message.
-        const payload = decodePaymentRequestPayload(content);
-        const requestId = payload?.requestId ?? null;
+        const requestId =
+          decodePaymentRequestPayload(content)?.requestId ?? null;
         if (requestId) {
           const conversation = messagesByContactId.get(contactId) ?? [];
           reportPaymentRequestLink(
@@ -126,9 +125,6 @@ export const useCashuMessageAutoAccept = ({
         }
         void saveCashuFromText(info.tokenRaw, {
           automatic: true,
-          ...(contactId ? { contactId } : {}),
-          ...(requestId ? { requestId } : {}),
-          ...(payload?.memo ? { note: payload.memo } : {}),
           onResolved: (resolution) => {
             if (resolution === "terminal")
               markCashuAutoAcceptResolved(kv, message);

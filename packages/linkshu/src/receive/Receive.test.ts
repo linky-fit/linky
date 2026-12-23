@@ -1021,11 +1021,10 @@ describe("Receive.resumeDeferred", () => {
         reachable.now = true;
         const reported: DeferredReceiveResult[] = [];
         const results = yield* (yield* Receive).resumeDeferred({
-          onResult: (result) =>
-            Effect.sync(() => {
-              reported.push(result);
-              throw new Error("history is down");
-            }),
+          onResult: (result) => {
+            reported.push(result);
+            throw new Error("history is down");
+          },
         });
         return { reported, results };
       }),

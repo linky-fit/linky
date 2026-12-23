@@ -168,9 +168,9 @@ export class Receive extends Context.Service<Receive>()("linkshu/Receive", {
             : yield* resumeOne(keyedCtx, deferred);
           if (result.status === "pending") unusable.add(deferred.mint);
           results.push(result);
-          if (options.onResult) {
-            yield* options.onResult(result).pipe(Effect.ignoreCause);
-          }
+          yield* Effect.suspend(
+            () => options.onResult?.(result) ?? Effect.void,
+          ).pipe(Effect.ignoreCause);
         }
         return results;
       }).pipe(

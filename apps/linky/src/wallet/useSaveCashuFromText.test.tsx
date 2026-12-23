@@ -116,48 +116,46 @@ describe("useSaveCashuFromText", () => {
     expect(onResolved).toHaveBeenCalledWith("terminal");
   });
 
-  it.each([
-    [{ automatic: true }, "alice", "Tickets"],
-    [{ contactId: "bob", note: "Lunch" }, "bob", "Lunch"],
-  ])(
-    "records a token saved with %o as sent by %s",
-    async (options, contactId, note) => {
-      const transfer = receiveTransfer("pending");
-      const { save, logPaymentEvent } = await setup(
-        async () =>
-          Result.succeed(
-            new ReceiveReceipt({
-              operationId: transfer.id,
-              tokenText: transfer.tokenText,
-              mint: transfer.mint,
-              unit: transfer.unit,
-              amount: transfer.amount,
-            }),
-          ),
-        [],
-        undefined,
-        () => ({
+  it("records a token under its message, even one that loads during the receive", async () => {
+    const transfer = receiveTransfer("pending");
+    let source: ReturnType<UseSaveCashuFromTextParams["findTokenSource"]> =
+      null;
+    const { save, logPaymentEvent } = await setup(
+      async () => {
+        source = {
           contactId: "alice",
           note: "Tickets",
           requestId: "request-1",
-        }),
-      );
+        };
+        return Result.succeed(
+          new ReceiveReceipt({
+            operationId: transfer.id,
+            tokenText: transfer.tokenText,
+            mint: transfer.mint,
+            unit: transfer.unit,
+            amount: transfer.amount,
+          }),
+        );
+      },
+      [],
+      undefined,
+      () => source,
+    );
 
-      await save(transfer.tokenText, options);
+    await save(transfer.tokenText, { automatic: true });
 
-      expect(logPaymentEvent).toHaveBeenCalledWith(
-        expect.objectContaining({
-          contactId,
-          note,
-          details: {
-            acceptedToken: transfer.tokenText,
-            receivedProofIds: [],
-            ...(contactId === "alice" ? { requestId: "request-1" } : {}),
-          },
-        }),
-      );
-    },
-  );
+    expect(logPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        contactId: "alice",
+        note: "Tickets",
+        details: {
+          acceptedToken: transfer.tokenText,
+          receivedProofIds: [],
+          requestId: "request-1",
+        },
+      }),
+    );
+  });
 
   it("resumes a receive a reload left pending and records it in history", async () => {
     const transfer = receiveTransfer("pending");

@@ -46,14 +46,14 @@ export const tokenSourcesOf = (
 ): ReadonlyMap<string, TokenSource> => {
   const sources = new Map<string, TokenSource>();
   for (const message of messages) {
-    if (message.direction !== "in" || !message.contactId) continue;
+    if (message.direction !== "in") continue;
     const token = extractCashuTokenFromText(message.content);
     if (!token) continue;
     const key = createCashuTokenId(token);
     const previous = sources.get(key);
     const payload = decodePaymentRequestPayload(message.content);
     const source = {
-      contactId: message.contactId,
+      contactId: message.contactId || null,
       note: payload?.memo ?? null,
       requestId: payload?.requestId ?? null,
     };

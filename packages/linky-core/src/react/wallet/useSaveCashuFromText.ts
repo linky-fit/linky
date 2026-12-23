@@ -38,14 +38,8 @@ export interface SaveCashuFromTextOptions {
    */
   automatic?: boolean;
   onSpent?: () => void;
-
-  /** The sender; without one, the message that carried the token names it. */
-  contactId?: string;
   navigateToTokens?: boolean;
   navigateToWallet?: boolean;
-  /** The payer's note where the token text carries none. */
-  note?: string;
-  requestId?: string;
   /**
    * Reports whether the attempt ended terminally (received, already known, or
    * permanently spent — never worth retrying) or transiently (mint offline,
@@ -151,12 +145,10 @@ export const useSaveCashuFromText = ({
         options?.onResolved?.("transient");
         return;
       }
-      const contactIdOption = options?.contactId?.trim() || null;
-      const found = contactIdOption ? null : findTokenSource(tokenRaw);
-      const contactId = contactIdOption ?? found?.contactId ?? null;
-      const requestId = options?.requestId || found?.requestId || null;
-      const note = options?.note ?? found?.note ?? null;
-      const contact = contactId && findContact ? findContact(contactId) : null;
+      const findSender = (): PaidOverlayContact | null => {
+        const contactId = findTokenSource(tokenRaw)?.contactId;
+        return contactId && findContact ? findContact(contactId) : null;
+      };
       if (
         isHiddenTestMint(parseTokenText(tokenRaw)?.mint ?? null, allowTestMints)
       ) {
@@ -172,6 +164,7 @@ export const useSaveCashuFromText = ({
 
       const spentElsewhere = await runQueued(async () => {
         try {
+          const requestId = findTokenSource(tokenRaw)?.requestId;
           const outcome = await receiveCashuToken(tokenRaw, {
             automatic,
             onStart: () => report(t("cashuAccepting")),
@@ -218,9 +211,9 @@ export const useSaveCashuFromText = ({
             touchMintInfo,
           });
 
-          logPaymentEvent(
-            cashuReceiveEvent(receipt, { contactId, note, requestId }),
-          );
+          // Read only now: the message may have loaded while the mint answered.
+          const source = findTokenSource(tokenRaw);
+          logPaymentEvent(cashuReceiveEvent(receipt, source));
 
           if (
             reviewToken({
@@ -229,7 +222,7 @@ export const useSaveCashuFromText = ({
               amount: receipt.amount,
               unit: receipt.unit,
               proofIds: receipt.proofIds ?? [],
-              contactId,
+              contactId: source?.contactId ?? null,
             })
           ) {
             if (!automatic) setStatus(null);
@@ -253,7 +246,7 @@ export const useSaveCashuFromText = ({
           showPaidOverlay(title, {
             direction: "in",
             amountSat: receipt.amount > 0 ? receipt.amount : null,
-            contact,
+            contact: findSender(),
           });
 
           navigateAfterSave(options);
@@ -296,7 +289,7 @@ export const useSaveCashuFromText = ({
       showPaidOverlay(t("cashuAccepted"), {
         direction: "in",
         amountSat: null,
-        contact,
+        contact: findSender(),
       });
     },
     [
