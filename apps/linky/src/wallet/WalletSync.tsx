@@ -538,7 +538,6 @@ export function WalletSync() {
     showPaidOverlay,
     showPaymentSending,
     t,
-    walletOpRunning,
   });
 
   const settleBankPaymentOffer = useCallback(

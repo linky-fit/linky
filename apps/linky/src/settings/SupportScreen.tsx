@@ -88,8 +88,7 @@ export function SupportScreen() {
   const canSubmit =
     Number.isFinite(amountSat) &&
     amountSat > 0 &&
-    (cadence === "once" || recurringAmount !== null) &&
-    !walletBusy;
+    (cadence === "once" || (recurringAmount !== null && !walletBusy));
 
   const submitFor = async (contactId: ContactId): Promise<void> => {
     if (cadence === "once") {

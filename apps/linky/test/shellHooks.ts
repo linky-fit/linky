@@ -63,7 +63,7 @@ export const shellHooksMock = (
   const paidOverlayCommands = {
     dismissPaymentSending: vi.fn(),
     showPaidOverlay: options.showPaidOverlay ?? vi.fn(),
-    showPaymentSending: vi.fn(),
+    showPaymentSending: vi.fn(() => 1),
   };
   const displayAmounts = {
     applyAmountInputKey: (currentAmount: string, key: string) =>

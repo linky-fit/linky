@@ -256,7 +256,7 @@ const makeParams = (
   cashuRouteAvailable: async () => true,
   sendTokenMessage: vi.fn(async () => ({ status: "sent" as const })),
   showPaidOverlay: vi.fn(),
-  showPaymentSending: vi.fn(),
+  showPaymentSending: vi.fn(() => 1),
   t: (key) => key,
   dependencies: { nowSec: () => NOW },
   ...overrides,

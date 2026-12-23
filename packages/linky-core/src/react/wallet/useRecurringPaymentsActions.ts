@@ -14,9 +14,11 @@ import { reportAppLog } from "../../inspector/appLog";
 import { normalizeMintUrl } from "../../utils/mint";
 import { nowSeconds } from "../../utils/time";
 import {
+  keepsRecurringSchedule,
   readContactId,
   recurringPaymentColumns,
   recurringPaymentUpdate,
+  recurringScheduleColumns,
   type RecurringPaymentInput,
 } from "../../lib/recurringPaymentStore";
 import { pickRecurringRail, recurringRecipient } from "../../lib/recurringRail";
@@ -125,6 +127,7 @@ export const useRecurringPaymentsActions = (): RecurringPaymentsActions => {
             nextDueAtSec: input.firstDueAtSec,
           }),
           ...recurringPaymentColumns(input, contactId),
+          ...recurringScheduleColumns(input),
         }),
       );
       if (!outcome.ok) return reportWriteFailure(outcome.error);
@@ -170,7 +173,14 @@ export const useRecurringPaymentsActions = (): RecurringPaymentsActions => {
         repository.update(order.id, {
           note: null,
           ...recurringPaymentColumns(input, contactId),
-          ...recurringPaymentUpdate(editPatch(order, input.firstDueAtSec)),
+          ...(keepsRecurringSchedule(order, input)
+            ? {}
+            : {
+                ...recurringScheduleColumns(input),
+                ...recurringPaymentUpdate(
+                  editPatch(order, input.firstDueAtSec),
+                ),
+              }),
         }),
       );
       if (!outcome.ok) return reportWriteFailure(outcome.error);

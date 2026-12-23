@@ -34,7 +34,7 @@ import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { formatMintHost } from "@linky-fit/linky-core/utils/mint";
 import { encodeNpub } from "@linky-fit/linkstr";
 import { Button, Dialog, Notice, Stack, Text, TextField } from "@linky-fit/ui";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { LoginOverlay } from "../login/LoginOverlays";
 import { useNavigate } from "../navigation/navigate";
 import { PaymentMintPicker } from "./PaymentMint";
@@ -45,23 +45,18 @@ import {
   useReplanMintMoveOffer,
   type MintMoveOffer,
 } from "./useMintMoveOffer";
+import { useInvoiceExpiry } from "./useInvoiceExpiry";
 import { useSingleFlight } from "./useSingleFlight";
 import { useWalletCommands } from "./useWalletCommands";
 
 /** An invoice with more time left than this expires nobody's attention; the countdown shows under it. */
 const EXPIRY_SHOWN_UNDER_SEC = 5 * 60;
 
-const remainingLifetime = (remainingSeconds: number | null): string | null => {
-  if (
-    remainingSeconds === null ||
-    !Number.isFinite(remainingSeconds) ||
-    remainingSeconds < 0 ||
-    remainingSeconds >= EXPIRY_SHOWN_UNDER_SEC
-  )
+const remainingLifetime = (remainingSec: number | null): string | null => {
+  if (remainingSec === null || remainingSec >= EXPIRY_SHOWN_UNDER_SEC)
     return null;
-  const total = Math.floor(remainingSeconds);
-  const minutes = Math.floor(total / 60);
-  const seconds = total % 60;
+  const minutes = Math.floor(remainingSec / 60);
+  const seconds = remainingSec % 60;
   return minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
 };
 
@@ -104,8 +99,15 @@ function PaymentConfirmDialog({
   readonly testID: string;
   readonly unknownAmountLabel: string;
 }) {
+  const { t } = useTranslation();
   const confirm = useSingleFlight(onConfirm);
   const working = busy || confirm.busy;
+  const walletOpRunning = useAtomValue(walletOpRunningAtom);
+  const notice = disabled
+    ? disabledReason
+    : walletOpRunning && busy && !confirm.busy
+      ? t("walletBusy")
+      : undefined;
   return (
     <Dialog
       open
@@ -120,7 +122,7 @@ function PaymentConfirmDialog({
           <Button
             loading={working}
             disabled={disabled || working}
-            tooltip={disabledReason}
+            tooltip={notice}
             testID="payment-confirm"
             onPress={() => void confirm.run()}
           >
@@ -142,8 +144,8 @@ function PaymentConfirmDialog({
         )}
         {description ? <Caption>{description}</Caption> : null}
         {meta}
-        {disabled && disabledReason ? (
-          <Notice tone="accent" icon="CircleAlert" title={disabledReason} />
+        {notice ? (
+          <Notice tone="accent" icon="CircleAlert" title={notice} />
         ) : null}
       </Stack>
     </Dialog>
@@ -165,24 +167,19 @@ function LightningInvoiceConfirm({
   const commands = useWalletCommands();
   const busy = useAtomValue(walletOpRunningAtom);
   const setPending = useAtomSet(pendingLightningInvoiceAtom);
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  useEffect(() => {
-    if (confirmation.expiresAtSec === null) return;
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [confirmation.expiresAtSec]);
-
-  const expires = remainingLifetime(
-    confirmation.expiresAtSec === null
-      ? null
-      : confirmation.expiresAtSec - nowMs / 1000,
-  );
+  const { expired, remainingSec } = useInvoiceExpiry(confirmation.expiresAtSec);
+  const expires = expired ? null : remainingLifetime(remainingSec);
   const insufficient =
     (confirmation.amountSat !== null &&
       confirmation.amountSat > balanceAfterMelt) ||
     (quote !== null && quote !== "pending" && quote._tag === "Insufficient");
+  const blockedReason = expired
+    ? t("lightningInvoiceExpired")
+    : insufficient
+      ? t("payInsufficient")
+      : undefined;
   const fee =
-    quote === null
+    quote === null || expired
       ? null
       : quote === "pending"
         ? t("payFeeEstimating")
@@ -215,8 +212,8 @@ function LightningInvoiceConfirm({
       }
       unknownAmountLabel={t("lightningInvoiceConfirmUnknownAmount")}
       busy={busy}
-      disabled={insufficient || commands === null}
-      disabledReason={insufficient ? t("payInsufficient") : undefined}
+      disabled={blockedReason !== undefined || commands === null}
+      disabledReason={blockedReason}
       onClose={() => commands?.().closeLightningInvoiceConfirmation()}
       onConfirm={async () => {
         await commands?.().confirmLightningInvoicePayment();

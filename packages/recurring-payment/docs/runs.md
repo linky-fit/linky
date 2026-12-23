@@ -92,7 +92,7 @@ Every transition is a `RecurringPaymentPatch`, the plain columns to write; the a
 - `runFailedPatch(nowSec)` only records the attempt; the run stays due.
 - `runSkippedPatch({ order, dueAtSec }, nowSec)` moves the due time the same way as a paid run and keeps the order's `runCount`. Skipping a period whose run was already counted (`runCount` moved past its `runIndex`), or whose envelope is already `spent` or `pending`, would leave that payment to count for the next period. So before a user's cancel writes it, compare the count and ask the mint; a counted run needs nothing more, and a spent or pending one is settled as in the steps above instead.
 - `pausePatch` and `resumePatch` handle pausing; resuming moves a passed due time forward instead of paying it and keeps the order's `runCount`.
-- `editPatch(order, firstDueAtSec)` goes with an edit of the schedule: the due time becomes the new first due time (the new grid's anchor) and the order's `runCount` stays.
+- `editPatch(order, firstDueAtSec)` goes with an edit of the schedule: the due time becomes the new first due time (the new grid's anchor) and the order's `runCount` stays. An edit that changes neither the due time nor the interval writes no schedule column at all: re-anchoring a monthly payment due on Feb 28 would move its later runs from the 31st to the 28th.
 
 ## Run references and reminders
 

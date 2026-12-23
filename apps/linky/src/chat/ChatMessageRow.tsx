@@ -88,10 +88,8 @@ export interface ChatMessageRowProps {
   readonly getNpubMessageContactInfo: GetContactInfo;
   /** Offers open their screen from a saved contact's conversation only. */
   readonly canOpenBankPaymentOfferDetails: boolean;
-  /** The wallet is busy, so an offer cannot be settled now. */
+  /** The balance is still loading, so an offer cannot be settled now. */
   readonly settleBankPaymentOfferDisabled: boolean;
-  /** The wallet is paying or otherwise busy, which a payment request's Pay button shows as loading. */
-  readonly payPaymentRequestBusy: boolean;
   readonly actions: ChatRowActions;
   /** The group offer for the contacts this message just saved, null for every other message. */
   readonly contactsGroupAssignment: MessageContactsGroupAssignment | null;
@@ -113,7 +111,6 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   getNpubMessageContactInfo,
   canOpenBankPaymentOfferDetails,
   settleBankPaymentOfferDisabled,
-  payPaymentRequestBusy,
   actions,
   contactsGroupAssignment,
   shownIds,
@@ -376,10 +373,9 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                 key={message.id}
                 flex={1}
                 paddingHorizontal="$xs"
-                loading={payPaymentRequestBusy}
                 disabled={viewModel.payPaymentRequestDisabled}
                 tooltip={
-                  viewModel.payPaymentRequestDisabled && !payPaymentRequestBusy
+                  viewModel.payPaymentRequestDisabled
                     ? t("payInsufficient")
                     : undefined
                 }

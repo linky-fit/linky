@@ -298,7 +298,6 @@ const getBankPaymentOfferPeerNotice = (
 export interface ChatMessageViewModelInputs {
   bankPaymentOfferMessages: LocalNostrMessage[];
   cashuBalanceAfterMelt: number;
-  cashuIsBusy: boolean;
   chatMessages: LocalNostrMessage[];
   chatOwnPubkeyHex: string | null;
   formatDisplayedAmountText: (amount: number) => string;
@@ -399,7 +398,6 @@ export const createChatMessageViewModelsBuilder = (): ((
 const buildFreshChatMessageViewModels = ({
   bankPaymentOfferMessages,
   cashuBalanceAfterMelt,
-  cashuIsBusy,
   chatMessages,
   chatOwnPubkeyHex,
   formatDisplayedAmountText,
@@ -511,7 +509,6 @@ const buildFreshChatMessageViewModels = ({
       message,
       payPaymentRequestDisabled:
         !parsed.paymentRequestInfo ||
-        cashuIsBusy ||
         // An amountless request still takes at least one sat.
         (parsed.paymentRequestInfo.amount ?? 1) > cashuBalanceAfterMelt,
       paymentRequestStatus: parsed.paymentRequestInfo
