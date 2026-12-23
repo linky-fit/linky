@@ -1607,8 +1607,6 @@ export const sk = {
     "Nič sa neodoslalo, pretože sa od príjemcu nepodarilo získať použiteľnú faktúru na túto sumu. Skúste to neskôr alebo príjemcu o faktúru požiadajte.",
   payNotDelivered:
     "Nepodarilo sa overiť, že platba dorazila. Skôr než zaplatíte znova, skontrolujte históriu.",
-  mintMoveStillPending:
-    "Presun medzi vašimi mintmi ešte čaká na potvrdenie. Linky ho dokončí na pozadí, nespúšťajte ho znova.",
   npubCashReceiveFailed:
     "Platbu na vašu Lightning adresu sa nepodarilo prijať. Pozrite sa do tokenov v peňaženke, či ju môžete skúsiť prijať znova.",
   mintMoveNotAllowed:

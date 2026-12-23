@@ -20,7 +20,7 @@ const TAG_COPY: ReadonlyMap<unknown, I18nKey> = new Map<unknown, I18nKey>([
   ["MaxTotalExceeded", "payCostIncreased"],
   ["MintUnreachable", "mintNotResponding"],
   ["OperationNotFound", "cashuTokenChanged"],
-  ["PaymentPending", "mintMoveStillPending"],
+  ["PaymentPending", "mintMovePending"],
   ["QuoteExpired", "payQuoteExpired"],
   ["ReceiveDeferred", "cashuReceiveDeferred"],
   ["TokenAlreadyKnown", "cashuExists"],

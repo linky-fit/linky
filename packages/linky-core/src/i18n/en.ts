@@ -1590,8 +1590,6 @@ export const en = {
     "Nothing was sent because Linky couldn't get a usable invoice from the recipient for this amount. Try again later or ask them for an invoice.",
   payNotDelivered:
     "Linky couldn't confirm that the payment was delivered. Check your history before you pay again.",
-  mintMoveStillPending:
-    "The move between your mints is still waiting for confirmation. Linky will finish it in the background, so don't start it again.",
   npubCashReceiveFailed:
     "A payment to your Lightning address couldn't be received. Check your tokens in the wallet to see if you can try it again.",
   mintMoveNotAllowed:

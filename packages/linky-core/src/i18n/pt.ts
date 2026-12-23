@@ -1618,8 +1618,6 @@ export const pt = {
     "Nada foi enviado porque o Linky não conseguiu obter do destinatário uma fatura válida para este valor. Tente mais tarde ou peça uma fatura a ele.",
   payNotDelivered:
     "O Linky não conseguiu confirmar que o pagamento foi entregue. Confira o histórico antes de pagar de novo.",
-  mintMoveStillPending:
-    "A transferência entre seus mints ainda aguarda confirmação. O Linky vai concluí-la em segundo plano, então não a inicie de novo.",
   npubCashReceiveFailed:
     "Não foi possível receber um pagamento para o seu endereço Lightning. Veja nos tokens da carteira se dá para tentar de novo.",
   mintMoveNotAllowed:

@@ -1604,8 +1604,6 @@ export const cs = {
     "Nic se neodeslalo, protože se od příjemce nepodařilo získat použitelnou fakturu na tuto částku. Zkuste to později nebo příjemce o fakturu požádejte.",
   payNotDelivered:
     "Nepodařilo se ověřit, že platba dorazila. Než zaplatíte znovu, zkontrolujte historii.",
-  mintMoveStillPending:
-    "Přesun mezi vašimi minty ještě čeká na potvrzení. Linky ho dokončí na pozadí, nespouštějte ho znovu.",
   npubCashReceiveFailed:
     "Platbu na vaši Lightning adresu se nepodařilo přijmout. Podívejte se do tokenů v peněžence, jestli ji můžete zkusit přijmout znovu.",
   mintMoveNotAllowed:

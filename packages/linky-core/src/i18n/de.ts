@@ -1620,8 +1620,6 @@ export const de = {
     "Es wurde nichts gesendet, weil Linky vom Empfänger keine gültige Rechnung über diesen Betrag erhalten konnte. Versuche es später erneut oder bitte um eine Rechnung.",
   payNotDelivered:
     "Linky konnte nicht bestätigen, dass die Zahlung angekommen ist. Prüfe den Verlauf, bevor du erneut zahlst.",
-  mintMoveStillPending:
-    "Die Übertragung zwischen deinen Mints wartet noch auf Bestätigung. Linky schließt sie im Hintergrund ab, starte sie nicht erneut.",
   npubCashReceiveFailed:
     "Eine Zahlung an deine Lightning-Adresse konnte nicht empfangen werden. Sieh bei den Token in deiner Wallet nach, ob du es erneut versuchen kannst.",
   mintMoveNotAllowed:
