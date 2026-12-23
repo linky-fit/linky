@@ -129,20 +129,6 @@ export function ContactFields({
         <Text variant="label" color="$colorSubtle">
           {t("group")}
         </Text>
-        {allGroups.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <Row gap="$sm" role="group" aria-label={t("group")}>
-              {allGroups.map((group) => (
-                <Chip
-                  key={group}
-                  label={group}
-                  selected={form.groups.includes(group)}
-                  onPress={() => toggleGroup(group)}
-                />
-              ))}
-            </Row>
-          </ScrollView>
-        ) : null}
         <TextField
           label={t("group")}
           hideLabel
@@ -159,6 +145,21 @@ export function ContactFields({
           placeholder={t("groupPlaceholder")}
           testID="contact-group"
         />
+        {/* Below the field, so a group added there never pushes it under the keyboard. */}
+        {allGroups.length > 0 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <Row gap="$sm" role="group" aria-label={t("group")}>
+              {allGroups.map((group) => (
+                <Chip
+                  key={group}
+                  label={group}
+                  selected={form.groups.includes(group)}
+                  onPress={() => toggleGroup(group)}
+                />
+              ))}
+            </Row>
+          </ScrollView>
+        ) : null}
       </Stack>
     </Stack>
   );

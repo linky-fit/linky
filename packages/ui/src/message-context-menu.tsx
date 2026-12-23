@@ -51,7 +51,7 @@ import {
   type MessageLiftPoint,
 } from "./message-lift";
 import { useScreenInsets } from "./screen-insets";
-import { duration, radius, shadow, size, space } from "./tokens";
+import { duration, radius, shadow, size, space, zIndex } from "./tokens";
 
 export interface MessageContextMenuAction {
   icon: IconName;
@@ -509,7 +509,7 @@ export function MessageContextMenu({
       <View ref={hostView} collapsable={false} style={styles.fill}>
         {children}
         <View
-          style={StyleSheet.absoluteFill}
+          style={[StyleSheet.absoluteFill, styles.overlay]}
           pointerEvents={isOpen ? "box-none" : "none"}
         >
           <SwipeReplyIndicator lift={lift} />
@@ -824,6 +824,8 @@ function SwipeReplyIndicator({ lift }: { readonly lift: MessageLift }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  // Without it, the screen's raised top bar would sit above the scrim.
+  overlay: { zIndex: zIndex.overlay },
   floating: { position: "absolute", maxWidth: "100%" },
   preview: {
     position: "absolute",
