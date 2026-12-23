@@ -140,8 +140,8 @@ export class Topup extends Context.Service<Topup>()("linkshu/Topup", {
     /**
      * Polls until the mint reports the invoice settled, slower as the quote
      * ages (`pollIntervalFor`). Transient failures keep the poll alive — a
-     * topup must survive going offline, and a rejection without a NUT code is
-     * a bare HTTP answer such as a rate limit — while a definitive rejection
+     * topup must survive going offline, and a rejection without a NUT code may
+     * be one too, such as a rate limit — while a definitive rejection
      * (an unknown quote) ends it immediately. Expiry needs the mint's own
      * UNPAID answer: declaring it on the deadline alone would drop the record
      * for a quote that was paid while unreachable.

@@ -238,6 +238,15 @@ export const useTopupFlow = ({
     );
   }, []);
 
+  /** A mint that answers starts the pauses over, for a resume already waiting too. */
+  const resetResumeDelay = React.useCallback(() => {
+    resumeDelayRef.current = FIRST_RESUME_DELAY_MS;
+    if (resumeTimerRef.current === null) return;
+    clearTimeout(resumeTimerRef.current);
+    resumeTimerRef.current = null;
+    resumeLater();
+  }, [resumeLater]);
+
   const failTopup = React.useCallback(
     (quote: TopupQuote, error: TopupError) => {
       console.warn("[linky][topup] topup ended without minting", {
@@ -408,7 +417,7 @@ export const useTopupFlow = ({
         if (Result.isSuccess(outcome)) {
           if (note)
             noteByQuoteIdRef.current.set(outcome.success.quote.quoteId, note);
-          resumeDelayRef.current = FIRST_RESUME_DELAY_MS;
+          resetResumeDelay();
           watchTopup(outcome.success);
         }
         // A newer request supersedes this one; the quote stays watched.
@@ -440,6 +449,7 @@ export const useTopupFlow = ({
     setTopupInvoiceError,
     setTopupInvoiceIsBusy,
     requestMintUrls,
+    resetResumeDelay,
     startCashuTopup,
     tRef,
     topupAmount,

@@ -129,7 +129,7 @@ const setup = async ({
   const logPaymentEvent = vi.fn();
   const showPaidOverlay = vi.fn();
 
-  const Harness = () => {
+  const Harness = ({ ready }: { ready: boolean }) => {
     const [receivedSatByRequestId, setReceivedSatByRequestId] =
       React.useState<ReceivedSatByRequestId>(new Map());
     const flow = useTopupFlow({
@@ -142,7 +142,8 @@ const setup = async ({
       logPaymentEvent,
       receivedSatByRequestId,
       requestMintUrls: [OTHER_MINT_URL, MINT_URL],
-      resumePendingCashuTopups: resumePendingCashuTopups ?? null,
+      resumePendingCashuTopups:
+        (ready ? resumePendingCashuTopups : null) ?? null,
       routeKind,
       showPaidOverlay,
       startCashuTopup: startCashuTopup ?? null,
@@ -172,23 +173,18 @@ const setup = async ({
     return null;
   };
 
-  const { unmount } = await renderIntoDocument(
-    <RegistryContext.Provider
-      value={AtomRegistry.make({
-        initialValues:
-          adoptingQuotes === undefined
-            ? []
-            : [
-                [
-                  npubCashAdoptingQuotesAtom,
-                  AsyncResult.success(adoptingQuotes),
-                ],
-              ],
-      })}
-    >
-      <Harness />
-    </RegistryContext.Provider>,
+  const registry = AtomRegistry.make({
+    initialValues:
+      adoptingQuotes === undefined
+        ? []
+        : [[npubCashAdoptingQuotesAtom, AsyncResult.success(adoptingQuotes)]],
+  });
+  const tree = (ready: boolean) => (
+    <RegistryContext.Provider value={registry}>
+      <Harness ready={ready} />
+    </RegistryContext.Provider>
   );
+  const { rerender, unmount } = await renderIntoDocument(tree(true));
   const flow = () => {
     if (flowRef.current === null) throw new Error("flow hook did not mount");
     return flowRef.current;
@@ -201,6 +197,8 @@ const setup = async ({
         receivePaymentRef.current(requestId, sat);
       });
     },
+    /** As WalletSync hands the resume command out: only online and in the foreground. */
+    setReady: (ready: boolean) => rerender(tree(ready)),
     showPaidOverlay,
     unmount,
   };
@@ -416,6 +414,53 @@ describe("useTopupFlow", () => {
       expect(harness.showPaidOverlay).toHaveBeenCalledTimes(1);
       expect(harness.flow().topupInvoice).toBeNull();
       expect(startCashuTopup).toHaveBeenCalledTimes(1);
+      await harness.unmount();
+    });
+
+    it("resumes at once on return to the foreground after giving up", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const resume = vi.fn<ResumePendingCashuTopups>(async () => []);
+      const { harness, started } = await showInvoice(topupQuote(), resume);
+      vi.useFakeTimers();
+      await started.settle(
+        Result.fail(new MintUnreachable({ mint, detail: null })),
+      );
+
+      await harness.setReady(false);
+      await advance(60_000);
+      expect(resume).toHaveBeenCalledTimes(1);
+      await harness.setReady(true);
+      expect(resume).toHaveBeenCalledTimes(2);
+      await harness.unmount();
+    });
+
+    it("shortens a long pause once a mint creates a new invoice", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const quote = topupQuote();
+      const down = Result.fail(new MintUnreachable({ mint, detail: null }));
+      const resumed = deferredHandle(quote);
+      const resume = vi
+        .fn<ResumePendingCashuTopups>(async () => [])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([resumed.handle]);
+      const { harness, startCashuTopup, started } = await showInvoice(
+        quote,
+        resume,
+      );
+      vi.useFakeTimers();
+      await started.settle(down);
+      await advance(30_000);
+      // The next pause is a minute.
+      await resumed.settle(down);
+
+      startCashuTopup.mockResolvedValueOnce(
+        Result.succeed(deferredHandle(topupQuote("quote-2")).handle),
+      );
+      await act(async () => {
+        harness.flow().setTopupAmount("22");
+      });
+      await advance(30_000);
+      expect(resume).toHaveBeenCalledTimes(3);
       await harness.unmount();
     });
 
