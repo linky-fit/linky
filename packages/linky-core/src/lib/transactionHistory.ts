@@ -132,12 +132,53 @@ const mergeDetailRecords = (
   };
 };
 
-/** The title of a history row that no contact names. */
-export const transactionTitleKey = ({
-  category,
-  direction,
-  method,
-}: Pick<TransactionItem, "category" | "direction" | "method">): I18nKey => {
+/** The Lightning address or the server a payment out went to. */
+export const readPaidTo = (
+  item: Pick<TransactionItem, "details" | "direction">,
+): { lightningAddress: string | null; host: string | null } => {
+  const details =
+    item.direction === "out" ? readJsonRecord(item.details) : null;
+  const postUrl = asNonEmptyString(details?.postUrl);
+  return {
+    lightningAddress: asNonEmptyString(details?.lightningAddress),
+    host: postUrl && hostOf(postUrl),
+  };
+};
+
+const hostOf = (url: string): string | null => {
+  try {
+    return new URL(url).host || null;
+  } catch {
+    return null;
+  }
+};
+
+/** How a token reached the wallet, as far as the row tells. */
+const receivedTokenTitleKey = ({
+  contactId,
+  details,
+}: Pick<TransactionItem, "contactId" | "details">): I18nKey => {
+  if (contactId !== null) return "transactionReceivedFromContact";
+  if (readRequestIdFromDetails(details) !== null)
+    return "transactionReceivedForRequest";
+  const record = readJsonRecord(details);
+  if (asNonEmptyString(record?.unknownContactId))
+    return "transactionReceivedFromUnknown";
+  // A claim from the user's Lightning address is the one receive stored
+  // without the token it gained.
+  return record?.gainedTokenIds || record?.gainedToken || record?.acceptedToken
+    ? "transactionCashuReceived"
+    : "transactionCashuInserted";
+};
+
+/** The title of a history row that names neither a contact nor who was paid. */
+export const transactionTitleKey = (
+  item: Pick<
+    TransactionItem,
+    "category" | "contactId" | "details" | "direction" | "method"
+  >,
+): I18nKey => {
+  const { category, contactId, details, direction, method } = item;
   if (category === "lightning") {
     if (direction === "in") {
       return method === "lightning_address"
@@ -149,11 +190,12 @@ export const transactionTitleKey = ({
       : "transactionPaidLightningInvoice";
   }
   if (category === "contacts") {
-    return direction === "in"
-      ? "transactionReceivedFromContact"
+    if (direction === "in") return "transactionReceivedFromContact";
+    return contactId === null && readRequestIdFromDetails(details) !== null
+      ? "transactionPaidRequest"
       : "transactionSentToContact";
   }
-  if (method === "cashu_receive") return "transactionCashuInserted";
+  if (method === "cashu_receive") return receivedTokenTitleKey(item);
   if (method === "cashu_restore") return "transactionCashuRestored";
   return "transactionCashuIssued";
 };
@@ -233,6 +275,15 @@ const makeOperationLookup = (operations: readonly StoredOperation[]) => {
   };
 };
 
+/** Everything a paid melt took beyond the invoice; null while its operation does not say. */
+export const paidMeltFee = (operation: StoredOperation): number | null =>
+  operation.kind === "melt" &&
+  operation.status === "paid" &&
+  operation.feePaid !== undefined &&
+  operation.swapFee !== undefined
+    ? operation.feePaid + operation.swapFee
+    : null;
+
 /** A swap belongs to this receipt only when it names the original operation. */
 export const receiptSwaps = (
   item: Pick<TransactionItem, "id" | "direction" | "mint">,
@@ -261,9 +312,7 @@ export const receiptSwapFee = (
       op.invoice === swap.invoice &&
       op.mint === swap.sourceMint,
   );
-  return melt?.feePaid !== undefined && melt.swapFee !== undefined
-    ? melt.feePaid + melt.swapFee
-    : null;
+  return melt ? paidMeltFee(melt) : null;
 };
 
 const toTransactionItem = (
@@ -278,7 +327,8 @@ const toTransactionItem = (
   details,
   direction: record.direction,
   error: asNonEmptyString(record.error),
-  fee: record.fee,
+  // Rows settled after a wait were stored without the fee, or a part of it.
+  fee: (operation && paidMeltFee(operation)) ?? record.fee,
   hiddenReason: null,
   id: record.id,
   isReturned: operation?.kind === "send" && operation.status === "returned",

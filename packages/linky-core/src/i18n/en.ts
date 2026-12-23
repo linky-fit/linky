@@ -554,11 +554,31 @@ export const en = {
   transactionDetailMint: "Mint",
   transactionDetailUsedToken: "Used tokens",
   transactionDetailGainedToken: "Received token",
-  transactionDetailLightningMemo: "Lightning memo",
   transactionDetailLightningInvoice: "Lightning invoice",
   transactionDetailLightningPreimage: "Lightning preimage",
   transactionDetailLnurlSuccessMessage: "Message from recipient",
   transactionDetailLnurlSuccessUrl: "Link from recipient",
+  transactionCompleted: "completed",
+  transactionPendingLightningHint:
+    "The mint is still sending this payment. If it fails, the money returns to your wallet.",
+  transactionPendingDeliveryHint:
+    "The payment is waiting to be delivered to the recipient.",
+  transactionPendingRequestHint: "The request hasn't been paid in full yet.",
+  transactionFailedHint:
+    "The payment didn't go through. The money is in your wallet.",
+  transactionPaidRequest: "Paid payment request",
+  transactionReceivedForRequest: "Received for a payment request",
+  transactionReceivedFromUnknown: "Received from an unknown sender",
+  transactionCashuReceived: "Received cashu token",
+  transactionTechnicalDetails: "Technical details",
+  transactionDetailPaidTo: "Paid to",
+  transactionDetailReceivedVia: "Received via",
+  transactionDetailYourLightningAddress: "Your Lightning address",
+  transactionDetailReceivedSoFar: "Received so far",
+  transactionDetailScheduledFor: "Scheduled for",
+  transactionDetailTotal: "Total with fee",
+  transactionDetailMintQuote: "Mint quote ID",
+  transactionDetailRequestId: "Payment request ID",
 
   mints: "Mints",
 

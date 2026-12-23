@@ -14,6 +14,7 @@ import {
   MintUrl,
   NonNegativeAmount,
   OperationId,
+  PaymentPreimage,
   parseP2pkPubkey,
   PaymentPending,
   Proof,
@@ -87,6 +88,8 @@ const contactNpub = nip19.npubEncode(contactPubkey);
 const sentAt = UnixSeconds.make(1_730_000_000);
 const fallbackClientId = ClientId.make("fallback-client");
 
+const PREIMAGE = PaymentPreimage.make("5e".repeat(32));
+
 const meltReceipt = (paidAmount: number) =>
   new MeltReceipt({
     mint: MintUrl.make(MINT_URL),
@@ -96,6 +99,7 @@ const meltReceipt = (paidAmount: number) =>
     feePaid: NonNegativeAmount.make(1),
     changeAmount: NonNegativeAmount.make(1),
     swapFee: NonNegativeAmount.make(1),
+    preimage: PREIMAGE,
   });
 
 const meltCost = (amount: number, feeReserve: number, inputFee: number) =>
@@ -387,7 +391,7 @@ describe("quoteLightningInvoice", () => {
 
 describe("payLightningInvoice", () => {
   it("pays the confirmed quote from its mint, never above its maximum total", async () => {
-    const { commands, linkshu } = setup({
+    const { commands, linkshu, logPaymentEvent } = setup({
       balances: { [MINT_URL]: 1_000, [FOREIGN]: 1_000 },
     });
 
@@ -407,6 +411,14 @@ describe("payLightningInvoice", () => {
       mint: FOREIGN,
       confirmed: { quoteId: "quote-1", maxTotal: 43 },
     });
+    expect(logPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        details: {
+          lightningInvoice: "lnbc-mock-invoice",
+          lightningPreimage: PREIMAGE,
+        },
+      }),
+    );
   });
 
   it("records an unsettled melt as a pending payment keyed by its quote", async () => {
@@ -488,7 +500,7 @@ describe("payLightningAddress", () => {
     );
     // The mint needs amount + 3 sat of fees; only 97 sat or less fits into
     // the 100 sat balance.
-    const { commands } = setup({
+    const { commands, logPaymentEvent } = setup({
       balances: { [MINT_URL]: 100 },
       meltCashuInvoice: async ({ invoice }) => {
         const amount = Number(invoice.replace("lnbc-mock-", ""));
@@ -508,6 +520,15 @@ describe("payLightningAddress", () => {
     expect(
       fetchLnurlInvoiceForTarget.mock.calls.map(([, amount]) => amount),
     ).toEqual([100, 99, 98, 97]);
+    expect(logPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        details: {
+          lightningAddress: "alice@example.com",
+          lightningInvoice: "lnbc-mock-97",
+          lightningPreimage: PREIMAGE,
+        },
+      }),
+    );
   });
 
   it("stops on a non-retryable melt failure and records no payment", async () => {

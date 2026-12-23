@@ -571,11 +571,32 @@ export const de = {
   transactionDetailMint: "Mint",
   transactionDetailUsedToken: "Verwendete Token",
   transactionDetailGainedToken: "Erhaltener Token",
-  transactionDetailLightningMemo: "Lightning-Vermerk",
   transactionDetailLightningInvoice: "Lightning-Rechnung",
   transactionDetailLightningPreimage: "Lightning-Preimage",
   transactionDetailLnurlSuccessMessage: "Nachricht des Empfängers",
   transactionDetailLnurlSuccessUrl: "Link des Empfängers",
+  transactionCompleted: "abgeschlossen",
+  transactionPendingLightningHint:
+    "Der Mint sendet diese Zahlung noch. Schlägt sie fehl, kommt das Geld in deine Wallet zurück.",
+  transactionPendingDeliveryHint:
+    "Die Zahlung wartet auf die Zustellung an den Empfänger.",
+  transactionPendingRequestHint:
+    "Die Anforderung ist noch nicht vollständig bezahlt.",
+  transactionFailedHint:
+    "Die Zahlung ist nicht durchgegangen. Das Geld ist in deiner Wallet.",
+  transactionPaidRequest: "Zahlungsanforderung bezahlt",
+  transactionReceivedForRequest: "Für eine Zahlungsanforderung erhalten",
+  transactionReceivedFromUnknown: "Von unbekanntem Absender erhalten",
+  transactionCashuReceived: "Cashu-Token erhalten",
+  transactionTechnicalDetails: "Technische Details",
+  transactionDetailPaidTo: "Bezahlt an",
+  transactionDetailReceivedVia: "Empfangen über",
+  transactionDetailYourLightningAddress: "Deine Lightning-Adresse",
+  transactionDetailReceivedSoFar: "Bisher erhalten",
+  transactionDetailScheduledFor: "Geplant für",
+  transactionDetailTotal: "Gesamt mit Gebühr",
+  transactionDetailMintQuote: "Zahlungs-ID beim Mint",
+  transactionDetailRequestId: "ID der Zahlungsanforderung",
   mints: "Mints",
 
   defaultMint: "Standard-Mint",

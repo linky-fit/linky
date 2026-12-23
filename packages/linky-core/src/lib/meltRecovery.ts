@@ -3,6 +3,7 @@ import {
   type MeltResumeResult,
   type MintUrl,
   type OperationId,
+  type PaymentPreimage,
   type QuoteId,
   type StoredOperation,
 } from "@linky-fit/linkshu";
@@ -15,6 +16,11 @@ import { Option, Schema } from "effect";
 import { getInspectorEmissionEnabled } from "../inspector/inspector";
 import { reportInspectorRows } from "../inspector/inspector";
 import { describeTaggedCashuError } from "./cashuStoredError";
+import {
+  paidMeltFee,
+  parseJsonValue,
+  readJsonRecord,
+} from "./transactionHistory";
 
 /**
  * A Lightning payment linkshu could not settle is logged as a `pending`
@@ -51,16 +57,23 @@ const failedPatch = (mint: MintUrl, quoteId: QuoteId): MeltTransactionPatch => {
   };
 };
 
+/** A zero fee is left out: the transaction schema rejects it. */
+const paidPatch = (
+  amount: TransactionPatch["amount"],
+  fee: number | null,
+): MeltTransactionPatch => ({
+  status: "ok",
+  amount,
+  ...(fee ? { fee } : {}),
+});
+
 /** The history update a settled resume result implies; null while unsettled. */
 export const meltTransactionPatch = (
   result: MeltResumeResult,
 ): MeltTransactionPatch | null => {
   if (result.status === "paid" && result.receipt !== null) {
-    return {
-      status: "ok",
-      amount: result.receipt.paidAmount,
-      ...(result.receipt.feePaid > 0 ? { fee: result.receipt.feePaid } : {}),
-    };
+    const { feePaid, paidAmount, swapFee } = result.receipt;
+    return paidPatch(paidAmount, feePaid + swapFee);
   }
   if (result.status === "unpaid") {
     return failedPatch(result.mint, result.quoteId);
@@ -74,6 +87,7 @@ export interface SettledMelt {
   readonly mint: MintUrl;
   readonly quoteId: QuoteId;
   readonly patch: MeltTransactionPatch;
+  readonly preimage: PaymentPreimage | null;
 }
 
 export const settledMeltOfResult = (
@@ -81,12 +95,15 @@ export const settledMeltOfResult = (
 ): SettledMelt | null => {
   const patch = meltTransactionPatch(result);
   const { operationId, mint, quoteId } = result;
-  return patch === null ? null : { operationId, mint, quoteId, patch };
+  const preimage = result.receipt?.preimage ?? null;
+  return patch === null
+    ? null
+    : { operationId, mint, quoteId, patch, preimage };
 };
 
 /**
  * A melt operation already closed, here or on another device. It knows no
- * fee: the receipt that does went to whoever settled it.
+ * preimage: the receipt that does went to whoever settled it.
  */
 export const settledMeltOfOperation = (
   operation: StoredOperation,
@@ -99,14 +116,30 @@ export const settledMeltOfOperation = (
     quoteId,
     patch:
       status === "paid"
-        ? { status: "ok", amount: operation.amount }
+        ? paidPatch(operation.amount, paidMeltFee(operation))
         : failedPatch(mint, quoteId),
+    preimage: null,
   };
 };
 
+/** The update of one pending row, its stored details kept. */
+export const settledRowPatch = (
+  row: Pick<TransactionRecord, "detailsJson">,
+  { patch, preimage }: SettledMelt,
+): MeltTransactionPatch =>
+  preimage === null
+    ? patch
+    : {
+        ...patch,
+        detailsJson: JSON.stringify({
+          ...readJsonRecord(parseJsonValue(row.detailsJson)),
+          lightningPreimage: preimage,
+        }),
+      };
+
 export const isPendingTransactionOf = (
   row: TransactionRecord,
-  melt: Omit<SettledMelt, "patch">,
+  melt: Pick<SettledMelt, "operationId" | "mint" | "quoteId">,
 ): boolean =>
   row.status === "pending" &&
   (row.id === transactionIdForOperation(melt.operationId) ||

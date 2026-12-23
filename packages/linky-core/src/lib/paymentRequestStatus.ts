@@ -110,6 +110,19 @@ export const paidAtSecByRequestId = (
   return paid;
 };
 
+/** What the wallet received for a request at the mints it accepts; no mints means any. */
+export const receivedSatForRequest = (
+  received: ReceivedSatByRequestId,
+  requestId: PaymentRequestId,
+  mints: readonly string[],
+): number => {
+  const accepted = mints.map(normalizeMintUrl);
+  let sat = 0;
+  for (const [mint, receivedSat] of received.get(requestId) ?? [])
+    if (!accepted.length || accepted.includes(mint)) sat += receivedSat;
+  return sat;
+};
+
 /** Whether the wallet received at least the requested amount for a request, or anything for an amountless one. */
 export const isRequestPaidInFull = (
   received: ReceivedSatByRequestId,
@@ -117,12 +130,7 @@ export const isRequestPaidInFull = (
   amount: number | null,
   mints: readonly string[],
 ): boolean => {
-  const amounts = received.get(requestId);
-  if (!amounts) return false;
-  const accepted = mints.map(normalizeMintUrl);
-  let sat = 0;
-  for (const [mint, receivedSat] of amounts)
-    if (!accepted.length || accepted.includes(mint)) sat += receivedSat;
+  const sat = receivedSatForRequest(received, requestId, mints);
   return sat > 0 && sat >= (amount ?? 0);
 };
 

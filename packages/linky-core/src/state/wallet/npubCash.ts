@@ -557,7 +557,7 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
     const event = receivedEvent({
       ...payment,
       unit: "sat",
-      details: { lightningInvoice: quote.invoice, quoteId: quote.quoteId },
+      details: { lightningInvoice: quote.invoice },
     });
     if (!(await writePaymentRow(event))) return false;
     adoptingQuotes.markReported(quote.mint, quote.quoteId);
