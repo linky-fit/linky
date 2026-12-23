@@ -1548,6 +1548,7 @@ export const cs = {
   payMissingLn: "Chybí lightning adresa.",
   payInvalidAmount: "Neplatná částka",
   payInsufficient: "Nemáš dost peněz.",
+  lightningInvoiceExpired: "Platnost faktury vypršela. Požádejte o novou.",
   payFeeEstimating: "Odhadujeme poplatek…",
   payLightningFeeHint: "Poplatek za Lightning asi {fee}",
   lightningInvoiceConfirmUnknownAmount: "Neznámá částka",

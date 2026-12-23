@@ -16,6 +16,7 @@ import type {
   QuoteLightningInvoiceOutcome,
 } from "../../state/wallet/payments";
 import type { DisplayAmountParts } from "../../utils/displayAmounts";
+import { isInvoiceExpired } from "../../lib/invoiceExpiry";
 import {
   paidOverlayContact,
   type PaidOverlayDetails,
@@ -121,12 +122,10 @@ export const useLightningPayments = ({
     setInvoiceQuote({ invoice, sourceMint, outcome: "pending" });
     void commands
       .quoteLightningInvoice(invoice, undefined, sourceMint)
-      .catch(
-        (error: unknown): QuoteLightningInvoiceOutcome => ({
-          _tag: "Failed",
-          detail: getUnknownErrorMessage(error, "quote failed"),
-        }),
-      )
+      .catch((error: unknown): QuoteLightningInvoiceOutcome => ({
+        _tag: "Failed",
+        detail: getUnknownErrorMessage(error, "quote failed"),
+      }))
       .then((outcome) => {
         if (current) setInvoiceQuote({ invoice, sourceMint, outcome });
       });
@@ -149,13 +148,15 @@ export const useLightningPayments = ({
         setStatus(`${t("errorPrefix")}: ${NOT_READY}`);
         return "Invalid";
       }
+      const preview = getLightningInvoicePreview(invoice);
+      if (isInvoiceExpired(preview?.expiresAtSec ?? null)) {
+        setStatus(t("lightningInvoiceExpired"));
+        return "Invalid";
+      }
       // On screen before the wallet is even asked, so the user sees the payment start at once.
       showPaymentSending({
         direction: "out",
-        amountSat:
-          getLightningInvoicePreview(invoice.trim())?.amountSat ??
-          options?.amountSat ??
-          null,
+        amountSat: preview?.amountSat ?? options?.amountSat ?? null,
       });
       const outcome = await commands.payLightningInvoice(invoice, options);
       dismissPaymentSending();

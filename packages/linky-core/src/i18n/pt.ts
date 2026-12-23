@@ -1562,6 +1562,7 @@ export const pt = {
   payMissingLn: "Endereço lightning ausente.",
   payInvalidAmount: "Valor inválido",
   payInsufficient: "Saldo insuficiente.",
+  lightningInvoiceExpired: "Esta fatura expirou. Peça uma nova.",
   payFeeEstimating: "Estimando a taxa…",
   payLightningFeeHint: "Taxa Lightning de cerca de {fee}",
   lightningInvoiceConfirmUnknownAmount: "Valor desconhecido",
