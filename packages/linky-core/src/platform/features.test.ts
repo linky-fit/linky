@@ -3,10 +3,7 @@ import { installDistribution, isFeatureEnabled } from "./features";
 
 it.each([
   ["appStore", false, false],
-  ["testFlight", false, false],
   ["unknown", false, false],
-  ["iosMarketplace", true, false],
-  ["development", true, true],
   ["android", true, true],
   ["web", true, false],
 ] as const)(

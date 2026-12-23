@@ -415,10 +415,6 @@ test("owner lanes migrate into shards, a fresh device reads them from the relay,
             .then((rows) => rows.map((row) => row.method)),
         )
         .toEqual(["cashu_chat"]);
-      await testInfo.attach("shards on the fresh device", {
-        body: await follower.page.screenshot(),
-        contentType: "image/png",
-      });
     });
 
     await test.step("a lane row written after the cutoff is re-ingested on the next boot", async () => {

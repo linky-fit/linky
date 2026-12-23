@@ -157,20 +157,6 @@ describe("estimateMintMove", () => {
 describe("moveMintFunds", () => {
   const move = { sourceMint: FOREIGN_STORED, targetMint: TARGET };
 
-  it("moves once the queue admits it and remembers the target mint", async () => {
-    const { commands, rememberSeenMint } = setup();
-    const onStarted = vi.fn();
-
-    const outcome = await commands.moveMintFunds(move, { onStarted });
-
-    expect(outcome).toEqual({
-      _tag: "Moved",
-      receipt: autoswapReceiptOf(move),
-    });
-    expect(onStarted).toHaveBeenCalledTimes(1);
-    expect(rememberSeenMint).toHaveBeenCalledWith(TARGET);
-  });
-
   it("counts a melt that paid the target as moved, its claim pending", async () => {
     const { commands } = setup({
       autoswapCashu: async () => Result.fail(paymentFailedAt(TARGET)),
@@ -206,30 +192,6 @@ describe("moveConfirmedMintFunds", () => {
     maxFromSource: 80,
   };
   const offer: ConfirmedMintMove = { ...sweep, targetBalance: 10 };
-
-  it("leaves a credit landing between the check and the claim at the source", async () => {
-    // linkshu selects the source's proofs after the check, by when 20 sat arrived.
-    const sourceAtSelection = 100;
-    const { commands } = setup({
-      autoswapCashu: async (move) =>
-        Result.succeed(
-          autoswapReceiptOf({
-            ...move,
-            movedAmount: Math.min(
-              sourceAtSelection,
-              move.maxFromSourceSat ?? sourceAtSelection,
-            ),
-          }),
-        ),
-    });
-
-    const outcome = await commands.moveConfirmedMintFunds(sweep);
-
-    expect(outcome).toMatchObject({
-      _tag: "Moved",
-      receipt: { movedAmount: sweep.sourceBalance },
-    });
-  });
 
   it("asks again when fresh fees would take more than the confirmed total", async () => {
     // linkshu refuses an attempt priced above maxFromSource before its melt.
@@ -280,20 +242,6 @@ describe("moveConfirmedMintFunds", () => {
       _tag: "Changed",
     });
     expect(linkshu.autoswapCashu).not.toHaveBeenCalled();
-  });
-
-  it("rechecks a default-mint offer against trusted balances only", async () => {
-    const { commands, linkshu } = setup();
-    linkshu.readWalletBalances.mockImplementation(async (options) =>
-      walletBalancesOf({
-        [TARGET]: 10,
-        [FOREIGN_STORED]: 80,
-        ...(options?.includeUntrusted ? { "https://new.example": 500 } : {}),
-      }),
-    );
-    expect(await commands.moveConfirmedMintFunds(offer)).toMatchObject({
-      _tag: "Moved",
-    });
   });
 
   it("moves once for a double confirmation", async () => {

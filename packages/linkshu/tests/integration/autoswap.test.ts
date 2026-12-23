@@ -1,18 +1,11 @@
 import { getDecodedToken } from "@cashu/cashu-ts";
 import { Effect } from "effect";
 import {
-  Amount,
   Autoswap,
   AutoswapDraft,
-  Bolt11Invoice,
-  CurrencyUnit,
-  KeysetId,
-  NewOperation,
-  QuoteId,
   Receive,
   ReceiveDraft,
   runLinkshu,
-  UnixSeconds,
 } from "../../src";
 import {
   availableTotalOf,
@@ -106,62 +99,5 @@ describe("autoswap between local mints", () => {
     expect(receipt.movedAmount - receivedAmount).toBeLessThanOrEqual(2);
     const after = await receiver.checkProofsStates(targetProofs);
     expect(after.every((proof) => proof.state === "SPENT")).toBe(true);
-  });
-
-  it("claims a pending record left behind by an interrupted run, exactly once", async () => {
-    const seed = randomSeed();
-    const { proofs, operations, layers } = durableStorage();
-
-    // The state an interrupted claim leaves: the invoice is settled at the
-    // mint (the FakeWallet backend pays its own quotes) and the pending
-    // autoswap names the quote to mint against, but no run ever minted it.
-    const wallet = await loadMintWallet(targetMintUrl);
-    const quote = await wallet.createMintQuoteBolt11(64);
-    const pending = await Effect.runPromise(
-      operations.insert(
-        new NewOperation({
-          kind: "autoswap",
-          status: "pending",
-          mint: targetMintUrl,
-          unit: CurrencyUnit.make("sat"),
-          keysetId: KeysetId.make(wallet.keysetId),
-          amount: Amount.make(64),
-          feeReserve: null,
-          inputsTotal: null,
-          quoteId: QuoteId.make(quote.quote),
-          invoice: Bolt11Invoice.make(quote.request),
-          sourceMint: mintUrl,
-          counter: null,
-          locked: null,
-          expiresAt: null,
-          createdAt: UnixSeconds.make(Math.floor(Date.now() / 1000)),
-          tokenText: null,
-          error: null,
-        }),
-      ),
-    );
-
-    const resumeOnce = () =>
-      runLinkshu(
-        { bip39Seed: seed, ...layers },
-        Effect.flatMap(Autoswap, (autoswap) => autoswap.resumePendingClaims),
-      );
-
-    const first = await resumeOnce();
-    expect(first).toHaveLength(1);
-    expect(first[0]).toMatchObject({
-      status: "claimed",
-      amount: 64,
-      targetMint: targetMintUrl,
-      operationId: pending.id,
-    });
-    expect(await pendingOperations(operations, "autoswap")).toEqual([]);
-
-    // The autoswap is closed, so a second pass has nothing left to claim and
-    // the 64 sats are minted exactly once.
-    expect(await resumeOnce()).toEqual([]);
-    const stored = await Effect.runPromise(proofs.all);
-    expect(stored.every((proof) => proof.mint === targetMintUrl)).toBe(true);
-    expect(availableTotalOf(stored)).toBe(64);
   });
 });

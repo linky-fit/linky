@@ -11,25 +11,8 @@ export const TABS_ONLY: ReadonlyArray<TestStackRoute> = [{ name: "(tabs)" }];
 export const testRoute: {
   params: Record<string, string>;
   pathname: string;
-  focused: boolean;
   stack: ReadonlyArray<TestStackRoute>;
-} = { params: {}, pathname: "/contacts", focused: true, stack: TABS_ONLY };
-
-const focusListeners = new Set<() => void>();
-
-/** What the mocked `useIsFocused` subscribes to. */
-export const subscribeTestRouteFocus = (listener: () => void) => {
-  focusListeners.add(listener);
-  return () => {
-    focusListeners.delete(listener);
-  };
-};
-
-/** Moves the screen under test in front of, or behind, another screen. */
-export const setTestRouteFocused = (focused: boolean): void => {
-  testRoute.focused = focused;
-  focusListeners.forEach((listener) => listener());
-};
+} = { params: {}, pathname: "/contacts", stack: TABS_ONLY };
 
 const stackListeners = new Set<() => void>();
 

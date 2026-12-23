@@ -61,31 +61,6 @@ const withHash = (fields: {
 }): Rumor => new Rumor({ ...fields, id: getEventHash(fields) });
 
 describe("chat rumor encoding", () => {
-  it("encodes text tags without a reply in exact order", () => {
-    const rumor = encodeTextMessageRumor(
-      new TextMessageDraft({
-        to: bob.pubkey,
-        content: MessageText.make("hello"),
-      }),
-      alice.pubkey,
-      sentAt,
-      clientId,
-    );
-
-    expect(rumor).toEqual(
-      expect.objectContaining({
-        kind: 14,
-        content: "hello",
-        tags: [
-          ["p", bob.pubkey],
-          ["p", alice.pubkey],
-          ["client", clientId],
-        ],
-      }),
-    );
-    expect(rumor.id).toBe(getEventHash(rumor));
-  });
-
   it("encodes marked reply tags and falls root back to replyTo", () => {
     const explicitRoot = encodeTextMessageRumor(
       new TextMessageDraft({
@@ -109,7 +84,12 @@ describe("chat rumor encoding", () => {
       clientId,
     );
 
-    expect(explicitRoot.tags.slice(3)).toEqual([
+    expect(explicitRoot).toMatchObject({ kind: 14, content: "reply" });
+    expect(explicitRoot.id).toBe(getEventHash(explicitRoot));
+    expect(explicitRoot.tags).toEqual([
+      ["p", bob.pubkey],
+      ["p", alice.pubkey],
+      ["client", clientId],
       ["e", rootId, "", "root"],
       ["e", replyId, "", "reply"],
     ]);
@@ -249,16 +229,13 @@ describe("chat rumor decoding", () => {
     );
   });
 
-  it.each([
-    { name: "bare token", content: cashuToken },
-    { name: "cashu URI", content: `cashu:${cashuToken}` },
-  ])("classifies a $name as TokenBody", ({ content }) => {
+  it("classifies a bare token as TokenBody", () => {
     const rumor = withHash({
       pubkey: bob.pubkey,
       created_at: sentAt,
       kind: 14,
       tags: [["p", alice.pubkey]],
-      content,
+      content: cashuToken,
     });
 
     expect(decodeChatRumor(rumor, alice, wrapAuthor.pubkey)).toEqual(

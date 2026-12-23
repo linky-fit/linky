@@ -99,34 +99,28 @@ describe("paymentNamedBy", () => {
     payment("bank-only", { bitcoin: null }),
   ];
 
-  it("finds the payment a payload names by its request id, whatever its amount", () => {
+  it("finds the payment a payload names by its request id, whatever its amount, a missing unit meaning sat", () => {
     expect(paymentNamedBy(token(1, { requestId: id("p1") }), payments)).toBe(
       payments[0],
     );
+    expect(
+      paymentNamedBy(token(100, { unit: null, requestId: id("p1") }), payments),
+    ).toBe(payments[0]);
   });
 
-  it("finds none for a bare token, even one of the requested amount", () => {
+  it("finds none by amount alone, in another unit, from another mint or naming no Bitcoin request", () => {
     expect(paymentNamedBy(token(100), payments)).toBeNull();
-  });
-
-  it("finds none for a payload from another mint than its request's, or naming no Bitcoin request", () => {
-    for (const name of ["other-mint", "bank-only", "missing"]) {
-      expect(
-        paymentNamedBy(token(100, { requestId: id(name) }), payments),
-      ).toBeNull();
-    }
-  });
-
-  it("ignores payloads in another unit and treats a missing unit as sat", () => {
     expect(
       paymentNamedBy(
         token(100, { unit: "usd", requestId: id("p1") }),
         payments,
       ),
     ).toBeNull();
-    expect(
-      paymentNamedBy(token(100, { unit: null, requestId: id("p1") }), payments),
-    ).toBe(payments[0]);
+    for (const name of ["other-mint", "bank-only", "missing"]) {
+      expect(
+        paymentNamedBy(token(100, { requestId: id(name) }), payments),
+      ).toBeNull();
+    }
   });
 });
 

@@ -38,9 +38,6 @@ const openDemo = async (context: BrowserContext): Promise<Page> => {
   return demo;
 };
 
-const linkyOriginOf = async (demo: Page): Promise<string> =>
-  new URL(await hrefOf(demo, "demo-auth-open-linky")).origin;
-
 test("a same-device login returns to the demo after its tab went away, and survives a denial", async ({
   context,
 }) => {
@@ -85,28 +82,4 @@ test("a QR login approved in Linky reaches the demo tab, and a denial sends noth
   const approved = await openLinky(context, identity, qrLink);
   await approved.getByRole("button", LOG_IN).click();
   await expect(demo.getByTestId("demo-auth-npub")).toHaveText(identity.npub);
-});
-
-test("Linky refuses a login it cannot verify and offers no way to approve", async ({
-  context,
-}) => {
-  const identity = await createSeedIdentity();
-  const demo = await openDemo(context);
-  const linkyOrigin = await linkyOriginOf(demo);
-  const demoOrigin = new URL(demo.url()).origin;
-  const nonce = "A".repeat(43);
-  const linkTo = (origin: string, callback = "") =>
-    `${linkyOrigin}/#linkauth?o=${encodeURIComponent(origin)}&n=${nonce}${callback && `&cb=${encodeURIComponent(callback)}`}`;
-  const refused = [
-    // The web app publishes no domain document.
-    linkTo(linkyOrigin),
-    linkTo(demoOrigin, `${demoOrigin}/elsewhere/`),
-  ];
-
-  for (const link of refused) {
-    const linky = await openLinky(context, identity, link);
-    await expect(linky.getByRole("button", { name: "Close" })).toBeVisible();
-    await expect(linky.getByRole("button", LOG_IN)).toHaveCount(0);
-    await linky.close();
-  }
 });

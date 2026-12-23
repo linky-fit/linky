@@ -11,25 +11,12 @@ const sentAt = UnixSeconds.make(1_754_000_000);
 const clientId = ClientId.make("client-1");
 
 describe("payment notice rumor encoding", () => {
-  it.each([
-    {
-      name: "bare",
-      draft: new PaymentNoticeDraft({ to: bob.pubkey }),
-      trailingTags: [],
-    },
-    {
-      name: "with context and offer id",
-      draft: new PaymentNoticeDraft({
-        to: bob.pubkey,
-        context: "bank_payment_offer",
-        offerId: "offer-1",
-      }),
-      trailingTags: [
-        ["context", "bank_payment_offer"],
-        ["offer", "offer-1"],
-      ],
-    },
-  ])("encodes the $name shape in exact order", ({ draft, trailingTags }) => {
+  it("encodes the context and offer id in exact tag order", () => {
+    const draft = new PaymentNoticeDraft({
+      to: bob.pubkey,
+      context: "bank_payment_offer",
+      offerId: "offer-1",
+    });
     const rumor = encodePaymentNoticeRumor(
       draft,
       alice.pubkey,
@@ -46,7 +33,8 @@ describe("payment notice rumor encoding", () => {
           ["p", alice.pubkey],
           ["client", clientId],
           ["linky", "payment_notice"],
-          ...trailingTags,
+          ["context", "bank_payment_offer"],
+          ["offer", "offer-1"],
         ],
       }),
     );

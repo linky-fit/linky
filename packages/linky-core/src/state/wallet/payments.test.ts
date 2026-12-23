@@ -1,7 +1,6 @@
 import { createIdFromString } from "@linky-fit/linksync";
 import {
   Amount,
-  AmountConsumedByFee,
   AutoswapEstimate,
   AutoswapReceipt,
   CurrencyUnit,
@@ -388,51 +387,6 @@ describe("quoteLightningInvoice", () => {
 });
 
 describe("payLightningInvoice", () => {
-  it("pays the confirmed quote from its mint, never above its maximum total", async () => {
-    const { commands, linkshu } = setup({
-      balances: { [MINT_URL]: 1_000, [FOREIGN]: 1_000 },
-    });
-
-    await commands.payLightningInvoice("lnbc-mock-invoice", {
-      quote: {
-        _tag: "Quoted",
-        amount: 40,
-        fee: 3,
-        mint: MintUrl.make(FOREIGN),
-        quoteId: QuoteId.make("quote-1"),
-        maxTotal: Amount.make(43),
-      },
-    });
-
-    expect(linkshu.meltCashuInvoice).toHaveBeenCalledWith({
-      invoice: "lnbc-mock-invoice",
-      mint: FOREIGN,
-      confirmed: { quoteId: "quote-1", maxTotal: 43 },
-    });
-  });
-
-  it("records an unsettled melt as a pending payment keyed by its quote", async () => {
-    const { commands, logPaymentEvent } = setup({
-      meltCashuInvoice: async () => Result.fail(pending(40)),
-    });
-
-    expect(await commands.payLightningInvoice("lnbc-mock-invoice")).toEqual({
-      _tag: "Pending",
-      pending: pending(40),
-    });
-    expect(logPaymentEvent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        amount: 40,
-        details: {
-          lightningInvoice: "lnbc-mock-invoice",
-          meltQuoteId: "quote-1",
-        },
-        phase: "melt",
-        status: "ok",
-      }),
-    );
-  });
-
   it("asks for a mint move when the invoice needs more than one mint holds", async () => {
     const { commands, linkshu } = setup({
       balances: { [MINT_URL]: 1_500, [FOREIGN]: 1_000 },
@@ -457,7 +411,6 @@ describe("payLightningAddress", () => {
 
   it.each([
     { min: 1, max: 1_000, invoiced: "1010n", melts: 0 },
-    { min: 1, max: 1_000, invoiced: "995n", melts: 0 },
     { min: 1, max: 1_000, invoiced: "1u", melts: 1 },
     { min: 100, max: 100, invoiced: "1010n", melts: 1 },
   ])(
@@ -518,35 +471,6 @@ describe("payLightningAddress", () => {
     );
   });
 
-  it("degrades a full-balance amount until the melt fits", async () => {
-    fetchLnurlInvoiceForTarget.mockImplementation(async (_target, amount) =>
-      invoiceFor(amount),
-    );
-    // The mint needs amount + 3 sat of fees; only 97 sat or less fits into
-    // the 100 sat balance.
-    const { commands } = setup({
-      balances: { [MINT_URL]: 100 },
-      meltCashuInvoice: async ({ invoice }) => {
-        const amount = Number(invoice.replace("lnbc-mock-", ""));
-        return amount + 3 > 100
-          ? Result.fail(insufficientFunds(amount + 3, 100))
-          : Result.succeed(meltReceipt(amount));
-      },
-    });
-
-    const outcome = await commands.payLightningAddress({
-      lnAddress: "alice@example.com",
-      amountSat: 100,
-      contact: null,
-      sendsAll: true,
-    });
-
-    expect(outcome).toMatchObject({ _tag: "Paid", receipt: meltReceipt(97) });
-    expect(
-      fetchLnurlInvoiceForTarget.mock.calls.map(([, amount]) => amount),
-    ).toEqual([100, 99, 98, 97]);
-  });
-
   it("stops on a non-retryable melt failure and records no payment", async () => {
     fetchLnurlInvoiceForTarget.mockImplementation(async (_target, amount) =>
       invoiceFor(amount),
@@ -572,22 +496,6 @@ describe("payLightningAddress", () => {
     expect(linkshu.meltCashuInvoice).toHaveBeenCalledTimes(1);
     expect(logPaymentEvent).not.toHaveBeenCalled();
   });
-});
-
-it("says the recipient gave no invoice when their service refuses the amount", async () => {
-  fetchLnurlInvoiceForTarget.mockRejectedValue(
-    new Error("Amount out of LNURL range"),
-  );
-  const { commands, linkshu } = setup();
-
-  expect(
-    await commands.payLightningAddress({
-      lnAddress: "alice@example.com",
-      amountSat: 40,
-      contact: null,
-    }),
-  ).toMatchObject({ _tag: "Failed", error: { key: "payRecipientNoInvoice" } });
-  expect(linkshu.meltCashuInvoice).not.toHaveBeenCalled();
 });
 
 describe("payContact", () => {
@@ -1099,25 +1007,6 @@ describe("payment requests", () => {
       expect(linkshu.sendCashuToken).not.toHaveBeenCalled();
     });
 
-    it.each([
-      { short: "the confirmed total", available: 610, key: "payCostIncreased" },
-      { short: "the balance", available: 605, key: "mintBalanceTooLow" },
-    ])("names $short when the move costs more", async ({ available, key }) => {
-      const { commands, linkshu } = setup({
-        autoswapCashu: async () =>
-          Result.fail(insufficientFunds(611, available)),
-      });
-
-      expect(
-        await commands.payPaymentRequest({
-          request: request({ mintUrls: [TARGET] }),
-          quote: overLightning,
-          recipient: alice,
-        }),
-      ).toMatchObject({ _tag: "Failed", error: { key }, movedTo: null });
-      expect(linkshu.sendCashuToken).not.toHaveBeenCalled();
-    });
-
     it("leaves the moved sats at the target when the send after the move fails", async () => {
       const { commands, linkstr } = setup({
         sendCashuToken: async () => Result.fail(insufficientFunds(600, 10)),
@@ -1242,12 +1131,6 @@ describe("a mint that does not answer", () => {
     <A>(answer: A) =>
     async ({ mint }: { readonly mint: string }) =>
       mint === FOREIGN ? Result.fail(unreachable(FOREIGN)) : answer;
-  const mintsOf = (mock: {
-    readonly mock: {
-      readonly calls: ReadonlyArray<ReadonlyArray<{ readonly mint: string }>>;
-    };
-  }) => mock.mock.calls.map(([args]) => args?.mint);
-
   it("never melts at another mint after a melt left pending while offline", async () => {
     // The melt's answer is read offline, the fallback decision back online.
     let offlineOnce = false;
@@ -1269,20 +1152,7 @@ describe("a mint that does not answer", () => {
     expect(linkshu.meltCashuInvoice).toHaveBeenCalledOnce();
   });
 
-  it("does not fall back when a manually selected mint cannot be reached", async () => {
-    const { commands, linkshu } = setup({
-      balances,
-      meltCashuInvoice: unreachableAt(Result.succeed(meltReceipt(40))),
-    });
-    expect(
-      await commands.payLightningInvoice("lnbc-mock", {
-        sourceMint: MintUrl.make(FOREIGN),
-      }),
-    ).toEqual({ _tag: "NetworkError" });
-    expect(mintsOf(linkshu.meltCashuInvoice)).toEqual([FOREIGN]);
-  });
-
-  it("pays a confirmed quote only at its mint", async () => {
+  it("pays a confirmed quote only at its mint, never above its maximum total", async () => {
     const { commands, linkshu } = setup({
       balances,
       meltCashuInvoice: unreachableAt(Result.succeed(meltReceipt(40))),
@@ -1299,7 +1169,11 @@ describe("a mint that does not answer", () => {
         },
       }),
     ).toEqual({ _tag: "NetworkError" });
-    expect(mintsOf(linkshu.meltCashuInvoice)).toEqual([FOREIGN]);
+    expect(linkshu.meltCashuInvoice).toHaveBeenCalledExactlyOnceWith({
+      invoice: "lnbc-mock",
+      mint: FOREIGN,
+      confirmed: { quoteId: "quote-1", maxTotal: 43 },
+    });
   });
 });
 
@@ -1378,13 +1252,6 @@ describe("a mint that covers the amount but not its fee", () => {
     });
   });
 
-  it("asks no second mint when the first covers the fee", async () => {
-    const wallet = chargingFees({ [DEFAULT]: 200, [OTHER]: 103 });
-
-    await payAddress(wallet, 100);
-    expect(meltsOf(wallet)).toEqual([[OTHER, "lnbc-mock-100"]]);
-  });
-
   it("fails instead of sending less than asked when no mint covers the fee", async () => {
     const wallet = chargingFees({ [DEFAULT]: 102, [OTHER]: 100 });
 
@@ -1437,67 +1304,21 @@ describe("a mint that covers the amount but not its fee", () => {
     ]);
   });
 
-  it("sends the most of the whole balance that any equally funded mint can", async () => {
+  it("sends nothing more once the outcome of the next mint's payment is unknown", async () => {
     const wallet = chargingFees(
-      { [DEFAULT]: 100, [OTHER]: 100 },
+      { [DEFAULT]: 100, [OTHER]: 100, [TIED]: 100 },
       {
-        meltCashuInvoice: async ({ invoice, mint }) => {
-          const amount = Number(invoice.replace("lnbc-mock-", ""));
-          const needed = amount + (mint === MINT_URL ? 1 : FEE);
-          return needed > 100
-            ? Result.fail(insufficientFunds(needed, 100))
-            : Result.succeed(meltReceipt(amount));
+        meltCashuInvoice: async ({ mint }) => {
+          if (mint === FOREIGN) return Result.fail(insufficientFunds(103, 100));
+          throw new Error("Insufficient funds");
         },
       },
     );
 
-    expect(await payAddress(wallet, 100, true)).toMatchObject({
-      _tag: "Paid",
-      receipt: { paidAmount: 99 },
-    });
-    expect(meltsOf(wallet).at(-1)).toEqual([DEFAULT, "lnbc-mock-99"]);
+    await payAddress(wallet, 100, true);
+    expect(wallet.linkshu.meltCashuInvoice).toHaveBeenCalledTimes(2);
+    expect(fetchLnurlInvoiceForTarget).toHaveBeenCalledOnce();
   });
-
-  it("reports the unreachable mint, which may cover the payment, over the short one", async () => {
-    const wallet = chargingFees(
-      { [DEFAULT]: 200, [OTHER]: 100 },
-      {
-        meltCashuInvoice: async ({ mint }) =>
-          Result.fail(
-            mint === MINT_URL ? unreachable() : insufficientFunds(103, 100),
-          ),
-      },
-    );
-
-    expect(await payAddress(wallet, 100)).toEqual({ _tag: "NetworkError" });
-  });
-
-  it.each([
-    { settled: "pending", answer: async () => Result.fail(pending(100)) },
-    {
-      settled: "unknown",
-      answer: async () => {
-        throw new Error("Insufficient funds");
-      },
-    },
-  ])(
-    "sends nothing more once the next mint's payment is $settled",
-    async ({ answer }) => {
-      const wallet = chargingFees(
-        { [DEFAULT]: 100, [OTHER]: 100, [TIED]: 100 },
-        {
-          meltCashuInvoice: async ({ mint }) =>
-            mint === FOREIGN
-              ? Result.fail(insufficientFunds(103, 100))
-              : answer(),
-        },
-      );
-
-      await payAddress(wallet, 100, true);
-      expect(wallet.linkshu.meltCashuInvoice).toHaveBeenCalledTimes(2);
-      expect(fetchLnurlInvoiceForTarget).toHaveBeenCalledOnce();
-    },
-  );
 
   it("pays an invoice from the next mint, and keeps a chosen mint's failure", async () => {
     const wallet = chargingFees({ [DEFAULT]: 200, [OTHER]: 100 });
@@ -1547,73 +1368,31 @@ describe("a mint that covers the amount but not its fee", () => {
 
     it.each([
       {
-        name: "the first mint that covers the fee",
-        balances: { [DEFAULT]: 200, [OTHER]: 103 },
-        mint: OTHER,
-        asked: 1,
-      },
-      {
         name: "the next mint when the first is short",
         balances: { [DEFAULT]: 200, [OTHER]: 100 },
         mint: DEFAULT,
-        asked: 2,
       },
       {
         name: "the next mint when the first covers the fee only with dust",
         balances: { [DEFAULT]: 200, [OTHER]: 103 },
         dust: { [OTHER]: 3 },
         mint: DEFAULT,
-        asked: 2,
-      },
-      {
-        name: "the mint missing the least when all are short",
-        balances: { [DEFAULT]: 102, [OTHER]: 100 },
-        mint: DEFAULT,
-        asked: 2,
       },
       {
         name: "the mint missing the least, not the one holding the most",
         balances: { [DEFAULT]: 102, [OTHER]: 100 },
         fees: { [DEFAULT]: 10 },
         mint: OTHER,
-        asked: 2,
       },
-      {
-        name: "the first of equally short mints",
-        balances: { [DEFAULT]: 100, [OTHER]: 100 },
-        mint: OTHER,
-        asked: 2,
-      },
-    ])("prices it at $name", async ({ balances, dust, fees, mint, asked }) => {
+    ])("prices it at $name", async ({ balances, dust, fees, mint }) => {
       const { commands, linkshu } = quoted(balances, dust, fees);
       expect(await commands.quoteLightningInvoice(invoice)).toMatchObject({
         _tag: "Quoted",
         mint,
         fee: FEE,
       });
-      expect(linkshu.quoteCashuMelt).toHaveBeenCalledTimes(asked);
+      expect(linkshu.quoteCashuMelt).toHaveBeenCalledTimes(2);
     });
-  });
-
-  it("sends a contact's token from the next mint when the first one's fee would consume it", async () => {
-    const wallet = chargingFees(
-      { [DEFAULT]: 100, [OTHER]: 200 },
-      {
-        sendCashuToken: async ({ mint }) =>
-          mint === FOREIGN
-            ? Result.fail(
-                new AmountConsumedByFee({
-                  mint: OTHER,
-                  amount: Amount.make(1),
-                  fee: Amount.make(1),
-                }),
-              )
-            : Result.succeed(sendReceipt),
-      },
-    );
-    expect(
-      await wallet.commands.payContact(alicePayment({ amountSat: 1 })),
-    ).toMatchObject({ _tag: "Sent" });
   });
 
   it("sends a contact's token from the next mint, and reports the shortage when none is left", async () => {

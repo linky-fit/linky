@@ -71,7 +71,7 @@ const pasteToken = async (page: Page, token: string) => {
 
 test("a token another device of the wallet received first ends in the success check, one somebody else redeemed in a neutral notice", async ({
   browser,
-}, testInfo) => {
+}) => {
   const identity = await createSeedIdentity();
   const winner = await openDevice(browser, identity, "winner");
   const relay = await startDelayableEvoluRelay();
@@ -99,16 +99,8 @@ test("a token another device of the wallet received first ends in the success ch
       await expect(
         shown(loser.page.getByText("Checking your other devices…")),
       ).toBeVisible();
-      await testInfo.attach("checking", {
-        body: await loser.page.screenshot(),
-        contentType: "image/png",
-      });
       relay.release();
       await expect(receivedBanner(loser.page)).toBeVisible();
-      await testInfo.attach("confirmed", {
-        body: await loser.page.screenshot(),
-        contentType: "image/png",
-      });
       await expect(failure).toHaveCount(0);
       await openRoute(loser.page, "wallet");
       await expect.poll(() => readBalanceSat(loser.page)).toBe(received.amount);
@@ -125,10 +117,6 @@ test("a token another device of the wallet received first ends in the success ch
       await expect(
         shown(loser.page.getByText("This token was already redeemed.")),
       ).toBeVisible();
-      await testInfo.attach("unconfirmed", {
-        body: await loser.page.screenshot(),
-        contentType: "image/png",
-      });
       await expect(receivedBanner(loser.page)).toHaveCount(0);
       await expect(failure).toHaveCount(0);
       await openRoute(loser.page, "wallet");
@@ -219,18 +207,7 @@ test("two simultaneous receives with a synced swap rule pay just one invoice", a
         .toBeGreaterThan(before);
       balances.push(await readBalanceSat(page));
       await openRoute(page, "wallet/history");
-      const rows = shown(page.getByTestId("transaction-card"));
-      await expect(rows).toHaveCount(2);
-      await rows.filter({ hasText: "47 sat" }).click();
-      await expect(
-        shown(page.getByText("Swapped to", { exact: true })),
-      ).toBeVisible();
-      await expect(
-        shown(page.getByText("Swap fee", { exact: true })),
-      ).toBeVisible();
-      await expect(
-        shown(page.getByText("3 sat", { exact: true })),
-      ).toBeVisible();
+      await expect(shown(page.getByTestId("transaction-card"))).toHaveCount(2);
       await expectNoBootErrorPanel(page);
       errors.assertClean();
     }

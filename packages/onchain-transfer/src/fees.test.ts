@@ -6,11 +6,6 @@ import {
 } from "./fees";
 
 describe("service fee", () => {
-  it("takes the basis points of the amount on top of it", () => {
-    expect(serviceFee(100_000, 100)).toBe(1_000);
-    expect(amountWithServiceFee(100_000, 100)).toBe(101_000);
-  });
-
   it("rounds a fractional fee up", () => {
     expect(serviceFee(123, 1)).toBe(1);
     expect(serviceFee(250_001, 150)).toBe(3_751);

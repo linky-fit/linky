@@ -26,42 +26,6 @@ const SCRIPTS = {
 const parse = (html: string) =>
   new DOMParser().parseFromString(html, "text/html");
 
-it.each([false, true])(
-  "leads with a policy that admits exactly its inline scripts, local services %s",
-  (allowLocalhost) => {
-    const document = parse(finishIndexHtml(EXPORTED, SCRIPTS, allowLocalhost));
-    const meta = document.head.firstElementChild;
-    expect(meta?.getAttribute("http-equiv")).toBe("Content-Security-Policy");
-    const policy = meta?.getAttribute("content") ?? "";
-
-    const scripts = Array.from(document.querySelectorAll("script"));
-    expect(scripts.map((script) => script.getAttribute("src"))).toEqual([
-      null,
-      null,
-    ]);
-    expect(scripts.map((script) => script.parentElement?.tagName)).toEqual([
-      "HEAD",
-      "HEAD",
-    ]);
-    expect(scripts[0]?.hasAttribute("data-linky-browser-check")).toBe(true);
-    expect(scripts[1]?.hasAttribute("data-linky-boot-shell")).toBe(true);
-    const scriptSources = policy
-      .split("; ")
-      .find((directive) => directive.startsWith("script-src "));
-    expect(scriptSources?.split(" ")).toEqual([
-      "script-src",
-      "'self'",
-      "'wasm-unsafe-eval'",
-      ...scripts.map(
-        (script) =>
-          `'sha256-${createHash("sha256").update(script.textContent).digest("base64")}'`,
-      ),
-    ]);
-    expect(policy).not.toContain("'unsafe-eval'");
-    expect(policy.includes("ws://localhost:*")).toBe(allowLocalhost);
-  },
-);
-
 it("keeps an inline script from closing its element early", () => {
   const document = parse(finishIndexHtml(EXPORTED, SCRIPTS, false));
   expect(

@@ -463,10 +463,6 @@ test("a device of the released build switches to this one and back without losin
         `[handover] released build: ${releaseBalance} sat before the payment, ${inFlightBalance} sat shown while it is in flight (melt inputs ${meltInputs} sat, swap fees ${paymentSwapFees ?? 0} sat)`,
       );
       expect(origin.notFound).toEqual([]);
-      await testInfo.attach("the released build before the switch", {
-        body: await page.screenshot(),
-        contentType: "image/png",
-      });
     });
 
     let headBalance = 0;

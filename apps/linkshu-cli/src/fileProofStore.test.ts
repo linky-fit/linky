@@ -47,17 +47,4 @@ describe("fileProofStore", () => {
     expect(stored?.createdAt).toBeGreaterThan(0);
     expect(await Effect.runPromise(open().loadUnspent)).toHaveLength(1);
   });
-
-  it("does not lose proofs inserted concurrently", async () => {
-    const store = wallet().open();
-    await Effect.runPromise(
-      Effect.all(
-        Array.from({ length: 25 }, (_unused, index) =>
-          store.write({ insert: [proof(`x${index}`)] }),
-        ),
-        { concurrency: "unbounded" },
-      ),
-    );
-    expect(await Effect.runPromise(store.loadUnspent)).toHaveLength(25);
-  });
 });

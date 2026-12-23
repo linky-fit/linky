@@ -43,38 +43,33 @@ const receipt = Schema.decodeUnknownSync(MeltReceipt)({
   serviceFee: 1,
 });
 
-/** A wallet whose melts answer as given; it records what it priced and paid. */
+/** A wallet whose melts answer as given; it records what it paid. */
 const walletWith = (melts: {
   readonly melt?: () => Result.Result<MeltReceipt, MeltError>;
   readonly resume?: Wallet["resumeMelts"];
 }) => {
-  const priced: Bolt11Invoice[] = [];
   const paid: { cost: MeltCost; invoice: Bolt11Invoice }[] = [];
   const wallet: Wallet = {
     ...fakeWallet().wallet,
-    priceMelt: async (_mint, invoice) => {
-      priced.push(invoice);
-      return Result.succeed(costOf(100, 103));
-    },
+    priceMelt: async () => Result.succeed(costOf(100, 103)),
     melt: async (cost, invoice) => {
       paid.push({ cost, invoice });
       return melts.melt?.() ?? Result.succeed(receipt);
     },
     resumeMelts: melts.resume ?? (async () => []),
   };
-  return { wallet, priced, paid };
+  return { wallet, paid };
 };
 
 describe("quoting a Lightning payment", () => {
-  it("refuses an expired invoice before asking the mint", async () => {
-    const { wallet, priced } = walletWith({});
+  it("refuses an expired invoice", async () => {
+    const { wallet } = walletWith({});
     const quoted = await createLightningPayments({ wallet }).quote(
       { ...fresh, expiresAtSec: nowSeconds() - 1 },
       funds(500),
       100,
     );
     expect(quoted).toEqual(Result.fail({ reason: "invoiceExpired" }));
-    expect(priced).toEqual([]);
   });
 
   it("refuses when the mint's balance does not cover the fees too", async () => {

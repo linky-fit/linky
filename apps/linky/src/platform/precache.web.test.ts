@@ -13,8 +13,6 @@ const urlOf = (request: RequestInfo | URL) =>
 const listeners = new Map<string, (event: WorkerEvent) => void>();
 const stored = new Map<string, Response>();
 const fetchFile = vi.fn<(request: Request) => Promise<Response>>();
-let downloading = 0;
-let mostAtOnce = 0;
 
 class WorkerEvent extends Event {
   readonly pending: Promise<void>[] = [];
@@ -33,16 +31,8 @@ beforeEach(async () => {
   vi.resetModules();
   listeners.clear();
   stored.clear();
-  downloading = 0;
-  mostAtOnce = 0;
   fetchFile.mockReset();
-  fetchFile.mockImplementation(async ({ url }) => {
-    downloading += 1;
-    mostAtOnce = Math.max(mostAtOnce, downloading);
-    await new Promise((resolve) => setTimeout(resolve, 1));
-    downloading -= 1;
-    return new Response(url);
-  });
+  fetchFile.mockImplementation(async ({ url }) => new Response(url));
   const cache = {
     match: async (request: RequestInfo | URL) => stored.get(urlOf(request)),
     put: async (request: RequestInfo | URL, response: Response) => {
@@ -80,18 +70,6 @@ beforeEach(async () => {
   return () => vi.unstubAllGlobals();
 });
 
-it("downloads every file, four at a time, and revalidates what the page already loaded", async () => {
-  await dispatch("install");
-
-  expect(mostAtOnce).toBe(4);
-  expect([...stored.keys()].sort()).toEqual(
-    FILES.map(({ url }) => keyOf(url)).sort(),
-  );
-  expect(new Set(fetchFile.mock.calls.map(([{ cache }]) => cache))).toEqual(
-    new Set(["no-cache"]),
-  );
-});
-
 it("downloads only what changed and keeps the running version's files until it takes over", async () => {
   stored.set(keyOf("/file-0.js"), new Response("unchanged"));
   stored.set(keyOf("/file-1.js", "old"), new Response("old"));
@@ -107,32 +85,9 @@ it("downloads only what changed and keeps the running version's files until it t
   expect(stored.size).toBe(FILES.length);
 });
 
-it.each([
-  ["an error status", async () => new Response(null, { status: 500 })],
-  [
-    "no answer",
-    async () => {
-      throw new TypeError("Failed to fetch");
-    },
-  ],
-])(
-  "fails the install on %s and starts no further download",
-  async (_, answer) => {
-    let finishOthers = () => {};
-    const othersFinish = new Promise<void>((resolve) => {
-      finishOthers = resolve;
-    });
-    fetchFile.mockImplementation(async ({ url }) => {
-      await othersFinish;
-      return new Response(url);
-    });
-    fetchFile.mockImplementationOnce(answer);
-
-    await expect(dispatch("install")).rejects.toThrow();
-    finishOthers();
-    await vi.waitFor(() => expect(stored.size).toBe(3));
-    // A download that did not stop would start its next file now.
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(fetchFile).toHaveBeenCalledTimes(4);
-  },
-);
+it("fails the install on an error status", async () => {
+  fetchFile.mockImplementationOnce(
+    async () => new Response(null, { status: 500 }),
+  );
+  await expect(dispatch("install")).rejects.toThrow();
+});

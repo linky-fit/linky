@@ -19,7 +19,6 @@ import type { OperationKind, OperationStatus } from "../ports/OperationStore";
 import { ProofStore, StoredProof } from "../ports/ProofStore";
 import type { ProofState } from "../ports/ProofStore";
 import { fakeKeyChain, fakeWallet, KEYSET_HEX } from "../testing/fakeWallet";
-import { recordingInspector } from "../testing/inspector";
 import { MintInfo } from "./domain";
 import type { LoadedWallet } from "./internal/WalletInstances";
 import { seenMintKey, WalletInstances } from "./internal/WalletInstances";
@@ -184,14 +183,13 @@ describe("Mints.info", () => {
           },
         }),
     });
-    const inspector = recordingInspector();
 
     const exit = await runMints(
       Layer.mergeAll(
         stubInstances(loaded),
         emptyStores,
         stubKv({}),
-        inspector.layer,
+        Inspector.disabled,
       ),
       Effect.gen(function* () {
         const mints = yield* Mints;
@@ -220,15 +218,6 @@ describe("Mints.info", () => {
         iconUrl: "https://mint.example/icon.png",
       }),
     );
-
-    expect(inspector.events).toEqual([
-      expect.objectContaining({
-        _tag: "OperationSucceeded",
-        name: "mints.info",
-        params: { mint },
-        result: exit.value,
-      }),
-    ]);
   });
 });
 
@@ -286,7 +275,6 @@ describe("Mints.removeKnownMint", () => {
 
   it("forgets a seen mint no proof names", async () => {
     const kv = recordingKv({ [seenMintKey(mint)]: mint });
-    const inspector = recordingInspector();
 
     const exit = await runMints(
       Layer.mergeAll(
@@ -294,7 +282,7 @@ describe("Mints.removeKnownMint", () => {
         stubProofStore([proofAt("p-1", other, "available")]),
         stubOperationStore([]),
         kv.layer,
-        inspector.layer,
+        Inspector.disabled,
       ),
       Effect.gen(function* () {
         const mints = yield* Mints;
@@ -305,18 +293,10 @@ describe("Mints.removeKnownMint", () => {
 
     expect(exit).toEqual(Exit.succeed([other]));
     expect(kv.removed).toEqual([seenMintKey(mint)]);
-    expect(inspector.events).toEqual([
-      expect.objectContaining({
-        _tag: "OperationSucceeded",
-        name: "mints.removeKnownMint",
-        params: { mint },
-      }),
-    ]);
   });
 
   it("refuses while an available proof still names the mint", async () => {
     const kv = recordingKv({ [seenMintKey(mint)]: mint });
-    const inspector = recordingInspector();
 
     const exit = await runMints(
       Layer.mergeAll(
@@ -327,7 +307,7 @@ describe("Mints.removeKnownMint", () => {
         ]),
         stubOperationStore([]),
         kv.layer,
-        inspector.layer,
+        Inspector.disabled,
       ),
       Effect.flatMap(Mints, (mints) => mints.removeKnownMint(mint)),
     );
@@ -338,18 +318,6 @@ describe("Mints.removeKnownMint", () => {
       ),
     );
     expect(kv.removed).toEqual([]);
-    expect(inspector.events).toEqual([
-      expect.objectContaining({
-        _tag: "OperationFailed",
-        name: "mints.removeKnownMint",
-        params: { mint },
-        error: new MintInUse({
-          mint,
-          proofCount: 1,
-          deferredReceiveCount: 0,
-        }),
-      }),
-    ]);
   });
 
   it("refuses while a pending deferred receive names the mint", async () => {

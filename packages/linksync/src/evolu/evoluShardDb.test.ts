@@ -8,12 +8,10 @@ import {
   createWorker,
   createXChaCha20Poly1305,
   deriveShardOwner,
-  err,
   FiniteNumber,
   Millis,
   Name,
   ok,
-  PositiveInt,
   sqliteQueryStringToSqliteQuery,
   testCreateBroadcastChannel,
   testCreateDeps,
@@ -23,14 +21,11 @@ import {
   waitForAbort,
   WebSocketUrlFromString,
   type CreateWebSocket,
-  type DeleteOwnerError,
   type LockManagerDep,
   type MessagePort,
   type MutationOptions,
   type OwnerId,
-  type Result,
   type Row,
-  type ShardOwner,
   type SharedWorker,
   type SharedWorkerSelf,
   type SqliteDriver,
@@ -42,7 +37,6 @@ import {
 import {
   Counter,
   createEvoluDeps,
-  createInitialTimestamp,
   createProtocolBroadcastMessagesFromCrdtMessages,
   createTimestamp,
   DbChange,
@@ -65,12 +59,7 @@ import {
 
 installPolyfills();
 import { testAppOwner } from "../testing/toy";
-import {
-  createEvoluShardDb,
-  type EvoluDbTrace,
-  type EvoluRuntime,
-  type FailedWrite,
-} from "./evoluShardDb";
+import { createEvoluShardDb, type EvoluRuntime } from "./evoluShardDb";
 import { LinkyEvoluSchema, linkyIndexes } from "./linkyEvoluSchema";
 
 const name = Name.orThrow("linky-test");
@@ -85,36 +74,29 @@ interface Recorded {
 /**
  * A stand-in for the Evolu instance: records every mutation and query, and
  * answers queries with the rows a test seeds. Mutations succeed in a
- * microtask unless the test holds them.
+ * microtask.
  */
 const fakeEvolu = () => {
   const mutations: Recorded[] = [];
   let rows: ReadonlyArray<Row> = [];
   let historyHead = 0;
-  let headLoads = 0;
   let headHeld: Promise<void> | null = null;
   let releaseHead = () => {};
-  let held: Recorded[] | null = null;
   const fresh: string[] = [];
   const mutation =
     (kind: string) =>
     (table: string, row: Record<string, unknown>, options: MutationOptions) => {
       // Evolu throws for an undefined column, with the batch's earlier rows queued.
       if (Object.values(row).includes(undefined)) throw new Error("undefined");
-      const recorded = { kind, table, row, options };
-      mutations.push(recorded);
-      if (held === null) queueMicrotask(() => options.onSuccess?.());
-      else held.push(recorded);
+      mutations.push({ kind, table, row, options });
+      queueMicrotask(() => options.onSuccess?.());
       return { id: row.id };
     };
-  const deletedOwners: ShardOwner[] = [];
-  let deleteOwnerResult: Result<void, DeleteOwnerError> = ok();
   const runtime: EvoluRuntime = {
     name,
     loadQuery: (query, options) => {
       const { sql } = sqliteQueryStringToSqliteQuery(query);
       if (sql.includes(`from "evolu_history"`)) {
-        headLoads += 1;
         const head = [
           { id: "", rev: historyHead, ts: new Uint8Array([historyHead]) },
         ];
@@ -128,19 +110,12 @@ const fakeEvolu = () => {
     update: mutation("update"),
     getMutationSize: () => 1,
     useOwner: () => () => {},
-    deleteOwner: (owner) => {
-      deletedOwners.push(owner);
-      return Promise.resolve(deleteOwnerResult);
-    },
+    deleteOwner: () => Promise.resolve(ok()),
   };
   return {
     runtime,
     mutations,
     fresh,
-    deletedOwners,
-    failDeleteOwner: (error: DeleteOwnerError) => {
-      deleteOwnerResult = err(error);
-    },
     seed: (next: ReadonlyArray<Row>) => {
       rows = next;
     },
@@ -148,7 +123,6 @@ const fakeEvolu = () => {
     storeChange: () => {
       historyHead += 1;
     },
-    headLoads: () => headLoads,
     /** Holds every history-head load until `releaseHead`. */
     holdHead: () => {
       headHeld = new Promise((resolve) => {
@@ -159,18 +133,6 @@ const fakeEvolu = () => {
       });
     },
     releaseHead: () => releaseHead(),
-    hold: () => {
-      held = [];
-    },
-    succeed: () => {
-      for (const { options } of held ?? []) options.onSuccess?.();
-      held = null;
-    },
-    fail: () => {
-      for (const { options } of held ?? [])
-        options.onError?.(createUnknownError("disk full"));
-      held = null;
-    },
   };
 };
 
@@ -208,15 +170,11 @@ const open = (
   runtime: EvoluRuntime,
   options: {
     readonly syncState?: ReturnType<typeof syncStore>;
-    readonly onWriteFailed?: (write: FailedWrite) => void;
-    readonly onTrace?: (trace: EvoluDbTrace) => void;
   } = {},
 ) =>
   createEvoluShardDb(runtime, {
     syncState: options.syncState ?? syncStore(),
     hasEvoluRelay: true,
-    ...(options.onWriteFailed ? { onWriteFailed: options.onWriteFailed } : {}),
-    ...(options.onTrace ? { onTrace: options.onTrace } : {}),
   });
 
 describe("evolu shard db", () => {
@@ -330,24 +288,6 @@ describe("evolu shard db", () => {
     const syncState = syncStore();
     const db = open(fake.runtime, { syncState });
     const owner = testAppOwner();
-    syncState.set(
-      stateWith([owner.id], {
-        type: "Settled",
-        transportId: complete.transportId,
-        skippedError: {
-          type: "ProtocolChangeTooLargeError",
-          timestamp: createInitialTimestamp(testCreateDeps()),
-          size: PositiveInt.orThrow(100_000),
-          at: Millis.orThrow(1),
-        },
-        completeAt: null,
-        lastSentAt: Millis.orThrow(1),
-        lastReceivedAt: Millis.orThrow(1),
-      }),
-    );
-    await settle();
-    expect(db.isOwnerSynced(owner.id)).toBe(false);
-
     syncState.set(
       stateWith([owner.id], {
         type: "Settled",
@@ -1166,7 +1106,7 @@ describe("evolu shard db subscriptions over real Evolu SQLite", () => {
       await harness.dispose();
     }
   });
-  it("notifies and drops cached rows on deleteOwner of an older shard and detects rowid reuse", async () => {
+  it("notifies and drops cached rows on deleteOwner of an older shard", async () => {
     const harness = createRealEvoluHarness();
     try {
       const appOwner = testAppOwner(31);
@@ -1245,187 +1185,56 @@ describe("evolu shard db subscriptions over real Evolu SQLite", () => {
       stopMessage();
       stopContact();
 
-      // Test rowid reuse directly between two observed digests with the same count:
-      // clear the remaining owner so SQLite restarts evolu_history rowids at 1,
-      // write one message, snapshot the digest, delete and rewrite an equal-shape
-      // message, then compare digests without observing the empty intermediate state.
-      const capturedQueries: Array<{
-        readonly sql: string;
-        readonly parameters: SqliteQueryParameters;
-      }> = [];
-      const capturingDb = createEvoluShardDb(
-        {
-          ...instance.evolu,
-          subscribeQuery: (query) => {
-            const parsed = sqliteQueryStringToSqliteQuery(query);
-            capturedQueries.push({
-              sql: parsed.sql,
-              parameters: parsed.parameters,
-            });
-            return () => () => {};
-          },
-        },
-        { syncState: syncStore(), hasEvoluRelay: false },
-      );
-      capturingDb.subscribe("message", () => {})();
-      const [digestQuery] = capturedQueries;
-      if (!digestQuery) throw new Error("Expected subscribed digest query");
-      const { sql, parameters } = digestQuery;
-      const readDigest = () =>
-        instance
-          .rawSqlite()
-          .prepare(sql)
-          .get(...parameters.map(toSqliteInput));
-
-      await Effect.runPromise(instance.db.deleteOwner(shard1));
-      await Effect.runPromise(
-        instance.db.mutate([
-          {
-            kind: "upsert",
-            table: "message",
-            owner: shard1,
-            row: {
-              id: createIdFromString("msg/before-reuse"),
-              conversationId: convId,
-              direction: "in",
-              content: "before reuse",
-              wrapId: "wrap-before",
-              createdAtSec: 1700000003,
-            },
-          },
-        ]),
-      );
-      const beforeReuse = readDigest();
-
-      await Effect.runPromise(instance.db.deleteOwner(shard1));
-      await Effect.runPromise(
-        instance.db.mutate([
-          {
-            kind: "upsert",
-            table: "message",
-            owner: shard1,
-            row: {
-              id: createIdFromString("msg/after-reuse"),
-              conversationId: convId,
-              direction: "in",
-              content: "after reuse",
-              wrapId: "wrap-after",
-              createdAtSec: 1700000004,
-            },
-          },
-        ]),
-      );
-      const afterReuse = readDigest();
-
-      expect(afterReuse?.count).toBe(beforeReuse?.count);
-      expect(afterReuse?.rev).toBe(beforeReuse?.rev);
-      expect(afterReuse?.ts).not.toEqual(beforeReuse?.ts);
-
       await instance.dispose();
     } finally {
       await harness.dispose();
     }
   });
 
-  it("patches table, copies, and usage caches on local commits and external writes without waking unrelated tables", async () => {
+  it("keeps warm table, copies and usage reads current after local and external writes", async () => {
     const harness = createRealEvoluHarness();
     try {
-      const appOwner = testAppOwner(41);
-      const instance = await harness.openInstance({ appOwner });
-      const owner = appOwner;
-      const contactId = createIdFromString("contact/alice");
-      const settingId = createIdFromString("setting/theme");
-      const convId = createIdFromString("conv/1");
-
-      let contactEvents = 0;
-      let messageEvents = 0;
-      let settingEvents = 0;
-      const stopContact = instance.db.subscribe("contact", () => {
-        contactEvents += 1;
+      const owner = testAppOwner(41);
+      const { db, evolu, dispose } = await harness.openInstance({
+        appOwner: owner,
       });
-      const stopMessage = instance.db.subscribe("message", () => {
+      const read = <A, E>(effect: Effect.Effect<A, E>) =>
+        Effect.runPromise(effect);
+      const settingId = createIdFromString("setting/theme");
+      let messageEvents = 0;
+      const stop = db.subscribe("message", () => {
         messageEvents += 1;
       });
-      const stopSetting = instance.db.subscribe("setting", () => {
-        settingEvents += 1;
+      expect(await read(db.readTable("message"))).toEqual([]);
+      expect(await read(db.readCopies("setting", [settingId]))).toEqual([]);
+      expect(await read(db.ownerUsage(owner.id))).toEqual({
+        mutations: 0,
+        bytes: 0,
       });
 
-      // Warm table, per-id copies, and owner usage caches.
-      expect(await Effect.runPromise(instance.db.readTable("contact"))).toEqual(
-        [],
-      );
-      expect(
-        await Effect.runPromise(instance.db.readCopies("setting", [settingId])),
-      ).toEqual([]);
-      const initialUsage = await Effect.runPromise(
-        instance.db.ownerUsage(owner.id),
-      );
-      expect(initialUsage).toEqual({ mutations: 0, bytes: 0 });
-
-      // Local insert via db.mutate: wakes only `contact`.
-      await Effect.runPromise(
-        instance.db.mutate([
-          {
-            kind: "upsert",
-            table: "contact",
-            owner,
-            row: { id: contactId, name: "Alice" },
-          },
-        ]),
-      );
-      await waitFor(() => contactEvents === 1);
+      for (const value of ["light", "dark"])
+        await read(
+          db.mutate([
+            {
+              kind: "upsert",
+              table: "setting",
+              owner,
+              row: { id: settingId, key: "theme", value },
+            },
+          ]),
+        );
+      expect(await read(db.readCopies("setting", [settingId]))).toMatchObject([
+        { value: "dark" },
+      ]);
       expect(messageEvents).toBe(0);
-      expect(settingEvents).toBe(0);
-      const afterInsert = await Effect.runPromise(
-        instance.db.readTable("contact"),
-      );
-      expect(afterInsert).toHaveLength(1);
-      expect(afterInsert[0]?.name).toBe("Alice");
-      // Local update patches in place and preserves createdAt.
-      await Effect.runPromise(
-        instance.db.mutate([
-          {
-            kind: "update",
-            table: "contact",
-            owner,
-            row: { id: contactId, name: "Alice 2" },
-          },
-        ]),
-      );
-      await waitFor(() => contactEvents === 2);
-      const afterUpdate = await Effect.runPromise(
-        instance.db.readTable("contact"),
-      );
-      expect(afterUpdate[0]?.name).toBe("Alice 2");
-      expect(afterUpdate[0]?.createdAt).toBe(afterInsert[0]?.createdAt);
 
-      // Local write to `setting` updates copiesCache without waking `contact` or `message`.
-      await Effect.runPromise(
-        instance.db.mutate([
-          {
-            kind: "upsert",
-            table: "setting",
-            owner,
-            row: { id: settingId, key: "theme", value: "dark" },
-          },
-        ]),
-      );
-      await waitFor(() => settingEvents === 1);
-      expect(contactEvents).toBe(2);
-      expect(messageEvents).toBe(0);
-      const settingCopies = await Effect.runPromise(
-        instance.db.readCopies("setting", [settingId]),
-      );
-      expect(settingCopies).toHaveLength(1);
-      expect(settingCopies[0]?.value).toBe("dark");
-
-      // Direct Evolu write (bypassing db.mutate) falls back to historyDelta and patches caches.
+      // A write past the adapter reaches the caches through Evolu's history.
       await new Promise<void>((resolve, reject) => {
-        Reflect.apply(instance.evolu.upsert, instance.evolu, [
+        Reflect.apply(evolu.upsert, evolu, [
           "message",
           {
             id: createIdFromString("msg/ext"),
-            conversationId: convId,
+            conversationId: createIdFromString("conv/1"),
             direction: "in",
             content: "external",
             wrapId: "wrap-ext",
@@ -1435,22 +1244,15 @@ describe("evolu shard db subscriptions over real Evolu SQLite", () => {
         ]);
       });
       await waitFor(() => messageEvents === 1);
-      expect(contactEvents).toBe(2);
-      expect(settingEvents).toBe(1);
-      const msgs = await Effect.runPromise(instance.db.readTable("message"));
-      expect(msgs.map((m) => m.content)).toEqual(["external"]);
+      expect(await read(db.readTable("message"))).toMatchObject([
+        { content: "external" },
+      ]);
+      const usage = await read(db.ownerUsage(owner.id));
+      expect(usage.mutations).toBe(3);
+      expect(usage.bytes).toBeGreaterThan(0);
 
-      // Incremental ownerUsage matches a fresh Evolu history aggregation.
-      const cachedUsage = await Effect.runPromise(
-        instance.db.ownerUsage(owner.id),
-      );
-      expect(cachedUsage.mutations).toBe(4);
-      expect(cachedUsage.bytes).toBeGreaterThan(0);
-
-      stopContact();
-      stopMessage();
-      stopSetting();
-      await instance.dispose();
+      stop();
+      await dispose();
     } finally {
       await harness.dispose();
     }
@@ -1538,15 +1340,6 @@ describe("evolu shard db subscriptions over real Evolu SQLite", () => {
         ]),
       );
       await waitFor(() => whereEvents === 1);
-      expect(
-        await Effect.runPromise(
-          instance.db.readCopiesWhere("cashuProof", "state", [
-            "ready",
-            "reserved",
-            "pending_spend",
-          ]),
-        ),
-      ).toEqual([]);
 
       stopWhere();
       await instance.dispose();

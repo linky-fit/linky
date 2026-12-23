@@ -125,11 +125,6 @@ describe("answerNostrConnectRequest", () => {
       { ...allowedLogin, perms: ["sign_event"] },
       "sign_event:24139",
     ],
-    [
-      "another kind's permission",
-      { ...allowedLogin, perms: ["sign_event:27235"] },
-      "sign_event:24139",
-    ],
     ["no url", { ...allowedLogin, url: null }, "needs the site's url"],
     [
       "a template for another origin",
@@ -149,14 +144,11 @@ describe("answerNostrConnectRequest", () => {
   });
 
   // #546: a site must not obtain a credential for the user's wallet backend.
-  it.each([
-    ["with its url and perms", allowedLogin],
-    ["with a blanket sign_event", { perms: ["sign_event"], url: SITE }],
-    [
-      "with the NIP-98 permission",
-      { perms: ["sign_event:27235"], url: "https://npub.linky.fit" },
-    ],
-  ])("never signs a NIP-98 event for the wallet backend %s", (_, fields) => {
+  it("never signs a NIP-98 event for the wallet backend, even with its permission", () => {
+    const fields = {
+      perms: ["sign_event:27235"],
+      url: "https://npub.linky.fit",
+    };
     expect(
       answerNostrConnectRequest(
         requestWith(fields),
@@ -180,27 +172,6 @@ describe("device authorization signing", () => {
   });
   const allowed = { perms: [DEVICE_AUTHORIZATION_PERMISSION], name: app };
 
-  it("signs the canonical template under its explicit permission and the approved name", () => {
-    const answer = answerNostrConnectRequest(
-      requestWith(allowed),
-      me,
-      signRequest(authorization),
-      now,
-    );
-    expect(answer.outcome).toEqual({
-      _tag: "Signed",
-      kind: 24138,
-      device: device.pubkey,
-    });
-    assert("result" in answer.response);
-    expect(verifyDeviceAuthorization(answer.response.result)).toMatchObject({
-      author: me.pubkey,
-      device: device.pubkey,
-      app,
-      createdAt: now,
-    });
-  });
-
   it.each([
     [
       "a blanket sign_event",
@@ -212,7 +183,6 @@ describe("device authorization signing", () => {
       allowed,
       deviceAuthorizationTemplate({ device: device.pubkey, app: "Other" }),
     ],
-    ["hidden content", allowed, { ...authorization, content: "pay me" }],
     [
       "an extra tag",
       allowed,

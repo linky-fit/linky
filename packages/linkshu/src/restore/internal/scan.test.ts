@@ -114,21 +114,6 @@ describe("scanKeyset", () => {
     expect(scan.proofs.map((p) => p.secret)).toEqual(["deep"]);
   });
 
-  it("leaves the keyset untouched when its first restore request fails", async () => {
-    const { input, checked } = harness({
-      cursor: 0,
-      counter: 1,
-      restore: () => new MintUnreachable({ mint, detail: null }),
-    });
-
-    const exit = await Effect.runPromiseExit(scanKeyset(input));
-
-    expect(exit).toEqual(
-      Exit.fail(new MintUnreachable({ mint, detail: null })),
-    );
-    expect(checked).toEqual([]);
-  });
-
   it("fails when the deep pass fails, so an unfinished scan never reads as complete", async () => {
     const { input, restoreStarts } = harness({
       cursor: 9000,

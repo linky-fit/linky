@@ -36,6 +36,7 @@ describe("fetchDomainDocument", () => {
     const { fetch, requests } = serving(documentFor(pubkey));
     for (const origin of [
       "http://shop.example",
+      "http://localhost.evil.example",
       "javascript:alert(1)",
       "https://a:b@shop.example",
       "nope",

@@ -6,7 +6,6 @@ import {
 import { Option, Schema } from "effect";
 import {
   finalizeEvent,
-  generateSecretKey,
   getPublicKey,
   nip19,
   nip44,
@@ -224,47 +223,6 @@ export const publishProfileStatusToRelay = (
       nsecToSecretKey(nsec),
     ),
   );
-
-export const publishMintRating = async (
-  mint: string,
-  stars: number,
-  via: "url" | "announcement",
-) => {
-  const created_at = Math.floor(Date.now() / 1000);
-  const key = generateSecretKey();
-  const id = getPublicKey(key);
-  if (via === "announcement") {
-    await publishToRelay(
-      finalizeEvent(
-        {
-          kind: 38172,
-          created_at,
-          content: "",
-          tags: [
-            ["d", id],
-            ["u", mint],
-          ],
-        },
-        key,
-      ),
-    );
-  }
-  await publishToRelay(
-    finalizeEvent(
-      {
-        kind: 38000,
-        content: "[" + stars + "/5]",
-        created_at,
-        tags: [
-          ["d", id],
-          ["k", "38172"],
-          via === "url" ? ["u", mint] : ["a", `38172:${id}:${id}`],
-        ],
-      },
-      generateSecretKey(),
-    ),
-  );
-};
 
 /** Publish a kind-0 profile, as any Nostr client can, with whatever it claims. */
 export const publishProfileToRelay = (

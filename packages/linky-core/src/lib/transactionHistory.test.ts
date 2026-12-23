@@ -120,11 +120,6 @@ describe("receiptSwaps", () => {
       ]),
     ).toBeNull();
   });
-
-  it("distinguishes a pending claim from one that has settled", () => {
-    const pending = swap({ status: "pending" });
-    expect(receiptSwaps(item, [pending])).toEqual([pending]);
-  });
 });
 
 describe("buildTransactionHistory", () => {

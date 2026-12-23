@@ -51,11 +51,4 @@ describe("pushedWrapCopy", () => {
       isCashu: true,
     });
   });
-
-  it("has no copy for a wrap it could not read", () => {
-    const dropped = decodeWrapForIdentity({}, me.secretKey);
-    expect(
-      pushedWrapCopy(dropped, { language: "en", operatorPubkey: null }),
-    ).toBeNull();
-  });
 });

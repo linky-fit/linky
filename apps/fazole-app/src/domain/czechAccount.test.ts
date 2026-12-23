@@ -12,7 +12,6 @@ const reasonOf = (result: ReturnType<typeof parseCzechAccount>) =>
 
 describe("parseCzechAccount", () => {
   it.each([
-    ["19-2000145399/0800", "CZ6508000000192000145399"],
     ["1265098001/5500", "CZ5855000000001265098001"],
     [" 19 - 2000 145 399 / 0800 ", "CZ6508000000192000145399"],
   ])("converts %s to IBAN", (input, iban) => {

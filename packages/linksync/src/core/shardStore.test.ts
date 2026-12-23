@@ -2,7 +2,6 @@ import { Effect } from "effect";
 import {
   run,
   testAppOwner,
-  tick,
   toyScopes,
   toyStore,
   type ToySchema,
@@ -12,20 +11,24 @@ import { createShardStore, shardPointerId } from "./shardStore";
 
 const note = (id: string, title = `title ${id}`) => ({ id, title });
 
+const setPointer = (
+  { db, appOwner }: Pick<ReturnType<typeof toyStore>, "db" | "appOwner">,
+  scope: string,
+  index: number,
+) =>
+  run(
+    db.mutate([
+      {
+        kind: "upsert",
+        table: "shardPointer",
+        owner: appOwner,
+        row: { id: shardPointerId(scope), scope, index },
+      },
+    ]),
+  );
+
 describe("shard store", () => {
   describe("writes", () => {
-    it("sends inserts to the new shard after a rotation and never to the old one", () => {
-      const { db, store } = toyStore();
-      run(store.insert("notes", "note", note("a")));
-      run(store.rotate("notes"));
-      run(store.insert("notes", "note", note("b")));
-      const byOwner = new Map(
-        run(db.readTable("note")).map((row) => [row.id, row.ownerId]),
-      );
-      expect(byOwner.get("a")).toBe(store.shardOwner("notes", 0).id);
-      expect(byOwner.get("b")).toBe(store.shardOwner("notes", 1).id);
-    });
-
     it("copies a row of an old shard into the active shard and tombstones the old copy", () => {
       const { db, store } = toyStore();
       run(store.insert("notes", "note", { ...note("a"), body: "old" }));
@@ -268,20 +271,6 @@ describe("shard store", () => {
   });
 
   describe("hydration", () => {
-    const setPointer = (
-      { db, appOwner }: ReturnType<typeof toyStore>,
-      index: number,
-    ) =>
-      run(
-        db.mutate([
-          {
-            kind: "upsert",
-            table: "shardPointer",
-            owner: appOwner,
-            row: { id: shardPointerId("chats"), scope: "chats", index },
-          },
-        ]),
-      );
     const hydrated = (store: ReturnType<typeof toyStore>["store"]) =>
       Effect.runPromise(store.hydrated);
     const settle = () => new Promise((resolve) => setTimeout(resolve));
@@ -299,7 +288,7 @@ describe("shard store", () => {
       await settle();
       expect(run(db.readTable("chat"))).toEqual([]);
 
-      setPointer(toy, 3);
+      setPointer(toy, "chats", 3);
       db.finishSync(appOwner.id);
       for (const owner of run(store.syncOwners())) db.finishSync(owner.id);
       await write;
@@ -360,18 +349,8 @@ describe("shard store", () => {
 
     it("completes a scope once its retired shards synced, and again after a new shard did", async () => {
       const toy = toyStore(testAppOwner(), { holdSync: true });
-      const { db, store, appOwner } = toy;
-      const pointTo = (index: number) =>
-        run(
-          db.mutate([
-            {
-              kind: "upsert",
-              table: "shardPointer",
-              owner: appOwner,
-              row: { id: shardPointerId("notes"), scope: "notes", index },
-            },
-          ]),
-        );
+      const { db, store } = toy;
+      const pointTo = (index: number) => setPointer(toy, "notes", index);
       const complete = (scope: "notes" | "chats") =>
         Effect.runPromise(store.complete(scope));
       pointTo(3);
@@ -381,15 +360,15 @@ describe("shard store", () => {
         void complete("notes").then((answer) => answers.push(answer));
       });
 
-      for (const index of [0, 1])
-        db.finishSync(store.shardOwner("notes", index).id);
+      for (const owner of run(store.hydrationOwners())) db.finishSync(owner.id);
+      db.finishSync(store.shardOwner("notes", 1).id);
       await settle();
+      expect(await hydrated(store)).toBe(true);
       expect(await complete("notes")).toBe(false);
       expect(answers).toEqual([]);
 
-      for (const owner of run(store.hydrationOwners())) db.finishSync(owner.id);
+      db.finishSync(store.shardOwner("notes", 0).id);
       await settle();
-      expect(await hydrated(store)).toBe(true);
       expect(answers).toEqual([true]);
 
       pointTo(5);
@@ -409,41 +388,10 @@ describe("shard store", () => {
       expect(answers).toEqual([true, false, true]);
     });
 
-    it("keeps a hydrated scope incomplete while a retired shard has not synced", async () => {
-      const toy = toyStore(testAppOwner(), { holdSync: true });
-      const { db, store, appOwner } = toy;
-      run(
-        db.mutate([
-          {
-            kind: "upsert",
-            table: "shardPointer",
-            owner: appOwner,
-            row: { id: shardPointerId("notes"), scope: "notes", index: 3 },
-          },
-        ]),
-      );
-      run(store.reconcileSync());
-      for (const owner of run(store.hydrationOwners())) db.finishSync(owner.id);
-      db.finishSync(store.shardOwner("notes", 1).id);
-      expect(await hydrated(store)).toBe(true);
-      expect(await Effect.runPromise(store.complete("notes"))).toBe(false);
-      db.finishSync(store.shardOwner("notes", 0).id);
-      expect(await Effect.runPromise(store.complete("notes"))).toBe(true);
-    });
-
     it("does not hydrate from a pointer snapshot read before the app owner finished syncing", async () => {
       const appOwner = testAppOwner();
       const { db } = toyStore(appOwner, { holdSync: true });
-      run(
-        db.mutate([
-          {
-            kind: "upsert",
-            table: "shardPointer",
-            owner: appOwner,
-            row: { id: shardPointerId("notes"), scope: "notes", index: 4 },
-          },
-        ]),
-      );
+      setPointer({ db, appOwner }, "notes", 4);
 
       let pausePointerRead = false;
       let releasePointerRead = () => {};
@@ -476,16 +424,7 @@ describe("shard store", () => {
       await new Promise((resolve) => setTimeout(resolve));
 
       // Pointer advances to 7 as the app owner finishes syncing while shards 3..4 sync.
-      run(
-        db.mutate([
-          {
-            kind: "upsert",
-            table: "shardPointer",
-            owner: appOwner,
-            row: { id: shardPointerId("notes"), scope: "notes", index: 7 },
-          },
-        ]),
-      );
+      setPointer({ db, appOwner }, "notes", 7);
       db.finishSync(store.shardOwner("chats", 0).id);
       db.finishSync(store.shardOwner("notes", 3).id);
       db.finishSync(store.shardOwner("notes", 4).id);
@@ -501,91 +440,28 @@ describe("shard store", () => {
     });
   });
 
-  describe("pointers", () => {
-    /**
-     * The toy store over a port that counts pointer loads and subscriptions,
-     * can pause the next pointer load, and can hold pointer change notices.
-     */
-    const pointerHarness = (toy: ReturnType<typeof toyStore>) => {
-      const { db, appOwner } = toy;
-      const counts = { loads: 0, subscriptions: 0 };
-      let pauseNext = false;
-      let release = () => {};
-      let noticesHeld = false;
-      const port: typeof db = {
-        ...db,
-        readTable: (table) => {
-          if (table !== "shardPointer") return db.readTable(table);
-          counts.loads += 1;
-          if (!pauseNext) return db.readTable(table);
-          pauseNext = false;
-          const seen = run(db.readTable(table));
-          return Effect.callback((resume) => {
-            release = () => resume(Effect.succeed(seen));
-          });
-        },
-        subscribe: (table, listener) => {
-          if (table !== "shardPointer") return db.subscribe(table, listener);
-          counts.subscriptions += 1;
-          return db.subscribe(table, () => {
-            if (!noticesHeld) listener();
-          });
-        },
-      };
-      const store = createShardStore<ToySchema, typeof toyScopes>({
-        db: port,
-        appOwner,
-        scopes: toyScopes,
-      });
-      const setPointer = (scope: string, index: number) =>
-        run(
-          db.mutate([
-            {
-              kind: "upsert",
-              table: "shardPointer",
-              owner: appOwner,
-              row: { id: shardPointerId(scope), scope, index },
-            },
-          ]),
-        );
-      const ownerOfNote = (id: string) =>
-        run(db.readTable("note")).find((row) => row.id === id)?.ownerId;
-      return {
-        store,
-        counts,
-        setPointer,
-        ownerOfNote,
-        pauseNextLoad: () => {
-          pauseNext = true;
-          return () => release();
-        },
-        holdNotices: () => {
-          noticesHeld = true;
-        },
-      };
-    };
+  it("keeps reading and writing the shard it saw active after a pointer drop, until repair raises the pointer again", async () => {
+    const toy = toyStore();
+    const { db, store } = toy;
+    setPointer(toy, "notes", 2);
+    run(store.insert("notes", "note", note("a")));
+    setPointer(toy, "notes", 1);
 
-    it("keeps reading and writing the shard it saw active after a pointer drop, until repair raises the pointer again", async () => {
-      const toy = toyStore();
-      const { store, setPointer, ownerOfNote } = pointerHarness(toy);
-      setPointer("notes", 2);
-      run(store.insert("notes", "note", note("a")));
-      setPointer("notes", 1);
-
-      expect(run(store.rows("notes", "note")).map((row) => row.id)).toEqual([
-        "a",
-      ]);
-      run(store.insert("notes", "note", note("b")));
-      expect(ownerOfNote("b")).toBe(store.shardOwner("notes", 2).id);
-      expect(await Effect.runPromise(store.repairPointers())).toEqual([
-        { scope: "notes", from: 1, to: 2 },
-      ]);
-      expect(
-        run(toy.db.readTable("shardPointer")).find(
-          (row) => row.scope === "notes",
-        )?.index,
-      ).toBe(2);
-    });
+    expect(run(store.rows("notes", "note")).map((row) => row.id)).toEqual([
+      "a",
+    ]);
+    run(store.insert("notes", "note", note("b")));
+    expect(run(db.readTable("note")).map((row) => row.ownerId)).toEqual([
+      store.shardOwner("notes", 2).id,
+      store.shardOwner("notes", 2).id,
+    ]);
+    expect(await Effect.runPromise(store.repairPointers())).toEqual([
+      { scope: "notes", from: 1, to: 2 },
+    ]);
+    expect(
+      run(db.readTable("shardPointer")).find((row) => row.scope === "notes")
+        ?.index,
+    ).toBe(2);
   });
 
   describe("pointer repair", () => {
@@ -715,30 +591,6 @@ describe("shard store", () => {
       expect(run(store.rows("notes", "note"))).toHaveLength(7);
     });
 
-    it("does not resurrect a row the shards have deleted", () => {
-      const { db, store } = toyStore();
-      seedLegacy(db);
-      run(
-        store.ingest(
-          "notes",
-          "note",
-          run(store.foreignRows("note", legacy.id)),
-        ),
-      );
-      tick(1);
-      run(store.remove("notes", "note", "a"));
-      expect(
-        run(
-          store.ingest(
-            "notes",
-            "note",
-            run(store.foreignRows("note", legacy.id)),
-          ),
-        ),
-      ).toEqual({ ingested: 0 });
-      expect(run(store.rows("notes", "note"))).toEqual([]);
-    });
-
     it("waits for retired shards to sync before deduplicating legacy rows against tombstones", async () => {
       const appOwner = testAppOwner();
       const { db, store } = toyStore(appOwner, { holdSync: true });
@@ -843,16 +695,7 @@ describe("shard store", () => {
     run(tabB.reconcileSync());
 
     // A pointer change makes tab B read the pointers again; pause that read during reconcileSync.
-    run(
-      db.mutate([
-        {
-          kind: "upsert",
-          table: "shardPointer",
-          owner: appOwner,
-          row: { id: shardPointerId("notes"), scope: "notes", index: 0 },
-        },
-      ]),
-    );
+    setPointer({ db, appOwner }, "notes", 0);
     pauseOnRead = 1;
     const reconciling = Effect.runPromise(tabB.reconcileSync());
     await new Promise((resolve) => setTimeout(resolve));
@@ -864,58 +707,5 @@ describe("shard store", () => {
     await reconciling;
 
     expect(db.usedOwners()).not.toContain(tabB.shardOwner("chats", 0).id);
-  });
-
-  describe("table-scoped subscriptions and read memoization", () => {
-    it("fires subscribeTable only for its own table and isolates app-owned scopes from shard rotations", () => {
-      const { store } = toyStore();
-      let settingEvents = 0;
-      let pointerTableEvents = 0;
-      let chatEvents = 0;
-      let noteEvents = 0;
-      const stopSetting = store.subscribeTable("meta", "setting", () => {
-        settingEvents += 1;
-      });
-      const stopPointer = store.subscribeTable("meta", "shardPointer", () => {
-        pointerTableEvents += 1;
-      });
-      const stopChat = store.subscribeTable("chats", "chat", () => {
-        chatEvents += 1;
-      });
-      const stopNote = store.subscribeTable("notes", "note", () => {
-        noteEvents += 1;
-      });
-
-      // Sibling table in the same scope (`meta`) does not wake `shardPointer`.
-      run(store.insert("meta", "setting", { id: "s1", value: "v1" }));
-      expect(settingEvents).toBe(1);
-      expect(pointerTableEvents).toBe(0);
-      expect(chatEvents).toBe(0);
-      expect(noteEvents).toBe(0);
-
-      // Rotating `chats` wakes shard-owned scopes and `shardPointer`, never app-owned `setting`.
-      run(store.rotate("chats"));
-      expect(settingEvents).toBe(1);
-      expect(pointerTableEvents).toBe(1);
-      expect(chatEvents).toBe(1);
-
-      stopSetting();
-      stopPointer();
-      stopChat();
-      stopNote();
-    });
-
-    it("returns the same rows array reference while table rows and visible shards are unchanged", () => {
-      const { store } = toyStore();
-      run(store.insert("notes", "note", note("a")));
-      const first = run(store.rows("notes", "note"));
-      const second = run(store.rows("notes", "note"));
-      expect(second).toBe(first);
-
-      run(store.insert("notes", "note", note("b")));
-      const third = run(store.rows("notes", "note"));
-      expect(third).not.toBe(first);
-      expect(third).toHaveLength(2);
-    });
   });
 });

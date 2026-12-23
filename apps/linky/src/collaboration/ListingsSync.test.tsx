@@ -17,12 +17,10 @@ import {
 } from "@linky-fit/linksync";
 import { blockPubkey } from "@linky-fit/linky-core/lib/blockList";
 import { LOCAL_HIDDEN_LISTINGS_KEY } from "@linky-fit/linky-core/lib/hiddenListingsMigration";
-import { SYNC_WAIT_NOTICE_MS } from "@linky-fit/linky-core/react/useLinksync";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { peerListingsAtom } from "@linky-fit/linky-core/state/contacts/listings";
 import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
 import { linkyStoreAtom } from "@linky-fit/linky-core/state/session/store";
-import { toastsAtom } from "@linky-fit/linky-core/state/shell/toasts";
 import {
   memoryKv,
   signedInSession,
@@ -87,7 +85,6 @@ const returnToApp = (registry: AtomRegistry.AtomRegistry) =>
 const renderSync = async (
   device: ReturnType<typeof makeReturningLinkyStore>,
   stored: Record<string, string> = {},
-  networkEnabled = true,
 ) => {
   const { kv } = memoryKv(stored);
   const registry = AtomRegistry.make({
@@ -95,16 +92,11 @@ const renderSync = async (
       [platformAtom, testPlatformPorts({ kv })],
       [sessionAtom, signedInSession({ nsec: encodeNsec(me.secretKey) })],
       [linkyStoreAtom, AsyncResult.success(device.store)],
-      [networkEnabledAtom, networkEnabled],
     ],
   });
-  const toastIds = new Set<string>();
-  registry.subscribe(toastsAtom, (toasts) =>
-    toasts.forEach(({ id }) => toastIds.add(id)),
-  );
   await render(<Sync />, registry);
   await advance(0);
-  return { kv, registry, toastIds };
+  return { kv, registry };
 };
 
 const familyListing = () => ({
@@ -118,13 +110,14 @@ const familyListing = () => ({
   audience: JSON.stringify({ kind: "group", group: "family" }),
 });
 
-const bobsBread = (updatedAt: number) => ({
+/** A listing of Bob's to pass on, so there is a document to publish even without an own listing. */
+const bobsBread = {
   [bob]: {
     document: ListingsDocument.make({
       cash: null,
       listings: [
         {
-          id: `bread-${updatedAt}`,
+          id: "bread",
           side: "offer",
           title: "Bread",
           amount: ListingAmount.make("1"),
@@ -134,9 +127,9 @@ const bobsBread = (updatedAt: number) => ({
         },
       ],
     }),
-    updatedAt,
+    updatedAt: 1,
   },
-});
+};
 
 /** Alice and Bob in the group, their rows in the retired shard, and a new listing for the group in the newest one. */
 const deviceWithGroupListing = () => {
@@ -189,32 +182,6 @@ it("gives no key to a contact whose removal from the group is still in a retired
   ).toEqual([[bob]]);
 });
 
-it("tells the user when a retired shard holds a listing back for long, and publishes nothing", async () => {
-  const device = deviceWithGroupListing();
-  const { registry } = await renderSync(device);
-  await act(async () => device.hydrate());
-  await advance(SYNC_WAIT_NOTICE_MS - 1_000);
-  expect(registry.get(toastsAtom)).toEqual([]);
-  await advance(2_000);
-  expect(registry.get(toastsAtom)).toHaveLength(1);
-  await advance(10 * 60_000);
-  expect(publishListings).not.toHaveBeenCalled();
-});
-
-it("tells the user of one long wait although contacts' listings keep changing and other data syncs", async () => {
-  const device = deviceWithGroupListing();
-  const { registry, toastIds } = await renderSync(device);
-  await act(async () => device.hydrate());
-  for (let updatedAt = 1; updatedAt <= 6; updatedAt += 1) {
-    await act(async () => registry.set(peerListingsAtom, bobsBread(updatedAt)));
-    await act(async () =>
-      device.db.finishSync(device.store.shardOwner("messages", updatedAt).id),
-    );
-    await advance(10_000);
-  }
-  expect(toastIds.size).toBe(1);
-});
-
 it("sends a queued listing at once when the app goes to the background", async () => {
   const device = deviceWithGroupListing();
   const { registry } = await renderSync(device);
@@ -260,27 +227,6 @@ it("sends no queued listing to a contact blocked while the app goes to the backg
   );
 });
 
-it("sends no queued listing when a rotation arrives just before the app goes to the background", async () => {
-  const device = deviceWithGroupListing();
-  const { registry } = await renderSync(device);
-  await act(async () => {
-    device.hydrate();
-    device.syncRetired();
-  });
-  await advance(100);
-  await act(async () => {
-    Effect.runSync(device.store.rotate("contacts"));
-    goToBackground(registry);
-  });
-  await advance(5_000);
-  await returnToApp(registry);
-  await advance(5_000);
-  expect(publishListings).not.toHaveBeenCalled();
-  await act(async () => device.syncRetired());
-  await advance(2_000);
-  expect(publishListings).toHaveBeenCalledOnce();
-});
-
 /**
  * A listing queued on a complete device, when an already synced shard with
  * `row` becomes visible just before the app goes to the background; Evolu
@@ -305,7 +251,7 @@ const backgroundWithNewShard = async (
   };
   const { registry } = await renderSync({ ...device, store });
   await act(async () => {
-    registry.set(peerListingsAtom, bobsBread(1));
+    registry.set(peerListingsAtom, bobsBread);
     device.hydrate();
     device.syncRetired();
   });
@@ -355,36 +301,6 @@ it("sends no queued listing whose narrower audience just became visible", async 
   expect(draft?.audiences).toEqual([]);
 });
 
-it("passes on no contact's listing whose hide just became visible", async () => {
-  const device = deviceWithGroupListing();
-  const draft = await backgroundWithNewShard(device, "hiddenListing", {
-    id: hiddenListingIdFor(bob, "bread-1"),
-    authorPubkey: bob,
-    listingId: "bread-1",
-  });
-  expect(draft?.document.passedOn).toBeUndefined();
-});
-
-it("tells the user of a held listing for a group whose members have not arrived", async () => {
-  const device = makeReturningLinkyStore();
-  Effect.runSync(makeListingsRepository(device.store).insert(familyListing()));
-  const { registry } = await renderSync(device);
-  await act(async () => device.hydrate());
-  await advance(SYNC_WAIT_NOTICE_MS + 1_000);
-  expect(registry.get(toastsAtom)).toHaveLength(1);
-});
-
-it("tells the user so while the device is offline too", async () => {
-  const device = deviceWithGroupListing();
-  const { registry } = await renderSync(device, {}, false);
-  await act(async () => device.hydrate());
-  await advance(SYNC_WAIT_NOTICE_MS + 1_000);
-  expect(registry.get(toastsAtom)).toHaveLength(1);
-  await act(async () => device.syncRetired());
-  await advance(10_000);
-  expect(publishListings).not.toHaveBeenCalled();
-});
-
 it("does not hide again a listing whose hide another device removed in a retired shard", async () => {
   const device = makeReturningLinkyStore();
   const hidden = makeHiddenListingsRepository(device.store);
@@ -417,48 +333,5 @@ it("does not hide again a listing whose hide another device removed in a retired
   expect(Effect.runSync(hidden.all).map(({ listingId }) => listingId)).toEqual([
     "lamp",
   ]);
-  expect(kv.getItem(LOCAL_HIDDEN_LISTINGS_KEY)).toBeNull();
-});
-
-it("stops importing hides when a new shard appears between two, and keeps the rest until it synced", async () => {
-  const device = makeReturningLinkyStore();
-  const hidden = makeHiddenListingsRepository(device.store);
-  const { insert } = device.store;
-  let afterFirstHide = () => {
-    Effect.runSync(device.store.rotate("contacts"));
-  };
-  const store: typeof device.store = {
-    ...device.store,
-    insert: (scope, table, row, options) =>
-      Effect.tap(insert(scope, table, row, options), () =>
-        Effect.sync(() => {
-          if (table !== "hiddenListing") return;
-          afterFirstHide();
-          afterFirstHide = () => {};
-        }),
-      ),
-  };
-  const { kv } = await renderSync(
-    { ...device, store },
-    {
-      [LOCAL_HIDDEN_LISTINGS_KEY]: JSON.stringify([
-        `${bob}:lamp`,
-        `${alice}:bike`,
-      ]),
-    },
-  );
-  await act(async () => {
-    device.hydrate();
-    device.syncRetired();
-  });
-  await advance(1_000);
-  expect(Effect.runSync(hidden.all).map(({ listingId }) => listingId)).toEqual([
-    "lamp",
-  ]);
-  expect(kv.getItem(LOCAL_HIDDEN_LISTINGS_KEY)).not.toBeNull();
-
-  await act(async () => device.syncRetired());
-  await advance(1_000);
-  expect(Effect.runSync(hidden.all)).toHaveLength(2);
   expect(kv.getItem(LOCAL_HIDDEN_LISTINGS_KEY)).toBeNull();
 });

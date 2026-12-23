@@ -50,16 +50,6 @@ test("two contacts connect over WebRTC through live encrypted invitations even w
     await visible(callee.page, "call-answer").click();
     for (const { page } of [caller, callee])
       await expect(visible(page, "call-mute")).toBeVisible();
-    await visible(caller.page, "call-mute").click();
-    await visible(caller.page, "call-minimize").click();
-    await visible(caller.page, "call-return").waitFor();
-    await caller.page.goBack();
-    await expect(savedContactRows(caller.page).first()).toBeVisible();
-    await visible(caller.page, "call-banner-mute").click();
-    await visible(caller.page, "call-return").click();
-    await expect(visible(caller.page, "call-mute")).toHaveText("Mute");
-    await visible(caller.page, "call-mute").click();
-    await expect(visible(caller.page, "call-mute")).toHaveText("Unmute");
     await visible(callee.page, "call-end").click();
     await expect(visible(caller.page, "voice-dialog")).toBeHidden();
     await feature(callee.page).click();

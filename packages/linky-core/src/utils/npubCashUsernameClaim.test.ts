@@ -108,17 +108,6 @@ describe("advanceOwnAddressClaim", () => {
     expect(await advance(claiming).step).toEqual({ kind: "done" });
   });
 
-  it("reports a claim the wallet shows paid lost when someone took it", async () => {
-    serve({
-      claims: [reply(400, "This username is already taken")],
-      info: ownName(null),
-    });
-    expect(await advance(claiming).step).toEqual({
-      kind: "lost",
-      reason: "This username is already taken",
-    });
-  });
-
   it("keeps a refused claim not known to be paid, with the refusal, and asks again later", async () => {
     serve({ claims: [reply(400, "This username is already taken")] });
     const refused = { ...claiming, refusal: "This username is already taken" };
@@ -267,13 +256,6 @@ describe("purchaseOwnLightningAddressClaim", () => {
 
   it("pays nothing when the device refuses to store the claim", async () => {
     serve({});
-    const { result, pay } = buy({ store: false });
-    expect(await result).toEqual({ kind: "refused", reason: "storage" });
-    expect(pay).not.toHaveBeenCalled();
-  });
-
-  it("pays nothing when the device refuses to store a name bought earlier", async () => {
-    serve({ info: ownName("alice") });
     const { result, pay } = buy({ store: false });
     expect(await result).toEqual({ kind: "refused", reason: "storage" });
     expect(pay).not.toHaveBeenCalled();

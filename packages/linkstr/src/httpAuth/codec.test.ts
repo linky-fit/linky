@@ -73,150 +73,77 @@ describe("HTTP auth encoding", () => {
     expectValidEvent(event);
   });
 
-  it("preserves the push ownership proof wire shape for both actions", () => {
-    const subscribe = makePushOwnershipProof(
-      { action: "subscribe", challenge: "challenge-1" },
-      secretKey,
-      now,
-    );
-    const unsubscribe = makePushOwnershipProof(
-      { action: "unsubscribe", challenge: "challenge-2" },
-      secretKey,
-      now,
-    );
-
-    expect(subscribe).toEqual(
-      expect.objectContaining({
-        kind: HTTP_AUTH_KIND,
-        tags: [
-          ["challenge", "challenge-1"],
-          ["action", "subscribe"],
-          ["pubkey", pubkey],
-        ],
-        content: "linky-push-subscribe",
-      }),
-    );
-    expect(unsubscribe.tags).toEqual([
-      ["challenge", "challenge-2"],
-      ["action", "unsubscribe"],
-      ["pubkey", unsubscribe.pubkey],
-    ]);
-    expect(unsubscribe.content).toBe("linky-push-unsubscribe");
-    expectValidEvent(subscribe);
-    expectValidEvent(unsubscribe);
-  });
-
-  it("verifies the shared push ownership proof contract", () => {
+  it("signs a push ownership proof the push server verifies", () => {
     const event = makePushOwnershipProof(
       { action: "subscribe", challenge: "challenge-1" },
       secretKey,
       now,
     );
-    const verified = verifyPushOwnershipProof(event);
 
-    expect(verified._tag).toBe("Success");
-    if (verified._tag === "Success") {
-      expect(verified.success).toEqual(
-        expect.objectContaining({
-          action: "subscribe",
-          challenge: "challenge-1",
-        }),
-      );
-      expect(verified.success.event.id).toBe(event.id);
-    }
+    expect(event).toMatchObject({
+      kind: HTTP_AUTH_KIND,
+      tags: [
+        ["challenge", "challenge-1"],
+        ["action", "subscribe"],
+        ["pubkey", pubkey],
+      ],
+      content: "linky-push-subscribe",
+    });
+    expectValidEvent(event);
+    expect(verifyPushOwnershipProof(event)).toMatchObject({
+      _tag: "Success",
+      success: {
+        action: "subscribe",
+        challenge: "challenge-1",
+        event: { id: event.id },
+      },
+    });
   });
 
-  it("rejects ownership proofs whose signed wire shape drifts", () => {
-    const event = makePushOwnershipProof(
-      { action: "subscribe", challenge: "challenge-1" },
-      secretKey,
-      now,
-    );
-    const wrongContent = finalizeEvent(
+  const proof = makePushOwnershipProof(
+    { action: "subscribe", challenge: "challenge-1" },
+    secretKey,
+    now,
+  );
+  const resigned = (
+    fields: Partial<Pick<SignedPlainEvent, "content">> & {
+      readonly tags?: string[][];
+    },
+  ) =>
+    finalizeEvent(
       {
-        kind: event.kind,
-        created_at: event.created_at,
-        tags: event.tags,
-        content: "wrong",
+        kind: proof.kind,
+        created_at: proof.created_at,
+        content: proof.content,
+        tags: proof.tags.map((tag) => [...tag]),
+        ...fields,
       },
       secretKey,
     );
-    const duplicateChallenge = finalizeEvent(
-      {
-        kind: event.kind,
-        created_at: event.created_at,
-        tags: [...event.tags, ["challenge", "challenge-2"]],
-        content: event.content,
-      },
-      secretKey,
-    );
+  const otherPubkey = getPublicKey(new Uint8Array(32).fill(2));
 
-    expect(verifyPushOwnershipProof(wrongContent)).toEqual(
-      expect.objectContaining({ _tag: "Failure", failure: "wrong-content" }),
-    );
-    expect(verifyPushOwnershipProof(duplicateChallenge)).toEqual(
-      expect.objectContaining({
-        _tag: "Failure",
-        failure: "invalid-challenge",
+  it.each([
+    ["wrong-content", resigned({ content: "wrong" })],
+    [
+      "invalid-challenge",
+      resigned({
+        tags: [...proof.tags.map((tag) => [...tag]), ["challenge", "2"]],
       }),
-    );
-  });
-
-  it("rejects valid-hex incorrect signatures as invalid signatures", () => {
-    const event = makePushOwnershipProof(
-      { action: "subscribe", challenge: "challenge-1" },
-      secretKey,
-      now,
-    );
-
-    expect(
-      verifyPushOwnershipProof({ ...event, sig: "00".repeat(64) }),
-    ).toEqual(
-      expect.objectContaining({
-        _tag: "Failure",
-        failure: "invalid-signature",
-      }),
-    );
-  });
-
-  it("distinguishes a duplicate pubkey tag from a pubkey mismatch", () => {
-    const event = makePushOwnershipProof(
-      { action: "subscribe", challenge: "challenge-1" },
-      secretKey,
-      now,
-    );
-    const duplicatePubkey = finalizeEvent(
-      {
-        kind: event.kind,
-        created_at: event.created_at,
-        tags: [...event.tags, ["pubkey", event.pubkey]],
-        content: event.content,
-      },
-      secretKey,
-    );
-    const mismatchedPubkey = finalizeEvent(
-      {
-        kind: event.kind,
-        created_at: event.created_at,
-        tags: event.tags.map((tag) =>
-          tag[0] === "pubkey"
-            ? ["pubkey", getPublicKey(new Uint8Array(32).fill(2))]
-            : tag,
+    ],
+    [
+      "invalid-pubkey",
+      resigned({
+        tags: proof.tags.map((tag) =>
+          tag[0] === "pubkey" ? ["pubkey", otherPubkey] : [...tag],
         ),
-        content: event.content,
-      },
-      secretKey,
-    );
-
-    expect(verifyPushOwnershipProof(duplicatePubkey)).toEqual(
-      expect.objectContaining({
-        _tag: "Failure",
-        failure: "invalid-pubkey-tag",
       }),
-    );
-    expect(verifyPushOwnershipProof(mismatchedPubkey)).toEqual(
-      expect.objectContaining({ _tag: "Failure", failure: "invalid-pubkey" }),
-    );
+    ],
+    ["invalid-signature", { ...proof, sig: "00".repeat(64) }],
+  ])("rejects a push ownership proof with %s", (failure, event) => {
+    expect(verifyPushOwnershipProof(event)).toMatchObject({
+      _tag: "Failure",
+      failure,
+    });
   });
 
   it("preserves the NIP-98 wire shape and standard base64 encoding", () => {

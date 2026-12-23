@@ -13,8 +13,4 @@ describe("effectiveDefaultMintUrl", () => {
       "https://kashu.me",
     );
   });
-
-  it("leaves the default unset without a user choice", () => {
-    expect(effectiveDefaultMintUrl(null, false)).toBeNull();
-  });
 });

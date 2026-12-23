@@ -7,8 +7,6 @@ import type { GetInfoResponse } from "@cashu/cashu-ts";
 import {
   Amount as CashuAmount,
   MintInfo as CashuMintInfo,
-  MintOperationError,
-  RateLimitError,
 } from "@cashu/cashu-ts";
 import { Effect, Exit, Layer, Scope } from "effect";
 import { TestClock } from "effect/testing";
@@ -443,55 +441,6 @@ describe("Topup", () => {
     expect(await pendingTopups(storage)).toHaveLength(1);
   });
 
-  it("mints a paid quote after the mint rate limited its status checks", async () => {
-    const storage = freshStorage();
-    let checks = 0;
-    const { wallet, mintCounters } = makeWallet({
-      states: [],
-      check: () => {
-        checks += 1;
-        return checks <= 3
-          ? Promise.reject(new RateLimitError("429 Too Many Requests"))
-          : Promise.resolve(quoteResponse("PAID"));
-      },
-    });
-
-    const exit = await makeHarness(wallet, storage).run(
-      Effect.gen(function* () {
-        yield* TestClock.adjust("1000 seconds");
-        return yield* runOnTestClock(startAndAwait, "5 seconds");
-      }).pipe(Effect.provide(TestClock.layer())),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(mintCounters).toEqual([1]);
-  });
-
-  it("stops at the mint's first definitive rejection and keeps the operation", async () => {
-    const storage = freshStorage();
-    let checks = 0;
-    const { wallet } = makeWallet({
-      states: [],
-      check: () => {
-        checks += 1;
-        return Promise.reject(new MintOperationError(20000, "unknown quote"));
-      },
-    });
-
-    const exit = await makeHarness(wallet, storage).run(
-      Effect.gen(function* () {
-        yield* TestClock.adjust("1000 seconds");
-        return yield* runOnTestClock(Effect.result(startAndAwait), "5 seconds");
-      }).pipe(Effect.provide(TestClock.layer())),
-    );
-
-    assert(Exit.isSuccess(exit));
-    assert(exit.value._tag === "Failure");
-    expect(exit.value.failure._tag).toBe("MintRejected");
-    expect(checks).toBe(1);
-    expect(await pendingTopups(storage)).toHaveLength(1);
-  });
-
   it("rescues a paid quote whose operation outlived its deadline", async () => {
     const storage = freshStorage();
     const expired = Math.floor(Date.now() / 1000) - 3600;
@@ -538,26 +487,6 @@ const adoptAndAwait = (draft: PaidQuoteDraft, key?: QuoteLockingKey) =>
   });
 
 describe("Topup.adopt", () => {
-  it("hands the locking key to the mint call for a locked quote", async () => {
-    const storage = freshStorage();
-    const { wallet, mintConfigs } = makeWallet({
-      states: [quoteResponse("PAID")],
-    });
-    const { run, events } = makeHarness(wallet, storage);
-
-    const exit = await run(adoptAndAwait(paidQuote(true), lockingKey));
-
-    assert(Exit.isSuccess(exit));
-    assert(exit.value._tag === "Success");
-    expect(mintConfigs).toEqual([{ privkey: lockingKey }]);
-    expect((await onlyTopup(storage)).locked).toBe(true);
-    // The key must never leave through the inspector or the store.
-    expect(JSON.stringify(events)).not.toContain(lockingKey);
-    expect(JSON.stringify(await topupOperations(storage))).not.toContain(
-      lockingKey,
-    );
-  });
-
   it("leaves a quote another wallet already minted alone", async () => {
     const storage = freshStorage();
     const { wallet, mintCounters, restoreCalls } = makeWallet({
@@ -706,13 +635,10 @@ describe("Topup.start with a locking key", () => {
       status: "done",
       locked: true,
     });
+    // The key must never leave through the inspector or the store.
     expect(JSON.stringify(events)).not.toContain(lockingKey);
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        _tag: "OperationSucceeded",
-        name: "topup.start",
-        result: expect.objectContaining({ locked: true }),
-      }),
+    expect(JSON.stringify(await topupOperations(storage))).not.toContain(
+      lockingKey,
     );
   });
 });

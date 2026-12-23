@@ -19,12 +19,16 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const openAccount = (
   kv: ReturnType<typeof memoryKeyValueStorage>,
-  hasEvoluRelay = true,
+  { hasEvoluRelay = true, memoryOnly = false } = {},
 ) => {
   const db = makeInMemoryShardDb<LinkyDbSchema>(linkyTableColumns, {
     holdSync: true,
   });
-  const store = createAccountStore(db, appOwner, { kv, hasEvoluRelay });
+  const store = createAccountStore(db, appOwner, {
+    kv,
+    hasEvoluRelay,
+    memoryOnly,
+  });
   Effect.runSync(store.reconcileSync());
   let written = false;
   void Effect.runPromise(
@@ -85,7 +89,7 @@ describe("createAccountStore", () => {
     const kv = memoryKeyValueStorage();
     markAwaitingFirstHydration(kv, mnemonic);
     const marker = kv.getItem(key);
-    const account = openAccount(kv, false);
+    const account = openAccount(kv, { hasEvoluRelay: false });
     account.hydrate();
     await settle();
     expect(account.written()).toBe(false);
@@ -94,33 +98,12 @@ describe("createAccountStore", () => {
 
   it("holds writes in a memory-only session until hydrated without mutating kv", async () => {
     const kv = memoryKeyValueStorage();
-    const db = makeInMemoryShardDb<LinkyDbSchema>(linkyTableColumns, {
-      holdSync: true,
-    });
-    const store = createAccountStore(db, appOwner, {
-      kv,
-      hasEvoluRelay: true,
-      memoryOnly: true,
-    });
-    Effect.runSync(store.reconcileSync());
-    let written = false;
-    void Effect.runPromise(
-      makeSettingsRepository(store).set("allowTestMints", true),
-    ).then(() => {
-      written = true;
-    });
+    const account = openAccount(kv, { memoryOnly: true });
     await settle();
-    expect(written).toBe(false);
-    for (const owner of Effect.runSync(store.syncOwners()))
-      db.finishSync(owner.id);
+    expect(account.written()).toBe(false);
+    account.hydrate();
     await settle();
-    expect(written).toBe(true);
-    expect(kv.items.size).toBe(0);
-  });
-
-  it("marks nothing for text that is not a mnemonic", () => {
-    const kv = memoryKeyValueStorage();
-    markAwaitingFirstHydration(kv, "not a mnemonic");
+    expect(account.written()).toBe(true);
     expect(kv.items.size).toBe(0);
   });
 });

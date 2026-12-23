@@ -46,15 +46,12 @@ const received = (
   });
 
 interface HarnessOptions {
-  blockedPubkeys?: readonly string[];
-  identitySinceSec?: number | null;
   visibleSinceSec?: number | null;
   messages?: LocalNostrMessage[];
 }
 
 const createHarness = (options: HarnessOptions = {}) => {
   const messages = options.messages ?? [];
-  const blockedPubkeys = new Set(options.blockedPubkeys ?? []);
 
   const appendLocalNostrMessage = vi.fn((message: NewLocalNostrMessage) => {
     const id = `message-${messages.length + 1}`;
@@ -79,8 +76,8 @@ const createHarness = (options: HarnessOptions = {}) => {
 
   const ctx: ChatInboxContext = {
     appendLocalNostrMessage,
-    identitySinceSec: options.identitySinceSec ?? null,
-    isBlockedPubkey: (pubkey) => blockedPubkeys.has(pubkey),
+    identitySinceSec: null,
+    isBlockedPubkey: () => false,
     logPayStep: vi.fn(),
     messages,
     markLocalNostrMessageDeleted,

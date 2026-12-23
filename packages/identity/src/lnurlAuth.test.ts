@@ -4,7 +4,6 @@ import { hexToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
 import {
   deriveLnurlAuthPublicKeyHex,
-  normalizeLnurlAuthDomain,
   signLnurlAuthChallenge,
 } from "./lnurlAuth";
 
@@ -18,21 +17,16 @@ const CHALLENGE = hexToBytes(
 );
 
 describe("lnurl-auth linking keys", () => {
-  it("returns an unlinkable key per domain and per identity", () => {
+  it("returns one key per domain and identity, whatever the domain's casing", () => {
     const aliceHere = deriveLnurlAuthPublicKeyHex(ALICE, "example.com");
 
     expect(aliceHere).not.toBe(
       deriveLnurlAuthPublicKeyHex(ALICE, "other.example.com"),
     );
     expect(aliceHere).not.toBe(deriveLnurlAuthPublicKeyHex(BOB, "example.com"));
-  });
-
-  it("ignores domain casing and a trailing root dot", () => {
-    const expected = deriveLnurlAuthPublicKeyHex(ALICE, "example.com");
-
-    expect(deriveLnurlAuthPublicKeyHex(ALICE, "ExAmple.COM")).toBe(expected);
-    expect(deriveLnurlAuthPublicKeyHex(ALICE, " example.com. ")).toBe(expected);
-    expect(normalizeLnurlAuthDomain(" ExAmple.COM. ")).toBe("example.com");
+    expect(deriveLnurlAuthPublicKeyHex(ALICE, " ExAmple.COM. ")).toBe(
+      aliceHere,
+    );
   });
 
   it("produces a compressed public key and a signature the domain can verify", () => {

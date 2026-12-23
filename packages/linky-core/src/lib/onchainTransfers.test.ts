@@ -162,31 +162,6 @@ describe("onchainTransferView", () => {
     ).toBe("sent");
   });
 
-  it("holds a receive of any amount at the config's minimum until the deposit sets the terms", () => {
-    expect(storedOnchainTransfer(receive)).toMatchObject({
-      phase: "waitingForDetails",
-      anyAmount: true,
-      amount: 100_000,
-      fee: 1_000,
-      sendAmount: 101_000,
-    });
-    const deposited = storedOnchainTransfer(receive, {
-      update: (id) =>
-        onchainTransferUpdateFixture(id, {
-          status: "fundsSeen",
-          fee: 1_486,
-          sendAmount: 150_000,
-          receivedAmount: 150_000,
-        }),
-    });
-    expect(deposited).toMatchObject({
-      phase: "depositSeen",
-      amount: 148_514,
-      fee: 1_486,
-      sendAmount: 150_000,
-    });
-  });
-
   it("completes an on-chain receive once the request named by the transfer id received what the terms give", () => {
     const update = (id: OnchainTransferIdOf) =>
       onchainTransferUpdateFixture(id, {

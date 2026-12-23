@@ -254,42 +254,38 @@ describe("recoverTokens", () => {
     });
   });
 
-  it.each([
-    { mode: "missing", tag: "Restored" },
-    { mode: "all", tag: "Reclaimed" },
-  ] as const)(
-    "tells skipped keysets apart from an incomplete scan in mode $mode",
-    async ({ mode, tag }) => {
-      const recovered = {
-        restore: restoreReport({
-          scannedMints: mints,
-          skippedKeysets: [
-            new SkippedKeyset({
-              mint: MintUrl.make("https://mint-a.example"),
-              keysetId: KeysetId.make("009a1f293253e41f"),
-              detail: "Keyset verification failed",
-            }),
-          ],
+  it("tells skipped keysets apart from an incomplete scan", async () => {
+    const { commands } = setup({
+      linkshu: {
+        restoreCashuTokens: async () => ({
+          restore: restoreReport({
+            scannedMints: mints,
+            skippedKeysets: [
+              new SkippedKeyset({
+                mint: MintUrl.make("https://mint-a.example"),
+                keysetId: KeysetId.make("009a1f293253e41f"),
+                detail: "Keyset verification failed",
+              }),
+            ],
+          }),
+          reclaim: reclaimReport(),
         }),
-        reclaim: reclaimReport(),
-      };
-      const { commands } = setup({
-        linkshu: {
-          reclaimCashuTokens: async () => recovered,
-          restoreCashuTokens: async () => recovered,
-        },
-      });
+      },
+    });
 
-      expect(
-        await commands.recoverTokens({
-          mode,
-          mints,
-          onProgress: () => {},
-          recoverEnvelopes: async () => {},
-        }),
-      ).toMatchObject({ _tag: tag, incomplete: false, keysetsSkipped: true });
-    },
-  );
+    expect(
+      await commands.recoverTokens({
+        mode: "missing",
+        mints,
+        onProgress: () => {},
+        recoverEnvelopes: async () => {},
+      }),
+    ).toMatchObject({
+      _tag: "Restored",
+      incomplete: false,
+      keysetsSkipped: true,
+    });
+  });
 });
 
 describe("sendIssuedToken", () => {

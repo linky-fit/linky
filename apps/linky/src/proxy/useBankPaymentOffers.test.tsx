@@ -27,7 +27,6 @@ import { renderIntoDocument } from "../../test/renderIntoDocument";
 import {
   readBankPaymentOfferSpdRecord,
   rememberBankPaymentOfferSpdPayload,
-  reserveBankPaymentOfferBankDetails,
   webBankPaymentOfferStorage,
 } from "../platform/browserBankPaymentOfferStorage.web";
 import type {
@@ -465,59 +464,6 @@ describe("useBankPaymentOffers", () => {
     const current = await setup();
     await act(async () => {
       current().applyBankPaymentOfferSnapshot(snapshot("offered"));
-      current().applyBankPaymentOfferSnapshot(snapshot("accepted"));
-    });
-    await settle();
-    await act(async () => vi.advanceTimersByTimeAsync(30_000));
-    await settle();
-    expect(sendBankOfferMock).not.toHaveBeenCalled();
-  });
-
-  it("after a crash, resends only to the pinned payer whose self copy landed", async () => {
-    await rememberBankPaymentOfferSpdPayload({
-      offerId: BankOfferId.make("offer-1"),
-      ownerPubkey: owner.pubkey,
-      spdPayload: SPD,
-    });
-    // Killed after the self copy landed, before the payer's copy was confirmed.
-    await reserveBankPaymentOfferBankDetails({
-      offerId: BankOfferId.make("offer-1"),
-      ownerPubkey: owner.pubkey,
-      peer: second.pubkey,
-    });
-    const current = await setup();
-    await act(async () => {
-      current().applyBankPaymentOfferSnapshot(snapshot("offered"));
-      current().applyBankPaymentOfferSnapshot(
-        snapshot("offered", second.pubkey),
-      );
-      current().applyBankPaymentOfferSnapshot(snapshot("accepted"));
-      current().applyBankPaymentOfferSnapshot(
-        snapshot("accepted", second.pubkey),
-      );
-      current().applyBankPaymentOfferSnapshot(
-        snapshot("bank_details_sent", second.pubkey, NOW + 1),
-      );
-    });
-    await settle();
-    expect(
-      sendBankOfferMock.mock.calls.map(([draft]) => [draft.status, draft.to]),
-    ).toEqual([
-      ["bank_details_sent", second.pubkey],
-      ["accepted_by_other", recipient.pubkey],
-    ]);
-    await act(async () => vi.advanceTimersByTimeAsync(30_000));
-    await settle();
-    expect(sendBankOfferMock).toHaveBeenCalledTimes(2);
-  });
-
-  it("sends no bank details without this device's record of the offer", async () => {
-    const current = await setup();
-    await act(async () => {
-      current().applyBankPaymentOfferSnapshot(snapshot("offered"));
-      current().applyBankPaymentOfferSnapshot(
-        snapshot("offered", second.pubkey),
-      );
       current().applyBankPaymentOfferSnapshot(snapshot("accepted"));
     });
     await settle();

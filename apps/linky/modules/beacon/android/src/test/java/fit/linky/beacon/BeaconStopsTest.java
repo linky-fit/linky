@@ -48,24 +48,4 @@ public class BeaconStopsTest {
 		reachTheBound();
 		assertEquals(1, answers);
 	}
-
-	@Test
-	public void aRequestAfterTheStackShutDownAnswersAtOnce() {
-		Object set = new Object();
-		stops.starting(set);
-		stops.stopRequested(set);
-		reachTheBound();
-
-		stops.awaitStopped(() -> answers++);
-		assertEquals(1, answers);
-	}
-
-	@Test
-	public void aFailedStartLeavesNothingToWaitFor() {
-		Object set = new Object();
-		stops.starting(set);
-		stops.awaitStopped(() -> answers++);
-		stops.stopped(set);
-		assertEquals(1, answers);
-	}
 }

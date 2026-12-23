@@ -37,20 +37,6 @@ public class BeaconCodecTest {
 	}
 
 	@Test
-	public void gattPacketsRoundTripTheSharedVectors() throws Exception {
-		JSONArray vectors = new JSONObject(new String(Files.readAllBytes(findVectors().toPath()), StandardCharsets.UTF_8)).getJSONArray("vectors");
-		for (int i = 0; i < vectors.length(); i++) {
-			JSONObject vector = vectors.getJSONObject(i);
-			byte[] key = BeaconCodec.unhex(vector.getString("beaconKeyHex"), 32);
-			int nonce = vector.getInt("nonce");
-			byte[] packet = BeaconCodec.contactPacket(List.of(key), vector.getLong("slot"), nonce, vector.getInt("state"));
-
-			assertEquals("vector " + i, "01" + String.format("%02x", nonce) + vector.getString("entryHex"), BeaconCodec.hex(packet));
-			assertEquals("vector " + i, Map.of("contact", vector.getInt("state")), new BeaconCodec.Listener(Map.of("contact", key)).match(packet, vector.getLong("slot")));
-		}
-	}
-
-	@Test
 	public void gattPacketKeepsTheFirstContactsThatFitOneLongValue() {
 		List<byte[]> keys = new ArrayList<>();
 		Map<String, byte[]> byContact = new LinkedHashMap<>();

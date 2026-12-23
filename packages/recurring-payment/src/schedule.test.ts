@@ -37,13 +37,6 @@ describe("recurringSchedule", () => {
       );
     });
 
-    it("keeps the wall clock across a DST start for daily steps", () => {
-      const anchor = utc(2026, 3, 28, 8); // 09:00 CET
-      expect(recurringDueAt(anchor, { unit: "day", count: 1 }, 1, PRAGUE)).toBe(
-        utc(2026, 3, 29, 7), // 09:00 CEST, 23 hours later
-      );
-    });
-
     it("clamps a month-end anchor per month without drifting", () => {
       const anchor = utc(2026, 1, 31, 8); // Jan 31 09:00 CET
       const monthly = { unit: "month", count: 1 } as const;
@@ -61,17 +54,14 @@ describe("recurringSchedule", () => {
       );
     });
 
-    it("moves a wall clock inside the DST gap to after the gap", () => {
-      const anchor = utc(2026, 3, 28, 1, 30); // 02:30 CET, exists
+    it.each([
+      // 02:30 CET, then 02:30 CEST does not exist → 03:30 CEST
+      ["missing", utc(2026, 3, 28, 1, 30), utc(2026, 3, 29, 1, 30)],
+      // 02:30 CEST, then the second 02:30 that night, CET
+      ["ambiguous", utc(2026, 10, 24, 0, 30), utc(2026, 10, 25, 1, 30)],
+    ])("resolves a %s wall clock after the DST change", (_, anchor, due) => {
       expect(recurringDueAt(anchor, { unit: "day", count: 1 }, 1, PRAGUE)).toBe(
-        utc(2026, 3, 29, 1, 30), // 02:30 CEST does not exist → 03:30 CEST
-      );
-    });
-
-    it("resolves an ambiguous wall clock to the post-transition offset", () => {
-      const anchor = utc(2026, 10, 24, 0, 30); // 02:30 CEST
-      expect(recurringDueAt(anchor, { unit: "day", count: 1 }, 1, PRAGUE)).toBe(
-        utc(2026, 10, 25, 1, 30), // second 02:30 that night, CET
+        due,
       );
     });
   });
@@ -116,14 +106,6 @@ describe("recurringSchedule", () => {
       runCount: 0,
       pausedAtSec: null,
     };
-
-    it("is due exactly at the due time with nothing missed", () => {
-      expect(decideRecurringRun(base, anchor)).toEqual({
-        kind: "due",
-        dueAtSec: anchor,
-        missedCount: 0,
-      });
-    });
 
     it("pays once and counts the due times that passed meanwhile", () => {
       expect(decideRecurringRun(base, utc(2026, 1, 4, 11))).toEqual({

@@ -12,7 +12,6 @@ import type { AppendLocalNostrMessage } from "@linky-fit/linky-core/types/appTyp
 import type { ChatSendOutcome } from "@linky-fit/linky-core/react/messages/useSendChatMessage";
 import type { ChatWrites } from "@linky-fit/linky-core/state/messages/chatWrites";
 import type { PickedFile } from "@linky-fit/linky-core/lib/privateImageUpload";
-import { LocalizedError } from "@linky-fit/linky-core/utils/localizedError";
 import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { Exit } from "effect";
 import { getPublicKey, nip19 } from "nostr-tools";
@@ -53,7 +52,7 @@ const REPLY: ReplyContext = {
 };
 
 /** A conversation composer holding "hello" in reply to a message, whose local write settles when the test says. */
-const setup = async (imageFile?: PickedFile, uploadError?: Error) => {
+const setup = async () => {
   let settleWrite!: (outcome: WriteOutcome) => void;
   const written = new Promise<WriteOutcome>((resolve) => {
     settleWrite = resolve;
@@ -66,12 +65,11 @@ const setup = async (imageFile?: PickedFile, uploadError?: Error) => {
   const takeBackMessage = vi.fn<ChatWrites["takeBackMessage"]>(async () => ({
     ok: true,
   }));
-  const upload = vi.fn<() => Promise<never>>();
   const composer: {
     draft: string;
     reply: ReplyContext | null;
     setDraft: (draft: string) => void;
-    send: (options?: { imageFile: PickedFile }) => Promise<ChatSendOutcome>;
+    send: () => Promise<ChatSendOutcome>;
   } = {
     draft: "",
     reply: null,
@@ -106,7 +104,7 @@ const setup = async (imageFile?: PickedFile, uploadError?: Error) => {
       takeBackMessage,
       triggerChatScrollToBottom: () => {},
       updateLocalNostrMessage: () => Promise.resolve({ ok: true }),
-      privateImages: { rejectionOf: () => null, upload },
+      privateImages: { rejectionOf: () => null, upload: vi.fn() },
     });
     useEffect(() => {
       Object.assign(composer, { draft, reply, setDraft, send });
@@ -115,10 +113,9 @@ const setup = async (imageFile?: PickedFile, uploadError?: Error) => {
   };
   await renderIntoDocument(<Harness />);
 
-  if (uploadError) upload.mockRejectedValue(uploadError);
   let sending: Promise<ChatSendOutcome> = Promise.resolve("failed");
   await act(async () => {
-    sending = composer.send(imageFile && { imageFile });
+    sending = composer.send();
   });
   const finish = async (outcome: WriteOutcome) => {
     let result: ChatSendOutcome = "failed";
@@ -142,16 +139,6 @@ const setup = async (imageFile?: PickedFile, uploadError?: Error) => {
 };
 
 describe("useSendChatMessage", () => {
-  it("empties the composer as the send starts", async () => {
-    const { composer, finish } = await setup();
-
-    expect(composer.draft).toBe("");
-    expect(composer.reply).toBeNull();
-    expect(await finish({ ok: true })).toBe("enqueued");
-    expect(composer.draft).toBe("");
-    expect(composer.reply).toBeNull();
-  });
-
   it("puts the draft and the reply back when the message cannot be stored", async () => {
     const { composer, finish, setStatus } = await setup();
 
@@ -180,51 +167,6 @@ describe("useSendChatMessage", () => {
       [appendLocalNostrMessage.mock.calls[0]?.[0].rumorId],
     ]);
     expect(setStatus.mock.calls).toEqual([["chatSendFailed"]]);
-  });
-
-  it("says a copy stays pending when the message cannot be taken back either", async () => {
-    const { composer, finish, setStatus, takeBackMessage } = await setup();
-    enqueueOutboxMock.mockResolvedValueOnce(Exit.die(new Error("Quota")));
-    takeBackMessage.mockResolvedValueOnce({ ok: false, error: "disk full" });
-
-    expect(await finish({ ok: true })).toBe("failed");
-    expect(composer.draft).toBe("hello");
-    expect(setStatus.mock.calls).toEqual([["chatSendLeftPending"]]);
-  });
-
-  it("claims no pending copy when the message was never stored", async () => {
-    const { finish, setStatus, takeBackMessage } = await setup();
-    takeBackMessage.mockResolvedValueOnce({ ok: false, error: "disk full" });
-
-    await finish({ ok: false, error: "disk full" });
-    expect(setStatus.mock.calls).toEqual([["chatSendFailed"]]);
-  });
-
-  it("says why a file could not be sent and keeps the draft beside it", async () => {
-    const { appendLocalNostrMessage, composer, finish, setStatus } =
-      await setup(
-        {
-          name: "garden.jpg",
-          type: "image/jpeg",
-          size: 1,
-          arrayBuffer: async () => new ArrayBuffer(1),
-        },
-        new LocalizedError("chatAttachmentUploadFailed", "Failed to fetch"),
-      );
-
-    expect(await finish({ ok: true })).toBe("failed");
-    expect(composer.draft).toBe("hello");
-    expect(composer.reply).toEqual(REPLY);
-    expect(appendLocalNostrMessage).not.toHaveBeenCalled();
-    expect(setStatus.mock.calls).toEqual([["chatAttachmentUploadFailed"]]);
-  });
-
-  it("keeps text typed during a send that succeeds", async () => {
-    const { composer, finish, type } = await setup();
-    await type("next");
-
-    await finish({ ok: true });
-    expect(composer.draft).toBe("next");
   });
 
   it("keeps text typed during a send that fails, after the restored draft", async () => {

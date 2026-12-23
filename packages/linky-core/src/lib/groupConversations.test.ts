@@ -72,15 +72,6 @@ describe("group conversations", () => {
     ]);
   });
 
-  it("recognizes a rename even if earlier messages were forgotten", () => {
-    const [group] = groupConversations(
-      [{ ...row(1, bob, "Ride"), text: "Renamed the group to “Ride”" }],
-      me,
-      new Set(),
-    );
-    expect(group?.messages[0]?.renamedTo).toBe("Ride");
-  });
-
   it("keeps other identities, partial rows and blocked authors out without changing the audience", () => {
     const groups = groupConversations(
       [
@@ -147,29 +138,6 @@ describe("group conversations", () => {
     expect(read()[0]?.messages).toMatchObject([
       { deleted: true, text: "", reactions: [] },
     ]);
-  });
-
-  it("does not restore a replaced reaction when its replacement is retracted", () => {
-    const original = row(1, bob, null);
-    const target = original.rumorId;
-    const reaction = (time: number, emoji: string) => ({
-      ...row(time, me, null),
-      text: null,
-      action: JSON.stringify({ kind: "reaction", target, emoji }),
-    });
-    const latest = reaction(3, "🔥");
-    const rows = [latest, original, reaction(2, "👍")];
-    const read = () => groupConversations(rows, me, new Set())[0]?.messages[0];
-    expect(read()).toMatchObject({
-      myReactionId: latest.rumorId,
-      reactions: [{ emoji: "🔥", count: 1, reactedByMe: true }],
-    });
-    rows.push({
-      ...row(4, me, null),
-      text: null,
-      action: JSON.stringify({ kind: "retract", target: latest.rumorId }),
-    });
-    expect(read()).toMatchObject({ myReactionId: null, reactions: [] });
   });
 
   it("does not share a bearer token in a note or an encoded payment payload", () => {

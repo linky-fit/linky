@@ -5,10 +5,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { Schema } from "effect";
-import {
-  mintUrl,
-  targetMintUrl,
-} from "../../../../packages/linkshu/tests/integration/helpers";
+import { targetMintUrl } from "../../../../packages/linkshu/tests/integration/helpers";
 import {
   expectSingleLoad,
   MOBILE_VIEWPORT,
@@ -116,8 +113,6 @@ export const ORDER_SAT = 10;
 // The envelope swap and whoever spends the envelope (the receiver, or a
 // release back to the balance) each pay the mint's input fee.
 export const MAX_FEE_SAT = 2;
-/** The dev stack's default mint, which new recurring payments are bound to. */
-export const MINT_HOST = new URL(mintUrl).host;
 
 export const fundAndConnect = async (
   a: Account,
@@ -154,11 +149,6 @@ export const openForm = async (page: Page): Promise<void> => {
   await shown(page.getByTestId("recurring-add-button")).click();
   await expectRoute(page, "wallet/recurring/new");
   await shown(page.getByTestId("recurring-picker-contact")).click();
-};
-
-/** Opens the one recurring payment by its id, as its path is salted per device. */
-export const gotoOrder = async (page: Page) => {
-  await openRoute(page, `wallet/recurring/${(await readOrder(page)).id}`);
 };
 
 /** Waits until the wallet history shows. */
@@ -316,15 +306,6 @@ export const makeDue = async (
     [id, atSec] as const,
   );
   return atSec;
-};
-
-export const waitUntil = async (epochSec: number): Promise<void> => {
-  await expect
-    .poll(() => Date.now(), {
-      timeout: Math.max(20_000, epochSec * 1000 - Date.now() + 10_000),
-      intervals: [250],
-    })
-    .toBeGreaterThanOrEqual(epochSec * 1000);
 };
 
 /** Makes the payment due now, runs a pass and waits for the banner to report it sent. */
