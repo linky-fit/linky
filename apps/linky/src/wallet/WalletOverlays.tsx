@@ -298,6 +298,7 @@ function CashuPaymentRequestConfirm({
   const [amountText, setAmountText] = useState("");
   const {
     insufficientAmount,
+    pricingFailed,
     quote,
     recipientDiffers,
     recipientName,
@@ -339,6 +340,9 @@ function CashuPaymentRequestConfirm({
           value={amountText}
           onChangeText={(text) => setAmountText(text.replace(/\D/g, ""))}
         />
+      ) : null}
+      {pricingFailed ? (
+        <Notice tone="danger" title={t("paymentRequestPricingFailed")} />
       ) : null}
       {quote !== null && quote.fee > 0 ? (
         <Text variant="label" textAlign="center">
@@ -394,7 +398,12 @@ function CashuPaymentRequestConfirm({
         amountSat={request.amount}
         unknownAmountLabel={t("paymentRequestEnterAmount")}
         label={t("paymentRequestConfirmTitle")}
-        confirmLabel={t("continue")}
+        confirmLabel={
+          // A request with its own amount is unpriced only after a network error.
+          pricingFailed || request.amount !== null
+            ? t("paymentRequestPriceAgain")
+            : t("continue")
+        }
         cancelLabel={t("payCancel")}
         description={null}
         meta={details}

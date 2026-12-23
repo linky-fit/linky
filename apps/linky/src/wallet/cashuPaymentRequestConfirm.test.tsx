@@ -79,6 +79,7 @@ const setup = async (overrides: Partial<PendingCashuPaymentRequest>) => {
     chat: null,
     recipientDiffers: false,
     insufficientAmount: null,
+    pricingFailed: false,
     recipientName: "Alice",
     ...overrides,
   });

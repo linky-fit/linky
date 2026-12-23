@@ -30,7 +30,7 @@ import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { Option } from "effect";
 import { act, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { byTestId } from "../../test/dom";
+import { buttonNamed, byTestId, press, typeInto } from "../../test/dom";
 import { render, settle } from "../../test/render";
 import { fakeWalletCommands } from "../../test/walletCommands";
 import { LnInvoicePayScreen } from "./LnInvoicePayScreen";
@@ -175,6 +175,7 @@ const setup = async () => {
   registry.subscribe(statusAtom, setStatus);
   const showPaymentSending = vi.fn(() => 7);
   const dismissPaymentSending = vi.fn();
+  const reportShortfall = vi.fn();
   const shared = {
     dismissPaymentSending,
     formatDisplayedAmountParts: (amountSat: number) => ({
@@ -183,7 +184,7 @@ const setup = async () => {
       unitLabel: "sat",
     }),
     rememberFirstPayment: vi.fn(),
-    reportShortfall: vi.fn(),
+    reportShortfall,
     setStatus,
     showPaidOverlay: vi.fn(),
     showPaymentSending,
@@ -241,6 +242,11 @@ const setup = async () => {
       ...fakeWalletCommands().commands,
       confirmLightningInvoicePayment:
         latest().lightning.confirmLightningInvoicePayment,
+      closeCashuPaymentRequestConfirmation:
+        latest().requests.closeCashuPaymentRequestConfirmation,
+      confirmCashuPaymentRequest: latest().requests.confirmCashuPaymentRequest,
+      enterCashuPaymentRequestAmount:
+        latest().requests.enterCashuPaymentRequestAmount,
     }),
   });
   function Probe() {
@@ -255,6 +261,7 @@ const setup = async () => {
     dismissPaymentSending,
     latest,
     registry,
+    reportShortfall,
     showPaymentSending,
     statuses,
   };
@@ -495,5 +502,79 @@ it("pays once and stays quiet on a double tap", async () => {
   expect(document.body.textContent).not.toContain(BUSY);
   await act(async () => failMelt());
   await settle();
+  expect(statuses).toEqual(["payNetworkError"]);
+});
+
+describe("a payment request the network keeps from being priced", () => {
+  const PRICING_FAILED = "Nothing was paid: the network failed";
+  const dialog = () => byTestId(document.body, "payment-request-confirm");
+  const offline = { _tag: "NetworkError" } as const;
+
+  it("stays open to be priced again, and waits for Pay once it is", async () => {
+    const { latest, statuses } = await setup();
+    payments.quotePaymentRequest.mockResolvedValueOnce(offline);
+    payments.quotePaymentRequest.mockResolvedValueOnce(offline);
+    await act(() => latest().requests.payCashuPaymentRequest(request));
+    expect(dialog()?.textContent).toContain(PRICING_FAILED);
+
+    await press(buttonNamed(document.body, "Try again"));
+    expect(dialog()?.textContent).toContain(PRICING_FAILED);
+
+    await press(buttonNamed(document.body, "Try again"));
+    expect(dialog()?.textContent).not.toContain(PRICING_FAILED);
+    expect(buttonNamed(document.body, "Pay")).not.toBeNull();
+    expect(payments.quotePaymentRequest).toHaveBeenCalledTimes(3);
+    expect(payments.payPaymentRequest).not.toHaveBeenCalled();
+    expect(statuses).toEqual([]);
+  });
+
+  it("keeps the amount the user entered", async () => {
+    const { latest } = await setup();
+    payments.quotePaymentRequest.mockResolvedValueOnce(offline);
+    await act(() =>
+      latest().requests.payCashuPaymentRequest({ ...request, amount: null }),
+    );
+    await typeInto(
+      byTestId<HTMLInputElement>(document.body, "payment-request-amount"),
+      "25",
+    );
+    await press(buttonNamed(document.body, "Continue"));
+    expect(dialog()?.textContent).toContain(PRICING_FAILED);
+
+    await press(buttonNamed(document.body, "Try again"));
+    expect(
+      payments.quotePaymentRequest.mock.calls.map(([, amount]) => amount),
+    ).toEqual([25, 25]);
+  });
+
+  it("closes when the wallet turns out to be short of the request's amount", async () => {
+    const { latest, reportShortfall } = await setup();
+    const short = { _tag: "Insufficient" } as const;
+    payments.quotePaymentRequest.mockResolvedValueOnce(offline);
+    payments.quotePaymentRequest.mockResolvedValueOnce(short);
+    await act(() => latest().requests.payCashuPaymentRequest(request));
+    await press(buttonNamed(document.body, "Try again"));
+    expect(dialog()).toBeNull();
+    expect(reportShortfall).toHaveBeenCalledExactlyOnceWith(short);
+  });
+});
+
+it("offers no second try after a payment request's payment failed", async () => {
+  const { latest, statuses } = await setup();
+  payments.quotePaymentRequest.mockResolvedValue({
+    _tag: "Direct",
+    amount: 500,
+    fee: 0,
+    mint: MINT,
+    methodFee: 0,
+  });
+  payments.payPaymentRequest.mockResolvedValue({ _tag: "NetworkError" });
+  await act(() =>
+    latest().requests.payCashuPaymentRequest({ ...request, amount: 500 }),
+  );
+  await press(byTestId(document.body, "payment-confirm"));
+  await settle();
+  expect(payments.payPaymentRequest).toHaveBeenCalledOnce();
+  expect(byTestId(document.body, "payment-request-confirm")).toBeNull();
   expect(statuses).toEqual(["payNetworkError"]);
 });

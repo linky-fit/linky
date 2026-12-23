@@ -17,8 +17,14 @@ export type ReviewedCashuPaymentRequest = PendingCashuPaymentRequest & {
 
 export type UnpayableQuote = Exclude<
   QuotePaymentRequestOutcome,
-  PaymentRequestQuote
+  PaymentRequestQuote | { readonly _tag: "NetworkError" }
 >;
+
+const UNPRICED = {
+  quote: null,
+  insufficientAmount: null,
+  pricingFailed: false,
+} as const;
 
 /**
  * How the user started a payment: a tap on a request's Pay is the approval
@@ -90,16 +96,20 @@ export const useCashuPaymentRequestConfirmation = ({
       const { approval, ...base } = draft;
       const amount = base.request.amount;
       if (amount === null) {
-        setPending({ ...base, quote: null, insufficientAmount: null });
+        setPending({ ...base, ...UNPRICED });
         return;
       }
       const outcome = await quote(base.request, amount, base.sourceMint);
       if (outcome === null) return;
+      if (outcome._tag === "NetworkError") {
+        setPending({ ...base, ...UNPRICED, pricingFailed: true });
+        return;
+      }
       if (!isQuote(outcome)) {
         reportUnpayable(outcome);
         return;
       }
-      const reviewed = { ...base, quote: outcome, insufficientAmount: null };
+      const reviewed = { ...base, ...UNPRICED, quote: outcome };
       if (
         needsPaymentRequestConfirmation({
           autoPayLimit,
@@ -116,10 +126,11 @@ export const useCashuPaymentRequestConfirmation = ({
     [autoPayLimit, pay, quote, reportUnpayable, setPending],
   );
 
+  /** Prices the entered amount, or a request's own amount again after a network error. */
   const enterCashuPaymentRequestAmount = useCallback(
     async (amountSat: number) => {
       if (!pending || cashuIsBusy) return;
-      const draft = { ...pending, insufficientAmount: null };
+      const draft = { ...pending, ...UNPRICED };
       setPending(draft);
       const outcome = await quote(
         pending.request,
@@ -133,7 +144,13 @@ export const useCashuPaymentRequestConfirmation = ({
         );
         return;
       }
-      if (outcome._tag === "Insufficient") {
+      if (outcome._tag === "NetworkError") {
+        setPending((current) =>
+          current === draft ? { ...draft, pricingFailed: true } : current,
+        );
+        return;
+      }
+      if (outcome._tag === "Insufficient" && pending.request.amount === null) {
         setPending((current) =>
           current === draft
             ? { ...draft, insufficientAmount: amountSat }

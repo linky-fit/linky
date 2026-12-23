@@ -1471,6 +1471,9 @@ export const cs = {
     "Platební požadavek používá nezabezpečený přenos (http). Odmítnuto.",
   paymentRequestInsecureTransportWarning:
     "Pozor: tento požadavek posílá tokeny přes nezabezpečené spojení (http).",
+  paymentRequestPricingFailed:
+    "Nic se nezaplatilo: síť selhala dřív, než Linky zjistilo cenu platby.",
+  paymentRequestPriceAgain: "Zkusit znovu",
   paymentRequestMintMoveTitle: "Zaplatit přes {mint}?",
   paymentRequestMintMove:
     "Příjemce tuto mincovnu přijímá. Linky tam nejdřív přesune peníze z {source}.",

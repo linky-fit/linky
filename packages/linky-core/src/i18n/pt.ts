@@ -1484,6 +1484,9 @@ export const pt = {
     "O pedido de pagamento usa um transporte inseguro (http). Rejeitado.",
   paymentRequestInsecureTransportWarning:
     "Aviso: este pedido envia os tokens por uma conexão insegura (http).",
+  paymentRequestPricingFailed:
+    "Nada foi pago: a rede falhou antes de o Linky calcular o custo.",
+  paymentRequestPriceAgain: "Tentar de novo",
   paymentRequestMintMoveTitle: "Pagar através de {mint}?",
   paymentRequestMintMove:
     "O destinatário aceita esta mint. O Linky primeiro move o dinheiro de {source} para lá.",

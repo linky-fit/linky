@@ -1457,6 +1457,9 @@ export const en = {
     "The payment request uses an insecure (http) transport. Rejected.",
   paymentRequestInsecureTransportWarning:
     "Warning: this request sends the tokens over an insecure (http) connection.",
+  paymentRequestPricingFailed:
+    "Nothing was paid: the network failed before Linky could work out the cost.",
+  paymentRequestPriceAgain: "Try again",
   paymentRequestMintMoveTitle: "Pay through {mint}?",
   paymentRequestMintMove:
     "The recipient accepts this mint. Linky first moves the money there from {source}.",

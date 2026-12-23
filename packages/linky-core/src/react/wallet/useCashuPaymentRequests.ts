@@ -274,9 +274,6 @@ export const useCashuPaymentRequests = ({
         case "Failed":
           setStatus(`${t("payFailed")}: ${outcome.detail}`);
           return;
-        case "NetworkError":
-          setStatus(t("payNetworkError"));
-          return;
       }
     },
     [reportShortfall, setStatus, t],

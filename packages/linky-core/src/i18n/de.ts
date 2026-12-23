@@ -1485,6 +1485,9 @@ export const de = {
     "Die Zahlungsanforderung nutzt einen unsicheren (http) Transport. Abgelehnt.",
   paymentRequestInsecureTransportWarning:
     "Achtung: Diese Anforderung sendet die Token über eine unsichere (http) Verbindung.",
+  paymentRequestPricingFailed:
+    "Es wurde nichts bezahlt: Das Netzwerk ist ausgefallen, bevor Linky die Kosten berechnen konnte.",
+  paymentRequestPriceAgain: "Erneut versuchen",
   paymentRequestMintMoveTitle: "Über {mint} bezahlen?",
   paymentRequestMintMove:
     "Der Empfänger akzeptiert diese Mint. Linky überträgt das Geld zuerst von {source} dorthin.",
