@@ -5,6 +5,7 @@ import { useAtom, useAtomValue } from "@linky-fit/linkstr-react";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 import {
+  formatFixedRecurringAmountText,
   formatRecurringAmountText,
   recurringAmountFromInput,
 } from "@linky-fit/linky-core/lib/recurringAmount";
@@ -25,7 +26,10 @@ import { useLinkyContact } from "@linky-fit/linky-core/react/contacts/useLinkyCo
 import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { useAmountInputKeypad } from "@linky-fit/linky-core/react/wallet/useAmountInputKeypad";
+import {
+  useAmountInputKeypad,
+  type UseAmountInputKeypadParams,
+} from "@linky-fit/linky-core/react/wallet/useAmountInputKeypad";
 import { recurringRecipientLabel } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentOrders";
 import { useRecurringPaymentsActions } from "@linky-fit/linky-core/react/wallet/useRecurringPaymentsActions";
 import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
@@ -37,6 +41,7 @@ import {
   formatTimeAgo,
   normalizeLocale,
 } from "@linky-fit/linky-core/utils/formatting";
+import { isFiatDisplayCurrency } from "@linky-fit/linky-core/utils/displayAmounts";
 import { formatMintHost } from "@linky-fit/linky-core/utils/mint";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
@@ -92,11 +97,13 @@ const isFrequency = (unit: RecurringIntervalUnit): unit is Frequency =>
 
 const idOf = (order: RecurringPaymentOrder) => order.id;
 
+type AmountDisplay = NonNullable<UseAmountInputKeypadParams["initialDisplay"]>;
+
 interface FormInitial {
   /** Sat amount for the keypad; empty for a fresh form. */
   readonly amountSat: string;
-  /** Exact fiat text for the keypad when the payment is fixed in the display currency. */
-  readonly amountDisplayValue: string | null;
+  /** Exact fiat text for the keypad when the payment is fixed in a fiat currency. */
+  readonly amountDisplay: AmountDisplay | null;
   readonly contactId: string;
   readonly firstRunSec: number | null;
   readonly frequency: Frequency;
@@ -219,7 +226,7 @@ export function RecurringPaymentNewScreen() {
   const [initial] = useState(
     (): FormInitial => ({
       amountSat: prefill?.amountSat == null ? "" : String(prefill.amountSat),
-      amountDisplayValue: null,
+      amountDisplay: null,
       contactId: prefill?.contactId ?? "",
       firstRunSec: null,
       frequency: "month",
@@ -260,17 +267,18 @@ export function RecurringPaymentEditScreen() {
 }
 
 function EditForm({ order }: { readonly order: RecurringPaymentOrder }) {
-  const { displayCurrency, fiatRates } = useDisplayAmounts();
+  const { fiatRates } = useDisplayAmounts();
   // The form takes its initial values once; later rate or order changes must not reset what the user is typing.
   const [initial] = useState((): FormInitial => {
     const amountSat = recurringAmountSat(order.amount, fiatRates);
     return {
       amountSat: amountSat === null ? "" : String(amountSat),
-      amountDisplayValue:
-        isFiatRecurringAmount(order.amount) &&
-        order.amount.unit === displayCurrency
-          ? String(recurringFiatValue(order.amount))
-          : null,
+      amountDisplay: isFiatRecurringAmount(order.amount)
+        ? {
+            currency: order.amount.unit,
+            value: String(recurringFiatValue(order.amount)),
+          }
+        : null,
       contactId: order.contactId,
       firstRunSec: order.schedule.nextDueAtSec,
       frequency: isFrequency(order.schedule.interval.unit)
@@ -290,7 +298,7 @@ function RecurringPaymentForm({
   readonly initial: FormInitial;
   readonly order: RecurringPaymentOrder | null;
 }) {
-  const { t } = useTranslation();
+  const { lang, t } = useTranslation();
   const displayAmounts = useDisplayAmounts();
   const { displayCurrency, fiatRates } = displayAmounts;
   const { replace } = useNavigate();
@@ -306,6 +314,7 @@ function RecurringPaymentForm({
   // The Linky team picked before its new row is read back.
   const [savingLinky, setSavingLinky] = useState<string | null>(null);
   const [amount, setAmount] = useState(initial.amountSat);
+  const [amountEdited, setAmountEdited] = useState(false);
   const [note, setNote] = useState(initial.note);
   const [frequency, setFrequency] = useState<Frequency>(initial.frequency);
   const [firstRunText, setFirstRunText] = useState<string | null>(
@@ -317,8 +326,11 @@ function RecurringPaymentForm({
   const amountInput = useAmountInputKeypad({
     amount,
     displayAmounts,
-    initialDisplayValue: initial.amountDisplayValue,
-    onAmountChange: setAmount,
+    initialDisplay: initial.amountDisplay,
+    onAmountChange: (next) => {
+      setAmount(next);
+      setAmountEdited(true);
+    },
     readClipboardText,
   });
 
@@ -343,12 +355,20 @@ function RecurringPaymentForm({
       ? null
       : recurringDueAt(firstRunSec, interval, 1, timeZone);
 
-  const recurringAmount = recurringAmountFromInput({
-    amountSat: amount,
-    displayCurrency,
-    displayValue: amountInput.inputDisplayValue,
-    fiatRates,
-  });
+  const recurringAmount =
+    order && !amountEdited
+      ? order.amount
+      : recurringAmountFromInput({
+          amountSat: amount,
+          displayCurrency,
+          displayValue: amountInput.inputDisplayValue,
+          fiatRates,
+        });
+  const showsFixedAmount =
+    order !== null &&
+    displayCurrency !== "hidden" &&
+    (isFiatRecurringAmount(order.amount) ||
+      isFiatDisplayCurrency(displayCurrency));
   // The screen stays pressable while the stack animates it away, so a save that went through stays done.
   const saved = useRef(false);
   const save = useSingleFlight(async () => {
@@ -426,6 +446,18 @@ function RecurringPaymentForm({
       <AmountKeypad
         amount={amount}
         input={amountInput}
+        caption={
+          showsFixedAmount
+            ? t(
+                amountEdited
+                  ? "recurringAmountWasFixed"
+                  : "recurringAmountFixed",
+              ).replace(
+                "{amount}",
+                formatFixedRecurringAmountText(order.amount, lang),
+              )
+            : undefined
+        }
         below={<PaymentNoteInput onChange={setNote} value={note} />}
       />
       <Stack gap="$xs">

@@ -142,6 +142,8 @@ export const en = {
   recurringChooseContact: "Who to pay",
   recurringNoPayableContacts: "No contact with an npub or Lightning address.",
   recurringChangeRecipient: "Change recipient",
+  recurringAmountFixed: "Fixed at {amount}",
+  recurringAmountWasFixed: "Was fixed at {amount}",
   recurringFrequencyLabel: "How often",
   recurringPresetDaily: "Daily",
   recurringPresetWeekly: "Weekly",
