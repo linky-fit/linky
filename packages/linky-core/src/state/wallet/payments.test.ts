@@ -1099,6 +1099,25 @@ describe("payment requests", () => {
       expect(linkshu.sendCashuToken).not.toHaveBeenCalled();
     });
 
+    it.each([
+      { short: "the confirmed total", available: 610, key: "payCostIncreased" },
+      { short: "the balance", available: 605, key: "mintBalanceTooLow" },
+    ])("names $short when the move costs more", async ({ available, key }) => {
+      const { commands, linkshu } = setup({
+        autoswapCashu: async () =>
+          Result.fail(insufficientFunds(611, available)),
+      });
+
+      expect(
+        await commands.payPaymentRequest({
+          request: request({ mintUrls: [TARGET] }),
+          quote: overLightning,
+          recipient: alice,
+        }),
+      ).toMatchObject({ _tag: "Failed", error: { key }, movedTo: null });
+      expect(linkshu.sendCashuToken).not.toHaveBeenCalled();
+    });
+
     it("leaves the moved sats at the target when the send after the move fails", async () => {
       const { commands, linkstr } = setup({
         sendCashuToken: async () => Result.fail(insufficientFunds(600, 10)),

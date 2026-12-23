@@ -1309,15 +1309,22 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         feePaid: receipt?.feePaid ?? null,
         detail,
       });
+    const confirmedTotal = quote.amount + quote.fee;
     try {
       const moved = await linkshu.autoswapCashu({
         sourceMint: quote.sourceMint,
         targetMint: quote.targetMint,
         amountSat: quote.moveAmount,
-        maxFromSourceSat: quote.amount + quote.fee,
+        maxFromSourceSat: confirmedTotal,
       });
       if (Result.isFailure(moved)) {
-        const error = mintMoveError(moved.failure);
+        const { failure } = moved;
+        // linkshu reports a price above the confirmed total as a shortage of that total.
+        const error =
+          failure._tag === "InsufficientFunds" &&
+          failure.available === confirmedTotal
+            ? new LocalizedError("payCostIncreased", failure)
+            : mintMoveError(failure);
         report("failed", null, error.message);
         return Result.fail(error);
       }
