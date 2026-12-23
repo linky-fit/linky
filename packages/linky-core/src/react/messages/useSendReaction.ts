@@ -20,15 +20,28 @@ import type {
   AppendLocalNostrReaction,
   ContactIdentityRowLike,
   LocalNostrReaction,
-  NewLocalNostrReaction,
 } from "../../types/appTypes";
 import { resolveNostrChatIdentity } from "../../lib/contactIdentity";
+import type { WriteOutcome } from "../../lib/storeWrite";
 import type { Translate } from "../../i18n/index";
 import { browserReportsOffline } from "../../utils/browserState";
+import type { ReactionsByAuthor } from "./useMessageWrites";
 
 const isPubkey = Schema.is(Pubkey);
 const isRumorId = Schema.is(RumorId);
 const isEmoji = Schema.is(Emoji);
+
+/** The one a chat shows for its author; the first of equally late ones, as in `aggregateReactions`. */
+const latestReaction = (
+  reactions: readonly LocalNostrReaction[],
+): LocalNostrReaction | null =>
+  reactions.reduce<LocalNostrReaction | null>(
+    (latest, reaction) =>
+      latest && latest.createdAtSec >= reaction.createdAtSec
+        ? latest
+        : reaction,
+    null,
+  );
 
 interface SendReactionArgs {
   emoji: string;
@@ -43,11 +56,14 @@ interface UseSendReactionParams<
 > {
   appendLocalNostrReaction: AppendLocalNostrReaction;
   currentNsec: string | null;
-  reactionsByMessageId: ReadonlyMap<string, LocalNostrReaction[]>;
+  readStoredReactions: (
+    messageId: string,
+    reactorPubkey: string,
+  ) => Promise<ReactionsByAuthor>;
+  removeNostrReaction: (id: string) => Promise<WriteOutcome>;
   route: TRoute;
   selectedContact: TContact | null;
   setStatus: React.Dispatch<React.SetStateAction<string | null>>;
-  softDeleteLocalNostrReaction: (id: string) => void;
   t: Translate;
 }
 
@@ -57,25 +73,18 @@ export const useSendReaction = <
 >({
   appendLocalNostrReaction,
   currentNsec,
-  reactionsByMessageId,
+  readStoredReactions,
+  removeNostrReaction,
   route,
   selectedContact,
   setStatus,
-  softDeleteLocalNostrReaction,
   t,
 }: UseSendReactionParams<TRoute, TContact>) => {
   const { enqueueOutbox, retractReaction: linkstrRetract } =
     useLinkstrCommands();
 
-  // My changes the stored reactions may not show yet, for a next change made right after.
-  const unpublished = React.useRef<{
-    /** Counts only while the message's stored reactions are still the ones it was added to. */
-    added: {
-      reaction: LocalNostrReaction;
-      stored: LocalNostrReaction[] | undefined;
-    } | null;
-    removedIds: Set<string>;
-  }>({ added: null, removedIds: new Set() });
+  // One change at a time, so each reads what the one before it stored.
+  const lastChange = React.useRef<Promise<unknown>>(Promise.resolve());
 
   return React.useCallback(
     async (args: SendReactionArgs) => {
@@ -115,25 +124,55 @@ export const useSendReaction = <
 
         // One reaction per user per message: replace mine, or toggle off on
         // the same emoji. UX policy lives here, not in linkstr.
-        const stored = reactionsByMessageId.get(messageRumorId);
-        const { added, removedIds } = unpublished.current;
-        const myReactions = [
-          ...(stored ?? []),
-          ...(added && added.stored === stored ? [added.reaction] : []),
-        ].filter(
-          (reaction) =>
-            reaction.messageId.trim() === messageRumorId &&
-            reaction.reactorPubkey.trim() === myPubHex &&
-            !removedIds.has(reaction.id),
-        );
-        const hasSameEmoji = myReactions.at(-1)?.emoji.trim() === emoji;
-
-        const removeMyReactions = async () => {
-          for (const reaction of myReactions) {
-            removedIds.add(reaction.id);
-            softDeleteLocalNostrReaction(reaction.id);
-          }
-          const [head, ...tail] = myReactions
+        const storeChange = async () => {
+          const { removed, standing } = await readStoredReactions(
+            messageRumorId,
+            myPubHex,
+          );
+          const shown = latestReaction(standing);
+          const added =
+            shown?.emoji.trim() === emoji
+              ? null
+              : await storeReaction(latestReaction([...standing, ...removed]));
+          await Promise.all(
+            standing.map((reaction) => removeNostrReaction(reaction.id)),
+          );
+          return { added, replaced: standing };
+        };
+        const storeReaction = async (previous: LocalNostrReaction | null) => {
+          const clientId = ClientId.make(makeLocalId());
+          // The peer shows the latest reaction, so this one wins even while an older one's retraction is missing.
+          const sentAt = UnixSeconds.make(
+            Math.max(nowSeconds(), (previous?.createdAtSec ?? 0) + 1),
+          );
+          const op: OutboxOperation = {
+            _tag: "reaction",
+            draft: new ReactionDraft({
+              to: contactPubHex,
+              target: messageRumorId,
+              targetKind: args.targetKind,
+              targetAuthor: messageAuthorPubkey,
+              emoji,
+              clientId,
+              sentAt,
+            }),
+          };
+          const { id, written } = appendLocalNostrReaction({
+            messageId: messageRumorId,
+            reactorPubkey: myPubHex,
+            emoji,
+            createdAtSec: sentAt,
+            // The final id from the start, so a quick next change can retract it.
+            wrapId: outboxRumorId(op, myPubHex) ?? `pending:${clientId}`,
+            clientId,
+            status: "pending",
+          });
+          const outcome = await written;
+          if (!id || !outcome.ok) throw new Error("failed to persist reaction");
+          return { op, ref: OutboxRef.make(`reaction:${id}`) };
+        };
+        const retract = async (reactions: readonly LocalNostrReaction[]) => {
+          const [head, ...tail] = reactions
             .map((reaction) => reaction.wrapId.trim())
             .filter(isRumorId);
           if (head === undefined || isOffline) return;
@@ -145,50 +184,14 @@ export const useSendReaction = <
           );
           if (Exit.isFailure(exit)) setStatus(t("chatQueued"));
         };
-        if (hasSameEmoji) return await removeMyReactions();
 
-        const clientId = ClientId.make(makeLocalId());
-        // The peer shows the latest reaction, so this one wins even while the old one's retraction is missing.
-        const sentAt = UnixSeconds.make(
-          Math.max(
-            nowSeconds(),
-            ...myReactions.map((reaction) => reaction.createdAtSec + 1),
-          ),
-        );
-        const op: OutboxOperation = {
-          _tag: "reaction",
-          draft: new ReactionDraft({
-            to: contactPubHex,
-            target: messageRumorId,
-            targetKind: args.targetKind,
-            targetAuthor: messageAuthorPubkey,
-            emoji,
-            clientId,
-            sentAt,
-          }),
-        };
-        const reaction: NewLocalNostrReaction = {
-          messageId: messageRumorId,
-          reactorPubkey: myPubHex,
-          emoji,
-          createdAtSec: sentAt,
-          // The final id from the start, so a quick next change can retract it.
-          wrapId: outboxRumorId(op, myPubHex) ?? `pending:${clientId}`,
-          clientId,
-          status: "pending",
-        };
-        const reactionId = appendLocalNostrReaction(reaction).id;
-        if (!reactionId) throw new Error("failed to persist reaction");
-        unpublished.current.added = {
-          reaction: { ...reaction, id: reactionId },
-          stored,
-        };
-        void removeMyReactions();
+        const change = lastChange.current.then(storeChange);
+        lastChange.current = change.catch(() => {});
+        const { added, replaced } = await change;
+        void retract(replaced);
+        if (!added) return;
 
-        const exit = await enqueueOutbox({
-          op,
-          ref: OutboxRef.make(`reaction:${reactionId}`),
-        });
+        const exit = await enqueueOutbox(added);
         if (Exit.isFailure(exit)) {
           setStatus(`${t("errorPrefix")}: ${Cause.pretty(exit.cause)}`);
           return;
@@ -203,11 +206,11 @@ export const useSendReaction = <
       currentNsec,
       enqueueOutbox,
       linkstrRetract,
-      reactionsByMessageId,
+      readStoredReactions,
+      removeNostrReaction,
       route.kind,
       selectedContact,
       setStatus,
-      softDeleteLocalNostrReaction,
       t,
     ],
   );

@@ -8,6 +8,7 @@ import {
   ReactionId,
   RowNotFound,
   type ConversationsRepository,
+  type ReactionRecord,
   type UnknownSendersRepository,
 } from "@linky-fit/linksync";
 import { RegistryContext, useAtomSuspense } from "@linky-fit/linkstr-react";
@@ -27,14 +28,24 @@ import type {
   AppendedRow,
   AppendLocalNostrReaction,
   LocalNostrMessage,
+  LocalNostrReaction,
   UpdateLocalNostrReaction,
 } from "../../types/appTypes";
 import {
   isUnknownContactId,
   readUnknownContactIdPubkey,
 } from "../../lib/contactIdentity";
-import { toReactionPatch, toReactionWriteRow } from "../../lib/messageRows";
+import {
+  toLocalNostrReaction,
+  toReactionPatch,
+  toReactionWriteRow,
+} from "../../lib/messageRows";
 import { buildReactionUpdate } from "../../lib/messageUpdates";
+
+export interface ReactionsByAuthor {
+  readonly removed: readonly LocalNostrReaction[];
+  readonly standing: readonly LocalNostrReaction[];
+}
 
 const NOT_APPENDED: AppendedRow = { id: "", written: NO_WRITE };
 
@@ -124,6 +135,30 @@ export const useMessageWrites = ({
     [chatWrites, conversations, registry, write],
   );
 
+  /** Someone's reactions to a message as the store holds them now, which the last render may not show yet. */
+  const readStoredReactions = React.useCallback(
+    (messageId: string, reactorPubkey: string): Promise<ReactionsByAuthor> =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const by = (rows: readonly ReactionRecord[]) =>
+            rows
+              .filter(
+                (row) =>
+                  row.messageId === messageId &&
+                  row.reactorPubkey === reactorPubkey,
+              )
+              .flatMap((row) => toLocalNostrReaction(row) ?? []);
+          const removed = by(yield* conversations.removedReactions);
+          const removedWraps = new Set(removed.map((row) => row.wrapId));
+          const standing = by(yield* conversations.reactions.all).filter(
+            (row) => !removedWraps.has(row.wrapId),
+          );
+          return { removed, standing };
+        }),
+      ),
+    [conversations],
+  );
+
   const updateLocalNostrReaction = React.useCallback<UpdateLocalNostrReaction>(
     (id, updates) => {
       const reactionId = parseReactionId(trimString(id));
@@ -182,14 +217,6 @@ export const useMessageWrites = ({
     [conversations, registry, removeNostrReaction, unknownSenders, write],
   );
 
-  const softDeleteLocalNostrReaction = React.useCallback(
-    (id: string) => {
-      const normalizedId = trimString(id);
-      if (normalizedId) void removeNostrReaction(normalizedId);
-    },
-    [removeNostrReaction],
-  );
-
   const removeLocalNostrMessagesByContactId = React.useCallback(
     (contactId: string) => {
       const normalizedContactId = trimString(contactId);
@@ -229,9 +256,9 @@ export const useMessageWrites = ({
   return {
     appendLocalNostrReaction,
     markLocalNostrMessageDeleted,
+    readStoredReactions,
     removeLocalNostrMessagesByContactId,
     removeNostrReaction,
-    softDeleteLocalNostrReaction,
     updateLocalNostrReaction,
   };
 };
