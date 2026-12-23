@@ -14,7 +14,7 @@ export interface PaidOverlay {
 export interface PaidOverlayCommands {
   /** Opens the overlay in the `sending` phase as soon as a payment starts; returns its id. */
   readonly showPaymentSending: (details: PaidOverlayDetails) => number;
-  /** Closes the `sending` overlay `sendingId` when its payment ends without a confirmation; another payment's stays. */
+  /** Closes the `sending` overlay `sendingId` when its payment ends; another payment still going out stays on screen. */
   readonly dismissPaymentSending: (sendingId: number) => void;
   /** Turns the overlay into the `done` confirmation, which closes itself. */
   readonly showPaid: (
@@ -36,6 +36,8 @@ const makePaidOverlayCommands = (
   registry: AtomRegistry.AtomRegistry,
 ): PaidOverlayCommands & { readonly clearTimer: () => void } => {
   let nextId = 0;
+  // Payments still going out, newest last; the banner falls back to one of them.
+  let sending: ReadonlyArray<PaidOverlay> = [];
   let timer: ReturnType<typeof setTimeout> | null = null;
   const clearTimer = () => {
     if (timer !== null) clearTimeout(timer);
@@ -45,24 +47,26 @@ const makePaidOverlayCommands = (
     clearTimer,
     showPaymentSending: (details) => {
       clearTimer();
-      registry.set(paidOverlayAtom, {
+      const overlay: PaidOverlay = {
         id: ++nextId,
         details,
         phase: "sending",
         title: null,
-      });
-      return nextId;
+      };
+      sending = [...sending, overlay];
+      registry.set(paidOverlayAtom, overlay);
+      return overlay.id;
     },
-    dismissPaymentSending: (sendingId) =>
+    dismissPaymentSending: (sendingId) => {
+      sending = sending.filter(({ id }) => id !== sendingId);
       registry.update(paidOverlayAtom, (current) =>
-        current?.phase === "sending" && current.id === sendingId
-          ? null
-          : current,
-      ),
+        current?.phase === "sending" ? (sending.at(-1) ?? null) : current,
+      );
+    },
     dismissPaid: () => {
       if (registry.get(paidOverlayAtom)?.phase !== "done") return;
       clearTimer();
-      registry.set(paidOverlayAtom, null);
+      registry.set(paidOverlayAtom, sending.at(-1) ?? null);
     },
     showPaid: (title, details) => {
       clearTimer();
@@ -70,7 +74,7 @@ const makePaidOverlayCommands = (
       const id = current?.phase === "sending" ? current.id : ++nextId;
       registry.set(paidOverlayAtom, { id, details, phase: "done", title });
       timer = setTimeout(() => {
-        registry.set(paidOverlayAtom, null);
+        registry.set(paidOverlayAtom, sending.at(-1) ?? null);
         timer = null;
       }, PAID_OVERLAY_DURATION_MS);
     },

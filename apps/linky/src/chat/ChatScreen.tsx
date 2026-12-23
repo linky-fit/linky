@@ -285,7 +285,6 @@ function ConversationBody({
       buildViewModels({
         bankPaymentOfferMessages,
         cashuBalanceAfterMelt: balance?.cashuBalanceAfterMelt ?? 0,
-        cashuIsBusy,
         chatMessages: conversation,
         chatOwnPubkeyHex: ownPubkey,
         formatDisplayedAmountText,
@@ -302,7 +301,6 @@ function ConversationBody({
       balance?.cashuBalanceAfterMelt,
       bankPaymentOfferMessages,
       buildViewModels,
-      cashuIsBusy,
       previousSeenWindows,
       contact.chatPeerSeenAtSec,
       contact.chatPeerSeenSinceSec,
@@ -467,7 +465,7 @@ function ConversationBody({
       ),
     [conversationLength],
   );
-  const settleBankPaymentOfferDisabled = balance?.cashuIsBusy ?? true;
+  const settleBankPaymentOfferDisabled = balance === null;
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -509,9 +507,6 @@ function ConversationBody({
             viewModel.bankPaymentOfferInfo !== null &&
             settleBankPaymentOfferDisabled
           }
-          payPaymentRequestBusy={
-            viewModel.paymentRequestInfo !== null && cashuIsBusy
-          }
           actions={rowActions}
           contactsGroupAssignment={
             contactsGroupAssignment?.messageId === viewModel.message.id
@@ -526,7 +521,6 @@ function ConversationBody({
     [
       conceal,
       reveal,
-      cashuIsBusy,
       contactsGroupAssignment,
       firstUnreadId,
       formatDisplayedAmountText,
