@@ -1,5 +1,5 @@
 import type { MintUrl } from "@linky-fit/linkshu";
-import { useAtomValue } from "@linky-fit/linkstr-react";
+import { RegistryContext, useAtomValue } from "@linky-fit/linkstr-react";
 import type { ContactId } from "@linky-fit/linksync";
 import { decodeNpub, encodeNpub, parsePubkey } from "@linky-fit/linkstr";
 import React from "react";
@@ -20,7 +20,10 @@ import {
 } from "../../lib/paymentRequestMessage";
 import type { ReplyContext } from "../../state/messages/chat";
 import { allowTestMintsAtom } from "../../state/session/settings";
-import type { PendingCashuPaymentRequest } from "../../state/shell/confirmations";
+import {
+  paymentRequestInFlightAtom,
+  type PendingCashuPaymentRequest,
+} from "../../state/shell/confirmations";
 import { defaultMintAtom } from "../../state/wallet/defaultMint";
 import type { OnchainTransferPaymentOptions } from "../../state/wallet/walletCommands";
 import {
@@ -122,25 +125,26 @@ export const useCashuPaymentRequests = ({
 }: UseCashuPaymentRequestsParams) => {
   const commands = usePaymentsCommands();
   const refuseWhileBusy = useRefuseWhileBusy(setStatus, t);
-  const requestInFlight = React.useRef<string | null>(null);
+  const registry = React.useContext(RegistryContext);
   const runForRequest = React.useCallback(
     async (
-      { encodedRequest }: CashuPaymentRequestMessageInfo,
+      request: CashuPaymentRequestMessageInfo,
       task: () => Promise<void>,
     ): Promise<void> => {
-      if (requestInFlight.current !== null) {
-        if (requestInFlight.current !== encodedRequest)
+      const inFlight = registry.get(paymentRequestInFlightAtom);
+      if (inFlight !== null) {
+        if (inFlight.encodedRequest !== request.encodedRequest)
           setStatus(t("walletBusy"));
         return;
       }
-      requestInFlight.current = encodedRequest;
+      registry.set(paymentRequestInFlightAtom, request);
       try {
         await task();
       } finally {
-        requestInFlight.current = null;
+        registry.set(paymentRequestInFlightAtom, null);
       }
     },
-    [setStatus, t],
+    [registry, setStatus, t],
   );
   const contactsRef = useLatest(contacts);
   const openSavedContact = useSetNavIntent("openSavedContactNpub");

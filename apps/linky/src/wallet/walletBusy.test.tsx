@@ -7,7 +7,10 @@ import { useCashuPaymentRequests } from "@linky-fit/linky-core/react/wallet/useC
 import { useContactPayments } from "@linky-fit/linky-core/react/wallet/useContactPayments";
 import { useLightningPayments } from "@linky-fit/linky-core/react/wallet/useLightningPayments";
 import { useMoveMintFunds } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
-import { pendingLightningInvoiceAtom } from "@linky-fit/linky-core/state/shell/confirmations";
+import {
+  paymentRequestInFlightAtom,
+  pendingLightningInvoiceAtom,
+} from "@linky-fit/linky-core/state/shell/confirmations";
 import { statusAtom } from "@linky-fit/linky-core/state/shell/status";
 import type * as MoveFunds from "@linky-fit/linky-core/state/wallet/moveFunds";
 import { walletOpsAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
@@ -328,7 +331,7 @@ const holdWallet = async (
 };
 
 it("refuses another payment request while one is paid, and ignores a second tap on that one", async () => {
-  const { latest, statuses } = await setup();
+  const { latest, registry, statuses } = await setup();
   let fail = () => {};
   payments.payPaymentRequest.mockReturnValue(
     new Promise((resolve) => {
@@ -343,12 +346,16 @@ it("refuses another payment request while one is paid, and ignores a second tap 
   });
   await act(() => pay("creqA"));
   expect(statuses).toEqual([]);
+  expect(registry.get(paymentRequestInFlightAtom)?.encodedRequest).toBe(
+    "creqA",
+  );
   await act(() => pay("creqB"));
   expect(statuses).toEqual(["walletBusy"]);
   await act(async () => {
     fail();
     await first;
   });
+  expect(registry.get(paymentRequestInFlightAtom)).toBeNull();
   expect(payments.payPaymentRequest).toHaveBeenCalledOnce();
 });
 
