@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
-import { fetchLnurlPayPreview, type LnurlPayPreview } from "@linky-fit/linkshu";
-import { lnurlProxyFallback } from "../../lib/lnurlPay";
+import type { LnurlPayPreview } from "@linky-fit/linkshu";
+import {
+  lnurlPayFixedAmountSat,
+  loadLnurlPayPreview,
+  recentLnurlPayPreview,
+} from "../../lib/lnurlPayPreview";
 import type { Translate } from "../../i18n/index";
 
 interface PreviewState {
@@ -20,20 +24,20 @@ export interface LnurlPayPreviewResult {
 /**
  * Loads the LNURL-pay request for a lightning address or LNURL target so the
  * payment form can prefill a fixed amount and validate against min/max before
- * the user submits. Pass an empty target to keep the preview idle. Requests
+ * the user submits. A preview another screen just loaded is there from the
+ * first render. Pass an empty target to keep the preview idle. Requests
  * the device cannot make directly go through the LNURL proxy at `proxyOrigin`.
  */
 export const useLnurlPayPreview = (
   paymentTarget: string,
   proxyOrigin: string | null,
 ): LnurlPayPreviewResult => {
-  const [state, setState] = useState<PreviewState>({
-    error: null,
-    preview: null,
-    target: "",
+  const target = paymentTarget.trim();
+  const [state, setState] = useState<PreviewState>(() => {
+    const preview = recentLnurlPayPreview(target, proxyOrigin);
+    return { error: null, preview, target: preview ? target : "" };
   });
 
-  const target = paymentTarget.trim();
   const loaded = state.target === target;
   const loading = target !== "" && !loaded;
   const preview = target !== "" && loaded ? state.preview : null;
@@ -42,7 +46,7 @@ export const useLnurlPayPreview = (
   useEffect(() => {
     if (!target) return;
     let cancelled = false;
-    fetchLnurlPayPreview(target, lnurlProxyFallback(proxyOrigin))
+    loadLnurlPayPreview(target, proxyOrigin)
       .then((next) => {
         if (cancelled) return;
         setState({ error: null, preview: next, target });
@@ -65,10 +69,7 @@ export const useLnurlPayPreview = (
     };
   }, [proxyOrigin, target]);
 
-  const fixedAmountSat =
-    preview !== null && preview.minSendableSat === preview.maxSendableSat
-      ? preview.minSendableSat
-      : null;
+  const fixedAmountSat = preview && lnurlPayFixedAmountSat(preview);
 
   return { error, fixedAmountSat, loading, preview };
 };
