@@ -1,4 +1,4 @@
-import { encodeNpub } from "@linky-fit/linkstr";
+import { encodeNpub, type Pubkey } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import { act, useEffect } from "react";
@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { render } from "../../test/render";
 import { setTestRouteFocused } from "../../test/route";
 import { useLocalReadCursor } from "../chat/localReadCursor";
-import { unreadPeers } from "./unreadBadge";
+import { contactPeers, unreadContacts } from "./unreadBadge";
 import { setAppBadge } from "./appBadge";
 
 const me = makeIdentity().pubkey;
@@ -18,21 +18,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("counts a peer once through reassignment, skipping deleted, blocked and missing contacts", () => {
+it("counts a peer once through reassignment, skipping deleted, blocked, missing and keyless contacts", () => {
   const saved = { id: "saved", npub: encodeNpub(peer) };
   const unread = new Map([
     ["saved", 4],
     ["unknown", 5],
     ["deleted", 2],
     ["missing", 2],
+    ["keyless", 2],
   ]);
   const contacts = [
     saved,
     { ...saved, id: "unknown" },
     { id: "deleted", npub: encodeNpub(other), archivedAtSec: 3 },
+    { id: "keyless", npub: null },
   ];
-  expect(unreadPeers(contacts, unread, [])).toEqual([peer]);
-  expect(unreadPeers(contacts, unread, [peer])).toEqual([]);
+  const peers = (blocked: Pubkey[]) =>
+    contactPeers(unreadContacts(contacts, unread, blocked));
+  expect(peers([])).toEqual([peer]);
+  expect(peers([peer])).toEqual([]);
 });
 
 it("advances a device-local cursor only when the latest message is on screen in the focused conversation", async () => {

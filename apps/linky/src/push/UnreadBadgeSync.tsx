@@ -1,40 +1,29 @@
-import { newMintPaymentCountAtom } from "@linky-fit/linky-core/state/wallet/untrustedReceipts";
-import { useAtomValue } from "@linky-fit/linkstr-react";
-import { useDisplayContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
-import { useGroupConversations } from "@linky-fit/linky-core/react/messages/useGroupConversations";
-import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
 import { contactsLoadedAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { messagesLoadedAtom } from "@linky-fit/linky-core/state/messages/readModel";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+import { newMintPaymentCountAtom } from "@linky-fit/linky-core/state/wallet/untrustedReceipts";
+import { useAtomValue } from "@linky-fit/linkstr-react";
 import { useEffect, useRef } from "react";
-import { localSeenAtom, unreadDirectAtom } from "../chat/localReadCursor";
+import {
+  unreadGroupCountAtom,
+  unreadPeersAtom,
+} from "../chat/unreadConversations";
 import { subscribeWakeups } from "../platform/wakeups";
 import { setAppBadge } from "./appBadge";
-import { unreadPeers } from "./unreadBadge";
 
 export function UnreadBadgeSync() {
-  const { displayContacts } = useDisplayContacts();
-  const { groups, me } = useGroupConversations();
+  const me = useAtomValue(currentPubkeyAtom);
+  const peers = useAtomValue(unreadPeersAtom);
+  const groups = useAtomValue(unreadGroupCountAtom);
   const payments = useAtomValue(newMintPaymentCountAtom);
-  const seen = useAtomValue(localSeenAtom);
-  const unread = useAtomValue(unreadDirectAtom);
-  const blocked = useAtomValue(blockListAtom);
   const contactsLoaded = useAtomValue(contactsLoadedAtom);
   const messagesLoaded = useAtomValue(messagesLoadedAtom);
   const last = useRef<string | null>(null);
-  const count = groups?.filter((group) => {
-    const latest = group.messages[0];
-    return latest && latest.from !== me && latest.sentAt > seen(group.id);
-  }).length;
 
   useEffect(() => {
-    if (!me || !contactsLoaded || !messagesLoaded || count === undefined)
+    if (!me || !contactsLoaded || !messagesLoaded || groups === undefined)
       return;
-    const badge = {
-      recipientPubkey: me,
-      peers: unreadPeers(displayContacts, unread, blocked),
-      groups: count,
-      payments,
-    };
+    const badge = { recipientPubkey: me, peers, groups, payments };
     const update = () => void setAppBadge(badge);
     const serialized = JSON.stringify(badge);
     if (serialized !== last.current) {
@@ -42,15 +31,6 @@ export function UnreadBadgeSync() {
       update();
     }
     return subscribeWakeups(update);
-  }, [
-    me,
-    contactsLoaded,
-    messagesLoaded,
-    count,
-    payments,
-    displayContacts,
-    unread,
-    blocked,
-  ]);
+  }, [me, contactsLoaded, messagesLoaded, groups, payments, peers]);
   return null;
 }

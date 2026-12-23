@@ -1,5 +1,4 @@
-import type { MintUrl } from "@linky-fit/linkshu";
-import { MintPayButton } from "../wallet/PaymentMint";
+import { PayButton } from "../wallet/PayButton";
 import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 import {
   bankPaymentOfferStatusTones,
@@ -70,7 +69,7 @@ export interface BankOfferCardProps {
   readonly formatDisplayedAmountText: (amountSat: number) => string;
   readonly t: Translate;
   readonly onOpenDetails: () => void;
-  readonly onSettle: (sourceMint?: MintUrl) => Promise<void>;
+  readonly onSettle: () => Promise<void>;
 }
 
 /** A proxy payment offer in its conversation: amount, status, the phase's countdown, and its actions. */
@@ -158,18 +157,15 @@ export function BankOfferCard({
             {t("details")}
           </Button>
           {canSettle ? (
-            <Row gap="$xs">
-              <MintPayButton
-                key={info.offerId}
-                amountSat={info.amountSat ?? null}
-                icon="Check"
-                disabled={settleDisabled}
-                testID="chat-bank-payment-offer-settle"
-                onPay={onSettle}
-              >
-                {t("bankPaymentOfferMarkDone")}
-              </MintPayButton>
-            </Row>
+            <PayButton
+              key={info.offerId}
+              icon="Check"
+              disabled={settleDisabled}
+              testID="chat-bank-payment-offer-settle"
+              onPay={onSettle}
+            >
+              {t("bankPaymentOfferMarkDone")}
+            </PayButton>
           ) : null}
         </Stack>
       ) : null}

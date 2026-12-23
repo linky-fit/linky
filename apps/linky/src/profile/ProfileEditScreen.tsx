@@ -1,4 +1,3 @@
-import { PaymentMintPicker } from "../wallet/PaymentMint";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import {
   useProfileEditor,
@@ -222,30 +221,20 @@ export function ProfileEditScreen() {
               </Text>
             )
           ) : ownAddress.ownAddressMode || ownAddress.isOwnAddressDraft ? (
-            <Row gap="$xs" flexWrap="wrap">
-              <Button
-                alignSelf="flex-start"
-                loading={ownAddress.confirming}
-                disabled={ownAddress.purchaseDisabled}
-                tooltip={
-                  ownAddress.insufficientBalance
-                    ? t("payInsufficient")
-                    : undefined
-                }
-                testID="profile-own-ln-address-purchase"
-                onPress={() => void ownAddress.purchase()}
-              >
-                {ownAddress.purchaseLabel}
-              </Button>
-              {ownAddress.offered && (
-                <PaymentMintPicker
-                  placement="fee"
-                  sourceMint={ownAddress.sourceMint}
-                  onSelect={ownAddress.setSourceMint}
-                  disabled={ownAddress.confirming}
-                />
-              )}
-            </Row>
+            <Button
+              alignSelf="flex-start"
+              loading={ownAddress.confirming}
+              disabled={ownAddress.purchaseDisabled}
+              tooltip={
+                ownAddress.insufficientBalance
+                  ? t("payInsufficient")
+                  : undefined
+              }
+              testID="profile-own-ln-address-purchase"
+              onPress={() => void ownAddress.purchase()}
+            >
+              {ownAddress.purchaseLabel}
+            </Button>
           ) : (
             <Button
               alignSelf="flex-start"

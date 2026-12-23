@@ -102,12 +102,7 @@ import { recurringSchedulerAtom } from "@linky-fit/linky-core/state/wallet/recur
 import { receiveTokenDraftAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
-import type {
-  MintUrl,
-  StoredProof,
-  TokenText,
-  TokenTransfer,
-} from "@linky-fit/linkshu";
+import type { StoredProof, TokenText, TokenTransfer } from "@linky-fit/linkshu";
 import { Effect } from "effect";
 import type { ContactId } from "@linky-fit/linksync";
 import { useContext, useCallback, useEffect, useMemo, useRef } from "react";
@@ -547,12 +542,8 @@ export function WalletSync() {
   });
 
   const settleBankPaymentOffer = useCallback(
-    (message: LocalNostrMessage, sourceMint?: MintUrl) =>
-      offerSettlement.settle(
-        message,
-        (offer) => payAndPublishSettled(offer, sourceMint),
-        publishSettled,
-      ),
+    (message: LocalNostrMessage) =>
+      offerSettlement.settle(message, payAndPublishSettled, publishSettled),
     [offerSettlement, payAndPublishSettled, publishSettled],
   );
 

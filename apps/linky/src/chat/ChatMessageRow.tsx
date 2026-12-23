@@ -1,7 +1,6 @@
 import { readOnlyBankPaymentOfferLabel } from "@linky-fit/linky-core/lib/bankPaymentOfferLabels";
 import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
-import type { MintUrl } from "@linky-fit/linkshu";
-import { MintPayButton } from "../wallet/PaymentMint";
+import { PayButton } from "../wallet/PayButton";
 import type { SharedListing } from "@linky-fit/linkstr";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { MessageContactsGroupAssignment } from "@linky-fit/linky-core/react/contacts/useNpubMessageContacts";
@@ -65,17 +64,13 @@ export interface ChatRowActions {
   onPayPaymentRequest: (
     message: LocalNostrMessage,
     request: CashuPaymentRequestMessageInfo,
-    sourceMint?: MintUrl,
   ) => Promise<void> | void;
   onDeclinePaymentRequest: (message: LocalNostrMessage) => void;
   onOpenBankPaymentOffer: (
     message: LocalNostrMessage,
     offer: BankPaymentOfferInfo,
   ) => void;
-  onSettleBankPaymentOffer: (
-    message: LocalNostrMessage,
-    sourceMint?: MintUrl,
-  ) => Promise<void>;
+  onSettleBankPaymentOffer: (message: LocalNostrMessage) => Promise<void>;
   onOpenSharedListing: (
     message: LocalNostrMessage,
     shared: SharedListing,
@@ -318,9 +313,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           formatDisplayedAmountText={formatDisplayedAmountText}
           t={t}
           onOpenDetails={() => actions.onOpenBankPaymentOffer(message, offer)}
-          onSettle={(sourceMint) =>
-            actions.onSettleBankPaymentOffer(message, sourceMint)
-          }
+          onSettle={() => actions.onSettleBankPaymentOffer(message)}
         />
       );
     const request = viewModel.paymentRequestInfo;
@@ -378,10 +371,10 @@ export const ChatMessageRow = memo(function ChatMessageRow({
             </Text>
           ) : null}
           {viewModel.canActOnPaymentRequest ? (
-            <Row gap="$xs">
-              <MintPayButton
+            <Row gap="$sm">
+              <PayButton
                 key={message.id}
-                amountSat={request.amount}
+                flex={1}
                 paddingHorizontal="$xs"
                 loading={payPaymentRequestBusy}
                 disabled={viewModel.payPaymentRequestDisabled}
@@ -391,12 +384,10 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                     : undefined
                 }
                 testID="chat-payment-request-pay"
-                onPay={(sourceMint) =>
-                  actions.onPayPaymentRequest(message, request, sourceMint)
-                }
+                onPay={() => actions.onPayPaymentRequest(message, request)}
               >
                 {t("pay")}
-              </MintPayButton>
+              </PayButton>
               <Button
                 flex={1}
                 paddingHorizontal="$xs"

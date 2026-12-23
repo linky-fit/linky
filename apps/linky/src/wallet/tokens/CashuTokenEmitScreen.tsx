@@ -1,5 +1,5 @@
 import type { MintUrl } from "@linky-fit/linkshu";
-import { PaymentBalance } from "../PaymentMint";
+import { PaymentBalance, PaymentMintPicker } from "../PaymentMint";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useAmountInputKeypad } from "@linky-fit/linky-core/react/wallet/useAmountInputKeypad";
@@ -104,11 +104,17 @@ function EmitForm({
         />
       ) : null}
       <PaymentBalance
-        sourceMint={sourceMint}
-        onSelect={setSourceMint}
         amount={cashuBalance}
         onMax={setCashuEmitAmount}
         disabled={cashuIsBusy || emit.busy}
+        picker={
+          <PaymentMintPicker
+            placement="balance"
+            sourceMint={sourceMint}
+            onSelect={setSourceMint}
+            disabled={cashuIsBusy || emit.busy}
+          />
+        }
       />
       <AmountKeypad
         amount={cashuEmitAmount}

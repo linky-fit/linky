@@ -117,22 +117,56 @@ it("reviews all payments of a mint together and keeps mints apart", () => {
   ]);
 });
 
-it("ends the review of a trusted mint's payments and leaves other mints waiting", () => {
-  const unspentProofs = [large, small, elsewhere].map(({ mint, amount }) =>
-    createStoredProofFixture({ id: `${mint}-${amount}`, mint, amount }),
-  );
-  const waitingMints = (trusted: string[]) =>
-    groupByMint(
-      collectReceipts(
-        { ...emptyReadModel, unspentProofs },
-        trusted,
-        true,
-        () => [],
-        () => new Map(),
-      ).otherFunds,
-    ).map(({ mint }) => mint);
-  expect(waitingMints([])).toEqual([large.mint, elsewhere.mint]);
-  expect(waitingMints([large.mint])).toEqual([elsewhere.mint]);
+it("ends the review of a trusted mint's payments, with the count reaching zero with the last review", () => {
+  const receives = [large, small, elsewhere].map((item) => ({
+    item,
+    transfer: Schema.decodeUnknownSync(TokenTransfer)(
+      createTransferFixture({
+        id: `receive-${item.amount}`,
+        kind: "receive",
+        status: "done",
+        mint: item.mint,
+        amount: item.amount,
+      }),
+    ),
+  }));
+  const waiting = (trusted: string[]) => {
+    const { receipts, otherFunds, count } = collectReceipts(
+      {
+        ...emptyReadModel,
+        unspentProofs: receives.map(({ item }) =>
+          createStoredProofFixture({
+            id: `proof-${item.amount}`,
+            mint: item.mint,
+            amount: item.amount,
+          }),
+        ),
+        transfers: receives.map(({ transfer }) => transfer),
+      },
+      trusted,
+      true,
+      () =>
+        receives.map(({ item, transfer }) => ({
+          id: transactionIdForOperation(transfer.id),
+          contactId: null,
+          detailsJson: JSON.stringify({
+            receivedProofIds: [`proof-${item.amount}`],
+          }),
+        })),
+      () => new Map(),
+    );
+    const reviews = groupByMint([...receipts, ...otherFunds]);
+    return { count, mints: reviews.map(({ mint }) => mint) };
+  };
+  expect(waiting([])).toEqual({
+    count: 3,
+    mints: [large.mint, elsewhere.mint],
+  });
+  expect(waiting([large.mint])).toEqual({ count: 1, mints: [elsewhere.mint] });
+  expect(waiting([large.mint, elsewhere.mint])).toEqual({
+    count: 0,
+    mints: [],
+  });
 });
 
 it("follows a mint's waiting payments until none is left", () => {

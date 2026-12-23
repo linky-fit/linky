@@ -1,8 +1,6 @@
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { MintPicker } from "./MintNewScreen";
 import { useMintPicker } from "./useMintPicker";
-import { useMintDiscovery } from "@linky-fit/linky-core/react/wallet/useMintDiscovery";
-import { MintSignals } from "./MintRatings";
 import { MintInfoDisclosure } from "./MintInformation";
 import {
   useMintSwapRules,
@@ -35,29 +33,8 @@ import { useEffect, useState } from "react";
 import { useTrustReceivedMint } from "./useTrustReceivedMint";
 import { useHeldWhile } from "../useHeldWhile";
 import { useSingleFlight } from "../useSingleFlight";
+import { TrustedChoices } from "./TrustedChoices";
 import { usePaymentSenders } from "./usePaymentSenders";
-import { MintRow } from "./MintParts";
-
-function TrustedChoices({
-  mints,
-  select,
-}: {
-  readonly mints: readonly string[];
-  readonly select: (mint: string) => void;
-}) {
-  const { ranked } = useMintDiscovery();
-  return mints.map((mint) => (
-    <MintRow
-      key={mint}
-      mint={mint}
-      selected={false}
-      description={
-        <MintSignals row={ranked.find((row) => row.mint === mint)} />
-      }
-      onPress={() => select(mint)}
-    />
-  ));
-}
 
 const formatAmounts = (payments: readonly ReviewToken[]) =>
   Array.from(
