@@ -24,6 +24,7 @@ const found = (query: string): ContactSearchResult => ({
 /** Lookups in the order they started; each settles when the test answers it. */
 let lookups: Array<{ query: string; answer: () => Promise<void> }> = [];
 let type: (text: string) => Promise<void>;
+let enter: () => Promise<void>;
 
 const searchNewContact = (query = "") =>
   new Promise<ContactSearchResult>((resolve) => {
@@ -48,6 +49,7 @@ function Search() {
         search.queryTyped();
         setQuery(text);
       });
+    enter = () => act(async () => void search.runSearch());
   });
   return search.searchResults?.contacts.map(({ name }) => name).join();
 }
@@ -74,6 +76,15 @@ it("looks a name up once, 400 ms after the last keystroke", async () => {
   await pass(99);
   expect(queries()).toEqual([]);
   await pass(1);
+  expect(queries()).toEqual(["jana"]);
+});
+
+it("does not repeat a lookup Enter already started", async () => {
+  await render(<Search />);
+  await type("jana");
+  await pass(350);
+  await enter();
+  await pass(400);
   expect(queries()).toEqual(["jana"]);
 });
 

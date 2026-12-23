@@ -118,6 +118,8 @@ export const useContactSearch = ({
     if (lastSearchedQueryRef.current === searchQuery) return;
 
     const timer = setTimeout(() => {
+      // Enter looked it up meanwhile.
+      if (lastSearchedQueryRef.current === searchQuery) return;
       void runSearch(searchQuery, { silentEmpty: true });
     }, SEARCH_DELAY_MS);
 
