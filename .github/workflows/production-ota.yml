@@ -1,0 +1,62 @@
+name: Publish Linky production OTA
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Latest Linky release tag (linky-vYY.M.MICRO)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      sha: ${{ steps.release.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Verify the latest release from main
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^linky-v[0-9]{2}\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Enter the latest linky-vYY.M.MICRO release tag."
+            exit 1
+          fi
+          RELEASE_SHA=$(git rev-parse --verify "refs/tags/$RELEASE_TAG^{commit}")
+          version=$(git show "$RELEASE_SHA:apps/linky/package.json" | jq -er .version)
+          if [[ "$RELEASE_TAG" != "linky-v$version" ]] || ! git merge-base --is-ancestor "$RELEASE_SHA" HEAD; then
+            echo "::error::$RELEASE_TAG must match the app version at a commit on main."
+            exit 1
+          fi
+          export RELEASE_SHA
+          .github/linky/current.sh
+          echo "sha=$RELEASE_SHA" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/require-ci
+        with:
+          sha: ${{ steps.release.outputs.sha }}
+
+  production-ota:
+    needs: resolve
+    uses: ./.github/workflows/linky-ota.yml
+    with:
+      release_tag: ${{ inputs.release_tag }}
+      release_sha: ${{ needs.resolve.outputs.sha }}
+    secrets:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EOO_TOKEN: ${{ secrets.EOO_TOKEN }}
+      OTA_SIGNING_KEY: ${{ secrets.OTA_SIGNING_KEY }}

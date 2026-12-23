@@ -158,19 +158,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$RELEASE_TAG" apps/desktop/release/linky-mac-arm64.dmg --clobber
 
-  production-ota:
-    needs: [resolve, publish]
-    if: needs.resolve.outputs.mobile == 'true'
-    permissions:
-      contents: read
-    uses: ./.github/workflows/linky-ota.yml
-    with:
-      release_tag: ${{ needs.resolve.outputs.release_tag }}
-    secrets:
-      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-      EOO_TOKEN: ${{ secrets.EOO_TOKEN }}
-      OTA_SIGNING_KEY: ${{ secrets.OTA_SIGNING_KEY }}
-
   testflight:
     needs: [resolve, publish]
     if: needs.resolve.outputs.mobile == 'true'

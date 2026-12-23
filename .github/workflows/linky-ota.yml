@@ -3,6 +3,9 @@ name: Signed Linky OTA
 on:
   workflow_call:
     inputs:
+      release_sha:
+        type: string
+        required: false
       release_tag:
         type: string
         required: false
@@ -19,12 +22,15 @@ permissions:
   contents: read
 
 env:
-  RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+  RELEASE_SHA: ${{ github.event.workflow_run.head_sha || inputs.release_sha }}
   RELEASE_TAG: ${{ inputs.release_tag }}
   OTA_BRANCH: ${{ inputs.release_tag && 'production' || 'nightly' }}
 
 jobs:
   export:
+    if: >-
+      inputs.release_tag == '' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_sha)
     runs-on: ubuntu-latest
     outputs:
       targets: ${{ steps.export.outputs.targets }}
