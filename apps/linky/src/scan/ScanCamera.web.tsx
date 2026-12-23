@@ -75,6 +75,9 @@ export function ScanCamera({
         setFailure("scanRequiresHttps");
         return;
       }
+      const decoderLoading = createQrDecoder(MAX_QR_DECODE_SIDE);
+      // Awaited only once the camera plays, so a camera failure first would leave its rejection unhandled.
+      decoderLoading.catch(() => undefined);
       try {
         const opened = await openCamera(media, deviceId);
         stream = opened.stream;
@@ -95,7 +98,7 @@ export function ScanCamera({
         if (video === null) return stopStream(stream);
         video.srcObject = stream;
         await video.play().catch(() => undefined);
-        const decode = await createQrDecoder(MAX_QR_DECODE_SIDE);
+        const decode = await decoderLoading;
         const tick = async () => {
           if (cancelled) return;
           if (video.readyState >= 2) {
