@@ -19,8 +19,10 @@ import {
   makeUnknownSendersRepository,
   nostrReactionIdFor,
 } from "@linky-fit/linksync";
+import { DELETED_MESSAGE_CONTENT } from "@linky-fit/linky-core/lib/deletedMessage";
 import { useMessageWrites } from "@linky-fit/linky-core/react/messages/useMessageWrites";
 import { useSendReaction } from "@linky-fit/linky-core/react/messages/useSendReaction";
+import type { WriteOutcome } from "@linky-fit/linky-core/lib/storeWrite";
 import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
@@ -89,14 +91,19 @@ const setup = async () => {
   }).written;
 
   const setStatus = vi.fn();
+  const removeFailure = vi.fn<() => WriteOutcome | null>(() => null);
   const chat: {
     append: ReturnType<typeof useMessageWrites>["appendLocalNostrReaction"];
     react: (emoji: string) => Promise<void>;
+    showDeleted: ReturnType<typeof useMessageWrites>["showMessageDeleted"];
   } = {
     append: () => {
       throw new Error("not rendered");
     },
     react: async () => {},
+    showDeleted: () => {
+      throw new Error("not rendered");
+    },
   };
   const Harness = () => {
     const writes = useMessageWrites({ conversations, unknownSenders });
@@ -104,7 +111,8 @@ const setup = async () => {
       appendLocalNostrReaction: writes.appendLocalNostrReaction,
       currentNsec: nip19.nsecEncode(createSecretKey(1)),
       readStoredReactions: writes.readStoredReactions,
-      removeNostrReaction: writes.removeNostrReaction,
+      removeNostrReaction: async (id) =>
+        removeFailure() ?? (await writes.removeNostrReaction(id)),
       route: { kind: "chat" },
       selectedContact: contact,
       setStatus,
@@ -112,6 +120,7 @@ const setup = async () => {
     });
     useEffect(() => {
       chat.append = writes.appendLocalNostrReaction;
+      chat.showDeleted = writes.showMessageDeleted;
       chat.react = (emoji) =>
         send({
           emoji,
@@ -119,7 +128,7 @@ const setup = async () => {
           messageRumorId: MESSAGE,
           targetKind: "text",
         });
-    }, [send, writes.appendLocalNostrReaction]);
+    }, [send, writes.appendLocalNostrReaction, writes.showMessageDeleted]);
     return null;
   };
   await renderIntoDocument(
@@ -145,7 +154,17 @@ const setup = async () => {
     act(async () => {
       for (const emoji of emojis) void chat.react(emoji);
     });
-  return { contact, conversations, pick, setStatus, stored, storedEmojis };
+  return {
+    chat,
+    chatWrites,
+    contact,
+    conversations,
+    pick,
+    removeFailure,
+    setStatus,
+    stored,
+    storedEmojis,
+  };
 };
 
 const enqueued = () =>
@@ -157,6 +176,25 @@ const retractedIds = () =>
   enqueueOutbox.mock.calls.flatMap(([{ op }]) =>
     op._tag === "reaction.retract" ? op.draft.reactionIds : [],
   );
+
+describe("showMessageDeleted", () => {
+  it("succeeds although a reaction under the placeholder could not be removed", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { chat, chatWrites, conversations, stored } = await setup();
+    vi.spyOn(conversations.reactions, "remove").mockReturnValue(
+      Effect.die(new Error("disk full")),
+    );
+    const [message] = chatWrites.latestMessages();
+    assert(message);
+
+    expect(await chat.showDeleted(message)).toEqual({ ok: true });
+    expect(await Effect.runPromise(conversations.messages.all)).toMatchObject([
+      { content: DELETED_MESSAGE_CONTENT },
+    ]);
+    expect(await stored()).toHaveLength(1);
+    vi.restoreAllMocks();
+  });
+});
 
 describe("useSendReaction", () => {
   beforeEach(() => {
@@ -276,7 +314,7 @@ describe("useSendReaction", () => {
     await pick("👍");
 
     await vi.waitFor(() => expect(setStatus).toHaveBeenCalledOnce());
-    expect(setStatus.mock.calls[0]?.[0]).toContain("storage full");
+    expect(setStatus.mock.calls).toEqual([["chatReactionFailed"]]);
     expect(await storedEmojis()).toEqual(["👍"]);
 
     enqueueOutbox.mockClear();
@@ -297,6 +335,19 @@ describe("useSendReaction", () => {
     expect(retractedIds()).toEqual([]);
   });
 
+  it("says a new emoji still shows when it could be neither queued nor removed again", async () => {
+    enqueueOutbox.mockResolvedValueOnce(Exit.die("storage full"));
+    const { pick, removeFailure, setStatus } = await setup();
+    removeFailure.mockReturnValueOnce({ ok: false, error: "disk full" });
+
+    await pick("❤️");
+
+    await vi.waitFor(() =>
+      expect(setStatus.mock.calls).toEqual([["chatReactionLeftShown"]]),
+    );
+    expect(retractedIds()).toEqual([]);
+  });
+
   it("retracts the old emoji with the next pick when only its retraction could not be stored", async () => {
     const { pick, setStatus, storedEmojis } = await setup();
     const enqueue = enqueueOutbox.getMockImplementation();
@@ -306,13 +357,32 @@ describe("useSendReaction", () => {
 
     await pick("❤️");
 
-    await vi.waitFor(() => expect(setStatus).toHaveBeenCalledOnce());
+    // Both sides show the new emoji already, so there is nothing to tell the user.
+    await vi.waitFor(() => expect(enqueueOutbox).toHaveBeenCalledTimes(2));
+    expect((await storedEmojis()).sort()).toEqual(["❤️", "👍"].sort());
+    expect(setStatus).not.toHaveBeenCalled();
     enqueueOutbox.mockClear();
     await pick("❤️");
 
     await vi.waitFor(async () => expect(await storedEmojis()).toEqual([]));
     expect(retractedIds()).toHaveLength(2);
     expect(retractedIds()).toContain(OLD_REACTION);
+  });
+
+  it("says when only this device could not remove a reaction, and removes it with the next pick", async () => {
+    const { pick, removeFailure, setStatus, storedEmojis } = await setup();
+    removeFailure.mockReturnValueOnce({ ok: false, error: "disk full" });
+
+    await pick("👍");
+
+    await vi.waitFor(() =>
+      expect(setStatus.mock.calls).toEqual([["chatReactionNotRemoved"]]),
+    );
+    expect(await storedEmojis()).toEqual(["👍"]);
+
+    await pick("👍");
+
+    await vi.waitFor(async () => expect(await storedEmojis()).toEqual([]));
   });
 
   it("only removes the reaction when the same emoji is picked again", async () => {

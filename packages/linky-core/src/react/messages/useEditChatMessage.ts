@@ -9,6 +9,7 @@ import {
 import { useLinkstrCommands } from "@linky-fit/linkstr-react";
 import { Cause, Result, Exit, Schema } from "effect";
 import React from "react";
+import { reportChatFailure } from "../../lib/chatFailure";
 import { makeLocalId } from "../../utils/validation";
 import type {
   ContactIdentityRowLike,
@@ -17,6 +18,7 @@ import type {
 import type { EditChatContext } from "../../state/messages/chat";
 import { resolveNostrChatIdentity } from "../../lib/contactIdentity";
 import type { Translate } from "../../i18n/index";
+import { LocalizedError } from "../../utils/localizedError";
 import { browserReportsOffline } from "../../utils/browserState";
 
 const isPubkey = Schema.is(Pubkey);
@@ -97,9 +99,27 @@ export const useEditChatMessage = <
       }
 
       const clientId = ClientId.make(makeLocalId());
-      const editedAtSec = Math.ceil(Date.now() / 1e3);
+      const draft = new EditMessageDraft({
+        to: contactPubHex,
+        editOf: editedFromId,
+        content: content.success,
+        clientId,
+      });
+      // Queued before the row changes: a refused edit leaves the message and the text being edited as they were.
+      const exit = await enqueueOutbox({
+        op: { _tag: "chat.edit", draft },
+        ref: OutboxRef.make(`message:${editContext.messageId}`),
+      });
+      if (Exit.isFailure(exit)) throw Cause.squash(exit.cause);
+      // Text typed while the edit was being queued stays in the field, still editing.
+      let typedOn = false;
+      setChatDraft((current) => {
+        typedOn = current !== chatDraft;
+        return typedOn ? current : "";
+      });
+      if (!typedOn) setEditContext(null);
 
-      updateLocalNostrMessage(editContext.messageId, {
+      const written = await updateLocalNostrMessage(editContext.messageId, {
         content: text,
         status: "pending",
         wrapId: `pending:edit:${clientId}`,
@@ -107,41 +127,26 @@ export const useEditChatMessage = <
         clientId,
         rumorId: editedFromId,
         isEdited: true,
-        editedAtSec,
+        editedAtSec: exit.value.sentAt,
         editedFromId,
         originalContent: editContext.originalContent.trim()
           ? editContext.originalContent
           : null,
       });
-      setChatDraft("");
-      setEditContext(null);
-
-      const draft = new EditMessageDraft({
-        to: contactPubHex,
-        editOf: editedFromId,
-        content: content.success,
-        clientId,
-      });
-      const exit = await enqueueOutbox({
-        op: { _tag: "chat.edit", draft },
-        ref: OutboxRef.make(`message:${editContext.messageId}`),
-      });
-
-      if (Exit.isFailure(exit)) {
-        setStatus(`${t("errorPrefix")}: ${Cause.pretty(exit.cause)}`);
-        return;
-      }
-
-      updateLocalNostrMessage(editContext.messageId, {
-        editedAtSec: exit.value.sentAt,
-        rumorId: editedFromId,
-      });
+      if (!written.ok)
+        throw new LocalizedError("chatEditNotSaved", written.error);
 
       if (browserReportsOffline()) {
         setStatus(t("chatQueued"));
       }
     } catch (e) {
-      setStatus(`${t("errorPrefix")}: ${String(e ?? "unknown")}`);
+      setStatus(
+        t(
+          reportChatFailure("edit", e, "chatEditFailed", {
+            message: editedFromId,
+          }),
+        ),
+      );
     } finally {
       setChatSendIsBusy(false);
     }

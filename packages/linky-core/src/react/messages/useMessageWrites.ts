@@ -189,34 +189,45 @@ export const useMessageWrites = ({
 
   // A deleted message stays as a placeholder: the text and the reactions
   // that point at it (by rumor id) go, the row and its place in the chat stay.
-  const markLocalNostrMessageDeleted = React.useCallback(
-    (message: LocalNostrMessage): Promise<WriteOutcome> => {
+  const deleteMessageWrites = React.useCallback(
+    (message: LocalNostrMessage) => {
       const messageId = parseMessageId(message.id);
-      if (!messageId) return NO_WRITE;
+      if (!messageId) return { placeholder: NO_WRITE, reactions: [] };
       const patch = {
         content: DELETED_MESSAGE_CONTENT,
         deletedAtSec: nowSeconds(),
         originalContent: null,
         replyToContent: null,
       };
-      const writes = [
-        write(
-          "message deletion",
-          isUnknownContactId(message.contactId)
-            ? unknownSenders.update(messageId, patch)
-            : conversations.messages.update(messageId, patch),
-        ),
-      ];
+      const placeholder = write(
+        "message deletion",
+        isUnknownContactId(message.contactId)
+          ? unknownSenders.update(messageId, patch)
+          : conversations.messages.update(messageId, patch),
+      );
       const rumorId = trimString(message.rumorId);
-      if (rumorId) {
-        for (const reaction of registry.get(localReactionsAtom)) {
-          if (trimString(reaction.messageId) !== rumorId) continue;
-          writes.push(removeNostrReaction(reaction.id));
-        }
-      }
-      return allWrites(writes);
+      const reactions = rumorId
+        ? registry
+            .get(localReactionsAtom)
+            .filter((reaction) => trimString(reaction.messageId) === rumorId)
+            .map((reaction) => removeNostrReaction(reaction.id))
+        : [];
+      return { placeholder, reactions };
     },
     [conversations, registry, removeNostrReaction, unknownSenders, write],
+  );
+  const markLocalNostrMessageDeleted = React.useCallback(
+    (message: LocalNostrMessage): Promise<WriteOutcome> => {
+      const { placeholder, reactions } = deleteMessageWrites(message);
+      return allWrites([placeholder, ...reactions]);
+    },
+    [deleteMessageWrites],
+  );
+  /** Marks a message deleted; a reaction left behind does not count, as a placeholder shows none. */
+  const showMessageDeleted = React.useCallback(
+    (message: LocalNostrMessage): Promise<WriteOutcome> =>
+      deleteMessageWrites(message).placeholder,
+    [deleteMessageWrites],
   );
 
   const removeLocalNostrMessagesByContactId = React.useCallback(
@@ -261,6 +272,7 @@ export const useMessageWrites = ({
     readStoredReactions,
     removeLocalNostrMessagesByContactId,
     removeNostrReaction,
+    showMessageDeleted,
     updateLocalNostrReaction,
   };
 };

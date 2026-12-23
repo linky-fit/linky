@@ -456,6 +456,14 @@ export const routeFromParams = <K extends DestinationKind>(
   return isRouteOf(kind, fields) ? fields : null;
 };
 
+/** The path a file under `app/` serves, its groups and index dropped: `./(app)/chat/[id].tsx` serves `/chat/[id]`. */
+export const patternOfRouteFile = (file: string): string =>
+  file
+    .replace(/^\./, "")
+    .replace(/\.tsx$/, "")
+    .replace(/\/\([^)]+\)/g, "")
+    .replace(/\/index$/, "");
+
 const patternSegments = (kind: DestinationKind) =>
   specOf(kind).pattern.split("/").filter(Boolean);
 

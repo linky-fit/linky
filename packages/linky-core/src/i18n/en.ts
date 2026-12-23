@@ -727,7 +727,8 @@ export const en = {
   groupFailed: "Couldn’t confirm delivery. Try again.",
   groupMissingRelays: "No private message relays found for {names}. Try again.",
   groupPartial: "Delivery unconfirmed for {names}. Try sending again.",
-  groupStorage: "Couldn’t save the message on this device.",
+  groupStorage:
+    "Sent, but this device couldn't save it. You don't need to send it again.",
   scanAnimatedQrNeedsCamera:
     "This is one part of an animated QR code. Scan it with the camera and hold still for a moment.",
   scanDiagnosticsReads: "codes read: {reads}",
@@ -781,6 +782,28 @@ export const en = {
   chatUnknownContactBlocked: "Contact blocked.",
   chatUnknownContactAddFailed: "Cannot add this contact yet.",
   chatQueued: "Queued for delivery.",
+  chatSendFailed:
+    "Message not sent. Try again. If it keeps failing, check that your device has free space.",
+  chatSendLeftPending:
+    "Message not sent, though a copy here still says pending. Try again, then delete that copy.",
+  chatDeleteNoRecipient:
+    "Message not deleted. Add this contact's npub and try again.",
+  chatEditFailed:
+    "Edit not sent. Your text is still in the message field. Try again.",
+  chatEditNotSaved:
+    "Your edit is queued to be sent, but this device couldn't save it and may still show the old text. You don't need to send it again.",
+  chatDeleteFailed: "Message not deleted. Try again.",
+  chatDeleteNotSaved:
+    "The request to delete it for the other person is queued, but this device couldn't delete its own copy. Try again.",
+  chatReactionFailed: "Couldn't change your reaction. Try again.",
+  chatReactionLeftShown:
+    "Your reaction wasn't sent, though it still shows here. Tap it to remove it, then add it again.",
+  chatReactionNotRemoved:
+    "The request to remove your reaction for the other person is queued, but this device couldn't remove it. Try again.",
+  chatAttachmentUploadFailed:
+    "File not sent because it couldn't be uploaded. Check your connection and try again.",
+  chatAttachmentUnreadable:
+    "File not sent because Linky can't open it. Choose it again or try a different one.",
   chatPendingShort: "pending",
   chatSeenShort: "seen",
   chatScrollToLatest: "Scroll to latest message",
@@ -1052,6 +1075,10 @@ export const en = {
   continue: "Continue",
   done: "Done",
 
+  screenLoadFailedTitle: "This screen didn't load",
+  screenLoadFailedBody: "Check your connection and try again.",
+  screenOutdatedBody:
+    "Linky was updated in the meantime. Reload the app to open this screen.",
   pageNotFoundTitle: "This page does not exist",
   pageNotFoundBody:
     "The link may be mistyped or come from an older version of Linky.",

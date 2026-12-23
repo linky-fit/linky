@@ -57,6 +57,12 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "Checking for, downloading or settling a live update failed (network, a rejected signature, a SHA-256 mismatch, storage). The app keeps its current bundle and checks again later.",
   "app.renderFailed":
     "A screen failed to render and the app replaced itself with the crash screen, which offers the diagnostics download and a reload. The payload names the error with secrets redacted; the diagnostics hold its stack.",
+  "navigation.screenLoadFailed":
+    "The web app could not download a screen's script, for example while offline. The screen says so and tries again when opened, on a tap and once the device is back online. attempt counts the tries since the screen opened.",
+  "navigation.screenLoadRecovered":
+    "A screen whose script had failed to download has loaded and shows.",
+  "navigation.screenOutdated":
+    "The server no longer has a screen's script because another version of the app was deployed. The screen offers to reload the app; nothing reloads by itself.",
   "navigation.unknownPath":
     "The web app opened on a path no screen has. linkWaiting: a link came along in the address's fragment, so the app opens its home, where the link is handled; otherwise it shows the not-found screen. The path itself is not logged.",
   "nfc.written":
@@ -269,6 +275,10 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The NUT-18 payment payload left over the request's transport: a NIP-17 message to the request's nprofile and its relays, or a POST to its URL. queued means the message is stored but no relay took it yet; failed POSTs are taken back into the wallet.",
   "messages.deleted":
     "The user deleted a message for both sides: the local row became a placeholder (deletedAtSec set, text replaced), its reactions went, and a NIP-09 deletion request (kind 5 with a k tag naming the message kind) was queued for the peer. The rumor link is the deletion, the message link the deleted rumor id.",
+  "reactions.oldKept":
+    "The user changed their reaction and the new one was queued, but the old one could not be removed from this device or its removal could not be queued. The new one is shown, and the next change to it removes the old one too. The rumor link is the message.",
+  "messages.actionFailed":
+    "Sending, editing, deleting or reacting to a message in a direct conversation failed on this device. The payload names the action, the copy the user saw and the technical reason. Nothing is retried on its own unless the copy says the change will still be sent.",
   "messages.deletedByPeer":
     "The peer deleted a message of the conversation; the matching local row became a placeholder and its reactions were removed. A deletion is honoured only for messages of the chat with that peer.",
   "messages.deletionConfirmed":

@@ -3,9 +3,9 @@ import { base64 } from "@scure/base";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { decodeBase64Url, encodeBase64Url } from "../utils/base64";
-import { getUnknownErrorMessage, isRecord } from "../utils/unknown";
+import { isRecord } from "../utils/unknown";
 import { asNonEmptyString } from "../utils/validation";
-import type { I18nKey, Translate } from "../i18n/index";
+import type { Translate } from "../i18n/index";
 
 const PRIVATE_IMAGE_MESSAGE_TYPE = "linky.private_image.v1";
 const PRIVATE_IMAGE_COMPACT_PREFIX = "linky:image:v1:";
@@ -152,14 +152,6 @@ export const isPdfFileType = (fileType: string): boolean =>
 export const isPrivatePdfPayload = (
   payload: PrivateImageMessagePayload,
 ): boolean => isPdfFileType(payload.fileType);
-
-export const chatAttachmentErrorKey = (error: unknown): I18nKey | null => {
-  const message = getUnknownErrorMessage(error, "");
-  if (message === "chat-file-too-large") return "chatPdfTooLarge";
-  if (message === "chat-image-too-large") return "chatImageTooLarge";
-  if (message === "chat-image-unsupported") return "chatAttachmentUnsupported";
-  return null;
-};
 
 export const serializePrivateImageMessage = (
   payload: PrivateImageMessagePayload,

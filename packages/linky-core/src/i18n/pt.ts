@@ -749,7 +749,8 @@ export const pt = {
   groupMissingRelays:
     "Nenhum relay de mensagens privadas encontrado para {names}. Tente novamente.",
   groupPartial: "Entrega não confirmada para {names}. Tente enviar novamente.",
-  groupStorage: "Não foi possível salvar a mensagem neste dispositivo.",
+  groupStorage:
+    "Enviado, mas não foi possível salvar neste aparelho. Não é preciso enviar de novo.",
   scanAnimatedQrNeedsCamera:
     "Esta é uma parte de um QR code animado. Escaneie com a câmera e fique parado por um momento.",
   scanDiagnosticsReads: "códigos lidos: {reads}",
@@ -803,6 +804,28 @@ export const pt = {
   chatUnknownContactBlocked: "Contato bloqueado.",
   chatUnknownContactAddFailed: "Ainda não é possível adicionar este contato.",
   chatQueued: "Na fila para entrega.",
+  chatSendFailed:
+    "Mensagem não enviada. Tente de novo. Se continuar falhando, verifique se há espaço livre no aparelho.",
+  chatSendLeftPending:
+    "Mensagem não enviada, embora uma cópia aqui ainda apareça como pendente. Tente de novo e depois apague essa cópia.",
+  chatDeleteNoRecipient:
+    "Mensagem não apagada. Adicione o npub deste contato e tente de novo.",
+  chatEditFailed:
+    "Edição não enviada. Seu texto continua no campo de mensagem. Tente de novo.",
+  chatEditNotSaved:
+    "Sua edição está na fila de envio, mas não foi possível salvá-la neste aparelho, que ainda pode mostrar o texto antigo. Não é preciso enviar de novo.",
+  chatDeleteFailed: "Mensagem não apagada. Tente de novo.",
+  chatDeleteNotSaved:
+    "O pedido para apagar a mensagem para a outra pessoa está na fila de envio, mas não foi possível apagá-la neste aparelho. Tente de novo.",
+  chatReactionFailed: "Não foi possível mudar sua reação. Tente de novo.",
+  chatReactionLeftShown:
+    "Sua reação não foi enviada, embora ainda apareça aqui. Toque nela para removê-la e depois adicione-a de novo.",
+  chatReactionNotRemoved:
+    "O pedido para remover sua reação para a outra pessoa está na fila de envio, mas não foi possível removê-la deste aparelho. Tente de novo.",
+  chatAttachmentUploadFailed:
+    "Arquivo não enviado porque o upload falhou. Verifique sua conexão e tente de novo.",
+  chatAttachmentUnreadable:
+    "Arquivo não enviado porque o Linky não consegue abri-lo. Escolha-o de novo ou tente outro.",
   chatPendingShort: "pendente",
   chatSeenShort: "visto",
   chatScrollToLatest: "Ir para a mensagem mais recente",
@@ -1076,6 +1099,10 @@ export const pt = {
   continue: "Continuar",
   done: "Concluído",
 
+  screenLoadFailedTitle: "Esta tela não carregou",
+  screenLoadFailedBody: "Verifique sua conexão e tente de novo.",
+  screenOutdatedBody:
+    "O Linky foi atualizado nesse meio-tempo. Recarregue o aplicativo para abrir esta tela.",
   pageNotFoundTitle: "Esta página não existe",
   pageNotFoundBody:
     "O link pode estar digitado errado ou vir de uma versão mais antiga do Linky.",

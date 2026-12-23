@@ -737,7 +737,8 @@ export const cs = {
     "Pro {names} se nenašly relaye pro soukromé zprávy. Zkuste to znovu.",
   groupPartial:
     "Doručení se nepodařilo potvrdit pro {names}. Zkuste zprávu odeslat znovu.",
-  groupStorage: "Zprávu se nepodařilo uložit na tomto zařízení.",
+  groupStorage:
+    "Odesláno, ale na tomto zařízení se to nepodařilo uložit. Znovu to posílat nemusíte.",
   scanAnimatedQrNeedsCamera:
     "Tohle je jen část animovaného QR kódu. Naskenuj ho kamerou a chvíli na něm podrž.",
   scanDiagnosticsReads: "přečteno kódů: {reads}",
@@ -791,6 +792,28 @@ export const cs = {
   chatUnknownContactBlocked: "Kontakt byl zablokován.",
   chatUnknownContactAddFailed: "Tento kontakt se zatím nepodařilo přidat.",
   chatQueued: "Zpráva zařazena do fronty.",
+  chatSendFailed:
+    "Zpráva se neodeslala. Zkuste to znovu. Pokud to nepomůže, zkontrolujte volné místo v zařízení.",
+  chatSendLeftPending:
+    "Zpráva se neodeslala, i když tu její kopie stále čeká. Zkuste to znovu a pak tuto kopii smažte.",
+  chatDeleteNoRecipient:
+    "Zpráva se nesmazala. Doplňte npub tohoto kontaktu a zkuste to znovu.",
+  chatEditFailed:
+    "Úprava se neodeslala. Váš text zůstal v poli pro zprávu. Zkuste to znovu.",
+  chatEditNotSaved:
+    "Úprava čeká na odeslání, ale na tomto zařízení se ji nepodařilo uložit, takže tu může zůstat původní text. Znovu ji posílat nemusíte.",
+  chatDeleteFailed: "Zpráva se nesmazala. Zkuste to znovu.",
+  chatDeleteNotSaved:
+    "Žádost o smazání u druhé strany čeká na odeslání, ale na tomto zařízení se zprávu smazat nepodařilo. Zkuste to znovu.",
+  chatReactionFailed: "Reakci se nepodařilo změnit. Zkuste to znovu.",
+  chatReactionLeftShown:
+    "Reakce se neodeslala, i když tu je stále vidět. Klepnutím ji odeberte a pak ji přidejte znovu.",
+  chatReactionNotRemoved:
+    "Žádost o odebrání reakce u druhé strany čeká na odeslání, ale na tomto zařízení se ji odebrat nepodařilo. Zkuste to znovu.",
+  chatAttachmentUploadFailed:
+    "Soubor se neodeslal, protože ho nešlo nahrát. Zkontrolujte připojení a zkuste to znovu.",
+  chatAttachmentUnreadable:
+    "Soubor se neodeslal, protože ho Linky neumí otevřít. Vyberte ho znovu nebo zkuste jiný.",
   chatPendingShort: "čeká",
   chatSeenShort: "přečteno",
   chatScrollToLatest: "Přejít na nejnovější zprávu",
@@ -1063,6 +1086,10 @@ export const cs = {
   continue: "Pokračovat",
   done: "Hotovo",
 
+  screenLoadFailedTitle: "Obrazovka se nenačetla",
+  screenLoadFailedBody: "Zkontrolujte připojení a zkuste to znovu.",
+  screenOutdatedBody:
+    "Linky se mezitím aktualizovala. Obrazovku otevřete po obnovení aplikace.",
   pageNotFoundTitle: "Tato stránka neexistuje",
   pageNotFoundBody: "Odkaz může být překlepnutý nebo ze starší verze Linky.",
   pageNotFoundOpenApp: "Otevřít Linky",
