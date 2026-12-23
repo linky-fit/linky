@@ -49,7 +49,7 @@ it("moves the hides into the table without hiding again what another device show
       contactRows,
       contactsRepository: contacts,
       hiddenListingsRepository: hidden,
-      hydrated: true,
+      complete: true,
       kv: localStorageKv,
     });
     return null;

@@ -3,22 +3,23 @@ import { useAtomSuspense, useAtomValue } from "@linky-fit/linkstr-react";
 import {
   useListingsPublisher,
   useListingsWatch,
-  useLoadedListingsRecipients,
   usePeerListingsStore,
+  useRecipientsOf,
 } from "@linky-fit/linky-core/react/collaboration/listingsSync";
 import { useHiddenListingsMigration } from "@linky-fit/linky-core/react/collaboration/useHiddenListingsMigration";
 import {
-  useAccountHydrated,
-  useContactRows,
   useContactsRepository,
+  useScopeRows,
 } from "@linky-fit/linky-core/react/useLinksync";
 import type { ListingsRecipient } from "@linky-fit/linky-core/lib/listingAudience";
+import type { ContactRecord } from "@linky-fit/linksync";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import { hiddenListingsRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
 import { subscribeAppHidden } from "../platform/appHidden";
 
 const NO_RECIPIENTS: ReadonlyArray<ListingsRecipient> = [];
+const NO_CONTACTS: ReadonlyArray<ContactRecord> = [];
 
 interface ListingsSyncProps {
   /** The device is online and the app in the foreground, with the identity settled. */
@@ -32,25 +33,28 @@ function Sync({
   networkEnabled,
   muteListSettled,
 }: ListingsSyncProps & { readonly ownPubkey: Pubkey }) {
-  const recipients = useLoadedListingsRecipients(ownPubkey);
-  const peerDocumentsRead = usePeerListingsStore(ownPubkey);
+  const contactsRepository = useContactsRepository();
+  const contacts = useScopeRows("contacts", contactsRepository);
+  const recipients = useRecipientsOf(contacts.rows, ownPubkey);
+  const peerDocuments = usePeerListingsStore(ownPubkey);
   // A new watch reads every document again, as after a return to the foreground.
-  useListingsWatch(networkEnabled && recipients ? recipients : NO_RECIPIENTS);
-  useListingsPublisher(ownPubkey, recipients ?? NO_RECIPIENTS, {
+  useListingsWatch(networkEnabled ? recipients : NO_RECIPIENTS);
+  useListingsPublisher(ownPubkey, recipients, {
     active:
       networkEnabled &&
       muteListSettled &&
-      recipients !== undefined &&
-      peerDocumentsRead,
+      contacts.rows !== undefined &&
+      peerDocuments.read,
     holdUntilRead: true,
+    complete: contacts.complete && peerDocuments.complete,
     subscribeAppHidden,
   });
   useHiddenListingsMigration({
-    contactRows: useContactRows(),
-    contactsRepository: useContactsRepository(),
+    contactRows: contacts.rows ?? NO_CONTACTS,
+    contactsRepository,
     hiddenListingsRepository: useAtomSuspense(hiddenListingsRepositoryAtom)
       .value,
-    hydrated: useAccountHydrated(),
+    complete: contacts.complete,
     kv: useAtomValue(platformAtom).kv,
   });
   return null;
@@ -60,7 +64,8 @@ function Sync({
  * The listings document's owner: keeps the contacts' stored documents in
  * memory from the start, and while the network is on watches their documents
  * and publishes the user's own whenever its content changed since the last
- * accepted publish, once everything the document is built from was read.
+ * accepted publish, once everything the document is built from was read and
+ * no retired shard can still change it.
  */
 export function ListingsSync(props: ListingsSyncProps) {
   const ownPubkey = useAtomValue(currentPubkeyAtom);

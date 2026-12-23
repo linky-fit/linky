@@ -107,6 +107,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "A message carrying a shared listing was enqueued. Message, rumor and contact links tie it to the send; the pubkey link is the listing's author. The payload says whether it had a note or a photo, never the photo's url or key.",
   "listings.storeFailed":
     "Contacts' listings documents newer than their stored copies could not be written to the synced `peerListings` table. They still show on this device; the next document or sync tries again. The payload lists the authors.",
+  "listings.publishHeld":
+    "The user's listings document changed, but contacts data in an older shard has not synced for 15 s, so it is not published yet: that shard could still remove a contact from a group. The user got a toast; the publish follows once the shard synced.",
   "moderation.changed":
     "The user reported a person or listing to direct contacts, withdrew a report or dismissed a warning. Only the action and subject type are recorded.",
   "listings.hidden":
@@ -127,6 +129,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "A profile link (`#add/<npub>` from a linky.fit profile page) was opened once the account hydrated. The contact link identifies the saved or already existing contact whose conversation opens next; created tells which.",
   "scan.read":
     "The scanner handed on a code read by the camera, from a picked picture, or pasted into it, before the text is handled as if typed. The payload names its kind (npub, token, invoice, bank payment, login and so on), where it came from and the scanner's entry point; never the text, which can be a token or a login secret.",
+  "links.sharedProfileHeld":
+    "A profile link has waited 15 s because the account's contacts have not all synced, so opening it could save a contact twice. The user got a toast; the link opens once they synced.",
   "links.inboundOpened":
     "A link from outside the app was handled once a signed-in, hydrated session was there: a web link's fragment or a nostr, cashu, nostrconnect or linky URL. The payload names its kind and where it came from; never the link, which can carry a token or a login secret.",
   "contacts.deleted":

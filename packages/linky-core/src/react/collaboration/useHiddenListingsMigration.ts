@@ -32,27 +32,28 @@ const reportMoved = ({ moves, contactsToClear }: HiddenListingsMigration) => {
   ]);
 };
 
-/** Moves the listings hidden on this device or on contact rows into `hiddenListing` once the account is hydrated; see `hiddenListingsMigration.ts`. */
+/** Moves the listings hidden on this device or on contact rows into `hiddenListing` once the contacts scope is complete, since a retired shard can still bring the removal of a hide; see `hiddenListingsMigration.ts`. */
 export const useHiddenListingsMigration = ({
   contactRows,
   contactsRepository,
   hiddenListingsRepository,
-  hydrated,
+  complete,
   kv,
 }: {
+  /** Read once the contacts scope was complete, when `complete` says so. */
   readonly contactRows: ReadonlyArray<ContactRecord>;
   readonly contactsRepository: Pick<ContactsRepository, "update">;
   readonly hiddenListingsRepository: Pick<
     HiddenListingsRepository,
     "insertIfAbsent"
   >;
-  readonly hydrated: boolean;
+  readonly complete: boolean;
   /** Where releases before the table kept this device's hides. */
   readonly kv: KeyValuePort;
 }): void => {
   const runningRef = React.useRef(false);
   React.useEffect(() => {
-    if (!hydrated || runningRef.current) return;
+    if (!complete || runningRef.current) return;
     const migration = hiddenListingsToMove(
       readLocalHiddenListings(kv),
       contactRows,
@@ -78,5 +79,5 @@ export const useHiddenListingsMigration = ({
       forgetLocalHiddenListings(kv);
       reportMoved(migration);
     });
-  }, [contactRows, contactsRepository, hiddenListingsRepository, hydrated, kv]);
+  }, [complete, contactRows, contactsRepository, hiddenListingsRepository, kv]);
 };

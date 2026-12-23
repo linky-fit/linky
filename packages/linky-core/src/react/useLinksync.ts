@@ -246,6 +246,65 @@ export const useShardRotation = () => {
 /** Whether the account's data has arrived from an Evolu relay; see `ShardStore.hydrated`. */
 export const useAccountHydrated = (): boolean => useHydrated(useLinkyStore());
 
+/** How long something may wait for a complete scope before the user is told. */
+export const SYNC_WAIT_NOTICE_MS = 15_000;
+
+/** Whether every visible shard of the scope has synced; see `ShardStore.complete`. */
+export const useScopeComplete = (scope: LinkyScope): boolean => {
+  const store = useLinkyStore();
+  const source = React.useMemo(
+    () => ({
+      all: store.complete(scope),
+      subscribe: (listener: () => void) =>
+        store.subscribeComplete(scope, listener),
+    }),
+    [scope, store],
+  );
+  return useLiveValue(source, false);
+};
+
+/** Rows read together with whether they are all of the account's. */
+export interface ScopeRows<Row> {
+  /** `undefined` until the first read answers. */
+  readonly rows: ReadonlyArray<Row> | undefined;
+  /** The scope was complete before `rows` were read, so no retired shard can still change them. */
+  readonly complete: boolean;
+}
+
+const UNREAD: ScopeRows<never> = { rows: undefined, complete: false };
+
+/** A repository's rows for a write that needs all of them; `scope` is the one the repository stores in. */
+export const useScopeRows = <Row>(
+  scope: LinkyScope,
+  repository: LiveSource<ReadonlyArray<Row>>,
+): ScopeRows<Row> => {
+  const store = useLinkyStore();
+  const source = React.useMemo(
+    () => ({
+      // In this order: rows read before the check could predate the last shard.
+      all: Effect.flatMap(store.complete(scope), (complete) =>
+        Effect.map(
+          repository.all,
+          (rows): ScopeRows<Row> => ({
+            rows,
+            complete,
+          }),
+        ),
+      ),
+      subscribe: (listener: () => void) => {
+        const unsubscribeRows = repository.subscribe(listener);
+        const unsubscribeComplete = store.subscribeComplete(scope, listener);
+        return () => {
+          unsubscribeRows();
+          unsubscribeComplete();
+        };
+      },
+    }),
+    [repository, scope, store],
+  );
+  return useLiveValue<ScopeRows<Row>>(source, UNREAD);
+};
+
 /** Whether this device restored the account and its data has not arrived yet; read once per render. */
 export const useAwaitingFirstHydration = (): boolean =>
   isAwaitingFirstHydration(

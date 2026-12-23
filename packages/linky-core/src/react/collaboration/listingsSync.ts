@@ -18,6 +18,7 @@ import {
 import {
   listingKeysOf,
   normalizePeerListings,
+  type ContactRecord,
   type PeerListingsRepository,
 } from "@linky-fit/linksync";
 import { Effect } from "effect";
@@ -34,14 +35,15 @@ import { reportAppLog } from "../../inspector/appLog";
 import { useMintSharing } from "../wallet/useMintTrust";
 import { usePublishWhenChanged } from "./usePublishWhenChanged";
 import {
+  SYNC_WAIT_NOTICE_MS,
   useAccountHydrated,
-  useContactsRepository,
   useListingsRepository,
-  useLoadedRows,
   useLoadedSetting,
+  useScopeRows,
   useSettingsRepository,
 } from "../useLinksync";
 import { ownProxyPaymentCurrencies } from "../profile/useProxyPaymentCurrencies";
+import { usePushToast, useTranslation } from "../shell";
 import { runWrite } from "../../lib/storeWrite";
 import { useProxyPaymentCurrenciesMigration } from "../profile/useProxyPaymentCurrenciesMigration";
 import {
@@ -74,28 +76,17 @@ export const PUBLISHED_STORAGE_PREFIX = "linky.listings.published.v1.";
 const noRelays: ReadonlyArray<RelayUrl> = [];
 const NO_ROWS: ReadonlyArray<never> = [];
 
-const useRecipientsRead = (ownPubkey: Pubkey | null) => {
-  const rows = useLoadedRows(useContactsRepository());
+/** Those of the contact rows who get a key slot in the user's listings document. */
+export const useRecipientsOf = (
+  rows: ReadonlyArray<ContactRecord> | undefined,
+  ownPubkey: Pubkey | null,
+): ReadonlyArray<ListingsRecipient> => {
   const blockList = useAtomValue(blockListAtom);
-  const recipients = React.useMemo(
+  return React.useMemo(
     () => listingsRecipients(rows ?? NO_ROWS, blockList, ownPubkey),
     [blockList, ownPubkey, rows],
   );
-  return { recipients, read: rows !== undefined };
 };
-
-/** The saved contacts who get a key slot in the user's listings document; `undefined` until the contacts were read. */
-export const useLoadedListingsRecipients = (
-  ownPubkey: Pubkey | null,
-): ReadonlyArray<ListingsRecipient> | undefined => {
-  const { recipients, read } = useRecipientsRead(ownPubkey);
-  return read ? recipients : undefined;
-};
-
-/** The saved contacts who get a key slot in the user's listings document. */
-export const useListingsRecipients = (
-  ownPubkey: Pubkey | null,
-): ReadonlyArray<ListingsRecipient> => useRecipientsRead(ownPubkey).recipients;
 
 const usePeerListingsRepository = (): PeerListingsRepository =>
   useAtomSuspense(peerListingsRepositoryAtom).value;
@@ -105,12 +96,18 @@ const usePeerListingsRepository = (): PeerListingsRepository =>
  * device shows the last one any of them read while relays do not: stored
  * documents seed the atom and documents newer than their stored copy are
  * written once the account is hydrated. Returns whether the atom holds the
- * stored documents, so what reads the atom sees them.
+ * stored documents, so what reads the atom sees them, and whether those are
+ * the complete scope's.
  */
-export const usePeerListingsStore = (ownPubkey: Pubkey): boolean => {
+export const usePeerListingsStore = (
+  ownPubkey: Pubkey,
+): { readonly read: boolean; readonly complete: boolean } => {
   const kv = useAtomValue(platformAtom).kv;
   const repository = usePeerListingsRepository();
-  const loadedRows = useLoadedRows(repository);
+  const { rows: loadedRows, complete } = useScopeRows(
+    "peerListings",
+    repository,
+  );
   const rows = loadedRows ?? NO_ROWS;
   const records = React.useMemo(
     () =>
@@ -175,7 +172,7 @@ export const usePeerListingsStore = (ownPubkey: Pubkey): boolean => {
       });
     });
   }, [hydrated, kv, ownPubkey, peerListings, records, repository]);
-  return holdsStored;
+  return { read: holdsStored, complete };
 };
 
 /** Follows the recipients' listings events into the atom, newest per author. */
@@ -264,7 +261,10 @@ const useDocumentProxyPaymentCurrencies = () => {
  * Publishes the user's listings document whenever its content or recipients
  * change; `active: false` holds publishing back, like an unhydrated account,
  * and `holdUntilRead` until the listings, settings and hides it reads have
- * answered.
+ * answered. It also waits until the contacts scope is complete, and
+ * `complete` says the same of what the caller passes in: a retired shard can
+ * still bring a contact's removal from a group. A change held back for long
+ * is told to the user.
  */
 export const useListingsPublisher = (
   ownPubkey: Pubkey,
@@ -272,14 +272,21 @@ export const useListingsPublisher = (
   {
     active = true,
     holdUntilRead = false,
+    complete,
     subscribeAppHidden,
   }: {
     readonly active?: boolean;
     readonly holdUntilRead?: boolean;
+    readonly complete: boolean;
     readonly subscribeAppHidden: (listener: () => void) => () => void;
   },
 ): void => {
-  const loadedRecords = useLoadedRows(useListingsRepository());
+  const { t } = useTranslation();
+  const pushToast = usePushToast();
+  const { rows: loadedRecords, complete: recordsComplete } = useScopeRows(
+    "contacts",
+    useListingsRepository(),
+  );
   const loadedCash = useLoadedSetting("cashIntent");
   const proxyPaymentCurrencies = useDocumentProxyPaymentCurrencies();
   const peerDocuments = useAtomValue(peerListingsAtom);
@@ -288,7 +295,8 @@ export const useListingsPublisher = (
   const trustRead = useAtomValue(mintTrustLoadedAtom);
   const local = useAtomValue(localMintDiscoveryAtom);
   const loadedPassOn = useLoadedSetting("passOnListings");
-  const hiddenRows = useLoadedRows(
+  const { rows: hiddenRows, complete: hiddenComplete } = useScopeRows(
+    "contacts",
     useAtomSuspense(hiddenListingsRepositoryAtom).value,
   );
   // The draft takes the values an absent setting means, so a read that finds it absent leaves the draft as it was.
@@ -347,6 +355,15 @@ export const useListingsPublisher = (
     kv: useAtomValue(platformAtom).kv,
     storageKey: PUBLISHED_STORAGE_PREFIX + ownPubkey,
     hydrated: useAccountHydrated() && active && (read || !holdUntilRead),
+    complete: complete && recordsComplete && hiddenComplete,
+    onHeld: React.useCallback(() => {
+      pushToast(t("listingsWaitForContacts"));
+      reportAppLog({
+        tag: "listings.publishHeld",
+        summary: "Listings wait for contacts data that has not synced yet",
+        payload: { waitedMs: SYNC_WAIT_NOTICE_MS },
+      });
+    }, [pushToast, t]),
     draft,
     relays: useAtomValue(linkstrConfigAtom)?.writeRelays ?? noRelays,
     publish: useLinkstrCommands().publishListings,

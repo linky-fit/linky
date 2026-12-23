@@ -1,0 +1,121 @@
+import { encodeNpub, encodeNsec } from "@linky-fit/linkstr";
+import { AtomRegistry } from "@linky-fit/linkstr-react";
+import { makeIdentity } from "@linky-fit/linkstr/testing";
+import { createId, makeContactsRepository } from "@linky-fit/linksync";
+import { SYNC_WAIT_NOTICE_MS } from "@linky-fit/linky-core/react/useLinksync";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
+import { linkyStoreAtom } from "@linky-fit/linky-core/state/session/store";
+import { toastsAtom } from "@linky-fit/linky-core/state/shell/toasts";
+import {
+  signedInSession,
+  testPlatformPorts,
+} from "@linky-fit/linky-core/testing/appRegistry";
+import { makeReturningLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
+import { Effect } from "effect";
+import { AsyncResult } from "effect/reactivity";
+import { router } from "expo-router";
+import { act } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { render } from "../../test/render";
+import { InboundLinks } from "./InboundLinks";
+import { inboundLinks } from "./pendingLinks";
+
+vi.mock("./systemLinks", () => ({ listenForSystemLinks: () => () => {} }));
+
+const me = makeIdentity();
+const alice = encodeNpub(makeIdentity().pubkey);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  inboundLinks.reset();
+  vi.mocked(router.push).mockClear();
+});
+afterEach(() => vi.useRealTimers());
+
+const advance = (ms: number) =>
+  act(() => vi.advanceTimersByTimeAsync(ms).then(() => {}));
+
+const openProfileLink = async () => {
+  const device = makeReturningLinkyStore();
+  const registry = AtomRegistry.make({
+    initialValues: [
+      [platformAtom, testPlatformPorts()],
+      [sessionAtom, signedInSession({ nsec: encodeNsec(me.secretKey) })],
+      [linkyStoreAtom, AsyncResult.success(device.store)],
+    ],
+  });
+  await render(<InboundLinks />, registry);
+  await act(async () => {
+    inboundLinks.offer({
+      link: { _tag: "SharedProfile", npub: alice },
+      source: "fragment",
+    });
+  });
+  const id = createId<"Contact">();
+  return {
+    ...device,
+    registry,
+    saved: () =>
+      Effect.runSync(makeContactsRepository(device.store).all).map(
+        (contact) => contact.id,
+      ),
+    id,
+    /** Alice's contact arrives with the retired shard. */
+    receiveAlice: () =>
+      Effect.runSync(
+        device.db.mutate([
+          {
+            kind: "upsert",
+            table: "contact",
+            owner: device.retired,
+            row: { id, npub: alice, name: "Alice" },
+          },
+        ]),
+      ),
+  };
+};
+
+it("finds a contact a retired shard brings instead of saving it twice", async () => {
+  const device = await openProfileLink();
+  await act(async () => device.hydrate());
+  await advance(5_000);
+  expect(device.saved()).toEqual([]);
+  await act(async () => {
+    device.receiveAlice();
+    device.syncRetired();
+  });
+  await advance(1_000);
+  expect(device.saved()).toEqual([device.id]);
+  expect(router.push).toHaveBeenCalledOnce();
+});
+
+it("saves a peer no shard holds once every shard synced", async () => {
+  const device = await openProfileLink();
+  await act(async () => device.hydrate());
+  await act(async () => device.syncRetired());
+  await advance(1_000);
+  expect(device.saved()).toHaveLength(1);
+  expect(router.push).toHaveBeenCalledOnce();
+});
+
+it("opens a contact the device already has without waiting for retired shards", async () => {
+  const device = await openProfileLink();
+  await act(async () => {
+    device.receiveAlice();
+    device.hydrate();
+  });
+  await advance(1_000);
+  expect(device.saved()).toEqual([device.id]);
+  expect(router.push).toHaveBeenCalledOnce();
+});
+
+it("tells the user when a link waits long for the contacts", async () => {
+  const device = await openProfileLink();
+  await act(async () => device.hydrate());
+  await advance(SYNC_WAIT_NOTICE_MS - 1_000);
+  expect(device.registry.get(toastsAtom)).toEqual([]);
+  await advance(2_000);
+  expect(device.registry.get(toastsAtom)).toHaveLength(1);
+  expect(device.saved()).toEqual([]);
+});

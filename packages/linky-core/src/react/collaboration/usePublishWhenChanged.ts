@@ -9,6 +9,7 @@ import { reportAppLog } from "../../inspector/appLog";
 import type { KeyValuePort } from "../../platform/ports";
 import { nowSeconds } from "../../utils/time";
 import { listingsPublishFingerprint } from "../../lib/listings";
+import { SYNC_WAIT_NOTICE_MS } from "../useLinksync";
 
 /** Edits settle before the relays hear about them. */
 const PUBLISH_DEBOUNCE_MS = 1_500;
@@ -23,6 +24,10 @@ interface PublishWhenChangedInput {
   readonly kv: KeyValuePort;
   readonly storageKey: string;
   readonly hydrated: boolean;
+  /** The draft was built from complete scopes; a published key cannot be taken back, so nothing is published before. */
+  readonly complete: boolean;
+  /** Hears of a changed draft still held back after `SYNC_WAIT_NOTICE_MS` because the scopes are not complete. */
+  readonly onHeld: () => void;
   readonly draft: ListingsDraft;
   readonly relays: ReadonlyArray<RelayUrl>;
   readonly publish: (
@@ -43,6 +48,8 @@ export const usePublishWhenChanged = ({
   kv,
   storageKey,
   hydrated,
+  complete,
+  onHeld,
   draft,
   relays,
   publish,
@@ -69,6 +76,10 @@ export const usePublishWhenChanged = ({
       draft.audiences.length === 0
     ) {
       return;
+    }
+    if (!complete) {
+      const notice = setTimeout(onHeld, SYNC_WAIT_NOTICE_MS);
+      return () => clearTimeout(notice);
     }
     let timeout: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
@@ -116,9 +127,11 @@ export const usePublishWhenChanged = ({
       if (timeout !== null) clearTimeout(timeout);
     };
   }, [
+    complete,
     draft,
     hydrated,
     kv,
+    onHeld,
     publish,
     relays,
     settled,
