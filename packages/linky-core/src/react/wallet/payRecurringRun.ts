@@ -224,7 +224,7 @@ const meltToAddress = async (
   deps.logPaymentEvent({
     amount: receipt.paidAmount,
     contactId: run.order.contactId,
-    details,
+    details: { ...details, lightningPreimage: receipt.preimage },
     direction: "out",
     fee: receipt.feePaid + receipt.swapFee,
     method: "lightning_address",

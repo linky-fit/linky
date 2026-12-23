@@ -505,7 +505,6 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
             contactId: null,
             method: "cashu_restore",
             phase: "restore",
-            details: { scannedMints: [...restore.scannedMints] },
           });
         }
         return {

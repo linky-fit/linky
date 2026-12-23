@@ -4,7 +4,7 @@
 
 To move only a token you just received, pass its receipt’s `proofIds` as `sourceProofIds` on both the estimate and the claim. Only those available proofs count, including for the funding melt. If they no longer cover the confirmed move, other funds stay untouched. An empty list offers nothing. Pass the receipt’s `operationId` as `sourceOperationId` to link the stored autoswap to its receive for history, including when a pending claim resumes later. The link never selects proofs. When both fields are supplied, replacement proofs from funding keep the receive ID so the wallet can review the returned funds together if the payment is rejected.
 
-For a completed swap, find the paid `melt` at its `sourceMint` with the same invoice. Add the melt's `swapFee` and `feePaid` for the total cost after change. If either is missing, the total is unknown. The fee reserve can include funds returned as change.
+The receipt of `claim` carries both parts of the cost: the move took `movedAmount + feePaid + swapFee` from the source. For a swap completed earlier, find the paid `melt` at its `sourceMint` with the same invoice. Add the melt's `swapFee` and `feePaid` for the total cost after change. If either is missing, the total is unknown. The fee reserve can include funds returned as change.
 
 ## Example
 

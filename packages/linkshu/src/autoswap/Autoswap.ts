@@ -198,6 +198,7 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
             targetMint: draft.targetMint,
             movedAmount: claimed.amount,
             feePaid: paid.feePaid,
+            swapFee: paid.swapFee,
             operationId: claimed.operationId,
           }),
       );

@@ -12,7 +12,10 @@ import {
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
-import { buildTransactionHistory } from "../../lib/transactionHistory";
+import {
+  buildTransactionHistory,
+  transactionTitleKey,
+} from "../../lib/transactionHistory";
 import { buildCashuToken } from "../../testing/cashuToken";
 import { makeLightningInvoice } from "../../testing/lightningInvoice";
 import { missingTransactions } from "./missingTransactions";
@@ -171,6 +174,15 @@ describe("missingTransactions", () => {
         createdAtSec: AT,
       },
     ]);
+    expect(
+      transactionTitleKey({
+        category: "cashu",
+        contactId: null,
+        direction: "in",
+        method: "cashu_receive",
+        details: items[0]?.details ?? null,
+      }),
+    ).toBe("transactionCashuReceived");
     expect(items.every(({ id, missingRow }) => missingRow?.id === id)).toBe(
       true,
     );

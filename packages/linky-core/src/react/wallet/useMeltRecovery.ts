@@ -11,6 +11,7 @@ import {
   isPendingTransactionOf,
   reportMeltHistoryResolved,
   settledMeltOfOperation,
+  settledRowPatch,
   settledMeltOfResult,
   type SettledMelt,
 } from "../../lib/meltRecovery";
@@ -52,8 +53,8 @@ const isSettled = (melt: SettledMelt | null): melt is SettledMelt =>
  * pending: every 3 s for the first minute after a new pending melt appears
  * or the page returns, then every 30 s. One pass runs at a time. Each pass
  * updates every `pending` transaction whose melt is settled — by this pass,
- * with amount and fee, or already closed by an earlier pass or another
- * device, with amount only — and a pending row whose melt is already closed
+ * with the preimage, or already closed by an earlier pass or another device,
+ * without it — and a pending row whose melt is already closed
  * starts a pass of its own.
  */
 export const useMeltRecovery = ({
@@ -70,7 +71,7 @@ export const useMeltRecovery = ({
   const settleHistory = React.useCallback(
     async (results: ReadonlyArray<MeltResumeResult>) => {
       const fromResults = results.map(settledMeltOfResult).filter(isSettled);
-      // Results first: they carry the fee an already-closed operation lacks.
+      // Results first: they carry the preimage an already-closed operation lacks.
       const settled = [
         ...fromResults,
         ...operations.map(settledMeltOfOperation).filter(isSettled),
@@ -80,7 +81,9 @@ export const useMeltRecovery = ({
         const match = settled.find((melt) => isPendingTransactionOf(row, melt));
         if (match === undefined) continue;
         try {
-          await Effect.runPromise(transactions.update(row.id, match.patch));
+          await Effect.runPromise(
+            transactions.update(row.id, settledRowPatch(row, match)),
+          );
         } catch (error) {
           console.warn("[linky][melt] history update failed", error);
           continue;

@@ -181,10 +181,15 @@ function ListRowFrame({
       ) : (
         leading
       )}
-      <Stack flex={1} gap="$xxs">
+      <Stack flex={1} minWidth={0} gap="$xxs">
         <Row gap="$sm" alignItems="baseline">
           {typeof title === "string" ? (
-            <Text flex={1} color={titleColor} numberOfLines={wrapTitle ? 0 : 1}>
+            <Text
+              flex={1}
+              minWidth={0}
+              color={titleColor}
+              numberOfLines={wrapTitle ? 0 : 1}
+            >
               {title}
             </Text>
           ) : (
