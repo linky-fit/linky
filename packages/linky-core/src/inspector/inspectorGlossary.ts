@@ -434,7 +434,7 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
   "pay.step":
     "One step of paying a contact with a cashu token sent as a chat message (start, mint-selected, swap-ok, plan-send-token, publish-pending, publish-ok, publish-failed, payment-notice-publish, message-ack). The client and message links tie the steps to the gift wraps they produced.",
   "profile.ownAddressCheckFailed":
-    "npub.cash did not say whether a linky.fit address typed in the profile editor is for sale, so nothing is offered. The payload names the username and the failure: the HTTP status, an invalid invoice or no answer.",
+    "npub.cash did not say whether a linky.fit address typed in the profile editor is for sale, so nothing is offered. The payload names only the failure, the HTTP status, an invalid invoice or no answer, as what was typed can be a pasted secret.",
   "profile.ownAddressClaimResumed":
     "One pass over a linky.fit address purchase the profile does not name yet, never paying again. outcome keep: npub.cash did not set the name yet or did not answer, refused it while the wallet does not show the invoice paid (the refusal is kept and shown), or the profile could not be read or saved, so it runs again with a backoff while the app is open; done: the profile names the address; lost: the wallet shows the invoice paid and npub.cash will never set the name for it (taken meanwhile, another name already set, or the payment token refused). The payload names the username.",
   "profile.ownAddressClaimGivenUp":

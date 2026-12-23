@@ -160,7 +160,7 @@ export const useOwnLightningAddressPurchase = ({
               reportAppLog({
                 tag: "profile.ownAddressCheckFailed",
                 summary: "npub.cash did not say whether an address is for sale",
-                payload: { failure: result.failure, username },
+                payload: { failure: result.failure },
               });
               return;
             case "invalid":
