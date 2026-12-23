@@ -12,11 +12,13 @@ import {
 } from "./paymentRequestMessage";
 import { extractCashuTokenFromText } from "./tokenText";
 import {
+  buildTransactionHistory,
   fillFrom,
   isPaymentRequestTransaction,
   parseJsonValue,
   readRequestIdFromDetails,
   requestMintsFromDetails,
+  type HistoryRecord,
   type TransactionItem,
 } from "./transactionHistory";
 
@@ -40,40 +42,37 @@ export type ReceivedSatByRequestId = ReadonlyMap<
   ReadonlyMap<string, number>
 >;
 
-/** The columns of a payment history row that tell what a receive brought in. */
-interface ReceiveRecord {
-  readonly mint: string | null;
-  readonly amount: number | null;
-  readonly detailsJson: string | null;
-  readonly direction: string;
-  readonly method: string | null;
-  readonly status: string;
-  readonly unit: string | null;
-}
+const isSatReceive = (record: HistoryRecord): boolean =>
+  record.direction === "in" &&
+  record.status === "ok" &&
+  record.method === "cashu_receive" &&
+  record.unit === "sat";
 
-/** Sums the successful sat receives of the payment history by the request id their payload named. */
+/**
+ * Sums the successful sat receives of the payment history by the request id
+ * their payload named, a receive that several rows record once.
+ */
 export const receivedSatByRequestId = (
-  records: readonly ReceiveRecord[],
+  records: readonly HistoryRecord[],
 ): ReceivedSatByRequestId => {
   const received = new Map<PaymentRequestId, Map<string, number>>();
-  for (const record of records) {
-    if (
-      record.direction !== "in" ||
-      record.status !== "ok" ||
-      record.method !== "cashu_receive" ||
-      record.unit !== "sat" ||
-      record.amount === null
-    ) {
+  const { transactions } = buildTransactionHistory(
+    records.filter(isSatReceive),
+    [],
+  );
+  for (const {
+    amount,
+    details,
+    hiddenReason,
+    mint: receiveMint,
+  } of transactions) {
+    const requestId = readRequestIdFromDetails(details);
+    if (requestId === null || amount === null || hiddenReason !== null)
       continue;
-    }
-    const requestId = readRequestIdFromDetails(
-      parseJsonValue(record.detailsJson),
-    );
-    if (requestId === null) continue;
     const id = PaymentRequestId.make(requestId);
     const amounts = received.get(id) ?? new Map<string, number>();
-    const mint = normalizeMintUrl(record.mint);
-    amounts.set(mint, (amounts.get(mint) ?? 0) + record.amount);
+    const mint = normalizeMintUrl(receiveMint);
+    amounts.set(mint, (amounts.get(mint) ?? 0) + amount);
     received.set(id, amounts);
   }
   return received;
