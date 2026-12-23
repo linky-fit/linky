@@ -1065,7 +1065,7 @@ export const de = {
   avatarCropHelp:
     "Verschiebe und vergrößere das Foto, um einen quadratischen Ausschnitt zu wählen.",
   avatarCropZoom: "Zoom",
-  avatarCropConfirm: "Ausschnitt verwenden",
+  avatarCropConfirm: "Verwenden",
   contact: "Kontakt",
   editContact: "Kontakt bearbeiten",
   contactEditTitle: "Kontakt bearbeiten",
