@@ -43,17 +43,15 @@ async function fetchVapidPublicKey(): Promise<string> {
       error,
       pushServerUrl: configuredPushServerUrl,
     });
-    throw new Error(
-      "Push server je nedostupný. Zkontroluj připojení nebo zkus notifikace zapnout později.",
-    );
+    throw new Error("Push server unreachable", { cause: error });
   }
 
   if (!response.ok) {
-    throw new Error(`Push server vrátil HTTP ${response.status}`);
+    throw new Error(`Push server returned HTTP ${response.status}`);
   }
   const data = decodeVapidPublicKeyResponse(await response.json());
   if (Option.isNone(data)) {
-    throw new Error("Push server vrátil neplatný VAPID klíč");
+    throw new Error("Push server returned an invalid VAPID key");
   }
   return data.value.vapidPublicKey;
 }
@@ -205,7 +203,7 @@ async function subscribeWebPushEndpoint(params: {
     });
     return {
       success: false,
-      error: `Server vrátil chybu ${response.status}: ${errorMessage}`,
+      error: `Server returned HTTP ${response.status}: ${errorMessage}`,
     };
   }
 
@@ -270,7 +268,7 @@ export async function registerPushNotifications(
       appendPushDebugLog("client", "push register failed", {
         reason: "service_worker_unsupported",
       });
-      return { success: false, error: "Service Worker není podporován" };
+      return { success: false, error: "Service workers are not supported" };
     }
 
     let vapidPublicKey: string;
@@ -283,7 +281,7 @@ export async function registerPushNotifications(
       });
       return {
         success: false,
-        error: `Nepodařilo se získat VAPID klíč: ${String(fetchError ?? "")}`,
+        error: `Fetching the VAPID key failed: ${String(fetchError ?? "")}`,
       };
     }
 
@@ -353,7 +351,7 @@ export async function registerPushNotifications(
         });
         return {
           success: false,
-          error: `Chyba při vytváření subscription: ${String(subError ?? "")}`,
+          error: `Creating the subscription failed: ${String(subError ?? "")}`,
         };
       }
     } else {
@@ -367,7 +365,7 @@ export async function registerPushNotifications(
     });
   } catch (error) {
     appendPushDebugLog("client", "push register exception", { error });
-    return { success: false, error: `Chyba: ${String(error ?? "")}` };
+    return { success: false, error: String(error ?? "") };
   }
 }
 
