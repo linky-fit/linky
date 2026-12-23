@@ -15,6 +15,7 @@ import type {
   OperationStoreService,
   StoredOperation,
 } from "../ports/OperationStore";
+import { readStoredInteger } from "./counters";
 import { insertOperation, patchOperation } from "./operations";
 
 /**
@@ -49,24 +50,52 @@ export interface QuoteRecordCodec<R extends QuoteRecord> {
   };
 }
 
+/** A record as the stores hold it now, other devices' synced writes included. */
+export interface LatestRecord<R extends QuoteRecord> {
+  readonly record: R;
+  /** Some device stored the quote's proofs. */
+  readonly done: boolean;
+  /** The slot this device itself reserved and has not settled. */
+  readonly ownSlot: number | null;
+}
+
 export interface QuoteRecordStore<R extends QuoteRecord> {
   readonly kind: OperationKind;
   readonly create: (draft: Omit<R, "id">) => Effect.Effect<R>;
-  /** Re-points the record at the slot the latest attempt reserved. */
+  readonly latest: (record: R) => Effect.Effect<LatestRecord<R>>;
+  /**
+   * Re-points the record at the slot the latest attempt reserved, and keeps
+   * the slot on this device, where no other device's attempt replaces it.
+   * Writes nothing once the record is `done`.
+   */
   readonly withCounter: (record: R, counter: number) => Effect.Effect<R>;
-  /** A final outcome; the record leaves `readAll`. */
+  /** A final outcome; the record leaves `readAll`. Never rewrites a `done` one. */
   readonly settle: (
     record: R,
     status: OperationStatus,
     details?: Pick<OperationPatch, "error" | "feePaid">,
   ) => Effect.Effect<void>;
   readonly read: (mint: MintUrl, quoteId: QuoteId) => Effect.Effect<R | null>;
+  /** The quote's record whatever its status, both from one read of the store. */
+  readonly find: (
+    mint: MintUrl,
+    quoteId: QuoteId,
+  ) => Effect.Effect<{
+    readonly record: R;
+    readonly status: OperationStatus;
+  } | null>;
   /** Whether a legacy key-value record for the quote awaits carry-over; writes nothing. */
   readonly hasLegacy: (
     mint: MintUrl,
     quoteId: QuoteId,
   ) => Effect.Effect<boolean>;
-  /** Every pending record, after carrying over legacy key-value records. */
+  /** Forgets this device's slot once another device settled the record. */
+  readonly dropOwnSlot: (record: R) => Effect.Effect<void>;
+  /**
+   * Every open record, after carrying over legacy key-value records: the
+   * pending ones, and those another device closed while this device's own
+   * attempt is unsettled, as only its slot may lead to the proofs.
+   */
   readonly readAll: Effect.Effect<ReadonlyArray<R>>;
   /** The mint-stated expiry, else `createdAt` plus the store's ttl. */
   readonly deadlineOf: (record: R) => number;
@@ -83,12 +112,36 @@ export const quoteRecordStore = <R extends QuoteRecord>(
   codec: QuoteRecordCodec<R>,
   ttlSeconds: number,
 ): QuoteRecordStore<R> => {
-  const decodeStored = (operation: StoredOperation): R | null =>
-    operation.kind === codec.kind && operation.status === "pending"
-      ? codec.fromOperation(operation)
-      : null;
+  const ownSlotPrefix = `linkshu.quoteSlot.${codec.kind}.`;
+  const ownSlotKey = (record: Pick<R, "id">) => ownSlotPrefix + record.id;
 
-  // Every record is the decoded `pending` operation of its id.
+  const readOpen = Effect.gen(function* () {
+    const ownSlotKeys = new Set(yield* ctx.kv.listKeys(ownSlotPrefix));
+    return (yield* ctx.operationStore.loadAll).flatMap((operation) => {
+      if (operation.kind !== codec.kind) return [];
+      const record = codec.fromOperation(operation);
+      return record !== null &&
+        (operation.status === "pending" || ownSlotKeys.has(ownSlotKey(record)))
+        ? [record]
+        : [];
+    });
+  });
+
+  const latest = (record: R): Effect.Effect<LatestRecord<R>> =>
+    Effect.gen(function* () {
+      const ownSlot = yield* readStoredInteger(ctx.kv, ownSlotKey(record), 0);
+      const operation = (yield* ctx.operationStore.loadAll).find(
+        ({ id }) => id === record.id,
+      );
+      return {
+        record: (operation && codec.fromOperation(operation)) ?? record,
+        done: operation?.status === "done",
+        ownSlot: ownSlot === 0 ? null : ownSlot,
+      };
+    });
+
+  const dropOwnSlot = (record: R) => ctx.kv.remove(ownSlotKey(record));
+
   const operationOf = (record: R) => ({
     id: record.id,
     kind: codec.kind,
@@ -140,28 +193,58 @@ export const quoteRecordStore = <R extends QuoteRecord>(
   return {
     kind: codec.kind,
     create,
+    latest,
+    dropOwnSlot,
     withCounter: (record, counter) =>
-      Effect.as(
-        patchOperation(ctx, operationOf(record), { counter }, "attempt"),
-        { ...record, counter },
-      ),
+      Effect.gen(function* () {
+        if (!(yield* latest(record)).done) {
+          yield* ctx.kv.set(ownSlotKey(record), String(counter));
+          yield* patchOperation(
+            ctx,
+            operationOf(record),
+            { counter },
+            "attempt",
+          );
+        }
+        return { ...record, counter };
+      }),
     settle: (record, status, details) =>
-      patchOperation(
-        ctx,
-        operationOf(record),
-        { status, error: null, ...details },
-        `${codec.kind}-${status}`,
-      ),
+      Effect.gen(function* () {
+        if ((yield* latest(record)).done) {
+          if (status === "done") yield* dropOwnSlot(record);
+          return;
+        }
+        yield* patchOperation(
+          ctx,
+          operationOf(record),
+          {
+            status,
+            error: null,
+            // Another device's attempt may have moved it meanwhile.
+            ...(status === "done" && record.counter !== null
+              ? { counter: record.counter }
+              : {}),
+            ...details,
+          },
+          `${codec.kind}-${status}`,
+        );
+        yield* dropOwnSlot(record);
+      }),
     read: (mint, quoteId) =>
+      Effect.map(
+        readOpen,
+        (records) =>
+          records.find(
+            (record) => record.mint === mint && record.quoteId === quoteId,
+          ) ?? null,
+      ),
+    find: (mint, quoteId) =>
       Effect.map(ctx.operationStore.loadAll, (operations) => {
         for (const operation of operations) {
-          const record = decodeStored(operation);
-          if (
-            record !== null &&
-            record.mint === mint &&
-            record.quoteId === quoteId
-          )
-            return record;
+          if (operation.kind !== codec.kind) continue;
+          const record = codec.fromOperation(operation);
+          if (record?.mint === mint && record.quoteId === quoteId)
+            return { record, status: operation.status };
         }
         return null;
       }),
@@ -173,13 +256,7 @@ export const quoteRecordStore = <R extends QuoteRecord>(
         ),
         (raw) => raw !== null && codec.legacy.decode(raw) !== null,
       ),
-    readAll: Effect.gen(function* () {
-      yield* carryOverLegacy;
-      return (yield* ctx.operationStore.loadAll).flatMap((operation) => {
-        const record = decodeStored(operation);
-        return record === null ? [] : [record];
-      });
-    }),
+    readAll: Effect.andThen(carryOverLegacy, readOpen),
     deadlineOf: (record) => record.expiresAt ?? record.createdAt + ttlSeconds,
   };
 };

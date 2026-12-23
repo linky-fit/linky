@@ -1,7 +1,15 @@
 import type { MintProofsConfig } from "@cashu/cashu-ts";
 import { getPubKeyFromPrivKey } from "@cashu/cashu-ts";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
-import { Context, Duration, Effect, Fiber, Layer, Result } from "effect";
+import {
+  Context,
+  Duration,
+  Effect,
+  Fiber,
+  Layer,
+  Result,
+  Schedule,
+} from "effect";
 import type { Scope } from "effect";
 import {
   MintRejected,
@@ -70,6 +78,8 @@ const pollIntervalFor = (ageSeconds: number): Duration.Duration =>
       : Duration.minutes(5);
 /** Transient poll failures are expected offline; a run of them is not. */
 const MAX_CONSECUTIVE_POLL_FAILURES = 10;
+/** Further claims, a poll interval apart, of a quote another device minted. */
+const SYNC_WAIT_CLAIMS = 6;
 
 const quoteOf = (pending: PendingTopup): TopupQuote =>
   new TopupQuote({
@@ -154,6 +164,7 @@ export class Topup extends Context.Service<Topup>()("linkshu/Topup", {
         let lastState: string | null = null;
         let consecutiveFailures = 0;
         for (;;) {
+          const askedAt = yield* nowSeconds;
           const outcome = yield* Effect.result(checkMintQuote(wallet, pending));
           if (Result.isFailure(outcome)) {
             const error = outcome.failure;
@@ -174,7 +185,8 @@ export class Topup extends Context.Service<Topup>()("linkshu/Topup", {
             // PAID and ISSUED both mean the invoice settled; the mint step
             // decides between minting and reclaiming.
             if (state !== QUOTE_UNPAID) return;
-            if ((yield* nowSeconds) > records.deadlineOf(pending)) {
+            // An answer asked for earlier may predate a payment.
+            if (askedAt > records.deadlineOf(pending)) {
               return yield* new QuoteExpired({
                 quoteId: pending.quoteId,
                 mint: pending.mint,
@@ -247,14 +259,11 @@ export class Topup extends Context.Service<Topup>()("linkshu/Topup", {
         ),
         Effect.catchIf(
           (error) => error instanceof QuoteIssuedElsewhere,
-          (error) =>
-            Effect.andThen(
-              records.settle(pending, "failed", { error: error.detail }),
-              new QuoteAlreadyIssued({
-                quoteId: pending.quoteId,
-                mint: pending.mint,
-              }),
-            ),
+          () =>
+            new QuoteAlreadyIssued({
+              quoteId: pending.quoteId,
+              mint: pending.mint,
+            }),
         ),
       );
 
@@ -268,7 +277,14 @@ export class Topup extends Context.Service<Topup>()("linkshu/Topup", {
         for (;;) {
           yield* awaitSettled(wallet, pending);
           const outcome = yield* Effect.result(
-            mintUnderLock(wallet, pending, mintConfig),
+            mintUnderLock(wallet, pending, mintConfig).pipe(
+              // The device that minted it may take a moment to sync.
+              Effect.retry({
+                while: (error) => error._tag === "QuoteAlreadyIssued",
+                times: SYNC_WAIT_CLAIMS,
+                schedule: Schedule.spaced(POLL_INTERVAL),
+              }),
+            ),
           );
           if (Result.isSuccess(outcome)) return outcome.success;
           if (!(outcome.failure instanceof UnpaidMintQuote)) {
@@ -279,9 +295,13 @@ export class Topup extends Context.Service<Topup>()("linkshu/Topup", {
         }
       }).pipe(
         Effect.tapError((error) =>
-          // An expired quote that never reserved slots was never paid.
-          error._tag === "QuoteExpired" && pending.counter === null
-            ? records.settle(pending, "failed")
+          error._tag === "QuoteExpired"
+            ? Effect.flatMap(records.latest(pending), ({ record, ownSlot }) =>
+                // An expired quote that never reserved slots was never paid.
+                record.counter === null && ownSlot === null
+                  ? records.settle(pending, "failed")
+                  : Effect.void,
+              )
             : Effect.void,
         ),
         inspectOperationWith(
@@ -444,7 +464,18 @@ export class Topup extends Context.Service<Topup>()("linkshu/Topup", {
             detail: "mint reports the adopted quote as unpaid",
           });
         }
-        const pending = yield* records.create(draftRecord);
+        // Another device may have adopted it since the read above.
+        const found = yield* records.find(draft.mint, draft.quoteId);
+        if (found?.status === "done") {
+          return yield* new QuoteAlreadyIssued({
+            quoteId: draft.quoteId,
+            mint: draft.mint,
+          });
+        }
+        const pending =
+          found?.status === "pending"
+            ? found.record
+            : yield* records.create(draftRecord);
         const mintConfig = yield* mintConfigFor(pending, options);
         return yield* mintUnderLock(wallet, pending, mintConfig);
       });

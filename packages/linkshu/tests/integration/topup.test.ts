@@ -1,6 +1,6 @@
 import { Mint, Wallet } from "@cashu/cashu-ts";
 import type { MintQuoteBolt11Response } from "@cashu/cashu-ts";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { createECDH } from "node:crypto";
 import {
   Amount,
@@ -15,6 +15,7 @@ import {
   UnixSeconds,
   runLinkshu,
 } from "../../src";
+import { deterministicCounterKey } from "../../src/internal/counters";
 import {
   availableTotalOf,
   durableStorage,
@@ -123,6 +124,73 @@ describe("topup vertical against the local mint", () => {
     expect(availableTotalOf(await Effect.runPromise(proofs.all))).toBe(
       64 - 8 - sent.feePaid,
     );
+  });
+
+  it("mints a quote two unsynced devices claim at once exactly one time", async () => {
+    const seed = randomSeed();
+    const starter = durableStorage();
+    await runLinkshu(
+      { bip39Seed: seed, ...starter.layers },
+      Effect.scoped(
+        Effect.flatMap(Topup, (topup) =>
+          topup.start(
+            new TopupDraft({ mint: mintUrl, amount: Amount.make(64) }),
+          ),
+        ),
+      ),
+    );
+    const [pending] = await pendingOperations(starter.operations, "topup");
+    if (pending === undefined) throw new Error("no pending topup");
+
+    // The record synced, nothing after it does; the counters drifted apart.
+    const devices = [durableStorage(), durableStorage()] as const;
+    for (const { operations } of devices)
+      await Effect.runPromise(operations.insert(pending));
+    await Effect.runPromise(
+      devices[1].kv.set(
+        deterministicCounterKey({
+          mint: pending.mint,
+          unit: pending.unit,
+          keysetId: pending.keysetId ?? expect.fail("no keyset"),
+        }),
+        "201",
+      ),
+    );
+    const outcomes = await Promise.all(
+      devices.map(({ layers }) =>
+        runLinkshu(
+          { bip39Seed: seed, ...layers },
+          Effect.scoped(
+            Effect.gen(function* () {
+              const [handle] = yield* (yield* Topup).resumePending();
+              if (handle === undefined) throw new Error("nothing resumed");
+              // The loser would wait 30 s for a sync that never comes.
+              return yield* Effect.timeoutOption(handle.result, "8 seconds");
+            }),
+          ),
+        ),
+      ),
+    );
+
+    expect(
+      outcomes.flatMap((outcome) =>
+        Option.isSome(outcome) ? [outcome.value.amount] : [],
+      ),
+    ).toEqual([64]);
+    const totals = await Promise.all(
+      devices.map(async ({ proofs }) =>
+        availableTotalOf(await Effect.runPromise(proofs.all)),
+      ),
+    );
+    expect(totals.sort()).toEqual([0, 64]);
+    const statuses = await Promise.all(
+      devices.map(async ({ operations }) =>
+        (await Effect.runPromise(operations.loadAll)).map(
+          ({ status }) => status,
+        ),
+      ),
+    );
+    expect(statuses.flat().sort()).toEqual(["done", "pending"]);
   });
 });
 

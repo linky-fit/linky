@@ -33,10 +33,17 @@ import {
   withCounterLock,
 } from "./counters";
 import type { CounterScope } from "./counters";
-import { isRecoverableOutputCollision } from "./outputCollisions";
-import { insertProofs, knownSecretsOf, toNewProofs } from "./proofs";
+import {
+  isQuotePendingError,
+  isRecoverableOutputCollision,
+} from "./outputCollisions";
+import { insertProofs, toNewProofs } from "./proofs";
 import { answerAt, checkProofStates, unspentProofs } from "./proofStates";
-import type { QuoteRecord, QuoteRecordStore } from "./quoteRecords";
+import type {
+  LatestRecord,
+  QuoteRecord,
+  QuoteRecordStore,
+} from "./quoteRecords";
 
 /**
  * Turning a settled mint quote into `available` proofs, shared by every flow
@@ -49,7 +56,11 @@ import type { QuoteRecord, QuoteRecordStore } from "./quoteRecords";
 
 const MAX_MINT_ATTEMPTS = 5;
 
+/** How far apart the clocks of an account's devices may be. */
+const CLOCK_TOLERANCE_SECONDS = 5 * 60;
+
 export const QUOTE_UNPAID = "UNPAID";
+export const QUOTE_PAID = "PAID";
 export const QUOTE_ISSUED = "ISSUED";
 
 export class UnpaidMintQuote extends MintRejected {
@@ -63,7 +74,11 @@ export class UnpaidMintQuote extends MintRejected {
 }
 type MintUrlLike = ConstructorParameters<typeof MintRejected>[0]["mint"];
 
-/** The mint issued the quote, but none of this wallet's reserved outputs hold unspent proofs. */
+/**
+ * The mint issued the quote or is about to, but no slot known here holds its
+ * unspent outputs. Another device of this wallet may have claimed it without having
+ * synced yet, so this never closes a record.
+ */
 export class QuoteIssuedElsewhere extends MintRejected {}
 
 /** The durable record's claim-relevant slice; flows carry their own extras. */
@@ -112,125 +127,171 @@ export const checkMintQuote = (
     catch: (error) => classifyMintError(record.mint, error),
   });
 
-const persistMinted = <R extends ClaimableQuote>(
+const claimOf = (
+  record: ClaimableQuote,
+  proofs: ReadonlyArray<CashuProof>,
+): Effect.Effect<ClaimedQuote, MintRejected> => {
+  const encoded = encodeCashuProofs({
+    mint: record.mint,
+    unit: record.unit,
+    memo: null,
+    proofs,
+  });
+  return encoded === null
+    ? Effect.fail(malformedProofs(record))
+    : Effect.succeed({
+        operationId: record.id,
+        tokenText: encoded.tokenText,
+        amount: encoded.amount,
+      });
+};
+
+const malformedProofs = (record: ClaimableQuote) =>
+  new MintRejected({
+    mint: record.mint,
+    code: null,
+    detail: "mint returned malformed proofs for the mint quote",
+  });
+
+const storeProofs = <R extends ClaimableQuote>(
   ctx: QuoteClaimContext<R>,
   record: R,
   proofs: ReadonlyArray<CashuProof>,
-): Effect.Effect<ClaimedQuote, MintRejected> =>
-  Effect.gen(function* () {
-    const encoded = encodeCashuProofs({
-      mint: record.mint,
-      unit: record.unit,
-      memo: null,
-      proofs,
-    });
-    const fresh = toNewProofs(
-      proofs,
-      record.mint,
-      record.unit,
-      "available",
-      null,
-    );
-    if (encoded === null || fresh === null) {
-      return yield* new MintRejected({
-        mint: record.mint,
-        code: null,
-        detail: "mint returned malformed proofs from the mint quote",
-      });
-    }
-    yield* insertProofs(ctx, fresh, ctx.reason);
-    // Proofs first: a crash before the record closes costs one reclaim scan
-    // on resume, never the funds.
-    yield* ctx.records.settle(record, "done");
-    return {
-      operationId: record.id,
-      tokenText: encoded.tokenText,
-      amount: encoded.amount,
-    };
-  });
+): Effect.Effect<void, MintRejected> => {
+  const fresh = toNewProofs(
+    proofs,
+    record.mint,
+    record.unit,
+    "available",
+    null,
+  );
+  return fresh === null
+    ? Effect.fail(malformedProofs(record))
+    : Effect.asVoid(insertProofs(ctx, fresh, ctx.reason));
+};
+
+/** How many of the leading proofs add up to exactly `amount`; null when none do. */
+const outputsWorth = (
+  proofs: ReadonlyArray<{ readonly amount: number }>,
+  amount: number,
+): number | null => {
+  let total = 0;
+  for (const [index, proof] of proofs.entries()) {
+    total += proof.amount;
+    if (total >= amount) return total === amount ? index + 1 : null;
+  }
+  return null;
+};
+
+interface ReclaimedSlot {
+  readonly slot: number;
+  readonly claimed: ClaimedQuote;
+  /** The slot held proofs this device had not stored. */
+  readonly storedNew: boolean;
+}
 
 /**
- * The quote is spent at the mint but a crash lost the response: the outputs
- * the reserved slots derive are already signed, so NUT-09 hands them back.
- * Proofs a previous run already stored are not imported twice.
+ * Restores the outputs `slot` derives (NUT-09) and stores the unspent ones
+ * this device misses. Null when the slot holds none of the quote's outputs,
+ * or only ones spent without this device ever storing them.
  */
-const reclaimIssued = <R extends ClaimableQuote>(
+const reclaimSlot = <R extends ClaimableQuote>(
   ctx: QuoteClaimContext<R>,
-  record: R,
-): Effect.Effect<ClaimedQuote, QuoteClaimError> =>
+  { record, done, ownSlot }: LatestRecord<R>,
+  slot: number,
+): Effect.Effect<ReclaimedSlot | null, QuoteClaimError> =>
   Effect.gen(function* () {
-    const counter = record.counter;
-    if (counter === null) {
-      return yield* new QuoteIssuedElsewhere({
-        mint: record.mint,
-        code: null,
-        detail: "quote already issued before this wallet reserved outputs",
-      });
-    }
     const restored = yield* Effect.tryPromise({
       try: () =>
-        ctx.wallet.restore(counter, QUOTE_OUTPUT_BLOCK, {
+        ctx.wallet.restore(slot, QUOTE_OUTPUT_BLOCK, {
           keysetId: record.keysetId,
         }),
       catch: (error) => classifyMintError(record.mint, error),
     });
     const proofs = toDomainProofs(restored.proofs);
-    if (proofs === null) {
-      return yield* new MintRejected({
-        mint: record.mint,
-        code: null,
-        detail: "mint returned malformed proofs from the reclaim scan",
-      });
-    }
+    if (proofs === null) return yield* malformedProofs(record);
+    // The slot's leading outputs add up to the quote, or it was not minted here.
+    const count = outputsWorth(proofs, record.amount);
+    if (count === null) return null;
+    const quoteProofs = proofs.slice(0, count);
+    const cashuProofs = restored.proofs.slice(0, count);
+    const claimed = yield* claimOf(record, cashuProofs);
+    // The device that closed the record stored these proofs; they sync in.
+    if (done && slot !== ownSlot) return { slot, claimed, storedNew: false };
 
-    const known = yield* knownSecretsOf(ctx.proofStore, proofs);
-    const unstored = proofs.filter((proof) => !known.has(proof.secret));
-    if (unstored.length < proofs.length) {
-      // A previous run stored (some of) them already; nothing left to mint.
-      yield* ctx.records.settle(record, "done");
-      const encoded = encodeCashuProofs({
-        mint: record.mint,
-        unit: record.unit,
-        memo: null,
-        proofs: restored.proofs,
-      });
-      if (encoded === null) {
-        return yield* new MintRejected({
-          mint: record.mint,
-          code: null,
-          detail: "mint returned malformed proofs from the reclaim scan",
-        });
-      }
-      return {
-        operationId: record.id,
-        tokenText: encoded.tokenText,
-        amount: encoded.amount,
-      };
+    const stored = yield* ctx.proofStore.findBySecrets(
+      quoteProofs.map(({ secret }) => secret),
+    );
+    const known = new Set(stored.map(({ secret }) => secret));
+    const missing = quoteProofs.filter(({ secret }) => !known.has(secret));
+    // All stored well before the quote existed: another issuance this device's
+    // counter reused the slot of. One missing proof rules it out.
+    if (
+      missing.length === 0 &&
+      stored.every(
+        ({ createdAt }) =>
+          createdAt + CLOCK_TOLERANCE_SECONDS < record.createdAt,
+      )
+    )
+      return null;
+    const states = yield* checkProofStates(ctx.wallet, record.mint, missing);
+    const spendable = new Set(
+      unspentProofs(missing, states).map(({ secret }) => secret),
+    );
+    // Only unspent, missing proofs are stored, so none counts twice.
+    if (spendable.size > 0) {
+      yield* storeProofs(
+        ctx,
+        record,
+        cashuProofs.filter(({ secret }) => spendable.has(secret)),
+      );
     }
-
-    const states = yield* checkProofStates(ctx.wallet, record.mint, unstored);
-    const spendable = unspentProofs(unstored, states);
-    if (spendable.length === 0) {
-      if (unstored.every((_, index) => answerAt(states, index) === "spent")) {
-        return yield* new QuoteIssuedElsewhere({
-          mint: record.mint,
-          code: null,
-          detail: "quote already issued and no reserved output is unspent",
-        });
-      }
+    const spent = missing.filter(
+      (_, index) => answerAt(states, index) === "spent",
+    );
+    if (spendable.size + spent.length < missing.length) {
       return yield* new MintRejected({
         mint: record.mint,
         code: null,
         detail:
-          "quote already issued and the mint has not confirmed its reserved outputs spent",
+          "quote already issued and the mint has not confirmed the state of all its reserved outputs",
       });
     }
-    // Only unspent, unstored proofs reach here, so storing them cannot
-    // double-count balance.
-    const reclaimed = restored.proofs.filter((proof) =>
-      spendable.some((candidate) => candidate.secret === proof.secret),
-    );
-    return yield* persistMinted(ctx, record, reclaimed);
+    return spent.length === quoteProofs.length
+      ? null
+      : { slot, claimed, storedNew: spendable.size > 0 };
+  });
+
+/**
+ * The quote is spent at the mint: by this device before a crash lost the
+ * response, or by another one. Both this device's own slot and the record's
+ * are searched before the record closes, because the record holds only the
+ * slot of whichever device wrote last.
+ */
+const reclaimIssued = <R extends ClaimableQuote>(
+  ctx: QuoteClaimContext<R>,
+  latest: LatestRecord<R>,
+): Effect.Effect<ClaimedQuote, QuoteClaimError> =>
+  Effect.gen(function* () {
+    const { record, done, ownSlot } = latest;
+    const found: ReclaimedSlot[] = [];
+    for (const slot of new Set([ownSlot, record.counter])) {
+      if (slot === null) continue;
+      const reclaimed = yield* reclaimSlot(ctx, latest, slot);
+      if (reclaimed !== null) found.push(reclaimed);
+    }
+    const best = found.find(({ storedNew }) => storedNew) ?? found[0];
+    if (best === undefined) {
+      // The record is closed and the mint signed nothing for this device.
+      if (done) yield* ctx.records.dropOwnSlot(record);
+      return yield* new QuoteIssuedElsewhere({
+        mint: record.mint,
+        code: null,
+        detail: "quote already issued and no known slot holds unspent outputs",
+      });
+    }
+    yield* ctx.records.settle({ ...record, counter: best.slot }, "done");
+    return best.claimed;
   });
 
 /**
@@ -249,22 +310,25 @@ export const claimMintQuote = <R extends ClaimableQuote>(
     scope,
   )(
     Effect.gen(function* () {
-      let record = pending;
       let lastCollision: unknown = null;
       for (let attempt = 0; attempt < MAX_MINT_ATTEMPTS; attempt += 1) {
-        const quote = yield* checkMintQuote(ctx.wallet, record);
-        if (quote.state === QUOTE_ISSUED) {
-          return yield* reclaimIssued(ctx, record);
+        const quote = yield* checkMintQuote(ctx.wallet, pending);
+        const latest = yield* ctx.records.latest(pending);
+        // A record closed meanwhile outranks a state the mint sent earlier.
+        if (quote.state === QUOTE_ISSUED || latest.done) {
+          return yield* reclaimIssued(ctx, latest);
         }
         if (quote.state === QUOTE_UNPAID) {
-          return yield* new UnpaidMintQuote(record.mint);
+          return yield* new UnpaidMintQuote(pending.mint);
         }
 
         const counter =
-          record.counter ?? (yield* nextCounter(ctx, ctx.wallet, scope));
+          latest.ownSlot ??
+          latest.record.counter ??
+          (yield* nextCounter(ctx, ctx.wallet, scope));
         // Both writes land before the outputs are derived: a crash now
         // resumes onto the same slots instead of burning a second block.
-        record = yield* ctx.records.withCounter(record, counter);
+        const record = yield* ctx.records.withCounter(latest.record, counter);
         yield* advanceCounterTo(
           ctx.kv,
           ctx.inspector,
@@ -286,14 +350,44 @@ export const claimMintQuote = <R extends ClaimableQuote>(
           }),
         );
         if (Result.isSuccess(outcome)) {
-          return yield* persistMinted(ctx, record, outcome.success);
+          const claimed = yield* claimOf(record, outcome.success);
+          yield* storeProofs(ctx, record, outcome.success);
+          // Proofs first: a crash before the record closes costs one reclaim
+          // scan on resume, never the funds.
+          yield* ctx.records.settle(record, "done");
+          return claimed;
         }
         const raw = outcome.failure;
+        const error = classifyMintError(record.mint, raw);
+        // Another device may have minted it since the check. Its slot must be
+        // read before a collision moves the record past it.
+        if (error._tag === "MintRejected") {
+          const refused = yield* Effect.result(
+            checkMintQuote(ctx.wallet, record),
+          );
+          if (
+            Result.isSuccess(refused) &&
+            refused.success.state === QUOTE_ISSUED
+          ) {
+            return yield* reclaimIssued(ctx, yield* ctx.records.latest(record));
+          }
+          // Without the mint's word the slot may be the one it signed.
+          if (Result.isFailure(refused) && isRecoverableOutputCollision(raw)) {
+            return yield* Effect.fail(refused.failure);
+          }
+        }
+        if (isQuotePendingError(raw)) {
+          return yield* new QuoteIssuedElsewhere({
+            mint: record.mint,
+            code: null,
+            detail: "the mint is issuing the quote to another request",
+          });
+        }
         if (!isRecoverableOutputCollision(raw)) {
-          return yield* Effect.fail(classifyMintError(record.mint, raw));
+          return yield* Effect.fail(error);
         }
         lastCollision = raw;
-        record = yield* ctx.records.withCounter(
+        yield* ctx.records.withCounter(
           record,
           yield* recoverFromCollision(
             {
@@ -308,7 +402,7 @@ export const claimMintQuote = <R extends ClaimableQuote>(
           ),
         );
       }
-      return yield* Effect.fail(classifyMintError(record.mint, lastCollision));
+      return yield* Effect.fail(classifyMintError(pending.mint, lastCollision));
     }),
   );
 };

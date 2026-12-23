@@ -10,6 +10,7 @@ import { pollUntil } from "../internal/poll";
 import {
   checkMintQuote,
   claimMintQuote,
+  QUOTE_PAID,
   QUOTE_UNPAID,
 } from "../internal/quoteClaim";
 import type { ClaimedQuote, QuoteClaimContext } from "../internal/quoteClaim";
@@ -955,7 +956,14 @@ export class Autoswap extends Context.Service<Autoswap>()("linkshu/Autoswap", {
           Effect.map((claimed) => resultOf(pending, "claimed", claimed)),
           Effect.catch((error) =>
             error._tag === "MintRejected"
-              ? expireOrKeep(pending)
+              ? // An issued quote is money: only its proofs close the claim.
+                Effect.flatMap(checkMintQuote(wallet, pending), (quote) =>
+                  quote.state === QUOTE_PAID
+                    ? expireOrKeep(pending)
+                    : Effect.succeed(
+                        resultOf(pending, "not-claimable-yet", null),
+                      ),
+                )
               : Effect.succeed(resultOf(pending, "not-claimable-yet", null)),
           ),
         );
