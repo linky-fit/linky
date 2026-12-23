@@ -308,14 +308,6 @@ interface Participant {
   readonly chatId: string | null;
 }
 
-const problemCopy = {
-  token: "groupToken",
-  failed: "groupFailed",
-  missingRelays: "groupMissingRelays",
-  partial: "groupPartial",
-  storage: "groupStorage",
-} as const;
-
 type GroupCommands = Pick<
   ReturnType<typeof useGroupComposer>,
   "select" | "react" | "deleteMessage"
@@ -897,9 +889,7 @@ function GroupComposer({
   const unknown = people.some((person) => !person.saved);
   const failure =
     problem &&
-    t(problemCopy[problem]).replace("{names}", () =>
-      failed.map(nameOf).join(", "),
-    );
+    t(problem).replace("{names}", () => failed.map(nameOf).join(", "));
   const canAttach = !blocked && !busy && context?.kind !== "edit";
   const canSend =
     !busy &&
@@ -1097,7 +1087,7 @@ function GroupRename({
       variant="caption"
       color="$dangerText"
     >
-      {t(problemCopy[error.problem]).replace("{names}", () =>
+      {t(error.problem).replace("{names}", () =>
         error.failed.map(nameOf).join(", "),
       )}
     </Text>

@@ -98,6 +98,7 @@ export const useChatActions = (
     setChatSendIsBusy,
     setStatus,
     t,
+    takeBackMessage: chatWrites.takeBackMessage,
     triggerChatScrollToBottom: onSent,
     updateLocalNostrMessage: chatWrites.updateLocalNostrMessage,
     privateImages,

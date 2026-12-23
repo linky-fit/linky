@@ -20,10 +20,9 @@ import { diag, msSince } from "../../diagnostics/diagnosticsLog";
 import { reportAppLog } from "../../inspector/appLog";
 import { nextFrame, nowSeconds } from "../../utils/time";
 import { makeLocalId } from "../../utils/validation";
-import {
-  chatAttachmentErrorKey,
-  privateImageMessageContent,
-} from "../../lib/privateImageMessage";
+import { reportChatFailure } from "../../lib/chatFailure";
+import { privateImageMessageContent } from "../../lib/privateImageMessage";
+import type { ChatWrites } from "../../state/messages/chatWrites";
 import type {
   AppendLocalNostrMessage,
   ContactIdentityRowLike,
@@ -80,6 +79,7 @@ interface UseSendChatMessageParams<
   setChatSendIsBusy: React.Dispatch<React.SetStateAction<boolean>>;
   setStatus: React.Dispatch<React.SetStateAction<string | null>>;
   t: Translate;
+  takeBackMessage: ChatWrites["takeBackMessage"];
   triggerChatScrollToBottom: (messageId?: string) => void;
   updateLocalNostrMessage: UpdateLocalNostrMessage;
   /** Null where images cannot be sent; an image send then fails. */
@@ -90,8 +90,8 @@ interface UseSendChatMessageParams<
     | undefined;
 }
 
-/** `stored`: the message is in the conversation but the outbox did not take it, so it is not on its way. */
-export type ChatSendOutcome = "enqueued" | "failed" | "stored";
+/** `failed`: nothing is on its way, and the draft and the reply are back in the composer. */
+export type ChatSendOutcome = "enqueued" | "failed";
 
 export const useSendChatMessage = <
   TRoute extends { kind: string },
@@ -113,6 +113,7 @@ export const useSendChatMessage = <
   setChatSendIsBusy,
   setStatus,
   t,
+  takeBackMessage,
   triggerChatScrollToBottom,
   updateLocalNostrMessage,
   privateImages,
@@ -166,7 +167,7 @@ export const useSendChatMessage = <
       const clearDraft = options?.clearDraft !== false;
       const clearReply =
         (options?.clearReplyContext ?? clearDraft) && activeReplyToId !== "";
-      // The draft and the reply leave the composer at the tap and come back unless the message gets stored; whatever was typed or picked since stays.
+      // The draft and the reply leave the composer at the tap and come back unless the outbox takes the message; whatever was typed or picked since stays.
       let draftTaken = false;
       let replyTaken = false;
       if (clearDraft)
@@ -190,7 +191,8 @@ export const useSendChatMessage = <
             replyTaken && previous === null ? activeReplyContext : previous,
           );
       };
-      let stored = false;
+      let enqueued = false;
+      let appendedRumorId: RumorId | null = null;
 
       try {
         // The emptied composer paints and starts its animations before the send's work takes the thread.
@@ -250,6 +252,7 @@ export const useSendChatMessage = <
             ? { _tag: "chat.image", draft }
             : { _tag: "chat.text", draft };
         const rumorId = isPubkey(myPubHex) ? outboxRumorId(op, myPubHex) : null;
+        appendedRumorId = rumorId;
         const appended = appendLocalNostrMessage({
           contactId: String(selectedContact.id),
           direction: "out",
@@ -284,8 +287,6 @@ export const useSendChatMessage = <
         const written = await appended.written;
         sendStage("localWritten", { ok: written.ok });
         if (!written.ok) throw new Error(written.error);
-        stored = true;
-        if (sharedListing) clearAttachedListing();
         // The outbox gift-wraps on this thread; the emptied composer and the new message paint first.
         await nextFrame();
         const enqueueStartedAt = performance.now();
@@ -299,10 +300,9 @@ export const useSendChatMessage = <
           ok: Exit.isSuccess(exit),
           rumor: Exit.isSuccess(exit) ? exit.value.rumorId : null,
         });
-        if (Exit.isFailure(exit)) {
-          setStatus(`${t("errorPrefix")}: ${Cause.pretty(exit.cause)}`);
-          return "stored";
-        }
+        if (Exit.isFailure(exit)) throw Cause.squash(exit.cause);
+        enqueued = true;
+        if (sharedListing) clearAttachedListing();
 
         if (!browserReportsOffline())
           void fetchPeerPreferences(contactPubHex).then((result) => {
@@ -336,15 +336,19 @@ export const useSendChatMessage = <
         }
         return "enqueued";
       } catch (e) {
-        const attachmentErrorKey = chatAttachmentErrorKey(e);
+        if (enqueued) throw e;
+        if (appendedRumorId !== null) await takeBackMessage(appendedRumorId);
         setStatus(
-          attachmentErrorKey
-            ? t(attachmentErrorKey)
-            : `${t("errorPrefix")}: ${String(e ?? "unknown")}`,
+          t(
+            reportChatFailure("send", e, "chatSendFailed", {
+              contact: String(selectedContact.id),
+              ...(appendedRumorId === null ? {} : { rumor: appendedRumorId }),
+            }),
+          ),
         );
         return "failed";
       } finally {
-        if (!stored) giveBack();
+        if (!enqueued) giveBack();
         setChatSendIsBusy(false);
       }
     },
@@ -366,6 +370,7 @@ export const useSendChatMessage = <
       setChatSendIsBusy,
       setStatus,
       t,
+      takeBackMessage,
       triggerChatScrollToBottom,
       updateLocalNostrMessage,
       privateImages,

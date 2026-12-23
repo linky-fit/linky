@@ -747,7 +747,8 @@ export const pt = {
   groupMissingRelays:
     "Nenhum relay de mensagens privadas encontrado para {names}. Tente novamente.",
   groupPartial: "Entrega não confirmada para {names}. Tente enviar novamente.",
-  groupStorage: "Não foi possível salvar a mensagem neste dispositivo.",
+  groupStorage:
+    "Enviado, mas não foi possível salvar neste aparelho. Não é preciso enviar de novo.",
   scanAnimatedQrNeedsCamera:
     "Esta é uma parte de um QR code animado. Escaneie com a câmera e fique parado por um momento.",
   scanDiagnosticsReads: "códigos lidos: {reads}",
@@ -800,6 +801,22 @@ export const pt = {
   chatUnknownContactBlocked: "Contato bloqueado.",
   chatUnknownContactAddFailed: "Ainda não é possível adicionar este contato.",
   chatQueued: "Na fila para entrega.",
+  chatSendFailed:
+    "Mensagem não enviada. Tente de novo. Se continuar falhando, verifique se há espaço livre no aparelho.",
+  chatEditFailed:
+    "Edição não enviada. Seu texto continua no campo de mensagem. Tente de novo.",
+  chatEditNotSaved:
+    "Sua edição será enviada, mas não foi possível salvá-la neste aparelho, que ainda pode mostrar o texto antigo. Não é preciso enviar de novo.",
+  chatDeleteFailed: "Mensagem não apagada. Tente de novo.",
+  chatDeleteNotSaved:
+    "A mensagem será apagada para a outra pessoa, mas não foi possível apagá-la neste aparelho. Tente de novo.",
+  chatReactionFailed: "Sua reação não mudou. Tente de novo.",
+  chatReactionNotRemoved:
+    "A outra pessoa deixará de ver sua reação, mas não foi possível removê-la deste aparelho. Tente de novo.",
+  chatAttachmentUploadFailed:
+    "Arquivo não enviado porque o upload falhou. Verifique sua conexão e tente de novo.",
+  chatAttachmentUnreadable:
+    "Arquivo não enviado porque o Linky não consegue abri-lo. Escolha-o de novo ou tente outro.",
   chatPendingShort: "pendente",
   chatSeenShort: "visto",
   chatScrollToLatest: "Ir para a mensagem mais recente",

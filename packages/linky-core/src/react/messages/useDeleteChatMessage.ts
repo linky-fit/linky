@@ -9,7 +9,9 @@ import { useLinkstrCommands } from "@linky-fit/linkstr-react";
 import { Cause, Exit, Schema } from "effect";
 import React from "react";
 import { reportAppLog } from "../../inspector/appLog";
-import type { Translate } from "../../i18n/index";
+import type { I18nKey, Translate } from "../../i18n/index";
+import { reportChatFailure } from "../../lib/chatFailure";
+import { LocalizedError } from "../../utils/localizedError";
 import { makeLocalId } from "../../utils/validation";
 import { parsePrivateImageMessage } from "../../lib/privateImageMessage";
 import type { WriteOutcome } from "../../lib/storeWrite";
@@ -33,8 +35,9 @@ interface UseDeleteChatMessageParams<TContact extends ContactIdentityRowLike> {
 }
 
 /**
- * Deletes a message for both sides: the local row turns into a placeholder at
- * once, and a NIP-09 deletion request is queued for the peer. A message that
+ * Deletes a message for both sides: a NIP-09 deletion request is queued for
+ * the peer, then the local row turns into a placeholder, so a message whose
+ * request could not be queued stays and can be deleted again. A message that
  * never got a rumor id (nothing was enqueued for it) is only marked locally.
  */
 export const useDeleteChatMessage = <TContact extends ContactIdentityRowLike>({
@@ -51,18 +54,24 @@ export const useDeleteChatMessage = <TContact extends ContactIdentityRowLike>({
       const messageId = message.id.trim();
       if (!messageId) return;
       const rumorId = (message.rumorId ?? "").trim();
-      void markLocalNostrMessageDeleted(message);
-      if (!isRumorId(rumorId)) return;
-
-      if (!currentNsec) {
-        setStatus(t("profileMissingNpub"));
-        return;
-      }
+      const markDeleted = async (failureKey: I18nKey) => {
+        const marked = await markLocalNostrMessageDeleted(message);
+        if (!marked.ok) throw new LocalizedError(failureKey, marked.error);
+      };
       try {
+        if (!isRumorId(rumorId)) {
+          await markDeleted("chatDeleteFailed");
+          return;
+        }
+        if (!currentNsec) {
+          setStatus(t("profileMissingNpub"));
+          return;
+        }
         const identity = selectedContact
           ? await resolveNostrChatIdentity(currentNsec, selectedContact)
           : null;
         if (!identity || !isPubkey(identity.contactPubHex)) {
+          await markDeleted("chatDeleteFailed");
           setStatus(t("chatMissingContactNpub"));
           return;
         }
@@ -79,10 +88,8 @@ export const useDeleteChatMessage = <TContact extends ContactIdentityRowLike>({
           op: { _tag: "chat.delete", draft },
           ref: OutboxRef.make(`deletion:${messageId}`),
         });
-        if (Exit.isFailure(exit)) {
-          setStatus(`${t("errorPrefix")}: ${Cause.pretty(exit.cause)}`);
-          return;
-        }
+        if (Exit.isFailure(exit)) throw Cause.squash(exit.cause);
+        await markDeleted("chatDeleteNotSaved");
         reportAppLog({
           tag: "messages.deleted",
           summary: "Deleted a message for both sides",
@@ -94,7 +101,14 @@ export const useDeleteChatMessage = <TContact extends ContactIdentityRowLike>({
           payload: { direction: message.direction },
         });
       } catch (e) {
-        setStatus(`${t("errorPrefix")}: ${String(e ?? "unknown")}`);
+        setStatus(
+          t(
+            reportChatFailure("delete", e, "chatDeleteFailed", {
+              message: rumorId || messageId,
+              contact: message.contactId,
+            }),
+          ),
+        );
       }
     },
     [

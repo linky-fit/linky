@@ -736,7 +736,8 @@ export const sk = {
     "Pre {names} sa nenašli relaye pre súkromné správy. Skúste to znova.",
   groupPartial:
     "Doručenie sa nepodarilo potvrdiť pre {names}. Skúste správu odoslať znova.",
-  groupStorage: "Správu sa nepodarilo uložiť na tomto zariadení.",
+  groupStorage:
+    "Odoslané, ale na tomto zariadení sa to nepodarilo uložiť. Znova to posielať nemusíte.",
   scanAnimatedQrNeedsCamera:
     "Toto je len časť animovaného QR kódu. Naskenuj ho kamerou a chvíľu na ňom podrž.",
   scanDiagnosticsReads: "prečítaných kódov: {reads}",
@@ -789,6 +790,22 @@ export const sk = {
   chatUnknownContactBlocked: "Kontakt bol zablokovaný.",
   chatUnknownContactAddFailed: "Tento kontakt sa zatiaľ nepodarilo pridať.",
   chatQueued: "Správa zaradená do frontu.",
+  chatSendFailed:
+    "Správa sa neodoslala. Skúste to znova. Ak to nepomôže, skontrolujte voľné miesto v zariadení.",
+  chatEditFailed:
+    "Úprava sa neodoslala. Váš text zostal v poli na správu. Skúste to znova.",
+  chatEditNotSaved:
+    "Úprava sa odošle, ale na tomto zariadení sa ju nepodarilo uložiť, takže tu môže zostať pôvodný text. Znova ju posielať nemusíte.",
+  chatDeleteFailed: "Správa sa nevymazala. Skúste to znova.",
+  chatDeleteNotSaved:
+    "Druhej strane sa správa vymaže, ale na tomto zariadení sa ju vymazať nepodarilo. Skúste to znova.",
+  chatReactionFailed: "Vaša reakcia sa nezmenila. Skúste to znova.",
+  chatReactionNotRemoved:
+    "Druhej strane vaša reakcia zmizne, ale na tomto zariadení sa ju odobrať nepodarilo. Skúste to znova.",
+  chatAttachmentUploadFailed:
+    "Súbor sa neodoslal, pretože sa ho nepodarilo nahrať. Skontrolujte pripojenie a skúste to znova.",
+  chatAttachmentUnreadable:
+    "Súbor sa neodoslal, pretože ho Linky nevie otvoriť. Vyberte ho znova alebo skúste iný.",
   chatPendingShort: "čaká",
   chatSeenShort: "prečítané",
   chatScrollToLatest: "Prejsť na najnovšiu správu",

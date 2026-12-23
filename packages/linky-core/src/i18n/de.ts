@@ -748,7 +748,8 @@ export const de = {
   groupMissingRelays:
     "Keine Relays für private Nachrichten für {names} gefunden. Versuche es erneut.",
   groupPartial: "Zustellung für {names} nicht bestätigt. Versuche es erneut.",
-  groupStorage: "Nachricht konnte auf diesem Gerät nicht gespeichert werden.",
+  groupStorage:
+    "Gesendet, aber auf diesem Gerät nicht gespeichert. Du musst nichts erneut senden.",
   scanAnimatedQrNeedsCamera:
     "Das ist nur ein Teil eines animierten QR-Codes. Scanne ihn mit der Kamera und halte kurz still.",
   scanDiagnosticsReads: "gelesene Codes: {reads}",
@@ -802,6 +803,23 @@ export const de = {
   chatUnknownContactAddFailed:
     "Dieser Kontakt kann noch nicht hinzugefügt werden.",
   chatQueued: "Zum Senden vorgemerkt.",
+  chatSendFailed:
+    "Nachricht nicht gesendet. Versuche es erneut. Wenn es weiterhin nicht klappt, prüfe den freien Speicherplatz auf deinem Gerät.",
+  chatEditFailed:
+    "Änderung nicht gesendet. Dein Text steht noch im Nachrichtenfeld. Versuche es erneut.",
+  chatEditNotSaved:
+    "Deine Änderung wird gesendet, konnte aber auf diesem Gerät nicht gespeichert werden. Hier steht vielleicht noch der alte Text. Du musst sie nicht erneut senden.",
+  chatDeleteFailed: "Nachricht nicht gelöscht. Versuche es erneut.",
+  chatDeleteNotSaved:
+    "Bei der anderen Person wird die Nachricht gelöscht, auf diesem Gerät hat es nicht geklappt. Versuche es erneut.",
+  chatReactionFailed:
+    "Deine Reaktion wurde nicht geändert. Versuche es erneut.",
+  chatReactionNotRemoved:
+    "Die andere Person sieht deine Reaktion bald nicht mehr, auf diesem Gerät konnte sie aber nicht entfernt werden. Versuche es erneut.",
+  chatAttachmentUploadFailed:
+    "Datei nicht gesendet, weil sie nicht hochgeladen werden konnte. Prüfe deine Verbindung und versuche es erneut.",
+  chatAttachmentUnreadable:
+    "Datei nicht gesendet, weil Linky sie nicht öffnen kann. Wähle sie noch einmal aus oder nimm eine andere.",
   chatPendingShort: "ausstehend",
   chatSeenShort: "gelesen",
   chatScrollToLatest: "Zur neuesten Nachricht",

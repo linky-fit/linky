@@ -259,6 +259,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The NUT-18 payment payload left over the request's transport: a NIP-17 message to the request's nprofile and its relays, or a POST to its URL. queued means the message is stored but no relay took it yet; failed POSTs are taken back into the wallet.",
   "messages.deleted":
     "The user deleted a message for both sides: the local row became a placeholder (deletedAtSec set, text replaced), its reactions went, and a NIP-09 deletion request (kind 5 with a k tag naming the message kind) was queued for the peer. The rumor link is the deletion, the message link the deleted rumor id.",
+  "messages.actionFailed":
+    "Sending, editing, deleting or reacting to a message in a direct conversation failed on this device. The payload names the action, the copy the user saw and the technical reason. Nothing is retried on its own unless the copy says the change will still be sent.",
   "messages.deletedByPeer":
     "The peer deleted a message of the conversation; the matching local row became a placeholder and its reactions were removed. A deletion is honoured only for messages of the chat with that peer.",
   "messages.deletionConfirmed":

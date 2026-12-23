@@ -27,6 +27,7 @@ import { Cause, Exit, Option } from "effect";
 import { Atom } from "effect/reactivity";
 import { useContext, useMemo } from "react";
 import { reportAppLog } from "../../inspector/appLog";
+import type { I18nKey } from "../../i18n/index";
 import { buildUnknownContactId } from "../../lib/contactIdentity";
 import { deriveDefaultProfile } from "../../lib/derivedProfile";
 import {
@@ -51,8 +52,10 @@ import {
   createContactNameFormatter,
   isDeletedContact,
 } from "../../utils/contactName";
+import { localizedErrorKey } from "../../utils/localizedError";
 import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
 import { nowSeconds } from "../../utils/time";
+import { getUnknownErrorMessage } from "../../utils/unknown";
 import { makeLocalId } from "../../utils/validation";
 
 export type {
@@ -143,9 +146,9 @@ export function useGroupConversations() {
   return { ...people, groups, start };
 }
 
-type Problem = "token" | "failed" | "missingRelays" | "partial" | "storage";
 interface SendError {
-  problem: Problem;
+  /** The copy that explains it; `{names}` stands for the `failed` peers. */
+  problem: I18nKey;
   failed: readonly Pubkey[];
   retry?: GroupSendDraft;
   /** The staged file `retry` carries. */
@@ -213,7 +216,7 @@ function useGroupDelivery(
         links: { client: message.clientId },
         payload: { reason: failure?._tag, retry: !!message.retryOnly },
       });
-      setError({ problem: "failed", failed: [], retry: message, file });
+      setError({ problem: "groupFailed", failed: [], retry: message, file });
       return false;
     }
     const { rumorId, missingRelays, failed } = result.value;
@@ -227,7 +230,7 @@ function useGroupDelivery(
       record(groupPublications(result.value, me));
     if (missingRelays.length) {
       setError({
-        problem: "missingRelays",
+        problem: "groupMissingRelays",
         failed: missingRelays,
         retry: message,
         file,
@@ -237,7 +240,9 @@ function useGroupDelivery(
     if (failed.length) {
       setError({
         problem:
-          failed.length === group.recipients.length + 1 ? "failed" : "partial",
+          failed.length === group.recipients.length + 1
+            ? "groupFailed"
+            : "groupPartial",
         failed,
         retry:
           "action" in message
@@ -267,7 +272,7 @@ function useGroupDelivery(
         sentAt: message.sentAt,
       }),
     );
-    setError(written.ok ? null : { problem: "storage", failed: [] });
+    setError(written.ok ? null : { problem: "groupStorage", failed: [] });
     return true;
   };
   const publish = (message: GroupSendDraft) => run(() => deliver(message));
@@ -295,7 +300,7 @@ export function useGroupRename(group: GroupConversation) {
     const retry = pending?.subject === subject ? pending : null;
     if (!subject || (!retry && subject === group.subject)) return false;
     if (isGroupPayment(subject)) {
-      setError({ problem: "token", failed: [] });
+      setError({ problem: "groupToken", failed: [] });
       return false;
     }
     const renamed = await publish(
@@ -384,7 +389,7 @@ export function useGroupComposer<F>(
         return false;
       const subject = group.messages.length === 0 ? group.subject : null;
       if (isGroupPayment(note) || (subject && isGroupPayment(subject))) {
-        setError({ ...error, problem: "token", failed: [] });
+        setError({ ...error, problem: "groupToken", failed: [] });
         return false;
       }
       if (!editing) setText("");
@@ -411,13 +416,19 @@ export function useGroupComposer<F>(
                   image: await attachments.upload(file),
                   ...delivery(after),
                 });
-        } catch {
+        } catch (error) {
           reportAppLog({
             tag: "groupConversations.delivery",
             summary: "Group attachment upload failed",
-            payload: { reason: "upload" },
+            payload: {
+              reason: "upload",
+              detail: getUnknownErrorMessage(error, "unknown"),
+            },
           });
-          setError({ problem: "failed", failed: [] });
+          setError({
+            problem: localizedErrorKey(error, "chatAttachmentUploadFailed"),
+            failed: [],
+          });
           restoreDraft();
           return false;
         }
