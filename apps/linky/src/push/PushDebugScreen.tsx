@@ -110,7 +110,7 @@ export function PushDebugScreen() {
     pushToast(
       result.success
         ? t("notificationsRegistered")
-        : (result.error ?? t("notificationsError")),
+        : (result.error ?? t("notificationsEnableError")),
     );
   };
   const unregister = async () => {

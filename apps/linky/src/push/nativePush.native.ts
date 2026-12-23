@@ -71,20 +71,44 @@ export const requestNotificationPermission = async (): Promise<boolean> => {
   return isGranted(await Notifications.requestPermissionsAsync());
 };
 
-/** Fails on a simulator, or on an Android phone without Google Play Services. */
+const PUSH_TOKEN_WAIT_MS = 12_000;
+
+/** What Firebase reports when Google Play services are missing or never answer; offline it reports other errors. */
+const NO_PLAY_SERVICES = /MISSING_INSTANCEID_SERVICE|TIMEOUT/;
+
+/** Fails on a simulator, or on an Android phone without Google Play services; a token that arrives after the wait is dropped. */
 const fetchExpoPushToken = async (): Promise<
-  { token: string } | { error: string }
+  | { token: string }
+  | Omit<Extract<PushRegistrationResult, { success: false }>, "success">
 > => {
   const eas = decodeEasConfig(Constants.expoConfig?.extra?.eas);
   if (Option.isNone(eas)) return { error: "The build names no EAS project" };
+  const giveUp = sleep(PUSH_TOKEN_WAIT_MS).then(() => {
+    throw new Error("TIMEOUT waiting for the push token");
+  });
+  let devicePushToken: Notifications.DevicePushToken | undefined;
   try {
-    const { data } = await Notifications.getExpoPushTokenAsync({
-      projectId: eas.value.projectId,
-    });
+    devicePushToken = await Promise.race([
+      Notifications.getDevicePushTokenAsync(),
+      giveUp,
+    ]);
+    const { data } = await Promise.race([
+      Notifications.getExpoPushTokenAsync({
+        projectId: eas.value.projectId,
+        devicePushToken,
+      }),
+      giveUp,
+    ]);
     return { token: data };
   } catch (error) {
+    const detail = getUnknownErrorMessage(error, "unknown");
     return {
-      error: `No push token on this device: ${getUnknownErrorMessage(error, "unknown")}`,
+      error: `No push token on this device: ${detail}`,
+      ...(Platform.OS === "android" &&
+      devicePushToken === undefined &&
+      NO_PLAY_SERVICES.test(detail)
+        ? { reason: "push_unavailable" }
+        : {}),
     };
   }
 };
@@ -152,7 +176,7 @@ const subscribe = async (
   if (!(await hasNotificationPermission()))
     return { success: false, error: "Notification permission not granted" };
   const fetched = await fetchExpoPushToken();
-  if ("error" in fetched) return { success: false, error: fetched.error };
+  if (!("token" in fetched)) return { success: false, ...fetched };
   const { token } = fetched;
   const dataOnly = await showsPushesItself();
   const calls = await callRegistration(currentNsec, dataOnly).catch(
