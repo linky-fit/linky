@@ -9,6 +9,7 @@ import { NO_GROUP_FILTER } from "../../utils/constants";
 import { getContactGroups } from "../../utils/contactGroups";
 import { isDeletedContact } from "../../utils/contactName";
 import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
+import { normalizeSearchText } from "../../utils/searchText";
 import {
   activeContactGroupAtom,
   contactsSearchAtom,
@@ -81,7 +82,7 @@ export const useContactsListView = (onContactsTab: boolean) => {
   );
 
   const contactsSearchParts = React.useMemo(() => {
-    const normalized = contactsSearch.trim().toLowerCase();
+    const normalized = normalizeSearchText(contactsSearch);
     if (!normalized) return [];
     return normalized.split(/\s+/).filter(Boolean);
   }, [contactsSearch]);
@@ -102,7 +103,7 @@ export const useContactsListView = (onContactsTab: boolean) => {
         contact.unknownPubkeyHex,
         ...statusFilterValues,
       ]
-        .map((value) => (value ?? "").trim().toLowerCase())
+        .map((value) => normalizeSearchText(value ?? ""))
         .filter(Boolean)
         .join(" ");
 

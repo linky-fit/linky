@@ -37,6 +37,7 @@ import {
   normalizeLocale,
   formatShortNpub,
 } from "@linky-fit/linky-core/utils/formatting";
+import { normalizeSearchText } from "@linky-fit/linky-core/utils/searchText";
 import {
   Avatar,
   Button,
@@ -117,10 +118,10 @@ export function NewGroupScreen() {
   const [subject, setSubject] = useState("");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Pubkey[]>([]);
-  const query = search.trim().toLowerCase();
+  const query = normalizeSearchText(search);
   const visible = contacts.filter(
     ({ name, npub }) =>
-      name.toLowerCase().includes(query) || npub.includes(query),
+      normalizeSearchText(name).includes(query) || npub.includes(query),
   );
   const id = me && groupId([...selected, me]);
   const existing = groups?.find(

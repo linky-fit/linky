@@ -12,6 +12,7 @@ import {
   contactsSearchAtom,
 } from "@linky-fit/linky-core/state/contacts/contactsList";
 import { tokenContactPickAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
+import { normalizeSearchText } from "@linky-fit/linky-core/utils/searchText";
 import type { AvatarProps } from "@linky-fit/ui";
 import { useMemo } from "react";
 import { localSeenAtom } from "../chat/localReadCursor";
@@ -49,7 +50,7 @@ export function useGroupRows(
   const seen = useAtomValue(localSeenAtom);
   const pictures = useNostrPictureByNpub();
   const { t } = useTranslation();
-  const search = useAtomValue(contactsSearchAtom).trim().toLowerCase();
+  const search = normalizeSearchText(useAtomValue(contactsSearchAtom));
   return useMemo(() => {
     if (paying || filter || !groups) return [];
     return groups.flatMap((group: GroupConversation) => {
@@ -67,7 +68,9 @@ export function useGroupRows(
       const title = group.subject ?? names.join(", ");
       if (
         search &&
-        ![title, ...names].some((name) => name.toLowerCase().includes(search))
+        ![title, ...names].some((name) =>
+          normalizeSearchText(name).includes(search),
+        )
       )
         return [];
       const author = latest.from === me ? t("nearbyYou") : nameOf(latest.from);

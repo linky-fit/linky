@@ -33,6 +33,9 @@ export const peerListingsAtom = Atom.keepAlive(
   Atom.make<PeerListingsByPubkey>({}),
 );
 
+/** Whether `peerListingsAtom` holds the documents stored on the device, so an empty one means there are none; the listings controller sets it. */
+export const peerListingsStoredReadAtom = Atom.keepAlive(Atom.make(false));
+
 const isPubkey = Schema.is(Pubkey);
 
 /**

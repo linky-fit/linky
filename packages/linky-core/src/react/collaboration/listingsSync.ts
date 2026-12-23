@@ -59,6 +59,7 @@ import {
   loadLegacyPeerListings,
   peerListingsAtom,
   peerListingsOfRecords,
+  peerListingsStoredReadAtom,
   peerListingsToStore,
   withNewerPeerListings,
 } from "../../state/contacts/listings";
@@ -126,17 +127,30 @@ export const usePeerListingsStore = (ownPubkey: Pubkey): boolean => {
   const hydrated = useAccountHydrated();
   const peerListings = useAtomValue(peerListingsAtom);
   const setPeerListings = useAtomSet(peerListingsAtom);
+  const setStoredRead = useAtomSet(peerListingsStoredReadAtom);
 
   React.useEffect(() => {
     setPeerListings(loadLegacyPeerListings(kv, ownPubkey) ?? {});
-    return () => setPeerListings({});
-  }, [kv, ownPubkey, setPeerListings]);
+    return () => {
+      setPeerListings({});
+      setStoredRead(false);
+    };
+  }, [kv, ownPubkey, setPeerListings, setStoredRead]);
 
   React.useEffect(() => {
     setPeerListings((current) =>
       withNewerPeerListings(current, stored, { takeEqual: false }),
     );
   }, [setPeerListings, stored]);
+
+  const holdsStored =
+    loadedRows !== undefined &&
+    withNewerPeerListings(peerListings, stored, { takeEqual: false }) ===
+      peerListings;
+  // Stays set while a newer stored document is merged, so an open listing does not fall back to loading.
+  React.useEffect(() => {
+    if (holdsStored) setStoredRead(true);
+  }, [holdsStored, kv, ownPubkey, setStoredRead]);
 
   const writingRef = React.useRef(false);
   React.useEffect(() => {
@@ -161,11 +175,7 @@ export const usePeerListingsStore = (ownPubkey: Pubkey): boolean => {
       });
     });
   }, [hydrated, kv, ownPubkey, peerListings, records, repository]);
-  return (
-    loadedRows !== undefined &&
-    withNewerPeerListings(peerListings, stored, { takeEqual: false }) ===
-      peerListings
-  );
+  return holdsStored;
 };
 
 /** Follows the recipients' listings events into the atom, newest per author. */
