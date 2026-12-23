@@ -1,4 +1,9 @@
-import { derivePubkey, encodeNpub, NostrSecretKey } from "@linky-fit/linkstr";
+import {
+  derivePubkey,
+  encodeNpub,
+  NostrSecretKey,
+  type ProfileMetadata,
+} from "@linky-fit/linkstr";
 import { createId, ShardDbError } from "@linky-fit/linksync";
 import {
   useContactEditor,
@@ -9,8 +14,10 @@ import {
   contactNewPrefillAtom,
   type ContactNewPrefill,
 } from "@linky-fit/linky-core/state/contacts/contactForm";
+import { saveCachedProfile } from "@linky-fit/linky-core/lib/profileCache";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
-import { Form, SubmitButton } from "@linky-fit/ui";
+import { Button, Form, SubmitButton } from "@linky-fit/ui";
 import { Effect } from "effect";
 import { afterEach, expect, it, vi } from "vitest";
 import {
@@ -47,6 +54,14 @@ function ContactForm({ params }: { readonly params: Params }) {
         includeNpub={params.screen === "contactEdit"}
         setForm={editor.setForm}
       />
+      <Button onPress={() => editor.resetEditedContactFieldFromNostr("name")}>
+        restore name
+      </Button>
+      <Button
+        onPress={() => editor.resetEditedContactFieldFromNostr("lnAddress")}
+      >
+        restore ln-address
+      </Button>
       {editor.contactEditsSavable || params.screen === "contactNew" ? (
         <SubmitButton>Save</SubmitButton>
       ) : null}
@@ -84,6 +99,13 @@ const openForm = async (
   const field = (name: string) =>
     byTestId<HTMLInputElement>(view, `contact-${name}`);
   return {
+    cacheProfile: (profileNpub: string, metadata: ProfileMetadata) =>
+      saveCachedProfile(
+        registry.get(platformAtom).kv,
+        profileNpub,
+        metadata,
+        1,
+      ),
     field,
     insert,
     setStatus,
@@ -91,6 +113,11 @@ const openForm = async (
     pressEnter: (name: string) => pressEnter(field(name)),
     pressButton: (name: string) => press(buttonNamed(view, name)),
     saveButton: () => buttonNamed(view, "Save"),
+    /** Another device changes the open contact; the next render shows it. */
+    syncContact: (changes: Partial<Contact>) => {
+      if (selectedContact)
+        params.selectedContact = { ...selectedContact, ...changes };
+    },
     type: (name: string, value: string) => typeInto(field(name), value),
   };
 };
@@ -323,6 +350,136 @@ it("links a paid linky.fit address to the npub its name belongs to", async () =>
       }),
     ),
   );
+});
+
+it.each([
+  ["someone else's linky.fit name", "carol@linky.fit", { npub: npubOf(11) }],
+  ["an unregistered linky.fit name", "dave@linky.fit", {}],
+  ["another person's npub address", `${npub}@linky.fit`, { npub }],
+  ["an address elsewhere", "carol@example.com", {}],
+  ["a malformed address", "carol@example.com@linky.fit", {}],
+])(
+  "never gives %s the npub of the person just paid",
+  async (_case, lnAddress, linked) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({ names: { bob: pubkeyOf(10), carol: pubkeyOf(11) } }),
+        ),
+    );
+    const form = await openForm(null, paidAddress("bob@linky.fit"));
+
+    await form.type("ln-address", lnAddress);
+    await form.pressButton("Save");
+
+    await vi.waitFor(() =>
+      expect(form.insert).toHaveBeenCalledExactlyOnceWith({
+        id: expect.any(String),
+        lnAddress,
+        lnAddressSetByUser: true,
+        ...linked,
+      }),
+    );
+  },
+);
+
+it("links no npub to an address typed by hand", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch");
+  const form = await openForm(null);
+
+  await form.type("ln-address", "carol@linky.fit");
+  await form.pressButton("Save");
+
+  expect(form.insert).toHaveBeenCalledExactlyOnceWith({
+    id: expect.any(String),
+    lnAddress: "carol@linky.fit",
+    lnAddressSetByUser: true,
+  });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("keeps an address and npub the user combined by hand", async () => {
+  const form = await openForm({ name: "Alice", npub });
+
+  await form.type("npub", npubOf(10));
+  await form.type("ln-address", "carol@linky.fit");
+  await form.pressButton("Save");
+
+  expect(form.update).toHaveBeenCalledExactlyOnceWith(
+    expect.anything(),
+    expect.objectContaining({
+      npub: npubOf(10),
+      lnAddress: "carol@linky.fit",
+      lnAddressSetByUser: true,
+    }),
+  );
+});
+
+it.each([
+  ["name", { name: "Carol", nameSetByUser: null }],
+  ["ln-address", { lnAddress: "carol@example.com", lnAddressSetByUser: null }],
+])(
+  "restores the %s of a newly typed npub only together with it",
+  async (name, restored) => {
+    const form = await openForm({
+      name: "My Bob",
+      nameSetByUser: true,
+      npub,
+      lnAddress: "bob@example.com",
+      lnAddressSetByUser: true,
+    });
+    form.cacheProfile(npubOf(11), {
+      name: "Carol",
+      lud16: "carol@example.com",
+    });
+
+    await form.type("npub", npubOf(11));
+    await form.pressButton(`restore ${name}`);
+
+    expect(form.update).not.toHaveBeenCalled();
+    expect(form.field(name)?.value).toBe("");
+
+    await form.pressButton("Save");
+
+    expect(form.update).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+      npub: npubOf(11),
+      ...restored,
+    });
+  },
+);
+
+it("restores a field of the saved npub at once", async () => {
+  const form = await openForm({
+    name: "Bob",
+    npub,
+    lnAddress: "old@example.com",
+    lnAddressSetByUser: true,
+  });
+  form.cacheProfile(npub, { lud16: "bob@example.com" });
+
+  await form.pressButton("restore ln-address");
+
+  expect(form.update).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+    lnAddress: "bob@example.com",
+    lnAddressSetByUser: null,
+  });
+  expect(form.saveButton()).toBeNull();
+});
+
+it("restores nothing into a contact another device gave a new npub", async () => {
+  const form = await openForm({
+    name: "Bob",
+    npub,
+    lnAddress: "old@example.com",
+    lnAddressSetByUser: true,
+  });
+  form.cacheProfile(npub, { lud16: "bob@example.com" });
+
+  form.syncContact({ npub: npubOf(11) });
+  await form.type("name", "Bobby");
+  await form.pressButton("restore ln-address");
+
+  expect(form.update).not.toHaveBeenCalled();
 });
 
 it("saves nothing when an unknown paid address is cleared", async () => {
