@@ -781,16 +781,20 @@ export const en = {
   chatQueued: "Queued for delivery.",
   chatSendFailed:
     "Message not sent. Try again. If it keeps failing, check that your device has free space.",
+  chatSendLeftPending:
+    "Message not sent, though a copy here still says pending. Try again, then delete that copy.",
+  chatDeleteNoRecipient:
+    "Message not deleted. Add this contact's npub and try again.",
   chatEditFailed:
     "Edit not sent. Your text is still in the message field. Try again.",
   chatEditNotSaved:
-    "Your edit will be sent, but this device couldn't save it and may still show the old text. You don't need to send it again.",
+    "Your edit is queued to be sent, but this device couldn't save it and may still show the old text. You don't need to send it again.",
   chatDeleteFailed: "Message not deleted. Try again.",
   chatDeleteNotSaved:
-    "The other person's copy will be deleted, but this device couldn't delete its own. Try again.",
+    "The request to delete it for the other person is queued, but this device couldn't delete its own copy. Try again.",
   chatReactionFailed: "Couldn't change your reaction. Try again.",
   chatReactionNotRemoved:
-    "The other person will stop seeing your reaction, but this device couldn't remove it. Try again.",
+    "The request to remove your reaction for the other person is queued, but this device couldn't remove it. Try again.",
   chatAttachmentUploadFailed:
     "File not sent because it couldn't be uploaded. Check your connection and try again.",
   chatAttachmentUnreadable:

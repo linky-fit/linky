@@ -792,16 +792,20 @@ export const sk = {
   chatQueued: "Správa zaradená do frontu.",
   chatSendFailed:
     "Správa sa neodoslala. Skúste to znova. Ak to nepomôže, skontrolujte voľné miesto v zariadení.",
+  chatSendLeftPending:
+    "Správa sa neodoslala, aj keď tu jej kópia stále čaká. Skúste to znova a potom túto kópiu vymažte.",
+  chatDeleteNoRecipient:
+    "Správa sa nevymazala. Doplňte npub tohto kontaktu a skúste to znova.",
   chatEditFailed:
     "Úprava sa neodoslala. Váš text zostal v poli na správu. Skúste to znova.",
   chatEditNotSaved:
-    "Úprava sa odošle, ale na tomto zariadení sa ju nepodarilo uložiť, takže tu môže zostať pôvodný text. Znova ju posielať nemusíte.",
+    "Úprava čaká na odoslanie, ale na tomto zariadení sa ju nepodarilo uložiť, takže tu môže zostať pôvodný text. Znova ju posielať nemusíte.",
   chatDeleteFailed: "Správa sa nevymazala. Skúste to znova.",
   chatDeleteNotSaved:
-    "Druhej strane sa správa vymaže, ale na tomto zariadení sa ju vymazať nepodarilo. Skúste to znova.",
+    "Žiadosť o vymazanie u druhej strany čaká na odoslanie, ale na tomto zariadení sa správu vymazať nepodarilo. Skúste to znova.",
   chatReactionFailed: "Reakciu sa nepodarilo zmeniť. Skúste to znova.",
   chatReactionNotRemoved:
-    "Druhej strane vaša reakcia zmizne, ale na tomto zariadení sa ju odobrať nepodarilo. Skúste to znova.",
+    "Žiadosť o odobratie reakcie u druhej strany čaká na odoslanie, ale na tomto zariadení sa ju odobrať nepodarilo. Skúste to znova.",
   chatAttachmentUploadFailed:
     "Súbor sa neodoslal, pretože sa ho nepodarilo nahrať. Skontrolujte pripojenie a skúste to znova.",
   chatAttachmentUnreadable:

@@ -337,10 +337,13 @@ export const useSendChatMessage = <
         return "enqueued";
       } catch (e) {
         if (enqueued) throw e;
-        if (appendedRumorId !== null) await takeBackMessage(appendedRumorId);
+        const takenBack =
+          appendedRumorId === null ||
+          (await takeBackMessage(appendedRumorId)).ok;
+        const fallback = takenBack ? "chatSendFailed" : "chatSendLeftPending";
         setStatus(
           t(
-            reportChatFailure("send", e, "chatSendFailed", {
+            reportChatFailure("send", e, fallback, {
               contact: String(selectedContact.id),
               ...(appendedRumorId === null ? {} : { rumor: appendedRumorId }),
             }),

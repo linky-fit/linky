@@ -19,6 +19,7 @@ import {
   makeUnknownSendersRepository,
   nostrReactionIdFor,
 } from "@linky-fit/linksync";
+import { DELETED_MESSAGE_CONTENT } from "@linky-fit/linky-core/lib/deletedMessage";
 import { useMessageWrites } from "@linky-fit/linky-core/react/messages/useMessageWrites";
 import { useSendReaction } from "@linky-fit/linky-core/react/messages/useSendReaction";
 import type { WriteOutcome } from "@linky-fit/linky-core/lib/storeWrite";
@@ -94,11 +95,15 @@ const setup = async () => {
   const chat: {
     append: ReturnType<typeof useMessageWrites>["appendLocalNostrReaction"];
     react: (emoji: string) => Promise<void>;
+    showDeleted: ReturnType<typeof useMessageWrites>["showMessageDeleted"];
   } = {
     append: () => {
       throw new Error("not rendered");
     },
     react: async () => {},
+    showDeleted: () => {
+      throw new Error("not rendered");
+    },
   };
   const Harness = () => {
     const writes = useMessageWrites({ conversations, unknownSenders });
@@ -115,6 +120,7 @@ const setup = async () => {
     });
     useEffect(() => {
       chat.append = writes.appendLocalNostrReaction;
+      chat.showDeleted = writes.showMessageDeleted;
       chat.react = (emoji) =>
         send({
           emoji,
@@ -122,7 +128,7 @@ const setup = async () => {
           messageRumorId: MESSAGE,
           targetKind: "text",
         });
-    }, [send, writes.appendLocalNostrReaction]);
+    }, [send, writes.appendLocalNostrReaction, writes.showMessageDeleted]);
     return null;
   };
   await renderIntoDocument(
@@ -149,6 +155,8 @@ const setup = async () => {
       for (const emoji of emojis) void chat.react(emoji);
     });
   return {
+    chat,
+    chatWrites,
     contact,
     conversations,
     pick,
@@ -168,6 +176,25 @@ const retractedIds = () =>
   enqueueOutbox.mock.calls.flatMap(([{ op }]) =>
     op._tag === "reaction.retract" ? op.draft.reactionIds : [],
   );
+
+describe("showMessageDeleted", () => {
+  it("succeeds although a reaction under the placeholder could not be removed", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { chat, chatWrites, conversations, stored } = await setup();
+    vi.spyOn(conversations.reactions, "remove").mockReturnValue(
+      Effect.die(new Error("disk full")),
+    );
+    const [message] = chatWrites.latestMessages();
+    assert(message);
+
+    expect(await chat.showDeleted(message)).toEqual({ ok: true });
+    expect(await Effect.runPromise(conversations.messages.all)).toMatchObject([
+      { content: DELETED_MESSAGE_CONTENT },
+    ]);
+    expect(await stored()).toHaveLength(1);
+    vi.restoreAllMocks();
+  });
+});
 
 describe("useSendReaction", () => {
   beforeEach(() => {

@@ -803,16 +803,20 @@ export const pt = {
   chatQueued: "Na fila para entrega.",
   chatSendFailed:
     "Mensagem não enviada. Tente de novo. Se continuar falhando, verifique se há espaço livre no aparelho.",
+  chatSendLeftPending:
+    "Mensagem não enviada, embora uma cópia aqui ainda apareça como pendente. Tente de novo e depois apague essa cópia.",
+  chatDeleteNoRecipient:
+    "Mensagem não apagada. Adicione o npub deste contato e tente de novo.",
   chatEditFailed:
     "Edição não enviada. Seu texto continua no campo de mensagem. Tente de novo.",
   chatEditNotSaved:
-    "Sua edição será enviada, mas não foi possível salvá-la neste aparelho, que ainda pode mostrar o texto antigo. Não é preciso enviar de novo.",
+    "Sua edição está na fila de envio, mas não foi possível salvá-la neste aparelho, que ainda pode mostrar o texto antigo. Não é preciso enviar de novo.",
   chatDeleteFailed: "Mensagem não apagada. Tente de novo.",
   chatDeleteNotSaved:
-    "A mensagem será apagada para a outra pessoa, mas não foi possível apagá-la neste aparelho. Tente de novo.",
+    "O pedido para apagar a mensagem para a outra pessoa está na fila de envio, mas não foi possível apagá-la neste aparelho. Tente de novo.",
   chatReactionFailed: "Não foi possível mudar sua reação. Tente de novo.",
   chatReactionNotRemoved:
-    "A outra pessoa deixará de ver sua reação, mas não foi possível removê-la deste aparelho. Tente de novo.",
+    "O pedido para remover sua reação para a outra pessoa está na fila de envio, mas não foi possível removê-la deste aparelho. Tente de novo.",
   chatAttachmentUploadFailed:
     "Arquivo não enviado porque o upload falhou. Verifique sua conexão e tente de novo.",
   chatAttachmentUnreadable:

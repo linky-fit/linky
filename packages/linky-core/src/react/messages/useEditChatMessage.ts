@@ -111,8 +111,13 @@ export const useEditChatMessage = <
         ref: OutboxRef.make(`message:${editContext.messageId}`),
       });
       if (Exit.isFailure(exit)) throw Cause.squash(exit.cause);
-      setChatDraft("");
-      setEditContext(null);
+      // Text typed while the edit was being queued stays in the field, still editing.
+      let typedOn = false;
+      setChatDraft((current) => {
+        typedOn = current !== chatDraft;
+        return typedOn ? current : "";
+      });
+      if (!typedOn) setEditContext(null);
 
       const written = await updateLocalNostrMessage(editContext.messageId, {
         content: text,

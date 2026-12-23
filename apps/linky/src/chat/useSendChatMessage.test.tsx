@@ -182,6 +182,16 @@ describe("useSendChatMessage", () => {
     expect(setStatus.mock.calls).toEqual([["chatSendFailed"]]);
   });
 
+  it("says a copy stays pending when the message cannot be taken back either", async () => {
+    const { composer, finish, setStatus, takeBackMessage } = await setup();
+    enqueueOutboxMock.mockResolvedValueOnce(Exit.die(new Error("Quota")));
+    takeBackMessage.mockResolvedValueOnce({ ok: false, error: "disk full" });
+
+    expect(await finish({ ok: true })).toBe("failed");
+    expect(composer.draft).toBe("hello");
+    expect(setStatus.mock.calls).toEqual([["chatSendLeftPending"]]);
+  });
+
   it("says why a file could not be sent and keeps the draft beside it", async () => {
     const { appendLocalNostrMessage, composer, finish, setStatus } =
       await setup(

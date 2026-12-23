@@ -71,9 +71,7 @@ export const useDeleteChatMessage = <TContact extends ContactIdentityRowLike>({
           ? await resolveNostrChatIdentity(currentNsec, selectedContact)
           : null;
         if (!identity || !isPubkey(identity.contactPubHex)) {
-          await markDeleted("chatDeleteFailed");
-          setStatus(t("chatMissingContactNpub"));
-          return;
+          throw new LocalizedError("chatDeleteNoRecipient");
         }
         const clientId = ClientId.make(makeLocalId());
         const draft = new DeleteMessageDraft({

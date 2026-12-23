@@ -247,7 +247,7 @@ export const useChatActions = (
 
   const deleteMessage = useDeleteChatMessage({
     currentNsec,
-    markLocalNostrMessageDeleted: writes.markLocalNostrMessageDeleted,
+    markLocalNostrMessageDeleted: writes.showMessageDeleted,
     selectedContact: contact,
     setStatus,
     t,

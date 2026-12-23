@@ -16,7 +16,7 @@ import type {
 } from "@linky-fit/linky-core/types/appTypes";
 import { Exit } from "effect";
 import { getPublicKey, nip19 } from "nostr-tools";
-import { act, useEffect } from "react";
+import { act, useEffect, type SetStateAction } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 
@@ -29,6 +29,7 @@ vi.mock("@linky-fit/linkstr-react", () => ({
 }));
 
 const SENT_AT = UnixSeconds.make(1_730_000_000);
+const PEER_NPUB = nip19.npubEncode(getPublicKey(createSecretKey(2)));
 const RUMOR = "44".repeat(32);
 const FULL: WriteOutcome = { ok: false, error: "disk full" };
 const message: LocalNostrMessage = {
@@ -43,12 +44,16 @@ const message: LocalNostrMessage = {
   wrapId: "55".repeat(32),
 };
 
-const setup = async () => {
+const setup = async (npub: string | null = PEER_NPUB) => {
   const update = vi.fn<UpdateLocalNostrMessage>(async () => ({ ok: true }));
   const markDeleted = vi.fn<
     (message: LocalNostrMessage) => Promise<WriteOutcome>
   >(async () => ({ ok: true }));
-  const setText = vi.fn();
+  // The text in the field by the time the edit is queued.
+  const field = { text: "hello there" };
+  const setText = vi.fn((next: SetStateAction<string>) => {
+    field.text = typeof next === "function" ? next(field.text) : next;
+  });
   const endEdit = vi.fn();
   const setStatus = vi.fn();
   const actions: {
@@ -60,7 +65,7 @@ const setup = async () => {
       currentNsec: nip19.nsecEncode(createSecretKey(1)),
       selectedContact: {
         id: "contact-1",
-        npub: nip19.npubEncode(getPublicKey(createSecretKey(2))),
+        npub,
       },
       setStatus,
       t: (key: string) => key,
@@ -93,6 +98,7 @@ const setup = async () => {
   return {
     edit: () => act(() => actions.edit()),
     endEdit,
+    field,
     markDeleted,
     remove: (target = message) => act(() => actions.remove(target)),
     setStatus,
@@ -117,7 +123,7 @@ beforeEach(() => {
 
 describe("editing a message", () => {
   it("queues the edit, shows it and ends the editing", async () => {
-    const { edit, endEdit, setStatus, setText, update } = await setup();
+    const { edit, endEdit, field, setStatus, update } = await setup();
     await edit();
 
     expect(update).toHaveBeenCalledExactlyOnceWith(
@@ -128,9 +134,19 @@ describe("editing a message", () => {
         status: "pending",
       }),
     );
-    expect(setText).toHaveBeenCalledWith("");
+    expect(field.text).toBe("");
     expect(endEdit).toHaveBeenCalledWith(null);
     expect(setStatus).not.toHaveBeenCalled();
+  });
+
+  it("keeps editing with the text typed while the edit was being queued", async () => {
+    const { edit, endEdit, field, update } = await setup();
+    field.text = "hello there, friend";
+    await edit();
+
+    expect(update).toHaveBeenCalledOnce();
+    expect(field.text).toBe("hello there, friend");
+    expect(endEdit).not.toHaveBeenCalled();
   });
 
   it("keeps the message and the edited text when the outbox cannot store the edit", async () => {
@@ -171,6 +187,14 @@ describe("deleting a message", () => {
 
     expect(markDeleted).not.toHaveBeenCalled();
     expect(setStatus.mock.calls).toEqual([["chatDeleteFailed"]]);
+  });
+
+  it("keeps the message when its contact has no npub to send the request to", async () => {
+    const { markDeleted, remove, setStatus } = await setup(null);
+    await remove();
+
+    expect(markDeleted).not.toHaveBeenCalled();
+    expect(setStatus.mock.calls).toEqual([["chatDeleteNoRecipient"]]);
   });
 
   it("says when only this device could not delete it", async () => {
