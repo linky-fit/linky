@@ -1415,6 +1415,10 @@ export const en = {
   copyProfileLink: "Copy profile link",
   copyNpub: "Copy npub",
   sharedProfileGreeting: "Hi 👋",
+  profileLinkWaitsForContacts:
+    "Your contacts are still syncing. The profile link opens once they are done. If it takes long, check your connection and Evolu servers.",
+  listingsWaitForContacts:
+    "Your contacts and their listings are still syncing. Others will see your changes in Goods and services once they are done. If it takes long, check your connection and Evolu servers.",
   nfcWriteUnsupported: "NFC writing is not available on this device.",
   nfcWriteDisabled: "NFC is turned off on this device.",
   nfcWriteBusy: "Another NFC write is already in progress.",

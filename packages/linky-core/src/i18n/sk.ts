@@ -1434,6 +1434,10 @@ export const sk = {
   copyProfileLink: "Kopírovať odkaz na profil",
   copyNpub: "Kopírovať npub",
   sharedProfileGreeting: "Ahoj 👋",
+  profileLinkWaitsForContacts:
+    "Kontakty sa ešte synchronizujú. Odkaz na profil sa otvorí, keď budú hotové. Ak to trvá dlho, skontrolujte pripojenie a Evolu servery.",
+  listingsWaitForContacts:
+    "Kontakty a ich ponuky sa ešte synchronizujú. Vaše zmeny v časti Tovar a služby ostatní uvidia, keď bude hotovo. Ak to trvá dlho, skontrolujte pripojenie a Evolu servery.",
   nfcWriteUnsupported: "NFC zápis nie je na tomto zariadení dostupný.",
   nfcWriteDisabled: "NFC je v telefóne vypnuté.",
   nfcWriteBusy: "Práve prebieha iný NFC zápis.",
