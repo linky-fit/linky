@@ -130,7 +130,7 @@ const deviceWithGroupListing = () => {
         },
       ]),
     );
-  return { ...device, removeAlice };
+  return { ...device, aliceId, removeAlice };
 };
 
 it("gives no key to a contact whose removal from the group is still in a retired shard", async () => {
@@ -163,7 +163,7 @@ it("tells the user when a retired shard holds a listing back for long, and publi
   expect(publishListings).not.toHaveBeenCalled();
 });
 
-it("tells the user of one long wait although contacts' listings keep changing, and again after an edit", async () => {
+it("tells the user of one long wait although contacts' listings keep changing and other data syncs", async () => {
   const device = deviceWithGroupListing();
   const { registry, toastIds } = await renderSync(device);
   await act(async () => device.hydrate());
@@ -189,24 +189,12 @@ it("tells the user of one long wait although contacts' listings keep changing, a
         },
       }),
     );
+    await act(async () =>
+      device.db.finishSync(device.store.shardOwner("messages", updatedAt).id),
+    );
     await advance(10_000);
   }
   expect(toastIds.size).toBe(1);
-  await act(async () => {
-    Effect.runSync(
-      makeListingsRepository(device.store).insert({
-        id: createId<"Listing">(),
-        createdAtSec: 2,
-        side: "offer",
-        title: "Bike",
-        amount: "0",
-        currency: "SAT",
-        unit: "day",
-      }),
-    );
-  });
-  await advance(SYNC_WAIT_NOTICE_MS + 1_000);
-  expect(toastIds.size).toBe(2);
 });
 
 it("sends no queued listing when a rotation arrives just before the app goes to the background", async () => {
@@ -226,6 +214,46 @@ it("sends no queued listing when a rotation arrives just before the app goes to 
   await act(async () => device.syncRetired());
   await advance(2_000);
   expect(publishListings).toHaveBeenCalledOnce();
+});
+
+it("sends no queued listing to a contact whose removal an already synced shard just made visible", async () => {
+  const device = deviceWithGroupListing();
+  // Evolu reports changed rows later than the pointer that brought them.
+  const { subscribeTable } = device.store;
+  const store: typeof device.store = {
+    ...device.store,
+    subscribeTable: (scope, table, listener) =>
+      subscribeTable(scope, table, () => void setTimeout(listener, 1_000)),
+  };
+  await renderSync({ ...device, store });
+  await act(async () => {
+    device.hydrate();
+    device.syncRetired();
+  });
+  await advance(1_100);
+  await act(async () => {
+    const above = device.store.shardOwner("contacts", 4);
+    device.db.finishSync(above.id);
+    Effect.runSync(
+      device.db.mutate([
+        {
+          kind: "upsert",
+          table: "contact",
+          owner: above,
+          row: { id: device.aliceId, npub: encodeNpub(alice) },
+        },
+      ]),
+    );
+    Effect.runSync(device.store.rotate("contacts"));
+    hideApp();
+  });
+  expect(publishListings).not.toHaveBeenCalled();
+  await advance(1_100);
+  await advance(2_000);
+  expect(publishListings).toHaveBeenCalledOnce();
+  expect(
+    publishListings.mock.calls[0]?.[0].audiences.map((a) => a.recipients),
+  ).toEqual([[bob]]);
 });
 
 it("tells the user so while the device is offline too", async () => {

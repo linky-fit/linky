@@ -37,6 +37,7 @@ import { usePublishWhenChanged } from "./usePublishWhenChanged";
 import {
   SYNC_WAIT_NOTICE_MS,
   useAccountHydrated,
+  useContactsRepository,
   useLinkyStore,
   useListingsRepository,
   useLoadedSetting,
@@ -281,6 +282,8 @@ export const useListingsPublisher = (
   },
 ): void => {
   const store = useLinkyStore();
+  const contactsRepository = useContactsRepository();
+  const blockList = useAtomValue(blockListAtom);
   const { t } = useTranslation();
   const pushToast = usePushToast();
   const { rows: loadedRecords, complete: recordsComplete } = useScopeRows(
@@ -358,20 +361,21 @@ export const useListingsPublisher = (
     read: inputsRead,
     active,
     complete: complete && recordsComplete && hiddenComplete,
-    checkComplete: React.useCallback(
+    confirmAudience: React.useCallback(
       () =>
         Effect.runPromise(
-          Effect.map(
-            Effect.all([
-              store.complete("contacts"),
-              store.complete("peerListings"),
-            ]),
-            (scopes) => scopes.every(Boolean),
-          ),
+          Effect.gen(function* () {
+            if (!(yield* store.complete("contacts"))) return false;
+            const current = listingsRecipients(
+              yield* contactsRepository.all,
+              blockList,
+              ownPubkey,
+            );
+            return JSON.stringify(current) === JSON.stringify(recipients);
+          }),
         ),
-      [store],
+      [blockList, contactsRepository, ownPubkey, recipients, store],
     ),
-    edited: React.useMemo(() => ({ records, cash }), [records, cash]),
     onHeld: React.useCallback(() => {
       pushToast(t("listingsWaitForContacts"));
       reportAppLog({

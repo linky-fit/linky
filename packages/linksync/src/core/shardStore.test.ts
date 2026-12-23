@@ -376,30 +376,37 @@ describe("shard store", () => {
         Effect.runPromise(store.complete(scope));
       pointTo(3);
       run(store.reconcileSync());
-      let changes = 0;
-      const stop = store.subscribeComplete("notes", () => (changes += 1));
+      const answers: boolean[] = [];
+      const stop = store.subscribeComplete("notes", () => {
+        void complete("notes").then((answer) => answers.push(answer));
+      });
 
       for (const index of [0, 1])
         db.finishSync(store.shardOwner("notes", index).id);
+      await settle();
       expect(await complete("notes")).toBe(false);
+      expect(answers).toEqual([]);
 
       for (const owner of run(store.hydrationOwners())) db.finishSync(owner.id);
+      await settle();
       expect(await hydrated(store)).toBe(true);
-      expect(await complete("notes")).toBe(true);
+      expect(answers).toEqual([true]);
 
       pointTo(5);
-      expect(await complete("notes")).toBe(false);
+      await settle();
+      expect(answers).toEqual([true, false]);
       db.finishSync(store.shardOwner("notes", 5).id);
-      expect(await complete("notes")).toBe(false);
+      await settle();
       expect(await complete("chats")).toBe(true);
-      changes = 0;
+      expect(answers).toEqual([true, false]);
       db.finishSync(store.shardOwner("notes", 4).id);
-      expect(changes).toBe(1);
-      expect(await complete("notes")).toBe(true);
+      await settle();
+      expect(answers).toEqual([true, false, true]);
 
       stop();
       pointTo(6);
-      expect(changes).toBe(1);
+      await settle();
+      expect(answers).toEqual([true, false, true]);
     });
 
     it("keeps a hydrated scope incomplete while a retired shard has not synced", async () => {

@@ -29,12 +29,10 @@ interface PublishWhenChangedInput {
   readonly active: boolean;
   /** The draft was built from complete scopes; a published key cannot be taken back, so nothing is published before. */
   readonly complete: boolean;
-  /** Whether the scopes are complete right now: a rotation may have come after the draft was built. */
-  readonly checkComplete: () => Promise<boolean>;
-  /** Hears of a changed draft still held back after `SYNC_WAIT_NOTICE_MS` because the scopes are not complete, offline too. */
+  /** Whether the draft still names whom the stored contacts say; asked right before sending, since the draft follows a change only a read later. */
+  readonly confirmAudience: () => Promise<boolean>;
+  /** Hears once of a changed draft still held back after `SYNC_WAIT_NOTICE_MS` because the scopes are not complete, offline too. */
   readonly onHeld: () => void;
-  /** What the user edits; only a change of it makes `onHeld` hear of the same wait again. */
-  readonly edited: unknown;
   readonly draft: ListingsDraft;
   readonly relays: ReadonlyArray<RelayUrl>;
   readonly publish: (
@@ -57,9 +55,8 @@ export const usePublishWhenChanged = ({
   read,
   active,
   complete,
-  checkComplete,
+  confirmAudience,
   onHeld,
-  edited,
   draft,
   relays,
   publish,
@@ -74,7 +71,7 @@ export const usePublishWhenChanged = ({
     if (!held) return;
     const notice = setTimeout(onHeld, SYNC_WAIT_NOTICE_MS);
     return () => clearTimeout(notice);
-  }, [edited, held, onHeld]);
+  }, [held, onHeld]);
 
   React.useEffect(() => {
     // Unread rows are empty, which must not look like a withdrawal.
@@ -105,7 +102,7 @@ export const usePublishWhenChanged = ({
     const attempt = async () => {
       timeout = null;
       inFlight.current = true;
-      if (!(await checkComplete()) || cancelled) {
+      if (!(await confirmAudience()) || cancelled) {
         inFlight.current = false;
         setSettled((count) => count + 1);
         return;
@@ -152,8 +149,8 @@ export const usePublishWhenChanged = ({
     };
   }, [
     active,
-    checkComplete,
     complete,
+    confirmAudience,
     draft,
     kv,
     publish,

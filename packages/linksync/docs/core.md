@@ -52,7 +52,7 @@ The store is hydrated once the app owner has finished a sync round with an Evolu
 
 Hydration lets a returning device show and use the account before its retired shards have synced, so a read right after it can miss rows, edits and removals another device wrote there. A scope is complete once the store is hydrated and every visible shard of it finished a sync round.
 
-- `complete(scope)` checks now; `subscribeComplete(scope, listener)` fires whenever the answer may have changed. The pair is a `LiveSource`.
+- `complete(scope)` checks now; `subscribeComplete(scope, listener)` fires after the answer changed. The pair is a `LiveSource`.
 - Wait for it before a write that is wrong on partial data: deciding that a row does not exist, or publishing who may read something. What only shows data or applies the user's edit needs hydration alone.
 - Read the rows after `complete` answered true. Rows read before it can predate the last shard, so a check and a read that run side by side prove nothing.
 - It does not latch: a shard that becomes visible later, as after a rotation, makes it false until that shard synced.

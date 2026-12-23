@@ -289,7 +289,7 @@ export interface ShardStore<
    * that becomes visible later makes it false again until that shard synced.
    */
   readonly complete: (scope: keyof R & string) => Effect.Effect<boolean>;
-  /** Fires whenever `complete` of the scope may have changed. */
+  /** Fires after `complete` of the scope changed. */
   readonly subscribeComplete: (
     scope: keyof R & string,
     listener: () => void,
@@ -1450,9 +1450,23 @@ export const createShardStore = <
     scope: string,
     listener: () => void,
   ): (() => void) => {
-    const unsubscribeSync = db.subscribeOwnerSync(() => listener());
-    const unsubscribeVisibility = addScopeVisibilityListener(scope, listener);
+    // Shards of every scope report here, so only a changed answer is passed on.
+    let known: boolean | null = null;
+    let latest = 0;
+    const check = () => {
+      const sequence = ++latest;
+      void Effect.runPromise(complete(scope)).then((now) => {
+        if (sequence !== latest || now === known) return;
+        const first = known === null;
+        known = now;
+        if (!first || now) listener();
+      });
+    };
+    check();
+    const unsubscribeSync = db.subscribeOwnerSync(check);
+    const unsubscribeVisibility = addScopeVisibilityListener(scope, check);
     return () => {
+      latest += 1;
       unsubscribeSync();
       unsubscribeVisibility();
     };
