@@ -90,13 +90,7 @@ export const useMessageWrites = ({
 
       const existing = registry.get(localReactionsAtom).find((current) => {
         if (clientId && trimString(current.clientId) === clientId) return true;
-        if (wrapId && trimString(current.wrapId) === wrapId) return true;
-        return (
-          trimString(current.messageId) === messageId &&
-          trimString(current.reactorPubkey) === reactorPubkey &&
-          trimString(current.emoji) === emoji &&
-          current.createdAtSec === reaction.createdAtSec
-        );
+        return !!wrapId && trimString(current.wrapId) === wrapId;
       });
       if (existing) return { id: trimString(existing.id), written: NO_WRITE };
 

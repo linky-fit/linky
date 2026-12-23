@@ -235,5 +235,8 @@ describe("processReactionInboxEvent", () => {
     expect(aggregateReactions(harness.reactions, myPubkey)).toEqual([
       { emoji: "👍", count: 1, reactedByMe: false },
     ]);
+    expect(harness.reactions.map((reaction) => reaction.wrapId)).toContain(
+      third,
+    );
   });
 });

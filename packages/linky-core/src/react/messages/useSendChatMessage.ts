@@ -86,8 +86,7 @@ interface UseSendChatMessageParams<
   privateImages: ChatPrivateImages<F> | null;
   /** Records a message the outbox took, e.g. in the push debug log. */
   reportEnqueued?:
-    | ((enqueued: { clientId: ClientId; rumorId: RumorId }) => void)
-    | undefined;
+    ((enqueued: { clientId: ClientId; rumorId: RumorId }) => void) | undefined;
 }
 
 /** `stored`: the message is in the conversation but the outbox did not take it, so it is not on its way. */

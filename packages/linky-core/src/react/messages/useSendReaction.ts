@@ -20,6 +20,7 @@ import type {
   AppendLocalNostrReaction,
   ContactIdentityRowLike,
   LocalNostrReaction,
+  NewLocalNostrReaction,
 } from "../../types/appTypes";
 import { resolveNostrChatIdentity } from "../../lib/contactIdentity";
 import type { Translate } from "../../i18n/index";
@@ -66,6 +67,16 @@ export const useSendReaction = <
   const { enqueueOutbox, retractReaction: linkstrRetract } =
     useLinkstrCommands();
 
+  // My changes the stored reactions may not show yet, for a next change made right after.
+  const unpublished = React.useRef<{
+    /** Counts only while the message's stored reactions are still the ones it was added to. */
+    added: {
+      reaction: LocalNostrReaction;
+      stored: LocalNostrReaction[] | undefined;
+    } | null;
+    removedIds: Set<string>;
+  }>({ added: null, removedIds: new Set() });
+
   return React.useCallback(
     async (args: SendReactionArgs) => {
       if (route.kind !== "chat") return;
@@ -104,15 +115,22 @@ export const useSendReaction = <
 
         // One reaction per user per message: replace mine, or toggle off on
         // the same emoji. UX policy lives here, not in linkstr.
-        const myReactions = (
-          reactionsByMessageId.get(messageRumorId) ?? []
-        ).filter((reaction) => reaction.reactorPubkey.trim() === myPubHex);
-        const hasSameEmoji = myReactions.some(
-          (reaction) => reaction.emoji.trim() === emoji,
+        const stored = reactionsByMessageId.get(messageRumorId);
+        const { added, removedIds } = unpublished.current;
+        const myReactions = [
+          ...(stored ?? []),
+          ...(added && added.stored === stored ? [added.reaction] : []),
+        ].filter(
+          (reaction) =>
+            reaction.messageId.trim() === messageRumorId &&
+            reaction.reactorPubkey.trim() === myPubHex &&
+            !removedIds.has(reaction.id),
         );
+        const hasSameEmoji = myReactions.at(-1)?.emoji.trim() === emoji;
 
         const removeMyReactions = async () => {
           for (const reaction of myReactions) {
+            removedIds.add(reaction.id);
             softDeleteLocalNostrReaction(reaction.id);
           }
           const [head, ...tail] = myReactions
@@ -149,7 +167,7 @@ export const useSendReaction = <
             sentAt,
           }),
         };
-        const reactionId = appendLocalNostrReaction({
+        const reaction: NewLocalNostrReaction = {
           messageId: messageRumorId,
           reactorPubkey: myPubHex,
           emoji,
@@ -158,8 +176,13 @@ export const useSendReaction = <
           wrapId: outboxRumorId(op, myPubHex) ?? `pending:${clientId}`,
           clientId,
           status: "pending",
-        }).id;
+        };
+        const reactionId = appendLocalNostrReaction(reaction).id;
         if (!reactionId) throw new Error("failed to persist reaction");
+        unpublished.current.added = {
+          reaction: { ...reaction, id: reactionId },
+          stored,
+        };
         void removeMyReactions();
 
         const exit = await enqueueOutbox({

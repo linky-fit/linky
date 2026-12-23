@@ -86,9 +86,9 @@ const setup = async () => {
   };
   await renderIntoDocument(<Harness />);
   // Not awaited: a test's retraction or enqueue may never settle.
-  const react = (emoji: string) =>
+  const react = (...emojis: string[]) =>
     act(async () => {
-      void chat.react(emoji);
+      for (const emoji of emojis) void chat.react(emoji);
     });
   return { chat, react, setStatus };
 };
@@ -153,6 +153,19 @@ describe("useSendReaction", () => {
     expect(enqueuedDrafts().map(({ draft }) => draft.sentAt)).toEqual([
       NOW + 1,
       NOW + 2,
+    ]);
+  });
+
+  it("keeps the last of two emojis picked before the first one is stored", async () => {
+    const { chat, react } = await setup();
+
+    await react("❤️", "👍");
+
+    expect(chat.reactions.map((reaction) => reaction.emoji)).toEqual(["👍"]);
+    expect(chat.reactions[0]?.id).not.toBe(OLD.id);
+    expect(enqueuedDrafts().map(({ draft }) => draft.emoji)).toEqual([
+      "❤️",
+      "👍",
     ]);
   });
 
