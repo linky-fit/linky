@@ -32,14 +32,16 @@ function Sync() {
 /** The sync over a store holding Alice's document for `me`, and how many documents were shown each time the atom said they were read. */
 const renderSync = async () => {
   const { store } = makeTestLinkyStore();
-  await Effect.runPromise(
-    makePeerListingsRepository(store).record({
-      reader: me,
-      author: alice,
-      document: JSON.stringify({ cash: "offer" }),
-      publishedAtSec: 100,
-    }),
-  );
+  const storeDocument = (publishedAtSec: number) =>
+    Effect.runPromise(
+      makePeerListingsRepository(store).record({
+        reader: me,
+        author: alice,
+        document: JSON.stringify({ cash: "offer" }),
+        publishedAtSec,
+      }),
+    );
+  await storeDocument(100);
   const registry = AtomRegistry.make({
     initialValues: [
       [platformAtom, testPlatformPorts()],
@@ -54,7 +56,7 @@ const renderSync = async () => {
   expect(registry.get(peerListingsStoredReadAtom)).toBe(false);
   await render(<Sync />, registry);
   await settle();
-  return { registry, shownWhenRead };
+  return { registry, shownWhenRead, storeDocument };
 };
 
 it("says the stored listings were read only once they are shown", async () => {
@@ -62,6 +64,16 @@ it("says the stored listings were read only once they are shown", async () => {
   expect(shownWhenRead).toEqual([1]);
   await unmountAll();
   expect(registry.get(peerListingsStoredReadAtom)).toBe(false);
+});
+
+it("does not go back to unread while a newer stored document is merged", async () => {
+  const { registry, storeDocument } = await renderSync();
+  const reads: boolean[] = [];
+  registry.subscribe(peerListingsStoredReadAtom, (read) => reads.push(read));
+  await act(() => storeDocument(200));
+  await settle();
+  expect(registry.get(peerListingsAtom)[alice]?.updatedAt).toBe(200);
+  expect(reads).toEqual([]);
 });
 
 it("says so again after a switch to another identity", async () => {

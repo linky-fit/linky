@@ -152,8 +152,9 @@ function Preview({
       setSending(false);
     }
   };
+  const search = normalizeSearchText(query);
   const visible = recipients.filter(({ name, npub }) =>
-    normalizeSearchText(name + " " + npub).includes(normalizeSearchText(query)),
+    normalizeSearchText(name + " " + npub).includes(search),
   );
   return (
     <Sheet
