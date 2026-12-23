@@ -19,8 +19,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 
 const { enqueueOutbox, retractReaction } = vi.hoisted(() => ({
-  enqueueOutbox: vi.fn<(input: EnqueueOutboxInput) => Promise<unknown>>(),
-  retractReaction: vi.fn<(draft: RetractionDraft) => Promise<unknown>>(),
+  enqueueOutbox:
+    vi.fn<(input: EnqueueOutboxInput) => Promise<Exit.Exit<EnqueueReceipt>>>(),
+  retractReaction:
+    vi.fn<(draft: RetractionDraft) => Promise<Exit.Exit<void, string>>>(),
 }));
 
 vi.mock("@linky-fit/linkstr-react", () => ({
@@ -46,9 +48,12 @@ const OLD: LocalNostrReaction = {
 /** A chat whose message already carries my 👍. */
 const setup = async () => {
   const setStatus = vi.fn();
-  const chat = {
+  const chat: {
+    reactions: LocalNostrReaction[];
+    react: (emoji: string) => Promise<void>;
+  } = {
     reactions: [OLD],
-    react: async (_emoji: string): Promise<void> => {},
+    react: async () => {},
   };
   const Harness = () => {
     const [reactions, setReactions] = useState([OLD]);
