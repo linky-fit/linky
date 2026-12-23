@@ -39,6 +39,8 @@ export interface TransactionItem {
   id: string;
   /** Its send was taken back, wholly or in part; linkshu does not record which. */
   isReturned: boolean;
+  /** The user's private label. */
+  label: string | null;
   method: string | null;
   mint: string | null;
   note: string | null;
@@ -280,6 +282,7 @@ const toTransactionItem = (
   hiddenReason: null,
   id: record.id,
   isReturned: operation?.kind === "send" && operation.status === "returned",
+  label: record.label,
   method: asNonEmptyString(record.method),
   mint: asNonEmptyString(record.mint),
   note:

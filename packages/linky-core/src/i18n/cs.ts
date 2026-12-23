@@ -101,6 +101,10 @@ export const cs = {
   menu: "Menu",
   transactionsTitle: "Transakce",
   transactionWhen: "Kdy",
+  paymentLabel: "Označení",
+  paymentLabelAdd: "Přidat označení",
+  paymentLabelHint: "Vidíte ho jen vy, na všech svých zařízeních.",
+  paymentLabelSaveFailed: "Označení se nepodařilo uložit. Zkuste to znovu.",
   transactionTitle: "Platba",
   recurringPaymentsTitle: "Pravidelné platby",
   recurringEmptyHint:

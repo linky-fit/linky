@@ -324,6 +324,7 @@ describe("transactionRequestStatus", () => {
     mint: null,
     note: null,
     pendingLabel: null,
+    label: null,
     status: "ok",
     unit: "sat",
   };
