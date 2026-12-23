@@ -37,14 +37,9 @@ export const relayPreferencesAtom = lazyStateAtom((get) => {
 /** The relay URL typed on the add-relay page. */
 export const newRelayUrlAtom = Atom.keepAlive(Atom.make(""));
 
-/** The relay whose delete was tapped once; a second tap within 5 s deletes it. */
-export const pendingRelayDeleteUrlAtom = Atom.keepAlive(
-  Atom.make<string | null>(null),
-);
-
 export interface RelayCommands {
   readonly saveNewRelay: () => void;
-  readonly requestDeleteSelectedRelay: () => void;
+  readonly deleteSelectedRelay: () => void;
 }
 
 /** Relay list edits, which publish the lists the relay sync keeps reconciled. */
