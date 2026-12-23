@@ -462,9 +462,13 @@ export const useContactEditor = ({
         setIsSavingContact(false);
         return;
       } else if (!decodeNpub(npub)) {
-        setStatus(t("contactIdentifierInvalid"));
-        setIsSavingContact(false);
-        return;
+        if (editingId) {
+          setStatus(t("contactIdentifierInvalid"));
+          setIsSavingContact(false);
+          return;
+        }
+        // The new-contact form hides its prefilled npub, so nobody could correct it.
+        npub = "";
       }
     }
 

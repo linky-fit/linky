@@ -4,6 +4,7 @@ import {
   useContactEditor,
   useContactEditorWatchers,
 } from "@linky-fit/linky-core/react/contacts/useContactEditor";
+import { contactNewPrefillAtom } from "@linky-fit/linky-core/state/contacts/contactForm";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import { Effect } from "effect";
 import { afterEach, expect, it, vi } from "vitest";
@@ -18,8 +19,9 @@ vi.mock("@linky-fit/linky-core/react/contacts/useContactSuggestions", () => ({
 type Params = Parameters<typeof useContactEditor>[0];
 type Contact = NonNullable<Params["selectedContact"]>;
 
-const npubOf = (seed: number) =>
-  encodeNpub(derivePubkey(NostrSecretKey.make(new Uint8Array(32).fill(seed))));
+const pubkeyOf = (seed: number) =>
+  derivePubkey(NostrSecretKey.make(new Uint8Array(32).fill(seed)));
+const npubOf = (seed: number) => encodeNpub(pubkeyOf(seed));
 const npub = npubOf(9);
 const brokenNpub = npub.slice(0, -1);
 
@@ -31,7 +33,7 @@ function ContactForm({ params }: { readonly params: Params }) {
       <ContactFields
         form={editor.form}
         groupNames={["Work"]}
-        includeNpub
+        includeNpub={params.screen === "contactEdit"}
         setForm={editor.setForm}
       />
       {editor.contactEditsSavable || params.screen === "contactNew" ? (
@@ -41,7 +43,10 @@ function ContactForm({ params }: { readonly params: Params }) {
   );
 }
 
-const openForm = async (contact: Omit<Contact, "id"> | null) => {
+const openForm = async (
+  contact: Omit<Contact, "id"> | null,
+  prefilledNpub?: string,
+) => {
   const selectedContact = contact && { ...contact, id: createId<"Contact">() };
   const insert = vi.fn<Params["contactsRepository"]["insert"]>(
     () => Effect.void,
@@ -62,10 +67,14 @@ const openForm = async (contact: Omit<Contact, "id"> | null) => {
     setStatus,
     t: (key) => key,
   };
-  const view = await render(
-    <ContactForm params={params} />,
-    makeTestAppRegistry(),
-  );
+  const registry = makeTestAppRegistry();
+  if (prefilledNpub !== undefined)
+    registry.set(contactNewPrefillAtom, {
+      lnAddress: "alice@example.com",
+      npub: prefilledNpub,
+      suggestedName: null,
+    });
+  const view = await render(<ContactForm params={params} />, registry);
   const field = (name: string) =>
     byTestId<HTMLInputElement>(view, `contact-${name}`);
   return {
@@ -103,9 +112,8 @@ it("keeps the saved npub when the typed one is broken", async () => {
 });
 
 it("saves the npub a typed name resolves to", async () => {
-  const pubkey = derivePubkey(NostrSecretKey.make(new Uint8Array(32).fill(10)));
   vi.spyOn(globalThis, "fetch").mockResolvedValue(
-    new Response(JSON.stringify({ names: { alice: pubkey } })),
+    new Response(JSON.stringify({ names: { alice: pubkeyOf(10) } })),
   );
   const form = await openForm({ name: "Alice", npub });
 
@@ -178,3 +186,36 @@ it("adds a new contact with the group still being typed", async () => {
     expect.objectContaining({ name: "Alice", groupName: "Family" }),
   );
 });
+
+it("leaves out a typed group whose chip is tapped on and off", async () => {
+  const form = await openForm({ name: "Alice" });
+
+  await form.type("group", "work");
+  await form.pressButton("Work");
+  expect(form.field("group")?.value).toBe("");
+  await form.pressButton("Work");
+
+  expect(form.saveButton()).toBeNull();
+});
+
+it.each([
+  { prefill: npub, stored: npub },
+  { prefill: "alice", stored: npubOf(10) },
+  { prefill: brokenNpub, stored: undefined },
+])(
+  "adds a new contact prefilled with $prefill under $stored",
+  async ({ prefill, stored }) => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ names: { alice: pubkeyOf(10) } })),
+    );
+    const form = await openForm(null, prefill);
+    expect(form.field("npub")).toBeNull();
+
+    await form.pressButton("Save");
+
+    await vi.waitFor(() => expect(form.insert).toHaveBeenCalledOnce());
+    const [contact] = form.insert.mock.calls[0] ?? [];
+    expect(contact?.lnAddress).toBe("alice@example.com");
+    expect(contact?.npub).toBe(stored);
+  },
+);

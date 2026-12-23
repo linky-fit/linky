@@ -66,22 +66,23 @@ export function ContactFields({
   const groupTarget = useTourTarget("contact-group");
   const { t } = useTranslation();
   const allGroups = normalizeContactGroups([...form.groups, ...groupNames]);
-  const addGroup = (group: string) =>
-    setForm({
-      ...form,
-      groups: normalizeContactGroups([...form.groups, group]),
-    });
   const commitGroupInput = (groupInput: string) =>
     setForm({
       ...form,
       groupInput: "",
       groups: getContactFormGroups({ ...form, groupInput }),
     });
-  const removeGroup = (value: string) =>
+  const toggleGroup = (group: string) => {
+    const isTyped =
+      normalizeContactGroups([group, form.groupInput]).length === 1;
     setForm({
       ...form,
-      groups: form.groups.filter((group) => group !== value),
+      groupInput: isTyped ? "" : form.groupInput,
+      groups: form.groups.includes(group)
+        ? form.groups.filter((selected) => selected !== group)
+        : normalizeContactGroups([...form.groups, group]),
     });
+  };
 
   return (
     <Stack gap="$md">
@@ -122,19 +123,14 @@ export function ContactFields({
         {allGroups.length > 0 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             <Row gap="$sm" role="group" aria-label={t("group")}>
-              {allGroups.map((group) => {
-                const isSelected = form.groups.includes(group);
-                return (
-                  <Chip
-                    key={group}
-                    label={group}
-                    selected={isSelected}
-                    onPress={() =>
-                      isSelected ? removeGroup(group) : addGroup(group)
-                    }
-                  />
-                );
-              })}
+              {allGroups.map((group) => (
+                <Chip
+                  key={group}
+                  label={group}
+                  selected={form.groups.includes(group)}
+                  onPress={() => toggleGroup(group)}
+                />
+              ))}
             </Row>
           </ScrollView>
         ) : null}
