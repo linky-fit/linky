@@ -113,6 +113,8 @@ const openEdit = async (
           displayCurrency,
         })),
       ),
+    setRates: (rates: typeof RATES) =>
+      act(async () => registry.set(fiatRatesAtom, rates)),
     /** Saves with a changed note and returns the stored amount. */
     save: async () => {
       await typeInto(
@@ -174,6 +176,17 @@ it("edits the rounded fiat amount it shows while decimals are off", async () => 
   await edit.type("5");
   expect(edit.shownAmount()).toBe("~105 EURWas fixed at 10.1 EUR");
   expect(await edit.save()).toEqual({ amount: 10_500, unit: "eur" });
+});
+
+it("edits the converted amount it shows after the rate moved while decimals are off", async () => {
+  const edit = await openEdit({ amount: 1000, unit: "eur" }, "sat", {
+    decimalAmountInputEnabled: false,
+  });
+  await edit.setRates({ ...RATES, eurPerBtc: 72_000 });
+  await edit.showIn("eur");
+  expect(edit.shownAmount()).toBe("~9 EURFixed at 10 EUR");
+  await edit.type("5");
+  expect(await edit.save()).toEqual({ amount: 9500, unit: "eur" });
 });
 
 it("hides the fixed amount along with every other amount", async () => {

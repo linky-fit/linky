@@ -67,10 +67,11 @@ export const useAmountInputKeypad = ({
           displayValue: initialDisplay.value,
         },
   );
+  // Without decimals the amount shows converted from sats, so the keys edit that number.
   const currentDisplayValue =
+    decimalAmountInputKeyVisible &&
     draft?.amountSat === amount &&
-    draft.displayCurrency === displayCurrency &&
-    (decimalAmountInputKeyVisible || !draft.displayValue.includes("."))
+    draft.displayCurrency === displayCurrency
       ? draft.displayValue
       : null;
 
@@ -135,9 +136,7 @@ export const useAmountInputKeypad = ({
 
   return {
     decimalKeyEnabled: decimalAmountInputKeyVisible,
-    inputDisplayValue: decimalAmountInputKeyVisible
-      ? currentDisplayValue
-      : null,
+    inputDisplayValue: currentDisplayValue,
     onKeyPress,
     pasteFromClipboard,
   };
