@@ -1429,6 +1429,7 @@ export const en = {
   nfcWriteReadyProfileBody:
     "Your linky.fit profile link will be written to the tag.",
   nfcWriteReadyTokenBody: "The token will be written as cashu://cashu...",
+  nfcWriteReplacesAll: "Everything already on the tag will be replaced.",
   nfcWriteTokenSuccess: "Token written to NFC.",
   nfcWriteProfileSuccess: "Profile link written to NFC.",
 
