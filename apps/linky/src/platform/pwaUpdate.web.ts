@@ -97,9 +97,9 @@ const waitingWorker = async (): Promise<ServiceWorker | null> => {
  * again or loses its files midway, so the page stays usable until the takeover.
  */
 const finishUnreloadedUpdate = async (
+  accepted: ServiceWorker | null,
   releaseWalletWork: () => void,
 ): Promise<void> => {
-  const accepted = await waitingWorker();
   await sleep(TAKEOVER_TIMEOUT_MS);
   const waiting = await waitingWorker();
   if (waiting === null) {
@@ -484,8 +484,10 @@ export const applyPwaUpdate = async () => {
     return;
   }
   try {
+    // Read before the update is accepted: a worker replaced meanwhile is then offered again, never forgotten.
+    const accepted = await waitingWorker();
     await updateSW(true);
-    void finishUnreloadedUpdate(releaseWalletWork);
+    void finishUnreloadedUpdate(accepted, releaseWalletWork);
   } catch (error) {
     releaseWalletWork();
     applyingUpdate = false;

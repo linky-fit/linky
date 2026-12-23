@@ -161,14 +161,14 @@ describe("pwaUpdate", () => {
       });
       vi.stubGlobal("navigator", { locks, serviceWorker });
       const pwaUpdate = await loadPwaUpdate();
-      pwaUpdate.recordPwaRegistered(() => Promise.resolve());
+      pwaUpdate.recordPwaRegistered(async () => {
+        registration.waiting = waitingAfter;
+      });
       pwaUpdate.holdUpdatesForWalletWorkInEveryTab();
       const needRefresh = vi.fn();
       pwaUpdate.subscribePwaNeedRefresh(needRefresh);
       await pwaUpdate.applyPwaUpdate();
-      await vi.advanceTimersByTimeAsync(1_000);
-      registration.waiting = waitingAfter;
-      await vi.advanceTimersByTimeAsync(500);
+      await vi.advanceTimersByTimeAsync(1_500);
       return { needRefresh, pwaUpdate, serviceWorker };
     };
 
