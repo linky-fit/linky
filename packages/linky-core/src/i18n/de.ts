@@ -206,7 +206,7 @@ export const de = {
   data: "Daten",
   exportData: "Daten exportieren",
   importData: "Daten importieren",
-  dedupeContacts: "Duplikate zusammenführen",
+  dedupeContacts: "Kontakte zusammenführen",
   reloadApp: "App neu laden",
   add: "Hinzufügen",
   cancel: "Abbrechen",
