@@ -122,20 +122,22 @@ export const settledMeltOfOperation = (
   };
 };
 
-/** The update of one pending row, its stored details kept. */
+/** The update of one pending row. Details that have not synced yet are never replaced. */
 export const settledRowPatch = (
   row: Pick<TransactionRecord, "detailsJson">,
   { patch, preimage }: SettledMelt,
-): MeltTransactionPatch =>
-  preimage === null
+): MeltTransactionPatch => {
+  const details = readJsonRecord(parseJsonValue(row.detailsJson));
+  return preimage === null || details === null
     ? patch
     : {
         ...patch,
         detailsJson: JSON.stringify({
-          ...readJsonRecord(parseJsonValue(row.detailsJson)),
+          ...details,
           lightningPreimage: preimage,
         }),
       };
+};
 
 export const isPendingTransactionOf = (
   row: TransactionRecord,

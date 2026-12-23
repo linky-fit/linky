@@ -74,6 +74,13 @@ const ownInvoices = (operations: readonly StoredOperation[]) => {
   return own;
 };
 
+/** Mints number their quotes on their own, so a quote id alone names no payment. */
+const quoteKey = (
+  direction: TransactionRecord["direction"],
+  mint: string | null,
+  quoteId: string,
+) => `${direction}|${mint ?? ""}|${quoteId}`;
+
 /** Every id, quote, token and invoice the rows name, those of Fazole's rows included. */
 const recordedKeys = (records: readonly TransactionRecord[]) => {
   const keys = new Set<string>();
@@ -81,7 +88,11 @@ const recordedKeys = (records: readonly TransactionRecord[]) => {
     const key = asNonEmptyString(value);
     if (key !== null) keys.add(key);
   };
-  for (const { detailsJson, id } of records) {
+  for (const { detailsJson, direction, id, mint } of records) {
+    const addQuote = (value: JsonValue | undefined) => {
+      const quoteId = asNonEmptyString(value);
+      if (quoteId !== null) keys.add(quoteKey(direction, mint, quoteId));
+    };
     keys.add(id);
     const details = parseJsonValue(detailsJson);
     const record = readJsonRecord(details);
@@ -92,10 +103,10 @@ const recordedKeys = (records: readonly TransactionRecord[]) => {
       readJsonRecord(record.cashuReceive ?? null),
     ]) {
       add(source?.operationId);
-      add(source?.quoteId);
+      addQuote(source?.quoteId);
       if (!source?.quoteId) add(source?.invoice);
     }
-    add(record.meltQuoteId);
+    addQuote(record.meltQuoteId);
     // Another quote may have paid the invoice after this one failed.
     if (!record.meltQuoteId) add(record.lightningInvoice);
     add(readIssuedTokenReferenceId(details) ?? undefined);
@@ -184,11 +195,19 @@ export const missingTransactions = (
     const { invoice, kind, quoteId, tokenText } = operation;
     const tokenId = tokenText === null ? null : createCashuTokenId(tokenText);
     const id = transactionIdForOperation(operation.id);
+    const direction = kind === "topup" || kind === "receive" ? "in" : "out";
+    // A row whose mint has not synced yet may be any mint's.
+    const quoteKeys =
+      quoteId === null
+        ? []
+        : [operation.mint, null].map((mint) =>
+            quoteKey(direction, mint, quoteId),
+          );
     if (
       !movedMoney(operation) ||
       (kind === "envelope" && spentElsewhere.has(tokenText)) ||
       (invoice !== null && own.has(invoice)) ||
-      [id, operation.id, quoteId, invoice, tokenId].some(
+      [id, operation.id, ...quoteKeys, invoice, tokenId].some(
         (key) => key !== null && recorded.has(key),
       )
     )
@@ -204,7 +223,6 @@ export const missingTransactions = (
       },
     });
     const method = payload.method ?? null;
-    const direction = kind === "topup" || kind === "receive" ? "in" : "out";
     const detailsJson = JSON.stringify({
       ...readJsonRecord(parseJsonValue(payload.detailsJson ?? null)),
       fromOperation: true,

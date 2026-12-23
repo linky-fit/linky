@@ -217,7 +217,17 @@ describe("missingTransactions", () => {
   const send = operation();
   it.each([
     ["id", melt, { id: transactionIdForOperation(melt.id) }],
-    ["quote", melt, { details: { meltQuoteId: melt.quoteId } }],
+    ["quote", melt, { mint: MINT, details: { meltQuoteId: melt.quoteId } }],
+    [
+      "quote before its mint synced",
+      melt,
+      { details: { meltQuoteId: melt.quoteId } },
+    ],
+    [
+      "Fazole withdrawal quote",
+      melt,
+      { mint: MINT, details: { app: "fazole", quoteId: melt.quoteId } },
+    ],
     ["paid invoice", melt, { details: { lightningInvoice: INVOICE } }],
     ["topup invoice", topup, { details: { lightningInvoice: INVOICE } }],
     [
@@ -256,13 +266,15 @@ describe("missingTransactions", () => {
       { details: { app: "fazole", operationId: "op-send" } },
     ],
   ])("leaves out a payment a row knows by its %s", (_, op, row) => {
-    const { details = null, ...columns } = {
-      id: undefined,
+    const { details, id, mint } = {
+      id: createId<"Transaction">(),
+      mint: null,
       details: null,
       ...row,
     };
     const recorded = record({
-      ...(columns.id === undefined ? {} : { id: columns.id }),
+      id,
+      mint,
       detailsJson: details === null ? null : JSON.stringify(details),
     });
     expect(missing([op], [recorded])).toEqual([]);
@@ -330,6 +342,17 @@ describe("missingTransactions", () => {
       expect(missing([melt], [failed])).toHaveLength(1);
     },
   );
+
+  it.each([
+    ["another mint's payment", { mint: "https://other.example" }],
+    ["a topup", { mint: MINT, direction: "in" as const }],
+  ])("lists a payment whose quote id %s also has", (_, columns) => {
+    const other = record({
+      ...columns,
+      detailsJson: JSON.stringify({ quoteId: melt.quoteId }),
+    });
+    expect(missing([melt], [other])).toHaveLength(1);
+  });
 
   it("lists a claimed envelope once, whatever else spent its token", () => {
     const envelope = operation({ kind: "envelope" });
