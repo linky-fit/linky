@@ -1,6 +1,9 @@
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import type { ContactFormState } from "@linky-fit/linky-core/types/appTypes";
-import { normalizeContactGroups } from "@linky-fit/linky-core/utils/contactGroups";
+import {
+  getContactFormGroups,
+  normalizeContactGroups,
+} from "@linky-fit/linky-core/utils/contactGroups";
 import {
   Chip,
   Row,
@@ -10,7 +13,7 @@ import {
   TextField,
   useTourTarget,
 } from "@linky-fit/ui";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 /** The profile's own value beside the field's action, shown while the typed value differs. */
 const publicValueAndAction = (
@@ -62,14 +65,18 @@ export function ContactFields({
 }) {
   const groupTarget = useTourTarget("contact-group");
   const { t } = useTranslation();
-  const [groupInput, setGroupInput] = useState("");
   const allGroups = normalizeContactGroups([...form.groups, ...groupNames]);
-  const addGroup = (value: string) => {
-    const groups = normalizeContactGroups([...form.groups, value]);
-    if (groups.length === form.groups.length) return;
-    setForm({ ...form, groups });
-    setGroupInput("");
-  };
+  const addGroup = (group: string) =>
+    setForm({
+      ...form,
+      groups: normalizeContactGroups([...form.groups, group]),
+    });
+  const commitGroupInput = (groupInput: string) =>
+    setForm({
+      ...form,
+      groupInput: "",
+      groups: getContactFormGroups({ ...form, groupInput }),
+    });
   const removeGroup = (value: string) =>
     setForm({
       ...form,
@@ -134,14 +141,14 @@ export function ContactFields({
         <TextField
           label={t("group")}
           hideLabel
-          value={groupInput}
+          value={form.groupInput}
           onChangeText={(text) => {
             // A comma closes the group typed before it, as Enter does.
-            if (text.endsWith(",")) addGroup(text.slice(0, -1));
-            else setGroupInput(text);
+            if (text.endsWith(",")) commitGroupInput(text.slice(0, -1));
+            else setForm({ ...form, groupInput: text });
           }}
-          onBlur={() => addGroup(groupInput)}
-          onSubmitEditing={() => addGroup(groupInput)}
+          onBlur={() => commitGroupInput(form.groupInput)}
+          onSubmitEditing={() => commitGroupInput(form.groupInput)}
           submitBehavior="submit"
           placeholder={t("groupPlaceholder")}
           testID="contact-group"
