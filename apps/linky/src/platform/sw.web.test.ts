@@ -40,12 +40,17 @@ vi.mock("./pushDebugLog.web", () => ({
   appendPushDebugLog: vi.fn(),
   flushPushDebugLog: async () => {},
 }));
+interface PrecachePlugin {
+  requestWillFetch: (options: { request: Request }) => Promise<Request>;
+}
 const workbox = vi.hoisted(() => ({
+  addPlugins: vi.fn<(plugins: PrecachePlugin[]) => void>(),
   precacheAndRoute: vi.fn(),
   registerRoute: vi.fn(),
   NavigationRoute: class {},
 }));
 vi.mock("workbox-precaching", () => ({
+  addPlugins: workbox.addPlugins,
   precacheAndRoute: workbox.precacheAndRoute,
   createHandlerBoundToURL: vi.fn(),
 }));
@@ -122,6 +127,20 @@ beforeEach(async () => {
   return () => {
     vi.unstubAllGlobals();
   };
+});
+
+describe("precache downloads", () => {
+  it.each([
+    ["reload", "no-cache"],
+    ["default", "default"],
+  ] as const)("fetches a %s request with %s", async (cache, expected) => {
+    const plugin = workbox.addPlugins.mock.calls[0]?.[0][0];
+    const request = await plugin?.requestWillFetch({
+      request: new Request("https://app.linky.fit/app.js", { cache }),
+    });
+    expect(request?.url).toBe("https://app.linky.fit/app.js");
+    expect(request?.cache).toBe(expected);
+  });
 });
 
 describe("notification relay routing", () => {

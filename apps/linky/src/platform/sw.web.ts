@@ -25,6 +25,7 @@ import {
 import type { RelayUrl, WrapInboxEvent } from "@linky-fit/linkstr";
 import { Effect, Schema } from "effect";
 import {
+  addPlugins,
   createHandlerBoundToURL,
   precacheAndRoute,
   type PrecacheEntry,
@@ -409,7 +410,18 @@ const servesNativeShell = self.location.origin === "https://localhost";
 
 /** The routes, registered once the entry hands over the precache list its build injected. */
 function registerRoutes(precacheManifest: Array<PrecacheEntry | string>): void {
-  if (!servesNativeShell) precacheAndRoute(precacheManifest);
+  if (!servesNativeShell) {
+    addPlugins([
+      {
+        // Workbox precaches with `reload`, which downloads again what the page just loaded; `no-cache` asks the server whether that copy is current.
+        requestWillFetch: async ({ request }) =>
+          request.cache === "reload"
+            ? new Request(request, { cache: "no-cache" })
+            : request,
+      },
+    ]);
+    precacheAndRoute(precacheManifest);
+  }
 
   registerRoute(
     ({ request }: { request: Request }) => request.destination === "image",
