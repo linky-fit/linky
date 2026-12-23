@@ -70,7 +70,7 @@ export default function AppShell() {
             <ActiveCall />
             <UpdateBanner />
             {/* Toasts start at the screen's own top edge, below any banner, so they never cover its top bar. */}
-            <Stack flex={1} minHeight={0} gap="$none">
+            <Stack position="relative" flex={1} minHeight={0} gap="$none">
               <RouterStack screenOptions={stackScreenOptions}>
                 <RouterStack.Screen name="(tabs)" />
                 <RouterStack.Protected
