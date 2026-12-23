@@ -326,7 +326,8 @@ describe("wallet repository", () => {
 
     it("honors a success that syncs to a tombstoned copy after a failed retry", () => {
       const { db, store } = linkyStore();
-      const { operations } = makeWalletRepository(store);
+      const repository = makeWalletRepository(store);
+      const { operations } = repository;
       const { id } = runNow(operations.insert(receive));
       runNow(store.rotate("cashu"));
       runNow(operations.update(id, { status: "failed", error: "spent" }));
@@ -342,6 +343,11 @@ describe("wallet repository", () => {
       );
       expect(runNow(operations.loadAll)).toMatchObject([
         { id, status: "done", error: null },
+      ]);
+
+      runNow(repository.labelOperation(id, "Rent"));
+      expect(runNow(operations.loadAll)).toMatchObject([
+        { id, status: "done", label: "Rent" },
       ]);
     });
   });

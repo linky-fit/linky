@@ -134,6 +134,32 @@ describe("receiptSwaps", () => {
 });
 
 describe("buildTransactionHistory", () => {
+  it.each(["meltQuoteId", "quoteId"])(
+    "keeps a withdrawal naming its %s apart from the retry that paid the invoice",
+    (quoteKey) => {
+      const { transactions } = buildTransactionHistory(
+        [
+          makeRow({
+            status: "pending",
+            mint: "https://mint.example",
+            detailsJson: details({
+              [quoteKey]: "quote-1",
+              invoice: "lnbc1retried",
+            }),
+          }),
+        ],
+        [
+          operation({
+            quoteId: "quote-2",
+            status: "paid",
+            invoice: "lnbc1retried",
+          }),
+        ],
+      );
+      expect(transactions[0]?.status).toBe("pending");
+    },
+  );
+
   it("settles a legacy pending melt row by mint and quote", () => {
     const { transactions } = buildTransactionHistory(
       [

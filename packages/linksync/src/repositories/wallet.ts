@@ -582,8 +582,17 @@ export const makeWalletRepository = (store: LinkyStore): WalletRepository => {
     proofs,
     operations,
     labelOperation: (id, label) =>
-      operationTable.update(toOperationIdOrThrow(id), {
-        label: toTextColumn(label),
+      Effect.gen(function* () {
+        const operationId = toOperationIdOrThrow(id);
+        const copies = yield* store.copiesOfIds("cashu", "cashuOperation", [
+          operationId,
+        ]);
+        // `loadAll` prefers a copy with the marker, so the labelled one needs it too.
+        const marked = copies.find(received);
+        yield* operationTable.update(operationId, {
+          label: toTextColumn(label),
+          ...(marked ? { receivedAtSec: marked.receivedAtSec } : {}),
+        });
       }),
     awaitReceived,
     proofStore: Layer.succeed(ProofStore, proofs),

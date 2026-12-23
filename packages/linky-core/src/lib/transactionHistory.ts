@@ -269,7 +269,10 @@ const makeOperationLookup = (operations: readonly StoredOperation[]) => {
     const direct = byTransactionId.get(id);
     if (direct) return direct;
     const record = readJsonRecord(details);
-    const meltQuoteId = asNonEmptyString(record?.meltQuoteId);
+    const meltQuoteId =
+      direction === "out"
+        ? asNonEmptyString(record?.meltQuoteId ?? record?.quoteId)
+        : null;
     const tokenIds = [
       readIssuedTokenReferenceId(details),
       ...readTokenReferenceIds(details, "usedTokenIds", "usedInputTokens"),
@@ -290,7 +293,8 @@ const makeOperationLookup = (operations: readonly StoredOperation[]) => {
       operationId ? `operation:${operationId}` : null,
       meltQuoteId && mint ? `quote:${mint}|${meltQuoteId}` : null,
       ...tokenIds.map((tokenId) => (tokenId ? `token:${tokenId}` : null)),
-      invoice ? `invoice:${direction}:${invoice}` : null,
+      // Another quote may have paid the invoice after this one failed.
+      invoice && !meltQuoteId ? `invoice:${direction}:${invoice}` : null,
     ];
     for (const key of keys) {
       const operation = key ? byLegacyKey.get(key) : undefined;

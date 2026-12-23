@@ -568,7 +568,7 @@ export const en = {
   transactionFailedHint:
     "The payment didn't go through. The recipient got nothing.",
   transactionPaidRequest: "Paid payment request",
-  transactionReceivedForRequest: "Received for a payment request",
+  transactionReceivedForRequest: "Received for a request",
   transactionReceivedFromUnknown: "Received from an unknown sender",
   transactionCashuReceived: "Received cashu token",
   transactionTechnicalDetails: "Technical details",
