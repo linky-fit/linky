@@ -813,7 +813,7 @@ export const de = {
   chatDeleteNotSaved:
     "Bei der anderen Person wird die Nachricht gelöscht, auf diesem Gerät hat es nicht geklappt. Versuche es erneut.",
   chatReactionFailed:
-    "Deine Reaktion wurde nicht geändert. Versuche es erneut.",
+    "Deine Reaktion konnte nicht geändert werden. Versuche es erneut.",
   chatReactionNotRemoved:
     "Die andere Person sieht deine Reaktion bald nicht mehr, auf diesem Gerät konnte sie aber nicht entfernt werden. Versuche es erneut.",
   chatAttachmentUploadFailed:

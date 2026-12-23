@@ -788,7 +788,7 @@ export const en = {
   chatDeleteFailed: "Message not deleted. Try again.",
   chatDeleteNotSaved:
     "The other person's copy will be deleted, but this device couldn't delete its own. Try again.",
-  chatReactionFailed: "Your reaction didn't change. Try again.",
+  chatReactionFailed: "Couldn't change your reaction. Try again.",
   chatReactionNotRemoved:
     "The other person will stop seeing your reaction, but this device couldn't remove it. Try again.",
   chatAttachmentUploadFailed:

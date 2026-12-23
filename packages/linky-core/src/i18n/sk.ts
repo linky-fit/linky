@@ -799,7 +799,7 @@ export const sk = {
   chatDeleteFailed: "Správa sa nevymazala. Skúste to znova.",
   chatDeleteNotSaved:
     "Druhej strane sa správa vymaže, ale na tomto zariadení sa ju vymazať nepodarilo. Skúste to znova.",
-  chatReactionFailed: "Vaša reakcia sa nezmenila. Skúste to znova.",
+  chatReactionFailed: "Reakciu sa nepodarilo zmeniť. Skúste to znova.",
   chatReactionNotRemoved:
     "Druhej strane vaša reakcia zmizne, ale na tomto zariadení sa ju odobrať nepodarilo. Skúste to znova.",
   chatAttachmentUploadFailed:

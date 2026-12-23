@@ -810,7 +810,7 @@ export const pt = {
   chatDeleteFailed: "Mensagem não apagada. Tente de novo.",
   chatDeleteNotSaved:
     "A mensagem será apagada para a outra pessoa, mas não foi possível apagá-la neste aparelho. Tente de novo.",
-  chatReactionFailed: "Sua reação não mudou. Tente de novo.",
+  chatReactionFailed: "Não foi possível mudar sua reação. Tente de novo.",
   chatReactionNotRemoved:
     "A outra pessoa deixará de ver sua reação, mas não foi possível removê-la deste aparelho. Tente de novo.",
   chatAttachmentUploadFailed:

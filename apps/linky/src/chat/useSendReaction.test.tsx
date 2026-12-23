@@ -21,6 +21,7 @@ import {
 } from "@linky-fit/linksync";
 import { useMessageWrites } from "@linky-fit/linky-core/react/messages/useMessageWrites";
 import { useSendReaction } from "@linky-fit/linky-core/react/messages/useSendReaction";
+import type { WriteOutcome } from "@linky-fit/linky-core/lib/storeWrite";
 import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
@@ -89,6 +90,7 @@ const setup = async () => {
   }).written;
 
   const setStatus = vi.fn();
+  const removeFailure = vi.fn<() => WriteOutcome | null>(() => null);
   const chat: {
     append: ReturnType<typeof useMessageWrites>["appendLocalNostrReaction"];
     react: (emoji: string) => Promise<void>;
@@ -104,7 +106,8 @@ const setup = async () => {
       appendLocalNostrReaction: writes.appendLocalNostrReaction,
       currentNsec: nip19.nsecEncode(createSecretKey(1)),
       readStoredReactions: writes.readStoredReactions,
-      removeNostrReaction: writes.removeNostrReaction,
+      removeNostrReaction: async (id) =>
+        removeFailure() ?? (await writes.removeNostrReaction(id)),
       route: { kind: "chat" },
       selectedContact: contact,
       setStatus,
@@ -145,7 +148,15 @@ const setup = async () => {
     act(async () => {
       for (const emoji of emojis) void chat.react(emoji);
     });
-  return { contact, conversations, pick, setStatus, stored, storedEmojis };
+  return {
+    contact,
+    conversations,
+    pick,
+    removeFailure,
+    setStatus,
+    stored,
+    storedEmojis,
+  };
 };
 
 const enqueued = () =>
@@ -276,7 +287,7 @@ describe("useSendReaction", () => {
     await pick("👍");
 
     await vi.waitFor(() => expect(setStatus).toHaveBeenCalledOnce());
-    expect(setStatus.mock.calls[0]?.[0]).toContain("storage full");
+    expect(setStatus.mock.calls).toEqual([["chatReactionFailed"]]);
     expect(await storedEmojis()).toEqual(["👍"]);
 
     enqueueOutbox.mockClear();
@@ -306,13 +317,32 @@ describe("useSendReaction", () => {
 
     await pick("❤️");
 
-    await vi.waitFor(() => expect(setStatus).toHaveBeenCalledOnce());
+    // Both sides show the new emoji already, so there is nothing to tell the user.
+    await vi.waitFor(() => expect(enqueueOutbox).toHaveBeenCalledTimes(2));
+    expect((await storedEmojis()).sort()).toEqual(["❤️", "👍"].sort());
+    expect(setStatus).not.toHaveBeenCalled();
     enqueueOutbox.mockClear();
     await pick("❤️");
 
     await vi.waitFor(async () => expect(await storedEmojis()).toEqual([]));
     expect(retractedIds()).toHaveLength(2);
     expect(retractedIds()).toContain(OLD_REACTION);
+  });
+
+  it("says when only this device could not remove a reaction, and removes it with the next pick", async () => {
+    const { pick, removeFailure, setStatus, storedEmojis } = await setup();
+    removeFailure.mockReturnValueOnce({ ok: false, error: "disk full" });
+
+    await pick("👍");
+
+    await vi.waitFor(() =>
+      expect(setStatus.mock.calls).toEqual([["chatReactionNotRemoved"]]),
+    );
+    expect(await storedEmojis()).toEqual(["👍"]);
+
+    await pick("👍");
+
+    await vi.waitFor(async () => expect(await storedEmojis()).toEqual([]));
   });
 
   it("only removes the reaction when the same emoji is picked again", async () => {

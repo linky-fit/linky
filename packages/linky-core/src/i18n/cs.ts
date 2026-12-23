@@ -798,7 +798,7 @@ export const cs = {
   chatDeleteFailed: "Zpráva se nesmazala. Zkuste to znovu.",
   chatDeleteNotSaved:
     "Druhé straně se zpráva smaže, ale na tomto zařízení se ji smazat nepodařilo. Zkuste to znovu.",
-  chatReactionFailed: "Vaše reakce se nezměnila. Zkuste to znovu.",
+  chatReactionFailed: "Reakci se nepodařilo změnit. Zkuste to znovu.",
   chatReactionNotRemoved:
     "Druhé straně vaše reakce zmizí, ale na tomto zařízení se ji odebrat nepodařilo. Zkuste to znovu.",
   chatAttachmentUploadFailed:
