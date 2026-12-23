@@ -127,6 +127,16 @@ const signedOutWithNothingLeft = () =>
   phone.kv.size + phone.secrets.size + phone.inspectorLogRows === 0;
 
 describe("logging out on a phone", () => {
+  it("retries a locked database before discarding its name", async () => {
+    await signInAndLogOut();
+    phone.failing.add("deleteDatabase");
+    await expect(finishPendingSignOut()).resolves.toBe("secretsUnavailable");
+    expect(phone.kv.get("linky.logoutPending")).toBe(phone.database);
+    phone.failing.clear();
+    await expect(finishPendingSignOut()).resolves.toBe("restart");
+    expect(phone.databases.size).toBe(0);
+  });
+
   it("erases the identity and the inspector's log each whatever the other does, and keeps the logout pending until they and the key-value storage are gone", async () => {
     await signInAndLogOut();
     phone.failing.add("secureStore");

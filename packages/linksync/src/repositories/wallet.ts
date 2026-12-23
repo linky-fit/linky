@@ -102,7 +102,7 @@ export const toStoredProof = (row: CashuProofRow): StoredProof | null => {
   return value;
 };
 
-const received = (row: CashuOperationRow): boolean =>
+export const received = (row: CashuOperationRow): boolean =>
   row.kind === "receive" && (row.receivedAtSec ?? 0) > 0;
 
 export const toStoredOperation = (
@@ -184,7 +184,7 @@ const toProofColumns = (proof: NewProof, id: CashuProofId): ProofColumns => ({
 });
 
 /** Newest shard first, unless any copy (even a tombstone) records a terminal outcome. */
-const mergeCopies = <R extends CashuProofRow | CashuOperationRow>(
+export const mergeCopies = <R extends CashuProofRow | CashuOperationRow>(
   copies: ReadonlyArray<R>,
   terminal: (row: R) => boolean,
 ): ReadonlyArray<R> => {
@@ -199,7 +199,7 @@ const mergeCopies = <R extends CashuProofRow | CashuOperationRow>(
   );
 };
 
-const mergeProofCopies = (copies: ReadonlyArray<CashuProofRow>) =>
+export const mergeProofCopies = (copies: ReadonlyArray<CashuProofRow>) =>
   mergeCopies(copies, (row) => row.state === "spent");
 
 const toProofPatch = (

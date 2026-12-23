@@ -36,7 +36,7 @@ const trailingSlashRedirect = (): Plugin => ({
       (req: IncomingMessage, res: ServerResponse, next: NextFunction) => {
         const url = req.url ?? "";
         if (
-          /^\/(cashu|child-safety|terms|follow-us|demo\/auth|blog(\/[\w-]+)?)$/u.test(
+          /^\/(cashu|child-safety|delete-account|terms|follow-us|demo\/auth|blog(\/[\w-]+)?)$/u.test(
             url,
           )
         ) {
@@ -205,6 +205,7 @@ export default defineConfig(({ mode }) => {
           demoAuth: path.resolve(__dirname, "demo/auth/index.html"),
           followUs: path.resolve(__dirname, "follow-us/index.html"),
           main: path.resolve(__dirname, "index.html"),
+          deleteAccount: path.resolve(__dirname, "delete-account/index.html"),
           privacy: path.resolve(__dirname, "privacy.html"),
           profile: path.resolve(__dirname, "p/index.html"),
           terms: path.resolve(__dirname, "terms/index.html"),

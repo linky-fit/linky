@@ -438,6 +438,28 @@ export function createHttpHandler({
         });
       }
 
+      if (request.method === "POST" && url.pathname === "/unsubscribe-all") {
+        rateLimiter.check(
+          `unsubscribe:${ip}`,
+          config.unsubscribeRateLimitMax,
+          config.unsubscribeRateLimitWindowMs,
+          nowMs,
+        );
+        const { body, consumedChallengeNonces } =
+          await readVerifiedOwnershipRequest(
+            request,
+            readSingleOwner,
+            "unsubscribe",
+            ownershipVerifier,
+            nowMs,
+          );
+        const [pubkey] = body.recipientPubkeys;
+        if (!pubkey)
+          throw new RequestError(400, "invalid_request", "pubkey is required");
+        storage.forgetIdentity(pubkey, consumedChallengeNonces, nowMs);
+        return jsonResponse(config, request, 200, { ok: true });
+      }
+
       if (request.method === "POST" && url.pathname === "/unsubscribe") {
         rateLimiter.check(
           `unsubscribe:${ip}`,

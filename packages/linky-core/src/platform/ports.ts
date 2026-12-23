@@ -96,6 +96,8 @@ export interface LifecyclePort {
   readonly acquireWalletWorkGuard?: () => Promise<() => void>;
   /** Resolves once no wallet work runs in this context; it requests no restart and refuses nothing. */
   readonly walletWorkSettled?: () => Promise<void>;
+  /** Refuse new wallet leases until the returned callback runs. */
+  readonly pauseWalletWork?: () => () => void;
   /**
    * Runs `fn` unless a run under `key` is already going on in any tab or
    * process, and returns its result; `undefined` when it did not run.

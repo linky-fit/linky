@@ -301,6 +301,25 @@ export const pt = {
     "Os pagamentos que você enviar e receber aparecem aqui.",
   paymentsHistoryFee: "Taxa",
 
+  deleteAccount: "Excluir conta",
+  deleteConsequences:
+    "Seus contatos, mensagens e ajustes serão apagados para sempre. Esta semente não abrirá o Linky de novo.\n\nSincronize e feche o Linky nos outros dispositivos, conclua os pagamentos e esvazie todas as casas da moeda.",
+  deleteDetails: "O que permanece",
+  deleteRetention:
+    "Guarde a semente para o Fazole. Os registros compartilhados da carteira, conversas com o suporte do Fazole, endereços Lightning e valores a receber permanecem. O Linky remove os registros de notificações desta identidade.\n\nOs relays podem apagar o histórico criptografado depois, sem prazo garantido. Apps antigos, relays Nostr, casas da moeda e destinatários podem manter cópias.",
+  deleteType: "Digite DELETE para confirmar",
+  deleteSync:
+    "Aguarde a sincronização de todos os relays Evolu. Ative os relays desativados e tente novamente com armazenamento persistente.",
+  deleteFunds:
+    "Confira todas as casas da moeda, pagamentos pendentes, transferências, agendamentos e pedidos de endereço. Nenhum dinheiro foi movido.",
+  deleteIdentity:
+    "Confira a conta, faça backup e remova qualquer identidade personalizada primeiro.",
+  deleteRetry:
+    "Exclusão incompleta. Mantenha o Linky aberto, reconecte e tente de novo. A exclusão já pode estar em vigor.",
+  deleteMarked: "Conta marcada para exclusão",
+  deletePending:
+    "Conclua a sincronização da exclusão e remova as notificações para limpar este dispositivo. Guarde sua semente.",
+  deleteFinish: "Concluir exclusão",
   logout: "Sair",
   logoutConfirmTitle: "Sair?",
   logoutConfirmBody:

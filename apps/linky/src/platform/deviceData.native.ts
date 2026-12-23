@@ -98,10 +98,9 @@ const removeLeftoverIdentity = async (): Promise<boolean> => {
 
 /**
  * Finishes a logout an earlier start began, or the one an install without
- * local data implies, before anything reads the session. A database that is
- * not deleted stays unreadable once the identity is gone; an identity the
- * secure store does not clear, or an inspector log that is not erased, keeps
- * the logout pending for the next start.
+ * local data implies, before anything reads the session. A database that
+ * cannot be deleted, an identity the secure store does not clear, or an
+ * inspector log that is not erased keeps logout pending for the next start.
  */
 export const finishPendingSignOut = async (): Promise<
   "none" | "restart" | "secretsUnavailable"
@@ -118,6 +117,7 @@ export const finishPendingSignOut = async (): Promise<
       summary: "The logged-out account's database was not deleted",
       payload: { error: getUnknownErrorMessage(error, "unknown") },
     });
+    return "secretsUnavailable";
   }
   const notCleared =
     (await deleteIdentitySecrets()) ?? (await clearCapacitorSecrets());

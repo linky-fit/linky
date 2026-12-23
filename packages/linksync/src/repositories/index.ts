@@ -138,3 +138,9 @@ export {
   toStoredProof,
 } from "./wallet";
 export type { WalletRepository } from "./wallet";
+export {
+  deleteLinkyRows,
+  hasPaymentRisk,
+  fazoleSupportContactId,
+  fazoleSupportConversationId,
+} from "./accountDeletion";

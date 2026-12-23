@@ -291,6 +291,25 @@ export const en = {
   paymentsHistoryEmpty: "Payments you send and receive show up here.",
   paymentsHistoryFee: "Fee",
 
+  deleteAccount: "Delete account",
+  deleteConsequences:
+    "This permanently deletes your contacts, messages and settings. This seed won’t open Linky again.\n\nSync and close other devices, settle payments and empty every mint first.",
+  deleteDetails: "What stays",
+  deleteRetention:
+    "Keep your recovery seed for Fazole. Shared wallet records, Fazole support chats, Lightning addresses and claims remain. Linky removes push registrations for this identity.\n\nRelays may purge encrypted history later, with no guaranteed deadline. Older apps, Nostr relays, mints and recipients may keep copies.",
+  deleteType: "Type DELETE to confirm",
+  deleteSync:
+    "Wait for all Evolu relays to sync. Enable disabled relays and try again with persistent storage.",
+  deleteFunds:
+    "Check every mint, pending payment, transfer, schedule and address claim. No money was moved.",
+  deleteIdentity:
+    "Check the account and back up and remove any custom identity first.",
+  deleteRetry:
+    "Cleanup incomplete. Keep Linky open, reconnect and retry. Deletion may already be in effect.",
+  deleteMarked: "Account marked for deletion",
+  deletePending:
+    "Finish syncing deletion and removing push registrations to clear this device. Keep your recovery seed.",
+  deleteFinish: "Finish deletion",
   logout: "Log out",
   logoutConfirmTitle: "Log out?",
   logoutConfirmBody:

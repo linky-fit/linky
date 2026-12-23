@@ -165,3 +165,9 @@ A new setting is a new `LinkySettings` entry. Keys and encodings are synced data
 `makeInboxCursorsRepository(store)` keeps each Nostr identity's inbox cursor (a linkstr `UnixSeconds`) as a setting row in the app owner, keyed by pubkey (`inboxCursorSettingIdFor(pubkey)`), so a restored or second device can start its inbox where another device's left off. `get(pubkey)` returns the cursor, or `null` when the row is absent or unreadable; `set(pubkey, cursor)` writes it unless the row already holds it, last writer wins.
 
 The app owner is never rotated and Evolu keeps every write against its quota, so write rarely, and only a cursor this device has fetched up to itself.
+
+## Linky account deletion
+
+After a fresh complete sync of all visible owners, check `hasPaymentRisk(store)` alongside on-chain transfer phases, device-local wallet work and pending claims. It conservatively blocks unspent proofs, unfinished operations and sends, and schedules. Confirm the account and explicit consent before setting `linkyAccountDeleted` to `"deleted"` through the settings repository. This permanent app-owner tombstone takes precedence over every Linky row, including late arrivals. Linky clients must stop normal use, migration and backfill when it appears.
+
+Call `deleteLinkyRows(store)` to tombstone visible Linky content. It can be repeated after interruption or another device syncing. It leaves shard pointers, migration bookkeeping, financial records, Fazole settings and the Fazole support conversation (anchored by `fazoleSupportContactId` and `fazoleSupportConversationId`) intact. Wait for fresh complete sync rounds again before erasing the device. Failure leaves the marker in force and cleanup retryable. Neither the marker nor row tombstones erase encrypted history or forgotten shards on relays.

@@ -13,6 +13,7 @@ import type { LinkyDbSchema } from "../model/schema";
 import { createLinkyStore } from "../model/store";
 import { linkyStore, runNow } from "../testing/linky";
 import { run, tick } from "../testing/toy";
+import { hasPaymentRisk } from "./accountDeletion";
 import { makeWalletRepository } from "./wallet";
 
 const proof = (
@@ -478,6 +479,7 @@ describe("wallet repository", () => {
         ]),
       );
       expect(statesOf(runNow(proofs.findBySecrets(["s1"])))).toEqual(["spent"]);
+      expect(runNow(hasPaymentRisk(store))).toBe(false);
       expect(runNow(proofs.loadUnspent)).toEqual([]);
     });
 
@@ -490,6 +492,7 @@ describe("wallet repository", () => {
       runNow(
         proofs.write({ update: [{ id: stored.id, patch: { state: "held" } }] }),
       );
+      expect(runNow(hasPaymentRisk(store))).toBe(true);
       // The other device spent it in shard 0 while this one held it in shard 1.
       runNow(
         db.mutate([
