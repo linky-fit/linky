@@ -22,7 +22,7 @@ import {
   encodeNpub,
   Pubkey,
 } from "@linky-fit/linkstr";
-import { Array as Arr, Exit, Option, Predicate, Result, Schema } from "effect";
+import { Array as Arr, Exit, Option, Result, Schema } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { publishCashuMessagePayment } from "../../lib/publishCashuMessagePayment";
 import { normalizeMintUrl, isHiddenTestMint } from "../../utils/mint";
@@ -47,6 +47,7 @@ import { defaultMintAtom } from "./defaultMint";
 import { walletOpsAtom, type WalletOps } from "./opQueue";
 import {
   attemptAtMints,
+  mintRefusalOf,
   mintReachabilityAtom,
   type MintReachability,
 } from "./mintReachability";
@@ -293,9 +294,8 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
                 mint,
                 produceAs: "issued",
               }),
-            unreachable: (outcome) =>
-              Result.isFailure(outcome) &&
-              Predicate.isTagged(outcome.failure, "MintUnreachable"),
+            refusal: (outcome) =>
+              Result.isFailure(outcome) ? mintRefusalOf(outcome.failure) : null,
             reachability: deps.mintReachability,
             isOnline: deps.isOnline,
           });

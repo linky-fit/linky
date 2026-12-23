@@ -30,6 +30,7 @@ const costOf = (amount: number, maxTotal: number) =>
     quote: { quoteId, mint, amount, feeReserve: 2, expiresAt: null },
     inputFee: maxTotal - amount - 2,
     maxTotal,
+    spendable: maxTotal,
   });
 
 const receipt = Schema.decodeUnknownSync(MeltReceipt)({

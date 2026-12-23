@@ -232,6 +232,7 @@ export const useLightningPayments = ({
       amountSat: number,
       comment?: string | null,
       preview?: LnurlPayPreview | null,
+      sendsAll = false,
     ): Promise<void> => {
       if (commands === null) {
         setStatus(`${t("errorPrefix")}: ${NOT_READY}`);
@@ -251,6 +252,7 @@ export const useLightningPayments = ({
           contact,
           comment: comment ?? null,
           preview: preview ?? null,
+          sendsAll,
         })
         .finally(() => dismissPaymentSending(sendingId));
       switch (outcome._tag) {

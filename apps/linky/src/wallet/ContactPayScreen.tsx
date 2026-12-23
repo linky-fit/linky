@@ -144,6 +144,7 @@ function PayContact({ contact }: { readonly contact: Contact }) {
   const { setLnAddressPay } = useLnAddressPayDraft();
   const pictureByNpub = useNostrPictureByNpub();
   const [note, setNote] = useState("");
+  const [sendsAll, setSendsAll] = useState(false);
 
   const ln = (contact.lnAddress ?? "").trim();
   const npub = normalizeNpubIdentifier(contact.npub ?? "");
@@ -179,7 +180,7 @@ function PayContact({ contact }: { readonly contact: Contact }) {
     respondToBankPaymentOfferWithGroupState: NO_BANK_RESPONSE,
     routeKind: "contactPay",
     selectedContact: contact,
-    setLnAddressPay,
+    setLnAddressPay: (pay) => setLnAddressPay({ ...pay, sendsAll }),
     setStatus,
     showPaidOverlay,
     showPaymentSending,
@@ -297,7 +298,10 @@ function PayContact({ contact }: { readonly contact: Contact }) {
           ) : null}
           <PaymentBalance
             amount={cashuBalance}
-            onMax={setPayAmount}
+            onMax={(amount) => {
+              setPayAmount(amount);
+              setSendsAll(true);
+            }}
             disabled={walletOpRunning}
           />
         </Stack>
@@ -326,7 +330,10 @@ function PayContact({ contact }: { readonly contact: Contact }) {
           ) : null}
         </>
       }
-      onAmountChange={setPayAmount}
+      onAmountChange={(amount) => {
+        setPayAmount(amount);
+        setSendsAll(false);
+      }}
       onSubmit={() =>
         paySelectedContact({ note: noteInput ? note.trim() || null : null })
       }
