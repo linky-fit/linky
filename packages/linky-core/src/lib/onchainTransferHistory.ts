@@ -22,21 +22,24 @@ export const historyEntryTime = (entry: HistoryEntry): number =>
 /**
  * The payment history with the user's finished on-chain transfers among the
  * transactions at their time, newest first; the unfinished ones are listed
- * apart. A settled transaction naming a transfer's id as its NUT-18 request id
- * is that transfer's ecash, paid to or received from the on-chain operator, so
- * the transfer's row stands for it; a pending or failed one stays visible.
+ * apart. The row of a completed transfer stands for its ecash, one settled
+ * transaction naming the transfer's id as its NUT-18 request id. Any other
+ * transaction naming it stays visible.
  */
 export const withOnchainTransfers = (
   transactions: readonly TransactionItem[],
   transfers: readonly OnchainTransferView[],
 ): readonly HistoryEntry[] => {
-  const transferIds = new Set<string>(transfers.map(({ id }) => id));
+  const awaitingEcash = new Set<string>(
+    transfers.flatMap(({ id, phase }) => (phase === "completed" ? [id] : [])),
+  );
   const entries: HistoryEntry[] = [
     ...transactions
       .filter(
         (item) =>
           item.status !== "ok" ||
-          !transferIds.has(readRequestIdFromDetails(item.details) ?? ""),
+          // True for the first transaction of each transfer only.
+          !awaitingEcash.delete(readRequestIdFromDetails(item.details) ?? ""),
       )
       .map((item) => ({ kind: "transaction" as const, item })),
     ...transfers

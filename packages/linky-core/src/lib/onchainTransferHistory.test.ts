@@ -61,4 +61,35 @@ describe("withOnchainTransfers", () => {
       { kind: "transaction", item: failed },
     ]);
   });
+
+  it.each(["sent", "refunded"] as const)(
+    "lists the ecash of a %s transfer, which its row does not stand for",
+    (phase) => {
+      const transfer = onchainTransferViewFixture({ createdAtSec: 10, phase });
+      const payment = transaction("payment", 20, transfer.id);
+
+      expect(withOnchainTransfers([payment], [transfer])[0]).toEqual({
+        kind: "transaction",
+        item: payment,
+      });
+    },
+  );
+
+  it("lists a second payment of one completed transfer", () => {
+    const transfer = onchainTransferViewFixture({
+      createdAtSec: 10,
+      phase: "completed",
+    });
+    const entries = withOnchainTransfers(
+      [
+        transaction("second", 30, transfer.id),
+        transaction("first", 20, transfer.id),
+      ],
+      [transfer],
+    );
+    expect(entries.map((entry) => entry.kind)).toEqual([
+      "transaction",
+      "onchainTransfer",
+    ]);
+  });
 });

@@ -152,6 +152,46 @@ export const transactionRequestStatus = (
   return "pending";
 };
 
+const NONE_DECLINED: ReadonlySet<string> = new Set();
+
+/**
+ * Hides each paid request behind the receives that paid it, which are the
+ * payments and carry their time. A receive takes the note and contact it
+ * lacks from the request it names.
+ */
+export const foldPaidRequests = (
+  transactions: readonly TransactionItem[],
+  received: ReceivedSatByRequestId,
+): TransactionItem[] => {
+  const requestById = new Map<string, TransactionItem>();
+  for (const item of transactions) {
+    const requestId = readRequestIdFromDetails(item.details);
+    if (
+      requestId !== null &&
+      item.hiddenReason === null &&
+      isPaymentRequestTransaction(item)
+    )
+      requestById.set(requestId, item);
+  }
+  return transactions.map((item) => {
+    if (item.direction !== "in" || item.hiddenReason !== null) return item;
+    if (isPaymentRequestTransaction(item))
+      return transactionRequestStatus(item, received, NONE_DECLINED) === "paid"
+        ? { ...item, hiddenReason: "paidRequest" }
+        : item;
+    const request = requestById.get(
+      readRequestIdFromDetails(item.details) ?? "",
+    );
+    return request
+      ? {
+          ...item,
+          contactId: item.contactId ?? request.contactId,
+          note: item.note ?? request.note,
+        }
+      : item;
+  });
+};
+
 interface RequestParts {
   /** The id and amount of a payment request message; `requestId` is null for one without `i`. */
   request: {

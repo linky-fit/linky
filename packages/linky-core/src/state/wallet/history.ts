@@ -3,7 +3,10 @@ import type { MessageRecord } from "@linky-fit/linksync";
 import { Option } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
-import { receivedSatByRequestId } from "../../lib/paymentRequestStatus";
+import {
+  foldPaidRequests,
+  receivedSatByRequestId,
+} from "../../lib/paymentRequestStatus";
 import {
   buildTransactionHistory,
   deriveDeclinedRequestIds,
@@ -67,12 +70,14 @@ export const declinedRequestIdsAtom = Atom.keepAlive(
 );
 
 export const allTransactionsAtom = Atom.keepAlive(
-  Atom.readable(
-    (get) =>
+  Atom.readable((get) =>
+    foldPaidRequests(
       buildTransactionHistory(
         get(transactionRecordsAtom),
         get(walletOperationsAtom),
       ).transactions,
+      get(receivedSatByRequestIdAtom),
+    ),
   ),
 );
 
