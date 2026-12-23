@@ -97,11 +97,9 @@ const mergedRows = (
 ): RecurringPaymentColumns[] =>
   patches
     .flatMap((patch) => Object.entries(patch))
-    .reduce<RecurringPaymentColumns[]>(
-      (rows, [column, value]) =>
-        rows.flatMap((row) => [row, { ...row, [column]: value }]),
-      [base],
-    );
+    .reduce<
+      RecurringPaymentColumns[]
+    >((rows, [column, value]) => rows.flatMap((row) => [row, { ...row, [column]: value }]), [base]);
 
 const progressOf = (row: RecurringPaymentColumns): RecurringProgress => {
   const read = readRecurringPaymentOrder(row);

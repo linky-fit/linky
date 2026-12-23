@@ -25,16 +25,18 @@ interface Phone {
 }
 
 /** The phone the task runs on: its app state, stores and what it scheduled. */
-const phone = vi.hoisted((): Phone => ({
-  appState: "background",
-  nsec: null,
-  context: null,
-  fetched: null,
-  pushed: vi.fn(async () => {}),
-  items: new Map<string, string>(),
-  scheduled: new Array<Record<string, unknown>>(),
-  task: null,
-}));
+const phone = vi.hoisted(
+  (): Phone => ({
+    appState: "background",
+    nsec: null,
+    context: null,
+    fetched: null,
+    pushed: vi.fn(async () => {}),
+    items: new Map<string, string>(),
+    scheduled: new Array<Record<string, unknown>>(),
+    task: null,
+  }),
+);
 
 const wakeCall = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("../calls/system.native", () => ({ wakeCall }));

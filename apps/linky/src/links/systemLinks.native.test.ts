@@ -12,12 +12,14 @@ interface Phone {
 }
 
 /** What the phone delivers: expo-linking's URLs and the NFC module's text links. */
-const phone = vi.hoisted((): Phone => ({
-  onUrl: null,
-  onTag: null,
-  clearInitialURL: vi.fn(),
-  clearPendingNfcLink: vi.fn(),
-}));
+const phone = vi.hoisted(
+  (): Phone => ({
+    onUrl: null,
+    onTag: null,
+    clearInitialURL: vi.fn(),
+    clearPendingNfcLink: vi.fn(),
+  }),
+);
 vi.mock("../sharing/native.native", () => ({ forgetShares: () => {} }));
 vi.mock("expo", () => ({
   requireNativeModule: () => ({

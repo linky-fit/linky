@@ -208,7 +208,11 @@ describe("lost spend swaps", () => {
   const lostAnswer = () => new TypeError("fetch failed");
 
   type Answer =
-    "answer" | "lose" | "drop" | Error | { readonly ranThen: Error };
+    | "answer"
+    | "lose"
+    | "drop"
+    | Error
+    | { readonly ranThen: Error };
 
   /**
    * A mint that signs each swap's planned send (4) and keep (2) slots and

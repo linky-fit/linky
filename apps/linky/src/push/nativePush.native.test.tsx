@@ -13,12 +13,14 @@ interface Phone {
 }
 
 /** The phone: its storage, notification permission, push token and app state. */
-const phone = vi.hoisted((): Phone => ({
-  items: new Map<string, string>(),
-  os: "android",
-  exchanged: new Array<{ type: string; data: string } | undefined>(),
-  channels: new Array<{ id: string; importance: number }>(),
-}));
+const phone = vi.hoisted(
+  (): Phone => ({
+    items: new Map<string, string>(),
+    os: "android",
+    exchanged: new Array<{ type: string; data: string } | undefined>(),
+    channels: new Array<{ id: string; importance: number }>(),
+  }),
+);
 
 const registration = vi.hoisted(() => ({
   token: vi.fn<() => Promise<string | null>>(async () => null),

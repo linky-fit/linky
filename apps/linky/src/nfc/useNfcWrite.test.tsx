@@ -13,10 +13,12 @@ interface NfcModule {
 }
 
 /** The NFC module: one write at a time, settled by the test. */
-const nfc = vi.hoisted((): NfcModule => ({
-  settle: null,
-  pushToast: vi.fn(() => () => {}),
-}));
+const nfc = vi.hoisted(
+  (): NfcModule => ({
+    settle: null,
+    pushToast: vi.fn(() => () => {}),
+  }),
+);
 vi.mock("./nfc", () => ({
   canWriteNfc: () => true,
   writeNfcUri: vi.fn(
