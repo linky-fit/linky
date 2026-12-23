@@ -203,14 +203,14 @@ describe("scanned bitcoin addresses", () => {
   });
 });
 
-it.each(["appStore", "iosMarketplace"] as const)(
+it.each(["appStore", "unknown"] as const)(
   "handles a bank QR on %s",
   async (source) => {
     installDistribution(source);
     const scan = await setup({ scanEntryPoint: "send" });
     const spdPayload = "SPD*1.0*ACC:CZ6508000000192000145399*AM:250*CC:CZK";
     await scan.handle(spdPayload);
-    if (source === "iosMarketplace") {
+    if (source !== "unknown") {
       expect(scan.navigate).toHaveBeenCalledWith({
         route: "bankPayment",
         spdPayload,

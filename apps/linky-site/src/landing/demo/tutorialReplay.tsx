@@ -55,7 +55,7 @@ const tasks: Task[] = [
   { icon: "HandCoins", title: "Pay", done: true },
   { icon: "Zap", title: "Register a Linky name", done: true },
   { icon: "Users", title: "Create a group", done: false },
-  { icon: "Landmark", title: "Set up proxy payments", done: false },
+  { icon: "Landmark", title: "Set up payments with friends", done: false },
 ];
 
 const replayed = "Pay";

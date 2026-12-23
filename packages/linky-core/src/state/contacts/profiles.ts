@@ -120,5 +120,5 @@ export const profileDraftAtom = Atom.keepAlive(
   }),
 );
 
-/** True while a status currency toggle publishes. */
+/** True while a proxy payment currency change is being saved. */
 export const profileStatusSavingAtom = Atom.keepAlive(Atom.make(false));

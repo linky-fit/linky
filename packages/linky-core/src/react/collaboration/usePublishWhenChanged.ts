@@ -98,6 +98,7 @@ export const usePublishWhenChanged = ({
     // Nothing to share and nothing shared before: stay silent on the relays.
     if (
       published === null &&
+      draft.document.proxyPaymentCurrencies === undefined &&
       isEmptyListingsDocument(draft.document) &&
       draft.audiences.length === 0
     ) {

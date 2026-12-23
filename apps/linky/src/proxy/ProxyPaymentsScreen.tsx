@@ -6,7 +6,6 @@ import {
 } from "@linky-fit/linky-core/lib/nostrStatus";
 import { useProxyPaymentPayerContacts } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useProfileStatusEditor } from "@linky-fit/linky-core/react/profile/useProfileStatusEditor";
-import { usePushToast } from "@linky-fit/linky-core/react/shell";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
 import { scanCommandsAtom } from "@linky-fit/linky-core/state/shell/scan";
@@ -27,7 +26,10 @@ import {
 import { useState } from "react";
 import { AppScreen } from "../navigation/AppScreen";
 import { useNavigate } from "../navigation/navigate";
-import { useNotificationsSwitch } from "../push/useNotificationsSwitch";
+import {
+  isNotificationsSwitchHidden,
+  useNotificationsSwitch,
+} from "../push/useNotificationsSwitch";
 import { ScanButton } from "../scan/ScanButton";
 
 const CURRENCY_LABEL_KEYS: Record<ProfileStatusCurrency, I18nKey> = {
@@ -83,29 +85,19 @@ export function ProxyPaymentsScreen() {
     toggleProfileStatusCurrency,
   } = useProfileStatusEditor();
   const payerContacts = useProxyPaymentPayerContacts();
-  const pushToast = usePushToast();
   const notifications = useNotificationsSwitch();
-  // The currency whose switch waits for the user to confirm enabling notifications first.
-  const [pendingCurrency, setPendingCurrency] =
-    useState<ProfileStatusCurrency | null>(null);
-  const setCurrencyEnabled = (currency: ProfileStatusCurrency) => {
-    const enabled = !selectedProfileStatusCurrencies.includes(currency);
-    // Friends ask for a payment through a push notification, so offering to pay without notifications would only produce missed offers.
-    if (enabled && notifications !== null && !notifications.enabled) {
-      setPendingCurrency(currency);
-      return;
-    }
-    void toggleProfileStatusCurrency(currency);
-  };
-  const confirmNotifications = async () => {
-    const currency = pendingCurrency;
-    setPendingCurrency(null);
-    if (!currency || notifications === null) return;
-    if (!(await notifications.setEnabled(true))) {
-      pushToast(t("proxyPaymentsNotificationsRequired"));
-      return;
-    }
-    await toggleProfileStatusCurrency(currency);
+  const [suggestPush, setSuggestPush] = useState(false);
+  const setCurrencyEnabled = async (currency: ProfileStatusCurrency) => {
+    const first = selectedProfileStatusCurrencies.length === 0;
+    const saved = await toggleProfileStatusCurrency(currency);
+    if (
+      saved &&
+      first &&
+      notifications &&
+      !notifications.enabled &&
+      !isNotificationsSwitchHidden()
+    )
+      setSuggestPush(true);
   };
   const payersByCurrency = PROFILE_STATUS_CURRENCIES.map((currency) => ({
     currency,
@@ -188,7 +180,7 @@ export function ProxyPaymentsScreen() {
                     profileStatusIsSaving ||
                     notifications?.isBusy === true
                   }
-                  onValueChange={() => setCurrencyEnabled(currency)}
+                  onValueChange={() => void setCurrencyEnabled(currency)}
                 />
               }
             />
@@ -202,22 +194,22 @@ export function ProxyPaymentsScreen() {
       </Stack>
 
       <Dialog
-        open={pendingCurrency !== null}
-        onOpenChange={(open) => {
-          if (!open) setPendingCurrency(null);
-        }}
-        title={t("notifications")}
+        open={suggestPush}
+        onOpenChange={setSuggestPush}
+        title={t("proxyPaymentsNotificationsTitle")}
         description={t("proxyPaymentsNotificationsHint")}
         actions={
           <>
-            <Button onPress={() => void confirmNotifications()}>
+            <Button
+              onPress={() => {
+                setSuggestPush(false);
+                void notifications?.setEnabled(true);
+              }}
+            >
               {t("enable")}
             </Button>
-            <Button
-              variant="secondary"
-              onPress={() => setPendingCurrency(null)}
-            >
-              {t("payCancel")}
+            <Button variant="secondary" onPress={() => setSuggestPush(false)}>
+              {t("proxyPaymentsLater")}
             </Button>
           </>
         }

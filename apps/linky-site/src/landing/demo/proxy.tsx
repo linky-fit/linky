@@ -60,19 +60,17 @@ function HubScene({ at }: { at: At }) {
   return (
     <>
       <DemoTopBar
-        title="Proxy payments"
+        title="Pay with a friend"
         leading="ChevronLeft"
         trailing="ScanLine"
       />
       <DemoBody paddingTop="$lg" gap="$xxxl">
         <Stack gap="$sm">
-          <Text variant="heading">
-            A friend pays the transfer. You pay them in bitcoin.
-          </Text>
+          <Text variant="heading">Ask a friend to pay</Text>
           <Text color="$colorMuted">
-            Scan the QR code of a bank transfer. A few of your friends get the
-            offer, the first to accept pays it from their bank, and you send
-            them sats.
+            Choose friends who have also saved you as a contact. The first to
+            accept gets the bank details and pays in their banking app. Check
+            the transfer, then tap to send them the agreed amount in sats.
           </Text>
         </Stack>
         <Row gap="$sm">
@@ -120,7 +118,7 @@ function HubScene({ at }: { at: At }) {
         </Stack>
         <Divider />
         <Stack gap="$sm">
-          <Text variant="title">Earn bitcoin</Text>
+          <Text variant="title">Help friends pay</Text>
           <ListRow
             leading={
               <Stack minWidth="$control">
@@ -159,7 +157,7 @@ const offerContacts: { person: Person; tap?: Cue }[] = [
 ];
 
 function askLabel(count: number) {
-  if (count === 0) return "No contact to offer this to";
+  if (count === 0) return "No mutual contacts available";
   return count === 1 ? "Ask 1 contact to pay" : `Ask ${count} contacts to pay`;
 }
 
@@ -190,10 +188,10 @@ function BankScene({ at }: { at: At }) {
         </Tap>
         <Row gap="$sm">
           <Text variant="caption" flex={1}>
-            Delay between offer recipients
+            Delay between requests
           </Text>
           <Stepper
-            accessibilityLabel="Delay between offer recipients"
+            accessibilityLabel="Delay between requests"
             decreaseLabel="Decrease delay"
             increaseLabel="Increase delay"
             min={0}
@@ -256,7 +254,7 @@ function BankScene({ at }: { at: At }) {
   );
 }
 
-const steps = ["Offer", "Matched", "Fiat payment", "Bitcoin settlement"];
+const steps = ["Request", "Accepted", "Bank transfer", "Reimbursement"];
 
 interface Status {
   label: string;
@@ -265,7 +263,7 @@ interface Status {
 
 function alexStatus(at: At): Status {
   if (at("sent")) return { label: "Done", tone: "accent" };
-  if (at("bankPaid")) return { label: "Paid by bank", tone: "accent" };
+  if (at("bankPaid")) return { label: "Marked as paid", tone: "accent" };
   if (at("detailsSent")) return { label: "Details sent", tone: "info" };
   if (at("accepted")) return { label: "Accepted", tone: "accent" };
   return { label: "Offered", tone: "warning" };
@@ -311,7 +309,7 @@ function OfferScene({ at }: { at: At }) {
   const canSettle = at("bankPaid") && !settled;
   return (
     <>
-      <DemoTopBar title="Proxy payment" leading="X" />
+      <DemoTopBar title="Bank transfer request" leading="X" />
       <DemoBody paddingTop="$lg" gap="$lg">
         <Stack alignItems="center" gap="$sm">
           <Amount value="21,000" unit="sat" size="md" />
@@ -357,7 +355,7 @@ function OfferScene({ at }: { at: At }) {
             opacity={at("accepted") ? 1 : 0}
             transition="base"
           >
-            Alex Rivers has already accepted the offer.
+            Alex Rivers has already accepted the request.
           </Text>
         </Stack>
         <Stack gap="$xs">
@@ -376,14 +374,14 @@ function OfferScene({ at }: { at: At }) {
         </Stack>
         {canSettle ? (
           <Tap on={at("tapSettle")}>
-            <Button icon="Check" loading={at("tapSettle")} onPress={noop}>
-              Confirm settlement
+            <Button icon="Send" loading={at("tapSettle")} onPress={noop}>
+              Send 21,000 sats
             </Button>
           </Tap>
         ) : null}
         {settled ? null : (
           <Button variant="secondary" icon="X" onPress={noop}>
-            {canSettle ? "Not paid" : "Cancel offer"}
+            {canSettle ? "Not paid" : "Cancel request"}
           </Button>
         )}
       </DemoBody>

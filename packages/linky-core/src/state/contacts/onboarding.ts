@@ -4,13 +4,12 @@ import {
   CONTACTS_ONBOARDING_HAS_SUPPORTED_STORAGE_KEY,
 } from "../../utils/constants";
 import { Atom } from "effect/reactivity";
-import { parseProfileGeneralStatus } from "../../lib/nostrStatus";
 import { bankPaymentOfferMessagesAtom } from "../messages/bankOffers";
 import { messagesByContactAtom } from "../messages/readModel";
 import { kvSeededAtom } from "../platform";
 import { liveAtom } from "../session/live";
 import { listingsRepositoryAtom } from "../session/store";
-import { myProfileAtom, ownedLightningAddressesAtom } from "./profiles";
+import { ownedLightningAddressesAtom } from "./profiles";
 import { contactGroupsAtom, liveRowsAtom } from "./readModel";
 
 const onboardingFlagAtom = (key: string) =>
@@ -48,11 +47,8 @@ export const hasContactGroupsAtom = Atom.readable(
   (get) => get(contactGroupsAtom).groupNames.length > 0,
 );
 
-/** The user offers a currency or took part in a proxy payment, a step of the contacts onboarding. */
-export const hasProxyPaymentSetupAtom = Atom.readable(
-  (get) =>
-    parseProfileGeneralStatus(get(myProfileAtom).status).currencies.length >
-      0 || get(bankPaymentOfferMessagesAtom).length > 0,
+export const hasProxyPaymentHistoryAtom = Atom.readable(
+  (get) => get(bankPaymentOfferMessagesAtom).length > 0,
 );
 
 /** The user sent a message among the recent ones, a step of the contacts onboarding. */

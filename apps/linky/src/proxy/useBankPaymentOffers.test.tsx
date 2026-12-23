@@ -4,6 +4,7 @@ import {
   BankOfferReceipt,
   BankOfferSnapshotReceived,
   ClientId,
+  emptyListingsDocument,
   encodeNpub,
   OwnBankOfferSnapshotConfirmed,
   Pubkey,
@@ -47,6 +48,7 @@ vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
 }));
 
 import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
+import { peerListingsAtom } from "@linky-fit/linky-core/state/contacts/listings";
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { bankPaymentOfferMessagesAtom } from "@linky-fit/linky-core/state/messages/bankOffers";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
@@ -60,7 +62,7 @@ const second = makeIdentity();
 const NOW = 1_730_000_000;
 const SPD = "SPD*1.0*ACC:CZ6508000000192000145399*AM:250*CC:CZK";
 const contacts: ContactRowLike[] = [
-  { id: "contact-1", npub: encodeNpub(recipient.pubkey) },
+  { id: "contact-1", npub: `nostr:${encodeNpub(recipient.pubkey)}` },
   { id: "contact-2", npub: encodeNpub(second.pubkey) },
 ];
 
@@ -163,7 +165,12 @@ const receipt = (draft: BankOfferDraft): BankOfferReceipt => {
 };
 
 const unmounts: (() => Promise<void>)[] = [];
-const setup = async () => {
+const shared = {
+  document: emptyListingsDocument,
+  updatedAt: NOW,
+  reachesReader: true,
+};
+const setup = async (mutual = true) => {
   let value: ReturnType<typeof useBankPaymentOffers> | undefined;
   const currentNsec = nip19.nsecEncode(owner.secretKey);
   const params: Parameters<typeof useBankPaymentOffers>[0] = {
@@ -175,6 +182,10 @@ const setup = async () => {
   const registry = AtomRegistry.make({
     initialValues: [
       [contactsAtom, contacts],
+      [
+        peerListingsAtom,
+        mutual ? { [recipient.pubkey]: shared, [second.pubkey]: shared } : {},
+      ],
       [sessionAtom, signedInSession({ nsec: currentNsec })],
       [platformAtom, testPlatformPorts()],
     ],
@@ -196,6 +207,7 @@ const setup = async () => {
     if (!value) throw new Error("hook did not render");
     return {
       ...value,
+      registry,
       bankPaymentOfferMessages: registry.get(bankPaymentOfferMessagesAtom),
     };
   };
@@ -247,8 +259,48 @@ describe("useBankPaymentOffers", () => {
     window.localStorage.clear();
   });
 
-  it("keeps offers readable without sending, settling or expiring them on App Store", async () => {
+  it("does not invite a contact who has not saved me back", async () => {
     installDistribution("appStore");
+    const current = await setup(false);
+    expect(
+      await current().requestBankPaymentOffer({
+        contacts,
+        amountText: "250 Kč",
+        amountSat: 100,
+        spdPayload: SPD,
+      }),
+    ).toBeNull();
+    expect(current().bankPaymentOfferMessages).toEqual([]);
+    expect(sendBankOfferMock).not.toHaveBeenCalled();
+  });
+
+  it("withholds bank details without mutual contact proof but can repay an outstanding transfer", async () => {
+    installDistribution("testFlight");
+    await rememberBankPaymentOfferSpdPayload({
+      offerId: BankOfferId.make("offer-1"),
+      ownerPubkey: owner.pubkey,
+      spdPayload: SPD,
+    });
+    const current = await setup(false);
+    await act(async () => {
+      current().applyBankPaymentOfferSnapshot(snapshot("offered"));
+      current().applyBankPaymentOfferSnapshot(snapshot("accepted"));
+    });
+    await settle();
+    expect(sendBankOfferMock).not.toHaveBeenCalled();
+    await act(async () => {
+      current().applyBankPaymentOfferSnapshot(snapshot("bank_details_sent"));
+      current().applyBankPaymentOfferSnapshot(snapshot("bank_paid"));
+    });
+    const [paid] = current().bankPaymentOfferMessages;
+    if (!paid) throw new Error("missing paid offer");
+    expect(current().getBankPaymentOfferForSettlement(paid)?.amountSat).toBe(
+      100,
+    );
+  });
+
+  it("keeps offers readable without sending, settling or expiring them on an unknown installation", async () => {
+    installDistribution("unknown");
     await rememberBankPaymentOfferSpdPayload({
       offerId: BankOfferId.make("offer-1"),
       ownerPubkey: owner.pubkey,
@@ -349,19 +401,29 @@ describe("useBankPaymentOffers", () => {
     ).toBe(true);
   });
 
-  it("sends bank details once after an acceptance and tells the other recipient", async () => {
+  it("sends details once as soon as a mutual payer syncs, skipping an earlier non-mutual acceptance", async () => {
     await rememberBankPaymentOfferSpdPayload({
       offerId: BankOfferId.make("offer-1"),
       ownerPubkey: owner.pubkey,
       spdPayload: SPD,
     });
-    const current = await setup();
+    const current = await setup(false);
     await act(async () => {
       current().applyBankPaymentOfferSnapshot(snapshot("offered"));
       current().applyBankPaymentOfferSnapshot(
         snapshot("offered", second.pubkey),
       );
-      current().applyBankPaymentOfferSnapshot(snapshot("accepted"));
+      current().applyBankPaymentOfferSnapshot(
+        snapshot("accepted", second.pubkey),
+      );
+      current().applyBankPaymentOfferSnapshot(
+        snapshot("accepted", recipient.pubkey, NOW + 1),
+      );
+    });
+    await settle();
+    expect(sendBankOfferMock).not.toHaveBeenCalled();
+    await act(async () => {
+      current().registry.set(peerListingsAtom, { [recipient.pubkey]: shared });
     });
     await settle();
     const statuses = sendBankOfferMock.mock.calls.map(([draft]) => [

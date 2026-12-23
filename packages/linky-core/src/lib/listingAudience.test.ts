@@ -78,6 +78,26 @@ describe("listing audience column", () => {
 });
 
 describe("buildListingsDraft", () => {
+  it("gives a payer a private contact signal even when the requester shares nothing else", () => {
+    const draft = (recipient: typeof bob) =>
+      buildListingsDraft({
+        records: [],
+        cash: null,
+        proxyPaymentCurrencies: null,
+        recipients: [{ pubkey: recipient, groups: [] }],
+        peerDocuments: {
+          [bob]: peer(
+            10,
+            new ListingsDocument({ proxyPaymentCurrencies: ["CZK"] }),
+          ),
+        },
+        passOn: false,
+        hidden: new Set(),
+      });
+    expect(draft(bob).document.proxyPaymentCurrencies).toEqual([]);
+    expect(draft(carol).document.proxyPaymentCurrencies).toBeUndefined();
+  });
+
   it("passes on the recipients' own network listings, not what they pass on", () => {
     const draft = buildListingsDraft({
       records: [],

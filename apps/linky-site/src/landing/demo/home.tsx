@@ -149,7 +149,7 @@ export function ContactsScreen({
           <Tap on={pinned.person === tapped} data-guide="contact-card">
             <Contact {...pinned} />
           </Tap>
-          <Section title="Proxy payments">
+          <Section title="Pay with a friend">
             {contactList(proxyPayments, tapped)}
           </Section>
           <Section title="Conversations">
