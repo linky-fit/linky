@@ -307,6 +307,10 @@ export const pt = {
     "Este aparelho não está sincronizado. Sair apaga alterações e fundos que ainda não chegaram a um servidor. Você só consegue entrar de novo com suas chaves salvas. Você salvou suas chaves?",
   logoutConfirmBackedUp: "Tenho um backup, sair",
   logoutConfirmBackUpFirst: "Salvar as chaves primeiro",
+  logoutStorageRefused:
+    "O armazenamento deste navegador recusou a saída. Você continua conectado.",
+  logoutNotStarted:
+    "A saída não começou e você continua conectado. Tente de novo.",
   logoutPendingAddressClaim:
     "Um endereço linky.fit pago ({address}) ainda está sendo obtido para {identity}. Sair agora faz você perdê-lo. Tente de novo primeiro ou saia mesmo assim.",
 
@@ -432,6 +436,8 @@ export const pt = {
   defaultIdentityArmedHint:
     "Isto volta para a identidade derivada da sua seed de recuperação. Toque mais uma vez para confirmar.",
   nostrPasteInvalid: "Chave Nostr inválida (esperado nsec…).",
+  nostrIdentitySwitchFailed:
+    "Não foi possível trocar a identidade. Tente de novo.",
   nostrKeySwitchProfilePublishFailed:
     "Não foi possível publicar seu perfil com a nova chave. As chaves não foram trocadas — tente de novo.",
   identityProfileChoiceTitle: "Qual perfil esta identidade deve usar?",
@@ -1642,6 +1648,7 @@ export const pt = {
   nearbySells: "Por perto · Tem bitcoin de sobra",
   nearbyYou: "Você",
   beacon: "Beacon",
+  beaconNotStopped: "Não foi possível desligar o beacon. Tente de novo.",
   beaconStatusOff: "Desligado",
   beaconStatusBroadcastingOne: "Transmitindo para 1 contato",
   beaconStatusBroadcastingOther: "Transmitindo para {count} contatos",
