@@ -32,6 +32,6 @@ export type RetriedScreenComponent = ComponentType<{
   readonly props: object;
 }>;
 
-/** The root layout provides it, so the entry script stays small: UI imported there would push it over the 6.5 MB a private window's HTTP cache keeps, and the service worker would download it again. */
+/** The root layout provides it, so the entry script stays small: with UI imported there it transfers uncompressed as more than the 6.5 MB per file Chrome's private-window cache keeps, and the service worker downloads it again. */
 export const RetriedScreenContext =
   createContext<RetriedScreenComponent | null>(null);
