@@ -6,7 +6,8 @@ import {
   invoiceTimestamp,
   makeLightningInvoice,
 } from "@linky-fit/linky-core/testing/lightningInvoice";
-import { beforeEach, afterEach, expect, it, vi } from "vitest";
+import { useEffect } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { render } from "../../test/render";
 
 const payments = vi.hoisted(() => ({
@@ -30,11 +31,11 @@ afterEach(() => vi.useRealTimers());
 const setup = async () => {
   const setStatus = vi.fn();
   const showPaymentSending = vi.fn();
-  const hook: { current: ReturnType<typeof useLightningPayments> | null } = {
+  const hookRef: { current: ReturnType<typeof useLightningPayments> | null } = {
     current: null,
   };
   function Probe() {
-    hook.current = useLightningPayments({
+    const lightning = useLightningPayments({
       dismissPaymentSending: vi.fn(),
       formatDisplayedAmountParts: (amountSat) => ({
         approxPrefix: "",
@@ -50,11 +51,14 @@ const setup = async () => {
       showPaymentSending,
       t: (key) => key,
     });
+    useEffect(() => {
+      hookRef.current = lightning;
+    });
     return null;
   }
   await render(<Probe />, makeTestAppRegistry());
-  if (hook.current === null) throw new Error("the hook did not mount");
-  return { hook: hook.current, setStatus, showPaymentSending };
+  if (hookRef.current === null) throw new Error("the hook did not mount");
+  return { hook: hookRef.current, setStatus, showPaymentSending };
 };
 
 it("refuses an expired invoice, as a scan under the auto-pay limit hands it on", async () => {

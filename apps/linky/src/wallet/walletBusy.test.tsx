@@ -25,7 +25,7 @@ import {
 import { walletBalancesOf } from "@linky-fit/linky-core/testing/walletFakes";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { Option } from "effect";
-import { act } from "react";
+import { act, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { byTestId } from "../../test/dom";
 import { render, settle } from "../../test/render";
@@ -226,12 +226,12 @@ const setup = async () => {
     }),
     moves: useMoveMintFunds(),
   });
-  const hooks: { current: ReturnType<typeof useAll> | null } = {
+  const hooksRef: { current: ReturnType<typeof useAll> | null } = {
     current: null,
   };
   const latest = () => {
-    if (hooks.current === null) throw new Error("the hooks did not mount");
-    return hooks.current;
+    if (hooksRef.current === null) throw new Error("the hooks did not mount");
+    return hooksRef.current;
   };
   registry.set(walletCommandsAtom, {
     read: () => ({
@@ -241,7 +241,10 @@ const setup = async () => {
     }),
   });
   function Probe() {
-    hooks.current = useAll();
+    const all = useAll();
+    useEffect(() => {
+      hooksRef.current = all;
+    });
     return <WalletOverlays />;
   }
   await render(<Probe />, registry);
@@ -264,10 +267,12 @@ const payingCommands = [
 ];
 
 describe("a payment started while a token is being received", () => {
-  it.each<[string, (hooks: Hooks) => Promise<unknown>]>([
+  it.each<[string, (hooks: Hooks) => Promise<void>]>([
     [
       "an invoice",
-      ({ lightning }) => lightning.payLightningInvoiceWithCashu(invoice),
+      async ({ lightning }) => {
+        await lightning.payLightningInvoiceWithCashu(invoice);
+      },
     ],
     [
       "a lightning address",
@@ -348,13 +353,24 @@ it("refuses another payment request while one is paid, and ignores a second tap 
 });
 
 it("leaves the banner of a payment that started while a request was priced", async () => {
-  const { dismissPaymentSending, latest, registry, showPaymentSending, statuses } =
-    await setup();
+  const {
+    dismissPaymentSending,
+    latest,
+    registry,
+    showPaymentSending,
+    statuses,
+  } = await setup();
   let price = () => {};
   payments.quotePaymentRequest.mockReturnValue(
     new Promise((resolve) => {
       price = () =>
-        resolve({ _tag: "Direct", amount: 10, fee: 0, mint: MINT, methodFee: 0 });
+        resolve({
+          _tag: "Direct",
+          amount: 10,
+          fee: 0,
+          mint: MINT,
+          methodFee: 0,
+        });
     }),
   );
   let paying = Promise.resolve();
@@ -406,8 +422,13 @@ it("tells the user when another operation started first", async () => {
   expect(statuses).toEqual(["walletBusy"]);
 });
 
-it.each<[string, (hooks: Hooks) => Promise<unknown>]>([
-  ["a move between mints", ({ moves }) => moves.moveMintFunds(move)],
+it.each<[string, (hooks: Hooks) => Promise<void>]>([
+  [
+    "a move between mints",
+    async ({ moves }) => {
+      await moves.moveMintFunds(move);
+    },
+  ],
   ["a move to the default mint", ({ moves }) => moves.meltToDefaultMint()],
 ])("tells the user when %s has to wait", async (_name, start) => {
   const { latest, statuses } = await setup();
