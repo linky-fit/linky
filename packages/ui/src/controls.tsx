@@ -7,7 +7,7 @@ import type { IconName, IconSize } from "./icons";
 import { Row, Stack, Text } from "./layout";
 import { Spinner } from "./spinner";
 import { useTourTarget } from "./tour-hooks";
-import { focusRing, toneColors, tooltipProps } from "./styles";
+import { focusRing, focusRingInset, toneColors, tooltipProps } from "./styles";
 import type { TextVariant, Tone } from "./tokens";
 import { border, opacity, shadow, size as sizes, space } from "./tokens";
 
@@ -374,6 +374,8 @@ export function Chip({
       borderRadius="$pill"
       backgroundColor={selected ? "$accentSoft" : "$neutralSoft"}
       hoverStyle={{ opacity: opacity.dimmed }}
+      // Chips often scroll sideways in a row no taller than they are.
+      focusVisibleStyle={focusRingInset}
     >
       <Text variant="caption" bold color={color} numberOfLines={1}>
         {label}

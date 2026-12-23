@@ -28,3 +28,18 @@ export const buttonNamed = (container: HTMLElement, name: string) =>
   [...container.querySelectorAll<HTMLElement>("button")].find(
     (button) => button.textContent?.trim() === name,
   ) ?? null;
+
+/** Presses Enter in a field and, as browsers do and jsdom does not, submits its form through an enabled submit button. */
+export const pressEnter = (input: HTMLInputElement | null) =>
+  act(async () => {
+    const allowed = input?.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    if (allowed)
+      input?.form?.querySelector<HTMLElement>('[type="submit"]')?.click();
+    await Promise.resolve();
+  });

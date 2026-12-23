@@ -743,7 +743,7 @@ export const en = {
   chatDoesNotAcceptMessages: "This profile does not accept messages.",
   chatMissingContactNpub: "Missing contact npub.",
   chatUnknownContactWarning:
-    "This contact is not saved yet. You can add it, block it, or clear this chat.",
+    "This contact is not saved yet. You can add it or block it.",
   safetyTitle: "Privacy & safety",
   reportAuthor: "Block or report author",
   revealAttachment: "Show attachment",
