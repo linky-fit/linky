@@ -1535,6 +1535,7 @@ export const en = {
   lnurlWithdrawFailed: "LNURLw withdrawal failed",
   lnurlWithdrawVariableAmount:
     "Linky will receive the maximum available amount.",
+  lnurlLookupTimeout: "The server didn't answer in time.",
   lnurlPayLoading: "Loading payment details…",
   lnurlPayLoadFailed: "Couldn't load payment details",
   lnurlPayAmountTooLow: "Amount is below the {min} sat minimum.",

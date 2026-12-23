@@ -9,6 +9,7 @@ import {
   buildPaymentFailureAmountAttempts,
   encodePaymentRequestPayload,
   getLightningInvoicePreview,
+  parseBolt11AmountMsat,
   isAllowedPaymentRequestPostUrl,
   isRetryablePaymentAmountFailure,
   mintMoveCovers,
@@ -43,6 +44,7 @@ import {
   inferLightningAddressFromLnurlTarget,
   makeLnurlInvoiceFetcher,
 } from "../../lib/lnurlPay";
+import { lnurlPayFixedAmountSat } from "../../lib/lnurlLookup";
 import {
   normalizeMintUrl,
   toMintUrl,
@@ -664,6 +666,13 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
               commentNote ?? undefined,
               preview,
             );
+            // An open-amount target can turn into a fixed price after the user confirmed, and a fresh quote is followed within 2 %.
+            if (
+              preview &&
+              lnurlPayFixedAmountSat(preview) === null &&
+              parseBolt11AmountMsat(fetched.pr) !== attemptedAmount * 1000
+            )
+              throw new Error("LNURL invoice amount changed");
             if (fetched.lightningAddress)
               resolvedLightningAddress = fetched.lightningAddress;
             invoice = fetched.pr;
