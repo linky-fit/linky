@@ -3,8 +3,8 @@ import * as UI from "@linky-fit/ui";
 import type { Section } from "../section";
 
 const navItems: readonly UI.NavItem[] = [
-  { value: "contacts", label: "Contacts", icon: "Users" },
-  { value: "wallet", label: "Wallet", icon: "Wallet", indicator: "danger" },
+  { value: "contacts", label: "Contacts", icon: "Users", indicator: "accent" },
+  { value: "wallet", label: "Wallet", icon: "Wallet", indicator: "accent" },
 ];
 
 export const navigation: Section = {
