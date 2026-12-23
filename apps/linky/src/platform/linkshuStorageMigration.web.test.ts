@@ -97,6 +97,18 @@ describe("migrateLegacyCashuLocalState", () => {
         JSON.parse(localStorage.getItem(LINKSHU_TOPUP_KEY) ?? ""),
       ).toMatchObject({ unit: "sat", keysetId: "00" });
     });
+
+    it("keeps an existing linkshu pending record on collision and still deletes the legacy key", () => {
+      localStorage.setItem(LINKSHU_TOPUP_KEY, '{"existing":"record"}');
+      localStorage.setItem(LEGACY_TOPUP_KEY, JSON.stringify(legacyTopupRecord));
+
+      migrateLegacyCashuLocalState();
+
+      expect(localStorage.getItem(LINKSHU_TOPUP_KEY)).toBe(
+        '{"existing":"record"}',
+      );
+      expect(localStorage.getItem(LEGACY_TOPUP_KEY)).toBeNull();
+    });
   });
 
   describe("pending autoswap-claim conversion", () => {

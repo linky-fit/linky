@@ -1265,10 +1265,13 @@ describe("a mint that covers the amount but not its fee", () => {
     ]);
   });
 
-  it("does not lower a balance that has grown since", async () => {
-    const wallet = chargingFees({ [DEFAULT]: 102 });
+  it.each([
+    { asked: "an amount that is the whole balance", balance: 100, all: false },
+    { asked: "a balance that has grown since", balance: 102, all: true },
+  ])("does not lower $asked", async ({ balance, all }) => {
+    const wallet = chargingFees({ [DEFAULT]: balance });
 
-    expect(await payAddress(wallet, 100, true)).toMatchObject({
+    expect(await payAddress(wallet, 100, all)).toMatchObject({
       _tag: "Failed",
     });
     expect(meltsOf(wallet)).toEqual([[DEFAULT, "lnbc-mock-100"]]);

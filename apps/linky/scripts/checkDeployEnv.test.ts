@@ -5,20 +5,17 @@ const OPERATOR =
   "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8";
 const npub = { EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB: OPERATOR };
 
-it("refuses localhost relays and test hooks on a hosted build", () => {
+it.each([
+  [
+    "production",
+    "EXPO_PUBLIC_ALLOW_INSECURE_LOCALHOST_RELAYS",
+    "must be unset for production",
+  ],
+  ["preview", "EXPO_PUBLIC_E2E", "must be unset on a hosted build"],
+])("refuses on %s: %s", (target, name, problem) => {
   expect(
-    [
-      ...deployEnvProblems({
-        VERCEL_TARGET_ENV: "production",
-        ...npub,
-        EXPO_PUBLIC_ALLOW_INSECURE_LOCALHOST_RELAYS: "1",
-        EXPO_PUBLIC_E2E: "1",
-      }),
-    ].sort(),
-  ).toEqual([
-    "EXPO_PUBLIC_ALLOW_INSECURE_LOCALHOST_RELAYS must be unset for production",
-    "EXPO_PUBLIC_E2E must be unset on a hosted build",
-  ]);
+    deployEnvProblems({ VERCEL_TARGET_ENV: target, ...npub, [name]: "1" }),
+  ).toEqual([`${name} ${problem}`]);
 });
 
 it("logs only the origin of each endpoint, so no credential, path or query reaches the build log", () => {

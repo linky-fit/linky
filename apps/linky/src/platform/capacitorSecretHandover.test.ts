@@ -177,6 +177,24 @@ describe("handOverCapacitorSecrets", () => {
     expect(outcomes()).toEqual(["auth.capacitorHandover: notSaved"]);
   });
 
+  it("keeps the shell's copy while the attached identity is not kept, and finishes on the next start", async () => {
+    const attached = other.nsec;
+    const shell = makeShell({ ...shellSecrets, [ATTACHED]: attached });
+    const dropping = makePhone({ dropped: ATTACHED });
+
+    await dropping.handOver(shell.legacy);
+
+    expect(dropping.items.get(NSEC)).toBe(account.nsec);
+    expect(shell.stored()).not.toBeNull();
+
+    const phone = makePhone();
+    for (const [key, value] of dropping.items) phone.items.set(key, value);
+    await phone.handOver(shell.legacy);
+
+    expect(phone.items.get(ATTACHED)).toBe(attached);
+    expect(shell.stored()).toBeNull();
+  });
+
   it("finishes an adoption a killed start left without the identity source", async () => {
     const shell = makeShell({ ...shellSecrets, [NSEC]: other.nsec });
     const phone = makePhone();

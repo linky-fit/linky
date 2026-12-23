@@ -286,6 +286,7 @@ describe("useOnchainTransferCommands", () => {
       sendDraft,
       onchainConfigFixture(),
     );
+    expect(enqueueOutbox).toHaveBeenCalledOnce();
     expect(payOnchainTransferPaymentRequest).not.toHaveBeenCalled();
     await rendered.unmount();
   });

@@ -616,6 +616,7 @@ describe("Receive.receive of an unfinished receive", () => {
     expect(exit.value.lost._tag).toBe("MintUnreachable");
     assert(exit.value.receipt._tag === "Success");
     expect(exit.value.receipt.success.amount).toBe(5);
+    expect(secretsOf(exit.value.proofs)).toEqual(["rcv-a", "rcv-b"]);
     expect(receiveCounters).toEqual([1]);
     expect(restoreCalls).toEqual([{ start: 1, count: 2 }]);
     expect(exit.value.operations[0]?.status).toBe("done");

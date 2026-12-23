@@ -15,6 +15,7 @@ import {
   serializeMintKeys,
 } from "@cashu/cashu-ts";
 import { Effect, Layer, Struct } from "effect";
+import { TestClock } from "effect/testing";
 import { MintUnreachable } from "../domain/errors";
 import {
   Amount,
@@ -43,12 +44,14 @@ import {
   fakeWallet,
   proof,
 } from "../testing/fakeWallet";
+import { runOnTestClock } from "../testing/clock";
 import { recordingInspector } from "../testing/inspector";
 import { allProofs, amountIn, seedProofs } from "../testing/inventory";
 import { freshStorage } from "../testing/storage";
 import type { Storage } from "../testing/storage";
 import { EnvelopeMeltDraft, EnvelopeOpenDraft, EnvelopeRef } from "./domain";
 import { Envelope } from "./Envelope";
+import { withEnvelopeLease } from "./internal/envelopes";
 
 const mint = MintUrl.make("https://mint.example");
 const key = EnvelopeKey.make("recurring:order-1:0");
@@ -452,6 +455,32 @@ describe("Envelope.open", () => {
     });
     expect(device.calls.swaps).toBe(1);
     expect(amountIn((await device.inventory()).proofs, "held")).toBe(10);
+  });
+
+  it("fails EnvelopeBusy while another context holds the envelope", async () => {
+    const device = makeDevice(makeFakeMint(), { name: "a" });
+    await device.fund(32);
+
+    const error = await device.run(
+      Effect.gen(function* () {
+        yield* Effect.forkChild(
+          withEnvelopeLease(yield* KeyValueStore, ref)(Effect.never),
+        );
+        return yield* runOnTestClock(
+          Effect.flip(
+            Effect.flatMap(Envelope, (envelope) =>
+              envelope.open(
+                new EnvelopeOpenDraft({ mint, key, amount: Amount.make(10) }),
+              ),
+            ),
+          ),
+          "5 seconds",
+        );
+      }).pipe(Effect.provide(TestClock.layer())),
+    );
+
+    expect(error).toMatchObject({ _tag: "EnvelopeBusy", mint, key });
+    expect(device.calls.swaps).toBe(0);
   });
 });
 

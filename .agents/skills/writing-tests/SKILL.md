@@ -49,9 +49,9 @@ A fixed bug from the first list gets one case. Extend an existing test or `it.ea
 
 1. If the change earns a test, write it first, at the layer from the table.
 2. Add e2e coverage only when the change touches the wiring listed above. Prefer a new `test.step` in an existing spec's flow over a new test, because every new test pays a cold boot of each account it uses. Cover the happy path once.
-3. Before you delete or move an e2e test, open the lower-layer test that replaces it and confirm it asserts the same behavior. If none does, write it first.
+3. Before you delete or move a test whose behavior is in the first list, open the test that still covers it and confirm it asserts the same behavior. If none does, keep the smallest version. Any other test can go without a replacement.
 
-Done when each risk the change adds from the first list turns exactly one test red, and any e2e addition traces back to an item in the wiring list.
+Done when each risk the change adds from the first list has one direct guard, and any e2e addition traces back to an item in the wiring list.
 
 ## E2E shape
 
