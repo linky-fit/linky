@@ -17,6 +17,7 @@ import {
   parsePrivateImageMessage,
   privateImagePreviewText,
 } from "./privateImageMessage";
+import { getCashuTokenMessageInfo } from "./tokenMessageInfo";
 import { extractCashuTokenFromText } from "./tokenText";
 
 const PREVIEW_NPUB_PATTERN =
@@ -30,6 +31,13 @@ const formatInlinePreviewEntities = (
   content: string,
   describeEntity: DescribeEntity = () => null,
 ): string => {
+  // A token that isn't in the text as such, wrapped over lines or as JSON, stands for the whole message.
+  const token = getCashuTokenMessageInfo(content)?.tokenRaw;
+  if (token && !content.includes(token)) {
+    const description = describeEntity(token);
+    if (description !== null) return description;
+  }
+
   const withShortNpubs = content.replace(PREVIEW_NPUB_PATTERN, (match) => {
     const description = describeEntity(match);
     if (description !== null) return description;
@@ -64,9 +72,11 @@ export const textMessagePreview = (
     return formatInlinePreviewEntities(content, describeEntity);
   return sharedListing.note
     ? formatInlinePreviewEntities(sharedListing.note, describeEntity)
-    : t("chatListingMessage").replace(
-        "{title}",
-        sharedListing.shared.listing.title,
+    : t("chatListingMessage").replace("{title}", () =>
+        formatInlinePreviewEntities(
+          sharedListing.shared.listing.title,
+          describeEntity,
+        ),
       );
 };
 

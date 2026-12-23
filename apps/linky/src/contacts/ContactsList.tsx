@@ -21,7 +21,6 @@ import { useTokenContactSend } from "@linky-fit/linky-core/react/wallet/useWalle
 import { useCashuTokenMessageInfo } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
 import { boundedMemo } from "@linky-fit/linky-core/utils/boundedMemo";
 import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
-import { isStandaloneCashuTokenMessage } from "@linky-fit/linky-core/lib/tokenText";
 import { parseProfileGeneralStatus } from "@linky-fit/linky-core/lib/nostrStatus";
 import {
   useOpenContactCandidate,
@@ -192,24 +191,21 @@ const useContactRowProps = (openId: SaltedId | null) => {
         rawDirection === "in" || rawDirection === "out" ? rawDirection : null;
       const content = (last?.content ?? "").trim();
       const tokenInfo = last ? tokenInfoFor(content) : null;
-      const formatAmount = (amountSat: number) =>
-        formatDisplayAmountText(amountSat, {
-          displayCurrency,
-          fiatRates,
-          lang,
-        });
-      const previewText = !last
-        ? ""
-        : tokenInfo && isStandaloneCashuTokenMessage(content)
-          ? formatAmount(tokenInfo.amount ?? 0)
-          : formatChatMessagePreviewText({
-              content,
-              deleted: isDeletedMessage(last),
-              describeEntity,
-              direction,
-              formatDisplayedAmountText: formatAmount,
-              t,
-            });
+      const previewText = last
+        ? formatChatMessagePreviewText({
+            content,
+            deleted: isDeletedMessage(last),
+            describeEntity,
+            direction,
+            formatDisplayedAmountText: (amountSat) =>
+              formatDisplayAmountText(amountSat, {
+                displayCurrency,
+                fiatRates,
+                lang,
+              }),
+            t,
+          })
+        : "";
       const time = last ? formatContactMessageTimestamp(last.createdAtSec) : "";
       const isUnread = unread.has(id);
       const peer = conversationPeer(contact);

@@ -4,6 +4,7 @@ import { pinnedConversationPeers } from "@linky-fit/linksync";
 import type { GroupRowEntry } from "./groupRows";
 import type { DisplayContact } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
+import { reencodeCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
 import { createId, createIdFromString } from "@linky-fit/linksync";
 import { tokenContactPickAtom } from "@linky-fit/linky-core/state/wallet/tokenActivity";
 import { en } from "@linky-fit/linky-core/i18n/en";
@@ -42,17 +43,15 @@ interface ListView {
   contactsLoaded: boolean;
 }
 
-const view = vi.hoisted(
-  (): ListView => ({
-    sections: { conversations: [], others: [], pinned: [] },
-    groups: [],
-    pinnedKeys: new Set(),
-    offers: new Set(),
-    unread: new Map(),
-    lastAt: new Map(),
-    contactsLoaded: true,
-  }),
-);
+const view = vi.hoisted((): ListView => ({
+  sections: { conversations: [], others: [], pinned: [] },
+  groups: [],
+  pinnedKeys: new Set(),
+  offers: new Set(),
+  unread: new Map(),
+  lastAt: new Map(),
+  contactsLoaded: true,
+}));
 
 vi.mock("@linky-fit/linky-core/react/messages/useBankPaymentOffers", () => ({
   useActiveBankPaymentOfferContacts: () => () => ({
@@ -385,6 +384,8 @@ describe("ContactsList", () => {
       Token: testTokenText,
       "Token in text": `Thanks! ${testTokenText}`,
       "Broken token": `${testTokenText.slice(0, 60)} oops`,
+      "Wrapped token": `${testTokenText.slice(0, 60)}\n${testTokenText.slice(60)}`,
+      "Payment payload": reencodeCashuToken(testTokenText).payload,
       Mention: `Ask nostr:${bob.npub} about cashu`,
       Stranger: `Ask ${stranger}`,
     };
@@ -412,6 +413,8 @@ describe("ContactsList", () => {
         `Token, 21 sat, ${time}`,
         `Token in text, Thanks! 21 sat, ${time}`,
         `Broken token, Token oops, ${time}`,
+        `Wrapped token, 21 sat, ${time}`,
+        `Payment payload, 21 sat, ${time}`,
         `Mention, Ask Bob about cashu, ${time}`,
         `Stranger, Ask Unknown contact, ${time}`,
         "Bob",
