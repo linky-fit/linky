@@ -223,15 +223,17 @@ export function RecurringPaymentNewScreen() {
   const route = useRoute("recurringPaymentNew");
   const [prefill, setPrefill] = useAtom(recurringPaymentPrefillAtom);
   // The prefill is read once, so leaving and opening the form again starts fresh.
-  const [initial] = useState((): FormInitial => ({
-    amountSat: prefill?.amountSat == null ? "" : String(prefill.amountSat),
-    amountDisplay: null,
-    contactId: prefill?.contactId ?? "",
-    firstRunSec: null,
-    frequency: "month",
-    note: "",
-    repeatsPayment: prefill !== null && prefill.amountSat !== null,
-  }));
+  const [initial] = useState(
+    (): FormInitial => ({
+      amountSat: prefill?.amountSat == null ? "" : String(prefill.amountSat),
+      amountDisplay: null,
+      contactId: prefill?.contactId ?? "",
+      firstRunSec: null,
+      frequency: "month",
+      note: "",
+      repeatsPayment: prefill !== null && prefill.amountSat !== null,
+    }),
+  );
   useEffect(() => setPrefill(null), [setPrefill]);
   if (route === null) return null;
   return (
