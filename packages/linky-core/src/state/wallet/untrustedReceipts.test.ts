@@ -150,6 +150,19 @@ it("names no request or note for a token sent for two requests", () => {
   ).toEqual({ contactId: "alice", note: null, requestId: null });
 });
 
+it.each([
+  ["another request", requestPayment("request-2", "Dinner")],
+  ["plain text", "never mind"],
+])("keeps what a message paid after an edit to %s", (_, content) => {
+  const original = requestPayment("request-1", "Tickets");
+  const token = extractCashuTokenFromText(original) ?? "";
+  expect(
+    tokenSourcesOf([
+      { ...incoming("alice", content), originalContent: original },
+    ]).get(createCashuTokenId(token)),
+  ).toEqual({ contactId: "alice", note: "Tickets", requestId: "request-1" });
+});
+
 it("names no sender for a token several contacts sent", () => {
   const tokenText = buildCashuToken();
   const sources = tokenSourcesOf(

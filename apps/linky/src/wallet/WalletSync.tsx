@@ -395,7 +395,7 @@ export function WalletSync() {
     t,
     touchMintInfo,
   });
-  // A resumed receive takes its sender, note and request from the stored messages, so it waits for their first read.
+  // A receive the app starts takes its sender, note and request from the stored messages, so it waits for their first read.
   const messagesSettled = useAtomValue(localMessagesSettledAtom);
   // Message tokens are left out of the interrupted-receive recovery below; this receives and resumes them.
   const openChatId = useOpenChatId();
@@ -418,7 +418,7 @@ export function WalletSync() {
     isCashuTokenKnownAny,
     isCashuTokenStored,
     kv,
-    nostrBootstrapReady: networkEnabled,
+    nostrBootstrapReady: networkEnabled && messagesSettled,
     nostrMessagesRecent: recentMessages,
     saveCashuFromText,
   });
