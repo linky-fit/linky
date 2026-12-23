@@ -18,6 +18,9 @@ interface Phone {
   token: string | Error;
   /** Firebase's or APNs' answer to the token request. */
   deviceToken: () => Promise<string>;
+  /** Holds back Expo's answer to the token request. */
+  expoAnswer: Promise<void>;
+  readonly exchanged: Array<{ type: string; data: string } | undefined>;
   taskRegistered: boolean;
   readonly channels: Array<{ id: string; importance: number }>;
   readonly scheduled: Array<Record<string, unknown>>;
@@ -34,6 +37,8 @@ const phone = vi.hoisted(
     requestedPermission: { granted: true, canAskAgain: true },
     token: "ExponentPushToken[first]",
     deviceToken: async () => "device-token",
+    expoAnswer: Promise.resolve(),
+    exchanged: new Array<{ type: string; data: string } | undefined>(),
     taskRegistered: true,
     channels: new Array<{ id: string; importance: number }>(),
     scheduled: new Array<Record<string, unknown>>(),
@@ -85,7 +90,15 @@ vi.mock("expo-notifications", () => ({
     type: phone.os,
     data: await phone.deviceToken(),
   }),
-  getExpoPushTokenAsync: async ({ projectId }: { projectId: string }) => {
+  getExpoPushTokenAsync: async ({
+    projectId,
+    devicePushToken,
+  }: {
+    projectId: string;
+    devicePushToken?: { type: string; data: string };
+  }) => {
+    phone.exchanged.push(devicePushToken);
+    await phone.expoAnswer;
     if (phone.token instanceof Error) throw phone.token;
     return { type: "expo", data: `${phone.token}@${projectId}` };
   },
@@ -140,6 +153,8 @@ beforeEach(() => {
   phone.requestedPermission = { granted: true, canAskAgain: true };
   phone.token = "ExponentPushToken[first]";
   phone.deviceToken = async () => "device-token";
+  phone.expoAnswer = Promise.resolve();
+  phone.exchanged.length = 0;
   phone.channels.length = 0;
   phone.scheduled.length = 0;
   phone.events.length = 0;
@@ -241,6 +256,9 @@ describe("registerNativePushNotifications", () => {
     });
 
     expect(phone.channels).toEqual([{ id: "linky_messages", importance: 4 }]);
+    expect(phone.exchanged).toEqual([
+      { type: "android", data: "device-token" },
+    ]);
     const [subscribe] = calls("/native/subscribe");
     expect(subscribe).toMatchObject({
       cleanupLegacySubscriptions: true,
@@ -327,6 +345,32 @@ describe("registerNativePushNotifications", () => {
       });
     },
   );
+
+  it("gives up on a silent Expo without blaming the phone and drops the late token", async () => {
+    vi.useFakeTimers();
+    try {
+      let answer = () => {};
+      phone.expoAnswer = new Promise((resolve) => {
+        answer = resolve;
+      });
+      const registered = registerNativePushNotifications(NSEC);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(await registered).toEqual({
+        success: false,
+        error:
+          "No push token on this device: TIMEOUT waiting for the push token",
+      });
+
+      answer();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(requests).toEqual([]);
+      await expect(
+        nativePushOps.hasNativePushRegistrationForIdentity?.(NSEC),
+      ).resolves.toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("keeps visible pushes on Android until the task that shows data-only ones is registered", async () => {
     phone.taskRegistered = false;
