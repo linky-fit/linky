@@ -5,16 +5,11 @@ import { ctx } from "expo-router/_ctx";
 import "expo-router/build/fast-refresh";
 import { renderRootComponent } from "expo-router/build/renderRootComponent";
 import { Head } from "expo-router/head";
+import { createElement } from "react";
 import { withScreenRetry } from "./screenRetry";
 
 const context = withScreenRetry(ctx);
 
-function App() {
-  return (
-    <Head.Provider>
-      <ExpoRoot context={context} />
-    </Head.Provider>
-  );
-}
-
-renderRootComponent(App);
+renderRootComponent(() =>
+  createElement(Head.Provider, null, createElement(ExpoRoot, { context })),
+);

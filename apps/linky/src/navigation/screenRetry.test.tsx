@@ -25,7 +25,9 @@ const downloadFailure = () =>
 
 /** The app's route files with one lazy screen, whose loads answer as `next` says. */
 const routeFiles = (next: () => { default: typeof Units }) => {
-  const load = vi.fn(async (_file: string) => next());
+  const load = vi.fn<(file: string) => Promise<{ default: typeof Units }>>(
+    async () => next(),
+  );
   return { load, files: Object.assign(load, { keys: () => [FILE] }) };
 };
 
