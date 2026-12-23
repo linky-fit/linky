@@ -71,6 +71,10 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The public photo upload returned an HTTPS URL and a matching SHA-256. The profile can now publish that URL.",
   "profile.pictureUploadFailed":
     "The public photo upload failed. The profile save stops before replacing the previously published photo.",
+  "profile.photoFailed":
+    "The user picked a profile photo or opened the selfie camera and got no photo: the image could not be read, or the camera was denied or missing. The payload has the raw error.",
+  "profile.saveFailed":
+    "Saving the own profile stopped: the photo upload failed, or no relay took the status or the profile. The form keeps the edits. The payload has the raw error.",
   "identitySwitch.profileChecked":
     "Before switching identity (target custom: a pasted custom identity; default: back to the identity the recovery seed derives), Linky fetched that identity's profile from the current relays and looked up its bought linky.fit name on npub.linky.fit. profile none: relays answered with no profile, so the switch publishes the Linky profile right away. found: the user picks the Linky or the Nostr profile. unchecked: no relay answered, so the user may only publish the Linky profile or cancel. boughtName found makes the name the identity's address and handle; none or lookup-failed use its npub address. The pubkey link is the identity to switch to.",
   "identitySwitch.profileChosen":

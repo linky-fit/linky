@@ -5,8 +5,9 @@ import {
   useAtomValue,
   useLinkstrCommands,
 } from "@linky-fit/linkstr-react";
-import { Exit, Struct } from "effect";
+import { Cause, Exit, Struct } from "effect";
 import React from "react";
+import { reportAppLog } from "../../inspector/appLog";
 import { buildLoreleiAvatarUrl } from "../../lib/derivedProfile";
 import {
   buildProfileGeneralStatus,
@@ -18,14 +19,17 @@ import {
   saveCachedStatus,
   type AvatarCache,
 } from "../../lib/profileCache";
+import { reportProfilePhotoFailed } from "../../lib/profilePicture";
 import { platformAtom } from "../../state/platform";
 import type { ContactsNavigate } from "../contacts/contactsDestination";
 import { getBestNostrName } from "../../utils/formatting";
+import { LocalizedError, localizedErrorKey } from "../../utils/localizedError";
 import { getProfileNip05 } from "../../utils/nostrNip05";
 import {
   getOwnLightningAddressInputCandidate,
   type OwnLightningAddressInputCandidate,
 } from "../../utils/npubCashUsernameClaim";
+import { getUnknownErrorMessage } from "../../utils/unknown";
 import { isHttpUrl } from "../../utils/validation";
 import {
   effectiveProfileAtom,
@@ -269,7 +273,11 @@ export const useProfileEditor = ({
 
         const trimmedName = name.trim();
         const trimmedLightningAddress = lightningAddress.trim();
-        const trimmedPicture = await preparePicture(picture, currentNsec);
+        const trimmedPicture = await preparePicture(picture, currentNsec).catch(
+          (error: unknown) => {
+            throw new LocalizedError("listingImageUploadFailed", error);
+          },
+        );
         const trimmedStatus = status.trim();
         const nextStatus = buildProfileGeneralStatus({
           currencies: ownProxyPaymentCurrencies,
@@ -311,11 +319,11 @@ export const useProfileEditor = ({
           new StatusDraft({ content: nextStatus ?? "" }),
         );
         if (Exit.isFailure(statusExit)) {
-          throw new Error("status publish failed");
+          throw Cause.squash(statusExit.cause);
         }
 
         const profileExit = await publishProfile(nextMetadata);
-        if (Exit.isFailure(profileExit)) throw new Error("publish failed");
+        if (Exit.isFailure(profileExit)) throw Cause.squash(profileExit.cause);
 
         const nowSec = nowSeconds();
         saveCachedProfile(kv, currentNpub, nextMetadata, nowSec);
@@ -348,7 +356,12 @@ export const useProfileEditor = ({
 
         return true;
       } catch (error) {
-        setStatus(`${t("errorPrefix")}: ${String(error ?? "unknown")}`);
+        reportAppLog({
+          tag: "profile.saveFailed",
+          summary: "Saving the own profile failed",
+          payload: { error: getUnknownErrorMessage(error, "unknown") },
+        });
+        setStatus(t(localizedErrorKey(error, "onboardingPublishFailed")));
         return false;
       } finally {
         updateDraft({ saving: false });
@@ -428,7 +441,8 @@ export const useProfileEditor = ({
 
   const onProfilePhotoError = React.useCallback(
     (error: unknown) => {
-      setStatus(`${t("errorPrefix")}: ${String(error ?? "unknown")}`);
+      reportProfilePhotoFailed(error);
+      setStatus(t(localizedErrorKey(error, "chatImageLoadFailed")));
     },
     [setStatus, t],
   );
