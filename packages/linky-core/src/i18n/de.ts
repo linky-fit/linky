@@ -1045,7 +1045,7 @@ export const de = {
   contactsOnboardingTaskMessage: "Nachricht senden",
   contactsOnboardingTaskLinkyName: "Linky-Namen registrieren",
   contactsOnboardingTaskGroups: "Gruppe erstellen",
-  contactsOnboardingTaskProxyPayment: "Proxy-Zahlungen einrichten",
+  contactsOnboardingTaskProxyPayment: "Zahlungen mit Freunden einrichten",
   contactsOnboardingTaskListings: "Angebot oder Gesuch hinzufügen",
   contactsOnboardingTaskBeacon: "Beacon einschalten",
   contactsOnboardingTaskSupport: "Linky regelmäßig unterstützen",
@@ -1080,9 +1080,9 @@ export const de = {
   guideProxyPaymentStep3Title: "Einen Freund bezahlen lassen",
   guideProxyPaymentStep3Body:
     "Scanne den QR-Code einer Bankzahlung oder gib die Zahlung von Hand ein. Wähle die Kontakte, die du fragst; wer zuerst annimmt, bezahlt die Überweisung, und du schickst ihm Sats.",
-  guideProxyPaymentStep4Title: "Bitcoin verdienen",
+  guideProxyPaymentStep4Title: "Freunden beim Bezahlen helfen",
   guideProxyPaymentStep4Body:
-    "Schalte die Währungen ein, in denen du zahlen kannst. Kontakte schicken dir dann ihre Bankzahlungen, und du verdienst Bitcoin, indem du sie bezahlst.",
+    "Wähle die Währungen, in denen du zahlen kannst. Deine Freunde erstatten dir den Betrag in Bitcoin.",
   guideListingsStep1Title: "Zusammenarbeit",
   guideListingsStep1Body: "Öffne Zusammenarbeit in der unteren Leiste.",
   guideListingsStep2Title: "Waren und Dienste",
@@ -1267,7 +1267,7 @@ export const de = {
   spdPaymentOutcomeSettled: "Bezahlt",
   spdPaymentOutcomeCanceled: "Angenommen, dann abgebrochen",
   spdPaymentOutcomeUnaccepted: "Nicht angenommen",
-  bankPaymentOfferTitle: "Zahlungsangebot",
+  bankPaymentOfferTitle: "Zahlungsanfrage",
   bankPaymentOfferStatusOffered: "Angeboten",
   bankPaymentOfferStatusQueued: "In der Warteschlange",
   bankPaymentOfferStatusAccepted: "Angenommen",
@@ -1289,13 +1289,12 @@ export const de = {
   bankPaymentOfferDetails: "Zahlungsdetails",
   bankPaymentOfferQr: "QR-Code der Banküberweisung",
   bankPaymentOfferMarkPaid: "Ich habe bezahlt",
-  bankPaymentOfferMarkDone: "Erledigen",
-  bankPaymentOfferSettle: "Abschluss bestätigen",
+  bankPaymentOfferSettle: "{amount} Sats senden",
   bankPaymentOfferSettleNotSent:
     "Die Sats wurden nicht gesendet, das Angebot bleibt daher offen. Ein erneutes Erledigen sendet einen neuen Token; der jetzt erstellte bleibt im Verlauf, wo du ihn zurückfordern kannst.",
-  bankPaymentOfferRejectedTitle: "Auszahlung abgelehnt",
+  bankPaymentOfferRejectedTitle: "Zahlung nicht eingegangen",
   bankPaymentOfferRejectedDescription:
-    "{name} hat die Auszahlung abgelehnt und die Banküberweisung als nicht erhalten markiert. Falls du sie gesendet hast, kläre es im Chat.",
+    "Laut {name} ist die Zahlung nicht eingegangen. Falls du überwiesen hast, klärt das im Chat.",
   bankPaymentOfferNotPaid: "Nicht bezahlt",
   bankPaymentOfferAcceptedByOther:
     "Jemand anderes hat das Angebot schneller angenommen. Für dich ist es damit beendet.",
@@ -1309,27 +1308,26 @@ export const de = {
   bankPaymentOfferExpiredTitle: "Dieses Angebot ist abgelaufen",
   bankPaymentOfferExpiredDescription:
     "Der Zahlungsprozess wurde nicht rechtzeitig abgeschlossen.",
-  bankPaymentOfferIncomingTitle: "Stellvertretende Zahlung",
+  bankPaymentOfferIncomingTitle: "Überweisungsanfrage",
   bankPaymentOfferRequestedBy: "{name} bittet um eine Zahlung",
   bankPaymentOfferWaitingForSatsTitle: "Warten auf deine Sats",
   bankPaymentOfferWaitingForSatsDescription:
     "{name} prüft die Bankzahlung und sendet dir anschließend die Sats.",
   bankPaymentOfferAttachConfirmation: "Bestätigung anhängen",
   bankPaymentOfferConfirmation: "Zahlungsbestätigung",
-  bankPaymentOfferPreviewIncoming:
-    "Bittet um eine stellvertretende Zahlung über {amount}",
+  bankPaymentOfferPreviewIncoming: "Bittet dich, {amount} zu überweisen",
   bankPaymentOfferPreviewOutgoing:
-    "Du bittest um eine stellvertretende Zahlung über {amount}",
-  bankPaymentOfferPreviewCanceled: "Stornierte stellvertretende Zahlung",
+    "Du hast um eine Überweisung von {amount} gebeten",
+  bankPaymentOfferPreviewCanceled: "Stornierte Zahlungsanfrage",
   bankPaymentOfferProgressTitle: "Fortschritt der stellvertretenden Zahlung",
   bankPaymentOfferProgressAcceptedInfo:
     "Jemand hat das Angebot bereits angenommen.",
   bankPaymentOfferProgressAcceptedByName:
     "{name} hat das Angebot bereits angenommen.",
-  bankPaymentOfferProgressOffered: "Angebot",
-  bankPaymentOfferProgressAccept: "Vermittelt",
-  bankPaymentOfferProgressBankPayment: "Fiat-Zahlung",
-  bankPaymentOfferProgressSats: "Bitcoin-Ausgleich",
+  bankPaymentOfferProgressOffered: "Anfrage",
+  bankPaymentOfferProgressAccept: "Angenommen",
+  bankPaymentOfferProgressBankPayment: "Überweisung",
+  bankPaymentOfferProgressSats: "Erstattung",
   bankPaymentOfferTimeRemainingClock: "noch {minutes}:{seconds}",
   bankPaymentOfferNeedMoreTime: "Ich brauche mehr Zeit (+1 Minute)",
   bankPaymentOfferExtendOneMinute: "+1 Min.",
@@ -1768,26 +1766,29 @@ export const de = {
   conversations: "Unterhaltungen",
   newContacts: "Neue Kontakte",
   proxyPaymentUnavailable: proxyPaymentNotice.de.request,
-  proxyPayments: "Proxy-Zahlungen",
-  proxyPaymentsHeroTitle:
-    "Ein Freund zahlt die Überweisung. Du zahlst ihm in Bitcoin.",
+  proxyPayments: "Mit Freunden bezahlen",
+  proxyPaymentsHeroTitle: "Freunde um Hilfe bitten",
   proxyPaymentsHeroBody:
-    "Scanne den QR-Code einer Banküberweisung. Ein paar deiner Freunde bekommen das Angebot, wer zuerst annimmt, zahlt sie von seinem Konto, und du schickst ihm Sats.",
+    "Wähle Freunde, die dich ebenfalls gespeichert haben. Wer zuerst zusagt, erhält die Bankdaten und zahlt in der eigenen Banking-App. Prüfe die Überweisung und sende dann per Tipp den vereinbarten Betrag in Sats.",
   proxyPaymentsScanBankQr: "QR scannen",
   proxyPaymentsEnterManually: "Manuell eingeben",
   proxyPaymentsPayersTitle: "Wer für dich zahlt",
   proxyPaymentsPayersEmpty:
     "Noch keiner deiner Kontakte bietet das an. Wer es einschaltet, erscheint hier.",
-  proxyPaymentsEarnTitle: "Bitcoin verdienen",
+  proxyPaymentsEarnTitle: "Freunden beim Bezahlen helfen",
   proxyPaymentsEarnBody:
-    "Bezahle die Banküberweisung eines Freundes und bekomme dafür Sats. Jedes Angebot kommt als Benachrichtigung, deshalb müssen Benachrichtigungen eingeschaltet bleiben.",
+    "Wähle die Währungen, in denen du zahlen kannst. Deine Freunde erstatten dir den Betrag in Bitcoin.",
   proxyPaymentsProvideCzk: "Zahlungen in CZK",
   proxyPaymentsProvideEur: "Zahlungen in EUR",
   proxyPaymentsProvideBrl: "Zahlungen in BRL (Pix)",
-  proxyPaymentsEarnActive: "Deine Kontakte können dir jetzt Angebote schicken.",
+  proxyPaymentsEarnActive:
+    "Freunde, die dich ebenfalls gespeichert haben, können dir jetzt Anfragen senden.",
   proxyPaymentsNotificationsHint:
-    "Für eine reibungslose Proxy-Zahlung müssen Benachrichtigungen aktiviert sein.",
-  proxyPaymentsNotificationsRequired: "Zuerst Benachrichtigungen aktivieren.",
+    "Mit Mitteilungen erfährst du von Anfragen, auch wenn Linky geschlossen ist.",
+  proxyPaymentsLater: "Vielleicht später",
+  proxyPaymentsMutualOnly:
+    "Um anzunehmen, müsst ihr euch gegenseitig als Kontakte speichern.",
+  proxyPaymentsNotificationsTitle: "Keine Zahlungsanfragen verpassen",
   // Nearby (beacon)
   nearby: "In der Nähe",
   nearbyBuys: "In der Nähe · Möchte mehr Bitcoin",

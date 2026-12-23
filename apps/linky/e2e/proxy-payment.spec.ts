@@ -34,10 +34,7 @@ import {
   setBaseStorage,
   waitForNetworkReady,
 } from "./helpers/appState";
-import {
-  addContactByNpub,
-  waitForContactStatusFetched,
-} from "./helpers/contacts";
+import { addContactByNpub } from "./helpers/contacts";
 import { expectNoBootErrorPanel, watchAppErrors } from "./helpers/diagnostics";
 import {
   createSeedIdentity,
@@ -52,12 +49,7 @@ import {
 import { expectRoute, expoRoutePath, openRoute } from "./helpers/routes";
 import { shown } from "./helpers/targets";
 import { chooseDefaultMint, topUp } from "./helpers/wallet";
-import {
-  npubToHex,
-  publishProfileStatusToRelay,
-  waitForProfileStatusOnRelay,
-  watchNostrInbox,
-} from "./helpers/relay";
+import { npubToHex, queryRelay, watchNostrInbox } from "./helpers/relay";
 import {
   SPD_ACCOUNT,
   SPD_MESSAGE,
@@ -147,21 +139,16 @@ const bootAccount = async (
   return { context, errors, identity, label, page, waitForInbox };
 };
 
-/**
- * Advertise CZK proxy payments, then prove the NIP-38 status actually landed
- * on the relay. The settings switch requires push notifications, which this
- * service-worker-blocked browser cannot register, so the status event is
- * signed by the test; the settings page itself is only checked to exist.
- */
-const advertiseCzk = async (account: Account): Promise<void> => {
+const enableCzk = async (account: Account): Promise<void> => {
   await openRoute(account.page, "proxy");
-  const czkSwitch = account.page.getByRole("switch", {
+  const currency = account.page.getByRole("switch", {
     name: "Payments in CZK",
   });
-  await expect(czkSwitch).toBeVisible();
-  await expect(czkSwitch).not.toBeChecked();
-  await publishProfileStatusToRelay(account.identity.nsec, ["CZK"]);
-  await waitForProfileStatusOnRelay(account.identity.npub, "CZK");
+  await expect(currency).not.toBeChecked();
+  await currency.click();
+  const later = account.page.getByRole("button", { name: "Maybe later" });
+  await later.click();
+  await expect(currency).toBeChecked();
 };
 
 const walletBalance = async (page: Page): Promise<number> => {
@@ -207,29 +194,22 @@ test("proxy payment: bank details reach exactly one acceptor, who is paid in sat
         .toBeGreaterThanOrEqual(FUNDING_SAT);
     });
 
-    await test.step("B and C advertise CZK and it reaches the relay", async () => {
-      await advertiseCzk(b);
-      await advertiseCzk(c);
+    await test.step("B and C enable CZK without push", async () => {
+      await enableCzk(b);
+      await enableCzk(c);
     });
 
     const offererChatByRecipientNpub = new Map<string, string>();
 
-    // Ordering is load-bearing: an empty status query is cached as null and
-    // never retried, so B and C must have their status on the relay before A
-    // adds them as contacts.
     await test.step("A adds B and C", async () => {
-      // One at a time: adding the second contact while the first's status fetch
-      // is in flight loses that status (see waitForContactStatusFetched).
       offererChatByRecipientNpub.set(
         b.identity.npub,
         await addContactByNpub(a.page, b.identity.npub),
       );
-      await waitForContactStatusFetched(a.page, b.identity.npub);
       offererChatByRecipientNpub.set(
         c.identity.npub,
         await addContactByNpub(a.page, c.identity.npub),
       );
-      await waitForContactStatusFetched(a.page, c.identity.npub);
     });
 
     await test.step("B and C add A and sit in the chat", async () => {
@@ -275,6 +255,16 @@ test("proxy payment: bank details reach exactly one acceptor, who is paid in sat
 
         const chips = a.page.getByTestId("bank-payment-offer-contact");
         await expect(chips).toHaveCount(2, { timeout: 60_000 });
+        const statuses = await queryRelay(
+          {
+            authors: [npubToHex(b.identity.npub), npubToHex(c.identity.npub)],
+            kinds: [30315],
+          },
+          10000,
+        );
+        expect(statuses.some((event) => event.content.includes("CZK"))).toBe(
+          false,
+        );
         await expect(chips.nth(0)).toHaveAttribute("aria-pressed", "true");
         await expect(chips.nth(1)).toHaveAttribute("aria-pressed", "true");
 
@@ -320,6 +310,10 @@ test("proxy payment: bank details reach exactly one acceptor, who is paid in sat
       // silently not happen.
       for (const account of [b, c]) {
         await expectOfferDetail(account.page, offerId);
+        // Let both payers receive A's contact list update before disconnecting A.
+        await expect(
+          account.page.getByTestId("bank-payment-offer-accept"),
+        ).toBeEnabled();
       }
       // Let both acceptances reach the relay before A can close the loser's offer.
       await a.context.setOffline(true);
@@ -374,7 +368,7 @@ test("proxy payment: bank details reach exactly one acceptor, who is paid in sat
       await expect(paymentQr(loser.page)).toHaveCount(0);
       await expect(
         shown(
-          loser.page.getByText("Someone else accepted the offer first", {
+          loser.page.getByText("Someone else accepted the request first", {
             exact: false,
           }),
         ),
@@ -454,7 +448,7 @@ test("proxy payment: bank details reach exactly one acceptor, who is paid in sat
       if (!winnerChatId) throw new Error("winner chat not found");
       await openRoute(a.page, `chat/${encodeURIComponent(winnerChatId)}`);
       const settle = a.page.getByRole("button", {
-        name: "Mark done",
+        name: `Send ${FIXTURE_AMOUNT_SAT} sats`,
       });
       await expect(settle).toBeVisible({ timeout: 60_000 });
 

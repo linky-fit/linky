@@ -8,8 +8,6 @@ import {
 import { Exit } from "effect";
 import React from "react";
 import {
-  buildProfileGeneralStatus,
-  PROFILE_STATUS_CURRENCIES,
   type ProfileStatusCurrency,
   parseProfileGeneralStatus,
 } from "../../lib/nostrStatus";
@@ -29,18 +27,16 @@ import { useUpdateMyProfile } from "./useProfileEditor";
 import { useOwnProxyPaymentCurrencies } from "./useProxyPaymentCurrencies";
 
 interface UseProfileStatusEditorResult {
-  profileStatusCurrencies: readonly ProfileStatusCurrency[];
   profileStatusIsSaving: boolean;
   selectedProfileStatusCurrencies: readonly ProfileStatusCurrency[];
   toggleProfileStatusCurrency: (
     currency: ProfileStatusCurrency,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
 }
 
 /**
  * The currencies the user pays bank transfers in for their contacts, and
- * toggling one: the synced setting the listings document names them from,
- * and the profile status contacts on older releases still read them in.
+ * withdrawing any old public currency list when the selection changes.
  */
 export const useProfileStatusEditor = (): UseProfileStatusEditorResult => {
   const { t } = useTranslation();
@@ -65,10 +61,11 @@ export const useProfileStatusEditor = (): UseProfileStatusEditorResult => {
 
   const toggleProfileStatusCurrency = React.useCallback(
     async (currency: ProfileStatusCurrency) => {
-      if (!isFeatureEnabled("proxyPayments") || profileStatusIsSaving) return;
+      if (!isFeatureEnabled("proxyPayments") || profileStatusIsSaving)
+        return false;
       if (!currentNpub || !currentNsec) {
         setStatus(t("profileMissingNpub"));
-        return;
+        return false;
       }
 
       const currentSelection = selectedProfileStatusCurrencies;
@@ -84,13 +81,8 @@ export const useProfileStatusEditor = (): UseProfileStatusEditorResult => {
                 currenciesSetting,
               ),
         );
-      const nextStatus = buildProfileGeneralStatus({
-        currencies: nextSelection,
-        text: parseProfileGeneralStatus(myProfileStatus).text,
-      });
-      const previousStatus = myProfileStatus;
-
-      setMyProfileStatus(nextStatus);
+      const previous = parseProfileGeneralStatus(myProfileStatus);
+      const nextStatus = previous.text;
       setProfileStatusIsSaving(true);
 
       try {
@@ -98,6 +90,7 @@ export const useProfileStatusEditor = (): UseProfileStatusEditorResult => {
           settingsRepository.set("proxyPaymentCurrencies", nextSelection),
         );
         if (!written.ok) throw new Error(written.error);
+        if (previous.currencies.length === 0) return true;
         const exit = await publishStatus(
           new StatusDraft({ content: nextStatus ?? "" }),
         );
@@ -105,10 +98,12 @@ export const useProfileStatusEditor = (): UseProfileStatusEditorResult => {
           await restoreSetting();
           throw new Error("publish failed");
         }
+        setMyProfileStatus(nextStatus);
         saveCachedStatus(kv, currentNpub, nextStatus ?? "", nowSeconds());
+        return true;
       } catch (error) {
-        setMyProfileStatus(previousStatus);
         setStatus(`${t("errorPrefix")}: ${String(error ?? "unknown")}`);
+        return false;
       } finally {
         setProfileStatusIsSaving(false);
       }
@@ -131,7 +126,6 @@ export const useProfileStatusEditor = (): UseProfileStatusEditorResult => {
   );
 
   return {
-    profileStatusCurrencies: PROFILE_STATUS_CURRENCIES,
     profileStatusIsSaving,
     selectedProfileStatusCurrencies,
     toggleProfileStatusCurrency,

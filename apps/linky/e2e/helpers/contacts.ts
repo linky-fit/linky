@@ -39,26 +39,6 @@ export const contactRow = (
     .locator("[data-testid^=contact-row-]:visible")
     .filter({ hasText: contact.name ?? formatShortNpub(contact.npub) });
 
-/**
- * Wait until this contact's NIP-38 status has arrived through the linkstr
- * profile watch and landed in the cache, so the next step can rely on it.
- */
-export const waitForContactStatusFetched = async (
-  page: Page,
-  npub: string,
-): Promise<void> => {
-  await expect
-    .poll(
-      () =>
-        page.evaluate(
-          (key) => localStorage.getItem(key),
-          `linky_nostr_status_v2:${npub}`,
-        ),
-      { timeout: 60_000 },
-    )
-    .not.toBeNull();
-};
-
 /** The saved contacts' rows in the contacts list. */
 export const savedContactRows = (page: Page) =>
   page.locator("[data-testid=contact-row-saved]:visible");

@@ -107,7 +107,7 @@ const isEventShape = (value: unknown): value is NostrEventShape => {
 };
 
 /** One REQ against the local relay, resolving with the events seen before EOSE. */
-const queryRelay = (
+export const queryRelay = (
   filter: Record<string, unknown>,
   timeoutMs: number,
 ): Promise<NostrEventShape[]> =>
@@ -201,29 +201,6 @@ export const publishDmInboxToRelay = (nsec: string) =>
     ),
   );
 
-/**
- * Publish the NIP-38 general status the app would publish from Settings >
- * Payments > Proxy payments. The switch there first enables push
- * notifications, which a service-worker-blocked test browser cannot do, so the
- * test signs the same `kind:30315` event itself; the relay does not care who
- * pressed the switch.
- */
-export const publishProfileStatusToRelay = (
-  nsec: string,
-  currencies: readonly string[],
-): Promise<void> =>
-  publishToRelay(
-    finalizeEvent(
-      {
-        content: currencies.join(", "),
-        created_at: Math.floor(Date.now() / 1000),
-        kind: 30315,
-        tags: [["d", "general"]],
-      },
-      nsecToSecretKey(nsec),
-    ),
-  );
-
 /** Publish a kind-0 profile, as any Nostr client can, with whatever it claims. */
 export const publishProfileToRelay = (
   nsec: string,
@@ -296,39 +273,4 @@ export const waitForMuteListOnRelay = async (
       },
     )
     .toBe(listed);
-};
-
-/**
- * Block until the account's NIP-38 status is actually on the relay. The status
- * chip flips optimistically, so the UI proves nothing about delivery — and the
- * offerer caches an empty status fetch as null without ever retrying, so the
- * publish must be complete before the offerer adds the contact.
- */
-export const waitForProfileStatusOnRelay = async (
-  npub: string,
-  currency: string,
-  timeoutMs = 30_000,
-): Promise<void> => {
-  const pubkey = npubToHex(npub);
-  const deadline = Date.now() + timeoutMs;
-
-  while (Date.now() < deadline) {
-    const events = await queryRelay(
-      { authors: [pubkey], kinds: [30315], limit: 10 },
-      10_000,
-    ).catch(() => []);
-
-    const match = events.find(
-      (event) =>
-        event.tags.some((tag) => tag[0] === "d" && tag[1] === "general") &&
-        event.content.toUpperCase().includes(currency.toUpperCase()),
-    );
-    if (match) return;
-
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-
-  throw new Error(
-    `kind:30315 status containing ${currency} never reached ${NOSTR_RELAY_URL} for ${npub}`,
-  );
 };

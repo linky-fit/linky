@@ -1,4 +1,4 @@
-import { PayButton } from "../wallet/PayButton";
+import { RepayButton } from "./RepayButton";
 import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 import {
   bankPaymentOfferStatusTones,
@@ -157,15 +157,13 @@ export function BankOfferCard({
             {t("details")}
           </Button>
           {canSettle ? (
-            <PayButton
+            <RepayButton
               key={info.offerId}
-              icon="Check"
+              amountSat={info.amountSat ?? null}
               disabled={settleDisabled}
               testID="chat-bank-payment-offer-settle"
               onPay={onSettle}
-            >
-              {t("bankPaymentOfferMarkDone")}
-            </PayButton>
+            />
           ) : null}
         </Stack>
       ) : null}

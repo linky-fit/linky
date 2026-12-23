@@ -50,13 +50,6 @@ vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
 vi.mock("./useOwnProfileRead", () => ({
   useOwnProfileRead: () => ({ read: "read" }),
 }));
-vi.mock(
-  "@linky-fit/linky-core/react/profile/useProxyPaymentCurrencies",
-  () => ({
-    useOwnProxyPaymentCurrencies: () => [],
-  }),
-);
-
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();

@@ -124,7 +124,7 @@ interface ListingsDraftInput {
   readonly records: ReadonlyArray<ListingRecord>;
   readonly cash: CashIntent | null;
   readonly trustedMints?: readonly string[];
-  /** The currencies the user pays bank transfers in for their contacts; null leaves the document silent about them. */
+  /** The currencies the user pays bank transfers in for their contacts, or null until configured. */
   readonly proxyPaymentCurrencies: ReadonlyArray<ProxyPaymentCurrency> | null;
   readonly recipients: ReadonlyArray<ListingsRecipient>;
   /** The documents the recipients share with the user, whose `network` listings the user passes on. */
@@ -219,6 +219,15 @@ export const buildListingsDraft = ({
   const passedOn = passOn
     ? passedOnListings(recipients, peerDocuments, hidden)
     : [];
+  // An otherwise empty document still gives a payer proof that we saved them back.
+  const currencies =
+    proxyPaymentCurrencies ??
+    (recipients.some(
+      ({ pubkey }) =>
+        peerDocuments[pubkey]?.document.proxyPaymentCurrencies?.length,
+    )
+      ? []
+      : null);
   return new ListingsDraft({
     document: new ListingsDocument({
       cash,
@@ -226,7 +235,7 @@ export const buildListingsDraft = ({
       ...(trustedMints?.length ? { trustedMints } : {}),
       listings: everyone,
       ...(passedOn.length > 0 ? { passedOn } : {}),
-      ...(proxyPaymentCurrencies === null ? {} : { proxyPaymentCurrencies }),
+      ...(currencies === null ? {} : { proxyPaymentCurrencies: currencies }),
     }),
     recipients: recipients.map(({ pubkey }) => pubkey),
     audiences: [...byGroup.entries()]

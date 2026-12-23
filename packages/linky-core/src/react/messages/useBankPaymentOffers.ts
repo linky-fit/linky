@@ -1,3 +1,4 @@
+import { proxyContactsAtom } from "../../state/contacts/proxyContacts";
 import { isFeatureEnabled } from "../../platform/features";
 import {
   BankOfferId,
@@ -185,6 +186,10 @@ export const useBankPaymentOffers = ({
   // The inbox applies snapshots synchronously against the newest state, so
   // every write and every check reads the atom at call time.
   const registry = React.useContext(RegistryContext);
+  const isMutual = React.useCallback(
+    (peer: Pubkey) => registry.get(proxyContactsAtom).has(peer),
+    [registry],
+  );
   const readState = React.useCallback(
     () => registry.get(bankPaymentOfferStateAtom),
     [registry],
@@ -254,6 +259,10 @@ export const useBankPaymentOffers = ({
       nextStatus: BankOfferStatus,
       options?: BankPaymentOfferResponseOptions,
     ): Promise<boolean> => {
+      if (nextStatus === "accepted" && !isMutual(offer.peer)) {
+        setStatus(t("proxyPaymentsMutualOnly"));
+        return false;
+      }
       const draft = myPubHex
         ? bankPaymentOfferResponseDraft(
             offer,
@@ -269,6 +278,7 @@ export const useBankPaymentOffers = ({
       }
       try {
         if (nextStatus === "bank_details_sent") {
+          if (!isMutual(offer.peer)) return false;
           const reserved = await storage.reserveBankPaymentOfferBankDetails({
             offerId: offer.offerId,
             ownerPubkey: myPubHex ?? "",
@@ -309,7 +319,7 @@ export const useBankPaymentOffers = ({
       }
       return false;
     },
-    [myPubHex, publish, setStatus, storage, t],
+    [isMutual, myPubHex, publish, setStatus, storage, t],
   );
 
   // UI rows only name the thread; every field comes from the authenticated state.
@@ -386,10 +396,11 @@ export const useBankPaymentOffers = ({
       offerer: Pubkey;
       to: Pubkey;
     }): Promise<BankPaymentOffer | null> => {
+      if (!isMutual(args.to)) return null;
       const draft = bankPaymentOfferedDraft(args);
       return draft ? publish(args.to, draft) : null;
     },
-    [publish],
+    [isMutual, publish],
   );
 
   // Staggered offers: queued recipients (persisted by requestBankPaymentOffer)
@@ -577,7 +588,9 @@ export const useBankPaymentOffers = ({
         const recipients = args.contacts.flatMap((contact) => {
           const contactId = (contact.id ?? "").trim();
           const peer = contactId ? pubkeyFor(contactId) : null;
-          return contactId && peer ? [{ contactId, peer }] : [];
+          return contactId && peer && isMutual(peer)
+            ? [{ contactId, peer }]
+            : [];
         });
         if (recipients.length === 0) {
           setStatus(t("chatMissingContactNpub"));
@@ -655,6 +668,7 @@ export const useBankPaymentOffers = ({
       }
     },
     [
+      isMutual,
       kickStaggeredOffers,
       myPubHex,
       pubkeyFor,

@@ -9,10 +9,7 @@ import { Exit, Struct } from "effect";
 import React from "react";
 import { reportAppLog } from "../../inspector/appLog";
 import { buildLoreleiAvatarUrl } from "../../lib/derivedProfile";
-import {
-  buildProfileGeneralStatus,
-  parseProfileGeneralStatus,
-} from "../../lib/nostrStatus";
+import { parseProfileGeneralStatus } from "../../lib/nostrStatus";
 import {
   loadCachedProfile,
   saveCachedProfile,
@@ -43,7 +40,6 @@ import {
 } from "../../state/contacts/profiles";
 import { currentNpubAtom, currentNsecAtom } from "../../state/session/session";
 import { nowSeconds } from "../../utils/time";
-import { useOwnProxyPaymentCurrencies } from "./useProxyPaymentCurrencies";
 import { useSetStatus, useTranslation } from "../shell";
 
 interface PersistProfileValuesArgs {
@@ -170,7 +166,6 @@ export const useProfileEditor = ({
   const currentNpub = useAtomValue(currentNpubAtom);
   const currentNsec = useAtomValue(currentNsecAtom);
   const myProfileMetadata = useAtomValue(myProfileMetadataAtom);
-  const ownProxyPaymentCurrencies = useOwnProxyPaymentCurrencies();
   const { defaultLightningAddress, effectiveMyLightningAddress } =
     useAtomValue(effectiveProfileAtom);
   const owned = useAtomValue(ownedLightningAddressesAtom);
@@ -280,10 +275,7 @@ export const useProfileEditor = ({
           },
         );
         const trimmedStatus = status.trim();
-        const nextStatus = buildProfileGeneralStatus({
-          currencies: ownProxyPaymentCurrencies,
-          text: status,
-        });
+        const nextStatus = trimmedStatus || null;
 
         // The own pubkey is watched, so cache/state carry the newest profile.
         const prev =
@@ -376,7 +368,6 @@ export const useProfileEditor = ({
       kv,
       myProfileMetadata,
       navigate,
-      ownProxyPaymentCurrencies,
       preparePicture,
       publishProfile,
       publishStatus,

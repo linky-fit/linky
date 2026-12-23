@@ -1,5 +1,6 @@
+import { proxyContactsAtom } from "@linky-fit/linky-core/state/contacts/proxyContacts";
 import { ReportWarning, SafetyButton } from "../contacts/Moderation";
-import { PayButton } from "../wallet/PayButton";
+import { RepayButton } from "./RepayButton";
 import { parsePubkey } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
@@ -146,6 +147,7 @@ function OfferDetail({
   const { respondToBankPaymentOffer } = useBankOfferCommands();
   const walletCommands = useWalletCommands();
   const contacts = useAtomValue(contactsAtom);
+  const mutual = useAtomValue(proxyContactsAtom);
   const ownPubkey = useAtomValue(currentPubkeyAtom);
   const offerMessages = useAtomValue(bankPaymentOfferMessagesAtom);
   const pictures = useNostrPictureByNpub();
@@ -418,9 +420,9 @@ function OfferDetail({
         </Stack>
         <PaymentConfirmationView chatId={chatId} offerId={offerId} />
         {canSettle ? (
-          <PayButton
+          <RepayButton
             key={offerId}
-            icon="Check"
+            amountSat={activeEntry.info.amountSat ?? null}
             testID="bank-payment-offer-settle"
             onPay={async () => {
               if (activeEntry.info.status === "bank_paid")
@@ -428,9 +430,7 @@ function OfferDetail({
                   activeEntry.message,
                 );
             }}
-          >
-            {t("bankPaymentOfferSettle")}
-          </PayButton>
+          />
         ) : null}
         {canCancel ? (
           <Button
@@ -534,7 +534,9 @@ function OfferDetail({
   );
   const remainingSec = remainingOf(entry);
 
-  if (entry.info.status === "offered" && entry.message.direction === "in")
+  if (entry.info.status === "offered" && entry.message.direction === "in") {
+    const requester = parsePubkey(entry.message.pubkey);
+    const canAccept = requester !== null && mutual.has(requester);
     return frame(
       <>
         <Stack alignItems="center" gap="$md">
@@ -543,9 +545,12 @@ function OfferDetail({
         </Stack>
         {errorText ? <Notice tone="danger" title={errorText} /> : null}
         <Stack gap="$sm">
+          {!canAccept ? (
+            <MutedCopy>{t("proxyPaymentsMutualOnly")}</MutedCopy>
+          ) : null}
           <Button
             loading={accept.busy}
-            disabled={accept.busy || decline.busy}
+            disabled={!canAccept || accept.busy || decline.busy}
             testID="bank-payment-offer-accept"
             onPress={() => void accept.run()}
           >
@@ -563,6 +568,7 @@ function OfferDetail({
         </Stack>
       </>,
     );
+  }
 
   const payment = entry.info.spdPayload
     ? tryParseBankPayment(entry.info.spdPayload)

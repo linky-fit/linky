@@ -18,7 +18,7 @@ import {
   unknownSendersAtom,
   type UnknownSender,
 } from "../../state/contacts/displayContacts";
-import { peerListingsAtom } from "../../state/contacts/listings";
+import { proxyContactsAtom } from "../../state/contacts/proxyContacts";
 import { profileCacheAtom } from "../../state/contacts/profiles";
 import { contactsAtom } from "../../state/contacts/readModel";
 import { currentNpubAtom } from "../../state/session/session";
@@ -57,20 +57,19 @@ export type ProxyPaymentCurrenciesOf = (
   npub: string,
 ) => ProfileStatusCurrency[];
 
-/** What each contact offers as proxy payments: their listings document's currencies, else their status's. */
+/** Only mutual contacts advertise currencies, through encrypted listings. */
 export const useProxyPaymentCurrenciesOf = (): ProxyPaymentCurrenciesOf => {
-  const statusByNpub = useNostrStatusByNpub();
-  const peers = useAtomValue(peerListingsAtom);
+  const peers = useAtomValue(proxyContactsAtom);
   return React.useCallback(
     (npub) => {
       if (!isFeatureEnabled("proxyPayments")) return [];
       const pubkey = decodeNpub(npub);
       return advertisedProxyPaymentCurrencies(
-        pubkey === null ? null : (peers[pubkey]?.document ?? null),
-        statusByNpub[npub],
+        pubkey === null ? null : (peers.get(pubkey)?.document ?? null),
+        null,
       );
     },
-    [peers, statusByNpub],
+    [peers],
   );
 };
 

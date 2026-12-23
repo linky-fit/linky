@@ -4,6 +4,7 @@ import {
   BankOfferReceipt,
   BankOfferSnapshotReceived,
   ClientId,
+  emptyListingsDocument,
   encodeNpub,
   OwnBankOfferSnapshotConfirmed,
   Pubkey,
@@ -47,6 +48,7 @@ vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
 }));
 
 import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
+import { peerListingsAtom } from "@linky-fit/linky-core/state/contacts/listings";
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { bankPaymentOfferMessagesAtom } from "@linky-fit/linky-core/state/messages/bankOffers";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
@@ -163,7 +165,7 @@ const receipt = (draft: BankOfferDraft): BankOfferReceipt => {
 };
 
 const unmounts: (() => Promise<void>)[] = [];
-const setup = async () => {
+const setup = async (mutual = true) => {
   let value: ReturnType<typeof useBankPaymentOffers> | undefined;
   const currentNsec = nip19.nsecEncode(owner.secretKey);
   const params: Parameters<typeof useBankPaymentOffers>[0] = {
@@ -175,6 +177,19 @@ const setup = async () => {
   const registry = AtomRegistry.make({
     initialValues: [
       [contactsAtom, contacts],
+      [
+        peerListingsAtom,
+        Object.fromEntries(
+          [recipient, second].map((peer) => [
+            peer.pubkey,
+            {
+              document: emptyListingsDocument,
+              updatedAt: NOW,
+              reachesReader: mutual,
+            },
+          ]),
+        ),
+      ],
       [sessionAtom, signedInSession({ nsec: currentNsec })],
       [platformAtom, testPlatformPorts()],
     ],
@@ -247,8 +262,48 @@ describe("useBankPaymentOffers", () => {
     window.localStorage.clear();
   });
 
-  it("keeps offers readable without sending, settling or expiring them on App Store", async () => {
+  it("does not invite a contact who has not saved me back", async () => {
     installDistribution("appStore");
+    const current = await setup(false);
+    expect(
+      await current().requestBankPaymentOffer({
+        contacts,
+        amountText: "250 Kč",
+        amountSat: 100,
+        spdPayload: SPD,
+      }),
+    ).toBeNull();
+    expect(current().bankPaymentOfferMessages).toEqual([]);
+    expect(sendBankOfferMock).not.toHaveBeenCalled();
+  });
+
+  it("withholds bank details without mutual contact proof but can repay an outstanding transfer", async () => {
+    installDistribution("testFlight");
+    await rememberBankPaymentOfferSpdPayload({
+      offerId: BankOfferId.make("offer-1"),
+      ownerPubkey: owner.pubkey,
+      spdPayload: SPD,
+    });
+    const current = await setup(false);
+    await act(async () => {
+      current().applyBankPaymentOfferSnapshot(snapshot("offered"));
+      current().applyBankPaymentOfferSnapshot(snapshot("accepted"));
+    });
+    await settle();
+    expect(sendBankOfferMock).not.toHaveBeenCalled();
+    await act(async () => {
+      current().applyBankPaymentOfferSnapshot(snapshot("bank_details_sent"));
+      current().applyBankPaymentOfferSnapshot(snapshot("bank_paid"));
+    });
+    const [paid] = current().bankPaymentOfferMessages;
+    if (!paid) throw new Error("missing paid offer");
+    expect(current().getBankPaymentOfferForSettlement(paid)?.amountSat).toBe(
+      100,
+    );
+  });
+
+  it("keeps offers readable without sending, settling or expiring them on an unknown installation", async () => {
+    installDistribution("unknown");
     await rememberBankPaymentOfferSpdPayload({
       offerId: BankOfferId.make("offer-1"),
       ownerPubkey: owner.pubkey,

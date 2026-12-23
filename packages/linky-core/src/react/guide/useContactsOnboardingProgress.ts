@@ -4,13 +4,14 @@ import React from "react";
 import { isFeatureEnabled } from "../../platform/features";
 import type { Translate } from "../../i18n/index";
 import { runWrite } from "../../lib/storeWrite";
+import { useOwnProxyPaymentCurrencies } from "../profile/useProxyPaymentCurrencies";
 import { useSettingsRepository } from "../useLinksync";
 import {
   contactsOnboardingHasSupportedAtom,
   hasContactGroupsAtom,
   hasLinkyNameAtom,
   hasListingsAtom,
-  hasProxyPaymentSetupAtom,
+  hasProxyPaymentHistoryAtom,
 } from "../../state/contacts/onboarding";
 import {
   contactsOnboardingCelebratingAtom,
@@ -83,7 +84,9 @@ export const useContactsOnboardingExtras = ({
   const hasContactGroups = useAtomValue(hasContactGroupsAtom);
   const hasLinkyName = useAtomValue(hasLinkyNameAtom);
   const hasListings = useAtomValue(hasListingsAtom);
-  const hasProxyPaymentSetup = useAtomValue(hasProxyPaymentSetupAtom);
+  const hasHistory = useAtomValue(hasProxyPaymentHistoryAtom);
+  const hasProxyPaymentSetup =
+    useOwnProxyPaymentCurrencies().length > 0 || hasHistory;
   const hasSupportedLinky = useAtomValue(contactsOnboardingHasSupportedAtom);
   return React.useMemo(
     () => ({

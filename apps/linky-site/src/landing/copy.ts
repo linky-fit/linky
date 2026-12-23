@@ -92,9 +92,9 @@ export const copy: Record<SiteLocale, LandingCopy> = {
         screen: "chat-request",
       },
       {
-        title: "Převod zaplatí kamarád. Vy mu pošlete bitcoin.",
+        title: "Požádejte o zaplacení",
         description:
-          "Naskenujte QR kód bankovního převodu. Nabídku dostane několik vašich přátel, kdo ji přijme první, převod zaplatí ze své banky a vy mu pošlete sats.",
+          "Naskenujte QR kód a vyberte přátele, se kterými se máte navzájem v kontaktech. Kdo přijme žádost první, zaplatí převod ve své bance. Platbu zkontrolujte a klepnutím mu vraťte částku v bitcoinu.",
         screen: "proxy-offer",
       },
       {
@@ -152,9 +152,9 @@ export const copy: Record<SiteLocale, LandingCopy> = {
         screen: "chat-request",
       },
       {
-        title: "A friend pays the transfer. You pay them in bitcoin.",
+        title: "Ask a friend to pay",
         description:
-          "Scan the QR code of a bank transfer. A few of your friends get the offer, the first to accept pays it from their bank, and you send them sats.",
+          "Scan a bank QR and choose friends who’ve saved you back. The first to accept pays in their banking app. Check the transfer, then tap to repay them in bitcoin.",
         screen: "proxy-offer",
       },
       {
@@ -212,9 +212,9 @@ export const copy: Record<SiteLocale, LandingCopy> = {
         screen: "chat-request",
       },
       {
-        title: "Ein Freund zahlt die Überweisung. Du zahlst ihm in Bitcoin.",
+        title: "Freunde um Hilfe bitten",
         description:
-          "Scanne den QR-Code einer Banküberweisung. Ein paar deiner Freunde bekommen das Angebot, wer zuerst annimmt, zahlt sie von seinem Konto, und du schickst ihm Sats.",
+          "Scanne den QR-Code und wähle Freunde, die dich ebenfalls gespeichert haben. Wer zuerst zusagt, zahlt in der eigenen Banking-App. Prüfe die Überweisung und erstatte den Betrag per Tipp in Bitcoin.",
         screen: "proxy-offer",
       },
       {
@@ -272,9 +272,9 @@ export const copy: Record<SiteLocale, LandingCopy> = {
         screen: "chat-request",
       },
       {
-        title: "Prevod zaplatí kamarát. Vy mu pošlete bitcoin.",
+        title: "Požiadajte o zaplatenie",
         description:
-          "Naskenujte QR kód bankového prevodu. Ponuku dostane niekoľko vašich priateľov, kto ju prijme prvý, prevod zaplatí zo svojej banky a vy mu pošlete sats.",
+          "Naskenujte QR kód a vyberte priateľov, s ktorými sa máte navzájom v kontaktoch. Kto prijme žiadosť prvý, zaplatí prevod vo svojej banke. Platbu skontrolujte a ťuknutím mu vráťte sumu v bitcoine.",
         screen: "proxy-offer",
       },
       {
