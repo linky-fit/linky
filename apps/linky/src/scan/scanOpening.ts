@@ -17,20 +17,26 @@ export interface ScanOpening {
 
 export const createScanOpening = (
   entryPoint: ScanEntryPoint,
-  handle: (text: string, entryPoint: ScanEntryPoint) => Promise<void>,
+  handle: (
+    text: string,
+    entryPoint: ScanEntryPoint,
+    isClosed: () => boolean,
+  ) => Promise<void>,
 ): ScanOpening => {
   let accepting = true;
+  let closed = false;
   return {
     entryPoint,
     deliver: async (text, source) => {
       if (!accepting) return false;
       accepting = false;
       reportScannedText(text, source, entryPoint);
-      await handle(text, entryPoint);
+      await handle(text, entryPoint, () => closed);
       return true;
     },
     close: () => {
       accepting = false;
+      closed = true;
     },
   };
 };

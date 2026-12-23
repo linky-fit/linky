@@ -325,6 +325,7 @@ function PayContact({ contact }: { readonly contact: Contact }) {
             <LnurlPayPreviewNotices
               error={lnurlPreview.error}
               loading={lnurlPreview.loading}
+              onRetry={lnurlPreview.retry}
               preview={lnurlPreview.preview}
             />
           ) : null}

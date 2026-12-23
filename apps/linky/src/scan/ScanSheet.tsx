@@ -4,6 +4,7 @@ import {
   Button,
   Dialog,
   ListRow,
+  LoadingState,
   MediaFrame,
   OptionTile,
   Progress,
@@ -38,7 +39,7 @@ import { useAppActive } from "../shell/useAppActive";
 import { ScanCamera } from "./ScanCamera";
 import type { ScanCameras } from "./scanCameraProps";
 import { scanOpeningAtom } from "./scanOpening";
-import { scanCameraAtom } from "./scanState";
+import { scanCameraAtom, scanWorkingAtom } from "./scanState";
 import { useSingleFlight } from "../wallet/useSingleFlight";
 
 /** Enough of a value to recognise the format, short enough for one line, as in the Vite app. */
@@ -64,6 +65,7 @@ function OpenScanSheet() {
   const entryPoint = useAtomValue(scanEntryPointAtom);
   const opening = useAtomValue(scanOpeningAtom);
   const commands = useAtomValue(scanCommandsAtom);
+  const working = useAtomValue(scanWorkingAtom);
   const [camera, setCamera] = useAtom(scanCameraAtom);
   const [diagnostics, setDiagnostics] = useAtom(scanDiagnosticsAtom);
   const onchainSendShown = useOnchainTransfersShown();
@@ -255,36 +257,42 @@ function OpenScanSheet() {
               ) : null}
             </Stack>
           )}
-          {entryPoint === "send" ? (
-            <ListRow
-              icon="Keyboard"
-              title={t("manualPayOpen")}
-              onPress={leaveTo({ kind: "manualPay" })}
-              testID="scan-manual-pay"
-            />
-          ) : null}
-          {entryPoint === "send" && onchainSendShown ? (
-            <ListRow
-              icon="Bitcoin"
-              title={t("onchainSendTitle")}
-              onPress={() => {
-                setOnchainSendPrefill(null);
-                leaveTo({ kind: "onchainSend" })();
-              }}
-              testID="scan-onchain-send"
-            />
-          ) : null}
-          <Row gap="$sm" alignItems="stretch">
-            {actions.map((action) => (
-              <OptionTile
-                key={action.label}
-                label={action.label}
-                icon={action.icon}
-                flex={1}
-                onPress={action.onPress}
-              />
-            ))}
-          </Row>
+          {working ? (
+            <LoadingState label={t("loading")} />
+          ) : (
+            <>
+              {entryPoint === "send" ? (
+                <ListRow
+                  icon="Keyboard"
+                  title={t("manualPayOpen")}
+                  onPress={leaveTo({ kind: "manualPay" })}
+                  testID="scan-manual-pay"
+                />
+              ) : null}
+              {entryPoint === "send" && onchainSendShown ? (
+                <ListRow
+                  icon="Bitcoin"
+                  title={t("onchainSendTitle")}
+                  onPress={() => {
+                    setOnchainSendPrefill(null);
+                    leaveTo({ kind: "onchainSend" })();
+                  }}
+                  testID="scan-onchain-send"
+                />
+              ) : null}
+              <Row gap="$sm" alignItems="stretch">
+                {actions.map((action) => (
+                  <OptionTile
+                    key={action.label}
+                    label={action.label}
+                    icon={action.icon}
+                    flex={1}
+                    onPress={action.onPress}
+                  />
+                ))}
+              </Row>
+            </>
+          )}
         </Stack>
       </Stack>
     </Dialog>
