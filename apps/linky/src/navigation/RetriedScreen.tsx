@@ -2,7 +2,14 @@ import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { Button, EmptyState, LoadingState, Screen } from "@linky-fit/ui";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState, type ComponentType, type ReactNode } from "react";
+import {
+  useEffect,
+  useState,
+  type ComponentType,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 import { useRetryOnReconnect } from "../files/useRetryOnReconnect";
 import { applyPwaUpdate } from "../platform/pwaUpdate.web";
 import { AppScreen } from "./AppScreen";
