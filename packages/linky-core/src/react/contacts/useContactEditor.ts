@@ -4,6 +4,7 @@ import {
   type ProfileMetadata,
   type ProfileSearchHit,
 } from "@linky-fit/linkstr";
+import { isLightningAddress } from "@linky-fit/linkshu";
 import {
   useAtom,
   useAtomSet,
@@ -421,10 +422,10 @@ export const useContactEditor = ({
     const name = form.name.trim();
     const lnAddressInput = form.lnAddress.trim();
     // A new contact's npub comes from the paid address and is not shown, so it follows the address as edited.
-    const rawNpub =
-      editingId || !form.npub
-        ? form.npub.trim()
-        : (parseDefaultLightningAddressNpub(lnAddressInput) ?? "");
+    const paidNpub = isLightningAddress(lnAddressInput)
+      ? (parseDefaultLightningAddressNpub(lnAddressInput) ?? "")
+      : "";
+    const rawNpub = editingId || !form.npub ? form.npub.trim() : paidNpub;
     const groups = getContactFormGroups(form);
     const group = groups[0] ?? "";
     const groupNamesJson = serializeContactGroups(groups);
@@ -906,8 +907,8 @@ export const useContactEditor = ({
       if (!editingId) return;
 
       setForm((prev) => ({ ...prev, [field]: "" }));
-      // The row still belongs to the old npub; saving writes the new one with its public value.
-      if (form.npub.trim() !== contactEditInitial?.npub.trim()) return;
+      // The row belongs to another npub; saving writes the typed one with its public value.
+      if (form.npub.trim() !== (selectedContact?.npub ?? "").trim()) return;
 
       const npub = normalizeNpubIdentifier(form.npub);
       const metadata = npub
@@ -935,11 +936,11 @@ export const useContactEditor = ({
       );
     },
     [
-      contactEditInitial,
       editingId,
       form.npub,
       kv,
       screen,
+      selectedContact?.npub,
       setContactEditInitial,
       setForm,
       updateContactFields,

@@ -54,9 +54,7 @@ function ContactForm({ params }: { readonly params: Params }) {
         includeNpub={params.screen === "contactEdit"}
         setForm={editor.setForm}
       />
-      <Button
-        onPress={() => editor.resetEditedContactFieldFromNostr("name")}
-      >
+      <Button onPress={() => editor.resetEditedContactFieldFromNostr("name")}>
         restore name
       </Button>
       <Button
@@ -102,7 +100,12 @@ const openForm = async (
     byTestId<HTMLInputElement>(view, `contact-${name}`);
   return {
     cacheProfile: (profileNpub: string, metadata: ProfileMetadata) =>
-      saveCachedProfile(registry.get(platformAtom).kv, profileNpub, metadata, 1),
+      saveCachedProfile(
+        registry.get(platformAtom).kv,
+        profileNpub,
+        metadata,
+        1,
+      ),
     field,
     insert,
     setStatus,
@@ -110,6 +113,11 @@ const openForm = async (
     pressEnter: (name: string) => pressEnter(field(name)),
     pressButton: (name: string) => press(buttonNamed(view, name)),
     saveButton: () => buttonNamed(view, "Save"),
+    /** Another device changes the open contact; the next render shows it. */
+    syncContact: (changes: Partial<Contact>) => {
+      if (selectedContact)
+        params.selectedContact = { ...selectedContact, ...changes };
+    },
     type: (name: string, value: string) => typeInto(field(name), value),
   };
 };
@@ -349,6 +357,7 @@ it.each([
   ["an unregistered linky.fit name", "dave@linky.fit", {}],
   ["another person's npub address", `${npub}@linky.fit`, { npub }],
   ["an address elsewhere", "carol@example.com", {}],
+  ["a malformed address", "carol@example.com@linky.fit", {}],
 ])(
   "never gives %s the npub of the person just paid",
   async (_case, lnAddress, linked) => {
@@ -393,10 +402,7 @@ it("keeps an address and npub the user combined by hand", async () => {
 
 it.each([
   ["name", { name: "Carol", nameSetByUser: null }],
-  [
-    "ln-address",
-    { lnAddress: "carol@example.com", lnAddressSetByUser: null },
-  ],
+  ["ln-address", { lnAddress: "carol@example.com", lnAddressSetByUser: null }],
 ])(
   "restores the %s of a newly typed npub only together with it",
   async (name, restored) => {
@@ -443,6 +449,22 @@ it("restores a field of the saved npub at once", async () => {
     lnAddressSetByUser: null,
   });
   expect(form.saveButton()).toBeNull();
+});
+
+it("restores nothing into a contact another device gave a new npub", async () => {
+  const form = await openForm({
+    name: "Bob",
+    npub,
+    lnAddress: "old@example.com",
+    lnAddressSetByUser: true,
+  });
+  form.cacheProfile(npub, { lud16: "bob@example.com" });
+
+  form.syncContact({ npub: npubOf(11) });
+  await form.type("name", "Bobby");
+  await form.pressButton("restore ln-address");
+
+  expect(form.update).not.toHaveBeenCalled();
 });
 
 it("saves nothing when an unknown paid address is cleared", async () => {
