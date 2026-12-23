@@ -11,8 +11,8 @@ import {
 import { Option, Result } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { normalizeMintUrl, toMintUrl } from "../../utils/mint";
-import { getUnknownErrorMessage } from "../../utils/unknown";
-import { describeTaggedCashuError } from "../../lib/cashuStoredError";
+import type { LocalizedError } from "../../utils/localizedError";
+import { mintMoveError, walletError } from "../../lib/walletError";
 import { visibleWalletBalances } from "../../lib/testMintGate";
 import { linkshuCommandsAtom, type LinkshuCommands } from "../linkshu/commands";
 import { allowTestMintsAtom } from "../session/settings";
@@ -60,9 +60,9 @@ export type MoveConfirmedMintFundsOutcome =
 export type EstimateMintMoveOutcome =
   | { readonly _tag: "Estimated"; readonly estimate: AutoswapEstimate }
   /** The source cannot pay the move and its fees. */
-  | { readonly _tag: "Insufficient"; readonly detail: string }
+  | { readonly _tag: "Insufficient"; readonly error: LocalizedError }
   | { readonly _tag: "Unavailable" }
-  | { readonly _tag: "Failed"; readonly detail: string };
+  | { readonly _tag: "Failed"; readonly error: LocalizedError };
 
 export type MoveMintFundsOutcome =
   | { readonly _tag: "Moved"; readonly receipt: AutoswapReceipt }
@@ -70,7 +70,7 @@ export type MoveMintFundsOutcome =
   | { readonly _tag: "ClaimPending" }
   | { readonly _tag: "Unavailable" }
   | { readonly _tag: "Busy" }
-  | { readonly _tag: "Failed"; readonly detail: string };
+  | { readonly _tag: "Failed"; readonly error: LocalizedError };
 
 export type MeltToDefaultMintOutcome =
   | {
@@ -82,7 +82,7 @@ export type MeltToDefaultMintOutcome =
   | { readonly _tag: "InvalidTarget" }
   | { readonly _tag: "Unavailable" }
   | { readonly _tag: "Busy" }
-  | { readonly _tag: "Failed"; readonly detail: string };
+  | { readonly _tag: "Failed"; readonly error: LocalizedError };
 
 export interface EstimateOptions {
   /**
@@ -100,7 +100,7 @@ interface MoveOptions {
 
 export type ReceiptSwapOutcome =
   | MoveMintFundsOutcome
-  | { readonly _tag: "Insufficient"; readonly detail: string };
+  | { readonly _tag: "Insufficient"; readonly error: LocalizedError };
 
 export interface MoveFundsCommands {
   readonly swapReceipt: (
@@ -131,9 +131,6 @@ export interface MoveFundsCommands {
     options?: MoveOptions,
   ) => Promise<MeltToDefaultMintOutcome>;
 }
-
-const describeError = (error: unknown): string =>
-  describeTaggedCashuError(error) ?? getUnknownErrorMessage(error, "unknown");
 
 /**
  * The move that sweeps the largest other mint into the default mint, over
@@ -219,8 +216,8 @@ export const makeMoveFundsCommands = ({
   ): Promise<
     | { readonly _tag: "Moved"; readonly receipt: AutoswapReceipt }
     | { readonly _tag: "ClaimPending" }
-    | { readonly _tag: "Insufficient"; readonly detail: string }
-    | { readonly _tag: "Failed"; readonly detail: string }
+    | { readonly _tag: "Insufficient"; readonly error: LocalizedError }
+    | { readonly _tag: "Failed"; readonly error: LocalizedError }
   > => {
     try {
       rememberSeenMint(move.targetMint);
@@ -238,17 +235,20 @@ export const makeMoveFundsCommands = ({
         error._tag === "InsufficientFunds" ||
         error._tag === "MaxTotalExceeded"
       )
-        return { _tag: "Insufficient", detail: describeError(error) };
-      return { _tag: "Failed", detail: describeError(error) };
+        return {
+          _tag: "Insufficient",
+          error: mintMoveError(error),
+        };
+      return { _tag: "Failed", error: mintMoveError(error) };
     } catch (error) {
-      return { _tag: "Failed", detail: describeError(error) };
+      return { _tag: "Failed", error: mintMoveError(error) };
     }
   };
 
   const claim = async (move: MintMove) => {
     const outcome = await claimAttempt(move);
     return outcome._tag === "Insufficient"
-      ? ({ _tag: "Failed", detail: outcome.detail } as const)
+      ? ({ _tag: "Failed", error: outcome.error } as const)
       : outcome;
   };
 
@@ -289,10 +289,13 @@ export const makeMoveFundsCommands = ({
             outcome.failure._tag === "InsufficientFunds"
               ? "Insufficient"
               : "Failed",
-          detail: describeError(outcome.failure),
+          error: walletError(outcome.failure, "mintMoveEstimateFailed"),
         };
       } catch (error) {
-        return { _tag: "Failed", detail: describeError(error) };
+        return {
+          _tag: "Failed",
+          error: walletError(error, "mintMoveEstimateFailed"),
+        };
       }
     },
     moveMintFunds: async (move, options) => {
@@ -324,7 +327,10 @@ export const makeMoveFundsCommands = ({
               ? move.sourceMint
               : await linkshu.resolveAutoswapSource(move.sourceMint);
           } catch (error) {
-            return { _tag: "Failed", detail: describeError(error) };
+            return {
+              _tag: "Failed",
+              error: mintMoveError(error),
+            };
           }
           const outcome = await claimAttempt({
             sourceMint,
@@ -360,7 +366,10 @@ export const makeMoveFundsCommands = ({
           try {
             sourceMint = await linkshu.resolveAutoswapSource(plan.fromMint);
           } catch (error) {
-            return { _tag: "Failed", detail: describeError(error) };
+            return {
+              _tag: "Failed",
+              error: mintMoveError(error),
+            };
           }
           const outcome = await claim({ sourceMint, targetMint });
           switch (outcome._tag) {

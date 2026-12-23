@@ -282,7 +282,7 @@ describe("useSaveCashuFromText", () => {
       await save(testTokenText);
 
       expect(awaitReceived).not.toHaveBeenCalled();
-      expect(statuses(setStatus).at(-1)).toMatch(/^cashuAcceptFailed: /);
+      expect(statuses(setStatus).at(-1)).toBe("mintNotResponding");
     });
   });
 });

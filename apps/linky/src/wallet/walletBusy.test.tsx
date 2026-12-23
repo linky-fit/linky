@@ -1,4 +1,5 @@
 import { getLightningInvoicePreview, MintUrl } from "@linky-fit/linkshu";
+import { LocalizedError } from "@linky-fit/linky-core/utils/localizedError";
 import { createId } from "@linky-fit/linksync";
 import type { ContactWithChatState } from "@linky-fit/linky-core/lib/contactChatState";
 import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
@@ -154,7 +155,7 @@ beforeEach(() => {
   for (const command of Object.values(payments)) command.mockReset();
   payments.quoteLightningInvoice.mockResolvedValue({
     _tag: "Failed",
-    detail: "",
+    error: new LocalizedError("payPricingFailed"),
   });
   payments.quotePaymentRequest.mockResolvedValue({
     _tag: "Direct",
