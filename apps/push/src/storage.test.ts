@@ -326,3 +326,29 @@ describe("PushStorage recurring reminders", () => {
     });
   });
 });
+
+it("forgets one identity across devices without removing a shared endpoint", () => {
+  withStorage((storage) => {
+    storage.registerSubscription({
+      ...registerDefaults,
+      subscription: webSubscription("https://push/shared"),
+      recipientPubkeys: [pubkeyA, pubkeyB],
+    });
+    storage.registerNativeSubscription({
+      ...registerDefaults,
+      device: nativeDevice("phone"),
+      recipientPubkeys: [pubkeyA],
+    });
+    storage.replaceReminders({
+      ...registerDefaults,
+      pubkey: pubkeyA,
+      notifyAtSecs: [2000],
+      maxRemindersPerPubkey: 8,
+    });
+    storage.forgetIdentity(pubkeyA, [], nowMs);
+    expect(storage.getSubscribedPubkeys()).toEqual([pubkeyB]);
+    expect(webEndpointsFor(storage, pubkeyB)).toEqual(["https://push/shared"]);
+    expect(nativeTokensFor(storage, pubkeyA)).toEqual([]);
+    expect(storage.getReminders(pubkeyA)).toEqual([]);
+  });
+});

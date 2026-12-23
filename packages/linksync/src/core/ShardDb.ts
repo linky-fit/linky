@@ -136,6 +136,8 @@ export class ShardDbError extends Schema.TaggedError<ShardDbError>()(
 ) {}
 
 export interface ShardDb<S extends DbSchema> {
+  /** Apply committed changes before the next read, even if subscriptions have not fired. */
+  readonly refresh?: Effect.Effect<void>;
   /** Every row of the table across all owners, tombstones included. */
   readonly readTable: <T extends keyof S & string>(
     table: T,

@@ -475,3 +475,9 @@ window.addEventListener("error", (event) => {
   }
   if (!mounted) failBoot(error, "window-error");
 });
+
+export const withWalletPaused = <T>(task: () => Promise<T>) => {
+  if (typeof navigator.locks?.request !== "function")
+    throw new Error("Cannot exclude wallet work in other tabs");
+  return lockOutWalletWork(new AbortController().signal, task);
+};

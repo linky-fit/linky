@@ -1587,6 +1587,7 @@ export const createEvoluShardDb = (
   }
 
   return {
+    refresh: Effect.promise(() => runHistorySync(true)),
     readTable,
     readCopies,
     readCopiesWhere,

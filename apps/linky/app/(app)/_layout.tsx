@@ -1,4 +1,10 @@
 import { isFeatureEnabled } from "@linky-fit/linky-core/platform/features";
+import { useLiveValue } from "@linky-fit/linksync/react";
+import {
+  useAccountHydrated,
+  useSettingsRepository,
+} from "@linky-fit/linky-core/react/useLinksync";
+import { Effect } from "effect";
 import { ActiveCall } from "../../src/calls/VoiceCalls";
 import { ShareSync } from "../../src/sharing/ShareSync";
 import { Row, Stack, themes, TourTargets, useMedia } from "@linky-fit/ui";
@@ -84,19 +90,14 @@ export default function AppShell() {
           <ToastHost />
           <InstallBanner />
           <Suspense fallback={null}>
-            <SyncedIdentityAdoption />
-            <PeopleSync />
+            <AccountSync />
             <ModerationHost />
             <SettingsSync />
             <EvoluSync />
-            <MigrationsSync />
-            <WalletSync />
-            <RecurringPaymentsSync />
             <OnchainTransfersSync />
             <WalletOverlays />
             <ScanSheet />
             <InboundLinks />
-            <PushSync />
             <UnreadBadgeSync />
             <ShareSync />
             <BeaconController />
@@ -110,5 +111,38 @@ export default function AppShell() {
         </Row>
       </TourTargets>
     </LaneMigrationGate>
+  );
+}
+
+// Keep manual wallet and scan commands available offline. Automatic work waits for a fresh marker read.
+function AccountSync() {
+  const hydrated = useAccountHydrated();
+  const settings = useSettingsRepository();
+  const source = useMemo(
+    () => ({
+      all: hydrated
+        ? Effect.map(
+            settings.get("linkyAccountDeleted"),
+            (marker) => marker === null,
+          )
+        : Effect.succeed(false),
+      subscribe: settings.subscribe,
+    }),
+    [hydrated, settings],
+  );
+  const active = useLiveValue(source, false);
+  return (
+    <>
+      <WalletSync active={active} />
+      {active && (
+        <>
+          <SyncedIdentityAdoption />
+          <PeopleSync />
+          <PushSync />
+          <MigrationsSync />
+          <RecurringPaymentsSync />
+        </>
+      )}
+    </>
   );
 }

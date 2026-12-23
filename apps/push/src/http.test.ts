@@ -179,6 +179,31 @@ describe("push HTTP boundaries", () => {
     expect((await register([])).status).toBe(200);
     expect(storage.callDevices(digest)).toEqual([]);
   });
+  it("requires a fresh unsubscribe proof to forget an identity", async () => {
+    const { server, storage } = serve();
+    const request = (action: "subscribe" | "unsubscribe") => {
+      const challenge = storage.createChallenge(
+        pubkey,
+        action,
+        Date.now() + 60000,
+        Date.now(),
+      );
+      const event = makePushOwnershipProof(
+        { action, challenge },
+        secretKey,
+        UnixSeconds.make(Math.floor(Date.now() / 1000)),
+      );
+      return () =>
+        post(server, "/unsubscribe-all", {
+          pubkey,
+          proofs: [{ pubkey, event }],
+        });
+    };
+    expect((await request("subscribe")()).status).toBe(401);
+    const remove = request("unsubscribe");
+    expect((await remove()).status).toBe(200);
+    expect((await remove()).status).toBe(401);
+  });
   it("issues temporary coturn credentials once per signed challenge", async () => {
     const { server, storage } = serve({ PUSH_TURN_SECRET: "test-secret" });
     const now = Math.floor(Date.now() / 1000);

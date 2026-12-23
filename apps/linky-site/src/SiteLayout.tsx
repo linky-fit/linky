@@ -31,6 +31,7 @@ const languageLabels = {
 const copy = {
   cs: {
     ...languageLabels,
+    deleteLabel: "Smazat účet",
     switchLabel: "Jazyk",
     blogLabel: "Blog",
     followUsLabel: "Sledujte nás",
@@ -45,6 +46,7 @@ const copy = {
   },
   en: {
     ...languageLabels,
+    deleteLabel: "Delete account",
     switchLabel: "Language",
     blogLabel: "Blog",
     followUsLabel: "Follow us",
@@ -59,6 +61,7 @@ const copy = {
   },
   de: {
     ...languageLabels,
+    deleteLabel: "Konto löschen",
     switchLabel: "Sprache",
     blogLabel: "Blog",
     followUsLabel: "Folge uns",
@@ -73,6 +76,7 @@ const copy = {
   },
   sk: {
     ...languageLabels,
+    deleteLabel: "Odstrániť účet",
     switchLabel: "Jazyk",
     blogLabel: "Blog",
     followUsLabel: "Sledujte nás",
@@ -216,6 +220,9 @@ export function SiteLayout({
           {children}
         </Stack>
         <Row render="footer" gap="$lg" flexWrap="wrap" paddingVertical="$xl">
+          <FooterLink href="/delete-account">
+            {activeCopy.deleteLabel}
+          </FooterLink>
           <FooterLink href="/blog/">{activeCopy.blogLabel}</FooterLink>
           <FooterLink href="/cashu/">Cashu</FooterLink>
           <FooterLink href="/follow-us/">{activeCopy.followUsLabel}</FooterLink>

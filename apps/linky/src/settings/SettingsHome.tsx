@@ -54,6 +54,7 @@ import { useSyncedValue } from "./useSyncedValue";
 import { useEvoluStatusSummary } from "@linky-fit/linky-core/react/settings/useEvoluSettings";
 import { EvoluStatus, NostrRelaysStatus } from "./NetworkStatus";
 import { ToggleRow } from "./ToggleRow";
+import { DeleteAccountRow } from "../AccountDeletionGate";
 import { SignOutRow } from "./SignOutRow";
 
 /** The destinations each settings row stands for, so the row stays highlighted while one is open beside the list. */
@@ -366,6 +367,7 @@ function SettingsHomeBody({
           t("nostrIdentity"),
           { disabled: !nsec?.trim() },
         )}
+        <DeleteAccountRow />
         <SignOutRow
           evoluConnected={evoluConnected}
           onBackUpKeys={

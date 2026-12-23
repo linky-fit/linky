@@ -367,8 +367,10 @@ const bootLaneMigration = async (
   const ingestLanes = async ({
     key,
     changes,
-  }: LaneChanges): Promise<LaneIngest> => {
+  }: LaneChanges): Promise<LaneIngest | null> => {
     const recorded = changes > 0 ? await readRecordedChanges() : null;
+    if (await Effect.runPromise(settings.get("linkyAccountDeleted")))
+      return null;
     const report = await runLaneToShardMigration({
       store,
       snapshot: await readLegacyLaneSnapshot(evolu),
@@ -395,6 +397,7 @@ const bootLaneMigration = async (
     ms: msSince(bootedAt),
   });
   const report = bootIngest ? await ingestLanes(bootChanges) : null;
+  if (bootIngest && !report) return;
   if (report !== null)
     diag("migration.lane.ingested", { ms: msSince(bootedAt) });
   // This device ingested these lanes before, possibly on a release that kept no account record.
@@ -500,6 +503,7 @@ const bootLaneMigration = async (
         });
         if (lanes.key === sessionIngestedKey) continue;
         const ingested = await ingestLanes(lanes);
+        if (!ingested) return;
         await mirrorSpentProofs();
         emit(
           "LaneGracePeriodReingested",
