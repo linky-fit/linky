@@ -98,13 +98,13 @@ The same shape for operations, read whole through `loadAll`, with the same read-
 
 `operationKeyOf` is the natural key: a quote operation is `kind|mint|quoteId`, even a `melt` that carries its envelope's token text; any other operation with token text (a transfer, a `deferredReceive` or an `envelope`) is `kind|tokenText`. Hash it with `deriveStoreId` (or your own scheme); the key contains token text, so it must not become the id as is. Inserting an existing key replaces the operation fields. Preserve an autoswap’s optional `sourceOperationId` so history can identify the originating receive after recovery. Preserve a topup’s optional `note` too; a store that lacks it loses the user’s text when a topup is resumed. Inputs are never stored on the operation: they are the proofs whose `operationId` points at it. `StoredOperation.tokenText` carries proof secrets.
 
-Preserve a melt's `swapFee` when inserting it and its `feePaid` when it settles. A missing fee means the value is unknown. A stored zero is an actual zero.
+Preserve a melt's `swapFee` when inserting it, and `feePaid` when a melt settles or a receive succeeds. A receive's `amount` is the token's face value, so `amount - feePaid` is what reached the wallet. A missing fee means the value is unknown. A stored zero is an actual zero.
 
 Persist the optional `counterAfterSwap` on insert when present. It lets another device pick up after a send or envelope funding swap. Keep it separate from `counter`, which a later attempt to return the token needs. Older rows and adapters that omit the hint still work.
 
-A store that syncs between devices should persist `OperationPatch.receivedAt` separately from the replaceable fields. Only a successful receive or its recovery supplies it. Preserve it across inserts, patches and sync. If any copy of a receive has the marker, return that receive from `loadAll` with status `done` and no error. Never infer the marker from `done`, since `Tokens.forget` also closes an unsuccessful receive.
+A store that syncs between devices should persist `OperationPatch.receivedAt` separately from the replaceable fields. Only a successful receive or its recovery supplies it. Preserve it across inserts, patches and sync. If any copy of a receive has the marker, return that receive from `loadAll` with status `done`, no error and the marker as `StoredOperation.receivedAt`. Never infer the marker from `done`, since `Tokens.forget` also closes an unsuccessful receive.
 
-Single-device stores can use `applyOperationPatch` for `update`. They need no sync marker.
+Single-device stores can use `applyOperationPatch` for `update`. It keeps the marker on the operation.
 
 ## `CashuSeed`
 

@@ -134,6 +134,7 @@ const compactTransactionDetails = (
   }
   copyString("unknownContactId");
   copyString("deliveryClientId");
+  copyString("postUrl");
   const mintUrls = readDetailStrings(value, "mintUrls");
   if (mintUrls.length) compact.mintUrls = mintUrls;
   copyString("lightningAddress");

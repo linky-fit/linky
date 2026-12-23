@@ -313,7 +313,7 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
             transactionId: transactionIdForOperation(receipt.operationId),
             amount: receipt.amount,
             details: { issuedToken: receipt.tokenText },
-            fee: null,
+            fee: receipt.feePaid,
             mint: receipt.mint,
             note: memo,
             unit: receipt.unit,
@@ -505,7 +505,6 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
             contactId: null,
             method: "cashu_restore",
             phase: "restore",
-            details: { scannedMints: [...restore.scannedMints] },
           });
         }
         return {

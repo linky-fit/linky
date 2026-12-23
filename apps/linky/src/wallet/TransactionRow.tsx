@@ -54,6 +54,7 @@ export function TransactionAvatar({
       icon={
         contact ? undefined : item.category === "lightning" ? "Zap" : "Bean"
       }
+      tone={contact ? undefined : "info"}
       size={size}
     />
   );
@@ -72,7 +73,7 @@ export const TransactionRow = memo(function TransactionRow({
   const handlePress = useCallback(() => onSelect(item.id), [item.id, onSelect]);
   const title = history.buildTitle(item);
   const requestStatus = history.getRequestStatus(item);
-  const problem = history.buildProblemStatusPill(item, requestStatus);
+  const status = history.buildStatus(item);
   const lnurlMessage = readLnurlSuccessMessage(item);
   const recurringPaymentId =
     readRecurringRunRef(item.details)?.recurringPaymentId ?? null;
@@ -112,9 +113,9 @@ export const TransactionRow = memo(function TransactionRow({
                   testID="transaction-recurring-pill"
                 />
               ) : null}
-              {problem ? (
-                <Pill size="sm" label={problem.label} tone={problem.tone} />
-              ) : null}
+              {status.isCompleted ? null : (
+                <Pill size="sm" label={status.label} tone={status.tone} />
+              )}
             </Row>
           </Stack>
         }

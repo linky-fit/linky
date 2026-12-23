@@ -131,6 +131,7 @@ export const toStoredOperation = (
     createdAt: row.createdAtSec,
     tokenText: row.tokenText,
     error: done ? null : row.error,
+    ...(done ? { receivedAt: row.receivedAtSec } : {}),
   });
   const value = decoded._tag === "Some" ? decoded.value : null;
   storedOperationCache.set(row, value);

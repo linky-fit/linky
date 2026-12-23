@@ -73,7 +73,10 @@ const operationFields = {
   feeReserve: Schema.NullOr(NonNegativeAmount),
   /** Input fee of the swap funding the melt. */
   swapFee: Schema.optional(NonNegativeAmount),
-  /** The paid melt's Lightning and input fees after change. */
+  /**
+   * The paid melt's Lightning and input fees after change; what the mint kept
+   * of a received token's `amount`.
+   */
   feePaid: Schema.optional(NonNegativeAmount),
   /** `melt` only: sum of the held inputs. */
   inputsTotal: Schema.NullOr(Amount),
@@ -115,6 +118,8 @@ export class StoredOperation extends Schema.Class<StoredOperation>(
 )({
   id: OperationId,
   ...operationFields,
+  /** `receive` only: when it succeeded. A `done` receive without it may have been discarded. */
+  receivedAt: Schema.optionalKey(UnixSeconds),
 }) {}
 
 export class NewOperation extends Schema.Class<NewOperation>("NewOperation")(

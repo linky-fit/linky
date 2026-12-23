@@ -1,8 +1,15 @@
 import { getLightningInvoicePreview } from "@linky-fit/linkshu";
+import type { ContactId } from "@linky-fit/linksync";
+import { PaymentRequestId } from "@linky-fit/linkshu/payment-request";
 import { useAtomValue } from "@linky-fit/linkstr-react";
+import { readRecurringRunRef } from "@linky-fit/recurring-payment";
 import React from "react";
-import type { Translate } from "../../i18n/index";
-import { formatClockTime, formatInteger } from "../../utils/formatting";
+import type { I18nKey, Translate } from "../../i18n/index";
+import {
+  formatClockTime,
+  formatDateTime,
+  formatInteger,
+} from "../../utils/formatting";
 import { asNonEmptyString } from "../../utils/validation";
 import {
   withOnchainTransfers,
@@ -11,14 +18,21 @@ import {
 import { describeRecurringInterval } from "../../lib/recurringPaymentDisplay";
 import {
   isPaymentRequestTransaction,
+  readIssuedTokenFromDetails,
+  readIssuedTokenReferenceId,
   readJsonRecord,
+  readPaidTo,
+  readRequestIdFromDetails,
   receiptSwapFee,
   receiptSwaps,
   readStringArrayFromJson,
+  requestMintsFromDetails,
   transactionTitleKey,
   type TransactionItem,
 } from "../../lib/transactionHistory";
+import { transactionStanding } from "../../lib/transactionStatus";
 import {
+  receivedSatForRequest,
   transactionRequestStatus,
   type TransactionRequestStatus,
 } from "../../lib/paymentRequestStatus";
@@ -29,7 +43,6 @@ import {
   historyContactsByIdAtom,
   receivedSatByRequestIdAtom,
   tokenByReferenceIdAtom,
-  transactionsByIdAtom,
   walletOperationsAtom,
 } from "../../state/wallet/history";
 import { useNostrPictureByNpub } from "../contacts/useProfileCache";
@@ -38,7 +51,7 @@ import { useOnchainTransfers } from "./useOnchainTransfers";
 import { useRecurringPaymentOrders } from "./useRecurringPaymentOrders";
 
 export interface ContactSummary {
-  id: string;
+  id: ContactId;
   lnAddress: string | null;
   name: string | null;
   npub: string | null;
@@ -52,20 +65,27 @@ export interface TransactionDetailValue {
 export interface TransactionDetailEntry {
   label: string;
   values: TransactionDetailValue[];
+  /** Shown in full on lines of its own, for a value to read and not only to copy. */
+  wide?: boolean;
 }
 
 /** A status pill's tone, one of the tones `@linky-fit/ui` components take. */
 export type Tone = "neutral" | "accent" | "warning" | "danger" | "info";
 
 export interface TransactionStatusPill {
-  label: string;
-  tone: Tone;
+  readonly label: string;
+  readonly tone: Tone;
+  /** What a pending or failed payment means for the money. */
+  readonly hint: string | null;
+  readonly isCompleted: boolean;
 }
 
-const formatCompactToken = (value: string): string => {
-  if (value.length <= 28) return value;
-  return `${value.slice(0, 12)}...${value.slice(-12)}`;
-};
+export interface TransactionDetails {
+  /** What a person asks about the payment, most telling first. */
+  readonly facts: readonly TransactionDetailEntry[];
+  /** Long values for support and for proving the payment. */
+  readonly technical: readonly TransactionDetailEntry[];
+}
 
 const formatCompactLongString = (value: string): string => {
   if (value.length <= 20) return value;
@@ -89,8 +109,6 @@ export const readLnurlSuccessMessage = (
 export interface TransactionHistory {
   /** The history as listed, newest first, hidden transactions included only when shown. */
   readonly entries: readonly HistoryEntry[];
-  /** Every transaction by id, the hidden ones too, so a detail page finds its own. */
-  readonly transactionsById: ReadonlyMap<string, TransactionItem>;
   readonly contactsById: ReadonlyMap<string, ContactSummary>;
   readonly nostrPictureByNpub: Readonly<Record<string, string | null>>;
   /** Interval label of each live recurring payment, e.g. "monthly"; a deleted one has none. */
@@ -105,13 +123,8 @@ export interface TransactionHistory {
   readonly getRequestStatus: (
     item: TransactionItem,
   ) => TransactionRequestStatus;
-  readonly buildProblemStatusPill: (
-    item: TransactionItem,
-    requestStatus: TransactionRequestStatus,
-  ) => TransactionStatusPill | null;
-  readonly buildDetailEntries: (
-    item: TransactionItem,
-  ) => TransactionDetailEntry[];
+  readonly buildStatus: (item: TransactionItem) => TransactionStatusPill;
+  readonly buildDetails: (item: TransactionItem) => TransactionDetails;
   readonly t: Translate;
 }
 
@@ -138,7 +151,6 @@ export const useTransactionHistory = (): TransactionHistory => {
   const allTransactions = useAtomValue(allTransactionsAtom);
   const operations = useAtomValue(walletOperationsAtom);
   const receivedByRequestId = useAtomValue(receivedSatByRequestIdAtom);
-  const transactionsById = useAtomValue(transactionsByIdAtom);
   const onchainTransfers = useOnchainTransfers();
   const entries = React.useMemo(
     () => withOnchainTransfers(allTransactions, onchainTransfers),
@@ -160,7 +172,8 @@ export const useTransactionHistory = (): TransactionHistory => {
             : t("transactionSentToContact"))
         );
       }
-      return t(transactionTitleKey(item));
+      const { lightningAddress, host } = readPaidTo(item);
+      return lightningAddress ?? host ?? t(transactionTitleKey(item));
     },
     [contactsById, t],
   );
@@ -181,56 +194,25 @@ export const useTransactionHistory = (): TransactionHistory => {
     [formatDisplayedAmountText, lang],
   );
 
-  const buildProblemStatusPill = React.useCallback(
-    (
-      item: TransactionItem,
-      requestStatus: TransactionRequestStatus,
-    ): TransactionStatusPill | null => {
-      if (item.hiddenReason === "duplicate" || item.isReturned) {
-        return {
-          tone: "neutral",
-          label: t(
-            item.hiddenReason === "duplicate"
-              ? "transactionDuplicate"
-              : "transactionReturned",
-          ),
-        };
-      }
-      if (
-        requestStatus === "pending" ||
-        item.status === "pending" ||
-        item.pendingLabel === "pending"
-      ) {
-        return {
-          tone: "warning",
-          label: t("transactionPending"),
-        };
-      }
-      if (requestStatus === "declined") {
-        return {
-          tone: "neutral",
-          label: t("paymentRequestStatusDeclined"),
-        };
-      }
-      if (item.status === "error" || item.status === "declined") {
-        return {
-          tone: "danger",
-          label: t("transactionFailed"),
-        };
-      }
-      return null;
-    },
-    [t],
-  );
-
   const getRequestStatus = React.useCallback(
     (item: TransactionItem): TransactionRequestStatus =>
       transactionRequestStatus(item, receivedByRequestId, declinedRequestIds),
     [declinedRequestIds, receivedByRequestId],
   );
 
-  const buildDetailEntries = React.useCallback(
-    (item: TransactionItem): TransactionDetailEntry[] => {
+  const buildStatus = React.useCallback(
+    (item: TransactionItem): TransactionStatusPill => {
+      const { hint, label, ...standing } = transactionStanding(
+        item,
+        getRequestStatus(item),
+      );
+      return { ...standing, label: t(label), hint: hint && t(hint) };
+    },
+    [getRequestStatus, t],
+  );
+
+  const buildDetails = React.useCallback(
+    (item: TransactionItem): TransactionDetails => {
       const details = readJsonRecord(item.details);
       const legacyUsedTokens = readStringArrayFromJson(
         details?.usedInputTokens,
@@ -266,163 +248,164 @@ export const useTransactionHistory = (): TransactionHistory => {
               usedTokens,
             })
           : null;
-      const feeText = fee !== null ? formatAmountText(fee, item.unit) : "";
+      const text = (label: I18nKey, value: string | null) =>
+        value ? [{ label: t(label), values: [{ value }] }] : [];
+      const copyable = (label: I18nKey, ...values: (string | null)[]) => {
+        const shown = values.flatMap((value) =>
+          value
+            ? [{ copyValue: value, value: formatCompactLongString(value) }]
+            : [],
+        );
+        return shown.length > 0 ? [{ label: t(label), values: shown }] : [];
+      };
+      const amount = (label: I18nKey, value: number | null, unit = item.unit) =>
+        text(label, formatAmountText(value, unit));
+
       const lightningInvoice = asNonEmptyString(details?.lightningInvoice);
-      // Rows written before notes were stored only have the invoice to read
-      // the description from.
-      const lightningMemo =
-        item.note === null && lightningInvoice
-          ? (getLightningInvoicePreview(lightningInvoice)?.description ?? null)
-          : null;
-      const lightningPreimage = asNonEmptyString(details?.lightningPreimage);
-      const lnurlSuccessMessage = asNonEmptyString(
-        details?.lnurlSuccessMessage,
-      );
+      const { lightningAddress, host } = readPaidTo(item);
+      const requestId = readRequestIdFromDetails(item.details);
+      const requestMints = isPaymentRequestTransaction(item)
+        ? requestMintsFromDetails(item.details)
+        : [];
+      const mints = requestMints.length > 0 ? requestMints : [item.mint];
+      const receivedSoFar =
+        requestId !== null && getRequestStatus(item) === "pending"
+          ? receivedSatForRequest(
+              receivedByRequestId,
+              PaymentRequestId.make(requestId),
+              requestMints,
+            )
+          : 0;
+      const recurringRun = readRecurringRunRef(item.details);
+      const issuedToken =
+        readIssuedTokenFromDetails(item.details) ??
+        tokenByReferenceId.get(
+          readIssuedTokenReferenceId(item.details) ?? "",
+        ) ??
+        null;
       const lnurlSuccessUrl = asNonEmptyString(details?.lnurlSuccessUrl);
       const lnurlSuccessUrlDescription = asNonEmptyString(
         details?.lnurlSuccessUrlDescription,
       );
 
-      return [
-        ...(feeText
-          ? [
-              {
-                label: t("paymentsHistoryFee"),
-                values: [{ value: feeText }],
-              },
-            ]
-          : []),
-        ...(item.mint
-          ? [
-              {
-                label: t("transactionDetailMint"),
-                values: [{ value: item.mint }],
-              },
-            ]
-          : []),
-        ...receiptSwaps(item, operations).flatMap((swap) => {
-          if (swap.status === "pending")
-            return [
-              {
-                label: t("transactionSwapPending"),
-                values: [{ value: swap.mint }],
-              },
-            ];
-          const swapFee = receiptSwapFee(swap, operations);
-          return [
-            {
-              label: t("transactionSwappedTo"),
-              values: [{ value: swap.mint }],
-            },
-            {
-              label: t("transactionSwapAmount"),
-              values: [{ value: formatAmountText(swap.amount, swap.unit) }],
-            },
-            ...(swapFee === null
-              ? []
+      return {
+        facts: [
+          // Rows written before notes were stored only have the invoice to
+          // read it from.
+          ...text(
+            "paymentNoteLabel",
+            item.note === null && lightningInvoice
+              ? (getLightningInvoicePreview(lightningInvoice)?.description ??
+                  null)
+              : null,
+          ),
+          ...(lightningAddress
+            ? [
+                {
+                  label: t("lightningAddress"),
+                  wide: true,
+                  values: [
+                    { copyValue: lightningAddress, value: lightningAddress },
+                  ],
+                },
+              ]
+            : []),
+          ...text("transactionDetailPaidTo", host),
+          // An operation does not tell an invoice from the Lightning address.
+          ...(item.category === "lightning" &&
+          item.direction === "in" &&
+          !details?.fromOperation
+            ? text(
+                "transactionDetailReceivedVia",
+                t(
+                  item.method === "lightning_address"
+                    ? "transactionDetailYourLightningAddress"
+                    : "transactionDetailLightningInvoice",
+                ),
+              )
+            : []),
+          ...text(
+            "transactionDetailScheduledFor",
+            recurringRun && formatDateTime(recurringRun.dueAtSec * 1000, lang),
+          ),
+          ...(receivedSoFar > 0
+            ? amount("transactionDetailReceivedSoFar", receivedSoFar)
+            : []),
+          ...amount("paymentsHistoryFee", fee),
+          ...(fee && item.amount !== null
+            ? amount("transactionDetailTotal", item.amount + fee)
+            : []),
+          ...text(
+            "transactionDetailLnurlSuccessMessage",
+            asNonEmptyString(details?.lnurlSuccessMessage),
+          ),
+          ...(lnurlSuccessUrl
+            ? [
+                {
+                  label: t("transactionDetailLnurlSuccessUrl"),
+                  wide: true,
+                  values: [
+                    {
+                      value: lnurlSuccessUrlDescription
+                        ? `${lnurlSuccessUrlDescription} ${lnurlSuccessUrl}`
+                        : lnurlSuccessUrl,
+                      copyValue: lnurlSuccessUrl,
+                    },
+                  ],
+                },
+              ]
+            : []),
+          ...mints.flatMap((mint) => text("transactionDetailMint", mint)),
+          ...receiptSwaps(item, operations).flatMap((swap) =>
+            swap.status === "pending"
+              ? text("transactionSwapPending", swap.mint)
               : [
-                  {
-                    label: t("transactionSwapFee"),
-                    values: [{ value: formatAmountText(swapFee, swap.unit) }],
-                  },
-                ]),
-          ];
-        }),
-        ...(item.error
-          ? [
-              {
-                label: t("transactionDetailError"),
-                values: [{ value: item.error }],
-              },
-            ]
-          : []),
-        ...(usedTokens.length > 0
-          ? [
-              {
-                label: t("transactionDetailUsedToken"),
-                values: usedTokens.map((value) => ({
-                  copyValue: value,
-                  value: formatCompactToken(value),
-                })),
-              },
-            ]
-          : []),
-        ...(gainedTokens.length > 0
-          ? [
-              {
-                label: t("transactionDetailGainedToken"),
-                values: gainedTokens.map((value) => ({
-                  copyValue: value,
-                  value: formatCompactToken(value),
-                })),
-              },
-            ]
-          : []),
-        ...(lnurlSuccessMessage
-          ? [
-              {
-                label: t("transactionDetailLnurlSuccessMessage"),
-                values: [{ value: lnurlSuccessMessage }],
-              },
-            ]
-          : []),
-        ...(lnurlSuccessUrl
-          ? [
-              {
-                label: t("transactionDetailLnurlSuccessUrl"),
-                values: [
-                  {
-                    value: lnurlSuccessUrlDescription
-                      ? `${lnurlSuccessUrlDescription} ${lnurlSuccessUrl}`
-                      : lnurlSuccessUrl,
-                    copyValue: lnurlSuccessUrl,
-                  },
+                  ...text("transactionSwappedTo", swap.mint),
+                  ...amount("transactionSwapAmount", swap.amount, swap.unit),
+                  ...amount(
+                    "transactionSwapFee",
+                    receiptSwapFee(swap, operations),
+                    swap.unit,
+                  ),
                 ],
-              },
-            ]
-          : []),
-        ...(lightningMemo
-          ? [
-              {
-                label: t("transactionDetailLightningMemo"),
-                values: [{ value: lightningMemo }],
-              },
-            ]
-          : []),
-        ...(lightningInvoice
-          ? [
-              {
-                label: t("transactionDetailLightningInvoice"),
-                values: [
-                  {
-                    copyValue: lightningInvoice,
-                    value: formatCompactLongString(lightningInvoice),
-                  },
-                ],
-              },
-            ]
-          : []),
-        ...(lightningPreimage
-          ? [
-              {
-                label: t("transactionDetailLightningPreimage"),
-                values: [
-                  {
-                    copyValue: lightningPreimage,
-                    value: formatCompactLongString(lightningPreimage),
-                  },
-                ],
-              },
-            ]
-          : []),
-      ];
+          ),
+          ...text("transactionDetailError", item.error),
+        ],
+        technical: [
+          ...copyable("transactionDetailLightningInvoice", lightningInvoice),
+          ...copyable(
+            "transactionDetailLightningPreimage",
+            asNonEmptyString(details?.lightningPreimage),
+          ),
+          ...copyable(
+            "transactionDetailMintQuote",
+            asNonEmptyString(details?.meltQuoteId),
+          ),
+          ...copyable("transactionDetailRequestId", requestId),
+          ...copyable(
+            "cashuHandoffIssued",
+            issuedToken !== null && usedTokens.includes(issuedToken)
+              ? null
+              : issuedToken,
+          ),
+          ...copyable("transactionDetailUsedToken", ...usedTokens),
+          ...copyable("transactionDetailGainedToken", ...gainedTokens),
+        ],
+      };
     },
-    [formatAmountText, operations, t, tokenByReferenceId],
+    [
+      formatAmountText,
+      getRequestStatus,
+      lang,
+      operations,
+      receivedByRequestId,
+      t,
+      tokenByReferenceId,
+    ],
   );
 
   return {
     entries,
-    transactionsById,
     contactsById,
     nostrPictureByNpub,
     recurringIntervalById,
@@ -430,8 +413,8 @@ export const useTransactionHistory = (): TransactionHistory => {
     formatAmountText,
     formatTimeText,
     getRequestStatus,
-    buildProblemStatusPill,
-    buildDetailEntries,
+    buildStatus,
+    buildDetails,
     t,
   };
 };

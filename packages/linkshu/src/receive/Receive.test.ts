@@ -220,6 +220,7 @@ describe("Receive.receive", () => {
       status: "done",
       error: null,
       receivedAt: expect.any(Number),
+      feePaid: 1,
     });
     expect(receipt.success.operationId).toBe(transfer?.id);
 
@@ -858,6 +859,7 @@ describe("Receive.receive of an unfinished receive", () => {
       status: "done",
       error: null,
       receivedAt: expect.any(Number),
+      feePaid: 1,
     });
     expect(counter).toBe("3");
   });

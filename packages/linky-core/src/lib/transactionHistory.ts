@@ -8,6 +8,7 @@ import {
   type TransactionId,
   type TransactionCategory,
   type TransactionDirection,
+  type TransactionInsert,
   type TransactionRecord,
   type TransactionStatus,
 } from "@linky-fit/linksync";
@@ -44,6 +45,8 @@ export interface TransactionItem {
   isReturned: boolean;
   /** The user's private label. */
   label: string | null;
+  /** The row to store once the user labels a payment that has none. */
+  missingRow?: TransactionInsert;
   method: string | null;
   mint: string | null;
   note: string | null;
@@ -135,12 +138,56 @@ const mergeDetailRecords = (
   };
 };
 
-/** The title of a history row that no contact names. */
-export const transactionTitleKey = ({
-  category,
-  direction,
-  method,
-}: Pick<TransactionItem, "category" | "direction" | "method">): I18nKey => {
+/** The Lightning address or the server a payment out went to. */
+export const readPaidTo = (
+  item: Pick<TransactionItem, "details" | "direction">,
+): { lightningAddress: string | null; host: string | null } => {
+  const details =
+    item.direction === "out" ? readJsonRecord(item.details) : null;
+  const postUrl = asNonEmptyString(details?.postUrl);
+  return {
+    lightningAddress: asNonEmptyString(details?.lightningAddress),
+    host: postUrl && hostOf(postUrl),
+  };
+};
+
+const hostOf = (url: string): string | null => {
+  try {
+    return new URL(url).host || null;
+  } catch {
+    return null;
+  }
+};
+
+/** How a token reached the wallet, as far as the row tells. */
+const receivedTokenTitleKey = ({
+  contactId,
+  details,
+}: Pick<TransactionItem, "contactId" | "details">): I18nKey => {
+  if (contactId !== null) return "transactionReceivedFromContact";
+  if (readRequestIdFromDetails(details) !== null)
+    return "transactionReceivedForRequest";
+  const record = readJsonRecord(details);
+  if (asNonEmptyString(record?.unknownContactId))
+    return "transactionReceivedFromUnknown";
+  // A claim from the user's Lightning address is the one receive stored
+  // without the token it gained; one made up from its operation can't tell.
+  return record?.fromOperation ||
+    record?.gainedTokenIds ||
+    record?.gainedToken ||
+    record?.acceptedToken
+    ? "transactionCashuReceived"
+    : "transactionCashuInserted";
+};
+
+/** The title of a history row that names neither a contact nor who was paid. */
+export const transactionTitleKey = (
+  item: Pick<
+    TransactionItem,
+    "category" | "contactId" | "details" | "direction" | "method"
+  >,
+): I18nKey => {
+  const { category, contactId, details, direction, method } = item;
   if (category === "lightning") {
     if (direction === "in") {
       return method === "lightning_address"
@@ -152,11 +199,12 @@ export const transactionTitleKey = ({
       : "transactionPaidLightningInvoice";
   }
   if (category === "contacts") {
-    return direction === "in"
-      ? "transactionReceivedFromContact"
+    if (direction === "in") return "transactionReceivedFromContact";
+    return contactId === null && readRequestIdFromDetails(details) !== null
+      ? "transactionPaidRequest"
       : "transactionSentToContact";
   }
-  if (method === "cashu_receive") return "transactionCashuInserted";
+  if (method === "cashu_receive") return receivedTokenTitleKey(item);
   if (method === "cashu_restore") return "transactionCashuRestored";
   return "transactionCashuIssued";
 };
@@ -186,12 +234,13 @@ const settledQuoteStatus = (
   return null;
 };
 
-/** Finds the operation a row records: by its id, or for rows written before ids were derived, by quote, token or invoice. */
+/** Finds the operation a row records: by its id, or for rows written before ids were derived, by quote, token or invoice; a Fazole row may name it by id. */
 const makeOperationLookup = (operations: readonly StoredOperation[]) => {
   const byTransactionId = new Map<string, StoredOperation>();
   const byLegacyKey = new Map<string, StoredOperation>();
   for (const operation of operations) {
     byTransactionId.set(transactionIdForOperation(operation.id), operation);
+    byLegacyKey.set(`operation:${operation.id}`, operation);
     if (operation.kind === "melt" && operation.quoteId !== null)
       byLegacyKey.set(
         `quote:${operation.mint}|${operation.quoteId}`,
@@ -209,9 +258,7 @@ const makeOperationLookup = (operations: readonly StoredOperation[]) => {
   }
 
   return (
-    id: string,
-    direction: TransactionDirection,
-    mint: string | null,
+    { direction, id, method, mint }: HistoryRecord,
     details: JsonValue | null,
   ) => {
     const direct = byTransactionId.get(id);
@@ -222,8 +269,20 @@ const makeOperationLookup = (operations: readonly StoredOperation[]) => {
       readIssuedTokenReferenceId(details),
       ...readTokenReferenceIds(details, "usedTokenIds", "usedInputTokens"),
     ];
-    const invoice = asNonEmptyString(record?.lightningInvoice);
+    const cashuReceive = readJsonRecord(record?.cashuReceive ?? null);
+    const operationId = asNonEmptyString(
+      record?.operationId ?? cashuReceive?.operationId,
+    );
+    // A Fazole payment settled another way keeps its unpaid Lightning invoice.
+    const settledInvoice =
+      method === "lightning"
+        ? readJsonRecord(record?.bitcoin ?? null)?.invoice
+        : undefined;
+    const invoice = asNonEmptyString(
+      record?.lightningInvoice ?? record?.invoice ?? settledInvoice,
+    );
     const keys = [
+      operationId ? `operation:${operationId}` : null,
       meltQuoteId && mint ? `quote:${mint}|${meltQuoteId}` : null,
       ...tokenIds.map((tokenId) => (tokenId ? `token:${tokenId}` : null)),
       invoice ? `invoice:${direction}:${invoice}` : null,
@@ -235,6 +294,15 @@ const makeOperationLookup = (operations: readonly StoredOperation[]) => {
     return null;
   };
 };
+
+/** Everything a paid melt took beyond the invoice; null while its operation does not say. */
+export const paidMeltFee = (operation: StoredOperation): number | null =>
+  operation.kind === "melt" &&
+  operation.status === "paid" &&
+  operation.feePaid !== undefined &&
+  operation.swapFee !== undefined
+    ? operation.feePaid + operation.swapFee
+    : null;
 
 /** A swap belongs to this receipt only when it names the original operation. */
 export const receiptSwaps = (
@@ -264,13 +332,18 @@ export const receiptSwapFee = (
       op.invoice === swap.invoice &&
       op.mint === swap.sourceMint,
   );
-  return melt?.feePaid !== undefined && melt.swapFee !== undefined
-    ? melt.feePaid + melt.swapFee
-    : null;
+  return melt ? paidMeltFee(melt) : null;
 };
 
+/** A stored row, or one made up for a payment that has none, which then names what to store. */
+export type HistoryRecord = Omit<
+  TransactionRecord,
+  "createdAt" | "iconKind" | "ownerId" | "updatedAt"
+> &
+  Pick<TransactionItem, "missingRow">;
+
 const toTransactionItem = (
-  record: TransactionRecord,
+  record: HistoryRecord,
   operation: StoredOperation | null,
   details: JsonValue | null,
 ): TransactionItem => ({
@@ -281,12 +354,14 @@ const toTransactionItem = (
   details,
   direction: record.direction,
   error: asNonEmptyString(record.error),
-  fee: record.fee,
+  // Rows settled after a wait were stored without the fee, or a part of it.
+  fee: (operation && paidMeltFee(operation)) ?? record.fee,
   hiddenLabelIds: [],
   hiddenReason: null,
   id: record.id,
   isReturned: operation?.kind === "send" && operation.status === "returned",
   label: record.label,
+  ...(record.missingRow ? { missingRow: record.missingRow } : {}),
   method: asNonEmptyString(record.method),
   mint: asNonEmptyString(record.mint),
   note:
@@ -430,7 +505,7 @@ const eventKeyOf = (
  * record is in it; one that another stands for has a `hiddenReason`.
  */
 export const buildTransactionHistory = (
-  records: readonly TransactionRecord[],
+  records: readonly HistoryRecord[],
   operations: readonly StoredOperation[],
 ): {
   transactions: TransactionItem[];
@@ -439,12 +514,7 @@ export const buildTransactionHistory = (
   const eventKeyById = new Map<string, string>();
   const items = records.map((record) => {
     const details = parseJsonValue(record.detailsJson);
-    const operation = operationFor(
-      record.id,
-      record.direction,
-      record.mint,
-      details,
-    );
+    const operation = operationFor(record, details);
     const item = toTransactionItem(record, operation, details);
     const eventKey = eventKeyOf(item, operation);
     if (eventKey !== undefined) eventKeyById.set(item.id, eventKey);

@@ -3,7 +3,7 @@ import React from "react";
 import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
 import { extractCashuTokenFromText } from "../../lib/tokenText";
 import type { TokenSource } from "../../lib/cashuReceiveEvent";
-import { tokenSourcesAtom } from "../../state/wallet/untrustedReceipts";
+import { tokenSourcesAtom } from "../../state/messages/tokenSources";
 
 export type FindTokenSource = (tokenText: string) => TokenSource | null;
 

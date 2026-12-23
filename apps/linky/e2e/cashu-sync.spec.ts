@@ -1,6 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mnemonicToSeedSync } from "@scure/bip39";
-import type { LinkyE2eHooks } from "./helpers/linkyHooks";
+import {
+  createRowId,
+  shardOwnerId,
+  upsertRow,
+  type LinkyE2eHooks,
+} from "./helpers/linkyHooks";
 import {
   Bip39Seed,
   Receive,
@@ -8,7 +13,11 @@ import {
   runLinkshu,
 } from "@linky-fit/linkshu";
 import { Effect } from "effect";
-import { fundToken } from "../../../packages/linkshu/tests/integration/helpers";
+import {
+  fundToken,
+  mintUrl,
+} from "../../../packages/linkshu/tests/integration/helpers";
+import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
 import {
   MOBILE_VIEWPORT,
   readBalanceSat,
@@ -172,6 +181,46 @@ test("restored Cashu funds sync to an open second device and survive an owner ro
       await expect(
         shown(second.page.getByTestId("payment-label-text")),
       ).toHaveText("Savings");
+      for (const { page } of devices) await openRoute(page, "wallet");
+    });
+
+    await test.step("a receive whose row was never written shows once in the history of both", async () => {
+      for (const { page } of devices) await openRoute(page, "wallet/history");
+      const cards = (page: Page) =>
+        page.getByTestId("transaction-card").filter({ visible: true });
+      const listed = await cards(source.page).count();
+      const now = Math.floor(Date.now() / 1000);
+      await upsertRow(
+        source.page,
+        "cashuOperation",
+        {
+          id: await createRowId(source.page),
+          kind: "receive",
+          status: "done",
+          mint: mintUrl,
+          unit: "sat",
+          amount: 4321,
+          feePaid: 1,
+          createdAtSec: now,
+          receivedAtSec: now,
+          tokenText: buildCashuToken({ amounts: [4321], memo: "Lunch" }),
+        },
+        await shardOwnerId(
+          source.page,
+          "cashu",
+          await cashuShardIndex(source.page),
+        ),
+      );
+      for (const { page } of devices) {
+        const row = cards(page).filter({ hasText: "Lunch" });
+        await expect(row).toHaveCount(1);
+        await expect(row).toContainText("4,320");
+        await expect(cards(page)).toHaveCount(listed + 1);
+      }
+      await cards(second.page).filter({ hasText: "Lunch" }).click();
+      await expect(
+        shown(second.page.getByTestId("transaction-amount")),
+      ).toContainText("4,320");
       for (const { page } of devices) await openRoute(page, "wallet");
     });
 

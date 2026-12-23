@@ -3,6 +3,7 @@ import {
   PaymentRequestId,
 } from "@linky-fit/linkshu/payment-request";
 import {
+  createId,
   createIdFromString,
   OwnerId,
   type TransactionRecord,
@@ -24,6 +25,7 @@ import {
 } from "./paymentRequestStatus";
 import {
   buildTransactionHistory,
+  type HistoryRecord,
   type TransactionItem,
 } from "./transactionHistory";
 
@@ -244,24 +246,43 @@ describe("requestIdFulfilledBy", () => {
   });
 });
 
-type ReceiveRecord = Parameters<typeof receivedSatByRequestId>[0][number];
-
 describe("receivedSatByRequestId", () => {
-  const detailsJson = (requestId: string | null) =>
-    requestId === null ? null : JSON.stringify({ requestId });
   const receive = (
     requestId: string | null,
     amount: number | null,
-    overrides: Partial<ReceiveRecord> = {},
-  ): ReceiveRecord => ({
+    overrides: Partial<HistoryRecord> = {},
+    gainedTokenIds?: string[],
+  ): HistoryRecord => ({
+    id: createId<"Transaction">(),
     amount,
-    detailsJson: detailsJson(requestId),
+    category: "cashu",
+    contactId: null,
+    createdAtSec: 1,
+    detailsJson: JSON.stringify({
+      ...(requestId === null ? {} : { requestId }),
+      ...(gainedTokenIds ? { gainedTokenIds } : {}),
+    }),
     direction: "in",
+    error: null,
+    fee: null,
+    label: null,
     mint: "https://mint.example",
     method: "cashu_receive",
+    note: null,
+    pendingLabel: null,
     status: "ok",
     unit: "sat",
     ...overrides,
+  });
+
+  it("counts a receive two rows record once", () => {
+    expect(
+      receivedSatByRequestId([
+        receive(REQUEST_ID, 21, {}, ["token-1"]),
+        receive(REQUEST_ID, 21, {}, ["token-1"]),
+        receive(REQUEST_ID, 21, {}, ["token-2"]),
+      ]),
+    ).toEqual(new Map([[REQUEST_ID, new Map([["https://mint.example", 42]])]]));
   });
 
   it("counts only receipts from the original strict list, including partial payments", () => {

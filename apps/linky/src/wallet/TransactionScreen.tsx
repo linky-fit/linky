@@ -1,25 +1,29 @@
-import type { TransactionRecord } from "@linky-fit/linksync";
-import { useLiveValue } from "@linky-fit/linksync/react";
 import { readRecurringRunRef } from "@linky-fit/recurring-payment";
-import { useAtomSet } from "@linky-fit/linkstr-react";
+import { useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import {
   readRepeatablePayment,
   type TransactionItem,
 } from "@linky-fit/linky-core/lib/transactionHistory";
 import { recurringPaymentPrefillAtom } from "@linky-fit/linky-core/state/wallet/recurring";
-import { useTransactionsRepository } from "@linky-fit/linky-core/react/useLinksync";
+import {
+  allTransactionsAtom,
+  historyLoadedAtom,
+} from "@linky-fit/linky-core/state/wallet/history";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import {
   signedAmountText,
   useTransactionHistory,
+  type TransactionDetailEntry,
   type TransactionHistory,
 } from "@linky-fit/linky-core/react/wallet/useTransactionHistory";
 import { formatDateTime } from "@linky-fit/linky-core/utils/formatting";
 import {
   Button,
+  IconButton,
   ListRow,
   LoadingState,
   Pill,
+  Row,
   Section,
   Stack,
   Text,
@@ -36,28 +40,22 @@ import { PaymentLabelRow } from "./PaymentLabel";
 import { TransactionAvatar } from "./TransactionRow";
 
 const withoutScheme = (value: string) => value.replace(/^https?:\/\//u, "");
-const idOf = (record: TransactionRecord) => record.id;
+const idOf = (item: TransactionItem) => item.id;
 
 /** One transaction of the payment history: its row, then what is known about it. */
 export function TransactionScreen() {
   const { t } = useTranslation();
   const route = useRoute("transaction");
-  const records = useLiveValue<ReadonlyArray<TransactionRecord> | null>(
-    useTransactionsRepository(),
-    null,
-  );
-  const resolved = useRouteItem("transaction", "id", records, idOf);
+  const loaded = useAtomValue(historyLoadedAtom);
+  const transactions = useAtomValue(allTransactionsAtom);
+  const resolved = useRouteItem("transaction", "id", transactions, idOf);
   const history = useTransactionHistory();
   const up = routePath(
     upOf(route ?? { kind: "walletHistory" }) ?? { kind: "wallet" },
   );
-  if (route === null || resolved._tag === "NotFound")
+  if (route === null || (resolved._tag === "NotFound" && loaded))
     return <Redirect href={up} />;
-  // The history reads the same records itself and may answer a moment later.
-  const item =
-    resolved._tag === "Found"
-      ? (history.transactionsById.get(resolved.value.id) ?? null)
-      : null;
+  const item = resolved._tag === "Found" ? resolved.value : null;
   return (
     <AppScreen route={route}>
       {item === null ? (
@@ -77,18 +75,17 @@ function TransactionDetail({
   readonly item: TransactionItem;
 }) {
   const { lang, t } = useTranslation();
-  const copyText = useCopyText();
   const saveLabel = useSaveTransactionLabel();
   const { push } = useNavigate();
   const setRecurringPrefill = useAtomSet(recurringPaymentPrefillAtom);
-  const detailEntries = useMemo(
-    () => history.buildDetailEntries(item),
+  const { facts, technical } = useMemo(
+    () => history.buildDetails(item),
     [history, item],
   );
-  const problem = history.buildProblemStatusPill(
-    item,
-    history.getRequestStatus(item),
-  );
+  const status = history.buildStatus(item);
+  const contact = item.contactId
+    ? history.contactsById.get(item.contactId)
+    : undefined;
   const recurringPaymentId =
     readRecurringRunRef(item.details)?.recurringPaymentId ?? null;
   const repeatable = recurringPaymentId
@@ -98,7 +95,7 @@ function TransactionDetail({
     <Stack gap="$xl" paddingTop="$sm">
       <Stack alignItems="center" gap="$sm">
         <TransactionAvatar history={history} item={item} size="lg" />
-        <Text variant="title" textAlign="center">
+        <Text variant="title" textAlign="center" alignSelf="stretch">
           {history.buildTitle(item)}
         </Text>
         <UnitCyclePressable cycles={!item.unit || item.unit === "sat"}>
@@ -112,7 +109,14 @@ function TransactionDetail({
             {signedAmountText(history, item)}
           </Text>
         </UnitCyclePressable>
-        {problem ? <Pill label={problem.label} tone={problem.tone} /> : null}
+        <Row>
+          <Pill label={status.label} tone={status.tone} />
+        </Row>
+        {status.hint ? (
+          <Text variant="caption" color="$colorMuted" textAlign="center">
+            {status.hint}
+          </Text>
+        ) : null}
       </Stack>
       <Section grouped>
         <PaymentLabelRow
@@ -131,37 +135,21 @@ function TransactionDetail({
           title={t("transactionWhen")}
           value={formatDateTime(item.createdAtSec * 1000, lang)}
         />
-        {detailEntries.map((field, index) => (
+        {contact ? (
           <ListRow
-            key={`${field.label}:${index}`}
-            title={field.label}
-            trailing={
-              <Stack gap="$xxs" alignItems="flex-end">
-                {field.values.map((value, valueIndex) => {
-                  const key = `${field.label}:${index}:${valueIndex}`;
-                  const { copyValue } = value;
-                  return copyValue ? (
-                    <Button
-                      key={key}
-                      variant="ghost"
-                      size="sm"
-                      icon="Copy"
-                      tooltip={t("copy")}
-                      onPress={() => void copyText(copyValue)}
-                    >
-                      {value.value}
-                    </Button>
-                  ) : (
-                    <Text key={key} variant="label" color="$colorMuted">
-                      {withoutScheme(value.value)}
-                    </Text>
-                  );
-                })}
-              </Stack>
-            }
+            title={t("contact")}
+            value={contact.name ?? undefined}
+            testID="transaction-contact"
+            onPress={() => push({ kind: "contact", id: contact.id })}
           />
-        ))}
+        ) : null}
+        <DetailRows entries={facts} />
       </Section>
+      {technical.length > 0 ? (
+        <Section title={t("transactionTechnicalDetails")} grouped>
+          <DetailRows entries={technical} />
+        </Section>
+      ) : null}
       {recurringPaymentId ? (
         <Button
           variant="secondary"
@@ -188,4 +176,60 @@ function TransactionDetail({
       ) : null}
     </Stack>
   );
+}
+
+function DetailRows({
+  entries,
+}: {
+  readonly entries: readonly TransactionDetailEntry[];
+}) {
+  const { t } = useTranslation();
+  const copyText = useCopyText();
+  return entries.flatMap((field, index) => {
+    const key = `${field.label}:${index}`;
+    if (field.wide)
+      return field.values.map(({ copyValue = "", value }) => (
+        <ListRow
+          key={`${key}:${value}`}
+          title={value}
+          wrapTitle
+          description={field.label}
+          action={
+            <IconButton
+              icon="Copy"
+              accessibilityLabel={t("copy")}
+              onPress={() => void copyText(copyValue)}
+            />
+          }
+        />
+      ));
+    return (
+      <ListRow
+        key={key}
+        title={field.label}
+        trailing={
+          <Stack gap="$xxs" alignItems="flex-end">
+            {field.values.map(({ copyValue, value }, valueIndex) =>
+              copyValue ? (
+                <Button
+                  key={valueIndex}
+                  variant="ghost"
+                  size="sm"
+                  icon="Copy"
+                  tooltip={t("copy")}
+                  onPress={() => void copyText(copyValue)}
+                >
+                  {value}
+                </Button>
+              ) : (
+                <Text key={valueIndex} variant="label" color="$colorMuted">
+                  {withoutScheme(value)}
+                </Text>
+              ),
+            )}
+          </Stack>
+        }
+      />
+    );
+  });
 }

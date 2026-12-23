@@ -205,7 +205,7 @@ describe("wallet repository", () => {
       runNow(operations.update(id, success));
       expect(runNow(operations.insert(receive)).id).toBe(id);
       expect(runNow(operations.loadAll)).toMatchObject([
-        { id, status: "done" },
+        { id, status: "done", receivedAt: success.receivedAt },
       ]);
       runNow(operations.update(id, { status: "failed", error: "spent" }));
       expect(runNow(operations.loadAll)).toMatchObject([
