@@ -117,7 +117,10 @@ describe("withOnchainTransfers", () => {
     const recorded = transaction("recorded", 12, transfer.id);
     expect(shown([later, recorded, small, earlier])).toEqual(others);
 
-    expect(shown([{ ...payment, isReturned: true }, later])).toHaveLength(1);
+    for (const taken of [payment, recorded]) {
+      const returned = { ...taken, isReturned: true };
+      expect(shown([later, returned])).toEqual([returned]);
+    }
 
     const second = { ...transfer, id: createId<"OnchainTransfer">() };
     expect(

@@ -242,21 +242,50 @@ describe("missingTransactions", () => {
     expect(missing([op], [record()])).toHaveLength(1);
   });
 
-  it("folds a payment stored with its label into the row Fazole writes for it later", () => {
-    const [stored] = missing([send]);
+  it.each([
+    ["withdrawal", send, "cashu", { operationId: send.id }],
+    ["payment", topup, "lightning", { bitcoin: { invoice: INVOICE } }],
+  ])(
+    "folds a payment stored with its label into the %s row Fazole writes for it later",
+    (_, op, method, details) => {
+      const [stored] = missing([op]);
+      const direction = stored?.direction ?? "out";
+      const { transactions } = buildTransactionHistory(
+        [
+          record({ ...stored, label: "Rent" }),
+          record({
+            direction,
+            method,
+            detailsJson: JSON.stringify({ app: "fazole", ...details }),
+          }),
+        ],
+        [op],
+      );
+      expect(
+        transactions.filter(({ hiddenReason }) => hiddenReason === null),
+      ).toMatchObject([{ amount: 21, label: "Rent" }]);
+    },
+  );
+
+  it("keeps a topup apart from the Fazole payment a bank transfer settled", () => {
+    const settled = record({
+      direction: "in",
+      method: "bank",
+      detailsJson: JSON.stringify({ bitcoin: { invoice: INVOICE } }),
+    });
+    const receipt = record({
+      direction: "in",
+      method: "lightning",
+      detailsJson: JSON.stringify({ operationId: topup.id }),
+    });
     const { transactions } = buildTransactionHistory(
-      [
-        record({ ...stored, label: "Rent" }),
-        record({
-          method: "cashu",
-          detailsJson: JSON.stringify({ app: "fazole", operationId: send.id }),
-        }),
-      ],
-      [send],
+      [settled, receipt],
+      [topup],
     );
-    expect(
-      transactions.filter(({ hiddenReason }) => hiddenReason === null),
-    ).toMatchObject([{ amount: 21, label: "Rent" }]);
+    expect(transactions.map(({ hiddenReason }) => hiddenReason)).toEqual([
+      null,
+      null,
+    ]);
   });
 
   it("leaves out every payment one row names, not only the first", () => {

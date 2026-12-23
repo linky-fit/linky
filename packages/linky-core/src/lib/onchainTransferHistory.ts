@@ -34,20 +34,21 @@ export const onchainTransferEcash = (
   transactions: readonly TransactionItem[],
 ): ReadonlyMap<OnchainTransferId, TransactionItem> => {
   const byRequest = new Map<string, TransactionItem>();
-  const unnamedSends = new Set<TransactionItem>();
+  const unnamedSends: TransactionItem[] = [];
   for (const item of [...transactions].reverse()) {
-    if (item.status !== "ok" || item.hiddenReason !== null) continue;
+    if (item.status !== "ok" || item.hiddenReason !== null || item.isReturned)
+      continue;
     const requestId = readRequestIdFromDetails(item.details);
     const key = `${item.direction}:${requestId}`;
     if (requestId !== null) {
       if (!byRequest.has(key)) byRequest.set(key, item);
     } else if (
       item.method === "cashu_emit" &&
-      !item.isReturned &&
       readJsonRecord(item.details)?.fromOperation === true
     )
-      unnamedSends.add(item);
+      unnamedSends.push(item);
   }
+  const taken = new Set<TransactionItem>();
   const ecash = new Map<OnchainTransferId, TransactionItem>();
   const completed = transfers
     .filter(({ phase }) => phase === "completed")
@@ -58,14 +59,15 @@ export const onchainTransferEcash = (
     const item =
       named ??
       (sends
-        ? [...unnamedSends].find(
+        ? unnamedSends.find(
             (send) =>
+              !taken.has(send) &&
               send.createdAtSec >= createdAtSec &&
               (send.amount ?? 0) >= sendAmount,
           )
         : undefined);
     if (!item) continue;
-    unnamedSends.delete(item);
+    taken.add(item);
     ecash.set(id, item);
   }
   return ecash;

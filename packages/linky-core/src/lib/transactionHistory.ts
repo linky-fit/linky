@@ -213,9 +213,7 @@ const makeOperationLookup = (operations: readonly StoredOperation[]) => {
   }
 
   return (
-    id: string,
-    direction: TransactionDirection,
-    mint: string | null,
+    { direction, id, method, mint }: HistoryRecord,
     details: JsonValue | null,
   ) => {
     const direct = byTransactionId.get(id);
@@ -230,8 +228,13 @@ const makeOperationLookup = (operations: readonly StoredOperation[]) => {
     const operationId = asNonEmptyString(
       record?.operationId ?? cashuReceive?.operationId,
     );
+    // A Fazole payment settled another way keeps its unpaid Lightning invoice.
+    const settledInvoice =
+      method === "lightning"
+        ? readJsonRecord(record?.bitcoin ?? null)?.invoice
+        : undefined;
     const invoice = asNonEmptyString(
-      record?.lightningInvoice ?? record?.invoice,
+      record?.lightningInvoice ?? record?.invoice ?? settledInvoice,
     );
     const keys = [
       operationId ? `operation:${operationId}` : null,
@@ -458,12 +461,7 @@ export const buildTransactionHistory = (
   const eventKeyById = new Map<string, string>();
   const items = records.map((record) => {
     const details = parseJsonValue(record.detailsJson);
-    const operation = operationFor(
-      record.id,
-      record.direction,
-      record.mint,
-      details,
-    );
+    const operation = operationFor(record, details);
     const item = toTransactionItem(record, operation, details);
     const eventKey = eventKeyOf(item, operation);
     if (eventKey !== undefined) eventKeyById.set(item.id, eventKey);
