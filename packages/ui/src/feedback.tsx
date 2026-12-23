@@ -87,15 +87,22 @@ export type ToastProps =
   | {
       title: string;
       actions?: ReadonlyArray<LabeledAction> | undefined;
+      /** Runs on a tap anywhere on the toast, which screen readers still meet as plain text. */
+      onDismiss?: (() => void) | undefined;
       onPress?: never;
     }
-  | { title: string; onPress: () => void; actions?: never };
+  | {
+      title: string;
+      onPress: () => void;
+      actions?: never;
+      onDismiss?: never;
+    };
 
-export function Toast({ title, actions, onPress }: ToastProps) {
+export function Toast({ title, actions, onDismiss, onPress }: ToastProps) {
   const Frame = onPress ? Pressable : Row;
   return (
     <Frame
-      onPress={onPress}
+      onPress={onPress ?? onDismiss}
       gap="$md"
       paddingHorizontal="$md"
       paddingVertical="$sm"

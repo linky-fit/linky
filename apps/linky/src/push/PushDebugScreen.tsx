@@ -29,12 +29,7 @@ const {
 } = webPushOps;
 
 type PushDebugAction =
-  | "refresh"
-  | "permission"
-  | "register"
-  | "unregister"
-  | "reset"
-  | "clearLogs";
+  "refresh" | "permission" | "register" | "unregister" | "reset" | "clearLogs";
 
 /** The Vite app's push debug page: the worker, the subscription and the push debug log, with the calls to retry each step. */
 export function PushDebugScreen() {
@@ -45,10 +40,8 @@ export function PushDebugScreen() {
   const [report, setReport] = useState<PushDebugReport>(INITIAL_REPORT);
   const [messages, setMessages] = useState<PushDebugMessage[]>([]);
   const [busyAction, setBusyAction] = useState<PushDebugAction | null>(null);
-  const resetAction = useArmedAction(() =>
-    pushToast(t("sensitiveActionArmedHint")),
-  );
-  const clearLogsAction = useArmedAction(() => pushToast(t("deleteArmedHint")));
+  const resetAction = useArmedAction(t("sensitiveActionArmedHint"));
+  const clearLogsAction = useArmedAction(t("deleteArmedHint"));
   const refreshReport = useCallback(async () => {
     setReport(await loadPushDebugReport());
   }, []);

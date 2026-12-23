@@ -31,7 +31,7 @@ export function ToastHost() {
         ) : onClick ? (
           <Toast key={id} title={message} onPress={pressed(id, onClick)} />
         ) : (
-          <Toast key={id} title={message} />
+          <Toast key={id} title={message} onDismiss={() => dismissToast(id)} />
         ),
       )}
     </ToastStack>
