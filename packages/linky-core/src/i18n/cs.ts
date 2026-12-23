@@ -182,6 +182,7 @@ export const cs = {
     "Platbu odešle kterékoli vaše zařízení, na kterém běží Linky, i na pozadí. Pokud ji žádné neodešle do minuty po splatnosti, dostanete připomínku, abyste Linky otevřeli; při otevřené aplikaci uvidíte, jak platba odchází.",
   recurringRepeatAction: "Opakovat pravidelně",
   feedback: "Zpětná vazba",
+  privacyPolicy: "Ochrana soukromí",
   settingsAbout: "O aplikaci",
   supportLinky: "Podpořit Linky",
   supportLinkyTitle: "Podpořte vývoj",
