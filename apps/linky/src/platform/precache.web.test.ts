@@ -118,12 +118,21 @@ it.each([
 ])(
   "fails the install on %s and starts no further download",
   async (_, answer) => {
+    let finishOthers = () => {};
+    const othersFinish = new Promise<void>((resolve) => {
+      finishOthers = resolve;
+    });
+    fetchFile.mockImplementation(async ({ url }) => {
+      await othersFinish;
+      return new Response(url);
+    });
     fetchFile.mockImplementationOnce(answer);
 
     await expect(dispatch("install")).rejects.toThrow();
-    // Long enough for the other three to go through every file, if they did not stop.
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(fetchFile).toHaveBeenCalled();
-    expect(fetchFile.mock.calls.length).toBeLessThan(FILES.length);
+    finishOthers();
+    await vi.waitFor(() => expect(stored.size).toBe(3));
+    // A download that did not stop would start its next file now.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(fetchFile).toHaveBeenCalledTimes(4);
   },
 );
