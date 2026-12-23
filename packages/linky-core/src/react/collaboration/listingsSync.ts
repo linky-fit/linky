@@ -37,6 +37,7 @@ import { usePublishWhenChanged } from "./usePublishWhenChanged";
 import {
   SYNC_WAIT_NOTICE_MS,
   useAccountHydrated,
+  useLinkyStore,
   useListingsRepository,
   useLoadedSetting,
   useScopeRows,
@@ -279,6 +280,7 @@ export const useListingsPublisher = (
     readonly subscribeAppHidden: (listener: () => void) => () => void;
   },
 ): void => {
+  const store = useLinkyStore();
   const { t } = useTranslation();
   const pushToast = usePushToast();
   const { rows: loadedRecords, complete: recordsComplete } = useScopeRows(
@@ -356,6 +358,20 @@ export const useListingsPublisher = (
     read: inputsRead,
     active,
     complete: complete && recordsComplete && hiddenComplete,
+    checkComplete: React.useCallback(
+      () =>
+        Effect.runPromise(
+          Effect.map(
+            Effect.all([
+              store.complete("contacts"),
+              store.complete("peerListings"),
+            ]),
+            (scopes) => scopes.every(Boolean),
+          ),
+        ),
+      [store],
+    ),
+    edited: React.useMemo(() => ({ records, cash }), [records, cash]),
     onHeld: React.useCallback(() => {
       pushToast(t("listingsWaitForContacts"));
       reportAppLog({

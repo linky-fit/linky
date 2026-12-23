@@ -29,8 +29,12 @@ interface PublishWhenChangedInput {
   readonly active: boolean;
   /** The draft was built from complete scopes; a published key cannot be taken back, so nothing is published before. */
   readonly complete: boolean;
+  /** Whether the scopes are complete right now: a rotation may have come after the draft was built. */
+  readonly checkComplete: () => Promise<boolean>;
   /** Hears of a changed draft still held back after `SYNC_WAIT_NOTICE_MS` because the scopes are not complete, offline too. */
   readonly onHeld: () => void;
+  /** What the user edits; only a change of it makes `onHeld` hear of the same wait again. */
+  readonly edited: unknown;
   readonly draft: ListingsDraft;
   readonly relays: ReadonlyArray<RelayUrl>;
   readonly publish: (
@@ -53,15 +57,24 @@ export const usePublishWhenChanged = ({
   read,
   active,
   complete,
+  checkComplete,
   onHeld,
+  edited,
   draft,
   relays,
   publish,
   subscribeAppHidden,
 }: PublishWhenChangedInput): void => {
   const inFlight = React.useRef(false);
-  // Bumped when a superseded publish settles, so the newest state is compared with what it left on the relays.
+  // Bumped when a publish settles superseded or was not sent, so the newest state is compared with what it left on the relays.
   const [settled, setSettled] = React.useState(0);
+  const [held, setHeld] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!held) return;
+    const notice = setTimeout(onHeld, SYNC_WAIT_NOTICE_MS);
+    return () => clearTimeout(notice);
+  }, [edited, held, onHeld]);
 
   React.useEffect(() => {
     // Unread rows are empty, which must not look like a withdrawal.
@@ -72,6 +85,7 @@ export const usePublishWhenChanged = ({
       refreshPeriod: Math.floor(nowSeconds() / REFRESH_SECONDS),
     });
     const published = kv.getItem(storageKey);
+    setHeld(false);
     if (published === fingerprint) return;
     // Nothing to share and nothing shared before: stay silent on the relays.
     if (
@@ -82,8 +96,8 @@ export const usePublishWhenChanged = ({
       return;
     }
     if (!complete) {
-      const notice = setTimeout(onHeld, SYNC_WAIT_NOTICE_MS);
-      return () => clearTimeout(notice);
+      setHeld(true);
+      return;
     }
     if (!active) return;
     let timeout: ReturnType<typeof setTimeout> | null = null;
@@ -91,6 +105,11 @@ export const usePublishWhenChanged = ({
     const attempt = async () => {
       timeout = null;
       inFlight.current = true;
+      if (!(await checkComplete()) || cancelled) {
+        inFlight.current = false;
+        setSettled((count) => count + 1);
+        return;
+      }
       kv.setItem(storageKey, UNSETTLED);
       const exit = await publish(draft);
       inFlight.current = false;
@@ -133,10 +152,10 @@ export const usePublishWhenChanged = ({
     };
   }, [
     active,
+    checkComplete,
     complete,
     draft,
     kv,
-    onHeld,
     publish,
     read,
     relays,

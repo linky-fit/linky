@@ -1,4 +1,11 @@
-import { encodeNsec, encodeNpub, type ListingsDraft } from "@linky-fit/linkstr";
+import {
+  encodeNpub,
+  encodeNsec,
+  ListingAmount,
+  ListingCurrency,
+  ListingsDocument,
+  type ListingsDraft,
+} from "@linky-fit/linkstr";
 import { AtomRegistry } from "@linky-fit/linkstr-react";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import {
@@ -10,6 +17,7 @@ import {
 import { LOCAL_HIDDEN_LISTINGS_KEY } from "@linky-fit/linky-core/lib/hiddenListingsMigration";
 import { SYNC_WAIT_NOTICE_MS } from "@linky-fit/linky-core/react/useLinksync";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import { peerListingsAtom } from "@linky-fit/linky-core/state/contacts/listings";
 import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
 import { linkyStoreAtom } from "@linky-fit/linky-core/state/session/store";
 import { toastsAtom } from "@linky-fit/linky-core/state/shell/toasts";
@@ -32,6 +40,16 @@ const publishListings = vi.hoisted(() =>
 vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@linky-fit/linkstr-react")>()),
   useLinkstrCommands: () => ({ publishListings }),
+}));
+
+let hideApp = () => {};
+vi.mock("../platform/appHidden", () => ({
+  subscribeAppHidden: (listener: () => void) => {
+    hideApp = listener;
+    return () => {
+      hideApp = () => {};
+    };
+  },
 }));
 
 const me = makeIdentity();
@@ -60,12 +78,16 @@ const renderSync = async (
       [linkyStoreAtom, AsyncResult.success(device.store)],
     ],
   });
+  const toastIds = new Set<string>();
+  registry.subscribe(toastsAtom, (toasts) =>
+    toasts.forEach(({ id }) => toastIds.add(id)),
+  );
   await render(
     <ListingsSync networkEnabled={networkEnabled} muteListSettled />,
     registry,
   );
   await advance(0);
-  return { kv, registry };
+  return { kv, registry, toastIds };
 };
 
 /** Alice and Bob in the group, their rows in the retired shard, and a new listing for the group in the newest one. */
@@ -139,6 +161,71 @@ it("tells the user when a retired shard holds a listing back for long, and publi
   expect(registry.get(toastsAtom)).toHaveLength(1);
   await advance(10 * 60_000);
   expect(publishListings).not.toHaveBeenCalled();
+});
+
+it("tells the user of one long wait although contacts' listings keep changing, and again after an edit", async () => {
+  const device = deviceWithGroupListing();
+  const { registry, toastIds } = await renderSync(device);
+  await act(async () => device.hydrate());
+  for (let updatedAt = 1; updatedAt <= 6; updatedAt += 1) {
+    await act(async () =>
+      registry.set(peerListingsAtom, {
+        [bob]: {
+          document: ListingsDocument.make({
+            cash: null,
+            listings: [
+              {
+                id: `bread-${updatedAt}`,
+                side: "offer",
+                title: "Bread",
+                amount: ListingAmount.make("1"),
+                currency: ListingCurrency.make("SAT"),
+                unit: "piece",
+                reach: "network",
+              },
+            ],
+          }),
+          updatedAt,
+        },
+      }),
+    );
+    await advance(10_000);
+  }
+  expect(toastIds.size).toBe(1);
+  await act(async () => {
+    Effect.runSync(
+      makeListingsRepository(device.store).insert({
+        id: createId<"Listing">(),
+        createdAtSec: 2,
+        side: "offer",
+        title: "Bike",
+        amount: "0",
+        currency: "SAT",
+        unit: "day",
+      }),
+    );
+  });
+  await advance(SYNC_WAIT_NOTICE_MS + 1_000);
+  expect(toastIds.size).toBe(2);
+});
+
+it("sends no queued listing when a rotation arrives just before the app goes to the background", async () => {
+  const device = deviceWithGroupListing();
+  await renderSync(device);
+  await act(async () => {
+    device.hydrate();
+    device.syncRetired();
+  });
+  await advance(100);
+  await act(async () => {
+    Effect.runSync(device.store.rotate("contacts"));
+    hideApp();
+  });
+  await advance(5_000);
+  expect(publishListings).not.toHaveBeenCalled();
+  await act(async () => device.syncRetired());
+  await advance(2_000);
+  expect(publishListings).toHaveBeenCalledOnce();
 });
 
 it("tells the user so while the device is offline too", async () => {
