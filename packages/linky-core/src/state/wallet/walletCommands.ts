@@ -33,6 +33,8 @@ export interface WalletCommands {
     comment: string | null,
     /** The pay request the user confirmed; skips refetching it. */
     preview: LnurlPayPreview | null,
+    /** See `payLightningAddress`. */
+    sendsAll: boolean,
   ) => Promise<void>;
   /** Pays the contact the pay screen shows, the amount its draft holds. */
   readonly paySelectedContact: (options: {

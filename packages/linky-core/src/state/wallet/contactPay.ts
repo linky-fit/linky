@@ -14,12 +14,19 @@ export const contactPayMethodAtom = Atom.keepAlive(
 /** The lightning address pay screen's draft, and the contact it was opened for. */
 export interface LnAddressPayDraft {
   readonly amount: string;
+  /** The user tapped the balance instead of naming an amount, so the fee may come out of it. */
+  readonly sendsAll: boolean;
   readonly note: string;
   readonly contactId: ContactId | null;
 }
 
 export const lnAddressPayAtom = Atom.keepAlive(
-  Atom.make<LnAddressPayDraft>({ amount: "", note: "", contactId: null }),
+  Atom.make<LnAddressPayDraft>({
+    amount: "",
+    sendsAll: false,
+    note: "",
+    contactId: null,
+  }),
 );
 
 /** The lightning address the Expo pay screen pays, set by its opener before it navigates; null opens no payment. */
