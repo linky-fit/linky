@@ -45,7 +45,6 @@ export const useInboxMessageState = ({
     markLocalNostrMessageDeleted,
     removeLocalNostrMessagesByContactId,
     removeNostrReaction,
-    softDeleteLocalNostrReaction,
     updateLocalNostrReaction,
   } = useMessageWrites({ conversations, unknownSenders });
 
@@ -120,7 +119,6 @@ export const useInboxMessageState = ({
     nostrMessagesLocal,
     nostrReactionsLocal,
     removeLocalNostrMessagesByContactId,
-    softDeleteLocalNostrReaction,
     softDeleteLocalNostrReactionsByWrapIds,
     storeRetractedReaction,
     updateLocalNostrMessage: chatWrites.updateLocalNostrMessage,

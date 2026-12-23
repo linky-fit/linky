@@ -157,4 +157,31 @@ describe("useMessagesDomain", () => {
     expect(await Effect.runPromise(conversations.messages.all)).toHaveLength(2);
     await view.unmount();
   });
+
+  it("stores a reaction taken back and sent again within one second", async () => {
+    const { store } = makeTestLinkyStore();
+    const conversations = makeConversationsRepository(store);
+    const contactId = createId<"Contact">();
+    const { domain, view } = await renderDomain(store, [{ id: contactId }]);
+    await act(async () => {
+      domain().appendLocalNostrMessage(fromNostr(contactId));
+    });
+
+    for (const digit of ["1", "2"])
+      await act(async () => {
+        await domain().appendLocalNostrReaction({
+          createdAtSec: 100,
+          emoji: "👍",
+          messageId: rumorId,
+          reactorPubkey: "b".repeat(64),
+          status: "sent",
+          wrapId: digit.repeat(64),
+        }).written;
+      });
+
+    expect(await Effect.runPromise(conversations.reactions.all)).toHaveLength(
+      2,
+    );
+    await view.unmount();
+  });
 });

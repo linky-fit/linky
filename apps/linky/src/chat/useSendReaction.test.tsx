@@ -1,0 +1,271 @@
+import {
+  ClientId,
+  EnqueueReceipt,
+  OutboxJobId,
+  outboxRumorId,
+  Pubkey,
+  RumorId,
+  UnixSeconds,
+  type RetractionDraft,
+} from "@linky-fit/linkstr";
+import {
+  RegistryContext,
+  type EnqueueOutboxInput,
+} from "@linky-fit/linkstr-react";
+import {
+  createId,
+  directConversationIdFor,
+  makeContactsRepository,
+  makeConversationsRepository,
+  makeUnknownSendersRepository,
+  nostrReactionIdFor,
+} from "@linky-fit/linksync";
+import { useMessageWrites } from "@linky-fit/linky-core/react/messages/useMessageWrites";
+import { useSendReaction } from "@linky-fit/linky-core/react/messages/useSendReaction";
+import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
+import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
+import { Effect, Exit } from "effect";
+import { AtomRegistry } from "effect/reactivity";
+import { getPublicKey, nip19 } from "nostr-tools";
+import { act, useEffect } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderIntoDocument } from "../../test/renderIntoDocument";
+import { makeTestAppRegistry, openTestEvolu } from "../../test/webAppRegistry";
+
+const { enqueueOutbox, openLinkyStore, retractReaction } = vi.hoisted(() => ({
+  enqueueOutbox:
+    vi.fn<(input: EnqueueOutboxInput) => Promise<Exit.Exit<EnqueueReceipt>>>(),
+  openLinkyStore: vi.fn(),
+  retractReaction:
+    vi.fn<(draft: RetractionDraft) => Promise<Exit.Exit<void, string>>>(),
+}));
+
+vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@linky-fit/linkstr-react")>()),
+  useLinkstrCommands: () => ({ enqueueOutbox, retractReaction }),
+}));
+vi.mock("@linky-fit/linksync/evolu", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@linky-fit/linksync/evolu")>()),
+  openLinkyEvolu: () => Promise.resolve({}),
+  openLinkyStore,
+}));
+
+const ME = Pubkey.make(getPublicKey(createSecretKey(1)));
+const PEER = getPublicKey(createSecretKey(2));
+const MESSAGE = "44".repeat(32);
+const OLD_REACTION = "55".repeat(32);
+const NOW = 1_730_000_000;
+
+/** A chat on a real store, whose message already carries my 👍. */
+const setup = async () => {
+  const { store } = makeTestLinkyStore();
+  const conversations = makeConversationsRepository(store);
+  const unknownSenders = makeUnknownSendersRepository(store);
+  const contact = { id: createId<"Contact">(), npub: nip19.npubEncode(PEER) };
+  await Effect.runPromise(
+    makeContactsRepository(store).insert({ ...contact, name: "Peer" }),
+  );
+  openLinkyStore.mockResolvedValue(store);
+  const registry = makeTestAppRegistry();
+  await openTestEvolu(registry);
+  const chatWrites = await Effect.runPromise(
+    AtomRegistry.getResult(registry, chatWritesAtom),
+  );
+  await chatWrites.appendLocalNostrMessage({
+    contactId: contact.id,
+    content: "hello",
+    createdAtSec: NOW - 10,
+    direction: "in",
+    pubkey: PEER,
+    rumorId: MESSAGE,
+    status: "sent",
+    wrapId: MESSAGE,
+  }).written;
+
+  const setStatus = vi.fn();
+  const chat: {
+    append: ReturnType<typeof useMessageWrites>["appendLocalNostrReaction"];
+    react: (emoji: string) => Promise<void>;
+  } = {
+    append: () => {
+      throw new Error("not rendered");
+    },
+    react: async () => {},
+  };
+  const Harness = () => {
+    const writes = useMessageWrites({ conversations, unknownSenders });
+    const send = useSendReaction({
+      appendLocalNostrReaction: writes.appendLocalNostrReaction,
+      currentNsec: nip19.nsecEncode(createSecretKey(1)),
+      readStoredReactions: writes.readStoredReactions,
+      removeNostrReaction: writes.removeNostrReaction,
+      route: { kind: "chat" },
+      selectedContact: contact,
+      setStatus,
+      t: (key) => key,
+    });
+    useEffect(() => {
+      chat.append = writes.appendLocalNostrReaction;
+      chat.react = (emoji) =>
+        send({
+          emoji,
+          messageAuthorPubkey: PEER,
+          messageRumorId: MESSAGE,
+          targetKind: "text",
+        });
+    }, [send, writes.appendLocalNostrReaction]);
+    return null;
+  };
+  await renderIntoDocument(
+    <RegistryContext.Provider value={registry}>
+      <Harness />
+    </RegistryContext.Provider>,
+  );
+  await act(async () => {
+    await chat.append({
+      createdAtSec: NOW,
+      emoji: "👍",
+      messageId: MESSAGE,
+      reactorPubkey: ME,
+      status: "sent",
+      wrapId: OLD_REACTION,
+    }).written;
+  });
+
+  const stored = () => Effect.runPromise(conversations.reactions.all);
+  const storedEmojis = async () => (await stored()).map((row) => row.emoji);
+  /** Picks the emojis without a pause; a retraction or enqueue among them may never settle. */
+  const pick = (...emojis: string[]) =>
+    act(async () => {
+      for (const emoji of emojis) void chat.react(emoji);
+    });
+  return { contact, conversations, pick, setStatus, stored, storedEmojis };
+};
+
+const enqueued = () =>
+  enqueueOutbox.mock.calls.flatMap(([{ op }]) =>
+    op._tag === "reaction" ? [op] : [],
+  );
+const enqueuedIds = () => enqueued().map((op) => outboxRumorId(op, ME));
+const retractedIds = () =>
+  retractReaction.mock.calls.flatMap(([draft]) => draft.reactionIds);
+
+describe("useSendReaction", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW * 1000, toFake: ["Date"] });
+    retractReaction.mockReset().mockReturnValue(new Promise(() => {}));
+    enqueueOutbox.mockReset().mockImplementation(async ({ op, ref }) =>
+      Exit.succeed(
+        new EnqueueReceipt({
+          jobId: OutboxJobId.make("job-1"),
+          ref,
+          rumorId: RumorId.make("33".repeat(32)),
+          clientId: ClientId.make("client-1"),
+          sentAt: UnixSeconds.make(op.draft.sentAt ?? NOW),
+        }),
+      ),
+    );
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("shows and enqueues the new emoji while the old one's retraction never settles", async () => {
+    const { pick, setStatus, stored } = await setup();
+
+    await pick("❤️");
+
+    await vi.waitFor(() => expect(enqueued()).toHaveLength(1));
+    expect(await stored()).toMatchObject([
+      { emoji: "❤️", status: "pending", wrapId: enqueuedIds()[0] },
+    ]);
+    expect(retractedIds()).toEqual([OLD_REACTION]);
+    expect(setStatus).not.toHaveBeenCalled();
+  });
+
+  it("keeps only the last of several quick picks and retracts the others", async () => {
+    // Even an enqueue under way leaves its reaction retractable.
+    enqueueOutbox.mockReturnValue(new Promise(() => {}));
+    const { pick, storedEmojis } = await setup();
+
+    await pick("❤️", "🔥", "👍");
+
+    await vi.waitFor(() => expect(enqueued()).toHaveLength(3));
+    expect(await storedEmojis()).toEqual(["👍"]);
+    expect(retractedIds()).toEqual([
+      OLD_REACTION,
+      ...enqueuedIds().slice(0, 2),
+    ]);
+    expect(enqueued().map(({ draft }) => draft.sentAt)).toEqual([
+      NOW + 1,
+      NOW + 2,
+      NOW + 3,
+    ]);
+  });
+
+  it("dates a new emoji after one just taken back, whose retraction may be lost", async () => {
+    const { pick, storedEmojis } = await setup();
+
+    await pick("❤️", "❤️", "🔥");
+
+    await vi.waitFor(() => expect(enqueued()).toHaveLength(2));
+    expect(await storedEmojis()).toEqual(["🔥"]);
+    expect(enqueued().map(({ draft }) => draft.sentAt)).toEqual([
+      NOW + 1,
+      NOW + 2,
+    ]);
+  });
+
+  it("adds an emoji again although a removed copy of it lingers in an older row", async () => {
+    const { contact, conversations, pick } = await setup();
+    const wrapId = RumorId.make("66".repeat(32));
+    await Effect.runPromise(
+      Effect.andThen(
+        conversations.reactions.insert({
+          id: createId<"Reaction">(),
+          conversationId: directConversationIdFor(contact.id),
+          messageId: MESSAGE,
+          reactorPubkey: ME,
+          emoji: "🔥",
+          createdAtSec: NOW + 5,
+          status: "sent",
+          wrapId,
+        }),
+        // Another device stored the removal before it had the reaction.
+        conversations.reactions.removeIfAbsent({
+          id: nostrReactionIdFor(wrapId, ME),
+          reactorPubkey: ME,
+          wrapId,
+        }),
+      ),
+    );
+
+    await pick("🔥");
+
+    await vi.waitFor(() => expect(enqueued()).toHaveLength(1));
+    expect(retractedIds()).toEqual([OLD_REACTION]);
+  });
+
+  it("says the change is queued when the retraction fails, and keeps the new emoji", async () => {
+    retractReaction.mockResolvedValue(Exit.fail("no relay reachable"));
+    const { pick, setStatus, storedEmojis } = await setup();
+
+    await pick("❤️");
+
+    await vi.waitFor(() =>
+      expect(setStatus.mock.calls).toEqual([["chatQueued"]]),
+    );
+    expect(await storedEmojis()).toEqual(["❤️"]);
+  });
+
+  it("only removes the reaction when the same emoji is picked again", async () => {
+    const { pick, storedEmojis } = await setup();
+
+    await pick("👍");
+
+    await vi.waitFor(() => expect(retractedIds()).toEqual([OLD_REACTION]));
+    expect(await storedEmojis()).toEqual([]);
+    expect(enqueueOutbox).not.toHaveBeenCalled();
+  });
+});
