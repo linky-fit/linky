@@ -823,9 +823,52 @@ describe("payment requests", () => {
       expect(
         linkshu.estimateAutoswapCashu.mock.calls.map(([move]) => move),
       ).toEqual([
-        { sourceMint: FOREIGN, targetMint: TARGET, amountSat: 604 },
-        { sourceMint: MINT_URL, targetMint: TARGET, amountSat: 604 },
+        {
+          sourceMint: FOREIGN,
+          targetMint: TARGET,
+          amountSat: 604,
+          exact: true,
+        },
+        {
+          sourceMint: MINT_URL,
+          targetMint: TARGET,
+          amountSat: 604,
+          exact: true,
+        },
       ]);
+    });
+
+    it("prices a locked request at the next mint when the first lacks NUT-11", async () => {
+      const locking = new Set<string>([FOREIGN]);
+      const { commands, linkshu } = setup({
+        balances: { [MINT_URL]: 1_000, [FOREIGN]: 1_000 },
+        fetchMintInfo: async (mint) =>
+          Result.succeed(mintInfo({ supportsP2pk: locking.has(mint) })),
+      });
+      const quoteFor = (lockTo: string | null) =>
+        commands.quotePaymentRequest(
+          request({
+            mintUrls: [MINT_URL, FOREIGN],
+            lockTo: lockTo === null ? null : parseP2pkPubkey(lockTo),
+          }),
+          600,
+        );
+
+      const first = await quoteFor(null);
+      assert(first._tag === "Direct");
+      expect(linkshu.fetchMintInfo).not.toHaveBeenCalled();
+
+      locking.clear();
+      locking.add(first.mint === FOREIGN ? MINT_URL : FOREIGN);
+      expect(await quoteFor(contactNpub)).toMatchObject({
+        _tag: "Direct",
+        mint: [...locking][0],
+      });
+
+      locking.clear();
+      expect(await quoteFor(contactNpub)).toEqual({
+        _tag: "LockingUnsupported",
+      });
     });
 
     it("refuses a locked request when the Lightning target lacks NUT-11", async () => {
@@ -964,7 +1007,7 @@ describe("payment requests", () => {
       const { commands, logPaymentEvent } = setup({
         autoswapCashu: async (move) => {
           operations.push(
-            `move:${move.sourceMint}>${move.targetMint}:${move.amountSat}`,
+            `move:${move.sourceMint}>${move.targetMint}:${move.amountSat}, at most ${move.maxFromSourceSat}`,
           );
           return Result.succeed(autoswapReceipt(move));
         },
@@ -982,7 +1025,7 @@ describe("payment requests", () => {
         }),
       ).toMatchObject({ _tag: "Paid" });
       expect(operations).toEqual([
-        `move:${FOREIGN}>${TARGET}:602`,
+        `move:${FOREIGN}>${TARGET}:602, at most 610`,
         `send:${TARGET}:600`,
       ]);
       expect(logPaymentEvent).toHaveBeenCalledWith(
