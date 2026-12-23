@@ -26,6 +26,10 @@
         "RELEASE_CHANNEL": "nightly"
       }
     },
+    "ios-marketplace": {
+      "extends": "production",
+      "env": { "APP_VARIANT": "ios-marketplace" }
+    },
     "production": {
       "extends": "base",
       "environment": "production",

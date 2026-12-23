@@ -1,7 +1,7 @@
 # Voice calls and turn.linky.fit
 
-Calls are available on web, Android, iOS marketplace installs and supported
-development builds. App Store, TestFlight and unidentified installs ignore
+Calls are available on web, Android, [voice-enabled iOS marketplace builds](#ios-distribution)
+and supported development builds. App Store, TestFlight and unidentified installs ignore
 call invitations and leave the synced preference and public profile alone.
 
 In Settings → Experimental, enable **Voice calls** on both accounts.
@@ -85,6 +85,21 @@ For a separate deployment, set both `EXPO_PUBLIC_PUSH_SERVER_URL` (HTTPS
 origin) and `EXPO_PUBLIC_TURN_HOST` (hostname only) when bundling each
 phone. The issuer and coturn must share the same secret. Loopback push
 URLs always select the local stack.
+
+## iOS distribution
+
+The `production` EAS profile builds for App Store and TestFlight. It omits
+microphone access and the audio and VoIP background modes. An alternative
+marketplace distributing that same build also gets no calls. The installer
+check and OTA updates cannot add permissions to a signed app.
+
+For calls, build with `eas build --platform ios --profile ios-marketplace`
+from `apps/linky`. This keeps the production app ID and channel, with a
+different native fingerprint. Only a recognized marketplace install can
+use calls in that build. Keep it out of the TestFlight release workflow.
+Apple [selects one build per version](https://developer.apple.com/help/app-store-connect/manage-builds/choose-a-build-to-submit/).
+Use a distinct version [submitted for alternative distribution only](https://developer.apple.com/help/app-store-connect/managing-alternative-distribution/submit-for-notarization/)
+and distribute that version's package through the marketplace.
 
 ## Native ringing
 

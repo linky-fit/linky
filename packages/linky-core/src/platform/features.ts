@@ -32,10 +32,15 @@ const catalog = {
 export type Feature = keyof typeof catalog;
 
 let distribution: Distribution = "unknown";
+let voiceSupported = true;
 
 /** The app resolves the installer once per JS runtime, including headless launches. */
-export const installDistribution = (source: Distribution): Distribution => {
+export const installDistribution = (
+  source: Distribution,
+  voiceDistributions?: readonly string[],
+): Distribution => {
   distribution = source;
+  voiceSupported = voiceDistributions?.includes(source) ?? true;
   return source;
 };
 
@@ -44,4 +49,5 @@ export const distributionsFor = (feature: Feature): readonly Distribution[] =>
   catalog[feature];
 
 export const isFeatureEnabled = (feature: Feature): boolean =>
+  (feature !== "voiceCalls" || voiceSupported) &&
   distributionsFor(feature).includes(distribution);

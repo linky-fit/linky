@@ -54,6 +54,15 @@ it("checks the installer once per launch even without UI boot", async () => {
   }
 });
 
+it("keeps marketplace features but skips calls on a build without microphone access", async () => {
+  nativeModule.mockReturnValueOnce({ current, voiceDistributions: [] });
+  current.mockResolvedValueOnce("iosMarketplace");
+  const { distributionReady, isFeatureEnabled } = await launch();
+  await distributionReady;
+  expect(isFeatureEnabled("voiceCalls")).toBe(false);
+  expect(isFeatureEnabled("onchainTransfers")).toBe(true);
+});
+
 it("keeps the conservative policy when iOS cannot identify the installer", async () => {
   const source = async () => (await launch()).distributionReady;
   nativeModule.mockReturnValueOnce(null);

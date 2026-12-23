@@ -12,6 +12,7 @@ const installer =
     ? requireOptionalNativeModule<{
         current(): Promise<string>;
         embeddedChannel?: string;
+        voiceDistributions?: readonly string[];
       }>("LinkyDistribution")
     : null;
 
@@ -37,7 +38,7 @@ export const distributionReady =
   Platform.OS === "android"
     ? Promise.resolve(installDistribution("android"))
     : readIOSDistribution().then((source) => {
-        installDistribution(source);
+        installDistribution(source, installer?.voiceDistributions);
         restoreOtaChannel(installer?.embeddedChannel);
         return source;
       });

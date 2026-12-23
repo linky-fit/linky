@@ -14,7 +14,9 @@ import {
   type ConfigPlugin,
 } from "expo/config-plugins";
 
-const isProductionVariant = process.env.APP_VARIANT === "production";
+const isStoreBuild = process.env.APP_VARIANT === "production";
+const isProductionVariant =
+  isStoreBuild || process.env.APP_VARIANT === "ios-marketplace";
 const appId = isProductionVariant ? "fit.linky.app" : "fit.linky.expo.dev";
 // The Capacitor shell's native background, behind the web view while it loaded.
 const launchBackground = "#0b1222";
@@ -506,8 +508,10 @@ const config: ExpoConfig = {
     // As the Capacitor shell: `orientation: "portrait"` alone also allows upside down on iOS.
     infoPlist: {
       UISupportedInterfaceOrientations: ["UIInterfaceOrientationPortrait"],
-      LinkyVoiceDistributions: [...distributionsFor("voiceCalls")],
-      UIBackgroundModes: ["audio", "voip"],
+      ...(!isStoreBuild && {
+        LinkyVoiceDistributions: [...distributionsFor("voiceCalls")],
+        UIBackgroundModes: ["audio", "voip"],
+      }),
     },
   },
   android: {
@@ -543,7 +547,9 @@ const config: ExpoConfig = {
       {
         cameraPermission:
           "Linky uses the camera to scan QR codes for contacts, Lightning, and Cashu flows, and to take the photos you send or use as your profile picture.",
-        microphonePermission: "Linky uses the microphone for voice calls.",
+        microphonePermission: !isStoreBuild
+          ? "Linky uses the microphone for voice calls."
+          : false,
         recordAudioAndroid: false,
       },
     ],
@@ -651,14 +657,21 @@ export default ({ projectRoot }: ConfigContext): ExpoConfig => {
       ),
     ),
   );
-  // Expo selects cached bundles by scope before JS runs, even after a channel override is removed.
-  if (isProductionVariant)
+  if (isProductionVariant) {
+    // Expo Dev Launcher adds local discovery during prebuild.
+    withInfoPlist(released, (mod) => {
+      delete mod.modResults.NSLocalNetworkUsageDescription;
+      delete mod.modResults.NSBonjourServices;
+      return mod;
+    });
+    // Expo selects cached bundles by scope before JS runs, even after a channel override is removed.
     withExpoPlist(released, (mod) => {
       Object.assign(mod.modResults, {
         EXUpdatesScopeKey: "fit.linky.app.production",
       });
       return mod;
     });
+  }
   return process.env.LINKY_NATIVE_SERVICES === "local"
     ? withCleartextTraffic(released)
     : released;

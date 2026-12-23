@@ -13,8 +13,7 @@ public class VoiceAppDelegateSubscriber: ExpoAppDelegateSubscriber {
   ) -> Bool {
     Task { @MainActor in
       let source = await LinkyDistributionModule.current.value
-      let allowed = Bundle.main.object(forInfoDictionaryKey: "LinkyVoiceDistributions") as? [String]
-      if allowed?.contains(source) == true { Voice.shared.register() }
+      if LinkyDistributionModule.voiceDistributions.contains(source) { Voice.shared.register() }
       else { Voice.shared.disable() }
     }
     return true

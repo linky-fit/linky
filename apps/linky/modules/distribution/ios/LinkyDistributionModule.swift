@@ -15,10 +15,14 @@ public final class LinkyDistributionModule: Module {
     }
   }
 
+  public static let voiceDistributions =
+    Bundle.main.object(forInfoDictionaryKey: "LinkyVoiceDistributions") as? [String] ?? []
+
   public func definition() -> ModuleDefinition {
     Name("LinkyDistribution")
 
     // Constants.expoConfig can belong to a downloaded bundle.
+    Constant("voiceDistributions") { Self.voiceDistributions }
     Constant("embeddedChannel") { () -> String? in
       guard let url = Bundle.main.url(forResource: "Expo", withExtension: "plist"),
             let config = try? NSDictionary(contentsOf: url, error: ()),
