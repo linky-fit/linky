@@ -32,6 +32,7 @@ import {
   activeTopupAtom,
   isChoosingTopupMint,
   topupAmountAtom,
+  topupInvoiceAttemptAtom,
   topupInvoiceBusyAtom,
   topupInvoiceCashuRequestAtom,
   topupInvoiceErrorAtom,
@@ -44,6 +45,10 @@ import {
   isRequestPaidInFull,
   type ReceivedSatByRequestId,
 } from "../../lib/paymentRequestStatus";
+
+/** A watcher that gave up is resumed after a pause, doubled while its mint stays down. */
+const FIRST_RESUME_DELAY_MS = 30_000;
+const MAX_RESUME_DELAY_MS = 5 * 60_000;
 
 const describeTopupError = (error: TopupError): string =>
   describeTaggedCashuError(error) ?? error._tag;
@@ -74,8 +79,8 @@ export interface UseTopupFlowParams {
  * With a default, linkshu starts a Lightning topup alongside the request.
  * Its settlement poll completes it in the background even
  * after navigating away, and interrupted topups self-recover through
- * `resumePending` when the runtime comes up and whenever the browser comes
- * back online. Pending quotes are retired only by the mint's own answer.
+ * `resumePending` when the runtime comes up, whenever the browser comes back
+ * online, and after a pause when a watcher gave up on its mint. Pending quotes are retired only by the mint's own answer.
  */
 export const useTopupFlow = ({
   defaultMintUrl,
@@ -95,6 +100,7 @@ export const useTopupFlow = ({
   const [activeTopup, setActiveTopup] = useAtom(activeTopupAtom);
   const [topupAmount, setTopupAmount] = useAtom(topupAmountAtom);
   const [topupNote, setTopupNote] = useAtom(topupNoteAtom);
+  const invoiceAttempt = useAtomValue(topupInvoiceAttemptAtom);
   const setTopupInvoiceError = useAtomSet(topupInvoiceErrorAtom);
   const setTopupInvoiceIsBusy = useAtomSet(topupInvoiceBusyAtom);
   const setTopupInvoiceQrPayload = useAtomSet(topupInvoiceQrPayloadAtom);
@@ -213,27 +219,58 @@ export const useTopupFlow = ({
     ],
   );
 
+  const resumeRef = React.useRef<(() => void) | null>(null);
+  const resumeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const resumeDelayRef = React.useRef(FIRST_RESUME_DELAY_MS);
+
+  // One timer for all quotes, because one resume watches every pending quote again.
+  const resumeLater = React.useCallback(() => {
+    if (resumeRef.current === null || resumeTimerRef.current !== null) return;
+    resumeTimerRef.current = setTimeout(() => {
+      resumeTimerRef.current = null;
+      resumeRef.current?.();
+    }, resumeDelayRef.current);
+    resumeDelayRef.current = Math.min(
+      resumeDelayRef.current * 2,
+      MAX_RESUME_DELAY_MS,
+    );
+  }, []);
+
+  /** A mint that answers starts the pauses over, for a resume already waiting too. */
+  const resetResumeDelay = React.useCallback(() => {
+    resumeDelayRef.current = FIRST_RESUME_DELAY_MS;
+    if (resumeTimerRef.current === null) return;
+    clearTimeout(resumeTimerRef.current);
+    resumeTimerRef.current = null;
+    resumeLater();
+  }, [resumeLater]);
+
   const failTopup = React.useCallback(
     (quote: TopupQuote, error: TopupError) => {
-      const active = activeTopupRef.current;
-      const isActive = active?.quote?.quoteId === quote.quoteId;
-      // The poll gave up while offline; the persisted quote stays claimable
-      // and the `online` resume re-attaches it, so the invoice stays up.
-      if (error._tag === "MintUnreachable") return;
       console.warn("[linky][topup] topup ended without minting", {
         error: error._tag,
         mint: quote.mint,
       });
-      if (!isActive) return;
-      setActiveTopup(null);
-      startedKeyRef.current = null;
-      if (error._tag !== "QuoteExpired") {
-        setTopupInvoiceError(
-          `${t("topupInvoiceFailed")}: ${describeTopupError(error)}`,
-        );
+      switch (error._tag) {
+        case "QuoteExpired":
+          if (activeTopupRef.current?.quote?.quoteId !== quote.quoteId) return;
+          setActiveTopup(null);
+          startedKeyRef.current = null;
+          return;
+        case "QuoteAlreadyIssued":
+          // Only a paid quote is issued, and the wallet that minted it reports the payment.
+          closeActiveTopup(quote);
+          return;
+        case "MintUnreachable":
+        case "MintRejected":
+        case "CounterLockTimeout":
+          // The quote is still pending and may be paid, so its invoice stays up.
+          resumeLater();
       }
     },
-    [activeTopupRef, setActiveTopup, setTopupInvoiceError, t],
+    [activeTopupRef, closeActiveTopup, resumeLater, setActiveTopup],
   );
 
   const completeTopupRef = useLatest(completeTopup);
@@ -262,21 +299,28 @@ export const useTopupFlow = ({
     [completeTopupRef, failTopupRef],
   );
 
-  useResumeOnLaunchAndOnline(
-    React.useMemo(() => {
-      if (resumePendingCashuTopups === null) return null;
-      return () => {
-        void resumePendingCashuTopups()
-          .then((handles) => {
-            for (const handle of handles) watchTopup(handle);
-          })
-          .catch((error: unknown) => {
-            console.warn("[linky][topup] resumePending failed", error);
-          });
-      };
-    }, [resumePendingCashuTopups, watchTopup]),
-    subscribeReconnect,
-  );
+  const resume = React.useMemo(() => {
+    if (resumePendingCashuTopups === null) return null;
+    return () => {
+      void resumePendingCashuTopups()
+        .then((handles) => {
+          for (const handle of handles) watchTopup(handle);
+        })
+        .catch((error: unknown) => {
+          console.warn("[linky][topup] resumePending failed", error);
+        });
+    };
+  }, [resumePendingCashuTopups, watchTopup]);
+  React.useEffect(() => {
+    resumeRef.current = resume;
+    resumeDelayRef.current = FIRST_RESUME_DELAY_MS;
+    return () => {
+      resumeRef.current = null;
+      if (resumeTimerRef.current !== null) clearTimeout(resumeTimerRef.current);
+      resumeTimerRef.current = null;
+    };
+  }, [resume]);
+  useResumeOnLaunchAndOnline(resume, subscribeReconnect);
 
   const claimingRequest = useAtomValue(claimingRequestAtom);
   const paidByCashu =
@@ -303,16 +347,21 @@ export const useTopupFlow = ({
     const mint = normalizeMintUrl(defaultMintUrl) || null;
 
     const note = topupNote.trim() || null;
-    // A failed start keeps its key, so retrying takes a changed amount or a
-    // route re-entry — never an effect-rerun loop of fresh quotes.
-    const requestKey = `${mint}|${amountSat}|${note ?? ""}`;
-    if (
+    // A failed start keeps its key, so retrying takes the user's Retry, a
+    // changed amount or a route re-entry — never an effect-rerun loop of
+    // fresh quotes.
+    const requestKey = `${invoiceAttempt}|${mint}|${amountSat}|${note ?? ""}`;
+    const current =
       activeTopup !== null &&
       activeTopup.amountSat === amountSat &&
       activeTopup.mint === mint &&
-      activeTopup.note === note &&
+      activeTopup.note === note
+        ? activeTopup
+        : null;
+    if (
+      current !== null &&
       // A request still waiting for its quote is done only while that quote is asked for.
-      (activeTopup.quote !== null ||
+      (current.quote !== null ||
         mint === null ||
         startedKeyRef.current === requestKey)
     ) {
@@ -346,7 +395,8 @@ export const useTopupFlow = ({
     startedKeyRef.current = requestKey;
     // The cashu request needs no mint round trip, so its QR shows while the
     // quote is created; the same request id then rides in the universal QR.
-    const pending = {
+    // A retry keeps it too, as someone may be paying the request already.
+    const pending = current ?? {
       amountSat,
       mint,
       note,
@@ -367,6 +417,7 @@ export const useTopupFlow = ({
         if (Result.isSuccess(outcome)) {
           if (note)
             noteByQuoteIdRef.current.set(outcome.success.quote.quoteId, note);
+          resetResumeDelay();
           watchTopup(outcome.success);
         }
         // A newer request supersedes this one; the quote stays watched.
@@ -392,11 +443,13 @@ export const useTopupFlow = ({
     claimingRequest,
     paidByCashu,
     defaultMintUrl,
+    invoiceAttempt,
     routeKind,
     setActiveTopup,
     setTopupInvoiceError,
     setTopupInvoiceIsBusy,
     requestMintUrls,
+    resetResumeDelay,
     startCashuTopup,
     tRef,
     topupAmount,
@@ -509,7 +562,13 @@ export const useTopupInvoice = () => {
   const topupInvoiceError = useAtomValue(topupInvoiceErrorAtom);
   const topupInvoiceIsBusy = useAtomValue(topupInvoiceBusyAtom);
   const topupInvoiceQrPayload = useAtomValue(topupInvoiceQrPayloadAtom);
+  const setInvoiceAttempt = useAtomSet(topupInvoiceAttemptAtom);
+  const retryInvoice = React.useCallback(
+    () => setInvoiceAttempt((attempt) => attempt + 1),
+    [setInvoiceAttempt],
+  );
   return {
+    retryInvoice,
     setTopupAmount,
     setTopupNote,
     topupAmount,
