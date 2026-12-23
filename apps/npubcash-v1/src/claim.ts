@@ -21,15 +21,7 @@ export const normalizeMintUrl = (value: string): string => {
 const proofY = (proof: StoredProof) =>
   hashToCurve(utf8.encode(proof.secret)).toHex(true);
 
-/**
- * Offers the caller's unspent proofs, one token per mint. Rows stay `ready`
- * until the mint reports every proof spent, so a lost response loses nothing.
- */
-export async function getClaim(
-  db: Database,
-  minter: Minter,
-  pubkey: string,
-): Promise<Response> {
+async function checkReadyClaims(db: Database, minter: Minter, pubkey: string) {
   const rows = await db.readyClaimsOf(pubkey, CLAIMS_PER_RESPONSE);
   const rowsByMint = new Map<string, ClaimRow[]>();
   for (const row of rows) {
@@ -41,7 +33,39 @@ export async function getClaim(
   const checks = await Promise.allSettled(
     mints.map(([mintUrl, mintRows]) => checkProofs(minter, mintUrl, mintRows)),
   );
+  const spent = checks.flatMap((check) =>
+    check.status === "fulfilled" ? check.value.spent : [],
+  );
+  await db.markSpent(spent);
+  return {
+    mints,
+    checks,
+    fullBatchSpent: spent.length === CLAIMS_PER_RESPONSE,
+  };
+}
 
+// Deletion stops wallet polling, so the last receive can still look unspent.
+export async function reconcileClaims(
+  db: Database,
+  minter: Minter,
+  pubkey: string,
+) {
+  while (true) {
+    const { fullBatchSpent } = await checkReadyClaims(db, minter, pubkey);
+    if (!fullBatchSpent) return;
+  }
+}
+
+/**
+ * Offers the caller's unspent proofs, one token per mint. Rows stay `ready`
+ * until the mint reports every proof spent, so a lost response loses nothing.
+ */
+export async function getClaim(
+  db: Database,
+  minter: Minter,
+  pubkey: string,
+): Promise<Response> {
+  const { mints, checks } = await checkReadyClaims(db, minter, pubkey);
   const tokens: string[] = [];
   let count = 0;
   let failed = false;
@@ -54,7 +78,6 @@ export async function getClaim(
       );
       continue;
     }
-    await db.markSpent(check.value.spent);
     const { unspent } = check.value;
     if (unspent.length === 0) continue;
     count += unspent.length;

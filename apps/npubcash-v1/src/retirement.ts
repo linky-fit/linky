@@ -1,4 +1,7 @@
 import type { SQL } from "bun";
+import { reconcileClaims } from "./claim";
+import type { Database } from "./db";
+import type { Minter } from "./minter";
 
 // v3 also writes these tables, including after resolving a name but before returning an invoice.
 export async function installRetirementGuards(sql: SQL) {
@@ -33,14 +36,21 @@ export async function installRetirementGuards(sql: SQL) {
   });
 }
 
-export async function retireAddress(sql: SQL, pubkey: string, eventId: string) {
-  return sql.begin(async (tx) => {
-    await tx`DELETE FROM linky_delete_events WHERE expires_at < NOW()`;
-    const used =
-      await tx`INSERT INTO linky_delete_events VALUES (${eventId}, NOW() + interval '2 minutes')
+export async function retireAddress(
+  db: Database,
+  minter: Minter,
+  pubkey: string,
+  eventId: string,
+) {
+  const { sql } = db;
+  await sql`DELETE FROM linky_delete_events WHERE expires_at < NOW()`;
+  const used =
+    await sql`INSERT INTO linky_delete_events VALUES (${eventId}, NOW() + interval '2 minutes')
       ON CONFLICT DO NOTHING`;
-    if (!used.count) return "replay";
+  if (!used.count) return "replay";
 
+  await reconcileClaims(db, minter, pubkey);
+  return sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtextextended(${pubkey}, 0))`;
     // EXPIRED can still become PAID. Keep those rows and all recovery material intact.
     const pending = await tx`

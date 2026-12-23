@@ -222,12 +222,11 @@ describe("worker and claim", () => {
     const received = await wallet.receive(token);
     expect(received.length).toBeGreaterThan(0);
 
+    expect((await signedDeletion(userKey, 2)()).status).toBe(200);
     expect(await call(userKey, "GET", "/api/v1/claim")).toEqual({
       status: 200,
       body: { error: true, message: "No proofs to claim" },
     });
-    expect((await claimOf(quoteId))?.status).toBe("spent");
-    expect((await signedDeletion(userKey, 2)()).status).toBe(200);
     expect(await claimOf(quoteId)).toBeUndefined();
     const [issued] =
       await db.sql`SELECT pubkey FROM mint_quotes WHERE quote_id = ${quoteId}`;

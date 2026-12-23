@@ -29,7 +29,7 @@ type Handler = (
 
 const routes: Record<string, Handler> = {
   "DELETE /api/v1/address": async (
-    { db, config },
+    { db, config, minter },
     pubkey,
     request,
     eventId,
@@ -40,7 +40,7 @@ const routes: Record<string, Handler> = {
       pubkey === config.operatorPubkey
     )
       return failure(400, "Invalid deletion");
-    const result = await retireAddress(db.sql, pubkey, eventId);
+    const result = await retireAddress(db, minter, pubkey, eventId);
     if (result === "replay") return failure(401, "Replayed deletion");
     if (result === "pending") return failure(409, "Pending payment");
     return json(200, { ok: true });
