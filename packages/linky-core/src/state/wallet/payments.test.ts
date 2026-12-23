@@ -1385,12 +1385,12 @@ describe("a mint that covers the amount but not its fee", () => {
 
   describe("quoting an invoice", () => {
     const invoice = makeLightningInvoice("1u");
-    const costAt = (mint: MintUrl, spendable: number) => {
-      const { quote } = meltCost(100, FEE, 0);
+    const costAt = (mint: MintUrl, spendable: number, fee: number) => {
+      const { quote } = meltCost(100, fee, 0);
       return new MeltCost({
         quote: new MeltQuote({ ...quote, mint }),
         inputFee: NonNegativeAmount.make(0),
-        maxTotal: Amount.make(100 + FEE),
+        maxTotal: Amount.make(100 + fee),
         spendable: NonNegativeAmount.make(spendable),
       });
     };
@@ -1398,6 +1398,7 @@ describe("a mint that covers the amount but not its fee", () => {
     const quoted = (
       balances: Record<string, number>,
       dust: Record<string, number> = {},
+      fees: Record<string, number> = {},
     ) =>
       setup({
         balances,
@@ -1406,6 +1407,7 @@ describe("a mint that covers the amount but not its fee", () => {
             costAt(
               MintUrl.make(mint),
               (balances[mint] ?? 0) - (dust[mint] ?? 0),
+              fees[mint] ?? FEE,
             ),
           ),
       });
@@ -1437,13 +1439,20 @@ describe("a mint that covers the amount but not its fee", () => {
         asked: 2,
       },
       {
+        name: "the mint missing the least, not the one holding the most",
+        balances: { [DEFAULT]: 102, [OTHER]: 100 },
+        fees: { [DEFAULT]: 10 },
+        mint: OTHER,
+        asked: 2,
+      },
+      {
         name: "the first of equally short mints",
         balances: { [DEFAULT]: 100, [OTHER]: 100 },
         mint: OTHER,
         asked: 2,
       },
-    ])("prices it at $name", async ({ balances, dust, mint, asked }) => {
-      const { commands, linkshu } = quoted(balances, dust);
+    ])("prices it at $name", async ({ balances, dust, fees, mint, asked }) => {
+      const { commands, linkshu } = quoted(balances, dust, fees);
       expect(await commands.quoteLightningInvoice(invoice)).toMatchObject({
         _tag: "Quoted",
         mint,

@@ -1190,7 +1190,9 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
           quote: priced,
           inputFee: NonNegativeAmount.make(maxTotal - invoiceTotal),
           maxTotal: Amount.make(maxTotal),
-          spendable: totalAmount(proofsWorthSpending(wallet, available)),
+          spendable: NonNegativeAmount.make(
+            totalAmount(proofsWorthSpending(wallet, available)),
+          ),
         });
       }).pipe(inspectOperation(inspector, "melt.cost", { mint: priced.mint }));
 
