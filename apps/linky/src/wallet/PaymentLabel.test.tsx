@@ -56,8 +56,11 @@ const openHistory = async (
     id: paramId("transaction", "id", id, registry.get(deviceSaltAtom)),
   };
   const screen = await render(<TransactionScreen />, registry);
-  await settle();
   const row = () => byTestId(screen, "payment-label")?.textContent;
+  await vi.waitFor(async () => {
+    await settle();
+    expect(row()).toBeDefined();
+  });
   const input = () =>
     byTestId<HTMLInputElement>(document.body, "payment-label-input");
   const save = async (text: string) => {

@@ -54,6 +54,7 @@ export function TransactionAvatar({
       icon={
         contact ? undefined : item.category === "lightning" ? "Zap" : "Bean"
       }
+      tone={contact ? undefined : "info"}
       size={size}
     />
   );
