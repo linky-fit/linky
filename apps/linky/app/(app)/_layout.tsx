@@ -10,6 +10,7 @@ import { useResolvedColorMode } from "../../src/useResolvedColorMode";
 import { ContactsTour } from "../../src/guide/ContactsTour";
 import { AppPerfMonitor } from "../../src/inspector/AppPerfMonitor";
 import { AppRail, SectionListPane } from "../../src/shell/Navigation";
+import { BelowBanner } from "../../src/shell/BelowBanner";
 import { LaneMigrationGate } from "../../src/shell/LaneMigrationGate";
 import { PaidOverlayHost } from "../../src/shell/PaidOverlayHost";
 import { ProfileShareOverlay } from "../../src/profile/ProfileShareOverlay";
@@ -66,25 +67,27 @@ export default function AppShell() {
           {/* Rail and pane keep their slots while hidden, so a resize never remounts the stack. */}
           {wide ? <AppRail /> : null}
           {wide ? <SectionListPane /> : null}
-          <Stack flex={1} minWidth={0}>
-            <ActiveCall />
-            <UpdateBanner />
-            {/* Toasts start at the screen's own top edge, below any banner, so they never cover its top bar. */}
-            <Stack position="relative" flex={1} minHeight={0} gap="$none">
-              <RouterStack screenOptions={stackScreenOptions}>
-                <RouterStack.Screen name="(tabs)" />
-                <RouterStack.Protected
-                  guard={isFeatureEnabled("proxyPayments")}
-                >
-                  <RouterStack.Screen name="proxy" />
-                  <RouterStack.Screen name="wallet/bank-payment" />
-                  <RouterStack.Screen name="wallet/bank-payment/new" />
-                  <RouterStack.Screen name="wallet/bank-payment/edit" />
-                  <RouterStack.Screen name="chat/[id]/bank-payment-offer/[offerId]" />
-                </RouterStack.Protected>
-              </RouterStack>
-              <ToastHost />
-            </Stack>
+          <Stack flex={1} minWidth={0} gap="$none">
+            <BelowBanner banner={<ActiveCall />}>
+              <BelowBanner banner={<UpdateBanner />}>
+                {/* Toasts start at the screen's own top edge, below any banner, so they never cover its top bar. */}
+                <Stack position="relative" flex={1} minHeight={0} gap="$none">
+                  <RouterStack screenOptions={stackScreenOptions}>
+                    <RouterStack.Screen name="(tabs)" />
+                    <RouterStack.Protected
+                      guard={isFeatureEnabled("proxyPayments")}
+                    >
+                      <RouterStack.Screen name="proxy" />
+                      <RouterStack.Screen name="wallet/bank-payment" />
+                      <RouterStack.Screen name="wallet/bank-payment/new" />
+                      <RouterStack.Screen name="wallet/bank-payment/edit" />
+                      <RouterStack.Screen name="chat/[id]/bank-payment-offer/[offerId]" />
+                    </RouterStack.Protected>
+                  </RouterStack>
+                  <ToastHost />
+                </Stack>
+              </BelowBanner>
+            </BelowBanner>
           </Stack>
           <PaidOverlayHost />
           <InstallBanner />
