@@ -38,6 +38,7 @@ import {
   getContactPublicProfile,
   resolveContactProfile,
 } from "../../lib/contactProfile";
+import { parseDefaultLightningAddressNpub } from "../../lib/derivedProfile";
 import {
   fitsContactText,
   MAX_CONTACT_TEXT_LENGTH,
@@ -418,8 +419,12 @@ export const useContactEditor = ({
     if (isSavingContact) return; // Prevent double-click
 
     const name = form.name.trim();
-    const rawNpub = form.npub.trim();
     const lnAddressInput = form.lnAddress.trim();
+    // A new contact's npub comes from the paid address and is not shown, so it follows the address as edited.
+    const rawNpub =
+      editingId || !form.npub
+        ? form.npub.trim()
+        : (parseDefaultLightningAddressNpub(lnAddressInput) ?? "");
     const groups = getContactFormGroups(form);
     const group = groups[0] ?? "";
     const groupNamesJson = serializeContactGroups(groups);
@@ -470,13 +475,7 @@ export const useContactEditor = ({
           lnAddress = nip05Result.identifier.identifier;
         }
       } else if (!editingId && !decodeNpub(npub)) {
-        // A new contact's npub comes from the paid address and has no field to correct it in.
         npub = "";
-        if (!name && !lnAddress) {
-          setStatus(t("fillAtLeastOne"));
-          setIsSavingContact(false);
-          return;
-        }
       } else if (nip05Result.kind === "not_found") {
         setStatus(
           t("nip05NotFound").replace(
@@ -906,6 +905,10 @@ export const useContactEditor = ({
       if (screen !== "contactEdit") return;
       if (!editingId) return;
 
+      setForm((prev) => ({ ...prev, [field]: "" }));
+      // The row still belongs to the old npub; saving writes the new one with its public value.
+      if (form.npub.trim() !== contactEditInitial?.npub.trim()) return;
+
       const npub = normalizeNpubIdentifier(form.npub);
       const metadata = npub
         ? (loadCachedProfile(kv, npub)?.metadata ?? null)
@@ -927,12 +930,12 @@ export const useContactEditor = ({
         });
       }
 
-      setForm((prev) => ({ ...prev, [field]: "" }));
       setContactEditInitial((prev) =>
         prev && prev.id === editingId ? { ...prev, [field]: "" } : prev,
       );
     },
     [
+      contactEditInitial,
       editingId,
       form.npub,
       kv,
