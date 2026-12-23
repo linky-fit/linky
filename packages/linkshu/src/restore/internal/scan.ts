@@ -1,4 +1,4 @@
-import { Effect, Result } from "effect";
+import { Effect } from "effect";
 import type { MintRejected, MintUnreachable } from "../../domain/errors";
 import { unspentProofs } from "../../internal/proofStates";
 import type { ProofStateEntry } from "../../internal/proofStates";
@@ -40,14 +40,11 @@ export interface KeysetScanInput {
   readonly counter: number;
 }
 
-export type KeysetScan =
-  | {
-      readonly status: "ok";
-      /** Where the next scan may resume; null when nothing was signed. */
-      readonly nextCursor: number | null;
-      readonly proofs: ReadonlyArray<Proof>;
-    }
-  | { readonly status: "unavailable" };
+export interface KeysetScan {
+  /** Where the next scan may resume; null when nothing was signed. */
+  readonly nextCursor: number | null;
+  readonly proofs: ReadonlyArray<Proof>;
+}
 
 const nextCursorFrom = (
   ...positions: ReadonlyArray<number | null>
@@ -61,20 +58,19 @@ const nextCursorFrom = (
 
 /**
  * Restored proofs worth persisting: not already stored, and confirmed unspent
- * by the mint. A failed state check imports nothing — an unconfirmed proof
+ * by the mint. A failed state check fails the scan — an unconfirmed proof
  * would show up as balance the wallet cannot spend.
  */
 const spendableProofs = (
   input: KeysetScanInput,
   restored: ReadonlyArray<Proof>,
-): Effect.Effect<ReadonlyArray<Proof>> =>
+): Effect.Effect<ReadonlyArray<Proof>, MintFailure> =>
   Effect.flatMap(input.knownSecrets(restored), (known) => {
     const fresh = restored.filter((proof) => !known.has(proof.secret));
     return fresh.length === 0
       ? Effect.succeed([])
-      : input.proofStates(fresh).pipe(
-          Effect.map((states) => unspentProofs(fresh, states)),
-          Effect.orElseSucceed(() => []),
+      : Effect.map(input.proofStates(fresh), (states) =>
+          unspentProofs(fresh, states),
         );
   });
 
@@ -84,7 +80,9 @@ const spendableProofs = (
  * the full tree when the window comes up empty, which is the fresh-storage
  * case a seed-only recovery starts from.
  */
-export const scanKeyset = (input: KeysetScanInput): Effect.Effect<KeysetScan> =>
+export const scanKeyset = (
+  input: KeysetScanInput,
+): Effect.Effect<KeysetScan, MintFailure> =>
   Effect.gen(function* () {
     const highWater = Math.max(input.cursor, input.counter);
     const start = Math.max(0, highWater - RESTORE_RESCAN_WINDOW);
@@ -94,17 +92,13 @@ export const scanKeyset = (input: KeysetScanInput): Effect.Effect<KeysetScan> =>
     let proofs = yield* spendableProofs(input, windowed.proofs);
 
     if (proofs.length === 0 && start > 0) {
-      // A failed deep pass keeps the windowed result rather than losing it.
-      const deep = yield* Effect.result(input.restoreFrom(0));
-      if (Result.isSuccess(deep)) {
-        nextCursor = nextCursorFrom(
-          windowed.lastCounterWithSignature,
-          deep.success.lastCounterWithSignature,
-        );
-        proofs = yield* spendableProofs(input, deep.success.proofs);
-      }
+      const deep = yield* input.restoreFrom(0);
+      nextCursor = nextCursorFrom(
+        windowed.lastCounterWithSignature,
+        deep.lastCounterWithSignature,
+      );
+      proofs = yield* spendableProofs(input, deep.proofs);
     }
 
-    const scan: KeysetScan = { status: "ok", nextCursor, proofs };
-    return scan;
-  }).pipe(Effect.orElseSucceed((): KeysetScan => ({ status: "unavailable" })));
+    return { nextCursor, proofs };
+  });
