@@ -382,7 +382,7 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
   "otaUpdate.failed":
     "Checking for, downloading or reloading into an over-the-air update failed (network, signature, storage). The payload's stage says which. A failed reload falls back to reloading the running bundle; the app keeps its current bundle and checks again later.",
   "pwa.updateWaitsForWorker":
-    "An accepted app update has not taken over after 1.5 s because the previous service worker still answers a request, such as an image from a slow host. The page stays usable and reloads into the update once that worker is idle.",
+    "An accepted app update has not taken over after 1.5 s because the previous service worker still answers a request, such as an image from a slow host. The page stays usable, keeps the update banner and reloads into the update once that worker is idle.",
   "pwa.updateWaitsForWalletWork":
     "Applying an app update waits until no other tab runs wallet work (payments, receives, moves); the update applies once they finish.",
   "evolu.serversChanged":

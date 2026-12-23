@@ -153,32 +153,27 @@ describe("pwaUpdate", () => {
   });
 
   describe("an accepted update no worker takeover reloads within 1.5 s", () => {
-    const setup = async (accepted: object | null, waitingAfter = accepted) => {
-      const locks = makeWebLocks();
-      const registration = { waiting: accepted };
+    const setup = async (waiting: boolean) => {
       const serviceWorker = Object.assign(new EventTarget(), {
-        getRegistration: async () => registration,
+        getRegistration: async () => ({ waiting: waiting ? {} : null }),
       });
-      vi.stubGlobal("navigator", { locks, serviceWorker });
+      vi.stubGlobal("navigator", { locks: makeWebLocks(), serviceWorker });
       const pwaUpdate = await loadPwaUpdate();
-      pwaUpdate.recordPwaRegistered(async () => {
-        registration.waiting = waitingAfter;
-      });
+      const updateSW = vi.fn(() => Promise.resolve());
+      pwaUpdate.recordPwaRegistered(updateSW);
       pwaUpdate.holdUpdatesForWalletWorkInEveryTab();
       const needRefresh = vi.fn();
       pwaUpdate.subscribePwaNeedRefresh(needRefresh);
       await pwaUpdate.applyPwaUpdate();
       await vi.advanceTimersByTimeAsync(1_500);
-      return { needRefresh, pwaUpdate, serviceWorker };
+      return { needRefresh, pwaUpdate, serviceWorker, updateSW };
     };
 
     it("keeps the page usable while the old worker is busy, and reloads once the new one takes over", async () => {
-      const { needRefresh, pwaUpdate, serviceWorker } = await setup({});
+      const { pwaUpdate, serviceWorker } = await setup(true);
 
       await vi.advanceTimersByTimeAsync(60_000);
       expect(location.reload).not.toHaveBeenCalled();
-      expect(needRefresh).toHaveBeenLastCalledWith(false);
-      expect(pwaUpdate.isApplyingPwaUpdate()).toBe(false);
       const release = await pwaUpdate.acquireWalletWorkGuardUnlessReloading();
 
       serviceWorker.dispatchEvent(new Event("controllerchange"));
@@ -190,15 +185,16 @@ describe("pwaUpdate", () => {
       expect(location.reload).toHaveBeenCalledTimes(1);
     });
 
-    it("offers a newer update that replaced the accepted one", async () => {
-      const { needRefresh } = await setup({}, {});
-
-      expect(location.reload).not.toHaveBeenCalled();
+    it("keeps offering the update meanwhile, so a tap also reaches a newer worker that replaced the accepted one", async () => {
+      const { needRefresh, pwaUpdate, updateSW } = await setup(true);
       expect(needRefresh).toHaveBeenLastCalledWith(true);
+
+      await pwaUpdate.applyPwaUpdate();
+      expect(updateSW).toHaveBeenCalledTimes(2);
     });
 
     it("reloads when no worker is waiting to take over", async () => {
-      await setup(null);
+      await setup(false);
 
       expect(location.reload).toHaveBeenCalledTimes(1);
     });

@@ -153,12 +153,17 @@ const takeUpdate = async (
 ): Promise<void> => {
   const update = page.getByRole("button", { exact: true, name: "Update" });
   await expect
-    .poll(async () => (await switched()) || (await update.isVisible()), {
-      timeout: 90_000,
-    })
+    .poll(
+      async () => {
+        if (await switched()) return true;
+        // The page may reload into the update between the look and the tap.
+        if (await update.isVisible())
+          await update.click({ timeout: 1_000 }).catch(() => {});
+        return switched();
+      },
+      { timeout: 90_000 },
+    )
     .toBe(true);
-  if (!(await switched())) await update.click();
-  await expect.poll(switched, { timeout: 90_000 }).toBe(true);
 };
 
 const hook = (page: Page, name: string) =>

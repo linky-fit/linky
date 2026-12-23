@@ -82,27 +82,26 @@ const reloadPage = () => {
   if (typeof location !== "undefined") void reloadWhereServed();
 };
 
-const waitingWorker = async (): Promise<ServiceWorker | null> => {
-  if (!("serviceWorker" in navigator)) return null;
+const updateStillWaits = async (): Promise<boolean> => {
+  if (!("serviceWorker" in navigator)) return false;
   const registration = await navigator.serviceWorker
     .getRegistration()
     .catch(() => undefined);
-  return registration?.waiting ?? null;
+  return Boolean(registration?.waiting);
 };
 
 /**
  * Finishes an accepted update no worker takeover reloaded within 1.5 s. The
  * new worker takes over only once the old one has no request in flight, such
  * as an image from a slow host. A reload before that lands on the old build
- * again or loses its files midway, so the page stays usable until the takeover.
+ * again or loses its files midway, so the page stays usable, with the update
+ * still on offer, until the takeover.
  */
 const finishUnreloadedUpdate = async (
-  accepted: ServiceWorker | null,
   releaseWalletWork: () => void,
 ): Promise<void> => {
   await sleep(TAKEOVER_TIMEOUT_MS);
-  const waiting = await waitingWorker();
-  if (waiting === null) {
+  if (!(await updateStillWaits())) {
     reloadAfterWalletWork();
     return;
   }
@@ -116,10 +115,9 @@ const finishUnreloadedUpdate = async (
     reloadAfterWalletWork,
     { once: true },
   );
-  applyingUpdate = false;
   releaseWalletWork();
-  // A newer update replaced the accepted one and was not offered meanwhile.
-  if (waiting !== accepted) markPwaNeedRefresh(true);
+  applyingUpdate = false;
+  markPwaNeedRefresh(true);
 };
 
 export const recordPwaRegistered = (
@@ -484,10 +482,8 @@ export const applyPwaUpdate = async () => {
     return;
   }
   try {
-    // Read before the update is accepted: a worker replaced meanwhile is then offered again, never forgotten.
-    const accepted = await waitingWorker();
     await updateSW(true);
-    void finishUnreloadedUpdate(accepted, releaseWalletWork);
+    void finishUnreloadedUpdate(releaseWalletWork);
   } catch (error) {
     releaseWalletWork();
     applyingUpdate = false;
