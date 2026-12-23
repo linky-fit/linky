@@ -52,7 +52,11 @@ import {
 } from "../../utils/mint";
 import { LocalizedError } from "../../utils/localizedError";
 import type { ReplyContext } from "../messages/chat";
-import { hasPendingPaymentFor } from "../../lib/paymentRequestStatus";
+import {
+  earlierPaymentOf,
+  hasPendingPaymentFor,
+  type EarlierPayment,
+} from "../../lib/paymentRequestStatus";
 import { publishCashuMessagePayment } from "../../lib/publishCashuMessagePayment";
 import { reportCashuSendForgotten } from "../../lib/cashuSendInspector";
 import { mintMoveError, walletError } from "../../lib/walletError";
@@ -67,6 +71,7 @@ import { paymentBalances, visibleWalletBalances } from "../../lib/testMintGate";
 import type {
   ContactPayRowLike,
   ContactRowLike,
+  LoggedPaymentEventParams,
   PaymentMethod,
 } from "../../types/appTypes";
 import {
@@ -83,6 +88,11 @@ import { platformAtom } from "../platform";
 import { allowTestMintsAtom } from "../session/settings";
 import { currentNpubAtom, currentNsecAtom } from "../session/session";
 import { defaultMintAtom } from "./defaultMint";
+import {
+  historyLoadedAtom,
+  transactionRecordsAtom,
+  walletOperationsAtom,
+} from "./history";
 import { mintInfoByUrlAtom } from "./mintInfo";
 import {
   attemptAtMints,
@@ -361,6 +371,7 @@ export interface PaymentsDeps {
     LinkshuCommands,
     | "autoswapCashu"
     | "cashuTransferLifecycle"
+    | "checkCashuTransfer"
     | "estimateAutoswapCashu"
     | "fetchMintInfo"
     | "meltCashuInvoice"
@@ -377,12 +388,17 @@ export interface PaymentsDeps {
     | "resolvePaymentRequestRelays"
   >;
   readonly logPaymentEvent: PaymentLog["logPaymentEvent"];
+  readonly writePaymentRow: PaymentLog["writePaymentRow"];
   /** See `AppConfig.lnurlProxyOrigin`. */
   readonly lnurlProxyOrigin: string | null;
   /** The stored NUT-02 input fee of a mint in the user's list; null when unknown. */
   readonly mintFeePpk: (mint: string) => number | null;
   readonly mintReachability: MintReachability;
   readonly ops: Pick<WalletOps, "runExclusiveTask">;
+  /** An earlier payment that stands in the way of paying this request again. */
+  readonly earlierPaymentOf: (
+    request: CashuPaymentRequestMessageInfo,
+  ) => EarlierPayment | null;
   /** The user's mint list, default mint first, without hidden test mints. */
   readonly userMints: () => ReadonlyArray<string>;
 }
@@ -805,11 +821,34 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
     return Option.getOrElse(paid, () => BUSY);
   };
 
-  /** Takes a pending send back into the balance; the error when that failed. */
-  const returnSend = async (operationId: string): Promise<void> => {
-    await linkshu.cashuTransferLifecycle
-      .returnToWallet(operationId)
-      .catch(() => undefined);
+  /**
+   * Takes a pending send back into the balance, or learns that its recipient
+   * already claimed it. `unknown` leaves it pending: they may still claim it.
+   */
+  const returnSend = async (
+    operationId: string,
+  ): Promise<"returned" | "claimed" | "unknown"> => {
+    try {
+      const returned =
+        await linkshu.cashuTransferLifecycle.returnToWallet(operationId);
+      if (Result.isSuccess(returned)) return "returned";
+      if (returned.failure._tag === "TokenAlreadySpent") return "claimed";
+      // A background check settled it first.
+      if (returned.failure._tag === "InvalidTransferTransition") {
+        const { from } = returned.failure;
+        if (from === "returned") return "returned";
+        return from === "done" ? "claimed" : "unknown";
+      }
+      // A locked token can't be taken back without its key; the mint still
+      // knows whether the recipient claimed it.
+      if (returned.failure._tag !== "TokenLocked") return "unknown";
+      const checked = await linkshu.checkCashuTransfer(operationId);
+      return Result.isSuccess(checked) && checked.success.status === "spent"
+        ? "claimed"
+        : "unknown";
+    } catch {
+      return "unknown";
+    }
   };
 
   /** Only the confirmed outgoing message lets useTransferCleanup close this send. */
@@ -1422,6 +1461,25 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
           hasPendingPaymentFor(request.requestId, deps.chat.latestMessages())
         )
           return { _tag: "AlreadyQueued" };
+        const earlier = request.requestId && deps.earlierPaymentOf(request);
+        if (earlier) {
+          const settled =
+            earlier._tag === "Paid"
+              ? "claimed"
+              : earlier.operationId === null
+                ? "unknown"
+                : await returnSend(earlier.operationId);
+          if (settled !== "returned")
+            return {
+              _tag: "Failed",
+              error: new LocalizedError(
+                settled === "claimed"
+                  ? "invoiceAlreadyPaid"
+                  : "payNotCompleted",
+              ),
+              movedTo: null,
+            };
+        }
         options?.onSending?.();
         let movedTo: string | null = null;
         const failed = (
@@ -1476,6 +1534,42 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         }
         const receipt = sent.success;
 
+        const paymentEvent = (
+          phase: "publish" | "complete",
+          clientId: ClientId | null,
+        ): LoggedPaymentEventParams => ({
+          amount: receipt.amount,
+          contactId,
+          details: {
+            issuedToken: receipt.tokenText,
+            ...(clientId ? { deliveryClientId: clientId } : {}),
+            ...(request.requestId ? { requestId: request.requestId } : {}),
+            ...(transport._tag === "Post" ? { postUrl: transport.url } : {}),
+          },
+          direction: "out",
+          error: null,
+          fee: moveFee + receipt.feePaid,
+          method: "cashu_chat",
+          mint: receipt.mint,
+          note: request.description,
+          phase,
+          status: "ok",
+          transactionId: transactionIdForOperation(receipt.operationId),
+          unit: "sat",
+        });
+
+        // Stored before the proofs leave, so an app killed mid-request still
+        // knows of them. A locked token goes out regardless: only its
+        // recipient can use it.
+        if (
+          transport._tag === "Post" &&
+          !(await deps.writePaymentRow(paymentEvent("publish", null))) &&
+          request.lockTo === null
+        ) {
+          await returnSend(receipt.operationId);
+          return failed(new LocalizedError("payNotCompleted"));
+        }
+
         if (!isAuthorized()) {
           reportAppLog({
             tag: "paymentRequest.authorizationLost",
@@ -1492,7 +1586,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         }
 
         const reportDelivery = (
-          outcome: "delivered" | "queued" | "failed",
+          outcome: "delivered" | "queued" | "failed" | "unconfirmed",
           detail: string | null,
         ) =>
           reportPaymentRequestDelivery({
@@ -1513,6 +1607,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         });
 
         let deliveryClientId: ClientId | null = null;
+        let deliveryDetail: string | null = null;
         if (transport._tag === "Nostr") {
           try {
             const publishing = await publishSend({
@@ -1551,45 +1646,41 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
             allowHttp: deps.allowHttpPost,
           });
           if (delivery._tag !== "Delivered") {
-            const detail = describePostFailure(delivery);
-            reportDelivery("failed", detail);
-            // The POST recipient may hold the proofs now; re-receiving kills
-            // that copy at the mint before the funds return to balance.
-            await returnSend(receipt.operationId);
-            return failed(new LocalizedError("payNotDelivered", detail), {
-              network: delivery._tag === "NetworkError" || !deps.isOnline(),
+            deliveryDetail = describePostFailure(delivery);
+            // The recipient may hold the proofs despite the missing answer;
+            // the mint knows whether they claimed them.
+            const settled = await returnSend(receipt.operationId);
+            if (settled === "returned") {
+              reportDelivery("failed", deliveryDetail);
+              return failed(
+                new LocalizedError("payNotDelivered", deliveryDetail),
+                {
+                  network: delivery._tag === "NetworkError" || !deps.isOnline(),
+                },
+              );
+            }
+            if (settled === "unknown") {
+              reportDelivery("unconfirmed", deliveryDetail);
+              return {
+                _tag: "Failed",
+                error: new LocalizedError("payNotCompleted", deliveryDetail),
+                movedTo: null,
+              };
+            }
+          } else {
+            await linkshu.cashuTransferLifecycle.forget(receipt.operationId);
+            reportCashuSendForgotten({
+              mint: receipt.mint,
+              reason: "payment-request-posted",
+              operationId: receipt.operationId,
             });
           }
-          await linkshu.cashuTransferLifecycle.forget(receipt.operationId);
-          reportCashuSendForgotten({
-            mint: receipt.mint,
-            reason: "payment-request-posted",
-            operationId: receipt.operationId,
-          });
         }
         const queued = deliveryClientId !== null;
-        reportDelivery(queued ? "queued" : "delivered", null);
-
-        logPaymentEvent({
-          amount: receipt.amount,
-          contactId,
-          details: {
-            issuedToken: receipt.tokenText,
-            ...(deliveryClientId ? { deliveryClientId } : {}),
-            ...(request.requestId ? { requestId: request.requestId } : {}),
-            ...(transport._tag === "Post" ? { postUrl: transport.url } : {}),
-          },
-          direction: "out",
-          error: null,
-          fee: moveFee + receipt.feePaid,
-          method: "cashu_chat",
-          mint: receipt.mint,
-          note: request.description,
-          phase: queued ? "publish" : "complete",
-          status: "ok",
-          transactionId: transactionIdForOperation(receipt.operationId),
-          unit: "sat",
-        });
+        reportDelivery(queued ? "queued" : "delivered", deliveryDetail);
+        logPaymentEvent(
+          paymentEvent(queued ? "publish" : "complete", deliveryClientId),
+        );
         return { _tag: "Paid", receipt, contactId, queued };
       },
     );
@@ -1638,6 +1729,14 @@ export const paymentsCommandsAtom = Atom.readable((get) =>
           ),
         mintReachability: get(mintReachabilityAtom),
         ops: get(walletOpsAtom),
+        writePaymentRow: paymentLog.writePaymentRow,
+        earlierPaymentOf: (request) => {
+          const records = get.registry.get(transactionRecordsAtom);
+          const operations = get.registry.get(walletOperationsAtom);
+          return get.registry.get(historyLoadedAtom)
+            ? earlierPaymentOf(request, records, operations)
+            : { _tag: "Unconfirmed", operationId: null };
+        },
         // Read when a request is planned, so mint list changes do not rebuild the commands.
         userMints: () => get.registry.get(trustedMintsAtom),
       }),

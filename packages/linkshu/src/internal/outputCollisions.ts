@@ -1,4 +1,5 @@
 import { MintOperationError } from "@cashu/cashu-ts";
+import { MintRejected } from "../domain/errors";
 import { errorMessage } from "./errorMessage";
 
 /**
@@ -8,10 +9,15 @@ import { errorMessage } from "./errorMessage";
  */
 
 const mintErrorCode = (error: unknown): number | null =>
-  error instanceof MintOperationError ? error.code : null;
+  error instanceof MintOperationError || error instanceof MintRejected
+    ? error.code
+    : null;
 
 const lowercaseMessage = (error: unknown): string =>
-  errorMessage(error, "").toLowerCase();
+  (error instanceof MintRejected
+    ? error.detail
+    : errorMessage(error, "")
+  ).toLowerCase();
 
 // NUT-00 currently assigns 11005, but nutshell and compatible mints have
 // also returned 11003 for the same `outputs already signed` condition.

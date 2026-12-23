@@ -105,7 +105,9 @@ const lifecycleFake = (
   overrides: Partial<CashuTransferLifecycle> = {},
 ): CashuTransferLifecycle => ({
   reclaim: vi.fn(async () => reclaimReport()),
-  checkIssuedClaims: vi.fn(async () => new IssuedClaimReport({ claimed: [] })),
+  checkIssuedClaims: vi.fn(
+    async () => new IssuedClaimReport({ claimed: [], takenBack: [] }),
+  ),
   forget: vi.fn(async () => Result.succeed(undefined)),
   importLegacyRows: vi.fn(),
   importOperation: vi.fn(),

@@ -114,8 +114,12 @@ const payOverPost = (
     const returned = yield* Effect.result(
       tokens.returnToWallet(receipt.operationId),
     );
-    return Result.isSuccess(returned) ? "returned" : "return failed";
+    if (Result.isSuccess(returned)) return "returned";
+    // "unconfirmed": the payee may still claim it, so do not pay again.
+    return returned.failure._tag === "TokenAlreadySpent"
+      ? "paid"
+      : "unconfirmed";
   });
 ```
 
-`postPaymentRequestPayload({ url, payload, allowHttp, fetch })` sends `encodePaymentRequestPayload(payload)` with no credentials, and resolves, never rejects, with `Delivered` for a 2xx answer, `HttpError` with the `status` otherwise, `NetworkError` with a `detail` when the request did not complete, and `InsecureUrl` without sending anything when the URL fails the check above. `fetch` defaults to the global one. Take `proofs` from `SendReceipt.proofs`, not from the token text, whose v4 encoding shortens keyset ids. Any outcome but `Delivered` may still have handed the proofs to the payee, so take the send back with `Tokens.returnToWallet`, which re-receives it and kills the payee's copy at the mint ([tokens.md](./tokens.md#returntowallet)).
+`postPaymentRequestPayload({ url, payload, allowHttp, fetch })` sends `encodePaymentRequestPayload(payload)` with no credentials, and resolves, never rejects, with `Delivered` for a 2xx answer, `HttpError` with the `status` otherwise, `NetworkError` with a `detail` when the request did not complete, and `InsecureUrl` without sending anything when the URL fails the check above. `fetch` defaults to the global one. Take `proofs` from `SendReceipt.proofs`, not from the token text, whose v4 encoding shortens keyset ids. Any outcome but `Delivered` may still have handed the proofs to the payee, so take the send back with `Tokens.returnToWallet`, which re-receives it and kills the payee's copy at the mint ([tokens.md](./tokens.md#returntowallet)). `TokenAlreadySpent` from it means the payee claimed the proofs, so the payment went through. After any other failure the payee may still claim them: treat the payment as unconfirmed, and take that send back before paying the same request again. `Validation.checkTransfer` and `checkIssued` tell a claim from a return whose answer was lost, so either settles it later; a locked token (`TokenLocked`) can only be settled that way.

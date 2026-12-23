@@ -25,6 +25,8 @@ export interface CashuPaymentRequestMessageInfo {
   lockTo: P2pkPubkey | null;
   /** NUT-18 `i`, echoed as the payment payload's `id`; not a Nostr event id. */
   requestId: PaymentRequestId | null;
+  /** The payee takes one payment only (`s`). */
+  singleUse: boolean;
   transportNprofile: string | null;
   transportPostUrl: string | null;
   transportPubkeyHex: Pubkey | null;
@@ -106,6 +108,7 @@ export const parseCashuPaymentRequestMessage = (
     outsideMintFee,
     preferredTransport,
     requestId: decoded.id,
+    singleUse: decoded.singleUse === true,
     transportNprofile: nprofile ? nostrTarget : null,
     transportPostUrl: postTransport ? postTransport.target : null,
     transportPubkeyHex: nprofile?.pubkey ?? null,

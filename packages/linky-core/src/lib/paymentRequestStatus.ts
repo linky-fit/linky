@@ -2,12 +2,19 @@ import {
   decodePaymentRequestPayload,
   PaymentRequestId,
 } from "@linky-fit/linkshu/payment-request";
+import type { StoredOperation } from "@linky-fit/linkshu";
+import {
+  transactionIdForOperation,
+  type TransactionRecord,
+} from "@linky-fit/linksync";
 import type { LocalNostrMessage } from "../types/appTypes";
 import { normalizeMintUrl } from "../utils/mint";
 import { boundedMemo } from "../utils/boundedMemo";
+import { isRecord } from "../utils/unknown";
 import { trimString } from "../utils/validation";
 import {
   parseCashuPaymentRequestMessage,
+  type CashuPaymentRequestMessageInfo,
   parseLinkyPaymentRequestDeclineMessage,
 } from "./paymentRequestMessage";
 import { extractCashuTokenFromText } from "./tokenText";
@@ -122,6 +129,66 @@ export const receivedSatForRequest = (
   for (const [mint, receivedSat] of received.get(requestId) ?? [])
     if (!accepted.length || accepted.includes(mint)) sat += receivedSat;
   return sat;
+};
+
+/** A payment POSTed to a web address that nobody confirmed; one to a contact names its message. */
+export const isUnconfirmedPost = (
+  record: Pick<
+    TransactionRecord,
+    "contactId" | "detailsJson" | "direction" | "method" | "status"
+  >,
+): boolean => {
+  if (
+    record.status !== "pending" ||
+    record.direction !== "out" ||
+    record.method !== "cashu_chat" ||
+    record.contactId !== null
+  )
+    return false;
+  const details = parseJsonValue(record.detailsJson);
+  return !isRecord(details) || details.deliveryClientId === undefined;
+};
+
+/** What an earlier payment of a request means for paying it again. */
+export type EarlierPayment =
+  | { readonly _tag: "Paid" }
+  /** The payee may hold its token; null while its send is not known here. */
+  | {
+      readonly _tag: "Unconfirmed";
+      readonly operationId: StoredOperation["id"] | null;
+    };
+
+export const earlierPaymentOf = (
+  request: Pick<CashuPaymentRequestMessageInfo, "requestId" | "singleUse">,
+  records: readonly Pick<
+    TransactionRecord,
+    | "contactId"
+    | "createdAtSec"
+    | "detailsJson"
+    | "direction"
+    | "id"
+    | "method"
+    | "status"
+  >[],
+  operations: readonly Pick<StoredOperation, "id" | "status">[],
+): EarlierPayment | null => {
+  const { requestId } = request;
+  if (requestId === null) return null;
+  if (request.singleUse && paidAtSecByRequestId(records).has(requestId))
+    return { _tag: "Paid" };
+  for (const record of records) {
+    if (
+      !isUnconfirmedPost(record) ||
+      readRequestIdFromDetails(parseJsonValue(record.detailsJson)) !== requestId
+    )
+      continue;
+    const send = operations.find(
+      ({ id }) => transactionIdForOperation(id) === record.id,
+    );
+    if (send?.status !== "returned")
+      return { _tag: "Unconfirmed", operationId: send?.id ?? null };
+  }
+  return null;
 };
 
 /** Whether the wallet received at least the requested amount for a request, or anything for an amountless one. */

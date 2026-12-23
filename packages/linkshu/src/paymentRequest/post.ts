@@ -44,8 +44,10 @@ export type PostPaymentRequestPayloadOutcome =
 /**
  * POSTs the payment payload as JSON to a NUT-18 `post` transport. Resolves,
  * never rejects. Anything but `Delivered` may still have reached the payee,
- * so take the send back with `Tokens.returnToWallet`; on `Delivered` close
- * it with `Tokens.forget`.
+ * so take the send back with `Tokens.returnToWallet`: `TokenAlreadySpent`
+ * means the payee claimed it, so it paid; after any other failure they may
+ * still claim it, so do not pay again. On `Delivered` close the send with
+ * `Tokens.forget`.
  */
 export const postPaymentRequestPayload = async ({
   url,

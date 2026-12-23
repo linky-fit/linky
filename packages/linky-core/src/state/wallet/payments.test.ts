@@ -22,7 +22,11 @@ import {
   ReceiveReceipt,
   SendCost,
   SendReceipt,
+  InvalidTransferTransition,
+  TokenAlreadySpent,
+  TokenLocked,
   TokenText,
+  TransferCheckResult,
 } from "@linky-fit/linkshu";
 import { PaymentRequestId } from "@linky-fit/linkshu/payment-request";
 import {
@@ -253,6 +257,8 @@ const setup = ({
   isOnline = () => online,
   lifecycle = transferLifecycle(),
   mintReachability = makeMintReachability(),
+  earlierPaymentOf = () => null,
+  writePaymentRow = async () => true,
   ...overrides
 }: {
   balances?: Record<string, number>;
@@ -261,6 +267,8 @@ const setup = ({
   isOnline?: () => boolean;
   lifecycle?: CashuTransferLifecycle;
   mintReachability?: PaymentsDeps["mintReachability"];
+  earlierPaymentOf?: PaymentsDeps["earlierPaymentOf"];
+  writePaymentRow?: PaymentsDeps["writePaymentRow"];
 } & Partial<
   Pick<
     PaymentsDeps["linkshu"],
@@ -280,6 +288,15 @@ const setup = ({
         (async (move) => Result.succeed(autoswapReceipt(move))),
     ),
     cashuTransferLifecycle: lifecycle,
+    checkCashuTransfer: vi.fn<PaymentsDeps["linkshu"]["checkCashuTransfer"]>(
+      async (operationId) =>
+        Result.succeed(
+          new TransferCheckResult({
+            operationId: OperationId.make(operationId),
+            status: "spent",
+          }),
+        ),
+    ),
     estimateAutoswapCashu: vi.fn<
       PaymentsDeps["linkshu"]["estimateAutoswapCashu"]
     >(
@@ -359,6 +376,8 @@ const setup = ({
     mintFeePpk: () => 100,
     mintReachability,
     ops,
+    earlierPaymentOf,
+    writePaymentRow,
     userMints: () => [MINT_URL, FOREIGN],
   });
   return { commands, linkshu, linkstr, logPaymentEvent, ops };
@@ -745,6 +764,7 @@ describe("payment requests", () => {
     outsideMintFee: 0,
     preferredTransport: "nostr",
     requestId,
+    singleUse: true,
     transportNprofile: encodeNprofile(contactPubkey, [payeeRelay]),
     transportPostUrl: null,
     transportPubkeyHex: contactPubkey,
@@ -1167,6 +1187,102 @@ describe("payment requests", () => {
         error: expect.objectContaining({ key: "payNotDelivered" }),
         movedTo: null,
       });
+      expect(
+        linkshu.cashuTransferLifecycle.returnToWallet,
+      ).toHaveBeenCalledWith(sendReceipt.operationId);
+      vi.unstubAllGlobals();
+    });
+
+    const claimed = new TokenAlreadySpent({ mint: sendReceipt.mint });
+    it.each([
+      {
+        name: "the payee claimed the token",
+        failure: claimed,
+        outcome: { _tag: "Paid" },
+      },
+      {
+        name: "the payee claimed the token locked to it",
+        failure: new TokenLocked({ mint: sendReceipt.mint, pubkeys: [] }),
+        outcome: { _tag: "Paid" },
+      },
+      {
+        name: "a background check already saw the claim",
+        failure: new InvalidTransferTransition({
+          operationId: sendReceipt.operationId,
+          from: "done",
+          to: "returned",
+        }),
+        outcome: { _tag: "Paid" },
+      },
+      {
+        // The mint may report the proofs spent by this very return.
+        name: "the mint does not answer the return",
+        failure: unreachable(),
+        outcome: { _tag: "Failed", error: { key: "payNotCompleted" } },
+      },
+    ])(
+      "tells a lost POST answer apart from a failed payment when $name",
+      async ({ failure, outcome }) => {
+        vi.stubGlobal(
+          "fetch",
+          vi.fn(async () => Promise.reject(new TypeError("fetch failed"))),
+        );
+        const { commands } = setup({
+          lifecycle: transferLifecycle({
+            returnToWallet: async () => Result.fail(failure),
+          }),
+        });
+
+        expect(
+          await commands.payPaymentRequest({
+            request: postRequest,
+            quote: direct,
+            recipient: null,
+          }),
+        ).toMatchObject(outcome);
+        vi.unstubAllGlobals();
+      },
+    );
+
+    it.each([claimed, unreachable()])(
+      "never pays a request again while its earlier token is claimed or may be: $_tag",
+      async (failure) => {
+        const { commands, linkshu } = setup({
+          earlierPaymentOf: () => ({
+            _tag: "Unconfirmed",
+            operationId: sendReceipt.operationId,
+          }),
+          lifecycle: transferLifecycle({
+            returnToWallet: async () => Result.fail(failure),
+          }),
+        });
+
+        expect(
+          await commands.payPaymentRequest({
+            request: postRequest,
+            quote: direct,
+            recipient: null,
+          }),
+        ).toMatchObject({ _tag: "Failed" });
+        expect(linkshu.sendCashuToken).not.toHaveBeenCalled();
+      },
+    );
+
+    it("posts no proofs it could not record first", async () => {
+      const post = vi.fn();
+      vi.stubGlobal("fetch", post);
+      const { commands, linkshu } = setup({
+        writePaymentRow: async () => false,
+      });
+
+      expect(
+        await commands.payPaymentRequest({
+          request: postRequest,
+          quote: direct,
+          recipient: null,
+        }),
+      ).toMatchObject({ _tag: "Failed" });
+      expect(post).not.toHaveBeenCalled();
       expect(
         linkshu.cashuTransferLifecycle.returnToWallet,
       ).toHaveBeenCalledWith(sendReceipt.operationId);

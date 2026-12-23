@@ -78,6 +78,7 @@ const rejected = encodeRejected(
 interface HarnessArgs {
   receive?: (text: string) => Promise<CashuProof[]>;
   checkProofsStates?: LoadedWallet["checkProofsStates"];
+  restore?: LoadedWallet["restore"];
 }
 
 const makeHarness = (args: HarnessArgs = {}) => {
@@ -87,6 +88,7 @@ const makeHarness = (args: HarnessArgs = {}) => {
     keysetId: KEYSET_HEX,
     keyChain: fakeKeyChain(),
     checkProofsStates: args.checkProofsStates ?? answerProofStates(),
+    ...(args.restore ? { restore: args.restore } : {}),
     ...fakeReceiveSwap((text) => {
       receiveCalls += 1;
       return (
@@ -470,6 +472,102 @@ describe("Tokens.returnToWallet", () => {
       _tag: "TokenAlreadySpent",
     });
   });
+
+  it.each([
+    {
+      name: "books what the mint signed",
+      restore: () => Promise.resolve({ proofs: swappedProofs }),
+      result: { _tag: "Success" },
+      status: "returned",
+      booked: ["fresh-1", "fresh-2"],
+    },
+    {
+      name: "stays open while the mint refuses to restore",
+      restore: () =>
+        Promise.reject(new MintOperationError(20003, "restore disabled")),
+      result: { _tag: "Failure", failure: { _tag: "MintRejected" } },
+      status: "issued",
+      booked: [],
+    },
+  ])(
+    "never takes its own lost take-back for a claim: $name",
+    async ({ restore, result, status, booked }) => {
+      const { run, receiveCalls } = makeHarness({
+        receive: () => Promise.reject(new Error("connection lost")),
+        checkProofsStates: answerProofStates((secret) =>
+          secret.startsWith("sec-") ? "SPENT" : "UNSPENT",
+        ),
+        restore,
+      });
+
+      const exit = await run(
+        Effect.gen(function* () {
+          const lost = yield* returnSeeded({ kind: "send", status: "issued" });
+          const again = yield* Effect.result(
+            (yield* Tokens).returnToWallet(lost.transfer.id),
+          );
+          const { proofs, operations } = yield* inventory;
+          return {
+            lost,
+            again,
+            proofs,
+            stored: operationById(operations, lost.transfer.id),
+          };
+        }),
+      );
+
+      assert(Exit.isSuccess(exit));
+      const { lost, again, proofs, stored } = exit.value;
+      expect(again).toMatchObject(result);
+      expect(stored).toMatchObject({ status, counter: lost.stored?.counter });
+      expect(secretsOf(proofsIn(proofs, "available"))).toEqual(booked);
+      expect(receiveCalls()).toBe(1);
+    },
+  );
+
+  it.each([
+    new MintOperationError(11001, "Token already spent."),
+    new MintOperationError(11005, "outputs have already been signed before"),
+  ])(
+    "books a take-back whose first request ran only while it was being repeated: $code",
+    async (answer) => {
+      let swaps = 0;
+      const { run, receiveCalls } = makeHarness({
+        receive: () => {
+          swaps += 1;
+          return Promise.reject(
+            swaps === 1 ? new Error("connection lost") : answer,
+          );
+        },
+        checkProofsStates: answerProofStates((secret) =>
+          secret.startsWith("sec-") ? "SPENT" : "UNSPENT",
+        ),
+        restore: () =>
+          Promise.resolve({ proofs: swaps === 1 ? [] : swappedProofs }),
+      });
+
+      const exit = await run(
+        Effect.gen(function* () {
+          const lost = yield* returnSeeded({ kind: "send", status: "issued" });
+          yield* (yield* Tokens).returnToWallet(lost.transfer.id);
+          return { lost, ...(yield* inventory) };
+        }),
+      );
+
+      assert(Exit.isSuccess(exit));
+      const { lost, proofs, operations } = exit.value;
+      expect(secretsOf(proofsIn(proofs, "available"))).toEqual([
+        "fresh-1",
+        "fresh-2",
+      ]);
+      // The repeat asked for the same outputs, so only one of them could run.
+      expect(operationById(operations, lost.transfer.id)).toMatchObject({
+        status: "returned",
+        counter: lost.stored?.counter,
+      });
+      expect(receiveCalls()).toBe(2);
+    },
+  );
 
   it("keeps an externalized send in its status on a definitive rejection, recording it", async () => {
     const { run } = makeHarness({

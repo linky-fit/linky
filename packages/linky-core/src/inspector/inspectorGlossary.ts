@@ -274,7 +274,7 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
   "paymentRequest.lightningMove":
     "To pay a request at a mint the wallet held too little at, the amount plus the send's fee allowance was moved over Lightning (melt at the source, mint at the target). Once moved, the sats stay at the target even if the payment then fails.",
   "paymentRequest.delivery":
-    "The NUT-18 payment payload left over the request's transport: a NIP-17 message to the request's nprofile and its relays, or a POST to its URL. queued means the message is stored but no relay took it yet; failed POSTs are taken back into the wallet.",
+    "The NUT-18 payment payload left over the request's transport: a NIP-17 message to the request's nprofile and its relays, or a POST to its URL. queued means the message is stored but no relay took it yet; failed POSTs are taken back into the wallet. A delivered POST with a detail failed at the transport, but the mint says its recipient claimed the token; unconfirmed means the mint could not tell, so the send stays pending.",
   "messages.deleted":
     "The user deleted a message for both sides: the local row became a placeholder (deletedAtSec set, text replaced), its reactions went, and a NIP-09 deletion request (kind 5 with a k tag naming the message kind) was queued for the peer. The rumor link is the deletion, the message link the deleted rumor id.",
   "reactions.oldKept":

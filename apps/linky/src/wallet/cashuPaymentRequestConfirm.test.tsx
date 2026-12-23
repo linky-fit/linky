@@ -46,6 +46,7 @@ const request: CashuPaymentRequestMessageInfo = {
   preferredTransport: "nostr",
   lockTo: null,
   requestId: null,
+  singleUse: false,
   transportNprofile: null,
   transportPostUrl: null,
   transportPubkeyHex: parsePubkey("ab".repeat(32)),

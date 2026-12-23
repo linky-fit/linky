@@ -116,6 +116,7 @@ const request: CashuPaymentRequestMessageInfo = {
   preferredTransport: "post",
   lockTo: null,
   requestId: null,
+  singleUse: false,
   transportNprofile: null,
   transportPostUrl: "https://shop.example/pay",
   transportPubkeyHex: null,

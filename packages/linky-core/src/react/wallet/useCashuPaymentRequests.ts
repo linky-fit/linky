@@ -21,6 +21,7 @@ import {
   parseCashuPaymentRequestMessage,
   type CashuPaymentRequestMessageInfo,
 } from "../../lib/paymentRequestMessage";
+import { earlierPaymentOf } from "../../lib/paymentRequestStatus";
 import type { ReplyContext } from "../../state/messages/chat";
 import { allowTestMintsAtom } from "../../state/session/settings";
 import {
@@ -28,6 +29,11 @@ import {
   type PendingCashuPaymentRequest,
 } from "../../state/shell/confirmations";
 import { defaultMintAtom } from "../../state/wallet/defaultMint";
+import {
+  historyLoadedAtom,
+  transactionRecordsAtom,
+  walletOperationsAtom,
+} from "../../state/wallet/history";
 import type { OnchainTransferPaymentOptions } from "../../state/wallet/walletCommands";
 import {
   planPaymentRequestMint,
@@ -226,8 +232,18 @@ export const useCashuPaymentRequests = ({
   );
 
   /** Whether a mint the wallet holds covers the request, so it need not go over Lightning. */
+  const historyLoaded = useAtomValue(historyLoadedAtom);
+  const transactionRecords = useAtomValue(transactionRecordsAtom);
+  const walletOperations = useAtomValue(walletOperationsAtom);
   const canPayCashuRequest = React.useCallback(
     (request: CashuPaymentRequestMessageInfo): boolean => {
+      // Another leg of the same request would pay it a second time.
+      if (
+        request.requestId !== null &&
+        (!historyLoaded ||
+          earlierPaymentOf(request, transactionRecords, walletOperations))
+      )
+        return true;
       // Whether a held mint supports the lock is only known by asking it; an invoice leg needs no lock.
       if (request.lockTo !== null) return false;
       const plan = planPaymentRequestMint({
@@ -247,7 +263,16 @@ export const useCashuPaymentRequests = ({
       });
       return plan._tag === "Direct" || plan._tag === "NeedsMintMove";
     },
-    [allowTestMints, balances, defaultMint, mintInfoByUrl, requestMints],
+    [
+      allowTestMints,
+      balances,
+      defaultMint,
+      historyLoaded,
+      mintInfoByUrl,
+      requestMints,
+      transactionRecords,
+      walletOperations,
+    ],
   );
 
   const quote = React.useCallback(
