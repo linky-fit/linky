@@ -33,7 +33,7 @@ export const conversationLabel = (
     .filter(Boolean)
     .join(", ");
 
-/** Words a mentioned contact as its name and a token as its amount, for a label that can't show their pills. */
+/** Words a mentioned contact as its name a token as its amount and a payment request as one, for a label that can't show their pills. */
 export const useDescribeEntity = (): DescribeEntity => {
   const { t } = useTranslation();
   const { formatDisplayedAmountText } = useDisplayAmounts();
@@ -47,6 +47,7 @@ export const useDescribeEntity = (): DescribeEntity => {
           ? name
           : t("unknownContactTitle");
       }
+      if (/^creq/i.test(entity)) return t("requestPaymentLabel");
       const token = getCashuTokenMessageInfo(entity);
       if (token) return formatDisplayedAmountText(token.amount ?? 0);
       // A token that doesn't parse, unlike the plain word "cashu".

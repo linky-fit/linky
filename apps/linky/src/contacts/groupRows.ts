@@ -1,7 +1,9 @@
 import { encodeNpub, type Pubkey } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
+import { formatChatMessagePreviewText } from "@linky-fit/linky-core/lib/chatMessageDisplay";
 import { contactPictureUrl } from "@linky-fit/linky-core/lib/derivedProfile";
 import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useProfileCache";
+import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import {
   type GroupConversation,
   useGroupConversations,
@@ -56,6 +58,7 @@ export function useGroupRows(
   const pictures = useNostrPictureByNpub();
   const { t } = useTranslation();
   const describeEntity = useDescribeEntity();
+  const { formatDisplayedAmountText } = useDisplayAmounts();
   const search = normalizeSearchText(useAtomValue(contactsSearchAtom));
   return useMemo(() => {
     if (paying || filter || !groups) return [];
@@ -91,7 +94,15 @@ export function useGroupRows(
             {
               name: title,
               unread,
-              preview: groupMessagePreview(latest, author, t, describeEntity),
+              preview: groupMessagePreview(latest, author, t, (content) =>
+                formatChatMessagePreviewText({
+                  content,
+                  describeEntity,
+                  direction: latest.from === me ? "out" : "in",
+                  formatDisplayedAmountText,
+                  t,
+                }),
+              ),
               time,
             },
             t,
@@ -111,6 +122,7 @@ export function useGroupRows(
     blocked,
     describeEntity,
     filter,
+    formatDisplayedAmountText,
     groups,
     me,
     nameOf,
