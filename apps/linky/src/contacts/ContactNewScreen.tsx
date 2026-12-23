@@ -14,6 +14,7 @@ import { scanCommandsAtom } from "@linky-fit/linky-core/state/shell/scan";
 import { firstName } from "@linky-fit/linky-core/utils/formatting";
 import {
   Button,
+  Form,
   IconButton,
   LoadingState,
   NearbyAvatar,
@@ -23,6 +24,7 @@ import {
   Notice,
   Section,
   Stack,
+  SubmitButton,
   Text,
   TextField,
   useTourTarget,
@@ -149,129 +151,141 @@ export function ContactNewScreen() {
   const isDetails = step === "details";
 
   return (
-    <AppScreen
-      route={ROUTE}
-      onBack={isDetails ? () => setContactNewStep("search") : undefined}
-      trailing={isDetails ? undefined : <NewGroupButton />}
-      footer={
-        isDetails ? (
-          <Button
-            icon="Save"
-            onPress={() => void editor.handleSaveContact()}
-            loading={editor.isSavingContact}
-            testID="contact-save"
-          >
-            {t("saveContact")}
-          </Button>
-        ) : undefined
-      }
+    <Form
+      flex={1}
+      gap="$none"
+      onSubmit={() => {
+        // The search step has its own Enter.
+        if (isDetails) void editor.handleSaveContact();
+      }}
     >
-      {isDetails ? (
-        <ContactFields form={form} groupNames={groupNames} setForm={setForm} />
-      ) : (
-        <Stack
-          gap="$md"
-          onLayout={({ nativeEvent }) => {
-            if (nativeEvent.layout.width > 0)
-              setRowWidth(nativeEvent.layout.width);
-          }}
-        >
-          <Text color="$colorMuted">{t("contactNewIntro")}</Text>
-          <Button
-            icon="ScanLine"
-            onPress={() => scan?.read().openScan()}
-            disabled={scan === null || editor.isSavingContact}
-            ref={scanTarget}
-            testID="scan-contact-button"
-          >
-            {t("contactLoadQr")}
-          </Button>
-          <TextField
-            label={t("contactSearchLabel")}
-            value={form.npub}
-            onChangeText={(npub) => {
-              search.queryTyped();
-              setForm({ ...form, npub });
-            }}
-            onSubmitEditing={() => void search.runSearch()}
-            placeholder={t("contactSearchPlaceholder")}
-            autoCapitalize="none"
-            autoCorrect={false}
-            enterKeyHint="search"
-            testID="contact-search-input"
-            trailing={
-              <IconButton
-                icon="ClipboardPaste"
-                size="sm"
-                fullTouchTarget
-                onMouseDown={keepInputFocus}
-                accessibilityLabel={t("paste")}
-                onPress={() => void pasteSearch()}
-              />
-            }
-          />
-          {search.canCreateContactFromSearch ? (
-            <Button
-              variant="secondary"
-              alignSelf="flex-start"
-              onPress={createManualFromSearch}
-              testID="contact-create-from-query"
+      <AppScreen
+        route={ROUTE}
+        onBack={isDetails ? () => setContactNewStep("search") : undefined}
+        trailing={isDetails ? undefined : <NewGroupButton />}
+        footer={
+          isDetails ? (
+            <SubmitButton
+              icon="Save"
+              loading={editor.isSavingContact}
+              testID="contact-save"
             >
-              {search.queryIsLightningAddress
-                ? t("contactSaveLightningAddress")
-                : t("contactSearchCreateFromQuery")}
+              {t("saveContact")}
+            </SubmitButton>
+          ) : undefined
+        }
+      >
+        {isDetails ? (
+          <ContactFields
+            form={form}
+            groupNames={groupNames}
+            setForm={setForm}
+          />
+        ) : (
+          <Stack
+            gap="$md"
+            onLayout={({ nativeEvent }) => {
+              if (nativeEvent.layout.width > 0)
+                setRowWidth(nativeEvent.layout.width);
+            }}
+          >
+            <Text color="$colorMuted">{t("contactNewIntro")}</Text>
+            <Button
+              icon="ScanLine"
+              onPress={() => scan?.read().openScan()}
+              disabled={scan === null || editor.isSavingContact}
+              ref={scanTarget}
+              testID="scan-contact-button"
+            >
+              {t("contactLoadQr")}
             </Button>
-          ) : null}
-          {search.searchResults ? (
-            <Stack gap="$xs">
-              {search.searchResults.contacts.map((candidate) => (
-                <ContactSearchCandidateRow
-                  key={candidate.npub}
-                  testID="contact-new-search-result"
-                  candidate={candidate}
-                  isSavingContact={editor.isSavingContact}
-                  onAdd={(found) =>
-                    void editor.addNewContactFromSearchResult(found)
-                  }
-                  onOpen={openContactCandidate}
+            <TextField
+              label={t("contactSearchLabel")}
+              value={form.npub}
+              onChangeText={(npub) => {
+                search.queryTyped();
+                setForm({ ...form, npub });
+              }}
+              onSubmitEditing={() => void search.runSearch()}
+              placeholder={t("contactSearchPlaceholder")}
+              autoCapitalize="none"
+              autoCorrect={false}
+              enterKeyHint="search"
+              testID="contact-search-input"
+              trailing={
+                <IconButton
+                  icon="ClipboardPaste"
+                  size="sm"
+                  fullTouchTarget
+                  onMouseDown={keepInputFocus}
+                  accessibilityLabel={t("paste")}
+                  onPress={() => void pasteSearch()}
                 />
-              ))}
-            </Stack>
-          ) : null}
-          {search.searchError ? (
-            <Notice tone="danger" title={search.searchError} />
-          ) : null}
-          {search.showSearchLoader ? (
-            <LoadingState label={t("contactSearching")} />
-          ) : null}
-          {beaconSupported ? <BeaconOffer /> : null}
-          {!search.searchQuery && suggestedPeople.length > 0 ? (
-            <Stack paddingTop="$xxl">
-              <Section title={t("contactSuggestionsTitle")}>
-                <NearbyRow accessibilityLabel={t("contactSuggestionsTitle")}>
-                  {suggestedPeople.map(({ badge, candidate }) => {
-                    const displayName =
-                      (candidate.name || candidate.query || "").trim() ||
-                      t("contact");
-                    return (
-                      <NearbyAvatar
-                        key={candidate.npub}
-                        name={displayName}
-                        imageUrl={candidate.pictureUrl ?? undefined}
-                        label={firstName(displayName)}
-                        badge={badge}
-                        onPress={() =>
-                          void editor.addNewContactFromSearchResult(candidate)
-                        }
-                      />
-                    );
-                  })}
-                </NearbyRow>
-              </Section>
-            </Stack>
-          ) : null}
-        </Stack>
-      )}
-    </AppScreen>
+              }
+            />
+            {search.canCreateContactFromSearch ? (
+              <Button
+                variant="secondary"
+                alignSelf="flex-start"
+                onPress={createManualFromSearch}
+                testID="contact-create-from-query"
+              >
+                {search.queryIsLightningAddress
+                  ? t("contactSaveLightningAddress")
+                  : t("contactSearchCreateFromQuery")}
+              </Button>
+            ) : null}
+            {search.searchResults ? (
+              <Stack gap="$xs">
+                {search.searchResults.contacts.map((candidate) => (
+                  <ContactSearchCandidateRow
+                    key={candidate.npub}
+                    testID="contact-new-search-result"
+                    candidate={candidate}
+                    isSavingContact={editor.isSavingContact}
+                    onAdd={(found) =>
+                      void editor.addNewContactFromSearchResult(found)
+                    }
+                    onOpen={openContactCandidate}
+                  />
+                ))}
+              </Stack>
+            ) : null}
+            {search.searchError ? (
+              <Notice tone="danger" title={search.searchError} />
+            ) : null}
+            {search.showSearchLoader ? (
+              <LoadingState label={t("contactSearching")} />
+            ) : null}
+            {beaconSupported ? <BeaconOffer /> : null}
+            {!search.searchQuery && suggestedPeople.length > 0 ? (
+              <Stack paddingTop="$xxl">
+                <Section title={t("contactSuggestionsTitle")}>
+                  <NearbyRow accessibilityLabel={t("contactSuggestionsTitle")}>
+                    {suggestedPeople.map(({ badge, candidate }) => {
+                      const displayName =
+                        (candidate.name || candidate.query || "").trim() ||
+                        t("contact");
+                      return (
+                        <NearbyAvatar
+                          key={candidate.npub}
+                          name={displayName}
+                          imageUrl={candidate.pictureUrl ?? undefined}
+                          label={firstName(displayName)}
+                          badge={badge}
+                          onPress={() =>
+                            void editor.addNewContactFromSearchResult(candidate)
+                          }
+                        />
+                      );
+                    })}
+                  </NearbyRow>
+                </Section>
+              </Stack>
+            ) : null}
+          </Stack>
+        )}
+      </AppScreen>
+    </Form>
   );
 }

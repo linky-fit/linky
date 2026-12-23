@@ -5,9 +5,10 @@ import {
   useContactEditorWatchers,
 } from "@linky-fit/linky-core/react/contacts/useContactEditor";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
+import { Form, SubmitButton } from "@linky-fit/ui";
 import { Effect } from "effect";
 import { afterEach, expect, it, vi } from "vitest";
-import { buttonNamed, byTestId, press, typeInto } from "../../test/dom";
+import { buttonNamed, byTestId, press, pressEnter, typeInto } from "../../test/dom";
 import { render } from "../../test/render";
 import { ContactFields } from "./ContactFields";
 
@@ -28,7 +29,7 @@ function ContactForm({ params }: { readonly params: Params }) {
   useContactEditorWatchers(params);
   const editor = useContactEditor(params);
   return (
-    <>
+    <Form onSubmit={() => void editor.handleSaveContact()}>
       <ContactFields
         form={editor.form}
         groupNames={["Work"]}
@@ -36,9 +37,9 @@ function ContactForm({ params }: { readonly params: Params }) {
         setForm={editor.setForm}
       />
       {editor.contactEditsSavable || params.screen === "contactNew" ? (
-        <button onClick={() => void editor.handleSaveContact()}>Save</button>
+        <SubmitButton>Save</SubmitButton>
       ) : null}
-    </>
+    </Form>
   );
 }
 
@@ -74,6 +75,7 @@ const openForm = async (contact: Omit<Contact, "id"> | null) => {
     insert,
     setStatus,
     update,
+    pressEnter: (name: string) => pressEnter(field(name)),
     pressButton: (name: string) => press(buttonNamed(view, name)),
     saveButton: () => buttonNamed(view, "Save"),
     type: (name: string, value: string) => typeInto(field(name), value),
@@ -188,4 +190,31 @@ it("leaves out a typed group whose chip is tapped on and off", async () => {
   await form.pressButton("Work");
 
   expect(form.saveButton()).toBeNull();
+});
+
+it("saves on Enter only when there is something to save", async () => {
+  const form = await openForm({ name: "Alice" });
+
+  await form.pressEnter("name");
+  expect(form.update).not.toHaveBeenCalled();
+
+  await form.type("name", "Alice B");
+  await form.pressEnter("name");
+  expect(form.update).toHaveBeenCalledOnce();
+});
+
+it("confirms the typed group on Enter without saving the contact", async () => {
+  const form = await openForm({ name: "Alice" });
+
+  await form.type("group", "Family");
+  await form.pressEnter("group");
+  expect(form.field("group")?.value).toBe("");
+  await form.pressEnter("group");
+  expect(form.update).not.toHaveBeenCalled();
+
+  await form.pressEnter("name");
+  expect(form.update).toHaveBeenCalledExactlyOnceWith(
+    expect.anything(),
+    expect.objectContaining({ groupNamesJson: '["Family"]' }),
+  );
 });

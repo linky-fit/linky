@@ -13,9 +13,10 @@ import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { walletOpsAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import { walletBalancesOf } from "@linky-fit/linky-core/testing/walletFakes";
+import { Exit } from "effect";
 import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { byTestId, press, typeInto } from "../../test/dom";
+import { byTestId, press, pressEnter, typeInto } from "../../test/dom";
 import { render } from "../../test/render";
 import { fakeWalletCommands } from "../../test/walletCommands";
 import { ProfileEditScreen } from "./ProfileEditScreen";
@@ -40,6 +41,14 @@ vi.mock(
     };
   },
 );
+const publishStatus = vi.hoisted(() => vi.fn());
+vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@linky-fit/linkstr-react")>()),
+  useLinkstrCommands: () => ({
+    publishProfile: async () => Exit.void,
+    publishStatus,
+  }),
+}));
 vi.mock("./useOwnProfileRead", () => ({
   useOwnProfileRead: () => ({ read: "read" }),
 }));
@@ -144,4 +153,24 @@ it("sells an address for its price without asking which mint pays", async () => 
       commands.payLightningInvoiceWithCashu,
     ).toHaveBeenCalledExactlyOnceWith(invoice),
   );
+});
+
+it("saves on Enter only while the save button shows", async () => {
+  installDistribution("web");
+  publishStatus.mockResolvedValue(Exit.void);
+  const registry = makeTestAppRegistry({
+    session: signedInSession({
+      nsec: encodeNsec(NostrSecretKey.make(createSecretKey(11))),
+    }),
+  });
+  registry.set(ownedLightningAddressesAtom, { addresses: [], loading: false });
+  const screen = await render(<ProfileEditScreen />, registry);
+  const name = byTestId<HTMLInputElement>(screen, "profile-edit-name");
+
+  await pressEnter(name);
+  expect(publishStatus).not.toHaveBeenCalled();
+
+  await typeInto(name, "Alice");
+  await pressEnter(name);
+  expect(publishStatus).toHaveBeenCalledOnce();
 });

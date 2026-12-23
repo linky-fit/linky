@@ -145,6 +145,10 @@ export function ContactFields({
           }}
           onBlur={() => commitGroupInput(form.groupInput)}
           onSubmitEditing={() => commitGroupInput(form.groupInput)}
+          onKeyDown={(event) => {
+            // Enter confirms the group here instead of submitting the form.
+            if (event.key === "Enter") event.preventDefault();
+          }}
           submitBehavior="submit"
           placeholder={t("groupPlaceholder")}
           testID="contact-group"
