@@ -312,13 +312,15 @@ export const de = {
   paymentsHistoryFee: "Gebühr",
   deleteAccount: "Konto löschen",
   deleteConsequences:
-    "Kontakte, Nachrichten und Einstellungen werden endgültig gelöscht. Dieser Seed öffnet Linky nie wieder.\n\nSynchronisiere und schließe Linky auf anderen Geräten, schließe Zahlungen ab und leere alle Mints.",
+    "Kontakte, Nachrichten und Einstellungen werden endgültig gelöscht. Dieser Seed öffnet Linky nie wieder. Deine @linky.fit-Adressen nehmen keine neuen Zahlungen mehr an. Der Name bleibt gesperrt.\n\nSynchronisiere und schließe Linky auf anderen Geräten, schließe Zahlungen ab und leere alle Mints.",
   deleteDetails: "Was bleibt",
   deleteRetention:
-    "Linky bittet Nostr-Relays, dein öffentliches Profil, deine Anzeigen (auch weitergegebene) und deine Bargeldpräferenz zu löschen. Offline-Relays erhalten die Anfrage möglicherweise nicht und ältere Apps können die Daten erneut veröffentlichen.\n\nBewahre den Seed für Fazole auf. Gemeinsame Wallet-Daten, Fazole-Supportchats, Lightning-Adressen und Zahlungsansprüche bleiben. Linky entfernt die Push-Registrierungen dieser Identität.\n\nRelays löschen den verschlüsselten Verlauf möglicherweise später, ohne garantierte Frist. Ältere Apps, Nostr-Relays, Mints und Empfänger können Kopien behalten.",
+    "Linky bittet Nostr-Relays, dein öffentliches Profil, deine Anzeigen (auch weitergegebene) und deine Bargeldpräferenz zu löschen. Offline-Relays erhalten die Anfrage möglicherweise nicht und ältere Apps können die Daten erneut veröffentlichen.\n\nBewahre den Seed für Fazole auf. Gemeinsame Wallet-Daten und Fazole-Supportchats bleiben. Linky behält Hashwerte gegen Wiederverwendung und Daten zur Prüfung und Abholung verspäteter Zahlungen. Adressen anderer Anbieter bleiben unberührt. Linky entfernt die Push-Registrierungen dieser Identität.\n\nRelays löschen den verschlüsselten Verlauf möglicherweise später, ohne garantierte Frist. Ältere Apps, Nostr-Relays, Mints und Empfänger können Kopien behalten.",
   deleteType: "Zur Bestätigung DELETE eingeben",
   deleteSync:
     "Warte, bis alle Evolu-Relays synchronisiert sind. Aktiviere deaktivierte Relays und versuche es mit dauerhaftem Speicher erneut.",
+  deleteAddressPending:
+    "Warte, bis offene Rechnungen ablaufen, hole eingehende Zahlungen ab und versuche es erneut.",
   deleteFunds:
     "Prüfe alle Mints, offenen Zahlungen, Überweisungen, Daueraufträge und Adressanfragen. Es wurde kein Geld bewegt.",
   deleteIdentity:

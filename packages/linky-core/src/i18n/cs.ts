@@ -305,13 +305,15 @@ export const cs = {
 
   deleteAccount: "Smazat účet",
   deleteConsequences:
-    "Kontakty, zprávy a nastavení se trvale smažou. Tímto seedem už Linky neotevřete.\n\nNejdřív synchronizujte a zavřete ostatní zařízení, dokončete platby a vyberte peníze ze všech mincoven.",
+    "Kontakty, zprávy a nastavení se trvale smažou. Tímto seedem už Linky neotevřete. Vaše adresy @linky.fit přestanou přijímat nové platby. Jméno už nepůjde znovu použít.\n\nNejdřív synchronizujte a zavřete ostatní zařízení, dokončete platby a vyberte peníze ze všech mincoven.",
   deleteDetails: "Co zůstane",
   deleteRetention:
-    "Linky požádá servery Nostr o smazání veřejného profilu, inzerátů (včetně těch předaných dál) a předvolby hotovosti. Nedostupné servery nemusí žádost dostat a starší aplikace mohou údaje znovu zveřejnit.\n\nSeed si nechte pro Fazole. Sdílené záznamy peněženky, chat s podporou Fazole, lightningové adresy a nároky na platby zůstanou. Linky odhlásí oznámení této identity.\n\nServery mohou šifrovanou historii smazat později, bez zaručeného termínu. Starší aplikace, servery Nostr, mincovny a příjemci si mohou nechat kopie.",
+    "Linky požádá servery Nostr o smazání veřejného profilu, inzerátů (včetně těch předaných dál) a předvolby hotovosti. Nedostupné servery nemusí žádost dostat a starší aplikace mohou údaje znovu zveřejnit.\n\nSeed si nechte pro Fazole. Sdílené záznamy peněženky a chat s podporou Fazole zůstanou. Linky uchová otisky proti opětovnému použití a záznamy pro ověření a vyzvednutí pozdních plateb. Adres u jiných služeb se smazání netýká. Linky odhlásí oznámení této identity.\n\nServery mohou šifrovanou historii smazat později, bez zaručeného termínu. Starší aplikace, servery Nostr, mincovny a příjemci si mohou nechat kopie.",
   deleteType: "Pro potvrzení napište DELETE",
   deleteSync:
     "Počkejte na synchronizaci všech serverů Evolu. Zapněte vypnuté servery a zkuste to znovu s trvalým úložištěm.",
+  deleteAddressPending:
+    "Počkejte, až vyprší otevřené faktury, vyzvedněte příchozí platby a zkuste to znovu.",
   deleteFunds:
     "Zkontrolujte všechny mincovny, nevyřízené platby, převody, pravidelné platby a registrace adres. Žádné peníze se nepřesunuly.",
   deleteIdentity:

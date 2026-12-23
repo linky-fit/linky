@@ -26,6 +26,7 @@ import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { parseRestoreInput } from "@linky-fit/linky-core/lib/accountSetup";
 import { loadSession } from "@linky-fit/linky-core/platform/session";
 import { readAllPendingOwnAddressClaims } from "@linky-fit/linky-core/state/contacts/ownAddressClaim";
+import { makeNpubCashAuthHeader } from "@linky-fit/linky-core/state/wallet/npubCash";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import {
   evoluAtom,
@@ -158,6 +159,30 @@ async function sameAccount(registry: Registry, store: LinkyStore) {
 }
 
 const confirmed = Schema.is(Schema.Struct({ ok: Schema.Literal(true) }));
+async function retireAddress(serverUrl: string, nsec: string) {
+  const url = `${serverUrl}/api/v1/address`;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20_000);
+  try {
+    const response = await fetch(url, {
+      method: "DELETE",
+      headers: {
+        Authorization: await makeNpubCashAuthHeader(nsec, url, "DELETE"),
+      },
+      signal: controller.signal,
+      redirect: "error",
+    });
+    if (response.status === 409) return "deleteAddressPending" as const;
+    if (!response.ok || !confirmed(await response.json()))
+      return "deleteRetry" as const;
+    return null;
+  } catch {
+    return "deleteRetry" as const;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 async function forgetPush(nsec: string) {
   const { proof } = await proveOwnership(pushServerUrl, nsec, "unsubscribe");
   const response = await postJson(`${pushServerUrl}/unsubscribe-all`, {
@@ -232,7 +257,7 @@ const pendingPaymentPrefixes = [
 
 export async function deleteAccount(registry: Registry) {
   report("confirmed");
-  const { kv, lifecycle } = registry.get(platformAtom);
+  const { kv, lifecycle, config } = registry.get(platformAtom);
   const session = registry.get(sessionAtom);
   const opened = registry.get(evoluAtom);
   const relays = registry.get(evoluRelaySettingsAtom);
@@ -287,6 +312,15 @@ export async function deleteAccount(registry: Registry) {
       };
       const risk = await check();
       if (risk) return risk;
+      const addressError = await retireAddress(
+        config.npubCash.serverUrl,
+        session.secrets.nsec,
+      );
+      if (addressError) {
+        report(addressError);
+        return addressError;
+      }
+      report("Lightning addresses retired");
       marking = true;
       await Effect.runPromise(settings.set("linkyAccountDeleted", "deleted"));
       report("marked");

@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { decode as decodeInvoice } from "light-bolt11-decoder";
+import { readInvoice } from "../invoice";
 import { nip19 } from "nostr-tools";
 import { StoredProof } from "../db";
 import { isValidUsername } from "../username";
@@ -95,7 +95,6 @@ export const UNSETTLED_CLAIM_STATUSES = ["ready", "inflight"];
 const KNOWN_CLAIM_STATUSES = [...UNSETTLED_CLAIM_STATUSES, "spent"];
 const HEX_PUBKEY = /^[0-9a-f]{64}$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const DEFAULT_INVOICE_EXPIRY_SECONDS = 3600;
 
 export function buildPlan(
   fork: ForkSnapshot,
@@ -249,30 +248,6 @@ const forkClaimQuoteId = (claim: ForkClaim) =>
   claim.transaction_id === null
     ? `fork-claim:${claim.id}`
     : (claim.quote_id ?? `fork:${claim.transaction_id}`);
-
-function readInvoice(invoice: string) {
-  try {
-    const { sections } = decodeInvoice(invoice);
-    const valueOf = (name: string) => {
-      const section = sections.find((candidate) => candidate.name === name);
-      return section && "value" in section ? section.value : undefined;
-    };
-    const timestamp = Number(valueOf("timestamp"));
-    const expiry = Number(valueOf("expiry") ?? DEFAULT_INVOICE_EXPIRY_SECONDS);
-    const amountMsat = Number(valueOf("amount"));
-    if (!Number.isSafeInteger(timestamp) || !Number.isSafeInteger(expiry)) {
-      return null;
-    }
-    return {
-      expiresAtMs: (timestamp + expiry) * 1000,
-      amountSat: Number.isSafeInteger(amountMsat)
-        ? Math.ceil(amountMsat / 1000)
-        : null,
-    };
-  } catch {
-    return null;
-  }
-}
 
 function npubToHex(npub: string) {
   try {

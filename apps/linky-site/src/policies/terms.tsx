@@ -15,6 +15,7 @@ const copy = {
         title: "Before you pay",
         paragraphs: [
           "You choose your Cashu mints. These independent services hold the bitcoin behind your ecash. They can fail or refuse to pay. Linky normally holds no funds, but its Lightning address service can temporarily hold incoming ecash.",
+          "Deleting your account permanently stops new payments to your name and npub at @linky.fit. The name cannot be registered again. Settle payments first. Addresses at other services are unaffected.",
           "Check the recipient, amount, fees and automatic payments. Payments can be irreversible. Anyone with a transferable token can spend it.",
         ],
       },
@@ -41,6 +42,7 @@ const copy = {
         title: "Než zaplatíš",
         paragraphs: [
           "Vybíráš si, kterým nezávislým Cashu mintům důvěřuješ. Drží bitcoin, který kryje tvůj ecash. Mohou selhat nebo odmítnout výplatu. Linky běžně nedrží tvé peníze, ale služba Lightning adres může dočasně držet příchozí ecash.",
+          "Smazáním účtu trvale zastavíš nové platby na své jméno i npub u @linky.fit. Jméno už nepůjde zaregistrovat. Nejdřív dokonči platby. Adres u jiných služeb se smazání netýká.",
           "Zkontroluj příjemce, částku, poplatky a automatické platby. Platby mohou být nevratné. Přenosný token může utratit každý, kdo ho má.",
         ],
       },
@@ -67,6 +69,7 @@ const copy = {
         title: "Vor der Zahlung",
         paragraphs: [
           "Du entscheidest, welchen unabhängigen Cashu-Mints du vertraust. Sie halten die Bitcoin, die dein Ecash decken, und können ausfallen oder die Auszahlung verweigern. Linky verwahrt normalerweise kein Geld für dich. Der Dienst für Lightning-Adressen kann eingehendes Ecash vorübergehend halten.",
+          "Nach der Kontolöschung nehmen dein Name und dein npub bei @linky.fit dauerhaft keine neuen Zahlungen mehr an. Der Name bleibt gesperrt. Schließe zuerst Zahlungen ab. Adressen anderer Anbieter bleiben unberührt.",
           "Prüfe Empfänger, Betrag, Gebühren und automatische Zahlungen. Zahlungen können endgültig sein. Wer einen übertragbaren Token hat, kann ihn ausgeben.",
         ],
       },
@@ -93,6 +96,7 @@ const copy = {
         title: "Pred platbou",
         paragraphs: [
           "Vyberáš si, ktorým nezávislým Cashu mintom dôveruješ. Držia bitcoin, ktorý kryje tvoj ecash. Môžu zlyhať alebo odmietnuť výplatu. Linky bežne nedrží tvoje peniaze, ale služba Lightning adries môže dočasne držať prichádzajúci ecash.",
+          "Odstránením účtu natrvalo zastavíš nové platby na svoje meno aj npub u @linky.fit. Meno už nebude možné zaregistrovať. Najprv dokonči platby. Adries u iných služieb sa odstránenie netýka.",
           "Skontroluj príjemcu, sumu, poplatky a automatické platby. Platby môžu byť nevratné. Prenosný token môže minúť každý, kto ho má.",
         ],
       },

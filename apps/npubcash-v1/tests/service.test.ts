@@ -130,6 +130,25 @@ const call = async (
   };
 };
 
+const path = "/api/v1/address";
+const signedDeletion = (key: Uint8Array, offset = 0, method = "DELETE") => {
+  const url = "https://npub.linky.fit" + path;
+  const authorization = nip98.getToken(
+    url,
+    method,
+    (event) =>
+      finalizeEvent({ ...event, created_at: event.created_at + offset }, key),
+    true,
+  );
+  return async () =>
+    handle(
+      new Request(url, {
+        method: "DELETE",
+        headers: { host: "npub.linky.fit", authorization: await authorization },
+      }),
+    );
+};
+
 const claimOf = async (quoteId: string) =>
   db.claim({ mint_url: mintUrl, quote_id: quoteId });
 
@@ -188,6 +207,7 @@ describe("worker and claim", () => {
     expect((await claimOf(quoteId))?.status).toBe("ready");
     expect(await v3QuoteState(quoteId)).toBe("ISSUED");
 
+    expect((await call(userKey, "DELETE", "/api/v1/address")).status).toBe(409);
     const first = await call(userKey, "GET", "/api/v1/claim");
     const again = await call(userKey, "GET", "/api/v1/claim");
     const token = first.body?.data?.token ?? "";
@@ -202,11 +222,15 @@ describe("worker and claim", () => {
     const received = await wallet.receive(token);
     expect(received.length).toBeGreaterThan(0);
 
+    expect((await signedDeletion(userKey, 2)()).status).toBe(200);
     expect(await call(userKey, "GET", "/api/v1/claim")).toEqual({
       status: 200,
       body: { error: true, message: "No proofs to claim" },
     });
-    expect((await claimOf(quoteId))?.status).toBe("spent");
+    expect(await claimOf(quoteId)).toBeUndefined();
+    const [issued] =
+      await db.sql`SELECT pubkey FROM mint_quotes WHERE quote_id = ${quoteId}`;
+    expect(issued.pubkey).toBe("");
   });
 
   test("skips quotes locked to the user's key", async () => {
@@ -283,6 +307,69 @@ describe("info", () => {
   });
 });
 
+describe("username fee recovery", () => {
+  test("checks one old fee per tick and retires unpaid invoices even without quote expiry", async () => {
+    const invoice =
+      "lnbc2500u1pvjluezsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygspp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdq5xysxxatsyp3k7enxv4jsxqzpu9qrsgquk0rl77nj30yxdy8j9vdx85fkpmdla2087ne0xh8nhedh8w27kyke0lp53ut353s06fv3qfegext0eh0ymjpf39tuven09sam30g4vgpfna3rh";
+    const checks: string[] = [];
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch(request) {
+        const quote = new URL(request.url).pathname.split("/").at(-1) ?? "";
+        checks.push(quote);
+        return Response.json({
+          quote,
+          request: invoice,
+          amount: 5000,
+          unit: "sat",
+          state: "UNPAID",
+        });
+      },
+    });
+    const url = server.url.origin;
+    try {
+      await db.sql`
+        INSERT INTO v1_claims (mint_url, quote_id, pubkey, amount, status, created_at)
+        VALUES (${url}, 'first', ${config.operatorPubkey}, 5000, 'unpaid', NOW() - interval '3 days'),
+               (${url}, 'second', ${config.operatorPubkey}, 5000, 'unpaid', NOW() - interval '2 days'),
+               (${url}, 'fresh', ${config.operatorPubkey}, 5000, 'unpaid', NOW())`;
+      await tick();
+      expect(checks).toEqual(["first"]);
+      await tick();
+      await db.migrate();
+      await tick();
+      expect(checks).toEqual(["first", "second"]);
+    } finally {
+      await db.sql`DELETE FROM v1_claims WHERE mint_url = ${url}`;
+      await server.stop();
+    }
+  });
+
+  test("defers interrupted checks and keeps future invoices scheduled", async () => {
+    const key = { mint_url: mintUrl, quote_id: "retry" };
+    await db.sql`
+      INSERT INTO v1_claims (mint_url, quote_id, pubkey, amount, status, created_at)
+      VALUES (${mintUrl}, ${key.quote_id}, ${config.operatorPubkey}, 5000, 'unpaid', NOW() - interval '2 days')`;
+    expect((await db.takeDueFee())?.quote_id).toBe(key.quote_id);
+    expect(await db.takeDueFee()).toBeUndefined();
+    await db.scheduleFeeCheck(key, new Date(Date.now() + 86_400_000));
+    const [row] =
+      await db.sql`SELECT next_fee_check_at > NOW() + interval '23 hours' AS deferred
+      FROM v1_claims WHERE quote_id = ${key.quote_id}`;
+    expect(row?.deferred).toBe(true);
+  });
+
+  test("recovers a paid fee even when the buyer never confirms", async () => {
+    const { quote } = await paidQuote(5000);
+    await db.sql`
+      INSERT INTO v1_claims (mint_url, quote_id, pubkey, amount, status, created_at)
+      VALUES (${mintUrl}, ${quote}, ${config.operatorPubkey}, 5000, 'unpaid', NOW() - interval '2 days')`;
+    await tick();
+    expect((await claimOf(quote))?.status).toBe("ready");
+  });
+});
+
 describe("username purchase", () => {
   const offer = async (userKey: Uint8Array, username: string) => {
     const response = await call(userKey, "PUT", "/api/v1/info/username", {
@@ -356,5 +443,53 @@ describe("username purchase", () => {
     const [owner]: { count: number }[] =
       await db.sql`SELECT COUNT(*)::int AS count FROM l_users WHERE name = 'carol'`;
     expect(owner?.count).toBe(1);
+  });
+});
+
+describe("DELETE /api/v1/address", () => {
+  test("retires only the signer and prevents v1 and v3 reassigning the name or issuing new invoices", async () => {
+    const alice = generateSecretKey();
+    const bob = generateSecretKey();
+    const owner = getPublicKey(alice);
+    await db.setName(owner, "retired", mintUrl);
+    expect((await signedDeletion(alice, -120)()).status).toBe(401);
+    expect((await signedDeletion(alice, 0, "GET")()).status).toBe(401);
+    expect((await signedDeletion(bob)()).status).toBe(200);
+    expect((await db.user(owner))?.name).toBe("retired");
+    const send = signedDeletion(alice);
+    expect(
+      (await Promise.all([send(), send()])).map((r) => r.status).sort(),
+    ).toEqual([200, 401]);
+    expect((await signedDeletion(alice, 2)()).status).toBe(200);
+    expect(await db.user(owner)).toBeUndefined();
+    const other = getPublicKey(generateSecretKey());
+    expect(await db.nameTaken("retired", other)).toBe(true);
+    expect(await db.setName(other, "retired", mintUrl)).toBe(false);
+    await db.setMint(owner, mintUrl);
+    expect(await db.user(owner)).toBeUndefined();
+    expect(await db.setName(other, "different", mintUrl)).toBe(true);
+    const inserted = await db.sql`
+      INSERT INTO mint_quotes (unit,mint_url,payment_request,quote_id,expires_at,amount,pubkey,state)
+      VALUES ('sat',${mintUrl},'test','late',NOW(),1,${owner},'UNPAID') RETURNING id`;
+    expect(inserted).toHaveLength(0);
+  });
+
+  test("keeps open invoices and late settlement attached to the original owner", async () => {
+    const key = generateSecretKey();
+    const owner = getPublicKey(key);
+    await db.setName(owner, "pending", mintUrl);
+    await db.sql`
+      INSERT INTO mint_quotes (unit,mint_url,payment_request,quote_id,expires_at,amount,pubkey,state)
+      VALUES ('sat',${mintUrl},'test','pending',NOW(),1,${owner},'UNPAID')`;
+    const send = signedDeletion(key);
+    expect((await send()).status).toBe(409);
+    expect((await db.user(owner))?.name).toBe("pending");
+    await db.sql`UPDATE mint_quotes SET state='EXPIRED' WHERE pubkey=${owner}`;
+    expect((await send()).status).toBe(401);
+    expect((await signedDeletion(key, 2)()).status).toBe(200);
+    const late =
+      await db.sql`UPDATE mint_quotes SET state='PAID' WHERE pubkey=${owner} RETURNING id`;
+    expect(late).toHaveLength(1);
+    expect((await signedDeletion(key, 4)()).status).toBe(409);
   });
 });
