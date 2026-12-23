@@ -141,7 +141,7 @@ const calls = (path: string) =>
 
 describe("registerNativePushNotifications", () => {
   it("registers directional wake digests only for saved unblocked peers", async () => {
-    installDistribution("iosMarketplace");
+    installDistribution("development");
     const friend = makeIdentity();
     const blocked = makeIdentity();
     phone.os = "ios";

@@ -1,8 +1,10 @@
 # Voice calls and turn.linky.fit
 
-Calls are available on web, Android, iOS marketplace installs and supported
-development builds. App Store, TestFlight and unidentified installs ignore
-call invitations and leave the synced preference and public profile alone.
+Calls are available on web, Android and supported iOS development builds.
+App Store, TestFlight and alternative marketplaces share one production iOS
+build without microphone access or the audio and VoIP background modes.
+That build and unidentified installs ignore call invitations and leave the
+synced preference and public profile alone.
 
 In Settings → Experimental, enable **Voice calls** on both accounts.
 The experiment starts off. **Accept calls** starts on and can be turned
@@ -90,10 +92,10 @@ URLs always select the local stack.
 
 Install a new native build. Deploy the [push service](../apps/push/README.md#native-call-wakes)
 with Expo push delivery for Android and an APNs signing key for iOS.
-Keep the Push Notifications entitlement and audio and VoIP background
-modes. Use the matching application id, APNs environment and Firebase
-configuration. The default local stack does not contain production push
-credentials. The iOS simulator lacks the system call screen and uses
+For iOS development, keep the Push Notifications entitlement and audio
+and VoIP background modes. Use the matching application id, APNs environment
+and Firebase configuration. The default local stack does not contain production
+push credentials. The iOS simulator lacks the system call screen and uses
 Linky’s in-app controls. Check CallKit on a physical iPhone.
 
 Once one relay accepts the invite, the caller posts a pairwise wake key, call id,

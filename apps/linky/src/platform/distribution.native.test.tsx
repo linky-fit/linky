@@ -48,9 +48,7 @@ it("checks the installer once per launch even without UI boot", async () => {
     current.mockResolvedValueOnce(source);
     const { distributionReady, isFeatureEnabled } = await launch();
     expect(await distributionReady).toBe(source);
-    expect(isFeatureEnabled("voiceCalls")).toBe(
-      source === "iosMarketplace" || source === "development",
-    );
+    expect(isFeatureEnabled("voiceCalls")).toBe(source === "development");
   }
 });
 
