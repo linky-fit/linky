@@ -145,28 +145,43 @@ describe("creating a profile", () => {
     expect(loggedError("onboarding.createFailed")).toBe("upload-failed:500");
   });
 
+  const notAllowed = new DOMException("no camera", "NotAllowedError");
   it.each([
-    ["NotAllowedError", "scanPermissionDenied"],
-    ["NotFoundError", "scanCameraError"],
-  ] as const)("explains a selfie camera's %s", async (name, key) => {
-    Object.defineProperty(navigator, "mediaDevices", {
-      configurable: true,
-      value: {
-        getUserMedia: () => Promise.reject(new DOMException("no camera", name)),
-      },
-    });
-    await draftProfile();
-    const onCancel = vi.fn();
-    await render(
-      <SelfieCapture
-        onCancel={onCancel}
-        onCaptured={() => {}}
-        onError={onboarding.photoFailed}
-      />,
-    );
-    await settle();
-    expect(onboarding.draft?.error).toBe(de[key]);
-    expect(onCancel).toHaveBeenCalled();
-    expect(loggedError("profile.photoFailed")).toBe("no camera");
-  });
+    ["is denied", () => Promise.reject(notAllowed), "scanPermissionDenied"],
+    [
+      "is missing",
+      () => Promise.reject(new DOMException("no camera", "NotFoundError")),
+      "scanCameraError",
+    ],
+    [
+      "is allowed but does not play",
+      async () => ({ getTracks: () => [] }),
+      "scanCameraError",
+    ],
+  ] as const)(
+    "explains a selfie camera that %s",
+    async (_, getUserMedia, key) => {
+      Object.defineProperty(navigator, "mediaDevices", {
+        configurable: true,
+        value: { getUserMedia },
+      });
+      const play = vi
+        .spyOn(HTMLMediaElement.prototype, "play")
+        .mockRejectedValue(notAllowed);
+      await draftProfile();
+      const onCancel = vi.fn();
+      await render(
+        <SelfieCapture
+          onCancel={onCancel}
+          onCaptured={() => {}}
+          onError={onboarding.photoFailed}
+        />,
+      );
+      await settle();
+      play.mockRestore();
+      expect(onboarding.draft?.error).toBe(de[key]);
+      expect(onCancel).toHaveBeenCalled();
+      expect(loggedError("profile.photoFailed")).toBe("no camera");
+    },
+  );
 });

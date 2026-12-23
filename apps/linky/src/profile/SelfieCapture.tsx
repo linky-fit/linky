@@ -37,10 +37,14 @@ export function SelfieCapture({
         return;
       }
       try {
-        const stream = await media.getUserMedia({
-          audio: false,
-          video: { facingMode: { ideal: "user" } },
-        });
+        const stream = await media
+          .getUserMedia({
+            audio: false,
+            video: { facingMode: { ideal: "user" } },
+          })
+          .catch((error: unknown) => {
+            throw new LocalizedError(cameraFailureKey(error), error);
+          });
         if (cancelled) {
           stopStream(stream);
           return;
@@ -49,12 +53,14 @@ export function SelfieCapture({
         const video = videoRef.current;
         if (video) {
           video.srcObject = stream;
-          await video.play();
+          await video.play().catch((error: unknown) => {
+            throw new LocalizedError("scanCameraError", error);
+          });
         }
         setIsReady(true);
       } catch (error) {
         if (cancelled) return;
-        onError(new LocalizedError(cameraFailureKey(error), error));
+        onError(error);
         onCancel();
       }
     };
