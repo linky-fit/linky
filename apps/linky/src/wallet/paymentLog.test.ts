@@ -96,6 +96,18 @@ describe("buildTransactionInsertPayload", () => {
     });
   });
 
+  it("keeps the preimage and the address a request was posted to", () => {
+    const details = {
+      postUrl: "https://shop.example/pay/7",
+      lightningPreimage: "5e".repeat(32),
+    };
+    const { detailsJson } = buildTransactionInsertPayload({
+      createdAtSec: 123,
+      event: { details, direction: "out", status: "ok" },
+    });
+    expect(JSON.parse(detailsJson ?? "")).toEqual(details);
+  });
+
   it("stores an ok melt step as pending and keeps the melt quote id", () => {
     expect(
       buildTransactionInsertPayload({

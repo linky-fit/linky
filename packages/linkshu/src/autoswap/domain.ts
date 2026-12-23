@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import {
   CounterLockTimeout,
   InsufficientFunds,
@@ -93,7 +93,13 @@ export class AutoswapReceipt extends Schema.Class<AutoswapReceipt>(
   targetMint: MintUrl,
   /** Amount that arrived at the target mint, stored as `available`. */
   movedAmount: Amount,
+  /** What the melt lost beyond the invoice: its Lightning fee and input fee. */
   feePaid: NonNegativeAmount,
+  /** The melt's funding swap fee, on top of `feePaid`. */
+  swapFee: NonNegativeAmount.pipe(
+    Schema.withDecodingDefaultType(Effect.succeed(NonNegativeAmount.make(0))),
+    Schema.withConstructorDefault(Effect.succeed(NonNegativeAmount.make(0))),
+  ),
   /** The `autoswap` operation, now `done`. */
   operationId: OperationId,
 }) {}

@@ -10,7 +10,7 @@ A receipt resolves only after the funds it describes are persisted. Change, rema
 
 ## Branded primitives
 
-Each primitive is an effect `Schema` with a brand, so a plain `string` or `number` does not type-check where one is expected. The constraints the declarations do not show: `MintUrl` is an http(s) url with a host and no trailing slash (build it with `parseMintUrl(raw)`, which trims and strips slashes and returns `MintUrl | null`; two spellings of one mint would fork its counters); `TokenText` starts with `cashu`; `Bolt11Invoice` starts with `ln`; `Amount` is a positive integer and `NonNegativeAmount` allows zero; `KeysetId` is even-length hex; `Bip39Seed` is exactly 64 bytes. `X.make(value)` throws on invalid input, `Schema.decodeUnknownOption(X)(value)` returns an `Option`, and `Schema.decodeUnknownSync(SendDraft)(plainObject)` decodes a whole draft at once.
+Each primitive is an effect `Schema` with a brand, so a plain `string` or `number` does not type-check where one is expected. The constraints the declarations do not show: `MintUrl` is an http(s) url with a host and no trailing slash (build it with `parseMintUrl(raw)`, which trims and strips slashes and returns `MintUrl | null`; two spellings of one mint would fork its counters); `TokenText` starts with `cashu`; `Bolt11Invoice` starts with `ln`; `PaymentPreimage` is 32 bytes in hex; `Amount` is a positive integer and `NonNegativeAmount` allows zero; `KeysetId` is even-length hex; `Bip39Seed` is exactly 64 bytes. `X.make(value)` throws on invalid input, `Schema.decodeUnknownOption(X)(value)` returns an `Option`, and `Schema.decodeUnknownSync(SendDraft)(plainObject)` decodes a whole draft at once.
 
 ## Proofs and operations
 

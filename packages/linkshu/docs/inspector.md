@@ -89,7 +89,7 @@ Correlate rows by `operationId`: it links every `ProofsChanged` and `OperationCh
 
 ## What events never contain
 
-No event carries seed material or proof secrets. Token text is proof secrets, so receipts arrive without their `tokenText` and `proofs`, `receive.receive` and `tokens.adoptToken` have empty `params`, melt and fee-probe params carry the mint but not the invoice, `envelope.send` results drop the token text, and a `QuoteLockingKey` never appears. Everything else (mint urls, amounts, quote ids, operation ids, envelope keys, tagged errors) is in the clear; treat a persisted event log as sensitive metadata.
+No event carries seed material or proof secrets. Token text is proof secrets, so receipts arrive without their `tokenText` and `proofs`, `receive.receive` and `tokens.adoptToken` have empty `params`, melt and fee-probe params carry the mint but not the invoice, melt receipts arrive without their `preimage`, `envelope.send` results drop the token text, and a `QuoteLockingKey` never appears. Everything else (mint urls, amounts, quote ids, operation ids, envelope keys, tagged errors) is in the clear; treat a persisted event log as sensitive metadata.
 
 ## Related
 

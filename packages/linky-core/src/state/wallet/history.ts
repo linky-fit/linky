@@ -1,5 +1,5 @@
 import type { StoredOperation } from "@linky-fit/linkshu";
-import type { MessageRecord } from "@linky-fit/linksync";
+import type { ContactId, MessageRecord } from "@linky-fit/linksync";
 import { Option } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
@@ -103,7 +103,7 @@ export const tokenByReferenceIdAtom = Atom.keepAlive(
 );
 
 export interface HistoryContactSummary {
-  id: string;
+  id: ContactId;
   lnAddress: string | null;
   name: string | null;
   npub: string | null;
@@ -121,8 +121,7 @@ export const historyContactsByIdAtom = Atom.keepAlive(
   Atom.readable((get) => {
     const byId = new Map<string, HistoryContactSummary>();
     for (const row of get(contactRowsAtom)) {
-      const id = asNonEmptyString(row.id);
-      if (!id) continue;
+      const { id } = row;
       const candidate: HistoryContactSummary = {
         id,
         lnAddress: asNonEmptyString(row.lnAddress),

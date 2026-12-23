@@ -6,7 +6,7 @@ import {
 } from "@linky-fit/linksync";
 import type { TransactionRecord } from "@linky-fit/linksync";
 import { Schema } from "effect";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { TransactionId } from "./evoluIds";
 import { buildLinkyPaymentRequestDeclineMessage } from "./paymentRequestMessage";
 import {
@@ -14,6 +14,7 @@ import {
   deriveDeclinedRequestIds,
   receiptSwaps,
   receiptSwapFee,
+  transactionTitleKey,
 } from "./transactionHistory";
 
 const ownerId = OwnerId.orThrow("AAAAAAAAAAAAAAAAAAAAAA");
@@ -148,6 +149,21 @@ describe("buildTransactionHistory", () => {
       status: "error",
       hiddenReason: null,
     });
+  });
+
+  it("takes the whole fee of a melt settled later from its operation", () => {
+    const row = makeRow({
+      fee: 2,
+      id: transactionIdForOperation(operation().id),
+    });
+    const feeOf = (overrides: Partial<typeof StoredOperation.Encoded>) =>
+      buildTransactionHistory(
+        [row],
+        [operation({ status: "paid", ...overrides })],
+      ).transactions[0]?.fee;
+
+    expect(feeOf({ feePaid: 2, swapFee: 1 })).toBe(3);
+    expect(feeOf({})).toBe(2);
   });
 
   it("never downgrades a row a receipt confirmed", () => {
@@ -295,5 +311,49 @@ describe("deriveDeclinedRequestIds", () => {
         },
       ]),
     ).toEqual(new Set(["6feeecaf"]));
+  });
+});
+
+describe("transactionTitleKey", () => {
+  const titleOf = (overrides: Partial<TransactionRecord>) => {
+    const [item] = buildTransactionHistory(
+      [makeRow(overrides)],
+      [],
+    ).transactions;
+    assert(item !== undefined);
+    return transactionTitleKey(item);
+  };
+  const received = (stored: object | null) =>
+    titleOf({
+      direction: "in",
+      method: "cashu_receive",
+      detailsJson: stored && details(stored),
+    });
+
+  it("says how a token without a contact came, for rows of earlier releases too", () => {
+    const gainedTokenIds = ["token-1"];
+    expect(received({ gainedTokenIds })).toBe("transactionCashuReceived");
+    expect(received({ gainedToken: "cashuA" })).toBe(
+      "transactionCashuReceived",
+    );
+    expect(received({ gainedTokenIds, requestId: "topup-qr" })).toBe(
+      "transactionReceivedForRequest",
+    );
+    expect(received({ gainedTokenIds, unknownContactId: "unknown:ab" })).toBe(
+      "transactionReceivedFromUnknown",
+    );
+    // Claims from the user's address: linky-v26.12.2 and older, then newer.
+    expect(received(null)).toBe("transactionCashuInserted");
+    expect(received({ receivedProofIds: ["proof-1"] })).toBe(
+      "transactionCashuInserted",
+    );
+  });
+
+  it("names no contact for a request paid to someone else", () => {
+    const paid = { category: "contacts", method: "cashu_chat" } as const;
+    expect(titleOf({ ...paid, detailsJson: details({ requestId: "r" }) })).toBe(
+      "transactionPaidRequest",
+    );
+    expect(titleOf(paid)).toBe("transactionSentToContact");
   });
 });
