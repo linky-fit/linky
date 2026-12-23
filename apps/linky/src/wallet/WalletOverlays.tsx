@@ -1,5 +1,8 @@
 import { ReportWarning } from "../contacts/Moderation";
-import { untrustedReceiptsAtom } from "@linky-fit/linky-core/state/wallet/untrustedReceipts";
+import {
+  currentPayments,
+  untrustedReceiptsAtom,
+} from "@linky-fit/linky-core/state/wallet/untrustedReceipts";
 import { reviewTokenAtom } from "@linky-fit/linky-core/state/wallet/mintTrust";
 import { ReceiveReview } from "./mints/ReceiveReview";
 
@@ -565,37 +568,24 @@ export function WalletOverlays() {
   const { receipts, otherFunds, dismissed } = useAtomValue(
     untrustedReceiptsAtom,
   );
-  const hidden =
-    review &&
-    dismissed.some((item) =>
-      review.id
-        ? item.id === review.id
-        : review.proofIds.length > 0 &&
-          review.proofIds.every((id) => item.proofIds.includes(id)),
-    );
-  useEffect(() => {
-    if (hidden) setReview(null);
-  }, [hidden, setReview]);
-  if (review && !hidden) {
-    const current = (review.id ? receipts : otherFunds).find((item) =>
-      review.id
-        ? item.id === review.id
-        : item.mint === review.mint &&
-          item.proofIds.length === review.proofIds.length &&
-          item.proofIds.every((id) => review.proofIds.includes(id)),
-    );
+  const payments = useMemo(
+    () =>
+      review &&
+      currentPayments(review, {
+        waiting: [...receipts, ...otherFunds],
+        dismissed,
+      }),
+    [review, receipts, otherFunds, dismissed],
+  );
+  if (review && payments)
     return (
       <ReceiveReview
-        key={review.id ?? review.mint}
-        item={
-          current
-            ? { ...current, contactId: current.contactId ?? review.contactId }
-            : review
-        }
+        key={"payments" in review ? review.mint : (review.id ?? review.mint)}
+        mint={review.mint}
+        payments={payments}
         close={() => setReview(null)}
       />
     );
-  }
   return <PaymentOverlays />;
 }
 
