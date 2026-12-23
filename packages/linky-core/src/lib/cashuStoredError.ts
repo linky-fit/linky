@@ -25,7 +25,8 @@ const readAmountField = (error: object, key: string): number | null => {
 const describeInsufficientFunds = (error: object): string => {
   const required = readAmountField(error, "required");
   const available = readAmountField(error, "available");
-  return required !== null && available !== null
+  // Input fees are not in `required`, so it can read as covered.
+  return required !== null && available !== null && required > available
     ? `Insufficient funds (need ${required}, have ${available})`
     : "Insufficient funds";
 };

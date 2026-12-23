@@ -7,6 +7,8 @@ import type { GetInfoResponse } from "@cashu/cashu-ts";
 import {
   Amount as CashuAmount,
   MintInfo as CashuMintInfo,
+  MintOperationError,
+  RateLimitError,
 } from "@cashu/cashu-ts";
 import { Effect, Exit, Layer, Scope } from "effect";
 import { TestClock } from "effect/testing";
@@ -438,6 +440,55 @@ describe("Topup", () => {
     // Unreachable, not expired: only the mint's own UNPAID answer may expire
     // a quote — it might have been paid while we could not check.
     expect(exit.value.failure._tag).toBe("MintUnreachable");
+    expect(await pendingTopups(storage)).toHaveLength(1);
+  });
+
+  it("mints a paid quote after the mint rate limited its status checks", async () => {
+    const storage = freshStorage();
+    let checks = 0;
+    const { wallet, mintCounters } = makeWallet({
+      states: [],
+      check: () => {
+        checks += 1;
+        return checks <= 3
+          ? Promise.reject(new RateLimitError("429 Too Many Requests"))
+          : Promise.resolve(quoteResponse("PAID"));
+      },
+    });
+
+    const exit = await makeHarness(wallet, storage).run(
+      Effect.gen(function* () {
+        yield* TestClock.adjust("1000 seconds");
+        return yield* runOnTestClock(startAndAwait, "5 seconds");
+      }).pipe(Effect.provide(TestClock.layer())),
+    );
+
+    assert(Exit.isSuccess(exit));
+    expect(mintCounters).toEqual([1]);
+  });
+
+  it("stops at the mint's first definitive rejection and keeps the operation", async () => {
+    const storage = freshStorage();
+    let checks = 0;
+    const { wallet } = makeWallet({
+      states: [],
+      check: () => {
+        checks += 1;
+        return Promise.reject(new MintOperationError(20000, "unknown quote"));
+      },
+    });
+
+    const exit = await makeHarness(wallet, storage).run(
+      Effect.gen(function* () {
+        yield* TestClock.adjust("1000 seconds");
+        return yield* runOnTestClock(Effect.result(startAndAwait), "5 seconds");
+      }).pipe(Effect.provide(TestClock.layer())),
+    );
+
+    assert(Exit.isSuccess(exit));
+    assert(exit.value._tag === "Failure");
+    expect(exit.value.failure._tag).toBe("MintRejected");
+    expect(checks).toBe(1);
     expect(await pendingTopups(storage)).toHaveLength(1);
   });
 
