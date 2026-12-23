@@ -23,7 +23,7 @@ const catalog = {
   proxyPayments: [...outsideAppStore, "appStore", "testFlight"],
   cashIntent: everywhere,
   listings: everywhere,
-  voiceCalls: outsideAppStore,
+  voiceCalls: ["web", "android", "development"],
   onchainTransfers: outsideAppStore,
   otaUpdateSettings: outsideAppStore,
   nightlyUpdates: ["android", "development"],

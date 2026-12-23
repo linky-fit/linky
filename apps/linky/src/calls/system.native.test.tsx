@@ -74,7 +74,7 @@ const context = {
 };
 phone.read.mockResolvedValue(encodeNsec(me.secretKey));
 phone.context.mockResolvedValue(context);
-installDistribution("iosMarketplace");
+installDistribution("development");
 listenToCalls();
 
 function invitation(id: string) {
