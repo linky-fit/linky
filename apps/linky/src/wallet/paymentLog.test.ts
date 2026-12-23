@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import {
-  makeTransactionsRepository,
   OwnerId,
   transactionIdForRequest,
   type TransactionStoredRow,
@@ -9,7 +8,6 @@ import {
 import { Effect } from "effect";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { LOCAL_PAYMENT_EVENTS_STORAGE_KEY_PREFIX } from "@linky-fit/linky-core/utils/constants";
-import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { localStorageKv } from "../platform/browserStorage.web";
 import { createCashuTokenId } from "@linky-fit/linky-core/lib/cashuTokenIdentity";
 import {
@@ -142,7 +140,7 @@ describe("buildTransactionInsertPayload", () => {
 describe("makePaymentLog", () => {
   const appOwnerId = parseOwnerId("AAAAAAAAAAAAAAAAAAAAAA");
 
-  it("merges a repeated write into the existing row", async () => {
+  it("merges a repeated write into the existing row, leaving the user's label out", async () => {
     const insert = vi.fn<TransactionInsert>(() => Effect.void);
     const update = vi.fn<Transactions["update"]>(() => Effect.void);
     const transactionId = transactionIdForRequest("request-1");
@@ -165,7 +163,7 @@ describe("makePaymentLog", () => {
       unit: null,
       error: null,
       pendingLabel: null,
-      label: null,
+      label: "Birthday",
     };
     const storage = paymentLogOver(appOwnerId, insert, {
       byId: () => Effect.succeed(existing),
@@ -192,33 +190,6 @@ describe("makePaymentLog", () => {
         lightningInvoice: "lnbc1",
       }),
     });
-  });
-
-  it("leaves the user's label alone when the payment is written again", async () => {
-    const transactions = makeTransactionsRepository(makeTestLinkyStore().store);
-    const log = makePaymentLog({
-      kv: localStorageKv,
-      ownerId: appOwnerId,
-      transactions,
-    });
-    const transactionId = transactionIdForRequest("request-1");
-    const write = (note: string) =>
-      log.writePaymentRow({
-        direction: "out",
-        method: "cashu_chat",
-        note,
-        status: "ok",
-        transactionId,
-      });
-    await write("Dinner");
-    await Effect.runPromise(
-      transactions.update(transactionId, { label: "Birthday" }),
-    );
-    await write("Lunch");
-
-    expect(
-      await Effect.runPromise(transactions.byId(transactionId)),
-    ).toMatchObject({ note: "Lunch", label: "Birthday" });
   });
 
   it("resolves a row write false when the insert fails", async () => {
