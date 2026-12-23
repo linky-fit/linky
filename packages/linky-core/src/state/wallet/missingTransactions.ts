@@ -22,14 +22,17 @@ import { boundedMemo } from "../../utils/boundedMemo";
 import { asNonEmptyString } from "../../utils/validation";
 import { buildTransactionInsertPayload } from "./paymentLog";
 
+// Every rebuild asks for each one again, so a cache smaller than the wallet's history never hits.
+const NOTE_CACHE_SIZE = 20_000;
+
 const invoiceNote = boundedMemo(
   (invoice: string) =>
     formatLightningDescription(
       getLightningInvoicePreview(invoice)?.description ?? null,
     ),
-  5_000,
+  NOTE_CACHE_SIZE,
 );
-const tokenNote = boundedMemo(readCashuTokenMemo, 5_000);
+const tokenNote = boundedMemo(readCashuTokenMemo, NOTE_CACHE_SIZE);
 
 /**
  * Whether the operation proves money entered or left the wallet. An `issued`
