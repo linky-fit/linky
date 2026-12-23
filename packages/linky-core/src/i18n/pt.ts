@@ -1129,8 +1129,8 @@ export const pt = {
   topupEnableLightning: "Escolha um mint padrão para receber via Lightning",
   topupNoAmount: "Qualquer valor",
   topupNoAmountTitle: "Receber qualquer valor",
-  topupNoAmountMissingAddress:
-    "Defina primeiro seu endereço lightning no perfil.",
+  topupNoAmountNeedsMint:
+    "Você ainda não tem um mint padrão. É nele que chegam os pagamentos ao seu endereço lightning. Escolha um para receber seu endereço.",
   topupSetAmount: "Definir valor",
   topupInvoiceTitle: "Fatura de recarga",
   topupFetchingInvoice: "Buscando fatura…",

@@ -1120,8 +1120,8 @@ export const cs = {
   topupEnableLightning: "Pro příjem přes Lightning zvolte výchozí mint",
   topupNoAmount: "Bez částky",
   topupNoAmountTitle: "Přijmout libovolnou částku",
-  topupNoAmountMissingAddress:
-    "Nejdřív si v profilu nastavte lightning adresu.",
+  topupNoAmountNeedsMint:
+    "Zatím nemáte výchozí mint. Chodí na něj platby na vaši lightning adresu, takže si ho vyberte a adresu získáte.",
   topupSetAmount: "Nastavit částku",
   topupInvoiceTitle: "Faktura pro dobití",
   topupFetchingInvoice: "Načítám fakturu…",

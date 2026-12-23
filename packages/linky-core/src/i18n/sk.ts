@@ -1123,7 +1123,8 @@ export const sk = {
   topupEnableLightning: "Pre príjem cez Lightning zvoľte predvolený mint",
   topupNoAmount: "Bez sumy",
   topupNoAmountTitle: "Prijať ľubovoľnú sumu",
-  topupNoAmountMissingAddress: "Najprv si v profile nastavte lightning adresu.",
+  topupNoAmountNeedsMint:
+    "Zatiaľ nemáte predvolený mint. Chodia naň platby na vašu lightning adresu, takže si ho vyberte a adresu získate.",
   topupSetAmount: "Nastaviť sumu",
   topupInvoiceTitle: "Faktúra na dobitie",
   topupFetchingInvoice: "Načítavam faktúru…",
