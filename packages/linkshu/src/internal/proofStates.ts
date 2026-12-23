@@ -4,6 +4,7 @@ import type { MintUrl } from "../domain/primitives";
 import { classifyMintError } from "../mint/internal/WalletInstances";
 import type { LoadedWallet } from "../mint/internal/WalletInstances";
 import type { Proof } from "../token/domain";
+import { answerWithin } from "./answerWithin";
 
 /**
  * Shared NUT-07 machinery: one batched checkstate call per mint, and the
@@ -94,6 +95,7 @@ export const checkProofStates = (
               ),
             catch: (error) => classifyMintError(mint, error),
           }).pipe(
+            answerWithin(mint, "the proof state check"),
             Effect.map((states) => alignChunkStates(states, chunk.length)),
           ),
         { concurrency: CHECK_STATE_CONCURRENCY },

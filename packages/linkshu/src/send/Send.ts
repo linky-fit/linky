@@ -3,32 +3,40 @@ import {
   AmountConsumedByFee,
   InsufficientFunds,
   LockingUnsupported,
+  MintRejected,
 } from "../domain/errors";
 import { Amount, NonNegativeAmount, UnixSeconds } from "../domain/primitives";
+import type { MintUrl } from "../domain/primitives";
+import type { CounterLockTimeout, MintUnreachable } from "../domain/errors";
 import { Inspector } from "../inspector/Inspector";
 import type { CounterScope } from "../internal/counters";
 import {
   insertOperation,
+  inspectOperation,
   inspectOperationWith,
   redactReceipt,
 } from "../internal/operations";
-import { toDomainProof, toNewProofs } from "../internal/proofs";
+import { toDomainProof, toNewProofs, totalAmount } from "../internal/proofs";
 import {
   malformedSwapProofs,
+  offerWithin,
   selectSpendableProofs,
   settleSwap,
   swapProofsForAmount,
 } from "../internal/spend";
+import type { SpendContext } from "../internal/spend";
 import { nowSeconds } from "../internal/time";
 import { sat } from "../internal/units";
 import {
   feeInclusiveTotal,
   inputFeeForAmount,
+  selectionInputFee,
 } from "../mint/internal/keysetFees";
 import {
   boundKeysetId,
   WalletInstances,
 } from "../mint/internal/WalletInstances";
+import type { LoadedWallet } from "../mint/internal/WalletInstances";
 import { KeyValueStore } from "../ports/KeyValueStore";
 import { NewOperation, OperationStore } from "../ports/OperationStore";
 import { ProofStore } from "../ports/ProofStore";
@@ -53,6 +61,49 @@ export class Send extends Context.Service<Send>()("linkshu/Send", {
     const instances = yield* WalletInstances;
     const inspector = yield* Inspector.orNoop;
 
+    /** What the swap mints for the draft: its amount, plus the recipient's fee when asked. */
+    const requiredFor = (wallet: LoadedWallet, draft: SendDraft): number =>
+      draft.includeRecipientFee === true
+        ? feeInclusiveTotal(wallet, draft.amount)
+        : draft.amount;
+
+    const spendContextAt = (
+      wallet: LoadedWallet,
+      mint: MintUrl,
+    ): SpendContext => ({
+      kv,
+      proofStore,
+      inspector,
+      wallet,
+      mint,
+      unit: sat,
+      reason: "send",
+    });
+
+    /**
+     * The most sending `draft` can take from the balance: what the swap
+     * mints plus its input fee, counted over every proof it could pick. Asks
+     * the mint which proofs are unspent, as `send` does: a price over one the
+     * mint holds back would be refused on every try. Pass it as `maxTotal`.
+     */
+    const cost = (
+      draft: SendDraft,
+    ): Effect.Effect<
+      Amount,
+      MintUnreachable | MintRejected | CounterLockTimeout
+    > =>
+      Effect.gen(function* () {
+        const wallet = yield* instances.get(draft.mint, sat);
+        const { spendable } = yield* selectSpendableProofs(
+          spendContextAt(wallet, draft.mint),
+        );
+        const required = requiredFor(wallet, draft);
+        return Amount.make(
+          required +
+            selectionInputFee(wallet, spendable.map(toDomainProof), required),
+        );
+      }).pipe(inspectOperation(inspector, "send.cost", { mint: draft.mint }));
+
     const send = (draft: SendDraft): Effect.Effect<SendReceipt, SendError> =>
       Effect.gen(function* () {
         const wallet = yield* instances.get(draft.mint, sat);
@@ -74,22 +125,11 @@ export class Send extends Context.Service<Send>()("linkshu/Send", {
             fee: Amount.make(recipientFee),
           });
         }
-        const spendContext = {
-          kv,
-          proofStore,
-          inspector,
-          wallet,
-          mint: draft.mint,
-          unit: sat,
-          reason: "send",
-        };
+        const spendContext = spendContextAt(wallet, draft.mint);
 
         const { spendable, available } =
           yield* selectSpendableProofs(spendContext);
-        const required =
-          draft.includeRecipientFee === true
-            ? feeInclusiveTotal(wallet, draft.amount)
-            : draft.amount;
+        const required = requiredFor(wallet, draft);
         if (available < required) {
           return yield* new InsufficientFunds({
             mint: draft.mint,
@@ -98,12 +138,26 @@ export class Send extends Context.Service<Send>()("linkshu/Send", {
           });
         }
 
+        const offered =
+          draft.maxTotal === undefined
+            ? spendable
+            : yield* offerWithin(
+                wallet,
+                draft.mint,
+                spendable,
+                required,
+                draft.maxTotal,
+                (detail) =>
+                  new MintRejected({ mint: draft.mint, code: null, detail }),
+              );
+        const offeredTotal = totalAmount(offered);
+
         const swapped = yield* swapProofsForAmount(
           { kv, proofStore, operationStore, inspector, wallet, scope },
           {
             amount: draft.amount,
-            proofs: spendable.map(toDomainProof),
-            available,
+            proofs: offered.map(toDomainProof),
+            available: offeredTotal,
             ...(draft.lockTo === undefined ? {} : { lockSendTo: draft.lockTo }),
             ...(draft.includeRecipientFee === true
               ? { includeFees: true }
@@ -159,13 +213,13 @@ export class Send extends Context.Service<Send>()("linkshu/Send", {
         if (handedOut === null) return yield* malformedSwapProofs(draft.mint);
         const outcome = yield* settleSwap(
           spendContext,
-          spendable,
+          offered,
           swapped,
           "send-change",
           [{ proofs: handedOut, reason: "send" }],
         );
         if (outcome === null) return yield* malformedSwapProofs(draft.mint);
-        const feePaid = available - sendEncoded.amount - outcome.keepAmount;
+        const feePaid = offeredTotal - sendEncoded.amount - outcome.keepAmount;
         if (feePaid < 0) return yield* malformedSwapProofs(draft.mint);
 
         return new SendReceipt({
@@ -193,7 +247,7 @@ export class Send extends Context.Service<Send>()("linkshu/Send", {
         ),
       );
 
-    return { send } as const;
+    return { cost, send } as const;
   }),
 }) {
   static readonly layerWithoutDependencies = Layer.effect(this, this.make);

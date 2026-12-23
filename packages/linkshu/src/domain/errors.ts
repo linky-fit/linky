@@ -162,14 +162,14 @@ export class PaymentFailed extends Schema.TaggedError<PaymentFailed>()(
 ) {}
 
 /**
- * A melt held to `maxTotal` priced its inputs above it and sent nothing: no
- * proof moved and the invoice was not paid.
+ * A melt or send held to `maxTotal` priced its inputs above it and sent
+ * nothing: no proof moved, no invoice was paid and no token was made.
  */
 export class MaxTotalExceeded extends Schema.TaggedError<MaxTotalExceeded>()(
   "MaxTotalExceeded",
   {
     mint: MintUrl,
-    /** What the melt would take from the balance. */
+    /** What the melt or send would take from the balance. */
     total: Amount,
     maxTotal: Amount,
   },

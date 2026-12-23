@@ -9,7 +9,10 @@ import type { DisplayAmountParts } from "../../utils/displayAmounts";
 import { formatMintHost, normalizeMintUrl } from "../../utils/mint";
 import { normalizeNpubIdentifier } from "../../utils/nostrNpub";
 import { nowSeconds } from "../../utils/time";
-import { isCurrentChatPaymentRequest } from "../../lib/chatPaymentRequestAuthorization";
+import {
+  isCurrentChatPaymentRequest,
+  paysOutsideChat,
+} from "../../lib/chatPaymentRequestAuthorization";
 import {
   paidOverlayContact,
   type PaidOverlayDetails,
@@ -472,9 +475,7 @@ export const useCashuPaymentRequests = ({
         }
 
         const recipientDiffers =
-          chat !== null &&
-          request.transportPubkeyHex !== null &&
-          request.transportPubkeyHex !== decodeNpub(chat.contact.npub ?? "");
+          chat !== null && paysOutsideChat(request, chat.contact);
         const recipientName =
           options.recipientName || (findContactFor(request)?.name ?? "").trim();
         await reviewCashuPaymentRequest({

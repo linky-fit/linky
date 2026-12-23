@@ -10,6 +10,7 @@ import type { ProofStoreService } from "../ports/ProofStore";
 import { KeysetId } from "../domain/primitives";
 import type { Proof } from "../token/domain";
 import { toDomainProofs } from "../token/internal/cashuProofs";
+import { answerWithin } from "./answerWithin";
 import { advanceCounterTo, scopeSuffix } from "./counters";
 import type { CounterScope } from "./counters";
 import { bookProofs, domainToNewProofs, knownSecretsOf } from "./proofs";
@@ -121,7 +122,7 @@ const restoreAttemptOutputs = (
         try: () =>
           ctx.wallet.restore(run.counter, run.amounts.length, { keysetId }),
         catch: (error) => classifyMintError(mint, error),
-      });
+      }).pipe(answerWithin(mint, "restoring a lost swap"));
       const decoded = toDomainProofs(proofs);
       if (decoded === null) {
         return yield* new MintRejected({

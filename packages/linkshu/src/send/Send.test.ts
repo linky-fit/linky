@@ -9,6 +9,7 @@ import {
   MintOperationError,
 } from "@cashu/cashu-ts";
 import { Effect, Exit, Layer } from "effect";
+import { TestClock } from "effect/testing";
 import {
   Amount as SendAmount,
   CurrencyUnit,
@@ -34,6 +35,7 @@ import {
   KEYSET_HEX,
   proof,
 } from "../testing/fakeWallet";
+import { runOnTestClock } from "../testing/clock";
 import { recordingInspector } from "../testing/inspector";
 import {
   allProofs,
@@ -356,6 +358,74 @@ describe("Send.send", () => {
       available: 14,
     });
     expect(sendCalls).toEqual([]);
+  });
+
+  it("holds a send to its maximum, refusing coins that cost more before anything moves", async () => {
+    const { wallet, sendCalls } = makeWallet({
+      keysets: [feeKeyset(500)],
+      send: () => Promise.reject(new Error("mint down")),
+    });
+    const coin = proof(32, "coin");
+    // Covers the send alone and free of fees, but the mint holds it back.
+    const heldBack = { ...proof(16, "held-back"), id: "00ffffffffffffff" };
+    const stored = [coin, heldBack];
+    const { run } = makeHarness({
+      ...wallet,
+      selectProofsToSend: () => ({ send: [coin], keep: [] }),
+      checkProofsStates: answerProofStates((secret) =>
+        secret === "held-back" ? "PENDING" : "UNSPENT",
+      ),
+    });
+    const fields = {
+      mint,
+      amount: SendAmount.make(9),
+      produceAs: "pending",
+      includeRecipientFee: true,
+    } as const;
+    const within = (maxTotal: number) =>
+      sendAndInspect(
+        new SendDraft({ ...fields, maxTotal: SendAmount.make(maxTotal) }),
+        [{ mint, proofs: stored }],
+      );
+
+    const cost = await run(
+      Effect.gen(function* () {
+        yield* seedProofs(mint, stored);
+        return yield* (yield* Send).cost(new SendDraft(fields));
+      }),
+    );
+    assert(Exit.isSuccess(cost));
+
+    const over = await run(within(cost.value - 1));
+    assert(Exit.isSuccess(over));
+    assert(over.value.receipt._tag === "Failure");
+    expect(over.value.receipt.failure).toMatchObject({
+      _tag: "MaxTotalExceeded",
+      total: cost.value,
+    });
+    expect(allAvailable(over.value.proofs)).toBe(true);
+    expect(sendCalls).toEqual([]);
+
+    await run(within(cost.value));
+    expect(sendCalls).toHaveLength(1);
+  });
+
+  it("gives up pricing at a mint that never answers", async () => {
+    const { wallet } = makeWallet({});
+    const { run } = makeHarness({
+      ...wallet,
+      checkProofsStates: () => new Promise(() => {}),
+    });
+    const exit = await run(
+      Effect.gen(function* () {
+        yield* TestClock.adjust("1 second");
+        yield* seedProofs(mint, sourceProofs);
+        const cost = (yield* Send).cost(draft(4));
+        return yield* runOnTestClock(Effect.flip(cost), "5 seconds");
+      }).pipe(Effect.provide(TestClock.layer())),
+    );
+    assert(Exit.isSuccess(exit));
+    expect(exit.value._tag).toBe("MintUnreachable");
   });
 
   it("recovers a stale counter via NUT-09 restore and retries", async () => {

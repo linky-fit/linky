@@ -129,7 +129,14 @@ interface SendCashuTokenArgs {
   readonly lockTo?: P2pkPubkey | null;
   /** Adds the recipient's redemption fee, so it nets `amountSat` (NUT-18). */
   readonly includeRecipientFee?: boolean;
+  /** The most the send may take from the balance; it fails untouched above it. */
+  readonly maxTotalSat?: number;
 }
+
+/** linkshu `Send.cost`: the most the send can take from the balance, after asking the mint which proofs are unspent; nothing moves. */
+export type QuoteCashuSend = (
+  args: SendCashuTokenArgs,
+) => Promise<Result.Result<Amount, SendError>>;
 
 /** linkshu Send; invalid mint/amount input and defects reject. */
 export type SendCashuToken = (
@@ -508,25 +515,38 @@ const makeLinkshuCommands = (
       ),
     );
 
-  const sendCashuToken: SendCashuToken = ({
+  const sendDraft = ({
     amountSat,
     includeRecipientFee,
     lockTo,
+    maxTotalSat,
     memo,
     mint,
     produceAs,
-  }) =>
+  }: SendCashuTokenArgs) =>
+    decodeSendDraft({
+      amount: amountSat,
+      mint,
+      produceAs,
+      ...(memo ? { memo } : {}),
+      ...(lockTo ? { lockTo } : {}),
+      ...(includeRecipientFee ? { includeRecipientFee } : {}),
+      ...(maxTotalSat === undefined ? {} : { maxTotal: maxTotalSat }),
+    });
+
+  const sendCashuToken: SendCashuToken = (args) =>
     runResult(
       Effect.suspend(() => {
-        const draft = decodeSendDraft({
-          amount: amountSat,
-          mint,
-          produceAs,
-          ...(memo ? { memo } : {}),
-          ...(lockTo ? { lockTo } : {}),
-          ...(includeRecipientFee ? { includeRecipientFee } : {}),
-        });
+        const draft = sendDraft(args);
         return Effect.flatMap(Send, (send) => send.send(draft));
+      }),
+    );
+
+  const quoteCashuSend: QuoteCashuSend = (args) =>
+    runResult(
+      Effect.suspend(() => {
+        const draft = sendDraft(args);
+        return Effect.flatMap(Send, (send) => send.cost(draft));
       }),
     );
 
@@ -926,6 +946,7 @@ const makeLinkshuCommands = (
     meltCashuInvoice,
     probeLightningFee,
     quoteCashuMelt,
+    quoteCashuSend,
     readCashuMeltOperations,
     readCashuTopupOperation,
     readWalletBalances,

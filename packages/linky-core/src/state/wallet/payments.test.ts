@@ -257,6 +257,7 @@ const setup = ({
     | "fetchMintInfo"
     | "meltCashuInvoice"
     | "quoteCashuMelt"
+    | "quoteCashuSend"
     | "sendCashuToken"
   >
 > = {}) => {
@@ -283,6 +284,10 @@ const setup = ({
     quoteCashuMelt: vi.fn<PaymentsDeps["linkshu"]["quoteCashuMelt"]>(
       overrides.quoteCashuMelt ??
         (async () => Result.succeed(meltCost(40, 2, 1))),
+    ),
+    quoteCashuSend: vi.fn<PaymentsDeps["linkshu"]["quoteCashuSend"]>(
+      overrides.quoteCashuSend ??
+        (async ({ amountSat }) => Result.succeed(Amount.make(amountSat + 5))),
     ),
     readWalletBalances: vi.fn(async () => walletBalancesOf(balances)),
     sendCashuToken: vi.fn<PaymentsDeps["linkshu"]["sendCashuToken"]>(
@@ -737,7 +742,7 @@ describe("payment requests", () => {
       expect(quote).toEqual({
         _tag: "Direct",
         amount: 600,
-        fee: 7,
+        fee: 8,
         mint: MINT_URL,
         methodFee: 3,
       });
@@ -748,7 +753,11 @@ describe("payment requests", () => {
         recipient: alice,
       });
       expect(linkshu.sendCashuToken).toHaveBeenCalledWith(
-        expect.objectContaining({ amountSat: 603, includeRecipientFee: true }),
+        expect.objectContaining({
+          amountSat: 603,
+          includeRecipientFee: true,
+          maxTotalSat: 608,
+        }),
       );
     });
 
@@ -916,6 +925,7 @@ describe("payment requests", () => {
         produceAs: "pending",
         lockTo: null,
         includeRecipientFee: true,
+        maxTotalSat: 601,
       });
       const [input] = linkstr.enqueueOutbox.mock.calls[0];
       assert(input.op._tag === "chat.token");
