@@ -6,22 +6,27 @@ type Reaction = Pick<
   "reactorPubkey" | "emoji" | "createdAtSec"
 >;
 
+/** One reaction per person: the latest, or the first of equally late ones. */
+export const latestReactionByReactor = <T extends Reaction>(
+  reactions: readonly T[],
+): ReadonlyMap<string, T> => {
+  const latest = new Map<string, T>();
+  for (const reaction of reactions) {
+    const reactor = trimString(reaction.reactorPubkey);
+    if (!reactor) continue;
+    const prev = latest.get(reactor);
+    if (!prev || reaction.createdAtSec > prev.createdAtSec) {
+      latest.set(reactor, reaction);
+    }
+  }
+  return latest;
+};
+
 export const aggregateReactions = (
   reactions: readonly Reaction[],
   ownPubkey: string | null,
 ): ChatReactionChip[] => {
   const own = trimString(ownPubkey);
-
-  // One reaction per user: keep only the latest reaction per reactor
-  const latestByUser = new Map<string, Reaction>();
-  for (const reaction of reactions) {
-    const reactor = trimString(reaction.reactorPubkey);
-    if (!reactor) continue;
-    const prev = latestByUser.get(reactor);
-    if (!prev || reaction.createdAtSec > prev.createdAtSec) {
-      latestByUser.set(reactor, reaction);
-    }
-  }
 
   const buckets = new Map<
     string,
@@ -31,7 +36,7 @@ export const aggregateReactions = (
     }
   >();
 
-  for (const reaction of latestByUser.values()) {
+  for (const reaction of latestReactionByReactor(reactions).values()) {
     const emoji = trimString(reaction.emoji);
     const reactor = trimString(reaction.reactorPubkey);
     if (!emoji || !reactor) continue;

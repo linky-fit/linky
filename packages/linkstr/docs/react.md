@@ -21,9 +21,9 @@ Build the config from `identityFromNsec(nsec)` and relay strings filtered throug
 `useLinkstrCommands()` returns the commands over the nearest atom registry; the object and its functions are stable across renders, so they are safe in hook dependency lists. Outside React, `linkstrCommands(registry)` returns the same commands. Every command resolves with an `Exit` and never rejects, so failures are typed values:
 
 ```tsx
-const { retractReaction } = useLinkstrCommands();
-const exit = await retractReaction(
-  new RetractionDraft({ to: peer, reactionIds: [id] }),
+const { sendSeenReceipt } = useLinkstrCommands();
+const exit = await sendSeenReceipt(
+  new SeenReceiptDraft({ to: peer, sinceSec, seenUpToSec }),
 );
 if (Exit.isFailure(exit)) console.warn(Cause.pretty(exit.cause)); // e.g. LinkstrNotConfigured
 ```
@@ -33,7 +33,6 @@ Each call runs exactly once, on the runtime that is current when the call is mad
 | Command                                    | Operation                                                                            |
 | ------------------------------------------ | ------------------------------------------------------------------------------------ |
 | `enqueueOutbox`                            | `Outbox.enqueue` (`{ op, ref }`)                                                     |
-| `retractReaction`                          | `Reactions.retract`                                                                  |
 | `sendSeenReceipt`                          | `SeenReceipts.send`                                                                  |
 | `sendLatestSeenReceipt`                    | `SeenReceipts.sendLatest`                                                            |
 | `sendGroupMessage`                         | `Chat.sendGroupMessage` ([group text and files](./chat.md#private-group-messages))   |
@@ -54,7 +53,7 @@ Each call runs exactly once, on the runtime that is current when the call is mad
 | `publishAppData`, `fetchAppData`           | `AppData.publish`, `AppData.fetch`                                                   |
 | `run`                                      | Any effect over the linkstr services, with the same guarantees                       |
 
-One-to-one chat sends and reaction adds go through `enqueueOutbox` ([outbox.md](./outbox.md)); there is no `sendText` command. Use `run` for app-specific effects that need a linkstr service, such as signing with `LinkstrIdentity` or publishing through `NostrTransport`.
+One-to-one chat sends, reactions and their retractions go through `enqueueOutbox` ([outbox.md](./outbox.md)); there is no `sendText` command. Use `run` for app-specific effects that need a linkstr service, such as signing with `LinkstrIdentity` or publishing through `NostrTransport`.
 
 ## Inbox
 
