@@ -1072,7 +1072,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
           sourceMint: source.mint,
           targetMint: plan.targetMint,
           amountSat: moveAmount,
-          ...(request === null ? { exact: true } : {}),
+          exact: true,
         });
         if (Result.isFailure(estimated)) {
           if (estimated.failure._tag !== "InsufficientFunds")
@@ -1281,6 +1281,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         sourceMint: quote.sourceMint,
         targetMint: quote.targetMint,
         amountSat: quote.moveAmount,
+        maxFromSourceSat: quote.amount + quote.fee,
       });
       if (Result.isFailure(moved)) {
         const detail = describeError(moved.failure);

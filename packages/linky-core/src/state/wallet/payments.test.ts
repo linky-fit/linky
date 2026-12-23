@@ -823,8 +823,18 @@ describe("payment requests", () => {
       expect(
         linkshu.estimateAutoswapCashu.mock.calls.map(([move]) => move),
       ).toEqual([
-        { sourceMint: FOREIGN, targetMint: TARGET, amountSat: 604 },
-        { sourceMint: MINT_URL, targetMint: TARGET, amountSat: 604 },
+        {
+          sourceMint: FOREIGN,
+          targetMint: TARGET,
+          amountSat: 604,
+          exact: true,
+        },
+        {
+          sourceMint: MINT_URL,
+          targetMint: TARGET,
+          amountSat: 604,
+          exact: true,
+        },
       ]);
     });
 
@@ -964,7 +974,7 @@ describe("payment requests", () => {
       const { commands, logPaymentEvent } = setup({
         autoswapCashu: async (move) => {
           operations.push(
-            `move:${move.sourceMint}>${move.targetMint}:${move.amountSat}`,
+            `move:${move.sourceMint}>${move.targetMint}:${move.amountSat}, at most ${move.maxFromSourceSat}`,
           );
           return Result.succeed(autoswapReceipt(move));
         },
@@ -982,7 +992,7 @@ describe("payment requests", () => {
         }),
       ).toMatchObject({ _tag: "Paid" });
       expect(operations).toEqual([
-        `move:${FOREIGN}>${TARGET}:602`,
+        `move:${FOREIGN}>${TARGET}:602, at most 610`,
         `send:${TARGET}:600`,
       ]);
       expect(logPaymentEvent).toHaveBeenCalledWith(
