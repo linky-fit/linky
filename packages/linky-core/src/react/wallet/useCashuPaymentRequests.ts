@@ -490,7 +490,6 @@ export const useCashuPaymentRequests = ({
     async (
       message: LocalNostrMessage,
       request: CashuPaymentRequestMessageInfo,
-      sourceMint?: MintUrl,
     ) => {
       if (!selectedChatContact || selectedChatContact.isUnknownContact) return;
       if (!selectedContact) return;
@@ -509,10 +508,7 @@ export const useCashuPaymentRequests = ({
         setStatus(t("paymentRequestChanged"));
         return;
       }
-      await startPayment({ ...request }, chat, "tap", {
-        isPaymentAuthorized,
-        sourceMint,
-      });
+      await startPayment({ ...request }, chat, "tap", { isPaymentAuthorized });
     },
     [
       contactsRef,

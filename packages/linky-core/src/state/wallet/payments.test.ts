@@ -541,30 +541,6 @@ describe("payLightningAddress", () => {
 });
 
 describe("payContact", () => {
-  it("uses the chosen mint even when automatic selection would spend the other one", async () => {
-    const { commands, linkshu } = setup({
-      balances: { [MINT_URL]: 1000, [FOREIGN]: 1000 },
-    });
-    await commands.payContact(
-      alicePayment({ sourceMint: MintUrl.make(MINT_URL) }),
-    );
-    expect(linkshu.sendCashuToken).toHaveBeenCalledWith(
-      expect.objectContaining({ mint: MINT_URL }),
-    );
-  });
-
-  it("does not spend elsewhere if the selected balance has fallen", async () => {
-    const { commands, linkshu } = setup({
-      balances: { [MINT_URL]: 500, [FOREIGN]: 1000 },
-    });
-    expect(
-      await commands.payContact(
-        alicePayment({ sourceMint: MintUrl.make(MINT_URL) }),
-      ),
-    ).toEqual({ _tag: "Insufficient" });
-    expect(linkshu.sendCashuToken).not.toHaveBeenCalled();
-  });
-
   it("uses a funded shared mint even when the foreign balance is larger", async () => {
     const { commands, linkshu, linkstr } = setup({
       balances: { [MINT_URL]: 1000, [FOREIGN]: 2000 },
