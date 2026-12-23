@@ -467,6 +467,33 @@ describe("foldPaidRequests", () => {
     ]);
   });
 
+  it("gives the request's label to its first payment, and its contact to none from an unknown sender", () => {
+    const stranger = JSON.stringify({
+      requestId: REQUEST_ID,
+      unknownContactId: "unknown:stranger",
+    });
+    expect(
+      history([
+        request,
+        record("part-1", { amount: 40, createdAtSec: 2 }),
+        record("part-2", {
+          amount: 60,
+          createdAtSec: 3,
+          detailsJson: stranger,
+        }),
+        record("elsewhere", {
+          amount: 5,
+          createdAtSec: 4,
+          mint: "https://other.example",
+        }),
+      ]).slice(0, 3),
+    ).toMatchObject([
+      { amount: 5, contactId: null, label: null, note: null },
+      { amount: 60, contactId: null, label: null, hiddenLabelIds: [] },
+      { amount: 40, contactId, label: "Birthday" },
+    ]);
+  });
+
   it("lists an extra payment, and one at a mint the request did not list beside the open request", () => {
     expect(
       listed([

@@ -17,6 +17,7 @@ import {
 import {
   makeRecurringPaymentsRepository,
   normalizeRecurringPayment,
+  transactionIdForOperation,
   type RecurringPaymentsRepository,
 } from "@linky-fit/linksync";
 import {
@@ -400,6 +401,15 @@ describe("useRecurringPaymentsScheduler", () => {
     expect(view.envelopes().send).not.toHaveBeenCalled();
     expect(view.row()).toMatchObject({ lastRunStatus: "paid", runCount: 1 });
     expect(view.params.showPaidOverlay).not.toHaveBeenCalled();
+    // Its message may have been queued before, which records nothing yet.
+    expect(view.params.logPaymentEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        amount: 100,
+        contactId: NOSTR_CONTACT_ID,
+        method: "cashu_chat",
+        transactionId: transactionIdForOperation(ENVELOPE_OPERATION),
+      }),
+    );
     await view.unmount();
   });
 

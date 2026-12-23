@@ -159,6 +159,12 @@ const hostOf = (url: string): string | null => {
   }
 };
 
+/** Whether the payment came from someone who is not a saved contact. */
+export const hasUnknownSender = ({
+  details,
+}: Pick<TransactionItem, "details">): boolean =>
+  asNonEmptyString(readJsonRecord(details)?.unknownContactId) !== null;
+
 /** How a token reached the wallet, as far as the row tells. */
 const receivedTokenTitleKey = ({
   contactId,
@@ -168,8 +174,7 @@ const receivedTokenTitleKey = ({
   if (readRequestIdFromDetails(details) !== null)
     return "transactionReceivedForRequest";
   const record = readJsonRecord(details);
-  if (asNonEmptyString(record?.unknownContactId))
-    return "transactionReceivedFromUnknown";
+  if (hasUnknownSender({ details })) return "transactionReceivedFromUnknown";
   // A claim from the user's Lightning address is the one receive stored
   // without the token it gained; one made up from its operation can't tell.
   return record?.fromOperation ||

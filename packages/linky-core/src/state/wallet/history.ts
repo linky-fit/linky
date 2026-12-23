@@ -118,15 +118,20 @@ const missingTransactionsAtom = Atom.keepAlive(
 );
 
 export const allTransactionsAtom = Atom.keepAlive(
-  Atom.readable((get) =>
-    foldPaidRequests(
+  Atom.readable((get) => {
+    const missing = get(missingTransactionsAtom);
+    const missingIds = new Set(missing.map(({ id }) => id));
+    const recorded = get(transactionRecordsAtom).filter(
+      ({ id }) => !missingIds.has(id),
+    );
+    return foldPaidRequests(
       buildTransactionHistory(
-        [...get(transactionRecordsAtom), ...get(missingTransactionsAtom)],
+        [...recorded, ...missing],
         get(walletOperationsAtom),
       ).transactions,
       get(receivedSatByRequestIdAtom),
-    ),
-  ),
+    );
+  }),
 );
 
 export const tokenByReferenceIdAtom = Atom.keepAlive(

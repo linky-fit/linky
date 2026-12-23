@@ -134,6 +134,38 @@ const runDetails = (run: RecurringRun) =>
     dueAtSec: run.dueAtSec,
   });
 
+const logTokenPayment = (
+  { logPaymentEvent }: RecurringRunDependencies,
+  run: RecurringRun,
+  amount: number,
+  operationId: OperationId,
+  details: { readonly issuedToken?: string } = {},
+): void =>
+  logPaymentEvent({
+    amount,
+    contactId: run.order.contactId,
+    details: { ...details, ...runDetails(run) },
+    direction: "out",
+    fee: null,
+    method: "cashu_chat",
+    mint: run.order.mintUrl,
+    note: run.order.note,
+    phase: "complete",
+    status: "ok",
+    transactionId: transactionIdForOperation(operationId),
+    unit: "sat",
+  });
+
+/** Records a token the contact claimed after its message had only been queued. */
+const logClaimedToken = (
+  deps: RecurringRunDependencies,
+  run: RecurringRun,
+  { amount, operationId, status }: EnvelopeState,
+): void => {
+  if (status === "spent" && operationId !== null && run.order.rail === "cashu")
+    logTokenPayment(deps, run, amount, operationId);
+};
+
 /** Paid once a relay accepted the token message, not when it was queued. */
 const sendToken = async (
   deps: RecurringRunDependencies,
@@ -156,20 +188,7 @@ const sendToken = async (
   });
   if (delivery.status === "failed") return failed(delivery.error, operationId);
   if (delivery.status === "queued") return { kind: "waiting", operationId };
-  deps.logPaymentEvent({
-    amount,
-    contactId: run.order.contactId,
-    details: { issuedToken: tokenText, ...runDetails(run) },
-    direction: "out",
-    fee: null,
-    method: "cashu_chat",
-    mint: run.order.mintUrl,
-    note: run.order.note,
-    phase: "complete",
-    status: "ok",
-    transactionId: transactionIdForOperation(operationId),
-    unit: "sat",
-  });
+  logTokenPayment(deps, run, amount, operationId, { issuedToken: tokenText });
   return { kind: "paid", amountSat: amount, delivered: true, operationId };
 };
 
@@ -260,6 +279,7 @@ export const payRecurringRun = async (
   if (recipient === null) {
     const state = await deps.envelopes.state(ref);
     if (Result.isFailure(state)) return errorResult(state.failure, null);
+    logClaimedToken(deps, run, state.success);
     return settledByMint(state.success) ?? { kind: "noRecipient" };
   }
   const opened = await deps.envelopes.open({
@@ -270,6 +290,7 @@ export const payRecurringRun = async (
   const { amount, operationId } = opened.success;
   const state = await deps.envelopes.state(ref);
   if (Result.isFailure(state)) return errorResult(state.failure, operationId);
+  logClaimedToken(deps, run, state.success);
   const settled = settledByMint(state.success);
   if (settled !== null) return settled;
   if (state.success.status === "absent")
@@ -313,11 +334,7 @@ const releaseEnvelope = async (
  * token was spent elsewhere, so the rest can be neither sent nor reclaimed.
  */
 export type DeletedRunSettlement =
-  | "settled"
-  | "delivered"
-  | "later"
-  | "noRecipient"
-  | "partlySpent";
+  "settled" | "delivered" | "later" | "noRecipient" | "partlySpent";
 
 /**
  * Settles one envelope of a deleted order, found in `state`. A
@@ -340,6 +357,7 @@ export const settleDeletedRun = async (
     return (await releaseEnvelope(deps, run, state)) ? "settled" : "later";
   }
   if (state.status === "mixed") return "partlySpent";
+  logClaimedToken(deps, run, state);
   if (state.status !== "unspent") return "settled";
   if (recipient === null) return "noRecipient";
   const sent = await sendToken(deps, run, recipient);

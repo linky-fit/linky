@@ -27,10 +27,7 @@ const saveLabel = async (
   return outcome;
 };
 
-type LabelledTransaction = Pick<
-  TransactionItem,
-  "id" | "hiddenLabelIds" | "missingRow"
->;
+type LabelledTransaction = Pick<TransactionItem, "id" | "hiddenLabelIds">;
 
 /** Clears the labels a row shows for the hidden ones, or a removed label would come back from them. */
 const clearLabels = (
@@ -43,7 +40,11 @@ export const useSaveTransactionLabel = () => {
   const transactions = useTransactionsRepository();
   return React.useCallback(
     (
-      { id, hiddenLabelIds, missingRow }: LabelledTransaction,
+      {
+        id,
+        hiddenLabelIds,
+        missingRow,
+      }: LabelledTransaction & Pick<TransactionItem, "missingRow">,
       label: string | null,
     ) =>
       saveLabel(
@@ -76,9 +77,7 @@ export const useSaveOnchainTransferLabel = () => {
         Effect.andThen(
           clearLabels(
             transactions,
-            label === null && ecash && !ecash.missingRow
-              ? [ecash.id, ...ecash.hiddenLabelIds]
-              : [],
+            label === null && ecash ? [ecash.id, ...ecash.hiddenLabelIds] : [],
           ),
           transfers.update(id, { label }),
         ),

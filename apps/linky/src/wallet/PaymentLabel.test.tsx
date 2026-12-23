@@ -140,6 +140,9 @@ it("stores the row of a payment that has none only with its label, which a later
 
   await save("Lunch");
   expect(row()).toBe("LunchLabel");
+  expect(await Effect.runPromise(transactions.all)).toMatchObject([
+    { id, label: "Lunch", method: null, detailsJson: null },
+  ]);
   await makePaymentLog({
     kv: testPlatformPorts().kv,
     ownerId: "owner",

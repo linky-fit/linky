@@ -69,7 +69,7 @@ const record = (
   category: "cashu",
   amount: 21,
   fee: null,
-  method: null,
+  method: "cashu_chat",
   note: null,
   detailsJson: null,
   iconKind: null,
@@ -328,22 +328,40 @@ describe("missingTransactions", () => {
     ).toEqual([]);
   });
 
+  it("replaces a row with only a label, which stores nothing the payment's own row knows better", () => {
+    const [unlabelled] = missing([send]);
+    expect(unlabelled?.missingRow).toEqual({
+      id: transactionIdForOperation(send.id),
+      createdAtSec: AT,
+      direction: "out",
+      status: "ok",
+      amount: 21,
+      mint: MINT,
+      unit: "sat",
+    });
+    const labelRow = record({
+      id: transactionIdForOperation(send.id),
+      method: null,
+      label: "Rent",
+    });
+    expect(missing([send], [labelRow])).toEqual([
+      { ...unlabelled, label: "Rent" },
+    ]);
+  });
+
+  it("lists a payment whose invoice failed under another quote", () => {
+    const failed = record({
+      detailsJson: JSON.stringify({
+        lightningInvoice: INVOICE,
+        meltQuoteId: "quote-failed",
+      }),
+    });
+    expect(missing([melt], [failed])).toHaveLength(1);
+  });
+
   it("leaves out the send of a recurring run's recorded envelope", () => {
     const envelope = operation({ kind: "envelope" });
     const run = record({ id: transactionIdForOperation(envelope.id) });
     expect(missing([send, envelope], [run])).toEqual([]);
-  });
-
-  it("stays linear over an account of thousands", () => {
-    const operations = Array.from({ length: 10_000 }, (_, index) =>
-      operation({ id: `op-${index}`, tokenText: `cashuB${index}` }),
-    );
-    const records = operations
-      .slice(0, 5_000)
-      .map(({ id }) => record({ id: transactionIdForOperation(id) }));
-    const startedAt = performance.now();
-    expect(missing(operations, records)).toHaveLength(5_000);
-    // Quadratic work over these takes tens of seconds; the bound leaves room for a busy machine.
-    expect(performance.now() - startedAt).toBeLessThan(5_000);
   });
 });

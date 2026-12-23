@@ -6,7 +6,7 @@ import {
 import {
   deriveTransactionCategory,
   transactionIdForOperation,
-  type TransactionRecord,
+  type TransactionId,
 } from "@linky-fit/linksync";
 import type { TokenSource } from "../../lib/cashuReceiveEvent";
 import { createCashuTokenId } from "../../lib/cashuTokenIdentity";
@@ -74,7 +74,7 @@ const ownInvoices = (operations: readonly StoredOperation[]) => {
 };
 
 /** Every id, quote, token and invoice the rows name, those of Fazole's rows included. */
-const recordedKeys = (records: readonly TransactionRecord[]) => {
+const recordedKeys = (records: readonly HistoryRecord[]) => {
   const keys = new Set<string>();
   const add = (value: JsonValue | undefined) => {
     const key = asNonEmptyString(value);
@@ -95,7 +95,8 @@ const recordedKeys = (records: readonly TransactionRecord[]) => {
       add(source?.invoice);
     }
     add(record.meltQuoteId);
-    add(record.lightningInvoice);
+    // Another quote may have paid the invoice after this one failed.
+    if (!record.meltQuoteId) add(record.lightningInvoice);
     add(readIssuedTokenReferenceId(details) ?? undefined);
     for (const tokenId of [
       ...readTokenReferenceIds(details, "usedTokenIds", "usedInputTokens"),
@@ -148,17 +149,28 @@ const eventOf = (operation: StoredOperation, source: TokenSource | null) => {
   }
 };
 
+/** Whether the row holds a label and nothing about how the payment was made. */
+const isLabelRow = ({ detailsJson, method }: HistoryRecord): boolean =>
+  method === null && detailsJson === null;
+
 /**
  * The payments among `operations` that no row records: the device never wrote
  * it, or the transactions scope has forgotten its shard. When a row may record
- * one it is left out, as a doubled payment is worse than a missing one.
+ * one it is left out, as a doubled payment is worse than a missing one. One
+ * with only a label row takes that row's id and label, so it replaces it.
  */
 export const missingTransactions = (
-  records: readonly TransactionRecord[],
+  records: readonly HistoryRecord[],
   operations: readonly StoredOperation[],
   sourceOf: (tokenId: string) => TokenSource | null,
 ): HistoryRecord[] => {
-  const recorded = recordedKeys(records);
+  const labelById = new Map<TransactionId, string | null>();
+  const recorded = recordedKeys(
+    records.filter((record) => {
+      if (isLabelRow(record)) labelById.set(record.id, record.label);
+      return !isLabelRow(record);
+    }),
+  );
   const own = ownInvoices(operations);
   // The token of a recorded envelope may also be known as a send.
   for (const { id, kind, tokenText } of operations)
@@ -192,7 +204,7 @@ export const missingTransactions = (
       },
     });
     const method = payload.method ?? null;
-    // Kept on a row stored with a label, which a completed on-chain send may still stand for.
+    const direction = kind === "topup" || kind === "receive" ? "in" : "out";
     const detailsJson = JSON.stringify({
       ...readJsonRecord(parseJsonValue(payload.detailsJson ?? null)),
       fromOperation: true,
@@ -201,7 +213,7 @@ export const missingTransactions = (
       {
         id,
         createdAtSec,
-        direction: kind === "topup" || kind === "receive" ? "in" : "out",
+        direction,
         status: "ok",
         category: deriveTransactionCategory(method),
         amount: payload.amount ?? null,
@@ -209,13 +221,22 @@ export const missingTransactions = (
         detailsJson,
         error: null,
         fee: payload.fee ?? null,
-        label: null,
+        label: labelById.get(id) ?? null,
         method,
         mint: payload.mint ?? null,
         note: payload.note ?? null,
         pendingLabel: null,
         unit: payload.unit ?? null,
-        missingRow: { id, ...payload, detailsJson },
+        // Only what the operation proves: the payment's own row may still sync, and this one must not overwrite it.
+        missingRow: {
+          id,
+          createdAtSec,
+          direction,
+          status: "ok",
+          ...(payload.amount ? { amount: payload.amount } : {}),
+          ...(payload.mint ? { mint: payload.mint } : {}),
+          ...(payload.unit ? { unit: payload.unit } : {}),
+        },
       },
     ];
   });
