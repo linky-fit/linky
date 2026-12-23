@@ -31,14 +31,16 @@ One batched checkstate per mint and unit (split into 100-proof chunks, up to 6 i
 
 ### The calls
 
-| Call                         | Proofs considered                                                   | Returns                                                                                                       |
-| ---------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `checkAll`                   | `available`                                                         | `ValidationReport`                                                                                            |
-| `checkTransfer(operationId)` | a `send`'s `handedOut`/`externalized` proofs, or a `receive`'s text | `TransferCheckResult`; `"unavailable"` when the mint gave no usable answer                                    |
-| `checkIssued`                | `handedOut` and `externalized`                                      | `IssuedClaimReport`; a send whose every handed-out proof is spent is closed `done` (the recipient claimed it) |
-| `inspectProofStates`         | every proof that is not `spent`                                     | `ProofStateSnapshot[]`; no writes                                                                             |
+| Call                         | Proofs considered                                                   | Returns                                                                                                                                          |
+| ---------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `checkAll`                   | `available`                                                         | `ValidationReport`                                                                                                                               |
+| `checkTransfer(operationId)` | a `send`'s `handedOut`/`externalized` proofs, or a `receive`'s text | `TransferCheckResult`; `"unavailable"` when the mint gave no usable answer                                                                       |
+| `checkIssued`                | `handedOut` and `externalized`                                      | `IssuedClaimReport`; a send whose recipient spent every handed-out proof is closed `done`; one this wallet spent itself is listed in `takenBack` |
+| `inspectProofStates`         | every proof that is not `spent`                                     | `ProofStateSnapshot[]`; no writes                                                                                                                |
 
-`checkTransfer` on a `send` marks the spent proofs and reports `spent` when all are (closing the send `done`), `live` when every proof was answered and some are unspent, `unavailable` otherwise. A send with no handed-out proofs left reports `spent` when it is `done` or `returned`. On a `receive` it asks about the proofs in the stored text without writing anything (they are not the wallet's until accepted) and reports `spent` only when every one is. A quote operation's id fails with `OperationNotFound`.
+`checkTransfer` on a `send` marks the spent proofs and reports `spent` when all are (closing the send `done`), `live` when every proof was answered and some are unspent, `unavailable` otherwise, also when the wallet's own unfinished take-back may have spent them. A send with no handed-out proofs left reports `spent` when it is `done` or `returned`. On a `receive` it asks about the proofs in the stored text without writing anything (they are not the wallet's until accepted) and reports `spent` only when every one is. A quote operation's id fails with `OperationNotFound`.
+
+A [`returnToWallet`](./tokens.md#returntowallet) whose answer was lost may have spent a send's proofs itself. Before treating them as claimed, `checkIssued` and `checkTransfer` ask the mint what it signed for that attempt (NUT-09). If it signed something, the send stays open and `checkIssued` lists it in `takenBack`: call `returnToWallet` for each, which books the funds without a new swap. If the mint can't answer, the send stays open and is asked about again next time.
 
 `inspectProofStates` returns `{ proofId, state }` per proof, `state` being `unspent`, `pending`, `spent`, or `unknown` (missing answer or unreachable mint). These are current mint answers, separate from the stored `state`, and contain no secrets.
 

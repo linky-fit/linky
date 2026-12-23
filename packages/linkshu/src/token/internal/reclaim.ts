@@ -12,6 +12,7 @@ import {
 import type { StoredProof } from "../../ports/ProofStore";
 import { acceptAtMint } from "../../receive/internal/acceptFlow";
 import type { ReceiveContext } from "../../receive/internal/acceptFlow";
+import { attributeSpent } from "../../receive/internal/takeBack";
 import { ReclaimReport } from "../domain";
 import { encodeProofs } from "./cashuProofs";
 
@@ -44,8 +45,9 @@ export const reclaimProofs = (
           const proofs = group.map(toDomainProof);
           const states = yield* checkProofStates(wallet, first.mint, proofs);
           const spentAtMint = spentSecrets(proofs, states);
-          const alreadySpent = group.filter((proof) =>
-            spentAtMint.has(proof.secret),
+          const { claimed: alreadySpent } = yield* attributeSpent(
+            ctx,
+            group.filter((proof) => spentAtMint.has(proof.secret)),
           );
           yield* setProofState(ctx, alreadySpent, "spent", "reclaim");
           for (const proof of alreadySpent) spent.add(proof.id);

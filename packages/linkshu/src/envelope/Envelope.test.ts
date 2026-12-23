@@ -203,7 +203,7 @@ const deviceWallet = (fakeMint: FakeMint, args: DeviceArgs) => {
     ...fakeReceiveSwap(
       (_token, counter) =>
         Promise.resolve([proof(15, `${args.name}-released-${counter}`)]),
-      1,
+      [15],
     ),
     createMeltQuoteBolt11: (request) =>
       Promise.resolve(quoteResponse(args.quoteAmount ?? 8, "UNPAID", request)),

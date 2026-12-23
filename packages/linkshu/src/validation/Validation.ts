@@ -15,6 +15,7 @@ import { OperationStore } from "../ports/OperationStore";
 import type { StoredOperation } from "../ports/OperationStore";
 import { ProofStore } from "../ports/ProofStore";
 import type { StoredProof } from "../ports/ProofStore";
+import { attributeSpent } from "../receive/internal/takeBack";
 import { decodeTokenText } from "../token/codec";
 import {
   ClaimedTransferReport,
@@ -67,7 +68,7 @@ export class Validation extends Context.Service<Validation>()(
       const operationStore = yield* OperationStore;
       const instances = yield* WalletInstances;
       const inspector = yield* Inspector.orNoop;
-      const ctx = { proofStore, operationStore, inspector };
+      const ctx = { proofStore, operationStore, instances, inspector };
 
       /**
        * One mint, one checkstate call. `null` means the mint gave no usable
@@ -86,25 +87,20 @@ export class Validation extends Context.Service<Validation>()(
           );
         }).pipe(Effect.catch(() => Effect.succeed(null)));
 
-      /** Persists the spent proofs of one mint answer and returns them. */
-      const applyAnswer = (
+      const spentOf = (
         group: MintGroup,
         states: ReadonlyArray<ProofStateEntry>,
-        reason: string,
-      ): Effect.Effect<ReadonlyArray<StoredProof>> =>
-        Effect.gen(function* () {
-          const spentSet = spentSecrets(
-            group.proofs.map(toDomainProof),
-            states,
-          );
-          const spent = group.proofs.filter((proof) =>
-            spentSet.has(proof.secret),
-          );
-          // Spent proofs keep their operation link: which send handed them
-          // out is history the transfer still reads.
-          yield* setProofState(ctx, spent, "spent", reason);
-          return spent;
-        });
+      ): ReadonlyArray<StoredProof> => {
+        const spent = spentSecrets(group.proofs.map(toDomainProof), states);
+        return group.proofs.filter((proof) => spent.has(proof.secret));
+      };
+
+      /**
+       * Spent proofs keep their operation link: which send handed them out
+       * is history the transfer still reads.
+       */
+      const markSpent = (proofs: ReadonlyArray<StoredProof>, reason: string) =>
+        setProofState(ctx, proofs, "spent", reason);
 
       /**
        * Checks the balance: every `available` proof. A `held` proof belongs
@@ -128,7 +124,8 @@ export class Validation extends Context.Service<Validation>()(
             checkedProofs += group.proofs.filter(
               (_, index) => answerAt(states, index) !== "unknown",
             ).length;
-            const spent = yield* applyAnswer(group, states, "validation");
+            const spent = spentOf(group, states);
+            yield* markSpent(spent, "validation");
             markedSpent.push(
               ...spent.map(
                 (proof) =>
@@ -159,21 +156,14 @@ export class Validation extends Context.Service<Validation>()(
 
       /** Transfers whose handed-out proofs are all spent are claimed. */
       const closeClaimed = (
-        operations: ReadonlyArray<StoredOperation>,
+        openSends: ReadonlyArray<StoredOperation>,
         proofsBefore: ReadonlyArray<StoredProof>,
         spent: ReadonlyArray<StoredProof>,
       ): Effect.Effect<ReadonlyArray<ClaimedTransferReport>> =>
         Effect.gen(function* () {
           const spentIds = new Set(spent.map((proof) => proof.id));
           const claimed: ClaimedTransferReport[] = [];
-          for (const operation of operations) {
-            if (
-              operation.kind !== "send" ||
-              (operation.status !== "issued" &&
-                operation.status !== "pending" &&
-                operation.status !== "externalized")
-            )
-              continue;
+          for (const operation of openSends) {
             const handedOut = handedOutOf(proofsBefore, operation);
             if (
               handedOut.length === 0 ||
@@ -200,7 +190,6 @@ export class Validation extends Context.Service<Validation>()(
       const checkIssued: Effect.Effect<IssuedClaimReport> = Effect.gen(
         function* () {
           const proofs = yield* proofStore.loadUnspent;
-          const operations = yield* operationStore.loadAll;
           const handedOut = proofs.filter(
             (proof) =>
               proof.state === "handedOut" || proof.state === "externalized",
@@ -209,10 +198,16 @@ export class Validation extends Context.Service<Validation>()(
           for (const group of groupByMint(handedOut)) {
             const states = yield* askMint(group);
             if (states === null) continue;
-            spent.push(...(yield* applyAnswer(group, states, "claimed")));
+            spent.push(...spentOf(group, states));
           }
+          const { claimed, takenBack, openSends } = yield* attributeSpent(
+            ctx,
+            spent,
+          );
+          yield* markSpent(claimed, "claimed");
           return new IssuedClaimReport({
-            claimed: yield* closeClaimed(operations, proofs, spent),
+            claimed: yield* closeClaimed(openSends, proofs, claimed),
+            takenBack,
           });
         },
       ).pipe(inspectOperation(inspector, "validation.checkIssued", {}));
@@ -257,9 +252,12 @@ export class Validation extends Context.Service<Validation>()(
             if (group === undefined) return unavailable;
             const states = yield* askMint(group);
             if (states === null) return unavailable;
-            const spent = yield* applyAnswer(group, states, "check");
+            const spent = spentOf(group, states);
+            const { claimed, openSends } = yield* attributeSpent(ctx, spent);
+            yield* markSpent(claimed, "check");
+            if (claimed.length < spent.length) return unavailable;
             if (spent.length === handedOut.length) {
-              yield* closeClaimed([operation], proofs, spent);
+              yield* closeClaimed(openSends, proofs, spent);
               return new TransferCheckResult({ operationId, status: "spent" });
             }
             return group.proofs.every(

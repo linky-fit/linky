@@ -2,10 +2,12 @@ import {
   encodePaymentRequestPayload,
   PaymentRequestId,
 } from "@linky-fit/linkshu/payment-request";
+import { OperationId } from "@linky-fit/linkshu";
 import {
   createId,
   createIdFromString,
   OwnerId,
+  transactionIdForOperation,
   type TransactionRecord,
 } from "@linky-fit/linksync";
 import { encode } from "cbor-x";
@@ -15,6 +17,7 @@ import type { LocalNostrMessage } from "../types/appTypes";
 import { encodeBase64Url } from "../utils/base64";
 import { buildCashuPaymentRequestMessage } from "./paymentRequestMessage";
 import {
+  earlierPaymentOf,
   foldPaidRequests,
   hasPendingPaymentFor,
   paymentRequestAnswersByRumorId,
@@ -303,6 +306,54 @@ describe("receivedSatByRequestId", () => {
     expect(
       receivedSatByRequestId([receive("request-1", 21, overrides)]),
     ).toEqual(new Map());
+  });
+});
+
+describe("earlierPaymentOf", () => {
+  const operationId = OperationId.make("send-1");
+  const payment = (status: "ok" | "pending") => ({
+    id: transactionIdForOperation(operationId),
+    contactId: null,
+    createdAtSec: 1,
+    detailsJson: JSON.stringify({ requestId: REQUEST_ID }),
+    direction: "out" as const,
+    method: "cashu_chat" as const,
+    status,
+  });
+  const reusable = { requestId: REQUEST_ID, singleUse: false };
+
+  it.each(["pending", "issued", "externalized"] as const)(
+    "finds the unconfirmed payment while its send is %s",
+    (status) => {
+      expect(
+        earlierPaymentOf(
+          reusable,
+          [payment("pending")],
+          [{ id: operationId, status }],
+        ),
+      ).toEqual({ _tag: "Unconfirmed", operationId });
+    },
+  );
+
+  it("stays unconfirmed until its send has synced, and clears once it was taken back", () => {
+    const records = [payment("pending")];
+    expect(earlierPaymentOf(reusable, records, [])).toEqual({
+      _tag: "Unconfirmed",
+      operationId: null,
+    });
+    expect(
+      earlierPaymentOf(reusable, records, [
+        { id: operationId, status: "returned" },
+      ]),
+    ).toBeNull();
+  });
+
+  it("counts a confirmed payment only against a single-use request", () => {
+    const records = [payment("ok")];
+    expect(
+      earlierPaymentOf({ ...reusable, singleUse: true }, records, []),
+    ).toEqual({ _tag: "Paid" });
+    expect(earlierPaymentOf(reusable, records, [])).toBeNull();
   });
 });
 

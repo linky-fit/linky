@@ -133,7 +133,16 @@ export const createWallet = (
         .sort((a, b) => b.createdAt - a.createdAt),
     checkClaims: async () => {
       await run(
-        Effect.flatMap(Validation, (validation) => validation.checkIssued),
+        Effect.gen(function* () {
+          const { takenBack } = yield* (yield* Validation).checkIssued;
+          const tokens = yield* Tokens;
+          // Books a take-back the mint completed but never confirmed to us.
+          yield* Effect.forEach(
+            takenBack,
+            (id) => Effect.ignore(tokens.returnToWallet(id)),
+            { discard: true },
+          );
+        }),
       );
     },
     takeBack: async (operationId) => {

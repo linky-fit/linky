@@ -39,6 +39,11 @@ export class IssuedClaimReport extends Schema.Class<IssuedClaimReport>(
 )({
   /** Handed-out transfers found fully spent — claimed by the recipient — now `done`. */
   claimed: Schema.Array(ClaimedTransferReport),
+  /**
+   * Sends this wallet's own unfinished `returnToWallet` spent. They stay open
+   * until it is called again, which books their funds without a new swap.
+   */
+  takenBack: Schema.Array(OperationId),
 }) {}
 
 /** One proof's current NUT-07 answer; no secret leaves the operation. */

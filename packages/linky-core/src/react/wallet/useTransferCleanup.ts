@@ -5,6 +5,7 @@ import {
 import { transactionIdForOperation } from "@linky-fit/linksync";
 import { useAtomSuspense } from "@linky-fit/linkstr-react";
 import { chatWritesAtom } from "../../state/messages/chatWrites";
+import { isUnconfirmedPost } from "../../lib/paymentRequestStatus";
 import { parseJsonValue } from "../../lib/transactionHistory";
 import { runWrite } from "../../lib/storeWrite";
 import { isRecord } from "../../utils/unknown";
@@ -114,6 +115,31 @@ export const useTransferCleanup = ({
     selfContactIds,
     walletTransfers,
   ]);
+};
+
+/** An unconfirmed POST follows its send: claimed at the mint, or taken back. */
+export const useSettleUnconfirmedPosts = (
+  transfers: readonly TokenTransfer[],
+) => {
+  const transactions = useTransactionsRepository();
+  const records = useTransactionRecords();
+  React.useEffect(() => {
+    const unconfirmed = new Set(
+      records.filter(isUnconfirmedPost).map(({ id }) => id),
+    );
+    if (!unconfirmed.size) return;
+    for (const { id, kind, status } of transfers) {
+      if (kind !== "send" || (status !== "done" && status !== "returned"))
+        continue;
+      const row = transactionIdForOperation(id);
+      if (unconfirmed.has(row))
+        void runWrite(
+          transactions.update(row, {
+            status: status === "done" ? "ok" : "declined",
+          }),
+        );
+    }
+  }, [records, transactions, transfers]);
 };
 
 /** The receipt and history write can arrive in either order, even across a restart. */

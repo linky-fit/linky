@@ -2,7 +2,12 @@ import type { Proof as CashuProof } from "@cashu/cashu-ts";
 import { getEncodedToken } from "@cashu/cashu-ts";
 import { Effect, Exit, Layer } from "effect";
 import { MintUnreachable } from "../domain/errors";
-import { MintUrl, OperationId, TokenText } from "../domain/primitives";
+import {
+  KeysetId,
+  MintUrl,
+  OperationId,
+  TokenText,
+} from "../domain/primitives";
 import { WalletInstances } from "../mint/internal/WalletInstances";
 import type { LoadedWallet } from "../mint/internal/WalletInstances";
 import { inMemoryKeyValueStore } from "../ports/inMemoryKeyValueStore";
@@ -12,7 +17,13 @@ import { OperationStore } from "../ports/OperationStore";
 import type { OperationStatus } from "../ports/OperationStore";
 import { ProofStore } from "../ports/ProofStore";
 import type { ProofState, StoredProof } from "../ports/ProofStore";
-import { answerProofStates, fakeWallet, proof } from "../testing/fakeWallet";
+import {
+  answerProofStates,
+  fakeReceiveSwap,
+  fakeWallet,
+  KEYSET_HEX,
+  proof,
+} from "../testing/fakeWallet";
 import type { ProofStateName } from "../testing/fakeWallet";
 import { recordingInspector } from "../testing/inspector";
 import {
@@ -32,6 +43,8 @@ const tokenOf = (...proofs: ReadonlyArray<CashuProof>): TokenText =>
 const a1 = proof(4, "sec-a1");
 const a2 = proof(2, "sec-a2");
 const b1 = proof(8, "sec-b1");
+const b4 = proof(4, "sec-b4");
+const b5 = proof(1, "sec-b5");
 const z1 = proof(3, "sec-z1");
 const o1 = proof(16, "sec-o1");
 const tokenA = tokenOf(a1, a2);
@@ -39,11 +52,14 @@ const tokenB = tokenOf(b1);
 
 interface HarnessArgs {
   stateOf?: (secret: string) => ProofStateName;
+  restore?: LoadedWallet["restore"];
 }
 
 const makeWallet = (args: HarnessArgs): LoadedWallet =>
   fakeWallet({
     checkProofsStates: answerProofStates(args.stateOf),
+    ...fakeReceiveSwap(() => Promise.reject(new Error("not under test"))),
+    ...(args.restore ? { restore: args.restore } : {}),
   });
 
 const makeHarness = (args: HarnessArgs = {}) => {
@@ -260,6 +276,78 @@ describe("Validation.checkIssued", () => {
     ).toMatchObject({ state: "spent", operationId: exit.value.sendB.id });
     expect(stateOfSecret(exit.value.proofs, "sec-a1")).toBe("handedOut");
   });
+
+  it.each([
+    {
+      name: "signed",
+      signed: [proof(4, "fresh-1"), proof(1, "fresh-2")],
+      status: "issued",
+    },
+    {
+      name: "slot used by another device",
+      signed: [proof(1, "other")],
+      status: "done",
+    },
+    { name: "never signed", signed: [], status: "done" },
+    {
+      name: "slot another device's take-back used",
+      signed: [proof(4, "other-1"), proof(1, "other-2")],
+      sameSlot: "returned" as const,
+      status: "done",
+    },
+    {
+      name: "signed, slot named by a send that was claimed",
+      signed: [proof(4, "fresh-1"), proof(1, "fresh-2")],
+      sameSlot: "done" as const,
+      status: "issued",
+    },
+    {
+      name: "slot another device's send used",
+      signed: [b4, b5],
+      otherSend: [b4, b5],
+      status: "done",
+    },
+  ])(
+    "leaves a send open only when its own take-back spent it: attempt $name",
+    async ({ signed, sameSlot, otherSend, status }) => {
+      const { run } = makeHarness({
+        stateOf: () => "SPENT",
+        restore: () => Promise.resolve({ proofs: signed }),
+      });
+
+      const exit = await run(
+        Effect.gen(function* () {
+          const send = yield* seedSend("issued", tokenA, [a1, a2]);
+          const slot = { keysetId: KeysetId.make(KEYSET_HEX), counter: 7 };
+          const operations = yield* OperationStore;
+          yield* operations.update(send.id, slot);
+          if (sameSlot !== undefined) {
+            const other = yield* seedSend(sameSlot, tokenB, [b1]);
+            yield* operations.update(other.id, slot);
+          }
+          if (otherSend !== undefined) {
+            yield* seedSend("issued", tokenOf(...otherSend), otherSend);
+          }
+          const { takenBack } = yield* (yield* Validation).checkIssued;
+          return {
+            send,
+            takenBack,
+            proofs: yield* allProofs,
+            status: yield* operationStatus(send.id),
+          };
+        }),
+      );
+
+      assert(Exit.isSuccess(exit));
+      const { send, takenBack, proofs } = exit.value;
+      const ours = status === "issued";
+      expect(exit.value.status).toBe(status);
+      expect(takenBack).toEqual(ours ? [send.id] : []);
+      expect(stateOfSecret(proofs, "sec-a1")).toBe(
+        ours ? "handedOut" : "spent",
+      );
+    },
+  );
 
   it("does not close a send whose proofs are only partly spent", async () => {
     const { run } = makeHarness({

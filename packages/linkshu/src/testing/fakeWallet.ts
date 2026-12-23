@@ -164,12 +164,12 @@ export const plannedOutput = (amount: number): OutputDataLike => ({
 });
 
 /**
- * The receive swap of a fake wallet: each preview reserves `outputs` slots,
+ * The receive swap of a fake wallet: each preview plans outputs of `amounts`,
  * and completing it answers with `sign(token, counter)`.
  */
 export const fakeReceiveSwap = (
   sign: (token: string, counter: number) => Promise<Proof[]>,
-  outputs = 2,
+  amounts: ReadonlyArray<number> = [4, 1],
 ): Pick<LoadedWallet, "prepareSwapToReceive" | "completeSwap"> => {
   const requests = new WeakMap<
     SwapPreview,
@@ -182,7 +182,7 @@ export const fakeReceiveSwap = (
         fees: CashuAmount.from(0),
         keysetId: KEYSET_HEX,
         inputs: [],
-        keepOutputs: Array.from({ length: outputs }, () => plannedOutput(1)),
+        keepOutputs: amounts.map(plannedOutput),
       };
       requests.set(preview, {
         token,

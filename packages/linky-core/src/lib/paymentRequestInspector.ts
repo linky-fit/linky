@@ -62,7 +62,7 @@ export const reportPaymentRequestLightningMove = (args: {
 export const reportPaymentRequestDelivery = (args: {
   readonly requestId: PaymentRequestId | null;
   readonly transport: "nostr" | "post";
-  readonly outcome: "delivered" | "queued" | "failed";
+  readonly outcome: "delivered" | "queued" | "failed" | "unconfirmed";
   readonly operationId: string;
   readonly amount: number;
   readonly mint: string;

@@ -898,7 +898,21 @@ const makeLinkshuCommands = (
         }),
       ),
     checkIssuedClaims: () =>
-      run(Effect.flatMap(Validation, (validation) => validation.checkIssued)),
+      run(
+        withUnlockOptions((unlockOptions) =>
+          Effect.gen(function* () {
+            const report = yield* (yield* Validation).checkIssued;
+            const tokens = yield* Tokens;
+            // Books a take-back the mint completed but never confirmed to us.
+            yield* Effect.forEach(
+              report.takenBack,
+              (id) => Effect.ignore(tokens.returnToWallet(id, unlockOptions)),
+              { discard: true },
+            );
+            return report;
+          }),
+        ),
+      ),
     forget: (id) =>
       runResult(
         Effect.flatMap(Tokens, (tokens) => tokens.forget(operationId(id))),

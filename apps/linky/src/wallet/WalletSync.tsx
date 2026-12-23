@@ -57,6 +57,7 @@ import { useTokenSource } from "@linky-fit/linky-core/react/wallet/useTokenSourc
 import { useTopupFlow } from "@linky-fit/linky-core/react/wallet/useTopupFlow";
 import {
   useConfirmChatPayments,
+  useSettleUnconfirmedPosts,
   useTransferCleanup,
 } from "@linky-fit/linky-core/react/wallet/useTransferCleanup";
 import { useWalletInventory } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
@@ -215,6 +216,7 @@ export function WalletSync({ active }: { readonly active: boolean }) {
   });
 
   useConfirmChatPayments(localMessages, inventory.transfers);
+  useSettleUnconfirmedPosts(inventory.transfers);
   useTransferCleanup({
     chatMessages: NO_MESSAGES,
     contacts,
