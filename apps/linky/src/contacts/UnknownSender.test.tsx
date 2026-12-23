@@ -40,7 +40,9 @@ it.each(["Dejv", null])(
     const screen = await render(<ContactsList inPane={false} />, registry);
     const row = byTestId(screen, "contact-row-unknown");
     const name = profileName ?? formatShortNpub(npub);
-    expect(row?.querySelector("button")?.getAttribute("aria-label")).toBe(`${name}, ${formatContactMessageTimestamp(200)}`);
+    expect(row?.querySelector("button")?.getAttribute("aria-label")).toBe(
+      `${name}, ${formatContactMessageTimestamp(200)}`,
+    );
     expect(row?.textContent).toContain(`${name}?`);
   },
 );

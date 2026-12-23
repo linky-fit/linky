@@ -8,7 +8,13 @@ import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import { Form, SubmitButton } from "@linky-fit/ui";
 import { Effect } from "effect";
 import { afterEach, expect, it, vi } from "vitest";
-import { buttonNamed, byTestId, press, pressEnter, typeInto } from "../../test/dom";
+import {
+  buttonNamed,
+  byTestId,
+  press,
+  pressEnter,
+  typeInto,
+} from "../../test/dom";
 import { render } from "../../test/render";
 import { ContactFields } from "./ContactFields";
 
