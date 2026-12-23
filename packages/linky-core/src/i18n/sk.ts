@@ -1443,6 +1443,7 @@ export const sk = {
   nfcWriteReadyProfileBody:
     "Na tag sa zapíše odkaz na váš profil na linky.fit.",
   nfcWriteReadyTokenBody: "Na tag sa zapíše token ako cashu://cashu...",
+  nfcWriteReplacesAll: "Všetko, čo už na tagu je, sa prepíše.",
   nfcWriteTokenSuccess: "Token bol nahraný na NFC.",
   nfcWriteProfileSuccess: "Odkaz na profil bol zapísaný na NFC tag.",
 

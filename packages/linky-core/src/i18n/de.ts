@@ -1452,6 +1452,7 @@ export const de = {
   nfcWriteReadyProfileBody:
     "Der Link zu deinem Profil auf linky.fit wird auf den Tag geschrieben.",
   nfcWriteReadyTokenBody: "Der Token wird als cashu://cashu… geschrieben.",
+  nfcWriteReplacesAll: "Alles, was schon auf dem Tag ist, wird ersetzt.",
   nfcWriteTokenSuccess: "Token auf NFC geschrieben.",
   nfcWriteProfileSuccess: "Profillink auf NFC-Tag geschrieben.",
 

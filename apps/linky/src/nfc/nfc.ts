@@ -15,6 +15,9 @@ export interface NfcWriteResult {
 
 export const canWriteNfc = (): boolean => false;
 
+/** Android waits for the tag in the app's dialog, iOS in the system's sheet, whose text is fixed in the native module. */
+export const hasNfcWriteDialog = (): boolean => true;
+
 /** Writes a profile or token link to the next tag held to the phone. */
 export const writeNfcUri: (url: string) => Promise<NfcWriteResult> = () =>
   Promise.resolve({ status: "unsupported" });

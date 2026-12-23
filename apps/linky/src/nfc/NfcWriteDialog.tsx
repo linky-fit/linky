@@ -1,5 +1,6 @@
 import { useTranslation } from "@linky-fit/linky-core/react/shell";
-import { Button, Dialog, Icon, Stack, Text } from "@linky-fit/ui";
+import { Button, Dialog, Icon, Notice, Stack, Text } from "@linky-fit/ui";
+import { hasNfcWriteDialog } from "./nfc";
 
 export type NfcWriteKind = "profile" | "token";
 
@@ -73,6 +74,17 @@ export function NfcWriteDialog({
           )}
         </Text>
       </Stack>
+      <Notice tone="warning" title={t("nfcWriteReplacesAll")} />
     </Dialog>
+  );
+}
+
+/** The dialog's warning, beside the write button where there is no dialog to carry it. */
+export function NfcReplacesAllNote() {
+  const { t } = useTranslation();
+  return hasNfcWriteDialog() ? null : (
+    <Text variant="caption" color="$colorMuted" textAlign="center">
+      {t("nfcWriteReplacesAll")}
+    </Text>
   );
 }

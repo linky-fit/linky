@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { testTokenText } from "../../test/cashuToken";
 import { buttonNamed, press } from "../../test/dom";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
-import { writeNfcUri, type NfcWriteResult } from "./nfc";
+import { hasNfcWriteDialog, writeNfcUri, type NfcWriteResult } from "./nfc";
+import { NfcReplacesAllNote } from "./NfcWriteDialog";
 import type { PushToast } from "@linky-fit/linky-core/state/shell/toasts";
 import { useWriteProfileToNfc, useWriteTokenToNfc } from "./useNfcWrite";
 
@@ -25,6 +26,7 @@ const nfc = vi.hoisted(
   }),
 );
 vi.mock("./nfc", () => ({
+  hasNfcWriteDialog: vi.fn(() => true),
   writeNfcUri: vi.fn(
     () =>
       new Promise<NfcWriteResult>((resolve) => {
@@ -96,6 +98,15 @@ it("writes a Linky profile link tied to the npub", async () => {
   );
 });
 
+it.each([
+  ["leaves the warning to the waiting dialog", true, ""],
+  ["warns beside the button without one", false, "nfcWriteReplacesAll"],
+])("%s", async (_, dialog, text) => {
+  vi.mocked(hasNfcWriteDialog).mockReturnValueOnce(dialog);
+  const { container } = await renderIntoDocument(<NfcReplacesAllNote />);
+  expect(container.textContent).toBe(text);
+});
+
 describe("useWriteTokenToNfc", () => {
   it.each<[NfcWriteResult, string]>([
     [{ status: "success" }, "nfcWriteTokenSuccess"],
@@ -132,6 +143,7 @@ describe("useWriteTokenToNfc", () => {
     const write = await renderTokenWrite();
     await act(async () => nfc.armed?.());
     expect(document.body.textContent).toContain("nfcWriteReadyTitle");
+    expect(document.body.textContent).toContain("nfcWriteReplacesAll");
     await cancel(write);
     expect(nfc.cancelNfcWrite).toHaveBeenCalledOnce();
     await write.settle({ status: "cancelled" });
