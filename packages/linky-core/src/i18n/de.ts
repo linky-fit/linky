@@ -306,6 +306,12 @@ export const de = {
     "Dieses Gerät ist nicht synchronisiert. Beim Abmelden werden Änderungen und Guthaben gelöscht, die keinen Server erreicht haben. Anmelden kannst du dich danach nur mit deinen gesicherten Schlüsseln. Hast du deine Schlüssel gesichert?",
   logoutConfirmBackedUp: "Ich habe ein Backup, abmelden",
   logoutConfirmBackUpFirst: "Zuerst Schlüssel sichern",
+  logoutPaymentRunning:
+    "Eine Zahlung läuft noch. Versuche es erneut, sobald sie abgeschlossen ist.",
+  logoutStorageRefused:
+    "Der Speicher dieses Browsers hat die Abmeldung abgelehnt. Du bist weiterhin angemeldet.",
+  logoutNotStarted:
+    "Die Abmeldung wurde nicht gestartet und du bist weiterhin angemeldet. Versuche es erneut.",
   logoutPendingAddressClaim:
     "Eine bezahlte linky.fit-Adresse ({address}) wird für {identity} noch beansprucht. Wenn du dich jetzt abmeldest, geht sie verloren. Versuche es zuerst erneut oder melde dich trotzdem ab.",
 
@@ -431,6 +437,8 @@ export const de = {
   defaultIdentityArmedHint:
     "Damit wechselst du zurück zur Identität, die aus deinem Wiederherstellungs-Seed abgeleitet wird. Klicke zum Bestätigen noch einmal.",
   nostrPasteInvalid: "Ungültiger Nostr-Schlüssel (nsec… erwartet).",
+  nostrIdentitySwitchFailed:
+    "Die Identität konnte nicht gewechselt werden. Versuche es erneut.",
   nostrKeySwitchProfilePublishFailed:
     "Profil konnte nicht unter dem neuen Schlüssel veröffentlicht werden. Schlüssel wurden nicht gewechselt — bitte erneut versuchen.",
   identityProfileChoiceTitle: "Welches Profil soll diese Identität nutzen?",

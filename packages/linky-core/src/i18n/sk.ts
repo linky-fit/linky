@@ -301,6 +301,11 @@ export const sk = {
     "Toto zariadenie nie je synchronizované. Odhlásenie zmaže zmeny a peniaze, ktoré sa nedostali na server. Späť sa prihlásite len so zálohovanými kľúčmi. Máte kľúče uložené?",
   logoutConfirmBackedUp: "Mám zálohu, odhlásiť",
   logoutConfirmBackUpFirst: "Najprv zálohovať kľúče",
+  logoutPaymentRunning: "Platba ešte prebieha. Skúste to znova, keď sa skončí.",
+  logoutStorageRefused:
+    "Úložisko tohto prehliadača odhlásenie odmietlo. Stále ste prihlásení.",
+  logoutNotStarted:
+    "Odhlásenie sa nezačalo a stále ste prihlásení. Skúste to znova.",
   logoutPendingAddressClaim:
     "Zaplatená adresa linky.fit ({address}) sa pre {identity} ešte získava. Odhlásením teraz o ňu prídete. Najprv to skúste znova, alebo sa aj tak odhláste.",
 
@@ -423,6 +428,7 @@ export const sk = {
   defaultIdentityArmedHint:
     "Týmto sa prepnete späť na identitu odvodenú z vašich hlavných kľúčov. Kliknite ešte raz na potvrdenie.",
   nostrPasteInvalid: "Neplatný Nostr kľúč (očakávam nsec…).",
+  nostrIdentitySwitchFailed: "Identitu sa nepodarilo prepnúť. Skúste to znova.",
   nostrKeySwitchProfilePublishFailed:
     "Profil sa nepodarilo publikovať pod novým kľúčom. Kľúče neboli zmenené — skúste to znova.",
   identityProfileChoiceTitle: "Aký profil má táto identita používať?",

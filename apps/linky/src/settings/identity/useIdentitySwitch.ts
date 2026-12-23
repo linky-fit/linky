@@ -53,7 +53,6 @@ import { makeNostrRelays } from "@linky-fit/linky-core/utils/nostrRelays";
 import { fetchOwnedLightningAddress } from "@linky-fit/linky-core/utils/npubCashOwnedAddress";
 import { deriveNostrKeysFromSlip39 } from "@linky-fit/linky-core/utils/slip39Nostr";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
-import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readClipboardText } from "../../contacts/clipboard";
 import { identitySwitchPause } from "../../e2e/identitySwitchPause";
@@ -208,9 +207,7 @@ export const useIdentitySwitch = () => {
             "The device did not keep the new identity; it stays on the old one",
           payload: { error },
         });
-        pushToast(
-          `${t("errorPrefix")}: ${getUnknownErrorMessage(error, "unknown")}`,
-        );
+        pushToast(t("nostrIdentitySwitchFailed"));
         return false;
       });
       if (!stored) {

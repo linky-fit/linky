@@ -28,6 +28,7 @@ vi.mock("./beacon/identityChange", () => ({
 
 import { walletWithMove } from "../test/walletMove";
 import { inboundLinks } from "./links/pendingLinks";
+import { localizedErrorKey } from "@linky-fit/linky-core/utils/localizedError";
 import { signOut } from "./signOut";
 
 afterEach(() => {
@@ -46,7 +47,7 @@ const signOutDuringMove = (wallet: ReturnType<typeof walletWithMove>) => {
   });
   return signOut(registry).then(
     () => "restarting",
-    (error: unknown) => (error instanceof Error ? error.message : "rejected"),
+    (error: unknown) => localizedErrorKey(error, "logoutNotStarted"),
   );
 };
 
@@ -75,14 +76,38 @@ describe("a sign-out while a move between mints runs", () => {
 
     const signingOut = signOutDuringMove(wallet);
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(await signingOut).toBe(
-      "A payment is still running. Try again once it has finished.",
-    );
+    expect(await signingOut).toBe("logoutPaymentRunning");
     expect(marker.steps).toEqual([]);
     expect(wallet.restart).not.toHaveBeenCalled();
     wallet.answerMelt();
     await vi.waitFor(() =>
       expect(wallet.steps).toEqual(["melt sent", "claim minted"]),
     );
+  });
+});
+
+describe("a sign-out the device does not take", () => {
+  it.each([
+    [
+      "the beacon keeps running",
+      { beaconStops: false, refused: false },
+      ["stopBeacon"],
+    ],
+    [
+      "the storage refuses it",
+      { beaconStops: true, refused: true },
+      ["stopBeacon", "clearBeacon", "wipe", "beaconBack"],
+    ],
+  ])("rejects without a restart when %s", async (_, device, steps) => {
+    Object.assign(marker, device, { steps: [] });
+    const reload = vi.fn();
+    const base = testPlatformPorts();
+    const registry = makeTestAppRegistry({
+      ports: { ...base, lifecycle: { ...base.lifecycle, reload } },
+    });
+
+    await expect(signOut(registry)).rejects.toThrow();
+    expect(marker.steps).toEqual(steps);
+    expect(reload).not.toHaveBeenCalled();
   });
 });

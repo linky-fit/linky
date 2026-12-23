@@ -298,6 +298,12 @@ export const en = {
     "This device isn't synced. Logging out deletes changes and funds that haven't reached a server. You can only log back in with your backed-up keys. Do you have your keys saved?",
   logoutConfirmBackedUp: "I have a backup, log out",
   logoutConfirmBackUpFirst: "Back up keys first",
+  logoutPaymentRunning:
+    "A payment is still running. Try again once it has finished.",
+  logoutStorageRefused:
+    "This browser's storage refused the logout. You are still logged in.",
+  logoutNotStarted:
+    "The logout didn't start and you are still logged in. Try again.",
   logoutPendingAddressClaim:
     "A paid linky.fit address ({address}) is still being claimed for {identity}. Logging out now loses it. Try the claim again first, or log out anyway.",
 
@@ -417,6 +423,7 @@ export const en = {
   defaultIdentityArmedHint:
     "This switches back to the identity derived from your recovery seed. Click once more to confirm.",
   nostrPasteInvalid: "Invalid Nostr key (expected nsec…).",
+  nostrIdentitySwitchFailed: "The identity could not be switched. Try again.",
   nostrKeySwitchProfilePublishFailed:
     "Could not publish your profile under the new key. Keys were not switched — try again.",
   identityProfileChoiceTitle: "Which profile should this identity use?",

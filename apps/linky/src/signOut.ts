@@ -1,6 +1,8 @@
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
+import { LocalizedError } from "@linky-fit/linky-core/utils/localizedError";
+import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import type { AtomRegistry } from "effect/reactivity";
 import { clearBeaconDeviceState } from "./beacon/beaconStore";
 import {
@@ -18,7 +20,7 @@ import {
 /**
  * Logs out and restarts into the erasing of this device's data, which
  * finishes before the next start reads the session; rejects when the logout
- * could not begin. Running wallet work finishes first: a restarting app
+ * could not begin, with a `LocalizedError` when the reason has its own copy. Running wallet work finishes first: a restarting app
  * refuses new leases, and a move between mints takes one between its melt and
  * its claim.
  */
@@ -34,9 +36,7 @@ export const signOut = async (
       summary: "Wallet work was still running, so the logout did not begin",
       payload: { waitedMs: SIGN_OUT_WALLET_WORK_WAIT_MS },
     });
-    throw new Error(
-      "A payment is still running. Try again once it has finished.",
-    );
+    throw new LocalizedError("logoutPaymentRunning");
   }
   reportAppLog({
     tag: "auth.loggedOut",
@@ -44,13 +44,18 @@ export const signOut = async (
     payload: {},
   });
   if (!(await stopBeaconBeforeIdentityChange(kv)))
-    throw new Error("The beacon did not stop, so the logout did not begin.");
+    throw new LocalizedError("logoutNotStarted");
   clearBeaconDeviceState();
   const nsec = registry.get(currentNsecAtom);
   if (nsec !== null) await forgetPushRegistration(nsec);
   try {
     await wipeDeviceData(registry);
   } catch (error) {
+    reportAppLog({
+      tag: "auth.logoutNotStarted",
+      summary: "The device did not take the logout, so it did not begin",
+      payload: { error: getUnknownErrorMessage(error, "unknown") },
+    });
     identityChangeAbandoned();
     throw error;
   }
