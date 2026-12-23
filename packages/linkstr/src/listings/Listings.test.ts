@@ -186,7 +186,7 @@ const listingImage = new PrivateImage({
 });
 
 describe("listing audiences", () => {
-  const honey = new Listing({ ...eggs, id: "honey", title: "Med" });
+  const honey = new Listing({ ...eggs, id: "honey", title: "Med z lesa" });
   const audienceEvents = (recipients: ReadonlyArray<Pubkey>) =>
     encodeListingsEvents(
       new ListingsDraft({
@@ -204,7 +204,7 @@ describe("listing audiences", () => {
   it("lets only the audience read its listings, after the document's", () => {
     const [event] = audienceEvents([bob.pubkey, carol.pubkey]);
     if (event === undefined) throw new Error("a publish has a chunk");
-    expect(event.content).not.toContain("Med");
+    expect(event.content).not.toContain(honey.title);
     expect(
       documentOf(decodeListingsEvent(event, bob.secretKey))?.listings,
     ).toEqual([eggs, honey]);
