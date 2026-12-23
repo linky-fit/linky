@@ -547,6 +547,34 @@ describe("a payment request the network keeps from being priced", () => {
     ).toEqual([25, 25]);
   });
 
+  it("keeps what an on-chain send came with, and pays only on Pay", async () => {
+    const { latest } = await setup();
+    const isPaymentAuthorized = () => true;
+    payments.quotePaymentRequest.mockResolvedValueOnce(offline);
+    payments.payPaymentRequest.mockResolvedValue({
+      _tag: "AuthorizationChanged",
+    });
+    await act(() =>
+      latest().requests.payOnchainTransferPaymentRequest(request, {
+        sourceMint: MINT,
+        isPaymentAuthorized,
+        onPaid: vi.fn(),
+        recipientName: "bc1p...",
+        summary: "Pays out 9 sat",
+      }),
+    );
+    await press(buttonNamed(document.body, "Try again"));
+    expect(
+      payments.quotePaymentRequest.mock.calls.map(([, , mint]) => mint),
+    ).toEqual([MINT, MINT]);
+    expect(payments.payPaymentRequest).not.toHaveBeenCalled();
+
+    await press(buttonNamed(document.body, "Pay"));
+    expect(payments.payPaymentRequest).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ isPaymentAuthorized }),
+    );
+  });
+
   it("closes when the wallet turns out to be short of the request's amount", async () => {
     const { latest, reportShortfall } = await setup();
     const short = { _tag: "Insufficient" } as const;

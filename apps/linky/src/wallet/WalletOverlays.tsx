@@ -80,6 +80,7 @@ function PaymentConfirmDialog({
   disabled = false,
   label,
   meta,
+  note,
   onClose,
   onConfirm,
   testID,
@@ -94,6 +95,8 @@ function PaymentConfirmDialog({
   readonly disabled?: boolean;
   readonly label: string;
   readonly meta?: ReactNode;
+  /** Text of the payee's, last so a long one hides nothing Linky says. */
+  readonly note?: string | null;
   readonly onClose: () => void;
   readonly onConfirm: () => Promise<void>;
   readonly testID: string;
@@ -147,6 +150,7 @@ function PaymentConfirmDialog({
         {notice ? (
           <Notice tone="accent" icon="CircleAlert" title={notice} />
         ) : null}
+        {note ? <Text textAlign="center">{note}</Text> : null}
       </Stack>
     </Dialog>
   );
@@ -283,8 +287,7 @@ const useExactAmount = () => {
  * A NUT-18 payment request held for review: its amount (or a field for it),
  * where the proofs go, the most it can cost, a move to a mint the recipient
  * accepts, and warnings for a destination other than the conversation's
- * contact and a plain-HTTP one. The payee's note comes last, so a long one
- * pushes nothing of that out of view.
+ * contact and a plain-HTTP one.
  */
 function CashuPaymentRequestConfirm({
   confirmation,
@@ -384,7 +387,6 @@ function CashuPaymentRequestConfirm({
           title={t("paymentRequestInsecureTransportWarning")}
         />
       ) : null}
-      {note ? <Text textAlign="center">{note}</Text> : null}
     </Stack>
   );
 
@@ -407,6 +409,7 @@ function CashuPaymentRequestConfirm({
         cancelLabel={t("payCancel")}
         description={null}
         meta={details}
+        note={note}
         busy={busy}
         disabled={!validAmount || insufficient || commands === null}
         disabledReason={insufficient ? t("payInsufficient") : undefined}
@@ -427,6 +430,7 @@ function CashuPaymentRequestConfirm({
       cancelLabel={t("payCancel")}
       description={null}
       meta={details}
+      note={note}
       busy={busy}
       disabled={commands === null}
       onClose={close}

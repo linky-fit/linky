@@ -102,6 +102,14 @@ it("names the recipient, the note and the most a direct payment costs, and no mi
   expect(commands.confirmCashuPaymentRequest).toHaveBeenCalledOnce();
 });
 
+it("says the wallet is short before the payee's note", async () => {
+  const { text } = await setup({
+    quote: null,
+    insufficientAmount: request.amount,
+  });
+  expect(text).toMatch(/Not enough funds\..*Dinner on Friday/);
+});
+
 it("claims no fees for a payment without any", async () => {
   const { text } = await setup({ quote: { ...direct, fee: 0 } });
   expect(text).not.toContain("fees");

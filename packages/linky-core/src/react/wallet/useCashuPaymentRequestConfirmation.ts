@@ -29,7 +29,7 @@ const UNPRICED = {
 /**
  * How the user started a payment: a tap on a request's Pay is the approval
  * itself, a scan is held to the auto-pay limit over everything that leaves
- * the wallet.
+ * the wallet and never approves a move between mints.
  */
 export type PaymentRequestApproval = "tap" | "scan";
 
@@ -47,7 +47,7 @@ export const needsPaymentRequestConfirmation = ({
 }): boolean =>
   quote === null ||
   recipientDiffers ||
-  (quote._tag === "Lightning" && quote.addsMint) ||
+  (quote._tag === "Lightning" && (quote.addsMint || approval === "scan")) ||
   (approval === "scan" && quote.amount + quote.fee > autoPayLimit);
 
 const isQuote = (
