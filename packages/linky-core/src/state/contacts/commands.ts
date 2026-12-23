@@ -129,7 +129,7 @@ export interface SavedNpubContact {
 
 /**
  * Saves a Nostr peer as a contact and answers synchronously with the new id;
- * `onWriteFailed` hears of a row that did not store.
+ * `onWriteFailed` hears of a row that did not store or was not restored.
  */
 export type SaveNpubContact = (
   rawNpub: string,
@@ -166,7 +166,10 @@ export const saveNpubContactAtom = Atom.keepAlive(
           if (existing) {
             // A deleted contact comes back instead of being saved twice.
             const restored = isDeletedContact(existing);
-            if (restored) void commands.restoreContact(existing.id);
+            if (restored)
+              void commands.restoreContact(existing.id).then((outcome) => {
+                if (!outcome.ok) onWriteFailed();
+              });
             return { contact: existing, created: false, restored, npub };
           }
           const pendingContact = pending.get(npub);

@@ -162,7 +162,8 @@ export const useDedupeContacts = () => {
           const removed = await runWrite(
             contactsRepository.remove(duplicateId),
           );
-          if (removed.ok) removedContacts += 1;
+          if (!removed.ok) throw new Error(removed.error);
+          removedContacts += 1;
         }
         mergedContacts += 1;
       }
