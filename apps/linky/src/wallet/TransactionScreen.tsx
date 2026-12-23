@@ -1,4 +1,4 @@
-import type { TransactionId, TransactionRecord } from "@linky-fit/linksync";
+import type { TransactionRecord } from "@linky-fit/linksync";
 import { useLiveValue } from "@linky-fit/linksync/react";
 import { readRecurringRunRef } from "@linky-fit/recurring-payment";
 import { useAtomSet } from "@linky-fit/linkstr-react";
@@ -54,14 +54,16 @@ export function TransactionScreen() {
   if (route === null || resolved._tag === "NotFound")
     return <Redirect href={up} />;
   // The history reads the same records itself and may answer a moment later.
-  const id = resolved._tag === "Found" ? resolved.value.id : null;
-  const item = id === null ? null : (history.transactionsById.get(id) ?? null);
+  const item =
+    resolved._tag === "Found"
+      ? (history.transactionsById.get(resolved.value.id) ?? null)
+      : null;
   return (
     <AppScreen route={route}>
-      {id === null || item === null ? (
+      {item === null ? (
         <LoadingState label={t("loading")} />
       ) : (
-        <TransactionDetail history={history} id={id} item={item} />
+        <TransactionDetail history={history} item={item} />
       )}
     </AppScreen>
   );
@@ -69,11 +71,9 @@ export function TransactionScreen() {
 
 function TransactionDetail({
   history,
-  id,
   item,
 }: {
   readonly history: TransactionHistory;
-  readonly id: TransactionId;
   readonly item: TransactionItem;
 }) {
   const { lang, t } = useTranslation();
@@ -117,7 +117,7 @@ function TransactionDetail({
       <Section grouped>
         <PaymentLabelRow
           label={item.label}
-          onSave={(label) => saveLabel(id, label)}
+          onSave={(label) => saveLabel(item, label)}
         />
         {item.note ? (
           <ListRow

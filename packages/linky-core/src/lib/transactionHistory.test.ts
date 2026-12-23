@@ -1,5 +1,9 @@
 import { StoredOperation } from "@linky-fit/linkshu";
-import { OwnerId, transactionIdForOperation } from "@linky-fit/linksync";
+import {
+  createIdFromString,
+  OwnerId,
+  transactionIdForOperation,
+} from "@linky-fit/linksync";
 import type { TransactionRecord } from "@linky-fit/linksync";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
@@ -172,6 +176,107 @@ describe("buildTransactionHistory", () => {
       [send],
     );
     expect(transactions[0]).toMatchObject({ status: "pending" });
+  });
+
+  it.each(["in", "out"] as const)(
+    "lists every payment %s that names one request id",
+    (direction) => {
+      const method = direction === "in" ? "cashu_receive" : "cashu_chat";
+      const { transactions } = buildTransactionHistory(
+        ["first", "second"].map((name) =>
+          makeRow({
+            id: createIdFromString<"Transaction">(name),
+            direction,
+            method,
+            detailsJson: details({ requestId: "reusable" }),
+          }),
+        ),
+        [],
+      );
+      expect(transactions.map(({ hiddenReason }) => hiddenReason)).toEqual([
+        null,
+        null,
+      ]);
+    },
+  );
+
+  it("fills the empty fields of the kept row from its duplicate", () => {
+    const contactId = createIdFromString<"Contact">("payer");
+    const duplicate = makeRow({
+      id: createIdFromString<"Transaction">("duplicate"),
+      status: "pending",
+      category: "contacts",
+      method: "cashu_chat",
+      contactId,
+      fee: 2,
+      label: "Birthday",
+      note: "Dinner",
+      error: "timed out",
+      pendingLabel: "pending",
+      detailsJson: details({ gainedTokenIds: ["change"], requestId: "r" }),
+    });
+    const kept = makeRow({
+      amount: 50,
+      detailsJson: details({ gainedTokenIds: ["change"] }),
+    });
+    const { transactions } = buildTransactionHistory([duplicate, kept], []);
+    expect(transactions).toHaveLength(2);
+    expect(transactions.find(({ id }) => id === kept.id)).toMatchObject({
+      hiddenReason: null,
+      status: "ok",
+      amount: 50,
+      category: "contacts",
+      method: "cashu_chat",
+      contactId,
+      fee: 2,
+      hiddenLabelIds: [duplicate.id],
+      label: "Birthday",
+      note: "Dinner",
+      details: { requestId: "r" },
+      error: null,
+      pendingLabel: null,
+    });
+    expect(transactions.find(({ id }) => id === duplicate.id)).toMatchObject({
+      hiddenReason: "duplicate",
+    });
+  });
+
+  it("folds an issued token into the payment that spent it, still found by its id", () => {
+    const issued = makeRow({
+      id: createIdFromString<"Transaction">("issue"),
+      note: "Dinner",
+      detailsJson: details({ issuedTokenId: "token", usedTokenIds: ["input"] }),
+    });
+    const spend = makeRow({
+      createdAtSec: issued.createdAtSec + 60,
+      method: "cashu_chat",
+      detailsJson: details({ usedTokenIds: ["token"] }),
+    });
+    const { transactions } = buildTransactionHistory([issued, spend], []);
+    expect(transactions).toMatchObject([
+      {
+        id: spend.id,
+        hiddenReason: null,
+        note: "Dinner",
+        details: { usedTokenIds: ["input"] },
+      },
+      { id: issued.id, hiddenReason: "duplicate" },
+    ]);
+  });
+
+  it("lists a row that both issued and sent its token, as linky-v26.12.1 wrote it", () => {
+    const { transactions } = buildTransactionHistory(
+      [
+        makeRow({
+          detailsJson: details({
+            issuedTokenId: "token",
+            usedTokenIds: ["token"],
+          }),
+        }),
+      ],
+      [],
+    );
+    expect(transactions).toMatchObject([{ hiddenReason: null }]);
   });
 });
 

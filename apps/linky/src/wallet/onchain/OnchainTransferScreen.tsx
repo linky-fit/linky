@@ -19,6 +19,7 @@ import {
   isOnchainSendUnpaid,
   type OnchainTransferView,
 } from "@linky-fit/linky-core/lib/onchainTransfers";
+import { onchainTransferEcash } from "@linky-fit/linky-core/lib/onchainTransferHistory";
 import type { WriteOutcome } from "@linky-fit/linky-core/lib/storeWrite";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useOnchainTransfersRepository } from "@linky-fit/linky-core/react/useLinksync";
@@ -28,6 +29,7 @@ import { useOnchainConfig } from "@linky-fit/linky-core/react/wallet/useOnchainT
 import { useSaveOnchainTransferLabel } from "@linky-fit/linky-core/react/wallet/useSaveLabel";
 import { useOnchainTransfers } from "@linky-fit/linky-core/react/wallet/useOnchainTransfers";
 import { useWalletBalance } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
+import { allTransactionsAtom } from "@linky-fit/linky-core/state/wallet/history";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { paidOnchainSendIdsAtom } from "@linky-fit/linky-core/state/wallet/onchainTransfers";
 import { makeExactAmountText } from "@linky-fit/linky-core/utils/exactAmountText";
@@ -469,12 +471,16 @@ function OnchainTransfer({
     useOnchainCommands();
   const checkPayout = useOnchainPayoutCheck();
   const saveLabel = useSaveOnchainTransferLabel();
+  const ecash = onchainTransferEcash(
+    transfer,
+    useAtomValue(allTransactionsAtom),
+  );
   const cancel = useSingleFlight(() => cancelOnchainTransfer(transfer));
   const onchainConfig =
     configState.status === "ready" ? configState.config : null;
   return (
     <OnchainTransferDetail
-      transfer={transfer}
+      transfer={{ ...transfer, label: transfer.label ?? ecash?.label ?? null }}
       explorerUrl={onchainConfig?.explorerUrl ?? null}
       canPay={transfer.sendAmount <= cashuBalanceAfterMelt}
       sendBusy={cashuIsBusy || paidThisRun}
@@ -488,7 +494,7 @@ function OnchainTransfer({
         );
         checkPayout(transfer.payoutAddress, onchainConfig.explorerUrl);
       }}
-      onSaveLabel={(label) => saveLabel(transfer.id, label)}
+      onSaveLabel={(label) => saveLabel(transfer.id, ecash, label)}
       onSend={(sourceMint) => {
         // A config that has not loaded pays nothing.
         if (onchainConfig !== null && !paidThisRun)
