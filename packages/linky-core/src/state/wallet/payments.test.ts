@@ -110,6 +110,7 @@ const meltCost = (amount: number, feeReserve: number, inputFee: number) =>
     }),
     inputFee: NonNegativeAmount.make(inputFee),
     maxTotal: Amount.make(amount + feeReserve + inputFee),
+    spendable: NonNegativeAmount.make(1_000),
   });
 
 const pending = (amount: number) =>
@@ -1384,19 +1385,29 @@ describe("a mint that covers the amount but not its fee", () => {
 
   describe("quoting an invoice", () => {
     const invoice = makeLightningInvoice("1u");
-    const costAt = (mint: MintUrl, fee: number) => {
-      const { quote } = meltCost(100, fee, 0);
+    const costAt = (mint: MintUrl, spendable: number) => {
+      const { quote } = meltCost(100, FEE, 0);
       return new MeltCost({
         quote: new MeltQuote({ ...quote, mint }),
         inputFee: NonNegativeAmount.make(0),
-        maxTotal: Amount.make(100 + fee),
+        maxTotal: Amount.make(100 + FEE),
+        spendable: NonNegativeAmount.make(spendable),
       });
     };
-    const quoted = (balances: Record<string, number>) =>
+    /** `dust` is the part of a mint's balance not worth its own input fee. */
+    const quoted = (
+      balances: Record<string, number>,
+      dust: Record<string, number> = {},
+    ) =>
       setup({
         balances,
         quoteCashuMelt: async ({ mint }) =>
-          Result.succeed(costAt(MintUrl.make(mint), FEE)),
+          Result.succeed(
+            costAt(
+              MintUrl.make(mint),
+              (balances[mint] ?? 0) - (dust[mint] ?? 0),
+            ),
+          ),
       });
 
     it.each([
@@ -1413,6 +1424,13 @@ describe("a mint that covers the amount but not its fee", () => {
         asked: 2,
       },
       {
+        name: "the next mint when the first covers the fee only with dust",
+        balances: { [DEFAULT]: 200, [OTHER]: 103 },
+        dust: { [OTHER]: 3 },
+        mint: DEFAULT,
+        asked: 2,
+      },
+      {
         name: "the mint missing the least when all are short",
         balances: { [DEFAULT]: 102, [OTHER]: 100 },
         mint: DEFAULT,
@@ -1424,8 +1442,8 @@ describe("a mint that covers the amount but not its fee", () => {
         mint: OTHER,
         asked: 2,
       },
-    ])("prices it at $name", async ({ balances, mint, asked }) => {
-      const { commands, linkshu } = quoted(balances);
+    ])("prices it at $name", async ({ balances, dust, mint, asked }) => {
+      const { commands, linkshu } = quoted(balances, dust);
       expect(await commands.quoteLightningInvoice(invoice)).toMatchObject({
         _tag: "Quoted",
         mint,

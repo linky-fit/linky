@@ -1099,7 +1099,14 @@ describe("Melt.cost", () => {
       }),
     );
     assert(Exit.isSuccess(exit));
-    expect(exit.value).toMatchObject({ inputFee: 2, maxTotal: 14 });
+    expect(exit.value).toMatchObject({
+      inputFee: 2,
+      maxTotal: 14,
+      spendable: [...proofsA, ...proofsB].reduce(
+        (sum, { amount }) => sum + Number(amount),
+        0,
+      ),
+    });
   });
 });
 

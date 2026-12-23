@@ -1111,10 +1111,9 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       const current = await balances(sourceMint);
       const mints = sendMints(current, amountSat);
       if (!Arr.isReadonlyArrayNonEmpty(mints)) return { _tag: "Insufficient" };
-      /** What the mint holds beyond the most the payment can cost. */
-      const headroom = ({ quote, maxTotal }: MeltCost): number =>
-        (current.perMint.find(({ mint }) => mint === quote.mint)?.amount ?? 0) -
-        maxTotal;
+      /** What the mint can spend beyond the most the payment can cost. */
+      const headroom = ({ spendable, maxTotal }: MeltCost): number =>
+        spendable - maxTotal;
       const priced: MeltCost[] = [];
       const { outcome } = await atMints(
         mints,

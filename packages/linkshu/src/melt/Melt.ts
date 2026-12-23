@@ -74,6 +74,7 @@ import { sat } from "../internal/units";
 import {
   feeInclusiveTotal,
   inputFeeForProofs,
+  proofsWorthSpending,
   selectionInputFee,
 } from "../mint/internal/keysetFees";
 import {
@@ -1179,16 +1180,17 @@ export class Melt extends Context.Service<Melt>()("linkshu/Melt", {
           yield* proofStore.loadUnspent,
           priced.mint,
           sat,
-        ).filter((proof) => proof.state === "available");
+        )
+          .filter((proof) => proof.state === "available")
+          .map(toDomainProof);
         const invoiceTotal = priced.amount + priced.feeReserve;
         const inputs = feeInclusiveTotal(wallet, invoiceTotal);
-        const maxTotal =
-          inputs +
-          selectionInputFee(wallet, available.map(toDomainProof), inputs);
+        const maxTotal = inputs + selectionInputFee(wallet, available, inputs);
         return new MeltCost({
           quote: priced,
           inputFee: NonNegativeAmount.make(maxTotal - invoiceTotal),
           maxTotal: Amount.make(maxTotal),
+          spendable: totalAmount(proofsWorthSpending(wallet, available)),
         });
       }).pipe(inspectOperation(inspector, "melt.cost", { mint: priced.mint }));
 

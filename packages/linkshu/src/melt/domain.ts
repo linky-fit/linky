@@ -80,6 +80,11 @@ export class MeltCost extends Schema.Class<MeltCost>("MeltCost")({
   /** Cashu input fees on top of the invoice and the fee reserve. */
   inputFee: NonNegativeAmount,
   maxTotal: Amount,
+  /**
+   * What the balance at the mint can put towards the payment: its proofs worth
+   * more than their own input fee. Below `maxTotal`, the payment may fail.
+   */
+  spendable: NonNegativeAmount,
 }) {}
 
 /** What `resumePending` did with one persisted melt record. */
