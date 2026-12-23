@@ -22,10 +22,11 @@ export interface AttachmentExport {
   readonly title: string;
 }
 
-type ExportEvent = "Saved" | "Shared" | "ShareFailed";
+type ExportEvent = "Saved" | "SaveFailed" | "Shared" | "ShareFailed";
 
 const SUMMARIES: Record<ExportEvent, string> = {
   Saved: "Chat file saved as a file",
+  SaveFailed: "Saving a chat file failed",
   Shared: "Chat file shared via the system share sheet",
   ShareFailed: "System share of a chat file failed",
 };
@@ -55,12 +56,18 @@ const fileOf = (attachment: AttachmentExport): ExportedFile => ({
   title: attachment.title,
 });
 
-/** Saves the attachment: the browser's download, or the share sheet on phones, which offers saving it. */
+/** Saves the attachment: the browser's download, or the share sheet on phones, which offers saving it. Resolves when the user cancels; rejects when it failed. */
 export const saveAttachment = async (
   attachment: AttachmentExport,
 ): Promise<void> => {
   const file = fileOf(attachment);
-  await saveFile(file);
+  try {
+    await saveFile(file);
+  } catch (error) {
+    if (isCancelledShareError(error)) return;
+    report("SaveFailed", attachment, file.bytes.length);
+    throw error;
+  }
   report(
     Platform.OS === "web" ? "Saved" : "Shared",
     attachment,

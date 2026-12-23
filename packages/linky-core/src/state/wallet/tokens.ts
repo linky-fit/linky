@@ -100,12 +100,16 @@ export type RecoverTokensOutcome =
       readonly _tag: "Reclaimed";
       readonly report: ReclaimReport;
       readonly incomplete: boolean;
+      /** Keysets no scan could use; money in them is not in the report. */
+      readonly keysetsSkipped: boolean;
     }
   | {
       readonly _tag: "Restored";
       readonly restore: RestoreReport;
       readonly reclaim: ReclaimReport;
       readonly incomplete: boolean;
+      /** Keysets no scan could use; money in them is not in the report. */
+      readonly keysetsSkipped: boolean;
     }
   | Failed;
 
@@ -485,6 +489,7 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
             incomplete:
               result.reclaim.unresolvedProofs.length > 0 ||
               (result.restore?.unavailableMints.length ?? 0) > 0,
+            keysetsSkipped: (result.restore?.skippedKeysets.length ?? 0) > 0,
           };
         }
         const { restore, reclaim } = await linkshu.restoreCashuTokens(
@@ -515,6 +520,7 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
           incomplete:
             restore.unavailableMints.length > 0 ||
             reclaim.unresolvedProofs.length > 0,
+          keysetsSkipped: restore.skippedKeysets.length > 0,
         };
       } catch (error) {
         return { _tag: "Failed", detail: String(error ?? "unknown") };

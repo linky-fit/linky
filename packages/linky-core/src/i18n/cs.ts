@@ -400,6 +400,8 @@ export const cs = {
   cashuReclaimDone: "Vráceno {amount} sat z {proofs} důkazů.",
   cashuReclaimIncomplete:
     "Vráceno {amount} sat z {proofs} důkazů. Některé tokeny nebo minty se nepodařilo obnovit; zkuste to později.",
+  cashuKeysetsSkipped:
+    "Některé sady klíčů mincoven nešlo použít, takže případné peníze v nich nebyly obnoveny.",
   cashuRestorePreparing: "Načítání sad klíčů mincoven…",
   cashuRestoreScanProgress:
     "Prohledáno {completed} z {total} sad klíčů v {mints} mincovnách.",
@@ -802,6 +804,7 @@ export const cs = {
   chatAttachmentRemove: "Odebrat přílohu",
   chatAttachments: "Přílohy",
   chatAttachmentUnsupported: "Odeslat lze jen obrázky a PDF soubory.",
+  chatAttachmentSaveFailed: "Soubor se nepodařilo uložit.",
   chatImageDecrypting: "Dešifruji obrázek…",
   chatImageLoadFailed: "Obrázek se nepodařilo načíst.",
   chatImageMessage: "Obrázek",
