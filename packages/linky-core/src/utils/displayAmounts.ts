@@ -313,6 +313,8 @@ const toAmountSatFromDisplayInput = (
 };
 
 interface AmountInputKeyResult {
+  /** Whether the key changed what the keypad shows; false for one it rejects, such as a digit past the last decimal. */
+  accepted: boolean;
   amountSat: string;
   displayValue: string;
 }
@@ -353,6 +355,7 @@ export const applyAmountInputKeyWithDraft = (
 
   const nextAmountSat = toAmountSatFromDisplayInput(nextDisplayValue, options);
   return {
+    accepted: nextDisplayValue !== displayValue,
     amountSat: nextAmountSat > 0 ? String(nextAmountSat) : "",
     displayValue: nextDisplayValue,
   };

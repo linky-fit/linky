@@ -82,6 +82,7 @@ export const useAmountInputKeypad = ({
         currentDisplayValue,
         key,
       );
+      if (!result.accepted) return;
       setDraft({
         amountSat: result.amountSat,
         displayCurrency,
@@ -110,7 +111,7 @@ export const useAmountInputKeypad = ({
     );
     if (pastedAmount === null) return false;
 
-    let result = { amountSat: "", displayValue: "" };
+    let result = { accepted: true, amountSat: "", displayValue: "" };
     for (const key of pastedAmount) {
       result = applyAmountInputKeyWithDraft(
         result.amountSat,

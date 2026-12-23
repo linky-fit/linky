@@ -189,6 +189,13 @@ it("edits the converted amount it shows after the rate moved while decimals are 
   expect(await edit.save()).toEqual({ amount: 9500, unit: "eur" });
 });
 
+it("keeps the amount when the keypad rejects the pressed key", async () => {
+  const edit = await openEdit(EUR, "btc");
+  await edit.type("5");
+  expect(edit.shownAmount()).toBe("0.00013125 ₿Fixed at 10.5 EUR");
+  expect(await edit.save()).toEqual(EUR);
+});
+
 it("hides the fixed amount along with every other amount", async () => {
   const edit = await openEdit(EUR, "hidden");
   expect(edit.shownAmount()).toBe("*****");
