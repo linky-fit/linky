@@ -99,7 +99,9 @@ export function MintPicker({
   const setStatus = useSetStatus();
   const { ranked } = useMintDiscovery();
   const { mintUrl, selected } = picker;
-  const parsed = parseMintUrlInput(mintUrl);
+  const parsed = trusted.includes(mintUrl)
+    ? mintUrl
+    : parseMintUrlInput(mintUrl);
   const cleaned = parsed === payment?.source ? null : parsed;
   const row = ranked.find((entry) => entry.mint === cleaned);
   const showDetails = selected || !!row;

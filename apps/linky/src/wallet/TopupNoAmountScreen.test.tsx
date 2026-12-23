@@ -5,7 +5,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { render } from "../../test/render";
 import { TopupNoAmountScreen } from "./TopupNoAmountScreen";
 
-const TRUSTED = "https://trusted.example";
+// A host the URL field rejects, as a received token may name.
+const TRUSTED = "https://mint";
 const SUGGESTED = "https://suggested.example";
 
 const { applyDefaultMint, setTrusted } = vi.hoisted(() => ({
