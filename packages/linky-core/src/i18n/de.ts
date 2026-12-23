@@ -1124,8 +1124,8 @@ export const de = {
   topupEnableLightning: "Standard-Mint für Lightning-Empfang wählen",
   topupNoAmount: "Beliebiger Betrag",
   topupNoAmountTitle: "Beliebigen Betrag empfangen",
-  topupNoAmountMissingAddress:
-    "Lege zuerst deine Lightning-Adresse im Profil fest.",
+  topupNoAmountNeedsMint:
+    "Du hast noch keinen Standard-Mint. Dort kommen Zahlungen an deine Lightning-Adresse an. Wähle einen aus, um deine Adresse zu erhalten.",
   topupSetAmount: "Betrag festlegen",
   topupInvoiceTitle: "Aufladerechnung",
   topupFetchingInvoice: "Rechnung wird abgerufen…",
