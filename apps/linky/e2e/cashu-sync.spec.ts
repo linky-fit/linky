@@ -1,6 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mnemonicToSeedSync } from "@scure/bip39";
-import { createRowId, shardOwnerId, upsertRow } from "./helpers/linkyHooks";
+import {
+  createRowId,
+  shardIndexes,
+  shardOwnerId,
+  upsertRow,
+} from "./helpers/linkyHooks";
 import {
   Bip39Seed,
   Receive,
@@ -144,7 +149,7 @@ test("restored Cashu funds sync to an open second device without probing the min
         await shardOwnerId(
           source.page,
           "cashu",
-          await cashuShardIndex(source.page),
+          Number((await shardIndexes(source.page)).cashu ?? 0),
         ),
       );
       for (const { page } of devices) {
