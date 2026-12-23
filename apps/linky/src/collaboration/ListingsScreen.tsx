@@ -22,10 +22,8 @@ import {
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useListingRecords } from "@linky-fit/linky-core/react/useLinksync";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import {
-  listingRecordsAtom,
-  peerListingsStoredReadAtom,
-} from "@linky-fit/linky-core/state/contacts/listingRows";
+import { listingRecordsAtom } from "@linky-fit/linky-core/state/contacts/listingRows";
+import { peerListingsStoredReadAtom } from "@linky-fit/linky-core/state/contacts/listings";
 import {
   contactGroupsAtom,
   contactsLoadedAtom,

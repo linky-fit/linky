@@ -5,7 +5,6 @@ import { liveAtom } from "../session/live";
 import {
   hiddenListingsRepositoryAtom,
   listingsRepositoryAtom,
-  peerListingsRepositoryAtom,
   pinnedListingsRepositoryAtom,
 } from "../session/store";
 import { liveRowsAtom } from "./readModel";
@@ -20,16 +19,6 @@ export const listingRecordsAtom = Atom.keepAlive(
   Atom.readable((get): ReadonlyArray<ListingRecord> | null =>
     Option.getOrNull(AsyncResult.value(get(listingsReadAtom))),
   ),
-);
-
-const peerListingsReadAtom = liveAtom(
-  peerListingsRepositoryAtom,
-  (peerListings) => peerListings,
-);
-
-/** Whether the contacts' stored documents were read once, which seeds what `peerListingsAtom` shows before the relays answer. */
-export const peerListingsStoredReadAtom = Atom.readable((get) =>
-  Option.isSome(AsyncResult.value(get(peerListingsReadAtom))),
 );
 
 export const hiddenListingRecordsAtom = liveRowsAtom(

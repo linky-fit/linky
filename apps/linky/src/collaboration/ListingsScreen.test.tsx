@@ -17,6 +17,17 @@ vi.mock(
         typeof import("@linky-fit/linky-core/state/contacts/listingRows")
       >()),
       listingRecordsAtom: Atom.make(() => (read.own ? [] : null)),
+    };
+  },
+);
+vi.mock(
+  "@linky-fit/linky-core/state/contacts/listings",
+  async (importOriginal) => {
+    const { Atom } = await import("effect/reactivity");
+    return {
+      ...(await importOriginal<
+        typeof import("@linky-fit/linky-core/state/contacts/listings")
+      >()),
       peerListingsStoredReadAtom: Atom.make(() => read.peers),
     };
   },
