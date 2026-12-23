@@ -1,5 +1,9 @@
 import { transactionIdForQuote } from "@linky-fit/linksync";
-import type { TopupError, TopupQuote } from "@linky-fit/linkshu";
+import type {
+  StoredOperation,
+  TopupError,
+  TopupQuote,
+} from "@linky-fit/linkshu";
 import type { PaidOverlayDetails } from "../../lib/paidOverlay";
 import { useAtom, useAtomSet, useAtomValue } from "@linky-fit/linkstr-react";
 import { Option, Result } from "effect";
@@ -50,6 +54,13 @@ import {
 const FIRST_RESUME_DELAY_MS = 30_000;
 const MAX_RESUME_DELAY_MS = 5 * 60_000;
 
+/**
+ * A lightning-address quote another device is adopting is minted within a
+ * moment, so only a topup still pending after this is watched here too.
+ * Topups that sync in meanwhile share the running delay.
+ */
+const SYNCED_TOPUP_DELAY_MS = 5_000;
+
 const describeTopupError = (error: TopupError): string =>
   describeTaggedCashuError(error) ?? error._tag;
 
@@ -59,6 +70,8 @@ export interface UseTopupFlowParams {
   /** Leaves the invoice screen for the wallet once its topup got paid. */
   leaveInvoice: () => void;
   logPaymentEvent: (event: LoggedPaymentEventParams) => void;
+  /** Live wallet operations: a pending topup that syncs in is resumed. */
+  operations: ReadonlyArray<StoredOperation>;
   receivedSatByRequestId: ReceivedSatByRequestId;
   /** The user's mints the QR's cashu request offers after the topup's own. */
   requestMintUrls: readonly string[];
@@ -80,13 +93,16 @@ export interface UseTopupFlowParams {
  * Its settlement poll completes it in the background even
  * after navigating away, and interrupted topups self-recover through
  * `resumePending` when the runtime comes up, whenever the browser comes back
- * online, and after a pause when a watcher gave up on its mint. Pending quotes are retired only by the mint's own answer.
+ * online, when a pending topup syncs in from another device, and after a
+ * pause when a watcher gave up on its mint. Pending quotes are retired only by
+ * the mint's own answer.
  */
 export const useTopupFlow = ({
   defaultMintUrl,
   formatDisplayedAmountParts,
   leaveInvoice,
   logPaymentEvent,
+  operations,
   receivedSatByRequestId,
   requestMintUrls,
   resumePendingCashuTopups,
@@ -321,6 +337,34 @@ export const useTopupFlow = ({
     };
   }, [resume]);
   useResumeOnLaunchAndOnline(resume, subscribeReconnect);
+
+  const pendingTopups = React.useMemo(
+    () =>
+      operations
+        .filter(({ kind, status }) => kind === "topup" && status === "pending")
+        // A slot that syncs in later may lead to proofs a watcher gave up on.
+        .map(({ id, counter }) => `${id}:${counter}`)
+        .sort()
+        .join(","),
+    [operations],
+  );
+  const pendingTopupsRef = useLatest(pendingTopups);
+  /** Pending topups a resume has already covered; linkshu keeps one watcher per quote. */
+  const [resumedTopups, setResumedTopups] = React.useState("");
+  const unwatchedTopup =
+    pendingTopups !== "" &&
+    pendingTopups
+      .split(",")
+      .some((topup) => !resumedTopups.split(",").includes(topup));
+  // Other topups coming and going must not restart the delay.
+  React.useEffect(() => {
+    if (resume === null || !unwatchedTopup) return;
+    const timer = setTimeout(() => {
+      setResumedTopups(pendingTopupsRef.current);
+      resume();
+    }, SYNCED_TOPUP_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [pendingTopupsRef, resume, unwatchedTopup]);
 
   const claimingRequest = useAtomValue(claimingRequestAtom);
   const paidByCashu =
