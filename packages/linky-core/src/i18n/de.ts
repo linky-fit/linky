@@ -206,7 +206,7 @@ export const de = {
   data: "Daten",
   exportData: "Daten exportieren",
   importData: "Daten importieren",
-  dedupeContacts: "Doppelte Kontakte zusammenführen",
+  dedupeContacts: "Kontakte zusammenführen",
   reloadApp: "App neu laden",
   add: "Hinzufügen",
   cancel: "Abbrechen",
@@ -621,7 +621,7 @@ export const de = {
   mintSwapFailed:
     "Wechsel fehlgeschlagen. Prüfe die Zahlung vor einem neuen Versuch.",
   mintOnlySat: "Nur Token in Sats lassen sich zwischen Mints verschieben.",
-  mintAddExplore: "Mint hinzufügen oder entdecken",
+  mintAddExplore: "Mint hinzufügen oder finden",
   mintExplore: "Weitere Mints",
   mintListOffline: "Mint-Liste nicht verfügbar",
   mintSearch: "Suchen oder Mint-URL einfügen",
@@ -766,7 +766,7 @@ export const de = {
   chatDoesNotAcceptMessages: "Dieses Profil nimmt keine Nachrichten an.",
   chatMissingContactNpub: "npub des Kontakts fehlt.",
   chatUnknownContactWarning:
-    "Dieser Kontakt ist noch nicht gespeichert. Du kannst ihn hinzufügen, blockieren oder den Chat löschen.",
+    "Dieser Kontakt ist noch nicht gespeichert. Du kannst ihn hinzufügen oder blockieren.",
   safetyTitle: "Datenschutz und Sicherheit",
   reportAuthor: "Autor blockieren oder melden",
   revealAttachment: "Anhang anzeigen",
@@ -1065,7 +1065,7 @@ export const de = {
   avatarCropHelp:
     "Verschiebe und vergrößere das Foto, um einen quadratischen Ausschnitt zu wählen.",
   avatarCropZoom: "Zoom",
-  avatarCropConfirm: "Ausschnitt verwenden",
+  avatarCropConfirm: "Verwenden",
   contact: "Kontakt",
   editContact: "Kontakt bearbeiten",
   contactEditTitle: "Kontakt bearbeiten",
@@ -1441,6 +1441,10 @@ export const de = {
   copyProfileLink: "Profillink kopieren",
   copyNpub: "npub kopieren",
   sharedProfileGreeting: "Hallo 👋",
+  profileLinkWaitsForContacts:
+    "Deine Kontakte werden noch synchronisiert. Der Profil-Link öffnet sich, sobald sie fertig sind. Falls es lange dauert, prüfe deine Verbindung und die Evolu-Server.",
+  listingsWaitForContacts:
+    "Deine Kontakte und ihre Angebote werden noch synchronisiert. Andere sehen deine Änderungen in Waren und Dienste, sobald sie fertig sind. Falls es lange dauert, prüfe deine Verbindung und die Evolu-Server.",
   nfcWriteUnsupported: "NFC-Schreiben ist auf diesem Gerät nicht verfügbar.",
   nfcWriteDisabled: "NFC ist auf diesem Gerät ausgeschaltet.",
   nfcWriteBusy: "Ein anderer NFC-Schreibvorgang läuft bereits.",

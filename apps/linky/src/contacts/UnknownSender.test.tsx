@@ -8,7 +8,10 @@ import {
   signedInSession,
   testPlatformPorts,
 } from "@linky-fit/linky-core/testing/appRegistry";
-import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
+import {
+  formatContactMessageTimestamp,
+  formatShortNpub,
+} from "@linky-fit/linky-core/utils/formatting";
 import { linkyStoreAtom } from "@linky-fit/linky-core/state/session/store";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
@@ -37,7 +40,9 @@ it.each(["Dejv", null])(
     const screen = await render(<ContactsList inPane={false} />, registry);
     const row = byTestId(screen, "contact-row-unknown");
     const name = profileName ?? formatShortNpub(npub);
-    expect(row?.querySelector("button")?.getAttribute("aria-label")).toBe(name);
+    expect(row?.querySelector("button")?.getAttribute("aria-label")).toBe(
+      `${name}, ${formatContactMessageTimestamp(200)}`,
+    );
     expect(row?.textContent).toContain(`${name}?`);
   },
 );

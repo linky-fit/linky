@@ -49,7 +49,8 @@ it("moves the hides into the table without hiding again what another device show
       contactRows,
       contactsRepository: contacts,
       hiddenListingsRepository: hidden,
-      hydrated: true,
+      complete: true,
+      stillComplete: store.complete("contacts"),
       kv: localStorageKv,
     });
     return null;
@@ -64,5 +65,49 @@ it("moves the hides into the table without hiding again what another device show
     (await Effect.runPromise(contacts.byId(alice)))?.hiddenListingIdsJson,
   ).toBeNull();
   expect(localStorage.getItem(LOCAL_HIDDEN_LISTINGS_KEY)).toBeNull();
+  await view.unmount();
+});
+
+it("clears no contact's hides once a new shard appeared, since that would copy the contact above its newer version", async () => {
+  const { store } = makeTestLinkyStore();
+  const contacts = makeContactsRepository(store);
+  const hidden = makeHiddenListingsRepository(store);
+  const alice = createId<"Contact">();
+  await Effect.runPromise(
+    contacts.insert({
+      id: alice,
+      npub: encodeNpub(ALICE),
+      hiddenListingIdsJson: '["bike"]',
+    }),
+  );
+  const contactRows = await Effect.runPromise(contacts.all);
+  let complete = true;
+  const hiddenListingsRepository: Pick<typeof hidden, "insertIfAbsent"> = {
+    insertIfAbsent: (row) =>
+      Effect.tap(hidden.insertIfAbsent(row), () =>
+        Effect.sync(() => {
+          complete = false;
+        }),
+      ),
+  };
+  const stillComplete = Effect.sync(() => complete);
+
+  const Probe = () => {
+    useHiddenListingsMigration({
+      contactRows,
+      contactsRepository: contacts,
+      hiddenListingsRepository,
+      complete: true,
+      stillComplete,
+      kv: localStorageKv,
+    });
+    return null;
+  };
+  const view = await renderIntoDocument(<Probe />);
+  await act(async () => {});
+
+  expect(
+    (await Effect.runPromise(contacts.byId(alice)))?.hiddenListingIdsJson,
+  ).toBe('["bike"]');
   await view.unmount();
 });

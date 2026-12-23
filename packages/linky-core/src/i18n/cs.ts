@@ -753,7 +753,7 @@ export const cs = {
   chatDoesNotAcceptMessages: "Tento profil nepřijímá zprávy.",
   chatMissingContactNpub: "Chybí npub u kontaktu.",
   chatUnknownContactWarning:
-    "Tento kontakt zatím nemáte uložený. Můžete ho přidat, zablokovat nebo smazat tento chat.",
+    "Tento kontakt zatím nemáte uložený. Můžete ho přidat nebo zablokovat.",
   safetyTitle: "Soukromí a bezpečnost",
   reportAuthor: "Zablokovat nebo nahlásit autora",
   revealAttachment: "Zobrazit přílohu",
@@ -1428,6 +1428,10 @@ export const cs = {
   copyProfileLink: "Kopírovat odkaz na profil",
   copyNpub: "Kopírovat npub",
   sharedProfileGreeting: "Ahoj 👋",
+  profileLinkWaitsForContacts:
+    "Kontakty se ještě synchronizují. Odkaz na profil se otevře, až budou hotové. Pokud to trvá dlouho, zkontrolujte připojení a Evolu servery.",
+  listingsWaitForContacts:
+    "Kontakty a jejich nabídky se ještě synchronizují. Vaše změny v části Zboží a služby ostatní uvidí, až bude hotovo. Pokud to trvá dlouho, zkontrolujte připojení a Evolu servery.",
   nfcWriteUnsupported: "NFC zápis není na tomto zařízení dostupný.",
   nfcWriteDisabled: "NFC je v telefonu vypnuté.",
   nfcWriteBusy: "Jiný NFC zápis právě probíhá.",

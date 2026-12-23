@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { IndicatorDot, Pressable } from "./controls";
+import { focusRingInset } from "./styles";
 import type { Tone } from "./tokens";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
@@ -15,9 +16,6 @@ export interface TopBarProps {
   /** A main section's bar: the title as a heading at the start, both actions at the end. */
   large?: boolean | undefined;
 }
-
-const sentenceCase = (text: string) =>
-  text.slice(0, 1).toUpperCase() + text.slice(1).toLowerCase();
 
 export function TopBar({
   title,
@@ -48,7 +46,7 @@ export function TopBar({
                 aria-label={title}
                 numberOfLines={1}
               >
-                {sentenceCase(title)}
+                {title}
               </Text>
             ) : null)}
         </Row>
@@ -80,7 +78,7 @@ export function TopBar({
               aria-label={title}
               numberOfLines={1}
             >
-              {sentenceCase(title)}
+              {title}
             </Text>
           ) : null)}
       </Row>
@@ -169,6 +167,7 @@ function TabBarItem<T extends string>({
       flex={1}
       justifyContent="center"
       minHeight="$control"
+      focusVisibleStyle={focusRingInset}
     >
       <Row
         position="relative"

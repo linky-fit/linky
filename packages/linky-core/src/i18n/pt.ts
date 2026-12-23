@@ -765,7 +765,7 @@ export const pt = {
   chatDoesNotAcceptMessages: "Este perfil não aceita mensagens.",
   chatMissingContactNpub: "npub do contato ausente.",
   chatUnknownContactWarning:
-    "Este contato ainda não foi salvo. Você pode adicioná-lo, bloqueá-lo ou limpar este chat.",
+    "Este contato ainda não foi salvo. Você pode adicioná-lo ou bloqueá-lo.",
   safetyTitle: "Privacidade e segurança",
   reportAuthor: "Bloquear ou denunciar autor",
   revealAttachment: "Mostrar anexo",
@@ -1441,6 +1441,10 @@ export const pt = {
   copyProfileLink: "Copiar link do perfil",
   copyNpub: "Copiar npub",
   sharedProfileGreeting: "Oi 👋",
+  profileLinkWaitsForContacts:
+    "Seus contatos ainda estão sincronizando. O link do perfil abre quando terminarem. Se demorar, verifique sua conexão e os servidores Evolu.",
+  listingsWaitForContacts:
+    "Seus contatos e os anúncios deles ainda estão sincronizando. Os outros verão suas mudanças em Produtos e serviços quando terminarem. Se demorar, verifique sua conexão e os servidores Evolu.",
   nfcWriteUnsupported: "Gravação NFC não está disponível neste aparelho.",
   nfcWriteDisabled: "O NFC está desligado neste aparelho.",
   nfcWriteBusy: "Outra gravação NFC já está em andamento.",
