@@ -752,7 +752,7 @@ export const sk = {
   chatDoesNotAcceptMessages: "Tento profil neprijíma správy.",
   chatMissingContactNpub: "Kontaktu chýba npub.",
   chatUnknownContactWarning:
-    "Tento kontakt zatiaľ nemáte uložený. Môžete ho pridať, zablokovať alebo zmazať tento chat.",
+    "Tento kontakt zatiaľ nemáte uložený. Môžete ho pridať alebo zablokovať.",
   safetyTitle: "Súkromie a bezpečnosť",
   reportAuthor: "Zablokovať alebo nahlásiť autora",
   revealAttachment: "Zobraziť prílohu",

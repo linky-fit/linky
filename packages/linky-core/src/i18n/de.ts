@@ -764,7 +764,7 @@ export const de = {
   chatDoesNotAcceptMessages: "Dieses Profil nimmt keine Nachrichten an.",
   chatMissingContactNpub: "npub des Kontakts fehlt.",
   chatUnknownContactWarning:
-    "Dieser Kontakt ist noch nicht gespeichert. Du kannst ihn hinzufügen, blockieren oder den Chat löschen.",
+    "Dieser Kontakt ist noch nicht gespeichert. Du kannst ihn hinzufügen oder blockieren.",
   safetyTitle: "Datenschutz und Sicherheit",
   reportAuthor: "Autor blockieren oder melden",
   revealAttachment: "Anhang anzeigen",

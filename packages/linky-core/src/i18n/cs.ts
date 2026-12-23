@@ -751,7 +751,7 @@ export const cs = {
   chatDoesNotAcceptMessages: "Tento profil nepřijímá zprávy.",
   chatMissingContactNpub: "Chybí npub u kontaktu.",
   chatUnknownContactWarning:
-    "Tento kontakt zatím nemáte uložený. Můžete ho přidat, zablokovat nebo smazat tento chat.",
+    "Tento kontakt zatím nemáte uložený. Můžete ho přidat nebo zablokovat.",
   safetyTitle: "Soukromí a bezpečnost",
   reportAuthor: "Zablokovat nebo nahlásit autora",
   revealAttachment: "Zobrazit přílohu",

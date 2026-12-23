@@ -763,7 +763,7 @@ export const pt = {
   chatDoesNotAcceptMessages: "Este perfil não aceita mensagens.",
   chatMissingContactNpub: "npub do contato ausente.",
   chatUnknownContactWarning:
-    "Este contato ainda não foi salvo. Você pode adicioná-lo, bloqueá-lo ou limpar este chat.",
+    "Este contato ainda não foi salvo. Você pode adicioná-lo ou bloqueá-lo.",
   safetyTitle: "Privacidade e segurança",
   reportAuthor: "Bloquear ou denunciar autor",
   revealAttachment: "Mostrar anexo",
