@@ -1104,7 +1104,8 @@ export const en = {
   topupEnableLightning: "Choose a default mint to receive Lightning",
   topupNoAmount: "Any amount",
   topupNoAmountTitle: "Receive any amount",
-  topupNoAmountMissingAddress: "Set your lightning address in profile first.",
+  topupNoAmountNeedsMint:
+    "You don't have a default mint yet. It receives the payments to your Lightning address, so choose one to get your address.",
   topupSetAmount: "Set amount",
   topupInvoiceTitle: "Top-up invoice",
   topupFetchingInvoice: "Fetching invoice…",

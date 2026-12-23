@@ -13,7 +13,8 @@ import {
   isHiddenTestMint,
   isTestMintUrl,
 } from "@linky-fit/linky-core/utils/mint";
-import { Button, Stack, Text, TextField } from "@linky-fit/ui";
+import { Button, Section, Stack, Text, TextField } from "@linky-fit/ui";
+import { TrustedChoices } from "./TrustedChoices";
 import { useMintPicker } from "./useMintPicker";
 import { AppScreen } from "../../navigation/AppScreen";
 import { useNavigate } from "../../navigation/navigate";
@@ -62,9 +63,19 @@ export function MintPreview({
 }
 
 type MintPickerAction =
-  | { readonly onTrusted: (mint: string) => void; readonly payment?: never }
+  | {
+      readonly onTrusted: (mint: string) => void;
+      readonly makeDefault?: never;
+      readonly payment?: never;
+    }
+  | {
+      readonly makeDefault: (mint: string) => Promise<void>;
+      readonly onTrusted?: never;
+      readonly payment?: never;
+    }
   | {
       readonly onTrusted?: never;
+      readonly makeDefault?: never;
       readonly payment: {
         readonly source: string;
         readonly firstDefault: boolean;
@@ -76,21 +87,26 @@ type MintPickerAction =
 export function MintPicker({
   picker,
   payment,
+  makeDefault,
   onTrusted,
 }: MintPickerAction & {
   readonly picker: ReturnType<typeof useMintPicker>;
 }) {
   const { t } = useTranslation();
   const { allowTestMints } = useAllowTestMints();
-  const { setTrusted } = useMintTrust();
+  const { trusted, setTrusted } = useMintTrust();
   const { walletOpRunning } = useWalletOps();
   const setStatus = useSetStatus();
   const { ranked } = useMintDiscovery();
   const { mintUrl, selected } = picker;
-  const parsed = parseMintUrlInput(mintUrl);
+  const parsed = trusted.includes(mintUrl)
+    ? mintUrl
+    : parseMintUrlInput(mintUrl);
   const cleaned = parsed === payment?.source ? null : parsed;
   const row = ranked.find((entry) => entry.mint === cleaned);
   const showDetails = selected || !!row;
+  const trustedChoices = makeDefault && !mintUrl ? trusted : [];
+  const alreadyTrusted = cleaned !== null && trusted.includes(cleaned);
   const add = useSingleFlight(async () => {
     if (!cleaned) return;
     if (isHiddenTestMint(cleaned, allowTestMints)) {
@@ -98,7 +114,9 @@ export function MintPicker({
       return;
     }
     if (payment) return payment.confirm(cleaned);
-    if (await setTrusted(cleaned, true)) onTrusted(cleaned);
+    if (!(await setTrusted(cleaned, true))) return;
+    if (makeDefault) return makeDefault(cleaned);
+    onTrusted(cleaned);
   });
   return (
     <Stack gap="$md">
@@ -114,12 +132,17 @@ export function MintPicker({
         autoCorrect={false}
         spellCheck={false}
       />
+      {trustedChoices.length > 0 && (
+        <Section title={t("mintTrusted")}>
+          <TrustedChoices mints={trustedChoices} select={picker.choose} />
+        </Section>
+      )}
       <MintDiscovery
         query={mintUrl}
         preview={cleaned}
         onChoose={picker.choose}
-        exclude={payment ? [payment.source] : []}
-        limit={payment ? 3 : 10}
+        exclude={payment ? [payment.source] : trustedChoices}
+        limit={payment || makeDefault ? 3 : 10}
       />
       {cleaned ? (
         <>
@@ -130,7 +153,7 @@ export function MintPicker({
             row={row}
           />
           <Text color="$colorMuted">{t("mintTrustInfo")}</Text>
-          {payment?.firstDefault && (
+          {(makeDefault || payment?.firstDefault) && (
             <Text variant="label">{t("mintFirstDefault")}</Text>
           )}
           {payment && (
@@ -146,7 +169,13 @@ export function MintPicker({
             onPress={() => void add.run()}
             disabled={walletOpRunning || add.busy || payment?.ready === false}
           >
-            {t(payment ? "mintTrustAndSwap" : "mintTrust")}
+            {t(
+              payment
+                ? "mintTrustAndSwap"
+                : makeDefault && alreadyTrusted
+                  ? "mintSetAsDefault"
+                  : "mintTrust",
+            )}
           </Button>
         </>
       ) : null}

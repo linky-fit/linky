@@ -1,6 +1,6 @@
-import { chooseDefaultMint } from "./helpers/wallet";
 /**
- * The hosted lightning address against the stack's npubcash-server v3: a
+ * The hosted lightning address against the stack's npubcash-server v3: the
+ * first default mint chosen on Receive any amount shows its QR in place, a
  * payment arrives as a paid mint quote the wallet mints itself, and a new
  * default mint reaches the server.
  *
@@ -13,12 +13,16 @@ import {
   setBaseStorage,
   waitForNetworkReady,
 } from "./helpers/appState";
+import { visible } from "./helpers/expoAccounts";
 import { watchAppErrors } from "./helpers/diagnostics";
 import { createSeedIdentity, setSeedLoginStorage } from "./helpers/identity";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 import { fetchUserInfo, payLightningAddress } from "./helpers/npubCash";
 import { gotoRoute, routeOf } from "./helpers/routes";
-import { targetMintUrl } from "../../../packages/linkshu/tests/integration/helpers";
+import {
+  mintUrl,
+  targetMintUrl,
+} from "../../../packages/linkshu/tests/integration/helpers";
 
 test.use({ serviceWorkers: "block", viewport: MOBILE_VIEWPORT });
 
@@ -37,7 +41,12 @@ test("a payment to the address is minted from its quote, and a new default mint 
   await gotoRoute(page, "wallet");
   await waitForNetworkReady(page);
 
-  await chooseDefaultMint(page);
+  await visible(page, "wallet-receive").click();
+  await visible(page, "topup-no-amount").click();
+  await visible(page, "mint-url").fill(mintUrl);
+  await visible(page, "mint-add-submit").click();
+  await expect(visible(page, "topup-address-qr")).toBeVisible();
+  await gotoRoute(page, "wallet");
   await payLightningAddress(identity.npub, RECEIVED_SAT);
   // The claim poll lists the server's quotes every 30 s.
   await expect
