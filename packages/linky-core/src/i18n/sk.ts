@@ -401,6 +401,8 @@ export const sk = {
   cashuReclaimDone: "Vrátených {amount} sat z {proofs} dôkazov.",
   cashuReclaimIncomplete:
     "Vrátených {amount} sat z {proofs} dôkazov. Niektoré tokeny alebo minty sa nepodarilo obnoviť; skúste to neskôr.",
+  cashuKeysetsSkipped:
+    "Niektoré sady kľúčov mincovní sa nedali použiť, takže prípadné peniaze v nich neboli obnovené.",
   cashuRestorePreparing: "Načítavam sady kľúčov mincovní…",
   cashuRestoreScanProgress:
     "Prehľadaných {completed} z {total} sád kľúčov v {mints} mincovniach.",

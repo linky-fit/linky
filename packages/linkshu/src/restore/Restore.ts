@@ -1,5 +1,7 @@
+import { HttpResponseError, MintOperationError } from "@cashu/cashu-ts";
 import { Context, Effect, Layer, Schema } from "effect";
-import { MintRejected } from "../domain/errors";
+import { MintRejected, MintUnreachable } from "../domain/errors";
+import type { CounterLockTimeout } from "../domain/errors";
 import { KeysetId, NonNegativeAmount } from "../domain/primitives";
 import type { MintUrl, ProofId } from "../domain/primitives";
 import { Inspector } from "../inspector/Inspector";
@@ -29,7 +31,7 @@ import { KeyValueStore } from "../ports/KeyValueStore";
 import { OperationStore } from "../ports/OperationStore";
 import { ProofStore } from "../ports/ProofStore";
 import { toDomainProofs } from "../token/internal/cashuProofs";
-import { RestoreReport } from "./domain";
+import { RestoreReport, SkippedKeyset } from "./domain";
 import type { RestoreDraft, RestoreProgress } from "./domain";
 import {
   advanceRestoreCursor,
@@ -73,13 +75,22 @@ const mergeRestored = (left: Restored, right: Restored): Restored => ({
 });
 
 /**
+ * An HTTP error without a NUT code (429, a proxy's 403) says nothing about the
+ * keyset, so it must not get the keyset skipped.
+ */
+const classifyRestoreError = (mint: MintUrl, error: unknown) =>
+  error instanceof HttpResponseError && !(error instanceof MintOperationError)
+    ? new MintUnreachable({ mint, detail: error.message })
+    : classifyMintError(mint, error);
+
+/**
  * NUT-09 recovery of deterministic proofs from the seed. Per mint, unit, and
  * keyset: scan a bounded window behind the persisted cursor/counter high
  * water (falling back to a full scan from zero when the window finds
  * nothing), keep only unspent proofs whose secrets are not already stored,
  * persist them as `available`, and advance both the restore cursor and the
  * deterministic counter past the last signature found. Unreachable mints
- * are reported, not failed on.
+ * and unusable keysets are reported, not failed on.
  */
 export class Restore extends Context.Service<Restore>()("linkshu/Restore", {
   make: Effect.gen(function* () {
@@ -104,7 +115,7 @@ export class Restore extends Context.Service<Restore>()("linkshu/Restore", {
             start,
             keysetId,
           ),
-        catch: (error) => classifyMintError(mint, error),
+        catch: (error) => classifyRestoreError(mint, error),
       }).pipe(
         Effect.flatMap((batch) => {
           const proofs = toDomainProofs(batch.proofs);
@@ -140,15 +151,16 @@ export class Restore extends Context.Service<Restore>()("linkshu/Restore", {
 
     /**
      * One keyset's tree, under the counter lock: nothing else may derive from
-     * it while restore decides where the tree ends. `null` reports that the
-     * scan made no progress — an unreachable mint, or a lock another context
-     * holds.
+     * it while restore decides where the tree ends.
      */
     const restoreKeyset = (
       wallet: LoadedWallet,
       mint: MintUrl,
       keysetId: KeysetId,
-    ): Effect.Effect<Restored | null> => {
+    ): Effect.Effect<
+      Restored,
+      MintRejected | MintUnreachable | CounterLockTimeout
+    > => {
       const scope: CounterScope = { mint, unit: sat, keysetId };
       return withCounterLock(
         kv,
@@ -167,7 +179,6 @@ export class Restore extends Context.Service<Restore>()("linkshu/Restore", {
             cursor: yield* readRestoreCursor(kv, scope),
             counter: yield* readCounter(kv, scope),
           });
-          if (scan.status === "unavailable") return null;
 
           // Proofs are stored before the cursor moves past them, so a crash
           // here costs a rescan, never the funds.
@@ -191,7 +202,7 @@ export class Restore extends Context.Service<Restore>()("linkshu/Restore", {
             amount: totalAmount(scan.proofs),
           };
         }),
-      ).pipe(Effect.catch(() => Effect.succeed(null)));
+      );
     };
 
     const prepareMint = (mint: MintUrl) =>
@@ -214,6 +225,7 @@ export class Restore extends Context.Service<Restore>()("linkshu/Restore", {
         ];
         const scannedMints: MintUrl[] = [];
         const unavailableMints: MintUrl[] = [];
+        const skippedKeysets: SkippedKeyset[] = [];
         let restored = NOTHING_RESTORED;
         let progress: RestoreProgress = {
           phase: "preparing",
@@ -246,9 +258,23 @@ export class Restore extends Context.Service<Restore>()("linkshu/Restore", {
               plan.wallet,
               plan.mint,
               keysetId,
+            ).pipe(
+              Effect.catchTag("MintRejected", ({ detail }) =>
+                Effect.sync(() => {
+                  skippedKeysets.push(
+                    new SkippedKeyset({ mint: plan.mint, keysetId, detail }),
+                  );
+                  return NOTHING_RESTORED;
+                }),
+              ),
+              Effect.catch(() =>
+                Effect.sync(() => {
+                  complete = false;
+                  return NOTHING_RESTORED;
+                }),
+              ),
             );
-            if (scanned === null) complete = false;
-            else restored = mergeRestored(restored, scanned);
+            restored = mergeRestored(restored, scanned);
             progress = {
               ...progress,
               completedKeysets: progress.completedKeysets + 1,
@@ -267,6 +293,7 @@ export class Restore extends Context.Service<Restore>()("linkshu/Restore", {
             restoredProofs: restored.proofIds.length,
             scannedMints,
             unavailableMints,
+            skippedKeysets,
           }),
         };
       }).pipe(

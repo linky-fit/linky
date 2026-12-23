@@ -1,9 +1,19 @@
 import type { Proof as CashuProof } from "@cashu/cashu-ts";
-import { getDecodedToken, Keyset } from "@cashu/cashu-ts";
+import {
+  getDecodedToken,
+  HttpResponseError,
+  Keyset,
+  MintOperationError,
+  NetworkError,
+} from "@cashu/cashu-ts";
 import { Effect, Exit, Layer } from "effect";
 import { MintUnreachable } from "../domain/errors";
 import { CurrencyUnit, KeysetId, MintUrl } from "../domain/primitives";
-import { deterministicCounterKey } from "../internal/counters";
+import {
+  COUNTER_LOCK_KEY_PREFIX,
+  deterministicCounterKey,
+  scopeSuffix,
+} from "../internal/counters";
 import { seenMintKey, WalletInstances } from "../mint/internal/WalletInstances";
 import { inMemoryKeyValueStore } from "../ports/inMemoryKeyValueStore";
 import { inMemoryOperationStore } from "../ports/inMemoryOperationStore";
@@ -26,7 +36,7 @@ import {
   seedProofs,
 } from "../testing/inventory";
 import type { RestoreProgress } from "./domain";
-import { RestoreDraft } from "./domain";
+import { RestoreDraft, SkippedKeyset } from "./domain";
 import { restoreCursorKey, seenKeysetKey } from "./internal/restoreState";
 import { Restore } from "./Restore";
 
@@ -55,7 +65,8 @@ interface HarnessArgs {
   keysets?: ReadonlyArray<Keyset>;
   unreachableMints?: ReadonlyArray<MintUrl>;
   stateOf?: (secret: string) => "UNSPENT" | "PENDING" | "SPENT";
-  restoreError?: unknown;
+  /** Keyset id to what its restore request fails with. */
+  restoreErrors?: Readonly<Record<string, unknown>>;
   receive?: (text: string) => Promise<CashuProof[]>;
 }
 
@@ -81,9 +92,8 @@ const makeHarness = (args: HarnessArgs) => {
         ),
       batchRestore: (_gapLimit, _batchSize, counter = 0, keysetId = "") => {
         restoreCalls.push({ start: counter, keysetId });
-        if (args.restoreError !== undefined) {
-          return Promise.reject(args.restoreError);
-        }
+        const error = args.restoreErrors?.[keysetId];
+        if (error !== undefined) return Promise.reject(error);
         const found = signed.filter((entry) => entry.slot >= counter);
         return Promise.resolve({
           proofs: found.map((entry) => entry.proof),
@@ -257,6 +267,106 @@ describe("Restore.restore", () => {
       otherKeysetHex,
     ]);
     expect(exit.value.seen).toBe(otherKeysetHex);
+  });
+
+  const twoKeysets = [
+    new Keyset(otherKeysetHex, "sat", false, 0),
+    new Keyset(keysetHex, "sat", true, 0),
+  ];
+
+  it.each([
+    [
+      "fails verification",
+      new Error("Keyset verification failed"),
+      "Error: Keyset verification failed",
+    ],
+    [
+      "is rejected by the mint",
+      new MintOperationError(12001, "Keyset is not known"),
+      "MintOperationError: Keyset is not known",
+    ],
+  ])(
+    "skips a keyset that %s and restores the others",
+    async (_case, error, detail) => {
+      const { run } = makeHarness({
+        keysets: twoKeysets,
+        signed: [{ slot: 3, proof: proof(4, "good") }],
+        restoreErrors: { [otherKeysetHex]: error },
+      });
+
+      const exit = await run(
+        Effect.gen(function* () {
+          const result = yield* restoreAt();
+          const kv = yield* KeyValueStore;
+          return {
+            ...result,
+            skippedCursor: yield* kv.get(
+              restoreCursorKey({ ...scope, keysetId: otherKeysetHex }),
+            ),
+          };
+        }),
+      );
+
+      assert(Exit.isSuccess(exit));
+      const { report, proofs, skippedCursor } = exit.value;
+      expect(report.skippedKeysets).toEqual([
+        new SkippedKeyset({ mint, keysetId: otherKeysetHex, detail }),
+      ]);
+      expect(report.scannedMints).toEqual([mint]);
+      expect(report.unavailableMints).toEqual([]);
+      expect(report.restoredAmount).toBe(4);
+      expect(secretsOf(proofs)).toEqual(["good"]);
+      expect(skippedCursor).toBeNull();
+    },
+  );
+
+  it.each([
+    ["the mint cannot be reached", new NetworkError("offline")],
+    ["the mint limits requests", new HttpResponseError("slow down", 429)],
+  ])(
+    "reports the mint unavailable, not the keyset skipped, when %s",
+    async (_case, error) => {
+      const { run } = makeHarness({
+        keysets: twoKeysets,
+        signed: [{ slot: 3, proof: proof(4, "good") }],
+        restoreErrors: { [otherKeysetHex]: error },
+      });
+
+      const exit = await run(restoreAt());
+
+      assert(Exit.isSuccess(exit));
+      const { report } = exit.value;
+      expect(report.unavailableMints).toEqual([mint]);
+      expect(report.scannedMints).toEqual([]);
+      expect(report.skippedKeysets).toEqual([]);
+      expect(report.restoredAmount).toBe(4);
+    },
+  );
+
+  it("reports the mint unavailable when another context holds a keyset's lock", async () => {
+    vi.useFakeTimers();
+    try {
+      const { run, restoreCalls } = makeHarness({});
+      const running = run(
+        Effect.gen(function* () {
+          const kv = yield* KeyValueStore;
+          yield* kv.tryAcquireLease(
+            COUNTER_LOCK_KEY_PREFIX + scopeSuffix(scope),
+            60_000,
+          );
+          return yield* restoreAt();
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(20_000);
+      const exit = await running;
+
+      assert(Exit.isSuccess(exit));
+      expect(exit.value.report.unavailableMints).toEqual([mint]);
+      expect(exit.value.report.skippedKeysets).toEqual([]);
+      expect(restoreCalls).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

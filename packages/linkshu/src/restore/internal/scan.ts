@@ -40,14 +40,11 @@ export interface KeysetScanInput {
   readonly counter: number;
 }
 
-export type KeysetScan =
-  | {
-      readonly status: "ok";
-      /** Where the next scan may resume; null when nothing was signed. */
-      readonly nextCursor: number | null;
-      readonly proofs: ReadonlyArray<Proof>;
-    }
-  | { readonly status: "unavailable" };
+export interface KeysetScan {
+  /** Where the next scan may resume; null when nothing was signed. */
+  readonly nextCursor: number | null;
+  readonly proofs: ReadonlyArray<Proof>;
+}
 
 const nextCursorFrom = (
   ...positions: ReadonlyArray<number | null>
@@ -82,9 +79,11 @@ const spendableProofs = (
  * Scans a window behind the high water first — that is where a crashed
  * operation leaves signatures the store never saw — and only falls back to
  * the full tree when the window comes up empty, which is the fresh-storage
- * case a seed-only recovery starts from.
+ * case a seed-only recovery starts from. Fails only when the first request does.
  */
-export const scanKeyset = (input: KeysetScanInput): Effect.Effect<KeysetScan> =>
+export const scanKeyset = (
+  input: KeysetScanInput,
+): Effect.Effect<KeysetScan, MintFailure> =>
   Effect.gen(function* () {
     const highWater = Math.max(input.cursor, input.counter);
     const start = Math.max(0, highWater - RESTORE_RESCAN_WINDOW);
@@ -105,6 +104,5 @@ export const scanKeyset = (input: KeysetScanInput): Effect.Effect<KeysetScan> =>
       }
     }
 
-    const scan: KeysetScan = { status: "ok", nextCursor, proofs };
-    return scan;
-  }).pipe(Effect.orElseSucceed((): KeysetScan => ({ status: "unavailable" })));
+    return { nextCursor, proofs };
+  });
