@@ -750,7 +750,8 @@ export const de = {
   groupMissingRelays:
     "Keine Relays für private Nachrichten für {names} gefunden. Versuche es erneut.",
   groupPartial: "Zustellung für {names} nicht bestätigt. Versuche es erneut.",
-  groupStorage: "Nachricht konnte auf diesem Gerät nicht gespeichert werden.",
+  groupStorage:
+    "Gesendet, aber auf diesem Gerät nicht gespeichert. Du musst nichts erneut senden.",
   scanAnimatedQrNeedsCamera:
     "Das ist nur ein Teil eines animierten QR-Codes. Scanne ihn mit der Kamera und halte kurz still.",
   scanDiagnosticsReads: "gelesene Codes: {reads}",
@@ -806,6 +807,29 @@ export const de = {
   chatUnknownContactAddFailed:
     "Dieser Kontakt kann noch nicht hinzugefügt werden.",
   chatQueued: "Zum Senden vorgemerkt.",
+  chatSendFailed:
+    "Nachricht nicht gesendet. Versuche es erneut. Wenn es weiterhin nicht klappt, prüfe den freien Speicherplatz auf deinem Gerät.",
+  chatSendLeftPending:
+    "Nachricht nicht gesendet, auch wenn hier eine Kopie noch als ausstehend erscheint. Versuche es erneut und lösche dann diese Kopie.",
+  chatDeleteNoRecipient:
+    "Nachricht nicht gelöscht. Trage den npub dieses Kontakts ein und versuche es erneut.",
+  chatEditFailed:
+    "Änderung nicht gesendet. Dein Text steht noch im Nachrichtenfeld. Versuche es erneut.",
+  chatEditNotSaved:
+    "Deine Änderung wartet auf den Versand, konnte aber auf diesem Gerät nicht gespeichert werden. Hier steht vielleicht noch der alte Text. Du musst sie nicht erneut senden.",
+  chatDeleteFailed: "Nachricht nicht gelöscht. Versuche es erneut.",
+  chatDeleteNotSaved:
+    "Die Löschanfrage an die andere Person wartet auf den Versand, auf diesem Gerät konnte die Nachricht aber nicht gelöscht werden. Versuche es erneut.",
+  chatReactionFailed:
+    "Deine Reaktion konnte nicht geändert werden. Versuche es erneut.",
+  chatReactionLeftShown:
+    "Deine Reaktion wurde nicht gesendet, auch wenn sie hier noch zu sehen ist. Tippe darauf, um sie zu entfernen, und füge sie dann erneut hinzu.",
+  chatReactionNotRemoved:
+    "Die Anfrage, deine Reaktion bei der anderen Person zu entfernen, wartet auf den Versand. Auf diesem Gerät konnte sie nicht entfernt werden. Versuche es erneut.",
+  chatAttachmentUploadFailed:
+    "Datei nicht gesendet, weil sie nicht hochgeladen werden konnte. Prüfe deine Verbindung und versuche es erneut.",
+  chatAttachmentUnreadable:
+    "Datei nicht gesendet, weil Linky sie nicht öffnen kann. Wähle sie noch einmal aus oder nimm eine andere.",
   chatPendingShort: "ausstehend",
   chatSeenShort: "gelesen",
   chatScrollToLatest: "Zur neuesten Nachricht",
