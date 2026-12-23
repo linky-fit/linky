@@ -369,6 +369,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "Web boot: the browser's device storage (OPFS) is unavailable or did not answer within 3 seconds, so the app asks whether to continue in a temporary session. The payload's issue is unavailable or stalled. A stalled probe that answers later lets boot go on with device storage.",
   "boot.temporarySession":
     "Web boot: this page load keeps the database in memory, because the user chose a temporary session. Synced data loads, nothing is saved on the device, and the choice lasts for the browser tab.",
+  "boot.fontsMissing":
+    "Web boot: a Manrope weight failed to load, or was still loading three seconds after the app asked for it, so this page load shows the fallback font throughout. The payload has the error. The next start tries again.",
   "boot.evolu7Moving":
     "Web boot: the browser still holds an Evolu 7 database, which Evolu moves into the new storage before the app starts. The boot's watchdogs wait meanwhile, since a reload would roll the move back.",
   "boot.evolu7Moved":
@@ -387,6 +389,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The user tapped Share report in Over-the-air updates. The event records the selected channel and links to the running update. The user can still cancel the share dialog.",
   "otaUpdate.failed":
     "Checking for, downloading or reloading into an over-the-air update failed (network, signature, storage). The payload's stage says which. A failed reload falls back to reloading the running bundle; the app keeps its current bundle and checks again later.",
+  "pwa.updateWaitsForWorker":
+    "An accepted app update has not taken over after 1.5 s because the previous service worker still answers a request, such as an image from a slow host. The page stays usable, keeps the update banner and reloads into the update once that worker is idle.",
   "pwa.updateWaitsForWalletWork":
     "Applying an app update waits until no other tab runs wallet work (payments, receives, moves); the update applies once they finish.",
   "evolu.serversChanged":
