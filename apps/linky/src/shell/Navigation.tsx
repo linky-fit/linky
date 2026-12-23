@@ -31,6 +31,7 @@ import {
   type Section,
   type TabKind,
 } from "../navigation/routes";
+import { hasUnreadConversationsAtom } from "../chat/unreadConversations";
 import { SectionHome } from "./TabRoot";
 
 const SECTION_ITEMS = {
@@ -46,18 +47,24 @@ const SECTION_ITEMS = {
 
 const useSectionItem = () => {
   const { t } = useTranslation();
-  const count = useAtomValue(newMintPaymentCountAtom);
-  return (section: Section): NavItem<Section> => ({
-    value: section,
-    label:
-      section === "wallet" && count
-        ? t("wallet") + " · " + t("mintWaiting") + " (" + count + ")"
-        : t(SECTION_ITEMS[section].label),
-    indicator: section === "wallet" && count ? "danger" : undefined,
-    icon: SECTION_ITEMS[section].icon,
-    testID: SECTION_ITEMS[section].testID,
-    tourTarget: SECTION_ITEMS[section].testID,
-  });
+  const payments = useAtomValue(newMintPaymentCountAtom);
+  const unread = useAtomValue(hasUnreadConversationsAtom);
+  const notices: Partial<Record<Section, string>> = {
+    ...(unread ? { contacts: t("chatUnreadDivider") } : {}),
+    ...(payments > 0 ? { wallet: `${t("mintWaiting")} (${payments})` } : {}),
+  };
+  return (section: Section): NavItem<Section> => {
+    const { icon, label, testID } = SECTION_ITEMS[section];
+    const notice = notices[section];
+    return {
+      value: section,
+      label: notice ? `${t(label)} · ${notice}` : t(label),
+      indicator: notice ? "accent" : undefined,
+      icon,
+      testID,
+      tourTarget: testID,
+    };
+  };
 };
 
 function ProfileAvatar({ size }: { readonly size?: "xs" | undefined }) {

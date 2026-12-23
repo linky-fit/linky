@@ -102,7 +102,8 @@ const groupContactsAtom = Atom.make((get) => {
   };
 });
 
-const savedGroupsAtom = Atom.make((get) => {
+/** The group conversations with stored messages; undefined until the first read answers. */
+export const savedGroupsAtom = Atom.make((get) => {
   const rows = get(groupMessageRowsAtom);
   const me = get(currentPubkeyAtom);
   return rows && me
