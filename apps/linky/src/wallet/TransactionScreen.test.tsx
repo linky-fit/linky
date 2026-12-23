@@ -146,6 +146,15 @@ it("says how a Lightning payment came in", async () => {
     status: "ok",
   });
   inOrder(text, ["completed", "Received via", "Your Lightning address"]);
+
+  const madeUp = await open({
+    amount: 5,
+    detailsJson: JSON.stringify({ fromOperation: true }),
+    direction: "in",
+    method: "lightning_invoice",
+    status: "ok",
+  });
+  expect(madeUp.text).not.toContain("Received via");
 });
 
 it("explains a payment in flight and one that failed", async () => {

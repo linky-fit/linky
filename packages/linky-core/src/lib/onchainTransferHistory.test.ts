@@ -1,4 +1,4 @@
-import { createIdFromString } from "@linky-fit/linksync";
+import { createId, createIdFromString } from "@linky-fit/linksync";
 import { describe, expect, it } from "vitest";
 import { onchainTransferViewFixture } from "../testing/onchainTransfers";
 import { withOnchainTransfers } from "./onchainTransferHistory";
@@ -90,6 +90,44 @@ describe("withOnchainTransfers", () => {
       { kind: "transaction", item: second },
       { kind: "onchainTransfer", transfer },
     ]);
+  });
+
+  it("takes the first payment without a row that covers a send for its ecash", () => {
+    const transfer = onchainTransferViewFixture({
+      createdAtSec: 10,
+      phase: "completed",
+    });
+    const unrecorded = (id: string, createdAtSec: number, amount: number) => ({
+      ...transaction(id, createdAtSec),
+      amount,
+      method: "cashu_emit",
+      details: { fromOperation: true },
+    });
+    const later = unrecorded("later", 30, 101_000);
+    const small = unrecorded("small", 11, 21);
+    const earlier = unrecorded("earlier", 5, 101_000);
+    const payment = unrecorded("payment", 12, 101_001);
+    const others = [later, small, earlier];
+    const shown = (ecash: readonly TransactionItem[]) =>
+      withOnchainTransfers(ecash, [transfer]).flatMap((entry) =>
+        entry.kind === "transaction" ? [entry.item] : [],
+      );
+
+    expect(shown([later, payment, small, earlier])).toEqual(others);
+    const recorded = transaction("recorded", 12, transfer.id);
+    expect(shown([later, recorded, small, earlier])).toEqual(others);
+
+    for (const taken of [payment, recorded]) {
+      const returned = { ...taken, isReturned: true };
+      expect(shown([later, returned])).toEqual([returned]);
+    }
+
+    const second = { ...transfer, id: createId<"OnchainTransfer">() };
+    expect(
+      withOnchainTransfers([later, payment], [second, transfer]).map(
+        ({ kind }) => kind,
+      ),
+    ).toEqual(["onchainTransfer", "onchainTransfer"]);
   });
 
   it.each([

@@ -472,9 +472,9 @@ function OnchainTransfer({
   const checkPayout = useOnchainPayoutCheck();
   const saveLabel = useSaveOnchainTransferLabel();
   const ecash = onchainTransferEcash(
-    transfer,
+    useOnchainTransfers(),
     useAtomValue(allTransactionsAtom),
-  );
+  ).get(transfer.id);
   const cancel = useSingleFlight(() => cancelOnchainTransfer(transfer));
   const onchainConfig =
     configState.status === "ready" ? configState.config : null;

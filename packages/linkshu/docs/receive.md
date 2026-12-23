@@ -60,7 +60,7 @@ A locked token deferred while its mint was down needs the key again to finish: p
 7. Dedup again over freshly loaded operations and proofs: a receive of the text may have synced in from another device while the mint answered.
 8. Persist `pending`. A `receive` operation with the text is inserted, or the unfinished one reopened, before the swap. A `pending` deferral of the text closes `done` with it.
 9. Swap. Each attempt writes its first output slot and keyset onto the receive (`counter`, `keysetId`) and advances the counter past its whole output range before the request leaves, so whatever the mint signs in that range belongs to this receive alone. Counter collisions are retried by the package (up to five attempts); if recovery fails, the last rejection surfaces as `MintRejected`.
-10. Persist the proofs `available`, then close the receive `done`. Only now does the receipt resolve.
+10. Persist the proofs `available`, then close the receive `done` with the fee the mint kept as its `feePaid`. Only now does the receipt resolve.
 
 Any failure of the swap leaves the receive `failed` with the serialized error, transient or definitive. Failures before step 8 write nothing but a deferral. `Tokens.forget` closes a failed receive once it is not worth retrying. `Tokens.returnToWallet` on a `send` runs this same flow over the handed-out text.
 
