@@ -27,6 +27,8 @@ export const claimingRequestAtom = Atom.keepAlive(
 export const topupInvoiceErrorAtom = Atom.keepAlive(
   Atom.make<string | null>(null),
 );
+/** Raised to ask for the invoice again after its request failed. */
+export const topupInvoiceAttemptAtom = Atom.keepAlive(Atom.make(0));
 export const topupInvoiceBusyAtom = Atom.keepAlive(Atom.make(false));
 /** The Cashu request alone or a Lightning invoice with an optional Cashu request. */
 export const topupInvoiceQrPayloadAtom = Atom.keepAlive(
