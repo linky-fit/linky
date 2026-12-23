@@ -46,6 +46,7 @@ export interface GroupText {
     id: RumorId;
     reactorPubkey: Pubkey;
     emoji: string;
+    createdAtSec: number;
   }[];
   readonly myReactionId: RumorId | null;
   readonly lastActionAt: number;

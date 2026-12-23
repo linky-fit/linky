@@ -42,8 +42,8 @@ import type { Rumor } from "../internal/nostrEvent";
 import { freshClientId } from "../internal/operations";
 import { acquireStreamQueue } from "../internal/streamQueue";
 import { nowSeconds } from "../internal/time";
-import { encodeReactionRumor } from "../reactions/codec";
-import { ReactionDraft } from "../reactions/domain";
+import { encodeReactionRumor, encodeRetractionRumor } from "../reactions/codec";
+import { ReactionDraft, RetractionDraft } from "../reactions/domain";
 import { Reactions } from "../reactions/Reactions";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
 import {
@@ -105,6 +105,11 @@ const normalizeOperation = (
         _tag: operation._tag,
         draft: new ReactionDraft({ ...operation.draft, clientId, sentAt }),
       };
+    case "reaction.retract":
+      return {
+        _tag: operation._tag,
+        draft: new RetractionDraft({ ...operation.draft, clientId, sentAt }),
+      };
     case "appMessage":
       return {
         _tag: operation._tag,
@@ -132,6 +137,8 @@ const encodeOperationRumor = (
       return encodeDeletionRumor(operation.draft, author, sentAt, clientId);
     case "reaction":
       return encodeReactionRumor(operation.draft, author, sentAt, clientId);
+    case "reaction.retract":
+      return encodeRetractionRumor(operation.draft, author, sentAt, clientId);
     case "appMessage":
       return encodeAppMessageRumor(operation.draft, author, sentAt, clientId);
   }
@@ -232,6 +239,8 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
           return chat.deleteMessage(operation.draft);
         case "reaction":
           return reactions.react(operation.draft);
+        case "reaction.retract":
+          return reactions.retract(operation.draft);
         case "appMessage":
           return appMessages.send(operation.draft);
       }
