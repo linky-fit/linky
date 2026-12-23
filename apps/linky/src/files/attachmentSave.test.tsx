@@ -81,23 +81,39 @@ describe("saving from the full-screen viewer", () => {
   });
 });
 
-it("keeps saying a PDF cannot be shown after saving it", async () => {
-  const screen = await render(
-    <PrivateFileBubble
-      payload={{ ...photo, fileType: "application/pdf", fileName: "bill.pdf" }}
-      rumorId={null}
-      shown
-    />,
-  );
-  await settle();
-  await press(screen.querySelector("button"));
-  await press(buttonNamed(document.body, "Save"));
-  await settle();
-  expect(saveFile).toHaveBeenCalledTimes(1);
-  expect(document.body.textContent).toContain("Could not load PDF.");
-  expect(
-    document.body.querySelector("[aria-label='Decrypting PDF…']"),
-  ).toBeNull();
+describe("saving a PDF that cannot be shown", () => {
+  const save = async () => {
+    const screen = await render(
+      <PrivateFileBubble
+        payload={{
+          ...photo,
+          fileType: "application/pdf",
+          fileName: "bill.pdf",
+        }}
+        rumorId={null}
+        shown
+      />,
+    );
+    await settle();
+    await press(screen.querySelector("button"));
+    await press(buttonNamed(document.body, "Save"));
+    await settle();
+    expect(saveFile).toHaveBeenCalledTimes(1);
+  };
+
+  it("keeps saying so after the save", async () => {
+    await save();
+    expect(document.body.textContent).toContain("Could not load PDF.");
+    expect(
+      document.body.querySelector("[aria-label='Decrypting PDF…']"),
+    ).toBeNull();
+  });
+
+  it("says when the save failed", async () => {
+    vi.mocked(saveFile).mockRejectedValue(new Error("disk full"));
+    await save();
+    expect(document.body.textContent).toContain(FAILED);
+  });
 });
 
 describe("saving from a message's actions", () => {
