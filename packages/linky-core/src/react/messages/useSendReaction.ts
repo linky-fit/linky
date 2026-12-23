@@ -2,21 +2,24 @@ import {
   ClientId,
   Emoji,
   OutboxRef,
+  outboxRumorId,
   Pubkey,
   ReactionDraft,
   RetractionDraft,
   RumorId,
   TargetKind,
+  UnixSeconds,
+  type OutboxOperation,
 } from "@linky-fit/linkstr";
 import { useLinkstrCommands } from "@linky-fit/linkstr-react";
 import { Cause, Exit, Schema } from "effect";
 import React from "react";
+import { nowSeconds } from "../../utils/time";
 import { makeLocalId } from "../../utils/validation";
 import type {
   AppendLocalNostrReaction,
   ContactIdentityRowLike,
   LocalNostrReaction,
-  UpdateLocalNostrReaction,
 } from "../../types/appTypes";
 import { resolveNostrChatIdentity } from "../../lib/contactIdentity";
 import type { Translate } from "../../i18n/index";
@@ -45,7 +48,6 @@ interface UseSendReactionParams<
   setStatus: React.Dispatch<React.SetStateAction<string | null>>;
   softDeleteLocalNostrReaction: (id: string) => void;
   t: Translate;
-  updateLocalNostrReaction: UpdateLocalNostrReaction;
 }
 
 export const useSendReaction = <
@@ -60,7 +62,6 @@ export const useSendReaction = <
   setStatus,
   softDeleteLocalNostrReaction,
   t,
-  updateLocalNostrReaction,
 }: UseSendReactionParams<TRoute, TContact>) => {
   const { enqueueOutbox, retractReaction: linkstrRetract } =
     useLinkstrCommands();
@@ -90,7 +91,11 @@ export const useSendReaction = <
           currentNsec,
           selectedContact,
         );
-        if (!identity || !isPubkey(identity.contactPubHex)) {
+        if (
+          !identity ||
+          !isPubkey(identity.contactPubHex) ||
+          !isPubkey(identity.myPubHex)
+        ) {
           setStatus(t("chatMissingContactNpub"));
           return;
         }
@@ -106,62 +111,66 @@ export const useSendReaction = <
           (reaction) => reaction.emoji.trim() === emoji,
         );
 
-        if (myReactions.length > 0) {
+        const removeMyReactions = async () => {
           for (const reaction of myReactions) {
             softDeleteLocalNostrReaction(reaction.id);
           }
           const [head, ...tail] = myReactions
             .map((reaction) => reaction.wrapId.trim())
             .filter(isRumorId);
-          if (head !== undefined && !isOffline) {
-            const exit = await linkstrRetract(
-              new RetractionDraft({
-                to: contactPubHex,
-                reactionIds: [head, ...tail],
-              }),
-            );
-            if (Exit.isFailure(exit)) setStatus(t("chatQueued"));
-          }
-          if (hasSameEmoji) return;
-        }
+          if (head === undefined || isOffline) return;
+          const exit = await linkstrRetract(
+            new RetractionDraft({
+              to: contactPubHex,
+              reactionIds: [head, ...tail],
+            }),
+          );
+          if (Exit.isFailure(exit)) setStatus(t("chatQueued"));
+        };
+        if (hasSameEmoji) return await removeMyReactions();
 
         const clientId = ClientId.make(makeLocalId());
-        const pendingReactionId = appendLocalNostrReaction({
+        // The peer shows the latest reaction, so this one wins even while the old one's retraction is missing.
+        const sentAt = UnixSeconds.make(
+          Math.max(
+            nowSeconds(),
+            ...myReactions.map((reaction) => reaction.createdAtSec + 1),
+          ),
+        );
+        const op: OutboxOperation = {
+          _tag: "reaction",
+          draft: new ReactionDraft({
+            to: contactPubHex,
+            target: messageRumorId,
+            targetKind: args.targetKind,
+            targetAuthor: messageAuthorPubkey,
+            emoji,
+            clientId,
+            sentAt,
+          }),
+        };
+        const reactionId = appendLocalNostrReaction({
           messageId: messageRumorId,
           reactorPubkey: myPubHex,
           emoji,
-          createdAtSec: Math.ceil(Date.now() / 1e3),
-          wrapId: `pending:${clientId}`,
+          createdAtSec: sentAt,
+          // The final id from the start, so a quick next change can retract it.
+          wrapId: outboxRumorId(op, myPubHex) ?? `pending:${clientId}`,
           clientId,
           status: "pending",
         }).id;
-        if (!pendingReactionId) throw new Error("failed to persist reaction");
+        if (!reactionId) throw new Error("failed to persist reaction");
+        void removeMyReactions();
 
-        const draft = new ReactionDraft({
-          to: contactPubHex,
-          target: messageRumorId,
-          targetKind: args.targetKind,
-          targetAuthor: messageAuthorPubkey,
-          emoji,
-          clientId,
-        });
         const exit = await enqueueOutbox({
-          op: { _tag: "reaction", draft },
-          ref: OutboxRef.make(`reaction:${pendingReactionId}`),
+          op,
+          ref: OutboxRef.make(`reaction:${reactionId}`),
         });
-
         if (Exit.isFailure(exit)) {
           setStatus(`${t("errorPrefix")}: ${Cause.pretty(exit.cause)}`);
           return;
         }
-
-        updateLocalNostrReaction(pendingReactionId, {
-          wrapId: exit.value.rumorId,
-        });
-
-        if (isOffline) {
-          setStatus(t("chatQueued"));
-        }
+        if (isOffline) setStatus(t("chatQueued"));
       } catch (e) {
         setStatus(`${t("errorPrefix")}: ${String(e ?? "unknown")}`);
       }
@@ -177,7 +186,6 @@ export const useSendReaction = <
       setStatus,
       softDeleteLocalNostrReaction,
       t,
-      updateLocalNostrReaction,
     ],
   );
 };

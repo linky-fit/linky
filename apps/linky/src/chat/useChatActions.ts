@@ -228,7 +228,6 @@ export const useChatActions = (
     setStatus,
     softDeleteLocalNostrReaction: writes.softDeleteLocalNostrReaction,
     t,
-    updateLocalNostrReaction: writes.updateLocalNostrReaction,
   });
   const react = useCallback(
     (message: LocalNostrMessage, emoji: string) => {
