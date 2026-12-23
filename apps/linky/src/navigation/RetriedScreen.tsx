@@ -9,15 +9,13 @@ import { AppScreen } from "./AppScreen";
 import { destinationKinds, routeFromParams, routes } from "./routes";
 import { failedScriptUrl, isGone, type MissedScreen } from "./screenDownload";
 
-type State =
+type LoaderState =
   | { readonly _tag: "Loading" | "Failed" | "Outdated" }
-  | { readonly _tag: "Broken"; readonly error: unknown }
-  | { readonly _tag: "Loaded"; readonly Loaded: ComponentType<object> };
+  | { readonly _tag: "Broken"; readonly error: unknown };
 
-const initialState = (Loaded: ComponentType<object> | null): State =>
-  Loaded ? { _tag: "Loaded", Loaded } : { _tag: "Loading" };
+type LoadedScreen = ComponentType<object> | null;
 
-/** A screen that failed to download. It loads again as it opens, on a tap and once the device is back online; a loaded one shows at once on later visits. */
+/** A screen that failed to download: its loader until a load succeeds, then the screen itself, at once on later visits. */
 export function RetriedScreen({
   screen,
   props,
@@ -25,13 +23,28 @@ export function RetriedScreen({
   readonly screen: MissedScreen;
   readonly props: object;
 }) {
+  const [Loaded, setLoaded] = useState<LoadedScreen>(() => screen.loaded());
+  return Loaded ? (
+    <Loaded {...props} />
+  ) : (
+    <ScreenLoader screen={screen} setLoaded={setLoaded} />
+  );
+}
+
+/** Loads the screen again as it opens, on a tap and once the device is back online. */
+function ScreenLoader({
+  screen,
+  setLoaded,
+}: {
+  readonly screen: MissedScreen;
+  readonly setLoaded: Dispatch<SetStateAction<LoadedScreen>>;
+}) {
   const { t } = useTranslation();
-  const [state, setState] = useState(() => initialState(screen.loaded()));
+  const [state, setState] = useState<LoaderState>({ _tag: "Loading" });
   const [attempt, setAttempt] = useState(1);
   useEffect(() => {
-    if (screen.loaded()) return;
     let cancelled = false;
-    const update = (next: State) => {
+    const update = (next: LoaderState) => {
       if (!cancelled) setState(next);
     };
     const payload = { screen: screen.pattern, attempt };
@@ -61,19 +74,18 @@ export function RetriedScreen({
         summary: `${screen.pattern} loaded after its download had failed`,
         payload,
       });
-      update({ _tag: "Loaded", Loaded });
+      setLoaded(() => Loaded);
     }, onFailure);
     return () => {
       cancelled = true;
     };
-  }, [attempt, screen]);
+  }, [attempt, screen, setLoaded]);
   const retry = () => {
-    setState(initialState(screen.loaded()));
+    setState({ _tag: "Loading" });
     setAttempt(attempt + 1);
   };
 
   if (state._tag === "Broken") throw state.error;
-  if (state._tag === "Loaded") return <state.Loaded {...props} />;
   return (
     <ScreenFrame pattern={screen.pattern}>
       {state._tag === "Loading" ? (

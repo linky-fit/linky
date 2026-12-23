@@ -5,6 +5,7 @@ import { buttonNamed, press } from "../../test/dom";
 import { makeOnlineRegistry } from "../../test/networkReady";
 import { render, settle, unmountAll } from "../../test/render";
 import { applyPwaUpdate } from "../platform/pwaUpdate.web";
+import { RetriedScreen } from "./RetriedScreen";
 import { withScreenRetry } from "./screenRetry";
 
 vi.mock("../platform/pwaUpdate.web", async (importOriginal) => ({
@@ -107,6 +108,19 @@ describe("withScreenRetry", () => {
     await press(buttonNamed(first, "Try again"));
     await settle();
     expect(first.textContent).toBe("The units screen");
+  });
+
+  it("shows when another copy downloads it between this one's render and its effects", async () => {
+    const loaded = vi.fn<() => typeof Units | null>(() => Units);
+    loaded.mockReturnValueOnce(null);
+    const container = await render(
+      <RetriedScreen
+        screen={{ pattern: "/settings/units", load: async () => Units, loaded }}
+        props={{}}
+      />,
+    );
+    await settle();
+    expect(container.textContent).toBe("The units screen");
   });
 
   it("loads by itself once the device is back online", async () => {
