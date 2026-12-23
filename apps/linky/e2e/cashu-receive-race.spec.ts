@@ -8,7 +8,13 @@
  *
  * Needs the docker stack up — see playwright.config.ts.
  */
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Browser,
+  type Page,
+  type Response,
+} from "@playwright/test";
 import {
   MOBILE_VIEWPORT,
   readBalanceSat,
@@ -176,7 +182,7 @@ test("two simultaneous receives with a synced swap rule pay just one invoice", a
 
     const token = await fundToken(48, targetMintUrl);
     let payments = 0;
-    let paymentAnswered: Promise<unknown> = Promise.resolve();
+    let paymentAnswered: Promise<Response | null> = Promise.resolve(null);
     const submitted = new Set<Page>();
     for (const { page } of devices) {
       page.on("request", (request) => {
