@@ -1,9 +1,10 @@
 import type { PrivateImageMessagePayload } from "@linky-fit/linky-core/lib/privateImageMessage";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { ImageAttachment, LoadingState, Stack, Text } from "@linky-fit/ui";
+import { ImageAttachment, LoadingState, Stack } from "@linky-fit/ui";
 import { useState } from "react";
 import { isCancelledShareError } from "../platform/fileExport";
 import { saveAttachment, shareAttachment } from "./attachmentExport";
+import { AttachmentLoadFailed } from "./AttachmentLoadFailed";
 import { AttachmentViewer } from "./AttachmentViewer";
 import { useDecryptedUri } from "./useDecryptedUri";
 import { ZoomableImage } from "./ZoomableImage";
@@ -28,9 +29,12 @@ export function PrivateImageBubble({
 
   if (decrypted !== null && !("uri" in decrypted))
     return (
-      <Text variant="caption" color="$dangerText">
-        {t("chatImageLoadFailed")}
-      </Text>
+      <Stack width="$qr" maxWidth="100%">
+        <AttachmentLoadFailed
+          title={t("chatImageLoadFailed")}
+          onRetry={decrypted.retry}
+        />
+      </Stack>
     );
   if (decrypted === null)
     return (

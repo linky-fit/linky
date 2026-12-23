@@ -1,8 +1,10 @@
 import type { PrivateImage } from "@linky-fit/linkstr";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { Icon, Image, LoadingState, Stack, Text } from "@linky-fit/ui";
+import { Icon, Image, LoadingState, Stack } from "@linky-fit/ui";
 import type { ReactNode } from "react";
+import { AttachmentLoadFailed } from "../files/AttachmentLoadFailed";
 import { useDecryptedUri } from "../files/useDecryptedUri";
+import { useRetryOnReconnect } from "../files/useRetryOnReconnect";
 
 const aspectRatioOf = ({ width, height }: PrivateImage): number =>
   width && height ? width / height : 4 / 3;
@@ -11,12 +13,21 @@ const aspectRatioOf = ({ width, height }: PrivateImage): number =>
 export function ListingImage({
   source,
   label,
+  onPress,
 }: {
   readonly source: PrivateImage;
   readonly label: string;
+  readonly onPress?: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
   const loaded = useDecryptedUri(source);
+  if (loaded !== null && !("uri" in loaded))
+    return (
+      <AttachmentLoadFailed
+        title={t("chatImageLoadFailed")}
+        onRetry={loaded.retry}
+      />
+    );
   return (
     <Stack
       width="100%"
@@ -28,10 +39,11 @@ export function ListingImage({
       justifyContent="center"
       backgroundColor="$neutralSoft"
       testID="listing-image"
+      onPress={onPress}
     >
       {loaded === null ? (
         <LoadingState label={t("chatImageDecrypting")} />
-      ) : "uri" in loaded ? (
+      ) : (
         <Image
           src={loaded.uri}
           aria-label={label}
@@ -40,10 +52,6 @@ export function ListingImage({
           height="100%"
           objectFit="contain"
         />
-      ) : (
-        <Text variant="caption" color="$colorMuted">
-          {t("chatImageLoadFailed")}
-        </Text>
       )}
     </Stack>
   );
@@ -72,6 +80,11 @@ function ThumbnailFrame({
   );
 }
 
+function FailedThumbnail({ onRetry }: { readonly onRetry: () => void }) {
+  useRetryOnReconnect(onRetry);
+  return <Icon name="Package" color="$colorMuted" />;
+}
+
 function LoadedThumbnail({
   source,
   label,
@@ -82,7 +95,9 @@ function LoadedThumbnail({
   const loaded = useDecryptedUri(source);
   return (
     <ThumbnailFrame testID="listing-thumbnail">
-      {loaded !== null && "uri" in loaded ? (
+      {loaded === null ? (
+        <Icon name="Package" color="$colorMuted" />
+      ) : "uri" in loaded ? (
         <Image
           src={loaded.uri}
           aria-label={label}
@@ -91,7 +106,7 @@ function LoadedThumbnail({
           objectFit="cover"
         />
       ) : (
-        <Icon name="Package" color="$colorMuted" />
+        <FailedThumbnail onRetry={loaded.retry} />
       )}
     </ThumbnailFrame>
   );

@@ -13,6 +13,7 @@ import { useCallback, useState } from "react";
 import { isCancelledShareError } from "../platform/fileExport";
 import type { RenderedPdfPage } from "../platform/pdfPreview.web";
 import { saveAttachment, shareAttachment } from "./attachmentExport";
+import { AttachmentLoadFailed } from "./AttachmentLoadFailed";
 import { AttachmentViewer } from "./AttachmentViewer";
 import { PdfRenderer } from "./PdfRenderer";
 import { useDecryptedUri } from "./useDecryptedUri";
@@ -59,9 +60,12 @@ export function PrivateFileBubble({
 
   if (decrypted !== null && !("uri" in decrypted))
     return (
-      <Text variant="caption" color="$dangerText">
-        {t("chatPdfLoadFailed")}
-      </Text>
+      <Stack width="$qr" maxWidth="100%">
+        <AttachmentLoadFailed
+          title={t("chatPdfLoadFailed")}
+          onRetry={decrypted.retry}
+        />
+      </Stack>
     );
   const dataUri = decrypted?.uri ?? null;
   const open = () => {
