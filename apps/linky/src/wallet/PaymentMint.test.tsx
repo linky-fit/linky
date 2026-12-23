@@ -56,7 +56,6 @@ it("pays a chat request once from an automatically chosen mint", async () => {
   const [viewModel] = buildChatMessageViewModels({
     bankPaymentOfferMessages: [],
     cashuBalanceAfterMelt: 100,
-    cashuIsBusy: false,
     chatMessages: [
       {
         contactId: "contact-1",
@@ -96,7 +95,6 @@ it("pays a chat request once from an automatically chosen mint", async () => {
     getNpubMessageContactInfo: () => null,
     canOpenBankPaymentOfferDetails: true,
     settleBankPaymentOfferDisabled: false,
-    payPaymentRequestBusy: false,
     contactsGroupAssignment: null,
     shownIds: { has: () => true, subscribe: () => nothing },
     actions: {

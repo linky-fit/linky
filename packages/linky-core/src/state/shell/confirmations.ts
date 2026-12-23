@@ -64,6 +64,11 @@ export const pendingCashuPaymentRequestAtom = Atom.keepAlive(
   Atom.make<PendingCashuPaymentRequest | null>(null),
 );
 
+/** The payment request being priced or paid. */
+export const paymentRequestInFlightAtom = Atom.keepAlive(
+  Atom.make<CashuPaymentRequestMessageInfo | null>(null),
+);
+
 export interface MintMoveConfirmation {
   readonly fromMint: string;
   readonly toMint: string;

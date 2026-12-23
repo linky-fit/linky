@@ -235,7 +235,11 @@ export const useOwnLightningAddressPurchase = ({
       claimStore.claim !== null
     )
       return;
-    if (cashuIsBusy || purchasingRef.current) return;
+    if (purchasingRef.current) return;
+    if (cashuIsBusy) {
+      setError(t("walletBusy"));
+      return;
+    }
     if (insufficientBalance) {
       setError(t("payInsufficient"));
       return;
@@ -273,7 +277,6 @@ export const useOwnLightningAddressPurchase = ({
     purchaseDisabled:
       claimStore.claim !== null ||
       !offered ||
-      cashuIsBusy ||
       insufficientBalance ||
       checking ||
       walletCommands === null,

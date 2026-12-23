@@ -87,7 +87,6 @@ export const useCashuPaymentRequestConfirmation = ({
         | "summary"
       > & { readonly approval: PaymentRequestApproval },
     ) => {
-      if (cashuIsBusy) return;
       const { approval, ...base } = draft;
       const amount = base.request.amount;
       if (amount === null) {
@@ -114,7 +113,7 @@ export const useCashuPaymentRequestConfirmation = ({
       }
       await pay(reviewed);
     },
-    [autoPayLimit, cashuIsBusy, pay, quote, reportUnpayable, setPending],
+    [autoPayLimit, pay, quote, reportUnpayable, setPending],
   );
 
   /** Changing the source invalidates the old quote, even if the new mint cannot cover the amount. */

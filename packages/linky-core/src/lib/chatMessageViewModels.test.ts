@@ -59,7 +59,6 @@ const inputs = (
 ): ChatMessageViewModelInputs => ({
   bankPaymentOfferMessages: [],
   cashuBalanceAfterMelt: 100,
-  cashuIsBusy: false,
   chatMessages: conversation(),
   chatOwnPubkeyHex: ownPubkey,
   formatDisplayedAmountText: (amount) => `${amount} sat`,
@@ -166,18 +165,13 @@ describe("buildChatMessageViewModels sharing", () => {
     expect(rows.map((row) => row.isSeen)).toEqual([true, false, true]);
   });
 
-  it("replaces only the payment request when the wallet turns busy or its balance drops", () => {
+  it("replaces only the payment request when the balance drops below it", () => {
     const first = buildChatMessageViewModels(inputs());
-    const busy = buildChatMessageViewModels(
-      inputs({ cashuIsBusy: true }),
+    const poorer = buildChatMessageViewModels(
+      inputs({ cashuBalanceAfterMelt: 1 }),
       first,
     );
-    expect(replacedIds(first, busy)).toEqual(["request"]);
-    const poorer = buildChatMessageViewModels(
-      inputs({ cashuIsBusy: true, cashuBalanceAfterMelt: 1 }),
-      busy,
-    );
-    expect(poorer).toBe(busy);
+    expect(replacedIds(first, poorer)).toEqual(["request"]);
   });
 
   it("replaces the rows whose texts a language change rewrites", () => {
