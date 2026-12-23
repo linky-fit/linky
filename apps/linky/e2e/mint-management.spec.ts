@@ -340,7 +340,8 @@ test("an unknown token is claimed once, stays separate across reloads and moves 
   await expect(options.getByTestId("mint-review-details")).toBeHidden();
   await options.getByTestId("mint-select-back").click();
   await expect(options.getByTestId("mint-review-details")).toBeVisible();
-  await page.keyboard.press("Escape");
+  // A tap beside the sheet decides nothing: the payment still waits below.
+  await page.mouse.click(MOBILE_VIEWPORT.width / 2, 20);
   await expect(options).toBeHidden();
   await openRoute(page, "wallet");
   await page.reload();
