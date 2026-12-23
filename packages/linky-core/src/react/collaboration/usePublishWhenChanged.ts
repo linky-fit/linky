@@ -29,8 +29,8 @@ interface PublishWhenChangedInput {
   readonly active: boolean;
   /** The draft was built from complete scopes; a published key cannot be taken back, so nothing is published before. */
   readonly complete: boolean;
-  /** Whether the draft still names whom the stored contacts say; asked right before sending, since the draft follows a change only a read later. */
-  readonly confirmAudience: () => Promise<boolean>;
+  /** Whether the draft's recipients and own listings are still the stored ones; asked right before sending, since the draft follows a change only a read later. */
+  readonly confirmStored: () => Promise<boolean>;
   /** Hears once of a changed draft still held back after `SYNC_WAIT_NOTICE_MS` because the scopes are not complete, offline too. */
   readonly onHeld: () => void;
   readonly draft: ListingsDraft;
@@ -55,7 +55,7 @@ export const usePublishWhenChanged = ({
   read,
   active,
   complete,
-  confirmAudience,
+  confirmStored,
   onHeld,
   draft,
   relays,
@@ -102,7 +102,7 @@ export const usePublishWhenChanged = ({
     const attempt = async () => {
       timeout = null;
       inFlight.current = true;
-      if (!(await confirmAudience()) || cancelled) {
+      if (!(await confirmStored()) || cancelled) {
         inFlight.current = false;
         setSettled((count) => count + 1);
         return;
@@ -150,7 +150,7 @@ export const usePublishWhenChanged = ({
   }, [
     active,
     complete,
-    confirmAudience,
+    confirmStored,
     draft,
     kv,
     publish,

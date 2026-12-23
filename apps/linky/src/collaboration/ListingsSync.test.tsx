@@ -106,18 +106,17 @@ const deviceWithGroupListing = () => {
       contact(createId<"Contact">(), encodeNpub(bob)),
     ]),
   );
-  Effect.runSync(
-    makeListingsRepository(device.store).insert({
-      id: createId<"Listing">(),
-      createdAtSec: 1,
-      side: "offer",
-      title: "Spare room",
-      amount: "0",
-      currency: "SAT",
-      unit: "night",
-      audience: JSON.stringify({ kind: "group", group: "family" }),
-    }),
-  );
+  const listing = {
+    id: createId<"Listing">(),
+    createdAtSec: 1,
+    side: "offer",
+    title: "Spare room",
+    amount: "0",
+    currency: "SAT",
+    unit: "night",
+    audience: JSON.stringify({ kind: "group", group: "family" }),
+  } as const;
+  Effect.runSync(makeListingsRepository(device.store).insert(listing));
   /** What another device wrote into the retired shard: Alice left the group. */
   const removeAlice = () =>
     Effect.runSync(
@@ -130,7 +129,7 @@ const deviceWithGroupListing = () => {
         },
       ]),
     );
-  return { ...device, aliceId, removeAlice };
+  return { ...device, aliceId, listing, removeAlice };
 };
 
 it("gives no key to a contact whose removal from the group is still in a retired shard", async () => {
@@ -216,45 +215,67 @@ it("sends no queued listing when a rotation arrives just before the app goes to 
   expect(publishListings).toHaveBeenCalledOnce();
 });
 
-it("sends no queued listing to a contact whose removal an already synced shard just made visible", async () => {
-  const device = deviceWithGroupListing();
-  // Evolu reports changed rows later than the pointer that brought them.
-  const { subscribeTable } = device.store;
-  const store: typeof device.store = {
-    ...device.store,
-    subscribeTable: (scope, table, listener) =>
-      subscribeTable(scope, table, () => void setTimeout(listener, 1_000)),
-  };
-  await renderSync({ ...device, store });
-  await act(async () => {
-    device.hydrate();
-    device.syncRetired();
-  });
-  await advance(1_100);
-  await act(async () => {
-    const above = device.store.shardOwner("contacts", 4);
-    device.db.finishSync(above.id);
-    Effect.runSync(
-      device.db.mutate([
-        {
-          kind: "upsert",
-          table: "contact",
-          owner: above,
-          row: { id: device.aliceId, npub: encodeNpub(alice) },
-        },
-      ]),
-    );
-    Effect.runSync(device.store.rotate("contacts"));
-    hideApp();
-  });
-  expect(publishListings).not.toHaveBeenCalled();
-  await advance(1_100);
-  await advance(2_000);
-  expect(publishListings).toHaveBeenCalledOnce();
-  expect(
-    publishListings.mock.calls[0]?.[0].audiences.map((a) => a.recipients),
-  ).toEqual([[bob]]);
-});
+it.each([
+  {
+    change: "a contact's removal from the group",
+    write: ({ aliceId }: ReturnType<typeof deviceWithGroupListing>) => ({
+      table: "contact",
+      row: { id: aliceId, npub: encodeNpub(alice) },
+    }),
+    recipients: [[bob]],
+  },
+  {
+    change: "a listing's narrower audience",
+    write: ({ listing }: ReturnType<typeof deviceWithGroupListing>) => ({
+      table: "listing",
+      row: {
+        ...listing,
+        audience: JSON.stringify({ kind: "group", group: "work" }),
+      },
+    }),
+    recipients: null,
+  },
+])(
+  "sends no queued listing when an already synced shard just made visible $change",
+  async ({ write, recipients }) => {
+    const device = deviceWithGroupListing();
+    // Evolu reports changed rows later than the pointer that brought them.
+    const { subscribeTable } = device.store;
+    const store: typeof device.store = {
+      ...device.store,
+      subscribeTable: (scope, table, listener) =>
+        subscribeTable(scope, table, () => void setTimeout(listener, 1_000)),
+    };
+    await renderSync({ ...device, store });
+    await act(async () => {
+      device.hydrate();
+      device.syncRetired();
+    });
+    await advance(1_100);
+    await act(async () => {
+      const above = device.store.shardOwner("contacts", 4);
+      device.db.finishSync(above.id);
+      Effect.runSync(
+        device.db.mutate([
+          {
+            kind: "upsert",
+            owner: above,
+            ...write(device),
+          },
+        ]),
+      );
+      Effect.runSync(device.store.rotate("contacts"));
+      hideApp();
+    });
+    expect(publishListings).not.toHaveBeenCalled();
+    await advance(1_100);
+    await advance(2_000);
+    expect(
+      publishListings.mock.calls[0]?.[0].audiences.map((a) => a.recipients) ??
+        null,
+    ).toEqual(recipients);
+  },
+);
 
 it("tells the user so while the device is offline too", async () => {
   const device = deviceWithGroupListing();

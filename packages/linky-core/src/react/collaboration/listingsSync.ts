@@ -283,12 +283,13 @@ export const useListingsPublisher = (
 ): void => {
   const store = useLinkyStore();
   const contactsRepository = useContactsRepository();
+  const listingsRepository = useListingsRepository();
   const blockList = useAtomValue(blockListAtom);
   const { t } = useTranslation();
   const pushToast = usePushToast();
   const { rows: loadedRecords, complete: recordsComplete } = useScopeRows(
     "contacts",
-    useListingsRepository(),
+    listingsRepository,
   );
   const loadedCash = useLoadedSetting("cashIntent");
   const proxyPaymentCurrencies = useDocumentProxyPaymentCurrencies();
@@ -361,20 +362,33 @@ export const useListingsPublisher = (
     read: inputsRead,
     active,
     complete: complete && recordsComplete && hiddenComplete,
-    confirmAudience: React.useCallback(
+    confirmStored: React.useCallback(
       () =>
         Effect.runPromise(
           Effect.gen(function* () {
             if (!(yield* store.complete("contacts"))) return false;
-            const current = listingsRecipients(
-              yield* contactsRepository.all,
-              blockList,
-              ownPubkey,
+            const stored = [
+              listingsRecipients(
+                yield* contactsRepository.all,
+                blockList,
+                ownPubkey,
+              ),
+              yield* listingsRepository.all,
+            ];
+            return (
+              JSON.stringify(stored) === JSON.stringify([recipients, records])
             );
-            return JSON.stringify(current) === JSON.stringify(recipients);
           }),
         ),
-      [blockList, contactsRepository, ownPubkey, recipients, store],
+      [
+        blockList,
+        contactsRepository,
+        listingsRepository,
+        ownPubkey,
+        recipients,
+        records,
+        store,
+      ],
     ),
     onHeld: React.useCallback(() => {
       pushToast(t("listingsWaitForContacts"));
