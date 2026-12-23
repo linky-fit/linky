@@ -270,6 +270,10 @@ _Avoid_: payment id, request message id
 The free text the user attaches to a payment or payment request, carried as the bolt11 description, the token memo, the LNURL comment or the request description, and kept on the transaction.
 _Avoid_: memo, comment, message, label
 
+**Label**:
+The private text the user gives a transaction to recognize it in the history. The user can change or remove it at any time; it syncs to the user's devices, never reaches the other side, and leaves the transaction's note as it was.
+_Avoid_: note, tag, title, category
+
 **Auto-pay limit**:
 The amount up to which invoices and payment requests are paid without asking.
 _Avoid_: spending limit, confirmation threshold
