@@ -37,6 +37,7 @@ import { usePublishWhenChanged } from "./usePublishWhenChanged";
 import {
   SYNC_WAIT_NOTICE_MS,
   useAccountHydrated,
+  useLinkyStore,
   useListingsRepository,
   useLoadedSetting,
   useScopeRows,
@@ -109,6 +110,7 @@ export const usePeerListingsStore = (
   readonly isCurrent: () => Promise<boolean>;
 } => {
   const kv = useAtomValue(platformAtom).kv;
+  const store = useLinkyStore();
   const repository = usePeerListingsRepository();
   const {
     rows: loadedRows,
@@ -166,7 +168,15 @@ export const usePeerListingsStore = (
     }
     writingRef.current = true;
     void runWrite(
-      Effect.forEach(writes, repository.record, { discard: true }),
+      Effect.forEach(
+        writes,
+        // One skipped because a new shard appeared is written once the scope is complete again.
+        (write) =>
+          Effect.flatMap(store.complete("peerListings"), (stillComplete) =>
+            stillComplete ? repository.record(write) : Effect.void,
+          ),
+        { discard: true },
+      ),
     ).then((outcome) => {
       writingRef.current = false;
       if (outcome.ok) return;
@@ -176,7 +186,7 @@ export const usePeerListingsStore = (
         payload: { authors: writes.map(({ author }) => author) },
       });
     });
-  }, [complete, kv, ownPubkey, peerListings, records, repository]);
+  }, [complete, kv, ownPubkey, peerListings, records, repository, store]);
   return { read: holdsStored, complete, isCurrent };
 };
 

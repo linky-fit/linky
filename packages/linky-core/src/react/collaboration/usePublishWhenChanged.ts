@@ -109,7 +109,8 @@ export const usePublishWhenChanged = ({
     const attempt = async () => {
       timeout = null;
       inFlight.current = true;
-      if (!(await isCurrent()) || cancelled) {
+      // Not `cancelled`: going to the background also ends `active`, and this send is for that moment.
+      if (!(await isCurrent())) {
         inFlight.current = false;
         setSettled((count) => count + 1);
         return;

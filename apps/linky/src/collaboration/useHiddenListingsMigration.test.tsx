@@ -50,6 +50,7 @@ it("moves the hides into the table without hiding again what another device show
       contactsRepository: contacts,
       hiddenListingsRepository: hidden,
       complete: true,
+      stillComplete: store.complete("contacts"),
       kv: localStorageKv,
     });
     return null;

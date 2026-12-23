@@ -9,6 +9,7 @@ import {
 import { useHiddenListingsMigration } from "@linky-fit/linky-core/react/collaboration/useHiddenListingsMigration";
 import {
   useContactsRepository,
+  useLinkyStore,
   useScopeRows,
 } from "@linky-fit/linky-core/react/useLinksync";
 import type { ListingsRecipient } from "@linky-fit/linky-core/lib/listingAudience";
@@ -16,6 +17,7 @@ import type { ContactRecord } from "@linky-fit/linksync";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import { hiddenListingsRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
+import { useMemo } from "react";
 import { subscribeAppHidden } from "../platform/appHidden";
 
 const NO_RECIPIENTS: ReadonlyArray<ListingsRecipient> = [];
@@ -33,6 +35,7 @@ function Sync({
   networkEnabled,
   muteListSettled,
 }: ListingsSyncProps & { readonly ownPubkey: Pubkey }) {
+  const store = useLinkyStore();
   const contactsRepository = useContactsRepository();
   const contacts = useScopeRows("contacts", contactsRepository);
   const recipients = useRecipientsOf(contacts.rows, ownPubkey);
@@ -53,6 +56,7 @@ function Sync({
     hiddenListingsRepository: useAtomSuspense(hiddenListingsRepositoryAtom)
       .value,
     complete: contacts.complete,
+    stillComplete: useMemo(() => store.complete("contacts"), [store]),
     kv: useAtomValue(platformAtom).kv,
   });
   return null;

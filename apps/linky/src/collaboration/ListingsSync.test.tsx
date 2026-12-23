@@ -30,7 +30,7 @@ import {
 import { makeReturningLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { Effect, Exit } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { act } from "react";
+import { act, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { render } from "../../test/render";
 import { ListingsSync } from "./ListingsSync";
@@ -66,6 +66,19 @@ afterEach(() => vi.useRealTimers());
 const advance = (ms: number) =>
   act(() => vi.advanceTimersByTimeAsync(ms).then(() => {}));
 
+let setNetworkEnabled = (_enabled: boolean) => {};
+function Sync(props: { readonly networkEnabled: boolean }) {
+  const [networkEnabled, setEnabled] = useState(props.networkEnabled);
+  setNetworkEnabled = setEnabled;
+  return <ListingsSync networkEnabled={networkEnabled} muteListSettled />;
+}
+/** Going to the background tells the listeners and turns the network off at once. */
+const goToBackground = () => {
+  hideApp();
+  setNetworkEnabled(false);
+};
+const returnToApp = () => act(async () => setNetworkEnabled(true));
+
 const renderSync = async (
   device: ReturnType<typeof makeReturningLinkyStore>,
   stored: Record<string, string> = {},
@@ -83,10 +96,7 @@ const renderSync = async (
   registry.subscribe(toastsAtom, (toasts) =>
     toasts.forEach(({ id }) => toastIds.add(id)),
   );
-  await render(
-    <ListingsSync networkEnabled={networkEnabled} muteListSettled />,
-    registry,
-  );
+  await render(<Sync networkEnabled={networkEnabled} />, registry);
   await advance(0);
   return { kv, registry, toastIds };
 };
@@ -199,6 +209,18 @@ it("tells the user of one long wait although contacts' listings keep changing an
   expect(toastIds.size).toBe(1);
 });
 
+it("sends a queued listing at once when the app goes to the background", async () => {
+  const device = deviceWithGroupListing();
+  await renderSync(device);
+  await act(async () => {
+    device.hydrate();
+    device.syncRetired();
+  });
+  await advance(100);
+  await act(async () => goToBackground());
+  expect(publishListings).toHaveBeenCalledOnce();
+});
+
 it("sends no queued listing when a rotation arrives just before the app goes to the background", async () => {
   const device = deviceWithGroupListing();
   await renderSync(device);
@@ -209,8 +231,10 @@ it("sends no queued listing when a rotation arrives just before the app goes to 
   await advance(100);
   await act(async () => {
     Effect.runSync(device.store.rotate("contacts"));
-    hideApp();
+    goToBackground();
   });
+  await advance(5_000);
+  await returnToApp();
   await advance(5_000);
   expect(publishListings).not.toHaveBeenCalled();
   await act(async () => device.syncRetired());
@@ -259,10 +283,11 @@ const backgroundWithNewShard = async (
   await act(async () => {
     if (moment === "during the check") duringCheck = showShard;
     else showShard();
-    hideApp();
+    goToBackground();
   });
   expect(publishListings).not.toHaveBeenCalled();
   await advance(1_100);
+  await returnToApp();
   await advance(2_000);
   expect(publishListings).toHaveBeenCalledOnce();
   return publishListings.mock.calls[0]?.[0];
@@ -353,5 +378,48 @@ it("does not hide again a listing whose hide another device removed in a retired
   expect(Effect.runSync(hidden.all).map(({ listingId }) => listingId)).toEqual([
     "lamp",
   ]);
+  expect(kv.getItem(LOCAL_HIDDEN_LISTINGS_KEY)).toBeNull();
+});
+
+it("stops importing hides when a new shard appears between two, and keeps the rest until it synced", async () => {
+  const device = makeReturningLinkyStore();
+  const hidden = makeHiddenListingsRepository(device.store);
+  const { insert } = device.store;
+  let afterFirstHide = () => {
+    Effect.runSync(device.store.rotate("contacts"));
+  };
+  const store: typeof device.store = {
+    ...device.store,
+    insert: (scope, table, row, options) =>
+      Effect.tap(insert(scope, table, row, options), () =>
+        Effect.sync(() => {
+          if (table !== "hiddenListing") return;
+          afterFirstHide();
+          afterFirstHide = () => {};
+        }),
+      ),
+  };
+  const { kv } = await renderSync(
+    { ...device, store },
+    {
+      [LOCAL_HIDDEN_LISTINGS_KEY]: JSON.stringify([
+        `${bob}:lamp`,
+        `${alice}:bike`,
+      ]),
+    },
+  );
+  await act(async () => {
+    device.hydrate();
+    device.syncRetired();
+  });
+  await advance(1_000);
+  expect(Effect.runSync(hidden.all).map(({ listingId }) => listingId)).toEqual([
+    "lamp",
+  ]);
+  expect(kv.getItem(LOCAL_HIDDEN_LISTINGS_KEY)).not.toBeNull();
+
+  await act(async () => device.syncRetired());
+  await advance(1_000);
+  expect(Effect.runSync(hidden.all)).toHaveLength(2);
   expect(kv.getItem(LOCAL_HIDDEN_LISTINGS_KEY)).toBeNull();
 });

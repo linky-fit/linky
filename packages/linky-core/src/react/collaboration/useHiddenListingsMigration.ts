@@ -38,6 +38,7 @@ export const useHiddenListingsMigration = ({
   contactsRepository,
   hiddenListingsRepository,
   complete,
+  stillComplete,
   kv,
 }: {
   /** Read once the contacts scope was complete, when `complete` says so. */
@@ -48,6 +49,8 @@ export const useHiddenListingsMigration = ({
     "insertIfAbsent"
   >;
   readonly complete: boolean;
+  /** Asked before each move, as a new shard can appear between two and bring a removal; the rest then waits for it. */
+  readonly stillComplete: Effect.Effect<boolean>;
   /** Where releases before the table kept this device's hides. */
   readonly kv: KeyValuePort;
 }): void => {
@@ -64,12 +67,15 @@ export const useHiddenListingsMigration = ({
     void runWrite(
       Effect.gen(function* () {
         // A row another device already removed stays removed, so a listing shown again is not hidden back.
-        for (const { author, listingId } of migration.moves)
+        for (const { author, listingId } of migration.moves) {
+          if (!(yield* stillComplete))
+            return yield* Effect.fail("contacts are syncing again");
           yield* hiddenListingsRepository.insertIfAbsent({
             id: hiddenListingIdFor(author, listingId),
             authorPubkey: author,
             listingId,
           });
+        }
         for (const id of migration.contactsToClear)
           yield* contactsRepository.update(id, { hiddenListingIdsJson: null });
       }),
@@ -79,5 +85,12 @@ export const useHiddenListingsMigration = ({
       forgetLocalHiddenListings(kv);
       reportMoved(migration);
     });
-  }, [complete, contactRows, contactsRepository, hiddenListingsRepository, kv]);
+  }, [
+    complete,
+    contactRows,
+    contactsRepository,
+    hiddenListingsRepository,
+    kv,
+    stillComplete,
+  ]);
 };
