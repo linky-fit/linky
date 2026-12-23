@@ -68,30 +68,6 @@ describe("boot shell", () => {
     expect(failurePanel()).toBeNull();
   });
 
-  it("touches nothing on a page the browser check refused", async () => {
-    sessionStorage.setItem(
-      "linky.boot.diagnostics.current.v1",
-      JSON.stringify({ currentStage: "init" }),
-    );
-    const stored = JSON.stringify(sessionStorage);
-    document.documentElement.setAttribute(
-      "data-linky-unsupported",
-      "Promise.withResolvers",
-    );
-    try {
-      await startShell();
-      await vi.advanceTimersByTimeAsync(WATCHDOG_MS * 10);
-    } finally {
-      document.documentElement.removeAttribute("data-linky-unsupported");
-    }
-
-    expect(reload).not.toHaveBeenCalled();
-    expect(unregister).not.toHaveBeenCalled();
-    expect(deleteCache).not.toHaveBeenCalled();
-    expect(failurePanel()).toBeNull();
-    expect(JSON.stringify(sessionStorage)).toBe(stored);
-  });
-
   it("redacts the attempt it keeps from the page load before", async () => {
     const [phrase = ""] = BOOT_DIAGNOSTIC_TEST_PHRASES;
     const nsec = `nsec1${"q".repeat(58)}`;

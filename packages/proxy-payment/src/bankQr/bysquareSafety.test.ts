@@ -30,13 +30,10 @@ const replaceField = (index: number, value: string): string => {
 };
 
 describe("PAY by square decoder resource bounds", () => {
-  it("rejects an unsupported payment count before the loop", () => {
+  it("rejects unsupported payment and bank account counts before the loop", () => {
     expect(() => deserialize(replaceField(1, "0"))).toThrow(
       "Invalid payment count",
     );
-  });
-
-  it("rejects an unsupported bank account count before the loop", () => {
     expect(() => deserialize(replaceField(11, "3"))).toThrow(
       "Invalid bank account count",
     );
@@ -75,19 +72,15 @@ describe("PAY by square decoder resource bounds", () => {
     expect(isBankPaymentPayload("0".repeat(4097))).toBe(false);
   });
 
-  it("rejects a declared output length before decompression", () => {
-    const bytes = base32hexnopad.decode(encode(model));
-    bytes[2] = 0;
-    bytes[3] = 0;
-    const payload = base32hexnopad.encode(bytes);
-    expect(() => decode(payload)).toThrow("Invalid PAY payload length");
-    expect(isBankPaymentPayload(payload)).toBe(false);
-  });
-
-  it("rejects a decompressed size that differs from the header", () => {
+  it("rejects a header length that is zero or differs from the decompressed size", () => {
     const bytes = base32hexnopad.decode(encode(model));
     const view = new DataView(bytes.buffer);
-    view.setUint16(2, view.getUint16(2, true) + 1, true);
+    const length = view.getUint16(2, true);
+    view.setUint16(2, 0, true);
+    expect(() => decode(base32hexnopad.encode(bytes))).toThrow(
+      "Invalid PAY payload length",
+    );
+    view.setUint16(2, length + 1, true);
     expect(() => decode(base32hexnopad.encode(bytes))).toThrow(
       "PAY payload length mismatch",
     );

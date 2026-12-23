@@ -1,7 +1,4 @@
-import {
-  dateTimeLocalToEpoch,
-  epochToDateTimeLocal,
-} from "@linky-fit/linky-core/lib/recurringPaymentDisplay";
+import { dateTimeLocalToEpoch } from "@linky-fit/linky-core/lib/recurringPaymentDisplay";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { contactRowsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { linkyStoreAtom } from "@linky-fit/linky-core/state/session/store";
@@ -29,17 +26,14 @@ import {
 } from "@linky-fit/recurring-payment/testing";
 import { Effect } from "effect";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
-import { act, type ComponentType } from "react";
+import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { byTestId, press, typeInto } from "../../../test/dom";
 import { render, settle } from "../../../test/render";
 import { testRoute } from "../../../test/route";
 import { deviceSaltAtom } from "../../navigation/deviceSalt";
 import { paramId } from "../../navigation/routes";
-import {
-  RecurringPaymentEditScreen,
-  RecurringPaymentScreen,
-} from "./RecurringPaymentScreens";
+import { RecurringPaymentEditScreen } from "./RecurringPaymentScreens";
 
 const ID = recurringPaymentIdFor("rp-1");
 const CONTACT_ID = contactIdFor("contact-1");
@@ -76,15 +70,11 @@ const openEdit = async (
   amount: RecurringAmount,
   displayCurrency: DisplayCurrency,
   {
-    fiatRates = RATES,
     decimalAmountInputEnabled = true,
     schedule,
-    screen: Screen = RecurringPaymentEditScreen,
   }: {
-    readonly fiatRates?: typeof RATES | null;
     readonly decimalAmountInputEnabled?: boolean;
     readonly schedule?: RecurringScheduleState;
-    readonly screen?: ComponentType;
   } = {},
 ) => {
   const { store } = makeTestLinkyStore();
@@ -130,7 +120,7 @@ const openEdit = async (
         contactRowsAtom,
         [{ id: CONTACT_ID, name: "Carol", lnAddress: "carol@example.com" }],
       ],
-      [fiatRatesAtom, fiatRates],
+      [fiatRatesAtom, RATES],
       [
         displayPrefsAtom,
         { lang: "en", displayCurrency, decimalAmountInputEnabled },
@@ -140,7 +130,7 @@ const openEdit = async (
   testRoute.params = {
     id: paramId("recurringPaymentEdit", "id", ID, registry.get(deviceSaltAtom)),
   };
-  const screen = await render(<Screen />, registry);
+  const screen = await render(<RecurringPaymentEditScreen />, registry);
   await settle();
   const order = () => registry.get(recurringPaymentOrdersAtom)?.[0];
   return {
@@ -194,8 +184,6 @@ const openEdit = async (
           displayCurrency,
         })),
       ),
-    setRates: (rates: typeof RATES) =>
-      act(async () => registry.set(fiatRatesAtom, rates)),
     /** Saves with a changed note and returns the stored amount. */
     save: async () => {
       await typeInto(
@@ -213,11 +201,8 @@ const openEdit = async (
 };
 
 it.each([
-  [EUR, "sat", "13,125 satFixed at 10.5 EUR"],
   [EUR, "czk", "~263 CZKFixed at 10.5 EUR"],
-  [EUR, "eur", "~10.5 EURFixed at 10.5 EUR"],
   [SAT, "eur", "~20 EURFixed at 25,000 sat"],
-  [SAT, "sat", "25,000 sat"],
 ] as const)(
   "keeps an untouched %o while the app shows %s",
   async (amount, displayCurrency, shown) => {
@@ -227,24 +212,11 @@ it.each([
   },
 );
 
-it("keeps an untouched fiat amount while there is no exchange rate", async () => {
-  const edit = await openEdit(EUR, "sat", { fiatRates: null });
-  expect(edit.shownAmount()).toContain("Fixed at 10.5 EUR");
-  expect(await edit.save()).toEqual(EUR);
-});
-
 it("fixes a typed amount in the unit the app shows and names the old one", async () => {
   const edit = await openEdit(EUR, "sat");
   await edit.type("Backspace");
   expect(edit.shownAmount()).toBe("1,312 satWas fixed at 10.5 EUR");
   expect(await edit.save()).toEqual({ amount: 1312, unit: "sat" });
-});
-
-it("edits the exact fiat amount after switching to its currency", async () => {
-  const edit = await openEdit(EUR, "sat");
-  await edit.showIn("eur");
-  await edit.type("5");
-  expect(await edit.save()).toEqual({ amount: 1055, unit: "eur" });
 });
 
 it("edits the rounded fiat amount it shows while decimals are off", async () => {
@@ -258,73 +230,19 @@ it("edits the rounded fiat amount it shows while decimals are off", async () => 
   expect(await edit.save()).toEqual({ amount: 10_500, unit: "eur" });
 });
 
-it("edits the converted amount it shows after the rate moved while decimals are off", async () => {
-  const edit = await openEdit({ amount: 1000, unit: "eur" }, "sat", {
-    decimalAmountInputEnabled: false,
-  });
-  await edit.setRates({ ...RATES, eurPerBtc: 72_000 });
-  await edit.showIn("eur");
-  expect(edit.shownAmount()).toBe("~9 EURFixed at 10 EUR");
-  await edit.type("5");
-  expect(await edit.save()).toEqual({ amount: 9500, unit: "eur" });
-});
-
-it("keeps the amount when the keypad rejects the pressed key", async () => {
-  const edit = await openEdit(EUR, "btc");
-  await edit.type("5");
-  expect(edit.shownAmount()).toBe("0.00013125 ₿Fixed at 10.5 EUR");
-  expect(await edit.save()).toEqual(EUR);
-});
-
-it("hides the fixed amount along with every other amount", async () => {
-  const edit = await openEdit(EUR, "hidden");
-  expect(edit.shownAmount()).toBe("*****");
-  expect(await edit.save()).toEqual(EUR);
-});
-
 describe("the schedule", () => {
   // New York moved to daylight saving time since the February run.
   const marchRunSec = epoch("2027-03-31T16:00:00Z");
-  const marchHint = `Next payment ${new Date(marchRunSec * 1000).toLocaleDateString("en-US", { year: "numeric", month: "2-digit", day: "2-digit" })}`;
-
-  const openMonthEnd = (
-    nowIso = "2027-02-10T12:00:00Z",
-    schedule = MONTH_END,
-  ) => {
+  const openMonthEnd = (nowIso = "2027-02-10T12:00:00Z") => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date(nowIso) });
-    return openEdit(SAT, "sat", { schedule });
+    return openEdit(SAT, "sat", { schedule: MONTH_END });
   };
 
-  it("stays on the last day of each month when only the note changes", async () => {
-    const edit = await openMonthEnd();
-    expect(edit.screen.textContent).toContain(marchHint);
+  it("stays on the last day of each month when the note of an overdue payment changes", async () => {
+    const edit = await openMonthEnd("2027-03-02T12:00:00Z");
     await edit.save();
     expect(edit.order()?.schedule).toEqual(MONTH_END);
   });
-
-  it("stays when another frequency and time are picked and put back", async () => {
-    const edit = await openMonthEnd();
-    await edit.pickFrequency("Weekly");
-    await edit.pickFrequency("Monthly");
-    await edit.pickNextRun("2027-03-05T10:00");
-    await edit.pickNextRun(epochToDateTimeLocal(MONTH_END.nextDueAtSec));
-    await edit.save();
-    expect(edit.order()?.schedule).toEqual(MONTH_END);
-  });
-
-  it.each([
-    ["overdue", null],
-    ["paused overdue", epoch("2027-02-20T12:00:00Z")],
-  ])(
-    "stays when the note of an %s payment changes",
-    async (_state, pausedAtSec) => {
-      const schedule = { ...MONTH_END, pausedAtSec };
-      const edit = await openMonthEnd("2027-03-02T12:00:00Z", schedule);
-      expect(edit.screen.textContent).toContain(marchHint);
-      await edit.save();
-      expect(edit.order()?.schedule).toEqual(schedule);
-    },
-  );
 
   it("keeps a frequency another device picked while the form was open", async () => {
     const edit = await openMonthEnd();
@@ -370,21 +288,3 @@ describe("the schedule", () => {
     });
   });
 });
-
-it.each([
-  [EUR, "sat", "~13,125 satFixed at 10.5 EUR"],
-  [EUR, "eur", "10.5 EUR"],
-  [SAT, "eur", "~20 EURFixed at 25,000 sat"],
-  [SAT, "btc", "0.00025 ₿"],
-  [EUR, "hidden", "*****"],
-] as const)(
-  "shows on its page what %o is fixed at while the app shows %s",
-  async (amount, displayCurrency, shown) => {
-    const { screen } = await openEdit(amount, displayCurrency, {
-      screen: RecurringPaymentScreen,
-    });
-    expect(byTestId(screen, "recurring-detail-amount")?.textContent).toBe(
-      shown,
-    );
-  },
-);

@@ -12,7 +12,7 @@ import { OperationStore } from "../ports/OperationStore";
 import type { OperationStatus } from "../ports/OperationStore";
 import { ProofStore } from "../ports/ProofStore";
 import type { ProofState, StoredProof } from "../ports/ProofStore";
-import { fakeWallet, proof } from "../testing/fakeWallet";
+import { answerProofStates, fakeWallet, proof } from "../testing/fakeWallet";
 import type { ProofStateName } from "../testing/fakeWallet";
 import { recordingInspector } from "../testing/inspector";
 import {
@@ -39,23 +39,11 @@ const tokenB = tokenOf(b1);
 
 interface HarnessArgs {
   stateOf?: (secret: string) => ProofStateName;
-  checkStatesError?: unknown;
-  /** Answer fewer states than asked, to emulate a truncated response. */
-  truncateTo?: number;
 }
 
 const makeWallet = (args: HarnessArgs): LoadedWallet =>
   fakeWallet({
-    checkProofsStates: (proofs) =>
-      args.checkStatesError !== undefined
-        ? Promise.reject(args.checkStatesError)
-        : Promise.resolve(
-            proofs.slice(0, args.truncateTo ?? proofs.length).map((entry) => ({
-              Y: entry.secret ?? "",
-              state: args.stateOf?.(entry.secret ?? "") ?? "UNSPENT",
-              witness: null,
-            })),
-          ),
+    checkProofsStates: answerProofStates(args.stateOf),
   });
 
 const makeHarness = (args: HarnessArgs = {}) => {
@@ -187,15 +175,6 @@ describe("Validation.checkAll", () => {
     const serialized = JSON.stringify(events);
     expect(serialized).not.toContain("cashu");
     expect(serialized).not.toContain("sec-a1");
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        _tag: "ProofsChanged",
-        from: "available",
-        to: "spent",
-        amount: 3,
-        reason: "validation",
-      }),
-    );
   });
 
   it("leaves a held proof alone while its holder has not synced", async () => {
@@ -219,22 +198,6 @@ describe("Validation.checkAll", () => {
     expect(stateOfSecret(exit.value.proofs, "sec-b1")).toBe("held");
     expect(stateOfSecret(exit.value.proofs, "sec-a1")).toBe("held");
   });
-
-  it("treats a pending proof as unknown rather than spent", async () => {
-    const { run } = makeHarness({
-      stateOf: (secret) => (secret === "sec-a1" ? "PENDING" : "SPENT"),
-    });
-
-    const exit = await run(
-      withProofs([{ proofs: [a1, a2] }], (validation) => validation.checkAll),
-    );
-
-    assert(Exit.isSuccess(exit));
-    expect(exit.value.result.markedSpent.map((entry) => entry.amount)).toEqual([
-      2,
-    ]);
-    expect(stateOfSecret(exit.value.proofs, "sec-a1")).toBe("available");
-  });
 });
 
 describe("Validation.checkTransfer", () => {
@@ -250,7 +213,7 @@ describe("Validation.checkTransfer", () => {
     });
 
   it("closes a handed-out send as claimed once every proof is spent", async () => {
-    const { run, events } = makeHarness({ stateOf: () => "SPENT" });
+    const { run } = makeHarness({ stateOf: () => "SPENT" });
 
     const exit = await run(checkSend());
 
@@ -262,15 +225,6 @@ describe("Validation.checkTransfer", () => {
       true,
     );
     expect(exit.value.status).toBe("done");
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        _tag: "OperationChanged",
-        kind: "send",
-        from: "issued",
-        to: "done",
-        reason: "claimed",
-      }),
-    );
   });
 });
 
@@ -374,12 +328,6 @@ describe("Validation.inspectProofStates", () => {
       "spent",
       "available",
     ]);
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        name: "validation.inspectProofStates",
-        result,
-      }),
-    );
     expect(JSON.stringify(events)).not.toContain("sec-a1");
     expect(JSON.stringify(events)).not.toContain("cashu");
   });

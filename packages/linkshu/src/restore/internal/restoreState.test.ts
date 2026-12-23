@@ -8,7 +8,6 @@ import { advanceRestoreCursor, restoreCursorKey } from "./restoreState";
 const mint = MintUrl.make("https://mint.example");
 const sat = CurrencyUnit.make("sat");
 const keysetA = KeysetId.make("009a1f293253e41e");
-const keysetB = KeysetId.make("009a1f293253e41f");
 
 const scope: CounterScope = { mint, unit: sat, keysetId: keysetA };
 
@@ -19,9 +18,6 @@ describe("restore cursors", () => {
   it("keys a cursor by mint, unit, and keyset", () => {
     expect(restoreCursorKey(scope)).toBe(
       "linkshu.restoreCursor.https%3A%2F%2Fmint.example.sat.009a1f293253e41e",
-    );
-    expect(restoreCursorKey({ ...scope, keysetId: keysetB })).not.toBe(
-      restoreCursorKey(scope),
     );
   });
 

@@ -34,19 +34,10 @@ describe("toSyncedNostrIdentity", () => {
   });
 
   it("keeps a derived source, the npub and the switch time", () => {
-    expect(
-      toSyncedNostrIdentity(
-        row({
-          npub: "npub1xyz",
-          source: "derived",
-          switchedAtSec: 123,
-        }),
-      ),
-    ).toEqual({
+    const stored = { npub: "npub1xyz", source: "derived", switchedAtSec: 123 };
+    expect(toSyncedNostrIdentity(row(stored))).toEqual({
       nsec: "nsec1abc",
-      npub: "npub1xyz",
-      source: "derived",
-      switchedAtSec: 123,
+      ...stored,
     });
   });
 
@@ -68,7 +59,7 @@ describe("syncedNostrIdentityMatchesLocal", () => {
     switchedAtSec: 100,
   } as const;
 
-  it("matches a device running on the synced identity since the same switch", () => {
+  it("matches only a device running on the synced identity since the same switch", () => {
     expect(syncedNostrIdentityMatchesLocal(synced, local)).toBe(true);
     expect(
       syncedNostrIdentityMatchesLocal(
@@ -76,14 +67,9 @@ describe("syncedNostrIdentityMatchesLocal", () => {
         { ...local, switchedAtSec: null },
       ),
     ).toBe(true);
-  });
-
-  it.each([
-    ["another key", { nsec: "nsec1other" }],
-    ["another switch", { switchedAtSec: 200 }],
-  ] as const)("tells %s apart", (_name, change) => {
-    expect(
-      syncedNostrIdentityMatchesLocal(synced, { ...local, ...change }),
-    ).toBe(false);
+    for (const change of [{ nsec: "nsec1other" }, { switchedAtSec: 200 }])
+      expect(
+        syncedNostrIdentityMatchesLocal(synced, { ...local, ...change }),
+      ).toBe(false);
   });
 });

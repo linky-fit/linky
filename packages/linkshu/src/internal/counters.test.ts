@@ -125,6 +125,10 @@ describe("nextCounter", () => {
         });
         yield* seedProofs(scope.mint, [proof(1, "100")]);
         expect(yield* next).toBe(103);
+        // A receive records only its first slot; collision recovery finds the rest.
+        yield* add({ kind: "receive", counter: 150 });
+        yield* seedProofs(scope.mint, [proof(1, "150")], "spent");
+        expect(yield* next).toBe(151);
       }).pipe(
         Effect.provideService(OperationStore, operationStore),
         Effect.provideService(ProofStore, proofStore),

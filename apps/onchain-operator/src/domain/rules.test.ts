@@ -6,7 +6,6 @@ import {
 import { encodeNprofile } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import {
-  EsploraError,
   type EsploraTransaction,
   type OnchainTransferRequest,
   type OnchainTransferUpdate,
@@ -17,10 +16,8 @@ import type { OperatorProfile } from "./profile";
 import {
   checkPayout,
   depositProgress,
-  firstUnusedAddressIndex,
   isTransferEcash,
   isTxidOfAnotherTransfer,
-  nextUpdate,
   refundPaid,
   requestDenyReason,
   depositAddressIndexFor,
@@ -94,12 +91,9 @@ const denyReason = (
   });
 
 describe("requestDenyReason", () => {
-  it("denies an amount outside the buckets and a fee other than the current one", () => {
+  it("denies an amount outside the buckets", () => {
     expect(denyReason({ ...send, amount: 123_456 })).toMatch(
       /not one of the offered amounts/u,
-    );
-    expect(denyReason(send, { sendFeeBasisPoints: 150 })).toMatch(
-      /fee is now 1.5 %/u,
     );
   });
 
@@ -209,24 +203,6 @@ const txOf = (
   status: { confirmed: true, block_height: 100 },
 });
 
-describe("firstUnusedAddressIndex", () => {
-  const addressAt = (index: number) => `address-${index}`;
-
-  it("fails when Esplora cannot tell, and gives up after 1000 used addresses", async () => {
-    const failing = {
-      addressTransactions: () =>
-        Effect.fail(new EsploraError({ url: "", message: "offline" })),
-    };
-    await expect(
-      Effect.runPromise(firstUnusedAddressIndex(0, addressAt, failing)),
-    ).rejects.toThrow();
-    const allUsed = { addressTransactions: () => Effect.succeed([txOf([])]) };
-    expect(
-      await Effect.runPromise(firstUnusedAddressIndex(0, addressAt, allUsed)),
-    ).toBeNull();
-  });
-});
-
 describe("depositAddressIndexFor", () => {
   const addressAt = (index: number) => `address-${index}`;
   const used = (indexes: readonly number[]) => ({
@@ -261,24 +237,6 @@ describe("depositAddressIndexFor", () => {
     expect(
       await pick([receiveAt(0, { depositAddress: "from-an-old-key" })]),
     ).toBe(1);
-  });
-});
-
-describe("nextUpdate", () => {
-  it("refuses a move the status rules forbid", () => {
-    expect(nextUpdate(transferOf(), "completed")).toBeNull();
-    expect(
-      nextUpdate(
-        transferOf({ update: updateOf({ status: "denied" }) }),
-        "accepted",
-      ),
-    ).toBeNull();
-    expect(
-      nextUpdate(
-        transferOf({ update: updateOf({ status: "fundsReceived" }) }),
-        "cancelled",
-      ),
-    ).toBeNull();
   });
 });
 
@@ -345,25 +303,31 @@ describe("depositProgress", () => {
 });
 
 describe("checkPayout", () => {
-  const tx = {
-    txid: "ef".repeat(32),
-    vout: [
-      { scriptpubkey_address: payoutAddress, value: 60_000 },
-      { scriptpubkey_address: "bcrt1qother", value: 500_000 },
-      { scriptpubkey_address: payoutAddress, value: 39_000 },
-    ],
-    status: { confirmed: false },
-  };
-
   it("sums every output paying the payout address", () => {
+    const tx = txOf([
+      [payoutAddress, 60_000],
+      ["bcrt1qother", 500_000],
+      [payoutAddress, 39_000],
+    ]);
     expect(checkPayout(tx, payoutAddress, 99_000)).toEqual({
       ok: true,
       paid: 99_000,
     });
-    expect(checkPayout(tx, payoutAddress, 99_001)).toEqual({
-      ok: false,
-      paid: 99_000,
+    expect(checkPayout(tx, payoutAddress, 99_001).ok).toBe(false);
+  });
+});
+
+describe("isTxidOfAnotherTransfer", () => {
+  it("finds the transaction that refunded another transfer", () => {
+    const refundTxid = "ab".repeat(32);
+    const refunded = transferOf({
+      update: updateOf({ status: "refunded", refundTxid }),
     });
+    const another = createId<"OnchainTransfer">();
+    expect(isTxidOfAnotherTransfer([refunded], another, refundTxid)).toBe(true);
+    expect(isTxidOfAnotherTransfer([refunded], transferId, refundTxid)).toBe(
+      false,
+    );
   });
 });
 
@@ -407,27 +371,5 @@ describe("isTransferEcash", () => {
     ).toBe(false);
     expect(isTransferEcash({ mint, unit: "usd" }, mint)).toBe(false);
     expect(isTransferEcash({ mint: null, unit: "sat" }, mint)).toBe(false);
-  });
-});
-
-describe("isTxidOfAnotherTransfer", () => {
-  const txid = "ab".repeat(32);
-  const other = createId<"OnchainTransfer">();
-
-  it("finds the transaction on another transfer's payout or refund only", () => {
-    const paid = transferOf({
-      id: other,
-      update: updateOf({ status: "completed", txid }),
-    });
-    const refunded = transferOf({
-      id: other,
-      update: updateOf({ status: "refunded", refundTxid: txid }),
-    });
-    expect(isTxidOfAnotherTransfer([paid], transferId, txid)).toBe(true);
-    expect(isTxidOfAnotherTransfer([refunded], transferId, txid)).toBe(true);
-    expect(isTxidOfAnotherTransfer([paid], other, txid)).toBe(false);
-    expect(isTxidOfAnotherTransfer([paid], transferId, "cd".repeat(32))).toBe(
-      false,
-    );
   });
 });

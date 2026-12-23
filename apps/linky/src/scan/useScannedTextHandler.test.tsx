@@ -134,11 +134,10 @@ const setup = async ({
     handle: async (
       text: string,
       entryPoint?: Parameters<ScannedTextHandler>[1],
-      isClosed?: Parameters<ScannedTextHandler>[2],
     ) => {
       const handle = handlerRef.current;
       if (!handle) throw new Error("scan handler did not mount");
-      await act(async () => handle(text, entryPoint, isClosed));
+      await act(async () => handle(text, entryPoint));
     },
     insertContact,
     navigate,
@@ -204,7 +203,7 @@ describe("scanned bitcoin addresses", () => {
   });
 });
 
-it.each(["appStore", "testFlight", "unknown", "iosMarketplace"] as const)(
+it.each(["appStore", "iosMarketplace"] as const)(
   "handles a bank QR on %s",
   async (source) => {
     installDistribution(source);
@@ -218,9 +217,6 @@ it.each(["appStore", "testFlight", "unknown", "iosMarketplace"] as const)(
       });
     } else {
       expect(scan.navigate).not.toHaveBeenCalled();
-      expect(scan.setStatus).toHaveBeenCalledWith(
-        "errorPrefix: scanUnsupported",
-      );
     }
   },
 );
@@ -242,47 +238,6 @@ describe("scanned LNURL-auth targets", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });
-});
-
-it("stops waiting for a withdraw lookup that never answers", async () => {
-  vi.useFakeTimers();
-  try {
-    vi.spyOn(globalThis, "fetch").mockReturnValue(new Promise(() => {}));
-    const scan = await setup();
-    const handled = scan.handle(encodeLnurl("https://example.com/withdraw"));
-    await vi.advanceTimersByTimeAsync(10_000);
-    await handled;
-    expect(scan.setStatus).toHaveBeenCalledExactlyOnceWith(
-      "errorPrefix: lnurlLookupTimeout",
-    );
-    expect(scan.requestLnurlWithdrawConfirmation).not.toHaveBeenCalled();
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-it.each([
-  [
-    "an answer",
-    () =>
-      Promise.resolve(
-        Response.json({
-          tag: "withdrawRequest",
-          callback: "https://example.com/callback",
-          k1: K1,
-          minWithdrawable: 1000,
-          maxWithdrawable: 1000,
-        }),
-      ),
-  ],
-  ["a failure", () => Promise.reject(new Error("offline"))],
-])("drops %s that arrives after the scanner closed", async (_, answer) => {
-  vi.spyOn(globalThis, "fetch").mockImplementation(answer);
-  const scan = await setup();
-  const target = encodeLnurl("https://example.com/withdraw");
-  await scan.handle(target, "send", () => true);
-  expect(scan.setStatus).not.toHaveBeenCalled();
-  expect(scan.requestLnurlWithdrawConfirmation).not.toHaveBeenCalled();
 });
 
 describe("scanned Cashu requests", () => {

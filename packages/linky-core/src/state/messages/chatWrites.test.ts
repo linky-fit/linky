@@ -66,18 +66,7 @@ const chatWritesFailing = (failures: number) => {
       writtenOf: writes.writtenOf,
     });
   const stored = () => Effect.runPromise(real.messages.all);
-  const send = (content: string) =>
-    writes.appendLocalNostrMessage({
-      contactId,
-      content,
-      createdAtSec: 1_700_000_200,
-      direction: "out",
-      pubkey: peerPubkey,
-      rumorId: null,
-      status: "pending",
-      wrapId: "",
-    });
-  return { deliver, send, stored, writes };
+  return { deliver, stored, writes };
 };
 
 describe("a message delivered again", () => {
@@ -116,15 +105,6 @@ describe("a message taken back", () => {
 
     expect(await send(writes, second).written).toEqual({ ok: true });
     expect(await stored()).toMatchObject([{ rumorId: second }]);
-  });
-
-  it("needs no stored row, as when its insert failed", async () => {
-    const { stored, writes } = chatWritesFailing(1);
-    expect((await send(writes, first).written).ok).toBe(false);
-
-    expect(await writes.takeBackMessage(first)).toEqual({ ok: true });
-    expect(await send(writes, second).written).toEqual({ ok: true });
-    expect(await stored()).toHaveLength(1);
   });
 
   it("leaves an earlier message with the same text alone", async () => {

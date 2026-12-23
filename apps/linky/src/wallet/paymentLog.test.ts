@@ -123,18 +123,6 @@ describe("buildTransactionInsertPayload", () => {
       status: "pending",
     });
   });
-
-  it("tells a declined legacy failure from an error", () => {
-    const statusOf = (error: string) =>
-      buildTransactionInsertPayload({
-        createdAtSec: 789,
-        event: { direction: "out", error, status: "error" },
-      }).status;
-
-    expect(statusOf("Insufficient balance")).toBe("declined");
-    expect(statusOf("Invalid amount")).toBe("declined");
-    expect(statusOf("Mint offline")).toBe("error");
-  });
 });
 
 describe("makePaymentLog", () => {

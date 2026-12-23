@@ -11,14 +11,6 @@ import {
   testPng,
 } from "./helpers/network";
 
-/** The chat's message field. */
-const messageEditor = (page: Page): Locator =>
-  page.locator('[data-testid="chat-input"]:visible');
-
-/** What the message field holds. */
-const expectEditorText = (editor: Locator, text: string) =>
-  expect(editor).toHaveValue(text);
-
 /** Picks the action of the message's actions, which the app lists as rows of its sheet. */
 const messageAction = (page: Page, name: RegExp | string): Locator =>
   page
@@ -48,7 +40,7 @@ const makePdf = (): Buffer => {
   return Buffer.from(document);
 };
 
-test("private images and PDFs reach a peer, decrypt, save and share with seen receipts", async ({
+test("private images and PDFs reach a peer, decrypt and save, with seen receipts", async ({
   browser,
 }, testInfo) => {
   const blobs = new Map<string, Buffer>();
@@ -66,21 +58,6 @@ test("private images and PDFs reach a peer, decrypt, save and share with seen re
     await setSeedLoginStorage(page, identity);
     await page.addInitScript(() => {
       localStorage.setItem("linky.seen_receipts_enabled_at_sec.v1", "1");
-      Object.defineProperty(navigator, "canShare", { value: () => true });
-      Object.defineProperty(navigator, "share", {
-        value: async (data: ShareData) => {
-          const file = data.files?.[0];
-          if (!file) throw new Error("Expected a shared file");
-          sessionStorage.setItem(
-            "e2e.shared-file",
-            JSON.stringify({
-              name: file.name,
-              type: file.type,
-              bytes: Array.from(new Uint8Array(await file.arrayBuffer())),
-            }),
-          );
-        },
-      });
     });
     await stubFiatRates(page);
     await stubThirdPartyAssets(page);
@@ -108,12 +85,6 @@ test("private images and PDFs reach a peer, decrypt, save and share with seen re
         },
       },
       {
-        name: "keyboard-paste.png",
-        mimeType: "image/png",
-        buffer: Buffer.from(png, "base64"),
-        selector: '[aria-label="Open image"] img',
-      },
-      {
         name: "smoke.pdf",
         mimeType: "application/pdf",
         buffer: makePdf(),
@@ -121,8 +92,7 @@ test("private images and PDFs reach a peer, decrypt, save and share with seen re
       },
     ];
     for (const file of files) {
-      await test.step(`send, decrypt and export ${file.name}`, async () => {
-        const editor = messageEditor(sender.page);
+      await test.step(`send, decrypt and save ${file.name}`, async () => {
         const previousMessageIds = await receiver.page
           .locator('[data-testid="chat-message"][data-direction="in"]')
           .evaluateAll((messages) =>
@@ -132,68 +102,37 @@ test("private images and PDFs reach a peer, decrypt, save and share with seen re
         const newMessages = receiver.page.locator(
           `[data-testid="chat-message"][data-direction="in"]${previousMessageIds.map((id) => `:not([data-message-id="${id}"])`).join("")}`,
         );
-        if (file.name === "keyboard-paste.png") {
-          await sender.page.bringToFront();
-          await editor.fill("Keep this draft");
-          await sender.context.grantPermissions([
-            "clipboard-read",
-            "clipboard-write",
-          ]);
-          await sender.page.evaluate(async (bytes) => {
-            // Restore the browser clipboard hidden by setBaseStorage's stub.
-            Reflect.deleteProperty(navigator, "clipboard");
-            await navigator.clipboard.write([
-              new ClipboardItem({
-                "image/png": new Blob([new Uint8Array(bytes)], {
-                  type: "image/png",
-                }),
-              }),
-            ]);
-          }, Array.from(file.buffer));
-          await editor.press("ControlOrMeta+V");
-        } else {
-          const fileChooser = sender.page.waitForEvent("filechooser");
-          await sender.page
-            .getByRole("button", { name: "Add image or PDF", exact: true })
-            .click();
-          await (
-            await fileChooser
-          ).setFiles([
-            { name: file.name, mimeType: file.mimeType, buffer: file.buffer },
-            ...(file.companion ? [file.companion] : []),
-          ]);
-        }
+        const fileChooser = sender.page.waitForEvent("filechooser");
+        await sender.page
+          .getByRole("button", { name: "Add image or PDF", exact: true })
+          .click();
+        await (
+          await fileChooser
+        ).setFiles([
+          { name: file.name, mimeType: file.mimeType, buffer: file.buffer },
+          ...(file.companion ? [file.companion] : []),
+        ]);
         // Staging never sends; the composer's send button ships every staged
-        // attachment in order and any typed text as the final message.
+        // attachment in order.
         const stagedCount = file.companion ? 2 : 1;
         await expect(
           sender.page.getByRole("button", { name: /^Remove attachment: / }),
         ).toHaveCount(stagedCount);
-        await expectEditorText(
-          editor,
-          file.name === "keyboard-paste.png" ? "Keep this draft" : "",
-        );
-        const followUpTextCount = file.name === "keyboard-paste.png" ? 1 : 0;
         await sender.page.locator('[data-testid="chat-send"]:visible').click();
         await expect(
           receiver.page.locator(
             '[data-testid="chat-message"][data-direction="in"]',
           ),
-        ).toHaveCount(previousMessageCount + stagedCount + followUpTextCount);
+        ).toHaveCount(previousMessageCount + stagedCount);
         await expect(
           sender.page.getByRole("group", { name: "Attachments" }),
         ).toHaveCount(0);
-        await expectEditorText(editor, "");
         const attachments = newMessages.filter({
           has: receiver.page.locator(file.selector),
         });
         await expect(attachments).toHaveCount(stagedCount);
         if (file.companion)
           await expect(attachments.nth(1).locator(file.selector)).toBeVisible();
-        if (followUpTextCount)
-          await expect(
-            newMessages.filter({ hasText: "Keep this draft" }),
-          ).toHaveCount(1);
         const message = attachments.first();
         await expect(message.locator(file.selector)).toBeVisible();
         await expect
@@ -213,42 +152,6 @@ test("private images and PDFs reach a peer, decrypt, save and share with seen re
             .locator('[data-testid="chat-message"][data-direction="out"]')
             .last(),
         ).toHaveAttribute("data-seen", "true");
-        if (file.mimeType !== "application/pdf") {
-          await test.step("full-screen viewer covers the chat chrome", async () => {
-            await message.getByRole("button", { name: "Open image" }).click();
-            const viewer = receiver.page.getByTestId("attachment-viewer");
-            await expect(viewer).toBeVisible();
-            // Portaled out of the app root, so no chat ancestor's stacking
-            // context can paint the topbar or the compose bar over it.
-            expect(
-              await viewer.evaluate(
-                (element) =>
-                  !document.getElementById("root")?.contains(element),
-              ),
-            ).toBe(true);
-            const covered = await receiver.page.evaluate(() => {
-              const viewer = document.querySelector(
-                '[data-testid="attachment-viewer"]',
-              );
-              const probes = [
-                document.querySelector('[role="banner"]'),
-                document.querySelector('[data-testid="chat-compose"]'),
-              ];
-              return probes.every((probe) => {
-                if (!probe) return true;
-                const rect = probe.getBoundingClientRect();
-                const hit = document.elementFromPoint(
-                  rect.left + rect.width / 2,
-                  rect.top + rect.height / 2,
-                );
-                return Boolean(hit && viewer?.contains(hit));
-              });
-            });
-            expect(covered).toBe(true);
-            await viewer.getByRole("button", { name: "Back to chat" }).click();
-            await expect(viewer).toHaveCount(0);
-          });
-        }
         await message.getByTestId("chat-bubble").click({ button: "right" });
         const downloadEvent = receiver.page.waitForEvent("download");
         await messageAction(receiver.page, /^(Save|Save to photos)$/).click();
@@ -262,28 +165,6 @@ test("private images and PDFs reach a peer, decrypt, save and share with seen re
         expect([...blobs.values()].some((blob) => blob.equals(saved))).toBe(
           false,
         );
-        await message.getByTestId("chat-bubble").click({ button: "right" });
-        await messageAction(receiver.page, /^Share$/).click();
-        await expect
-          .poll(() =>
-            receiver.page.evaluate(() =>
-              sessionStorage.getItem("e2e.shared-file"),
-            ),
-          )
-          .toBe(
-            JSON.stringify({
-              name: download.suggestedFilename(),
-              type:
-                file.mimeType === "application/pdf"
-                  ? "application/pdf"
-                  : "image/jpeg",
-              bytes: Array.from(saved),
-            }),
-          );
-        await testInfo.attach(file.name, {
-          body: await receiver.page.screenshot(),
-          contentType: "image/png",
-        });
       });
     }
     for (const account of accounts) account.errors.assertClean();

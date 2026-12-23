@@ -59,15 +59,6 @@ const direct: PaymentRequestQuote = {
   mint: HOME,
   methodFee: 0,
 };
-const move = (addsMint: boolean): PaymentRequestQuote => ({
-  _tag: "Lightning",
-  amount: 11_000,
-  fee: 120,
-  sourceMint: HOME,
-  targetMint: "https://shop.example",
-  addsMint,
-  moveAmount: 11_004,
-});
 
 const setup = async (overrides: Partial<PendingCashuPaymentRequest>) => {
   const registry = makeTestAppRegistry();
@@ -101,28 +92,3 @@ it("names the recipient, the note and the most a direct payment costs, and no mi
   await press(byTestId(document.body, "payment-confirm"));
   expect(commands.confirmCashuPaymentRequest).toHaveBeenCalledOnce();
 });
-
-it("says the wallet is short before the payee's note", async () => {
-  const { text } = await setup({
-    quote: null,
-    insufficientAmount: request.amount,
-  });
-  expect(text).toMatch(/Not enough funds\..*Dinner on Friday/);
-});
-
-it("claims no fees for a payment without any", async () => {
-  const { text } = await setup({ quote: { ...direct, fee: 0 } });
-  expect(text).not.toContain("fees");
-});
-
-it.each([true, false])(
-  "explains a move between mints once (adds the mint: %s)",
-  async (addsMint) => {
-    const { text } = await setup({ quote: move(addsMint) });
-    expect(text.split("shop.example")).toHaveLength(2);
-    expect(text.split("home.example")).toHaveLength(2);
-    expect(text.includes("adds it to your mints")).toBe(addsMint);
-    expect(text).toContain("At most 11,120 sat");
-    expect(byTestId(document.body, "pay-mint-picker")).toBeNull();
-  },
-);

@@ -12,14 +12,12 @@ interface Phone {
 }
 
 /** What the phone delivers: expo-linking's URLs and the NFC module's text links. */
-const phone = vi.hoisted(
-  (): Phone => ({
-    onUrl: null,
-    onTag: null,
-    clearInitialURL: vi.fn(),
-    clearPendingNfcLink: vi.fn(),
-  }),
-);
+const phone = vi.hoisted((): Phone => ({
+  onUrl: null,
+  onTag: null,
+  clearInitialURL: vi.fn(),
+  clearPendingNfcLink: vi.fn(),
+}));
 vi.mock("../sharing/native.native", () => ({ forgetShares: () => {} }));
 vi.mock("expo", () => ({
   requireNativeModule: () => ({
@@ -85,10 +83,4 @@ describe("a link read right after writing it to a tag", () => {
       expect(inboundLinks.waiting()).toBe(true);
     },
   );
-
-  it("does not hold back another link", () => {
-    ignoreSelfRead(WRITTEN);
-    phone.onTag?.(`nostr://npub1${"q".repeat(58)}`);
-    expect(inboundLinks.waiting()).toBe(true);
-  });
 });

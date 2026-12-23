@@ -68,6 +68,7 @@ describe("a sign-out while a move between mints runs", () => {
     expect(marker.steps).toEqual(["stopBeacon", "clearBeacon", "wipe"]);
     await vi.waitFor(() => expect(wallet.restart).toHaveBeenCalledOnce());
   });
+
   it("does not begin, and changes nothing, while the move runs past 30 s", async () => {
     vi.useFakeTimers();
     const wallet = walletWithMove();

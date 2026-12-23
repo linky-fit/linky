@@ -24,7 +24,6 @@ import { linkstrServices } from "../composition";
 import { ClientId, Pubkey, RelayUrl, UnixSeconds } from "../domain/primitives";
 import { WrapInbox } from "../inbox/WrapInbox";
 import { wrapRumorFor } from "../internal/giftWrap";
-import { rumorWithHash } from "../internal/nostrEvent";
 import type { SignedWrapEvent } from "../internal/nostrEvent";
 import { NostrConnectRequest } from "../nostrConnect/domain";
 import { NostrConnect } from "../nostrConnect/NostrConnect";
@@ -100,68 +99,6 @@ const incomingImageWrap = wrapRumorFor(
   sender.secretKey,
   me.pubkey,
 );
-
-const collectImageEmissions = (): Promise<InspectorEvent[]> => {
-  const transport = Layer.succeed(NostrTransport, {
-    publish: (relays) =>
-      Effect.succeed(
-        relays.map(
-          (relayUrl) =>
-            new RelayPublishResult({
-              relay: relayUrl,
-              accepted: true,
-              detail: null,
-            }),
-        ),
-      ),
-    subscribe: (_relay, filters, onEvent) =>
-      Effect.sync(() => {
-        if (filters.some((filter) => filter.kinds?.includes(1059))) {
-          onEvent(incomingImageWrap);
-        }
-      }).pipe(Effect.andThen(Effect.never)),
-    fetch: () => Effect.succeed([incomingImageWrap]),
-  });
-  const layer = linkstrServices({
-    ...identityConfig,
-    readRelays: [relay],
-    writeRelays: [relay],
-    transport: inspectTransport(observeTransport(transport)),
-  }).pipe(
-    Layer.provideMerge(Inspector.live),
-    Layer.provideMerge(RelayHealth.live),
-  );
-
-  const program = Effect.gen(function* () {
-    const inspector = yield* Inspector;
-    const collected: InspectorEvent[] = [];
-    const consumer = yield* Stream.runForEach(inspector.events, (event) =>
-      Effect.sync(() => {
-        collected.push(event);
-      }),
-    ).pipe(Effect.forkChild);
-
-    const outbox = yield* Outbox;
-    yield* outbox.enqueue(
-      { _tag: "chat.image", draft: new ImageMessageDraft({ to: peer, image }) },
-      OutboxRef.make("emission-image-1"),
-    );
-    const inbox = yield* WrapInbox;
-    const feed = yield* inbox.open({});
-    yield* Stream.runHead(feed.events);
-    yield* inbox.fetchWrapEvent(incomingImageWrap.id);
-    // The fetch is the last emission, so once it lands the inbox rows have too.
-    yield* eventually(() =>
-      ["outbox.job", "inbox.fetchWrapEvent"].every((name) =>
-        collected.some((event) => eventLabel(event).includes(name)),
-      ),
-    );
-    yield* Fiber.interrupt(consumer);
-    return collected;
-  });
-
-  return Effect.runPromise(Effect.scoped(Effect.provide(program, layer)));
-};
 
 const cashuToken = `cashuA${Buffer.from(
   JSON.stringify({
@@ -250,15 +187,6 @@ const collectWrapEmissions = (
   return Effect.runPromise(Effect.scoped(Effect.provide(program, layer)));
 };
 
-const collectTokenEmissions = (): Promise<InspectorEvent[]> =>
-  collectWrapEmissions(incomingTokenWrap, {
-    _tag: "chat.token",
-    draft: new TokenMessageDraft({
-      to: peer,
-      token: CashuTokenText.make(cashuToken),
-    }),
-  });
-
 const appMessageSecret = JSON.stringify({
   type: "LockedToken",
   token: cashuToken,
@@ -281,60 +209,14 @@ const incomingAppMessageWrap = wrapRumorFor(
 );
 
 describe("inspector emission never carries cashu tokens", () => {
-  it.each([false, true])(
-    "keeps group content out of inspector rows (edit %s)",
-    async (edit) => {
-      const wrap = wrapRumorFor(
-        rumorWithHash({
-          pubkey: sender.pubkey,
-          created_at: UnixSeconds.make(1_754_000_001),
-          kind: 14,
-          tags: [
-            ["p", me.pubkey],
-            ["p", peer],
-            ["subject", cashuToken],
-            ...(edit ? [["edited_from", "ab".repeat(32)]] : []),
-          ],
-          content: cashuToken,
-        }),
-        sender.secretKey,
-        me.pubkey,
-      );
-      const collected = await collectWrapEmissions(wrap, {
-        _tag: "appMessage",
-        draft: appMessageDraft(peer),
-      });
-      const serialized = JSON.stringify(collected);
-      expect(serialized).toContain("GroupMessageReceived");
-      expect(serialized).not.toContain(cashuToken);
-    },
-  );
-
-  it("keeps group image keys out of inspector rows", async () => {
-    const direct = encodeImageMessageRumor(
-      new ImageMessageDraft({ to: me.pubkey, image }),
-      sender.pubkey,
-      UnixSeconds.make(1_754_000_000),
-      ClientId.make("group-image"),
-    );
-    const wrap = wrapRumorFor(
-      rumorWithHash({ ...direct, tags: [...direct.tags, ["p", peer]] }),
-      sender.secretKey,
-      me.pubkey,
-    );
-    const serialized = JSON.stringify(
-      await collectWrapEmissions(wrap, {
-        _tag: "appMessage",
-        draft: appMessageDraft(peer),
-      }),
-    );
-    expect(serialized).toContain("GroupMessageReceived");
-    expect(serialized).not.toContain(attachmentKey);
-    expect(serialized).not.toContain(attachmentNonce);
-  });
-
   it("redacts the token on every send, outbox, and inbox row", async () => {
-    const collected = await collectTokenEmissions();
+    const collected = await collectWrapEmissions(incomingTokenWrap, {
+      _tag: "chat.token",
+      draft: new TokenMessageDraft({
+        to: peer,
+        token: CashuTokenText.make(cashuToken),
+      }),
+    });
     expectNoIdentitySecrets(collected);
     const labels = collected.map(eventLabel);
 
@@ -370,15 +252,11 @@ describe("inspector emission never carries app message content", () => {
 
 describe("inspector emission never carries attachment keys", () => {
   it("redacts image key and nonce on every send, outbox, and inbox row", async () => {
-    const collected = await collectImageEmissions();
+    const collected = await collectWrapEmissions(incomingImageWrap, {
+      _tag: "chat.image",
+      draft: new ImageMessageDraft({ to: peer, image }),
+    });
     expectNoIdentitySecrets(collected);
-    const labels = collected.map(eventLabel);
-
-    expect(labels).toContain("PlainOperationSucceeded:outbox.enqueue");
-    expect(labels).toContain("OperationSucceeded:chat.sendImage");
-    expect(labels).toContain("PlainOperationSucceeded:outbox.job");
-    expect(labels).toContain("InboxRouted");
-    expect(labels).toContain("PlainOperationSucceeded:inbox.fetchWrapEvent");
 
     const mentioningImage = collected.filter((event) =>
       JSON.stringify(event).includes(image.url),

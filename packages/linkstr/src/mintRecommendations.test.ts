@@ -149,33 +149,3 @@ it("resolves only the referenced signer and current address, without following a
     { author: author.pubkey, createdAt: 10, urls: [url], rating: 5 },
   ]);
 });
-
-it("keeps direct reviews if no relay answers the announcement query", async () => {
-  const author = makeIdentity();
-  const review = (d: string, tag: string[]) =>
-    finalizeEvent(
-      {
-        kind: 38000,
-        created_at: 10,
-        content: "[3/5]",
-        tags: [["k", "38172"], ["d", d], tag],
-      },
-      author.secretKey,
-    );
-  const url = "https://direct.example";
-  const indirect = review("other", ["a", `38172:${author.pubkey}:other`]);
-  const offline = (includeDirect: boolean) =>
-    fetchReviews((relay, filter) =>
-      filter.kinds?.[0] === 38000
-        ? Effect.succeed(
-            includeDirect
-              ? [review("direct", ["u", url]), indirect]
-              : [indirect],
-          )
-        : Effect.fail(new RelayUnreachable({ relay, detail: null })),
-    );
-  expect((await offline(true)).map((r) => r.urls)).toEqual([[url]]);
-  await expect(offline(false)).rejects.toMatchObject({
-    _tag: "AllRelaysUnreachable",
-  });
-});

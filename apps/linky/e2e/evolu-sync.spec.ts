@@ -81,10 +81,6 @@ test("an unknown sender's message reaches a device that has no Nostr relay, and 
           .getByTestId("chat-bubble")
           .filter({ hasText: text }),
       ).toBeVisible();
-      await testInfo.attach("moved chat on the Evolu-only device", {
-        body: await evoluOnlyDevice.page.screenshot(),
-        contentType: "image/png",
-      });
     });
     for (const { errors } of devices) errors.assertClean();
   } finally {

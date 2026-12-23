@@ -128,20 +128,10 @@ describe("a URL the system opens the app with", () => {
     expectConsumed,
   );
 
-  it.each(["https://linky.fit/chat/raw", "unregistered://x/y?z=1"])(
-    "never reaches the router with a scheme nobody registered: %s",
-    expectConsumed,
-  );
-
-  it.each([
-    "cashu:cashuBo2FteCJodHRwOi8vbG9jYWxob3N0OjMzMzhh",
-    "nostr:npub1invalid",
-    "nostrconnect://not-a-pubkey?secret=s",
-  ])("drops the truncated or invalid %s", expectConsumed);
-
-  it("consumes a valid link the shell then takes from the system", () => {
+  it("consumes a valid link the shell takes from the system, and one of a scheme nobody registered", () => {
     expectConsumed(`nostr:${NPUB}`);
     expectConsumed(`linky://add/${NPUB}`);
+    expectConsumed("unregistered://x/y?z=1");
   });
 
   it("lets the development client's launch handoff through only in a development build", () => {

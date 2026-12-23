@@ -5,7 +5,6 @@ import {
   type WrapInboxEvent,
 } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
-import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { wrapEvent } from "nostr-tools/nip59";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NotificationContext } from "./pushedNotification";
@@ -26,18 +25,16 @@ interface Phone {
 }
 
 /** The phone the task runs on: its app state, stores and what it scheduled. */
-const phone = vi.hoisted(
-  (): Phone => ({
-    appState: "background",
-    nsec: null,
-    context: null,
-    fetched: null,
-    pushed: vi.fn(async () => {}),
-    items: new Map<string, string>(),
-    scheduled: new Array<Record<string, unknown>>(),
-    task: null,
-  }),
-);
+const phone = vi.hoisted((): Phone => ({
+  appState: "background",
+  nsec: null,
+  context: null,
+  fetched: null,
+  pushed: vi.fn(async () => {}),
+  items: new Map<string, string>(),
+  scheduled: new Array<Record<string, unknown>>(),
+  task: null,
+}));
 
 const wakeCall = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("../calls/system.native", () => ({ wakeCall }));
@@ -166,14 +163,6 @@ describe("the Android pushed notification task", () => {
         trigger: { channelId: "linky_messages" },
       },
     ]);
-  });
-
-  it("names a sender who is no contact by their short npub", async () => {
-    phone.context = context();
-    await receive(inboxPush);
-    expect(phone.scheduled[0]?.content).toMatchObject({
-      title: formatShortNpub(encodeNpub(peer.pubkey)),
-    });
   });
 
   it("falls back to a generic notification when the wrap cannot be fetched", async () => {

@@ -34,7 +34,3 @@ const verified = (delivery: LinkauthLogin["delivery"]): LinkauthLogin => ({
 /** A site verified through its domain document, answered by returning to its callback. */
 export const callbackLogin = (): LinkauthLogin =>
   verified({ kind: "callback", url: CALLBACK_URL });
-
-/** A site verified through its domain document, answered over its relays. */
-export const nostrLogin = (): LinkauthLogin =>
-  verified({ kind: "nostr", pubkey: SITE_PUBKEY, relays: SITE_RELAYS });

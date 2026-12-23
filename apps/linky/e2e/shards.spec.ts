@@ -342,10 +342,6 @@ test("shard rotations keep old rows, copy edited rows forward, sync new writes, 
       ).toHaveCount(2);
       await openRoute(fresh.page, "wallet");
       await expect.poll(() => readBalanceSat(fresh.page)).toBe(48);
-      await testInfo.attach("fresh device after forgetting shard 0", {
-        body: await fresh.page.screenshot(),
-        contentType: "image/png",
-      });
       fresh.errors.assertClean();
     });
   } finally {

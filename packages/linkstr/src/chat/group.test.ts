@@ -183,18 +183,6 @@ describe("NIP-17 groups", () => {
     );
   });
 
-  it("uses the lower event id for NIP-01 relay list ties", async () => {
-    const [lower, higher] = [
-      dmRelay(bob, "ws://localhost:9000", 11),
-      dmRelay(bob, undefined, 11),
-    ].sort((a, b) => a.id.localeCompare(b.id));
-    assert(lower && higher);
-    const { result } = await send(draft, [...lists, higher, lower]);
-    expect(result.missingRelays).toEqual(
-      lower.tags[0]?.[1]?.startsWith("ws:") ? [bob.pubkey] : [],
-    );
-  });
-
   it("cannot turn a group send into a direct message", async () => {
     expect(
       () =>

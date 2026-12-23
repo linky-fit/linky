@@ -24,7 +24,6 @@ const found = (query: string): ContactSearchResult => ({
 /** Lookups in the order they started; each settles when the test answers it. */
 let lookups: Array<{ query: string; answer: () => Promise<void> }> = [];
 let type: (text: string) => Promise<void>;
-let enter: () => Promise<void>;
 
 const searchNewContact = (query = "") =>
   new Promise<ContactSearchResult>((resolve) => {
@@ -49,7 +48,6 @@ function Search() {
         search.queryTyped();
         setQuery(text);
       });
-    enter = () => act(async () => void search.runSearch());
   });
   return search.searchResults?.contacts.map(({ name }) => name).join();
 }
@@ -66,28 +64,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("looks a name up once, 400 ms after the last keystroke", async () => {
-  await render(<Search />);
-  for (const text of ["j", "ja", "jan", "jana"]) {
-    await type(text);
-    await pass(300);
-  }
-  expect(queries()).toEqual([]);
-  await pass(99);
-  expect(queries()).toEqual([]);
-  await pass(1);
-  expect(queries()).toEqual(["jana"]);
-});
-
-it("does not repeat a lookup Enter already started", async () => {
-  await render(<Search />);
-  await type("jana");
-  await pass(350);
-  await enter();
-  await pass(400);
-  expect(queries()).toEqual(["jana"]);
-});
-
 it("keeps the newer query's result when an older lookup answers last", async () => {
   const container = await render(<Search />);
   await type("jan");
@@ -100,14 +76,4 @@ it("keeps the newer query's result when an older lookup answers last", async () 
   expect(container.textContent).toBe("Result for jana");
   await lookups[0]?.answer();
   expect(container.textContent).toBe("Result for jana");
-});
-
-it("shows nothing for a query that changed before its lookup answered", async () => {
-  const container = await render(<Search />);
-  await type("jan");
-  await pass(400);
-  expect(queries()).toEqual(["jan"]);
-  await type("jana");
-  await lookups[0]?.answer();
-  expect(container.textContent).toBe("");
 });

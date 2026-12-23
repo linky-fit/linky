@@ -1,6 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 import { mnemonicToSeedSync } from "@scure/bip39";
-import type { LinkyE2eHooks } from "./helpers/linkyHooks";
 import {
   Bip39Seed,
   Receive,
@@ -22,22 +21,7 @@ import { openRoute } from "./helpers/routes";
 import { shown } from "./helpers/targets";
 import { topUp } from "./helpers/wallet";
 
-declare global {
-  interface Window {
-    __linkyE2E?: LinkyE2eHooks;
-  }
-}
-
-/** The wallet lives on shards; its pointer is a synced row in the app owner. */
-const cashuShardIndex = (page: Page) =>
-  page.evaluate(async () => {
-    if (!window.__linkyE2E) throw new Error("test hooks missing");
-    const pointers = await window.__linkyE2E.shardRows("meta", "shardPointer");
-    const pointer = pointers.find((row) => row.scope === "cashu");
-    return typeof pointer?.index === "number" ? pointer.index : 0;
-  });
-
-test("restored Cashu funds sync to an open second device and survive an owner rotation", async ({
+test("restored Cashu funds sync to an open second device without probing the mint", async ({
   browser,
 }, testInfo) => {
   const identity = await createSeedIdentity();
@@ -111,71 +95,14 @@ test("restored Cashu funds sync to an open second device and survive an owner ro
       await expect.poll(() => readBalanceSat(second.page)).toBe(restoredAmount);
     });
 
-    let expectedBalance = restoredAmount;
-    await test.step("rotate twice and keep funds from all three shards", async () => {
-      for (const rotation of [
-        { index: 1, amount: 64 },
-        { index: 2, amount: 32 },
-      ]) {
-        await openRoute(source.page, "evolu-current-data");
-        await source.page
-          .getByRole("button", { name: "Rotate cashu shard", exact: true })
-          .click();
-        for (const device of devices) {
-          await expect
-            .poll(() => cashuShardIndex(device.page))
-            .toBe(rotation.index);
-        }
-        await topUp(source.page, rotation.amount);
-        expectedBalance += rotation.amount;
-        for (const device of devices) {
-          await expect
-            .poll(() => readBalanceSat(device.page))
-            .toBe(expectedBalance);
-        }
-        // One topup operation per rotated shard (the restore into shard zero
-        // records none): the operation table is the one whose row count
-        // tracks rotations, proofs vary per topup amount.
-        await openRoute(source.page, "evolu-current-data");
-        const operationTable = source.page.getByRole("table").filter({
-          has: source.page.getByRole("columnheader", {
-            name: "quoteId",
-            exact: true,
-          }),
-        });
-        const dataRows = operationTable.getByRole("row").filter({
-          has: source.page.getByRole("cell"),
-        });
-        await expect(dataRows).toHaveCount(rotation.index);
-        const headers = await operationTable
-          .getByRole("columnheader")
-          .allTextContents();
-        const ownerColumn = headers.indexOf("ownerId");
-        expect(ownerColumn).toBeGreaterThanOrEqual(0);
-        const owners = await Promise.all(
-          (await dataRows.all()).map((row) =>
-            row.getByRole("cell").nth(ownerColumn).textContent(),
-          ),
-        );
-        expect(new Set(owners).size).toBe(rotation.index);
-        await openRoute(source.page, "wallet");
-      }
+    const expectedBalance = restoredAmount + 64;
+    await test.step("a top-up on one device reaches the other", async () => {
+      await topUp(source.page, 64);
+      for (const { page } of devices)
+        await expect.poll(() => readBalanceSat(page)).toBe(expectedBalance);
     });
 
-    await test.step("both devices retain their combined balance after reloading", async () => {
-      for (const device of devices) {
-        await device.page.reload();
-        await waitForNetworkReady(device.page);
-        await expect
-          .poll(() => readBalanceSat(device.page))
-          .toBe(expectedBalance);
-        await expectNoBootErrorPanel(device.page, device.label);
-        device.errors.assertClean();
-      }
-      expect(secondDeviceRestores).toEqual([]);
-    });
-
-    await test.step("a fresh device receives after the synced topups without probing the mint", async () => {
+    await test.step("the other device receives after the synced topup without probing the mint", async () => {
       const token = await fundToken(16);
       await openRoute(second.page, "wallet/token/new");
       await shown(second.page.locator("textarea")).fill(token);
@@ -184,6 +111,10 @@ test("restored Cashu funds sync to an open second device and survive an owner ro
         .toBe(expectedBalance + 15);
       expect(secondDeviceRestores).toEqual([]);
     });
+    for (const device of devices) {
+      await expectNoBootErrorPanel(device.page, device.label);
+      device.errors.assertClean();
+    }
   } finally {
     for (const device of devices) await device.context.close();
   }

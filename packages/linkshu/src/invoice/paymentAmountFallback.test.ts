@@ -3,7 +3,6 @@ import {
   buildPaymentFailureAmountAttempts,
   buildPaymentAmountAttempts,
   getPaymentAmountShortage,
-  isRetryablePaymentAmountFailure,
 } from "./paymentAmountFallback";
 
 describe("buildPaymentAmountAttempts", () => {
@@ -29,10 +28,10 @@ describe("buildPaymentFailureAmountAttempts", () => {
       ),
     ).toEqual([149, 148, 147, 145, 142, 137, 129]);
   });
-});
 
-describe("isRetryablePaymentAmountFailure", () => {
   it("does not retry unrelated failures", () => {
-    expect(isRetryablePaymentAmountFailure("Invoice missing")).toBe(false);
+    expect(buildPaymentFailureAmountAttempts(150, "Invoice missing")).toEqual(
+      [],
+    );
   });
 });

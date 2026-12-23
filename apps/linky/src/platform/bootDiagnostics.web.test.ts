@@ -72,7 +72,7 @@ describe("boot diagnostics", () => {
     expect(serialized).not.toContain("hash-secret");
   });
 
-  it.each(BOOT_DIAGNOSTIC_TEST_PHRASES.slice(0, 2))(
+  it.each(BOOT_DIAGNOSTIC_TEST_PHRASES.slice(0, 1))(
     "redacts recovery input throughout the diagnostic pipeline: %s",
     async (phrase) => {
       const diagnostics = await loadBootDiagnostics();

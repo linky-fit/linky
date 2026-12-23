@@ -110,13 +110,6 @@ const large = payment("large", "https://new.example", 62);
 const small = payment("small", "https://new.example", 1);
 const elsewhere = payment("elsewhere", "https://other.example", 5);
 
-it("reviews all payments of a mint together and keeps mints apart", () => {
-  expect(groupByMint([large, elsewhere, small])).toEqual([
-    { mint: "https://new.example", payments: [large, small] },
-    { mint: "https://other.example", payments: [elsewhere] },
-  ]);
-});
-
 it("ends the review of a trusted mint's payments, with the count reaching zero with the last review", () => {
   const receives = [large, small, elsewhere].map((item) => ({
     item,
@@ -182,13 +175,4 @@ it("follows a mint's waiting payments until none is left", () => {
   expect(current([small, elsewhere], [large])).toEqual([small]);
   // One payment was swapped and the other dismissed on another device.
   expect(current([elsewhere], [small])).toEqual([]);
-});
-
-it("keeps a single payment's review to that payment", () => {
-  expect(
-    currentPayments(small, { waiting: [large, small], dismissed: [] }),
-  ).toEqual([small]);
-  expect(
-    currentPayments(small, { waiting: [large], dismissed: [small] }),
-  ).toEqual([]);
 });

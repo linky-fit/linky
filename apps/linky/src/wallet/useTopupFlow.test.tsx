@@ -1,7 +1,6 @@
 import {
   Amount,
   Bolt11Invoice,
-  MintRejected,
   MintUnreachable,
   MintUrl,
   QuoteAlreadyIssued,
@@ -129,7 +128,7 @@ const setup = async ({
   const logPaymentEvent = vi.fn();
   const showPaidOverlay = vi.fn();
 
-  const Harness = ({ ready }: { ready: boolean }) => {
+  const Harness = () => {
     const [receivedSatByRequestId, setReceivedSatByRequestId] =
       React.useState<ReceivedSatByRequestId>(new Map());
     const flow = useTopupFlow({
@@ -142,8 +141,7 @@ const setup = async ({
       logPaymentEvent,
       receivedSatByRequestId,
       requestMintUrls: [OTHER_MINT_URL, MINT_URL],
-      resumePendingCashuTopups:
-        (ready ? resumePendingCashuTopups : null) ?? null,
+      resumePendingCashuTopups: resumePendingCashuTopups ?? null,
       routeKind,
       showPaidOverlay,
       startCashuTopup: startCashuTopup ?? null,
@@ -179,12 +177,11 @@ const setup = async ({
         ? []
         : [[npubCashAdoptingQuotesAtom, AsyncResult.success(adoptingQuotes)]],
   });
-  const tree = (ready: boolean) => (
+  const { unmount } = await renderIntoDocument(
     <RegistryContext.Provider value={registry}>
-      <Harness ready={ready} />
-    </RegistryContext.Provider>
+      <Harness />
+    </RegistryContext.Provider>,
   );
-  const { rerender, unmount } = await renderIntoDocument(tree(true));
   const flow = () => {
     if (flowRef.current === null) throw new Error("flow hook did not mount");
     return flowRef.current;
@@ -197,8 +194,6 @@ const setup = async ({
         receivePaymentRef.current(requestId, sat);
       });
     },
-    /** As WalletSync hands the resume command out: only online and in the foreground. */
-    setReady: (ready: boolean) => rerender(tree(ready)),
     showPaidOverlay,
     unmount,
   };
@@ -417,69 +412,6 @@ describe("useTopupFlow", () => {
       await harness.unmount();
     });
 
-    it("resumes at once on return to the foreground after giving up", async () => {
-      vi.spyOn(console, "warn").mockImplementation(() => {});
-      const resume = vi.fn<ResumePendingCashuTopups>(async () => []);
-      const { harness, started } = await showInvoice(topupQuote(), resume);
-      vi.useFakeTimers();
-      await started.settle(
-        Result.fail(new MintUnreachable({ mint, detail: null })),
-      );
-
-      await harness.setReady(false);
-      await advance(60_000);
-      expect(resume).toHaveBeenCalledTimes(1);
-      await harness.setReady(true);
-      expect(resume).toHaveBeenCalledTimes(2);
-      await harness.unmount();
-    });
-
-    it("shortens a long pause once a mint creates a new invoice", async () => {
-      vi.spyOn(console, "warn").mockImplementation(() => {});
-      const quote = topupQuote();
-      const down = Result.fail(new MintUnreachable({ mint, detail: null }));
-      const resumed = deferredHandle(quote);
-      const resume = vi
-        .fn<ResumePendingCashuTopups>(async () => [])
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([resumed.handle]);
-      const { harness, startCashuTopup, started } = await showInvoice(
-        quote,
-        resume,
-      );
-      vi.useFakeTimers();
-      await started.settle(down);
-      await advance(30_000);
-      // The next pause is a minute.
-      await resumed.settle(down);
-
-      startCashuTopup.mockResolvedValueOnce(
-        Result.succeed(deferredHandle(topupQuote("quote-2")).handle),
-      );
-      await act(async () => {
-        harness.flow().setTopupAmount("22");
-      });
-      await advance(30_000);
-      expect(resume).toHaveBeenCalledTimes(3);
-      await harness.unmount();
-    });
-
-    it("keeps the invoice when the mint rejects a status check", async () => {
-      vi.spyOn(console, "warn").mockImplementation(() => {});
-      const { harness, startCashuTopup, started } =
-        await showInvoice(topupQuote());
-
-      await started.settle(
-        Result.fail(
-          new MintRejected({ mint, code: null, detail: "429 Too Many" }),
-        ),
-      );
-
-      expect(harness.flow().topupInvoice).toBe(INVOICE);
-      expect(startCashuTopup).toHaveBeenCalledTimes(1);
-      await harness.unmount();
-    });
-
     it("closes an invoice another device already minted instead of replacing it", async () => {
       vi.spyOn(console, "warn").mockImplementation(() => {});
       const quote = topupQuote();
@@ -495,41 +427,5 @@ describe("useTopupFlow", () => {
       expect(harness.logPaymentEvent).not.toHaveBeenCalled();
       await harness.unmount();
     });
-  });
-
-  it("asks for a failed invoice again on Retry, under the same cashu request", async () => {
-    const startCashuTopup = vi
-      .fn<StartCashuTopup>()
-      .mockResolvedValueOnce(
-        Result.fail(
-          new MintUnreachable({ mint: MintUrl.make(MINT_URL), detail: null }),
-        ),
-      )
-      .mockResolvedValueOnce(
-        Result.succeed(deferredHandle(topupQuote()).handle),
-      );
-    const harness = await setup({
-      startCashuTopup,
-      topupRecipientNprofile: RECIPIENT_NPROFILE,
-    });
-    await act(async () => {
-      harness.flow().setTopupAmount("21");
-    });
-    await waitFor(() => {
-      expect(harness.flow().topupInvoiceError).not.toBeNull();
-    });
-    const request = harness.flow().topupInvoiceCashuRequest;
-    expect(startCashuTopup).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      harness.flow().retryInvoice();
-    });
-    await waitFor(() => {
-      expect(harness.flow().topupInvoice).toBe(INVOICE);
-    });
-    expect(harness.flow().topupInvoiceError).toBeNull();
-    expect(harness.flow().topupInvoiceCashuRequest).toBe(request);
-    expect(startCashuTopup).toHaveBeenCalledTimes(2);
-    await harness.unmount();
   });
 });

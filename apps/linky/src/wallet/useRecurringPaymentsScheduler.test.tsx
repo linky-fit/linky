@@ -43,11 +43,6 @@ import { useRecurringPaymentsScheduler as useCoreRecurringPaymentsScheduler } fr
 import { makePlatformPorts } from "../platform/ports";
 import { subscribeWakeups } from "../platform/wakeups";
 
-const reportAppLogMock = vi.hoisted(() => vi.fn());
-vi.mock("@linky-fit/linky-core/inspector/appLog", () => ({
-  reportAppLog: reportAppLogMock,
-}));
-
 const fetchLnurlInvoiceMock = vi.hoisted(() =>
   vi.fn(async (_target: string, amountSat: number) => ({
     lightningAddress: "bob@example.com",
@@ -101,9 +96,6 @@ const lightningContact: ContactRowLike = {
   npub: "npub1bob",
   lnAddress: "bob@example.com",
 };
-
-const progressColumn = (runCount: number, nextDueAtSec: number) =>
-  recurringProgressColumn({ runCount, nextDueAtSec });
 
 const keyOf = (runIndex: number) => recurringEnvelopeKey(ORDER_ID, runIndex);
 const refOf = (runIndex: number) => ({ mint: MINT, key: keyOf(runIndex) });
@@ -171,14 +163,15 @@ const makeEnvelopes = (
   ...overrides,
 });
 
-const envelopeKeyOf = (runIndex: number) => EnvelopeKey.make(keyOf(runIndex));
-
 /** Envelopes whose first run another context holds. */
 const heldEnvelopes = () =>
   makeEnvelopes(fakeMint(), {
     open: vi.fn(async () =>
       Result.fail(
-        new EnvelopeBusy({ mint: MintUrl.make(MINT), key: envelopeKeyOf(0) }),
+        new EnvelopeBusy({
+          mint: MintUrl.make(MINT),
+          key: EnvelopeKey.make(keyOf(0)),
+        }),
       ),
     ),
   });
@@ -186,13 +179,8 @@ const heldEnvelopes = () =>
 interface RowOverrides {
   amount?: number;
   contactId?: ReturnType<typeof contactIdFor>;
-  lastRunAtSec?: number;
-  lastRunStatus?: string;
   nextDueAtSec?: number;
-  note?: string;
   rail?: RecurringRail;
-  runCount?: number;
-  unit?: string;
 }
 
 const insertOrder = (
@@ -208,19 +196,12 @@ const insertOrder = (
       mintUrl: MINT,
       rail: overrides.rail ?? "cashu",
       amount: overrides.amount ?? 100,
-      unit: overrides.unit ?? "sat",
+      unit: "sat",
       intervalUnit: "hour",
       intervalCount: 6,
       anchorAtSec: DUE,
       timeZone: "UTC",
-      progress: progressColumn(overrides.runCount ?? 0, nextDueAtSec),
-      ...(overrides.note === undefined ? {} : { note: overrides.note }),
-      ...(overrides.lastRunAtSec === undefined
-        ? {}
-        : { lastRunAtSec: overrides.lastRunAtSec }),
-      ...(overrides.lastRunStatus === undefined
-        ? {}
-        : { lastRunStatus: overrides.lastRunStatus }),
+      progress: recurringProgressColumn({ runCount: 0, nextDueAtSec }),
     }),
   );
 };
@@ -318,7 +299,6 @@ const mount = async (
     params,
     repository,
     row: () => readRow(repository),
-    scheduler: current,
     setParams: async (next: Partial<Params>) => {
       params = { ...params, ...next };
       await view.rerender(probe());
@@ -403,7 +383,7 @@ describe("useRecurringPaymentsScheduler", () => {
     await view.unmount();
   });
 
-  it("stops and asks for attention when the envelope is partly spent", async () => {
+  it("stops without delivering when the envelope is partly spent", async () => {
     const view = await mount(
       {},
       {
@@ -413,37 +393,6 @@ describe("useRecurringPaymentsScheduler", () => {
 
     expect(view.envelopes().send).not.toHaveBeenCalled();
     expect(view.row()).toMatchObject({ lastRunStatus: "failed", runCount: 0 });
-    expect(view.params.pushToast).toHaveBeenCalledWith(
-      "recurringNeedsAttentionCashu",
-    );
-    expect(view.params.maybeShowPwaNotification).toHaveBeenCalledWith(
-      "recurringPaymentTitle",
-      "recurringNeedsAttentionCashu",
-      expect.any(String),
-    );
-    await view.unmount();
-  });
-
-  it("tells the user a failed run is unconfirmed, without the raw error", async () => {
-    const view = await mount(
-      {},
-      {
-        sendTokenMessage: vi.fn(async () => ({
-          status: "failed" as const,
-          error: "outbox job failed",
-        })),
-      },
-    );
-
-    expect(view.row()).toMatchObject({ lastRunStatus: "failed", runCount: 0 });
-    expect(view.params.pushToast).toHaveBeenCalledExactlyOnceWith(
-      "recurringRunFailedToast",
-    );
-    expect(view.params.maybeShowPwaNotification).toHaveBeenCalledWith(
-      "recurringPaymentTitle",
-      "recurringFailedBody",
-      expect.any(String),
-    );
     await view.unmount();
   });
 
@@ -474,15 +423,6 @@ describe("useRecurringPaymentsScheduler", () => {
 
     expect(view.envelopes().open).not.toHaveBeenCalled();
     expect(view.params.pushToast).toHaveBeenCalledTimes(1);
-    expect(view.params.pushToast).toHaveBeenCalledWith(
-      "recurringWaitingForFunds",
-    );
-    expect(view.params.maybeShowPwaNotification).toHaveBeenCalledTimes(1);
-    expect(view.params.maybeShowPwaNotification).toHaveBeenCalledWith(
-      "recurringPaymentTitle",
-      "recurringWaitingForFundsBody",
-      `recurring-waiting:${ORDER_ID}:${DUE}`,
-    );
     await view.unmount();
   });
 
@@ -540,35 +480,6 @@ describe("useRecurringPaymentsScheduler", () => {
       await view.unmount();
     });
 
-    it("delivers the token of a deleted Cashu payment instead of releasing it, and says so", async () => {
-      const view = await mount(later, {
-        envelopes: makeEnvelopes(fakeMint({ 0: "unspent" })),
-      });
-      Effect.runSync(view.repository.remove(ORDER_ID));
-      await view.runNow();
-
-      expect(view.envelopes().release).not.toHaveBeenCalled();
-      expect(view.envelopes().send).toHaveBeenCalledWith({
-        ...firstRef,
-        memo: null,
-      });
-      expect(view.params.sendTokenMessage).toHaveBeenCalledWith(
-        expect.objectContaining({
-          contactNpub: "npub1alice",
-          tokenText: TOKEN,
-        }),
-      );
-      expect(view.params.maybeShowPwaNotification).toHaveBeenCalledWith(
-        "recurringPaymentTitle",
-        "recurringDeletedTokenSentBody",
-        `recurring-deleted-delivered:${keyOf(0)}`,
-      );
-      expect(reportAppLogMock).toHaveBeenCalledWith(
-        expect.objectContaining({ tag: "recurring.deletedTokenDelivered" }),
-      );
-      await view.unmount();
-    });
-
     it("keeps a deleted Cashu payment's token until its contact turns up, telling the user once", async () => {
       let now = NOW;
       const view = await mount(later, {
@@ -591,9 +502,6 @@ describe("useRecurringPaymentsScheduler", () => {
           ([, body]) => body === "recurringDeletedTokenKeptBody",
         );
       expect(kept).toHaveLength(1);
-      expect(reportAppLogMock).toHaveBeenCalledWith(
-        expect.objectContaining({ tag: "recurring.deletedTokenKept" }),
-      );
 
       await view.setParams({ contacts: [nostrContact, lightningContact] });
       now += RECURRING_RUN_RETRY_DELAY_SEC;

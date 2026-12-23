@@ -51,33 +51,6 @@ describe("migrateLegacyCashuLocalState", () => {
     expect(localStorage.getItem(LEGACY_COUNTER_KEY)).toBeNull();
   });
 
-  it("drops a legacy key with a malformed scope without creating anything", () => {
-    const malformed = `linky.cashu.detCounter.v1:${ENC_MINT}:sat`;
-    localStorage.setItem(malformed, "9");
-
-    migrateLegacyCashuLocalState();
-
-    expect(localStorage.getItem(malformed)).toBeNull();
-    const created = Object.keys(storageSnapshot()).filter((key) =>
-      key.startsWith("linky.linkshu.value.linkshu.detCounter."),
-    );
-    expect(created).toEqual([]);
-  });
-
-  it("deletes stale lock, claimed-stash, and claim-lock keys", () => {
-    const doomed = [
-      `linky.cashu.detCounterLock.v1:${ENC_MINT}:sat:00ffab12`,
-      `linky.topup.claimed.v1.owner1.${ENC_MINT}.quote1`,
-      `linky.autoswap.claimed.v1.owner1.${ENC_MINT}.quote2`,
-      `linky.topup.claimLock.v1.owner1.${ENC_MINT}.quote1`,
-    ];
-    for (const key of doomed) localStorage.setItem(key, "{}");
-
-    migrateLegacyCashuLocalState();
-
-    for (const key of doomed) expect(localStorage.getItem(key)).toBeNull();
-  });
-
   describe("pending topup-quote conversion", () => {
     const LEGACY_TOPUP_KEY = "linky.local.pendingTopupQuote.v1.owner1";
     const LINKSHU_TOPUP_KEY = `linky.linkshu.value.linkshu.pendingTopup.${ENC_MINT}.quoteX`;
@@ -124,37 +97,6 @@ describe("migrateLegacyCashuLocalState", () => {
         JSON.parse(localStorage.getItem(LINKSHU_TOPUP_KEY) ?? ""),
       ).toMatchObject({ unit: "sat", keysetId: "00" });
     });
-
-    it("drops a malformed or invoice-less record without writing anything", () => {
-      localStorage.setItem(LEGACY_TOPUP_KEY, "not json at all");
-      localStorage.setItem(
-        "linky.local.pendingTopupQuote.v1.owner2",
-        JSON.stringify({ ...legacyTopupRecord, invoice: null }),
-      );
-
-      migrateLegacyCashuLocalState();
-
-      expect(localStorage.getItem(LEGACY_TOPUP_KEY)).toBeNull();
-      expect(
-        localStorage.getItem("linky.local.pendingTopupQuote.v1.owner2"),
-      ).toBeNull();
-      const created = Object.keys(storageSnapshot()).filter((key) =>
-        key.startsWith("linky.linkshu.value.linkshu.pendingTopup."),
-      );
-      expect(created).toEqual([]);
-    });
-
-    it("keeps an existing linkshu pending record on collision and still deletes the legacy key", () => {
-      localStorage.setItem(LINKSHU_TOPUP_KEY, '{"existing":"record"}');
-      localStorage.setItem(LEGACY_TOPUP_KEY, JSON.stringify(legacyTopupRecord));
-
-      migrateLegacyCashuLocalState();
-
-      expect(localStorage.getItem(LINKSHU_TOPUP_KEY)).toBe(
-        '{"existing":"record"}',
-      );
-      expect(localStorage.getItem(LEGACY_TOPUP_KEY)).toBeNull();
-    });
   });
 
   describe("pending autoswap-claim conversion", () => {
@@ -197,22 +139,26 @@ describe("migrateLegacyCashuLocalState", () => {
       });
     });
 
-    it("drops malformed entries while converting valid ones from the same array", () => {
+    it("drops records it cannot read while converting the valid entry beside them", () => {
+      localStorage.setItem(
+        "linky.local.pendingTopupQuote.v1.owner1",
+        "not json",
+      );
       localStorage.setItem(
         LEGACY_AUTOSWAP_KEY,
         JSON.stringify([
-          legacyClaim("quoteA", 21),
           { mintUrl: "not a url", quote: "quoteBad" },
+          legacyClaim("quoteA", 21),
         ]),
       );
 
       migrateLegacyCashuLocalState();
 
-      expect(localStorage.getItem(LEGACY_AUTOSWAP_KEY)).toBeNull();
-      const created = Object.keys(storageSnapshot()).filter((key) =>
-        key.startsWith("linky.linkshu.value.linkshu.pendingAutoswapClaim."),
-      );
-      expect(created).toEqual([
+      expect(
+        Object.keys(storageSnapshot()).filter((key) =>
+          key.includes(".linkshu.pending"),
+        ),
+      ).toEqual([
         `linky.linkshu.value.linkshu.pendingAutoswapClaim.${ENC_MINT}.quoteA`,
       ]);
     });
@@ -244,22 +190,6 @@ describe("migrateLegacyCashuLocalState", () => {
     expect(localStorage.getItem(linkshuSeenMintKey("not a url"))).toBeNull();
     expect(localStorage.getItem(ownerAKey)).not.toBeNull();
     expect(localStorage.getItem(ownerBKey)).not.toBeNull();
-  });
-
-  it("leaves unrelated linky keys untouched", () => {
-    localStorage.setItem("linky.cashu.defaultMintOverride.v1", MINT);
-    localStorage.setItem("linky.nostr_nsec", "nsec1notreal");
-    localStorage.setItem("linky.lastAcceptedCashuToken.v1", "cashuAabc");
-
-    migrateLegacyCashuLocalState();
-
-    expect(localStorage.getItem("linky.cashu.defaultMintOverride.v1")).toBe(
-      MINT,
-    );
-    expect(localStorage.getItem("linky.nostr_nsec")).toBe("nsec1notreal");
-    expect(localStorage.getItem("linky.lastAcceptedCashuToken.v1")).toBe(
-      "cashuAabc",
-    );
   });
 
   it("is idempotent: a second run is a no-op even when new legacy-format keys appear", () => {

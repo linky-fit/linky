@@ -4,7 +4,7 @@ import {
   PaymentFailed,
   QuoteId,
 } from "@linky-fit/linkshu";
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { describeMeltFailure } from "./wallet";
 
 const paymentFailed = (detail: string | null) =>
@@ -14,20 +14,13 @@ const paymentFailed = (detail: string | null) =>
     detail,
   });
 
-describe("describeMeltFailure", () => {
-  it("lets the lower-amount retry match the mint's melt input shortage", () => {
-    const message = describeMeltFailure(
-      paymentFailed("not enough inputs provided for melt"),
-    );
-    expect(message).toBe(
-      "Lightning payment failed: not enough inputs provided for melt",
-    );
-    expect(isRetryablePaymentAmountFailure(message)).toBe(true);
-  });
-
-  it("does not retry other payment failures", () => {
-    expect(
-      isRetryablePaymentAmountFailure(describeMeltFailure(paymentFailed(null))),
-    ).toBe(false);
-  });
+it("lets the lower-amount retry match only the mint's melt input shortage", () => {
+  expect(
+    isRetryablePaymentAmountFailure(
+      describeMeltFailure(paymentFailed("not enough inputs provided for melt")),
+    ),
+  ).toBe(true);
+  expect(
+    isRetryablePaymentAmountFailure(describeMeltFailure(paymentFailed(null))),
+  ).toBe(false);
 });

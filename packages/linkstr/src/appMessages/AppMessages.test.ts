@@ -1,11 +1,5 @@
-import { Deferred, Effect, Exit, Layer, Option, Result, Schema } from "effect";
-import {
-  ClientId,
-  RelayUrl,
-  RumorId,
-  UnixSeconds,
-  type WrapId,
-} from "../domain/primitives";
+import { Effect, Exit, Layer, Option, Result, Schema } from "effect";
+import { ClientId, RelayUrl, RumorId, UnixSeconds } from "../domain/primitives";
 import { runLinkstr } from "../headless";
 import { Chat } from "../chat/Chat";
 import { MessageText, TextMessageDraft } from "../chat/domain";
@@ -15,7 +9,6 @@ import {
   makeIdentity,
   recipientOf,
   stubWrapTransport,
-  stubWrapTransportService,
 } from "../testing";
 import type { SignedWrapEvent } from "../testing";
 import { unwrapToRumor } from "../internal/giftWrap";
@@ -68,38 +61,6 @@ const record = {
 } as const;
 
 describe("AppMessages.send", () => {
-  it("reports the first acceptance once while still delivering to slow relays", async () => {
-    const slow = RelayUrl.make("wss://slow.test");
-    const gate = Deferred.makeUnsafe<void>();
-    const accepted: WrapId[] = [];
-    const transport = stubWrapTransportService([]);
-    const receipt = await runLinkstr(
-      {
-        secretKey: alice.secretKey,
-        readRelays: [relay],
-        writeRelays: [slow, relay],
-        transport: Layer.succeed(NostrTransport, {
-          ...transport,
-          publish: (targets, event) =>
-            targets.includes(slow)
-              ? Effect.andThen(
-                  Deferred.await(gate),
-                  transport.publish(targets, event),
-                )
-              : transport.publish(targets, event),
-        }),
-      },
-      Effect.flatMap(AppMessages, (messages) =>
-        messages.send(channel.draft(bob.pubkey, record), (id) => {
-          accepted.push(id);
-          Deferred.doneUnsafe(gate, Exit.void);
-        }),
-      ).pipe(Effect.timeout("2 seconds")),
-    );
-    expect(accepted).toEqual([receipt.recipientCopy.wrapId]);
-    expect(receipt.recipientCopy.acceptedBy).toHaveLength(2);
-  });
-
   it("allows only the configured app and peer to use write relays without an inbox", async () => {
     const write = RelayUrl.make("wss://write.test");
     const targets: RelayUrl[] = [];

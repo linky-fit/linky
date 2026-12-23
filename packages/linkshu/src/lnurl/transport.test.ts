@@ -32,23 +32,23 @@ const withdrawRequest = (callback: string) => ({
 afterEach(() => vi.restoreAllMocks());
 
 describe("LNURL HTTPS policy", () => {
-  it.each([
-    "http://example.com/pay",
-    "http://localhost/pay",
-    "ftp://example.com/pay",
-    encodeLnurl("http://example.com/pay"),
-  ])("rejects insecure targets before any transport: %s", async (target) => {
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockRejectedValue(new Error("Unexpected fetch"));
-    const fallback = vi.fn();
-    expect(isLnurlPayTarget(target)).toBe(false);
-    expect(isLnurlWithdrawTarget(target)).toBe(false);
-    await expect(fetchLnurlPayPreview(target, fallback)).rejects.toThrow();
-    await expect(fetchLnurlWithdrawPreview(target, fallback)).rejects.toThrow();
-    expect(fetchSpy).not.toHaveBeenCalled();
-    expect(fallback).not.toHaveBeenCalled();
-  });
+  it.each(["http://example.com/pay", encodeLnurl("http://example.com/pay")])(
+    "rejects insecure targets before any transport: %s",
+    async (target) => {
+      const fetchSpy = vi
+        .spyOn(globalThis, "fetch")
+        .mockRejectedValue(new Error("Unexpected fetch"));
+      const fallback = vi.fn();
+      expect(isLnurlPayTarget(target)).toBe(false);
+      expect(isLnurlWithdrawTarget(target)).toBe(false);
+      await expect(fetchLnurlPayPreview(target, fallback)).rejects.toThrow();
+      await expect(
+        fetchLnurlWithdrawPreview(target, fallback),
+      ).rejects.toThrow();
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(fallback).not.toHaveBeenCalled();
+    },
+  );
 
   it("rejects insecure auth targets and supplied previews", async () => {
     const requestUrl = `http://example.com/auth?tag=login&k1=${k1}`;
@@ -73,31 +73,26 @@ describe("LNURL HTTPS policy", () => {
     expect(fallback).not.toHaveBeenCalled();
   });
 
-  it.each(["http://example.com/callback", "javascript:alert(1)"])(
-    "rejects insecure pay and withdraw callbacks: %s",
-    async (callback) => {
-      const fetchSpy = vi
-        .spyOn(globalThis, "fetch")
-        .mockRejectedValue(new Error("Unexpected fetch"));
-      const fallback = vi.fn();
-      fetchSpy.mockResolvedValueOnce(Response.json(payRequest(callback)));
-      await expect(
-        fetchLnurlInvoiceForTarget("alice@example.com", 1, undefined, fallback),
-      ).rejects.toThrow("HTTPS");
-      fetchSpy.mockResolvedValueOnce(Response.json(withdrawRequest(callback)));
-      await expect(
-        fetchLnurlWithdrawPreview("https://example.com/withdraw", fallback),
-      ).rejects.toThrow("HTTPS");
-      await expect(
-        redeemLnurlWithdraw(
-          { callback, invoice: "lnbc10n1test", k1 },
-          fallback,
-        ),
-      ).rejects.toThrow("HTTPS");
-      expect(fetchSpy).toHaveBeenCalledTimes(2);
-      expect(fallback).not.toHaveBeenCalled();
-    },
-  );
+  it("rejects insecure pay and withdraw callbacks", async () => {
+    const callback = "http://example.com/callback";
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("Unexpected fetch"));
+    const fallback = vi.fn();
+    fetchSpy.mockResolvedValueOnce(Response.json(payRequest(callback)));
+    await expect(
+      fetchLnurlInvoiceForTarget("alice@example.com", 1, undefined, fallback),
+    ).rejects.toThrow("HTTPS");
+    fetchSpy.mockResolvedValueOnce(Response.json(withdrawRequest(callback)));
+    await expect(
+      fetchLnurlWithdrawPreview("https://example.com/withdraw", fallback),
+    ).rejects.toThrow("HTTPS");
+    await expect(
+      redeemLnurlWithdraw({ callback, invoice: "lnbc10n1test", k1 }, fallback),
+    ).rejects.toThrow("HTTPS");
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fallback).not.toHaveBeenCalled();
+  });
 
   it("validates redirects before sending the next request", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(

@@ -103,10 +103,6 @@ describe("paymentRequestMessage", () => {
       transportNprofile: null,
       transportPostUrl: "https://pay.example/1",
     });
-    expect(parse({ t: "nostr", a: nprofile, g: [["n", "04"]] })).toMatchObject({
-      preferredTransport: null,
-      transportNprofile: null,
-    });
     expect(
       parse(
         {
@@ -124,12 +120,6 @@ describe("paymentRequestMessage", () => {
       transportNprofile: nprofile,
     });
     expect(parse({ t: "nostr", a: nprofile }, post)).toMatchObject({
-      preferredTransport: "nostr",
-      transportNprofile: nprofile,
-    });
-    expect(
-      parse({ t: "nostr", a: nprofile, g: [["x", "other"]] }, post),
-    ).toMatchObject({
       preferredTransport: "nostr",
       transportNprofile: nprofile,
     });

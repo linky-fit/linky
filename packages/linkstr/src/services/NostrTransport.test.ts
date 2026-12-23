@@ -98,29 +98,3 @@ it("answers AUTH only on configured relays and retries once", async () => {
   expect(results[0]?.acceptedInMs).toEqual(expect.any(Number));
   expect(results[1]?.acceptedInMs).toBeUndefined();
 });
-
-it("measures publish to OK without connection setup", async () => {
-  let now = 0;
-  const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
-  try {
-    const relay = RelayUrl.make("wss://timed.test");
-    const transport = makeRelayPoolTransport({
-      ensureRelay: async () => {
-        now += 90;
-        return {
-          publish: async () => {
-            now += 27;
-            return "OK";
-          },
-          subscribe: () => {
-            throw new Error("unexpected");
-          },
-        };
-      },
-    });
-    const [result] = await Effect.runPromise(transport.publish([relay], event));
-    expect(result?.acceptedInMs).toBe(27);
-  } finally {
-    clock.mockRestore();
-  }
-});

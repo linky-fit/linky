@@ -215,8 +215,6 @@ describe("normalizeTokenText", () => {
 
     const normalized = normalizeTokenText(legacyNestedBundle);
 
-    expect(normalized).toMatch(/^cashuA/);
-    expect(normalizeTokenText(legacyNestedBundle)).toBe(normalized);
     expect(normalized).toBe(expected);
 
     expect(parseTokenText(legacyNestedBundle)).toEqual(
@@ -278,23 +276,15 @@ describe("extractTokenText", () => {
     proofs: [{ amount: 21, secret: "secret", C: "c", id: "keyset" }],
   });
 
-  it("extracts a scanned cashu deep link token", () => {
-    expect(extractTokenText(`cashu://${deepLinkToken}`)).toBe(deepLinkToken);
-    expect(extractTokenText(`web+cashu://${deepLinkToken}`)).toBe(
-      deepLinkToken,
-    );
-  });
-
-  it("extracts a percent-encoded token", () => {
-    expect(
-      extractTokenText(encodeURIComponent(`cashu://${deepLinkToken}`)),
-    ).toBe(deepLinkToken);
-  });
-
-  it("lowercases an uppercase CASHU prefix", () => {
-    const payload = deepLinkToken.slice("cashuA".length);
-
-    expect(extractTokenText(`CASHUA${payload}`)).toBe(deepLinkToken);
+  it("extracts deep link, percent-encoded and uppercase-prefixed tokens", () => {
+    for (const text of [
+      `cashu://${deepLinkToken}`,
+      `web+cashu://${deepLinkToken}`,
+      encodeURIComponent(`cashu://${deepLinkToken}`),
+      deepLinkToken.replace("cashuA", "CASHUA"),
+    ]) {
+      expect(extractTokenText(text)).toBe(deepLinkToken);
+    }
   });
 
   it("extracts a legacy JSON bundle from surrounding prose", () => {

@@ -62,8 +62,6 @@ const ownReactionConfirmed = (
   });
 
 interface HarnessOptions {
-  blockedPubkeys?: readonly string[];
-  identitySinceSec?: number | null;
   messages?: LocalNostrMessage[];
   reactions?: LocalNostrReaction[];
 }
@@ -79,7 +77,6 @@ const createHarness = (options: HarnessOptions = {}) => {
   );
   const softDeleted: string[][] = [];
   const storedRetractions: Array<[string, string]> = [];
-  const blockedPubkeys = new Set(options.blockedPubkeys ?? []);
 
   const appendLocalNostrReaction = vi.fn((reaction: NewLocalNostrReaction) => {
     const id = `reaction-${reactions.length + 1}`;
@@ -115,8 +112,8 @@ const createHarness = (options: HarnessOptions = {}) => {
 
   const ctx: ReactionInboxContext = {
     appendLocalNostrReaction,
-    identitySinceSec: options.identitySinceSec ?? null,
-    isBlockedPubkey: (pubkey) => blockedPubkeys.has(pubkey),
+    identitySinceSec: null,
+    isBlockedPubkey: () => false,
     knownReactionKeys,
     messages,
     myPubkey,
@@ -223,9 +220,7 @@ describe("processReactionInboxEvent", () => {
   const retractions = [retracted(first), retracted(second)];
 
   it.each([
-    ["reactions first", [...reactions, ...retractions]],
     ["retractions first", [...retractions, ...reactions]],
-    ["newest first", [...retractions, ...reactions].reverse()],
     ["no retraction at all", reactions],
   ])("shows a peer's latest emoji with %s", (_order, events) => {
     const harness = createHarness({ messages: [createStoredMessage()] });

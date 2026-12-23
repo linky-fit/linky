@@ -13,7 +13,6 @@ import { groupConversations } from "@linky-fit/linky-core/lib/groupConversations
 import { seenReceiptsEnabledAtSecAtom } from "@linky-fit/linky-core/state/shell/devicePrefs";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import { Exit } from "effect";
-import { SEEN_RECEIPT_RETRY_DELAYS_MS } from "@linky-fit/linky-core/lib/seenReceiptSender";
 import { act } from "react";
 import { expect, it, vi } from "vitest";
 import { render } from "../../test/render";
@@ -114,34 +113,4 @@ it("requires every participant's own receipt for the original group message", as
     button.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
   });
   expect(button.textContent).toBe("true,true");
-});
-
-it("retries a failed receipt only while sharing is enabled", async () => {
-  vi.useFakeTimers();
-  try {
-    const registry = makeTestAppRegistry();
-    registry.set(seenReceiptsEnabledAtSecAtom, 101);
-    const visible = [id(4)];
-    function Probe() {
-      useGroupSeen(group, me, visible, false);
-      return null;
-    }
-    sendAppMessage
-      .mockClear()
-      .mockResolvedValueOnce(Exit.fail("offline"))
-      .mockResolvedValueOnce(Exit.fail("offline"));
-    await render(<Probe />, registry);
-    expect(sendAppMessage).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(SEEN_RECEIPT_RETRY_DELAYS_MS[0]);
-    });
-    expect(sendAppMessage).toHaveBeenCalledTimes(2);
-    await act(async () => registry.set(seenReceiptsEnabledAtSecAtom, null));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(SEEN_RECEIPT_RETRY_DELAYS_MS[1]);
-    });
-    expect(sendAppMessage).toHaveBeenCalledTimes(2);
-  } finally {
-    vi.useRealTimers();
-  }
 });

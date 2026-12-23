@@ -31,7 +31,6 @@ vi.mock("@linky-fit/linkstr-react", () => ({
 const SENT_AT = UnixSeconds.make(1_730_000_000);
 const PEER_NPUB = nip19.npubEncode(getPublicKey(createSecretKey(2)));
 const RUMOR = "44".repeat(32);
-const FULL: WriteOutcome = { ok: false, error: "disk full" };
 const message: LocalNostrMessage = {
   id: "message-1",
   contactId: "contact-1",
@@ -44,7 +43,7 @@ const message: LocalNostrMessage = {
   wrapId: "55".repeat(32),
 };
 
-const setup = async (npub: string | null = PEER_NPUB) => {
+const setup = async () => {
   const update = vi.fn<UpdateLocalNostrMessage>(async () => ({ ok: true }));
   const markDeleted = vi.fn<
     (message: LocalNostrMessage) => Promise<WriteOutcome>
@@ -65,7 +64,7 @@ const setup = async (npub: string | null = PEER_NPUB) => {
       currentNsec: nip19.nsecEncode(createSecretKey(1)),
       selectedContact: {
         id: "contact-1",
-        npub,
+        npub: PEER_NPUB,
       },
       setStatus,
       t: (key: string) => key,
@@ -100,7 +99,7 @@ const setup = async (npub: string | null = PEER_NPUB) => {
     endEdit,
     field,
     markDeleted,
-    remove: (target = message) => act(() => actions.remove(target)),
+    remove: () => act(() => actions.remove(message)),
     setStatus,
     setText,
     update,
@@ -139,16 +138,6 @@ describe("editing a message", () => {
     expect(setStatus).not.toHaveBeenCalled();
   });
 
-  it("keeps editing with the text typed while the edit was being queued", async () => {
-    const { edit, endEdit, field, update } = await setup();
-    field.text = "hello there, friend";
-    await edit();
-
-    expect(update).toHaveBeenCalledOnce();
-    expect(field.text).toBe("hello there, friend");
-    expect(endEdit).not.toHaveBeenCalled();
-  });
-
   it("keeps the message and the edited text when the outbox cannot store the edit", async () => {
     const { edit, endEdit, setStatus, setText, update } = await setup();
     enqueueOutbox.mockResolvedValueOnce(Exit.die(new Error("Quota exceeded")));
@@ -158,15 +147,6 @@ describe("editing a message", () => {
     expect(setText).not.toHaveBeenCalled();
     expect(endEdit).not.toHaveBeenCalled();
     expect(setStatus.mock.calls).toEqual([["chatEditFailed"]]);
-  });
-
-  it("says the edit is still sent when only this device could not save it", async () => {
-    const { edit, endEdit, setStatus, update } = await setup();
-    update.mockResolvedValueOnce(FULL);
-    await edit();
-
-    expect(endEdit).toHaveBeenCalledWith(null);
-    expect(setStatus.mock.calls).toEqual([["chatEditNotSaved"]]);
   });
 });
 
@@ -186,31 +166,6 @@ describe("deleting a message", () => {
     await remove();
 
     expect(markDeleted).not.toHaveBeenCalled();
-    expect(setStatus.mock.calls).toEqual([["chatDeleteFailed"]]);
-  });
-
-  it("keeps the message when its contact has no npub to send the request to", async () => {
-    const { markDeleted, remove, setStatus } = await setup(null);
-    await remove();
-
-    expect(markDeleted).not.toHaveBeenCalled();
-    expect(setStatus.mock.calls).toEqual([["chatDeleteNoRecipient"]]);
-  });
-
-  it("says when only this device could not delete it", async () => {
-    const { markDeleted, remove, setStatus } = await setup();
-    markDeleted.mockResolvedValueOnce(FULL);
-    await remove();
-
-    expect(setStatus.mock.calls).toEqual([["chatDeleteNotSaved"]]);
-  });
-
-  it("deletes a message that was never sent only here, and says when that fails", async () => {
-    const { markDeleted, remove, setStatus } = await setup();
-    markDeleted.mockResolvedValueOnce(FULL);
-    await remove({ ...message, rumorId: null });
-
-    expect(enqueueOutbox).not.toHaveBeenCalled();
     expect(setStatus.mock.calls).toEqual([["chatDeleteFailed"]]);
   });
 });

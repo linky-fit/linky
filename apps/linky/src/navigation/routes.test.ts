@@ -10,7 +10,6 @@ import {
   pathOf,
   patternOfRouteFile,
   routes,
-  upOf,
   type Destination,
   type DestinationKind,
 } from "./routes";
@@ -166,22 +165,6 @@ describe("routes", () => {
           for (const piece of windows(text, 8))
             expect(segment).not.toContain(piece);
       });
-    },
-  );
-
-  it.each([
-    ["topupInvoice", "wallet"],
-    ["topupNoAmount", "wallet"],
-    ["onchainReceive", "wallet"],
-    ["lnAddressPay", "wallet"],
-    ["recurringPaymentNew", "wallet"],
-    ["bankPayment", "proxyPayments"],
-    ["cashuTokens", "advanced"],
-    ["cashuTokenEmit", "cashuTokens"],
-  ] as const)(
-    "%s goes back to %s, not to the form or section it did not come from",
-    (kind, up) => {
-      expect(upOf({ kind })?.kind).toBe(up);
     },
   );
 

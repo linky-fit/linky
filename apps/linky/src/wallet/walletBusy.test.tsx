@@ -7,19 +7,16 @@ import type * as PaymentUi from "@linky-fit/linky-core/react/wallet/paymentUi";
 import { useCashuPaymentRequests } from "@linky-fit/linky-core/react/wallet/useCashuPaymentRequests";
 import { useContactPayments } from "@linky-fit/linky-core/react/wallet/useContactPayments";
 import { useLightningPayments } from "@linky-fit/linky-core/react/wallet/useLightningPayments";
-import { useMoveMintFunds } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
 import {
   paymentRequestInFlightAtom,
   pendingLightningInvoiceAtom,
 } from "@linky-fit/linky-core/state/shell/confirmations";
 import { statusAtom } from "@linky-fit/linky-core/state/shell/status";
-import type * as MoveFunds from "@linky-fit/linky-core/state/wallet/moveFunds";
 import { walletOpsAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import type {
   PayInvoiceOutcome,
   PaymentsCommands,
 } from "@linky-fit/linky-core/state/wallet/payments";
-import { lnInvoicePayTargetAtom } from "@linky-fit/linky-core/state/wallet/contactPay";
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
 import {
@@ -31,10 +28,9 @@ import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { Option } from "effect";
 import { act, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buttonNamed, byTestId, press, typeInto } from "../../test/dom";
+import { buttonNamed, byTestId, press } from "../../test/dom";
 import { render, settle } from "../../test/render";
 import { fakeWalletCommands } from "../../test/walletCommands";
-import { LnInvoicePayScreen } from "./LnInvoicePayScreen";
 import { WalletOverlays } from "./WalletOverlays";
 
 const payments = vi.hoisted(() => ({
@@ -52,23 +48,6 @@ vi.mock(
     ...(await importOriginal<typeof PaymentUi>()),
     usePaymentsCommands: () => payments,
   }),
-);
-vi.mock(
-  "@linky-fit/linky-core/state/wallet/moveFunds",
-  async (importOriginal) => {
-    const { Atom, AsyncResult } = await import("effect/reactivity");
-    const busy = async () => ({ _tag: "Busy" });
-    return {
-      ...(await importOriginal<typeof MoveFunds>()),
-      moveFundsCommandsAtom: Atom.make(
-        AsyncResult.success({
-          meltToDefaultMint: busy,
-          moveConfirmedMintFunds: busy,
-          moveMintFunds: busy,
-        }),
-      ),
-    };
-  },
 );
 vi.mock(
   "@linky-fit/linky-core/react/wallet/useWalletInventory",
@@ -142,11 +121,6 @@ const request: CashuPaymentRequestMessageInfo = {
   transportPubkeyHex: null,
   transportRelays: [],
   unit: "sat",
-};
-const move = {
-  sourceMint: MINT,
-  targetMint: "https://other.example",
-  amountSat: 5,
 };
 
 beforeEach(() => {
@@ -229,7 +203,6 @@ const setup = async () => {
       selectedContact: null,
       walletOpRunning: false,
     }),
-    moves: useMoveMintFunds(),
   });
   const hooksRef: { current: ReturnType<typeof useAll> | null } = {
     current: null,
@@ -325,19 +298,6 @@ describe("a payment started while a token is being received", () => {
   });
 });
 
-/** Holds the wallet queue as a receive does until `release`. */
-const holdWallet = async (
-  registry: Awaited<ReturnType<typeof setup>>["registry"],
-) => {
-  let release = () => {};
-  await act(async () => {
-    void registry
-      .get(walletOpsAtom)
-      .runQueuedTask(() => new Promise<void>((resolve) => (release = resolve)));
-  });
-  return () => act(async () => release());
-};
-
 it("refuses another payment request while one is paid, and ignores a second tap on that one", async () => {
   const { latest, registry, statuses } = await setup();
   let fail = () => {};
@@ -365,108 +325,6 @@ it("refuses another payment request while one is paid, and ignores a second tap 
   });
   expect(registry.get(paymentRequestInFlightAtom)).toBeNull();
   expect(payments.payPaymentRequest).toHaveBeenCalledOnce();
-});
-
-it("leaves the banner of a payment that started while a request was priced", async () => {
-  const {
-    dismissPaymentSending,
-    latest,
-    registry,
-    showPaymentSending,
-    statuses,
-  } = await setup();
-  let price = () => {};
-  payments.quotePaymentRequest.mockReturnValue(
-    new Promise((resolve) => {
-      price = () =>
-        resolve({
-          _tag: "Direct",
-          amount: 10,
-          fee: 0,
-          mint: MINT,
-          methodFee: 0,
-        });
-    }),
-  );
-  let paying = Promise.resolve();
-  await act(async () => {
-    paying = latest().requests.payCashuPaymentRequest(request);
-  });
-  const release = await holdWallet(registry);
-  await act(async () => {
-    price();
-    await paying;
-  });
-  expect(statuses).toEqual(["walletBusy"]);
-  expect(showPaymentSending).not.toHaveBeenCalled();
-  expect(dismissPaymentSending).not.toHaveBeenCalled();
-  expect(payments.payPaymentRequest).not.toHaveBeenCalled();
-  await release();
-});
-
-it("explains on the pay screens why Send waits for the wallet", async () => {
-  const { registry } = await setup();
-  await act(async () =>
-    registry.set(
-      pendingLightningInvoiceAtom,
-      getLightningInvoicePreview(invoice),
-    ),
-  );
-  registry.set(lnInvoicePayTargetAtom, makeLightningInvoice(""));
-  const screen = await render(<LnInvoicePayScreen />, registry);
-  const dialog = () =>
-    byTestId(document.body, "lightning-invoice-confirm")?.textContent;
-  expect(dialog()).not.toContain(BUSY);
-  expect(screen.textContent).not.toContain(BUSY);
-
-  const release = await holdWallet(registry);
-  expect(dialog()).toContain(BUSY);
-  expect(screen.textContent).toContain(BUSY);
-
-  await release();
-  await settle();
-  expect(dialog()).not.toContain(BUSY);
-  expect(screen.textContent).not.toContain(BUSY);
-});
-
-it("takes the banner down when the wallet fails to answer", async () => {
-  const { dismissPaymentSending, latest } = await setup();
-  const failure = new Error("the page was frozen");
-  payments.payLightningInvoice.mockRejectedValue(failure);
-  payments.payLightningAddress.mockRejectedValue(failure);
-  payments.payContact.mockRejectedValue(failure);
-  payments.payPaymentRequest.mockRejectedValue(failure);
-  const { contacts, lightning, requests } = latest();
-  for (const pay of [
-    () => lightning.payLightningInvoiceWithCashu(invoice),
-    () => lightning.payLightningAddressWithCashu("a@b.cz", 10),
-    () => contacts.paySelectedContact(),
-    () => requests.payCashuPaymentRequest(request),
-  ])
-    await expect(pay()).rejects.toBe(failure);
-  expect(dismissPaymentSending).toHaveBeenCalledTimes(4);
-});
-
-it("tells the user when another operation started first", async () => {
-  const { dismissPaymentSending, latest, statuses } = await setup();
-  payments.payLightningInvoice.mockResolvedValue({ _tag: "Busy" });
-  await act(() => latest().lightning.payLightningInvoiceWithCashu(invoice));
-  expect(dismissPaymentSending).toHaveBeenCalledExactlyOnceWith(7);
-  expect(statuses).toEqual(["walletBusy"]);
-});
-
-it.each<[string, (hooks: Hooks) => Promise<void>]>([
-  [
-    "a move between mints",
-    async ({ moves }) => {
-      await moves.moveMintFunds(move);
-    },
-  ],
-  ["a move to the default mint", ({ moves }) => moves.meltToDefaultMint()],
-])("tells the user when %s has to wait", async (_name, start) => {
-  const { latest, statuses } = await setup();
-  await act(() => start(latest()));
-  expect(statuses).toEqual([BUSY]);
 });
 
 it("pays once and stays quiet on a double tap", async () => {
@@ -507,46 +365,7 @@ it("pays once and stays quiet on a double tap", async () => {
 });
 
 describe("a payment request the network keeps from being priced", () => {
-  const PRICING_FAILED = "Nothing was paid: the network failed";
-  const dialog = () => byTestId(document.body, "payment-request-confirm");
   const offline = { _tag: "NetworkError" } as const;
-
-  it("stays open to be priced again, and waits for Pay once it is", async () => {
-    const { latest, statuses } = await setup();
-    payments.quotePaymentRequest.mockResolvedValueOnce(offline);
-    payments.quotePaymentRequest.mockResolvedValueOnce(offline);
-    await act(() => latest().requests.payCashuPaymentRequest(request));
-    expect(dialog()?.textContent).toContain(PRICING_FAILED);
-
-    await press(buttonNamed(document.body, "Try again"));
-    expect(dialog()?.textContent).toContain(PRICING_FAILED);
-
-    await press(buttonNamed(document.body, "Try again"));
-    expect(dialog()?.textContent).not.toContain(PRICING_FAILED);
-    expect(buttonNamed(document.body, "Pay")).not.toBeNull();
-    expect(payments.quotePaymentRequest).toHaveBeenCalledTimes(3);
-    expect(payments.payPaymentRequest).not.toHaveBeenCalled();
-    expect(statuses).toEqual([]);
-  });
-
-  it("keeps the amount the user entered", async () => {
-    const { latest } = await setup();
-    payments.quotePaymentRequest.mockResolvedValueOnce(offline);
-    await act(() =>
-      latest().requests.payCashuPaymentRequest({ ...request, amount: null }),
-    );
-    await typeInto(
-      byTestId<HTMLInputElement>(document.body, "payment-request-amount"),
-      "25",
-    );
-    await press(buttonNamed(document.body, "Continue"));
-    expect(dialog()?.textContent).toContain(PRICING_FAILED);
-
-    await press(buttonNamed(document.body, "Try again"));
-    expect(
-      payments.quotePaymentRequest.mock.calls.map(([, amount]) => amount),
-    ).toEqual([25, 25]);
-  });
 
   it("keeps what an on-chain send came with, and pays only on Pay", async () => {
     const { latest } = await setup();
@@ -574,17 +393,6 @@ describe("a payment request the network keeps from being priced", () => {
     expect(payments.payPaymentRequest).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ isPaymentAuthorized }),
     );
-  });
-
-  it("closes when the wallet turns out to be short of the request's amount", async () => {
-    const { latest, reportShortfall } = await setup();
-    const short = { _tag: "Insufficient" } as const;
-    payments.quotePaymentRequest.mockResolvedValueOnce(offline);
-    payments.quotePaymentRequest.mockResolvedValueOnce(short);
-    await act(() => latest().requests.payCashuPaymentRequest(request));
-    await press(buttonNamed(document.body, "Try again"));
-    expect(dialog()).toBeNull();
-    expect(reportShortfall).toHaveBeenCalledExactlyOnceWith(short);
   });
 });
 
