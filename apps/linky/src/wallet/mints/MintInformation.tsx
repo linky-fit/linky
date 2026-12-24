@@ -52,10 +52,10 @@ function MintDescription({
   return (
     <Stack gap="$xxs">
       <Stack
-        overflow="hidden"
-        maxHeight={
-          expanded || !canExpand ? undefined : previewLines * lineHeight
-        }
+        // Yoga measures the full text inside scroll overflow even when the preview is capped.
+        overflow="scroll"
+        $platform-web={{ overflow: "hidden" }}
+        maxHeight={expanded ? undefined : previewLines * lineHeight}
       >
         <Text
           variant="label"
