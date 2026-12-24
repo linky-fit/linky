@@ -30,22 +30,26 @@ export function Body() {
       />
       <Paragraph>
         Každá dlaždice ukazuje, co se v ní u vašich kontaktů děje: kolik jich
-        platí převody, kolik směňuje hotovost a kolik mají nabídek.
+        platí převody, kolik jich nabízí nebo shání hotovost a kolik mají
+        nabídek.
       </Paragraph>
 
       <Heading>Hotovost</Heading>
       <Paragraph>
-        Bitcoin je pořád nejlepší získat přímo od kamaráda za hotovost. Těžké je
-        vědět, kdo má hotovost u sebe a kdo ji shání. Na stránce Hotovost
-        zvolíte <Term>Nabízím hotovost</Term>, <Term>Teď nic</Term> nebo{" "}
-        <Term>Poptávám hotovost</Term>. Pod tím vidíte, kdo z vašich kontaktů
-        hotovost nabízí a kdo ji poptává.
+        Dejme tomu, že potřebuju hotovost na cestu a rád za ni dám bitcoin.
+        Zvolím <Term>Poptávám hotovost</Term>. Pod tím vidím, kdo z mých
+        kontaktů si uložil i mě a zvolil <Term>Nabízím hotovost</Term>.
       </Paragraph>
       <Paragraph>
-        Vaši volbu vysílá i maják. Když ho máte zapnutý, kontakty v okolí uvidí
-        nahoře v Kontaktech a ve vaší konverzaci, že bitcoin kupujete nebo
-        prodáváte. Od verze 26.10.10 je maják dostupný všem a nepotřebuje
-        zapnuté experimentální funkce.
+        Někomu z nich napíšu soukromou zprávu. Domluvíme se, kolik hotovosti mi
+        dá, kolik satů mu pošlu a kde se sejdeme. Peníze si předáme osobně. Pak
+        přepnu zpátky na <Term>Teď nic</Term>.
+      </Paragraph>
+      <Paragraph>
+        Když zapnu maják, uvidí moji volbu i lidé v okolí, se kterými se máme
+        navzájem v kontaktech. Ukáže se jim nahoře v Kontaktech a v naší
+        konverzaci. Od verze 26.10.10 je maják dostupný všem i bez zapnutí
+        experimentálních funkcí.
       </Paragraph>
 
       <Heading>Zboží a služby</Heading>
@@ -73,13 +77,11 @@ export function Body() {
         />
       </FigureRow>
 
-      <Heading>Jen mezi těmi, kdo si uložili jeden druhého</Heading>
+      <Heading>Kdo vidí, co sdílím?</Heading>
       <Paragraph>
-        Vaše volba u hotovosti i vaše nabídky se dostanou jen ke kontaktům,
-        které si uložily i vás. Linky je zveřejňuje na Nostru zašifrované tak,
-        aby je otevřely jen vaše kontakty. Cizí člověk, který zná váš npub,
-        nepřečte nic, a žádný veřejný katalog neexistuje: každý vidí jen to, co
-        nabízejí jeho vlastní kontakty.
+        V téhle verzi sdílím svoji volbu u hotovosti i nabídky s lidmi, se
+        kterými se máme navzájem v kontaktech. Než Linky tyhle údaje zveřejní na
+        Nostru, zašifruje je.
       </Paragraph>
 
       <Heading>Skener je vždycky vpravo nahoře</Heading>

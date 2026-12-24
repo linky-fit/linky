@@ -20,7 +20,7 @@ export function Body() {
             just moved one level down.
           </>,
           <>
-            <Term>Cash</Term>: tell your contacts whether you have cash to spare
+            <Term>Cash</Term>: let your contacts know if you have cash to spare
             or need some.
           </>,
           <>
@@ -31,23 +31,25 @@ export function Body() {
       />
       <Paragraph>
         Each tile counts what your contacts have going on there: how many of
-        them pay bank transfers, how many exchange cash and how many listings
-        they have.
+        them pay bank transfers, how many offer or need cash and how many
+        listings they have.
       </Paragraph>
 
       <Heading>Cash</Heading>
       <Paragraph>
-        The best way to get bitcoin is still straight from a friend, for cash.
-        The hard part is knowing who has cash on them and who is looking for it.
-        On the Cash page you pick <Term>Offering cash</Term>,{" "}
-        <Term>Nothing now</Term> or <Term>Looking for cash</Term>. Below it you
-        see which of your contacts offer cash and which look for it.
+        Say I need cash for a trip and I’m happy to give someone bitcoin for it.
+        I pick <Term>Looking for cash</Term>. Below that I see which of my
+        mutual contacts have picked <Term>Offering cash</Term>.
       </Paragraph>
       <Paragraph>
-        Your choice also rides on the beacon. With the beacon on, contacts
-        around you see that you buy or sell bitcoin, at the top of Contacts and
-        in your conversation. Since 26.10.10 the beacon is available to
-        everyone, no experimental switch needed.
+        I can message one of them privately to agree on how much cash, how many
+        sats and where to meet. We meet in person to hand over the cash. When
+        I’m done, I switch back to <Term>Nothing now</Term>.
+      </Paragraph>
+      <Paragraph>
+        If I turn on the beacon, nearby mutual contacts can also see my choice
+        at the top of Contacts and in our conversation. Since 26.10.10 the
+        beacon is available to everyone, no experimental switch needed.
       </Paragraph>
 
       <Heading>Goods and services</Heading>
@@ -75,13 +77,11 @@ export function Body() {
         />
       </FigureRow>
 
-      <Heading>Only between people who saved each other</Heading>
+      <Heading>Who sees what I share?</Heading>
       <Paragraph>
-        Your cash choice and your listings reach only the contacts who saved you
-        too. Linky publishes them to Nostr encrypted, so that only your contacts
-        can open them. A stranger who finds your npub reads nothing, and there
-        is no public catalogue: everyone sees only what their own contacts
-        offer.
+        In this release, my cash preference and listings are shared with mutual
+        contacts. That means I’ve saved them and they’ve saved me too. Linky
+        encrypts that information before publishing it on Nostr.
       </Paragraph>
 
       <Heading>The scanner is always top right</Heading>

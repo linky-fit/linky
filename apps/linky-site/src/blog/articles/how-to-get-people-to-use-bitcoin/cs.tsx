@@ -8,9 +8,8 @@ export function Body() {
       <Paragraph>
         Mnoho let se snažím přijít na to, jak dostat bitcoin mezi lidi. Ani
         dlouholetí bitcoineři často nechtějí platit bitcoinem. V lepším případě
-        si ho pomalu hromadí a vlastně jim nic moc nechybí. Nakupují na burzách
-        s poplatky a vystavují své osobní údaje. Ke každé transakci potřebují
-        požehnání třetí strany.
+        si ho pomalu hromadí a vlastně jim nic moc nechybí. Co by je přimělo
+        trochu toho bitcoinu utratit?
       </Paragraph>
       <Paragraph>
         Občas slýchám, že bitcoin nikoho nepotřebuje a že naopak my potřebujeme
@@ -168,23 +167,25 @@ export function Body() {
       <Heading>Proxy platby</Heading>
       <Paragraph>
         Nedávno se nám ale podařilo vytvořit funkci, která podle mě může tenhle
-        problém alespoň částečně řešit. Říkáme jí proxy platby.
+        problém alespoň částečně řešit. Říkáme jí proxy platby. Dnes ji v Linky
+        najdete pod názvem Platba přes přítele.
       </Paragraph>
       <Paragraph>
         V Česku lidé stále častěji používají QR kódy pro bankovní převody.
-        Najdete je v e-shopech i ve fyzických obchodech. Pro uživatele je to
-        zatím trochu méně pohodlné než placení kartou, ale obchodník je moc rád,
-        že nemusí platit poplatky karetním společnostem.
+        Najdete je v e-shopech i ve fyzických obchodech.
       </Paragraph>
       <Paragraph>
-        Bitcoinem dnes můžu zaplatit ve kterémkoliv z takových obchodů. Bez
-        poplatků a bez KYC. Naskenuji platební QR kód pomocí Linky – stejně jako
-        kdybych chtěl platit lightning fakturu. Linky nabídne platbu mým
-        kontaktům. Vyberu několik přátel a odešlu jim nabídku.
+        Řekněme, že si v e-shopu objednám knížku. Přijde mi QR kód pro platbu v
+        korunách. Naskenuju ho v Linky a vyberu pár lidí, kterým věřím a se
+        kterými se máme navzájem v kontaktech. Zeptám se jich, jestli by někdo z
+        nich za mě knížku zaplatil. Vidí, kolik stojí a kolik satů za to
+        nabízím.
       </Paragraph>
       <Paragraph>
-        Kdo ji první přijme, dostane platební údaje z QR kódu. Zaplatí podniku
-        ze svého bankovního účtu a já mu za to pošlu saty.
+        Kdo nabídku přijme jako první, dostane platební údaje z QR kódu a
+        zaplatí e-shopu ze svého účtu. Ověřím si, že e-shop platbu dostal, a pak
+        klepnutím odešlu kamarádovi domluvený počet satů. Jeho banka nebo můj
+        mint si můžou účtovat poplatek.
       </Paragraph>
       <VideoEmbed src={proxyPaymentsVideo} title="Proxy platby v Linky" />
 
@@ -194,17 +195,19 @@ export function Body() {
         zaplatil bankovním převodem, když to můžu prostě zaplatit sám?
       </Paragraph>
       <Paragraph>
-        Pro mě je to užitečné, protože nemusím držet fiat, který ztrácí hodnotu.
-        Pro mé přátele je to užitečné, protože nemusí používat burzu, platit
-        poplatky a vystavovat svoje osobní údaje. Získají bitcoin interaktivním
-        způsobem – obvykle po malých částkách. Jako vedlejší bonus pro všechny
-        je ten abstraktní fakt, že budujete bitcoinovou síť a tím si zajišťujete
-        možnost použití bitcoinu i v budoucnu.
+        Já utratím trochu bitcoinu za knížku, e-shop dostane koruny a kamarád
+        pár satů. Až se příště sejdeme v hospodě na obědě, může si za ně dát
+        pivo.
       </Paragraph>
       <Paragraph>
-        Pro pohodlné používání proxy platby vám stačí odhadem dva nebo tři lidi.
-        Většina plateb je vyřešená do dvou minut. Není to tak přímé a rychlé
-        jako platba kartou, ale slouží to velmi dobře.
+        A to mě na tom baví. Roky jsem se snažil přesvědčit další a další
+        obchodníky, aby přijímali bitcoin. Tady jsme si s kamarádem našli důvod
+        používat ho mezi sebou.
+      </Paragraph>
+      <Paragraph>
+        Podle mojí zkušenosti stačí dva nebo tři lidi. Většinou to máme do dvou
+        minut vyřešené. Když zrovna nikdo nemá čas, musím objednávku zaplatit
+        jinak.
       </Paragraph>
       <Paragraph>
         Linky ukazuje lidem nové možnosti, jak bitcoin používat. Vyzkoušejte ji

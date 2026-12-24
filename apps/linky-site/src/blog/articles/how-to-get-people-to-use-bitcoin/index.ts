@@ -12,14 +12,14 @@ export const article: Article = {
     en: {
       title: "How to Get People to Use Bitcoin",
       description:
-        "Adoption isn’t an optional bonus but a fundamental condition for bitcoin to actually be useful. What I’ve tried over the years, why onboarding merchants isn’t enough, and how proxy payments in Linky let you pay with bitcoin almost anywhere.",
+        "Adoption isn’t an optional bonus but a fundamental condition for bitcoin to actually be useful. What does it take to get people to spend bitcoin? For me, part of the answer came from our weekly lunch at the pub.",
       coverAlt: "The landlord of the Zlaté sele pub behind the bar",
       Body: EnglishBody,
     },
     cs: {
       title: "Jak přimět lidi používat bitcoin",
       description:
-        "Adopce není bonus navíc, ale základní podmínka, aby bitcoin skutečně sloužil. Co jsem za roky zkoušel, proč nestačí onboardovat obchodníky a jak proxy platby v Linky umožňují platit bitcoinem téměř kdekoliv.",
+        "Adopce není bonus navíc, ale základní podmínka, aby bitcoin skutečně sloužil. Co lidi přiměje bitcoin utrácet? Část odpovědi jsem našel v hospodě, kam chodíme každý týden na oběd.",
       coverAlt: "Hostinský ze Zlatého Selete za výčepem",
       Body: CzechBody,
     },
