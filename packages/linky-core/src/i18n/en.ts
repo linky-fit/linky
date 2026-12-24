@@ -187,6 +187,7 @@ export const en = {
   feedback: "Feedback",
   privacyPolicy: "Privacy Policy",
   settingsAbout: "About Linky",
+  settingsExchangeRates: "Exchange rates by yadio.io",
   settingsLegal: "Legal",
   settingsTermsOfService: "Terms of Service",
   settingsChildSafety: "Child Safety",

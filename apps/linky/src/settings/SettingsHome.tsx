@@ -40,6 +40,7 @@ import {
   Text,
   type IconName,
 } from "@linky-fit/ui";
+import { Link } from "expo-router";
 import type { ReactNode } from "react";
 import { COLOR_MODE_PREFERENCES, colorModePreferenceAtom } from "../colorMode";
 import { useCurrentRoute, useNavigate } from "../navigation/navigate";
@@ -379,14 +380,34 @@ function SettingsHomeBody({
         })}
       </Section>
 
-      <Text
-        variant="caption"
-        color="$colorMuted"
-        textAlign="center"
-        paddingTop="$lg"
-      >
-        {version}
-      </Text>
+      <Stack alignItems="center" gap="$none" paddingTop="$lg">
+        <Text variant="caption" color="$colorMuted" textAlign="center">
+          {version}
+        </Text>
+        <Link
+          href="https://yadio.io"
+          asChild
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <Text
+            render="a"
+            variant="caption"
+            color="$colorMuted"
+            textDecorationLine="underline"
+            paddingVertical="$sm"
+            onPress={() =>
+              reportAppLog({
+                tag: "settings.exchangeRates",
+                summary: "Requested the exchange rate source",
+                payload: {},
+              })
+            }
+          >
+            {t("settingsExchangeRates")}
+          </Text>
+        </Link>
+      </Stack>
     </Stack>
   );
 }

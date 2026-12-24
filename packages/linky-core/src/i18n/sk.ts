@@ -189,6 +189,7 @@ export const sk = {
   feedback: "Spätná väzba",
   privacyPolicy: "Ochrana súkromia",
   settingsAbout: "O aplikácii",
+  settingsExchangeRates: "Výmenné kurzy od yadio.io",
   settingsLegal: "Právne informácie",
   settingsTermsOfService: "Podmienky používania",
   settingsChildSafety: "Bezpečnosť detí",

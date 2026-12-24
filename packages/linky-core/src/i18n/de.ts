@@ -193,6 +193,7 @@ export const de = {
   feedback: "Feedback",
   privacyPolicy: "Datenschutzerklärung",
   settingsAbout: "Über Linky",
+  settingsExchangeRates: "Wechselkurse von yadio.io",
   settingsLegal: "Rechtliches",
   settingsTermsOfService: "Nutzungsbedingungen",
   settingsChildSafety: "Kinderschutz",

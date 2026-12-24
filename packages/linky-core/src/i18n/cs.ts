@@ -187,6 +187,7 @@ export const cs = {
   feedback: "Zpětná vazba",
   privacyPolicy: "Ochrana soukromí",
   settingsAbout: "O aplikaci",
+  settingsExchangeRates: "Směnné kurzy od yadio.io",
   settingsLegal: "Právní informace",
   settingsTermsOfService: "Podmínky použití",
   settingsChildSafety: "Bezpečnost dětí",
