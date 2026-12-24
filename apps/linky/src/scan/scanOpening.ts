@@ -3,7 +3,7 @@ import { Atom } from "effect/reactivity";
 import { reportScannedText, type ScanSource } from "./scanState";
 
 /**
- * One opening of the scanner. Camera frames, a picked image and paste race
+ * One opening of the scanner. Camera frames, a picked image, NFC and paste race
  * for its one result: the first to arrive takes it, closing the scanner
  * drops whatever arrives later, and the result is handled with this
  * opening's entry point.

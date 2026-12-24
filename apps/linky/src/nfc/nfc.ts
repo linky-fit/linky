@@ -1,3 +1,5 @@
+import type { Translate } from "@linky-fit/linky-core/i18n/index";
+
 export type NfcWriteStatus =
   | "success"
   | "cancelled"
@@ -11,7 +13,18 @@ export type NfcWriteResult =
   | { readonly status: "occupied"; readonly fingerprint: string }
   | { readonly status: "tooSmall"; readonly capacity: number };
 
-// Browsers get no Web NFC, so the web app writes no tags.
+export type NfcReadResult =
+  | { readonly status: "success"; readonly url: string }
+  | {
+      readonly status: Exclude<NfcWriteStatus, "success">;
+      readonly message?: string;
+    };
+
+// Only iPhone needs an in-app reader. Android already opens the link from the tag.
+export const canReadNfc = (): boolean => false;
+export const readNfcTag: (t: Translate) => Promise<NfcReadResult> = () =>
+  Promise.resolve({ status: "unsupported" });
+export const cancelNfcRead = (): void => {};
 
 export const canWriteNfc = (): boolean => false;
 
@@ -19,6 +32,7 @@ export const canWriteNfc = (): boolean => false;
 export const writeNfcUri: (
   url: string,
   replacing: string | null,
+  t: Translate,
 ) => Promise<NfcWriteResult> = () => Promise.resolve({ status: "unsupported" });
 
 export const cancelNfcWrite = (): void => {};

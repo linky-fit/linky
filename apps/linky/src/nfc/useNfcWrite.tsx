@@ -9,6 +9,7 @@ import {
 } from "@linky-fit/linky-core/react/shell";
 import { buildCashuDeepLink } from "@linky-fit/linky-core/utils/deepLinks";
 import { buildNfcProfileUrl } from "@linky-fit/linky-core/utils/profileShareUrl";
+import { Platform } from "react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   cancelNfcWrite,
@@ -70,7 +71,7 @@ const useNfcWrite = (kind: NfcWriteKind) => {
           const stopListening = onNfcWriteArmed(() =>
             setScan(replacing ? "replace" : "first"),
           );
-          const result = await writeNfcUri(url, replacing);
+          const result = await writeNfcUri(url, replacing, t);
           stopListening();
           setScan(null);
           const { status } = result;
@@ -82,7 +83,7 @@ const useNfcWrite = (kind: NfcWriteKind) => {
           });
           if (status === "success") {
             ignoreSelfRead(url);
-            pushToast(t(SUCCESS_TOASTS[kind]));
+            if (Platform.OS !== "ios") pushToast(t(SUCCESS_TOASTS[kind]));
             return true;
           }
           if (cancelledByUs.current) return false;
@@ -102,6 +103,11 @@ const useNfcWrite = (kind: NfcWriteKind) => {
             else pushToast(t("nfcLargerTag"));
             return false;
           }
+          if (
+            Platform.OS === "ios" &&
+            (status === "cancelled" || result.message)
+          )
+            return false;
           const detail =
             status === "error" ? result.message?.trim() : undefined;
           const text = t(FAILURE_TOASTS[status]);

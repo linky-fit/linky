@@ -80,7 +80,11 @@ describe("useWriteTokenToNfc", () => {
     await occupied("first");
     expect(writeNfcUri).toHaveBeenCalledOnce();
     await press(buttonNamed(document.body, "nfcReplace"));
-    expect(writeNfcUri).toHaveBeenLastCalledWith(expect.any(String), "first");
+    expect(writeNfcUri).toHaveBeenLastCalledWith(
+      expect.any(String),
+      "first",
+      expect.any(Function),
+    );
     await occupied("changed");
     await press(buttonNamed(document.body, "payCancel"));
     expect(writeNfcUri).toHaveBeenCalledTimes(2);

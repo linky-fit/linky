@@ -32,7 +32,7 @@ export const nextScanCamera = (choice: ScanCameraChoice): ScanCameraChoice => {
   return next === undefined ? choice : { ...choice, preferred: next };
 };
 
-export type ScanSource = "camera" | "image" | "paste";
+export type ScanSource = "camera" | "image" | "paste" | "nfc";
 
 /** Records what kind of text the scanner hands on; never the text. */
 export const reportScannedText = (
