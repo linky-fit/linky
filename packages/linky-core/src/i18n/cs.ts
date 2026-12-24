@@ -230,6 +230,7 @@ export const cs = {
   importNothing: "Není co importovat.",
   paste: "Vložit",
   enable: "Povolit",
+  messageAndPaymentAlerts: "Upozornění na zprávy a platby",
   notifications: "Notifikace",
   notificationsRegistering: "Registruji...",
   notificationsUnsupported: "Notifikace nejsou podporovány",
@@ -239,6 +240,8 @@ export const cs = {
   notificationsRegistered: "Zaregistrováno",
   notificationsDisabled: "Notifikace vypnuty",
   notificationsDisableError: "Notifikace se nepodařilo vypnout",
+  notificationsDeniedIos:
+    "Povol notifikace v Nastavení a pak upozornění v Linky znovu zapni.",
   notificationsDenied:
     "Linky nemá povolené notifikace. Povol je v nastavení prohlížeče nebo telefonu.",
   notificationsEnableError:
@@ -1379,7 +1382,7 @@ export const cs = {
   scanPermissionDeniedAndroid:
     "Přístup ke kameře byl zamítnut. Povolte ho v Nastavení → Aplikace → Linky → Oprávnění → Fotoaparát.",
   scanPermissionDeniedIos:
-    "Přístup ke kameře byl zamítnut. Povolte ho v Nastavení → Linky → Fotoaparát.",
+    "Přístup k fotoaparátu je vypnutý. Povol ho v nastavení aplikace Linky.",
   scanGallery: "Galerie",
   pickSourceCamera: "Fotoaparát",
   pickSourceFiles: "Soubory",

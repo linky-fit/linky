@@ -46,6 +46,8 @@
     "ui:dev": "bun run --filter @linky-fit/ui-book dev"
   },
   "patchedDependencies": {
+    "@evolu/react-native@16.4.0": "patches/@evolu-react-native@16.4.0.patch",
+    "expo-sqlite@58.0.18": "patches/expo-sqlite@58.0.18.patch",
     "bysquare@4.0.0": "patches/bysquare@4.0.0.patch"
   }
 }

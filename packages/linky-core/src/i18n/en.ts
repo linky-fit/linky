@@ -230,6 +230,7 @@ export const en = {
   importNothing: "Nothing to import.",
   paste: "Paste",
   enable: "Enable",
+  messageAndPaymentAlerts: "Message and payment alerts",
   notifications: "Notifications",
   notificationsRegistering: "Registering...",
   notificationsUnsupported: "Notifications are not supported",
@@ -239,6 +240,8 @@ export const en = {
   notificationsRegistered: "Registered",
   notificationsDisabled: "Notifications disabled",
   notificationsDisableError: "Notifications could not be disabled",
+  notificationsDeniedIos:
+    "Allow notifications in Settings, then turn alerts on again in Linky.",
   notificationsDenied:
     "Linky isn't allowed to send notifications. Allow them in your browser or phone settings.",
   notificationsEnableError:
@@ -1369,7 +1372,7 @@ export const en = {
   scanPermissionDeniedAndroid:
     "Camera permission denied. Allow it in Settings → Apps → Linky → Permissions → Camera.",
   scanPermissionDeniedIos:
-    "Camera permission denied. Allow it in Settings → Linky → Camera.",
+    "Camera access is off. Allow it in Linky’s settings.",
   scanGallery: "Gallery",
   pickSourceCamera: "Camera",
   pickSourceFiles: "Files",

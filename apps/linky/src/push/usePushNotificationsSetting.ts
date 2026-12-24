@@ -1,4 +1,6 @@
 import React from "react";
+import { Platform } from "react-native";
+import { openSettings } from "../platform/openSettings";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
 import { usePushToast } from "@linky-fit/linky-core/react/shell";
@@ -112,14 +114,19 @@ export const usePushNotificationsSetting = (
             pushToast(t("notificationsUnsupported"));
             return false;
           }
-          pushToast(t("notificationsRegistering"));
+          if (Platform.OS !== "ios") pushToast(t("notificationsRegistering"));
           const permissionGranted = await requestNotificationPermission();
           if (!permissionGranted) {
             setPushNotificationsDisabledByUser(true);
-            pushToast(t("notificationsDenied"));
+            if (Platform.OS === "ios")
+              pushToast(t("notificationsDeniedIos"), {
+                actions: [{ label: t("settings"), onClick: openSettings }],
+              });
+            else pushToast(t("notificationsDenied"));
             return false;
           }
 
+          if (Platform.OS === "ios") pushToast(t("notificationsRegistering"));
           const result = await registerPushNotifications(currentNsec);
           if (!result.success) {
             setPushNotificationsDisabledByUser(true);

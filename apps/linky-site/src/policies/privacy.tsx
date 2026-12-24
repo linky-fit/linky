@@ -62,7 +62,7 @@ const copy = {
       {
         title: "Device permissions",
         paragraphs: [
-          "Linky uses the camera for QR codes and photos. Calls use the microphone and may pass through Linky. For sharing suggestions, your device’s operating system gets contact details. Bluetooth can reveal your presence to nearby contacts. Manage permissions on your device.",
+          "Linky uses the camera for QR codes and photos. Calls use the microphone and may pass through Linky. For sharing suggestions, your device’s operating system gets contact details. With Beacon on, mutual contacts can see when you’re nearby over Bluetooth. While Linky is open, anyone scanning nearby can also read your public key (npub). Manage permissions on your device.",
         ],
       },
       {
@@ -139,7 +139,7 @@ const copy = {
       {
         title: "Oprávnění zařízení",
         paragraphs: [
-          "Fotoaparát slouží ke skenování QR kódů a focení. Hovory využívají mikrofon a mohou procházet přes Linky. Návrhy při sdílení předávají systému údaje o kontaktech. Přes Bluetooth mohou kontakty zjistit, že jsi poblíž. Oprávnění spravuješ v zařízení.",
+          "Fotoaparát slouží ke skenování QR kódů a focení. Hovory využívají mikrofon a mohou procházet přes Linky. Návrhy při sdílení předávají systému údaje o kontaktech. Když zapneš maják, vzájemné kontakty přes Bluetooth poznají, že jsi poblíž. Dokud máš Linky otevřené, může si při vyhledávání kdokoli v okolí přečíst i tvůj veřejný klíč (npub). Oprávnění spravuješ v zařízení.",
         ],
       },
       {
@@ -216,7 +216,7 @@ const copy = {
       {
         title: "Geräteberechtigungen",
         paragraphs: [
-          "Die Kamera scannt QR-Codes und macht Fotos. Anrufe nutzen das Mikrofon und können über Linky laufen. Für Vorschläge beim Teilen erhält dein System Kontaktdaten. Über Bluetooth können Kontakte in der Nähe deine Anwesenheit erkennen. Berechtigungen verwaltest du auf deinem Gerät.",
+          "Die Kamera scannt QR-Codes und macht Fotos. Anrufe nutzen das Mikrofon und können über Linky laufen. Für Vorschläge beim Teilen erhält dein System Kontaktdaten. Bei aktivem Beacon sehen gegenseitige Kontakte über Bluetooth, wenn du in der Nähe bist. Solange Linky geöffnet ist, kann jeder in der Nähe beim Scannen auch deinen öffentlichen Schlüssel (npub) lesen. Berechtigungen verwaltest du auf deinem Gerät.",
         ],
       },
       {
@@ -293,7 +293,7 @@ const copy = {
       {
         title: "Povolenia zariadenia",
         paragraphs: [
-          "Fotoaparát slúži na skenovanie QR kódov a fotenie. Hovory využívajú mikrofón a môžu prechádzať cez Linky. Návrhy pri zdieľaní odovzdávajú systému údaje o kontaktoch. Cez Bluetooth môžu kontakty zistiť, že si nablízku. Povolenia spravuješ v zariadení.",
+          "Fotoaparát slúži na skenovanie QR kódov a fotenie. Hovory využívajú mikrofón a môžu prechádzať cez Linky. Návrhy pri zdieľaní odovzdávajú systému údaje o kontaktoch. Keď zapneš maják, vzájomné kontakty cez Bluetooth zistia, že si nablízku. Kým máš Linky otvorené, môže si pri vyhľadávaní ktokoľvek v okolí prečítať aj tvoj verejný kľúč (npub). Povolenia spravuješ v zariadení.",
         ],
       },
       {

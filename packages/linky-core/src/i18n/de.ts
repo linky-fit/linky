@@ -236,6 +236,7 @@ export const de = {
   importNothing: "Nichts zu importieren.",
   paste: "Einfügen",
   enable: "Aktivieren",
+  messageAndPaymentAlerts: "Hinweise zu Nachrichten und Zahlungen",
   notifications: "Benachrichtigungen",
   notificationsRegistering: "Wird registriert…",
   notificationsUnsupported: "Benachrichtigungen werden nicht unterstützt",
@@ -246,6 +247,8 @@ export const de = {
   notificationsDisabled: "Benachrichtigungen deaktiviert",
   notificationsDisableError:
     "Benachrichtigungen konnten nicht deaktiviert werden",
+  notificationsDeniedIos:
+    "Erlaube Mitteilungen in den Einstellungen und schalte die Hinweise in Linky erneut ein.",
   notificationsDenied:
     "Linky darf keine Benachrichtigungen senden. Erlaube sie in den Browser- oder Telefoneinstellungen.",
   notificationsEnableError:
@@ -1399,7 +1402,7 @@ export const de = {
   scanPermissionDeniedAndroid:
     "Der Kamerazugriff wurde abgelehnt. Erlaube ihn unter Einstellungen → Apps → Linky → Berechtigungen → Kamera.",
   scanPermissionDeniedIos:
-    "Der Kamerazugriff wurde abgelehnt. Erlaube ihn unter Einstellungen → Linky → Kamera.",
+    "Der Kamerazugriff ist deaktiviert. Erlaube ihn in den Einstellungen für Linky.",
   scanGallery: "Galerie",
   pickSourceCamera: "Kamera",
   pickSourceFiles: "Dateien",

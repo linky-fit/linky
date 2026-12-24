@@ -15,6 +15,7 @@ import {
 import { useEffect, useState } from "react";
 import { Platform } from "react-native";
 import { beaconStatusText } from "./beaconStatusText";
+import { openSettings } from "../platform/openSettings";
 import { useBeacon } from "./useBeacon";
 
 /** Where the beacon is offered; the intro leads with what it does there. */
@@ -158,6 +159,13 @@ export function BeaconSwitchSection() {
           />
         }
       />
+      {Platform.OS === "ios" &&
+        beacon.enabled &&
+        beacon.permission === "denied" && (
+          <Button variant="secondary" onPress={openSettings}>
+            {t("settings")}
+          </Button>
+        )}
       <Text variant="label" fontWeight="$regular" color="$colorMuted">
         {t("beaconMutualOnly")}
       </Text>

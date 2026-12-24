@@ -102,7 +102,7 @@ const withBeacon: ConfigPlugin = (config) =>
   withInfoPlist(
     withAndroidManifest(config, (modConfig) => {
       const manifest = modConfig.modResults.manifest;
-      const permissions = [
+      const androidPermissions = [
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.BLUETOOTH_ADVERTISE",
         "android.permission.BLUETOOTH_CONNECT",
@@ -113,11 +113,11 @@ const withBeacon: ConfigPlugin = (config) =>
       manifest["uses-permission"] = [
         ...(manifest["uses-permission"] ?? []).filter(
           ({ $ }) =>
-            !permissions.includes($["android:name"]) &&
+            !androidPermissions.includes($["android:name"]) &&
             $["android:name"] !== BLUETOOTH_SCAN["android:name"],
         ),
         { $: BLUETOOTH_SCAN },
-        ...permissions.map((name) => ({ $: { "android:name": name } })),
+        ...androidPermissions.map((name) => ({ $: { "android:name": name } })),
       ];
       manifest["uses-feature"] = [
         ...(manifest["uses-feature"] ?? []).filter(
@@ -143,7 +143,7 @@ const withBeacon: ConfigPlugin = (config) =>
     }),
     (modConfig) => {
       modConfig.modResults.NSBluetoothAlwaysUsageDescription =
-        "Linky uses Bluetooth to let mutual contacts nearby see each other, and to show nearby Linky users you can add.";
+        permissions.en.NSBluetoothAlwaysUsageDescription;
       const modes = modConfig.modResults.UIBackgroundModes ?? [];
       modConfig.modResults.UIBackgroundModes = [
         ...modes,
@@ -157,12 +157,47 @@ const withBeacon: ConfigPlugin = (config) =>
 
 const NDEF_DISCOVERED = "android.nfc.action.NDEF_DISCOVERED";
 
-const nfcUsage = {
-  en: "Linky reads profiles and Cashu tokens from cards and stickers and checks their contents before saving a new profile or token.",
-  cs: "Linky čte profily a Cashu tokeny z karet a nálepek. Před uložením nového profilu nebo tokenu zkontroluje jejich obsah.",
-  sk: "Linky číta profily a Cashu tokeny z kariet a nálepiek. Pred uložením nového profilu alebo tokenu skontroluje ich obsah.",
-  de: "Linky liest Profile und Cashu-Token von Karten und Aufklebern und prüft den Inhalt, bevor ein neues Profil oder ein neuer Token gespeichert wird.",
-  pt: "O Linky lê perfis e tokens Cashu de cartões e adesivos e verifica o conteúdo antes de salvar um novo perfil ou token.",
+const permissions = {
+  en: {
+    NSCameraUsageDescription:
+      "Linky uses your camera to scan QR codes for payments and contacts and take photos for conversations, listings and your profile.",
+    NSBluetoothAlwaysUsageDescription:
+      "Linky uses Bluetooth to find people nearby. With Beacon on and Linky open, anyone scanning nearby can see your public key and add you.",
+    NFCReaderUsageDescription:
+      "Linky reads profiles and Cashu tokens from NFC cards and stickers. You can also write your profile or a Cashu token to a tag.",
+  },
+  cs: {
+    NSCameraUsageDescription:
+      "Linky používá fotoaparát ke skenování QR kódů pro platby a kontakty a k focení do konverzací, inzerátů a na profil.",
+    NSBluetoothAlwaysUsageDescription:
+      "Linky přes Bluetooth vyhledává lidi poblíž. Když máš zapnutý maják a otevřené Linky, kdokoli v okolí může při vyhledávání vidět tvůj veřejný klíč a přidat si tě.",
+    NFCReaderUsageDescription:
+      "Linky čte profily a Cashu tokeny z NFC karet a nálepek. Na NFC štítek můžeš také zapsat svůj profil nebo Cashu token.",
+  },
+  sk: {
+    NSCameraUsageDescription:
+      "Linky používa fotoaparát na skenovanie QR kódov pre platby a kontakty a na fotenie do konverzácií, inzerátov a na profil.",
+    NSBluetoothAlwaysUsageDescription:
+      "Linky cez Bluetooth vyhľadáva ľudí v okolí. Keď máš zapnutý maják a otvorené Linky, ktokoľvek v okolí môže pri vyhľadávaní vidieť tvoj verejný kľúč a pridať si ťa.",
+    NFCReaderUsageDescription:
+      "Linky číta profily a Cashu tokeny z NFC kariet a nálepiek. Na NFC štítok môžeš tiež zapísať svoj profil alebo Cashu token.",
+  },
+  de: {
+    NSCameraUsageDescription:
+      "Linky nutzt die Kamera, um QR-Codes für Zahlungen und Kontakte zu scannen und Fotos für Unterhaltungen, Anzeigen und dein Profil aufzunehmen.",
+    NSBluetoothAlwaysUsageDescription:
+      "Linky findet über Bluetooth Menschen in der Nähe. Wenn der Beacon aktiv und Linky geöffnet ist, kann jeder in der Nähe beim Scannen deinen öffentlichen Schlüssel sehen und dich hinzufügen.",
+    NFCReaderUsageDescription:
+      "Linky liest Profile und Cashu-Token von NFC-Karten und Aufklebern. Du kannst auch dein Profil oder einen Cashu-Token auf einen NFC-Tag schreiben.",
+  },
+  pt: {
+    NSCameraUsageDescription:
+      "O Linky usa a câmera para ler códigos QR de pagamentos e contatos e tirar fotos para conversas, anúncios e seu perfil.",
+    NSBluetoothAlwaysUsageDescription:
+      "O Linky usa o Bluetooth para encontrar pessoas próximas. Com o Beacon ativado e o Linky aberto, qualquer pessoa que fizer uma busca por perto pode ver sua chave pública e adicionar você.",
+    NFCReaderUsageDescription:
+      "O Linky lê perfis e tokens Cashu de cartões e adesivos NFC. Você também pode gravar seu perfil ou um token Cashu em uma etiqueta NFC.",
+  },
 };
 
 /** NFC for modules/nfc: reading and writing profile and Cashu token links. */
@@ -219,7 +254,8 @@ const withNfc: ConfigPlugin = (config) =>
         return modConfig;
       }),
       (modConfig) => {
-        modConfig.modResults.NFCReaderUsageDescription = nfcUsage.en;
+        modConfig.modResults.NFCReaderUsageDescription =
+          permissions.en.NFCReaderUsageDescription;
         return modConfig;
       },
     ),
@@ -502,10 +538,7 @@ const config: ExpoConfig = {
   // The Capacitor shell's schemes, which the shipping app opens, and the app's own.
   scheme: ["linky", "nostr", "cashu", "nostrconnect"],
   locales: Object.fromEntries(
-    Object.entries(nfcUsage).map(([lang, NFCReaderUsageDescription]) => [
-      lang,
-      { ios: { NFCReaderUsageDescription } },
-    ]),
+    Object.entries(permissions).map(([lang, ios]) => [lang, { ios }]),
   ),
   orientation: "portrait",
   userInterfaceStyle: "automatic",
@@ -556,8 +589,7 @@ const config: ExpoConfig = {
     [
       "expo-camera",
       {
-        cameraPermission:
-          "Linky uses the camera to scan QR codes for contacts, Lightning, and Cashu flows, and to take the photos you send or use as your profile picture.",
+        cameraPermission: permissions.en.NSCameraUsageDescription,
         microphonePermission: isProductionVariant
           ? false
           : "Linky uses the microphone for voice calls.",
@@ -574,7 +606,10 @@ const config: ExpoConfig = {
       },
     ],
     "expo-localization",
-    ["expo-secure-store", { configureAndroidBackup: false }],
+    [
+      "expo-secure-store",
+      { configureAndroidBackup: false, faceIDPermission: false },
+    ],
     "expo-sqlite",
     // The accelerometer needs no permission; the plugin's default would declare motion access.
     ["expo-sensors", { motionPermission: false }],
@@ -673,6 +708,30 @@ export default ({ projectRoot }: ConfigContext): ExpoConfig => {
     withInfoPlist(released, (mod) => {
       delete mod.modResults.NSLocalNetworkUsageDescription;
       delete mod.modResults.NSBonjourServices;
+      // PHPicker grants access to the chosen images. Only Android registers a background task.
+      delete mod.modResults.NSPhotoLibraryUsageDescription;
+      mod.modResults.UIBackgroundModes = (
+        mod.modResults.UIBackgroundModes ?? []
+      ).filter((mode) => mode !== "fetch");
+      return mod;
+    });
+    withXcodeProject(released, (mod) => {
+      const project = mod.modResults;
+      const { firstTarget, uuid } = project.getFirstTarget();
+      const phases: { comment: string }[] = firstTarget.buildPhases;
+      const name = "Install SDK privacy manifests";
+      if (phases.some(({ comment }) => comment === name)) return mod;
+      project.addBuildPhase([], "PBXShellScriptBuildPhase", name, uuid, {
+        shellPath: "/bin/bash",
+        shellScript: 'bash "$PROJECT_DIR/../scripts/ios-privacy.sh"',
+      });
+      const embed = phases.findIndex(
+        ({ comment }) => comment === "[CP] Embed Pods Frameworks",
+      );
+      if (embed !== -1) {
+        const added = phases.pop();
+        if (added) phases.splice(embed, 0, added);
+      }
       return mod;
     });
     // Expo selects cached bundles by scope before JS runs, even after a channel override is removed.

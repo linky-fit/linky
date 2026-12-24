@@ -35,13 +35,8 @@ const REVALIDATION_COOLDOWN_MS = 5 * 60 * 1000;
 const storeNoReminderNotes = async (): Promise<void> => {};
 
 /**
- * Keeps this phone registered for the session's pushes: asks for the
- * permission and registers on the first start online, as the web app asks on
- * its start; registers again, with the permission given, each time the app
- * comes to the foreground online (at most every five minutes) and whenever
- * the OS rotates its push token. Syncs the recurring reminder
- * times as the web does, and leaves what a push needs to be shown decrypted
- * while the app does not run.
+ * Android asks on the first online start. On iOS only an explicit enable
+ * can ask. Both refresh existing grants on foreground and token rotation.
  */
 export function PushSync() {
   const currentNsec = useAtomValue(currentNsecAtom);
@@ -73,7 +68,7 @@ export function PushSync() {
       return;
     lastRegisteredAtMs.current = Date.now();
     void (async () => {
-      const permitted = await (isFirst
+      const permitted = await (isFirst && Platform.OS === "android"
         ? requestNotificationPermission()
         : hasNotificationPermission());
       // Turning notifications off or a sign-out may have begun while the permission was read.

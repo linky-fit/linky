@@ -4,6 +4,7 @@ import type { IconName } from "@linky-fit/ui";
 import { ListRow, Sheet } from "@linky-fit/ui";
 import { useCallback, useState, type ReactNode } from "react";
 import { Platform } from "react-native";
+import { openSettings } from "../platform/openSettings";
 import { pickFiles, pickSources } from "../platform/pickedFiles";
 import type {
   PickOptions,
@@ -38,21 +39,18 @@ export const usePickFiles = (
 ): { readonly pick: () => void; readonly sheet: ReactNode } => {
   const { t } = useTranslation();
   const setStatus = useSetStatus();
-  const [choosing, setChoosing] = useState(false);
+  const [chooser, setChooser] = useState<"closed" | "open" | "cameraDenied">(
+    "closed",
+  );
   const pickFrom = useCallback(
     (source: PickSource) => {
-      setChoosing(false);
+      setChooser("closed");
       void pickFiles({ source, multiple, accept }).then(
         (result) => {
-          if (result._tag === "CameraDenied")
-            setStatus(
-              t(
-                Platform.OS === "ios"
-                  ? "scanPermissionDeniedIos"
-                  : "scanPermissionDeniedAndroid",
-              ),
-            );
-          else if (result.files.length > 0) onPicked(result.files);
+          if (result._tag === "CameraDenied") {
+            if (Platform.OS === "ios") setChooser("cameraDenied");
+            else setStatus(t("scanPermissionDeniedAndroid"));
+          } else if (result.files.length > 0) onPicked(result.files);
         },
         () => setStatus(t("scanCameraError")),
       );
@@ -60,22 +58,39 @@ export const usePickFiles = (
     [accept, multiple, onPicked, setStatus, t],
   );
   const pick = useCallback(() => {
-    if (pickSources.length > 1) setChoosing(true);
+    if (pickSources.length > 1) setChooser("open");
     else pickFrom(pickSources[0] ?? "files");
   }, [pickFrom]);
   const sheet =
     pickSources.length === 1 ? null : (
-      <Sheet open={choosing} onOpenChange={setChoosing} title={title}>
-        {pickSources.map((source) => (
-          <ListRow
-            key={source}
-            icon={SOURCE_ROWS[source].icon}
-            title={t(SOURCE_ROWS[source].label)}
-            testID={`pick-source-${source}`}
-            chevron={false}
-            onPress={() => pickFrom(source)}
-          />
-        ))}
+      <Sheet
+        open={chooser !== "closed"}
+        onOpenChange={(open) => setChooser(open ? "open" : "closed")}
+        title={title}
+      >
+        {pickSources.map((source) =>
+          source === "camera" && chooser === "cameraDenied" ? (
+            <ListRow
+              key={source}
+              icon="Camera"
+              title={t("settings")}
+              description={t("scanPermissionDeniedIos")}
+              onPress={() => {
+                setChooser("closed");
+                openSettings();
+              }}
+            />
+          ) : (
+            <ListRow
+              key={source}
+              icon={SOURCE_ROWS[source].icon}
+              title={t(SOURCE_ROWS[source].label)}
+              testID={`pick-source-${source}`}
+              chevron={false}
+              onPress={() => pickFrom(source)}
+            />
+          ),
+        )}
       </Sheet>
     );
   return { pick, sheet };

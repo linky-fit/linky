@@ -237,6 +237,7 @@ export const pt = {
   importNothing: "Nada para importar.",
   paste: "Colar",
   enable: "Ativar",
+  messageAndPaymentAlerts: "Alertas de mensagens e pagamentos",
   notifications: "Notificações",
   notificationsRegistering: "Registrando...",
   notificationsUnsupported: "Notificações não são suportadas",
@@ -246,6 +247,8 @@ export const pt = {
   notificationsRegistered: "Registradas",
   notificationsDisabled: "Notificações desativadas",
   notificationsDisableError: "Não foi possível desativar as notificações",
+  notificationsDeniedIos:
+    "Permita as notificações nos Ajustes e depois ative os alertas novamente no Linky.",
   notificationsDenied:
     "O Linky não tem permissão para enviar notificações. Permita nas configurações do navegador ou do telefone.",
   notificationsEnableError:
@@ -1392,7 +1395,7 @@ export const pt = {
   scanPermissionDeniedAndroid:
     "Permissão da câmera negada. Permita em Configurações → Apps → Linky → Permissões → Câmera.",
   scanPermissionDeniedIos:
-    "Permissão da câmera negada. Permita em Ajustes → Linky → Câmera.",
+    "O acesso à câmera está desativado. Permita o acesso nos ajustes do Linky.",
   scanGallery: "Galeria",
   pickSourceCamera: "Câmera",
   pickSourceFiles: "Arquivos",

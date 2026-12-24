@@ -232,6 +232,7 @@ export const sk = {
   importNothing: "Nie je čo importovať.",
   paste: "Vložiť",
   enable: "Povoliť",
+  messageAndPaymentAlerts: "Upozornenia na správy a platby",
   notifications: "Notifikácie",
   notificationsRegistering: "Registrujem...",
   notificationsUnsupported: "Notifikácie nie sú podporované",
@@ -241,6 +242,8 @@ export const sk = {
   notificationsRegistered: "Zaregistrované",
   notificationsDisabled: "Notifikácie vypnuté",
   notificationsDisableError: "Notifikácie sa nepodarilo vypnúť",
+  notificationsDeniedIos:
+    "Povoľ notifikácie v Nastaveniach a potom upozornenia v Linky znova zapni.",
   notificationsDenied:
     "Linky nemá povolené notifikácie. Povoľ ich v nastaveniach prehliadača alebo telefónu.",
   notificationsEnableError:
@@ -1382,7 +1385,7 @@ export const sk = {
   scanPermissionDeniedAndroid:
     "Prístup ku kamere bol zamietnutý. Povoľte ho v Nastavenia → Aplikácie → Linky → Povolenia → Fotoaparát.",
   scanPermissionDeniedIos:
-    "Prístup ku kamere bol zamietnutý. Povoľte ho v Nastavenia → Linky → Fotoaparát.",
+    "Prístup k fotoaparátu je vypnutý. Povoľ ho v nastaveniach aplikácie Linky.",
   scanGallery: "Galéria",
   pickSourceCamera: "Fotoaparát",
   pickSourceFiles: "Súbory",
