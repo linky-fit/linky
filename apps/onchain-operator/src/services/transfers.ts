@@ -454,7 +454,7 @@ export const createTransfers = ({
    * message names.
    */
   const receive = async (text: string): Promise<number | null> => {
-    const received = await wallet.receive(text);
+    const received = await wallet.receive(text, "message");
     if (Result.isSuccess(received))
       return isTransferEcash(received.success, config.mintUrl)
         ? received.success.amount

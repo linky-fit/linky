@@ -4,7 +4,7 @@ import type { Period } from "../domain/analytics";
 import type { TransferOutcome, TransferWait } from "../domain/transfer";
 import type { StatusKey } from "../screens/labels";
 import type { TransferActionFailure } from "../services/transfers";
-import type { SendError } from "@linky-fit/linkshu";
+import type { ReceiveError, SendError } from "@linky-fit/linkshu";
 import type { LightningFailure } from "../services/lightningPayments";
 import type { CashuSendFailure } from "../services/cashuSends";
 
@@ -275,6 +275,37 @@ export const copy = {
     showCzk: "Show in CZK",
     showSats: "Show in sats",
     send: "Send",
+    receive: "Receive",
+    receiveCashu: "Receive Cashu",
+    pasteToken: "Paste a Cashu token",
+    pasteFailed: "Clipboard unavailable. Paste the token into the field.",
+    invalidToken: "Enter a valid Cashu token in sats.",
+    tokenPreview: (amount: string, mint: string) =>
+      `${amount} before fees · ${mint}`,
+    received: (amount: string) => `Received ${amount}`,
+    receiveUnavailable:
+      "Could not receive the token. Keep a copy and try again later.",
+    receiveFailed: (tag: ReceiveError["_tag"]): string => {
+      switch (tag) {
+        case "TokenParseFailed":
+          return copy.wallet.invalidToken;
+        case "TokenLocked":
+          return "This token is locked to another key.";
+        case "TokenAlreadyKnown":
+          return "This wallet already knows this token.";
+        case "TokenAlreadySpent":
+          return "This token has already been spent.";
+        case "AmountConsumedByFee":
+          return "The mint's fee would take the whole amount.";
+        case "ReceiveDeferred":
+          return "Keep the token and paste it again when the mint is available.";
+        case "MintUnreachable":
+        case "CounterLockTimeout":
+          return copy.wallet.receiveUnavailable;
+        case "MintRejected":
+          return "The mint refused the token.";
+      }
+    },
     recipientField: "Recipient",
     recipientPlaceholder: "npub…, Linky name, lnbc… or name@domain",
     asCashu: (available: string) =>
