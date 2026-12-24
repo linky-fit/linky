@@ -71,6 +71,7 @@ export const config = createTamagui({
   animations,
   media: {
     compact: { maxWidth: breakpoint.wide - 1 },
+    short: { maxHeight: breakpoint.short },
     wide: { minWidth: breakpoint.wide },
   },
   settings: {

@@ -118,13 +118,14 @@ export function Keypad({
   return (
     <Stack role="group" aria-label={accessibilityLabel} gap="$xs">
       {rows.map((keys) => (
-        <Row key={keys.join("")} gap="$xs">
+        <Row key={keys.join("")} gap="$xs" alignItems="stretch">
           {keys.map((key) => (
             <Button
               key={key}
               variant="ghost"
               flex={1}
               minHeight="$row"
+              $short={{ minHeight: "$control", paddingVertical: "$xs" }}
               borderRadius="$card"
               disabled={disabled}
               aria-label={keyLabel(key)}
