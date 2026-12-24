@@ -580,8 +580,16 @@ const config: ExpoConfig = {
     // EAS can hand in another project's config as a file secret.
     googleServicesFile:
       process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json",
-    // expo-sensors declares it for the pedometer; the app reads only the accelerometer.
-    blockedPermissions: ["android.permission.ACTIVITY_RECOGNITION"],
+    blockedPermissions: [
+      "android.permission.ACTIVITY_RECOGNITION",
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.USE_BIOMETRIC",
+      "android.permission.USE_FINGERPRINT",
+      "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE",
+      ...(isProductionVariant
+        ? ["android.permission.SYSTEM_ALERT_WINDOW"]
+        : []),
+    ],
   },
   web: { bundler: "metro", output: "single", name: "Linky" },
   plugins: [
@@ -704,6 +712,42 @@ export default ({ projectRoot }: ConfigContext): ExpoConfig => {
     ),
   );
   if (isProductionVariant) {
+    withAndroidManifest(released, (mod) => {
+      const { manifest } = mod.modResults;
+      // Expo ImagePicker asks for storage only when taking a photo before Android 10.
+      for (const { $ } of manifest["uses-permission"] ?? []) {
+        if ($["android:name"] === "android.permission.WRITE_EXTERNAL_STORAGE")
+          Object.assign($, {
+            "android:maxSdkVersion": "28",
+            "tools:replace": "android:maxSdkVersion",
+          });
+      }
+      const optional = [
+        "android.hardware.camera",
+        "android.hardware.camera.autofocus",
+        "android.hardware.microphone",
+        "android.hardware.wifi",
+      ];
+      manifest["uses-feature"] = [
+        ...(manifest["uses-feature"] ?? []).filter(
+          ({ $ }) => !optional.includes($["android:name"]),
+        ),
+        ...optional.map((name) => ({
+          $: { "android:name": name, "android:required": "false" as const },
+        })),
+      ];
+      const app = AndroidConfig.Manifest.getMainApplicationOrThrow(
+        mod.modResults,
+      );
+      const projection = "com.oney.WebRTCModule.MediaProjectionService";
+      app.service = [
+        ...(app.service ?? []).filter(
+          ({ $ }) => $["android:name"] !== projection,
+        ),
+        { $: { "android:name": projection, "tools:node": "remove" } },
+      ];
+      return mod;
+    });
     // Expo Dev Launcher adds local discovery during prebuild.
     withInfoPlist(released, (mod) => {
       delete mod.modResults.NSLocalNetworkUsageDescription;
