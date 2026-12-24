@@ -157,7 +157,15 @@ const withBeacon: ConfigPlugin = (config) =>
 
 const NDEF_DISCOVERED = "android.nfc.action.NDEF_DISCOVERED";
 
-/** NFC for modules/nfc: writing tags on both platforms, and on Android opening the app from a tag carrying a link. */
+const nfcUsage = {
+  en: "Linky reads profiles and Cashu tokens from cards and stickers and checks their contents before saving a new profile or token.",
+  cs: "Linky čte profily a Cashu tokeny z karet a nálepek. Před uložením nového profilu nebo tokenu zkontroluje jejich obsah.",
+  sk: "Linky číta profily a Cashu tokeny z kariet a nálepiek. Pred uložením nového profilu alebo tokenu skontroluje ich obsah.",
+  de: "Linky liest Profile und Cashu-Token von Karten und Aufklebern und prüft den Inhalt, bevor ein neues Profil oder ein neuer Token gespeichert wird.",
+  pt: "O Linky lê perfis e tokens Cashu de cartões e adesivos e verifica o conteúdo antes de salvar um novo perfil ou token.",
+};
+
+/** NFC for modules/nfc: reading and writing profile and Cashu token links. */
 const withNfc: ConfigPlugin = (config) =>
   withEntitlementsPlist(
     withInfoPlist(
@@ -211,8 +219,7 @@ const withNfc: ConfigPlugin = (config) =>
         return modConfig;
       }),
       (modConfig) => {
-        modConfig.modResults.NFCReaderUsageDescription =
-          "Linky uses NFC to write contact and Cashu token links to NDEF tags.";
+        modConfig.modResults.NFCReaderUsageDescription = nfcUsage.en;
         return modConfig;
       },
     ),
@@ -494,6 +501,12 @@ const config: ExpoConfig = {
   slug: "linky",
   // The Capacitor shell's schemes, which the shipping app opens, and the app's own.
   scheme: ["linky", "nostr", "cashu", "nostrconnect"],
+  locales: Object.fromEntries(
+    Object.entries(nfcUsage).map(([lang, NFCReaderUsageDescription]) => [
+      lang,
+      { ios: { NFCReaderUsageDescription } },
+    ]),
+  ),
   orientation: "portrait",
   userInterfaceStyle: "automatic",
   // The Capacitor shell's icons: the iOS one, and Android's adaptive foreground on its white background.

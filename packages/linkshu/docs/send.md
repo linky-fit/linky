@@ -67,6 +67,12 @@ Sends are exact-amount: the recipient receives `amount`. The mint's input fee co
 
 To show the user the most a send can cost, price the draft with `Send.cost(draft)` and pass its `maxTotal` back in the draft. It is `amount`, the recipient's fee when `includeRecipientFee` is set, and the swap's input fee counted over every proof at the mint it could pick. It checks the `available` proofs with the mint first, as `send` does, so a proof the mint reports `SPENT` is marked `spent`, one it holds back is not priced, and a swap whose response was lost is recovered. `spendable` is what the balance can put towards the send; below `maxTotal`, the send may fail, so prefer another mint. A mint that leaves one of these requests unanswered for 15 seconds is `MintUnreachable`. With `maxTotal`, `send` picks the swap's proofs first and fails with `MaxTotalExceeded` before anything moves when they would cost more, which happens when the balance changed since it was priced. When a proof's keyset is missing from the mint's keysets, so its fee is unknown, it fails with `MintRejected`.
 
+### Replacing a token to fit a size limit
+
+For an issued bearer token, call `Send.replacementAmounts(transfer, maxLength)` with the space left for the token text in ASCII bytes, excluding any URI or record header. The result offers up to one lower and one higher amount at the same mint, keeping the note. It uses the mint’s denominations and fees and the local balance. It does no swap and reserves nothing. An empty list means no alternative was found. If loading the mint fails, keep the current token and retry later.
+
+Only after the user chooses, call `Tokens.returnToWallet` and wait for success before issuing the selected amount. Copies of the original stop working. Fees or balance changes may prevent the new send, in which case the return still stands. Check the actual encoded size again before writing.
+
 ## Errors
 
 On every failure the unspent sources stay `available`; proofs the pre-check found spent are already `spent`.

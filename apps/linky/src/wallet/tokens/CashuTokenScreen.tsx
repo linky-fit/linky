@@ -1,5 +1,5 @@
 import { useWalletCommands } from "../useWalletCommands";
-import type { CashuOperationId } from "@linky-fit/linksync";
+import { CashuOperationId } from "@linky-fit/linksync";
 import { OperationId, type TokenTransfer } from "@linky-fit/linkshu";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
@@ -43,6 +43,7 @@ import { routePath, upOf } from "../../navigation/routes";
 import { useNetworkReady } from "../../shell/useNetworkReady";
 import { DisplayAmount } from "../DisplayAmount";
 import { useSingleFlight } from "../useSingleFlight";
+import { NfcTokenSizeDialog } from "./NfcTokenSizeDialog";
 import { TokenHandoff } from "./TokenHandoff";
 import { TokenProofStatus } from "./TokenProofStatus";
 import { TokenQr } from "./TokenQr";
@@ -125,6 +126,7 @@ function TokenDetail({
   const inspect = useInspectCashuProofStates();
   const tokens = useWalletTokens();
   const nfc = useWriteTokenToNfc(tokens.markCashuTokenExternalized);
+  const [capacity, setCapacity] = useState<number | null>(null);
   const deleteAction = useArmedAction(t("deleteArmedHint"));
   const busy = tokens.tokenWorkIsBusy;
 
@@ -178,6 +180,12 @@ function TokenDetail({
     tokens.checkSingleIssuedCashuTokenIsClaimed,
   );
   const focused = useIsFocused();
+  const focusedRef = useLatest(focused);
+  const [replacement, setReplacement] = useState<CashuOperationId | null>(null);
+  useEffect(() => {
+    if (focused && replacement)
+      replace({ kind: "cashuToken", id: replacement });
+  }, [focused, replace, replacement]);
   const network = useNetworkReady();
   const polling = isIssued && focused && network.ready;
   useEffect(() => {
@@ -302,14 +310,44 @@ function TokenDetail({
         {isOpenSend ? (
           <NfcWriteButton
             testID="token-nfc"
-            onPress={() => void nfc.writeToken(id, tokenText)}
-            disabled={!tokenText.trim()}
+            onPress={() =>
+              void nfc.writeToken(
+                id,
+                tokenText,
+                setCapacity,
+                transfer.status === "externalized",
+              )
+            }
+            disabled={busy || sendingToContact || !tokenText.trim()}
           >
             {t("uploadToNfc")}
           </NfcWriteButton>
         ) : null}
       </Stack>
       {nfc.dialog}
+      {capacity !== null && (
+        <NfcTokenSizeDialog
+          open={focused}
+          capacity={capacity}
+          transfer={transfer}
+          canReplace={
+            isIssued &&
+            !sendingToContact &&
+            chats.length === 0 &&
+            !allProofsSpent
+          }
+          busy={busy}
+          onClose={() => setCapacity(null)}
+          onIssued={async (receipt) => {
+            setCapacity(null);
+            const next = CashuOperationId.fromUnknown(receipt.operationId);
+            if (!next.ok) return replace({ kind: "cashuTokens" });
+            if (focusedRef.current)
+              await nfc.writeToken(next.value, receipt.tokenText);
+            setReplacement(next.value);
+          }}
+        />
+      )}
       {isOpenSend ||
       isFailedReceive ||
       canReturnToWallet ||

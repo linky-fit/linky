@@ -1,5 +1,5 @@
 import { useTranslation } from "@linky-fit/linky-core/react/shell";
-import { Button, Dialog, Icon, Notice, Stack, Text } from "@linky-fit/ui";
+import { Button, Dialog, Icon, Stack, Text } from "@linky-fit/ui";
 
 export type NfcWriteKind = "profile" | "token";
 
@@ -35,10 +35,12 @@ function NfcWriteIllustration() {
 export function NfcWriteDialog({
   kind,
   open,
+  replacing,
   onCancel,
 }: {
   readonly kind: NfcWriteKind;
   readonly open: boolean;
+  readonly replacing: boolean;
   readonly onCancel: () => void;
 }) {
   const { t } = useTranslation();
@@ -49,14 +51,13 @@ export function NfcWriteDialog({
         if (!next) onCancel();
       }}
       title={t("nfcWriteReadyTitle")}
-      description={t("nfcWriteReadySubtitle")}
+      description={t(replacing ? "nfcSameTag" : "nfcWriteReadySubtitle")}
       actions={
         <Button variant="secondary" onPress={onCancel}>
           {t("payCancel")}
         </Button>
       }
     >
-      <Notice tone="warning" title={t("nfcWriteReplacesAll")} />
       <Stack paddingVertical="$xxl">
         <NfcWriteIllustration />
       </Stack>

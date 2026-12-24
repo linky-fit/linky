@@ -119,12 +119,14 @@ interface StartedOptions {
 export interface TokensCommands {
   /** A bearer token for QR or share, claim-watched as `issued`. */
   readonly issueToken: (
-    args: {
-      readonly amountSat: number;
-      readonly memo: string | null;
-      readonly sourceMint?: MintUrl | undefined;
-    },
-    options?: StartedOptions,
+    args: { readonly amountSat: number } & (
+      | {
+          readonly memo: string | null;
+          readonly sourceMint?: MintUrl | undefined;
+        }
+      | { readonly replace: TokenTransfer }
+    ),
+    options?: StartedOptions & { readonly onReturned?: () => void },
   ) => Promise<IssueTokenOutcome>;
   /** Reserves an issued token until its message reaches the recipient's inbox. */
   readonly sendIssuedToken: (args: {
@@ -266,14 +268,32 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
     };
   const forget = update(lifecycle.forget);
 
-  const issueToken: TokensCommands["issueToken"] = async (
-    { amountSat, memo, sourceMint },
-    options,
-  ) => {
+  const issueToken: TokensCommands["issueToken"] = async (args, options) => {
     const issued = await ops.runExclusiveTask(
       async (): Promise<IssueTokenOutcome> => {
         options?.onStarted?.();
         try {
+          const { amountSat } = args;
+          const { sourceMint, memo } =
+            "replace" in args
+              ? {
+                  sourceMint: args.replace.mint,
+                  memo: readCashuTokenMemo(args.replace.tokenText),
+                }
+              : args;
+          if ("replace" in args) {
+            if (
+              args.replace.kind !== "send" ||
+              args.replace.status !== "issued"
+            )
+              return BUSY;
+            const returned = await update(lifecycle.returnToWallet)(
+              args.replace.id,
+            );
+            if (returned._tag !== "Done")
+              return { _tag: "Failed", error: returned.error };
+            options?.onReturned?.();
+          }
           const balances = visibleWalletBalances(
             await linkshu.readWalletBalances(),
             deps.allowTestMints,

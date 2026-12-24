@@ -9,7 +9,7 @@ import {
   CashuOperationId as CashuOperationIdType,
   type CashuOperationId,
 } from "@linky-fit/linksync";
-import { Option } from "effect";
+import { Option, Result } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import React from "react";
 import { useLatest } from "../useLatest";
@@ -50,6 +50,57 @@ const ISSUED_CHECK_INTERVAL_MS = 60_000;
 
 const useTokensCommands = () =>
   Option.getOrNull(AsyncResult.value(useAtomValue(tokensCommandsAtom)));
+
+export const useTokenReplacement = (
+  transfer: TokenTransfer,
+  maxLength: number | null,
+) => {
+  const commands = useTokensCommands();
+  const linkshu = Option.getOrNull(
+    AsyncResult.value(useAtomValue(linkshuCommandsAtom)),
+  );
+  const [amounts, setAmounts] = React.useState<number[] | null>(null);
+  const pushToast = usePushToast();
+  const { t } = useTranslation();
+  React.useEffect(() => {
+    if (!linkshu || maxLength === null || transfer.status !== "issued") return;
+    let active = true;
+    void linkshu.replacementAmounts(transfer, maxLength).then((outcome) => {
+      if (!active) return;
+      if (Result.isFailure(outcome)) pushToast(t("cashuCheckFailed"));
+      setAmounts(Result.isSuccess(outcome) ? outcome.success : []);
+    });
+    return () => {
+      active = false;
+    };
+  }, [linkshu, transfer, maxLength, pushToast, t]);
+
+  const replaceToken = async (amountSat: number) => {
+    if (!commands || maxLength === null || !amounts?.includes(amountSat))
+      return null;
+    let returned = false;
+    const outcome = await commands.issueToken(
+      { replace: transfer, amountSat },
+      {
+        onReturned: () => {
+          returned = true;
+        },
+      },
+    );
+    if (outcome._tag === "Issued") return outcome.receipt;
+    const reason =
+      outcome._tag === "Failed"
+        ? outcome.error.key
+        : outcome._tag === "Busy"
+          ? "walletBusy"
+          : "payInsufficient";
+    pushToast(
+      returned ? t("cashuReturnedToWallet") + " " + t(reason) : t(reason),
+    );
+    return null;
+  };
+  return { amounts, replaceToken };
+};
 
 /** Asks the mints for the state of proofs (NUT-07); null until the linkshu runtime is up. */
 export const useInspectCashuProofStates = () =>

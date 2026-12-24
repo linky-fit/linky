@@ -113,7 +113,7 @@ export function ProfileView() {
         testID="profile-nfc"
         onPress={() => void nfc.writeProfile(npub)}
       >
-        {t("uploadProfileToNfc")}
+        {t("uploadToNfc")}
       </NfcWriteButton>
       {nfc.dialog}
       {statusText ? (

@@ -65,8 +65,10 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The server no longer has a screen's script because another version of the app was deployed. The screen offers to reload the app; nothing reloads by itself.",
   "navigation.unknownPath":
     "The web app opened on a path no screen has. linkWaiting: a link came along in the address's fragment, so the app opens its home, where the link is handled; otherwise it shows the not-found screen. The path itself is not logged.",
+  "nfc.read":
+    "An iPhone scan finished, was cancelled or failed. The result names the session status only. The scanner records the type of the accepted link separately.",
   "nfc.written":
-    "An NFC write of a linky.fit profile link or Cashu token finished on iOS or Android. Success means the tag holds the link and a token now counts as written to NFC. Cancellation can come from the user, the system sheet or leaving the screen. Disabled means NFC is off, busy means another write was running, unsupported means the phone has no NFC and error means the write failed. The operation link identifies the token. The tag contents are never logged.",
+    "An NFC write of a linky.fit profile link or Cashu token finished on iOS or Android. Success means the tag holds the link and a token now counts as written to NFC. Cancellation can come from the user, the system sheet or leaving the screen. Occupied asks before replacing existing records and tooSmall means the link exceeds the tag capacity. Disabled means NFC is off, busy means another write was running, unsupported means the phone has no NFC and error means the write failed. The operation link identifies the token. The tag contents are never logged.",
   "installBanner.prompted":
     "The user opened the browser's own install prompt from the install banner on a mobile browser. The browser then installs Linky or the user declines, which keeps the banner away like a dismissal.",
   "installBanner.dismissed":
@@ -146,7 +148,7 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
   "contacts.sharedProfileOpened":
     "A profile link (`#add/<npub>` from a linky.fit profile page) was opened once the account hydrated. The contact link identifies the saved or already existing contact whose conversation opens next; created tells which.",
   "scan.read":
-    "The scanner handed on a code read by the camera, from a picked picture, or pasted into it, before the text is handled as if typed. The payload names its kind (npub, token, invoice, bank payment, login and so on), where it came from and the scanner's entry point; never the text, which can be a token or a login secret.",
+    "The scanner handed on a code from the camera, an image, NFC or the clipboard. The payload names its kind (npub, token, invoice, bank payment, login and so on), where it came from and the scanner's entry point. The text itself can be a token or a login secret and is never logged.",
   "links.sharedProfileHeld":
     "A profile link has waited 15 s because the account's contacts have not all synced, so opening it could save a contact twice. The user got a toast; the link opens once they synced.",
   "links.inboundOpened":

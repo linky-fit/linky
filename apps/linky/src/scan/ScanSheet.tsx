@@ -14,6 +14,9 @@ import {
   useMedia,
 } from "@linky-fit/ui";
 import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
+import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
+import { usePushToast } from "@linky-fit/linky-core/react/shell";
+import { parseNativeDeepLinkUrl } from "@linky-fit/linky-core/utils/deepLinks";
 import {
   createScanSession,
   type ScanSession,
@@ -36,6 +39,7 @@ import {
   useTabsAtBottom,
 } from "../navigation/navigate";
 import { useAppActive } from "../shell/useAppActive";
+import { canReadNfc, cancelNfcRead, readNfcTag } from "../nfc/nfc";
 import { ScanCamera } from "./ScanCamera";
 import type { ScanCameras } from "./scanCameraProps";
 import { scanOpeningAtom } from "./scanOpening";
@@ -126,6 +130,27 @@ function OpenScanSheet() {
   const paste = useSingleFlight(async () => {
     await scan?.pasteScanValue();
   });
+  const pushToast = usePushToast();
+  const read = useSingleFlight(async () => {
+    if (!opening) return;
+    const result = await readNfcTag(t);
+    const { status } = result;
+    reportAppLog({
+      tag: "nfc.read",
+      summary: `NFC scan: ${status}`,
+      payload: { status },
+    });
+    if (status === "cancelled") return;
+    if (status !== "success") {
+      if (!result.message) pushToast(t("nfcReadFailed"));
+      return;
+    }
+    const text = parseNativeDeepLinkUrl(result.url)?.text;
+    if (text?.startsWith("cashu:") || text?.startsWith("nostr:"))
+      await opening.deliver(text, "nfc");
+    else pushToast(t("nfcNoLink"));
+  });
+  useEffect(() => cancelNfcRead, [opening]);
 
   const title =
     entryPoint === "contacts"
@@ -206,7 +231,7 @@ function OpenScanSheet() {
       <Stack flex={1} minHeight={wide ? 360 : 0} gap="$md">
         <MediaFrame accessibilityLabel={t("scanCameraPreview")} fill>
           <ScanCamera
-            active={appActive}
+            active={appActive && !read.busy}
             deviceId={camera.preferred}
             onCameras={onCameras}
             onCode={onCode}
@@ -257,7 +282,7 @@ function OpenScanSheet() {
               ) : null}
             </Stack>
           )}
-          {working ? (
+          {working || read.busy ? (
             <LoadingState label={t("loading")} />
           ) : (
             <>
@@ -280,6 +305,14 @@ function OpenScanSheet() {
                   testID="scan-onchain-send"
                 />
               ) : null}
+              {canReadNfc() && (
+                <ListRow
+                  icon="Radio"
+                  title={t("scanNfc")}
+                  onPress={() => void read.run()}
+                  testID="scan-nfc"
+                />
+              )}
               <Row gap="$sm" alignItems="stretch">
                 {actions.map((action) => (
                   <OptionTile

@@ -3,7 +3,8 @@ import { act, useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { testTokenText } from "../../test/cashuToken";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
-import type { NfcWriteResult } from "./nfc";
+import { writeNfcUri, type NfcWriteResult } from "./nfc";
+import { buttonNamed, press } from "../../test/dom";
 import type { PushToast } from "@linky-fit/linky-core/state/shell/toasts";
 import { useWriteTokenToNfc } from "./useNfcWrite";
 
@@ -70,9 +71,30 @@ afterEach(() => {
 });
 
 describe("useWriteTokenToNfc", () => {
+  it("only retries for the contents that the user approved", async () => {
+    const write = await renderTokenWrite();
+    const occupied = (fingerprint: string) =>
+      act(async () => {
+        nfc.settle?.({ status: "occupied", fingerprint });
+      });
+    await occupied("first");
+    expect(writeNfcUri).toHaveBeenCalledOnce();
+    await press(buttonNamed(document.body, "nfcReplace"));
+    expect(writeNfcUri).toHaveBeenLastCalledWith(
+      expect.any(String),
+      "first",
+      expect.any(Function),
+    );
+    await occupied("changed");
+    await press(buttonNamed(document.body, "payCancel"));
+    expect(writeNfcUri).toHaveBeenCalledTimes(2);
+    expect(write.markExternalized).not.toHaveBeenCalled();
+  });
+
   it.each<[NfcWriteResult, string]>([
     [{ status: "success" }, "nfcWriteTokenSuccess"],
     [{ status: "error" }, "nfcWriteFailed"],
+    [{ status: "tooSmall", capacity: 137 }, "nfcLargerTag"],
   ])(
     "%o toasts %s and marks the token only on success",
     async (result, toast) => {
