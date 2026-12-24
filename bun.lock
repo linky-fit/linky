@@ -118,7 +118,7 @@
     },
     "apps/linky": {
       "name": "@linky-fit/linky",
-      "version": "26.12.3",
+      "version": "26.12.4",
       "dependencies": {
         "@evolu/common": "8.29.0",
         "@evolu/react": "11.3.0",
