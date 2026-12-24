@@ -1,9 +1,16 @@
-import { Effect, Result, Schema } from "effect";
+import type {
+  ExternalSigner,
+  SigningIdentity,
+} from "../services/LinkstrIdentity";
+import { SignerUnavailable } from "../domain/errors";
+import { signExternal } from "./externalSigner";
+import { Effect, type Result, Schema } from "effect";
 import { generateSecretKey, getEventHash } from "nostr-tools";
 import { decrypt, encrypt } from "nostr-tools/nip44";
 import type { NostrSecretKey, Pubkey } from "../domain/primitives";
 import { Rumor, SignedSealEvent, SignedWrapEvent } from "./nostrEvent";
 import {
+  mayBeNip44Payload,
   nip44ConversationKey,
   signNostrEvent,
   verifyNostrEvent,
@@ -11,6 +18,7 @@ import {
 import { nowSeconds } from "./time";
 
 export type UnwrapFailure =
+  | "signer-unavailable"
   | "invalid-wrap"
   | "invalid-rumor-timestamp"
   | "unwrap-failed"
@@ -61,6 +69,36 @@ export const wrapRumorFor = (
   options?: WrapRumorOptions,
 ): SignedWrapEvent => {
   const seal = createSeal(rumor, senderSecretKey, recipient);
+  return wrapSeal(seal, recipient, options);
+};
+
+export const wrapForIdentity = (
+  rumor: Rumor,
+  identity: SigningIdentity,
+  recipient: Pubkey,
+  options?: WrapRumorOptions,
+) =>
+  Effect.gen(function* () {
+    if ("secretKey" in identity)
+      return wrapRumorFor(rumor, identity.secretKey, recipient, options);
+    const seal = yield* Effect.tryPromise({
+      try: async () =>
+        signExternal(identity, {
+          kind: 13,
+          content: await identity.encrypt(recipient, JSON.stringify(rumor)),
+          created_at: randomTimestampSeconds(),
+          tags: [],
+        }),
+      catch: () => new SignerUnavailable({}),
+    });
+    return wrapSeal(seal, recipient, options);
+  });
+
+const wrapSeal = (
+  seal: ReturnType<typeof signNostrEvent>,
+  recipient: Pubkey,
+  options?: WrapRumorOptions,
+) => {
   const randomKey = generateSecretKey();
   const tags: string[][] =
     options?.pushMarker === true
@@ -85,15 +123,38 @@ export const wrapRumorFor = (
   );
 };
 
+type Decryptor = ExternalSigner | { readonly secretKey: NostrSecretKey };
+
 const decryptJson = (
+  identity: Decryptor,
+  peer: Pubkey,
   payload: string,
-  conversationKey: () => Uint8Array,
-): Result.Result<unknown, UnwrapFailure> => {
-  try {
-    return Result.succeed(JSON.parse(decrypt(payload, conversationKey())));
-  } catch {
-    return Result.fail("unwrap-failed");
-  }
+  sealKey?: SealKey,
+): Effect.Effect<unknown, UnwrapFailure> => {
+  if (!("secretKey" in identity) && !mayBeNip44Payload(payload))
+    return Effect.fail("unwrap-failed");
+  const plaintext =
+    "secretKey" in identity
+      ? Effect.try({
+          try: () =>
+            decrypt(
+              payload,
+              sealKey
+                ? sealKey(peer)
+                : nip44ConversationKey(identity.secretKey, peer),
+            ),
+          catch: (): UnwrapFailure => "unwrap-failed",
+        })
+      : Effect.tryPromise({
+          try: () => identity.decrypt(peer, payload),
+          catch: (): UnwrapFailure => "signer-unavailable",
+        });
+  return Effect.flatMap(plaintext, (text) =>
+    Effect.try({
+      try: (): unknown => JSON.parse(text),
+      catch: (): UnwrapFailure => "unwrap-failed",
+    }),
+  );
 };
 
 /** The NIP-44 conversation key between the recipient and a seal's author. */
@@ -126,43 +187,50 @@ export const makeSealKeys = (recipientSecretKey: NostrSecretKey): SealKey => {
  * - the rumor id is the hash of the rumor, otherwise dedupe, receipts and
  *   retraction references can be poisoned.
  */
+export const unwrapForIdentity = (
+  wrap: SignedWrapEvent,
+  identity: Decryptor,
+  sealKey?: SealKey,
+): Effect.Effect<Result.Result<Rumor, UnwrapFailure>> =>
+  Effect.result(
+    Effect.gen(function* () {
+      if (!verifyNostrEvent(wrap)) {
+        return yield* Effect.fail<UnwrapFailure>("invalid-wrap");
+      }
+      const sealJson = yield* decryptJson(identity, wrap.pubkey, wrap.content);
+      const seal = yield* Effect.fromResult(decodeSealResult(sealJson)).pipe(
+        Effect.mapError((): UnwrapFailure => "invalid-seal"),
+      );
+      if (!verifyNostrEvent(seal)) {
+        return yield* Effect.fail<UnwrapFailure>("invalid-seal");
+      }
+
+      const rumorJson = yield* decryptJson(
+        identity,
+        seal.pubkey,
+        seal.content,
+        sealKey,
+      );
+      const rumor = yield* Effect.fromResult(decodeRumorResult(rumorJson)).pipe(
+        Effect.mapError((): UnwrapFailure => "malformed-rumor"),
+      );
+      if (
+        rumor.created_at >
+        (yield* nowSeconds) + MAX_FUTURE_RUMOR_SKEW_SECONDS
+      ) {
+        return yield* Effect.fail<UnwrapFailure>("invalid-rumor-timestamp");
+      }
+      if (rumor.pubkey !== seal.pubkey || rumor.pubkey === wrap.pubkey) {
+        return yield* Effect.fail<UnwrapFailure>("sender-forged");
+      }
+      if (rumor.id !== getEventHash(rumor)) {
+        return yield* Effect.fail<UnwrapFailure>("forged-rumor-id");
+      }
+      return rumor;
+    }),
+  );
+
 export const unwrapToRumor = (
   wrap: SignedWrapEvent,
-  recipientSecretKey: NostrSecretKey,
-  sealKey: SealKey = (sender) =>
-    nip44ConversationKey(recipientSecretKey, sender),
-): Result.Result<Rumor, UnwrapFailure> =>
-  Result.gen(function* () {
-    if (!verifyNostrEvent(wrap)) {
-      return yield* Result.fail<UnwrapFailure>("invalid-wrap");
-    }
-    const sealJson = yield* decryptJson(wrap.content, () =>
-      nip44ConversationKey(recipientSecretKey, wrap.pubkey),
-    );
-    const seal = yield* decodeSealResult(sealJson).pipe(
-      Result.mapError((): UnwrapFailure => "invalid-seal"),
-    );
-    if (!verifyNostrEvent(seal)) {
-      return yield* Result.fail<UnwrapFailure>("invalid-seal");
-    }
-
-    const rumorJson = yield* decryptJson(seal.content, () =>
-      sealKey(seal.pubkey),
-    );
-    const rumor = yield* decodeRumorResult(rumorJson).pipe(
-      Result.mapError((): UnwrapFailure => "malformed-rumor"),
-    );
-    if (
-      rumor.created_at >
-      Effect.runSync(nowSeconds) + MAX_FUTURE_RUMOR_SKEW_SECONDS
-    ) {
-      return yield* Result.fail<UnwrapFailure>("invalid-rumor-timestamp");
-    }
-    if (rumor.pubkey !== seal.pubkey || rumor.pubkey === wrap.pubkey) {
-      return yield* Result.fail<UnwrapFailure>("sender-forged");
-    }
-    if (rumor.id !== getEventHash(rumor)) {
-      return yield* Result.fail<UnwrapFailure>("forged-rumor-id");
-    }
-    return rumor;
-  });
+  secretKey: NostrSecretKey,
+) => Effect.runSync(unwrapForIdentity(wrap, { secretKey }));

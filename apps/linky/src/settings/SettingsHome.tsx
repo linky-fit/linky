@@ -356,7 +356,6 @@ function SettingsHomeBody({
           { kind: "settingsNostrIdentity" },
           "KeyRound",
           t("nostrIdentity"),
-          { disabled: !nsec?.trim() },
         )}
         <DeleteAccountRow />
         <SignOutRow

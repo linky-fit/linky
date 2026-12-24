@@ -8,7 +8,7 @@ import {
   rumorWithHash,
   tagValues,
 } from "../internal/nostrEvent";
-import type { LinkstrIdentityService } from "../services/LinkstrIdentity";
+import type { SigningIdentity } from "../services/LinkstrIdentity";
 import { AppNamespace } from "./domain";
 import type { AppMessageDraft } from "./domain";
 import { AppMessageReceived } from "./events";
@@ -41,7 +41,7 @@ export const encodeAppMessageRumor = (
 
 export const decodeAppMessageRumor = (
   rumor: Rumor,
-  identity: LinkstrIdentityService,
+  identity: SigningIdentity,
 ): Result.Result<AppMessageInboxEvent, DropReason> => {
   const app = firstTagValue(rumor.tags, "app");
   const clientId = firstTagValue(rumor.tags, "client");

@@ -3,6 +3,18 @@ import { RelayPublishResult } from "../services/NostrTransport";
 import { RelayRejection, WrapDelivery } from "./delivery";
 import { ClientId, EventId, RumorId, UnixSeconds } from "./primitives";
 
+/** The external signer could not complete the requested operation. */
+export class SignerUnavailable extends Schema.TaggedError<SignerUnavailable>()(
+  "SignerUnavailable",
+  {},
+) {}
+
+export type PeerSendError =
+  | RecipientNotReached
+  | NoRelayReachable
+  | SignerUnavailable;
+export type SingleSendError = WrapNotDelivered | SignerUnavailable;
+
 const deliveryFailureFields = {
   rumorId: RumorId,
   clientId: ClientId,

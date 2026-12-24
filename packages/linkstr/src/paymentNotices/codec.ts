@@ -9,7 +9,7 @@ import {
   rumorWithHash,
   tagValues,
 } from "../internal/nostrEvent";
-import type { LinkstrIdentityService } from "../services/LinkstrIdentity";
+import type { SigningIdentity } from "../services/LinkstrIdentity";
 import type { PaymentNoticeDraft } from "./domain";
 import { PaymentNoticeReceived } from "./events";
 import type { PaymentNoticeInboxEvent } from "./events";
@@ -40,7 +40,7 @@ export const encodePaymentNoticeRumor = (
 
 export const decodePaymentNoticeRumor = (
   rumor: Rumor,
-  identity: LinkstrIdentityService,
+  identity: SigningIdentity,
 ): Result.Result<PaymentNoticeInboxEvent, DropReason> => {
   if (
     rumor.kind !== PAYMENT_NOTICE_KIND ||

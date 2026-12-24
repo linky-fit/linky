@@ -28,7 +28,7 @@ import type {
   LocalNostrReaction,
 } from "../../types/appTypes";
 import { latestReactionByReactor } from "../../lib/chatReactions";
-import { resolveNostrChatIdentity } from "../../lib/contactIdentity";
+import { contactPubkey } from "../../lib/contactIdentity";
 import { reportChatFailure } from "../../lib/chatFailure";
 import { allWrites, type WriteOutcome } from "../../lib/storeWrite";
 import type { Translate } from "../../i18n/index";
@@ -51,7 +51,7 @@ interface UseSendReactionParams<
   TContact extends ContactIdentityRowLike,
 > {
   appendLocalNostrReaction: AppendLocalNostrReaction;
-  currentNsec: string | null;
+  currentPubkey: Pubkey | null;
   readStoredReactions: (
     messageId: string,
     reactorPubkey: string,
@@ -68,7 +68,7 @@ export const useSendReaction = <
   TContact extends ContactIdentityRowLike,
 >({
   appendLocalNostrReaction,
-  currentNsec,
+  currentPubkey,
   readStoredReactions,
   removeNostrReaction,
   route,
@@ -85,7 +85,7 @@ export const useSendReaction = <
     async (args: SendReactionArgs) => {
       if (route.kind !== "chat") return;
       if (!selectedContact) return;
-      if (!currentNsec) {
+      if (!currentPubkey) {
         setStatus(t("profileMissingNpub"));
         return;
       }
@@ -102,28 +102,21 @@ export const useSendReaction = <
       }
 
       try {
-        const identity = await resolveNostrChatIdentity(
-          currentNsec,
-          selectedContact,
-        );
-        if (
-          !identity ||
-          !isPubkey(identity.contactPubHex) ||
-          !isPubkey(identity.myPubHex)
-        ) {
+        const contactPubHex = contactPubkey(selectedContact);
+        if (!contactPubHex) {
           setStatus(t("chatMissingContactNpub"));
           return;
         }
-        const { contactPubHex, myPubHex } = identity;
+
         const latestOfMine = (reactions: readonly LocalNostrReaction[]) =>
-          latestReactionByReactor(reactions).get(myPubHex) ?? null;
+          latestReactionByReactor(reactions).get(currentPubkey) ?? null;
 
         // One reaction per user per message: replace mine, or toggle off on
         // the same emoji. UX policy lives here, not in linkstr.
         const applyChange = async () => {
           const { removed, standing } = await readStoredReactions(
             messageRumorId,
-            myPubHex,
+            currentPubkey,
           );
           const replaces = latestOfMine(standing)?.emoji.trim() !== emoji;
           if (replaces)
@@ -176,11 +169,11 @@ export const useSendReaction = <
           };
           const { id, written } = appendLocalNostrReaction({
             messageId: messageRumorId,
-            reactorPubkey: myPubHex,
+            reactorPubkey: currentPubkey,
             emoji,
             createdAtSec: sentAt,
             // The final id from the start, so a quick next change can retract it.
-            wrapId: outboxRumorId(op, myPubHex) ?? `pending:${clientId}`,
+            wrapId: outboxRumorId(op, currentPubkey) ?? `pending:${clientId}`,
             clientId,
             status: "pending",
           });
@@ -230,7 +223,7 @@ export const useSendReaction = <
     },
     [
       appendLocalNostrReaction,
-      currentNsec,
+      currentPubkey,
       enqueueOutbox,
       readStoredReactions,
       removeNostrReaction,

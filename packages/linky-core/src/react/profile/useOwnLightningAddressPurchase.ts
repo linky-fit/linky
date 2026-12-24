@@ -118,7 +118,8 @@ export const useOwnLightningAddressPurchase = ({
     [setProfileEditLnAddress],
   );
 
-  const purchaseEnabled = isFeatureEnabled("purchaseLightningAddress");
+  const purchaseEnabled =
+    !!currentNsec && isFeatureEnabled("purchaseLightningAddress");
   const canCheck =
     purchaseEnabled &&
     isProfileEditing &&

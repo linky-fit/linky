@@ -15,6 +15,7 @@ import { NOSTR_NSEC_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import { Effect, Option, Schema, Stream } from "effect";
 import { appConfig } from "../platform/config";
+import { readAmber } from "../platform/amber";
 import { deviceKv } from "../platform/deviceStorage.native";
 import { deviceSecretStore } from "../platform/secretStore.native";
 import { readNotificationContext } from "../push/notificationContextFile.native";
@@ -33,7 +34,12 @@ export async function receiveWake(id: string, wrapId: string) {
   const nsec = await deviceSecretStore.read(NOSTR_NSEC_STORAGE_KEY);
   if (!context?.acceptCalls || !nsec) return;
   const identity = identityFromNsec(nsec);
-  if (!identity || identity.pubkey !== context.recipientPubkey) return;
+  if (
+    !identity ||
+    readAmber(identity.pubkey) ||
+    identity.pubkey !== context.recipientPubkey
+  )
+    return;
   const relays = context.readRelays.filter(Schema.is(RelayUrl));
   const options = {
     secretKey: identity.secretKey,

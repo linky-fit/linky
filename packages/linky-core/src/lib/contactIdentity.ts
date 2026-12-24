@@ -1,10 +1,4 @@
-import {
-  decodeNpub,
-  identityFromNsec,
-  parsePubkey,
-  type NostrSecretKey,
-  type Pubkey,
-} from "@linky-fit/linkstr";
+import { decodeNpub, parsePubkey, type Pubkey } from "@linky-fit/linkstr";
 import { boundedMemo } from "../utils/boundedMemo";
 import { UNKNOWN_CONTACT_ID_PREFIX } from "../utils/constants";
 import { normalizeNpubIdentifier } from "../utils/nostrNpub";
@@ -53,36 +47,6 @@ export const readUnknownContactIdPubkey = (
   );
 };
 
-interface ResolvedNostrChatIdentity {
-  contactPubHex: string;
-  myPubHex: string;
-  privBytes: NostrSecretKey;
-}
-
-export const resolveNostrChatIdentity = async (
-  currentNsec: string,
-  contact: ContactIdentityRowLike,
-): Promise<ResolvedNostrChatIdentity | null> => {
-  const identity = identityFromNsec(currentNsec);
-  if (!identity) throw new Error("invalid nsec");
-
-  const unknownPubkeyHex = readUnknownPubkeyHex(contact);
-  if (unknownPubkeyHex) {
-    return {
-      contactPubHex: unknownPubkeyHex,
-      myPubHex: identity.pubkey,
-      privBytes: identity.secretKey,
-    };
-  }
-
-  const contactNpub = normalizeNpubIdentifier(contact.npub ?? "");
-  if (!contactNpub) return null;
-
-  const contactPubkey = parsePubkey(contactNpub);
-  if (!contactPubkey) return null;
-  return {
-    contactPubHex: contactPubkey,
-    myPubHex: identity.pubkey,
-    privBytes: identity.secretKey,
-  };
-};
+export const contactPubkey = (contact: ContactIdentityRowLike): Pubkey | null =>
+  readUnknownPubkeyHex(contact) ??
+  parsePubkeyOnce(normalizeNpubIdentifier(contact.npub ?? "") ?? "");

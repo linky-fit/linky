@@ -28,13 +28,7 @@ export const linkstrRuntimeAtom = Atom.runtime((get) => {
       : Effect.succeed(
           Layer.fresh(
             linkstrServices({
-              secretKey: config.secretKey,
-              dmRelays: config.dmRelays,
-              appMessageFallback: config.appMessageFallback,
-              readRelays: config.readRelays,
-              writeRelays: config.writeRelays,
-              // Both decorators are transparent taps over the same raw transport:
-              // health folds connection state, the inspector streams diagnostics.
+              ...config,
               transport: inspectTransport(
                 observeTransport(
                   config.transport ??
@@ -43,7 +37,9 @@ export const linkstrRuntimeAtom = Atom.runtime((get) => {
                       subscribeWakeups: config.subscribeWakeups,
                       auth: config.dmRelays
                         ? {
-                            secretKey: config.secretKey,
+                            ...(config.signer
+                              ? { signer: config.signer }
+                              : { secretKey: config.secretKey }),
                             relays: [
                               ...config.readRelays,
                               ...(config.writeRelays ?? []),
@@ -54,10 +50,6 @@ export const linkstrRuntimeAtom = Atom.runtime((get) => {
                     }),
                 ),
               ),
-              outboxStore: config.outboxStore,
-              inboxCursorStore: config.inboxCursorStore,
-              handledWrapStore: config.handledWrapStore,
-              watchCoverageStore: config.watchCoverageStore,
             }).pipe(
               Layer.provideMerge(
                 config.inspector === true ? Inspector.live : Inspector.disabled,

@@ -35,7 +35,10 @@ import {
 } from "@linky-fit/linky-core/state/session/evolu";
 import { evoluServersAtom } from "@linky-fit/linky-core/state/session/evoluSettings";
 import { isLaneMigrationDoneLocally } from "@linky-fit/linky-core/lib/laneToShardMigration";
-import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
+import {
+  externalSignerAtom,
+  sessionAtom,
+} from "@linky-fit/linky-core/state/session/session";
 import { readLinkyStore } from "@linky-fit/linky-core/state/session/store";
 import {
   LOCAL_NPUB_CASH_CLAIM_INBOX_STORAGE_KEY_PREFIX,
@@ -257,6 +260,7 @@ const pendingPaymentPrefixes = [
 
 export async function deleteAccount(registry: Registry) {
   report("confirmed");
+  if (registry.get(externalSignerAtom)) return "deleteDisconnectAmber" as const;
   const { kv, lifecycle, config } = registry.get(platformAtom);
   const session = registry.get(sessionAtom);
   const opened = registry.get(evoluAtom);

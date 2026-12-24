@@ -10,7 +10,7 @@ import { usePushToast, useSetStatus } from "@linky-fit/linky-core/react/shell";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { chatSendBusyAtom } from "@linky-fit/linky-core/state/messages/chat";
 import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
-import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { normalizeSearchText } from "@linky-fit/linky-core/utils/searchText";
 import {
@@ -107,7 +107,7 @@ function Preview({
   const [sending, setSending] = useState(false);
   const running = useRef(false);
   const [busy, setBusy] = useAtom(chatSendBusyAtom);
-  const currentNsec = useAtomValue(currentNsecAtom);
+  const currentPubkey = useAtomValue(currentPubkeyAtom);
   const writes = useAtomSuspense(chatWritesAtom).value;
   const send = useSendChatMessage({
     appendLocalNostrMessage: writes.appendLocalNostrMessage,
@@ -116,7 +116,7 @@ function Preview({
     clearAttachedListing: () => {},
     chatDraft: text,
     chatSendIsBusy: busy,
-    currentNsec,
+    currentPubkey,
     route: { kind: "chat" },
     replyContext: null,
     readReplyContext: () => null,

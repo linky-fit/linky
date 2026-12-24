@@ -1,5 +1,6 @@
 import {
   ClientId,
+  Pubkey,
   EnqueueReceipt,
   OutboxJobId,
   RumorId,
@@ -34,6 +35,7 @@ const { enqueueOutboxMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("@linky-fit/linkstr-react", () => ({
+  useAtomValue: () => null,
   useLinkstrCommands: () => ({
     enqueueOutbox: enqueueOutboxMock,
     fetchPeerPreferences: async () =>
@@ -43,7 +45,7 @@ vi.mock("@linky-fit/linkstr-react", () => ({
 
 import { useSendChatMessage } from "@linky-fit/linky-core/react/messages/useSendChatMessage";
 
-const CURRENT_NSEC = nip19.nsecEncode(createSecretKey(1));
+const ME = Pubkey.make(getPublicKey(createSecretKey(1)));
 const CONTACT_NPUB = nip19.npubEncode(getPublicKey(createSecretKey(2)));
 const REPLY: ReplyContext = {
   replyToId: "44".repeat(32),
@@ -91,7 +93,7 @@ const setup = async () => {
       chatDraft: draft,
       chatSendIsBusy: busy,
       clearAttachedListing: () => {},
-      currentNsec: CURRENT_NSEC,
+      currentPubkey: ME,
       route: { kind: "chat" },
       replyContext: reply,
       readReplyContext: () => null,

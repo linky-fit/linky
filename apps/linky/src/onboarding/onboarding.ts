@@ -15,6 +15,7 @@ export type RestoreResult =
 export interface Onboarding {
   readonly busy: boolean;
   readonly draft: ProfileDraft | null;
+  readonly createWithAmber: () => Promise<boolean>;
   /** Drafts a new account; false when no seed could be made. */
   readonly createAccount: () => Promise<boolean>;
   readonly setName: (name: string) => void;

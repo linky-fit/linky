@@ -1,4 +1,5 @@
-import { StatusDraft } from "@linky-fit/linkstr";
+import { connectAmber, saveAmber } from "../platform/amber";
+import { decodeNpub, StatusDraft } from "@linky-fit/linkstr";
 import {
   linkstrConfigAtom,
   RegistryContext,
@@ -111,6 +112,36 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     return {
       busy,
       draft,
+      createWithAmber: () =>
+        whileBusy(async () => {
+          try {
+            const pubkey = await connectAmber();
+            if (!pubkey) return true;
+            const account = await draftNewAccount(lang);
+            if (!account) return false;
+            const local = decodeNpub(account.npub);
+            const secrets = await identitySecretsFromSlip39(
+              account.nsec,
+              account.slip39Seed,
+            );
+            if (!local || !secrets) return false;
+            await triggerPasswordManagerSeedSave({
+              displayName: account.name,
+              password: account.slip39Seed,
+            });
+            saveAmber(local, pubkey);
+            const adopted = await adoptAccountAlone(ports(), secrets, false);
+            if (adopted._tag !== "Adopted") {
+              saveAmber(local, null);
+              return false;
+            }
+            inboundLinks.carryAcrossReload();
+            ports().lifecycle.reload();
+            return true;
+          } catch {
+            return false;
+          }
+        }),
       createAccount: () =>
         whileBusy(async () => {
           const created = await draftNewAccount(lang);

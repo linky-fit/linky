@@ -3,7 +3,7 @@ import {
   EditMessageDraft,
   MessageText,
   OutboxRef,
-  Pubkey,
+  type Pubkey,
   RumorId,
 } from "@linky-fit/linkstr";
 import { useLinkstrCommands } from "@linky-fit/linkstr-react";
@@ -16,12 +16,11 @@ import type {
   UpdateLocalNostrMessage,
 } from "../../types/appTypes";
 import type { EditChatContext } from "../../state/messages/chat";
-import { resolveNostrChatIdentity } from "../../lib/contactIdentity";
+import { contactPubkey } from "../../lib/contactIdentity";
 import type { Translate } from "../../i18n/index";
 import { LocalizedError } from "../../utils/localizedError";
 import { browserReportsOffline } from "../../utils/browserState";
 
-const isPubkey = Schema.is(Pubkey);
 const isRumorId = Schema.is(RumorId);
 const decodeMessageText = Schema.decodeUnknownResult(MessageText);
 
@@ -33,7 +32,7 @@ interface UseEditChatMessageParams<
 > {
   chatDraft: string;
   chatSendIsBusy: boolean;
-  currentNsec: string | null;
+  currentPubkey: Pubkey | null;
   editContext: EditChatContext | null;
   route: TRoute;
   selectedContact: TContact | null;
@@ -51,7 +50,7 @@ export const useEditChatMessage = <
 >({
   chatDraft,
   chatSendIsBusy,
-  currentNsec,
+  currentPubkey,
   editContext,
   route,
   selectedContact,
@@ -75,7 +74,7 @@ export const useEditChatMessage = <
     const text = chatDraft.trim();
     if (!text) return;
 
-    if (!currentNsec) {
+    if (!currentPubkey) {
       setStatus(t("profileMissingNpub"));
       return;
     }
@@ -84,15 +83,12 @@ export const useEditChatMessage = <
     setChatSendIsBusy(true);
 
     try {
-      const identity = await resolveNostrChatIdentity(
-        currentNsec,
-        selectedContact,
-      );
-      if (!identity || !isPubkey(identity.contactPubHex)) {
+      const contactPubHex = contactPubkey(selectedContact);
+      if (!contactPubHex) {
         setStatus(t("chatMissingContactNpub"));
         return;
       }
-      const { contactPubHex, myPubHex } = identity;
+
       const content = decodeMessageText(text);
       if (Result.isFailure(content)) {
         throw new Error("invalid message text");
@@ -123,7 +119,7 @@ export const useEditChatMessage = <
         content: text,
         status: "pending",
         wrapId: `pending:edit:${clientId}`,
-        pubkey: myPubHex,
+        pubkey: currentPubkey,
         clientId,
         rumorId: editedFromId,
         isEdited: true,
@@ -153,7 +149,7 @@ export const useEditChatMessage = <
   }, [
     chatDraft,
     chatSendIsBusy,
-    currentNsec,
+    currentPubkey,
     editContext,
     enqueueOutbox,
     route.kind,
