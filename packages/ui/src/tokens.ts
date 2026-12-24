@@ -175,7 +175,7 @@ export const easing = {
 
 export const enterScale = { subtle: 0.96, pop: 0.8 };
 
-export const breakpoint = { wide: 961 };
+export const breakpoint = { short: 800, wide: 961 };
 
 export const shadow = {
   raised: "0px 4px 12px $shadowColor",

@@ -33,9 +33,14 @@ export function AmountKeypad({
         flexGrow={1}
         justifyContent="center"
         gap="$md"
+        $short={{ gap: "$sm" }}
         $wide={{ flexGrow: 0 }}
       >
-        <Stack testID="amount-display" paddingVertical="$xl">
+        <Stack
+          testID="amount-display"
+          paddingVertical="$xl"
+          $short={{ paddingVertical: "$none" }}
+        >
           <DisplayAmount
             amount={Number.isFinite(amountSat) && amountSat > 0 ? amountSat : 0}
             typedValue={input.inputDisplayValue}
