@@ -43,7 +43,7 @@ import type { SeenReceiptInboxEvent } from "../seenReceipts/events";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
 import { NostrTransport } from "../services/NostrTransport";
 import { RelayPolicy } from "../services/RelayPolicy";
-import { decodeWrapEvent } from "./decodeWrapEvent";
+import { decodeWrapEventEffect } from "./decodeWrapEvent";
 import { HandledWrapStore } from "./HandledWrapStore";
 import { InboxCursorStore } from "./InboxCursorStore";
 import { WrapDropped } from "./events";
@@ -192,7 +192,8 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
     make: Effect.gen(function* () {
       const identity = yield* LinkstrIdentity;
       // Held only by this inbox, so its derived keys go with it.
-      const sealKey = makeSealKeys(identity.secretKey);
+      const sealKey =
+        "secretKey" in identity ? makeSealKeys(identity.secretKey) : undefined;
       const transport = yield* NostrTransport;
       const { dmRelays, readRelays } = yield* RelayPolicy;
       // Fixed-route senders still address the general read relays.
@@ -238,7 +239,11 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
               } else {
                 for (const raw of answer.success) {
                   if (wrapIdOf(raw) !== wrapId) continue;
-                  const { event } = decodeWrapEvent(raw, identity, sealKey);
+                  const { event } = yield* decodeWrapEventEffect(
+                    raw,
+                    identity,
+                    sealKey,
+                  );
                   if (event._tag !== "WrapDropped") return event;
                   dropped ??= event;
                 }
@@ -293,6 +298,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
           if (isUnixSeconds(since))
             yield* handledWraps.forgetBefore(UnixSeconds.make(since));
           let newestConfirmed = 0;
+          let signerUnavailable = false;
           let outstanding = 0;
           // Relays that have not finished a walk since it last started; every
           // read relay starts here, so one that is slow to answer holds too.
@@ -320,6 +326,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
             if (closed || outstanding > 0 || walking.size > 0)
               return Effect.void;
             Deferred.doneUnsafe(caughtUp, Exit.void);
+            if (signerUnavailable) return Effect.void;
             const confirmed = Math.min(
               newestConfirmed,
               ...unresolvedBoundaries.values(),
@@ -549,10 +556,16 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
                 yield* settle(null);
                 return Option.none();
               }
-              const decoded = decodeWrapEvent(raw, identity, sealKey);
+              const decoded = yield* decodeWrapEventEffect(
+                raw,
+                identity,
+                sealKey,
+              );
               if (decoded.wrap === null) {
                 const { event } = decoded;
                 const createdAt = createdAtOf(raw);
+                if (event.reason === "signer-unavailable")
+                  signerUnavailable = true;
                 const final =
                   event.wrapId !== null &&
                   createdAt !== null &&

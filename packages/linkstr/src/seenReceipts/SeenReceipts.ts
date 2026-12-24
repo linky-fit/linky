@@ -1,5 +1,5 @@
 import { Context, Effect, Layer } from "effect";
-import type { NoRelayReachable, RecipientNotReached } from "../domain/errors";
+import type { PeerSendError } from "../domain/errors";
 import {
   makeWrapSendContext,
   recipientInbox,
@@ -17,10 +17,7 @@ export class SeenReceipts extends Context.Service<SeenReceipts>()(
       const publish = (
         draft: SeenReceiptDraft,
         inbox?: ReturnType<typeof recipientInbox>,
-      ): Effect.Effect<
-        SeenReceiptSendReceipt,
-        RecipientNotReached | NoRelayReachable
-      > =>
+      ): Effect.Effect<SeenReceiptSendReceipt, PeerSendError> =>
         sendToPeer(context, "seenReceipts.send", draft, {
           inbox,
           encode: encodeSeenReceiptRumor,
@@ -32,10 +29,7 @@ export class SeenReceipts extends Context.Service<SeenReceipts>()(
 
       const sendLatest = (
         draftNow: () => SeenReceiptDraft | null,
-      ): Effect.Effect<
-        SeenReceiptSendReceipt | null,
-        RecipientNotReached | NoRelayReachable
-      > =>
+      ): Effect.Effect<SeenReceiptSendReceipt | null, PeerSendError> =>
         Effect.gen(function* () {
           const { relayPolicy, transport } = context;
           const peer = relayPolicy.dmRelays ? draftNow()?.to : undefined;

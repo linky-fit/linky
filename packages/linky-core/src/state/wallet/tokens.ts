@@ -18,7 +18,6 @@ import {
   CashuTokenText,
   ClientId,
   decodeNpub,
-  identityFromNsec,
   encodeNpub,
   Pubkey,
 } from "@linky-fit/linkstr";
@@ -42,7 +41,7 @@ import {
 } from "@linky-fit/linkstr-react";
 import { platformAtom } from "../platform";
 import { allowTestMintsAtom } from "../session/settings";
-import { currentNsecAtom } from "../session/session";
+import { currentNpubAtom } from "../session/session";
 import { defaultMintAtom } from "./defaultMint";
 import { walletOpsAtom, type WalletOps } from "./opQueue";
 import {
@@ -184,7 +183,7 @@ export interface TokensDeps {
     "appendLocalNostrMessage" | "updateLocalNostrMessage"
   >;
   readonly defaultMint: string | null;
-  readonly currentNsec: string | null;
+  readonly currentNpub: string | null;
   readonly isOnline: () => boolean;
   readonly linkshu: Pick<
     LinkshuCommands,
@@ -362,7 +361,7 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
     if (!transfer || !tokenText) return { _tag: "InvalidToken" };
     const id = ContactId.fromUnknown(contact.id);
     if (!id.ok) return { _tag: "ContactNotFound" };
-    if (!deps.currentNsec) return { _tag: "MissingIdentity" };
+    if (!deps.currentNpub) return { _tag: "MissingIdentity" };
     const contactNpub = normalizeNpubIdentifier(contact.npub ?? "");
     const contactPubHex =
       normalizePubkeyHex(contact.unknownPubkeyHex) ??
@@ -389,8 +388,6 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
       });
 
     try {
-      const identity = identityFromNsec(deps.currentNsec);
-      if (!identity) throw new Error("invalid nsec");
       const token = decodeCashuTokenText(tokenText);
       if (Result.isFailure(token)) throw new Error("invalid cashu token");
       const prefs = await deps.linkstr.fetchPeerPreferences(contactPubHex);
@@ -411,7 +408,7 @@ export const makeTokensCommands = (deps: TokensDeps): TokensCommands => {
       const queued = await publishCashuMessagePayment({
         appendLocalNostrMessage: chat.appendLocalNostrMessage,
         updateLocalNostrMessage: chat.updateLocalNostrMessage,
-        currentNpub: encodeNpub(identity.pubkey),
+        currentNpub: deps.currentNpub,
         contactNpub: encodeNpub(contactPubHex),
         contactId,
         enqueueOutbox: deps.linkstr.enqueueOutbox,
@@ -595,7 +592,7 @@ export const tokensCommandsAtom = Atom.readable((get) =>
       makeTokensCommands({
         allowTestMints: get(allowTestMintsAtom),
         chat,
-        currentNsec: get(currentNsecAtom),
+        currentNpub: get(currentNpubAtom),
         defaultMint: get(defaultMintAtom),
         isOnline: get(platformAtom).lifecycle.isOnline,
         linkshu,

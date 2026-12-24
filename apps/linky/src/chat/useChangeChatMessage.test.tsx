@@ -1,4 +1,5 @@
 import {
+  Pubkey,
   ClientId,
   EnqueueReceipt,
   OutboxJobId,
@@ -61,7 +62,7 @@ const setup = async () => {
   } = { edit: async () => {}, remove: async () => {} };
   const Harness = () => {
     const shared = {
-      currentNsec: nip19.nsecEncode(createSecretKey(1)),
+      currentPubkey: Pubkey.make(getPublicKey(createSecretKey(1))),
       selectedContact: {
         id: "contact-1",
         npub: PEER_NPUB,

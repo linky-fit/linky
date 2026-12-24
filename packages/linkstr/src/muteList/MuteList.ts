@@ -12,13 +12,17 @@ import {
 } from "effect";
 import type { Cause, Scope } from "effect";
 import { decrypt, encrypt } from "nostr-tools/nip44";
-import { nip44ConversationKey } from "../internal/secp256k1";
+import { nip44ConversationKey, mayBeNip44Payload } from "../internal/secp256k1";
 import type { PlainEventReceipt } from "../domain/delivery";
 import type {
   AllRelaysUnreachable,
   NoRelayAcceptedEvent,
 } from "../domain/errors";
-import { NoReadRelaysConfigured, SomeRelaysUnanswered } from "../domain/errors";
+import {
+  NoReadRelaysConfigured,
+  SomeRelaysUnanswered,
+  SignerUnavailable,
+} from "../domain/errors";
 import {
   EventId,
   isPubkey,
@@ -86,7 +90,6 @@ const decodeChangeTags = Schema.decodeUnknownOption(
 
 const encodeChanges = (
   changes: ReadonlyArray<MuteListChange>,
-  conversationKey: Uint8Array,
   privateKeys: ReadonlyArray<Pubkey>,
 ): string => {
   const times = new Map(changes.map((c) => [c.pubkey, c.at]));
@@ -96,7 +99,7 @@ const encodeChanges = (
       .filter((c) => !privateKeys.includes(c.pubkey))
       .map((c) => [c.muted ? "muted" : "unmuted", c.pubkey, String(c.at)]),
   ];
-  return tags.length ? encrypt(JSON.stringify(tags), conversationKey) : "";
+  return tags.length ? JSON.stringify(tags) : "";
 };
 
 const decryptOrNull = (
@@ -111,8 +114,7 @@ const decryptOrNull = (
 };
 
 // Content another client encrypted differently, or none, holds no changes.
-const decodeChanges = (content: string, conversationKey: Uint8Array) => {
-  const plaintext = content ? decryptOrNull(content, conversationKey) : null;
+const decodeChanges = (plaintext: string | null) => {
   const tags =
     plaintext === null
       ? []
@@ -148,10 +150,17 @@ export class MuteList extends Context.Service<MuteList>()("linkstr/MuteList", {
     };
     const inspector = yield* Inspector.orNoop;
 
-    const ownKey = nip44ConversationKey(
-      context.identity.secretKey,
-      context.identity.pubkey,
-    );
+    const { identity } = context;
+    const ownKey =
+      "secretKey" in identity
+        ? nip44ConversationKey(identity.secretKey, identity.pubkey)
+        : null;
+    const encryptChanges = (text: string) =>
+      !text
+        ? Effect.succeed("")
+        : "encrypt" in identity
+          ? Effect.promise(() => identity.encrypt(identity.pubkey, text))
+          : Effect.sync(() => encrypt(text, ownKey!));
 
     const relays: Effect.Effect<
       ReadonlyArray<RelayUrl>,
@@ -176,37 +185,49 @@ export class MuteList extends Context.Service<MuteList>()("linkstr/MuteList", {
     const isOwnMuteList = (event: SignedPlainEvent): boolean =>
       event.pubkey === context.identity.pubkey && event.kind === MUTE_LIST_KIND;
 
-    const decodeMuteList = (event: SignedPlainEvent): FetchedMuteList => {
-      const { privateKeys, changes } = decodeChanges(event.content, ownKey);
-      return new FetchedMuteList({
-        eventId: event.id,
-        pubkeys: [
-          ...new Set([...tagValues(event.tags, "p"), ...privateKeys]),
-        ].filter(isPubkey),
-        changes,
-        createdAt: UnixSeconds.make(event.created_at),
+    const decodeMuteList = (event: SignedPlainEvent) =>
+      Effect.gen(function* () {
+        const plaintext = !mayBeNip44Payload(event.content)
+          ? null
+          : "decrypt" in identity
+            ? yield* Effect.tryPromise({
+                try: () => identity.decrypt(identity.pubkey, event.content),
+                catch: () => new SignerUnavailable({}),
+              })
+            : decryptOrNull(event.content, ownKey!);
+        const { privateKeys, changes } = decodeChanges(plaintext);
+        return new FetchedMuteList({
+          eventId: event.id,
+          pubkeys: [
+            ...new Set([...tagValues(event.tags, "p"), ...privateKeys]),
+          ].filter(isPubkey),
+          changes,
+          createdAt: UnixSeconds.make(event.created_at),
+        });
       });
-    };
 
     const publishMuteList = (
       pubkeys: ReadonlyArray<Pubkey>,
       options: PublishMuteListOptions = {},
     ): Effect.Effect<PlainEventReceipt, NoRelayAcceptedEvent> =>
-      deliverPlainEvent(
-        context,
-        {
-          kind: MUTE_LIST_KIND,
-          tags: options.private
-            ? []
-            : pubkeys.map((pubkey): Array<string> => ["p", pubkey]),
-          content: encodeChanges(
-            options.changes ?? [],
-            ownKey,
-            options.private ? pubkeys : [],
-          ),
-        },
-        options.replaces,
-      ).pipe(
+      Effect.gen(function* () {
+        return yield* deliverPlainEvent(
+          context,
+          {
+            kind: MUTE_LIST_KIND,
+            tags: options.private
+              ? []
+              : pubkeys.map((pubkey): Array<string> => ["p", pubkey]),
+            content: yield* encryptChanges(
+              encodeChanges(
+                options.changes ?? [],
+                options.private ? pubkeys : [],
+              ),
+            ),
+          },
+          options.replaces,
+        );
+      }).pipe(
         Effect.map((receipt) => ({
           result: receipt,
           eventIds: [receipt.eventId],
@@ -216,7 +237,10 @@ export class MuteList extends Context.Service<MuteList>()("linkstr/MuteList", {
 
     const fetchOwnMuteList = (): Effect.Effect<
       FetchedMuteList | null,
-      AllRelaysUnreachable | SomeRelaysUnanswered | NoReadRelaysConfigured
+      | AllRelaysUnreachable
+      | SomeRelaysUnanswered
+      | NoReadRelaysConfigured
+      | SignerUnavailable
     > =>
       Effect.gen(function* () {
         const { events, failures } = yield* fetchRawEvents(
@@ -230,7 +254,7 @@ export class MuteList extends Context.Service<MuteList>()("linkstr/MuteList", {
         if (newest === undefined && failures.length > 0)
           return yield* new SomeRelaysUnanswered({ failures });
         if (newest === undefined) return { result: null, eventIds: [] };
-        return { result: decodeMuteList(newest), eventIds: [newest.id] };
+        return { result: yield* decodeMuteList(newest), eventIds: [newest.id] };
       }).pipe(inspectPlainOperation(inspector, "muteList.fetchOwn", null));
 
     /**
@@ -260,24 +284,25 @@ export class MuteList extends Context.Service<MuteList>()("linkstr/MuteList", {
           ),
         );
         let newestSeen = 0;
-        const isNewer = (event: SignedPlainEvent): boolean => {
-          if (event.created_at <= newestSeen) return false;
-          newestSeen = event.created_at;
-          return true;
-        };
         return Stream.fromQueue(raw).pipe(
           Stream.filterMap(
             Filter.fromPredicateOption((event) =>
               Result.match(decodeVerifiedPlainEvent(event), {
                 onFailure: () => Option.none<SignedPlainEvent>(),
                 onSuccess: (verified) =>
-                  isOwnMuteList(verified) && isNewer(verified)
+                  isOwnMuteList(verified) && verified.created_at > newestSeen
                     ? Option.some(verified)
                     : Option.none(),
               }),
             ),
           ),
-          Stream.map(decodeMuteList),
+          Stream.mapEffect((event) => Effect.result(decodeMuteList(event))),
+          Stream.filterMap((result) => result),
+          Stream.filter((list) => {
+            if (list.createdAt <= newestSeen) return false;
+            newestSeen = list.createdAt;
+            return true;
+          }),
         );
       });
 

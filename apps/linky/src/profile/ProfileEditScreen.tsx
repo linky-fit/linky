@@ -7,7 +7,10 @@ import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffe
 import { useOwnLightningAddressPurchase } from "@linky-fit/linky-core/react/profile/useOwnLightningAddressPurchase";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { ownedLightningAddressesAtom } from "@linky-fit/linky-core/state/contacts/profiles";
-import { currentNpubAtom } from "@linky-fit/linky-core/state/session/session";
+import {
+  currentNpubAtom,
+  externalSignerAtom,
+} from "@linky-fit/linky-core/state/session/session";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import {
   Avatar,
@@ -54,6 +57,7 @@ export function ProfileEditScreen() {
     onSelected: editor.onProfilePhotoSelected,
     onError: editor.onProfilePhotoError,
   });
+  const external = useAtomValue(externalSignerAtom);
   const npub = useAtomValue(currentNpubAtom);
   const profile = useEffectiveProfile();
   const owned = useAtomValue(ownedLightningAddressesAtom);
@@ -73,7 +77,7 @@ export function ProfileEditScreen() {
     owned.addresses
       .map((address) => address.trim().toLowerCase())
       .find(Boolean) ??
-    profile.derivedProfile?.lnAddress ??
+    (external ? null : profile.derivedProfile?.lnAddress) ??
     null;
   const canRestore =
     restoreLightningAddress !== null &&
@@ -162,6 +166,7 @@ export function ProfileEditScreen() {
                 )
               }
               selected={editor.profileSelectedPictureKind === "custom"}
+              disabled={!!external}
               onPress={photo.pick}
             />
           </Row>

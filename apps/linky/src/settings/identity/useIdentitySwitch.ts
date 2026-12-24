@@ -4,6 +4,8 @@ import {
 } from "../../beacon/identityChange";
 import {
   decodeNsec,
+  type Pubkey,
+  identityFromNsec,
   derivePubkey,
   encodeNpub,
   ProfileMetadata,
@@ -42,6 +44,7 @@ import {
 } from "@linky-fit/linky-core/state/session/identity";
 import {
   currentNpubAtom,
+  externalSignerAtom,
   sessionAtom,
   sessionSecrets,
 } from "@linky-fit/linky-core/state/session/session";
@@ -67,6 +70,8 @@ import {
   keepCachedLinkAtNextStart,
 } from "../../links/forgetInboundLinks";
 import { deviceSecretStore } from "../../platform/secretStore";
+import { forgetPushRegistration } from "../../push/forgetPushRegistration";
+import { connectAmber, saveAmber } from "../../platform/amber";
 import { publishCandidateProfile } from "./publishCandidateProfile";
 import {
   switchStoredIdentity,
@@ -104,6 +109,7 @@ export const useIdentitySwitch = () => {
   const currentNsec = (secrets?.nsec ?? "").trim();
   const seed = (secrets?.slip39Seed ?? "").trim();
   const currentNpub = useAtomValue(currentNpubAtom);
+  const signer = useAtomValue(externalSignerAtom);
   const source = useAtomValue(nostrIdentitySourceAtom);
   const [pending, setPending] = useAtom(pendingIdentitySwitchAtom);
   const myProfileMetadata = useAtomValue(myProfileMetadataAtom);
@@ -341,6 +347,37 @@ export const useIdentitySwitch = () => {
     [busy],
   );
 
+  const changeAmber = useCallback(
+    (disconnect: boolean) =>
+      runBusy(async () => {
+        const local = identityFromNsec(currentNsec);
+        if (!local || (!disconnect && !seed)) return;
+        let stopped = false;
+        try {
+          const next: Pubkey | null = disconnect ? null : await connectAmber();
+          if (!disconnect && !next) return;
+          if (
+            !forgetCachedLinkAtNextStart(kv, encodeNpub(next ?? local.pubkey))
+          )
+            throw new Error("Storage unavailable");
+          stopped = true;
+          if (!(await stopBeaconBeforeIdentityChange(kv)))
+            throw new LocalizedError("beaconNotStopped");
+          if (next && !signer) await forgetPushRegistration(currentNsec);
+          saveAmber(local.pubkey, next);
+          forgetInboundLinks();
+          lifecycle.reload();
+        } catch (error) {
+          if (stopped) {
+            identityChangeAbandoned();
+            keepCachedLinkAtNextStart(kv);
+          }
+          pushToast(t(localizedErrorKey(error, "amberFailed")));
+        }
+      }),
+    [currentNsec, kv, lifecycle, pushToast, runBusy, seed, signer, t],
+  );
+
   const pasteCustomIdentity = useCallback(
     () =>
       runBusy(async () => {
@@ -442,7 +479,9 @@ export const useIdentitySwitch = () => {
   return {
     lang,
     source,
-    currentNsec,
+    currentNsec: signer ? "" : currentNsec,
+    signer,
+    changeAmber,
     hasSeed: seed.length > 0,
     derived,
     attached,

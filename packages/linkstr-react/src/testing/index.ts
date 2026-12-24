@@ -20,7 +20,7 @@ export const relayB = RelayUrl.make("wss://relay-b.test");
 export const configWith = (
   identity: LinkstrIdentityService,
   transport: Layer.Layer<NostrTransport>,
-  overrides?: Partial<LinkstrConfig>,
+  overrides?: Partial<Omit<LinkstrConfig, "signer" | "secretKey">>,
 ): LinkstrConfig => ({
   secretKey: identity.secretKey,
   readRelays: [relayA],

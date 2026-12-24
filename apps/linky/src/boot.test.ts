@@ -13,6 +13,16 @@ import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { BEACON_KEYS_STORAGE_KEY } from "@linky-fit/linky-core/lib/beaconKeys";
 import { NOSTR_NSEC_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  currentNsecAtom,
+  currentNpubAtom,
+} from "@linky-fit/linky-core/state/session/session";
+import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import {
+  blockPubkey,
+  readBlockList,
+} from "@linky-fit/linky-core/lib/blockList";
+import { saveAmber } from "./platform/amber";
 import { boot } from "./boot";
 import { IDENTITY_SWITCH_PENDING_STORAGE_KEY } from "./settings/identity/storedIdentitySwitch";
 
@@ -38,6 +48,13 @@ const read = async (key: string): Promise<SecretRead> => {
   const value = phone.secrets.get(key);
   return value === undefined ? { _tag: "Missing" } : { _tag: "Found", value };
 };
+
+vi.mock("./platform/amberPort", () => ({
+  modulePort: null,
+  get amberStorage() {
+    return device.kv;
+  },
+}));
 
 vi.mock("./platform/ports", () => ({
   makePlatformPorts: () =>
@@ -136,6 +153,27 @@ const pendingSwitch = (from: string, to: string) =>
   });
 
 describe("boot", () => {
+  it("keeps the Amber identity when the signer is missing until explicit disconnect", async () => {
+    phone.unreadable = new Set();
+    phone.secrets = new Map([[NOSTR_NSEC_STORAGE_KEY, OLD.nsec]]);
+    const local = derivePubkey(NostrSecretKey.make(createSecretKey(1)));
+    blockPubkey(device.kv, local);
+    saveAmber(local, derivePubkey(NostrSecretKey.make(createSecretKey(2))));
+    const signed = await boot();
+    expect(signed?.registry.get(currentNpubAtom)).toBe(NEW.npub);
+    expect(signed?.registry.get(currentNsecAtom)).toBeNull();
+    const scoped = signed!.registry.get(platformAtom).kv;
+    expect(readBlockList(scoped)).toEqual([]);
+    blockPubkey(scoped, derivePubkey(NostrSecretKey.make(createSecretKey(3))));
+    saveAmber(local, null);
+    const disconnected = await boot();
+    expect(readBlockList(disconnected!.registry.get(platformAtom).kv)).toEqual([
+      local,
+    ]);
+    expect(disconnected?.registry.get(currentNpubAtom)).toBe(OLD.npub);
+    expect(disconnected?.registry.get(currentNsecAtom)).toBe(OLD.nsec);
+  });
+
   it.each([
     ["undoing", "nsec1old"],
     ["finishing", "nsec1new"],

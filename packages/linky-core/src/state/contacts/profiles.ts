@@ -6,7 +6,7 @@ import {
   type DerivedProfileDefaults,
 } from "../../lib/derivedProfile";
 import { defaultMintAtom } from "../wallet/defaultMint";
-import { currentNpubAtom } from "../session/session";
+import { externalSignerAtom, currentNpubAtom } from "../session/session";
 import { displayPrefsAtom } from "../shell/displayPrefs";
 
 /** Watch-fed Nostr profile facts per npub; `null` means the profile has none. */
@@ -79,7 +79,9 @@ export const effectiveProfileAtom = Atom.readable((get): EffectiveProfile => {
   const my = get(myProfileAtom);
   const derivedProfile = npub ? deriveDefaultProfile(npub, lang) : null;
   const defaultLightningAddress =
-    npub && get(defaultMintAtom) ? deriveDefaultLightningAddress(npub) : null;
+    npub && !get(externalSignerAtom) && get(defaultMintAtom)
+      ? deriveDefaultLightningAddress(npub)
+      : null;
   return {
     derivedProfile,
     defaultLightningAddress,

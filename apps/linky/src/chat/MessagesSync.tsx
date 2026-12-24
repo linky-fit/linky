@@ -40,6 +40,7 @@ import {
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import {
   currentNsecAtom,
+  externalSignerAtom,
   currentPubkeyAtom,
 } from "@linky-fit/linky-core/state/session/session";
 import { kvSentSeenReceipts } from "@linky-fit/linky-core/lib/sentSeenReceipts";
@@ -244,7 +245,8 @@ export function MessagesSync({
     applyGroupMessage: (event) => storeGroupMessage(groupMessages, event),
     applyBankPaymentOfferSnapshot: bankOffers.applyBankPaymentOfferSnapshot,
     contacts,
-    currentNsec: nsec,
+    myPubkey: pubkey,
+    connectedAtSec: useAtomValue(externalSignerAtom)?.connectedAtSec,
     enabled: networkEnabled && muteListSynced,
     formatDisplayedAmountText,
     getPeerSeenWindow: peerSeen.getPeerSeenWindow,

@@ -70,6 +70,7 @@ Before a wrap becomes a fact its outer signature is verified, it is decrypted, t
 | `malformed-wrap`                                                                                          | not a valid signed kind-1059 event                                                  |
 | `not-addressed-to-me`                                                                                     | no `p` tag with your pubkey (also a seen receipt from a peer that does not tag you) |
 | `invalid-wrap`                                                                                            | outer signature verification failed                                                 |
+| `signer-unavailable`                                                                                      | external signer refused decryption, reopen after restoring access                   |
 | `unwrap-failed`                                                                                           | decryption failed                                                                   |
 | `invalid-seal`                                                                                            | seal does not decode or its signature fails                                         |
 | `malformed-rumor`, `forged-rumor-id`                                                                      | rumor does not decode, or its id ≠ its hash                                         |

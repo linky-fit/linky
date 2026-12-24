@@ -327,6 +327,8 @@ export const pt = {
     "Aguarde as faturas em aberto expirarem, resgate os pagamentos recebidos e tente de novo.",
   deleteFunds:
     "Confira todas as casas da moeda, pagamentos pendentes, transferências, agendamentos e pedidos de endereço. Nenhum dinheiro foi movido.",
+  deleteDisconnectAmber:
+    "Desconecte o Amber em Configurações → Identidade Nostr antes de excluir sua conta.",
   deleteIdentity:
     "Confira a conta, faça backup e remova qualquer identidade personalizada primeiro.",
   deleteRetry:
@@ -356,6 +358,23 @@ export const pt = {
   masterKeysHide: "Ocultar",
   pasteCustomNostrKeys: "Colar uma identidade Nostr própria",
   switchToDefaultIdentity: "Voltar à identidade derivada",
+  amberTitle: "Amber",
+  amberConnect: "Conectar com Amber",
+  amberReconnect: "Reconectar Amber",
+  amberDisconnect: "Desconectar Amber",
+  amberNewWallet:
+    "Cria uma nova carteira Linky com sua própria semente de recuperação. Para recuperar uma carteira existente, restaure-a primeiro.",
+  amberActive:
+    "O Amber assina neste dispositivo. Desconecte para usar a identidade anterior.",
+  amberPermissions:
+    "No Amber, escolha a aprovação manual e mantenha marcadas todas as permissões solicitadas. Novas mensagens são sincronizadas com sua conta Linky.",
+  amberFailed:
+    "Falha na conexão. Verifique se o Amber está instalado e conceda todas as permissões solicitadas.",
+  amberUnavailable:
+    "O Amber não concluiu uma solicitação. Reconecte em Configurações → Identidade Nostr.",
+  amberLocalKeyRequired: "Esta ação exige uma chave Nostr local.",
+  amberLimitations:
+    "Sua chave Nostr fica no Amber. Mensagens e edições de perfil funcionam. Recursos que exigem uma chave local, como tokens bloqueados, pagamento com um amigo, envio de arquivos, descoberta por proximidade e anúncios criptografados, ficam indisponíveis. Desconecte o Amber para receber faturas pendentes vinculadas à identidade anterior.",
   copyNsec: "Copiar nsec",
   nostrIdentityUsingDerived: "Você está usando a identidade criada no Linky.",
   nostrIdentityUsingCustom: "Você está usando sua própria identidade Nostr.",

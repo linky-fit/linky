@@ -4,7 +4,10 @@ import type { Event as NostrToolsEvent } from "nostr-tools";
 import { RelayUrl } from "../domain/primitives";
 import type { SignedPlainEvent } from "../internal/nostrEvent";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
-import type { NostrTransport } from "../services/NostrTransport";
+import {
+  RelayUnreachable,
+  type NostrTransport,
+} from "../services/NostrTransport";
 import { RelayPolicy } from "../services/RelayPolicy";
 import { makeIdentity, stubPlainTransport } from "../testing";
 import { RelayListEntry, RelayListsDraft } from "./domain";
@@ -88,6 +91,39 @@ describe("RelayLists.publishRelayLists", () => {
 });
 
 describe("RelayLists.fetchOwnRelayLists", () => {
+  it.each([relayA, relayTwo])(
+    "does not replace an inbox when %s never answers the DM query",
+    async (offline) => {
+      const published: SignedPlainEvent[] = [];
+      const advertised = finalizeEvent(
+        {
+          kind: 10002,
+          created_at: base,
+          content: "",
+          tags: [
+            ["r", relayOne, "write"],
+            ["r", relayTwo, "write"],
+          ],
+        },
+        alice.secretKey,
+      );
+      const transport = stubPlainTransport(published, () => true, {
+        fetch: (relay, filter) => {
+          if (filter.kinds?.includes(10002))
+            return Effect.succeed([advertised]);
+          return relay === offline
+            ? Effect.fail(new RelayUnreachable({ relay, detail: "offline" }))
+            : Effect.succeed([]);
+        },
+      });
+      const result = await runWith(
+        transport,
+        Effect.flatMap(RelayLists, (lists) => lists.resolveDmInbox([relayA])),
+      );
+      assert(Exit.isFailure(result));
+      expect(published).toHaveLength(0);
+    },
+  );
   it("keeps a separate inbox found only on our advertised write relay", async () => {
     const published: SignedPlainEvent[] = [];
     const transport = stubPlainTransport(published, () => true, {

@@ -321,6 +321,8 @@ export const sk = {
     "Počkajte, kým vypršia otvorené faktúry, vyzdvihnite prichádzajúce platby a skúste to znova.",
   deleteFunds:
     "Skontrolujte všetky mincovne, čakajúce platby, prevody, pravidelné platby a registrácie adries. Žiadne peniaze sa nepresunuli.",
+  deleteDisconnectAmber:
+    "Pred odstránením účtu odpojte Amber v Nastaveniach → Identita Nostr.",
   deleteIdentity:
     "Overte účet a najprv zálohujte a odstráňte vlastnú identitu.",
   deleteRetry:
@@ -350,6 +352,23 @@ export const sk = {
   masterKeysHide: "Skryť",
   pasteCustomNostrKeys: "Vložiť vlastnú Nostr identitu",
   switchToDefaultIdentity: "Prepnúť späť na odvodenú identitu",
+  amberTitle: "Amber",
+  amberConnect: "Pripojiť cez Amber",
+  amberReconnect: "Znova pripojiť Amber",
+  amberDisconnect: "Odpojiť Amber",
+  amberNewWallet:
+    "Vytvorí novú peňaženku Linky s vlastným seedom. Existujúcu peňaženku najprv obnovte.",
+  amberActive:
+    "Amber podpisuje na tomto zariadení. Odpojením sa vrátite k predošlej identite.",
+  amberPermissions:
+    "V Amber zvoľte ručné schvaľovanie a ponechajte začiarknuté všetky požadované oprávnenia. Nové správy sa synchronizujú s vaším účtom Linky.",
+  amberFailed:
+    "Pripojenie zlyhalo. Skontrolujte, či máte Amber, a povoľte všetky požadované oprávnenia.",
+  amberUnavailable:
+    "Amber nedokázal dokončiť požiadavku. Pripojte ho znova v Nastaveniach → Identita Nostr.",
+  amberLocalKeyRequired: "Táto akcia vyžaduje miestny kľúč Nostr.",
+  amberLimitations:
+    "Kľúč Nostr zostane v Amber. Správy a úpravy profilu fungujú. Funkcie vyžadujúce miestny kľúč vrátane zamknutých tokenov, platieb cez priateľa, nahrávania súborov, hľadania v okolí a šifrovaných ponúk nie sú dostupné. Na prijatie čakajúcich platieb viazaných na predchádzajúcu identitu odpojte Amber.",
   copyNsec: "Kopírovať nsec",
   nostrIdentityUsingDerived: "Používate identitu vytvorenú v Linky.",
   nostrIdentityUsingCustom: "Používate vlastnú Nostr identitu.",

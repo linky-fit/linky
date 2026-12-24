@@ -29,6 +29,7 @@ import { evoluAtom } from "@linky-fit/linky-core/state/session/evolu";
 import {
   currentNpubAtom,
   currentNsecAtom,
+  externalSignerAtom,
   currentPubkeyAtom,
 } from "@linky-fit/linky-core/state/session/session";
 import { Suspense, useEffect, useMemo } from "react";
@@ -80,6 +81,7 @@ function ProfileSync({ enabled }: { readonly enabled: boolean }) {
  */
 export function PeopleSync({ active }: { readonly active: boolean }) {
   const { kv, config } = useAtomValue(platformAtom);
+  const signer = useAtomValue(externalSignerAtom);
   const nsec = useAtomValue(currentNsecAtom);
   const pubkey = useAtomValue(currentPubkeyAtom);
   const relayUrls = useAtomValue(nostrRelayUrlsAtom);
@@ -90,7 +92,7 @@ export function PeopleSync({ active }: { readonly active: boolean }) {
   const identityToAdopt = useSyncedNostrIdentityToAdopt(nsec ?? "");
   const network = useNetworkReady(useCalling());
   const canDeliver = active && identityToAdopt === null;
-  const enabled = Boolean(nsec) && canDeliver && network.ready;
+  const enabled = Boolean(pubkey) && canDeliver && network.ready;
 
   const memoryOnly = useAtomValue(evoluAtom)?.memoryOnly === true;
   const handledWraps = useMemo(
@@ -100,8 +102,8 @@ export function PeopleSync({ active }: { readonly active: boolean }) {
 
   // Signing a login also starts the outbox. Let it queue writes, then release delivery without interrupting the login.
   const outboxReady = useMemo(
-    () => (nsec ? Deferred.makeUnsafe<void>() : null),
-    [nsec],
+    () => (pubkey ? Deferred.makeUnsafe<void>() : null),
+    [pubkey],
   );
   useEffect(() => {
     if (outboxReady && canDeliver)
@@ -111,6 +113,7 @@ export function PeopleSync({ active }: { readonly active: boolean }) {
   useEffect(() => {
     const runtime = buildLinkstrConfig({
       nsec,
+      signer,
       fetchRelays: relayUrls,
       preferences,
       inboxCursors,
@@ -140,6 +143,7 @@ export function PeopleSync({ active }: { readonly active: boolean }) {
     inboxCursors,
     inspecting,
     nsec,
+    signer,
     relayUrls,
     preferences,
     setLinkstrConfig,
@@ -151,7 +155,7 @@ export function PeopleSync({ active }: { readonly active: boolean }) {
     retryKey: network.readyCount,
   });
 
-  useOwnLightningAddressClaimDriver(enabled);
+  useOwnLightningAddressClaimDriver(enabled && !signer);
   if (!active) return null;
   return (
     // The stores open after the people watchers; waiting for one must not hold back the rest.
@@ -167,7 +171,7 @@ export function PeopleSync({ active }: { readonly active: boolean }) {
       </Suspense>
       <Suspense fallback={null}>
         <ListingsSync
-          networkEnabled={enabled}
+          networkEnabled={enabled && !signer}
           muteListSettled={startSyncSettled}
         />
       </Suspense>

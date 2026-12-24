@@ -1,5 +1,5 @@
 import { Context, Effect, Layer } from "effect";
-import type { NoRelayReachable, RecipientNotReached } from "../domain/errors";
+import type { PeerSendError } from "../domain/errors";
 import { makeWrapSendContext, sendToPeer } from "../internal/wrapSend";
 import { encodeBankOfferRumor } from "./codec";
 import {
@@ -16,10 +16,7 @@ export class BankOffers extends Context.Service<BankOffers>()(
 
       const send = (
         draft: BankOfferDraft,
-      ): Effect.Effect<
-        BankOfferReceipt,
-        RecipientNotReached | NoRelayReachable
-      > =>
+      ): Effect.Effect<BankOfferReceipt, PeerSendError> =>
         sendToPeer(context, "bankOffers.send", draft, {
           encode: encodeBankOfferRumor,
           pushMarkRecipientCopy:

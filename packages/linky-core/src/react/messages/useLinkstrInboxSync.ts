@@ -1,11 +1,7 @@
 import { messageSources } from "../../lib/messagePublications";
 import { useRecordSources } from "./useMessagePublications";
 import { reportAppLog } from "../../inspector/appLog";
-import {
-  groupSeenReceipts,
-  identityFromNsec,
-  UnixSeconds,
-} from "@linky-fit/linkstr";
+import { groupSeenReceipts, UnixSeconds } from "@linky-fit/linkstr";
 import type {
   AppMessageReceived,
   BankOfferInboxEvent,
@@ -85,11 +81,6 @@ import type { KeyValuePort } from "../../platform/ports";
 // Fallback backfill window for a first session without a persisted cursor.
 const INBOX_BACKFILL_SINCE_SEC = 3 * 24 * 60 * 60;
 
-const deriveMyPubkey = (currentNsec: string | null): Pubkey | null => {
-  if (!currentNsec) return null;
-  return identityFromNsec(currentNsec.trim())?.pubkey ?? null;
-};
-
 interface UseLinkstrInboxSyncParams {
   advanceContactPeerSeen: SeenReceiptInboxContext["advanceContactPeerSeen"];
   appendLocalNostrMessage: AppendLocalNostrMessage;
@@ -104,7 +95,8 @@ interface UseLinkstrInboxSyncParams {
     event: BankOfferInboxEvent,
   ) => readonly AppliedBankPaymentOfferSnapshot[];
   contacts: readonly InboxContactRowLike[];
-  currentNsec: string | null;
+  myPubkey: Pubkey | null;
+  connectedAtSec?: number | undefined;
   enabled: boolean;
   formatDisplayedAmountText: (amountSat: number) => string;
   getPeerSeenWindow: (contactId: string) => PeerSeenWindow | null;
@@ -159,11 +151,7 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
   const setWrapInboxHandler = useAtomSet(wrapInboxHandlerAtom);
   useAtomMount(wrapInboxAtom);
 
-  const { currentNsec, enabled, nostrMessagesLocal } = params;
-  const myPubkey = React.useMemo(
-    () => deriveMyPubkey(currentNsec),
-    [currentNsec],
-  );
+  const { myPubkey, enabled, nostrMessagesLocal, connectedAtSec } = params;
 
   const reactionSessionStateRef = React.useRef(
     createReactionInboxSessionState(),
@@ -386,13 +374,14 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
   );
 
   React.useEffect(() => {
-    if (!enabled || !currentNsec || myPubkey === null) return;
+    if (!enabled || myPubkey === null) return;
     reactionSessionStateRef.current = createReactionInboxSessionState();
     const { kv } = paramsRef.current;
     identitySinceSecRef.current =
-      getInitialNostrIdentitySource(kv) === "custom"
+      connectedAtSec ??
+      (getInitialNostrIdentitySource(kv) === "custom"
         ? getInitialNostrIdentitySwitchedAtSec(kv)
-        : null;
+        : null);
 
     // One handler object per identity session: a handler swap reopens the
     // relay subscriptions, so per-render state is reached through refs.
@@ -407,7 +396,13 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
       },
     });
     return () => setWrapInboxHandler(null);
-  }, [currentNsec, dispatchInboxEvent, enabled, myPubkey, setWrapInboxHandler]);
+  }, [
+    connectedAtSec,
+    dispatchInboxEvent,
+    enabled,
+    myPubkey,
+    setWrapInboxHandler,
+  ]);
 
   React.useEffect(() => {
     if (myPubkey === null) return;

@@ -17,6 +17,7 @@ export const DropReason = Schema.Literals([
   "invalid-rumor-timestamp",
   "not-addressed-to-me",
   "unwrap-failed",
+  "signer-unavailable",
   "invalid-seal",
   "sender-forged",
   "malformed-rumor",

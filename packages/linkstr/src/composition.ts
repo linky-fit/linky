@@ -4,7 +4,7 @@ import { AppData } from "./appData/AppData";
 import { AppMessages } from "./appMessages/AppMessages";
 import { BankOffers } from "./bankOffers/BankOffers";
 import { Chat } from "./chat/Chat";
-import type { NostrSecretKey } from "./domain/primitives";
+import type { SigningCredentials } from "./services/LinkstrIdentity";
 import { HandledWrapStore } from "./inbox/HandledWrapStore";
 import { InboxCursorStore } from "./inbox/InboxCursorStore";
 import { WrapInbox } from "./inbox/WrapInbox";
@@ -24,20 +24,20 @@ import { LinkstrIdentity } from "./services/LinkstrIdentity";
 import type { NostrTransport } from "./services/NostrTransport";
 import { RelayPolicy, type RelayPolicyService } from "./services/RelayPolicy";
 
-export interface LinkstrServicesConfig extends RelayPolicyService {
-  readonly secretKey: NostrSecretKey;
-  /**
-   * Taken as-is: the composition root decorates it first (inspector/health
-   * taps, test fakes) when it wants observability.
-   */
-  readonly transport: Layer.Layer<NostrTransport>;
-  /** Durable outbox job storage; defaults to non-durable in-memory storage. */
-  readonly outboxStore?: Layer.Layer<OutboxStore> | undefined;
-  /** Durable inbox cursor storage; defaults to non-durable in-memory storage. */
-  readonly inboxCursorStore?: Layer.Layer<InboxCursorStore> | undefined;
-  /** Wraps handled for good, skipped before decrypting; without it every backfill unwraps again. */
-  readonly handledWrapStore?: Layer.Layer<HandledWrapStore> | undefined;
-}
+export type LinkstrServicesConfig = RelayPolicyService &
+  SigningCredentials & {
+    /**
+     * Taken as-is: the composition root decorates it first (inspector/health
+     * taps, test fakes) when it wants observability.
+     */
+    readonly transport: Layer.Layer<NostrTransport>;
+    /** Durable outbox job storage; defaults to non-durable in-memory storage. */
+    readonly outboxStore?: Layer.Layer<OutboxStore> | undefined;
+    /** Durable inbox cursor storage; defaults to non-durable in-memory storage. */
+    readonly inboxCursorStore?: Layer.Layer<InboxCursorStore> | undefined;
+    /** Wraps handled for good, skipped before decrypting; without it every backfill unwraps again. */
+    readonly handledWrapStore?: Layer.Layer<HandledWrapStore> | undefined;
+  };
 
 /**
  * The one place that knows how to assemble the vertical services over the
@@ -77,7 +77,9 @@ export const linkstrServices = (config: LinkstrServicesConfig) =>
   ).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
-        LinkstrIdentity.fromSecretKey(config.secretKey),
+        config.signer
+          ? Layer.succeed(LinkstrIdentity, config.signer)
+          : LinkstrIdentity.fromSecretKey(config.secretKey),
         RelayPolicy.fixed({
           dmRelays: config.dmRelays,
           appMessageFallback: config.appMessageFallback,

@@ -4,7 +4,8 @@ import {
   type EventTemplate,
   type VerifiedEvent,
 } from "nostr-tools";
-import type { NostrSecretKey } from "../domain/primitives";
+import type { SigningCredentials } from "./LinkstrIdentity";
+import { signExternal } from "../internal/externalSigner";
 import { SimplePool } from "nostr-tools";
 import type { Event as NostrToolsEvent, Filter } from "nostr-tools";
 import { RelayUrl } from "../domain/primitives";
@@ -112,12 +113,12 @@ export interface RelaySubscriptionHandle {
   readonly close: (reason?: string) => void;
 }
 
-interface RelayAuth {
-  readonly secretKey: NostrSecretKey;
+type RelayAuth = SigningCredentials & {
   readonly relays: readonly RelayUrl[];
-}
+};
 
 export interface RelayConnection {
+  readonly close?: () => void;
   readonly auth?: (
     sign: (template: EventTemplate) => Promise<VerifiedEvent>,
   ) => Promise<string>;
@@ -260,6 +261,7 @@ export const makeRelayPoolTransport = (
     });
   };
 
+  const authenticating = new Map<RelayUrl, Promise<string>>();
   const authenticate = async (relay: RelayUrl, reason: unknown) => {
     const auth = options?.auth;
     if (
@@ -269,9 +271,33 @@ export const makeRelayPoolTransport = (
       return false;
     const connection = await ensureRelay(relay);
     if (!connection.auth) return false;
-    await connection.auth(async (template) =>
-      finalizeEvent(template, auth.secretKey),
-    );
+    if (!auth.signer) {
+      await connection.auth(async (template) =>
+        finalizeEvent(template, auth.secretKey),
+      );
+      return true;
+    }
+
+    // nostr-tools caches a never-settling auth promise if its signer rejects.
+    let pending = authenticating.get(relay);
+    if (!pending) {
+      const signer = auth.signer;
+      const challenge = connection.auth.bind(connection);
+      pending = new Promise<string>((resolve, reject) => {
+        challenge(async (template) => {
+          try {
+            return await signExternal(signer, template);
+          } catch {
+            const error = new Error("Relay authentication refused");
+            reject(error);
+            connection.close?.();
+            throw error;
+          }
+        }).then(resolve, reject);
+      }).finally(() => authenticating.delete(relay));
+      authenticating.set(relay, pending);
+    }
+    await pending;
     return true;
   };
 

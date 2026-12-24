@@ -1,4 +1,4 @@
-import { ProfileMetadata, StatusDraft } from "@linky-fit/linkstr";
+import { decodeNpub, ProfileMetadata, StatusDraft } from "@linky-fit/linkstr";
 import {
   RegistryContext,
   useAtomSet,
@@ -242,13 +242,13 @@ export const useProfileEditor = ({
     : unconfirmedOwnLightningAddress;
   const profileEditsSavable =
     profileEditsDirty &&
-    Boolean(currentNpub && currentNsec) &&
+    Boolean(currentNpub) &&
     !(owned.loading && unconfirmedOwnLightningAddress);
 
   const profileLightningAddressToPersist =
     ownLightningAddressInputCandidate?.lightningAddress ?? draft.lnAddress;
 
-  const { publishProfile, publishStatus } = useLinkstrCommands();
+  const { fetchProfile, publishProfile, publishStatus } = useLinkstrCommands();
 
   const persistProfileValues = React.useCallback(
     async ({
@@ -262,26 +262,35 @@ export const useProfileEditor = ({
       if (registry.get(profileDraftAtom).saving) return false;
       updateDraft({ saving: true });
       try {
-        if (!currentNpub || !currentNsec) {
+        if (!currentNpub) {
           setStatus(t("profileMissingNpub"));
           return false;
         }
 
         const trimmedName = name.trim();
         const trimmedLightningAddress = lightningAddress.trim();
-        const trimmedPicture = await preparePicture(picture, currentNsec).catch(
-          (error: unknown) => {
-            throw new LocalizedError("listingImageUploadFailed", error);
-          },
-        );
+        const trimmedPicture = await preparePicture(
+          picture,
+          currentNsec ?? "",
+        ).catch((error: unknown) => {
+          throw new LocalizedError("listingImageUploadFailed", error);
+        });
         const trimmedStatus = status.trim();
         const nextStatus = trimmedStatus || null;
 
         // The own pubkey is watched, so cache/state carry the newest profile.
-        const prev =
+        let prev =
           myProfileMetadata ??
           loadCachedProfile(kv, currentNpub)?.metadata ??
           null;
+        if (!prev && !currentNsec) {
+          const pubkey = decodeNpub(currentNpub);
+          if (!pubkey) return false;
+          const fetched = await fetchProfile(pubkey);
+          if (Exit.isFailure(fetched))
+            throw new LocalizedError("profileReadFailedTitle");
+          prev = fetched.value.profile?.metadata ?? null;
+        }
         const nip05 = getProfileNip05(trimmedLightningAddress, prev?.nip05);
 
         const nextMetadata = new ProfileMetadata({
@@ -365,6 +374,7 @@ export const useProfileEditor = ({
       avatarCache,
       currentNpub,
       currentNsec,
+      fetchProfile,
       kv,
       myProfileMetadata,
       navigate,

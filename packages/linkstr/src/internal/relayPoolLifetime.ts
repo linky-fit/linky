@@ -12,6 +12,7 @@ const trackOpenSubscriptions = (
   ensureRelay: async (url, params) => {
     const connection = await pool.ensureRelay(url, params);
     return {
+      close: () => connection.close?.(),
       ...(connection.auth ? { auth: connection.auth.bind(connection) } : {}),
       publish: (event) => connection.publish(event),
       subscribe: (filters, subscriptionParams) => {

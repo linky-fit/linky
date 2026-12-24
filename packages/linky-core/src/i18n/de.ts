@@ -326,6 +326,8 @@ export const de = {
     "Warte, bis offene Rechnungen ablaufen, hole eingehende Zahlungen ab und versuche es erneut.",
   deleteFunds:
     "Prüfe alle Mints, offenen Zahlungen, Überweisungen, Daueraufträge und Adressanfragen. Es wurde kein Geld bewegt.",
+  deleteDisconnectAmber:
+    "Trenne Amber unter Einstellungen → Nostr-Identität, bevor du dein Konto löschst.",
   deleteIdentity:
     "Prüfe das Konto und sichere und entferne zuerst eigene Identitäten.",
   deleteRetry:
@@ -355,6 +357,24 @@ export const de = {
   masterKeysHide: "Ausblenden",
   pasteCustomNostrKeys: "Eigene Nostr-Identität einfügen",
   switchToDefaultIdentity: "Zurück zur abgeleiteten Identität",
+  amberTitle: "Amber",
+  amberConnect: "Mit Amber verbinden",
+  amberReconnect: "Amber erneut verbinden",
+  amberDisconnect: "Amber trennen",
+  amberNewWallet:
+    "Erstellt eine neue Linky-Wallet mit eigenem Wiederherstellungsseed. Stelle eine bestehende Wallet zuerst wieder her.",
+  amberActive:
+    "Amber signiert auf diesem Gerät. Trenne Amber, um deine vorherige Identität zu verwenden.",
+  amberPermissions:
+    "Wähle in Amber die manuelle Bestätigung und lass alle angefragten Berechtigungen aktiviert. Neue Nachrichten werden mit deinem Linky-Konto synchronisiert.",
+  amberFailed:
+    "Verbindung fehlgeschlagen. Prüfe, ob Amber installiert ist, und erlaube alle angefragten Berechtigungen.",
+  amberUnavailable:
+    "Amber konnte eine Anfrage nicht ausführen. Verbinde Amber unter Einstellungen → Nostr-Identität erneut.",
+  amberLocalKeyRequired:
+    "Diese Aktion erfordert einen lokalen Nostr-Schlüssel.",
+  amberLimitations:
+    "Dein Nostr-Schlüssel bleibt in Amber. Nachrichten und Profiländerungen funktionieren. Funktionen mit lokalem Schlüssel wie gesperrte Token, „Mit Freunden bezahlen“, Datei-Uploads, Umgebungssuche und verschlüsselte Angebote sind nicht verfügbar. Trenne Amber, um ausstehende Zahlungen für deine vorherige Identität abzuholen.",
   copyNsec: "nsec kopieren",
   nostrIdentityUsingDerived: "Du verwendest die in Linky erstellte Identität.",
   nostrIdentityUsingCustom: "Du verwendest deine eigene Nostr-Identität.",

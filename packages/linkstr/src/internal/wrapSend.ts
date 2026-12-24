@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import type { WrapDelivery } from "../domain/delivery";
-import { WrapNotDelivered } from "../domain/errors";
-import type { NoRelayReachable, RecipientNotReached } from "../domain/errors";
+import { WrapNotDelivered, type SingleSendError } from "../domain/errors";
+import type { PeerSendError } from "../domain/errors";
 import { RumorId } from "../domain/primitives";
 import type {
   ClientId,
@@ -109,7 +109,7 @@ export const sendToPeer = <Draft extends PeerDraft, Receipt>(
   name: string,
   draft: Draft,
   spec: PeerSendSpec<Draft, Receipt>,
-): Effect.Effect<Receipt, RecipientNotReached | NoRelayReachable> =>
+): Effect.Effect<Receipt, PeerSendError> =>
   Effect.gen(function* () {
     const clientId = draft.clientId ?? (yield* freshClientId);
     const sentAt = draft.sentAt ?? (yield* nowSeconds);
@@ -177,7 +177,7 @@ export const sendToRecipient = <Receipt>(
   name: string,
   params: unknown,
   spec: RecipientSendSpec<Receipt>,
-): Effect.Effect<Receipt, WrapNotDelivered> =>
+): Effect.Effect<Receipt, SingleSendError> =>
   Effect.gen(function* () {
     const recipientCopy = yield* deliverRumorToRecipient(context, {
       rumor: spec.rumor,
@@ -189,7 +189,9 @@ export const sendToRecipient = <Receipt>(
         : context.relayPolicy.writeRelays,
       onAccepted: spec.onAccepted,
       pushMark: spec.pushMark ?? false,
-      senderSecretKey: spec.senderSecretKey ?? context.identity.secretKey,
+      ...(spec.senderSecretKey
+        ? { senderSecretKey: spec.senderSecretKey }
+        : {}),
     });
     const outcome: RecipientSendOutcome = {
       rumorId: RumorId.make(spec.rumor.id),

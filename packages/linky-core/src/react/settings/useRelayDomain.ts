@@ -1,5 +1,5 @@
 import {
-  identityFromNsec,
+  decodeNpub,
   RelayListEntry,
   RelayListsDraft,
 } from "@linky-fit/linkstr";
@@ -88,13 +88,10 @@ export const useRelayDomain = ({
   );
   const { isRelayUrl } = relays;
 
-  // Hex pubkey derived synchronously from the nsec (currentNpub arrives a
-  // render later), so the cache below is usable from the very first render.
-  const cachePubkey = React.useMemo(() => {
-    const nsec = (currentNsec ?? "").trim();
-    if (!nsec) return null;
-    return identityFromNsec(nsec)?.pubkey ?? null;
-  }, [currentNsec]);
+  const cachePubkey = React.useMemo(
+    () => (currentNpub ? decodeNpub(currentNpub) : null),
+    [currentNpub],
+  );
 
   const { recommendedRelays, unretireNostrRelay } = useRecommendedRelays(
     networkEnabled,
@@ -143,11 +140,12 @@ export const useRelayDomain = ({
     [cachePubkey, kv, relays, preferences],
   );
 
-  const { publishRelayLists, fetchOwnRelayLists } = useLinkstrCommands();
+  const { publishRelayLists, fetchOwnRelayLists, resolveDmInbox } =
+    useLinkstrCommands();
 
   const publishNostrRelayLists = React.useCallback(
     async (urls: string[], prefs = preferences) => {
-      if (!currentNsec) throw new Error("Missing nsec");
+      if (!currentNpub) throw new Error("Missing identity");
 
       const unique = Array.from(new Set(urls.map((url) => url.trim()))).filter(
         isRelayUrl,
@@ -170,7 +168,7 @@ export const useRelayDomain = ({
       }
       return exit.value;
     },
-    [currentNsec, isRelayUrl, publishRelayLists, preferences],
+    [currentNpub, isRelayUrl, publishRelayLists, preferences],
   );
 
   const relayProfileSyncForNpubRef = React.useRef<string | null>(null);
@@ -178,7 +176,7 @@ export const useRelayDomain = ({
 
   React.useEffect(() => {
     if (!networkEnabled) return;
-    if (!currentNpub || !currentNsec) return;
+    if (!currentNpub) return;
 
     const relaySyncKey = relayProfileSyncKey(currentNpub, relayUrls);
     if (relayProfileSyncForNpubRef.current === relaySyncKey) return;
@@ -189,7 +187,14 @@ export const useRelayDomain = ({
 
     const run = async () => {
       try {
-        const exit = await fetchOwnRelayLists();
+        const cached =
+          cachePubkey === null
+            ? null
+            : relays.loadCachedRelayLists(kv, cachePubkey);
+        publishing = !currentNsec && !cached?.dmRelaysUpdatedAt;
+        const exit = publishing
+          ? await resolveDmInbox(relayUrls.filter(isRelayUrl))
+          : await fetchOwnRelayLists();
         if (Exit.isFailure(exit)) {
           throw new Error("relay list fetch failed");
         }
@@ -205,10 +210,6 @@ export const useRelayDomain = ({
 
         if (cancelled) return;
 
-        const cached =
-          cachePubkey === null
-            ? null
-            : relays.loadCachedRelayLists(kv, cachePubkey);
         // A relay can serve lists older than the ones this device last saved.
         const source =
           publishedUrls.length === 0 ||
@@ -242,13 +243,14 @@ export const useRelayDomain = ({
                 : undefined,
         };
         if (
-          haveSameRelayUrls(isRelayUrl, relayListUrls, urls) &&
-          lists.dmRelays !== null &&
-          haveSameRelayUrls(
-            isRelayUrl,
-            inboxRelayUrls,
-            nextPreferences.dmRelays ?? urls,
-          )
+          !currentNsec ||
+          (haveSameRelayUrls(isRelayUrl, relayListUrls, urls) &&
+            lists.dmRelays !== null &&
+            haveSameRelayUrls(
+              isRelayUrl,
+              inboxRelayUrls,
+              nextPreferences.dmRelays ?? urls,
+            ))
         ) {
           if (cachePubkey !== null) {
             relays.saveCachedRelayLists(kv, cachePubkey, {
@@ -328,6 +330,7 @@ export const useRelayDomain = ({
     currentNpub,
     currentNsec,
     fetchOwnRelayLists,
+    resolveDmInbox,
     isRelayUrl,
     kv,
     networkEnabled,

@@ -131,7 +131,9 @@ export const sendGroupMessage = (
             receipt: ({ recipientCopy }) => recipientCopy,
           },
         ).pipe(
-          Effect.catch(({ recipientCopy }) => Effect.succeed(recipientCopy)),
+          Effect.catchTag("WrapNotDelivered", ({ recipientCopy }) =>
+            Effect.succeed(recipientCopy),
+          ),
           Effect.map((delivery) => ({ recipient, delivery })),
         ),
       { concurrency: 4 },

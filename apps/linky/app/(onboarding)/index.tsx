@@ -12,6 +12,7 @@ import {
 import { Link, useRouter } from "expo-router";
 import { useState } from "react";
 import { OnboardingStep } from "../../src/onboarding/OnboardingChrome";
+import { supportsAmber } from "../../src/platform/amber";
 import { useOnboarding } from "../../src/onboarding/onboarding";
 
 const legalLinks = [
@@ -22,10 +23,12 @@ const legalLinks = [
 export default function Welcome() {
   const { t } = useTranslation();
   const router = useRouter();
-  const { busy, createAccount } = useOnboarding();
+  const { busy, createAccount, createWithAmber } = useOnboarding();
+  const [amberFailed, setAmberFailed] = useState(false);
   const [failed, setFailed] = useState(false);
 
   const create = async () => {
+    setAmberFailed(false);
     setFailed(false);
     if (await createAccount()) router.push("/name");
     else setFailed(true);
@@ -46,6 +49,25 @@ export default function Welcome() {
             <Button onPress={() => void create()}>
               {t("onboardingCreate")}
             </Button>
+            {supportsAmber ? (
+              <>
+                {amberFailed ? (
+                  <Notice tone="danger" title={t("amberFailed")} />
+                ) : null}
+                <Button
+                  variant="secondary"
+                  onPress={async () => {
+                    setFailed(false);
+                    setAmberFailed(!(await createWithAmber()));
+                  }}
+                >
+                  {t("amberConnect")}
+                </Button>
+                <Text variant="caption" textAlign="center" color="$colorMuted">
+                  {t("amberNewWallet")} {t("amberPermissions")}
+                </Text>
+              </>
+            ) : null}
             <Button variant="secondary" onPress={() => router.push("/restore")}>
               {t("onboardingReturn")}
             </Button>

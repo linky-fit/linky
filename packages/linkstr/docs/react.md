@@ -10,7 +10,9 @@ The atoms live in the registry React reads through `RegistryContext`; without a 
 
 `linkstrConfigAtom` holds a `LinkstrConfig | null`. Set it when an identity is available; set it to `null` on logout. While it is null, every command resolves with a `LinkstrNotConfigured` failure. The config is `linkstrServices`'s plus `allowInsecureLocalhost` and `inspector`; key the `inboxCursorStore` and `handledWrapStore` storage by pubkey so switching accounts never reuses a cursor or a handled wrap.
 
-Build the config from `identityFromNsec(nsec)` and relay strings filtered through `Schema.is(RelayUrl)`, and set it from one effect mounted near the root: `useAtomSet(linkstrConfigAtom)(config)`.
+Call `resolveDmInbox(relays)` to load both relay lists and publish only a conclusively missing inbox. Use the returned lists even when an existing inbox was found. Retry after `SomeRelaysUnanswered`.
+
+Use the key from `identityFromNsec(nsec)` or pass a [validated external signer](./identity-and-keys.md#external-signers) as `signer`. Filter relay strings through `Schema.is(RelayUrl)` and set the config from one effect mounted near the root with `useAtomSet(linkstrConfigAtom)(config)`.
 
 ## Identity switches
 
@@ -30,29 +32,29 @@ if (Exit.isFailure(exit)) console.warn(Cause.pretty(exit.cause)); // e.g. Linkst
 
 Each call runs exactly once, on the runtime that is current when the call is made; a config change later in the same synchronous pass does not move it. While that runtime is still being built, the call waits for it. Calls are independent: concurrent calls all run and each resolves with its own result. After the first command the registry keeps the runtime alive, so unmounting the calling component does not cancel a call.
 
-| Command                                    | Operation                                                                            |
-| ------------------------------------------ | ------------------------------------------------------------------------------------ |
-| `enqueueOutbox`                            | `Outbox.enqueue` (`{ op, ref }`)                                                     |
-| `sendSeenReceipt`                          | `SeenReceipts.send`                                                                  |
-| `sendLatestSeenReceipt`                    | `SeenReceipts.sendLatest`                                                            |
-| `sendGroupMessage`                         | `Chat.sendGroupMessage` ([group text and files](./chat.md#private-group-messages))   |
-| `resolvePaymentRequestRelays`              | `Chat.resolvePaymentRequestRelays` ([NUT-18 payments](./chat.md#cashu-tokens))       |
-| `sendPaymentNotice`                        | `PaymentNotices.send`                                                                |
-| `sendBankOffer`                            | `BankOffers.send`                                                                    |
-| `publishProfile`, `publishStatus`          | `Profiles.publishProfile`, `Profiles.publishStatus`                                  |
-| `fetchProfile`, `fetchProfiles`            | `Profiles.fetchProfile`, `Profiles.fetchProfiles`                                    |
-| `withdrawProfileAndListings`               | `Profiles.withdrawProfileAndListings`                                                |
-| `republishOwnProfile`                      | `Profiles.republishOwnProfile`                                                       |
-| `discoverActiveProfiles`, `searchProfiles` | `Profiles.discoverActiveProfiles`, `Profiles.searchProfiles` (`{ query, options? }`) |
-| `publishRelayLists`, `fetchOwnRelayLists`  | `RelayLists.publishRelayLists`, `RelayLists.fetchOwnRelayLists`                      |
-| `publishMuteList`, `fetchOwnMuteList`      | `MuteList.publishMuteList`, `MuteList.fetchOwnMuteList`                              |
-| `fetchMintRecommendations`                 | [`MintRecommendations.fetch`](./plain-events.md#cashu-mint-recommendations)          |
-| `fetchWrapEvent`                           | `WrapInbox.fetchWrapEvent` (`{ wrapId, extraRelays? }`)                              |
-| `nostrConnectLogin`                        | `NostrConnect.login` (a `NostrConnectRequest`)                                       |
-| `sendAppMessage`                           | `AppMessages.send(draft, onAccepted?)`                                               |
-| `publishListings`                          | `Listings.publish`                                                                   |
-| `publishAppData`, `fetchAppData`           | `AppData.publish`, `AppData.fetch`                                                   |
-| `run`                                      | Any effect over the linkstr services, with the same guarantees                       |
+| Command                                                     | Operation                                                                                    |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `enqueueOutbox`                                             | `Outbox.enqueue` (`{ op, ref }`)                                                             |
+| `sendSeenReceipt`                                           | `SeenReceipts.send`                                                                          |
+| `sendLatestSeenReceipt`                                     | `SeenReceipts.sendLatest`                                                                    |
+| `sendGroupMessage`                                          | `Chat.sendGroupMessage` ([group text and files](./chat.md#private-group-messages))           |
+| `resolvePaymentRequestRelays`                               | `Chat.resolvePaymentRequestRelays` ([NUT-18 payments](./chat.md#cashu-tokens))               |
+| `sendPaymentNotice`                                         | `PaymentNotices.send`                                                                        |
+| `sendBankOffer`                                             | `BankOffers.send`                                                                            |
+| `publishProfile`, `publishStatus`                           | `Profiles.publishProfile`, `Profiles.publishStatus`                                          |
+| `fetchProfile`, `fetchProfiles`                             | `Profiles.fetchProfile`, `Profiles.fetchProfiles`                                            |
+| `withdrawProfileAndListings`                                | `Profiles.withdrawProfileAndListings`                                                        |
+| `republishOwnProfile`                                       | `Profiles.republishOwnProfile`                                                               |
+| `discoverActiveProfiles`, `searchProfiles`                  | `Profiles.discoverActiveProfiles`, `Profiles.searchProfiles` (`{ query, options? }`)         |
+| `publishRelayLists`, `fetchOwnRelayLists`, `resolveDmInbox` | `RelayLists.publishRelayLists`, `RelayLists.fetchOwnRelayLists`, `RelayLists.resolveDmInbox` |
+| `publishMuteList`, `fetchOwnMuteList`                       | `MuteList.publishMuteList`, `MuteList.fetchOwnMuteList`                                      |
+| `fetchMintRecommendations`                                  | [`MintRecommendations.fetch`](./plain-events.md#cashu-mint-recommendations)                  |
+| `fetchWrapEvent`                                            | `WrapInbox.fetchWrapEvent` (`{ wrapId, extraRelays? }`)                                      |
+| `nostrConnectLogin`                                         | `NostrConnect.login` (a `NostrConnectRequest`)                                               |
+| `sendAppMessage`                                            | `AppMessages.send(draft, onAccepted?)`                                                       |
+| `publishListings`                                           | `Listings.publish`                                                                           |
+| `publishAppData`, `fetchAppData`                            | `AppData.publish`, `AppData.fetch`                                                           |
+| `run`                                                       | Any effect over the linkstr services, with the same guarantees                               |
 
 One-to-one chat sends, reactions and their retractions go through `enqueueOutbox` ([outbox.md](./outbox.md)); there is no `sendText` command. Use `run` for app-specific effects that need a linkstr service, such as signing with `LinkstrIdentity` or publishing through `NostrTransport`.
 
