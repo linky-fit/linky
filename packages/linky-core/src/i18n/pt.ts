@@ -194,6 +194,7 @@ export const pt = {
   feedback: "Feedback",
   privacyPolicy: "Política de Privacidade",
   settingsAbout: "Sobre o Linky",
+  settingsExchangeRates: "Taxas de câmbio de yadio.io",
   settingsLegal: "Informações legais",
   settingsTermsOfService: "Termos de Serviço",
   settingsChildSafety: "Segurança Infantil",
