@@ -291,6 +291,23 @@ describe("recoverTokens", () => {
 });
 
 describe("issueToken", () => {
+  it("never funds a replacement if the original token could not be returned", async () => {
+    const { commands, linkshu } = setup({
+      lifecycle: lifecycleFake({
+        returnToWallet: async () =>
+          Result.fail(
+            new OperationNotFound({ operationId: issuedTransfer.id }),
+          ),
+      }),
+    });
+    const outcome = await commands.issueToken({
+      amountSat: 16,
+      replace: issuedTransfer,
+    });
+    expect(outcome._tag).toBe("Failed");
+    expect(linkshu.sendCashuToken).not.toHaveBeenCalled();
+  });
+
   it("records the fee the mint took for the token", async () => {
     const { commands, logPaymentEvent } = setup();
 

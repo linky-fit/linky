@@ -6,18 +6,20 @@ export type NfcWriteStatus =
   | "unsupported"
   | "error";
 
-export interface NfcWriteResult {
-  readonly status: NfcWriteStatus;
-  readonly message?: string;
-}
+export type NfcWriteResult =
+  | { readonly status: NfcWriteStatus; readonly message?: string }
+  | { readonly status: "occupied"; readonly fingerprint: string }
+  | { readonly status: "tooSmall"; readonly capacity: number };
 
 // Browsers get no Web NFC, so the web app writes no tags.
 
 export const canWriteNfc = (): boolean => false;
 
 /** Writes a profile or token link to the next tag held to the phone. */
-export const writeNfcUri: (url: string) => Promise<NfcWriteResult> = () =>
-  Promise.resolve({ status: "unsupported" });
+export const writeNfcUri: (
+  url: string,
+  replacing: string | null,
+) => Promise<NfcWriteResult> = () => Promise.resolve({ status: "unsupported" });
 
 export const cancelNfcWrite = (): void => {};
 

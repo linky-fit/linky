@@ -8,7 +8,7 @@ declare class LinkyNfcModule extends NativeModule<{
   onLink: (event: { readonly url: string }) => void;
 }> {
   isSupported(): boolean;
-  writeUri(url: string): Promise<NfcWriteResult>;
+  writeUri(url: string, replacing: string | null): Promise<NfcWriteResult>;
   cancelWrite(): Promise<void>;
   getPendingLink(): string | null;
   clearPendingLink(): void;
@@ -19,10 +19,13 @@ const androidNfc = Platform.OS === "android" ? nfc : null;
 
 export const canWriteNfc = (): boolean => nfc?.isSupported() ?? false;
 
-export const writeNfcUri = (url: string): Promise<NfcWriteResult> =>
+export const writeNfcUri = (
+  url: string,
+  replacing: string | null,
+): Promise<NfcWriteResult> =>
   nfc === null
     ? Promise.resolve({ status: "unsupported" })
-    : nfc.writeUri(url).catch(
+    : nfc.writeUri(url, replacing).catch(
         (error: unknown): NfcWriteResult => ({
           status: "error",
           message: String(error),

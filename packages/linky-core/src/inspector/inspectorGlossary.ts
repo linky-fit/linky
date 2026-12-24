@@ -66,7 +66,7 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
   "navigation.unknownPath":
     "The web app opened on a path no screen has. linkWaiting: a link came along in the address's fragment, so the app opens its home, where the link is handled; otherwise it shows the not-found screen. The path itself is not logged.",
   "nfc.written":
-    "An NFC write of a linky.fit profile link or Cashu token finished on iOS or Android. Success means the tag holds the link and a token now counts as written to NFC. Cancellation can come from the user, the system sheet or leaving the screen. Disabled means NFC is off, busy means another write was running, unsupported means the phone has no NFC and error means the write failed. The operation link identifies the token. The tag contents are never logged.",
+    "An NFC write of a linky.fit profile link or Cashu token finished on iOS or Android. Success means the tag holds the link and a token now counts as written to NFC. Cancellation can come from the user, the system sheet or leaving the screen. Occupied asks before replacing existing records and tooSmall means the link exceeds the tag capacity. Disabled means NFC is off, busy means another write was running, unsupported means the phone has no NFC and error means the write failed. The operation link identifies the token. The tag contents are never logged.",
   "installBanner.prompted":
     "The user opened the browser's own install prompt from the install banner on a mobile browser. The browser then installs Linky or the user declines, which keeps the banner away like a dismissal.",
   "installBanner.dismissed":

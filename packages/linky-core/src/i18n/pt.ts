@@ -1550,7 +1550,15 @@ export const pt = {
   nfcWriteReadyProfileBody:
     "O link do seu perfil em linky.fit será gravado na etiqueta.",
   nfcWriteReadyTokenBody: "O token será gravado como cashu://cashu...",
-  nfcWriteReplacesAll: "Tudo o que já está na etiqueta será substituído.",
+  nfcReplaceTitle: "Substituir o conteúdo da etiqueta?",
+  nfcWriteReplacesAll: "Tudo na etiqueta será apagado.",
+  nfcReplace: "Apagar e substituir",
+  nfcSameTag: "Aproxime a mesma etiqueta do celular de novo.",
+  nfcLargerTag: "Use uma etiqueta NFC maior ou compartilhe o código QR.",
+  nfcTokenSize: "{amount} sat não cabem nesta etiqueta",
+  nfcChooseAmount:
+    "Estes valores ocupam menos espaço. Escolher um deles invalida o token anterior e as cópias compartilhadas. A mint pode cobrar taxas.",
+  nfcWriteAmount: "Gravar {amount} sat",
   nfcWriteTokenSuccess: "Token gravado em NFC.",
   nfcWriteProfileSuccess: "Link do perfil gravado em NFC.",
 

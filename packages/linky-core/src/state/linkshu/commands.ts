@@ -74,6 +74,7 @@ import type {
   SendError,
   StoredOperation,
   SendReceipt,
+  TokenTransfer,
   TopupAdoptError,
   TopupError,
   TopupHandle,
@@ -978,6 +979,12 @@ const makeLinkshuCommands = (
     resumePendingCashuAutoswapClaims,
     resumePendingCashuMelts,
     resumePendingCashuTopups,
+    replacementAmounts: (transfer: TokenTransfer, maxLength: number) =>
+      runResult(
+        Effect.flatMap(Send, (send) =>
+          send.replacementAmounts(transfer, maxLength),
+        ),
+      ),
     sendCashuToken,
     startCashuTopup,
     warmCashuMint,

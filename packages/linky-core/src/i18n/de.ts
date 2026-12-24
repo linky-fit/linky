@@ -1557,7 +1557,15 @@ export const de = {
   nfcWriteReadyProfileBody:
     "Der Link zu deinem Profil auf linky.fit wird auf den Tag geschrieben.",
   nfcWriteReadyTokenBody: "Der Token wird als cashu://cashu… geschrieben.",
-  nfcWriteReplacesAll: "Alles, was schon auf dem Tag ist, wird ersetzt.",
+  nfcReplaceTitle: "Inhalt des Tags ersetzen?",
+  nfcWriteReplacesAll: "Alle Daten auf dem Tag werden gelöscht.",
+  nfcReplace: "Löschen und ersetzen",
+  nfcSameTag: "Halte denselben Tag erneut ans Handy.",
+  nfcLargerTag: "Nimm einen größeren NFC-Tag oder teile den QR-Code.",
+  nfcTokenSize: "{amount} sat passen nicht auf diesen Tag",
+  nfcChooseAmount:
+    "Diese Beträge brauchen weniger Platz. Mit der Auswahl werden der alte Token und alle geteilten Kopien ungültig. Die Mint kann Gebühren erheben.",
+  nfcWriteAmount: "{amount} sat schreiben",
   nfcWriteTokenSuccess: "Token auf NFC geschrieben.",
   nfcWriteProfileSuccess: "Profillink auf NFC-Tag geschrieben.",
 

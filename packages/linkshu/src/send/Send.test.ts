@@ -12,6 +12,7 @@ import {
 import { Effect, Exit, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import {
+  UnixSeconds,
   Amount as SendAmount,
   CurrencyUnit,
   KeysetId,
@@ -45,6 +46,7 @@ import {
   seedProofs,
 } from "../testing/inventory";
 import { decodeTokenText, parseTokenText } from "../token/codec";
+import { TokenTransfer } from "../token/domain";
 import { SendDraft } from "./domain";
 import { Send } from "./Send";
 
@@ -193,6 +195,48 @@ const allAvailable = (proofs: ReadonlyArray<StoredProof>): boolean =>
 
 const draft = (amount: number, produceAs: "issued" | "pending" = "issued") =>
   new SendDraft({ mint, amount: SendAmount.make(amount), produceAs });
+
+describe("Send.replacementAmounts", () => {
+  it("sizes both neighbours without spending and leaves room for both swaps at the same mint", async () => {
+    const { wallet, sendCalls } = makeWallet({
+      keysets: [feeKeyset(100)],
+      send: async () => ({
+        send: [16, 8, 4, 2, 1].map((n) =>
+          proof(n, String(n).padStart(64, "0")),
+        ),
+        keep: [],
+      }),
+    });
+    const result = await makeHarness(wallet).run(
+      Effect.gen(function* () {
+        yield* seedProofs(mint, [proof(32, "funding")]);
+        const send = yield* Send;
+        const receipt = yield* send.send(draft(31));
+        const transfer = new TokenTransfer({
+          id: receipt.operationId,
+          kind: "send",
+          status: "issued",
+          tokenText: receipt.tokenText,
+          amount: receipt.amount,
+          unit: receipt.unit,
+          mint,
+          error: null,
+          createdAt: UnixSeconds.make(1),
+        });
+        yield* seedProofs(otherMint, [proof(64, "other")]);
+        const limited = yield* send.replacementAmounts(transfer, 480);
+        yield* seedProofs(mint, [proof(8, "more")]);
+        const both = yield* send.replacementAmounts(transfer, 480);
+        const tiny = yield* send.replacementAmounts(transfer, 135);
+        return { limited, both, tiny };
+      }),
+    );
+    expect(result).toEqual(
+      Exit.succeed({ limited: [24], both: [24, 32], tiny: [] }),
+    );
+    expect(sendCalls).toHaveLength(1);
+  });
+});
 
 describe("Send.send", () => {
   it("swaps with disjoint counter blocks, books the transfer, change, and spent inputs", async () => {

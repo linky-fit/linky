@@ -1524,7 +1524,15 @@ export const en = {
   nfcWriteReadyProfileBody:
     "Your linky.fit profile link will be written to the tag.",
   nfcWriteReadyTokenBody: "The token will be written as cashu://cashu...",
-  nfcWriteReplacesAll: "Everything already on the tag will be replaced.",
+  nfcReplaceTitle: "Replace what’s on this tag?",
+  nfcWriteReplacesAll: "This will erase everything on the tag.",
+  nfcReplace: "Erase and replace",
+  nfcSameTag: "Hold the same tag near your phone again.",
+  nfcLargerTag: "Use a larger NFC tag or share the QR code.",
+  nfcTokenSize: "{amount} sat won’t fit on this tag",
+  nfcChooseAmount:
+    "These amounts take less space. Choosing one cancels the old token, including shared copies. Mint fees may apply.",
+  nfcWriteAmount: "Write {amount} sat",
   nfcWriteTokenSuccess: "Token written to NFC.",
   nfcWriteProfileSuccess: "Profile link written to NFC.",
 

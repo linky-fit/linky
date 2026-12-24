@@ -17,6 +17,7 @@ import {
   redactReceipt,
 } from "../internal/operations";
 import {
+  availableProofsAt,
   domainToNewProofs,
   insertProofs,
   toDomainProof,
@@ -49,7 +50,8 @@ import { KeyValueStore } from "../ports/KeyValueStore";
 import { NewOperation, OperationStore } from "../ports/OperationStore";
 import { ProofStore } from "../ports/ProofStore";
 import { supportsP2pk } from "../mint/internal/nutSupport";
-import type { Proof } from "../token/domain";
+import { replacementAmounts } from "./internal/replacementAmounts";
+import type { Proof, TokenTransfer } from "../token/domain";
 import { tokenProofSecrets } from "../token/codec";
 import { encodeCashuProofs, encodeProofs } from "../token/internal/cashuProofs";
 import { SendCost, SendReceipt } from "./domain";
@@ -408,7 +410,32 @@ export class Send extends Context.Service<Send>()("linkshu/Send", {
         ),
       );
 
-    return { cost, send } as const;
+    return {
+      cost,
+      send,
+      /** Nearby face amounts whose v4 text fits after replacing an ordinary issued sat token. */
+      replacementAmounts: (transfer: TokenTransfer, maxLength: number) =>
+        Effect.gen(function* () {
+          if (
+            transfer.kind !== "send" ||
+            transfer.status !== "issued" ||
+            transfer.unit !== sat
+          )
+            return [];
+          const wallet = yield* instances.get(transfer.mint, sat);
+          const available = availableProofsAt(
+            yield* proofStore.loadUnspent,
+            transfer.mint,
+            sat,
+          );
+          return replacementAmounts(
+            wallet,
+            transfer,
+            available.map(toDomainProof),
+            maxLength,
+          );
+        }),
+    } as const;
   }),
 }) {
   static readonly layerWithoutDependencies = Layer.effect(this, this.make);

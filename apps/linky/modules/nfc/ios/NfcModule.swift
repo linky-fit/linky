@@ -10,7 +10,7 @@ public final class NfcModule: Module {
 
     Function("isSupported") { NFCNDEFReaderSession.readingAvailable }
 
-    AsyncFunction("writeUri") { (url: String, promise: Promise) in
+    AsyncFunction("writeUri") { (url: String, replacing: String?, promise: Promise) in
       guard self.write == nil else {
         return promise.resolve(["status": "busy"])
       }
@@ -20,7 +20,7 @@ public final class NfcModule: Module {
       guard let message = Self.uriMessage(url) else {
         return promise.resolve(["status": "error", "message": "Unsupported NFC payload."])
       }
-      self.write = NfcWrite(message: message) { [weak self] result in
+      self.write = NfcWrite(message: message, replacing: replacing) { [weak self] result in
         self?.write = nil
         promise.resolve(result)
       }

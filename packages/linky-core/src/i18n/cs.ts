@@ -1536,7 +1536,15 @@ export const cs = {
   nfcWriteReadyProfileBody:
     "Na tag se zapíše odkaz na váš profil na linky.fit.",
   nfcWriteReadyTokenBody: "Na tag se zapíše token jako cashu://cashu...",
-  nfcWriteReplacesAll: "Vše, co už na tagu je, se přepíše.",
+  nfcReplaceTitle: "Přepsat obsah tagu?",
+  nfcWriteReplacesAll: "Smaže se vše na tagu.",
+  nfcReplace: "Smazat a přepsat",
+  nfcSameTag: "Přilož k telefonu znovu stejný tag.",
+  nfcLargerTag: "Použij větší NFC tag nebo sdílej QR kód.",
+  nfcTokenSize: "{amount} sat se na tag nevejde",
+  nfcChooseAmount:
+    "Tyto částky zaberou méně místa. Výběrem zrušíš původní token včetně sdílených kopií. Mint si může účtovat poplatky.",
+  nfcWriteAmount: "Zapsat {amount} sat",
   nfcWriteTokenSuccess: "Token byl nahrán na NFC.",
   nfcWriteProfileSuccess: "Odkaz na profil byl zapsán na NFC tag.",
 

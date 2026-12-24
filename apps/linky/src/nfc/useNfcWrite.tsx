@@ -1,3 +1,4 @@
+import { Button, Dialog } from "@linky-fit/ui";
 import type { CashuOperationId } from "@linky-fit/linksync";
 import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
@@ -31,22 +32,20 @@ const FAILURE_TOASTS: Record<Exclude<NfcWriteStatus, "success">, I18nKey> = {
   error: "nfcWriteFailed",
 };
 
-/**
- * Writes a link to an NFC tag and reports the outcome as a toast; `write`
- * resolves true once the tag holds the link. `dialog` is Android's waiting
- * dialog, whose Cancel, like leaving the screen, cancels the write silently.
- */
-export const useNfcWrite = (kind: NfcWriteKind) => {
+const useNfcWrite = (kind: NfcWriteKind) => {
   const pushToast = usePushToast();
   const { t } = useTranslation();
-  const [waiting, setWaiting] = useState(false);
+  const [scan, setScan] = useState<"first" | "replace" | null>(null);
+  const [occupied, setOccupied] = useState(false);
+  const answer = useRef<((replace: boolean) => void) | null>(null);
   const pending = useRef(false);
   const cancelledByUs = useRef(false);
 
   const cancel = useCallback(() => {
     cancelledByUs.current = true;
-    setWaiting(false);
-    cancelNfcWrite();
+    setScan(null);
+    if (answer.current) answer.current(false);
+    else cancelNfcWrite();
   }, []);
 
   useEffect(
@@ -57,37 +56,93 @@ export const useNfcWrite = (kind: NfcWriteKind) => {
   );
 
   const write = useCallback(
-    async (url: string, links: InspectorRow["links"] = {}) => {
+    async (
+      url: string,
+      links: InspectorRow["links"] = {},
+      tooSmall?: (capacity: number) => void,
+    ) => {
       if (pending.current) return false;
       pending.current = true;
       cancelledByUs.current = false;
-      const stopListening = onNfcWriteArmed(() => setWaiting(true));
-      const { status, message } = await writeNfcUri(url);
-      stopListening();
-      pending.current = false;
-      setWaiting(false);
-      reportAppLog({
-        tag: "nfc.written",
-        summary: `NFC ${kind} write: ${status}`,
-        links,
-        payload: { kind, status },
-      });
-      if (status === "success") {
-        ignoreSelfRead(url);
-        pushToast(t(SUCCESS_TOASTS[kind]));
-        return true;
+      let replacing: string | null = null;
+      try {
+        while (!cancelledByUs.current) {
+          const stopListening = onNfcWriteArmed(() =>
+            setScan(replacing ? "replace" : "first"),
+          );
+          const result = await writeNfcUri(url, replacing);
+          stopListening();
+          setScan(null);
+          const { status } = result;
+          reportAppLog({
+            tag: "nfc.written",
+            summary: `NFC ${kind} write: ${status}`,
+            links,
+            payload: { kind, status, replacing: replacing !== null },
+          });
+          if (status === "success") {
+            ignoreSelfRead(url);
+            pushToast(t(SUCCESS_TOASTS[kind]));
+            return true;
+          }
+          if (cancelledByUs.current) return false;
+          if (status === "occupied") {
+            const confirmed = await new Promise<boolean>((resolve) => {
+              answer.current = resolve;
+              setOccupied(true);
+            });
+            answer.current = null;
+            setOccupied(false);
+            if (!confirmed) return false;
+            replacing = result.fingerprint;
+            continue;
+          }
+          if (status === "tooSmall") {
+            if (tooSmall) tooSmall(result.capacity);
+            else pushToast(t("nfcLargerTag"));
+            return false;
+          }
+          const detail =
+            status === "error" ? result.message?.trim() : undefined;
+          const text = t(FAILURE_TOASTS[status]);
+          pushToast(detail ? `${text}: ${detail}` : text);
+          return false;
+        }
+        return false;
+      } finally {
+        pending.current = false;
       }
-      if (status === "cancelled" && cancelledByUs.current) return false;
-      const detail = status === "error" ? message?.trim() : undefined;
-      const text = t(FAILURE_TOASTS[status]);
-      pushToast(detail ? `${text}: ${detail}` : text);
-      return false;
     },
     [kind, pushToast, t],
   );
 
   const dialog = (
-    <NfcWriteDialog kind={kind} open={waiting} onCancel={cancel} />
+    <>
+      <NfcWriteDialog
+        kind={kind}
+        open={scan !== null}
+        replacing={scan === "replace"}
+        onCancel={cancel}
+      />
+      <Dialog
+        open={occupied}
+        onOpenChange={(open) => {
+          if (!open) answer.current?.(false);
+        }}
+        title={t("nfcReplaceTitle")}
+        description={t("nfcWriteReplacesAll")}
+        actions={
+          <>
+            <Button variant="danger" onPress={() => answer.current?.(true)}>
+              {t("nfcReplace")}
+            </Button>
+            <Button variant="secondary" onPress={() => answer.current?.(false)}>
+              {t("payCancel")}
+            </Button>
+          </>
+        }
+      />
+    </>
   );
   return { write, dialog };
 };
@@ -108,10 +163,19 @@ export const useWriteTokenToNfc = (
   const pushToast = usePushToast();
   const { t } = useTranslation();
   const writeToken = useCallback(
-    async (id: CashuOperationId, tokenText: string) => {
+    async (
+      id: CashuOperationId,
+      tokenText: string,
+      tooSmall?: (capacity: number) => void,
+      alreadyWritten = false,
+    ) => {
       const link = buildCashuDeepLink(tokenText.trim());
       if (link === null) pushToast(t("cashuInvalid"));
-      else if (await write(link, { operation: id })) await markExternalized(id);
+      else if (
+        (await write(link, { operation: id }, tooSmall)) &&
+        !alreadyWritten
+      )
+        await markExternalized(id);
     },
     [markExternalized, pushToast, t, write],
   );
