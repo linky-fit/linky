@@ -304,106 +304,12 @@ jobs:
           VERSION_CODE: ${{ needs.android.outputs.number }}
         run: bun .github/linky/play.ts
 
-  zapstore-screenshots:
-    name: Render Zapstore screenshots
-    needs: resolve
-    if: needs.resolve.outputs.mobile == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-        with:
-          ref: ${{ needs.resolve.outputs.sha }}
-
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.4
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Install Playwright browsers
-        working-directory: apps/linky-site
-        run: bunx playwright install --with-deps --only-shell chromium
-
-      - name: Render screenshots
-        run: bun run --cwd apps/linky-site zapstore:screenshots
-
-      - name: Upload screenshots artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: zapstore-screenshots
-          path: apps/linky-site/zapstore-screenshots
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 30
-
   zapstore:
-    name: Publish to Zapstore
-    needs: [resolve, github-apk, zapstore-screenshots]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: zapstore
-    concurrency: linky-zapstore
+    needs: [resolve, github-apk]
     permissions:
       contents: read
-    env:
-      RELEASE_SHA: ${{ needs.resolve.outputs.sha }}
-      RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
-      ZSP_VERSION: 2.0.0
-      ZSP_LINUX_AMD64_SHA256: 5483806beafde1b5deaa16f5efbead35a211b7d6015752f86d099e0faecc4a66
-
-    steps:
-      - name: Checkout Zapstore metadata
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-          ref: ${{ needs.resolve.outputs.sha }}
-
-      - name: Download signed APK
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: android-release-apk
-          path: dist
-
-      - name: Download screenshots
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: zapstore-screenshots
-          path: apps/linky-site/zapstore-screenshots
-
-      - name: Install verified Zapstore publisher
-        run: |
-          zsp_path="$RUNNER_TEMP/zsp"
-          curl --fail --location --silent --show-error \
-            --output "$zsp_path" \
-            "https://github.com/zapstore/zsp/releases/download/v${ZSP_VERSION}/zsp-${ZSP_VERSION}-linux-amd64"
-          echo "${ZSP_LINUX_AMD64_SHA256}  ${zsp_path}" | sha256sum --check --status
-          chmod 700 "$zsp_path"
-
-      - name: Check release and prepare Zapstore notes
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          .github/linky/current.sh
-          .github/linky/notes.sh "$RELEASE_TAG" dist
-
-      - name: Publish signed APK to Zapstore
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          SIGN_WITH: ${{ secrets.ZAPSTORE_NSEC }}
-        run: |
-          if [[ "${SIGN_WITH}" != nsec1* ]]; then
-            echo "Missing or invalid ZAPSTORE_NSEC environment secret" >&2
-            exit 1
-          fi
-
-          "$RUNNER_TEMP/zsp" publish zapstore.yaml \
-            --quiet \
-            --skip-preview \
-            --commit "$RELEASE_SHA"
+    uses: ./.github/workflows/linky-zapstore.yml
+    with:
+      release_tag: ${{ needs.resolve.outputs.release_tag }}
+    secrets:
+      ZAPSTORE_NSEC: ${{ secrets.ZAPSTORE_NSEC }}

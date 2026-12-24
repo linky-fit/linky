@@ -1,0 +1,95 @@
+name: Linky Zapstore listing
+
+on:
+  workflow_call:
+    secrets:
+      ZAPSTORE_NSEC:
+        required: true
+    inputs:
+      release_tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      apk_sha256:
+        description: SHA-256 of the current Zapstore APK to keep when refreshing the listing
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: zapstore
+    concurrency: linky-zapstore
+    env:
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      ZSP_VERSION: 2.2.0
+      ZSP_LINUX_AMD64_SHA256: b5bb71a9a8e13d4ca1e6936ecdcc8a5ac67d3527eb209c8f396df6f8bbac7bb8
+
+    steps:
+      - name: Checkout Zapstore metadata
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ env.RELEASE_SHA || github.sha }}
+
+      - name: Download signed APK
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: android-release-apk
+          path: dist
+
+      - name: Install verified Zapstore publisher
+        run: |
+          zsp_path="$RUNNER_TEMP/zsp"
+          curl --fail --location --silent --show-error \
+            --output "$zsp_path" \
+            "https://github.com/zapstore/zsp/releases/download/v${ZSP_VERSION}/zsp-${ZSP_VERSION}-linux-amd64"
+          echo "${ZSP_LINUX_AMD64_SHA256}  ${zsp_path}" | sha256sum --check --status
+          chmod 700 "$zsp_path"
+
+      - name: Verify the existing release for a listing refresh
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_SHA256: ${{ inputs.apk_sha256 }}
+        run: |
+          tag="linky-v$(jq -er .version apps/linky/package.json)"
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)
+          gh release download "$tag" --pattern linky.apk --dir dist
+          "$RUNNER_TEMP/zsp" check zapstore.yaml --json | jq -e --arg hash "$APK_SHA256" --arg tag "$tag" '
+            .ok and .listed and .apk.app_id == "fit.linky.app" and
+            .apk.hash == $hash and ("linky-v" + .apk.version_name) == $tag and
+            .apk.version_code == .published_version_code'
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
+          echo "RELEASE_SHA=$sha" >> "$GITHUB_ENV"
+
+      - name: Check release and prepare Zapstore notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          .github/linky/current.sh
+          .github/linky/notes.sh "$RELEASE_TAG" dist
+
+      - name: Publish signed APK to Zapstore
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SIGN_WITH: ${{ secrets.ZAPSTORE_NSEC }}
+        run: |
+          if [[ "${SIGN_WITH}" != nsec1* ]]; then
+            echo "Missing or invalid ZAPSTORE_NSEC environment secret" >&2
+            exit 1
+          fi
+
+          flags=(--quiet --no-compress --commit "$RELEASE_SHA")
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            flags+=(--overwrite-release)
+          fi
+          "$RUNNER_TEMP/zsp" publish zapstore.yaml "${flags[@]}"
