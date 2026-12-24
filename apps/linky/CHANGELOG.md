@@ -12,6 +12,22 @@ používá také v Google Play a musí se vejít do 500 znaků na jazyk.
 
 ## [Unreleased]
 
+## [26.12.4] - 2026-12-24
+
+### en-US
+
+- Label payments in your history and tap the QR code on Receive to copy a payment request.
+- On iPhone, scan NFC tags in Linky. Before writing, Linky checks the tag and suggests amounts that fit.
+- In group chats, type @ to mention a contact or share a listing. Tap a reply to jump to the original message.
+- Read the terms and privacy policy before signing up. You can delete your account in Settings or on the web.
+
+### cs-CZ
+
+- Platby v historii si můžete pojmenovat. Klepnutím na QR kód na obrazovce Přijmout zkopírujete žádost o platbu.
+- Na iPhonu načtete NFC štítky přímo v Linky. Před zápisem Linky štítek zkontroluje a navrhne částky, které se na něj vejdou.
+- Ve skupině přes @ zmíníte kontakt nebo nasdílíte inzerát. Klepnutím na odpověď přejdete na původní zprávu.
+- Podmínky a zásady ochrany soukromí si přečtete už před registrací. Účet můžete smazat v nastavení nebo na webu.
+
 ## [26.12.3] - 2026-12-15
 
 ### en-US
