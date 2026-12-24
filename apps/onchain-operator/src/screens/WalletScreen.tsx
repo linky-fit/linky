@@ -23,6 +23,7 @@ import {
 } from "../services/react";
 import type { TakeBackOutcome } from "../services/wallet";
 import { Page } from "./Page";
+import { ReceiveSheet } from "./ReceiveSheet";
 import { SendSheet } from "./SendSheet";
 import { TokenSheet } from "./TokenSheet";
 
@@ -31,9 +32,9 @@ const CLAIM_CHECK_MS = 15_000;
 
 type Sheet =
   | { readonly kind: "token"; readonly token: string }
-  | { readonly kind: "send" };
+  | { readonly kind: "send" | "receive" };
 
-/** The total of Cashu and the watch-only on-chain wallet, each below it, and sending Cashu out. */
+/** The total of Cashu and the watch-only on-chain wallet, each below it, and the Cashu actions. */
 export function WalletScreen() {
   const { wallet, config, onchainWallet } = useAppServices();
   // `noKey` hides the row; reading every address takes a while, so it shows `…` until then.
@@ -117,20 +118,7 @@ export function WalletScreen() {
         <ListRow
           testID="wallet-cashu"
           icon="Bean"
-          title={
-            <Row gap="$sm" alignItems="center">
-              <Text>{copy.wallet.cashu}</Text>
-              <Button
-                testID="wallet-send"
-                size="sm"
-                variant="secondary"
-                icon="Send"
-                onPress={() => setSheet({ kind: "send" })}
-              >
-                {copy.wallet.send}
-              </Button>
-            </Row>
-          }
+          title={copy.wallet.cashu}
           description={
             funds.length > 1
               ? funds
@@ -140,6 +128,26 @@ export function WalletScreen() {
           }
           value={label(cashuSat)}
         />
+        <Row gap="$sm">
+          <Button
+            testID="wallet-send"
+            size="sm"
+            variant="secondary"
+            icon="Send"
+            onPress={() => setSheet({ kind: "send" })}
+          >
+            {copy.wallet.send}
+          </Button>
+          <Button
+            testID="wallet-receive"
+            size="sm"
+            variant="secondary"
+            icon="ArrowDown"
+            onPress={() => setSheet({ kind: "receive" })}
+          >
+            {copy.wallet.receive}
+          </Button>
+        </Row>
         {onchain === "noKey" ? null : (
           <ListRow
             testID="wallet-onchain"
@@ -213,6 +221,9 @@ export function WalletScreen() {
         token={sheet?.kind === "token" ? sheet.token : null}
         onClose={() => setSheet(null)}
       />
+      {sheet?.kind === "receive" ? (
+        <ReceiveSheet onClose={() => setSheet(null)} />
+      ) : null}
       <SendSheet
         open={sheet?.kind === "send"}
         onOpenChange={(open) => {

@@ -36,6 +36,7 @@ export interface Wallet {
   /** Receives a token or NUT-18 payload, such as one in a message. */
   readonly receive: (
     text: string,
+    source: "message" | "paste",
   ) => Promise<Result.Result<ReceiveReceipt, ReceiveError>>;
   /**
    * A pending send of `amount` at the mint for a message to carry; with
@@ -90,12 +91,15 @@ export const createWallet = (
     runtime.runPromise(Effect.result(effect));
   const unlockingKey = P2pkUnlockingKey.make(bytesToHex(secretKey));
   return {
-    receive: (text) =>
+    receive: (text, source) =>
       run(
         Effect.flatMap(Receive, (receive) =>
-          receive.receive(new ReceiveDraft({ text, automatic: true }), {
-            unlockingKey,
-          }),
+          receive.receive(
+            new ReceiveDraft({ text, automatic: source === "message" }),
+            {
+              unlockingKey,
+            },
+          ),
         ),
       ),
     send: (mint, amount, forRequest) =>

@@ -1,5 +1,7 @@
 import {
   Bolt11Invoice,
+  extractTokenText,
+  parseTokenText,
   getPayableLightningInvoice,
   isLnurlPayTarget,
   parseBip321Uri,
@@ -9,6 +11,14 @@ import {
   type WalletBalances,
 } from "@linky-fit/linkshu";
 import { decodeNpub, type Pubkey } from "@linky-fit/linkstr";
+
+export const parseReceiveToken = (text: string) => {
+  const token = extractTokenText(text);
+  if (token === null) return null;
+  const parsed = parseTokenText(token);
+  if (parsed?.unit !== "sat" || parsed.mint === null) return null;
+  return { token, mint: parsed.mint, amount: parsed.amount };
+};
 
 /** Where a Lightning payment goes, read from pasted text. */
 export type LightningTarget =

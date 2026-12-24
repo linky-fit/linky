@@ -183,11 +183,11 @@ const proof = (amount: number) => ({
   C: "02".padEnd(66, "a"),
 });
 
-export const tokenOf = (amount: number) =>
+export const tokenOf = (amount: number, unit = "sat") =>
   encodeToken(
     Schema.decodeUnknownSync(DecodedToken)({
       mint: testMint,
-      unit: "sat",
+      unit,
       memo: null,
       proofs: [proof(amount)],
     }),
