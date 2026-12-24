@@ -9,8 +9,18 @@ module.exports = {
     SourceSkips.ExpoConfigNames |
     SourceSkips.ExpoConfigIosBundleIdentifier |
     SourceSkips.ExpoConfigAndroidPackage,
-  // Rotating the embedded code-signing cert in place changes what the native binary trusts.
+  // These build inputs ship in the binary but are outside the generated native projects.
   extraSources: [
+    {
+      type: "file",
+      filePath: "privacy/PrivacyInfo.xcprivacy",
+      reasons: ["iosPrivacy"],
+    },
+    {
+      type: "file",
+      filePath: "scripts/ios-privacy.sh",
+      reasons: ["iosPrivacy"],
+    },
     {
       type: "file",
       filePath: "certs/certificate.pem",

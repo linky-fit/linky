@@ -203,7 +203,11 @@ function SettingsHomeBody({
         ) : (
           <ToggleRow
             icon="Bell"
-            title={t("notifications")}
+            title={t(
+              Platform.OS === "ios"
+                ? "messageAndPaymentAlerts"
+                : "notifications",
+            )}
             value={notifications.enabled}
             onValueChange={(checked) => void notifications.setEnabled(checked)}
             disabled={!nsec || notifications.isBusy}

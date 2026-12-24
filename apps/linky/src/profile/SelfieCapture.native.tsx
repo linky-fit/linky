@@ -22,7 +22,9 @@ export function SelfieCapture({
 }: SelfieCaptureProps) {
   const { t } = useTranslation();
   const camera = useRef<ComponentRef<typeof CameraView>>(null);
-  const [state, setState] = useState<"asking" | "granted" | "denied">("asking");
+  const [state, setState] = useState<
+    "asking" | "granted" | "denied" | "failed"
+  >("asking");
   const [ready, setReady] = useState(false);
   const [capturing, setCapturing] = useState(false);
 
@@ -112,16 +114,19 @@ export function SelfieCapture({
             facing="front"
             mirror
             onCameraReady={() => setReady(true)}
-            onMountError={() => setState("denied")}
+            onMountError={() => setState("failed")}
           />
         ) : state === "denied" ? (
           <ScanCameraNotice
+            denied
             message={t(
               Platform.OS === "ios"
                 ? "scanPermissionDeniedIos"
                 : "scanPermissionDeniedAndroid",
             )}
           />
+        ) : state === "failed" ? (
+          <ScanCameraNotice message={t("scanCameraError")} />
         ) : null}
       </MediaFrame>
     </Dialog>

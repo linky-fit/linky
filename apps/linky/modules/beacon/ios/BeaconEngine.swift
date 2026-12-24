@@ -117,7 +117,6 @@ final class BeaconEngine: NSObject, CBCentralManagerDelegate, CBPeripheralManage
         if CBManager.authorization != .notDetermined {
             dispatchPermission(force: true)
         }
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
     func setContacts(_ next: [Contact]) {

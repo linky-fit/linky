@@ -1,0 +1,10 @@
+diff --git a/native/c/sqlite3.c b/native/c/sqlite3.c
+--- a/native/c/sqlite3.c
++++ b/native/c/sqlite3.c
+@@ -47415,4 +47415,5 @@
+-#if defined(__APPLE__) || SQLITE_ENABLE_LOCKING_STYLE
++/* Linky opens only app-container databases on iOS, never FAT volumes. */
++#if SQLITE_ENABLE_LOCKING_STYLE || (defined(__APPLE__) && !defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__))
+   if( fstatfs(fd, &fsInfo) == -1 ){
+     storeLastErrno(p, errno);
+     robust_close(p, fd, __LINE__);

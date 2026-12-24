@@ -35,6 +35,7 @@ export function ScanCamera({ active, onCode }: ScanCameraProps) {
   if (state === "denied")
     return (
       <ScanCameraNotice
+        denied
         message={t(
           Platform.OS === "ios"
             ? "scanPermissionDeniedIos"

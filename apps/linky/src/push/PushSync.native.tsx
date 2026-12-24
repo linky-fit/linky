@@ -16,6 +16,7 @@ import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
 import * as Notifications from "expo-notifications";
 import { useEffect, useRef } from "react";
 import { deviceKv } from "../platform/deviceStorage.native";
+import { useAppActive } from "../shell/useAppActive";
 import { useNetworkReady } from "../shell/useNetworkReady";
 import { useLinkshuCommands } from "../wallet/useLinkshuCommands";
 import {
@@ -35,16 +36,13 @@ const REVALIDATION_COOLDOWN_MS = 5 * 60 * 1000;
 const storeNoReminderNotes = async (): Promise<void> => {};
 
 /**
- * Keeps this phone registered for the session's pushes: asks for the
- * permission and registers on the first start online, as the web app asks on
- * its start; registers again, with the permission given, each time the app
- * comes to the foreground online (at most every five minutes) and whenever
- * the OS rotates its push token. Syncs the recurring reminder
- * times as the web does, and leaves what a push needs to be shown decrypted
- * while the app does not run.
+ * iOS asks when the signed-in app opens, even offline. Android asks on the
+ * first online start. Registration needs the notification context and network.
  */
 export function PushSync() {
   const currentNsec = useAtomValue(currentNsecAtom);
+  const active = useAppActive();
+  const loginPrompt = useRef<Promise<boolean> | null>(null);
   const { ready, readyCount } = useNetworkReady();
   const lastRegisteredAtMs = useRef<number | null>(null);
   const lastDeviceToken = useRef<unknown>(null);
@@ -62,9 +60,12 @@ export function PushSync() {
   useEffect(installNotificationHandler, []);
 
   useEffect(() => {
-    if (!loaded || acceptCalls === undefined || !ready || currentNsec === null)
-      return;
-    if (!mayRegisterOnItsOwn()) return;
+    if (!active || currentNsec === null || !mayRegisterOnItsOwn()) return;
+    if (Platform.OS === "ios")
+      loginPrompt.current ??= requestNotificationPermission().catch(
+        () => false,
+      );
+    if (!loaded || acceptCalls === undefined || !ready) return;
     const isFirst = lastRegisteredAtMs.current === null;
     if (
       !isFirst &&
@@ -73,14 +74,15 @@ export function PushSync() {
       return;
     lastRegisteredAtMs.current = Date.now();
     void (async () => {
-      const permitted = await (isFirst
+      if (isFirst && loginPrompt.current) await loginPrompt.current;
+      const permitted = await (isFirst && Platform.OS === "android"
         ? requestNotificationPermission()
         : hasNotificationPermission());
       // Turning notifications off or a sign-out may have begun while the permission was read.
       if (!permitted || !mayRegisterOnItsOwn()) return;
       await nativePushOps.registerPushNotifications(currentNsec);
     })();
-  }, [acceptCalls, currentNsec, loaded, ready, readyCount]);
+  }, [acceptCalls, active, currentNsec, loaded, ready, readyCount]);
 
   useEffect(() => {
     if (currentNsec === null) return;
