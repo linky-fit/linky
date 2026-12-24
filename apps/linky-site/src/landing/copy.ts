@@ -2,36 +2,30 @@ import type { SiteLocale } from "../sitePreferences";
 
 export type CtaMode = "google-play" | "web" | "zapstore";
 
-const screens = [
-  "cash-intent",
-  "chat-jump",
-  "chat-payment",
-  "chat-request",
-  "contact-block",
-  "contacts",
-  "lightning-confirm",
-  "listings",
-  "message-actions",
-  "message-hold",
-  "mint-review",
-  "nfc-profile",
-  "onchain-send",
-  "pin-conversation",
-  "profile-open",
-  "profile-share",
-  "proxy-offer",
-  "recurring-list",
-  "restore-paste",
-  "slovak-language",
-  "token-share",
-  "tutorial-replay",
-  "wallet",
-] as const;
-
-export type Screen = (typeof screens)[number];
-
-export const isScreen = (value: string | null): value is Screen =>
-  screens.some((screen) => screen === value);
+export type Screen =
+  | "cash-intent"
+  | "chat-jump"
+  | "chat-payment"
+  | "chat-request"
+  | "contact-block"
+  | "contacts"
+  | "lightning-confirm"
+  | "listings"
+  | "message-actions"
+  | "message-hold"
+  | "mint-review"
+  | "nfc-profile"
+  | "onchain-send"
+  | "pin-conversation"
+  | "profile-open"
+  | "profile-share"
+  | "proxy-offer"
+  | "recurring-list"
+  | "restore-paste"
+  | "slovak-language"
+  | "token-share"
+  | "tutorial-replay"
+  | "wallet";
 
 export interface Feature {
   title: string;
