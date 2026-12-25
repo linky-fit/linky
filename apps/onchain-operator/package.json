@@ -10,7 +10,7 @@
     "build": "tsc -b && vite build",
     "eslint": "eslint --fix .",
     "prettier": "prettier --write .",
-    "typecheck": "tsc -b",
+    "typecheck": "tsc -p tsconfig.app.json --incremental && tsc -p tsconfig.node.json --incremental",
     "test": "vitest run",
     "preview": "vite preview"
   },

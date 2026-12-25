@@ -11,7 +11,7 @@
     "eslint": "eslint --fix .",
     "prettier": "prettier --write .",
     "test": "bun test",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json --incremental"
   },
   "dependencies": {
     "@linky-fit/linkstr": "workspace:*",

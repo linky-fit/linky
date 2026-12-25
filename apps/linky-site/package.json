@@ -13,7 +13,7 @@
     "eslint": "eslint --fix .",
     "prettier": "prettier --write .",
     "test": "vitest run",
-    "typecheck": "tsc -b",
+    "typecheck": "tsc -p tsconfig.app.json --incremental && tsc -p tsconfig.node.json --incremental",
     "preview": "vite preview",
     "test:e2e": "playwright test"
   },
