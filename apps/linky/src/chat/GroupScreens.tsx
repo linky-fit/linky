@@ -80,7 +80,7 @@ import {
   formatChatTime,
   messageLayout,
   parseInlineEntities,
-} from "@linky-fit/linky-core/lib/chatMessageViewModels";
+} from "@linky-fit/linky-core/lib/chatMessageLayout";
 import { useCopyText } from "../contacts/clipboard";
 import { useContactsNavigate } from "../contacts/useContactsNavigate";
 import { SharedListingCard } from "../collaboration/SharedListingCard";
