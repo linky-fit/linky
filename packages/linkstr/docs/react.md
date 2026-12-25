@@ -8,7 +8,7 @@ The atoms live in the registry React reads through `RegistryContext`; without a 
 
 ## Configure
 
-`linkstrConfigAtom` holds a `LinkstrConfig | null`. Set it when an identity is available; set it to `null` on logout. While it is null, every command resolves with a `LinkstrNotConfigured` failure. The config is `linkstrServices`'s plus `allowInsecureLocalhost` and `inspector`; key the `inboxCursorStore` and `handledWrapStore` storage by pubkey so switching accounts never reuses a cursor or a handled wrap.
+`linkstrConfigAtom` holds a `LinkstrConfig | null`. Set it when an identity is available; set it to `null` on logout. While it is null, every command resolves with a `LinkstrNotConfigured` failure. The config is `linkstrServices`'s plus `allowInsecureLocalhost` and `inspector`; key the `inboxCursorStore`, `handledWrapStore` and `watchCoverageStore` storage by pubkey so switching accounts never reuses a cursor, a handled wrap or a watch's coverage.
 
 Build the config from `identityFromNsec(nsec)` and relay strings filtered through `Schema.is(RelayUrl)`, and set it from one effect mounted near the root: `useAtomSet(linkstrConfigAtom)(config)`.
 
@@ -113,11 +113,11 @@ For manual registration, set `outboxResultsHandlerAtom` to `{ onResult }` and mo
 
 ## Profile watch
 
-`watchedProfilesAtom` (the pubkey set), `profileWatchHandlerAtom` (`{ onEvent, knownUpdatedAt? }`) and `profileWatchAtom` follow the inbox pattern: set the handler once (through a ref, as above), mount `profileWatchAtom`, and set `watchedProfilesAtom` whenever the set changes; that resubscribes without rebuilding the runtime. Swapping the handler object also reopens the subscriptions. `knownUpdatedAt(pubkey, kind)` returns the `updatedAt` of the profile or status you already hold, and the watch drops events no newer than it before verifying them. Facts are in [plain-events.md](./plain-events.md#watching).
+`watchedProfilesAtom` (the pubkey set), `profileWatchHandlerAtom` (`{ onEvent, knownUpdatedAt? }`) and `profileWatchAtom` follow the inbox pattern: set the handler once (through a ref, as above), mount `profileWatchAtom`, and set `watchedProfilesAtom` whenever the set changes; that resubscribes without rebuilding the runtime. Swapping the handler object also reopens the subscriptions. `knownUpdatedAt(pubkey, kind)` returns the `updatedAt` of the profile or status you already hold, and the watch drops events no newer than it before verifying them. With it, a reopened watch asks the relays only for what is new ([plain-events.md](./plain-events.md#watching-again-watchcoveragestore)). Facts are in [plain-events.md](./plain-events.md#watching).
 
 ## Listings watch
 
-`watchedListingsAtom`, `listingsWatchHandlerAtom` (`{ onEvent, knownUpdatedAt? }`) and `listingsWatchAtom` are the same pattern for kind 34133: set the handler once, mount `listingsWatchAtom`, set the pubkey set whenever it changes. `knownUpdatedAt(pubkey)` works as for profiles, without the kind. Facts and drop reasons are in [listings.md](./listings.md#watching); `publishListings` is the command for the author's side.
+`watchedListingsAtom`, `listingsWatchHandlerAtom` (`{ onEvent, knownUpdatedAt? }`) and `listingsWatchAtom` are the same pattern for kind 34133: set the handler once, mount `listingsWatchAtom`, set the pubkey set whenever it changes; setting an equal list changes nothing. `knownUpdatedAt(pubkey)` works as for profiles, without the kind. Facts and drop reasons are in [listings.md](./listings.md#watching); `publishListings` is the command for the author's side.
 
 ## Mute list watch
 

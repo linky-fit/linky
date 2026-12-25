@@ -23,6 +23,7 @@ import { SeenReceipts } from "./seenReceipts/SeenReceipts";
 import { LinkstrIdentity } from "./services/LinkstrIdentity";
 import type { NostrTransport } from "./services/NostrTransport";
 import { RelayPolicy, type RelayPolicyService } from "./services/RelayPolicy";
+import type { WatchCoverageStore } from "./watch/WatchCoverageStore";
 
 export interface LinkstrServicesConfig extends RelayPolicyService {
   readonly secretKey: NostrSecretKey;
@@ -37,6 +38,8 @@ export interface LinkstrServicesConfig extends RelayPolicyService {
   readonly inboxCursorStore?: Layer.Layer<InboxCursorStore> | undefined;
   /** Wraps handled for good, skipped before decrypting; without it every backfill unwraps again. */
   readonly handledWrapStore?: Layer.Layer<HandledWrapStore> | undefined;
+  /** What each relay already replayed to the profile and listings watches; without it that is kept in memory. */
+  readonly watchCoverageStore?: Layer.Layer<WatchCoverageStore> | undefined;
 }
 
 /**
@@ -67,8 +70,9 @@ export const linkstrServices = (config: LinkstrServicesConfig) =>
       Layer.provide(config.handledWrapStore ?? Layer.empty),
     ),
     Profiles.layer,
-    ProfileWatch.layer,
-    Listings.layer,
+    Layer.mergeAll(ProfileWatch.layer, Listings.layer).pipe(
+      Layer.provide(config.watchCoverageStore ?? Layer.empty),
+    ),
     RelayLists.layer,
     MuteList.layer,
     MintRecommendations.layer,

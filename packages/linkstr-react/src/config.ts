@@ -6,6 +6,7 @@ import type {
   NostrTransport,
   OutboxStore,
   RelayPolicyService,
+  WatchCoverageStore,
 } from "@linky-fit/linkstr";
 import type { Layer } from "effect";
 
@@ -31,6 +32,12 @@ export interface LinkstrConfig extends RelayPolicyService {
    * it every backfill unwraps its whole window again.
    */
   readonly handledWrapStore?: Layer.Layer<HandledWrapStore>;
+  /**
+   * What each relay already replayed to the profile and listings watches.
+   * Without it their first subscription of every runtime reads everything
+   * again.
+   */
+  readonly watchCoverageStore?: Layer.Layer<WatchCoverageStore>;
   /** Streams diagnostics through `inspectorEventsAtom` when true. */
   readonly inspector?: boolean;
 }

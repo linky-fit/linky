@@ -1,11 +1,9 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes, randomBytes } from "@noble/hashes/utils.js";
 import { Option, Result, Schema, Struct } from "effect";
-import type { Filter } from "nostr-tools";
 import { decrypt, encrypt } from "nostr-tools/nip44";
 import { nip44ConversationKey } from "../internal/secp256k1";
-import type { NostrSecretKey, Pubkey } from "../domain/primitives";
-import { chunkAuthors } from "../internal/authorChunks";
+import type { NostrSecretKey } from "../domain/primitives";
 import { firstTagValue, tagsNamed } from "../internal/nostrEvent";
 import type { NostrTags, SignedPlainEvent } from "../internal/nostrEvent";
 import type { PlainEventTemplate } from "../internal/plainEvent";
@@ -300,15 +298,6 @@ export const encodeListingsEvents = (
   }
   return templates;
 };
-
-/** Every listings event of `authors`, whatever its chunk. */
-export const listingsFilters = (
-  authors: ReadonlyArray<Pubkey>,
-): Array<Filter> =>
-  chunkAuthors(authors).map((chunk) => ({
-    kinds: [LISTINGS_KIND],
-    authors: chunk,
-  }));
 
 const CHUNK_D_TAG = new RegExp(`^${LISTINGS_D_TAG}(?::([1-9][0-9]{0,3}))?$`);
 const CHUNK_COUNT = /^[1-9][0-9]{0,3}$/;

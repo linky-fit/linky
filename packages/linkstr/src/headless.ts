@@ -8,11 +8,13 @@ import type { OutboxStore } from "./outbox/OutboxStore";
 import type { NostrSecretKey, RelayUrl } from "./domain/primitives";
 import { makeNostrTransportSimplePool } from "./services/NostrTransport";
 import type { NostrTransport } from "./services/NostrTransport";
+import type { WatchCoverageStore } from "./watch/WatchCoverageStore";
 
 export interface LinkstrHeadlessConfig {
   readonly outboxStore?: Layer.Layer<OutboxStore> | undefined;
   readonly inboxCursorStore?: Layer.Layer<InboxCursorStore> | undefined;
   readonly handledWrapStore?: Layer.Layer<HandledWrapStore> | undefined;
+  readonly watchCoverageStore?: Layer.Layer<WatchCoverageStore> | undefined;
   readonly secretKey: NostrSecretKey;
   readonly allowInsecureLocalhost?: boolean | undefined;
   /** Enables NIP-17 peer discovery and sets the inbox for self copies. */
@@ -31,6 +33,7 @@ const headlessLayer = (config: LinkstrHeadlessConfig) =>
     outboxStore: config.outboxStore,
     inboxCursorStore: config.inboxCursorStore,
     handledWrapStore: config.handledWrapStore,
+    watchCoverageStore: config.watchCoverageStore,
     dmRelays: config.dmRelays,
     appMessageFallback: config.appMessageFallback,
     readRelays: config.readRelays,

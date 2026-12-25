@@ -56,6 +56,7 @@ export const linkstrRuntimeAtom = Atom.runtime((get) => {
               outboxStore: config.outboxStore,
               inboxCursorStore: config.inboxCursorStore,
               handledWrapStore: config.handledWrapStore,
+              watchCoverageStore: config.watchCoverageStore,
             }).pipe(
               Layer.provideMerge(
                 config.inspector === true ? Inspector.live : Inspector.disabled,

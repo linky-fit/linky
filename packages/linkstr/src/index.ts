@@ -104,6 +104,7 @@ export * from "./relayLists/RelayLists";
 export * from "./services/LinkstrIdentity";
 export * from "./services/NostrTransport";
 export * from "./services/RelayPolicy";
+export * from "./watch/WatchCoverageStore";
 
 export * from "./defaultRelays";
 export {
