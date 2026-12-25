@@ -64,6 +64,12 @@ export interface SubscribeOptions extends RequestOptions {
    * sends one, so with the pool transport this always fires.
    */
   readonly onEose?: () => void;
+  /**
+   * Invoked once the relay itself sent EOSE, so it has delivered every stored
+   * event. Unlike `onEose` it can come long after the EOSE timeout, on a slow
+   * connection, or never.
+   */
+  readonly onReplayed?: () => void;
 }
 
 /**
@@ -139,6 +145,8 @@ export interface RelayPool {
 const CONNECTION_TIMEOUT_MS = 6_000;
 const DEFAULT_PUBLISH_TIMEOUT = Duration.seconds(10);
 const DEFAULT_EOSE_TIMEOUT = Duration.seconds(5);
+/** nostr-tools reports an EOSE by itself after a timeout; a relay's own counts until then. */
+const FAKED_EOSE_AFTER_MS = 10 * 60_000;
 
 interface StoredEventsRequest {
   readonly onevent: (event: NostrToolsEvent) => void;
@@ -147,6 +155,8 @@ interface StoredEventsRequest {
   readonly oneose: () => void;
   /** No REQ answered with EOSE within the EOSE timeout. */
   readonly ondeadline: () => void;
+  /** The relay sent EOSE itself, before or after the EOSE timeout. */
+  readonly onreplayed: (() => void) | undefined;
   readonly onclose: (reason: string) => void;
   readonly onresent: (() => void) | undefined;
 }
@@ -184,6 +194,7 @@ const requestStoredEvents = (
   };
   const send = () => {
     const request: SentRequest = { open: true, handle: null };
+    const sentAt = performance.now();
     sent.push(request);
     request.handle = connection.subscribe([...filters], {
       onevent: (event) => {
@@ -198,9 +209,13 @@ const requestStoredEvents = (
         ? {}
         : { alreadyHaveEvent: params.alreadyHaveEvent }),
       oneose: () => {
-        if (!request.open || !replaying) return;
-        endReplay(request);
-        params.oneose();
+        if (!request.open) return;
+        if (replaying) {
+          endReplay(request);
+          params.oneose();
+        }
+        if (performance.now() - sentAt < FAKED_EOSE_AFTER_MS)
+          params.onreplayed?.();
       },
       onclose: (reason) => {
         if (!request.open) return;
@@ -208,8 +223,7 @@ const requestStoredEvents = (
         endReplay(null);
         params.onclose(reason);
       },
-      // Keeps nostr-tools from faking an EOSE before the deadline below.
-      eoseTimeout: eoseTimeoutMs * 2,
+      eoseTimeout: FAKED_EOSE_AFTER_MS,
     });
   };
   let timer = setTimeout(() => {
@@ -354,6 +368,7 @@ export const makeRelayPoolTransport = (
             alreadyHaveEvent: options?.alreadyHaveEvent,
             oneose: onEose,
             ondeadline: onEose,
+            onreplayed: options?.onReplayed,
             onclose: (reason) => resume(Effect.succeed(reason)),
             onresent: options?.onRequestResent,
           });
@@ -401,6 +416,7 @@ export const makeRelayPoolTransport = (
               alreadyHaveEvent: undefined,
               oneose: () => settle(null),
               ondeadline: () => settle(`no EOSE within ${eoseTimeoutMs} ms`),
+              onreplayed: undefined,
               onclose: (reason) => settle(`closed before EOSE: ${reason}`),
               onresent: options?.onRequestResent,
             });
