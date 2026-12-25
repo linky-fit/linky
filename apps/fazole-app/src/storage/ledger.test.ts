@@ -109,9 +109,10 @@ describe("payments", () => {
 describe("records", () => {
   it("skip the transaction rows Linky itself writes", async () => {
     const { ledger, repositories } = setup();
+    const id = createId<"Transaction">();
     await Effect.runPromise(
       repositories.transactions.insert({
-        id: createId<"Transaction">(),
+        id,
         createdAtSec: 1_700_000_000,
         direction: "in",
         status: "ok",
@@ -126,6 +127,7 @@ describe("records", () => {
       directTransfers: [],
       withdrawals: [],
     });
+    expect(await ledger.payment(id)).toBeNull();
   });
 
   it("record a receipt once per receive", async () => {

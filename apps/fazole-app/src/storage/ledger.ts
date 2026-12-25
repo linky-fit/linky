@@ -28,6 +28,8 @@ import {
   insertReceipt,
   insertWithdrawal,
   readFazoleRecords,
+  readPayment,
+  readWithdrawal,
   updateDirectTransfer,
   updatePayment,
   updateWithdrawal,
@@ -119,15 +121,11 @@ export const receiptIdFor = (operationId: string): TransactionId =>
 
 export const makeLedger = (transactions: TransactionsRepository): Ledger => {
   const records = () => run(readFazoleRecords(transactions));
-  const payment = async (id: string) =>
-    (await records()).payments.find((candidate) => candidate.id === id) ?? null;
+  const payment = (id: string) => run(readPayment(transactions, id));
   const savePayment = async (next: Payment) => {
     await run(updatePayment(transactions, next));
     return next;
   };
-  const withdrawal = async (id: TransactionId) =>
-    (await records()).withdrawals.find((candidate) => candidate.id === id) ??
-    null;
   const saveWithdrawal = async (next: Withdrawal) => {
     await run(updateWithdrawal(transactions, next));
     return next;
@@ -253,12 +251,12 @@ export const makeLedger = (transactions: TransactionsRepository): Ledger => {
       return created;
     },
     updateWithdrawal: async (id, patch) => {
-      const current = await withdrawal(id);
+      const current = await run(readWithdrawal(transactions, id));
       if (current === null) throw new Error(`no withdrawal ${id}`);
       return saveWithdrawal({ ...current, ...patch });
     },
     finishWithdrawal: async (id, outcome) => {
-      const current = await withdrawal(id);
+      const current = await run(readWithdrawal(transactions, id));
       if (current?.status !== "pending") return;
       await saveWithdrawal(
         outcome.status === "done"
