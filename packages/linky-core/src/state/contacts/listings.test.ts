@@ -7,6 +7,9 @@ import {
   loadLegacyPeerListings,
   PeerListings,
   peerListingsOfRecords,
+  peerListingsReachReader,
+  storeListingsReach,
+  withStoredPeerListings,
 } from "./listings";
 
 const memoryKv = (): KeyValuePort => {
@@ -40,6 +43,22 @@ describe("stored peer listings", () => {
       ),
     ).toEqual({});
   });
+});
+
+it("keeps a contact who shares nothing yet mutual across restarts, until a newer document says otherwise", () => {
+  const kv = memoryKv();
+  const reaches = (updatedAt: number) => {
+    const entry = withStoredPeerListings(
+      {},
+      { [alice]: { document: new ListingsDocument({}), updatedAt } },
+      kv,
+      me,
+    )[alice];
+    return entry && peerListingsReachReader(entry);
+  };
+  storeListingsReach(kv, me, alice, { updatedAt: 100, reachesReader: true });
+  expect(reaches(100)).toBe(true);
+  expect(reaches(200)).toBe(false);
 });
 
 describe("legacy peer listings cache", () => {
