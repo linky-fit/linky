@@ -318,8 +318,8 @@ export const en = {
     "Wait for open invoices to expire, collect incoming payments and try again.",
   deleteFunds:
     "Check every mint, pending payment, transfer, schedule and address claim. No money was moved.",
-  deleteDisconnectAmber:
-    "Disconnect Amber in Settings → Nostr identity before deleting your account.",
+  deleteDisconnectSigner:
+    "Disconnect your signer in Settings → Nostr identity before deleting your account.",
   deleteIdentity:
     "Check the account and back up and remove any custom identity first.",
   deleteRetry:
@@ -349,23 +349,26 @@ export const en = {
   masterKeysHide: "Hide",
   pasteCustomNostrKeys: "Paste a custom Nostr identity",
   switchToDefaultIdentity: "Switch back to the derived identity",
-  amberTitle: "Amber",
-  amberConnect: "Connect with Amber",
-  amberReconnect: "Reconnect Amber",
-  amberDisconnect: "Disconnect Amber",
-  amberNewWallet:
+  signerTitle: "Nostr signer",
+  signerConnect: "Connect a Nostr signer",
+  signerReconnect: "Reconnect signer",
+  signerDisconnect: "Disconnect signer",
+  signerChoose: "Choose a Nostr signer",
+  signerMissing:
+    "Install a compatible NIP-55 signer such as Amber, then try again.",
+  signerNewWallet:
     "Creates a new Linky wallet with its own recovery seed. To recover an existing wallet, restore it first.",
-  amberActive:
-    "Amber signs on this device. Disconnect to use your previous identity.",
-  amberPermissions:
-    "In Amber, choose “Manually approve each permission” and keep the requested permissions checked. New messages sync with your Linky account.",
-  amberFailed:
-    "Couldn’t connect. Check that Amber is installed and approve all requested permissions.",
-  amberUnavailable:
-    "Amber couldn’t complete a request. Reconnect in Settings → Nostr identity.",
-  amberLocalKeyRequired: "This action requires a local Nostr key.",
-  amberLimitations:
-    "Amber keeps your Nostr key. Messaging and profile edits work here. Features that require a local key, including locked tokens, Pay with a friend, file uploads, nearby discovery and encrypted listings, are unavailable. Disconnect Amber to collect pending invoices locked to your previous identity.",
+  signerActive:
+    "Your signer is connected on this device. Disconnect to use your previous identity.",
+  signerPermissions:
+    "Choose an app you trust. Approve and remember each requested permission for signing and encryption. New messages sync with your Linky account.",
+  signerFailed:
+    "Couldn’t connect. Check that the signer allows message signing, encryption and decryption.",
+  signerUnavailable:
+    "The signer couldn’t complete a request. Reconnect in Settings → Nostr identity.",
+  signerLocalKeyRequired: "This action requires a local Nostr key.",
+  signerLimitations:
+    "Your signer keeps your Nostr key. Messaging and profile edits work here. Features that require a local key, including locked tokens, Pay with a friend, file uploads, nearby discovery and encrypted listings, are unavailable. Disconnect your signer to collect pending invoices locked to your previous identity.",
   copyNsec: "Copy nsec",
   nostrIdentityUsingDerived: "You are using the identity created in Linky.",
   nostrIdentityUsingCustom: "You are using your own Nostr identity.",

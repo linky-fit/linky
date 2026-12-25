@@ -208,7 +208,7 @@ export const useSendChatMessage = <
 
         const privBytes = imageFile && nsec ? decodeNsec(nsec) : null;
         if (imageFile && !privBytes) {
-          setStatus(t("amberLocalKeyRequired"));
+          setStatus(t("signerLocalKeyRequired"));
           return "failed";
         }
 

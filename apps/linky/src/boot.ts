@@ -7,7 +7,7 @@ import { externalSignerAtom } from "@linky-fit/linky-core/state/session/session"
 import { translations } from "@linky-fit/linky-core/i18n/index";
 import { toastCommandsAtom } from "@linky-fit/linky-core/state/shell/toasts";
 import { withSignerBlockList } from "@linky-fit/linky-core/lib/blockList";
-import { readAmber } from "./platform/amber";
+import { readSigner } from "./platform/nip55";
 import { encodeNpub, identityFromNsec } from "@linky-fit/linkstr";
 import { appOwnerFromMnemonic } from "@linky-fit/linksync";
 import { isAwaitingFirstHydration } from "@linky-fit/linksync/evolu";
@@ -167,16 +167,16 @@ export const boot = async (): Promise<Booted | null> => {
   try {
     const local = pubkeyOf(session);
     if (local)
-      signer = readAmber(local, () => {
+      signer = readSigner(local, () => {
         const { lang } = registry.get(displayPrefsAtom);
         registry
           .get(toastCommandsAtom)
-          .pushToast(translations[lang].amberUnavailable);
+          .pushToast(translations[lang].signerUnavailable);
       });
   } catch {
     session = {
       _tag: "SecretsUnavailable",
-      cause: "Amber identity unavailable",
+      cause: "External identity unavailable",
     };
   }
   mirrorPushNsec(session);

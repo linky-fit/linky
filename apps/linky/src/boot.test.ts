@@ -16,13 +16,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   currentNsecAtom,
   currentNpubAtom,
+  externalSignerAtom,
 } from "@linky-fit/linky-core/state/session/session";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import {
   blockPubkey,
   readBlockList,
 } from "@linky-fit/linky-core/lib/blockList";
-import { saveAmber } from "./platform/amber";
+import { saveSigner } from "./platform/nip55";
 import { boot } from "./boot";
 import { IDENTITY_SWITCH_PENDING_STORAGE_KEY } from "./settings/identity/storedIdentitySwitch";
 
@@ -30,6 +31,7 @@ import { IDENTITY_SWITCH_PENDING_STORAGE_KEY } from "./settings/identity/storedI
 const phone = vi.hoisted(() => ({
   secrets: new Map<string, string>(),
   storeWorks: false,
+  request: vi.fn(async () => null),
   unreadable: new Set<string>(),
   removed: new Array<string>(),
   opened: 0,
@@ -49,9 +51,9 @@ const read = async (key: string): Promise<SecretRead> => {
   return value === undefined ? { _tag: "Missing" } : { _tag: "Found", value };
 };
 
-vi.mock("./platform/amberPort", () => ({
-  modulePort: null,
-  get amberStorage() {
+vi.mock("./platform/nip55Port", () => ({
+  modulePort: { request: phone.request },
+  get signerStorage() {
     return device.kv;
   },
 }));
@@ -125,6 +127,7 @@ beforeEach(() => {
   phone.removed = [];
   phone.opened = 0;
   phone.signOutPending = false;
+  phone.request.mockClear();
   phone.forgetSystemLinks.mockClear();
   phone.stopNativeBeacon.mockClear();
   phone.beaconStops = true;
@@ -153,19 +156,29 @@ const pendingSwitch = (from: string, to: string) =>
   });
 
 describe("boot", () => {
-  it("keeps the Amber identity when the signer is missing until explicit disconnect", async () => {
+  it("keeps the external identity when the signer is missing until explicit disconnect", async () => {
     phone.unreadable = new Set();
     phone.secrets = new Map([[NOSTR_NSEC_STORAGE_KEY, OLD.nsec]]);
     const local = derivePubkey(NostrSecretKey.make(createSecretKey(1)));
     blockPubkey(device.kv, local);
-    saveAmber(local, derivePubkey(NostrSecretKey.make(createSecretKey(2))));
+    const pubkey = derivePubkey(NostrSecretKey.make(createSecretKey(2)));
+    saveSigner(local, {
+      pubkey,
+      packageName: "test.signer",
+      certificate: "test",
+    });
     const signed = await boot();
     expect(signed?.registry.get(currentNpubAtom)).toBe(NEW.npub);
     expect(signed?.registry.get(currentNsecAtom)).toBeNull();
+    const signer = signed!.registry.get(externalSignerAtom);
+    await expect(signer!.encrypt(local, "private")).rejects.toThrow();
+    expect(phone.request.mock.calls).toEqual([
+      ["test.signer", "test", "NIP44_ENCRYPT", "private", local, pubkey],
+    ]);
     const scoped = signed!.registry.get(platformAtom).kv;
     expect(readBlockList(scoped)).toEqual([]);
     blockPubkey(scoped, derivePubkey(NostrSecretKey.make(createSecretKey(3))));
-    saveAmber(local, null);
+    saveSigner(local, null);
     const disconnected = await boot();
     expect(readBlockList(disconnected!.registry.get(platformAtom).kv)).toEqual([
       local,

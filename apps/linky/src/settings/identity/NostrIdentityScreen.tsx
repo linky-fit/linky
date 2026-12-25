@@ -23,7 +23,8 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useCopyText } from "../../contacts/clipboard";
 import { AppScreen } from "../../navigation/AppScreen";
 import { IdentityProfileChoiceSheet } from "./IdentityProfileChoiceSheet";
-import { supportsAmber } from "../../platform/amber";
+import { SignerPicker } from "./SignerPicker";
+import { supportsSigner } from "../../platform/nip55";
 import { useIdentitySwitch } from "./useIdentitySwitch";
 
 interface IdentityPreview {
@@ -138,13 +139,15 @@ export function NostrIdentityScreen() {
   const npub = useAtomValue(currentNpubAtom) ?? "";
   const profile = useEffectiveProfile();
   const identity = useIdentitySwitch();
-  const amber = identity.signer !== null;
+  const external = identity.signer !== null;
   const isCustom = identity.source === "custom";
   const nsecAction = useArmedAction(t("sensitiveActionArmedHint"));
   const derivedAction = useArmedAction(t("defaultIdentityArmedHint"));
   const removeAction = useArmedAction(t("deleteArmedHint"));
   const other = isCustom ? identity.derived : identity.attached;
-  const otherPreview = useIdentityPreview(amber ? null : (other?.npub ?? null));
+  const otherPreview = useIdentityPreview(
+    external ? null : (other?.npub ?? null),
+  );
   const copyNsec = async () => {
     if (!identity.currentNsec) return;
     const copied = await Clipboard.setStringAsync(identity.currentNsec).catch(
@@ -157,8 +160,8 @@ export function NostrIdentityScreen() {
       <Stack gap="$lg">
         <Text color="$colorSubtle">
           {t(
-            amber
-              ? "amberActive"
+            external
+              ? "signerActive"
               : isCustom
                 ? "nostrIdentityUsingCustom"
                 : "nostrIdentityUsingDerived",
@@ -173,8 +176,8 @@ export function NostrIdentityScreen() {
           <Row gap="$sm" alignItems="center">
             <Text variant="label" color="$colorMuted" flex={1}>
               {t(
-                amber
-                  ? "amberTitle"
+                external
+                  ? "signerTitle"
                   : isCustom
                     ? "nostrIdentityCustomTitle"
                     : "nostrIdentityDerivedTitle",
@@ -190,7 +193,7 @@ export function NostrIdentityScreen() {
               pictureUrl: profile.effectiveProfilePicture,
             }}
             actions={
-              amber ? null : (
+              external ? null : (
                 <Button
                   size="sm"
                   variant={nsecAction.armed ? "danger" : "ghost"}
@@ -206,33 +209,28 @@ export function NostrIdentityScreen() {
           />
         </Card>
 
-        {supportsAmber || amber ? (
+        {supportsSigner || external ? (
           <Card gap="$md" padding="$md">
             <Text variant="caption" color="$colorMuted">
-              {t("amberLimitations")}
+              {t("signerLimitations")}
             </Text>
-            <Text variant="caption" color="$colorMuted">
-              {t("amberPermissions")}
-            </Text>
-            <Button
-              variant="secondary"
+            <SignerPicker
+              reconnect={external}
               disabled={identity.busy || !identity.hasSeed}
-              onPress={() => void identity.changeAmber(false)}
-            >
-              {t(amber ? "amberReconnect" : "amberConnect")}
-            </Button>
-            {amber ? (
+              onSelect={identity.changeSigner}
+            />
+            {external ? (
               <Button
                 variant="ghost"
                 disabled={identity.busy}
-                onPress={() => void identity.changeAmber(true)}
+                onPress={() => void identity.changeSigner(null)}
               >
-                {t("amberDisconnect")}
+                {t("signerDisconnect")}
               </Button>
             ) : null}
           </Card>
         ) : null}
-        {amber ? null : (
+        {external ? null : (
           <Card gap="$md" padding="$md" testID="nostr-identity-other">
             <Text variant="label" color="$colorMuted">
               {t(

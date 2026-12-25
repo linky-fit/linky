@@ -25,7 +25,7 @@ An identity whose secret key the user pasted in instead of deriving it from the 
 _Avoid_: imported account, nsec login
 
 **External identity**:
-A Nostr identity whose private key stays in a signer such as Amber. The device remembers its public key. After restoring Linky, connect the signer again on that device.
+A Nostr identity whose private key stays in a signer such as Amber. The device remembers the public key and which signer app to use. After restoring Linky, connect the signer again on that device.
 
 **Attached identity**:
 The custom identity a device keeps after the user switched back to the derived one, so it can be used again or removed; a device holds at most one.

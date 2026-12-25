@@ -319,8 +319,8 @@ export const cs = {
     "Počkejte, až vyprší otevřené faktury, vyzvedněte příchozí platby a zkuste to znovu.",
   deleteFunds:
     "Zkontrolujte všechny mincovny, nevyřízené platby, převody, pravidelné platby a registrace adres. Žádné peníze se nepřesunuly.",
-  deleteDisconnectAmber:
-    "Před smazáním účtu odpojte Amber v Nastavení → Identita Nostr.",
+  deleteDisconnectSigner:
+    "Před smazáním účtu odpojte podpisovou aplikaci v Nastavení → Identita Nostr.",
   deleteIdentity:
     "Ověřte účet a nejprve zálohujte a odeberte vlastní identitu.",
   deleteRetry:
@@ -350,23 +350,26 @@ export const cs = {
   masterKeysHide: "Skrýt",
   pasteCustomNostrKeys: "Vložit vlastní Nostr identitu",
   switchToDefaultIdentity: "Přepnout zpět na odvozenou identitu",
-  amberTitle: "Amber",
-  amberConnect: "Připojit přes Amber",
-  amberReconnect: "Znovu připojit Amber",
-  amberDisconnect: "Odpojit Amber",
-  amberNewWallet:
+  signerTitle: "Podpisová aplikace Nostr",
+  signerConnect: "Připojit podpisovou aplikaci Nostr",
+  signerReconnect: "Znovu připojit aplikaci",
+  signerDisconnect: "Odpojit aplikaci",
+  signerChoose: "Vyberte podpisovou aplikaci Nostr",
+  signerMissing:
+    "Nainstalujte si aplikaci s podporou NIP-55, například Amber, a zkuste to znovu.",
+  signerNewWallet:
     "Vytvoří novou peněženku Linky s vlastním seedem. Stávající peněženku nejprve obnovte.",
-  amberActive:
-    "Amber podepisuje na tomto zařízení. Odpojením se vrátíte k předchozí identitě.",
-  amberPermissions:
-    "V Amber zvolte ruční schvalování a ponechte zaškrtnutá všechna požadovaná oprávnění. Nové zprávy se synchronizují s vaším účtem Linky.",
-  amberFailed:
-    "Připojení se nezdařilo. Zkontrolujte, že máte Amber, a povolte všechna požadovaná oprávnění.",
-  amberUnavailable:
-    "Amber nemohl dokončit požadavek. Připojte ho znovu v Nastavení → Identita Nostr.",
-  amberLocalKeyRequired: "Tato akce vyžaduje místní klíč Nostr.",
-  amberLimitations:
-    "Klíč Nostr zůstane v Amber. Zprávy a úpravy profilu fungují. Funkce vyžadující místní klíč včetně zamčených tokenů, plateb přes přítele, nahrávání souborů, hledání v okolí a šifrovaných nabídek nejsou dostupné. Pro přijetí čekajících plateb vázaných na předchozí identitu odpojte Amber.",
+  signerActive:
+    "Podpisová aplikace je připojená na tomto zařízení. Odpojením se vrátíte k předchozí identitě.",
+  signerPermissions:
+    "Vyberte důvěryhodnou aplikaci. Povolte a uložte všechna požadovaná oprávnění k podepisování a šifrování. Nové zprávy se synchronizují s vaším účtem Linky.",
+  signerFailed:
+    "Připojení se nezdařilo. Zkontrolujte oprávnění k podepisování, šifrování a dešifrování.",
+  signerUnavailable:
+    "Podpisová aplikace nemohla dokončit požadavek. Znovu ji připojte v Nastavení → Identita Nostr.",
+  signerLocalKeyRequired: "Tato akce vyžaduje místní klíč Nostr.",
+  signerLimitations:
+    "Klíč Nostr zůstane v podpisové aplikaci. Zprávy a úpravy profilu fungují. Funkce vyžadující místní klíč včetně zamčených tokenů, plateb přes přítele, nahrávání souborů, hledání v okolí a šifrovaných nabídek nejsou dostupné. Pro přijetí čekajících plateb vázaných na předchozí identitu odpojte podpisovou aplikaci.",
   copyNsec: "Kopírovat nsec",
   nostrIdentityUsingDerived: "Používáte identitu vytvořenou v Linky.",
   nostrIdentityUsingCustom: "Používáte vlastní Nostr identitu.",
