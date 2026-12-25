@@ -155,6 +155,7 @@ const Probe = ({ storage }: ProbeProps) => {
     route: { kind: "none" },
     softDeleteLocalNostrReactionsByWrapIds: () => NO_WRITE,
     storeRetractedReaction: () => NO_WRITE,
+    subscribeAppHidden: () => () => {},
     t: (key) => key,
     updateLocalNostrMessage: () => NO_WRITE,
     updateLocalNostrReaction: () => NO_WRITE,

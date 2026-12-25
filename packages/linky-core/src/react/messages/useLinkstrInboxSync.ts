@@ -135,6 +135,8 @@ interface UseLinkstrInboxSyncParams {
   route: RouteWithOptionalId;
   softDeleteLocalNostrReactionsByWrapIds: ReactionInboxContext["softDeleteLocalNostrReactionsByWrapIds"];
   storeRetractedReaction: ReactionInboxContext["storeRetractedReaction"];
+  /** Calls the listener when the app leaves the foreground; returns the unsubscribe. */
+  subscribeAppHidden: (listener: () => void) => () => void;
   t: Translate;
   updateLocalNostrMessage: UpdateLocalNostrMessage;
   updateLocalNostrReaction: UpdateLocalNostrReaction;
@@ -155,7 +157,7 @@ export type DispatchInboxEvent = (
  * (toasts, PWA notifications) for live deliveries only.
  */
 export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
-  const recordSources = useRecordSources();
+  const recordSources = useRecordSources(params.subscribeAppHidden);
   const setWrapInboxHandler = useAtomSet(wrapInboxHandlerAtom);
   useAtomMount(wrapInboxAtom);
 
