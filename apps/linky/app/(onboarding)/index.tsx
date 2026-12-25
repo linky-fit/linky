@@ -69,6 +69,7 @@ export default function Welcome() {
                     }
                     variant="caption"
                     color="$colorMuted"
+                    textDecorationLine="none"
                     paddingVertical="$xs"
                   >
                     {t(label)}
