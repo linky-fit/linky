@@ -80,9 +80,6 @@ function WelcomeScene({ tapReturn }: { tapReturn: boolean }) {
             I already have a profile
           </Button>
         </Tap>
-        <Text variant="caption" color="$colorMuted" textAlign="center">
-          No phone number or e-mail needed.
-        </Text>
       </Stack>
     </>
   );
