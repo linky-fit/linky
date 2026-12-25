@@ -49,9 +49,6 @@ export default function Welcome() {
             <Button variant="secondary" onPress={() => router.push("/restore")}>
               {t("onboardingReturn")}
             </Button>
-            <Text variant="caption" color="$colorMuted" textAlign="center">
-              {t("onboardingCreateHint")}
-            </Text>
             <Row justifyContent="center" flexWrap="wrap" rowGap="$none">
               {legalLinks.map(({ label, href }) => (
                 <Link
@@ -72,7 +69,7 @@ export default function Welcome() {
                     }
                     variant="caption"
                     color="$colorMuted"
-                    textDecorationLine="underline"
+                    textDecorationLine="none"
                     paddingVertical="$xs"
                   >
                     {t(label)}
