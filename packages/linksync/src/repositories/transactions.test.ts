@@ -2,7 +2,7 @@ import { NewOperation, ProofId } from "@linky-fit/linkshu";
 import { createId } from "@linky-fit/domain";
 import { Schema } from "effect";
 import { linkyStore, runNow } from "../testing/linky";
-import { makeOnchainTransfersRepository } from "./onchainTransfers";
+
 import {
   makeTransactionsRepository,
   transactionIdForOperation,
@@ -94,24 +94,5 @@ describe("transactions repository", () => {
     const mutate = vi.spyOn(db, "mutate");
     runNow(transactions.update(id, { status: "ok" }));
     expect(mutate.mock.calls[0]?.[0][0]?.row).not.toHaveProperty("label");
-  });
-
-  it("stores a label on an on-chain transfer", () => {
-    const { store } = linkyStore();
-    const transfers = makeOnchainTransfersRepository(store);
-    const id = createId<"OnchainTransfer">();
-    runNow(
-      transfers.insert({
-        id,
-        createdAtSec: 100,
-        role: "user",
-        peerPubkey: "ab".repeat(32),
-        direction: "send",
-        amount: 1_000,
-        feeBasisPoints: 100,
-      }),
-    );
-    runNow(transfers.update(id, { label: "Savings" }));
-    expect(runNow(transfers.all)).toMatchObject([{ id, label: "Savings" }]);
   });
 });

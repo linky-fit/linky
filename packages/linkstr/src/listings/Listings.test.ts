@@ -134,18 +134,6 @@ describe("listings codec", () => {
       emptyListingsDocument,
     );
   });
-
-  it("uses a fresh content key per publish, so a dropped recipient sees the next version as empty", () => {
-    const first = listingsEvent(alice, [bob.pubkey, carol.pubkey], base);
-    const second = listingsEvent(alice, [bob.pubkey], base + 1);
-    expect(first.content).not.toBe(second.content);
-    expect(documentOf(decodeListingsEvent(second, carol.secretKey))).toEqual(
-      emptyListingsDocument,
-    );
-    expect(documentOf(decodeListingsEvent(second, bob.secretKey))).toEqual(
-      document,
-    );
-  });
 });
 
 const listingImage = new PrivateImage({

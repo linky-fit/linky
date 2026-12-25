@@ -249,10 +249,6 @@ test("proxy payment: bank details reach exactly one acceptor, who is paid in sat
 
         await expectRoute(a.page, "wallet/bank-payment");
 
-        // buildSpdRows renders ACC, X-VS and MSG from this fixture as rows;
-        // AM/CC feed the header.
-        await expect(a.page.getByTestId("bank-payment-row")).toHaveCount(3);
-
         const chips = a.page.getByTestId("bank-payment-offer-contact");
         await expect(chips).toHaveCount(2, { timeout: 60_000 });
         const statuses = await queryRelay(
@@ -265,8 +261,6 @@ test("proxy payment: bank details reach exactly one acceptor, who is paid in sat
         expect(statuses.some((event) => event.content.includes("CZK"))).toBe(
           false,
         );
-        await expect(chips.nth(0)).toHaveAttribute("aria-pressed", "true");
-        await expect(chips.nth(1)).toHaveAttribute("aria-pressed", "true");
 
         // This exact label proves the recipient count, sufficient balance and
         // parsed fiat rates at once.

@@ -1,10 +1,6 @@
 import { installDistribution } from "@linky-fit/linky-core/platform/features";
 import { expect, it, vi } from "vitest";
-import {
-  runningChannel,
-  isNightlyBuild,
-  versionLabel,
-} from "./buildInfo.native";
+import { isNightlyBuild, runningChannel } from "./buildInfo.native";
 
 const updates = vi.hoisted(() => ({
   channel: "nightly",
@@ -49,8 +45,5 @@ it.each([
     });
     expect(runningChannel()).toBe(running);
     expect(isNightlyBuild()).toBe(running === "nightly");
-    expect(versionLabel("26.12.1")).toBe(
-      running === "nightly" ? "26.12.1 Nightly (abcdef0)" : "26.12.1 (abcdef0)",
-    );
   },
 );

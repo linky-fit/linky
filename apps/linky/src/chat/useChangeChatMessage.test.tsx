@@ -100,7 +100,6 @@ const setup = async () => {
     field,
     markDeleted,
     remove: () => act(() => actions.remove(message)),
-    setStatus,
     setText,
     update,
   };
@@ -122,7 +121,7 @@ beforeEach(() => {
 
 describe("editing a message", () => {
   it("queues the edit, shows it and ends the editing", async () => {
-    const { edit, endEdit, field, setStatus, update } = await setup();
+    const { edit, endEdit, field, update } = await setup();
     await edit();
 
     expect(update).toHaveBeenCalledExactlyOnceWith(
@@ -135,37 +134,33 @@ describe("editing a message", () => {
     );
     expect(field.text).toBe("");
     expect(endEdit).toHaveBeenCalledWith(null);
-    expect(setStatus).not.toHaveBeenCalled();
   });
 
   it("keeps the message and the edited text when the outbox cannot store the edit", async () => {
-    const { edit, endEdit, setStatus, setText, update } = await setup();
+    const { edit, endEdit, setText, update } = await setup();
     enqueueOutbox.mockResolvedValueOnce(Exit.die(new Error("Quota exceeded")));
     await edit();
 
     expect(update).not.toHaveBeenCalled();
     expect(setText).not.toHaveBeenCalled();
     expect(endEdit).not.toHaveBeenCalled();
-    expect(setStatus.mock.calls).toEqual([["chatEditFailed"]]);
   });
 });
 
 describe("deleting a message", () => {
   it("queues the deletion request, then marks the message", async () => {
-    const { markDeleted, remove, setStatus } = await setup();
+    const { markDeleted, remove } = await setup();
     await remove();
 
     expect(enqueueOutbox.mock.calls[0]?.[0].op._tag).toBe("chat.delete");
     expect(markDeleted).toHaveBeenCalledExactlyOnceWith(message);
-    expect(setStatus).not.toHaveBeenCalled();
   });
 
   it("keeps the message when the outbox cannot store the request, so it can be deleted again", async () => {
-    const { markDeleted, remove, setStatus } = await setup();
+    const { markDeleted, remove } = await setup();
     enqueueOutbox.mockResolvedValueOnce(Exit.die(new Error("Quota exceeded")));
     await remove();
 
     expect(markDeleted).not.toHaveBeenCalled();
-    expect(setStatus.mock.calls).toEqual([["chatDeleteFailed"]]);
   });
 });

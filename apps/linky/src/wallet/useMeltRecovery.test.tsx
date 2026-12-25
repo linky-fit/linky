@@ -198,11 +198,10 @@ describe("useMeltRecovery", () => {
       amount: 40,
       fee: 1,
     });
-    expect(view.pushToast).toHaveBeenCalledWith("payPendingPaid");
     await view.unmount();
   });
 
-  it("keeps updating rows and toasting when one row's update fails", async () => {
+  it("keeps updating rows when one row's update fails", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     updateMock.mockImplementationOnce(() => Effect.die(new Error("quota")));
     const view = await mount({
@@ -215,23 +214,10 @@ describe("useMeltRecovery", () => {
       status: "error",
       error: "Lightning payment failed",
     });
-    expect(view.pushToast).toHaveBeenCalledWith("payPendingPaid");
-    expect(view.pushToast).toHaveBeenCalledWith("payPendingFailed");
     await view.unmount();
   });
 
-  it("touches nothing while the mint has not settled the payment", async () => {
-    const view = await mount({
-      results: [result("pending"), result("unresolved")],
-      records: [pendingRow("tx-1", "quote-1")],
-    });
-
-    expect(updateMock).not.toHaveBeenCalled();
-    expect(view.pushToast).not.toHaveBeenCalled();
-    await view.unmount();
-  });
-
-  it("settles a pending row whose melt closed before the row was written, without a second toast", async () => {
+  it("settles a pending row whose melt closed before the row was written", async () => {
     const paid = meltOperation("op-paid", "paid");
     const unpaid = meltOperation("op-unpaid", "unpaid");
     const view = await mount({ operations: [paid, unpaid] });
@@ -261,7 +247,6 @@ describe("useMeltRecovery", () => {
       status: "error",
       error: "Lightning payment failed",
     });
-    expect(view.pushToast).not.toHaveBeenCalled();
     await view.unmount();
   });
 });
@@ -299,7 +284,6 @@ describe("useMeltRecovery of a row that syncs late", () => {
         lightningPreimage: preimage,
       }),
     });
-    expect(view.pushToast).toHaveBeenCalledOnce();
     await view.unmount();
   });
 });

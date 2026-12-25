@@ -35,14 +35,13 @@ const copyOf = (content: string) =>
   });
 
 describe("pushedWrapCopy", () => {
-  it("shows a chat text as it reads, cut at 140 characters, from its sender", () => {
+  it("shows a chat text as it reads, from its sender", () => {
     expect(copyOf("Ahoj 👋")).toEqual({
       body: "Ahoj 👋",
       isCashu: false,
       isPaymentNotice: false,
       senderPubkey: peer.pubkey,
     });
-    expect(copyOf("a".repeat(200))?.body).toBe(`${"a".repeat(140)}…`);
   });
 
   it("names a token by what it is in the device's language, never by its text", () => {

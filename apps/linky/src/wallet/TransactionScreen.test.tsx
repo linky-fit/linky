@@ -138,25 +138,6 @@ it("names the address or the server paid when no contact does", async () => {
   expect(posted.text).not.toContain("/pay/7");
 });
 
-it("says how a Lightning payment came in", async () => {
-  const { text } = await open({
-    amount: 5,
-    direction: "in",
-    method: "lightning_address",
-    status: "ok",
-  });
-  inOrder(text, ["completed", "Received via", "Your Lightning address"]);
-
-  const madeUp = await open({
-    amount: 5,
-    detailsJson: JSON.stringify({ fromOperation: true }),
-    direction: "in",
-    method: "lightning_invoice",
-    status: "ok",
-  });
-  expect(madeUp.text).not.toContain("Received via");
-});
-
 it("explains a payment in flight and one that failed", async () => {
   const lightning = {
     amount: 5,

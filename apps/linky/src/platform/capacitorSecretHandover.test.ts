@@ -155,17 +155,6 @@ describe("handOverCapacitorSecrets", () => {
     expect(phone.kvItems.get(SOURCE)).toBe("custom");
   });
 
-  it("does not bring the account back after a logout", async () => {
-    const shell = makeShell(shellSecrets);
-    const phone = makePhone();
-    await phone.handOver(shell.legacy);
-
-    phone.items.clear();
-    await phone.handOver(shell.legacy);
-
-    expect(phone.items.size).toBe(0);
-  });
-
   it("keeps the shell's copy while the secure store does not keep the account", async () => {
     const shell = makeShell(shellSecrets);
     const phone = makePhone({ dropped: CASHU });

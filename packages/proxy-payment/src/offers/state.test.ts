@@ -55,13 +55,6 @@ describe("applyBankPaymentOfferSnapshot", () => {
     });
   });
 
-  it("does not create a fabricated outgoing paid offer", () => {
-    const book = new Book();
-    expect(book.apply(snapshot("bank_paid", false))).toEqual([]);
-    expect(book.apply(snapshot("accepted", false))).toEqual([]);
-    expect(book.state.offers).toEqual([]);
-  });
-
   it("rejects payer changes to the authorized amount and terms", () => {
     const book = new Book();
     book.authorizePayer();

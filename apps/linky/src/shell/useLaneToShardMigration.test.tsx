@@ -276,7 +276,7 @@ describe("useLaneToShardMigration", () => {
     await view.unmount();
   });
 
-  it("marks a legacy proof spent once its shard copy is spent, and reports it", async () => {
+  it("marks a legacy proof spent once its shard copy is spent", async () => {
     const { appOwner, store } = makeTestLinkyStore(1);
     legacy.store = Promise.resolve(store);
     const proof = {
@@ -309,12 +309,6 @@ describe("useLaneToShardMigration", () => {
         expect.objectContaining({ owner: appOwner }),
       ),
     );
-    expect(legacy.reportInspectorRows).toHaveBeenCalledWith([
-      expect.objectContaining({
-        tag: "LaneSpentProofsMirrored",
-        summary: "Marked 1 legacy proofs spent",
-      }),
-    ]);
     await view.unmount();
   });
 

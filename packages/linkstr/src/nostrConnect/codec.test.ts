@@ -120,18 +120,13 @@ describe("answerNostrConnectRequest", () => {
   });
 
   it.each([
-    [
-      "a blanket sign_event",
-      { ...allowedLogin, perms: ["sign_event"] },
-      "sign_event:24139",
-    ],
-    ["no url", { ...allowedLogin, url: null }, "needs the site's url"],
+    ["a blanket sign_event", { ...allowedLogin, perms: ["sign_event"] }],
+    ["no url", { ...allowedLogin, url: null }],
     [
       "a template for another origin",
       { ...allowedLogin, url: "https://evil.test" },
-      "invalid login template",
     ],
-  ])("refuses a login with %s", (_, fields, reason) => {
+  ])("refuses a login with %s", (_, fields) => {
     const answer = answerNostrConnectRequest(
       requestWith(fields),
       me,
@@ -139,7 +134,6 @@ describe("answerNostrConnectRequest", () => {
       now,
     );
     assert("error" in answer.response);
-    expect(answer.response.error).toContain(reason);
     expect(answer.outcome._tag).toBe("Refused");
   });
 

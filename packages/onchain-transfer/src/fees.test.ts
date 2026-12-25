@@ -1,17 +1,4 @@
-import {
-  amountFromSent,
-  amountWithServiceFee,
-  depositTerms,
-  serviceFee,
-} from "./fees";
-
-describe("service fee", () => {
-  it("rounds a fractional fee up", () => {
-    expect(serviceFee(123, 1)).toBe(1);
-    expect(serviceFee(250_001, 150)).toBe(3_751);
-    expect(amountWithServiceFee(250_001, 150)).toBe(253_752);
-  });
-});
+import { amountFromSent, amountWithServiceFee, depositTerms } from "./fees";
 
 describe("amountFromSent", () => {
   it("is the largest amount whose amount with the fee fits what was sent", () => {

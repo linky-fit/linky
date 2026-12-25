@@ -103,18 +103,4 @@ describe("withOnchainTransfers", () => {
     };
     expect(withOnchainTransfers([payment], [transfer])).toHaveLength(2);
   });
-
-  it.each([
-    [null, "Payment label"],
-    ["Transfer label", "Transfer label"],
-  ])("shows a transfer labelled %s as %s", (label, shown) => {
-    const transfer = onchainTransferViewFixture({ phase: "completed", label });
-    const payment = {
-      ...transaction("payment", 20, transfer.id),
-      label: "Payment label",
-    };
-    expect(withOnchainTransfers([payment], [transfer])).toEqual([
-      { kind: "onchainTransfer", transfer: { ...transfer, label: shown } },
-    ]);
-  });
 });

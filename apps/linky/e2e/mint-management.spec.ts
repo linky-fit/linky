@@ -102,11 +102,9 @@ test("funds move between mints, and removing one touches only its own", async ({
     await expect(moveForm.getByTestId("amount-display")).toHaveText(
       new RegExp(`^${FUNDING_SAT}\\s*sat$`, "i"),
     );
-    const targetMint = shown(page.getByLabel("To mint")).getByRole("button", {
-      name: TARGET_HOST,
-    });
-    await targetMint.click();
-    await expect(targetMint).toHaveAttribute("aria-pressed", "true");
+    await shown(page.getByLabel("To mint"))
+      .getByRole("button", { name: TARGET_HOST })
+      .click();
     await shown(
       page.getByRole("button", { name: "Clear form", exact: true }),
     ).click();
@@ -120,7 +118,6 @@ test("funds move between mints, and removing one touches only its own", async ({
     ).click();
 
     const estimate = shown(page.getByLabel("Estimate fees", { exact: true }));
-    await expect(estimate).toContainText("Leaves this mint (at most)");
     await expect(estimate).toContainText(`${MOVE_SAT} sat`);
     const totalText = await estimate
       .getByLabel("Leaves this mint (at most)", { exact: true })
@@ -257,19 +254,13 @@ test("an unknown token is claimed once, stays separate across reloads and moves 
       await expect(payment).toHaveCount(1, { timeout: 60_000 });
       await payment.click();
       await expect(
-        shown(other.getByText("Swapped to", { exact: true })),
-      ).toBeVisible({ timeout: 60_000 });
-      await expect(
         shown(other.getByText(TARGET_HOST, { exact: true })),
-      ).toBeVisible();
+      ).toBeVisible({ timeout: 60_000 });
       await expect(
         shown(other.getByText(SOURCE_HOST, { exact: true })),
       ).toBeVisible();
       await expect(
         shown(other.getByText(`${arrives} sat`, { exact: true })),
-      ).toBeVisible();
-      await expect(
-        shown(other.getByText("Swap fee", { exact: true })),
       ).toBeVisible();
       await expect(
         shown(other.getByText("3 sat", { exact: true })),

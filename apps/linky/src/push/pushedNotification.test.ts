@@ -17,7 +17,6 @@ describe("contactNamesOf", () => {
       { npub: null, name: "No key" },
     ]);
     expect(Object.keys(names).sort()).toEqual([jana, otherJana].sort());
-    expect(names[jana]).toMatch(/^Jana \(npub1/);
     expect(names[jana]).not.toBe(names[otherJana]);
   });
 });

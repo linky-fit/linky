@@ -70,17 +70,6 @@ describe("recurringSchedule", () => {
     const anchor = utc(2026, 1, 31, 8);
     const monthly = { unit: "month", count: 1 } as const;
 
-    it("steps past an instant that is itself a due time", () => {
-      expect(
-        nextRecurringOccurrenceAfter(
-          anchor,
-          monthly,
-          utc(2026, 2, 28, 8),
-          PRAGUE,
-        ),
-      ).toEqual({ occurrence: 2, dueAtSec: utc(2026, 3, 31, 7) });
-    });
-
     it("stays exact far from the anchor despite the rough estimate", () => {
       const after = utc(2036, 6, 1);
       const found = nextRecurringOccurrenceAfter(

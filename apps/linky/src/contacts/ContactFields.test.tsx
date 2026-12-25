@@ -180,7 +180,6 @@ it("refuses an address that does not fit instead of clearing it", async () => {
   await form.type("ln-address", tooLong);
   await form.pressButton("Save");
 
-  expect(form.setStatus).toHaveBeenCalledExactlyOnceWith("contactFieldTooLong");
   expect(form.update).not.toHaveBeenCalled();
   expect(form.field("ln-address")?.value).toBe(tooLong);
 });

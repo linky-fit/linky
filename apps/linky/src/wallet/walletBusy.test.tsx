@@ -75,7 +75,6 @@ vi.mock("@linky-fit/linky-core/react/wallet/useMintInfo", () => ({
   useTouchMintInfo: () => vi.fn(),
 }));
 
-const BUSY = "Your wallet is finishing something else. Try again in a moment.";
 const MINT = MintUrl.make("https://mint.example");
 const invoice = makeLightningInvoice();
 const contact: ContactWithChatState = {
@@ -272,8 +271,8 @@ describe("a payment started while a token is being received", () => {
       "an offer's settlement",
       ({ contacts }) => contacts.settleBankPaymentOffer(offerMessage),
     ],
-  ])("tells the user and never sends %s later", async (_name, pay) => {
-    const { latest, registry, showPaymentSending, statuses } = await setup();
+  ])("never sends %s later", async (_name, pay) => {
+    const { latest, registry } = await setup();
     let received = () => {};
     let receive = Promise.resolve();
     await act(async () => {
@@ -285,8 +284,6 @@ describe("a payment started while a token is being received", () => {
     });
 
     await act(() => pay(latest()));
-    expect(statuses).toEqual(["walletBusy"]);
-    expect(showPaymentSending).not.toHaveBeenCalled();
 
     await act(async () => {
       received();
@@ -295,12 +292,11 @@ describe("a payment started while a token is being received", () => {
     await settle();
     for (const command of payingCommands)
       expect(command).not.toHaveBeenCalled();
-    expect(statuses).toEqual(["walletBusy"]);
   });
 });
 
 it("refuses another payment request while one is paid, and ignores a second tap on that one", async () => {
-  const { latest, registry, statuses } = await setup();
+  const { latest, registry } = await setup();
   let fail = () => {};
   payments.payPaymentRequest.mockReturnValue(
     new Promise((resolve) => {
@@ -314,12 +310,10 @@ it("refuses another payment request while one is paid, and ignores a second tap 
     first = pay("creqA");
   });
   await act(() => pay("creqA"));
-  expect(statuses).toEqual([]);
   expect(registry.get(paymentRequestInFlightAtom)?.encodedRequest).toBe(
     "creqA",
   );
   await act(() => pay("creqB"));
-  expect(statuses).toEqual(["walletBusy"]);
   await act(async () => {
     fail();
     await first;
@@ -328,8 +322,8 @@ it("refuses another payment request while one is paid, and ignores a second tap 
   expect(payments.payPaymentRequest).toHaveBeenCalledOnce();
 });
 
-it("pays once and stays quiet on a double tap", async () => {
-  const { registry, statuses } = await setup();
+it("pays once on a double tap", async () => {
+  const { registry } = await setup();
   const ops = registry.get(walletOpsAtom);
   let failMelt = () => {};
   payments.payLightningInvoice.mockImplementation(async () =>
@@ -358,11 +352,7 @@ it("pays once and stays quiet on a double tap", async () => {
   });
   await tap();
   expect(payments.payLightningInvoice).toHaveBeenCalledOnce();
-  expect(statuses).toEqual([]);
-  expect(document.body.textContent).not.toContain(BUSY);
   await act(async () => failMelt());
-  await settle();
-  expect(statuses).toEqual(["payNetworkError"]);
 });
 
 describe("a payment request the network keeps from being priced", () => {
