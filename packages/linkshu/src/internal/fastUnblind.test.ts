@@ -17,6 +17,7 @@ import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FastOutputData, withoutVerifiedDleqs } from "./fastUnblind";
 import {
+  fastHashToCurve,
   multiply,
   scalarToHex,
   SECP256K1_ORDER,
@@ -435,6 +436,50 @@ describe("multiply", () => {
         product.negate().toHex(true),
       );
     }
+  });
+});
+
+describe("fastHashToCurve", () => {
+  // https://github.com/cashubtc/nuts/blob/main/legacy/tests/00-tests.md
+  it.each([
+    [
+      "00".repeat(32),
+      "024cce997d3b518f739663b757deaec95bcd9473c30a14ac2fd04023a739d1a725",
+    ],
+    [
+      "00".repeat(31) + "01",
+      "022e7158e11c9506f1aa4248bf531298daa7febd6194f003edcd9b93ade6253acf",
+    ],
+    [
+      "00".repeat(31) + "02",
+      "026cdbe15362df59cd1dd3c9c11de8aedac2106eca69236ecd9fbe117af897be4f",
+    ],
+  ])("hashes the NUT-00 message %s", (message, point) => {
+    expect(fastHashToCurve(node, hexToBytes(message)).toHex(true)).toBe(point);
+  });
+
+  it("returns cashu-ts's point for random secrets", () => {
+    for (let index = 0; index < 100; index += 1) {
+      const secret = nodeCrypto.randomBytes(1 + index);
+      expect(fastHashToCurve(node, secret).toHex(true)).toBe(
+        hashToCurve(secret).toHex(true),
+      );
+    }
+  });
+
+  it.each<[string, () => unknown]>([
+    [
+      "refuses every point",
+      () => {
+        throw new Error("ECDH: failed to decode public key");
+      },
+    ],
+    ["returns nothing", () => undefined],
+    ["returns another point", () => G.toHex(false)],
+  ])("uses cashu-ts when OpenSSL %s", (_, convertKey) => {
+    const broken = { createECDH: nodeCrypto.createECDH, ECDH: { convertKey } };
+    const secret = utf8ToBytes("secret");
+    expect(fastHashToCurve(broken, secret)).toEqual(hashToCurve(secret));
   });
 });
 

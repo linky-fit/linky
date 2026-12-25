@@ -1,6 +1,7 @@
 import * as nodeCrypto from "node:crypto";
 import {
   Amount,
+  CheckStateEnum,
   createBlindSignature,
   createDLEQProof,
   createNewMintKeys,
@@ -232,5 +233,36 @@ describe("loadWallet", () => {
         "Token contains a proof with an invalid DLEQ",
       );
     });
+  });
+
+  it("asks for proof states with the same request with OpenSSL as without", async () => {
+    serveMint([keyset(1)], [{ ...keyset(1), keys }]);
+    const proofs = Array.from({ length: 6 }, (_, index) => ({
+      id: keyset(1).id,
+      secret: `secret ${index}`,
+    }));
+    const check = vi
+      .spyOn(Mint.prototype, "check")
+      .mockImplementation(async ({ Ys }) => ({
+        states: Ys.map((Y, index) => ({
+          Y,
+          state: [
+            CheckStateEnum.SPENT,
+            CheckStateEnum.UNSPENT,
+            CheckStateEnum.PENDING,
+          ][index % 3]!,
+          witness: null,
+        })).reverse(),
+      }));
+    const expected = await (await load()).checkProofsStates(proofs);
+    vi.stubGlobal("crypto", nodeCrypto);
+    const wallet = await load();
+    expect(await wallet.checkProofsStates(proofs)).toEqual(expected);
+    expect(check.mock.calls[1]?.[0]).toEqual(check.mock.calls[0]?.[0]);
+
+    check.mockResolvedValue({ states: expected.slice(1) });
+    await expect(wallet.checkProofsStates(proofs)).rejects.toThrow(
+      "Could not find state for proof with Y",
+    );
   });
 });

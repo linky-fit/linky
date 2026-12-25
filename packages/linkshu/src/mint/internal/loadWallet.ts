@@ -1,16 +1,20 @@
 import {
+  CTSError,
   deriveSecretAndBlindingFactor,
   type Mint,
   type RequestFn,
   type Wallet,
 } from "@cashu/cashu-ts";
-import { bytesToHex } from "@noble/hashes/utils.js";
+import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import {
   createFastDeterministicOutput,
   makeFastOutputDataCreator,
 } from "../../internal/fastBlind";
 import { withoutVerifiedDleqs } from "../../internal/fastUnblind";
-import { nativeSecp256k1 } from "../../internal/nativeSecp256k1";
+import {
+  fastHashToCurve,
+  nativeSecp256k1,
+} from "../../internal/nativeSecp256k1";
 
 const WALLET_LOAD_TIMEOUT_MS = 15_000;
 
@@ -77,6 +81,20 @@ export const loadWallet = async (
         config,
         outputType,
       );
+    // cashu-ts's own check, which hashes every secret in plain JS.
+    wallet.checkProofsStates = async (proofs) => {
+      const Ys = proofs.map(({ secret }) =>
+        fastHashToCurve(native, utf8ToBytes(secret)).toHex(true),
+      );
+      const { states } = await mint.check({ Ys });
+      const stateByY = new Map(states.map((state) => [state.Y, state]));
+      return Ys.map((Y) => {
+        const state = stateByY.get(Y);
+        if (state === undefined)
+          throw new CTSError("Could not find state for proof with Y: " + Y);
+        return state;
+      });
+    };
   }
   const seed = args.bip39seed;
   if (seed !== undefined) {
