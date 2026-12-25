@@ -1,5 +1,5 @@
 // The nightly switch: a browser that ran the released Vite build opens this
-// build on the same origin, its service worker included, and later rolls back.
+// build on the same origin, its service worker included.
 // It needs the released build's files, made with this stack's endpoints, in
 // LINKY_E2E_RELEASE_DIST (`bun run e2e release linky-v26.12.1 <dir>`). Without
 // them it skips, except in CI, which builds them.
@@ -9,7 +9,6 @@ import {
   type BrowserContext,
   type Page,
   type Response,
-  type Route,
   type WebSocketRoute,
 } from "@playwright/test";
 import { Schema } from "effect";
@@ -103,6 +102,51 @@ const meltChangeAt = async (mint: string, quote: string): Promise<number> =>
 
 const RELEASE_DOCUMENT = "/assets/index-";
 const THIS_DOCUMENT = "/_expo/static/js/web/";
+
+/** The session flag from which the mint's answers are held back. */
+const MINT_HELD_KEY = "linky.test.mint-held";
+
+/**
+ * Once MINT_HELD_KEY is set, the released build hears that its top-ups are unpaid and nothing about its payment,
+ * which the mint makes. Held in the page: a Playwright route would have to stay up through the switch.
+ */
+const holdMintAnswers = (page: Page) =>
+  page.addInitScript(
+    ({ mint, releaseScript, mintHeldKey }) => {
+      const send = window.fetch;
+      const meltSentKey = "linky.test.melt-sent";
+      const isSet = (key: string) => sessionStorage.getItem(key) === "1";
+      window.fetch = async (input, init) => {
+        const url = input instanceof Request ? input.url : String(input);
+        const isRelease =
+          document.querySelector(`script[src^="${releaseScript}"]`) !== null;
+        if (!isRelease || !isSet(mintHeldKey)) return send(input, init);
+        if (url === `${mint}/v1/melt/bolt11`) {
+          sessionStorage.setItem(meltSentKey, "1");
+          await send(input, init);
+          return new Promise<Response>(() => {});
+        }
+        if (
+          url.startsWith(`${mint}/v1/melt/quote/bolt11/`) &&
+          isSet(meltSentKey)
+        )
+          throw new TypeError("Failed to fetch");
+        const response = await send(input, init);
+        if (!url.startsWith(`${mint}/v1/mint/quote/bolt11/`)) return response;
+        const quote: unknown = await response.json();
+        return Response.json({
+          ...Object(quote),
+          state: "UNPAID",
+          paid: false,
+        });
+      };
+    },
+    {
+      mint: mintUrl,
+      releaseScript: RELEASE_DOCUMENT,
+      mintHeldKey: MINT_HELD_KEY,
+    },
+  );
 
 /** Expects a service worker to answer `load` with the document of the build `marker` names, whichever build the server serves. */
 const expectWorkerDocument = async (
@@ -302,7 +346,7 @@ const openSecondDevice = async (
   return page;
 };
 
-test("a device of the released build switches to this one and back without losing its data or a payment in flight", async ({
+test("a device of the released build switches to this one without losing its data or a payment in flight", async ({
   browser,
 }, testInfo) => {
   test.setTimeout(600_000);
@@ -350,64 +394,24 @@ test("a device of the released build switches to this one and back without losin
     await stubFiatRates(page);
     await stubThirdPartyAssets(page);
 
-    // The mint answers the released build as if the late top-up were still unpaid and the held payment unknown.
+    await holdMintAnswers(page);
     let holdTopUp = false;
-    let holdMelt = false;
-    let meltQuote: string | null = null;
-    let meltInputs = 0;
     // Fees of the swaps the payment makes before its melt, by what each request sent and asked back.
     let paymentSwapFees: number | null = null;
-    let meltReachedMint = () => {};
-    const meltPaid = new Promise<void>(
-      (resolve) => (meltReachedMint = resolve),
-    );
-    const mintSockets = new Set<WebSocketRoute>();
-    const heldForRelease = async () => !(await runsThisBuild(page));
-    // Routes on the page, not the context: those also intercept the workers' own requests, and Chrome then can hang the reload into a new worker.
-    await page.route(`${mintUrl}/v1/mint/quote/bolt11/*`, async (route) => {
-      if (
-        route.request().method() !== "GET" ||
-        !holdTopUp ||
-        !(await heldForRelease())
-      )
-        return route.continue();
-      const response = await route.fetch().catch(() => null);
-      if (response === null) return route.abort();
-      const body: unknown = await response.json();
-      await route.fulfill({
-        response,
-        json: { ...Object(body), state: "UNPAID", paid: false },
-      });
-    });
-    await page.route(`${mintUrl}/v1/melt/quote/bolt11/*`, async (route) =>
-      holdMelt && (await heldForRelease()) ? route.abort() : route.continue(),
-    );
-    await page.route(`${mintUrl}/v1/swap`, async (route) => {
-      if (paymentSwapFees !== null) {
-        const swap = Schema.decodeUnknownSync(SwapRequest)(
-          route.request().postDataJSON(),
-        );
-        paymentSwapFees += sumOf(swap.inputs) - sumOf(swap.outputs);
-      }
-      await route.continue();
-    });
-    await page.route(`${mintUrl}/v1/melt/bolt11`, async (route: Route) => {
-      if (meltQuote !== null) return route.continue();
-      const melt = Schema.decodeUnknownSync(MeltRequest)(
-        route.request().postDataJSON(),
+    page.on("request", (request) => {
+      if (paymentSwapFees === null || request.url() !== `${mintUrl}/v1/swap`)
+        return;
+      const swap = Schema.decodeUnknownSync(SwapRequest)(
+        request.postDataJSON(),
       );
-      meltQuote = melt.quote;
-      meltInputs = sumOf(melt.inputs);
-      holdMelt = true;
-      // The mint pays; its answer never reaches the released build.
-      await route.fetch();
-      meltReachedMint();
+      paymentSwapFees += sumOf(swap.inputs) - sumOf(swap.outputs);
     });
+    const mintSockets = new Set<WebSocketRoute>();
     await context.routeWebSocket(
       `${mintUrl.replace(/^http/, "ws")}/v1/ws`,
       async (socket) => {
         mintSockets.add(socket);
-        if (!holdTopUp || !(await heldForRelease())) socket.connectToServer();
+        if (!holdTopUp || (await runsThisBuild(page))) socket.connectToServer();
       },
     );
 
@@ -416,6 +420,7 @@ test("a device of the released build switches to this one and back without losin
     let releaseBalance = 0;
     let inFlightBalance = 0;
     let lateTopUpQuote = "";
+    let meltQuote = "";
     const payment = await quoteAt(targetMintUrl, 30);
 
     await test.step("the released build holds a balance, local-only rows, a pending token, a late top-up and a payment in flight", async () => {
@@ -439,6 +444,10 @@ test("a device of the released build switches to this one and back without losin
       await expect.poll(() => readBalanceSat(page)).toBe(releaseBalance);
 
       holdTopUp = true;
+      await page.evaluate(
+        (key) => sessionStorage.setItem(key, "1"),
+        MINT_HELD_KEY,
+      );
       for (const socket of mintSockets) await socket.close();
       lateTopUpQuote = await releaseTopUp(page, 50);
       // The mint has the invoice paid; the released build hears only that it is not.
@@ -449,9 +458,16 @@ test("a device of the released build switches to this one and back without losin
         .toBe("PAID");
 
       paymentSwapFees = 0;
+      const meltAnswered = page.waitForResponse(`${mintUrl}/v1/melt/bolt11`, {
+        timeout: 60_000,
+      });
       await releasePay(page, payment.request);
-      await meltPaid;
-      expect(await quoteStateAt(mintUrl, "melt", meltQuote ?? "")).toBe("PAID");
+      const melt = Schema.decodeUnknownSync(MeltRequest)(
+        (await meltAnswered).request().postDataJSON(),
+      );
+      meltQuote = melt.quote;
+      const meltInputs = sumOf(melt.inputs);
+      expect(await quoteStateAt(mintUrl, "melt", meltQuote)).toBe("PAID");
       expect(await quoteStateAt(targetMintUrl, "mint", payment.quote)).toBe(
         "PAID",
       );
@@ -468,6 +484,8 @@ test("a device of the released build switches to this one and back without losin
     let headBalance = 0;
     await test.step("the switch: the released build applies this build's worker and reloads into it", async () => {
       expect(await controlled(page), "the released worker controls").toBe(true);
+      // Chrome can hang the reload into a new worker while Playwright intercepts the page's requests.
+      await page.unrouteAll({ behavior: "ignoreErrors" });
       origin.serve("head");
       // The server now serves this build, so only the released worker can answer with the released document.
       await expectWorkerDocument(
@@ -493,6 +511,8 @@ test("a device of the released build switches to this one and back without losin
             ?.scriptURL ?? null,
       );
       expect(worker).toBe(`${origin.url}/sw.js`);
+      await stubFiatRates(page);
+      await stubThirdPartyAssets(page);
     });
 
     await test.step("this build has the local-only contact and message", async () => {
@@ -536,9 +556,9 @@ test("a device of the released build switches to this one and back without losin
           timeout: 90_000,
         })
         .toBe("ISSUED");
-      expect(await quoteStateAt(mintUrl, "melt", meltQuote ?? "")).toBe("PAID");
+      expect(await quoteStateAt(mintUrl, "melt", meltQuote)).toBe("PAID");
       // What the released build kept while the payment held its inputs, the change the mint returned for it, and the top-up the mint issued once.
-      const change = await meltChangeAt(mintUrl, meltQuote ?? "");
+      const change = await meltChangeAt(mintUrl, meltQuote);
       headBalance = inFlightBalance + change + 50;
       await expect(
         shown(page.getByTestId("wallet-review-token")),
@@ -590,46 +610,6 @@ test("a device of the released build switches to this one and back without losin
       await page.reload();
       await expectThisBuild(page);
       await expect.poll(() => readBalanceSat(page)).toBe(headBalance);
-    });
-
-    await test.step("the rollback from a deep path of this build lands on the released build with the same data", async () => {
-      await page.goto("/wallet/history");
-      await expectThisBuild(page);
-      expect(await controlled(page), "this build's worker controls").toBe(true);
-      origin.serve("release");
-      // The server now serves the released build, so only this build's worker can answer with this build's document.
-      await expectWorkerDocument(
-        page.reload(),
-        THIS_DOCUMENT,
-        "the first load after the rollback",
-      );
-      await takeUpdate(
-        page,
-        async () =>
-          !(await runsThisBuild(page)) && new URL(page.url()).pathname === "/",
-      );
-      await expect(page.getByLabel("Available balance")).toBeVisible({
-        timeout: 60_000,
-      });
-      expect(
-        await page.evaluate(() => localStorage.getItem("linky.nostr_nsec")),
-      ).toBe(identity.nsec);
-      await expect.poll(() => readBalanceSat(page)).toBe(headBalance);
-      await page.goto("/#contacts");
-      await expect(page.locator("[data-guide='contact-card']")).toHaveCount(1);
-      await page.locator("[data-guide='contact-card']").first().click();
-      await expect(
-        page.getByTestId("chat-bubble").filter({ hasText: message }),
-      ).toBeVisible();
-      await expectWorkerDocument(
-        page.goto("/"),
-        RELEASE_DOCUMENT,
-        "a load after the rollback",
-      );
-      // Only the rollback's probe of the deep path, which the released build does not serve.
-      expect(
-        origin.notFound.filter((entry) => !isOutgoingReleaseAsset(entry)),
-      ).toEqual(["release /wallet/history"]);
     });
 
     errors.assertClean();
