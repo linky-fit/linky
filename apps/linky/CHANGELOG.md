@@ -12,6 +12,18 @@ používá také v Google Play a musí se vejít do 500 znaků na jazyk.
 
 ## [Unreleased]
 
+## [26.12.5] - 2026-12-25
+
+### en-US
+
+- To restore Linky, type or paste all 20 recovery words into one field. The words stay hidden until you choose Show. Tap Continue when you’re ready.
+- Your existing backup still works.
+
+### cs-CZ
+
+- Při obnově Linky zadejte nebo vložte všech 20 slov obnovovacího seedu do jednoho pole. Slova zůstanou skrytá, dokud neklepnete na Zobrazit. Obnovu spustíte klepnutím na Pokračovat.
+- Vaše stávající záloha platí dál.
+
 ## [26.12.4] - 2026-12-24
 
 ### en-US
