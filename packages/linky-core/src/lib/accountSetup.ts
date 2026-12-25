@@ -84,6 +84,7 @@ export type RestoreInput =
 /** The account a typed or pasted backup restores. */
 export const parseRestoreInput = async (raw: string): Promise<RestoreInput> => {
   const slip39Seed = normalizeSlip39Input(raw);
+  if (slip39Seed === null) return { _tag: "Invalid" };
   if (!slip39Seed) return { _tag: "Empty" };
   if (!looksLikeSlip39Share(slip39Seed)) return { _tag: "Invalid" };
   const derived = await deriveNostrKeysFromSlip39(slip39Seed);

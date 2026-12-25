@@ -1,3 +1,4 @@
+import { compactSlip39Input } from "@linky-fit/linky-core/utils/slip39Input";
 import { createSlip39Share } from "@linky-fit/identity";
 import { expect, test, type Page } from "@playwright/test";
 import { Effect } from "effect";
@@ -37,9 +38,11 @@ test("restores an account when private browsing disables OPFS", async ({
     .getByRole("button", { name: "Continue with temporary session" })
     .click();
   await page.getByRole("button", { name: "I already have a profile" }).click();
-  // The form submits a whole phrase in the first slot and restarts on the restored account.
   const reloadFinished = page.waitForEvent("load");
-  await page.getByLabel("Word 1", { exact: true }).fill(slip39Share);
+  await page
+    .getByLabel("Recovery seed", { exact: true })
+    .fill(compactSlip39Input(slip39Share));
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
 
   // The consent is remembered in sessionStorage, so the restart after the
   // restore boots straight into the in-memory session without asking again.
