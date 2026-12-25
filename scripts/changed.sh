@@ -29,5 +29,11 @@ fi
 
 echo "Scope: ${scope[*]}"
 for script in "$@"; do
-  bun run "${scope[@]}" --if-present "$script"
+  # Files unchanged since the last run are skipped. CI runs check-code without a cache.
+  case $script in
+    eslint) cache=(--cache --cache-strategy content --cache-location node_modules/.cache/eslint/) ;;
+    prettier) cache=(--cache) ;;
+    *) cache=() ;;
+  esac
+  bun run "${scope[@]}" --if-present "$script" ${cache[@]+"${cache[@]}"}
 done
