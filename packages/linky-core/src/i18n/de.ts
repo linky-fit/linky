@@ -263,23 +263,16 @@ export const de = {
   onboardingCreate: "Profil erstellen",
   onboardingTermsOfService: "Nutzungsbedingungen",
   onboardingReturn: "Ich habe schon ein Profil",
-  onboardingInvalidSeed: "Ungültige SLIP-39-Schlüssel.",
+  onboardingInvalidSeed:
+    "Überprüfe deinen Wiederherstellungs-Seed und versuche es erneut.",
   onboardingPublishFailed:
     "Dein Profil konnte nicht veröffentlicht werden. Prüfe deine Verbindung und versuche es erneut.",
   onboardingCreateFailed: "Konto konnte nicht erstellt werden.",
   onboardingReturnTitle: "Willkommen zurück",
   onboardingReturnIntro:
-    "Gib deine 20 SLIP-39-Wörter ein. Du kannst sie eintippen oder hier einfügen.",
+    "Gib deine 20 Wiederherstellungswörter ein oder füge sie ein.",
   onboardingReturnPasteButton: "Aus Zwischenablage einfügen",
-  onboardingReturnManualHint: "Oder gib die Wörter einzeln ein.",
-  onboardingReturnWord: "Wort {index}",
-  onboardingReturnAcademicHint:
-    "Das 3. und 4. Wort einer Linky-Sicherung ist immer „academic“, das ist kein Tippfehler.",
   onboardingReturnConfirm: "Weiter",
-  onboardingReturnWordCount: "{count}/{total} Wörter",
-  onboardingReturnTooManyWords: "Zu viele Wörter.",
-  onboardingReturnUnknownWords: "Unbekanntes Wort: {words}",
-  onboardingReturnSuggestions: "Wortvorschläge",
   onboardingStep1: "Wir wählen einen Namen… Du wirst {name} heißen",
   onboardingStep2: "Wir stellen uns vor, wie du aussiehst… Fertig",
   onboardingNameTitle: "Wie nennt man dich?",

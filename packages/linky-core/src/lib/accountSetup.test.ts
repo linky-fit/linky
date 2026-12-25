@@ -1,3 +1,4 @@
+import { compactSlip39Input } from "../utils/slip39Input";
 import { appOwnerFromMnemonic } from "@linky-fit/linksync";
 import { isAwaitingFirstHydration } from "@linky-fit/linksync/evolu";
 import { describe, expect, it } from "vitest";
@@ -71,7 +72,20 @@ describe("account setup", () => {
     expect(await parseRestoreInput("not a backup")).toEqual({
       _tag: "Invalid",
     });
-    const restored = await parseRestoreInput(`  ${draft.slip39Seed}\n`);
+    const restored = await parseRestoreInput(
+      draft.slip39Seed.toUpperCase().split(" ").join(",\n"),
+    );
+    const compact = compactSlip39Input(draft.slip39Seed);
+    expect(compact).toMatch(/^linky-v1\.[A-Za-z0-9_-]{34}$/);
+    expect(await parseRestoreInput(` ${compact}\n`)).toEqual(restored);
+    for (const invalid of [
+      compact.replace("v1", "v2"),
+      compact.slice(0, -1),
+      compact + "==",
+      compact.slice(0, -1) + (compact.endsWith("A") ? "Q" : "A"),
+    ]) {
+      expect(await parseRestoreInput(invalid)).toEqual({ _tag: "Invalid" });
+    }
     expect(restored).toEqual({
       _tag: "Valid",
       secrets: await identitySecretsFromSlip39(draft.nsec, draft.slip39Seed),

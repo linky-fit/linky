@@ -63,7 +63,8 @@ test("web deletion reaches a closed device and a fresh seed restore despite rela
     );
     await page.goto(web ? "/restore?delete-account" : "/restore");
     const ready = watchNostrInbox(page, account.npub);
-    await page.getByLabel("Word 1", { exact: true }).fill(account.share);
+    await page.getByLabel("Recovery seed", { exact: true }).fill(account.share);
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect.poll(() => isHydrated(page).catch(() => false)).toBe(true);
     return { page, ready };
   };
@@ -105,7 +106,9 @@ test("web deletion reaches a closed device and a fresh seed restore despite rela
       .toHaveLength(1);
     pending = false;
     await web.getByTestId("delete-confirm").click();
-    await expect(web.getByLabel("Word 1", { exact: true })).toBeVisible();
+    await expect(
+      web.getByLabel("Recovery seed", { exact: true }),
+    ).toBeVisible();
     expect(
       await web.evaluate(
         () => localStorage.getItem("linky.nostr_nsec") === null,
