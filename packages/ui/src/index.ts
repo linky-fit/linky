@@ -191,6 +191,8 @@ export {
   MessageComposerFrame,
   ReplyPreview,
 } from "./messaging";
+export { CashuTokenAmount, CashuTokenPill } from "./cashu-token";
+export type { CashuTokenMintIcon, CashuTokenProps } from "./cashu-token";
 export {
   MessageBubble,
   MessageLink,

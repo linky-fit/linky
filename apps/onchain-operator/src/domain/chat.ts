@@ -4,6 +4,10 @@ import {
   parseTokenText,
 } from "@linky-fit/linkshu";
 import type { OnchainTransferId } from "@linky-fit/domain";
+import {
+  messageLayout,
+  type ChatGroupPosition,
+} from "@linky-fit/linky-core/lib/chatMessageLayout";
 import type { Pubkey } from "@linky-fit/linkstr";
 import type { OperatorTransfer } from "./transfer";
 
@@ -66,23 +70,55 @@ export type TimelineItem =
   | { readonly _tag: "message"; readonly message: ChatMessage }
   | { readonly _tag: "transfer"; readonly transfer: OperatorTransfer };
 
+/** A timeline item laid out as Linky lays out its chat. */
+export type ChatRow = TimelineItem & {
+  /** The first item of its day, under the day's separator. */
+  readonly startsDay: boolean;
+  /** Where a message sits in its run of messages from one side; a transfer ends a run. */
+  readonly groupPosition: ChatGroupPosition;
+  readonly showTime: boolean;
+};
+
+const atSecOf = (item: TimelineItem) =>
+  item._tag === "message"
+    ? item.message.createdAtSec
+    : item.transfer.createdAtSec;
+
+const dayOf = (sec: number) => new Date(sec * 1000).toDateString();
+
 /** Messages and the user's transfers, oldest first; a transfer sits where it was requested. */
-export const chatTimeline = (
+export const chatRows = (
   messages: readonly ChatMessage[],
   transfers: readonly OperatorTransfer[],
-): TimelineItem[] =>
-  [
-    ...messages.map((message) => ({
-      atSec: message.createdAtSec,
-      item: { _tag: "message", message } satisfies TimelineItem,
-    })),
-    ...transfers.map((transfer) => ({
-      atSec: transfer.createdAtSec,
-      item: { _tag: "transfer", transfer } satisfies TimelineItem,
-    })),
-  ]
-    .sort((a, b) => a.atSec - b.atSec)
-    .map(({ item }) => item);
+): ChatRow[] => {
+  const items: TimelineItem[] = [
+    ...messages.map((message) => ({ _tag: "message" as const, message })),
+    ...transfers.map((transfer) => ({ _tag: "transfer" as const, transfer })),
+  ].sort((a, b) => atSecOf(a) - atSecOf(b));
+  const messageAt = (index: number) => {
+    const item = items[index];
+    return item?._tag === "message" ? item.message : null;
+  };
+  return items.map((item, index) => {
+    const previous = items[index - 1];
+    const startsDay =
+      previous === undefined ||
+      dayOf(atSecOf(previous)) !== dayOf(atSecOf(item));
+    if (item._tag === "transfer")
+      return { ...item, startsDay, groupPosition: "single", showTime: true };
+    const layout = messageLayout(
+      messageAt(index - 1),
+      item.message,
+      messageAt(index + 1),
+    );
+    return {
+      ...item,
+      startsDay,
+      groupPosition: layout.groupPosition,
+      showTime: layout.showTime,
+    };
+  });
+};
 
 /** An on-chain transfer message a user sent, exactly as it arrived. */
 export interface ReceivedTransferMessage {

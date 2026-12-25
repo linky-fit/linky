@@ -4,10 +4,8 @@ import { PayButton } from "../wallet/PayButton";
 import type { SharedListing } from "@linky-fit/linkstr";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import type { MessageContactsGroupAssignment } from "@linky-fit/linky-core/react/contacts/useNpubMessageContacts";
-import type {
-  ChatMessageViewModel,
-  InlineEntity,
-} from "@linky-fit/linky-core/lib/chatMessageViewModels";
+import type { ChatMessageViewModel } from "@linky-fit/linky-core/lib/chatMessageViewModels";
+import type { InlineEntity } from "@linky-fit/linky-core/lib/chatMessageLayout";
 import { isDeletedMessage } from "@linky-fit/linky-core/lib/deletedMessage";
 import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import {
@@ -18,6 +16,8 @@ import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import type { BankPaymentOfferInfo } from "@linky-fit/proxy-payment";
 import {
   Amount,
+  CashuTokenAmount,
+  CashuTokenPill,
   Divider,
   Button,
   DaySeparator,
@@ -41,8 +41,6 @@ import { LinkPreviewCard } from "./LinkPreviewCard";
 import { MessageContactsGroupPicker } from "./MessageContactsGroupPicker";
 import { BankOfferCard } from "../proxy/BankOfferCard";
 import {
-  CashuTokenAmount,
-  CashuTokenPill,
   ContactPill,
   type GetContactInfo,
   type GetMintIcon,

@@ -6,6 +6,7 @@ import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useNpubMessageContactInfo } from "@linky-fit/linky-core/react/contacts/useDisplayContacts";
 import { useMintIcons } from "@linky-fit/linky-core/react/wallet/useMintInfo";
 import {
+  CashuTokenPill,
   ContactRow,
   Icon,
   Row,
@@ -15,7 +16,7 @@ import {
   useTourTarget,
 } from "@linky-fit/ui";
 import { memo, useCallback, useMemo, type ReactNode } from "react";
-import { CashuTokenPill, MessageEntityPreview } from "../chat/MessagePills";
+import { MessageEntityPreview } from "../chat/MessagePills";
 import { usePinAction } from "./conversationPin";
 
 export interface ContactListRowProps {

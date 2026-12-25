@@ -20,6 +20,7 @@
     "@linky-fit/domain": "workspace:*",
     "@linky-fit/identity": "workspace:*",
     "@linky-fit/linkshu": "workspace:*",
+    "@linky-fit/linky-core": "workspace:*",
     "@linky-fit/linkstr": "workspace:*",
     "@linky-fit/linksync": "workspace:*",
     "@linky-fit/linky-site": "workspace:*",

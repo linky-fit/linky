@@ -94,6 +94,27 @@ export const messaging: Section = {
         </UI.Text>
       </UI.MessageBubble>
     ),
+    CashuTokenPill: () => (
+      <UI.MessageBubble direction="incoming" time="10:44" timeBelow>
+        <UI.Text userSelect="text">
+          Here you go{" "}
+          <UI.CashuTokenPill
+            label="2 100 sat"
+            mintIcon={{ url: null, host: "mint.example", failed: false }}
+          />{" "}
+          for lunch
+        </UI.Text>
+      </UI.MessageBubble>
+    ),
+    CashuTokenAmount: () => (
+      <UI.MessageBubble direction="outgoing" time="10:45">
+        <UI.CashuTokenAmount
+          label="21 000 sat"
+          hint="Claimed"
+          mintIcon={{ url: null, host: "mint.example", failed: false }}
+        />
+      </UI.MessageBubble>
+    ),
     DaySeparator: () => <UI.DaySeparator label="Today" />,
     ReplyPreview: () => (
       <UI.ReplyPreview author="Alex Rivers" body="See you on Saturday." />
