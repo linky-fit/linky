@@ -63,8 +63,6 @@ export const transactionIdForOperation = (
   const derived = createIdFromString<"Transaction">(
     `transaction/operation/${operationId}`,
   );
-  if (transactionIdForOperationCache.size >= 4_000)
-    transactionIdForOperationCache.clear();
   transactionIdForOperationCache.set(operationId, derived);
   return derived;
 };

@@ -23,7 +23,7 @@ const tokenIdFor = (token: string): CashuTokenId => {
   );
 };
 
-const tokenIdMemo = boundedMemo(tokenIdFor, 20_000);
+const tokenIdMemo = boundedMemo(tokenIdFor, Infinity);
 
 /** The id a token text maps to; transaction details reference tokens by it. */
 export const createCashuTokenId = (token: string): CashuTokenId =>

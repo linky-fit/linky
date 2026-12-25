@@ -61,7 +61,7 @@ const decodeJsonValue = Schema.decodeUnknownOption(
 
 const parseJsonStringMemo = boundedMemo(
   (value: string): JsonValue | null => Option.getOrNull(decodeJsonValue(value)),
-  5_000,
+  Infinity,
 );
 
 export const parseJsonValue = (value: string | null): JsonValue | null => {

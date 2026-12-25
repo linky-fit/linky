@@ -7,7 +7,6 @@ import {
   decodeBankPaymentOffer,
   isBankPaymentPayload,
 } from "@linky-fit/proxy-payment";
-import { boundedMemo } from "../utils/boundedMemo";
 
 /** linkshu's `extractTokenText` behind a bank-payment-payload exclusion. */
 export const extractCashuTokenFromText = (text: string): string | null => {
@@ -22,8 +21,15 @@ export const extractCashuTokenFromText = (text: string): string | null => {
 export const isStandaloneCashuTokenMessage = (text: string): boolean =>
   parseTokenText(text) !== null;
 
+const proofsKeys = new Map<string, string>();
+
 /** Names a token by its proofs, so the same proofs match as v3, v4 or a NUT-18 payload. */
-export const tokenProofsKey = boundedMemo((text: string): string | null => {
+export const tokenProofsKey = (text: string): string | null => {
+  const known = proofsKeys.get(text);
+  if (known !== undefined) return known;
   const secrets = tokenProofSecrets(text);
-  return secrets === null ? null : [...secrets].sort().join(" ");
-}, 5_000);
+  if (secrets === null) return null;
+  const key = [...secrets].sort().join(" ");
+  proofsKeys.set(text, key);
+  return key;
+};

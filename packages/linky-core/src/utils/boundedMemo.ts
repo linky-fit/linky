@@ -1,6 +1,8 @@
 /**
  * Remembers a pure function's result per input, for the `capacity` inputs
- * seen last; the oldest input is forgotten first.
+ * seen last; the oldest input is forgotten first. Repeating a scan of more
+ * inputs than that misses on every one. `Infinity` keeps every input until the
+ * app restarts, so use it only for ids, tokens and payment details.
  */
 export const boundedMemo = <A>(
   compute: (input: string) => A,
