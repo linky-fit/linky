@@ -244,14 +244,11 @@ export const useListingsWatch = (
     return () => setHandler(null);
   }, [registry, setHandler, setPeerListings]);
 
-  const watched = React.useMemo(
-    () => recipients.map(({ pubkey }) => pubkey),
-    [recipients],
-  );
+  // The atom ignores an equal list, so a contact edit that keeps the pubkeys does not subscribe again.
   React.useEffect(() => {
-    setWatched(watched);
-    return () => setWatched([]);
-  }, [watched, setWatched]);
+    setWatched(recipients.map(({ pubkey }) => pubkey));
+  }, [recipients, setWatched]);
+  React.useEffect(() => () => setWatched([]), [setWatched]);
 };
 
 /** The own proxy payment currencies as the document names them: none until the setting is set or carried over from the status. */

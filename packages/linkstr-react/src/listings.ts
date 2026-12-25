@@ -1,11 +1,13 @@
 import { Atom } from "effect/reactivity";
 import { Listings } from "@linky-fit/linkstr";
 import type { ListingsUpdated, Pubkey } from "@linky-fit/linkstr";
-import { Effect, Stream } from "effect";
+import { Effect, Equal, Stream } from "effect";
 import { linkstrRuntimeAtom } from "./runtime";
 
-/** Pubkeys whose kind 34133 listings to follow; changing the set resubscribes. */
-export const watchedListingsAtom = Atom.make<ReadonlyArray<Pubkey>>([]);
+/** Pubkeys whose kind 34133 listings to follow; a list with other pubkeys resubscribes, an equal one does not. */
+export const watchedListingsAtom = Atom.make<ReadonlyArray<Pubkey>>([]).pipe(
+  Atom.withEquality<ReadonlyArray<Pubkey>>(Equal.equals),
+);
 
 /** An object (not a bare function) so setting it never hits the atom
  * setter's updater-form interpretation of function values. */
