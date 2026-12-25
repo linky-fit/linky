@@ -1,4 +1,8 @@
+import type { I18nKey } from "@linky-fit/linky-core/i18n/index";
+import { formatChatTime } from "@linky-fit/linky-core/lib/chatMessageLayout";
+import { formatChatDayLabel } from "@linky-fit/linky-core/utils/formatting";
 import { encodeNpub, type Pubkey } from "@linky-fit/linkstr";
+import { copy } from "./copy/en";
 
 const LOCALE = "en-GB";
 
@@ -26,6 +30,16 @@ export const formatDateTime = (sec: number): string =>
     dateStyle: "medium",
     timeStyle: "short",
   }).format(sec * 1000);
+
+/** A chat message's time as Linky shows it, e.g. "14:05". */
+export const formatMessageTime = (sec: number): string =>
+  formatChatTime(LOCALE, sec);
+
+/** A chat day's separator as Linky labels it: today, yesterday, or the weekday and date. */
+export const formatChatDay = (sec: number): string => {
+  const dayWords: Partial<Record<I18nKey, string>> = copy.chats.days;
+  return formatChatDayLabel(sec * 1000, LOCALE, (key) => dayWords[key] ?? key);
+};
 
 /** A user's key, e.g. "npub1abcd…wxyz". */
 export const shortNpub = (pubkey: Pubkey): string => {

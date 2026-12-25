@@ -286,6 +286,7 @@
         "@linky-fit/linkshu": "workspace:*",
         "@linky-fit/linkstr": "workspace:*",
         "@linky-fit/linksync": "workspace:*",
+        "@linky-fit/linky-core": "workspace:*",
         "@linky-fit/linky-site": "workspace:*",
         "@linky-fit/onchain-transfer": "workspace:*",
         "@linky-fit/ui": "workspace:*",

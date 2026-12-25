@@ -2,9 +2,9 @@ import type { Pubkey } from "@linky-fit/linkstr";
 import { explorerAddressUrl } from "@linky-fit/onchain-transfer";
 import {
   CodeBlock,
+  DaySeparator,
   IconButton,
   Notice,
-  MessageBubble,
   MessageComposerFrame,
   ScrollView,
   Stack,
@@ -14,14 +14,9 @@ import {
 } from "@linky-fit/ui";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { copy } from "../copy/en";
-import {
-  chatTimeline,
-  rawLog,
-  type ChatMessage,
-  type RawLogEntry,
-} from "../domain/chat";
+import { chatRows, rawLog, type RawLogEntry } from "../domain/chat";
 import { reservedDepositAddresses } from "../domain/transfer";
-import { formatDateTime } from "../format";
+import { formatChatDay, formatDateTime } from "../format";
 import { navigateTo } from "../platform/hashRoute";
 import { sectionRoute } from "../routing";
 import {
@@ -30,17 +25,12 @@ import {
   useTransferLog,
   useTransfers,
 } from "../services/react";
-import { messageText } from "./labels";
+import { ChatMessageBubble } from "./ChatMessageBubble";
+import { useMintIcons } from "./useMintIcons";
 import { WithTopBar } from "./Page";
 import { PeerSummary } from "./Peer";
 import { TransferCard } from "./TransferParts";
 import { TransferField } from "./TransferField";
-
-const timeLabel = (message: ChatMessage) => {
-  const time = formatDateTime(message.createdAtSec);
-  if (message.direction === "in" || message.status === "sent") return time;
-  return `${time} · ${message.status === "pending" ? copy.chats.sending : copy.chats.failed}`;
-};
 
 /** Everything the user sent, word for word, to settle a dispute by. */
 function RawLog({ entries }: { readonly entries: readonly RawLogEntry[] }) {
@@ -75,6 +65,7 @@ export function ChatScreen({ peer }: { readonly peer: Pubkey }) {
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
+  const mintIcons = useMintIcons();
 
   const newestIncomingSec = chat?.messages
     .filter((message) => message.direction === "in")
@@ -170,28 +161,39 @@ export function ChatScreen({ peer }: { readonly peer: Pubkey }) {
           maxWidth="$sheetWidth"
           alignSelf="center"
           justifyContent="flex-end"
-          gap="$md"
+          gap={raw ? "$md" : "$xxs"}
           paddingHorizontal="$xl"
           paddingVertical="$md"
         >
           {raw ? (
             <RawLog entries={rawLog(peer, chat?.messages ?? [], transferLog)} />
           ) : (
-            chatTimeline(chat?.messages ?? [], transfers).map((item) =>
-              item._tag === "transfer" ? (
-                <TransferCard key={item.transfer.id} transfer={item.transfer} />
-              ) : (
-                <MessageBubble
-                  key={item.message.id}
-                  direction={
-                    item.message.direction === "in" ? "incoming" : "outgoing"
-                  }
-                  time={timeLabel(item.message)}
-                >
-                  {messageText(item.message.text, config.mintUrl)}
-                </MessageBubble>
-              ),
-            )
+            chatRows(chat?.messages ?? [], transfers).map((row) => (
+              // Spaced as Linky's rows: a bubble starting a run sets itself apart, a transfer card is set apart here.
+              <Stack
+                key={row._tag === "transfer" ? row.transfer.id : row.message.id}
+                paddingVertical={row._tag === "transfer" ? "$sm" : "$none"}
+              >
+                {row.startsDay ? (
+                  <DaySeparator
+                    label={formatChatDay(
+                      row._tag === "transfer"
+                        ? row.transfer.createdAtSec
+                        : row.message.createdAtSec,
+                    )}
+                  />
+                ) : null}
+                {row._tag === "transfer" ? (
+                  <TransferCard transfer={row.transfer} />
+                ) : (
+                  <ChatMessageBubble
+                    row={row}
+                    message={row.message}
+                    mintIcons={mintIcons}
+                  />
+                )}
+              </Stack>
+            ))
           )}
         </Stack>
       </ScrollView>

@@ -235,6 +235,7 @@ export const copy = {
     emptyDescription:
       "Users who request a transfer or write to you appear here.",
     noMessages: "No messages yet",
+    days: { today: "Today", yesterday: "Yesterday", tomorrow: "Tomorrow" },
     waits: {
       review: "Review request",
       userCashu: "Awaiting Cashu",
