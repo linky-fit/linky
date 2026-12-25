@@ -1,6 +1,9 @@
 import { linkyUi } from "@linky-fit/ui/vite";
 import { defineConfig } from "vitest/config";
 
+// The first test or hook of a file pays for importing its modules, 14 s on a busy machine. Projects inherit no timeouts.
+const timeouts = { hookTimeout: 30_000, testTimeout: 30_000 };
+
 export default defineConfig({
   test: {
     passWithNoTests: true,
@@ -8,6 +11,7 @@ export default defineConfig({
       {
         test: {
           name: "unit",
+          ...timeouts,
           include: [
             "*.test.ts",
             "src/**/*.test.ts",
@@ -21,6 +25,7 @@ export default defineConfig({
         plugins: [linkyUi()],
         test: {
           name: "screens",
+          ...timeouts,
           include: ["src/**/*.test.tsx"],
           environment: "jsdom",
           setupFiles: ["./test/setup.ts"],

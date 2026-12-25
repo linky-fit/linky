@@ -52,16 +52,16 @@ ARG EXPO_PUBLIC_PUSH_SERVER_URL
 ARG EXPO_PUBLIC_E2E
 COPY . .
 WORKDIR /app/apps/linky
-# Sourcemaps keep Playwright traces readable. No typecheck here: CI runs it as
-# a separate step, off the image-build critical path.
-# Metro sizes its worker pool by cores, which outgrows the memory of a Docker VM; 3 is its choice on CI's 4 cores.
-RUN ./node_modules/.bin/expo export --platform web --source-maps --max-workers 3 \
- && bun run build:shell \
- && bun run build:sw
+# Metro sizes its worker pool by cores, which outgrows the memory of a Docker VM; build:e2e takes 3, its choice on CI's 4 cores.
+RUN bun run build:e2e
+
+# scripts/e2e-web-image.sh replaces this stage with an export made outside the image.
+FROM scratch AS dist
+COPY --from=build /app/apps/linky/dist /
 
 FROM nginx:alpine
 # nginx >= 1.21.2 required: its mime.types maps .wasm to application/wasm,
 # without which instantiateStreaming rejects and Evolu never initialises.
-COPY --from=build /app/apps/linky/dist /usr/share/nginx/html
+COPY --from=dist / /usr/share/nginx/html
 COPY docker/linky-web/nginx.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80

@@ -3,7 +3,6 @@
 # its files into a directory, for the specs that run a released build before this one on one origin.
 #   scripts/release-web-build.sh <tag> <dir>
 # The endpoints follow the LINKY_E2E_*_PORT variables `bun run e2e` sets, or the stack's defaults without them.
-# LINKY_RELEASE_BUILD_ARGS adds docker buildx arguments, such as a build cache.
 set -euo pipefail
 
 tag=$1
@@ -14,9 +13,7 @@ image="linky-release-web:$tag"
 git -C "$root" rev-parse -q --verify "refs/tags/$tag" >/dev/null ||
   git -C "$root" fetch --no-tags --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
 
-# shellcheck disable=SC2086 # LINKY_RELEASE_BUILD_ARGS holds several arguments.
 git -C "$root" archive "$tag" | docker buildx build --load -t "$image" -f docker/linky-app/Dockerfile \
-  ${LINKY_RELEASE_BUILD_ARGS:-} \
   --build-arg VITE_ALLOW_INSECURE_LOCALHOST_RELAYS=1 \
   --build-arg "VITE_NOSTR_RELAYS=ws://localhost:${LINKY_E2E_NOSTR_PORT:-7777}" \
   --build-arg "VITE_EVOLU_SERVER_URLS=ws://localhost:${LINKY_E2E_EVOLU_PORT:-4001}" \
