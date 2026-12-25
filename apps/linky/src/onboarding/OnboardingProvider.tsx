@@ -1,4 +1,4 @@
-import { connectAmber, saveAmber } from "../platform/amber";
+import { connectSigner, saveSigner } from "../platform/nip55";
 import { decodeNpub, StatusDraft } from "@linky-fit/linkstr";
 import {
   linkstrConfigAtom,
@@ -112,11 +112,11 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     return {
       busy,
       draft,
-      createWithAmber: () =>
+      createWithSigner: (app) =>
         whileBusy(async () => {
           try {
-            const pubkey = await connectAmber();
-            if (!pubkey) return true;
+            const binding = await connectSigner(app);
+            if (!binding) return true;
             const account = await draftNewAccount(lang);
             if (!account) return false;
             const local = decodeNpub(account.npub);
@@ -129,10 +129,10 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
               displayName: account.name,
               password: account.slip39Seed,
             });
-            saveAmber(local, pubkey);
+            saveSigner(local, binding);
             const adopted = await adoptAccountAlone(ports(), secrets, false);
             if (adopted._tag !== "Adopted") {
-              saveAmber(local, null);
+              saveSigner(local, null);
               return false;
             }
             inboundLinks.carryAcrossReload();

@@ -260,7 +260,8 @@ const pendingPaymentPrefixes = [
 
 export async function deleteAccount(registry: Registry) {
   report("confirmed");
-  if (registry.get(externalSignerAtom)) return "deleteDisconnectAmber" as const;
+  if (registry.get(externalSignerAtom))
+    return "deleteDisconnectSigner" as const;
   const { kv, lifecycle, config } = registry.get(platformAtom);
   const session = registry.get(sessionAtom);
   const opened = registry.get(evoluAtom);

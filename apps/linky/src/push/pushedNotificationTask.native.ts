@@ -18,7 +18,7 @@ import * as TaskManager from "expo-task-manager";
 import { AppState, Platform } from "react-native";
 import { appConfig } from "../platform/config";
 import { deviceLanguage } from "../platform/deviceLanguage";
-import { readAmber } from "../platform/amber";
+import { readSigner } from "../platform/nip55";
 import { deviceKv } from "../platform/deviceStorage.native";
 import { deviceSecretStore } from "../platform/secretStore.native";
 import {
@@ -109,7 +109,7 @@ const inboxNotification = async (
   const identity = nsec === null ? null : identityFromNsec(nsec);
   if (
     identity !== null &&
-    (readAmber(identity.pubkey) || identity.pubkey !== push.recipientPubkey)
+    (readSigner(identity.pubkey) || identity.pubkey !== push.recipientPubkey)
   )
     return null;
   const notification =

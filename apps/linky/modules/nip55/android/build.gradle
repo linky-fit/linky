@@ -7,5 +7,5 @@ group = 'fit.linky'
 version = '1.0.0'
 
 android {
-  namespace "fit.linky.amber"
+  namespace "fit.linky.nip55"
 }

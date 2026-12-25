@@ -1,10 +1,10 @@
+import type { SignerApp } from "../../platform/nip55Port";
 import {
   identityChangeAbandoned,
   stopBeaconBeforeIdentityChange,
 } from "../../beacon/identityChange";
 import {
   decodeNsec,
-  type Pubkey,
   identityFromNsec,
   derivePubkey,
   encodeNpub,
@@ -71,7 +71,7 @@ import {
 } from "../../links/forgetInboundLinks";
 import { deviceSecretStore } from "../../platform/secretStore";
 import { forgetPushRegistration } from "../../push/forgetPushRegistration";
-import { connectAmber, saveAmber } from "../../platform/amber";
+import { connectSigner, saveSigner } from "../../platform/nip55";
 import { publishCandidateProfile } from "./publishCandidateProfile";
 import {
   switchStoredIdentity,
@@ -347,24 +347,27 @@ export const useIdentitySwitch = () => {
     [busy],
   );
 
-  const changeAmber = useCallback(
-    (disconnect: boolean) =>
+  const changeSigner = useCallback(
+    (app: SignerApp | null) =>
       runBusy(async () => {
         const local = identityFromNsec(currentNsec);
-        if (!local || (!disconnect && !seed)) return;
+        if (!local || (app && !seed)) return;
         let stopped = false;
         try {
-          const next: Pubkey | null = disconnect ? null : await connectAmber();
-          if (!disconnect && !next) return;
+          const next = app ? await connectSigner(app) : null;
+          if (app && !next) return;
           if (
-            !forgetCachedLinkAtNextStart(kv, encodeNpub(next ?? local.pubkey))
+            !forgetCachedLinkAtNextStart(
+              kv,
+              encodeNpub(next?.pubkey ?? local.pubkey),
+            )
           )
             throw new Error("Storage unavailable");
           stopped = true;
           if (!(await stopBeaconBeforeIdentityChange(kv)))
             throw new LocalizedError("beaconNotStopped");
           if (next && !signer) await forgetPushRegistration(currentNsec);
-          saveAmber(local.pubkey, next);
+          saveSigner(local.pubkey, next);
           forgetInboundLinks();
           lifecycle.reload();
         } catch (error) {
@@ -372,7 +375,7 @@ export const useIdentitySwitch = () => {
             identityChangeAbandoned();
             keepCachedLinkAtNextStart(kv);
           }
-          pushToast(t(localizedErrorKey(error, "amberFailed")));
+          pushToast(t(localizedErrorKey(error, "signerFailed")));
         }
       }),
     [currentNsec, kv, lifecycle, pushToast, runBusy, seed, signer, t],
@@ -481,7 +484,7 @@ export const useIdentitySwitch = () => {
     source,
     currentNsec: signer ? "" : currentNsec,
     signer,
-    changeAmber,
+    changeSigner,
     hasSeed: seed.length > 0,
     derived,
     attached,
