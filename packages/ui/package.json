@@ -16,7 +16,7 @@
   "scripts": {
     "eslint": "eslint --fix .",
     "prettier": "prettier --write .",
-    "typecheck": "tsc -b",
+    "typecheck": "tsc -p tsconfig.app.json --incremental && tsc -p tsconfig.test.json --incremental && tsc -p tsconfig.node.json --incremental",
     "test": "vitest run"
   },
   "dependencies": {

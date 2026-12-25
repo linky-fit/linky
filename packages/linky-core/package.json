@@ -10,7 +10,7 @@
   "scripts": {
     "eslint": "eslint --fix .",
     "prettier": "prettier --write .",
-    "typecheck": "tsc -b",
+    "typecheck": "tsc -p tsconfig.app.json --incremental && tsc -p tsconfig.test.json --incremental",
     "test": "vitest run"
   },
   "dependencies": {

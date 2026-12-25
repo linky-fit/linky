@@ -13,7 +13,7 @@
     "prettier": "prettier --write .",
     "test": "bun test src",
     "test:integration": "bun test tests",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json --incremental"
   },
   "dependencies": {
     "@cashu/cashu-ts": "^4.0.0",
