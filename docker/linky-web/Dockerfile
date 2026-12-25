@@ -54,7 +54,8 @@ COPY . .
 WORKDIR /app/apps/linky
 # Sourcemaps keep Playwright traces readable. No typecheck here: CI runs it as
 # a separate step, off the image-build critical path.
-RUN ./node_modules/.bin/expo export --platform web --source-maps \
+# Metro sizes its worker pool by cores, which outgrows the memory of a Docker VM; 3 is its choice on CI's 4 cores.
+RUN ./node_modules/.bin/expo export --platform web --source-maps --max-workers 3 \
  && bun run build:shell \
  && bun run build:sw
 

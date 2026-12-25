@@ -31,8 +31,10 @@ RUN for app in $APPS; do (cd "$app" && ./node_modules/.bin/vite build) || exit 1
 ARG EXPO_APP
 # Non-empty also builds it with the Playwright hooks into dist-hooked, which the benchmark seeds wallets through.
 ARG EXPO_HOOKED
+# The app's build script with Metro's worker pool capped, as in docker/linky-web/Dockerfile.
 # Metro caches transforms across exports, so each export starts from an empty cache to inline its own EXPO_PUBLIC_E2E.
-RUN if [ -n "$EXPO_APP" ]; then \
+RUN build() { ./node_modules/.bin/expo export --platform web --max-workers 3 && bun run build:shell && bun run build:sw; }; \
+    if [ -n "$EXPO_APP" ]; then \
       apk add --no-cache nodejs && cd "$EXPO_APP" && \
       export EXPO_PUBLIC_ALLOW_INSECURE_LOCALHOST_RELAYS="$VITE_ALLOW_INSECURE_LOCALHOST_RELAYS" \
         EXPO_PUBLIC_NOSTR_RELAYS="$VITE_NOSTR_RELAYS" \
@@ -45,9 +47,9 @@ RUN if [ -n "$EXPO_APP" ]; then \
         EXPO_PUBLIC_BLOSSOM_SERVER_URL="$VITE_BLOSSOM_SERVER_URL" \
         EXPO_PUBLIC_ONCHAIN_OPERATOR_NPUB="$VITE_ONCHAIN_OPERATOR_NPUB" && \
       if [ -n "$EXPO_HOOKED" ]; then \
-        EXPO_PUBLIC_E2E=1 bun run build && mv dist dist-hooked && rm -rf /tmp/metro-*; \
+        (export EXPO_PUBLIC_E2E=1 && build) && mv dist dist-hooked && rm -rf /tmp/metro-*; \
       fi && \
-      EXPO_PUBLIC_E2E="$VITE_E2E" bun run build; \
+      export EXPO_PUBLIC_E2E="$VITE_E2E" && build; \
     fi
 
 EXPOSE 80
