@@ -356,9 +356,6 @@ export function SwipeRow({
       position="relative"
       overflow="hidden"
       marginHorizontal={-space.md}
-      onLayout={(event) => {
-        width.current = event.nativeEvent.layout.width || DEFAULT_WIDTH;
-      }}
     >
       {revealed && action && foreground ? (
         <Animated.View
@@ -414,6 +411,9 @@ export function SwipeRow({
       <Animated.View
         {...responder.panHandlers}
         style={{ transform: [{ translateX: offset }] }}
+        onLayout={(event) => {
+          width.current = event.nativeEvent.layout.width || DEFAULT_WIDTH;
+        }}
       >
         <View paddingHorizontal="$md">{children}</View>
       </Animated.View>
