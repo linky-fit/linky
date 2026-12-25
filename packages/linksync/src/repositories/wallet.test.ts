@@ -8,9 +8,11 @@ import {
 } from "@linky-fit/linkshu";
 import { Effect, Schema } from "effect";
 import { cashuProofIdFor } from "@linky-fit/domain";
+import { makeInMemoryShardDb, shardPointerId } from "../core";
+import { linkyTableColumns, type LinkyDbSchema } from "../model/schema";
 import { createLinkyStore } from "../model/store";
 import { linkyStore, runNow } from "../testing/linky";
-import { run, tick } from "../testing/toy";
+import { run, testAppOwner, tick } from "../testing/toy";
 import { hasPaymentRisk } from "./accountDeletion";
 import { makeWalletRepository } from "./wallet";
 
@@ -289,6 +291,54 @@ describe("wallet repository", () => {
         { id, status: "done", label: "Rent", feePaid: 1 },
       ]);
     });
+  });
+
+  it("offers a restoring device no proof to spend and no operation until a later shard could mark them spent", async () => {
+    const appOwner = testAppOwner();
+    const db = makeInMemoryShardDb<LinkyDbSchema>(linkyTableColumns, {
+      holdSync: true,
+    });
+    const store = createLinkyStore(db, appOwner, {
+      holdWritesUntilHydrated: true,
+    });
+    const { arrivedProofs, operations, proofs } = makeWalletRepository(store);
+    const cashu = (index: number) => store.shardOwner("cashu", index);
+    const proofRow = (index: number, state: NewProof["state"]) =>
+      ({
+        kind: "upsert",
+        table: "cashuProof",
+        owner: cashu(index),
+        row: {
+          ...toColumns(proof("s1", state)),
+          id: cashuProofIdFor("s1"),
+        },
+      }) as const;
+    runNow(
+      db.mutate([
+        {
+          kind: "upsert",
+          table: "shardPointer",
+          owner: appOwner,
+          row: { id: shardPointerId("cashu"), scope: "cashu", index: 1 },
+        },
+        proofRow(0, "available"),
+      ]),
+    );
+    runNow(store.reconcileSync());
+    const read = Effect.runPromise(
+      Effect.all([proofs.loadUnspent, operations.loadAll]),
+    );
+    const settled = vi.fn();
+    void read.then(settled);
+    for (const { id } of runNow(store.syncOwners()))
+      if (id !== cashu(1).id) db.finishSync(id);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(settled).not.toHaveBeenCalled();
+    expect(runNow(arrivedProofs)).toMatchObject([{ secret: "s1" }]);
+
+    runNow(db.mutate([proofRow(1, "spent")]));
+    db.finishSync(cashu(1).id);
+    expect(await read).toEqual([[], []]);
   });
 
   describe("proof store", () => {

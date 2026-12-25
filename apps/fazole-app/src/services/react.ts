@@ -141,7 +141,11 @@ export const usePayment = (id: string): Payment | null | undefined => {
 export const useWithdrawals = (): ReadonlyArray<Withdrawal> =>
   useFazoleRecords()?.withdrawals ?? [];
 
-/** The wallet balance in sats, total and per mint; `null` until read. */
+/** The sats a restore brought so far; `null` until read. */
+export const useArrivedSats = (): number | null =>
+  useLiveValue<number | null>(useAppServices().live.arrivedSats, null);
+
+/** The wallet balance in sats, total and per mint; `null` until read, which waits for a restore to finish. */
 export const useWalletBalance = (): WalletBalances | null =>
   useLiveValue<WalletBalances | null>(useAppServices().live.balances, null);
 

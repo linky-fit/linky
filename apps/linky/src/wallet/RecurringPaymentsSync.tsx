@@ -66,6 +66,7 @@ export function RecurringPaymentsSync() {
     updateLocalNostrMessage: chatWrites.updateLocalNostrMessage,
   });
   const { fetchPeerPreferences } = useLinkstrCommands();
+  const inventory = useWalletInventory();
   const scheduler = useRecurringPaymentsScheduler({
     cashuRouteAvailable: async (npub, mint) => {
       const peer = decodeNpub(npub);
@@ -92,11 +93,12 @@ export function RecurringPaymentsSync() {
     ),
     fiatRates,
     formatDisplayedAmountParts,
-    hydrated: useAccountHydrated(),
+    // A payment due during a restore must not find the wallet still unread.
+    hydrated: useAccountHydrated() && inventory.loaded,
     isOnline: lifecycle.isOnline,
     logPaymentEvent,
     maybeShowPwaNotification: showLocalNotification,
-    mintBalances: useWalletInventory().balances.perMint,
+    mintBalances: inventory.balances.perMint,
     pushToast,
     repository: useRecurringPaymentsRepository(),
     sendTokenMessage,

@@ -197,6 +197,8 @@ export const en: Copy = {
   wallet: {
     rateUnavailable: "Rate unavailable",
     switchUnit: "Switch between CZK and sat",
+    stillRestoring:
+      "Your wallet is still being restored, so some money may be missing here. Check your internet connection.",
     withdraw: "Send",
     cash: "Request cash",
   },

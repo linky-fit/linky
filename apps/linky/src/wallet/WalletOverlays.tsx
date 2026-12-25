@@ -161,7 +161,8 @@ function LightningInvoiceConfirm({
   confirmation,
   quote,
 }: {
-  readonly balanceAfterMelt: number;
+  /** Null until the wallet was read, which a restore delays; nothing is confirmed before. */
+  readonly balanceAfterMelt: number | null;
   readonly confirmation: PendingLightningInvoice;
   /** The fee estimate for `confirmation`; null before it was asked for. */
   readonly quote: LightningInvoiceQuoteState["outcome"] | null;
@@ -175,6 +176,7 @@ function LightningInvoiceConfirm({
   const expires = expired ? null : remainingLifetime(remainingSec);
   const insufficient =
     (confirmation.amountSat !== null &&
+      balanceAfterMelt !== null &&
       confirmation.amountSat > balanceAfterMelt) ||
     (quote !== null && quote !== "pending" && quote._tag === "Insufficient");
   const blockedReason = expired
@@ -216,7 +218,11 @@ function LightningInvoiceConfirm({
       }
       unknownAmountLabel={t("lightningInvoiceConfirmUnknownAmount")}
       busy={busy}
-      disabled={blockedReason !== undefined || commands === null}
+      disabled={
+        blockedReason !== undefined ||
+        commands === null ||
+        balanceAfterMelt === null
+      }
       disabledReason={blockedReason}
       onClose={() => commands?.().closeLightningInvoiceConfirmation()}
       onConfirm={async () => {
@@ -576,10 +582,10 @@ function PaymentOverlays() {
   const [saveContact, setSaveContact] = useAtom(postPaySaveContactAtom);
   const balance = useLoadedBalance(pendingInvoice?.sourceMint);
   if (paidShowing) return null;
-  if (pendingInvoice && balance !== null)
+  if (pendingInvoice)
     return (
       <LightningInvoiceConfirm
-        balanceAfterMelt={balance.cashuBalanceAfterMelt}
+        balanceAfterMelt={balance?.cashuBalanceAfterMelt ?? null}
         confirmation={pendingInvoice}
         quote={
           invoiceQuote?.invoice === pendingInvoice.invoice &&

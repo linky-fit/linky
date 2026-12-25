@@ -1528,6 +1528,8 @@ export const pt = {
   copyProfileLink: "Copiar link do perfil",
   copyNpub: "Copiar npub",
   sharedProfileGreeting: "Oi 👋",
+  walletStillRestoring:
+    "Sua carteira ainda está sendo restaurada, então pode faltar dinheiro aqui. Se demorar, verifique sua conexão e os servidores Evolu.",
   profileLinkWaitsForContacts:
     "Seus contatos ainda estão sincronizando. O link do perfil abre quando terminarem. Se demorar, verifique sua conexão e os servidores Evolu.",
   listingsWaitForContacts:

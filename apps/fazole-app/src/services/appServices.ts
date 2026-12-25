@@ -103,7 +103,10 @@ export interface LiveSources {
   /** The mint new payments are minted at. */
   readonly mintUrl: LiveSource<string>;
   readonly records: LiveSource<FazoleRecords>;
+  /** Answers once a restored wallet arrived whole. */
   readonly balances: LiveSource<WalletBalances>;
+  /** The sats a restore brought so far; only to show them. */
+  readonly arrivedSats: LiveSource<number>;
 }
 
 /** Everything a signed-in screen uses: one linkstr and one linkshu runtime per launch. */
@@ -319,6 +322,14 @@ export const createAppServices = ({
       },
       balances: {
         all: Effect.promise(wallet.balances),
+        subscribe: repositories.wallet.subscribe,
+      },
+      arrivedSats: {
+        all: Effect.map(repositories.wallet.arrivedProofs, (proofs) =>
+          proofs
+            .filter(({ state }) => state === "available")
+            .reduce((sum, { amount }) => sum + amount, 0),
+        ),
         subscribe: repositories.wallet.subscribe,
       },
     },

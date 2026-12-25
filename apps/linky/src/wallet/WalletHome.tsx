@@ -7,6 +7,7 @@ import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useOnchainTransfers } from "@linky-fit/linky-core/react/wallet/useOnchainTransfers";
 import {
+  useArrivedBalance,
   useWalletBalance,
   useWalletInventory,
 } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
@@ -22,12 +23,30 @@ import {
   Pill,
   Row,
   Section,
+  Spinner,
   Stack,
+  Text,
   useTourTarget,
 } from "@linky-fit/ui";
 import { useNavigate } from "../navigation/navigate";
 import { DisplayAmount } from "./DisplayAmount";
 import { OnchainTransferRow } from "./onchain/OnchainParts";
+
+/** The balance's place until the whole wallet was read: a restore that takes long shows what arrived so far, marked as such. */
+function BalanceLoading() {
+  const { t } = useTranslation();
+  const arrived = useArrivedBalance();
+  if (arrived === null) return <LoadingState label={t("cashuBalance")} />;
+  return (
+    <Stack alignItems="center" gap="$sm" testID="wallet-balance-arriving">
+      <DisplayAmount amount={arrived} size="xl" />
+      <Spinner />
+      <Text variant="caption" color="$colorMuted" textAlign="center">
+        {t("walletStillRestoring")}
+      </Text>
+    </Stack>
+  );
+}
 
 /** Tokens waiting for their mint; they are not part of the balance above them. */
 function WalletPendingReceives() {
@@ -98,7 +117,7 @@ export function WalletHome() {
               testID="wallet-balance"
             />
           ) : (
-            <LoadingState label={t("cashuBalance")} />
+            <BalanceLoading />
           )}
           {blocked.length ? (
             <Button
