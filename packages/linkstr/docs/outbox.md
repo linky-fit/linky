@@ -101,15 +101,20 @@ Everything else (seen receipts, payment notices, bank offers, plain events) is s
 ## Retry and ordering
 
 - Delivery is FIFO per recipient. Up to four recipients can send concurrently. A retry sleeps without taking a slot, so a missing inbox only holds up that recipient’s later messages.
+- A job succeeds, and that recipient’s next job starts, as soon as one relay accepted the recipient copy. The other relays and the self copy follow in the background, for at most 32 jobs at a time; further jobs wait. An `appMessage` job waits for every relay.
+- A succeeded job stays stored as `queued` until every relay answered or timed out, also when you acked it before. A restart in between sends the same rumor again to every relay. If you had acked it, its result does not come again and the new copy carries no push mark, so the recipient is not notified twice.
+- The self copy is best effort. When no relay takes it, the job still succeeds and the copy is not retried, so your other devices do not see that message.
 - Delivery errors (`RecipientNotReached`, `NoRelayReachable`, `WrapNotDelivered`) are retried automatically: sleep 1 s, doubling to a 60 s cap, forever. You never retry a queued job yourself.
 - A browser `online` event wakes sleeping retries, and so does a [wakeup](./concepts.md#dead-connections-and-wakeups) of the transport. Enqueueing work for another peer leaves their backoff intact.
 - Only two things end a job without success: an unexpected defect (`OutboxJobFailed` with `reason: "unexpected-error"`) and a job enqueued under another pubkey found at startup (`reason: "identity-changed"`). Jobs are never sent under a different key than they were enqueued with.
-- A completed job stays stored as `awaiting-ack` until you `ack(jobId)`. Rebuilding the service re-emits every unacked result (at-least-once), so result handlers must be idempotent.
+- A job every relay answered stays stored as `awaiting-ack` until you `ack(jobId)`. Rebuilding the service re-emits every unacked result (at-least-once), so result handlers must be idempotent.
 
 ## Results
 
 `outbox.results` is a single-consumer `Stream<OutboxResult>` of completed jobs only: `OutboxJobSucceeded` with the vertical's receipt, or `OutboxJobFailed` with `reason` and `detail`; both carry `jobId` and your `ref`.
 
-In React, use `useOutboxResults(handler)`, or set `outboxResultsHandlerAtom` to `{ onResult }` and mount `outboxResultsAtom` once. Both ack only after the async handler resolves; a rejection leaves the result for the next runtime build. Clear a manually registered handler to `null` on cleanup.
+The receipt on a result holds what was known when the first relay accepted: usually that one relay in `recipientCopy`, and a `selfCopy` not attempted yet. `outbox.finished` is a `Stream<OutboxJobSucceeded>` that emits each succeeded job once more when every relay answered, with the complete receipt. Use it only for details such as a list of accepting relays: it takes no ack, replays nothing and drops what nobody reads.
+
+In React, use `useOutboxResults(onResult, onFinished?)`, or set `outboxResultsHandlerAtom` to `{ onResult, onFinished? }` and mount `outboxResultsAtom` once. Both ack only after the async handler resolves; a rejection leaves the result for the next runtime build. Clear a manually registered handler to `null` on cleanup.
 
 Persist the outcome, then ack. `OutboxJobSucceeded` means a relay accepted the recipient copy ([honest delivery](./concepts.md#honest-delivery)); the peer's own inbox still has to receive it. Match the row by `ref`, mark it sent with `receipt.rumorId` (or `receipt.editOf` for edits; a deletion's `receipt.deleteOf` names a row you already removed, and a retraction leaves nothing to update) and, if you track wraps, `receipt.selfCopy.wrapId`.

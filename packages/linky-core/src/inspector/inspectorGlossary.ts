@@ -230,7 +230,7 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
   EvoluError:
     "Evolu reported a database or sync error. The owner link identifies the affected sync account when available; relay reachability alone does not confirm its data synced.",
   WirePublished:
-    "Outgoing: linkstr signed a gift wrap and handed it to the listed relays; the payload includes per-relay accepted/failed results. One operation usually produces two wraps: a copy for the recipient and a copy for the sender's own devices.",
+    "Outgoing: linkstr signed a gift wrap and handed it to the listed relays; the payload includes per-relay accepted/failed results. A recipient copy usually has one row per relay, written when that relay answered. One operation usually produces two wraps: a copy for the recipient and a copy for the sender's own devices.",
   WireSubscribed:
     "linkstr opened a live subscription with this filter at the relay; matching events stream in as WireEventReceived rows until it closes.",
   WireRequestResent:

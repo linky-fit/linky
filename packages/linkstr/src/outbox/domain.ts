@@ -150,6 +150,8 @@ export class StoredOutboxJob extends Schema.Class<StoredOutboxJob>(
   pubkey: Pubkey,
   enqueuedAt: UnixSeconds,
   state: OutboxJobState,
+  /** Reported and acked while some relays had not answered yet. */
+  acked: Schema.optionalKey(Schema.Boolean),
 }) {}
 
 const receiptTagOf = (

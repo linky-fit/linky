@@ -50,6 +50,7 @@ import {
   groupSeenReceipts,
   type AppMessageReceived,
   type InboxDelivery,
+  type OutboxJobSucceeded,
 } from "@linky-fit/linkstr";
 import type { OnchainTransferId } from "@linky-fit/linksync";
 import { useCallback, useMemo } from "react";
@@ -160,19 +161,20 @@ export function MessagesSync({
   });
 
   const record = useRecordPublications();
-  useOutboxResults(async (result) => {
+  const recordDelivery = ({ receipt }: OutboxJobSucceeded) => {
     if (
-      result._tag === "OutboxJobSucceeded" &&
-      (result.receipt._tag === "ChatMessageReceipt" ||
-        result.receipt._tag === "ReactionReceipt")
-    ) {
-      record(directPublication(result.receipt));
-    }
+      receipt._tag === "ChatMessageReceipt" ||
+      receipt._tag === "ReactionReceipt"
+    )
+      record(directPublication(receipt));
+  };
+  useOutboxResults(async (result) => {
+    if (result._tag === "OutboxJobSucceeded") recordDelivery(result);
     applyOutboxResult(result, {
       updateLocalNostrMessage: inbox.updateLocalNostrMessage,
       updateLocalNostrReaction: inbox.updateLocalNostrReaction,
     });
-  });
+  }, recordDelivery);
 
   const sentReceipts = useMemo(
     () => (pubkey === null ? undefined : kvSentSeenReceipts(kv, pubkey)),

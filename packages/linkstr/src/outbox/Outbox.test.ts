@@ -15,6 +15,7 @@ import type { LinkstrIdentityService } from "../services/LinkstrIdentity";
 import { NostrTransport } from "../services/NostrTransport";
 import { RelayPolicy } from "../services/RelayPolicy";
 import {
+  hasPushMarker,
   makeIdentity,
   recipientOf,
   stubWrapTransport,
@@ -45,6 +46,7 @@ const outboxLayer = (
   identity: LinkstrIdentityService,
   store: OutboxStoreService,
   transport: Layer.Layer<NostrTransport>,
+  relays = [relay],
 ): Layer.Layer<Outbox> =>
   Outbox.layer.pipe(
     Layer.provide([
@@ -52,7 +54,7 @@ const outboxLayer = (
       Layer.mergeAll(Chat.layer, Reactions.layer, AppMessages.layer).pipe(
         Layer.provide([
           LinkstrIdentity.fromSecretKey(identity.secretKey),
-          RelayPolicy.fixed({ readRelays: [relay], writeRelays: [relay] }),
+          RelayPolicy.fixed({ readRelays: relays, writeRelays: relays }),
           transport,
         ]),
       ),
@@ -224,6 +226,66 @@ describe("Outbox", () => {
       }),
     );
     expect(Option.isNone(afterAck)).toBe(true);
+  });
+
+  it("goes on once one relay accepted, and finishes the others after a restart", async () => {
+    const published: Array<SignedWrapEvent> = [];
+    const store = makeStore();
+    const hanging = RelayUrl.make("wss://hanging.test");
+    const stub = stubWrapTransportService(published);
+
+    const rumorIds = await runOutbox(
+      outboxLayer(
+        alice,
+        store,
+        Layer.succeed(NostrTransport, {
+          ...stub,
+          publish: (relays, event) =>
+            relays.includes(hanging)
+              ? Effect.never
+              : stub.publish(relays, event),
+        }),
+        [relay, hanging],
+      ),
+      Effect.gen(function* () {
+        const outbox = yield* Outbox;
+        const first = yield* outbox.enqueue(
+          textOp("first"),
+          OutboxRef.make("one"),
+        );
+        const second = yield* outbox.enqueue(
+          textOp("second"),
+          OutboxRef.make("two"),
+        );
+        yield* outbox.results.pipe(
+          Stream.take(2),
+          Stream.runForEach((result) => outbox.ack(result.jobId)),
+        );
+        return [first.rumorId, second.rumorId];
+      }),
+    );
+
+    expect(rumorsForBob(published).map((rumor) => rumor.id)).toEqual(rumorIds);
+    const left = await Effect.runPromise(store.loadAll);
+    expect(left.map((job) => job.state._tag)).toEqual(["queued", "queued"]);
+
+    expect(published.filter(hasPushMarker)).toHaveLength(2);
+
+    published.length = 0;
+    const reportedAgain = await runOutbox(
+      outboxLayer(alice, store, stubTransport(published, { accept: true })),
+      Effect.gen(function* () {
+        const outbox = yield* Outbox;
+        return yield* Stream.runHead(outbox.results).pipe(
+          Effect.timeout(100),
+          Effect.option,
+        );
+      }),
+    );
+    expect(Option.isNone(reportedAgain)).toBe(true);
+    expect(rumorsForBob(published).map((rumor) => rumor.id)).toEqual(rumorIds);
+    expect(published.filter(hasPushMarker)).toEqual([]);
+    expect(await Effect.runPromise(store.loadAll)).toEqual([]);
   });
 
   it("sends a retraction left unsent by an earlier run, once and after its reaction", async () => {

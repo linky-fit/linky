@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Deferred, Effect, Exit } from "effect";
 import { RelayRejection, WrapDelivery } from "../domain/delivery";
 import { NoRelayReachable, RecipientNotReached } from "../domain/errors";
 import type {
@@ -47,6 +47,33 @@ const toWrapDelivery = (
   });
 };
 
+/** Calls `onAccepted` once, with what is known when the first relay accepts. */
+const publishCopy = (
+  transport: NostrTransportService,
+  relays: ReadonlyArray<RelayUrl>,
+  wrap: SignedWrapEvent,
+  onAccepted?: (copy: WrapDelivery) => void,
+): Effect.Effect<WrapDelivery> => {
+  if (!onAccepted)
+    return Effect.map(transport.publish(relays, wrap), (results) =>
+      toWrapDelivery(wrap.id, results),
+    );
+  let notified = false;
+  return Effect.forEach(
+    relays,
+    (relay) =>
+      Effect.tap(transport.publish([relay], wrap), (results) =>
+        Effect.sync(() => {
+          const copy = toWrapDelivery(wrap.id, results);
+          if (notified || !copy.accepted) return;
+          notified = true;
+          onAccepted(copy);
+        }),
+      ),
+    { concurrency: "unbounded" },
+  ).pipe(Effect.map((results) => toWrapDelivery(wrap.id, results.flat())));
+};
+
 export const deliverRumorToRecipient = (
   { identity, relayPolicy, transport }: GiftWrapDeliveryContext,
   params: {
@@ -67,25 +94,13 @@ export const deliverRumorToRecipient = (
         params.pushMark === true ? { pushMarker: true } : undefined,
       ),
     );
-    const relays = params.relays ?? relayPolicy.writeRelays;
     const { onAccepted } = params;
-    if (!onAccepted)
-      return toWrapDelivery(wrap.id, yield* transport.publish(relays, wrap));
-
-    let notified = false;
-    const publish = (relay: RelayUrl) =>
-      Effect.gen(function* () {
-        const replies = yield* transport.publish([relay], wrap);
-        if (!notified && replies.some((reply) => reply.accepted)) {
-          notified = true;
-          onAccepted(wrap.id);
-        }
-        return replies;
-      });
-    const results = (yield* Effect.forEach(relays, publish, {
-      concurrency: "unbounded",
-    })).flat();
-    return toWrapDelivery(wrap.id, results);
+    return yield* publishCopy(
+      transport,
+      params.relays ?? relayPolicy.writeRelays,
+      wrap,
+      onAccepted && (({ wrapId }) => onAccepted(wrapId)),
+    );
   });
 
 /**
@@ -94,13 +109,16 @@ export const deliverRumorToRecipient = (
  * one rumor id. Success requires the recipient copy to be accepted by at
  * least one relay.
  *
- * With `order: "recipientFirst"` the copies publish sequentially: the self
- * copy is only attempted after a relay accepted the recipient copy, for
+ * With `order: "recipientFirst"` the self copy is only attempted once a relay
+ * accepted the recipient copy, without waiting for the other relays, for
  * rumors whose self copy must never sync a state the recipient did not
  * receive. `order: "selfFirst"` is the mirror, for rumors that must never
  * reach the recipient without a record on the relay: the recipient copy is
  * only attempted after a relay accepted the self copy. A copy that was never
  * attempted is reported with no accepting or rejecting relays.
+ *
+ * `onAccepted` is called once, when the first relay accepts the recipient
+ * copy: from then on the send can no longer fail. It must not throw.
  */
 export const deliverRumorToPeer = (
   { identity, relayPolicy, transport }: GiftWrapDeliveryContext,
@@ -113,10 +131,12 @@ export const deliverRumorToPeer = (
     readonly order?: WrapDeliveryOrder;
     /** Resolved inbox, or additional relays for fixed routing. */
     readonly recipientRelays?: ReadonlyArray<RelayUrl> | undefined;
+    readonly onAccepted?: ((copies: DeliveredCopies) => void) | undefined;
   },
 ): Effect.Effect<DeliveredCopies, RecipientNotReached | NoRelayReachable> =>
   Effect.gen(function* () {
-    const { clientId, peer, pushMarkRecipientCopy, rumor, sentAt } = params;
+    const { clientId, onAccepted, peer, pushMarkRecipientCopy, rumor, sentAt } =
+      params;
     const relays = relayPolicy.dmRelays ?? relayPolicy.writeRelays;
     const recipientRelays = relayPolicy.dmRelays
       ? (params.recipientRelays ?? [])
@@ -147,16 +167,16 @@ export const deliverRumorToPeer = (
         : new NoRelayReachable(failure);
     };
 
-    const publishCopy = (wrap: SignedWrapEvent) =>
-      Effect.map(
-        transport.publish(
-          wrap === recipientWrap ? recipientRelays : relays,
-          wrap,
-        ),
-        (results) => toWrapDelivery(wrap.id, results),
-      );
     const unattempted = (wrap: SignedWrapEvent) =>
       new WrapDelivery({ wrapId: wrap.id, acceptedBy: [], rejectedBy: [] });
+    const publishSelfCopy = publishCopy(transport, relays, selfWrap);
+    const publishRecipientCopy = (
+      onCopyAccepted?: (recipientCopy: WrapDelivery) => void,
+    ) => publishCopy(transport, recipientRelays, recipientWrap, onCopyAccepted);
+    const reportAccepted = (selfCopy: WrapDelivery) =>
+      onAccepted &&
+      ((recipientCopy: WrapDelivery) =>
+        onAccepted({ selfCopy, recipientCopy }));
 
     if (!recipientRelays.length)
       return yield* fail({
@@ -167,29 +187,45 @@ export const deliverRumorToPeer = (
       params.order === "recipientFirst" ||
       (relayPolicy.dmRelays && params.order !== "selfFirst")
     ) {
-      const recipientCopy = yield* publishCopy(recipientWrap);
-      if (!recipientCopy.accepted) {
-        return yield* fail({ selfCopy: unattempted(selfWrap), recipientCopy });
-      }
-      return { selfCopy: yield* publishCopy(selfWrap), recipientCopy };
+      const reached = yield* Deferred.make<boolean>();
+      const [recipientCopy, selfCopy] = yield* Effect.all(
+        [
+          publishRecipientCopy((copy) => {
+            reportAccepted(unattempted(selfWrap))?.(copy);
+            Deferred.doneUnsafe(reached, Exit.succeed(true));
+          }).pipe(Effect.tap(Deferred.succeed(reached, false))),
+          Effect.flatMap(Deferred.await(reached), (accepted) =>
+            accepted ? publishSelfCopy : Effect.succeed(unattempted(selfWrap)),
+          ),
+        ],
+        { concurrency: "unbounded" },
+      );
+      if (!recipientCopy.accepted)
+        return yield* fail({ selfCopy, recipientCopy });
+      return { selfCopy, recipientCopy };
     }
 
     if (params.order === "selfFirst") {
-      const selfCopy = yield* publishCopy(selfWrap);
+      const selfCopy = yield* publishSelfCopy;
       if (!selfCopy.accepted) {
         return yield* fail({
           selfCopy,
           recipientCopy: unattempted(recipientWrap),
         });
       }
-      const recipientCopy = yield* publishCopy(recipientWrap);
+      const recipientCopy = yield* publishRecipientCopy(
+        reportAccepted(selfCopy),
+      );
       if (!recipientCopy.accepted)
         return yield* fail({ selfCopy, recipientCopy });
       return { selfCopy, recipientCopy };
     }
 
     const [selfCopy, recipientCopy] = yield* Effect.all(
-      [publishCopy(selfWrap), publishCopy(recipientWrap)],
+      [
+        publishSelfCopy,
+        publishRecipientCopy(reportAccepted(unattempted(selfWrap))),
+      ],
       { concurrency: "unbounded" },
     );
     const copies: DeliveredCopies = { selfCopy, recipientCopy };

@@ -311,6 +311,6 @@ describe("Chat token sends", () => {
         expect.objectContaining({ _tag: "NoRelayReachable", clientId }),
       ),
     );
-    expect(published.map(recipientOf)).toEqual([bob.pubkey]);
+    expect(new Set(published.map(recipientOf))).toEqual(new Set([bob.pubkey]));
   });
 });
