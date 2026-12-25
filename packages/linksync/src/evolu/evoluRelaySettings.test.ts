@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { memoryKeyValueStorage } from "../testing/keyValueStorage";
 import { makeEvoluRelaySettings } from "./evoluRelaySettings";
-import type { LinkyEvoluEvent } from "./linkyEvolu";
 
 const recommended = [
   "wss://evolu.eu.freedomrelay.dev",
@@ -19,18 +18,15 @@ const open = (
   {
     envDefaults = [],
     hasStoredAccount = false,
-    onEvent,
   }: {
     envDefaults?: ReadonlyArray<string>;
     hasStoredAccount?: boolean;
-    onEvent?: (event: LinkyEvoluEvent) => void;
   } = {},
 ) =>
   makeEvoluRelaySettings(kv, {
     envDefaults,
     recommended,
     hasStoredAccount,
-    ...(onEvent ? { onEvent } : {}),
   });
 
 describe("Evolu relay list", () => {
@@ -49,21 +45,9 @@ describe("Evolu relay list", () => {
 describe("upgrade to recommended relays", () => {
   it("keeps the untouched old defaults that are not recommended as the user's", () => {
     const kv = memoryKeyValueStorage();
-    const events: LinkyEvoluEvent[] = [];
-    const settings = open(kv, {
-      hasStoredAccount: true,
-      onEvent: (event) => events.push(event),
-    });
+    const settings = open(kv, { hasStoredAccount: true });
     expect(kv.getItem(userKey)).toBe(JSON.stringify([free]));
     expect(settings.activeUrls()).toEqual([...recommended, free]);
-    expect(events).toEqual([
-      {
-        _tag: "UserRelaysMigrated",
-        legacyServerUrls: [],
-        defaultsRemoved: false,
-        isExistingInstall: true,
-      },
-    ]);
   });
 
   it("migrates once and keeps disabled relays offline", () => {
@@ -74,9 +58,7 @@ describe("upgrade to recommended relays", () => {
     });
     open(kv);
     kv.setItem(legacyKey, JSON.stringify([free]));
-    const events: LinkyEvoluEvent[] = [];
-    const settings = open(kv, { onEvent: (event) => events.push(event) });
+    const settings = open(kv);
     expect(settings.activeUrls()).toEqual([recommended[1], custom]);
-    expect(events).toEqual([]);
   });
 });

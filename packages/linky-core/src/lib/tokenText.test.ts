@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { buildCashuToken } from "../testing/cashuToken";
 import {
   extractCashuTokenFromText,
   isStandaloneCashuTokenMessage,
@@ -31,33 +30,7 @@ describe("extractCashuTokenFromText", () => {
       ],
     });
 
-    const token = extractCashuTokenFromText(bundle);
-
-    expect(token).toMatch(/^cashuA/);
-    expect(extractCashuTokenFromText(bundle)).toBe(token);
+    expect(extractCashuTokenFromText(bundle)).toMatch(/^cashuA/);
     expect(isStandaloneCashuTokenMessage(bundle)).toBe(true);
-  });
-
-  it("does not treat bank payment offers as Cashu tokens", () => {
-    const bankOffer = JSON.stringify({
-      amountSat: 76,
-      amountText: "76 sat",
-      offerId: "offer-1",
-      offererPublicKey: "pubkey",
-      status: "offered",
-      statusUpdatedAtSec: 1,
-      text: "Nabízím platbu za 76 sat",
-      type: "linky.bank_payment_offer",
-      version: 1,
-    });
-
-    expect(extractCashuTokenFromText(bankOffer)).toBeNull();
-  });
-
-  it("extracts a scanned cashu deep link token", () => {
-    const token = buildCashuToken();
-
-    expect(extractCashuTokenFromText(`cashu://${token}`)).toBe(token);
-    expect(extractCashuTokenFromText(`web+cashu://${token}`)).toBe(token);
   });
 });

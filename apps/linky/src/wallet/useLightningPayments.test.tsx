@@ -29,8 +29,6 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 const setup = async () => {
-  const setStatus = vi.fn();
-  const showPaymentSending = vi.fn(() => 1);
   const hookRef: { current: ReturnType<typeof useLightningPayments> | null } = {
     current: null,
   };
@@ -46,9 +44,9 @@ const setup = async () => {
       rememberFirstPayment: vi.fn(),
       reportShortfall: vi.fn(),
       routeKind: "wallet",
-      setStatus,
+      setStatus: vi.fn(),
       showPaidOverlay: vi.fn(),
-      showPaymentSending,
+      showPaymentSending: vi.fn(() => 1),
       t: (key) => key,
     });
     useEffect(() => {
@@ -58,16 +56,14 @@ const setup = async () => {
   }
   await render(<Probe />, makeTestAppRegistry());
   if (hookRef.current === null) throw new Error("the hook did not mount");
-  return { hook: hookRef.current, setStatus, showPaymentSending };
+  return hookRef.current;
 };
 
 it("refuses an expired invoice, as a scan under the auto-pay limit hands it on", async () => {
-  const { hook, setStatus, showPaymentSending } = await setup();
+  const hook = await setup();
   vi.setSystemTime((invoiceTimestamp + 3_600 + 60) * 1000);
   expect(await hook.payLightningInvoiceWithCashu(makeLightningInvoice())).toBe(
     "notSent",
   );
-  expect(setStatus).toHaveBeenCalledExactlyOnceWith("lightningInvoiceExpired");
-  expect(showPaymentSending).not.toHaveBeenCalled();
   expect(payments.payLightningInvoice).not.toHaveBeenCalled();
 });

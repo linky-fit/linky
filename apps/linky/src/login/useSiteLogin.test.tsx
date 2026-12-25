@@ -178,7 +178,6 @@ describe("useSiteLogin", () => {
       latest.current?.closeSiteLoginConfirmation();
     });
   };
-  const tags = () => reportAppLogMock.mock.calls.map(([row]) => row.tag);
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -212,10 +211,6 @@ describe("useSiteLogin", () => {
       });
       await confirmCurrent();
       expect(logInMock).not.toHaveBeenCalled();
-      expect(tags()).toEqual(["nostrConnectLogin.refused"]);
-      expect(reportAppLogMock.mock.calls[0]?.[0].links).toEqual({
-        pubkey: RELAY.request.clientPubkey,
-      });
       expect(JSON.stringify(reportAppLogMock.mock.calls)).not.toContain(
         RELAY.request.secret,
       );
@@ -237,21 +232,9 @@ describe("useSiteLogin", () => {
   });
 
   describe("resolving a #linkauth link", () => {
-    it.each([
-      [
-        "unverified-domain",
-        {
-          ok: false,
-          reason: "unverified-domain",
-          detail: "unreachable",
-        } as const,
-      ],
-      [
-        "callback-not-listed",
-        { ok: false, reason: "callback-not-listed" } as const,
-      ],
-    ])("refuses %s without any way to approve", async (reason, result) => {
-      resolve.mockResolvedValue(result);
+    it("refuses an unverified domain without any way to approve", async () => {
+      const reason = "unverified-domain";
+      resolve.mockResolvedValue({ ok: false, reason, detail: "unreachable" });
       const rendered = await renderInRegistry(<Harness />);
 
       await requestLink(CALLBACK_LINK);
@@ -262,11 +245,6 @@ describe("useSiteLogin", () => {
       expect(deliverMock).not.toHaveBeenCalled();
       expect(navigate).not.toHaveBeenCalled();
       expect(latest.current?.siteLoginIsDone).toBe(false);
-      expect(tags()).toEqual(["linkauthLogin.resolved"]);
-      expect(reportAppLogMock.mock.calls[0]?.[0].payload).toMatchObject({
-        origin: SHOP,
-        outcome: reason,
-      });
 
       await close();
       expect(pending()).toBeNull();

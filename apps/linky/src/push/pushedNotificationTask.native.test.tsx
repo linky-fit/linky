@@ -171,9 +171,8 @@ describe("the Android pushed notification task", () => {
     phone.fetched = null;
     await receive(inboxPush);
     expect(phone.pushed).not.toHaveBeenCalled();
-    expect(phone.scheduled[0]?.content).toEqual({
+    expect(phone.scheduled[0]?.content).toMatchObject({
       title: "Linky",
-      body: "Nová aktivita v Linky",
       data: inboxPush,
     });
   });

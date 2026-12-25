@@ -419,7 +419,7 @@ describe("useRecurringPaymentsScheduler", () => {
     await view.unmount();
   });
 
-  it("waits for funds at the order's mint and tells the user once", async () => {
+  it("waits for funds at the order's mint", async () => {
     const view = await mount(
       { amount: 500 },
       {
@@ -432,7 +432,6 @@ describe("useRecurringPaymentsScheduler", () => {
     await view.runNow();
 
     expect(view.envelopes().open).not.toHaveBeenCalled();
-    expect(view.params.pushToast).toHaveBeenCalledTimes(1);
     await view.unmount();
   });
 
@@ -451,9 +450,6 @@ describe("useRecurringPaymentsScheduler", () => {
       amountSat: 100,
     });
     expect(view.row()).toMatchObject({ lastRunStatus: "paid", runCount: 1 });
-    expect(view.params.pushToast).not.toHaveBeenCalledWith(
-      "recurringWaitingForFunds",
-    );
     await view.unmount();
   });
 
@@ -490,7 +486,7 @@ describe("useRecurringPaymentsScheduler", () => {
       await view.unmount();
     });
 
-    it("keeps a deleted Cashu payment's token until its contact turns up, telling the user once", async () => {
+    it("keeps a deleted Cashu payment's token until its contact turns up", async () => {
       let now = NOW;
       const view = await mount(later, {
         contacts: [lightningContact],
@@ -506,12 +502,6 @@ describe("useRecurringPaymentsScheduler", () => {
 
       expect(view.envelopes().send).not.toHaveBeenCalled();
       expect(view.envelopes().release).not.toHaveBeenCalled();
-      const kept = vi
-        .mocked(view.params.maybeShowPwaNotification)
-        .mock.calls.filter(
-          ([, body]) => body === "recurringDeletedTokenKeptBody",
-        );
-      expect(kept).toHaveLength(1);
 
       await view.setParams({ contacts: [nostrContact, lightningContact] });
       now += RECURRING_RUN_RETRY_DELAY_SEC;

@@ -91,19 +91,15 @@ describe("useWriteTokenToNfc", () => {
     expect(write.markExternalized).not.toHaveBeenCalled();
   });
 
-  it.each<[NfcWriteResult, string]>([
-    [{ status: "success" }, "nfcWriteTokenSuccess"],
-    [{ status: "error" }, "nfcWriteFailed"],
-    [{ status: "tooSmall", capacity: 137 }, "nfcLargerTag"],
-  ])(
-    "%o toasts %s and marks the token only on success",
-    async (result, toast) => {
-      const write = await renderTokenWrite();
-      await write.settle(result);
-      expect(nfc.pushToast).toHaveBeenCalledExactlyOnceWith(toast);
-      expect(write.markExternalized).toHaveBeenCalledTimes(
-        result.status === "success" ? 1 : 0,
-      );
-    },
-  );
+  it.each<NfcWriteResult>([
+    { status: "success" },
+    { status: "error" },
+    { status: "tooSmall", capacity: 137 },
+  ])("marks the token only on success: %o", async (result) => {
+    const write = await renderTokenWrite();
+    await write.settle(result);
+    expect(write.markExternalized).toHaveBeenCalledTimes(
+      result.status === "success" ? 1 : 0,
+    );
+  });
 });

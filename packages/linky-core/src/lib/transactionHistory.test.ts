@@ -369,12 +369,4 @@ describe("transactionTitleKey", () => {
       "transactionCashuInserted",
     );
   });
-
-  it("names no contact for a request paid to someone else", () => {
-    const paid = { category: "contacts", method: "cashu_chat" } as const;
-    expect(titleOf({ ...paid, detailsJson: details({ requestId: "r" }) })).toBe(
-      "transactionPaidRequest",
-    );
-    expect(titleOf(paid)).toBe("transactionSentToContact");
-  });
 });

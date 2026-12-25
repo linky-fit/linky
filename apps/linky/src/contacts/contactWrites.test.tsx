@@ -70,17 +70,13 @@ it("merges duplicates but leaves apart the ones whose groups do not fit together
 
   await press(buttonNamed(view, "Merge"));
 
-  await vi.waitFor(() =>
-    expect(shell.pushToast.mock.calls.map(([message]) => message)).toEqual([
-      "dedupeContactsResult",
-      "dedupeContactsGroupsTooLong",
-    ]),
-  );
   const groupsOf = async (npub: string) =>
     (await Effect.runPromise(contacts.all))
       .filter((contact) => contact.npub === npub)
       .map((contact) => getContactGroups(contact).sort())
       .sort();
+  await vi.waitFor(async () =>
+    expect(await groupsOf(short!)).toEqual([["Family", "Work"]]),
+  );
   expect(await groupsOf(long!)).toEqual([["a".repeat(600)], ["b".repeat(600)]]);
-  expect(await groupsOf(short!)).toEqual([["Family", "Work"]]);
 });

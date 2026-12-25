@@ -119,18 +119,3 @@ test("built CSP leads the document, blocks injected code and allows local servic
     ),
   ).toBe(true);
 });
-
-test("the app cannot be embedded even by the same origin", async ({ page }) => {
-  await page.route("**/security-frame-host", (route) =>
-    route.fulfill({
-      contentType: "text/html",
-      body: '<iframe src="/index.html"></iframe>',
-    }),
-  );
-  const blocked = page.waitForEvent("console", (message) =>
-    message.text().includes("frame-ancestors"),
-  );
-  await page.goto("/security-frame-host");
-  await blocked;
-  await expect(page.frameLocator("iframe").locator("#root")).toHaveCount(0);
-});

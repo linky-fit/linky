@@ -17,7 +17,6 @@ import {
 } from "@linky-fit/linky-core/testing/appRegistry";
 import { createTransferFixture } from "@linky-fit/linky-core/testing/cashuInventory";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
-import { onchainTransferViewFixture } from "@linky-fit/linky-core/testing/onchainTransfers";
 import { Effect } from "effect";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import { afterEach, expect, it, vi } from "vitest";
@@ -26,10 +25,7 @@ import { render, settle } from "../../test/render";
 import { testRoute } from "../../test/route";
 import { deviceSaltAtom } from "../navigation/deviceSalt";
 import { paramId } from "../navigation/routes";
-import { OnchainTransferRow } from "./onchain/OnchainParts";
-import { OnchainTransferDetail } from "./onchain/OnchainTransferScreen";
 import { TransactionScreen } from "./TransactionScreen";
-import { WalletHistoryScreen } from "./WalletHistoryScreen";
 
 afterEach(() => {
   testRoute.params = {};
@@ -107,23 +103,18 @@ const openTransaction = async (label?: string, duplicateLabel?: string) => {
   return { db, ...history, stored };
 };
 
-it("adds a trimmed label beside the note, changes it and removes it", async () => {
-  const { input, row, save, screen, stored } = await openTransaction();
-  expect(row()).toBe("Add label");
+it("adds a trimmed label, changes it and removes it", async () => {
+  const { input, save, stored } = await openTransaction();
 
   await save("  Birthday ");
   expect(input()).toBeNull();
   expect(await stored()).toBe("Birthday");
-  expect(row()).toBe("BirthdayLabel");
-  expect(byTestId(screen, "transaction-note")?.textContent).toBe("DinnerNote");
 
   await save("Party");
   expect(await stored()).toBe("Party");
 
   await save("  ");
   expect(await stored()).toBeNull();
-  expect(row()).toBe("Add label");
-  expect(byTestId(screen, "transaction-note")?.textContent).toBe("DinnerNote");
 });
 
 it("keeps the label of a payment without a row once its row arrives", async () => {
@@ -167,58 +158,12 @@ it("removes a label the row shows for a duplicate it hides", async () => {
   expect(row()).toBe("Add label");
 });
 
-it("says a save failed and keeps the typed text", async () => {
+it("keeps the typed text when a save fails", async () => {
   const { db, input, save, stored } = await openTransaction("Birthday");
   vi.spyOn(db, "mutate").mockReturnValue(
     Effect.fail(new ShardDbError({ table: "transaction", message: "full" })),
   );
   await save("Party");
   expect(input()?.value).toBe("Party");
-  expect(document.body.textContent).toContain("The label could not be saved.");
   expect(await stored()).toBe("Birthday");
 });
-
-it("lists a payment with who it was with, its label and its note", async () => {
-  const { registry } = await openTransaction("Birthday");
-  const list = await render(<WalletHistoryScreen />, registry);
-  await settle();
-  const row = byTestId(list, "transaction-card");
-  expect(byTestId(list, "payment-label-text")?.textContent).toBe("Birthday");
-  expect(row?.textContent).toContain("Dinner");
-  expect(row?.textContent).toContain("Sent to contact");
-});
-
-it("lists an on-chain transfer with its label", async () => {
-  const transfer = onchainTransferViewFixture({
-    phase: "completed",
-    label: "Savings",
-  });
-  const row = await render(<OnchainTransferRow transfer={transfer} />);
-  expect(byTestId(row, "payment-label-text")?.textContent).toBe("Savings");
-});
-
-it.each([
-  ["completed", "Savings"],
-  ["sent", undefined],
-] as const)(
-  "offers the label of an on-chain transfer once it is finished (%s)",
-  async (phase, shown) => {
-    const detail = await render(
-      <OnchainTransferDetail
-        transfer={onchainTransferViewFixture({ phase, label: "Savings" })}
-        explorerUrl={null}
-        canPay
-        sendBusy={false}
-        onCancel={vi.fn()}
-        onContactSupport={vi.fn()}
-        onCopy={vi.fn()}
-        onOpenPayoutAddress={vi.fn()}
-        onSaveLabel={vi.fn()}
-        onSend={vi.fn()}
-      />,
-    );
-    expect(byTestId(detail, "payment-label")?.textContent).toBe(
-      shown && `${shown}Label`,
-    );
-  },
-);

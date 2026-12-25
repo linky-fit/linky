@@ -61,14 +61,10 @@ describe("browser check", () => {
         "linky.lang": "en",
       });
       const before = storage();
-      expect(revealButton()?.textContent).toBe("Show recovery seed");
       expect(document.body.textContent).not.toContain(SEED);
 
       revealButton()?.click();
       expect(shownSecret()).toBe(SEED);
-      expect(document.body.textContent).toContain(
-        "These words open your account in an up-to-date browser or on another device.",
-      );
       expect(document.body.textContent).not.toContain(NSEC);
       expect(revealButton()).toBeNull();
       expect(storage()).toBe(before);

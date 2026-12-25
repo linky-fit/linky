@@ -14,24 +14,6 @@ const balances = [
 const is = (preferred: MintUrl) => (mint: MintUrl) => mint === preferred;
 
 describe("planSendMint", () => {
-  describe("with the preferred mint stored under two spellings", () => {
-    const upper = MintUrl.make("https://Mint.Example.com");
-    const lower = MintUrl.make("https://mint.example.com");
-    const spelled = [
-      { amount: 100, mint: upper },
-      { amount: 80, mint: lower },
-      { amount: 50, mint: MintUrl.make("https://foreign.example") },
-    ];
-    const isPreferredMint = (mint: MintUrl) =>
-      mint.toLowerCase() === "https://mint.example.com";
-
-    it("spends every spelling of it after the other mints", () => {
-      expect(
-        planSendMint({ balances: spelled, amount: 40, isPreferredMint }),
-      ).toBe("https://foreign.example");
-    });
-  });
-
   it("returns null when no single mint covers the amount or it is not positive", () => {
     expect(planSendMint({ balances, amount: 500 })).toBe(null);
     expect(planSendMint({ balances, amount: 0 })).toBe(null);

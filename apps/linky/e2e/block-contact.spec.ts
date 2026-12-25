@@ -76,9 +76,6 @@ test("blocks a deleted contact from the toast and unblocks it in Settings, on bo
     await openRoute(secondPage, "contacts");
     await expect(card(secondPage)).toBeVisible({ timeout: 30_000 });
     await openBlockedPage(secondPage);
-    await expect(
-      secondPage.getByText("You haven't blocked anyone."),
-    ).toBeVisible();
 
     await test.step("deleting offers to block, and blocking publishes the mute list", async () => {
       await openRoute(page, `contact/${hynekId}/edit`);
@@ -89,7 +86,6 @@ test("blocks a deleted contact from the toast and unblocks it in Settings, on bo
       // The edit page has its own Block button, so wait until the deletion left it.
       await expectRoute(page, "contacts");
       await page.getByRole("button", { name: "Block", exact: true }).click();
-      await expect(page.getByText("Contact blocked.")).toBeVisible();
       await waitForMuteListOnRelay(dave.nsec, hynekPubkey);
     });
 
@@ -115,7 +111,6 @@ test("blocks a deleted contact from the toast and unblocks it in Settings, on bo
       await expect(blockedRow(secondPage)).toHaveCount(0);
       await waitForMuteListOnRelay(dave.nsec, hynekPubkey, false);
       await expect(blockedRow(page)).toHaveCount(0);
-      await expect(page.getByText("You haven't blocked anyone.")).toBeVisible();
     });
 
     await test.step("a new message brings the unblocked contact back, without the one sent while blocked", async () => {

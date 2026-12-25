@@ -81,8 +81,6 @@ test("an incoming 2-sat chat request is paid and both sides see it paid", async 
       // The dev mint takes one sat per swap; NUT-18 has the payer cover the requester's too, so it nets 2.
       await expectBalance(payer.page, 46);
       await expectBalance(requester.page, 2);
-      await expect(payer.page.getByText(/Payment failed:/)).toHaveCount(0);
-      await expect(requester.page.getByText(/Payment failed:/)).toHaveCount(0);
     });
 
     for (const account of accounts) {

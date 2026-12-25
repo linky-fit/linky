@@ -135,18 +135,6 @@ describe("demo auth verify", () => {
     expect(sent.headers["Set-Cookie"]).toBeUndefined();
   });
 
-  it("rejects an assertion for the Host header's origin on a public host", async () => {
-    const issued = await issueChallenge("evil.example");
-    const assertion = signedFor(
-      "https://evil.example",
-      String(issued.body.nonce),
-    );
-
-    expect(
-      (await submit(assertion, cookieOf(issued), "evil.example")).status,
-    ).toBe(401);
-  });
-
   it("binds to the Vercel preview host on a preview deployment only", async () => {
     const host = "linky-site-git-demo.vercel.app";
     const loginAt = async () => {

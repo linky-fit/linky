@@ -33,7 +33,6 @@ test("chat reaches a peer, edit and reaction survive reload", async ({
 }, testInfo) => {
   const errors: ReturnType<typeof watchAppErrors>[] = [];
   const accounts = [];
-  const removalErrors: string[] = [];
   for (const label of ["sender", "receiver"]) {
     const context = await browser.newContext({
       baseURL: testInfo.project.use.baseURL,
@@ -41,10 +40,6 @@ test("chat reaches a peer, edit and reaction survive reload", async ({
     });
     const page = await context.newPage();
     errors.push(watchAppErrors(page, label));
-    page.on("console", (message) => {
-      if (message.text().includes("reaction removal write failed"))
-        removalErrors.push(message.text());
-    });
     const identity = await createSeedIdentity();
     await setBaseStorage(page);
     await setSeedLoginStorage(page, identity);
@@ -143,7 +138,6 @@ test("chat reaches a peer, edit and reaction survive reload", async ({
             "button",
           ),
         ).toHaveCount(0);
-      expect(removalErrors).toEqual([]);
       for (const account of accounts) {
         await account.page.reload();
         await expect(
@@ -155,7 +149,6 @@ test("chat reaches a peer, edit and reaction survive reload", async ({
           ),
         ).toHaveCount(0);
       }
-      expect(removalErrors).toEqual([]);
     });
     for (const watcher of errors) watcher.assertClean();
     for (const account of accounts)

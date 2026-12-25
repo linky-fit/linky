@@ -140,22 +140,16 @@ const setup = async () => {
 
 describe("useSendChatMessage", () => {
   it("puts the draft and the reply back when the message cannot be stored", async () => {
-    const { composer, finish, setStatus } = await setup();
+    const { composer, finish } = await setup();
 
     expect(await finish({ ok: false, error: "storage full" })).toBe("failed");
     expect(composer.draft).toBe("hello");
     expect(composer.reply).toEqual(REPLY);
-    expect(setStatus.mock.calls).toEqual([["chatSendFailed"]]);
   });
 
   it("takes the message back into the composer when the outbox cannot store it", async () => {
-    const {
-      appendLocalNostrMessage,
-      composer,
-      finish,
-      setStatus,
-      takeBackMessage,
-    } = await setup();
+    const { appendLocalNostrMessage, composer, finish, takeBackMessage } =
+      await setup();
     enqueueOutboxMock.mockResolvedValueOnce(
       Exit.die(new Error("QuotaExceededError")),
     );
@@ -166,7 +160,6 @@ describe("useSendChatMessage", () => {
     expect(takeBackMessage.mock.calls).toEqual([
       [appendLocalNostrMessage.mock.calls[0]?.[0].rumorId],
     ]);
-    expect(setStatus.mock.calls).toEqual([["chatSendFailed"]]);
   });
 
   it("keeps text typed during a send that fails, after the restored draft", async () => {

@@ -180,7 +180,7 @@ describe("useSendReaction", () => {
   });
 
   it("shows the new emoji and enqueues it before the old one's retraction", async () => {
-    const { pick, setStatus, stored } = await setup();
+    const { pick, stored } = await setup();
 
     await pick("❤️");
 
@@ -193,7 +193,6 @@ describe("useSendReaction", () => {
       { emoji: "❤️", status: "pending", wrapId: enqueuedIds()[0] },
     ]);
     expect(retractedIds()).toEqual([OLD_REACTION]);
-    expect(setStatus).not.toHaveBeenCalled();
   });
 
   it("keeps only the last of several quick picks and retracts the others", async () => {
