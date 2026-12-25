@@ -397,6 +397,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "Web boot: the browser's device storage (OPFS) is unavailable or did not answer within 3 seconds, so the app asks whether to continue in a temporary session. The payload's issue is unavailable or stalled. A stalled probe that answers later lets boot go on with device storage.",
   "boot.temporarySession":
     "Web boot: this page load keeps the database in memory, because the user chose a temporary session. Synced data loads, nothing is saved on the device, and the choice lasts for the browser tab.",
+  "boot.stillDownloading":
+    "Web boot: 15 seconds passed without the app starting, but the browser still downloads its first copy of the app, so the boot waits on instead of showing the boot error. Repeats every 15 seconds, for at most 120 seconds from the page load.",
   "boot.fontsMissing":
     "Web boot: a Manrope weight failed to load, or was still loading three seconds after the app asked for it, so this page load shows the fallback font throughout. The payload has the error. The next start tries again.",
   "boot.evolu7Moving":

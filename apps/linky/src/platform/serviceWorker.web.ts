@@ -9,6 +9,14 @@ const workerOf = (dev: boolean) =>
     ? { url: "/dev-sw.js?dev-sw", type: "module" as const }
     : { url: "/sw.js", type: "classic" as const };
 
+let registering = false;
+let registered: ServiceWorkerRegistration | undefined;
+
+/** Whether the browser still downloads its first copy of the app, so this page loads its own files over the network. */
+export const isDownloadingFirstCopy = (): boolean =>
+  (registering || Boolean(registered?.installing)) &&
+  navigator.serviceWorker.controller === null;
+
 interface RegisterServiceWorkerOptions {
   /** The Vite dev server's worker instead of the build's. */
   readonly dev: boolean;
@@ -54,11 +62,18 @@ export const registerServiceWorker = ({
     else if (!event.isUpdate && !updatePrompted) onOfflineReady();
   });
 
-  const registered = workbox
+  registering = true;
+  const registration = workbox
     .register({ immediate: true })
-    .then((registration) => onRegistered(swUrl, registration), onRegisterError);
+    .finally(() => {
+      registering = false;
+    })
+    .then((current) => {
+      registered = current;
+      onRegistered(swUrl, current);
+    }, onRegisterError);
   return async () => {
-    await registered;
+    await registration;
     workbox.messageSkipWaiting();
   };
 };
