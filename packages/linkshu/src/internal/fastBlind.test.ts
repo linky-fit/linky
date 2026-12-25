@@ -1,7 +1,8 @@
 import { createECDH } from "node:crypto";
 import { OutputData } from "@cashu/cashu-ts";
 import { describe, expect, it } from "vitest";
-import { createFastDeterministicOutput, type CreateEcdh } from "./fastBlind";
+import { createFastDeterministicOutput } from "./fastBlind";
+import type { CreateEcdh } from "./nativeSecp256k1";
 
 const nodeCreateEcdh: CreateEcdh = (curve) => createECDH(curve);
 

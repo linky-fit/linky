@@ -13,30 +13,14 @@ import {
   type P2PKOptions,
 } from "@cashu/cashu-ts";
 import { bytesToHex } from "@noble/hashes/utils.js";
-
-const SECP256K1_ORDER =
-  0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+import { FastOutputData } from "./fastUnblind";
+import {
+  nativeCreateEcdh,
+  SECP256K1_ORDER,
+  type CreateEcdh,
+} from "./nativeSecp256k1";
 
 const textEncoder = new TextEncoder();
-
-export interface NativeEcdh {
-  setPrivateKey(privateKey: Uint8Array): void;
-  getPublicKey(): Uint8Array;
-}
-
-export type CreateEcdh = (curveName: string) => NativeEcdh;
-
-const isCreateEcdh = (value: unknown): value is CreateEcdh =>
-  typeof value === "function";
-
-// react-native-quick-crypto installs OpenSSL's createECDH on globalThis.crypto;
-// web and Node omit it and fall back to cashu-ts's pure-JS secp256k1.
-export const nativeCreateEcdh = (): CreateEcdh | null => {
-  const cryptoObj: unknown = globalThis.crypto;
-  if (typeof cryptoObj !== "object" || cryptoObj === null) return null;
-  const candidate: unknown = Reflect.get(cryptoObj, "createECDH");
-  return isCreateEcdh(candidate) ? candidate : null;
-};
 
 const bigIntToBytes32 = (value: bigint): Uint8Array => {
   const bytes = new Uint8Array(32);
@@ -107,7 +91,7 @@ export const createFastDeterministicOutput = (
   const secretBytes = textEncoder.encode(bytesToHex(secret));
   const r = bytesToBigInt(blindingFactor);
   const { B_ } = fastBlindMessage(secretBytes, r, createEcdh);
-  return new OutputData(
+  return new FastOutputData(
     { amount: Amount.from(amount), B_: B_.toHex(true), id: keysetId },
     r,
     secretBytes,
@@ -123,7 +107,7 @@ const createFastRandomOutput = (
   globalThis.crypto.getRandomValues(raw);
   const secretBytes = textEncoder.encode(bytesToHex(raw));
   const { B_, r } = fastBlindMessage(secretBytes, undefined, createEcdh);
-  return new OutputData(
+  return new FastOutputData(
     { amount: Amount.from(amount), B_: B_.toHex(true), id: keysetId },
     r,
     secretBytes,
@@ -187,12 +171,16 @@ export const makeFastOutputDataCreator = (
       keyset: HasKeysetKeys,
       customSplit?: AmountLike[],
     ): OutputDataLike[] =>
-      OutputData.createP2PKData(p2pk, amount, keyset, customSplit),
+      OutputData.createP2PKData(p2pk, amount, keyset, customSplit).map(
+        FastOutputData.from,
+      ),
     createSingleP2PKData: (
       p2pk: P2PKOptions,
       amount: AmountLike,
       keysetId: string,
     ): OutputDataLike =>
-      OutputData.createSingleP2PKData(p2pk, amount, keysetId),
+      FastOutputData.from(
+        OutputData.createSingleP2PKData(p2pk, amount, keysetId),
+      ),
   };
 };

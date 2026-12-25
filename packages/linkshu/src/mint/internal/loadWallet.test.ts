@@ -1,5 +1,17 @@
-import { deriveKeysetId, Mint, Wallet } from "@cashu/cashu-ts";
-import type { GetInfoResponse, MintKeys, MintKeyset } from "@cashu/cashu-ts";
+import * as nodeCrypto from "node:crypto";
+import {
+  Amount,
+  deriveKeysetId,
+  getEncodedToken,
+  Mint,
+  Wallet,
+} from "@cashu/cashu-ts";
+import type {
+  GetInfoResponse,
+  MintKeys,
+  MintKeyset,
+  Proof,
+} from "@cashu/cashu-ts";
 import { loadWallet } from "./loadWallet";
 
 const mintUrl = "https://mint.example";
@@ -39,7 +51,10 @@ const serveMint = (metadata: MintKeyset[], servedKeys: MintKeys[]) => {
 
 const load = () => loadWallet({ Mint, Wallet, mintUrl, unit: " sat " });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe("loadWallet", () => {
   it("cannot use substituted keys, and never falls back to the cache", async () => {
@@ -54,5 +69,59 @@ describe("loadWallet", () => {
     );
     expect(wallet.keyChain.getKeyset(metadata.id).hasKeys).toBe(false);
     expect(primeFromCache).not.toHaveBeenCalled();
+  });
+
+  describe("a received token", () => {
+    // The Proof of https://github.com/cashubtc/nuts/blob/main/legacy/tests/12-tests.md
+    const proof: Proof = {
+      id: keyset(1).id,
+      amount: Amount.from(1),
+      secret:
+        "daf4dd00a2b68a0858a80450f52c8a7d2ccf87d375e43e216e0c571f089f63e9",
+      C: "024369d2d22a80ecf78f3937da9d5f30c1b9f74f0c32684d583cca0fa6a61cdcfc",
+      dleq: {
+        e: "b31e58ac6527f34975ffab13e70a48b6d2b0d35abc4b03f0151f09ee1a9763d4",
+        s: "8fbae004c59e754d71df67e392b6ae4e29293113ddc2ec86592a0431d16306d8",
+        r: "a6d13fcd7a18442e6076f5e1e7c887ad5de40a019824bdfa9fe740d302e8d861",
+      },
+    };
+    /** The swap request the mint gets for a token of `proofs`. */
+    const swapFor = async (proofs: Proof[]) => {
+      serveMint([keyset(1)], [{ ...keyset(1), keys }]);
+      const swap = vi
+        .spyOn(Mint.prototype, "swap")
+        .mockResolvedValue({ signatures: [] });
+      const wallet = await loadWallet({
+        Mint,
+        Wallet,
+        mintUrl,
+        bip39seed: new Uint8Array(64).fill(7),
+      });
+      const preview = await wallet.prepareSwapToReceive(
+        getEncodedToken({ mint: mintUrl, unit: "sat", proofs }),
+        { keysetId: keyset(1).id },
+        { type: "deterministic", counter: 3 },
+      );
+      await expect(wallet.completeSwap(preview)).rejects.toThrow(
+        "Mint returned 0 signatures",
+      );
+      return swap.mock.lastCall?.[0];
+    };
+
+    it("is swapped by the same request with OpenSSL as without", async () => {
+      const expected = await swapFor([proof]);
+      vi.stubGlobal("crypto", nodeCrypto);
+      const actual = await swapFor([proof]);
+      expect(actual?.inputs).toHaveLength(1);
+      expect(actual).toStrictEqual(expected);
+    });
+
+    it("is refused for one bad DLEQ among valid ones", async () => {
+      vi.stubGlobal("crypto", nodeCrypto);
+      const forged = { ...proof, C: keys["1"] };
+      await expect(swapFor([proof, forged])).rejects.toThrow(
+        "Token contains a proof with an invalid DLEQ",
+      );
+    });
   });
 });

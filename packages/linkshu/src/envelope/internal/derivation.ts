@@ -1,9 +1,11 @@
-import { Amount as CashuAmount, OutputData } from "@cashu/cashu-ts";
+import { Amount as CashuAmount, type OutputData } from "@cashu/cashu-ts";
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, concatBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import type { EnvelopeKey } from "../../domain/primitives";
 import { fastBlindMessage } from "../../internal/fastBlind";
+import { FastOutputData } from "../../internal/fastUnblind";
+import { SECP256K1_ORDER } from "../../internal/nativeSecp256k1";
 
 // Envelope outputs derive from the seed and the caller's key alone, never
 // from a counter, keyset or amount: every context holding the seed builds
@@ -13,8 +15,6 @@ import { fastBlindMessage } from "../../internal/fastBlind";
 export const ENVELOPE_SLOTS = 64;
 
 const DOMAIN = utf8ToBytes("linkshu/envelope/v1");
-const SECP256K1_ORDER =
-  0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
 
 interface EnvelopeSlot {
   /** Hex text, like NUT-13 secrets, so the proof secret is printable. */
@@ -45,7 +45,7 @@ const outputOf = (
 ): OutputData => {
   const secret = utf8ToBytes(slot.secret);
   const { B_ } = fastBlindMessage(secret, slot.blindingFactor);
-  return new OutputData(
+  return new FastOutputData(
     { amount: CashuAmount.from(amount), B_: B_.toHex(true), id: keysetId },
     slot.blindingFactor,
     secret,
