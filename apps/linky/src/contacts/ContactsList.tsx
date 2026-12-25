@@ -147,8 +147,12 @@ const useContactRowProps = (openId: SaltedId | null) => {
     useContactsNavigate(CONTACTS_ROUTE),
   );
   const registry = useContext(RegistryContext);
+  const openChat = useCallback(
+    (id: string) => push({ kind: "chat", id }),
+    [push],
+  );
   const { pendingCashuTokenContactPickId, sendCashuTokenToContact } =
-    useTokenContactSend((id) => push({ kind: "chat", id }));
+    useTokenContactSend(openChat);
   const onSelect = useCallback(
     (contact: DisplayContact) => {
       if (!pendingCashuTokenContactPickId) {
