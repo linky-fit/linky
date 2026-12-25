@@ -5,10 +5,11 @@
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
+endpoints=$(docker compose -f docker-compose.dev.yml --profile e2e config --format json |
+  jq -r '.services["linky-web"].build.args | to_entries[] | "\(.key)=\(.value)"')
 while IFS= read -r variable; do
   export "${variable?}"
-done < <(docker compose -f docker-compose.dev.yml --profile e2e config --format json |
-  jq -r '.services["linky-web"].build.args | to_entries[] | "\(.key)=\(.value)"')
+done <<<"$endpoints"
 
 (cd apps/linky && bun run build:e2e)
 docker buildx bake -f docker-compose.dev.yml --set linky-web.contexts.dist=apps/linky/dist --load linky-web

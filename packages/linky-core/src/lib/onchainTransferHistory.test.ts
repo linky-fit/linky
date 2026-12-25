@@ -33,21 +33,23 @@ const transaction = (
 });
 
 describe("withOnchainTransfers", () => {
-  it("drops the ecash of a transfer, matched by the NUT-18 request id alone", () => {
+  it("lists a transfer with its ecash's label instead of the ecash, matched by the NUT-18 request id alone", () => {
     const transfer = onchainTransferViewFixture({
       createdAtSec: 10,
       phase: "completed",
     });
-    const payment = transaction("payment", 20, transfer.id);
+    const payment = {
+      ...transaction("payment", 20, transfer.id),
+      label: "Rent",
+    };
     const sameAmount = transaction("same-amount", 20, "another-request");
 
     const entries = withOnchainTransfers([payment, sameAmount], [transfer]);
 
-    expect(entries.map((entry) => entry.kind)).toEqual([
-      "transaction",
-      "onchainTransfer",
+    expect(entries).toEqual([
+      { kind: "transaction", item: sameAmount },
+      { kind: "onchainTransfer", transfer: { ...transfer, label: "Rent" } },
     ]);
-    expect(entries[0]).toEqual({ kind: "transaction", item: sameAmount });
   });
 
   it("keeps a transfer's pending or failed ecash visible, so a stuck payment is not paid twice", () => {

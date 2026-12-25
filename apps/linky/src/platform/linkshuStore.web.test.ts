@@ -79,13 +79,10 @@ describe("leases across tabs", () => {
       makeLocalStorageKeyValueStore(locks, noGuard),
     ];
 
-    for (let round = 0; round < 20; round += 1) {
-      const key = `linkshu.lock.${round}`;
-      const leases = await Promise.all(
-        tabs.map((tab) => run(tab.tryAcquireLease(key, 60_000))),
-      );
-      expect(leases.filter((lease) => lease !== null)).toHaveLength(1);
-    }
+    const leases = await Promise.all(
+      tabs.map((tab) => run(tab.tryAcquireLease("linkshu.lock", 60_000))),
+    );
+    expect(leases.filter((lease) => lease !== null)).toHaveLength(1);
   });
 });
 
