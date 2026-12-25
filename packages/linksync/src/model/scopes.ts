@@ -30,7 +30,7 @@ const messageRotation: RotationRule = {
 /**
  * The scope registry: the source of truth for owner types, rotation rules and
  * forget policies. `docs/concepts.md` renders it as a table; `scopes.test.ts`
- * fails when the two drift.
+ * fails when the two drift. A restore asks for the scopes in this order.
  */
 export const linkyScopes = {
   meta: appScope(["shardPointer", "setting"]),

@@ -29,7 +29,10 @@ import {
 } from "@linky-fit/linksync";
 import type { ReadonlyStore } from "@evolu/common";
 import type { SyncRoute, SyncState } from "@evolu/common/local-first";
-import type { LinkyEvolu } from "@linky-fit/linksync/evolu";
+import {
+  isAwaitingFirstHydration,
+  type LinkyEvolu,
+} from "@linky-fit/linksync/evolu";
 import { RegistryContext } from "@linky-fit/linkstr-react";
 import { Effect, type Layer, ManagedRuntime } from "effect";
 import { AtomRegistry } from "effect/reactivity";
@@ -396,6 +399,12 @@ const bootLaneMigration = async (
     ingest: bootIngest,
     ms: msSince(bootedAt),
   });
+  // The ingest and the screen above it wait for the whole restore, so pacing it gains nothing.
+  if (
+    bootChanges.changes > 0 &&
+    (memoryOnly || isAwaitingFirstHydration(kv, store.appOwner.id))
+  )
+    await Effect.runPromise(store.prepareFullSync());
   const report = bootIngest ? await ingestLanes(bootChanges) : null;
   if (bootIngest && !report) return;
   if (report !== null)

@@ -370,6 +370,64 @@ describe("shard store", () => {
       expect(after).toContain(store.shardOwner("notes", 2).id);
     });
 
+    describe("restoring an account with many shards", () => {
+      const restoringStore = () => {
+        const toy = toyStore(testAppOwner(), {
+          holdSync: true,
+          holdWritesUntilHydrated: true,
+          backgroundSubscribe: { batchSize: 4, delayMs: 250 },
+        });
+        setPointer(toy, "notes", 11);
+        run(toy.store.reconcileSync());
+        const inOrder = [
+          toy.appOwner.id,
+          ...Array.from(
+            { length: 12 },
+            (_, index) => toy.store.shardOwner("notes", index).id,
+          ),
+          toy.store.shardOwner("chats", 0).id,
+        ];
+        return { ...toy, inOrder };
+      };
+
+      it("asks for a few shards at a time in the registry's order, and for the next one per shard that arrived", () => {
+        const { db, inOrder } = restoringStore();
+        expect(db.usedOwners()).toEqual(inOrder.slice(0, 8));
+        for (const ownerId of inOrder.slice(0, 3)) db.finishSync(ownerId);
+        expect(db.usedOwners()).toEqual(inOrder.slice(0, 11));
+      });
+
+      it("asks for the whole account around a shard no relay answers, and holds writes until it is answered", async () => {
+        const { db, store, inOrder } = restoringStore();
+        const write = Effect.runPromise(
+          store.insert("notes", "note", note("n1")),
+        );
+        const [silent, ...answering] = inOrder.toSpliced(0, 1);
+        db.finishSync(store.appOwner.id);
+        for (const ownerId of answering) db.finishSync(ownerId);
+        expect(db.usedOwners()).toEqual(inOrder);
+        await settle();
+        expect(await hydrated(store)).toBe(false);
+        expect(run(db.readTable("note"))).toEqual([]);
+
+        if (silent !== undefined) db.finishSync(silent);
+        await write;
+        expect(run(db.readTable("note"))).toHaveLength(1);
+      });
+
+      it("keeps asking for more while nothing is answered at all", () => {
+        vi.useFakeTimers();
+        onTestFinished(() => void vi.useRealTimers());
+        const { db, inOrder } = restoringStore();
+        vi.advanceTimersByTime(4_999);
+        expect(db.usedOwners()).toEqual(inOrder.slice(0, 8));
+        vi.advanceTimersByTime(1);
+        expect(db.usedOwners()).toEqual(inOrder.slice(0, 12));
+        vi.advanceTimersByTime(5_000);
+        expect(db.usedOwners()).toEqual(inOrder);
+      });
+    });
+
     it("completes a scope once its retired shards synced, and again after a new shard did", async () => {
       const toy = toyStore(testAppOwner(), { holdSync: true });
       const { db, store } = toy;

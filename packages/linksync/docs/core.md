@@ -48,6 +48,10 @@ The store is hydrated once the app owner has finished a sync round with an Evolu
   - A `memoryOnly` store starts from an empty database: when an Evolu relay is configured (`memoryOnly && hasEvoluRelay`), it holds writes until hydrated without reading or writing retention or removing the marker in `kv`.
   - When no Evolu relay is configured (`hasEvoluRelay: false`), an existing local device (no marker) hydrates immediately; a device with the marker set stays unhydrated so it never hydrates from an empty database.
 
+## Restore order
+
+Evolu applies what relays send and answers the app's reads in one queue, so a restoring device that asks for the whole account at once reads nothing until most of it has arrived. With `backgroundSubscribe` set, a store that holds writes until hydrated asks for the app owner first and then for the shards in the registry's scope order, so identity and contacts arrive before messages and money. It waits for up to eight shards at a time and asks for more as they turn synced, which happens behind the reads the app queued meanwhile. A shard no relay answers takes up one of the eight and delays nothing else; when no shard turns synced for five seconds, the store asks for `batchSize` more. Hydration and held writes still wait for every visible shard. `prepareFullSync()` asks for everything at once.
+
 ## Completeness
 
 Hydration lets a returning device show and use the account before its retired shards have synced, so a read right after it can miss rows, edits and removals another device wrote there. A scope is complete once the store is hydrated and every visible shard of it finished a sync round.

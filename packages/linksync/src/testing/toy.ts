@@ -51,7 +51,7 @@ export const toyStore = (
     ...storeOptions
   }: { readonly holdSync?: boolean } & Pick<
     ShardStoreOptions<ToySchema, typeof toyScopes>,
-    "holdWritesUntilHydrated" | "retention" | "onTrace"
+    "holdWritesUntilHydrated" | "retention" | "backgroundSubscribe" | "onTrace"
   > = {},
 ) => {
   const db = makeInMemoryShardDb<ToySchema>(

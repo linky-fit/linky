@@ -1,6 +1,8 @@
 import {
   createId,
+  createLinkyStore,
   makeSettingsRepository,
+  shardPointerId,
   type LinkyStore,
 } from "@linky-fit/linksync";
 import { Effect, Layer } from "effect";
@@ -273,6 +275,49 @@ describe("useLaneToShardMigration", () => {
     });
     await vi.waitFor(() => expect(doneFlag()).toBe("1"));
     expect(shardContacts()).toEqual(["Held contact"]);
+    await view.unmount();
+  });
+
+  it("asks for the whole account at once on a restoring device with lane rows, and in steps without", async () => {
+    const { appOwner, db } = makeTestLinkyStore(1, { holdSync: true });
+    Effect.runSync(
+      db.mutate([
+        {
+          kind: "upsert",
+          table: "shardPointer",
+          owner: appOwner,
+          row: {
+            id: shardPointerId("transactions"),
+            scope: "transactions",
+            index: 20,
+          },
+        },
+      ]),
+    );
+    const store = createLinkyStore(db, appOwner, {
+      holdWritesUntilHydrated: true,
+      backgroundSubscribe: { batchSize: 4, delayMs: 250 },
+    });
+    legacy.store = Promise.resolve(store);
+    localStorage.setItem(
+      `linky.shards.awaitingFirstHydration.${appOwner.id}`,
+      "1",
+    );
+    Effect.runSync(store.reconcileSync());
+    const account = Effect.runSync(store.syncOwners()).length;
+
+    const withoutLanes = await mountMigration();
+    expect(store.subscribedOwners().length).toBeLessThan(account);
+    await withoutLanes.view.unmount();
+
+    vi.resetModules();
+    localStorage.removeItem(LANE_MIGRATION_DONE_STORAGE_KEY);
+    legacy.tables.set("legacyChanges", [{ changes: 1 }]);
+    const { screen, view } = await mountMigration();
+    await vi.waitFor(() =>
+      expect(store.subscribedOwners()).toHaveLength(account),
+    );
+    expect(screen.migrating).toBe(true);
     await view.unmount();
   });
 
