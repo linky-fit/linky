@@ -44,6 +44,7 @@ export * from "./inspector/events";
 export * from "./inspector/Inspector";
 export * from "./inspector/inspectTransport";
 export { SignedPlainEvent } from "./internal/nostrEvent";
+export type { SubscribeWakeups } from "./internal/wakeups";
 export type { PlainEventTemplate } from "./internal/plainEvent";
 export type { StringStorage } from "./internal/stringStorage";
 export {

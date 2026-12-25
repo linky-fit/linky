@@ -9,7 +9,11 @@ import {
 import { wrapRumorFor } from "../internal/giftWrap";
 import { Rumor } from "../internal/nostrEvent";
 import { eventually, FakeRelay, poolFor } from "../testing";
-import { makeRelayPoolTransport } from "./NostrTransport";
+import {
+  makeNostrTransportSimplePool,
+  makeRelayPoolTransport,
+  NostrTransport,
+} from "./NostrTransport";
 import type { RelayPool } from "./NostrTransport";
 
 const secretKey = NostrSecretKey.make(generateSecretKey());
@@ -119,4 +123,45 @@ it("reports a replay only on the relay's own EOSE, also after the timeout", asyn
     fake.eose();
     expect(reported).toEqual(["eose", "replayed"]);
   }).pipe(Effect.scoped, Effect.runPromise);
+});
+
+it("never reports a replay that a dead connection cut short", async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  class SilentWebSocket extends EventTarget {
+    static readonly OPEN = 1;
+    readyState = 1;
+    onopen: (() => void) | null = null;
+    readonly url: string;
+    constructor(url: string) {
+      super();
+      this.url = url;
+      queueMicrotask(() => this.onopen?.());
+    }
+    send(): void {}
+    close(): void {}
+  }
+  vi.stubGlobal("WebSocket", SilentWebSocket);
+
+  const reported: string[] = [];
+  const subscription = Effect.gen(function* () {
+    const transport = yield* NostrTransport;
+    return yield* transport.subscribe(
+      RelayUrl.make("wss://dead.test"),
+      [{ kinds: [0] }],
+      () => {},
+      {
+        onEose: () => reported.push("eose"),
+        onReplayed: () => reported.push("replayed"),
+      },
+    );
+  }).pipe(Effect.provide(makeNostrTransportSimplePool()), Effect.runPromise);
+  await vi.advanceTimersByTimeAsync(11_000);
+  await expect(subscription).resolves.toBe("relay connection closed by us");
+  // nostr-tools makes up an EOSE for the closed subscription ten minutes later.
+  await vi.advanceTimersByTimeAsync(11 * 60_000);
+  expect(reported).toEqual(["eose"]);
 });

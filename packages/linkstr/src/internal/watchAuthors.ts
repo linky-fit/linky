@@ -123,6 +123,7 @@ export const watchAuthors = ({
     ): Effect.Effect<never> => {
       let last = coverage.get(relay);
       return resubscribeForever(
+        transport,
         Effect.flatMap(nowSeconds, (askedAt) => {
           const previous =
             !last ||

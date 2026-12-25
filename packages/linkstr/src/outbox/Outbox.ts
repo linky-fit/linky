@@ -42,10 +42,12 @@ import type { Rumor } from "../internal/nostrEvent";
 import { freshClientId } from "../internal/operations";
 import { acquireStreamQueue } from "../internal/streamQueue";
 import { nowSeconds } from "../internal/time";
+import { sleepUnlessWoken } from "../internal/wakeups";
 import { encodeReactionRumor, encodeRetractionRumor } from "../reactions/codec";
 import { ReactionDraft, RetractionDraft } from "../reactions/domain";
 import { Reactions } from "../reactions/Reactions";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
+import { NostrTransport } from "../services/NostrTransport";
 import {
   EnqueueReceipt,
   OutboxJobFailed,
@@ -63,6 +65,7 @@ import { OutboxStore } from "./OutboxStore";
 
 const INITIAL_BACKOFF = Duration.seconds(1);
 const MAX_BACKOFF = Duration.seconds(60);
+const WOKEN_BACKOFF = Duration.seconds(5);
 
 const freshJobId = Effect.sync(() => OutboxJobId.make(crypto.randomUUID()));
 
@@ -197,6 +200,7 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
     const reactions = yield* Reactions;
     const appMessages = yield* AppMessages;
     const identity = yield* LinkstrIdentity;
+    const { woken } = yield* NostrTransport;
     const inspector = yield* Inspector.orNoop;
 
     const terminals = yield* acquireStreamQueue(
@@ -313,9 +317,10 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
           }
           const retry = yield* Queue.sliding<void>(1);
           retries.add(retry);
-          yield* Effect.race(Effect.sleep(backoff), Queue.take(retry)).pipe(
-            Effect.ensuring(Effect.sync(() => retries.delete(retry))),
-          );
+          yield* Effect.race(
+            sleepUnlessWoken(woken, backoff, WOKEN_BACKOFF),
+            Queue.take(retry),
+          ).pipe(Effect.ensuring(Effect.sync(() => retries.delete(retry))));
           backoff = Duration.min(Duration.times(backoff, 2), MAX_BACKOFF);
         }
       });

@@ -73,18 +73,26 @@ Each is an effect `Schema` with a brand, so a plain `string` does not type-check
 
 Capabilities enter as Effect services and the composition root supplies them:
 
-| Service              | Provides                                            | Layer                                             |
-| -------------------- | --------------------------------------------------- | ------------------------------------------------- |
-| `LinkstrIdentity`    | `pubkey`, `secretKey`                               | `LinkstrIdentity.fromSecretKey(key)`              |
-| `RelayPolicy`        | `readRelays`, `writeRelays`                         | `RelayPolicy.fixed({ readRelays, writeRelays })`  |
-| `NostrTransport`     | `publish`, `subscribe`, `fetch`, optional `connect` | `NostrTransportSimplePool` or a stub              |
-| `OutboxStore`        | durable job list                                    | `OutboxStore.inMemory`, `.fromStringStorage`      |
-| `InboxCursorStore`   | persisted backfill cursor                           | `InboxCursorStore.inMemory`, `.fromStringStorage` |
-| `WatchCoverageStore` | what relays already replayed to the watches         | in memory by default, `.fromStringStorage`        |
-| `Inspector`          | optional diagnostics bus                            | `Inspector.live`, `.disabled`, or none            |
-| `RelayHealth`        | per-relay connection snapshot                       | `RelayHealth.live`                                |
+| Service              | Provides                                                        | Layer                                             |
+| -------------------- | --------------------------------------------------------------- | ------------------------------------------------- |
+| `LinkstrIdentity`    | `pubkey`, `secretKey`                                           | `LinkstrIdentity.fromSecretKey(key)`              |
+| `RelayPolicy`        | `readRelays`, `writeRelays`                                     | `RelayPolicy.fixed({ readRelays, writeRelays })`  |
+| `NostrTransport`     | `publish`, `subscribe`, `fetch`, optional `connect` and `woken` | `NostrTransportSimplePool` or a stub              |
+| `OutboxStore`        | durable job list                                                | `OutboxStore.inMemory`, `.fromStringStorage`      |
+| `InboxCursorStore`   | persisted backfill cursor                                       | `InboxCursorStore.inMemory`, `.fromStringStorage` |
+| `WatchCoverageStore` | what relays already replayed to the watches                     | in memory by default, `.fromStringStorage`        |
+| `Inspector`          | optional diagnostics bus                                        | `Inspector.live`, `.disabled`, or none            |
+| `RelayHealth`        | per-relay connection snapshot                                   | `RelayHealth.live`                                |
 
 The default transport hands out events from `subscribe` and `fetch` without checking their id or signature. The vertical services verify every event they use; code that calls `NostrTransport` directly must verify each event itself, for example with nostr-tools' `verifyEvent`.
+
+### Dead connections and wakeups
+
+A network change can leave a socket half-open: it looks connected, but nothing passes. The default transport closes a connection when nothing at all arrives for 10 s after a send. After 2 s of silence it asks the relay a small question of its own, so a relay that is slow to answer one request keeps its connection. An incoming message counts only once it is complete, so each time a relay is given up within five minutes its next connection may stay silent twice as long, until the next wakeup. The requests and publishes waiting on the closed connection fail like on any other disconnect, and the [outbox](./outbox.md#retry-and-ordering) and the subscriptions try again on a new one.
+
+The package does not watch the network itself. Pass `makeNostrTransportSimplePool({ subscribeWakeups })` a `SubscribeWakeups`: a function that takes `wake`, calls it whenever the app returns to the foreground or the network may have changed, and returns its unsubscribe. A wakeup asks that question on every open connection at once, and for the next 12 s waiting retries of subscriptions and the outbox run at once, at most every 5 s each. Call `wake` as often as you like: wakeups less than 30 s after the last one taken count as one, taken when the 30 s are over. Without `subscribeWakeups` retries keep to their backoff.
+
+A transport of your own offers the same through the optional `woken`, an `Effect<void>` that completes while a wakeup is recent.
 
 Vertical services (`Chat`, `Reactions`, `WrapInbox`, …) are `Context.Service` classes with a static `layer`. `linkstrServices(config)` assembles all of them; `runLinkstr` and the React runtime both call it ([getting-started.md](./getting-started.md#two-ways-to-run)). You only build layers by hand in tests.
 

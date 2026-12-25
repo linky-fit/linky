@@ -5,10 +5,12 @@ import {
   type VerifiedEvent,
 } from "nostr-tools";
 import type { NostrSecretKey } from "../domain/primitives";
-import { SimplePool } from "nostr-tools";
+import { AbstractSimplePool } from "nostr-tools/abstract-pool";
 import type { Event as NostrToolsEvent, Filter } from "nostr-tools";
 import { RelayUrl } from "../domain/primitives";
 import { acquireRelayPool } from "../internal/relayPoolLifetime";
+import { makeRelaySockets } from "../internal/relaySocket";
+import { acquireWoken, type SubscribeWakeups } from "../internal/wakeups";
 import type { SignedPlainEvent, SignedWrapEvent } from "../internal/nostrEvent";
 
 export class RelayPublishResult extends Schema.Class<RelayPublishResult>(
@@ -98,6 +100,8 @@ export interface NostrTransportService {
   readonly connect?: (
     relays: ReadonlyArray<RelayUrl>,
   ) => Effect.Effect<boolean>;
+  /** Completes while the app was just woken, so waiting retries run at once; never for a transport without wakeups. */
+  readonly woken?: Effect.Effect<void>;
 }
 
 export class NostrTransport extends Context.Service<
@@ -482,31 +486,49 @@ export const makeRelayPoolTransport = (
   };
 };
 
+/**
+ * `subscribeWakeups` reports that the network may have changed or the app was
+ * suspended: open connections are then checked, and the sleeping retries of
+ * subscriptions and the outbox run.
+ */
 export const makeNostrTransportSimplePool = (options?: {
   allowInsecureLocalhost?: boolean | undefined;
   auth?: RelayAuth | undefined;
+  subscribeWakeups?: SubscribeWakeups | undefined;
 }): Layer.Layer<NostrTransport> =>
   Layer.effect(
     NostrTransport,
-    Effect.map(
-      // Ping detects dropped websockets (mobile background, network
-      // switch). Reconnect must stay OFF: nostr-tools re-fires
-      // subscriptions with `since = lastEmitted + 1`, which strips the
-      // NIP-59 backdate margin from gift-wrap filters and silently drops
-      // backdated wraps for the rest of the session. A hard close instead
-      // lets the inbox machine resubscribe with correct cursor-based
-      // filters — resubscribe policy lives there, not in the transport.
-      acquireRelayPool(() => {
-        const pool = new SimplePool({
-          enablePing: true,
-          enableReconnect: false,
-        });
+    Effect.gen(function* () {
+      const sockets = makeRelaySockets((url) => relays.close([url]));
+      // Ping detects websockets dropped while nothing is sent. Reconnect must
+      // stay OFF: nostr-tools re-fires subscriptions with
+      // `since = lastEmitted + 1`, which strips the NIP-59 backdate margin
+      // from gift-wrap filters and silently drops backdated wraps for the
+      // rest of the session. A hard close instead lets the inbox machine
+      // resubscribe with correct cursor-based filters — resubscribe policy
+      // lives there, not in the transport.
+      const relays = new AbstractSimplePool({
+        enablePing: true,
+        enableReconnect: false,
+        maxWaitForConnection: CONNECTION_TIMEOUT_MS,
         // linkstr's services verify the events they use; BIP-340 inside ws.onmessage stalls Hermes for seconds.
-        pool.verifyEvent = () => true;
-        return pool;
-      }),
-      (pool) => makeRelayPoolTransport(pool, options),
-    ),
+        verifyEvent: () => true,
+        websocketImplementation: sockets.RelaySocket,
+      });
+      const transport = makeRelayPoolTransport(
+        yield* acquireRelayPool(() => relays),
+        options,
+      );
+      return options?.subscribeWakeups === undefined
+        ? transport
+        : {
+            ...transport,
+            woken: yield* acquireWoken(
+              options.subscribeWakeups,
+              sockets.checkAfterWakeup,
+            ),
+          };
+    }),
   );
 
 export const NostrTransportSimplePool = makeNostrTransportSimplePool();

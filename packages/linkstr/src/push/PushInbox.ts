@@ -193,6 +193,7 @@ export class PushInbox extends Context.Service<PushInbox>()(
               const settled = yield* Deferred.make<void>();
               const fiber = yield* Effect.forkScoped(
                 resubscribeForever(
+                  transport,
                   subscribe(relay, recipients, settled),
                   resubscribeDelay,
                 ),

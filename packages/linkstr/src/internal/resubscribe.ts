@@ -1,4 +1,6 @@
 import { Clock, Duration, Effect, Random } from "effect";
+import type { NostrTransportService } from "../services/NostrTransport";
+import { sleepUnlessWoken } from "./wakeups";
 
 const BACKOFF_FACTOR = 2;
 const MAX_DELAY_FACTOR = 12;
@@ -13,8 +15,12 @@ const JITTER_SPREAD = 0.4;
  * the threshold must exceed the transport's connection timeout, or a
  * black-holed dial would read as healthy. Every window scales from the one
  * `baseDelay` knob so millisecond-delay test configs stay fast.
+ *
+ * While the transport was just woken the delay is cut short: the next attempt
+ * starts once `baseDelay` has passed since the last one did.
  */
 export const resubscribeForever = (
+  transport: NostrTransportService,
   attempt: Effect.Effect<unknown, unknown>,
   baseDelay: Duration.Duration,
 ): Effect.Effect<never> =>
@@ -30,7 +36,11 @@ export const resubscribeForever = (
         1 - JITTER_SPREAD / 2 + JITTER_SPREAD * (yield* Random.next);
       // Whole milliseconds keep clock timestamps integral, so the uptime
       // measured against the healthy threshold is never off by a float ulp.
-      yield* Effect.sleep(Duration.millis(Math.round(delayMs * jitter)));
+      yield* sleepUnlessWoken(
+        transport.woken,
+        Duration.millis(Math.round(delayMs * jitter)),
+        Duration.millis(Math.max(0, baseMs - uptimeMs)),
+      );
       delayMs = Math.min(delayMs * BACKOFF_FACTOR, baseMs * MAX_DELAY_FACTOR);
     }
   });
