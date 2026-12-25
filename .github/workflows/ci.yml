@@ -16,6 +16,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request replaces its running checks. Every other run gets
+# its own group, because releases ship the commit it tested.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   # Pushes run everything: require-ci and Vercel need every check on the commit
   # they ship. Anything outside apps/ counts as shared, and apps/linky imports linky-site.
