@@ -176,11 +176,56 @@ jobs:
           path: dist/npm/*.tgz
           if-no-files-found: error
 
+  # The bundles every e2e job serves: linky-web's image and the released Vite build,
+  # which e2e/handover.spec.ts runs before this one on one origin.
+  e2e-images:
+    needs: changes
+    if: needs.changes.outputs.linky-e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # Exposes ACTIONS_RUNTIME_TOKEN / ACTIONS_CACHE_URL so the raw buildx
+      # invocations below can use the type=gha cache backend. Distinct cache
+      # scopes keep the images from overwriting each other's cache index.
+      - name: Expose Actions cache env to buildx
+        uses: crazy-max/ghaction-github-runtime@v3
+
+      # The shards load npubcash-server from the cache this writes.
+      - name: Build the images
+        run: |
+          docker buildx bake -f docker-compose.dev.yml linky-web npubcash-server \
+            --set 'linky-web.cache-from=type=gha,scope=linky-web' \
+            --set 'linky-web.cache-to=type=gha,scope=linky-web,mode=max' \
+            --set 'npubcash-server.cache-from=type=gha,scope=npubcash-server' \
+            --set 'npubcash-server.cache-to=type=gha,scope=npubcash-server,mode=max' \
+            --load &
+          build=$!
+          LINKY_RELEASE_BUILD_ARGS='--cache-from type=gha,scope=linky-release --cache-to type=gha,scope=linky-release,mode=max' \
+            scripts/release-web-build.sh linky-v26.12.1 e2e-images/linky-release-dist
+          wait "$build"
+          docker save linky-web | zstd -T0 -o e2e-images/linky-web.tar.zst
+
+      - name: Upload the images
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-images
+          path: e2e-images/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
   # The suite of apps/linky on its web build, split over runners that each start
   # their own stack, since the 4-vCPU runner tops out at 3 workers.
   app-e2e-shard:
     name: app-e2e ${{ matrix.shard }}/6
-    needs: changes
+    needs: [changes, e2e-images]
     if: needs.changes.outputs.linky-e2e == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -201,30 +246,30 @@ jobs:
       - name: Expose Actions cache env to buildx
         uses: crazy-max/ghaction-github-runtime@v3
 
-      # Image pulls and builds are the long pole, so they run in the
+      - name: Download the images
+        uses: actions/download-artifact@v7
+        with:
+          name: e2e-images
+          path: /tmp/e2e-images
+
+      # Image pulls and loads are the long pole, so they run in the
       # background while Bun and Playwright set up; "Start local stack" joins on
-      # the status file. Distinct cache scopes keep the images from
-      # overwriting each other's GHA cache index.
+      # the status file.
       - name: Prepare stack images (background)
         run: |
           {
             docker compose -f docker-compose.dev.yml pull -q nostr-relay evolu-relay cashu-mint &
             pull=$!
-            docker buildx bake -f docker-compose.dev.yml \
-              --set 'linky-web.cache-from=type=gha,scope=linky-web' \
-              --set 'linky-web.cache-to=type=gha,scope=linky-web,mode=max' \
+            docker buildx bake -f docker-compose.dev.yml npubcash-server \
               --set 'npubcash-server.cache-from=type=gha,scope=npubcash-server' \
-              --set 'npubcash-server.cache-to=type=gha,scope=npubcash-server,mode=max' \
               --load &
             build=$!
-            # The released Vite build, which e2e/handover.spec.ts runs before this one on one origin.
-            LINKY_RELEASE_BUILD_ARGS='--cache-from type=gha,scope=linky-release --cache-to type=gha,scope=linky-release,mode=max' \
-              scripts/release-web-build.sh linky-v26.12.1 /tmp/linky-release-dist &
-            release=$!
+            zstd -dc /tmp/e2e-images/linky-web.tar.zst | docker load &
+            load=$!
             status=0
             wait "$pull" || status=$?
             wait "$build" || status=$?
-            wait "$release" || status=$?
+            wait "$load" || status=$?
             echo "$status" > /tmp/prepare-images.status
           } &> /tmp/prepare-images.log &
 
@@ -269,7 +314,7 @@ jobs:
       - name: Run e2e tests
         working-directory: apps/linky
         env:
-          LINKY_E2E_RELEASE_DIST: /tmp/linky-release-dist
+          LINKY_E2E_RELEASE_DIST: /tmp/e2e-images/linky-release-dist
         run: bunx playwright test --shard=${{ matrix.shard }}/6
 
       - name: Dump service logs
@@ -295,7 +340,7 @@ jobs:
         run: exit 1
 
   site-e2e:
-    needs: changes
+    needs: [changes, e2e-images]
     if: needs.changes.outputs.linky-e2e == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -304,9 +349,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      # The linky-web service is the Linky the demo-auth spec logs in with; its image is built here.
+      - name: Download the images
+        uses: actions/download-artifact@v7
+        with:
+          name: e2e-images
+          path: /tmp/e2e-images
+
+      # The linky-web service is the Linky the demo-auth spec logs in with.
       - name: Start relay, mints and web app
-        run: docker compose -f docker-compose.dev.yml --profile e2e up -d --build --wait nostr-relay cashu-mint cashu-mint-target linky-web
+        run: |
+          zstd -dc /tmp/e2e-images/linky-web.tar.zst | docker load
+          docker compose -f docker-compose.dev.yml --profile e2e up -d --no-build --wait nostr-relay cashu-mint cashu-mint-target linky-web
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
@@ -356,6 +409,7 @@ jobs:
         unit-tests,
         linkshu-integration,
         npm-packages,
+        e2e-images,
         app-e2e,
         site-e2e,
       ]
