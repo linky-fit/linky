@@ -1,0 +1,22 @@
+Keep long lists to the rows near the screen. When an edge of the render window
+fell between two rows, the search for its row found nothing and the list
+rendered every row. A `gap`, rounded positions and, on the web, rows moved by a
+resized header all leave room between rows. react-native-web carries
+the same fix, so keep both when upgrading, until `elementsThatOverlapOffsets`
+finds a row for such an offset itself.
+
+diff --git a/Lists/VirtualizeUtils.js b/Lists/VirtualizeUtils.js
+index 4e5c6877fc77ee9903a149dfd5204e9c7099dbf6..f29c4dce9edc43b60780042df3cc3017cd90600a 100644
+--- a/Lists/VirtualizeUtils.js
++++ b/Lists/VirtualizeUtils.js
+@@ -53,6 +53,10 @@ export function elementsThatOverlapOffsets(
+         break;
+       }
+     }
++    // The offset lies between two rows: take the next one, or the list renders every row.
++    if (left > right && left < itemCount) {
++      result[offsetIndex] = left;
++    }
+   }
+ 
+   return result;

@@ -1,0 +1,37 @@
+Keep long lists to the rows near the screen. When an edge of the render window
+fell between two rows, the search for its row found nothing and the list
+rendered every row. A `gap`, rounded positions and, on the web, rows moved by a
+resized header all leave room between rows. @react-native/virtualized-lists carries
+the same fix, so keep both when upgrading, until `elementsThatOverlapOffsets`
+finds a row for such an offset itself.
+
+diff --git a/dist/cjs/vendor/react-native/VirtualizeUtils/index.js b/dist/cjs/vendor/react-native/VirtualizeUtils/index.js
+index 92b51860b4d8b24e2935b8e49b6d4e91b82918d4..7422a12248f48066aff3f00d3bfff7479946cab5 100644
+--- a/dist/cjs/vendor/react-native/VirtualizeUtils/index.js
++++ b/dist/cjs/vendor/react-native/VirtualizeUtils/index.js
+@@ -48,6 +48,10 @@ function elementsThatOverlapOffsets(offsets, props, getFrameMetrics, zoomScale)
+         break;
+       }
+     }
++    // The offset lies between two rows: take the next one, or the list renders every row.
++    if (left > right && left < itemCount) {
++      result[offsetIndex] = left;
++    }
+   }
+   return result;
+ }
+diff --git a/dist/vendor/react-native/VirtualizeUtils/index.js b/dist/vendor/react-native/VirtualizeUtils/index.js
+index ef6b4716b1ec806f576ab96314c30c7f8d711d5a..b8bc541abd91e212f2e9aca3561a51ad6ea2174a 100644
+--- a/dist/vendor/react-native/VirtualizeUtils/index.js
++++ b/dist/vendor/react-native/VirtualizeUtils/index.js
+@@ -43,6 +43,10 @@ export function elementsThatOverlapOffsets(offsets, props, getFrameMetrics, zoom
+         break;
+       }
+     }
++    // The offset lies between two rows: take the next one, or the list renders every row.
++    if (left > right && left < itemCount) {
++      result[offsetIndex] = left;
++    }
+   }
+   return result;
+ }
