@@ -28,6 +28,8 @@ if [[ ${#scope[@]} -eq 0 ]]; then
 fi
 
 echo "Scope: ${scope[*]}"
+# Vitest takes a worker per core in every workspace at once, which starves other checkouts on the machine.
+export VITEST_MAX_WORKERS=${VITEST_MAX_WORKERS:-6}
 for script in "$@"; do
   bun run "${scope[@]}" --if-present "$script"
 done
