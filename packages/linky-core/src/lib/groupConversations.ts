@@ -17,6 +17,7 @@ import {
 import { Effect, Option, Schema } from "effect";
 import { translations } from "../i18n/index";
 import type { ChatReactionChip } from "../types/appTypes";
+import { sameItems } from "../utils/structuralSharing";
 import { aggregateReactions } from "./chatReactions";
 import { runWrite } from "./storeWrite";
 import { extractCashuTokenFromText } from "./tokenText";
@@ -126,8 +127,7 @@ const applyChanges = (
   changes: ReadonlyMap<RumorId, Change[]>,
   me: Pubkey,
 ): GroupText => {
-  const updates = changes.get(message.messageId);
-  if (!updates) return message;
+  const updates = changes.get(message.messageId) ?? [];
   const result = { ...message };
   const seen = new Set<Pubkey>();
   const reactions = [];
@@ -175,6 +175,31 @@ const applyChanges = (
   result.reactionEvents = reactions;
   result.reactions = aggregateReactions(reactions, me);
   return result;
+};
+
+// The last result per message, so a message nothing new happened to keeps its object and its row does not render again.
+const changedMessages = new WeakMap<
+  GroupText,
+  { me: Pubkey; applied: readonly Change[]; value: GroupText }
+>();
+
+const cachedChanges = (
+  message: GroupText,
+  changes: ReadonlyMap<RumorId, Change[]>,
+  me: Pubkey,
+): GroupText => {
+  const updates = changes.get(message.messageId);
+  if (!updates) return message;
+  const applied = updates.flatMap((update) => [
+    update,
+    ...(changes.get(update.id) ?? []),
+  ]);
+  const cached = changedMessages.get(message);
+  if (cached?.me === me && sameItems(cached.applied, applied))
+    return cached.value;
+  const value = applyChanges(message, changes, me);
+  changedMessages.set(message, { me, applied, value });
+  return value;
 };
 
 // A NIP-17 subject can accompany ordinary text. Only Linky's announcement replaces the bubble.
@@ -308,7 +333,7 @@ export const groupConversations = (
     const byTarget = changes.get(group.id);
     if (byTarget)
       group.messages = group.messages.map((message) =>
-        applyChanges(message, byTarget, me),
+        cachedChanges(message, byTarget, me),
       );
   }
   return [...groups.values()];

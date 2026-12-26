@@ -161,8 +161,11 @@ export function useGroupSeen(
     visible,
   ]);
 
-  return (message: GroupText, reader: Pubkey) =>
-    message.from === me &&
-    !message.deleted &&
-    received.has(receiptKey(salt, me, reader, message.messageId));
+  return useCallback(
+    (message: GroupText, reader: Pubkey) =>
+      message.from === me &&
+      !message.deleted &&
+      received.has(receiptKey(salt, me, reader, message.messageId)),
+    [me, received, salt],
+  );
 }
