@@ -14,6 +14,7 @@ import {
 } from "@linky-fit/linky-core/platform/session";
 import { makeAppRegistry } from "@linky-fit/linky-core/registry";
 import { displayPrefsAtom } from "@linky-fit/linky-core/state/shell/displayPrefs";
+import { contactRowsResultAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { evoluRelaySettingsAtom } from "@linky-fit/linky-core/state/session/evolu";
 import { readPendingEvoluWipe } from "@linky-fit/linky-core/lib/evoluWipe";
 import { diag } from "@linky-fit/linky-core/diagnostics/diagnosticsLog";
@@ -200,6 +201,8 @@ export const boot = async (): Promise<Booted | null> => {
   const awaitingHydration = awaitsHydration(ports, session);
   recordBootStage("open-evolu");
   await openBootEvolu(registry, memoryOnly);
+  // Read as they arrive: a read made later waits for the whole rest of the account.
+  if (awaitingHydration) registry.mount(contactRowsResultAtom);
   clock.lap("openEvoluMs");
   if (pendingSwitch?._tag === "Finished")
     syncFinishedIdentitySwitch(registry, pendingSwitch.identity);
