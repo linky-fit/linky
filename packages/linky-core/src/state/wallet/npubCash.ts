@@ -86,16 +86,17 @@ export interface NpubCashCommands {
    * that resolve the same npub. Both list paid mint quotes (v2), which
    * linkshu adopts on the quote's mint; Linky's own server also still hands
    * over proofs its v1 compatibility service minted, as tokens (received
-   * like a pasted token). Runs in one tab at a time, at most every 25 s
-   * (5 s while `fast`), and never while another wallet operation runs.
+   * like a pasted token). Runs in one tab at a time, at most every 25 s (5 s
+   * while `fast`, at once when `pushed`), and never while another wallet
+   * operation runs; answers whether it ran.
    * Claimed tokens wait in a device-local inbox until linkshu holds or
    * settles them; quotes stay listed until adopted; the next poll retries
    * both.
    */
   readonly claim: (
-    options: { readonly fast: boolean },
+    options: { readonly fast: boolean; readonly pushed: boolean },
     events: NpubCashClaimEvents,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
 }
 
 /** A NIP-98 header for an npub.cash call, signed with the session's nostr key. */
@@ -663,11 +664,13 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
     };
 
   return {
-    claim: async ({ fast }, events) => {
+    claim: async ({ fast, pushed }, events) => {
       // Not while paying or receiving: a claim response consumed then could
       // skip its tokens.
-      if (deps.isWalletBusy()) return;
-      if (!deps.currentNpub || !deps.currentNsec || session.inFlight) return;
+      if (deps.isWalletBusy()) return false;
+      if (!deps.currentNpub || !deps.currentNsec || session.inFlight)
+        return false;
+      let ran = false;
       try {
         await deps.withTabLockIfFree({
           key: ownerKey(LOCAL_NPUB_CASH_CLAIM_LOCK_STORAGE_KEY_PREFIX),
@@ -683,14 +686,16 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
               ? CLAIM_TOPUP_MIN_INTERVAL_MS
               : CLAIM_IDLE_MIN_INTERVAL_MS;
             if (
+              !pushed &&
               Number.isFinite(lastAttemptMs) &&
               lastAttemptMs > 0 &&
               nowMs - lastAttemptMs < minIntervalMs
             )
               return;
-            kv.setItem(lastAttemptKey, String(nowMs));
+            if (!pushed) kv.setItem(lastAttemptKey, String(nowMs));
 
             session.inFlight = true;
+            ran = true;
             try {
               // Each host on its own: one being down must not starve the other.
               for (const collect of [
@@ -722,6 +727,7 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
       } catch {
         // A lock or storage failure skips this poll; the next one retries.
       }
+      return ran;
     },
   };
 };

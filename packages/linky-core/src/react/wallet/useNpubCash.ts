@@ -17,6 +17,7 @@ import {
   updateNpubCashMint,
   type NpubCashClaimEvents,
 } from "../../state/wallet/npubCash";
+import { openNpubCashPush } from "../../state/wallet/npubCashPush";
 import type { LocalMintInfoRow } from "../../types/appTypes";
 
 const CLAIM_POLL_MS = 30_000;
@@ -57,7 +58,8 @@ export interface UseNpubCashParams {
 /**
  * The hosted npub.cash integration: the default mint kept there, the
  * lightning addresses it owns for the user, and the payments to them,
- * claimed on launch, every 30 s and every 5 s while a topup invoice shows.
+ * claimed on launch, when the server says one was paid, every 30 s and every
+ * 5 s while a topup invoice shows.
  */
 export const useNpubCash = ({
   copyText,
@@ -180,22 +182,34 @@ export const useNpubCash = ({
     ],
   );
 
-  const claimNpubCashOnce = React.useCallback(async () => {
-    if (!networkEnabled || commands === null) return;
-    await commands.claim({ fast: routeKind === "topupInvoice" }, claimEvents);
-  }, [claimEvents, commands, networkEnabled, routeKind]);
+  const claimNpubCashOnce = React.useCallback(
+    async (pushed = false) => {
+      if (!networkEnabled || commands === null) return false;
+      return commands.claim(
+        { fast: routeKind === "topupInvoice", pushed },
+        claimEvents,
+      );
+    },
+    [claimEvents, commands, networkEnabled, routeKind],
+  );
   const claimLatestRef = useLatest(claimNpubCashOnce);
 
   React.useEffect(() => {
     if (!networkEnabled) return;
     if (!currentNpub || !currentNsec) return;
     void claimLatestRef.current();
-    const intervalId = setInterval(
-      () => void claimLatestRef.current(),
-      CLAIM_POLL_MS,
-    );
+    const push = openNpubCashPush({
+      nsec: currentNsec,
+      serverUrl,
+      sweep: () => claimLatestRef.current(true),
+    });
+    const intervalId = setInterval(() => {
+      void claimLatestRef.current();
+      push.keepAlive();
+    }, CLAIM_POLL_MS);
     return () => {
       clearInterval(intervalId);
+      push.close();
     };
   }, [claimLatestRef, currentNpub, currentNsec, networkEnabled, serverUrl]);
 

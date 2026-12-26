@@ -124,7 +124,7 @@ const renderClaim = async (receiveCashuToken: ReceiveCashuToken) => {
       ),
     );
     await commands.claim(
-      { fast: false },
+      { fast: false, pushed: false },
       {
         onReceived: () => undefined,
         onReceiveFailed: () => undefined,
@@ -543,7 +543,7 @@ const makeQuoteSweep = (
       ),
     );
     return commands.claim(
-      { fast: false },
+      { fast: false, pushed: false },
       {
         onReceived,
         onReceiveFailed: () => undefined,
