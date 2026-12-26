@@ -124,7 +124,7 @@ export class Profiles extends Context.Service<Profiles>()("linkstr/Profiles", {
     const publishedAt = new Map<number, UnixSeconds>();
     const publishReplacement = (
       template: PlainEventTemplate,
-      onAccepted?: () => void,
+      onAccepted?: (sentAt: UnixSeconds) => void,
     ) =>
       Effect.gen(function* () {
         const sentAt = yield* replacementDate(publishedAt.get(template.kind));
@@ -135,7 +135,7 @@ export class Profiles extends Context.Service<Profiles>()("linkstr/Profiles", {
     /** `onAccepted` runs once, when the first relay accepts; the publish goes on to the others. */
     const publishProfile = (
       metadata: ProfileMetadata,
-      onAccepted?: () => void,
+      onAccepted?: (sentAt: UnixSeconds) => void,
     ): Effect.Effect<PlainEventReceipt, NoRelayAcceptedEvent> =>
       publishReplacement(
         {
@@ -221,7 +221,7 @@ export class Profiles extends Context.Service<Profiles>()("linkstr/Profiles", {
     /** `onAccepted` as for `publishProfile`. */
     const publishStatus = (
       draft: StatusDraft,
-      onAccepted?: () => void,
+      onAccepted?: (sentAt: UnixSeconds) => void,
     ): Effect.Effect<PlainEventReceipt, NoRelayAcceptedEvent> =>
       publishReplacement(
         {

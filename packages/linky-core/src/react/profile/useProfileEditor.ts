@@ -1,4 +1,9 @@
-import { ProfileMetadata, StatusDraft } from "@linky-fit/linkstr";
+import {
+  ProfileMetadata,
+  StatusDraft,
+  type PlainEventReceipt,
+  type UnixSeconds,
+} from "@linky-fit/linkstr";
 import {
   RegistryContext,
   useAtomSet,
@@ -39,7 +44,6 @@ import {
   type ProfileDraft,
 } from "../../state/contacts/profiles";
 import { currentNpubAtom, currentNsecAtom } from "../../state/session/session";
-import { nowSeconds } from "../../utils/time";
 import { useSetStatus, useTranslation } from "../shell";
 
 interface PersistProfileValuesArgs {
@@ -52,10 +56,15 @@ interface PersistProfileValuesArgs {
 
 /** Resolves once one relay accepted, or with the failure when none did; the publish goes on to the other relays. */
 const untilAccepted = <E>(
-  publish: (onAccepted: () => void) => Promise<Exit.Exit<unknown, E>>,
-): Promise<Exit.Exit<unknown, E>> =>
-  new Promise((resolve) => {
-    void publish(() => resolve(Exit.void)).then(resolve);
+  publish: (
+    onAccepted: (sentAt: UnixSeconds) => void,
+  ) => Promise<Exit.Exit<PlainEventReceipt, E>>,
+): Promise<Exit.Exit<Pick<PlainEventReceipt, "sentAt">, E>> =>
+  new Promise((resolve, reject) => {
+    void publish((sentAt) => resolve(Exit.succeed({ sentAt }))).then(
+      resolve,
+      reject,
+    );
   });
 
 const useUpdateDraft = () => {
@@ -332,9 +341,18 @@ export const useProfileEditor = ({
         if (Exit.isFailure(profileExit))
           throw new Error(publishFailureName(profileExit.cause));
 
-        const nowSec = nowSeconds();
-        saveCachedProfile(kv, currentNpub, nextMetadata, nowSec);
-        saveCachedStatus(kv, currentNpub, nextStatus ?? "", nowSec);
+        saveCachedProfile(
+          kv,
+          currentNpub,
+          nextMetadata,
+          profileExit.value.sentAt,
+        );
+        saveCachedStatus(
+          kv,
+          currentNpub,
+          nextStatus ?? "",
+          statusExit.value.sentAt,
+        );
         setMyProfileMetadata(nextMetadata);
         updateMyProfile({
           name: trimmedName || null,

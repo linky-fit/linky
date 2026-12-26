@@ -28,7 +28,7 @@ const publishThenFetch = (peer: Pubkey) =>
 
 The result is a `ProfileFetchResult`: `result.profile?.metadata.displayName`, `result.status?.content`, each `null` when the peer has none. Status content is opaque to linkstr; an empty string clears it.
 
-Both publishes resolve once every write relay answered or timed out, so one dead relay holds them for seconds. `publishProfile(metadata, onAccepted?)` and `publishStatus(draft, onAccepted?)` call the optional callback once, as soon as the first relay accepts. Later rejections cannot undo that acceptance. A runtime change can still interrupt outstanding sends. Keep the callback synchronous and nonthrowing. The publish goes on to the other relays for as long as the runtime lives, so before a reload or a runtime of its own ends, wait for the result instead.
+Both publishes resolve once every write relay answered or timed out, so one dead relay holds them for seconds. `publishProfile(metadata, onAccepted?)` and `publishStatus(draft, onAccepted?)` call the optional callback once with the signed event’s `sentAt` timestamp as soon as the first relay accepts. Use that time for local caches. Later rejections cannot undo that acceptance. A runtime change can still interrupt outstanding sends. Keep the callback synchronous and nonthrowing. The publish goes on to the other relays for as long as the runtime lives, so before a reload or a runtime of its own ends, wait for the result instead.
 
 Within one service instance, each profile or status gets a strictly newer timestamp than its previous event of the same kind. Rapid successive edits can put a timestamp ahead of the clock.
 

@@ -34,7 +34,7 @@ export const publishPlainEvent = (
   { identity, relayPolicy, transport }: PlainDeliveryContext,
   template: PlainEventTemplate,
   sentAt: UnixSeconds,
-  onAccepted?: () => void,
+  onAccepted?: (sentAt: UnixSeconds) => void,
 ): Effect.Effect<PlainEventReceipt, NoRelayAcceptedEvent> =>
   Effect.gen(function* () {
     const event = signPlainEvent(template, sentAt, identity.secretKey);
@@ -42,7 +42,7 @@ export const publishPlainEvent = (
       transport,
       relayPolicy.writeRelays,
       event,
-      onAccepted && Effect.sync(onAccepted),
+      onAccepted && Effect.sync(() => onAccepted(sentAt)),
     );
     const receipt = new PlainEventReceipt({
       eventId: event.id,

@@ -129,6 +129,7 @@ it("orders two profile and status saves made in one second", async () => {
 it("reports a publish once one relay accepts and still waits for the others", async () => {
   const slowRelay = Effect.runSync(Deferred.make<void>());
   const finished: RelayUrl[] = [];
+  const acceptedAt: number[] = [];
   const answers = ([relay]: readonly RelayUrl[], accepted: boolean) =>
     Effect.sync(() => {
       assert(relay);
@@ -145,13 +146,18 @@ it("reports a publish once one relay accepts and still waits for the others", as
           : Effect.andThen(Deferred.await(slowRelay), answers(relays, false)),
     }),
     Effect.flatMap(Profiles, (profiles) =>
-      profiles.publishProfile(new ProfileMetadata({ name: "alice" }), () => {
-        expect(finished).toEqual([relayB]);
-        Effect.runSync(Deferred.succeed(slowRelay, undefined));
-      }),
+      profiles.publishProfile(
+        new ProfileMetadata({ name: "alice" }),
+        (sentAt) => {
+          acceptedAt.push(sentAt);
+          expect(finished).toEqual([relayB]);
+          Effect.runSync(Deferred.succeed(slowRelay, undefined));
+        },
+      ),
     ),
   );
   assert(Exit.isSuccess(exit));
+  expect(acceptedAt).toEqual([exit.value.sentAt]);
   expect(exit.value.results.map(({ relay }) => relay)).toEqual([
     relayA,
     relayB,
