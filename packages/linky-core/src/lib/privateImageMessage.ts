@@ -60,7 +60,8 @@ export const hexToBytesOrNull = (hex: string): Uint8Array | null => {
 export const sha256Hex = (bytes: Uint8Array): string =>
   bytesToHex(sha256(bytes));
 
-const sha256HexAsync = async (bytes: Uint8Array): Promise<string> => {
+/** SHA-256 on the platform's crypto, which hashes a file without stalling Hermes. */
+export const sha256HexAsync = async (bytes: Uint8Array): Promise<string> => {
   const subtle = globalThis.crypto?.subtle;
   if (typeof subtle?.digest === "function") {
     const digest = await subtle.digest("SHA-256", copyToArrayBuffer(bytes));
@@ -98,12 +99,15 @@ const nativeBase64ToArrayBuffer = (): NativeBase64ToArrayBuffer | null => {
 
 // Hermes pure-JS @scure/base stalls for seconds on multi-MB attachments; use
 // react-native-quick-base64's JSI global when react-native-quick-crypto installed it.
-export const encodeBase64Fast = (bytes: Uint8Array): string => {
+export const encodeBase64Fast = (
+  bytes: Uint8Array,
+  alphabet: "standard" | "url" = "standard",
+): string => {
   const nativeEncode = nativeBase64FromArrayBuffer();
   if (nativeEncode !== null) {
-    return nativeEncode(copyToArrayBuffer(bytes), false);
+    return nativeEncode(copyToArrayBuffer(bytes), alphabet === "url");
   }
-  return base64.encode(bytes);
+  return alphabet === "url" ? encodeBase64Url(bytes) : base64.encode(bytes);
 };
 
 const BASE64_URL_CHARS = /^[A-Za-z0-9+/_-]*={0,2}$/;

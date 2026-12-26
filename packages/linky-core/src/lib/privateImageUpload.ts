@@ -6,7 +6,6 @@ import {
 } from "@linky-fit/linkstr";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { Schema } from "effect";
-import { encodeBase64Url } from "../utils/base64";
 import type { I18nKey } from "../i18n/index";
 import { LocalizedError } from "../utils/localizedError";
 import { asNonEmptyString } from "../utils/validation";
@@ -14,10 +13,11 @@ import { isRecord } from "../utils/unknown";
 import { nowSeconds } from "../utils/time";
 import {
   copyToArrayBuffer,
+  encodeBase64Fast,
   hexToBytesOrNull,
   isPdfFileType,
   PDF_FILE_TYPE,
-  sha256Hex,
+  sha256HexAsync,
 } from "./privateImageMessage";
 
 const textEncoder = new TextEncoder();
@@ -199,16 +199,18 @@ const encryptImageBytes = async <F extends PickedFile>(
     copyToArrayBuffer(source.bytes),
   );
   const encryptedBytes = new Uint8Array(encryptedBuffer);
-  const storedBytes = textEncoder.encode(encodeBase64Url(encryptedBytes));
+  const storedBytes = textEncoder.encode(
+    encodeBase64Fast(encryptedBytes, "url"),
+  );
 
   return {
     encryptedBytes: storedBytes,
-    encryptedSha256: sha256Hex(storedBytes),
+    encryptedSha256: await sha256HexAsync(storedBytes),
     encryptedSize: storedBytes.byteLength,
     fileType: source.fileType,
     key,
     nonce,
-    originalSha256: sha256Hex(source.bytes),
+    originalSha256: await sha256HexAsync(source.bytes),
     ...(source.width !== undefined && source.height !== undefined
       ? { width: source.width, height: source.height }
       : {}),
