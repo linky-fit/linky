@@ -489,7 +489,7 @@ export const makeRelayPoolTransport = (
 /**
  * `subscribeWakeups` reports that the network may have changed or the app was
  * suspended: open connections are then checked, and the sleeping retries of
- * subscriptions and the outbox run.
+ * subscriptions and the outbox run. Closing a dead connection wakes them too.
  */
 export const makeNostrTransportSimplePool = (options?: {
   allowInsecureLocalhost?: boolean | undefined;
@@ -500,7 +500,13 @@ export const makeNostrTransportSimplePool = (options?: {
     NostrTransport,
     Effect.gen(function* () {
       const wakeups = options?.subscribeWakeups;
-      const sockets = wakeups && makeRelaySockets((url) => relays.close([url]));
+      let wake = () => {};
+      const sockets =
+        wakeups &&
+        makeRelaySockets((url) => {
+          relays.close([url]);
+          wake();
+        });
       // Ping detects websockets dropped while nothing is sent. Reconnect must
       // stay OFF: nostr-tools re-fires subscriptions with
       // `since = lastEmitted + 1`, which strips the NIP-59 backdate margin
@@ -523,7 +529,10 @@ export const makeNostrTransportSimplePool = (options?: {
       return sockets
         ? {
             ...transport,
-            woken: yield* acquireWoken(wakeups, sockets.askAll),
+            woken: yield* acquireWoken((onWakeup) => {
+              wake = onWakeup;
+              return wakeups(onWakeup);
+            }, sockets.askAll),
           }
         : transport;
     }),

@@ -125,7 +125,7 @@ it("reports a replay only on the relay's own EOSE, also after the timeout", asyn
   }).pipe(Effect.scoped, Effect.runPromise);
 });
 
-it("never reports a replay that a dead connection cut short", async () => {
+const connectOnlyToDeadRelays = () => {
   vi.useFakeTimers();
   onTestFinished(() => {
     vi.useRealTimers();
@@ -146,7 +146,34 @@ it("never reports a replay that a dead connection cut short", async () => {
     close(): void {}
   }
   vi.stubGlobal("WebSocket", SilentWebSocket);
+};
 
+it("runs the waiting retries as soon as it closed a dead connection", async () => {
+  connectOnlyToDeadRelays();
+  let retriedAt: number | undefined;
+  const start = Date.now();
+  const retry = Effect.gen(function* () {
+    const transport = yield* NostrTransport;
+    yield* transport.subscribe(
+      RelayUrl.make("wss://dead.test"),
+      [{ kinds: [0] }],
+      () => {},
+    );
+    yield* transport.woken ?? Effect.never;
+    retriedAt = Date.now() - start;
+  }).pipe(
+    Effect.provide(
+      makeNostrTransportSimplePool({ subscribeWakeups: () => () => {} }),
+    ),
+    Effect.runPromise,
+  );
+  await vi.advanceTimersByTimeAsync(65_000);
+  expect(retriedAt).toBeLessThan(65_000);
+  await retry;
+});
+
+it("never reports a replay that a dead connection cut short", async () => {
+  connectOnlyToDeadRelays();
   const reported: string[] = [];
   const subscription = Effect.gen(function* () {
     const transport = yield* NostrTransport;
