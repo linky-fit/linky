@@ -2,7 +2,9 @@ import {
   identityFromNsec,
   InboxCursorStore,
   OutboxStore,
+  type Pubkey,
   type StringStorage,
+  WatchCoverageStore,
 } from "@linky-fit/linkstr";
 import { onchainTransferChannel } from "@linky-fit/onchain-transfer";
 import type { OnchainOperator } from "./onchainOperator";
@@ -21,6 +23,10 @@ import {
 } from "./syncedInboxCursorStore";
 
 export const OUTBOX_STORAGE_KEY = "linky.outbox";
+
+/** The per-identity prefix; the event kind follows. */
+const watchCoverageKeyPrefix = (pubkey: Pubkey): string =>
+  `linky.watch_coverage.${pubkey}.`;
 
 interface RelayPreferences {
   readonly dmRelays: readonly string[] | undefined;
@@ -51,8 +57,8 @@ export const linkstrRelayPolicy = (
 };
 
 /**
- * The linkstr runtime's config for `nsec`, with its outbox and inbox cursor
- * in `storage`; null without a valid nsec. `inboxCursors` is null before
+ * The linkstr runtime's config for `nsec`, with its outbox, inbox cursor and
+ * watch coverage in `storage`; null without a valid nsec. `inboxCursors` is null before
  * sign-in, where the cursor stays on this device. With `handledWraps`, the
  * inbox skips the wraps this device handled for good, recorded there.
  */
@@ -98,6 +104,10 @@ export const buildLinkstrConfig = ({
             storage,
             cursors: inboxCursors,
           }),
+    watchCoverageStore: WatchCoverageStore.fromStringStorage(
+      storage,
+      watchCoverageKeyPrefix(identity.pubkey),
+    ),
     inspector,
     ...(handledWraps === undefined
       ? {}

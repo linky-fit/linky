@@ -40,8 +40,7 @@ function Sync({
   const contacts = useScopeRows("contacts", contactsRepository);
   const recipients = useRecipientsOf(contacts.rows, ownPubkey);
   const peerDocuments = usePeerListingsStore(ownPubkey);
-  // A new watch reads every document again, as after a return to the foreground.
-  useListingsWatch(networkEnabled ? recipients : NO_RECIPIENTS);
+  useListingsWatch(ownPubkey, networkEnabled ? recipients : NO_RECIPIENTS);
   useListingsPublisher(ownPubkey, recipients, {
     active: networkEnabled && muteListSettled,
     read: contacts.rows !== undefined && peerDocuments.read,

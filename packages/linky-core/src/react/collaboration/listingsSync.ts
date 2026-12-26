@@ -65,7 +65,9 @@ import {
   peerListingsOfRecords,
   peerListingsStoredReadAtom,
   peerListingsToStore,
+  storeListingsReach,
   withNewerPeerListings,
+  withStoredPeerListings,
 } from "../../state/contacts/listings";
 import { myProfileAtom } from "../../state/contacts/profiles";
 import { platformAtom } from "../../state/platform";
@@ -144,9 +146,9 @@ export const usePeerListingsStore = (
 
   React.useEffect(() => {
     setPeerListings((current) =>
-      withNewerPeerListings(current, stored, { takeEqual: false }),
+      withStoredPeerListings(current, stored, kv, ownPubkey),
     );
-  }, [setPeerListings, stored]);
+  }, [kv, ownPubkey, setPeerListings, stored]);
 
   const holdsStored =
     loadedRows !== undefined &&
@@ -190,11 +192,14 @@ export const usePeerListingsStore = (
   return { read: holdsStored, complete, isCurrent };
 };
 
-/** Follows the recipients' listings events into the atom, newest per author. */
+/** Follows the recipients' listings events into the atom, newest per author, once it holds the stored documents. */
 export const useListingsWatch = (
+  ownPubkey: Pubkey,
   recipients: ReadonlyArray<ListingsRecipient>,
 ): void => {
   const registry = React.useContext(RegistryContext);
+  const kv = useAtomValue(platformAtom).kv;
+  const storedRead = useAtomValue(peerListingsStoredReadAtom);
   const setPeerListings = useAtomSet(peerListingsAtom);
   const setWatched = useAtomSet(watchedListingsAtom);
   const setHandler = useAtomSet(listingsWatchHandlerAtom);
@@ -202,6 +207,7 @@ export const useListingsWatch = (
 
   React.useEffect(() => {
     const onEvent = (fact: ListingsUpdated) => {
+      storeListingsReach(kv, ownPubkey, fact.pubkey, fact);
       setPeerListings((current) =>
         withNewerPeerListings(
           current,
@@ -231,8 +237,8 @@ export const useListingsWatch = (
     };
     setHandler({
       onEvent,
-      // Stored copies lack `reachesReader`; allow one equal-timestamp relay
-      // event to fill it, while skipping strictly older or already-observed ones.
+      // A stored copy another device read lacks `reachesReader`; allow one equal-timestamp
+      // relay event to fill it, while skipping strictly older or already-observed ones.
       knownUpdatedAt: (pubkey) => {
         const entry = registry.get(peerListingsAtom)[pubkey];
         if (!entry) return undefined;
@@ -242,16 +248,13 @@ export const useListingsWatch = (
       },
     });
     return () => setHandler(null);
-  }, [registry, setHandler, setPeerListings]);
+  }, [kv, ownPubkey, registry, setHandler, setPeerListings]);
 
-  const watched = React.useMemo(
-    () => recipients.map(({ pubkey }) => pubkey),
-    [recipients],
-  );
+  // The atom ignores an equal list, so a contact edit that keeps the pubkeys does not subscribe again.
   React.useEffect(() => {
-    setWatched(watched);
-    return () => setWatched([]);
-  }, [watched, setWatched]);
+    setWatched(storedRead ? recipients.map(({ pubkey }) => pubkey) : []);
+  }, [recipients, setWatched, storedRead]);
+  React.useEffect(() => () => setWatched([]), [setWatched]);
 };
 
 /** The own proxy payment currencies as the document names them: none until the setting is set or carried over from the status. */

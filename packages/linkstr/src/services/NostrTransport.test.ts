@@ -1,4 +1,4 @@
-import { Effect, Exit } from "effect";
+import { Duration, Effect, Exit } from "effect";
 import { generateSecretKey, getEventHash, getPublicKey } from "nostr-tools";
 import {
   NostrSecretKey,
@@ -8,6 +8,7 @@ import {
 } from "../domain/primitives";
 import { wrapRumorFor } from "../internal/giftWrap";
 import { Rumor } from "../internal/nostrEvent";
+import { eventually, FakeRelay, poolFor } from "../testing";
 import { makeRelayPoolTransport } from "./NostrTransport";
 import type { RelayPool } from "./NostrTransport";
 
@@ -97,4 +98,25 @@ it("answers AUTH only on configured relays and retries once", async () => {
   expect(signed).toEqual([pubkey]);
   expect(results[0]?.acceptedInMs).toEqual(expect.any(Number));
   expect(results[1]?.acceptedInMs).toBeUndefined();
+});
+
+it("reports a replay only on the relay's own EOSE, also after the timeout", async () => {
+  const relay = RelayUrl.make("wss://slow.test");
+  const fake = new FakeRelay();
+  const transport = makeRelayPoolTransport(poolFor(new Map([[relay, fake]])), {
+    eoseTimeout: Duration.millis(20),
+  });
+  const reported: string[] = [];
+  await Effect.gen(function* () {
+    yield* Effect.forkScoped(
+      transport.subscribe(relay, [{ kinds: [0] }], () => {}, {
+        onEose: () => reported.push("eose"),
+        onReplayed: () => reported.push("replayed"),
+      }),
+    );
+    yield* eventually(() => reported.length > 0);
+    expect(reported).toEqual(["eose"]);
+    fake.eose();
+    expect(reported).toEqual(["eose", "replayed"]);
+  }).pipe(Effect.scoped, Effect.runPromise);
 });

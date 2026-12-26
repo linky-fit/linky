@@ -9,21 +9,21 @@ import {
   Stream,
 } from "effect";
 import type { Cause, Scope } from "effect";
-import type { Filter } from "nostr-tools";
 import { NoReadRelaysConfigured } from "../domain/errors";
-import type { Pubkey, RelayUrl } from "../domain/primitives";
+import type { Pubkey } from "../domain/primitives";
 import { Inspector } from "../inspector/Inspector";
 import { ProfileWatchRouted } from "../inspector/events";
 import type { SignedPlainEvent } from "../internal/nostrEvent";
 import { firstTagValue } from "../internal/nostrEvent";
 import { decodeUnverifiedPlainEvent } from "../internal/plainEvent";
-import { resubscribeForever } from "../internal/resubscribe";
 import { verifyNostrEvent } from "../internal/secp256k1";
 import { acquireStreamQueue } from "../internal/streamQueue";
 import { nowSeconds } from "../internal/time";
+import { watchAuthors } from "../internal/watchAuthors";
 import { makeTimeSlicedYield } from "../internal/yield";
 import { NostrTransport } from "../services/NostrTransport";
 import { RelayPolicy } from "../services/RelayPolicy";
+import { WatchCoverageStore } from "../watch/WatchCoverageStore";
 import {
   decodeProfileEvent,
   decodeStatusEvent,
@@ -33,8 +33,6 @@ import {
 } from "./codec";
 import { ProfileEventDropped } from "./events";
 import type { ProfileDropReason, ProfileWatchEvent } from "./events";
-import { subscriptionRequests } from "../internal/authorChunks";
-import { profileFilters } from "./filters";
 
 export interface ProfileWatchOptions {
   /** Base delay of the per-relay resubscribe backoff. */
@@ -68,6 +66,7 @@ export class ProfileWatch extends Context.Service<ProfileWatch>()(
     make: Effect.gen(function* () {
       const transport = yield* NostrTransport;
       const relayPolicy = yield* RelayPolicy;
+      const coverageStore = yield* WatchCoverageStore.orInMemory;
       const inspector = yield* Inspector.orNoop;
 
       const watch = (
@@ -86,25 +85,11 @@ export class ProfileWatch extends Context.Service<ProfileWatch>()(
             options?.resubscribeDelay ?? DEFAULT_RESUBSCRIBE_DELAY;
 
           const watched = new Set<Pubkey>(pubkeys);
-          const requests = subscriptionRequests(profileFilters([...watched]));
-          const rawEvents = yield* acquireStreamQueue(
-            Queue.unbounded<unknown, Cause.Done>(),
-          );
-
-          const keepSubscribed = (
-            relay: RelayUrl,
-            filters: ReadonlyArray<Filter>,
-          ) =>
-            resubscribeForever(
-              transport.subscribe(relay, filters, (event) => {
-                Queue.offerUnsafe(rawEvents, event);
-              }),
-              resubscribeDelay,
-            );
-          yield* Effect.forEach(relays, (relay) =>
-            Effect.forEach(requests, (filters) =>
-              Effect.forkScoped(keepSubscribed(relay, filters)),
-            ),
+          const steps = yield* acquireStreamQueue(
+            Queue.unbounded<
+              Effect.Effect<Option.Option<ProfileWatchEvent>>,
+              Cause.Done
+            >(),
           );
 
           const newestSeen = new Map<string, number>();
@@ -198,8 +183,27 @@ export class ProfileWatch extends Context.Service<ProfileWatch>()(
               return Option.some(fact);
             });
 
-          return Stream.fromQueue(rawEvents).pipe(
-            Stream.mapEffect(processRaw),
+          for (const kind of [PROFILE_KIND, STATUS_KIND])
+            yield* watchAuthors({
+              transport,
+              coverageStore,
+              relays,
+              kind,
+              authors: [...watched],
+              resubscribeDelay,
+              cachedUpdatedAt: (author) =>
+                options?.knownUpdatedAt?.(author, kind),
+              seenUpdatedAt: (author) => newestSeen.get(`${author}:${kind}`),
+              onEvent: (event) => {
+                Queue.offerUnsafe(steps, processRaw(event));
+              },
+              afterEvents: (effect) => {
+                Queue.offerUnsafe(steps, Effect.as(effect, Option.none()));
+              },
+            });
+
+          return Stream.fromQueue(steps).pipe(
+            Stream.mapEffect((step) => step),
             Stream.filter(Option.isSome),
             Stream.map(({ value }) => value),
           );

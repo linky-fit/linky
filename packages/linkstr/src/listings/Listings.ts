@@ -10,30 +10,29 @@ import {
   Stream,
 } from "effect";
 import type { Cause, Scope } from "effect";
-import type { Filter } from "nostr-tools";
 import type { PlainEventReceipt } from "../domain/delivery";
 import type { NoRelayAcceptedEvent } from "../domain/errors";
 import { NoReadRelaysConfigured } from "../domain/errors";
-import type { Pubkey, RelayUrl, UnixSeconds } from "../domain/primitives";
+import type { Pubkey, UnixSeconds } from "../domain/primitives";
 import { Inspector } from "../inspector/Inspector";
 import { ProfileWatchRouted } from "../inspector/events";
-import { subscriptionRequests } from "../internal/authorChunks";
 import { inspectPlainOperation } from "../internal/inspectPlainOperation";
 import type { SignedPlainEvent } from "../internal/nostrEvent";
 import { publishPlainEvent, replacementDate } from "../internal/plainDelivery";
 import { decodeUnverifiedPlainEvent } from "../internal/plainEvent";
 import { redactInspectorSecrets } from "../internal/redactInspectorSecrets";
-import { resubscribeForever } from "../internal/resubscribe";
 import { verifyNostrEvent } from "../internal/secp256k1";
 import { acquireStreamQueue } from "../internal/streamQueue";
+import { watchAuthors } from "../internal/watchAuthors";
 import { makeTimeSlicedYield } from "../internal/yield";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
 import { NostrTransport } from "../services/NostrTransport";
 import { RelayPolicy } from "../services/RelayPolicy";
+import { WatchCoverageStore } from "../watch/WatchCoverageStore";
 import {
   decodeListingsEvent,
   encodeListingsEvents,
-  listingsFilters,
+  LISTINGS_KIND,
 } from "./codec";
 import type { ListingsDraft } from "./domain";
 import { ListingsEventDropped, ListingsUpdated } from "./events";
@@ -68,6 +67,7 @@ export class Listings extends Context.Service<Listings>()("linkstr/Listings", {
       transport: yield* NostrTransport,
       relayPolicy: yield* RelayPolicy,
     };
+    const coverageStore = yield* WatchCoverageStore.orInMemory;
     const inspector = yield* Inspector.orNoop;
 
     const publications = Semaphore.makeUnsafe(1);
@@ -119,24 +119,11 @@ export class Listings extends Context.Service<Listings>()("linkstr/Listings", {
           options?.resubscribeDelay ?? DEFAULT_RESUBSCRIBE_DELAY;
 
         const watched = new Set<Pubkey>(pubkeys);
-        const requests = subscriptionRequests(listingsFilters([...watched]));
-        const rawEvents = yield* acquireStreamQueue(
-          Queue.unbounded<unknown, Cause.Done>(),
-        );
-        const keepSubscribed = (
-          relay: RelayUrl,
-          filters: ReadonlyArray<Filter>,
-        ) =>
-          resubscribeForever(
-            context.transport.subscribe(relay, filters, (event) => {
-              Queue.offerUnsafe(rawEvents, event);
-            }),
-            resubscribeDelay,
-          );
-        yield* Effect.forEach(relays, (relay) =>
-          Effect.forEach(requests, (filters) =>
-            Effect.forkScoped(keepSubscribed(relay, filters)),
-          ),
+        const steps = yield* acquireStreamQueue(
+          Queue.unbounded<
+            Effect.Effect<Option.Option<ListingsUpdated>>,
+            Cause.Done
+          >(),
         );
 
         const newestSeen = new Map<Pubkey, number>();
@@ -242,8 +229,25 @@ export class Listings extends Context.Service<Listings>()("linkstr/Listings", {
             return Option.some(fact);
           });
 
-        return Stream.fromQueue(rawEvents).pipe(
-          Stream.mapEffect(processRaw),
+        yield* watchAuthors({
+          transport: context.transport,
+          coverageStore,
+          relays,
+          kind: LISTINGS_KIND,
+          authors: [...watched],
+          resubscribeDelay,
+          cachedUpdatedAt: (author) => options?.knownUpdatedAt?.(author),
+          seenUpdatedAt: (author) => newestSeen.get(author),
+          onEvent: (event) => {
+            Queue.offerUnsafe(steps, processRaw(event));
+          },
+          afterEvents: (effect) => {
+            Queue.offerUnsafe(steps, Effect.as(effect, Option.none()));
+          },
+        });
+
+        return Stream.fromQueue(steps).pipe(
+          Stream.mapEffect((step) => step),
           Stream.filter(Option.isSome),
           Stream.map(({ value }) => value),
         );

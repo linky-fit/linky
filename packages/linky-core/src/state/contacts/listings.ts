@@ -7,12 +7,13 @@ import {
 import type { PeerListingsRecord } from "@linky-fit/linksync";
 import { Option, Schema } from "effect";
 import type { KeyValuePort } from "../../platform/ports";
+import { readKvJson, writeKvJson } from "../../utils/storage";
 
 /** An author's newest listings document and when they published it; a plain shape, so the watch handler's objects store as they are. */
 export const PeerListings = Schema.Struct({
   document: ListingsDocument,
   updatedAt: Schema.Int,
-  /** Whether the author gave this identity a key slot; unknown for a stored copy. */
+  /** Whether the author gave this identity a key slot; unknown for a stored copy another device read. */
   reachesReader: Schema.optionalKey(Schema.Boolean),
 });
 export type PeerListings = typeof PeerListings.Type;
@@ -37,6 +38,43 @@ export const peerListingsAtom = Atom.keepAlive(
 export const peerListingsStoredReadAtom = Atom.keepAlive(Atom.make(false));
 
 const isPubkey = Schema.is(Pubkey);
+
+const StoredReach = Schema.Struct({
+  updatedAt: Schema.Int,
+  reachesReader: Schema.Boolean,
+});
+
+const reachStorageKey = (reader: Pubkey, author: Pubkey): string =>
+  `linky.listings.reachesReader.v1.${reader}.${author}`;
+
+/** Keeps on this device whether the document `author` published at `updatedAt` reaches `reader`, which the synced table does not say. */
+export const storeListingsReach = (
+  kv: KeyValuePort,
+  reader: Pubkey,
+  author: Pubkey,
+  { updatedAt, reachesReader }: typeof StoredReach.Type,
+): void =>
+  writeKvJson(kv, reachStorageKey(reader, author), {
+    updatedAt,
+    reachesReader,
+  });
+
+const withStoredReach = (
+  kv: KeyValuePort,
+  reader: Pubkey,
+  author: Pubkey,
+  entry: PeerListings,
+): PeerListings => {
+  const stored = readKvJson(
+    kv,
+    reachStorageKey(reader, author),
+    Schema.NullOr(StoredReach),
+    null,
+  );
+  return stored?.updatedAt === entry.updatedAt
+    ? { ...entry, reachesReader: stored.reachesReader }
+    : entry;
+};
 
 /**
  * `current` with each of `incoming` that is newer than what it holds; with
@@ -63,6 +101,23 @@ export const withNewerPeerListings = (
     next[pubkey] = entry;
   }
   return next ?? current;
+};
+
+/** `current` with each of the `stored` documents that is newer than what it holds. */
+export const withStoredPeerListings = (
+  current: PeerListingsByPubkey,
+  stored: PeerListingsByPubkey,
+  kv: KeyValuePort,
+  reader: Pubkey,
+): PeerListingsByPubkey => {
+  const merged = withNewerPeerListings(current, stored, { takeEqual: false });
+  if (merged === current) return current;
+  const next: Record<Pubkey, PeerListings> = { ...merged };
+  for (const [author, entry] of Object.entries(merged)) {
+    if (isPubkey(author) && entry !== current[author])
+      next[author] = withStoredReach(kv, reader, author, entry);
+  }
+  return next;
 };
 
 const DocumentJson = Schema.fromJsonString(ListingsDocument);
