@@ -643,22 +643,25 @@ export function VirtualList<T>({
   );
   const onScrollToIndexFailed = useCallback<
     NonNullable<FlatListProps<T>["onScrollToIndexFailed"]>
-  >(({ averageItemLength, index }) => {
-    // Rows far off screen are not measured yet: jump near, then retry once they render.
-    listRef.current?.scrollToOffset({
-      offset: averageItemLength * index,
-      animated: false,
-    });
-    setTimeout(
-      () =>
-        listRef.current?.scrollToIndex({
-          index,
-          viewPosition: 0.5,
-          animated: true,
-        }),
-      100,
-    );
-  }, []);
+  >(
+    ({ averageItemLength, index }) => {
+      // Rows far off screen are not measured yet: jump near, then retry once they render.
+      listRef.current?.scrollToOffset({
+        offset: (averageItemLength + space[gap]) * index,
+        animated: false,
+      });
+      setTimeout(
+        () =>
+          listRef.current?.scrollToIndex({
+            index,
+            viewPosition: 0.5,
+            animated: true,
+          }),
+        100,
+      );
+    },
+    [gap],
+  );
   const onLayout = useMemo(
     () =>
       inverted
