@@ -200,7 +200,10 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
     const reactions = yield* Reactions;
     const appMessages = yield* AppMessages;
     const identity = yield* LinkstrIdentity;
-    const { woken } = yield* NostrTransport;
+    // Optional: the sends bring their own transport, and only a wakeup needs it here.
+    const woken = Option.getOrUndefined(
+      yield* Effect.serviceOption(NostrTransport),
+    )?.woken;
     const inspector = yield* Inspector.orNoop;
 
     const terminals = yield* acquireStreamQueue(

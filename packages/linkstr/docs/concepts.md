@@ -94,7 +94,7 @@ The package does not watch the network. Pass `makeNostrTransportSimplePool({ sub
 
 With `subscribeWakeups` the transport also asks this question every 29 s in place of nostr-tools’ ping, which closes a slow connection that is still busy receiving after 20 s. The requests and publishes waiting on a closed connection fail like on any other disconnect, and the [outbox](./outbox.md#retry-and-ordering) and the subscriptions try again on a new one.
 
-A transport of your own offers the same through the optional `woken`, an `Effect<void>` that completes while a wakeup is recent.
+A transport of your own offers the same through the optional `woken`, an `Effect<void>` that completes while a wakeup is recent. An `Outbox.layer` wired by hand needs no `NostrTransport` itself, only its sends do; give it one too if wakeups should cut its retries short.
 
 Vertical services (`Chat`, `Reactions`, `WrapInbox`, …) are `Context.Service` classes with a static `layer`. `linkstrServices(config)` assembles all of them; `runLinkstr` and the React runtime both call it ([getting-started.md](./getting-started.md#two-ways-to-run)). You only build layers by hand in tests.
 
