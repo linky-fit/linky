@@ -28,6 +28,7 @@ import {
   postPaySaveContactAtom,
 } from "../../state/shell/confirmations";
 import { useKnownLnAddressPayContact } from "./usePaymentDrafts";
+import { useWalletWhole } from "./useWalletInventory";
 import {
   paymentCopy,
   usePaymentsCommands,
@@ -93,6 +94,7 @@ export const useLightningPayments = ({
   t,
 }: UseLightningPaymentsParams) => {
   const commands = usePaymentsCommands();
+  const whole = useWalletWhole();
   const refuseWhileBusy = useRefuseWhileBusy(setStatus, t);
   const rememberLinkySupport = useRememberLinkySupport();
   const [
@@ -109,6 +111,21 @@ export const useLightningPayments = ({
   );
 
   const { knownLnAddressPayContact } = useKnownLnAddressPayContact(routeKind);
+
+  // Only retry a provisional shortage. A successful quote binds the mint and fee cap.
+  const quotedDuringRestore = React.useRef(false);
+  React.useEffect(() => {
+    if (!whole) {
+      quotedDuringRestore.current =
+        pendingLightningInvoiceConfirmation !== null;
+    } else if (
+      quotedDuringRestore.current &&
+      invoiceQuote?.outcome !== "pending"
+    ) {
+      quotedDuringRestore.current = false;
+      if (invoiceQuote?.outcome._tag === "Insufficient") requote();
+    }
+  }, [invoiceQuote, pendingLightningInvoiceConfirmation, whole]);
 
   // The fee estimate of the invoice waiting for confirmation; a stale answer is dropped.
   React.useEffect(() => {

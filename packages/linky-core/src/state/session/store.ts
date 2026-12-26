@@ -73,6 +73,13 @@ export const linkyStoreAtom = Atom.keepAlive(
   }),
 );
 
+/** Answers once the account arrived whole: at once, except on a device that is restoring it. */
+export const accountRestoredAtom = Atom.keepAlive(
+  Atom.make((get) =>
+    Effect.flatMap(get.result(linkyStoreAtom), (store) => store.restored),
+  ),
+);
+
 /** The store for code outside React, such as the e2e hooks. */
 export const readLinkyStore = (
   registry: AtomRegistry.AtomRegistry,

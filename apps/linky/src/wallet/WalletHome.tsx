@@ -22,7 +22,9 @@ import {
   Pill,
   Row,
   Section,
+  Spinner,
   Stack,
+  Text,
   useTourTarget,
 } from "@linky-fit/ui";
 import { useNavigate } from "../navigation/navigate";
@@ -84,13 +86,15 @@ export function WalletHome() {
   const scan = useAtomValue(scanCommandsAtom);
   const scanIsOpen = useAtomValue(scanIsOpenAtom);
   const blocked = useAtomValue(waitingQuoteMintsAtom);
-  const { loaded } = useWalletInventory();
+  const { loaded, whole } = useWalletInventory();
   const { cashuTotalBalance } = useWalletBalance();
+  // During a restore 0 only means that no money has arrived yet.
+  const showsBalance = loaded && (whole || cashuTotalBalance > 0);
   return (
     <Stack flexGrow={1} gap="$xxl" justifyContent="space-between">
       <Stack gap="$xxl">
         <Stack alignItems="center" gap="$xs" paddingTop="$xxl">
-          {loaded ? (
+          {showsBalance ? (
             <DisplayAmount
               amount={cashuTotalBalance}
               accessibilityLabel={t("cashuBalance")}
@@ -100,6 +104,18 @@ export function WalletHome() {
           ) : (
             <LoadingState label={t("cashuBalance")} />
           )}
+          {loaded && !whole ? (
+            <Stack
+              alignItems="center"
+              gap="$sm"
+              testID="wallet-balance-arriving"
+            >
+              {showsBalance ? <Spinner /> : null}
+              <Text variant="caption" color="$colorMuted" textAlign="center">
+                {t("walletStillRestoring")}
+              </Text>
+            </Stack>
+          ) : null}
           {blocked.length ? (
             <Button
               variant="secondary"

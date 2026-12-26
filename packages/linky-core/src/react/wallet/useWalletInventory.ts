@@ -19,6 +19,7 @@ import {
   emptyReadModel,
   operationProofsAtom,
   pendingSendsSpentProofsAtom,
+  restoreWaitOverAtom,
   walletReadModelAtom,
 } from "../../state/linkshu/readModel";
 import { allowTestMintsAtom } from "../../state/session/settings";
@@ -30,13 +31,17 @@ import { planDefaultMintMove } from "../../state/wallet/moveFunds";
 import { walletOpRunningAtom } from "../../state/wallet/opQueue";
 import { useTranslation } from "../shell";
 
+const useWalletReadModel = () =>
+  Option.getOrNull(AsyncResult.value(useAtomValue(walletReadModelAtom)));
+
+export const useWalletWhole = () => useWalletReadModel()?.whole ?? false;
+
 /** The wallet inventory read model, with test mints hidden unless allowed. */
 export const useWalletInventory = () => {
   const allowTestMints = useAtomValue(allowTestMintsAtom);
-  const readModel = Option.getOrNull(
-    AsyncResult.value(useAtomValue(walletReadModelAtom)),
-  );
+  const readModel = useWalletReadModel();
   const model = readModel ?? emptyReadModel;
+  const waitOver = AsyncResult.isSuccess(useAtomValue(restoreWaitOverAtom));
 
   const trusted = useAtomValue(trustedMintsAtom);
   const balances = React.useMemo(
@@ -64,11 +69,13 @@ export const useWalletInventory = () => {
     balances,
     /** Sat tokens kept for an unreachable mint, without hidden test mints. */
     deferredReceives,
-    /** True once the first inventory read answered; false shows as an empty wallet. */
-    loaded: readModel !== null,
+    /** True once the first inventory read answered, which a restore delays by up to 15 seconds; false shows as an empty wallet. */
+    loaded: model.whole || (readModel !== null && waitOver),
     operations: model.operations,
     proofs,
     transfers: model.transfers,
+    /** False while a restore has not brought the whole wallet yet. */
+    whole: model.whole,
   };
 };
 

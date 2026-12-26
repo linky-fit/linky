@@ -8,10 +8,10 @@ import {
   type TokenTransfer,
 } from "@linky-fit/linkshu";
 import { Cause, Effect } from "effect";
-import { Atom } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { pendingTokenTransfers } from "../../lib/pendingTokenTransfers";
 import { changesAtom } from "../session/live";
-import { walletRepositoryAtom } from "../session/store";
+import { accountRestoredAtom, walletRepositoryAtom } from "../session/store";
 import { linkshuRuntimeAtom } from "./runtime";
 
 export interface LinkshuReadModel {
@@ -20,6 +20,8 @@ export interface LinkshuReadModel {
   readonly unspentProofs: ReadonlyArray<StoredProof>;
   readonly operations: ReadonlyArray<StoredOperation>;
   readonly transfers: ReadonlyArray<TokenTransfer>;
+  /** Whether the read saw the whole wallet; false while a restore still brings proofs and spent marks. */
+  readonly whole: boolean;
 }
 
 export const emptyReadModel: LinkshuReadModel = {
@@ -31,6 +33,7 @@ export const emptyReadModel: LinkshuReadModel = {
   unspentProofs: [],
   operations: [],
   transfers: [],
+  whole: false,
 };
 
 const walletChangesAtom = changesAtom(
@@ -63,9 +66,16 @@ export const walletReadModelAtom = Atom.keepAlive(
   linkshuRuntimeAtom.atom((get) =>
     Effect.gen(function* () {
       get(walletChangesAtom);
-      return yield* (yield* Tokens).snapshot;
+      const whole = AsyncResult.isSuccess(get(accountRestoredAtom));
+      const snapshot = yield* (yield* Tokens).snapshot;
+      return { ...snapshot, whole };
     }).pipe(warnOnFailure),
   ),
+);
+
+/** Succeeds when the screens stop waiting for a restore and show the part of the wallet that arrived. */
+export const restoreWaitOverAtom = Atom.keepAlive(
+  Atom.make(Effect.sleep("15 seconds")),
 );
 
 /** One operation's proofs, spent ones included, for the screen showing it. */

@@ -1,4 +1,5 @@
 import { parseP2pkPubkey } from "@linky-fit/linkshu";
+import { createLinkyStore } from "@linky-fit/linksync";
 import { encodeNpub, encodeNsec, type Pubkey } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { Effect, Result } from "effect";
@@ -12,6 +13,7 @@ import {
 } from "../../test/webAppRegistry";
 import { INSPECTOR_REPORT_PATH } from "@linky-fit/linky-core/inspector/inspectorRows";
 import { buildCashuToken } from "@linky-fit/linky-core/testing/cashuToken";
+import { makeLightningInvoice } from "@linky-fit/linky-core/testing/lightningInvoice";
 import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import type { SessionState } from "@linky-fit/linky-core/state/session/session";
 import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
@@ -61,8 +63,9 @@ const APP_MNEMONIC =
 
 const boot = async (
   session: SessionState = signedInSession({ appMnemonic: APP_MNEMONIC }),
+  store = makeTestLinkyStore().store,
 ) => {
-  openLinkyStore.mockResolvedValue(makeTestLinkyStore().store);
+  openLinkyStore.mockResolvedValue(store);
   const registry = makeTestAppRegistry({ ports: recordingPorts(), session });
   if (session._tag === "SignedIn") await openTestEvolu(registry);
   return registry;
@@ -128,6 +131,31 @@ describe("linkshuSeedAtom", () => {
 });
 
 describe("linkshu commands", () => {
+  it("sends no payment to the mint while a restore still holds the writes that would record it", async () => {
+    const { appOwner, db } = makeTestLinkyStore(1, { holdSync: true });
+    const store = createLinkyStore(db, appOwner, {
+      holdWritesUntilHydrated: true,
+    });
+    const registry = await boot(undefined, store);
+    const commands = await commandsOf(registry);
+    const { fetch, release } = gateMints();
+    release();
+    const mint = "https://mint-a.test";
+    const payments = Promise.all([
+      commands.sendCashuToken({ amountSat: 8, mint, produceAs: "issued" }),
+      commands.meltCashuInvoice({ invoice: makeLightningInvoice(), mint }),
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fetch).not.toHaveBeenCalled();
+
+    Effect.runSync(store.reconcileSync());
+    for (const { id } of Effect.runSync(store.syncOwners())) db.finishSync(id);
+    const offline = Result.fail(
+      expect.objectContaining({ _tag: "MintUnreachable" }),
+    );
+    expect(await payments).toEqual([offline, offline]);
+  });
+
   it("signs receives of tokens locked to the session's npub with its nostr key", async () => {
     const identity = makeIdentity();
     const lockTo = (pubkey: Pubkey) =>

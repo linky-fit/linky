@@ -29,6 +29,7 @@ import { paidOverlayAtom } from "@linky-fit/linky-core/state/shell/paidOverlay";
 import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { useMoveMintFunds } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
+import { useWalletWhole } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
 import { makeExactAmountText } from "@linky-fit/linky-core/utils/exactAmountText";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { formatMintHost } from "@linky-fit/linky-core/utils/mint";
@@ -161,7 +162,8 @@ function LightningInvoiceConfirm({
   confirmation,
   quote,
 }: {
-  readonly balanceAfterMelt: number;
+  /** Null until the wallet was read, which a restore delays; nothing is confirmed before. */
+  readonly balanceAfterMelt: number | null;
   readonly confirmation: PendingLightningInvoice;
   /** The fee estimate for `confirmation`; null before it was asked for. */
   readonly quote: LightningInvoiceQuoteState["outcome"] | null;
@@ -171,16 +173,18 @@ function LightningInvoiceConfirm({
   const commands = useWalletCommands();
   const busy = useAtomValue(walletOpRunningAtom);
   const setPending = useAtomSet(pendingLightningInvoiceAtom);
+  const whole = useWalletWhole();
   const { expired, remainingSec } = useInvoiceExpiry(confirmation.expiresAtSec);
   const expires = expired ? null : remainingLifetime(remainingSec);
   const insufficient =
     (confirmation.amountSat !== null &&
+      balanceAfterMelt !== null &&
       confirmation.amountSat > balanceAfterMelt) ||
     (quote !== null && quote !== "pending" && quote._tag === "Insufficient");
   const blockedReason = expired
     ? t("lightningInvoiceExpired")
     : insufficient
-      ? t("payInsufficient")
+      ? t(whole ? "payInsufficient" : "walletStillRestoring")
       : undefined;
   const fee =
     quote === null || expired
@@ -216,7 +220,11 @@ function LightningInvoiceConfirm({
       }
       unknownAmountLabel={t("lightningInvoiceConfirmUnknownAmount")}
       busy={busy}
-      disabled={blockedReason !== undefined || commands === null}
+      disabled={
+        blockedReason !== undefined ||
+        commands === null ||
+        balanceAfterMelt === null
+      }
       disabledReason={blockedReason}
       onClose={() => commands?.().closeLightningInvoiceConfirmation()}
       onConfirm={async () => {
@@ -576,10 +584,10 @@ function PaymentOverlays() {
   const [saveContact, setSaveContact] = useAtom(postPaySaveContactAtom);
   const balance = useLoadedBalance(pendingInvoice?.sourceMint);
   if (paidShowing) return null;
-  if (pendingInvoice && balance !== null)
+  if (pendingInvoice)
     return (
       <LightningInvoiceConfirm
-        balanceAfterMelt={balance.cashuBalanceAfterMelt}
+        balanceAfterMelt={balance?.cashuBalanceAfterMelt ?? null}
         confirmation={pendingInvoice}
         quote={
           invoiceQuote?.invoice === pendingInvoice.invoice &&

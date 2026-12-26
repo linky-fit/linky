@@ -1513,6 +1513,8 @@ export const cs = {
   copyProfileLink: "Kopírovat odkaz na profil",
   copyNpub: "Kopírovat npub",
   sharedProfileGreeting: "Ahoj 👋",
+  walletStillRestoring:
+    "Peněženka se ještě obnovuje, takže tu část peněz může chybět. Pokud to trvá dlouho, zkontrolujte připojení a Evolu servery.",
   profileLinkWaitsForContacts:
     "Kontakty se ještě synchronizují. Odkaz na profil se otevře, až budou hotové. Pokud to trvá dlouho, zkontrolujte připojení a Evolu servery.",
   listingsWaitForContacts:

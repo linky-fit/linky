@@ -1517,6 +1517,8 @@ export const sk = {
   copyProfileLink: "Kopírovať odkaz na profil",
   copyNpub: "Kopírovať npub",
   sharedProfileGreeting: "Ahoj 👋",
+  walletStillRestoring:
+    "Peňaženka sa ešte obnovuje, takže tu časť peňazí môže chýbať. Ak to trvá dlho, skontrolujte pripojenie a Evolu servery.",
   profileLinkWaitsForContacts:
     "Kontakty sa ešte synchronizujú. Odkaz na profil sa otvorí, keď budú hotové. Ak to trvá dlho, skontrolujte pripojenie a Evolu servery.",
   listingsWaitForContacts:

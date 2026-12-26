@@ -286,6 +286,12 @@ export interface ShardStore<
   /** Fires once, when the store becomes hydrated. */
   readonly subscribeHydration: (listener: () => void) => () => void;
   /**
+   * Resolves once writes are no longer held: at hydration with
+   * `holdWritesUntilHydrated`, at once without. Wait for it before an action
+   * outside the store that only a write afterwards records.
+   */
+  readonly restored: Effect.Effect<void>;
+  /**
    * Whether the scope is complete: the store is hydrated and every visible
    * shard of the scope finished a sync round, retired ones included. A shard
    * that becomes visible later makes it false again until that shard synced.
@@ -1484,6 +1490,10 @@ export const createShardStore = <
           }),
   );
 
+  const restored: Effect.Effect<void> = options.holdWritesUntilHydrated
+    ? whenHydrated
+    : Effect.void;
+
   const beforeWrite: Effect.Effect<void> = options.holdWritesUntilHydrated
     ? Effect.suspend(() =>
         isHydrated
@@ -1837,6 +1847,7 @@ export const createShardStore = <
     reconcileSync,
     hydrated: checkHydration,
     subscribeHydration,
+    restored,
     complete,
     subscribeComplete,
     repairPointers,

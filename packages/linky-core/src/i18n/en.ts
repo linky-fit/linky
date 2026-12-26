@@ -1501,6 +1501,8 @@ export const en = {
   copyProfileLink: "Copy profile link",
   copyNpub: "Copy npub",
   sharedProfileGreeting: "Hi 👋",
+  walletStillRestoring:
+    "Your wallet is still being restored, so some money may be missing here. If it takes long, check your connection and Evolu servers.",
   profileLinkWaitsForContacts:
     "Your contacts are still syncing. The profile link opens once they are done. If it takes long, check your connection and Evolu servers.",
   listingsWaitForContacts:
