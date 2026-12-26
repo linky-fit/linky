@@ -4,10 +4,10 @@
 
 @keyframes proxy-scanline {
   from {
-    top: 6%;
+    transform: translateY(6cqh);
   }
   to {
-    top: 94%;
+    transform: translateY(94cqh);
   }
 }
 

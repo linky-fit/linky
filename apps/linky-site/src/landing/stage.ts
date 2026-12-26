@@ -27,3 +27,19 @@ export function useInView() {
   }, []);
   return { ref, visible };
 }
+
+/** Follows whether any of the element is on screen. */
+export function useOnScreen() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [onScreen, setOnScreen] = useState(true);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const observer = new IntersectionObserver((entries) =>
+      setOnScreen(entries.at(-1)?.isIntersecting ?? true),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return { ref, onScreen };
+}

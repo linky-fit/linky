@@ -38,6 +38,8 @@
   position: absolute;
   border-radius: 50%;
   filter: blur(48px);
+  /* Its own layer, or Safari's engine blurs it again whenever something moves over it. */
+  will-change: transform;
   pointer-events: none;
 }
 
@@ -55,8 +57,18 @@
   transform: translate(-50%, -50%);
 }
 
+/* Fills its positioned parent, so what moves inside can place itself with cqw and cqh. */
+.landing-track {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  pointer-events: none;
+}
+
 .landing-pulse {
   position: absolute;
+  top: 0;
+  left: 0;
   width: 8px;
   height: 8px;
   margin: -4px 0 0 -4px;
@@ -67,8 +79,7 @@
 
 @keyframes landing-pulse {
   0% {
-    left: var(--from-x);
-    top: var(--from-y);
+    transform: translate(var(--from-x), var(--from-y));
     opacity: 0;
   }
   15%,
@@ -76,8 +87,7 @@
     opacity: 1;
   }
   100% {
-    left: var(--to-x);
-    top: var(--to-y);
+    transform: translate(var(--to-x), var(--to-y));
     opacity: 0;
   }
 }
@@ -140,6 +150,7 @@
   transform: none;
 }
 
+.landing-motion:not(.is-on-screen) *,
 .landing-handoff:not(.is-visible) * {
   animation-play-state: paused;
 }
@@ -152,6 +163,7 @@
 
 .landing-scan {
   position: absolute;
+  top: 0;
   left: 6%;
   right: 6%;
   height: 2px;
@@ -161,10 +173,10 @@
 
 @keyframes landing-scan {
   from {
-    top: 8%;
+    transform: translateY(8cqh);
   }
   to {
-    top: 92%;
+    transform: translateY(92cqh);
   }
 }
 
