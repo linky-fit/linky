@@ -35,6 +35,12 @@ export const makeRelaySockets = (onSilent: (url: string) => void) => {
       super(url);
       const began = Date.now();
       this.addEventListener("open", () => {
+        // nostr-tools drops a socket that is slow to connect without closing it,
+        // and React Native on Android ignores a close before the open.
+        if (!this.onopen) {
+          this.close();
+          return;
+        }
         this.#patienceMs = patienceMs(Date.now() - began);
         live.add(this);
         this.#keepalive = setInterval(() => this.ask(), KEEPALIVE_MS);

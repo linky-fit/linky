@@ -89,3 +89,12 @@ it.each([
     expect(silent).toHaveLength(1);
   },
 );
+
+it("closes a socket that opens after the pool gave up on it, and leaves its replacement alone", () => {
+  const { RelaySocket, silent } = setup();
+  const socket = new RelaySocket("wss://relay.test");
+  socket.dispatchEvent(new Event("open"));
+  expect(closed).toEqual([socket]);
+  vi.advanceTimersByTime(120_000);
+  expect(silent).toEqual([]);
+});
