@@ -56,6 +56,9 @@ const nativeToProof = (
 ): Proof => {
   const { blindedMessage, blindingFactor, ephemeralE, secret } = output;
   const { amount, dleq, id } = signature;
+  // cashu-ts 4.10.2 and later accept another keyset only for blank outputs.
+  if (id !== blindedMessage.id)
+    throw new Error("signature is from another keyset");
   const K = mintKey(native, keyset, amount);
   const C_ = decompress(native, signature.C_);
   if (dleq) {

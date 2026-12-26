@@ -31,7 +31,7 @@ const KEYSETS = [
   "016236b07d9752d5e6c819034d2b4772e71562edacf62e15ec9cdeaeafa4841d78",
 ];
 const AMOUNT = Amount.from(8);
-const RANDOM_CASES = 12;
+const RANDOM_CASES = 8;
 const G = pointFromHex(
   "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
 );
@@ -76,8 +76,10 @@ const keysetOf = (id: string, mintKey: bigint): HasKeysetKeys => ({
   keys: { [AMOUNT.toString()]: G.multiply(mintKey).toHex(true) },
 });
 
-const signed = (output = OutputData.createSingleRandomData(8, KEYSETS[1]!)) => {
-  const mintKey = randomScalar();
+const signed = (
+  output = OutputData.createSingleRandomData(8, KEYSETS[1]!),
+  mintKey = randomScalar(),
+) => {
   return {
     output,
     keyset: keysetOf(output.blindedMessage.id, mintKey),
@@ -224,13 +226,17 @@ describe("FastOutputData", () => {
           );
       }
     });
-    const cases = outputs.map((output, index) => {
-      const { signature, ...rest } = signed(output);
-      const answer = index % 5 === 0 ? withoutDleq(signature) : signature;
-      return {
-        fast: () => FastOutputData.from(output).toProof(answer, rest.keyset),
-        expected: output.toProof(answer, rest.keyset),
-      };
+    const cases = outputs.flatMap((output, index) => {
+      const mintKey = randomScalar();
+      // Opposite keys give opposite proofs, so both signs of y always occur.
+      return [mintKey, SECP256K1_ORDER - mintKey].map((key) => {
+        const { signature, keyset } = signed(output, key);
+        const answer = index % 5 === 0 ? withoutDleq(signature) : signature;
+        return {
+          fast: () => FastOutputData.from(output).toProof(answer, keyset),
+          expected: output.toProof(answer, keyset),
+        };
+      });
     });
     nativeOnly();
     for (const { fast, expected } of cases) expect(fast()).toEqual(expected);
@@ -304,6 +310,16 @@ describe("FastOutputData", () => {
     const valid = signed();
     const dleq = change(valid.signature.dleq!);
     expectSameOutcome({ ...valid, signature: { ...valid.signature, dleq } });
+  });
+
+  it("leaves a signature from another keyset to cashu-ts", () => {
+    const { output, keyset, signature } = signed();
+    const answer = { ...signature, id: KEYSETS[0]! };
+    expectSameOutcome({ output, keyset, signature: answer });
+    nativeOnly();
+    expect(() => FastOutputData.from(output).toProof(answer, keyset)).toThrow(
+      "fell back to cashu-ts",
+    );
   });
 
   it("fails as cashu-ts does when a signature or key is missing", () => {
@@ -406,15 +422,17 @@ describe("FastOutputData", () => {
 
 describe("multiply", () => {
   it("returns noble's point for random scalars", () => {
-    const signs = new Set<string>();
     for (let index = 0; index < RANDOM_CASES; index += 1) {
       const scalar = randomScalar();
       const point = G.multiply(randomScalar());
-      const product = multiply(node, scalar, point).toHex(true);
-      expect(product).toBe(point.multiply(scalar).toHex(true));
-      signs.add(product.slice(0, 2));
+      const product = point.multiply(scalar);
+      expect(multiply(node, scalar, point).toHex(true)).toBe(
+        product.toHex(true),
+      );
+      expect(multiply(node, SECP256K1_ORDER - scalar, point).toHex(true)).toBe(
+        product.negate().toHex(true),
+      );
     }
-    expect(signs).toEqual(new Set(["02", "03"]));
   });
 });
 
