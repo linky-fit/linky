@@ -8,8 +8,10 @@ import {
   type IncomingCashu,
   minimumBitcoinSats,
   paymentNamedBy,
+  withMintedPaid,
 } from "./bitcoin";
 import { CzkAmount, Sats } from "./money";
+import { canHideFromHistory, historyEntries } from "./history";
 import type { Payment } from "./records";
 import { VariableSymbol } from "./variableSymbol";
 
@@ -130,5 +132,45 @@ describe("minimumBitcoinSats", () => {
     expect(minimumBitcoinSats(100)).toBe(10);
     expect(minimumBitcoinSats(1_000)).toBe(10);
     expect(minimumBitcoinSats(2_500)).toBe(30);
+  });
+});
+
+describe("withMintedPaid", () => {
+  const quoted = (name: string, quoteId: string, mintUrl = mint): Payment => {
+    const sale = payment(name, { mintUrl });
+    return { ...sale, bitcoin: sale.bitcoin && { ...sale.bitcoin, quoteId } };
+  };
+  const sale = quoted("sale", "quote-1");
+  const minted = new Set([
+    { paymentId: sale.id, quoteId: "quote-1", mintUrl: mint },
+  ]);
+
+  it("counts a minted sale once but allows hiding it only after it is recorded", () => {
+    const shown = withMintedPaid([sale], minted);
+    expect(shown[0]).toMatchObject({
+      status: "paid",
+      method: "lightning",
+      awaitingSave: true,
+    });
+    const entries = historyEntries(shown, []);
+    expect(entries.map((entry) => entry.receivedCzk)).toEqual([sale.amountCzk]);
+    expect(entries.map(canHideFromHistory)).toEqual([false]);
+    const paid = { ...sale, status: "paid", method: "lightning" } as const;
+    expect(
+      historyEntries(withMintedPaid([paid], minted), []).map(
+        canHideFromHistory,
+      ),
+    ).toEqual([true]);
+  });
+
+  it("leaves other sales, replacement quotes and settled rows alone", () => {
+    const rows: Payment[] = [
+      quoted("other-sale", "quote-1"),
+      quoted("sale", "quote-2"),
+      quoted("sale", "quote-1", "https://mint.example"),
+      { ...sale, status: "paid", method: "bank" },
+      { ...sale, status: "cancelled" },
+    ];
+    expect(withMintedPaid(rows, minted)).toEqual(rows);
   });
 });

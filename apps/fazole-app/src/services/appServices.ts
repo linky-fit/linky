@@ -14,7 +14,12 @@ import type { LinkyStore } from "@linky-fit/linksync";
 import type { LiveSource } from "@linky-fit/linksync/react";
 import { Effect, type Layer } from "effect";
 import type { AppConfig } from "../config";
-import type { CzkAmount, Payment, ShopProfile } from "../domain";
+import {
+  withMintedPaid,
+  type CzkAmount,
+  type Payment,
+  type ShopProfile,
+} from "../domain";
 import type { Account } from "../storage/account";
 import { makeLedger, type Ledger } from "../storage/ledger";
 import {
@@ -314,8 +319,21 @@ export const createAppServices = ({
       },
       mintUrl: { all: mintUrl, subscribe: repositories.settings.subscribe },
       records: {
-        all: readFazoleRecords(repositories.transactions),
-        subscribe: repositories.transactions.subscribe,
+        all: Effect.zipWith(
+          readFazoleRecords(repositories.transactions),
+          bitcoinPayments.minted.all,
+          (records, minted) => ({
+            ...records,
+            payments: withMintedPaid(records.payments, minted),
+          }),
+        ),
+        subscribe: (listener) => {
+          const stops = [
+            repositories.transactions.subscribe(listener),
+            bitcoinPayments.minted.subscribe(listener),
+          ];
+          return () => stops.forEach((stop) => stop());
+        },
       },
       balances: {
         all: Effect.promise(wallet.balances),

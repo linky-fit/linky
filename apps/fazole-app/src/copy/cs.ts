@@ -182,6 +182,9 @@ export const cs = {
     method: "Způsob platby",
     created: "Vytvořeno",
     paidAt: "Zaplaceno",
+    unsaved: "Zaplaceno · neuloženo",
+    unsavedDescription:
+      "Saty už máte v peněžence a platba se počítá do denního součtu. Pokud aplikaci načtete znovu před uložením platby, uvidíte ji opět ve stavu „Čeká“.",
     showQr: "Zobrazit QR kód",
     direct: "Přímá platba",
     note: "Poznámka",
