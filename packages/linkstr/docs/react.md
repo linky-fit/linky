@@ -8,7 +8,7 @@ The atoms live in the registry React reads through `RegistryContext`; without a 
 
 ## Configure
 
-`linkstrConfigAtom` holds a `LinkstrConfig | null`. Set it when an identity is available; set it to `null` on logout. While it is null, every command resolves with a `LinkstrNotConfigured` failure. The config is `linkstrServices`'s plus `allowInsecureLocalhost` and `inspector`; key the `inboxCursorStore`, `handledWrapStore` and `watchCoverageStore` storage by pubkey so switching accounts never reuses a cursor, a handled wrap or a watch's coverage.
+`linkstrConfigAtom` holds a `LinkstrConfig | null`. Set it when an identity is available; set it to `null` on logout. While it is null, every command resolves with a `LinkstrNotConfigured` failure. The config is `linkstrServices`'s plus `allowInsecureLocalhost`, `inspector` and `subscribeWakeups` ([concepts.md](./concepts.md#dead-connections-and-wakeups)); key the `inboxCursorStore`, `handledWrapStore` and `watchCoverageStore` storage by pubkey so switching accounts never reuses a cursor, a handled wrap or a watch's coverage.
 
 Build the config from `identityFromNsec(nsec)` and relay strings filtered through `Schema.is(RelayUrl)`, and set it from one effect mounted near the root: `useAtomSet(linkstrConfigAtom)(config)`.
 

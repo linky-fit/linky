@@ -1,3 +1,4 @@
+import * as Network from "expo-network";
 import { AppState } from "react-native";
 
 /** The OS suspends a backgrounded app, so background work waits for the foreground. */
@@ -9,4 +10,19 @@ export const subscribeWakeups = (wake: () => void): (() => void) => {
     if (state === "active") wake();
   });
   return () => subscription.remove();
+};
+
+/** Calls `wake` whenever a relay connection may have died unnoticed: also when the phone connects to another network. */
+export const subscribeRelayWakeups = (wake: () => void): (() => void) => {
+  const unsubscribe = subscribeWakeups(wake);
+  let connectedBy: Network.NetworkStateType | undefined;
+  const network = Network.addNetworkStateListener(({ isConnected, type }) => {
+    const previous = connectedBy;
+    connectedBy = isConnected === false ? undefined : type;
+    if (connectedBy !== undefined && connectedBy !== previous) wake();
+  });
+  return () => {
+    unsubscribe();
+    network.remove();
+  };
 };

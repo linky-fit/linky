@@ -102,7 +102,7 @@ Everything else (seen receipts, payment notices, bank offers, plain events) is s
 
 - Delivery is FIFO per recipient. Up to four recipients can send concurrently. A retry sleeps without taking a slot, so a missing inbox only holds up that recipient’s later messages.
 - Delivery errors (`RecipientNotReached`, `NoRelayReachable`, `WrapNotDelivered`) are retried automatically: sleep 1 s, doubling to a 60 s cap, forever. You never retry a queued job yourself.
-- A browser `online` event wakes sleeping retries. Enqueueing work for another peer leaves their backoff intact.
+- A browser `online` event wakes sleeping retries, and so does a [wakeup](./concepts.md#dead-connections-and-wakeups) of the transport. Enqueueing work for another peer leaves their backoff intact.
 - Only two things end a job without success: an unexpected defect (`OutboxJobFailed` with `reason: "unexpected-error"`) and a job enqueued under another pubkey found at startup (`reason: "identity-changed"`). Jobs are never sent under a different key than they were enqueued with.
 - A completed job stays stored as `awaiting-ack` until you `ack(jobId)`. Rebuilding the service re-emits every unacked result (at-least-once), so result handlers must be idempotent.
 

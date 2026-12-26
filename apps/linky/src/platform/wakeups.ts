@@ -13,3 +13,6 @@ export const subscribeWakeups = (wake: () => void): (() => void) => {
     document.removeEventListener("visibilitychange", onVisible);
   };
 };
+
+/** Calls `wake` whenever a relay connection may have died unnoticed. */
+export const subscribeRelayWakeups = subscribeWakeups;

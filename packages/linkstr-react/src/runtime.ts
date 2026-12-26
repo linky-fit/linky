@@ -40,6 +40,7 @@ export const linkstrRuntimeAtom = Atom.runtime((get) => {
                   config.transport ??
                     makeNostrTransportSimplePool({
                       allowInsecureLocalhost: config.allowInsecureLocalhost,
+                      subscribeWakeups: config.subscribeWakeups,
                       auth: config.dmRelays
                         ? {
                             secretKey: config.secretKey,

@@ -33,7 +33,7 @@ Both take `secretKey`, `readRelays` and `writeRelays` (arrays of `RelayUrl`) and
 
 **`makeLinkstrRuntime(config)`** takes the same options as `runLinkstr`. Use `runtime.runPromise(effect)` for a related series of operations such as a call. They share the relay pool and peer discovery cache. Await the last send before `await runtime.dispose()`, which closes the connections and interrupts pending work.
 
-**`linkstrServices(config)`** is the same composition as a `Layer`, for a runtime that outlives one call (a long-running process, a React app). `writeRelays` and `transport` are required; the usual transport is `NostrTransportSimplePool`, or `makeNostrTransportSimplePool({ allowInsecureLocalhost: true })` for a local relay. Decorate the transport first when you want observability ([diagnostics.md](./diagnostics.md)):
+**`linkstrServices(config)`** is the same composition as a `Layer`, for a runtime that outlives one call (a long-running process, a React app). `writeRelays` and `transport` are required; the usual transport is `NostrTransportSimplePool`, or `makeNostrTransportSimplePool({ allowInsecureLocalhost: true })` for a local relay. An app that can be suspended or change networks also passes `subscribeWakeups` ([concepts.md](./concepts.md#dead-connections-and-wakeups)). Decorate the transport first when you want observability ([diagnostics.md](./diagnostics.md)):
 
 ```ts
 import { Effect, ManagedRuntime } from "effect";

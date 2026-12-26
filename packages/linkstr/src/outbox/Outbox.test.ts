@@ -12,9 +12,14 @@ import { Emoji, ReactionDraft, RetractionDraft } from "../reactions/domain";
 import { Reactions } from "../reactions/Reactions";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
 import type { LinkstrIdentityService } from "../services/LinkstrIdentity";
-import type { NostrTransport } from "../services/NostrTransport";
+import { NostrTransport } from "../services/NostrTransport";
 import { RelayPolicy } from "../services/RelayPolicy";
-import { makeIdentity, recipientOf, stubWrapTransport } from "../testing";
+import {
+  makeIdentity,
+  recipientOf,
+  stubWrapTransport,
+  stubWrapTransportService,
+} from "../testing";
 import { OutboxRef } from "./domain";
 import type { OutboxOperation } from "./domain";
 import { AppMessages } from "../appMessages/AppMessages";
@@ -43,15 +48,16 @@ const outboxLayer = (
 ): Layer.Layer<Outbox> =>
   Outbox.layer.pipe(
     Layer.provide([
-      Chat.layer,
-      Reactions.layer,
-      AppMessages.layer,
-      Layer.succeed(OutboxStore, store),
-    ]),
-    Layer.provide([
+      // Only the sends get the transport: the outbox must do without one.
+      Layer.mergeAll(Chat.layer, Reactions.layer, AppMessages.layer).pipe(
+        Layer.provide([
+          LinkstrIdentity.fromSecretKey(identity.secretKey),
+          RelayPolicy.fixed({ readRelays: [relay], writeRelays: [relay] }),
+          transport,
+        ]),
+      ),
       LinkstrIdentity.fromSecretKey(identity.secretKey),
-      RelayPolicy.fixed({ readRelays: [relay], writeRelays: [relay] }),
-      transport,
+      Layer.succeed(OutboxStore, store),
     ]),
   );
 
@@ -79,6 +85,28 @@ const rumorsForBob = (published: ReadonlyArray<SignedWrapEvent>) =>
     .map((wrap) => Result.getOrThrow(unwrapToRumor(wrap, bob.secretKey)));
 
 describe("Outbox", () => {
+  it("retries every 5 s while the transport was just woken", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const published: Array<SignedWrapEvent> = [];
+    const transport = Layer.succeed(NostrTransport, {
+      ...stubWrapTransportService(published, () => false),
+      woken: Effect.void,
+    });
+    const running = runOutbox(
+      outboxLayer(alice, makeStore(), transport).pipe(Layer.provide(transport)),
+      Effect.gen(function* () {
+        const outbox = yield* Outbox;
+        yield* outbox.enqueue(textOp("hi"), OutboxRef.make("hi"));
+        yield* Effect.sleep(13_000);
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(13_000);
+    await running;
+    // After 0, 1, 3, 7 and 12 s; without the wakeup the fifth comes after 15 s.
+    expect(rumorsForBob(published)).toHaveLength(5);
+  });
+
   it("keeps FIFO per peer while an unreachable inbox retries", async () => {
     const published: SignedWrapEvent[] = [];
     const carol = makeIdentity();

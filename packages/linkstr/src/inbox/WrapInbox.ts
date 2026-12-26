@@ -496,6 +496,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
               return advanceWhenSettled;
             });
             return resubscribeForever(
+              transport,
               Effect.andThen(
                 Effect.exit(subscribeAndWalk(relay)),
                 afterAttempt,

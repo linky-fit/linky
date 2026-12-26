@@ -6,6 +6,7 @@ import type {
   NostrTransport,
   OutboxStore,
   RelayPolicyService,
+  SubscribeWakeups,
   WatchCoverageStore,
 } from "@linky-fit/linkstr";
 import type { Layer } from "effect";
@@ -38,6 +39,8 @@ export interface LinkstrConfig extends RelayPolicyService {
    * again.
    */
   readonly watchCoverageStore?: Layer.Layer<WatchCoverageStore>;
+  /** Reports a network change or a return to the foreground, so dead relay connections are replaced at once. */
+  readonly subscribeWakeups?: SubscribeWakeups;
   /** Streams diagnostics through `inspectorEventsAtom` when true. */
   readonly inspector?: boolean;
 }
