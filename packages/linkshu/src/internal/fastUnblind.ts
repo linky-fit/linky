@@ -1,5 +1,4 @@
 import {
-  hashToCurve,
   hash_e,
   OutputData,
   stripDleq,
@@ -12,6 +11,7 @@ import {
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import {
   decompress,
+  fastHashToCurve,
   multiply,
   multiplyBase,
   nativeSecp256k1,
@@ -117,7 +117,8 @@ const hasVerifiedDleq = (
   try {
     const K = mintKey(native, keysetOf(id), amount);
     const r = scalarFromHex(dleq.r);
-    const B_ = hashToCurve(utf8ToBytes(secret)).add(multiplyBase(native, r));
+    const Y = fastHashToCurve(native, utf8ToBytes(secret));
+    const B_ = Y.add(multiplyBase(native, r));
     const C_ = decompress(native, C).add(multiply(native, r, K));
     assertDleq(native, dleq, B_, C_, K);
     return true;

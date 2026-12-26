@@ -1,18 +1,30 @@
 import {
+  CTSError,
   deriveSecretAndBlindingFactor,
   type Mint,
+  type Proof,
   type RequestFn,
   type Wallet,
 } from "@cashu/cashu-ts";
-import { bytesToHex } from "@noble/hashes/utils.js";
+import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import {
   createFastDeterministicOutput,
   makeFastOutputDataCreator,
 } from "../../internal/fastBlind";
 import { withoutVerifiedDleqs } from "../../internal/fastUnblind";
-import { nativeSecp256k1 } from "../../internal/nativeSecp256k1";
+import {
+  fastHashToCurve,
+  nativeSecp256k1,
+} from "../../internal/nativeSecp256k1";
 
 const WALLET_LOAD_TIMEOUT_MS = 15_000;
+const KNOWN_KEYSET_ID = /^0[01][0-9a-f]+$/;
+
+/** cashu-ts 4.9 and later take the limit from the mint; before it was 100. */
+const maxStatesPerRequest = (wallet: Wallet): number => {
+  const limit: unknown = Reflect.get(wallet, "maxArrayLength");
+  return typeof limit === "number" ? limit : 100;
+};
 
 interface LoadWalletArgs {
   Mint: typeof Mint;
@@ -77,6 +89,29 @@ export const loadWallet = async (
         config,
         outputType,
       );
+    const check = wallet.checkProofsStates.bind(wallet);
+    // cashu-ts's own check hashes every secret in plain JS. It still gets
+    // what it may split or refuse: large sets and unknown keyset versions.
+    wallet.checkProofsStates = async (
+      proofs: Array<Pick<Proof, "secret"> & { readonly id?: string }>,
+    ) => {
+      if (
+        proofs.length > maxStatesPerRequest(wallet) ||
+        !proofs.every(({ id }) => KNOWN_KEYSET_ID.test(id ?? ""))
+      )
+        return check(proofs);
+      const Ys = proofs.map(({ secret }) =>
+        fastHashToCurve(native, utf8ToBytes(secret)).toHex(true),
+      );
+      const { states } = await mint.check({ Ys });
+      const stateByY = new Map(states.map((state) => [state.Y, state]));
+      return Ys.map((Y) => {
+        const state = stateByY.get(Y);
+        if (state === undefined)
+          throw new CTSError("Could not find state for proof with Y: " + Y);
+        return state;
+      });
+    };
   }
   const seed = args.bip39seed;
   if (seed !== undefined) {
