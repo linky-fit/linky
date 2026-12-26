@@ -16,6 +16,7 @@ import { useSiteLocale } from "../useSiteLocale";
 import {
   profileLinks,
   formatShortNpub,
+  readMobilePlatform,
   readSharedProfile,
   type SharedProfile,
 } from "./sharedProfile";
@@ -69,7 +70,10 @@ function ProfileView({
   copy: ProfileCopy;
   profile: SharedProfile;
 }) {
-  const { app, web } = profileLinks(profile.npub, window.location.search);
+  const { app, web } = profileLinks(
+    profile.npub,
+    readMobilePlatform(navigator),
+  );
   const name = profile.name ?? formatShortNpub(profile.npub);
   return (
     <Stack testID="shared-profile" alignItems="center" gap="$xxl">
