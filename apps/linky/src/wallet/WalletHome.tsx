@@ -92,7 +92,8 @@ export function WalletHome() {
     <Stack flexGrow={1} gap="$xxl" justifyContent="space-between">
       <Stack gap="$xxl">
         <Stack alignItems="center" gap="$xs" paddingTop="$xxl">
-          {loaded ? (
+          {/* A long restore shows a part of the balance, but not a 0 that only means nothing has arrived. */}
+          {loaded && (whole || cashuTotalBalance > 0) ? (
             <DisplayAmount
               amount={cashuTotalBalance}
               accessibilityLabel={t("cashuBalance")}
