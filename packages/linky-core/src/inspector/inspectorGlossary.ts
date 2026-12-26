@@ -532,6 +532,12 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "linkshu measured a mint's Lightning fee by pricing another mint's unpaid invoice as a melt quote. Nothing is paid; links carry both quote ids.",
   "npubCash.claimsUnsaved":
     "Storage refused to keep tokens Linky's npub.cash server had just handed out, each only once. They are held in memory for this session and received at once; while one is neither saved nor received, the user is asked to copy it.",
+  "npubCash.paidPushed":
+    "npubcash-server said over its websocket that a payment to the user's lightning address was paid. It only starts the claim sweep early; the npubCash.upstreamQuotesListed row that follows shares the quote link.",
+  "npubCash.pushClosed":
+    "The websocket that announces payments to the user's lightning address closed or was never accepted; the summary gives the reason and the next attempt. The 30 s claim poll finds the payments meanwhile. Closing it with the app in the background emits nothing.",
+  "npubCash.pushOpened":
+    "npubcash-server accepted this device on the websocket that announces payments to the user's lightning address. It announces to the device of the account that signed in last; each repeats its sign-in with the 30 s poll, which emits nothing.",
   "npubCash.upstreamQuotesListed":
     "The wallet asked upstream npub.cash which mint quotes for the user's <npub>@npub.cash address were paid; the payload counts what was listed and what was new. Each new quote is then minted by a linkshu topup.adopt operation sharing its quote link.",
   "melt.resume":
