@@ -9,6 +9,7 @@ import {
   Layer,
   Option,
   Queue,
+  Schedule,
   Semaphore,
   Stream,
 } from "effect";
@@ -69,6 +70,10 @@ import { OutboxStore } from "./OutboxStore";
 const INITIAL_BACKOFF = Duration.seconds(1);
 const MAX_BACKOFF = Duration.seconds(60);
 const WOKEN_BACKOFF = Duration.seconds(5);
+const STORE_RETRY = Schedule.min([
+  Schedule.exponential(INITIAL_BACKOFF),
+  Schedule.spaced(MAX_BACKOFF),
+]);
 const MAX_UNACCEPTED_SENDS = 4;
 /** Bounds the publishes that wait for relays that never answer. */
 const MAX_UNFINISHED_SENDS = 16;
@@ -309,12 +314,15 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
       result: OutboxResult,
     ): Effect.Effect<void> =>
       Effect.gen(function* () {
-        yield* store.update(
-          new StoredOutboxJob({
-            ...job,
-            state: { _tag: "awaiting-ack", result },
-          }),
-        );
+        // A full storage throws. The job is done, so only the write runs again.
+        yield* store
+          .update(
+            new StoredOutboxJob({
+              ...job,
+              state: { _tag: "awaiting-ack", result },
+            }),
+          )
+          .pipe(Effect.sandbox, Effect.retry(STORE_RETRY), Effect.orDie);
         yield* Queue.offer(terminals, result);
         inspector.emit(() =>
           result._tag === "OutboxJobSucceeded"

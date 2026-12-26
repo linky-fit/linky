@@ -204,6 +204,81 @@ describe("Outbox", () => {
     ]);
   });
 
+  describe("when the write that ends a sent job fails once", () => {
+    const failingStore = () => {
+      const store = makeStore();
+      let failures = 0;
+      return {
+        store,
+        failures: () => failures,
+        failing: {
+          ...store,
+          update: (job) =>
+            Effect.suspend(() => {
+              if (job.state._tag !== "awaiting-ack" || failures > 0)
+                return store.update(job);
+              failures++;
+              throw new Error("QuotaExceededError");
+            }),
+        } satisfies OutboxStoreService,
+      };
+    };
+
+    it("reports the job in the same session without sending it again", async () => {
+      const published: Array<SignedWrapEvent> = [];
+      const { store, failing } = failingStore();
+      const { result, stored } = await runOutbox(
+        outboxLayer(alice, failing, stubTransport(published, { accept: true })),
+        Effect.gen(function* () {
+          const outbox = yield* Outbox;
+          yield* outbox.enqueue(textOp("hi"), OutboxRef.make("hi"));
+          const result = yield* Stream.runHead(outbox.results);
+          return {
+            result,
+            stored: yield* store.loadAll,
+          };
+        }),
+      );
+      expect(Option.getOrThrow(result)).toMatchObject({
+        _tag: "OutboxJobSucceeded",
+        ref: "hi",
+      });
+      expect(stored.map((job) => job.state._tag)).toEqual(["awaiting-ack"]);
+      expect(rumorsForBob(published)).toHaveLength(1);
+    });
+
+    it("sends the same rumor again without a push mark after a restart", async () => {
+      const published: Array<SignedWrapEvent> = [];
+      const { store, failing, failures } = failingStore();
+      const transport = stubTransport(published, { accept: true });
+      const { rumorId } = await runOutbox(
+        outboxLayer(alice, failing, transport),
+        Effect.gen(function* () {
+          const outbox = yield* Outbox;
+          const receipt = yield* outbox.enqueue(
+            textOp("hi"),
+            OutboxRef.make("hi"),
+          );
+          yield* Effect.promise(() =>
+            vi.waitFor(() => expect(failures()).toBe(1)),
+          );
+          return receipt;
+        }),
+      );
+      const firstCopies = published.splice(0);
+      const result = await runOutbox(
+        outboxLayer(alice, store, transport),
+        Effect.flatMap(Outbox, (outbox) => Stream.runHead(outbox.results)),
+      );
+      expect(Option.getOrThrow(result)._tag).toBe("OutboxJobSucceeded");
+      expect(
+        rumorsForBob([...firstCopies, ...published]).map((rumor) => rumor.id),
+      ).toEqual([rumorId, rumorId]);
+      expect(firstCopies.some(hasPushMarker)).toBe(true);
+      expect(published.some(hasPushMarker)).toBe(false);
+    });
+  });
+
   it("returns a deterministic rumorId equal to the delivered rumor id", async () => {
     const published: Array<SignedWrapEvent> = [];
     const store = makeStore();
