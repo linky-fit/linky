@@ -34,7 +34,6 @@ const defaultRecipients = [
 const defaultRelays = [
   "wss://relay.damus.io",
   "wss://nos.lol",
-  "wss://relay.0xchat.com",
   "wss://nostr.linky.fit",
 ];
 
