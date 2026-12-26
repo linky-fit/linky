@@ -24,13 +24,27 @@ export const readSharedProfile = (): SharedProfile | null =>
     ),
   );
 
-export const profileLinks = (npub: string, search: string) => ({
-  app:
-    new URLSearchParams(search).get("nfc") === "1"
-      ? `linky://add/${npub}`
-      : null,
-  web: `${linkyWebAppUrl}/#add/${npub}`,
-});
+type MobilePlatform = "android" | "ios";
+
+export const readMobilePlatform = ({
+  userAgent,
+  maxTouchPoints,
+}: Pick<Navigator, "userAgent" | "maxTouchPoints">): MobilePlatform | null => {
+  if (/android/i.test(userAgent)) return "android";
+  if (/iphone|ipad|ipod/i.test(userAgent)) return "ios";
+  // iPadOS reports itself as a Mac; no Mac has a touch screen.
+  return /macintosh/i.test(userAgent) && maxTouchPoints > 1 ? "ios" : null;
+};
+
+/** `app` opens the native app; Android falls back to `web` by itself, iOS cannot. */
+export const profileLinks = (npub: string, platform: MobilePlatform | null) => {
+  const web = `${linkyWebAppUrl}/#add/${npub}`;
+  const app = {
+    android: `intent://add/${npub}#Intent;scheme=linky;package=fit.linky.app;S.browser_fallback_url=${encodeURIComponent(web)};end`,
+    ios: `linky://add/${npub}`,
+  };
+  return { app: platform && app[platform], web };
+};
 
 export const formatShortNpub = (npub: string): string =>
   `${npub.slice(0, 10)}…${npub.slice(-4)}`;

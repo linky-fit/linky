@@ -9,13 +9,14 @@ import {
   Stack,
   Text,
 } from "@linky-fit/ui";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { SiteLayout } from "../SiteLayout";
 import type { SiteLocale } from "../sitePreferences";
 import { useSiteLocale } from "../useSiteLocale";
 import {
   profileLinks,
   formatShortNpub,
+  readMobilePlatform,
   readSharedProfile,
   type SharedProfile,
 } from "./sharedProfile";
@@ -69,7 +70,11 @@ function ProfileView({
   copy: ProfileCopy;
   profile: SharedProfile;
 }) {
-  const { app, web } = profileLinks(profile.npub, window.location.search);
+  const { app, web } = profileLinks(
+    profile.npub,
+    readMobilePlatform(navigator),
+  );
+  const [triedApp, setTriedApp] = useState(false);
   const name = profile.name ?? formatShortNpub(profile.npub);
   return (
     <Stack testID="shared-profile" alignItems="center" gap="$xxl">
@@ -118,11 +123,15 @@ function ProfileView({
       <Stack alignSelf="stretch" gap="$sm">
         <Button
           icon="MessageCircle"
-          onPress={() => window.location.assign(app ?? web)}
+          onPress={() => {
+            setTriedApp(app !== null);
+            window.location.assign(app ?? web);
+          }}
         >
           {copy.openInLinky}
         </Button>
-        {app ? (
+        {/* A page cannot tell that iOS had no app to open. */}
+        {triedApp ? (
           <Button
             variant="secondary"
             onPress={() => window.location.assign(web)}
