@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join, parse } from "node:path";
 
 /**
@@ -17,15 +17,8 @@ const injectionPoint = "self.__WB_MANIFEST";
 const precached = new Bun.Glob("**/*.{js,wasm,css,html,woff2,ttf,png,svg}");
 const loadedOnDemand = /^_expo\/static\/js\/web\/pdf-/;
 
-// Signing in reloads the page, often while a first visit still downloads: the onboarding screens come first, then what opens the database.
-const downloadedFirst = [
-  ...(await readdir(join(root, "app/(onboarding)")))
-    .map((file) => parse(file).name)
-    .sort(),
-  "Db",
-  "Shared",
-  "sqlite3",
-];
+// Signing in reloads the page, often while a first visit still downloads, and that start waits for the files that open the database.
+const downloadedFirst = ["Db", "Shared", "sqlite3"];
 
 const downloadRank = (url: string) => {
   const nameWithoutHash = parse(url).name.replace(/[-.][0-9a-f]{32}$/, "");

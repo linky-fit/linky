@@ -42,18 +42,15 @@ import {
 } from "./evoluWebStorage.web";
 import { installIosViewportHeal } from "./iosViewportHeal.web";
 import { WALLET_WORK_LOCK_NAME } from "./pwaUpdate.web";
-import { isDownloadingFirstCopy } from "./serviceWorker.web";
 
 /*
  * The web boot's guards, the Vite app's: boot stages and errors go to the
- * redacted diagnostics, a boot stuck for 15 s shows its error (up to 120 s
- * while the browser downloads its first copy of the app), and the HTML shell's
- * watchdog (scripts/buildBootShell.ts) hears when the app mounts, fails or
- * waits on the user.
+ * redacted diagnostics, a boot stuck for 15 s shows its error, and the HTML
+ * shell's watchdog (scripts/buildBootShell.ts) hears when the app mounts,
+ * fails or waits on the user.
  */
 
 const STUCK_BOOT_MS = 15_000;
-const FIRST_DOWNLOAD_LIMIT_MS = 120_000;
 const WIPE_WALLET_LOCK_TIMEOUT_MS = 30_000;
 
 const diagnostics = makeBootDiagnostics({
@@ -68,25 +65,12 @@ export const {
   recordBootStage,
 } = diagnostics;
 
-let begun = false;
 let mounted = false;
 let stuckTimer = 0;
 
 const armStuckTimer = (): void => {
   window.clearTimeout(stuckTimer);
   stuckTimer = window.setTimeout(() => {
-    if (
-      isDownloadingFirstCopy() &&
-      performance.now() < FIRST_DOWNLOAD_LIMIT_MS
-    ) {
-      reportAppLog({
-        tag: "boot.stillDownloading",
-        summary: "Boot goes on waiting: the app still downloads",
-        payload: { stage: getBootDiagnosticSnapshot().currentStage },
-      });
-      resumeBoot();
-      return;
-    }
     failBoot(
       new Error(
         `Boot stuck after 15s at stage: ${getBootDiagnosticSnapshot().currentStage}`,
@@ -101,8 +85,7 @@ export const failBoot = (error: unknown, source: string): void => {
   window.clearTimeout(stuckTimer);
   if (mounted) return;
   diagnostics.recordBootError(error, source);
-  // Before the root layout loads, nothing can show the error, so the shell's watchdog stays on to start the page over.
-  if (begun) window.dispatchEvent(new Event("linky-boot-failed"));
+  window.dispatchEvent(new Event("linky-boot-failed"));
   const evoluError = evoluBootError(error);
   setBootStatus(
     evoluError !== null && OTHER_TAB_ERRORS.has(evoluError.type)
@@ -127,11 +110,8 @@ export const failBootstrap = (error: unknown): void => {
 };
 
 export const beginBoot = (): void => {
-  begun = true;
   recordBootStage("init");
-  // The shell's watchdog has run since the page's HTML arrived and would clear and restart a slow first download before this guard decides.
-  if (isDownloadingFirstCopy()) resumeBoot();
-  else armStuckTimer();
+  armStuckTimer();
   installIosViewportHeal();
 };
 

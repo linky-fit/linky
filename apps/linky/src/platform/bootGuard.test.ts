@@ -4,11 +4,6 @@ import { makeWebLocks } from "../../test/webLocks";
 // Transforms the module graph before the first test's timeout starts; each test still loads its own copy.
 import "./bootGuard";
 
-const download = vi.hoisted(() => ({ running: false }));
-
-vi.mock("./serviceWorker.web", () => ({
-  isDownloadingFirstCopy: () => download.running,
-}));
 vi.mock("./config", () => ({ appConfig: { appVersion: "test" } }));
 vi.mock("./buildInfo", () => ({ appCommit: "0123abc" }));
 
@@ -38,7 +33,6 @@ describe("bootGuard", () => {
 
   afterEach(() => {
     vi.useRealTimers();
-    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -54,41 +48,6 @@ describe("bootGuard", () => {
     expect(stored).not.toContain(nsec);
     expect(stored).not.toContain(token);
   });
-
-  it("leaves the shell's watchdog on for an error before the app can show one", async () => {
-    const { guard } = await loadGuard();
-    const seen = events();
-
-    guard.failBoot(new Error("root layout did not load"), "window-error");
-    expect(seen).toEqual([]);
-
-    guard.beginBoot();
-    guard.failBoot(new Error("no database"), "bootstrap-catch");
-    expect(seen).toEqual(["linky-boot-failed"]);
-  });
-
-  it.each([
-    { downloadEndsAfterMs: 0, failsAfterMs: 15_000 },
-    { downloadEndsAfterMs: 40_000, failsAfterMs: 45_000 },
-    { downloadEndsAfterMs: Infinity, failsAfterMs: 120_000 },
-  ])(
-    "shows a hung boot's error after $failsAfterMs ms when the first download ends after $downloadEndsAfterMs ms",
-    async ({ downloadEndsAfterMs, failsAfterMs }) => {
-      const { guard, status } = await loadGuard();
-      vi.useFakeTimers();
-      vi.spyOn(performance, "now").mockImplementation(() => Date.now());
-      vi.setSystemTime(0);
-      download.running = downloadEndsAfterMs > 0;
-      if (Number.isFinite(downloadEndsAfterMs))
-        setTimeout(() => (download.running = false), downloadEndsAfterMs);
-
-      guard.beginBoot();
-      await vi.advanceTimersByTimeAsync(failsAfterMs - 1);
-      expect(status()._tag).toBe("Booting");
-      await vi.advanceTimersByTimeAsync(1);
-      expect(status()._tag).toBe("Failed");
-    },
-  );
 
   it("wipes local data only once no tab runs wallet work", async () => {
     const locks = makeWebLocks();
