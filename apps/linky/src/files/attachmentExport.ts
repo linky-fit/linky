@@ -1,8 +1,10 @@
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { getInspectorEmissionEnabled } from "@linky-fit/linky-core/inspector/inspector";
 import { privateFileExportName } from "@linky-fit/linky-core/lib/privateFileName";
-import { isPdfFileType } from "@linky-fit/linky-core/lib/privateImageMessage";
-import { decodeBase64Url } from "@linky-fit/linky-core/utils/base64";
+import {
+  decodeBase64UrlFast,
+  isPdfFileType,
+} from "@linky-fit/linky-core/lib/privateImageMessage";
 import { Platform } from "react-native";
 import {
   isCancelledShareError,
@@ -48,7 +50,7 @@ const report = (
 
 const fileOf = (attachment: AttachmentExport): ExportedFile => ({
   bytes:
-    decodeBase64Url(
+    decodeBase64UrlFast(
       attachment.dataUri.slice(attachment.dataUri.indexOf(",") + 1),
     ) ?? new Uint8Array(),
   fileName: privateFileExportName(attachment.fileType, attachment.fileName),

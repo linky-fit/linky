@@ -3,14 +3,12 @@ import {
   makeBlossomUploadAuthHeader,
   UnixSeconds,
 } from "@linky-fit/linkstr";
-import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex } from "@noble/hashes/utils.js";
 import { Schema } from "effect";
 import { reportAppLog } from "../inspector/appLog";
-import { decodeBase64Url } from "../utils/base64";
 import { nowSeconds } from "../utils/time";
 import { getUnknownErrorMessage } from "../utils/unknown";
 import { isHttpUrl } from "../utils/validation";
+import { decodeBase64UrlFast, sha256HexAsync } from "./privateImageMessage";
 import type { BlossomServer } from "./privateImageUpload";
 
 const decodeUpload = Schema.decodeUnknownSync(
@@ -41,13 +39,13 @@ export const makeProfilePictureUpload =
     const match = /^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/.exec(
       value,
     );
-    const bytes = match ? decodeBase64Url(match[2]!) : null;
+    const bytes = match ? decodeBase64UrlFast(match[2]!) : null;
     if (!match || !bytes?.byteLength)
       throw new Error("profile-picture-invalid");
     const secretKey = decodeNsec(nsec);
     if (!secretKey) throw new Error("profile-picture-auth-failed");
 
-    const hash = bytesToHex(sha256(bytes));
+    const hash = await sha256HexAsync(bytes);
     const links = { blob: hash };
     reportAppLog({
       tag: "profile.pictureUploadStarted",
