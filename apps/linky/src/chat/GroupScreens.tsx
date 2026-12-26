@@ -31,27 +31,20 @@ import {
   useGroupConversations,
 } from "@linky-fit/linky-core/react/messages/useGroupConversations";
 import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import {
-  formatChatDayLabel,
-  normalizeLocale,
-  formatShortNpub,
-} from "@linky-fit/linky-core/utils/formatting";
+import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { normalizeSearchText } from "@linky-fit/linky-core/utils/searchText";
 import {
   Avatar,
   Button,
   Chip,
-  Divider,
   EmptyState,
   GroupAvatar,
   Icon,
   IconButton,
   ListRow,
   LoadingState,
-  DaySeparator,
-  MessageLink,
-  MessageTimeReserve,
   type MessageInputHandle,
   ReplyPreview,
   MessageComposerFrame,
@@ -64,7 +57,6 @@ import {
   Text,
   TextField,
   VirtualList,
-  VirtualListHighlight,
 } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
 import {
@@ -75,16 +67,10 @@ import {
   useState,
   type Ref,
 } from "react";
-import { Platform } from "react-native";
-import {
-  formatChatTime,
-  messageLayout,
-  parseInlineEntities,
-} from "@linky-fit/linky-core/lib/chatMessageLayout";
+import { messageLayout } from "@linky-fit/linky-core/lib/chatMessageLayout";
 import { useCopyText } from "../contacts/clipboard";
 import { useContactsNavigate } from "../contacts/useContactsNavigate";
-import { SharedListingCard } from "../collaboration/SharedListingCard";
-import { ContactPill, MessageEntityPreview } from "./MessagePills";
+import { MessageEntityPreview } from "./MessagePills";
 import { useComposerText } from "./useComposerText";
 import { useMentionPicker } from "./MentionPicker";
 import { useGroupSeen } from "./groupSeenReceipts";
@@ -93,10 +79,10 @@ import { useStagedAttachments } from "../files/stagedAttachments";
 import { uploadStagedFile } from "../files/privateFileUpload";
 import { usePickFiles } from "../files/usePickFiles";
 import { stageBrowserFile } from "../platform/pickedFiles";
-import { PrivateAttachment, StagedAttachments } from "./ChatAttachments";
+import { StagedAttachments } from "./ChatAttachments";
 import { createMessageIdSet } from "./conversationStores";
-import { groupMessageBody, groupRenameText } from "./groupMessageText";
-import { ChatBubble, UnreadDivider } from "./ChatBubble";
+import { groupMessageBody } from "./groupMessageText";
+import { GroupMessageRow, type GroupRowActions } from "./GroupMessageRow";
 import { MessageMenuHost } from "./ChatMessageMenuHost";
 import { useKeyboardRevealSync } from "../navigation/keyboardMotion";
 import { AppScreen } from "../navigation/AppScreen";
@@ -348,7 +334,7 @@ function Conversation({
         : undefined,
     [group.messages, me, unreadAfterSec],
   );
-  const { t, lang } = useTranslation();
+  const { t } = useTranslation();
   const { push } = useNavigate();
   const {
     effectiveProfileName: profileName,
@@ -393,238 +379,79 @@ function Conversation({
       ),
     [rows],
   );
-  const renderRow = (
-    { message, startsDay, groupPosition, showTime }: (typeof rows)[number],
-    preview = false,
-  ) => {
-    const sender = people.find((person) => person.pubkey === message.from);
-    if (message.renamedTo !== null && !message.deleted && !preview)
+  // Rows keep one set of actions, so a row re-renders only when what it shows changes.
+  const latestActions = useLatest({ openChat, openNpubContact, people, push });
+  const rowActions = useMemo<GroupRowActions>(
+    () => ({
+      onOpenActions: (message, lifted) =>
+        menu.current?.open(message.messageId, lifted),
+      onReact: (message, emoji) => commands.current?.react(message, emoji),
+      onReply: (message) => commands.current?.select("reply", message),
+      onShowMessage: (id) => list.current?.scrollToKey(id, { highlight: true }),
+      onOpenNpubContact: (npub) => latestActions.current.openNpubContact(npub),
+      onOpenSender: (key) => {
+        const { openChat, people } = latestActions.current;
+        const person = people.find(({ pubkey }) => pubkey === key);
+        if (person) openChat(person);
+      },
+      onOpenSharedListing: ({ author, listing }) =>
+        latestActions.current.push({
+          kind: "listing",
+          id: { author, listingId: listing.id },
+        }),
+    }),
+    [latestActions, list, menu],
+  );
+  const renderRow = useCallback(
+    ({ message, ...layout }: (typeof rows)[number], preview = false) => {
+      const sender = people.find((person) => person.pubkey === message.from);
+      const replied =
+        message.replyTo === null
+          ? undefined
+          : byId.get(message.replyTo)?.message;
+      const author =
+        replied &&
+        (replied.from === me
+          ? t("nearbyYou")
+          : people.find((person) => person.pubkey === replied.from)?.name);
       return (
-        <Stack gap="$none">
-          {startsDay ? (
-            <DaySeparator
-              label={formatChatDayLabel(message.sentAt * 1000, lang, t)}
-            />
-          ) : null}
-          {message === firstUnread ? <UnreadDivider /> : null}
-          <Row alignItems="center" justifyContent="center">
-            <Text
-              flexShrink={1}
-              testID="group-renamed"
-              variant="caption"
-              color="$colorMuted"
-              textAlign="center"
-              paddingVertical="$sm"
-            >
-              {groupRenameText(
-                message.renamedTo,
-                sender?.name ?? t("nearbyYou"),
-                t,
-              )}
-            </Text>
-            {sender ? <SafetyButton compact peer={sender.pubkey} /> : null}
-          </Row>
-        </Stack>
-      );
-    const first = groupPosition === "first" || groupPosition === "single";
-    const last = groupPosition === "last" || groupPosition === "single";
-    const replied = message.replyTo && byId.get(message.replyTo)?.message;
-    const author =
-      replied &&
-      (replied.from === me
-        ? t("nearbyYou")
-        : people.find((p) => p.pubkey === replied.from)?.name);
-    const quote =
-      !message.replyTo || message.deleted
-        ? null
-        : !replied
-          ? t("chatReplyUnavailable")
-          : `${author} · ${groupMessageBody(replied, t)}`;
-    const time =
-      showTime || message.edited
-        ? formatChatTime(normalizeLocale(lang), message.sentAt) +
-          (message.edited ? ` · ${t("chatEdited")}` : "")
-        : "";
-    const enabled = !preview && !message.deleted;
-    const shared =
-      message.deleted || message.image
-        ? null
-        : parseSharedListingMessage(message.text);
-    let hasPill = false;
-    const segments = parseInlineEntities(
-      shared ? shared.note : message.text,
-    ).map((entity) => {
-      if (entity.kind === "link")
-        return [
-          <MessageLink key={entity.start} href={entity.url}>
-            {entity.displayText}
-          </MessageLink>,
-          entity.trailingText,
-        ];
-      const contact =
-        entity.kind === "npub" && getNpubMessageContactInfo(entity.npub);
-      if (!contact) return entity.text;
-      hasPill = true;
-      return (
-        <ContactPill
-          key={entity.start}
-          info={contact}
-          onOpen={openNpubContact}
-          showAdd={!contact.isSaved}
+        <GroupMessageRow
+          {...layout}
+          message={message}
+          firstUnread={message === firstUnread}
+          senderName={sender?.name ?? null}
+          senderUri={sender?.uri}
+          canOpenSender={!!sender && !sender.blocked && sender.chatId !== null}
+          quote={
+            message.replyTo === null || message.deleted
+              ? null
+              : !replied
+                ? t("chatReplyUnavailable")
+                : `${author} · ${groupMessageBody(replied, t)}`
+          }
+          quotedId={replied?.messageId}
+          isSeen={people.every(({ pubkey }) => seenBy(message, pubkey))}
+          blocked={blocked}
+          getNpubMessageContactInfo={getNpubMessageContactInfo}
+          actions={rowActions}
+          shownIds={shownIds}
+          preview={preview}
         />
       );
-    });
-    const plain = !quote && !message.deleted && !message.image && !shared;
-    const isSeen = group.recipients.every((reader) => seenBy(message, reader));
-    const bubble = (
-      <ChatBubble
-        messageId={message.messageId}
-        testID="chat-bubble"
-        direction={message.from === me ? "outgoing" : "incoming"}
-        groupPosition={groupPosition}
-        time={time}
-        plain={plain && !hasPill}
-        textLabel={groupMessageBody(message, t)}
-        timeBelow={!!shared || hasPill}
-        seenLabel={isSeen ? t("chatSeenShort") : undefined}
-        timeOverlay={
-          !!quote && (!!time || isSeen) && !message.image && !shared && !hasPill
-        }
-        actionsLabel={t("chatMessageActions")}
-        onOpen={
-          enabled
-            ? (lifted) => menu.current?.open(message.messageId, lifted)
-            : undefined
-        }
-        onReply={
-          enabled && !blocked
-            ? () => commands.current?.select("reply", message)
-            : undefined
-        }
-        reactions={message.reactions}
-        onReact={
-          enabled && !blocked
-            ? (emoji) => commands.current?.react(message, emoji)
-            : undefined
-        }
-        quote={quote}
-        onQuotePress={
-          replied && !preview
-            ? () =>
-                list.current?.scrollToKey(replied.messageId, {
-                  highlight: true,
-                })
-            : undefined
-        }
-      >
-        {message.deleted ? (
-          <Text color="$colorMuted" fontStyle="italic">
-            {t("chatMessageDeleted")}
-          </Text>
-        ) : message.image ? (
-          <PrivateAttachment
-            payload={message.image}
-            messageId={message.messageId}
-            rumorId={message.messageId}
-            shownIds={shownIds}
-          />
-        ) : shared ? (
-          <Stack width="$qr" maxWidth="100%">
-            <SharedListingCard
-              shared={shared.shared}
-              onOpen={() =>
-                push({
-                  kind: "listing",
-                  id: {
-                    author: shared.shared.author,
-                    listingId: shared.shared.listing.id,
-                  },
-                })
-              }
-            />
-            {shared.note ? (
-              <>
-                <Divider marginVertical="$xs" />
-                <Text userSelect="text">{segments}</Text>
-              </>
-            ) : null}
-          </Stack>
-        ) : quote && !hasPill ? (
-          <Text
-            userSelect="text"
-            {...(Platform.OS !== "web" && (time || isSeen)
-              ? { "aria-label": message.text }
-              : {})}
-          >
-            {segments}
-            {time || isSeen ? (
-              <MessageTimeReserve label={time} withIcon={isSeen} />
-            ) : null}
-          </Text>
-        ) : hasPill ? (
-          <Text userSelect="text">{segments}</Text>
-        ) : (
-          segments
-        )}
-      </ChatBubble>
-    );
-    if (preview) return bubble;
-    return (
-      <Stack gap="$none">
-        {startsDay ? (
-          <DaySeparator
-            label={formatChatDayLabel(message.sentAt * 1000, lang, t)}
-          />
-        ) : null}
-        {message === firstUnread ? <UnreadDivider /> : null}
-        <VirtualListHighlight>
-          {sender ? (
-            <Row gap="$xs" alignItems="flex-end">
-              <Stack width="$controlSm" gap="$none">
-                {last ? (
-                  <Pressable
-                    testID="group-sender-avatar"
-                    aria-label={t("groupOpenChat").replace(
-                      "{name}",
-                      () => sender.name,
-                    )}
-                    disabled={sender.blocked || sender.chatId === null}
-                    onPress={() => openChat(sender)}
-                  >
-                    <Avatar size="sm" name={sender.name} uri={sender.uri} />
-                  </Pressable>
-                ) : null}
-              </Stack>
-              <Stack flex={1} gap="$none" minWidth={0}>
-                {first ? (
-                  <Pressable
-                    alignSelf="flex-start"
-                    maxWidth="100%"
-                    testID="group-sender-name"
-                    disabled={sender.blocked || sender.chatId === null}
-                    onPress={() => openChat(sender)}
-                  >
-                    <Text
-                      variant="caption"
-                      bold
-                      color="$colorSubtle"
-                      numberOfLines={1}
-                      paddingTop="$sm"
-                    >
-                      {sender.name}
-                    </Text>
-                  </Pressable>
-                ) : null}
-                {bubble}
-              </Stack>
-            </Row>
-          ) : (
-            bubble
-          )}
-        </VirtualListHighlight>
-      </Stack>
-    );
-  };
+    },
+    [
+      blocked,
+      byId,
+      firstUnread,
+      getNpubMessageContactInfo,
+      me,
+      people,
+      rowActions,
+      seenBy,
+      shownIds,
+      t,
+    ],
+  );
   return (
     <MessageMenuHost
       ref={menu}
