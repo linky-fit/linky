@@ -368,11 +368,17 @@ export const localReactionsAtom = Atom.keepAlive(
   }),
 );
 
+const RECENT_MESSAGES = 100;
+const RECENT_STORED_MS = 24 * 60 * 60 * 1000;
+
 export interface MessagesByContact {
   readonly messagesByContactId: ReadonlyMap<string, LocalNostrMessage[]>;
   /** The newest message per contact that is not an identity change notice. */
   readonly lastMessageByContactId: ReadonlyMap<string, LocalNostrMessage>;
-  /** The newest hundred messages, newest first. */
+  /**
+   * The newest hundred messages and all stored within a day, newest first: a
+   * backlog brings older ones along whose tokens are still to be received.
+   */
   readonly recentMessages: ReadonlyArray<LocalNostrMessage>;
 }
 
@@ -400,7 +406,14 @@ export const messagesByContactAtom = Atom.keepAlive(
       }
     }
 
-    const recentMessages = messages.slice(-100).reverse();
+    const storedSince = new Date(Date.now() - RECENT_STORED_MS).toISOString();
+    const recentMessages = messages
+      .filter(
+        ({ createdAt = "" }, index) =>
+          index >= messages.length - RECENT_MESSAGES ||
+          createdAt >= storedSince,
+      )
+      .reverse();
 
     return {
       messagesByContactId: keepUnchangedLists(
