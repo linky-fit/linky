@@ -459,6 +459,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "linkshu tried to forget a known mint. MintInUse means unspent proofs or pending deferred receives still name it; proofCount and deferredReceiveCount report how many. Success removes the seen entry without contacting the mint.",
   "validation.inspectProofStates":
     "Read-only mint status check for the token list or detail. Reports the mint's answer (unspent, pending, spent, unknown) per stored proof without exposing secrets.",
+  "validation.awaitSpent":
+    "While the QR of an issued token is in front, its mint is asked over a NUT-17 subscription to say when the token's proofs are spent. Success means it said so, and a validation.checkIssued follows at once unless this wallet spent them itself; a failure is a subscription or socket that broke and is retried with backoff while the 10 s check continues. Leaving the screen emits nothing.",
   "validation.checkTransfer":
     "NUT-07 check of one transfer: a send's handed-out proofs, or the proofs a received token text carries. A send whose proofs are all spent closes as claimed.",
   "tokens.discardBalance":

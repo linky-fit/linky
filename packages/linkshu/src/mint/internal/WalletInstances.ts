@@ -98,6 +98,11 @@ export interface LoadedWallet {
       onUpdate: (quote: MintQuoteBolt11Response) => void,
       onError: (error: Error) => void,
     ): Promise<() => void>;
+    proofStateUpdates(
+      proofs: ProofLike[],
+      onUpdate: (state: ProofState) => void,
+      onError: (error: Error) => void,
+    ): Promise<() => void>;
   };
   createMintQuoteBolt11(
     amount: AmountLike,
