@@ -64,6 +64,9 @@ const reportPaymentRequestLink = (
     payload: null,
   });
 
+// An edit gives a message a new object, so each content is read for a token once.
+const messagesWithoutToken = new WeakSet<LocalNostrMessage>();
+
 /** Receives into the wallet the cashu tokens peers send in messages, one at a time. */
 export const useCashuMessageAutoAccept = ({
   autoAcceptedChatMessageIdsRef,
@@ -88,7 +91,8 @@ export const useCashuMessageAutoAccept = ({
       let resolvedKeys: ReadonlySet<string> | null = null;
 
       for (const message of candidates) {
-        if (message.direction !== "in") continue;
+        if (message.direction !== "in" || messagesWithoutToken.has(message))
+          continue;
         const key = cashuAutoAcceptKey(message);
         if (!key) continue;
         if (autoAcceptedChatMessageIdsRef.current.has(key)) continue;
@@ -98,7 +102,10 @@ export const useCashuMessageAutoAccept = ({
         if (parsePrivateImageMessage(content)) continue;
 
         const info = getCashuTokenMessageInfo(content);
-        if (!info) continue;
+        if (!info) {
+          messagesWithoutToken.add(message);
+          continue;
+        }
         // Not marked attempted: allowing test mints later accepts it.
         if (info.isHiddenTestMint) continue;
 
