@@ -9,7 +9,7 @@ import {
 
 export const SECP256K1_ORDER =
   0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
-const FIELD_PRIME =
+export const FIELD_PRIME =
   0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2fn;
 const CURVE = "secp256k1";
 
@@ -85,17 +85,15 @@ const convertKey = (native: NativeSecp256k1, compressed: string): string =>
   );
 
 /** cashu-ts's parser checks that the point OpenSSL returned lies on the curve. */
-const matchingPoint = (uncompressed: string, compressed: string): Point => {
-  const point = pointFromHex(uncompressed);
+export const decompress = (
+  native: NativeSecp256k1,
+  compressed: string,
+): Point => {
+  const point = pointFromHex(convertKey(native, compressed));
   if (point.toHex(true) !== compressed)
     throw new Error("native point differs from its encoding");
   return point;
 };
-
-export const decompress = (
-  native: NativeSecp256k1,
-  compressed: string,
-): Point => matchingPoint(convertKey(native, compressed), compressed);
 
 export const multiplyBase = (native: NativeSecp256k1, scalar: bigint): Point =>
   pointFromHex(
@@ -136,7 +134,7 @@ export const multiply = (
  * Proves that no point has this x: x^3 + 7 has no square root when its Jacobi
  * symbol over the prime field is -1. A tenth of cashu-ts's own check.
  */
-const isOffCurve = (x: bigint): boolean => {
+export const isOffCurve = (x: bigint): boolean => {
   let numerator = (x ** 3n + 7n) % FIELD_PRIME;
   let denominator = FIELD_PRIME;
   let symbol = 1;
@@ -163,23 +161,18 @@ const firstPoint = (
   const counter = new DataView(new ArrayBuffer(4));
   for (let count = 0; count < MAX_HASHES; count += 1) {
     counter.setUint32(0, count, true);
-    const x = sha256(concatBytes(messageHash, new Uint8Array(counter.buffer)));
-    const compressed = `02${bytesToHex(x)}`;
-    let uncompressed: string;
-    try {
-      uncompressed = convertKey(native, compressed);
-    } catch (error) {
-      // OpenSSL also throws when the call itself fails.
-      if (!isOffCurve(BigInt(`0x${bytesToHex(x)}`))) throw error;
-      continue;
-    }
-    return matchingPoint(uncompressed, compressed);
+    const x = bytesToHex(
+      sha256(concatBytes(messageHash, new Uint8Array(counter.buffer))),
+    );
+    // Not left to OpenSSL: each error it throws can cost Hermes milliseconds.
+    if (isOffCurve(BigInt(`0x${x}`))) continue;
+    return decompress(native, `02${x}`);
   }
   throw new Error("no hash is on the curve");
 };
 
 /**
- * NUT-00 `hashToCurve`: OpenSSL finds the first hash that is on the curve.
+ * NUT-00 `hashToCurve`: OpenSSL decompresses the first hash that is on the curve.
  * cashu-ts hashes the message instead whenever a native call fails.
  */
 export const fastHashToCurve = (
