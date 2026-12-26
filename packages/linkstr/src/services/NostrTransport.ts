@@ -487,6 +487,22 @@ export const makeRelayPoolTransport = (
 };
 
 /**
+ * nostr-tools closes a dropped connection once more when its idle timer ends,
+ * and that would take the connection which replaced it out of the pool.
+ */
+class RelayConnections extends AbstractSimplePool {
+  override async ensureRelay(
+    ...args: Parameters<AbstractSimplePool["ensureRelay"]>
+  ) {
+    const relay = await super.ensureRelay(...args);
+    relay.onclose = () => {
+      if (this.relays.get(relay.url) === relay) this.relays.delete(relay.url);
+    };
+    return relay;
+  }
+}
+
+/**
  * `subscribeWakeups` reports that the network may have changed or the app was
  * suspended: open connections are then checked, and the sleeping retries of
  * subscriptions and the outbox run. Closing a dead connection wakes them too.
@@ -514,7 +530,7 @@ export const makeNostrTransportSimplePool = (options?: {
       // rest of the session. A hard close instead lets the inbox machine
       // resubscribe with correct cursor-based filters — resubscribe policy
       // lives there, not in the transport.
-      const relays = new AbstractSimplePool({
+      const relays = new RelayConnections({
         enablePing: sockets === undefined,
         enableReconnect: false,
         maxWaitForConnection: CONNECTION_TIMEOUT_MS,

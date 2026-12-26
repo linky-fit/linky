@@ -131,12 +131,15 @@ const connectOnlyToDeadRelays = () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
+  const sockets: SilentWebSocket[] = [];
   class SilentWebSocket extends EventTarget {
     onopen: (() => void) | null = null;
+    onclose: ((event: Event) => void) | null = null;
     readonly url: string;
     constructor(url: string) {
       super();
       this.url = url;
+      sockets.push(this);
       queueMicrotask(() => {
         this.onopen?.();
         this.dispatchEvent(new Event("open"));
@@ -146,6 +149,7 @@ const connectOnlyToDeadRelays = () => {
     close(): void {}
   }
   vi.stubGlobal("WebSocket", SilentWebSocket);
+  return sockets;
 };
 
 it("runs the waiting retries as soon as it closed a dead connection", async () => {
@@ -197,4 +201,30 @@ it("never reports a replay that a dead connection cut short", async () => {
   // nostr-tools makes up an EOSE for the closed subscription ten minutes later.
   await vi.advanceTimersByTimeAsync(11 * 60_000);
   expect(reported).toEqual(["eose"]);
+});
+
+it("notices that the connection which replaced a dropped one died", async () => {
+  const sockets = connectOnlyToDeadRelays();
+  const reasons = Effect.gen(function* () {
+    const transport = yield* NostrTransport;
+    const subscribe = transport.subscribe(
+      RelayUrl.make("wss://dead.test"),
+      [{ kinds: [0] }],
+      () => {},
+    );
+    return [yield* subscribe, yield* subscribe];
+  }).pipe(
+    Effect.provide(
+      makeNostrTransportSimplePool({ subscribeWakeups: () => () => {} }),
+    ),
+    Effect.runPromise,
+  );
+  await vi.advanceTimersByTimeAsync(1_000);
+  sockets[0]?.onclose?.(new Event("close"));
+  await vi.advanceTimersByTimeAsync(65_000);
+  await expect(reasons).resolves.toEqual([
+    "relay connection closed",
+    "relay connection closed by us",
+  ]);
+  expect(sockets).toHaveLength(2);
 });
