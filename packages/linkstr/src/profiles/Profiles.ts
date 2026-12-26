@@ -11,7 +11,8 @@ import { Inspector } from "../inspector/Inspector";
 import { chunkAuthors } from "../internal/authorChunks";
 import { inspectPlainOperation } from "../internal/inspectPlainOperation";
 import type { NostrTags, SignedPlainEvent } from "../internal/nostrEvent";
-import { deliverPlainEvent } from "../internal/plainDelivery";
+import { publishPlainEvent, replacementDate } from "../internal/plainDelivery";
+import type { PlainEventTemplate } from "../internal/plainEvent";
 import { fetchPlainEvents } from "../internal/plainFetch";
 import { nowSeconds } from "../internal/time";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
@@ -120,19 +121,28 @@ export class Profiles extends Context.Service<Profiles>()("linkstr/Profiles", {
     };
     const inspector = yield* Inspector.orNoop;
 
+    const publishedAt = new Map<number, UnixSeconds>();
+    const publishReplacement = (
+      template: PlainEventTemplate,
+      onAccepted?: () => void,
+    ) =>
+      Effect.gen(function* () {
+        const sentAt = yield* replacementDate(publishedAt.get(template.kind));
+        publishedAt.set(template.kind, sentAt);
+        return yield* publishPlainEvent(context, template, sentAt, onAccepted);
+      });
+
     /** `onAccepted` runs once, when the first relay accepts; the publish goes on to the others. */
     const publishProfile = (
       metadata: ProfileMetadata,
       onAccepted?: () => void,
     ): Effect.Effect<PlainEventReceipt, NoRelayAcceptedEvent> =>
-      deliverPlainEvent(
-        context,
+      publishReplacement(
         {
           kind: PROFILE_KIND,
           tags: [],
           content: encodeProfileContent(metadata),
         },
-        undefined,
         onAccepted,
       ).pipe(
         Effect.map((receipt) => ({
@@ -213,14 +223,12 @@ export class Profiles extends Context.Service<Profiles>()("linkstr/Profiles", {
       draft: StatusDraft,
       onAccepted?: () => void,
     ): Effect.Effect<PlainEventReceipt, NoRelayAcceptedEvent> =>
-      deliverPlainEvent(
-        context,
+      publishReplacement(
         {
           kind: STATUS_KIND,
           tags: statusTags(draft),
           content: draft.content,
         },
-        undefined,
         onAccepted,
       ).pipe(
         Effect.map((receipt) => ({

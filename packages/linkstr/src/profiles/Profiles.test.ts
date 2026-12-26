@@ -8,7 +8,7 @@ import { RelayPolicy } from "../services/RelayPolicy";
 import type { SignedPlainEvent } from "../internal/nostrEvent";
 import { makeIdentity, stubPlainTransport } from "../testing";
 import { decodeProfileMetadata, encodeProfileContent } from "./codec";
-import { ProfileMetadata } from "./domain";
+import { ProfileMetadata, StatusDraft } from "./domain";
 import { Profiles } from "./Profiles";
 
 const alice = makeIdentity();
@@ -100,6 +100,30 @@ describe("Profiles.publishProfile", () => {
       lud16: "alice@pay.test",
     });
   });
+});
+
+it("orders two profile and status saves made in one second", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const published: SignedPlainEvent[] = [];
+    const exit = await runWith(
+      stubTransport(published),
+      Effect.gen(function* () {
+        const profiles = yield* Profiles;
+        for (const name of ["first", "second"]) {
+          yield* profiles.publishStatus(new StatusDraft({ content: name }));
+          yield* profiles.publishProfile(new ProfileMetadata({ name }));
+        }
+      }),
+    );
+    assert(Exit.isSuccess(exit));
+    const [status, profile, nextStatus, nextProfile] = published;
+    assert(status && profile && nextStatus && nextProfile);
+    expect(nextStatus.created_at).toBeGreaterThan(status.created_at);
+    expect(nextProfile.created_at).toBeGreaterThan(profile.created_at);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("reports a publish once one relay accepts and still waits for the others", async () => {

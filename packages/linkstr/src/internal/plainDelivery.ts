@@ -28,7 +28,7 @@ export const replacementDate = (
 
 /**
  * Signs `template` dated `sentAt`, publishes it to every write relay, and succeeds when ≥1 relay accepts.
- * `onAccepted` runs once, when the first relay accepts: from then on the publish can no longer fail.
+ * `onAccepted` runs once, when the first relay accepts. Later rejections cannot undo that acceptance.
  */
 export const publishPlainEvent = (
   { identity, relayPolicy, transport }: PlainDeliveryContext,
@@ -66,8 +66,7 @@ export const deliverPlainEvent = (
   context: PlainDeliveryContext,
   template: PlainEventTemplate,
   replaces?: UnixSeconds,
-  onAccepted?: () => void,
 ): Effect.Effect<PlainEventReceipt, NoRelayAcceptedEvent> =>
   Effect.flatMap(replacementDate(replaces), (sentAt) =>
-    publishPlainEvent(context, template, sentAt, onAccepted),
+    publishPlainEvent(context, template, sentAt),
   );
