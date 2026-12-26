@@ -9,11 +9,12 @@ import {
   Stack,
   Text,
 } from "@linky-fit/ui";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { SiteLayout } from "../SiteLayout";
 import type { SiteLocale } from "../sitePreferences";
 import { useSiteLocale } from "../useSiteLocale";
 import {
+  openAppOrWeb,
   profileLinks,
   formatShortNpub,
   readMobilePlatform,
@@ -23,7 +24,6 @@ import {
 
 interface ProfileCopy {
   openInLinky: string;
-  openInBrowser: string;
   provides: string;
   notFound: string;
   notFoundDetail: string;
@@ -32,28 +32,24 @@ interface ProfileCopy {
 const copy: Record<SiteLocale, ProfileCopy> = {
   cs: {
     openInLinky: "Otevřít v Linky",
-    openInBrowser: "Otevřít v prohlížeči",
     provides: "Poskytne",
     notFound: "Profil nenalezen",
     notFoundDetail: "Zkontrolujte odkaz, který jste dostali.",
   },
   en: {
     openInLinky: "Open in Linky",
-    openInBrowser: "Open in browser",
     provides: "Provides",
     notFound: "Profile not found",
     notFoundDetail: "Check the link you received.",
   },
   de: {
     openInLinky: "In Linky öffnen",
-    openInBrowser: "Im Browser öffnen",
     provides: "Bietet",
     notFound: "Profil nicht gefunden",
     notFoundDetail: "Prüfe den Link, den du bekommen hast.",
   },
   sk: {
     openInLinky: "Otvoriť v Linky",
-    openInBrowser: "Otvoriť v prehliadači",
     provides: "Poskytne",
     notFound: "Profil sa nenašiel",
     notFoundDetail: "Skontrolujte odkaz, ktorý ste dostali.",
@@ -74,7 +70,6 @@ function ProfileView({
     profile.npub,
     readMobilePlatform(navigator),
   );
-  const [triedApp, setTriedApp] = useState(false);
   const name = profile.name ?? formatShortNpub(profile.npub);
   return (
     <Stack testID="shared-profile" alignItems="center" gap="$xxl">
@@ -120,26 +115,15 @@ function ProfileView({
           {profile.about}
         </Text>
       ) : null}
-      <Stack alignSelf="stretch" gap="$sm">
-        <Button
-          icon="MessageCircle"
-          onPress={() => {
-            setTriedApp(app !== null);
-            window.location.assign(app ?? web);
-          }}
-        >
-          {copy.openInLinky}
-        </Button>
-        {/* A page cannot tell that iOS had no app to open. */}
-        {triedApp ? (
-          <Button
-            variant="secondary"
-            onPress={() => window.location.assign(web)}
-          >
-            {copy.openInBrowser}
-          </Button>
-        ) : null}
-      </Stack>
+      <Button
+        alignSelf="stretch"
+        icon="MessageCircle"
+        onPress={() =>
+          app ? openAppOrWeb({ app, web }) : window.location.assign(web)
+        }
+      >
+        {copy.openInLinky}
+      </Button>
     </Stack>
   );
 }
