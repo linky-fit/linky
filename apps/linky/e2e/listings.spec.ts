@@ -183,12 +183,11 @@ test("a listing and the cash intent reach a contact who saved the author back", 
       );
 
       await gotoRoute(b.page, "collaboration/cash");
-      await expect(
-        b.page
-          .getByRole("heading", { name: "Have cash" })
-          .locator("..")
-          .getByTestId("cash-contact"),
-      ).toBeVisible();
+      await expect(b.page.locator("body")).toMatchAriaSnapshot(`
+        - heading "Have cash"
+        - button /npub1/
+        - heading "Need cash"
+      `);
     });
 
     await test.step("A withdraws the listing and B stops seeing it", async () => {
