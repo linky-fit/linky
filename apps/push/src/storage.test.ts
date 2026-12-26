@@ -305,6 +305,23 @@ describe("PushStorage recurring reminders", () => {
     });
   });
 
+  it("keeps a waiting reminder without restoring a claimed one on resync", () => {
+    withStorage((storage) => {
+      const reminders = {
+        ...reminderDefaults,
+        pubkey: pubkeyA,
+        notifyAtSecs: [nowSec + 1, nowSec + 2],
+      };
+      storage.replaceReminders(reminders);
+      expect(storage.takeDueReminder(nowSec + 1)?.notifyAtSec).toBe(nowSec + 1);
+      storage.replaceReminders({ ...reminders, nowMs: nowMs + 1000 });
+      expect(storage.getReminders(pubkeyA)).toEqual([nowSec + 2]);
+      storage.replaceReminders({ ...reminders, nowMs: nowMs + 3000 });
+      expect(storage.takeDueReminder(nowSec + 3)?.notifyAtSec).toBe(nowSec + 2);
+      expect(storage.takeDueReminder(nowSec + 3)).toBeNull();
+    });
+  });
+
   it("hands out due reminders once and forgets stale ones unsent", () => {
     withStorage((storage) => {
       storage.replaceReminders({
@@ -312,16 +329,20 @@ describe("PushStorage recurring reminders", () => {
         pubkey: pubkeyA,
         notifyAtSecs: [nowSec + 10, nowSec + 100, nowSec + 5000],
       });
-      expect(storage.takeDueReminders(nowSec + 5, nowSec - 3600)).toEqual([]);
-      expect(storage.takeDueReminders(nowSec + 100, nowSec - 3600)).toEqual([
-        { pubkey: pubkeyA, notifyAtSec: nowSec + 10 },
-        { pubkey: pubkeyA, notifyAtSec: nowSec + 100 },
-      ]);
-      expect(storage.takeDueReminders(nowSec + 100, nowSec - 3600)).toEqual([]);
+      storage.dropStaleReminders(nowSec + 5 - 3600);
+      expect(storage.takeDueReminder(nowSec + 5)).toBeNull();
+      expect(storage.takeDueReminder(nowSec + 100)).toEqual({
+        pubkey: pubkeyA,
+        notifyAtSec: nowSec + 10,
+      });
+      expect(storage.takeDueReminder(nowSec + 100)).toEqual({
+        pubkey: pubkeyA,
+        notifyAtSec: nowSec + 100,
+      });
+      expect(storage.takeDueReminder(nowSec + 100)).toBeNull();
       // The service was down for hours: the remaining one is stale, not sent.
-      expect(
-        storage.takeDueReminders(nowSec + 20_000, nowSec + 20_000 - 3600),
-      ).toEqual([]);
+      storage.dropStaleReminders(nowSec + 20_000 - 3600);
+      expect(storage.takeDueReminder(nowSec + 20_000)).toBeNull();
       expect(storage.getReminders(pubkeyA)).toEqual([]);
     });
   });
