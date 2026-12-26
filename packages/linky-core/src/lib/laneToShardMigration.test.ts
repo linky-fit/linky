@@ -5,6 +5,7 @@ import {
   createId,
   createLinkyStore,
   directConversationIdFor,
+  laneOwnerFromMnemonic,
   linkyTableColumns,
   makeInMemoryShardDb,
   type LinkyDbSchema,
@@ -24,7 +25,9 @@ import type {
   OwnerMetaRow,
   TransactionRow,
 } from "./legacyLaneQueries";
+import { deriveEvoluOwnerMnemonicFromSlip39 } from "../utils/slip39Nostr";
 import {
+  deriveLegacyLaneOwners,
   readLegacyLaneIndexes,
   runLaneToShardMigration,
   type LegacyLaneSnapshot,
@@ -519,5 +522,36 @@ describe("readLegacyLaneIndexes", () => {
       messages: 1,
       transactions: 0,
     });
+  });
+});
+
+describe("deriveLegacyLaneOwners", () => {
+  it("names the owners the lanes' mnemonics name", async () => {
+    // The cross-app vector share from packages/identity.
+    const share =
+      "item lilac academic academic armed dress review premium imply typical dominant daisy voting random agency bike dive being coastal rocky";
+    const lanes = [
+      ["identity", 0],
+      ["contacts", 0],
+      ["contacts", 1],
+      ["cashu", 0],
+      ["messages", 0],
+      ["messages", 1],
+      ["messages", 2],
+      ["transactions", 0],
+    ] as const;
+    const mnemonics = await Promise.all(
+      lanes.map(([role, index]) =>
+        deriveEvoluOwnerMnemonicFromSlip39(share, role, index),
+      ),
+    );
+    expect(
+      await deriveLegacyLaneOwners(share, {
+        contacts: 1,
+        cashu: 0,
+        messages: 2,
+        transactions: 0,
+      }),
+    ).toEqual(mnemonics.map((text) => laneOwnerFromMnemonic(text ?? "")));
   });
 });

@@ -18,6 +18,7 @@ export type {
   Slip39Passphrase,
   Slip39Share,
 } from "./domain";
+export { deriveLegacyLaneSecret } from "./legacyLanes";
 export {
   deriveLnurlAuthPublicKeyHex,
   signLnurlAuthChallenge,

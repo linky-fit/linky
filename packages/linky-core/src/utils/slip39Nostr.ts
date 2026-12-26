@@ -1,6 +1,7 @@
 import {
   createSlip39Share,
   deriveCashuMnemonicFromMasterSecret,
+  deriveLegacyLaneSecret,
   deriveOwnerMnemonicsFromMasterSecret,
   IdentityProvider,
   MasterSecretProvider,
@@ -8,9 +9,11 @@ import {
   parseSlip39Share,
   recoverMasterSecretFromSlip39Share,
   type MasterSecret,
+  type OwnerKey,
   type OwnerRole,
 } from "@linky-fit/identity";
 import { encodeNpub, encodeNsec } from "@linky-fit/linkstr";
+import { hmacSha512 } from "@linky-fit/linksync";
 import { Effect, Layer } from "effect";
 
 interface DerivedNostrKeys {
@@ -18,7 +21,7 @@ interface DerivedNostrKeys {
   nsec: string;
 }
 
-export interface EvoluOwnerMnemonicRequest {
+interface EvoluOwnerMnemonicRequest {
   readonly index?: number;
   readonly role: OwnerRole;
 }
@@ -102,7 +105,25 @@ export const deriveCashuBip85MnemonicFromSlip39 = async (
   }
 };
 
-export const deriveEvoluOwnerMnemonicsFromSlip39 = async (
+/** Legacy migration; removal gate in linky-core/src/react/migrations/AGENTS.md */
+export const deriveLegacyLaneSecretFromSlip39 = async (
+  rawText: string,
+  role: Exclude<OwnerRole, "meta">,
+  index: number,
+): Promise<OwnerKey | null> => {
+  try {
+    const masterSecret = await recoverMasterSecret(rawText);
+    return await Effect.runPromise(
+      Effect.flatMap(parseOwnerLaneIndex(index), (laneIndex) =>
+        deriveLegacyLaneSecret(masterSecret, role, laneIndex, hmacSha512),
+      ),
+    );
+  } catch {
+    return null;
+  }
+};
+
+const deriveEvoluOwnerMnemonicsFromSlip39 = async (
   rawText: string,
   requests: ReadonlyArray<EvoluOwnerMnemonicRequest>,
 ): Promise<ReadonlyArray<string> | null> => {

@@ -27,7 +27,12 @@ export type {
   WriteRow,
 } from "./ShardDb";
 export { makeInMemoryShardDb } from "./inMemoryShardDb";
-export { appOwnerFromMnemonic, laneOwnerFromMnemonic } from "./owner";
+export {
+  appOwnerFromMnemonic,
+  hmacSha512,
+  laneOwnerFromMnemonic,
+  shardOwnerFromSecret,
+} from "./owner";
 export type { InMemoryShardDb, TableColumns } from "./inMemoryShardDb";
 export {
   createShardStore,
