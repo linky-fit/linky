@@ -170,6 +170,7 @@ describe("watchAuthors", () => {
 
   it("asks in full again after a day of staying open, and for recent events when it reconnects before", async () => {
     const asked: Array<ReadonlyArray<Filter>> = [];
+    let saved: WatchCoverage | undefined;
     let disconnect = () => {};
     await Effect.gen(function* () {
       yield* TestClock.setTime(now * 1000);
@@ -186,13 +187,16 @@ describe("watchAuthors", () => {
         },
         coverageStore: {
           load: () => Effect.succeed(null),
-          save: () => Effect.void,
+          save: (_, next) =>
+            Effect.sync(() => {
+              saved = next;
+            }),
         },
         relays: [relayA],
         kind: KIND,
-        authors: [alice],
+        authors: [alice, bob],
         resubscribeDelay: Duration.seconds(5),
-        cachedUpdatedAt: () => 100,
+        cachedUpdatedAt: (author) => (author === alice ? 100 : undefined),
         seenUpdatedAt: () => undefined,
         onEvent: () => {},
         afterEvents: (effect) => Effect.runSync(effect),
@@ -204,12 +208,20 @@ describe("watchAuthors", () => {
         undefined,
         now - DAY,
       ]);
+      expect(asked[1]?.find((filter) => filter.authors?.includes(bob))).toEqual(
+        {
+          authors: [bob],
+          kinds: [KIND],
+        },
+      );
       yield* TestClock.adjust(Duration.hours(2));
       expect(asked.map(([filter]) => filter?.since)).toEqual([
         undefined,
         now - DAY,
         undefined,
       ]);
+      expect(saved?.relays[relayA]?.fullAt).toBeGreaterThanOrEqual(now + DAY);
+      expect(saved?.relays[relayA]?.at).toBeGreaterThanOrEqual(now + DAY);
     }).pipe(
       Effect.scoped,
       Effect.provide(TestClock.layer()),

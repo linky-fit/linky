@@ -1,4 +1,4 @@
-import { Duration, Effect, Struct } from "effect";
+import { Duration, Effect } from "effect";
 import type { Scope } from "effect";
 import type { Filter } from "nostr-tools";
 import type { Pubkey, RelayUrl } from "../domain/primitives";
@@ -7,7 +7,11 @@ import type {
   RelayCoverage,
   WatchCoverageStoreService,
 } from "../watch/WatchCoverageStore";
-import { chunkAuthors, subscriptionRequests } from "./authorChunks";
+import {
+  AUTHOR_FILTER_LIMIT,
+  chunkAuthors,
+  REQUEST_FILTER_LIMIT,
+} from "./authorChunks";
 import { resubscribeForever } from "./resubscribe";
 import { nowSeconds } from "./time";
 
@@ -89,28 +93,19 @@ export const watchAuthors = ({
         ...(since === undefined ? {} : { since }),
       }));
 
-    const requestsTo = (relay: RelayUrl): Array<Array<Filter>> => {
-      const last = coverage.get(relay);
-      if (last === undefined) return subscriptionRequests(filtersFor(authors));
-      const missing = new Set<string>(last.missing);
-      return subscriptionRequests([
-        ...filtersFor(
-          authors.filter((author) => !missing.has(author)),
-          last.at - OVERLAP_SECONDS,
-        ),
-        ...filtersFor(authors.filter((author) => missing.has(author))),
-      ]);
-    };
+    const newest = (author: Pubkey): number =>
+      Math.max(cached.get(author) ?? 0, seenUpdatedAt(author) ?? 0);
 
-    const recordReplay = (relay: RelayUrl): Effect.Effect<void> =>
+    const recordReplay = (
+      relay: RelayUrl,
+      replays: RelayCoverage[],
+    ): Effect.Effect<void> =>
       Effect.suspend(() => {
         coverage.set(relay, {
-          at: openedAt,
-          fullAt: coverage.get(relay)?.fullAt ?? openedAt,
+          at: Math.min(...replays.map((entry) => entry.at)),
+          fullAt: Math.min(...replays.map((entry) => entry.fullAt)),
           missing: [],
         });
-        const newest = (author: Pubkey): number =>
-          Math.max(cached.get(author) ?? 0, seenUpdatedAt(author) ?? 0);
         return coverageStore.save(kind, {
           authors: Object.fromEntries(
             authors
@@ -123,29 +118,38 @@ export const watchAuthors = ({
 
     const keepSubscribed = (
       relay: RelayUrl,
-      request: ReadonlyArray<Filter>,
-      onReplayed: Effect.Effect<void>,
+      group: ReadonlyArray<Pubkey>,
+      onReplayed: (replay: RelayCoverage) => Effect.Effect<void>,
     ): Effect.Effect<never> => {
-      const wholeHistories = request.map(Struct.omit(["since"]));
-      let filters = request;
-      let fullAt = coverage.get(relay)?.fullAt ?? openedAt;
+      let last = coverage.get(relay);
       return resubscribeForever(
         Effect.flatMap(nowSeconds, (askedAt) => {
-          if (
-            askedAt < fullAt ||
-            askedAt - fullAt >= FULL_REPLAY_INTERVAL_SECONDS
-          ) {
-            filters = wholeHistories;
-            fullAt = askedAt;
-          }
+          const previous =
+            !last ||
+            askedAt < last.at ||
+            askedAt - last.fullAt >= FULL_REPLAY_INTERVAL_SECONDS
+              ? undefined
+              : last;
+          const fullAt = previous?.fullAt ?? askedAt;
+          const missing = new Set(previous?.missing);
+          const known = (author: Pubkey) =>
+            !missing.has(author) && newest(author) > 0;
+          const filters = !previous
+            ? filtersFor(group)
+            : [
+                ...filtersFor(
+                  group.filter(known),
+                  previous.at - OVERLAP_SECONDS,
+                ),
+                ...filtersFor(group.filter((author) => !known(author))),
+              ];
           return transport
             .subscribe(relay, filters, onEvent, {
               onReplayed: () =>
                 afterEvents(
                   Effect.suspend(() => {
-                    const since = askedAt - OVERLAP_SECONDS;
-                    filters = request.map((filter) => ({ ...filter, since }));
-                    return onReplayed;
+                    last = { at: askedAt, fullAt, missing: [] };
+                    return onReplayed(last);
                   }),
                 ),
             })
@@ -161,20 +165,20 @@ export const watchAuthors = ({
       );
     };
 
+    // Splitting cached and missing authors on reconnect can cost one more filter.
+    const groupSize = AUTHOR_FILTER_LIMIT * (REQUEST_FILTER_LIMIT - 1);
     for (const relay of relays) {
-      const requests = requestsTo(relay);
-      const unanswered = new Set(requests);
-      for (const request of requests) {
+      const replays = new Map<number, RelayCoverage>();
+      const count = Math.ceil(authors.length / groupSize);
+      for (let i = 0; i < count; i++) {
+        const group = authors.slice(i * groupSize, (i + 1) * groupSize);
         yield* Effect.forkScoped(
-          keepSubscribed(
-            relay,
-            request,
-            Effect.suspend(() =>
-              unanswered.delete(request) && unanswered.size === 0
-                ? recordReplay(relay)
-                : Effect.void,
-            ),
-          ),
+          keepSubscribed(relay, group, (replay) => {
+            replays.set(i, replay);
+            return replays.size === count
+              ? recordReplay(relay, [...replays.values()])
+              : Effect.void;
+          }),
         );
       }
     }
