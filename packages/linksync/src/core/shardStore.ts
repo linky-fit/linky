@@ -287,8 +287,8 @@ export interface ShardStore<
   readonly subscribeHydration: (listener: () => void) => () => void;
   /**
    * Resolves once writes are no longer held: at hydration with
-   * `holdWritesUntilHydrated`, at once without. For a read that decides
-   * something a part of the account would get wrong.
+   * `holdWritesUntilHydrated`, at once without. Wait for it before an action
+   * outside the store that only a write afterwards records.
    */
   readonly restored: Effect.Effect<void>;
   /**

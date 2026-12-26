@@ -327,10 +327,6 @@ const patchKnownRow = <Id, E extends { readonly _tag: string }>(
         Effect.orDie,
       );
 
-/**
- * On a device restoring the account every read but `arrivedProofs` waits until
- * the whole account arrived: spent marks and counters may still be missing.
- */
 export interface WalletRepository {
   readonly proofs: ProofStoreService;
   readonly operations: OperationStoreService;
@@ -343,8 +339,6 @@ export interface WalletRepository {
   readonly operationStore: Layer.Layer<OperationStore>;
   /** Every proof in any state, spent included: a full read for backups, never for wallet decisions. */
   readonly allProofs: Effect.Effect<ReadonlyArray<StoredProof>>;
-  /** The unspent proofs a restore brought so far: to show, never to spend or decide on. */
-  readonly arrivedProofs: Effect.Effect<ReadonlyArray<StoredProof>>;
   readonly subscribe: (listener: () => void) => () => void;
   /** Fires on changes to the proofs of these operations, spent ones included. */
   readonly subscribeOperations: (
@@ -400,21 +394,6 @@ const toStoredProofs = (
 export const makeWalletRepository = (store: LinkyStore): WalletRepository => {
   const proofTable = tableRepository(store, "cashu", "cashuProof");
   const operationTable = tableRepository(store, "cashu", "cashuOperation");
-  const onceRestored = <A>(read: Effect.Effect<A>): Effect.Effect<A> =>
-    Effect.andThen(store.restored, read);
-
-  const arrivedProofs = Effect.map(
-    store.copiesWhere(
-      "cashu",
-      "cashuProof",
-      unspentFilter.column,
-      unspentFilter.values,
-    ),
-    (copies) =>
-      toStoredProofs(
-        mergeProofCopies(copies).filter((row) => row.state !== "spent"),
-      ),
-  );
 
   const proofs: ProofStoreService = {
     // One mutate and one rotation check for the whole batch.
@@ -474,17 +453,22 @@ export const makeWalletRepository = (store: LinkyStore): WalletRepository => {
         yield* proofTable.maybeRotate;
         return stored;
       }).pipe(Effect.orDie),
-    loadUnspent: onceRestored(arrivedProofs),
-    findBySecrets: (secrets) =>
-      onceRestored(
-        Effect.map(
-          store.copiesOfIds(
-            "cashu",
-            "cashuProof",
-            secrets.map(cashuProofIdFor),
-          ),
-          (copies) => toStoredProofs(mergeProofCopies(copies)),
+    loadUnspent: Effect.map(
+      store.copiesWhere(
+        "cashu",
+        "cashuProof",
+        unspentFilter.column,
+        unspentFilter.values,
+      ),
+      (copies) =>
+        toStoredProofs(
+          mergeProofCopies(copies).filter((row) => row.state !== "spent"),
         ),
+    ),
+    findBySecrets: (secrets) =>
+      Effect.map(
+        store.copiesOfIds("cashu", "cashuProof", secrets.map(cashuProofIdFor)),
+        (copies) => toStoredProofs(mergeProofCopies(copies)),
       ),
     findByOperation: (operationId) => {
       const decoded = CashuOperationId.fromUnknown(operationId);
@@ -492,24 +476,19 @@ export const makeWalletRepository = (store: LinkyStore): WalletRepository => {
       const { table, column, values, matchTombstones } = operationFilter([
         decoded.value,
       ]);
-      return onceRestored(
-        Effect.map(
-          store.copiesWhere("cashu", table, column, values, {
-            matchTombstones,
-          }),
-          (copies) =>
-            toStoredProofs(
-              mergeProofCopies(copies).filter(
-                (row) => row.operationId === decoded.value,
-              ),
+      return Effect.map(
+        store.copiesWhere("cashu", table, column, values, { matchTombstones }),
+        (copies) =>
+          toStoredProofs(
+            mergeProofCopies(copies).filter(
+              (row) => row.operationId === decoded.value,
             ),
-        ),
+          ),
       );
     },
     // Ties on `createdAt` go to the lowest mint, as linkshu binds keysets.
     findOldestByKeysets: (keysetIds) =>
       Effect.gen(function* () {
-        yield* store.restored;
         const oldest = yield* store.oldestWhere(
           "cashu",
           "cashuProof",
@@ -557,13 +536,11 @@ export const makeWalletRepository = (store: LinkyStore): WalletRepository => {
       patchKnownRow(CashuOperationId.fromUnknown(id), (operationId) =>
         operationTable.update(operationId, toOperationPatch(patch)),
       ),
-    loadAll: onceRestored(
-      Effect.map(store.copies("cashu", "cashuOperation"), (copies) =>
-        mergeCopies(copies, received).flatMap((row) => {
-          const stored = toStoredOperation(row);
-          return stored === null ? [] : [stored];
-        }),
-      ),
+    loadAll: Effect.map(store.copies("cashu", "cashuOperation"), (copies) =>
+      mergeCopies(copies, received).flatMap((row) => {
+        const stored = toStoredOperation(row);
+        return stored === null ? [] : [stored];
+      }),
     ),
   };
 
@@ -622,12 +599,9 @@ export const makeWalletRepository = (store: LinkyStore): WalletRepository => {
     awaitReceived,
     proofStore: Layer.succeed(ProofStore, proofs),
     operationStore: Layer.succeed(OperationStore, operations),
-    allProofs: onceRestored(
-      Effect.map(store.copies("cashu", "cashuProof"), (copies) =>
-        toStoredProofs(mergeProofCopies(copies)),
-      ),
+    allProofs: Effect.map(store.copies("cashu", "cashuProof"), (copies) =>
+      toStoredProofs(mergeProofCopies(copies)),
     ),
-    arrivedProofs,
     subscribe: (listener) =>
       store.subscribeWhere("cashu", unspentFilter, listener),
     subscribeOperations: (operationIds, listener) => {

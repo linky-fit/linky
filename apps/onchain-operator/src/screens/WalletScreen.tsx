@@ -4,7 +4,6 @@ import {
   Button,
   IconButton,
   ListRow,
-  LoadingState,
   Notice,
   Pressable,
   Row,
@@ -104,20 +103,16 @@ export function WalletScreen() {
   return (
     <Page title={copy.wallet.title} testID="wallet-screen">
       <Stack alignItems="center" paddingVertical="$xl">
-        {balances === null ? (
-          <LoadingState label={copy.syncing} />
-        ) : (
-          <Pressable
-            testID="wallet-total"
-            tooltip={showCzk ? copy.wallet.showSats : copy.wallet.showCzk}
-            aria-label={showCzk ? copy.wallet.showSats : copy.wallet.showCzk}
-            onPress={() => setInCzk((czk) => !czk)}
-          >
-            <Amount
-              {...shown(cashuSat + (typeof onchain === "number" ? onchain : 0))}
-            />
-          </Pressable>
-        )}
+        <Pressable
+          testID="wallet-total"
+          tooltip={showCzk ? copy.wallet.showSats : copy.wallet.showCzk}
+          aria-label={showCzk ? copy.wallet.showSats : copy.wallet.showCzk}
+          onPress={() => setInCzk((czk) => !czk)}
+        >
+          <Amount
+            {...shown(cashuSat + (typeof onchain === "number" ? onchain : 0))}
+          />
+        </Pressable>
       </Stack>
       <Section>
         <ListRow
@@ -131,7 +126,7 @@ export function WalletScreen() {
                   .join(" · ")
               : undefined
           }
-          value={balances === null ? "…" : label(cashuSat)}
+          value={label(cashuSat)}
         />
         <Row gap="$sm">
           <Button

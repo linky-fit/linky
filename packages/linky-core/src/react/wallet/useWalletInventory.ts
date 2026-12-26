@@ -16,10 +16,10 @@ import {
   withoutHiddenTestMints,
 } from "../../lib/testMintGate";
 import {
-  arrivedProofsAtom,
   emptyReadModel,
   operationProofsAtom,
   pendingSendsSpentProofsAtom,
+  restoreWaitOverAtom,
   walletReadModelAtom,
 } from "../../state/linkshu/readModel";
 import { allowTestMintsAtom } from "../../state/session/settings";
@@ -38,6 +38,7 @@ export const useWalletInventory = () => {
     AsyncResult.value(useAtomValue(walletReadModelAtom)),
   );
   const model = readModel ?? emptyReadModel;
+  const waitOver = AsyncResult.isSuccess(useAtomValue(restoreWaitOverAtom));
 
   const trusted = useAtomValue(trustedMintsAtom);
   const balances = React.useMemo(
@@ -65,11 +66,13 @@ export const useWalletInventory = () => {
     balances,
     /** Sat tokens kept for an unreachable mint, without hidden test mints. */
     deferredReceives,
-    /** True once the first inventory read answered, after a restore only when the whole wallet arrived; false shows as an empty wallet. */
-    loaded: readModel !== null,
+    /** True once the first inventory read answered, which a restore delays by up to 15 seconds; false shows as an empty wallet. */
+    loaded: model.whole || (readModel !== null && waitOver),
     operations: model.operations,
     proofs,
     transfers: model.transfers,
+    /** False while a restore has not brought the whole wallet yet. */
+    whole: model.whole,
   };
 };
 
@@ -98,22 +101,6 @@ export const usePendingSendsSpentProofs = (): ReadonlyArray<StoredProof> =>
  * cover more.
  */
 export const useWalletBalance = () => useWalletBalanceOf(useWalletInventory());
-
-/** The sats that arrived so far of a wallet whose restore takes long, only to show them; null before. */
-export const useArrivedBalance = (): number | null => {
-  const allowTestMints = useAtomValue(allowTestMintsAtom);
-  const trusted = useAtomValue(trustedMintsAtom);
-  const proofs = Option.getOrNull(
-    AsyncResult.value(useAtomValue(arrivedProofsAtom)),
-  );
-  if (proofs === null) return null;
-  return withoutHiddenTestMints(proofs, allowTestMints)
-    .filter(
-      ({ mint, state }) =>
-        state === "available" && trusted.includes(normalizeMintUrl(mint)),
-    )
-    .reduce((sum, { amount }) => sum + amount, 0);
-};
 
 /** `useWalletBalance` over an inventory the caller already reads. */
 export const useWalletBalanceOf = ({ balances }: WalletInventory) => {

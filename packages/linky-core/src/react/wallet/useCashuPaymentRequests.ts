@@ -162,7 +162,7 @@ export const useCashuPaymentRequests = ({
   const mintInfoByUrl = useMintInfoByUrl();
   const allowTestMints = useAtomValue(allowTestMintsAtom);
   const defaultMint = useAtomValue(defaultMintAtom);
-  const { balances, loaded } = useWalletInventory();
+  const { balances } = useWalletInventory();
 
   /** The saved contact a request's nostr transport pays. */
   const findContactFor = React.useCallback(
@@ -281,15 +281,12 @@ export const useCashuPaymentRequests = ({
       amountSat: number,
       sourceMint?: MintUrl,
     ) => {
-      if (commands === null) {
-        setStatus(t("walletNotReady"));
-        return null;
-      }
-      // The price waits for the whole wallet.
-      if (!loaded) setStatus(t("walletStillRestoring"));
-      return commands.quotePaymentRequest(request, amountSat, sourceMint);
+      if (commands !== null)
+        return commands.quotePaymentRequest(request, amountSat, sourceMint);
+      setStatus(t("walletNotReady"));
+      return null;
     },
-    [commands, loaded, setStatus, t],
+    [commands, setStatus, t],
   );
 
   const reportUnpayable = React.useCallback(

@@ -266,7 +266,6 @@ test("a seed restore keeps the account's deleted contact, blocks and history int
       await expect(b.page.getByTestId("wallet-balance-arriving")).toBeVisible({
         timeout: 60_000,
       });
-      await expect(b.page.getByLabel("Available balance")).toBeHidden();
       // B has asked the Evolu relay for the account's data and waits for the answer.
       await expect.poll(heldRelay.hasReceivedRequest).toBe(true);
       expect(await isHydrated(b.page)).toBe(false);
@@ -284,6 +283,7 @@ test("a seed restore keeps the account's deleted contact, blocks and history int
     await bInboxReady();
     expect(await isHydrated(b.page)).toBe(true);
     expect(await awaitingFirstHydration()).toBeNull();
+    await expect(b.page.getByTestId("wallet-balance-arriving")).toBeHidden();
     await expect(b.page.getByLabel("Available balance")).toBeVisible();
 
     await test.step("B keeps X deleted though its conversation sits in a forgotten shard", async () => {

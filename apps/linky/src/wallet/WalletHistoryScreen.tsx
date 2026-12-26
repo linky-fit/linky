@@ -86,12 +86,12 @@ function RecurringPayments() {
   const { push } = useNavigate();
   const orders = useRecurringPaymentOrders();
   const contacts = useContactSummaries();
-  const { balances, loaded } = useWalletInventory();
+  const mintBalances = useWalletInventory().balances.perMint;
   const { displayCurrency, fiatRates, formatDisplayedAmountParts } =
     useDisplayAmounts();
   const addLabel = t("recurringPaymentNewTitle");
   const mintBalanceSat = (mintUrl: string) =>
-    balances.perMint.find((entry) => entry.mint === mintUrl)?.amount ?? 0;
+    mintBalances.find((entry) => entry.mint === mintUrl)?.amount ?? 0;
   const nextDueText = (atSec: number) =>
     t("recurringNextAt").replace(
       "{date}",
@@ -105,7 +105,6 @@ function RecurringPayments() {
           const state = recurringOrderState(order);
           const amountSat = recurringAmountSat(order.amount, fiatRates);
           const underfunded =
-            loaded &&
             state === "active" &&
             amountSat !== null &&
             mintBalanceSat(order.mintUrl) < amountSat;

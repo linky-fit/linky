@@ -195,8 +195,6 @@ export const cs = {
   wallet: {
     rateUnavailable: "Kurz není dostupný",
     switchUnit: "Přepnout mezi Kč a sat",
-    stillRestoring:
-      "Peněženka se ještě obnovuje, část peněz tu může chybět. Zkontrolujte připojení k internetu.",
     withdraw: "Odeslat",
     cash: "Požádat o hotovost",
   },

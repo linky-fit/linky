@@ -94,9 +94,10 @@ import {
 } from "../wallet/mintTrust";
 import { activeTopupAtom, claimingRequestAtom } from "../wallet/topup";
 import { allowTestMintsAtom } from "../session/settings";
+import { accountRestoredAtom } from "../session/store";
 import { visibleWalletBalances } from "../../lib/testMintGate";
 import { isHiddenTestMint, isTestMintUrl } from "../../utils/mint";
-import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { isSpellingOf, storedMintSpelling } from "../../lib/mintSpelling";
 import { normalizeMintUrl } from "../../utils/mint";
 import {
@@ -470,6 +471,16 @@ const makeLinkshuCommands = (
       return yield* use(yield* Topup, lockingOptions, yield* WalletScope);
     });
   const operationId = (id: string) => OperationId.make(id);
+  /**
+   * These swap proofs at the mint before they store anything, and a restore
+   * holds every write: started earlier, a payment would leave its change
+   * unrecorded until the restore ends.
+   */
+  const onceRestored = <A, E, R>(payment: Effect.Effect<A, E, R>) =>
+    Effect.andThen(
+      Effect.orDie(AtomRegistry.getResult(registry, accountRestoredAtom)),
+      payment,
+    );
 
   const toHandle = (handle: TopupHandle): CashuTopupHandle => {
     const completion = runResult(handle.result);
@@ -545,7 +556,7 @@ const makeLinkshuCommands = (
     runResult(
       Effect.suspend(() => {
         const draft = sendDraft(args);
-        return Effect.flatMap(Send, (send) => send.send(draft));
+        return onceRestored(Effect.flatMap(Send, (send) => send.send(draft)));
       }),
     );
 
@@ -573,7 +584,9 @@ const makeLinkshuCommands = (
   const meltCashuInvoice: MeltCashuInvoice = (args) =>
     runResult(
       Effect.suspend(() =>
-        Effect.flatMap(Melt, (melt) => melt.melt(meltDraft(args))),
+        onceRestored(
+          Effect.flatMap(Melt, (melt) => melt.melt(meltDraft(args))),
+        ),
       ),
     );
 

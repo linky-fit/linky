@@ -7,7 +7,6 @@ import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useOnchainTransfers } from "@linky-fit/linky-core/react/wallet/useOnchainTransfers";
 import {
-  useArrivedBalance,
   useWalletBalance,
   useWalletInventory,
 } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
@@ -31,22 +30,6 @@ import {
 import { useNavigate } from "../navigation/navigate";
 import { DisplayAmount } from "./DisplayAmount";
 import { OnchainTransferRow } from "./onchain/OnchainParts";
-
-/** The balance's place until the whole wallet was read: a restore that takes long shows what arrived so far, marked as such. */
-function BalanceLoading() {
-  const { t } = useTranslation();
-  const arrived = useArrivedBalance();
-  if (arrived === null) return <LoadingState label={t("cashuBalance")} />;
-  return (
-    <Stack alignItems="center" gap="$sm" testID="wallet-balance-arriving">
-      <DisplayAmount amount={arrived} size="xl" />
-      <Spinner />
-      <Text variant="caption" color="$colorMuted" textAlign="center">
-        {t("walletStillRestoring")}
-      </Text>
-    </Stack>
-  );
-}
 
 /** Tokens waiting for their mint; they are not part of the balance above them. */
 function WalletPendingReceives() {
@@ -103,7 +86,7 @@ export function WalletHome() {
   const scan = useAtomValue(scanCommandsAtom);
   const scanIsOpen = useAtomValue(scanIsOpenAtom);
   const blocked = useAtomValue(waitingQuoteMintsAtom);
-  const { loaded } = useWalletInventory();
+  const { loaded, whole } = useWalletInventory();
   const { cashuTotalBalance } = useWalletBalance();
   return (
     <Stack flexGrow={1} gap="$xxl" justifyContent="space-between">
@@ -117,8 +100,20 @@ export function WalletHome() {
               testID="wallet-balance"
             />
           ) : (
-            <BalanceLoading />
+            <LoadingState label={t("cashuBalance")} />
           )}
+          {loaded && !whole ? (
+            <Stack
+              alignItems="center"
+              gap="$sm"
+              testID="wallet-balance-arriving"
+            >
+              <Spinner />
+              <Text variant="caption" color="$colorMuted" textAlign="center">
+                {t("walletStillRestoring")}
+              </Text>
+            </Stack>
+          ) : null}
           {blocked.length ? (
             <Button
               variant="secondary"
