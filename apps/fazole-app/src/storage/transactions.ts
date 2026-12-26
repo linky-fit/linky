@@ -1,11 +1,12 @@
 import { TransactionId } from "@linky-fit/domain";
 import { Pubkey } from "@linky-fit/linkstr";
-import type {
-  TransactionInsert,
-  TransactionPatch,
-  TransactionRecord,
-  TransactionsRepository,
-  TransactionStatus,
+import {
+  normalizeTransaction,
+  type TransactionInsert,
+  type TransactionPatch,
+  type TransactionRecord,
+  type TransactionsRepository,
+  type TransactionStatus,
 } from "@linky-fit/linksync";
 import { Effect, Option, Schema } from "effect";
 import {
@@ -138,20 +139,21 @@ export interface FazoleRecords {
   readonly withdrawals: ReadonlyArray<Withdrawal>;
 }
 
-export const toFazoleRecords = (
-  rows: ReadonlyArray<TransactionRecord>,
-): FazoleRecords => {
-  const payments: Payment[] = [];
-  const receipts: Receipt[] = [];
-  const directTransfers: DirectTransfer[] = [];
-  const withdrawals: Withdrawal[] = [];
-  for (const row of [...rows].sort((a, b) => b.createdAtSec - a.createdAtSec)) {
-    const details = decodeDetails(row.detailsJson);
-    if (Option.isNone(details)) continue;
-    const value = details.value;
-    switch (value.kind) {
-      case "payment":
-        payments.push({
+type FazoleRecord =
+  | { readonly kind: "payment"; readonly record: Payment }
+  | { readonly kind: "receipt"; readonly record: Receipt }
+  | { readonly kind: "direct"; readonly record: DirectTransfer }
+  | { readonly kind: "withdrawal"; readonly record: Withdrawal };
+
+const decodeRow = (row: TransactionRecord): FazoleRecord | null => {
+  const details = decodeDetails(row.detailsJson);
+  if (Option.isNone(details)) return null;
+  const value = details.value;
+  switch (value.kind) {
+    case "payment":
+      return {
+        kind: "payment",
+        record: {
           id: row.id,
           amountCzk: value.amountCzk,
           tipCzk: value.tipCzk ?? null,
@@ -164,59 +166,99 @@ export const toFazoleRecords = (
           cashuReceive: value.cashuReceive ?? null,
           payerPubkey: value.payerPubkey ?? null,
           hiddenAtSec: value.hiddenAtSec ?? null,
-        });
+        },
+      };
+    case "receipt":
+      if (row.amount === null) return null;
+      return {
+        kind: "receipt",
+        record: {
+          id: row.id,
+          method: row.method === "lightning" ? "lightning" : "cashu",
+          sats: row.amount,
+          receivedAtSec: row.createdAtSec,
+          operationId: value.operationId,
+          paymentId:
+            value.paymentId !== undefined && TransactionId.is(value.paymentId)
+              ? value.paymentId
+              : null,
+        },
+      };
+    case "direct":
+      if (row.amount === null || row.mint === null) return null;
+      return {
+        kind: "direct",
+        record: {
+          id: row.id,
+          sats: row.amount,
+          czkPerBtc: value.czkPerBtc ?? null,
+          receivedAtSec: row.createdAtSec,
+          operationId: value.operationId,
+          mintUrl: row.mint,
+          payerPubkey: value.payerPubkey,
+          note: row.note,
+          hiddenAtSec: value.hiddenAtSec ?? null,
+        },
+      };
+    case "withdrawal": {
+      const kind = withdrawalKindOf(row.method);
+      if (kind === null || row.amount === null) return null;
+      return {
+        kind: "withdrawal",
+        record: {
+          id: row.id,
+          kind,
+          status: withdrawalStatusOf[row.status],
+          target: value.target,
+          amountSats: row.amount,
+          feeSats: row.fee,
+          createdAtSec: row.createdAtSec,
+          mintUrl: row.mint ?? "",
+          quoteId: value.quoteId ?? null,
+          invoice: value.invoice ?? null,
+          operationId: value.operationId ?? null,
+          error: row.error,
+          requestId: value.requestId ?? null,
+        },
+      };
+    }
+  }
+};
+
+// linksync hands out the same object for an unchanged row and a new one for a changed row.
+const recordCache = new WeakMap<TransactionRecord, FazoleRecord | null>();
+
+/** The row's fazole record; `null` for a row of another app or one that does not decode. */
+const toFazoleRecord = (row: TransactionRecord): FazoleRecord | null => {
+  const cached = recordCache.get(row);
+  if (cached !== undefined) return cached;
+  const record = decodeRow(row);
+  recordCache.set(row, record);
+  return record;
+};
+
+export const toFazoleRecords = (
+  rows: ReadonlyArray<TransactionRecord>,
+): FazoleRecords => {
+  const payments: Payment[] = [];
+  const receipts: Receipt[] = [];
+  const directTransfers: DirectTransfer[] = [];
+  const withdrawals: Withdrawal[] = [];
+  for (const row of [...rows].sort((a, b) => b.createdAtSec - a.createdAtSec)) {
+    const decoded = toFazoleRecord(row);
+    switch (decoded?.kind) {
+      case "payment":
+        payments.push(decoded.record);
         break;
       case "receipt":
-        if (row.amount !== null) {
-          receipts.push({
-            id: row.id,
-            method: row.method === "lightning" ? "lightning" : "cashu",
-            sats: row.amount,
-            receivedAtSec: row.createdAtSec,
-            operationId: value.operationId,
-            paymentId:
-              value.paymentId !== undefined && TransactionId.is(value.paymentId)
-                ? value.paymentId
-                : null,
-          });
-        }
+        receipts.push(decoded.record);
         break;
       case "direct":
-        if (row.amount !== null && row.mint !== null) {
-          directTransfers.push({
-            id: row.id,
-            sats: row.amount,
-            czkPerBtc: value.czkPerBtc ?? null,
-            receivedAtSec: row.createdAtSec,
-            operationId: value.operationId,
-            mintUrl: row.mint,
-            payerPubkey: value.payerPubkey,
-            note: row.note,
-            hiddenAtSec: value.hiddenAtSec ?? null,
-          });
-        }
+        directTransfers.push(decoded.record);
         break;
-      case "withdrawal": {
-        const kind = withdrawalKindOf(row.method);
-        if (kind !== null && row.amount !== null) {
-          withdrawals.push({
-            id: row.id,
-            kind,
-            status: withdrawalStatusOf[row.status],
-            target: value.target,
-            amountSats: row.amount,
-            feeSats: row.fee,
-            createdAtSec: row.createdAtSec,
-            mintUrl: row.mint ?? "",
-            quoteId: value.quoteId ?? null,
-            invoice: value.invoice ?? null,
-            operationId: value.operationId ?? null,
-            error: row.error,
-            requestId: value.requestId ?? null,
-          });
-        }
+      case "withdrawal":
+        withdrawals.push(decoded.record);
         break;
-      }
     }
   }
   return { payments, receipts, directTransfers, withdrawals };
@@ -226,6 +268,34 @@ export const readFazoleRecords = (
   transactions: TransactionsRepository,
 ): Effect.Effect<FazoleRecords> =>
   Effect.map(transactions.all, toFazoleRecords);
+
+/** The record `readFazoleRecords` lists under `id`, without reading the others. */
+const readFazoleRecord = (
+  transactions: TransactionsRepository,
+  id: string,
+): Effect.Effect<FazoleRecord | null> =>
+  TransactionId.is(id)
+    ? Effect.map(transactions.byId(id), (stored) => {
+        const row = stored === null ? null : normalizeTransaction(stored);
+        return row === null ? null : toFazoleRecord(row);
+      })
+    : Effect.succeed(null);
+
+export const readPayment = (
+  transactions: TransactionsRepository,
+  id: string,
+): Effect.Effect<Payment | null> =>
+  Effect.map(readFazoleRecord(transactions, id), (found) =>
+    found?.kind === "payment" ? found.record : null,
+  );
+
+export const readWithdrawal = (
+  transactions: TransactionsRepository,
+  id: TransactionId,
+): Effect.Effect<Withdrawal | null> =>
+  Effect.map(readFazoleRecord(transactions, id), (found) =>
+    found?.kind === "withdrawal" ? found.record : null,
+  );
 
 const positiveOrNull = (value: number | null) =>
   value !== null && value > 0 ? value : null;
