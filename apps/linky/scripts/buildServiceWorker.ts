@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, parse } from "node:path";
 
 /**
  * Bundles the service worker into the Expo web export as `/sw.js`, the Vite
@@ -17,6 +17,15 @@ const injectionPoint = "self.__WB_MANIFEST";
 const precached = new Bun.Glob("**/*.{js,wasm,css,html,woff2,ttf,png,svg}");
 const loadedOnDemand = /^_expo\/static\/js\/web\/pdf-/;
 
+// Signing in reloads the page, often while a first visit still downloads, and that start waits for the files that open the database.
+const downloadedFirst = ["Db", "Shared", "sqlite3"];
+
+const downloadRank = (url: string) => {
+  const nameWithoutHash = parse(url).name.replace(/[-.][0-9a-f]{32}$/, "");
+  const rank = downloadedFirst.indexOf(nameWithoutHash);
+  return rank === -1 ? downloadedFirst.length : rank;
+};
+
 const precacheManifest = async () => {
   const entries: { revision: string; url: string }[] = [];
   for await (const url of precached.scan({ cwd: dist, dot: true })) {
@@ -25,7 +34,14 @@ const precacheManifest = async () => {
     const revision = createHash("md5").update(content).digest("hex");
     entries.push({ revision, url });
   }
-  return entries.sort((a, b) => a.url.localeCompare(b.url));
+  const ranks = new Set(entries.map(({ url }) => downloadRank(url)));
+  const missing = downloadedFirst.filter((_name, rank) => !ranks.has(rank));
+  if (missing.length > 0)
+    throw new Error(`The export has no file for ${missing.join(", ")}`);
+  return entries.sort(
+    (a, b) =>
+      downloadRank(a.url) - downloadRank(b.url) || a.url.localeCompare(b.url),
+  );
 };
 
 const expoPublicEnv = Object.fromEntries(

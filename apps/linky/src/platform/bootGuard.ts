@@ -65,6 +65,7 @@ export const {
   recordBootStage,
 } = diagnostics;
 
+let begun = false;
 let mounted = false;
 let stuckTimer = 0;
 
@@ -85,7 +86,8 @@ export const failBoot = (error: unknown, source: string): void => {
   window.clearTimeout(stuckTimer);
   if (mounted) return;
   diagnostics.recordBootError(error, source);
-  window.dispatchEvent(new Event("linky-boot-failed"));
+  // Before the root layout loads, nothing can show the error, so the shell's watchdog stays on to start the page over.
+  if (begun) window.dispatchEvent(new Event("linky-boot-failed"));
   const evoluError = evoluBootError(error);
   setBootStatus(
     evoluError !== null && OTHER_TAB_ERRORS.has(evoluError.type)
@@ -110,6 +112,7 @@ export const failBootstrap = (error: unknown): void => {
 };
 
 export const beginBoot = (): void => {
+  begun = true;
   recordBootStage("init");
   armStuckTimer();
   installIosViewportHeal();
