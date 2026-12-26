@@ -214,6 +214,7 @@ const inBatches = (
 };
 
 interface NotStored {
+  readonly timedOut: boolean;
   readonly author: Pubkey;
   readonly error: string;
 }
@@ -247,7 +248,9 @@ export const storePeerListings = (
           if (batch.length > 1 && !timedOut)
             return storeAll(batch.map((write) => [write]));
           const error = Cause.pretty(cause);
-          return Effect.succeed(batch.map(({ author }) => ({ author, error })));
+          return Effect.succeed(
+            batch.map(({ author }) => ({ author, error, timedOut })),
+          );
         },
       }),
     );

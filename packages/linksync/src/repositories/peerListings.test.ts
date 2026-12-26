@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { Pubkey } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { linkyStore, runNow } from "../testing/linky";
@@ -42,6 +43,20 @@ describe("recordAll", () => {
         published(carol, 101),
       ]),
     );
+  });
+
+  it("fails the whole batch through the repository error channel for an invalid document", () => {
+    const repository = makePeerListingsRepository(linkyStore().store);
+    const failure = runNow(
+      Effect.flip(
+        repository.recordAll([
+          published(alice, 100),
+          { ...published(bob, 100), document: "" },
+        ]),
+      ),
+    );
+    expect(failure._tag).toBe("ShardDbError");
+    expect(runNow(repository.all)).toEqual([]);
   });
 
   it("brings back a document whose only visible copy is a tombstone", () => {

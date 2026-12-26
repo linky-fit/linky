@@ -66,6 +66,7 @@ import {
   peerListingsToStore,
   storeListingsReach,
   storePeerListings,
+  type PeerListings,
   withNewerPeerListings,
   withStoredPeerListings,
 } from "../../state/contacts/listings";
@@ -161,6 +162,7 @@ export const usePeerListingsStore = (
 
   const writingRef = React.useRef(false);
   const changedWhileWritingRef = React.useRef(false);
+  const timedOutVersions = React.useRef(new WeakSet<PeerListings>());
   const [rounds, setRounds] = React.useState(0);
   React.useEffect(() => {
     if (!complete) return;
@@ -172,14 +174,20 @@ export const usePeerListingsStore = (
       forgetLegacyPeerListings(kv, ownPubkey);
       return;
     }
+    const pending = writes.filter(
+      ({ author }) => !timedOutVersions.current.has(peerListings[author]!),
+    );
+    if (!pending.length) return;
     writingRef.current = true;
     void Effect.runPromise(
-      storePeerListings(writes, {
+      storePeerListings(pending, {
         repository,
         complete: store.complete("peerListings"),
       }),
     ).then((notStored) => {
       writingRef.current = false;
+      for (const { author, timedOut } of notStored)
+        if (timedOut) timedOutVersions.current.add(peerListings[author]!);
       if (changedWhileWritingRef.current) setRounds((count) => count + 1);
       const [first] = notStored;
       if (first === undefined) return;

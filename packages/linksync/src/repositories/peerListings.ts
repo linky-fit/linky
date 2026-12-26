@@ -1,13 +1,12 @@
-import { PositiveInt, sqliteTrue } from "@evolu/common";
-import { NonEmptyString, NonEmptyString100 } from "@linky-fit/domain";
 import { Pubkey } from "@linky-fit/linkstr";
 import { Effect, Option, Schema } from "effect";
-import type { Row, RowWrite, ShardDbError } from "../core";
+import type { RowWrite, ShardDbError } from "../core";
 import { peerListingsIdFor } from "../model/ids";
 import type { LinkyDbSchema } from "../model/schema";
 import type { LinkyStore } from "../model/store";
 import {
   domainTableRepository,
+  encodeInsert,
   type DomainRow,
   type DomainTableRepository,
 } from "./domainRepository";
@@ -92,43 +91,28 @@ export const makePeerListingsRepository = (
       ),
     recordAll: (records) =>
       Effect.gen(function* () {
-        const incoming = records.map((record) => ({
-          ...record,
-          id: peerListingsIdFor(record.reader, record.author),
-        }));
-        const newest = new Map<string, Row<LinkyDbSchema["peerListings"]>>();
-        for (const copy of yield* store.copiesOfIds(
-          "peerListings",
-          "peerListings",
-          incoming.map(({ id }) => id),
-        ))
-          if (!newest.has(copy.id)) newest.set(copy.id, copy);
         const writes: Array<RowWrite<LinkyDbSchema["peerListings"]>> = [];
-        for (const { id, reader, author, ...published } of incoming) {
-          const document = NonEmptyString.orThrow(published.document);
-          const publishedAtSec = PositiveInt.orThrow(published.publishedAtSec);
-          const stored = newest.get(id);
-          if (stored === undefined || stored.isDeleted === sqliteTrue)
-            writes.push({
-              kind: "insert",
-              row: {
-                id,
-                readerPubkey: NonEmptyString100.orThrow(reader),
-                authorPubkey: NonEmptyString100.orThrow(author),
-                document,
-                publishedAtSec,
-              },
-              revive: true,
-            });
-          else if ((stored.publishedAtSec ?? 0) < publishedAtSec)
-            writes.push({
-              kind: "update",
-              id,
-              patch:
-                stored.document === document
-                  ? { publishedAtSec }
-                  : { document, publishedAtSec },
-            });
+        for (const { reader, author, document, publishedAtSec } of records) {
+          const row = yield* encodeInsert("peerListings", {
+            id: peerListingsIdFor(reader, author),
+            readerPubkey: reader,
+            authorPubkey: author,
+            document,
+            publishedAtSec,
+          });
+          writes.push({
+            kind: "merge",
+            row,
+            patchOf: (current) => {
+              if ((current.publishedAtSec ?? 0) >= publishedAtSec) return null;
+              return current.document === document
+                ? { publishedAtSec: row.publishedAtSec }
+                : {
+                    document: row.document,
+                    publishedAtSec: row.publishedAtSec,
+                  };
+            },
+          });
         }
         if (writes.length === 0) return;
         yield* store.write("peerListings", "peerListings", writes);

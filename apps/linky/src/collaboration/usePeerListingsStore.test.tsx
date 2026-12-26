@@ -18,7 +18,7 @@ import {
 import { Effect } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { act } from "react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { render, settle } from "../../test/render";
 
 const me = makeIdentity().pubkey;
@@ -75,6 +75,49 @@ it("stores no older document over the newer one a retired shard still brings", a
       (row) => row.publishedAtSec,
     ),
   ).toEqual([200]);
+});
+
+it("stores a later arrival even if the previous author never finishes", async () => {
+  const { appOwner, db } = makeTestLinkyStore();
+  const stalled = peerListingsIdFor(me, alice);
+  const store = createLinkyStore(
+    {
+      ...db,
+      mutate: (rows) =>
+        rows.some(({ row }) => row.id === stalled)
+          ? Effect.never
+          : db.mutate(rows),
+    },
+    appOwner,
+  );
+  const registry = AtomRegistry.make({
+    initialValues: [
+      [platformAtom, testPlatformPorts()],
+      [linkyStoreAtom, AsyncResult.success(store)],
+    ],
+  });
+  const doc = {
+    document: ListingsDocument.make({ cash: null, listings: [] }),
+    updatedAt: 100,
+  };
+  await render(<Sync />, registry);
+  await settle();
+  vi.useFakeTimers();
+  try {
+    await act(async () => registry.set(peerListingsAtom, { [alice]: doc }));
+    await act(async () =>
+      registry.set(peerListingsAtom, { [alice]: doc, [bob]: { ...doc } }),
+    );
+    await act(async () => vi.advanceTimersByTimeAsync(31_000));
+  } finally {
+    vi.useRealTimers();
+  }
+  await settle();
+  expect(
+    Effect.runSync(makePeerListingsRepository(store).ofReader(me)).map(
+      (r) => r.author,
+    ),
+  ).toEqual([bob]);
 });
 
 it("stores a document that arrives while another one is being written", async () => {
