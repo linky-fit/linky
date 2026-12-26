@@ -23,7 +23,6 @@ import { fetchPeerPreferences } from "../relayLists/peer";
 import { nowSeconds } from "./time";
 import { deliverRumorToPeer, deliverRumorToRecipient } from "./wrapDelivery";
 import type {
-  DeliveredCopies,
   GiftWrapDeliveryContext,
   WrapDeliveryOrder,
 } from "./wrapDelivery";
@@ -75,20 +74,12 @@ interface PeerSent {
   readonly rumor: Rumor;
 }
 
-export interface PeerSendOptions<Receipt> {
-  /**
-   * Called once, as soon as a relay accepted the recipient copy, with a receipt
-   * of what was known then; the send itself ends when every relay answered.
-   */
-  readonly onAccepted?: ((receipt: Receipt) => void) | undefined;
+export interface PeerSendOptions {
+  /** Runs once, when the first relay accepts the recipient copy. */
+  readonly onAccepted?: Effect.Effect<void> | undefined;
 }
 
-export interface PushedSendOptions<Receipt> extends PeerSendOptions<Receipt> {
-  /** False for a message the recipient was already notified about. */
-  readonly pushMark?: boolean;
-}
-
-export interface PeerSendSpec<Draft, Receipt> extends PeerSendOptions<Receipt> {
+export interface PeerSendSpec<Draft, Receipt> extends PeerSendOptions {
   readonly encode: RumorEncoder<Draft>;
   readonly receipt: (outcome: PeerSendOutcome, rumor: Rumor) => Receipt;
   readonly pushMarkRecipientCopy?: boolean;
@@ -128,19 +119,13 @@ export const sendToPeer = <Draft extends PeerDraft, Receipt>(
     const clientId = draft.clientId ?? (yield* freshClientId);
     const sentAt = draft.sentAt ?? (yield* nowSeconds);
     const rumor = spec.encode(draft, context.identity.pubkey, sentAt, clientId);
-    const outcomeOf = (copies: DeliveredCopies): PeerSendOutcome => ({
-      rumorId: RumorId.make(rumor.id),
-      clientId,
-      sentAt,
-      ...copies,
-    });
-    const { onAccepted } = spec;
     const copies = yield* deliverRumorToPeer(context, {
       rumor,
       peer: draft.to,
       clientId,
       sentAt,
       pushMarkRecipientCopy: spec.pushMarkRecipientCopy ?? false,
+      onAccepted: spec.onAccepted,
       order: spec.order ?? "parallel",
       recipientRelays: context.relayPolicy.dmRelays
         ? yield* (
@@ -148,11 +133,11 @@ export const sendToPeer = <Draft extends PeerDraft, Receipt>(
             recipientInbox(context, draft.to, { hints: draft.recipientRelays })
           ).pipe(Effect.catch(() => Effect.succeed([])))
         : draft.recipientRelays,
-      onAccepted:
-        onAccepted &&
-        ((copies) => onAccepted(spec.receipt(outcomeOf(copies), rumor))),
     });
-    const sent: PeerSent = { outcome: outcomeOf(copies), rumor };
+    const sent: PeerSent = {
+      outcome: { rumorId: RumorId.make(rumor.id), clientId, sentAt, ...copies },
+      rumor,
+    };
     return sent;
   }).pipe(
     inspectOperation(

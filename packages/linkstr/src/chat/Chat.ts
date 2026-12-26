@@ -8,11 +8,7 @@ import {
   recipientInbox,
   sendToPeer,
 } from "../internal/wrapSend";
-import type {
-  PeerSendOptions,
-  PeerSendOutcome,
-  PushedSendOptions,
-} from "../internal/wrapSend";
+import type { PeerSendOptions, PeerSendOutcome } from "../internal/wrapSend";
 import {
   encodeDeletionRumor,
   encodeEditRumor,
@@ -43,30 +39,30 @@ export class Chat extends Context.Service<Chat>()("linkstr/Chat", {
 
     const sendText = (
       draft: TextMessageDraft,
-      options?: PushedSendOptions<ChatMessageReceipt>,
+      options?: PeerSendOptions,
     ): Effect.Effect<
       ChatMessageReceipt,
       RecipientNotReached | NoRelayReachable
     > =>
       sendToPeer(context, "chat.sendText", draft, {
+        ...options,
         encode: encodeTextMessageRumor,
-        onAccepted: options?.onAccepted,
         receipt: chatReceipt,
-        pushMarkRecipientCopy: options?.pushMark ?? true,
+        pushMarkRecipientCopy: true,
       });
 
     const sendImage = (
       draft: ImageMessageDraft,
-      options?: PushedSendOptions<ChatMessageReceipt>,
+      options?: PeerSendOptions,
     ): Effect.Effect<
       ChatMessageReceipt,
       RecipientNotReached | NoRelayReachable
     > =>
       sendToPeer(context, "chat.sendImage", draft, {
+        ...options,
         encode: encodeImageMessageRumor,
-        onAccepted: options?.onAccepted,
         receipt: chatReceipt,
-        pushMarkRecipientCopy: options?.pushMark ?? true,
+        pushMarkRecipientCopy: true,
       });
 
     const resolvePaymentRequestRelays = (peer: Pubkey, nprofile: string) => {
@@ -85,14 +81,14 @@ export class Chat extends Context.Service<Chat>()("linkstr/Chat", {
 
     const sendToken = (
       draft: TokenMessageDraft,
-      options?: PeerSendOptions<ChatMessageReceipt>,
+      options?: PeerSendOptions,
     ): Effect.Effect<
       ChatMessageReceipt,
       RecipientNotReached | NoRelayReachable
     > =>
       sendToPeer(context, "chat.sendToken", draft, {
+        ...options,
         encode: encodeTokenMessageRumor,
-        onAccepted: options?.onAccepted,
         receipt: chatReceipt,
         order: "recipientFirst",
         inbox:
@@ -107,28 +103,28 @@ export class Chat extends Context.Service<Chat>()("linkstr/Chat", {
 
     const edit = (
       draft: EditMessageDraft,
-      options?: PeerSendOptions<MessageEditReceipt>,
+      options?: PeerSendOptions,
     ): Effect.Effect<
       MessageEditReceipt,
       RecipientNotReached | NoRelayReachable
     > =>
       sendToPeer(context, "chat.edit", draft, {
+        ...options,
         encode: encodeEditRumor,
-        onAccepted: options?.onAccepted,
         receipt: (outcome) =>
           new MessageEditReceipt({ ...outcome, editOf: draft.editOf }),
       });
 
     const deleteMessage = (
       draft: DeleteMessageDraft,
-      options?: PeerSendOptions<MessageDeletionReceipt>,
+      options?: PeerSendOptions,
     ): Effect.Effect<
       MessageDeletionReceipt,
       RecipientNotReached | NoRelayReachable
     > =>
       sendToPeer(context, "chat.deleteMessage", draft, {
+        ...options,
         encode: encodeDeletionRumor,
-        onAccepted: options?.onAccepted,
         receipt: (outcome) =>
           new MessageDeletionReceipt({ ...outcome, deleteOf: draft.deleteOf }),
       });

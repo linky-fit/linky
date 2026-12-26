@@ -8,7 +8,6 @@ import {
   Fiber,
   Layer,
   Option,
-  PubSub,
   Queue,
   Semaphore,
   Stream,
@@ -43,7 +42,7 @@ import { OperationFailed, PlainOperationSucceeded } from "../inspector/events";
 import { redactInspectorSecrets } from "../internal/redactInspectorSecrets";
 import type { Rumor } from "../internal/nostrEvent";
 import { freshClientId } from "../internal/operations";
-import type { PushedSendOptions } from "../internal/wrapSend";
+import type { PeerSendOptions } from "../internal/wrapSend";
 import { acquireStreamQueue } from "../internal/streamQueue";
 import { nowSeconds } from "../internal/time";
 import { sleepUnlessWoken } from "../internal/wakeups";
@@ -71,8 +70,8 @@ const INITIAL_BACKOFF = Duration.seconds(1);
 const MAX_BACKOFF = Duration.seconds(60);
 const WOKEN_BACKOFF = Duration.seconds(5);
 const MAX_UNACCEPTED_SENDS = 4;
-/** Bounds the publishes left behind at relays that never answer. */
-const MAX_UNFINISHED_SENDS = 32;
+/** Bounds the publishes that wait for relays that never answer. */
+const MAX_UNFINISHED_SENDS = 16;
 
 const freshJobId = Effect.sync(() => OutboxJobId.make(crypto.randomUUID()));
 
@@ -193,11 +192,10 @@ const isOnlineEventTarget = (value: unknown): value is OnlineEventTarget =>
  * `enqueue` persists
  * a normalized job and precomputes its rumor, so the returned `rumorId` is
  * what every delivery retry publishes; a background worker delivers jobs
- * FIFO per peer with invisible backoff retries on delivery errors. A job
- * succeeds, and the peer's next one starts, once a relay accepted the recipient
- * copy; the other publishes go on, and the job stays stored as queued until
- * they end, so a restart in between sends the same rumor again, without a
- * push mark or another result when it was already acked. Terminal
+ * FIFO per peer with invisible backoff retries on delivery errors. The peer's
+ * next job starts once a relay accepted the recipient copy; the job itself ends
+ * when every relay answered, and a restart before that sends the same rumor
+ * again. Terminal
  * outcomes surface on `results` — a single-consumer stream — and a terminal
  * job is only deleted by `ack`, so unacked terminals re-emit when the service
  * is rebuilt (at-least-once handshake). Jobs stored under a different identity
@@ -225,23 +223,19 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
       Queue.shutdown,
     );
 
-    const finished = yield* Effect.acquireRelease(
-      PubSub.unbounded<OutboxJobSucceeded>(),
-      PubSub.shutdown,
-    );
-
     const retries = new Set<Queue.Queue<void>>();
     const unaccepted = Semaphore.makeUnsafe(MAX_UNACCEPTED_SENDS);
     const unfinished = Semaphore.makeUnsafe(MAX_UNFINISHED_SENDS);
+    const started = new Set<OutboxJobId>();
     /** The job each peer's later ones wait for. */
     const blocking = new Map<Pubkey, OutboxJobId>();
-    const running = new Map<OutboxJobId, StoredOutboxJob>();
-    const unblockPeer = (job: StoredOutboxJob): void => {
-      const peer = job.operation.draft.to;
-      if (blocking.get(peer) !== job.jobId) return;
-      blocking.delete(peer);
-      Queue.offerUnsafe(wake, undefined);
-    };
+    const unblockPeer = (job: StoredOutboxJob) =>
+      Effect.sync(() => {
+        const peer = job.operation.draft.to;
+        if (blocking.get(peer) !== job.jobId) return;
+        blocking.delete(peer);
+        Queue.offerUnsafe(wake, undefined);
+      });
     const target: unknown = globalThis;
     if (isOnlineEventTarget(target)) {
       const flush = (): void => {
@@ -255,7 +249,7 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
 
     const dispatch = (
       operation: OutboxOperation,
-      options: PushedSendOptions<OutboxReceipt>,
+      options: PeerSendOptions,
     ): Effect.Effect<
       OutboxReceipt,
       RecipientNotReached | NoRelayReachable | WrapNotDelivered
@@ -280,40 +274,32 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
       }
     };
 
-    /** Sends once; completes when every relay answered. An accepted send never fails. */
-    const attempt = (
-      job: StoredOutboxJob,
-      onAccepted: (receipt: OutboxReceipt) => void,
-    ) =>
+    /** Sends once; ends when every relay answered. */
+    const attempt = (job: StoredOutboxJob) =>
       Effect.gen(function* () {
-        const accepted = yield* Deferred.make<OutboxReceipt>();
-        const [receipt, sending] = yield* unaccepted.withPermits(1)(
+        const accepted = yield* Deferred.make<void>();
+        const onAccepted = Effect.andThen(
+          unblockPeer(job),
+          Deferred.succeed(accepted, undefined),
+        );
+        const sending = yield* unaccepted.withPermits(1)(
           Effect.gen(function* () {
             const fiber = yield* Effect.forkChild(
-              dispatch(job.operation, {
-                onAccepted: (receipt) => {
-                  onAccepted(receipt);
-                  Deferred.doneUnsafe(accepted, Exit.succeed(receipt));
-                },
-                pushMark: job.acked !== true,
-              }),
+              dispatch(job.operation, { onAccepted }),
             );
-            const first = yield* Effect.raceFirst(
+            yield* Effect.raceFirst(
               Deferred.await(accepted),
-              Fiber.join(fiber),
+              Fiber.await(fiber),
             );
-            return [first, fiber] as const;
+            return fiber;
           }),
         );
-        return yield* Fiber.join(sending).pipe(
-          Effect.catchDefect(() => Effect.succeed(receipt)),
-        );
+        return yield* Fiber.join(sending);
       }).pipe(unfinished.withPermits(1));
 
     const settle = (
       job: StoredOutboxJob,
       result: OutboxResult,
-      reported = false,
     ): Effect.Effect<void> =>
       Effect.gen(function* () {
         yield* store.update(
@@ -322,12 +308,7 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
             state: { _tag: "awaiting-ack", result },
           }),
         );
-        const acked = running.get(job.jobId)?.acked;
-        running.delete(job.jobId);
-        if (acked) yield* store.remove(job.jobId);
-        if (!reported) yield* Queue.offer(terminals, result);
-        if (result._tag === "OutboxJobSucceeded")
-          yield* PubSub.publish(finished, result);
+        yield* Queue.offer(terminals, result);
         inspector.emit(() =>
           result._tag === "OutboxJobSucceeded"
             ? new PlainOperationSucceeded(
@@ -352,20 +333,18 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
 
     const runToTerminal = (job: StoredOutboxJob): Effect.Effect<void> =>
       Effect.gen(function* () {
-        const succeeded = (receipt: OutboxReceipt) =>
-          new OutboxJobSucceeded({ jobId: job.jobId, ref: job.ref, receipt });
         let backoff = INITIAL_BACKOFF;
         while (true) {
-          let reported = job.acked === true;
-          const sent = yield* Effect.exit(
-            attempt(job, (receipt) => {
-              if (!reported) Queue.offerUnsafe(terminals, succeeded(receipt));
-              reported = true;
-              unblockPeer(job);
-            }),
-          );
+          const sent = yield* Effect.exit(attempt(job));
           if (Exit.isSuccess(sent)) {
-            return yield* settle(job, succeeded(sent.value), reported);
+            return yield* settle(
+              job,
+              new OutboxJobSucceeded({
+                jobId: job.jobId,
+                ref: job.ref,
+                receipt: sent.value,
+              }),
+            );
           }
           if (Cause.hasInterruptsOnly(sent.cause)) {
             return yield* Effect.interrupt;
@@ -379,7 +358,6 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
                 reason: "unexpected-error",
                 detail: Cause.pretty(sent.cause),
               }),
-              reported,
             );
           }
           const retry = yield* Queue.sliding<void>(1);
@@ -396,8 +374,6 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
       for (const job of fifo(yield* store.loadAll)) {
         if (job.state._tag === "awaiting-ack") {
           yield* Queue.offer(terminals, job.state.result);
-        } else if (job.pubkey !== identity.pubkey && job.acked) {
-          yield* store.remove(job.jobId);
         } else if (job.pubkey !== identity.pubkey) {
           yield* settle(
             job,
@@ -421,15 +397,13 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
             if (
               job.state._tag !== "queued" ||
               blocking.has(peer) ||
-              running.has(job.jobId)
+              started.has(job.jobId)
             )
               continue;
             blocking.set(peer, job.jobId);
-            running.set(job.jobId, job);
+            started.add(job.jobId);
             yield* Effect.forkChild(
-              runToTerminal(job).pipe(
-                Effect.ensuring(Effect.sync(() => unblockPeer(job))),
-              ),
+              runToTerminal(job).pipe(Effect.ensuring(unblockPeer(job))),
             );
           }
           yield* Queue.take(wake);
@@ -493,27 +467,12 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
       });
 
     const ack = (jobId: OutboxJobId): Effect.Effect<void> =>
-      Effect.suspend(() => {
-        const job = running.get(jobId);
-        if (job === undefined) return store.remove(jobId);
-        const acked = new StoredOutboxJob({ ...job, acked: true });
-        running.set(jobId, acked);
-        return store.update(acked);
-      });
+      store.remove(jobId);
 
     return {
       enqueue,
-      /**
-       * Terminal outcomes only; single-consumer — fan out downstream. A
-       * success comes with the first accepting relay, so its receipt can lack
-       * the other relays and the self copy; `finished` has them all.
-       */
+      /** Terminal outcomes only; single-consumer — fan out downstream. */
       results: Stream.fromQueue(terminals),
-      /**
-       * Succeeded jobs again, once every relay answered, with the complete
-       * receipt. Informational: not replayed, not acked.
-       */
-      finished: Stream.fromPubSub(finished),
       ack,
     } as const;
   }),

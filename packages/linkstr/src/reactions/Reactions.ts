@@ -18,27 +18,27 @@ export class Reactions extends Context.Service<Reactions>()(
 
       const react = (
         draft: ReactionDraft,
-        options?: PeerSendOptions<ReactionReceipt>,
+        options?: PeerSendOptions,
       ): Effect.Effect<
         ReactionReceipt,
         RecipientNotReached | NoRelayReachable
       > =>
         sendToPeer(context, "reactions.react", draft, {
+          ...options,
           encode: encodeReactionRumor,
-          onAccepted: options?.onAccepted,
           receipt: (outcome) => new ReactionReceipt(outcome),
         });
 
       const retract = (
         draft: RetractionDraft,
-        options?: PeerSendOptions<RetractionReceipt>,
+        options?: PeerSendOptions,
       ): Effect.Effect<
         RetractionReceipt,
         RecipientNotReached | NoRelayReachable
       > =>
         sendToPeer(context, "reactions.retract", draft, {
+          ...options,
           encode: encodeRetractionRumor,
-          onAccepted: options?.onAccepted,
           receipt: (outcome) => new RetractionReceipt(outcome),
         });
 
