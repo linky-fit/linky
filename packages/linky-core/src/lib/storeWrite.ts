@@ -1,6 +1,14 @@
 import { Effect } from "effect";
 import { getUnknownErrorMessage } from "../utils/unknown";
 
+/**
+ * How much is stored in one write: linksync patches up to 50 changed rows into
+ * its cached table and reads the whole table again past that, and a shard
+ * rotates only after a write, so its bytes stay small next to `SHARD_MAX_BYTES`.
+ */
+export const MAX_BATCH_ROWS = 50;
+export const MAX_BATCH_BYTES = 64 * 1024;
+
 /** `forNow`: nothing failed, but the effect is not stored for good yet. */
 export type WriteOutcome =
   | { ok: true; forNow?: true }

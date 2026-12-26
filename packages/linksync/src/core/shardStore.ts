@@ -78,9 +78,13 @@ export class UnknownScope extends Schema.TaggedError<UnknownScope>()(
   { scope: Schema.String },
 ) {}
 
-/** One row of a `write` batch, written as `insert` (no revive) or `update` would. */
+/** One row of a `write` batch, written as `insert` or `update` would. */
 export type RowWrite<C extends Columns> =
-  | { readonly kind: "insert"; readonly row: WriteRow<C> }
+  | {
+      readonly kind: "insert";
+      readonly row: WriteRow<C>;
+      readonly revive?: boolean;
+    }
   | {
       readonly kind: "update";
       readonly id: C["id"];
@@ -1009,6 +1013,11 @@ export const createShardStore = <
   const activeOwner = (scope: string): Effect.Effect<Owner> =>
     Effect.map(activeIndex(scope), (index) => shardOwner(scope, index));
 
+  const reviving = (row: Mutation["row"]): Mutation["row"] => ({
+    ...row,
+    isDeleted: false,
+  });
+
   const upsertInto = (
     table: string,
     owner: Owner,
@@ -1129,7 +1138,7 @@ export const createShardStore = <
             kind: "upsert",
             table,
             owner: active,
-            row: entry.row,
+            row: entry.revive === true ? reviving(entry.row) : entry.row,
           });
           writtenHere.add(entry.row.id);
           continue;
@@ -1850,7 +1859,7 @@ export const createShardStore = <
         yield* upsertInto(
           table,
           owner,
-          options?.revive === true ? { ...row, isDeleted: false } : row,
+          options?.revive === true ? reviving(row) : row,
         );
       }),
     insertRemoved: (scope, table, row) =>

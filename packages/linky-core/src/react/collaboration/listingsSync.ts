@@ -45,7 +45,6 @@ import {
 } from "../useLinksync";
 import { ownProxyPaymentCurrencies } from "../profile/useProxyPaymentCurrencies";
 import { usePushToast, useTranslation } from "../shell";
-import { runWrite } from "../../lib/storeWrite";
 import { useProxyPaymentCurrenciesMigration } from "../profile/useProxyPaymentCurrenciesMigration";
 import {
   buildListingsDraft,
@@ -66,6 +65,7 @@ import {
   peerListingsStoredReadAtom,
   peerListingsToStore,
   storeListingsReach,
+  storePeerListings,
   withNewerPeerListings,
   withStoredPeerListings,
 } from "../../state/contacts/listings";
@@ -160,8 +160,12 @@ export const usePeerListingsStore = (
   }, [holdsStored, kv, ownPubkey, setStoredRead]);
 
   const writingRef = React.useRef(false);
+  const changedWhileWritingRef = React.useRef(false);
+  const [rounds, setRounds] = React.useState(0);
   React.useEffect(() => {
-    if (!complete || writingRef.current) return;
+    if (!complete) return;
+    changedWhileWritingRef.current = writingRef.current;
+    if (writingRef.current) return;
     const writes = peerListingsToStore(peerListings, records, ownPubkey);
     if (writes.length === 0) {
       // Migration bridge; removal gate in linky-core/src/react/migrations/AGENTS.md
@@ -169,26 +173,32 @@ export const usePeerListingsStore = (
       return;
     }
     writingRef.current = true;
-    void runWrite(
-      Effect.forEach(
-        writes,
-        // One skipped because a new shard appeared is written once the scope is complete again.
-        (write) =>
-          Effect.flatMap(store.complete("peerListings"), (stillComplete) =>
-            stillComplete ? repository.record(write) : Effect.void,
-          ),
-        { discard: true },
-      ),
-    ).then((outcome) => {
+    void Effect.runPromise(
+      storePeerListings(writes, {
+        repository,
+        complete: store.complete("peerListings"),
+      }),
+    ).then((notStored) => {
       writingRef.current = false;
-      if (outcome.ok) return;
+      if (changedWhileWritingRef.current) setRounds((count) => count + 1);
+      const [first] = notStored;
+      if (first === undefined) return;
       reportAppLog({
         tag: "listings.storeFailed",
-        summary: `Storing contacts' listings failed: ${outcome.error}`,
-        payload: { authors: writes.map(({ author }) => author) },
+        summary: `Storing contacts' listings failed: ${first.error}`,
+        payload: { authors: notStored.map(({ author }) => author) },
       });
     });
-  }, [complete, kv, ownPubkey, peerListings, records, repository, store]);
+  }, [
+    complete,
+    kv,
+    ownPubkey,
+    peerListings,
+    records,
+    repository,
+    rounds,
+    store,
+  ]);
   return { read: holdsStored, complete, isCurrent };
 };
 

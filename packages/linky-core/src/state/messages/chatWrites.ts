@@ -35,6 +35,8 @@ import {
 import { buildMessageUpdate } from "../../lib/messageUpdates";
 import {
   FOR_NOW,
+  MAX_BATCH_BYTES,
+  MAX_BATCH_ROWS,
   NO_WRITE,
   runWrite,
   type WriteOutcome,
@@ -90,15 +92,6 @@ export interface ChatWrites {
     listener: (contactId: string) => void,
   ) => () => void;
 }
-
-/**
- * Inserts waiting behind a running write are stored together, up to these
- * limits: linksync patches up to 50 changed rows into its cached table and
- * reads the whole table again past that, and a shard rotates only after a
- * batch, so its bytes stay small next to `SHARD_MAX_BYTES`.
- */
-const MAX_BATCH_ROWS = 50;
-const MAX_BATCH_BYTES = 64 * 1024;
 
 type MessageInsertion =
   | { readonly contactId: ContactId; readonly row: MessageInsert }
