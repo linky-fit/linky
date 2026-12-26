@@ -1,12 +1,178 @@
 Keep long lists to the rows near the screen. When an edge of the render window
 fell between two rows, the search for its row found nothing and the list
 rendered every row. A `gap`, rounded positions and, on the web, rows moved by a
-resized header all leave room between rows. react-native-web carries
-the same fix, so keep both when upgrading, until `elementsThatOverlapOffsets`
-finds a row for such an offset itself.
+resized header all leave room between rows.
 
+Keep a list still when nobody touches it. A row that is not mounted kept the
+position it had when it last was, or a guess once a row was added before it, and
+the empty space standing in for such rows was sized from two of them. So its
+size depended on which rows were mounted: moving the render window moved the
+rows, which moved the window back, without end. Positions are now added up from
+the row heights and the `gap`, which the window does not change.
+
+react-native-web carries the same two fixes, so keep both patches when upgrading
+until the library finds a row for an offset between two rows, and sizes its
+spacers independently of the mounted rows (not fixed in 0.90.0-nightly-20261226).
+
+diff --git a/Lists/ListMetricsAggregator.js b/Lists/ListMetricsAggregator.js
+index b0516e6f7af1cc2d1447d41a24d14b833ea34e9b..64907f69e797d6f833f282b0cc7523981733d24d 100644
+--- a/Lists/ListMetricsAggregator.js
++++ b/Lists/ListMetricsAggregator.js
+@@ -13,6 +13,7 @@ import type {LayoutRectangle} from 'react-native';
+ 
+ import {keyExtractor as defaultKeyExtractor} from './VirtualizeUtils';
+ import invariant from 'invariant';
++import {StyleSheet} from 'react-native';
+ 
+ export type CellMetrics = {
+   /**
+@@ -50,6 +51,7 @@ export type CellMetricProps = {
+   getItem: VirtualizedListProps['getItem'],
+   getItemLayout?: VirtualizedListProps['getItemLayout'],
+   keyExtractor?: VirtualizedListProps['keyExtractor'],
++  contentContainerStyle?: VirtualizedListProps['contentContainerStyle'],
+   ...
+ };
+ 
+@@ -59,6 +61,8 @@ export type CellMetricProps = {
+ export default class ListMetricsAggregator {
+   _averageCellLength = 0;
+   _cellMetrics: Map<string, CellMetrics> = new Map();
++  _cellOffsets: Array<number> = [];
++  _cellOffsetsData: unknown;
+   _contentLength: ?number;
+   _highestMeasuredCellIndex = 0;
+   _measuredCellsLength = 0;
+@@ -95,6 +99,15 @@ export default class ListMetricsAggregator {
+     const curr = this._cellMetrics.get(cellKey);
+ 
+     if (!curr || next.offset !== curr.offset || next.length !== curr.length) {
++      if (cellIndex === 0) {
++        this._cellOffsets = [next.offset];
++      } else if (next.length !== curr?.length) {
++        // The cells after this one move with it.
++        this._cellOffsets.length = Math.min(
++          this._cellOffsets.length,
++          cellIndex + 1,
++        );
++      }
+       if (curr) {
+         const dLength = next.length - curr.length;
+         this._measuredCellsLength += dLength;
+@@ -166,52 +179,60 @@ export default class ListMetricsAggregator {
+   }
+ 
+   /**
+-   * Returns the exact metrics of a cell if it has already been laid out,
+-   * otherwise an estimate based on the average length of previously measured
+-   * cells
++   * Returns the metrics of a cell, with the average length of the measured
++   * cells for every cell that has not been laid out
+    */
+   getCellMetricsApprox(index: number, props: CellMetricProps): CellMetrics {
+     const frame = this.getCellMetrics(index, props);
+-    if (frame && frame.index === index) {
+-      // check for invalid frames due to row re-ordering
++    if (props.getItemLayout && frame) {
+       return frame;
+-    } else {
+-      let offset;
++    }
++    const {data, getItem, keyExtractor = defaultKeyExtractor} = props;
++    const measured = this._cellMetrics.get(
++      keyExtractor(getItem(data, index), index),
++    );
++    return {
++      index,
++      length: measured ? measured.length : this._averageCellLength,
++      offset: this._getCellOffset(index, props),
++      isMounted: frame ? frame.isMounted : false,
++    };
++  }
+ 
+-      const highestMeasuredCellIndex = this.getHighestMeasuredCellIndex();
+-      if (highestMeasuredCellIndex < index) {
+-        // If any of the cells before this one have been laid out already, we
+-        // should use that information in the estimations.
+-        // This is important because if the list has a header, the initial cell
+-        // will have a larger offset that we should take into account here.
+-        const highestMeasuredCellFrame = this.getCellMetrics(
+-          highestMeasuredCellIndex,
+-          props,
+-        );
+-        if (highestMeasuredCellFrame) {
+-          offset =
+-            highestMeasuredCellFrame.offset +
+-            highestMeasuredCellFrame.length +
+-            this._averageCellLength * (index - highestMeasuredCellIndex - 1);
+-        }
++  /**
++   * A cell that is not mounted keeps the offset it had when it last was. Mixed
++   * with the offsets of mounted cells, that made the size of the spacers depend
++   * on which cells are mounted: each move of the render window moved the cells,
++   * which moved the window again, without end. Offsets added up from the
++   * lengths do not depend on the window.
++   */
++  _getCellOffset(index: number, props: CellMetricProps): number {
++    const {data, getItem, keyExtractor = defaultKeyExtractor} = props;
++    if (this._cellOffsetsData !== data) {
++      this._cellOffsetsData = data;
++      this._cellOffsets.length = Math.min(this._cellOffsets.length, 1);
++    }
++    const offsets = this._cellOffsets;
++    if (offsets.length <= index) {
++      const {gap, rowGap = gap, columnGap = gap} =
++        StyleSheet.flatten(props.contentContainerStyle) ?? {};
++      const axisGap = this._orientation.horizontal ? columnGap : rowGap;
++      const step = typeof axisGap === 'number' ? axisGap : 0;
++      if (offsets.length === 0) {
++        offsets.push(0);
+       }
+-
+-      if (offset == null) {
+-        offset = this._averageCellLength * index;
++      for (let i = offsets.length; i <= index; i++) {
++        const measured = this._cellMetrics.get(
++          keyExtractor(getItem(data, i - 1), i - 1),
++        );
++        offsets.push(
++          offsets[i - 1] +
++            (measured ? measured.length : this._averageCellLength) +
++            step,
++        );
+       }
+-
+-      const {data, getItemCount} = props;
+-      invariant(
+-        index >= 0 && index < getItemCount(data),
+-        'Tried to get frame for out of range index ' + index,
+-      );
+-      return {
+-        length: this._averageCellLength,
+-        offset,
+-        index,
+-        isMounted: false,
+-      };
+     }
++    return offsets[index];
+   }
+ 
+   /**
+@@ -314,10 +335,12 @@ export default class ListMetricsAggregator {
+   _invalidateIfOrientationChanged(orientation: ListOrientation): void {
+     if (orientation.rtl !== this._orientation.rtl) {
+       this._cellMetrics.clear();
++      this._cellOffsets = [];
+     }
+ 
+     if (orientation.horizontal !== this._orientation.horizontal) {
+       this._cellMetrics.clear();
++      this._cellOffsets = [];
+       this._averageCellLength = 0;
+       this._contentLength = null;
+       this._highestMeasuredCellIndex = 0;
 diff --git a/Lists/VirtualizeUtils.js b/Lists/VirtualizeUtils.js
-index 4e5c6877fc77ee9903a149dfd5204e9c7099dbf6..f29c4dce9edc43b60780042df3cc3017cd90600a 100644
+index 4e5c6877fc77ee9903a149dfd5204e9c7099dbf6..d44cd157a079fdc84cdcd6fb4a494048b9dc8575 100644
 --- a/Lists/VirtualizeUtils.js
 +++ b/Lists/VirtualizeUtils.js
 @@ -53,6 +53,10 @@ export function elementsThatOverlapOffsets(
