@@ -105,7 +105,7 @@ export const loadSharedProfile = async (
       name: text(content?.display_name) ?? text(content?.name),
       picture: showsPicture ? picture : null,
       about: text(content?.about),
-      lightningAddress: text(content?.lud16),
+      lightningAddress: complete ? text(content?.lud16) : null,
       status:
         statusEvent && !isExpired(statusEvent)
           ? text(statusEvent.content)
@@ -117,7 +117,7 @@ export const loadSharedProfile = async (
 export const profileCacheControl = (complete: boolean): string =>
   complete
     ? "public, s-maxage=600, stale-while-revalidate=86400"
-    : "public, s-maxage=60";
+    : "public, max-age=0, s-maxage=60, must-revalidate";
 
 const escapeHtml = (value: string): string =>
   value

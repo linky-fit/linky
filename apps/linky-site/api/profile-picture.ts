@@ -11,6 +11,7 @@ export default async function handler(req: ApiRequest, res: PictureResponse) {
     getFirstQueryValue(req.query?.id) ?? "",
   );
   if (!picture) {
+    res.setHeader("Cache-Control", "no-store");
     res.status(404).send("Profile picture not found");
     return;
   }

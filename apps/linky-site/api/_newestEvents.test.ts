@@ -18,6 +18,29 @@ vi.mock("nostr-tools/pool", () => ({
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
+it("uses a newer profile even if that relay's status is late", async () => {
+  answers.left = [
+    [50, 1],
+    [50, null],
+    [50, 1],
+    [50, null],
+    [50, 1],
+    [50, null],
+    [100, 2],
+    [1500, 3],
+  ];
+  const result = fetchNewestEvents(
+    [{ kinds: [0] }, { kinds: [30315] }],
+    ([event]) => event !== null,
+  );
+  await vi.advanceTimersByTimeAsync(550);
+  expect(await result).toEqual({
+    events: [{ created_at: 2 }, null],
+    complete: false,
+  });
+  await vi.runAllTimersAsync();
+});
+
 it.each<{ name: string; relays: Answer[]; newest: number; complete: boolean }>([
   {
     name: "takes the newest event of a last relay that is only a little late",

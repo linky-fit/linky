@@ -62,7 +62,7 @@ const sendNameWithRelays = async (
     "Cache-Control",
     complete && relays.length > 0
       ? "public, s-maxage=300, stale-while-revalidate=3600"
-      : "public, s-maxage=60",
+      : "public, max-age=0, s-maxage=60, must-revalidate",
   );
   res.status(200).json({
     names: { [name]: pubkey },
