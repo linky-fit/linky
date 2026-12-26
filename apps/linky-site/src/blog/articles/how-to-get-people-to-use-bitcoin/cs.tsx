@@ -164,11 +164,10 @@ export function Body() {
         používat, budou to pořád jen záblesky.
       </Paragraph>
 
-      <Heading>Proxy platby</Heading>
+      <Heading>Platba přes přítele</Heading>
       <Paragraph>
         Nedávno se nám ale podařilo vytvořit funkci, která podle mě může tenhle
-        problém alespoň částečně řešit. Říkáme jí proxy platby. Dnes ji v Linky
-        najdete pod názvem Platba přes přítele.
+        problém alespoň částečně řešit. Říkáme jí Platba přes přítele.
       </Paragraph>
       <Paragraph>
         V Česku lidé stále častěji používají QR kódy pro bankovní převody.
@@ -187,7 +186,10 @@ export function Body() {
         klepnutím odešlu kamarádovi domluvený počet satů. Jeho banka nebo můj
         mint si můžou účtovat poplatek.
       </Paragraph>
-      <VideoEmbed src={proxyPaymentsVideo} title="Proxy platby v Linky" />
+      <VideoEmbed
+        src={proxyPaymentsVideo}
+        title="Platba přes přítele v Linky"
+      />
 
       <Heading>Tolik práce, přitom taková…</Heading>
       <Paragraph>

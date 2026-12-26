@@ -200,11 +200,10 @@ export function Body() {
         bitcoin, all of those things will remain just flashes of activity.
       </Paragraph>
 
-      <Heading>Proxy payments</Heading>
+      <Heading>Pay with a friend</Heading>
       <Paragraph>
         Recently, however, we managed to create a feature that I think can at
         least partially solve this problem. We call it{" "}
-        <Text bold>proxy payments</Text>. In Linky today, it’s called{" "}
         <Text bold>Pay with a friend</Text>.
       </Paragraph>
       <Paragraph>
@@ -224,7 +223,7 @@ export function Body() {
         received the payment, then tap to send my friend the agreed number of
         sats. Their bank or my mint may charge a fee.
       </Paragraph>
-      <VideoEmbed src={proxyPaymentsVideo} title="Proxy payments in Linky" />
+      <VideoEmbed src={proxyPaymentsVideo} title="Pay with a friend in Linky" />
 
       <Heading>Is it worth the effort?</Heading>
       <Paragraph>
