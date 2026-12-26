@@ -49,6 +49,18 @@ describe("bootGuard", () => {
     expect(stored).not.toContain(token);
   });
 
+  it("leaves the shell's watchdog on for an error before the app can show one", async () => {
+    const { guard } = await loadGuard();
+    const seen = events();
+
+    guard.failBoot(new Error("root layout did not load"), "window-error");
+    expect(seen).toEqual([]);
+
+    guard.beginBoot();
+    guard.failBoot(new Error("no database"), "bootstrap-catch");
+    expect(seen).toEqual(["linky-boot-failed"]);
+  });
+
   it("wipes local data only once no tab runs wallet work", async () => {
     const locks = makeWebLocks();
     vi.stubGlobal("navigator", { ...navigator, locks });
