@@ -42,10 +42,10 @@ const chatWritesFailing = (failures: number) => {
     ...real,
     messages: {
       ...real.messages,
-      insertIfAbsent: (row) =>
+      insertAllIfAbsent: (rows) =>
         left-- > 0
           ? Effect.die(new Error("quota exceeded"))
-          : real.messages.insertIfAbsent(row),
+          : real.messages.insertAllIfAbsent(rows),
     },
   };
   const writes = makeChatWrites({
@@ -160,5 +160,144 @@ describe("burst inserts in chatWrites", () => {
     expect(latest.map((m) => m.createdAtSec)).toEqual([
       1_700_000_100, 1_700_000_200, 1_700_000_300, 1_700_000_400, 1_700_000_500,
     ]);
+  });
+});
+
+describe("messages waiting behind a write", () => {
+  const incoming = (index: number, content = `msg-${index}`) => {
+    const rumorId = index.toString(16).padStart(64, "0");
+    return {
+      contactId,
+      content,
+      createdAtSec: 1_700_000_000 + index,
+      direction: "in" as const,
+      pubkey: peerPubkey,
+      rumorId,
+      status: "sent" as const,
+      wrapId: rumorId,
+    };
+  };
+  const indexes = (count: number) => Array.from({ length: count }, (_, i) => i);
+
+  /** Chat writes that record each batch and refuse one holding the text "bad". */
+  const recordingWrites = () => {
+    const { store } = makeTestLinkyStore();
+    const real = makeConversationsRepository(store);
+    const batches: string[][] = [];
+    const writes = makeChatWrites({
+      conversations: {
+        ...real,
+        messages: {
+          ...real.messages,
+          insertAllIfAbsent: (rows) => {
+            batches.push(rows.map((row) => row.content));
+            return rows.some((row) => row.content === "bad")
+              ? Effect.die(new Error("refused"))
+              : real.messages.insertAllIfAbsent(rows);
+          },
+        },
+      },
+      unknownSenders: makeUnknownSendersRepository(store),
+    });
+    const stored = async () =>
+      (await Effect.runPromise(real.messages.all)).map((row) => row.content);
+    return { batches, stored, writes };
+  };
+
+  it("are stored together, the first one without waiting for them", async () => {
+    const { batches, stored, writes } = recordingWrites();
+    const first = writes.appendLocalNostrMessage(incoming(0));
+    await Promise.resolve();
+    const rest = indexes(120).map((i) =>
+      writes.appendLocalNostrMessage(incoming(i + 1)),
+    );
+    await Promise.all([first, ...rest].map(({ written }) => written));
+
+    expect(batches.map((batch) => batch.length)).toEqual([1, 50, 50, 20]);
+    expect(await stored()).toHaveLength(121);
+  });
+
+  it("keep a batch under the byte limit", async () => {
+    const { batches, writes } = recordingWrites();
+    await Promise.all(
+      indexes(4).map(
+        (i) =>
+          writes.appendLocalNostrMessage(incoming(i, `${i}`.repeat(30_000)))
+            .written,
+      ),
+    );
+    expect(batches.map((batch) => batch.length)).toEqual([2, 2]);
+  });
+
+  it("of one second share a batch only when they are from different chats, so each chat keeps its order", async () => {
+    const { batches, writes } = recordingWrites();
+    const otherContactId = createId<"Contact">();
+    const createdAtSec = 1_700_000_000;
+    await Promise.all(
+      [
+        { ...incoming(0), createdAtSec },
+        { ...incoming(1), createdAtSec, contactId: otherContactId },
+        { ...incoming(2), createdAtSec },
+        { ...incoming(3), createdAtSec },
+      ].map((row) => writes.appendLocalNostrMessage(row).written),
+    );
+    expect(batches).toEqual([["msg-0", "msg-1"], ["msg-2"], ["msg-3"]]);
+  });
+
+  it("are confirmed only once their own row is stored", async () => {
+    const { stored, writes } = recordingWrites();
+    await Promise.all(
+      indexes(60).map(async (i) => {
+        await writes.appendLocalNostrMessage(incoming(i)).written;
+        expect(await stored()).toContain(`msg-${i}`);
+      }),
+    );
+  });
+
+  it("are stored one by one when a bad row fails their batch, and only it reports the failure", async () => {
+    const { stored, writes } = recordingWrites();
+    const outcomes = await Promise.all(
+      ["one", "bad", "two"].map(
+        (content, i) =>
+          writes.appendLocalNostrMessage(incoming(i, content)).written,
+      ),
+    );
+
+    expect(outcomes.map((outcome) => outcome.ok)).toEqual([true, false, true]);
+    expect(await stored()).toEqual(["one", "two"]);
+  });
+
+  it("keep their place around an update of one of them", async () => {
+    const { batches, stored, writes } = recordingWrites();
+    const target = writes.appendLocalNostrMessage(incoming(0));
+    const edited = writes.updateLocalNostrMessage(target.id, {
+      content: "edited",
+    });
+    const later = writes.appendLocalNostrMessage(incoming(1));
+
+    expect(await edited).toEqual({ ok: true });
+    await later.written;
+    expect(batches).toEqual([["msg-0"], ["msg-1"]]);
+    expect(await stored()).toEqual(["edited", "msg-1"]);
+  });
+
+  it("are stored with those of unknown senders in one go", async () => {
+    const { store } = makeTestLinkyStore();
+    const conversations = makeConversationsRepository(store);
+    const unknownSenders = makeUnknownSendersRepository(store);
+    const writes = makeChatWrites({ conversations, unknownSenders });
+    const outcomes = await Promise.all(
+      indexes(6).map(
+        (i) =>
+          writes.appendLocalNostrMessage({
+            ...incoming(i),
+            ...(i % 2 ? { contactId: `unknown:${peerPubkey}` } : {}),
+          }).written,
+      ),
+    );
+
+    expect(outcomes.every((outcome) => outcome.ok)).toBe(true);
+    expect(await Effect.runPromise(conversations.messages.all)).toHaveLength(3);
+    expect(await Effect.runPromise(unknownSenders.all)).toHaveLength(3);
   });
 });

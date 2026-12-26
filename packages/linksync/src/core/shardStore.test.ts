@@ -120,6 +120,29 @@ describe("shard store", () => {
       run(store.insert("notes", "note", note("a", "x".repeat(1_000))));
       expect(run(store.maybeRotate("notes"))).toMatchObject({ rotated: true });
     });
+
+    it("does not rotate a fresh shard on the previous shard's burst usage", () => {
+      const { store } = toyStore(undefined, {
+        onTrace: (event) => {
+          if (event._tag === "UsageRead") run(store.rotate("notes"));
+        },
+      });
+      run(store.insert("notes", "note", note("a", "x".repeat(2_000))));
+      expect(run(store.maybeRotate("notes")).rotated).toBe(false);
+      expect(run(store.activeIndex("notes"))).toBe(1);
+    });
+
+    it("waits out the cooldown until the shard holds the burst bytes", () => {
+      const { store } = toyStore();
+      run(store.rotate("notes"));
+      run(store.insert("notes", "note", note("a", "x".repeat(1_000))));
+      expect(run(store.maybeRotate("notes"))).toEqual({
+        rotated: false,
+        reason: "cooldown",
+      });
+      run(store.insert("notes", "note", note("b", "x".repeat(1_000))));
+      expect(run(store.maybeRotate("notes"))).toMatchObject({ rotated: true });
+    });
   });
 
   describe("subscribe set", () => {

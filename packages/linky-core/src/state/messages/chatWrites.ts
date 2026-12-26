@@ -1,4 +1,4 @@
-import { isRumorId, type RumorId } from "@linky-fit/linkstr";
+import { isRumorId, type Pubkey, type RumorId } from "@linky-fit/linkstr";
 import {
   ContactId,
   createId,
@@ -6,7 +6,10 @@ import {
   MessageId,
   nostrMessageIdFor,
   RowNotFound,
+  valueBytes,
   type ConversationsRepository,
+  type MessageInsert,
+  type UnknownSenderMessageInsert,
   type UnknownSendersRepository,
 } from "@linky-fit/linksync";
 import { Effect } from "effect";
@@ -86,6 +89,41 @@ export interface ChatWrites {
   ) => () => void;
 }
 
+/**
+ * Inserts waiting behind a running write are stored together, up to these
+ * limits: linksync patches up to 50 changed rows into its cached table and
+ * reads the whole table again past that, and a shard rotates only after a
+ * batch, so its bytes stay small next to `SHARD_MAX_BYTES`.
+ */
+const MAX_BATCH_ROWS = 50;
+const MAX_BATCH_BYTES = 64 * 1024;
+
+type MessageInsertion =
+  | { readonly contactId: ContactId; readonly row: MessageInsert }
+  | { readonly peerPubkey: Pubkey; readonly row: UnknownSenderMessageInsert };
+
+interface InsertBatch {
+  readonly insertions: MessageInsertion[];
+  bytes: number;
+  /** The `secondInChat` of every insertion. */
+  readonly seconds: Set<string>;
+  /** One outcome per insertion, in order. */
+  readonly outcomes: Promise<readonly WriteOutcome[]>;
+}
+
+const insertionBytes = ({ row }: MessageInsertion): number =>
+  Object.values<unknown>(row).reduce<number>(
+    (total, value) => total + valueBytes(value),
+    0,
+  );
+
+/**
+ * Messages of one chat and second sort by when their rows were stored, and the
+ * rows of a batch share that time, so a batch holds only one of them.
+ */
+const secondInChat = (insertion: MessageInsertion): string =>
+  `${"contactId" in insertion ? insertion.contactId : insertion.peerPubkey}\0${insertion.row.createdAtSec}`;
+
 const NOT_APPENDED: AppendedRow = { id: "", written: NO_WRITE };
 
 const toText = (value: unknown): string =>
@@ -107,6 +145,21 @@ const nostrMessageIdOf = (message: NewLocalNostrMessage): MessageId | null => {
   return isRumorId(rumorId) ? nostrMessageIdFor(rumorId) : null;
 };
 
+const reportUnknownSenderMessage = (
+  peerPubkey: Pubkey,
+  { id, direction, rumorId, status }: UnknownSenderMessageInsert,
+): void =>
+  reportAppLog({
+    tag: "unknownSenders.messageStored",
+    summary: `Stored ${direction === "in" ? "a message from" : "a message to"} an unknown sender`,
+    links: {
+      message: id,
+      pubkey: peerPubkey,
+      ...(rumorId ? { rumor: rumorId } : {}),
+    },
+    payload: { direction, status: status ?? null },
+  });
+
 export const makeChatWrites = ({
   conversations,
   unknownSenders,
@@ -116,30 +169,122 @@ export const makeChatWrites = ({
 }): ChatWrites => {
   // One write at a time, so an update finds a row inserted just before it
   // and skips what an earlier update wrote (a send's echo and outbox result).
-  let writeQueue: Promise<void> = Promise.resolve();
+  let writeQueue: Promise<readonly WriteOutcome[]> = Promise.resolve([]);
   let queuedWrites = 0;
-  const queueWrite: ChatWrites["queueWrite"] = (what, effect) => {
+  const enqueue = (
+    what: string,
+    run: () => Promise<readonly WriteOutcome[]>,
+  ): Promise<readonly WriteOutcome[]> => {
     const queuedAt = performance.now();
     const queuedBehind = queuedWrites;
     queuedWrites += 1;
-    const outcome = writeQueue.then(async () => {
+    const outcomes = writeQueue.then(async () => {
       const startedAt = performance.now();
-      const settled = await runWrite(effect);
+      const settled = await run();
       queuedWrites -= 1;
+      const failed = settled.filter((outcome) => !outcome.ok);
       diag("chatWrite", {
         what,
-        ok: settled.ok,
+        ok: failed.length === 0,
+        writes: settled.length,
         queuedBehind,
         waitedMs: Math.round(startedAt - queuedAt),
         ms: msSince(startedAt),
       });
+      for (const outcome of failed)
+        console.warn(`[linky][messages] ${what} write failed`, outcome);
       return settled;
     });
-    writeQueue = outcome.then((settled) => {
-      if (settled.ok) return;
-      console.warn(`[linky][messages] ${what} write failed`, settled);
+    writeQueue = outcomes;
+    return outcomes;
+  };
+
+  const storeTogether = (
+    insertions: readonly MessageInsertion[],
+  ): Effect.Effect<void, unknown> =>
+    Effect.gen(function* () {
+      const known = insertions.filter((insertion) => "contactId" in insertion);
+      const unknown = insertions.filter(
+        (insertion) => "peerPubkey" in insertion,
+      );
+      const fields = { messages: insertions.length };
+      if (known.length > 0) {
+        yield* diagEffect(
+          "chatWrite.ensureDirect",
+          fields,
+          Effect.forEach(
+            new Set(known.map(({ contactId }) => contactId)),
+            conversations.ensureDirect,
+            { concurrency: "unbounded", discard: true },
+          ),
+        );
+        yield* diagEffect(
+          "chatWrite.insertAllIfAbsent",
+          fields,
+          conversations.messages.insertAllIfAbsent(known.map(({ row }) => row)),
+        );
+      }
+      if (unknown.length > 0) {
+        const stored = yield* unknownSenders.insertAllIfAbsent(
+          unknown.map(({ row }) => row),
+        );
+        for (const { peerPubkey, row } of unknown)
+          if (stored.has(row.id)) reportUnknownSenderMessage(peerPubkey, row);
+      }
     });
-    return outcome;
+
+  /** A batch fails as a whole, so its rows are then stored one by one. */
+  const storeInsertions = async (
+    insertions: readonly MessageInsertion[],
+  ): Promise<readonly WriteOutcome[]> => {
+    const together = await runWrite(storeTogether(insertions));
+    if (together.ok || insertions.length === 1)
+      return insertions.map(() => together);
+    const outcomes: WriteOutcome[] = [];
+    for (const insertion of insertions)
+      outcomes.push(await runWrite(storeTogether([insertion])));
+    return outcomes;
+  };
+
+  // The last write in the queue while it is a batch that has not started.
+  let openBatch: InsertBatch | null = null;
+  const startBatch = (): InsertBatch => {
+    const insertions: MessageInsertion[] = [];
+    const batch: InsertBatch = {
+      insertions,
+      bytes: 0,
+      seconds: new Set(),
+      outcomes: enqueue("message", () => {
+        if (openBatch === batch) openBatch = null;
+        return storeInsertions(insertions);
+      }),
+    };
+    openBatch = batch;
+    return batch;
+  };
+
+  const queueInsertion = async (
+    insertion: MessageInsertion,
+  ): Promise<WriteOutcome> => {
+    const bytes = insertionBytes(insertion);
+    const second = secondInChat(insertion);
+    const batch =
+      openBatch !== null &&
+      openBatch.insertions.length < MAX_BATCH_ROWS &&
+      openBatch.bytes + bytes <= MAX_BATCH_BYTES &&
+      !openBatch.seconds.has(second)
+        ? openBatch
+        : startBatch();
+    const index = batch.insertions.push(insertion) - 1;
+    batch.bytes += bytes;
+    batch.seconds.add(second);
+    return (await batch.outcomes)[index]!;
+  };
+
+  const queueWrite: ChatWrites["queueWrite"] = async (what, effect) => {
+    openBatch = null;
+    const [outcome] = await enqueue(what, async () => [await runWrite(effect)]);
+    return outcome!;
   };
 
   let latest: readonly LocalNostrMessage[] = [];
@@ -222,22 +367,7 @@ export const makeChatWrites = ({
     if (!row) return null;
     return {
       message: localMessageFrom(message, id, wrapId),
-      written: queueWrite(
-        "message",
-        Effect.flatMap(
-          diagEffect(
-            "chatWrite.ensureDirect",
-            { message: id },
-            conversations.ensureDirect(contactId),
-          ),
-          () =>
-            diagEffect(
-              "chatWrite.insertIfAbsent",
-              { message: id },
-              conversations.messages.insertIfAbsent(row),
-            ),
-        ),
-      ),
+      written: queueInsertion({ contactId, row }),
     };
   };
 
@@ -250,25 +380,10 @@ export const makeChatWrites = ({
     if (!peerPubkey) return null;
     const row = toUnknownSenderWriteRow(id, peerPubkey, message, wrapId);
     if (!row) return null;
-    const written = queueWrite(
-      "unknown sender message",
-      Effect.flatMap(unknownSenders.insertIfAbsent(row), (stored) =>
-        Effect.sync(() => {
-          if (!stored) return;
-          reportAppLog({
-            tag: "unknownSenders.messageStored",
-            summary: `Stored ${row.direction === "in" ? "a message from" : "a message to"} an unknown sender`,
-            links: {
-              message: id,
-              pubkey: peerPubkey,
-              ...(row.rumorId ? { rumor: row.rumorId } : {}),
-            },
-            payload: { direction: row.direction, status: row.status ?? null },
-          });
-        }),
-      ),
-    );
-    return { message: localMessageFrom(message, id, wrapId), written };
+    return {
+      message: localMessageFrom(message, id, wrapId),
+      written: queueInsertion({ peerPubkey, row }),
+    };
   };
 
   const storeMessage: ChatWrites["storeMessage"] = (message) => {

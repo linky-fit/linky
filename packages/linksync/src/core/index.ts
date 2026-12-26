@@ -13,7 +13,7 @@ export type {
   ScopeRegistry,
   ShardScope,
 } from "./scope";
-export { ShardDbError } from "./ShardDb";
+export { ShardDbError, valueBytes } from "./ShardDb";
 export type {
   Columns,
   CopiesWhereOptions,

@@ -81,6 +81,14 @@ export interface DomainTableRepository<C extends Columns> {
     row: DomainWriteRow<C>,
   ) => Effect.Effect<boolean, ShardDbError>;
   /**
+   * `insertIfAbsent` for many rows with one read, one all-or-nothing write
+   * and one rotation check; of rows sharing an id the first counts. Returns
+   * the ids it wrote.
+   */
+  readonly insertAllIfAbsent: (
+    rows: ReadonlyArray<DomainWriteRow<C>>,
+  ) => Effect.Effect<ReadonlySet<C["id"]>, ShardDbError>;
+  /**
    * Records the removal of a row that has not arrived: writes the columns
    * given as a tombstone unless a visible shard holds a copy of the id, so a
    * later `insertIfAbsent` of the id is refused. Returns whether it wrote.
@@ -295,6 +303,11 @@ export const domainTableRepository = <
     insert: (row) => Effect.flatMap(encodeInsert(table, row), raw.insert),
     insertIfAbsent: (row) =>
       Effect.flatMap(encodeInsert(table, row), raw.insertIfAbsent),
+    insertAllIfAbsent: (rows) =>
+      Effect.flatMap(
+        Effect.forEach(rows, (row) => encodeInsert(table, row)),
+        raw.insertAllIfAbsent,
+      ),
     removeIfAbsent: (row) =>
       Effect.flatMap(encodeRemoveIfAbsent(table, row), raw.removeIfAbsent),
     update: (id, patch) =>

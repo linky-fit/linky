@@ -99,6 +99,64 @@ describe("tableRepository", () => {
     });
   });
 
+  describe("insertAllIfAbsent", () => {
+    const message = (index: number, content: string) => {
+      const rumorId = RumorId.make(index.toString(16).padStart(64, "0"));
+      return {
+        id: nostrMessageIdFor(rumorId),
+        conversationId: directConversationIdFor(createId<"Contact">()),
+        direction: NonEmptyString100.orThrow("in"),
+        content: NonEmptyString.orThrow(content),
+        wrapId: NonEmptyString1000.orThrow(rumorId),
+        createdAtSec: PositiveInt.orThrow(1),
+      };
+    };
+
+    it("writes the rows no shard holds in one write, and reports only those", () => {
+      const { db, appOwner } = linkyStore();
+      const sent: Array<ReadonlyArray<Mutation>> = [];
+      const store = createLinkyStore(
+        {
+          ...db,
+          mutate: (mutations) => {
+            sent.push(mutations);
+            return db.mutate(mutations);
+          },
+        },
+        appOwner,
+      );
+      const messages = tableRepository(store, "messages", "message");
+      const stored = message(1, "edited since");
+      const removed = message(2, "removed");
+      runNow(messages.insertAllIfAbsent([stored, removed]));
+      runNow(messages.remove(removed.id));
+      runNow(store.rotate("messages"));
+      sent.length = 0;
+
+      const fresh = message(3, "new");
+      const second = message(4, "new too");
+      const written = runNow(
+        messages.insertAllIfAbsent([
+          { ...stored, content: NonEmptyString.orThrow("as sent") },
+          removed,
+          fresh,
+          { ...fresh, content: NonEmptyString.orThrow("again") },
+          second,
+        ]),
+      );
+
+      expect([...written]).toEqual([fresh.id, second.id]);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toHaveLength(2);
+      expect(sent[0]?.[0]?.row).not.toHaveProperty("isDeleted");
+      expect(runNow(messages.all).map((row) => row.content)).toEqual([
+        "edited since",
+        "new",
+        "new too",
+      ]);
+    });
+  });
+
   describe("removeIfAbsent", () => {
     const rumorId = RumorId.make("cd".repeat(32));
     const reactor = Pubkey.make("ef".repeat(32));

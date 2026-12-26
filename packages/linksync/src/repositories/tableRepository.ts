@@ -4,6 +4,7 @@ import type {
   Patch,
   Row,
   RowNotFound,
+  RowWrite,
   ShardDbError,
   WriteRow,
 } from "../core";
@@ -28,6 +29,14 @@ export interface TableRepository<C extends Columns> {
   readonly insertIfAbsent: (
     row: WriteRow<C>,
   ) => Effect.Effect<boolean, ShardDbError>;
+  /**
+   * `insertIfAbsent` for many rows with one read, one all-or-nothing write
+   * and one rotation check; of rows sharing an id the first counts. Returns
+   * the ids it wrote.
+   */
+  readonly insertAllIfAbsent: (
+    rows: ReadonlyArray<WriteRow<C>>,
+  ) => Effect.Effect<ReadonlySet<C["id"]>, ShardDbError>;
   /**
    * Records the removal of a row that has not arrived: writes the columns
    * given as a tombstone unless a visible shard holds a copy of the id, so a
@@ -93,6 +102,25 @@ export const tableRepository = <
     insert: (row) =>
       rotateAfter(store.insert(scope, table, row, { revive: true })),
     insertIfAbsent: (row) => ifAbsent(row.id, store.insert(scope, table, row)),
+    insertAllIfAbsent: (rows) =>
+      Effect.gen(function* () {
+        const copies = yield* store.copiesOfIds(
+          scope,
+          table,
+          rows.map((row) => row.id),
+        );
+        const known = new Set(copies.map((copy) => copy.id));
+        const written = new Set<LinkyDbSchema[T]["id"]>();
+        const writes: Array<RowWrite<LinkyDbSchema[T]>> = [];
+        for (const row of rows) {
+          if (known.has(row.id) || written.has(row.id)) continue;
+          written.add(row.id);
+          writes.push({ kind: "insert", row });
+        }
+        if (writes.length > 0)
+          yield* rotateAfter(store.write(scope, table, writes));
+        return written;
+      }),
     removeIfAbsent: (row) =>
       ifAbsent(row.id, store.insertRemoved(scope, table, row)),
     update: (id, patch) => rotateAfter(store.update(scope, table, id, patch)),

@@ -263,7 +263,7 @@ export interface ShardStore<
   readonly rotate: (
     scope: keyof R & string,
   ) => Effect.Effect<number, ShardDbError | UnknownScope>;
-  /** Rotates when the scope's rule says so and the cooldown has passed. */
+  /** Rotates when the scope's rule says so and the cooldown has passed or the shard holds its `burstBytes`. */
   readonly maybeRotate: (
     scope: keyof R & string,
   ) => Effect.Effect<RotationOutcome, ShardDbError | UnknownScope>;
@@ -549,7 +549,6 @@ export const createShardStore = <
   // The highest index this store wrote or read per scope: it never writes below, whatever the pointer reads.
   const activeFloor = new Map<string, number>();
   const rotatedLocallyAtMs = new Map<string, number>();
-  const rotationInFlight = new Set<string>();
   const shardOwners = new Map<string, ShardOwner>();
   const shardLocationById = new Map<
     OwnerId,
@@ -1517,18 +1516,24 @@ export const createShardStore = <
     );
   };
 
+  const advance = (scope: string, measured?: OwnerId) =>
+    pointerLock.withPermits(1)(
+      Effect.gen(function* () {
+        if (!isRotating(scope))
+          return { rotated: false, index: yield* activeIndex(scope) };
+        yield* retainBeforeWrite(scope);
+        const index = yield* activeIndex(scope);
+        if (measured !== undefined && shardOwner(scope, index).id !== measured)
+          return { rotated: false, index };
+        yield* movePointer(scope, index + 1);
+        return { rotated: true, index: index + 1 };
+      }),
+    );
+
   const rotate = (
     scope: string,
   ): Effect.Effect<number, ShardDbError | UnknownScope> =>
-    pointerLock.withPermits(1)(
-      Effect.gen(function* () {
-        if (!isRotating(scope)) return yield* activeIndex(scope);
-        yield* retainBeforeWrite(scope);
-        const next = (yield* activeIndex(scope)) + 1;
-        yield* movePointer(scope, next);
-        return next;
-      }),
-    );
+    Effect.map(advance(scope), ({ index }) => index);
 
   const whenOwnerSynced = (ownerId: OwnerId): Effect.Effect<void> =>
     Effect.callback<void>((resume) => {
@@ -1637,22 +1642,12 @@ export const createShardStore = <
         rotatedLocallyAtMs.get(scope),
       ].filter((at): at is number => typeof at === "number");
       const nowMs = yield* Clock.currentTimeMillis;
-      if (rotatedAt.some((at) => nowMs - at < rule.cooldownMs))
+      const burst =
+        rule.burstBytes !== undefined && usage.bytes >= rule.burstBytes;
+      if (!burst && rotatedAt.some((at) => nowMs - at < rule.cooldownMs))
         return { rotated: false, reason: "cooldown" };
-      // Concurrent writes each check the rule; only the first one rotates.
-      if (rotationInFlight.has(scope))
-        return { rotated: false, reason: "cooldown" };
-      rotationInFlight.add(scope);
-      return yield* Effect.ensuring(
-        Effect.map(
-          rotate(scope),
-          (index): RotationOutcome => ({
-            rotated: true,
-            index,
-          }),
-        ),
-        Effect.sync(() => rotationInFlight.delete(scope)),
-      );
+      const { rotated, index } = yield* advance(scope, active.id);
+      return rotated ? { rotated, index } : { rotated, reason: "cooldown" };
     });
 
   const forget = (

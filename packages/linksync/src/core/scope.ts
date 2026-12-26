@@ -15,6 +15,8 @@ export interface RotationRule {
   readonly maxMutations: number;
   /** Minimum time between two rotations of one scope. */
   readonly cooldownMs: number;
+  /** Rotate at this many bytes even during the cooldown; without it the cooldown always holds. */
+  readonly burstBytes?: number;
 }
 
 /** Lives in the app owner: one fixed partition, never rotated or forgotten. */
