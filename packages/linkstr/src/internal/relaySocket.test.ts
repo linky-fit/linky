@@ -10,19 +10,15 @@ class FakeWebSocket extends EventTarget {
   close(): void {}
 }
 
-const MINUTE = 60_000;
-
 const setup = () => {
   const silent: string[] = [];
-  const { RelaySocket, checkAfterWakeup } = makeRelaySockets((url) =>
-    silent.push(url),
-  );
+  const { RelaySocket, askAll } = makeRelaySockets((url) => silent.push(url));
   const connect = () => {
     const socket = new RelaySocket("wss://relay.test");
     socket.dispatchEvent(new Event("open"));
     return socket;
   };
-  return { connect, checkAfterWakeup, silent };
+  return { connect, askAll, silent };
 };
 
 beforeEach(() => {
@@ -49,33 +45,23 @@ it("keeps a connection as long as anything arrives within 20 s of a keepalive", 
   expect(silent).toEqual(["wss://relay.test"]);
 });
 
-it("closes a dead connection 10 s after a wakeup, but a relay closed that fast has 20 s for five minutes", () => {
-  const { connect, checkAfterWakeup, silent } = setup();
+it("closes every dead connection 20 s after a wakeup", () => {
+  const { connect, askAll, silent } = setup();
   connect();
-  checkAfterWakeup();
-  vi.advanceTimersByTime(10_000);
-  expect(silent).toHaveLength(1);
-
-  const slow = connect();
-  for (let wakeup = 0; wakeup < 10; wakeup++) {
-    checkAfterWakeup();
-    vi.advanceTimersByTime(19_000);
-    slow.dispatchEvent(new Event("message"));
-  }
-  expect(silent).toHaveLength(1);
-
-  vi.setSystemTime(Date.now() + 5 * MINUTE);
-  checkAfterWakeup();
-  vi.advanceTimersByTime(10_000);
+  connect();
+  askAll();
+  vi.advanceTimersByTime(19_000);
+  expect(silent).toEqual([]);
+  vi.advanceTimersByTime(1_000);
   expect(silent).toHaveLength(2);
 });
 
 it("never gives up the connection that replaced a closed socket", () => {
-  const { connect, checkAfterWakeup, silent } = setup();
+  const { connect, askAll, silent } = setup();
   const socket = connect();
-  checkAfterWakeup();
+  askAll();
   socket.close();
-  checkAfterWakeup();
-  vi.advanceTimersByTime(MINUTE);
+  askAll();
+  vi.advanceTimersByTime(60_000);
   expect(silent).toEqual([]);
 });

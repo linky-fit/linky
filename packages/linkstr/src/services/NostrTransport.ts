@@ -523,7 +523,7 @@ export const makeNostrTransportSimplePool = (options?: {
       return sockets
         ? {
             ...transport,
-            woken: yield* acquireWoken(wakeups, sockets.checkAfterWakeup),
+            woken: yield* acquireWoken(wakeups, sockets.askAll),
           }
         : transport;
     }),
