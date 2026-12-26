@@ -1794,8 +1794,8 @@ export const sk = {
   proxyPaymentsNotificationsTitle: "Nezmeškajte žiadosť o platbu",
   // Nearby (beacon)
   nearby: "V okolí",
-  nearbyBuys: "V okolí · Chce viac bitcoinu",
-  nearbySells: "V okolí · Má bitcoin navyše",
+  nearbyBuys: "V okolí · Má hotovosť",
+  nearbySells: "V okolí · Zháňa hotovosť",
   nearbyYou: "Vy",
   beacon: "Maják",
   beaconNotStopped: "Maják sa nepodarilo vypnúť. Skúste to znova.",
@@ -1805,8 +1805,8 @@ export const sk = {
   beaconStatusBluetoothOff: "Bluetooth je vypnutý",
   beaconStatusNotBroadcasting: "Nevysiela",
   beaconStatusPermissionNeeded: "Chýba povolenie",
-  beaconTradeBuy: "Chce viac bitcoinu",
-  beaconTradeSell: "Má bitcoin navyše",
+  beaconTradeBuy: "Má hotovosť",
+  beaconTradeSell: "Zháňa hotovosť",
   beaconMutualOnly:
     "Cez Bluetooth uvidíte, kto z vašich vzájomných kontaktov je nablízku a akú voľbu zdieľa.",
   beaconIntroContacts:
@@ -1840,18 +1840,18 @@ export const sk = {
   cash: "Hotovosť",
   cashMutualContacts: "Len vzájomné kontakty",
   cashLead:
-    "Aby ste videli, kto chce viac bitcoinu a kto má nejaký navyše, uložte si v Linky jeden druhého do kontaktov.",
+    "Aby ste videli, kto má hotovosť a kto ju zháňa, uložte si v Linky jeden druhého do kontaktov.",
   cashIntentOffer: "Mám hotovosť",
   cashIntentWant: "Zháňam hotovosť",
   cashIntentNone: "Nič",
   cashIntentOfferHint:
-    "Ponúkate hotovosť za bitcoin.\nVzájomné kontakty uvidia „Chce viac bitcoinu“.",
+    "Ponúkate hotovosť za bitcoin.\nVzájomné kontakty uvidia „Má hotovosť“.",
   cashIntentWantHint:
-    "Zháňate hotovosť za bitcoin.\nVzájomné kontakty uvidia „Má bitcoin navyše“.",
+    "Zháňate hotovosť za bitcoin.\nVzájomné kontakty uvidia „Zháňa hotovosť“.",
   cashIntentNoneHint: "Žiadnu voľbu nezdieľate.",
-  cashOffering: "Chcú viac bitcoinu",
+  cashOffering: "Majú hotovosť",
   cashOfferingEmpty: "Zatiaľ nikto z vašich kontaktov.",
-  cashWanting: "Majú bitcoin navyše",
+  cashWanting: "Zháňajú hotovosť",
   cashWantingEmpty: "Zatiaľ nikto z vašich kontaktov.",
   cashNobodyYet: "Zatiaľ tu nikto nezdieľa svoju voľbu.",
   listings: "Tovar a služby",

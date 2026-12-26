@@ -1791,8 +1791,8 @@ export const cs = {
   proxyPaymentsNotificationsTitle: "Nezmeškejte žádost o platbu",
   // Nearby (beacon)
   nearby: "V okolí",
-  nearbyBuys: "V okolí · Chce víc bitcoinu",
-  nearbySells: "V okolí · Má bitcoin navíc",
+  nearbyBuys: "V okolí · Má hotovost",
+  nearbySells: "V okolí · Shání hotovost",
   nearbyYou: "Vy",
   beacon: "Maják",
   beaconNotStopped: "Maják se nepodařilo vypnout. Zkuste to znovu.",
@@ -1802,8 +1802,8 @@ export const cs = {
   beaconStatusBluetoothOff: "Bluetooth je vypnutý",
   beaconStatusNotBroadcasting: "Nevysílá",
   beaconStatusPermissionNeeded: "Chybí oprávnění",
-  beaconTradeBuy: "Chce víc bitcoinu",
-  beaconTradeSell: "Má bitcoin navíc",
+  beaconTradeBuy: "Má hotovost",
+  beaconTradeSell: "Shání hotovost",
   beaconMutualOnly:
     "Přes Bluetooth uvidíte, kdo z vašich vzájemných kontaktů je poblíž a jakou volbu sdílí.",
   beaconIntroContacts:
@@ -1837,18 +1837,18 @@ export const cs = {
   cash: "Hotovost",
   cashMutualContacts: "Jen vzájemné kontakty",
   cashLead:
-    "Abyste viděli, kdo chce víc bitcoinu a kdo má nějaký navíc, uložte si v Linky jeden druhého do kontaktů.",
+    "Abyste viděli, kdo má hotovost a kdo ji shání, uložte si v Linky jeden druhého do kontaktů.",
   cashIntentOffer: "Mám hotovost",
   cashIntentWant: "Sháním hotovost",
   cashIntentNone: "Nic",
   cashIntentOfferHint:
-    "Nabízíte hotovost za bitcoin.\nVzájemné kontakty uvidí „Chce víc bitcoinu“.",
+    "Nabízíte hotovost za bitcoin.\nVzájemné kontakty uvidí „Má hotovost“.",
   cashIntentWantHint:
-    "Sháníte hotovost za bitcoin.\nVzájemné kontakty uvidí „Má bitcoin navíc“.",
+    "Sháníte hotovost za bitcoin.\nVzájemné kontakty uvidí „Shání hotovost“.",
   cashIntentNoneHint: "Žádnou volbu nesdílíte.",
-  cashOffering: "Chtějí víc bitcoinu",
+  cashOffering: "Mají hotovost",
   cashOfferingEmpty: "Zatím nikdo z vašich kontaktů.",
-  cashWanting: "Mají bitcoin navíc",
+  cashWanting: "Shánějí hotovost",
   cashWantingEmpty: "Zatím nikdo z vašich kontaktů.",
   cashNobodyYet: "Zatím tu nikdo svou volbu nesdílí.",
   listings: "Zboží a služby",

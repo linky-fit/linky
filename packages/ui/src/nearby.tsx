@@ -140,7 +140,7 @@ export function NearbyRow({ children, accessibilityLabel }: NearbyRowProps) {
 }
 
 export interface NearbyBannerProps {
-  /** E.g. "Nearby" or "Nearby · Wants more bitcoin". */
+  /** E.g. "Nearby" or "Nearby · Has cash". */
   label: string;
   onPress?: (() => void) | undefined;
 }

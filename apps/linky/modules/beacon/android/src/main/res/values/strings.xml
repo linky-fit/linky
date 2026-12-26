@@ -6,6 +6,6 @@
     <string name="beacon_stop">Stop</string>
     <string name="beacon_trade_channel_name">Nearby contacts</string>
     <string name="beacon_trade_fallback_title">Contact nearby</string>
-    <string name="beacon_trade_buy">Nearby · Wants more bitcoin</string>
-    <string name="beacon_trade_sell">Nearby · Has bitcoin to spare</string>
+    <string name="beacon_trade_buy">Nearby · Has cash</string>
+    <string name="beacon_trade_sell">Nearby · Needs cash</string>
 </resources>

@@ -185,7 +185,7 @@ test("a listing and the cash intent reach a contact who saved the author back", 
       await gotoRoute(b.page, "collaboration/cash");
       await expect(
         b.page
-          .getByRole("heading", { name: "Wants more bitcoin" })
+          .getByRole("heading", { name: "Have cash" })
           .locator("..")
           .getByTestId("cash-contact"),
       ).toBeVisible();

@@ -648,7 +648,7 @@ final class BeaconEngine: NSObject, CBCentralManagerDelegate, CBPeripheralManage
         let name = contacts.first(where: { $0.pubkey == pubkey })?.name ?? ""
         let content = UNMutableNotificationContent()
         content.title = name.isEmpty ? "Contact nearby" : name
-        content.body = state == BeaconCodec.stateBuy ? "Nearby · Wants more bitcoin" : "Nearby · Has bitcoin to spare"
+        content.body = state == BeaconCodec.stateBuy ? "Nearby · Has cash" : "Nearby · Needs cash"
         content.sound = .default
         content.userInfo = ["pubkey": pubkey]
         UNUserNotificationCenter.current().add(
