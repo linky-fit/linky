@@ -4,9 +4,9 @@ import type { Scope } from "effect";
 /** Calls `wake` whenever the network may have changed; returns the unsubscribe. */
 export type SubscribeWakeups = (wake: () => void) => () => void;
 
-// Longer than a dead socket takes to be given up, so its subscriptions retry at once.
-const WOKEN_FOR = Duration.seconds(22);
-const REST = Duration.seconds(8);
+// A network can take some seconds to work after it is reported.
+const WOKEN_FOR = Duration.seconds(12);
+const REST = Duration.seconds(18);
 
 /**
  * An effect that completes while the last wakeup is recent. Wakeups during a
