@@ -107,7 +107,7 @@ export const useMessageWrites = ({
 
       // A reaction belongs to the conversation of the message it targets.
       const target = chatWrites
-        .latestMessages()
+        .latestMessagesWithIds([messageId])
         .find((message) => trimString(message.rumorId) === messageId);
       const contactId = target ? parseContactId(target.contactId) : null;
       if (!contactId) return NOT_APPENDED;

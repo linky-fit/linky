@@ -253,6 +253,7 @@ export function MessagesSync({
     kv,
     knownReactionKeysRef: inbox.knownReactionKeysRef,
     latestMessages: inbox.latestMessages,
+    latestMessagesWithIds: inbox.latestMessagesWithIds,
     logPayStep,
     markLocalNostrMessageDeleted: inbox.markLocalNostrMessageDeleted,
     maybeShowPwaNotification: showLocalNotification,

@@ -123,6 +123,7 @@ const render = async (
       maybeShowPwaNotification: () => Promise.resolve(),
       messagesVisibleSinceSec: null,
       latestMessages: () => messagesRef.current,
+      latestMessagesWithIds: () => messagesRef.current,
       nostrMessagesLocal: [],
       knownReactionKeysRef: { current: new Set() },
       nostrReactionsLocal: [],

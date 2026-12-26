@@ -30,6 +30,7 @@ import type {
   AppendLocalNostrReaction,
   LocalNostrMessage,
   LocalNostrReaction,
+  MessagesWithIds,
   PaymentLogData,
   RouteWithOptionalId,
   UpdateLocalNostrMessage,
@@ -122,6 +123,7 @@ interface UseLinkstrInboxSyncParams {
   ) => Promise<void>;
   /** The stored messages plus what was appended since the last read. */
   latestMessages: () => readonly LocalNostrMessage[];
+  latestMessagesWithIds: MessagesWithIds;
   nostrMessagesLocal: readonly LocalNostrMessage[];
   knownReactionKeysRef: React.MutableRefObject<Set<string>>;
   nostrReactionsLocal: readonly LocalNostrReaction[];
@@ -204,7 +206,7 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
       identitySinceSec: identitySinceSecRef.current,
       isBlockedPubkey,
       knownReactionKeys: latest.knownReactionKeysRef.current,
-      messages: latest.latestMessages(),
+      messagesWithIds: latest.latestMessagesWithIds,
       myPubkey: myPubkeyHex,
       reactions: latest.nostrReactionsLocal,
       softDeleteLocalNostrReactionsByWrapIds:
@@ -220,7 +222,7 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
       identitySinceSec: identitySinceSecRef.current,
       isBlockedPubkey,
       logPayStep: latest.logPayStep,
-      messages: latest.latestMessages(),
+      messagesWithIds: latest.latestMessagesWithIds,
       markLocalNostrMessageDeleted: latest.markLocalNostrMessageDeleted,
       resolveContactId: (peerPubkey) => findContact(peerPubkey)?.id ?? null,
       updateLocalNostrMessage: latest.updateLocalNostrMessage,
