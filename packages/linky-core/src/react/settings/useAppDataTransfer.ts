@@ -23,15 +23,16 @@ import {
   CASHU_TOKEN_STATE_ACCEPTED,
   normalizeCashuTokenState,
 } from "../../lib/cashuTokenState";
-import { runWrite } from "../../lib/storeWrite";
+import {
+  MAX_BATCH_BYTES,
+  MAX_BATCH_ROWS,
+  runWrite,
+} from "../../lib/storeWrite";
 import type { ContactRowLike } from "../../types/appTypes";
 import type { CashuTransferLifecycle } from "../../state/linkshu/commands";
 import type { Translate } from "../../i18n/index";
 
 type ImportableContact = ContactRowLike & { id: ContactId };
-
-const CONTACT_BATCH_ROWS = 50;
-const CONTACT_BATCH_BYTES = 64 * 1024;
 
 const decodeImportProofDrafts = Schema.decodeUnknownOption(
   Schema.Array(ImportProofDraft),
@@ -318,8 +319,8 @@ export const useAppDataTransfer = <TContact extends ImportableContact>({
             0,
           );
           if (
-            pending.size === CONTACT_BATCH_ROWS ||
-            batchBytes + bytes > CONTACT_BATCH_BYTES
+            pending.size === MAX_BATCH_ROWS ||
+            batchBytes + bytes > MAX_BATCH_BYTES
           )
             await flush();
           pending.set(key, row);
