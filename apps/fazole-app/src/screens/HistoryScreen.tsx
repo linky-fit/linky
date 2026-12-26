@@ -227,6 +227,9 @@ function EntryRow({
   );
 }
 
+const paidInBitcoin = (payment: Payment): boolean =>
+  payment.method === "lightning" || payment.method === "cashu";
+
 function PaymentRow({
   payment,
   onPress,
@@ -234,18 +237,30 @@ function PaymentRow({
   readonly payment: Payment;
   readonly onPress: () => void;
 }) {
+  const czk = formatCzk(payment.amountCzk);
+  const amount = paidInBitcoin(payment) ? copy.history.bitcoinCzk(czk) : czk;
   return (
     <ListRow
       testID={`payment-row-${payment.id}`}
       icon={payment.method === null ? "QrCode" : methodIcons[payment.method]}
-      title={formatCzk(payment.amountCzk)}
+      title={
+        payment.status === "cancelled" ? (
+          <Text numberOfLines={1} textDecorationLine="line-through">
+            {amount}
+          </Text>
+        ) : (
+          amount
+        )
+      }
       description={rowDescription(payment)}
       trailing={
-        <Pill
-          size="sm"
-          tone={statusTones[payment.status]}
-          label={copy.statuses[payment.status]}
-        />
+        payment.status === "paid" ? undefined : (
+          <Pill
+            size="sm"
+            tone={statusTones[payment.status]}
+            label={copy.statuses[payment.status]}
+          />
+        )
       }
       chevron={false}
       onPress={onPress}
@@ -263,13 +278,15 @@ function DirectTransferRow({
 }) {
   const payer = usePayerName(transfer.payerPubkey);
   const czk = directTransferCzk(transfer);
-  const sats = copy.satAmount(formatWhole(transfer.sats));
   return (
     <ListRow
       testID={`direct-row-${transfer.id}`}
       icon="HandCoins"
-      title={czk === null ? sats : formatCzk(czk)}
-      meta={czk === null ? undefined : sats}
+      title={
+        czk === null
+          ? copy.satAmount(formatWhole(transfer.sats))
+          : copy.history.bitcoinCzk(formatCzk(czk))
+      }
       description={copy.history.row(
         formatTime(transfer.receivedAtSec),
         copy.history.direct,

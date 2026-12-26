@@ -172,6 +172,7 @@ export const cs = {
     yesterday: "Včera",
     dayTotal: (amount: string) => `Přijato ${amount}`,
     row: (...parts: readonly string[]) => parts.join(" · "),
+    bitcoinCzk: (amount: string) => `~${amount}`,
     tipped: (tip: string) => `z toho spropitné ${tip}`,
     amount: "Částka",
     tip: "Spropitné",
