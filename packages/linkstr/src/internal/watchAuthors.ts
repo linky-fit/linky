@@ -1,5 +1,5 @@
-import { Effect } from "effect";
-import type { Duration, Scope } from "effect";
+import { Duration, Effect, Struct } from "effect";
+import type { Scope } from "effect";
 import type { Filter } from "nostr-tools";
 import type { Pubkey, RelayUrl } from "../domain/primitives";
 import type { NostrTransportService } from "../services/NostrTransport";
@@ -14,7 +14,7 @@ import { nowSeconds } from "./time";
 const DAY_SECONDS = 24 * 60 * 60;
 /** An event may reach a relay this long after its `created_at` and still be asked for. */
 const OVERLAP_SECONDS = DAY_SECONDS;
-/** Asking for whole histories this often finds the events that arrived later still. */
+/** Asking for whole histories this often finds the events that arrived later still or carry an older date. */
 const FULL_REPLAY_INTERVAL_SECONDS = DAY_SECONDS;
 
 interface AuthorWatch {
@@ -37,8 +37,8 @@ interface AuthorWatch {
  * Keeps every relay subscribed to the events of `kind` by `authors`, one
  * resubscribe loop per REQ. A relay is asked only for events since its last
  * complete replay, less an overlap; whole histories are asked for an author it
- * has not replayed yet or whose events the cache lost, and of everyone once a
- * day.
+ * has not replayed yet or who has no event in the cache, and of everyone once a
+ * day, also while the watch stays open.
  */
 export const watchAuthors = ({
   transport,
@@ -113,7 +113,9 @@ export const watchAuthors = ({
           Math.max(cached.get(author) ?? 0, seenUpdatedAt(author) ?? 0);
         return coverageStore.save(kind, {
           authors: Object.fromEntries(
-            authors.map((author) => [author, newest(author)]),
+            authors
+              .map((author) => [author, newest(author)] as const)
+              .filter(([, updatedAt]) => updatedAt > 0),
           ),
           relays: Object.fromEntries(coverage),
         });
@@ -124,20 +126,37 @@ export const watchAuthors = ({
       request: ReadonlyArray<Filter>,
       onReplayed: Effect.Effect<void>,
     ): Effect.Effect<never> => {
+      const wholeHistories = request.map(Struct.omit(["since"]));
       let filters = request;
+      let fullAt = coverage.get(relay)?.fullAt ?? openedAt;
       return resubscribeForever(
-        Effect.flatMap(nowSeconds, (askedAt) =>
-          transport.subscribe(relay, filters, onEvent, {
-            onReplayed: () =>
-              afterEvents(
-                Effect.suspend(() => {
-                  const since = askedAt - OVERLAP_SECONDS;
-                  filters = request.map((filter) => ({ ...filter, since }));
-                  return onReplayed;
-                }),
+        Effect.flatMap(nowSeconds, (askedAt) => {
+          if (
+            askedAt < fullAt ||
+            askedAt - fullAt >= FULL_REPLAY_INTERVAL_SECONDS
+          ) {
+            filters = wholeHistories;
+            fullAt = askedAt;
+          }
+          return transport
+            .subscribe(relay, filters, onEvent, {
+              onReplayed: () =>
+                afterEvents(
+                  Effect.suspend(() => {
+                    const since = askedAt - OVERLAP_SECONDS;
+                    filters = request.map((filter) => ({ ...filter, since }));
+                    return onReplayed;
+                  }),
+                ),
+            })
+            .pipe(
+              Effect.timeout(
+                Duration.seconds(
+                  fullAt + FULL_REPLAY_INTERVAL_SECONDS - askedAt,
+                ),
               ),
-          }),
-        ),
+            );
+        }),
         resubscribeDelay,
       );
     };

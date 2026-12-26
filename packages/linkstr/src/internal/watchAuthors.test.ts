@@ -1,4 +1,5 @@
 import { Duration, Effect } from "effect";
+import { TestClock } from "effect/testing";
 import type { Filter } from "nostr-tools";
 import { RelayUrl } from "../domain/primitives";
 import type { Pubkey } from "../domain/primitives";
@@ -149,6 +150,15 @@ describe("watchAuthors", () => {
     },
   );
 
+  it("asks in full on every opening for an author without a cached event", async () => {
+    const device = makeDevice();
+    const watching = { authors: [alice, bob], cached: { [alice]: 100 } };
+    await device.watch(watching);
+    const asked = await device.watch(watching);
+    expect(sinceOf(asked, relayA, alice)).not.toBeNull();
+    expect(sinceOf(asked, relayA, bob)).toBeNull();
+  });
+
   it("asks in full for an author who was not watched in between", async () => {
     const device = makeDevice(replayedAt(now - HOUR));
     const cached = { [alice]: 100, [bob]: 200 };
@@ -156,6 +166,55 @@ describe("watchAuthors", () => {
     const asked = await device.watch({ authors: [alice, bob], cached });
     expect(sinceOf(asked, relayA, alice)).toBeNull();
     expect(sinceOf(asked, relayA, bob)).not.toBeNull();
+  });
+
+  it("asks in full again after a day of staying open, and for recent events when it reconnects before", async () => {
+    const asked: Array<ReadonlyArray<Filter>> = [];
+    let disconnect = () => {};
+    await Effect.gen(function* () {
+      yield* TestClock.setTime(now * 1000);
+      yield* watchAuthors({
+        transport: {
+          publish: () => Effect.die("publish not under test"),
+          fetch: () => Effect.die("fetch not under test"),
+          subscribe: (_relay, filters, _onEvent, options) =>
+            Effect.callback((resume) => {
+              asked.push(filters);
+              disconnect = () => resume(Effect.succeed("closed"));
+              options?.onReplayed?.();
+            }),
+        },
+        coverageStore: {
+          load: () => Effect.succeed(null),
+          save: () => Effect.void,
+        },
+        relays: [relayA],
+        kind: KIND,
+        authors: [alice],
+        resubscribeDelay: Duration.seconds(5),
+        cachedUpdatedAt: () => 100,
+        seenUpdatedAt: () => undefined,
+        onEvent: () => {},
+        afterEvents: (effect) => Effect.runSync(effect),
+      });
+      yield* TestClock.adjust(Duration.hours(20));
+      disconnect();
+      yield* TestClock.adjust(Duration.hours(3));
+      expect(asked.map(([filter]) => filter?.since)).toEqual([
+        undefined,
+        now - DAY,
+      ]);
+      yield* TestClock.adjust(Duration.hours(2));
+      expect(asked.map(([filter]) => filter?.since)).toEqual([
+        undefined,
+        now - DAY,
+        undefined,
+      ]);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(TestClock.layer()),
+      Effect.runPromise,
+    );
   });
 
   it.each([

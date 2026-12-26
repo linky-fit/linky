@@ -14,7 +14,7 @@ export type RelayCoverage = typeof RelayCoverage.Type;
 
 /** What the relays already replayed of the watched authors' events of one kind. */
 export const WatchCoverage = Schema.Struct({
-  /** Every watched author with the `created_at` of their newest event then held, 0 for none. */
+  /** The watched authors with an event then held, by the `created_at` of their newest one. */
   authors: Schema.Record(Schema.String, Schema.Int),
   relays: Schema.Record(Schema.String, RelayCoverage),
 });
