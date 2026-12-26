@@ -4,8 +4,13 @@ import {
   ListingsDocument,
   Pubkey,
 } from "@linky-fit/linkstr";
-import type { PeerListingsRecord } from "@linky-fit/linksync";
-import { Option, Schema } from "effect";
+import {
+  valueBytes,
+  type PeerListingsRecord,
+  type PeerListingsRepository,
+} from "@linky-fit/linksync";
+import { Cause, Duration, Effect, Option, Schema } from "effect";
+import { MAX_BATCH_BYTES, MAX_BATCH_ROWS } from "../../lib/storeWrite";
 import type { KeyValuePort } from "../../platform/ports";
 import { readKvJson, writeKvJson } from "../../utils/storage";
 
@@ -124,6 +129,21 @@ const DocumentJson = Schema.fromJsonString(ListingsDocument);
 const decodeDocumentJson = Schema.decodeUnknownOption(DocumentJson);
 const encodeDocumentJson = Schema.encodeSync(DocumentJson);
 
+const documents = new WeakMap<
+  PeerListingsRecord,
+  Option.Option<ListingsDocument>
+>();
+
+const documentOf = (
+  record: PeerListingsRecord,
+): Option.Option<ListingsDocument> => {
+  const known = documents.get(record);
+  if (known !== undefined) return known;
+  const document = decodeDocumentJson(record.document);
+  documents.set(record, document);
+  return document;
+};
+
 /** The stored documents `reader` read, by author; a document this release cannot decode is left out. */
 export const peerListingsOfRecords = (
   records: ReadonlyArray<PeerListingsRecord>,
@@ -132,7 +152,7 @@ export const peerListingsOfRecords = (
   const byAuthor: Record<Pubkey, PeerListings> = {};
   for (const record of records) {
     if (record.reader !== reader) continue;
-    const document = decodeDocumentJson(record.document);
+    const document = documentOf(record);
     if (Option.isNone(document)) continue;
     byAuthor[record.author] = {
       document: document.value,
@@ -165,6 +185,79 @@ export const peerListingsToStore = (
         ]
       : [],
   );
+};
+
+/** A write that has not answered by then is given up, so it holds up no document after it. */
+const STORE_TIMEOUT = Duration.seconds(30);
+
+const inBatches = (
+  writes: ReadonlyArray<PeerListingsRecord>,
+): ReadonlyArray<ReadonlyArray<PeerListingsRecord>> => {
+  const batches: Array<Array<PeerListingsRecord>> = [];
+  let open: Array<PeerListingsRecord> = [];
+  let bytes = 0;
+  for (const write of writes) {
+    const size = valueBytes(write.document);
+    if (
+      open.length === 0 ||
+      open.length === MAX_BATCH_ROWS ||
+      bytes + size > MAX_BATCH_BYTES
+    ) {
+      open = [];
+      bytes = 0;
+      batches.push(open);
+    }
+    open.push(write);
+    bytes += size;
+  }
+  return batches;
+};
+
+interface NotStored {
+  readonly timedOut: boolean;
+  readonly author: Pubkey;
+  readonly error: string;
+}
+
+/**
+ * Stores `writes` in batches while the scope is `complete`, and returns those
+ * it could not store. A refused batch is stored document by document.
+ */
+export const storePeerListings = (
+  writes: ReadonlyArray<PeerListingsRecord>,
+  {
+    repository,
+    complete,
+  }: {
+    readonly repository: Pick<PeerListingsRepository, "recordAll">;
+    /** Asked before every write: one skipped because a new shard appeared is written once the scope is complete again. */
+    readonly complete: Effect.Effect<boolean>;
+  },
+): Effect.Effect<ReadonlyArray<NotStored>> => {
+  const store = (
+    batch: ReadonlyArray<PeerListingsRecord>,
+  ): Effect.Effect<ReadonlyArray<NotStored>> =>
+    Effect.flatMap(complete, (stillComplete) =>
+      stillComplete ? repository.recordAll(batch) : Effect.void,
+    ).pipe(
+      Effect.timeout(STORE_TIMEOUT),
+      Effect.matchCauseEffect({
+        onSuccess: () => Effect.succeed([]),
+        onFailure: (cause) => {
+          const timedOut = Cause.isTimeoutError(Cause.squash(cause));
+          if (batch.length > 1 && !timedOut)
+            return storeAll(batch.map((write) => [write]));
+          const error = Cause.pretty(cause);
+          return Effect.succeed(
+            batch.map(({ author }) => ({ author, error, timedOut })),
+          );
+        },
+      }),
+    );
+  const storeAll = (
+    batches: ReadonlyArray<ReadonlyArray<PeerListingsRecord>>,
+  ) => Effect.map(Effect.forEach(batches, store), (failed) => failed.flat());
+  return storeAll(inBatches(writes));
 };
 
 // Migration bridge; removal gate in linky-core/src/react/migrations/AGENTS.md

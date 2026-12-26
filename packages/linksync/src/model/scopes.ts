@@ -19,10 +19,10 @@ const rotation = (maxMutations: number): RotationRule => ({
 });
 
 /**
- * A backlog of messages is stored in batches and can outgrow the relay's quota
- * for one shard within the cooldown, so half that quota ends it early.
+ * What arrives as a backlog is stored in batches and can outgrow the relay's
+ * quota for one shard within the cooldown, so half that quota ends it early.
  */
-const messageRotation: RotationRule = {
+const backlogRotation: RotationRule = {
   ...rotation(160),
   burstBytes: 2 * SHARD_MAX_BYTES,
 };
@@ -60,17 +60,17 @@ export const linkyScopes = {
   }),
   peerListings: shardScope({
     tables: ["peerListings"],
-    rotation: rotation(160),
+    rotation: backlogRotation,
     forget: { keepNewest: 2 },
   }),
   messages: shardScope({
     tables: ["conversation", "message", "groupMessage", "reaction"],
-    rotation: messageRotation,
+    rotation: backlogRotation,
     forget: { keepNewest: 4 },
   }),
   unknownSenders: shardScope({
     tables: ["unknownSenderMessage"],
-    rotation: messageRotation,
+    rotation: backlogRotation,
     forget: { keepNewest: 2 },
   }),
   cashu: shardScope({

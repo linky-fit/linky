@@ -233,11 +233,11 @@ const encodeColumns = (
   return Effect.succeed(out);
 };
 
-function encodeInsert<T extends LinkyTable>(
+export function encodeInsert<T extends LinkyTable>(
   table: T,
   input: DomainWriteRow<LinkyDbSchema[T]>,
 ): Effect.Effect<WriteRow<LinkyDbSchema[T]>, ShardDbError>;
-function encodeInsert(
+export function encodeInsert(
   table: LinkyTable,
   input: { readonly id: string } & Readonly<Record<string, unknown>>,
 ): Effect.Effect<WriteRow<Columns>, ShardDbError> {

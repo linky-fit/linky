@@ -78,9 +78,15 @@ export class UnknownScope extends Schema.TaggedError<UnknownScope>()(
   { scope: Schema.String },
 ) {}
 
-/** One row of a `write` batch, written as `insert` (no revive) or `update` would. */
+/** One row of a `write` batch, written as `insert` or `update` would. */
 export type RowWrite<C extends Columns> =
   | { readonly kind: "insert"; readonly row: WriteRow<C> }
+  | {
+      readonly kind: "merge";
+      readonly row: WriteRow<C>;
+      /** Patch the newest live copy, or skip it with null. A missing or deleted row is inserted live. */
+      readonly patchOf: (current: Row<C>) => Patch<C> | null;
+    }
   | {
       readonly kind: "update";
       readonly id: C["id"];
@@ -220,7 +226,8 @@ export interface ShardStore<
    * `insert` and `update` for many rows of one table in one `mutate`, so
    * they land together or not at all. Writes apply in order, so an update
    * may follow the insert of its row; an update of an id with no live copy
-   * is skipped. Like the single writes it does not rotate: run `maybeRotate`
+   * is skipped. A `merge` must be the only write of its id in a batch.
+   * Like the single writes it does not rotate: run `maybeRotate`
    * once after it.
    */
   readonly write: <Scope extends keyof R & string, T extends TableOf<R, Scope>>(
@@ -1009,6 +1016,11 @@ export const createShardStore = <
   const activeOwner = (scope: string): Effect.Effect<Owner> =>
     Effect.map(activeIndex(scope), (index) => shardOwner(scope, index));
 
+  const reviving = (row: Mutation["row"]): Mutation["row"] => ({
+    ...row,
+    isDeleted: false,
+  });
+
   const upsertInto = (
     table: string,
     owner: Owner,
@@ -1105,18 +1117,20 @@ export const createShardStore = <
   const write = <T extends keyof S & string>(
     scope: string,
     table: T,
-    writes: ReadonlyArray<RowWrite<Columns>>,
+    writes: ReadonlyArray<RowWrite<S[T]>>,
   ): Effect.Effect<void, ShardDbError> =>
     Effect.gen(function* () {
       if (writes.length === 0) return;
       yield* beforeWrite;
       const updatedIds = writes.flatMap((entry) =>
-        entry.kind === "update" ? [entry.id] : [],
+        entry.kind === "insert"
+          ? []
+          : [entry.kind === "merge" ? entry.row.id : entry.id],
       );
       const all =
         updatedIds.length > 0 ? yield* db.readCopies(table, updatedIds) : [];
       const shards = yield* visibleShards(scope);
-      const newest = new Map<string, Row<Columns>>();
+      const newest = new Map<string, Row<S[T]>>();
       for (const copy of visibleNewestFirst(shards, all))
         if (!newest.has(copy.id)) newest.set(copy.id, copy);
       retainForShards(scope, shards);
@@ -1124,12 +1138,23 @@ export const createShardStore = <
       const writtenHere = new Set<string>();
       const mutations: Mutation[] = [];
       for (const entry of writes) {
-        if (entry.kind === "insert") {
+        if (entry.kind !== "update") {
+          if (entry.kind === "merge") {
+            const current = newest.get(entry.row.id);
+            if (current && isLive(current)) {
+              const patch = entry.patchOf(current);
+              if (patch !== null)
+                mutations.push(
+                  ...patchMutations(table, current, active, patch),
+                );
+              continue;
+            }
+          }
           mutations.push({
             kind: "upsert",
             table,
             owner: active,
-            row: entry.row,
+            row: entry.kind === "merge" ? reviving(entry.row) : entry.row,
           });
           writtenHere.add(entry.row.id);
           continue;
@@ -1850,7 +1875,7 @@ export const createShardStore = <
         yield* upsertInto(
           table,
           owner,
-          options?.revive === true ? { ...row, isDeleted: false } : row,
+          options?.revive === true ? reviving(row) : row,
         );
       }),
     insertRemoved: (scope, table, row) =>
