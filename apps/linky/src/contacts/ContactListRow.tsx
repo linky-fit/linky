@@ -15,7 +15,13 @@ import {
   Text,
   useTourTarget,
 } from "@linky-fit/ui";
-import { memo, useCallback, useMemo, type ReactNode } from "react";
+import {
+  memo,
+  useCallback,
+  useMemo,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { MessageEntityPreview } from "../chat/MessagePills";
 import { usePinAction } from "./conversationPin";
 
@@ -92,6 +98,11 @@ function TokenRowPreview({
   );
 }
 
+/** Follows the screen's focus for the tour, so a tab switch re-renders this and not the row. */
+function ContactCardTarget(props: ComponentProps<typeof Stack>) {
+  return <Stack ref={useTourTarget("contact-card")} {...props} />;
+}
+
 /** A contact in the list: avatar, name, status and the conversation's last message; swiping it right pins or unpins it. */
 export const ContactListRow = memo(function ContactListRow({
   contact,
@@ -113,7 +124,6 @@ export const ContactListRow = memo(function ContactListRow({
 }: ContactListRowProps) {
   const peers = useMemo(() => (peer ? [peer] : []), [peer]);
   const swipeRight = usePinAction(peers, pinned);
-  const cardTarget = useTourTarget("contact-card");
   const handlePress = useCallback(() => onSelect(contact), [contact, onSelect]);
   const directionIcon = direction ? (
     <Icon
@@ -151,8 +161,7 @@ export const ContactListRow = memo(function ContactListRow({
     );
   return (
     <SwipeRow swipeRight={swipeRight}>
-      <Stack
-        ref={cardTarget}
+      <ContactCardTarget
         testID={`contact-row-${contact.isUnknownContact ? "unknown" : "saved"}`}
         data-unread={unread ? "true" : undefined}
       >
@@ -169,7 +178,7 @@ export const ContactListRow = memo(function ContactListRow({
           onPress={handlePress}
           accessibilityLabel={label}
         />
-      </Stack>
+      </ContactCardTarget>
     </SwipeRow>
   );
 });
