@@ -17,7 +17,10 @@ import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FastOutputData, withoutVerifiedDleqs } from "./fastUnblind";
 import {
+  decompress,
   fastHashToCurve,
+  FIELD_PRIME,
+  isOffCurve,
   multiply,
   scalarToHex,
   SECP256K1_ORDER,
@@ -459,13 +462,18 @@ describe("fastHashToCurve", () => {
   });
 
   it("returns cashu-ts's point for random secrets", () => {
-    for (let index = 0; index < 100; index += 1) {
-      const secret = nodeCrypto.randomBytes(1 + index);
-      expect(fastHashToCurve(node, secret).toHex(true)).toBe(
+    const convertKey = vi.fn(node.ECDH.convertKey);
+    const native = { createECDH: node.createECDH, ECDH: { convertKey } };
+    for (let index = 0; index < 1_000; index += 1) {
+      const secret = nodeCrypto.randomBytes(1 + (index % 100));
+      expect(fastHashToCurve(native, secret).toHex(true)).toBe(
         hashToCurve(secret).toHex(true),
       );
     }
-  });
+    // No call threw, so cashu-ts never stepped in and no error was built.
+    expect(convertKey).toHaveBeenCalledTimes(1_000);
+    expect(convertKey).toHaveReturnedTimes(1_000);
+  }, 60_000);
 
   it("returns cashu-ts's point when one call fails on a valid candidate", () => {
     for (let index = 0; index < 50; index += 1) {
@@ -501,6 +509,29 @@ describe("fastHashToCurve", () => {
     const broken = { createECDH: nodeCrypto.createECDH, ECDH: { convertKey } };
     const secret = utf8ToBytes("secret");
     expect(fastHashToCurve(broken, secret)).toEqual(hashToCurve(secret));
+  });
+});
+
+describe("isOffCurve", () => {
+  const isRejected = (x: bigint): boolean => {
+    try {
+      pointFromHex(`02${scalarToHex(x)}`);
+      return false;
+    } catch {
+      return true;
+    }
+  };
+
+  it("agrees with cashu-ts's parser at both ends of the field", () => {
+    for (let offset = 0n; offset < 100n; offset += 1n)
+      for (const x of [offset, FIELD_PRIME - 1n - offset])
+        expect(isOffCurve(x), x.toString(16)).toBe(isRejected(x));
+  });
+
+  it("leaves an x past the field that would wrap onto the curve to OpenSSL", () => {
+    const wrapped = FIELD_PRIME + 1n;
+    expect(isOffCurve(wrapped)).toBe(false);
+    expect(() => decompress(node, `02${scalarToHex(wrapped)}`)).toThrow();
   });
 });
 
