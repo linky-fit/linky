@@ -36,6 +36,8 @@ export interface Payment {
   readonly tipCzk: CzkAmount | null;
   readonly vs: VariableSymbol;
   readonly status: PaymentStatus;
+  /** Display only, while the wallet holds the sats but the sale is still pending in storage. */
+  readonly awaitingSave?: true;
   /** How it was paid; `null` while nobody paid it. */
   readonly method: PaymentMethod | null;
   readonly createdAtSec: number;

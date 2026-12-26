@@ -184,6 +184,9 @@ export const en: Copy = {
     method: "Payment method",
     created: "Created",
     paidAt: "Paid",
+    unsaved: "Paid · unsaved",
+    unsavedDescription:
+      "The sats are in your wallet and included in the day total. If you reload before the sale is saved, it will show as pending again.",
     showQr: "Show QR code",
     direct: "Direct payment",
     note: "Note",

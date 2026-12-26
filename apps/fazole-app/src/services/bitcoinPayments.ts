@@ -122,10 +122,10 @@ export const createBitcoinPayments = ({
   const settleTopup = async (
     quote: TopupQuote,
     outcome: Result.Result<TopupReceipt, TopupError>,
-    paymentId: string | null,
+    paymentId: MintedPayment["paymentId"],
   ) => {
     if (Result.isSuccess(outcome)) {
-      const shown = { paymentId, quoteId: quote.quoteId };
+      const shown = { paymentId, quoteId: quote.quoteId, mintUrl: quote.mint };
       mintedPayments.add(shown);
       mintedChanged();
       await whenHydrated();
@@ -157,7 +157,10 @@ export const createBitcoinPayments = ({
   };
 
   /** `paymentId` is the payment the quote was created for, unknown for a resumed quote. */
-  const watch = (handle: TopupHandle, paymentId: string | null = null) => {
+  const watch = (
+    handle: TopupHandle,
+    paymentId: MintedPayment["paymentId"] = null,
+  ) => {
     runtime.runPromise(Effect.result(handle.result)).then(
       (outcome) => settleTopup(handle.quote, outcome, paymentId),
       // Interrupted by a resume or a stop; the next resume watches the quote again.

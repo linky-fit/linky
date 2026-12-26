@@ -24,7 +24,8 @@ const isShown = (record: { readonly hiddenAtSec: number | null }) =>
 
 /** A pending payment can still turn paid, so the merchant hides only an entry that settled. */
 export const canHideFromHistory = (entry: HistoryEntry): boolean =>
-  entry.kind === "direct" || entry.payment.status !== "pending";
+  entry.kind === "direct" ||
+  (entry.payment.status !== "pending" && !entry.payment.awaitingSave);
 
 /** A direct transfer's CZK value at the rate it arrived at; `null` without one. */
 export const directTransferCzk = (

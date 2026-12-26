@@ -11,6 +11,7 @@ import {
   withMintedPaid,
 } from "./bitcoin";
 import { CzkAmount, Sats } from "./money";
+import { canHideFromHistory, historyEntries } from "./history";
 import type { Payment } from "./records";
 import { VariableSymbol } from "./variableSymbol";
 
@@ -135,39 +136,41 @@ describe("minimumBitcoinSats", () => {
 });
 
 describe("withMintedPaid", () => {
-  const quoted = (
-    name: string,
-    quoteId: string,
-    overrides: Partial<Payment> = {},
-  ): Payment => {
-    const { bitcoin, ...rest } = payment(name);
-    return {
-      ...rest,
-      bitcoin: bitcoin && { ...bitcoin, quoteId },
-      ...overrides,
-    };
+  const quoted = (name: string, quoteId: string, mintUrl = mint): Payment => {
+    const sale = payment(name, { mintUrl });
+    return { ...sale, bitcoin: sale.bitcoin && { ...sale.bitcoin, quoteId } };
   };
-  const shown = (...payments: Payment[]) =>
-    withMintedPaid(
-      payments,
-      new Set([{ paymentId: id("sale"), quoteId: "quote-1" }]),
-    ).map(({ status, method }) => [status, method]);
+  const sale = quoted("sale", "quote-1");
+  const minted = new Set([
+    { paymentId: sale.id, quoteId: "quote-1", mintUrl: mint },
+  ]);
 
-  it("shows a payment paid once its quote is minted, unless its row settled another way", () => {
-    expect(shown(quoted("sale", "quote-1"))).toEqual([["paid", "lightning"]]);
+  it("counts a minted sale once but allows hiding it only after it is recorded", () => {
+    const shown = withMintedPaid([sale], minted);
+    expect(shown[0]).toMatchObject({
+      status: "paid",
+      method: "lightning",
+      awaitingSave: true,
+    });
+    const entries = historyEntries(shown, []);
+    expect(entries.map((entry) => entry.receivedCzk)).toEqual([sale.amountCzk]);
+    expect(entries.map(canHideFromHistory)).toEqual([false]);
+    const paid = { ...sale, status: "paid", method: "lightning" } as const;
     expect(
-      shown(quoted("sale", "quote-1", { status: "paid", method: "bank" })),
-    ).toEqual([["paid", "bank"]]);
-    expect(shown(quoted("sale", "quote-1", { status: "cancelled" }))).toEqual([
-      ["cancelled", null],
-    ]);
+      historyEntries(withMintedPaid([paid], minted), []).map(
+        canHideFromHistory,
+      ),
+    ).toEqual([true]);
   });
 
-  it("leaves a payment pending that has the same quote id at another mint, or another quote by now", () => {
-    const elsewhere = quoted("other-sale", "quote-1");
-    expect(shown(elsewhere, quoted("sale", "quote-2"))).toEqual([
-      ["pending", null],
-      ["pending", null],
-    ]);
+  it("leaves other sales, replacement quotes and settled rows alone", () => {
+    const rows: Payment[] = [
+      quoted("other-sale", "quote-1"),
+      quoted("sale", "quote-2"),
+      quoted("sale", "quote-1", "https://mint.example"),
+      { ...sale, status: "paid", method: "bank" },
+      { ...sale, status: "cancelled" },
+    ];
+    expect(withMintedPaid(rows, minted)).toEqual(rows);
   });
 });

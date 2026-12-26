@@ -5,6 +5,7 @@ import {
   Card,
   EmptyState,
   ListRow,
+  Notice,
   Pill,
   Row,
   Sheet,
@@ -254,7 +255,9 @@ function PaymentRow({
       }
       description={rowDescription(payment)}
       trailing={
-        payment.status === "paid" ? undefined : (
+        payment.awaitingSave ? (
+          <Pill size="sm" tone="warning" label={copy.history.unsaved} />
+        ) : payment.status === "paid" ? undefined : (
           <Pill
             size="sm"
             tone={statusTones[payment.status]}
@@ -441,6 +444,13 @@ function PaymentDetail({ payment }: { readonly payment: Payment }) {
         <Payer pubkey={payment.payerPubkey} />
       )}
       <DetailRows details={paymentDetails(payment)} />
+      {payment.awaitingSave ? (
+        <Notice
+          tone="warning"
+          title={copy.history.unsaved}
+          description={copy.history.unsavedDescription}
+        />
+      ) : null}
       {payment.status === "pending" ? (
         <Stack gap="$sm">
           <Button
