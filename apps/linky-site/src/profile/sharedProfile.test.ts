@@ -1,5 +1,9 @@
-import { expect, it } from "vitest";
-import { profileLinks, readMobilePlatform } from "./sharedProfile";
+import { afterEach, expect, it, vi } from "vitest";
+import {
+  openAppOrWeb,
+  profileLinks,
+  readMobilePlatform,
+} from "./sharedProfile";
 
 const npub = "npub1kkht6jvgr8mt4844saf80j5jjwyy6fdy90sxsuxt4hfv8pel499s96jvz8";
 const web = `https://app.linky.fit/#add/${npub}`;
@@ -28,3 +32,23 @@ it.each([
     expect(readMobilePlatform({ userAgent, maxTouchPoints: n })).toBe(platform);
   },
 );
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+it.each([
+  ["falls back to the web app when no app opened", false, ["app", "web"]],
+  ["stays put once the app took over", true, ["app"]],
+])("%s", (_, appOpens, expected) => {
+  vi.useFakeTimers();
+  const assign = vi.fn<(url: string) => void>();
+  const document = new EventTarget();
+  vi.stubGlobal("window", { location: { assign } });
+  vi.stubGlobal("document", document);
+  openAppOrWeb({ app: "app", web: "web" });
+  if (appOpens) document.dispatchEvent(new Event("visibilitychange"));
+  vi.runAllTimers();
+  expect(assign.mock.calls.flat()).toEqual(expected);
+});

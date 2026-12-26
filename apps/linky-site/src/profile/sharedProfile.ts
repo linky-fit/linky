@@ -36,7 +36,7 @@ export const readMobilePlatform = ({
   return /macintosh/i.test(userAgent) && maxTouchPoints > 1 ? "ios" : null;
 };
 
-/** `app` opens the native app; Android falls back to `web` by itself, iOS cannot. */
+/** `app` opens the native app; Android falls back to `web` by itself, iOS needs `openAppOrWeb`. */
 export const profileLinks = (npub: string, platform: MobilePlatform | null) => {
   const web = `${linkyWebAppUrl}/#add/${npub}`;
   const app = {
@@ -44,6 +44,21 @@ export const profileLinks = (npub: string, platform: MobilePlatform | null) => {
     ios: `linky://add/${npub}`,
   };
   return { app: platform && app[platform], web };
+};
+
+// Long enough to confirm Safari's "Open in Linky?" prompt, which leaves the page visible.
+const APP_OPEN_TIMEOUT_MS = 3000;
+
+/** Opens the native app, or the web app when the page is still visible after the timeout. */
+export const openAppOrWeb = ({ app, web }: { app: string; web: string }) => {
+  const fallback = setTimeout(
+    () => window.location.assign(web),
+    APP_OPEN_TIMEOUT_MS,
+  );
+  document.addEventListener("visibilitychange", () => clearTimeout(fallback), {
+    once: true,
+  });
+  window.location.assign(app);
 };
 
 export const formatShortNpub = (npub: string): string =>
