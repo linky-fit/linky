@@ -312,16 +312,20 @@ describe("PushStorage recurring reminders", () => {
         pubkey: pubkeyA,
         notifyAtSecs: [nowSec + 10, nowSec + 100, nowSec + 5000],
       });
-      expect(storage.takeDueReminders(nowSec + 5, nowSec - 3600)).toEqual([]);
-      expect(storage.takeDueReminders(nowSec + 100, nowSec - 3600)).toEqual([
-        { pubkey: pubkeyA, notifyAtSec: nowSec + 10 },
-        { pubkey: pubkeyA, notifyAtSec: nowSec + 100 },
-      ]);
-      expect(storage.takeDueReminders(nowSec + 100, nowSec - 3600)).toEqual([]);
+      storage.dropStaleReminders(nowSec + 5 - 3600);
+      expect(storage.takeDueReminder(nowSec + 5)).toBeNull();
+      expect(storage.takeDueReminder(nowSec + 100)).toEqual({
+        pubkey: pubkeyA,
+        notifyAtSec: nowSec + 10,
+      });
+      expect(storage.takeDueReminder(nowSec + 100)).toEqual({
+        pubkey: pubkeyA,
+        notifyAtSec: nowSec + 100,
+      });
+      expect(storage.takeDueReminder(nowSec + 100)).toBeNull();
       // The service was down for hours: the remaining one is stale, not sent.
-      expect(
-        storage.takeDueReminders(nowSec + 20_000, nowSec + 20_000 - 3600),
-      ).toEqual([]);
+      storage.dropStaleReminders(nowSec + 20_000 - 3600);
+      expect(storage.takeDueReminder(nowSec + 20_000)).toBeNull();
       expect(storage.getReminders(pubkeyA)).toEqual([]);
     });
   });

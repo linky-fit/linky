@@ -582,31 +582,30 @@ export class PushStorage {
       .map((row) => row.notifyAtSec);
   }
 
-  /**
-   * Removes and returns the reminders due by `nowSec`. Ones older than
-   * `staleBeforeSec` are dropped unsent: a reminder the service could not
-   * deliver for that long is about a payment the user already dealt with.
-   */
-  takeDueReminders(nowSec: number, staleBeforeSec: number): StoredReminder[] {
-    return this.transaction(() => {
-      this.db
-        .query("DELETE FROM recurring_reminders WHERE notify_at < ?")
-        .run(staleBeforeSec);
-      const due = this.db
-        .query<StoredReminder, [number]>(
-          `
-            SELECT pubkey, notify_at AS notifyAtSec
+  /** Forgets reminders due before `beforeSec` unsent. */
+  dropStaleReminders(beforeSec: number): void {
+    this.db
+      .query("DELETE FROM recurring_reminders WHERE notify_at < ?")
+      .run(beforeSec);
+  }
+
+  /** Removes and returns the oldest reminder due by `nowSec`, so no reminder is handed out twice. */
+  takeDueReminder(nowSec: number): StoredReminder | null {
+    return this.db
+      .query<StoredReminder, [number]>(
+        `
+          DELETE FROM recurring_reminders
+          WHERE rowid = (
+            SELECT rowid
             FROM recurring_reminders
             WHERE notify_at <= ?
             ORDER BY notify_at ASC
-          `,
-        )
-        .all(nowSec);
-      this.db
-        .query("DELETE FROM recurring_reminders WHERE notify_at <= ?")
-        .run(nowSec);
-      return due;
-    });
+            LIMIT 1
+          )
+          RETURNING pubkey, notify_at AS notifyAtSec
+        `,
+      )
+      .get(nowSec);
   }
 
   recordSeenEvent(eventId: string, firstSeenAt: number): boolean {
