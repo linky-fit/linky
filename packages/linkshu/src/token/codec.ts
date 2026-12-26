@@ -5,7 +5,6 @@ import {
   getTokenMetadata,
 } from "@cashu/cashu-ts";
 import { base64urlnopad } from "@scure/base";
-import { decode as decodeCbor } from "cbor-x";
 import { Schema } from "effect";
 import {
   Amount,
@@ -13,6 +12,7 @@ import {
   parseMintUrl,
   TokenText,
 } from "../domain/primitives";
+import { decodeCbor } from "../internal/cbor";
 import { DecodedToken, ParsedToken } from "./domain";
 import {
   decodeTokenFields,

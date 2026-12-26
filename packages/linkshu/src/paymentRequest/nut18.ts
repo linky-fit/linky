@@ -1,6 +1,7 @@
 import { base64urlnopad } from "@scure/base";
-import { decode, encode } from "cbor-x";
+import { encode } from "cbor-x";
 import { Option, Schema } from "effect";
+import { decodeCbor } from "../internal/cbor";
 import { decodeCreqB } from "./creqb";
 
 const PAYMENT_REQUEST_PREFIX = "creqA";
@@ -166,7 +167,7 @@ const decodeCreqA = (encoded: string): unknown => {
   const bytes = decodeBase64Url(encoded.slice(PAYMENT_REQUEST_PREFIX.length));
   if (bytes === null) return null;
   try {
-    return decode(bytes);
+    return decodeCbor(bytes);
   } catch {
     return null;
   }
