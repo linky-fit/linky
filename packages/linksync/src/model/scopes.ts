@@ -27,6 +27,12 @@ const messageRotation: RotationRule = {
   burstBytes: 2 * SHARD_MAX_BYTES,
 };
 
+/** An import stores thousands of contacts within the cooldown, so the bytes alone end it. */
+const contactRotation: RotationRule = {
+  ...rotation(220),
+  burstBytes: SHARD_MAX_BYTES,
+};
+
 /**
  * The scope registry: the source of truth for owner types, rotation rules and
  * forget policies. `docs/concepts.md` renders it as a table; `scopes.test.ts`
@@ -48,7 +54,7 @@ export const linkyScopes = {
       "pinnedListing",
       "pinnedConversation",
     ],
-    rotation: rotation(220),
+    rotation: contactRotation,
     forget: "never",
   }),
   peerListings: shardScope({

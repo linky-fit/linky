@@ -1,5 +1,5 @@
 import { toContactTextFields } from "../../lib/contactFields";
-import { Option, Schema, Struct } from "effect";
+import { Array as Arr, Effect, Option, Schema, Struct } from "effect";
 import {
   ImportProofDraft,
   LegacyTokenRow,
@@ -9,6 +9,7 @@ import type { StoredOperation, StoredProof } from "@linky-fit/linkshu";
 import {
   createId,
   type ContactId,
+  type ContactInsert,
   type ContactsRepository,
 } from "@linky-fit/linksync";
 import React from "react";
@@ -27,6 +28,9 @@ import type { CashuTransferLifecycle } from "../../state/linkshu/commands";
 import type { Translate } from "../../i18n/index";
 
 type ImportableContact = ContactRowLike & { id: ContactId };
+
+/** Even 50 rows full of text stay below the 1 MB a relay keeps per shard. */
+const CONTACT_BATCH_ROWS = 50;
 
 const decodeImportProofDrafts = Schema.decodeUnknownOption(
   Schema.Array(ImportProofDraft),
@@ -98,7 +102,7 @@ interface UseAppDataTransferParams<TContact extends ImportableContact> {
   /** Every proof, spent included; read only when exporting. */
   loadCashuProofs: () => Promise<readonly StoredProof[]>;
   contacts: readonly TContact[];
-  contactsRepository: Pick<ContactsRepository, "insert" | "update">;
+  contactsRepository: Pick<ContactsRepository, "insertAllIfAbsent" | "update">;
   currentNpub: string | null;
   /** Null until the wallet runtime is ready to restore wallet rows. */
   importCashuLegacyRows: CashuTransferLifecycle["importLegacyRows"] | null;
@@ -237,7 +241,8 @@ export const useAppDataTransfer = <TContact extends ImportableContact>({
         else
           addressOnlyKeys.add(addressOnlyKey(contact.name, contact.lnAddress));
       }
-      const insertedNpubs = new Set<string>();
+      const newNpubs = new Set<string>();
+      const newContacts: ContactInsert[] = [];
       const ownNpub = (currentNpub ?? "").trim();
 
       let addedContacts = 0;
@@ -264,7 +269,7 @@ export const useAppDataTransfer = <TContact extends ImportableContact>({
         if (
           !existing &&
           (npub
-            ? insertedNpubs.has(npub)
+            ? newNpubs.has(npub)
             : addressOnlyKeys.has(addressOnlyKey(name, lnAddress)))
         ) {
           continue;
@@ -293,18 +298,22 @@ export const useAppDataTransfer = <TContact extends ImportableContact>({
           );
           if (result.ok) updatedContacts += 1;
         } else {
-          const result = await runWrite(
-            contactsRepository.insert({
-              id: createId<"Contact">(),
-              ...payload,
-            }),
-          );
-          if (result.ok) {
-            addedContacts += 1;
-            if (npub) insertedNpubs.add(npub);
-            else addressOnlyKeys.add(addressOnlyKey(name, lnAddress));
-          }
+          newContacts.push({ id: createId<"Contact">(), ...payload });
+          if (npub) newNpubs.add(npub);
+          else addressOnlyKeys.add(addressOnlyKey(name, lnAddress));
         }
+      }
+
+      const insertContacts = (rows: ReadonlyArray<ContactInsert>) =>
+        runWrite(Effect.asVoid(contactsRepository.insertAllIfAbsent(rows)));
+      for (const batch of Arr.chunksOf(newContacts, CONTACT_BATCH_ROWS)) {
+        if ((await insertContacts(batch)).ok) {
+          addedContacts += batch.length;
+          continue;
+        }
+        // One refused row fails its whole batch, so the others are stored one by one.
+        for (const row of batch)
+          if ((await insertContacts([row])).ok) addedContacts += 1;
       }
 
       if (
