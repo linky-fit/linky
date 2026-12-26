@@ -56,7 +56,7 @@ const toHistoryListItems = (
   entries: ReadonlyArray<HistoryEntry>,
 ): HistoryListItem[] => {
   const days = entries.map((entry) =>
-    new Date(historyEntryTime(entry) * 1000).toDateString(),
+    new Date(historyEntryTime(entry) * 1000).setHours(0, 0, 0, 0),
   );
   return entries.map((entry, i) => ({
     key:
