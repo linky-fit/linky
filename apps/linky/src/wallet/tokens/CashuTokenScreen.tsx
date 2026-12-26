@@ -14,7 +14,10 @@ import { useArmedAction } from "@linky-fit/linky-core/react/useArmedAction";
 import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useOperationProofs } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
-import { useInspectCashuProofStates } from "@linky-fit/linky-core/react/wallet/useWalletTokens";
+import {
+  useAwaitCashuTokenSpent,
+  useInspectCashuProofStates,
+} from "@linky-fit/linky-core/react/wallet/useWalletTokens";
 import { localMessagesAtom } from "@linky-fit/linky-core/state/messages/readModel";
 import { buildCashuShareUrl } from "@linky-fit/linky-core/utils/deepLinks";
 import { formatTimeAgo } from "@linky-fit/linky-core/utils/formatting";
@@ -175,10 +178,12 @@ function TokenDetail({
             .replace("{url}", shareUrl)
         : t("cashuShareMessage").replace("{url}", shareUrl);
 
-  // While the QR of an issued token is in front, a NUT-07 check every 10 s notices its claim and leaves for the list.
+  // While the QR of an issued token is in front, a NUT-07 check every 10 s, and at once when the mint pushes the claim, leaves for the list.
   const checkClaimedRef = useLatest(
     tokens.checkSingleIssuedCashuTokenIsClaimed,
   );
+  const awaitSpent = useAwaitCashuTokenSpent();
+  const busyRef = useLatest(busy);
   const focused = useIsFocused();
   const focusedRef = useLatest(focused);
   const [replacement, setReplacement] = useState<CashuOperationId | null>(null);
@@ -190,27 +195,43 @@ function TokenDetail({
   const polling = isIssued && focused && network.ready;
   useEffect(() => {
     if (!polling) return;
-    let cancelled = false;
-    let inFlight = false;
-    const tick = async () => {
-      if (cancelled || inFlight) return;
-      inFlight = true;
-      try {
-        if ((await checkClaimedRef.current(id)) && !cancelled) {
-          showPaidOverlay(t("cashuTokenClaimed"));
-          replace({ kind: "cashuTokens" });
-        }
-      } finally {
-        inFlight = false;
+    const left = new AbortController();
+    let checking: Promise<void> | null = null;
+    const check = async () => {
+      if ((await checkClaimedRef.current(id)) && !left.signal.aborted) {
+        showPaidOverlay(t("cashuTokenClaimed"));
+        replace({ kind: "cashuTokens" });
       }
+    };
+    const tick = () => {
+      if (left.signal.aborted) return;
+      checking ??= check().finally(() => {
+        checking = null;
+      });
+      return checking;
     };
     void tick();
     const timer = setInterval(() => void tick(), ISSUED_POLL_MS);
+    void awaitSpent?.(id, left.signal)
+      // The check already running may have asked the mint before the claim.
+      .then(() => checking)
+      // While the wallet works, its own reclaim may be what spent the proofs.
+      .then(() => (busyRef.current ? undefined : tick()))
+      .catch(() => {});
     return () => {
-      cancelled = true;
+      left.abort();
       clearInterval(timer);
     };
-  }, [checkClaimedRef, id, polling, replace, showPaidOverlay, t]);
+  }, [
+    awaitSpent,
+    busyRef,
+    checkClaimedRef,
+    id,
+    polling,
+    replace,
+    showPaidOverlay,
+    t,
+  ]);
 
   const [shareOptionsText, setShareOptionsText] = useState<string | null>(null);
   const share = useSingleFlight(async () => {

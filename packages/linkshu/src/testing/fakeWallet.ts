@@ -126,7 +126,7 @@ const baseWallet = (overrides: Partial<LoadedWallet>): LoadedWallet => ({
     disconnectWebSocket: () => undefined,
     restore: notUnderTest,
   },
-  on: { mintQuoteUpdates: notUnderTest },
+  on: { mintQuoteUpdates: notUnderTest, proofStateUpdates: notUnderTest },
   createMintQuoteBolt11: notUnderTest,
   createLockedMintQuote: notUnderTest,
   checkMintQuoteBolt11: notUnderTest,

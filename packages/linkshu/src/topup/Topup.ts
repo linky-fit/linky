@@ -50,8 +50,8 @@ import type {
 } from "./domain";
 import {
   awaitMintQuoteSettled,
-  supportsMintQuoteSubscription,
-} from "../internal/quoteSubscription";
+  supportsSubscription,
+} from "../internal/mintSubscription";
 import { topupRecords } from "./internal/topupRecords";
 import type { PendingTopup } from "./internal/topupRecords";
 
@@ -197,7 +197,7 @@ export class Topup extends Context.Service<Topup>()("linkshu/Topup", {
       wallet: LoadedWallet,
       pending: PendingTopup,
     ): Effect.Effect<void, MintUnreachable | MintRejected | QuoteExpired> => {
-      if (!supportsMintQuoteSubscription(wallet, pending.unit)) {
+      if (!supportsSubscription(wallet, pending.unit, "bolt11_mint_quote")) {
         return pollUntilSettled(wallet, pending);
       }
       const subscribed = awaitMintQuoteSettled(wallet, pending).pipe(

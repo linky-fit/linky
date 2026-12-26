@@ -107,6 +107,11 @@ export const useInspectCashuProofStates = () =>
   Option.getOrNull(AsyncResult.value(useAtomValue(linkshuCommandsAtom)))
     ?.inspectCashuProofStates ?? null;
 
+/** Waits for the mint to push that a send was claimed; null until the linkshu runtime is up. */
+export const useAwaitCashuTokenSpent = () =>
+  Option.getOrNull(AsyncResult.value(useAtomValue(linkshuCommandsAtom)))
+    ?.awaitCashuTokenSpent ?? null;
+
 /** True while any token screen should refuse new work. */
 const useTokenWorkBusy = () => {
   const walletOpRunning = useAtomValue(walletOpRunningAtom);

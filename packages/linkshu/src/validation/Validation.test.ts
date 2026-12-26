@@ -1,6 +1,6 @@
 import type { Proof as CashuProof } from "@cashu/cashu-ts";
-import { getEncodedToken } from "@cashu/cashu-ts";
-import { Effect, Exit, Layer } from "effect";
+import { getEncodedToken, MintInfo } from "@cashu/cashu-ts";
+import { Effect, Exit, Layer, Option } from "effect";
 import { MintUnreachable } from "../domain/errors";
 import {
   KeysetId,
@@ -19,6 +19,7 @@ import { ProofStore } from "../ports/ProofStore";
 import type { ProofState, StoredProof } from "../ports/ProofStore";
 import {
   answerProofStates,
+  fakeMintInfo,
   fakeReceiveSwap,
   fakeWallet,
   KEYSET_HEX,
@@ -50,9 +51,20 @@ const o1 = proof(16, "sec-o1");
 const tokenA = tokenOf(a1, a2);
 const tokenB = tokenOf(b1);
 
+const pushingMintInfo = new MintInfo({
+  ...fakeMintInfo().cache,
+  nuts: {
+    ...fakeMintInfo().cache.nuts,
+    "17": {
+      supported: [{ method: "bolt11", unit: "sat", commands: ["proof_state"] }],
+    },
+  },
+});
+
 interface HarnessArgs {
   stateOf?: (secret: string) => ProofStateName;
   restore?: LoadedWallet["restore"];
+  on?: LoadedWallet["on"];
 }
 
 const makeWallet = (args: HarnessArgs): LoadedWallet =>
@@ -60,6 +72,7 @@ const makeWallet = (args: HarnessArgs): LoadedWallet =>
     checkProofsStates: answerProofStates(args.stateOf),
     ...fakeReceiveSwap(() => Promise.reject(new Error("not under test"))),
     ...(args.restore ? { restore: args.restore } : {}),
+    ...(args.on ? { on: args.on, getMintInfo: () => pushingMintInfo } : {}),
   });
 
 const makeHarness = (args: HarnessArgs = {}) => {
@@ -419,4 +432,44 @@ describe("Validation.inspectProofStates", () => {
     expect(JSON.stringify(events)).not.toContain("sec-a1");
     expect(JSON.stringify(events)).not.toContain("cashu");
   });
+});
+
+describe("Validation.awaitSpent", () => {
+  it.each([
+    { name: "the recipient spent every proof", completes: true },
+    { name: "one proof is unspent", unspent: "sec-a2", completes: false },
+    { name: "a take-back may have spent it", slot: 7, completes: false },
+  ])(
+    "completes $completes when $name",
+    async ({ unspent, slot, completes }) => {
+      const { run } = makeHarness({
+        on: {
+          mintQuoteUpdates: () => Promise.reject(new Error("not under test")),
+          proofStateUpdates: async (proofs, onUpdate) => {
+            for (const { secret } of proofs)
+              onUpdate({
+                Y: secret,
+                state: secret === unspent ? "UNSPENT" : "SPENT",
+                witness: null,
+              });
+            return () => {};
+          },
+        },
+      });
+
+      const exit = await run(
+        Effect.gen(function* () {
+          const send = yield* seedSend("issued", tokenA, [a1, a2]);
+          if (slot !== undefined)
+            yield* (yield* OperationStore).update(send.id, { counter: slot });
+          return yield* (yield* Validation)
+            .awaitSpent(send.id)
+            .pipe(Effect.timeoutOption("50 millis"));
+        }),
+      );
+
+      assert(Exit.isSuccess(exit));
+      expect(Option.isSome(exit.value)).toBe(completes);
+    },
+  );
 });

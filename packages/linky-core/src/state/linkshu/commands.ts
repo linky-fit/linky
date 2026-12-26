@@ -346,6 +346,16 @@ export type InspectCashuProofStates = () => Promise<
 /** linkshu `Validation.checkAll` over the inventory; only defects reject. */
 export type CheckAllCashuTokens = () => Promise<ValidationReport>;
 
+/**
+ * Resolves when the mint pushes that a send's proofs are all spent (linkshu
+ * `Validation.awaitSpent`), the moment to check its claim; stays pending at a
+ * mint that pushes nothing. Rejects once `signal` aborts.
+ */
+export type AwaitCashuTokenSpent = (
+  operationId: string,
+  signal: AbortSignal,
+) => Promise<void>;
+
 /** NUT-07 check of one transfer (linkshu `Validation.checkTransfer`). */
 export type CheckCashuTransfer = (
   operationId: string,
@@ -434,10 +444,12 @@ export const storedSourceMint = (mint: string) =>
 /**
  * Runs an operation on the linkshu runtime, detached from whoever called it:
  * concurrent calls each get their own outcome, and nothing a screen does
- * (unmounting included) interrupts one.
+ * (unmounting included) interrupts one, except by aborting the `signal` a
+ * command takes.
  */
 type LinkshuRun = <A, E>(
   operation: Effect.Effect<A, E, LinkshuEnv>,
+  options?: { readonly signal: AbortSignal },
 ) => Promise<A>;
 
 /** The wallet operations the app runs, as promises over `run`. */
@@ -785,6 +797,14 @@ const makeLinkshuCommands = (
   const checkAllCashuTokens: CheckAllCashuTokens = () =>
     run(Effect.flatMap(Validation, (validation) => validation.checkAll));
 
+  const awaitCashuTokenSpent: AwaitCashuTokenSpent = (id, signal) =>
+    run(
+      Effect.flatMap(Validation, (validation) =>
+        validation.awaitSpent(operationId(id)),
+      ),
+      { signal },
+    );
+
   const checkCashuTransfer: CheckCashuTransfer = (id) =>
     runResult(
       Effect.flatMap(Validation, (validation) =>
@@ -961,6 +981,7 @@ const makeLinkshuCommands = (
         ),
       ),
     inspectCashuProofStates,
+    awaitCashuTokenSpent,
     checkCashuTransfer,
     estimateAutoswapCashu,
     fetchMintInfo,

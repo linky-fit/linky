@@ -2,6 +2,7 @@ import { Context, Effect, Layer } from "effect";
 import { OperationNotFound } from "../domain/errors";
 import type { CurrencyUnit, MintUrl, OperationId } from "../domain/primitives";
 import { Inspector } from "../inspector/Inspector";
+import { awaitProofsSpent } from "../internal/mintSubscription";
 import { inspectOperation, patchOperation } from "../internal/operations";
 import { amountOf, setProofState, toDomainProof } from "../internal/proofs";
 import {
@@ -146,7 +147,7 @@ export class Validation extends Context.Service<Validation>()(
 
       const handedOutOf = (
         proofs: ReadonlyArray<StoredProof>,
-        operation: StoredOperation,
+        operation: Pick<StoredOperation, "id">,
       ): ReadonlyArray<StoredProof> =>
         proofs.filter(
           (proof) =>
@@ -296,6 +297,33 @@ export class Validation extends Context.Service<Validation>()(
           }),
         );
 
+      /**
+       * Completes once the mint pushes (NUT-17) that every proof a send still
+       * has out is spent, and never otherwise; not for a send whose
+       * `returnToWallet` may have spent them itself. It writes nothing: the
+       * moment to run `checkIssued`, whose answer alone closes the send.
+       */
+      const awaitSpent = (operationId: OperationId): Effect.Effect<void> =>
+        Effect.gen(function* () {
+          const [group] = groupByMint(
+            handedOutOf(yield* proofStore.findByOperation(operationId), {
+              id: operationId,
+            }),
+          );
+          if (group === undefined) return yield* Effect.never;
+          yield* awaitProofsSpent(instances.get(group.mint, group.unit), {
+            operationId,
+            mint: group.mint,
+            unit: group.unit,
+            proofs: group.proofs.map(toDomainProof),
+          });
+          const send = (yield* operationStore.loadAll).find(
+            ({ id }) => id === operationId,
+          );
+          // A take-back records its slot before it asks the mint.
+          if (send?.counter !== null) return yield* Effect.never;
+        });
+
       /** Read-only NUT-07 snapshot of every proof that is not yet spent. */
       const inspectProofStates: Effect.Effect<
         ReadonlyArray<ProofStateSnapshot>
@@ -332,6 +360,7 @@ export class Validation extends Context.Service<Validation>()(
         checkAll,
         checkTransfer,
         checkIssued,
+        awaitSpent,
         inspectProofStates,
       } as const;
     }),
