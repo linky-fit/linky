@@ -1,11 +1,46 @@
 import { createId } from "@linky-fit/domain";
 import { RumorId } from "@linky-fit/linkstr";
+import { Effect } from "effect";
+import { makeInMemoryShardDb } from "../core";
 import { nostrMessageIdFor } from "../model/ids";
+import { linkyTableColumns, type LinkyDbSchema } from "../model/schema";
+import { createLinkyStore } from "../model/store";
 import { linkyStore, runNow } from "../testing/linky";
+import { testAppOwner } from "../testing/toy";
 import { makeConversationsRepository } from "./conversations";
 import { makeGroupMessagesRepository } from "./groupMessages";
 
 describe("conversations repository", () => {
+  it("keeps peer receipts when a chat opens before its older shard arrives", async () => {
+    const owner = testAppOwner();
+    const db = makeInMemoryShardDb<LinkyDbSchema>(linkyTableColumns, {
+      holdSync: true,
+    });
+    const store = createLinkyStore(db, owner, {
+      holdWritesUntilHydrated: true,
+      restoreFirst: ["contacts"],
+    });
+    runNow(store.reconcileSync());
+    for (const id of db.usedOwners()) db.finishSync(id);
+    const contact = createId<"Contact">();
+    const opening = Effect.runPromise(
+      makeConversationsRepository(store).ensureDirect(contact),
+    );
+
+    const source = createLinkyStore(db, owner);
+    const chats = makeConversationsRepository(source);
+    const { id } = runNow(chats.ensureDirect(contact));
+    runNow(chats.setPeerSeen(id, { sinceSec: 10, atSec: 20 }));
+    runNow(source.rotate("messages"));
+    for (const shard of runNow(store.syncOwners())) db.finishSync(shard.id);
+
+    expect(await opening).toMatchObject({
+      peerSeenSinceSec: 10,
+      peerSeenAtSec: 20,
+    });
+    expect(runNow(db.readTable("conversation"))).toHaveLength(1);
+  });
+
   it("counts a group-only shard toward visible history without adding a direct message", () => {
     const { store } = linkyStore();
     const groups = makeGroupMessagesRepository(store);

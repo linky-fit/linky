@@ -393,6 +393,7 @@ export const openLinkyStore = async (
     hasEvoluRelay,
     memoryOnly = false,
     backgroundSubscribe,
+    restoreFirst,
     onOwnerDeleted,
     onEvent,
     trace = false,
@@ -406,6 +407,7 @@ export const openLinkyStore = async (
       BackgroundSubscribeBatch,
       "batchSize" | "delayMs"
     >;
+    readonly restoreFirst?: ReadonlyArray<LinkyScope>;
     readonly onOwnerDeleted?: (
       listener: (ownerId: OwnerId) => void,
     ) => () => void;
@@ -441,6 +443,7 @@ export const openLinkyStore = async (
       scopes,
       hasEvoluRelay,
       memoryOnly,
+      ...(restoreFirst ? { restoreFirst } : {}),
       ...(onTrace ? { onTrace } : {}),
       ...(backgroundSubscribe
         ? {

@@ -163,25 +163,24 @@ export const makeConversationsRepository = (
     reactions,
     forContact,
     ensureDirect: (contactId) =>
-      Effect.flatMap(forContact(contactId), (existing) => {
-        if (existing !== null) return Effect.succeed(existing);
+      Effect.gen(function* () {
+        yield* store.restored;
+        const existing = yield* forContact(contactId);
+        if (existing !== null) return existing;
         const id = directConversationIdFor(contactId);
-        return visibleSinceSec.pipe(
-          Effect.flatMap((sinceSec) =>
-            conversations.insert({
-              id,
-              kind: "direct",
-              contactId,
-              ...(sinceSec === null ? {} : { lastSeenAtSec: sinceSec }),
-            }),
-          ),
-          Effect.flatMap(() => conversations.byId(id)),
-          Effect.flatMap((created) =>
-            created === null
-              ? Effect.die(new Error("conversation vanished after insert"))
-              : Effect.succeed(created),
-          ),
-        );
+        const sinceSec = yield* visibleSinceSec;
+        yield* conversations.insert({
+          id,
+          kind: "direct",
+          contactId,
+          ...(sinceSec === null ? {} : { lastSeenAtSec: sinceSec }),
+        });
+        const created = yield* conversations.byId(id);
+        if (created === null)
+          return yield* Effect.die(
+            new Error("conversation vanished after insert"),
+          );
+        return created;
       }),
     messagesIn: (conversationId) =>
       Effect.map(messages.all, (rows) =>

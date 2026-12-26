@@ -9,9 +9,12 @@ import {
   memoryKv,
   testPlatformPorts,
 } from "@linky-fit/linky-core/testing/appRegistry";
+import { contactRowsResultAtom } from "@linky-fit/linky-core/state/contacts/readModel";
 import { createSecretKey } from "@linky-fit/linky-core/testing/nostrKeys";
 import { BEACON_KEYS_STORAGE_KEY } from "@linky-fit/linky-core/lib/beaconKeys";
+import { INITIAL_MNEMONIC_STORAGE_KEY } from "@linky-fit/linky-core/lib/mnemonic";
 import { NOSTR_NSEC_STORAGE_KEY } from "@linky-fit/linky-core/utils/constants";
+import { markAwaitingFirstHydration } from "@linky-fit/linksync/evolu";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { boot } from "./boot";
 import { IDENTITY_SWITCH_PENDING_STORAGE_KEY } from "./settings/identity/storedIdentitySwitch";
@@ -123,6 +126,8 @@ const identity = (lastByte: number) => {
 };
 const OLD = identity(1);
 const NEW = identity(2);
+const MNEMONIC =
+  "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
 const pendingSwitch = (from: string, to: string) =>
   JSON.stringify({
@@ -198,4 +203,22 @@ describe("boot", () => {
     await boot();
     expect(device.items.has(BEACON_KEYS_STORAGE_KEY)).toBe(true);
   });
+
+  it.each([true, false])(
+    "reads the contacts before the first screen when the account still has to arrive: %s",
+    async (awaitingHydration) => {
+      phone.secrets = new Map([
+        [NOSTR_NSEC_STORAGE_KEY, NEW.nsec],
+        [INITIAL_MNEMONIC_STORAGE_KEY, MNEMONIC],
+      ]);
+      if (awaitingHydration) markAwaitingFirstHydration(device.kv, MNEMONIC);
+
+      const booted = await boot();
+
+      expect(booted?.awaitingHydration).toBe(awaitingHydration);
+      expect(booted?.registry.getNodes().has(contactRowsResultAtom)).toBe(
+        awaitingHydration,
+      );
+    },
+  );
 });

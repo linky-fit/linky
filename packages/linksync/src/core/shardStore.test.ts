@@ -370,6 +370,54 @@ describe("shard store", () => {
       expect(after).toContain(store.shardOwner("notes", 2).id);
     });
 
+    describe("restoring with a scope to ask for first", () => {
+      const restoringStore = () => {
+        const toy = toyStore(testAppOwner(), {
+          holdSync: true,
+          holdWritesUntilHydrated: true,
+          restoreFirst: ["chats"],
+        });
+        setPointer(toy, "chats", 1);
+        setPointer(toy, "notes", 3);
+        run(toy.store.reconcileSync());
+        const chats = [0, 1].map((i) => toy.store.shardOwner("chats", i).id);
+        return {
+          ...toy,
+          first: [toy.appOwner.id, ...chats],
+          account: run(toy.store.syncOwners()).map(({ id }) => id),
+        };
+      };
+
+      it("asks for the rest of the account once the scope arrived, and holds writes until all of it did", async () => {
+        const { account, db, first, store } = restoringStore();
+        const write = Effect.runPromise(
+          store.insert("notes", "note", note("n1")),
+        );
+        expect(new Set(db.usedOwners())).toEqual(new Set(first));
+        for (const ownerId of first) db.finishSync(ownerId);
+        await vi.waitFor(() =>
+          expect(new Set(db.usedOwners())).toEqual(new Set(account)),
+        );
+        expect(await hydrated(store)).toBe(false);
+        expect(run(db.readTable("note"))).toEqual([]);
+
+        for (const ownerId of account) db.finishSync(ownerId);
+        await write;
+        expect(run(db.readTable("note"))).toHaveLength(1);
+      });
+
+      it("asks for the rest when a shard of the scope is never answered", async () => {
+        vi.useFakeTimers();
+        onTestFinished(() => void vi.useRealTimers());
+        const { account, db, first } = restoringStore();
+        for (const ownerId of first.slice(0, -1)) db.finishSync(ownerId);
+        await vi.advanceTimersByTimeAsync(4_999);
+        expect(db.usedOwners()).toHaveLength(first.length);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(new Set(db.usedOwners())).toEqual(new Set(account));
+      });
+    });
+
     it("completes a scope once its retired shards synced, and again after a new shard did", async () => {
       const toy = toyStore(testAppOwner(), { holdSync: true });
       const { db, store } = toy;
