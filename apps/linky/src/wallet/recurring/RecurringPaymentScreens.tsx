@@ -77,6 +77,7 @@ import {
   Stack,
   Text,
   TextField,
+  VirtualList,
   type AvatarSize,
 } from "@linky-fit/ui";
 import { Redirect } from "expo-router";
@@ -84,7 +85,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { readClipboardText } from "../../contacts/clipboard";
 import { AppScreen } from "../../navigation/AppScreen";
 import { useNavigate, useRoute, useRouteItem } from "../../navigation/navigate";
-import { routePath, upOf } from "../../navigation/routes";
+import { routePath, upOf, type Route } from "../../navigation/routes";
 import { AmountKeypad } from "../AmountKeypad";
 import { UnitCyclePressable } from "../DisplayAmount";
 import { PaymentNoteInput } from "../PaymentNoteInput";
@@ -159,6 +160,8 @@ export function ContactSummaryAvatar({
   );
 }
 
+const keyOf = (contact: ContactSummary) => contact.id;
+
 /** A searchable list of the payable contacts, optionally pinning the Linky team on top, that picks one. */
 function ContactPicker({
   contacts,
@@ -185,48 +188,50 @@ function ContactPicker({
       contactSummaryLabel(a).localeCompare(contactSummaryLabel(b)),
     );
   return (
-    <Stack gap="$md">
-      <TextField
-        label={t("recurringChooseContact")}
-        value={search}
-        onChangeText={setSearch}
-        placeholder={t("contactsSearchPlaceholder")}
-        autoCapitalize="none"
-        autoCorrect={false}
-        spellCheck={false}
-      />
-      {query || !linky ? null : (
-        <ListRow
-          testID="recurring-picker-linky"
-          leading={<ContactSummaryAvatar contact={linky} />}
-          title={contactSummaryLabel(linky)}
-          description={t("supportLinkyPickerHint")}
-          onPress={() => onPick(linky)}
-        />
-      )}
-      {shown.length === 0 ? (
+    <VirtualList
+      data={shown}
+      keyOf={keyOf}
+      header={
+        <Stack gap="$md" paddingBottom="$sm">
+          <TextField
+            label={t("recurringChooseContact")}
+            value={search}
+            onChangeText={setSearch}
+            placeholder={t("contactsSearchPlaceholder")}
+            autoCapitalize="none"
+            autoCorrect={false}
+            spellCheck={false}
+          />
+          {query || !linky ? null : (
+            <ListRow
+              testID="recurring-picker-linky"
+              leading={<ContactSummaryAvatar contact={linky} />}
+              title={contactSummaryLabel(linky)}
+              description={t("supportLinkyPickerHint")}
+              onPress={() => onPick(linky)}
+            />
+          )}
+        </Stack>
+      }
+      empty={
         query || !linky ? (
           <EmptyState title={t("recurringNoPayableContacts")} />
-        ) : null
-      ) : (
-        <Stack gap="$xs">
-          {shown.map((candidate) => (
-            <ListRow
-              key={candidate.id}
-              testID="recurring-picker-contact"
-              leading={<ContactSummaryAvatar contact={candidate} />}
-              title={contactSummaryLabel(candidate)}
-              description={
-                candidate.name && candidate.lnAddress
-                  ? candidate.lnAddress
-                  : undefined
-              }
-              onPress={() => onPick(candidate)}
-            />
-          ))}
-        </Stack>
+        ) : undefined
+      }
+      renderItem={(candidate) => (
+        <ListRow
+          testID="recurring-picker-contact"
+          leading={<ContactSummaryAvatar contact={candidate} />}
+          title={contactSummaryLabel(candidate)}
+          description={
+            candidate.name && candidate.lnAddress
+              ? candidate.lnAddress
+              : undefined
+          }
+          onPress={() => onPick(candidate)}
+        />
       )}
-    </Stack>
+    />
   );
 }
 
@@ -246,11 +251,7 @@ export function RecurringPaymentNewScreen() {
   );
   useEffect(() => setPrefill(null), [setPrefill]);
   if (route === null) return null;
-  return (
-    <AppScreen route={route}>
-      <RecurringPaymentForm initial={initial} order={null} />
-    </AppScreen>
-  );
+  return <RecurringPaymentForm route={route} initial={initial} order={null} />;
 }
 
 /** An existing recurring payment's fields, saved in place. */
@@ -265,18 +266,22 @@ export function RecurringPaymentEditScreen() {
         href={routePath((route && upOf(route)) ?? { kind: "walletHistory" })}
       />
     );
-  return (
+  return order._tag === "Loading" ? (
     <AppScreen route={route}>
-      {order._tag === "Loading" ? (
-        <LoadingState label={t("loading")} />
-      ) : (
-        <EditForm key={order.value.id} order={order.value} />
-      )}
+      <LoadingState label={t("loading")} />
     </AppScreen>
+  ) : (
+    <EditForm key={order.value.id} route={route} order={order.value} />
   );
 }
 
-function EditForm({ order }: { readonly order: RecurringPaymentOrder }) {
+function EditForm({
+  route,
+  order,
+}: {
+  readonly route: Route;
+  readonly order: RecurringPaymentOrder;
+}) {
   const { fiatRates } = useDisplayAmounts();
   // The form takes its initial values once; later rate or order changes must not reset what the user is typing.
   const [initial] = useState((): FormInitial => {
@@ -294,13 +299,16 @@ function EditForm({ order }: { readonly order: RecurringPaymentOrder }) {
       repeatsPayment: false,
     };
   });
-  return <RecurringPaymentForm initial={initial} order={order} />;
+  return <RecurringPaymentForm route={route} initial={initial} order={order} />;
 }
 
+/** The form in its screen's frame, which the contact picker fills with a list of its own until a recipient is picked. */
 function RecurringPaymentForm({
+  route,
   initial,
   order,
 }: {
+  readonly route: Route;
   readonly initial: FormInitial;
   readonly order: RecurringPaymentOrder | null;
 }) {
@@ -423,19 +431,27 @@ function RecurringPaymentForm({
 
   if (!contact) {
     if (savingLinky !== null && savingLinky === contactId)
-      return <LoadingState label={t("loading")} />;
+      return (
+        <AppScreen route={route}>
+          <LoadingState label={t("loading")} />
+        </AppScreen>
+      );
     return (
-      <ContactPicker
-        contacts={[...contacts.values()].filter(isPayableContact)}
-        linky={isFeatureEnabled("recurringSupportLinky") ? linky.contact : null}
-        onPick={(picked) => {
-          if (picked.id !== linky.contact.id) return setContactId(picked.id);
-          const id = linky.ensure();
-          if (id === null) return;
-          if (!linky.saved) setSavingLinky(id);
-          setContactId(id);
-        }}
-      />
+      <AppScreen route={route} fill>
+        <ContactPicker
+          contacts={[...contacts.values()].filter(isPayableContact)}
+          linky={
+            isFeatureEnabled("recurringSupportLinky") ? linky.contact : null
+          }
+          onPick={(picked) => {
+            if (picked.id !== linky.contact.id) return setContactId(picked.id);
+            const id = linky.ensure();
+            if (id === null) return;
+            if (!linky.saved) setSavingLinky(id);
+            setContactId(id);
+          }}
+        />
+      </AppScreen>
     );
   }
 
@@ -445,98 +461,100 @@ function RecurringPaymentForm({
     !firstRunInPast &&
     !walletBusy;
   return (
-    <Stack gap="$lg" width="100%" maxWidth="$form" alignSelf="center">
-      <Row gap="$md" alignItems="center">
-        <ContactSummaryAvatar contact={contact} size="md" />
-        <Stack flex={1} gap="$xxs" alignItems="flex-start">
-          <Text
-            variant="title"
-            numberOfLines={1}
-            testID="recurring-recipient-name"
-          >
-            {contactSummaryLabel(contact)}
-          </Text>
-          <Button variant="ghost" size="sm" onPress={() => setContactId("")}>
-            {t("recurringChangeRecipient")}
-          </Button>
+    <AppScreen route={route}>
+      <Stack gap="$lg" width="100%" maxWidth="$form" alignSelf="center">
+        <Row gap="$md" alignItems="center">
+          <ContactSummaryAvatar contact={contact} size="md" />
+          <Stack flex={1} gap="$xxs" alignItems="flex-start">
+            <Text
+              variant="title"
+              numberOfLines={1}
+              testID="recurring-recipient-name"
+            >
+              {contactSummaryLabel(contact)}
+            </Text>
+            <Button variant="ghost" size="sm" onPress={() => setContactId("")}>
+              {t("recurringChangeRecipient")}
+            </Button>
+          </Stack>
+        </Row>
+        <AmountKeypad
+          amount={amount}
+          input={amountInput}
+          caption={
+            showsFixedAmount
+              ? t(
+                  amountEdited
+                    ? "recurringAmountWasFixed"
+                    : "recurringAmountFixed",
+                ).replace(
+                  "{amount}",
+                  formatFixedRecurringAmountText(order.amount, lang),
+                )
+              : undefined
+          }
+          below={<PaymentNoteInput onChange={setNote} value={note} />}
+        />
+        <Stack gap="$xs">
+          <Text variant="label">{t("recurringFrequencyLabel")}</Text>
+          <SegmentedControl
+            accessibilityLabel={t("recurringFrequencyLabel")}
+            value={isFrequency(interval.unit) ? interval.unit : "month"}
+            options={FREQUENCIES.map((option) => ({
+              value: option.key,
+              label: t(option.label),
+            }))}
+            onValueChange={setPickedFrequency}
+          />
         </Stack>
-      </Row>
-      <AmountKeypad
-        amount={amount}
-        input={amountInput}
-        caption={
-          showsFixedAmount
-            ? t(
-                amountEdited
-                  ? "recurringAmountWasFixed"
-                  : "recurringAmountFixed",
-              ).replace(
-                "{amount}",
-                formatFixedRecurringAmountText(order.amount, lang),
-              )
-            : undefined
-        }
-        below={<PaymentNoteInput onChange={setNote} value={note} />}
-      />
-      <Stack gap="$xs">
-        <Text variant="label">{t("recurringFrequencyLabel")}</Text>
-        <SegmentedControl
-          accessibilityLabel={t("recurringFrequencyLabel")}
-          value={isFrequency(interval.unit) ? interval.unit : "month"}
-          options={FREQUENCIES.map((option) => ({
-            value: option.key,
-            label: t(option.label),
-          }))}
-          onValueChange={setPickedFrequency}
+        <DateTimeField
+          label={order ? t("recurringNextRun") : t("recurringFirstRunLabel")}
+          testID="recurring-first-run"
+          confirmLabel={t("done")}
+          min={epochToDateTimeLocal(earliestFirstRunSec)}
+          value={firstRunText ?? epochToDateTimeLocal(defaultFirstRunSec)}
+          onChangeText={(text) =>
+            setFirstRunText(
+              text === epochToDateTimeLocal(defaultFirstRunSec) ? null : text,
+            )
+          }
+          error={firstRunInPast ? t("recurringFirstRunInPast") : undefined}
+          hint={
+            secondRunSec === null
+              ? t("recurringInvalidForm")
+              : t("recurringSummaryNext").replace(
+                  "{date}",
+                  formatDate(secondRunSec),
+                )
+          }
         />
+        {order ? (
+          <ListRow
+            title={t("recurringMintLabel")}
+            value={formatMintHost(order.mintUrl)}
+          />
+        ) : (
+          <RecurringMintRow
+            sourceMint={sourceMint}
+            onSelect={setSourceMint}
+            disabled={save.busy || walletBusy}
+          />
+        )}
+        {error ? <Notice tone="danger" title={error} /> : null}
+        <Text variant="caption" color="$colorMuted">
+          {t("recurringOnlyWhileOpen")}
+        </Text>
+        <Button
+          icon="Repeat"
+          testID="recurring-save"
+          loading={save.busy}
+          disabled={!canSave || save.busy}
+          onPress={() => void save.run()}
+        >
+          {order ? t("recurringSaveChanges") : t("recurringSave")}
+        </Button>
       </Stack>
-      <DateTimeField
-        label={order ? t("recurringNextRun") : t("recurringFirstRunLabel")}
-        testID="recurring-first-run"
-        confirmLabel={t("done")}
-        min={epochToDateTimeLocal(earliestFirstRunSec)}
-        value={firstRunText ?? epochToDateTimeLocal(defaultFirstRunSec)}
-        onChangeText={(text) =>
-          setFirstRunText(
-            text === epochToDateTimeLocal(defaultFirstRunSec) ? null : text,
-          )
-        }
-        error={firstRunInPast ? t("recurringFirstRunInPast") : undefined}
-        hint={
-          secondRunSec === null
-            ? t("recurringInvalidForm")
-            : t("recurringSummaryNext").replace(
-                "{date}",
-                formatDate(secondRunSec),
-              )
-        }
-      />
-      {order ? (
-        <ListRow
-          title={t("recurringMintLabel")}
-          value={formatMintHost(order.mintUrl)}
-        />
-      ) : (
-        <RecurringMintRow
-          sourceMint={sourceMint}
-          onSelect={setSourceMint}
-          disabled={save.busy || walletBusy}
-        />
-      )}
-      {error ? <Notice tone="danger" title={error} /> : null}
-      <Text variant="caption" color="$colorMuted">
-        {t("recurringOnlyWhileOpen")}
-      </Text>
-      <Button
-        icon="Repeat"
-        testID="recurring-save"
-        loading={save.busy}
-        disabled={!canSave || save.busy}
-        onPress={() => void save.run()}
-      >
-        {order ? t("recurringSaveChanges") : t("recurringSave")}
-      </Button>
-    </Stack>
+    </AppScreen>
   );
 }
 

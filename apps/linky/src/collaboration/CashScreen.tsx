@@ -13,8 +13,10 @@ import {
   SegmentedControl,
   Stack,
   Text,
+  VirtualList,
   useTourTarget,
 } from "@linky-fit/ui";
+import { useCallback, useMemo, type ComponentProps } from "react";
 import { BeaconSwitchSection } from "../beacon/BeaconSwitch";
 import { useBeaconSupport } from "../beacon/useBeacon";
 import { AppScreen } from "../navigation/AppScreen";
@@ -34,42 +36,59 @@ const CHOICES: ReadonlyArray<{
   { value: "want", label: "cashIntentWant", hint: "cashIntentWantHint" },
 ];
 
-function CashSection({
-  contacts,
-  emptyKey,
-  titleKey,
+type Item =
+  | { readonly kind: "heading"; readonly key: I18nKey }
+  | { readonly kind: "empty"; readonly key: I18nKey }
+  | {
+      readonly kind: "contact";
+      readonly key: string;
+      readonly contact: SharingContact;
+    };
+
+const keyOf = (item: Item) => item.key;
+
+const section = (
+  title: I18nKey,
+  empty: I18nKey,
+  contacts: ReadonlyArray<SharingContact>,
+): ReadonlyArray<Item> => [
+  { kind: "heading", key: title },
+  ...(contacts.length === 0
+    ? [{ kind: "empty", key: empty } as const]
+    : contacts.map(
+        (contact): Item => ({ kind: "contact", key: contact.pubkey, contact }),
+      )),
+];
+
+function CashContactRow({
+  contact: { contact, name, pictureUrl, pubkey },
 }: {
-  readonly contacts: ReadonlyArray<SharingContact>;
-  readonly emptyKey: I18nKey;
-  readonly titleKey: I18nKey;
+  readonly contact: SharingContact;
 }) {
-  const { t } = useTranslation();
   const { push } = useNavigate();
+  const chatId = contact.id;
   return (
-    <Stack gap="$sm">
-      <Text variant="title" role="heading">
-        {t(titleKey)}
-      </Text>
-      {contacts.length === 0 ? (
-        <Text color="$colorMuted">{t(emptyKey)}</Text>
-      ) : (
-        contacts.map(
-          ({ contact: { id: chatId }, name, pictureUrl, pubkey }) => (
-            <ListRow
-              key={pubkey}
-              action={<SafetyButton compact peer={pubkey} />}
-              leading={
-                <Avatar name={name} uri={pictureUrl ?? undefined} size="md" />
-              }
-              title={name}
-              onPress={
-                chatId ? () => push({ kind: "chat", id: chatId }) : undefined
-              }
-              testID="cash-contact"
-            />
-          ),
-        )
-      )}
+    <ListRow
+      action={<SafetyButton compact peer={pubkey} />}
+      leading={<Avatar name={name} uri={pictureUrl ?? undefined} size="md" />}
+      title={name}
+      onPress={chatId ? () => push({ kind: "chat", id: chatId }) : undefined}
+      testID="cash-contact"
+    />
+  );
+}
+
+/** The width of a form, which every part of the list keeps. */
+function Column({ children, ...padding }: ComponentProps<typeof Stack>) {
+  return (
+    <Stack
+      gap="$lg"
+      width="100%"
+      maxWidth="$form"
+      alignSelf="center"
+      {...padding}
+    >
+      {children}
     </Stack>
   );
 }
@@ -82,57 +101,75 @@ export function CashScreen() {
   const intentTarget = useTourTarget("cash-intent");
   const choice: CashChoice = cashIntent ?? "none";
   const hint = CHOICES.find((option) => option.value === choice)?.hint;
-  return (
-    <AppScreen route={ROUTE}>
-      <Stack gap="$xxxl" width="100%" maxWidth="$form" alignSelf="center">
-        <Stack gap="$lg">
-          <Stack gap="$sm">
-            <Text variant="heading" role="heading">
-              {t("cashMutualContacts")}
-            </Text>
-            <Text color="$colorSubtle">{t("cashLead")}</Text>
-          </Stack>
-          <Stack gap="$sm" ref={intentTarget}>
-            <SegmentedControl
-              accessibilityLabel={t("cash")}
-              value={choice}
-              options={CHOICES.map(({ value, label }) => ({
-                value,
-                label: t(label),
-              }))}
-              onValueChange={(next) =>
-                void setCashIntent(next === "none" ? null : next)
-              }
-            />
-            {hint ? (
-              <Text variant="caption" color="$colorMuted">
-                {t(hint)}
-              </Text>
-            ) : null}
-          </Stack>
-        </Stack>
-        {offering.length === 0 && wanting.length === 0 ? (
-          <CashSection
-            contacts={[]}
-            titleKey="contactsTitle"
-            emptyKey="cashNobodyYet"
-          />
+  const items = useMemo(
+    () =>
+      offering.length === 0 && wanting.length === 0
+        ? section("contactsTitle", "cashNobodyYet", [])
+        : [
+            ...section("cashOffering", "cashOfferingEmpty", offering),
+            ...section("cashWanting", "cashWantingEmpty", wanting),
+          ],
+    [offering, wanting],
+  );
+  const renderItem = useCallback(
+    (item: Item) => (
+      <Column paddingTop={item.kind === "heading" ? "$xxxl" : "$sm"}>
+        {item.kind === "heading" ? (
+          <Text variant="title" role="heading">
+            {t(item.key)}
+          </Text>
+        ) : item.kind === "empty" ? (
+          <Text color="$colorMuted">{t(item.key)}</Text>
         ) : (
-          <>
-            <CashSection
-              contacts={offering}
-              titleKey="cashOffering"
-              emptyKey="cashOfferingEmpty"
-            />
-            <CashSection
-              contacts={wanting}
-              titleKey="cashWanting"
-              emptyKey="cashWantingEmpty"
-            />
-          </>
+          <CashContactRow contact={item.contact} />
         )}
-        {beaconSupported ? <BeaconSwitchSection /> : null}
-      </Stack>
+      </Column>
+    ),
+    [t],
+  );
+  return (
+    <AppScreen route={ROUTE} fill>
+      <VirtualList
+        data={items}
+        keyOf={keyOf}
+        renderItem={renderItem}
+        gap="none"
+        header={
+          <Column>
+            <Stack gap="$sm">
+              <Text variant="heading" role="heading">
+                {t("cashMutualContacts")}
+              </Text>
+              <Text color="$colorSubtle">{t("cashLead")}</Text>
+            </Stack>
+            <Stack gap="$sm" ref={intentTarget}>
+              <SegmentedControl
+                accessibilityLabel={t("cash")}
+                value={choice}
+                options={CHOICES.map(({ value, label }) => ({
+                  value,
+                  label: t(label),
+                }))}
+                onValueChange={(next) =>
+                  void setCashIntent(next === "none" ? null : next)
+                }
+              />
+              {hint ? (
+                <Text variant="caption" color="$colorMuted">
+                  {t(hint)}
+                </Text>
+              ) : null}
+            </Stack>
+          </Column>
+        }
+        footer={
+          beaconSupported ? (
+            <Column paddingTop="$xxxl">
+              <BeaconSwitchSection />
+            </Column>
+          ) : undefined
+        }
+      />
     </AppScreen>
   );
 }
