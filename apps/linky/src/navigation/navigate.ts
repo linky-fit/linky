@@ -29,11 +29,7 @@ import {
   type TabKind,
   routes,
 } from "./routes";
-import {
-  resolveSaltedId,
-  saltedIndex,
-  type SaltedIdResolution,
-} from "./saltedId";
+import { resolveSaltedId, type SaltedIdResolution } from "./saltedId";
 
 interface StackRoute {
   readonly name: string;
@@ -231,7 +227,7 @@ export const useReadCurrentRoute = (): (() => Route | null) => {
 /**
  * The item of the device's `items` that the screen's `name` param names;
  * `items` is null while still loading. A `valueOf` defined outside the
- * component keeps the salted index to one build per list.
+ * component keeps this to one search per list.
  */
 export const useRouteItem = <
   K extends DestinationKind,
@@ -244,14 +240,15 @@ export const useRouteItem = <
   valueOf: (item: A) => ParamsOf<K>[N],
 ): SaltedIdResolution<A> => {
   const route: RouteParams<K> | null = useRoute(kind);
+  const id = route && route[name];
   const salt = useAtomValue(deviceSaltAtom);
-  const index = useMemo(
+  return useMemo(
     () =>
-      items &&
-      saltedIndex(items, (item) => paramId(kind, name, valueOf(item), salt)),
-    [items, kind, name, valueOf, salt],
+      id === null
+        ? { _tag: "NotFound" }
+        : resolveSaltedId(id, items, (item) =>
+            paramId(kind, name, valueOf(item), salt),
+          ),
+    [id, items, kind, name, valueOf, salt],
   );
-  return route === null
-    ? { _tag: "NotFound" }
-    : resolveSaltedId(route[name], index);
 };
