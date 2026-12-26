@@ -1,3 +1,4 @@
+// Legacy migration; removal gate in linky-core/src/react/migrations/AGENTS.md
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha512 } from "@noble/hashes/sha2.js";
 import { HDKey } from "@scure/bip32";
