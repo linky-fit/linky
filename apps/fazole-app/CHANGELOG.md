@@ -13,10 +13,12 @@ Každá vydaná verze musí obsahovat nejprve `en-US` a potom `cs-CZ`.
 ### en-US
 
 - History is easier to scan: paid payments carry no label, cancelled ones have the amount crossed out, and Bitcoin payments show ~ before the amount in CZK, with the sats in the payment detail.
+- A Lightning payment turns paid as soon as its sats arrive, also when the app was opened while the sync servers were unreachable. Closing the app before they answered no longer leaves the paid payment open.
 
 ### cs-CZ
 
 - Historie je přehlednější: zaplacené platby nemají štítek, zrušené mají přeškrtnutou částku a bitcoinové mají před částkou v korunách ~, počet satů je v detailu platby.
+- Lightning platba se označí jako zaplacená hned, jak saty dorazí, i když jste aplikaci otevřeli ve chvíli, kdy synchronizační servery neodpovídaly. Zavření aplikace dřív, než odpověděly, už nenechá zaplacenou platbu otevřenou.
 
 ## [26.12.2] - 2026-12-17
 

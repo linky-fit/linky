@@ -1,4 +1,5 @@
 import {
+  Amount,
   Bolt11Invoice,
   DecodedToken,
   encodeToken,
@@ -12,6 +13,8 @@ import {
   TokenAlreadyKnown,
   Topup,
   TopupQuote,
+  TopupReceipt,
+  type TopupHandle,
 } from "@linky-fit/linkshu";
 import {
   CashuTokenText,
@@ -24,8 +27,9 @@ import {
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { Effect, Layer, ManagedRuntime, Result, Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildCashuRequest, CzkAmount, Sats } from "../domain";
+import { buildCashuRequest, CzkAmount, Sats, type Payment } from "../domain";
 import type { Ledger } from "../storage/ledger";
+import { updatePayment } from "../storage/transactions";
 import { createBitcoinPayments } from "./bitcoinPayments";
 import {
   fakeNostr,
@@ -127,6 +131,7 @@ const paymentsOf = (
   wallet: Wallet,
   czkPerBtc: () => Promise<number | null>,
   mintUrl = mint,
+  whenHydrated = async () => {},
 ) => {
   const fake = fakeNostr();
   const payments = createBitcoinPayments({
@@ -136,7 +141,7 @@ const paymentsOf = (
     czkPerBtc,
     mintUrl: async () => mintUrl,
     shopName: async () => "Kavárna",
-    whenHydrated: async () => {},
+    whenHydrated,
   });
   return { payments, fake };
 };
@@ -147,54 +152,152 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The wallet, whose only topup is `quote-1`: its creation waits for `beforeQuote`, and `result` is how it ends. */
+const walletWithTopup = (
+  { account, wallet }: ReturnType<typeof setup>,
+  {
+    beforeQuote,
+    result,
+  }: {
+    readonly beforeQuote?: () => Promise<void>;
+    readonly result: TopupHandle["result"];
+  },
+): Wallet => ({
+  ...wallet,
+  runtime: ManagedRuntime.make(
+    Layer.merge(
+      linkshuServices({ bip39Seed: account.cashuSeed }).pipe(
+        Layer.provideMerge(Inspector.disabled),
+      ),
+      Layer.succeed(Topup, {
+        start: (draft) =>
+          Effect.promise(async () => beforeQuote?.()).pipe(
+            Effect.as({
+              quote: new TopupQuote({
+                quoteId: QuoteId.make("quote-1"),
+                mint: draft.mint,
+                amount: draft.amount,
+                invoice: Bolt11Invoice.make("lnbc1fake"),
+                expiresAt: null,
+                locked: true,
+              }),
+              result,
+            }),
+          ),
+        adopt: () => Effect.die("unused"),
+        resumePending: () => Effect.succeed([]),
+      }),
+    ),
+  ),
+});
+
 describe("BitcoinPayments.request", () => {
   it("leaves a payment a token paid while its quote was being created paid", async () => {
-    const { account, ledger, wallet } = setup();
+    const shop = setup();
+    const { ledger } = shop;
     const { id } = await ledger.createPayment(CzkAmount.make(2_500));
-    const payWithToken = async () => {
-      const pending = await ledger.payment(id);
-      if (!pending) throw new Error("no payment");
-      await ledger.completePayment(pending, {
-        cashuReceive: { operationId: "receive-1", sats: 1_000 },
-      });
-    };
-    const runtime = ManagedRuntime.make(
-      Layer.merge(
-        linkshuServices({ bip39Seed: account.cashuSeed }).pipe(
-          Layer.provideMerge(Inspector.disabled),
-        ),
-        Layer.succeed(Topup, {
-          start: (draft) =>
-            Effect.promise(payWithToken).pipe(
-              Effect.as({
-                quote: new TopupQuote({
-                  quoteId: QuoteId.make("quote-1"),
-                  mint: draft.mint,
-                  amount: draft.amount,
-                  invoice: Bolt11Invoice.make("lnbc1fake"),
-                  expiresAt: null,
-                  locked: true,
-                }),
-                result: Effect.never,
-              }),
-            ),
-          adopt: () => Effect.die("unused"),
-          resumePending: () => Effect.succeed([]),
-        }),
-      ),
-    );
-    const { payments } = paymentsOf(
-      ledger,
-      { ...wallet, runtime },
-      async () => 2_500_000,
-    );
+    const wallet = walletWithTopup(shop, {
+      beforeQuote: async () => {
+        const pending = await ledger.payment(id);
+        if (!pending) throw new Error("no payment");
+        await ledger.completePayment(pending, {
+          cashuReceive: { operationId: "receive-1", sats: 1_000 },
+        });
+      },
+      result: Effect.never,
+    });
+    const { payments } = paymentsOf(ledger, wallet, async () => 2_500_000);
     expect(await payments.request(id)).toBeNull();
     expect(await ledger.payment(id)).toMatchObject({
       status: "paid",
       bitcoin: null,
       cashuReceive: { operationId: "receive-1" },
     });
-    await runtime.dispose();
+    await wallet.runtime.dispose();
+  });
+});
+
+describe("a Lightning payment minted before the account hydrates", () => {
+  const minted = new TopupReceipt({
+    operationId: OperationId.make("topup-1"),
+    tokenText: Schema.decodeUnknownSync(TopupReceipt.fields.tokenText)(
+      tokenOf(1_000),
+    ),
+    mint: MintUrl.make(mint),
+    amount: Amount.make(1_000),
+    quoteId: QuoteId.make("quote-1"),
+  });
+
+  /** Long enough for a write that must not happen to show. */
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  /** Asks for a payment of `ageSec` on a device no Evolu relay has answered, and mints its quote. */
+  const mintBeforeHydration = async (ageSec = 0) => {
+    const shop = setup();
+    const { ledger, repositories } = shop;
+    const wallet = walletWithTopup(shop, { result: Effect.succeed(minted) });
+    let hydrate = () => {};
+    const hydrated = new Promise<void>((resolve) => {
+      hydrate = resolve;
+    });
+    const { payments } = paymentsOf(
+      ledger,
+      wallet,
+      async () => 2_500_000,
+      mint,
+      () => hydrated,
+    );
+    const created = await ledger.createPayment(CzkAmount.make(2_500));
+    const sync = (payment: Payment) =>
+      Effect.runPromise(updatePayment(repositories.transactions, payment));
+    await sync({ ...created, createdAtSec: created.createdAtSec - ageSec });
+    await payments.request(created.id);
+    const payment = async () => {
+      const current = await ledger.payment(created.id);
+      if (!current) throw new Error("no payment");
+      return current;
+    };
+    const receipts = async () => (await ledger.records()).receipts;
+    return { id: created.id, payment, receipts, sync, hydrate };
+  };
+
+  it("pays its payment at once, and only once", async () => {
+    const { payment, receipts, hydrate } = await mintBeforeHydration();
+    await expect.poll(payment).toMatchObject({
+      status: "paid",
+      method: "lightning",
+    });
+    const paid = await payment();
+    hydrate();
+    await settled();
+    expect(await payment()).toEqual(paid);
+    expect(await receipts()).toEqual([]);
+  });
+
+  it("is kept as a receipt when a settlement from another device wins the sync", async () => {
+    const { id, payment, receipts, sync, hydrate } =
+      await mintBeforeHydration();
+    await expect.poll(payment).toMatchObject({ status: "paid" });
+    await sync({ ...(await payment()), method: "bank" });
+    expect(await receipts()).toEqual([]);
+    hydrate();
+    await expect
+      .poll(receipts)
+      .toMatchObject([{ method: "lightning", sats: 1_000, paymentId: id }]);
+    expect((await payment()).method).toBe("bank");
+  });
+
+  it("waits with a payment from before the app opened, which another device may have settled", async () => {
+    const { id, payment, receipts, sync, hydrate } =
+      await mintBeforeHydration(60);
+    await settled();
+    expect((await payment()).status).toBe("pending");
+    await sync({ ...(await payment()), status: "paid", method: "bank" });
+    hydrate();
+    await expect
+      .poll(receipts)
+      .toMatchObject([{ method: "lightning", paymentId: id }]);
+    expect((await payment()).method).toBe("bank");
   });
 });
 
