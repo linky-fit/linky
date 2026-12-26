@@ -25,9 +25,9 @@ const PAGE_URL = `https://linky.fit/p/${NPUB}`;
 describe("profile picture", () => {
   it("drops a picture the page can't show safely", async () => {
     relayProfile.picture = "http://example.com/me.jpg";
-    expect((await loadSharedProfile(NPUB))?.picture).toBeNull();
+    expect((await loadSharedProfile(NPUB))?.profile.picture).toBeNull();
     relayProfile.picture = "data:text/html;base64,PHNjcmlwdD4=";
-    expect((await loadSharedProfile(NPUB))?.picture).toBeNull();
+    expect((await loadSharedProfile(NPUB))?.profile.picture).toBeNull();
     expect(await loadProfilePicture(NPUB)).toBeNull();
   });
 });

@@ -166,11 +166,11 @@ const sharedProfilePages = (): Plugin => {
         res.end(picture?.bytes);
         return;
       }
-      const profile = await loadSharedProfile(decodeURIComponent(id));
+      const shared = await loadSharedProfile(decodeURIComponent(id));
       const template = await loadTemplate(url.pathname);
-      res.statusCode = profile ? 200 : 404;
+      res.statusCode = shared ? 200 : 404;
       res.setHeader("Content-Type", "text/html; charset=utf-8");
-      res.end(renderProfilePage(template, profile, url.href));
+      res.end(renderProfilePage(template, shared?.profile ?? null, url.href));
     };
   const readTemplate = (root: string) =>
     readFileSync(path.resolve(root, "p/index.html"), "utf8");

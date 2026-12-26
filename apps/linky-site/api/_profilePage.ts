@@ -1,8 +1,7 @@
 import { Option, Schema } from "effect";
 import { nip19 } from "nostr-tools";
 import type { Event } from "nostr-tools";
-import { SimplePool } from "nostr-tools/pool";
-import recommendedRelays from "../public/recommended-relays.json" with { type: "json" };
+import { fetchNewestEvents } from "./_newestEvents.js";
 import { getNpubcashBaseUrl } from "./_npubcash.js";
 import { safeFetch } from "./_safeFetch.js";
 
@@ -16,7 +15,6 @@ export interface SharedProfile {
   status: string | null;
 }
 
-const PROFILE_FETCH_TIMEOUT_MS = 2500;
 const NIP05_NAME = /^[a-z0-9._-]{1,64}$/;
 const FALLBACK_IMAGE_URL = "https://app.linky.fit/pwa-512x512.png";
 // Linky stores a photo the user takes or uploads in the profile as a JPEG data URL.
@@ -76,35 +74,22 @@ const isExpired = (event: Event): boolean => {
   return expiration > 0 && expiration * 1000 <= Date.now();
 };
 
-const fetchProfileEvents = async (pubkey: string) => {
-  const pool = new SimplePool();
-  const params = { maxWait: PROFILE_FETCH_TIMEOUT_MS };
-  try {
-    return await Promise.all([
-      pool.get(
-        recommendedRelays.nostr,
-        { kinds: [0], authors: [pubkey] },
-        params,
-      ),
-      pool.get(
-        recommendedRelays.nostr,
-        { kinds: [30315], authors: [pubkey], "#d": ["general"] },
-        params,
-      ),
-    ]);
-  } finally {
-    pool.destroy();
-  }
-};
-
+/** `complete` is false when a relay that may hold a newer profile was not waited for. */
 export const loadSharedProfile = async (
   id: string,
-): Promise<SharedProfile | null> => {
+): Promise<{ profile: SharedProfile; complete: boolean } | null> => {
   const pubkey = await resolveProfilePubkey(id).catch(() => null);
   if (!pubkey) return null;
-  const [profileEvent, statusEvent] = await fetchProfileEvents(pubkey).catch(
-    () => [null, null],
-  );
+  const {
+    events: [profileEvent, statusEvent],
+    complete,
+  } = await fetchNewestEvents(
+    [
+      { kinds: [0], authors: [pubkey] },
+      { kinds: [30315], authors: [pubkey], "#d": ["general"] },
+    ],
+    ([profileEvent]) => profileEvent !== null,
+  ).catch(() => ({ events: [], complete: false }));
   const content = profileEvent
     ? Option.getOrNull(
         Schema.decodeUnknownOption(ProfileContent)(profileEvent.content),
@@ -114,15 +99,25 @@ export const loadSharedProfile = async (
   const showsPicture =
     picture?.startsWith("https://") || DATA_IMAGE.test(picture ?? "");
   return {
-    npub: nip19.npubEncode(pubkey),
-    name: text(content?.display_name) ?? text(content?.name),
-    picture: showsPicture ? picture : null,
-    about: text(content?.about),
-    lightningAddress: text(content?.lud16),
-    status:
-      statusEvent && !isExpired(statusEvent) ? text(statusEvent.content) : null,
+    complete,
+    profile: {
+      npub: nip19.npubEncode(pubkey),
+      name: text(content?.display_name) ?? text(content?.name),
+      picture: showsPicture ? picture : null,
+      about: text(content?.about),
+      lightningAddress: text(content?.lud16),
+      status:
+        statusEvent && !isExpired(statusEvent)
+          ? text(statusEvent.content)
+          : null,
+    },
   };
 };
+
+export const profileCacheControl = (complete: boolean): string =>
+  complete
+    ? "public, s-maxage=600, stale-while-revalidate=86400"
+    : "public, s-maxage=60";
 
 const escapeHtml = (value: string): string =>
   value
@@ -135,11 +130,19 @@ const escapeHtml = (value: string): string =>
 /** The profile's data-URL picture as bytes, which `/p/<id>/picture` serves to link previews. */
 export const loadProfilePicture = async (
   id: string,
-): Promise<{ contentType: string; bytes: Buffer } | null> => {
-  const profile = await loadSharedProfile(id);
-  const match = DATA_IMAGE.exec(profile?.picture ?? "");
-  return match
-    ? { contentType: match[1], bytes: Buffer.from(match[2], "base64") }
+): Promise<{
+  contentType: string;
+  bytes: Buffer;
+  complete: boolean;
+} | null> => {
+  const shared = await loadSharedProfile(id);
+  const match = DATA_IMAGE.exec(shared?.profile.picture ?? "");
+  return shared && match
+    ? {
+        contentType: match[1],
+        bytes: Buffer.from(match[2], "base64"),
+        complete: shared.complete,
+      }
     : null;
 };
 
