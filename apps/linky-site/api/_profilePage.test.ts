@@ -5,13 +5,22 @@ import {
   renderProfilePage,
 } from "./_profilePage";
 
-const relayProfile = vi.hoisted(() => ({ picture: "" }));
+const relayProfile = vi.hoisted(() => ({
+  picture: "",
+  lud16: "alice@example.test",
+}));
+const delay = vi.hoisted(() => ({ next: false }));
 vi.mock("nostr-tools/pool", () => ({
   SimplePool: class {
-    get = async (_relays: string[], filter: { kinds: number[] }) =>
-      filter.kinds.includes(0)
+    get = async (_relays: string[], filter: { kinds: number[] }) => {
+      if (delay.next) {
+        delay.next = false;
+        return new Promise(() => {});
+      }
+      return filter.kinds.includes(0)
         ? { content: JSON.stringify(relayProfile), tags: [] }
         : null;
+    };
     destroy = () => {};
   },
 }));
@@ -22,12 +31,20 @@ const TEMPLATE =
 const EMPTY = { lightningAddress: null, status: null };
 const PAGE_URL = `https://linky.fit/p/${NPUB}`;
 
+it("omits a payment address when returning before the last relay", async () => {
+  expect((await loadSharedProfile(NPUB))?.profile.lightningAddress).toBe(
+    relayProfile.lud16,
+  );
+  delay.next = true;
+  expect((await loadSharedProfile(NPUB))?.profile.lightningAddress).toBeNull();
+});
+
 describe("profile picture", () => {
   it("drops a picture the page can't show safely", async () => {
     relayProfile.picture = "http://example.com/me.jpg";
-    expect((await loadSharedProfile(NPUB))?.picture).toBeNull();
+    expect((await loadSharedProfile(NPUB))?.profile.picture).toBeNull();
     relayProfile.picture = "data:text/html;base64,PHNjcmlwdD4=";
-    expect((await loadSharedProfile(NPUB))?.picture).toBeNull();
+    expect((await loadSharedProfile(NPUB))?.profile.picture).toBeNull();
     expect(await loadProfilePicture(NPUB)).toBeNull();
   });
 });

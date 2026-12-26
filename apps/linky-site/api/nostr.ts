@@ -1,6 +1,5 @@
 import { Option, Schema } from "effect";
-import { SimplePool } from "nostr-tools/pool";
-import recommendedRelays from "../public/recommended-relays.json" with { type: "json" };
+import { fetchNewestEvents } from "./_newestEvents.js";
 import {
   getFirstQueryValue,
   getNpubcashBaseUrl,
@@ -12,8 +11,6 @@ import {
 } from "./_npubcash.js";
 import { safeFetch, type SafeFetchResult } from "./_safeFetch.js";
 
-const RELAY_LIST_TIMEOUT_MS = 2500;
-
 const NostrJson = Schema.fromJsonString(
   Schema.Struct({
     names: Schema.Record(Schema.String, Schema.String),
@@ -23,23 +20,22 @@ const NostrJson = Schema.fromJsonString(
 const isWssUrl = (value: string): boolean =>
   URL.canParse(value) && new URL(value).protocol === "wss:";
 
-/** The write relays of the user's NIP-65 relay list, as found on Linky's default relays. */
-const fetchWriteRelays = async (pubkey: string): Promise<string[]> => {
-  const pool = new SimplePool();
-  try {
-    const relayList = await pool.get(
-      recommendedRelays.nostr,
-      { kinds: [10002], authors: [pubkey] },
-      { maxWait: RELAY_LIST_TIMEOUT_MS },
-    );
-    return (relayList?.tags ?? []).flatMap(([tag, relay, marker]) =>
-      tag === "r" && relay && marker !== "read" && isWssUrl(relay)
-        ? [relay]
-        : [],
-    );
-  } finally {
-    pool.destroy();
-  }
+/**
+ * The write relays of the user's NIP-65 relay list, as found on Linky's default
+ * relays. They are only hints beside the pubkey, so the last relay is never needed.
+ */
+const fetchWriteRelays = async (pubkey: string) => {
+  const {
+    events: [relayList],
+    complete,
+  } = await fetchNewestEvents(
+    [{ kinds: [10002], authors: [pubkey] }],
+    () => true,
+  );
+  const relays = (relayList?.tags ?? []).flatMap(([tag, relay, marker]) =>
+    tag === "r" && relay && marker !== "read" && isWssUrl(relay) ? [relay] : [],
+  );
+  return { relays, complete };
 };
 
 const resolvedPubkey = (
@@ -56,14 +52,17 @@ const sendNameWithRelays = async (
   name: string,
   pubkey: string,
 ) => {
-  const relays = await fetchWriteRelays(pubkey).catch(() => []);
+  const { relays, complete } = await fetchWriteRelays(pubkey).catch(() => ({
+    relays: [],
+    complete: false,
+  }));
   setJsonProxyHeaders(res);
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader(
     "Cache-Control",
-    relays.length > 0
+    complete && relays.length > 0
       ? "public, s-maxage=300, stale-while-revalidate=3600"
-      : "public, s-maxage=60",
+      : "public, max-age=0, s-maxage=60, must-revalidate",
   );
   res.status(200).json({
     names: { [name]: pubkey },
