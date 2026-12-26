@@ -1,8 +1,8 @@
 diff --git a/dist/src/local-first/Shared.js b/dist/src/local-first/Shared.js
-index 523c652d9901128721b86416dfae14159112585b..f8a031502cd36b6156ed7e8a5bd1db0f08f31684 100644
+index 523c652d9901128721b86416dfae14159112585b..31039be1477ee0c964bf0da39bec6f4445e50711 100644
 --- a/dist/src/local-first/Shared.js
 +++ b/dist/src/local-first/Shared.js
-@@ -931,6 +931,13 @@ const syncSleepThreshold = 5_000;
+@@ -931,6 +931,13 @@
   * the next timer is at most a second away.
   */
  const syncLivenessCheckInterval = PositiveMillis.orThrow(5_000);
@@ -16,24 +16,30 @@ index 523c652d9901128721b86416dfae14159112585b..f8a031502cd36b6156ed7e8a5bd1db0f
  const connectingSyncConnection = {
      type: "Connecting",
  };
-@@ -1307,16 +1314,35 @@ export const initSharedWorker = (self, { mode = "stored" } = {}) => async (run)
+@@ -1304,19 +1311,40 @@
+         };
+         const transportsByKey = new Map();
+         let isDisposed = false;
++        let publishTimeoutId = null;
          disposer.defer(() => {
              isDisposed = true;
++            if (publishTimeoutId !== null)
++                deps.time.clearTimeout(publishTimeoutId);
          });
 -        // Changes within one task publish once.
 +        // Changes within one task publish once, and later ones within the interval
 +        // once at its end.
          let isPublishScheduled = false;
+-        const publishSyncState = () => {
 +        let publishedAt = Number.NEGATIVE_INFINITY;
 +        let publishInterval = 0;
-+        let publishTimeoutId = null;
-         const publishSyncState = () => {
++        const publishSyncState = (options) => {
              if (isDisposed || isPublishScheduled)
                  return;
 +            const wait = publishedAt + publishInterval - deps.time.performance.now();
 +            // Publishing also ends a grown timeout, which must not wait.
 +            const isTimeoutGrown = [...transportsByKey.values()].some(({ timeout }) => timeout > syncRequestTimeout);
-+            if (wait > 0 && !isTimeoutGrown) {
++            if (wait > 0 && !options?.immediate && !isTimeoutGrown) {
 +                publishTimeoutId ??= deps.time.setTimeout(() => {
 +                    publishTimeoutId = null;
 +                    publishSyncState();
@@ -53,7 +59,7 @@ index 523c652d9901128721b86416dfae14159112585b..f8a031502cd36b6156ed7e8a5bd1db0f
                  const transports = [...transportsByKey.values()].map(({ id, label, connection }) => ({
                      type: "WebSocket",
                      id,
-@@ -1324,6 +1350,8 @@ export const initSharedWorker = (self, { mode = "stored" } = {}) => async (run)
+@@ -1324,6 +1352,8 @@
                      connection,
                  }));
                  const tenants = [...currentTenantsByName.values()].map((tenant) => tenant.getSyncTenant());
@@ -62,3 +68,30 @@ index 523c652d9901128721b86416dfae14159112585b..f8a031502cd36b6156ed7e8a5bd1db0f
                  // A grown timeout lasts while a request is outstanding on the socket
                  // or a database that is not refused has an unsettled route
                  // through it. Every change to either publishes, including a route that
+@@ -1445,7 +1475,7 @@
+             entry.socket?.reconnect();
+             entry.connection = disconnectSyncConnection(entry.connection, deps.time.now(), null);
+             refreshAllSyncRoutes();
+-            publishSyncState();
++            publishSyncState({ immediate: true });
+         };
+         const syncRequests = {
+             send: (ownerId, key, message, sender) => {
+@@ -1547,7 +1577,7 @@
+                         entry.connection = disconnectSyncConnection(entry.connection, run.deps.time.now(), null);
+                         dropSyncLiveness(entry);
+                         refreshAllSyncRoutes();
+-                        publishSyncState();
++                        publishSyncState({ immediate: true });
+                     },
+                     onError: (error) => {
+                         console.debug("transportError", {
+@@ -1563,7 +1593,7 @@
+                         entry.connection = disconnectSyncConnection(entry.connection, now, { type: error.type, at: now });
+                         dropSyncLiveness(entry);
+                         refreshAllSyncRoutes();
+-                        publishSyncState();
++                        publishSyncState({ immediate: true });
+                     },
+                     onMessage: (data) => {
+                         const { liveness } = entry;
