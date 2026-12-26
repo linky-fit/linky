@@ -145,6 +145,7 @@ const Probe = ({ storage }: ProbeProps) => {
     maybeShowPwaNotification: () => Promise.resolve(),
     messagesVisibleSinceSec: null,
     latestMessages: () => [],
+    latestMessagesWithIds: () => [],
     nostrMessagesLocal: [],
     knownReactionKeysRef: { current: new Set() },
     nostrReactionsLocal: [],

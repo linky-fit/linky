@@ -79,7 +79,7 @@ const createHarness = (options: HarnessOptions = {}) => {
     identitySinceSec: null,
     isBlockedPubkey: () => false,
     logPayStep: vi.fn(),
-    messages,
+    messagesWithIds: () => messages,
     markLocalNostrMessageDeleted,
     resolveContactId: (pubkey) => (pubkey === peerPubkey ? "contact-1" : null),
     updateLocalNostrMessage,

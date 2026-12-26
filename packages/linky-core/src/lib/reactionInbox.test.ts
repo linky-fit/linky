@@ -115,7 +115,7 @@ const createHarness = (options: HarnessOptions = {}) => {
     identitySinceSec: null,
     isBlockedPubkey: () => false,
     knownReactionKeys,
-    messages,
+    messagesWithIds: () => messages,
     myPubkey,
     reactions,
     softDeleteLocalNostrReactionsByWrapIds,

@@ -10,8 +10,8 @@ import { isPubkey, isRumorId } from "@linky-fit/linkstr";
 import { allWrites, FOR_NOW, NO_WRITE, type WriteOutcome } from "./storeWrite";
 import type {
   AppendLocalNostrReaction,
-  LocalNostrMessage,
   LocalNostrReaction,
+  MessagesWithIds,
   UpdateLocalNostrReaction,
 } from "../types/appTypes";
 import { trimString } from "../utils/validation";
@@ -61,7 +61,7 @@ export interface ReactionInboxContext {
   isBlockedPubkey: (pubkey: string) => boolean;
   /** `reactionKey` of every stored reaction, including removed ones. */
   knownReactionKeys: ReadonlySet<string>;
-  messages: readonly LocalNostrMessage[];
+  messagesWithIds: MessagesWithIds;
   myPubkey: Pubkey;
   /** Live (non-deleted) reaction rows. */
   reactions: readonly LocalNostrReaction[];
@@ -132,9 +132,9 @@ const applyReaction = (
     }
   }
 
-  const target = ctx.messages.find(
-    (message) => trimString(message.rumorId) === event.target,
-  );
+  const target = ctx
+    .messagesWithIds([event.target])
+    .find((message) => trimString(message.rumorId) === event.target);
   // An unknown sender's message has no conversation to hold the reaction until the sender is saved.
   if (!target || isUnknownContactId(target.contactId)) return "deferred";
 

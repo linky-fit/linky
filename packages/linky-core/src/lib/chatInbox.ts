@@ -12,6 +12,7 @@ import { allWrites, FOR_NOW, NO_WRITE, type WriteOutcome } from "./storeWrite";
 import type {
   AppendLocalNostrMessage,
   LocalNostrMessage,
+  MessagesWithIds,
   PaymentLogData,
   UpdateLocalNostrMessage,
 } from "../types/appTypes";
@@ -56,7 +57,7 @@ export interface ChatInboxContext {
   identitySinceSec: number | null;
   isBlockedPubkey: (pubkey: string) => boolean;
   logPayStep: (step: string, data?: PaymentLogData) => void;
-  messages: readonly LocalNostrMessage[];
+  messagesWithIds: MessagesWithIds;
   /** Turns a stored message into a deleted-message placeholder and drops its reactions. */
   markLocalNostrMessageDeleted: (
     message: LocalNostrMessage,
@@ -130,9 +131,11 @@ export const applyChatMessageReceived = (
   if (!contactId) return NOTHING_INSERTED;
 
   const content = chatMessageContentFromBody(event.body);
-  const scoped = ctx.messages.filter((message) =>
-    matchesIncomingConversation(message, contactId, event.from),
-  );
+  const scoped = ctx
+    .messagesWithIds([event.messageId, event.editOf, event.clientId])
+    .filter((message) =>
+      matchesIncomingConversation(message, contactId, event.from),
+    );
 
   if (event.editOf !== null) {
     const editOf = event.editOf;
@@ -276,9 +279,9 @@ export const applyOwnChatMessageConfirmed = (
   if (ctx.identitySinceSec !== null && event.sentAt < ctx.identitySinceSec) {
     return NO_WRITE;
   }
-  const outgoing = ctx.messages.filter(
-    (message) => trimString(message.direction) === "out",
-  );
+  const outgoing = ctx
+    .messagesWithIds([event.clientId, event.messageId])
+    .filter((message) => trimString(message.direction) === "out");
   const row =
     (event.clientId !== null
       ? outgoing.find(
@@ -357,13 +360,15 @@ export const applyChatMessageDeletion = (
   const contactId = ctx.resolveContactId(peer) ?? buildUnknownContactId(peer);
   if (!contactId) return NO_WRITE;
 
-  const matches = ctx.messages.filter(
-    (message) =>
-      (trimString(message.contactId) === contactId ||
-        matchesIncomingConversation(message, contactId, peer)) &&
-      (trimString(message.rumorId) === event.deleteOf ||
-        trimString(message.editedFromId) === event.deleteOf),
-  );
+  const matches = ctx
+    .messagesWithIds([event.deleteOf])
+    .filter(
+      (message) =>
+        (trimString(message.contactId) === contactId ||
+          matchesIncomingConversation(message, contactId, peer)) &&
+        (trimString(message.rumorId) === event.deleteOf ||
+          trimString(message.editedFromId) === event.deleteOf),
+    );
   if (matches.length === 0) {
     return byPeer ? appendDeletedPlaceholder(event, contactId, ctx) : FOR_NOW;
   }

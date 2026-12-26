@@ -43,6 +43,7 @@ import type {
   AppendedRow,
   AppendLocalNostrMessage,
   LocalNostrMessage,
+  MessagesWithIds,
   NewLocalNostrMessage,
   UpdateLocalNostrMessage,
 } from "../../types/appTypes";
@@ -81,6 +82,7 @@ export interface ChatWrites {
   ) => Promise<WriteOutcome>;
   /** The last read of the stored messages plus what was appended since. */
   readonly latestMessages: () => readonly LocalNostrMessage[];
+  readonly latestMessagesWithIds: MessagesWithIds;
   /** Replaces the latest messages with a fresh read of the store. */
   readonly syncLatestMessages: (messages: readonly LocalNostrMessage[]) => void;
   /** Calls the listener with the contact id of every message appended from now on. */
@@ -289,43 +291,49 @@ export const makeChatWrites = ({
 
   let latest: readonly LocalNostrMessage[] = [];
   let indexBuiltFor: readonly LocalNostrMessage[] | null = null;
-  const byClientKey = new Map<string, LocalNostrMessage>();
-  const byWrapId = new Map<string, LocalNostrMessage>();
-  const byRumorId = new Map<string, LocalNostrMessage>();
-  const byContentKey = new Map<string, LocalNostrMessage>();
+  const byId = new Map<string, LocalNostrMessage[]>();
+  const bySecond = new Map<number, LocalNostrMessage[]>();
 
-  const contentKeyOf = (
-    contactId: string,
-    direction: string,
-    createdAtSec: number,
-    content: string,
-  ): string => `${contactId}\0${direction}\0${createdAtSec}\0${content}`;
+  const addTo = <K>(
+    index: Map<K, LocalNostrMessage[]>,
+    key: K,
+    message: LocalNostrMessage,
+  ): void => {
+    const known = index.get(key);
+    if (known === undefined) index.set(key, [message]);
+    else if (known.at(-1) !== message) known.push(message);
+  };
+
+  const indexById = (
+    value: string | null | undefined,
+    message: LocalNostrMessage,
+  ): void => {
+    const id = trimString(value);
+    if (id) addTo(byId, id, message);
+  };
 
   const indexMessage = (message: LocalNostrMessage): void => {
-    const clientKey = getLocalNostrMessageClientKey(message);
-    if (clientKey && !byClientKey.has(clientKey))
-      byClientKey.set(clientKey, message);
-    const wrapId = trimString(message.wrapId);
-    if (wrapId && !byWrapId.has(wrapId)) byWrapId.set(wrapId, message);
-    const rumorId = trimString(message.rumorId);
-    if (rumorId && !byRumorId.has(rumorId)) byRumorId.set(rumorId, message);
-    const cKey = contentKeyOf(
-      trimString(message.contactId),
-      trimString(message.direction),
-      message.createdAtSec,
-      toText(message.content),
-    );
-    if (!byContentKey.has(cKey)) byContentKey.set(cKey, message);
+    indexById(message.wrapId, message);
+    indexById(message.rumorId, message);
+    indexById(message.editedFromId, message);
+    indexById(message.clientId, message);
+    addTo(bySecond, message.createdAtSec, message);
   };
 
   const ensureIndex = (): void => {
     if (indexBuiltFor === latest) return;
-    byClientKey.clear();
-    byWrapId.clear();
-    byRumorId.clear();
-    byContentKey.clear();
+    byId.clear();
+    bySecond.clear();
     for (let i = 0; i < latest.length; i += 1) indexMessage(latest[i]!);
     indexBuiltFor = latest;
+  };
+
+  const latestMessagesWithIds: MessagesWithIds = (ids) => {
+    ensureIndex();
+    const found = new Set(ids.flatMap((id) => byId.get(trimString(id)) ?? []));
+    return found.size > 1
+      ? latest.filter((message) => found.has(message))
+      : [...found];
   };
 
   const insertSorted = (
@@ -421,12 +429,25 @@ export const makeChatWrites = ({
 
     ensureIndex();
     const existing =
-      (clientKey ? byClientKey.get(clientKey) : undefined) ??
-      (wrapId ? byWrapId.get(wrapId) : undefined) ??
-      (rumorId ? byRumorId.get(rumorId) : undefined) ??
-      byContentKey.get(
-        contentKeyOf(contactId, direction, message.createdAtSec, content),
-      );
+      (clientKey
+        ? byId
+            .get(trimString(message.clientId))
+            ?.find(
+              (known) => getLocalNostrMessageClientKey(known) === clientKey,
+            )
+        : undefined) ??
+      byId.get(wrapId)?.find((known) => trimString(known.wrapId) === wrapId) ??
+      byId
+        .get(rumorId)
+        ?.find((known) => trimString(known.rumorId) === rumorId) ??
+      bySecond
+        .get(message.createdAtSec)
+        ?.find(
+          (known) =>
+            trimString(known.contactId) === contactId &&
+            trimString(known.direction) === direction &&
+            toText(known.content) === content,
+        );
     if (existing) {
       const id = trimString(existing.id);
       return { id, written: writtenOf(id) };
@@ -489,6 +510,7 @@ export const makeChatWrites = ({
   return {
     appendLocalNostrMessage,
     latestMessages: () => latest,
+    latestMessagesWithIds,
     onMessageAppended: (listener) => {
       appendedListeners.add(listener);
       return () => {

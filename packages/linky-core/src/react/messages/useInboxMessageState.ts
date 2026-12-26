@@ -115,6 +115,7 @@ export const useInboxMessageState = ({
     chatWrites,
     knownReactionKeysRef,
     latestMessages: chatWrites.latestMessages,
+    latestMessagesWithIds: chatWrites.latestMessagesWithIds,
     markLocalNostrMessageDeleted,
     nostrMessagesLocal,
     nostrReactionsLocal,

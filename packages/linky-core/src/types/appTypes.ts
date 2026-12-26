@@ -225,6 +225,14 @@ export type AppendLocalNostrMessage = (
   message: NewLocalNostrMessage,
 ) => AppendedRow;
 
+/**
+ * The messages carrying one of the ids as wrap, rumor, edited or client id,
+ * oldest first. Which of these ids counts is up to the caller.
+ */
+export type MessagesWithIds = (
+  ids: ReadonlyArray<string | null>,
+) => readonly LocalNostrMessage[];
+
 export type UpdateLocalNostrMessage = (
   id: string,
   updates: Partial<UpdateLocalNostrMessageFields>,

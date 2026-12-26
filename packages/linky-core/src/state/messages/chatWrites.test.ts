@@ -59,7 +59,7 @@ const chatWritesFailing = (failures: number) => {
       isBlockedPubkey: () => false,
       logPayStep: () => {},
       markLocalNostrMessageDeleted: () => Promise.resolve({ ok: true }),
-      messages: writes.latestMessages(),
+      messagesWithIds: writes.latestMessagesWithIds,
       resolveContactId: () => contactId,
       updateLocalNostrMessage: writes.updateLocalNostrMessage,
       visibleSinceSec: null,
@@ -115,6 +115,64 @@ describe("a message taken back", () => {
     await writes.takeBackMessage(second);
 
     expect(await stored()).toMatchObject([{ rumorId: first }]);
+  });
+});
+
+describe("looking messages up by id", () => {
+  it("finds what a walk through all messages finds, in the same order", () => {
+    const { writes } = chatWritesFailing(0);
+    // Few ids for many messages, so wrap, rumor, edited and client ids are shared.
+    const ids = Array.from("0123456789abcdef", (digit) => digit.repeat(64));
+    const pick = (seed: number) => ids[(seed * 7919) % 17] ?? null;
+    const walk = (wanted: ReadonlyArray<string | null>) =>
+      writes
+        .latestMessages()
+        .filter((message) =>
+          [
+            message.wrapId,
+            message.rumorId,
+            message.editedFromId,
+            message.clientId,
+          ].some((id) => id && wanted.includes(id)),
+        );
+    const stored = Array.from({ length: 200 }, (_, i) => ({
+      id: createId<"Message">(),
+      contactId,
+      clientId: pick(i * 5 + 1),
+      content: `stored-${i}`,
+      createdAtSec: 1_700_000_000 + Math.floor(i / 3),
+      direction: i % 3 ? ("in" as const) : ("out" as const),
+      editedFromId: pick(i * 3 + 2),
+      pubkey: peerPubkey,
+      rumorId: pick(i),
+      wrapId: pick(i * 2 + 3) ?? `wrap-${i}`,
+    }));
+    const expectSameAsWalk = () => {
+      for (const [i, id] of ids.entries())
+        for (const wanted of [[id], [id, null, pick(i + 5)]])
+          expect(writes.latestMessagesWithIds(wanted)).toEqual(walk(wanted));
+    };
+
+    writes.syncLatestMessages(stored.slice(0, 5));
+    expectSameAsWalk();
+    // The newest time first, so a later one lands between the listed messages.
+    for (const [i, rumorId] of ids.toReversed().entries()) {
+      writes.appendLocalNostrMessage({
+        contactId,
+        clientId: pick(i * 11),
+        content: `appended-${i}`,
+        createdAtSec: 1_700_000_050 - i * 4,
+        direction: "in",
+        editedFromId: pick(i * 13),
+        pubkey: peerPubkey,
+        rumorId,
+        status: "sent",
+        wrapId: rumorId,
+      });
+      expectSameAsWalk();
+    }
+    writes.syncLatestMessages(stored);
+    expectSameAsWalk();
   });
 });
 
