@@ -31,12 +31,15 @@ import { planDefaultMintMove } from "../../state/wallet/moveFunds";
 import { walletOpRunningAtom } from "../../state/wallet/opQueue";
 import { useTranslation } from "../shell";
 
+const useWalletReadModel = () =>
+  Option.getOrNull(AsyncResult.value(useAtomValue(walletReadModelAtom)));
+
+export const useWalletWhole = () => useWalletReadModel()?.whole ?? false;
+
 /** The wallet inventory read model, with test mints hidden unless allowed. */
 export const useWalletInventory = () => {
   const allowTestMints = useAtomValue(allowTestMintsAtom);
-  const readModel = Option.getOrNull(
-    AsyncResult.value(useAtomValue(walletReadModelAtom)),
-  );
+  const readModel = useWalletReadModel();
   const model = readModel ?? emptyReadModel;
   const waitOver = AsyncResult.isSuccess(useAtomValue(restoreWaitOverAtom));
 

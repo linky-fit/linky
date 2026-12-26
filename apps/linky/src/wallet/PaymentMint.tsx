@@ -5,7 +5,10 @@ import type { MintUrl } from "@linky-fit/linkshu";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { useWalletBalance } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
+import {
+  useWalletBalance,
+  useWalletWhole,
+} from "@linky-fit/linky-core/react/wallet/useWalletInventory";
 import { formatMintLabel, toMintUrl } from "@linky-fit/linky-core/utils/mint";
 import {
   Button,
@@ -41,17 +44,25 @@ export function PaymentBalance({
 }) {
   const { t } = useTranslation();
   const { formatDisplayedAmountText } = useDisplayAmounts();
+  const whole = useWalletWhole();
   return (
     <Row gap="$none" maxWidth="100%" flexWrap="wrap" justifyContent="center">
-      <Button
-        variant="ghost"
-        size="sm"
-        disabled={amount <= 0 || disabled}
-        onPress={() => onMax(String(amount))}
-      >
-        {`${t("availablePrefix")} ${formatDisplayedAmountText(amount)}`}
-      </Button>
+      {whole || amount > 0 ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={amount <= 0 || disabled}
+          onPress={() => onMax(String(amount))}
+        >
+          {`${t("availablePrefix")} ${formatDisplayedAmountText(amount)}`}
+        </Button>
+      ) : null}
       {picker}
+      {!whole ? (
+        <Text variant="caption" color="$colorMuted" textAlign="center">
+          {t("walletStillRestoring")}
+        </Text>
+      ) : null}
     </Row>
   );
 }

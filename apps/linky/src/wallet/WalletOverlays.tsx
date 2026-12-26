@@ -29,6 +29,7 @@ import { paidOverlayAtom } from "@linky-fit/linky-core/state/shell/paidOverlay";
 import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { useMoveMintFunds } from "@linky-fit/linky-core/react/wallet/useMoveMintFunds";
+import { useWalletWhole } from "@linky-fit/linky-core/react/wallet/useWalletInventory";
 import { makeExactAmountText } from "@linky-fit/linky-core/utils/exactAmountText";
 import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { formatMintHost } from "@linky-fit/linky-core/utils/mint";
@@ -172,6 +173,7 @@ function LightningInvoiceConfirm({
   const commands = useWalletCommands();
   const busy = useAtomValue(walletOpRunningAtom);
   const setPending = useAtomSet(pendingLightningInvoiceAtom);
+  const whole = useWalletWhole();
   const { expired, remainingSec } = useInvoiceExpiry(confirmation.expiresAtSec);
   const expires = expired ? null : remainingLifetime(remainingSec);
   const insufficient =
@@ -182,7 +184,7 @@ function LightningInvoiceConfirm({
   const blockedReason = expired
     ? t("lightningInvoiceExpired")
     : insufficient
-      ? t("payInsufficient")
+      ? t(whole ? "payInsufficient" : "walletStillRestoring")
       : undefined;
   const fee =
     quote === null || expired

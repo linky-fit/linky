@@ -1,6 +1,12 @@
-import { getLightningInvoicePreview, MintUrl } from "@linky-fit/linkshu";
+import {
+  Amount,
+  getLightningInvoicePreview,
+  MintUrl,
+  QuoteId,
+} from "@linky-fit/linkshu";
 import { LocalizedError } from "@linky-fit/linky-core/utils/localizedError";
 import { createId } from "@linky-fit/linksync";
+import { useAtomValue } from "@linky-fit/linkstr-react";
 import type { ContactWithChatState } from "@linky-fit/linky-core/lib/contactChatState";
 import type { CashuPaymentRequestMessageInfo } from "@linky-fit/linky-core/lib/paymentRequestMessage";
 import type * as PaymentUi from "@linky-fit/linky-core/react/wallet/paymentUi";
@@ -16,6 +22,7 @@ import { walletOpsAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import type {
   PayInvoiceOutcome,
   PaymentsCommands,
+  QuoteLightningInvoiceOutcome,
 } from "@linky-fit/linky-core/state/wallet/payments";
 import { walletCommandsAtom } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import { makeTestAppRegistry } from "@linky-fit/linky-core/testing/appRegistry";
@@ -26,6 +33,7 @@ import {
 import { walletBalancesOf } from "@linky-fit/linky-core/testing/walletFakes";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { Option } from "effect";
+import { Atom } from "effect/reactivity";
 import { act, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buttonNamed, byTestId, press } from "../../test/dom";
@@ -33,6 +41,7 @@ import { render, settle } from "../../test/render";
 import { fakeWalletCommands } from "../../test/walletCommands";
 import { WalletOverlays } from "./WalletOverlays";
 
+const wholeAtom = Atom.make(true);
 const payments = vi.hoisted(() => ({
   fundsFor: vi.fn<PaymentsCommands["fundsFor"]>(),
   payContact: vi.fn<PaymentsCommands["payContact"]>(),
@@ -58,6 +67,7 @@ vi.mock(
       >();
     return {
       ...original,
+      useWalletWhole: () => useAtomValue(wholeAtom),
       useWalletInventory: () => ({
         ...original.useWalletInventory(),
         balances: walletBalancesOf({ "https://mint.example": 5_000 }),
@@ -320,6 +330,50 @@ it("refuses another payment request while one is paid, and ignores a second tap 
   });
   expect(registry.get(paymentRequestInFlightAtom)).toBeNull();
   expect(payments.payPaymentRequest).toHaveBeenCalledOnce();
+});
+
+const openRestoringInvoice = async (outcome: QuoteLightningInvoiceOutcome) => {
+  const { registry } = await setup();
+  payments.quoteLightningInvoice.mockResolvedValueOnce(outcome);
+  payments.payLightningInvoice.mockResolvedValue({ _tag: "NetworkError" });
+  await act(async () => {
+    registry.set(wholeAtom, false);
+    registry.set(
+      pendingLightningInvoiceAtom,
+      getLightningInvoicePreview(invoice),
+    );
+  });
+  return () => act(async () => registry.set(wholeAtom, true));
+};
+
+it("rechecks an invoice that looked unaffordable during a restore", async () => {
+  const finishRestore = await openRestoringInvoice({ _tag: "Insufficient" });
+  expect(document.body.textContent).not.toContain("Not enough funds.");
+  await press(byTestId(document.body, "payment-confirm"));
+  expect(payments.payLightningInvoice).not.toHaveBeenCalled();
+
+  await finishRestore();
+  expect(payments.quoteLightningInvoice).toHaveBeenCalledTimes(2);
+  await press(byTestId(document.body, "payment-confirm"));
+  expect(payments.payLightningInvoice).toHaveBeenCalledOnce();
+});
+
+it("keeps the quoted mint and fee cap when a restore finishes", async () => {
+  const quote = {
+    _tag: "Quoted",
+    amount: 2_000,
+    fee: 2,
+    mint: MINT,
+    quoteId: QuoteId.make("quote-1"),
+    maxTotal: Amount.make(2_002),
+  } as const;
+  const finishRestore = await openRestoringInvoice(quote);
+  await finishRestore();
+  await press(byTestId(document.body, "payment-confirm"));
+  expect(payments.payLightningInvoice).toHaveBeenCalledWith(
+    invoice,
+    expect.objectContaining({ quote }),
+  );
 });
 
 it("pays once on a double tap", async () => {

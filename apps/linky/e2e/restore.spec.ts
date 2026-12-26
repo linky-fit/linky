@@ -266,6 +266,7 @@ test("a seed restore keeps the account's deleted contact, blocks and history int
       await expect(b.page.getByTestId("wallet-balance-arriving")).toBeVisible({
         timeout: 60_000,
       });
+      await expect(b.page.getByTestId("wallet-balance")).toBeHidden();
       // B has asked the Evolu relay for the account's data and waits for the answer.
       await expect.poll(heldRelay.hasReceivedRequest).toBe(true);
       expect(await isHydrated(b.page)).toBe(false);
