@@ -132,14 +132,15 @@ it("never reports a replay that a dead connection cut short", async () => {
     vi.unstubAllGlobals();
   });
   class SilentWebSocket extends EventTarget {
-    static readonly OPEN = 1;
-    readyState = 1;
     onopen: (() => void) | null = null;
     readonly url: string;
     constructor(url: string) {
       super();
       this.url = url;
-      queueMicrotask(() => this.onopen?.());
+      queueMicrotask(() => {
+        this.onopen?.();
+        this.dispatchEvent(new Event("open"));
+      });
     }
     send(): void {}
     close(): void {}
@@ -158,8 +159,13 @@ it("never reports a replay that a dead connection cut short", async () => {
         onReplayed: () => reported.push("replayed"),
       },
     );
-  }).pipe(Effect.provide(makeNostrTransportSimplePool()), Effect.runPromise);
-  await vi.advanceTimersByTimeAsync(11_000);
+  }).pipe(
+    Effect.provide(
+      makeNostrTransportSimplePool({ subscribeWakeups: () => () => {} }),
+    ),
+    Effect.runPromise,
+  );
+  await vi.advanceTimersByTimeAsync(50_000);
   await expect(subscription).resolves.toBe("relay connection closed by us");
   // nostr-tools makes up an EOSE for the closed subscription ten minutes later.
   await vi.advanceTimersByTimeAsync(11 * 60_000);

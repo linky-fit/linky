@@ -1,49 +1,44 @@
-const TICK_MS = 1_000;
-const PROBE_AFTER_MS = 2_000;
-// A message shows only once it is complete, and 20 kbit/s take 10 s for 25 kB.
-const ALLOWED_SILENCE_MS = 10_000;
-const GIVE_UP_MEMORY_MS = 5 * 60_000;
-const PROBE_ID = "linkstr-probe";
-const PROBE = JSON.stringify([
+const KEEPALIVE_MS = 29_000;
+const ANSWER_WITHIN_MS = 20_000;
+const ANSWER_AFTER_WAKEUP_WITHIN_MS = 10_000;
+const LAST_LOOK_MS = 1_000;
+const PATIENT_FOR_MS = 5 * 60_000;
+const QUESTION_ID = "linkstr-alive";
+const QUESTION = JSON.stringify([
   "REQ",
-  PROBE_ID,
+  QUESTION_ID,
   { ids: ["0".repeat(64)], limit: 1 },
 ]);
-const PROBE_END = JSON.stringify(["CLOSE", PROBE_ID]);
+const QUESTION_END = JSON.stringify(["CLOSE", QUESTION_ID]);
 
 /**
- * A `WebSocket` class for one relay pool that notices a half-open connection:
- * every Nostr frame but CLOSE gets an answer, so a socket on which nothing at
- * all arrives after a send, nor after the probe that follows, is dead.
- * `onSilent` gets its url and must close it. Each time a relay is given up its
- * next socket may stay silent twice as long, so a message too large for a slow
- * link still gets through; a wakeup means another network and starts over.
+ * A `WebSocket` class for one relay pool that notices half-open connections, in
+ * place of nostr-tools' ping. That one gives up when its own answer takes 20 s,
+ * so a slow link that is busy receiving loses the connection and starts over,
+ * forever. Here any message counts as the answer. `onSilent` gets the url of a
+ * silent socket and must close it.
+ *
+ * After a wakeup the relay gets only half the time. A slow link can need more,
+ * so a relay closed that fast has the usual time at the next wakeups.
  */
 export const makeRelaySockets = (onSilent: (url: string) => void) => {
   const live = new Set<RelaySocket>();
-  const givenUp = new Map<string, { times: number; at: number }>();
-  const timesGivenUp = (url: string): number => {
-    const last = givenUp.get(url);
-    return last && Date.now() - last.at < GIVE_UP_MEMORY_MS ? last.times : 0;
-  };
+  const closedFastAt = new Map<string, number>();
 
   class RelaySocket extends WebSocket {
-    #silentMs = 0;
-    #probing = false;
-    #timer: ReturnType<typeof setInterval> | undefined;
+    #keepalive: ReturnType<typeof setInterval> | undefined;
+    #waiting: ReturnType<typeof setTimeout> | undefined;
 
     constructor(url: string | URL) {
       super(url);
-      live.add(this);
+      this.addEventListener("open", () => {
+        live.add(this);
+        this.#keepalive = setInterval(() => {
+          if (!this.#waiting) this.ask(ANSWER_WITHIN_MS);
+        }, KEEPALIVE_MS);
+      });
       this.addEventListener("message", () => this.#heard());
       this.addEventListener("close", () => this.#forget());
-    }
-
-    override send(data: Parameters<WebSocket["send"]>[0]): void {
-      super.send(data);
-      const needsAnswer =
-        typeof data !== "string" || !data.startsWith('["CLOSE"');
-      if (needsAnswer) this.#listen();
     }
 
     override close(code?: number, reason?: string): void {
@@ -51,50 +46,45 @@ export const makeRelaySockets = (onSilent: (url: string) => void) => {
       super.close(code, reason);
     }
 
-    probe(): void {
-      if (this.#probing || this.readyState !== WebSocket.OPEN) return;
-      this.#probing = true;
-      this.send(PROBE);
-    }
-
-    #listen(): void {
-      // nostr-tools may still send on a closed socket, whose url a new one has by then.
-      if (!live.has(this)) return;
-      this.#timer ??= setInterval(() => {
-        // Counted in ticks because a suspended app or a busy thread runs none.
-        this.#silentMs += TICK_MS;
-        if (this.#silentMs >= PROBE_AFTER_MS) this.probe();
-        const times = timesGivenUp(this.url);
-        if (this.#silentMs < ALLOWED_SILENCE_MS * 2 ** times) return;
-        givenUp.set(this.url, { times: times + 1, at: Date.now() });
-        onSilent(this.url);
-      }, TICK_MS);
+    ask(withinMs: number): void {
+      clearTimeout(this.#waiting);
+      this.send(QUESTION);
+      // An app that was suspended or busy reads what arrived before the last look.
+      this.#waiting = setTimeout(() => {
+        this.#waiting = setTimeout(() => {
+          this.#forget();
+          if (withinMs < ANSWER_WITHIN_MS)
+            closedFastAt.set(this.url, Date.now());
+          onSilent(this.url);
+        }, LAST_LOOK_MS);
+      }, withinMs - LAST_LOOK_MS);
     }
 
     #heard(): void {
-      this.#stopListening();
-      if (!this.#probing) return;
-      this.#probing = false;
-      if (this.readyState === WebSocket.OPEN) this.send(PROBE_END);
-    }
-
-    #stopListening(): void {
-      clearInterval(this.#timer);
-      this.#timer = undefined;
-      this.#silentMs = 0;
+      if (!this.#waiting) return;
+      clearTimeout(this.#waiting);
+      this.#waiting = undefined;
+      this.send(QUESTION_END);
     }
 
     #forget(): void {
-      this.#stopListening();
+      clearInterval(this.#keepalive);
+      clearTimeout(this.#waiting);
+      this.#waiting = undefined;
       live.delete(this);
     }
   }
 
   return {
     RelaySocket,
-    checkAfterWakeup: (): void => {
-      givenUp.clear();
-      live.forEach((socket) => socket.probe());
-    },
+    checkAfterWakeup: (): void =>
+      live.forEach((socket) => {
+        const closedFast = closedFastAt.get(socket.url) ?? -Infinity;
+        socket.ask(
+          Date.now() - closedFast < PATIENT_FOR_MS
+            ? ANSWER_WITHIN_MS
+            : ANSWER_AFTER_WAKEUP_WITHIN_MS,
+        );
+      }),
   };
 };

@@ -42,7 +42,7 @@ import {
 } from "../inspector/useInspector";
 import { useCurrentRoute } from "../navigation/navigate";
 import { handledWrapStorage } from "./handledWrapStorage";
-import { subscribeWakeups } from "../platform/wakeups";
+import { subscribeRelayWakeups } from "../platform/wakeups";
 import { useNetworkReady } from "./useNetworkReady";
 
 /** Watches Nostr profiles and updates the profile cache without re-rendering sibling messaging/listings syncs. */
@@ -132,7 +132,11 @@ export function PeopleSync({ active }: { readonly active: boolean }) {
         loadAll: Effect.andThen(Deferred.await(outboxReady), store.loadAll),
       })),
     ).pipe(Layer.provide(runtime.outboxStore));
-    setLinkstrConfig({ ...runtime, outboxStore, subscribeWakeups });
+    setLinkstrConfig({
+      ...runtime,
+      outboxStore,
+      subscribeWakeups: subscribeRelayWakeups,
+    });
   }, [
     outboxReady,
     config.nostrRelays,

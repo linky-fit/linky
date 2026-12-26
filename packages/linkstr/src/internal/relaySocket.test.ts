@@ -1,28 +1,28 @@
 import { makeRelaySockets } from "./relaySocket";
 
 class FakeWebSocket extends EventTarget {
-  static readonly OPEN = 1;
-  readyState = 1;
   readonly url: string;
   constructor(url: string) {
     super();
     this.url = url;
   }
   send(): void {}
-  close(): void {
-    this.readyState = 2;
-  }
+  close(): void {}
 }
 
-const REQ = '["REQ","sub:1",{}]';
+const MINUTE = 60_000;
 
-const open = () => {
+const setup = () => {
   const silent: string[] = [];
   const { RelaySocket, checkAfterWakeup } = makeRelaySockets((url) =>
     silent.push(url),
   );
-  const connect = () => new RelaySocket("wss://relay.test");
-  return { connect, socket: connect(), checkAfterWakeup, silent };
+  const connect = () => {
+    const socket = new RelaySocket("wss://relay.test");
+    socket.dispatchEvent(new Event("open"));
+    return socket;
+  };
+  return { connect, checkAfterWakeup, silent };
 };
 
 beforeEach(() => {
@@ -34,53 +34,48 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("gives up a socket only when nothing at all arrives after a send", () => {
-  const { socket, silent } = open();
-  for (let request = 0; request < 10; request++) {
-    socket.send(REQ);
-    vi.advanceTimersByTime(9_000);
+it("keeps a connection as long as anything arrives within 20 s of a keepalive", () => {
+  const { connect, silent } = setup();
+  const socket = connect();
+  vi.advanceTimersByTime(29_000);
+  for (let keepalive = 0; keepalive < 10; keepalive++) {
+    vi.advanceTimersByTime(19_000);
     socket.dispatchEvent(new Event("message"));
+    vi.advanceTimersByTime(10_000);
   }
-  vi.advanceTimersByTime(60_000);
   expect(silent).toEqual([]);
 
-  socket.send(REQ);
-  vi.advanceTimersByTime(10_000);
+  vi.advanceTimersByTime(20_000);
   expect(silent).toEqual(["wss://relay.test"]);
 });
 
-it("lets a message through that takes a slow link longer than the first socket waited", () => {
-  const { connect, socket, silent } = open();
-  socket.send(REQ);
+it("closes a dead connection 10 s after a wakeup, but a relay closed that fast has 20 s for five minutes", () => {
+  const { connect, checkAfterWakeup, silent } = setup();
+  connect();
+  checkAfterWakeup();
   vi.advanceTimersByTime(10_000);
-  socket.close();
   expect(silent).toHaveLength(1);
 
-  const next = connect();
-  next.send(REQ);
-  vi.advanceTimersByTime(19_000);
-  next.dispatchEvent(new Event("message"));
-  vi.advanceTimersByTime(60_000);
-  expect(silent).toHaveLength(1);
-});
-
-it("replaces a dead socket just as fast at every network change", () => {
-  const { connect, socket, checkAfterWakeup, silent } = open();
-  for (let current = socket, change = 1; change <= 3; change++) {
+  const slow = connect();
+  for (let wakeup = 0; wakeup < 10; wakeup++) {
     checkAfterWakeup();
-    vi.advanceTimersByTime(10_000);
-    expect(silent).toHaveLength(change);
-    current.close();
-    current = connect();
+    vi.advanceTimersByTime(19_000);
+    slow.dispatchEvent(new Event("message"));
   }
+  expect(silent).toHaveLength(1);
+
+  vi.setSystemTime(Date.now() + 5 * MINUTE);
+  checkAfterWakeup();
+  vi.advanceTimersByTime(10_000);
+  expect(silent).toHaveLength(2);
 });
 
 it("never gives up the connection that replaced a closed socket", () => {
-  const { socket, checkAfterWakeup, silent } = open();
-  socket.send(REQ);
-  socket.close();
-  socket.send(REQ);
+  const { connect, checkAfterWakeup, silent } = setup();
+  const socket = connect();
   checkAfterWakeup();
-  vi.advanceTimersByTime(60_000);
+  socket.close();
+  checkAfterWakeup();
+  vi.advanceTimersByTime(MINUTE);
   expect(silent).toEqual([]);
 });

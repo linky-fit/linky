@@ -499,7 +499,8 @@ export const makeNostrTransportSimplePool = (options?: {
   Layer.effect(
     NostrTransport,
     Effect.gen(function* () {
-      const sockets = makeRelaySockets((url) => relays.close([url]));
+      const wakeups = options?.subscribeWakeups;
+      const sockets = wakeups && makeRelaySockets((url) => relays.close([url]));
       // Ping detects websockets dropped while nothing is sent. Reconnect must
       // stay OFF: nostr-tools re-fires subscriptions with
       // `since = lastEmitted + 1`, which strips the NIP-59 backdate margin
@@ -508,26 +509,23 @@ export const makeNostrTransportSimplePool = (options?: {
       // resubscribe with correct cursor-based filters — resubscribe policy
       // lives there, not in the transport.
       const relays = new AbstractSimplePool({
-        enablePing: true,
+        enablePing: sockets === undefined,
         enableReconnect: false,
         maxWaitForConnection: CONNECTION_TIMEOUT_MS,
         // linkstr's services verify the events they use; BIP-340 inside ws.onmessage stalls Hermes for seconds.
         verifyEvent: () => true,
-        websocketImplementation: sockets.RelaySocket,
+        ...(sockets && { websocketImplementation: sockets.RelaySocket }),
       });
       const transport = makeRelayPoolTransport(
         yield* acquireRelayPool(() => relays),
         options,
       );
-      return options?.subscribeWakeups === undefined
-        ? transport
-        : {
+      return sockets
+        ? {
             ...transport,
-            woken: yield* acquireWoken(
-              options.subscribeWakeups,
-              sockets.checkAfterWakeup,
-            ),
-          };
+            woken: yield* acquireWoken(wakeups, sockets.checkAfterWakeup),
+          }
+        : transport;
     }),
   );
 
