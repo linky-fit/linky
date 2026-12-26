@@ -56,7 +56,12 @@ const section = (
   ...(contacts.length === 0
     ? [{ kind: "empty", key: empty } as const]
     : contacts.map(
-        (contact): Item => ({ kind: "contact", key: contact.pubkey, contact }),
+        (contact): Item => ({
+          kind: "contact",
+          // Two saved contacts can hold the same pubkey.
+          key: contact.contact.id ?? contact.pubkey,
+          contact,
+        }),
       )),
 ];
 
