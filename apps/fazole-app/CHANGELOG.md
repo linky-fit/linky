@@ -10,6 +10,14 @@ Každá vydaná verze musí obsahovat nejprve `en-US` a potom `cs-CZ`.
 
 ## [Unreleased]
 
+### en-US
+
+- History is easier to scan: paid payments carry no label, cancelled ones have the amount crossed out, and Bitcoin payments show ~ before the amount in CZK, with the sats in the payment detail.
+
+### cs-CZ
+
+- Historie je přehlednější: zaplacené platby nemají štítek, zrušené mají přeškrtnutou částku a bitcoinové mají před částkou v korunách ~, počet satů je v detailu platby.
+
 ## [26.12.2] - 2026-12-17
 
 ### en-US

@@ -174,6 +174,7 @@ export const en: Copy = {
     yesterday: "Yesterday",
     dayTotal: (amount: string) => `Received ${amount}`,
     row: (...parts: readonly string[]) => parts.join(" · "),
+    bitcoinCzk: (amount: string) => `~${amount}`,
     tipped: (tip: string) => `incl. ${tip} tip`,
     amount: "Amount",
     tip: "Tip",
