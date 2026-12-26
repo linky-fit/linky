@@ -165,7 +165,7 @@ it("never reports a replay that a dead connection cut short", async () => {
     ),
     Effect.runPromise,
   );
-  await vi.advanceTimersByTimeAsync(50_000);
+  await vi.advanceTimersByTimeAsync(65_000);
   await expect(subscription).resolves.toBe("relay connection closed by us");
   // nostr-tools makes up an EOSE for the closed subscription ten minutes later.
   await vi.advanceTimersByTimeAsync(11 * 60_000);

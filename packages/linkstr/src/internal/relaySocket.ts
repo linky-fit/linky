@@ -1,5 +1,4 @@
 const KEEPALIVE_MS = 29_000;
-const ANSWER_WITHIN_MS = 20_000;
 const LAST_LOOK_MS = 1_000;
 const QUESTION_ID = "linkstr-alive";
 const QUESTION = JSON.stringify([
@@ -10,11 +9,19 @@ const QUESTION = JSON.stringify([
 const QUESTION_END = JSON.stringify(["CLOSE", QUESTION_ID]);
 
 /**
+ * How long a connection may stay silent. A message is only visible once all of
+ * it arrived: 35 s are enough for about 85 kB at 20 kbit/s, and a link that
+ * opened slowly gets more.
+ */
+const patienceMs = (openedInMs: number): number =>
+  Math.min(Math.max(20 * openedInMs, 35_000), 60_000);
+
+/**
  * A `WebSocket` class for one relay pool that notices half-open connections, in
- * place of nostr-tools' ping and with its times. That ping also gives up when
- * only its own answer is late, so a slow link busy receiving loses the
- * connection and starts over; here any message counts as the answer. `onSilent`
- * gets the url of a silent socket and must close it.
+ * place of nostr-tools' ping. That ping also gives up when only its own answer is
+ * late, so a slow link busy receiving loses the connection and starts over; here
+ * any message counts as the answer. `onSilent` gets the url of a silent socket
+ * and must close it.
  */
 export const makeRelaySockets = (onSilent: (url: string) => void) => {
   const live = new Set<RelaySocket>();
@@ -22,10 +29,13 @@ export const makeRelaySockets = (onSilent: (url: string) => void) => {
   class RelaySocket extends WebSocket {
     #keepalive: ReturnType<typeof setInterval> | undefined;
     #waiting: ReturnType<typeof setTimeout> | undefined;
+    #patienceMs = 0;
 
     constructor(url: string | URL) {
       super(url);
+      const began = Date.now();
       this.addEventListener("open", () => {
+        this.#patienceMs = patienceMs(Date.now() - began);
         live.add(this);
         this.#keepalive = setInterval(() => this.ask(), KEEPALIVE_MS);
       });
@@ -47,7 +57,7 @@ export const makeRelaySockets = (onSilent: (url: string) => void) => {
           this.#forget();
           onSilent(this.url);
         }, LAST_LOOK_MS);
-      }, ANSWER_WITHIN_MS - LAST_LOOK_MS);
+      }, this.#patienceMs - LAST_LOOK_MS);
     }
 
     #heard(): void {
