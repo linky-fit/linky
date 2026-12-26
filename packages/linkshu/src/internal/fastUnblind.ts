@@ -96,7 +96,8 @@ export class FastOutputData extends OutputData {
     keyset: HasKeysetKeys,
   ): Proof {
     const native = nativeSecp256k1();
-    if (native !== null) {
+    // cashu-ts versions differ on how they decode non-ASCII secrets.
+    if (native !== null && this.secret.every((byte) => byte < 128)) {
       try {
         return nativeToProof(native, this, signature, keyset);
       } catch {

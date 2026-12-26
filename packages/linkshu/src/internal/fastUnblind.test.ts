@@ -190,7 +190,7 @@ describe("FastOutputData", () => {
       r: "f78476ea7cc9ade20f9e05e58a804cf19533f03ea805ece5fee88c8e2874ba50",
       B_: "029bdf2d716ee366eddf599ba252786c1033f47e230248a4612a5670ab931f1763",
     },
-  ])("unblinds the NUT-00 message $B_ to k * Y", ({ x, r, B_ }) => {
+  ])("matches cashu-ts for the binary NUT-00 message $B_", ({ x, r, B_ }) => {
     const mintKey = BigInt(`0x${"7f".repeat(32)}`);
     const output = new FastOutputData(
       { amount: AMOUNT, B_, id: KEYSETS[0]! },
@@ -198,8 +198,10 @@ describe("FastOutputData", () => {
       hexToBytes(x),
     );
     const signature = signatureOf(output, mintKey);
-    nativeOnly();
-    expect(output.toProof(signature, keysetOf(KEYSETS[0]!, mintKey)).C).toBe(
+    const keyset = keysetOf(KEYSETS[0]!, mintKey);
+    expectSameOutcome({ output, signature, keyset });
+    const product = multiply(node, output.blindingFactor, G.multiply(mintKey));
+    expect(pointFromHex(signature.C_).subtract(product).toHex(true)).toBe(
       hashToCurve(hexToBytes(x)).multiply(mintKey).toHex(true),
     );
   });
