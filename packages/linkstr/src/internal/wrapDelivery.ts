@@ -18,6 +18,7 @@ import type {
 import type { RelayPolicyService } from "../services/RelayPolicy";
 import { wrapRumorFor } from "./giftWrap";
 import type { Rumor, SignedWrapEvent } from "./nostrEvent";
+import { publishToRelays } from "./publishToRelays";
 
 export interface GiftWrapDeliveryContext {
   readonly identity: LinkstrIdentityService;
@@ -47,30 +48,15 @@ const toWrapDelivery = (
   });
 };
 
-/** Runs `onAccepted` once, when the first relay accepts. */
 const publishCopy = (
   transport: NostrTransportService,
   relays: ReadonlyArray<RelayUrl>,
   wrap: SignedWrapEvent,
   onAccepted?: Effect.Effect<void>,
-): Effect.Effect<WrapDelivery> => {
-  if (!onAccepted)
-    return Effect.map(transport.publish(relays, wrap), (results) =>
-      toWrapDelivery(wrap.id, results),
-    );
-  let accepted = false;
-  return Effect.forEach(
-    relays,
-    (relay) =>
-      Effect.tap(transport.publish([relay], wrap), (results) => {
-        if (accepted || !results.some((result) => result.accepted))
-          return Effect.void;
-        accepted = true;
-        return onAccepted;
-      }),
-    { concurrency: "unbounded" },
-  ).pipe(Effect.map((results) => toWrapDelivery(wrap.id, results.flat())));
-};
+): Effect.Effect<WrapDelivery> =>
+  Effect.map(publishToRelays(transport, relays, wrap, onAccepted), (results) =>
+    toWrapDelivery(wrap.id, results),
+  );
 
 export const deliverRumorToRecipient = (
   { identity, relayPolicy, transport }: GiftWrapDeliveryContext,

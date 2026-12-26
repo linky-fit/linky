@@ -39,7 +39,7 @@ Each call runs exactly once, on the runtime that is current when the call is mad
 | `resolvePaymentRequestRelays`              | `Chat.resolvePaymentRequestRelays` ([NUT-18 payments](./chat.md#cashu-tokens))       |
 | `sendPaymentNotice`                        | `PaymentNotices.send`                                                                |
 | `sendBankOffer`                            | `BankOffers.send`                                                                    |
-| `publishProfile`, `publishStatus`          | `Profiles.publishProfile`, `Profiles.publishStatus`                                  |
+| `publishProfile`, `publishStatus`          | `Profiles.publishProfile`, `Profiles.publishStatus` (`(value, onAccepted?)`)         |
 | `fetchProfile`, `fetchProfiles`            | `Profiles.fetchProfile`, `Profiles.fetchProfiles`                                    |
 | `withdrawProfileAndListings`               | `Profiles.withdrawProfileAndListings`                                                |
 | `republishOwnProfile`                      | `Profiles.republishOwnProfile`                                                       |

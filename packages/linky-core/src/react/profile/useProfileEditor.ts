@@ -50,6 +50,14 @@ interface PersistProfileValuesArgs {
   status: string;
 }
 
+/** Resolves once one relay accepted, or with the failure when none did; the publish goes on to the other relays. */
+const untilAccepted = <E>(
+  publish: (onAccepted: () => void) => Promise<Exit.Exit<unknown, E>>,
+): Promise<Exit.Exit<unknown, E>> =>
+  new Promise((resolve) => {
+    void publish(() => resolve(Exit.void)).then(resolve);
+  });
+
 const useUpdateDraft = () => {
   const setDraft = useAtomSet(profileDraftAtom);
   return React.useCallback(
@@ -308,14 +316,19 @@ export const useProfileEditor = ({
           ...(trimmedPicture ? { picture: trimmedPicture } : {}),
         });
 
-        const statusExit = await publishStatus(
-          new StatusDraft({ content: nextStatus ?? "" }),
+        const statusExit = await untilAccepted((onAccepted) =>
+          publishStatus(
+            new StatusDraft({ content: nextStatus ?? "" }),
+            onAccepted,
+          ),
         );
         if (Exit.isFailure(statusExit)) {
           throw new Error(publishFailureName(statusExit.cause));
         }
 
-        const profileExit = await publishProfile(nextMetadata);
+        const profileExit = await untilAccepted((onAccepted) =>
+          publishProfile(nextMetadata, onAccepted),
+        );
         if (Exit.isFailure(profileExit))
           throw new Error(publishFailureName(profileExit.cause));
 

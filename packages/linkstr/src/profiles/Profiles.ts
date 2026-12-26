@@ -120,14 +120,21 @@ export class Profiles extends Context.Service<Profiles>()("linkstr/Profiles", {
     };
     const inspector = yield* Inspector.orNoop;
 
+    /** `onAccepted` runs once, when the first relay accepts; the publish goes on to the others. */
     const publishProfile = (
       metadata: ProfileMetadata,
+      onAccepted?: () => void,
     ): Effect.Effect<PlainEventReceipt, NoRelayAcceptedEvent> =>
-      deliverPlainEvent(context, {
-        kind: PROFILE_KIND,
-        tags: [],
-        content: encodeProfileContent(metadata),
-      }).pipe(
+      deliverPlainEvent(
+        context,
+        {
+          kind: PROFILE_KIND,
+          tags: [],
+          content: encodeProfileContent(metadata),
+        },
+        undefined,
+        onAccepted,
+      ).pipe(
         Effect.map((receipt) => ({
           result: receipt,
           eventIds: [receipt.eventId],
@@ -201,14 +208,21 @@ export class Profiles extends Context.Service<Profiles>()("linkstr/Profiles", {
       return tags;
     };
 
+    /** `onAccepted` as for `publishProfile`. */
     const publishStatus = (
       draft: StatusDraft,
+      onAccepted?: () => void,
     ): Effect.Effect<PlainEventReceipt, NoRelayAcceptedEvent> =>
-      deliverPlainEvent(context, {
-        kind: STATUS_KIND,
-        tags: statusTags(draft),
-        content: draft.content,
-      }).pipe(
+      deliverPlainEvent(
+        context,
+        {
+          kind: STATUS_KIND,
+          tags: statusTags(draft),
+          content: draft.content,
+        },
+        undefined,
+        onAccepted,
+      ).pipe(
         Effect.map((receipt) => ({
           result: receipt,
           eventIds: [receipt.eventId],

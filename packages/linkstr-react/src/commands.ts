@@ -93,12 +93,18 @@ const makeLinkstrCommands = (run: LinkstrRun) => ({
         messages.send(draft, onAccepted),
       ),
     ),
-  publishProfile: (metadata: ProfileMetadata) =>
+  publishProfile: (metadata: ProfileMetadata, onAccepted?: () => void) =>
     run(
-      Effect.flatMap(Profiles, (profiles) => profiles.publishProfile(metadata)),
+      Effect.flatMap(Profiles, (profiles) =>
+        profiles.publishProfile(metadata, onAccepted),
+      ),
     ),
-  publishStatus: (draft: StatusDraft) =>
-    run(Effect.flatMap(Profiles, (profiles) => profiles.publishStatus(draft))),
+  publishStatus: (draft: StatusDraft, onAccepted?: () => void) =>
+    run(
+      Effect.flatMap(Profiles, (profiles) =>
+        profiles.publishStatus(draft, onAccepted),
+      ),
+    ),
   withdrawProfileAndListings: () =>
     run(
       Effect.flatMap(Profiles, (profiles) =>
