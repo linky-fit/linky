@@ -5,6 +5,7 @@ import type { MintRejected } from "../../domain/errors";
 import type { P2pkPubkey } from "../../domain/p2pk";
 import type { KeysetId, MintUrl } from "../../domain/primitives";
 import { answerWithin } from "../../internal/answerWithin";
+import { FastOutputData } from "../../internal/fastUnblind";
 import { withKeyLease } from "../../internal/lease";
 import {
   checkProofStates,
@@ -117,7 +118,7 @@ export const earlierLockedSend = (
     const stored = decodeLockedSend(yield* kv.get(keyOf(ref)));
     if (stored._tag === "None") return NONE;
     const outputs = stored.value.outputs.map((output) =>
-      OutputData.deserialize(output),
+      FastOutputData.from(OutputData.deserialize(output)),
     );
     const unsigned: EarlierSend = {
       _tag: "Unsigned",
@@ -181,7 +182,7 @@ export const storeLockedOutputs = (
             { pubkey: ref.lockTo },
             amount,
             await wallet.keyChain.ensureKeysetKeys(keysetId),
-          ),
+          ).map(FastOutputData.from),
         catch: (error) => classifyMintError(ref.mint, error),
       }));
     const record = yield* Effect.orDie(

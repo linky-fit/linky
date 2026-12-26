@@ -9,6 +9,8 @@ import {
   createFastDeterministicOutput,
   makeFastOutputDataCreator,
 } from "../../internal/fastBlind";
+import { withoutVerifiedDleqs } from "../../internal/fastUnblind";
+import { nativeSecp256k1 } from "../../internal/nativeSecp256k1";
 
 const WALLET_LOAD_TIMEOUT_MS = 15_000;
 
@@ -62,6 +64,20 @@ export const loadWallet = async (
   if (fastCreator !== undefined) options.outputDataCreator = fastCreator;
   const mint = new args.Mint(args.mintUrl);
   const wallet: WalletWithProbe = new args.Wallet(mint, options);
+  const native = nativeSecp256k1();
+  if (native !== null) {
+    const prepare = wallet.prepareSwapToReceive.bind(wallet);
+    wallet.prepareSwapToReceive = async (token, config, outputType) =>
+      prepare(
+        typeof token === "string" && config?.requireDleq !== true
+          ? withoutVerifiedDleqs(native, wallet.decodeToken(token), (id) =>
+              wallet.keyChain.getKeyset(id),
+            )
+          : token,
+        config,
+        outputType,
+      );
+  }
   const seed = args.bip39seed;
   if (seed !== undefined) {
     wallet.secretAt = (keysetId, counter) =>
