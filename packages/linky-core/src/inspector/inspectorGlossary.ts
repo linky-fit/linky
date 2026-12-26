@@ -152,7 +152,7 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
   "links.sharedProfileHeld":
     "A profile link has waited 15 s because the account's contacts have not all synced, so opening it could save a contact twice. The user got a toast; the link opens once they synced.",
   "links.inboundOpened":
-    "A link from outside the app was handled once a signed-in, hydrated session was there: a web link's fragment or a nostr, cashu, nostrconnect or linky URL. The payload names its kind and where it came from; never the link, which can carry a token or a login secret.",
+    "A link from outside the app was handled once a signed-in, hydrated session was there, or, for a site login or an invoice, without a relay's answer on a device that holds the account's data: a web link's fragment or a nostr, cashu, nostrconnect or linky URL. The payload names its kind and where it came from; never the link, which can carry a token or a login secret.",
   "contacts.writeFailed":
     "The device did not store a contact change the user or Linky made; the user saw a message without the reason and a form kept its input. The payload names the action (save, delete or restore) and the raw error. The contact link identifies the row, which a failed first save never created.",
   "contacts.deleted":

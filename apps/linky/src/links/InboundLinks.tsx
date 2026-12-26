@@ -19,6 +19,7 @@ import {
   useAccountHydrated,
   useAwaitingFirstHydration,
   useContactsRepository,
+  useHoldsAccountData,
   useLinkyStore,
   useScopeComplete,
 } from "@linky-fit/linky-core/react/useLinksync";
@@ -182,7 +183,8 @@ const useSharedProfileWaitNotice = (contactsComplete: boolean): void => {
 };
 
 /**
- * Opens the links from outside the app once a signed-in session has its data,
+ * Opens the links from outside the app once a signed-in session has its data
+ * (site logins and invoice links can open without a relay's answer),
  * its contacts read and its wallet runtime:
  * text as the same text typed, through the scanned-text handler and its
  * confirmations; a payment screen with its details; an old route's screen;
@@ -206,6 +208,7 @@ export function InboundLinks() {
   );
   const siteLoginReady =
     (accountHydrated || !awaitingFirstHydration) && identityToAdopt === null;
+  const holdsAccountData = useHoldsAccountData();
   const contactsLoaded = useAtomValue(contactsLoadedAtom);
   const store = useLinkyStore();
   const contactsRepository = useContactsRepository();
@@ -277,9 +280,11 @@ export function InboundLinks() {
     };
     const open = () => {
       const entry = inboundLinks.take(
-        (link) =>
+        (link, waitOver) =>
           !isSharedProfile(link) &&
-          (isSiteLogin(link) ? siteLoginReady : accountHydrated),
+          (isSiteLogin(link)
+            ? siteLoginReady
+            : accountHydrated || (waitOver && holdsAccountData)),
       );
       if (entry === null) return;
       const { link } = entry;
@@ -295,6 +300,7 @@ export function InboundLinks() {
     contactsLoaded,
     contactsRepository,
     currentNpub,
+    holdsAccountData,
     navigation,
     openNotification,
     salt,

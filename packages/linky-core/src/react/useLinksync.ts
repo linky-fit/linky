@@ -38,6 +38,7 @@ import {
 import { Effect } from "effect";
 import React from "react";
 import { reportAppLog } from "../inspector/appLog";
+import { isLaneMigrationDoneLocally } from "../lib/laneToShardMigration";
 import { getUnknownErrorMessage } from "../utils/unknown";
 import {
   contactRowsAtom,
@@ -61,6 +62,7 @@ import {
 } from "../state/session/store";
 import { rotatingShardScopeAtom } from "../state/session/evoluSettings";
 import { platformAtom } from "../state/platform";
+import { evoluAtom } from "../state/session/evolu";
 import { listingRecordsAtom } from "../state/contacts/listingRows";
 import {
   onchainTransferRecordsAtom,
@@ -325,3 +327,17 @@ export const useAwaitingFirstHydration = (): boolean =>
     useAtomValue(platformAtom).kv,
     useLinkyStore().appOwner.id,
   );
+
+/**
+ * Whether this device already held the account's data when the app started, so
+ * a user's action may run on it while no Evolu relay answers. False on a
+ * restored device, in a temporary session, and until the first lane migration
+ * finished. Read once per render.
+ */
+export const useHoldsAccountData = (): boolean => {
+  const { kv } = useAtomValue(platformAtom);
+  const temporary = useAtomValue(evoluAtom)?.memoryOnly === true;
+  return (
+    !useAwaitingFirstHydration() && !temporary && isLaneMigrationDoneLocally(kv)
+  );
+};

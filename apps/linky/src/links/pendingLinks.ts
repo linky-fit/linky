@@ -4,9 +4,15 @@ import { sleep } from "@linky-fit/linky-core/utils/time";
 /** How long a link's handling that has not settled holds back the next link. */
 export const LINK_TURN_DEADLINE_MS = 30_000;
 
+/** How long after its arrival an invoice link may open without a relay's answer. */
+export const INVOICE_LINK_WAIT_MS = 3_000;
+
+const isInvoiceLink = (link: InboundLink): boolean =>
+  link._tag === "Destination" && link.destination.route === "lnInvoicePay";
+
 const settled = () => {};
 
-/** A link waiting for a signed-in, hydrated session. */
+/** A link waiting until a signed-in session can open it. */
 export interface PendingInboundLink {
   readonly link: InboundLink;
   /** A web link's fragment, a URL the system handed the app, or a notification its service worker handed the running page. */
@@ -24,10 +30,14 @@ export interface PendingInboundLink {
  */
 export const createPendingLinkStore = () => {
   let pending: PendingInboundLink | null = null;
+  let waitOver = false;
   let closed = false;
   let turns: Promise<void> = Promise.resolve();
   let lastOfKey = new Map<string, Promise<void>>();
   const listeners = new Set<() => void>();
+  const notify = (): void => {
+    for (const listener of [...listeners]) listener();
+  };
   return {
     offer: (entry: PendingInboundLink): void => {
       if (closed) {
@@ -35,14 +45,21 @@ export const createPendingLinkStore = () => {
         return;
       }
       pending = entry;
-      for (const listener of [...listeners]) listener();
+      waitOver = false;
+      notify();
+      if (!isInvoiceLink(entry.link)) return;
+      setTimeout(() => {
+        if (pending !== entry) return;
+        waitOver = true;
+        notify();
+      }, INVOICE_LINK_WAIT_MS);
     },
-    /** The waiting link when `wanted` accepts it, gone from the store and released. */
+    /** The waiting link when `wanted` accepts it, gone from the store and released; `waitOver` once an invoice link waited `INVOICE_LINK_WAIT_MS`. */
     take: (
-      wanted: (link: InboundLink) => boolean,
+      wanted: (link: InboundLink, waitOver: boolean) => boolean,
     ): PendingInboundLink | null => {
       const entry = pending;
-      if (entry === null || !wanted(entry.link)) return null;
+      if (entry === null || !wanted(entry.link, waitOver)) return null;
       pending = null;
       entry.release?.();
       return entry;
