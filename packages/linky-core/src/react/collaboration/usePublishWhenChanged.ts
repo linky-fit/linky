@@ -1,6 +1,8 @@
 import {
   isEmptyListingsDocument,
+  ListingsDraftOutdated,
   type ListingsDraft,
+  type ListingsPublishOptions,
   type RelayUrl,
 } from "@linky-fit/linkstr";
 import { Cause, Exit } from "effect";
@@ -29,7 +31,7 @@ interface PublishWhenChangedInput {
   readonly active: boolean;
   /** The draft was built from complete scopes; a published key cannot be taken back, so nothing is published before. */
   readonly complete: boolean;
-  /** Whether the draft's rows are still the stored ones; asked right before sending, since a draft follows a change only a read later. */
+  /** Whether the draft's rows are still the stored ones; asked before encoding and right before sending, since a draft follows a change only a read later. */
   readonly isCurrent: () => Promise<boolean>;
   /** A listing is for a group no known contact is in: the draft leaves it out, so while incomplete it counts as a change. */
   readonly groupWithoutMembers: boolean;
@@ -39,6 +41,7 @@ interface PublishWhenChangedInput {
   readonly relays: ReadonlyArray<RelayUrl>;
   readonly publish: (
     draft: ListingsDraft,
+    options: ListingsPublishOptions,
   ) => Promise<Exit.Exit<unknown, unknown>>;
   /** Calls the listener whenever the app goes to the background, where the OS may suspend its timers; returns the unsubscribe. */
   readonly subscribeAppHidden: (listener: () => void) => () => void;
@@ -48,8 +51,8 @@ interface PublishWhenChangedInput {
  * Publishes `draft` whenever it or the write relays
  * differ from the last accepted publish, whose fingerprint is kept under
  * `storageKey`, and once a week even when nothing changed. A publish still
- * waiting when the app goes to the background is sent at once, since the OS
- * may suspend the app before its timer fires.
+ * waiting or being encoded when the app goes to the background is sent at
+ * once, since the OS may suspend the app before its timer fires.
  */
 export const usePublishWhenChanged = ({
   kv,
@@ -68,11 +71,19 @@ export const usePublishWhenChanged = ({
   const inFlight = React.useRef(false);
   // Bumped when a publish settles superseded or was not sent, so the newest state is compared with what it left on the relays.
   const [settled, setSettled] = React.useState(0);
-  const newestDraft = React.useRef(draft);
+  const newestDraft = React.useRef<ListingsDraft | null>(draft);
   React.useEffect(() => {
     newestDraft.current = draft;
+    return () => {
+      newestDraft.current = null;
+    };
   }, [draft]);
   const [held, setHeld] = React.useState(false);
+  const hurryInFlight = React.useRef(() => {});
+  React.useEffect(
+    () => subscribeAppHidden(() => hurryInFlight.current()),
+    [subscribeAppHidden],
+  );
 
   React.useEffect(() => {
     if (!held) return;
@@ -114,14 +125,22 @@ export const usePublishWhenChanged = ({
     const attempt = async () => {
       timeout = null;
       inFlight.current = true;
+      const hurry = new Promise<void>((resolve) => {
+        hurryInFlight.current = resolve;
+      });
       // Not `cancelled`: going to the background also ends `active`, and this send is for that moment.
-      if (!(await isCurrent()) || newestDraft.current !== draft) {
+      const isNewest = () => newestDraft.current === draft;
+      if (!(await isCurrent()) || !isNewest()) {
         inFlight.current = false;
         setSettled((count) => count + 1);
         return;
       }
       kv.setItem(storageKey, UNSETTLED);
-      const exit = await publish(draft);
+      const exit = await publish(draft, {
+        hurry,
+        confirm: isCurrent,
+        isCurrent: isNewest,
+      });
       inFlight.current = false;
       if (Exit.isSuccess(exit)) {
         kv.setItem(storageKey, fingerprint);
@@ -144,7 +163,10 @@ export const usePublishWhenChanged = ({
           payload: { recipients: draft.recipients.length },
         });
       }
-      if (cancelled) setSettled((count) => count + 1);
+      const outdated =
+        Exit.isFailure(exit) &&
+        Cause.squash(exit.cause) instanceof ListingsDraftOutdated;
+      if (cancelled || outdated) setSettled((count) => count + 1);
       else if (Exit.isFailure(exit)) {
         timeout = setTimeout(() => void attempt(), PUBLISH_RETRY_MS);
       }
@@ -154,6 +176,7 @@ export const usePublishWhenChanged = ({
       if (timeout === null) return;
       clearTimeout(timeout);
       void attempt();
+      hurryInFlight.current();
     });
     return () => {
       cancelled = true;

@@ -6,6 +6,7 @@ import {
   Option,
   Queue,
   Result,
+  Schema,
   Semaphore,
   Stream,
 } from "effect";
@@ -18,10 +19,13 @@ import { Inspector } from "../inspector/Inspector";
 import { ProfileWatchRouted } from "../inspector/events";
 import { inspectPlainOperation } from "../internal/inspectPlainOperation";
 import type { SignedPlainEvent } from "../internal/nostrEvent";
-import { publishPlainEvent, replacementDate } from "../internal/plainDelivery";
-import { decodeUnverifiedPlainEvent } from "../internal/plainEvent";
+import { replacementDate, sendPlainEvent } from "../internal/plainDelivery";
+import {
+  decodeUnverifiedPlainEvent,
+  signPlainEvent,
+} from "../internal/plainEvent";
 import { redactInspectorSecrets } from "../internal/redactInspectorSecrets";
-import { verifyNostrEvent } from "../internal/secp256k1";
+import { nip44ConversationKey, verifyNostrEvent } from "../internal/secp256k1";
 import { acquireStreamQueue } from "../internal/streamQueue";
 import { watchAuthors } from "../internal/watchAuthors";
 import { makeTimeSlicedYield } from "../internal/yield";
@@ -50,6 +54,28 @@ export interface ListingsWatchOptions {
 
 const DEFAULT_RESUBSCRIBE_DELAY = Duration.seconds(5);
 
+export interface ListingsPublishOptions {
+  /**
+   * A publish for many recipients pauses so the screen can draw. Resolve this
+   * when the app goes to the background, where the OS may hold timers back:
+   * the rest is then encoded and sent without a pause.
+   */
+  readonly hurry?: Promise<void>;
+  /** Asked once everything is encoded and signed; unless it answers true, nothing is sent. */
+  readonly confirm?: () => Promise<boolean>;
+  /** Asked right before each event goes to the transport, with nothing in between; on false neither it nor a later one is sent. */
+  readonly isCurrent?: () => boolean;
+}
+
+/** The draft changed before all of it was sent: publish the new one, which replaces what was. */
+export class ListingsDraftOutdated extends Schema.TaggedError<ListingsDraftOutdated>()(
+  "ListingsDraftOutdated",
+  {},
+) {}
+
+/** Encoding and signing pause after this long, so the screen can draw. */
+const PUBLISH_SLICE_MS = 16;
+
 /**
  * Listings (kind 34133): the addressable event in which an author shares
  * cash intent and listings with chosen contacts only, split into chunks when
@@ -72,17 +98,66 @@ export class Listings extends Context.Service<Listings>()("linkstr/Listings", {
 
     const publications = Semaphore.makeUnsafe(1);
     let publishedAt: UnixSeconds | undefined;
+    // Of the last publish's recipients, so the next one derives only new ones; secret, so they go with the identity's runtime.
+    let conversationKeys = new Map<Pubkey, Uint8Array>();
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => conversationKeys.clear()),
+    );
+    const encode = (
+      draft: ListingsDraft,
+      yieldWhenBusy: Effect.Effect<void>,
+    ) => {
+      const known = conversationKeys;
+      const used = new Map<Pubkey, Uint8Array>();
+      conversationKeys = used;
+      return encodeListingsEvents(
+        draft,
+        (recipient) => {
+          const key =
+            known.get(recipient) ??
+            nip44ConversationKey(context.identity.secretKey, recipient);
+          used.set(recipient, key);
+          return key;
+        },
+        yieldWhenBusy,
+      );
+    };
     const publish = (
       draft: ListingsDraft,
-    ): Effect.Effect<ReadonlyArray<PlainEventReceipt>, NoRelayAcceptedEvent> =>
+      options?: ListingsPublishOptions,
+    ): Effect.Effect<
+      ReadonlyArray<PlainEventReceipt>,
+      NoRelayAcceptedEvent | ListingsDraftOutdated
+    > =>
       publications.withPermit(
         Effect.gen(function* () {
+          const yieldWhenBusy = makeTimeSlicedYield(
+            PUBLISH_SLICE_MS,
+            options?.hurry,
+          );
+          const templates = yield* encode(draft, yieldWhenBusy);
           const sentAt = yield* replacementDate(publishedAt);
           // Set before sending: a publish that fails halfway may still have replaced some chunks.
           publishedAt = sentAt;
+          const events: Array<SignedPlainEvent> = [];
+          for (const template of templates) {
+            events.push(
+              signPlainEvent(template, sentAt, context.identity.secretKey),
+            );
+            yield* yieldWhenBusy;
+          }
+          const { confirm, isCurrent } = options ?? {};
+          if (confirm && !(yield* Effect.promise(confirm)))
+            return yield* new ListingsDraftOutdated();
+          // Nothing may pause from here on, so that all events go out for the draft just confirmed.
           const receipts = yield* Effect.forEach(
-            encodeListingsEvents(draft, context.identity.secretKey),
-            (template) => publishPlainEvent(context, template, sentAt),
+            events,
+            (event) =>
+              Effect.gen(function* () {
+                if (isCurrent?.() === false)
+                  return yield* new ListingsDraftOutdated();
+                return yield* sendPlainEvent(context, event);
+              }),
             { concurrency: "unbounded" },
           );
           return {

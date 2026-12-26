@@ -25,6 +25,7 @@ import type {
   FetchProfileOptions,
   GroupSendDraft,
   ListingsDraft,
+  ListingsPublishOptions,
   NostrConnectRequest,
   OutboxRef,
   PaymentNoticeDraft,
@@ -190,8 +191,10 @@ const makeLinkstrCommands = (run: LinkstrRun) => ({
     ),
   nostrConnectLogin: (request: NostrConnectRequest) =>
     run(Effect.flatMap(NostrConnect, (connect) => connect.login(request))),
-  publishListings: (draft: ListingsDraft) =>
-    run(Effect.flatMap(Listings, (listings) => listings.publish(draft))),
+  publishListings: (draft: ListingsDraft, options?: ListingsPublishOptions) =>
+    run(
+      Effect.flatMap(Listings, (listings) => listings.publish(draft, options)),
+    ),
   publishAppData: (draft: AppDataDraft) =>
     run(Effect.flatMap(AppData, (appData) => appData.publish(draft))),
   fetchAppData: (query: AppDataQuery) =>

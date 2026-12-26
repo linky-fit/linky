@@ -1,9 +1,9 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes, randomBytes } from "@noble/hashes/utils.js";
-import { Option, Result, Schema, Struct } from "effect";
-import { decrypt, encrypt } from "nostr-tools/nip44";
+import { Effect, Option, Result, Schema, Struct } from "effect";
+import { decrypt, encrypt, v2 } from "nostr-tools/nip44";
 import { nip44ConversationKey } from "../internal/secp256k1";
-import type { NostrSecretKey } from "../domain/primitives";
+import type { NostrSecretKey, Pubkey } from "../domain/primitives";
 import { firstTagValue, tagsNamed } from "../internal/nostrEvent";
 import type { NostrTags, SignedPlainEvent } from "../internal/nostrEvent";
 import type { PlainEventTemplate } from "../internal/plainEvent";
@@ -125,35 +125,43 @@ const chunkTemplates = (
 const SLOTS_ROOM_BYTES = 12_000;
 
 /**
- * The slot bytes of the fullest chunk under the split that keeps it lightest,
- * over every chunk count the encoder may reach; that split fits once the
- * content and the parts leave this much room, so the encoder stops there or
- * sooner.
+ * The room to keep free for the slots of a chunk: `SLOTS_ROOM_BYTES`, or more
+ * when no split over a chunk count the encoder may reach keeps the fullest
+ * chunk's slots under that. The lightest split fits once the content and the
+ * parts leave this much room, so the encoder stops there or sooner.
  */
-const lightestSplitSlotsBytes = (slots: NostrTags): number => {
+const slotsRoomBytes = Effect.fnUntraced(function* (
+  slots: NostrTags,
+  yieldWhenBusy: Effect.Effect<void>,
+) {
   const sized = slots.map((slot) => ({
     id: slot[1] ?? "",
     bytes: JSON.stringify(slot).length + 1,
   }));
-  let lightest = 0;
-  for (let chunks = 1; chunks <= sized.length; chunks++) {
+  let lightest = sized.length === 0 ? 0 : Infinity;
+  for (
+    let chunks = 1;
+    chunks <= sized.length && lightest > SLOTS_ROOM_BYTES;
+    chunks++
+  ) {
     const loads = Array.from({ length: chunks }, () => 0);
     for (const { id, bytes } of sized) {
       loads[listingsChunkOf(id, chunks)] += bytes;
     }
-    const fullest = Math.max(...loads);
-    if (chunks === 1 || fullest < lightest) lightest = fullest;
+    lightest = Math.min(lightest, Math.max(...loads));
+    yield* yieldWhenBusy;
   }
-  return lightest;
-};
+  return Math.max(SLOTS_ROOM_BYTES, lightest);
+});
 
-const encryptedLength = (plaintext: string, key: Uint8Array): number => {
-  try {
-    return encrypt(plaintext, key).length;
-  } catch {
-    // NIP-44 refuses plaintext over 64 KiB, which no event fits anyway.
-    return Number.POSITIVE_INFINITY;
-  }
+const utf8 = new TextEncoder();
+
+/** The length of `plaintext` as a NIP-44 v2 payload: base64 of version, nonce, length prefix, padded text and MAC. */
+export const encryptedLength = (plaintext: string): number => {
+  const bytes = utf8.encode(plaintext).length;
+  const prefix = bytes > 0xffff ? 6 : 2;
+  const payload = 1 + 32 + prefix + v2.utils.calcPaddedLen(bytes) + 32;
+  return 4 * Math.ceil(payload / 3);
 };
 
 /**
@@ -162,11 +170,11 @@ const encryptedLength = (plaintext: string, key: Uint8Array): number => {
  * listings are never cut, so passing listings on cannot keep them from the
  * relays.
  */
-const withinBudget = (
+const withinBudget = Effect.fnUntraced(function* (
   document: ListingsDocument,
   reservedBytes: number,
-  contentKey: Uint8Array,
-): ListingsDocument => {
+  yieldWhenBusy: Effect.Effect<void>,
+) {
   const passedOn = document.passedOn ?? [];
   const keeping = (count: number) =>
     new ListingsDocument({
@@ -174,7 +182,7 @@ const withinBudget = (
       passedOn: passedOn.slice(0, count),
     });
   const fits = (count: number) =>
-    encryptedLength(encodeDocument(keeping(count)), contentKey) +
+    encryptedLength(encodeDocument(keeping(count))) +
       reservedBytes +
       SIGNED_EVENT_OVERHEAD_BYTES <=
     LISTINGS_MAX_EVENT_BYTES;
@@ -185,9 +193,10 @@ const withinBudget = (
     const middle = Math.ceil((low + high) / 2);
     if (fits(middle)) low = middle;
     else high = middle - 1;
+    yield* yieldWhenBusy;
   }
   return low === 0 ? withoutPassedOn(document) : keeping(low);
-};
+});
 
 const withoutPassedOn = (document: ListingsDocument): ListingsDocument =>
   new ListingsDocument(Struct.omit(document, ["passedOn"]));
@@ -208,11 +217,14 @@ const fitsRelays = (template: PlainEventTemplate): boolean =>
  * split over as few chunks as keep every event under
  * `LISTINGS_MAX_EVENT_BYTES`; each chunk carries the whole document and every
  * part and must be published, empty ones included, with one `created_at`.
+ * `yieldWhenBusy` runs between the slots, before and after encrypting the
+ * document, and between the splits it tries.
  */
-export const encodeListingsEvents = (
+export const encodeListingsEvents = Effect.fnUntraced(function* (
   draft: ListingsDraft,
-  secretKey: NostrSecretKey,
-): Array<PlainEventTemplate> => {
+  conversationKeyOf: (recipient: Pubkey) => Uint8Array,
+  yieldWhenBusy: Effect.Effect<void> = Effect.void,
+) {
   const contentKey = randomBytes(32);
   const contentKeyHex = bytesToHex(contentKey);
   const audiences = draft.audiences.filter(
@@ -240,9 +252,10 @@ export const encodeListingsEvents = (
   const reports = draft.document.reports ?? [];
   const allReports = encodeReports(reports);
   const subjects = new Set(reports.map((r) => r.author));
-  const slots: NostrTags = recipients.map((recipient, index) => {
-    const conversationKey = nip44ConversationKey(secretKey, recipient);
-    return [
+  const slots: Array<NostrTags[number]> = [];
+  for (const [index, recipient] of recipients.entries()) {
+    const conversationKey = conversationKeyOf(recipient);
+    slots.push([
       LISTINGS_SLOT_TAG,
       listingsSlotId(conversationKey),
       encrypt(contentKeyHex, conversationKey),
@@ -266,8 +279,9 @@ export const encodeListingsEvents = (
             ),
           ]
         : []),
-    ];
-  });
+    ]);
+    yield* yieldWhenBusy;
+  }
   const emptyTemplate = chunkTemplates(
     [],
     [],
@@ -277,17 +291,17 @@ export const encodeListingsEvents = (
   const reservedBytes =
     JSON.stringify(emptyTemplate).length +
     JSON.stringify(parts).length +
-    Math.max(SLOTS_ROOM_BYTES, lightestSplitSlotsBytes(slots));
-  const content = encrypt(
-    encodeDocument(
-      withinBudget(
-        new ListingsDocument(Struct.omit(draft.document, ["reports"])),
-        reservedBytes,
-        contentKey,
-      ),
+    (yield* slotsRoomBytes(slots, yieldWhenBusy));
+  const document = encodeDocument(
+    yield* withinBudget(
+      new ListingsDocument(Struct.omit(draft.document, ["reports"])),
+      reservedBytes,
+      yieldWhenBusy,
     ),
-    contentKey,
   );
+  yield* yieldWhenBusy;
+  const content = encrypt(document, contentKey);
+  yield* yieldWhenBusy;
   let templates = chunkTemplates(slots, parts, content, 1);
   for (
     let chunks = 2;
@@ -295,9 +309,10 @@ export const encodeListingsEvents = (
     chunks++
   ) {
     templates = chunkTemplates(slots, parts, content, chunks);
+    yield* yieldWhenBusy;
   }
   return templates;
-};
+});
 
 const CHUNK_D_TAG = new RegExp(`^${LISTINGS_D_TAG}(?::([1-9][0-9]{0,3}))?$`);
 const CHUNK_COUNT = /^[1-9][0-9]{0,3}$/;

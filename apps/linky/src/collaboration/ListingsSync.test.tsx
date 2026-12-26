@@ -3,14 +3,21 @@ import {
   encodeNsec,
   ListingAmount,
   ListingCurrency,
+  Listings,
   ListingsDocument,
+  LinkstrIdentity,
+  NostrTransport,
   type ListingsDraft,
+  type ListingsPublishOptions,
+  RelayPolicy,
+  RelayUrl,
 } from "@linky-fit/linkstr";
 import { AtomRegistry, useAtomValue } from "@linky-fit/linkstr-react";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import {
   createId,
   hiddenListingIdFor,
+  makeContactsRepository,
   makeHiddenListingsRepository,
   makeListingsRepository,
   type Mutation,
@@ -27,7 +34,7 @@ import {
   testPlatformPorts,
 } from "@linky-fit/linky-core/testing/appRegistry";
 import { makeReturningLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
-import { Effect, Exit } from "effect";
+import { Effect, Exit, Layer, ManagedRuntime } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -35,20 +42,24 @@ import { render } from "../../test/render";
 import { ListingsSync } from "./ListingsSync";
 
 const publishListings = vi.hoisted(() =>
-  vi.fn<(draft: ListingsDraft) => Promise<Exit.Exit<void>>>(),
+  vi.fn<
+    (
+      draft: ListingsDraft,
+      options: ListingsPublishOptions,
+    ) => Promise<Exit.Exit<void, unknown>>
+  >(),
 );
 vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@linky-fit/linkstr-react")>()),
   useLinkstrCommands: () => ({ publishListings }),
 }));
 
-let hideApp = () => {};
+const hiddenListeners = vi.hoisted(() => new Set<() => void>());
+const hideApp = () => hiddenListeners.forEach((listener) => listener());
 vi.mock("../platform/appHidden", () => ({
   subscribeAppHidden: (listener: () => void) => {
-    hideApp = listener;
-    return () => {
-      hideApp = () => {};
-    };
+    hiddenListeners.add(listener);
+    return () => hiddenListeners.delete(listener);
   },
 }));
 
@@ -60,7 +71,10 @@ beforeEach(() => {
   vi.useFakeTimers();
   publishListings.mockReset().mockResolvedValue(Exit.void);
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 const advance = (ms: number) =>
   act(() => vi.advanceTimersByTimeAsync(ms).then(() => {}));
@@ -192,6 +206,119 @@ it("sends a queued listing at once when the app goes to the background", async (
   await advance(100);
   await act(async () => goToBackground(registry));
   expect(publishListings).toHaveBeenCalledOnce();
+});
+
+it("hurries a publish under way when the app goes to the background", async () => {
+  const device = deviceWithGroupListing();
+  const { registry } = await renderSync(device);
+  publishListings.mockReturnValue(new Promise(() => {}));
+  await act(async () => {
+    device.hydrate();
+    device.syncRetired();
+  });
+  await advance(2_000);
+  const hurried = vi.fn();
+  void publishListings.mock.calls[0]?.[1].hurry?.then(hurried);
+  await advance(1_000);
+  expect(hurried).not.toHaveBeenCalled();
+  await act(async () => goToBackground(registry));
+  expect(hurried).toHaveBeenCalledOnce();
+});
+
+/** Publishes to a relay that keeps what it gets; answers how many readers each event has. Encoding pauses after every step. */
+const publishToRelay = () => {
+  const readers: Array<number> = [];
+  const relay = RelayUrl.make("wss://relay.test");
+  const runtime = ManagedRuntime.make(
+    Listings.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          LinkstrIdentity.fromSecretKey(me.secretKey),
+          RelayPolicy.fixed({ readRelays: [relay], writeRelays: [relay] }),
+          Layer.succeed(NostrTransport, {
+            publish: (_relays, { tags }) =>
+              Effect.sync(() => {
+                readers.push(tags.filter(([tag]) => tag === "slot").length);
+                return [{ relay, accepted: true, detail: null }];
+              }),
+            subscribe: () => Effect.never,
+            fetch: () => Effect.die("not under test"),
+          }),
+        ),
+      ),
+    ),
+  );
+  let time = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => (time += 20));
+  publishListings.mockImplementation((draft, options) =>
+    runtime.runPromiseExit(
+      Effect.asVoid(
+        Effect.flatMap(Listings, (listings) =>
+          listings.publish(draft, options),
+        ),
+      ),
+    ),
+  );
+  return readers;
+};
+
+/** A device whose rows tell of a change only a second after it is stored. */
+const withLateNotice = (
+  device: ReturnType<typeof deviceWithGroupListing>,
+): typeof device => ({
+  ...device,
+  store: {
+    ...device.store,
+    subscribeTable: (scope, name, listener) =>
+      device.store.subscribeTable(
+        scope,
+        name,
+        () => void setTimeout(listener, 1_000),
+      ),
+  },
+});
+
+const untilEncoding = async (
+  device: ReturnType<typeof deviceWithGroupListing>,
+) => {
+  await act(async () => {
+    device.hydrate();
+    device.syncRetired();
+  });
+  while (publishListings.mock.calls.length === 0) await advance(1);
+};
+
+it.each(["known to the app", "only stored so far"] as const)(
+  "sends only the newest draft when it changes during the encoding and the app goes to the background, the change %s",
+  async (moment) => {
+    const device = withLateNotice(deviceWithGroupListing());
+    const readers = publishToRelay();
+    const { kv, registry } = await renderSync(device);
+    await untilEncoding(device);
+    await act(async () => {
+      if (moment === "known to the app") blockPubkey(kv, alice);
+      else
+        Effect.runSync(
+          makeContactsRepository(device.store).remove(device.aliceId),
+        );
+    });
+    await act(async () => goToBackground(registry));
+    await advance(5_000);
+    expect(readers).toEqual([]);
+    await returnToApp(registry);
+    await advance(5_000);
+    expect(readers).toEqual([1]);
+  },
+);
+
+it("sends nothing any more when the account is left during the encoding", async () => {
+  const device = deviceWithGroupListing();
+  const readers = publishToRelay();
+  const { registry } = await renderSync(device);
+  await untilEncoding(device);
+  await act(async () => registry.set(sessionAtom, { _tag: "SignedOut" }));
+  await advance(5_000);
+  expect(readers).toEqual([]);
 });
 
 it("sends no queued listing to a contact blocked while the app goes to the background", async () => {

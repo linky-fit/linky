@@ -1,10 +1,12 @@
-import { Effect, Layer, Result, Stream } from "effect";
+import { Effect, Exit, Layer, Result, Stream } from "effect";
 import type { Event as NostrToolsEvent, Filter } from "nostr-tools";
+import { encrypt } from "nostr-tools/nip44";
 import { PrivateImage } from "../chat/domain";
 import { Pubkey, RelayUrl, UnixSeconds } from "../domain/primitives";
 import { Inspector } from "../inspector/Inspector";
 import type { InspectorEvent } from "../inspector/events";
 import { signPlainEvent } from "../internal/plainEvent";
+import { nip44ConversationKey } from "../internal/secp256k1";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
 import { NostrTransport } from "../services/NostrTransport";
 import type { NostrTransportService } from "../services/NostrTransport";
@@ -15,6 +17,7 @@ import type { SignedPlainEvent } from "../testing";
 import {
   decodeListingsEvent,
   encodeListingsEvents,
+  encryptedLength,
   LISTINGS_KIND,
   LISTINGS_MAX_EVENT_BYTES,
 } from "./codec";
@@ -30,7 +33,7 @@ import {
   SharedListing,
 } from "./domain";
 import type { ListingsUpdated } from "./events";
-import { Listings } from "./Listings";
+import { Listings, ListingsDraftOutdated } from "./Listings";
 
 const alice = makeIdentity();
 const bob = makeIdentity();
@@ -71,6 +74,13 @@ const listingsEvent = (
   return event;
 };
 
+const encodeEvents = (author: LinkstrIdentityService, draft: ListingsDraft) =>
+  Effect.runSync(
+    encodeListingsEvents(draft, (recipient) =>
+      nip44ConversationKey(author.secretKey, recipient),
+    ),
+  );
+
 /** Every chunk of one publish, signed with the publish's one `created_at`. */
 const chunkEvents = (
   author: LinkstrIdentityService,
@@ -78,9 +88,9 @@ const chunkEvents = (
   createdAt: number,
   content: ListingsDocument = document,
 ): Array<SignedPlainEvent> =>
-  encodeListingsEvents(
+  encodeEvents(
+    author,
     new ListingsDraft({ document: content, recipients }),
-    author.secretKey,
   ).map((template) =>
     signPlainEvent(template, UnixSeconds.make(createdAt), author.secretKey),
   );
@@ -153,7 +163,8 @@ const listingImage = new PrivateImage({
 describe("listing audiences", () => {
   const honey = new Listing({ ...eggs, id: "honey", title: "Med z lesa" });
   const audienceEvents = (recipients: ReadonlyArray<Pubkey>) =>
-    encodeListingsEvents(
+    encodeEvents(
+      alice,
       new ListingsDraft({
         document,
         recipients,
@@ -161,7 +172,6 @@ describe("listing audiences", () => {
           new ListingsAudience({ listings: [honey], recipients: [bob.pubkey] }),
         ],
       }),
-      alice.secretKey,
     ).map((template) =>
       signPlainEvent(template, UnixSeconds.make(base), alice.secretKey),
     );
@@ -207,6 +217,20 @@ describe("listing audiences", () => {
       documentOf(decodeListingsEvent(withoutParts, bob.secretKey)),
     ).toEqual(document);
   });
+});
+
+it("knows the length of a payload without encrypting it, at every padding step", () => {
+  const key = new Uint8Array(32).fill(1);
+  const steps = [32, 64, 224, 256, 320, 512, 1_024, 4_096, 40_960, 45_056];
+  for (const bytes of [1, ...steps, 65_535].flatMap((step) => [
+    step,
+    step + 1,
+  ])) {
+    const text = "x".repeat(bytes);
+    expect(encryptedLength(text)).toBe(encrypt(text, key).length);
+  }
+  const czech = "Domácí vajíčka 🥚";
+  expect(encryptedLength(czech)).toBe(encrypt(czech, key).length);
 });
 
 describe("network listings", () => {
@@ -349,4 +373,132 @@ describe("Listings.watch", () => {
         expect(JSON.stringify(routed())).not.toContain(listingImage.nonce);
       }),
     ));
+});
+
+/** Runs `body` with a publishing service whose relay takes everything, telling `onSent` of each event. */
+const withPublish = <A, E>(
+  onSent: (event: SignedPlainEvent) => void,
+  body: (listings: Listings["Service"]) => Effect.Effect<A, E>,
+): Promise<A> =>
+  Effect.runPromise(
+    Effect.flatMap(Listings, body).pipe(
+      Effect.provide(
+        Listings.layer.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              LinkstrIdentity.fromSecretKey(alice.secretKey),
+              Layer.succeed(NostrTransport, {
+                ...watchTransport([]),
+                publish: (relays, event) =>
+                  Effect.sync(() => {
+                    if (event.kind === LISTINGS_KIND) onSent(event);
+                    return relays.map((relay) => ({
+                      relay,
+                      accepted: true as const,
+                      detail: "ok",
+                    }));
+                  }),
+              }),
+              RelayPolicy.fixed({
+                readRelays: [relayA],
+                writeRelays: [relayA],
+              }),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+/** What `reader` sees in the end: the document of the newest event with a slot of theirs. */
+const newestFor = (
+  events: ReadonlyArray<SignedPlainEvent>,
+  reader: LinkstrIdentityService,
+) =>
+  events
+    .toSorted((x, y) => x.created_at - y.created_at)
+    .flatMap((event) => {
+      const read = decodeListingsEvent(event, reader.secretKey);
+      return Result.isSuccess(read) && read.success.reachesReader
+        ? [read.success.document]
+        : [];
+    })
+    .at(-1);
+
+describe("Listings.publish", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("sends the rest at once when told to hurry, though the timers it pauses with stand still", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const readers = Array.from({ length: 60 }, () => makeIdentity());
+    const sent: Array<SignedPlainEvent> = [];
+    let hurryUp = () => {};
+    const hurry = new Promise<void>((resolve) => (hurryUp = resolve));
+    const publishing = withPublish(
+      (event) => sent.push(event),
+      (listings) =>
+        listings.publish(
+          new ListingsDraft({
+            document,
+            recipients: readers.map(({ pubkey }) => pubkey),
+          }),
+          { hurry },
+        ),
+    );
+    await new Promise((done) => setImmediate(done));
+    expect(sent).toEqual([]);
+
+    hurryUp();
+    await publishing;
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.tags.filter(([tag]) => tag === "slot")).toHaveLength(
+      readers.length,
+    );
+  });
+
+  it("stops at the event before which the draft changed, and the next publish replaces it for every reader", async () => {
+    const readers = Array.from({ length: 60 }, () => makeIdentity());
+    const draft = (title: string) =>
+      new ListingsDraft({
+        document: new ListingsDocument({
+          listings: Array.from(
+            { length: 58 },
+            (_, index) =>
+              new Listing({
+                ...eggs,
+                id: `long-${index}`,
+                title,
+                description: "x".repeat(LISTING_DESCRIPTION_MAX_LENGTH),
+              }),
+          ),
+        }),
+        recipients: readers.map(({ pubkey }) => pubkey),
+      });
+    const sent: Array<SignedPlainEvent> = [];
+    let current = true;
+    const [outdated, corrected] = await withPublish(
+      (event) => {
+        sent.push(event);
+        current = false;
+      },
+      (listings) =>
+        Effect.gen(function* () {
+          const first = yield* Effect.exit(
+            listings.publish(draft("Before"), { isCurrent: () => current }),
+          );
+          const partly = sent.length;
+          yield* listings.publish(draft("After"));
+          return [{ first, partly }, sent.length - partly] as const;
+        }),
+    );
+    expect(corrected).toBeGreaterThan(1);
+    expect(outdated.partly).toBe(1);
+    expect(outdated.first).toMatchObject(
+      Exit.fail(new ListingsDraftOutdated()),
+    );
+    for (const reader of readers)
+      expect(newestFor(sent, reader)?.listings?.[0]?.title).toBe("After");
+  });
 });
