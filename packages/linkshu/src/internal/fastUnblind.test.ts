@@ -322,6 +322,37 @@ describe("FastOutputData", () => {
     },
   );
 
+  it.each([
+    ["the point at infinity", "00"],
+    ["an x past the field", "02" + "ff".repeat(32)],
+    ["an x that is not on the curve", "02" + scalarToHex(5n)],
+    ["an unknown prefix", "05" + G.toHex(true).slice(2)],
+    ["a short point", G.toHex(true).slice(0, -2)],
+    ["an uncompressed point", G.toHex(false)],
+    ["nothing", ""],
+  ])("treats %s as cashu-ts does", (_, point) => {
+    const { output, keyset, signature } = signed();
+    const broken = { ...signature, C_: point };
+    for (const answer of [broken, withoutDleq(broken)])
+      expectSameOutcome({ output, keyset, signature: answer });
+    const keys = { [AMOUNT.toString()]: point };
+    for (const answer of [signature, withoutDleq(signature)])
+      expectSameOutcome({
+        output,
+        keyset: { ...keyset, keys },
+        signature: answer,
+      });
+  });
+
+  it("fails as cashu-ts does when the unblinded point is infinity", () => {
+    const output = outputWith(1n);
+    const { id } = output.blindedMessage;
+    const signature = { id, amount: AMOUNT, C_: G.toHex(true) };
+    expect(
+      expectSameOutcome({ output, keyset: keysetOf(id, 1n), signature }),
+    ).toBeInstanceOf(Error);
+  });
+
   const otherPoint = G.multiply(12345n).toHex(false);
   const withEcdh = (
     computeSecret: (secret: Uint8Array) => Uint8Array,
@@ -344,6 +375,10 @@ describe("FastOutputData", () => {
 
   it.each<[string, object]>([
     ["missing", {}],
+    [
+      "too old to convert keys",
+      { createECDH: nodeCrypto.createECDH, ECDH: undefined },
+    ],
     [
       "throwing",
       withEcdh(() => {
