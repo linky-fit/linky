@@ -15,7 +15,7 @@ export type CborValue =
 /** One CBOR item filling all of `bytes`; tags are dropped. Throws on malformed input, in time bounded by its size. */
 export const decodeCbor = (bytes: Uint8Array): CborValue => {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const text = new TextDecoder();
+  const text = new TextDecoder("utf-8", { ignoreBOM: true });
   let offset = 0;
 
   /** The start of the next `size` bytes, which are now read. */
@@ -54,13 +54,13 @@ export const decodeCbor = (bytes: Uint8Array): CborValue => {
 
   const readMap = (info: number): CborValue => {
     const items = readItems(info, 2);
-    const entries: Array<[string | number, CborValue]> = [];
+    const entries: Array<[string, CborValue]> = [];
     for (let i = 0; i < items.length; i += 2) {
       const key = items[i];
-      if (typeof key !== "string" && typeof key !== "number")
+      if (key !== null && typeof key === "object")
         throw new TypeError("CBOR map key");
       if (i + 1 === items.length) throw new TypeError("CBOR key without value");
-      entries.push([key, items[i + 1]]);
+      entries.push([String(key), items[i + 1]]);
     }
     return Object.fromEntries(entries);
   };
