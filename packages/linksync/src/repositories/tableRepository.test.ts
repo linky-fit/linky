@@ -51,6 +51,24 @@ describe("tableRepository", () => {
     expect(runNow(store.activeIndex("contacts"))).toBe(0);
   });
 
+  it("rotates a burst of short imported names before framing fills a shard", () => {
+    const { store } = linkyStore();
+    const contacts = tableRepository(store, "contacts", "contact");
+    runNow(store.rotate("contacts"));
+    for (let batch = 0; batch < 20; batch++) {
+      runNow(
+        contacts.insertAllIfAbsent(
+          Array.from({ length: 50 }, () => ({
+            id: createId<"Contact">(),
+            name: NonEmptyString1000.orThrow("Ada"),
+          })),
+        ),
+      );
+    }
+    expect(runNow(store.activeIndex("contacts"))).toBe(2);
+    expect(runNow(contacts.all)).toHaveLength(1000);
+  });
+
   describe("insertIfAbsent", () => {
     const rumorId = RumorId.make("ab".repeat(32));
     const message = (content: string) => ({

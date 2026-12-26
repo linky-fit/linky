@@ -7,7 +7,8 @@ import {
   TokenText,
   UnixSeconds,
 } from "@linky-fit/linkshu";
-import { createId } from "@linky-fit/linksync";
+import { createId, makeContactsRepository } from "@linky-fit/linksync";
+import { makeTestLinkyStore } from "@linky-fit/linky-core/testing/linkyStore";
 import { Effect, Schema } from "effect";
 import { act, useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -41,7 +42,7 @@ const mount = async (
     Pick<HookParams, "contacts" | "contactsRepository">
   > | null = null,
 ) => {
-  const insert = vi.fn();
+  const insertAllIfAbsent = vi.fn();
   const update = vi.fn();
   const pushToast = vi.fn();
   let transfer: ReturnType<typeof useAppDataTransfer> | undefined;
@@ -51,8 +52,8 @@ const mount = async (
       loadCashuProofs: () => Promise.resolve([]),
       contacts: [],
       contactsRepository: {
-        insert: () => {
-          insert();
+        insertAllIfAbsent: () => {
+          insertAllIfAbsent();
           throw new Error("Unexpected contact insert");
         },
         update: () => {
@@ -75,7 +76,7 @@ const mount = async (
   };
   await renderIntoDocument(<Harness />);
   if (!transfer) throw new Error("Transfer hook did not mount");
-  return { transfer, insert, update, pushToast };
+  return { transfer, insertAllIfAbsent, update, pushToast };
 };
 
 describe("useAppDataTransfer", () => {
@@ -87,7 +88,7 @@ describe("useAppDataTransfer", () => {
   });
 
   it("rejects a backup containing wallet rows before writing contacts when the wallet is unavailable", async () => {
-    const { transfer, insert, update, pushToast } = await mount();
+    const { transfer, insertAllIfAbsent, update, pushToast } = await mount();
     const file = Object.assign(new File([], "backup.txt"), {
       text: async () =>
         JSON.stringify({
@@ -96,7 +97,7 @@ describe("useAppDataTransfer", () => {
         }),
     });
     await act(() => transfer.handleImportAppDataFilePicked(file));
-    expect(insert).not.toHaveBeenCalled();
+    expect(insertAllIfAbsent).not.toHaveBeenCalled();
     expect(update).not.toHaveBeenCalled();
     expect(pushToast).toHaveBeenCalledWith(en.importWalletNotReady);
   });
@@ -144,46 +145,81 @@ describe("useAppDataTransfer", () => {
     expect(importCashuOperation).toHaveBeenCalledOnce();
   });
 
+  const contactsStore = () =>
+    makeContactsRepository(makeTestLinkyStore().store);
+
+  const contactsFile = (
+    contacts: ReadonlyArray<
+      { name: string; npub?: string; lnAddress?: string } | string
+    >,
+  ) => ({
+    text: async () => JSON.stringify({ contacts }),
+  });
+
   it("matches imported contacts by npub and never by lightning address", async () => {
-    const insert = vi.fn<HookParams["contactsRepository"]["insert"]>(
-      () => Effect.void,
-    );
-    const update = vi.fn<HookParams["contactsRepository"]["update"]>(
-      () => Effect.void,
-    );
+    const contactsRepository = contactsStore();
+    for (const contact of [
+      { name: "Alice", npub: "npub1alice", lnAddress: "shared@linky.fit" },
+      { name: "Bob", lnAddress: "bob@linky.fit" },
+    ])
+      Effect.runSync(
+        contactsRepository.insert({ id: createId<"Contact">(), ...contact }),
+      );
     const { transfer } = await mount(walletUnavailable, {
-      contacts: [
-        {
-          id: createId<"Contact">(),
-          name: "Alice",
-          npub: "npub1alice",
-          lnAddress: "shared@linky.fit",
-        },
-        { id: createId<"Contact">(), name: "Bob", lnAddress: "bob@linky.fit" },
-      ],
-      contactsRepository: { insert, update },
-    });
-    const file = Object.assign(new File([], "backup.txt"), {
-      text: async () =>
-        JSON.stringify({
-          contacts: [
-            {
-              name: "Mallory",
-              npub: "npub1mallory",
-              lnAddress: "shared@linky.fit",
-            },
-            { name: "Bob", lnAddress: "BOB@linky.fit" },
-            { name: "Bobby", lnAddress: "bob@linky.fit" },
-          ],
-        }),
+      contacts: Effect.runSync(contactsRepository.all),
+      contactsRepository,
     });
 
-    await act(() => transfer.handleImportAppDataFilePicked(file));
+    await act(() =>
+      transfer.handleImportAppDataFilePicked(
+        contactsFile([
+          {
+            name: "Mallory",
+            npub: "npub1mallory",
+            lnAddress: "shared@linky.fit",
+          },
+          { name: "Mallory again", npub: "npub1mallory" },
+          { name: "Bob", lnAddress: "BOB@linky.fit" },
+          { name: "Bobby", lnAddress: "bob@linky.fit" },
+          "broken",
+        ]),
+      ),
+    );
 
-    expect(update).not.toHaveBeenCalled();
-    expect(insert.mock.calls.map(([row]) => row.name)).toEqual([
-      "Mallory",
-      "Bobby",
+    expect(
+      Effect.runSync(contactsRepository.all).map(({ name }) => name),
+    ).toEqual(["Alice", "Bob", "Mallory", "Bobby"]);
+  });
+
+  it("stores and counts every contact but the one the store refuses", async () => {
+    const stored = contactsStore();
+    const { transfer, pushToast } = await mount(walletUnavailable, {
+      contactsRepository: {
+        ...stored,
+        insertAllIfAbsent: (rows) =>
+          rows.some(({ name }) => name === "Contact 60")
+            ? Effect.die(new Error("refused"))
+            : stored.insertAllIfAbsent(rows),
+      },
+    });
+    const names = Array.from({ length: 120 }, (_, i) => `Contact ${i}`);
+
+    await act(() =>
+      transfer.handleImportAppDataFilePicked(
+        contactsFile([
+          ...names.map((name) => ({
+            name,
+            ...(name === "Contact 60" ? { npub: "npub1retry" } : {}),
+          })),
+          { name: "Retry", npub: "npub1retry" },
+        ]),
+      ),
+    );
+
+    expect(Effect.runSync(stored.all).map(({ name }) => name)).toEqual([
+      ...names.filter((name) => name !== "Contact 60"),
+      "Retry",
     ]);
+    expect(pushToast).toHaveBeenCalledWith(expect.stringContaining("120"));
   });
 });
