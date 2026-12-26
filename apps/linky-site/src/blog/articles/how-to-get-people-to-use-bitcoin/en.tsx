@@ -9,9 +9,8 @@ export function Body() {
         For many years, I’ve been trying to figure out how to get bitcoin into
         people’s hands. Even long-time bitcoiners often don’t want to pay with
         bitcoin. At best, they slowly accumulate it, and they don’t really feel
-        like they’re missing anything. They buy it on exchanges, pay fees,
-        expose their personal information, and need a third party’s blessing for
-        every transaction.
+        like they’re missing anything. What would give them a reason to spend a
+        little of it?
       </Paragraph>
       <Paragraph>
         I sometimes hear people say that bitcoin doesn’t need anyone and that,
@@ -201,36 +200,30 @@ export function Body() {
         bitcoin, all of those things will remain just flashes of activity.
       </Paragraph>
 
-      <Heading>Proxy payments</Heading>
+      <Heading>Pay with a friend</Heading>
       <Paragraph>
         Recently, however, we managed to create a feature that I think can at
         least partially solve this problem. We call it{" "}
-        <Text bold>proxy payments</Text>.
+        <Text bold>Pay with a friend</Text>.
       </Paragraph>
       <Paragraph>
         In the Czech Republic, people increasingly use QR codes for bank
         transfers. You can find them in online shops as well as physical stores.
       </Paragraph>
       <Paragraph>
-        For users, this is still somewhat less convenient than paying by card,
-        but merchants love it because they don’t have to pay card-network fees.
+        Say I order a book online. The shop sends me a QR code for a bank
+        transfer in Czech crowns. I scan it in Linky and choose a few people I
+        trust. Each of them has saved me as a contact, just as I’ve saved them.
+        I ask if one of them can pay for the book. They can see how much it
+        costs and how many sats I’m offering in return.
       </Paragraph>
       <Paragraph>
-        Today, I can pay with bitcoin at any of these businesses. No fees and no
-        KYC.
+        The first person to accept gets the bank details from the QR code and
+        pays the shop from their bank account. I check that the shop has
+        received the payment, then tap to send my friend the agreed number of
+        sats. Their bank or my mint may charge a fee.
       </Paragraph>
-      <Paragraph>
-        I scan the payment QR code using Linky - just as if I were paying a
-        lightning invoice. Linky offers me the option to send the payment
-        request to my contacts.
-      </Paragraph>
-      <Paragraph>I select several friends and send them the offer.</Paragraph>
-      <Paragraph>
-        Whoever accepts it first receives the payment details from the QR code.
-        They pay the merchant from their bank account, and I send them sats in
-        return.
-      </Paragraph>
-      <VideoEmbed src={proxyPaymentsVideo} title="Proxy payments in Linky" />
+      <VideoEmbed src={proxyPaymentsVideo} title="Pay with a friend in Linky" />
 
       <Heading>Is it worth the effort?</Heading>
       <Paragraph>
@@ -238,23 +231,18 @@ export function Body() {
         to pay by bank transfer on my behalf when I could simply pay myself?
       </Paragraph>
       <Paragraph>
-        For me, it’s useful because I don’t have to hold fiat that is losing
-        value.
+        I get to spend a little bitcoin on a book, the shop gets its crowns, and
+        my friend gets a few sats. Next time we meet for lunch at the pub, they
+        can use those sats to pay for a beer.
       </Paragraph>
       <Paragraph>
-        For my friends, it’s useful because they don’t have to use an exchange,
-        pay fees, or expose their personal information. They acquire bitcoin in
-        an interactive way — usually in small amounts.
+        That’s the bit I like. I spent years trying to get more places to accept
+        bitcoin. Here we’ve found a reason to use it between the two of us.
       </Paragraph>
       <Paragraph>
-        As a side benefit for everyone, there is the more abstract fact that you
-        are building the bitcoin network and thereby helping ensure that you’ll
-        be able to use bitcoin in the future as well.
-      </Paragraph>
-      <Paragraph>
-        To use proxy payments comfortably, you need roughly two or three people.
-        Most payments are completed within two minutes. It’s not as direct or
-        fast as paying by card, but it works surprisingly well.
+        In my experience, two or three people are enough. We usually sort it out
+        in a couple of minutes. If nobody’s free, I have to pay for the order
+        some other way.
       </Paragraph>
       <Paragraph>Linky is showing people new ways to use bitcoin.</Paragraph>
       <Paragraph>
