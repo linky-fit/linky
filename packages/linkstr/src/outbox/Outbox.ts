@@ -1,12 +1,15 @@
 import {
   Cause,
   Context,
+  Deferred,
   Duration,
   Effect,
   Exit,
+  Fiber,
   Layer,
   Option,
   Queue,
+  Schedule,
   Semaphore,
   Stream,
 } from "effect";
@@ -40,6 +43,7 @@ import { OperationFailed, PlainOperationSucceeded } from "../inspector/events";
 import { redactInspectorSecrets } from "../internal/redactInspectorSecrets";
 import type { Rumor } from "../internal/nostrEvent";
 import { freshClientId } from "../internal/operations";
+import type { PushSendOptions } from "../internal/wrapSend";
 import { acquireStreamQueue } from "../internal/streamQueue";
 import { nowSeconds } from "../internal/time";
 import { sleepUnlessWoken } from "../internal/wakeups";
@@ -66,6 +70,13 @@ import { OutboxStore } from "./OutboxStore";
 const INITIAL_BACKOFF = Duration.seconds(1);
 const MAX_BACKOFF = Duration.seconds(60);
 const WOKEN_BACKOFF = Duration.seconds(5);
+const STORE_RETRY = Schedule.min([
+  Schedule.exponential(INITIAL_BACKOFF),
+  Schedule.spaced(MAX_BACKOFF),
+]);
+const MAX_UNACCEPTED_SENDS = 4;
+/** Bounds the publishes that wait for relays that never answer. */
+const MAX_UNFINISHED_SENDS = 16;
 
 const freshJobId = Effect.sync(() => OutboxJobId.make(crypto.randomUUID()));
 
@@ -186,7 +197,10 @@ const isOnlineEventTarget = (value: unknown): value is OnlineEventTarget =>
  * `enqueue` persists
  * a normalized job and precomputes its rumor, so the returned `rumorId` is
  * what every delivery retry publishes; a background worker delivers jobs
- * FIFO per peer with invisible backoff retries on delivery errors. Terminal
+ * FIFO per peer with invisible backoff retries on delivery errors. The peer's
+ * next job starts once a relay accepted the recipient copy; the job itself ends
+ * when every relay answered, and a restart before that sends the same rumor
+ * again, without a push mark if the acceptance was persisted. Terminal
  * outcomes surface on `results` — a single-consumer stream — and a terminal
  * job is only deleted by `ack`, so unacked terminals re-emit when the service
  * is rebuilt (at-least-once handshake). Jobs stored under a different identity
@@ -215,7 +229,18 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
     );
 
     const retries = new Set<Queue.Queue<void>>();
-    const slots = Semaphore.makeUnsafe(4);
+    const unaccepted = Semaphore.makeUnsafe(MAX_UNACCEPTED_SENDS);
+    const unfinished = Semaphore.makeUnsafe(MAX_UNFINISHED_SENDS);
+    const started = new Set<OutboxJobId>();
+    /** The job each peer's later ones wait for. */
+    const blocking = new Map<Pubkey, OutboxJobId>();
+    const unblockPeer = (job: StoredOutboxJob) =>
+      Effect.sync(() => {
+        const peer = job.operation.draft.to;
+        if (blocking.get(peer) !== job.jobId) return;
+        blocking.delete(peer);
+        Queue.offerUnsafe(wake, undefined);
+      });
     const target: unknown = globalThis;
     if (isOnlineEventTarget(target)) {
       const flush = (): void => {
@@ -229,41 +254,75 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
 
     const dispatch = (
       operation: OutboxOperation,
+      options: PushSendOptions,
     ): Effect.Effect<
       OutboxReceipt,
       RecipientNotReached | NoRelayReachable | WrapNotDelivered
     > => {
       switch (operation._tag) {
         case "chat.text":
-          return chat.sendText(operation.draft);
+          return chat.sendText(operation.draft, options);
         case "chat.token":
-          return chat.sendToken(operation.draft);
+          return chat.sendToken(operation.draft, options);
         case "chat.image":
-          return chat.sendImage(operation.draft);
+          return chat.sendImage(operation.draft, options);
         case "chat.edit":
-          return chat.edit(operation.draft);
+          return chat.edit(operation.draft, options);
         case "chat.delete":
-          return chat.deleteMessage(operation.draft);
+          return chat.deleteMessage(operation.draft, options);
         case "reaction":
-          return reactions.react(operation.draft);
+          return reactions.react(operation.draft, options);
         case "reaction.retract":
-          return reactions.retract(operation.draft);
+          return reactions.retract(operation.draft, options);
         case "appMessage":
           return appMessages.send(operation.draft);
       }
     };
+
+    /** Sends once; ends when every relay answered. */
+    const attempt = (job: StoredOutboxJob) =>
+      Effect.gen(function* () {
+        const accepted = yield* Deferred.make<void>();
+        const onAccepted = store
+          .update(new StoredOutboxJob({ ...job, accepted: true }))
+          .pipe(
+            // A full storage must not fail a message the recipient has.
+            Effect.ignoreCause,
+            Effect.andThen(unblockPeer(job)),
+            Effect.andThen(Deferred.succeed(accepted, undefined)),
+          );
+        const sending = yield* unaccepted.withPermits(1)(
+          Effect.gen(function* () {
+            const fiber = yield* Effect.forkChild(
+              dispatch(job.operation, {
+                onAccepted,
+                ...(job.accepted && { pushMark: false }),
+              }),
+            );
+            yield* Effect.raceFirst(
+              Deferred.await(accepted),
+              Fiber.await(fiber),
+            );
+            return fiber;
+          }),
+        );
+        return yield* Fiber.join(sending);
+      }).pipe(unfinished.withPermits(1));
 
     const settle = (
       job: StoredOutboxJob,
       result: OutboxResult,
     ): Effect.Effect<void> =>
       Effect.gen(function* () {
-        yield* store.update(
-          new StoredOutboxJob({
-            ...job,
-            state: { _tag: "awaiting-ack", result },
-          }),
-        );
+        // A full storage throws. The job is done, so only the write runs again.
+        yield* store
+          .update(
+            new StoredOutboxJob({
+              ...job,
+              state: { _tag: "awaiting-ack", result },
+            }),
+          )
+          .pipe(Effect.sandbox, Effect.retry(STORE_RETRY), Effect.orDie);
         yield* Queue.offer(terminals, result);
         inspector.emit(() =>
           result._tag === "OutboxJobSucceeded"
@@ -291,30 +350,28 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
       Effect.gen(function* () {
         let backoff = INITIAL_BACKOFF;
         while (true) {
-          const attempt = yield* Effect.exit(
-            slots.withPermits(1)(dispatch(job.operation)),
-          );
-          if (Exit.isSuccess(attempt)) {
+          const sent = yield* Effect.exit(attempt(job));
+          if (Exit.isSuccess(sent)) {
             return yield* settle(
               job,
               new OutboxJobSucceeded({
                 jobId: job.jobId,
                 ref: job.ref,
-                receipt: attempt.value,
+                receipt: sent.value,
               }),
             );
           }
-          if (Cause.hasInterruptsOnly(attempt.cause)) {
+          if (Cause.hasInterruptsOnly(sent.cause)) {
             return yield* Effect.interrupt;
           }
-          if (Option.isNone(Cause.findErrorOption(attempt.cause))) {
+          if (Option.isNone(Cause.findErrorOption(sent.cause))) {
             return yield* settle(
               job,
               new OutboxJobFailed({
                 jobId: job.jobId,
                 ref: job.ref,
                 reason: "unexpected-error",
-                detail: Cause.pretty(attempt.cause),
+                detail: Cause.pretty(sent.cause),
               }),
             );
           }
@@ -346,26 +403,24 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
       }
     });
 
-    const active = new Set<Pubkey>();
     yield* Effect.forkScoped(
       Effect.gen(function* () {
         yield* emitStartup;
         while (true) {
+          const queued = new Set<OutboxJobId>();
           for (const job of fifo(yield* store.loadAll)) {
+            if (job.state._tag !== "queued") continue;
+            queued.add(job.jobId);
             const peer = job.operation.draft.to;
-            if (job.state._tag !== "queued" || active.has(peer)) continue;
-            active.add(peer);
+            if (blocking.has(peer) || started.has(job.jobId)) continue;
+            blocking.set(peer, job.jobId);
+            started.add(job.jobId);
             yield* Effect.forkChild(
-              runToTerminal(job).pipe(
-                Effect.ensuring(
-                  Effect.sync(() => {
-                    active.delete(peer);
-                    Queue.offerUnsafe(wake, undefined);
-                  }),
-                ),
-              ),
+              runToTerminal(job).pipe(Effect.ensuring(unblockPeer(job))),
             );
           }
+          // A worker can finish while this scan still sees its queued snapshot.
+          for (const id of started) if (!queued.has(id)) started.delete(id);
           yield* Queue.take(wake);
         }
       }),

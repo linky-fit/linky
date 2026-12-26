@@ -77,7 +77,7 @@ A deletion names the message by `deleteOf` (its rumor id) and `deleteOfKind` (`t
 
 `sendToken` delivers **recipient first**: the self copy is published only after a relay accepted the recipient copy, so an own echo of a token message always means the recipient's copy reached a relay. A token send no relay accepted for the recipient therefore fails with `NoRelayReachable`, never `RecipientNotReached`.
 
-Push: `sendText` and `sendImage` tag the recipient's wrap with `["linky", "push"]` so a push server can notify. `sendToken`, `edit` and `deleteMessage` do not; follow a token send with a push-marked [payment notice](./payment-kinds.md#payment-notices) when the recipient should be woken up.
+`sendText` and `sendImage` tag the recipient's wrap with `["linky", "push"]` so a push server can notify. Pass `{ pushMark: false }` as the second argument to suppress that mark on replay. `sendToken`, `edit` and `deleteMessage` omit the mark. Follow a token send with a push-marked [payment notice](./payment-kinds.md#payment-notices) when the recipient should be woken up.
 
 ### Images and files
 
