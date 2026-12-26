@@ -33,7 +33,10 @@ import {
 import { useEffectiveProfile } from "@linky-fit/linky-core/react/profile/useEffectiveProfile";
 import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
+import {
+  formatChatDayLabel,
+  formatShortNpub,
+} from "@linky-fit/linky-core/utils/formatting";
 import { normalizeSearchText } from "@linky-fit/linky-core/utils/searchText";
 import {
   Avatar,
@@ -334,7 +337,7 @@ function Conversation({
         : undefined,
     [group.messages, me, unreadAfterSec],
   );
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
   const { push } = useNavigate();
   const {
     effectiveProfileName: profileName,
@@ -403,7 +406,10 @@ function Conversation({
     [latestActions, list, menu],
   );
   const renderRow = useCallback(
-    ({ message, ...layout }: (typeof rows)[number], preview = false) => {
+    (
+      { message, startsDay, ...layout }: (typeof rows)[number],
+      preview = false,
+    ) => {
       const sender = people.find((person) => person.pubkey === message.from);
       const replied =
         message.replyTo === null
@@ -418,6 +424,11 @@ function Conversation({
         <GroupMessageRow
           {...layout}
           message={message}
+          dayLabel={
+            startsDay
+              ? formatChatDayLabel(message.sentAt * 1000, lang, t)
+              : null
+          }
           firstUnread={message === firstUnread}
           senderName={sender?.name ?? null}
           senderUri={sender?.uri}
@@ -444,6 +455,7 @@ function Conversation({
       byId,
       firstUnread,
       getNpubMessageContactInfo,
+      lang,
       me,
       people,
       rowActions,

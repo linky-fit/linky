@@ -1,15 +1,12 @@
 import { SafetyButton } from "../contacts/Moderation";
 import {
+  type ChatGroupPosition,
   formatChatTime,
-  messageLayout,
   parseInlineEntities,
 } from "@linky-fit/linky-core/lib/chatMessageLayout";
 import type { GroupText } from "@linky-fit/linky-core/react/messages/useGroupConversations";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
-import {
-  formatChatDayLabel,
-  normalizeLocale,
-} from "@linky-fit/linky-core/utils/formatting";
+import { normalizeLocale } from "@linky-fit/linky-core/utils/formatting";
 import {
   parseSharedListingMessage,
   type Pubkey,
@@ -48,8 +45,12 @@ export interface GroupRowActions {
   readonly onOpenSharedListing: (shared: SharedListing) => void;
 }
 
-interface GroupMessageRowProps extends ReturnType<typeof messageLayout> {
+interface GroupMessageRowProps {
   readonly message: GroupText;
+  /** Set on the first message of a day. "Today" goes out of date, so the row cannot keep the label itself. */
+  readonly dayLabel: string | null;
+  readonly groupPosition: ChatGroupPosition;
+  readonly showTime: boolean;
   /** The first message the user had not read when the conversation opened. */
   readonly firstUnread: boolean;
   /** Null for the user's own message. */
@@ -73,7 +74,7 @@ interface GroupMessageRowProps extends ReturnType<typeof messageLayout> {
 /** One message of a group conversation, with the day it starts, its sender and its reactions. */
 export const GroupMessageRow = memo(function GroupMessageRow({
   message,
-  startsDay,
+  dayLabel,
   groupPosition,
   showTime,
   firstUnread,
@@ -93,11 +94,7 @@ export const GroupMessageRow = memo(function GroupMessageRow({
   if (message.renamedTo !== null && !message.deleted && !preview)
     return (
       <Stack gap="$none">
-        {startsDay ? (
-          <DaySeparator
-            label={formatChatDayLabel(message.sentAt * 1000, lang, t)}
-          />
-        ) : null}
+        {dayLabel === null ? null : <DaySeparator label={dayLabel} />}
         {firstUnread ? <UnreadDivider /> : null}
         <Row alignItems="center" justifyContent="center">
           <Text
@@ -236,11 +233,7 @@ export const GroupMessageRow = memo(function GroupMessageRow({
   if (preview) return bubble;
   return (
     <Stack gap="$none">
-      {startsDay ? (
-        <DaySeparator
-          label={formatChatDayLabel(message.sentAt * 1000, lang, t)}
-        />
-      ) : null}
+      {dayLabel === null ? null : <DaySeparator label={dayLabel} />}
       {firstUnread ? <UnreadDivider /> : null}
       <VirtualListHighlight>
         {senderName === null ? (
