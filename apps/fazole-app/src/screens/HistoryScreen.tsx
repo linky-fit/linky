@@ -8,12 +8,15 @@ import {
   Pill,
   Row,
   Sheet,
+  size,
+  space,
   Stack,
   Text,
+  VirtualList,
 } from "@linky-fit/ui";
 import type { TransactionId } from "@linky-fit/domain";
 import type { Pubkey } from "@linky-fit/linkstr";
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { copy } from "../copy";
 import {
   canHideFromHistory,
@@ -22,6 +25,7 @@ import {
   groupByDay,
   relativeDay,
   type DirectTransfer,
+  type HistoryDay,
   type HistoryEntry,
   type Payment,
 } from "../domain";
@@ -45,8 +49,11 @@ import {
 import { nowSeconds } from "../utils/time";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DetailRows, type Detail } from "./DetailRows";
-import { Page } from "./Page";
+import { PageTitle, WithTopBar } from "./Page";
 import { methodIcons, methodLabel, statusTones } from "./paymentLabels";
+
+/** `Page`'s narrow column inside its gutter. */
+const COLUMN_WIDTH = size.sheetWidth - 2 * space.xl;
 
 const dayTitle = (startSec: number, nowSec: number) => {
   const relative = relativeDay(startSec, nowSec);
@@ -57,6 +64,32 @@ const dayTitle = (startSec: number, nowSec: number) => {
       : formatDay(startSec);
 };
 
+type HistoryItem =
+  | { readonly kind: "day"; readonly day: HistoryDay; readonly first: boolean }
+  | {
+      readonly kind: "entry";
+      readonly entry: HistoryEntry;
+      readonly firstInDay: boolean;
+      readonly lastInDay: boolean;
+    };
+
+/** Day headings and entries as separate items, so the list mounts one screenful of a busy day at a time. */
+const historyItems = (days: readonly HistoryDay[]): HistoryItem[] =>
+  days.flatMap((day, dayIndex): HistoryItem[] => [
+    { kind: "day", day, first: dayIndex === 0 },
+    ...day.entries.map(
+      (entry, i): HistoryItem => ({
+        kind: "entry",
+        entry,
+        firstInDay: i === 0,
+        lastInDay: i === day.entries.length - 1,
+      }),
+    ),
+  ]);
+
+const keyOfItem = (item: HistoryItem): string =>
+  item.kind === "day" ? `day:${item.day.startSec}` : item.entry.id;
+
 export function HistoryScreen() {
   const { history } = useAppServices();
   const entries = useHistory();
@@ -64,50 +97,38 @@ export function HistoryScreen() {
   const [hidingId, setHidingId] = useState<TransactionId | null>(null);
   const [nowSec] = useState(nowSeconds);
   const selected = entries.find((entry) => entry.id === selectedId);
+  const items = useMemo(() => historyItems(groupByDay(entries)), [entries]);
+  const renderItem = useCallback(
+    (item: HistoryItem) => (
+      <Stack width="100%" maxWidth={COLUMN_WIDTH} alignSelf="center">
+        {item.kind === "day" ? (
+          <DayHeading day={item.day} first={item.first} nowSec={nowSec} />
+        ) : (
+          <EntryRow item={item} onSelect={setSelectedId} />
+        )}
+      </Stack>
+    ),
+    [nowSec],
+  );
 
   return (
-    <Page title={copy.sections.history} testID="history-screen">
-      {entries.length === 0 ? (
-        <EmptyState
-          icon="History"
-          title={copy.history.emptyTitle}
-          description={copy.history.emptyDescription}
+    <>
+      <WithTopBar topBar={<PageTitle title={copy.sections.history} />}>
+        <VirtualList
+          testID="history-screen"
+          data={items}
+          keyOf={keyOfItem}
+          renderItem={renderItem}
+          gap="none"
+          empty={
+            <EmptyState
+              icon="History"
+              title={copy.history.emptyTitle}
+              description={copy.history.emptyDescription}
+            />
+          }
         />
-      ) : (
-        groupByDay(entries).map((day) => (
-          <Stack key={day.startSec} gap="$xs">
-            <Row justifyContent="space-between" paddingVertical="$sm">
-              <Text eyebrow role="heading">
-                {dayTitle(day.startSec, nowSec)}
-              </Text>
-              <Text
-                variant="caption"
-                color="$colorMuted"
-                fontVariant={["tabular-nums"]}
-              >
-                {copy.history.dayTotal(formatCzk(day.paidTotal))}
-              </Text>
-            </Row>
-            <Card paddingVertical="$sm" gap="$none">
-              {day.entries.map((entry) =>
-                entry.kind === "payment" ? (
-                  <PaymentRow
-                    key={entry.id}
-                    payment={entry.payment}
-                    onPress={() => setSelectedId(entry.id)}
-                  />
-                ) : (
-                  <DirectTransferRow
-                    key={entry.id}
-                    transfer={entry.transfer}
-                    onPress={() => setSelectedId(entry.id)}
-                  />
-                ),
-              )}
-            </Card>
-          </Stack>
-        ))
-      )}
+      </WithTopBar>
       <Sheet
         open={selected !== undefined}
         onOpenChange={(open) => {
@@ -137,7 +158,72 @@ export function HistoryScreen() {
           setHidingId(null);
         }}
       />
-    </Page>
+    </>
+  );
+}
+
+function DayHeading({
+  day,
+  first,
+  nowSec,
+}: {
+  readonly day: HistoryDay;
+  readonly first: boolean;
+  readonly nowSec: number;
+}) {
+  return (
+    <Row
+      justifyContent="space-between"
+      paddingVertical="$sm"
+      marginTop={first ? "$none" : "$xl"}
+      marginBottom="$xs"
+    >
+      <Text eyebrow role="heading">
+        {dayTitle(day.startSec, nowSec)}
+      </Text>
+      <Text
+        variant="caption"
+        color="$colorMuted"
+        fontVariant={["tabular-nums"]}
+      >
+        {copy.history.dayTotal(formatCzk(day.paidTotal))}
+      </Text>
+    </Row>
+  );
+}
+
+/** An entry on its slice of the day's card, whose corners and end padding fall to the first and last entry. */
+function EntryRow({
+  item: { entry, firstInDay, lastInDay },
+  onSelect,
+}: {
+  readonly item: Extract<HistoryItem, { readonly kind: "entry" }>;
+  readonly onSelect: (id: string) => void;
+}) {
+  const top = firstInDay ? "$card" : "$none";
+  const bottom = lastInDay ? "$card" : "$none";
+  return (
+    <Card
+      gap="$none"
+      paddingTop={firstInDay ? "$sm" : "$none"}
+      paddingBottom={lastInDay ? "$sm" : "$none"}
+      borderTopLeftRadius={top}
+      borderTopRightRadius={top}
+      borderBottomLeftRadius={bottom}
+      borderBottomRightRadius={bottom}
+    >
+      {entry.kind === "payment" ? (
+        <PaymentRow
+          payment={entry.payment}
+          onPress={() => onSelect(entry.id)}
+        />
+      ) : (
+        <DirectTransferRow
+          transfer={entry.transfer}
+          onPress={() => onSelect(entry.id)}
+        />
+      )}
+    </Card>
   );
 }
 

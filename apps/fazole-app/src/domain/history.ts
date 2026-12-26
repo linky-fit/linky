@@ -82,7 +82,9 @@ export const groupByDay = (entries: readonly HistoryEntry[]): HistoryDay[] => {
   const days = new Map<number, HistoryEntry[]>();
   for (const entry of entries) {
     const day = startOfDaySec(entry.atSec);
-    days.set(day, [...(days.get(day) ?? []), entry]);
+    const dayEntries = days.get(day);
+    if (dayEntries) dayEntries.push(entry);
+    else days.set(day, [entry]);
   }
   return [...days]
     .sort(([a], [b]) => b - a)
@@ -91,7 +93,7 @@ export const groupByDay = (entries: readonly HistoryEntry[]): HistoryDay[] => {
       paidTotal: CzkAmount.make(
         dayEntries.reduce((total, entry) => total + entry.receivedCzk, 0),
       ),
-      entries: [...dayEntries].sort((a, b) => b.atSec - a.atSec),
+      entries: dayEntries.sort((a, b) => b.atSec - a.atSec),
     }));
 };
 

@@ -33,17 +33,19 @@ export function Page({
     </ScrollView>
   );
   if (!title) return page;
+  return <WithTopBar topBar={<PageTitle title={title} />}>{page}</WithTopBar>;
+}
+
+/** The top bar of a page in the narrow column. */
+export function PageTitle({ title }: { readonly title: string }) {
   return (
-    <Stack flex={1} gap="$none" minHeight={0}>
-      <Stack width="100%" maxWidth="$sheetWidth" alignSelf="center">
-        <TopBar title={title} />
-      </Stack>
-      {page}
+    <Stack width="100%" maxWidth="$sheetWidth" alignSelf="center">
+      <TopBar title={title} />
     </Stack>
   );
 }
 
-/** A full-height column: a fixed top bar above a scrolling page. */
+/** A full-height column: a fixed top bar above a scrolling page or list. */
 export function WithTopBar({
   topBar,
   children,
