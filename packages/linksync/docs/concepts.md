@@ -42,9 +42,9 @@ Peer listings are a copy of what relays serve, kept so every device shows a cont
 
 ## Forgetting
 
-A forgettable scope keeps its newest N shards, the active one included. Messages keep 4: three retired shards of recent context after a rotation, and a fresh device's initial conversation history bounded to roughly 1 MiB of local value bytes at the byte threshold. It is not a message-count or age guarantee.
+A forgettable scope keeps its newest N shards, the active one included. Messages keep 4: three retired shards of recent context after a rotation, and a fresh device's initial conversation history of roughly 1 MiB of local value bytes at the normal byte threshold. It is not a message-count or age guarantee.
 
-Messages from unknown senders keep 2, so spam from unknown senders neither grows the conversation history nor stays in it: a rotation still leaves the previous shard's messages visible, and a fresh device reads at most roughly 512 KiB of them. They rotate on the messages thresholds because their rows have the same shape. `messageScopes` lists the two scopes that hold messages, which a user forgets together.
+Messages from unknown senders keep 2, so spam from unknown senders neither grows the conversation history nor stays in it: a rotation still leaves the previous shard's messages visible, and a fresh device reads roughly 512 KiB of them at the normal byte threshold. They rotate on the messages thresholds because their rows have the same shape. `messageScopes` lists the two scopes that hold messages, which a user forgets together.
 
 A fresh device reads and subscribes only the newest N shards. An existing device retains its older locally held shards across rotations and reloads until an explicit forget, remembered through the device-local `ShardRetention` port ([core](./core.md#device-local-retention)). `ShardStore.forget(scope?)` narrows one scope, or every forgettable scope, to its newest window: it deletes each forgotten shard owner locally (rows and history, including any leftover rows below an earlier retention boundary) in ascending order, persists retention only after each confirmed deletion, unsubscribes deleted owners in every tab and notifies readers; Evolu relay history remains.
 
