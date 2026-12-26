@@ -88,12 +88,13 @@ export function WalletHome() {
   const blocked = useAtomValue(waitingQuoteMintsAtom);
   const { loaded, whole } = useWalletInventory();
   const { cashuTotalBalance } = useWalletBalance();
+  // During a restore 0 only means that no money has arrived yet.
+  const showsBalance = loaded && (whole || cashuTotalBalance > 0);
   return (
     <Stack flexGrow={1} gap="$xxl" justifyContent="space-between">
       <Stack gap="$xxl">
         <Stack alignItems="center" gap="$xs" paddingTop="$xxl">
-          {/* A long restore shows a part of the balance, but not a 0 that only means nothing has arrived. */}
-          {loaded && (whole || cashuTotalBalance > 0) ? (
+          {showsBalance ? (
             <DisplayAmount
               amount={cashuTotalBalance}
               accessibilityLabel={t("cashuBalance")}
@@ -109,7 +110,7 @@ export function WalletHome() {
               gap="$sm"
               testID="wallet-balance-arriving"
             >
-              <Spinner />
+              {showsBalance ? <Spinner /> : null}
               <Text variant="caption" color="$colorMuted" textAlign="center">
                 {t("walletStillRestoring")}
               </Text>
