@@ -133,6 +133,7 @@ final class BeaconEngine: NSObject, CBCentralManagerDelegate, CBPeripheralManage
             trade = next
             // A fresh nonce keeps one (slot, nonce) mask from ever covering two different states.
             nonce &+= 1
+            nearby.forEach { notifyMatch($0.key, state: $0.value.state) }
         }
     }
 
@@ -612,9 +613,7 @@ final class BeaconEngine: NSObject, CBCentralManagerDelegate, CBPeripheralManage
             return
         }
         dispatchNearby()
-        if state != BeaconCodec.stateNearby, notified.insert(pubkey).inserted {
-            notifyTrade(pubkey, state: state)
-        }
+        notifyMatch(pubkey, state: state)
     }
 
     // CoreBluetooth reports one manufacturer data blob per callback, so Android's two identity blocks are
@@ -643,6 +642,16 @@ final class BeaconEngine: NSObject, CBCentralManagerDelegate, CBPeripheralManage
     }
 
     // MARK: Trade notifications
+
+    /// Notifies once per contact and session, and only when one side has the cash the other needs.
+    private func notifyMatch(_ pubkey: String, state: UInt8) {
+        guard trade != BeaconCodec.stateNearby, state != BeaconCodec.stateNearby, state != trade else {
+            return
+        }
+        if notified.insert(pubkey).inserted {
+            notifyTrade(pubkey, state: state)
+        }
+    }
 
     private func notifyTrade(_ pubkey: String, state: UInt8) {
         let name = contacts.first(where: { $0.pubkey == pubkey })?.name ?? ""

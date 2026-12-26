@@ -303,6 +303,7 @@ public final class BeaconService extends Service {
 			nonce = (nonce + 1) & 0xFF;
 			if (instance != null) {
 				instance.refreshFrames();
+				instance.nearby.forEach((pubkey, sighting) -> instance.notifyMatch(pubkey, sighting.state()));
 			}
 		});
 	}
@@ -641,9 +642,7 @@ public final class BeaconService extends Service {
 			return;
 		}
 		dispatchNearby();
-		if (state != BeaconCodec.STATE_NEARBY && notified.add(pubkey)) {
-			notifyTrade(pubkey, state);
-		}
+		notifyMatch(pubkey, state);
 	}
 
 	private void dispatchNearby() {
@@ -678,6 +677,16 @@ public final class BeaconService extends Service {
 		if (!serialized.equals(lastStatus)) {
 			lastStatus = serialized;
 			BeaconEvents.dispatch(EVENT_STATUS, status);
+		}
+	}
+
+	/** Notifies once per contact and session, and only when one side has the cash the other needs. */
+	private void notifyMatch(String pubkey, int state) {
+		if (trade == BeaconCodec.STATE_NEARBY || state == BeaconCodec.STATE_NEARBY || state == trade) {
+			return;
+		}
+		if (notified.add(pubkey)) {
+			notifyTrade(pubkey, state);
 		}
 	}
 
