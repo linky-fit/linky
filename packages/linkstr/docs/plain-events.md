@@ -79,12 +79,12 @@ Linkstr stores no profile. The watch is newest-wins per session, not per device,
 `ProfileWatch.watch` and [`Listings.watch`](./listings.md#watching) read every author's stored events once. After that, each relay is asked only for events dated since its last complete replay, less 24 hours, so reopening a watch costs almost nothing when nothing changed. A relay still gets the whole history asked:
 
 - for an author it has not replayed yet, or who was missing from a watched set since;
-- for an author of whom `knownUpdatedAt` returns less than was held when the replay was recorded, for example after your cache was cleared or a write to it was lost;
+- for an author of whom `knownUpdatedAt` returns nothing, or less than was held when the replay was recorded, for example because they published nothing yet, your cache was cleared or a write to it was lost;
 - for every author, once 24 hours have passed since it last replayed whole histories.
 
 So your cache must keep what the watch emits and `knownUpdatedAt` must read it. A watch without `knownUpdatedAt` asks again in full for every author it ever emitted an event of.
 
-A replay counts only when the relay itself sent EOSE and your stream consumer has taken every event before it, so consume the stream even when you only need the newest state. An event that reaches a relay more than 24 hours after its `created_at`, or whose author's clock is that far behind, arrives with the next read of whole histories: at most 24 hours later while the watch is open, otherwise when it next opens. The first event of an author without one in your cache is never held back like this.
+A replay counts only when the relay itself sent EOSE and your stream consumer has taken every event before it, so consume the stream even when you only need the newest state. An event that reaches a relay more than 24 hours after its `created_at`, or whose author's clock is that far behind, arrives with the next read of whole histories: at most 24 hours later while the watch is open, otherwise when it next opens.
 
 `WatchCoverageStore` keeps the record. By default it lives in memory for as long as the runtime. To keep it across restarts, supply `WatchCoverageStore.fromStringStorage(localStorage, "myapp.watch_coverage.<pubkey>.")` as `watchCoverageStore` in `runLinkstr`, `linkstrServices` or `LinkstrConfig`; the event kind is appended to the prefix. Key it by pubkey, since what a listings document says depends on the reader. It holds pubkeys and dates, about 80 bytes per author and kind, and losing it costs one read of everything.
 

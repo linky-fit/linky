@@ -37,8 +37,8 @@ interface AuthorWatch {
  * Keeps every relay subscribed to the events of `kind` by `authors`, one
  * resubscribe loop per REQ. A relay is asked only for events since its last
  * complete replay, less an overlap; whole histories are asked for an author it
- * has not replayed yet or who has no event in the cache, and of everyone once a
- * day, also while the watch stays open.
+ * has not replayed yet or whose newest event the cache does not hold, and of
+ * everyone once a day, also while the watch stays open.
  */
 export const watchAuthors = ({
   transport,
