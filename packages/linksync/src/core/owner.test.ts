@@ -1,8 +1,16 @@
-import { deriveShardOwner as evoluDeriveShardOwner } from "@evolu/common";
+import {
+  createShardOwner,
+  deriveShardOwner as evoluDeriveShardOwner,
+  OwnerSecret,
+} from "@evolu/common";
 import { hmac } from "@noble/hashes/hmac.js";
 import { createHmac } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { appOwnerFromMnemonic, deriveShardOwner } from "./owner";
+import {
+  appOwnerFromMnemonic,
+  deriveShardOwner,
+  shardOwnerFromSecret,
+} from "./owner";
 
 vi.mock("@noble/hashes/hmac.js", async (importOriginal) => {
   const noble = await importOriginal<typeof import("@noble/hashes/hmac.js")>();
@@ -73,6 +81,10 @@ describe("deriveShardOwner", () => {
       expect(deriveShardOwner(appOwner, path)).toEqual(
         evoluDeriveShardOwner(appOwner, path),
       );
+    for (const length of [16, 32]) {
+      const secret = OwnerSecret.orThrow(new Uint8Array(length).fill(7));
+      expect(shardOwnerFromSecret(secret)).toEqual(createShardOwner(secret));
+    }
   });
 
   it("derives the same owners through a native createHmac", () => {

@@ -36,8 +36,6 @@ export const laneOwnerFromMnemonic = (mnemonic: string): ShardOwner | null => {
   return secret === null ? null : createShardOwner(secret);
 };
 
-type HmacSha512 = (key: Uint8Array, message: Uint8Array) => Uint8Array;
-
 type CreateHmac = (
   algorithm: "sha512",
   key: Uint8Array,
@@ -48,36 +46,37 @@ const isCreateHmac = (value: unknown): value is CreateHmac =>
 
 // react-native-quick-crypto installs OpenSSL's createHmac on globalThis.crypto,
 // about 40 times faster on Hermes than pure JS; web and Node fall back to noble.
-const hmacSha512 = (): HmacSha512 => {
+export const hmacSha512 = (
+  key: Uint8Array,
+  message: Uint8Array,
+): Uint8Array => {
   const cryptoObj: unknown = globalThis.crypto;
   const createHmac: unknown =
     typeof cryptoObj === "object" && cryptoObj !== null
       ? Reflect.get(cryptoObj, "createHmac")
       : undefined;
   return isCreateHmac(createHmac)
-    ? (key, message) =>
-        new Uint8Array(createHmac("sha512", key).update(message).digest())
-    : (key, message) => hmac(sha512, key, message);
+    ? new Uint8Array(createHmac("sha512", key).update(message).digest())
+    : hmac(sha512, key, message);
 };
 
 const slip21MasterKey = utf8ToBytes("Symmetric key seed");
 
+const slip21Child = (node: Uint8Array, label: string | number): Uint8Array =>
+  hmacSha512(node.subarray(0, 32), utf8ToBytes(`\0${label}`));
+
+const slip21 = (
+  seed: Uint8Array,
+  labels: ReadonlyArray<string | number>,
+): Uint8Array => labels.reduce(slip21Child, hmacSha512(slip21MasterKey, seed));
+
 /**
- * Evolu's `deriveShardOwner` (SLIP-21 over HMAC-SHA512), byte for byte, with
+ * Evolu's `createShardOwner` (SLIP-21 over HMAC-SHA512), byte for byte, with
  * the node every owner key shares derived once instead of three times.
  */
-export const deriveShardOwner = (
-  appOwner: AppOwner,
-  path: ReadonlyArray<string | number>,
-): ShardOwner => {
-  const mac = hmacSha512();
-  const child = (node: Uint8Array, label: string | number) =>
-    mac(node.subarray(0, 32), utf8ToBytes(`\0${label}`));
-  const slip21 = (seed: Uint8Array, labels: ReadonlyArray<string | number>) =>
-    labels.reduce(child, mac(slip21MasterKey, seed));
-  const secret = slip21(appOwner.encryptionKey, path).subarray(32);
+export const shardOwnerFromSecret = (secret: Uint8Array): ShardOwner => {
   const evolu = slip21(secret, ["Evolu"]);
-  const key = (label: string) => child(evolu, label).slice(32);
+  const key = (label: string) => slip21Child(evolu, label).slice(32);
   return {
     type: "ShardOwner",
     id: ownerIdBytesToOwnerId(
@@ -87,3 +86,10 @@ export const deriveShardOwner = (
     writeKey: OwnerWriteKey.orThrow(key("OwnerWriteKey").slice(0, 16)),
   };
 };
+
+/** Evolu's `deriveShardOwner`, byte for byte. */
+export const deriveShardOwner = (
+  appOwner: AppOwner,
+  path: ReadonlyArray<string | number>,
+): ShardOwner =>
+  shardOwnerFromSecret(slip21(appOwner.encryptionKey, path).subarray(32));

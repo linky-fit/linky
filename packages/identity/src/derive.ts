@@ -29,7 +29,7 @@ export interface OwnerMnemonicRequest {
   readonly role: OwnerRole;
 }
 
-const deriveOwnerPath = (
+export const deriveOwnerPath = (
   role: OwnerRole,
   index: OwnerLaneIndex = ZERO_OWNER_LANE_INDEX,
 ): string =>

@@ -29,13 +29,13 @@
 
 import {
   activeNostrIdentityId,
-  laneOwnerFromMnemonic,
   directConversationIdFor,
   keepNewest,
   linkyScopes,
   linkyTableColumns,
   NonEmptyString100,
   settingIdFor,
+  shardOwnerFromSecret,
   type Columns,
   type ContactId,
   type LinkyDbSchema,
@@ -61,10 +61,7 @@ import type {
   TransactionRow,
 } from "./legacyLaneQueries";
 import type { KeyValuePort } from "../platform/ports";
-import {
-  deriveEvoluOwnerMnemonicsFromSlip39,
-  type EvoluOwnerMnemonicRequest,
-} from "../utils/slip39Nostr";
+import { deriveLegacyLaneSecretFromSlip39 } from "../utils/slip39Nostr";
 import { toLegacyTokenRow } from "./legacyTokenRow";
 import { readRowOwnerId } from "./rowOwnerId";
 
@@ -201,27 +198,26 @@ export const deriveLegacyLaneOwners = async (
   slip39Seed: string,
   indexes: LegacyLaneIndexes,
 ): Promise<ReadonlyArray<Owner>> => {
-  const requests: ReadonlyArray<EvoluOwnerMnemonicRequest> = [
-    { role: "identity", index: 0 },
-    ...LEGACY_LANE_SCOPES.flatMap((scope) =>
-      Array.from({ length: indexes[scope] + 1 }, (_, index) => ({
-        role: scope,
+  const lanes = [
+    { role: "identity", index: 0 } as const,
+    ...LEGACY_LANE_SCOPES.flatMap((role) =>
+      Array.from({ length: indexes[role] + 1 }, (_, index) => ({
+        role,
         index,
       })),
     ),
   ];
   const owners: Owner[] = [];
-  for (let i = 0; i < requests.length; i += 1) {
-    // Derive one legacy lane per turn: on Hermes each BIP-85 + PBKDF2 lane
-    // takes ~200 ms, so batching all 5 freezes boot for over a second.
-    if (i > 0) await yieldMacrotask();
-    const mnemonics = await deriveEvoluOwnerMnemonicsFromSlip39(slip39Seed, [
-      requests[i]!,
-    ]);
-    const mnemonic = mnemonics?.[0];
-    if (mnemonic === undefined) return [];
-    const owner = laneOwnerFromMnemonic(mnemonic);
-    if (owner !== null) owners.push(owner);
+  for (const { role, index } of lanes) {
+    // One lane per turn: an old account has over a hundred, so together they would hold the thread.
+    if (owners.length > 0) await yieldMacrotask();
+    const secret = await deriveLegacyLaneSecretFromSlip39(
+      slip39Seed,
+      role,
+      index,
+    );
+    if (secret === null) return [];
+    owners.push(shardOwnerFromSecret(secret));
   }
   return owners;
 };
