@@ -1,5 +1,5 @@
 import { toContactTextFields } from "../../lib/contactFields";
-import { Array as Arr, Effect, Option, Schema, Struct } from "effect";
+import { Effect, Option, Schema, Struct } from "effect";
 import {
   ImportProofDraft,
   LegacyTokenRow,
@@ -8,6 +8,7 @@ import {
 import type { StoredOperation, StoredProof } from "@linky-fit/linkshu";
 import {
   createId,
+  valueBytes,
   type ContactId,
   type ContactInsert,
   type ContactsRepository,
@@ -29,8 +30,8 @@ import type { Translate } from "../../i18n/index";
 
 type ImportableContact = ContactRowLike & { id: ContactId };
 
-/** Even 50 rows full of text stay below the 1 MB a relay keeps per shard. */
 const CONTACT_BATCH_ROWS = 50;
+const CONTACT_BATCH_BYTES = 64 * 1024;
 
 const decodeImportProofDrafts = Schema.decodeUnknownOption(
   Schema.Array(ImportProofDraft),
@@ -232,23 +233,42 @@ export const useAppDataTransfer = <TContact extends ImportableContact>({
       const addressOnlyKey = (
         name: string | null | undefined,
         lnAddress: string | null | undefined,
-      ) => `${(name ?? "").trim()}\n${(lnAddress ?? "").trim().toLowerCase()}`;
+      ) =>
+        `address:${(name ?? "").trim()}\n${(lnAddress ?? "").trim().toLowerCase()}`;
       const existingByNpub = new Map<string, TContact>();
-      const addressOnlyKeys = new Set<string>();
+      const seen = new Set<string>();
       for (const contact of contacts) {
         const npub = (contact.npub ?? "").trim();
         if (npub) existingByNpub.set(npub, contact);
-        else
-          addressOnlyKeys.add(addressOnlyKey(contact.name, contact.lnAddress));
+        else seen.add(addressOnlyKey(contact.name, contact.lnAddress));
       }
-      const newNpubs = new Set<string>();
-      const newContacts: ContactInsert[] = [];
+      const pending = new Map<string, ContactInsert>();
+      let batchBytes = 0;
       const ownNpub = (currentNpub ?? "").trim();
 
       let addedContacts = 0;
       let updatedContacts = 0;
       let addedTokens = 0;
       let restoredOperations = 0;
+
+      const insert = (rows: ReadonlyArray<ContactInsert>) =>
+        runWrite(Effect.asVoid(contactsRepository.insertAllIfAbsent(rows)));
+      const flush = async () => {
+        if (!pending.size) return;
+        if ((await insert([...pending.values()])).ok) {
+          addedContacts += pending.size;
+          for (const key of pending.keys()) seen.add(key);
+        } else {
+          // A refused batch fails as a whole. Reuse its ids if the write landed late.
+          for (const [key, row] of pending) {
+            if (!(await insert([row])).ok) continue;
+            addedContacts += 1;
+            seen.add(key);
+          }
+        }
+        pending.clear();
+        batchBytes = 0;
+      };
 
       for (const item of importedContacts) {
         const rec = asRecord(item);
@@ -266,15 +286,6 @@ export const useAppDataTransfer = <TContact extends ImportableContact>({
         if (npub && npub === ownNpub) continue;
 
         const existing = npub ? existingByNpub.get(npub) : undefined;
-        if (
-          !existing &&
-          (npub
-            ? newNpubs.has(npub)
-            : addressOnlyKeys.has(addressOnlyKey(name, lnAddress)))
-        ) {
-          continue;
-        }
-
         const payload = toContactTextFields({
           name,
           npub,
@@ -298,23 +309,24 @@ export const useAppDataTransfer = <TContact extends ImportableContact>({
           );
           if (result.ok) updatedContacts += 1;
         } else {
-          newContacts.push({ id: createId<"Contact">(), ...payload });
-          if (npub) newNpubs.add(npub);
-          else addressOnlyKeys.add(addressOnlyKey(name, lnAddress));
+          const key = npub ? `npub:${npub}` : addressOnlyKey(name, lnAddress);
+          if (pending.has(key)) await flush();
+          if (seen.has(key)) continue;
+          const row = { id: createId<"Contact">(), ...payload };
+          const bytes = Object.values(row).reduce<number>(
+            (sum, value) => sum + valueBytes(value),
+            0,
+          );
+          if (
+            pending.size === CONTACT_BATCH_ROWS ||
+            batchBytes + bytes > CONTACT_BATCH_BYTES
+          )
+            await flush();
+          pending.set(key, row);
+          batchBytes += bytes;
         }
       }
-
-      const insertContacts = (rows: ReadonlyArray<ContactInsert>) =>
-        runWrite(Effect.asVoid(contactsRepository.insertAllIfAbsent(rows)));
-      for (const batch of Arr.chunksOf(newContacts, CONTACT_BATCH_ROWS)) {
-        if ((await insertContacts(batch)).ok) {
-          addedContacts += batch.length;
-          continue;
-        }
-        // One refused row fails its whole batch, so the others are stored one by one.
-        for (const row of batch)
-          if ((await insertContacts([row])).ok) addedContacts += 1;
-      }
+      await flush();
 
       if (
         importCashuProofs !== null &&

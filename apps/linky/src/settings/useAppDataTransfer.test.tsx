@@ -206,13 +206,20 @@ describe("useAppDataTransfer", () => {
 
     await act(() =>
       transfer.handleImportAppDataFilePicked(
-        contactsFile(names.map((name) => ({ name }))),
+        contactsFile([
+          ...names.map((name) => ({
+            name,
+            ...(name === "Contact 60" ? { npub: "npub1retry" } : {}),
+          })),
+          { name: "Retry", npub: "npub1retry" },
+        ]),
       ),
     );
 
-    expect(Effect.runSync(stored.all).map(({ name }) => name)).toEqual(
-      names.filter((name) => name !== "Contact 60"),
-    );
-    expect(pushToast).toHaveBeenCalledWith(expect.stringContaining("119"));
+    expect(Effect.runSync(stored.all).map(({ name }) => name)).toEqual([
+      ...names.filter((name) => name !== "Contact 60"),
+      "Retry",
+    ]);
+    expect(pushToast).toHaveBeenCalledWith(expect.stringContaining("120"));
   });
 });

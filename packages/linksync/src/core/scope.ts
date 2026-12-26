@@ -15,8 +15,10 @@ export interface RotationRule {
   readonly maxMutations: number;
   /** Minimum time between two rotations of one scope. */
   readonly cooldownMs: number;
-  /** Rotate at this many bytes even during the cooldown; without it the cooldown always holds. */
+  /** Rotate at this many bytes even during the cooldown. */
   readonly burstBytes?: number;
+  /** A burst of small rows can fill the relay with framing alone. */
+  readonly burstMutations?: number;
 }
 
 /** Lives in the app owner: one fixed partition, never rotated or forgotten. */

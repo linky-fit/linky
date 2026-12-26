@@ -27,10 +27,11 @@ const messageRotation: RotationRule = {
   burstBytes: 2 * SHARD_MAX_BYTES,
 };
 
-/** An import stores thousands of contacts within the cooldown, so the bytes alone end it. */
+/** A fast import can reach either limit during the cooldown. */
 const contactRotation: RotationRule = {
   ...rotation(220),
   burstBytes: SHARD_MAX_BYTES,
+  burstMutations: 1_000,
 };
 
 /**
