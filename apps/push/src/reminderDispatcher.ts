@@ -54,7 +54,8 @@ export class ReminderDispatcher {
   private readonly pushDelivery: PushDelivery;
   private readonly intervalMs: number;
   private timer: ReturnType<typeof setInterval> | null = null;
-  private inFlight: Promise<number> | null = null;
+  private readonly workers = new Set<Promise<void>>();
+  private dueThroughSec = 0;
 
   constructor(options: ReminderDispatcherOptions) {
     this.storage = options.storage;
@@ -74,31 +75,33 @@ export class ReminderDispatcher {
       clearInterval(this.timer);
       this.timer = null;
     }
-    await this.inFlight;
+    await Promise.all(this.workers);
   }
 
-  /** One pass: takes every due reminder and delivers it; returns how many were sent to at least one device. */
-  dispatch(nowMs: number): Promise<number> {
-    if (this.inFlight !== null) return this.inFlight;
-    const pass = this.dispatchDue(nowMs).finally(() => {
-      this.inFlight = null;
-    });
-    this.inFlight = pass;
-    return pass;
-  }
-
-  private async dispatchDue(nowMs: number): Promise<number> {
-    const nowSec = Math.floor(nowMs / 1000);
-    this.storage.dropStaleReminders(nowSec - REMINDER_STALE_AFTER_SECONDS);
+  /** Returns how many reminders the workers started this tick attempted to deliver. */
+  async dispatch(nowMs: number): Promise<number> {
+    this.dueThroughSec = Math.floor(nowMs / 1000);
+    this.storage.dropStaleReminders(
+      this.dueThroughSec - REMINDER_STALE_AFTER_SECONDS,
+    );
     let delivered = 0;
     const sendUntilNoneDue = async () => {
       let reminder: StoredReminder | null;
-      while ((reminder = this.storage.takeDueReminder(nowSec)) !== null) {
+      while (
+        (reminder = this.storage.takeDueReminder(this.dueThroughSec)) !== null
+      ) {
         if (await this.deliver(reminder)) delivered += 1;
       }
     };
+    const available = MAX_CONCURRENT_REMINDERS - this.workers.size;
     await Promise.all(
-      Array.from({ length: MAX_CONCURRENT_REMINDERS }, sendUntilNoneDue),
+      Array.from({ length: available }, () => {
+        const worker = sendUntilNoneDue().finally(() =>
+          this.workers.delete(worker),
+        );
+        this.workers.add(worker);
+        return worker;
+      }),
     );
     return delivered;
   }

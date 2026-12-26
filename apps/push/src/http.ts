@@ -426,7 +426,7 @@ export function createHttpHandler({
           notifyAtSecs: body.notifyAtSecs,
           consumedChallengeNonces,
           maxRemindersPerPubkey: config.maxRemindersPerPubkey,
-          nowMs,
+          nowMs: Date.now(),
         });
         console.info(
           `[push] reminders replaced count=${body.notifyAtSecs.length}`,

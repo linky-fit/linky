@@ -34,7 +34,7 @@ beforeEach(() => {
       maxSubscriptionsPerPubkey: 16,
       nowMs,
     });
-    replaceReminders(pubkey, [nowMs / 1000 + index]);
+    replaceReminders(pubkey, [nowMs / 1000 + index + 1]);
   });
 });
 
@@ -85,19 +85,20 @@ it("sends every reminder once while one device hangs and others are refused", as
     storage,
     async (token) => {
       if (token === "token-0") return hanging.promise;
-      await Bun.sleep(1);
       if (token === "token-1") throw new Error("Expo push failed: http_429");
       if (token === "token-2") throw new Error("Expo push failed: http_503");
     },
   );
-  while (sentTo.length < people.length) await Bun.sleep(1);
-  const nextTick = dispatcher.dispatch(nowMs + 75_000);
+  await Bun.sleep(0);
+  expect(sentTo.toSorted()).toEqual(tokens.toSorted());
+  const later = people[3]!;
+  replaceReminders(later.pubkey, [nowMs / 1000 + 75]);
+  await dispatcher.dispatch(nowMs + 75_000);
+  expect(sentTo.slice(people.length)).toEqual([later.token]);
   hanging.resolve();
 
   expect(await pass).toBe(people.length);
-  await nextTick;
   expect(await dispatcher.dispatch(nowMs + 90_000)).toBe(0);
-  expect(sentTo.toSorted()).toEqual(tokens.toSorted());
   expect(load.max).toBe(MAX_CONCURRENT_REMINDERS);
 });
 

@@ -305,6 +305,23 @@ describe("PushStorage recurring reminders", () => {
     });
   });
 
+  it("keeps a waiting reminder without restoring a claimed one on resync", () => {
+    withStorage((storage) => {
+      const reminders = {
+        ...reminderDefaults,
+        pubkey: pubkeyA,
+        notifyAtSecs: [nowSec + 1, nowSec + 2],
+      };
+      storage.replaceReminders(reminders);
+      expect(storage.takeDueReminder(nowSec + 1)?.notifyAtSec).toBe(nowSec + 1);
+      storage.replaceReminders({ ...reminders, nowMs: nowMs + 1000 });
+      expect(storage.getReminders(pubkeyA)).toEqual([nowSec + 2]);
+      storage.replaceReminders({ ...reminders, nowMs: nowMs + 3000 });
+      expect(storage.takeDueReminder(nowSec + 3)?.notifyAtSec).toBe(nowSec + 2);
+      expect(storage.takeDueReminder(nowSec + 3)).toBeNull();
+    });
+  });
+
   it("hands out due reminders once and forgets stale ones unsent", () => {
     withStorage((storage) => {
       storage.replaceReminders({
