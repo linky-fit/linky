@@ -1,15 +1,24 @@
 import { duration } from "@linky-fit/ui";
 import {
   use,
+  useEffect,
   useMemo,
   useRef,
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { Keyboard, Platform, ScrollView, StyleSheet, View } from "react-native";
+import {
+  Keyboard,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from "react-native";
 import {
   KeyboardAvoidingView,
   KeyboardChatScrollView,
+  KeyboardController,
   KeyboardProvider,
   KeyboardStickyView,
   useKeyboardHandler,
@@ -17,6 +26,8 @@ import {
 } from "react-native-keyboard-controller";
 import Animated, {
   Easing,
+  runOnJS,
+  runOnUI,
   useAnimatedReaction,
   useAnimatedStyle,
   useDerivedValue,
@@ -25,11 +36,31 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useBootStatus } from "../bootStatus";
 import { ComposerDockContext } from "./composerDock";
+
+const preloadKeyboard = () => {
+  // Preloading takes the focus from a field that already has it, and closes its keyboard.
+  if (!TextInput.State.currentlyFocusedInput()) KeyboardController.preload();
+};
+
+/** Preloading freezes the UI for up to 0.7 s, so it waits until the UI thread has drawn the first screen. */
+const preloadKeyboardAfterNextFrame = () => {
+  "worklet";
+  requestAnimationFrame(() => runOnJS(preloadKeyboard)());
+};
 
 /** Tracks the on-screen keyboard frame by frame for everything below it. */
 export function KeyboardRoot({ children }: { readonly children: ReactNode }) {
-  return <KeyboardProvider>{children}</KeyboardProvider>;
+  const booted = useBootStatus()._tag === "Booted";
+  useEffect(() => {
+    if (!booted) return;
+    const idle = requestIdleCallback(() =>
+      runOnUI(preloadKeyboardAfterNextFrame)(),
+    );
+    return () => cancelIdleCallback(idle);
+  }, [booted]);
+  return <KeyboardProvider preload={false}>{children}</KeyboardProvider>;
 }
 
 /** Pads its bottom by the part of the keyboard that covers it, moving with the keyboard. */
