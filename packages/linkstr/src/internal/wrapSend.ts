@@ -77,11 +77,15 @@ interface PeerSent {
 export interface PeerSendOptions {
   /** Runs once, when the first relay accepts the recipient copy. */
   readonly onAccepted?: Effect.Effect<void> | undefined;
-  /** False for a message the recipient was already notified about. */
-  readonly pushMark?: boolean | undefined;
+}
+
+export interface PushSendOptions extends PeerSendOptions {
+  /** Suppress a repeat notification on replay. */
+  readonly pushMark?: false;
 }
 
 export interface PeerSendSpec<Draft, Receipt> extends PeerSendOptions {
+  readonly pushMark?: boolean;
   readonly encode: RumorEncoder<Draft>;
   readonly receipt: (outcome: PeerSendOutcome, rumor: Rumor) => Receipt;
   readonly order?: WrapDeliveryOrder;

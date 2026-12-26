@@ -43,7 +43,7 @@ import { OperationFailed, PlainOperationSucceeded } from "../inspector/events";
 import { redactInspectorSecrets } from "../internal/redactInspectorSecrets";
 import type { Rumor } from "../internal/nostrEvent";
 import { freshClientId } from "../internal/operations";
-import type { PeerSendOptions } from "../internal/wrapSend";
+import type { PushSendOptions } from "../internal/wrapSend";
 import { acquireStreamQueue } from "../internal/streamQueue";
 import { nowSeconds } from "../internal/time";
 import { sleepUnlessWoken } from "../internal/wakeups";
@@ -200,7 +200,7 @@ const isOnlineEventTarget = (value: unknown): value is OnlineEventTarget =>
  * FIFO per peer with invisible backoff retries on delivery errors. The peer's
  * next job starts once a relay accepted the recipient copy; the job itself ends
  * when every relay answered, and a restart before that sends the same rumor
- * again, without a push mark once a relay had it. Terminal
+ * again, without a push mark if the acceptance was persisted. Terminal
  * outcomes surface on `results` — a single-consumer stream — and a terminal
  * job is only deleted by `ack`, so unacked terminals re-emit when the service
  * is rebuilt (at-least-once handshake). Jobs stored under a different identity
@@ -254,7 +254,7 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
 
     const dispatch = (
       operation: OutboxOperation,
-      options: PeerSendOptions,
+      options: PushSendOptions,
     ): Effect.Effect<
       OutboxReceipt,
       RecipientNotReached | NoRelayReachable | WrapNotDelivered
@@ -407,20 +407,20 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
       Effect.gen(function* () {
         yield* emitStartup;
         while (true) {
+          const queued = new Set<OutboxJobId>();
           for (const job of fifo(yield* store.loadAll)) {
+            if (job.state._tag !== "queued") continue;
+            queued.add(job.jobId);
             const peer = job.operation.draft.to;
-            if (
-              job.state._tag !== "queued" ||
-              blocking.has(peer) ||
-              started.has(job.jobId)
-            )
-              continue;
+            if (blocking.has(peer) || started.has(job.jobId)) continue;
             blocking.set(peer, job.jobId);
             started.add(job.jobId);
             yield* Effect.forkChild(
               runToTerminal(job).pipe(Effect.ensuring(unblockPeer(job))),
             );
           }
+          // A worker can finish while this scan still sees its queued snapshot.
+          for (const id of started) if (!queued.has(id)) started.delete(id);
           yield* Queue.take(wake);
         }
       }),

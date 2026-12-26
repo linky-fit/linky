@@ -197,7 +197,7 @@ describe("Outbox", () => {
     );
     expect(rumorsForBob(published).map((rumor) => rumor.id)).toEqual(enqueued);
     expect(published.some(hasPushMarker)).toBe(false);
-    expect(Array.from(results, (result) => result.ref)).toEqual([
+    expect(Array.from(results, (result) => result.ref).sort()).toEqual([
       "first",
       "second",
       "third",

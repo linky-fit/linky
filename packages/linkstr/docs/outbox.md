@@ -104,8 +104,8 @@ Everything else (seen receipts, payment notices, bank offers, plain events) is s
 - Delivery errors (`RecipientNotReached`, `NoRelayReachable`, `WrapNotDelivered`) are retried automatically: sleep 1 s, doubling to a 60 s cap, forever. You never retry a queued job yourself.
 - A browser `online` event wakes sleeping retries, and so does a [wakeup](./concepts.md#dead-connections-and-wakeups) of the transport. Enqueueing work for another peer leaves their backoff intact.
 - Only two things end a job without success: an unexpected defect (`OutboxJobFailed` with `reason: "unexpected-error"`) and a job enqueued under another pubkey found at startup (`reason: "identity-changed"`). Jobs are never sent under a different key than they were enqueued with.
-- A job completes, and its result comes, when every relay answered or timed out, so results can come in another order than the jobs. A restart before that sends the same rumor again to every relay, without a push mark when a relay already had it, so the recipient is not notified twice.
-- When the storage refuses to record a finished job, for example because it is full, the write is tried again after 1 s, doubling to 60 s, and the result comes once it is stored. The message is not sent again.
+- A job completes, and its result comes, when every relay answered or timed out, so results can come in another order than the jobs. A restart before the result is stored sends the same rumor again to every relay. If the store recorded a relay's acceptance, the replay omits the push mark. Otherwise the recipient may get a second notification.
+- When the storage refuses to record a finished job, for example because it is full, the write is tried again after 1 s, doubling to 60 s, and the result comes once it is stored. The retry only writes the result. It does not publish the message again within that session.
 - A completed job stays stored as `awaiting-ack` until you `ack(jobId)`. Rebuilding the service re-emits every unacked result (at-least-once), so result handlers must be idempotent.
 
 ## Results

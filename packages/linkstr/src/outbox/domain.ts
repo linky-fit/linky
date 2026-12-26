@@ -150,7 +150,7 @@ export class StoredOutboxJob extends Schema.Class<StoredOutboxJob>(
   pubkey: Pubkey,
   enqueuedAt: UnixSeconds,
   state: OutboxJobState,
-  /** A relay has the recipient copy, so the recipient was already notified. */
+  /** A relay accepted the recipient copy. Suppress the push mark on replay. */
   accepted: Schema.optionalKey(Schema.Boolean),
 }) {}
 

@@ -8,7 +8,11 @@ import {
   recipientInbox,
   sendToPeer,
 } from "../internal/wrapSend";
-import type { PeerSendOptions, PeerSendOutcome } from "../internal/wrapSend";
+import type {
+  PeerSendOptions,
+  PeerSendOutcome,
+  PushSendOptions,
+} from "../internal/wrapSend";
 import {
   encodeDeletionRumor,
   encodeEditRumor,
@@ -39,28 +43,28 @@ export class Chat extends Context.Service<Chat>()("linkstr/Chat", {
 
     const sendText = (
       draft: TextMessageDraft,
-      options?: PeerSendOptions,
+      options?: PushSendOptions,
     ): Effect.Effect<
       ChatMessageReceipt,
       RecipientNotReached | NoRelayReachable
     > =>
       sendToPeer(context, "chat.sendText", draft, {
-        pushMark: true,
-        ...options,
+        pushMark: options?.pushMark !== false,
+        onAccepted: options?.onAccepted,
         encode: encodeTextMessageRumor,
         receipt: chatReceipt,
       });
 
     const sendImage = (
       draft: ImageMessageDraft,
-      options?: PeerSendOptions,
+      options?: PushSendOptions,
     ): Effect.Effect<
       ChatMessageReceipt,
       RecipientNotReached | NoRelayReachable
     > =>
       sendToPeer(context, "chat.sendImage", draft, {
-        pushMark: true,
-        ...options,
+        pushMark: options?.pushMark !== false,
+        onAccepted: options?.onAccepted,
         encode: encodeImageMessageRumor,
         receipt: chatReceipt,
       });
@@ -87,7 +91,7 @@ export class Chat extends Context.Service<Chat>()("linkstr/Chat", {
       RecipientNotReached | NoRelayReachable
     > =>
       sendToPeer(context, "chat.sendToken", draft, {
-        ...options,
+        onAccepted: options?.onAccepted,
         encode: encodeTokenMessageRumor,
         receipt: chatReceipt,
         order: "recipientFirst",
@@ -109,7 +113,7 @@ export class Chat extends Context.Service<Chat>()("linkstr/Chat", {
       RecipientNotReached | NoRelayReachable
     > =>
       sendToPeer(context, "chat.edit", draft, {
-        ...options,
+        onAccepted: options?.onAccepted,
         encode: encodeEditRumor,
         receipt: (outcome) =>
           new MessageEditReceipt({ ...outcome, editOf: draft.editOf }),
@@ -123,7 +127,7 @@ export class Chat extends Context.Service<Chat>()("linkstr/Chat", {
       RecipientNotReached | NoRelayReachable
     > =>
       sendToPeer(context, "chat.deleteMessage", draft, {
-        ...options,
+        onAccepted: options?.onAccepted,
         encode: encodeDeletionRumor,
         receipt: (outcome) =>
           new MessageDeletionReceipt({ ...outcome, deleteOf: draft.deleteOf }),

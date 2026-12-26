@@ -24,7 +24,7 @@ export class Reactions extends Context.Service<Reactions>()(
         RecipientNotReached | NoRelayReachable
       > =>
         sendToPeer(context, "reactions.react", draft, {
-          ...options,
+          onAccepted: options?.onAccepted,
           encode: encodeReactionRumor,
           receipt: (outcome) => new ReactionReceipt(outcome),
         });
@@ -37,7 +37,7 @@ export class Reactions extends Context.Service<Reactions>()(
         RecipientNotReached | NoRelayReachable
       > =>
         sendToPeer(context, "reactions.retract", draft, {
-          ...options,
+          onAccepted: options?.onAccepted,
           encode: encodeRetractionRumor,
           receipt: (outcome) => new RetractionReceipt(outcome),
         });
