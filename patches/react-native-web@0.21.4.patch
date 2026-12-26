@@ -1,12 +1,21 @@
 Keep long lists to the rows near the screen. When an edge of the render window
 fell between two rows, the search for its row found nothing and the list
 rendered every row. A `gap`, rounded positions and, on the web, rows moved by a
-resized header all leave room between rows. @react-native/virtualized-lists carries
-the same fix, so keep both when upgrading, until `elementsThatOverlapOffsets`
-finds a row for such an offset itself.
+resized header all leave room between rows.
+
+Keep a list still when nobody touches it. A row that is not mounted kept the
+position it had when it last was, or a guess once a row was added before it, and
+the empty space standing in for such rows was sized from two of them. So its
+size depended on which rows were mounted: moving the render window moved the
+rows, which moved the window back, without end. Positions are now added up from
+the row heights and the `gap`, which the window does not change.
+
+@react-native/virtualized-lists carries the same two fixes, so keep both patches
+when upgrading until the library finds a row for an offset between two rows, and
+sizes its spacers independently of the mounted rows (not fixed in 0.22.0).
 
 diff --git a/dist/cjs/vendor/react-native/VirtualizeUtils/index.js b/dist/cjs/vendor/react-native/VirtualizeUtils/index.js
-index 92b51860b4d8b24e2935b8e49b6d4e91b82918d4..7422a12248f48066aff3f00d3bfff7479946cab5 100644
+index 92b51860b4d8b24e2935b8e49b6d4e91b82918d4..cdcbd777a5eebf67399579539d2e984bf1bc4062 100644
 --- a/dist/cjs/vendor/react-native/VirtualizeUtils/index.js
 +++ b/dist/cjs/vendor/react-native/VirtualizeUtils/index.js
 @@ -48,6 +48,10 @@ function elementsThatOverlapOffsets(offsets, props, getFrameMetrics, zoomScale)
@@ -20,8 +29,83 @@ index 92b51860b4d8b24e2935b8e49b6d4e91b82918d4..7422a12248f48066aff3f00d3bfff747
    }
    return result;
  }
+diff --git a/dist/cjs/vendor/react-native/VirtualizedList/index.js b/dist/cjs/vendor/react-native/VirtualizedList/index.js
+index f58fbe915aa4170d8bef02a4913f2deea9dfffe5..577702c525ee1c6badc6edd5996c356f94c922e1 100644
+--- a/dist/cjs/vendor/react-native/VirtualizedList/index.js
++++ b/dist/cjs/vendor/react-native/VirtualizedList/index.js
+@@ -321,6 +321,7 @@ class VirtualizedList extends _StateSafePureComponent.default {
+     };
+     this._getSpacerKey = isVertical => isVertical ? 'height' : 'width';
+     this._averageCellLength = 0;
++    this._cellOffsets = [];
+     this._cellRefs = {};
+     this._frames = {};
+     this._footerLength = 0;
+@@ -400,6 +401,12 @@ class VirtualizedList extends _StateSafePureComponent.default {
+       };
+       var curr = this._frames[cellKey];
+       if (!curr || next.offset !== curr.offset || next.length !== curr.length || index !== curr.index) {
++        if (index === 0) {
++          this._cellOffsets = [next.offset];
++        } else if (!curr || next.length !== curr.length) {
++          // The cells after this one move with it.
++          this._cellOffsets.length = Math.min(this._cellOffsets.length, index + 1);
++        }
+         this._totalCellLength += next.length - (curr ? curr.length : 0);
+         this._totalCellsMeasured += curr ? 0 : 1;
+         this._averageCellLength = this._totalCellLength / this._totalCellsMeasured;
+@@ -625,20 +632,37 @@ class VirtualizedList extends _StateSafePureComponent.default {
+     };
+     this.__getFrameMetricsApprox = (index, props) => {
+       var frame = this._getFrameMetrics(index, props);
+-      if (frame && frame.index === index) {
+-        // check for invalid frames due to row re-ordering
++      if (props.getItemLayout) {
+         return frame;
+-      } else {
+-        var data = props.data,
+-          getItemCount = props.getItemCount,
+-          getItemLayout = props.getItemLayout;
+-        (0, _invariant.default)(index >= 0 && index < getItemCount(data), 'Tried to get frame for out of range index ' + index);
+-        (0, _invariant.default)(!getItemLayout, 'Should not have to estimate frames when a measurement metrics function is provided');
+-        return {
+-          length: this._averageCellLength,
+-          offset: this._averageCellLength * index
+-        };
+       }
++      return {
++        length: frame ? frame.length : this._averageCellLength,
++        offset: this._getCellOffset(index, props)
++      };
++    };
++    // A cell that is not mounted keeps the offset it had when it last was. Mixed with the offsets of mounted cells, that
++    // made the size of the spacers depend on which cells are mounted: each move of the render window moved the cells,
++    // which moved the window again, without end. Offsets added up from the lengths do not depend on the window.
++    this._getCellOffset = (index, props) => {
++      if (this._cellOffsetsData !== props.data) {
++        this._cellOffsetsData = props.data;
++        this._cellOffsets.length = Math.min(this._cellOffsets.length, 1);
++      }
++      var offsets = this._cellOffsets;
++      if (offsets.length <= index) {
++        var style = _StyleSheet.default.flatten(props.contentContainerStyle) || {};
++        var axisGap = props.horizontal ? style.columnGap : style.rowGap;
++        var gap = axisGap == null ? style.gap : axisGap;
++        var step = typeof gap === 'number' ? gap : 0;
++        if (offsets.length === 0) {
++          offsets.push(0);
++        }
++        for (var i = offsets.length; i <= index; i++) {
++          var frame = this._getFrameMetrics(i - 1, props);
++          offsets.push(offsets[i - 1] + (frame ? frame.length : this._averageCellLength) + step);
++        }
++      }
++      return offsets[index];
+     };
+     this._getFrameMetrics = (index, props) => {
+       var data = props.data,
 diff --git a/dist/vendor/react-native/VirtualizeUtils/index.js b/dist/vendor/react-native/VirtualizeUtils/index.js
-index ef6b4716b1ec806f576ab96314c30c7f8d711d5a..b8bc541abd91e212f2e9aca3561a51ad6ea2174a 100644
+index ef6b4716b1ec806f576ab96314c30c7f8d711d5a..f74c2e09edd6e8c3523c23ecd5ec0bf44d306700 100644
 --- a/dist/vendor/react-native/VirtualizeUtils/index.js
 +++ b/dist/vendor/react-native/VirtualizeUtils/index.js
 @@ -43,6 +43,10 @@ export function elementsThatOverlapOffsets(offsets, props, getFrameMetrics, zoom
@@ -35,3 +119,78 @@ index ef6b4716b1ec806f576ab96314c30c7f8d711d5a..b8bc541abd91e212f2e9aca3561a51ad
    }
    return result;
  }
+diff --git a/dist/vendor/react-native/VirtualizedList/index.js b/dist/vendor/react-native/VirtualizedList/index.js
+index 7aa9b5ad7db747104379cea97124376b8e8db8d4..37a4873e74519f4b0a6f5bc9a20175b312aeea6f 100644
+--- a/dist/vendor/react-native/VirtualizedList/index.js
++++ b/dist/vendor/react-native/VirtualizedList/index.js
+@@ -315,6 +315,7 @@ class VirtualizedList extends StateSafePureComponent {
+     };
+     this._getSpacerKey = isVertical => isVertical ? 'height' : 'width';
+     this._averageCellLength = 0;
++    this._cellOffsets = [];
+     this._cellRefs = {};
+     this._frames = {};
+     this._footerLength = 0;
+@@ -394,6 +395,12 @@ class VirtualizedList extends StateSafePureComponent {
+       };
+       var curr = this._frames[cellKey];
+       if (!curr || next.offset !== curr.offset || next.length !== curr.length || index !== curr.index) {
++        if (index === 0) {
++          this._cellOffsets = [next.offset];
++        } else if (!curr || next.length !== curr.length) {
++          // The cells after this one move with it.
++          this._cellOffsets.length = Math.min(this._cellOffsets.length, index + 1);
++        }
+         this._totalCellLength += next.length - (curr ? curr.length : 0);
+         this._totalCellsMeasured += curr ? 0 : 1;
+         this._averageCellLength = this._totalCellLength / this._totalCellsMeasured;
+@@ -619,20 +626,37 @@ class VirtualizedList extends StateSafePureComponent {
+     };
+     this.__getFrameMetricsApprox = (index, props) => {
+       var frame = this._getFrameMetrics(index, props);
+-      if (frame && frame.index === index) {
+-        // check for invalid frames due to row re-ordering
++      if (props.getItemLayout) {
+         return frame;
+-      } else {
+-        var data = props.data,
+-          getItemCount = props.getItemCount,
+-          getItemLayout = props.getItemLayout;
+-        invariant(index >= 0 && index < getItemCount(data), 'Tried to get frame for out of range index ' + index);
+-        invariant(!getItemLayout, 'Should not have to estimate frames when a measurement metrics function is provided');
+-        return {
+-          length: this._averageCellLength,
+-          offset: this._averageCellLength * index
+-        };
+       }
++      return {
++        length: frame ? frame.length : this._averageCellLength,
++        offset: this._getCellOffset(index, props)
++      };
++    };
++    // A cell that is not mounted keeps the offset it had when it last was. Mixed with the offsets of mounted cells, that
++    // made the size of the spacers depend on which cells are mounted: each move of the render window moved the cells,
++    // which moved the window again, without end. Offsets added up from the lengths do not depend on the window.
++    this._getCellOffset = (index, props) => {
++      if (this._cellOffsetsData !== props.data) {
++        this._cellOffsetsData = props.data;
++        this._cellOffsets.length = Math.min(this._cellOffsets.length, 1);
++      }
++      var offsets = this._cellOffsets;
++      if (offsets.length <= index) {
++        var style = StyleSheet.flatten(props.contentContainerStyle) || {};
++        var axisGap = props.horizontal ? style.columnGap : style.rowGap;
++        var gap = axisGap == null ? style.gap : axisGap;
++        var step = typeof gap === 'number' ? gap : 0;
++        if (offsets.length === 0) {
++          offsets.push(0);
++        }
++        for (var i = offsets.length; i <= index; i++) {
++          var frame = this._getFrameMetrics(i - 1, props);
++          offsets.push(offsets[i - 1] + (frame ? frame.length : this._averageCellLength) + step);
++        }
++      }
++      return offsets[index];
+     };
+     this._getFrameMetrics = (index, props) => {
+       var data = props.data,
