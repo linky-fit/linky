@@ -258,6 +258,9 @@ export class PushStorage {
         FOREIGN KEY (subscription_id,pubkey) REFERENCES native_subscription_pubkeys(subscription_id,pubkey) ON DELETE CASCADE
       );
 
+      CREATE INDEX IF NOT EXISTS idx_call_devices_subscription_id
+      ON call_devices (subscription_id);
+
       CREATE UNIQUE INDEX IF NOT EXISTS idx_subscriptions_installation_id
       ON subscriptions (installation_id)
       WHERE installation_id IS NOT NULL;
