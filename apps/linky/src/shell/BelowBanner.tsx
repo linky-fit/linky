@@ -1,5 +1,5 @@
-import { Stack } from "@linky-fit/ui";
 import { useState, type ReactNode } from "react";
+import { View } from "react-native";
 import {
   SafeAreaInsetsContext,
   useSafeAreaInsets,
@@ -17,12 +17,11 @@ export function BelowBanner({
   const [shown, setShown] = useState(false);
   return (
     <>
-      <Stack
-        flexShrink={0}
+      <View
         onLayout={({ nativeEvent }) => setShown(nativeEvent.layout.height > 0)}
       >
         {banner}
-      </Stack>
+      </View>
       <SafeAreaInsetsContext.Provider
         value={shown ? { ...insets, top: 0 } : insets}
       >

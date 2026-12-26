@@ -5,6 +5,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
+import { nativeOnLayoutPlugin } from "./nativeOnLayout.js";
 import { noBorderOnFillPlugin } from "./noBorderOnFill.js";
 
 export { uiOnlyPlugin } from "./uiOnly.js";
@@ -124,6 +125,12 @@ export const webAppEslintConfig = defineConfig([
     files: ["**/*.tsx"],
     plugins: { "linky-style": noBorderOnFillPlugin },
     rules: { "linky-style/no-border-on-fill": "error" },
+  },
+  {
+    files: ["**/*.tsx"],
+    ignores: ["**/*.native.tsx"],
+    plugins: { "linky-layout": nativeOnLayoutPlugin },
+    rules: { "linky-layout/native-on-layout": "error" },
   },
 ]);
 

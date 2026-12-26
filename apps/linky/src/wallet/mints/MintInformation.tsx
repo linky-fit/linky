@@ -22,7 +22,7 @@ import {
   typography,
 } from "@linky-fit/ui";
 import { useEffect, useState } from "react";
-import { useWindowDimensions } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { useCopyText } from "../../contacts/clipboard";
 import { MintIcon, MintIdentity, PublishedMintIcon } from "./MintParts";
 import { MintRatings, MintSignals } from "./MintRatings";
@@ -57,16 +57,18 @@ function MintDescription({
         $platform-web={{ overflow: "hidden" }}
         maxHeight={expanded ? undefined : previewLines * lineHeight}
       >
-        <Text
-          variant="label"
-          fontWeight="$regular"
-          color="$colorMuted"
-          flexShrink={0}
+        <View
           onLayout={({ nativeEvent }) => setHeight(nativeEvent.layout.height)}
-          $platform-web={{ wordBreak: "break-word", whiteSpace: "pre-wrap" }}
         >
-          {intro ? intro + "\n" + body : body}
-        </Text>
+          <Text
+            variant="label"
+            fontWeight="$regular"
+            color="$colorMuted"
+            $platform-web={{ wordBreak: "break-word", whiteSpace: "pre-wrap" }}
+          >
+            {intro ? intro + "\n" + body : body}
+          </Text>
+        </View>
       </Stack>
       {canExpand && (
         <Pressable

@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import type { ComponentRef, ReactNode, Ref } from "react";
+import { View as NativeView } from "react-native";
 import { Input, Label } from "tamagui";
 import type { InputProps } from "tamagui";
 import { Row, Stack, Text } from "./layout";
@@ -135,30 +136,35 @@ export function TextField({
           autoFocusNative={props.autoFocus ?? false}
         />
         {trailing ? (
-          <Row
-            position="absolute"
-            right={fieldTrailing.inset}
-            {...(multiline
-              ? { bottom: fieldTrailing.inset }
-              : { top: 0, bottom: 0 })}
-            maxWidth="50%"
+          <NativeView
+            style={{
+              position: "absolute",
+              right: fieldTrailing.inset,
+              ...(multiline
+                ? { bottom: fieldTrailing.inset }
+                : { top: 0, bottom: 0 }),
+              maxWidth: "50%",
+              justifyContent: "center",
+            }}
             onLayout={(event) =>
               setTrailingWidth(event.nativeEvent.layout.width)
             }
           >
-            {typeof trailing === "string" ? (
-              <Text
-                variant="caption"
-                color="$colorMuted"
-                numberOfLines={1}
-                flexShrink={1}
-              >
-                {trailing}
-              </Text>
-            ) : (
-              trailing
-            )}
-          </Row>
+            <Row>
+              {typeof trailing === "string" ? (
+                <Text
+                  variant="caption"
+                  color="$colorMuted"
+                  numberOfLines={1}
+                  flexShrink={1}
+                >
+                  {trailing}
+                </Text>
+              ) : (
+                trailing
+              )}
+            </Row>
+          </NativeView>
         ) : null}
       </Stack>
     </FieldFrame>

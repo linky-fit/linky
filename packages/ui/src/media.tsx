@@ -146,10 +146,6 @@ export function ImageCropPreview({
       overflow="hidden"
       borderRadius="$card"
       backgroundColor="$neutralSoft"
-      onLayout={(event) => {
-        const width = event.nativeEvent.layout.width;
-        if (width > 0) setViewport(width);
-      }}
     >
       <Image
         src={uri}
@@ -170,7 +166,14 @@ export function ImageCropPreview({
         pointerEvents="none"
       />
       {/* Tamagui views ignore responder props on the web; React Native views take them everywhere. */}
-      <NativeView {...responder.panHandlers} style={StyleSheet.absoluteFill} />
+      <NativeView
+        {...responder.panHandlers}
+        style={StyleSheet.absoluteFill}
+        onLayout={(event) => {
+          const width = event.nativeEvent.layout.width;
+          if (width > 0) setViewport(width);
+        }}
+      />
     </View>
   );
 }

@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { useWindowDimensions } from "react-native";
+import { useWindowDimensions, View as NativeView } from "react-native";
 import type { ReactNode } from "react";
 import { View, isWeb, styled } from "tamagui";
 import { AvatarPhoto } from "./avatar-photo";
@@ -414,30 +414,31 @@ export function Amount({ value, unit, caption, size = "lg" }: AmountProps) {
   );
   return (
     <Stack gap="$xs" alignItems="center" maxWidth="100%">
-      <Text
-        ref={ref}
-        // A narrower column or the web font swapping in resizes the text.
-        onLayout={shrinkToFit}
-        variant={variant}
-        {...scaledText(variant, scale)}
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        color="$colorStrong"
-        textAlign="center"
-        fontVariant={["tabular-nums"]}
-      >
-        {value}
-        {unit ? (
-          <Text
-            variant={unitVariant[variant]}
-            {...scaledText(unitVariant[variant], scale)}
-            fontWeight="$semibold"
-            color="$colorMuted"
-          >
-            {` ${unit}`}
-          </Text>
-        ) : null}
-      </Text>
+      {/* A narrower column or the web font swapping in resizes the text. */}
+      <NativeView style={{ maxWidth: "100%" }} onLayout={shrinkToFit}>
+        <Text
+          ref={ref}
+          variant={variant}
+          {...scaledText(variant, scale)}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          color="$colorStrong"
+          textAlign="center"
+          fontVariant={["tabular-nums"]}
+        >
+          {value}
+          {unit ? (
+            <Text
+              variant={unitVariant[variant]}
+              {...scaledText(unitVariant[variant], scale)}
+              fontWeight="$semibold"
+              color="$colorMuted"
+            >
+              {` ${unit}`}
+            </Text>
+          ) : null}
+        </Text>
+      </NativeView>
       {caption ? (
         <Text variant="caption" color="$colorMuted" textAlign="center">
           {caption}

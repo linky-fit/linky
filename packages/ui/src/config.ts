@@ -1,5 +1,10 @@
 import { Platform } from "react-native";
-import { createFont, createTamagui, createTokens } from "tamagui";
+import {
+  createFont,
+  createTamagui,
+  createTokens,
+  setOnLayoutStrategy,
+} from "tamagui";
 import { animations } from "./animations";
 import {
   breakpoint,
@@ -80,6 +85,9 @@ export const config = createTamagui({
     allowedStyleValues: { color: "strict", space: "strict", size: "percent" },
   },
 });
+
+// On the web Tamagui's `onLayout` polls every frame while any element listens; React Native's reports resizes without polling.
+setOnLayoutStrategy("off");
 
 type LinkyConfig = typeof config;
 

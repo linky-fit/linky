@@ -13,6 +13,7 @@ import {
 } from "@linky-fit/ui";
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { View } from "react-native";
 import { useCopy } from "../locale";
 
 // Screens are laid out at a real phone's CSS size, then scaled to the frame.
@@ -94,13 +95,12 @@ export function PhoneFrame({
       alignSelf="center"
       borderWidth={0}
     >
-      <Stack
-        position="absolute"
-        inset={0}
-        onLayout={(event) =>
-          setScale(event.nativeEvent.layout.width / screen.width)
-        }
-      >
+      <Stack position="absolute" inset={0}>
+        <View
+          onLayout={(event) =>
+            setScale(event.nativeEvent.layout.width / screen.width)
+          }
+        />
         <Stack
           position="absolute"
           top={0}
