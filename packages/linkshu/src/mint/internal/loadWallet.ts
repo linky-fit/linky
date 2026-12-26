@@ -2,6 +2,7 @@ import {
   CTSError,
   deriveSecretAndBlindingFactor,
   type Mint,
+  type Proof,
   type RequestFn,
   type Wallet,
 } from "@cashu/cashu-ts";
@@ -17,6 +18,13 @@ import {
 } from "../../internal/nativeSecp256k1";
 
 const WALLET_LOAD_TIMEOUT_MS = 15_000;
+const KNOWN_KEYSET_ID = /^0[01][0-9a-f]+$/;
+
+/** cashu-ts 4.9 and later take the limit from the mint; before it was 100. */
+const maxStatesPerRequest = (wallet: Wallet): number => {
+  const limit: unknown = Reflect.get(wallet, "maxArrayLength");
+  return typeof limit === "number" ? limit : 100;
+};
 
 interface LoadWalletArgs {
   Mint: typeof Mint;
@@ -81,8 +89,17 @@ export const loadWallet = async (
         config,
         outputType,
       );
-    // cashu-ts's own check, which hashes every secret in plain JS.
-    wallet.checkProofsStates = async (proofs) => {
+    const check = wallet.checkProofsStates.bind(wallet);
+    // cashu-ts's own check hashes every secret in plain JS. It still gets
+    // what it may split or refuse: large sets and unknown keyset versions.
+    wallet.checkProofsStates = async (
+      proofs: Array<Pick<Proof, "secret"> & { readonly id?: string }>,
+    ) => {
+      if (
+        proofs.length > maxStatesPerRequest(wallet) ||
+        !proofs.every(({ id }) => KNOWN_KEYSET_ID.test(id ?? ""))
+      )
+        return check(proofs);
       const Ys = proofs.map(({ secret }) =>
         fastHashToCurve(native, utf8ToBytes(secret)).toHex(true),
       );

@@ -9,6 +9,8 @@ import {
 
 export const SECP256K1_ORDER =
   0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+const FIELD_PRIME =
+  0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2fn;
 const CURVE = "secp256k1";
 
 export type Point = ReturnType<typeof pointFromHex>;
@@ -130,6 +132,26 @@ export const multiply = (
   return product;
 };
 
+/**
+ * Proves that no point has this x: x^3 + 7 has no square root when its Jacobi
+ * symbol over the prime field is -1. A tenth of cashu-ts's own check.
+ */
+const isOffCurve = (x: bigint): boolean => {
+  let numerator = (x ** 3n + 7n) % FIELD_PRIME;
+  let denominator = FIELD_PRIME;
+  let symbol = 1;
+  while (numerator !== 0n) {
+    while ((numerator & 1n) === 0n) {
+      numerator >>= 1n;
+      const rest = denominator & 7n;
+      if (rest === 3n || rest === 5n) symbol = -symbol;
+    }
+    if ((numerator & 3n) === 3n && (denominator & 3n) === 3n) symbol = -symbol;
+    [numerator, denominator] = [denominator % numerator, numerator];
+  }
+  return denominator === 1n && symbol === -1;
+};
+
 const HASH_TO_CURVE_DOMAIN = utf8ToBytes("Secp256k1_HashToCurve_Cashu_");
 /** Half of all hashes are the x of a point, so running out means OpenSSL is broken. */
 const MAX_HASHES = 64;
@@ -146,8 +168,10 @@ const firstPoint = (
     let uncompressed: string;
     try {
       uncompressed = convertKey(native, compressed);
-    } catch {
-      continue; // No point has this x.
+    } catch (error) {
+      // OpenSSL also throws when the call itself fails.
+      if (!isOffCurve(BigInt(`0x${bytesToHex(x)}`))) throw error;
+      continue;
     }
     return matchingPoint(uncompressed, compressed);
   }
@@ -155,9 +179,8 @@ const firstPoint = (
 };
 
 /**
- * NUT-00 `hashToCurve`, asking OpenSSL which hash is on the curve. Only for
- * naming and checking existing proofs: a new output keeps cashu-ts's own hash,
- * because its proof would be unspendable if OpenSSL refused a valid point.
+ * NUT-00 `hashToCurve`: OpenSSL finds the first hash that is on the curve.
+ * cashu-ts hashes the message instead whenever a native call fails.
  */
 export const fastHashToCurve = (
   native: NativeSecp256k1,

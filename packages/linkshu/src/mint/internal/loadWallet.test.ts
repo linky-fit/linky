@@ -265,4 +265,18 @@ describe("loadWallet", () => {
       "Could not find state for proof with Y",
     );
   });
+
+  it.each([
+    ["more proofs than one request takes", 501, keyset(1).id],
+    ["a keyset version this build does not know", 1, "02" + "ab".repeat(32)],
+  ])("leaves the states of %s to cashu-ts", async (_, count, id) => {
+    vi.stubGlobal("crypto", nodeCrypto);
+    serveMint([keyset(1)], [{ ...keyset(1), keys }]);
+    const cashuCheck = vi
+      .spyOn(Wallet.prototype, "checkProofsStates")
+      .mockResolvedValue([]);
+    const proofs = Array.from({ length: count }, () => ({ id, secret: "s" }));
+    await (await load()).checkProofsStates(proofs);
+    expect(cashuCheck).toHaveBeenCalledWith(proofs);
+  });
 });

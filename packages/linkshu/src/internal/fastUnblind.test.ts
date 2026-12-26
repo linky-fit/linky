@@ -467,6 +467,27 @@ describe("fastHashToCurve", () => {
     }
   });
 
+  it("returns cashu-ts's point when one call fails on a valid candidate", () => {
+    for (let index = 0; index < 50; index += 1) {
+      const secret = utf8ToBytes(`secret ${index}`);
+      let failures = 0;
+      const convertKey: NativeSecp256k1["ECDH"]["convertKey"] = (...args) => {
+        const converted = node.ECDH.convertKey(...args);
+        if (failures > 0) return converted;
+        failures += 1;
+        throw new Error("Failed to convert Buffer to EC_POINT");
+      };
+      const failing = {
+        createECDH: nodeCrypto.createECDH,
+        ECDH: { convertKey },
+      };
+      expect(fastHashToCurve(failing, secret).toHex(true)).toBe(
+        hashToCurve(secret).toHex(true),
+      );
+      expect(failures).toBe(1);
+    }
+  });
+
   it.each<[string, () => unknown]>([
     [
       "refuses every point",
