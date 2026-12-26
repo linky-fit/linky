@@ -690,6 +690,7 @@
     },
   },
   "patchedDependencies": {
+    "@evolu/common@8.29.0": "patches/@evolu-common@8.29.0.patch",
     "@evolu/react-native@16.4.0": "patches/@evolu-react-native@16.4.0.patch",
     "bysquare@4.0.0": "patches/bysquare@4.0.0.patch",
     "react-native-web@0.21.4": "patches/react-native-web@0.21.4.patch",

@@ -1,0 +1,64 @@
+diff --git a/dist/src/local-first/Shared.js b/dist/src/local-first/Shared.js
+index 523c652d9901128721b86416dfae14159112585b..f8a031502cd36b6156ed7e8a5bd1db0f08f31684 100644
+--- a/dist/src/local-first/Shared.js
++++ b/dist/src/local-first/Shared.js
+@@ -931,6 +931,13 @@ const syncSleepThreshold = 5_000;
+  * the next timer is at most a second away.
+  */
+ const syncLivenessCheckInterval = PositiveMillis.orThrow(5_000);
++/**
++ * How long a snapshot of the sync state waits after the last one: a quarter of a
++ * millisecond per owner, up to this limit. Each snapshot holds every owner, and
++ * a round answers owners one by one, so a snapshot per frame would cost the
++ * square of the owners.
++ */
++const maxSyncStatePublishInterval = 100;
+ const connectingSyncConnection = {
+     type: "Connecting",
+ };
+@@ -1307,16 +1314,35 @@ export const initSharedWorker = (self, { mode = "stored" } = {}) => async (run)
+         disposer.defer(() => {
+             isDisposed = true;
+         });
+-        // Changes within one task publish once.
++        // Changes within one task publish once, and later ones within the interval
++        // once at its end.
+         let isPublishScheduled = false;
++        let publishedAt = Number.NEGATIVE_INFINITY;
++        let publishInterval = 0;
++        let publishTimeoutId = null;
+         const publishSyncState = () => {
+             if (isDisposed || isPublishScheduled)
+                 return;
++            const wait = publishedAt + publishInterval - deps.time.performance.now();
++            // Publishing also ends a grown timeout, which must not wait.
++            const isTimeoutGrown = [...transportsByKey.values()].some(({ timeout }) => timeout > syncRequestTimeout);
++            if (wait > 0 && !isTimeoutGrown) {
++                publishTimeoutId ??= deps.time.setTimeout(() => {
++                    publishTimeoutId = null;
++                    publishSyncState();
++                }, Math.ceil(wait));
++                return;
++            }
+             isPublishScheduled = true;
+             queueMicrotask(() => {
+                 isPublishScheduled = false;
+                 if (isDisposed)
+                     return;
++                publishedAt = deps.time.performance.now();
++                if (publishTimeoutId !== null) {
++                    deps.time.clearTimeout(publishTimeoutId);
++                    publishTimeoutId = null;
++                }
+                 const transports = [...transportsByKey.values()].map(({ id, label, connection }) => ({
+                     type: "WebSocket",
+                     id,
+@@ -1324,6 +1350,8 @@ export const initSharedWorker = (self, { mode = "stored" } = {}) => async (run)
+                     connection,
+                 }));
+                 const tenants = [...currentTenantsByName.values()].map((tenant) => tenant.getSyncTenant());
++                const ownerCount = tenants.reduce((count, tenant) => count + (tenant.type === "Active" ? tenant.owners.length : 0), 0);
++                publishInterval = Math.min(ownerCount / 4, maxSyncStatePublishInterval);
+                 // A grown timeout lasts while a request is outstanding on the socket
+                 // or a database that is not refused has an unsettled route
+                 // through it. Every change to either publishes, including a route that
