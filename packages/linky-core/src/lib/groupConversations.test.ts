@@ -140,6 +140,75 @@ describe("group conversations", () => {
     ]);
   });
 
+  it("reads the same from known rows as from fresh ones, whatever changes, arrives late or is blocked", () => {
+    let seed = 1;
+    const below = (n: number) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return Math.floor((seed / 2 ** 32) * n);
+    };
+    const pick = <T>(items: readonly T[]) => items[below(items.length)]!;
+    const people = [me, alice, bob, carol];
+    const audiences = [
+      [alice, me, bob],
+      [me, bob, alice],
+      [me, alice, carol],
+      people,
+    ];
+    let rows: Parameters<typeof groupConversations>[0] = [];
+    let reader = me;
+    let blocked = new Set<Pubkey>();
+    let nextId = 1;
+    const anyRow = () => {
+      const target = rows.length
+        ? pick(rows).rumorId
+        : RumorId.make("0".repeat(64));
+      const name = pick(["Trip", "Weekend"]);
+      const actions = [
+        { kind: "edit", target, text: pick(["fixed", "fixed again"]) },
+        { kind: "reaction", target, emoji: pick(["👍", "🔥"]) },
+        { kind: "retract", target },
+        { kind: "delete", target },
+      ];
+      const content = pick([
+        { text: pick(["hello", "see you"]) },
+        { subject: name, text: `Gruppe in „${name}“ umbenannt` },
+        { text: "a reply", replyTo: target, root: target },
+        ...actions.map((action) => ({
+          text: null,
+          action: JSON.stringify(action),
+        })),
+      ]);
+      return {
+        ...row(nextId++, pick(people), null, pick(audiences)),
+        // Few distinct times, so rows arrive late and share a second.
+        sentAtSec: 1 + below(30),
+        ...content,
+      };
+    };
+    const steps = [
+      () => (rows = [...rows, anyRow()]),
+      () => (rows = [...rows, anyRow()]),
+      () => {
+        const changed = pick(rows);
+        const { rumorId } = changed;
+        rows = rows.map((r) => (r === changed ? { ...anyRow(), rumorId } : r));
+      },
+      () => {
+        const removed = pick(rows);
+        rows = rows.filter((r) => r !== removed);
+      },
+      () => (blocked = new Set(people.filter(() => below(6) === 0))),
+      () => (reader = pick(people)),
+    ];
+    for (let i = 0; i < 60; i += 1) rows = [...rows, anyRow()];
+    for (let i = 0; i < 300; i += 1) {
+      pick(steps)();
+      expect(groupConversations(rows, reader, blocked)).toEqual(
+        groupConversations(structuredClone(rows), reader, blocked),
+      );
+    }
+  });
+
   it("does not share a bearer token in a note or an encoded payment payload", () => {
     expect(isGroupPayment("Meet up for coffee?")).toBe(false);
     expect(isGroupPayment("Coffee cashuB" + "x".repeat(80))).toBe(true);
