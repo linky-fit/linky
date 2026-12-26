@@ -263,7 +263,7 @@ export interface ShardStore<
   readonly rotate: (
     scope: keyof R & string,
   ) => Effect.Effect<number, ShardDbError | UnknownScope>;
-  /** Rotates when the scope's rule says so and the cooldown has passed. */
+  /** Rotates when the scope's rule says so and the cooldown has passed or the shard holds its `burstBytes`. */
   readonly maybeRotate: (
     scope: keyof R & string,
   ) => Effect.Effect<RotationOutcome, ShardDbError | UnknownScope>;
@@ -1637,7 +1637,9 @@ export const createShardStore = <
         rotatedLocallyAtMs.get(scope),
       ].filter((at): at is number => typeof at === "number");
       const nowMs = yield* Clock.currentTimeMillis;
-      if (rotatedAt.some((at) => nowMs - at < rule.cooldownMs))
+      const burst =
+        rule.burstBytes !== undefined && usage.bytes >= rule.burstBytes;
+      if (!burst && rotatedAt.some((at) => nowMs - at < rule.cooldownMs))
         return { rotated: false, reason: "cooldown" };
       // Concurrent writes each check the rule; only the first one rotates.
       if (rotationInFlight.has(scope))

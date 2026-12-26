@@ -19,6 +19,15 @@ const rotation = (maxMutations: number): RotationRule => ({
 });
 
 /**
+ * A backlog of messages is stored in batches and can outgrow the relay's quota
+ * for one shard within the cooldown, so half that quota ends it early.
+ */
+const messageRotation: RotationRule = {
+  ...rotation(160),
+  burstBytes: 2 * SHARD_MAX_BYTES,
+};
+
+/**
  * The scope registry: the source of truth for owner types, rotation rules and
  * forget policies. `docs/concepts.md` renders it as a table; `scopes.test.ts`
  * fails when the two drift.
@@ -49,12 +58,12 @@ export const linkyScopes = {
   }),
   messages: shardScope({
     tables: ["conversation", "message", "groupMessage", "reaction"],
-    rotation: rotation(160),
+    rotation: messageRotation,
     forget: { keepNewest: 4 },
   }),
   unknownSenders: shardScope({
     tables: ["unknownSenderMessage"],
-    rotation: rotation(160),
+    rotation: messageRotation,
     forget: { keepNewest: 2 },
   }),
   cashu: shardScope({

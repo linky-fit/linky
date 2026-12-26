@@ -26,7 +26,12 @@ export const toyScopes = {
   meta: appScope(["shardPointer", "setting"]),
   notes: shardScope({
     tables: ["note"],
-    rotation: { maxBytes: 1_000, maxMutations: 3, cooldownMs: 1_000 },
+    rotation: {
+      maxBytes: 1_000,
+      maxMutations: 3,
+      cooldownMs: 1_000,
+      burstBytes: 2_000,
+    },
     forget: "never",
   }),
   chats: shardScope({
