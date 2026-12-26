@@ -106,3 +106,26 @@ export const minimumBitcoinSats = (inputFeePpk: number | null): Sats =>
   Sats.make(
     MIN_BITCOIN_SATS * Math.max(1, Math.ceil((inputFeePpk ?? 0) / 1000)),
   );
+
+/** A quote whose sats the wallet holds and the payment it was created for; `null` when a resumed quote no longer tells. */
+export interface MintedPayment {
+  readonly paymentId: string | null;
+  readonly quoteId: string;
+}
+
+/** The payments as the merchant sees them: a pending one is paid once its own quote is minted. */
+export const withMintedPaid = (
+  payments: readonly Payment[],
+  minted: ReadonlySet<MintedPayment>,
+): readonly Payment[] => {
+  const quotes = [...minted];
+  return payments.map((payment) =>
+    payment.status === "pending" &&
+    quotes.some(
+      ({ paymentId, quoteId }) =>
+        paymentId === payment.id && quoteId === payment.bitcoin?.quoteId,
+    )
+      ? { ...payment, status: "paid", method: "lightning" }
+      : payment,
+  );
+};

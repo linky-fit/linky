@@ -8,6 +8,7 @@ import {
   type IncomingCashu,
   minimumBitcoinSats,
   paymentNamedBy,
+  withMintedPaid,
 } from "./bitcoin";
 import { CzkAmount, Sats } from "./money";
 import type { Payment } from "./records";
@@ -130,5 +131,43 @@ describe("minimumBitcoinSats", () => {
     expect(minimumBitcoinSats(100)).toBe(10);
     expect(minimumBitcoinSats(1_000)).toBe(10);
     expect(minimumBitcoinSats(2_500)).toBe(30);
+  });
+});
+
+describe("withMintedPaid", () => {
+  const quoted = (
+    name: string,
+    quoteId: string,
+    overrides: Partial<Payment> = {},
+  ): Payment => {
+    const { bitcoin, ...rest } = payment(name);
+    return {
+      ...rest,
+      bitcoin: bitcoin && { ...bitcoin, quoteId },
+      ...overrides,
+    };
+  };
+  const shown = (...payments: Payment[]) =>
+    withMintedPaid(
+      payments,
+      new Set([{ paymentId: id("sale"), quoteId: "quote-1" }]),
+    ).map(({ status, method }) => [status, method]);
+
+  it("shows a payment paid once its quote is minted, unless its row settled another way", () => {
+    expect(shown(quoted("sale", "quote-1"))).toEqual([["paid", "lightning"]]);
+    expect(
+      shown(quoted("sale", "quote-1", { status: "paid", method: "bank" })),
+    ).toEqual([["paid", "bank"]]);
+    expect(shown(quoted("sale", "quote-1", { status: "cancelled" }))).toEqual([
+      ["cancelled", null],
+    ]);
+  });
+
+  it("leaves a payment pending that has the same quote id at another mint, or another quote by now", () => {
+    const elsewhere = quoted("other-sale", "quote-1");
+    expect(shown(elsewhere, quoted("sale", "quote-2"))).toEqual([
+      ["pending", null],
+      ["pending", null],
+    ]);
   });
 });

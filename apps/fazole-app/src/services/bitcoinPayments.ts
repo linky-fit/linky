@@ -8,6 +8,7 @@ import {
   type TopupQuote,
   type TopupReceipt,
 } from "@linky-fit/linkshu";
+import type { LiveSource } from "@linky-fit/linksync/react";
 import { Effect, Exit, Result, Scope } from "effect";
 import {
   buildCashuRequest,
@@ -19,6 +20,7 @@ import {
   readIncomingCashu,
   type CzkAmount,
   type IncomingCashu,
+  type MintedPayment,
 } from "../domain";
 import type { Ledger } from "../storage/ledger";
 import type { InboxHandler, Nostr } from "./nostr";
@@ -51,6 +53,8 @@ export interface BitcoinPayments {
   ) => Promise<BitcoinRequestFailure | null>;
   /** Loads the rate and the mint ahead of a payment, so its request waits only for the quote. */
   readonly warmUp: () => Promise<void>;
+  /** Payments whose sats arrived and whose record still waits, such as for the first sync. */
+  readonly minted: LiveSource<ReadonlySet<MintedPayment>>;
   /** Watches every pending quote, also after a reload; call when the store is hydrated. */
   readonly resume: () => Promise<void>;
   /** Stops watching quotes; the persisted quotes resume on the next start. */
@@ -86,6 +90,9 @@ export const createBitcoinPayments = ({
   readonly whenHydrated: () => Promise<void>;
 }): BitcoinPayments => {
   const { runtime, lockingKey } = wallet;
+  const mintedPayments = new Set<MintedPayment>();
+  const mintedListeners = new Set<() => void>();
+  const mintedChanged = () => mintedListeners.forEach((listener) => listener());
   // Topup polling runs in this scope; closing it stops every poll, and the
   // persisted quotes resume in the next scope.
   let scope = Effect.runSync(Scope.make());
@@ -115,12 +122,20 @@ export const createBitcoinPayments = ({
   const settleTopup = async (
     quote: TopupQuote,
     outcome: Result.Result<TopupReceipt, TopupError>,
+    paymentId: string | null,
   ) => {
-    await whenHydrated();
     if (Result.isSuccess(outcome)) {
+      const shown = { paymentId, quoteId: quote.quoteId };
+      mintedPayments.add(shown);
+      mintedChanged();
+      await whenHydrated();
       await settling(() => recordMinted(outcome.success));
+      // From here the stored row decides. A failed write never gets here: the row is still pending and the sats are in.
+      mintedPayments.delete(shown);
+      mintedChanged();
       return;
     }
+    await whenHydrated();
     switch (outcome.failure._tag) {
       case "QuoteExpired":
         await settling(async () => {
@@ -141,9 +156,10 @@ export const createBitcoinPayments = ({
     }
   };
 
-  const watch = (handle: TopupHandle) => {
+  /** `paymentId` is the payment the quote was created for, unknown for a resumed quote. */
+  const watch = (handle: TopupHandle, paymentId: string | null = null) => {
     runtime.runPromise(Effect.result(handle.result)).then(
-      (outcome) => settleTopup(handle.quote, outcome),
+      (outcome) => settleTopup(handle.quote, outcome, paymentId),
       // Interrupted by a resume or a stop; the next resume watches the quote again.
       () => undefined,
     );
@@ -159,7 +175,7 @@ export const createBitcoinPayments = ({
           scope,
         ),
       );
-      handles.forEach(watch);
+      handles.forEach((handle) => watch(handle));
     }).then(() => undefined);
 
   let resumeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -236,7 +252,7 @@ export const createBitcoinPayments = ({
       console.warn("[fazole] payment quote failed", started.failure._tag);
       return { reason: "mint-unreachable" };
     }
-    watch(started.success);
+    watch(started.success, payment.id);
     return null;
   };
 
@@ -340,6 +356,13 @@ export const createBitcoinPayments = ({
       const mint = parseMintUrl(await mintUrl());
       // Both cache what they load: the rate for ten minutes, the mint for the runtime.
       await Promise.all([czkPerBtc(), mint && wallet.inputFeePpk(mint)]);
+    },
+    minted: {
+      all: Effect.sync(() => mintedPayments),
+      subscribe: (listener) => {
+        mintedListeners.add(listener);
+        return () => mintedListeners.delete(listener);
+      },
     },
     resume,
     stop: async () => {
