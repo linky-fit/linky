@@ -1,25 +1,34 @@
 #!/usr/bin/env bash
-# Runs workspace scripts only where this branch changed something, scoped like CI:
-# a change outside apps/ reaches every workspace, a change to an app reaches it and the apps importing it.
+# Run scripts in changed workspaces and everything that depends on them.
 #   bun run check-changed   typecheck, eslint, prettier
 #   bun run test-changed    unit tests
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 base=$(git merge-base origin/main HEAD)
-changed=$({ git diff --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u)
+changed=$({ git diff --no-renames --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u)
 
-if grep -qv '^apps/' <<< "$changed"; then
+# Repository docs and agent instructions reach no workspace.
+changed=$(grep -vE '^(docs|\.agents|\.claude)/|^[^/]+\.md$' <<< "$changed" || true)
+
+scope=()
+# packages/config/repo.test.js checks every workspace manifest against the Dockerfiles.
+if grep -qvE '^(apps/|packages/|$)' <<< "$changed" ||
+  grep -qE '^(apps|packages)/[^/]+/(package\.json|Dockerfile)$' <<< "$changed"; then
   scope=(--workspaces)
 else
-  scope=()
-  for app in $(cut -d/ -f2 <<< "$changed" | sort -u); do
-    [[ -f "apps/$app/package.json" ]] || continue
-    name=$(bun -p "require('./apps/$app/package.json').name")
-    for manifest in $(grep -l "\"$name\"" apps/*/package.json); do
-      scope+=(--filter "./$(dirname "$manifest")")
-    done
-  done
+  reached=$(grep -oE '^(apps|packages)/[^/]+' <<< "$changed" | sort -u || true)
+  # Add the workspaces that depend on a reached one until none is new. A manifest also matches its own name.
+  while
+    before=$reached
+    reached=$(for dir in $before; do
+      [[ -f "$dir/package.json" ]] || continue
+      name=$(bun -p 'require("./" + process.argv[1] + "/package.json").name' "$dir")
+      grep -Fl "\"$name\"" apps/*/package.json packages/*/package.json | xargs -n1 dirname
+    done | sort -u)
+    [[ $reached != "$before" ]]
+  do :; done
+  for dir in $reached; do scope+=(--filter "./$dir"); done
 fi
 
 if [[ ${#scope[@]} -eq 0 ]]; then
