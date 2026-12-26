@@ -15,7 +15,7 @@ import { useColorMode } from "../colorMode";
 import type { CtaMode, LandingCopy, Screen } from "./copy";
 import { ScaledScreen } from "./demo/ScaledScreen";
 import { DemoScreen } from "./demo/screens";
-import { percent, useInView, type Point } from "./stage";
+import { useInView, useOnScreen, type Point } from "./stage";
 
 interface PlatformCtas {
   primary: CtaMode;
@@ -145,7 +145,26 @@ export function Glow({
   );
 }
 
-/** A spark of accent light travelling from one percent position to another. */
+/** Pauses the animations inside while none of it is on screen, as they cost work on every frame. */
+export function PauseOffScreen({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  const { ref, onScreen } = useOnScreen();
+  return (
+    <div
+      ref={ref}
+      className={`${className} landing-motion ${onScreen ? "is-on-screen" : ""}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** A spark of accent light travelling across a `landing-track`, from one percent position to another. */
 export function Pulse({
   from,
   to,
@@ -159,10 +178,10 @@ export function Pulse({
 }) {
   const { accent } = themes[useColorMode()];
   const style: CSSProperties & Record<`--${string}`, string> = {
-    "--from-x": percent(from.x),
-    "--from-y": percent(from.y),
-    "--to-x": percent(to.x),
-    "--to-y": percent(to.y),
+    "--from-x": `${from.x}cqw`,
+    "--from-y": `${from.y}cqh`,
+    "--to-x": `${to.x}cqw`,
+    "--to-y": `${to.y}cqh`,
     animationDelay: `${delay}s`,
     animationDuration: duration ? `${duration}s` : undefined,
     background: accent,

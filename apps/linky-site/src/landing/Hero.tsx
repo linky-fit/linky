@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { useColorMode } from "../colorMode";
 import type { LandingCopy } from "./copy";
 import { avatarUri, type Person } from "./demo/people";
-import { AppLaunch, Glow, Phone, Pulse } from "./parts";
+import { AppLaunch, Glow, PauseOffScreen, Phone, Pulse } from "./parts";
 import { percent, type Point } from "./stage";
 
 interface NetworkNode extends Point {
@@ -59,12 +59,14 @@ function Network() {
           );
         })}
       </svg>
-      {pulses.map((nodeIndex, order) => {
-        const node = nodes[nodeIndex];
-        return node ? (
-          <Pulse key={node.name} from={node} to={hub} delay={order * 0.7} />
-        ) : null;
-      })}
+      <PauseOffScreen className="landing-track">
+        {pulses.map((nodeIndex, order) => {
+          const node = nodes[nodeIndex];
+          return node ? (
+            <Pulse key={node.name} from={node} to={hub} delay={order * 0.7} />
+          ) : null;
+        })}
+      </PauseOffScreen>
       {nodes.map((node) => (
         <div
           key={node.name}

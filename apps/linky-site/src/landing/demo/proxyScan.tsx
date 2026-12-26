@@ -79,15 +79,18 @@ function Viewfinder({ locked }: { locked: boolean }) {
         />
       ))}
       {locked ? null : (
-        <Stack
-          className="proxy-scanline"
-          position="absolute"
-          left="$md"
-          right="$md"
-          height={2}
-          borderRadius="$pill"
-          backgroundColor="$accent"
-        />
+        <div className="landing-track">
+          <Stack
+            className="proxy-scanline"
+            position="absolute"
+            top="$none"
+            left="$md"
+            right="$md"
+            height={2}
+            borderRadius="$pill"
+            backgroundColor="$accent"
+          />
+        </div>
       )}
     </Stack>
   );

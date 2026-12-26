@@ -21,7 +21,7 @@ import {
 import { Fragment, type ReactNode } from "react";
 import { useColorMode } from "../colorMode";
 import type { LandingCopy, TokenSectionCopy } from "./copy";
-import { Glow, Phone, Pulse, Reveal } from "./parts";
+import { Glow, PauseOffScreen, Phone, Pulse, Reveal } from "./parts";
 import { percent, useInView, type Point } from "./stage";
 
 const tokenLink =
@@ -54,10 +54,12 @@ function QrMock() {
       <div style={{ zoom: qrZoom, width: qrTile }}>
         <QRCode value={tokenLink} accessibilityLabel="5,000 sat" />
       </div>
-      <div
-        className="landing-scan"
-        style={{ background: accent, boxShadow: `0 0 12px 2px ${accent}` }}
-      />
+      <div className="landing-track">
+        <div
+          className="landing-scan"
+          style={{ background: accent, boxShadow: `0 0 12px 2px ${accent}` }}
+        />
+      </div>
     </div>
   );
 }
@@ -187,15 +189,17 @@ function Connectors({
           />
         ))}
       </svg>
-      {to.map((point, index) => (
-        <Pulse
-          key={pointKey(point)}
-          from={from}
-          to={point}
-          delay={delay + index * pulseGap}
-          duration={2.4}
-        />
-      ))}
+      <div className="landing-track">
+        {to.map((point, index) => (
+          <Pulse
+            key={pointKey(point)}
+            from={from}
+            to={point}
+            delay={delay + index * pulseGap}
+            duration={2.4}
+          />
+        ))}
+      </div>
       {[from, ...to].map((point) => (
         <div
           key={pointKey(point)}
@@ -332,12 +336,18 @@ export function TokenSection({ copy }: { copy: LandingCopy }) {
           </Text>
         </Stack>
       </Reveal>
-      <div
-        ref={ref}
-        className={visible ? "landing-handoff is-visible" : "landing-handoff"}
-      >
-        {wide ? <WideStage copy={section} /> : <CompactStage copy={section} />}
-      </div>
+      <PauseOffScreen>
+        <div
+          ref={ref}
+          className={visible ? "landing-handoff is-visible" : "landing-handoff"}
+        >
+          {wide ? (
+            <WideStage copy={section} />
+          ) : (
+            <CompactStage copy={section} />
+          )}
+        </div>
+      </PauseOffScreen>
     </Stack>
   );
 }
