@@ -21,6 +21,7 @@ import {
   type IncomingCashu,
 } from "../domain";
 import type { Ledger } from "../storage/ledger";
+import { nowSeconds } from "../utils/time";
 import type { InboxHandler, Nostr } from "./nostr";
 import { exclusive, serialQueue } from "./serial";
 import type { Wallet } from "./wallet";
@@ -86,6 +87,11 @@ export const createBitcoinPayments = ({
   readonly whenHydrated: () => Promise<void>;
 }): BitcoinPayments => {
   const { runtime, lockingKey } = wallet;
+  const openedAtSec = nowSeconds();
+  let hydrated = false;
+  void whenHydrated().then(() => {
+    hydrated = true;
+  });
   // Topup polling runs in this scope; closing it stops every poll, and the
   // persisted quotes resume in the next scope.
   let scope = Effect.runSync(Scope.make());
@@ -97,6 +103,17 @@ export const createBitcoinPayments = ({
     (await ledger.records()).payments.find(
       (payment) => payment.bitcoin?.quoteId === quoteId,
     ) ?? null;
+
+  /**
+   * Pays the quote's payment if it was asked for since the app opened: until
+   * this device syncs, no other one can have settled it.
+   */
+  const payBeforeHydration = async ({ quoteId }: TopupReceipt) => {
+    const payment = await paymentWithQuote(quoteId);
+    if (payment && payment.createdAtSec >= openedAtSec) {
+      await ledger.completePayment(payment, "lightning");
+    }
+  };
 
   /** Pays the quote's payment, or records the minted sats when another leg paid it first or no payment asks for them. */
   const recordMinted = async (minted: TopupReceipt) => {
@@ -116,11 +133,19 @@ export const createBitcoinPayments = ({
     quote: TopupQuote,
     outcome: Result.Result<TopupReceipt, TopupError>,
   ) => {
-    await whenHydrated();
     if (Result.isSuccess(outcome)) {
-      await settling(() => recordMinted(outcome.success));
+      const minted = outcome.success;
+      if (!hydrated) {
+        // Neither awaited nor in `settling`: if it hangs or fails, the next payment goes on and `recordMinted` still settles this one.
+        payBeforeHydration(minted).catch((error: unknown) => {
+          console.warn("[fazole] payment not recorded before sync", error);
+        });
+      }
+      await whenHydrated();
+      await settling(() => recordMinted(minted));
       return;
     }
+    await whenHydrated();
     switch (outcome.failure._tag) {
       case "QuoteExpired":
         await settling(async () => {
