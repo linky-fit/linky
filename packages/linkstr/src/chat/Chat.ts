@@ -45,10 +45,10 @@ export class Chat extends Context.Service<Chat>()("linkstr/Chat", {
       RecipientNotReached | NoRelayReachable
     > =>
       sendToPeer(context, "chat.sendText", draft, {
+        pushMark: true,
         ...options,
         encode: encodeTextMessageRumor,
         receipt: chatReceipt,
-        pushMarkRecipientCopy: true,
       });
 
     const sendImage = (
@@ -59,10 +59,10 @@ export class Chat extends Context.Service<Chat>()("linkstr/Chat", {
       RecipientNotReached | NoRelayReachable
     > =>
       sendToPeer(context, "chat.sendImage", draft, {
+        pushMark: true,
         ...options,
         encode: encodeImageMessageRumor,
         receipt: chatReceipt,
-        pushMarkRecipientCopy: true,
       });
 
     const resolvePaymentRequestRelays = (peer: Pubkey, nprofile: string) => {

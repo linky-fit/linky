@@ -195,7 +195,7 @@ const isOnlineEventTarget = (value: unknown): value is OnlineEventTarget =>
  * FIFO per peer with invisible backoff retries on delivery errors. The peer's
  * next job starts once a relay accepted the recipient copy; the job itself ends
  * when every relay answered, and a restart before that sends the same rumor
- * again. Terminal
+ * again, without a push mark once a relay had it. Terminal
  * outcomes surface on `results` — a single-consumer stream — and a terminal
  * job is only deleted by `ack`, so unacked terminals re-emit when the service
  * is rebuilt (at-least-once handshake). Jobs stored under a different identity
@@ -278,14 +278,21 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
     const attempt = (job: StoredOutboxJob) =>
       Effect.gen(function* () {
         const accepted = yield* Deferred.make<void>();
-        const onAccepted = Effect.andThen(
-          unblockPeer(job),
-          Deferred.succeed(accepted, undefined),
-        );
+        const onAccepted = store
+          .update(new StoredOutboxJob({ ...job, accepted: true }))
+          .pipe(
+            // A full storage must not fail a message the recipient has.
+            Effect.ignoreCause,
+            Effect.andThen(unblockPeer(job)),
+            Effect.andThen(Deferred.succeed(accepted, undefined)),
+          );
         const sending = yield* unaccepted.withPermits(1)(
           Effect.gen(function* () {
             const fiber = yield* Effect.forkChild(
-              dispatch(job.operation, { onAccepted }),
+              dispatch(job.operation, {
+                onAccepted,
+                ...(job.accepted && { pushMark: false }),
+              }),
             );
             yield* Effect.raceFirst(
               Deferred.await(accepted),

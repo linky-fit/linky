@@ -15,6 +15,7 @@ import type { LinkstrIdentityService } from "../services/LinkstrIdentity";
 import { NostrTransport } from "../services/NostrTransport";
 import { RelayPolicy } from "../services/RelayPolicy";
 import {
+  hasPushMarker,
   makeIdentity,
   recipientOf,
   stubWrapTransport,
@@ -184,6 +185,8 @@ describe("Outbox", () => {
     );
     expect(Option.isNone(early)).toBe(true);
 
+    expect(published.every(hasPushMarker)).toBe(true);
+
     published.length = 0;
     const results = await runOutbox(
       outboxLayer(alice, store, stubTransport(published, { accept: true })),
@@ -193,6 +196,7 @@ describe("Outbox", () => {
       }),
     );
     expect(rumorsForBob(published).map((rumor) => rumor.id)).toEqual(enqueued);
+    expect(published.some(hasPushMarker)).toBe(false);
     expect(Array.from(results, (result) => result.ref)).toEqual([
       "first",
       "second",

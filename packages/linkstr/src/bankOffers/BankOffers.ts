@@ -22,8 +22,7 @@ export class BankOffers extends Context.Service<BankOffers>()(
       > =>
         sendToPeer(context, "bankOffers.send", draft, {
           encode: encodeBankOfferRumor,
-          pushMarkRecipientCopy:
-            draft.pushMark ?? shouldPushBankOfferStatus(draft.status),
+          pushMark: draft.pushMark ?? shouldPushBankOfferStatus(draft.status),
           // The self copy is the relay's record of who got the bank details.
           order:
             draft.status === "bank_details_sent"

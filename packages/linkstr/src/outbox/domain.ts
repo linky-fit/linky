@@ -150,6 +150,8 @@ export class StoredOutboxJob extends Schema.Class<StoredOutboxJob>(
   pubkey: Pubkey,
   enqueuedAt: UnixSeconds,
   state: OutboxJobState,
+  /** A relay has the recipient copy, so the recipient was already notified. */
+  accepted: Schema.optionalKey(Schema.Boolean),
 }) {}
 
 const receiptTagOf = (
