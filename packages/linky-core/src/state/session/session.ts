@@ -1,4 +1,8 @@
-import { encodeNpub, identityFromNsec } from "@linky-fit/linkstr";
+import {
+  encodeNpub,
+  identityFromNsec,
+  type ExternalSigner,
+} from "@linky-fit/linkstr";
 import { Atom } from "effect/reactivity";
 import type { SessionSecrets, SessionState } from "../../platform/session";
 
@@ -12,12 +16,23 @@ export const sessionAtom = Atom.keepAlive(
 export const sessionSecrets = (session: SessionState): SessionSecrets | null =>
   session._tag === "SignedIn" ? session.secrets : null;
 
-export const currentNsecAtom = Atom.make(
-  (get) => sessionSecrets(get(sessionAtom))?.nsec ?? null,
+/** Set only at boot. The wallet and Evolu keep their own recovery seed. */
+export const externalSignerAtom = Atom.keepAlive(
+  Atom.make<(ExternalSigner & { readonly connectedAtSec: number }) | null>(
+    null,
+  ),
+);
+
+export const currentNsecAtom = Atom.make((get) =>
+  get(externalSignerAtom)
+    ? null
+    : (sessionSecrets(get(sessionAtom))?.nsec ?? null),
 );
 
 /** The session identity's public key, hex. */
 export const currentPubkeyAtom = Atom.make((get) => {
+  const signer = get(externalSignerAtom);
+  if (signer) return signer.pubkey;
   const nsec = get(currentNsecAtom);
   return nsec ? (identityFromNsec(nsec)?.pubkey ?? null) : null;
 });

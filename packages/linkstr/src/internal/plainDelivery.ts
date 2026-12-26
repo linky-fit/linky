@@ -1,16 +1,18 @@
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 import { PlainEventReceipt } from "../domain/delivery";
 import { NoRelayAcceptedEvent } from "../domain/errors";
 import { UnixSeconds } from "../domain/primitives";
-import type { LinkstrIdentityService } from "../services/LinkstrIdentity";
+import type { SigningIdentity } from "../services/LinkstrIdentity";
 import type { NostrTransportService } from "../services/NostrTransport";
 import type { RelayPolicyService } from "../services/RelayPolicy";
+import { signExternal } from "./externalSigner";
+import { SignedPlainEvent } from "./nostrEvent";
 import { signPlainEvent } from "./plainEvent";
 import type { PlainEventTemplate } from "./plainEvent";
 import { nowSeconds } from "./time";
 
 export interface PlainDeliveryContext {
-  readonly identity: LinkstrIdentityService;
+  readonly identity: SigningIdentity;
   readonly transport: NostrTransportService;
   readonly relayPolicy: RelayPolicyService;
 }
@@ -32,7 +34,14 @@ export const publishPlainEvent = (
   sentAt: UnixSeconds,
 ): Effect.Effect<PlainEventReceipt, NoRelayAcceptedEvent> =>
   Effect.gen(function* () {
-    const event = signPlainEvent(template, sentAt, identity.secretKey);
+    const event =
+      "secretKey" in identity
+        ? signPlainEvent(template, sentAt, identity.secretKey)
+        : Schema.decodeUnknownSync(SignedPlainEvent)(
+            yield* Effect.promise(() =>
+              signExternal(identity, { ...template, created_at: sentAt }),
+            ),
+          );
     const results = yield* transport.publish(relayPolicy.writeRelays, event);
     const receipt = new PlainEventReceipt({
       eventId: event.id,

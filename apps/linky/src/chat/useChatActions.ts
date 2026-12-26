@@ -27,7 +27,7 @@ import {
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { chatSendBusyAtom } from "@linky-fit/linky-core/state/messages/chat";
 import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
-import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
+import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { useCallback, useRef } from "react";
 import { useCopyText } from "../contacts/clipboard";
@@ -71,7 +71,7 @@ export const useChatActions = (
   const pushToast = usePushToast();
   const copyText = useCopyText();
   const chatWrites = useAtomSuspense(chatWritesAtom).value;
-  const currentNsec = useAtomValue(currentNsecAtom);
+  const currentPubkey = useAtomValue(currentPubkeyAtom);
   const composer = useConversationComposer(chatId, chatMessages);
   const listing = useAttachedListing(chatId);
   const { draft: chatDraft, editContext, setDraft: setChatDraft } = composer;
@@ -88,7 +88,7 @@ export const useChatActions = (
     chatDraft,
     chatSendIsBusy,
     clearAttachedListing: listing.clear,
-    currentNsec,
+    currentPubkey,
     route: CHAT_ROUTE,
     replyContext: composer.replyContext,
     readReplyContext: composer.readReplyContext,
@@ -146,7 +146,7 @@ export const useChatActions = (
   const editChatMessage = useEditChatMessage({
     chatDraft: editContext?.text ?? "",
     chatSendIsBusy,
-    currentNsec,
+    currentPubkey,
     editContext,
     route: CHAT_ROUTE,
     selectedContact: contact,
@@ -220,7 +220,7 @@ export const useChatActions = (
 
   const sendReaction = useSendReaction({
     appendLocalNostrReaction: writes.appendLocalNostrReaction,
-    currentNsec,
+    currentPubkey,
     readStoredReactions: writes.readStoredReactions,
     removeNostrReaction: writes.removeNostrReaction,
     route: CHAT_ROUTE,
@@ -246,7 +246,7 @@ export const useChatActions = (
   );
 
   const deleteMessage = useDeleteChatMessage({
-    currentNsec,
+    currentPubkey,
     markLocalNostrMessageDeleted: writes.showMessageDeleted,
     selectedContact: contact,
     setStatus,

@@ -110,7 +110,7 @@ const publishThenFetch = Effect.gen(function* () {
 
 Both publishes always run to completion; if either was accepted by no relay the operation fails with that event's `NoRelayAcceptedEvent`, and the other may still have landed.
 
-`fetchOwnRelayLists()` queries configured read and write relays and checks up to four additional advertised write relays for the inbox and returns `FetchedRelayLists`; a `null` list means no event of that kind was found anywhere. Pass `{ generalOnly: true }` to fetch only the signed NIP-65 list and skip inbox discovery. The DM fields then stay null. There is no watch: relay lists are read on demand. Apply kind 10002 read and write markers separately from the kind 10050 DM inbox and compare each timestamp with its own cached value. A dedicated service account can call `ensureDmInbox(relays)` to announce a missing inbox without replacing an existing list or publishing a general relay list.
+`fetchOwnRelayLists()` queries configured read and write relays and checks up to four additional advertised write relays for the inbox and returns `FetchedRelayLists`; a `null` list means no event of that kind was found anywhere. Pass `{ generalOnly: true }` to fetch only the signed NIP-65 list and skip inbox discovery. The DM fields then stay null. There is no watch: relay lists are read on demand. Apply kind 10002 read and write markers separately from the kind 10050 DM inbox and compare each timestamp with its own cached value. Call `resolveDmInbox(relays)` to load both lists and announce the supplied inbox only when all queried relays answered and none returned an inbox. Use the returned lists to configure subscriptions. If some relays did not answer and no inbox was found, `resolveDmInbox` fails with `SomeRelaysUnanswered`. Retry after the relays recover. Dedicated service accounts can call `ensureDmInbox(relays)` for a best-effort announcement even when only some relays answer. It returns whether it published.
 
 `fetchPeerPreferences(pubkey, hints?)` looks up signed kinds 10002, 10050 and 10019 on read relays and up to four discovery hints, then follows up to four new write relays. Each round waits up to two seconds. A runtime shares concurrent lookups, caches a resolved inbox for five minutes and retries missing inboxes after ten seconds. An empty inbox blocks ordinary messages and unsolicited tokens. Ask the peer to publish an inbox. For a [NUT-18 payment](./chat.md#cashu-tokens), check the request’s transport with `Chat.resolvePaymentRequestRelays`. A null sat mint list means unknown preferences. An empty list offers no sat mint. Only use these as preferences for unsolicited payments. An explicit Cashu request supplies its own terms.
 
@@ -120,7 +120,7 @@ Two plain replaceable events with empty content: kind 10002 (NIP-65) with one `[
 
 ### Errors
 
-`NoRelayAcceptedEvent` (publish; inspect `kind` and `results`), `AllRelaysUnreachable` (fetch), `NoReadRelaysConfigured`.
+`NoRelayAcceptedEvent` (publish; inspect `kind` and `results`), `AllRelaysUnreachable` (fetch), `SomeRelaysUnanswered` (inbox discovery), `NoReadRelaysConfigured`.
 
 ## Mute list
 
@@ -129,6 +129,8 @@ Two plain replaceable events with empty content: kind 10002 (NIP-65) with one `[
 Set `private: true` to put the `p` tags inside the content encrypted to yourself. Fetch and watch read both forms. Only clients that read private tags can follow private blocks. Replacing a public list cannot recall copies already seen.
 
 `changes` are `MuteListChange`s, one per pubkey you blocked or unblocked, with the time of the change. They go into the list's content, NIP-44 encrypted to yourself, so an unblock is not published in the clear. A replaceable event has no merge, so with them each device can merge a list another device published concurrently: per pubkey, the later change wins. `replaces` is the `createdAt` of the newest list you know; the event is dated at least a second after it, because of two lists from the same second a relay keeps the one with the lower id.
+
+With an external signer, a refused private mute list read fails with `SignerUnavailable`. Restore access before merging or publishing. The watch skips that update and continues listening.
 
 `fetchOwnMuteList()` asks every read and write relay for your kind 10000 and returns the newest as a `FetchedMuteList`, or `null` when every relay answered and none holds one. Its `changes` are the timed changes it carries, empty when its content is missing or another client encrypted it. When no answering relay holds a list but some relay did not answer, it fails with `SomeRelaysUnanswered`, since the silent relay may hold the only list. Each relay gets 4 s, so a silent relay delays the result by that much at most. Fetch at startup so a new device learns who you blocked elsewhere, and again right before a publish, so the publish does not drop what another device added.
 

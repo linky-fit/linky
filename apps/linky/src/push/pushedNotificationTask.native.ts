@@ -18,6 +18,7 @@ import * as TaskManager from "expo-task-manager";
 import { AppState, Platform } from "react-native";
 import { appConfig } from "../platform/config";
 import { deviceLanguage } from "../platform/deviceLanguage";
+import { readSigner } from "../platform/nip55";
 import { deviceKv } from "../platform/deviceStorage.native";
 import { deviceSecretStore } from "../platform/secretStore.native";
 import {
@@ -75,7 +76,7 @@ const receivedPushOf = (
 const decryptedNotification = async (
   push: typeof InboxPush.Type,
   context: NotificationContext,
-  secretKey: Parameters<typeof runLinkstr>[0]["secretKey"],
+  secretKey: import("@linky-fit/linkstr").NostrSecretKey,
 ): Promise<PushedNotification | "blocked" | null> => {
   const event = await runLinkstr(
     {
@@ -106,7 +107,10 @@ const inboxNotification = async (
     .read(NOSTR_NSEC_STORAGE_KEY)
     .catch(() => null);
   const identity = nsec === null ? null : identityFromNsec(nsec);
-  if (identity !== null && identity.pubkey !== push.recipientPubkey)
+  if (
+    identity !== null &&
+    (readSigner(identity.pubkey) || identity.pubkey !== push.recipientPubkey)
+  )
     return null;
   const notification =
     identity === null || context?.recipientPubkey !== push.recipientPubkey

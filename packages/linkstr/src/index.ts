@@ -111,3 +111,4 @@ export {
   type SchnorrBackend,
 } from "./internal/secp256k1";
 export * from "./mintRecommendations";
+export { checkExternalSigner, signExternal } from "./internal/externalSigner";

@@ -3,6 +3,7 @@ import {
   InboxCursorStore,
   OutboxStore,
   type StringStorage,
+  type ExternalSigner,
 } from "@linky-fit/linkstr";
 import { onchainTransferChannel } from "@linky-fit/onchain-transfer";
 import type { OnchainOperator } from "./onchainOperator";
@@ -51,13 +52,14 @@ export const linkstrRelayPolicy = (
 };
 
 /**
- * The linkstr runtime's config for `nsec`, with its outbox and inbox cursor
- * in `storage`; null without a valid nsec. `inboxCursors` is null before
+ * The linkstr runtime's config for the active identity, with its outbox and inbox cursor
+ * in `storage`; null without credentials. `inboxCursors` is null before
  * sign-in, where the cursor stays on this device. With `handledWraps`, the
  * inbox skips the wraps this device handled for good, recorded there.
  */
 export const buildLinkstrConfig = ({
   nsec,
+  signer,
   onchainOperator,
   fetchRelays,
   preferences,
@@ -68,6 +70,7 @@ export const buildLinkstrConfig = ({
   handledWraps,
 }: {
   readonly onchainOperator?: OnchainOperator | null;
+  readonly signer?: ExternalSigner | null;
   readonly nsec: string | null;
   readonly preferences?: RelayPreferences;
   readonly fetchRelays: ReadonlyArray<string>;
@@ -77,11 +80,12 @@ export const buildLinkstrConfig = ({
   readonly inspector: boolean;
   readonly handledWraps?: KeyValuePort;
 }): LinkstrConfig | null => {
-  if (!nsec) return null;
-  const identity = identityFromNsec(nsec.trim());
+  const identity = signer ?? (nsec ? identityFromNsec(nsec.trim()) : null);
   if (!identity) return null;
   return {
-    secretKey: identity.secretKey,
+    ...("secretKey" in identity
+      ? { secretKey: identity.secretKey }
+      : { signer: identity }),
     ...linkstrRelayPolicy(nostrRelays, fetchRelays, preferences),
     appMessageFallback: onchainOperator
       ? { app: onchainTransferChannel.app, peer: onchainOperator.pubkey }

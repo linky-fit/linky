@@ -28,11 +28,7 @@ import {
   TextMessageDraft,
   TokenMessageDraft,
 } from "../chat/domain";
-import type {
-  NoRelayReachable,
-  RecipientNotReached,
-  WrapNotDelivered,
-} from "../domain/errors";
+import type { PeerSendError, SingleSendError } from "../domain/errors";
 import { EventId, RumorId } from "../domain/primitives";
 import type { ClientId, Pubkey, UnixSeconds } from "../domain/primitives";
 import { Inspector } from "../inspector/Inspector";
@@ -222,10 +218,7 @@ export class Outbox extends Context.Service<Outbox>()("linkstr/Outbox", {
 
     const dispatch = (
       operation: OutboxOperation,
-    ): Effect.Effect<
-      OutboxReceipt,
-      RecipientNotReached | NoRelayReachable | WrapNotDelivered
-    > => {
+    ): Effect.Effect<OutboxReceipt, PeerSendError | SingleSendError> => {
       switch (operation._tag) {
         case "chat.text":
           return chat.sendText(operation.draft);

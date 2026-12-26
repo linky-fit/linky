@@ -185,4 +185,4 @@ Point `RELAY` at a closed port and the lines become `no relay accepted anything;
 
 ## Route by recipient
 
-Set `dmRelays` alongside `readRelays` and `writeRelays` to subscribe to your own NIP-17 inboxes and send to each recipient’s verified inbox. Publish your choices with [RelayLists](./plain-events.md). A relay demanding NIP-42 authentication gets one signed retry only when it belongs to your configured lists. A discovered peer relay cannot trigger an identity signature. Omit `dmRelays` for fixed relay routing.
+Set `dmRelays` alongside `readRelays` and `writeRelays` to subscribe to your own NIP-17 inboxes and send to each recipient’s verified inbox. Publish your choices with [RelayLists](./plain-events.md). A relay demanding NIP-42 authentication gets one signed retry only when it belongs to your configured lists. If an external signer refuses the challenge, the connection closes. Restore permission to sign kind 22242 and retry to open a fresh connection. A discovered peer relay cannot trigger an identity signature. Omit `dmRelays` for fixed relay routing.

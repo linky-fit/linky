@@ -90,7 +90,7 @@ export const useNpubCash = ({
 
   // A choice made on another device reaches npub.cash from here.
   React.useEffect(() => {
-    if (!profileNetworkEnabled) return;
+    if (!profileNetworkEnabled || !currentNsec) return;
     const cleaned = normalizeMintUrl(defaultMintUrl);
     if (!cleaned) return;
     if (registry.get(npubCashSyncedMintAtom) === cleaned) return;

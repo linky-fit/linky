@@ -1,4 +1,4 @@
-import { Result } from "effect";
+import { Effect, Result } from "effect";
 import { APP_MESSAGE_KIND, decodeAppMessageRumor } from "../appMessages/codec";
 import { BANK_OFFER_KIND, decodeBankOfferRumor } from "../bankOffers/codec";
 import {
@@ -25,8 +25,11 @@ import {
   decodeSeenReceiptRumor,
   SEEN_RECEIPT_KIND,
 } from "../seenReceipts/codec";
-import type { LinkstrIdentityService } from "../services/LinkstrIdentity";
-import { authenticateWrap } from "./authenticateWrap";
+import type {
+  LinkstrIdentityService,
+  SigningIdentity,
+} from "../services/LinkstrIdentity";
+import { authenticateWrapEffect } from "./authenticateWrap";
 import { WrapDropped } from "./events";
 import type { WrapInboxEvent } from "./WrapInbox";
 
@@ -45,7 +48,7 @@ export type DecodedWrapEvent =
 const routeRumor = (
   wrap: SignedWrapEvent,
   rumor: Rumor,
-  identity: LinkstrIdentityService,
+  identity: SigningIdentity,
 ): WrapInboxEvent => {
   switch (rumor.kind) {
     case CHAT_TEXT_KIND:
@@ -91,19 +94,28 @@ const routeRumor = (
   }
 };
 
-export const decodeWrapEvent = (
+export const decodeWrapEventEffect = (
   raw: unknown,
-  identity: LinkstrIdentityService,
+  identity: SigningIdentity,
   sealKey?: SealKey,
-): DecodedWrapEvent =>
-  Result.match(authenticateWrap(raw, identity, sealKey), {
-    onFailure: (event) => ({ event, rumorKind: null, wrap: null }),
-    onSuccess: ({ rumor, wrap }) => ({
-      event: routeRumor(wrap, rumor, identity),
-      rumorKind: rumor.kind,
-      wrap,
-    }),
-  });
+): Effect.Effect<DecodedWrapEvent> =>
+  Effect.map(
+    authenticateWrapEffect(raw, identity, sealKey),
+    (result): DecodedWrapEvent =>
+      Result.match(result, {
+        onFailure: (event) => ({ event, rumorKind: null, wrap: null }),
+        onSuccess: ({ rumor, wrap }) => ({
+          event: routeRumor(wrap, rumor, identity),
+          rumorKind: rumor.kind,
+          wrap,
+        }),
+      }),
+  );
+
+export const decodeWrapEvent = (
+  input: unknown,
+  identity: LinkstrIdentityService,
+) => Effect.runSync(decodeWrapEventEffect(input, identity));
 
 /** Authenticates and routes one raw wrap without relays, as `fetchWrapEvent` would for it; for code that got the wrap itself, such as a notification extension. */
 export const decodeWrapForIdentity = (

@@ -3,6 +3,11 @@ import {
   stopNativeBeaconConfirmed,
 } from "./beacon/beaconStore";
 import { forgetOtherIdentitysBeaconKeys } from "./beacon/identityChange";
+import { externalSignerAtom } from "@linky-fit/linky-core/state/session/session";
+import { translations } from "@linky-fit/linky-core/i18n/index";
+import { toastCommandsAtom } from "@linky-fit/linky-core/state/shell/toasts";
+import { withSignerBlockList } from "@linky-fit/linky-core/lib/blockList";
+import { readSigner } from "./platform/nip55";
 import { encodeNpub, identityFromNsec } from "@linky-fit/linkstr";
 import { appOwnerFromMnemonic } from "@linky-fit/linksync";
 import { isAwaitingFirstHydration } from "@linky-fit/linksync/evolu";
@@ -149,7 +154,7 @@ export const boot = async (): Promise<Booted | null> => {
         )
       : null;
   clock.lap("pendingSwitchMs");
-  const session: SessionState =
+  let session: SessionState =
     pendingSignOut === "secretsUnavailable"
       ? { _tag: "SecretsUnavailable", cause: "logout pending" }
       : pendingSwitch?._tag === "Unavailable"
@@ -158,17 +163,39 @@ export const boot = async (): Promise<Booted | null> => {
             cause: `identity switch pending: ${pendingSwitch.cause}`,
           }
         : await loadSession(ports);
+  let signer = null;
+  try {
+    const local = pubkeyOf(session);
+    if (local)
+      signer = readSigner(local, () => {
+        const { lang } = registry.get(displayPrefsAtom);
+        registry
+          .get(toastCommandsAtom)
+          .pushToast(translations[lang].signerUnavailable);
+      });
+  } catch {
+    session = {
+      _tag: "SecretsUnavailable",
+      cause: "External identity unavailable",
+    };
+  }
   mirrorPushNsec(session);
   if (session._tag === "SignedOut") void setAppBadge(null);
   clock.lap("loadSessionMs");
-  const pubkey = pubkeyOf(session);
+  const pubkey = signer?.pubkey ?? pubkeyOf(session);
   discardLinkCachedBeforeSwitch(
     ports.kv,
     pubkey === null ? null : encodeNpub(pubkey),
   );
   forgetOtherIdentitysBeaconKeys(ports.kv, pubkey);
   clock.lap("identityMs");
-  const registry = makeAppRegistry({ ports, session });
+  const registry = makeAppRegistry({
+    ports: signer
+      ? { ...ports, kv: withSignerBlockList(ports.kv, signer.pubkey) }
+      : ports,
+    session,
+  });
+  if (signer) registry.set(externalSignerAtom, signer);
   // Before the first render, which may format without naming a language.
   showAppLanguage(registry.get(displayPrefsAtom).lang);
   // Built on every boot: building it migrates the stored relay list once.

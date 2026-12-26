@@ -319,6 +319,8 @@ export const de = {
     "Warte, bis offene Rechnungen ablaufen, hole eingehende Zahlungen ab und versuche es erneut.",
   deleteFunds:
     "Prüfe alle Mints, offenen Zahlungen, Überweisungen, Daueraufträge und Adressanfragen. Es wurde kein Geld bewegt.",
+  deleteDisconnectSigner:
+    "Trenne den Signer unter Einstellungen → Nostr-Identität, bevor du dein Konto löschst.",
   deleteIdentity:
     "Prüfe das Konto und sichere und entferne zuerst eigene Identitäten.",
   deleteRetry:
@@ -348,6 +350,27 @@ export const de = {
   masterKeysHide: "Ausblenden",
   pasteCustomNostrKeys: "Eigene Nostr-Identität einfügen",
   switchToDefaultIdentity: "Zurück zur abgeleiteten Identität",
+  signerTitle: "Nostr-Signer",
+  signerConnect: "Nostr-Signer verbinden",
+  signerReconnect: "Signer erneut verbinden",
+  signerDisconnect: "Signer trennen",
+  signerChoose: "Nostr-Signer auswählen",
+  signerMissing:
+    "Installiere einen kompatiblen NIP-55-Signer wie Amber und versuche es erneut.",
+  signerNewWallet:
+    "Erstellt eine neue Linky-Wallet mit eigenem Wiederherstellungsseed. Stelle eine bestehende Wallet zuerst wieder her.",
+  signerActive:
+    "Dein Signer ist auf diesem Gerät verbunden. Trenne ihn, um deine vorherige Identität zu verwenden.",
+  signerPermissions:
+    "Wähle eine vertrauenswürdige App. Erlaube und speichere alle angeforderten Berechtigungen zum Signieren und Verschlüsseln. Neue Nachrichten werden mit deinem Linky-Konto synchronisiert.",
+  signerFailed:
+    "Verbindung fehlgeschlagen. Prüfe die Berechtigungen zum Signieren, Verschlüsseln und Entschlüsseln.",
+  signerUnavailable:
+    "Der Signer konnte die Anfrage nicht abschließen. Verbinde ihn unter Einstellungen → Nostr-Identität erneut.",
+  signerLocalKeyRequired:
+    "Diese Aktion erfordert einen lokalen Nostr-Schlüssel.",
+  signerLimitations:
+    "Dein Nostr-Schlüssel bleibt in der Signer-App. Nachrichten und Profiländerungen funktionieren. Funktionen mit lokalem Schlüssel wie gesperrte Token, „Mit Freunden bezahlen“, Datei-Uploads, Umgebungssuche und verschlüsselte Angebote sind nicht verfügbar. Trenne den Signer, um ausstehende Zahlungen für deine vorherige Identität abzuholen.",
   copyNsec: "nsec kopieren",
   nostrIdentityUsingDerived: "Du verwendest die in Linky erstellte Identität.",
   nostrIdentityUsingCustom: "Du verwendest deine eigene Nostr-Identität.",

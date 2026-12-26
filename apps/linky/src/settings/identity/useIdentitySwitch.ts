@@ -1,9 +1,11 @@
+import type { SignerApp } from "../../platform/nip55Port";
 import {
   identityChangeAbandoned,
   stopBeaconBeforeIdentityChange,
 } from "../../beacon/identityChange";
 import {
   decodeNsec,
+  identityFromNsec,
   derivePubkey,
   encodeNpub,
   ProfileMetadata,
@@ -42,6 +44,7 @@ import {
 } from "@linky-fit/linky-core/state/session/identity";
 import {
   currentNpubAtom,
+  externalSignerAtom,
   sessionAtom,
   sessionSecrets,
 } from "@linky-fit/linky-core/state/session/session";
@@ -67,6 +70,8 @@ import {
   keepCachedLinkAtNextStart,
 } from "../../links/forgetInboundLinks";
 import { deviceSecretStore } from "../../platform/secretStore";
+import { forgetPushRegistration } from "../../push/forgetPushRegistration";
+import { connectSigner, saveSigner } from "../../platform/nip55";
 import { publishCandidateProfile } from "./publishCandidateProfile";
 import {
   switchStoredIdentity,
@@ -104,6 +109,7 @@ export const useIdentitySwitch = () => {
   const currentNsec = (secrets?.nsec ?? "").trim();
   const seed = (secrets?.slip39Seed ?? "").trim();
   const currentNpub = useAtomValue(currentNpubAtom);
+  const signer = useAtomValue(externalSignerAtom);
   const source = useAtomValue(nostrIdentitySourceAtom);
   const [pending, setPending] = useAtom(pendingIdentitySwitchAtom);
   const myProfileMetadata = useAtomValue(myProfileMetadataAtom);
@@ -341,6 +347,40 @@ export const useIdentitySwitch = () => {
     [busy],
   );
 
+  const changeSigner = useCallback(
+    (app: SignerApp | null) =>
+      runBusy(async () => {
+        const local = identityFromNsec(currentNsec);
+        if (!local || (app && !seed)) return;
+        let stopped = false;
+        try {
+          const next = app ? await connectSigner(app) : null;
+          if (app && !next) return;
+          if (
+            !forgetCachedLinkAtNextStart(
+              kv,
+              encodeNpub(next?.pubkey ?? local.pubkey),
+            )
+          )
+            throw new Error("Storage unavailable");
+          stopped = true;
+          if (!(await stopBeaconBeforeIdentityChange(kv)))
+            throw new LocalizedError("beaconNotStopped");
+          if (next && !signer) await forgetPushRegistration(currentNsec);
+          saveSigner(local.pubkey, next);
+          forgetInboundLinks();
+          lifecycle.reload();
+        } catch (error) {
+          if (stopped) {
+            identityChangeAbandoned();
+            keepCachedLinkAtNextStart(kv);
+          }
+          pushToast(t(localizedErrorKey(error, "signerFailed")));
+        }
+      }),
+    [currentNsec, kv, lifecycle, pushToast, runBusy, seed, signer, t],
+  );
+
   const pasteCustomIdentity = useCallback(
     () =>
       runBusy(async () => {
@@ -442,7 +482,9 @@ export const useIdentitySwitch = () => {
   return {
     lang,
     source,
-    currentNsec,
+    currentNsec: signer ? "" : currentNsec,
+    signer,
+    changeSigner,
     hasSeed: seed.length > 0,
     derived,
     attached,

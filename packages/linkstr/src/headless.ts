@@ -5,15 +5,15 @@ import type { LinkstrServices, LinkstrServicesConfig } from "./composition";
 import type { HandledWrapStore } from "./inbox/HandledWrapStore";
 import type { InboxCursorStore } from "./inbox/InboxCursorStore";
 import type { OutboxStore } from "./outbox/OutboxStore";
-import type { NostrSecretKey, RelayUrl } from "./domain/primitives";
+import type { SigningCredentials } from "./services/LinkstrIdentity";
+import type { RelayUrl } from "./domain/primitives";
 import { makeNostrTransportSimplePool } from "./services/NostrTransport";
 import type { NostrTransport } from "./services/NostrTransport";
 
-export interface LinkstrHeadlessConfig {
+export type LinkstrHeadlessConfig = SigningCredentials & {
   readonly outboxStore?: Layer.Layer<OutboxStore> | undefined;
   readonly inboxCursorStore?: Layer.Layer<InboxCursorStore> | undefined;
   readonly handledWrapStore?: Layer.Layer<HandledWrapStore> | undefined;
-  readonly secretKey: NostrSecretKey;
   readonly allowInsecureLocalhost?: boolean | undefined;
   /** Enables NIP-17 peer discovery and sets the inbox for self copies. */
   readonly dmRelays?: ReadonlyArray<RelayUrl> | undefined;
@@ -23,17 +23,11 @@ export interface LinkstrHeadlessConfig {
   readonly writeRelays?: ReadonlyArray<RelayUrl> | undefined;
   /** Test seam: replaces the real websocket transport when provided. */
   readonly transport?: Layer.Layer<NostrTransport> | undefined;
-}
+};
 
 const headlessLayer = (config: LinkstrHeadlessConfig) =>
   linkstrServices({
-    secretKey: config.secretKey,
-    outboxStore: config.outboxStore,
-    inboxCursorStore: config.inboxCursorStore,
-    handledWrapStore: config.handledWrapStore,
-    dmRelays: config.dmRelays,
-    appMessageFallback: config.appMessageFallback,
-    readRelays: config.readRelays,
+    ...config,
     writeRelays: config.writeRelays ?? [],
     transport:
       config.transport ??
@@ -41,7 +35,9 @@ const headlessLayer = (config: LinkstrHeadlessConfig) =>
         allowInsecureLocalhost: config.allowInsecureLocalhost,
         auth: config.dmRelays
           ? {
-              secretKey: config.secretKey,
+              ...(config.signer
+                ? { signer: config.signer }
+                : { secretKey: config.secretKey }),
               relays: [
                 ...config.readRelays,
                 ...(config.writeRelays ?? []),

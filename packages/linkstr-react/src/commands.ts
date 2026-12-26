@@ -147,6 +147,8 @@ const makeLinkstrCommands = (run: LinkstrRun) => ({
         lists.fetchPeerPreferences(peer, hints),
       ),
     ),
+  resolveDmInbox: (relays: readonly RelayUrl[]) =>
+    run(Effect.flatMap(RelayLists, (lists) => lists.resolveDmInbox(relays))),
   fetchOwnRelayLists: () =>
     run(
       Effect.flatMap(RelayLists, (relayLists) =>

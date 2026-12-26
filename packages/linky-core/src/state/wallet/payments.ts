@@ -87,7 +87,7 @@ import {
 } from "@linky-fit/linkstr-react";
 import { platformAtom } from "../platform";
 import { allowTestMintsAtom } from "../session/settings";
-import { currentNpubAtom, currentNsecAtom } from "../session/session";
+import { currentNpubAtom } from "../session/session";
 import { defaultMintAtom } from "./defaultMint";
 import {
   historyLoadedAtom,
@@ -366,7 +366,6 @@ export interface PaymentsDeps {
   >;
   readonly defaultMint: string | null;
   readonly currentNpub: string | null;
-  readonly currentNsec: string | null;
   readonly isOnline: () => boolean;
   readonly linkshu: Pick<
     LinkshuCommands,
@@ -918,8 +917,8 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
     const note = (memo ?? "").trim() || null;
     if (isPaymentAuthorized && !isPaymentAuthorized())
       return { _tag: "AuthorizationChanged" };
-    const { currentNpub, currentNsec } = deps;
-    if (!currentNsec || !currentNpub) return { _tag: "MissingIdentity" };
+    const { currentNpub } = deps;
+    if (!currentNpub) return { _tag: "MissingIdentity" };
 
     const contactNpub = (contact.npub ?? "").trim();
     const peer = decodeNpub(contactNpub);
@@ -1364,8 +1363,8 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
         }
       > => {
     if (recipient !== null) {
-      const { currentNpub, currentNsec } = deps;
-      if (!currentNsec || !currentNpub) return { _tag: "MissingIdentity" };
+      const { currentNpub } = deps;
+      if (!currentNpub) return { _tag: "MissingIdentity" };
       const contactNpub = (recipient.npub ?? "").trim();
       const parsedContactId = ContactId.fromUnknown(recipient.id);
       if (!request.transportNprofile || !parsedContactId.ok)
@@ -1722,7 +1721,6 @@ export const paymentsCommandsAtom = Atom.readable((get) =>
         allowTestMints: get(allowTestMintsAtom),
         chat,
         currentNpub: get(currentNpubAtom),
-        currentNsec: get(currentNsecAtom),
         defaultMint: get(defaultMintAtom),
         isOnline: get(platformAtom).lifecycle.isOnline,
         linkshu,

@@ -19,8 +19,8 @@ import {
   tagValues,
 } from "../internal/nostrEvent";
 import type { NostrTags } from "../internal/nostrEvent";
-import { nip44ConversationKey } from "../internal/secp256k1";
-import type { LinkstrIdentityService } from "../services/LinkstrIdentity";
+import { nip44ConversationKey, mayBeNip44Payload } from "../internal/secp256k1";
+import type { SigningIdentity } from "../services/LinkstrIdentity";
 import { extractWholeCashuToken } from "./cashuToken";
 import {
   CashuTokenText,
@@ -256,18 +256,14 @@ const extractReplyContext = (
   return { replyTo, root };
 };
 
-// decrypt rejects a payload shorter than 132 characters or outside base64
-// before it reads the key, which costs an ECDH to derive per candidate.
-const mayBeNip44Payload = (payload: string): boolean =>
-  payload.length >= 132 && /^[A-Za-z0-9+/]+={0,2}$/.test(payload);
-
 const isNestedPayload = (
   content: string,
-  identity: LinkstrIdentityService,
+  identity: SigningIdentity,
   candidates: ReadonlyArray<Pubkey>,
 ): boolean => {
   const payload = content.trim();
   if (!mayBeNip44Payload(payload)) return false;
+  if (!("secretKey" in identity)) return false;
   const uniqueCandidates = new Set<Pubkey>();
   for (const candidate of candidates) {
     if (uniqueCandidates.has(candidate)) continue;
@@ -362,7 +358,7 @@ const decodeImageBody = (
 
 export const decodeChatRumor = (
   rumor: Rumor,
-  identity: LinkstrIdentityService,
+  identity: SigningIdentity,
   wrapPubkey: Pubkey,
 ): Result.Result<ChatInboxEvent, DropReason> =>
   Result.gen(function* () {

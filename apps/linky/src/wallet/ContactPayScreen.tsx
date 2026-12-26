@@ -30,7 +30,7 @@ import { chatSendBusyAtom } from "@linky-fit/linky-core/state/messages/chat";
 import { chatWritesAtom } from "@linky-fit/linky-core/state/messages/chatWrites";
 import {
   currentNpubAtom,
-  currentNsecAtom,
+  currentPubkeyAtom,
 } from "@linky-fit/linky-core/state/session/session";
 import { useContactPayments } from "@linky-fit/linky-core/react/wallet/useContactPayments";
 import {
@@ -368,7 +368,7 @@ function RequestContact({
     chatDraft: "",
     chatSendIsBusy,
     clearAttachedListing: NOTHING,
-    currentNsec: useAtomValue(currentNsecAtom),
+    currentPubkey: useAtomValue(currentPubkeyAtom),
     route: CONTACT_PAY_ROUTE,
     replyContext: null,
     readReplyContext: NO_REPLY,

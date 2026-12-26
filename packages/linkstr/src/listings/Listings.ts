@@ -80,6 +80,8 @@ export class Listings extends Context.Service<Listings>()("linkstr/Listings", {
           const sentAt = yield* replacementDate(publishedAt);
           // Set before sending: a publish that fails halfway may still have replaced some chunks.
           publishedAt = sentAt;
+          if (!("secretKey" in context.identity))
+            return yield* Effect.die(new Error("Listings require a local key"));
           const receipts = yield* Effect.forEach(
             encodeListingsEvents(draft, context.identity.secretKey),
             (template) => publishPlainEvent(context, template, sentAt),
@@ -216,6 +218,7 @@ export class Listings extends Context.Service<Listings>()("linkstr/Listings", {
               );
               return Option.none();
             }
+            if (!("secretKey" in context.identity)) return Option.none();
             const routed = Result.map(
               decodeListingsEvent(event, context.identity.secretKey),
               ({ document, reachesReader }) =>
