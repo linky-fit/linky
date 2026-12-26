@@ -1,0 +1,70 @@
+diff --git a/src/components/KeyboardChatScrollView/useExtraContentPadding/index.ts b/src/components/KeyboardChatScrollView/useExtraContentPadding/index.ts
+index e7584ed67dfe1411f30801583d0c1272cd87d5d8..93133bb036453b4ea7663a4250106d99f1798532 100644
+--- a/src/components/KeyboardChatScrollView/useExtraContentPadding/index.ts
++++ b/src/components/KeyboardChatScrollView/useExtraContentPadding/index.ts
+@@ -1,5 +1,6 @@
+ import { useCallback } from "react";
+ import { Platform } from "react-native";
++import { useSharedValue } from "react-native-reanimated";
+ 
+ import { IS_FABRIC } from "../../../architecture";
+ import { useAnimatedReaction } from "../../../reanimated";
+@@ -61,6 +62,9 @@ function useExtraContentPadding(options: UseExtraContentPaddingOptions): void {
+     freeze,
+   } = options;
+ 
++  // The last iOS shift: the offset it started from and the one it asked for.
++  const lastShift = useSharedValue<{ from: number; to: number } | null>(null);
++
+   const scrollToTarget = useCallback(
+     (target: number) => {
+       "worklet";
+@@ -68,6 +72,7 @@ function useExtraContentPadding(options: UseExtraContentPaddingOptions): void {
+       if (contentOffsetY && IS_FABRIC) {
+         // eslint-disable-next-line react-compiler/react-compiler
+         contentOffsetY.value = target;
++        lastShift.value = { from: scroll.value, to: target };
+       } else if (OS === "android") {
+         // Defer scrollTo so the animatedProps inset commit lands first;
+         // otherwise the native ScrollView clamps to the old range.
+@@ -78,7 +83,14 @@ function useExtraContentPadding(options: UseExtraContentPaddingOptions): void {
+         safeScrollTo(scrollViewRef, 0, target, false);
+       }
+     },
+-    [scrollViewRef, contentOffsetY],
++    [scrollViewRef, contentOffsetY, scroll, lastShift],
+   );
+ 
++  useAnimatedReaction(
++    () => scroll.value,
++    (offset) => {
++      if (lastShift.value && lastShift.value.from !== offset) lastShift.value = null;
++    },
++  );
++
+   useAnimatedReaction(
+@@ -130,8 +142,14 @@ function useExtraContentPadding(options: UseExtraContentPaddingOptions): void {
+         return;
+       }
+ 
++      // Until iOS reports the last shift, `scroll` still holds the offset before it.
++      const base =
++        lastShift.value?.from === scroll.value
++          ? lastShift.value.to
++          : scroll.value;
++
+       if (inverted) {
+-        const target = Math.max(scroll.value - effectiveDelta, -currentTotal);
++        const target = Math.max(base - effectiveDelta, -currentTotal);
+ 
+         scrollToTarget(target);
+       } else {
+@@ -143,7 +161,7 @@ function useExtraContentPadding(options: UseExtraContentPaddingOptions): void {
+         // shrinking padding makes `effectiveDelta` negative while `scroll.value`
+         // is already 0, so the target would go below the top of the content.
+         const target = Math.max(
+-          Math.min(scroll.value + effectiveDelta, maxScroll),
++          Math.min(base + effectiveDelta, maxScroll),
+           0,
+         );
+ 
