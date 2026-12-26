@@ -48,6 +48,7 @@ import {
 } from "@linky-fit/linky-core/react/contacts/usePinnedConversations";
 import { useVisibleContactSections } from "@linky-fit/linky-core/react/contacts/useVisibleContactSections";
 import { useActiveBankPaymentOfferContacts } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
+import { useLatest } from "@linky-fit/linky-core/react/useLatest";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import {
@@ -153,26 +154,23 @@ const useContactRowProps = (openId: SaltedId | null) => {
   );
   const { pendingCashuTokenContactPickId, sendCashuTokenToContact } =
     useTokenContactSend(openChat);
+  const latestSelect = useLatest((contact: DisplayContact) => {
+    if (!pendingCashuTokenContactPickId) {
+      openContactDetail(contact);
+      return;
+    }
+    // Taken from the registry, so a second press before the next render finds it gone.
+    const tokenId = registry.get(tokenContactPickAtom);
+    if (tokenId === null) return;
+    registry.set(tokenContactPickAtom, null);
+    void sendIssuedTokenOnce(registry, tokenId, () =>
+      sendCashuTokenToContact(contact, tokenId),
+    );
+  });
+  // The action changes with every contact update; the rows keep one handler and don't render for it.
   const onSelect = useCallback(
-    (contact: DisplayContact) => {
-      if (!pendingCashuTokenContactPickId) {
-        openContactDetail(contact);
-        return;
-      }
-      // Taken from the registry, so a second press before the next render finds it gone.
-      const tokenId = registry.get(tokenContactPickAtom);
-      if (tokenId === null) return;
-      registry.set(tokenContactPickAtom, null);
-      void sendIssuedTokenOnce(registry, tokenId, () =>
-        sendCashuTokenToContact(contact, tokenId),
-      );
-    },
-    [
-      openContactDetail,
-      pendingCashuTokenContactPickId,
-      registry,
-      sendCashuTokenToContact,
-    ],
+    (contact: DisplayContact) => latestSelect.current(contact),
+    [latestSelect],
   );
   const describeEntity = useDescribeEntity();
   const getCashuTokenMessageInfo = useCashuTokenMessageInfo();
