@@ -9,6 +9,7 @@ import {
 import {
   createLinkyStore,
   type LinkyDbSchema,
+  type LinkyScope,
   type LinkyScopes,
   type LinkyStore,
 } from "../model";
@@ -76,6 +77,7 @@ export const createAccountStore = (
     readonly hasEvoluRelay: boolean;
     readonly memoryOnly?: boolean;
     readonly backgroundSubscribe?: BackgroundSubscribeBatch;
+    readonly restoreFirst?: ReadonlyArray<LinkyScope>;
     readonly onTrace?: (trace: StoreTrace) => void;
   },
 ): LinkyStore => {

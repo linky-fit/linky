@@ -370,61 +370,51 @@ describe("shard store", () => {
       expect(after).toContain(store.shardOwner("notes", 2).id);
     });
 
-    describe("restoring an account with many shards", () => {
+    describe("restoring with a scope to ask for first", () => {
       const restoringStore = () => {
         const toy = toyStore(testAppOwner(), {
           holdSync: true,
           holdWritesUntilHydrated: true,
-          backgroundSubscribe: { batchSize: 4, delayMs: 250 },
+          restoreFirst: ["chats"],
         });
-        setPointer(toy, "notes", 11);
+        setPointer(toy, "chats", 1);
+        setPointer(toy, "notes", 3);
         run(toy.store.reconcileSync());
-        const inOrder = [
-          toy.appOwner.id,
-          ...Array.from(
-            { length: 12 },
-            (_, index) => toy.store.shardOwner("notes", index).id,
-          ),
-          toy.store.shardOwner("chats", 0).id,
-        ];
-        return { ...toy, inOrder };
+        const chats = [0, 1].map((i) => toy.store.shardOwner("chats", i).id);
+        return {
+          ...toy,
+          first: [toy.appOwner.id, ...chats],
+          account: run(toy.store.syncOwners()).map(({ id }) => id),
+        };
       };
 
-      it("asks for a few shards at a time in the registry's order, and for the next one per shard that arrived", () => {
-        const { db, inOrder } = restoringStore();
-        expect(db.usedOwners()).toEqual(inOrder.slice(0, 8));
-        for (const ownerId of inOrder.slice(0, 3)) db.finishSync(ownerId);
-        expect(db.usedOwners()).toEqual(inOrder.slice(0, 11));
-      });
-
-      it("asks for the whole account around a shard no relay answers, and holds writes until it is answered", async () => {
-        const { db, store, inOrder } = restoringStore();
+      it("asks for the rest of the account once the scope arrived, and holds writes until all of it did", async () => {
+        const { account, db, first, store } = restoringStore();
         const write = Effect.runPromise(
           store.insert("notes", "note", note("n1")),
         );
-        const [silent, ...answering] = inOrder.toSpliced(0, 1);
-        db.finishSync(store.appOwner.id);
-        for (const ownerId of answering) db.finishSync(ownerId);
-        expect(db.usedOwners()).toEqual(inOrder);
-        await settle();
+        expect(new Set(db.usedOwners())).toEqual(new Set(first));
+        for (const ownerId of first) db.finishSync(ownerId);
+        await vi.waitFor(() =>
+          expect(new Set(db.usedOwners())).toEqual(new Set(account)),
+        );
         expect(await hydrated(store)).toBe(false);
         expect(run(db.readTable("note"))).toEqual([]);
 
-        if (silent !== undefined) db.finishSync(silent);
+        for (const ownerId of account) db.finishSync(ownerId);
         await write;
         expect(run(db.readTable("note"))).toHaveLength(1);
       });
 
-      it("keeps asking for more while nothing is answered at all", () => {
+      it("asks for the rest when a shard of the scope is never answered", async () => {
         vi.useFakeTimers();
         onTestFinished(() => void vi.useRealTimers());
-        const { db, inOrder } = restoringStore();
-        vi.advanceTimersByTime(4_999);
-        expect(db.usedOwners()).toEqual(inOrder.slice(0, 8));
-        vi.advanceTimersByTime(1);
-        expect(db.usedOwners()).toEqual(inOrder.slice(0, 12));
-        vi.advanceTimersByTime(5_000);
-        expect(db.usedOwners()).toEqual(inOrder);
+        const { account, db, first } = restoringStore();
+        for (const ownerId of first.slice(0, -1)) db.finishSync(ownerId);
+        await vi.advanceTimersByTimeAsync(4_999);
+        expect(db.usedOwners()).toHaveLength(first.length);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(new Set(db.usedOwners())).toEqual(new Set(account));
       });
     });
 

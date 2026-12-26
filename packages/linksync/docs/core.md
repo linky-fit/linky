@@ -50,7 +50,7 @@ The store is hydrated once the app owner has finished a sync round with an Evolu
 
 ## Restore order
 
-Evolu applies what relays send and answers the app's reads in one queue, so a restoring device that asks for the whole account at once reads nothing until most of it has arrived. With `backgroundSubscribe` set, a store that holds writes until hydrated asks for the app owner first and then for the shards in the registry's scope order, so identity and contacts arrive before messages and money. It waits for up to eight shards at a time and asks for more as they turn synced, which happens behind the reads the app queued meanwhile. A shard no relay answers takes up one of the eight and delays nothing else; when no shard turns synced for five seconds, the store asks for `batchSize` more. Hydration and held writes still wait for every visible shard. `prepareFullSync()` asks for everything at once.
+Evolu stores what relays send and answers the app's reads in one queue, so a restoring device that asks for the whole account at once reads nothing until most of it is stored. With `restoreFirst` set, a store that holds writes until hydrated asks for the app owner and the shards of those scopes first, and for the rest of the account at once when they are all in, or when none of them arrived for five seconds. Hydration and held writes still wait for every visible shard. `prepareFullSync()` asks for everything at once. A store that does not hold writes ignores the option.
 
 ## Completeness
 

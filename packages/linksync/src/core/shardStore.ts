@@ -440,21 +440,23 @@ export interface ShardStoreOptions<
   /**
    * When set, retired background shards added after hydration subscribe in
    * small timed batches instead of one burst, preventing single-threaded
-   * Evolu queues from stalling the UI on accounts with dozens of shards. A
-   * store with `holdWritesUntilHydrated` also asks for the account in the
-   * registry's scope order, a few shards at a time.
+   * Evolu queues from stalling the UI on accounts with dozens of shards.
    */
   readonly backgroundSubscribe?: BackgroundSubscribeBatch;
+  /**
+   * Scopes a store with `holdWritesUntilHydrated` asks for before the rest of
+   * the account. Evolu answers reads behind the data it is storing, so rows
+   * that arrive with the whole account are read only once most of it is stored.
+   */
+  readonly restoreFirst?: ReadonlyArray<keyof R & string>;
   /** Hears a `StoreTrace` for each reconciliation, table read, pointer repair step, held write and usage read. */
   readonly onTrace?: (trace: StoreTrace) => void;
 }
 
 const HYDRATION_NEWEST_SHARDS = 2;
 
-/** Shards a restore waits for at once; Evolu answers the app's reads behind their data. */
-const RESTORE_WINDOW = 8;
-/** How long a restore waits for a shard before it asks for more shards anyway. */
-const RESTORE_STALL_MS = 5_000;
+/** How long a restore waits for a shard of `restoreFirst` before it asks for the rest anyway. */
+const RESTORE_FIRST_STALL_MS = 5_000;
 
 const SYSTEM_COLUMNS = new Set([
   "ownerId",
@@ -1330,32 +1332,23 @@ export const createShardStore = <
       backgroundTimer = null;
     }
   };
-  const isRestoring = (): boolean =>
-    options.holdWritesUntilHydrated === true && !isHydrated;
-  const scheduleBackgroundOwners = (batch: BackgroundSubscribeBatch): void => {
-    backgroundTimer = setTimeout(
-      () => subscribeBackgroundOwners(batch.batchSize),
-      isRestoring() ? RESTORE_STALL_MS : batch.delayMs,
-    );
-  };
-  const subscribeBackgroundOwners = (count: number): void => {
-    clearBackgroundTimer();
+  const drainBackgroundOwners = () => {
+    backgroundTimer = null;
     const batch = options.backgroundSubscribe;
     if (batch === undefined || pendingBackgroundOwners.size === 0) return;
-    for (const [id, owner] of [...pendingBackgroundOwners].slice(0, count)) {
+    let added = 0;
+    for (const [id, owner] of pendingBackgroundOwners) {
       pendingBackgroundOwners.delete(id);
+      if (usedOwners.has(id)) continue;
       usedOwners.set(id, db.useOwner(owner));
+      added += 1;
+      if (added >= batch.batchSize) break;
     }
-    if (pendingBackgroundOwners.size > 0) scheduleBackgroundOwners(batch);
-    else batch.onBatchSubscribed?.(subscribedOwners());
-  };
-  const refillRestore = (): void => {
-    if (!isRestoring() || pendingBackgroundOwners.size === 0) return;
-    const waiting = [...usedOwners.keys()].filter(
-      (id) => !db.isOwnerSynced(id),
-    );
-    const room = RESTORE_WINDOW - waiting.length;
-    if (room > 0) subscribeBackgroundOwners(room);
+    if (pendingBackgroundOwners.size > 0) {
+      backgroundTimer = setTimeout(drainBackgroundOwners, batch.delayMs);
+    } else if (added > 0) {
+      batch.onBatchSubscribed?.(subscribedOwners());
+    }
   };
 
   const applyUsedOwners = (
@@ -1365,24 +1358,45 @@ export const createShardStore = <
     const wantedIds = new Set(wanted.map((owner) => owner.id));
     const immediateIds = new Set(immediate.map((owner) => owner.id));
     const batch = options.backgroundSubscribe;
-    pendingBackgroundOwners.clear();
+    for (const id of [...pendingBackgroundOwners.keys()])
+      if (!wantedIds.has(id)) pendingBackgroundOwners.delete(id);
     for (const owner of wanted) {
       if (usedOwners.has(owner.id)) continue;
-      if (batch !== undefined && !immediateIds.has(owner.id))
+      if (batch !== undefined && !immediateIds.has(owner.id)) {
         pendingBackgroundOwners.set(owner.id, owner);
-      else usedOwners.set(owner.id, db.useOwner(owner));
+        continue;
+      }
+      pendingBackgroundOwners.delete(owner.id);
+      usedOwners.set(owner.id, db.useOwner(owner));
     }
     for (const [id, unuse] of usedOwners)
       if (!wantedIds.has(id)) {
         unuse();
         usedOwners.delete(id);
       }
-    if (batch === undefined || pendingBackgroundOwners.size === 0) {
-      clearBackgroundTimer();
-      return;
-    }
-    if (backgroundTimer === null) scheduleBackgroundOwners(batch);
-    refillRestore();
+    if (pendingBackgroundOwners.size === 0) clearBackgroundTimer();
+    else if (batch !== undefined && backgroundTimer === null)
+      backgroundTimer = setTimeout(drainBackgroundOwners, batch.delayMs);
+  };
+
+  /** Set while a restore has not asked for the rest of the account yet. */
+  let restoreFirst = options.holdWritesUntilHydrated
+    ? options.restoreFirst
+    : undefined;
+  let restoreFirstTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const firstOwners = (
+    perScope: ReadonlyArray<readonly [string, ReadonlyArray<Shard>]>,
+    first: ReadonlyArray<string>,
+  ) => currentSyncOwners(perScope.filter(([scope]) => first.includes(scope)));
+
+  const askForRestOnStall = (): void => {
+    clearTimeout(restoreFirstTimer);
+    if (restoreFirst === undefined) return;
+    restoreFirstTimer = setTimeout(() => {
+      restoreFirst = undefined;
+      void Effect.runPromise(reconcile("start"));
+    }, RESTORE_FIRST_STALL_MS);
   };
 
   let isHydrated = false;
@@ -1401,10 +1415,10 @@ export const createShardStore = <
           applyUsedOwners(currentSyncOwners(perScope), priority);
           return false;
         }
-        applyUsedOwners(
-          priority,
-          options.holdWritesUntilHydrated ? [appOwner] : priority,
-        );
+        const wanted = restoreFirst
+          ? firstOwners(perScope, restoreFirst)
+          : priority;
+        applyUsedOwners(wanted, wanted);
         watchHydration();
         return true;
       }),
@@ -1426,6 +1440,15 @@ export const createShardStore = <
     if (!db.isOwnerSynced(appOwner.id)) return false;
     const perScope = yield* visibleShardsByScope();
     const required = blockingOwners(perScope);
+    if (
+      restoreFirst &&
+      firstOwners(perScope, restoreFirst).every((owner) =>
+        db.isOwnerSynced(owner.id),
+      )
+    ) {
+      restoreFirst = undefined;
+      if (syncActive) applyUsedOwners(required, required);
+    }
     if (!required.every((owner) => db.isOwnerSynced(owner.id))) return false;
     if (isHydrated) return true;
     isHydrated = true;
@@ -1443,10 +1466,11 @@ export const createShardStore = <
   const watchHydration = (): void => {
     if (watchingHydration) return;
     watchingHydration = true;
+    askForRestOnStall();
     // Checks run one after another, like `followPointers`.
     let queue = Promise.resolve();
     const stop = db.subscribeOwnerSync(() => {
-      refillRestore();
+      askForRestOnStall();
       queue = queue.then(() =>
         Effect.runPromise(checkHydration).then((done) => {
           if (done) stop();
@@ -1858,6 +1882,7 @@ export const createShardStore = <
       Effect.gen(function* () {
         if (db.refresh) yield* db.refresh;
         const owners = yield* syncOwners();
+        restoreFirst = undefined;
         applyUsedOwners(owners, owners);
         return owners;
       }),

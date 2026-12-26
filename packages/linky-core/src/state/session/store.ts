@@ -62,6 +62,7 @@ export const linkyStoreAtom = Atom.keepAlive(
         hasEvoluRelay: opened.hasEvoluRelay,
         memoryOnly: opened.memoryOnly,
         backgroundSubscribe: { batchSize: 4, delayMs: 250 },
+        restoreFirst: ["identity", "contacts"],
         onOwnerDeleted: opened.onOwnerDeleted,
         onEvent: reportLinkyEvoluEvent,
         trace: diagnosticsEnabled(),
