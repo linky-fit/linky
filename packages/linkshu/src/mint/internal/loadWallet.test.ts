@@ -1,9 +1,16 @@
 import * as nodeCrypto from "node:crypto";
 import {
   Amount,
+  createBlindSignature,
+  createDLEQProof,
+  createNewMintKeys,
   deriveKeysetId,
   getEncodedToken,
   Mint,
+  pointFromHex,
+  serializeMintKeys,
+  stripDleq,
+  sumProofs,
   Wallet,
 } from "@cashu/cashu-ts";
 import type {
@@ -11,7 +18,9 @@ import type {
   MintKeys,
   MintKeyset,
   Proof,
+  SerializedBlindedSignature,
 } from "@cashu/cashu-ts";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { loadWallet } from "./loadWallet";
 
 const mintUrl = "https://mint.example";
@@ -69,6 +78,106 @@ describe("loadWallet", () => {
     );
     expect(wallet.keyChain.getKeyset(metadata.id).hasKeys).toBe(false);
     expect(primeFromCache).not.toHaveBeenCalled();
+  });
+
+  describe("the signatures of a swap", () => {
+    const mintKeys = createNewMintKeys(4, undefined, { versionByte: 0 });
+    const signing: MintKeyset = { ...keyset(0), id: mintKeys.keysetId };
+    const input: Proof = {
+      id: signing.id,
+      amount: Amount.from(8),
+      secret: "input",
+      C: keys["1"],
+    };
+    type Tamper = (
+      signature: SerializedBlindedSignature,
+      index: number,
+    ) => SerializedBlindedSignature;
+
+    /** Swaps 8 sat into 5 to send and 3 to keep, against a mint that signs. */
+    const swapWith = async (crypto: object, tamper: Tamper) => {
+      vi.stubGlobal("crypto", crypto);
+      serveMint(
+        [signing],
+        [{ ...signing, keys: serializeMintKeys(mintKeys.pubKeys) }],
+      );
+      vi.spyOn(Mint.prototype, "swap").mockImplementation(({ outputs }) =>
+        Promise.resolve({
+          signatures: outputs.map(({ amount, B_, id }, index) => {
+            const key = mintKeys.privKeys[amount.toString()]!;
+            const point = pointFromHex(B_);
+            const { s, e } = createDLEQProof(point, key);
+            const C_ = createBlindSignature(point, key, id).C_.toHex(true);
+            const dleq = { s: bytesToHex(s), e: bytesToHex(e) };
+            return tamper({ id, amount, C_, dleq }, index);
+          }),
+        }),
+      );
+      const wallet = await loadWallet({
+        Mint,
+        Wallet,
+        mintUrl,
+        bip39seed: new Uint8Array(64).fill(7),
+      });
+      const preview = await wallet.prepareSwapToSend(5, [input], undefined, {
+        send: { type: "deterministic", counter: 0 },
+        keep: { type: "deterministic", counter: 64 },
+      });
+      return wallet.completeSwap(preview);
+    };
+
+    /** OpenSSL whose shared secrets go through `alter` from the 6th one on. */
+    const failingMidway = (alter: (secret: Uint8Array) => Uint8Array) => {
+      let calls = 0;
+      return {
+        ...nodeCrypto,
+        createECDH: (curve: string) => {
+          const ecdh = nodeCrypto.createECDH(curve);
+          return {
+            setPrivateKey: (key: Uint8Array) => ecdh.setPrivateKey(key),
+            getPublicKey: () => ecdh.getPublicKey(),
+            computeSecret: (point: string) => {
+              const secret = ecdh.computeSecret(point, "hex");
+              calls += 1;
+              return calls < 6 ? secret : alter(secret);
+            },
+          };
+        },
+      };
+    };
+    const throwing = () =>
+      failingMidway(() => {
+        throw new Error("native failure");
+      });
+    const lying = () => failingMidway(() => hexToBytes(keys["1"].slice(2)));
+
+    const withoutDleq: Tamper = ({ id, amount, C_ }) => ({ id, amount, C_ });
+    it.each<[string, () => object, Tamper]>([
+      ["OpenSSL works", () => nodeCrypto, (signature) => signature],
+      ["OpenSSL throws midway", throwing, (signature) => signature],
+      ["OpenSSL answers wrongly midway", lying, (signature) => signature],
+      ["there is no DLEQ", () => nodeCrypto, withoutDleq],
+      ["there is no DLEQ and OpenSSL throws midway", throwing, withoutDleq],
+      ["there is no DLEQ and OpenSSL answers wrongly", lying, withoutDleq],
+    ])("all become cashu-ts's proofs when %s", async (_, native, tamper) => {
+      const expected = await swapWith(globalThis.crypto, withoutDleq);
+      const actual = await swapWith(native(), tamper);
+      expect(stripDleq([...actual.send, ...actual.keep])).toEqual([
+        ...expected.send,
+        ...expected.keep,
+      ]);
+      expect(sumProofs(actual.send).toNumber()).toBe(5);
+      expect(sumProofs(actual.keep).toNumber()).toBe(3);
+    });
+
+    it("are refused with cashu-ts's error when one DLEQ is bad", async () => {
+      const badLast: Tamper = (signature, index) =>
+        index === 0 ? signature : { ...signature, C_: keys["1"] };
+      for (const crypto of [globalThis.crypto, nodeCrypto, throwing(), lying()])
+        await expect(swapWith(crypto, badLast)).rejects.toThrow(
+          "DLEQ verification failed on mint response",
+        );
+    });
   });
 
   describe("a received token", () => {
