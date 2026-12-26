@@ -38,7 +38,8 @@ const { handlerRef } = vi.hoisted(() => {
   return { handlerRef: ref };
 });
 
-vi.mock("@linky-fit/linkstr-react", () => ({
+vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@linky-fit/linkstr-react")>()),
   wrapInboxAtom: "inbox",
   wrapInboxHandlerAtom: "handler",
   useAtomMount: () => {},
@@ -132,6 +133,7 @@ const render = async (
       route: { kind: "contacts" },
       softDeleteLocalNostrReactionsByWrapIds: () => NO_WRITE,
       storeRetractedReaction: () => NO_WRITE,
+      subscribeAppHidden: () => () => {},
       t: (key: string) => key,
       updateLocalNostrMessage: () => NO_WRITE,
       updateLocalNostrReaction: () => NO_WRITE,

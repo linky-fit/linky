@@ -54,6 +54,7 @@ import {
 import type { OnchainTransferId } from "@linky-fit/linksync";
 import { useCallback, useMemo } from "react";
 import { useNavigate } from "../navigation/navigate";
+import { subscribeAppHidden } from "../platform/appHidden";
 import { bankPaymentOfferStorage } from "../platform/bankPaymentOfferStorage";
 import { useInboxToastRoute } from "../proxy/openOffer";
 import { applyOnchainOperatorUpdate } from "../wallet/onchain/applyOperatorUpdate";
@@ -265,6 +266,7 @@ export function MessagesSync({
     softDeleteLocalNostrReactionsByWrapIds:
       inbox.softDeleteLocalNostrReactionsByWrapIds,
     storeRetractedReaction: inbox.storeRetractedReaction,
+    subscribeAppHidden,
     t,
     updateLocalNostrMessage: inbox.updateLocalNostrMessage,
     updateLocalNostrReaction: inbox.updateLocalNostrReaction,
