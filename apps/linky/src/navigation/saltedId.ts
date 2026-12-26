@@ -21,20 +21,17 @@ export type SaltedIdResolution<A> =
   | { readonly _tag: "NotFound" }
   | { readonly _tag: "Found"; readonly value: A };
 
-/** A list's items by their `SaltedId`, built once per list. */
-export const saltedIndex = <A>(
-  items: ReadonlyArray<A>,
-  idOf: (item: A) => SaltedId,
-): ReadonlyMap<SaltedId, A> => new Map(items.map((item) => [idOf(item), item]));
-
-/** The item `id` names; `index` is null while the device is still loading its list. */
+/**
+ * The item `id` names; `items` is null while the device is still loading them.
+ * Each item costs a digest the first time, so the search stops at the match.
+ */
 export const resolveSaltedId = <A>(
   id: SaltedId,
-  index: ReadonlyMap<SaltedId, A> | null,
+  items: ReadonlyArray<A> | null,
+  idOf: (item: A) => SaltedId,
 ): SaltedIdResolution<A> => {
-  if (index === null) return { _tag: "Loading" };
-  const match = index.get(id);
-  return match === undefined
-    ? { _tag: "NotFound" }
-    : { _tag: "Found", value: match };
+  if (items === null) return { _tag: "Loading" };
+  for (const item of items)
+    if (idOf(item) === id) return { _tag: "Found", value: item };
+  return { _tag: "NotFound" };
 };
