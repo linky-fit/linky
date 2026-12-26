@@ -10,6 +10,7 @@ import {
   withEntitlementsPlist,
   withExpoPlist,
   withInfoPlist,
+  withPodfileProperties,
   withXcodeProject,
   type ConfigPlugin,
 } from "expo/config-plugins";
@@ -266,6 +267,18 @@ const withNfc: ConfigPlugin = (config) =>
       return modConfig;
     },
   );
+
+/** libsecp256k1 for modules/schnorr on iOS; Gradle takes Android's from Maven. */
+const withSecp256k1: ConfigPlugin = (config) =>
+  withPodfileProperties(config, (modConfig) => {
+    modConfig.modResults["apple.extraPods"] = JSON.stringify([
+      {
+        name: "secp256k1",
+        podspec: "../modules/schnorr/secp256k1.podspec",
+      },
+    ]);
+    return modConfig;
+  });
 
 const shareTypes = ["image/*", "application/pdf"];
 const withAndroidSharing: ConfigPlugin = (config) =>
@@ -702,11 +715,13 @@ export default ({ projectRoot }: ConfigContext): ExpoConfig => {
     withAndroidSharing(
       withNfc(
         withBeacon(
-          withoutBackups({
-            ...config,
-            version,
-            extra: { ...config.extra, ...extra },
-          }),
+          withSecp256k1(
+            withoutBackups({
+              ...config,
+              version,
+              extra: { ...config.extra, ...extra },
+            }),
+          ),
         ),
       ),
     ),
