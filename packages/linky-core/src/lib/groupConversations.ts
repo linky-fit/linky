@@ -182,6 +182,81 @@ const renameAnnouncements = Object.values(translations).map(
   ({ groupRenamedMessage }) => groupRenamedMessage,
 );
 
+const decodeRow = ({
+  members,
+  author,
+  text,
+  image,
+  sentAtSec,
+  rumorId,
+  subject,
+  action,
+  replyTo,
+  root,
+}: StoredText) => {
+  if (!sentAtSec || !isPubkey(author) || !isRumorId(rumorId)) return null;
+  const keys = Option.getOrNull(decodeMembers(members));
+  if (
+    !keys ||
+    !keys.includes(author) ||
+    keys.length < 3 ||
+    keys.length > MAX_GROUP_RECIPIENTS + 1 ||
+    new Set(keys).size !== keys.length
+  )
+    return null;
+  const base = { id: groupId(keys), keys, author };
+  if (action !== null) {
+    const parsed = Option.getOrNull(decodeAction(action));
+    if (!parsed) return null;
+    const change: Change = {
+      id: rumorId,
+      author,
+      action: parsed,
+      time: sentAtSec,
+    };
+    return { ...base, change };
+  }
+  const file = image && Option.getOrNull(decodeImage(image));
+  if (!text && (!file || file.encryptedSize > MAX_STORED_ATTACHMENT_BYTES))
+    return null;
+  const name = subject?.trim() || null;
+  const message: GroupText = {
+    messageId: rumorId,
+    from: author,
+    text: text ?? "",
+    image: !text && file ? privateImagePayload(file) : null,
+    sentAt: sentAtSec,
+    replyTo: isRumorId(replyTo) ? replyTo : null,
+    root: isRumorId(root) ? root : null,
+    reactions: [],
+    reactionEvents: [],
+    myReactionId: null,
+    lastActionAt: 0,
+    edited: false,
+    deleted: false,
+    renamedTo:
+      name &&
+      !replyTo &&
+      renameAnnouncements.some(
+        (template) => template.replace("{name}", () => name) === text,
+      )
+        ? name
+        : null,
+  };
+  return { ...base, message, name };
+};
+
+// linksync gives a changed row a new object, so what one row holds is decoded once.
+const decodedRows = new WeakMap<StoredText, ReturnType<typeof decodeRow>>();
+
+const cachedRow = (row: StoredText) => {
+  const cached = decodedRows.get(row);
+  if (cached !== undefined) return cached;
+  const decoded = decodeRow(row);
+  decodedRows.set(row, decoded);
+  return decoded;
+};
+
 export const groupConversations = (
   rows: readonly StoredText[],
   me: Pubkey,
@@ -202,49 +277,20 @@ export const groupConversations = (
       (b.sentAtSec ?? 0) - (a.sentAtSec ?? 0) ||
       (a.rumorId ?? "").localeCompare(b.rumorId ?? ""),
   );
-  for (const {
-    members,
-    author,
-    text,
-    image,
-    sentAtSec,
-    rumorId,
-    subject,
-    action,
-    replyTo,
-    root,
-  } of newestFirst) {
-    if (
-      !sentAtSec ||
-      !isPubkey(author) ||
-      blocked.has(author) ||
-      !isRumorId(rumorId)
-    )
+  for (const row of newestFirst) {
+    const decoded = cachedRow(row);
+    if (!decoded || blocked.has(decoded.author) || !decoded.keys.includes(me))
       continue;
-    const keys = Option.getOrNull(decodeMembers(members));
-    if (
-      !keys ||
-      !keys.includes(me) ||
-      !keys.includes(author) ||
-      keys.length < 3 ||
-      keys.length > MAX_GROUP_RECIPIENTS + 1 ||
-      new Set(keys).size !== keys.length
-    )
-      continue;
-    const id = groupId(keys);
-    if (action !== null) {
-      const parsed = Option.getOrNull(decodeAction(action));
-      if (!parsed) continue;
+    const { id, keys } = decoded;
+    if ("change" in decoded) {
+      const { change } = decoded;
       const byTarget = changes.get(id) ?? new Map<RumorId, Change[]>();
-      const updates = byTarget.get(parsed.target) ?? [];
-      updates.push({ id: rumorId, author, action: parsed, time: sentAtSec });
-      byTarget.set(parsed.target, updates);
+      const updates = byTarget.get(change.action.target) ?? [];
+      updates.push(change);
+      byTarget.set(change.action.target, updates);
       changes.set(id, byTarget);
       continue;
     }
-    const file = image && Option.getOrNull(decodeImage(image));
-    if (!text && (!file || file.encryptedSize > MAX_STORED_ATTACHMENT_BYTES))
-      continue;
     let group = groups.get(id);
     if (!group) {
       group = {
@@ -255,31 +301,8 @@ export const groupConversations = (
       };
       groups.set(id, group);
     }
-    const name = subject?.trim() || null;
-    group.subject ??= name;
-    group.messages.push({
-      messageId: rumorId,
-      from: author,
-      text: text ?? "",
-      image: !text && file ? privateImagePayload(file) : null,
-      sentAt: sentAtSec,
-      replyTo: isRumorId(replyTo) ? replyTo : null,
-      root: isRumorId(root) ? root : null,
-      reactions: [],
-      reactionEvents: [],
-      myReactionId: null,
-      lastActionAt: 0,
-      edited: false,
-      deleted: false,
-      renamedTo:
-        name &&
-        !replyTo &&
-        renameAnnouncements.some(
-          (template) => template.replace("{name}", () => name) === text,
-        )
-          ? name
-          : null,
-    });
+    group.subject ??= decoded.name;
+    group.messages.push(decoded.message);
   }
   for (const group of groups.values()) {
     const byTarget = changes.get(group.id);
