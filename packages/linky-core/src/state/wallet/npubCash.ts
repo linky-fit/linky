@@ -692,7 +692,7 @@ export const makeNpubCashCommands = (deps: NpubCashDeps): NpubCashCommands => {
               nowMs - lastAttemptMs < minIntervalMs
             )
               return;
-            kv.setItem(lastAttemptKey, String(nowMs));
+            if (!pushed) kv.setItem(lastAttemptKey, String(nowMs));
 
             session.inFlight = true;
             ran = true;

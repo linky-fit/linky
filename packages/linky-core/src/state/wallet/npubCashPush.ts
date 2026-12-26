@@ -122,7 +122,13 @@ export const openNpubCashPush = ({
   };
 
   const connect = () => {
-    const ws = new WebSocket(url);
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(url);
+    } catch {
+      report(serverUrl, "npubCash.pushClosed", "payment push unavailable");
+      return;
+    }
     socket = ws;
     signedIn = false;
     heardSinceKeepAlive = true;
