@@ -1780,8 +1780,8 @@ export const en = {
   proxyPaymentsNotificationsTitle: "Don’t miss payment requests",
   // Nearby (beacon)
   nearby: "Nearby",
-  nearbyBuys: "Nearby · Wants more bitcoin",
-  nearbySells: "Nearby · Has bitcoin to spare",
+  nearbyBuys: "Nearby · Has cash",
+  nearbySells: "Nearby · Needs cash",
   nearbyYou: "You",
   beacon: "Beacon",
   beaconNotStopped: "The beacon could not be turned off. Try again.",
@@ -1791,12 +1791,12 @@ export const en = {
   beaconStatusBluetoothOff: "Bluetooth is off",
   beaconStatusNotBroadcasting: "Not broadcasting",
   beaconStatusPermissionNeeded: "Permission needed",
-  beaconTradeBuy: "Wants more bitcoin",
-  beaconTradeSell: "Has bitcoin to spare",
+  beaconTradeBuy: "Has cash",
+  beaconTradeSell: "Needs cash",
   beaconMutualOnly:
     "Bluetooth shows when mutual contacts are nearby and which preference they’ve shared.",
   beaconIntroContacts:
-    "Linky shows a nearby contact’s bitcoin preference only if you’ve saved them and they’ve saved you too.",
+    "Linky shows whether a nearby contact has or needs cash only if you’ve saved them and they’ve saved you too.",
   beaconIntroAddContacts:
     "People nearby with Linky open show up here, and you on their phones, so you can add each other with a tap.",
   beaconIntroNpub:
@@ -1826,18 +1826,18 @@ export const en = {
   cash: "Cash",
   cashMutualContacts: "Mutual contacts only",
   cashLead:
-    "To see each other’s bitcoin preferences, save each other as contacts in Linky.",
+    "To see who has cash and who needs it, save each other as contacts in Linky.",
   cashIntentOffer: "I have cash",
   cashIntentWant: "I need cash",
   cashIntentNone: "Neither",
   cashIntentOfferHint:
-    "You’re offering cash for bitcoin.\nMutual contacts see “Wants more bitcoin”.",
+    "You’re offering cash for bitcoin.\nMutual contacts see “Has cash”.",
   cashIntentWantHint:
-    "You want cash for bitcoin.\nMutual contacts see “Has bitcoin to spare”.",
+    "You want cash for bitcoin.\nMutual contacts see “Needs cash”.",
   cashIntentNoneHint: "You’re not sharing a preference.",
-  cashOffering: "Wants more bitcoin",
+  cashOffering: "Have cash",
   cashOfferingEmpty: "None of your contacts yet.",
-  cashWanting: "Has bitcoin to spare",
+  cashWanting: "Need cash",
   cashWantingEmpty: "None of your contacts yet.",
   cashNobodyYet: "No shared preferences yet.",
   listings: "Goods and services",

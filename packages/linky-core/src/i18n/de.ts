@@ -1816,8 +1816,8 @@ export const de = {
   proxyPaymentsNotificationsTitle: "Keine Zahlungsanfragen verpassen",
   // Nearby (beacon)
   nearby: "In der Nähe",
-  nearbyBuys: "In der Nähe · Möchte mehr Bitcoin",
-  nearbySells: "In der Nähe · Hat Bitcoin übrig",
+  nearbyBuys: "In der Nähe · Hat Bargeld",
+  nearbySells: "In der Nähe · Sucht Bargeld",
   nearbyYou: "Du",
   beacon: "Beacon",
   beaconNotStopped:
@@ -1828,12 +1828,12 @@ export const de = {
   beaconStatusBluetoothOff: "Bluetooth ist aus",
   beaconStatusNotBroadcasting: "Sendet nicht",
   beaconStatusPermissionNeeded: "Berechtigung fehlt",
-  beaconTradeBuy: "Möchte mehr Bitcoin",
-  beaconTradeSell: "Hat Bitcoin übrig",
+  beaconTradeBuy: "Hat Bargeld",
+  beaconTradeSell: "Sucht Bargeld",
   beaconMutualOnly:
     "Über Bluetooth siehst du, welche gegenseitigen Kontakte in der Nähe sind und welche Auswahl sie teilen.",
   beaconIntroContacts:
-    "Du siehst die Bitcoin-Präferenz einer Person in der Nähe nur, wenn ihr euch gegenseitig als Kontakte gespeichert habt.",
+    "Ob jemand in der Nähe Bargeld hat oder sucht, siehst du nur, wenn ihr euch gegenseitig als Kontakte gespeichert habt.",
   beaconIntroAddContacts:
     "Leute in der Nähe mit geöffnetem Linky erscheinen hier, und du bei ihnen, sodass ihr euch mit einem Tipp gegenseitig hinzufügen könnt.",
   beaconIntroNpub:
@@ -1864,18 +1864,18 @@ export const de = {
   cash: "Bargeld",
   cashMutualContacts: "Nur gegenseitige Kontakte",
   cashLead:
-    "Damit ihr eure Bitcoin-Wünsche sehen könnt, müsst ihr euch in Linky gegenseitig als Kontakte speichern.",
+    "Damit ihr seht, wer Bargeld hat und wer welches sucht, müsst ihr euch in Linky gegenseitig als Kontakte speichern.",
   cashIntentOffer: "Habe Bargeld",
   cashIntentWant: "Suche Bargeld",
   cashIntentNone: "Nichts",
   cashIntentOfferHint:
-    "Du bietest Bargeld für Bitcoin.\nGegenseitige Kontakte sehen „Möchte mehr Bitcoin“.",
+    "Du bietest Bargeld für Bitcoin.\nGegenseitige Kontakte sehen „Hat Bargeld“.",
   cashIntentWantHint:
-    "Du suchst Bargeld für Bitcoin.\nGegenseitige Kontakte sehen „Hat Bitcoin übrig“.",
+    "Du suchst Bargeld für Bitcoin.\nGegenseitige Kontakte sehen „Sucht Bargeld“.",
   cashIntentNoneHint: "Du teilst gerade keine Präferenz.",
-  cashOffering: "Möchten mehr Bitcoin",
+  cashOffering: "Haben Bargeld",
   cashOfferingEmpty: "Noch keiner deiner Kontakte.",
-  cashWanting: "Haben Bitcoin übrig",
+  cashWanting: "Suchen Bargeld",
   cashWantingEmpty: "Noch keiner deiner Kontakte.",
   cashNobodyYet: "Noch hat niemand eine Präferenz geteilt.",
   listings: "Waren und Dienste",

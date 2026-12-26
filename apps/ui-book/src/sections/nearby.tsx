@@ -4,12 +4,12 @@ import type { Section } from "../section";
 import { sampleImage } from "../sample-image";
 
 const sells: UI.NearbyBadge = {
-  label: "Has bitcoin to spare",
+  label: "Needs cash",
   tone: "info",
   fitContent: true,
 };
 const buys: UI.NearbyBadge = {
-  label: "Wants more bitcoin",
+  label: "Has cash",
   tone: "accent",
   fitContent: true,
 };
@@ -98,7 +98,7 @@ export const nearby: Section = {
         <UI.Stack marginHorizontal={-UI.space.xl}>
           <UI.NearbyBanner label="Nearby" />
           <UI.NearbyBanner
-            label={pressed ? "Pressed" : "Nearby · Wants more bitcoin"}
+            label={pressed ? "Pressed" : "Nearby · Has cash"}
             onPress={() => setPressed(!pressed)}
           />
         </UI.Stack>

@@ -347,7 +347,7 @@ A mutual contact whose beacon this device received in the last two minutes.
 _Avoid_: in range, close by, presence
 
 **Trade**:
-The buy or sell intent, without an amount, that a beacon can carry; shown as "Wants more bitcoin" or "Has bitcoin to spare". It is the cash intent as the beacon transmits it: cash offered buys BTC, cash wanted sells it.
+The buy or sell intent, without an amount, that a beacon can carry; shown as "Has cash" or "Needs cash". It is the cash intent as the beacon transmits it: cash offered buys BTC, cash wanted sells it.
 _Avoid_: offer (taken by proxy payments), bid, listing
 
 ## Collaboration
