@@ -1,4 +1,9 @@
-import { ProfileMetadata, StatusDraft } from "@linky-fit/linkstr";
+import {
+  ProfileMetadata,
+  StatusDraft,
+  type PlainEventReceipt,
+  type UnixSeconds,
+} from "@linky-fit/linkstr";
 import {
   RegistryContext,
   useAtomSet,
@@ -39,7 +44,6 @@ import {
   type ProfileDraft,
 } from "../../state/contacts/profiles";
 import { currentNpubAtom, currentNsecAtom } from "../../state/session/session";
-import { nowSeconds } from "../../utils/time";
 import { useSetStatus, useTranslation } from "../shell";
 
 interface PersistProfileValuesArgs {
@@ -49,6 +53,19 @@ interface PersistProfileValuesArgs {
   picture: string;
   status: string;
 }
+
+/** Resolves once one relay accepted, or with the failure when none did; the publish goes on to the other relays. */
+const untilAccepted = <E>(
+  publish: (
+    onAccepted: (sentAt: UnixSeconds) => void,
+  ) => Promise<Exit.Exit<PlainEventReceipt, E>>,
+): Promise<Exit.Exit<Pick<PlainEventReceipt, "sentAt">, E>> =>
+  new Promise((resolve, reject) => {
+    void publish((sentAt) => resolve(Exit.succeed({ sentAt }))).then(
+      resolve,
+      reject,
+    );
+  });
 
 const useUpdateDraft = () => {
   const setDraft = useAtomSet(profileDraftAtom);
@@ -308,20 +325,34 @@ export const useProfileEditor = ({
           ...(trimmedPicture ? { picture: trimmedPicture } : {}),
         });
 
-        const statusExit = await publishStatus(
-          new StatusDraft({ content: nextStatus ?? "" }),
+        const statusExit = await untilAccepted((onAccepted) =>
+          publishStatus(
+            new StatusDraft({ content: nextStatus ?? "" }),
+            onAccepted,
+          ),
         );
         if (Exit.isFailure(statusExit)) {
           throw new Error(publishFailureName(statusExit.cause));
         }
 
-        const profileExit = await publishProfile(nextMetadata);
+        const profileExit = await untilAccepted((onAccepted) =>
+          publishProfile(nextMetadata, onAccepted),
+        );
         if (Exit.isFailure(profileExit))
           throw new Error(publishFailureName(profileExit.cause));
 
-        const nowSec = nowSeconds();
-        saveCachedProfile(kv, currentNpub, nextMetadata, nowSec);
-        saveCachedStatus(kv, currentNpub, nextStatus ?? "", nowSec);
+        saveCachedProfile(
+          kv,
+          currentNpub,
+          nextMetadata,
+          profileExit.value.sentAt,
+        );
+        saveCachedStatus(
+          kv,
+          currentNpub,
+          nextStatus ?? "",
+          statusExit.value.sentAt,
+        );
         setMyProfileMetadata(nextMetadata);
         updateMyProfile({
           name: trimmedName || null,

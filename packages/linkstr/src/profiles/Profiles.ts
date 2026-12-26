@@ -11,7 +11,8 @@ import { Inspector } from "../inspector/Inspector";
 import { chunkAuthors } from "../internal/authorChunks";
 import { inspectPlainOperation } from "../internal/inspectPlainOperation";
 import type { NostrTags, SignedPlainEvent } from "../internal/nostrEvent";
-import { deliverPlainEvent } from "../internal/plainDelivery";
+import { publishPlainEvent, replacementDate } from "../internal/plainDelivery";
+import type { PlainEventTemplate } from "../internal/plainEvent";
 import { fetchPlainEvents } from "../internal/plainFetch";
 import { nowSeconds } from "../internal/time";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
@@ -120,14 +121,30 @@ export class Profiles extends Context.Service<Profiles>()("linkstr/Profiles", {
     };
     const inspector = yield* Inspector.orNoop;
 
+    const publishedAt = new Map<number, UnixSeconds>();
+    const publishReplacement = (
+      template: PlainEventTemplate,
+      onAccepted?: (sentAt: UnixSeconds) => void,
+    ) =>
+      Effect.gen(function* () {
+        const sentAt = yield* replacementDate(publishedAt.get(template.kind));
+        publishedAt.set(template.kind, sentAt);
+        return yield* publishPlainEvent(context, template, sentAt, onAccepted);
+      });
+
+    /** `onAccepted` runs once, when the first relay accepts; the publish goes on to the others. */
     const publishProfile = (
       metadata: ProfileMetadata,
+      onAccepted?: (sentAt: UnixSeconds) => void,
     ): Effect.Effect<PlainEventReceipt, NoRelayAcceptedEvent> =>
-      deliverPlainEvent(context, {
-        kind: PROFILE_KIND,
-        tags: [],
-        content: encodeProfileContent(metadata),
-      }).pipe(
+      publishReplacement(
+        {
+          kind: PROFILE_KIND,
+          tags: [],
+          content: encodeProfileContent(metadata),
+        },
+        onAccepted,
+      ).pipe(
         Effect.map((receipt) => ({
           result: receipt,
           eventIds: [receipt.eventId],
@@ -201,14 +218,19 @@ export class Profiles extends Context.Service<Profiles>()("linkstr/Profiles", {
       return tags;
     };
 
+    /** `onAccepted` as for `publishProfile`. */
     const publishStatus = (
       draft: StatusDraft,
+      onAccepted?: (sentAt: UnixSeconds) => void,
     ): Effect.Effect<PlainEventReceipt, NoRelayAcceptedEvent> =>
-      deliverPlainEvent(context, {
-        kind: STATUS_KIND,
-        tags: statusTags(draft),
-        content: draft.content,
-      }).pipe(
+      publishReplacement(
+        {
+          kind: STATUS_KIND,
+          tags: statusTags(draft),
+          content: draft.content,
+        },
+        onAccepted,
+      ).pipe(
         Effect.map((receipt) => ({
           result: receipt,
           eventIds: [receipt.eventId],

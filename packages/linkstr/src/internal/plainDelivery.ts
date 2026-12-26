@@ -7,6 +7,7 @@ import type { NostrTransportService } from "../services/NostrTransport";
 import type { RelayPolicyService } from "../services/RelayPolicy";
 import { signPlainEvent } from "./plainEvent";
 import type { PlainEventTemplate } from "./plainEvent";
+import { publishToRelays } from "./publishToRelays";
 import { nowSeconds } from "./time";
 
 export interface PlainDeliveryContext {
@@ -25,15 +26,24 @@ export const replacementDate = (
       : now,
   );
 
-/** Signs `template` dated `sentAt`, publishes it to every write relay, and succeeds when ≥1 relay accepts. */
+/**
+ * Signs `template` dated `sentAt`, publishes it to every write relay, and succeeds when ≥1 relay accepts.
+ * `onAccepted` runs once, when the first relay accepts. Later rejections cannot undo that acceptance.
+ */
 export const publishPlainEvent = (
   { identity, relayPolicy, transport }: PlainDeliveryContext,
   template: PlainEventTemplate,
   sentAt: UnixSeconds,
+  onAccepted?: (sentAt: UnixSeconds) => void,
 ): Effect.Effect<PlainEventReceipt, NoRelayAcceptedEvent> =>
   Effect.gen(function* () {
     const event = signPlainEvent(template, sentAt, identity.secretKey);
-    const results = yield* transport.publish(relayPolicy.writeRelays, event);
+    const results = yield* publishToRelays(
+      transport,
+      relayPolicy.writeRelays,
+      event,
+      onAccepted && Effect.sync(() => onAccepted(sentAt)),
+    );
     const receipt = new PlainEventReceipt({
       eventId: event.id,
       kind: event.kind,

@@ -37,6 +37,7 @@ import type {
   SeenReceiptDraft,
   PublishMuteListOptions,
   StatusDraft,
+  UnixSeconds,
   WrapId,
 } from "@linky-fit/linkstr";
 import { Effect, Exit } from "effect";
@@ -93,12 +94,24 @@ const makeLinkstrCommands = (run: LinkstrRun) => ({
         messages.send(draft, onAccepted),
       ),
     ),
-  publishProfile: (metadata: ProfileMetadata) =>
+  publishProfile: (
+    metadata: ProfileMetadata,
+    onAccepted?: (sentAt: UnixSeconds) => void,
+  ) =>
     run(
-      Effect.flatMap(Profiles, (profiles) => profiles.publishProfile(metadata)),
+      Effect.flatMap(Profiles, (profiles) =>
+        profiles.publishProfile(metadata, onAccepted),
+      ),
     ),
-  publishStatus: (draft: StatusDraft) =>
-    run(Effect.flatMap(Profiles, (profiles) => profiles.publishStatus(draft))),
+  publishStatus: (
+    draft: StatusDraft,
+    onAccepted?: (sentAt: UnixSeconds) => void,
+  ) =>
+    run(
+      Effect.flatMap(Profiles, (profiles) =>
+        profiles.publishStatus(draft, onAccepted),
+      ),
+    ),
   withdrawProfileAndListings: () =>
     run(
       Effect.flatMap(Profiles, (profiles) =>

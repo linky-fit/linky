@@ -1,14 +1,14 @@
-import { Effect, Exit, Layer, Option } from "effect";
+import { Deferred, Effect, Exit, Layer, Option } from "effect";
 import { finalizeEvent, verifyEvent } from "nostr-tools";
 import type { Event as NostrToolsEvent } from "nostr-tools";
 import { RelayUrl } from "../domain/primitives";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
-import type { NostrTransport } from "../services/NostrTransport";
+import { NostrTransport, RelayPublishResult } from "../services/NostrTransport";
 import { RelayPolicy } from "../services/RelayPolicy";
 import type { SignedPlainEvent } from "../internal/nostrEvent";
 import { makeIdentity, stubPlainTransport } from "../testing";
 import { decodeProfileMetadata, encodeProfileContent } from "./codec";
-import { ProfileMetadata } from "./domain";
+import { ProfileMetadata, StatusDraft } from "./domain";
 import { Profiles } from "./Profiles";
 
 const alice = makeIdentity();
@@ -100,6 +100,83 @@ describe("Profiles.publishProfile", () => {
       lud16: "alice@pay.test",
     });
   });
+});
+
+it("orders two profile and status saves made in one second", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const published: SignedPlainEvent[] = [];
+    const exit = await runWith(
+      stubTransport(published),
+      Effect.gen(function* () {
+        const profiles = yield* Profiles;
+        for (const name of ["first", "second"]) {
+          yield* profiles.publishStatus(new StatusDraft({ content: name }));
+          yield* profiles.publishProfile(new ProfileMetadata({ name }));
+        }
+      }),
+    );
+    assert(Exit.isSuccess(exit));
+    const [status, profile, nextStatus, nextProfile] = published;
+    assert(status && profile && nextStatus && nextProfile);
+    expect(nextStatus.created_at).toBeGreaterThan(status.created_at);
+    expect(nextProfile.created_at).toBeGreaterThan(profile.created_at);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("reports a publish once one relay accepts and still waits for the others", async () => {
+  const slowRelay = Effect.runSync(Deferred.make<void>());
+  const finished: RelayUrl[] = [];
+  const acceptedAt: number[] = [];
+  const answers = ([relay]: readonly RelayUrl[], accepted: boolean) =>
+    Effect.sync(() => {
+      assert(relay);
+      finished.push(relay);
+      return [new RelayPublishResult({ relay, accepted, detail: null })];
+    });
+  const exit = await runWith(
+    Layer.succeed(NostrTransport, {
+      fetch: () => Effect.die("fetch not under test"),
+      subscribe: () => Effect.die("subscribe not under test"),
+      publish: (relays) =>
+        relays[0] === relayB
+          ? answers(relays, true)
+          : Effect.andThen(Deferred.await(slowRelay), answers(relays, false)),
+    }),
+    Effect.flatMap(Profiles, (profiles) =>
+      profiles.publishProfile(
+        new ProfileMetadata({ name: "alice" }),
+        (sentAt) => {
+          acceptedAt.push(sentAt);
+          expect(finished).toEqual([relayB]);
+          Effect.runSync(Deferred.succeed(slowRelay, undefined));
+        },
+      ),
+    ),
+  );
+  assert(Exit.isSuccess(exit));
+  expect(acceptedAt).toEqual([exit.value.sentAt]);
+  expect(exit.value.results.map(({ relay }) => relay)).toEqual([
+    relayA,
+    relayB,
+  ]);
+});
+
+it("does not report a publish that every relay refused", async () => {
+  const onAccepted = vi.fn();
+  const exit = await runWith(
+    stubPlainTransport([], () => false),
+    Effect.flatMap(Profiles, (profiles) =>
+      profiles.publishProfile(
+        new ProfileMetadata({ name: "alice" }),
+        onAccepted,
+      ),
+    ),
+  );
+  expect(Exit.isFailure(exit)).toBe(true);
+  expect(onAccepted).not.toHaveBeenCalled();
 });
 
 it("withdraws only our profile and listings, superseding even old extra chunks when a relay rejects deletion", async () => {
