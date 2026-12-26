@@ -85,6 +85,7 @@ import type {
   ValidationReport,
   WalletBalances,
 } from "@linky-fit/linkshu";
+import type { CashuOperationId } from "@linky-fit/linksync";
 import { Effect, Result, Schema, Scope } from "effect";
 import {
   trustedMintsAtom,
@@ -352,7 +353,7 @@ export type CheckAllCashuTokens = () => Promise<ValidationReport>;
  * mint that pushes nothing. Rejects once `signal` aborts.
  */
 export type AwaitCashuTokenSpent = (
-  operationId: string,
+  operationId: CashuOperationId,
   signal: AbortSignal,
 ) => Promise<void>;
 
