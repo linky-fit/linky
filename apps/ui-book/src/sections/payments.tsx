@@ -54,6 +54,13 @@ export const payments: Section = {
           accessibilityLabel="Large example QR code"
           size="lg"
         />
+        <UI.QRCode
+          value="https://example.com/ui-book"
+          accessibilityLabel="Example frame of an animated QR code"
+          size="lg"
+          badge="Bean"
+          badgeProgress={{ value: 2, max: 6 }}
+        />
       </UI.Row>
     ),
   },

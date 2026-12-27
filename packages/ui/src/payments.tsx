@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Animated, PanResponder, StyleSheet } from "react-native";
 import type { PanResponderGestureState } from "react-native";
 import QRCodeSvg from "react-native-qrcode-svg";
+import Svg, { Circle } from "react-native-svg";
 import { getVariableValue, isWeb, Portal, useTheme, View } from "tamagui";
 import type { TamaguiElement } from "tamagui";
 import { Button, Pressable } from "./controls";
@@ -12,7 +13,14 @@ import type { IconName } from "./icons";
 import { Row, Stack, Text } from "./layout";
 import { SafeAreaTop } from "./safe-area-edges";
 import { tooltipProps } from "./styles";
-import { duration, enterScale, shadow, size as sizes, space } from "./tokens";
+import {
+  duration,
+  enterScale,
+  opacity as opacities,
+  shadow,
+  size as sizes,
+  space,
+} from "./tokens";
 
 export type KeypadKey =
   | "0"
@@ -157,10 +165,49 @@ export interface QRCodeProps {
   testID?: string | undefined;
   /** An icon in a cleared centre, e.g. a hint that pressing the code copies it. */
   badge?: IconName | undefined;
+  /** Fills a ring around the badge, e.g. with the frames of an animated code shown so far. */
+  badgeProgress?: { value: number; max: number } | undefined;
   /** A browser tooltip on the web; ignored on native. */
   tooltip?: string | undefined;
   /** `lg` for a code someone else scans off this screen. */
   size?: "md" | "lg" | undefined;
+}
+
+const RING_RADIUS = (sizes.controlLg - space.xs) / 2;
+const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
+
+/** The share of `max` reached, as an arc growing clockwise from the top. */
+function BadgeRing({
+  value,
+  max,
+  color,
+}: {
+  value: number;
+  max: number;
+  color: string;
+}) {
+  const ring = {
+    cx: sizes.controlLg / 2,
+    cy: sizes.controlLg / 2,
+    r: RING_RADIUS,
+    fill: "none",
+    stroke: color,
+    strokeWidth: space.xs,
+  };
+  return (
+    <Svg
+      width={sizes.controlLg}
+      height={sizes.controlLg}
+      style={{ position: "absolute", transform: [{ rotate: "-90deg" }] }}
+      aria-hidden
+    >
+      <Circle {...ring} strokeOpacity={opacities.track} />
+      <Circle
+        {...ring}
+        strokeDasharray={[(RING_LENGTH * value) / max, RING_LENGTH]}
+      />
+    </Svg>
+  );
 }
 
 /** A QR code on a white tile, scannable in both themes. */
@@ -170,6 +217,7 @@ export function QRCode({
   onPress,
   testID,
   badge,
+  badgeProgress,
   tooltip,
   size = "md",
 }: QRCodeProps) {
@@ -193,8 +241,8 @@ export function QRCode({
         size={size === "lg" ? sizes.qrLg : sizes.qr}
         color={getVariableValue(theme.qrForeground)}
         backgroundColor={getVariableValue(theme.qrBackground)}
-        // The badge hides the centre modules; the highest level restores them.
-        ecl={badge ? "H" : "M"}
+        // The badge hides the centre modules: a small code needs the highest level to restore them, while `lg` stays coarse for cameras because M restores the under 5% hidden there.
+        ecl={badge && size === "md" ? "H" : "M"}
       />
       {badge ? (
         <View
@@ -205,23 +253,20 @@ export function QRCode({
           pointerEvents="none"
         >
           <View
-            width="$controlLg"
-            height="$controlLg"
+            width={badgeProgress ? "$row" : "$controlLg"}
+            height={badgeProgress ? "$row" : "$controlLg"}
             borderRadius="$pill"
             backgroundColor="$qrBackground"
             alignItems="center"
             justifyContent="center"
           >
-            <View
-              width="$iconXl"
-              height="$iconXl"
-              borderRadius="$pill"
-              backgroundColor="$qrForeground"
-              alignItems="center"
-              justifyContent="center"
-            >
-              <Icon name={badge} color="$qrBackground" />
-            </View>
+            {badgeProgress ? (
+              <BadgeRing
+                {...badgeProgress}
+                color={getVariableValue(theme.qrForeground)}
+              />
+            ) : null}
+            <Icon name={badge} size="xl" color="$qrForeground" />
           </View>
         </View>
       ) : null}

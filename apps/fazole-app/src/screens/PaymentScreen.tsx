@@ -401,7 +401,7 @@ function BitcoinLeg({ payment }: { readonly payment: Payment }) {
         : leg.paymentRequest;
   const qrValue =
     mode === "animated-cashu"
-      ? animatedFrame
+      ? (animatedFrame?.value ?? null)
       : // An uppercase invoice fits QR's alphanumeric mode, a coarser code for weak cameras.
         mode === "lightning"
         ? payload.toUpperCase()

@@ -3,9 +3,9 @@
 import { optimizeCaseInsensitiveQrPayload } from "../utils/qrPayload";
 
 // NUT-16: a payload too large for one QR travels as a multi-part UR animation
-// (Blockchain Commons Uniform Resources). Parts are fountain-coded, so the
-// receiver can join mid-cycle and still finish without seeing every frame in
-// order — which is what makes a phone camera a workable transport.
+// (Blockchain Commons Uniform Resources). The receiver can join mid-cycle and
+// takes the parts in any order — which is what makes a phone camera a workable
+// transport.
 
 /**
  * The UR library's CBOR encoder recognises bytes by `instanceof Uint8Array`,
@@ -47,33 +47,25 @@ const UR_BYTES_FRAME = /^ur:bytes\/[0-9]+-[0-9]+\//i;
 export const isAnimatedQrFrame = (value: string): boolean =>
   UR_BYTES_FRAME.test(value.trim());
 
-export interface AnimatedQrFrames {
-  /**
-   * The next frame to show. Past the first pass these are fountain parts
-   * rather than a repeat of the sequence, so a receiver that missed a frame
-   * does not have to wait for that exact one to come round again.
-   */
-  next: () => string;
-  /** Frames in one pass — what a receiver needs at minimum. */
-  total: number;
-}
-
+/**
+ * The frames to show in a loop. The encoder could go on with fountain parts, a
+ * new code every time, which only pays off past some ten frames; a payment
+ * request takes a few, and looping them keeps the codes as many as announced.
+ */
 export const createAnimatedQrFrames = async (
   payload: string,
-): Promise<AnimatedQrFrames> => {
+): Promise<readonly string[]> => {
   const { UR, UREncoder } = await loadUr();
   const encoder = new UREncoder(
     UR.fromBuffer(toPayloadBytes(payload)),
     UR_FRAGMENT_BYTES,
     0,
   );
-
-  return {
-    // Uppercase lets the QR encoder use its denser alphanumeric mode; UR is
-    // defined as case-insensitive for exactly this reason.
-    next: () => optimizeCaseInsensitiveQrPayload(encoder.nextPart()),
-    total: encoder.fragmentsLength,
-  };
+  // Uppercase lets the QR encoder use its denser alphanumeric mode; UR is
+  // defined as case-insensitive for exactly this reason.
+  return Array.from({ length: encoder.fragmentsLength }, () =>
+    optimizeCaseInsensitiveQrPayload(encoder.nextPart()),
+  );
 };
 
 export type AnimatedQrProgress =

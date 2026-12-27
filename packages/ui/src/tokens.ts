@@ -150,6 +150,8 @@ export const opacity = {
   // A filled accent stays bright at half opacity, so a disabled one fades further to read as off.
   disabledFill: 0.35,
   dimmed: 0.8,
+  // The part of a ring that is not filled yet.
+  track: 0.15,
 };
 
 export const zIndex = {
