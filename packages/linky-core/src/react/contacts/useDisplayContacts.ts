@@ -26,6 +26,7 @@ import type {
   ContactRowLike,
   ProxyPaymentPayerContact,
 } from "../../types/appTypes";
+import { useNostrPictureByNpub } from "./useProfileCache";
 import { useTranslation } from "../shell";
 
 export type DisplayContact = ContactRowLike & {
@@ -147,10 +148,7 @@ const contactByNpubAtom = Atom.make((get) => {
 export const useNpubMessageContactInfo = () => {
   const contactByNpub = useAtomValue(contactByNpubAtom);
   const unknownNames = useAtomValue(unknownNamesAtom);
-  const pictures = useAtomValue(
-    profileCacheAtom,
-    (cache) => cache.pictureByNpub,
-  );
+  const pictures = useNostrPictureByNpub();
   const currentNpub = useAtomValue(currentNpubAtom);
   const { lang } = useTranslation();
   const contactDisplayName = useContactDisplayName();
@@ -218,10 +216,7 @@ export const useMentionContacts = (enabled: boolean) => {
 export const useProxyPaymentPayerContacts = () => {
   const contacts = useContacts();
   const currenciesOf = useProxyPaymentCurrenciesOf();
-  const pictures = useAtomValue(
-    profileCacheAtom,
-    (cache) => cache.pictureByNpub,
-  );
+  const pictures = useNostrPictureByNpub();
   const { lang } = useTranslation();
   return React.useMemo<ProxyPaymentPayerContact[]>(() => {
     const collator = new Intl.Collator(lang, {

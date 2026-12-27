@@ -15,6 +15,7 @@ const phone = vi.hoisted(() => ({
   secrets: new Map<string, string>(),
   databases: new Set<string>(),
   inspectorLogRows: 0,
+  images: new Set<string>(),
   failing: new Set<string>(),
   readSecret: vi.fn((key: string) =>
     phone.failing.has("secureStoreRead")
@@ -26,6 +27,25 @@ const phone = vi.hoisted(() => ({
   events: new Array<{ tag: string; payload: unknown }>(),
   /** Each step that ran, the beacon's stop among them. */
   steps: new Array<string>(),
+}));
+
+vi.mock("expo-image", () => ({
+  Image: {
+    clearDiskCache: async () => {
+      phone.images.delete("disk");
+      return true;
+    },
+    clearMemoryCache: async () => {
+      phone.images.delete("memory");
+      return true;
+    },
+  },
+}));
+
+vi.mock("./ciphertextCache.native", () => ({
+  clearOtherCiphertextCaches: async (owner: string | null) => {
+    if (owner === null) phone.images.delete("attachments");
+  },
 }));
 
 vi.mock("../beacon/beaconStore", () => ({
@@ -117,6 +137,7 @@ const signInAndLogOut = async () => {
   ]);
   phone.databases = new Set([phone.database]);
   phone.inspectorLogRows = 3;
+  phone.images = new Set(["disk", "memory", "attachments"]);
   phone.failing = new Set();
   phone.steps.length = 0;
   phone.readSecret.mockClear();
@@ -124,7 +145,11 @@ const signInAndLogOut = async () => {
 };
 
 const signedOutWithNothingLeft = () =>
-  phone.kv.size + phone.secrets.size + phone.inspectorLogRows === 0;
+  phone.kv.size +
+    phone.secrets.size +
+    phone.inspectorLogRows +
+    phone.images.size ===
+  0;
 
 describe("logging out on a phone", () => {
   it("retries a locked database before discarding its name", async () => {

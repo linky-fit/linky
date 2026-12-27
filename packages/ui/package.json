@@ -20,6 +20,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@dicebear/core": "9.4.3",
+    "@dicebear/lorelei": "9.4.3",
     "@tamagui/animations-css": "2.7.7",
     "@tamagui/animations-react-native": "2.7.7",
     "lucide-react-native": "1.49.0",
@@ -27,6 +29,7 @@
     "tamagui": "2.7.7"
   },
   "peerDependencies": {
+    "expo-image": ">=58 <59",
     "@react-native-community/datetimepicker": ">=9.2.1 <10",
     "react": ">=19.3.0 <20",
     "react-dom": ">=19.3.0 <20",
@@ -39,6 +42,9 @@
     "react-native-reanimated": ">=4.7.1 <5"
   },
   "peerDependenciesMeta": {
+    "expo-image": {
+      "optional": true
+    },
     "react-dom": {
       "optional": true
     },
@@ -67,6 +73,7 @@
     "@types/react-dom": "^19.0.0",
     "@typescript/native": "npm:typescript@~7.0.2",
     "eslint": "^9.39.1",
+    "expo-image": "~58.0.19",
     "jsdom": "^28.1.0",
     "prettier": "^3.4.2",
     "react": "^19.3.0",

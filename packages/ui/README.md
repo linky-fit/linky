@@ -2,7 +2,7 @@
 
 Linky's design system: Tamagui components that render the same on React Native (Expo) and on the web through react-native-web. Components take translated labels, formatted values and callbacks; wallet, Nostr, storage and navigation logic stays in the app.
 
-The package ships TypeScript source. Add `"@linky-fit/ui": "workspace:*"` to the consumer and let Metro or Vite compile it. Peers: `react`, `react-native`, `react-native-svg`, and on the web `react-dom` and `react-native-web`.
+The package ships TypeScript source. Add `"@linky-fit/ui": "workspace:*"` to the consumer and let Metro or Vite compile it. Peers: `react`, `react-native`, `react-native-svg`, on phones `expo-image`, and on the web `react-dom` and `react-native-web`.
 
 ## Setup
 

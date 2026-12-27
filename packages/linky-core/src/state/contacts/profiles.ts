@@ -5,6 +5,11 @@ import {
   deriveDefaultProfile,
   type DerivedProfileDefaults,
 } from "../../lib/derivedProfile";
+import {
+  getProfilePictureUrl,
+  loadCachedProfile,
+} from "../../lib/profileCache";
+import { platformAtom } from "../platform";
 import { defaultMintAtom } from "../wallet/defaultMint";
 import { currentNpubAtom } from "../session/session";
 import { displayPrefsAtom } from "../shell/displayPrefs";
@@ -72,6 +77,16 @@ export interface EffectiveProfile {
   readonly effectiveMyLightningAddress: string | null;
 }
 
+const ownPictureAtom = Atom.make((get) => {
+  const npub = get(currentNpubAtom);
+  if (!npub) return null;
+  const watched = get(profileCacheAtom).pictureByNpub;
+  if (npub in watched) return watched[npub];
+  return getProfilePictureUrl(
+    loadCachedProfile(get(platformAtom).kv, npub)?.metadata,
+  );
+});
+
 /** The own profile as shown: published fields, else the identity's defaults. */
 export const effectiveProfileAtom = Atom.readable((get): EffectiveProfile => {
   const npub = get(currentNpubAtom);
@@ -84,7 +99,8 @@ export const effectiveProfileAtom = Atom.readable((get): EffectiveProfile => {
     derivedProfile,
     defaultLightningAddress,
     effectiveProfileName: my.name ?? derivedProfile?.name ?? null,
-    effectiveProfilePicture: my.picture ?? derivedProfile?.pictureUrl ?? null,
+    effectiveProfilePicture:
+      my.picture ?? get(ownPictureAtom) ?? derivedProfile?.pictureUrl ?? null,
     effectiveMyLightningAddress: my.lnAddress ?? defaultLightningAddress,
   };
 });

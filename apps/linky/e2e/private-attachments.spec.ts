@@ -167,6 +167,14 @@ test("private images and PDFs reach a peer, decrypt and save, with seen receipts
         );
       });
     }
+    await test.step("reopen the conversation without the attachment host", async () => {
+      await receiver.page.route("https://blossom.primal.net/**", (route) =>
+        route.abort(),
+      );
+      await receiver.page.reload();
+      await expect(receiver.page.locator(files[0]!.selector)).toHaveCount(2);
+      await expect(receiver.page.locator(files[1]!.selector)).toBeVisible();
+    });
     for (const account of accounts) account.errors.assertClean();
   } finally {
     for (const account of accounts) await account.context.close();

@@ -75,6 +75,36 @@ describe("decryptPrivateImageDataUri", () => {
     return { encrypted, payload };
   };
 
+  it("persists only verified ciphertext and checks it again before reuse", async () => {
+    const { encrypted, payload } = await upload();
+    const fetch = vi.fn(async () => new Response(encrypted));
+    vi.stubGlobal("fetch", fetch);
+    const entries = new Map<string, Uint8Array>();
+    const cache = {
+      read: async (hash: string) => entries.get(hash),
+      write: async (hash: string, bytes: Uint8Array) => {
+        entries.set(hash, bytes);
+      },
+    };
+    try {
+      const first = await decryptPrivateImageDataUri(payload, cache);
+      expect(entries).toEqual(new Map([[payload.encryptedSha256, encrypted]]));
+      expect(await decryptPrivateImageDataUri(payload, cache)).toBe(first);
+      expect(fetch).toHaveBeenCalledOnce();
+      await expect(
+        decryptPrivateImageDataUri(
+          { ...payload, originalSha256: "0".repeat(64) },
+          cache,
+        ),
+      ).rejects.toThrow("chat-image-original-hash-mismatch");
+      entries.set(payload.encryptedSha256, new Uint8Array(encrypted.length));
+      expect(await decryptPrivateImageDataUri(payload, cache)).toBe(first);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("refuses a download whose hash differs", async () => {
     const { encrypted, payload } = await upload();
     vi.stubGlobal("fetch", async () => new Response(encrypted));
